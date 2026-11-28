@@ -13,7 +13,7 @@ import { createTunnelRunner } from './tunnel-runner.js?v=1';
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/abyss-dive.css?v=2', import.meta.url).href),
+      loadCss(new URL('../css/abyss-dive.css?v=3', import.meta.url).href),
       loadCss(new URL('../css/lab.css?v=13', import.meta.url).href),
     ]);
   },

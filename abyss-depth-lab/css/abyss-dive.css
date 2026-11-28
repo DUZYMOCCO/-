@@ -38,12 +38,12 @@
 
 .abyss-back:active { background: rgba(30, 70, 100, 0.85); }
 
-/* 縦向きのときだけ出す案内（横持ち前提のゲームのため） */
+/* 縦向きのときだけ出す案内（横持ち前提のゲームのため。3D画面・船内・メニューより必ず最前面に出す） */
 .abyss-rotate {
   display: none;
   position: absolute;
   inset: 0;
-  z-index: 6;
+  z-index: 200;
   align-items: center;
   justify-content: center;
   flex-direction: column;
