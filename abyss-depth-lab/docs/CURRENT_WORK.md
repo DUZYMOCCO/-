@@ -1,6 +1,11 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-29 / 版 **v5.2.0**（`sw-assets.js` `v63`, `package.json` `5.2.0`, `js/index.js`, `dive-3d.js?v=15`, `cabin-intermission.js?v=1`, `tunnel-runner.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `archive-2d.js?v=1`）
+最終更新: 2026-11-29 / 版 **v5.3.0**（`sw-assets.js` `v64`, `package.json` `5.3.0`, `js/index.js`, `dive-3d.js?v=16`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-runner.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `archive-2d.js?v=1`）
+
+- **フローティング・オリジン＆チャンクストリーミング基盤＋生態系 AI Web Worker 化（v5.3.0）**:
+  - **40,000 マイル対応フローティング・オリジン（`js/engine-3d.js`）**: 64bit 倍精度 `worldOffset` により、40,000 マイル（約 6,437 万 m）潜航してもローカル座標を原点付近に維持し Float32 精度誤差を解消（`tests/engine-3d.test.mjs` で検証済み）。
+  - **縦深海チャンクストリーミング＆厳格 `dispose()`（`js/chunk-stream.js`）**: 深度 52m 単位で立体胞子・浮遊岩塊チャンク（`InstancedMesh` 1dc/チャンク）を動的生成し、範囲外チャンクを `disposeObjectTree()` で即座に GPU 破棄。
+  - **生態系 AI の Web Worker オフロード＆3D 空間ハッシュ（`js/eco-sim.js`, `js/eco-worker.js`, `js/eco-bridge.js`）**: 180 匹群生魚・縄張りクラゲ・巡回捕食者・巨大回遊マンタの AI ステップと空間ハッシュ近傍探索を別スレッドの Module Worker へ完全分離し、Transferable `Float32Array` で超軽量転送（非対応環境では自動フォールバック、`tests/eco-sim.test.mjs` で検証済み）。
 
 - **第 5 章「太陽内部海（3 層プラズマ海）」プロトタイプ＆メビウス屈折バリア・シェーダー実装（v5.2.0）**:
   - `docs/STORY.md` に全 5 章の完全プロット（第 4 章「木星内部海 4,000〜40,000 マイル＆スカベンジ」〜第 5 章「太陽内部 3 層プラズマ海・スティングレー号共闘＆二重メビウス場・恒星テラフォーミング結末」）を正式反映。
@@ -78,13 +83,9 @@
 
 ## 4. 次にやること（優先度順）
 
-1. **フローティング・オリジン＆チャンクストリーミング基盤（40,000 マイル対応）**:
-   - 自艇を原点付近に留めて周囲ワールド座標をシフトするフローティング・オリジン（`worldOffset`）と、チャンク単位の生成・厳格 `dispose()` ストリーミング（`js/engine-3d.js`, `js/chunk-stream.js`）を導入。
-2. **生態系 AI の Web Worker 化（`js/eco-worker.js`）＆空間ハッシュ**:
-   - 群生魚・縄張りクラゲ・巡回捕食者・巨大回遊生物の視界/縄張り判定を Web Worker へオフロードし、メインスレッドの 60fps 安定性を確保（Hermes の `js/eco-*.js` とも連携）。
-3. **描画さらなる低負荷化（`optimize-threejs-games` / `three-best-practices` 準拠）**:
+1. **描画さらなる低負荷化（`optimize-threejs-games` / `three-best-practices` 準拠）**:
    - 静的パーツの `THREE.BatchedMesh` 集約、植物揺れ・発光脈動の `onBeforeCompile` GPU オフロード、`renderer.compileAsync()` 事前コンパイルで地球深海も常時 100 ドローコール未満へ。
-4. **第 4 章「木星内部海（4,000〜40,000 マイル）」プロトタイプ＆Hermes 3D 生物 `.glb` 統合**:
+2. **第 4 章「木星内部海（4,000〜40,000 マイル）」プロトタイプ＆Hermes 3D 生物 `.glb` 統合**:
    - 液体金属水素・磁力線ホログラム絶景とスカベンジ漂流残骸ステージ、および Hermes 制作の深海生物・大型敵 `.glb` の本編統合。
 
 ---

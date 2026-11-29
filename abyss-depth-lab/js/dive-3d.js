@@ -16,6 +16,9 @@ import { createSubmarineRig } from './tunnel-three.js?v=7';
 import { createSolarPlasmaRealm } from './shaders/solar-plasma.js?v=1';
 import { createAudio3D } from './audio-3d.js?v=1';
 import { createCabinIntermission } from './cabin-intermission.js?v=1';
+import { createFloatingOrigin } from './engine-3d.js?v=1';
+import { createChunkStreamer, disposeObjectTree } from './chunk-stream.js?v=1';
+import { createEcoBridge } from './eco-bridge.js?v=1';
 import { createRadioChat, SPEAKERS } from './radio-rules.js?v=2';
 import { createResourceLedger, RESOURCE_KEY } from './resources.js?v=2';
 import { storage } from '../../common/js/storage.js';
@@ -463,6 +466,54 @@ export function createDive3D(opts) {
   scene.add(solarRealm.group);
   let activeRealm = 'earth'; // 'earth' | 'solar'
 
+  // フローティング・オリジン（40,000 マイル対応 64bit 絶対座標オフセット管理）
+  const floatingOrigin = createFloatingOrigin({ threshold: 48 });
+
+  // 縦深海チャンクストリーマー（深度 52m 単位で立体胞子・浮遊岩塊チャンクを動的生成＆範囲外を厳格 dispose）
+  const chunkRoot = new THREE.Group();
+  earthGroup.add(chunkRoot);
+  const chunkStreamer = createChunkStreamer({
+    chunkSize: 52,
+    activeRadius: 1,
+    minChunk: 0,
+    maxChunk: 5,
+    buildChunk: (chunkIdx) => {
+      const grp = new THREE.Group();
+      const count = 14;
+      const isMantleChunk = chunkIdx >= 4;
+      const isVolcChunk = chunkIdx === 2 || chunkIdx === 3;
+      const geo = new THREE.IcosahedronGeometry(0.42, 0);
+      const mat = new THREE.MeshStandardMaterial({
+        color: isMantleChunk ? 0xffe69c : (isVolcChunk ? 0xff8c52 : 0x62eeff),
+        emissive: isMantleChunk ? 0xffc862 : (isVolcChunk ? 0xff5422 : 0x24c6f0),
+        emissiveIntensity: isMantleChunk ? 1.5 : 1.15,
+        roughness: 0.35,
+        metalness: 0.2,
+      });
+      const inst = new THREE.InstancedMesh(geo, mat, count);
+      const dm = new THREE.Object3D();
+      for (let i = 0; i < count; i++) {
+        const y3d = -(chunkIdx * 52 + (i + 0.5) * (52 / count));
+        const pr = canyonProfileAt(y3d);
+        const ang = (chunkIdx * 7.3 + i * 2.399963) % TAU;
+        const rad = Math.max(3.2, pr.r - 2.6 - (i % 3) * 1.4);
+        dm.position.set(pr.cx + Math.cos(ang) * rad, y3d, pr.cz + Math.sin(ang) * rad);
+        dm.rotation.set(i * 0.7, ang, i * 0.4);
+        dm.scale.setScalar(0.65 + (i % 4) * 0.28);
+        dm.updateMatrix();
+        inst.setMatrixAt(i, dm.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      grp.add(inst);
+      chunkRoot.add(grp);
+      return grp;
+    },
+    disposeChunk: (grp) => {
+      chunkRoot.remove(grp);
+      disposeObjectTree(grp);
+    },
+  });
+
   const shaft = buildAbyssShaft(tex);
   earthGroup.add(shaft.mesh);
 
@@ -865,6 +916,28 @@ export function createDive3D(opts) {
       alive: true,
     });
   }
+
+  // Web Worker 生態系 AI ブリッジ（空間ハッシュ＋4分類 AI を別スレッドで実行、非対応時は自動フォールバック）
+  const ecoBridge = createEcoBridge({
+    fish: fishData,
+    creatures: creatures.map((c) => {
+      const pM = c.kind === 'giant' ? canyonProfileAt(c.baseY) : null;
+      return {
+        kind: c.kind,
+        cx: pM ? pM.cx : c.cx,
+        cz: pM ? pM.cz : c.cz,
+        baseY: c.baseY,
+        orbitR: c.orbitR,
+        speed: c.speed,
+        ph: c.ph || 0,
+        peaceful: !!c.peaceful,
+        alive: c.alive !== false,
+        x: c.mesh.position.x,
+        y: c.mesh.position.y,
+        z: c.mesh.position.z,
+      };
+    }),
+  });
 
   // 7) 回収できる深海鉱石クリスタル（近づくだけで自動回収）
   const crystals = [];
@@ -1536,93 +1609,87 @@ export function createDive3D(opts) {
     else colVein.setHex(0x32c8f0);
     shaft.mat.emissive.copy(colVein);
 
-    // 揺れる海草・InstancedMesh 群生魚・4分類生態系 AI・クリスタル更新
+    // フローティング・オリジン＆縦深海チャンクストリーミング更新（40,000 マイル対応）
+    floatingOrigin.snapToWorld(player.pos);
+    if (activeRealm === 'earth') {
+      chunkStreamer.update(player.pos.y);
+    }
+
+    // 揺れる海草・Web Worker 生態系 AI（空間ハッシュ＋180匹群生魚＋4分類生物）更新
     for (const s of swayingProps) {
       s.obj.rotation.z = Math.sin(elapsed * 1.4 + s.ph) * s.amp;
     }
-    // ① 無害・群生魚（180 匹を 1 InstancedMesh で一括更新・自艇が近づくと自然に散開）
-    for (let i = 0; i < SCHOOL_COUNT; i++) {
-      const fd = fishData[i];
-      const a = fd.ang + elapsed * fd.spd;
-      let fx = fd.cx + Math.cos(a) * fd.r;
-      let fz = fd.cz + Math.sin(a) * fd.r;
-      const fy = fd.baseY + Math.sin(elapsed * 2.1 + fd.bobPh) * 0.65;
-      const dxP = fx - player.pos.x, dyP = fy - player.pos.y, dzP = fz - player.pos.z;
-      const dSq = dxP * dxP + dyP * dyP + dzP * dzP;
-      if (dSq < 18 && dSq > 0.01) {
-        const push = (4.2 - Math.sqrt(dSq)) * 0.55;
-        const inv = 1 / Math.sqrt(dSq);
-        fx += dxP * inv * push;
-        fz += dzP * inv * push;
-      }
-      _dummy.position.set(fx, fy, fz);
-      _dummy.rotation.set(0, -a + (fd.spd > 0 ? 0 : Math.PI), 0);
-      _dummy.scale.setScalar(fd.scale);
-      _dummy.updateMatrix();
-      fishInstanced.setMatrixAt(i, _dummy.matrix);
-    }
-    fishInstanced.instanceMatrix.needsUpdate = true;
 
     // 騒音・出力レベル（静止やバリア時は低く、捕食者からステルス回避できる）
     const noiseFactor = clamp(0.35 + (player.speed / 12) * 0.75 + boostAmt * 0.6 - mW.barrier * 0.35, 0.25, 1.6);
 
-    for (const c of creatures) {
-      if (c.kind === 'giant') {
-        const a = elapsed * c.speed;
-        const pM = canyonProfileAt(c.baseY);
-        c.mesh.position.set(pM.cx + Math.cos(a) * c.orbitR, c.baseY + Math.sin(elapsed * 0.8) * 1.5, pM.cz + Math.sin(a) * c.orbitR);
-        c.mesh.rotation.z = -a;
-      } else if (c.kind === 'territorial' && c.alive) {
-        const a = c.ph + elapsed * c.speed;
-        c.mesh.position.set(c.cx + Math.cos(a) * c.orbitR, c.baseY + Math.sin(elapsed * 1.5 + c.ph) * 0.9, c.cz + Math.sin(a) * c.orbitR);
-        c.mesh.rotation.y = -a;
-        const dist = c.mesh.position.distanceTo(player.pos);
-        // 縄張り侵入時は自然な発光脈動で威嚇（通常探索では接触・近接ダメージ無し＝絶景探索のストレス排除）
-        if (!c.peaceful && dist < 11.0) {
-          c.alertT = Math.min(2.5, c.alertT + dt);
-          const pulse = 0.5 + 0.5 * Math.sin(elapsed * 14.0);
-          c.mat.emissive.copy(c.baseCol).lerp(c.warnCol, pulse * 0.85);
-          c.mat.emissiveIntensity = 1.6 + pulse * 1.6;
-          if (dist < 6.8 && c.alertT > 1.7) {
-            c.alertT = 0.2;
-            spawnBurst(c.mesh.position, 0xff96e8);
-          }
-        } else {
-          c.alertT = Math.max(0, c.alertT - dt * 1.5);
-          c.mat.emissive.copy(c.baseCol);
-          c.mat.emissiveIntensity = 1.35;
-        }
-      } else if (c.kind === 'predator' && c.alive) {
-        const dist = c.mesh.position.distanceTo(player.pos);
-        const detectR = 13.5 * noiseFactor;
-        if (dist < detectR) c.chasing = true;
-        else if (dist > detectR * 1.65) c.chasing = false;
+    const ecoFrame = ecoBridge.update({
+      dt,
+      elapsed,
+      playerPos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+      playerNoise: noiseFactor,
+    });
+    if (ecoFrame) {
+      // ① 無害・群生魚（180 匹を 1 InstancedMesh へゼロアロケーション反映）
+      const fBuf = ecoFrame.fishBuf;
+      for (let i = 0; i < SCHOOL_COUNT; i++) {
+        const o = i * 5;
+        _dummy.position.set(fBuf[o], fBuf[o + 1], fBuf[o + 2]);
+        _dummy.rotation.set(0, fBuf[o + 3], 0);
+        _dummy.scale.setScalar(fBuf[o + 4]);
+        _dummy.updateMatrix();
+        fishInstanced.setMatrixAt(i, _dummy.matrix);
+      }
+      fishInstanced.instanceMatrix.needsUpdate = true;
 
-        if (c.tailPivot) {
-          c.tailPivot.rotation.y = Math.sin(elapsed * (c.chasing ? 14.0 : 7.5) + c.ph) * 0.42;
-        }
-        if (c.chasing) {
-          // 接近して威嚇・並走する（通常探索での体当たり接触ダメージは無し）
-          if (dist > 4.2) {
-            _tmpVec.copy(player.pos).sub(c.mesh.position).normalize();
-            c.mesh.position.addScaledVector(_tmpVec, 5.4 * dt);
-            c.mesh.lookAt(player.pos);
+      // ②〜④ 縄張りクラゲ・巡回捕食者・巨大回遊マンタ
+      const cBuf = ecoFrame.creatureBuf;
+      for (let i = 0; i < creatures.length; i++) {
+        const c = creatures[i];
+        const o = i * 10;
+        const cx = cBuf[o], cy = cBuf[o + 1], cz = cBuf[o + 2];
+        const rotY = cBuf[o + 3], rotZ = cBuf[o + 4];
+        const lx = cBuf[o + 5], ly = cBuf[o + 6], lz = cBuf[o + 7];
+        const stateFlag = cBuf[o + 8];
+        const alertPulse = cBuf[o + 9];
+
+        if (c.kind === 'giant') {
+          c.mesh.position.set(cx, cy, cz);
+          c.mesh.rotation.z = rotZ;
+        } else if (c.kind === 'territorial' && c.alive) {
+          c.mesh.position.set(cx, cy, cz);
+          c.mesh.rotation.y = rotY;
+          if (stateFlag === 1) {
+            c.mat.emissive.copy(c.baseCol).lerp(c.warnCol, alertPulse * 0.85);
+            c.mat.emissiveIntensity = 1.6 + alertPulse * 1.6;
+          } else {
+            c.mat.emissive.copy(c.baseCol);
+            c.mat.emissiveIntensity = 1.35;
           }
-          c.mat.emissive.copy(c.huntCol);
-          c.mat.emissiveIntensity = 2.1 + 0.5 * Math.sin(elapsed * 16);
-        } else {
-          const a = c.ph + elapsed * c.speed;
-          const nx = c.cx + Math.cos(a) * c.orbitR;
-          const nz = c.cz + Math.sin(a) * c.orbitR;
-          const ny = c.baseY + Math.sin(elapsed * 1.6 + c.ph) * 0.9;
-          c.mesh.position.x = lerp(c.mesh.position.x, nx, Math.min(1, dt * 1.6));
-          c.mesh.position.z = lerp(c.mesh.position.z, nz, Math.min(1, dt * 1.6));
-          c.mesh.position.y = lerp(c.mesh.position.y, ny, Math.min(1, dt * 2.0));
-          // 巡回進行方向（接線）へ 3D 魚の頭を向ける
-          _tmpVec.set(c.cx + Math.cos(a + 0.2) * c.orbitR, ny, c.cz + Math.sin(a + 0.2) * c.orbitR);
+        } else if (c.kind === 'predator' && c.alive) {
+          c.chasing = stateFlag === 2;
+          c.mesh.position.set(cx, cy, cz);
+          _tmpVec.set(lx, ly, lz);
           c.mesh.lookAt(_tmpVec);
-          c.mat.emissive.copy(c.baseCol);
-          c.mat.emissiveIntensity = 1.35;
+          if (c.tailPivot) {
+            c.tailPivot.rotation.y = Math.sin(elapsed * (c.chasing ? 14.0 : 7.5) + c.ph) * 0.42;
+          }
+          if (c.chasing) {
+            c.mat.emissive.copy(c.huntCol);
+            c.mat.emissiveIntensity = 2.1 + alertPulse * 0.5;
+          } else {
+            c.mat.emissive.copy(c.baseCol);
+            c.mat.emissiveIntensity = 1.35;
+          }
+        }
+      }
+      if (ecoFrame.events && ecoFrame.events.length > 0) {
+        for (let i = 0; i < ecoFrame.events.length; i++) {
+          const ev = ecoFrame.events[i];
+          if (ev.kind === 'territorial_pulse') {
+            _tmpVec.set(ev.x, ev.y, ev.z);
+            spawnBurst(_tmpVec, 0xff96e8);
+          }
         }
       }
     }
@@ -1644,7 +1711,8 @@ export function createDive3D(opts) {
       tr.life -= dt;
       tr.mesh.position.addScaledVector(tr.dir, 34 * dt);
       let hit = false;
-      for (const c of creatures) {
+      for (let ci = 0; ci < creatures.length; ci++) {
+        const c = creatures[ci];
         if (!c.hostile || !c.alive) continue;
         if (tr.mesh.position.distanceToSquared(c.mesh.position) < 4.5) {
           c.hp -= (tr.dmg || 1);
@@ -1654,6 +1722,7 @@ export function createDive3D(opts) {
           if (c.hp <= 0) {
             c.alive = false;
             c.mesh.visible = false;
+            ecoBridge.setCreatureAlive(ci, false);
             addResources(35);
           }
           break;
@@ -1801,7 +1870,9 @@ export function createDive3D(opts) {
     hpFillEl.style.width = `${Math.round((player.hp / player.maxHp) * 100)}%`;
     hpTxtEl.textContent = `${Math.round(player.hp)}`;
     resEl.textContent = `資源 ${ledger.total()}`;
-    badgeEl.textContent = `THREE-3D v5.2.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc`;
+    const chStats = chunkStreamer.getStats();
+    const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
+    badgeEl.textContent = `THREE-3D v5.3.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
@@ -1828,6 +1899,8 @@ export function createDive3D(opts) {
     window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
+    ecoBridge.destroy();
+    chunkStreamer.disposeAll();
     cabin.destroy();
     audio3d.destroy();
     // three-best-practices 準拠: geometry / material / texture を厳格破棄してメモリリークを防止

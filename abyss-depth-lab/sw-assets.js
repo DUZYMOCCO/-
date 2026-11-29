@@ -1,8 +1,8 @@
 // ABYSS DIVE · DEPTH LAB の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['abyss-depth-lab'] = {
-  version: 'v63',
-  gameVersion: '5.2.0',
+  version: 'v64',
+  gameVersion: '5.3.0',
   files: [
     'assets/models/submersible_stage1.glb',
     'vendor/three.module.min.js',
@@ -34,6 +34,11 @@ self.GAME_ASSETS['abyss-depth-lab'] = {
     'js/shaders/solar-plasma.js',
     'js/audio-3d.js',
     'js/cabin-intermission.js',
+    'js/engine-3d.js',
+    'js/chunk-stream.js',
+    'js/eco-sim.js',
+    'js/eco-worker.js',
+    'js/eco-bridge.js',
     'js/dive-3d.js',
     'js/tunnel-runner.js',
     'js/archive-2d.js',
