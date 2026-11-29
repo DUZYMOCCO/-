@@ -12,6 +12,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { createMobiusShieldMesh } from './shaders/mobius-shield.js?v=1';
 import { samplePipeAt } from './tunnel-rules.js?v=6';
 
 const TAU = Math.PI * 2;
@@ -350,17 +351,9 @@ export function createSubmarineRig() {
   jet.position.z = 0.355;
   root.add(jet);
 
-  // 3D バリアドーム（絶景を邪魔しない淡い半透明表現。バリアモード／接近時のみ淡く波紋）
-  const shieldMat = new THREE.MeshBasicMaterial({
-    color: 0x66eeb8,
-    transparent: true,
-    opacity: 0.12,
-    wireframe: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const shield = new THREE.Mesh(new THREE.IcosahedronGeometry(0.39, 2), shieldMat);
-  shield.visible = false;
+  // 3D メビウス屈折波紋バリア（STORY.md §2.7 / §5: 普段は絶景を邪魔せず、展開・接触時のみ黄金＆エメラルド波紋）
+  const mobiusShield = createMobiusShieldMesh(0.43);
+  const shield = mobiusShield.mesh;
   root.add(shield);
 
   // 本物の PBR スポットライト（洞窟の玄武岩壁をリアルタイム 3D 照光！）
@@ -389,6 +382,9 @@ export function createSubmarineRig() {
     if (!MODE_SLIT_COLORS[nextMode] || nextMode === modeState.target) return false;
     modeState.target = nextMode;
     modeState.morphT = 0.0;
+    if (nextMode === 'barrier') {
+      mobiusShield.triggerRipple(0, 0, -1);
+    }
     return true;
   }
 
@@ -418,17 +414,13 @@ export function createSubmarineRig() {
       pp.pod.scale.setScalar(0.75 + w.power * 0.35);
     }
 
-    // 3) バリアモード: 超電導リングコイルが全周展開＆逆回転
+    // 3) バリアモード: 超電導リングコイルが全周展開＆逆回転＋屈折波紋シェーダー更新
     const coilScale = 1.0 + w.barrier * 0.62;
     coilFront.scale.set(coilScale, coilScale, 1.0);
     coilBack.scale.set(coilScale, coilScale, 1.0);
     coilFront.rotation.z = elapsed * (0.2 + w.barrier * 1.4);
     coilBack.rotation.z = -elapsed * (0.2 + w.barrier * 1.4);
-    if (w.barrier > 0.15) {
-      shield.visible = true;
-      shield.rotation.y = elapsed * 0.9;
-      shieldMat.opacity = 0.04 + w.barrier * (0.09 + 0.03 * Math.sin(elapsed * 4.0));
-    }
+    mobiusShield.update(dt, elapsed, w.barrier);
 
     // 4) 控えめな極細スリット発光色の滑らかな補間
     tmpColor.setRGB(
@@ -531,6 +523,7 @@ export function createSubmarineRig() {
     updateTransform,
     spinPropeller,
     attachGLBModel,
+    triggerShieldRipple: (x, y, z) => mobiusShield.triggerRipple(x, y, z),
     getModeState: () => modeState,
   };
 }

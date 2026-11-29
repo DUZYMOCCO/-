@@ -12,7 +12,8 @@
  */
 
 import * as THREE from '../vendor/three.module.min.js';
-import { createSubmarineRig } from './tunnel-three.js?v=6';
+import { createSubmarineRig } from './tunnel-three.js?v=7';
+import { createSolarPlasmaRealm } from './shaders/solar-plasma.js?v=1';
 import { createAudio3D } from './audio-3d.js?v=1';
 import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createRadioChat, SPEAKERS } from './radio-rules.js?v=2';
@@ -293,6 +294,7 @@ export function createDive3D(opts) {
         <button type="button" class="d3d-pill" data-wy="5200">熱水帯</button>
         <button type="button" class="d3d-pill" data-wy="7900">マントル楽園</button>
         <button type="button" class="d3d-pill bh" data-action="bh">◉ BH</button>
+        <button type="button" class="d3d-pill solar" data-action="solar">☀ 太陽内部</button>
       </div>
       <div class="d3d-right-meta">
         <span class="d3d-res" id="d3d-res">資源 0</span>
@@ -455,8 +457,14 @@ export function createDive3D(opts) {
   };
 
   // 1) 縦深海 3D 渓谷シャフト ＋ InstancedMesh 3D 岩柱・張り出し岩棚（1ドローコールで 48 個の立体地形！）
+  const earthGroup = new THREE.Group();
+  scene.add(earthGroup);
+  const solarRealm = createSolarPlasmaRealm();
+  scene.add(solarRealm.group);
+  let activeRealm = 'earth'; // 'earth' | 'solar'
+
   const shaft = buildAbyssShaft(tex);
-  scene.add(shaft.mesh);
+  earthGroup.add(shaft.mesh);
 
   const LEDGE_COUNT = 48;
   const ledgeGeo = new THREE.DodecahedronGeometry(2.6, 1);
@@ -1063,7 +1071,38 @@ export function createDive3D(opts) {
     sparks.push({ mesh: m, life: 0.42 });
   }
 
+  function setRealm(nextRealm) {
+    activeRealm = nextRealm === 'solar' ? 'solar' : 'earth';
+    const isSolar = activeRealm === 'solar';
+    earthGroup.visible = !isSolar;
+    ledgeInstanced.visible = !isSolar;
+    dividerMesh.visible = !isSolar;
+    surfaceMesh.visible = !isSolar;
+    for (const r of godRays) r.visible = !isSolar;
+    for (const mp of mantlePillars) mp.visible = !isSolar;
+    base1Group.visible = !isSolar;
+    portalMesh.visible = !isSolar;
+    portalCore.visible = !isSolar;
+    for (const pr of allProps) pr.visible = !isSolar;
+    for (const tr of traces) tr.group.visible = !isSolar;
+    for (const c of creatures) c.mesh.visible = !isSolar && c.alive;
+    for (const cr of crystals) cr.mesh.visible = !isSolar && !cr.collected;
+    fishInstanced.visible = !isSolar;
+    solarRealm.group.visible = isSolar;
+    rootEl.querySelectorAll('.d3d-pill[data-action="solar"]').forEach((b) => b.classList.toggle('active', isSolar));
+    if (isSolar) {
+      rootEl.querySelectorAll('.d3d-pill[data-wy]').forEach((b) => b.classList.remove('active'));
+      player.pos.set(0, -30, 8);
+      player.yaw = 0;
+      player.pitch = -0.15;
+      player.speed = 0;
+      sub.setMode('barrier');
+      rootEl.querySelectorAll('.d3d-mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'barrier'));
+    }
+  }
+
   function warpToWorldY(wy) {
+    if (activeRealm !== 'earth') setRealm('earth');
     const y3d = worldYToY3d(wy);
     const prof = canyonProfileAt(y3d);
     // 分水嶺スパイア区間 (y3d = -86..-178) では東側の熱水ルートへ安全にワープ
@@ -1221,6 +1260,11 @@ export function createDive3D(opts) {
         enterTunnel('blackhole');
         return;
       }
+      if (btn.dataset.action === 'solar') {
+        setRealm('solar');
+        audio3d.playSonarPing();
+        return;
+      }
       if (btn.dataset.wy) {
         warpToWorldY(Number(btn.dataset.wy));
         audio3d.playSonarPing();
@@ -1228,8 +1272,13 @@ export function createDive3D(opts) {
     });
   });
 
-  // URL パラメータ（テストラボ用 ?wy=5200&cabin=1 等）
-  if (Number.isFinite(opts.initialWorldY)) {
+  // URL パラメータ（テストラボ用 ?wy=5200&cabin=1 / ?realm=solar&layer=0.5 等）
+  if (opts.initialRealm === 'solar') {
+    setRealm('solar');
+    if (Number.isFinite(opts.initialLayer)) {
+      player.pos.y = -clamp(opts.initialLayer, 0, 1) * DEPTH_3D_SPAN;
+    }
+  } else if (Number.isFinite(opts.initialWorldY)) {
     warpToWorldY(opts.initialWorldY);
   }
   if (opts.openCabinOnStart) {
@@ -1417,15 +1466,17 @@ export function createDive3D(opts) {
     const idealDist = _camBack.length();
     _camDir.copy(_camBack).divideScalar(idealDist);
 
-    // 1) 船体中心からカメラ予定位置へレイキャストし、遮蔽物があればその手前へ引き寄せる
-    _camRay.set(player.pos, _camDir);
-    _camRay.near = 0.4;
-    _camRay.far = idealDist + 0.35;
-    _camHits.length = 0;
-    _camRay.intersectObjects(camColliders, false, _camHits);
+    // 1) 船体中心からカメラ予定位置へレイキャスト（太陽内部海では遮蔽物なしで広大視界）
     let safeDist = idealDist;
-    if (_camHits.length > 0) {
-      safeDist = Math.max(1.65, _camHits[0].distance - 0.55);
+    if (activeRealm === 'earth') {
+      _camRay.set(player.pos, _camDir);
+      _camRay.near = 0.4;
+      _camRay.far = idealDist + 0.35;
+      _camHits.length = 0;
+      _camRay.intersectObjects(camColliders, false, _camHits);
+      if (_camHits.length > 0) {
+        safeDist = Math.max(1.65, _camHits[0].distance - 0.55);
+      }
     }
     // 近づくときは即座に反応（視界を塞がない）、戻るときは滑らかに復帰
     const pullRate = safeDist < curCamDist ? 18.0 : 5.5;
@@ -1449,10 +1500,12 @@ export function createDive3D(opts) {
     camera.lookAt(_lookTarget);
 
     // 2) カメラレンズ直前〜船体間に割り込んだ海草・サンゴ・噴出孔を一時非表示にして視界塞ぎを完全防止
-    for (let i = 0; i < allProps.length; i++) {
-      const pr = allProps[i];
-      const dCamSq = pr.position.distanceToSquared(camera.position);
-      pr.visible = dCamSq > 11.5;
+    if (activeRealm === 'earth') {
+      for (let i = 0; i < allProps.length; i++) {
+        const pr = allProps[i];
+        const dCamSq = pr.position.distanceToSquared(camera.position);
+        pr.visible = dCamSq > 11.5;
+      }
     }
     camera.fov = lerp(camera.fov, 64 + boostAmt * 10, Math.min(1, dt * 7));
     camera.updateProjectionMatrix();
@@ -1669,17 +1722,22 @@ export function createDive3D(opts) {
 
     audio3d.updateMotion(boostAmt, depthFrac);
 
-    // 父の物理的痕跡チェック＆深度到達によるノンストップ無線トリガー
-    for (const tr of traces) {
-      tr.beacon.rotation.y = elapsed * 1.6;
-      tr.ring.rotation.z = -elapsed * 1.2;
-      if (!tr.found && tr.group.position.distanceTo(player.pos) < 8.5) {
-        tr.found = true;
-        addResources(80);
-        spawnBurst(tr.group.position, 0xffe494);
-        audio3d.playSonarPing();
-        radio.trigger(tr.id);
+    // 父の物理的痕跡チェック＆深度到達によるノンストップ無線トリガー（地球海域のみ）
+    if (activeRealm === 'earth') {
+      for (const tr of traces) {
+        tr.beacon.rotation.y = elapsed * 1.6;
+        tr.ring.rotation.z = -elapsed * 1.2;
+        if (!tr.found && tr.group.position.distanceTo(player.pos) < 8.5) {
+          tr.found = true;
+          addResources(80);
+          spawnBurst(tr.group.position, 0xffe494);
+          audio3d.playSonarPing();
+          radio.trigger(tr.id);
+        }
       }
+      if (depthFrac > 0.22) radio.trigger('trench_enter');
+      if (depthFrac > 0.45) radio.trigger('confluence_enter');
+      if (depthFrac > 0.72) radio.trigger('mantle_upper_enter');
     }
 
     // 熱水・火山帯（東側）での熱負荷表示（通常探索ではスリップダメージ無し・🛡 バリアモードで即冷却）
@@ -1692,11 +1750,8 @@ export function createDive3D(opts) {
       const coolRate = barrierCool ? (26 + upgrades.barrier * 6) : 18;
       player.heat = Math.max(0, player.heat - coolRate * dt);
     }
-    heatRowEl.classList.toggle('hidden', player.heat < 4);
+    heatRowEl.classList.toggle('hidden', player.heat < 4 || activeRealm === 'solar');
     heatFillEl.style.width = `${Math.round(player.heat)}%`;
-    if (depthFrac > 0.22) radio.trigger('trench_enter');
-    if (depthFrac > 0.45) radio.trigger('confluence_enter');
-    if (depthFrac > 0.72) radio.trigger('mantle_upper_enter');
 
     const activeLine = radio.tick(dt);
     if (activeLine) {
@@ -1723,14 +1778,30 @@ export function createDive3D(opts) {
       hitFlashEl.style.background = 'none';
     }
 
+    // 太陽内部海モード時の 3 層プラズマオーロラ＆ライティング更新
+    if (activeRealm === 'solar') {
+      solarRealm.update(elapsed, camera.position, depthFrac);
+      fog.density = 0.0;
+      sunLight.intensity = 2.1;
+      hemiLight.intensity = 1.45;
+      sub.spotLight.intensity = 18;
+    }
+
     // HUD 更新
-    const zLabel = inMantle ? 'マントル上層・楽園' : (inVolcanic ? '熱水・火山帯' : zoneNameAt(0, worldY));
+    let zLabel;
+    if (activeRealm === 'solar') {
+      zLabel = depthFrac < 0.35 ? '太陽・対流層（黄金オーロラ海）'
+        : (depthFrac < 0.72 ? '太陽・磁場ループ回廊' : '太陽核・白銀極光聖域');
+      depthEl.textContent = `SOLAR ${Math.round(depthFrac * 100)}%`;
+    } else {
+      zLabel = inMantle ? 'マントル上層・楽園' : (inVolcanic ? '熱水・火山帯' : zoneNameAt(0, worldY));
+      depthEl.textContent = formatDepthDisplay(worldY);
+    }
     zoneEl.textContent = zLabel;
-    depthEl.textContent = formatDepthDisplay(worldY);
     hpFillEl.style.width = `${Math.round((player.hp / player.maxHp) * 100)}%`;
     hpTxtEl.textContent = `${Math.round(player.hp)}`;
     resEl.textContent = `資源 ${ledger.total()}`;
-    badgeEl.textContent = `THREE-3D v5.1.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc`;
+    badgeEl.textContent = `THREE-3D v5.2.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc`;
 
     renderer.render(scene, camera);
   }

@@ -549,6 +549,16 @@
   border-color: rgba(255, 210, 136, 0.65);
   color: #ffebc2;
 }
+.d3d-pill.solar {
+  background: rgba(96, 46, 12, 0.84);
+  border-color: rgba(255, 206, 98, 0.72);
+  color: #fff2c4;
+}
+.d3d-pill.solar.active {
+  background: #b86614;
+  border-color: #fff3b8;
+  color: #fff;
+}
 .d3d-right-meta {
   display: flex;
   align-items: center;

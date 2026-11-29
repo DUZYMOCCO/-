@@ -11,7 +11,7 @@
  */
 
 import { depthMetersAt, formatDepthDisplay } from './world-biomes.js?v=3';
-import { createTunnelThree } from './tunnel-three.js?v=6';
+import { createTunnelThree } from './tunnel-three.js?v=7';
 import { createTunnelGL } from './tunnel-gl.js?v=3';
 
 const TAU = Math.PI * 2;
