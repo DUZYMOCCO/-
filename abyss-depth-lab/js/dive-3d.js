@@ -21,7 +21,8 @@ import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
 import { createChunkStreamer, disposeObjectTree } from './chunk-stream.js?v=1';
 import { createEcoBridge } from './eco-bridge.js?v=1';
-import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=1';
+import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=3';
+import { createBoss, stepBoss, damageBoss, bossPose } from './eco-boss-rules.js?v=1';
 import { createRadioChat, SPEAKERS } from './radio-rules.js?v=3';
 import { createResourceLedger, RESOURCE_KEY } from './resources.js?v=2';
 import { storage } from '../../common/js/storage.js';
@@ -313,6 +314,10 @@ export function createDive3D(opts) {
       </div>
     </div>
     <button type="button" class="d3d-portal-prompt hidden" id="d3d-portal-prompt"></button>
+    <div class="d3d-boss-bar hidden" id="d3d-boss-bar">
+      <div class="d3d-boss-name" id="d3d-boss-name">地層背負いの巨蟹</div>
+      <div class="d3d-boss-track"><div class="d3d-boss-fill" id="d3d-boss-fill"></div></div>
+    </div>
     <div class="d3d-radio hidden" id="d3d-radio">
       <img class="d3d-radio-face" id="d3d-radio-face" alt="" />
       <div class="d3d-radio-body">
@@ -357,6 +362,8 @@ export function createDive3D(opts) {
   const cabinBtnEl = rootEl.querySelector('#d3d-cabin-btn');
   const badgeEl = rootEl.querySelector('#d3d-badge');
   const portalPromptEl = rootEl.querySelector('#d3d-portal-prompt');
+  const bossBarEl = rootEl.querySelector('#d3d-boss-bar');
+  const bossFillEl = rootEl.querySelector('#d3d-boss-fill');
 
   // 本編共通の資源台帳（game_studio_abyss_resources）＋ 3D 船内強化セーブ
   const ledger = createResourceLedger({
@@ -970,9 +977,10 @@ export function createDive3D(opts) {
       if (!tpl || destroyed) return;
       for (const c of creatures) {
         if (c.kind !== 'predator') continue;
-        const { root, nodes } = instantiateGLBCreature(tpl);
+        const { root, nodes } = instantiateGLBCreature(tpl, { flipForLookAt: true, rimHex: 0x3ec8f0 });
         root.position.copy(c.mesh.position);
         root.rotation.copy(c.mesh.rotation);
+        root.scale.setScalar(1.15);
         root.visible = c.mesh.visible;
         scene.remove(c.mesh);
         scene.add(root);
@@ -985,21 +993,23 @@ export function createDive3D(opts) {
       if (!tpl || destroyed) return;
       for (const c of creatures) {
         if (c.kind !== 'giant') continue;
-        const { root, nodes } = instantiateGLBCreature(tpl);
+        const { root, nodes } = instantiateGLBCreature(tpl, { flipForLookAt: false, rimHex: 0x5ae8ff });
         root.position.copy(c.mesh.position);
         root.visible = c.mesh.visible;
         scene.remove(c.mesh);
         scene.add(root);
         c.mesh = root;
+        c.is3DManta = true;
         c.wingL = nodes.wingL;
         c.wingR = nodes.wingR;
+        c.tailPivot = nodes.tailPivot;
       }
     });
     loadSharedGLB('jelly_territorial').then((tpl) => {
       if (!tpl || destroyed) return;
       for (const c of creatures) {
         if (c.kind !== 'territorial') continue;
-        const { root, nodes } = instantiateGLBCreature(tpl);
+        const { root, nodes } = instantiateGLBCreature(tpl, { rimHex: 0x72f6ff });
         root.position.copy(c.mesh.position);
         root.visible = c.mesh.visible;
         scene.remove(c.mesh);
@@ -1009,7 +1019,26 @@ export function createDive3D(opts) {
         if (nodes.emissiveMat) c.mat = nodes.emissiveMat;
       }
     });
+    // H5 + H6: 深海巨大症「修羅」大型ボス（地層背負いの巨蟹）
+    loadSharedGLB('boss_geocrab').then((tpl) => {
+      if (!tpl || destroyed) return;
+      const { root, nodes } = instantiateGLBCreature(tpl, { flipForLookAt: false, rimHex: 0xff8c42 });
+      root.position.set(geoBoss.x, geoBoss.y, geoBoss.z);
+      root.rotation.y = geoBoss.yaw;
+      root.visible = activeRealm === 'earth' && !geoBoss.dead;
+      scene.add(root);
+      geoBossVisual.mesh = root;
+      geoBossVisual.clawL = nodes.clawL;
+      geoBossVisual.clawR = nodes.clawR;
+      geoBossVisual.weakCore = nodes.weakCore;
+      geoBossVisual.weakMat = nodes.emissiveMat;
+    });
   }
+
+  // H6: 地層背負いの巨蟹ボス（深海棚〜熱水帯の境界 y=-108 に配置）
+  const bossProf = canyonProfileAt(-108);
+  let geoBoss = createBoss({ x: bossProf.cx + 4.5, y: -108, z: bossProf.cz - 3.0, yaw: 0.4 });
+  const geoBossVisual = { mesh: null, clawL: null, clawR: null, weakCore: null, weakMat: null };
   attachGLBSwaps();
 
   // Web Worker 生態系 AI ブリッジ（空間ハッシュ＋4分類 AI を別スレッドで実行、非対応時は自動フォールバック）
@@ -1084,12 +1113,25 @@ export function createDive3D(opts) {
   waterPoints.frustumCulled = false;
   scene.add(waterPoints);
 
-  // 9) 自艇 3D リグ（Hermes 制作・錆仕上げ初期艇 .glb ＆ 3モード変形連動！）
+  // 9) 自艇 3D リグ（Hermes 制作・Stage1 赤錆艇 → 強化進行／木星・太陽突入で Stage2 メビウス機関艇へ進化！）
   const sub = createSubmarineRig();
   sub.root.scale.setScalar(2.8);
   sub.spotLight.distance = 48;
   sub.spotLight.intensity = 52;
   scene.add(sub.root);
+
+  let currentSubStage = 1;
+  const STAGE2_URL = new URL('../assets/models/submersible_stage2.glb', import.meta.url).href;
+  function checkSubEvolution(forceStage2 = false) {
+    if (currentSubStage >= 2) return;
+    const totalLv = upgrades.speed + upgrades.power + upgrades.barrier + upgrades.hull;
+    if (forceStage2 || totalLv >= 7 || activeRealm !== 'earth') {
+      currentSubStage = 2;
+      sub.attachGLBModel(STAGE2_URL);
+    }
+  }
+  if (opts.initialStage === 2) checkSubEvolution(true);
+  else checkSubEvolution(false);
 
   // プレイヤー 3D 状態（ニュートラル時は完全静止ホバリング・船首ピッチ角は保持）
   const player = {
@@ -1128,6 +1170,7 @@ export function createDive3D(opts) {
       saveUpgrades();
       player.maxHp = 100 + (upgrades.hull - 1) * 25;
       if (key === 'hull') player.hp = player.maxHp;
+      checkSubEvolution(false);
     },
     onRepair: () => {
       player.hp = player.maxHp;
@@ -1262,9 +1305,11 @@ export function createDive3D(opts) {
     upRing.visible = isEarth;
     for (const tr of traces) tr.group.visible = isEarth;
     for (const c of creatures) c.mesh.visible = isEarth && c.alive;
+    if (geoBossVisual.mesh) geoBossVisual.mesh.visible = isEarth && !geoBoss.dead;
     fishInstanced.visible = isEarth;
     jupiterRealm.group.visible = isJupiter;
     solarRealm.group.visible = isSolar;
+    if (!isEarth) checkSubEvolution(true);
     rootEl.querySelectorAll('.d3d-pill[data-action="jupiter"]').forEach((b) => b.classList.toggle('active', isJupiter));
     rootEl.querySelectorAll('.d3d-pill[data-action="solar"]').forEach((b) => b.classList.toggle('active', isSolar));
     if (!isEarth) {
@@ -1761,11 +1806,18 @@ export function createDive3D(opts) {
 
         if (c.kind === 'giant') {
           c.mesh.position.set(cx, cy, cz);
-          c.mesh.rotation.z = rotZ;
+          if (c.is3DManta) {
+            c.mesh.rotation.set(0.08, rotZ, Math.sin(elapsed * 0.7) * 0.08);
+          } else {
+            c.mesh.rotation.z = rotZ;
+          }
           if (c.wingL && c.wingR) {
-            const flap = Math.sin(elapsed * 1.35) * 0.24;
+            const flap = Math.sin(elapsed * 1.35) * 0.28;
             c.wingL.rotation.z = flap;
             c.wingR.rotation.z = -flap;
+          }
+          if (c.tailPivot) {
+            c.tailPivot.rotation.x = Math.sin(elapsed * 1.35 - 0.6) * 0.14;
           }
         } else if (c.kind === 'territorial' && c.alive) {
           c.mesh.position.set(cx, cy, cz);
@@ -1856,6 +1908,26 @@ export function createDive3D(opts) {
           break;
         }
       }
+      // H5/H6: 巨蟹ボスへの魚雷命中判定（予告中 WeakCore 露出時は大ダメージ！）
+      if (!hit && activeRealm === 'earth' && !geoBoss.dead && geoBossVisual.mesh) {
+        const bdx = tr.mesh.position.x - geoBoss.x;
+        const bdy = tr.mesh.position.y - (geoBoss.y + 3.5);
+        const bdz = tr.mesh.position.z - geoBoss.z;
+        if (bdx * bdx + bdy * bdy + bdz * bdz < 38.0) {
+          const bPose = bossPose(geoBoss);
+          const dealt = (tr.dmg || 1) * (bPose.weakExposed ? 55 : 16);
+          const dmgRes = damageBoss(geoBoss, dealt);
+          geoBoss = dmgRes.boss;
+          hit = true;
+          spawnBurst(tr.mesh.position, bPose.weakExposed ? 0xffef78 : 0xff8844);
+          audio3d.playTorpedoHit(tr.mesh.position);
+          if (geoBoss.dead) {
+            geoBossVisual.mesh.visible = false;
+            addResources(250);
+            audio3d.playSonarPing();
+          }
+        }
+      }
       if (hit || tr.life <= 0) {
         scene.remove(tr.mesh);
         torpedoes.splice(i, 1);
@@ -1915,6 +1987,45 @@ export function createDive3D(opts) {
       portalPromptEl.className = `d3d-portal-prompt ${activePortal.promptClass}`;
     } else {
       portalPromptEl.classList.add('hidden');
+    }
+
+    // H6: 地層背負いの巨蟹ボス AI ステップ＆H5 可動ノード連動（予告攻撃のみ被弾・バリアでガード）
+    if (activeRealm === 'earth' && !geoBoss.dead) {
+      const bRes = stepBoss(geoBoss, {
+        dt,
+        playerPos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+        playerMode: sub.getModeState().target,
+        playerAlive: player.hp > 0,
+      });
+      geoBoss = bRes.boss;
+      const pose = bossPose(geoBoss);
+      if (geoBossVisual.mesh) {
+        geoBossVisual.mesh.position.set(geoBoss.x, geoBoss.y, geoBoss.z);
+        geoBossVisual.mesh.rotation.y = geoBoss.yaw;
+        if (geoBossVisual.clawL) geoBossVisual.clawL.rotation.x = pose.clawL;
+        if (geoBossVisual.clawR) geoBossVisual.clawR.rotation.x = pose.clawR;
+        if (geoBossVisual.weakCore) geoBossVisual.weakCore.visible = pose.weakExposed;
+        if (geoBossVisual.weakMat && geoBossVisual.weakMat.emissiveIntensity !== undefined) {
+          geoBossVisual.weakMat.emissiveIntensity = pose.weakExposed ? (1.6 + pose.coreGlow * 2.2) : 0.0;
+        }
+      }
+      for (const ev of bRes.events) {
+        if (ev.type === 'boss_strike_damage') {
+          damagePlayer(ev.damage);
+        } else if (ev.type === 'boss_strike_guard') {
+          player.guardFlash = 0.92;
+          sub.triggerShieldRipple(0, 0, -1);
+          audio3d.playSonarPing();
+        }
+      }
+      const bDist = Math.hypot(player.pos.x - geoBoss.x, player.pos.y - geoBoss.y, player.pos.z - geoBoss.z);
+      const showBossHud = geoBoss.state !== 'dormant' && bDist < 42;
+      bossBarEl.classList.toggle('hidden', !showBossHud);
+      if (showBossHud) {
+        bossFillEl.style.width = `${Math.max(0, Math.round((geoBoss.hp / geoBoss.maxHp) * 100))}%`;
+      }
+    } else {
+      bossBarEl.classList.add('hidden');
     }
 
     audio3d.updateMotion(boostAmt, depthFrac);
@@ -2024,7 +2135,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.5.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.6.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }

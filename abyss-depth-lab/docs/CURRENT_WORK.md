@@ -1,6 +1,11 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-29 / 版 **v5.5.0**（`sw-assets.js` `v66`, `package.json` `5.5.0`, `js/index.js`, `dive-3d.js?v=18`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `glb-swap.js?v=1`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=16`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.6.0**（`sw-assets.js` `v67`, `package.json` `5.6.0`, `js/index.js`, `dive-3d.js?v=19`, `glb-swap.js?v=3`, `eco-boss-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+
+- **Hermes 3D アセット＆ボス AI（H1〜H6）全 6 種を本編へ完全統合（v5.6.0）**:
+  - **H1〜H3 リッチ質感 3D 深海生物（`predator_hunter.glb`, `giant_manta.glb`, `jelly_territorial.glb`）**: Packed ORM＋法線マップ＋SkinnedMesh ボーン再バインドクローン＋深海 Fresnel リムライト補正（`js/glb-swap.js`）により、ハンター魚（`TailPivot`/`LureEmissive`）・巨大回遊マンタ（`WingL/R`/`TailPivot`）・発光クラゲ（`Bell`/`GlowEmissive`）を本編 3D 深海へ完全差し替え。
+  - **H4 潜水艇 Stage 2 外観進化（`submersible_stage2.glb`, 11dc 超軽量版）**: 強化合計 Lv7 以上または木星・太陽内部海突入時に、白銀パール調・メビウス機関実装艇へ自動外観進化（`dive3d-lab.html?stage=2` で即確認可能）。
+  - **H5＋H6 大型ボス「地層背負いの巨蟹」（`boss_geocrab.glb`, `js/eco-boss-rules.js`, `tests/eco-boss-rules.test.mjs` 39/39 パス）**: 深海棚〜熱水帯境界（`y = -108`）へ配置。通常接触ダメージ無し・予告（`windup` で `ClawL/R` 振り上げ＆`WeakCore` 露出 → 魚雷大ダメージ）→ 振り下ろし（`strike` のみ被弾・`🛡 バリア` モードで完全ガード＆波紋演出）を本編統合。
 
 - **木星・太陽ノンストップ無線＋回廊/BH Lumina SFX 音響＋Hermes `.glb` 自動差し替え受け皿（v5.5.0）**:
   - **第 4〜5 章ノンストップ無線掛け合い（`js/radio-rules.js`, `js/dive-3d.js`）**: 地球編のネタバレ禁止検査を維持したまま `DEEP_REALM_RADIO_SCRIPTS` を新設し、木星内部海（到達・磁力線回廊・液体金属水素海）と太陽内部海（対流層・磁場ループ＆スティングレー号反応・太陽核）の立ち絵付き掛け合いを実装。

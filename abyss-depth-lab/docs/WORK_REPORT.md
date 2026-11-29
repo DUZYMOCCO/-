@@ -1,5 +1,18 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-30 / v5.6.0 — Hermes H1〜H6（3D 生物 3 種・Stage 2 メビウス機関艇・巨蟹ボス＆ボス AI）本編完全統合
+
+- **やったこと**:
+  - **Hermes 最終ブランチ `hermes/h6-boss-rules`（`83010f66`）から全 7 ファイルを取り込み**: `predator_hunter.glb`（H1 リッチ版）, `giant_manta.glb`（H2 リッチ版）, `jelly_territorial.glb`（H3 リッチ版）, `submersible_stage2.glb`（H4 モバイル 11dc 版）, `boss_geocrab.glb`（H5 地層巨蟹 4dc 版）, `js/eco-boss-rules.js` & `tests/eco-boss-rules.test.mjs`（H6 不変ボス状態機械）。
+  - **SkinnedMesh クローン再バインド＆深海リムライト補正（`js/glb-swap.js`）**: `SkeletonUtils.clone` 相当のボーン再バインドと、既存 `roughnessMap` を活かしつつ暗部輪郭を浮かび上がらせる Fresnel リムライト補正を実装。
+  - **本編 3D 深海へ全統合（`js/dive-3d.js`, `css/lab.css`, `sw-assets.js`, `package.json`）**:
+    - 捕食者・マンタ・クラゲをすべて 3D `.glb`＋可動ノード連動へ差し替え。
+    - 強化合計 Lv7 以上または木星・太陽突入時に Stage 2 メビウス機関艇へ自動外観進化（`?stage=2` 対応）。
+    - 深海棚〜熱水帯境界（`y = -108`）へ地層巨蟹ボス＆控えめなボス HP バーを統合（予告 `WeakCore` 露出への魚雷大ダメージ、振り下ろし `strike` のみ被弾・バリア完全ガード＆波紋演出）。
+- **検証結果**: `node --test`（H6 39/39＋主要テスト 17/17＝56/56 パス）、ヘッドレス Chrome（1280×720）で巨蟹ボス＆Stage 2 艇・マンタ・クラゲの実描画を目視確認。
+
+---
+
 ## 2026-11-29 / v5.5.0 — 第4〜5章ノンストップ無線＋回廊/BH Lumina SFX音響統合＋Hermes `.glb` 自動差し替え受け皿
 
 - **やったこと**:

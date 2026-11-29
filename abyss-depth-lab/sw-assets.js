@@ -1,10 +1,15 @@
 // ABYSS DIVE · DEPTH LAB の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['abyss-depth-lab'] = {
-  version: 'v66',
-  gameVersion: '5.5.0',
+  version: 'v67',
+  gameVersion: '5.6.0',
   files: [
     'assets/models/submersible_stage1.glb',
+    'assets/models/submersible_stage2.glb',
+    'assets/models/predator_hunter.glb',
+    'assets/models/giant_manta.glb',
+    'assets/models/jelly_territorial.glb',
+    'assets/models/boss_geocrab.glb',
     'vendor/three.module.min.js',
     'vendor/BufferGeometryUtils.js',
     'vendor/GLTFLoader.js',
@@ -41,6 +46,7 @@ self.GAME_ASSETS['abyss-depth-lab'] = {
     'js/eco-sim.js',
     'js/eco-worker.js',
     'js/eco-bridge.js',
+    'js/eco-boss-rules.js',
     'js/glb-swap.js',
     'js/dive-3d.js',
     'js/tunnel-runner.js',
