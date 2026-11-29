@@ -59,6 +59,47 @@ export const RADIO_SCRIPTS = Object.freeze({
 export const RADIO_IDS = Object.freeze(Object.keys(RADIO_SCRIPTS));
 
 /**
+ * 第 4 章（木星内部海）＆第 5 章（太陽内部海）専用ノンストップ無線スクリプト。
+ * 地球編のネタバレ防止検査対象（RADIO_SCRIPTS）とは分離して管理する。
+ */
+export const DEEP_REALM_RADIO_SCRIPTS = Object.freeze({
+  jupiter_enter: Object.freeze([
+    Object.freeze({ speaker: 'ellie', face: 'girl_surprised', text: '目が覚めた……ここはどこ！？さっきまでの暗い海じゃない、空まで全部が青い海みたい！', sec: 4.5 }),
+    Object.freeze({ speaker: 'ponco', face: 'ponco_alert',    text: '応急復旧完了。周囲の流体成分と重力勾配を解析——嘘でしょう……ここは木星内部の超深層海です！', sec: 5.0 }),
+    Object.freeze({ speaker: 'gem',   face: 'gem_neutral',    text: 'よかったぁ、二人とも無事だね！外に漂流残骸が浮いてるよ、近づいて回収しながら進もう！', sec: 4.6 }),
+  ]),
+  jupiter_magnetic: Object.freeze([
+    Object.freeze({ speaker: 'ponco', face: 'ponco_neutral',  text: '深度 20,000 マイル突破。周囲に巨大な磁力線ホログラム回廊が形成されています。', sec: 4.4 }),
+    Object.freeze({ speaker: 'ellie', face: 'girl_smug',      text: 'すごい景色……！父さんもスティングレー号で、この光の輪っかをくぐり抜けたんだね！', sec: 4.4 }),
+  ]),
+  jupiter_metal_sea: Object.freeze([
+    Object.freeze({ speaker: 'ponco', face: 'ponco_alert',    text: '液体金属水素の海へ到達しました。超高圧ですがメビウス機関が完全に同調しています！', sec: 4.6 }),
+    Object.freeze({ speaker: 'gem',   face: 'gem_neutral',    text: '船体はビクともしないよ！この先にきっと最後の扉がある、行こうエリー！', sec: 4.2 }),
+  ]),
+  solar_enter: Object.freeze([
+    Object.freeze({ speaker: 'ellie', face: 'girl_surprised', text: 'まぶしいっ……！黄金色のオーロラが海みたいにうねってる！ここが太陽の中なの！？', sec: 4.5 }),
+    Object.freeze({ speaker: 'ponco', face: 'ponco_alert',    text: '太陽内部・対流層へ進入しました。メビウス断熱バリア最大出力維持——熱をそのまま推進力へ変換します！', sec: 5.0 }),
+  ]),
+  solar_magnetic_loop: Object.freeze([
+    Object.freeze({ speaker: 'ponco', face: 'ponco_neutral',  text: '磁場ループ回廊を通過中。前方に極めて強い同調メビウス場反応……父上、スティングレー号です！', sec: 4.8 }),
+    Object.freeze({ speaker: 'ellie', face: 'girl_smug',      text: 'やっと見つけた……！待ってて父さん、二重メビウス場で太陽の暴走を止めるよ！', sec: 4.4 }),
+  ]),
+  solar_core_sanctuary: Object.freeze([
+    Object.freeze({ speaker: 'gem',   face: 'gem_neutral',    text: '白銀の極光……なんて静かで優しい場所なんだろうね。エリー、あんた本当によくここまで来たよ。', sec: 5.0 }),
+    Object.freeze({ speaker: 'ponco', face: 'ponco_neutral',  text: '太陽核・重力安定層へ到達。全システム同調完了——これより恒星安定化シーケンスへ移行できます。', sec: 5.0 }),
+  ]),
+});
+
+export const ALL_RADIO_IDS = Object.freeze([
+  ...RADIO_IDS,
+  ...Object.keys(DEEP_REALM_RADIO_SCRIPTS),
+]);
+
+function getScriptLines(id) {
+  return RADIO_SCRIPTS[id] || DEEP_REALM_RADIO_SCRIPTS[id] || null;
+}
+
+/**
  * ノンストップ無線会話の状態機械。
  * io: { load(), save(obj) }（省略可・既読保存用）
  */
@@ -70,7 +111,7 @@ export function createRadioChat(io) {
   try {
     const raw = load();
     const arr = raw && Array.isArray(raw.ids) ? raw.ids : (Array.isArray(raw) ? raw : []);
-    for (const id of arr) if (RADIO_SCRIPTS[id]) seen.add(id);
+    for (const id of arr) if (getScriptLines(id)) seen.add(id);
   } catch (e) { /* ignore broken save */ }
 
   let queue = [];
@@ -78,11 +119,11 @@ export function createRadioChat(io) {
   let elapsed = 0;
 
   function persist() {
-    try { save({ v: 1, ids: RADIO_IDS.filter(id => seen.has(id)) }); } catch (e) { /* ignore */ }
+    try { save({ v: 1, ids: ALL_RADIO_IDS.filter(id => seen.has(id)) }); } catch (e) { /* ignore */ }
   }
 
   function trigger(id, opts) {
-    const lines = RADIO_SCRIPTS[id];
+    const lines = getScriptLines(id);
     if (!lines || !lines.length) return false;
     const force = !!(opts && opts.force);
     if (!force && seen.has(id)) return false;

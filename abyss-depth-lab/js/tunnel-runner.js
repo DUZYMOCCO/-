@@ -20,6 +20,118 @@ const COMPLETION_TARGET_WY = {
   blackhole: 7900,     // 突破後の探査復帰先
 };
 
+/** 回廊・BH 専用の超軽量 Lumina SFX Web Audio コントローラ（iOS 自動アンロック対応）。 */
+function createTunnelAudio(theme) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    return { unlock() {}, setMuted() {}, isMuted: () => true, update() {}, playPing() {}, playHit() {}, destroy() {} };
+  }
+  const ctx = new AudioCtx();
+  const master = ctx.createGain();
+  master.gain.value = 0.85;
+  master.connect(ctx.destination);
+
+  const buffers = Object.create(null);
+  let unlocked = false;
+  let muted = false;
+  let destroyed = false;
+  let bedWater = null, gainWater = null;
+  let bedDrone = null, gainDrone = null;
+
+  const files = {
+    underwater: 'abyss-underwater-loop.wav',
+    drone: 'abyss-drone-loop.wav',
+    sonar: 'abyss-sonar-ping.wav',
+    hit: 'abyss-torpedo-hit.wav',
+  };
+
+  for (const [k, f] of Object.entries(files)) {
+    const url = new URL('../assets/sfx/' + f, import.meta.url).href;
+    fetch(url).then((r) => r.arrayBuffer()).then((ab) => ctx.decodeAudioData(ab)).then((buf) => {
+      if (destroyed) return;
+      buffers[k] = buf;
+      startBeds();
+    }).catch(() => {});
+  }
+
+  function startBeds() {
+    if (!unlocked || destroyed) return;
+    if (buffers.underwater && !bedWater) {
+      const src = ctx.createBufferSource();
+      const g = ctx.createGain();
+      src.buffer = buffers.underwater;
+      src.loop = true;
+      g.gain.value = theme === 'blackhole' ? 0.14 : 0.30;
+      src.connect(g).connect(master);
+      src.start();
+      bedWater = src;
+      gainWater = g;
+    }
+    if (buffers.drone && !bedDrone) {
+      const src = ctx.createBufferSource();
+      const g = ctx.createGain();
+      src.buffer = buffers.drone;
+      src.loop = true;
+      g.gain.value = theme === 'blackhole' ? 0.36 : 0.20;
+      src.connect(g).connect(master);
+      src.start();
+      bedDrone = src;
+      gainDrone = g;
+    }
+  }
+
+  function unlock() {
+    if (destroyed) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(() => { unlocked = true; startBeds(); }).catch(() => {});
+    } else {
+      unlocked = true;
+      startBeds();
+    }
+  }
+
+  function playOne(key, vol = 0.45, rate = 1.0) {
+    if (!unlocked || muted || destroyed || !buffers[key]) return;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    src.buffer = buffers[key];
+    src.playbackRate.value = rate;
+    g.gain.value = vol;
+    src.connect(g).connect(master);
+    src.start();
+  }
+
+  function update(progress, boostAmt) {
+    if (!unlocked || destroyed) return;
+    const t = ctx.currentTime;
+    if (bedWater && gainWater) {
+      bedWater.playbackRate.setTargetAtTime(1.0 + boostAmt * 0.42, t, 0.08);
+      gainWater.gain.setTargetAtTime((theme === 'blackhole' ? 0.10 * (1 - progress * 0.7) : 0.28) + boostAmt * 0.12, t, 0.08);
+    }
+    if (bedDrone && gainDrone) {
+      const bhPitch = theme === 'blackhole' ? (0.75 + progress * 0.45) : (0.95 + boostAmt * 0.25);
+      bedDrone.playbackRate.setTargetAtTime(bhPitch, t, 0.1);
+      gainDrone.gain.setTargetAtTime((theme === 'blackhole' ? 0.30 + progress * 0.22 : 0.18) + boostAmt * 0.10, t, 0.1);
+    }
+  }
+
+  return {
+    unlock,
+    setMuted: (m) => { muted = !!m; master.gain.value = muted ? 0 : 0.85; },
+    isMuted: () => muted,
+    update,
+    playPing: () => playOne('sonar', 0.42, 1.08),
+    playHit: () => playOne('hit', 0.38, 0.85),
+    destroy: () => {
+      if (destroyed) return;
+      destroyed = true;
+      try { if (bedWater) bedWater.stop(); } catch (_) {}
+      try { if (bedDrone) bedDrone.stop(); } catch (_) {}
+      try { ctx.close(); } catch (_) {}
+    },
+  };
+}
+
 /**
  * 3D 回廊／ブラックホール突入セッションを起動する。
  * @param {object} opts { container, theme, onComplete, onAbort }
@@ -40,6 +152,7 @@ export function createTunnelRunner(opts) {
   rootEl.innerHTML = `
     <canvas class="trun-canvas" id="trun-canvas"></canvas>
     <div class="trun-top-bar">
+      <button type="button" class="trun-btn" id="trun-mute" title="音量切替">🔊</button>
       <button type="button" class="trun-btn" id="trun-abort">× 探査へ戻る</button>
     </div>
     <div class="trun-bottom-bar">
@@ -67,11 +180,15 @@ export function createTunnelRunner(opts) {
   const cvs = rootEl.querySelector('#trun-canvas');
   const ctx = cvs.getContext('2d');
   const shieldBtn = rootEl.querySelector('#trun-shield');
+  const muteBtn = rootEl.querySelector('#trun-mute');
   const abortBtn = rootEl.querySelector('#trun-abort');
   const clearEl = rootEl.querySelector('#trun-clear');
   const clearBonusEl = rootEl.querySelector('#trun-clear-bonus');
   const backDiveBtn = rootEl.querySelector('#trun-back-dive');
   const retryBtn = rootEl.querySelector('#trun-retry');
+
+  const tunnelAudio = createTunnelAudio(theme);
+  rootEl.addEventListener('pointerdown', () => tunnelAudio.unlock(), { passive: true });
 
   const view = { dpr: 1, w: 1280, h: 720, scale: 1, ox: 0, oy: 0 };
   function resize() {
@@ -102,10 +219,12 @@ export function createTunnelRunner(opts) {
   }
 
   const onKeyDown = (e) => {
+    tunnelAudio.unlock();
     keys[e.code] = true;
     if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       shieldOn = !shieldOn;
       syncShieldBtn();
+      tunnelAudio.playPing();
     }
     if (e.code === 'Escape') {
       destroy();
@@ -147,8 +266,17 @@ export function createTunnelRunner(opts) {
 
   shieldBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    tunnelAudio.unlock();
     shieldOn = !shieldOn;
     syncShieldBtn();
+    tunnelAudio.playPing();
+  });
+  muteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    tunnelAudio.unlock();
+    const next = !tunnelAudio.isMuted();
+    tunnelAudio.setMuted(next);
+    muteBtn.textContent = next ? '🔇' : '🔊';
   });
   abortBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -196,6 +324,14 @@ export function createTunnelRunner(opts) {
       if (m > 1) { ix /= m; iy /= m; }
 
       const res = dive.step(dt, ix, iy, shieldOn);
+      const stNow = dive.state();
+      tunnelAudio.update(stNow.progress, stNow.boostT > 0 ? 1 : 0);
+      if (res.events && res.events.length > 0) {
+        for (const ev of res.events) {
+          if (ev.kind === 'boost' || ev.kind === 'ring') tunnelAudio.playPing();
+          else if (ev.kind === 'wall_hit') tunnelAudio.playHit();
+        }
+      }
       if (res.done) {
         finished = true;
         const st = dive.state();
@@ -234,6 +370,7 @@ export function createTunnelRunner(opts) {
     window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
+    tunnelAudio.destroy();
     if (tunnelView && tunnelView.destroy) tunnelView.destroy();
     if (rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
   }

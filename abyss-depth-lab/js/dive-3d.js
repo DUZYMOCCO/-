@@ -21,7 +21,8 @@ import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
 import { createChunkStreamer, disposeObjectTree } from './chunk-stream.js?v=1';
 import { createEcoBridge } from './eco-bridge.js?v=1';
-import { createRadioChat, SPEAKERS } from './radio-rules.js?v=2';
+import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=1';
+import { createRadioChat, SPEAKERS } from './radio-rules.js?v=3';
 import { createResourceLedger, RESOURCE_KEY } from './resources.js?v=2';
 import { storage } from '../../common/js/storage.js';
 import { sampleBiomeAt, zoneNameAt, depthMetersAt, formatDepthDisplay } from './world-biomes.js?v=3';
@@ -963,6 +964,54 @@ export function createDive3D(opts) {
     });
   }
 
+  // Hermes 納品 `.glb` 3D 生物の自動差し替え受け皿（assets/models/*.glb が登録されると即座に無縫差し替え）
+  function attachGLBSwaps() {
+    loadSharedGLB('predator_hunter').then((tpl) => {
+      if (!tpl || destroyed) return;
+      for (const c of creatures) {
+        if (c.kind !== 'predator') continue;
+        const { root, nodes } = instantiateGLBCreature(tpl);
+        root.position.copy(c.mesh.position);
+        root.rotation.copy(c.mesh.rotation);
+        root.visible = c.mesh.visible;
+        scene.remove(c.mesh);
+        scene.add(root);
+        c.mesh = root;
+        if (nodes.tailPivot) c.tailPivot = nodes.tailPivot;
+        if (nodes.emissiveMat) c.mat = nodes.emissiveMat;
+      }
+    });
+    loadSharedGLB('giant_manta').then((tpl) => {
+      if (!tpl || destroyed) return;
+      for (const c of creatures) {
+        if (c.kind !== 'giant') continue;
+        const { root, nodes } = instantiateGLBCreature(tpl);
+        root.position.copy(c.mesh.position);
+        root.visible = c.mesh.visible;
+        scene.remove(c.mesh);
+        scene.add(root);
+        c.mesh = root;
+        c.wingL = nodes.wingL;
+        c.wingR = nodes.wingR;
+      }
+    });
+    loadSharedGLB('jelly_territorial').then((tpl) => {
+      if (!tpl || destroyed) return;
+      for (const c of creatures) {
+        if (c.kind !== 'territorial') continue;
+        const { root, nodes } = instantiateGLBCreature(tpl);
+        root.position.copy(c.mesh.position);
+        root.visible = c.mesh.visible;
+        scene.remove(c.mesh);
+        scene.add(root);
+        c.mesh = root;
+        c.bell = nodes.bell;
+        if (nodes.emissiveMat) c.mat = nodes.emissiveMat;
+      }
+    });
+  }
+  attachGLBSwaps();
+
   // Web Worker 生態系 AI ブリッジ（空間ハッシュ＋4分類 AI を別スレッドで実行、非対応時は自動フォールバック）
   const ecoBridge = createEcoBridge({
     fish: fishData,
@@ -1713,9 +1762,18 @@ export function createDive3D(opts) {
         if (c.kind === 'giant') {
           c.mesh.position.set(cx, cy, cz);
           c.mesh.rotation.z = rotZ;
+          if (c.wingL && c.wingR) {
+            const flap = Math.sin(elapsed * 1.35) * 0.24;
+            c.wingL.rotation.z = flap;
+            c.wingR.rotation.z = -flap;
+          }
         } else if (c.kind === 'territorial' && c.alive) {
           c.mesh.position.set(cx, cy, cz);
           c.mesh.rotation.y = rotY;
+          if (c.bell) {
+            const pSc = 1.0 + Math.sin(elapsed * 2.4 + c.ph) * 0.08;
+            c.bell.scale.set(pSc, 1 / pSc, pSc);
+          }
           if (stateFlag === 1) {
             c.mat.emissive.copy(c.baseCol).lerp(c.warnCol, alertPulse * 0.85);
             c.mat.emissiveIntensity = 1.6 + alertPulse * 1.6;
@@ -1877,6 +1935,14 @@ export function createDive3D(opts) {
       if (depthFrac > 0.22) radio.trigger('trench_enter');
       if (depthFrac > 0.45) radio.trigger('confluence_enter');
       if (depthFrac > 0.72) radio.trigger('mantle_upper_enter');
+    } else if (activeRealm === 'jupiter') {
+      radio.trigger('jupiter_enter');
+      if (depthFrac > 0.36) radio.trigger('jupiter_magnetic');
+      if (depthFrac > 0.72) radio.trigger('jupiter_metal_sea');
+    } else if (activeRealm === 'solar') {
+      radio.trigger('solar_enter');
+      if (depthFrac > 0.36) radio.trigger('solar_magnetic_loop');
+      if (depthFrac > 0.72) radio.trigger('solar_core_sanctuary');
     }
 
     // 熱水・火山帯（東側）での熱負荷表示（通常探索ではスリップダメージ無し・🛡 バリアモードで即冷却）
@@ -1958,7 +2024,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.4.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.5.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }

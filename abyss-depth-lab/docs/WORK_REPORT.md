@@ -1,5 +1,15 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-29 / v5.5.0 — 第4〜5章ノンストップ無線＋回廊/BH Lumina SFX音響統合＋Hermes `.glb` 自動差し替え受け皿
+
+- **やったこと**:
+  - **Hermes 並行作業指示書＆自動差し替え受け皿（`docs/HERMES_TASKS.md`, `js/glb-swap.js`, `js/dive-3d.js`）**: 衝突ゼロ境界での 6 タスク指示書（`predator_hunter.glb`, `giant_manta.glb`, `jelly_territorial.glb`, `submersible_stage2.glb`, `boss_geocrab.glb`, `eco-boss-rules.js`）を整備し、未納品時の 404 を出さずに納品後 1 行有効化で可動ノードごと差し替わるローダーを統合。
+  - **木星内部海＆太陽内部海のノンストップ無線掛け合い（`js/radio-rules.js`, `js/dive-3d.js`）**: 地球編 `RADIO_SCRIPTS` のネタバレ禁止契約を維持したまま `DEEP_REALM_RADIO_SCRIPTS`（6 シーン）を追加し、木星・太陽の各層到達時に立ち絵付き無線バーが自動再生されるようにした。
+  - **3D 回廊＆BH ランナーの Lumina SFX 音響統合（`js/tunnel-runner.js`, `css/lab.css`）**: 回廊疾走・BH 突入中の水中音・低音ドローン（進行度＆ブースト連動ピッチ変調）・リング通過ピング・壁擦り衝撃音・右上 `🔊/🔇` を実装。
+- **検証結果**: `node --test` 17/17 パス（地球編ネタバレ禁止テスト含む）、ヘッドレス Chrome（1280×720）で木星内部海（`THREE-3D v5.5.0`・立ち絵付き無線自動再生）を目視確認。
+
+---
+
 ## 2026-11-29 / v5.4.0 — 描画低負荷化（InstancedMesh＋GPU頂点揺れ＋compileAsync）＆第4章「木星内部海」実装
 
 - **やったこと**:

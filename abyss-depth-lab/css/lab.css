@@ -822,6 +822,8 @@
   top: calc(10px + env(safe-area-inset-top, 0px));
   right: calc(12px + env(safe-area-inset-right, 0px));
   z-index: 50;
+  display: flex;
+  gap: 8px;
 }
 .trun-bottom-bar {
   position: absolute;
