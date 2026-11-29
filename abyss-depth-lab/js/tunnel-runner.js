@@ -51,11 +51,12 @@ export function createTunnelRunner(opts) {
         <div class="trun-clear-title" id="trun-clear-title">ブラックホール通過</div>
         <div class="trun-clear-desc" id="trun-clear-desc">
           地球中心の特異点境界を抜け、4,000 マイルの先——木星内部海へ到達しました。<br />
-          （次章：木星内部海・総計 4 万マイル航路は開発中）
+          液体金属水素と磁力線ホログラムの未踏海域へ進みましょう。
         </div>
         <div class="trun-clear-bonus" id="trun-clear-bonus">獲得資源 +0</div>
         <div class="trun-clear-actions">
-          <button type="button" class="trun-btn primary" id="trun-back-dive">🌊 深海探査へ戻る</button>
+          <button type="button" class="trun-btn primary" id="trun-go-jupiter">🪐 木星内部海へ進む</button>
+          <button type="button" class="trun-btn" id="trun-back-dive">🌊 地球深海へ戻る</button>
           <button type="button" class="trun-btn" id="trun-retry">↻ もう一度突入</button>
         </div>
       </div>
@@ -154,6 +155,14 @@ export function createTunnelRunner(opts) {
     destroy();
     onAbort({ theme });
   });
+  const goJupiterBtn = rootEl.querySelector('#trun-go-jupiter');
+  if (goJupiterBtn) {
+    goJupiterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      destroy();
+      onComplete({ theme, targetWorldY: 160, targetRealm: 'jupiter', bonus: 0 });
+    });
+  }
   backDiveBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const targetWorldY = COMPLETION_TARGET_WY[theme] ?? 7900;

@@ -1,5 +1,14 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-29 / v5.4.0 — 描画低負荷化（InstancedMesh＋GPU頂点揺れ＋compileAsync）＆第4章「木星内部海」実装
+
+- **やったこと**:
+  - **ドローコール大幅削減＆GPU 頂点揺れオフロード（`js/dive-3d.js`, `js/shaders/gpu-sway.js`）**: 64 個の環境プロップを 6 種の `InstancedMesh`（-58dc）へ、24 個の鉱石クリスタルを 1 個の `InstancedMesh`（-23dc）へ集約。海草揺れを `onBeforeCompile` の GPU 頂点シェーダーへ完全移行し、`renderer.compileAsync()` で初回フレームのシェーダーコンパイルスパイクを防止。
+  - **第 4 章「木星内部海（4,000〜40,000 マイル）」実装（`js/shaders/jupiter-sea.js`, `js/dive-3d.js`, `js/tunnel-runner.js`, `js/index.js`, `css/lab.css`）**: 液体水素大対流／磁力線ホログラム回廊／液体金属水素海の 3 層シェーダー＋14 本の磁力線リング（1dc）＋24 個のスカベンジ漂流残骸（1dc・接近自動回収）を計 3dc で実装。上部バー `🪐 木星海` と BH 通過クリア画面の `🪐 木星内部海へ進む` からシームレス突入可能。
+- **検証結果**: `node --test` 17/17 パス、ヘッドレス Chrome（1280×720）で地球深海（87fps・GPU 頂点揺れ・ch:3 W）および木星内部海（**95fps / 80dc / 23,800 mi**・磁力線リング＆スカベンジ残骸）の実描画を目視確認。
+
+---
+
 ## 2026-11-29 / v5.3.0 — フローティング・オリジン＆チャンクストリーミング基盤＋生態系 AI Web Worker 化（空間ハッシュ）
 
 - **やったこと**:

@@ -7,14 +7,14 @@
  * 通常起動時は一切ロードされない（メニューから明示的に開いた場合のみ動的 import）。
  */
 import { loadCss } from '../../common/js/load-css.js';
-import { createDive3D } from './dive-3d.js?v=16';
-import { createTunnelRunner } from './tunnel-runner.js?v=1';
+import { createDive3D } from './dive-3d.js?v=17';
+import { createTunnelRunner } from './tunnel-runner.js?v=2';
 
 export default {
   async prepare() {
     await Promise.all([
       loadCss(new URL('../css/abyss-dive.css?v=3', import.meta.url).href),
-      loadCss(new URL('../css/lab.css?v=14', import.meta.url).href),
+      loadCss(new URL('../css/lab.css?v=15', import.meta.url).href),
     ]);
   },
 
@@ -98,12 +98,13 @@ export default {
       if (this.archive2d) { this.archive2d.destroy(); this.archive2d = null; }
     };
 
-    const startDive3D = (initialWorldY = this.lastWorldY) => {
+    const startDive3D = (initialWorldY = this.lastWorldY, initialRealm = 'earth') => {
       clearActiveSessions();
       this.lastWorldY = initialWorldY;
       this.dive3d = createDive3D({
         container: stageHost,
         initialWorldY,
+        initialRealm,
         embeddedMain: true,
         onOpenMenu: () => setMenuOpen(!menuOpen),
         onExit: () => setMenuOpen(true),
@@ -121,9 +122,9 @@ export default {
       this.tunnel = createTunnelRunner({
         container: stageHost,
         theme,
-        onComplete: ({ targetWorldY }) => {
+        onComplete: ({ targetWorldY, targetRealm }) => {
           this.tunnel = null;
-          startDive3D(Number.isFinite(targetWorldY) ? targetWorldY : this.lastWorldY);
+          startDive3D(Number.isFinite(targetWorldY) ? targetWorldY : this.lastWorldY, targetRealm || 'earth');
         },
         onAbort: () => {
           this.tunnel = null;

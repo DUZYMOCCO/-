@@ -549,6 +549,16 @@
   border-color: rgba(255, 210, 136, 0.65);
   color: #ffebc2;
 }
+.d3d-pill.jupiter {
+  background: rgba(16, 44, 78, 0.86);
+  border-color: rgba(118, 224, 255, 0.62);
+  color: #dff6ff;
+}
+.d3d-pill.jupiter.active {
+  background: rgba(30, 108, 152, 0.96);
+  border-color: #a8f4ff;
+  color: #ffffff;
+}
 .d3d-pill.solar {
   background: rgba(96, 46, 12, 0.84);
   border-color: rgba(255, 206, 98, 0.72);

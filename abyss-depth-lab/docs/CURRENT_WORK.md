@@ -1,6 +1,10 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-29 / 版 **v5.3.0**（`sw-assets.js` `v64`, `package.json` `5.3.0`, `js/index.js`, `dive-3d.js?v=16`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-runner.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `archive-2d.js?v=1`）
+最終更新: 2026-11-29 / 版 **v5.4.0**（`sw-assets.js` `v65`, `package.json` `5.4.0`, `js/index.js`, `dive-3d.js?v=17`, `tunnel-runner.js?v=2`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=15`, `archive-2d.js?v=1`）
+
+- **描画極限最適化＆第 4 章「木星内部海（4,000〜40,000 マイル）」実装（v5.4.0）**:
+  - **地球深海プロップ＆クリスタル大幅集約（`js/dive-3d.js`, `js/shaders/gpu-sway.js`）**: 64 個の環境プロップを種類別 `InstancedMesh`（6dc）へ、24 個の鉱石クリスタルを `InstancedMesh`（1dc）へ集約し、海草揺れを `onBeforeCompile` GPU 頂点シェーダーへ完全オフロード＋`renderer.compileAsync()` 事前コンパイル導入（地球深海 87fps、木星内部海 **95fps / 80dc**）。
+  - **第 4 章「木星内部海」3 層液体金属水素＆スカベンジ海域（`js/shaders/jupiter-sea.js`, `js/dive-3d.js`, `js/tunnel-runner.js`）**: 上層・液体水素大対流／中層・磁力線ホログラム回廊／深層・液体金属水素海の 3 層シェーダー＋磁力線リング 14 本（1dc）＋スカベンジ漂流残骸 24 個（1dc・接近自動回収）を合計 3 ドローコールで実装。上部バー `🪐 木星海` および BH 通過クリア画面の `🪐 木星内部海へ進む` から直結。
 
 - **フローティング・オリジン＆チャンクストリーミング基盤＋生態系 AI Web Worker 化（v5.3.0）**:
   - **40,000 マイル対応フローティング・オリジン（`js/engine-3d.js`）**: 64bit 倍精度 `worldOffset` により、40,000 マイル（約 6,437 万 m）潜航してもローカル座標を原点付近に維持し Float32 精度誤差を解消（`tests/engine-3d.test.mjs` で検証済み）。
@@ -83,10 +87,10 @@
 
 ## 4. 次にやること（優先度順）
 
-1. **描画さらなる低負荷化（`optimize-threejs-games` / `three-best-practices` 準拠）**:
-   - 静的パーツの `THREE.BatchedMesh` 集約、植物揺れ・発光脈動の `onBeforeCompile` GPU オフロード、`renderer.compileAsync()` 事前コンパイルで地球深海も常時 100 ドローコール未満へ。
-2. **第 4 章「木星内部海（4,000〜40,000 マイル）」プロトタイプ＆Hermes 3D 生物 `.glb` 統合**:
-   - 液体金属水素・磁力線ホログラム絶景とスカベンジ漂流残骸ステージ、および Hermes 制作の深海生物・大型敵 `.glb` の本編統合。
+1. **Hermes 制作 3D 生物・大型敵 `.glb` の本編統合**:
+   - 深海巨大症の「修羅」大型敵モデル（巨蟹・ハンター捕食者等）が届き次第、`dive-3d.js` の既存プレースホルダ生物を差し替え統合。
+2. **第 4〜5 章の本編ストーリー接続＆ボス遭遇・音響拡充**:
+   - 木星内部海・太陽内部海でのノンストップ無線掛け合い（`radio-rules.js` 拡張）、回廊・木星・太陽ごとの空間音響演出、父のスティングレー号共闘演出。
 
 ---
 

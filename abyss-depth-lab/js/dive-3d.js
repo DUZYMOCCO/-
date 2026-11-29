@@ -14,6 +14,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { createSubmarineRig } from './tunnel-three.js?v=7';
 import { createSolarPlasmaRealm } from './shaders/solar-plasma.js?v=1';
+import { createJupiterSeaRealm } from './shaders/jupiter-sea.js?v=1';
+import { attachGpuSway } from './shaders/gpu-sway.js?v=1';
 import { createAudio3D } from './audio-3d.js?v=1';
 import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
@@ -297,6 +299,7 @@ export function createDive3D(opts) {
         <button type="button" class="d3d-pill" data-wy="5200">熱水帯</button>
         <button type="button" class="d3d-pill" data-wy="7900">マントル楽園</button>
         <button type="button" class="d3d-pill bh" data-action="bh">◉ BH</button>
+        <button type="button" class="d3d-pill jupiter" data-action="jupiter">🪐 木星海</button>
         <button type="button" class="d3d-pill solar" data-action="solar">☀ 太陽内部</button>
       </div>
       <div class="d3d-right-meta">
@@ -462,9 +465,11 @@ export function createDive3D(opts) {
   // 1) 縦深海 3D 渓谷シャフト ＋ InstancedMesh 3D 岩柱・張り出し岩棚（1ドローコールで 48 個の立体地形！）
   const earthGroup = new THREE.Group();
   scene.add(earthGroup);
+  const jupiterRealm = createJupiterSeaRealm();
+  scene.add(jupiterRealm.group);
   const solarRealm = createSolarPlasmaRealm();
   scene.add(solarRealm.group);
-  let activeRealm = 'earth'; // 'earth' | 'solar'
+  let activeRealm = 'earth'; // 'earth' | 'jupiter' | 'solar'
 
   // フローティング・オリジン（40,000 マイル対応 64bit 絶対座標オフセット管理）
   const floatingOrigin = createFloatingOrigin({ threshold: 48 });
@@ -741,58 +746,99 @@ export function createDive3D(opts) {
     promptDist: 14.5,
   });
 
-  // 5) バイオームごとの 3D 環境プロップ（サンゴ・海草・遺跡アーチ・熱水噴出孔・鍾乳石・巨大発光海草）
-  const swayingProps = [];
-  const allProps = [];
+  // 5) バイオームごとの 3D 環境プロップ（64 個を種類別 InstancedMesh 6 ドローコールへ集約＋GPU 頂点揺れ！）
+  function createCrossQuadGeo(w, h) {
+    const hw = w * 0.5;
+    const pos = new Float32Array([
+      -hw, 0, 0,   hw, 0, 0,   hw, h, 0,  -hw, h, 0,
+      0, 0, -hw,   0, 0, hw,   0, h, hw,   0, h, -hw,
+    ]);
+    const uvs = new Float32Array([
+      0, 0,  1, 0,  1, 1,  0, 1,
+      0, 0,  1, 0,  1, 1,  0, 1,
+    ]);
+    const idx = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  const gpuSwayTime = { value: 0 };
+  const propBuckets = {
+    coral: [],
+    kelp: [],
+    ruins: [],
+    vent: [],
+    stalactite: [],
+    hallKelp: [],
+  };
   for (let i = 0; i < 64; i++) {
     const fy = (i + 0.5) / 64;
     const y3d = -6 - fy * (DEPTH_3D_SPAN - 12);
     const prof = canyonProfileAt(y3d);
     const ang = (i * 2.399963) % TAU;
     const wallR = prof.r - 1.3;
-    const px = prof.cx + Math.cos(ang) * wallR;
-    const pz = prof.cz + Math.sin(ang) * wallR;
-
-    let prop = null;
+    const item = { x: prof.cx + Math.cos(ang) * wallR, y: y3d, z: prof.cz + Math.sin(ang) * wallR, rotY: ang + Math.PI * 0.5, scale: 1 };
     if (fy < 0.22) {
-      // 表層：サンゴ＆海草
-      if (i % 2 === 0) {
-        prop = createCrossProp(tex.coral, tex.coralN, tex.coralE, 4.4, 3.8, { emissiveColor: 0x4ae8ff, emissiveIntensity: 1.1 });
-      } else {
-        prop = createCrossProp(tex.kelp, tex.kelpN, null, 3.4, 7.6);
-        swayingProps.push({ obj: prop, ph: i * 1.3, amp: 0.08 });
-      }
+      if (i % 2 === 0) propBuckets.coral.push(item);
+      else propBuckets.kelp.push(item);
     } else if (fy < 0.44) {
-      // 薄明〜深海棚：遺跡アーチ＆海草
-      if (i % 4 === 0) {
-        prop = createCrossProp(tex.ruins, tex.ruinsN, null, 7.2, 6.2);
-      } else {
-        prop = createCrossProp(tex.kelp, tex.kelpN, null, 3.8, 8.2);
-        swayingProps.push({ obj: prop, ph: i * 1.7, amp: 0.07 });
-      }
+      if (i % 4 === 0) propBuckets.ruins.push(item);
+      else { item.scale = 1.08; propBuckets.kelp.push(item); }
     } else if (fy < 0.72) {
-      // 熱水・火山帯：熱水噴出孔＆鍾乳石
-      if (i % 2 === 0) {
-        prop = createCrossProp(tex.vent, tex.ventN, tex.ventE, 4.6, 6.4, { emissiveColor: 0xff6222, emissiveIntensity: 1.8 });
-      } else {
-        prop = createCrossProp(tex.stalactite, tex.stalactiteN, null, 4.2, 5.8);
-      }
+      if (i % 2 === 0) propBuckets.vent.push(item);
+      else propBuckets.stalactite.push(item);
     } else {
-      // マントル楽園：巨大発光海草＆サンゴ
-      if (i % 2 === 0) {
-        prop = createCrossProp(tex.hallKelp, tex.hallKelpN, tex.hallKelpE, 5.2, 11.5, { emissiveColor: 0x52f6ff, emissiveIntensity: 1.5 });
-        swayingProps.push({ obj: prop, ph: i * 1.1, amp: 0.06 });
-      } else {
-        prop = createCrossProp(tex.coral, tex.coralN, tex.coralE, 4.8, 4.2, { emissiveColor: 0xffdf82, emissiveIntensity: 1.3 });
-      }
-    }
-    if (prop) {
-      prop.position.set(px, y3d, pz);
-      prop.rotation.y = ang + Math.PI * 0.5;
-      scene.add(prop);
-      allProps.push(prop);
+      if (i % 2 === 0) propBuckets.hallKelp.push(item);
+      else { item.scale = 1.1; propBuckets.coral.push(item); }
     }
   }
+
+  const propInstMeshes = [];
+  function buildPropInstanced(items, w, h, map, normalMap, emissiveMap, opts = {}) {
+    if (!items.length) return null;
+    const geo = createCrossQuadGeo(w, h);
+    const mat = new THREE.MeshStandardMaterial({
+      map,
+      normalMap: normalMap || null,
+      emissiveMap: emissiveMap || null,
+      emissive: new THREE.Color(opts.emissiveColor ?? 0x000000),
+      emissiveIntensity: opts.emissiveIntensity ?? 0,
+      transparent: true,
+      alphaTest: 0.14,
+      roughness: 0.78,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+    });
+    if (opts.sway) {
+      attachGpuSway(mat, { amp: opts.swayAmp ?? 0.35, freq: opts.swayFreq ?? 1.4, timeUniform: gpuSwayTime });
+    }
+    const inst = new THREE.InstancedMesh(geo, mat, items.length);
+    const dm = new THREE.Object3D();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      dm.position.set(it.x, it.y - h * 0.45, it.z);
+      dm.rotation.set(0, it.rotY, 0);
+      dm.scale.setScalar(it.scale);
+      dm.updateMatrix();
+      inst.setMatrixAt(i, dm.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    earthGroup.add(inst);
+    propInstMeshes.push(inst);
+    return inst;
+  }
+
+  buildPropInstanced(propBuckets.coral, 4.4, 3.8, tex.coral, tex.coralN, tex.coralE, { emissiveColor: 0x4ae8ff, emissiveIntensity: 1.15 });
+  buildPropInstanced(propBuckets.kelp, 3.6, 7.8, tex.kelp, tex.kelpN, null, { sway: true, swayAmp: 0.42, swayFreq: 1.45 });
+  buildPropInstanced(propBuckets.ruins, 7.2, 6.2, tex.ruins, tex.ruinsN, null);
+  buildPropInstanced(propBuckets.vent, 4.6, 6.4, tex.vent, tex.ventN, tex.ventE, { emissiveColor: 0xff6222, emissiveIntensity: 1.8 });
+  buildPropInstanced(propBuckets.stalactite, 4.2, 5.8, tex.stalactite, tex.stalactiteN, null);
+  buildPropInstanced(propBuckets.hallKelp, 5.2, 11.5, tex.hallKelp, tex.hallKelpN, tex.hallKelpE, { emissiveColor: 0x52f6ff, emissiveIntensity: 1.5, sway: true, swayAmp: 0.55, swayFreq: 1.15 });
+  const allProps = propInstMeshes;
 
   // 6) 3D 生態系 AI 4分類（STORY.md §5: 無害群生 / 縄張り防衛 / 巡回索敵捕食者 / 巨大回遊型）
   const creatures = [];
@@ -939,27 +985,32 @@ export function createDive3D(opts) {
     }),
   });
 
-  // 7) 回収できる深海鉱石クリスタル（近づくだけで自動回収）
+  // 7) 回収できる深海鉱石クリスタル（InstancedMesh 1 ドローコールへ集約・近づくだけで自動回収）
+  const CRYSTAL_COUNT = 24;
   const crystals = [];
   const crysGeo = new THREE.OctahedronGeometry(0.52, 0);
-  for (let i = 0; i < 24; i++) {
-    const fy = 0.05 + (i / 24) * 0.90;
+  const crysMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x22c8ff,
+    emissiveIntensity: 1.15,
+    roughness: 0.25,
+    metalness: 0.35,
+  });
+  const crystalInstanced = new THREE.InstancedMesh(crysGeo, crysMat, CRYSTAL_COUNT);
+  const _crysCol = new THREE.Color();
+  for (let i = 0; i < CRYSTAL_COUNT; i++) {
+    const fy = 0.05 + (i / CRYSTAL_COUNT) * 0.90;
     const y3d = -fy * DEPTH_3D_SPAN;
     const prof = canyonProfileAt(y3d);
     const ang = (i * 2.1 + 0.7) % TAU;
     const r = 3.0 + (i % 4) * 2.0;
-    const crysMat = new THREE.MeshStandardMaterial({
-      color: fy > 0.70 ? 0xffe488 : 0x62f0ff,
-      emissive: fy > 0.70 ? 0xffb844 : 0x22c8ff,
-      emissiveIntensity: 1.4,
-      roughness: 0.25,
-      metalness: 0.35,
-    });
-    const m = new THREE.Mesh(crysGeo, crysMat);
-    m.position.set(prof.cx + Math.cos(ang) * r, y3d, prof.cz + Math.sin(ang) * r);
-    scene.add(m);
-    crystals.push({ mesh: m, collected: false, value: 15 + Math.round(fy * 45) });
+    const pos = new THREE.Vector3(prof.cx + Math.cos(ang) * r, y3d, prof.cz + Math.sin(ang) * r);
+    _crysCol.setHex(fy > 0.70 ? 0xffe488 : 0x62f0ff);
+    crystalInstanced.setColorAt(i, _crysCol);
+    crystals.push({ pos, collected: false, value: 15 + Math.round(fy * 45) });
   }
+  if (crystalInstanced.instanceColor) crystalInstanced.instanceColor.needsUpdate = true;
+  earthGroup.add(crystalInstanced);
 
   // 8) 3D マリンスノー＆気泡パーティクル（カメラ周囲を常時周回）
   const P_COUNT = 260;
@@ -1145,32 +1196,37 @@ export function createDive3D(opts) {
   }
 
   function setRealm(nextRealm) {
-    activeRealm = nextRealm === 'solar' ? 'solar' : 'earth';
+    activeRealm = (nextRealm === 'solar' || nextRealm === 'jupiter') ? nextRealm : 'earth';
+    const isEarth = activeRealm === 'earth';
+    const isJupiter = activeRealm === 'jupiter';
     const isSolar = activeRealm === 'solar';
-    earthGroup.visible = !isSolar;
-    ledgeInstanced.visible = !isSolar;
-    dividerMesh.visible = !isSolar;
-    surfaceMesh.visible = !isSolar;
-    for (const r of godRays) r.visible = !isSolar;
-    for (const mp of mantlePillars) mp.visible = !isSolar;
-    base1Group.visible = !isSolar;
-    portalMesh.visible = !isSolar;
-    portalCore.visible = !isSolar;
-    for (const pr of allProps) pr.visible = !isSolar;
-    for (const tr of traces) tr.group.visible = !isSolar;
-    for (const c of creatures) c.mesh.visible = !isSolar && c.alive;
-    for (const cr of crystals) cr.mesh.visible = !isSolar && !cr.collected;
-    fishInstanced.visible = !isSolar;
+    earthGroup.visible = isEarth;
+    ledgeInstanced.visible = isEarth;
+    dividerMesh.visible = isEarth;
+    surfaceMesh.visible = isEarth;
+    for (const r of godRays) r.visible = isEarth;
+    for (const mp of mantlePillars) mp.visible = isEarth;
+    base1Group.visible = isEarth;
+    portalMesh.visible = isEarth;
+    portalCore.visible = isEarth;
+    downRing.visible = isEarth;
+    upRing.visible = isEarth;
+    for (const tr of traces) tr.group.visible = isEarth;
+    for (const c of creatures) c.mesh.visible = isEarth && c.alive;
+    fishInstanced.visible = isEarth;
+    jupiterRealm.group.visible = isJupiter;
     solarRealm.group.visible = isSolar;
+    rootEl.querySelectorAll('.d3d-pill[data-action="jupiter"]').forEach((b) => b.classList.toggle('active', isJupiter));
     rootEl.querySelectorAll('.d3d-pill[data-action="solar"]').forEach((b) => b.classList.toggle('active', isSolar));
-    if (isSolar) {
+    if (!isEarth) {
       rootEl.querySelectorAll('.d3d-pill[data-wy]').forEach((b) => b.classList.remove('active'));
       player.pos.set(0, -30, 8);
       player.yaw = 0;
       player.pitch = -0.15;
       player.speed = 0;
-      sub.setMode('barrier');
-      rootEl.querySelectorAll('.d3d-mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'barrier'));
+      sub.setMode(isSolar ? 'barrier' : 'speed');
+      const mId = isSolar ? 'barrier' : 'speed';
+      rootEl.querySelectorAll('.d3d-mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mId));
     }
   }
 
@@ -1333,6 +1389,11 @@ export function createDive3D(opts) {
         enterTunnel('blackhole');
         return;
       }
+      if (btn.dataset.action === 'jupiter') {
+        setRealm('jupiter');
+        audio3d.playSonarPing();
+        return;
+      }
       if (btn.dataset.action === 'solar') {
         setRealm('solar');
         audio3d.playSonarPing();
@@ -1345,9 +1406,9 @@ export function createDive3D(opts) {
     });
   });
 
-  // URL パラメータ（テストラボ用 ?wy=5200&cabin=1 / ?realm=solar&layer=0.5 等）
-  if (opts.initialRealm === 'solar') {
-    setRealm('solar');
+  // URL パラメータ（テストラボ用 ?wy=5200&cabin=1 / ?realm=jupiter|solar&layer=0.5 等）
+  if (opts.initialRealm === 'solar' || opts.initialRealm === 'jupiter') {
+    setRealm(opts.initialRealm);
     if (Number.isFinite(opts.initialLayer)) {
       player.pos.y = -clamp(opts.initialLayer, 0, 1) * DEPTH_3D_SPAN;
     }
@@ -1356,6 +1417,11 @@ export function createDive3D(opts) {
   }
   if (opts.openCabinOnStart) {
     setDockOpen(true);
+  }
+
+  // three-best-practices 準拠: シェーダーの事前非同期コンパイルで初回フレームのスパイクを防止
+  if (typeof renderer.compileAsync === 'function') {
+    renderer.compileAsync(scene, camera).catch(() => {});
   }
 
   let rafId = 0;
@@ -1572,14 +1638,7 @@ export function createDive3D(opts) {
     _lookTarget.copy(player.pos).addScaledVector(_fwd, 9.5).addScaledVector(_camUp, -0.45);
     camera.lookAt(_lookTarget);
 
-    // 2) カメラレンズ直前〜船体間に割り込んだ海草・サンゴ・噴出孔を一時非表示にして視界塞ぎを完全防止
-    if (activeRealm === 'earth') {
-      for (let i = 0; i < allProps.length; i++) {
-        const pr = allProps[i];
-        const dCamSq = pr.position.distanceToSquared(camera.position);
-        pr.visible = dCamSq > 11.5;
-      }
-    }
+    // 2) 太陽内部海・木星内部海では熱水帯の熱負荷バーを非表示、カメラ FOV のみ更新
     camera.fov = lerp(camera.fov, 64 + boostAmt * 10, Math.min(1, dt * 7));
     camera.updateProjectionMatrix();
 
@@ -1615,10 +1674,8 @@ export function createDive3D(opts) {
       chunkStreamer.update(player.pos.y);
     }
 
-    // 揺れる海草・Web Worker 生態系 AI（空間ハッシュ＋180匹群生魚＋4分類生物）更新
-    for (const s of swayingProps) {
-      s.obj.rotation.z = Math.sin(elapsed * 1.4 + s.ph) * s.amp;
-    }
+    // GPU 頂点揺れ時間 uniform のみ 1 行更新（CPU 植物揺れループを完全撤廃！）
+    gpuSwayTime.value = elapsed;
 
     // 騒音・出力レベル（静止やバリア時は低く、捕食者からステルス回避できる）
     const noiseFactor = clamp(0.35 + (player.speed / 12) * 0.75 + boostAmt * 0.6 - mW.barrier * 0.35, 0.25, 1.6);
@@ -1693,16 +1750,29 @@ export function createDive3D(opts) {
         }
       }
     }
-    for (const cr of crystals) {
-      if (cr.collected) continue;
-      cr.mesh.rotation.y = elapsed * 1.8;
-      if (cr.mesh.position.distanceToSquared(player.pos) < 6.2) {
-        cr.collected = true;
-        cr.mesh.visible = false;
-        addResources(cr.value);
-        spawnBurst(cr.mesh.position, 0x8ef8ff);
-        audio3d.playSonarPing();
+    if (activeRealm === 'earth') {
+      for (let i = 0; i < crystals.length; i++) {
+        const cr = crystals[i];
+        if (cr.collected) {
+          _dummy.position.set(0, -9999, 0);
+          _dummy.scale.setScalar(0.0001);
+          _dummy.updateMatrix();
+          crystalInstanced.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        _dummy.position.copy(cr.pos);
+        _dummy.rotation.set(0, elapsed * 1.8 + i * 0.5, 0);
+        _dummy.scale.setScalar(1.0);
+        _dummy.updateMatrix();
+        crystalInstanced.setMatrixAt(i, _dummy.matrix);
+        if (cr.pos.distanceToSquared(player.pos) < 6.2) {
+          cr.collected = true;
+          addResources(cr.value);
+          spawnBurst(cr.pos, 0x8ef8ff);
+          audio3d.playSonarPing();
+        }
       }
+      crystalInstanced.instanceMatrix.needsUpdate = true;
     }
 
     // 魚雷・照明弾・エフェクト更新
@@ -1819,7 +1889,7 @@ export function createDive3D(opts) {
       const coolRate = barrierCool ? (26 + upgrades.barrier * 6) : 18;
       player.heat = Math.max(0, player.heat - coolRate * dt);
     }
-    heatRowEl.classList.toggle('hidden', player.heat < 4 || activeRealm === 'solar');
+    heatRowEl.classList.toggle('hidden', player.heat < 4 || activeRealm !== 'earth');
     heatFillEl.style.width = `${Math.round(player.heat)}%`;
 
     const activeLine = radio.tick(dt);
@@ -1847,8 +1917,19 @@ export function createDive3D(opts) {
       hitFlashEl.style.background = 'none';
     }
 
-    // 太陽内部海モード時の 3 層プラズマオーロラ＆ライティング更新
-    if (activeRealm === 'solar') {
+    // 木星内部海 / 太陽内部海モード時の 3 層シェーダー＆ライティング更新
+    if (activeRealm === 'jupiter') {
+      jupiterRealm.update(elapsed, camera.position, depthFrac, player.pos, (val, hitPos) => {
+        addResources(val);
+        _tmpVec.set(hitPos.x, hitPos.y, hitPos.z);
+        spawnBurst(_tmpVec, 0x76e8ff);
+        audio3d.playSonarPing();
+      });
+      fog.density = 0.0;
+      sunLight.intensity = 1.1;
+      hemiLight.intensity = 1.25;
+      sub.spotLight.intensity = 32;
+    } else if (activeRealm === 'solar') {
       solarRealm.update(elapsed, camera.position, depthFrac);
       fog.density = 0.0;
       sunLight.intensity = 2.1;
@@ -1858,7 +1939,12 @@ export function createDive3D(opts) {
 
     // HUD 更新
     let zLabel;
-    if (activeRealm === 'solar') {
+    if (activeRealm === 'jupiter') {
+      zLabel = depthFrac < 0.35 ? '木星・液体水素大対流層'
+        : (depthFrac < 0.72 ? '木星・磁力線ホログラム回廊' : '木星・液体金属水素海');
+      const jupMiles = Math.round(4000 + depthFrac * 36000);
+      depthEl.textContent = `${jupMiles.toLocaleString()} mi`;
+    } else if (activeRealm === 'solar') {
       zLabel = depthFrac < 0.35 ? '太陽・対流層（黄金オーロラ海）'
         : (depthFrac < 0.72 ? '太陽・磁場ループ回廊' : '太陽核・白銀極光聖域');
       depthEl.textContent = `SOLAR ${Math.round(depthFrac * 100)}%`;
@@ -1872,7 +1958,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.3.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.4.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
