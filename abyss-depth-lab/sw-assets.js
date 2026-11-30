@@ -1,8 +1,8 @@
 // ABYSS DIVE · DEPTH LAB の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['abyss-depth-lab'] = {
-  version: 'v70',
-  gameVersion: '5.9.0',
+  version: 'v71',
+  gameVersion: '5.10.0',
   files: [
     'assets/models/submersible_stage1.glb',
     'assets/models/submersible_stage2.glb',
@@ -15,6 +15,8 @@ self.GAME_ASSETS['abyss-depth-lab'] = {
     'assets/models/landmark_base1.glb',
     'assets/models/landmark_mark1_dock.glb',
     'assets/models/landmark_ruins_arch.glb',
+    'assets/models/jupiter_ribbon_jelly.glb',
+    'assets/models/solar_phoenix_ray.glb',
     'vendor/three.module.min.js',
     'vendor/BufferGeometryUtils.js',
     'vendor/GLTFLoader.js',

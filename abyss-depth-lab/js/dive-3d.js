@@ -21,7 +21,7 @@ import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
 import { createChunkStreamer, disposeObjectTree } from './chunk-stream.js?v=1';
 import { createEcoBridge } from './eco-bridge.js?v=1';
-import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=3';
+import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=4';
 import { createBoss, stepBoss, damageBoss, bossPose } from './eco-boss-rules.js?v=1';
 import { createRadioChat, SPEAKERS } from './radio-rules.js?v=3';
 import { createResourceLedger, RESOURCE_KEY } from './resources.js?v=2';
@@ -1063,7 +1063,37 @@ export function createDive3D(opts) {
         earthGroup.add(m);
       }
     });
+    // H10: 木星内部海・リボンクラゲ（6 体）＆ 太陽内部海・フェニックスエイ（5 体）
+    loadSharedGLB('jupiter_ribbon_jelly').then((tpl) => {
+      if (!tpl || destroyed) return;
+      for (let i = 0; i < 6; i++) {
+        const { root, nodes } = instantiateGLBCreature(tpl, { flipForLookAt: false, rimHex: 0x76e8ff });
+        const fy = 0.12 + (i / 6) * 0.78;
+        const baseY = -fy * DEPTH_3D_SPAN;
+        const orbitR = 7.5 + (i % 3) * 4.0;
+        const ph = i * 1.15;
+        root.position.set(Math.cos(ph) * orbitR, baseY, Math.sin(ph) * orbitR);
+        jupiterRealm.group.add(root);
+        jupiterFauna.push({ root, nodes, baseY, orbitR, ph, spd: 0.18 + (i % 3) * 0.05 });
+      }
+    });
+    loadSharedGLB('solar_phoenix_ray').then((tpl) => {
+      if (!tpl || destroyed) return;
+      for (let i = 0; i < 5; i++) {
+        const { root, nodes } = instantiateGLBCreature(tpl, { flipForLookAt: false, rimHex: 0xffc864 });
+        const fy = 0.14 + (i / 5) * 0.74;
+        const baseY = -fy * DEPTH_3D_SPAN;
+        const orbitR = 11.0 + (i % 3) * 4.5;
+        const ph = i * 1.35;
+        root.position.set(Math.cos(ph) * orbitR, baseY, Math.sin(ph) * orbitR);
+        solarRealm.group.add(root);
+        solarFauna.push({ root, nodes, baseY, orbitR, ph, spd: 0.22 + (i % 2) * 0.07 });
+      }
+    });
   }
+
+  const jupiterFauna = [];
+  const solarFauna = [];
 
   // H6: 地層背負いの巨蟹ボス（深海棚〜熱水帯の境界 y=-108 に配置）
   const bossProf = canyonProfileAt(-108);
@@ -2171,12 +2201,34 @@ export function createDive3D(opts) {
       sunLight.intensity = 1.1;
       hemiLight.intensity = 1.25;
       sub.spotLight.intensity = 32;
+      // H10: 木星リボンクラゲの優雅な回遊・傘拍動・リボン揺らぎ
+      for (const jf of jupiterFauna) {
+        const a = jf.ph + elapsed * jf.spd;
+        jf.root.position.set(Math.cos(a) * jf.orbitR, jf.baseY + Math.sin(elapsed * 1.1 + jf.ph) * 1.4, Math.sin(a) * jf.orbitR);
+        jf.root.rotation.y = -a;
+        if (jf.nodes.bell) {
+          const ps = 1.0 + Math.sin(elapsed * 2.1 + jf.ph) * 0.09;
+          jf.nodes.bell.scale.set(ps, 1 / ps, ps);
+        }
+        if (jf.nodes.ribbonL) jf.nodes.ribbonL.rotation.z = Math.sin(elapsed * 2.2 + jf.ph) * 0.28;
+        if (jf.nodes.ribbonR) jf.nodes.ribbonR.rotation.z = -Math.sin(elapsed * 2.2 + jf.ph + 0.5) * 0.28;
+      }
     } else if (activeRealm === 'solar') {
       solarRealm.update(elapsed, camera.position, depthFrac);
       fog.density = 0.0;
       sunLight.intensity = 2.1;
       hemiLight.intensity = 1.45;
       sub.spotLight.intensity = 18;
+      // H10: 太陽フェニックスエイの翼羽ばたき＆大回遊
+      for (const sf of solarFauna) {
+        const a = sf.ph + elapsed * sf.spd;
+        sf.root.position.set(Math.cos(a) * sf.orbitR, sf.baseY + Math.sin(elapsed * 0.9 + sf.ph) * 1.6, Math.sin(a) * sf.orbitR);
+        sf.root.rotation.set(0.06, -a, Math.sin(elapsed * 0.8 + sf.ph) * 0.1);
+        const flap = Math.sin(elapsed * 1.9 + sf.ph) * 0.30;
+        if (sf.nodes.wingL) sf.nodes.wingL.rotation.z = flap;
+        if (sf.nodes.wingR) sf.nodes.wingR.rotation.z = -flap;
+        if (sf.nodes.tailPivot) sf.nodes.tailPivot.rotation.x = Math.sin(elapsed * 1.9 + sf.ph - 0.5) * 0.18;
+      }
       // 父の愛機「スティングレー号」が太陽内部海で自艇の右前方を優雅に並走・共闘する
       if (stingrayEscort.root) {
         stingrayEscort.root.visible = true;
@@ -2209,7 +2261,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.9.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.10.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }

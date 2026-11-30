@@ -1,5 +1,14 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-30 / v5.10.0 — Hermes H10（木星リボンクラゲ＆太陽フェニックスエイ）本編統合
+
+- **やったこと**:
+  - **Hermes ブランチ `hermes/h10-ocean-fauna`（`b9471075`）から 2 種の SkinnedMesh 3D 生物を取り込み**: `jupiter_ribbon_jelly.glb`（3dc・全長 5.0m）, `solar_phoenix_ray.glb`（3dc・翼幅 10.0m）。
+  - **木星＆太陽内部海へ独立ボーンクローン配置（`js/glb-swap.js`, `js/dive-3d.js`, `sw-assets.js`, `package.json`）**: `RibbonL`/`RibbonR` ノード抽出を追加し、木星内部海へリボンクラゲ 6 体、太陽内部海へフェニックスエイ 5 体をそれぞれ独立した拍動・羽ばたきアニメ付きで配置。
+- **検証結果**: `node --test` 主要＋H6 計 56/56 パス、ヘッドレス Chrome（1280×720）で木星リボンクラゲ＆太陽フェニックスエイの実描画を目視確認。
+
+---
+
 ## 2026-11-30 / v5.9.0 — Hermes H9（3D 環境ランドマーク 3 種：第 1 基地・Mark I 仮設ドック・古代遺跡アーチ）本編統合
 
 - **やったこと**:

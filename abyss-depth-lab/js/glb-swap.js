@@ -21,6 +21,8 @@ export const AVAILABLE_GLB_MODELS = Object.freeze({
   landmark_base1: true,
   landmark_mark1_dock: true,
   landmark_ruins_arch: true,
+  jupiter_ribbon_jelly: true,
+  solar_phoenix_ray: true,
 });
 
 const loader = new GLTFLoader();
@@ -125,6 +127,8 @@ export function instantiateGLBCreature(template, opts = {}) {
     wingR: null,
     bell: null,
     tentacles: null,
+    ribbonL: null,
+    ribbonR: null,
     clawL: null,
     clawR: null,
     weakCore: null,
@@ -137,6 +141,8 @@ export function instantiateGLBCreature(template, opts = {}) {
     else if (obj.name === 'WingR') nodes.wingR = obj;
     else if (obj.name === 'Bell') nodes.bell = obj;
     else if (obj.name === 'Tentacles') nodes.tentacles = obj;
+    else if (obj.name === 'RibbonL') nodes.ribbonL = obj;
+    else if (obj.name === 'RibbonR') nodes.ribbonR = obj;
     else if (obj.name === 'ClawL') nodes.clawL = obj;
     else if (obj.name === 'ClawR') nodes.clawR = obj;
     else if (obj.name === 'WeakCore') nodes.weakCore = obj;
