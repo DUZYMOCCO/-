@@ -1113,7 +1113,7 @@ export function createDive3D(opts) {
   waterPoints.frustumCulled = false;
   scene.add(waterPoints);
 
-  // 9) 自艇 3D リグ（Hermes 制作・Stage1 赤錆艇 → 強化進行／木星・太陽突入で Stage2 メビウス機関艇へ進化！）
+  // 9) 自艇 3D リグ（Stage1 赤錆艇 → Stage2 メビウス機関艇 → Stage3 超臨界放熱フィン艇へ外観進化！）
   const sub = createSubmarineRig();
   sub.root.scale.setScalar(2.8);
   sub.spotLight.distance = 48;
@@ -1122,16 +1122,21 @@ export function createDive3D(opts) {
 
   let currentSubStage = 1;
   const STAGE2_URL = new URL('../assets/models/submersible_stage2.glb', import.meta.url).href;
-  function checkSubEvolution(forceStage2 = false) {
-    if (currentSubStage >= 2) return;
+  const STAGE3_URL = new URL('../assets/models/submersible_stage3.glb', import.meta.url).href;
+  function checkSubEvolution(minStage = 1) {
     const totalLv = upgrades.speed + upgrades.power + upgrades.barrier + upgrades.hull;
-    if (forceStage2 || totalLv >= 7 || activeRealm !== 'earth') {
-      currentSubStage = 2;
-      sub.attachGLBModel(STAGE2_URL);
+    let targetStage = Math.max(currentSubStage, minStage);
+    if (totalLv >= 12 || activeRealm === 'solar') targetStage = Math.max(targetStage, 3);
+    else if (totalLv >= 7 || activeRealm === 'jupiter') targetStage = Math.max(targetStage, 2);
+    if (targetStage > currentSubStage) {
+      currentSubStage = targetStage;
+      if (currentSubStage === 3) sub.attachGLBModel(STAGE3_URL);
+      else if (currentSubStage === 2) sub.attachGLBModel(STAGE2_URL);
     }
   }
-  if (opts.initialStage === 2) checkSubEvolution(true);
-  else checkSubEvolution(false);
+  if (opts.initialStage >= 3) checkSubEvolution(3);
+  else if (opts.initialStage === 2) checkSubEvolution(2);
+  else checkSubEvolution(1);
 
   // プレイヤー 3D 状態（ニュートラル時は完全静止ホバリング・船首ピッチ角は保持）
   const player = {
@@ -1170,7 +1175,7 @@ export function createDive3D(opts) {
       saveUpgrades();
       player.maxHp = 100 + (upgrades.hull - 1) * 25;
       if (key === 'hull') player.hp = player.maxHp;
-      checkSubEvolution(false);
+      checkSubEvolution(1);
     },
     onRepair: () => {
       player.hp = player.maxHp;
@@ -1309,7 +1314,8 @@ export function createDive3D(opts) {
     fishInstanced.visible = isEarth;
     jupiterRealm.group.visible = isJupiter;
     solarRealm.group.visible = isSolar;
-    if (!isEarth) checkSubEvolution(true);
+    if (isSolar) checkSubEvolution(3);
+    else if (isJupiter) checkSubEvolution(2);
     rootEl.querySelectorAll('.d3d-pill[data-action="jupiter"]').forEach((b) => b.classList.toggle('active', isJupiter));
     rootEl.querySelectorAll('.d3d-pill[data-action="solar"]').forEach((b) => b.classList.toggle('active', isSolar));
     if (!isEarth) {
@@ -2135,7 +2141,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.6.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.7.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }

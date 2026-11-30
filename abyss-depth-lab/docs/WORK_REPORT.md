@@ -1,5 +1,14 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-30 / v5.7.0 — Hermes H7（潜水艇 Stage 3：深部マントル・超臨界適応型）本編統合
+
+- **やったこと**:
+  - **Hermes ブランチ `hermes/h7-stage3`（`9635eb45`）から `assets/models/submersible_stage3.glb`（8,664 三角・10dc・1024² Packed ORM）を取り込み**。
+  - **3 段階外観進化へ拡張（`js/dive-3d.js`, `js/glb-swap.js`, `sw-assets.js`, `package.json`）**: Stage 1（赤錆スカベンジャー艇）→ Stage 2（Lv7 以上または木星内部海）→ Stage 3（Lv12 以上または太陽内部海、`?stage=3` 対応）へ自動進化するよう統合。あわせて第 2 弾指示書（`docs/HERMES_TASKS.md` H7〜H11）をコミット。
+- **検証結果**: `node --test` 主要＋H6 計 56/56 パス、ヘッドレス Chrome（1280×720）で太陽内部海×Stage 3 艇の実描画を確認。
+
+---
+
 ## 2026-11-30 / v5.6.0 — Hermes H1〜H6（3D 生物 3 種・Stage 2 メビウス機関艇・巨蟹ボス＆ボス AI）本編完全統合
 
 - **やったこと**:

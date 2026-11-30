@@ -1,11 +1,12 @@
 // ABYSS DIVE · DEPTH LAB の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['abyss-depth-lab'] = {
-  version: 'v67',
-  gameVersion: '5.6.0',
+  version: 'v68',
+  gameVersion: '5.7.0',
   files: [
     'assets/models/submersible_stage1.glb',
     'assets/models/submersible_stage2.glb',
+    'assets/models/submersible_stage3.glb',
     'assets/models/predator_hunter.glb',
     'assets/models/giant_manta.glb',
     'assets/models/jelly_territorial.glb',

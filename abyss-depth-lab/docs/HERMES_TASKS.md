@@ -93,6 +93,53 @@
 
 ## 2. 納品報告テンプレート（完了したタスクごとに報告）
 1. ブランチ名・コミットハッシュ
-2. 出力ファイルパス・三角ポリゴン数・ファイルサイズ（KB）
+2. 出力ファイルパス・三角ポリゴン数・プリミティブ（ドローコール）数・ファイルサイズ（KB）
 3. 確認済みノード名一覧＆向き（`-Z` 前方 / `+Y` 上）確認結果
-4. テスト結果（Task H6 は `node --test` 出力）
+4. テスト結果（純粋ロジック添付タスクは `node --test` 出力）
+
+---
+
+## 3. 第 2 弾タスク一覧（H7〜H11 / v5.6.0 以降・astla6.2 向け）
+
+※ H1〜H6 は `v5.6.0` で本編完全統合済み。以下も共通ルール（Git 衝突ゼロ境界・Packed ORM・モバイル向けプリミティブ集約・`main` 非直接編集）を継続する。
+※ 編集・作成してよいファイル境界:
+- `abyss-depth-lab/assets/models/*.glb`
+- `abyss-depth-lab/js/eco-leviathan-rules.js`
+- `abyss-depth-lab/tests/eco-leviathan-rules.test.mjs`
+
+### Task H7: 潜水艇 Stage 3（深部マントル・超臨界適応型）
+- **出力パス**: `abyss-depth-lab/assets/models/submersible_stage3.glb`
+- **狙い**: `STORY.md` §2.7 進行度軸 Stage 3「放熱フィン＋多重リング・流線形化」への外観進化。
+- **仕様**:
+  - サイズ: `stage1` / `stage2` 同規格（全長 約 `20.0 m`、全幅・全高 約 `6.5 m`）、`-Z` 前方、`+Y` 上
+  - 予算: **5,000〜9,000 三角**、**12 プリミティブ（ドローコール）以下**（H4 と同様に静的部・可動サブツリーを集約）、1024 Packed ORM
+  - 造形: 白銀バイオ装甲をベースに、超臨界水・高熱を逃がす多層放熱フィン、二重〜三重のメビウス超電導リング、より鋭く流線形化した艦首。
+  - **必須可動ノード名（`stage1/2` 完全互換）**:
+    - `Propeller`, `WingL`, `WingR`, `PowerPodL`, `PowerPodR`, `CoilF`, `CoilB`, `SlitEmissive`
+
+### Task H8: 潜水艇 Stage 4 ＆ 父の愛機「スティングレー号」
+- **出力パス**: `abyss-depth-lab/assets/models/stingray.glb`
+- **狙い**: `STORY.md` §2.7 Stage 4「白銀×濃紺の洗練された流線形フォルム」兼、第 5 章・太陽内部海で共闘する父の愛機「スティングレー号」。
+- **仕様**:
+  - サイズ: 全長 約 `20.0 m`、全幅 約 `7.8 m`（エイのような優雅な翼張り出し）、`-Z` 前方、`+Y` 上
+  - 予算: **5,500〜9,500 三角**、**12 プリミティブ以下**、1024 Packed ORM
+  - 造形: 白銀×深い濃紺の流線形ボディ、極細の黄金〜蒼白スリット発光。歴戦のわずかな擦れ跡を残しつつも荘厳で美しい完成形。
+  - **必須可動ノード名（`stage1/2` 完全互換）**:
+    - `Propeller`, `WingL`, `WingR`, `PowerPodL`, `PowerPodR`, `CoilF`, `CoilB`, `SlitEmissive`
+
+### Task H9: 3D 環境ランドマーク 3 種（第 1 基地ドーム・父の仮設ドック・古代遺跡アーチ）
+- **出力パス**:
+  - `abyss-depth-lab/assets/models/landmark_base1.glb`（表層・第 1 基地ドーム：直径約 `10 m`、原点 = 底面中心、**4,000 三角以下 / 4 プリミティブ以下**、窓とビーコンの控えめ発光 `GlowEmissive`）
+  - `abyss-depth-lab/assets/models/landmark_mark1_dock.glb`（深部マントルの父＆Mark I 仮設溶接ドック痕跡：全幅約 `9 m`、原点 = 底面中心、**3,500 三角以下 / 4 プリミティブ以下**、残留熱紋と微弱ビーコン `GlowEmissive`）
+  - `abyss-depth-lab/assets/models/landmark_ruins_arch.glb`（薄明〜深海棚の立体古代遺跡アーチ：幅約 `12 m`・高さ約 `10 m`、原点 = 底面中心、**3,500 三角以下 / 3 プリミティブ以下**、苔・侵食・Packed ORM）
+
+### Task H10: 木星内部海＆太陽内部海の専用 3D 生物 2 種
+- **出力パス**:
+  - `abyss-depth-lab/assets/models/jupiter_ribbon_jelly.glb`（木星・液体水素海を舞う優雅なリボン状発光生物：全長約 `5.0 m`、**2,500 三角以下 / 3 プリミティブ以下**、半透明＋シアン/白銀発光。必須ノード: `Bell`, `RibbonL`, `RibbonR`, `GlowEmissive`）
+  - `abyss-depth-lab/assets/models/solar_phoenix_ray.glb`（太陽内部海・対流層〜磁場ループを泳ぐプラズマ回遊エイ：翼幅約 `10.0 m`、**3,500 三角以下 / 3 プリミティブ以下**、SkinnedMesh またはピボット構造。必須ノード: `WingL`, `WingR`, `TailPivot`, `GlowEmissive`）
+
+### Task H11: 大型ボス第 2 号「深淵リヴァイアサン」＋ 純粋行動ロジック＆単体テスト
+- **出力パス**:
+  - `abyss-depth-lab/assets/models/boss_leviathan.glb`（全長約 `26.0 m`、**6,000〜11,000 三角 / 5 プリミティブ以下**、1024 Packed ORM、`-Z` 前方、`+Y` 上。必須ノード: `Head`, `Jaw`, `BodySeg1`, `BodySeg2`, `TailPivot`, `WeakCore`）
+  - `abyss-depth-lab/js/eco-leviathan-rules.js`（不変純粋状態機械・H6 `eco-boss-rules.js` と同等の設計品質。通常接触無害、`windup` で顎を開き `WeakCore` 露出 → `charge` / `beam` の有効判定時のみ被弾＆`barrier` モードでガード変換）
+  - `abyss-depth-lab/tests/eco-leviathan-rules.test.mjs`（`node --test` 100% パス）

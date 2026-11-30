@@ -1,6 +1,9 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.6.0**（`sw-assets.js` `v67`, `package.json` `5.6.0`, `js/index.js`, `dive-3d.js?v=19`, `glb-swap.js?v=3`, `eco-boss-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.7.0**（`sw-assets.js` `v68`, `package.json` `5.7.0`, `js/index.js`, `dive-3d.js?v=20`, `glb-swap.js?v=3`, `eco-boss-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+
+- **H7 潜水艇 Stage 3（深部マントル・超臨界適応型）本編統合（v5.7.0）**:
+  - Hermes（astla6.2）納品 `submersible_stage3.glb`（8,664 三角・10 ドローコール・1024² Packed ORM・8 可動ノード互換）を取り込み、強化合計 Lv12 以上または太陽内部海突入時に自動外観進化するよう統合（`dive3d-lab.html?stage=3` 対応）。
 
 - **Hermes 3D アセット＆ボス AI（H1〜H6）全 6 種を本編へ完全統合（v5.6.0）**:
   - **H1〜H3 リッチ質感 3D 深海生物（`predator_hunter.glb`, `giant_manta.glb`, `jelly_territorial.glb`）**: Packed ORM＋法線マップ＋SkinnedMesh ボーン再バインドクローン＋深海 Fresnel リムライト補正（`js/glb-swap.js`）により、ハンター魚（`TailPivot`/`LureEmissive`）・巨大回遊マンタ（`WingL/R`/`TailPivot`）・発光クラゲ（`Bell`/`GlowEmissive`）を本編 3D 深海へ完全差し替え。
