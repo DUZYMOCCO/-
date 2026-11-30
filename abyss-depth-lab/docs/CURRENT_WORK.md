@@ -1,6 +1,10 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.12.0**（`sw-assets.js` `v73`, `package.json` `5.12.0`, `js/index.js`, `dive-3d.js?v=25`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.13.0**（`sw-assets.js` `v74`, `package.json` `5.13.0`, `js/index.js`, `dive-3d.js?v=26`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+
+- **トグル巡航スロットル＋魚雷長押し連射＆多層 3D 爆発・敵吹っ飛び演出（v5.13.0）**:
+  - **両親指 2 本操作の快適化（`js/dive-3d.js`）**: `▲ 前進` / `▼ 後退` を押しっぱなし不要の **トグル巡航（タップで前進/後退維持 ⇔ 再タップで `■ 停止`）** へ変更し、`🔥 魚雷` を **長押し連射対応** に刷新。巡航・引き撃ちしながら右手親指で自由に魚雷・加速・照明弾を撃てるようにした。
+  - **戦闘の爽快感強化（第 1 弾）**: 魚雷爆発を **閃光コア＋広がる衝撃波リング＋飛び散るデブリ片** の多層 3D エフェクト（共有ジオメトリ）へ強化。敵への命中ノックバック、撃破時の **回転吹っ飛び＋二次爆発**、短いカメラシェイクを実装。
 
 - **移動時カクつき根絶＆ドローコール半減＋ミニマル絶景 HUD 大整理（v5.12.0）**:
   - **移動時フリーズ／カクつき根絶（`js/dive-3d.js`, `js/glb-swap.js`）**: チャンク切替ごとの `MeshStandardMaterial` 新規作成・破棄によるシェーダー再コンパイルを廃止（共有ジオメトリ＆3 マテリアルを使い回し）。さらに 3D 生物の非発光マテリアルをテンプレート単位で全個体共有し、距離カリング（54m）を導入して実機ドローコールを 217dc → 大幅削減。

@@ -1268,6 +1268,9 @@ export function createDive3D(opts) {
     vSpeed: 0,       // 上下昇降速度
     thrustHeld: false,
     reverseHeld: false,
+    cruiseDir: 0,    // トグル巡航: 1=前進巡航 / 0=静止 / -1=後退巡航
+    fireHeld: false, // 魚雷長押し連射
+    camShake: 0,     // 発射・命中・撃破の短いカメラシェイク
     boostT: 0,
     fireCd: 0,
     flareCd: 0,
@@ -1338,16 +1341,19 @@ export function createDive3D(opts) {
     }
   }
 
-  // 3D 魚雷＆3D 照明弾（本物の PointLight つき！）
+  // 3D 魚雷＆3D 照明弾＆多層爆発エフェクト・吹っ飛び演出（共有ジオメトリでコンパイルスパイクゼロ）
   const torpedoes = [];
   const flares = [];
   const sparks = [];
+  const knockedEnemies = [];
 
   const torpGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.9, 8);
   torpGeo.rotateX(Math.PI * 0.5);
   const torpMat = new THREE.MeshBasicMaterial({ color: 0x9ef8ff });
   const flareGeo = new THREE.SphereGeometry(0.18, 10, 10);
   const flareMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+  const shockRingGeo = new THREE.TorusGeometry(0.55, 0.08, 8, 20);
+  const debrisFragGeo = new THREE.OctahedronGeometry(0.22, 0);
 
   function fireTorpedo() {
     if (player.fireCd > 0) return;
@@ -1380,6 +1386,7 @@ export function createDive3D(opts) {
       torpedoes.push({ mesh, dir: dir.clone(), dmg: (isPower ? 2 : 1) + Math.floor((upgrades.power - 1) * 0.6), life: 2.4 });
     }
     audio3d.playTorpedoFire();
+    player.camShake = Math.max(player.camShake, 0.05);
   }
 
   function dropFlare() {
@@ -1402,14 +1409,44 @@ export function createDive3D(opts) {
   }
 
   const sparkGeo = new THREE.SphereGeometry(0.45, 8, 8);
-  function spawnBurst(pos, colHex) {
-    const m = new THREE.Mesh(
+  function spawnBurst(pos, colHex, power = 1.0) {
+    // 1) 閃光コア球
+    const core = new THREE.Mesh(
       sparkGeo,
-      new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+      new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
     );
-    m.position.copy(pos);
-    scene.add(m);
-    sparks.push({ mesh: m, life: 0.42 });
+    core.position.copy(pos);
+    core.scale.setScalar(0.75 * power);
+    scene.add(core);
+    sparks.push({ mesh: core, life: 0.36, maxLife: 0.36, grow: 6.2 * power, vel: null, spin: 0 });
+
+    // 2) 広がる衝撃波リング
+    const ring = new THREE.Mesh(
+      shockRingGeo,
+      new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    ring.position.copy(pos);
+    ring.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    ring.scale.setScalar(0.6 * power);
+    scene.add(ring);
+    sparks.push({ mesh: ring, life: 0.44, maxLife: 0.44, grow: 9.5 * power, vel: null, spin: 3.0 });
+
+    // 3) 放射状に飛び散るデブリ／火花片（6 個）
+    const fragCount = power >= 1.3 ? 8 : 5;
+    for (let i = 0; i < fragCount; i++) {
+      const f = new THREE.Mesh(
+        debrisFragGeo,
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfff4c2 : colHex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      f.position.copy(pos);
+      f.scale.setScalar(0.8 * power);
+      const a = (i / fragCount) * TAU + Math.random() * 0.5;
+      const el = (Math.random() - 0.35) * 1.4;
+      const spd = (5.5 + Math.random() * 6.5) * power;
+      const vel = new THREE.Vector3(Math.cos(a) * Math.cos(el) * spd, Math.sin(el) * spd, Math.sin(a) * Math.cos(el) * spd);
+      scene.add(f);
+      sparks.push({ mesh: f, life: 0.52, maxLife: 0.52, grow: -0.6, vel, spin: 8.5 });
+    }
   }
 
   function setRealm(nextRealm) {
@@ -1542,24 +1579,40 @@ export function createDive3D(opts) {
   stickZone.addEventListener('pointercancel', endStick);
 
   const thrustBtn = rootEl.querySelector('#d3d-btn-thrust');
-  const setThrust = (on) => {
-    player.thrustHeld = on;
-    thrustBtn.classList.toggle('active', on);
-  };
-  thrustBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); setThrust(true); thrustBtn.setPointerCapture(e.pointerId); });
-  thrustBtn.addEventListener('pointerup', (e) => { e.stopPropagation(); setThrust(false); });
-  thrustBtn.addEventListener('pointercancel', () => setThrust(false));
-
   const reverseBtn = rootEl.querySelector('#d3d-btn-reverse');
-  const setReverse = (on) => {
-    player.reverseHeld = on;
-    reverseBtn.classList.toggle('active', on);
+  const setCruise = (dir) => {
+    player.cruiseDir = dir;
+    thrustBtn.classList.toggle('active', dir === 1);
+    reverseBtn.classList.toggle('active', dir === -1);
+    thrustBtn.textContent = dir === 1 ? '■ 停止' : '▲ 前進';
+    reverseBtn.textContent = dir === -1 ? '■ 停止' : '▼ 後退';
   };
-  reverseBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); setReverse(true); reverseBtn.setPointerCapture(e.pointerId); });
-  reverseBtn.addEventListener('pointerup', (e) => { e.stopPropagation(); setReverse(false); });
-  reverseBtn.addEventListener('pointercancel', () => setReverse(false));
+  thrustBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    audio3d.unlock();
+    setCruise(player.cruiseDir === 1 ? 0 : 1);
+  });
+  reverseBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    audio3d.unlock();
+    setCruise(player.cruiseDir === -1 ? 0 : -1);
+  });
 
-  rootEl.querySelector('#d3d-btn-fire').addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); fireTorpedo(); });
+  const fireBtn = rootEl.querySelector('#d3d-btn-fire');
+  const setFireHeld = (on) => {
+    player.fireHeld = on;
+    fireBtn.classList.toggle('active', on);
+  };
+  fireBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    audio3d.unlock();
+    setFireHeld(true);
+    fireTorpedo();
+    fireBtn.setPointerCapture(e.pointerId);
+  });
+  fireBtn.addEventListener('pointerup', (e) => { e.stopPropagation(); setFireHeld(false); });
+  fireBtn.addEventListener('pointercancel', () => setFireHeld(false));
+
   rootEl.querySelector('#d3d-btn-flare').addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); dropFlare(); });
   rootEl.querySelector('#d3d-btn-boost').addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); player.boostT = 1.4; });
   const muteBtn = rootEl.querySelector('#d3d-mute');
@@ -1728,8 +1781,10 @@ export function createDive3D(opts) {
     player.roll = lerp(player.roll, -ix * 0.45, Math.min(1, dt * 8));
 
     const boostAmt = Math.min(1, player.boostT / 0.6);
-    const forwardInput = player.thrustHeld || keys.KeyE || keys.ShiftLeft || keys.ShiftRight || boostAmt > 0.05;
-    const reverseInput = !forwardInput && (player.reverseHeld || keys.KeyQ || keys.KeyX);
+    const forwardInput = player.cruiseDir === 1 || player.thrustHeld || keys.KeyE || keys.ShiftLeft || keys.ShiftRight || boostAmt > 0.05;
+    const reverseInput = !forwardInput && (player.cruiseDir === -1 || player.reverseHeld || keys.KeyQ || keys.KeyX);
+    if ((player.fireHeld || keys.Space) && !dockOpen) fireTorpedo();
+    player.camShake = Math.max(0, player.camShake - dt * 1.8);
     const targetSpd = boostAmt > 0.05
       ? (10.5 + boostAmt * 8.5) * speedBonus
       : (forwardInput ? 9.5 * speedBonus : (reverseInput ? -7.2 * speedBonus : 0.0));
@@ -1858,6 +1913,11 @@ export function createDive3D(opts) {
       _camTarget.z = camProf.cz + cDz * ck;
     }
     camera.position.lerp(_camTarget, Math.min(1, dt * 14.0));
+    if (player.camShake > 0.005) {
+      const sh = player.camShake * 0.42;
+      camera.position.x += (Math.random() - 0.5) * sh;
+      camera.position.y += (Math.random() - 0.5) * sh;
+    }
     camera.up.lerp(_camUp, Math.min(1, dt * 12.0)).normalize();
     _lookTarget.copy(player.pos).addScaledVector(_fwd, 9.5).addScaledVector(_camUp, -0.45);
     camera.lookAt(_lookTarget);
@@ -2034,13 +2094,27 @@ export function createDive3D(opts) {
         if (tr.mesh.position.distanceToSquared(c.mesh.position) < 4.5) {
           c.hp -= (tr.dmg || 1);
           hit = true;
-          spawnBurst(c.mesh.position, 0xffaa44);
+          const killed = c.hp <= 0;
+          spawnBurst(c.mesh.position, killed ? 0xff7832 : 0xffbe55, killed ? 1.55 : 0.95);
           audio3d.playTorpedoHit(c.mesh.position);
-          if (c.hp <= 0) {
+          player.camShake = Math.max(player.camShake, killed ? 0.28 : 0.14);
+          if (killed) {
             c.alive = false;
-            c.mesh.visible = false;
             ecoBridge.setCreatureAlive(ci, false);
             addResources(35);
+            // 撃破した敵がクルクル回転しながら後方へ豪快に吹っ飛ぶ爽快演出！
+            knockedEnemies.push({
+              mesh: c.mesh,
+              vel: tr.dir.clone().multiplyScalar(17.5).add(new THREE.Vector3(0, 3.8, 0)),
+              spinX: 7.5 + Math.random() * 5,
+              spinY: 10.0 + Math.random() * 6,
+              life: 0.65,
+              maxLife: 0.65,
+              initScale: c.mesh.scale.x || 1,
+            });
+          } else {
+            // 命中ノックバック
+            c.mesh.position.addScaledVector(tr.dir, 1.35);
           }
           break;
         }
@@ -2105,12 +2179,39 @@ export function createDive3D(opts) {
     for (let i = sparks.length - 1; i >= 0; i--) {
       const sp = sparks[i];
       sp.life -= dt;
-      sp.mesh.scale.addScalar(dt * 4.5);
-      sp.mesh.material.opacity = clamp(sp.life * 2.2, 0, 1);
+      if (sp.vel) {
+        sp.mesh.position.addScaledVector(sp.vel, dt);
+        sp.vel.multiplyScalar(Math.pow(0.18, dt));
+      }
+      if (sp.grow > 0) sp.mesh.scale.addScalar(dt * sp.grow);
+      else if (sp.grow < 0) sp.mesh.scale.multiplyScalar(Math.max(0.05, 1 + dt * sp.grow));
+      if (sp.spin) {
+        sp.mesh.rotation.x += dt * sp.spin;
+        sp.mesh.rotation.y += dt * sp.spin * 0.7;
+      }
+      sp.mesh.material.opacity = clamp(sp.life / (sp.maxLife || 0.42), 0, 1);
       if (sp.life <= 0) {
         scene.remove(sp.mesh);
         if (sp.mesh.material) sp.mesh.material.dispose();
         sparks.splice(i, 1);
+      }
+    }
+    // 撃破されて吹っ飛ぶ敵の回転・縮小アニメ
+    for (let i = knockedEnemies.length - 1; i >= 0; i--) {
+      const ke = knockedEnemies[i];
+      ke.life -= dt;
+      ke.mesh.visible = true;
+      ke.mesh.position.addScaledVector(ke.vel, dt);
+      ke.vel.multiplyScalar(Math.pow(0.24, dt));
+      ke.mesh.rotation.x += ke.spinX * dt;
+      ke.mesh.rotation.y += ke.spinY * dt;
+      const frac = clamp(ke.life / ke.maxLife, 0, 1);
+      ke.mesh.scale.setScalar(ke.initScale * (0.25 + 0.75 * frac));
+      if (ke.life <= 0) {
+        ke.mesh.visible = false;
+        ke.mesh.scale.setScalar(ke.initScale);
+        spawnBurst(ke.mesh.position, 0xffaa44, 1.15);
+        knockedEnemies.splice(i, 1);
       }
     }
 
@@ -2373,7 +2474,7 @@ export function createDive3D(opts) {
     resEl.textContent = `💎 ${ledger.total().toLocaleString()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.12.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.13.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
