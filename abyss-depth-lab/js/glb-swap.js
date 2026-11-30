@@ -1,9 +1,9 @@
 /**
- * ABYSS DIVE — Hermes 納品 `.glb` 3D モデル自動差し替えローダー（v5.6.0）
+ * ABYSS DIVE — Hermes 納品 `.glb` 3D モデル自動差し替えローダー（v5.12.0 パフォーマンス最適化版）
  *
- * - SkinnedMesh（ボーン付き `.glb`）を正しく複製・再バインドする `cloneWithSkeleton()` を内蔵。
- * - Three.js 本編の深海ライティングで映えるよう、控えめな Fresnel 深海リムライトと濡れツヤ補正を適用。
- * - `HERMES_TASKS.md` 準拠の可動ノード（TailPivot / WingL/R / Bell / LureEmissive / GlowEmissive）を抽出。
+ * - テンプレート読み込み時に 1 回だけ深海リムライト補正を適用し、非発光マテリアルは全個体で共有する
+ *   （個体ごとのシェーダー再コンパイルによる移動時カクつき・ドローコール増加を根絶）。
+ * - SkinnedMesh（ボーン付き `.glb`）は `cloneWithSkeleton()` でボーン参照を独立再バインド。
  */
 
 import * as THREE from '../vendor/three.module.min.js';
@@ -28,6 +28,33 @@ export const AVAILABLE_GLB_MODELS = Object.freeze({
 
 const loader = new GLTFLoader();
 const cache = new Map();
+
+function applyDeepSeaCreatureRim(mat, rimHex = 0x3ec8f0, rimPower = 2.8, rimStrength = 0.42) {
+  if (!mat || !mat.isMeshStandardMaterial || mat.userData.__abyssRimApplied) return;
+  mat.userData.__abyssRimApplied = true;
+  if (!mat.roughnessMap && typeof mat.roughness === 'number' && mat.roughness > 0.58) {
+    mat.roughness = mat.roughness * 0.72;
+  }
+  if (mat.normalScale && mat.normalMap) {
+    mat.normalScale.set(1.35, 1.35);
+  }
+  const rimCol = new THREE.Color(rimHex);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimCol = { value: rimCol };
+    shader.uniforms.uRimPow = { value: rimPower };
+    shader.uniforms.uRimStr = { value: rimStrength };
+    shader.fragmentShader =
+      `uniform vec3 uRimCol;\nuniform float uRimPow;\nuniform float uRimStr;\n` +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `vec3 _vDir = normalize(vViewPosition);
+        float _fres = pow(1.0 - clamp(abs(dot(normalize(normal), _vDir)), 0.0, 1.0), uRimPow);
+        gl_FragColor.rgb += uRimCol * _fres * uRimStr;
+        #include <dithering_fragment>`
+      );
+  };
+  mat.customProgramCacheKey = () => `abyss_creature_rim_${rimHex.toString(16)}`;
+}
 
 export function loadSharedGLB(key) {
   if (!AVAILABLE_GLB_MODELS[key]) return Promise.resolve(null);
@@ -78,45 +105,24 @@ function cloneWithSkeleton(source) {
 }
 
 /**
- * 深海生物メッシュへ「水中濡れツヤ＋淡い深海リムライト（輪郭の青い逆光）」を付与し、
- * のっぺり感を抑えて深海空間に立体的に溶け込ませる。
- */
-function applyDeepSeaCreatureRim(mat, rimHex = 0x3ec8f0, rimPower = 2.8, rimStrength = 0.42) {
-  if (!mat || !mat.isMeshStandardMaterial) return;
-  // roughnessMap が無い均一マット素材のみ水中濡れツヤ方向へ補正（リッチ質感モデルのマップはそのまま活かす）
-  if (!mat.roughnessMap && typeof mat.roughness === 'number' && mat.roughness > 0.58) {
-    mat.roughness = mat.roughness * 0.72;
-  }
-  if (mat.normalScale && mat.normalMap) {
-    mat.normalScale.set(1.35, 1.35);
-  }
-  const rimCol = new THREE.Color(rimHex);
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimCol = { value: rimCol };
-    shader.uniforms.uRimPow = { value: rimPower };
-    shader.uniforms.uRimStr = { value: rimStrength };
-    shader.fragmentShader =
-      `uniform vec3 uRimCol;\nuniform float uRimPow;\nuniform float uRimStr;\n` +
-      shader.fragmentShader.replace(
-        '#include <dithering_fragment>',
-        `vec3 _vDir = normalize(vViewPosition);
-        float _fres = pow(1.0 - clamp(abs(dot(normalize(normal), _vDir)), 0.0, 1.0), uRimPow);
-        gl_FragColor.rgb += uRimCol * _fres * uRimStr;
-        #include <dithering_fragment>`
-      );
-  };
-  mat.customProgramCacheKey = () => `abyss_creature_rim_${rimHex.toString(16)}`;
-}
-
-/**
- * ロード済みテンプレートを複製し、可動ノード参照と深海リム補正を適用して返す。
- * @param {THREE.Object3D} template
- * @param {object} [opts] { flipForLookAt?: boolean, rimHex?: number }
+ * ロード済みテンプレートを複製し、可動ノード参照を返す。
+ * 非発光マテリアルはテンプレート側で 1 回だけリム補正して全個体で共有し、
+ * 発光制御が必要なノード（LureEmissive / GlowEmissive / WeakCore）のみ個別クローンする。
  */
 export function instantiateGLBCreature(template, opts = {}) {
+  const rimHex = opts.rimHex ?? 0x3ec8f0;
+  // テンプレート側の非発光マテリアルに 1 回だけリム補正を適用（全クローンで同一シェーダー共有！）
+  if (!template.userData.__abyssPrepared) {
+    template.userData.__abyssPrepared = true;
+    template.traverse((obj) => {
+      if (obj.isMesh && obj.material && obj.name !== 'LureEmissive' && obj.name !== 'GlowEmissive' && obj.name !== 'WeakCore') {
+        applyDeepSeaCreatureRim(obj.material, rimHex);
+      }
+    });
+  }
+
   const wrapper = new THREE.Group();
   const inner = cloneWithSkeleton(template);
-  // Three.js Object3D.lookAt() は +Z を向けるため、-Z 正面規約の GLB は内部を 180° 反転して合わせる
   if (opts.flipForLookAt) {
     inner.rotation.y = Math.PI;
   }
@@ -139,7 +145,6 @@ export function instantiateGLBCreature(template, opts = {}) {
     weakCore: null,
     emissiveMat: null,
   };
-  const rimHex = opts.rimHex ?? 0x3ec8f0;
   inner.traverse((obj) => {
     if (obj.name === 'TailPivot') nodes.tailPivot = obj;
     else if (obj.name === 'WingL') nodes.wingL = obj;
@@ -156,14 +161,9 @@ export function instantiateGLBCreature(template, opts = {}) {
     else if (obj.name === 'BodySeg2') nodes.bodySeg2 = obj;
     else if (obj.name === 'WeakCore') nodes.weakCore = obj;
 
-    if (obj.isMesh && obj.material) {
-      if (obj.name === 'LureEmissive' || obj.name === 'GlowEmissive' || obj.name === 'WeakCore') {
-        obj.material = obj.material.clone();
-        nodes.emissiveMat = obj.material;
-      } else {
-        obj.material = obj.material.clone();
-        applyDeepSeaCreatureRim(obj.material, rimHex);
-      }
+    if (obj.isMesh && obj.material && (obj.name === 'LureEmissive' || obj.name === 'GlowEmissive' || obj.name === 'WeakCore')) {
+      obj.material = obj.material.clone();
+      nodes.emissiveMat = obj.material;
     }
   });
   return { root: wrapper, nodes };

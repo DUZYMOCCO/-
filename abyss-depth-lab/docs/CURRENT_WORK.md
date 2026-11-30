@@ -1,6 +1,10 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.11.0**（`sw-assets.js` `v72`, `package.json` `5.11.0`, `js/index.js`, `dive-3d.js?v=24`, `glb-swap.js?v=5`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.12.0**（`sw-assets.js` `v73`, `package.json` `5.12.0`, `js/index.js`, `dive-3d.js?v=25`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+
+- **移動時カクつき根絶＆ドローコール半減＋ミニマル絶景 HUD 大整理（v5.12.0）**:
+  - **移動時フリーズ／カクつき根絶（`js/dive-3d.js`, `js/glb-swap.js`）**: チャンク切替ごとの `MeshStandardMaterial` 新規作成・破棄によるシェーダー再コンパイルを廃止（共有ジオメトリ＆3 マテリアルを使い回し）。さらに 3D 生物の非発光マテリアルをテンプレート単位で全個体共有し、距離カリング（54m）を導入して実機ドローコールを 217dc → 大幅削減。
+  - **絶景を主役にするミニマル HUD 刷新（`js/dive-3d.js`, `js/index.js`, `css/lab.css`）**: 本編画面上部を塞いでいた 7 連ワープバー＆音量ボタンを `☰ メニュー` 内へ格納。無線会話は最上部スリム字幕へ、ボス HP バーは下部モードバー直上へ分離配置し、右下ボタン群もコンパクト＆半透明化して中央視界を完全開放。
 
 - **H11 大型ボス第 2 号「深淵リヴァイアサン」本編統合（H1〜H11 全 11 タスク完全制覇 / v5.11.0）**:
   - Hermes（astla6.2）納品の `boss_leviathan.glb`（全長 26.03m・8,958 三角・4 ドローコール）および不変純粋ボス AI `js/eco-leviathan-rules.js`（単体 35/35 パス）を最深部空洞（`y = -232`）へ本編統合。

@@ -7,14 +7,14 @@
  * 通常起動時は一切ロードされない（メニューから明示的に開いた場合のみ動的 import）。
  */
 import { loadCss } from '../../common/js/load-css.js';
-import { createDive3D } from './dive-3d.js?v=24';
+import { createDive3D } from './dive-3d.js?v=25';
 import { createTunnelRunner } from './tunnel-runner.js?v=3';
 
 export default {
   async prepare() {
     await Promise.all([
       loadCss(new URL('../css/abyss-dive.css?v=3', import.meta.url).href),
-      loadCss(new URL('../css/lab.css?v=17', import.meta.url).href),
+      loadCss(new URL('../css/lab.css?v=18', import.meta.url).href),
     ]);
   },
 
@@ -38,6 +38,20 @@ export default {
           <button class="adl-menu-item accent" id="adl-act-cabin" type="button">
             <span>🔧 船内（整備・強化）</span><span class="badge">ドック</span>
           </button>
+          <button class="adl-menu-item" id="adl-act-mute" type="button">
+            <span>🔊 サウンド</span><span class="badge" id="adl-badge-mute">ON</span>
+          </button>
+          <div class="adl-menu-test-wrap">
+            <div class="adl-menu-test-label">🗺 深度・宙域ワープ</div>
+            <div class="adl-menu-test-row">
+              <button class="adl-menu-test-btn" data-warp-wy="160" type="button">表層</button>
+              <button class="adl-menu-test-btn" data-warp-wy="2300" type="button">深海棚</button>
+              <button class="adl-menu-test-btn" data-warp-wy="5200" type="button">熱水帯</button>
+              <button class="adl-menu-test-btn" data-warp-wy="7900" type="button">マントル</button>
+              <button class="adl-menu-test-btn" data-warp-realm="jupiter" type="button">🪐 木星海</button>
+              <button class="adl-menu-test-btn bh" data-warp-realm="solar" type="button">☀ 太陽内部</button>
+            </div>
+          </div>
           <div class="adl-menu-test-wrap">
             <div class="adl-menu-test-label">🌊 回廊・ブラックホールへ出撃</div>
             <div class="adl-menu-test-row">
@@ -154,6 +168,34 @@ export default {
       e.stopPropagation();
       setMenuOpen(false);
       if (this.dive3d && this.dive3d.openDock) this.dive3d.openDock();
+    });
+
+    const badgeMute = container.querySelector('#adl-badge-mute');
+    container.querySelector('#adl-act-mute').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.dive3d && this.dive3d.toggleMute) {
+        const muted = this.dive3d.toggleMute();
+        badgeMute.textContent = muted ? 'OFF' : 'ON';
+      }
+    });
+
+    container.querySelectorAll('[data-warp-wy]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMenuOpen(false);
+        if (this.dive3d && this.dive3d.warpToWorldY) {
+          this.dive3d.warpToWorldY(Number(btn.dataset.warpWy));
+        }
+      });
+    });
+    container.querySelectorAll('[data-warp-realm]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMenuOpen(false);
+        if (this.dive3d && this.dive3d.setRealm) {
+          this.dive3d.setRealm(btn.dataset.warpRealm);
+        }
+      });
     });
 
     container.querySelector('#adl-run-down').addEventListener('click', (e) => {

@@ -21,7 +21,7 @@ import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
 import { createChunkStreamer, disposeObjectTree } from './chunk-stream.js?v=1';
 import { createEcoBridge } from './eco-bridge.js?v=1';
-import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=5';
+import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=6';
 import { createBoss, stepBoss, damageBoss, bossPose } from './eco-boss-rules.js?v=1';
 import {
   createBoss as createLeviathan,
@@ -301,7 +301,7 @@ export function createDive3D(opts) {
           <div class="d3d-heat-track"><div class="d3d-heat-fill" id="d3d-heat-fill"></div></div>
         </div>
       </div>
-      <div class="d3d-warp-bar" id="d3d-warps">
+      ${embeddedMain ? '' : `<div class="d3d-warp-bar" id="d3d-warps">
         <button type="button" class="d3d-pill active" data-wy="160">表層</button>
         <button type="button" class="d3d-pill" data-wy="2300">深海棚</button>
         <button type="button" class="d3d-pill" data-wy="5200">熱水帯</button>
@@ -309,14 +309,13 @@ export function createDive3D(opts) {
         <button type="button" class="d3d-pill bh" data-action="bh">◉ BH</button>
         <button type="button" class="d3d-pill jupiter" data-action="jupiter">🪐 木星海</button>
         <button type="button" class="d3d-pill solar" data-action="solar">☀ 太陽内部</button>
-      </div>
+      </div>`}
       <div class="d3d-right-meta">
-        <span class="d3d-res" id="d3d-res">資源 0</span>
-        <button type="button" class="d3d-pill cabin" id="d3d-cabin-btn">🔧 船内</button>
-        <button type="button" class="d3d-pill" id="d3d-mute" title="音量切替">🔊</button>
+        <span class="d3d-res" id="d3d-res">0</span>
+        <button type="button" class="d3d-pill cabin" id="d3d-cabin-btn" title="船内ドック">🔧 船内</button>
         ${embeddedMain
-          ? '<button type="button" class="d3d-pill menu-btn" id="d3d-menu-btn">☰ メニュー</button>'
-          : '<button type="button" class="d3d-exit-btn" id="d3d-exit">× 戻る</button>'}
+          ? '<button type="button" class="d3d-pill menu-btn" id="d3d-menu-btn">☰</button>'
+          : '<button type="button" class="d3d-pill" id="d3d-mute" title="音量切替">🔊</button><button type="button" class="d3d-exit-btn" id="d3d-exit">× 戻る</button>'}
       </div>
     </div>
     <button type="button" class="d3d-portal-prompt hidden" id="d3d-portal-prompt"></button>
@@ -489,9 +488,15 @@ export function createDive3D(opts) {
   // フローティング・オリジン（40,000 マイル対応 64bit 絶対座標オフセット管理）
   const floatingOrigin = createFloatingOrigin({ threshold: 48 });
 
-  // 縦深海チャンクストリーマー（深度 52m 単位で立体胞子・浮遊岩塊チャンクを動的生成＆範囲外を厳格 dispose）
+  // 縦深海チャンクストリーマー（共有ジオメトリ＆共有マテリアルを使い回し、移動時のシェーダー再コンパイルによるカクつきを根絶！）
   const chunkRoot = new THREE.Group();
   earthGroup.add(chunkRoot);
+  const sharedChunkGeo = new THREE.IcosahedronGeometry(0.42, 0);
+  const sharedChunkMats = {
+    shallow: new THREE.MeshStandardMaterial({ color: 0x62eeff, emissive: 0x24c6f0, emissiveIntensity: 1.15, roughness: 0.35, metalness: 0.2 }),
+    volcanic: new THREE.MeshStandardMaterial({ color: 0xff8c52, emissive: 0xff5422, emissiveIntensity: 1.15, roughness: 0.35, metalness: 0.2 }),
+    mantle: new THREE.MeshStandardMaterial({ color: 0xffe69c, emissive: 0xffc862, emissiveIntensity: 1.5, roughness: 0.35, metalness: 0.2 }),
+  };
   const chunkStreamer = createChunkStreamer({
     chunkSize: 52,
     activeRadius: 1,
@@ -500,17 +505,8 @@ export function createDive3D(opts) {
     buildChunk: (chunkIdx) => {
       const grp = new THREE.Group();
       const count = 14;
-      const isMantleChunk = chunkIdx >= 4;
-      const isVolcChunk = chunkIdx === 2 || chunkIdx === 3;
-      const geo = new THREE.IcosahedronGeometry(0.42, 0);
-      const mat = new THREE.MeshStandardMaterial({
-        color: isMantleChunk ? 0xffe69c : (isVolcChunk ? 0xff8c52 : 0x62eeff),
-        emissive: isMantleChunk ? 0xffc862 : (isVolcChunk ? 0xff5422 : 0x24c6f0),
-        emissiveIntensity: isMantleChunk ? 1.5 : 1.15,
-        roughness: 0.35,
-        metalness: 0.2,
-      });
-      const inst = new THREE.InstancedMesh(geo, mat, count);
+      const mat = chunkIdx >= 4 ? sharedChunkMats.mantle : ((chunkIdx === 2 || chunkIdx === 3) ? sharedChunkMats.volcanic : sharedChunkMats.shallow);
+      const inst = new THREE.InstancedMesh(sharedChunkGeo, mat, count);
       const dm = new THREE.Object3D();
       for (let i = 0; i < count; i++) {
         const y3d = -(chunkIdx * 52 + (i + 0.5) * (52 / count));
@@ -529,8 +525,9 @@ export function createDive3D(opts) {
       return grp;
     },
     disposeChunk: (grp) => {
+      // 共有ジオメトリ・マテリアルは破棄せず、InstancedMesh のインスタンスバッファのみ安全解放
       chunkRoot.remove(grp);
-      disposeObjectTree(grp);
+      grp.traverse((o) => { if (o.isInstancedMesh && o.dispose) o.dispose(); });
     },
   });
 
@@ -1404,9 +1401,10 @@ export function createDive3D(opts) {
     audio3d.playFlareIgnite();
   }
 
+  const sparkGeo = new THREE.SphereGeometry(0.45, 8, 8);
   function spawnBurst(pos, colHex) {
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 10, 10),
+      sparkGeo,
       new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
     );
     m.position.copy(pos);
@@ -1565,13 +1563,15 @@ export function createDive3D(opts) {
   rootEl.querySelector('#d3d-btn-flare').addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); dropFlare(); });
   rootEl.querySelector('#d3d-btn-boost').addEventListener('pointerdown', (e) => { e.stopPropagation(); audio3d.unlock(); player.boostT = 1.4; });
   const muteBtn = rootEl.querySelector('#d3d-mute');
-  muteBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    audio3d.unlock();
-    const next = !audio3d.isMuted();
-    audio3d.setMuted(next);
-    muteBtn.textContent = next ? '🔇' : '🔊';
-  });
+  if (muteBtn) {
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio3d.unlock();
+      const next = !audio3d.isMuted();
+      audio3d.setMuted(next);
+      muteBtn.textContent = next ? '🔇' : '🔊';
+    });
+  }
   cabinBtnEl.addEventListener('click', (e) => { e.stopPropagation(); audio3d.unlock(); setDockOpen(!dockOpen); });
   const exitBtnEl = rootEl.querySelector('#d3d-exit');
   if (exitBtnEl) {
@@ -1923,8 +1923,9 @@ export function createDive3D(opts) {
       }
       fishInstanced.instanceMatrix.needsUpdate = true;
 
-      // ②〜④ 縄張りクラゲ・巡回捕食者・巨大回遊マンタ
+      // ②〜④ 縄張りクラゲ・巡回捕食者・巨大回遊マンタ（距離カリング 54m で画面外ドローコールを完全削減！）
       const cBuf = ecoFrame.creatureBuf;
+      const isEarthActive = activeRealm === 'earth';
       for (let i = 0; i < creatures.length; i++) {
         const c = creatures[i];
         const o = i * 10;
@@ -1933,6 +1934,12 @@ export function createDive3D(opts) {
         const lx = cBuf[o + 5], ly = cBuf[o + 6], lz = cBuf[o + 7];
         const stateFlag = cBuf[o + 8];
         const alertPulse = cBuf[o + 9];
+
+        const dSqP = (cx - player.pos.x) ** 2 + (cy - player.pos.y) ** 2 + (cz - player.pos.z) ** 2;
+        const cullSq = c.kind === 'giant' ? 85 * 85 : 54 * 54;
+        const vis = isEarthActive && c.alive && dSqP < cullSq;
+        c.mesh.visible = vis;
+        if (!vis) continue;
 
         if (c.kind === 'giant') {
           c.mesh.position.set(cx, cy, cz);
@@ -2102,6 +2109,7 @@ export function createDive3D(opts) {
       sp.mesh.material.opacity = clamp(sp.life * 2.2, 0, 1);
       if (sp.life <= 0) {
         scene.remove(sp.mesh);
+        if (sp.mesh.material) sp.mesh.material.dispose();
         sparks.splice(i, 1);
       }
     }
@@ -2362,10 +2370,10 @@ export function createDive3D(opts) {
     zoneEl.textContent = zLabel;
     hpFillEl.style.width = `${Math.round((player.hp / player.maxHp) * 100)}%`;
     hpTxtEl.textContent = `${Math.round(player.hp)}`;
-    resEl.textContent = `資源 ${ledger.total()}`;
+    resEl.textContent = `💎 ${ledger.total().toLocaleString()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.11.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.12.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
@@ -2411,5 +2419,19 @@ export function createDive3D(opts) {
     if (rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
   }
 
-  return { destroy, warpToWorldY, openDock: () => setDockOpen(true), getStatus, setMode: selectMode };
+  return {
+    destroy,
+    warpToWorldY: (wy) => { setRealm('earth'); warpToWorldY(wy); audio3d.playSonarPing(); },
+    setRealm: (r) => { setRealm(r); audio3d.playSonarPing(); },
+    toggleMute: () => {
+      audio3d.unlock();
+      const next = !audio3d.isMuted();
+      audio3d.setMuted(next);
+      return next;
+    },
+    isMuted: () => audio3d.isMuted(),
+    openDock: () => setDockOpen(true),
+    getStatus,
+    setMode: selectMode,
+  };
 }

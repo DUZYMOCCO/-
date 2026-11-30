@@ -1222,3 +1222,69 @@
   .cab-dial-text { font-size: 12px; }
   .cab-upg-row { padding: 7px 9px; }
 }
+/* =========================================================================
+ * v5.12.0 ミニマル絶景 HUD オーバーライド（視界解放・スマホ横画面最適化）
+ * ========================================================================= */
+.d3d-zone-card {
+  padding: 5px 10px;
+  background: rgba(4, 14, 24, 0.56);
+  border-color: rgba(118, 214, 242, 0.28);
+}
+.d3d-zone-name { font-size: 11px; }
+.d3d-depth-val { font-size: 15px; }
+.d3d-right-meta { gap: 5px; }
+.d3d-res {
+  padding: 5px 9px;
+  font-size: 11px;
+  background: rgba(4, 14, 24, 0.56);
+}
+.d3d-radio {
+  top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+  max-width: min(440px, 52vw) !important;
+  padding: 6px 10px !important;
+  gap: 8px !important;
+  background: rgba(4, 14, 24, 0.72) !important;
+  border-color: rgba(126, 214, 242, 0.34) !important;
+}
+.d3d-radio-face {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 7px !important;
+}
+.d3d-radio-name { font-size: 11px !important; }
+.d3d-radio-text { font-size: 11.5px !important; line-height: 1.3 !important; }
+.d3d-boss-bar {
+  top: auto !important;
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+  width: min(260px, 48vw) !important;
+  padding: 4px 10px 6px !important;
+  background: rgba(20, 8, 10, 0.72) !important;
+}
+.d3d-actions {
+  gap: 6px !important;
+  right: calc(10px + env(safe-area-inset-right, 0px)) !important;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+.d3d-act-btn {
+  min-width: 76px !important;
+  min-height: 34px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  background: rgba(8, 26, 40, 0.64) !important;
+}
+.d3d-throttle-row .d3d-act-btn {
+  min-width: 58px !important;
+  padding: 0 8px !important;
+}
+.d3d-mode-bar {
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 4px 6px !important;
+  background: rgba(4, 14, 24, 0.58) !important;
+}
+.d3d-mode-btn {
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+}
+.adl-menu-test-row {
+  flex-wrap: wrap;
+}
