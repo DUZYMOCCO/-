@@ -1,6 +1,10 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.14.1**（`sw-assets.js` `v76`, `package.json` `5.14.1`, `js/index.js`, `dive-3d.js?v=28`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=2`, `shaders/solar-plasma.js?v=2`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.15.0**（`sw-assets.js` `v77`, `package.json` `5.15.0`, `js/index.js`, `dive-3d.js?v=29`, `shaders/flare-fx.js?v=1`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=2`, `shaders/solar-plasma.js?v=2`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+
+- **リアル水中マグネシウム照明弾へ全面刷新（v5.15.0）**:
+  - `js/shaders/flare-fx.js` を新設し、単色オレンジ球を **金属キャニスター＋純白マグネシウム白熱コア＋カスタム GLSL 水中チンダル散乱ハロー＆アナモルフィック光条＋着火フラッシュ波紋＋単一 `Points` 発光気泡＆火の粉トレイル（180 粒・1dc）** へ刷新。
+  - 3 基固定プール `PointLight`（シェーダー再コンパイルゼロ）を維持したまま光量 `28 → 112`（着火瞬間 `180`）・照射距離 `36 → 78`・寿命 `10s → 16s`・岩壁ソフト反射へ強化し、暗い深海での存在感と美しさを両立（実測 60fps / +3dc）。
 
 - **照明弾 `PointLight` 固定プール化による発射・消滅時フリーズ根絶（v5.14.1）**:
   - 照明弾を撃つ／消えるたびに `new THREE.PointLight()` を `scene.add/remove` していたせいで `NUM_POINT_LIGHTS` が増減し全 PBR シェーダーが同期再コンパイルされていた問題を修正。起動時に 3 基の `PointLight` を `visible = true` のまま `intensity = 0` で常駐プール化（基地・ポータルライトも `intensity` 制御へ統一）。
@@ -104,6 +108,7 @@
 | `js/index.js` | **3D 本編エントリー**: 3D 深海探査をデフォルト起動、回廊ランナー統合、旧 2D は遅延ロード |
 | `js/dive-3d.js` | **3D 深海探査本編**: 3 モード変形・地球⇔太陽内部海切替・3 ポータル物理接続・生態系 AI・無線 |
 | `js/cabin-intermission.js` | **アニメ調・船内インターミッション**: 4 コマ動きアニメ・掛け合い・強化ドック |
+| `js/shaders/flare-fx.js` | **水中マグネシウム照明弾システム**: 固定プール `PointLight`＋GLSL 水中散乱ハロー＋発光気泡＆火の粉トレイル |
 | `js/shaders/mobius-shield.js` | **メビウス屈折バリアシェーダー**: Fresnel 輪郭＋被弾・接近時の電磁波紋（1 ドローコール） |
 | `js/shaders/solar-plasma.js` | **太陽内部海 3 層プラズマシェーダー**: 対流層／磁場ループ回廊／太陽核＋磁場アーチ 12 本 |
 | `js/tunnel-runner.js` | **3D 回廊＆BH 独立ランナー**: 2D 非依存の回廊・BH 実行＆完走帰還・クリア演出 |
@@ -113,13 +118,13 @@
 | `js/world-biomes.js` / `js/radio-rules.js` / `js/resources.js` | バイオーム・ノンストップ無線・共通資源台帳（純粋ロジック） |
 | `js/archive-2d.js` / `archive-2d.html` | 旧 2D 版アーカイブ（遅延ロード専用） |
 | `docs/STORY.md` | 全 5 章（地球〜BH〜木星内部海〜太陽内部海・完結）の正本プロット＆設定集 |
-| `sw-assets.js` | `version: 'v63'`, `gameVersion: '5.2.0'` |
+| `sw-assets.js` | `version: 'v77'`, `gameVersion: '5.15.0'` |
 
 ---
 
 ## 3. 壊れやすい箇所・実装上の注意
 
-- **キャッシュ更新確認**: 実機では左下バッジが `THREE-3D v5.14.1` になっていることで最新版反映を確認する。
+- **キャッシュ更新確認**: 実機では左下バッジが `THREE-3D v5.15.0` になっていることで最新版反映を確認する。
 - **モバイル WebGL シェーダー再コンパイル厳禁**:
   - `chunkStreamer.buildChunk()` 内で `new THREE.MeshStandardMaterial()` を作らない（共有ジオメトリ・共有マテリアル維持）。
   - `PointLight` / `SpotLight` / `DirectionalLight` を動的に `scene.add/remove` したり `.visible` を切り替えない（`NUM_*_LIGHTS` 変化で全 PBR シェーダーが再コンパイルされ固まる）。必ず固定プール＋`intensity = 0` で制御する。
@@ -132,8 +137,8 @@
 
 ## 4. 次にやること（優先度順）
 
-1. **【最優先・次セッション冒頭】v5.14.1 照明弾（💡）の実機確認**:
-   - スマホ実機で照明弾を連発・消滅させても固まらないこと、および v5.14.0 の外洋ゾーンの広がり・距離進行ペースの感触をユーザーと確認する。
+1. **【最優先・次セッション冒頭】v5.15.0 リアル水中照明弾の実機確認**:
+   - スマホ実機で深海（熱水帯や暗がり）にて照明弾を撃ち、白熱コア・水中散乱ハロー・気泡＆火の粉・壁の照らし出し・連発時の軽快さをユーザーと確認する。
 2. **操作性＆戦闘爽快感のさらなる磨き込み**:
    - トグル巡航＋長押し魚雷の実機フィードバックに応じた微調整、ボス戦のヒットストップ・撃破演出・音響の強化。
 3. **長旅スケールの密度調整**:

@@ -16,6 +16,7 @@ import { createSubmarineRig } from './tunnel-three.js?v=7';
 import { createSolarPlasmaRealm } from './shaders/solar-plasma.js?v=2';
 import { createJupiterSeaRealm } from './shaders/jupiter-sea.js?v=2';
 import { attachGpuSway } from './shaders/gpu-sway.js?v=1';
+import { createFlareSystem } from './shaders/flare-fx.js?v=1';
 import { createAudio3D } from './audio-3d.js?v=1';
 import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
@@ -1374,25 +1375,12 @@ export function createDive3D(opts) {
   const torpGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.9, 8);
   torpGeo.rotateX(Math.PI * 0.5);
   const torpMat = new THREE.MeshBasicMaterial({ color: 0x9ef8ff });
-  const flareGeo = new THREE.SphereGeometry(0.18, 10, 10);
-  const flareMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
   const shockRingGeo = new THREE.TorusGeometry(0.55, 0.08, 8, 20);
   const debrisFragGeo = new THREE.OctahedronGeometry(0.22, 0);
 
-  // 照明弾用 PointLight を起動時に 3 基固定プールで scene に常駐（visible=true のまま intensity=0 待機）
-  // 動的に PointLight を add/remove すると NUM_POINT_LIGHTS が変化し全 PBR シェーダーが同期再コンパイルされて固まるため
-  const FLARE_POOL_SIZE = 3;
-  const flarePool = [];
-  for (let i = 0; i < FLARE_POOL_SIZE; i++) {
-    const group = new THREE.Group();
-    group.position.set(0, -9999, 0);
-    const orb = new THREE.Mesh(flareGeo, flareMat);
-    orb.visible = false;
-    const light = new THREE.PointLight(0xffc966, 0, 36, 1.35);
-    group.add(orb, light);
-    scene.add(group);
-    flarePool.push({ group, orb, light, vel: new THREE.Vector3(), life: 0, active: false });
-  }
+  // 水中マグネシウム照明弾システム（3 基の固定 PointLight プール＋GLSL 水中散乱ハロー＋気泡＆火の粉）
+  // 起動時に全ライト・メッシュを scene へ常駐させ、発射・消滅時のシェーダー再コンパイルをゼロに保つ
+  const flareSystem = createFlareSystem(scene, { poolSize: 3, maxParticles: 180 });
 
   function fireTorpedo() {
     if (player.fireCd > 0) return;
@@ -1431,18 +1419,9 @@ export function createDive3D(opts) {
   function dropFlare() {
     if (player.flareCd > 0) return;
     player.flareCd = 0.9;
-    // 固定プールから未使用（または最も寿命が短い）スロットを再利用（PointLight の add/remove ゼロ）
-    let slot = flarePool.find((f) => !f.active);
-    if (!slot) {
-      slot = flarePool.reduce((oldest, cur) => (cur.life < oldest.life ? cur : oldest), flarePool[0]);
-    }
     const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ')).normalize();
-    slot.group.position.copy(player.pos).addScaledVector(dir, 1.8);
-    slot.orb.visible = true;
-    slot.light.intensity = 28;
-    slot.vel.copy(dir).multiplyScalar(7.5).add(new THREE.Vector3(0, -1.2, 0));
-    slot.life = 10.0;
-    slot.active = true;
+    const spawnPos = player.pos.clone().addScaledVector(dir, 2.0);
+    flareSystem.spawn(spawnPos, dir);
     audio3d.playFlareIgnite();
   }
 
@@ -2205,23 +2184,7 @@ export function createDive3D(opts) {
         torpedoes.splice(i, 1);
       }
     }
-    for (let i = 0; i < flarePool.length; i++) {
-      const fl = flarePool[i];
-      if (!fl.active) continue;
-      fl.life -= dt;
-      fl.vel.multiplyScalar(Math.pow(0.28, dt));
-      fl.vel.y -= 1.6 * dt;
-      fl.group.position.addScaledVector(fl.vel, dt);
-      if (fl.life <= 0) {
-        fl.active = false;
-        fl.life = 0;
-        fl.light.intensity = 0;
-        fl.orb.visible = false;
-        fl.group.position.set(0, -9999, 0);
-      } else {
-        fl.light.intensity = 28 * clamp(fl.life / 2.5, 0, 1) * (0.92 + 0.08 * Math.sin(elapsed * 22 + i));
-      }
-    }
+    flareSystem.update(dt, elapsed, canyonProfileAt, activeRealm === 'earth');
     for (let i = sparks.length - 1; i >= 0; i--) {
       const sp = sparks[i];
       sp.life -= dt;
@@ -2520,7 +2483,7 @@ export function createDive3D(opts) {
     resEl.textContent = `💎 ${ledger.total().toLocaleString()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.14.1 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.15.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
