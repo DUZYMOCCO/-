@@ -18,6 +18,9 @@ export const AVAILABLE_GLB_MODELS = Object.freeze({
   giant_manta: true,
   jelly_territorial: true,
   boss_geocrab: true,
+  landmark_base1: true,
+  landmark_mark1_dock: true,
+  landmark_ruins_arch: true,
 });
 
 const loader = new GLTFLoader();

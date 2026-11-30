@@ -1,5 +1,14 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-30 / v5.9.0 — Hermes H9（3D 環境ランドマーク 3 種：第 1 基地・Mark I 仮設ドック・古代遺跡アーチ）本編統合
+
+- **やったこと**:
+  - **Hermes ブランチ `hermes/h9-landmarks`（`54449740`）から 3 種の 3D ランドマーク GLB を取り込み**: `landmark_base1.glb`（2dc）, `landmark_mark1_dock.glb`（3dc）, `landmark_ruins_arch.glb`（1dc・実開口 6.5×6.9m）。
+  - **本編 3D 深海へ配置（`js/dive-3d.js`, `js/glb-swap.js`, `sw-assets.js`, `package.json`）**: 表層の第 1 基地プリミティブを 3D ドームへ差し替え、深部マントル `trace_mark1_weld` へ仮設溶接ドックを配置、深海棚（`y = -66`）とマントル入口（`y = -196`）へくぐり抜けられる立体古代遺跡アーチを設置。
+- **検証結果**: `node --test` 主要＋H6 計 56/56 パス、ヘッドレス Chrome（1280×720）で立体古代遺跡アーチ＆第 1 基地ドームの実描画を目視確認。
+
+---
+
 ## 2026-11-30 / v5.8.0 — Hermes H8（父の愛機「スティングレー号」＆Stage 4 最終進化・太陽内部海共闘）本編統合
 
 - **やったこと**:

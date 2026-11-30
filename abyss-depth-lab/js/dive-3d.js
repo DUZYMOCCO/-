@@ -1033,6 +1033,36 @@ export function createDive3D(opts) {
       geoBossVisual.weakCore = nodes.weakCore;
       geoBossVisual.weakMat = nodes.emissiveMat;
     });
+    // H9: 3D 環境ランドマーク 3 種（第1基地ドーム / 父とMark I仮設溶接ドック / 立体古代遺跡アーチ）
+    loadSharedGLB('landmark_base1').then((tpl) => {
+      if (!tpl || destroyed) return;
+      const m = tpl.clone(true);
+      m.scale.setScalar(0.85);
+      m.position.y = -0.6;
+      baseDome.visible = false;
+      basePad.visible = false;
+      baseBeacon.visible = false;
+      base1Group.add(m);
+    });
+    loadSharedGLB('landmark_mark1_dock').then((tpl) => {
+      if (!tpl || destroyed) return;
+      const tr = traces.find((t) => t.id === 'trace_mark1_weld');
+      if (!tr) return;
+      const m = tpl.clone(true);
+      m.scale.setScalar(0.88);
+      m.position.y = -1.2;
+      tr.group.add(m);
+    });
+    loadSharedGLB('landmark_ruins_arch').then((tpl) => {
+      if (!tpl || destroyed) return;
+      for (const archY of [-66, -196]) {
+        const pr = canyonProfileAt(archY);
+        const m = tpl.clone(true);
+        m.position.set(pr.cx, archY - 4.8, pr.cz - 2.5);
+        m.rotation.y = archY === -66 ? 0.18 : -0.35;
+        earthGroup.add(m);
+      }
+    });
   }
 
   // H6: 地層背負いの巨蟹ボス（深海棚〜熱水帯の境界 y=-108 に配置）
@@ -2179,7 +2209,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.8.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.9.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
