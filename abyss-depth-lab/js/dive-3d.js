@@ -13,8 +13,8 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { createSubmarineRig } from './tunnel-three.js?v=7';
-import { createSolarPlasmaRealm } from './shaders/solar-plasma.js?v=1';
-import { createJupiterSeaRealm } from './shaders/jupiter-sea.js?v=1';
+import { createSolarPlasmaRealm } from './shaders/solar-plasma.js?v=2';
+import { createJupiterSeaRealm } from './shaders/jupiter-sea.js?v=2';
 import { attachGpuSway } from './shaders/gpu-sway.js?v=1';
 import { createAudio3D } from './audio-3d.js?v=1';
 import { createCabinIntermission } from './cabin-intermission.js?v=1';
@@ -40,33 +40,49 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// 3D ワールド Y（0 = 海面 .. -260 = マントル深部） ↔ world-biomes.js の worldY（0 .. 9200）
+// 3D ワールド Y（0 = 海面 .. -920 = マントル深部） ↔ world-biomes.js の worldY（0 .. 9200）
+// 長旅の手応えを出すため 920m スケールへ拡張（1/10 の自然な距離進行＋狭い回廊⇔広大な外洋の緩急）
 const WORLD_Y_SPAN = 9200;
-const DEPTH_3D_SPAN = 260;
+const DEPTH_3D_SPAN = 920;
+const depthY = (frac) => -frac * DEPTH_3D_SPAN;
 const y3dToWorldY = (y3d) => clamp((-y3d / DEPTH_3D_SPAN) * WORLD_Y_SPAN, 0, WORLD_Y_SPAN);
 const worldYToY3d = (wy) => -(clamp(wy, 0, WORLD_Y_SPAN) / WORLD_Y_SPAN) * DEPTH_3D_SPAN;
 
-/** 深度に応じた 3D 海底渓谷の横幅半径と中心蛇行を返す（上は広く、熱水帯は狭く、マントル広間で再び開く）。 */
+/**
+ * 深度に応じた 3D 海底地形の横幅半径と中心蛇行を返す。
+ *   - 0.00..0.16 (表層スタート〜導入回廊): 15〜18m の狭い海底回廊を抜けていく導入
+ *   - 0.16..0.44 (薄明・外洋大海域): 一気に 86m 級の広大な外洋へ開け、自由に回遊できる開放空間！
+ *   - 0.44..0.72 (熱水・火山帯): 再び 15〜19m へ絞られる緊迫の狭渓谷
+ *   - 0.72..1.00 (マントル上層・楽園): 再び 92m 級の澄み切った巨大大空洞へ開ける！
+ */
 function canyonProfileAt(y3d) {
   const t = clamp(-y3d / DEPTH_3D_SPAN, 0, 1);
-  // 中心の緩やかな蛇行
-  const cx = Math.sin(t * Math.PI * 3.2) * 5.5 + Math.cos(t * Math.PI * 6.0) * 2.2;
-  const cz = Math.cos(t * Math.PI * 2.6) * 5.0 - Math.sin(t * Math.PI * 5.4) * 2.0;
+  const cx = Math.sin(t * Math.PI * 3.2) * 8.5 + Math.cos(t * Math.PI * 6.0) * 3.2;
+  const cz = Math.cos(t * Math.PI * 2.6) * 7.5 - Math.sin(t * Math.PI * 5.4) * 2.8;
 
-  // 半径プロファイル:
-  // 表層 (0..0.15): 24m の開けた海
-  // 薄明〜深海棚 (0.15..0.42): 17m の大断崖
-  // 熱水・火山帯 (0.42..0.72): 12.5m の狭い渓谷・洞窟
-  // 大空洞・マントル楽園 (0.72..1.0): 22m の澄んだ巨大空洞！
+  const smooth = (u) => { const c = clamp(u, 0, 1); return c * c * (3 - 2 * c); };
   let r;
-  if (t < 0.16) {
-    r = lerp(24.0, 18.0, t / 0.16);
-  } else if (t < 0.45) {
-    r = lerp(18.0, 12.5, (t - 0.16) / 0.29);
-  } else if (t < 0.72) {
-    r = 12.5 + Math.sin((t - 0.45) / 0.27 * Math.PI * 2.0) * 1.8;
+  if (t < 0.14) {
+    // スタート地点の狭い導入回廊
+    r = lerp(15.5, 17.5, t / 0.14);
+  } else if (t < 0.22) {
+    // 回廊を抜けて一気に外洋大海域へ開ける！
+    r = lerp(17.5, 86.0, smooth((t - 0.14) / 0.08));
+  } else if (t < 0.38) {
+    // 広大な外洋・回遊ゾーン（マンタや魚群と自由に泳げる！）
+    r = 86.0 + Math.sin((t - 0.22) / 0.16 * Math.PI) * 10.0;
+  } else if (t < 0.46) {
+    // 熱水・火山帯の狭渓谷へ再び絞り込み
+    r = lerp(86.0, 16.5, smooth((t - 0.38) / 0.08));
+  } else if (t < 0.70) {
+    // 熱水・火山帯の狭い渓谷・洞窟
+    r = 16.5 + Math.sin((t - 0.46) / 0.24 * Math.PI * 2.0) * 2.4;
+  } else if (t < 0.78) {
+    // マントル楽園の大空洞へ一気に開放！
+    r = lerp(17.0, 92.0, smooth((t - 0.70) / 0.08));
   } else {
-    r = lerp(13.5, 22.5, (t - 0.72) / 0.28);
+    // マントル上層・果てしない楽園の海
+    r = 92.0 + Math.sin((t - 0.78) / 0.22 * Math.PI) * 12.0;
   }
   return { cx, cz, r };
 }
@@ -87,9 +103,9 @@ function createGlowTex(innerCol, midCol) {
   return tex;
 }
 
-/** 縦に深く沈み込む 3D 海底渓谷シャフトメッシュを構築。 */
+/** 縦に深く沈み込む 3D 海底渓谷＆大海域シャフトメッシュを構築。 */
 function buildAbyssShaft(textures) {
-  const segY = 120;
+  const segY = 180;
   const segT = 36;
   const vertCount = (segY + 1) * (segT + 1);
   const positions = new Float32Array(vertCount * 3);
@@ -120,8 +136,8 @@ function buildAbyssShaft(textures) {
       positions[vi++] = y3d;
       positions[vi++] = prof.cz + Math.sin(ang) * rad;
 
-      uvs[ui++] = ft * 4.0;
-      uvs[ui++] = fy * 22.0;
+      uvs[ui++] = ft * 6.0;
+      uvs[ui++] = fy * 68.0;
 
       const ao = 0.65 + 0.35 * clamp((crag + 2.2) / 4.4, 0, 1);
       const rCol = ao * (0.78 + volcanic * 0.52 + mantle * 0.12);
@@ -413,7 +429,7 @@ export function createDive3D(opts) {
   scene.fog = fog;
   scene.background = new THREE.Color(0x0b5a78);
 
-  const camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.1, 150);
+  const camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.1, 240);
   const audio3d = createAudio3D(camera, scene);
   const unlockAudioOnce = () => audio3d.unlock();
   rootEl.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
@@ -498,21 +514,22 @@ export function createDive3D(opts) {
     mantle: new THREE.MeshStandardMaterial({ color: 0xffe69c, emissive: 0xffc862, emissiveIntensity: 1.5, roughness: 0.35, metalness: 0.2 }),
   };
   const chunkStreamer = createChunkStreamer({
-    chunkSize: 52,
-    activeRadius: 1,
+    chunkSize: 64,
+    activeRadius: 2,
     minChunk: 0,
-    maxChunk: 5,
+    maxChunk: Math.ceil(DEPTH_3D_SPAN / 64),
     buildChunk: (chunkIdx) => {
       const grp = new THREE.Group();
-      const count = 14;
-      const mat = chunkIdx >= 4 ? sharedChunkMats.mantle : ((chunkIdx === 2 || chunkIdx === 3) ? sharedChunkMats.volcanic : sharedChunkMats.shallow);
+      const count = 16;
+      const chunkFy = (chunkIdx * 64) / DEPTH_3D_SPAN;
+      const mat = chunkFy >= 0.70 ? sharedChunkMats.mantle : ((chunkFy >= 0.44) ? sharedChunkMats.volcanic : sharedChunkMats.shallow);
       const inst = new THREE.InstancedMesh(sharedChunkGeo, mat, count);
       const dm = new THREE.Object3D();
       for (let i = 0; i < count; i++) {
-        const y3d = -(chunkIdx * 52 + (i + 0.5) * (52 / count));
+        const y3d = -(chunkIdx * 64 + (i + 0.5) * (64 / count));
         const pr = canyonProfileAt(y3d);
         const ang = (chunkIdx * 7.3 + i * 2.399963) % TAU;
-        const rad = Math.max(3.2, pr.r - 2.6 - (i % 3) * 1.4);
+        const rad = Math.min(pr.r - 3.0, 6.0 + (i % 5) * 6.5);
         dm.position.set(pr.cx + Math.cos(ang) * rad, y3d, pr.cz + Math.sin(ang) * rad);
         dm.rotation.set(i * 0.7, ang, i * 0.4);
         dm.scale.setScalar(0.65 + (i % 4) * 0.28);
@@ -604,8 +621,8 @@ export function createDive3D(opts) {
     scene.add(g);
     traces.push({ id, group: g, beacon, ring, found: false });
   }
-  createTraceSite('trace_stingray_hull', -138, 1.1, 0xffc86e);
-  createTraceSite('trace_mark1_weld', -208, 4.2, 0x72f6ff);
+  createTraceSite('trace_stingray_hull', depthY(0.53), 1.1, 0xffc86e);
+  createTraceSite('trace_mark1_weld', depthY(0.80), 4.2, 0x72f6ff);
 
   // 2) 海面＋ボリューメトリック太陽光シャフト（表層 0..38m）
   const surfaceGeo = new THREE.CircleGeometry(36, 40);
@@ -641,12 +658,13 @@ export function createDive3D(opts) {
     godRays.push(ray);
   }
 
-  // 3) マントル上層の楽園（y = -195..-255）：黄金＆蒼の光柱（修羅 vs 楽園の対比！）
+  // 3) マントル上層の楽園（depthY(0.75..0.98)）：黄金＆蒼の巨大光柱（修羅 vs 楽園の対比！）
   const mantlePillars = [];
+  const mantleMidY = depthY(0.86);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * TAU;
-    const prof = canyonProfileAt(-225);
-    const pGeo = new THREE.CylinderGeometry(1.4, 2.8, 56, 12, 1, true);
+    const prof = canyonProfileAt(mantleMidY);
+    const pGeo = new THREE.CylinderGeometry(2.4, 5.2, 180, 12, 1, true);
     const pMat = new THREE.MeshBasicMaterial({
       color: i % 2 === 0 ? 0x62f4ff : 0xffdf8c,
       transparent: true,
@@ -656,15 +674,16 @@ export function createDive3D(opts) {
       side: THREE.DoubleSide,
     });
     const pillar = new THREE.Mesh(pGeo, pMat);
-    pillar.position.set(prof.cx + Math.cos(a) * 9.5, -225, prof.cz + Math.sin(a) * 9.5);
+    pillar.position.set(prof.cx + Math.cos(a) * 26.0, mantleMidY, prof.cz + Math.sin(a) * 26.0);
     scene.add(pillar);
     mantlePillars.push(pillar);
   }
 
-  // 4) 第1基地ビーコン（表層 y=-14）＆ 最深部 BH 突入ゲート（y=-256）
-  const base1Prof = canyonProfileAt(-14);
+  // 4) 第1基地ビーコン（表層）＆ 最深部 BH 突入ゲート
+  const base1Y = -16;
+  const base1Prof = canyonProfileAt(base1Y);
   const base1Group = new THREE.Group();
-  base1Group.position.set(base1Prof.cx + 7.5, -14, base1Prof.cz - 4.0);
+  base1Group.position.set(base1Prof.cx + 7.5, base1Y, base1Prof.cz - 4.0);
   const baseDome = new THREE.Mesh(
     new THREE.SphereGeometry(2.4, 20, 14, 0, TAU, 0, Math.PI * 0.55),
     new THREE.MeshStandardMaterial({ color: 0x324b5c, roughness: 0.55, metalness: 0.35 })
@@ -687,14 +706,15 @@ export function createDive3D(opts) {
   // 3D 空間内の 3 つの回廊＆BH 突入ポータル（物理接近またはボタンでシームレス遷移）
   const portals = [];
 
-  // 4a) 下降海流回廊ゲート（熱水・火山帯の下部 y=-182 → マントル楽園へ高速下降）
-  const downProf = canyonProfileAt(-182);
+  // 4a) 下降海流回廊ゲート（熱水・火山帯の下部 → マントル楽園へ高速下降）
+  const downGateY = depthY(0.70);
+  const downProf = canyonProfileAt(downGateY);
   const downRing = new THREE.Mesh(
     new THREE.TorusGeometry(3.8, 0.24, 12, 36),
     new THREE.MeshBasicMaterial({ color: 0x5ae8ff, transparent: true, opacity: 0.56, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
   );
   downRing.rotation.x = Math.PI * 0.5;
-  downRing.position.set(downProf.cx, -182, downProf.cz);
+  downRing.position.set(downProf.cx, downGateY, downProf.cz);
   scene.add(downRing);
   portals.push({
     theme: 'corridor_down',
@@ -706,14 +726,15 @@ export function createDive3D(opts) {
     promptDist: 12.5,
   });
 
-  // 4b) 上昇海流リフトゲート（マントル楽園の西側端 y=-212 → 表層基地へ高速帰還）
-  const upProf = canyonProfileAt(-212);
+  // 4b) 上昇海流リフトゲート（マントル楽園の西側端 → 表層基地へ高速帰還）
+  const upGateY = depthY(0.82);
+  const upProf = canyonProfileAt(upGateY);
   const upRing = new THREE.Mesh(
     new THREE.TorusGeometry(3.4, 0.22, 12, 36),
     new THREE.MeshBasicMaterial({ color: 0xffd984, transparent: true, opacity: 0.54, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
   );
   upRing.rotation.x = Math.PI * 0.5;
-  upRing.position.set(upProf.cx - 8.5, -212, upProf.cz - 3.5);
+  upRing.position.set(upProf.cx - 14.5, upGateY, upProf.cz - 3.5);
   scene.add(upRing);
   portals.push({
     theme: 'corridor_up',
@@ -726,7 +747,8 @@ export function createDive3D(opts) {
   });
 
   // 4c) 最深部のブラックホール境界ポータル（近づくと 3,960mi BH 突入へ接続！）
-  const deepProf = canyonProfileAt(-254);
+  const deepGateY = depthY(0.985);
+  const deepProf = canyonProfileAt(deepGateY);
   const portalMat = new THREE.MeshBasicMaterial({
     color: 0xffb85c,
     transparent: true,
@@ -734,17 +756,17 @@ export function createDive3D(opts) {
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
   });
-  const portalMesh = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.32, 12, 40), portalMat);
+  const portalMesh = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.36, 12, 40), portalMat);
   portalMesh.rotation.x = Math.PI * 0.5;
-  portalMesh.position.set(deepProf.cx, -254, deepProf.cz);
+  portalMesh.position.set(deepProf.cx, deepGateY, deepProf.cz);
   const portalCore = new THREE.Mesh(
-    new THREE.CircleGeometry(4.3, 32),
+    new THREE.CircleGeometry(5.2, 32),
     new THREE.MeshBasicMaterial({ color: 0x05020c, side: THREE.DoubleSide })
   );
   portalCore.rotation.x = Math.PI * 0.5;
-  portalCore.position.set(deepProf.cx, -254.2, deepProf.cz);
-  const portalLight = new THREE.PointLight(0xffb85c, 22, 34, 1.4);
-  portalLight.position.set(deepProf.cx, -250, deepProf.cz);
+  portalCore.position.set(deepProf.cx, deepGateY - 0.2, deepProf.cz);
+  const portalLight = new THREE.PointLight(0xffb85c, 22, 38, 1.4);
+  portalLight.position.set(deepProf.cx, deepGateY + 4, deepProf.cz);
   scene.add(portalMesh, portalCore, portalLight);
   // 最深部 BH ポータルへ 3D 立体低音ドローンを配置
   audio3d.attachSpatialLoop(portalMesh, 'drone', { refDist: 10, maxDist: 55, volume: 0.72 });
@@ -868,7 +890,7 @@ export function createDive3D(opts) {
   const mantaMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 6.6), mantaMat);
   mantaMesh.rotation.x = -Math.PI * 0.42;
   scene.add(mantaMesh);
-  creatures.push({ kind: 'giant', mesh: mantaMesh, baseY: -24, orbitR: 10.5, speed: 0.24, ph: 0, hp: 999, hostile: false, alive: true });
+  creatures.push({ kind: 'giant', mesh: mantaMesh, baseY: depthY(0.28), orbitR: 26.0, speed: 0.16, ph: 0, hp: 999, hostile: false, alive: true });
 
   // ① 無害・環境生物（InstancedMesh 1ドローコールで 180 匹の流線形 3D 発光魚を GPU 描画！）
   const SCHOOL_COUNT = 180;
@@ -1059,11 +1081,12 @@ export function createDive3D(opts) {
     });
     loadSharedGLB('landmark_ruins_arch').then((tpl) => {
       if (!tpl || destroyed) return;
-      for (const archY of [-66, -196]) {
+      for (const archFy of [0.25, 0.76]) {
+        const archY = depthY(archFy);
         const pr = canyonProfileAt(archY);
         const m = tpl.clone(true);
         m.position.set(pr.cx, archY - 4.8, pr.cz - 2.5);
-        m.rotation.y = archY === -66 ? 0.18 : -0.35;
+        m.rotation.y = archFy < 0.5 ? 0.18 : -0.35;
         earthGroup.add(m);
       }
     });
@@ -1121,14 +1144,16 @@ export function createDive3D(opts) {
 
   const jupiterFauna = [];
   const solarFauna = [];
-  // H11: 最深部空洞（y = -232）に深淵リヴァイアサンを配置
-  const levProf = canyonProfileAt(-232);
-  let levBoss = createLeviathan({ x: levProf.cx, y: -232, z: levProf.cz - 8.0, yaw: 0.0, seed: 7 });
+  // H11: 最深部空洞（depthY(0.89)）に深淵リヴァイアサンを配置
+  const levY = depthY(0.89);
+  const levProf = canyonProfileAt(levY);
+  let levBoss = createLeviathan({ x: levProf.cx, y: levY, z: levProf.cz - 10.0, yaw: 0.0, seed: 7 });
   const levBossVisual = { mesh: null, nodes: null, beamMesh: null };
 
-  // H6: 地層背負いの巨蟹ボス（深海棚〜熱水帯の境界 y=-108 に配置）
-  const bossProf = canyonProfileAt(-108);
-  let geoBoss = createBoss({ x: bossProf.cx + 4.5, y: -108, z: bossProf.cz - 3.0, yaw: 0.4 });
+  // H6: 地層背負いの巨蟹ボス（深海棚〜熱水帯の境界 depthY(0.46) に配置）
+  const bossY = depthY(0.46);
+  const bossProf = canyonProfileAt(bossY);
+  let geoBoss = createBoss({ x: bossProf.cx + 4.5, y: bossY, z: bossProf.cz - 3.0, yaw: 0.4 });
   const geoBossVisual = { mesh: null, clawL: null, clawR: null, weakCore: null, weakMat: null };
   attachGLBSwaps();
 
@@ -1493,8 +1518,8 @@ export function createDive3D(opts) {
     if (activeRealm !== 'earth') setRealm('earth');
     const y3d = worldYToY3d(wy);
     const prof = canyonProfileAt(y3d);
-    // 分水嶺スパイア区間 (y3d = -86..-178) では東側の熱水ルートへ安全にワープ
-    const xOff = (y3d < -84 && y3d > -180) ? 4.8 : 0;
+    // 分水嶺スパイア区間 (0.46..0.70) では東側の熱水ルートへ安全にワープ
+    const xOff = (y3d < depthY(0.46) && y3d > depthY(0.70)) ? 4.8 : 0;
     player.pos.set(prof.cx + xOff, y3d, prof.cz + 2.5);
     player.yaw = 0;
     player.pitch = 0.0;
@@ -1816,7 +1841,7 @@ export function createDive3D(opts) {
         const toCz = avoidProf.cz - player.pos.z;
         const cLen = Math.hypot(toCx, toCz) || 1;
         // 分水嶺近くなら接線方向へ大きく回り込む
-        const nearDiv = player.pos.y < -84 && player.pos.y > -180 &&
+        const nearDiv = player.pos.y < depthY(0.46) && player.pos.y > depthY(0.70) &&
           Math.hypot(player.pos.x - dividerProf.cx, player.pos.z - dividerProf.cz) < 7.5;
         let slideX, slideZ;
         if (nearDiv) {
@@ -1848,7 +1873,7 @@ export function createDive3D(opts) {
       player.pos.z = prof.cz + dzW * k;
     }
     // 中央分水嶺スパイア内部へのめり込み防止
-    if (player.pos.y < -85 && player.pos.y > -179) {
+    if (player.pos.y < depthY(0.46) && player.pos.y > depthY(0.70)) {
       const dDivX = player.pos.x - dividerProf.cx;
       const dDivZ = player.pos.z - dividerProf.cz;
       const dDiv = Math.hypot(dDivX, dDivZ);
@@ -1861,7 +1886,7 @@ export function createDive3D(opts) {
     }
 
     // 最深部の BH ポータルへ飛び込んだら BH 突入シーケンスへ自動遷移！
-    if (player.pos.y < -250 && player.pos.distanceTo(portalMesh.position) < 5.5 && onLaunchTunnel) {
+    if (player.pos.y < depthY(0.96) && player.pos.distanceTo(portalMesh.position) < 6.2 && onLaunchTunnel) {
       destroy();
       onLaunchTunnel('blackhole');
       return;
@@ -1939,8 +1964,9 @@ export function createDive3D(opts) {
     if (inMantle) colBg.lerp(new THREE.Color(0x0b364a), 0.65);
     scene.background.copy(colBg);
     fog.color.copy(colBg);
-    // マントル上層は「プールみたいに水が澄んでいる」を 3D フォグ密度でそのまま再現！
-    fog.density = inMantle ? 0.014 : lerp(0.018, 0.036, clamp(biome.turbidity ?? 0.5, 0, 1));
+    // マントル上層・外洋開放海域は遠くまで澄んで見渡せる広大な視界に！
+    const inOpenOcean = prof.r > 40;
+    fog.density = inMantle ? 0.0095 : (inOpenOcean ? 0.011 : lerp(0.018, 0.032, clamp(biome.turbidity ?? 0.5, 0, 1)));
 
     const sunFade = Math.exp(-depthFrac * 7.5);
     sunLight.intensity = 1.8 * sunFade;
@@ -2474,7 +2500,7 @@ export function createDive3D(opts) {
     resEl.textContent = `💎 ${ledger.total().toLocaleString()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.13.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.14.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }

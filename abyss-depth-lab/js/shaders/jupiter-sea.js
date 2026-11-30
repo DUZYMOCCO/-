@@ -135,9 +135,9 @@ export function createJupiterSeaRealm() {
   for (let i = 0; i < RING_COUNT; i++) {
     const fy = i / (RING_COUNT - 1);
     const seed = {
-      x: Math.sin(i * 1.4) * 6.5,
-      y: -12 - fy * 236,
-      z: Math.cos(i * 1.1) * 6.5,
+      x: Math.sin(i * 1.4) * 14.0,
+      y: -18 - fy * 860,
+      z: Math.cos(i * 1.1) * 14.0,
       rx: Math.PI * 0.5 + Math.sin(i * 0.9) * 0.28,
       ry: i * 0.55,
       sc: 0.82 + (i % 4) * 0.16,
@@ -171,7 +171,7 @@ export function createJupiterSeaRealm() {
     const rad = 5.5 + (i % 4) * 3.8;
     const item = {
       x: Math.cos(ang) * rad,
-      y: -fy * 252,
+      y: -fy * 890,
       z: Math.sin(ang) * rad,
       ph: i * 1.3,
       value: 45 + Math.round(fy * 35),

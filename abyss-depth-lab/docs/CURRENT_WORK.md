@@ -1,6 +1,10 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.13.0**（`sw-assets.js` `v74`, `package.json` `5.13.0`, `js/index.js`, `dive-3d.js?v=26`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.14.0**（`sw-assets.js` `v75`, `package.json` `5.14.0`, `js/index.js`, `dive-3d.js?v=27`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=2`, `shaders/solar-plasma.js?v=2`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+
+- **3.5 倍縦スケール拡張＆「狭い回廊 ⇔ 広大な外洋・大空洞」緩急プロファイル（v5.14.0）**:
+  - **長旅の距離進行へ調整（`DEPTH_3D_SPAN: 260 → 920`）**: 深度計の進み方が一瞬で終わらないよう縦スケールを約 3.5 倍へ拡張（木星内部海・太陽内部海のリング＆漂流残骸配置も 920m スケールへ拡張）。
+  - **閉塞と開放のコントラスト（`canyonProfileAt`）**: 表層スタート（半径 15.5〜17.5m の狭い導入回廊）→ 薄明・外洋大海域（**一気に半径 86m 級の広大な開放海へ開け、マンタや魚群と自由に回遊可能！**）→ 熱水・火山帯（16.5m の緊迫した狭渓谷）→ マントル楽園（**半径 92m 級の澄み切った大空洞**）。カメラ描画距離も `150 → 240`、開放海域フォグ密度を `0.0095〜0.011` へ調整。
 
 - **トグル巡航スロットル＋魚雷長押し連射＆多層 3D 爆発・敵吹っ飛び演出（v5.13.0）**:
   - **両親指 2 本操作の快適化（`js/dive-3d.js`）**: `▲ 前進` / `▼ 後退` を押しっぱなし不要の **トグル巡航（タップで前進/後退維持 ⇔ 再タップで `■ 停止`）** へ変更し、`🔥 魚雷` を **長押し連射対応** に刷新。巡航・引き撃ちしながら右手親指で自由に魚雷・加速・照明弾を撃てるようにした。

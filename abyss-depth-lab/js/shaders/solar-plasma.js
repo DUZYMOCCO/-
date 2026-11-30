@@ -143,7 +143,7 @@ export function createSolarPlasmaRealm() {
       depthWrite: false,
     });
     const m = new THREE.Mesh(archGeo, mat);
-    m.position.set(Math.sin(i * 1.3) * 8, -14 - fy * 220, Math.cos(i * 1.3) * 8);
+    m.position.set(Math.sin(i * 1.3) * 14, -22 - fy * 840, Math.cos(i * 1.3) * 14);
     m.rotation.set(0.35 + (i % 3) * 0.25, i * 0.72, 0.4);
     m.scale.setScalar(0.85 + (i % 4) * 0.22);
     archGroup.add(m);
