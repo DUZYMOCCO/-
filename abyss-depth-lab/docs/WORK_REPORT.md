@@ -1,5 +1,15 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-30 / v5.14.1 — 照明弾 `PointLight` 固定プール化による発射・消滅時フリーズ根絶
+
+- **やったこと**:
+  - **照明弾用 `PointLight` の固定プール化（`js/dive-3d.js`）**: 発射時の `new THREE.PointLight()` + `scene.add()` および消滅時の `scene.remove()` を廃止し、起動時に 3 基の `PointLight` を `visible = true` のまま `intensity = 0` で常駐させる `flarePool` へ置換。
+  - **基地・ポータルライトの常駐化（`js/dive-3d.js`）**: `baseLight` を `base1Group` から独立させて `scene` 直下へ配置し、地球⇔木星／太陽切替時は `intensity` のみ制御するよう変更。
+- **なぜ**: Three.js ではシーン内の可視 `PointLight` 数が変化すると `NUM_POINT_LIGHTS` が変わり、全 PBR マテリアルのシェーダーが同期再コンパイルされてスマホで大きく固まるため。
+- **検証結果**: `node --test` 91/91 全通過、`origin/main` へプッシュ済み（`ad678ce2`）。次セッション冒頭でスマホ実機にて照明弾連発の挙動確認予定。
+
+---
+
 ## 2026-11-30 / v5.14.0 — 3.5 倍長旅スケール拡張＆「狭い回廊 ⇔ 広大な外洋・大空洞」地形緩急の実装
 
 - **やったこと**:

@@ -1,6 +1,9 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.14.0**（`sw-assets.js` `v75`, `package.json` `5.14.0`, `js/index.js`, `dive-3d.js?v=27`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=2`, `shaders/solar-plasma.js?v=2`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.14.1**（`sw-assets.js` `v76`, `package.json` `5.14.1`, `js/index.js`, `dive-3d.js?v=28`, `glb-swap.js?v=6`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=2`, `shaders/solar-plasma.js?v=2`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=18`, `archive-2d.js?v=1`）
+
+- **照明弾 `PointLight` 固定プール化による発射・消滅時フリーズ根絶（v5.14.1）**:
+  - 照明弾を撃つ／消えるたびに `new THREE.PointLight()` を `scene.add/remove` していたせいで `NUM_POINT_LIGHTS` が増減し全 PBR シェーダーが同期再コンパイルされていた問題を修正。起動時に 3 基の `PointLight` を `visible = true` のまま `intensity = 0` で常駐プール化（基地・ポータルライトも `intensity` 制御へ統一）。
 
 - **3.5 倍縦スケール拡張＆「狭い回廊 ⇔ 広大な外洋・大空洞」緩急プロファイル（v5.14.0）**:
   - **長旅の距離進行へ調整（`DEPTH_3D_SPAN: 260 → 920`）**: 深度計の進み方が一瞬で終わらないよう縦スケールを約 3.5 倍へ拡張（木星内部海・太陽内部海のリング＆漂流残骸配置も 920m スケールへ拡張）。
@@ -116,28 +119,31 @@
 
 ## 3. 壊れやすい箇所・実装上の注意
 
-- **キャッシュ更新確認**: 実機では左下バッジが `THREE-3D DIVE v5.2.0` になっていることで最新版反映を確認する。
+- **キャッシュ更新確認**: 実機では左下バッジが `THREE-3D v5.14.1` になっていることで最新版反映を確認する。
+- **モバイル WebGL シェーダー再コンパイル厳禁**:
+  - `chunkStreamer.buildChunk()` 内で `new THREE.MeshStandardMaterial()` を作らない（共有ジオメトリ・共有マテリアル維持）。
+  - `PointLight` / `SpotLight` / `DirectionalLight` を動的に `scene.add/remove` したり `.visible` を切り替えない（`NUM_*_LIGHTS` 変化で全 PBR シェーダーが再コンパイルされ固まる）。必ず固定プール＋`intensity = 0` で制御する。
+  - SkinnedMesh GLB（`giant_manta.glb` / `jupiter_ribbon_jelly.glb` / `solar_phoenix_ray.glb`）は `clone(true)` 禁止、`instantiateGLBCreature()` を使う。
 - **`world-biomes.js` の引数順**: `sampleBiomeAt(x, y, layout)` / `zoneNameAt(x, y, layout)` は **`x` が第 1 引数、`y` が第 2 引数**。
-- **地球ステージ限定トリガー**: `dive-3d.js` の父の痕跡・深度無線トリガーは `activeRealm === 'earth'` ガードを維持すること（太陽内部海などで誤爆しないようにする）。
+- **地球ステージ限定トリガー**: `dive-3d.js` の父の痕跡・深度無線トリガー・地球ボス更新は `activeRealm === 'earth'` ガードを維持すること。地球編 `RADIO_SCRIPTS` へネタバレ語句を入れない（木星・太陽は `DEEP_REALM_RADIO_SCRIPTS` へ）。
 - **アセット・JS 更新時の版上げ**: `sw-assets.js` の `version` / `gameVersion` / `files`、`package.json`、および `?v=` クエリを必ず同時に更新する（`tests/assets.test.mjs` で検査）。
 
 ---
 
 ## 4. 次にやること（優先度順）
 
-1. **Hermes 制作 3D 生物・大型敵 `.glb` の本編統合**:
-   - 深海巨大症の「修羅」大型敵モデル（巨蟹・ハンター捕食者等）が届き次第、`dive-3d.js` の既存プレースホルダ生物を差し替え統合。
-2. **第 4〜5 章の本編ストーリー接続＆ボス遭遇・音響拡充**:
-   - 木星内部海・太陽内部海でのノンストップ無線掛け合い（`radio-rules.js` 拡張）、回廊・木星・太陽ごとの空間音響演出、父のスティングレー号共闘演出。
+1. **【最優先・次セッション冒頭】v5.14.1 照明弾（💡）の実機確認**:
+   - スマホ実機で照明弾を連発・消滅させても固まらないこと、および v5.14.0 の外洋ゾーンの広がり・距離進行ペースの感触をユーザーと確認する。
+2. **操作性＆戦闘爽快感のさらなる磨き込み**:
+   - トグル巡航＋長押し魚雷の実機フィードバックに応じた微調整、ボス戦のヒットストップ・撃破演出・音響の強化。
+3. **長旅スケールの密度調整**:
+   - 920m 拡張に伴う各深度帯（外洋ゾーン・狭渓谷・マントル大空洞）の生物・ランドマーク・探索イベント密度の調整。
 
 ---
 
 ## 5. 動作確認・テスト手順
 
 ```powershell
-# 主要テスト（コミット前必須）
-node --test abyss-depth-lab/tests/assets.test.mjs abyss-depth-lab/tests/tunnel-dive.test.mjs abyss-depth-lab/tests/radio-and-corridor.test.mjs abyss-depth-lab/tests/world-biomes.test.mjs
-
-# 全テスト
-node --test abyss-depth-lab/tests/*.test.mjs
+# 主要テスト 91件（コミット前必須）
+node --test abyss-depth-lab/tests/assets.test.mjs abyss-depth-lab/tests/tunnel-dive.test.mjs abyss-depth-lab/tests/radio-and-corridor.test.mjs abyss-depth-lab/tests/world-biomes.test.mjs abyss-depth-lab/tests/engine-3d.test.mjs abyss-depth-lab/tests/eco-sim.test.mjs abyss-depth-lab/tests/eco-boss-rules.test.mjs abyss-depth-lab/tests/eco-leviathan-rules.test.mjs
 ```
