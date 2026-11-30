@@ -1,6 +1,9 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.7.0**（`sw-assets.js` `v68`, `package.json` `5.7.0`, `js/index.js`, `dive-3d.js?v=20`, `glb-swap.js?v=3`, `eco-boss-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.8.0**（`sw-assets.js` `v69`, `package.json` `5.8.0`, `js/index.js`, `dive-3d.js?v=21`, `glb-swap.js?v=3`, `eco-boss-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+
+- **H8 父の愛機「スティングレー号」＆Stage 4 最終進化・太陽内部海共闘（v5.8.0）**:
+  - Hermes（astla6.2）納品 `stingray.glb`（9,368 三角・10 ドローコール・1024² Packed ORM・8 可動ノード互換）を取り込み。強化合計 Lv16 以上で自艇 Stage 4 最終完成形へ進化（`?stage=4` 対応）するほか、第 5 章「太陽内部海」で父のスティングレー号が二重メビウス同調リングを纏って自艇の右前方を並走・共闘する演出を実装。
 
 - **H7 潜水艇 Stage 3（深部マントル・超臨界適応型）本編統合（v5.7.0）**:
   - Hermes（astla6.2）納品 `submersible_stage3.glb`（8,664 三角・10 ドローコール・1024² Packed ORM・8 可動ノード互換）を取り込み、強化合計 Lv12 以上または太陽内部海突入時に自動外観進化するよう統合（`dive3d-lab.html?stage=3` 対応）。

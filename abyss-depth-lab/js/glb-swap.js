@@ -13,6 +13,7 @@ export const AVAILABLE_GLB_MODELS = Object.freeze({
   submersible_stage1: true,
   submersible_stage2: true,
   submersible_stage3: true,
+  stingray: true,
   predator_hunter: true,
   giant_manta: true,
   jelly_territorial: true,

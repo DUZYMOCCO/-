@@ -1113,7 +1113,7 @@ export function createDive3D(opts) {
   waterPoints.frustumCulled = false;
   scene.add(waterPoints);
 
-  // 9) 自艇 3D リグ（Stage1 赤錆艇 → Stage2 メビウス機関艇 → Stage3 超臨界放熱フィン艇へ外観進化！）
+  // 9) 自艇 3D リグ（Stage1 赤錆艇 → Stage2 メビウス艇 → Stage3 超臨界艇 → Stage4 完成形スティングレー規格へ進化！）
   const sub = createSubmarineRig();
   sub.root.scale.setScalar(2.8);
   sub.spotLight.distance = 48;
@@ -1123,20 +1123,48 @@ export function createDive3D(opts) {
   let currentSubStage = 1;
   const STAGE2_URL = new URL('../assets/models/submersible_stage2.glb', import.meta.url).href;
   const STAGE3_URL = new URL('../assets/models/submersible_stage3.glb', import.meta.url).href;
+  const STAGE4_URL = new URL('../assets/models/stingray.glb', import.meta.url).href;
   function checkSubEvolution(minStage = 1) {
     const totalLv = upgrades.speed + upgrades.power + upgrades.barrier + upgrades.hull;
     let targetStage = Math.max(currentSubStage, minStage);
-    if (totalLv >= 12 || activeRealm === 'solar') targetStage = Math.max(targetStage, 3);
+    if (totalLv >= 16) targetStage = Math.max(targetStage, 4);
+    else if (totalLv >= 12 || activeRealm === 'solar') targetStage = Math.max(targetStage, 3);
     else if (totalLv >= 7 || activeRealm === 'jupiter') targetStage = Math.max(targetStage, 2);
     if (targetStage > currentSubStage) {
       currentSubStage = targetStage;
-      if (currentSubStage === 3) sub.attachGLBModel(STAGE3_URL);
+      if (currentSubStage === 4) sub.attachGLBModel(STAGE4_URL);
+      else if (currentSubStage === 3) sub.attachGLBModel(STAGE3_URL);
       else if (currentSubStage === 2) sub.attachGLBModel(STAGE2_URL);
     }
   }
-  if (opts.initialStage >= 3) checkSubEvolution(3);
+  if (opts.initialStage >= 4) checkSubEvolution(4);
+  else if (opts.initialStage === 3) checkSubEvolution(3);
   else if (opts.initialStage === 2) checkSubEvolution(2);
   else checkSubEvolution(1);
+
+  // H8: 第 5 章「太陽内部海」で父の愛機「スティングレー号」が並走・共闘する 3D 僚機
+  const stingrayEscort = { root: null, prop: null, ring: null };
+  loadSharedGLB('stingray').then((tpl) => {
+    if (!tpl || destroyed) return;
+    const grp = new THREE.Group();
+    const model = tpl.clone(true);
+    // 20m モデルを自艇と揃えたスケール（2.8 * 0.145 ≒ 0.406）へ調整
+    model.scale.setScalar(0.406);
+    model.traverse((o) => {
+      if (o.name === 'Propeller') stingrayEscort.prop = o;
+    });
+    // 二重メビウス場の淡い黄金・蒼白同調リング
+    const ringMesh = new THREE.Mesh(
+      new THREE.TorusGeometry(4.2, 0.08, 10, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffe49c, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    ringMesh.rotation.x = Math.PI * 0.5;
+    grp.add(model, ringMesh);
+    grp.visible = activeRealm === 'solar';
+    scene.add(grp);
+    stingrayEscort.root = grp;
+    stingrayEscort.ring = ringMesh;
+  });
 
   // プレイヤー 3D 状態（ニュートラル時は完全静止ホバリング・船首ピッチ角は保持）
   const player = {
@@ -1314,6 +1342,7 @@ export function createDive3D(opts) {
     fishInstanced.visible = isEarth;
     jupiterRealm.group.visible = isJupiter;
     solarRealm.group.visible = isSolar;
+    if (stingrayEscort.root) stingrayEscort.root.visible = isSolar;
     if (isSolar) checkSubEvolution(3);
     else if (isJupiter) checkSubEvolution(2);
     rootEl.querySelectorAll('.d3d-pill[data-action="jupiter"]').forEach((b) => b.classList.toggle('active', isJupiter));
@@ -2118,6 +2147,15 @@ export function createDive3D(opts) {
       sunLight.intensity = 2.1;
       hemiLight.intensity = 1.45;
       sub.spotLight.intensity = 18;
+      // 父の愛機「スティングレー号」が太陽内部海で自艇の右前方を優雅に並走・共闘する
+      if (stingrayEscort.root) {
+        stingrayEscort.root.visible = true;
+        _tmpVec.set(6.2 + Math.sin(elapsed * 0.6) * 0.8, 1.4 + Math.cos(elapsed * 0.8) * 0.7, -8.5).applyEuler(new THREE.Euler(0, player.yaw, 0, 'YXZ'));
+        stingrayEscort.root.position.copy(player.pos).add(_tmpVec);
+        stingrayEscort.root.rotation.set(player.pitch * 0.7, player.yaw, Math.sin(elapsed * 0.6) * 0.12, 'YXZ');
+        if (stingrayEscort.prop) stingrayEscort.prop.rotation.z += dt * 14.0;
+        if (stingrayEscort.ring) stingrayEscort.ring.rotation.z = elapsed * 0.75;
+      }
     }
 
     // HUD 更新
@@ -2141,7 +2179,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.7.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.8.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
