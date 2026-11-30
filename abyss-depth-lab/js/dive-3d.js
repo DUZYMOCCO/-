@@ -699,9 +699,9 @@ export function createDive3D(opts) {
   );
   baseBeacon.position.y = 2.6;
   const baseLight = new THREE.PointLight(0xffcf78, 12, 22, 1.5);
-  baseLight.position.y = 3.0;
-  base1Group.add(baseDome, basePad, baseBeacon, baseLight);
-  scene.add(base1Group);
+  baseLight.position.set(base1Group.position.x, base1Group.position.y + 3.0, base1Group.position.z);
+  base1Group.add(baseDome, basePad, baseBeacon);
+  scene.add(base1Group, baseLight);
 
   // 3D 空間内の 3 つの回廊＆BH 突入ポータル（物理接近またはボタンでシームレス遷移）
   const portals = [];
@@ -1366,9 +1366,8 @@ export function createDive3D(opts) {
     }
   }
 
-  // 3D 魚雷＆3D 照明弾＆多層爆発エフェクト・吹っ飛び演出（共有ジオメトリでコンパイルスパイクゼロ）
+  // 3D 魚雷＆3D 照明弾＆多層爆発エフェクト・吹っ飛び演出（共有ジオメトリ＆固定ライトプールでコンパイルスパイクゼロ）
   const torpedoes = [];
-  const flares = [];
   const sparks = [];
   const knockedEnemies = [];
 
@@ -1379,6 +1378,21 @@ export function createDive3D(opts) {
   const flareMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
   const shockRingGeo = new THREE.TorusGeometry(0.55, 0.08, 8, 20);
   const debrisFragGeo = new THREE.OctahedronGeometry(0.22, 0);
+
+  // 照明弾用 PointLight を起動時に 3 基固定プールで scene に常駐（visible=true のまま intensity=0 待機）
+  // 動的に PointLight を add/remove すると NUM_POINT_LIGHTS が変化し全 PBR シェーダーが同期再コンパイルされて固まるため
+  const FLARE_POOL_SIZE = 3;
+  const flarePool = [];
+  for (let i = 0; i < FLARE_POOL_SIZE; i++) {
+    const group = new THREE.Group();
+    group.position.set(0, -9999, 0);
+    const orb = new THREE.Mesh(flareGeo, flareMat);
+    orb.visible = false;
+    const light = new THREE.PointLight(0xffc966, 0, 36, 1.35);
+    group.add(orb, light);
+    scene.add(group);
+    flarePool.push({ group, orb, light, vel: new THREE.Vector3(), life: 0, active: false });
+  }
 
   function fireTorpedo() {
     if (player.fireCd > 0) return;
@@ -1417,19 +1431,18 @@ export function createDive3D(opts) {
   function dropFlare() {
     if (player.flareCd > 0) return;
     player.flareCd = 0.9;
-    // 最大 3 発までリアルタイム PointLight を保持（スマホ 60fps 維持）
-    if (flares.length >= 3) {
-      const old = flares.shift();
-      scene.remove(old.group);
+    // 固定プールから未使用（または最も寿命が短い）スロットを再利用（PointLight の add/remove ゼロ）
+    let slot = flarePool.find((f) => !f.active);
+    if (!slot) {
+      slot = flarePool.reduce((oldest, cur) => (cur.life < oldest.life ? cur : oldest), flarePool[0]);
     }
     const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ')).normalize();
-    const group = new THREE.Group();
-    group.position.copy(player.pos).addScaledVector(dir, 1.8);
-    const orb = new THREE.Mesh(flareGeo, flareMat);
-    const light = new THREE.PointLight(0xffc966, 28, 36, 1.35);
-    group.add(orb, light);
-    scene.add(group);
-    flares.push({ group, light, vel: dir.multiplyScalar(7.5).add(new THREE.Vector3(0, -1.2, 0)), life: 10.0 });
+    slot.group.position.copy(player.pos).addScaledVector(dir, 1.8);
+    slot.orb.visible = true;
+    slot.light.intensity = 28;
+    slot.vel.copy(dir).multiplyScalar(7.5).add(new THREE.Vector3(0, -1.2, 0));
+    slot.life = 10.0;
+    slot.active = true;
     audio3d.playFlareIgnite();
   }
 
@@ -1486,8 +1499,10 @@ export function createDive3D(opts) {
     for (const r of godRays) r.visible = isEarth;
     for (const mp of mantlePillars) mp.visible = isEarth;
     base1Group.visible = isEarth;
+    baseLight.intensity = isEarth ? 12 : 0;
     portalMesh.visible = isEarth;
     portalCore.visible = isEarth;
+    portalLight.intensity = isEarth ? 22 : 0;
     downRing.visible = isEarth;
     upRing.visible = isEarth;
     for (const tr of traces) tr.group.visible = isEarth;
@@ -2190,16 +2205,21 @@ export function createDive3D(opts) {
         torpedoes.splice(i, 1);
       }
     }
-    for (let i = flares.length - 1; i >= 0; i--) {
-      const fl = flares[i];
+    for (let i = 0; i < flarePool.length; i++) {
+      const fl = flarePool[i];
+      if (!fl.active) continue;
       fl.life -= dt;
       fl.vel.multiplyScalar(Math.pow(0.28, dt));
       fl.vel.y -= 1.6 * dt;
       fl.group.position.addScaledVector(fl.vel, dt);
-      fl.light.intensity = 28 * clamp(fl.life / 2.5, 0, 1) * (0.92 + 0.08 * Math.sin(elapsed * 22 + i));
       if (fl.life <= 0) {
-        scene.remove(fl.group);
-        flares.splice(i, 1);
+        fl.active = false;
+        fl.life = 0;
+        fl.light.intensity = 0;
+        fl.orb.visible = false;
+        fl.group.position.set(0, -9999, 0);
+      } else {
+        fl.light.intensity = 28 * clamp(fl.life / 2.5, 0, 1) * (0.92 + 0.08 * Math.sin(elapsed * 22 + i));
       }
     }
     for (let i = sparks.length - 1; i >= 0; i--) {
@@ -2500,7 +2520,7 @@ export function createDive3D(opts) {
     resEl.textContent = `💎 ${ledger.total().toLocaleString()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.14.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.14.1 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }

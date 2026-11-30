@@ -7,7 +7,7 @@
  * 通常起動時は一切ロードされない（メニューから明示的に開いた場合のみ動的 import）。
  */
 import { loadCss } from '../../common/js/load-css.js';
-import { createDive3D } from './dive-3d.js?v=27';
+import { createDive3D } from './dive-3d.js?v=28';
 import { createTunnelRunner } from './tunnel-runner.js?v=3';
 
 export default {
