@@ -1,5 +1,14 @@
 # ABYSS DIVE（`abyss-depth-lab/`） — 作業報告
 
+## 2026-11-30 / v5.11.0 — Hermes H11（大型ボス第 2 号「深淵リヴァイアサン」＆ボス AI）本編統合・H1〜H11 完全制覇
+
+- **やったこと**:
+  - **Hermes 最終ブランチ `hermes/h11-leviathan`（`bb8132e3`）から 3 ファイルを取り込み**: `boss_leviathan.glb`（全長 26.03m・8,958 三角・4dc）, `js/eco-leviathan-rules.js`, `tests/eco-leviathan-rules.test.mjs`（35/35 パス）。
+  - **最深部空洞へリヴァイアサン＆口腔ビーム演出を統合（`js/glb-swap.js`, `js/dive-3d.js`, `sw-assets.js`, `package.json`）**: `Head`/`Jaw`/`BodySeg1`/`BodySeg2`/`TailPivot` を実時間連動し、初回描画から予告（`windup`）中のみ `WeakCore` 露出（魚雷大ダメージ）・`beam` 攻撃時は 3D レーザービームを表示・突進/ビーム被弾は `🛡 バリア` で完全ガード＆波紋演出・撃破報酬 `+500`。ボス HP バーも巨蟹／リヴァイアサンで自動切替対応。
+- **検証結果**: `node --test` 主要 17＋H6 39＋H11 35＝**91/91 全通過**、ヘッドレス Chrome（1280×720）で最深部・深淵リヴァイアサン遭遇シーンの実描画を目視確認。
+
+---
+
 ## 2026-11-30 / v5.10.0 — Hermes H10（木星リボンクラゲ＆太陽フェニックスエイ）本編統合
 
 - **やったこと**:

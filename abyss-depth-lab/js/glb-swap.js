@@ -23,6 +23,7 @@ export const AVAILABLE_GLB_MODELS = Object.freeze({
   landmark_ruins_arch: true,
   jupiter_ribbon_jelly: true,
   solar_phoenix_ray: true,
+  boss_leviathan: true,
 });
 
 const loader = new GLTFLoader();
@@ -131,6 +132,10 @@ export function instantiateGLBCreature(template, opts = {}) {
     ribbonR: null,
     clawL: null,
     clawR: null,
+    head: null,
+    jaw: null,
+    bodySeg1: null,
+    bodySeg2: null,
     weakCore: null,
     emissiveMat: null,
   };
@@ -145,6 +150,10 @@ export function instantiateGLBCreature(template, opts = {}) {
     else if (obj.name === 'RibbonR') nodes.ribbonR = obj;
     else if (obj.name === 'ClawL') nodes.clawL = obj;
     else if (obj.name === 'ClawR') nodes.clawR = obj;
+    else if (obj.name === 'Head') nodes.head = obj;
+    else if (obj.name === 'Jaw') nodes.jaw = obj;
+    else if (obj.name === 'BodySeg1') nodes.bodySeg1 = obj;
+    else if (obj.name === 'BodySeg2') nodes.bodySeg2 = obj;
     else if (obj.name === 'WeakCore') nodes.weakCore = obj;
 
     if (obj.isMesh && obj.material) {

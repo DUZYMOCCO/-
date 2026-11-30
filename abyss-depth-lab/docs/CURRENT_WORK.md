@@ -1,6 +1,10 @@
 # ABYSS DIVE（`abyss-depth-lab/` 3D 本編） — 現在地
 
-最終更新: 2026-11-30 / 版 **v5.10.0**（`sw-assets.js` `v71`, `package.json` `5.10.0`, `js/index.js`, `dive-3d.js?v=23`, `glb-swap.js?v=4`, `eco-boss-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+最終更新: 2026-11-30 / 版 **v5.11.0**（`sw-assets.js` `v72`, `package.json` `5.11.0`, `js/index.js`, `dive-3d.js?v=24`, `glb-swap.js?v=5`, `eco-boss-rules.js?v=1`, `eco-leviathan-rules.js?v=1`, `tunnel-runner.js?v=3`, `radio-rules.js?v=3`, `shaders/jupiter-sea.js?v=1`, `shaders/gpu-sway.js?v=1`, `engine-3d.js?v=1`, `chunk-stream.js?v=1`, `eco-sim.js?v=1`, `eco-worker.js?v=1`, `eco-bridge.js?v=1`, `cabin-intermission.js?v=1`, `tunnel-view.js?v=25`, `tunnel-three.js?v=7`, `shaders/mobius-shield.js?v=1`, `shaders/solar-plasma.js?v=1`, `css/abyss-dive.css?v=3`, `css/lab.css?v=17`, `archive-2d.js?v=1`）
+
+- **H11 大型ボス第 2 号「深淵リヴァイアサン」本編統合（H1〜H11 全 11 タスク完全制覇 / v5.11.0）**:
+  - Hermes（astla6.2）納品の `boss_leviathan.glb`（全長 26.03m・8,958 三角・4 ドローコール）および不変純粋ボス AI `js/eco-leviathan-rules.js`（単体 35/35 パス）を最深部空洞（`y = -232`）へ本編統合。
+  - `Head`/`Jaw`/`BodySeg1`/`BodySeg2`/`TailPivot` 連動、初回描画から予告中のみ `WeakCore` 露出（魚雷大ダメージ）、口腔ビーム 3D エフェクト、突進＆ビームの有効時間のみ被弾・`🛡 バリア` モード完全ガード＆波紋演出まで完備。
 
 - **H10 木星リボンクラゲ＆太陽フェニックスエイ本編統合（v5.10.0）**:
   - Hermes（astla6.2）納品の SkinnedMesh 3D 生物 `jupiter_ribbon_jelly.glb`（3dc・木星内部海へ 6 体配置、`Bell`/`RibbonL`/`RibbonR` 連動）と `solar_phoenix_ray.glb`（3dc・太陽内部海へ 5 体配置、`WingL`/`WingR`/`TailPivot` 連動）を `instantiateGLBCreature()` 経由で独立クローン＆本編統合。

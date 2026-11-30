@@ -21,8 +21,14 @@ import { createCabinIntermission } from './cabin-intermission.js?v=1';
 import { createFloatingOrigin } from './engine-3d.js?v=1';
 import { createChunkStreamer, disposeObjectTree } from './chunk-stream.js?v=1';
 import { createEcoBridge } from './eco-bridge.js?v=1';
-import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=4';
+import { loadSharedGLB, instantiateGLBCreature } from './glb-swap.js?v=5';
 import { createBoss, stepBoss, damageBoss, bossPose } from './eco-boss-rules.js?v=1';
+import {
+  createBoss as createLeviathan,
+  stepBoss as stepLeviathan,
+  damageBoss as damageLeviathan,
+  leviathanPose,
+} from './eco-leviathan-rules.js?v=1';
 import { createRadioChat, SPEAKERS } from './radio-rules.js?v=3';
 import { createResourceLedger, RESOURCE_KEY } from './resources.js?v=2';
 import { storage } from '../../common/js/storage.js';
@@ -363,6 +369,7 @@ export function createDive3D(opts) {
   const badgeEl = rootEl.querySelector('#d3d-badge');
   const portalPromptEl = rootEl.querySelector('#d3d-portal-prompt');
   const bossBarEl = rootEl.querySelector('#d3d-boss-bar');
+  const bossNameEl = rootEl.querySelector('#d3d-boss-name');
   const bossFillEl = rootEl.querySelector('#d3d-boss-fill');
 
   // 本編共通の資源台帳（game_studio_abyss_resources）＋ 3D 船内強化セーブ
@@ -1090,10 +1097,37 @@ export function createDive3D(opts) {
         solarFauna.push({ root, nodes, baseY, orbitR, ph, spd: 0.22 + (i % 2) * 0.07 });
       }
     });
+    // H11: 大型ボス第 2 号「深淵リヴァイアサン」（全長 26m・4dc・マントル最深部空洞）
+    loadSharedGLB('boss_leviathan').then((tpl) => {
+      if (!tpl || destroyed) return;
+      const { root, nodes } = instantiateGLBCreature(tpl, { flipForLookAt: false, rimHex: 0x62f4ff });
+      root.position.set(levBoss.x, levBoss.y, levBoss.z);
+      root.rotation.y = levBoss.yaw;
+      root.visible = activeRealm === 'earth' && !levBoss.dead;
+      if (nodes.weakCore) nodes.weakCore.visible = false; // 初回描画から予告中のみ表示を厳守
+      // 口腔ビーム照射エフェクト（beam 攻撃中のみ表示）
+      const beamGeo = new THREE.CylinderGeometry(0.45, 1.35, 44, 12, 1, true);
+      beamGeo.rotateX(Math.PI * 0.5);
+      beamGeo.translate(0, 0, -34);
+      const beamMesh = new THREE.Mesh(
+        beamGeo,
+        new THREE.MeshBasicMaterial({ color: 0x72f6ff, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+      );
+      beamMesh.visible = false;
+      root.add(beamMesh);
+      scene.add(root);
+      levBossVisual.mesh = root;
+      levBossVisual.nodes = nodes;
+      levBossVisual.beamMesh = beamMesh;
+    });
   }
 
   const jupiterFauna = [];
   const solarFauna = [];
+  // H11: 最深部空洞（y = -232）に深淵リヴァイアサンを配置
+  const levProf = canyonProfileAt(-232);
+  let levBoss = createLeviathan({ x: levProf.cx, y: -232, z: levProf.cz - 8.0, yaw: 0.0, seed: 7 });
+  const levBossVisual = { mesh: null, nodes: null, beamMesh: null };
 
   // H6: 地層背負いの巨蟹ボス（深海棚〜熱水帯の境界 y=-108 に配置）
   const bossProf = canyonProfileAt(-108);
@@ -1399,6 +1433,7 @@ export function createDive3D(opts) {
     for (const tr of traces) tr.group.visible = isEarth;
     for (const c of creatures) c.mesh.visible = isEarth && c.alive;
     if (geoBossVisual.mesh) geoBossVisual.mesh.visible = isEarth && !geoBoss.dead;
+    if (levBossVisual.mesh) levBossVisual.mesh.visible = isEarth && !levBoss.dead;
     fishInstanced.visible = isEarth;
     jupiterRealm.group.visible = isJupiter;
     solarRealm.group.visible = isSolar;
@@ -2023,6 +2058,26 @@ export function createDive3D(opts) {
           }
         }
       }
+      // H11: 深淵リヴァイアサンへの魚雷命中判定（予告中 WeakCore 露出時は大ダメージ！）
+      if (!hit && activeRealm === 'earth' && !levBoss.dead && levBossVisual.mesh) {
+        const ldx = tr.mesh.position.x - levBoss.x;
+        const ldy = tr.mesh.position.y - levBoss.y;
+        const ldz = tr.mesh.position.z - levBoss.z;
+        if (ldx * ldx + ldy * ldy + ldz * ldz < 95.0) {
+          const lPose = leviathanPose(levBoss);
+          const dealt = (tr.dmg || 1) * (lPose.weakExposed ? 75 : 20);
+          const dmgRes = damageLeviathan(levBoss, dealt);
+          levBoss = dmgRes.boss;
+          hit = true;
+          spawnBurst(tr.mesh.position, lPose.weakExposed ? 0x72f6ff : 0xffaa44);
+          audio3d.playTorpedoHit(tr.mesh.position);
+          if (levBoss.dead) {
+            levBossVisual.mesh.visible = false;
+            addResources(500);
+            audio3d.playSonarPing();
+          }
+        }
+      }
       if (hit || tr.life <= 0) {
         scene.remove(tr.mesh);
         torpedoes.splice(i, 1);
@@ -2084,40 +2139,89 @@ export function createDive3D(opts) {
       portalPromptEl.classList.add('hidden');
     }
 
-    // H6: 地層背負いの巨蟹ボス AI ステップ＆H5 可動ノード連動（予告攻撃のみ被弾・バリアでガード）
-    if (activeRealm === 'earth' && !geoBoss.dead) {
-      const bRes = stepBoss(geoBoss, {
-        dt,
-        playerPos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
-        playerMode: sub.getModeState().target,
-        playerAlive: player.hp > 0,
-      });
-      geoBoss = bRes.boss;
-      const pose = bossPose(geoBoss);
-      if (geoBossVisual.mesh) {
-        geoBossVisual.mesh.position.set(geoBoss.x, geoBoss.y, geoBoss.z);
-        geoBossVisual.mesh.rotation.y = geoBoss.yaw;
-        if (geoBossVisual.clawL) geoBossVisual.clawL.rotation.x = pose.clawL;
-        if (geoBossVisual.clawR) geoBossVisual.clawR.rotation.x = pose.clawR;
-        if (geoBossVisual.weakCore) geoBossVisual.weakCore.visible = pose.weakExposed;
-        if (geoBossVisual.weakMat && geoBossVisual.weakMat.emissiveIntensity !== undefined) {
-          geoBossVisual.weakMat.emissiveIntensity = pose.weakExposed ? (1.6 + pose.coreGlow * 2.2) : 0.0;
+    // H6: 地層背負いの巨蟹ボス ＆ H11: 深淵リヴァイアサン AI ステップ
+    if (activeRealm === 'earth') {
+      let activeHudBoss = null;
+      if (!geoBoss.dead) {
+        const bRes = stepBoss(geoBoss, {
+          dt,
+          playerPos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+          playerMode: sub.getModeState().target,
+          playerAlive: player.hp > 0,
+        });
+        geoBoss = bRes.boss;
+        const pose = bossPose(geoBoss);
+        if (geoBossVisual.mesh) {
+          geoBossVisual.mesh.position.set(geoBoss.x, geoBoss.y, geoBoss.z);
+          geoBossVisual.mesh.rotation.y = geoBoss.yaw;
+          if (geoBossVisual.clawL) geoBossVisual.clawL.rotation.x = pose.clawL;
+          if (geoBossVisual.clawR) geoBossVisual.clawR.rotation.x = pose.clawR;
+          if (geoBossVisual.weakCore) geoBossVisual.weakCore.visible = pose.weakExposed;
+          if (geoBossVisual.weakMat && geoBossVisual.weakMat.emissiveIntensity !== undefined) {
+            geoBossVisual.weakMat.emissiveIntensity = pose.weakExposed ? (1.6 + pose.coreGlow * 2.2) : 0.0;
+          }
+        }
+        for (const ev of bRes.events) {
+          if (ev.type === 'boss_strike_damage') {
+            damagePlayer(ev.damage);
+          } else if (ev.type === 'boss_strike_guard') {
+            player.guardFlash = 0.92;
+            sub.triggerShieldRipple(0, 0, -1);
+            audio3d.playSonarPing();
+          }
+        }
+        const bDist = Math.hypot(player.pos.x - geoBoss.x, player.pos.y - geoBoss.y, player.pos.z - geoBoss.z);
+        if (geoBoss.state !== 'dormant' && bDist < 42) {
+          activeHudBoss = { name: '地層背負いの巨蟹', hp: geoBoss.hp, maxHp: geoBoss.maxHp };
         }
       }
-      for (const ev of bRes.events) {
-        if (ev.type === 'boss_strike_damage') {
-          damagePlayer(ev.damage);
-        } else if (ev.type === 'boss_strike_guard') {
-          player.guardFlash = 0.92;
-          sub.triggerShieldRipple(0, 0, -1);
-          audio3d.playSonarPing();
+
+      // H11: 深淵リヴァイアサン AI ステップ＆6 可動ノード＋口腔ビーム連動
+      if (!levBoss.dead) {
+        const lRes = stepLeviathan(levBoss, {
+          dt,
+          playerPos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+          playerMode: sub.getModeState().target,
+          playerAlive: player.hp > 0,
+        });
+        levBoss = lRes.boss;
+        const lPose = leviathanPose(levBoss);
+        if (levBossVisual.mesh && levBossVisual.nodes) {
+          const n = levBossVisual.nodes;
+          levBossVisual.mesh.position.set(levBoss.x, levBoss.y, levBoss.z);
+          levBossVisual.mesh.rotation.y = levBoss.yaw;
+          if (n.jaw) n.jaw.rotation.x = lPose.jaw;
+          if (n.head) n.head.rotation.x = lPose.headPitch;
+          if (n.bodySeg1) n.bodySeg1.rotation.x = lPose.seg1;
+          if (n.bodySeg2) n.bodySeg2.rotation.x = lPose.seg2;
+          if (n.tailPivot) n.tailPivot.rotation.y = lPose.tail;
+          if (n.weakCore) n.weakCore.visible = lPose.weakExposed;
+          if (n.emissiveMat && n.emissiveMat.emissiveIntensity !== undefined) {
+            n.emissiveMat.emissiveIntensity = lPose.weakExposed ? (1.8 + lPose.coreGlow * 2.4) : 0.0;
+          }
+          if (levBossVisual.beamMesh) {
+            levBossVisual.beamMesh.visible = levBoss.state === 'beam';
+          }
+        }
+        for (const ev of lRes.events) {
+          if (ev.type === 'boss_leviathan_damage') {
+            damagePlayer(ev.damage);
+          } else if (ev.type === 'boss_leviathan_guard') {
+            player.guardFlash = 0.92;
+            sub.triggerShieldRipple(0, 0, -1);
+            audio3d.playSonarPing();
+          }
+        }
+        const lDist = Math.hypot(player.pos.x - levBoss.x, player.pos.y - levBoss.y, player.pos.z - levBoss.z);
+        if (levBoss.state !== 'dormant' && lDist < 62) {
+          activeHudBoss = { name: '深淵リヴァイアサン', hp: levBoss.hp, maxHp: levBoss.maxHp };
         }
       }
-      const bDist = Math.hypot(player.pos.x - geoBoss.x, player.pos.y - geoBoss.y, player.pos.z - geoBoss.z);
-      const showBossHud = geoBoss.state !== 'dormant' && bDist < 42;
-      bossBarEl.classList.toggle('hidden', !showBossHud);
-      if (showBossHud) {
-        bossFillEl.style.width = `${Math.max(0, Math.round((geoBoss.hp / geoBoss.maxHp) * 100))}%`;
+
+      bossBarEl.classList.toggle('hidden', !activeHudBoss);
+      if (activeHudBoss) {
+        bossNameEl.textContent = activeHudBoss.name;
+        bossFillEl.style.width = `${Math.max(0, Math.round((activeHudBoss.hp / activeHudBoss.maxHp) * 100))}%`;
       }
     } else {
       bossBarEl.classList.add('hidden');
@@ -2261,7 +2365,7 @@ export function createDive3D(opts) {
     resEl.textContent = `資源 ${ledger.total()}`;
     const chStats = chunkStreamer.getStats();
     const ecoTag = ecoBridge.isUsingWorker() ? 'W' : 'S';
-    badgeEl.textContent = `THREE-3D v5.10.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
+    badgeEl.textContent = `THREE-3D v5.11.0 | ${Math.round(fps)}fps | ${renderer.info.render.calls}dc | ch:${chStats.activeCount} ${ecoTag}`;
 
     renderer.render(scene, camera);
   }
