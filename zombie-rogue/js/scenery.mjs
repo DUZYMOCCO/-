@@ -1,6 +1,7 @@
 // Boundary City · mountains at blue hour. No textures, downloads or GPU lights.
 // Pass the actual map to dress its existing tree and lamp anchors. Coordinates are metres, +Y up.
 import {farBoxes} from '../../zombie-tps/js/world.js?v=46';
+import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=25';
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
 
@@ -41,8 +42,8 @@ export function attachScenery(scene,T,{map}={}) {
   const batches=new Map(),geos={box:new T.BoxGeometry(1,1,1), tank:new T.CylinderGeometry(.5,.5,1,14),
     peak:new T.ConeGeometry(.5,1,10), leaf:new T.IcosahedronGeometry(1,0)};
   const paint = new T.MeshLambertMaterial({flatShading:true}), tmp=new T.Object3D(),color=new T.Color();
-  function part(key,x,y,z,w,h,d,tint,rz=0,ry=0) {
-    tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(0,ry,rz);tmp.updateMatrix();
+  function part(key,x,y,z,w,h,d,tint,rz=0,ry=0,rx=0) {
+    tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(rx,ry,rz);tmp.updateMatrix();
     if(!batches.has(key))batches.set(key,[]);batches.get(key).push([tmp.matrix.clone(),tint]);
   }
   const steel=0x425456,cream=0xe7d7b1,oxide=0xa65236;
@@ -98,11 +99,45 @@ export function attachScenery(scene,T,{map}={}) {
   for(const [i,l] of (map?.lamps??[]).entries()) if(i%2===0){const y=l.h-.65;
     part('box',l.x+.46,y,l.z,1.14,.065,.08,steel);part('box',l.x+.47,y-.52,l.z,.72,.98,.05,0x227570);
     part('box',l.x+.47,y-.71,l.z,.74,.14,.06,cream);part('box',l.x+.47,y-.93,l.z,.74,.15,.06,oxide);}
+  // Broken elevated highway overpass silhouette along the distant northern edge (outside play bounds).
+  const ovZ=-half-8;
+  for(const px of [-24,-10,12,26]) part('box',px,4.2,ovZ,1.4,8.4,1.6,0x8f928c);
+  part('box',-17,8.7,ovZ,19,1.1,4.4,0x9fa199,-.04);
+  part('box',19,8.5,ovZ,18,1.1,4.4,0x9fa199,.05);
+  part('box',-8,8.1,ovZ,4.2,.8,4.1,0x878b85,-.18);
+  part('box',10,7.9,ovZ,3.8,.8,4.0,0x878b85,.2);
+  for(let i=0;i<6;i++) part('leaf',-20+i*8,9.3,ovZ+1.9,.95,.55,.8,i%2?0x659054:0x78a65a,0,i*.7);
+  // Overgrown city layers (moss, wildflowers, hanging vines, rooftop trees, abandoned cars, street relics, puddles).
+  const overgrown=generateOvergrownCity(map||{half});
+  for(const p of overgrown.parts) part(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rz,p.ry,p.rx);
   for(const [key,items] of batches){const batch=new T.InstancedMesh(geos[key],paint,items.length);
     items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);}
-  scene.add(root); let alive=true;
-  function update(){if(!alive)return;const f=scene.fog?.color;
-    sky.material.uniforms.uDay.value=f?Math.min(1,Math.max(0,(.25*f.r+.55*f.g+.2*f.b-.006)*8.8)):1;}
+  // Sunlit drifting spores / pollen motes (single Points draw call).
+  const sporeCount=overgrown.spores.length;
+  const sporePos=new Float32Array(sporeCount*3), sporeCol=new Float32Array(sporeCount*3);
+  for(let i=0;i<sporeCount;i++){
+    const sp=overgrown.spores[i];
+    sporePos[i*3]=sp.x;sporePos[i*3+1]=sp.y;sporePos[i*3+2]=sp.z;
+    color.set(sp.color);sporeCol[i*3]=color.r;sporeCol[i*3+1]=color.g;sporeCol[i*3+2]=color.b;
+  }
+  const sporeGeo=new T.BufferGeometry();
+  sporeGeo.setAttribute('position',new T.BufferAttribute(sporePos,3));
+  sporeGeo.setAttribute('color',new T.BufferAttribute(sporeCol,3));
+  const sporeMat=new T.PointsMaterial({size:.22,vertexColors:true,transparent:true,opacity:.8,depthWrite:false});
+  const sporePts=new T.Points(sporeGeo,sporeMat);
+  sporePts.frustumCulled=false;
+  root.add(sporePts);
+  scene.add(root); let alive=true, sporeTime=0;
+  function update(dt=0){if(!alive)return;const f=scene.fog?.color;
+    sky.material.uniforms.uDay.value=f?Math.min(1,Math.max(0,(.25*f.r+.55*f.g+.2*f.b-.006)*8.8)):1;
+    if(dt>0&&sporeCount>0){
+      sporeTime+=dt;
+      const pts=stepSpores(overgrown.spores,sporeTime);
+      const attr=sporeGeo.getAttribute('position');
+      for(let i=0;i<pts.length;i++) attr.setXYZ(i,pts[i].x,pts[i].y,pts[i].z);
+      attr.needsUpdate=true;
+    }
+  }
   update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();paint.dispose();sky.geometry.dispose();sky.material.dispose();}};
+    for(const g of Object.values(geos))g.dispose();paint.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
 }

@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-01 — 1.20.0 緑に侵食された廃墟環境（`env_overgrown.mjs`）＆崩れた高架・光の胞子を3Dシーンへ統合
+- **やったこと**：
+  - DeepSeek 第6弾 `js/env_overgrown.mjs`（`ART_DIRECTION.md` 準拠の7レイヤー環境ジェネレータ：路面の苔＆草むら・野生の花・ビル壁面の垂れツタ・屋上樹木・苔に埋もれた廃車・傾いた信号＆ベンチ・空を映す水たまり＋空中に舞う光の胞子）を `js/scenery.mjs` へ完全統合。
+  - 既存の `InstancedMesh` バッチ（`box`/`leaf`/`peak`/`tank`）へそのまま統合することで、メッシュ数（ドローコール予算 `<= 8`）を一切増やさず全パーツを描画。光の胞子パーティクルは 1 ドローコールの `THREE.Points` として `update(dt)` で滑らかに浮遊アニメーション。
+  - 北側外縁にコンセプトアート準拠の「崩れた高架橋」シルエットも追加。
+  - `sw-assets.js` を `v25` / `1.20.0` へ更新、`tests/launch.test.mjs` に `js/env_overgrown.mjs` を追加。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **171/171 パス**（`scenery.test.mjs` モバイル描画予算テスト含む）。
+
 ## 2026-12-01 — 1.19.0 加工・武器強化のリズムゲーム（3ビート鍛冶＆大成功・補正PLUS）
 - **やったこと**：
   - `js/forge_rhythm.mjs` と `tests/forge_rhythm.test.mjs` を新規追加。武器強化（`upgrade:`）と材料精製（`refine:`）実行時に、60fpsで動くタイミングゲージを3回叩くリズムミニゲームを導入（タップ／Spaceキー対応）。
