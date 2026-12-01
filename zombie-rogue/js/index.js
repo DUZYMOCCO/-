@@ -8,14 +8,14 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=4';
-import {connectCombat} from './combat.mjs?v=4';
+import {createField,stepField,act,distance} from './field.mjs?v=5';
+import {connectCombat} from './combat.mjs?v=5';
 import {baseCost} from './base.mjs';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
-import {chainExplosion} from './monsters.mjs?v=4';
-import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=4';
-import {createProps3D} from './props3d.mjs?v=4';
+import {chainExplosion} from './monsters.mjs?v=5';
+import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=5';
+import {createProps3D} from './props3d.mjs?v=5';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -49,7 +49,7 @@ function createApp(){return Object.assign(Object.create(original),{
  mount(container,back){
   this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='gear';this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
-  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　OPEN WORLD</small><h1>${title}</h1><p>スニークで背後からステルスキル、罠で一網打尽、さらにバイク・戦車・戦闘ヘリをクラフトして亜種ゾンビの群れを薙ぎ倒せ。</p><p>横持ち推奨：左移動／右視点。C/Shiftでスニーク、Fでステルスキル、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
+  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　OPEN WORLD</small><h1>${title}</h1><p>ゾンビ亜種や山賊・盗賊・強盗が徘徊する街で、スニーク＆ステルスキル、罠コンボ、バイク・戦車・戦闘ヘリを駆使して生き延びろ。</p><p>横持ち推奨：左移動／右視点。C/Shiftでスニーク、Fでステルスキル、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
   if(lock)this.canvas.requestPointerLock=(...args)=>lock(...args)?.catch(()=>{});
   this.el('.zt-pausescr').innerHTML='<section class="zr-panel zr-book"></section>';
@@ -142,9 +142,10 @@ function createApp(){return Object.assign(Object.create(original),{
   this.field.stealthKills++;
   this.field.stock.scrap+=res.bonusScrap;
   this.field.stock.parts=(this.field.stock.parts||0)+res.bonusParts;
-  this.game.hud.kill?.('ステルスキル！',true);
+  const label=z.displayName||'敵';
+  this.game.hud.kill?.(`${label}をステルスキル！`,true);
   this.sfx.thud?.();
-  this.field.message=`ステルスキル成功！ 鉄+${res.bonusScrap} 部品+${res.bonusParts}`;
+  this.field.message=`${label}をステルスキル！ 鉄+${res.bonusScrap} 部品+${res.bonusParts}`;
   this.refresh();
  },
  restart(){

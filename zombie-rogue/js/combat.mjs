@@ -1,6 +1,7 @@
 import {hordeCap} from './survival.mjs';
-import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=4';
-import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=4';
+import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=5';
+import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=5';
+import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 
 const DESPAWN_DIST = 54;
 
@@ -32,7 +33,10 @@ export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, av
 
 function applyVariant(z, variantId) {
   const def = MONSTER_DEFS[variantId] || MONSTER_DEFS.walker;
+  z.faction = 'zombie';
   z.variant = def.id;
+  z.displayName = def.name;
+  z.visionMul = 1;
   z.alerted = false;
   z.aware = 0;
   z.unseenT = 0;
@@ -41,6 +45,7 @@ function applyVariant(z, variantId) {
   z.speed = (z.speed || 2.4) * def.speedMul;
   z.scale = (z.scale || 1) * def.scaleMul;
   z.model?.root?.scale?.setScalar?.(z.scale);
+  if (z.model?.eyes) z.model.eyes.visible = true;
 
   if (z.model?.meshes) {
     for (const m of z.model.meshes) {
@@ -61,15 +66,49 @@ function applyVariant(z, variantId) {
   return z;
 }
 
+function applyHuman(z, humanId) {
+  const def = HUMAN_DEFS[humanId] || HUMAN_DEFS.bandit;
+  z.faction = 'human';
+  z.variant = def.id;
+  z.displayName = def.name;
+  z.visionMul = def.visionMul;
+  z.alerted = false;
+  z.aware = 0;
+  z.unseenT = 0;
+  z.hp = Math.max(1, Math.round((z.hp || 40) * def.hpMul));
+  z.maxHp = z.hp;
+  z.speed = (z.speed || 2.4) * def.speedMul;
+  z.scale = (z.scale || 1) * def.scaleMul;
+  z.model?.root?.scale?.setScalar?.(z.scale);
+  if (z.model?.eyes) z.model.eyes.visible = false;
+
+  if (z.model?.meshes) {
+    const headSet = new Set();
+    z.model.head?.traverse?.((o) => { if (o.isMesh) headSet.add(o); });
+    for (const m of z.model.meshes) {
+      if (!m.userData) continue;
+      if (!m.userData.zrBaseMat) m.userData.zrBaseMat = m.userData.mat || m.material;
+      if (!m.userData.zrBaseMat?.clone) continue;
+      const mat = m.userData.zrBaseMat.clone();
+      mat.color?.setHex?.(headSet.has(m) ? def.skinTint : def.coatTint);
+      if (mat.emissive) mat.emissive.setHex(0x000000);
+      m.userData.mat = mat;
+      m.material = mat;
+    }
+  }
+  return z;
+}
+
 export function applyLootToStock(stock, loot) {
   if (!stock || !loot) return;
   stock.scrap = (stock.scrap || 0) + (loot.scrap || 0);
   stock.cloth = (stock.cloth || 0) + (loot.cloth || 0);
   stock.parts = (stock.parts || 0) + (loot.parts || 0);
   stock.fuel = (stock.fuel || 0) + (loot.fuel || 0);
+  stock.meds = (stock.meds || 0) + (loot.meds || 0);
 }
 
-// Patch the instance only: open-world random spawning with monster variants, explosions, and stealth hooks.
+// Patch the instance only: open-world random spawning with zombie variants, human bandits/thieves/robbers, explosions, and stealth hooks.
 export function connectCombat(game, getField, meanFrame, rng = Math.random) {
   const origWaves = game.updateWaves;
   const origDamage = game.damagePlayer;
@@ -84,7 +123,17 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     return n;
   };
 
-  const spawnVariant = (x, z, y = 0, alerted = false) => {
+  const spawnEnemy = (x, z, y = 0, alerted = false) => {
+    if (shouldSpawnHuman(rng)) {
+      const hid = rollHumanKind(rng);
+      const def = HUMAN_DEFS[hid] || HUMAN_DEFS.bandit;
+      const obj = game.spawnZombie(def.baseKind, x, z, 1, y);
+      if (obj) {
+        applyHuman(obj, hid);
+        if (alerted) { obj.alerted = true; obj.aware = 1; }
+      }
+      return obj;
+    }
     const vid = rollMonsterKind(rng);
     const def = MONSTER_DEFS[vid] || MONSTER_DEFS.walker;
     const obj = game.spawnZombie(def.baseKind, x, z, 1, y);
@@ -104,13 +153,15 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
       const killed = origHit.call(this, z, dmg, head, dir, pos, opt);
       if (killed && z) {
         const f = getField();
-        const loot = rollLoot(z.variant || z.kind || 'walker', rng);
+        const loot = z.faction === 'human'
+          ? rollHumanLoot(z.variant, rng)
+          : rollLoot(z.variant || z.kind || 'walker', rng);
         if (loot) {
           applyLootToStock(f.stock, loot);
           f.message = loot.label;
         }
         // 自爆ボマー撃破時の連鎖爆発！
-        const def = MONSTER_DEFS[z.variant];
+        const def = z.faction === 'zombie' ? MONSTER_DEFS[z.variant] : null;
         if (def?.explodeRadius && !state.exploding) {
           state.exploding = true;
           try {
@@ -170,7 +221,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
       const initial = Math.min(cap, 10);
       for (let i = 0; i < initial; i++) {
         const pt = pickRandomSpawn(this, this.pos, 14, 42, home, 9, rng);
-        spawnVariant(pt.x, pt.z, pt.y || 0, false);
+        spawnEnemy(pt.x, pt.z, pt.y || 0, false);
       }
       state.spawnT = 1.4;
       return;
@@ -186,7 +237,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     const minD = f.defending ? 14 : 16;
     const maxD = f.defending ? 28 : 38;
     const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 8, rng);
-    spawnVariant(pt.x, pt.z, pt.y || 0, Boolean(f.defending));
+    spawnEnemy(pt.x, pt.z, pt.y || 0, Boolean(f.defending));
 
     const baseGap = f.defending ? 1.0 : 1.8;
     state.spawnT = baseGap * (0.75 + rng() * 0.5);
@@ -194,7 +245,6 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
 
   game.damagePlayer = function (d, z) {
     const f = getField();
-    // 乗り物搭乗中は機体装甲がダメージを肩代わり（空中ヘリは地上攻撃無効）
     const vs = f.vehicles;
     if (vs?.mountedId) {
       const v = vs.vehicles.find((item) => item.id === vs.mountedId);

@@ -39,7 +39,8 @@ export function canSeePlayer(zombie, player, lineClear = null) {
     return lineClear ? lineClear(zombie.x, zombie.z, player.x, player.z) : true;
   }
 
-  const maxDist = sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal;
+  const vMul = Number.isFinite(zombie.visionMul) && zombie.visionMul > 0 ? zombie.visionMul : 1;
+  const maxDist = (sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal) * vMul;
   if (dist > maxDist) return false;
 
   // zombie-tps の正面ベクトルは (-sin(yaw), -cos(yaw))

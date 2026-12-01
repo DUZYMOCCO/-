@@ -130,6 +130,13 @@ export function createProps3D(scene, THREE) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  const humanVisionMat = new THREE.MeshBasicMaterial({
+    color: 0xff7b42,
+    transparent: true,
+    opacity: 0.24,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
   const targetMat = new THREE.MeshBasicMaterial({
     color: 0x5cff9a,
     transparent: true,
@@ -227,8 +234,9 @@ export function createProps3D(scene, THREE) {
           cone.visible = true;
           cone.position.set(z.x, (z.y || 0) + 0.06, z.z);
           cone.rotation.y = z.yaw || 0;
-          cone.scale.setScalar(z === stealthTarget ? 2.6 : coneLen);
-          cone.material = z === stealthTarget ? targetMat : visionMat;
+          const vMul = z.visionMul || 1;
+          cone.scale.setScalar(z === stealthTarget ? 2.6 : coneLen * vMul);
+          cone.material = z === stealthTarget ? targetMat : z.faction === 'human' ? humanVisionMat : visionMat;
         }
       }
       for (let i = used; i < visionPool.length; i++) visionPool[i].visible = false;
@@ -242,6 +250,7 @@ export function createProps3D(scene, THREE) {
       vehicleMeshes.clear();
       coneGeo.dispose();
       visionMat.dispose();
+      humanVisionMat.dispose();
       targetMat.dispose();
       for (const m of matCache.values()) m.dispose();
       matCache.clear();
