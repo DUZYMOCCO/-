@@ -12,6 +12,12 @@ export const sections = [
 
 export const games = [
   {
+    id: 'zombie-rogue', section: 'action', title: 'ゾンビストライク：境界街', subtitle: 'オープンワールド・サバイバルTPS',
+    icon: '🚁', color: '#ed9f45',
+    description: '同じ街を歩いて物資を探し、拠点を築いて群れを迎え撃つ。次にどこへ向かうかは自分で決めよう。',
+    load: () => import('../../zombie-rogue/js/index.js'),
+  },
+  {
     id: 'iron-squad', section: 'main', title: 'IRON SQUAD', subtitle: '雑兵立身出世録',
     icon: '🛡️', color: '#ffaa00',
     description: '自律行動する部隊と共に生き残れ！部隊と離れると危険だがソロ冒険も自由。伍長・隊長へ出世して初めて指揮権を掴み取れ。',

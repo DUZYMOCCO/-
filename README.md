@@ -35,6 +35,8 @@ Safariで開いた後：
 
 ---
 
+**ゾンビストライク：境界街**（[zombie-rogue/](zombie-rogue/)）は、ゾンビストライクの肩越し戦闘をベースに、街の探索・物資収集・拠点防衛を続けるオープンワールド型サバイバルTPS（制作中）。
+
 ## 🧩 構成とキャッシュ（ゲーム別に独立して更新できる仕組み）
 
 - ゲームは `ゲーム/js/index.js`（default export: `init` と任意の `prepare`）を持ち、`games-registry.js` から **起動時に動的 import** される。CSS はゲーム自身が `prepare()` で読み込む（`index.html` にゲームのCSSは書かない）。
