@@ -9,7 +9,7 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=25';
 import {createField,stepField,act,distance} from './field.mjs?v=24';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=27';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=29';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
@@ -18,7 +18,7 @@ import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
-import {createCharVisuals} from './char_visuals.mjs?v=27';
+import {createCharVisuals} from './char_visuals.mjs?v=29';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
 import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
@@ -31,7 +31,7 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=28';
+import {createProps3D} from './props3d.mjs?v=29';
 import {iconSvg} from './craft_icons.mjs?v=19';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
@@ -132,7 +132,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
-   this.props3d=createProps3D(this.game.scene,THREE);
+   this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
   this.onViewportResize=()=>{this.onResize();clearTimeout(this.oriTimer);this.oriTimer=setTimeout(()=>this.alive&&this.onResize(),180);};

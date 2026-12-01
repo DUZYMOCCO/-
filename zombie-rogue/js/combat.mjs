@@ -116,7 +116,11 @@ function applyHuman(z, humanId, clanId, rng = Math.random, charVisuals = null) {
       meshIdx++;
     }
   }
-  charVisuals?.applyLook?.(z.model, look);
+  if (charVisuals?.applyHumanRig) {
+    charVisuals.applyHumanRig(z.model, look, def.id, rng);
+  } else {
+    charVisuals?.applyLook?.(z.model, look);
+  }
   return z;
 }
 

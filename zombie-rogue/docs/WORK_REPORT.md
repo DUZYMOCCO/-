@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-01 — 1.23.0 5.7頭身ベイク人型（`human_rig_parts.mjs`）を人間敵＆住人NPCへ超軽量統合
+- **やったこと**：
+  - Sol 6.2 実装・改善済みの `js/human_rig_parts.mjs`（5.7頭身プロポーション・5表情・10髪型＆被り物・8衣装・関節重なり強化・バンダナ位置＆頬血色修正済み）を `js/char_visuals.mjs` へ統合。
+  - モバイル負荷を抑えるため `BufferGeometryUtils.mergeGeometries`＋頂点カラーで **1部位＝1メッシュ（人間敵1体あたり6ドローコール、家の一般住人＆行商人は全身1ドローコール！）** へベイク統合。
+  - 人間敵（`combat.mjs`）は元の2.5頭身ゾンビメッシュを非表示にして6部位ボーンへ差し替え（プール返却時は完全復元）。歩き・攻撃・16種ラグドール死亡モーションがすべて5.7頭身の人間で動作。
+  - `sw-assets.js` を `v29` / `1.23.0` へ更新、`tests/launch.test.mjs` に `js/human_rig_parts.mjs` を追加。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **193/193 パス**。
+
 ## 2026-12-01 — 1.22.0 「親切な家」の隣人をアニメ調女の子3Dモデル（`doll_f.glb`）へ実装＆DeepSeek第7弾指示書を作成
 - **やったこと**：
   - アセット倉庫の Quaternius CC0 `doll_f.glb`・`skin_01_light.png`・`outfit_drifter_a.png` と `GLTFLoader.js` / `BufferGeometryUtils.js` を `zombie-rogue/` へ配置。

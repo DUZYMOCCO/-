@@ -1,8 +1,18 @@
-// 3Dボクセル着せ替えビルダー：人間敵（8クラン・髪型・ヒゲ・アクセサリ・鎧・マント）＆プレイヤー防具の見た目生成
-// zombie-tps のモデル構造（model.head / model.body / model.root）に安全に着脱し、プール再利用時は完全に外せる。
+// 3Dボクセル着せ替えビルダー：人間敵（5.7頭身ベイク人型・8クラン・表情5種・髪型・衣装）＆プレイヤー防具の見た目生成
+// zombie-tps のモデル構造（model.head / model.body / model.arms / model.legs）に安全に着脱し、プール再利用時は完全に復元する。
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 
 export function createCharVisuals(THREE) {
   const matCache = new Map();
+  const bakedMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const tmpColor = new THREE.Color();
+  const tmpMat4 = new THREE.Matrix4();
+  const tmpPos = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpEuler = new THREE.Euler();
+  const tmpScale = new THREE.Vector3(1, 1, 1);
+
   const mat = (color, opts = {}) => {
     const key = `${color}_${opts.emissive || 0}_${opts.side || 0}`;
     if (!matCache.has(key)) {
@@ -15,6 +25,45 @@ export function createCharVisuals(THREE) {
     return matCache.get(key);
   };
 
+  /**
+   * 複数ボックスパーツを頂点カラー付き1メッシュへベイク統合する（1部位＝1ドローコール）
+   */
+  function bakeParts(parts, px = 0, py = 0, pz = 0) {
+    const grp = new THREE.Group();
+    const geos = [];
+    for (const p of parts || []) {
+      if (p.emissive) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), mat(p.color, { emissive: p.emissive }));
+        m.position.set(p.x - px, p.y - py, p.z - pz);
+        if (p.rx || p.ry || p.rz) m.rotation.set(p.rx, p.ry, p.rz);
+        grp.add(m);
+        continue;
+      }
+      const g = new THREE.BoxGeometry(p.w, p.h, p.d);
+      tmpPos.set(p.x - px, p.y - py, p.z - pz);
+      tmpEuler.set(p.rx || 0, p.ry || 0, p.rz || 0);
+      tmpQuat.setFromEuler(tmpEuler);
+      tmpMat4.compose(tmpPos, tmpQuat, tmpScale);
+      g.applyMatrix4(tmpMat4);
+      const count = g.attributes.position.count;
+      const colors = new Float32Array(count * 3);
+      tmpColor.setHex(p.color);
+      for (let i = 0; i < count; i++) {
+        colors[i * 3] = tmpColor.r;
+        colors[i * 3 + 1] = tmpColor.g;
+        colors[i * 3 + 2] = tmpColor.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geos.push(g);
+    }
+    if (geos.length > 0) {
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (merged) grp.add(new THREE.Mesh(merged, bakedMat));
+    }
+    return grp;
+  }
+
   const addBox = (parent, w, h, d, color, x, y, z, rx = 0, ry = 0, rz = 0, opts = {}) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
     m.position.set(x, y, z);
@@ -24,12 +73,43 @@ export function createCharVisuals(THREE) {
   };
 
   function clearAttached(model) {
+    if (model?.zrHiddenBase && model.meshes) {
+      for (const m of model.meshes) m.visible = true;
+      model.zrHiddenBase = false;
+    }
     if (!model?.zrCosmetics) return;
     for (const grp of model.zrCosmetics) {
       grp.removeFromParent();
       grp.traverse((o) => { o.geometry?.dispose?.(); });
     }
     model.zrCosmetics = [];
+  }
+
+  /**
+   * 人間敵向け：元の2.5頭身ゾンビメッシュを隠し、5.7頭身のベイク人型（6部位＝6ドローコール）をボーンへ装着
+   */
+  function applyHumanRig(model, look, role = 'bandit', rng = Math.random) {
+    if (!model || !look) return;
+    clearAttached(model);
+    if (model.meshes) {
+      for (const m of model.meshes) m.visible = false;
+      model.zrHiddenBase = true;
+    }
+    const bp = buildHumanPartBlueprint(look, { role, facingZ: -1, rng });
+    const created = [];
+    const attach = (parent, parts, px, py, pz) => {
+      if (!parent || !parts?.length) return;
+      const g = bakeParts(parts, px, py, pz);
+      parent.add(g);
+      created.push(g);
+    };
+    attach(model.head, bp.head, 0, 1.46, 0);
+    attach(model.body, bp.body, 0, 0.72, 0);
+    attach(model.arms?.[0], bp.arms.left, -0.38, 1.36, 0);
+    attach(model.arms?.[1], bp.arms.right, 0.38, 1.36, 0);
+    attach(model.legs?.[0], bp.legs.left, -0.13, 0.72, 0);
+    attach(model.legs?.[1], bp.legs.right, 0.13, 0.72, 0);
+    model.zrCosmetics = created;
   }
 
   /**
@@ -226,8 +306,11 @@ export function createCharVisuals(THREE) {
 
   return {
     applyLook,
+    applyHumanRig,
+    bakeParts,
     clearAttached,
     dispose() {
+      bakedMat.dispose();
       for (const m of matCache.values()) m.dispose();
       matCache.clear();
     },

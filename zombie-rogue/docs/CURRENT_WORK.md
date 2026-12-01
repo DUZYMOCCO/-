@@ -1,8 +1,9 @@
-# 境界街 — 現在地（v1.22.0 / キャッシュ v28）
+# 境界街 — 現在地（v1.23.0 / キャッシュ v29）
 
 ## 現在の仕様
-- **アニメ調女の子NPC（`anime_girl.mjs`, `doll_f.glb`）**：
-  - 「親切な家」の隣人（1体限定・軽量）を `doll_f.glb`＋アニメ調トゥーン質感へ実装。雑魚人間敵は第7弾指示書（`docs/DEEPSEEK_TASKS_7.md`）で軽量ローポリ造形を強化予定。
+- **5.7頭身ベイク人型＆アニメ調女の子NPC（`human_rig_parts.mjs`, `char_visuals.mjs`, `anime_girl.mjs`）**：
+  - 数の多い人間敵＆民家/行商人は `mergeGeometries` 頂点カラーベイク（1部位1メッシュ＝人間敵6ドローコール・住人1ドローコール）で、5表情・10髪型・8衣装の5.7頭身ローポリ人型を超軽量描画。
+  - 「親切な家」の隣人（1体限定）は `doll_f.glb` のアニメ調トゥーン3Dモデル。
 - **ポストアポカリプス向けアンビエントBGM（`ambient_bgm.mjs`, `assets/music/*.m4a`）**：
   - `track05_ruins` / `track01_solitude` / `track04_oasis` / `track07_wind_wanderer` / `track10_camp_fire` の5曲プレイリストで静かで美しい廃墟の空気を演出。
 - **緑に侵食された美しい廃墟環境（`ART_DIRECTION.md`, `env_overgrown.mjs`, `scenery.mjs`）**：
@@ -29,4 +30,4 @@
 - **キャラクター成長＆7武器種別熟練（`growth.mjs`, 5時間カンスト設計）**／**6段階 Tier 武装進行**／**16種疑似ラグドール撃破モーション**／**材料精製・矢種・パリィ・設計図・クラン抗争（NPC抗争はプレイヤースコア非加算）・動的エンカウンター・横持ち対応**：すべて統合済み。
 
 ## 動作確認手順
-- `node --test zombie-rogue/tests/*.test.mjs`（175件）
+- `node --test zombie-rogue/tests/*.test.mjs`（193件）

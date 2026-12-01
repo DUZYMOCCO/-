@@ -1,7 +1,8 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
 import { loadAnimeGirl } from './anime_girl.mjs?v=28';
+import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 
-export function createProps3D(scene, THREE) {
+export function createProps3D(scene, THREE, charVisuals = null) {
   const root = new THREE.Group();
   scene.add(root);
 
@@ -305,71 +306,25 @@ export function createProps3D(scene, THREE) {
       box(g, 1.4, 0.75, 0.25, 0x4f5a60, 1.25, 0.38, 2.1);
     }
 
-    // 非敵対の家には玄関先に顔・髪・腕・服のある住人ボクセルを配置（正面 = +z）
+    // 非敵対の家には玄関先に5.7頭身ベイク人型（1ドローコール）またはアニメ調女の子を配置（正面 = +z）
     if (kind !== 'bandit') {
       const npc = new THREE.Group();
       npc.position.set(1.05, 0, 2.35);
-      const skin = kind === 'trader' ? 0xdcb089 : kind === 'friendly' ? 0xefcaa8 : 0xe4be9b;
-      const hair = kind === 'friendly' ? 0x5c3a22 : kind === 'trader' ? 0x3b2d22 : 0x2a2420;
-      const shirt = kind === 'friendly' ? 0x4ca874 : kind === 'trader' ? 0xc48228 : 0x56748e;
-      const jacket = kind === 'friendly' ? 0x336e50 : kind === 'trader' ? 0x6b4528 : 0x3b4e60;
-      // ブーツ＆ズボン
-      box(npc, 0.2, 0.14, 0.28, 0x2a221c, -0.13, 0.07, 0.03);
-      box(npc, 0.2, 0.14, 0.28, 0x2a221c, 0.13, 0.07, 0.03);
-      box(npc, 0.19, 0.54, 0.21, 0x343f48, -0.13, 0.4, 0);
-      box(npc, 0.19, 0.54, 0.21, 0x343f48, 0.13, 0.4, 0);
-      // ベルト＆胴体（シャツ＋ベスト/ジャケット）
-      box(npc, 0.5, 0.08, 0.29, 0x2c221a, 0, 0.7, 0);
-      box(npc, 0.1, 0.08, 0.04, 0xe2c068, 0, 0.7, 0.15);
-      box(npc, 0.48, 0.58, 0.27, shirt, 0, 1.02, 0);
-      box(npc, 0.17, 0.56, 0.29, jacket, -0.16, 1.02, 0);
-      box(npc, 0.17, 0.56, 0.29, jacket, 0.16, 1.02, 0);
-      // 首
-      box(npc, 0.18, 0.12, 0.18, skin, 0, 1.35, 0);
-      // 両腕＆手（親切な隣人は右手を上げて挨拶ポーズ）
-      box(npc, 0.15, 0.46, 0.16, jacket, -0.33, 1.04, 0);
-      box(npc, 0.13, 0.13, 0.13, skin, -0.33, 0.76, 0.02);
-      const rArm = new THREE.Group();
-      rArm.position.set(0.33, 1.24, 0);
-      box(rArm, 0.15, 0.46, 0.16, jacket, 0, -0.2, 0);
-      box(rArm, 0.13, 0.13, 0.13, skin, 0, -0.48, 0.02);
-      if (kind === 'friendly') { rArm.rotation.z = 2.45; rArm.rotation.x = -0.3; }
-      npc.add(rArm);
-      // 頭部＋顔（白目・瞳・眉・鼻・口・耳）
-      const hd = new THREE.Group();
-      hd.position.set(0, 1.58, 0);
-      box(hd, 0.38, 0.38, 0.38, skin, 0, 0, 0);
-      box(hd, 0.05, 0.1, 0.07, skin, -0.21, 0, 0);
-      box(hd, 0.05, 0.1, 0.07, skin, 0.21, 0, 0);
-      // 目・眉・鼻・口（+z が正面）
-      box(hd, 0.08, 0.055, 0.02, 0xf7f9fb, -0.09, 0.03, 0.195);
-      box(hd, 0.08, 0.055, 0.02, 0xf7f9fb, 0.09, 0.03, 0.195);
-      box(hd, 0.045, 0.048, 0.025, 0x1b2024, -0.085, 0.028, 0.202);
-      box(hd, 0.045, 0.048, 0.025, 0x1b2024, 0.085, 0.028, 0.202);
-      box(hd, 0.095, 0.024, 0.024, hair, -0.09, 0.09, 0.198);
-      box(hd, 0.095, 0.024, 0.024, hair, 0.09, 0.09, 0.198);
-      box(hd, 0.05, 0.065, 0.05, skin, 0, -0.03, 0.21);
-      box(hd, 0.11, 0.028, 0.022, 0x8f4e45, 0, -0.105, 0.198);
-      // 髪型・帽子
-      box(hd, 0.42, 0.11, 0.42, hair, 0, 0.2, -0.01);
-      box(hd, 0.42, 0.24, 0.1, hair, 0, 0.05, -0.18);
-      box(hd, 0.06, 0.16, 0.14, hair, -0.19, 0.07, -0.06);
-      box(hd, 0.06, 0.16, 0.14, hair, 0.19, 0.07, -0.06);
-      if (kind === 'friendly') {
-        // バンダナ＋ふんわりボブ
-        box(hd, 0.43, 0.06, 0.43, 0xe89ca8, 0, 0.15, 0);
-        box(hd, 0.42, 0.28, 0.12, hair, 0, -0.02, -0.17);
-      } else if (kind === 'trader') {
-        // 行商人のつば広帽＋あごヒゲ＋旅リュック
-        box(hd, 0.62, 0.06, 0.62, 0x5c3e22, 0, 0.22, 0);
-        box(hd, 0.38, 0.16, 0.38, 0x4b321a, 0, 0.32, 0);
-        box(hd, 0.22, 0.1, 0.06, hair, 0, -0.15, 0.19);
-        box(npc, 0.4, 0.5, 0.24, 0x7c5a34, 0, 1.04, -0.25);
+      if (charVisuals?.bakeParts) {
+        const npcLook = kind === 'trader'
+          ? { skinTone: 0xdcb089, hairStyle: 'hat', hairColor: 0x3b2d22, beard: 'goatee', accessory: 'none', outfit: 'trader', cape: 'none', primaryColor: 0xc48228, accentColor: 0xe2c068 }
+          : kind === 'friendly'
+            ? { skinTone: 0xefcaa8, hairStyle: 'bob', hairColor: 0x5c3a22, beard: 'none', accessory: 'none', outfit: 'civilian', cape: 'none', primaryColor: 0x4ca874, accentColor: 0xe89ca8 }
+            : { skinTone: 0xe4be9b, hairStyle: 'short', hairColor: 0x2a2420, beard: 'stubble', accessory: 'none', outfit: 'civilian', cape: 'none', primaryColor: 0x56748e, accentColor: 0xd8b26a };
+        const bp = buildHumanPartBlueprint(npcLook, { role: kind === 'trader' ? 'ordinary' : kind, expression: kind === 'trader' ? 'smirk' : 'calm', facingZ: 1 });
+        const all = [...bp.head, ...bp.body, ...bp.arms.left, ...bp.arms.right, ...bp.legs.left, ...bp.legs.right];
+        npc.add(charVisuals.bakeParts(all, 0, 0, 0));
+      } else {
+        box(npc, 0.45, 0.7, 0.28, 0x56748e, 0, 1.0, 0);
+        box(npc, 0.34, 0.34, 0.34, 0xe4be9b, 0, 1.56, 0);
       }
-      npc.add(hd);
       g.add(npc);
       g.userData.npc = npc;
-      g.userData.rArm = rArm;
 
       // 「親切な家」の隣人（1体限定）はアニメ調の女の子モデル（doll_f.glb）へ差し替え
       if (kind === 'friendly') {
