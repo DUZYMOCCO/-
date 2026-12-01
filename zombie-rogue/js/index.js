@@ -7,7 +7,7 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=25';
+import {attachScenery} from './scenery.mjs?v=30';
 import {createField,stepField,act,distance} from './field.mjs?v=24';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=29';
 import {baseCost} from './base.mjs';
