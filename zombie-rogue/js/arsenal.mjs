@@ -225,6 +225,8 @@ function pay(stock, cost) {
   }
 }
 
+export const MAX_WEAPON_UPGRADE = 10;
+
 export function createArsenal() {
   return {
     melee: 'stick',
@@ -232,7 +234,57 @@ export function createArsenal() {
     unlockedGuns: [],
     equippedGun: null,
     unlockedTech: [],
+    upgrades: {},
   };
+}
+
+function weaponRecipe(id) {
+  return MELEE_RECIPES[id] || GUN_RECIPES[id] || null;
+}
+
+export function weaponLevel(arsenal, id) {
+  return Math.max(0, Math.min(MAX_WEAPON_UPGRADE, arsenal?.upgrades?.[id] ?? 0));
+}
+
+export function weaponUpgradeMul(arsenal, id) {
+  const lv = weaponLevel(arsenal, id);
+  if (lv <= 0) return 1;
+  const tier = weaponRecipe(id)?.tier ?? 0;
+  // 初期装備(T0)ほど伸び幅が大きく、+10まで鍛えれば上位武器とも張り合える
+  const perLv = tier === 0 ? 0.16 : tier <= 2 ? 0.11 : 0.07;
+  return Number((1 + lv * perLv).toFixed(3));
+}
+
+export function weaponUpgradeCost(arsenal, id) {
+  const rec = weaponRecipe(id);
+  const lv = weaponLevel(arsenal, id);
+  if (!rec || lv >= MAX_WEAPON_UPGRADE) return null;
+  const next = lv + 1;
+  const tier = rec.tier ?? 0;
+  return {
+    scrap: Math.max(1, Math.ceil(next * (tier <= 1 ? 1.2 : 1.6))),
+    cloth: tier === 0 && next <= 4 ? 1 : 0,
+    parts: next >= 3 ? Math.floor((next - 1) / 2) + Math.floor(tier / 2) : 0,
+    fuel: 0,
+  };
+}
+
+export function canUpgradeWeapon(arsenal, stock, id) {
+  if (!arsenal || !stock) return false;
+  const owned = arsenal.unlockedMelee?.includes(id) || arsenal.unlockedGuns?.includes(id);
+  if (!owned) return false;
+  const cost = weaponUpgradeCost(arsenal, id);
+  if (!cost) return false;
+  return canAfford(stock, cost);
+}
+
+export function upgradeWeapon(arsenal, stock, id) {
+  if (!canUpgradeWeapon(arsenal, stock, id)) return false;
+  const cost = weaponUpgradeCost(arsenal, id);
+  pay(stock, cost);
+  if (!arsenal.upgrades) arsenal.upgrades = {};
+  arsenal.upgrades[id] = weaponLevel(arsenal, id) + 1;
+  return true;
 }
 
 export function currentTier(arsenal) {

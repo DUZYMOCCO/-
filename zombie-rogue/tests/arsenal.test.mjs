@@ -15,6 +15,11 @@ import {
   activeLoadout,
   craftMelee,
   craftGun,
+  MAX_WEAPON_UPGRADE,
+  weaponLevel,
+  weaponUpgradeMul,
+  weaponUpgradeCost,
+  upgradeWeapon,
 } from '../js/arsenal.mjs';
 
 test('Tier 0 starts with wooden stick, nailed bat, handmade bow, and spikes only', () => {
@@ -103,4 +108,25 @@ test('free re-equip works and unaffordable or unknown recipes leave stock untouc
   assert.equal(craftMelee(a, stock, 'stick'), true);
   assert.equal(craftMelee(a, stock, 'bat'), true);
   assert.equal(craftGun(a, stock, 'unknown_gun'), false);
+});
+
+test('starter weapons can be upgraded up to +10 and scale strongly enough to stay viable', () => {
+  const a = createArsenal();
+  const stock = { scrap: 200, cloth: 50, parts: 100, fuel: 0 };
+  assert.equal(weaponLevel(a, 'stick'), 0);
+  assert.equal(weaponUpgradeMul(a, 'stick'), 1);
+
+  // 未所持武器は強化不可
+  assert.equal(upgradeWeapon(a, stock, 'katana'), false);
+
+  for (let i = 1; i <= MAX_WEAPON_UPGRADE; i++) {
+    assert.ok(weaponUpgradeCost(a, 'stick'));
+    assert.equal(upgradeWeapon(a, stock, 'stick'), true);
+    assert.equal(weaponLevel(a, 'stick'), i);
+  }
+  // +10 木の棒は素の0.55 × 2.6 = 1.43倍（上位武器並みに育つ）
+  assert.ok(MELEE_RECIPES.stick.dmgScale * weaponUpgradeMul(a, 'stick') > 1.4);
+  // +10以上は強化不可
+  assert.equal(weaponUpgradeCost(a, 'stick'), null);
+  assert.equal(upgradeWeapon(a, stock, 'stick'), false);
 });

@@ -2,7 +2,7 @@ import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.
 import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
-import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle} from './arsenal.mjs?v=9';
+import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon} from './arsenal.mjs?v=23';
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createComboState} from './combos.mjs?v=7';
@@ -63,6 +63,7 @@ export function act(f,g,id){
  if(id.startsWith('unequip:')){return unequipArmor(f.armor,id.slice(8));}
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
+ if(id.startsWith('upgrade:')){return upgradeWeapon(f.arsenal,f.stock,id.slice(8));}
  if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
  if(id.startsWith('refine:')){return refineMaterial(f.refinery,f.stock,id.slice(7),1);}
  if(id.startsWith('arrow_craft:')){return craftArrows(f.meleeArts,f.stock,id.slice(12));}

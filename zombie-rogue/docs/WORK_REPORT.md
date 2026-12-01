@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-01 — 1.18.0 武器強化システム（+1〜+10：初期装備でも鍛えれば十分戦える）
+- **やったこと**：
+  - `js/arsenal.mjs` に全近接・遠距離武器の強化システム（`MAX_WEAPON_UPGRADE = 10`、`weaponLevel` / `weaponUpgradeMul` / `weaponUpgradeCost` / `canUpgradeWeapon` / `upgradeWeapon`）を追加。
+  - 初期装備（Tier 0：木の棒・くぎバット・手作り弓）ほど伸び幅を大きく設計（+1ごとに+16%、+10で2.6倍。木の棒+10は素の0.55×2.6＝1.43倍まで成長し中後半でも戦える）。Tier 1〜2は+11%/Lv、Tier 3〜5は+7%/Lv。
+  - `js/field.mjs` / `js/index.js` に配線し、装備中の武器スロットからそのまま強化（`強化 → +1`）でき、近接ボタンやダメージ倍率へリアルタイム反映されるようにした。
+  - `sw-assets.js` を `v23` / `1.18.0` へ更新、`tests/arsenal.test.mjs` に強化テストを追加。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **157/157 パス**。
+
 ## 2026-12-01 — 1.17.0 街に点在する「誰かの家」（普通の住人・親切な隣人・行商人・山賊の住処）
 - **やったこと**：
   - `js/houses.mjs` と `tests/houses.test.mjs` を新規追加。マップ上に4種（5軒）の「誰かの家」をランダム配置：

@@ -8,14 +8,14 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=22';
+import {createField,stepField,act,distance} from './field.mjs?v=23';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
 import {stepChatter} from './chatter.mjs?v=21';
 import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=22';
-import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
+import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=23';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
@@ -259,6 +259,12 @@ function createApp(){return Object.assign(Object.create(original),{
    if(id.startsWith('living:')){this.book();return;}
    if(id.startsWith('melee:')){this.field.message=`${MELEE_RECIPES[id.slice(6)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gun:')){this.field.message=`${GUN_RECIPES[id.slice(4)].name}を装備した！`;this.book();return;}
+   if(id.startsWith('upgrade:')){
+    const wid=id.slice(8), rec=MELEE_RECIPES[wid]||GUN_RECIPES[wid], lv=weaponLevel(this.field.arsenal,wid);
+    this.sfx.pickup?.();
+    this.field.message=`${rec?.name||wid} を +${lv} に強化した！`;
+    this.book();return;
+   }
    if(id.startsWith('gadget:')){
     this.field.message=id==='gadget:smoke'?'煙幕弾を1個クラフトした':'サプレッサー（消音18発）を装着した！';
     this.book();return;
@@ -291,13 +297,18 @@ function createApp(){return Object.assign(Object.create(original),{
   const g=this.game, a=this.field.arsenal, mDef=activeMeleeDef(a);
   this.save.melee=mDef.engineId; g.settings.melee=mDef.engineId;
   g.refreshMelee?.();
-  if(mDef.id==='stick'&&g.mW){
-   g.mW={...g.mW,dmg:Math.max(10,Math.round(g.mW.dmg*mDef.dmgScale)),bleed:null};
+  if(g.mW){
+   if(!g._baseMeleeDmg)g._baseMeleeDmg={};
+   if(g._baseMeleeDmg[mDef.engineId]==null)g._baseMeleeDmg[mDef.engineId]=g.mW.dmg;
+   const baseDmg=g._baseMeleeDmg[mDef.engineId];
+   const mul=mDef.dmgScale*weaponUpgradeMul(a,mDef.id);
+   g.mW={...g.mW,dmg:Math.max(10,Math.round(baseDmg*mul)),bleed:mDef.id==='stick'?null:g.mW.bleed};
   }
   const armed=hasGun(a);
   this.save.autoFire=armed; g.settings.autoFire=armed;
   this.root.classList.toggle('zr-unarmed',!armed);
-  const ml=this.el('.zt-mlbl'); if(ml)ml.textContent=mDef.name;
+  const mLv=weaponLevel(a,mDef.id);
+  const ml=this.el('.zt-mlbl'); if(ml)ml.textContent=mLv>0?`${mDef.name} +${mLv}`:mDef.name;
   if(armed){
    const lo=activeLoadout(a);
    g.loadout=lo;
@@ -306,7 +317,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(target&&g.guns?.[target]){
     const gunObj=g.guns[target];
     if(!gunObj._origW)gunObj._origW=gunObj.w;
-    const scale=rDef?.dmgScale??1;
+    const scale=(rDef?.dmgScale??1)*weaponUpgradeMul(a,rDef?.id);
     gunObj.w={...gunObj._origW,dmg:Math.max(6,Math.round(gunObj._origW.dmg*scale))};
     g.cur=target;g.showWeapon(target);
    }
@@ -411,13 +422,27 @@ function createApp(){return Object.assign(Object.create(original),{
    }
    for(const m of Object.values(MELEE_RECIPES)){
     const owned=a.unlockedMelee.includes(m.id), eq=a.melee===m.id, techOk=!m.reqTech||hasTech(a,m.reqTech);
+    const lv=weaponLevel(a,m.id), upCost=weaponUpgradeCost(a,m.id), canUp=canUpgradeWeapon(a,s,m.id);
     const affordable=Object.entries(m.cost).every(([k,v])=>(s[k]||0)>=v);
-    items.push({id:`melee:${m.id}`,icon:m.id,name:m.name,badge:eq?'E':owned?'✓':!techOk?'🔒':`T${m.tier}`,desc:m.desc||`近接 Tier ${m.tier}`,cost:owned?{}:m.cost,can:!eq&&(owned||(techOk&&affordable)),eq,btnLabel:eq?'E':owned?'装備':'作成'});
+    const nameStr=lv>0?`${m.name} +${lv}`:m.name;
+    const mulStr=`×${weaponUpgradeMul(a,m.id).toFixed(2)}`;
+    if(eq){
+     items.push({id:`upgrade:${m.id}`,icon:m.id,name:nameStr,badge:lv>0?`+${lv}`:'E',desc:`${m.desc||''}（威力${mulStr} / 最大+${MAX_WEAPON_UPGRADE}）`,cost:upCost||{},can:canUp,eq:true,btnLabel:lv>=MAX_WEAPON_UPGRADE?'MAX':`強化 → +${lv+1}`});
+    }else{
+     items.push({id:`melee:${m.id}`,icon:m.id,name:nameStr,badge:owned?(lv>0?`+${lv}`:'✓'):!techOk?'🔒':`T${m.tier}`,desc:`${m.desc||`近接 Tier ${m.tier}`}（威力${mulStr}）`,cost:owned?{}:m.cost,can:owned||(techOk&&affordable),eq:false,btnLabel:owned?'装備':'作成'});
+    }
    }
    for(const gn of Object.values(GUN_RECIPES)){
     const owned=a.unlockedGuns.includes(gn.id), eq=a.equippedGun===gn.id, techOk=!gn.reqTech||hasTech(a,gn.reqTech);
+    const lv=weaponLevel(a,gn.id), upCost=weaponUpgradeCost(a,gn.id), canUp=canUpgradeWeapon(a,s,gn.id);
     const affordable=Object.entries(gn.cost).every(([k,v])=>(s[k]||0)>=v);
-    items.push({id:`gun:${gn.id}`,icon:`gun:${gn.id}`,name:gn.name,badge:eq?'E':owned?'✓':!techOk?'🔒':`T${gn.tier}`,desc:`遠距離 Tier ${gn.tier}`,cost:owned?{}:gn.cost,can:!eq&&(owned||(techOk&&affordable)),eq,btnLabel:eq?'E':owned?'装備':'作成'});
+    const nameStr=lv>0?`${gn.name} +${lv}`:gn.name;
+    const mulStr=`×${weaponUpgradeMul(a,gn.id).toFixed(2)}`;
+    if(eq){
+     items.push({id:`upgrade:${gn.id}`,icon:`gun:${gn.id}`,name:nameStr,badge:lv>0?`+${lv}`:'E',desc:`遠距離 Tier ${gn.tier}（威力${mulStr} / 最大+${MAX_WEAPON_UPGRADE}）`,cost:upCost||{},can:canUp,eq:true,btnLabel:lv>=MAX_WEAPON_UPGRADE?'MAX':`強化 → +${lv+1}`});
+    }else{
+     items.push({id:`gun:${gn.id}`,icon:`gun:${gn.id}`,name:nameStr,badge:owned?(lv>0?`+${lv}`:'✓'):!techOk?'🔒':`T${gn.tier}`,desc:`遠距離 Tier ${gn.tier}（威力${mulStr}）`,cost:owned?{}:gn.cost,can:owned||(techOk&&affordable),eq:false,btnLabel:owned?'装備':'作成'});
+    }
    }
    body=renderMc(items);
   }else if(tab==='armor'){
