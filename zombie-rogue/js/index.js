@@ -8,10 +8,10 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=7';
+import {createField,stepField,act,distance} from './field.mjs?v=8';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=7';
 import {baseCost} from './base.mjs';
-import {MELEE_RECIPES,GUN_RECIPES,hasGun,activeMeleeDef,activeLoadout} from './arsenal.mjs?v=6';
+import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=8';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
@@ -142,6 +142,7 @@ function createApp(){return Object.assign(Object.create(original),{
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
    this.landmarks.sync(this.field.base);this.syncArsenal();this.game.pushHud(true);
+   if(id.startsWith('tech:')){this.field.message=`${TECH_RECIPES[id.slice(5)].name}が完了！ 新たな生産ルートが解放された！`;this.book();return;}
    if(id.startsWith('melee:')){this.field.message=`${MELEE_RECIPES[id.slice(6)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gun:')){this.field.message=`${GUN_RECIPES[id.slice(4)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gadget:')){
@@ -186,7 +187,8 @@ function createApp(){return Object.assign(Object.create(original),{
   if(armed){
    const lo=activeLoadout(a);
    g.loadout=lo;
-   const target=a.equippedGun&&lo.includes(a.equippedGun)?a.equippedGun:lo[0];
+   const rDef=activeRangedDef(a);
+   const target=rDef?.engineId&&lo.includes(rDef.engineId)?rDef.engineId:lo[0];
    if(target&&g.guns?.[target]){g.cur=target;g.showWeapon(target);}
   }else if(g.p?.holder){
    g.p.holder.visible=false;
@@ -224,6 +226,13 @@ function createApp(){return Object.assign(Object.create(original),{
   let body='';
   if(tab==='weapons'){
    const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
+   const techs=Object.values(TECH_RECIPES).map(tc=>{
+    const done=hasTech(a,tc.id);
+    const reqOk=!tc.reqTech||hasTech(a,tc.reqTech);
+    const lack=!done&&(!reqOk||s.scrap<tc.cost.scrap||s.cloth<tc.cost.cloth||(s.parts||0)<tc.cost.parts||(s.fuel||0)<tc.cost.fuel);
+    const tag=done?'開発済':!reqOk?'前提未達':costStr(tc.cost);
+    return btn(`tech:${tc.id}`,`${tc.name} ／ ${tag}`,done||lack,done?'sel':'');
+   }).join('');
    const melees=Object.values(MELEE_RECIPES).map(m=>{
     const owned=a.unlockedMelee.includes(m.id), eq=a.melee===m.id;
     const lack=!owned&&((s.scrap<m.cost.scrap)||(s.cloth<m.cost.cloth)||((s.parts||0)<m.cost.parts));
@@ -232,27 +241,33 @@ function createApp(){return Object.assign(Object.create(original),{
    }).join('');
    const guns=Object.values(GUN_RECIPES).map(gn=>{
     const owned=a.unlockedGuns.includes(gn.id), eq=a.equippedGun===gn.id;
-    const lack=!owned&&((s.scrap<gn.cost.scrap)||((s.parts||0)<gn.cost.parts)||((s.fuel||0)<gn.cost.fuel));
-    const tag=eq?'装備中':owned?'装備する':costStr(gn.cost);
+    const techOk=!gn.reqTech||hasTech(a,gn.reqTech);
+    const lack=!owned&&(!techOk||(s.scrap<gn.cost.scrap)||(s.cloth<gn.cost.cloth)||((s.parts||0)<gn.cost.parts)||((s.fuel||0)<gn.cost.fuel));
+    const tag=eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[gn.reqTech].name}`:costStr(gn.cost);
     return btn(`gun:${gn.id}`,`${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
    }).join('');
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>近接武器（現在：${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>銃器クラフト（${a.unlockedGuns.length?`所持${a.unlockedGuns.length}種`:'未所持・まずは近接と罠で稼ごう'}）</h3><div class="zr-grid">${guns}</div></div></div>`;
+   body=`<div class="zr-grid" style="margin-bottom:6px">${techs}</div><div class="zr-book-cols"><div class="zr-col"><h3>物理近接（現在：${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>弓・クロスボウ＆銃火器</h3><div class="zr-grid">${guns}</div></div></div>`;
   }else if(tab==='gear'){
    const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
   }else if(tab==='traps'){
    const items=Object.values(TRAP_DEFS).map(t=>{
-    const lack=(s.scrap<t.cost.scrap)||(s.cloth<t.cost.cloth)||((s.parts||0)<t.cost.parts)||f.traps.traps.length>=12;
-    const cost=[t.cost.scrap?`鉄${t.cost.scrap}`:'',t.cost.cloth?`布${t.cost.cloth}`:'',t.cost.parts?`部${t.cost.parts}`:''].filter(Boolean).join(' ');
+    const techOk=canCraftTrap(a,t.id);
+    const req=TRAP_TECH_REQ[t.id];
+    const lack=!techOk||(s.scrap<t.cost.scrap)||(s.cloth<t.cost.cloth)||((s.parts||0)<t.cost.parts)||f.traps.traps.length>=12;
+    const cost=!techOk?`要:${TECH_RECIPES[req].name}`:[t.cost.scrap?`鉄${t.cost.scrap}`:'',t.cost.cloth?`布${t.cost.cloth}`:'',t.cost.parts?`部${t.cost.parts}`:''].filter(Boolean).join(' ');
     return btn(`trap:${t.id}`,`${t.name} ／ ${cost}`,lack);
    }).join('');
-   body=`<p>目の前に罠を設置して即座に街へ戻ります（デコイ＋地雷や電撃コンボが強力）。</p><div class="zr-grid">${items}</div>`;
+   body=`<p>序盤はスパイク・誘引で戦い、技術開発後に電撃コイル・地雷が解放されます。</p><div class="zr-grid">${items}</div>`;
   }else{
    const items=Object.values(VEHICLE_DEFS).map(v=>{
-    const lack=(s.scrap<v.cost.scrap)||((s.parts||0)<v.cost.parts)||((s.fuel||0)<v.cost.fuel);
-    return btn(`vehicle:${v.id}`,`${v.name} ／ 鉄${v.cost.scrap} 部${v.cost.parts} 燃${v.cost.fuel}`,lack);
+    const techOk=canCraftVehicle(a,v.id);
+    const req=VEHICLE_TECH_REQ[v.id];
+    const lack=!techOk||(s.scrap<v.cost.scrap)||((s.parts||0)<v.cost.parts)||((s.fuel||0)<v.cost.fuel);
+    const cost=!techOk?`要:${TECH_RECIPES[req].name}`:`鉄${v.cost.scrap} 部${v.cost.parts} 燃${v.cost.fuel}`;
+    return btn(`vehicle:${v.id}`,`${v.name} ／ ${cost}`,lack);
    }).join('');
-   body=`<p>目の前に乗り物をクラフトします。近づいて「乗る」で搭乗！</p><div class="zr-grid">${items}</div>`;
+   body=`<p>生産ルートを開発するとバイク・戦車・戦闘ヘリをクラフトできます。</p><div class="zr-grid">${items}</div>`;
   }
   this.el('.zr-book').innerHTML=`<div class="zr-book-head"><small>境界街 ／ 探索手帳　生存 ${fmtTime(f.time)}</small>${tabs}</div>${stat}${body}<div class="zr-book-foot"><p>${f.message}</p><div class="zr-actions">${btn('resume','街に戻る')}${btn('hub','工房へ戻る')}</div></div>`;
  },
@@ -341,12 +356,13 @@ function createApp(){return Object.assign(Object.create(original),{
   if(g.state==='play'){
    stepCombo(f.combo,dt);
 
-   // 銃声検知（サプレッサー適用）
+   // 発砲音検知（弓・クロスボウは超静音、銃はサプレッサー適用）
    const curGun=g.guns?.[g.cur];
    if(curGun&&hasGun(f.arsenal)){
     if(this.lastAmmo!=null&&curGun.ammo<this.lastAmmo){
-     const shotNoise=consumeSuppressorShot(f.gadgets);
-     alertNoise(g.zombies,g.pos,shotNoise.noiseRadius);
+     const rDef=activeRangedDef(f.arsenal);
+     const radius=rDef?.silentNoise!=null?rDef.silentNoise:consumeSuppressorShot(f.gadgets).noiseRadius;
+     alertNoise(g.zombies,g.pos,radius);
     }
     this.lastAmmo=curGun.ammo;
    }

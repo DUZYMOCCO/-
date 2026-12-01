@@ -1,5 +1,22 @@
-// ローグライク武装進行：木の棒スタート → 近接強化＆銃器を1からクラフトして積み上げる
-// Three.js 非依存。
+// ローグライク武装＆技術開発進行
+// 序盤は物理的打撃・斬撃（木の棒→くぎバット→鉄ハンマー→日本刀）と静音飛び道具（手作り弓→スポーツクロスボウ）。
+// 生産ルート・材料開発（火薬・銃器開発 → 重火器・爆発物開発）を進めて初めて銃・地雷・戦車・ヘリが作れる。
+
+export const TECH_RECIPES = Object.freeze({
+  gunsmith: {
+    id: 'gunsmith',
+    name: '火薬・銃器開発',
+    desc: '銃器・電撃コイル・武装バイクの生産ルートを解放',
+    cost: { scrap: 8, cloth: 2, parts: 5, fuel: 0 },
+  },
+  ordnance: {
+    id: 'ordnance',
+    name: '重火器・爆発物開発',
+    desc: '地雷・ロケット・戦車・戦闘ヘリの生産ルートを解放',
+    reqTech: 'gunsmith',
+    cost: { scrap: 14, cloth: 0, parts: 10, fuel: 4 },
+  },
+});
 
 export const MELEE_RECIPES = Object.freeze({
   stick: {
@@ -14,7 +31,7 @@ export const MELEE_RECIPES = Object.freeze({
     id: 'bat',
     engineId: 'bat',
     name: 'くぎバット',
-    desc: '出血つき近接武器',
+    desc: '打撃＋出血',
     dmgScale: 1.0,
     cost: { scrap: 2, cloth: 1, parts: 0, fuel: 0 },
   },
@@ -30,43 +47,93 @@ export const MELEE_RECIPES = Object.freeze({
     id: 'katana',
     engineId: 'katana',
     name: '日本刀',
-    desc: '高速3連撃の近接最終装備',
+    desc: '高速3連撃の斬撃装備',
     dmgScale: 1.0,
     cost: { scrap: 5, cloth: 1, parts: 4, fuel: 0 },
   },
 });
 
 export const GUN_RECIPES = Object.freeze({
+  // 序盤の物理・静音飛び道具（技術開発不要）
+  bow: {
+    id: 'bow',
+    engineId: 'pistol',
+    name: '手作り弓',
+    category: 'primitive',
+    silentNoise: 4,
+    cost: { scrap: 1, cloth: 2, parts: 0, fuel: 0 },
+  },
+  crossbow: {
+    id: 'crossbow',
+    engineId: 'sniper',
+    name: 'スポーツクロスボウ',
+    category: 'primitive',
+    silentNoise: 4.5,
+    cost: { scrap: 3, cloth: 2, parts: 1, fuel: 0 },
+  },
+  // Tier 1：火薬・銃器開発後に解放される貴重品
   pistol: {
     id: 'pistol',
+    engineId: 'pistol',
     name: 'ハンドガン',
-    cost: { scrap: 3, cloth: 0, parts: 1, fuel: 0 },
+    category: 'firearm',
+    reqTech: 'gunsmith',
+    cost: { scrap: 5, cloth: 0, parts: 3, fuel: 0 },
   },
   shotgun: {
     id: 'shotgun',
+    engineId: 'shotgun',
     name: 'ショットガン',
-    cost: { scrap: 5, cloth: 0, parts: 3, fuel: 0 },
+    category: 'firearm',
+    reqTech: 'gunsmith',
+    cost: { scrap: 7, cloth: 0, parts: 5, fuel: 0 },
   },
   rifle: {
     id: 'rifle',
+    engineId: 'rifle',
     name: 'ライフル',
-    cost: { scrap: 6, cloth: 0, parts: 4, fuel: 0 },
+    category: 'firearm',
+    reqTech: 'gunsmith',
+    cost: { scrap: 8, cloth: 0, parts: 6, fuel: 0 },
   },
   magnum: {
     id: 'magnum',
+    engineId: 'magnum',
     name: 'マグナム',
-    cost: { scrap: 6, cloth: 0, parts: 5, fuel: 0 },
+    category: 'firearm',
+    reqTech: 'gunsmith',
+    cost: { scrap: 8, cloth: 0, parts: 6, fuel: 0 },
   },
   sniper: {
     id: 'sniper',
+    engineId: 'sniper',
     name: 'スナイパー',
-    cost: { scrap: 7, cloth: 0, parts: 6, fuel: 0 },
+    category: 'firearm',
+    reqTech: 'gunsmith',
+    cost: { scrap: 9, cloth: 0, parts: 7, fuel: 0 },
   },
+  // Tier 2：重火器・爆発物開発後に解放
   rocket: {
     id: 'rocket',
+    engineId: 'rocket',
     name: 'ロケット',
-    cost: { scrap: 10, cloth: 0, parts: 8, fuel: 2 },
+    category: 'explosive',
+    reqTech: 'ordnance',
+    cost: { scrap: 12, cloth: 0, parts: 10, fuel: 3 },
   },
+});
+
+export const TRAP_TECH_REQ = Object.freeze({
+  spike: null,
+  decoy: null,
+  shock: 'gunsmith',
+  mine: 'ordnance',
+});
+
+export const VEHICLE_TECH_REQ = Object.freeze({
+  bike: 'gunsmith',
+  tank: 'ordnance',
+  heli: 'ordnance',
 });
 
 const RES = ['scrap', 'cloth', 'parts', 'fuel'];
@@ -88,7 +155,32 @@ export function createArsenal() {
     unlockedMelee: ['stick'],
     unlockedGuns: [],
     equippedGun: null,
+    unlockedTech: [],
   };
+}
+
+export function hasTech(arsenal, techId) {
+  if (!techId) return true;
+  return Boolean(arsenal?.unlockedTech?.includes(techId));
+}
+
+export function unlockTech(arsenal, stock, techId) {
+  const rec = TECH_RECIPES[techId];
+  if (!rec || !arsenal) return false;
+  if (hasTech(arsenal, techId)) return true;
+  if (rec.reqTech && !hasTech(arsenal, rec.reqTech)) return false;
+  if (!canAfford(stock, rec.cost)) return false;
+  pay(stock, rec.cost);
+  arsenal.unlockedTech.push(techId);
+  return true;
+}
+
+export function canCraftTrap(arsenal, trapId) {
+  return hasTech(arsenal, TRAP_TECH_REQ[trapId] ?? null);
+}
+
+export function canCraftVehicle(arsenal, vehicleId) {
+  return hasTech(arsenal, VEHICLE_TECH_REQ[vehicleId] ?? null);
 }
 
 export function hasGun(arsenal) {
@@ -99,16 +191,22 @@ export function activeMeleeDef(arsenal) {
   return MELEE_RECIPES[arsenal?.melee] || MELEE_RECIPES.stick;
 }
 
+export function activeRangedDef(arsenal) {
+  return arsenal?.equippedGun ? (GUN_RECIPES[arsenal.equippedGun] || null) : null;
+}
+
 export function activeLoadout(arsenal) {
   const list = arsenal?.unlockedGuns || [];
   if (!list.length) return [];
-  // 最大3枠：装備中の銃を必ず含め、直近に解放した銃を優先
+  const engineIds = [];
   const eq = arsenal.equippedGun;
-  const picked = list.slice(-3);
-  if (eq && list.includes(eq) && !picked.includes(eq)) {
-    picked[0] = eq;
+  const ordered = list.slice(-3);
+  if (eq && list.includes(eq) && !ordered.includes(eq)) ordered[0] = eq;
+  for (const id of ordered) {
+    const eid = GUN_RECIPES[id]?.engineId || id;
+    if (!engineIds.includes(eid)) engineIds.push(eid);
   }
-  return picked;
+  return engineIds;
 }
 
 export function craftMelee(arsenal, stock, id) {
@@ -132,6 +230,7 @@ export function craftGun(arsenal, stock, id) {
     arsenal.equippedGun = id;
     return true;
   }
+  if (rec.reqTech && !hasTech(arsenal, rec.reqTech)) return false;
   if (!canAfford(stock, rec.cost)) return false;
   pay(stock, rec.cost);
   arsenal.unlockedGuns.push(id);

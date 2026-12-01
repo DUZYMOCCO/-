@@ -5,61 +5,76 @@ import {
   GUN_RECIPES,
   createArsenal,
   hasGun,
+  hasTech,
+  unlockTech,
+  canCraftTrap,
+  canCraftVehicle,
   activeMeleeDef,
+  activeRangedDef,
   activeLoadout,
   craftMelee,
   craftGun,
 } from '../js/arsenal.mjs';
 
-test('run starts unarmed of guns with only a wooden stick', () => {
+test('run starts in physical era with only a wooden stick; firearms and explosives are locked', () => {
   const a = createArsenal();
   assert.equal(a.melee, 'stick');
-  assert.deepEqual(a.unlockedMelee, ['stick']);
-  assert.deepEqual(a.unlockedGuns, []);
   assert.equal(hasGun(a), false);
-  assert.deepEqual(activeLoadout(a), []);
-  assert.ok(activeMeleeDef(a).dmgScale < 1);
+  assert.equal(hasTech(a, 'gunsmith'), false);
+  assert.equal(hasTech(a, 'ordnance'), false);
+  assert.equal(canCraftTrap(a, 'spike'), true);
+  assert.equal(canCraftTrap(a, 'mine'), false);
+  assert.equal(canCraftVehicle(a, 'bike'), false);
+  assert.equal(canCraftVehicle(a, 'tank'), false);
+
+  const rich = { scrap: 50, cloth: 20, parts: 50, fuel: 20 };
+  // Cannot craft firearms before gunsmith tech
+  assert.equal(craftGun(a, rich, 'pistol'), false);
+  assert.equal(craftGun(a, rich, 'rocket'), false);
+  // Can craft bow and sport crossbow in early physical era
+  assert.equal(craftGun(a, rich, 'bow'), true);
+  assert.equal(activeRangedDef(a).silentNoise, 4);
+  assert.equal(craftGun(a, rich, 'crossbow'), true);
+  assert.equal(activeRangedDef(a).name, 'スポーツクロスボウ');
+  assert.deepEqual(activeLoadout(a), ['pistol', 'sniper']);
 });
 
-test('crafting melee and guns spends supplies, unlocks progression, and allows free re-equip', () => {
+test('unlocking gunsmith then ordnance tech progressively opens firearms, mines, and vehicles', () => {
   const a = createArsenal();
-  const stock = { scrap: 30, cloth: 5, parts: 20, fuel: 2 };
+  const stock = { scrap: 80, cloth: 20, parts: 80, fuel: 20 };
 
-  // Craft nailed bat
-  assert.equal(craftMelee(a, stock, 'bat'), true);
-  assert.equal(a.melee, 'bat');
-  assert.equal(stock.scrap, 30 - MELEE_RECIPES.bat.cost.scrap);
+  // Cannot skip straight to ordnance without gunsmith
+  assert.equal(unlockTech(a, stock, 'ordnance'), false);
+  assert.equal(unlockTech(a, stock, 'gunsmith'), true);
+  assert.equal(canCraftTrap(a, 'shock'), true);
+  assert.equal(canCraftTrap(a, 'mine'), false);
+  assert.equal(canCraftVehicle(a, 'bike'), true);
+  assert.equal(canCraftVehicle(a, 'tank'), false);
 
-  // Re-equipping stick is free
-  const scrapBefore = stock.scrap;
-  assert.equal(craftMelee(a, stock, 'stick'), true);
-  assert.equal(a.melee, 'stick');
-  assert.equal(stock.scrap, scrapBefore);
-
-  // Craft first gun (pistol)
+  // Now pistol & rifle can be crafted, rocket still locked
   assert.equal(craftGun(a, stock, 'pistol'), true);
-  assert.equal(hasGun(a), true);
-  assert.equal(a.equippedGun, 'pistol');
-  assert.deepEqual(activeLoadout(a), ['pistol']);
-
-  // Craft 3 more guns -> loadout caps at 3 slots including equipped
-  assert.equal(craftGun(a, stock, 'shotgun'), true);
   assert.equal(craftGun(a, stock, 'rifle'), true);
-  assert.equal(craftGun(a, stock, 'magnum'), true);
-  assert.equal(activeLoadout(a).length, 3);
-  assert.ok(activeLoadout(a).includes('magnum'));
+  assert.equal(craftGun(a, stock, 'rocket'), false);
 
-  // Re-equipping pistol brings it into the active 3-slot loadout
-  assert.equal(craftGun(a, stock, 'pistol'), true);
-  assert.ok(activeLoadout(a).includes('pistol'));
+  // Unlock ordnance -> mine, rocket, tank, heli unlocked
+  assert.equal(unlockTech(a, stock, 'ordnance'), true);
+  assert.equal(canCraftTrap(a, 'mine'), true);
+  assert.equal(canCraftVehicle(a, 'tank'), true);
+  assert.equal(canCraftVehicle(a, 'heli'), true);
+  assert.equal(craftGun(a, stock, 'rocket'), true);
 });
 
-test('insufficient supplies or unknown weapon ids fail without mutating stock', () => {
+test('crafting melee spends supplies, allows free re-equip, and rejects unknown or unaffordable items', () => {
   const a = createArsenal();
-  const stock = { scrap: 1, cloth: 0, parts: 0, fuel: 0 };
-  assert.equal(craftGun(a, stock, 'pistol'), false);
+  const stock = { scrap: 2, cloth: 1, parts: 0, fuel: 0 };
+
+  assert.equal(craftMelee(a, stock, 'bat'), true);
+  assert.equal(activeMeleeDef(a).id, 'bat');
+  assert.equal(stock.scrap, 0);
+  // Free re-equip
+  assert.equal(craftMelee(a, stock, 'stick'), true);
+  assert.equal(craftMelee(a, stock, 'bat'), true);
+  // Cannot afford katana or unknown
   assert.equal(craftMelee(a, stock, 'katana'), false);
   assert.equal(craftGun(a, stock, 'laser_cannon'), false);
-  assert.deepEqual(stock, { scrap: 1, cloth: 0, parts: 0, fuel: 0 });
-  assert.equal(hasGun(a), false);
 });

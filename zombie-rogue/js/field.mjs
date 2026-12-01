@@ -2,7 +2,7 @@ import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.
 import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
-import {createArsenal,craftMelee,craftGun} from './arsenal.mjs?v=6';
+import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle} from './arsenal.mjs?v=8';
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createComboState} from './combos.mjs?v=7';
@@ -34,17 +34,20 @@ export function createField(map){
 }
 export function act(f,g,id){
  if(f.reason)return false;
+ if(id.startsWith('tech:')){return unlockTech(f.arsenal,f.stock,id.slice(5));}
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
  if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
  if(id.startsWith('trap:')){
   const trapId=id.slice(5);
+  if(!canCraftTrap(f.arsenal,trapId))return false;
   const yaw=g.yaw||0;
   const x=g.pos.x-Math.sin(yaw)*2.2, z=g.pos.z-Math.cos(yaw)*2.2;
   return Boolean(placeTrap(f.traps,f.stock,trapId,x,z));
  }
  if(id.startsWith('vehicle:')){
   const vehId=id.slice(8);
+  if(!canCraftVehicle(f.arsenal,vehId))return false;
   const yaw=g.yaw||0;
   const x=g.pos.x-Math.sin(yaw)*3.6, z=g.pos.z-Math.cos(yaw)*3.6;
   return Boolean(craftVehicle(f.vehicles,f.stock,vehId,x,z));
