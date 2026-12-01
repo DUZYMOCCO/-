@@ -235,6 +235,7 @@ export function createArsenal() {
     equippedGun: null,
     unlockedTech: [],
     upgrades: {},
+    quality: {},
   };
 }
 
@@ -246,13 +247,18 @@ export function weaponLevel(arsenal, id) {
   return Math.max(0, Math.min(MAX_WEAPON_UPGRADE, arsenal?.upgrades?.[id] ?? 0));
 }
 
+export function weaponQualityBonus(arsenal, id) {
+  return Math.max(0, Math.min(0.5, arsenal?.quality?.[id] ?? 0));
+}
+
 export function weaponUpgradeMul(arsenal, id) {
   const lv = weaponLevel(arsenal, id);
-  if (lv <= 0) return 1;
+  const q = weaponQualityBonus(arsenal, id);
+  if (lv <= 0 && q <= 0) return 1;
   const tier = weaponRecipe(id)?.tier ?? 0;
   // 初期装備(T0)ほど伸び幅が大きく、+10まで鍛えれば上位武器とも張り合える
   const perLv = tier === 0 ? 0.16 : tier <= 2 ? 0.11 : 0.07;
-  return Number((1 + lv * perLv).toFixed(3));
+  return Number((1 + lv * perLv + q).toFixed(3));
 }
 
 export function weaponUpgradeCost(arsenal, id) {
@@ -278,12 +284,18 @@ export function canUpgradeWeapon(arsenal, stock, id) {
   return canAfford(stock, cost);
 }
 
-export function upgradeWeapon(arsenal, stock, id) {
+export function upgradeWeapon(arsenal, stock, id, bonus = null) {
   if (!canUpgradeWeapon(arsenal, stock, id)) return false;
   const cost = weaponUpgradeCost(arsenal, id);
   pay(stock, cost);
   if (!arsenal.upgrades) arsenal.upgrades = {};
-  arsenal.upgrades[id] = weaponLevel(arsenal, id) + 1;
+  if (!arsenal.quality) arsenal.quality = {};
+  const gain = 1 + Math.max(0, Math.floor(bonus?.extraUpgrade ?? 0));
+  arsenal.upgrades[id] = Math.min(MAX_WEAPON_UPGRADE, weaponLevel(arsenal, id) + gain);
+  const qPlus = Number(bonus?.qualityPlus ?? 0);
+  if (qPlus > 0) {
+    arsenal.quality[id] = Number(Math.min(0.5, weaponQualityBonus(arsenal, id) + qPlus).toFixed(3));
+  }
   return true;
 }
 

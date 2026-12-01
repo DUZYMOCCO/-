@@ -8,14 +8,15 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=23';
+import {createField,stepField,act,distance} from './field.mjs?v=24';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
 import {stepChatter} from './chatter.mjs?v=21';
 import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=22';
-import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=23';
+import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
+import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
@@ -109,7 +110,7 @@ function markers(game,sites){
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},
  mount(container,back){
-  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.selectedCraft=null;this.showDetail=false;this.holdAlt={ascend:false,descend:false};
+  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><h1>${title}</h1><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -145,7 +146,9 @@ function createApp(){return Object.assign(Object.create(original),{
   window.addEventListener('pointerup',this.onHoldUp);
   window.addEventListener('pointercancel',this.onHoldUp);
   this.onKey=e=>{
-   if(!this.game||this.game.state!=='play')return;
+   if(!this.game)return;
+   if(this.game.state==='pause'&&this.forge&&e.code==='Space'){e.preventDefault();this.command('forge_strike');return;}
+   if(this.game.state!=='play')return;
    if(e.code==='KeyC'||(e.code==='ShiftLeft'&&!this.field.vehicles.mountedId)){this.command('sneak');}
    else if(e.code==='KeyE'){this.command('mount');}
    else if(e.code==='KeyG'){this.command('pebble');}
@@ -159,13 +162,27 @@ function createApp(){return Object.assign(Object.create(original),{
  },
  command(id){
   if(id==='hub'){this.saveGrowth();this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
-  if(id==='book'){this.pause();return;}if(id==='resume'){this.resume();return;}
+  if(id==='book'){this.forge=null;this.pause();return;}if(id==='resume'){this.forge=null;this.resume();return;}
+  if(id==='forge_strike'){
+   if(!this.forge||this.forge.done)return;
+   const r=strikeForge(this.forge);
+   if(r?.judge==='perfect')this.sfx.pickup?.();
+   else this.sfx.thud?.();
+   if(r?.done){
+    const ok=act(this.field,this.game,this.forge.actionId,r.result);
+    if(ok){
+     this.syncArsenal();this.game.pushHud(true);
+     this.field.message=`${this.forge.name}：${r.result.label}`;
+    }
+   }
+   this.book();return;
+  }
   if(id==='reset_growth'){
    this.field.growth=createGrowthState();this.field.growthDirty=true;this.saveGrowth();
    this.game.maxHp=100;this.game.hp=Math.min(this.game.hp,100);this.game.pushHud(true);
    this.field.message='成長データを初期化した';this.book();return;
   }
-  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.book();return;}
+  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.forge=null;this.book();return;}
   if(id==='toggle_detail'){this.showDetail=!this.showDetail;this.book();return;}
   if(id.startsWith('pick:')){
    const target=id.slice(5);
@@ -239,6 +256,21 @@ function createApp(){return Object.assign(Object.create(original),{
    this.refresh();return;
   }
   if(this.game.state!=='pause')return;
+  if(id.startsWith('upgrade:')){
+   const wid=id.slice(8);
+   if(!canUpgradeWeapon(this.field.arsenal,this.field.stock,wid))return;
+   const rec=MELEE_RECIPES[wid]||GUN_RECIPES[wid];
+   const ic=GUN_RECIPES[wid]?`gun:${wid}`:wid;
+   this.forge=createForgeSession(id,rec?.name||wid,ic);
+   this.book();return;
+  }
+  if(id.startsWith('refine:')){
+   const rid=id.slice(7);
+   if(!canRefine(this.field.stock,rid))return;
+   const rec=MATERIAL_RECIPES[rid];
+   this.forge=createForgeSession(id,rec?.name||rid,rid);
+   this.book();return;
+  }
   if(act(this.field,this.game,id)){
    this.landmarks.sync(this.field.base,this.field.shelter);this.syncArsenal();this.syncArmor();this.game.pushHud(true);
    if(id==='shelter_upgrade'){
@@ -413,6 +445,14 @@ function createApp(){return Object.assign(Object.create(original),{
   };
 
   let body='';
+  if(this.forge){
+   const fg=this.forge;
+   const beats=[0,1,2].map(i=>`<i class="${fg.hits[i]||''}"></i>`).join('');
+   const resTxt=fg.done?fg.result.label:`${fg.hits.length}/${fg.beats}`;
+   body=`<div class="zr-forge"><div class="zr-mc-head"><div class="zr-mc-icon">${iconSvg(fg.icon,40)}</div><b>${fg.name}</b></div><div class="zr-forge-beats">${beats}</div><div class="zr-forge-bar"><div class="zr-forge-great"></div><div class="zr-forge-perf"></div><div class="zr-forge-cur" style="left:${(fg.pos*100).toFixed(1)}%"></div></div><div class="zr-forge-res">${resTxt}</div>${fg.done?'':btn('forge_strike','叩く！',false,'zr-forge-btn')}</div>`;
+   this.el('.zr-book').innerHTML=`<div class="zr-book-head">${tabs}</div>${inv}${body}`;
+   return;
+  }
   if(tab==='weapons'){
    const items=[];
    for(const tc of Object.values(TECH_RECIPES)){
@@ -611,7 +651,20 @@ function createApp(){return Object.assign(Object.create(original),{
   if(!this.alive)return;this.raf=requestAnimationFrame(this.loop);
   const elapsed=Math.max(0,now-this.last);this.last=now;const g=this.game;if(!g||!this.input||!this.scenery)return;
   const dt=Math.min(.05,elapsed/1000);
-  if(g.state==='pause'||g.state==='over')return;
+  if(g.state==='pause'){
+   if(this.forge){
+    if(!this.forge.done){
+     stepForgeSession(this.forge,dt);
+     const cur=this.el('.zr-forge-cur');
+     if(cur)cur.style.left=`${(this.forge.pos*100).toFixed(1)}%`;
+    }else{
+     this.forge.finishWait-=dt;
+     if(this.forge.finishWait<=0){this.forge=null;this.book();}
+    }
+   }
+   return;
+  }
+  if(g.state==='over')return;
   this.meanFrame+=(Math.min(120,elapsed)-this.meanFrame)*.035;
 
   const f=this.field;
@@ -878,4 +931,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=21',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=24',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

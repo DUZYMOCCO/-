@@ -46,6 +46,18 @@
 .zr-cost-chip.ng{color:#ff9e94;border-color:#9e4740}
 .zr-mc-detail .zr-craft-btn{width:100%;min-height:38px;font-size:13px;background:#f3d18e;color:#1c2b24;border-color:#fff0c4}
 .zr-mc-detail .zr-craft-btn:disabled{background:#2d423b;color:#9eb3aa;border-color:#4a635b}
+.zr-forge{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;background:#0e1c19;border:2px solid #edc47c;border-radius:6px;box-shadow:inset 2px 2px 0 #060e0c}
+.zr-forge-beats{display:flex;gap:10px}
+.zr-forge-beats i{width:18px;height:18px;border-radius:50%;background:#1f332d;border:2px solid #527368;display:inline-block}
+.zr-forge-beats i.perfect{background:#ffd85c;border-color:#fff6c4;box-shadow:0 0 8px #ffd85c}
+.zr-forge-beats i.great{background:#52d989;border-color:#b8ffcf}
+.zr-forge-beats i.good{background:#7d948d;border-color:#b0c4bd}
+.zr-forge-bar{position:relative;width:min(100%,360px);height:26px;background:#162823;border:2px solid #527368;border-radius:4px;overflow:hidden}
+.zr-forge-great{position:absolute;top:0;bottom:0;left:30%;width:40%;background:rgba(76,204,128,.34)}
+.zr-forge-perf{position:absolute;top:0;bottom:0;left:41%;width:18%;background:rgba(255,216,92,.65)}
+.zr-forge-cur{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;box-shadow:0 0 8px #fff;left:5%}
+.zr-forge-btn{width:min(100%,240px);min-height:46px!important;font-size:16px!important;background:#f3d18e!important;color:#1b2a22!important;border-color:#fff3c8!important}
+.zr-forge-res{font-size:16px;font-weight:800;color:#ffe07a;min-height:22px}
 .zr-strip{position:absolute;pointer-events:none;top:calc(max(6px,env(safe-area-inset-top)) + 36px);left:50%;transform:translateX(-50%);width:min(54vw,460px);padding:3px 58px 3px 8px;box-sizing:border-box;background:#102722d9;border-left:3px solid #e8bb71;border-radius:3px;line-height:1.28;color:#fff;font-size:clamp(9px,1.4vw,12px);z-index:3}
 .zr-strip b,.zr-strip span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zr-strip span{color:#f5d18c}

@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-01 — 1.19.0 加工・武器強化のリズムゲーム（3ビート鍛冶＆大成功・補正PLUS）
+- **やったこと**：
+  - `js/forge_rhythm.mjs` と `tests/forge_rhythm.test.mjs` を新規追加。武器強化（`upgrade:`）と材料精製（`refine:`）実行時に、60fpsで動くタイミングゲージを3回叩くリズムミニゲームを導入（タップ／Spaceキー対応）。
+  - 判定結果に応じてボーナスを付与：
+    - **大成功！ 補正PLUS**（PERFECT 2回以上・MISSなし）：武器強化は一気に **+2段階＆品質補正 +6%**（`arsenal.quality` に加算、上限+50%）、材料精製は **生産量 +2 おまけ**。
+    - **上出来！ +補正**（GREAT以上 2回以上）：武器強化は **+1段階＆品質補正 +3%**、材料精製は **生産量 +1 おまけ**。
+    - **成功**：通常どおりの強化／精製（素材ロストなし）。
+  - `sw-assets.js` を `v24` / `1.19.0` へ更新、`tests/launch.test.mjs` に `js/forge_rhythm.mjs` を追加。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **159/159 パス**。
+
 ## 2026-12-01 — 1.18.0 武器強化システム（+1〜+10：初期装備でも鍛えれば十分戦える）
 - **やったこと**：
   - `js/arsenal.mjs` に全近接・遠距離武器の強化システム（`MAX_WEAPON_UPGRADE = 10`、`weaponLevel` / `weaponUpgradeMul` / `weaponUpgradeCost` / `canUpgradeWeapon` / `upgradeWeapon`）を追加。

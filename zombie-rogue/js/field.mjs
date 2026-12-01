@@ -2,7 +2,7 @@ import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.
 import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
-import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon} from './arsenal.mjs?v=23';
+import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon} from './arsenal.mjs?v=24';
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createComboState} from './combos.mjs?v=7';
@@ -56,16 +56,20 @@ export function createField(map,savedGrowth=null){
   message:'手にあるのは木の棒だけ。スニークや探索で物資を集め、1から武装しよう。'
  };
 }
-export function act(f,g,id){
+export function act(f,g,id,bonus=null){
  if(f.reason)return false;
  if(id.startsWith('tech:')){return unlockTech(f.arsenal,f.stock,id.slice(5));}
  if(id.startsWith('armor:')){return craftArmor(f.armor,f.stock,id.slice(6),f.arsenal.unlockedTech);}
  if(id.startsWith('unequip:')){return unequipArmor(f.armor,id.slice(8));}
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
- if(id.startsWith('upgrade:')){return upgradeWeapon(f.arsenal,f.stock,id.slice(8));}
+ if(id.startsWith('upgrade:')){return upgradeWeapon(f.arsenal,f.stock,id.slice(8),bonus);}
  if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
- if(id.startsWith('refine:')){return refineMaterial(f.refinery,f.stock,id.slice(7),1);}
+ if(id.startsWith('refine:')){
+  const rid=id.slice(7), ok=refineMaterial(f.refinery,f.stock,rid,1);
+  if(ok&&bonus?.yieldBonus>0)f.stock[rid]=(f.stock[rid]||0)+bonus.yieldBonus;
+  return ok;
+ }
  if(id.startsWith('arrow_craft:')){return craftArrows(f.meleeArts,f.stock,id.slice(12));}
  if(id.startsWith('arrow_sel:')){return selectArrow(f.meleeArts,id.slice(10));}
  if(id==='sharpen'){
