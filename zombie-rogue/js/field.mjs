@@ -11,7 +11,7 @@ import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './mele
 import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createGrowthState} from './growth.mjs?v=12';
 import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=13';
-import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=16';
+import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {

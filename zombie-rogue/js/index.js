@@ -8,10 +8,10 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=16';
+import {createField,stepField,act,distance} from './field.mjs?v=17';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
-import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=16';
+import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
@@ -45,29 +45,39 @@ const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`cl
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
 function markers(game,sites){
- const group=new THREE.Group(),homeGrp=new THREE.Group(),tent=new THREE.Group(),shack=new THREE.Group(),outpost=new THREE.Group(),fortress=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();
- homeGrp.add(tent,shack,outpost,fortress,wall,clinic);group.add(homeGrp);
- function mesh(parent,geometry,color,x,y,z,ry=0){const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);if(ry)m.rotation.y=ry;parent.add(m);return m;}
+ const group=new THREE.Group(),homeGrp=new THREE.Group(),fire=new THREE.Group(),tent=new THREE.Group(),lean=new THREE.Group(),shack=new THREE.Group(),outpost=new THREE.Group(),bastion=new THREE.Group(),fortress=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();
+ homeGrp.add(fire,tent,lean,shack,outpost,bastion,fortress,wall,clinic);group.add(homeGrp);
+ function mesh(parent,geometry,color,x,y,z,ry=0,rx=0){const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);if(ry)m.rotation.y=ry;if(rx)m.rotation.x=rx;parent.add(m);return m;}
  for(const [i,s] of sites.entries()){
   if(!i)continue;
   const ring=mesh(group,new THREE.TorusGeometry(1.25,.095,5,28),0xffb72c,s.x,.18,s.z);ring.rotation.x=Math.PI/2;
   mesh(group,new THREE.CylinderGeometry(.06,.12,3.3,5),0xffb72c,s.x,1.65,s.z);
   mesh(group,new THREE.OctahedronGeometry(.5),0xffb72c,s.x,3.5,s.z);
  }
- // Lv.1 野営テント（三角テント＋焚き火）
+ // Lv.1 焚き火＆寝袋
+ mesh(fire,new THREE.CylinderGeometry(.38,.48,.14,6),0x4b3b2c,1.4,.07,1.0);
+ mesh(fire,new THREE.OctahedronGeometry(.24),0xff8a2a,1.4,.32,1.0);
+ mesh(fire,new THREE.BoxGeometry(.85,.14,1.85),0x4f6d7a,-.2,.07,0);
+ // Lv.2 野営テント
  mesh(tent,new THREE.ConeGeometry(1.35,1.55,4),0x6b7c54,0,.78,0,Math.PI/4);
- mesh(tent,new THREE.CylinderGeometry(.35,.45,.15,6),0x4b3b2c,1.6,.08,1.1);
- mesh(tent,new THREE.OctahedronGeometry(.22),0xff8a2a,1.6,.32,1.1);
- // Lv.2 木造の小屋
+ // Lv.3 トタン仮小屋（柱＋傾いたトタン屋根＋木箱）
+ for(const px of [-1.1,1.1])for(const pz of [-1.0,1.0])mesh(lean,new THREE.BoxGeometry(.14,1.9,.14),0x6a5038,px,.95,pz);
+ mesh(lean,new THREE.BoxGeometry(2.6,.12,2.4),0x7c8a92,0,1.95,0,0,.16);
+ mesh(lean,new THREE.BoxGeometry(.7,.6,.7),0x8c6d46,-.6,.3,.5);
+ // Lv.4 木造の小屋
  mesh(shack,new THREE.BoxGeometry(2.6,1.9,2.4),0x7c5a3a,0,.95,0);
  mesh(shack,new THREE.ConeGeometry(2.2,1.1,4),0x4e3b2b,0,2.45,0,Math.PI/4);
  mesh(shack,new THREE.BoxGeometry(.7,1.2,.08),0x3a281c,0,.6,-1.22);
- // Lv.3 武装前哨基地（ここから拠点認定：青い無線塔＋リング）
+ // Lv.5 柵付き前哨基地（ここから拠点認定：青い無線塔＋木の防柵）
  const ring=mesh(outpost,new THREE.TorusGeometry(3,.095,5,28),0x26e9eb,0,.18,0);ring.rotation.x=Math.PI/2;
  mesh(outpost,new THREE.CylinderGeometry(.06,.12,5.4,5),0x26e9eb,0,2.7,0);
  mesh(outpost,new THREE.OctahedronGeometry(.85),0x26e9eb,0,5.8,0);
- // Lv.4 要塞ベース（強化装甲壁）
- for(const side of [-1,1]){mesh(fortress,new THREE.BoxGeometry(3.8,1.3,.32),0x485860,0,.65,side*3.2);mesh(fortress,new THREE.BoxGeometry(.32,1.3,3.8),0x485860,side*3.2,.65,0);}
+ for(const side of [-1,1])mesh(outpost,new THREE.BoxGeometry(2.8,.95,.18),0x6b4e34,0,.48,side*2.7);
+ // Lv.6 鉄壁の砦（周囲を囲む鋼鉄壁＋監視櫓）
+ for(const side of [-1,1]){mesh(bastion,new THREE.BoxGeometry(3.8,1.3,.32),0x485860,0,.65,side*3.2);mesh(bastion,new THREE.BoxGeometry(.32,1.3,3.8),0x485860,side*3.2,.65,0);}
+ mesh(bastion,new THREE.BoxGeometry(1.1,3.2,1.1),0x3b4850,-2.4,1.6,-2.4);
+ // Lv.7 要塞ベース（4隅の監視塔＋サーチライト）
+ for(const sx of [-3.2,3.2])for(const sz of [-3.2,3.2]){mesh(fortress,new THREE.BoxGeometry(.9,3.8,.9),0x2d383e,sx,1.9,sz);mesh(fortress,new THREE.BoxGeometry(.5,.28,.5),0xffe68a,sx,3.95,sz);}
  // 防壁・救護所
  for(const side of [-1,1])mesh(wall,new THREE.BoxGeometry(.3,.85,2.3),0x577781,side*2.8,.45,0);
  mesh(clinic,new THREE.BoxGeometry(1.3,.8,.8),0xe3f4e9,2,.4,2);mesh(clinic,new THREE.BoxGeometry(.25,.08,.68),0xdb4b55,2,.84,2);mesh(clinic,new THREE.BoxGeometry(.68,.08,.25),0xdb4b55,2,.85,2);
@@ -78,12 +88,15 @@ function markers(game,sites){
    const lv=shelter?.level??0;
    homeGrp.visible=lv>0;
    if(lv>0&&shelter.x!=null)homeGrp.position.set(shelter.x,0,shelter.z);
-   tent.visible=lv===1;
-   shack.visible=lv>=2;
-   outpost.visible=lv>=3;
-   fortress.visible=lv>=4;
-   wall.visible=lv>=3&&base.wall>0;
-   clinic.visible=lv>=3&&base.infirmary>0;
+   fire.visible=lv>=1&&lv<=3;
+   tent.visible=lv===2;
+   lean.visible=lv===3;
+   shack.visible=lv>=4;
+   outpost.visible=lv>=5;
+   bastion.visible=lv>=6;
+   fortress.visible=lv>=7;
+   wall.visible=lv>=5&&base.wall>0;
+   clinic.visible=lv>=5&&base.infirmary>0;
    wall.scale.y=1+Math.min(4,base.wall)*.2;
   },
   dispose(){group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
@@ -398,7 +411,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!isOfficialBase(sh)||!can||c.scrap>s.scrap||c.cloth>s.cloth);};
    const baseHtml=isOfficialBase(sh)
     ? `<h3>拠点：${sd.name}（耐久${Math.ceil(b.hp)}/${b.maxHp}・防衛${f.held}回）</h3><div class="zr-grid">${restBtn}${upgBtn}${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div>`
-    : `<h3>建築：${sd.name}${sh.level>0?'（キャンプ・拠点扱いなし）':'（拠点なし）'}</h3><p>${sh.level===0?'好きな場所にテントを張れます。前哨基地(Lv.3)から拠点扱い。':nearSh?'ここで休憩・増築できます。前哨基地(Lv.3)から拠点扱い。':'増築・休憩はキャンプの5m以内で。'}</p><div class="zr-grid">${restBtn}${upgBtn}</div>`;
+    : `<h3>建築 Lv.${sh.level}：${sd.name}${sh.level>0?'（キャンプ・拠点扱いなし）':'（拠点なし）'}</h3><p>${sh.level===0?'好きな場所に焚き火＆寝袋を置けます。Lv.5 前哨基地から拠点扱い。':nearSh?'ここで休憩・増築できます。Lv.5 前哨基地から拠点扱い。':'増築・休憩はキャンプの5m以内で。'}</p><div class="zr-grid">${restBtn}${upgBtn}</div>`;
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col">${baseHtml}</div></div>`;
   }else if(tab==='traps'){
    const items=Object.values(TRAP_DEFS).map(t=>{
