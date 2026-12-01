@@ -5,6 +5,9 @@ export function createProps3D(scene, THREE) {
 
   const trapMeshes = new Map();
   const vehicleMeshes = new Map();
+  const encMeshes = new Map();
+  const smokeMeshes = new Map();
+  const lureMeshes = new Map();
   const visionPool = [];
   const matCache = new Map();
 
@@ -152,10 +155,44 @@ export function createProps3D(scene, THREE) {
     visionPool.push(m);
   }
 
+  // ── エンカウンター・煙幕・石ころメッシュ ─────────────
+  function makeEncounterMesh(kind) {
+    const g = new THREE.Group();
+    const col = kind === 'supply_drop' ? 0x38d9ff : kind === 'skirmish' ? 0xc06cff : 0xff9f38;
+    box(g, 1.35, 0.85, 0.95, col, 0, 0.43, 0, { emissive: 0x221608 });
+    box(g, 1.4, 0.16, 1.0, 0x2d3436, 0, 0.88, 0);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.35, 11, 8, 1, true),
+      mat(col, { emissive: col, opacity: 0.28, side: THREE.DoubleSide })
+    );
+    beam.position.y = 5.5;
+    g.add(beam);
+    g.userData.beam = beam;
+    return g;
+  }
+
+  function makeSmokeMesh(radius) {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 12, 8),
+      mat(0xdce6e8, { opacity: 0.38, side: THREE.DoubleSide })
+    );
+    m.position.y = radius * 0.35;
+    return m;
+  }
+
+  function makeLureMesh() {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.4, 0.7, 20).rotateX(-Math.PI / 2),
+      mat(0x98ffce, { emissive: 0x2a8858, opacity: 0.65, side: THREE.DoubleSide })
+    );
+    m.position.y = 0.08;
+    return m;
+  }
+
   let clock = 0;
 
   return {
-    sync(trapState, vehicleState, zombies, playerPos, sneaking, stealthTarget, dt) {
+    sync(trapState, vehicleState, zombies, playerPos, sneaking, stealthTarget, dt, extras = {}) {
       clock += dt;
 
       // 1. 罠の同期
@@ -240,14 +277,82 @@ export function createProps3D(scene, THREE) {
         }
       }
       for (let i = used; i < visionPool.length; i++) visionPool[i].visible = false;
+
+      // 4. エンカウンター（宝箱＋光柱）同期
+      const activeEncIds = new Set();
+      for (const enc of extras.encounters?.active || []) {
+        if (enc.done) continue;
+        activeEncIds.add(enc.id);
+        let mesh = encMeshes.get(enc.id);
+        if (!mesh) {
+          mesh = makeEncounterMesh(enc.kind);
+          root.add(mesh);
+          encMeshes.set(enc.id, mesh);
+        }
+        mesh.position.set(enc.x, 0, enc.z);
+        if (mesh.userData.beam) mesh.userData.beam.rotation.y += dt * 1.4;
+      }
+      for (const [id, mesh] of encMeshes.entries()) {
+        if (!activeEncIds.has(id)) {
+          root.remove(mesh);
+          mesh.traverse((o) => { o.geometry?.dispose?.(); });
+          encMeshes.delete(id);
+        }
+      }
+
+      // 5. 煙幕＆石ころ誘引同期
+      const activeSmokeIds = new Set();
+      for (const sm of extras.gadgets?.smokes || []) {
+        activeSmokeIds.add(sm.id);
+        let mesh = smokeMeshes.get(sm.id);
+        if (!mesh) {
+          mesh = makeSmokeMesh(sm.radius || 5.5);
+          root.add(mesh);
+          smokeMeshes.set(sm.id, mesh);
+        }
+        mesh.position.set(sm.x, (sm.radius || 5.5) * 0.35, sm.z);
+      }
+      for (const [id, mesh] of smokeMeshes.entries()) {
+        if (!activeSmokeIds.has(id)) {
+          root.remove(mesh);
+          mesh.geometry?.dispose?.();
+          smokeMeshes.delete(id);
+        }
+      }
+
+      const activeLureIds = new Set();
+      for (const lu of extras.gadgets?.lures || []) {
+        activeLureIds.add(lu.id);
+        let mesh = lureMeshes.get(lu.id);
+        if (!mesh) {
+          mesh = makeLureMesh();
+          root.add(mesh);
+          lureMeshes.set(lu.id, mesh);
+        }
+        mesh.position.set(lu.x, 0.08, lu.z);
+        mesh.scale.setScalar(1 + ((clock * 2.2) % 1) * 4.5);
+      }
+      for (const [id, mesh] of lureMeshes.entries()) {
+        if (!activeLureIds.has(id)) {
+          root.remove(mesh);
+          mesh.geometry?.dispose?.();
+          lureMeshes.delete(id);
+        }
+      }
     },
 
     dispose() {
       root.removeFromParent();
       for (const mesh of trapMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       for (const mesh of vehicleMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
+      for (const mesh of encMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
+      for (const mesh of smokeMeshes.values()) mesh.geometry?.dispose?.();
+      for (const mesh of lureMeshes.values()) mesh.geometry?.dispose?.();
       trapMeshes.clear();
       vehicleMeshes.clear();
+      encMeshes.clear();
+      smokeMeshes.clear();
+      lureMeshes.clear();
       coneGeo.dispose();
       visionMat.dispose();
       humanVisionMat.dispose();

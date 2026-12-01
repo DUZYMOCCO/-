@@ -8,15 +8,19 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=6';
-import {connectCombat} from './combat.mjs?v=5';
+import {createField,stepField,act,distance} from './field.mjs?v=7';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=7';
 import {baseCost} from './base.mjs';
 import {MELEE_RECIPES,GUN_RECIPES,hasGun,activeMeleeDef,activeLoadout} from './arsenal.mjs?v=6';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=5';
-import {createProps3D} from './props3d.mjs?v=5';
+import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
+import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
+import {stepCombo,comboBuffs} from './combos.mjs?v=7';
+import {stepFactionFights} from './factions.mjs?v=7';
+import {createProps3D} from './props3d.mjs?v=7';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -50,7 +54,7 @@ function createApp(){return Object.assign(Object.create(original),{
  mount(container,back){
   this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
-  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　ROGUELIKE OPEN WORLD</small><h1>${title}</h1><p>最初は銃なし・木の棒1本からスタート。スニーク＆ステルスキルや探索で物資を集め、近接・銃器・罠・バイク・戦車・ヘリまで1から積み上げろ。</p><p>横持ち推奨：左移動／右視点。C/Shiftでスニーク、Fでステルスキル、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
+  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　ROGUELIKE OPEN WORLD</small><h1>${title}</h1><p>銃なし・木の棒1本からスタート。山賊クラン同士やゾンビの抗争が渦巻く街で、スニーク＆ステルスキル・石ころ・煙幕・罠・銃器・バイク・戦車・ヘリまで1から積み上げろ。</p><p>横持ち推奨：左移動／右視点。Cでスニーク、Fでステルスキル、Gで石ころ、Xで煙幕、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
   if(lock)this.canvas.requestPointerLock=(...args)=>lock(...args)?.catch(()=>{});
   this.el('.zt-pausescr').innerHTML='<section class="zr-panel zr-book"></section>';
@@ -58,7 +62,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.el('.zt-retrybtn').outerHTML=btn('retry','再出撃');
   this.root.insertAdjacentHTML('beforeend',
    '<div class="zr-strip" hidden><b></b><span></span><button data-field="book">手帳</button></div>'+
-   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
+   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
@@ -84,6 +88,8 @@ function createApp(){return Object.assign(Object.create(original),{
    if(!this.game||this.game.state!=='play')return;
    if(e.code==='KeyC'||(e.code==='ShiftLeft'&&!this.field.vehicles.mountedId)){this.command('sneak');}
    else if(e.code==='KeyE'){this.command('mount');}
+   else if(e.code==='KeyG'){this.command('pebble');}
+   else if(e.code==='KeyX'){this.command('smoke');}
    else if(e.code==='KeyF'&&this.field.stealthTarget){e.preventDefault();this.command('stealthkill');}
   };
   window.addEventListener('keydown',this.onKey);
@@ -98,6 +104,24 @@ function createApp(){return Object.assign(Object.create(original),{
    if(this.field.vehicles.mountedId)return;
    this.field.sneaking=!this.field.sneaking;
    this.field.message=this.field.sneaking?'スニーク中：見つかりにくく、背後からステルスキル可能':'通常移動に戻った';
+   this.refresh();return;
+  }
+  if(id==='pebble'){
+   const yaw=this.game.yaw||0;
+   const tx=this.game.pos.x-Math.sin(yaw)*8, tz=this.game.pos.z-Math.cos(yaw)*8;
+   const r=throwPebble(this.field.gadgets,tx,tz);
+   if(r){this.field.message='石ころを投げた！ 周囲の敵の注意を逸らした';this.sfx.thud?.();}
+   this.refresh();return;
+  }
+  if(id==='smoke'){
+   const r=deploySmoke(this.field.gadgets,this.field.stock,this.game.pos.x,this.game.pos.z);
+   if(r){
+    this.field.message='煙幕を展開！ 敵の視界を遮った';
+    for(const z of this.game.zombies){if(z.alive&&distance(z,this.game.pos)<12){z.alerted=false;z.aware=0;}}
+    this.sfx.swap?.();
+   }else{
+    this.field.message='煙幕弾（布1 鉄1）が足りない';
+   }
    this.refresh();return;
   }
   if(id==='stealthkill'){this.doStealthKill();return;}
@@ -118,26 +142,14 @@ function createApp(){return Object.assign(Object.create(original),{
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
    this.landmarks.sync(this.field.base);this.syncArsenal();this.game.pushHud(true);
-   if(id.startsWith('melee:')){
-    const m=MELEE_RECIPES[id.slice(6)];
-    this.field.message=`${m.name}を装備した！`;
+   if(id.startsWith('melee:')){this.field.message=`${MELEE_RECIPES[id.slice(6)].name}を装備した！`;this.book();return;}
+   if(id.startsWith('gun:')){this.field.message=`${GUN_RECIPES[id.slice(4)].name}を装備した！`;this.book();return;}
+   if(id.startsWith('gadget:')){
+    this.field.message=id==='gadget:smoke'?'煙幕弾を1個クラフトした':'サプレッサー（消音18発）を装着した！';
     this.book();return;
    }
-   if(id.startsWith('gun:')){
-    const gn=GUN_RECIPES[id.slice(4)];
-    this.field.message=`${gn.name}を装備した！`;
-    this.book();return;
-   }
-   if(id.startsWith('trap:')){
-    const t=TRAP_DEFS[id.slice(5)];
-    this.field.message=`${t.name}を仕掛けた！`;
-    this.resume();return;
-   }
-   if(id.startsWith('vehicle:')){
-    const v=VEHICLE_DEFS[id.slice(8)];
-    this.field.message=`${v.name}をクラフトした！ 近づいて「乗る」`;
-    this.resume();return;
-   }
+   if(id.startsWith('trap:')){this.field.message=`${TRAP_DEFS[id.slice(5)].name}を仕掛けた！`;this.resume();return;}
+   if(id.startsWith('vehicle:')){this.field.message=`${VEHICLE_DEFS[id.slice(8)].name}をクラフトした！ 近づいて「乗る」`;this.resume();return;}
    this.field.message=({raid:'救援信号を送信。青い塔の近くで敵を迎撃！',medkit:'手当てした',wall:'バリケードを増設した',infirmary:'救護所を増設した',filter:'フィルターを交換した',plating:'防具を補強した'})[id];
    if(id==='raid'){this.resume();return;}
   }else this.field.message='物資が足りないか、今は使えません。';
@@ -149,7 +161,7 @@ function createApp(){return Object.assign(Object.create(original),{
   if(!res)return;
   const z=res.target;
   const dx=z.x-this.game.pos.x, dz=z.z-this.game.pos.z;
-  this.game.hitZombie(z,res.damage,true,{x:dx,y:0.2,z:dz},{x:z.x,y:1.2,z:z.z},{quiet:true,knock:1.5});
+  this.game.hitZombie(z,res.damage,true,{x:dx,y:0.2,z:dz},{x:z.x,y:1.2,z:z.z},{quiet:true,cause:'stealth',knock:1.5});
   this.field.stealthKills++;
   this.field.stock.scrap+=res.bonusScrap;
   this.field.stock.parts=(this.field.stock.parts||0)+res.bonusParts;
@@ -180,10 +192,23 @@ function createApp(){return Object.assign(Object.create(original),{
    g.p.holder.visible=false;
   }
  },
+ spawnNextEncounter(){
+  const f=this.field, g=this.game;
+  if(!f?.encounters||!this.restore?.spawnCustom)return;
+  const pt=pickRandomSpawn(g,g.pos,18,38,f.sites[0],10);
+  const kind=ENCOUNTER_IDS[Math.floor(Math.random()*ENCOUNTER_IDS.length)];
+  const enc=spawnEncounter(f.encounters,kind,pt.x,pt.z);
+  if(!enc)return;
+  for(const gd of enc.guards){
+   this.restore.spawnCustom(gd.kind,gd.faction,gd.clan,gd.x,gd.z,gd.yaw,false);
+  }
+  f.message=`新イベント：${enc.name}（${Math.round(distance(g.pos,enc))}m）`;
+ },
  restart(){
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map);this.restore?.reset?.();
   this.landmarks.sync(this.field.base);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
-  this.input.reset();this.game.startGame();this.syncArsenal();this.bgm.resume();this.last=performance.now();this.refresh();
+  this.input.reset();this.game.startGame();this.syncArsenal();this.spawnNextEncounter();
+  this.bgm.resume();this.last=performance.now();this.refresh();
  },
  show(which){
   original.show.call(this,which);
@@ -195,7 +220,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const tab=this.bookTab||'weapons';
   const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length}銃)`,false,tab==='weapons'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
-  const stat=`<p class="zr-stat">鉄${s.scrap}　布${s.cloth}　薬${s.meds}　部品${s.parts||0}　燃料${s.fuel||0}　感染${Math.floor(s.infection)}%</p>`;
+  const stat=`<p class="zr-stat">鉄${s.scrap}　布${s.cloth}　薬${s.meds}　部品${s.parts||0}　燃料${s.fuel||0}　消音${f.gadgets.suppressorShots}発　感染${Math.floor(s.infection)}%</p>`;
   let body='';
   if(tab==='weapons'){
    const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
@@ -214,7 +239,7 @@ function createApp(){return Object.assign(Object.create(original),{
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>近接武器（現在：${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>銃器クラフト（${a.unlockedGuns.length?`所持${a.unlockedGuns.length}種`:'未所持・まずは近接と罠で稼ごう'}）</h3><div class="zr-grid">${guns}</div></div></div>`;
   }else if(tab==='gear'){
    const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
   }else if(tab==='traps'){
    const items=Object.values(TRAP_DEFS).map(t=>{
     const lack=(s.scrap<t.cost.scrap)||(s.cloth<t.cost.cloth)||((s.parts||0)<t.cost.parts)||f.traps.traps.length>=12;
@@ -235,20 +260,27 @@ function createApp(){return Object.assign(Object.create(original),{
   this.game.state='over';this.input.reset();if(document.pointerLockElement===this.canvas)document.exitPointerLock();
   this.bgm.stop(false);this.show('over');
   this.el('.zt-over h2').textContent=this.field.reason||'力尽きた';
-  this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills}（ステルス ${this.field.stealthKills}） ／ 防衛 ${this.field.held} 回`;
+  this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills}（ステルス ${this.field.stealthKills}） ／ 最大コンボ ${this.field.combo.best} ／ 制圧 ${this.field.encounters.completed}`;
  },
  refresh(){
   const f=this.field,g=this.game,s=f.stock;
-  const active=f.sites.slice(1).filter(p=>!(p.ready>f.time)).sort((a,b)=>distance(g.pos,a)-distance(g.pos,b));const p=active[0];
+  const activeEnc=f.encounters.active.find(e=>!e.done);
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
-  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.sneaking?'[スニーク] ':'';
+  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙幕隠密] ':f.sneaking?'[スニーク] ':'';
+  const comboTag=f.combo.count>1?` ${f.combo.count}CMB`:'';
+  const fightTag=f.skirmishCount?` 抗争${f.skirmishCount}`:'';
   const alertTag=f.alertedCount?`警戒${f.alertedCount}`:'隠密';
-  this.strip.children[0].textContent=`${vTag}${fmtTime(f.time)} ${alertTag}　鉄${s.scrap} 布${s.cloth} 部${s.parts||0} 燃${s.fuel||0} 感${Math.floor(s.infection)}%`;
-  this.strip.children[1].textContent=f.defending?`襲撃中 残り${Math.ceil(f.base.remaining)}秒`:`${p?p.name+' '+Math.round(distance(g.pos,p))+'m':'補給待ち'} ｜ ${f.message}`;
-  // ドックボタン更新
+  this.strip.children[0].textContent=`${vTag}${fmtTime(f.time)} ${alertTag}${comboTag}${fightTag}　鉄${s.scrap} 布${s.cloth} 部${s.parts||0} 燃${s.fuel||0}`;
+  this.strip.children[1].textContent=f.defending?`襲撃中 残り${Math.ceil(f.base.remaining)}秒`:`${activeEnc?activeEnc.name+' '+Math.round(distance(g.pos,activeEnc))+'m':'探索中'} ｜ ${f.message}`;
   const sneakBtn=this.dock.querySelector('[data-field="sneak"]');
   sneakBtn.classList.toggle('on',f.sneaking);
   sneakBtn.hidden=Boolean(mounted);
+  const pebBtn=this.dock.querySelector('[data-field="pebble"]');
+  pebBtn.hidden=Boolean(mounted);
+  pebBtn.disabled=(f.gadgets.pebbleCd||0)>0;
+  const smkBtn=this.dock.querySelector('[data-field="smoke"]');
+  smkBtn.hidden=Boolean(mounted);
+  smkBtn.textContent=(s.smokes||0)>0?`煙幕(${s.smokes})`:'煙幕';
   const killBtn=this.dock.querySelector('[data-field="stealthkill"]');
   killBtn.hidden=!f.stealthTarget||Boolean(mounted);
   const nearVeh=!mounted&&f.vehicles.vehicles.some(v=>v.hp>0&&distance(v,g.pos)<=4.5);
@@ -259,7 +291,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.dock.querySelector('[data-hold="ascend"]').hidden=!isHeli;
   this.dock.querySelector('[data-hold="descend"]').hidden=!isHeli;
  },
- applyBlast(origin,radius,damage,knockBase=8){
+ applyBlast(origin,radius,damage,knockBase=8,cause='blast'){
   const g=this.game;
   const hits=chainExplosion(origin,g.zombies,radius,damage);
   g.fx?.burst?.(g.tmp?.c?.set(origin.x,(origin.y||0)+0.8,origin.z)||{x:origin.x,y:1,z:origin.z},24,{color:0xff7a30,color2:0xffe478,speed:7,up:4,size:0.22,life:0.6,gravity:10});
@@ -268,7 +300,7 @@ function createApp(){return Object.assign(Object.create(original),{
   for(const h of hits){
    if(!h.zombie.alive)continue;
    const kn=Math.max(knockBase*0.5,Math.hypot(h.knockbackX,h.knockbackZ));
-   g.hitZombie(h.zombie,h.damage,false,{x:h.knockbackX,y:0.5,z:h.knockbackZ},{x:h.zombie.x,y:1,z:h.zombie.z},{blast:true,knock:kn,launch:{vx:h.knockbackX*1.2,vy:5.5,vz:h.knockbackZ*1.2}});
+   g.hitZombie(h.zombie,h.damage,false,{x:h.knockbackX,y:0.5,z:h.knockbackZ},{x:h.zombie.x,y:1,z:h.zombie.z},{blast:true,cause,knock:kn,launch:{vx:h.knockbackX*1.2,vy:5.5,vz:h.knockbackZ*1.2}});
   }
  },
  loop(now){
@@ -282,10 +314,10 @@ function createApp(){return Object.assign(Object.create(original),{
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
   const rawInp=this.input.read();
   const inp={...rawInp};
+  const buff=comboBuffs(f.combo);
 
   if(g.state==='play'){
    if(mounted){
-    // 乗り物搭乗中は徒歩移動・自動射撃を抑え、vehicles.mjs で移動・射撃・轢き潰しを制御
     inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
    }else{
     if(!hasGun(f.arsenal)){
@@ -296,6 +328,8 @@ function createApp(){return Object.assign(Object.create(original),{
     if(f.sneaking){
      inp.mx*=STEALTH_CFG.sneakSpeedMul;inp.my*=STEALTH_CFG.sneakSpeedMul;
      if((rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire)) && f.stealthTarget){inp.melee=false;this.doStealthKill();}
+    }else if(buff.speedMul>1){
+     inp.mx*=buff.speedMul;inp.my*=buff.speedMul;
     }
    }
   }
@@ -305,10 +339,15 @@ function createApp(){return Object.assign(Object.create(original),{
   this.tickGear(dt);
 
   if(g.state==='play'){
-   // 銃声検知
+   stepCombo(f.combo,dt);
+
+   // 銃声検知（サプレッサー適用）
    const curGun=g.guns?.[g.cur];
-   if(curGun){
-    if(this.lastAmmo!=null&&curGun.ammo<this.lastAmmo)alertNoise(g.zombies,g.pos,STEALTH_CFG.gunNoiseRadius);
+   if(curGun&&hasGun(f.arsenal)){
+    if(this.lastAmmo!=null&&curGun.ammo<this.lastAmmo){
+     const shotNoise=consumeSuppressorShot(f.gadgets);
+     alertNoise(g.zombies,g.pos,shotNoise.noiseRadius);
+    }
     this.lastAmmo=curGun.ammo;
    }
 
@@ -323,7 +362,6 @@ function createApp(){return Object.assign(Object.create(original),{
     if(vRes.active){
      g.pos.set(vRes.pos.x,vRes.pos.y,vRes.pos.z);
      g.vy=0;g.p.root.visible=false;
-     // カメラを乗り物後方に引き上げる
      const backDist=mounted.vehicleId==='heli'?8.5:mounted.vehicleId==='tank'?6.5:5.2;
      const backH=mounted.vehicleId==='heli'?3.6:mounted.vehicleId==='tank'?3.2:2.4;
      g.camera.position.set(vRes.pos.x+Math.sin(g.yaw)*backDist,vRes.pos.y+backH,vRes.pos.z+Math.cos(g.yaw)*backDist);
@@ -332,7 +370,7 @@ function createApp(){return Object.assign(Object.create(original),{
      for(const rh of vRes.ramHits){
       if(!rh.zombie.alive)continue;
       g.hitZombie(rh.zombie,rh.damage,false,{x:rh.knockbackX,y:0.6,z:rh.knockbackZ},{x:rh.zombie.x,y:1,z:rh.zombie.z},{
-       blast:mounted.vehicleId==='tank',knock:Math.hypot(rh.knockbackX,rh.knockbackZ)*1.2,
+       blast:mounted.vehicleId==='tank',cause:'vehicle',knock:Math.hypot(rh.knockbackX,rh.knockbackZ)*1.2,
        launch:{vx:rh.knockbackX*1.3,vy:5.5,vz:rh.knockbackZ*1.3}
       });
       g.sfx?.thud?.();
@@ -341,11 +379,10 @@ function createApp(){return Object.assign(Object.create(original),{
       const s=vRes.shot;
       const dist=Math.min(s.range,s.kind==='cannon'?18:s.kind==='rocket'?16:14);
       const tx=s.x+Math.sin(s.yaw)*dist, tz=s.z+Math.cos(s.yaw)*dist;
-      this.applyBlast({x:tx,y:0,z:tz},Math.max(2.2,s.blastRadius),s.damage,s.kind==='cannon'?12:7);
+      this.applyBlast({x:tx,y:0,z:tz},Math.max(2.2,s.blastRadius),s.damage,s.kind==='cannon'?12:7,'vehicle');
      }
     }
    }else{
-    // スニーク時のしゃがみ姿勢＆低カメラ
     g.p.root.scale.y=f.sneaking?0.76:1;
     if(f.sneaking&&g.camera.position.y>0.7)g.camera.position.y-=0.38;
    }
@@ -358,7 +395,7 @@ function createApp(){return Object.assign(Object.create(original),{
     if(h.slow)h.zombie.smokeT=Math.max(h.zombie.smokeT||0,0.2);
     if(h.damage>0){
      g.hitZombie(h.zombie,h.damage,false,{x:h.knockbackX||0.1,y:0.4,z:h.knockbackZ||0.1},{x:h.zombie.x,y:0.8,z:h.zombie.z},{
-      blast:h.trapId==='mine',knock:Math.hypot(h.knockbackX||0,h.knockbackZ||0),quiet:h.trapId==='spike'
+      blast:h.trapId==='mine',cause:'trap',knock:Math.hypot(h.knockbackX||0,h.knockbackZ||0),quiet:h.trapId==='spike'
      });
     }
    }
@@ -368,16 +405,54 @@ function createApp(){return Object.assign(Object.create(original),{
     alertNoise(g.zombies,d,STEALTH_CFG.explosionNoiseRadius);
    }
 
-   // ステルスステップ
-   const lineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):null;
+   // ガジェットステップ（煙幕＆石ころ誘引）
+   const gadRes=stepGadgets(f.gadgets,g.pos,dt);
+   f.inSmoke=gadRes.inSmoke;
+
+   // クラン派閥＆人間vsゾンビの鉢合わせ喧嘩
+   const fightRes=stepFactionFights(g.zombies,dt);
+   f.skirmishCount=fightRes.skirmishCount;
+   for(const eng of fightRes.engagements){
+    const a=eng.attacker;
+    a.yaw=Math.atan2(-eng.dx,-eng.dz);
+    if(eng.dist>2.2){
+     const sp=(a.speed||2.2)*0.55*dt;
+     a.x+=(eng.dx/eng.dist)*sp;
+     a.z+=(eng.dz/eng.dist)*sp;
+    }
+   }
+   for(const atk of fightRes.attacks){
+    if(!atk.target.alive)continue;
+    g.hitZombie(atk.target,atk.damage,false,{x:atk.target.x-atk.attacker.x,y:0.2,z:atk.target.z-atk.attacker.z},{x:atk.target.x,y:1.0,z:atk.target.z},{quiet:true,factionFight:true,knock:0.8});
+   }
+
+   // エンカウンターステップ（山賊キャンプ／投下物資／三つ巴）
+   const encRes=stepEncounters(f.encounters,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking},g.zombies,dt);
+   for(const cl of encRes.claimed){
+    applyLootToStock(f.stock,cl.loot);
+    f.message=`${cl.name}制圧！ ${cl.loot.label}`;
+    g.hud?.banner?.(`${cl.name} 制圧！`,cl.loot.label);
+    this.sfx.pickup?.();
+    if(cl.noiseRadius>0)alertNoise(g.zombies,g.pos,cl.noiseRadius);
+   }
+   if(f.encounters.active.length===0&&f.encounters.cooldown<=0){
+    this.spawnNextEncounter();
+   }
+
+   // ステルスステップ（煙幕内は視線完全遮断、石ころ／デコイを誘引目標に）
+   const baseLineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):()=>true;
+   const lineClear=f.inSmoke?()=>false:baseLineClear;
+   const attractTarget=trapRes.attractTarget||gadRes.activeLure;
    const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted},dt,{
-    forceAlert:f.defending,attractTarget:trapRes.attractTarget,lineClear
+    forceAlert:f.defending,attractTarget,lineClear
    });
    f.alertedCount=st.alerted;
    f.stealthTarget=!mounted?findStealthTarget(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking}):null;
 
    // 3Dプロップ同期
-   this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt);
+   this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt,{
+    encounters:f.encounters,gadgets:f.gadgets
+   });
 
    stepField(f,g,dt);if(f.reason){this.end();return;}
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+160;}
@@ -399,4 +474,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=6',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=7',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

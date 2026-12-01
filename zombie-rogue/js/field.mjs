@@ -3,15 +3,23 @@ import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
 import {createArsenal,craftMelee,craftGun} from './arsenal.mjs?v=6';
+import {createEncounterState} from './encounters.mjs?v=7';
+import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
+import {createComboState} from './combos.mjs?v=7';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map){
  return {
   sites:sites(map),
-  stock:{...createSurvival(),parts:0,fuel:0},
+  stock:{...createSurvival(),parts:0,fuel:0,smokes:0},
   arsenal:createArsenal(),
   base:createBase(),
   traps:createTrapState(),
   vehicles:createVehicleState(),
+  encounters:createEncounterState(),
+  gadgets:createGadgetState(),
+  combo:createComboState(),
+  skirmishCount:0,
+  inSmoke:false,
   sneaking:false,
   stealthTarget:null,
   stealthKills:0,
@@ -28,6 +36,7 @@ export function act(f,g,id){
  if(f.reason)return false;
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
+ if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
  if(id.startsWith('trap:')){
   const trapId=id.slice(5);
   const yaw=g.yaw||0;
