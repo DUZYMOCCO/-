@@ -3,7 +3,7 @@ import {Game} from '../../zombie-tps/js/game.js?v=46';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
 import {normalizeSave} from '../../zombie-tps/js/rules.js?v=46';
 import {Sfx} from '../../zombie-tps/js/sfx.js?v=46';
-import {BgmPlayer} from '../../zombie-tps/js/bgm.js?v=46';
+import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
@@ -125,7 +125,7 @@ function createApp(){return Object.assign(Object.create(original),{
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
-  this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
+  this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
    const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
    this.charVisuals=createCharVisuals(THREE);

@@ -1,6 +1,8 @@
-# 境界街 — 現在地（v1.20.0 / キャッシュ v25）
+# 境界街 — 現在地（v1.21.0 / キャッシュ v26）
 
 ## 現在の仕様
+- **ポストアポカリプス向けアンビエントBGM（`ambient_bgm.mjs`, `assets/music/*.m4a`）**：
+  - `track05_ruins` / `track01_solitude` / `track04_oasis` / `track07_wind_wanderer` / `track10_camp_fire` の5曲プレイリストで静かで美しい廃墟の空気を演出。
 - **緑に侵食された美しい廃墟環境（`ART_DIRECTION.md`, `env_overgrown.mjs`, `scenery.mjs`）**：
   - 公式カラーパレット＆モバイル描画予算（`InstancedMesh` 統合・900パーツ以内）を守りつつ、苔・野花・壁面垂れツタ・屋上樹木・廃車・傾いた信号＆ベンチ・水たまり・崩れた高架橋・空中に舞う光の胞子（`Points`）を3Dシーンへ統合済み。
 - **加工・武器強化リズムゲーム（`forge_rhythm.mjs`, `arsenal.mjs`, `index.js`）**：
@@ -25,4 +27,4 @@
 - **キャラクター成長＆7武器種別熟練（`growth.mjs`, 5時間カンスト設計）**／**6段階 Tier 武装進行**／**16種疑似ラグドール撃破モーション**／**材料精製・矢種・パリィ・設計図・クラン抗争（NPC抗争はプレイヤースコア非加算）・動的エンカウンター・横持ち対応**：すべて統合済み。
 
 ## 動作確認手順
-- `node --test zombie-rogue/tests/*.test.mjs`（171件）
+- `node --test zombie-rogue/tests/*.test.mjs`（173件）

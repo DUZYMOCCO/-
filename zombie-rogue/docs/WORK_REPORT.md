@@ -1,5 +1,12 @@
 # 作業報告
 
+## 2026-12-01 — 1.21.0 ポストアポカリプス向けアンビエントBGM（アセット倉庫5曲プレイリスト）へ刷新
+- **やったこと**：
+  - 元のゾンビストライク由来の子供向けシンセBGMを廃止し、アセット倉庫（`kenshi-next/assets/music`）から緑の廃墟に合う落ち着いた5曲（`track05_ruins.m4a` / `track01_solitude.m4a` / `track04_oasis.m4a` / `track07_wind_wanderer.m4a` / `track10_camp_fire.m4a`）を `zombie-rogue/assets/music/` へ導入。
+  - `js/ambient_bgm.mjs`（`AmbientBgmPlayer`）と `tests/ambient_bgm.test.mjs` を新規追加し、`js/index.js` の `BgmPlayer` と完全差し替え。音量0.36・ミュート連動・自動再生ロック復帰・曲終了時の自動次曲送りに対応。
+  - `sw-assets.js` を `v26` / `1.21.0` へ更新（`js/ambient_bgm.mjs` と5曲の `.m4a` をキャッシュ登録）。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **173/173 パス**。
+
 ## 2026-12-01 — 1.20.0 緑に侵食された廃墟環境（`env_overgrown.mjs`）＆崩れた高架・光の胞子を3Dシーンへ統合
 - **やったこと**：
   - DeepSeek 第6弾 `js/env_overgrown.mjs`（`ART_DIRECTION.md` 準拠の7レイヤー環境ジェネレータ：路面の苔＆草むら・野生の花・ビル壁面の垂れツタ・屋上樹木・苔に埋もれた廃車・傾いた信号＆ベンチ・空を映す水たまり＋空中に舞う光の胞子）を `js/scenery.mjs` へ完全統合。
