@@ -8,9 +8,14 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=3';
-import {connectCombat} from './combat.mjs?v=3';
+import {createField,stepField,act,distance} from './field.mjs?v=4';
+import {connectCombat} from './combat.mjs?v=4';
 import {baseCost} from './base.mjs';
+import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
+import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
+import {chainExplosion} from './monsters.mjs?v=4';
+import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=4';
+import {createProps3D} from './props3d.mjs?v=4';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -23,7 +28,7 @@ class FieldSfx extends Sfx {
  }
 }
 const title='ゾンビストライク：境界街';
-const btn=(id,text,disabled=false)=>`<button data-field="${id}" ${disabled?'disabled':''}>${text}</button>`;
+const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`class="${cls}"`:''} ${disabled?'disabled':''}>${text}</button>`;
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
 function markers(game,sites){
@@ -40,64 +45,302 @@ function markers(game,sites){
  game.scene.add(group);return {sync(base){wall.visible=base.wall>0;clinic.visible=base.infirmary>0;wall.scale.y=1+Math.min(4,base.wall)*.2;},dispose(){group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}};
 }
 function createApp(){return Object.assign(Object.create(original),{
- persist(){this.bankDirty=false;},updateTitle(){}, // Session-only: never read/write the original campaign save.
+ persist(){this.bankDirty=false;},updateTitle(){},
  mount(container,back){
-  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
-  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　OPEN WORLD</small><h1>${title}</h1><p>ウェーブなしの開かれた街を歩き回り、物資を集めて青い無線塔の拠点を育てよう。敵は街のあちこちに現れる。</p><p>左指で移動、右指で視点（横持ち推奨）。敵に照準を合わせると自動射撃。製作・建設は手帳から。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
-  // Desktop pointer capture is optional (embedded views and navigation can reject it).
+  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='gear';this.holdAlt={ascend:false,descend:false};
+  this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
+  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　OPEN WORLD</small><h1>${title}</h1><p>スニークで背後からステルスキル、罠で一網打尽、さらにバイク・戦車・戦闘ヘリをクラフトして亜種ゾンビの群れを薙ぎ倒せ。</p><p>横持ち推奨：左移動／右視点。C/Shiftでスニーク、Fでステルスキル、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
   if(lock)this.canvas.requestPointerLock=(...args)=>lock(...args)?.catch(()=>{});
   this.el('.zt-pausescr').innerHTML='<section class="zr-panel zr-book"></section>';
   this.el('.zt-over [data-ui="title"]').outerHTML=btn('hub','工房へ戻る');
   this.el('.zt-retrybtn').outerHTML=btn('retry','再出撃');
-  this.root.insertAdjacentHTML('beforeend','<div class="zr-strip" hidden><b></b><span></span><button data-field="book">手帳</button></div>');
-  this.strip=this.el('.zr-strip');this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
+  this.root.insertAdjacentHTML('beforeend',
+   '<div class="zr-strip" hidden><b></b><span></span><button data-field="book">手帳</button></div>'+
+   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
+  );
+  this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
+  this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
    const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
    this.field=createField(this.game.map);this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
+   this.props3d=createProps3D(this.game.scene,THREE);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
   this.onViewportResize=()=>{this.onResize();clearTimeout(this.oriTimer);this.oriTimer=setTimeout(()=>this.alive&&this.onResize(),180);};
   window.addEventListener('orientationchange',this.onViewportResize);
   window.visualViewport?.addEventListener('resize',this.onViewportResize);
-  this.click=e=>{const b=e.target.closest('[data-field]');if(!b||b.disabled)return;this.sfx.unlock();this.command(b.dataset.field);};this.root.addEventListener('click',this.click);
+  this.click=e=>{const b=e.target.closest('[data-field]');if(!b||b.disabled)return;this.sfx.unlock();this.command(b.dataset.field);};
+  this.root.addEventListener('click',this.click);
+  this.onHoldDown=e=>{const b=e.target.closest('[data-hold]');if(!b)return;e.preventDefault();this.holdAlt[b.dataset.hold]=true;b.classList.add('on');};
+  this.onHoldUp=()=>{this.holdAlt.ascend=false;this.holdAlt.descend=false;for(const b of this.dock.querySelectorAll('[data-hold]'))b.classList.remove('on');};
+  this.dock.addEventListener('pointerdown',this.onHoldDown);
+  window.addEventListener('pointerup',this.onHoldUp);
+  window.addEventListener('pointercancel',this.onHoldUp);
+  this.onKey=e=>{
+   if(!this.game||this.game.state!=='play')return;
+   if(e.code==='KeyC'||(e.code==='ShiftLeft'&&!this.field.vehicles.mountedId)){this.command('sneak');}
+   else if(e.code==='KeyE'){this.command('mount');}
+   else if(e.code==='KeyF'&&this.field.stealthTarget){e.preventDefault();this.command('stealthkill');}
+  };
+  window.addEventListener('keydown',this.onKey);
+  this.lastAmmo=null;
   this.last=performance.now();this.loop=this.loop.bind(this);this.raf=requestAnimationFrame(this.loop);
  },
  command(id){
   if(id==='hub'){this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
   if(id==='book'){this.pause();return;}if(id==='resume'){this.resume();return;}
+  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.book();return;}
+  if(id==='sneak'){
+   if(this.field.vehicles.mountedId)return;
+   this.field.sneaking=!this.field.sneaking;
+   this.field.message=this.field.sneaking?'スニーク中：見つかりにくく、背後からステルスキル可能':'通常移動に戻った';
+   this.refresh();return;
+  }
+  if(id==='stealthkill'){this.doStealthKill();return;}
+  if(id==='mount'){
+   const res=toggleMount(this.field.vehicles,this.game.pos,4.5);
+   if(res.action==='mounted'){
+    this.field.sneaking=false;
+    const def=VEHICLE_DEFS[res.vehicle.vehicleId];
+    this.field.message=`${def.name}に搭乗！ 群れを薙ぎ倒せ！`;
+    this.sfx.swap?.();
+   }else if(res.action==='dismounted'){
+    this.game.pos.y=0;this.game.vy=0;this.game.onGround=true;
+    this.field.message='乗り物から降りた';
+    this.sfx.swap?.();
+   }
+   this.refresh();return;
+  }
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
    this.landmarks.sync(this.field.base);this.game.pushHud(true);
+   if(id.startsWith('trap:')){
+    const t=TRAP_DEFS[id.slice(5)];
+    this.field.message=`${t.name}を仕掛けた！`;
+    this.resume();return;
+   }
+   if(id.startsWith('vehicle:')){
+    const v=VEHICLE_DEFS[id.slice(8)];
+    this.field.message=`${v.name}をクラフトした！ 近づいて「乗る」`;
+    this.resume();return;
+   }
    this.field.message=({raid:'救援信号を送信。青い塔の近くで敵を迎撃！',medkit:'手当てした',wall:'バリケードを増設した',infirmary:'救護所を増設した',filter:'フィルターを交換した',plating:'防具を補強した'})[id];
    if(id==='raid'){this.resume();return;}
-  }else this.field.message='物資が足りないか、今は使えません。';this.book();
+  }else this.field.message='物資が足りないか、今は使えません。';
+  this.book();
+ },
+ doStealthKill(){
+  if(!this.game||this.game.state!=='play'||this.field.vehicles.mountedId)return;
+  const res=tryStealthKill(this.game.zombies,{x:this.game.pos.x,z:this.game.pos.z,sneaking:this.field.sneaking});
+  if(!res)return;
+  const z=res.target;
+  const dx=z.x-this.game.pos.x, dz=z.z-this.game.pos.z;
+  this.game.hitZombie(z,res.damage,true,{x:dx,y:0.2,z:dz},{x:z.x,y:1.2,z:z.z},{quiet:true,knock:1.5});
+  this.field.stealthKills++;
+  this.field.stock.scrap+=res.bonusScrap;
+  this.field.stock.parts=(this.field.stock.parts||0)+res.bonusParts;
+  this.game.hud.kill?.('ステルスキル！',true);
+  this.sfx.thud?.();
+  this.field.message=`ステルスキル成功！ 鉄+${res.bonusScrap} 部品+${res.bonusParts}`;
+  this.refresh();
  },
  restart(){
-  this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map);this.restore?.reset?.();this.landmarks.sync(this.field.base);this.runBank=0;this.input.reset();this.game.startGame();this.bgm.resume();this.last=performance.now();this.refresh();
+  this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map);this.restore?.reset?.();
+  this.landmarks.sync(this.field.base);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
+  this.input.reset();this.game.startGame();this.bgm.resume();this.last=performance.now();this.refresh();
  },
- show(which){original.show.call(this,which);if(this.strip)this.strip.hidden=which!=='play';if(which==='pause')this.book();},
- book(){const f=this.field,b=f.base,s=f.stock,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
-  const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
-  this.el('.zr-book').innerHTML=`<div class="zr-book-head"><small>境界街 ／ 探索手帳　生存 ${fmtTime(f.time)}</small><h2>${home?'無線拠点':'野外装備'}</h2></div><div class="zr-book-cols"><div class="zr-col"><p class="zr-stat">鉄くず ${s.scrap}　布 ${s.cloth}　薬品 ${s.meds}　感染 ${Math.floor(s.infection)}%</p><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)} / ${b.maxHp}　防衛 ${f.held} 回</h3><p>${home?'建設・迎撃は任意。救護所は防衛成功時に回復。':'建設するには青い塔の4m以内に戻ろう。'}</p><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div><div class="zr-book-foot"><p>${f.message}</p><div class="zr-actions">${btn('resume','街に戻る')}${btn('hub','工房へ戻る')}</div></div>`;
+ show(which){
+  original.show.call(this,which);
+  if(this.strip)this.strip.hidden=which!=='play';
+  if(this.dock)this.dock.hidden=which!=='play';
+  if(which==='pause')this.book();
  },
- end(){this.game.state='over';this.input.reset();if(document.pointerLockElement===this.canvas)document.exitPointerLock();this.bgm.stop(false);this.show('over');this.el('.zt-over h2').textContent=this.field.reason||'力尽きた';this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills} ／ 防衛 ${this.field.held} 回`;},
- refresh(){const f=this.field,g=this.game,h=f.sites[0],s=f.stock;
+ book(){
+  const f=this.field,b=f.base,s=f.stock,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
+  const tab=this.bookTab||'gear';
+  const tabs=`<div class="zr-tabs">${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
+  const stat=`<p class="zr-stat">鉄${s.scrap}　布${s.cloth}　薬${s.meds}　部品${s.parts||0}　燃料${s.fuel||0}　感染${Math.floor(s.infection)}%</p>`;
+  let body='';
+  if(tab==='gear'){
+   const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
+  }else if(tab==='traps'){
+   const items=Object.values(TRAP_DEFS).map(t=>{
+    const lack=(s.scrap<t.cost.scrap)||(s.cloth<t.cost.cloth)||((s.parts||0)<t.cost.parts)||f.traps.traps.length>=12;
+    const cost=[t.cost.scrap?`鉄${t.cost.scrap}`:'',t.cost.cloth?`布${t.cost.cloth}`:'',t.cost.parts?`部${t.cost.parts}`:''].filter(Boolean).join(' ');
+    return btn(`trap:${t.id}`,`${t.name} ／ ${cost}`,lack);
+   }).join('');
+   body=`<p>目の前に罠を設置して即座に街へ戻ります（デコイ＋地雷や電撃コンボが強力）。</p><div class="zr-grid">${items}</div>`;
+  }else{
+   const items=Object.values(VEHICLE_DEFS).map(v=>{
+    const lack=(s.scrap<v.cost.scrap)||((s.parts||0)<v.cost.parts)||((s.fuel||0)<v.cost.fuel);
+    return btn(`vehicle:${v.id}`,`${v.name} ／ 鉄${v.cost.scrap} 部${v.cost.parts} 燃${v.cost.fuel}`,lack);
+   }).join('');
+   body=`<p>目の前に乗り物をクラフトします。近づいて「乗る」で搭乗！</p><div class="zr-grid">${items}</div>`;
+  }
+  this.el('.zr-book').innerHTML=`<div class="zr-book-head"><small>境界街 ／ 探索手帳　生存 ${fmtTime(f.time)}</small>${tabs}</div>${stat}${body}<div class="zr-book-foot"><p>${f.message}</p><div class="zr-actions">${btn('resume','街に戻る')}${btn('hub','工房へ戻る')}</div></div>`;
+ },
+ end(){
+  this.game.state='over';this.input.reset();if(document.pointerLockElement===this.canvas)document.exitPointerLock();
+  this.bgm.stop(false);this.show('over');
+  this.el('.zt-over h2').textContent=this.field.reason||'力尽きた';
+  this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills}（ステルス ${this.field.stealthKills}） ／ 防衛 ${this.field.held} 回`;
+ },
+ refresh(){
+  const f=this.field,g=this.game,s=f.stock;
   const active=f.sites.slice(1).filter(p=>!(p.ready>f.time)).sort((a,b)=>distance(g.pos,a)-distance(g.pos,b));const p=active[0];
-  this.strip.children[0].textContent=`${fmtTime(f.time)}　拠点${Math.round(distance(h,g.pos))}m・耐久${Math.ceil(f.base.hp)}　感染${Math.floor(s.infection)}%　鉄${s.scrap} 布${s.cloth} 薬${s.meds}`;
-  this.strip.children[1].textContent=f.defending?`襲撃中　残り${Math.ceil(f.base.remaining)}秒 ／ 塔の近くで迎撃`:`${p?p.name+' '+Math.round(distance(g.pos,p))+'m':'採取地は補給待ち'} ｜ ${f.message}`;
+  const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
+  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.sneaking?'[スニーク] ':'';
+  const alertTag=f.alertedCount?`警戒${f.alertedCount}`:'隠密';
+  this.strip.children[0].textContent=`${vTag}${fmtTime(f.time)} ${alertTag}　鉄${s.scrap} 布${s.cloth} 部${s.parts||0} 燃${s.fuel||0} 感${Math.floor(s.infection)}%`;
+  this.strip.children[1].textContent=f.defending?`襲撃中 残り${Math.ceil(f.base.remaining)}秒`:`${p?p.name+' '+Math.round(distance(g.pos,p))+'m':'補給待ち'} ｜ ${f.message}`;
+  // ドックボタン更新
+  const sneakBtn=this.dock.querySelector('[data-field="sneak"]');
+  sneakBtn.classList.toggle('on',f.sneaking);
+  sneakBtn.hidden=Boolean(mounted);
+  const killBtn=this.dock.querySelector('[data-field="stealthkill"]');
+  killBtn.hidden=!f.stealthTarget||Boolean(mounted);
+  const nearVeh=!mounted&&f.vehicles.vehicles.some(v=>v.hp>0&&distance(v,g.pos)<=4.5);
+  const mountBtn=this.dock.querySelector('[data-field="mount"]');
+  mountBtn.hidden=!mounted&&!nearVeh;
+  mountBtn.textContent=mounted?'降りる':'乗る';
+  const isHeli=Boolean(mounted&&mounted.vehicleId==='heli');
+  this.dock.querySelector('[data-hold="ascend"]').hidden=!isHeli;
+  this.dock.querySelector('[data-hold="descend"]').hidden=!isHeli;
  },
- loop(now){if(!this.alive)return;this.raf=requestAnimationFrame(this.loop);const elapsed=Math.max(0,now-this.last);this.last=now;const g=this.game;if(!g||!this.input||!this.scenery)return;const dt=Math.min(.05,elapsed/1000);
+ applyBlast(origin,radius,damage,knockBase=8){
+  const g=this.game;
+  const hits=chainExplosion(origin,g.zombies,radius,damage);
+  g.fx?.burst?.(g.tmp?.c?.set(origin.x,(origin.y||0)+0.8,origin.z)||{x:origin.x,y:1,z:origin.z},24,{color:0xff7a30,color2:0xffe478,speed:7,up:4,size:0.22,life:0.6,gravity:10});
+  g.hud?.boom?.(0.75);g.sfx?.boom?.(0.75);g.shake=Math.max(g.shake||0,0.45);
+  alertNoise(g.zombies,origin,STEALTH_CFG.explosionNoiseRadius);
+  for(const h of hits){
+   if(!h.zombie.alive)continue;
+   const kn=Math.max(knockBase*0.5,Math.hypot(h.knockbackX,h.knockbackZ));
+   g.hitZombie(h.zombie,h.damage,false,{x:h.knockbackX,y:0.5,z:h.knockbackZ},{x:h.zombie.x,y:1,z:h.zombie.z},{blast:true,knock:kn,launch:{vx:h.knockbackX*1.2,vy:5.5,vz:h.knockbackZ*1.2}});
+  }
+ },
+ loop(now){
+  if(!this.alive)return;this.raf=requestAnimationFrame(this.loop);
+  const elapsed=Math.max(0,now-this.last);this.last=now;const g=this.game;if(!g||!this.input||!this.scenery)return;
+  const dt=Math.min(.05,elapsed/1000);
   if(g.state==='pause'||g.state==='over')return;
-  this.meanFrame+=(Math.min(120,elapsed)-this.meanFrame)*.035;g.update(dt,this.input.read());this.tickGear(dt);
+  this.meanFrame+=(Math.min(120,elapsed)-this.meanFrame)*.035;
+
+  const f=this.field;
+  const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
+  const rawInp=this.input.read();
+  const inp={...rawInp};
+
   if(g.state==='play'){
-   stepField(this.field,g,dt);if(this.field.reason){this.end();return;}g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+180;}
+   if(mounted){
+    // 乗り物搭乗中は徒歩移動・自動射撃を抑え、vehicles.mjs で移動・射撃・轢き潰しを制御
+    inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
+   }else if(f.sneaking){
+    inp.mx*=STEALTH_CFG.sneakSpeedMul;inp.my*=STEALTH_CFG.sneakSpeedMul;
+    if(rawInp.melee && f.stealthTarget){inp.melee=false;this.doStealthKill();}
+   }
+  }
+
+  g.update(dt,inp);
+  this.tickGear(dt);
+
+  if(g.state==='play'){
+   // 銃声検知
+   const curGun=g.guns?.[g.cur];
+   if(curGun){
+    if(this.lastAmmo!=null&&curGun.ammo<this.lastAmmo)alertNoise(g.zombies,g.pos,STEALTH_CFG.gunNoiseRadius);
+    this.lastAmmo=curGun.ammo;
+   }
+
+   // 乗り物ステップ
+   if(mounted){
+    const keys=this.input.keys;
+    const ascend=this.holdAlt.ascend||keys?.has('Space');
+    const descend=this.holdAlt.descend||keys?.has('ShiftLeft')||keys?.has('KeyC');
+    const vRes=stepVehicle(f.vehicles,{
+     mx:rawInp.mx,my:rawInp.my,yaw:g.yaw+Math.PI,fire:rawInp.fire,ascend,descend
+    },dt,g.zombies,g.map.half-2);
+    if(vRes.active){
+     g.pos.set(vRes.pos.x,vRes.pos.y,vRes.pos.z);
+     g.vy=0;g.p.root.visible=false;
+     // カメラを乗り物後方に引き上げる
+     const backDist=mounted.vehicleId==='heli'?8.5:mounted.vehicleId==='tank'?6.5:5.2;
+     const backH=mounted.vehicleId==='heli'?3.6:mounted.vehicleId==='tank'?3.2:2.4;
+     g.camera.position.set(vRes.pos.x+Math.sin(g.yaw)*backDist,vRes.pos.y+backH,vRes.pos.z+Math.cos(g.yaw)*backDist);
+     g.camera.lookAt(vRes.pos.x-Math.sin(g.yaw)*10,vRes.pos.y+1.2,vRes.pos.z-Math.cos(g.yaw)*10);
+     if(Math.abs(vRes.speed)>3)alertNoise(g.zombies,vRes.pos,STEALTH_CFG.vehicleNoiseRadius);
+     for(const rh of vRes.ramHits){
+      if(!rh.zombie.alive)continue;
+      g.hitZombie(rh.zombie,rh.damage,false,{x:rh.knockbackX,y:0.6,z:rh.knockbackZ},{x:rh.zombie.x,y:1,z:rh.zombie.z},{
+       blast:mounted.vehicleId==='tank',knock:Math.hypot(rh.knockbackX,rh.knockbackZ)*1.2,
+       launch:{vx:rh.knockbackX*1.3,vy:5.5,vz:rh.knockbackZ*1.3}
+      });
+      g.sfx?.thud?.();
+     }
+     if(vRes.shot){
+      const s=vRes.shot;
+      const dist=Math.min(s.range,s.kind==='cannon'?18:s.kind==='rocket'?16:14);
+      const tx=s.x+Math.sin(s.yaw)*dist, tz=s.z+Math.cos(s.yaw)*dist;
+      this.applyBlast({x:tx,y:0,z:tz},Math.max(2.2,s.blastRadius),s.damage,s.kind==='cannon'?12:7);
+     }
+    }
+   }else{
+    // スニーク時のしゃがみ姿勢＆低カメラ
+    g.p.root.scale.y=f.sneaking?0.76:1;
+    if(f.sneaking&&g.camera.position.y>0.7)g.camera.position.y-=0.38;
+   }
+
+   // 罠ステップ
+   const trapRes=stepTraps(f.traps,g.zombies,dt);
+   for(const h of trapRes.hits){
+    if(!h.zombie.alive)continue;
+    if(h.stun>0)h.zombie.stagger=Math.max(h.zombie.stagger||0,h.stun);
+    if(h.slow)h.zombie.smokeT=Math.max(h.zombie.smokeT||0,0.2);
+    if(h.damage>0){
+     g.hitZombie(h.zombie,h.damage,false,{x:h.knockbackX||0.1,y:0.4,z:h.knockbackZ||0.1},{x:h.zombie.x,y:0.8,z:h.zombie.z},{
+      blast:h.trapId==='mine',knock:Math.hypot(h.knockbackX||0,h.knockbackZ||0),quiet:h.trapId==='spike'
+     });
+    }
+   }
+   for(const d of trapRes.detonated){
+    g.fx?.burst?.(g.tmp?.c?.set(d.x,0.6,d.z)||{x:d.x,y:0.6,z:d.z},26,{color:0xff5a2a,color2:0xffe46b,speed:7,up:4,size:0.22,life:0.65,gravity:10});
+    g.hud?.boom?.(0.8);g.sfx?.boom?.(0.8);g.shake=Math.max(g.shake||0,0.5);
+    alertNoise(g.zombies,d,STEALTH_CFG.explosionNoiseRadius);
+   }
+
+   // ステルスステップ
+   const lineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):null;
+   const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted},dt,{
+    forceAlert:f.defending,attractTarget:trapRes.attractTarget,lineClear
+   });
+   f.alertedCount=st.alerted;
+   f.stealthTarget=!mounted?findStealthTarget(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking}):null;
+
+   // 3Dプロップ同期
+   this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt);
+
+   stepField(f,g,dt);if(f.reason){this.end();return;}
+   g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+160;}
   }
   this.scenery.update(dt);g.render();
  },
- destroy(){if(!this.alive)return;clearTimeout(this.oriTimer);window.removeEventListener('orientationchange',this.onViewportResize);window.visualViewport?.removeEventListener('resize',this.onViewportResize);this.root.removeEventListener('click',this.click);this.restore?.();this.scenery?.dispose();this.landmarks?.dispose();original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;}
+ destroy(){
+  if(!this.alive)return;
+  clearTimeout(this.oriTimer);
+  window.removeEventListener('orientationchange',this.onViewportResize);
+  window.visualViewport?.removeEventListener('resize',this.onViewportResize);
+  window.removeEventListener('pointerup',this.onHoldUp);
+  window.removeEventListener('pointercancel',this.onHoldUp);
+  window.removeEventListener('keydown',this.onKey);
+  this.dock?.removeEventListener('pointerdown',this.onHoldDown);
+  this.root.removeEventListener('click',this.click);
+  this.restore?.();this.props3d?.dispose();this.scenery?.dispose();this.landmarks?.dispose();
+  original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
+ }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=2',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=4',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

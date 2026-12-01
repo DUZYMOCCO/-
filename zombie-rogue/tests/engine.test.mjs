@@ -52,14 +52,14 @@ test('open-world spawner bypasses waves, seeds & spawns randomly, recycles dista
   assert.equal(g.wave, 0);
   assert.equal(g.interT, 0);
   assert.equal(g.queue.length, 0);
-  assert.equal(g.zombies.length, 8);
-  assert.equal(g.remaining(), 8);
+  assert.equal(g.zombies.length, 10);
+  assert.equal(g.remaining(), 10);
 
   const uniqueSpots = new Set(g.zombies.map((z) => `${z.x},${z.z}`));
   assert.ok(uniqueSpots.size > 1);
 
   for (let i = 0; i < 6; i++) g.updateWaves(1.0);
-  assert.ok(g.zombies.length > 8);
+  assert.ok(g.zombies.length > 10);
   assert.equal(g.wave, 0);
 
   g.zombies[0].x = 40;

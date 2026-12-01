@@ -5,20 +5,29 @@
 .zr-panel h1,.zr-panel h2,.zr-panel h3{line-height:1.2;margin:.3em 0;color:#fff4d6}
 .zr-panel h1{font-size:clamp(20px,4.5vw,38px)}
 .zr-panel p{margin:.45em 0;line-height:1.45;color:#d2e2db}
-.zr button[data-field]{border:1px solid #82a59a;border-radius:5px;background:#28423b;color:#fbfff2;min-height:40px;font:700 13px/1.2 system-ui;padding:6px 12px;margin:2px;cursor:pointer}
+.zr button[data-field],.zr button[data-hold]{border:1px solid #82a59a;border-radius:5px;background:#28423b;color:#fbfff2;min-height:40px;font:700 13px/1.2 system-ui;padding:6px 12px;margin:2px;cursor:pointer}
 .zr button[data-field=start],.zr button[data-field=resume]{background:#f3d18e;color:#202f28}
 .zr button:disabled{opacity:.49}
+.zr-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.zr-tabs button{min-height:32px;padding:4px 10px;font-size:12px}
+.zr-tabs button.sel{background:#f3d18e;color:#202f28;border-color:#fff2c8}
+.zr-stat{font-weight:700;color:#ffe6a8!important;font-size:13px}
 .zr-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .zr-actions button{flex:1 1 140px}
 .zr-grid{display:flex;flex-wrap:wrap;gap:4px}
-.zr-grid button{flex:1 1 125px;margin:0}
+.zr-grid button{flex:1 1 145px;margin:0}
 .zr-book-cols{display:grid;grid-template-columns:1fr;gap:10px}
 .zr-book-foot{margin-top:8px;padding-top:6px;border-top:1px solid rgba(130,165,154,.35)}
 .zr-strip{position:absolute;pointer-events:none;top:calc(max(6px,env(safe-area-inset-top)) + 36px);left:50%;transform:translateX(-50%);width:min(54vw,460px);padding:3px 58px 3px 8px;box-sizing:border-box;background:#102722d9;border-left:3px solid #e8bb71;border-radius:3px;line-height:1.28;color:#fff;font-size:clamp(9px,1.4vw,12px);z-index:3}
 .zr-strip b,.zr-strip span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zr-strip span{color:#f5d18c}
 .zr-strip button[data-field]{position:absolute;right:0;top:0;height:100%;min-height:32px;margin:0;border-radius:0 3px 3px 0;padding:0 10px;pointer-events:auto}
-.zr-strip[hidden]{display:none}
+.zr-strip[hidden],.zr-dock[hidden]{display:none}
+.zr-dock{position:absolute;left:max(8px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 144px);display:flex;flex-direction:column;gap:5px;z-index:4;pointer-events:none}
+.zr-dock button{pointer-events:auto;min-height:36px;padding:4px 10px;margin:0;background:rgba(16,39,34,.82);border:1.5px solid #8ec2b4;border-radius:8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.zr-dock button.on{background:#347a56;border-color:#9dffbe;color:#fff}
+.zr-dock .zr-killbtn{background:#b82d2d;border-color:#ff9a8a;color:#fff;animation:zr-pulse .7s ease-in-out infinite alternate}
+@keyframes zr-pulse{from{transform:scale(1)}to{transform:scale(1.06)}}
 .zr .zt-over .zt-panel{max-height:95%;overflow:auto;width:min(92vw,420px)}
 .zr .zt-title-err{color:#ffbcb2}
 
@@ -27,8 +36,7 @@
  .zr-title{width:min(88vw,680px)}
  .zr-book{width:min(94vw,780px)}
  .zr-book-cols{grid-template-columns:1fr 1fr;gap:12px;align-items:start}
- .zr-book-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px;border-bottom:1px solid rgba(130,165,154,.3);padding-bottom:4px}
- .zr-book-head h2{margin:0;font-size:18px}
+ .zr-book-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;border-bottom:1px solid rgba(130,165,154,.3);padding-bottom:4px}
  .zr-book-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
  .zr-book-foot p{margin:0;flex:1;font-size:12px}
  .zr-book-foot .zr-actions{margin-top:0;flex:0 0 auto}
@@ -44,13 +52,15 @@
 
 /* 高さが狭い横持ちスマホ（iPhone SE / iPhone 17 横など） */
 @media(orientation:landscape) and (max-height:440px){
- .zr-panel{padding:10px 14px;font-size:12px}
- .zr-panel h1{font-size:22px;margin:.15em 0}
- .zr-panel h3{font-size:13px;margin:.2em 0}
- .zr-panel p{margin:.25em 0;line-height:1.35}
- .zr button[data-field]{min-height:34px;font-size:12px;padding:4px 10px}
+ .zr-panel{padding:9px 14px;font-size:12px}
+ .zr-panel h1{font-size:21px;margin:.12em 0}
+ .zr-panel h3{font-size:13px;margin:.18em 0}
+ .zr-panel p{margin:.22em 0;line-height:1.35}
+ .zr button[data-field],.zr button[data-hold]{min-height:33px;font-size:11px;padding:4px 9px}
  .zr-strip{width:min(46vw,400px);font-size:10px;padding:2px 52px 2px 6px}
  .zr-strip button[data-field]{min-height:28px;font-size:11px;padding:0 8px}
+ .zr-dock{top:calc(max(6px,env(safe-area-inset-top)) + 114px);gap:4px}
+ .zr-dock button{min-height:31px;padding:3px 8px;font-size:11px}
  .zr .zt-hpbar{width:84px}
  .zr .zt-radar{width:74px;height:74px;top:calc(max(6px,env(safe-area-inset-top)) + 36px)}
  .zr .zt-fire{width:80px;height:80px;right:calc(max(10px,env(safe-area-inset-right)) + 18px)}
@@ -65,6 +75,7 @@
 /* 縦持ちフォールバック */
 @media(orientation:portrait){
  .zr-strip{top:calc(max(6px,env(safe-area-inset-top)) + 40px);width:min(92vw,420px)}
+ .zr-dock{top:calc(max(6px,env(safe-area-inset-top)) + 184px)}
  .zr .zt-keyhint{display:none}
  .zr .zt-hpbar{width:64px}
  .zr .zt-boticons{display:none}

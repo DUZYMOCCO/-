@@ -1,14 +1,8 @@
 import {hordeCap} from './survival.mjs';
+import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=4';
+import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=4';
 
 const DESPAWN_DIST = 54;
-
-export function pickEnemyKind(rng = Math.random) {
-  const r = rng();
-  if (r < 0.08) return 'brute';
-  if (r < 0.18) return 'spitter';
-  if (r < 0.42) return 'runner';
-  return 'walker';
-}
 
 export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, avoidDist = 0, rng = Math.random) {
   const half = (game.map?.half ?? game.half ?? 44) - 3;
@@ -36,13 +30,53 @@ export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, av
   return game.pickSpawn ? game.pickSpawn() : { x: anchor.x + minDist, z: anchor.z, y: 0 };
 }
 
-// Patch the instance only: completely replace wave logic with simple open-world random spawning.
+function applyVariant(z, variantId) {
+  const def = MONSTER_DEFS[variantId] || MONSTER_DEFS.walker;
+  z.variant = def.id;
+  z.alerted = false;
+  z.aware = 0;
+  z.unseenT = 0;
+  z.hp = Math.max(1, Math.round((z.hp || 40) * def.hpMul));
+  z.maxHp = z.hp;
+  z.speed = (z.speed || 2.4) * def.speedMul;
+  z.scale = (z.scale || 1) * def.scaleMul;
+  z.model?.root?.scale?.setScalar?.(z.scale);
+
+  if (z.model?.meshes) {
+    for (const m of z.model.meshes) {
+      if (!m.userData) continue;
+      if (!m.userData.zrBaseMat) m.userData.zrBaseMat = m.userData.mat || m.material;
+      if (def.id === 'walker' || !m.userData.zrBaseMat?.clone) {
+        m.userData.mat = m.userData.zrBaseMat;
+        m.material = m.userData.zrBaseMat;
+      } else {
+        const tinted = m.userData.zrBaseMat.clone();
+        tinted.color?.setHex?.(def.tint);
+        if (def.emissive && tinted.emissive) tinted.emissive.setHex(def.emissive);
+        m.userData.mat = tinted;
+        m.material = tinted;
+      }
+    }
+  }
+  return z;
+}
+
+export function applyLootToStock(stock, loot) {
+  if (!stock || !loot) return;
+  stock.scrap = (stock.scrap || 0) + (loot.scrap || 0);
+  stock.cloth = (stock.cloth || 0) + (loot.cloth || 0);
+  stock.parts = (stock.parts || 0) + (loot.parts || 0);
+  stock.fuel = (stock.fuel || 0) + (loot.fuel || 0);
+}
+
+// Patch the instance only: open-world random spawning with monster variants, explosions, and stealth hooks.
 export function connectCombat(game, getField, meanFrame, rng = Math.random) {
   const origWaves = game.updateWaves;
   const origDamage = game.damagePlayer;
   const origCap = game.aliveCap;
   const origRemaining = game.remaining;
-  const state = { seeded: false, spawnT: 0.6 };
+  const origHit = game.hitZombie;
+  const state = { seeded: false, spawnT: 0.6, exploding: false };
 
   const countAlive = () => {
     let n = 0;
@@ -50,8 +84,61 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     return n;
   };
 
+  const spawnVariant = (x, z, y = 0, alerted = false) => {
+    const vid = rollMonsterKind(rng);
+    const def = MONSTER_DEFS[vid] || MONSTER_DEFS.walker;
+    const obj = game.spawnZombie(def.baseKind, x, z, 1, y);
+    if (obj) {
+      applyVariant(obj, vid);
+      if (alerted) { obj.alerted = true; obj.aware = 1; }
+    }
+    return obj;
+  };
+
   game.aliveCap = () => hordeCap(1, meanFrame());
   game.remaining = () => countAlive();
+
+  if (origHit) {
+    game.hitZombie = function (z, dmg, head, dir, pos, opt = {}) {
+      if (z && !opt.quiet) z.damagedAlert = true;
+      const killed = origHit.call(this, z, dmg, head, dir, pos, opt);
+      if (killed && z) {
+        const f = getField();
+        const loot = rollLoot(z.variant || z.kind || 'walker', rng);
+        if (loot) {
+          applyLootToStock(f.stock, loot);
+          f.message = loot.label;
+        }
+        // 自爆ボマー撃破時の連鎖爆発！
+        const def = MONSTER_DEFS[z.variant];
+        if (def?.explodeRadius && !state.exploding) {
+          state.exploding = true;
+          try {
+            const hits = chainExplosion(z, this.zombies, def.explodeRadius, def.explodeDamage);
+            this.fx?.burst?.(this.tmp?.c?.set(z.x, (z.y || 0) + 0.9, z.z) || { x: z.x, y: 1, z: z.z }, 28, {
+              color: 0xff6a3a, color2: 0xffe066, speed: 7, up: 4, size: 0.22, life: 0.65, gravity: 10,
+            });
+            this.hud?.boom?.(0.8);
+            this.sfx?.boom?.(0.8);
+            this.shake = Math.max(this.shake || 0, 0.55);
+            alertNoise(this.zombies, z, STEALTH_CFG.explosionNoiseRadius);
+            for (const h of hits) {
+              if (h.zombie === z || !h.zombie.alive) continue;
+              const dVec = { x: h.knockbackX, y: 0.5, z: h.knockbackZ };
+              this.hitZombie(h.zombie, h.damage, false, dVec, { x: h.zombie.x, y: 1, z: h.zombie.z }, {
+                blast: true,
+                knock: Math.hypot(h.knockbackX, h.knockbackZ),
+                launch: { vx: h.knockbackX * 1.1, vy: 5.5, vz: h.knockbackZ * 1.1 },
+              });
+            }
+          } finally {
+            state.exploding = false;
+          }
+        }
+      }
+      return killed;
+    };
+  }
 
   game.updateWaves = function (dt) {
     const f = getField();
@@ -62,7 +149,6 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
 
     const home = f.sites?.[0] || this.pos;
 
-    // Recycle distant non-boss zombies so enemies stay populated around where the player explores.
     if (this.zombies && this.releaseZombie) {
       for (let i = this.zombies.length - 1; i >= 0; i--) {
         const z = this.zombies[i];
@@ -81,10 +167,10 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
 
     if (!state.seeded) {
       state.seeded = true;
-      const initial = Math.min(cap, 8);
+      const initial = Math.min(cap, 10);
       for (let i = 0; i < initial; i++) {
-        const pt = pickRandomSpawn(this, this.pos, 15, 42, home, 9, rng);
-        this.spawnZombie(pickEnemyKind(rng), pt.x, pt.z, 1, pt.y || 0);
+        const pt = pickRandomSpawn(this, this.pos, 14, 42, home, 9, rng);
+        spawnVariant(pt.x, pt.z, pt.y || 0, false);
       }
       state.spawnT = 1.4;
       return;
@@ -100,25 +186,46 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     const minD = f.defending ? 14 : 16;
     const maxD = f.defending ? 28 : 38;
     const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 8, rng);
-    this.spawnZombie(pickEnemyKind(rng), pt.x, pt.z, 1, pt.y || 0);
+    spawnVariant(pt.x, pt.z, pt.y || 0, Boolean(f.defending));
 
     const baseGap = f.defending ? 1.0 : 1.8;
     state.spawnT = baseGap * (0.75 + rng() * 0.5);
   };
 
   game.damagePlayer = function (d, z) {
-    origDamage.call(this, d / (1 + 0.16 * getField().stock.armor), z);
+    const f = getField();
+    // 乗り物搭乗中は機体装甲がダメージを肩代わり（空中ヘリは地上攻撃無効）
+    const vs = f.vehicles;
+    if (vs?.mountedId) {
+      const v = vs.vehicles.find((item) => item.id === vs.mountedId);
+      if (v) {
+        if ((v.y || 0) > 1.2) return;
+        v.hp = Math.max(0, v.hp - d);
+        this.shake = Math.max(this.shake || 0, 0.25);
+        if (v.hp <= 0) {
+          vs.mountedId = null;
+          vs.vehicles = vs.vehicles.filter((item) => item.id !== v.id);
+          f.message = '乗り物が大破した！';
+          this.hud?.boom?.(0.7);
+          this.sfx?.boom?.(0.7);
+        }
+        return;
+      }
+    }
+    origDamage.call(this, d / (1 + 0.16 * f.stock.armor), z);
   };
 
   const reset = () => {
     state.seeded = false;
     state.spawnT = 0.6;
+    state.exploding = false;
   };
   const restore = () => {
     game.aliveCap = origCap;
     game.updateWaves = origWaves;
     game.damagePlayer = origDamage;
     game.remaining = origRemaining;
+    if (origHit) game.hitZombie = origHit;
   };
   restore.reset = reset;
   return restore;
