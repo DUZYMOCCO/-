@@ -11,6 +11,7 @@ import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './mele
 import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createGrowthState} from './growth.mjs?v=12';
 import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=13';
+import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=16';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
@@ -23,6 +24,7 @@ export function createField(map,savedGrowth=null){
   refinery:createRefineryState(),
   meleeArts:createMeleeArtsState(),
   blueprints:createBlueprintState(),
+  shelter:createShelterState(),
   base:createBase(),
   baseBuilt:false,
   traps:createTrapState(),
@@ -71,12 +73,21 @@ export function act(f,g,id){
   const x=g.pos.x-Math.sin(yaw)*3.6, z=g.pos.z-Math.cos(yaw)*3.6;
   return Boolean(craftVehicle(f.vehicles,f.stock,vehId,x,z));
  }
- if(id==='establish_base'){
-  if(f.baseBuilt)return false;
-  if((f.stock.scrap||0)<2||(f.stock.cloth||0)<1)return false;
-  f.stock.scrap-=2;f.stock.cloth-=1;
-  f.sites[0]={id:'home',name:'自分の拠点',x:g.pos.x,z:g.pos.z};
-  f.baseBuilt=true;
+ if(id==='shelter_upgrade'){
+  if(f.shelter.level>0 && distance(f.shelter,g.pos)>5)return false;
+  const res=upgradeShelter(f.shelter,f.stock,g.pos.x,g.pos.z);
+  if(!res)return false;
+  f.sites[0]={id:'home',name:res.name,x:f.shelter.x,z:f.shelter.z};
+  f.baseBuilt=isOfficialBase(f.shelter);
+  if(res.baseHpBonus>0){f.base.maxHp=100+res.baseHpBonus;f.base.hp=Math.min(f.base.maxHp,f.base.hp+res.baseHpBonus);}
+  return true;
+ }
+ if(id==='shelter_rest'){
+  if(f.shelter.level<=0 || distance(f.shelter,g.pos)>4.5)return false;
+  const r=restAtShelter(f.shelter);
+  if(!r.rested)return false;
+  g.hp=Math.min(g.maxHp,g.hp+r.heal);
+  f.stock.infection=Math.max(0,f.stock.infection-r.infectReduce);
   return true;
  }
  if(['wall','infirmary','raid'].includes(id)){
@@ -93,6 +104,7 @@ export function act(f,g,id){
 }
 export function stepField(f,g,dt,rng=Math.random){
  if(f.reason)return; f.time+=dt;
+ stepShelter(f.shelter,dt);
  const resist=f.armor?armorTotals(f.armor).infectResist:0;
  if(tickSurvival(f.stock,dt*(1-resist))){f.reason='感染が限界に達した';return;}
  const kills=Math.max(0,g.kills-f.kills); f.kills=g.kills;

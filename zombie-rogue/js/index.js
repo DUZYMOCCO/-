@@ -8,9 +8,10 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=15';
+import {createField,stepField,act,distance} from './field.mjs?v=16';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
+import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=16';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
@@ -44,27 +45,45 @@ const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`cl
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
 function markers(game,sites){
- const group=new THREE.Group(),homeGrp=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();
- homeGrp.add(wall,clinic);group.add(homeGrp);
- function mesh(parent,geometry,color,x,y,z){const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);parent.add(m);return m;}
+ const group=new THREE.Group(),homeGrp=new THREE.Group(),tent=new THREE.Group(),shack=new THREE.Group(),outpost=new THREE.Group(),fortress=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();
+ homeGrp.add(tent,shack,outpost,fortress,wall,clinic);group.add(homeGrp);
+ function mesh(parent,geometry,color,x,y,z,ry=0){const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);if(ry)m.rotation.y=ry;parent.add(m);return m;}
  for(const [i,s] of sites.entries()){
-  const color=i?0xffb72c:0x26e9eb;
-  const parent=i?group:homeGrp;
-  const lx=i?s.x:0, lz=i?s.z:0;
-  const ring=mesh(parent,new THREE.TorusGeometry(i?1.25:3,.095,5,28),color,lx,.18,lz);ring.rotation.x=Math.PI/2;
-  mesh(parent,new THREE.CylinderGeometry(.06,.12,i?3.3:5.4,5),color,lx,i?1.65:2.7,lz);
-  mesh(parent,new THREE.OctahedronGeometry(i?.5:.85),color,lx,i?3.5:5.8,lz);
+  if(!i)continue;
+  const ring=mesh(group,new THREE.TorusGeometry(1.25,.095,5,28),0xffb72c,s.x,.18,s.z);ring.rotation.x=Math.PI/2;
+  mesh(group,new THREE.CylinderGeometry(.06,.12,3.3,5),0xffb72c,s.x,1.65,s.z);
+  mesh(group,new THREE.OctahedronGeometry(.5),0xffb72c,s.x,3.5,s.z);
  }
+ // Lv.1 野営テント（三角テント＋焚き火）
+ mesh(tent,new THREE.ConeGeometry(1.35,1.55,4),0x6b7c54,0,.78,0,Math.PI/4);
+ mesh(tent,new THREE.CylinderGeometry(.35,.45,.15,6),0x4b3b2c,1.6,.08,1.1);
+ mesh(tent,new THREE.OctahedronGeometry(.22),0xff8a2a,1.6,.32,1.1);
+ // Lv.2 木造の小屋
+ mesh(shack,new THREE.BoxGeometry(2.6,1.9,2.4),0x7c5a3a,0,.95,0);
+ mesh(shack,new THREE.ConeGeometry(2.2,1.1,4),0x4e3b2b,0,2.45,0,Math.PI/4);
+ mesh(shack,new THREE.BoxGeometry(.7,1.2,.08),0x3a281c,0,.6,-1.22);
+ // Lv.3 武装前哨基地（ここから拠点認定：青い無線塔＋リング）
+ const ring=mesh(outpost,new THREE.TorusGeometry(3,.095,5,28),0x26e9eb,0,.18,0);ring.rotation.x=Math.PI/2;
+ mesh(outpost,new THREE.CylinderGeometry(.06,.12,5.4,5),0x26e9eb,0,2.7,0);
+ mesh(outpost,new THREE.OctahedronGeometry(.85),0x26e9eb,0,5.8,0);
+ // Lv.4 要塞ベース（強化装甲壁）
+ for(const side of [-1,1]){mesh(fortress,new THREE.BoxGeometry(3.8,1.3,.32),0x485860,0,.65,side*3.2);mesh(fortress,new THREE.BoxGeometry(.32,1.3,3.8),0x485860,side*3.2,.65,0);}
+ // 防壁・救護所
  for(const side of [-1,1])mesh(wall,new THREE.BoxGeometry(.3,.85,2.3),0x577781,side*2.8,.45,0);
  mesh(clinic,new THREE.BoxGeometry(1.3,.8,.8),0xe3f4e9,2,.4,2);mesh(clinic,new THREE.BoxGeometry(.25,.08,.68),0xdb4b55,2,.84,2);mesh(clinic,new THREE.BoxGeometry(.68,.08,.25),0xdb4b55,2,.85,2);
  homeGrp.visible=false;
  game.scene.add(group);
  return {
-  sync(base,built=false,homePos=null){
-   homeGrp.visible=Boolean(built);
-   if(homePos)homeGrp.position.set(homePos.x,0,homePos.z);
-   wall.visible=Boolean(built)&&base.wall>0;
-   clinic.visible=Boolean(built)&&base.infirmary>0;
+  sync(base,shelter=null){
+   const lv=shelter?.level??0;
+   homeGrp.visible=lv>0;
+   if(lv>0&&shelter.x!=null)homeGrp.position.set(shelter.x,0,shelter.z);
+   tent.visible=lv===1;
+   shack.visible=lv>=2;
+   outpost.visible=lv>=3;
+   fortress.visible=lv>=4;
+   wall.visible=lv>=3&&base.wall>0;
+   clinic.visible=lv>=3&&base.infirmary>0;
    wall.scale.y=1+Math.min(4,base.wall)*.2;
   },
   dispose(){group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
@@ -91,7 +110,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
    this.charVisuals=createCharVisuals(THREE);
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
-   this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.baseBuilt,this.field.sites[0]);
+   this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
    this.props3d=createProps3D(this.game.scene,THREE);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
@@ -178,8 +197,13 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
-   this.landmarks.sync(this.field.base,this.field.baseBuilt,this.field.sites[0]);this.syncArsenal();this.syncArmor();this.game.pushHud(true);
-   if(id==='establish_base'){this.field.message='この場所に自分の拠点を築いた！ ここから建築・防衛ができる。';this.book();return;}
+   this.landmarks.sync(this.field.base,this.field.shelter);this.syncArsenal();this.syncArmor();this.game.pushHud(true);
+   if(id==='shelter_upgrade'){
+    const sd=currentShelterDef(this.field.shelter);
+    this.field.message=sd.isBase?`「${sd.name}」が完成！ ここから正式な拠点として防衛・増設が可能！`:`「${sd.name}」を建てた（キャンプレベル・休憩回復可）`;
+    this.book();return;
+   }
+   if(id==='shelter_rest'){this.field.message='キャンプで休んで体力と感染を回復した！';this.book();return;}
    if(id.startsWith('tech:')){this.field.message=`${TECH_RECIPES[id.slice(5)].name}が完了！ 新たな生産ルートが解放された！`;this.book();return;}
    if(id.startsWith('armor:')){const ar=ARMOR_DEFS[id.slice(6)];this.field.message=`防具「${ar.name}」を装備した！`;this.book();return;}
    if(id.startsWith('unequip:')){this.field.message='防具を外した';this.book();return;}
@@ -287,7 +311,7 @@ function createApp(){return Object.assign(Object.create(original),{
  restart(){
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
-  this.landmarks.sync(this.field.base,this.field.baseBuilt,this.field.sites[0]);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
+  this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
   this.input.reset();this.game.startGame();
   // 原作の自動配置ロボ・仲間・パワードスーツ・戦車を完全撤去（完全な孤独スタート＆勝手なスコア加算を防止）
   this.game.endRobot?.();this.game.endArmy?.();this.game.endGuests?.();this.game.endSuit?.();this.game.endTank?.();
@@ -367,10 +391,14 @@ function createApp(){return Object.assign(Object.create(original),{
    const bps=f.blueprints.owned.length?f.blueprints.owned.map(id=>BLUEPRINT_DEFS[id]?.name||id).join('・'):'未発見（探索・キャンプ制圧・強盗撃破で発見）';
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>材料精製（段階：${productionStage(f.refinery)}）</h3><div class="zr-grid">${refs}</div><p>設計図：${bps}</p></div><div class="zr-col"><h3>弓矢種＆武器手入れ</h3><div class="zr-grid">${arrows}${btn('sharpen',`武器を研ぐ (耐久${Math.ceil(ma.durability)}%) ／ 鉄1`,s.scrap<1)}</div></div></div>`;
   }else if(tab==='gear'){
-   const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!f.baseBuilt||!can||c.scrap>s.scrap||c.cloth>s.cloth);};
-   const baseHtml=f.baseBuilt
-    ? `<h3>自分の拠点 耐久${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div>`
-    : `<h3>拠点（根無し草・未建築）</h3><p>まだ拠点はありません。好きな場所へ移動して拠点を築けます。</p><div class="zr-grid">${btn('establish_base','この場所に拠点を築く ／ 鉄2 布1',s.scrap<2||s.cloth<1)}</div>`;
+   const sh=f.shelter, sd=currentShelterDef(sh), nx=nextShelterDef(sh), nearSh=sh.level===0||distance(sh,this.game.pos)<=5;
+   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
+   const upgBtn=nx?btn('shelter_upgrade',`${sh.level===0?'ここに':''}${nx.name}を建築${nx.isBase&&!sd.isBase?'(拠点化)':''} ／ ${costStr(nx.cost)}`,!nearSh||!canUpgradeShelter(sh,s)):'';
+   const restBtn=sh.level>0?btn('shelter_rest',sh.restCd>0?`休憩 (あと${Math.ceil(sh.restCd)}秒)`:`休む HP+${sd.restHeal}`,!nearSh||sh.restCd>0):'';
+   const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!isOfficialBase(sh)||!can||c.scrap>s.scrap||c.cloth>s.cloth);};
+   const baseHtml=isOfficialBase(sh)
+    ? `<h3>拠点：${sd.name}（耐久${Math.ceil(b.hp)}/${b.maxHp}・防衛${f.held}回）</h3><div class="zr-grid">${restBtn}${upgBtn}${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div>`
+    : `<h3>建築：${sd.name}${sh.level>0?'（キャンプ・拠点扱いなし）':'（拠点なし）'}</h3><p>${sh.level===0?'好きな場所にテントを張れます。前哨基地(Lv.3)から拠点扱い。':nearSh?'ここで休憩・増築できます。前哨基地(Lv.3)から拠点扱い。':'増築・休憩はキャンプの5m以内で。'}</p><div class="zr-grid">${restBtn}${upgBtn}</div>`;
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col">${baseHtml}</div></div>`;
   }else if(tab==='traps'){
    const items=Object.values(TRAP_DEFS).map(t=>{
