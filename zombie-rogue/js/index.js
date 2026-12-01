@@ -8,11 +8,12 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=18';
+import {createField,stepField,act,distance} from './field.mjs?v=21';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
+import {stepChatter} from './chatter.mjs?v=21';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
@@ -116,9 +117,11 @@ function createApp(){return Object.assign(Object.create(original),{
   this.el('.zt-over [data-ui="title"]').outerHTML=btn('hub','工房へ戻る');
   this.el('.zt-retrybtn').outerHTML=btn('retry','再出撃');
   this.root.insertAdjacentHTML('beforeend',
+   '<div class="zr-bubbles"><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div></div>'+
    '<div class="zr-strip" hidden><b></b><span></span><button data-field="book">手帳</button></div>'+
    '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
+  this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
@@ -346,6 +349,7 @@ function createApp(){return Object.assign(Object.create(original),{
   original.show.call(this,which);
   if(this.strip)this.strip.hidden=which!=='play';
   if(this.dock)this.dock.hidden=which!=='play';
+  if(which!=='play'&&this.bubbleEls)for(const el of this.bubbleEls)el.hidden=true;
   if(which==='pause')this.book();
  },
  book(){
@@ -698,10 +702,12 @@ function createApp(){return Object.assign(Object.create(original),{
    f.inSmoke=gadRes.inSmoke;
 
    // クラン派閥＆人間vsゾンビの鉢合わせ喧嘩
+   for(const z of g.zombies)if(z.inSkirmish)z.inSkirmish=false;
    const fightRes=stepFactionFights(g.zombies,dt);
    f.skirmishCount=fightRes.skirmishCount;
    for(const eng of fightRes.engagements){
     const a=eng.attacker;
+    a.inSkirmish=true;
     a.yaw=Math.atan2(-eng.dx,-eng.dz);
     if(eng.dist>2.2){
      const sp=(a.speed||2.2)*0.55*dt;
@@ -755,6 +761,25 @@ function createApp(){return Object.assign(Object.create(original),{
     }
    }
 
+   // 人間敵のどうでもいいジョーク吹き出し更新＆頭上投影
+   const bubbles=stepChatter(f.chatter,g.zombies,g.pos,dt);
+   if(this.bubbleEls&&g.camera){
+    const w=this.root.clientWidth||window.innerWidth, h=this.root.clientHeight||window.innerHeight;
+    for(let i=0;i<this.bubbleEls.length;i++){
+     const el=this.bubbleEls[i], b=bubbles[i];
+     if(!b||!b.zombie||!b.zombie.alive){el.hidden=true;continue;}
+     this.bubbleVec.set(b.zombie.x,(b.zombie.y||0)+2.35,b.zombie.z).project(g.camera);
+     if(this.bubbleVec.z<-1||this.bubbleVec.z>1||Math.abs(this.bubbleVec.x)>1.05||Math.abs(this.bubbleVec.y)>1.05){
+      el.hidden=true;continue;
+     }
+     const sx=(this.bubbleVec.x*0.5+0.5)*w, sy=(-this.bubbleVec.y*0.5+0.5)*h;
+     el.hidden=false;
+     if(el.textContent!==b.text)el.textContent=b.text;
+     el.style.transform=`translate(${Math.round(sx)}px,${Math.round(sy)}px) translate(-50%,-100%)`;
+     el.style.opacity=b.ttl<0.5?String(Math.max(0,b.ttl/0.5).toFixed(2)):'1';
+    }
+   }
+
    // 3Dプロップ同期
    this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt,{
     encounters:f.encounters,gadgets:f.gadgets,structures:f.structures
@@ -787,4 +812,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=20',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=21',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

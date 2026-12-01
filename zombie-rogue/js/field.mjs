@@ -13,6 +13,7 @@ import {createGrowthState} from './growth.mjs?v=12';
 import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=13';
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=18';
+import {createChatterState} from './chatter.mjs?v=21';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
@@ -27,6 +28,7 @@ export function createField(map,savedGrowth=null){
   blueprints:createBlueprintState(),
   shelter:createShelterState(),
   structures:createStructureState(),
+  chatter:createChatterState(),
   mealSpeedMul:1,
   nearWarmth:false,
   base:createBase(),
