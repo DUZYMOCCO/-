@@ -24,6 +24,7 @@ export function createField(map,savedGrowth=null){
   meleeArts:createMeleeArtsState(),
   blueprints:createBlueprintState(),
   base:createBase(),
+  baseBuilt:false,
   traps:createTrapState(),
   vehicles:createVehicleState(),
   encounters:createEncounterState(),
@@ -70,10 +71,20 @@ export function act(f,g,id){
   const x=g.pos.x-Math.sin(yaw)*3.6, z=g.pos.z-Math.cos(yaw)*3.6;
   return Boolean(craftVehicle(f.vehicles,f.stock,vehId,x,z));
  }
+ if(id==='establish_base'){
+  if(f.baseBuilt)return false;
+  if((f.stock.scrap||0)<2||(f.stock.cloth||0)<1)return false;
+  f.stock.scrap-=2;f.stock.cloth-=1;
+  f.sites[0]={id:'home',name:'自分の拠点',x:g.pos.x,z:g.pos.z};
+  f.baseBuilt=true;
+  return true;
+ }
  if(['wall','infirmary','raid'].includes(id)){
   if(distance(f.sites[0],g.pos)>4 || f.defending)return false;
   if(id==='raid'){beginDefense(f.base,f.held+1);f.defending=true;return true;}
-  return buildBase(f.base,f.stock,id);
+  const ok=buildBase(f.base,f.stock,id);
+  if(ok)f.baseBuilt=true;
+  return ok;
  }
  if(id==='medkit' && g.hp>=g.maxHp)return false;
  if(!craft(f.stock,id))return false;

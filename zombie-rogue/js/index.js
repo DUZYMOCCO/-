@@ -8,8 +8,8 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=13';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=13';
+import {createField,stepField,act,distance} from './field.mjs?v=15';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
@@ -44,17 +44,31 @@ const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`cl
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
 function markers(game,sites){
- const group=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();group.add(wall,clinic);
+ const group=new THREE.Group(),homeGrp=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();
+ homeGrp.add(wall,clinic);group.add(homeGrp);
  function mesh(parent,geometry,color,x,y,z){const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);parent.add(m);return m;}
  for(const [i,s] of sites.entries()){
   const color=i?0xffb72c:0x26e9eb;
-  const ring=mesh(group,new THREE.TorusGeometry(i?1.25:3,.095,5,28),color,s.x,.18,s.z);ring.rotation.x=Math.PI/2;
-  mesh(group,new THREE.CylinderGeometry(.06,.12,i?3.3:5.4,5),color,s.x,i?1.65:2.7,s.z);
-  mesh(group,new THREE.OctahedronGeometry(i?.5:.85),color,s.x,i?3.5:5.8,s.z);
+  const parent=i?group:homeGrp;
+  const lx=i?s.x:0, lz=i?s.z:0;
+  const ring=mesh(parent,new THREE.TorusGeometry(i?1.25:3,.095,5,28),color,lx,.18,lz);ring.rotation.x=Math.PI/2;
+  mesh(parent,new THREE.CylinderGeometry(.06,.12,i?3.3:5.4,5),color,lx,i?1.65:2.7,lz);
+  mesh(parent,new THREE.OctahedronGeometry(i?.5:.85),color,lx,i?3.5:5.8,lz);
  }
- const h=sites[0];for(const side of [-1,1])mesh(wall,new THREE.BoxGeometry(.3,.85,2.3),0x577781,h.x+side*2.8,.45,h.z);
- mesh(clinic,new THREE.BoxGeometry(1.3,.8,.8),0xe3f4e9,h.x+2,.4,h.z+2);mesh(clinic,new THREE.BoxGeometry(.25,.08,.68),0xdb4b55,h.x+2,.84,h.z+2);mesh(clinic,new THREE.BoxGeometry(.68,.08,.25),0xdb4b55,h.x+2,.85,h.z+2);
- game.scene.add(group);return {sync(base){wall.visible=base.wall>0;clinic.visible=base.infirmary>0;wall.scale.y=1+Math.min(4,base.wall)*.2;},dispose(){group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}};
+ for(const side of [-1,1])mesh(wall,new THREE.BoxGeometry(.3,.85,2.3),0x577781,side*2.8,.45,0);
+ mesh(clinic,new THREE.BoxGeometry(1.3,.8,.8),0xe3f4e9,2,.4,2);mesh(clinic,new THREE.BoxGeometry(.25,.08,.68),0xdb4b55,2,.84,2);mesh(clinic,new THREE.BoxGeometry(.68,.08,.25),0xdb4b55,2,.85,2);
+ homeGrp.visible=false;
+ game.scene.add(group);
+ return {
+  sync(base,built=false,homePos=null){
+   homeGrp.visible=Boolean(built);
+   if(homePos)homeGrp.position.set(homePos.x,0,homePos.z);
+   wall.visible=Boolean(built)&&base.wall>0;
+   clinic.visible=Boolean(built)&&base.infirmary>0;
+   wall.scale.y=1+Math.min(4,base.wall)*.2;
+  },
+  dispose(){group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
+ };
 }
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},
@@ -77,7 +91,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
    this.charVisuals=createCharVisuals(THREE);
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
-   this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base);
+   this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.baseBuilt,this.field.sites[0]);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
    this.props3d=createProps3D(this.game.scene,THREE);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
@@ -164,7 +178,8 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
-   this.landmarks.sync(this.field.base);this.syncArsenal();this.syncArmor();this.game.pushHud(true);
+   this.landmarks.sync(this.field.base,this.field.baseBuilt,this.field.sites[0]);this.syncArsenal();this.syncArmor();this.game.pushHud(true);
+   if(id==='establish_base'){this.field.message='この場所に自分の拠点を築いた！ ここから建築・防衛ができる。';this.book();return;}
    if(id.startsWith('tech:')){this.field.message=`${TECH_RECIPES[id.slice(5)].name}が完了！ 新たな生産ルートが解放された！`;this.book();return;}
    if(id.startsWith('armor:')){const ar=ARMOR_DEFS[id.slice(6)];this.field.message=`防具「${ar.name}」を装備した！`;this.book();return;}
    if(id.startsWith('unequip:')){this.field.message='防具を外した';this.book();return;}
@@ -272,8 +287,10 @@ function createApp(){return Object.assign(Object.create(original),{
  restart(){
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
-  this.landmarks.sync(this.field.base);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
+  this.landmarks.sync(this.field.base,this.field.baseBuilt,this.field.sites[0]);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
   this.input.reset();this.game.startGame();
+  // 原作の自動配置ロボ・仲間・パワードスーツ・戦車を完全撤去（完全な孤独スタート＆勝手なスコア加算を防止）
+  this.game.endRobot?.();this.game.endArmy?.();this.game.endGuests?.();this.game.endSuit?.();this.game.endTank?.();
   this.syncArmor();this.game.hp=this.game.maxHp;
   this.syncArsenal();this.spawnNextEncounter();
   this.bgm.resume();this.last=performance.now();this.refresh();
@@ -350,8 +367,11 @@ function createApp(){return Object.assign(Object.create(original),{
    const bps=f.blueprints.owned.length?f.blueprints.owned.map(id=>BLUEPRINT_DEFS[id]?.name||id).join('・'):'未発見（探索・キャンプ制圧・強盗撃破で発見）';
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>材料精製（段階：${productionStage(f.refinery)}）</h3><div class="zr-grid">${refs}</div><p>設計図：${bps}</p></div><div class="zr-col"><h3>弓矢種＆武器手入れ</h3><div class="zr-grid">${arrows}${btn('sharpen',`武器を研ぐ (耐久${Math.ceil(ma.durability)}%) ／ 鉄1`,s.scrap<1)}</div></div></div>`;
   }else if(tab==='gear'){
-   const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
+   const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!f.baseBuilt||!can||c.scrap>s.scrap||c.cloth>s.cloth);};
+   const baseHtml=f.baseBuilt
+    ? `<h3>自分の拠点 耐久${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div>`
+    : `<h3>拠点（根無し草・未建築）</h3><p>まだ拠点はありません。好きな場所へ移動して拠点を築けます。</p><div class="zr-grid">${btn('establish_base','この場所に拠点を築く ／ 鉄2 布1',s.scrap<2||s.cloth<1)}</div>`;
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col">${baseHtml}</div></div>`;
   }else if(tab==='traps'){
    const items=Object.values(TRAP_DEFS).map(t=>{
     const techOk=canCraftTrap(a,t.id);

@@ -241,8 +241,18 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
           scaledDmg = dmg * gb.weaponDmgMul;
         }
       }
+      const prevScore = this.score;
+      const prevKills = this.kills;
+      const prevHeads = this.heads;
       if (z && !opt.quiet && !opt.factionFight) z.damagedAlert = true;
       const killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
+      // NPC同士のクラン抗争による撃破はプレイヤーのスコア・撃破数に入れない
+      if (opt.factionFight) {
+        this.score = prevScore;
+        this.kills = prevKills;
+        this.heads = prevHeads;
+        this.pushHud?.(true);
+      }
       // 行動に応じた成長XP付与（殴る→筋力＋近接熟練、撃つ→武器種熟練、暗殺→隠密）
       if (z && !opt.factionFight && f?.growth) {
         const notify = (r) => {
