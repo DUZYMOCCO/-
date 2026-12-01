@@ -6,6 +6,8 @@ import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=11';
+import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=12';
+import {activeRangedDef} from './arsenal.mjs?v=9';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 
 const DESPAWN_DIST = 54;
@@ -214,8 +216,46 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
 
   if (origHit) {
     game.hitZombie = function (z, dmg, head, dir, pos, opt = {}) {
+      const f = getField();
+      let scaledDmg = dmg;
+      let mKey = null;
+      const isMeleeHit = Boolean(opt.melee || opt.cause === 'stealth');
+      if (z && !opt.factionFight && f?.growth) {
+        if (isMeleeHit) {
+          mKey = weaponMasteryKey(f.arsenal?.melee || 'stick', true);
+          const gb = growthBonuses(f.growth, mKey);
+          const sharp = (f.meleeArts?.sharpT || 0) > 0 ? 1.3 : 1;
+          scaledDmg = dmg * gb.meleeDmgMul * gb.weaponDmgMul * sharp;
+        } else {
+          const wId = (opt.cause === 'vehicle' || opt.cause === 'blast' || opt.cause === 'trap')
+            ? opt.cause
+            : (activeRangedDef(f.arsenal)?.id || this.cur || 'pistol');
+          mKey = weaponMasteryKey(wId, false);
+          const gb = growthBonuses(f.growth, mKey);
+          scaledDmg = dmg * gb.weaponDmgMul;
+        }
+      }
       if (z && !opt.quiet && !opt.factionFight) z.damagedAlert = true;
-      const killed = origHit.call(this, z, dmg, head, dir, pos, opt);
+      const killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
+      // 行動に応じた成長XP付与（殴る→筋力＋近接熟練、撃つ→武器種熟練、暗殺→隠密）
+      if (z && !opt.factionFight && f?.growth) {
+        const notify = (r) => {
+          if (r.leveledUp) {
+            f.growthDirty = true;
+            this.hud?.kill?.(`${r.label}！`, true);
+          }
+        };
+        if (isMeleeHit) {
+          notify(gainXp(f.growth, 'stats', 'str', killed ? 26 : 12));
+          if (mKey) notify(gainXp(f.growth, 'masteries', mKey, killed ? 28 : 14));
+        } else if (mKey) {
+          notify(gainXp(f.growth, 'masteries', mKey, killed ? 24 : 10));
+        }
+        if (opt.cause === 'stealth' && killed) {
+          notify(gainXp(f.growth, 'stats', 'stealth', 42));
+        }
+        f.growthDirty = true;
+      }
       if (killed && z) {
         // 16種類の多彩な倒れ方＆疑似ラグドール物理を起動
         if (z.model && origUpdateFly) {
@@ -237,31 +277,31 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
           }, rng);
           z.fly = { zrRagdoll: true };
         }
-        const f = getField();
+        const f2 = getField();
         // 派閥同士の喧嘩死ではプレイヤーコンボは増やさず、ドロップだけ静かに落とす
         if (!opt.factionFight) {
           const loot = z.faction === 'human'
             ? rollHumanLoot(z.variant, rng)
             : rollLoot(z.variant || z.kind || 'walker', rng);
           if (loot) {
-            applyLootToStock(f.stock, loot);
-            f.message = loot.label;
+            applyLootToStock(f2.stock, loot);
+            f2.message = loot.label;
           }
           // 強敵（武装強盗・ジャガーノート）撃破時は設計図ドロップ抽選
-          if (f.blueprints && (z.variant === 'robber' || z.variant === 'juggernaut')) {
-            const bp = rollBlueprintDrop(f.blueprints, 'boss', rng);
+          if (f2.blueprints && (z.variant === 'robber' || z.variant === 'juggernaut')) {
+            const bp = rollBlueprintDrop(f2.blueprints, 'boss', rng);
             if (bp.duplicate) {
-              f.stock.parts = (f.stock.parts || 0) + bp.bonusParts;
-              f.stock.scrap = (f.stock.scrap || 0) + bp.bonusScrap;
+              f2.stock.parts = (f2.stock.parts || 0) + bp.bonusParts;
+              f2.stock.scrap = (f2.stock.scrap || 0) + bp.bonusScrap;
             }
             if (bp.blueprint) {
-              f.message = bp.label;
+              f2.message = bp.label;
               this.hud?.banner?.('設計図を発見！', bp.blueprint.name);
             }
           }
-          if (f.combo) {
+          if (f2.combo) {
             const cause = opt.cause || (opt.blast ? 'blast' : 'gun');
-            const cRes = registerKill(f.combo, cause, 1);
+            const cRes = registerKill(f2.combo, cause, 1);
             if (cRes.banner) this.hud?.banner?.(cRes.banner, `${cRes.count} COMBO ×${cRes.scoreMul.toFixed(2)}`);
           }
         }
@@ -373,6 +413,16 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
       const pr = resolveParry(f.meleeArts, d);
       if (pr.parried) {
         if (z) z.stagger = Math.max(z.stagger || 0, pr.stun);
+        if (f.growth) {
+          const r = gainXp(f.growth, 'stats', 'tough', 24);
+          f.growthDirty = true;
+          if (r.leveledUp) {
+            const addHp = (r.newLv - r.oldLv) * 3;
+            this.maxHp = 100 + growthBonuses(f.growth).maxHpBonus;
+            this.hp = Math.min(this.maxHp, this.hp + addHp);
+            this.hud?.kill?.(`${r.label}！`, true);
+          }
+        }
         f.message = 'パリィ成功！ 反撃のチャンス！';
         this.hud?.kill?.('パリィ！', true);
         this.sfx?.clink?.(0.9);
@@ -380,7 +430,20 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
         return;
       }
     }
-    origDamage.call(this, d / (1 + 0.16 * f.stock.armor), z);
+    // 殴られるほど頑丈さ（防御＆最大HP）が伸びる！
+    let defMul = 1;
+    if (f.growth) {
+      defMul = growthBonuses(f.growth).defMul;
+      const r = gainXp(f.growth, 'stats', 'tough', Math.max(12, Math.round(d * 1.4)));
+      f.growthDirty = true;
+      if (r.leveledUp) {
+        const addHp = (r.newLv - r.oldLv) * 3;
+        this.maxHp = 100 + growthBonuses(f.growth).maxHpBonus;
+        this.hp = Math.min(this.maxHp, this.hp + addHp);
+        this.hud?.kill?.(`${r.label}！`, true);
+      }
+    }
+    origDamage.call(this, (d * defMul) / (1 + 0.16 * f.stock.armor), z);
   };
 
   const reset = () => {

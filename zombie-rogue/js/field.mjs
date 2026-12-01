@@ -9,12 +9,15 @@ import {createComboState} from './combos.mjs?v=7';
 import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
 import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
 import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
+import {createGrowthState} from './growth.mjs?v=12';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-export function createField(map){
+export function createField(map,savedGrowth=null){
  return {
   sites:sites(map),
   stock:{...createSurvival(),parts:0,fuel:0,smokes:0,gunpowder:0,steel:0,spring:0,explosive:0},
   arsenal:createArsenal(),
+  growth:createGrowthState(savedGrowth),
+  growthDirty:false,
   refinery:createRefineryState(),
   meleeArts:createMeleeArtsState(),
   blueprints:createBlueprintState(),

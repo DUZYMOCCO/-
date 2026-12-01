@@ -8,13 +8,14 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=10';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=11';
+import {createField,stepField,act,distance} from './field.mjs?v=12';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=12';
 import {baseCost} from './base.mjs';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
 import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
+import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,serializeGrowth,createGrowthState} from './growth.mjs?v=12';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
@@ -36,6 +37,7 @@ class FieldSfx extends Sfx {
  }
 }
 const title='ゾンビストライク：境界街';
+const GROWTH_KEY='zombie_rogue_growth_v1';
 const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`class="${cls}"`:''} ${disabled?'disabled':''}>${text}</button>`;
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
@@ -71,7 +73,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
    const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
-   this.field=createField(this.game.map);this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame);
+   this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
    this.props3d=createProps3D(this.game.scene,THREE);
@@ -101,8 +103,13 @@ function createApp(){return Object.assign(Object.create(original),{
   this.last=performance.now();this.loop=this.loop.bind(this);this.raf=requestAnimationFrame(this.loop);
  },
  command(id){
-  if(id==='hub'){this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
+  if(id==='hub'){this.saveGrowth();this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
   if(id==='book'){this.pause();return;}if(id==='resume'){this.resume();return;}
+  if(id==='reset_growth'){
+   this.field.growth=createGrowthState();this.field.growthDirty=true;this.saveGrowth();
+   this.game.maxHp=100;this.game.hp=Math.min(this.game.hp,100);this.game.pushHud(true);
+   this.field.message='成長データを初期化した';this.book();return;
+  }
   if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.book();return;}
   if(id==='sneak'){
    if(this.field.vehicles.mountedId)return;
@@ -227,10 +234,19 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   f.message=`新イベント：${enc.name}（${Math.round(distance(g.pos,enc))}m）`;
  },
+ saveGrowth(){
+  if(!this.field?.growth)return;
+  storage.set(GROWTH_KEY,serializeGrowth(this.field.growth));
+  this.field.growthDirty=false;
+ },
  restart(){
-  this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map);this.restore?.reset?.();
+  this.saveGrowth();
+  this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
   this.landmarks.sync(this.field.base);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
-  this.input.reset();this.game.startGame();this.syncArsenal();this.spawnNextEncounter();
+  this.input.reset();this.game.startGame();
+  const bonusHp=growthBonuses(this.field.growth).maxHpBonus;
+  this.game.maxHp=100+bonusHp;this.game.hp=this.game.maxHp;
+  this.syncArsenal();this.spawnNextEncounter();
   this.bgm.resume();this.last=performance.now();this.refresh();
  },
  show(which){
@@ -243,7 +259,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const tab=this.bookTab||'weapons';
   const bpProg=blueprintProgress(f.blueprints);
-  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
+  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:growth',`成長 (筋${f.growth.stats.str.lv}/頑${f.growth.stats.tough.lv})`,false,tab==='growth'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
   const stat=`<p class="zr-stat">鉄${s.scrap} 布${s.cloth} 薬${s.meds} 部${s.parts||0} 燃${s.fuel||0} ｜ 火薬${s.gunpowder||0} 鋼${s.steel||0} ばね${s.spring||0} 爆薬${s.explosive||0} ｜ 設計図${bpProg.ownedCount}/${bpProg.totalCount}</p>`;
   let body='';
   if(tab==='weapons'){
@@ -270,6 +286,12 @@ function createApp(){return Object.assign(Object.create(original),{
     return btn(`gun:${gn.id}`,`T${gn.tier} ${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
    }).join('');
    body=`<div class="zr-grid" style="margin-bottom:6px">${techs}</div><div class="zr-book-cols"><div class="zr-col"><h3>物理近接（現在：T${currentTier(a)} / ${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>弓・パイプ銃〜重火器</h3><div class="zr-grid">${guns}</div></div></div>`;
+  }else if(tab==='growth'){
+   const gr=f.growth, gb=growthBonuses(gr);
+   const row=(name,node)=>`<p><b>${name}</b> Lv.${node.lv}（${rankOf(node.lv)}） ${Math.floor(levelProgress(node)*100)}%</p>`;
+   const stHtml=Object.values(STAT_DEFS).map(d=>row(d.name,gr.stats[d.id])).join('');
+   const maHtml=Object.values(MASTERY_DEFS).map(d=>row(d.name,gr.masteries[d.id])).join('');
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>基礎能力（最大HP ${100+gb.maxHpBonus}／被ダメ ${Math.round(gb.defMul*100)}%）</h3>${stHtml}${btn('reset_growth','成長を初期化')}</div><div class="zr-col"><h3>武器種別熟練（最高Lv.100 伝説）</h3>${maHtml}</div></div>`;
   }else if(tab==='refine'){
    const costStr=c=>Object.entries(c||{}).filter(([,v])=>v>0).map(([k,v])=>({scrap:'鉄',cloth:'布',parts:'部',fuel:'燃',gunpowder:'火薬'}[k]||k)+v).join(' ');
    const refs=Object.values(MATERIAL_RECIPES).map(r=>btn(`refine:${r.id}`,`${r.name}+${r.yield} ／ ${costStr(r.cost)}`,!canRefine(s,r.id))).join('');
@@ -308,6 +330,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.el('.zr-book').innerHTML=`<div class="zr-book-head"><small>境界街 ／ 探索手帳　生存 ${fmtTime(f.time)}</small>${tabs}</div>${stat}${body}<div class="zr-book-foot"><p>${f.message}</p><div class="zr-actions">${btn('resume','街に戻る')}${btn('hub','工房へ戻る')}</div></div>`;
  },
  end(){
+  this.saveGrowth();
   this.game.state='over';this.input.reset();if(document.pointerLockElement===this.canvas)document.exitPointerLock();
   this.bgm.stop(false);this.show('over');
   this.el('.zt-over h2').textContent=this.field.reason||'力尽きた';
@@ -532,6 +555,12 @@ function createApp(){return Object.assign(Object.create(original),{
     encounters:f.encounters,gadgets:f.gadgets
    });
 
+   // スニーク移動で隠密スキルがじわじわ成長
+   if(f.sneaking&&!mounted&&(Math.abs(rawInp.mx)>0.1||Math.abs(rawInp.my)>0.1)){
+    const sr=gainXp(f.growth,'stats','stealth',dt*4);
+    if(sr.leveledUp){f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true);}
+   }
+   if(f.growthDirty&&!(this.growthSaveAt>now)){this.saveGrowth();this.growthSaveAt=now+5000;}
    stepField(f,g,dt);if(f.reason){this.end();return;}
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+160;}
   }
@@ -539,6 +568,7 @@ function createApp(){return Object.assign(Object.create(original),{
  },
  destroy(){
   if(!this.alive)return;
+  this.saveGrowth();
   clearTimeout(this.oriTimer);
   window.removeEventListener('orientationchange',this.onViewportResize);
   window.visualViewport?.removeEventListener('resize',this.onViewportResize);
