@@ -9,7 +9,7 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=25';
 import {createField,stepField,act,distance} from './field.mjs?v=24';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=27';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
@@ -18,7 +18,7 @@ import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
-import {createCharVisuals} from './char_visuals.mjs?v=13';
+import {createCharVisuals} from './char_visuals.mjs?v=27';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
 import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
@@ -31,7 +31,7 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=22';
+import {createProps3D} from './props3d.mjs?v=27';
 import {iconSvg} from './craft_icons.mjs?v=19';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
@@ -904,10 +904,13 @@ function createApp(){return Object.assign(Object.create(original),{
     encounters:f.encounters,gadgets:f.gadgets,structures:f.structures,houses:f.houses
    });
 
-   // スニーク移動で隠密スキルがじわじわ成長
+   // 近くに敵がいる状態でスニーク移動したときだけ隠密スキルが成長
    if(f.sneaking&&!mounted&&(Math.abs(rawInp.mx)>0.1||Math.abs(rawInp.my)>0.1)){
-    const sr=gainXp(f.growth,'stats','stealth',dt*4);
-    if(sr.leveledUp){f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true);}
+    const hasNearbyFoe=g.zombies.some(z=>z.alive&&!z.demo&&distance(z,g.pos)<18);
+    if(hasNearbyFoe){
+     const sr=gainXp(f.growth,'stats','stealth',dt*4);
+     if(sr.leveledUp){f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true);}
+    }
    }
    if(f.growthDirty&&!(this.growthSaveAt>now)){this.saveGrowth();this.growthSaveAt=now+5000;}
    stepField(f,g,dt);if(f.reason){this.end();return;}

@@ -46,10 +46,30 @@ export function createCharVisuals(THREE) {
     const primary = look.primaryColor ?? 0x4b5346;
     const hairCol = look.hairColor ?? 0x2a221c;
 
-    // ── 頭部パーツ（髪型・兜・ヒゲ・アクセサリ） ────────
+    // ── 頭部パーツ（顔・耳・髪型・兜・ヒゲ・アクセサリ） ────────
     if (head) {
       const hg = new THREE.Group();
       hg.name = 'zr-head-cosmetics';
+      const skin = look.skinTone ?? 0xe2b896;
+
+      // 人間らしい顔パーツ（正面 = -z。ガスマスク時は覆われるため省略）
+      if (look.accessory !== 'gasmask') {
+        // 白目＋瞳（黒目）＋眉毛
+        addBox(hg, 0.09, 0.06, 0.025, 0xf6f8fa, -0.1, 0.04, -0.228);
+        addBox(hg, 0.09, 0.06, 0.025, 0xf6f8fa, 0.1, 0.04, -0.228);
+        addBox(hg, 0.048, 0.052, 0.03, 0x1b2024, -0.095, 0.038, -0.236);
+        addBox(hg, 0.048, 0.052, 0.03, 0x1b2024, 0.095, 0.038, -0.236);
+        addBox(hg, 0.11, 0.026, 0.03, hairCol, -0.1, 0.105, -0.232, 0, 0, -0.08);
+        addBox(hg, 0.11, 0.026, 0.03, hairCol, 0.1, 0.105, -0.232, 0, 0, 0.08);
+        // 立体的な鼻＆口
+        addBox(hg, 0.055, 0.075, 0.055, skin, 0, -0.025, -0.242);
+        addBox(hg, 0.12, 0.028, 0.028, 0x7d4c42, 0, -0.115, -0.232);
+      }
+      // 両耳（ヘルメット・フード以外）
+      if (look.hairStyle !== 'helmet' && look.hairStyle !== 'hood') {
+        addBox(hg, 0.05, 0.11, 0.07, skin, -0.24, 0.0, 0.0);
+        addBox(hg, 0.05, 0.11, 0.07, skin, 0.24, 0.0, 0.0);
+      }
 
       // 髪型・被り物
       switch (look.hairStyle) {
@@ -57,17 +77,21 @@ export function createCharVisuals(THREE) {
           addBox(hg, 0.11, 0.22, 0.44, hairCol, 0, 0.34, 0.02);
           break;
         case 'spiky':
-          addBox(hg, 0.46, 0.12, 0.44, hairCol, 0, 0.28, 0);
+          addBox(hg, 0.46, 0.12, 0.46, hairCol, 0, 0.26, 0.01);
+          addBox(hg, 0.46, 0.18, 0.08, hairCol, 0, 0.12, 0.22);
           addBox(hg, 0.12, 0.14, 0.12, hairCol, -0.14, 0.36, -0.05, 0, 0, 0.3);
           addBox(hg, 0.12, 0.14, 0.12, hairCol, 0.14, 0.36, -0.05, 0, 0, -0.3);
           addBox(hg, 0.12, 0.16, 0.12, hairCol, 0, 0.38, 0.06, -0.25, 0, 0);
           break;
         case 'long':
-          addBox(hg, 0.48, 0.12, 0.48, hairCol, 0, 0.26, 0.02);
+          addBox(hg, 0.48, 0.13, 0.48, hairCol, 0, 0.26, 0.02);
           addBox(hg, 0.48, 0.44, 0.14, hairCol, 0, 0.02, 0.22);
+          addBox(hg, 0.07, 0.3, 0.16, hairCol, -0.23, 0.06, -0.08);
+          addBox(hg, 0.07, 0.3, 0.16, hairCol, 0.23, 0.06, -0.08);
           break;
         case 'ponytail':
-          addBox(hg, 0.46, 0.12, 0.46, hairCol, 0, 0.26, 0);
+          addBox(hg, 0.46, 0.13, 0.46, hairCol, 0, 0.26, 0);
+          addBox(hg, 0.46, 0.18, 0.1, hairCol, 0, 0.12, 0.21);
           addBox(hg, 0.14, 0.34, 0.14, hairCol, 0, 0.08, 0.3, 0.35, 0, 0);
           addBox(hg, 0.16, 0.06, 0.16, accent, 0, 0.22, 0.25);
           break;
@@ -83,6 +107,11 @@ export function createCharVisuals(THREE) {
           addBox(hg, 0.08, 0.24, 0.54, accent, 0, 0.34, 0);
           break;
         default:
+          // 短髪ベース（のっぺり坊主を避け自然な前髪＆後頭部）
+          if (look.hairStyle !== 'bald') {
+            addBox(hg, 0.46, 0.11, 0.46, hairCol, 0, 0.24, 0.01);
+            addBox(hg, 0.46, 0.16, 0.08, hairCol, 0, 0.12, 0.21);
+          }
           break;
       }
 
@@ -143,10 +172,14 @@ export function createCharVisuals(THREE) {
       }
     }
 
-    // ── 胴体パーツ（鎧プレート・肩当て・マント） ─────────
+    // ── 胴体パーツ（襟・ベルト・鎧プレート・肩当て・マント） ─────────
     if (body) {
       const bg = new THREE.Group();
       bg.name = 'zr-body-cosmetics';
+      // 襟＆腰ベルト（単なる箱を服らしい造形へ）
+      addBox(bg, 0.46, 0.08, 0.34, accent, 0, 0.34, 0);
+      addBox(bg, 0.58, 0.09, 0.33, 0x2c241e, 0, -0.24, 0);
+      addBox(bg, 0.12, 0.1, 0.06, 0xd9b86c, 0, -0.24, -0.17);
 
       // 鎧・タクティカル・肩当て
       if (look.outfit === 'scrap_plate' || look.outfit === 'tactical' || look.outfit === 'knight_armor' || look.armorVisual) {

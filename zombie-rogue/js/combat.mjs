@@ -340,6 +340,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
               this.hitZombie(h.zombie, h.damage, false, dVec, { x: h.zombie.x, y: 1, z: h.zombie.z }, {
                 blast: true,
                 cause: 'blast',
+                factionFight: Boolean(opt.factionFight),
                 knock: Math.hypot(h.knockbackX, h.knockbackZ),
                 launch: { vx: h.knockbackX * 1.1, vy: 5.5, vz: h.knockbackZ * 1.1 },
               });
