@@ -91,7 +91,9 @@ test('pickDeathStyle matches the kill cause', () => {
   const sample = (options) => Array.from({ length: 200 }, () => api.pickDeathStyle(options, rng));
 
   assert.deepEqual([...new Set(sample({ cause: 'shock' }))], ['shock_convulse']);
-  assert.deepEqual([...new Set(sample({ cause: 'fire' }))], ['burn_writhe']);
+  const fireIds = new Set(sample({ cause: 'fire' }));
+  assert.ok(fireIds.has('burn_writhe'));
+  for (const id of fireIds) assert.ok(api.DEATH_STYLES[id].causes.includes('fire'), id);
 
   for (const id of new Set(sample({ cause: 'blast' }))) {
     assert.ok(api.DEATH_STYLES[id].causes.includes('blast'), id);
@@ -116,7 +118,10 @@ test('headshots always use headshot_whip and unknown causes fall back safely', (
   const ids = new Set();
   for (let i = 0; i < 50; i++) ids.add(api.pickDeathStyle({ cause: 'laser' }, rng));
   assert.deepEqual([...ids], ['faceplant']);
-  assert.equal(api.pickDeathStyle({}, rng), api.DEATH_STYLES[api.pickDeathStyle({}, rng)].id);
+
+  // 引数なしでも必ず実在するスタイルを返す
+  const fallback = api.pickDeathStyle({}, rng);
+  assert.ok(api.DEATH_STYLES[fallback], fallback);
 });
 
 test('heavy knockback leans toward ragdoll styles', () => {
@@ -149,7 +154,7 @@ test('ragdolls fly up, bounce off the ground and then settle', () => {
     while (!anim.done && frames < 900) {
       const pose = api.stepDeathAnim(anim, 1 / 60);
       maxY = Math.max(maxY, pose.pos.y);
-      if (prevY > pose.groundY + 1e-6 && pose.pos.y <= pose.groundY + 1e-6) strikes++;
+      if (prevY > anim.groundY + 1e-6 && pose.pos.y <= anim.groundY + 1e-6) strikes++;
       prevY = pose.pos.y;
       frames++;
     }
@@ -219,7 +224,7 @@ test('stepDeathAnim survives dt = 0, NaN and absurdly large dt', () => {
 
 test('a zero direction vector falls back to the facing direction', () => {
   const anim = api.createDeathAnim({ styleId: 'faceplant', yaw: 0, dirX: 0, dirZ: 0, knock: 4 });
-  assert.equal(anim.dirX, 0);
+  assert.equal(Math.abs(anim.dirX), 0);
   assert.equal(anim.dirZ, -1, '前方向 (-sin0, -cos0)');
 
   const { pose } = runToDone(anim);

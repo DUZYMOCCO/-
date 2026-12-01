@@ -5,6 +5,7 @@ import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=10';
+import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=11';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 
 const DESPAWN_DIST = 54;
@@ -127,6 +128,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
   const origCap = game.aliveCap;
   const origRemaining = game.remaining;
   const origHit = game.hitZombie;
+  const origUpdateFly = game.updateFly;
   const state = { seeded: false, spawnT: 0.6, exploding: false, nextId: 1 };
 
   const countAlive = () => {
@@ -168,11 +170,73 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
   game.aliveCap = () => hordeCap(1, meanFrame());
   game.remaining = () => countAlive();
 
+  if (origUpdateFly) {
+    game.updateFly = function (z, dt) {
+      if (!z.fly?.zrRagdoll || !z.deathAnim) return origUpdateFly.call(this, z, dt);
+      const pose = stepDeathAnim(z.deathAnim, dt);
+      const m = z.model;
+      z.x = pose.pos.x;
+      z.y = pose.pos.y;
+      z.z = pose.pos.z;
+      z.yaw = pose.yaw;
+      if (m) {
+        m.root.visible = true;
+        m.root.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+        m.root.rotation.y = pose.yaw;
+        m.root.scale.setScalar((z.scale || 1) * Math.max(0.02, pose.alpha));
+        m.inner.rotation.set(pose.innerRot.x, pose.innerRot.y, pose.innerRot.z);
+        m.inner.position.set(0, pose.innerOffsetY, 0);
+        const L = pose.limbs;
+        if (m.head) m.head.rotation.set(L.head.x, L.head.y, L.head.z);
+        if (m.body) m.body.rotation.set(L.body.x, L.body.y, L.body.z);
+        if (m.arms?.[0]) m.arms[0].rotation.set(L.armL.x, L.armL.y, L.armL.z);
+        if (m.arms?.[1]) m.arms[1].rotation.set(L.armR.x, L.armR.y, L.armR.z);
+        if (m.legs?.[0]) m.legs[0].rotation.set(L.legL.x, L.legL.y, L.legL.z);
+        if (m.legs?.[1]) m.legs[1].rotation.set(L.legR.x, L.legR.y, L.legR.z);
+      }
+      if (pose.done) {
+        if (m) {
+          m.inner.rotation.set(0, 0, 0);
+          m.inner.position.set(0, 0, 0);
+          if (m.head) m.head.rotation.set(0, 0, 0);
+          if (m.body) m.body.rotation.set(0, 0, 0);
+          if (m.arms?.[0]) m.arms[0].rotation.set(0, 0, 0);
+          if (m.arms?.[1]) m.arms[1].rotation.set(0, 0, 0);
+          if (m.legs?.[0]) m.legs[0].rotation.set(0, 0, 0);
+          if (m.legs?.[1]) m.legs[1].rotation.set(0, 0, 0);
+        }
+        z.deathAnim = null;
+        z.fly = null;
+        z.deadT = 0.76;
+      }
+    };
+  }
+
   if (origHit) {
     game.hitZombie = function (z, dmg, head, dir, pos, opt = {}) {
       if (z && !opt.quiet && !opt.factionFight) z.damagedAlert = true;
       const killed = origHit.call(this, z, dmg, head, dir, pos, opt);
       if (killed && z) {
+        // 16種類の多彩な倒れ方＆疑似ラグドール物理を起動
+        if (z.model && origUpdateFly) {
+          const cause = opt.cause || (opt.melee ? 'melee' : opt.blast ? 'blast' : opt.fire ? 'fire' : 'gun');
+          z.shattered = false;
+          z.model.root.visible = true;
+          z.deathAnim = createDeathAnim({
+            x: z.x,
+            y: z.y || 0,
+            z: z.z,
+            yaw: z.yaw || 0,
+            dirX: dir?.x || 0,
+            dirZ: dir?.z || 0,
+            knock: opt.knock || 2,
+            cause,
+            head: Boolean(head),
+            faction: z.faction || 'zombie',
+            groundY: 0,
+          }, rng);
+          z.fly = { zrRagdoll: true };
+        }
         const f = getField();
         // 派閥同士の喧嘩死ではプレイヤーコンボは増やさず、ドロップだけ静かに落とす
         if (!opt.factionFight) {
@@ -330,6 +394,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     game.damagePlayer = origDamage;
     game.remaining = origRemaining;
     if (origHit) game.hitZombie = origHit;
+    if (origUpdateFly) game.updateFly = origUpdateFly;
   };
   restore.reset = reset;
   restore.spawnCustom = spawnCustom;

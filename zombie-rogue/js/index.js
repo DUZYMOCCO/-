@@ -9,7 +9,7 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
 import {createField,stepField,act,distance} from './field.mjs?v=10';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=10';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=11';
 import {baseCost} from './base.mjs';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
@@ -470,7 +470,7 @@ function createApp(){return Object.assign(Object.create(original),{
     if(h.slow)h.zombie.smokeT=Math.max(h.zombie.smokeT||0,0.2);
     if(h.damage>0){
      g.hitZombie(h.zombie,h.damage,false,{x:h.knockbackX||0.1,y:0.4,z:h.knockbackZ||0.1},{x:h.zombie.x,y:0.8,z:h.zombie.z},{
-      blast:h.trapId==='mine',cause:'trap',knock:Math.hypot(h.knockbackX||0,h.knockbackZ||0),quiet:h.trapId==='spike'
+      blast:h.trapId==='mine',cause:h.trapId==='shock'?'shock':h.trapId==='mine'?'blast':'trap',knock:Math.hypot(h.knockbackX||0,h.knockbackZ||0),quiet:h.trapId==='spike'
      });
     }
    }
