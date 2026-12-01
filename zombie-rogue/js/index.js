@@ -8,8 +8,8 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=2';
-import {connectCombat} from './combat.mjs?v=2';
+import {createField,stepField,act,distance} from './field.mjs?v=3';
+import {connectCombat} from './combat.mjs?v=3';
 import {baseCost} from './base.mjs';
 
 // A pending browser autoplay request may reject when the player returns to the hub.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {connectCombat, resupplyAmmo} from '../js/combat.mjs';
+import {connectCombat} from '../js/combat.mjs';
 import {createField} from '../js/field.mjs';
 
 function makeGameStub() {
@@ -14,7 +14,6 @@ function makeGameStub() {
     half: 44,
     map: { half: 44, playerStart: { x: 0, z: 4 } },
     zombies: [],
-    guns: { rifle: { w: { mag: 30, reserve: 180 }, reserve: 30 } },
     aliveCap() { return 5; },
     remaining() { return 99; },
     updateWaves() { origWaveCalls++; this.wave++; },
@@ -56,23 +55,19 @@ test('open-world spawner bypasses waves, seeds & spawns randomly, recycles dista
   assert.equal(g.zombies.length, 8);
   assert.equal(g.remaining(), 8);
 
-  // Spawned positions are spread across open cells, not stacked at a single fixed point.
   const uniqueSpots = new Set(g.zombies.map((z) => `${z.x},${z.z}`));
   assert.ok(uniqueSpots.size > 1);
 
-  // Continuous random spawning brings population up toward target without wave transitions.
   for (let i = 0; i < 6; i++) g.updateWaves(1.0);
   assert.ok(g.zombies.length > 8);
   assert.equal(g.wave, 0);
 
-  // Far-away zombies are despawned when the player moves across the city.
   g.zombies[0].x = 40;
   g.zombies[0].z = 40;
   g.pos = { x: -35, z: -35 };
   g.updateWaves(0.05);
   assert.ok(released.length >= 1);
 
-  // Defending spawns around home base rather than a fixed coordinate.
   g.zombies.length = 0;
   f.defending = true;
   g.pos = { x: 0, z: 4 };
@@ -83,7 +78,6 @@ test('open-world spawner bypasses waves, seeds & spawns randomly, recycles dista
     assert.ok(d >= 13.5 && d <= 29, `expected raid spawn around base, got dist=${d}`);
   }
 
-  // Adaptive cap, armor mitigation, ammo resupply, and cleanup.
   const cap = g.aliveCap();
   ms = 45;
   assert.ok(g.aliveCap() < cap);
@@ -91,9 +85,6 @@ test('open-world spawner bypasses waves, seeds & spawns randomly, recycles dista
   f.stock.armor = 2;
   g.damagePlayer(20);
   assert.ok(g.received < 20);
-
-  resupplyAmmo(g, 1);
-  assert.equal(g.guns.rifle.reserve, 60);
 
   restore();
   assert.equal(g.aliveCap(), 5);

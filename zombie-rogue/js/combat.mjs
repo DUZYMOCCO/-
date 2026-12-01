@@ -1,18 +1,12 @@
 import {hordeCap} from './survival.mjs';
 
-const TOD_CYCLE = ['day', 'sunset', 'night'];
 const DESPAWN_DIST = 54;
 
-export function threatTier(field) {
-  const f = field || {};
-  return Math.min(4, Math.floor((f.time || 0) / 75) + (f.held || 0));
-}
-
-export function pickEnemyKind(tier = 0, rng = Math.random) {
+export function pickEnemyKind(rng = Math.random) {
   const r = rng();
-  if (tier >= 3 && r < 0.14) return 'brute';
-  if (tier >= 2 && r < 0.28) return 'spitter';
-  if (r < 0.22 + tier * 0.08) return 'runner';
+  if (r < 0.08) return 'brute';
+  if (r < 0.18) return 'spitter';
+  if (r < 0.42) return 'runner';
   return 'walker';
 }
 
@@ -42,23 +36,13 @@ export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, av
   return game.pickSpawn ? game.pickSpawn() : { x: anchor.x + minDist, z: anchor.z, y: 0 };
 }
 
-export function resupplyAmmo(game, mags = 0.5) {
-  if (!game?.guns) return;
-  for (const g of Object.values(game.guns)) {
-    if (!g || !g.w || g.w.gauge || g.reserve === Infinity) continue;
-    const maxRes = g.w.reserve || g.w.mag * 6;
-    const add = Math.max(1, Math.round(g.w.mag * mags));
-    g.reserve = Math.min(maxRes, (g.reserve || 0) + add);
-  }
-}
-
-// Patch the instance only: completely replace wave logic with seamless open-world random spawning.
+// Patch the instance only: completely replace wave logic with simple open-world random spawning.
 export function connectCombat(game, getField, meanFrame, rng = Math.random) {
   const origWaves = game.updateWaves;
   const origDamage = game.damagePlayer;
   const origCap = game.aliveCap;
   const origRemaining = game.remaining;
-  const state = { seeded: false, spawnT: 0.6, todIndex: 0 };
+  const state = { seeded: false, spawnT: 0.6 };
 
   const countAlive = () => {
     let n = 0;
@@ -66,7 +50,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     return n;
   };
 
-  game.aliveCap = () => hordeCap(threatTier(getField()) + 1, meanFrame());
+  game.aliveCap = () => hordeCap(1, meanFrame());
   game.remaining = () => countAlive();
 
   game.updateWaves = function (dt) {
@@ -76,18 +60,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     this.wave = 0;
     this.ojiPlan = null;
 
-    const tier = threatTier(f);
-    const hpMul = 1 + tier * 0.12;
     const home = f.sites?.[0] || this.pos;
-
-    // Natural day -> sunset -> night cycle driven by survival time instead of waves.
-    if (this.startTodFade) {
-      const idx = Math.floor((f.time || 0) / 90) % TOD_CYCLE.length;
-      if (idx !== state.todIndex) {
-        state.todIndex = idx;
-        this.startTodFade(TOD_CYCLE[idx]);
-      }
-    }
 
     // Recycle distant non-boss zombies so enemies stay populated around where the player explores.
     if (this.zombies && this.releaseZombie) {
@@ -106,19 +79,18 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     const cap = this.aliveCap();
     const alive = countAlive();
 
-    // Populate the open city immediately on sortie start.
     if (!state.seeded) {
       state.seeded = true;
       const initial = Math.min(cap, 8);
       for (let i = 0; i < initial; i++) {
         const pt = pickRandomSpawn(this, this.pos, 15, 42, home, 9, rng);
-        this.spawnZombie(pickEnemyKind(0, rng), pt.x, pt.z, 1, pt.y || 0);
+        this.spawnZombie(pickEnemyKind(rng), pt.x, pt.z, 1, pt.y || 0);
       }
       state.spawnT = 1.4;
       return;
     }
 
-    const target = Math.min(cap, f.defending ? 16 + tier * 5 : 10 + tier * 4);
+    const target = Math.min(cap, f.defending ? 16 : 12);
     if (alive >= target) return;
 
     state.spawnT -= dt;
@@ -128,9 +100,9 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     const minD = f.defending ? 14 : 16;
     const maxD = f.defending ? 28 : 38;
     const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 8, rng);
-    this.spawnZombie(pickEnemyKind(tier, rng), pt.x, pt.z, hpMul, pt.y || 0);
+    this.spawnZombie(pickEnemyKind(rng), pt.x, pt.z, 1, pt.y || 0);
 
-    const baseGap = f.defending ? Math.max(0.42, 1.05 - tier * 0.12) : Math.max(0.75, 2.2 - tier * 0.28);
+    const baseGap = f.defending ? 1.0 : 1.8;
     state.spawnT = baseGap * (0.75 + rng() * 0.5);
   };
 
@@ -141,7 +113,6 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
   const reset = () => {
     state.seeded = false;
     state.spawnT = 0.6;
-    state.todIndex = 0;
   };
   const restore = () => {
     game.aliveCap = origCap;
