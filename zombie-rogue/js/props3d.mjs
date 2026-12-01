@@ -9,6 +9,7 @@ export function createProps3D(scene, THREE) {
   const smokeMeshes = new Map();
   const lureMeshes = new Map();
   const structMeshes = new Map();
+  const houseMeshes = new Map();
   const visionPool = [];
   const matCache = new Map();
 
@@ -269,6 +270,55 @@ export function createProps3D(scene, THREE) {
     return g;
   }
 
+  // ── 誰かの家（普通・親切・行商人・山賊アジト）メッシュ ──
+  function makeHouseMesh(kind) {
+    const g = new THREE.Group();
+    const wallCol = kind === 'friendly' ? 0xd8d2c2 : kind === 'trader' ? 0xc29e6d : kind === 'bandit' ? 0x5c4b3c : 0xa88f70;
+    const roofCol = kind === 'friendly' ? 0x3b7a8c : kind === 'trader' ? 0xd68c28 : kind === 'bandit' ? 0x4b5358 : 0x7a4834;
+    // 家本体・屋根・ドア・窓
+    box(g, 3.6, 2.5, 3.2, wallCol, 0, 1.25, 0);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.0, 1.45, 4), mat(roofCol));
+    roof.position.set(0, 3.2, 0);
+    roof.rotation.y = Math.PI / 4;
+    g.add(roof);
+    box(g, 0.85, 1.55, 0.12, 0x4a3320, 0, 0.78, 1.62);
+    // 窓（温かい光。山賊の家は薄暗い赤）
+    const winCol = kind === 'bandit' ? 0xd9483b : 0xffe48c;
+    const winEm = kind === 'bandit' ? 0x55120c : 0x705818;
+    box(g, 0.65, 0.65, 0.1, winCol, -1.1, 1.5, 1.62, { emissive: winEm });
+    box(g, 0.65, 0.65, 0.1, winCol, 1.1, 1.5, 1.62, { emissive: winEm });
+    // 煙突
+    box(g, 0.52, 1.3, 0.52, 0x62686e, 1.15, 3.2, -0.8);
+
+    if (kind === 'trader') {
+      // 行商人の庇＆カウンター
+      box(g, 2.8, 0.14, 1.1, 0xe8a82e, 0, 2.15, 2.1);
+      box(g, 2.2, 0.85, 0.6, 0x7c5634, 0, 0.43, 2.25);
+      box(g, 0.35, 0.25, 0.35, 0x52c4e8, -0.5, 0.98, 2.25);
+      box(g, 0.35, 0.25, 0.35, 0xe05248, 0.45, 0.98, 2.25);
+    } else if (kind === 'bandit') {
+      // 山賊アジトの赤旗＆バリケード
+      box(g, 0.1, 2.4, 0.1, 0x3b332c, -1.7, 2.8, 1.5);
+      box(g, 0.9, 0.55, 0.08, 0xb82e28, -1.25, 3.65, 1.5);
+      box(g, 1.4, 0.75, 0.25, 0x4f5a60, 1.25, 0.38, 2.1);
+    }
+
+    // 非敵対の家には玄関先に住人ボクセルを配置
+    if (kind !== 'bandit') {
+      const npc = new THREE.Group();
+      npc.position.set(1.05, 0, 2.2);
+      const shirt = kind === 'friendly' ? 0x4ca874 : kind === 'trader' ? 0xd99b26 : 0x5c7a94;
+      box(npc, 0.2, 0.65, 0.2, 0x38424a, -0.14, 0.33, 0);
+      box(npc, 0.2, 0.65, 0.2, 0x38424a, 0.14, 0.33, 0);
+      box(npc, 0.52, 0.68, 0.3, shirt, 0, 1.0, 0);
+      box(npc, 0.4, 0.4, 0.4, 0xe8c4a0, 0, 1.56, 0);
+      if (kind === 'trader') box(npc, 0.56, 0.12, 0.56, 0x5e4024, 0, 1.8, 0);
+      g.add(npc);
+      g.userData.npc = npc;
+    }
+    return g;
+  }
+
   let clock = 0;
 
   return {
@@ -446,6 +496,30 @@ export function createProps3D(scene, THREE) {
           structMeshes.delete(id);
         }
       }
+
+      // 7. 誰かの家同期
+      const activeHouseIds = new Set();
+      for (const hs of extras.houses?.items || []) {
+        activeHouseIds.add(hs.id);
+        let mesh = houseMeshes.get(hs.id);
+        if (!mesh) {
+          mesh = makeHouseMesh(hs.kind);
+          root.add(mesh);
+          houseMeshes.set(hs.id, mesh);
+        }
+        mesh.position.set(hs.x, 0, hs.z);
+        mesh.rotation.y = hs.yaw || 0;
+        if (mesh.userData.npc) {
+          mesh.userData.npc.position.y = Math.abs(Math.sin(clock * 2.5)) * 0.05;
+        }
+      }
+      for (const [id, mesh] of houseMeshes.entries()) {
+        if (!activeHouseIds.has(id)) {
+          root.remove(mesh);
+          mesh.traverse((o) => { o.geometry?.dispose?.(); });
+          houseMeshes.delete(id);
+        }
+      }
     },
 
     dispose() {
@@ -456,12 +530,14 @@ export function createProps3D(scene, THREE) {
       for (const mesh of smokeMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of lureMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of structMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
+      for (const mesh of houseMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       trapMeshes.clear();
       vehicleMeshes.clear();
       encMeshes.clear();
       smokeMeshes.clear();
       lureMeshes.clear();
       structMeshes.clear();
+      houseMeshes.clear();
       coneGeo.dispose();
       visionMat.dispose();
       humanVisionMat.dispose();

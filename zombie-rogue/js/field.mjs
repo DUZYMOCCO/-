@@ -14,6 +14,7 @@ import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=18';
 import {createChatterState} from './chatter.mjs?v=21';
+import {createHousesState,executeTrade} from './houses.mjs?v=22';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
@@ -29,6 +30,8 @@ export function createField(map,savedGrowth=null){
   shelter:createShelterState(),
   structures:createStructureState(),
   chatter:createChatterState(),
+  houses:createHousesState(map),
+  nearbyHouse:null,
   mealSpeedMul:1,
   nearWarmth:false,
   base:createBase(),
@@ -75,6 +78,7 @@ export function act(f,g,id){
   const x=g.pos.x-Math.sin(yaw)*2.8, z=g.pos.z-Math.cos(yaw)*2.8;
   return Boolean(placeStructure(f.structures,f.stock,id.slice(7),x,z,yaw));
  }
+ if(id.startsWith('trade:')){return Boolean(executeTrade(f.stock,id.slice(6)));}
  if(id.startsWith('living:')){
   const res=useLivingStation(f.structures,f.stock,g.pos,id.slice(7));
   if(!res.ok){if(res.message)f.message=res.message;return false;}

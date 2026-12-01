@@ -8,12 +8,13 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=21';
+import {createField,stepField,act,distance} from './field.mjs?v=22';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
 import {stepChatter} from './chatter.mjs?v=21';
+import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=22';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
@@ -29,7 +30,7 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=18';
+import {createProps3D} from './props3d.mjs?v=22';
 import {iconSvg} from './craft_icons.mjs?v=19';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
@@ -119,7 +120,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.root.insertAdjacentHTML('beforeend',
    '<div class="zr-bubbles"><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div></div>'+
    '<div class="zr-strip" hidden><b></b><span></span><button data-field="book">手帳</button></div>'+
-   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
+   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
@@ -205,6 +206,24 @@ function createApp(){return Object.assign(Object.create(original),{
    this.refresh();return;
   }
   if(id==='stealthkill'){this.doStealthKill();return;}
+  if(id==='house_act'){
+   const h=this.field.nearbyHouse;
+   if(!h||this.game.state!=='play')return;
+   const nearbyEnemies=this.game.zombies.filter(z=>z.alive&&!z.demo&&distance(z,h)<12).length;
+   const res=interactHouse(this.field.houses,this.field.stock,h.id,nearbyEnemies);
+   if(res.ok&&res.openTrade){this.bookTab='trade';this.selectedCraft=null;this.pause();return;}
+   if(res.ok){
+    if(res.heal>0)this.game.hp=Math.min(this.game.maxHp,this.game.hp+res.heal);
+    if(res.infectReduce>0)this.field.stock.infection=Math.max(0,this.field.stock.infection-res.infectReduce);
+    if(res.lootedBandit){
+     const bp=rollBlueprintDrop(this.field.blueprints,'camp');
+     if(bp.duplicate){this.field.stock.parts=(this.field.stock.parts||0)+bp.bonusParts;this.field.stock.scrap+=bp.bonusScrap;}
+    }
+    this.sfx.pickup?.();
+   }
+   if(res.message)this.field.message=res.message;
+   this.game.pushHud(true);this.refresh();return;
+  }
   if(id==='mount'){
    const res=toggleMount(this.field.vehicles,this.game.pos,4.5);
    if(res.action==='mounted'){
@@ -236,6 +255,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(id.startsWith('arrow_sel:')){const a=ARROW_TYPES[id.slice(10)];this.field.message=`矢種を${a.name}に切り替えた`;this.book();return;}
    if(id==='sharpen'){this.field.message=hasNearbyStructure(this.field.structures,this.game.pos,'workbench',5)?'作業台で武器を無料で研いだ！ 35秒間 物理ダメージ1.3倍！':'武器を研いだ！ 30秒間 物理ダメージ1.3倍！';this.book();return;}
    if(id.startsWith('struct:')){const st=STRUCTURE_DEFS[id.slice(7)];this.field.message=`${st.name}を建てた！`;this.resume();return;}
+   if(id.startsWith('trade:')){this.sfx.pickup?.();this.book();return;}
    if(id.startsWith('living:')){this.book();return;}
    if(id.startsWith('melee:')){this.field.message=`${MELEE_RECIPES[id.slice(6)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gun:')){this.field.message=`${GUN_RECIPES[id.slice(4)].name}を装備した！`;this.book();return;}
@@ -484,6 +504,11 @@ function createApp(){return Object.assign(Object.create(original),{
     return {id:`trap:${t.id}`,icon:t.id,name:t.name,badge:!techOk?'🔒':'',desc:techOk?`目の前に設置（${f.traps.traps.length}/12）`:`要:${TECH_RECIPES[req].name}`,cost:t.cost,can:techOk&&affordable,eq:false,btnLabel:'設置'};
    });
    body=renderMc(items);
+  }else if(tab==='trade'){
+   const items=TRADE_OFFERS.map(o=>({
+    id:`trade:${o.id}`,icon:o.icon,name:o.name,badge:'',desc:'行商人との物々交換',cost:o.give,can:canTrade(s,o.id),eq:false,btnLabel:'交換'
+   }));
+   body=renderMc(items,`<span class="zr-inv-chip">${iconSvg('shelter',14)}行商人</span>`);
   }else if(tab==='vehicles'){
    const items=Object.values(VEHICLE_DEFS).map(v=>{
     const techOk=canCraftVehicle(a,v.id), req=VEHICLE_TECH_REQ[v.id];
@@ -531,6 +556,12 @@ function createApp(){return Object.assign(Object.create(original),{
   smkBtn.textContent=(s.smokes||0)>0?`煙幕(${s.smokes})`:'煙幕';
   const killBtn=this.dock.querySelector('[data-field="stealthkill"]');
   killBtn.hidden=!f.stealthTarget||Boolean(mounted);
+  const houseBtn=this.dock.querySelector('[data-field="house_act"]');
+  if(houseBtn){
+   const nh=f.nearbyHouse;
+   houseBtn.hidden=!nh||Boolean(mounted);
+   if(nh)houseBtn.textContent=nh.kind==='trader'?'取引':nh.kind==='bandit'?'漁る':'話す';
+  }
   const nearVeh=!mounted&&f.vehicles.vehicles.some(v=>v.hp>0&&distance(v,g.pos)<=4.5);
   const mountBtn=this.dock.querySelector('[data-field="mount"]');
   mountBtn.hidden=!mounted&&!nearVeh;
@@ -761,14 +792,24 @@ function createApp(){return Object.assign(Object.create(original),{
     }
    }
 
-   // 人間敵のどうでもいいジョーク吹き出し更新＆頭上投影
-   const bubbles=stepChatter(f.chatter,g.zombies,g.pos,dt);
+   // 誰かの家（住人の呼びかけ＆山賊アジトの待ち伏せ）
+   const hRes=stepHouses(f.houses,g.pos,dt);
+   f.nearbyHouse=findNearbyHouse(f.houses,g.pos,5.4);
+   for(const amb of hRes.ambushes){
+    for(const gd of amb.guards){
+     this.restore?.spawnCustom?.(gd.kind,'human',null,gd.x,gd.z,gd.yaw,true);
+    }
+   }
+
+   // 人間敵＆家の住人の吹き出し更新＆頭上投影
+   const chatterBubbles=stepChatter(f.chatter,g.zombies,g.pos,dt).map(b=>({x:b.zombie.x,y:(b.zombie.y||0)+2.35,z:b.zombie.z,text:b.text,ttl:b.ttl}));
+   const bubbles=[...hRes.bubbles,...chatterBubbles];
    if(this.bubbleEls&&g.camera){
     const w=this.root.clientWidth||window.innerWidth, h=this.root.clientHeight||window.innerHeight;
     for(let i=0;i<this.bubbleEls.length;i++){
      const el=this.bubbleEls[i], b=bubbles[i];
-     if(!b||!b.zombie||!b.zombie.alive){el.hidden=true;continue;}
-     this.bubbleVec.set(b.zombie.x,(b.zombie.y||0)+2.35,b.zombie.z).project(g.camera);
+     if(!b){el.hidden=true;continue;}
+     this.bubbleVec.set(b.x,b.y,b.z).project(g.camera);
      if(this.bubbleVec.z<-1||this.bubbleVec.z>1||Math.abs(this.bubbleVec.x)>1.05||Math.abs(this.bubbleVec.y)>1.05){
       el.hidden=true;continue;
      }
@@ -782,7 +823,7 @@ function createApp(){return Object.assign(Object.create(original),{
 
    // 3Dプロップ同期
    this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt,{
-    encounters:f.encounters,gadgets:f.gadgets,structures:f.structures
+    encounters:f.encounters,gadgets:f.gadgets,structures:f.structures,houses:f.houses
    });
 
    // スニーク移動で隠密スキルがじわじわ成長
