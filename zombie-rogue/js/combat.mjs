@@ -2,6 +2,8 @@ import {hordeCap} from './survival.mjs';
 import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=5';
 import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=5';
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
+import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?v=13';
+import {armorTotals} from './armor.mjs?v=13';
 import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=10';
@@ -38,10 +40,12 @@ export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, av
   return game.pickSpawn ? game.pickSpawn() : { x: anchor.x + minDist, z: anchor.z, y: 0 };
 }
 
-function applyVariant(z, variantId) {
+function applyVariant(z, variantId, charVisuals = null) {
   const def = MONSTER_DEFS[variantId] || MONSTER_DEFS.walker;
+  charVisuals?.clearAttached?.(z.model);
   z.faction = 'zombie';
   z.clan = null;
+  z.look = null;
   z.variant = def.id;
   z.displayName = def.name;
   z.visionMul = 1;
@@ -74,12 +78,14 @@ function applyVariant(z, variantId) {
   return z;
 }
 
-function applyHuman(z, humanId, clanId, rng = Math.random) {
+function applyHuman(z, humanId, clanId, rng = Math.random, charVisuals = null) {
   const def = HUMAN_DEFS[humanId] || HUMAN_DEFS.bandit;
-  const cid = clanId && CLAN_DEFS[clanId] ? clanId : rollClan(rng);
-  const clan = CLAN_DEFS[cid];
+  const cid = clanId && (EXTENDED_CLANS[clanId] || CLAN_DEFS[clanId]) ? clanId : rollExtendedClan(rng);
+  const clan = EXTENDED_CLANS[cid] || CLAN_DEFS[cid];
+  const look = rollHumanLook(cid, def.id, rng);
   z.faction = 'human';
   z.clan = cid;
+  z.look = look;
   z.variant = def.id;
   z.displayName = clan ? `${clan.name}・${def.name}` : def.name;
   z.visionMul = def.visionMul;
@@ -102,8 +108,7 @@ function applyHuman(z, humanId, clanId, rng = Math.random) {
       if (!m.userData.zrBaseMat) m.userData.zrBaseMat = m.userData.mat || m.material;
       if (!m.userData.zrBaseMat?.clone) continue;
       const mat = m.userData.zrBaseMat.clone();
-      // 頭は肌色、胴の一部はクランカラーで派閥を一目で識別可能に
-      const col = headSet.has(m) ? def.skinTint : (meshIdx % 3 === 1 && clan ? clan.color : def.coatTint);
+      const col = headSet.has(m) ? look.skinTone : (meshIdx % 3 === 1 ? look.accentColor : look.primaryColor);
       mat.color?.setHex?.(col);
       if (mat.emissive) mat.emissive.setHex(0x000000);
       m.userData.mat = mat;
@@ -111,6 +116,7 @@ function applyHuman(z, humanId, clanId, rng = Math.random) {
       meshIdx++;
     }
   }
+  charVisuals?.applyLook?.(z.model, look);
   return z;
 }
 
@@ -124,7 +130,7 @@ export function applyLootToStock(stock, loot) {
 }
 
 // Patch the instance only: open-world random spawning with zombie variants, human clans, faction fights, explosions, and combos.
-export function connectCombat(game, getField, meanFrame, rng = Math.random) {
+export function connectCombat(game, getField, meanFrame, rng = Math.random, charVisuals = null) {
   const origWaves = game.updateWaves;
   const origDamage = game.damagePlayer;
   const origCap = game.aliveCap;
@@ -145,7 +151,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
       const obj = game.spawnZombie(def.baseKind, x, z, 1, 0);
       if (obj) {
         obj.id = obj.id ?? `e${state.nextId++}`;
-        applyHuman(obj, def.id, clan, rng);
+        applyHuman(obj, def.id, clan, rng, charVisuals);
         obj.yaw = yaw;
         if (alerted) { obj.alerted = true; obj.aware = 1; }
       }
@@ -155,7 +161,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
     const obj = game.spawnZombie(def.baseKind, x, z, 1, 0);
     if (obj) {
       obj.id = obj.id ?? `e${state.nextId++}`;
-      applyVariant(obj, def.id);
+      applyVariant(obj, def.id, charVisuals);
       obj.yaw = yaw;
       if (alerted) { obj.alerted = true; obj.aware = 1; }
     }
@@ -164,7 +170,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
 
   const spawnEnemy = (x, z, y = 0, alerted = false) => {
     if (shouldSpawnHuman(rng)) {
-      return spawnCustom(rollHumanKind(rng), 'human', rollClan(rng), x, z, rng() * Math.PI * 2, alerted);
+      return spawnCustom(rollHumanKind(rng), 'human', rollExtendedClan(rng), x, z, rng() * Math.PI * 2, alerted);
     }
     return spawnCustom(rollMonsterKind(rng), 'zombie', null, x, z, rng() * Math.PI * 2, alerted);
   };
@@ -443,7 +449,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
         this.hud?.kill?.(`${r.label}！`, true);
       }
     }
-    origDamage.call(this, (d * defMul) / (1 + 0.16 * f.stock.armor), z);
+    const armorMul = f.armor ? armorTotals(f.armor).dmgMul : 1;
+    origDamage.call(this, (d * defMul * armorMul) / (1 + 0.16 * f.stock.armor), z);
   };
 
   const reset = () => {

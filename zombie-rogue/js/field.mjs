@@ -10,12 +10,14 @@ import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
 import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
 import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createGrowthState} from './growth.mjs?v=12';
+import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=13';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
   sites:sites(map),
   stock:{...createSurvival(),parts:0,fuel:0,smokes:0,gunpowder:0,steel:0,spring:0,explosive:0},
   arsenal:createArsenal(),
+  armor:createArmorState(),
   growth:createGrowthState(savedGrowth),
   growthDirty:false,
   refinery:createRefineryState(),
@@ -29,6 +31,7 @@ export function createField(map,savedGrowth=null){
   combo:createComboState(),
   skirmishCount:0,
   inSmoke:false,
+  stance:'stand',
   sneaking:false,
   stealthTarget:null,
   stealthKills:0,
@@ -44,6 +47,8 @@ export function createField(map,savedGrowth=null){
 export function act(f,g,id){
  if(f.reason)return false;
  if(id.startsWith('tech:')){return unlockTech(f.arsenal,f.stock,id.slice(5));}
+ if(id.startsWith('armor:')){return craftArmor(f.armor,f.stock,id.slice(6),f.arsenal.unlockedTech);}
+ if(id.startsWith('unequip:')){return unequipArmor(f.armor,id.slice(8));}
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
  if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
@@ -77,7 +82,8 @@ export function act(f,g,id){
 }
 export function stepField(f,g,dt,rng=Math.random){
  if(f.reason)return; f.time+=dt;
- if(tickSurvival(f.stock,dt)){f.reason='感染が限界に達した';return;}
+ const resist=f.armor?armorTotals(f.armor).infectResist:0;
+ if(tickSurvival(f.stock,dt*(1-resist))){f.reason='感染が限界に達した';return;}
  const kills=Math.max(0,g.kills-f.kills); f.kills=g.kills;
  if(!g.hitZombie){for(let n=0;n<kills;n++)f.message=scavenge(f.stock,rng);}
  for(const s of f.sites.slice(1)){

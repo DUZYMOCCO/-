@@ -8,10 +8,12 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=12';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=12';
+import {createField,stepField,act,distance} from './field.mjs?v=13';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=13';
 import {baseCost} from './base.mjs';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
+import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
+import {createCharVisuals} from './char_visuals.mjs?v=13';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
 import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
@@ -19,7 +21,7 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=5';
+import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=13';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
@@ -73,7 +75,8 @@ function createApp(){return Object.assign(Object.create(original),{
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new BgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
    const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
-   this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame);
+   this.charVisuals=createCharVisuals(THREE);
+   this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
    this.props3d=createProps3D(this.game.scene,THREE);
@@ -113,8 +116,10 @@ function createApp(){return Object.assign(Object.create(original),{
   if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.book();return;}
   if(id==='sneak'){
    if(this.field.vehicles.mountedId)return;
-   this.field.sneaking=!this.field.sneaking;
-   this.field.message=this.field.sneaking?'スニーク中：見つかりにくく、背後からステルスキル可能':'通常移動に戻った';
+   const next={stand:'crouch',crouch:'prone',prone:'stand'}[this.field.stance||'stand']||'stand';
+   this.field.stance=next;
+   this.field.sneaking=next!=='stand';
+   this.field.message=next==='crouch'?'しゃがみ姿勢：腰を落として静かに移動（背後からステルスキル可）':next==='prone'?'伏せ・匍匐姿勢：地面に寝そべり極限まで身を隠す':'立ち姿勢に戻った';
    this.refresh();return;
   }
   if(id==='parry'){
@@ -146,7 +151,7 @@ function createApp(){return Object.assign(Object.create(original),{
   if(id==='mount'){
    const res=toggleMount(this.field.vehicles,this.game.pos,4.5);
    if(res.action==='mounted'){
-    this.field.sneaking=false;
+    this.field.stance='stand';this.field.sneaking=false;
     const def=VEHICLE_DEFS[res.vehicle.vehicleId];
     this.field.message=`${def.name}に搭乗！ 群れを薙ぎ倒せ！`;
     this.sfx.swap?.();
@@ -159,8 +164,10 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
-   this.landmarks.sync(this.field.base);this.syncArsenal();this.game.pushHud(true);
+   this.landmarks.sync(this.field.base);this.syncArsenal();this.syncArmor();this.game.pushHud(true);
    if(id.startsWith('tech:')){this.field.message=`${TECH_RECIPES[id.slice(5)].name}が完了！ 新たな生産ルートが解放された！`;this.book();return;}
+   if(id.startsWith('armor:')){const ar=ARMOR_DEFS[id.slice(6)];this.field.message=`防具「${ar.name}」を装備した！`;this.book();return;}
+   if(id.startsWith('unequip:')){this.field.message='防具を外した';this.book();return;}
    if(id.startsWith('refine:')){const r=MATERIAL_RECIPES[id.slice(7)];this.field.message=`${r.name}を精製した（段階：${productionStage(this.field.refinery)}）`;this.book();return;}
    if(id.startsWith('arrow_craft:')){const a=ARROW_TYPES[id.slice(12)];this.field.message=`${a.name}をクラフトした！`;this.book();return;}
    if(id.startsWith('arrow_sel:')){const a=ARROW_TYPES[id.slice(10)];this.field.message=`矢種を${a.name}に切り替えた`;this.book();return;}
@@ -239,13 +246,35 @@ function createApp(){return Object.assign(Object.create(original),{
   storage.set(GROWTH_KEY,serializeGrowth(this.field.growth));
   this.field.growthDirty=false;
  },
+ syncArmor(){
+  if(!this.game||!this.field?.armor)return;
+  const at=armorTotals(this.field.armor), gb=growthBonuses(this.field.growth);
+  const nextMax=100+gb.maxHpBonus+at.hpBonus;
+  const diff=nextMax-(this.game.maxHp||100);
+  this.game.maxHp=nextMax;
+  if(diff>0)this.game.hp=Math.min(nextMax,(this.game.hp||100)+diff);
+  else this.game.hp=Math.min(nextMax,this.game.hp||100);
+  // プレイヤー3Dモデルにも装備中の兜・鎧・マントを反映
+  const eq=this.field.armor.equipped;
+  const headD=eq.head?ARMOR_DEFS[eq.head]:null;
+  const bodyD=eq.body?ARMOR_DEFS[eq.body]:null;
+  const cloakD=eq.cloak?ARMOR_DEFS[eq.cloak]:null;
+  this.charVisuals?.applyLook?.(this.game.p,{
+   primaryColor:cloakD?.color||bodyD?.color||0x3b444c,
+   accentColor:bodyD?.color||headD?.color||0xd94b38,
+   hairStyle:eq.head==='cloth_hood'?'hood':eq.head?'helmet':'bald',
+   accessory:eq.head==='gasmask_helm'?'gasmask':'none',
+   outfit:eq.body==='exo_armor'||eq.body==='kevlar_vest'?'tactical':eq.body==='chainmail'?'chainmail':eq.body==='scrap_plate'?'scrap_plate':eq.body==='leather_vest'?'leather':'rags',
+   cape:eq.cloak==='warlord_cape'?'clan_banner':eq.cloak==='shadow_cloak'?'hooded_cloak':eq.cloak==='rag_cloak'?'tattered':'none',
+   armorVisual:Boolean(eq.body&&eq.body!=='leather_vest'),
+  });
+ },
  restart(){
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
   this.landmarks.sync(this.field.base);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
   this.input.reset();this.game.startGame();
-  const bonusHp=growthBonuses(this.field.growth).maxHpBonus;
-  this.game.maxHp=100+bonusHp;this.game.hp=this.game.maxHp;
+  this.syncArmor();this.game.hp=this.game.maxHp;
   this.syncArsenal();this.spawnNextEncounter();
   this.bgm.resume();this.last=performance.now();this.refresh();
  },
@@ -259,7 +288,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const tab=this.bookTab||'weapons';
   const bpProg=blueprintProgress(f.blueprints);
-  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:growth',`成長 (筋${f.growth.stats.str.lv}/頑${f.growth.stats.tough.lv})`,false,tab==='growth'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
+  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:armor',`防具 (防${armorTotals(f.armor).defense})`,false,tab==='armor'?'sel':'')}${btn('tab:growth',`成長 (筋${f.growth.stats.str.lv}/頑${f.growth.stats.tough.lv})`,false,tab==='growth'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
   const stat=`<p class="zr-stat">鉄${s.scrap} 布${s.cloth} 薬${s.meds} 部${s.parts||0} 燃${s.fuel||0} ｜ 火薬${s.gunpowder||0} 鋼${s.steel||0} ばね${s.spring||0} 爆薬${s.explosive||0} ｜ 設計図${bpProg.ownedCount}/${bpProg.totalCount}</p>`;
   let body='';
   if(tab==='weapons'){
@@ -286,6 +315,21 @@ function createApp(){return Object.assign(Object.create(original),{
     return btn(`gun:${gn.id}`,`T${gn.tier} ${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
    }).join('');
    body=`<div class="zr-grid" style="margin-bottom:6px">${techs}</div><div class="zr-book-cols"><div class="zr-col"><h3>物理近接（現在：T${currentTier(a)} / ${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>弓・パイプ銃〜重火器</h3><div class="zr-grid">${guns}</div></div></div>`;
+  }else if(tab==='armor'){
+   const at=armorTotals(f.armor), eq=f.armor.equipped, unl=f.armor.unlocked;
+   const slotNames={head:'頭',body:'胴',cloak:'マント',legs:'脚'};
+   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
+   const makeList=slots=>slots.map(sl=>{
+    const items=Object.values(ARMOR_DEFS).filter(d=>d.slot===sl).map(d=>{
+     const owned=unl.includes(d.id), wearing=eq[sl]===d.id;
+     const techOk=!d.reqTech||hasTech(a,d.reqTech);
+     const lack=!owned&&(!techOk||s.scrap<d.cost.scrap||s.cloth<d.cost.cloth||(s.parts||0)<d.cost.parts||(s.fuel||0)<d.cost.fuel);
+     const tag=wearing?'装備中':owned?'装備':!techOk?`要:${TECH_RECIPES[d.reqTech].name}`:costStr(d.cost);
+     return btn(`armor:${d.id}`,`T${d.tier} ${d.name} ／ ${tag}`,wearing||lack,wearing?'sel':'');
+    }).join('');
+    return `<h3>${slotNames[sl]}（${eq[sl]?ARMOR_DEFS[eq[sl]].name:'なし'}）</h3><div class="zr-grid">${items}</div>`;
+   }).join('');
+   body=`<p>合計防御 ${at.defense}（被ダメ${Math.round(at.dmgMul*100)}%）｜HP+${at.hpBonus}｜速度×${at.speedMul.toFixed(2)}｜隠密×${at.stealthMul.toFixed(2)}｜感染耐性${Math.round(at.infectResist*100)}%</p><div class="zr-book-cols"><div class="zr-col">${makeList(['head','cloak'])}</div><div class="zr-col">${makeList(['body','legs'])}</div></div>`;
   }else if(tab==='growth'){
    const gr=f.growth, gb=growthBonuses(gr);
    const row=(name,node)=>`<p><b>${name}</b> Lv.${node.lv}（${rankOf(node.lv)}） ${Math.floor(levelProgress(node)*100)}%</p>`;
@@ -340,7 +384,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,g=this.game,s=f.stock;
   const activeEnc=f.encounters.active.find(e=>!e.done);
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
-  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙幕隠密] ':f.sneaking?'[スニーク] ':'';
+  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙幕隠密] ':f.stance==='prone'?'[伏せ] ':f.stance==='crouch'?'[しゃがみ] ':'';
   const comboTag=f.combo.count>1?` ${f.combo.count}CMB`:'';
   const fightTag=f.skirmishCount?` 抗争${f.skirmishCount}`:'';
   const alertTag=f.alertedCount?`警戒${f.alertedCount}`:'隠密';
@@ -348,6 +392,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.strip.children[1].textContent=f.defending?`襲撃中 残り${Math.ceil(f.base.remaining)}秒`:`${activeEnc?activeEnc.name+' '+Math.round(distance(g.pos,activeEnc))+'m':'探索中'} ｜ ${f.message}`;
   const sneakBtn=this.dock.querySelector('[data-field="sneak"]');
   sneakBtn.classList.toggle('on',f.sneaking);
+  sneakBtn.textContent=f.stance==='prone'?'伏せ中':f.stance==='crouch'?'しゃがみ':'姿勢:立';
   sneakBtn.hidden=Boolean(mounted);
   const parryBtn=this.dock.querySelector('[data-field="parry"]');
   parryBtn.hidden=Boolean(mounted);
@@ -403,7 +448,8 @@ function createApp(){return Object.assign(Object.create(original),{
      inp.aim=false;
     }
     if(f.sneaking){
-     inp.mx*=STEALTH_CFG.sneakSpeedMul;inp.my*=STEALTH_CFG.sneakSpeedMul;
+     const mul=f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul;
+     inp.mx*=mul;inp.my*=mul;
      if((rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire)) && f.stealthTarget){inp.melee=false;this.doStealthKill();}
     }else if(buff.speedMul>1){
      inp.mx*=buff.speedMul;inp.my*=buff.speedMul;
@@ -481,8 +527,33 @@ function createApp(){return Object.assign(Object.create(original),{
      }
     }
    }else{
-    g.p.root.scale.y=f.sneaking?0.76:1;
-    if(f.sneaking&&g.camera.position.y>0.7)g.camera.position.y-=0.38;
+    // 本物の関節ポーズ：しゃがみ（前傾＋腰落とし＋膝曲げ）＆伏せ（うつ伏せ匍匐前進）
+    const P=g.p, st=f.stance||'stand';
+    P.root.scale.set(1,1,1);
+    if(st==='crouch'){
+     const sw=Math.sin(g.walkPhase)*g.moveAmt;
+     P.torso.position.y=0.50+Math.abs(sw)*0.03;
+     P.torso.rotation.x=-0.34;
+     P.headPivot.rotation.x+=0.30;
+     P.legs[0].position.y=0.50;P.legs[1].position.y=0.50;
+     P.legs[0].rotation.x=0.58+sw*0.45;P.legs[1].rotation.x=-0.42-sw*0.45;
+     if(g.camera.position.y>0.7)g.camera.position.y-=0.42;
+    }else if(st==='prone'){
+     const crawl=Math.sin(g.walkPhase*1.3)*g.moveAmt;
+     P.root.position.y=g.pos.y+0.22;
+     P.torso.position.y=0.06;
+     P.torso.rotation.x=-Math.PI/2+0.10;
+     P.headPivot.rotation.x=Math.PI/2-0.24;
+     P.legs[0].position.y=0.06;P.legs[1].position.y=0.06;
+     P.legs[0].rotation.x=Math.PI/2-0.12+crawl*0.28;
+     P.legs[1].rotation.x=Math.PI/2-0.12-crawl*0.28;
+     P.armL.rotation.x=-0.3+crawl*0.45;
+     P.armR.rotation.x=-0.3-crawl*0.45;
+     if(g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
+    }else{
+     P.torso.rotation.x=0;
+     P.legs[0].position.y=0.74;P.legs[1].position.y=0.74;
+    }
    }
 
    // 罠ステップ
@@ -544,7 +615,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const baseLineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):()=>true;
    const lineClear=f.inSmoke?()=>false:baseLineClear;
    const attractTarget=trapRes.attractTarget||gadRes.activeLure;
-   const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted},dt,{
+   const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted},dt,{
     forceAlert:f.defending,attractTarget,lineClear
    });
    f.alertedCount=st.alerted;
@@ -577,7 +648,7 @@ function createApp(){return Object.assign(Object.create(original),{
   window.removeEventListener('keydown',this.onKey);
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
-  this.restore?.();this.props3d?.dispose();this.scenery?.dispose();this.landmarks?.dispose();
+  this.restore?.();this.charVisuals?.dispose();this.props3d?.dispose();this.scenery?.dispose();this.landmarks?.dispose();
   original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
  }
 });}

@@ -3,11 +3,14 @@
 
 export const STEALTH_CFG = Object.freeze({
   sneakSpeedMul: 0.55,
+  proneSpeedMul: 0.30,
   visionDistNormal: 15,
   visionDistSneak: 7,
+  visionDistProne: 4.2,
   visionHalfAngle: (55 * Math.PI) / 180, // 片側55度（視野角110度）
   senseDistNormal: 3.4,  // 背後でも走ると気付かれる距離
   senseDistSneak: 1.25,  // スニーク時の極近接察知距離
+  senseDistProne: 0.85,  // 伏せ時の極近接察知距離
   loseDist: 26,          // この距離以上で視界外なら警戒解除へ
   loseDelay: 4.5,        // 警戒解除までの秒数
   killRange: 2.8,        // ステルスキル射程
@@ -33,14 +36,16 @@ export function canSeePlayer(zombie, player, lineClear = null) {
   const dz = player.z - zombie.z;
   const dist = Math.hypot(dx, dz);
   const sneaking = Boolean(player.sneaking);
+  const prone = Boolean(player.prone);
 
-  const senseDist = sneaking ? STEALTH_CFG.senseDistSneak : STEALTH_CFG.senseDistNormal;
+  const senseDist = prone ? STEALTH_CFG.senseDistProne : sneaking ? STEALTH_CFG.senseDistSneak : STEALTH_CFG.senseDistNormal;
   if (dist <= senseDist) {
     return lineClear ? lineClear(zombie.x, zombie.z, player.x, player.z) : true;
   }
 
   const vMul = Number.isFinite(zombie.visionMul) && zombie.visionMul > 0 ? zombie.visionMul : 1;
-  const maxDist = (sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal) * vMul;
+  const baseDist = prone ? STEALTH_CFG.visionDistProne : sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal;
+  const maxDist = baseDist * vMul;
   if (dist > maxDist) return false;
 
   // zombie-tps の正面ベクトルは (-sin(yaw), -cos(yaw))
