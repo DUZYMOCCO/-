@@ -4,6 +4,7 @@ import {
   MELEE_RECIPES,
   GUN_RECIPES,
   createArsenal,
+  currentTier,
   hasGun,
   hasTech,
   unlockTech,
@@ -16,65 +17,90 @@ import {
   craftGun,
 } from '../js/arsenal.mjs';
 
-test('run starts in physical era with only a wooden stick; firearms and explosives are locked', () => {
+test('Tier 0 starts with wooden stick, nailed bat, handmade bow, and spikes only', () => {
   const a = createArsenal();
+  assert.equal(currentTier(a), 0);
   assert.equal(a.melee, 'stick');
   assert.equal(hasGun(a), false);
-  assert.equal(hasTech(a, 'gunsmith'), false);
-  assert.equal(hasTech(a, 'ordnance'), false);
   assert.equal(canCraftTrap(a, 'spike'), true);
+  assert.equal(canCraftTrap(a, 'decoy'), false);
+  assert.equal(canCraftTrap(a, 'shock'), false);
   assert.equal(canCraftTrap(a, 'mine'), false);
   assert.equal(canCraftVehicle(a, 'bike'), false);
-  assert.equal(canCraftVehicle(a, 'tank'), false);
 
-  const rich = { scrap: 50, cloth: 20, parts: 50, fuel: 20 };
-  // Cannot craft firearms before gunsmith tech
-  assert.equal(craftGun(a, rich, 'pistol'), false);
-  assert.equal(craftGun(a, rich, 'rocket'), false);
-  // Can craft bow and sport crossbow in early physical era
+  const rich = { scrap: 100, cloth: 50, parts: 100, fuel: 50 };
+  // Tier 1+ locked
+  assert.equal(craftGun(a, rich, 'crossbow'), false);
+  assert.equal(craftGun(a, rich, 'pipe_pistol'), false);
+  assert.equal(craftMelee(a, rich, 'hammer'), false);
+  // Tier 0 allowed
+  assert.equal(craftMelee(a, rich, 'bat'), true);
   assert.equal(craftGun(a, rich, 'bow'), true);
   assert.equal(activeRangedDef(a).silentNoise, 4);
-  assert.equal(craftGun(a, rich, 'crossbow'), true);
-  assert.equal(activeRangedDef(a).name, 'スポーツクロスボウ');
-  assert.deepEqual(activeLoadout(a), ['pistol', 'sniper']);
 });
 
-test('unlocking gunsmith then ordnance tech progressively opens firearms, mines, and vehicles', () => {
+test('six-tier ladder enforces sequential unlocks from workshop -> pipe guns -> gunsmith -> military -> ordnance', () => {
   const a = createArsenal();
-  const stock = { scrap: 80, cloth: 20, parts: 80, fuel: 20 };
+  const stock = { scrap: 200, cloth: 50, parts: 200, fuel: 50 };
 
-  // Cannot skip straight to ordnance without gunsmith
+  // Cannot skip tiers
+  assert.equal(unlockTech(a, stock, 'pipe_arms'), false);
+  assert.equal(unlockTech(a, stock, 'gunsmith'), false);
+  assert.equal(unlockTech(a, stock, 'military'), false);
   assert.equal(unlockTech(a, stock, 'ordnance'), false);
-  assert.equal(unlockTech(a, stock, 'gunsmith'), true);
-  assert.equal(canCraftTrap(a, 'shock'), true);
-  assert.equal(canCraftTrap(a, 'mine'), false);
-  assert.equal(canCraftVehicle(a, 'bike'), true);
-  assert.equal(canCraftVehicle(a, 'tank'), false);
 
-  // Now pistol & rifle can be crafted, rocket still locked
+  // Tier 1: workshop -> crossbow, hammer, decoy
+  assert.equal(unlockTech(a, stock, 'workshop'), true);
+  assert.equal(currentTier(a), 1);
+  assert.equal(craftGun(a, stock, 'crossbow'), true);
+  assert.equal(craftMelee(a, stock, 'hammer'), true);
+  assert.equal(canCraftTrap(a, 'decoy'), true);
+  assert.equal(craftGun(a, stock, 'pipe_pistol'), false);
+
+  // Tier 2: pipe_arms -> pipe_pistol, pipe_shotgun, shock coil
+  assert.equal(unlockTech(a, stock, 'pipe_arms'), true);
+  assert.equal(currentTier(a), 2);
+  assert.equal(craftGun(a, stock, 'pipe_pistol'), true);
+  assert.equal(craftGun(a, stock, 'pipe_shotgun'), true);
+  assert.equal(canCraftTrap(a, 'shock'), true);
+  assert.ok(GUN_RECIPES.pipe_pistol.dmgScale < 1);
+  assert.equal(craftGun(a, stock, 'pistol'), false);
+
+  // Tier 3: gunsmith -> katana, pistol, shotgun, rifle, bike
+  assert.equal(unlockTech(a, stock, 'gunsmith'), true);
+  assert.equal(currentTier(a), 3);
+  assert.equal(craftMelee(a, stock, 'katana'), true);
   assert.equal(craftGun(a, stock, 'pistol'), true);
   assert.equal(craftGun(a, stock, 'rifle'), true);
-  assert.equal(craftGun(a, stock, 'rocket'), false);
+  assert.equal(canCraftVehicle(a, 'bike'), true);
+  assert.equal(craftGun(a, stock, 'sniper'), false);
+  assert.equal(canCraftTrap(a, 'mine'), false);
 
-  // Unlock ordnance -> mine, rocket, tank, heli unlocked
-  assert.equal(unlockTech(a, stock, 'ordnance'), true);
+  // Tier 4: military -> magnum, sniper, mine
+  assert.equal(unlockTech(a, stock, 'military'), true);
+  assert.equal(currentTier(a), 4);
+  assert.equal(craftGun(a, stock, 'magnum'), true);
+  assert.equal(craftGun(a, stock, 'sniper'), true);
   assert.equal(canCraftTrap(a, 'mine'), true);
+  assert.equal(canCraftVehicle(a, 'tank'), false);
+
+  // Tier 5: ordnance -> rocket, tank, heli
+  assert.equal(unlockTech(a, stock, 'ordnance'), true);
+  assert.equal(currentTier(a), 5);
+  assert.equal(craftGun(a, stock, 'rocket'), true);
   assert.equal(canCraftVehicle(a, 'tank'), true);
   assert.equal(canCraftVehicle(a, 'heli'), true);
-  assert.equal(craftGun(a, stock, 'rocket'), true);
+  assert.equal(hasTech(a, 'ordnance'), true);
+  assert.ok(activeLoadout(a).includes('rocket'));
 });
 
-test('crafting melee spends supplies, allows free re-equip, and rejects unknown or unaffordable items', () => {
+test('free re-equip works and unaffordable or unknown recipes leave stock untouched', () => {
   const a = createArsenal();
   const stock = { scrap: 2, cloth: 1, parts: 0, fuel: 0 };
-
   assert.equal(craftMelee(a, stock, 'bat'), true);
   assert.equal(activeMeleeDef(a).id, 'bat');
   assert.equal(stock.scrap, 0);
-  // Free re-equip
   assert.equal(craftMelee(a, stock, 'stick'), true);
   assert.equal(craftMelee(a, stock, 'bat'), true);
-  // Cannot afford katana or unknown
-  assert.equal(craftMelee(a, stock, 'katana'), false);
-  assert.equal(craftGun(a, stock, 'laser_cannon'), false);
+  assert.equal(craftGun(a, stock, 'unknown_gun'), false);
 });

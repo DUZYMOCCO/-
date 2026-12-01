@@ -1,26 +1,57 @@
-// ローグライク武装＆技術開発進行
-// 序盤は物理的打撃・斬撃（木の棒→くぎバット→鉄ハンマー→日本刀）と静音飛び道具（手作り弓→スポーツクロスボウ）。
-// 生産ルート・材料開発（火薬・銃器開発 → 重火器・爆発物開発）を進めて初めて銃・地雷・戦車・ヘリが作れる。
+// ローグライク多段階 Tier 武装＆技術開発進行（Tier 0〜5 の6段階）
+// Tier 0 原始（木の棒・くぎバット・手作り弓・スパイク）
+// → Tier 1 工作・鍛冶（鉄ハンマー・スポーツクロスボウ・誘引スピーカー）
+// → Tier 2 黒色火薬＆パイプ銃（パイプピストル・パイプ散弾銃・電撃コイル）
+// → Tier 3 旋盤・精密銃器（日本刀・ハンドガン・ショットガン・ライフル・武装バイク）
+// → Tier 4 軍用火器（マグナム・スナイパー・地雷）
+// → Tier 5 重火器・重機（ロケット・戦車・戦闘ヘリ）
 
 export const TECH_RECIPES = Object.freeze({
+  workshop: {
+    id: 'workshop',
+    tier: 1,
+    name: 'T1 工作・鍛冶',
+    desc: '鉄ハンマー・スポーツクロスボウ・誘引スピーカーを解放',
+    cost: { scrap: 3, cloth: 2, parts: 0, fuel: 0 },
+  },
+  pipe_arms: {
+    id: 'pipe_arms',
+    tier: 2,
+    name: 'T2 パイプ銃開発',
+    desc: '黒色火薬と鉄パイプで手作り銃（パイプピストル／散弾銃）・電撃コイルを解放',
+    reqTech: 'workshop',
+    cost: { scrap: 5, cloth: 2, parts: 2, fuel: 0 },
+  },
   gunsmith: {
     id: 'gunsmith',
-    name: '火薬・銃器開発',
-    desc: '銃器・電撃コイル・武装バイクの生産ルートを解放',
+    tier: 3,
+    name: 'T3 旋盤・精密銃器',
+    desc: '日本刀・正式銃器（ハンドガン／ショットガン／ライフル）・武装バイクを解放',
+    reqTech: 'pipe_arms',
     cost: { scrap: 8, cloth: 2, parts: 5, fuel: 0 },
+  },
+  military: {
+    id: 'military',
+    tier: 4,
+    name: 'T4 軍用火器・地雷',
+    desc: 'マグナム・スナイパー・対人地雷を解放',
+    reqTech: 'gunsmith',
+    cost: { scrap: 11, cloth: 0, parts: 8, fuel: 2 },
   },
   ordnance: {
     id: 'ordnance',
-    name: '重火器・爆発物開発',
-    desc: '地雷・ロケット・戦車・戦闘ヘリの生産ルートを解放',
-    reqTech: 'gunsmith',
-    cost: { scrap: 14, cloth: 0, parts: 10, fuel: 4 },
+    tier: 5,
+    name: 'T5 重火器・戦車ヘリ',
+    desc: 'ロケットランチャー・戦車・戦闘ヘリを解放',
+    reqTech: 'military',
+    cost: { scrap: 14, cloth: 0, parts: 12, fuel: 5 },
   },
 });
 
 export const MELEE_RECIPES = Object.freeze({
   stick: {
     id: 'stick',
+    tier: 0,
     engineId: 'bat',
     name: '木の棒',
     desc: '拾った木の棒（初期装備）',
@@ -29,6 +60,7 @@ export const MELEE_RECIPES = Object.freeze({
   },
   bat: {
     id: 'bat',
+    tier: 0,
     engineId: 'bat',
     name: 'くぎバット',
     desc: '打撃＋出血',
@@ -37,97 +69,141 @@ export const MELEE_RECIPES = Object.freeze({
   },
   hammer: {
     id: 'hammer',
+    tier: 1,
     engineId: 'hammer',
     name: '鉄ハンマー',
     desc: '地面衝撃波で周囲を吹き飛ばす',
+    reqTech: 'workshop',
     dmgScale: 1.0,
-    cost: { scrap: 4, cloth: 0, parts: 2, fuel: 0 },
+    cost: { scrap: 4, cloth: 0, parts: 1, fuel: 0 },
   },
   katana: {
     id: 'katana',
+    tier: 3,
     engineId: 'katana',
     name: '日本刀',
     desc: '高速3連撃の斬撃装備',
+    reqTech: 'gunsmith',
     dmgScale: 1.0,
     cost: { scrap: 5, cloth: 1, parts: 4, fuel: 0 },
   },
 });
 
 export const GUN_RECIPES = Object.freeze({
-  // 序盤の物理・静音飛び道具（技術開発不要）
+  // Tier 0: 原始飛び道具
   bow: {
     id: 'bow',
+    tier: 0,
     engineId: 'pistol',
     name: '手作り弓',
     category: 'primitive',
     silentNoise: 4,
+    dmgScale: 0.85,
     cost: { scrap: 1, cloth: 2, parts: 0, fuel: 0 },
   },
+  // Tier 1: スポーツ用クロスボウ
   crossbow: {
     id: 'crossbow',
+    tier: 1,
     engineId: 'sniper',
     name: 'スポーツクロスボウ',
     category: 'primitive',
+    reqTech: 'workshop',
     silentNoise: 4.5,
+    dmgScale: 0.85,
     cost: { scrap: 3, cloth: 2, parts: 1, fuel: 0 },
   },
-  // Tier 1：火薬・銃器開発後に解放される貴重品
+  // Tier 2: 手作りパイプ銃（最初の火薬銃）
+  pipe_pistol: {
+    id: 'pipe_pistol',
+    tier: 2,
+    engineId: 'pistol',
+    name: 'パイプピストル',
+    category: 'pipe',
+    reqTech: 'pipe_arms',
+    dmgScale: 0.72,
+    cost: { scrap: 3, cloth: 1, parts: 1, fuel: 0 },
+  },
+  pipe_shotgun: {
+    id: 'pipe_shotgun',
+    tier: 2,
+    engineId: 'shotgun',
+    name: 'パイプ散弾銃',
+    category: 'pipe',
+    reqTech: 'pipe_arms',
+    dmgScale: 0.7,
+    cost: { scrap: 4, cloth: 1, parts: 2, fuel: 0 },
+  },
+  // Tier 3: 精密銃器
   pistol: {
     id: 'pistol',
+    tier: 3,
     engineId: 'pistol',
     name: 'ハンドガン',
     category: 'firearm',
     reqTech: 'gunsmith',
+    dmgScale: 1.0,
     cost: { scrap: 5, cloth: 0, parts: 3, fuel: 0 },
   },
   shotgun: {
     id: 'shotgun',
+    tier: 3,
     engineId: 'shotgun',
     name: 'ショットガン',
     category: 'firearm',
     reqTech: 'gunsmith',
+    dmgScale: 1.0,
     cost: { scrap: 7, cloth: 0, parts: 5, fuel: 0 },
   },
   rifle: {
     id: 'rifle',
+    tier: 3,
     engineId: 'rifle',
     name: 'ライフル',
     category: 'firearm',
     reqTech: 'gunsmith',
+    dmgScale: 1.0,
     cost: { scrap: 8, cloth: 0, parts: 6, fuel: 0 },
   },
+  // Tier 4: 軍用火器
   magnum: {
     id: 'magnum',
+    tier: 4,
     engineId: 'magnum',
     name: 'マグナム',
-    category: 'firearm',
-    reqTech: 'gunsmith',
+    category: 'military',
+    reqTech: 'military',
+    dmgScale: 1.0,
     cost: { scrap: 8, cloth: 0, parts: 6, fuel: 0 },
   },
   sniper: {
     id: 'sniper',
+    tier: 4,
     engineId: 'sniper',
     name: 'スナイパー',
-    category: 'firearm',
-    reqTech: 'gunsmith',
+    category: 'military',
+    reqTech: 'military',
+    dmgScale: 1.0,
     cost: { scrap: 9, cloth: 0, parts: 7, fuel: 0 },
   },
-  // Tier 2：重火器・爆発物開発後に解放
+  // Tier 5: 重火器
   rocket: {
     id: 'rocket',
+    tier: 5,
     engineId: 'rocket',
     name: 'ロケット',
     category: 'explosive',
     reqTech: 'ordnance',
+    dmgScale: 1.0,
     cost: { scrap: 12, cloth: 0, parts: 10, fuel: 3 },
   },
 });
 
 export const TRAP_TECH_REQ = Object.freeze({
   spike: null,
-  decoy: null,
-  shock: 'gunsmith',
-  mine: 'ordnance',
+  decoy: 'workshop',
+  shock: 'pipe_arms',
+  mine: 'military',
 });
 
 export const VEHICLE_TECH_REQ = Object.freeze({
@@ -157,6 +233,15 @@ export function createArsenal() {
     equippedGun: null,
     unlockedTech: [],
   };
+}
+
+export function currentTier(arsenal) {
+  let max = 0;
+  for (const id of arsenal?.unlockedTech || []) {
+    const t = TECH_RECIPES[id]?.tier ?? 0;
+    if (t > max) max = t;
+  }
+  return max;
 }
 
 export function hasTech(arsenal, techId) {
@@ -216,6 +301,7 @@ export function craftMelee(arsenal, stock, id) {
     arsenal.melee = id;
     return true;
   }
+  if (rec.reqTech && !hasTech(arsenal, rec.reqTech)) return false;
   if (!canAfford(stock, rec.cost)) return false;
   pay(stock, rec.cost);
   arsenal.unlockedMelee.push(id);

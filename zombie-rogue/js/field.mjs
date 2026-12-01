@@ -2,7 +2,7 @@ import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.
 import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
-import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle} from './arsenal.mjs?v=8';
+import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle} from './arsenal.mjs?v=9';
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createComboState} from './combos.mjs?v=7';

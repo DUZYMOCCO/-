@@ -8,10 +8,10 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=8';
+import {createField,stepField,act,distance} from './field.mjs?v=9';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=7';
 import {baseCost} from './base.mjs';
-import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=8';
+import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
@@ -189,7 +189,13 @@ function createApp(){return Object.assign(Object.create(original),{
    g.loadout=lo;
    const rDef=activeRangedDef(a);
    const target=rDef?.engineId&&lo.includes(rDef.engineId)?rDef.engineId:lo[0];
-   if(target&&g.guns?.[target]){g.cur=target;g.showWeapon(target);}
+   if(target&&g.guns?.[target]){
+    const gunObj=g.guns[target];
+    if(!gunObj._origW)gunObj._origW=gunObj.w;
+    const scale=rDef?.dmgScale??1;
+    gunObj.w={...gunObj._origW,dmg:Math.max(6,Math.round(gunObj._origW.dmg*scale))};
+    g.cur=target;g.showWeapon(target);
+   }
   }else if(g.p?.holder){
    g.p.holder.visible=false;
   }
@@ -235,18 +241,19 @@ function createApp(){return Object.assign(Object.create(original),{
    }).join('');
    const melees=Object.values(MELEE_RECIPES).map(m=>{
     const owned=a.unlockedMelee.includes(m.id), eq=a.melee===m.id;
-    const lack=!owned&&((s.scrap<m.cost.scrap)||(s.cloth<m.cost.cloth)||((s.parts||0)<m.cost.parts));
-    const tag=eq?'装備中':owned?'装備する':costStr(m.cost);
-    return btn(`melee:${m.id}`,`${m.name} ／ ${tag}`,eq||lack,eq?'sel':'');
+    const techOk=!m.reqTech||hasTech(a,m.reqTech);
+    const lack=!owned&&(!techOk||(s.scrap<m.cost.scrap)||(s.cloth<m.cost.cloth)||((s.parts||0)<m.cost.parts));
+    const tag=eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[m.reqTech].name}`:costStr(m.cost);
+    return btn(`melee:${m.id}`,`T${m.tier} ${m.name} ／ ${tag}`,eq||lack,eq?'sel':'');
    }).join('');
    const guns=Object.values(GUN_RECIPES).map(gn=>{
     const owned=a.unlockedGuns.includes(gn.id), eq=a.equippedGun===gn.id;
     const techOk=!gn.reqTech||hasTech(a,gn.reqTech);
     const lack=!owned&&(!techOk||(s.scrap<gn.cost.scrap)||(s.cloth<gn.cost.cloth)||((s.parts||0)<gn.cost.parts)||((s.fuel||0)<gn.cost.fuel));
     const tag=eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[gn.reqTech].name}`:costStr(gn.cost);
-    return btn(`gun:${gn.id}`,`${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
+    return btn(`gun:${gn.id}`,`T${gn.tier} ${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
    }).join('');
-   body=`<div class="zr-grid" style="margin-bottom:6px">${techs}</div><div class="zr-book-cols"><div class="zr-col"><h3>物理近接（現在：${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>弓・クロスボウ＆銃火器</h3><div class="zr-grid">${guns}</div></div></div>`;
+   body=`<div class="zr-grid" style="margin-bottom:6px">${techs}</div><div class="zr-book-cols"><div class="zr-col"><h3>物理近接（現在：T${currentTier(a)} / ${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>弓・パイプ銃〜重火器</h3><div class="zr-grid">${guns}</div></div></div>`;
   }else if(tab==='gear'){
    const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
@@ -285,7 +292,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const comboTag=f.combo.count>1?` ${f.combo.count}CMB`:'';
   const fightTag=f.skirmishCount?` 抗争${f.skirmishCount}`:'';
   const alertTag=f.alertedCount?`警戒${f.alertedCount}`:'隠密';
-  this.strip.children[0].textContent=`${vTag}${fmtTime(f.time)} ${alertTag}${comboTag}${fightTag}　鉄${s.scrap} 布${s.cloth} 部${s.parts||0} 燃${s.fuel||0}`;
+  this.strip.children[0].textContent=`${vTag}T${currentTier(f.arsenal)} ${fmtTime(f.time)} ${alertTag}${comboTag}${fightTag}　鉄${s.scrap} 布${s.cloth} 部${s.parts||0} 燃${s.fuel||0}`;
   this.strip.children[1].textContent=f.defending?`襲撃中 残り${Math.ceil(f.base.remaining)}秒`:`${activeEnc?activeEnc.name+' '+Math.round(distance(g.pos,activeEnc))+'m':'探索中'} ｜ ${f.message}`;
   const sneakBtn=this.dock.querySelector('[data-field="sneak"]');
   sneakBtn.classList.toggle('on',f.sneaking);
