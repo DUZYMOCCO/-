@@ -1,10 +1,48 @@
 // アニメ調トゥーン質感の可愛い女の子NPCビルダー＆AF_iter02_legs由来リグ付きGLBローダー
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { applyHeightFog } from './render_profile.mjs?v=36';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
 
+export function playFriendlyIdle(THREE, root, idle) {
+  const mixer = new THREE.AnimationMixer(root);
+  const source = mixer.clipAction(idle).play();
+  mixer.update(0);
+
+  // Match the idle to the porch pose while keeping the authored breathing, neck and wrist motion.
+  const arms = [
+    ['upperarm_l', 'lowerarm_l', [0.14, -1, 0.03]],
+    ['lowerarm_l', 'hand_l', [0.10, -1, 0.15]],
+    ['upperarm_r', 'lowerarm_r', [-0.17, -1, 0.04]],
+    ['lowerarm_r', 'hand_r', [-0.04, -1, 0.26]],
+  ];
+  const clip = idle.clone();
+  const inverseParent = new THREE.Quaternion(), offset = new THREE.Quaternion(), key = new THREE.Quaternion();
+  const from = new THREE.Vector3(), to = new THREE.Vector3();
+  for (const [name, childName, direction] of arms) {
+    const bone = root.getObjectByName(name), child = root.getObjectByName(childName);
+    const track = clip.tracks.find((item) => item.name === `${name}.quaternion`);
+    if (!track || !bone?.parent || child?.parent !== bone) continue;
+    bone.parent.getWorldQuaternion(inverseParent).invert();
+    from.copy(child.position).applyQuaternion(bone.quaternion).normalize();
+    to.set(...direction).applyQuaternion(inverseParent).normalize();
+    offset.setFromUnitVectors(from, to);
+    for (let i = 0; i < track.values.length; i += 4) {
+      key.fromArray(track.values, i).premultiply(offset).normalize().toArray(track.values, i);
+    }
+    // The forearm correction uses the already corrected upper arm frame.
+    bone.quaternion.premultiply(offset);
+  }
+
+  source.stop();
+  mixer.uncacheClip(idle);
+  mixer.clipAction(clip).play();
+  mixer.update(0);
+  return mixer;
+}
+
 /**
- * AF_iter02_legs.blend 由来の超軽量リグ付きGLB（5,333頂点・1マテリアル・Idleアニメ内蔵）を読み込む。
+ * AF_iter02_legs.blend 由来のリグ付きGLB（1マテリアル・Idleアニメ内蔵）を読み込む。
  * SkinnedMesh.clone(true) のバインド行列ズレを防ぐため、ロードした scene 本体をそのまま返す。
  */
 export function loadFriendlyGirlGlb(THREE) {
@@ -19,26 +57,24 @@ export function loadFriendlyGirlGlb(THREE) {
       (gltf) => {
         try {
           const root = gltf.scene;
-          const gradData = new Uint8Array([145, 145, 145, 255, 220, 220, 220, 255, 255, 255, 255, 255]);
-          const grad = new THREE.DataTexture(gradData, 3, 1, THREE.RGBAFormat);
-          grad.minFilter = THREE.NearestFilter;
-          grad.magFilter = THREE.NearestFilter;
-          grad.needsUpdate = true;
-
-          const createdMats = [];
+          const materials = new Set(), textures = new Set(), geometries = new Set(), skeletons = new Set();
           root.traverse((obj) => {
             if (!obj.isMesh) return;
-            const origMap = obj.material?.map || null;
-            const m = new THREE.MeshToonMaterial({
-              color: 0xffffff,
-              map: origMap,
-              gradientMap: grad,
-              emissive: 0x1a1514,
-              emissiveIntensity: 0.2,
-            });
-            createdMats.push(m);
-            obj.material = m;
-            obj.frustumCulled = false;
+            const material = obj.material;
+            materials.add(material);
+            geometries.add(obj.geometry);
+            if (obj.skeleton) skeletons.add(obj.skeleton);
+            if (material.map) textures.add(material.map);
+            material.roughness = .73;
+            if ('specularIntensity' in material) {
+              material.specularIntensity = .32;
+              material.specularColor.setHex(0xffffff);
+            }
+            applyHeightFog(material);
+            if (obj.isSkinnedMesh) {
+              obj.computeBoundingSphere();
+              obj.boundingSphere.radius += .12;
+            }
           });
 
           // 身長1.72mへ正規化＆足元 y=0 接地
@@ -50,19 +86,19 @@ export function loadFriendlyGirlGlb(THREE) {
           box.setFromObject(root);
           root.position.y -= box.min.y;
 
-          let mixer = null;
-          if (gltf.animations && gltf.animations.length > 0 && THREE.AnimationMixer) {
-            mixer = new THREE.AnimationMixer(root);
-            mixer.clipAction(gltf.animations[0]).play();
-          }
+          const idle = gltf.animations.find((clip) => clip.name === 'Idle');
+          const mixer = idle ? playFriendlyIdle(THREE, root, idle) : null;
 
           resolve({
             group: root,
             mixer,
             dispose: () => {
-              mixer?.stopAllAction?.();
-              grad.dispose();
-              for (const m of createdMats) m.dispose();
+              mixer?.stopAllAction();
+              mixer?.uncacheRoot(root);
+              for (const material of materials) material.dispose();
+              for (const texture of textures) { texture.dispose(); texture.image?.close?.(); }
+              for (const geometry of geometries) geometry.dispose();
+              for (const skeleton of skeletons) skeleton.dispose();
             },
           });
         } catch {

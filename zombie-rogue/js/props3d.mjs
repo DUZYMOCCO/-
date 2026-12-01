@@ -1,9 +1,9 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
-import { createAnimeGirlMesh, loadFriendlyGirlGlb } from './anime_girl.mjs?v=32';
+import { createAnimeGirlMesh, loadFriendlyGirlGlb } from './anime_girl.mjs?v=36';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 
-export function createProps3D(scene, THREE, charVisuals = null) {
+export function createProps3D(scene, THREE, charVisuals = null, surfaces = null, actors = null) {
   const root = new THREE.Group();
   scene.add(root);
 
@@ -274,10 +274,13 @@ export function createProps3D(scene, THREE, charVisuals = null) {
     return g;
   }
 
-  // ── 誰かの家（高ディテール建築95パーツを1〜2ドローコールへベイク） ──
+  // ── 誰かの家（風化した躯体と室内灯を各1バッチへ結合） ──
   function makeHouseMesh(kind, seed = 1) {
     const g = new THREE.Group();
-    if (charVisuals?.bakeParts) {
+    g.userData.houseKind = kind;
+    if (surfaces) {
+      g.add(surfaces.buildHouse(kind, seed));
+    } else if (charVisuals?.bakeParts) {
       const bp = buildHousePartBlueprint(kind, seed);
       g.add(charVisuals.bakeParts(bp.parts, 0, 0, 0));
     } else {
@@ -314,7 +317,17 @@ export function createProps3D(scene, THREE, charVisuals = null) {
           : { skinTone: 0xe4be9b, hairStyle: 'short', hairColor: 0x2a2420, beard: 'stubble', accessory: 'none', outfit: 'civilian', cape: 'none', primaryColor: 0x56748e, accentColor: 0xd8b26a };
         const bp = buildHumanPartBlueprint(npcLook, { role: 'ordinary', expression: kind === 'trader' ? 'smirk' : 'calm', facingZ: 1 });
         const all = [...bp.head, ...bp.body, ...bp.arms.left, ...bp.arms.right, ...bp.legs.left, ...bp.legs.right];
-        npc.add(charVisuals.bakeParts(all, 0, 0, 0));
+        const fallback = charVisuals.bakeParts(all, 0, 0, 0);
+        npc.add(fallback);
+        actors?.ready?.then(() => {
+          if (!g.parent) return;
+          const actor = actors.createResident(npcLook);
+          if (!actor) return;
+          actor.root.rotation.y = Math.PI;
+          fallback.visible = false;
+          npc.add(actor.root);
+          g.userData.residentActor = actor;
+        });
       } else {
         box(npc, 0.45, 0.7, 0.28, 0x56748e, 0, 1.0, 0);
         box(npc, 0.34, 0.34, 0.34, 0xe4be9b, 0, 1.56, 0);
@@ -323,6 +336,14 @@ export function createProps3D(scene, THREE, charVisuals = null) {
       g.userData.npc = npc;
     }
     return g;
+  }
+
+  function disposeHouse(mesh) {
+    mesh.removeFromParent();
+    mesh.userData.glbGirl?.dispose?.();
+    mesh.userData.residentActor?.dispose?.();
+    mesh.userData.animeGirl?.userData?.disposeMats?.();
+    mesh.traverse((o) => { o.geometry?.dispose?.(); });
   }
 
   let clock = 0;
@@ -504,20 +525,31 @@ export function createProps3D(scene, THREE, charVisuals = null) {
       }
 
       // 7. 誰かの家同期
+      const houses = extras.houses?.items || [];
+      surfaces?.syncHouses(scene, houses);
       const activeHouseIds = new Set();
-      for (const hs of extras.houses?.items || []) {
+      for (const hs of houses) {
         activeHouseIds.add(hs.id);
         let mesh = houseMeshes.get(hs.id);
-        if (!mesh) {
+        if (mesh?.userData.houseKind !== hs.kind) {
+          if (mesh) disposeHouse(mesh);
           const seedNum = Number(String(hs.id).replace(/\D/g, '')) || 1;
           mesh = makeHouseMesh(hs.kind, seedNum);
           root.add(mesh);
           houseMeshes.set(hs.id, mesh);
         }
         mesh.position.set(hs.x, 0, hs.z);
-        mesh.rotation.y = hs.yaw || 0;
+        const yaw = mesh.rotation.y = hs.yaw || 0;
+        const npc = mesh.userData.npc;
+        const height = npc && surfaces ? surfaces.surfaceHeightAt(
+          hs.x + npc.position.x * Math.cos(yaw) + npc.position.z * Math.sin(yaw),
+          hs.z - npc.position.x * Math.sin(yaw) + npc.position.z * Math.cos(yaw),
+        ) : 0;
+        if (npc) npc.position.y = height;
         if (mesh.userData.glbGirl) {
           mesh.userData.glbGirl.mixer?.update?.(dt);
+        } else if (mesh.userData.residentActor) {
+          mesh.userData.residentActor.update(dt, { clip: 'Idle' });
         } else if (mesh.userData.animeGirl) {
           const ag = mesh.userData.animeGirl;
           ag.position.y = Math.abs(Math.sin(clock * 2.4)) * 0.03;
@@ -525,13 +557,12 @@ export function createProps3D(scene, THREE, charVisuals = null) {
           if (ag.userData.head) ag.userData.head.rotation.z = Math.sin(clock * 1.8) * 0.07;
           if (ag.userData.tail) ag.userData.tail.rotation.z = Math.sin(clock * 2.6) * 0.12;
         } else if (mesh.userData.npc) {
-          mesh.userData.npc.position.y = Math.abs(Math.sin(clock * 2.5)) * 0.03;
+          mesh.userData.npc.position.y += Math.abs(Math.sin(clock * 2.5)) * 0.03;
         }
       }
       for (const [id, mesh] of houseMeshes.entries()) {
         if (!activeHouseIds.has(id)) {
-          root.remove(mesh);
-          mesh.traverse((o) => { o.geometry?.dispose?.(); });
+          disposeHouse(mesh);
           houseMeshes.delete(id);
         }
       }
@@ -539,17 +570,14 @@ export function createProps3D(scene, THREE, charVisuals = null) {
 
     dispose() {
       root.removeFromParent();
+      surfaces?.syncHouses(scene, []);
       for (const mesh of trapMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       for (const mesh of vehicleMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       for (const mesh of encMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       for (const mesh of smokeMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of lureMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of structMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
-      for (const mesh of houseMeshes.values()) {
-        mesh.userData.glbGirl?.dispose?.();
-        mesh.userData.animeGirl?.userData?.disposeMats?.();
-        mesh.traverse((o) => { o.geometry?.dispose?.(); });
-      }
+      for (const mesh of houseMeshes.values()) disposeHouse(mesh);
       trapMeshes.clear();
       vehicleMeshes.clear();
       encMeshes.clear();

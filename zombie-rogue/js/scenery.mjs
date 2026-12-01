@@ -1,4 +1,4 @@
-// Boundary City · Golden-hour overgrown ruins. No textures, downloads or GPU lights.
+// Boundary City · Golden-hour overgrown ruins, with procedural sky and inherited lights.
 // Integrates Opus's scenery_flora.mjs (birch/cedar/broadleaf/vineCurtain/meadow/crack)
 // + env_overgrown.mjs (abandoned cars, street relics, puddles, sunlit drifting spores)
 // within the strict mobile draw budget (<= 8 Meshes via InstancedMesh batching).
@@ -6,6 +6,7 @@ import {farBoxes} from '../../zombie-tps/js/world.js?v=46';
 import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
 import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=25';
 import {tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng} from './scenery_flora.mjs?v=30';
+import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=36';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -25,22 +26,39 @@ function makeTuftGeo(T) {
   return merged;
 }
 
-// 上端原点(0..-1)の垂れツタ帯ジオメトリ（下に向かって細くなる葉のカーテン）
+// 上端原点(0..-1)の垂れツタ。葉の裏表を別の折面で造形する。
 function makeFrondGeo(T) {
-  const segs = [];
-  const pieces = [
-    [1.0, 0.38, 0.12, -0.19, 0.0],
-    [0.82, 0.36, 0.10, -0.54, 0.02],
-    [0.52, 0.32, 0.08, -0.84, 0.04],
-  ];
-  for (const [w, h, d, y, z] of pieces) {
-    const g = new T.BoxGeometry(w, h, d);
-    g.translate(0, y, z);
-    segs.push(g);
+  const pos = [], index = [];
+  for (let i = 0; i < 7; i++) for (const side of [-1, 1]) {
+    const y = -i * 0.128 - (side + 1) * 0.027;
+    const w = (0.48 - i * 0.048) * side, size = 0.25 - i * 0.018;
+    const z = Math.sin(i * 1.1 + side) * 0.15;
+    const start = pos.length / 3;
+    pos.push(0, y, 0, w * 0.38, y + size * .32, z, w, y - size * .88, z + 0.21,
+      w * .38, y - size*.82, z + 0.05, w * .44, y - size*.26, z + 0.39);
+    for (let j = 0; j < 4; j++) index.push(start + j, start + (j + 1) % 4, start + 4);
   }
-  const merged = mergeGeometries(segs, false);
-  for (const g of segs) g.dispose();
-  return merged;
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+function makePuddleGeo(T) {
+  const pos = [0, 0, 0], indices = [];
+  const segments = 18;
+  for (let i = 0; i < segments; i++) {
+    const a = i * TAU / segments;
+    const r = 0.43 + 0.064 * Math.sin(3 * a + 0.1) + 0.04 * Math.cos(7 * a);
+    pos.push(r * Math.cos(a), 0, r * Math.sin(a));
+    indices.push(0, 1 + (i + 1) % segments, i + 1);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
 }
 
 // Painted golden-hour sky cyclorama with 3 misty mountain ridges and warm sun halo.
@@ -68,13 +86,13 @@ function cyclorama(T, random) {
   }
   const geo=new T.BufferGeometry(); geo.setAttribute('position',new T.Float32BufferAttribute(pos,3)); geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   const mat=new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,depthWrite:false,depthTest:false,
-    uniforms:{uDay:{value:1}},
+    uniforms:{uDay:{value:1},uSun:{value:new T.Vector3(...DAY_SUN).normalize()}},
     vertexShader:`varying vec3 tint; varying vec3 dir; void main(){ tint=color; dir=normalize(position); vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`,
-    fragmentShader:`varying vec3 tint; varying vec3 dir; uniform float uDay; void main(){ vec3 sunDir=normalize(vec3(-0.35,0.22,-0.91)); float s=max(0.0,dot(normalize(dir),sunDir)); vec3 halo=vec3(1.0,0.88,0.62)*(pow(s,14.0)*0.36+pow(s,90.0)*0.55); vec3 dayCol=min(vec3(1.0),tint+halo); gl_FragColor=vec4(mix(tint*vec3(.038,.067,.12),dayCol,uDay),1.);\n#include <colorspace_fragment>\n}`});
+    fragmentShader:`varying vec3 tint; varying vec3 dir; uniform float uDay; uniform vec3 uSun; void main(){ float s=max(0.0,dot(normalize(dir),uSun)); vec3 halo=vec3(1.0,0.88,0.62)*(pow(s,12.0)*0.27+pow(s,70.0)*0.37+pow(s,1200.0)*0.68); vec3 dayCol=min(vec3(1.0),tint+halo); gl_FragColor=vec4(mix(tint*vec3(.038,.067,.12),dayCol,uDay),1.);\n#include <colorspace_fragment>\n}`});
   const mesh=new T.Mesh(geo,mat); mesh.frustumCulled=false; mesh.renderOrder=-1000; mesh.name='Painted mountain pass'; return mesh;
 }
 
-export function attachScenery(scene,T,{map}={}) {
+export function attachScenery(scene,T,{map,surfaces}={}) {
   const root=new T.Group(),random=sequence(0x3cd64),floraRng=makeRng(0x6f10a3),half=map?.half??44;
   root.name='Boundary City scenery'; const sky=cyclorama(T,random);root.add(sky);
   const batches=new Map(),geos={
@@ -85,7 +103,9 @@ export function attachScenery(scene,T,{map}={}) {
     tuft:makeTuftGeo(T),
     frond:makeFrondGeo(T),
   };
-  const paint = new T.MeshLambertMaterial({flatShading:true}), tmp=new T.Object3D(),color=new T.Color();
+  const paint = new T.MeshStandardMaterial({flatShading:true,roughness:.94,envMapIntensity:.58,side:T.DoubleSide});
+  applyHeightFog(paint);
+  const tmp=new T.Object3D(),color=new T.Color();
   function part(key,x,y,z,w,h,d,tint,rz=0,ry=0,rx=0) {
     if(!geos[key])return;
     tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(rx,ry,rz);tmp.updateMatrix();
@@ -114,9 +134,15 @@ export function attachScenery(scene,T,{map}={}) {
     if(i%7===0){part('box',x,h+3,z,.14,6,.14,steel);part('box',x,h+4.7,z,2.5,.08,.1,steel);}
     if(i%4===1) emit(birch(floraRng,x-(w*.18),z,{y:h+.25,height:4.2+floraRng()*2.2}));
     else if(i%4===3) emit(cedar(floraRng,x+(w*.16),z,{y:h+.25,height:4.8+floraRng()*2.6}));
-    for(let row=2;row<h-1;row+=2.9)for(const col of [-.29,0,.29]){
-      const warm=random()<.18,tint=warm?0xe8ba83:0x475961;
-      part('box',facingZ?x+col*w:front,row,facingZ?front:z+col*w,facingZ?w*.19:.1,.78,facingZ?.1:w*.19,tint);
+    for(let row=2;row<h-1;row+=2.9){
+      for(const col of [-.31,0,.31]){
+        const warm=random()<.18,tint=warm?0xe8ba83:0x475961;
+        const faceX=facingZ?x+col*w:front,faceZ=facingZ?front:z+col*w;
+        part('box',faceX,row,faceZ,facingZ?w*.19:.13,1.14,facingZ?.13:w*.19,tint);
+      }
+      // Distant concrete strip runs under all three bays, like a shared floor slab.
+      part('box',facingZ?x:front,row-.60,facingZ?front:z,facingZ?w*.88:.24,.16,facingZ?.24:w*.88,0x858c84);
+      if(i%3===0) part('box',facingZ?x:front,row+.63,facingZ?front:z,facingZ?w*.86:.24,.15,facingZ?.24:w*.86,0x999b8f);
     }
   }
 
@@ -192,12 +218,27 @@ export function attachScenery(scene,T,{map}={}) {
   // Abandoned cars, tilted street relics, puddles & sunlit drifting spores from env_overgrown.mjs.
   const overgrown=generateOvergrownCity(map||{half});
   for(const p of overgrown.parts) {
-    if(p.layer==='cars'||p.layer==='relics'||p.layer==='puddles') part(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rz,p.ry,p.rx);
+    if((!surfaces&&p.layer==='cars')||p.layer==='relics') part(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rz,p.ry,p.rx);
   }
 
   // Final InstancedMesh bake (at most 6 instanced meshes + 1 sky = 7 meshes total <= 8 budget).
   for(const [key,items] of batches){const batch=new T.InstancedMesh(geos[key],paint,items.length);
     items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);}
+
+  const wetGeo=makePuddleGeo(T);
+  const wetMat=new T.MeshStandardMaterial({color:0x53727c,roughness:.24,metalness:.38,envMapIntensity:1.09});
+  applyHeightFog(wetMat);
+  const puddles=overgrown.parts.filter(p=>p.layer==='puddles');
+  if(puddles.length){
+    const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length);
+    puddles.forEach((p,i)=>{
+      const pavement=(map?.boxes??[]).find(b=>b.maxY<.15&&p.x>b.minX&&p.x<b.maxX&&p.z>b.minZ&&p.z<b.maxZ);
+      tmp.position.set(p.x,(pavement?.maxY??0)+.005,p.z);
+      tmp.scale.set(p.w,1,p.d);tmp.rotation.set(0,p.ry,0);tmp.updateMatrix();
+      wet.setMatrixAt(i,tmp.matrix);wet.setColorAt(i,color.set(p.color));
+    });
+    wet.computeBoundingSphere();wet.name='Sky-reflecting puddles';root.add(wet);
+  }
 
   // Sunlit drifting spores / pollen motes (single Points draw call).
   const sporeCount=overgrown.spores.length;
@@ -227,5 +268,5 @@ export function attachScenery(scene,T,{map}={}) {
     }
   }
   update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();paint.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
+    for(const g of Object.values(geos))g.dispose();paint.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
 }

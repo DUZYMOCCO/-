@@ -1,0 +1,186 @@
+import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=46';
+
+export const DAY_SUN = Object.freeze([-15, 12, 11]);
+
+// Local materials opt in so the host game keeps its own shaders and fog.
+export function applyHeightFog(material) {
+  const compile = material.onBeforeCompile;
+  const programKey = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.vertexShader = 'varying float zrFogElevation;\n' + shader.vertexShader.replace(
+      '#include <fog_vertex>',
+      '#include <fog_vertex>\nzrFogElevation = cameraPosition.y + dot(mvPosition.xyz, viewMatrix[1].xyz);',
+    );
+    shader.fragmentShader = 'varying float zrFogElevation;\n' + shader.fragmentShader.replace(
+      '#include <fog_fragment>', `
+      #ifdef USE_FOG
+        float distanceFog = smoothstep(fogNear, fogFar, vFogDepth);
+        float lowMist = (1.0 - smoothstep(0.0, 9.0, zrFogElevation));
+        lowMist *= 0.20 * smoothstep(8.0, fogFar, vFogDepth);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, distanceFog + lowMist * (1.0 - distanceFog));
+      #endif`,
+    );
+  };
+  material.customProgramCacheKey = () => `${programKey}:zr-height-fog-v1`;
+  material.needsUpdate = true;
+  return material;
+}
+
+function buildSkyEnvironment(THREE, renderer) {
+  const width = 128, height = 64;
+  const data = new Uint8Array(width * height * 4);
+  const top = new THREE.Color(0x7395bb), horizon = new THREE.Color(0xf6d8b1);
+  const ground = new THREE.Color(0x625c4a), bounce = new THREE.Color(0xd6a979);
+  const sun = new THREE.Vector3(...DAY_SUN).normalize();
+  const direction = new THREE.Vector3(), col = new THREE.Color();
+  for (let y = 0; y < height; y++) {
+    const pitch = Math.PI * ((y + 0.5) / height - 0.5);
+    for (let x = 0; x < width; x++) {
+      const yaw = 2 * Math.PI * ((x + 0.5) / width - 0.5);
+      direction.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
+      if (direction.y >= 0) col.copy(horizon).lerp(top, Math.pow(direction.y, .43));
+      else col.copy(horizon).lerp(ground, Math.pow(-direction.y, .27));
+      col.lerp(bounce, Math.pow(Math.max(0, sun.dot(direction)), 18) * .5);
+      const i = (y * width + x) * 4;
+      data[i] = Math.round(col.r * 255);
+      data[i + 1] = Math.round(col.g * 255);
+      data[i + 2] = Math.round(col.b * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const source = new THREE.DataTexture(data, width, height);
+  source.mapping = THREE.EquirectangularReflectionMapping;
+  source.minFilter = source.magFilter = THREE.LinearFilter;
+  source.needsUpdate = true;
+  const generator = new THREE.PMREMGenerator(renderer);
+  try {
+    return generator.fromEquirectangular(source);
+  } finally {
+    generator.dispose();
+    source.dispose();
+  }
+}
+
+function buildContactShadows(THREE, scene) {
+  const size = 32, capacity = 48;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const distance = Math.hypot((x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1);
+      data[(y * size + x) * 4 + 3] = Math.round(235 * Math.max(0, 1 - distance * distance) ** 2.1);
+    }
+  }
+  const map = new THREE.DataTexture(data, size, size);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({
+    map, color: 0x302e31, transparent: true, opacity: .55, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.name = 'Boundary City actor contact shadows';
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
+  scene.add(mesh);
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3(), scale = new THREE.Vector3(), axis = new THREE.Vector3(0, 1, 0);
+  const orientation = new THREE.Quaternion();
+  let count = 0;
+  function write(x, y, z, width, depth, yaw) {
+    if (count === capacity) return;
+    position.set(x, y + .027, z);
+    scale.set(width, 1, depth);
+    orientation.setFromAxisAngle(axis, yaw);
+    matrix.compose(position, orientation, scale);
+    mesh.setMatrixAt(count++, matrix);
+  }
+  return {
+    update(game) {
+      count = 0;
+      const { x, y, z } = game.pos;
+      const playerFloor = game.pFloor ?? y;
+      if (game.p.root.visible && y - playerFloor < 1.4) {
+        write(x, playerFloor, z, .94, 1.42, .54);
+      }
+      for (const enemy of game.zombies) {
+        if ((!enemy.alive && !enemy.deathAnim) || enemy.vis === false || enemy.fly || enemy.y < 0) continue;
+        const dx = enemy.x - x, dz = enemy.z - z;
+        if (dx * dx + dz * dz > 35 * 35) continue;
+        write(enemy.x, enemy.y, enemy.z, .93 * enemy.scale, 1.38 * enemy.scale, .54);
+      }
+      mesh.count = count;
+      if (count) mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() {
+      mesh.removeFromParent();
+      mesh.dispose();
+      geometry.dispose();
+      material.dispose();
+      map.dispose();
+    },
+  };
+}
+
+export function installRenderProfile(THREE, game) {
+  const { renderer, scene } = game;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.14;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = false;
+  game.shadows = false;
+  game.sun.castShadow = false;
+  if (game.crowd) game.crowd.blobsOn = false;
+  game.gov = new QualityGovernor({ hiMs: 18.8, capMs: 23, loMs: 17.2, win: 1500 });
+  game.basePR = Math.min(game.basePR, 1.35);
+  game.applyGov();
+
+  const environment = buildSkyEnvironment(THREE, renderer);
+  const shadows = buildContactShadows(THREE, scene);
+  const drawBackdrop = game.backdrop.draw;
+  game.backdrop.mesh.visible = false;
+  // Retain the host's lightning timing and lamp behaviour while the cyclorama supplies the sky.
+  game.backdrop.draw = () => {};
+  const applyTod = game.applyTod;
+  const dayFog = new THREE.Color(0xb6b9ba), daySun = new THREE.Color(0xffdbad);
+  const daySky = new THREE.Color(0xbecfeb), dayGround = new THREE.Color(0x93826a);
+  game.applyTod = function (period) {
+    // The scenery's gradient cyclorama is already a full-screen background.
+    applyTod.call(this, period, false);
+    scene.background = null;
+    const day = 1 - period.night;
+    scene.fog.color.lerp(dayFog, day);
+    scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, 23, day);
+    scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, 76, day);
+    this.hemi.color.lerp(daySky, day);
+    this.hemi.groundColor.lerp(dayGround, day);
+    this.baseHemiI = THREE.MathUtils.lerp(this.baseHemiI, .82, day);
+    this.hemi.intensity = this.baseHemiI;
+    this.sun.color.lerp(daySun, day);
+    this.sun.intensity = THREE.MathUtils.lerp(this.sun.intensity, 2.25, day);
+    this.sunOff.set(
+      THREE.MathUtils.lerp(this.sunOff.x, DAY_SUN[0], day),
+      THREE.MathUtils.lerp(this.sunOff.y, DAY_SUN[1], day),
+      THREE.MathUtils.lerp(this.sunOff.z, DAY_SUN[2], day),
+    );
+    this.sunDisk.visible = this.sunCore.visible = false;
+    scene.environmentIntensity = .12 + .45 * day;
+  };
+  scene.environment = environment.texture;
+  if (game.todP) game.applyTod(game.todP);
+
+  return {
+    update() { shadows.update(game); },
+    dispose() {
+      game.applyTod = applyTod;
+      game.backdrop.draw = drawBackdrop;
+      game.backdrop.mesh.visible = true;
+      scene.environment = null;
+      shadows.dispose();
+      environment.dispose();
+    },
+  };
+}

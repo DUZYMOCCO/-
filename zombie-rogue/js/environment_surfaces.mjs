@@ -1,0 +1,682 @@
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
+import { generateOvergrownCity } from './env_overgrown.mjs?v=25';
+import { applyHeightFog } from './render_profile.mjs?v=36';
+import { ATLAS_SIZE, TILE_BORDER, TILE_CONTENT, TILE_PIXELS, SURFACE_TILE as Tile, buildSurfaceAtlas } from './surface_atlas.mjs?v=36';
+
+const worldSurface = {
+  road: [Tile.asphalt, 0x717571, 0.29], asphalt: [Tile.asphalt, 0x717571, 0.29],
+  roadLine: [Tile.paint, 0xc4b9a0, 0.8], cobble: [Tile.paving, 0xaaa397, 0.57],
+  brick: [Tile.concrete, 0xa8a496, 0.47], concrete: [Tile.concrete, 0xc2bdb0, 0.44],
+  crate: [Tile.timber, 0xbb9f7e, 1], plank: [Tile.timber, 0xa58968, 0.83],
+  metal: [Tile.metal, 0xb7b1a0, 0.62, 0.27], glass: [Tile.glass, 0x637d85, 0.54, 0.45],
+  dark: [Tile.metal, 0x858980, 0.76, 0.14], log: [Tile.bark, 0x897964, 0.72],
+  leaves: [Tile.leaf, 0x638451, 0.95], sandbag: [Tile.cloth, 0xa49e7f, 0.79],
+  tent: [Tile.cloth, 0xbcb493, 0.52], barrel: [Tile.metal, 0xb98c71, 0.84, 0.27], __ground: [Tile.soil, 0x798361, 0.24],
+};
+
+const wood = new Set([
+  'post', 'plate', 'brace', 'rafter', 'bargeboard', 'fascia', 'ridge', 'door', 'door_frame', 'step',
+  'porch_post', 'window', 'window_frame', 'sash', 'shutter', 'shutter_slat', 'flowerbox',
+  'bench', 'woodpile', 'crate', 'awning_post', 'counter', 'sign', 'barrel', 'cart', 'board_window',
+]);
+const plants = new Set(['ivy', 'roof_moss', 'roof_ivy', 'garden_moss']);
+const architecture = new Set(['wall', 'patch', 'gable']);
+const stone = new Set(['plinth', 'threshold', 'chimney', 'chimney_cap', 'curb', 'sill']);
+const roof = new Set(['roof', 'shingle', 'porch_hood', 'roof_patch', 'tin_patch']);
+const metal = new Set(['lantern', 'mailbox', 'barricade', 'spike', 'drum', 'gutter', 'downspout']);
+
+export function houseSurface(kind, part) {
+  if (part.surface !== undefined) return part.surface;
+  if (part.tag === 'glass') return Tile.glass;
+  if (architecture.has(part.tag)) return kind === 'friendly' || kind === 'trader' ? Tile.plaster : Tile.concrete;
+  if (stone.has(part.tag)) return Tile.concrete;
+  if (roof.has(part.tag)) return kind === 'bandit' || part.tag.endsWith('_patch') ? Tile.metal : Tile.tiles;
+  if (wood.has(part.tag)) return Tile.timber;
+  if (plants.has(part.tag)) return Tile.leaf;
+  if (metal.has(part.tag)) return Tile.metal;
+  if (part.tag === 'awning' || part.tag.endsWith('flag')) return Tile.cloth;
+  return Tile.flat;
+}
+
+const texelsPerMetre = {
+  [Tile.concrete]: 0.58, [Tile.plaster]: 0.7, [Tile.paving]: 0.62, [Tile.asphalt]: 0.29,
+  [Tile.timber]: 1.0, [Tile.tiles]: 0.65, [Tile.metal]: 0.85, [Tile.carPaint]: 0.69, [Tile.cloth]: 1.5,
+};
+
+function atlasTexture(T, bytes, colorSpace) {
+  const tex = new T.DataTexture(bytes, ATLAS_SIZE, ATLAS_SIZE);
+  tex.colorSpace = colorSpace;
+  tex.magFilter = T.LinearFilter;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function useAtlas(T, material) {
+  material.customProgramCacheKey = () => 'zr-environment-atlas-1';
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float surfaceTile;
+        flat varying vec2 zrTileBase;
+        varying vec3 zrSurfaceWorld;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec2 tile = vec2(mod(surfaceTile, 4.0), floor(surfaceTile * 0.25));
+        zrTileBase = (tile * ${TILE_PIXELS.toFixed(1)} + ${TILE_BORDER.toFixed(1)}) / ${ATLAS_SIZE.toFixed(1)};
+        zrSurfaceWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    const bump = T.ShaderChunk.bumpmap_pars_fragment
+      .replaceAll(/texture2D\( bumpMap, (.*?) \)/g, 'zrSampleTile(bumpMap, $1, dSTdx, dSTdy)');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        flat varying vec2 zrTileBase;
+        varying vec3 zrSurfaceWorld;
+        vec4 zrSampleTile(sampler2D atlas, vec2 p, vec2 dx, vec2 dy) {
+          float tileWidth = ${TILE_CONTENT.toFixed(1)} / ${ATLAS_SIZE.toFixed(1)};
+          float cap = min(1.0, 0.105 / max(max(length(dx), length(dy)), 1e-5));
+          return textureGrad(atlas, zrTileBase + fract(p) * tileWidth, dx * tileWidth * cap, dy * tileWidth * cap);
+        }`)
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+          diffuseColor *= zrSampleTile(map, vMapUv, dFdx(vMapUv), dFdy(vMapUv));
+          float wear = sin(dot(zrSurfaceWorld, vec3(0.63, -1.2, 0.48))) * sin(dot(zrSurfaceWorld, vec3(-0.47, 0.3, 0.71)));
+          diffuseColor.rgb *= 0.96 + 0.075 * wear;
+        #endif`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          roughnessFactor *= zrSampleTile(roughnessMap, vRoughnessMapUv, dFdx(vRoughnessMapUv), dFdy(vRoughnessMapUv)).g;
+        #endif`)
+      .replace('#include <bumpmap_pars_fragment>', bump);
+  };
+  applyHeightFog(material);
+  return material;
+}
+
+function localTexcoords(geo, part, tile) {
+  const normal = geo.getAttribute('normal');
+  const uv = geo.getAttribute('uv');
+  const freq = texelsPerMetre[tile];
+  if (!freq) return;
+  for (let i = 0; i < uv.count; i++) {
+    const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i));
+    const width = nx > 0.5 ? part.d : part.w;
+    const height = ny > 0.5 ? part.d : part.h;
+    let u = uv.getX(i) * width, v = uv.getY(i) * height;
+    if (tile === Tile.timber && width > height) [u, v] = [v, u];
+    uv.setXY(i, (u + part.x * 0.63 + part.z * 0.21) * freq, (v + part.y * 0.47) * freq);
+  }
+}
+
+function boxBevel(T, part) {
+  const samples = part.bevelSegments ?? 3;
+  const g = new T.BoxGeometry(1, 1, 1, samples, samples, samples);
+  const p = g.getAttribute('position');
+  const r = Math.min(part.bevel ?? 0.015, part.w * 0.42, part.h * 0.42, part.d * 0.42);
+  const sizes = [part.w, part.h, part.d], a = [0, 0, 0], q = [0, 0, 0];
+  for (let i = 0; i < p.count; i++) {
+    for (const [j, value] of [p.getX(i), p.getY(i), p.getZ(i)].entries()) {
+      const boundary = Math.abs(value) > 0.49;
+      const edge = sizes[j] * 0.5 - r;
+      a[j] = Math.sign(value) * edge;
+      q[j] = boundary ? Math.sign(value) : 0;
+    }
+    const k = r / Math.hypot(...q);
+    p.setXYZ(i, (a[0] + q[0] * k) / part.w, (a[1] + q[1] * k) / part.h, (a[2] + q[2] * k) / part.d);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+const tactile = new Set(['plinth', 'door_frame', 'step', 'porch_post', 'window_frame', 'bench', 'barricade']);
+
+function unitGeometry(T, part) {
+  switch (part.shape) {
+    case 'tank': return new T.CylinderGeometry(0.5, 0.5, 1, 10);
+    case 'peak': return new T.ConeGeometry(0.70, 1, 4).rotateY(Math.PI * 0.25);
+    case 'leaf': return new T.IcosahedronGeometry(0.59, 0);
+    case 'sedanCowl': {
+      const g = new T.BoxGeometry(1, 1, 1);
+      const p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) {
+        const x = p.getX(i);
+        p.setXYZ(i, x * 0.63 - 0.046, p.getY(i), p.getZ(i) * 0.83);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    default: return part.bevel || tactile.has(part.tag) ? boxBevel(T, part) : new T.BoxGeometry(1, 1, 1);
+  }
+}
+
+function preparePart(T, p, kind) {
+  const region = houseSurface(kind, p);
+  const g = unitGeometry(T, p);
+  if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
+  localTexcoords(g, p, region);
+  g.scale(p.w, p.h, p.d);
+  g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(p.rx || 0, p.ry || 0, p.rz || 0)));
+  g.translate(p.x, p.y, p.z);
+  const positions = g.getAttribute('position');
+  const normals = g.getAttribute('normal');
+  const colors = new Float32Array(positions.count * 3);
+  const tint = new T.Color(p.color);
+  if (kind === 'friendly' && (p.tag === 'roof' || p.tag === 'shingle')) tint.lerp(new T.Color(0x525c4f), 0.59);
+  for (let i = 0; i < positions.count; i++) {
+    const y = positions.getY(i);
+    const baseShade = kind ? 0.65 + 0.35 * Math.min(1, Math.max(0, y) / 0.9) : 0.92;
+    const fixtureShade = normals.getY(i) < -0.5 ? 0.77 : 1;
+    const shade = p.emissive ? 1 : baseShade * fixtureShade;
+    colors.set([tint.r * shade, tint.g * shade, tint.b * (0.18 + shade * 0.82)], i * 3);
+  }
+  g.setAttribute('color', new T.BufferAttribute(colors, 3));
+  g.setAttribute('surfaceTile', new T.BufferAttribute(new Float32Array(positions.count).fill(region), 1));
+  return g;
+}
+
+function bakedMeshes(T, parts, kind, material, litMaterial = material) {
+  const batches = [[], []];
+  for (const p of parts) {
+    batches[p.emissive ? 1 : 0].push(preparePart(T, p, kind));
+  }
+  return batches.flatMap((batch, i) => {
+    if (!batch.length) return [];
+    const geometry = mergeGeometries(batch);
+    for (const g of batch) g.dispose();
+    geometry.computeBoundingSphere();
+    return [new T.Mesh(geometry, i ? litMaterial : material)];
+  });
+}
+
+function addHouseFinish(parts, kind) {
+  const extra = [];
+  for (const side of [-1, 1]) {
+    extra.push({ shape: 'tank', w: 0.072, h: 4.06, d: 0.072, x: 0, y: 2.665, z: side * 1.72,
+      rz: Math.PI * 0.5, color: 0x716657, tag: 'gutter' });
+  }
+  extra.push({ shape: 'tank', w: 0.064, h: 2.42, d: 0.064, x: -1.83, y: 1.35, z: -1.526,
+    color: kind === 'bandit' ? 0x564a3b : 0x817b69, tag: 'downspout' });
+
+  // Leaves and joints remain within the existing house footprint and resident clearance.
+  for (const p of parts) if (p.tag === 'ivy') {
+    const wallSide = Math.abs(p.x) > 1.77 ? Math.sign(p.x) : 0;
+    for (let i = 0; i < 5; i++) {
+      const offset = (i - 2) * p.w * 0.12;
+      extra.push({ shape: 'leaf', w: p.w * 0.31, h: p.h * 0.49, d: p.d * 0.44,
+        x: p.x + (wallSide ? wallSide * 0.055 : offset), y: p.y + Math.sin(i * 2.3) * 0.085,
+        z: p.z + (wallSide ? offset : Math.sign(p.z) * 0.072), rz: i * 0.8,
+        color: [0x5c7446, 0x789453, 0x77995a, 0x576e40, 0x9bb16c][i], tag: 'ivy' });
+    }
+  }
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+    extra.push({ shape: 'leaf', w: 0.32 + i * 0.07, h: 0.058, d: 0.19, x: side * 1.68,
+      y: 0.045, z: -1.29 + i * 0.54, rz: i * 0.1, color: [0x5a703d, 0x77854e][i % 2], tag: 'garden_moss' });
+  }
+  // Low planted groups follow the weather side of the foundation, away from the entrance path.
+  for (let i = 0; i < 14; i++) {
+    const axis = i % 7, side = i > 6 ? 1 : -1;
+    const large = axis % 3 === 1;
+    extra.push({ shape: 'leaf', x: side * (1.9 + Math.sin(i * 3) * .057),
+      y: large ? .185 : .102, z: -1.20 + axis * .39, w: large ? .26 : .20, h: large ? .23 : .145, d: .285,
+      rz: Math.sin(i * 2) * .7, ry: i * 1.4, color: [0x94a759, 0xa9b778, 0x6d8a52, 0x889b58][i % 4], tag: 'garden_moss' });
+  }
+  if (kind === 'friendly') {
+    for (const side of [-1, 1]) for (let i = 0; i < 8; i++) {
+      const y = 2.56 - (side < 0 ? .158 : .111) * i;
+      const x = side * (1.62 + Math.cos(i * 1.9 + side) * .115);
+      for (let leaf = 0; leaf < 2; leaf++) {
+        extra.push({ shape: 'leaf', x: x + (leaf - .5) * .083, y: y - Math.sin(leaf + i * .9) * .08, z: 1.51 + leaf * .035,
+          w: .137 - i * .006, h: .155 - i * .008, d: .063, rz: i * .43 + leaf * 1.17, ry: leaf * .53,
+          color: [0x819746, 0xa3b566, 0x8ca850, 0x5d7c40][(leaf + i) % 4], tag: 'ivy' });
+      }
+    }
+  }
+  return parts.concat(extra);
+}
+
+function hostAttributes(T, mesh, tile, units) {
+  const geometry = mesh.geometry;
+  const oldUV = geometry.getAttribute('uv');
+  const position = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const oldColor = geometry.getAttribute('color');
+  const uv = oldUV.clone();
+  // Planar world units make adjacent wall segments and slabs have continuous grains and joints.
+  for (let i = 0; i < uv.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const up = Math.abs(normals.getY(i)) > 0.5;
+    const side = Math.abs(normals.getX(i)) > 0.5;
+    if (tile === Tile.glass) uv.setXY(i, 0.08 + oldUV.getX(i) * units, 0.15 + oldUV.getY(i) * units);
+    else uv.setXY(i, ((side ? z : x) + 160) * units, ((up ? z : y) + 160) * units);
+  }
+  geometry.setAttribute('uv', uv);
+  geometry.setAttribute('surfaceTile', new T.BufferAttribute(new Float32Array(uv.count).fill(tile), 1));
+  if (!oldColor) geometry.setAttribute('color', new T.BufferAttribute(new Float32Array(uv.count * 3).fill(1), 3));
+  return () => {
+    geometry.setAttribute('uv', oldUV);
+    geometry.deleteAttribute('surfaceTile');
+    if (!oldColor) geometry.deleteAttribute('color');
+  };
+}
+
+function propPieces(b) {
+  const w = b.maxX - b.minX, h = b.maxY - b.minY, d = b.maxZ - b.minZ;
+  const x = (b.minX + b.maxX) * .5, y = (b.minY + b.maxY) * .5, z = (b.minZ + b.maxZ) * .5;
+  const pieces = [];
+  const add = (dx, dy, dz, width, height, depth, color, surface, extra = {}) => {
+    pieces.push({ shape: 'box', x: x + dx, y: y + dy, z: z + dz, w: width, h: height, d: depth, color, surface, tag: '', ...extra });
+  };
+  if (b.veh != null && b.mat === 'glass') {
+    const alongX = w > d;
+    add(0, 0, 0, Math.max(w, d), h, Math.min(w, d), 0xa7aaa5, Tile.glass,
+      { shape: 'sedanCowl', ry: alongX ? 0 : -Math.PI * .5 });
+    for (const s of [-1, 1]) add(alongX ? 0 : s * w * .443, 0, alongX ? s * d * .443 : 0,
+      alongX ? .055 : .07, h * .97, alongX ? .07 : .055, 0x7b8170, Tile.flat,
+      alongX ? { rx: -s * .18 } : { rz: s * .18 });
+    return pieces;
+  }
+  if (b.veh != null && b.mat === 'metal') {
+    const alongX = w > d, clr = b.tint ?? 0x899385;
+    if (b.minY > 1.6) {
+      add(alongX ? -w * .043 : 0, 0, alongX ? 0 : -d * .043,
+        w * (alongX ? .64 : .83), h, d * (alongX ? .83 : .64), clr, Tile.carPaint, { bevel: .031 });
+      return pieces;
+    }
+    const across = Math.min(w, d), length = Math.max(w, d);
+    add(0, -h * .05, 0, w * .984, h * .9, d * .984, clr, Tile.carPaint, { bevel: .115 });
+    for (const side of [-1, 1]) {
+      const end = side * length * .404;
+      add(alongX ? end : 0, h * .375, alongX ? 0 : end,
+        alongX ? length * .174 : across * .94, h * .29, alongX ? across * .94 : length * .174, clr,
+        Tile.carPaint, { bevel: .059 });
+      const edge = side * length * .5;
+      add(alongX ? edge : 0, -h * .39, alongX ? 0 : edge, alongX ? .097 : across * .89, .105,
+        alongX ? across * .89 : .097, 0x7c7e72, Tile.metal, { bevel: .036, bevelSegments: 2 });
+      const door = side * across * .487;
+      add(alongX ? 0 : door, h * .13, alongX ? door : 0, alongX ? .91 : .03, .024,
+        alongX ? .03 : .91, 0x716957, Tile.flat);
+    }
+    add(alongX ? length * .493 : 0, h * .118, alongX ? 0 : length * .493,
+      alongX ? .05 : across * .65, .16, alongX ? across * .65 : .05, 0x4b4c41, Tile.metal);
+    return pieces;
+  }
+  if (b.veh != null && b.mat === 'dark') {
+    const alongX = w > d, wheel = Math.max(w, d);
+    const orient = { shape: 'tank', rx: alongX ? Math.PI * .5 : 0, rz: alongX ? 0 : Math.PI * .5 };
+    add(0, 0, 0, wheel, Math.min(w, d), h, 0x464841, Tile.cloth, orient);
+    // Two shallow hub ends remain in the car's original wheel bounding box.
+    for (const s of [-1, 1]) {
+      const outer = Math.min(w, d) * .5 - .007;
+      add(alongX ? 0 : s * outer, 0, alongX ? s * outer : 0, wheel * .56, .034, h * .56, 0x9b8c76, Tile.carPaint, orient);
+    }
+    return pieces;
+  }
+  if (b.mat === 'crate') {
+    add(0, 0, 0, w - .034, h, d - .034, b.tint ?? 0xb9a17f, Tile.timber, { bevel: .018, bevelSegments: 2 });
+    for (const s of [-1, 1]) {
+      for (const side of [-1, 1]) {
+        add(0, s * h * .41, side * d * .482, w, .086, .046, 0x978064, Tile.timber);
+        add(side * w * .482, s * h * .41, 0, .046, .086, d, 0x978064, Tile.timber);
+        add(s * w * .42, 0, side * d * .482, .085, h, .046, 0xaa9572, Tile.timber);
+        add(side * w * .482, 0, s * d * .42, .046, h, .085, 0xaa9572, Tile.timber);
+      }
+      add(0, 0, s * d * .478, w * 1.18, .096, .05, 0xa58e70, Tile.timber, { rz: s * .67 });
+    }
+    return pieces;
+  }
+  if (b.mat === 'sandbag') {
+    const alongX = w >= d;
+    const length = Math.max(w, d), breadth = Math.min(w, d);
+    const n = Math.max(1, Math.round(length / .83));
+    for (let j = 0; j < 4; j++) {
+      const stagger = j % 2 * .31;
+      const gap = length / n;
+      for (let i = 0; i < n + j % 2; i++) {
+        const start = Math.max(-length * .5, -length * .5 + gap * (i - stagger));
+        const end = Math.min(length * .5, -length * .5 + gap * (i + 1 - stagger));
+        const block = end - start;
+        const axis = start + block * .5;
+        const dy = (j / 4 - 0.375) * h;
+        const tint = [0x9b9979, 0xb1aa86, 0x898b70][(i * 3 + j + i % 2) % 3];
+        add(alongX ? axis : 0, dy, alongX ? 0 : axis, alongX ? block + .022 : breadth * .96,
+          h * .259, alongX ? breadth * .96 : block + .022, tint, Tile.cloth,
+          { bevel: .092, bevelSegments: 2, ry: Math.sin(i * 1.4 + j * 2.1) * .058 });
+      }
+    }
+    return pieces;
+  }
+  return null;
+}
+
+// Rebuild only the bundled render geometry. Vehicle offsets are re-assigned so TPS's
+// burn/reset path still updates every replacement panel and tyre in its original material batch.
+function fitHostProps(T, mesh, map, key) {
+  if (map.id !== 'city' || !['metal', 'glass', 'dark', 'crate', 'sandbag', 'log'].includes(key)) return null;
+  const before = mesh.geometry;
+  const pos = before.getAttribute('position');
+  let group;
+  if (key === 'crate' || key === 'sandbag' || key === 'log') {
+    group = map.boxes.filter(b => b.mat === key).map((b, i) => ({ b, start: i * 24, count: 24 }));
+    if (group.length * 24 !== pos.count) return null;
+    // Scenery replaces local trees. Lookout posts also use 'log' but are still structural art.
+    if (key === 'log') group = group.filter(({ b }) => b.collide && b.minY === 0 && b.maxY > 2 && b.maxX - b.minX < 1);
+  } else {
+    group = map.boxes.filter(b => b._geo === before).map(b => ({ b, start: b._vr[0], count: b._vr[1] }));
+  }
+  if (!group.length) return null;
+
+  const indices = [];
+  const attributes = Object.entries(before.attributes).map(([attr, buffer]) => ({ attr, buffer, values: [], size: buffer.itemSize }));
+  const append = (geometry, start, end) => {
+    for (const { attr, values, size } of attributes) {
+      const buffer = geometry.getAttribute(attr);
+      for (let i = start * size; i < end * size; i++) values.push(buffer.array[i]);
+    }
+  };
+  const pending = [];
+  let source = 0, target = 0, atIndex = 0;
+  for (const { b, start, count } of group) {
+    const length = start - source;
+    append(before, source, start);
+    while (atIndex < before.index.count && before.index.getX(atIndex) < start) {
+      indices.push(before.index.getX(atIndex++) - source + target);
+    }
+    source = start + count;
+    target += length;
+    const pieces = key === 'log' ? [] : propPieces(b);
+    const addedStart = target;
+    for (const piece of pieces) {
+      const geo = preparePart(T, piece, null);
+      const n = geo.getAttribute('position').count;
+      append(geo, 0, n);
+      for (let i = 0; i < geo.index.count; i++) indices.push(target + geo.index.getX(i));
+      geo.dispose();
+      target += n;
+    }
+    while (atIndex < before.index.count && before.index.getX(atIndex) < source) atIndex++;
+    if (b._geo === before) pending.push({ b, originalRange: b._vr, originalSnapshot: b._orig, range: [addedStart, target - addedStart] });
+  }
+  append(before, source, pos.count);
+  while (atIndex < before.index.count) indices.push(before.index.getX(atIndex++) - source + target);
+  const merged = new T.BufferGeometry();
+  for (const { attr, values, size } of attributes) merged.setAttribute(attr, new T.Float32BufferAttribute(values, size));
+  merged.setIndex(indices);
+  merged.computeBoundingSphere();
+  for (const { b, range } of pending) {
+    b._geo = merged;
+    b._vr = range;
+    delete b._orig;
+  }
+  mesh.geometry = merged;
+
+  return () => {
+    for (const { b, originalRange, originalSnapshot } of pending) {
+      b._geo = before;
+      b._vr = originalRange;
+      if (originalSnapshot) b._orig = originalSnapshot;
+      else delete b._orig;
+    }
+    mesh.geometry = before;
+    merged.dispose();
+  };
+}
+
+function contactDecals(T, contacts) {
+  const pos = [], colors = [], indices = [];
+  const steps = 18;
+  for (const { x, z, w, d, yaw = 0, y = 0.035, dark = 0.27 } of contacts) {
+    const start = pos.length / 3;
+    const a = Math.cos(yaw), b = Math.sin(yaw);
+    pos.push(x, y, z);
+    colors.push(0.065, 0.060, 0.042, dark);
+    for (const [radius, opacity] of [[0.64, dark], [1, 0]]) for (let i = 0; i < steps; i++) {
+      const angle = i / steps * Math.PI * 2;
+      const lx = Math.cos(angle) * w * radius, lz = Math.sin(angle) * d * radius;
+      pos.push(x + lx * a + lz * b, y, z - lx * b + lz * a);
+      colors.push(0.065, 0.060, 0.042, opacity);
+    }
+    for (let i = 0; i < steps; i++) {
+      const a = start + 1 + i, b = start + 1 + (i + 1) % steps;
+      indices.push(start, a, b, a, a + steps, b, b, a + steps, b + steps);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
+  geometry.setIndex(indices);
+  const material = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide });
+  const mesh = new T.Mesh(geometry, material);
+  mesh.name = 'Static soft contact shadows';
+  return mesh;
+}
+
+function wreckFinish(parts, contacts, map) {
+  const wrecks = generateOvergrownCity(map).parts.filter(p => p.layer === 'cars' && p.w === 1.9);
+  for (const p of wrecks) {
+    const c = Math.cos(p.ry), s = Math.sin(p.ry);
+    const piece = (shape, x, y, z, w, h, d, color, surface, tag = '', rz = 0, rx = 0) => {
+      parts.push({ shape, x: p.x + c * x + s * z, y, z: p.z - s * x + c * z,
+        w, h, d, ry: p.ry, rx, rz, color, surface, tag });
+    };
+    piece('box', 0, 0.44, 0, 2.54, 0.43, 1.25, p.color, Tile.carPaint, 'car_body');
+    piece('box', 0.91, 0.67, 0, 0.75, 0.16, 1.23, p.color, Tile.carPaint, 'car_edge', -.037);
+    piece('box', -1.01, 0.66, 0, 0.52, 0.144, 1.22, p.color, Tile.carPaint, 'car_edge');
+    piece('sedanCowl', -0.14, 0.88, 0, 1.43, 0.47, 1.139, 0x374348, Tile.glass);
+    piece('box', -0.21, 1.131, 0, 0.91, 0.055, 0.95, p.color, Tile.carPaint, 'car_edge');
+    piece('box', 1.28, 0.38, 0, 0.07, 0.105, 1.24, 0x64655b, Tile.metal, 'car_edge');
+    piece('box', -1.28, 0.38, 0, 0.07, 0.105, 1.21, 0x64655b, Tile.metal, 'car_edge');
+    piece('box', 1.28, 0.54, 0, 0.04, 0.13, 0.58, 0x3d4038, Tile.metal);
+    for (const side of [-1, 1]) {
+      const s = side;
+      piece('box', 1.291, 0.54, s * 0.43, 0.044, 0.11, 0.22, 0xb6b1a0, Tile.glass);
+      piece('box', -1.293, 0.53, s * 0.45, 0.046, 0.105, 0.17, 0x8a4b3a, Tile.glass);
+      piece('box', -0.17, 0.9, s * 0.52, 0.047, 0.45, 0.055, p.color, Tile.metal, 'car_edge', 0.04, -s * 0.15);
+      piece('box', 0.04, 0.58, s * 0.637, 0.1, 0.031, 0.019, 0x9a9a84, Tile.metal);
+      for (const wheelX of [-0.76, 0.76]) {
+        piece('tank', wheelX, 0.239, s * 0.58, 0.47, 0.18, 0.47, 0x2f342d, Tile.cloth, '', 0, Math.PI * .5);
+        piece('tank', wheelX, 0.239, s * 0.666, 0.277, 0.033, 0.277, 0x756456, Tile.metal, '', 0, Math.PI * .5);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      piece('leaf', 0.38 + i * .09, 0.76 + i * 0.004, Math.sin(i * 1.9) * 0.32, 0.26, 0.054, 0.21,
+        [0x59703e, 0x6d8448, 0x819b57][i % 3], Tile.moss);
+    }
+    contacts.push({ x: p.x, z: p.z, w: 1.62, d: 0.87, yaw: p.ry, dark: 0.53 });
+  }
+}
+
+function streetDressing(map) {
+  const parts = [], contacts = [];
+  const add = (x, y, z, w, h, d, color, surface, tag = '') => parts.push({ shape: 'box', x, y, z, w, h, d, color, surface, tag });
+  for (const b of map.boxes) {
+    const w = b.maxX - b.minX, d = b.maxZ - b.minZ, h = b.maxY - b.minY;
+    const x = (b.minX + b.maxX) * 0.5, z = (b.minZ + b.maxZ) * 0.5;
+    if (b.mat === 'cobble' && b.maxY < 0.21 && Math.max(w, d) > 20) {
+      const alongX = w > d;
+      const inward = Math.sign((alongX ? z : x) - 24 * Math.round((alongX ? z : x) / 24));
+      const offset = inward * -0.71;
+      const length = alongX ? w : d;
+      for (let i = 0; i < length; i += 1.25) {
+        const block = Math.min(1.24, length - i);
+        const axis = i - length * 0.5 + block * 0.5;
+        // Keep intersections level; aligned strips meet their matching cross streets here.
+        if (Math.abs(axis - 24 * Math.round(axis / 24)) < 4.9) continue;
+        add(x + (alongX ? axis : offset), b.maxY - 0.020, z + (alongX ? offset : axis),
+          alongX ? block : 0.18, 0.081, alongX ? 0.18 : block,
+          [0x969282, 0xa8a192, 0xb4aa99][Math.floor(i * 0.8) % 3], Tile.concrete, 'curb');
+      }
+    }
+    const ruin = ['brick', 'cobble'].includes(b.mat) && b.collide && h > 2.65 && Math.min(w, d) < 0.7;
+    if (ruin) {
+      const alongX = w > d;
+      const edge = alongX ? d : w;
+      for (const s of [-1, 1]) {
+        const face = (edge * 0.5 + 0.024) * s;
+        const pane = Math.min(0.91, Math.max(w, d) * 0.62);
+        const center = (y, breadth, height, depth, tint, region, tag) => add(x + (alongX ? 0 : face), y,
+          z + (alongX ? face : 0), alongX ? breadth : depth, height, alongX ? depth : breadth, tint, region, tag);
+        center(1.96, pane, 1.04, 0.027, 0x222b2b, Tile.concrete);
+        center(1.39, pane + 0.17, 0.083, 0.116, 0xb8b1a1, Tile.concrete, 'sill');
+        center(2.52, pane + 0.22, 0.14, 0.122, 0xb5ae9f, Tile.concrete, 'sill');
+        for (const j of [-1, 1]) {
+          const jamb = j * (pane * 0.5 + 0.043);
+          add(x + (alongX ? jamb : face), 1.95, z + (alongX ? face : jamb),
+            alongX ? 0.085 : 0.093, 1.02, alongX ? 0.093 : 0.085, 0xa7a397, Tile.concrete);
+        }
+        if ((Math.round(x + z + s) & 3) === 0) {
+          center(1.87, pane * 0.64, 0.09, 0.10, 0x755c40, Tile.timber);
+        }
+      }
+      contacts.push({ x, z, w: w * 0.5 + 0.58, d: d * 0.5 + 0.58, dark: 0.29 });
+    }
+    if (b.veh != null && b.mat === 'metal' && b.minY === 0.35) {
+      contacts.push({ x, z, w: w * 0.66, d: d * 0.67, dark: 0.52 });
+    }
+    if (b.minY === 0 && (b.mat === 'sandbag' || b.mat === 'crate')) {
+      contacts.push({ x, z, w: w * .7, d: d * .7, dark: 0.44 });
+    }
+  }
+  for (const l of map.lamps ?? []) {
+    add(l.x, l.y0 + 0.19, l.z, 0.36, 0.38, 0.36, 0x6d6c61, Tile.metal);
+    for (const offset of [-0.12, 0.12]) {
+      add(l.x + offset, l.h + 0.31, l.z, 0.038, 0.43, 0.038, 0x626e64, Tile.metal);
+    }
+    contacts.push({ x: l.x, z: l.z, w: 0.53, d: 0.38, dark: 0.25, y: 0.127 });
+  }
+  wreckFinish(parts, contacts, map);
+  return { parts, contacts };
+}
+
+export function createEnvironmentSurfaces(T) {
+  const data = buildSurfaceAtlas();
+  const albedo = atlasTexture(T, data.albedo, T.SRGBColorSpace);
+  const relief = atlasTexture(T, data.relief, T.NoColorSpace);
+  albedo.name = 'Boundary City material colour atlas';
+  relief.name = 'Boundary City material relief and roughness atlas';
+  const mats = new Set();
+  const makeMaterial = options => {
+    const m = useAtlas(T, new T.MeshStandardMaterial({ map: albedo, roughnessMap: relief, bumpMap: relief,
+      bumpScale: 0.17, roughness: 1, envMapIntensity: 0.66, vertexColors: true, ...options }));
+    mats.add(m);
+    return m;
+  };
+  const masonry = makeMaterial({});
+  const glazing = makeMaterial({ roughness: 0.74, metalness: 0.19, bumpScale: 0.035,
+    emissive: 0xf5a653, emissiveMap: albedo, emissiveIntensity: 0.35, envMapIntensity: 0.92 });
+  // Sample window lights through the same atlas, tinting through the glass and its outer frame.
+  const windowCompile = glazing.onBeforeCompile;
+  glazing.customProgramCacheKey = () => 'zr-environment-glazing-1';
+  glazing.onBeforeCompile = (shader, renderer) => {
+    windowCompile(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      vec4 inside = zrSampleTile(emissiveMap, vEmissiveMapUv, dFdx(vEmissiveMapUv), dFdy(vEmissiveMapUv));
+      totalEmissiveRadiance *= inside.rgb * max(vColor.rgb, vec3(0.03));`);
+  };
+
+  const worldMaterials = new Map();
+  const restoreWorlds = new Set();
+  let houseContacts = null;
+  let flatSurfaces = [];
+
+  function surfaceHeightAt(x, z) {
+    let height = 0;
+    for (const b of flatSurfaces) if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) height = Math.max(height, b.maxY);
+    return height;
+  }
+
+  function applyWorld(world, map) {
+    if (!world) return () => {};
+    flatSurfaces = (map?.boxes ?? []).filter(b => !b.collide && b.maxY < .22 && ['road', 'cobble', 'concrete'].includes(b.mat));
+    const restores = [];
+    const materialKeys = new Map(Object.entries(world.mats).map(([key, mat]) => [mat, key]));
+    for (const mesh of world.meshes) {
+      const original = mesh.material;
+      const key = materialKeys.get(original);
+      const config = worldSurface[key];
+      if (!config) continue;
+      if (map?.id === 'city' && key === 'leaves') {
+        const visible = mesh.visible;
+        mesh.visible = false;
+        restores.push(() => { mesh.visible = visible; });
+        continue;
+      }
+      const [tile, color, units, metalness = 0] = config;
+      if (!worldMaterials.has(key)) worldMaterials.set(key, makeMaterial({ color, metalness, bumpScale: key === 'glass' ? 0.025 : 0.18 }));
+      mesh.material = worldMaterials.get(key);
+      const restoreAttributes = hostAttributes(T, mesh, tile, units);
+      const restoreProps = map ? fitHostProps(T, mesh, map, key) : null;
+      if (restoreProps) restores.push(restoreProps);
+      restores.push(() => { mesh.material = original; restoreAttributes(); });
+    }
+    const scene = world.meshes[0]?.parent;
+    if (scene && map?.id === 'city') {
+      const { parts, contacts } = streetDressing(map);
+      const extras = bakedMeshes(T, parts, null, masonry);
+      const shadows = contactDecals(T, contacts);
+      for (const mesh of extras) mesh.name = 'Weathered curbs and ruin façades';
+      scene.add(...extras, shadows);
+      restores.push(() => {
+        for (const mesh of [...extras, shadows]) { mesh.removeFromParent(); mesh.geometry.dispose(); }
+        shadows.material.dispose();
+      });
+    }
+    const restore = () => {
+      if (!restoreWorlds.delete(restore)) return;
+      for (const undo of restores) undo();
+    };
+    restoreWorlds.add(restore);
+    return restore;
+  }
+
+  function removeHouseContacts() {
+    if (!houseContacts) return;
+    const { mesh } = houseContacts;
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    houseContacts = null;
+  }
+
+  function syncHouses(scene, houses) {
+    const key = houses.map(h => `${h.id}/${h.x}/${h.z}/${h.yaw}/${h.kind}`).join(',');
+    if (houseContacts?.key === key && houseContacts.mesh.parent === scene) return;
+    removeHouseContacts();
+    if (!houses.length) return;
+    const contacts = [];
+    for (const h of houses) {
+      const yaw = h.yaw || 0;
+      contacts.push({ x: h.x, z: h.z, w: 2.82, d: 2.26, yaw, dark: 0.54, y: surfaceHeightAt(h.x, h.z) + .012 });
+      if (h.kind === 'bandit') continue;
+      const x = h.x + 1.05 * Math.cos(yaw) + 2.35 * Math.sin(yaw);
+      const z = h.z - 1.05 * Math.sin(yaw) + 2.35 * Math.cos(yaw);
+      contacts.push({
+        x, z, w: 0.42, d: 0.34, yaw, dark: 0.49, y: surfaceHeightAt(x, z) + .003,
+      });
+    }
+    const mesh = contactDecals(T, contacts);
+    mesh.name = 'House and resident contact shadows';
+    scene.add(mesh);
+    houseContacts = { mesh, key };
+  }
+
+  return {
+    applyWorld,
+    syncHouses,
+    surfaceHeightAt,
+    buildHouse(kind, seed = 1) {
+      const group = new T.Group();
+      const bp = buildHousePartBlueprint(kind, seed);
+      group.add(...bakedMeshes(T, addHouseFinish(bp.parts, bp.kind), bp.kind, masonry, glazing));
+      group.name = `Weathered ${bp.kind} house`;
+      return group;
+    },
+    dispose() {
+      removeHouseContacts();
+      for (const restore of restoreWorlds) restore();
+      for (const mat of mats) mat.dispose();
+      albedo.dispose();
+      relief.dispose();
+      mats.clear();
+      worldMaterials.clear();
+    },
+  };
+}

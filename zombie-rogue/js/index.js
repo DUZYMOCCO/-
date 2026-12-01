@@ -7,7 +7,7 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=30';
+import {attachScenery} from './scenery.mjs?v=36';
 import {createField,stepField,act,distance} from './field.mjs?v=33';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=34';
 import {baseCost} from './base.mjs';
@@ -32,8 +32,11 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=33';
+import {createProps3D} from './props3d.mjs?v=36';
 import {iconSvg} from './craft_icons.mjs?v=19';
+import {installRenderProfile} from './render_profile.mjs?v=36';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=36';
+import {installActors} from './actor_scene.mjs?v=36';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -143,10 +146,14 @@ function createApp(){return Object.assign(Object.create(original),{
     this.game.mHold.rotation.set(0.2,0,0);
    }
    this.charVisuals=createCharVisuals(THREE);
+   this.renderProfile=installRenderProfile(THREE,this.game);
+   this.surfaces=createEnvironmentSurfaces(THREE);
+   this.surfaces.applyWorld(this.game.world,this.game.map);
+   this.actors=installActors(THREE,this.game,this.charVisuals);
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
-   this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map});
-   this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals);
+   this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces});
+   this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
   this.onViewportResize=()=>{this.onResize();clearTimeout(this.oriTimer);this.oriTimer=setTimeout(()=>this.alive&&this.onResize(),180);};
@@ -396,10 +403,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.game.maxHp=nextMax;
   if(diff>0)this.game.hp=Math.min(nextMax,(this.game.hp||100)+diff);
   else this.game.hp=Math.min(nextMax,this.game.hp||100);
-  // プレイヤー3Dモデルを5.7頭身ベイク人型＋装備中の頭・胴・マント・脚防具へ更新
-  if(this.charVisuals?.applyPlayerRig){
-   this.charVisuals.applyPlayerRig(this.game.p,this.field.armor.equipped);
-  }
+  this.actors?.setPlayerArmor(this.field.armor.equipped);
  },
  restart(){
   this.saveGrowth();
@@ -740,6 +744,7 @@ function createApp(){return Object.assign(Object.create(original),{
 
    // 乗り物ステップ
    if(mounted){
+    this.actors.updatePlayer(dt,{armed:true});
     const keys=this.input.keys;
     const ascend=this.holdAlt.ascend||keys?.has('Space');
     const descend=this.holdAlt.descend||keys?.has('ShiftLeft')||keys?.has('KeyC');
@@ -770,10 +775,14 @@ function createApp(){return Object.assign(Object.create(original),{
      }
     }
    }else{
-    // 本物の関節ポーズ：しゃがみ（前傾＋腰落とし＋膝曲げ）＆伏せ（うつ伏せ匍匐前進）
     const P=g.p, st=f.stance||'stand', armed=hasGun(f.arsenal);
     P.root.scale.set(1,1,1);
     const mc=stepMeleeCombo(f.meleeCombo,dt);
+    if(this.actors.player){
+     this.actors.updatePlayer(dt,{stance:st,armed,meleeId:f.arsenal.melee,combo:{...mc,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step}});
+     if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
+     if(st==='crouch'&&g.camera.position.y>0.7)g.camera.position.y-=0.42;
+    }else{
     const swinging=Boolean(mc.swinging||g.mSt?.active);
     P.armR.rotation.order='YXZ';P.armL.rotation.order='YXZ';
     if(st==='prone'){
@@ -837,6 +846,7 @@ function createApp(){return Object.assign(Object.create(original),{
       P.armL.position.set(-0.33,0,0.16);
       P.armL.rotation.set(1.42+origArmLX,origArmLY*0.8,0);
      }
+    }
     }
    }
 
@@ -968,7 +978,9 @@ function createApp(){return Object.assign(Object.create(original),{
    stepField(f,g,dt);if(f.reason){this.end();return;}
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+160;}
   }
-  this.scenery.update(dt);g.render();
+  if(g.state==='title')this.actors.updatePlayer(dt);
+  this.actors.updateEnemies(dt);
+  this.renderProfile.update();this.scenery.update(dt);g.render();
  },
  destroy(){
   if(!this.alive)return;
@@ -981,7 +993,7 @@ function createApp(){return Object.assign(Object.create(original),{
   window.removeEventListener('keydown',this.onKey);
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
-  this.restore?.();this.charVisuals?.dispose();this.props3d?.dispose();this.scenery?.dispose();this.landmarks?.dispose();
+  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
   original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
  }
 });}

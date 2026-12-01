@@ -1,0 +1,249 @@
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { applyHeightFog } from './render_profile.mjs?v=36';
+
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=36';
+export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
+
+const ARMOR_COLORS = {
+  cloth_hood: 0x958c6d, scrap_helm: 0x8a958f, gasmask_helm: 0x506558, knight_helm: 0x464e58,
+  leather_vest: 0x947050, scrap_plate: 0x9e9282, chainmail: 0x9faaa9, kevlar_vest: 0x506d68, exo_armor: 0x9dadaa,
+  rag_cloak: 0x9b8561, shadow_cloak: 0x4f536a, warlord_cape: 0x9b3e38,
+  cloth_wraps: 0xb29c76, iron_greaves: 0x909a99, tac_boots: 0x546a6d,
+};
+
+function cloneRig(THREE, source) {
+  const root = source.clone(true);
+  const copies = new Map();
+  function mapNodes(base, copy) {
+    copies.set(base, copy);
+    for (let i = 0; i < base.children.length; i++) mapNodes(base.children[i], copy.children[i]);
+  }
+  mapNodes(source, root);
+  const base = source.getObjectByName('SurvivorNear').skeleton;
+  const skeleton = new THREE.Skeleton(base.bones.map((bone) => copies.get(bone)), base.boneInverses);
+  for (const [original, mesh] of copies) {
+    if (!mesh.isSkinnedMesh) continue;
+    mesh.bind(skeleton, original.bindMatrix);
+    // Covers the widest combo and prone pose. Avoids per-frame CPU skinning for bounds.
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .85, 0), 1.64);
+    mesh.castShadow = false;
+  }
+  return { root, skeleton };
+}
+
+function variantMaterial(THREE, source, role, look, isArmor) {
+  const material = source.clone();
+  const color = new THREE.Color();
+  const team = new THREE.Color(look?.primaryColor ?? (role === 'zombie' ? 0x676d67 : 0x9c6241));
+  const accent = new THREE.Color(look?.accentColor ?? 0xb67848);
+  const complexion = new THREE.Color(look?.skinTone ?? 0xd9b196);
+  const state = {
+    role: { value: role === 'zombie' ? 2 : role === 'player' ? 0 : 1 },
+    team: { value: team }, accent: { value: accent }, complexion: { value: complexion },
+    extra: { value: isArmor ? 1 : 0 },
+    flash: { value: 0 },
+    head: { value: color.clone().setRGB(0, 0, 0) }, body: { value: color.clone().setRGB(0, 0, 0) },
+    cloak: { value: color.clone().setRGB(0, 0, 0) }, legs: { value: color.clone().setRGB(0, 0, 0) },
+  };
+  material.onBeforeCompile = (shader) => {
+    const declaration = Object.entries(state).map(([key, uniform]) =>
+      `uniform ${uniform.value.isColor ? 'vec3' : 'float'} zr_${key};`).join('\n');
+    for (const [key, uniform] of Object.entries(state)) shader.uniforms[`zr_${key}`] = uniform;
+    shader.fragmentShader = `${declaration}\n${shader.fragmentShader}`.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      #ifdef USE_MAP
+      vec2 grid = floor(vec2(vMapUv.x, 1.0 - vMapUv.y) * 4.0);
+      float tile = grid.x + grid.y * 4.0;
+      bool face = tile < 2.0 || (tile >= 4.0 && tile < 6.0) || tile == 9.0;
+      if (zr_extra > 0.5) {
+        vec3 color = tile == 6.0 ? zr_cloak : (tile == 10.0 ? zr_head : (tile == 8.0 ? zr_legs : zr_body));
+        if (max(color.r, max(color.g, color.b)) < 0.0001) discard;
+        diffuseColor.rgb = mix(diffuseColor.rgb, color * (0.75 + diffuseColor.r * 0.41), 0.87);
+      } else if (zr_role > 1.5) {
+        if (tile == 6.0) discard;
+        if (face) {
+          float pallor = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.18, 0.27, 0.19) * (0.59 + pallor), 0.82);
+        } else if (tile == 14.0 || tile == 15.0) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.47, 0.40), 0.56);
+        } else if (tile == 2.0 || tile == 3.0 || tile == 7.0) {
+          vec2 rag = fract(vMapUv * 4.0) * vec2(9.0, 3.0);
+          float wear = smoothstep(0.14, 0.74, abs(sin(rag.x + rag.y * 4.0) * sin(rag.x * 2.2 + rag.y)));
+          diffuseColor.rgb *= mix(vec3(0.56, 0.60, 0.65), vec3(1.06, 0.78, 0.84), wear);
+          if (tile != 7.0) diffuseColor.rgb = mix(diffuseColor.rgb, zr_team * (0.46 + wear * 0.22), 0.24);
+        } else if (tile == 13.0) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, zr_team * 0.96, 0.62);
+        }
+      } else if (zr_role > 0.5) {
+        if (tile == 6.0) discard;
+        if (tile == 2.0 || tile == 3.0) {
+          float canvas = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 fabric = mix(zr_team, zr_accent, tile == 3.0 ? 0.35 : 0.13);
+          diffuseColor.rgb = mix(diffuseColor.rgb, fabric * (0.65 + canvas * 1.2), 0.89);
+        }
+        if (tile == 7.0) diffuseColor.rgb = (diffuseColor.rgb * 0.50 + vec3(0.055, 0.044, 0.026));
+        if (tile == 13.0) diffuseColor.rgb = mix(diffuseColor.rgb, zr_accent * 0.79, 0.82);
+        if (face) diffuseColor.rgb *= vec3(0.85) + zr_complexion * 0.30;
+      }
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.53, 0.32), zr_flash * 0.58);
+      #endif`).replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      #ifdef USE_MAP
+      if (tile == 12.0) roughnessFactor = 0.55;
+      else if (face || tile == 10.0) roughnessFactor = 0.72;
+      else if (tile == 14.0 || tile == 15.0) roughnessFactor = 0.44;
+      #endif`);
+  };
+  material.customProgramCacheKey = () => 'zr-survivor-atlas-v36';
+  return { material: applyHeightFog(material), state };
+}
+
+function createActor(THREE, source, clips, { role = 'player', look } = {}, onDispose) {
+  const { root, skeleton } = cloneRig(THREE, source);
+  const near = root.getObjectByName('SurvivorNear');
+  const far = root.getObjectByName('SurvivorFar');
+  const armor = root.getObjectByName('SurvivorArmor');
+  const meleeSocket = root.getObjectByName('MeleeGrip');
+  const gunSocket = root.getObjectByName('GunGrip');
+  const chest = root.getObjectByName('Chest');
+  const cloth = variantMaterial(THREE, near.material, role, look, false);
+  const gear = variantMaterial(THREE, armor.material, role, look, true);
+  near.material = cloth.material;
+  far.material = cloth.material;
+  armor.material = gear.material;
+  armor.visible = far.visible = false;
+
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = new Map();
+  const pitchQ = new THREE.Quaternion();
+  const pitchAxis = new THREE.Vector3(1, 0, 0);
+  let action;
+  let previous;
+  let previousTime = 0;
+  let selected;
+  let elapsed = 0;
+  let distant = false;
+  let hasArmor = role !== 'player' && role !== 'zombie';
+  let disposed = false;
+  if (hasArmor) {
+    gear.state.head.value.copy(gear.state.team.value).lerp(new THREE.Color(0x989686), .33);
+    armor.visible = true;
+  }
+
+  function update(dt, { clip = 'Idle', progress, pitch = 0, speed = 1, moving = false } = {}) {
+    if (disposed) return;
+    const next = clips.get(clip === 'GunAim' && moving ? 'GunAimMove' : clip) ?? clips.get('Idle');
+    const scrub = Number.isFinite(progress);
+    const changed = selected !== next || (action && action.paused !== scrub);
+    if (changed) {
+      previous?.stop();
+      previous = action;
+      selected = next;
+      action = actions.get(next);
+      if (!action) {
+        action = mixer.clipAction(next);
+        actions.set(next, action);
+      }
+      action.reset().setEffectiveWeight(1).play();
+      action.paused = scrub;
+      if (previous && previous !== action) {
+        if (scrub || previous.paused) previous.stop();
+        else {
+          action.crossFadeFrom(previous, .12, false);
+          previousTime = .12;
+        }
+      }
+    }
+    elapsed += Math.max(0, dt || 0);
+    if (!changed && distant && !scrub && elapsed < .075) return;
+    action.setEffectiveTimeScale(speed);
+    if (scrub) action.time = THREE.MathUtils.clamp(progress, 0, .99999) * next.duration;
+    mixer.update(scrub ? 0 : elapsed);
+    if (previousTime > 0) {
+      previousTime -= elapsed;
+      if (previousTime <= 0 && previous !== action) previous?.stop();
+    }
+    elapsed = 0;
+    if (clip === 'GunAim' && pitch) chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, pitch * .75));
+  }
+
+  const actor = {
+    root, meleeSocket, gunSocket, update,
+    setHitFlash(on) {
+      cloth.state.flash.value = gear.state.flash.value = on ? 1 : 0;
+    },
+    setArmor(equipped = {}) {
+      hasArmor = false;
+      for (const slot of ['head', 'body', 'cloak', 'legs']) {
+        const color = ARMOR_COLORS[equipped[slot]];
+        gear.state[slot].value.setHex(color ?? 0);
+        hasArmor ||= color !== undefined;
+      }
+      armor.visible = hasArmor && !distant;
+    },
+    setDistance(distance) {
+      if (role === 'player') return;
+      distant = distance > (distant ? 17 : 20);
+      near.visible = !distant;
+      far.visible = distant;
+      armor.visible = hasArmor && !distant;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      root.removeFromParent();
+      mixer.stopAllAction();
+      mixer.uncacheRoot(root);
+      skeleton.dispose();
+      cloth.material.dispose();
+      gear.material.dispose();
+      onDispose(actor);
+    },
+  };
+  update(0, { clip: role === 'zombie' ? 'ZombieWalk' : 'Idle' });
+  return actor;
+}
+
+export async function loadSurvivorVisuals(THREE) {
+  if (typeof window === 'undefined') return null;
+  let model;
+  try {
+    model = await new GLTFLoader().loadAsync(new URL(SURVIVOR_GLB, import.meta.url).href);
+  } catch (error) {
+    console.warn('[zombie-rogue] Survivor GLB unavailable', error);
+    return null;
+  }
+  const { scene, animations } = model;
+  const clips = new Map(animations.map((clip) => [clip.name, clip]));
+  const actors = new Set();
+  let disposed = false;
+  return {
+    create(options) {
+      if (disposed) return null;
+      const actor = createActor(THREE, scene, clips, options, (removed) => actors.delete(removed));
+      actors.add(actor);
+      return actor;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const actor of actors) actor.dispose();
+      const materials = new Set();
+      const textures = new Set();
+      const skeletons = new Set();
+      scene.traverse((object) => {
+        if (!object.isSkinnedMesh) return;
+        object.geometry.dispose();
+        materials.add(object.material);
+        textures.add(object.material.map);
+        skeletons.add(object.skeleton);
+      });
+      for (const material of materials) material.dispose();
+      for (const texture of textures) {
+        texture?.dispose();
+        texture?.source.data?.close?.();
+      }
+      for (const skeleton of skeletons) skeleton.dispose();
+    },
+  };
+}
