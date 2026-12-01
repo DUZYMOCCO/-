@@ -79,9 +79,25 @@
 
 ---
 
+## タスク5：広大なオープンワールドスケール（面積約5倍・敵＆ランドマーク密度1/5）の設計
+現状のマップ（`half ≈ 44m`＝`88m × 88m`）に家・倉庫・エンカウンター・敵が密集しすぎて窮屈なため、**面積約5倍（例：`half ≈ 100〜110m`＝約 `200m × 200m`）かつ敵＆ランドマークの密度を今の約 1/5** にする広大スケール設計を行う。
+
+### 調査＆実装要件
+1. **境界＆地面の調査（読み取り専用）**：`zombie-tps/js/game.js`・`world.js`・`map.js` で `map.half`、地面メッシュサイズ、移動クランプ、フォグ距離、カリング距離（`levelVisible` 等）がどこで参照されているか調査し、レポートに明記する。
+2. **純JSスケール＆配置モジュール（`zombie-rogue/js/world_scale.mjs`）の作成**：
+   - `WORLD_SCALE` 定数：
+     - 推奨ワールド半径（`half: 105` ≒ 面積約 5.7倍）
+     - 敵スポーン距離レンジ（`minDist: 28`, `maxDist: 82`, `despawnDist: 115`）と密度調整（初期スポーン＆目標同時数・リスポーン間隔を約 1/3〜1/5 のゆったり感に）
+     - ランドマーク（資材置場・誰かの家・エンカウンター）の最小離間距離（家同士 `>= 42m`、スタート地点から `>= 32m`、倉庫同士 `>= 55m`）
+   - `planWideSites(start, half, rng)` / `planWideHouses(start, half, rng)`：広いマップ全体にポツポツと「旅して見つける」距離感で配置する決定論的関数。
+   - テスト：`zombie-rogue/tests/world_scale.test.mjs`（最小離間距離・マップ範囲内・密度1/5の検証）。
+
+---
+
 ## 完了時の提出物
 1. `zombie-rogue/js/melee_combos.mjs` ＋ `tests/melee_combos.test.mjs`
 2. `zombie-rogue/js/player_rig_parts.mjs` ＋ `tests/player_rig_parts.test.mjs`
 3. `zombie-rogue/js/house_parts.mjs` ＋ `tests/house_parts.test.mjs`
-4. `zombie-rogue/docs/SOL_TASKS_8_REPORT.md`（タスク1〜3のAPI・実測統計 ＋ **タスク4の謎スコア全数調査レポート＆修正提案**）
-5. `node --test zombie-rogue/tests/*.test.mjs` 全件パス確認。
+4. `zombie-rogue/js/world_scale.mjs` ＋ `tests/world_scale.test.mjs`
+5. `zombie-rogue/docs/SOL_TASKS_8_REPORT.md`（タスク1〜3・5のAPI・実測統計 ＋ **タスク4の謎スコア全数調査レポート** ＋ **タスク5の `zombie-tps` マップ拡張ポイント調査**）
+6. `node --test zombie-rogue/tests/*.test.mjs` 全件パス確認。
