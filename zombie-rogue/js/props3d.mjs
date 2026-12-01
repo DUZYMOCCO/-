@@ -1,5 +1,5 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
-import { createAnimeGirlMesh } from './anime_girl.mjs?v=31';
+import { createAnimeGirlMesh, loadFriendlyGirlGlb } from './anime_girl.mjs?v=32';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 
 export function createProps3D(scene, THREE, charVisuals = null) {
@@ -314,6 +314,16 @@ export function createProps3D(scene, THREE, charVisuals = null) {
         const girl = createAnimeGirlMesh(THREE);
         npc.add(girl);
         g.userData.animeGirl = girl;
+        // FRACTAL_BLUE 由来リグ付きアニメモデル（friendly_girl.glb）を非同期ロードして差し替え（clone不使用で原点ズレなし）
+        loadFriendlyGirlGlb(THREE).then((res) => {
+          if (!res?.group || !g.parent) {
+            res?.dispose?.();
+            return;
+          }
+          girl.visible = false;
+          npc.add(res.group);
+          g.userData.glbGirl = res;
+        });
       } else if (charVisuals?.bakeParts) {
         const npcLook = kind === 'trader'
           ? { skinTone: 0xdcb089, hairStyle: 'hat', hairColor: 0x3b2d22, beard: 'goatee', accessory: 'none', outfit: 'trader', cape: 'none', primaryColor: 0xc48228, accentColor: 0xe2c068 }
@@ -521,7 +531,9 @@ export function createProps3D(scene, THREE, charVisuals = null) {
         }
         mesh.position.set(hs.x, 0, hs.z);
         mesh.rotation.y = hs.yaw || 0;
-        if (mesh.userData.animeGirl) {
+        if (mesh.userData.glbGirl) {
+          mesh.userData.glbGirl.mixer?.update?.(dt);
+        } else if (mesh.userData.animeGirl) {
           const ag = mesh.userData.animeGirl;
           ag.position.y = Math.abs(Math.sin(clock * 2.4)) * 0.03;
           if (ag.userData.armR) ag.userData.armR.rotation.z = 2.45 + Math.sin(clock * 5.2) * 0.26;
@@ -549,6 +561,7 @@ export function createProps3D(scene, THREE, charVisuals = null) {
       for (const mesh of lureMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of structMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       for (const mesh of houseMeshes.values()) {
+        mesh.userData.glbGirl?.dispose?.();
         mesh.userData.animeGirl?.userData?.disposeMats?.();
         mesh.traverse((o) => { o.geometry?.dispose?.(); });
       }

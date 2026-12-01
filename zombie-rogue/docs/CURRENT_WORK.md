@@ -1,11 +1,11 @@
-# 境界街 — 現在地（v1.24.1 / キャッシュ v31）
+# 境界街 — 現在地（v1.25.0 / キャッシュ v32）
 
 ## 現在の仕様
 - **緑に侵食されたゴールデンアワー景観（`ART_DIRECTION.md`, `scenery_flora.mjs`, `env_overgrown.mjs`, `scenery.mjs`）**：
   - シラカバ（白幹＋黒縞）・2枚重ね多段杉・太陽陰影広葉樹・垂れツタカーテン（`frond`）・3枚ブレード草束（`tuft`）・アスファルト割れ目・崩れた高架橋・廃車＆遺物・サンハロー付き空＆光の胞子を、合計7メッシュ（`InstancedMesh`＋`Points`）のモバイル描画予算内で統合済み。
 - **5.7頭身ベイク人型＆アニメ調女の子NPC（`human_rig_parts.mjs`, `char_visuals.mjs`, `anime_girl.mjs`）**：
   - 数の多い人間敵＆民家/行商人は `mergeGeometries` 頂点カラーベイク（1部位1メッシュ＝人間敵6ドローコール・住人1ドローコール）で、5表情・10髪型・8衣装の5.7頭身ローポリ人型を超軽量描画。
-  - 「親切な家」の隣人は3階調トゥーン質感のアニメ調女の子NPC（手を振る挨拶モーション付き）。
+  - 「親切な家」の隣人は `AF_iter02_legs.blend` 由来の超軽量リグ付きアニメ調モデル（`friendly_girl.glb`, 787KB・5,333頂点・1マテリアル・`AnimationMixer` Idle呼吸ループ付き）。
 - **ポストアポカリプス向けアンビエントBGM（`ambient_bgm.mjs`, `assets/music/*.m4a`）**：
   - `track05_ruins` / `track01_solitude` / `track04_oasis` / `track07_wind_wanderer` / `track10_camp_fire` の5曲プレイリストで静かで美しい廃墟の空気を演出。
 - **緑に侵食された美しい廃墟環境（`ART_DIRECTION.md`, `env_overgrown.mjs`, `scenery.mjs`）**：

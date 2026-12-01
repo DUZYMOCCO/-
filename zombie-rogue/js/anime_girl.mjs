@@ -1,4 +1,80 @@
-// アニメ調トゥーン質感の可愛い女の子NPCビルダー（Tポーズ・原点ズレなし、超軽量・手を振るアニメ付き）
+// アニメ調トゥーン質感の可愛い女の子NPCビルダー＆AF_iter02_legs由来リグ付きGLBローダー
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+
+export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
+
+/**
+ * AF_iter02_legs.blend 由来の超軽量リグ付きGLB（5,333頂点・1マテリアル・Idleアニメ内蔵）を読み込む。
+ * SkinnedMesh.clone(true) のバインド行列ズレを防ぐため、ロードした scene 本体をそのまま返す。
+ */
+export function loadFriendlyGirlGlb(THREE) {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return Promise.resolve(null);
+  }
+  const loader = new GLTFLoader();
+  const url = new URL(FRIENDLY_GIRL_GLB, import.meta.url).href;
+  return new Promise((resolve) => {
+    loader.load(
+      url,
+      (gltf) => {
+        try {
+          const root = gltf.scene;
+          const gradData = new Uint8Array([145, 145, 145, 255, 220, 220, 220, 255, 255, 255, 255, 255]);
+          const grad = new THREE.DataTexture(gradData, 3, 1, THREE.RGBAFormat);
+          grad.minFilter = THREE.NearestFilter;
+          grad.magFilter = THREE.NearestFilter;
+          grad.needsUpdate = true;
+
+          const createdMats = [];
+          root.traverse((obj) => {
+            if (!obj.isMesh) return;
+            const origMap = obj.material?.map || null;
+            const m = new THREE.MeshToonMaterial({
+              color: 0xffffff,
+              map: origMap,
+              gradientMap: grad,
+              emissive: 0x1a1514,
+              emissiveIntensity: 0.2,
+            });
+            createdMats.push(m);
+            obj.material = m;
+            obj.frustumCulled = false;
+          });
+
+          // 身長1.72mへ正規化＆足元 y=0 接地
+          const box = new THREE.Box3().setFromObject(root);
+          const sz = new THREE.Vector3();
+          box.getSize(sz);
+          const scale = sz.y > 0.01 ? 1.72 / sz.y : 1;
+          root.scale.setScalar(scale);
+          box.setFromObject(root);
+          root.position.y -= box.min.y;
+
+          let mixer = null;
+          if (gltf.animations && gltf.animations.length > 0 && THREE.AnimationMixer) {
+            mixer = new THREE.AnimationMixer(root);
+            mixer.clipAction(gltf.animations[0]).play();
+          }
+
+          resolve({
+            group: root,
+            mixer,
+            dispose: () => {
+              mixer?.stopAllAction?.();
+              grad.dispose();
+              for (const m of createdMats) m.dispose();
+            },
+          });
+        } catch {
+          resolve(null);
+        }
+      },
+      undefined,
+      () => resolve(null),
+    );
+  });
+}
+
 export function createAnimeGirlMesh(THREE) {
   const g = new THREE.Group();
   g.name = 'zr-anime-girl';

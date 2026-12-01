@@ -31,7 +31,7 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=31';
+import {createProps3D} from './props3d.mjs?v=32';
 import {iconSvg} from './craft_icons.mjs?v=19';
 
 // A pending browser autoplay request may reject when the player returns to the hub.

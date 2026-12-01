@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-02 — 1.25.0 FRACTAL_BLUE 由来アニメ調女の子（`friendly_girl.glb`・Idleアニメ付き）を「親切な家」へ実装
+- **やったこと**：
+  - `D:\FRACTAL_BLUE\scratch\adult_female_appearance_20261113\out\AF_iter02_legs.blend`（5,333頂点・1マテリアル・163ボーン）を Blender 4.5.10 LTS で軽量テクスチャ（512px）＋腕を体側へ下ろした自然な呼吸＆首揺れループアニメーション（`Idle`, 2.4秒）を焼き込み、`assets/models/friendly_girl.glb`（787KB）として書き出し。
+  - `js/anime_girl.mjs` に `loadFriendlyGirlGlb(THREE)` を追加（`SkinnedMesh.clone(true)` を使わず本体をそのまま配置することで原点ズレ＆ボーン切断を防止、3階調トゥーン質感＋`AnimationMixer` 再生）。
+  - `js/props3d.mjs` の「親切な家」の玄関先へ接続（ロード中のみ軽量トゥーン版を表示し、完了後に滑らかに切り替え）。
+  - `sw-assets.js` を `v32` / `1.25.0` へ更新。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **全件パス**。
+
 ## 2026-12-01 — 1.24.1 Tポーズ＆原点置き去り不具合を修正し、アニメ調トゥーン女の子NPCへ刷新
 - **やったこと**：
   - `doll_f.glb`（リアル等身 `SkinnedMesh`）を `clone(true)` した際のバインド行列ズレによる「スタート地点 `(0,0,0)` にTポーズで取り残される＆素体肌テクスチャのみになる」不具合を修正。
