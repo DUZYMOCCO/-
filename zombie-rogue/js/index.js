@@ -21,7 +21,7 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=13';
+import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=14';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
@@ -437,6 +437,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const rawInp=this.input.read();
   const inp={...rawInp};
   const buff=comboBuffs(f.combo);
+  const aTot=armorTotals(f.armor);
 
   if(g.state==='play'){
    if(mounted){
@@ -447,13 +448,9 @@ function createApp(){return Object.assign(Object.create(original),{
      inp.fire=false;
      inp.aim=false;
     }
-    if(f.sneaking){
-     const mul=f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul;
-     inp.mx*=mul;inp.my*=mul;
-     if((rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire)) && f.stealthTarget){inp.melee=false;this.doStealthKill();}
-    }else if(buff.speedMul>1){
-     inp.mx*=buff.speedMul;inp.my*=buff.speedMul;
-    }
+    const moveMul=aTot.speedMul*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
+    inp.mx*=moveMul;inp.my*=moveMul;
+    if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
    }
   }
 
@@ -615,7 +612,8 @@ function createApp(){return Object.assign(Object.create(original),{
    const baseLineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):()=>true;
    const lineClear=f.inSmoke?()=>false:baseLineClear;
    const attractTarget=trapRes.attractTarget||gadRes.activeLure;
-   const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted},dt,{
+   const stealthMul=aTot.stealthMul*growthBonuses(f.growth).stealthVisionMul;
+   const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted,stealthMul},dt,{
     forceAlert:f.defending,attractTarget,lineClear
    });
    f.alertedCount=st.alerted;
