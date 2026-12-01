@@ -8,9 +8,10 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=5';
+import {createField,stepField,act,distance} from './field.mjs?v=6';
 import {connectCombat} from './combat.mjs?v=5';
 import {baseCost} from './base.mjs';
+import {MELEE_RECIPES,GUN_RECIPES,hasGun,activeMeleeDef,activeLoadout} from './arsenal.mjs?v=6';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
@@ -47,9 +48,9 @@ function markers(game,sites){
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},
  mount(container,back){
-  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='gear';this.holdAlt={ascend:false,descend:false};
+  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
-  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　OPEN WORLD</small><h1>${title}</h1><p>ゾンビ亜種や山賊・盗賊・強盗が徘徊する街で、スニーク＆ステルスキル、罠コンボ、バイク・戦車・戦闘ヘリを駆使して生き延びろ。</p><p>横持ち推奨：左移動／右視点。C/Shiftでスニーク、Fでステルスキル、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
+  this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　ROGUELIKE OPEN WORLD</small><h1>${title}</h1><p>最初は銃なし・木の棒1本からスタート。スニーク＆ステルスキルや探索で物資を集め、近接・銃器・罠・バイク・戦車・ヘリまで1から積み上げろ。</p><p>横持ち推奨：左移動／右視点。C/Shiftでスニーク、Fでステルスキル、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
   if(lock)this.canvas.requestPointerLock=(...args)=>lock(...args)?.catch(()=>{});
   this.el('.zt-pausescr').innerHTML='<section class="zr-panel zr-book"></section>';
@@ -116,7 +117,17 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(this.game.state!=='pause')return;
   if(act(this.field,this.game,id)){
-   this.landmarks.sync(this.field.base);this.game.pushHud(true);
+   this.landmarks.sync(this.field.base);this.syncArsenal();this.game.pushHud(true);
+   if(id.startsWith('melee:')){
+    const m=MELEE_RECIPES[id.slice(6)];
+    this.field.message=`${m.name}を装備した！`;
+    this.book();return;
+   }
+   if(id.startsWith('gun:')){
+    const gn=GUN_RECIPES[id.slice(4)];
+    this.field.message=`${gn.name}を装備した！`;
+    this.book();return;
+   }
    if(id.startsWith('trap:')){
     const t=TRAP_DEFS[id.slice(5)];
     this.field.message=`${t.name}を仕掛けた！`;
@@ -148,10 +159,31 @@ function createApp(){return Object.assign(Object.create(original),{
   this.field.message=`${label}をステルスキル！ 鉄+${res.bonusScrap} 部品+${res.bonusParts}`;
   this.refresh();
  },
+ syncArsenal(){
+  if(!this.game||!this.field?.arsenal)return;
+  const g=this.game, a=this.field.arsenal, mDef=activeMeleeDef(a);
+  this.save.melee=mDef.engineId; g.settings.melee=mDef.engineId;
+  g.refreshMelee?.();
+  if(mDef.id==='stick'&&g.mW){
+   g.mW={...g.mW,dmg:Math.max(10,Math.round(g.mW.dmg*mDef.dmgScale)),bleed:null};
+  }
+  const armed=hasGun(a);
+  this.save.autoFire=armed; g.settings.autoFire=armed;
+  this.root.classList.toggle('zr-unarmed',!armed);
+  const ml=this.el('.zt-mlbl'); if(ml)ml.textContent=mDef.name;
+  if(armed){
+   const lo=activeLoadout(a);
+   g.loadout=lo;
+   const target=a.equippedGun&&lo.includes(a.equippedGun)?a.equippedGun:lo[0];
+   if(target&&g.guns?.[target]){g.cur=target;g.showWeapon(target);}
+  }else if(g.p?.holder){
+   g.p.holder.visible=false;
+  }
+ },
  restart(){
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map);this.restore?.reset?.();
   this.landmarks.sync(this.field.base);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
-  this.input.reset();this.game.startGame();this.bgm.resume();this.last=performance.now();this.refresh();
+  this.input.reset();this.game.startGame();this.syncArsenal();this.bgm.resume();this.last=performance.now();this.refresh();
  },
  show(which){
   original.show.call(this,which);
@@ -160,12 +192,27 @@ function createApp(){return Object.assign(Object.create(original),{
   if(which==='pause')this.book();
  },
  book(){
-  const f=this.field,b=f.base,s=f.stock,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
-  const tab=this.bookTab||'gear';
-  const tabs=`<div class="zr-tabs">${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
+  const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
+  const tab=this.bookTab||'weapons';
+  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length}銃)`,false,tab==='weapons'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
   const stat=`<p class="zr-stat">鉄${s.scrap}　布${s.cloth}　薬${s.meds}　部品${s.parts||0}　燃料${s.fuel||0}　感染${Math.floor(s.infection)}%</p>`;
   let body='';
-  if(tab==='gear'){
+  if(tab==='weapons'){
+   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
+   const melees=Object.values(MELEE_RECIPES).map(m=>{
+    const owned=a.unlockedMelee.includes(m.id), eq=a.melee===m.id;
+    const lack=!owned&&((s.scrap<m.cost.scrap)||(s.cloth<m.cost.cloth)||((s.parts||0)<m.cost.parts));
+    const tag=eq?'装備中':owned?'装備する':costStr(m.cost);
+    return btn(`melee:${m.id}`,`${m.name} ／ ${tag}`,eq||lack,eq?'sel':'');
+   }).join('');
+   const guns=Object.values(GUN_RECIPES).map(gn=>{
+    const owned=a.unlockedGuns.includes(gn.id), eq=a.equippedGun===gn.id;
+    const lack=!owned&&((s.scrap<gn.cost.scrap)||((s.parts||0)<gn.cost.parts)||((s.fuel||0)<gn.cost.fuel));
+    const tag=eq?'装備中':owned?'装備する':costStr(gn.cost);
+    return btn(`gun:${gn.id}`,`${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
+   }).join('');
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>近接武器（現在：${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>銃器クラフト（${a.unlockedGuns.length?`所持${a.unlockedGuns.length}種`:'未所持・まずは近接と罠で稼ごう'}）</h3><div class="zr-grid">${guns}</div></div></div>`;
+  }else if(tab==='gear'){
    const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!can||c.scrap>s.scrap||c.cloth>s.cloth);};
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}</div></div><div class="zr-col"><h3>拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}　防衛${f.held}回</h3><div class="zr-grid">${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div></div></div>`;
   }else if(tab==='traps'){
@@ -240,13 +287,21 @@ function createApp(){return Object.assign(Object.create(original),{
    if(mounted){
     // 乗り物搭乗中は徒歩移動・自動射撃を抑え、vehicles.mjs で移動・射撃・轢き潰しを制御
     inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
-   }else if(f.sneaking){
-    inp.mx*=STEALTH_CFG.sneakSpeedMul;inp.my*=STEALTH_CFG.sneakSpeedMul;
-    if(rawInp.melee && f.stealthTarget){inp.melee=false;this.doStealthKill();}
+   }else{
+    if(!hasGun(f.arsenal)){
+     if(rawInp.fire)inp.melee=true;
+     inp.fire=false;
+     inp.aim=false;
+    }
+    if(f.sneaking){
+     inp.mx*=STEALTH_CFG.sneakSpeedMul;inp.my*=STEALTH_CFG.sneakSpeedMul;
+     if((rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire)) && f.stealthTarget){inp.melee=false;this.doStealthKill();}
+    }
    }
   }
 
   g.update(dt,inp);
+  if(g.state==='play'&&!mounted&&!hasGun(f.arsenal)&&g.p?.holder)g.p.holder.visible=false;
   this.tickGear(dt);
 
   if(g.state==='play'){
@@ -344,4 +399,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=4',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=6',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

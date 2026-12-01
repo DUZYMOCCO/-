@@ -2,11 +2,13 @@ import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.
 import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
+import {createArsenal,craftMelee,craftGun} from './arsenal.mjs?v=6';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map){
  return {
   sites:sites(map),
-  stock:{...createSurvival(),parts:3,fuel:1},
+  stock:{...createSurvival(),parts:0,fuel:0},
+  arsenal:createArsenal(),
   base:createBase(),
   traps:createTrapState(),
   vehicles:createVehicleState(),
@@ -19,11 +21,13 @@ export function createField(map){
   kills:0,
   time:0,
   reason:'',
-  message:'スニークで背後を突くか、罠や乗り物で群れを一掃しよう。'
+  message:'手にあるのは木の棒だけ。スニークや探索で物資を集め、1から武装しよう。'
  };
 }
 export function act(f,g,id){
  if(f.reason)return false;
+ if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
+ if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
  if(id.startsWith('trap:')){
   const trapId=id.slice(5);
   const yaw=g.yaw||0;
@@ -50,7 +54,6 @@ export function stepField(f,g,dt,rng=Math.random){
  if(f.reason)return; f.time+=dt;
  if(tickSurvival(f.stock,dt)){f.reason='感染が限界に達した';return;}
  const kills=Math.max(0,g.kills-f.kills); f.kills=g.kills;
- // hitZombie フックが無い単体テスト環境ではここでドロップ加算
  if(!g.hitZombie){for(let n=0;n<kills;n++)f.message=scavenge(f.stock,rng);}
  for(const s of f.sites.slice(1)){
   const near=distance(s,g.pos)<3;
