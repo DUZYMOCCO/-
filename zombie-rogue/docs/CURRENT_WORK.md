@@ -1,6 +1,8 @@
-# 境界街 — 現在地（v1.21.1 / キャッシュ v27）
+# 境界街 — 現在地（v1.22.0 / キャッシュ v28）
 
 ## 現在の仕様
+- **アニメ調女の子NPC（`anime_girl.mjs`, `doll_f.glb`）**：
+  - 「親切な家」の隣人（1体限定・軽量）を `doll_f.glb`＋アニメ調トゥーン質感へ実装。雑魚人間敵は第7弾指示書（`docs/DEEPSEEK_TASKS_7.md`）で軽量ローポリ造形を強化予定。
 - **ポストアポカリプス向けアンビエントBGM（`ambient_bgm.mjs`, `assets/music/*.m4a`）**：
   - `track05_ruins` / `track01_solitude` / `track04_oasis` / `track07_wind_wanderer` / `track10_camp_fire` の5曲プレイリストで静かで美しい廃墟の空気を演出。
 - **緑に侵食された美しい廃墟環境（`ART_DIRECTION.md`, `env_overgrown.mjs`, `scenery.mjs`）**：
@@ -27,4 +29,4 @@
 - **キャラクター成長＆7武器種別熟練（`growth.mjs`, 5時間カンスト設計）**／**6段階 Tier 武装進行**／**16種疑似ラグドール撃破モーション**／**材料精製・矢種・パリィ・設計図・クラン抗争（NPC抗争はプレイヤースコア非加算）・動的エンカウンター・横持ち対応**：すべて統合済み。
 
 ## 動作確認手順
-- `node --test zombie-rogue/tests/*.test.mjs`（173件）
+- `node --test zombie-rogue/tests/*.test.mjs`（175件）

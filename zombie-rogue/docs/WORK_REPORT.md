@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-01 — 1.22.0 「親切な家」の隣人をアニメ調女の子3Dモデル（`doll_f.glb`）へ実装＆DeepSeek第7弾指示書を作成
+- **やったこと**：
+  - アセット倉庫の Quaternius CC0 `doll_f.glb`・`skin_01_light.png`・`outfit_drifter_a.png` と `GLTFLoader.js` / `BufferGeometryUtils.js` を `zombie-rogue/` へ配置。
+  - `js/anime_girl.mjs` と `tests/anime_girl.test.mjs` を新規追加。3階調トゥーンシェーディング（`MeshToonMaterial`）＋自動身長正規化（1.72m）＋足元接地で、**「親切な家」の隣人（1体限定・超軽量）** をアニメ調の女の子モデルへ差し替え。
+  - 数の多い山賊・一般人向けの軽量ローポリ人型造形ビルダーを DeepSeek へ任せるための **第7弾指示書（`docs/DEEPSEEK_TASKS_7.md`）** を作成。
+  - `sw-assets.js` を `v28` / `1.22.0` へ更新。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **175/175 パス**。
+
 ## 2026-12-01 — 1.21.1 勝手なXP加算の修正＆人間キャラ（敵・プレイヤー・家の住人）の顔と人型造形を改善
 - **やったこと**：
   - **勝手なXP／スコア混入の修正**：`combat.mjs` で NPC 抗争中に自爆ボマーが連鎖爆発した際、巻き込みダメージの `hitZombie` に `factionFight` が引き継がれずプレイヤーにXP・スコア・ドロップが入っていた抜けを修正。また、`index.js` のスニーク移動XPも18m以内に敵がいるときだけ加算するよう変更。

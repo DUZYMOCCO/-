@@ -1,4 +1,6 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
+import { loadAnimeGirl } from './anime_girl.mjs?v=28';
+
 export function createProps3D(scene, THREE) {
   const root = new THREE.Group();
   scene.add(root);
@@ -368,6 +370,18 @@ export function createProps3D(scene, THREE) {
       g.add(npc);
       g.userData.npc = npc;
       g.userData.rArm = rArm;
+
+      // 「親切な家」の隣人（1体限定）はアニメ調の女の子モデル（doll_f.glb）へ差し替え
+      if (kind === 'friendly') {
+        loadAnimeGirl(THREE).then((res) => {
+          if (!res?.group || !g.parent) return;
+          const girl = res.group.clone(true);
+          girl.position.copy(npc.position);
+          npc.visible = false;
+          g.add(girl);
+          g.userData.animeGirl = girl;
+        });
+      }
     }
     return g;
   }
@@ -562,7 +576,10 @@ export function createProps3D(scene, THREE) {
         }
         mesh.position.set(hs.x, 0, hs.z);
         mesh.rotation.y = hs.yaw || 0;
-        if (mesh.userData.npc) {
+        if (mesh.userData.animeGirl) {
+          mesh.userData.animeGirl.position.y = Math.abs(Math.sin(clock * 2.2)) * 0.025;
+          mesh.userData.animeGirl.rotation.y = Math.sin(clock * 1.1) * 0.14;
+        } else if (mesh.userData.npc) {
           mesh.userData.npc.position.y = Math.abs(Math.sin(clock * 2.5)) * 0.03;
           if (mesh.userData.rArm && hs.kind === 'friendly') {
             mesh.userData.rArm.rotation.z = 2.45 + Math.sin(clock * 4.5) * 0.22;
