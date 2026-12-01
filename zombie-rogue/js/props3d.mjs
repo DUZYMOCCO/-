@@ -1,5 +1,5 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
-import { loadAnimeGirl } from './anime_girl.mjs?v=28';
+import { createAnimeGirlMesh } from './anime_girl.mjs?v=31';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 
 export function createProps3D(scene, THREE, charVisuals = null) {
@@ -310,13 +310,15 @@ export function createProps3D(scene, THREE, charVisuals = null) {
     if (kind !== 'bandit') {
       const npc = new THREE.Group();
       npc.position.set(1.05, 0, 2.35);
-      if (charVisuals?.bakeParts) {
+      if (kind === 'friendly') {
+        const girl = createAnimeGirlMesh(THREE);
+        npc.add(girl);
+        g.userData.animeGirl = girl;
+      } else if (charVisuals?.bakeParts) {
         const npcLook = kind === 'trader'
           ? { skinTone: 0xdcb089, hairStyle: 'hat', hairColor: 0x3b2d22, beard: 'goatee', accessory: 'none', outfit: 'trader', cape: 'none', primaryColor: 0xc48228, accentColor: 0xe2c068 }
-          : kind === 'friendly'
-            ? { skinTone: 0xefcaa8, hairStyle: 'bob', hairColor: 0x5c3a22, beard: 'none', accessory: 'none', outfit: 'civilian', cape: 'none', primaryColor: 0x4ca874, accentColor: 0xe89ca8 }
-            : { skinTone: 0xe4be9b, hairStyle: 'short', hairColor: 0x2a2420, beard: 'stubble', accessory: 'none', outfit: 'civilian', cape: 'none', primaryColor: 0x56748e, accentColor: 0xd8b26a };
-        const bp = buildHumanPartBlueprint(npcLook, { role: kind === 'trader' ? 'ordinary' : kind, expression: kind === 'trader' ? 'smirk' : 'calm', facingZ: 1 });
+          : { skinTone: 0xe4be9b, hairStyle: 'short', hairColor: 0x2a2420, beard: 'stubble', accessory: 'none', outfit: 'civilian', cape: 'none', primaryColor: 0x56748e, accentColor: 0xd8b26a };
+        const bp = buildHumanPartBlueprint(npcLook, { role: 'ordinary', expression: kind === 'trader' ? 'smirk' : 'calm', facingZ: 1 });
         const all = [...bp.head, ...bp.body, ...bp.arms.left, ...bp.arms.right, ...bp.legs.left, ...bp.legs.right];
         npc.add(charVisuals.bakeParts(all, 0, 0, 0));
       } else {
@@ -325,18 +327,6 @@ export function createProps3D(scene, THREE, charVisuals = null) {
       }
       g.add(npc);
       g.userData.npc = npc;
-
-      // 「親切な家」の隣人（1体限定）はアニメ調の女の子モデル（doll_f.glb）へ差し替え
-      if (kind === 'friendly') {
-        loadAnimeGirl(THREE).then((res) => {
-          if (!res?.group || !g.parent) return;
-          const girl = res.group.clone(true);
-          girl.position.copy(npc.position);
-          npc.visible = false;
-          g.add(girl);
-          g.userData.animeGirl = girl;
-        });
-      }
     }
     return g;
   }
@@ -532,13 +522,13 @@ export function createProps3D(scene, THREE, charVisuals = null) {
         mesh.position.set(hs.x, 0, hs.z);
         mesh.rotation.y = hs.yaw || 0;
         if (mesh.userData.animeGirl) {
-          mesh.userData.animeGirl.position.y = Math.abs(Math.sin(clock * 2.2)) * 0.025;
-          mesh.userData.animeGirl.rotation.y = Math.sin(clock * 1.1) * 0.14;
+          const ag = mesh.userData.animeGirl;
+          ag.position.y = Math.abs(Math.sin(clock * 2.4)) * 0.03;
+          if (ag.userData.armR) ag.userData.armR.rotation.z = 2.45 + Math.sin(clock * 5.2) * 0.26;
+          if (ag.userData.head) ag.userData.head.rotation.z = Math.sin(clock * 1.8) * 0.07;
+          if (ag.userData.tail) ag.userData.tail.rotation.z = Math.sin(clock * 2.6) * 0.12;
         } else if (mesh.userData.npc) {
           mesh.userData.npc.position.y = Math.abs(Math.sin(clock * 2.5)) * 0.03;
-          if (mesh.userData.rArm && hs.kind === 'friendly') {
-            mesh.userData.rArm.rotation.z = 2.45 + Math.sin(clock * 4.5) * 0.22;
-          }
         }
       }
       for (const [id, mesh] of houseMeshes.entries()) {
@@ -558,7 +548,10 @@ export function createProps3D(scene, THREE, charVisuals = null) {
       for (const mesh of smokeMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of lureMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of structMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
-      for (const mesh of houseMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
+      for (const mesh of houseMeshes.values()) {
+        mesh.userData.animeGirl?.userData?.disposeMats?.();
+        mesh.traverse((o) => { o.geometry?.dispose?.(); });
+      }
       trapMeshes.clear();
       vehicleMeshes.clear();
       encMeshes.clear();

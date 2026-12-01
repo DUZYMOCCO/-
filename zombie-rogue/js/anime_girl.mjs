@@ -1,88 +1,106 @@
-// アニメ調の女の子NPCローダー（doll_f.glb + アニメ調トゥーン質感・1〜2体限定で超軽量）
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
+// アニメ調トゥーン質感の可愛い女の子NPCビルダー（Tポーズ・原点ズレなし、超軽量・手を振るアニメ付き）
+export function createAnimeGirlMesh(THREE) {
+  const g = new THREE.Group();
+  g.name = 'zr-anime-girl';
 
-export const ANIME_GIRL_ASSETS = Object.freeze({
-  model: '../assets/models/doll_f.glb',
-  skinTex: '../assets/tex/skin_01_light.png',
-  outfitTex: '../assets/tex/outfit_drifter_a.png',
-});
+  const gradData = new Uint8Array([155, 155, 155, 255, 225, 225, 225, 255, 255, 255, 255, 255]);
+  const grad = new THREE.DataTexture(gradData, 3, 1, THREE.RGBAFormat);
+  grad.minFilter = THREE.NearestFilter;
+  grad.magFilter = THREE.NearestFilter;
+  grad.needsUpdate = true;
 
-let cachedPromise = null;
+  const mats = [];
+  const toon = (color, emissive = 0x100c0c) => {
+    const m = new THREE.MeshToonMaterial({ color, gradientMap: grad, emissive, emissiveIntensity: 0.16 });
+    mats.push(m);
+    return m;
+  };
+  const box = (parent, w, h, d, color, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(color));
+    m.position.set(x, y, z);
+    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    parent.add(m);
+    return m;
+  };
 
-function createToonGradient(THREE) {
-  const data = new Uint8Array([145, 145, 145, 255, 225, 225, 225, 255, 255, 255, 255, 255]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
+  const skin = 0xffe2cc;
+  const hair = 0x6b3e2e;
+  const ribbon = 0xf26b8a;
+  const topCol = 0xf7f2e8;
+  const vestCol = 0x4ca87a;
+  const skirtCol = 0x3b6e6c;
+  const bootCol = 0x5c3e2e;
 
-export function loadAnimeGirl(THREE) {
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-    return Promise.resolve(null);
+  // 脚＆ショートブーツ＆ニーソックス
+  for (const s of [-1, 1]) {
+    box(g, 0.13, 0.16, 0.2, bootCol, s * 0.1, 0.08, 0.02);
+    box(g, 0.11, 0.28, 0.12, 0x2e353b, s * 0.1, 0.3, 0);
+    box(g, 0.11, 0.18, 0.12, skin, s * 0.1, 0.52, 0);
   }
-  if (cachedPromise) return cachedPromise;
 
-  const loader = new GLTFLoader();
-  const texLoader = new THREE.TextureLoader();
-  const modelUrl = new URL(ANIME_GIRL_ASSETS.model, import.meta.url).href;
-  const skinUrl = new URL(ANIME_GIRL_ASSETS.skinTex, import.meta.url).href;
-  const outfitUrl = new URL(ANIME_GIRL_ASSETS.outfitTex, import.meta.url).href;
+  // フレアスカート＋リボンベルト
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.31, 0.34, 8), toon(skirtCol));
+  skirt.position.set(0, 0.72, 0);
+  g.add(skirt);
+  box(g, 0.36, 0.07, 0.24, ribbon, 0, 0.88, 0);
 
-  cachedPromise = new Promise((resolve) => {
-    loader.load(
-      modelUrl,
-      (gltf) => {
-        try {
-          const root = gltf.scene;
-          const grad = createToonGradient(THREE);
-          const skinTex = texLoader.load(skinUrl);
-          skinTex.flipY = false;
-          if ('colorSpace' in skinTex && THREE.SRGBColorSpace) skinTex.colorSpace = THREE.SRGBColorSpace;
-          const outfitTex = texLoader.load(outfitUrl);
-          outfitTex.flipY = false;
-          if ('colorSpace' in outfitTex && THREE.SRGBColorSpace) outfitTex.colorSpace = THREE.SRGBColorSpace;
+  // トップス＋緑のサバイバルベスト＋スカーフ
+  box(g, 0.34, 0.38, 0.22, topCol, 0, 1.08, 0);
+  box(g, 0.12, 0.36, 0.24, vestCol, -0.11, 1.08, 0);
+  box(g, 0.12, 0.36, 0.24, vestCol, 0.11, 1.08, 0);
+  box(g, 0.26, 0.08, 0.24, ribbon, 0, 1.27, 0.01);
+  // 首
+  box(g, 0.12, 0.1, 0.12, skin, 0, 1.32, 0);
 
-          root.traverse((obj) => {
-            if (!obj.isMesh) return;
-            const n = (obj.name || '').toLowerCase();
-            const isOutfit = n.includes('cloth') || n.includes('outfit') || n.includes('shirt') || n.includes('pants') || n.includes('boot') || n.includes('skirt');
-            const origMap = obj.material?.map || (isOutfit ? outfitTex : skinTex);
-            const mat = new THREE.MeshToonMaterial({
-              color: 0xffffff,
-              map: origMap,
-              gradientMap: grad,
-              emissive: 0x1a1412,
-              emissiveIntensity: 0.22,
-            });
-            obj.material = mat;
-            obj.castShadow = false;
-            obj.receiveShadow = false;
-          });
+  // 左腕（自然に下ろす）
+  const armL = new THREE.Group();
+  armL.position.set(-0.23, 1.22, 0);
+  box(armL, 0.11, 0.2, 0.11, topCol, 0, -0.09, 0);
+  box(armL, 0.095, 0.22, 0.095, skin, 0, -0.28, 0);
+  armL.rotation.z = -0.14;
+  g.add(armL);
 
-          // ゲーム内キャラクター身長（約1.72m）に自動正規化＆足元 y=0 接地
-          const box = new THREE.Box3().setFromObject(root);
-          const size = new THREE.Vector3();
-          box.getSize(size);
-          const h = size.y > 0.01 ? size.y : 1.72;
-          const scale = 1.72 / h;
-          root.scale.setScalar(scale);
-          box.setFromObject(root);
-          root.position.y -= box.min.y;
+  // 右腕（可愛く手を振って挨拶）
+  const armR = new THREE.Group();
+  armR.position.set(0.23, 1.22, 0);
+  box(armR, 0.11, 0.2, 0.11, topCol, 0, -0.09, 0);
+  box(armR, 0.095, 0.22, 0.095, skin, 0, -0.28, 0);
+  armR.rotation.z = 2.45;
+  armR.rotation.x = -0.25;
+  g.add(armR);
 
-          const wrap = new THREE.Group();
-          wrap.name = 'zr-anime-girl';
-          wrap.add(root);
-          resolve({ group: wrap, animations: gltf.animations || [] });
-        } catch {
-          resolve(null);
-        }
-      },
-      undefined,
-      () => resolve(null),
-    );
-  });
+  // 頭部（アニメ調の大きめ瞳＋白いハイライト＋ピンクチーク＋ふんわりボブ＆サイドテール＋リボン）
+  const head = new THREE.Group();
+  head.position.set(0, 1.54, 0);
+  box(head, 0.34, 0.34, 0.32, skin, 0, 0, 0);
+  // 大きめのアニメ目（白目＋茶色の瞳＋白いキラキラハイライト＋まつ毛）
+  for (const s of [-1, 1]) {
+    box(head, 0.085, 0.085, 0.02, 0xffffff, s * 0.085, 0.01, 0.162);
+    box(head, 0.06, 0.072, 0.024, 0x3b2620, s * 0.082, 0.005, 0.168);
+    box(head, 0.024, 0.024, 0.028, 0xffffff, s * 0.068, 0.028, 0.172); // ハイライト
+    box(head, 0.095, 0.022, 0.024, 0x2c1b16, s * 0.085, 0.06, 0.168);  // まつ毛
+    box(head, 0.065, 0.032, 0.018, 0xffa6b4, s * 0.11, -0.055, 0.162); // チーク
+  }
+  // 小さな笑顔の口
+  box(head, 0.07, 0.022, 0.02, 0xd86b72, 0, -0.085, 0.164);
 
-  return cachedPromise;
+  // ふんわり前髪・サイド・後ろ髪・ポニーテール＋リボン
+  box(head, 0.38, 0.1, 0.36, hair, 0, 0.17, -0.01);
+  box(head, 0.36, 0.075, 0.06, hair, 0, 0.115, 0.155); // 前髪
+  box(head, 0.07, 0.28, 0.16, hair, -0.175, 0.0, 0.04); // 左サイド髪
+  box(head, 0.07, 0.28, 0.16, hair, 0.175, 0.0, 0.04);  // 右サイド髪
+  box(head, 0.38, 0.26, 0.1, hair, 0, 0.02, -0.16);     // 後ろ髪
+  // ポニーテール＆リボン
+  box(head, 0.14, 0.09, 0.08, ribbon, 0, 0.14, -0.2);
+  const tail = box(head, 0.12, 0.34, 0.11, hair, 0, -0.02, -0.25, 0.32, 0, 0);
+
+  g.add(head);
+  g.userData.head = head;
+  g.userData.armR = armR;
+  g.userData.tail = tail;
+  g.userData.disposeMats = () => {
+    grad.dispose();
+    for (const m of mats) m.dispose();
+  };
+  return g;
 }
