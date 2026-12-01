@@ -29,6 +29,7 @@ import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadge
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=18';
+import {iconSvg} from './craft_icons.mjs?v=19';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -106,7 +107,7 @@ function markers(game,sites){
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},
  mount(container,back){
-  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.holdAlt={ascend:false,descend:false};
+  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.selectedCraft=null;this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><small>境界街防衛無線　//　ROGUELIKE OPEN WORLD</small><h1>${title}</h1><p>銃なし・木の棒1本からスタート。山賊クラン同士やゾンビの抗争が渦巻く街で、スニーク＆ステルスキル・石ころ・煙幕・罠・銃器・バイク・戦車・ヘリまで1から積み上げろ。</p><p>横持ち推奨：左移動／右視点。Cでスニーク、Fでステルスキル、Gで石ころ、Xで煙幕、Eで乗降、Pで手帳。</p><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -160,7 +161,12 @@ function createApp(){return Object.assign(Object.create(original),{
    this.game.maxHp=100;this.game.hp=Math.min(this.game.hp,100);this.game.pushHud(true);
    this.field.message='成長データを初期化した';this.book();return;
   }
-  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.book();return;}
+  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.book();return;}
+  if(id.startsWith('pick:')){
+   const target=id.slice(5);
+   if(this.selectedCraft===target){this.command(target);return;}
+   this.selectedCraft=target;this.book();return;
+  }
   if(id==='sneak'){
    if(this.field.vehicles.mountedId)return;
    const next={stand:'crouch',crouch:'prone',prone:'stand'}[this.field.stance||'stand']||'stand';
@@ -345,115 +351,149 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const tab=this.bookTab||'weapons';
   const bpProg=blueprintProgress(f.blueprints);
-  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:armor',`防具 (防${armorTotals(f.armor).defense})`,false,tab==='armor'?'sel':'')}${btn('tab:growth',`成長 (筋${f.growth.stats.str.lv}/頑${f.growth.stats.tough.lv})`,false,tab==='growth'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:build',`建築 (${f.structures.items.length}/24)`,false,tab==='build'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
-  const stat=`<p class="zr-stat">鉄${s.scrap} 布${s.cloth} 薬${s.meds} 部${s.parts||0} 燃${s.fuel||0} ｜ 火薬${s.gunpowder||0} 鋼${s.steel||0} ばね${s.spring||0} 爆薬${s.explosive||0} ｜ 設計図${bpProg.ownedCount}/${bpProg.totalCount}</p>`;
+  const resNames={scrap:'鉄',cloth:'布',meds:'薬',parts:'部',fuel:'燃',gunpowder:'火薬',steel:'鋼',spring:'ばね',explosive:'爆薬'};
+  const tabBtn=(t,ic,label)=>btn(`tab:${t}`,`${iconSvg(ic,14)}<span>${label}</span>`,false,tab===t?'sel':'');
+  const tabs=`<div class="zr-tabs">${tabBtn('weapons','katana',`武器`)}${tabBtn('armor','body',`防具`)}${tabBtn('build','workbench',`建築`)}${tabBtn('refine','gunpowder',`精製・矢`)}${tabBtn('gear','shelter',`拠点・道具`)}${tabBtn('traps','mine',`罠`)}${tabBtn('vehicles','bike',`乗物`)}${tabBtn('growth','growth',`成長`)}</div>`;
+  const invKeys=['scrap','cloth','meds','parts','fuel','gunpowder','steel','spring','explosive'];
+  const inv=`<div class="zr-inv">${invKeys.map(k=>`<span class="zr-inv-chip">${iconSvg(k,14)}${resNames[k]} ${s[k]||0}</span>`).join('')}<span class="zr-inv-chip">図 ${bpProg.ownedCount}/${bpProg.totalCount}</span></div>`;
+
+  const renderMc=(items,extraTop='')=>{
+   const sel=items.find(x=>x.id===this.selectedCraft)||items.find(x=>x.can&&!x.eq)||items[0];
+   if(sel)this.selectedCraft=sel.id;
+   const slots=items.map(it=>{
+    const cls=['zr-slot',it.eq?'eq':it.can?'can':'dim',sel&&sel.id===it.id?'pick':''].filter(Boolean).join(' ');
+    const badge=it.badge?`<i>${it.badge}</i>`:'';
+    return `<button data-field="pick:${it.id}" class="${cls}">${badge}${iconSvg(it.icon||it.id,30)}<span>${it.name}</span></button>`;
+   }).join('');
+   let detail='<div class="zr-mc-detail"><p>アイテムを選択</p></div>';
+   if(sel){
+    const costs=Object.entries(sel.cost||{}).filter(([,v])=>v>0).map(([k,v])=>{
+     const have=s[k]||0, ok=have>=v;
+     return `<span class="zr-cost-chip ${ok?'ok':'ng'}">${iconSvg(k,13)}${resNames[k]||k} ${have}/${v}</span>`;
+    }).join('');
+    detail=`<div class="zr-mc-detail"><div class="zr-mc-head"><div class="zr-mc-icon">${iconSvg(sel.icon||sel.id,38)}</div><div><b>${sel.name}</b><small>${sel.desc||''}</small></div></div>${costs?`<div class="zr-cost-row">${costs}</div>`:''}${btn(sel.id,sel.btnLabel||'クラフト',!sel.can,'zr-craft-btn')}</div>`;
+   }
+   return `${extraTop}<div class="zr-mc-wrap"><div class="zr-mc-grid">${slots}</div>${detail}</div>`;
+  };
+
   let body='';
   if(tab==='weapons'){
-   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
-   const techs=Object.values(TECH_RECIPES).map(tc=>{
-    const done=hasTech(a,tc.id);
-    const reqOk=!tc.reqTech||hasTech(a,tc.reqTech);
-    const lack=!done&&(!reqOk||s.scrap<tc.cost.scrap||s.cloth<tc.cost.cloth||(s.parts||0)<tc.cost.parts||(s.fuel||0)<tc.cost.fuel);
-    const tag=done?'開発済':!reqOk?'前提未達':costStr(tc.cost);
-    return btn(`tech:${tc.id}`,`${tc.name} ／ ${tag}`,done||lack,done?'sel':'');
-   }).join('');
-   const melees=Object.values(MELEE_RECIPES).map(m=>{
-    const owned=a.unlockedMelee.includes(m.id), eq=a.melee===m.id;
-    const techOk=!m.reqTech||hasTech(a,m.reqTech);
-    const lack=!owned&&(!techOk||(s.scrap<m.cost.scrap)||(s.cloth<m.cost.cloth)||((s.parts||0)<m.cost.parts));
-    const tag=eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[m.reqTech].name}`:costStr(m.cost);
-    return btn(`melee:${m.id}`,`T${m.tier} ${m.name} ／ ${tag}`,eq||lack,eq?'sel':'');
-   }).join('');
-   const guns=Object.values(GUN_RECIPES).map(gn=>{
-    const owned=a.unlockedGuns.includes(gn.id), eq=a.equippedGun===gn.id;
-    const techOk=!gn.reqTech||hasTech(a,gn.reqTech);
-    const lack=!owned&&(!techOk||(s.scrap<gn.cost.scrap)||(s.cloth<gn.cost.cloth)||((s.parts||0)<gn.cost.parts)||((s.fuel||0)<gn.cost.fuel));
-    const tag=eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[gn.reqTech].name}`:costStr(gn.cost);
-    return btn(`gun:${gn.id}`,`T${gn.tier} ${gn.name} ／ ${tag}`,eq||lack,eq?'sel':'');
-   }).join('');
-   body=`<div class="zr-grid" style="margin-bottom:6px">${techs}</div><div class="zr-book-cols"><div class="zr-col"><h3>物理近接（現在：T${currentTier(a)} / ${activeMeleeDef(a).name}）</h3><div class="zr-grid">${melees}</div></div><div class="zr-col"><h3>弓・パイプ銃〜重火器</h3><div class="zr-grid">${guns}</div></div></div>`;
+   const items=[];
+   for(const tc of Object.values(TECH_RECIPES)){
+    const done=hasTech(a,tc.id), reqOk=!tc.reqTech||hasTech(a,tc.reqTech);
+    const affordable=Object.entries(tc.cost).every(([k,v])=>(s[k]||0)>=v);
+    items.push({id:`tech:${tc.id}`,icon:'tech',name:tc.name,badge:done?'済':!reqOk?'🔒':`T${tc.tier}`,desc:tc.desc,cost:done?{}:tc.cost,can:!done&&reqOk&&affordable,eq:done,btnLabel:done?'開発済み':!reqOk?'前提技術が未開発':'技術を開発する'});
+   }
+   for(const m of Object.values(MELEE_RECIPES)){
+    const owned=a.unlockedMelee.includes(m.id), eq=a.melee===m.id, techOk=!m.reqTech||hasTech(a,m.reqTech);
+    const affordable=Object.entries(m.cost).every(([k,v])=>(s[k]||0)>=v);
+    items.push({id:`melee:${m.id}`,icon:m.id,name:m.name,badge:eq?'E':owned?'✓':!techOk?'🔒':`T${m.tier}`,desc:m.desc||`近接 Tier ${m.tier}`,cost:owned?{}:m.cost,can:!eq&&(owned||(techOk&&affordable)),eq,btnLabel:eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[m.reqTech].name}`:'作成して装備'});
+   }
+   for(const gn of Object.values(GUN_RECIPES)){
+    const owned=a.unlockedGuns.includes(gn.id), eq=a.equippedGun===gn.id, techOk=!gn.reqTech||hasTech(a,gn.reqTech);
+    const affordable=Object.entries(gn.cost).every(([k,v])=>(s[k]||0)>=v);
+    items.push({id:`gun:${gn.id}`,icon:`gun:${gn.id}`,name:gn.name,badge:eq?'E':owned?'✓':!techOk?'🔒':`T${gn.tier}`,desc:`遠距離 Tier ${gn.tier}`,cost:owned?{}:gn.cost,can:!eq&&(owned||(techOk&&affordable)),eq,btnLabel:eq?'装備中':owned?'装備する':!techOk?`要:${TECH_RECIPES[gn.reqTech].name}`:'作成して装備'});
+   }
+   body=renderMc(items);
   }else if(tab==='armor'){
    const at=armorTotals(f.armor), eq=f.armor.equipped, unl=f.armor.unlocked;
    const slotNames={head:'頭',body:'胴',cloak:'マント',legs:'脚'};
-   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
-   const makeList=slots=>slots.map(sl=>{
-    const items=Object.values(ARMOR_DEFS).filter(d=>d.slot===sl).map(d=>{
-     const owned=unl.includes(d.id), wearing=eq[sl]===d.id;
-     const techOk=!d.reqTech||hasTech(a,d.reqTech);
-     const lack=!owned&&(!techOk||s.scrap<d.cost.scrap||s.cloth<d.cost.cloth||(s.parts||0)<d.cost.parts||(s.fuel||0)<d.cost.fuel);
-     const tag=wearing?'装備中':owned?'装備':!techOk?`要:${TECH_RECIPES[d.reqTech].name}`:costStr(d.cost);
-     return btn(`armor:${d.id}`,`T${d.tier} ${d.name} ／ ${tag}`,wearing||lack,wearing?'sel':'');
-    }).join('');
-    return `<h3>${slotNames[sl]}（${eq[sl]?ARMOR_DEFS[eq[sl]].name:'なし'}）</h3><div class="zr-grid">${items}</div>`;
-   }).join('');
-   body=`<p>合計防御 ${at.defense}（被ダメ${Math.round(at.dmgMul*100)}%）｜HP+${at.hpBonus}｜速度×${at.speedMul.toFixed(2)}｜隠密×${at.stealthMul.toFixed(2)}｜感染耐性${Math.round(at.infectResist*100)}%</p><div class="zr-book-cols"><div class="zr-col">${makeList(['head','cloak'])}</div><div class="zr-col">${makeList(['body','legs'])}</div></div>`;
-  }else if(tab==='growth'){
+   const items=Object.values(ARMOR_DEFS).map(d=>{
+    const owned=unl.includes(d.id), wearing=eq[d.slot]===d.id, techOk=!d.reqTech||hasTech(a,d.reqTech);
+    const affordable=Object.entries(d.cost).every(([k,v])=>(s[k]||0)>=v);
+    const statDesc=`${slotNames[d.slot]} ｜ 防+${d.defense}${d.hpBonus?` HP+${d.hpBonus}`:''}${d.stealthMul&&d.stealthMul<1?` 隠密×${d.stealthMul}`:''}`;
+    return {id:`armor:${d.id}`,icon:d.slot,name:d.name,badge:wearing?'E':owned?'✓':!techOk?'🔒':`T${d.tier}`,desc:statDesc,cost:owned?{}:d.cost,can:!wearing&&(owned||(techOk&&affordable)),eq:wearing,btnLabel:wearing?'装備中':owned?'着替える（無料）':!techOk?`要:${TECH_RECIPES[d.reqTech].name}`:'作成して装備'};
+   });
+   body=renderMc(items,`<p>防御 ${at.defense}（被ダメ${Math.round(at.dmgMul*100)}%）｜HP+${at.hpBonus}｜速度×${at.speedMul.toFixed(2)}｜隠密×${at.stealthMul.toFixed(2)}｜感染耐性${Math.round(at.infectResist*100)}%</p>`);
+  }else if(tab==='build'){
+   const nearCook=hasNearbyStructure(f.structures,this.game.pos,'cooking_table',5);
+   const nearWater=hasNearbyStructure(f.structures,this.game.pos,'water_tank',5);
+   const nearBed=hasNearbyStructure(f.structures,this.game.pos,'bed',5);
+   const nearWb=hasNearbyStructure(f.structures,this.game.pos,'workbench',5);
+   const structDesc={
+    wood_fence:'敵を押し戻す基本の木柵（HP60）',
+    barbed_fence:'押し戻し＋接触トゲダメージ＆減速（HP110）',
+    sandbag:'高耐久の土嚢バリケード（HP150）',
+    steel_wall:'群れを止める重装甲の鉄壁（HP280）',
+    watchtower:'半径14mの敵を自動牽制射撃（HP220）',
+    fireplace:'5m以内で毎秒HP自然回復＆感染浄化',
+    cooking_table:'5m以内で手料理（HP+60＆元気UP）を作成可',
+    workbench:'5m以内で武器研ぎが無料＆35秒持続',
+    water_tank:'5m以内で給水（HP+20・感染-30%）',
+    bed:'5m以内で睡眠（HP全回復・感染-25%）',
+   };
+   const items=[
+    ...Object.values(STRUCTURE_DEFS).map(d=>({
+     id:`struct:${d.id}`,icon:d.id,name:d.name,badge:d.category==='defense'?'防':'生',desc:structDesc[d.id]||'',cost:d.cost,can:canPlaceStructure(f.structures,s,d.id),eq:false,btnLabel:'目の前に建築する'
+    })),
+    {id:'living:cook_meal',icon:'cook_meal',name:'手料理',badge:nearCook?'可':'要台',desc:'調理台5m以内：HP+60・感染-15%・60秒元気UP',cost:{cloth:1,meds:1},can:nearCook&&s.cloth>=1&&s.meds>=1,eq:false,btnLabel:nearCook?'料理を作って食べる':'調理台の5m以内で実行'},
+    {id:'living:drink_water',icon:'drink_water',name:'給水',badge:nearWater?'可':'要樽',desc:'雨水タンク5m以内：HP+20・感染-30%',cost:{},can:nearWater&&!(f.structures.drinkCd>0),eq:false,btnLabel:f.structures.drinkCd>0?`あと${Math.ceil(f.structures.drinkCd)}秒`:nearWater?'きれいな水を飲む':'雨水タンクの5m以内で実行'},
+    {id:'living:sleep_bed',icon:'sleep_bed',name:'睡眠',badge:nearBed?'可':'要床',desc:'簡易ベッド5m以内：HP全回復・感染-25%',cost:{},can:nearBed&&!(f.structures.sleepCd>0),eq:false,btnLabel:f.structures.sleepCd>0?`あと${Math.ceil(f.structures.sleepCd)}秒`:nearBed?'ベッドでぐっすり寝る':'簡易ベッドの5m以内で実行'},
+    {id:'sharpen',icon:'sharpen',name:'武器研ぎ',badge:nearWb?'無料':'鉄1',desc:nearWb?'作業台5m以内：無料で耐久全回復＆35秒1.3倍':'耐久全回復＆30秒物理ダメ1.3倍',cost:nearWb?{}:{scrap:1},can:nearWb||s.scrap>=1,eq:false,btnLabel:nearWb?'作業台で研ぐ（無料）':'武器を研ぐ'},
+   ];
+   body=renderMc(items,`<p>設置数 ${f.structures.items.length}/24（同じアイコン2回タップで即実行）</p>`);
+  }else if(tab==='refine'){
+   const ma=f.meleeArts;
+   const nearWb=hasNearbyStructure(f.structures,this.game.pos,'workbench',5);
+   const bps=f.blueprints.owned.length?f.blueprints.owned.map(id=>BLUEPRINT_DEFS[id]?.name||id).join('・'):'未発見';
+   const items=[
+    ...Object.values(MATERIAL_RECIPES).map(r=>({
+     id:`refine:${r.id}`,icon:r.id,name:r.name,badge:`+${r.yield}`,desc:`精製素材（所持 ${s[r.id]||0}）`,cost:r.cost,can:canRefine(s,r.id),eq:false,btnLabel:`${r.name}を精製 (+${r.yield})`
+    })),
+    ...Object.values(ARROW_TYPES).filter(ar=>ar.id!=='wood').map(ar=>({
+     id:`arrow_craft:${ar.id}`,icon:`arrow_${ar.id}`,name:`${ar.name}+${ar.yield}`,badge:`${ma.arrows[ar.id]||0}`,desc:`弓・クロスボウ用特殊矢`,cost:ar.cost,can:Object.entries(ar.cost).every(([k,v])=>(s[k]||0)>=v),eq:false,btnLabel:`${ar.name}を作成 (+${ar.yield})`
+    })),
+    ...Object.values(ARROW_TYPES).map(ar=>{
+     const selA=ma.arrowType===ar.id, cnt=ar.id==='wood'?'∞':(ma.arrows[ar.id]||0);
+     return {id:`arrow_sel:${ar.id}`,icon:`arrow_${ar.id}`,name:`切替:${ar.name}`,badge:selA?'E':`${cnt}`,desc:'装填する矢種を切り替え',cost:{},can:!selA&&(ar.id==='wood'||(ma.arrows[ar.id]>0)),eq:selA,btnLabel:selA?'装填中':`${ar.name}を装填する`};
+    }),
+    {id:'sharpen',icon:'sharpen',name:'武器研ぎ',badge:`${Math.ceil(ma.durability)}%`,desc:nearWb?'作業台効果で無料！ 35秒間ダメージ1.3倍':'30秒間 物理ダメージ1.3倍',cost:nearWb?{}:{scrap:1},can:nearWb||s.scrap>=1,eq:false,btnLabel:nearWb?'作業台で研ぐ（無料）':'武器を研ぐ'},
+   ];
+   body=renderMc(items,`<p>生産段階：${productionStage(f.refinery)} ｜ 設計図：${bps}</p>`);
+  }else if(tab==='gear'){
+   const sh=f.shelter, sd=currentShelterDef(sh), nx=nextShelterDef(sh), nearSh=sh.level===0||distance(sh,this.game.pos)<=5;
+   const cWall=baseCost(b,'wall'), cInf=baseCost(b,'infirmary');
+   const items=[
+    {id:'medkit',icon:'meds',name:'手当て',badge:'+35',desc:'HPを35回復する',cost:{cloth:1,meds:1},can:s.cloth>=1&&s.meds>=1&&this.game.hp<this.game.maxHp,eq:false,btnLabel:'手当てする'},
+    {id:'plating',icon:'plating',name:'防具補強',badge:`Lv${s.armor}`,desc:'基礎防御を強化する',cost:{scrap:2},can:s.scrap>=2,eq:false,btnLabel:'防具を補強'},
+    {id:'filter',icon:'filter',name:'ろ過器',badge:`Lv${s.filters}`,desc:'感染の進行を抑え浄化する',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,eq:false,btnLabel:'フィルター交換'},
+    {id:'gadget:smoke',icon:'smoke',name:'煙幕弾',badge:`${s.smokes||0}`,desc:'敵の視界を遮る煙幕をクラフト',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,eq:false,btnLabel:'煙幕弾を作成'},
+    {id:'gadget:suppressor',icon:'suppressor',name:'消音器',badge:'+18発',desc:'銃声を抑えるサプレッサー装着',cost:{scrap:2,parts:2},can:s.scrap>=2&&(s.parts||0)>=2,eq:false,btnLabel:'サプレッサー装着'},
+   ];
+   if(nx){
+    items.push({id:'shelter_upgrade',icon:'shelter',name:nx.name,badge:`Lv${nx.level}`,desc:nx.isBase&&!sd.isBase?'ここから正式拠点として防衛・増設が解放！':'キャンプ／拠点の段階を上げる',cost:nx.cost,can:nearSh&&canUpgradeShelter(sh,s),eq:false,btnLabel:sh.level===0?`ここに${nx.name}を建築`:`${nx.name}へ増築`});
+   }
+   if(sh.level>0){
+    items.push({id:'shelter_rest',icon:'rest',name:'キャンプ休憩',badge:`+${sd.restHeal}`,desc:`${sd.name}の5m以内で体力＆感染回復`,cost:{},can:nearSh&&!(sh.restCd>0),eq:false,btnLabel:sh.restCd>0?`あと${Math.ceil(sh.restCd)}秒`:`休む (HP+${sd.restHeal})`});
+   }
+   if(isOfficialBase(sh)){
+    items.push({id:'wall',icon:'wall',name:'拠点防壁',badge:`Lv${b.wall}`,desc:'拠点の防衛耐久を強化',cost:cWall,can:can&&s.scrap>=cWall.scrap&&s.cloth>=cWall.cloth,eq:false,btnLabel:'防壁を増設'});
+    items.push({id:'infirmary',icon:'infirmary',name:'拠点救護所',badge:`Lv${b.infirmary}`,desc:'防衛成功時の回復量を増加',cost:cInf,can:can&&s.scrap>=cInf.scrap&&s.cloth>=cInf.cloth,eq:false,btnLabel:'救護所を増設'});
+    items.push({id:'raid',icon:'raid',name:'救援信号',badge:`防${f.held}`,desc:'襲撃イベントを開始する',cost:{},can,eq:false,btnLabel:'救援信号を送信'});
+   }
+   body=renderMc(items,`<p>現在：Lv.${sh.level} ${sd.name}${isOfficialBase(sh)?`（拠点耐久 ${Math.ceil(b.hp)}/${b.maxHp}）`:sh.level>0?'（キャンプ・拠点扱いなし）':'（根無し草）'}</p>`);
+  }else if(tab==='traps'){
+   const items=Object.values(TRAP_DEFS).map(t=>{
+    const techOk=canCraftTrap(a,t.id), req=TRAP_TECH_REQ[t.id];
+    const affordable=s.scrap>=t.cost.scrap&&s.cloth>=t.cost.cloth&&(s.parts||0)>=t.cost.parts&&f.traps.traps.length<12;
+    return {id:`trap:${t.id}`,icon:t.id,name:t.name,badge:!techOk?'🔒':'罠',desc:techOk?`目の前に設置（設置数 ${f.traps.traps.length}/12）`:`要:${TECH_RECIPES[req].name}`,cost:t.cost,can:techOk&&affordable,eq:false,btnLabel:!techOk?`要:${TECH_RECIPES[req].name}`:'目の前に設置する'};
+   });
+   body=renderMc(items);
+  }else if(tab==='vehicles'){
+   const items=Object.values(VEHICLE_DEFS).map(v=>{
+    const techOk=canCraftVehicle(a,v.id), req=VEHICLE_TECH_REQ[v.id];
+    const affordable=s.scrap>=v.cost.scrap&&(s.parts||0)>=v.cost.parts&&(s.fuel||0)>=v.cost.fuel;
+    return {id:`vehicle:${v.id}`,icon:v.id,name:v.name,badge:!techOk?'🔒':'乗',desc:techOk?'クラフト後、近づいて「乗る」で搭乗':`要:${TECH_RECIPES[req].name}`,cost:v.cost,can:techOk&&affordable,eq:false,btnLabel:!techOk?`要:${TECH_RECIPES[req].name}`:'乗り物をクラフト'};
+   });
+   body=renderMc(items);
+  }else{
    const gr=f.growth, gb=growthBonuses(gr);
    const row=(name,node)=>`<p><b>${name}</b> Lv.${node.lv}（${rankOf(node.lv)}） ${Math.floor(levelProgress(node)*100)}%</p>`;
    const stHtml=Object.values(STAT_DEFS).map(d=>row(d.name,gr.stats[d.id])).join('');
    const maHtml=Object.values(MASTERY_DEFS).map(d=>row(d.name,gr.masteries[d.id])).join('');
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>基礎能力（最大HP ${100+gb.maxHpBonus}／被ダメ ${Math.round(gb.defMul*100)}%）</h3>${stHtml}${btn('reset_growth','成長を初期化')}</div><div class="zr-col"><h3>武器種別熟練（最高Lv.100 伝説）</h3>${maHtml}</div></div>`;
-  }else if(tab==='refine'){
-   const costStr=c=>Object.entries(c||{}).filter(([,v])=>v>0).map(([k,v])=>({scrap:'鉄',cloth:'布',parts:'部',fuel:'燃',gunpowder:'火薬'}[k]||k)+v).join(' ');
-   const refs=Object.values(MATERIAL_RECIPES).map(r=>btn(`refine:${r.id}`,`${r.name}+${r.yield} ／ ${costStr(r.cost)}`,!canRefine(s,r.id))).join('');
-   const ma=f.meleeArts;
-   const arrows=Object.values(ARROW_TYPES).map(ar=>{
-    const sel=ma.arrowType===ar.id;
-    const cnt=ar.id==='wood'?'∞':(ma.arrows[ar.id]||0);
-    const craftBtn=ar.id==='wood'?'':btn(`arrow_craft:${ar.id}`,`${ar.name}+${ar.yield} ／ ${costStr(ar.cost)}`,!Object.entries(ar.cost).every(([k,v])=>(s[k]||0)>=v));
-    const selBtn=btn(`arrow_sel:${ar.id}`,`${ar.name}(${cnt})${sel?'✓':''}`,sel||(ar.id!=='wood'&&!(ma.arrows[ar.id]>0)),sel?'sel':'');
-    return selBtn+craftBtn;
-   }).join('');
-   const bps=f.blueprints.owned.length?f.blueprints.owned.map(id=>BLUEPRINT_DEFS[id]?.name||id).join('・'):'未発見（探索・キャンプ制圧・強盗撃破で発見）';
-   const nearWb=hasNearbyStructure(f.structures,this.game.pos,'workbench',5);
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>材料精製（段階：${productionStage(f.refinery)}）</h3><div class="zr-grid">${refs}</div><p>設計図：${bps}</p></div><div class="zr-col"><h3>弓矢種＆武器手入れ</h3><div class="zr-grid">${arrows}${btn('sharpen',`武器を研ぐ (耐久${Math.ceil(ma.durability)}%) ／ ${nearWb?'作業台無料':'鉄1'}`,!nearWb&&s.scrap<1)}</div></div></div>`;
-  }else if(tab==='build'){
-   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
-   const makeStructBtns=cat=>Object.values(STRUCTURE_DEFS).filter(d=>d.category===cat).map(d=>{
-    const ok=canPlaceStructure(f.structures,s,d.id);
-    return btn(`struct:${d.id}`,`${d.name} ／ ${costStr(d.cost)}`,!ok);
-   }).join('');
-   const nearCook=hasNearbyStructure(f.structures,this.game.pos,'cooking_table',5);
-   const nearWater=hasNearbyStructure(f.structures,this.game.pos,'water_tank',5);
-   const nearBed=hasNearbyStructure(f.structures,this.game.pos,'bed',5);
-   const nearWb=hasNearbyStructure(f.structures,this.game.pos,'workbench',5);
-   const livingActs=[
-    btn('living:cook_meal',`手料理 HP+60・元気UP ／ 布1 薬1`,!nearCook||s.cloth<1||s.meds<1),
-    btn('living:drink_water',f.structures.drinkCd>0?`給水 (あと${Math.ceil(f.structures.drinkCd)}秒)`:`給水 HP+20・感染-30%`,!nearWater||f.structures.drinkCd>0),
-    btn('living:sleep_bed',f.structures.sleepCd>0?`睡眠 (あと${Math.ceil(f.structures.sleepCd)}秒)`:`寝る HP全回復・感染-25%`,!nearBed||f.structures.sleepCd>0),
-    btn('sharpen',`作業台で研ぐ (無料)`,!nearWb),
-   ].join('');
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>防御用建築（目の前に設置）</h3><div class="zr-grid">${makeStructBtns('defense')}</div></div><div class="zr-col"><h3>生活クラフト設備（暖炉・調理・作業台・水・寝具）</h3><div class="zr-grid">${makeStructBtns('living')}</div><h3>設備を使う（5m以内）</h3><div class="zr-grid">${livingActs}</div></div></div>`;
-  }else if(tab==='gear'){
-   const sh=f.shelter, sd=currentShelterDef(sh), nx=nextShelterDef(sh), nearSh=sh.level===0||distance(sh,this.game.pos)<=5;
-   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
-   const upgBtn=nx?btn('shelter_upgrade',`${sh.level===0?'ここに':''}${nx.name}を建築${nx.isBase&&!sd.isBase?'(拠点化)':''} ／ ${costStr(nx.cost)}`,!nearSh||!canUpgradeShelter(sh,s)):'';
-   const restBtn=sh.level>0?btn('shelter_rest',sh.restCd>0?`休憩 (あと${Math.ceil(sh.restCd)}秒)`:`休む HP+${sd.restHeal}`,!nearSh||sh.restCd>0):'';
-   const build=(id,label)=>{const c=baseCost(b,id);return btn(id,`${label} Lv.${b[id]} ＋　鉄${c.scrap} 布${c.cloth}`,!isOfficialBase(sh)||!can||c.scrap>s.scrap||c.cloth>s.cloth);};
-   const baseHtml=isOfficialBase(sh)
-    ? `<h3>拠点：${sd.name}（耐久${Math.ceil(b.hp)}/${b.maxHp}・防衛${f.held}回）</h3><div class="zr-grid">${restBtn}${upgBtn}${build('wall','防壁')}${build('infirmary','救護所')}${btn('raid','救援信号 ／ 襲撃開始',!can)}</div>`
-    : `<h3>建築 Lv.${sh.level}：${sd.name}${sh.level>0?'（キャンプ・拠点扱いなし）':'（拠点なし）'}</h3><p>${sh.level===0?'好きな場所に焚き火＆寝袋を置けます。Lv.5 前哨基地から拠点扱い。':nearSh?'ここで休憩・増築できます。Lv.5 前哨基地から拠点扱い。':'増築・休憩はキャンプの5m以内で。'}</p><div class="zr-grid">${restBtn}${upgBtn}</div>`;
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>野外装備＆ガジェット</h3><div class="zr-grid">${btn('medkit','手当て HP+35 ／ 布1 薬1',!s.cloth||!s.meds||this.game.hp>=this.game.maxHp)}${btn('plating',`防具 Lv.${s.armor} ＋ ／ 鉄2`,s.scrap<2)}${btn('filter',`ろ過 Lv.${s.filters} ＋ ／ 鉄1 布1`,!s.scrap||!s.cloth)}${btn('gadget:smoke',`煙幕弾 (${s.smokes||0}) ／ 布1 鉄1`,!s.cloth||!s.scrap)}${btn('gadget:suppressor',`サプレッサー +18発 ／ 鉄2 部2`,s.scrap<2||(s.parts||0)<2)}</div></div><div class="zr-col">${baseHtml}</div></div>`;
-  }else if(tab==='traps'){
-   const items=Object.values(TRAP_DEFS).map(t=>{
-    const techOk=canCraftTrap(a,t.id);
-    const req=TRAP_TECH_REQ[t.id];
-    const lack=!techOk||(s.scrap<t.cost.scrap)||(s.cloth<t.cost.cloth)||((s.parts||0)<t.cost.parts)||f.traps.traps.length>=12;
-    const cost=!techOk?`要:${TECH_RECIPES[req].name}`:[t.cost.scrap?`鉄${t.cost.scrap}`:'',t.cost.cloth?`布${t.cost.cloth}`:'',t.cost.parts?`部${t.cost.parts}`:''].filter(Boolean).join(' ');
-    return btn(`trap:${t.id}`,`${t.name} ／ ${cost}`,lack);
-   }).join('');
-   body=`<p>序盤はスパイク・誘引で戦い、技術開発後に電撃コイル・地雷が解放されます。</p><div class="zr-grid">${items}</div>`;
-  }else{
-   const items=Object.values(VEHICLE_DEFS).map(v=>{
-    const techOk=canCraftVehicle(a,v.id);
-    const req=VEHICLE_TECH_REQ[v.id];
-    const lack=!techOk||(s.scrap<v.cost.scrap)||((s.parts||0)<v.cost.parts)||((s.fuel||0)<v.cost.fuel);
-    const cost=!techOk?`要:${TECH_RECIPES[req].name}`:`鉄${v.cost.scrap} 部${v.cost.parts} 燃${v.cost.fuel}`;
-    return btn(`vehicle:${v.id}`,`${v.name} ／ ${cost}`,lack);
-   }).join('');
-   body=`<p>生産ルートを開発するとバイク・戦車・戦闘ヘリをクラフトできます。</p><div class="zr-grid">${items}</div>`;
   }
-  this.el('.zr-book').innerHTML=`<div class="zr-book-head"><small>境界街 ／ 探索手帳　生存 ${fmtTime(f.time)}</small>${tabs}</div>${stat}${body}<div class="zr-book-foot"><p>${f.message}</p><div class="zr-actions">${btn('resume','街に戻る')}${btn('hub','工房へ戻る')}</div></div>`;
+  this.el('.zr-book').innerHTML=`<div class="zr-book-head"><small>境界街 ／ クラフト手帳　生存 ${fmtTime(f.time)}</small>${tabs}</div>${inv}${body}<div class="zr-book-foot"><p>${f.message}</p><div class="zr-actions">${btn('resume','街に戻る')}${btn('hub','工房へ戻る')}</div></div>`;
  },
  end(){
   this.saveGrowth();
@@ -747,4 +787,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=7',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=19',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
