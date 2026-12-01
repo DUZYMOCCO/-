@@ -9,7 +9,7 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=30';
 import {createField,stepField,act,distance} from './field.mjs?v=33';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=33';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=34';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
@@ -109,7 +109,7 @@ function markers(game,sites){
  };
 }
 function createApp(){return Object.assign(Object.create(original),{
- persist(){this.bankDirty=false;},updateTitle(){},
+ persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
   this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
@@ -128,7 +128,14 @@ function createApp(){return Object.assign(Object.create(original),{
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
-   const hud=this.makeHud();hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
+   const hud=this.makeHud();
+   // 原作（zombie-tps）由来のスコアテロップ・子ども向けコメント・ギア/ロボ/おじさんHUDを完全遮断
+   const origKill=hud.kill, origBanner=hud.banner;
+   hud.kill=(msg,head,opt)=>{if(opt?.zr)origKill?.(msg,head);};
+   hud.banner=(a,b,opt)=>{if(opt?.zr)origBanner?.(a,b);};
+   hud.gearFound=()=>{};hud.gift=()=>false;
+   hud.robot=()=>{};hud.army=()=>{};hud.guest=()=>{};hud.cop=()=>{};hud.drunk=()=>{};hud.oji=()=>{};hud.suit=()=>{};hud.tank=()=>{};
+   hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
    this.charVisuals=createCharVisuals(THREE);
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
@@ -320,7 +327,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.field.stock.scrap+=res.bonusScrap;
   this.field.stock.parts=(this.field.stock.parts||0)+res.bonusParts;
   const label=z.displayName||'敵';
-  this.game.hud.kill?.(`${label}をステルスキル！`,true);
+  this.game.hud.kill?.(`${label}をステルスキル！`,true,{zr:true});
   this.sfx.thud?.();
   this.field.message=`${label}をステルスキル！ 鉄+${res.bonusScrap} 部品+${res.bonusParts}`;
   this.refresh();
@@ -393,8 +400,11 @@ function createApp(){return Object.assign(Object.create(original),{
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
   this.input.reset();this.game.startGame();
-  // 原作の自動配置ロボ・仲間・パワードスーツ・戦車を完全撤去（完全な孤独スタート＆勝手なスコア加算を防止）
+  // 原作の自動配置ロボ・仲間・パワードスーツ・戦車・古いドロップ箱を完全撤去
   this.game.endRobot?.();this.game.endArmy?.();this.game.endGuests?.();this.game.endSuit?.();this.game.endTank?.();
+  if(this.game.pickups?.length){for(const pu of this.game.pickups)this.game.releasePickup?.(pu);this.game.pickups.length=0;}
+  if(this.game.gearDrops?.length){for(const gd of this.game.gearDrops)this.game.releaseGear?.(gd);this.game.gearDrops.length=0;}
+  this.el('.zt-feed')?.replaceChildren();
   this.syncArmor();this.game.hp=this.game.maxHp;
   this.syncArsenal();this.spawnNextEncounter();
   this.bgm.resume();this.last=performance.now();this.refresh();
@@ -687,7 +697,6 @@ function createApp(){return Object.assign(Object.create(original),{
 
   g.update(dt,inp);
   if(g.state==='play'&&!mounted&&!hasGun(f.arsenal)&&g.p?.holder)g.p.holder.visible=false;
-  this.tickGear(dt);
 
   if(g.state==='play'){
    stepCombo(f.combo,dt);
@@ -842,7 +851,7 @@ function createApp(){return Object.assign(Object.create(original),{
     if(bp.duplicate){f.stock.parts=(f.stock.parts||0)+bp.bonusParts;f.stock.scrap+=bp.bonusScrap;}
     const bpTxt=bp.blueprint?` ＋ ${bp.blueprint.name}`:'';
     f.message=`${cl.name}制圧！ ${cl.loot.label}${bpTxt}`;
-    g.hud?.banner?.(`${cl.name} 制圧！`,cl.loot.label+bpTxt);
+    g.hud?.banner?.(`${cl.name} 制圧！`,cl.loot.label+bpTxt,{zr:true});
     this.sfx.pickup?.();
     if(cl.noiseRadius>0)alertNoise(g.zombies,g.pos,cl.noiseRadius);
    }
@@ -914,7 +923,7 @@ function createApp(){return Object.assign(Object.create(original),{
     const hasNearbyFoe=g.zombies.some(z=>z.alive&&!z.demo&&distance(z,g.pos)<18);
     if(hasNearbyFoe){
      const sr=gainXp(f.growth,'stats','stealth',dt*4);
-     if(sr.leveledUp){f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true);}
+     if(sr.leveledUp){f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true,{zr:true});}
     }
    }
    if(f.growthDirty&&!(this.growthSaveAt>now)){this.saveGrowth();this.growthSaveAt=now+5000;}
@@ -939,4 +948,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=24',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=34',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

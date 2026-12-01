@@ -1,5 +1,12 @@
 # 作業報告
 
+## 2026-12-02 — 1.26.1 ゾンビストライク由来の古いドロップ・コメントテロップ・スコアHUDを完全除去
+- **やったこと**：
+  - **原作由来コメントテロップの完全遮断（`js/index.js`, `js/combat.mjs`）**：`mount()` で `hud.kill` / `hud.banner` をラップし、`zombie-rogue` 側から `{ zr: true }` を明示した通知（ステルスキル・レベルアップ・パリィ・設計図発見・コンボ・エンカウンター制圧）だけを表示。原作（`zombie-tps/js/game.js`）が直に流していた `+100` / `+150` / `まとめて ○たい！` / `さけぶ ゾンビが なかまを よんだ！` / `ガスが でた！ はなれて！` / `はこ: スコア +150` / `ボスを たおした！` / ウェーブ通知 / ロボ・おじさん・スーツ・戦車 HUD を全遮断。
+  - **古いドロップ＆ギアポップアップの完全撤去（`js/combat.mjs`, `js/index.js`, `css/game.css`）**：`spawnPickup` / `spawnGear` に加え `updatePickups` / `updateGearDrops` も無効化し、`restart()` で残留ドロップと `.zt-feed` をクリア。`gearFound` / `tickGear` / `refundToast` を空実装化し、CSS でも `.zt-score` / `.zt-boticons` / `.zt-gearpop` / `.zt-refund` / `.zt-keyhint` を非表示化。
+  - `sw-assets.js` を `v34` / `1.26.1` へ更新（`combat.mjs?v=34`, `game.css?v=34`）。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **239/239 パス**。
+
 ## 2026-12-02 — 1.26.0 第8弾完全統合（謎スコア根絶・近接コンボ13段・主人公5.7頭身防具・高ディテール家・ゆったり敵密度）
 - **やったこと**：
   - **謎スコア2大経路の完全根絶（`combat.mjs`）**：

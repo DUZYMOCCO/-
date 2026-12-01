@@ -144,11 +144,15 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
   const origUpdateFly = game.updateFly;
   const origSpawnPickup = game.spawnPickup;
   const origSpawnGear = game.spawnGear;
+  const origUpdatePickups = game.updatePickups;
+  const origUpdateGearDrops = game.updateGearDrops;
   const state = { seeded: false, spawnT: 0.6, exploding: false, nextId: 1 };
 
-  // 原作の弾箱(+150自動回収スコア)＆自動換金ギアを無効化（境界街独自の素材ドロップへ一本化）
+  // 原作の弾箱(+150自動回収スコア)＆自動換金ギアの生成・更新を完全無効化（境界街独自の素材ドロップへ一本化）
   if (origSpawnPickup) game.spawnPickup = () => {};
   if (origSpawnGear) game.spawnGear = () => {};
+  if (origUpdatePickups) game.updatePickups = () => {};
+  if (origUpdateGearDrops) game.updateGearDrops = () => {};
 
   const countAlive = () => {
     let n = 0;
@@ -283,7 +287,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         const notify = (r) => {
           if (r.leveledUp) {
             f.growthDirty = true;
-            this.hud?.kill?.(`${r.label}！`, true);
+            this.hud?.kill?.(`${r.label}！`, true, { zr: true });
           }
         };
         if (isMeleeHit) {
@@ -337,13 +341,13 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
             }
             if (bp.blueprint) {
               f2.message = bp.label;
-              this.hud?.banner?.('設計図を発見！', bp.blueprint.name);
+              this.hud?.banner?.('設計図を発見！', bp.blueprint.name, { zr: true });
             }
           }
           if (f2.combo) {
             const cause = opt.cause || (opt.blast ? 'blast' : 'gun');
             const cRes = registerKill(f2.combo, cause, 1);
-            if (cRes.banner) this.hud?.banner?.(cRes.banner, `${cRes.count} COMBO ×${cRes.scoreMul.toFixed(2)}`);
+            if (cRes.banner) this.hud?.banner?.(cRes.banner, `${cRes.count} COMBO ×${cRes.scoreMul.toFixed(2)}`, { zr: true });
           }
         }
         // 自爆ボマー撃破時の連鎖爆発！
@@ -463,11 +467,11 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
             const addHp = (r.newLv - r.oldLv) * 3;
             this.maxHp = 100 + growthBonuses(f.growth).maxHpBonus;
             this.hp = Math.min(this.maxHp, this.hp + addHp);
-            this.hud?.kill?.(`${r.label}！`, true);
+            this.hud?.kill?.(`${r.label}！`, true, { zr: true });
           }
         }
         f.message = 'パリィ成功！ 反撃のチャンス！';
-        this.hud?.kill?.('パリィ！', true);
+        this.hud?.kill?.('パリィ！', true, { zr: true });
         this.sfx?.clink?.(0.9);
         this.shake = Math.max(this.shake || 0, 0.18);
         return;
@@ -483,7 +487,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         const addHp = (r.newLv - r.oldLv) * 3;
         this.maxHp = 100 + growthBonuses(f.growth).maxHpBonus;
         this.hp = Math.min(this.maxHp, this.hp + addHp);
-        this.hud?.kill?.(`${r.label}！`, true);
+        this.hud?.kill?.(`${r.label}！`, true, { zr: true });
       }
     }
     const armorMul = f.armor ? armorTotals(f.armor).dmgMul : 1;
@@ -504,6 +508,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     if (origUpdateFly) game.updateFly = origUpdateFly;
     if (origSpawnPickup) game.spawnPickup = origSpawnPickup;
     if (origSpawnGear) game.spawnGear = origSpawnGear;
+    if (origUpdatePickups) game.updatePickups = origUpdatePickups;
+    if (origUpdateGearDrops) game.updateGearDrops = origUpdateGearDrops;
   };
   restore.reset = reset;
   restore.spawnCustom = spawnCustom;
