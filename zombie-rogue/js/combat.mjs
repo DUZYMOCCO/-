@@ -3,6 +3,8 @@ import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monster
 import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=5';
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {registerKill} from './combos.mjs?v=7';
+import {resolveParry} from './melee_arts.mjs?v=10';
+import {rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 
 const DESPAWN_DIST = 54;
@@ -181,6 +183,18 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
             applyLootToStock(f.stock, loot);
             f.message = loot.label;
           }
+          // 強敵（武装強盗・ジャガーノート）撃破時は設計図ドロップ抽選
+          if (f.blueprints && (z.variant === 'robber' || z.variant === 'juggernaut')) {
+            const bp = rollBlueprintDrop(f.blueprints, 'boss', rng);
+            if (bp.duplicate) {
+              f.stock.parts = (f.stock.parts || 0) + bp.bonusParts;
+              f.stock.scrap = (f.stock.scrap || 0) + bp.bonusScrap;
+            }
+            if (bp.blueprint) {
+              f.message = bp.label;
+              this.hud?.banner?.('設計図を発見！', bp.blueprint.name);
+            }
+          }
           if (f.combo) {
             const cause = opt.cause || (opt.blast ? 'blast' : 'gun');
             const cRes = registerKill(f.combo, cause, 1);
@@ -287,6 +301,18 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random) {
           this.hud?.boom?.(0.7);
           this.sfx?.boom?.(0.7);
         }
+        return;
+      }
+    }
+    // 徒歩時はパリィ／ガード受付判定
+    if (f.meleeArts) {
+      const pr = resolveParry(f.meleeArts, d);
+      if (pr.parried) {
+        if (z) z.stagger = Math.max(z.stagger || 0, pr.stun);
+        f.message = 'パリィ成功！ 反撃のチャンス！';
+        this.hud?.kill?.('パリィ！', true);
+        this.sfx?.clink?.(0.9);
+        this.shake = Math.max(this.shake || 0, 0.18);
         return;
       }
     }

@@ -6,12 +6,18 @@ import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicl
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createComboState} from './combos.mjs?v=7';
+import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
+import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
+import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map){
  return {
   sites:sites(map),
-  stock:{...createSurvival(),parts:0,fuel:0,smokes:0},
+  stock:{...createSurvival(),parts:0,fuel:0,smokes:0,gunpowder:0,steel:0,spring:0,explosive:0},
   arsenal:createArsenal(),
+  refinery:createRefineryState(),
+  meleeArts:createMeleeArtsState(),
+  blueprints:createBlueprintState(),
   base:createBase(),
   traps:createTrapState(),
   vehicles:createVehicleState(),
@@ -38,6 +44,10 @@ export function act(f,g,id){
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
  if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
+ if(id.startsWith('refine:')){return refineMaterial(f.refinery,f.stock,id.slice(7),1);}
+ if(id.startsWith('arrow_craft:')){return craftArrows(f.meleeArts,f.stock,id.slice(12));}
+ if(id.startsWith('arrow_sel:')){return selectArrow(f.meleeArts,id.slice(10));}
+ if(id==='sharpen'){return sharpenWeapon(f.meleeArts,f.stock);}
  if(id.startsWith('trap:')){
   const trapId=id.slice(5);
   if(!canCraftTrap(f.arsenal,trapId))return false;
@@ -73,7 +83,9 @@ export function stepField(f,g,dt,rng=Math.random){
    s.ready=f.time+45;
    f.stock.parts=(f.stock.parts||0)+2;
    f.stock.fuel=(f.stock.fuel||0)+1;
-   f.message=s.name+'：'+scavenge(f.stock,rng)+'＋部品2・燃料1';
+   const bp=rollBlueprintDrop(f.blueprints,'loot',rng);
+   if(bp.duplicate){f.stock.parts+=bp.bonusParts;f.stock.scrap+=bp.bonusScrap;}
+   f.message=s.name+'：'+scavenge(f.stock,rng)+(bp.blueprint?`＋${bp.label}`:'＋部品2・燃料1');
   }
   s.inside=near;
  }
