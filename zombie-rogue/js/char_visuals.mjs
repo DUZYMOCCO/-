@@ -150,6 +150,8 @@ export function createCharVisuals(THREE) {
     attach(playerModel.torso, bp.body, 0, 0.74, 0);
     attach(playerModel.armL, bp.arms.left, -0.33, 1.36, 0);
     attach(playerModel.armR, bp.arms.right, 0.33, 1.36, 0);
+    if (playerModel.armL?.rotation) playerModel.armL.rotation.order = 'YXZ';
+    if (playerModel.armR?.rotation) playerModel.armR.rotation.order = 'YXZ';
     attach(playerModel.legs?.[0], bp.legs.left, -0.13, 0.74, 0);
     attach(playerModel.legs?.[1], bp.legs.right, 0.13, 0.74, 0);
     playerModel.zrCosmetics = created;

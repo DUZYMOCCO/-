@@ -18,7 +18,7 @@ import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
-import {createCharVisuals} from './char_visuals.mjs?v=33';
+import {createCharVisuals} from './char_visuals.mjs?v=35';
 import {triggerMeleeSwing,stepMeleeCombo} from './melee_combos.mjs?v=33';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
@@ -136,6 +136,12 @@ function createApp(){return Object.assign(Object.create(original),{
    hud.gearFound=()=>{};hud.gift=()=>false;
    hud.robot=()=>{};hud.army=()=>{};hud.guest=()=>{};hud.cop=()=>{};hud.drunk=()=>{};hud.oji=()=>{};hud.suit=()=>{};hud.tank=()=>{};
    hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
+   // 近接武器ホルダー(mHold)を5.7頭身プレイヤーの右手グローブ中心へ直付けし、常に握ったまま追従させる
+   if(this.game.mHold&&this.game.p?.armR){
+    this.game.p.armR.add(this.game.mHold);
+    this.game.mHold.position.set(-0.046,-0.675,-0.02);
+    this.game.mHold.rotation.set(0.2,0,0);
+   }
    this.charVisuals=createCharVisuals(THREE);
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
@@ -687,15 +693,15 @@ function createApp(){return Object.assign(Object.create(original),{
     const moveMul=aTot.speedMul*(f.mealSpeedMul||1)*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
     inp.mx*=moveMul;inp.my*=moveMul;
     if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
-    if(inp.melee&&!this._prevMeleeInp){
-     const sw=triggerMeleeSwing(f.meleeCombo,f.arsenal.melee||'stick');
-     if(sw?.move)f.message=`${sw.move.name}${sw.isFinisher?' ★':''}`;
-    }
-    this._prevMeleeInp=Boolean(inp.melee);
+    this._prevMeleeN=g.mN||0;
    }
   }
 
   g.update(dt,inp);
+  if(g.state==='play'&&!mounted&&(g.mN||0)!==this._prevMeleeN){
+   const sw=triggerMeleeSwing(f.meleeCombo,f.arsenal.melee||'stick');
+   if(sw?.move)f.message=`${sw.move.name}${sw.isFinisher?' ★':''}`;
+  }
   if(g.state==='play'&&!mounted&&!hasGun(f.arsenal)&&g.p?.holder)g.p.holder.visible=false;
 
   if(g.state==='play'){
@@ -765,40 +771,72 @@ function createApp(){return Object.assign(Object.create(original),{
     }
    }else{
     // 本物の関節ポーズ：しゃがみ（前傾＋腰落とし＋膝曲げ）＆伏せ（うつ伏せ匍匐前進）
-    const P=g.p, st=f.stance||'stand';
+    const P=g.p, st=f.stance||'stand', armed=hasGun(f.arsenal);
     P.root.scale.set(1,1,1);
-    if(st==='crouch'){
-     const sw=Math.sin(g.walkPhase)*g.moveAmt;
-     P.torso.position.y=0.50+Math.abs(sw)*0.03;
-     P.torso.rotation.x=-0.34;
-     P.headPivot.rotation.x+=0.30;
-     P.legs[0].position.y=0.50;P.legs[1].position.y=0.50;
-     P.legs[0].rotation.x=0.58+sw*0.45;P.legs[1].rotation.x=-0.42-sw*0.45;
-     if(g.camera.position.y>0.7)g.camera.position.y-=0.42;
-    }else if(st==='prone'){
+    const mc=stepMeleeCombo(f.meleeCombo,dt);
+    const swinging=Boolean(mc.swinging||g.mSt?.active);
+    P.armR.rotation.order='YXZ';P.armL.rotation.order='YXZ';
+    if(st==='prone'){
      const crawl=Math.sin(g.walkPhase*1.3)*g.moveAmt;
      P.root.position.y=g.pos.y+0.22;
      P.torso.position.y=0.06;
-     P.torso.rotation.x=-Math.PI/2+0.10;
+     P.torso.rotation.set(-Math.PI/2+0.10,0,0);
      P.headPivot.rotation.x=Math.PI/2-0.24;
+     P.aim.rotation.set(0,0,0);
      P.legs[0].position.y=0.06;P.legs[1].position.y=0.06;
      P.legs[0].rotation.x=Math.PI/2-0.12+crawl*0.28;
      P.legs[1].rotation.x=Math.PI/2-0.12-crawl*0.28;
-     P.armL.rotation.x=-0.3+crawl*0.45;
-     P.armR.rotation.x=-0.3-crawl*0.45;
+     P.armL.position.set(-0.33,0,0);P.armR.position.set(0.33,0,0);
+     P.armL.rotation.set(2.4+crawl*0.4,0,0.1);
+     P.armR.rotation.set(2.4-crawl*0.4,0,-0.1);
+     if(g.mHold)g.mHold.visible=!armed;
      if(g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
     }else{
-     P.torso.rotation.x=0;
-     P.legs[0].position.y=0.74;P.legs[1].position.y=0.74;
-    }
-    // 近接コンボ（3〜4段の軌道差）をプレイヤーの上半身＆両腕へ反映
-    const mc=stepMeleeCombo(f.meleeCombo,dt);
-    if(mc.swinging&&mc.pose){
-     P.armR.rotation.x+=mc.pose.armR.rx;P.armR.rotation.y+=mc.pose.armR.ry;P.armR.rotation.z+=mc.pose.armR.rz;
-     P.armL.rotation.x+=mc.pose.armL.rx;P.armL.rotation.y+=mc.pose.armL.ry;P.armL.rotation.z+=mc.pose.armL.rz;
-     P.torso.rotation.y=mc.pose.torso.ry;
-    }else{
-     P.torso.rotation.y=0;
+     if(st==='crouch'){
+      const sw=Math.sin(g.walkPhase)*g.moveAmt;
+      P.torso.position.y=0.50+Math.abs(sw)*0.03;
+      P.torso.rotation.x=-0.34;
+      P.headPivot.rotation.x+=0.30;
+      P.legs[0].position.y=0.50;P.legs[1].position.y=0.50;
+      P.legs[0].rotation.x=0.58+sw*0.45;P.legs[1].rotation.x=-0.42-sw*0.45;
+      if(g.camera.position.y>0.7)g.camera.position.y-=0.42;
+     }else{
+      P.torso.rotation.x=0;
+      P.legs[0].position.y=0.74;P.legs[1].position.y=0.74;
+     }
+     if(swinging&&mc.pose){
+      // 原作meleeAnimの二重回転を解除し、右手に握った武器ごと13段コンボ軌道で振る
+      P.aim.rotation.set(g.pitch*0.2,0,0);
+      P.holder.visible=false;
+      if(g.mHold){
+       g.mHold.visible=true;
+       g.mHold.rotation.set(0.15+mc.pose.weapon.rx*0.4,mc.pose.weapon.ry*0.4,mc.pose.weapon.rz*0.5);
+      }
+      P.torso.rotation.y=mc.pose.torso.ry;
+      P.torso.rotation.x+=mc.pose.torso.rx*0.45;
+      P.armR.position.set(0.33,0,0);P.armL.position.set(-0.33,0,0);
+      P.armR.rotation.set(1.35-mc.pose.armR.rx*0.75,mc.pose.armR.ry,mc.pose.armR.rz);
+      P.armL.rotation.set(0.75-mc.pose.armL.rx*0.65,mc.pose.armL.ry*0.75,mc.pose.armL.rz*0.6);
+     }else if(!armed){
+      // 近接メイン時：右手に常に武器を握って構え、左手は歩行に合わせて自然に振る
+      const walkSw=Math.sin(g.walkPhase||0)*(g.moveAmt||0);
+      P.aim.rotation.set(0,0,0);
+      P.holder.visible=false;
+      if(g.mHold){g.mHold.visible=true;g.mHold.rotation.set(0.2,0,0);}
+      P.torso.rotation.y=0;
+      P.armR.position.set(0.33,0,0);P.armL.position.set(-0.33,0,0);
+      P.armR.rotation.set(0.78+walkSw*0.22,0.14,-0.06);
+      P.armL.rotation.set(-walkSw*0.55,0,0.06);
+     }else{
+      // 銃装備時：下向き素体の両腕を前(+1.42rad)へ上げ、銃のグリップ＆ハンドガードに合わせる
+      const origArmLX=P.armL.rotation.x||0, origArmLY=P.armL.rotation.y||-0.72;
+      if(g.mHold)g.mHold.visible=false;
+      P.torso.rotation.y=0;
+      P.armR.position.set(0.33,0,0.24);
+      P.armR.rotation.set(1.42,0.06,0);
+      P.armL.position.set(-0.33,0,0.16);
+      P.armL.rotation.set(1.42+origArmLX,origArmLY*0.8,0);
+     }
     }
    }
 
