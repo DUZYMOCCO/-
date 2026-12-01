@@ -8,6 +8,7 @@ export function createProps3D(scene, THREE) {
   const encMeshes = new Map();
   const smokeMeshes = new Map();
   const lureMeshes = new Map();
+  const structMeshes = new Map();
   const visionPool = [];
   const matCache = new Map();
 
@@ -189,6 +190,85 @@ export function createProps3D(scene, THREE) {
     return m;
   }
 
+  // ── 防御建築＆生活クラフト設備メッシュ ────────────────
+  function makeStructureMesh(kind) {
+    const g = new THREE.Group();
+    if (kind === 'wood_fence') {
+      for (const sx of [-1.1, -0.37, 0.37, 1.1]) box(g, 0.16, 1.18, 0.16, 0x6b4b2e, sx, 0.59, 0);
+      box(g, 2.5, 0.14, 0.1, 0x825d3a, 0, 0.92, 0);
+      box(g, 2.5, 0.14, 0.1, 0x825d3a, 0, 0.42, 0);
+    } else if (kind === 'barbed_fence') {
+      for (const sx of [-1.2, 0, 1.2]) box(g, 0.14, 1.45, 0.14, 0x4b565e, sx, 0.72, 0);
+      for (const sy of [0.35, 0.75, 1.15]) box(g, 2.6, 0.06, 0.06, 0x9aa8b2, 0, sy, 0);
+      for (const sx of [-0.9, -0.3, 0.3, 0.9]) {
+        const coil = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), mat(0xc2ced6));
+        coil.position.set(sx, 1.48, 0);
+        g.add(coil);
+      }
+    } else if (kind === 'sandbag') {
+      for (const sx of [-0.85, 0, 0.85]) box(g, 0.8, 0.32, 0.56, 0xa89474, sx, 0.16, 0);
+      for (const sx of [-0.45, 0.45]) box(g, 0.82, 0.32, 0.52, 0x968262, sx, 0.48, 0);
+      box(g, 1.1, 0.3, 0.46, 0xb29e7d, 0, 0.78, 0);
+    } else if (kind === 'steel_wall') {
+      box(g, 2.8, 1.9, 0.36, 0x4b5862, 0, 0.95, 0);
+      for (const sx of [-1.1, 0, 1.1]) box(g, 0.22, 1.96, 0.46, 0x323c44, sx, 0.98, 0);
+      box(g, 2.84, 0.18, 0.4, 0xd8a22a, 0, 0.22, 0);
+    } else if (kind === 'watchtower') {
+      for (const sx of [-0.72, 0.72]) for (const sz of [-0.72, 0.72]) box(g, 0.18, 2.7, 0.18, 0x5c4430, sx, 1.35, sz);
+      box(g, 1.85, 0.18, 1.85, 0x725438, 0, 2.65, 0);
+      for (const side of [-0.85, 0.85]) {
+        box(g, 1.85, 0.48, 0.12, 0x4c5860, 0, 2.98, side);
+        box(g, 0.12, 0.48, 1.85, 0x4c5860, side, 2.98, 0);
+      }
+      box(g, 0.52, 0.38, 0.75, 0x3b4852, 0, 3.35, 0);
+      const lamp = box(g, 0.24, 0.24, 0.24, 0xffe478, 0, 3.68, 0, { emissive: 0xc09020 });
+      g.userData.flame = lamp;
+    } else if (kind === 'fireplace') {
+      box(g, 1.3, 0.28, 1.0, 0x6b7075, 0, 0.14, 0);
+      box(g, 0.26, 0.88, 0.92, 0x5d6268, -0.52, 0.68, 0);
+      box(g, 0.26, 0.88, 0.92, 0x5d6268, 0.52, 0.68, 0);
+      box(g, 1.3, 0.92, 0.24, 0x55595e, 0, 0.7, -0.38);
+      box(g, 1.36, 0.22, 1.0, 0x777c82, 0, 1.18, 0);
+      box(g, 0.62, 0.95, 0.56, 0x63686e, 0, 1.72, -0.16);
+      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.26), mat(0xff8426, { emissive: 0xd9480f }));
+      flame.position.set(0, 0.52, 0.08);
+      g.add(flame);
+      g.userData.flame = flame;
+    } else if (kind === 'cooking_table') {
+      for (const sx of [-0.68, 0.68]) for (const sz of [-0.36, 0.36]) box(g, 0.14, 0.86, 0.14, 0x5e4128, sx, 0.43, sz);
+      box(g, 1.65, 0.12, 0.92, 0x8a6440, 0, 0.88, 0);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.26, 10), mat(0x2e3438));
+      pot.position.set(-0.34, 1.07, 0);
+      g.add(pot);
+      box(g, 0.36, 0.05, 0.32, 0xd8be94, 0.38, 0.96, 0.04);
+      box(g, 0.36, 0.06, 0.36, 0xe08234, -0.34, 1.2, 0, { emissive: 0x5a2808 });
+    } else if (kind === 'workbench') {
+      for (const sx of [-0.74, 0.74]) for (const sz of [-0.38, 0.38]) box(g, 0.16, 0.88, 0.16, 0x563c24, sx, 0.44, sz);
+      box(g, 1.76, 0.14, 0.96, 0x765436, 0, 0.9, 0);
+      box(g, 1.76, 0.85, 0.1, 0x5c422c, 0, 1.38, -0.44);
+      box(g, 0.34, 0.24, 0.28, 0x52626e, -0.52, 1.08, 0.22);
+      box(g, 0.14, 0.42, 0.06, 0xb8c4cc, 0.22, 1.42, -0.36);
+      box(g, 0.12, 0.38, 0.06, 0xc8a048, -0.22, 1.42, -0.36);
+    } else if (kind === 'water_tank') {
+      for (const sx of [-0.42, 0.42]) for (const sz of [-0.42, 0.42]) box(g, 0.14, 0.48, 0.14, 0x5c4228, sx, 0.24, sz);
+      box(g, 1.05, 0.1, 1.05, 0x725436, 0, 0.48, 0);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.05, 12), mat(0x3a7ca5));
+      barrel.position.set(0, 1.05, 0);
+      g.add(barrel);
+      const topWater = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 12), mat(0x6ad4f8, { emissive: 0x165c78 }));
+      topWater.position.set(0, 1.56, 0);
+      g.add(topWater);
+      box(g, 0.12, 0.12, 0.28, 0x7a868e, 0, 0.72, 0.52);
+    } else if (kind === 'bed') {
+      for (const sx of [-0.44, 0.44]) for (const sz of [-0.88, 0.88]) box(g, 0.12, 0.34, 0.12, 0x5e4128, sx, 0.17, sz);
+      box(g, 1.02, 0.14, 1.92, 0x725236, 0, 0.34, 0);
+      box(g, 0.94, 0.18, 1.82, 0xdce0e4, 0, 0.49, 0);
+      box(g, 0.96, 0.12, 1.24, 0x4b7c64, 0, 0.56, 0.26);
+      box(g, 0.72, 0.14, 0.34, 0xf2f5f8, 0, 0.62, -0.66);
+    }
+    return g;
+  }
+
   let clock = 0;
 
   return {
@@ -339,6 +419,33 @@ export function createProps3D(scene, THREE) {
           lureMeshes.delete(id);
         }
       }
+
+      // 6. 防御建築＆生活クラフト設備同期
+      const activeStructIds = new Set();
+      for (const st of extras.structures?.items || []) {
+        if (st.hp <= 0) continue;
+        activeStructIds.add(st.id);
+        let mesh = structMeshes.get(st.id);
+        if (!mesh) {
+          mesh = makeStructureMesh(st.kind);
+          root.add(mesh);
+          structMeshes.set(st.id, mesh);
+        }
+        mesh.position.set(st.x, 0, st.z);
+        mesh.rotation.y = st.yaw || 0;
+        if (mesh.userData.flame) {
+          mesh.userData.flame.rotation.y += dt * 4;
+          const sc = 0.92 + Math.sin(clock * 11) * 0.14;
+          mesh.userData.flame.scale.setScalar(sc);
+        }
+      }
+      for (const [id, mesh] of structMeshes.entries()) {
+        if (!activeStructIds.has(id)) {
+          root.remove(mesh);
+          mesh.traverse((o) => { o.geometry?.dispose?.(); });
+          structMeshes.delete(id);
+        }
+      }
     },
 
     dispose() {
@@ -348,11 +455,13 @@ export function createProps3D(scene, THREE) {
       for (const mesh of encMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       for (const mesh of smokeMeshes.values()) mesh.geometry?.dispose?.();
       for (const mesh of lureMeshes.values()) mesh.geometry?.dispose?.();
+      for (const mesh of structMeshes.values()) mesh.traverse((o) => { o.geometry?.dispose?.(); });
       trapMeshes.clear();
       vehicleMeshes.clear();
       encMeshes.clear();
       smokeMeshes.clear();
       lureMeshes.clear();
+      structMeshes.clear();
       coneGeo.dispose();
       visionMat.dispose();
       humanVisionMat.dispose();

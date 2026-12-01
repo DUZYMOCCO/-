@@ -12,6 +12,7 @@ import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createGrowthState} from './growth.mjs?v=12';
 import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=13';
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
+import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=18';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
@@ -25,6 +26,9 @@ export function createField(map,savedGrowth=null){
   meleeArts:createMeleeArtsState(),
   blueprints:createBlueprintState(),
   shelter:createShelterState(),
+  structures:createStructureState(),
+  mealSpeedMul:1,
+  nearWarmth:false,
   base:createBase(),
   baseBuilt:false,
   traps:createTrapState(),
@@ -58,7 +62,25 @@ export function act(f,g,id){
  if(id.startsWith('refine:')){return refineMaterial(f.refinery,f.stock,id.slice(7),1);}
  if(id.startsWith('arrow_craft:')){return craftArrows(f.meleeArts,f.stock,id.slice(12));}
  if(id.startsWith('arrow_sel:')){return selectArrow(f.meleeArts,id.slice(10));}
- if(id==='sharpen'){return sharpenWeapon(f.meleeArts,f.stock);}
+ if(id==='sharpen'){
+  if(hasNearbyStructure(f.structures,g.pos,'workbench',5)){
+   f.meleeArts.durability=100;f.meleeArts.sharpenT=35;return true;
+  }
+  return sharpenWeapon(f.meleeArts,f.stock);
+ }
+ if(id.startsWith('struct:')){
+  const yaw=g.yaw||0;
+  const x=g.pos.x-Math.sin(yaw)*2.8, z=g.pos.z-Math.cos(yaw)*2.8;
+  return Boolean(placeStructure(f.structures,f.stock,id.slice(7),x,z,yaw));
+ }
+ if(id.startsWith('living:')){
+  const res=useLivingStation(f.structures,f.stock,g.pos,id.slice(7));
+  if(!res.ok){if(res.message)f.message=res.message;return false;}
+  g.hp=Math.min(g.maxHp,g.hp+(res.heal||0));
+  f.stock.infection=Math.max(0,f.stock.infection-(res.infectReduce||0));
+  f.message=res.message;
+  return true;
+ }
  if(id.startsWith('trap:')){
   const trapId=id.slice(5);
   if(!canCraftTrap(f.arsenal,trapId))return false;

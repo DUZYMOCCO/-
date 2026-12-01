@@ -8,10 +8,11 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs';
-import {createField,stepField,act,distance} from './field.mjs?v=17';
+import {createField,stepField,act,distance} from './field.mjs?v=18';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=15';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
+import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout} from './arsenal.mjs?v=9';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
 import {createCharVisuals} from './char_visuals.mjs?v=13';
@@ -27,7 +28,7 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=7';
+import {createProps3D} from './props3d.mjs?v=18';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -223,7 +224,9 @@ function createApp(){return Object.assign(Object.create(original),{
    if(id.startsWith('refine:')){const r=MATERIAL_RECIPES[id.slice(7)];this.field.message=`${r.name}を精製した（段階：${productionStage(this.field.refinery)}）`;this.book();return;}
    if(id.startsWith('arrow_craft:')){const a=ARROW_TYPES[id.slice(12)];this.field.message=`${a.name}をクラフトした！`;this.book();return;}
    if(id.startsWith('arrow_sel:')){const a=ARROW_TYPES[id.slice(10)];this.field.message=`矢種を${a.name}に切り替えた`;this.book();return;}
-   if(id==='sharpen'){this.field.message='武器を研いだ！ 30秒間 物理ダメージ1.3倍！';this.book();return;}
+   if(id==='sharpen'){this.field.message=hasNearbyStructure(this.field.structures,this.game.pos,'workbench',5)?'作業台で武器を無料で研いだ！ 35秒間 物理ダメージ1.3倍！':'武器を研いだ！ 30秒間 物理ダメージ1.3倍！';this.book();return;}
+   if(id.startsWith('struct:')){const st=STRUCTURE_DEFS[id.slice(7)];this.field.message=`${st.name}を建てた！`;this.resume();return;}
+   if(id.startsWith('living:')){this.book();return;}
    if(id.startsWith('melee:')){this.field.message=`${MELEE_RECIPES[id.slice(6)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gun:')){this.field.message=`${GUN_RECIPES[id.slice(4)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gadget:')){
@@ -342,7 +345,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const tab=this.bookTab||'weapons';
   const bpProg=blueprintProgress(f.blueprints);
-  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:armor',`防具 (防${armorTotals(f.armor).defense})`,false,tab==='armor'?'sel':'')}${btn('tab:growth',`成長 (筋${f.growth.stats.str.lv}/頑${f.growth.stats.tough.lv})`,false,tab==='growth'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
+  const tabs=`<div class="zr-tabs">${btn('tab:weapons',`武器 (${a.unlockedGuns.length})`,false,tab==='weapons'?'sel':'')}${btn('tab:armor',`防具 (防${armorTotals(f.armor).defense})`,false,tab==='armor'?'sel':'')}${btn('tab:growth',`成長 (筋${f.growth.stats.str.lv}/頑${f.growth.stats.tough.lv})`,false,tab==='growth'?'sel':'')}${btn('tab:refine',`精製・矢 (${productionStage(f.refinery)})`,false,tab==='refine'?'sel':'')}${btn('tab:build',`建築 (${f.structures.items.length}/24)`,false,tab==='build'?'sel':'')}${btn('tab:gear','装備・拠点',false,tab==='gear'?'sel':'')}${btn('tab:traps',`罠 (${f.traps.traps.length}/12)`,false,tab==='traps'?'sel':'')}${btn('tab:vehicles',`乗り物 (${f.vehicles.vehicles.length})`,false,tab==='vehicles'?'sel':'')}</div>`;
   const stat=`<p class="zr-stat">鉄${s.scrap} 布${s.cloth} 薬${s.meds} 部${s.parts||0} 燃${s.fuel||0} ｜ 火薬${s.gunpowder||0} 鋼${s.steel||0} ばね${s.spring||0} 爆薬${s.explosive||0} ｜ 設計図${bpProg.ownedCount}/${bpProg.totalCount}</p>`;
   let body='';
   if(tab==='weapons'){
@@ -402,7 +405,25 @@ function createApp(){return Object.assign(Object.create(original),{
     return selBtn+craftBtn;
    }).join('');
    const bps=f.blueprints.owned.length?f.blueprints.owned.map(id=>BLUEPRINT_DEFS[id]?.name||id).join('・'):'未発見（探索・キャンプ制圧・強盗撃破で発見）';
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>材料精製（段階：${productionStage(f.refinery)}）</h3><div class="zr-grid">${refs}</div><p>設計図：${bps}</p></div><div class="zr-col"><h3>弓矢種＆武器手入れ</h3><div class="zr-grid">${arrows}${btn('sharpen',`武器を研ぐ (耐久${Math.ceil(ma.durability)}%) ／ 鉄1`,s.scrap<1)}</div></div></div>`;
+   const nearWb=hasNearbyStructure(f.structures,this.game.pos,'workbench',5);
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>材料精製（段階：${productionStage(f.refinery)}）</h3><div class="zr-grid">${refs}</div><p>設計図：${bps}</p></div><div class="zr-col"><h3>弓矢種＆武器手入れ</h3><div class="zr-grid">${arrows}${btn('sharpen',`武器を研ぐ (耐久${Math.ceil(ma.durability)}%) ／ ${nearWb?'作業台無料':'鉄1'}`,!nearWb&&s.scrap<1)}</div></div></div>`;
+  }else if(tab==='build'){
+   const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
+   const makeStructBtns=cat=>Object.values(STRUCTURE_DEFS).filter(d=>d.category===cat).map(d=>{
+    const ok=canPlaceStructure(f.structures,s,d.id);
+    return btn(`struct:${d.id}`,`${d.name} ／ ${costStr(d.cost)}`,!ok);
+   }).join('');
+   const nearCook=hasNearbyStructure(f.structures,this.game.pos,'cooking_table',5);
+   const nearWater=hasNearbyStructure(f.structures,this.game.pos,'water_tank',5);
+   const nearBed=hasNearbyStructure(f.structures,this.game.pos,'bed',5);
+   const nearWb=hasNearbyStructure(f.structures,this.game.pos,'workbench',5);
+   const livingActs=[
+    btn('living:cook_meal',`手料理 HP+60・元気UP ／ 布1 薬1`,!nearCook||s.cloth<1||s.meds<1),
+    btn('living:drink_water',f.structures.drinkCd>0?`給水 (あと${Math.ceil(f.structures.drinkCd)}秒)`:`給水 HP+20・感染-30%`,!nearWater||f.structures.drinkCd>0),
+    btn('living:sleep_bed',f.structures.sleepCd>0?`睡眠 (あと${Math.ceil(f.structures.sleepCd)}秒)`:`寝る HP全回復・感染-25%`,!nearBed||f.structures.sleepCd>0),
+    btn('sharpen',`作業台で研ぐ (無料)`,!nearWb),
+   ].join('');
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>防御用建築（目の前に設置）</h3><div class="zr-grid">${makeStructBtns('defense')}</div></div><div class="zr-col"><h3>生活クラフト設備（暖炉・調理・作業台・水・寝具）</h3><div class="zr-grid">${makeStructBtns('living')}</div><h3>設備を使う（5m以内）</h3><div class="zr-grid">${livingActs}</div></div></div>`;
   }else if(tab==='gear'){
    const sh=f.shelter, sd=currentShelterDef(sh), nx=nextShelterDef(sh), nearSh=sh.level===0||distance(sh,this.game.pos)<=5;
    const costStr=c=>[c.scrap?`鉄${c.scrap}`:'',c.cloth?`布${c.cloth}`:'',c.parts?`部${c.parts}`:'',c.fuel?`燃${c.fuel}`:''].filter(Boolean).join(' ');
@@ -445,7 +466,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const f=this.field,g=this.game,s=f.stock;
   const activeEnc=f.encounters.active.find(e=>!e.done);
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
-  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙幕隠密] ':f.stance==='prone'?'[伏せ] ':f.stance==='crouch'?'[しゃがみ] ':'';
+  const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} HP${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙幕隠密] ':f.nearWarmth?'[暖炉回復] ':f.stance==='prone'?'[伏せ] ':f.stance==='crouch'?'[しゃがみ] ':'';
   const comboTag=f.combo.count>1?` ${f.combo.count}CMB`:'';
   const fightTag=f.skirmishCount?` 抗争${f.skirmishCount}`:'';
   const alertTag=f.alertedCount?`警戒${f.alertedCount}`:'隠密';
@@ -509,7 +530,7 @@ function createApp(){return Object.assign(Object.create(original),{
      inp.fire=false;
      inp.aim=false;
     }
-    const moveMul=aTot.speedMul*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
+    const moveMul=aTot.speedMul*(f.mealSpeedMul||1)*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
     inp.mx*=moveMul;inp.my*=moveMul;
     if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
    }
@@ -680,9 +701,23 @@ function createApp(){return Object.assign(Object.create(original),{
    f.alertedCount=st.alerted;
    f.stealthTarget=!mounted?findStealthTarget(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking}):null;
 
+   // 防御建築＆生活設備ステップ（壁の押し戻し・有刺鉄線・見張りやぐら・暖炉回復）
+   const stRes=stepStructures(f.structures,g.pos,g.zombies,dt);
+   f.nearWarmth=stRes.nearWarmth;
+   f.mealSpeedMul=stRes.mealSpeedMul;
+   if(stRes.warmHeal>0)g.hp=Math.min(g.maxHp,g.hp+stRes.warmHeal);
+   if(stRes.warmClean>0)f.stock.infection=Math.max(0,f.stock.infection-stRes.warmClean);
+   for(const sh of stRes.enemyHits){
+    if(!sh.zombie.alive)continue;
+    if(sh.slow)sh.zombie.smokeT=Math.max(sh.zombie.smokeT||0,0.2);
+    if(sh.damage>0){
+     g.hitZombie(sh.zombie,sh.damage,false,{x:0.1,y:0.2,z:0.1},{x:sh.zombie.x,y:0.9,z:sh.zombie.z},{quiet:true,cause:sh.cause||'trap',knock:0.3});
+    }
+   }
+
    // 3Dプロップ同期
    this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt,{
-    encounters:f.encounters,gadgets:f.gadgets
+    encounters:f.encounters,gadgets:f.gadgets,structures:f.structures
    });
 
    // スニーク移動で隠密スキルがじわじわ成長
