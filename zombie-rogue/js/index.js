@@ -8,8 +8,8 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=30';
-import {createField,stepField,act,distance} from './field.mjs?v=24';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=29';
+import {createField,stepField,act,distance} from './field.mjs?v=33';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=33';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
@@ -18,7 +18,8 @@ import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
-import {createCharVisuals} from './char_visuals.mjs?v=29';
+import {createCharVisuals} from './char_visuals.mjs?v=33';
+import {triggerMeleeSwing,stepMeleeCombo} from './melee_combos.mjs?v=33';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
 import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
@@ -31,7 +32,7 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=32';
+import {createProps3D} from './props3d.mjs?v=33';
 import {iconSvg} from './craft_icons.mjs?v=19';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
@@ -382,20 +383,10 @@ function createApp(){return Object.assign(Object.create(original),{
   this.game.maxHp=nextMax;
   if(diff>0)this.game.hp=Math.min(nextMax,(this.game.hp||100)+diff);
   else this.game.hp=Math.min(nextMax,this.game.hp||100);
-  // プレイヤー3Dモデルにも装備中の兜・鎧・マントを反映
-  const eq=this.field.armor.equipped;
-  const headD=eq.head?ARMOR_DEFS[eq.head]:null;
-  const bodyD=eq.body?ARMOR_DEFS[eq.body]:null;
-  const cloakD=eq.cloak?ARMOR_DEFS[eq.cloak]:null;
-  this.charVisuals?.applyLook?.(this.game.p,{
-   primaryColor:cloakD?.color||bodyD?.color||0x3b444c,
-   accentColor:bodyD?.color||headD?.color||0xd94b38,
-   hairStyle:eq.head==='cloth_hood'?'hood':eq.head?'helmet':'bald',
-   accessory:eq.head==='gasmask_helm'?'gasmask':'none',
-   outfit:eq.body==='exo_armor'||eq.body==='kevlar_vest'?'tactical':eq.body==='chainmail'?'chainmail':eq.body==='scrap_plate'?'scrap_plate':eq.body==='leather_vest'?'leather':'rags',
-   cape:eq.cloak==='warlord_cape'?'clan_banner':eq.cloak==='shadow_cloak'?'hooded_cloak':eq.cloak==='rag_cloak'?'tattered':'none',
-   armorVisual:Boolean(eq.body&&eq.body!=='leather_vest'),
-  });
+  // プレイヤー3Dモデルを5.7頭身ベイク人型＋装備中の頭・胴・マント・脚防具へ更新
+  if(this.charVisuals?.applyPlayerRig){
+   this.charVisuals.applyPlayerRig(this.game.p,this.field.armor.equipped);
+  }
  },
  restart(){
   this.saveGrowth();
@@ -686,6 +677,11 @@ function createApp(){return Object.assign(Object.create(original),{
     const moveMul=aTot.speedMul*(f.mealSpeedMul||1)*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
     inp.mx*=moveMul;inp.my*=moveMul;
     if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
+    if(inp.melee&&!this._prevMeleeInp){
+     const sw=triggerMeleeSwing(f.meleeCombo,f.arsenal.melee||'stick');
+     if(sw?.move)f.message=`${sw.move.name}${sw.isFinisher?' ★':''}`;
+    }
+    this._prevMeleeInp=Boolean(inp.melee);
    }
   }
 
@@ -785,6 +781,15 @@ function createApp(){return Object.assign(Object.create(original),{
     }else{
      P.torso.rotation.x=0;
      P.legs[0].position.y=0.74;P.legs[1].position.y=0.74;
+    }
+    // 近接コンボ（3〜4段の軌道差）をプレイヤーの上半身＆両腕へ反映
+    const mc=stepMeleeCombo(f.meleeCombo,dt);
+    if(mc.swinging&&mc.pose){
+     P.armR.rotation.x+=mc.pose.armR.rx;P.armR.rotation.y+=mc.pose.armR.ry;P.armR.rotation.z+=mc.pose.armR.rz;
+     P.armL.rotation.x+=mc.pose.armL.rx;P.armL.rotation.y+=mc.pose.armL.ry;P.armL.rotation.z+=mc.pose.armL.rz;
+     P.torso.rotation.y=mc.pose.torso.ry;
+    }else{
+     P.torso.rotation.y=0;
     }
    }
 

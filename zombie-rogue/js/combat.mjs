@@ -11,6 +11,7 @@ import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=11';
 import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=12';
 import {activeRangedDef} from './arsenal.mjs?v=9';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
+import {WORLD_SCALE} from './world_scale.mjs?v=33';
 
 const DESPAWN_DIST = 54;
 
@@ -141,7 +142,13 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
   const origRemaining = game.remaining;
   const origHit = game.hitZombie;
   const origUpdateFly = game.updateFly;
+  const origSpawnPickup = game.spawnPickup;
+  const origSpawnGear = game.spawnGear;
   const state = { seeded: false, spawnT: 0.6, exploding: false, nextId: 1 };
+
+  // 原作の弾箱(+150自動回収スコア)＆自動換金ギアを無効化（境界街独自の素材ドロップへ一本化）
+  if (origSpawnPickup) game.spawnPickup = () => {};
+  if (origSpawnGear) game.spawnGear = () => {};
 
   const countAlive = () => {
     let n = 0;
@@ -227,15 +234,18 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
   if (origHit) {
     game.hitZombie = function (z, dmg, head, dir, pos, opt = {}) {
       const f = getField();
+      const nonPlayer = Boolean(opt.factionFight || opt.selfPop);
+      const wasAlive = Boolean(z && z.alive !== false);
       let scaledDmg = dmg;
       let mKey = null;
-      const isMeleeHit = Boolean(opt.melee || opt.cause === 'stealth');
-      if (z && !opt.factionFight && f?.growth) {
+      const isMeleeHit = Boolean(opt.melee || opt.cause === 'stealth' || opt.cause === 'melee');
+      if (z && wasAlive && !nonPlayer && f?.growth) {
         if (isMeleeHit) {
           mKey = weaponMasteryKey(f.arsenal?.melee || 'stick', true);
           const gb = growthBonuses(f.growth, mKey);
           const sharp = (f.meleeArts?.sharpT || 0) > 0 ? 1.3 : 1;
-          scaledDmg = dmg * gb.meleeDmgMul * gb.weaponDmgMul * sharp;
+          const comboMul = f.meleeCombo?.activeMove?.dmgMul ?? 1;
+          scaledDmg = dmg * gb.meleeDmgMul * gb.weaponDmgMul * sharp * comboMul;
         } else {
           const wId = (opt.cause === 'vehicle' || opt.cause === 'blast' || opt.cause === 'trap')
             ? opt.cause
@@ -248,17 +258,28 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       const prevScore = this.score;
       const prevKills = this.kills;
       const prevHeads = this.heads;
-      if (z && !opt.quiet && !opt.factionFight) z.damagedAlert = true;
-      const killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
-      // NPC同士のクラン抗争による撃破はプレイヤーのスコア・撃破数に入れない
-      if (opt.factionFight) {
-        this.score = prevScore;
-        this.kills = prevKills;
-        this.heads = prevHeads;
-        this.pushHud?.(true);
+      if (z && !opt.quiet && !nonPlayer) z.damagedAlert = true;
+      let killed = false;
+      if (nonPlayer) {
+        // 非プレイヤー帰属（NPC抗争・自爆等）は +100通知・bank入金・箱ドロップを入口で完全遮断
+        const savedKillHud = this.hud?.kill;
+        const savedPushHud = this.pushHud;
+        if (this.hud && savedKillHud) this.hud.kill = () => {};
+        if (savedPushHud) this.pushHud = () => {};
+        try {
+          killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
+        } finally {
+          if (this.hud && savedKillHud) this.hud.kill = savedKillHud;
+          if (savedPushHud) this.pushHud = savedPushHud;
+          this.score = prevScore;
+          this.kills = prevKills;
+          this.heads = prevHeads;
+        }
+      } else {
+        killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
       }
-      // 行動に応じた成長XP付与（殴る→筋力＋近接熟練、撃つ→武器種熟練、暗殺→隠密）
-      if (z && !opt.factionFight && f?.growth) {
+      // 行動に応じた成長XP付与（生存対象へのプレイヤー帰属ヒットのみ）
+      if (z && wasAlive && !nonPlayer && f?.growth) {
         const notify = (r) => {
           if (r.leveledUp) {
             f.growthDirty = true;
@@ -383,30 +404,31 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     const cap = this.aliveCap();
     const alive = countAlive();
 
+    const spCfg = WORLD_SCALE.spawn;
     if (!state.seeded) {
       state.seeded = true;
-      const initial = Math.min(cap, 10);
+      const initial = Math.min(cap, spCfg.initialCount);
       for (let i = 0; i < initial; i++) {
-        const pt = pickRandomSpawn(this, this.pos, 14, 42, home, 9, rng);
+        const pt = pickRandomSpawn(this, this.pos, 18, 42, home, 12, rng);
         spawnEnemy(pt.x, pt.z, pt.y || 0, false);
       }
-      state.spawnT = 1.4;
+      state.spawnT = spCfg.respawnInterval;
       return;
     }
 
-    const target = Math.min(cap, f.defending ? 16 : 12);
+    const target = Math.min(cap, f.defending ? spCfg.defenseTargetAlive : spCfg.targetAlive);
     if (alive >= target) return;
 
     state.spawnT -= dt;
     if (state.spawnT > 0) return;
 
     const anchor = f.defending ? home : this.pos;
-    const minD = f.defending ? 14 : 16;
-    const maxD = f.defending ? 28 : 38;
-    const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 8, rng);
+    const minD = f.defending ? 14 : 20;
+    const maxD = f.defending ? 28 : 40;
+    const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 12, rng);
     spawnEnemy(pt.x, pt.z, pt.y || 0, Boolean(f.defending));
 
-    const baseGap = f.defending ? 1.0 : 1.8;
+    const baseGap = f.defending ? spCfg.defenseRespawnInterval : spCfg.respawnInterval;
     state.spawnT = baseGap * (0.75 + rng() * 0.5);
   };
 
@@ -480,6 +502,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     game.remaining = origRemaining;
     if (origHit) game.hitZombie = origHit;
     if (origUpdateFly) game.updateFly = origUpdateFly;
+    if (origSpawnPickup) game.spawnPickup = origSpawnPickup;
+    if (origSpawnGear) game.spawnGear = origSpawnGear;
   };
   restore.reset = reset;
   restore.spawnCustom = spawnCustom;

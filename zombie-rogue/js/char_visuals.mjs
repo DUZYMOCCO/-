@@ -2,6 +2,7 @@
 // zombie-tps のモデル構造（model.head / model.body / model.arms / model.legs）に安全に着脱し、プール再利用時は完全に復元する。
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
+import { buildPlayerPartBlueprint } from './player_rig_parts.mjs?v=33';
 
 export function createCharVisuals(THREE) {
   const matCache = new Map();
@@ -25,27 +26,41 @@ export function createCharVisuals(THREE) {
     return matCache.get(key);
   };
 
+  function makeUnitGeo(shape) {
+    if (shape === 'tank') return new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+    if (shape === 'peak') return new THREE.ConeGeometry(0.5, 1, 8);
+    if (shape === 'leaf') return new THREE.IcosahedronGeometry(0.5, 0);
+    return new THREE.BoxGeometry(1, 1, 1);
+  }
+
   /**
-   * 複数ボックスパーツを頂点カラー付き1メッシュへベイク統合する（1部位＝1ドローコール）
+   * 複数パーツ（box/tank/peak/leaf）を頂点カラー付き1メッシュへベイク統合する（通常1＋発光1ドローコール）
    */
   function bakeParts(parts, px = 0, py = 0, pz = 0) {
     const grp = new THREE.Group();
     const geos = [];
     for (const p of parts || []) {
+      const sh = p.shape || 'box';
       if (p.emissive) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), mat(p.color, { emissive: p.emissive }));
+        const eg = makeUnitGeo(sh);
+        eg.scale(p.w, p.h, p.d);
+        const m = new THREE.Mesh(eg, mat(p.color, { emissive: p.emissive }));
         m.position.set(p.x - px, p.y - py, p.z - pz);
         if (p.rx || p.ry || p.rz) m.rotation.set(p.rx, p.ry, p.rz);
         grp.add(m);
         continue;
       }
-      const g = new THREE.BoxGeometry(p.w, p.h, p.d);
+      const g = makeUnitGeo(sh);
+      const nonIdx = g.index ? g.toNonIndexed() : g;
+      if (nonIdx !== g) g.dispose();
       tmpPos.set(p.x - px, p.y - py, p.z - pz);
       tmpEuler.set(p.rx || 0, p.ry || 0, p.rz || 0);
       tmpQuat.setFromEuler(tmpEuler);
+      tmpScale.set(p.w, p.h, p.d);
       tmpMat4.compose(tmpPos, tmpQuat, tmpScale);
-      g.applyMatrix4(tmpMat4);
-      const count = g.attributes.position.count;
+      nonIdx.applyMatrix4(tmpMat4);
+      if (nonIdx.attributes.uv) nonIdx.deleteAttribute('uv');
+      const count = nonIdx.attributes.position.count;
       const colors = new Float32Array(count * 3);
       tmpColor.setHex(p.color);
       for (let i = 0; i < count; i++) {
@@ -53,9 +68,10 @@ export function createCharVisuals(THREE) {
         colors[i * 3 + 1] = tmpColor.g;
         colors[i * 3 + 2] = tmpColor.b;
       }
-      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      geos.push(g);
+      nonIdx.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geos.push(nonIdx);
     }
+    tmpScale.set(1, 1, 1);
     if (geos.length > 0) {
       const merged = mergeGeometries(geos, false);
       for (const g of geos) g.dispose();
@@ -110,6 +126,33 @@ export function createCharVisuals(THREE) {
     attach(model.legs?.[0], bp.legs.left, -0.13, 0.72, 0);
     attach(model.legs?.[1], bp.legs.right, 0.13, 0.72, 0);
     model.zrCosmetics = created;
+  }
+
+  /**
+   * 主人公向け：角ばった2.5頭身メッシュを隠し、5.7頭身ベイク人型＋装備中4部位防具を6部位ピボットへ装着
+   */
+  function applyPlayerRig(playerModel, armorEquipped = {}) {
+    if (!playerModel) return;
+    clearAttached(playerModel);
+    if (playerModel.roleMeshes) {
+      for (const m of playerModel.roleMeshes) m.visible = false;
+      playerModel.zrHiddenPlayerBase = true;
+    }
+    const bp = buildPlayerPartBlueprint(armorEquipped, { expression: 'calm', facingZ: -1 });
+    const created = [];
+    const attach = (parent, parts, px, py, pz) => {
+      if (!parent || !parts?.length) return;
+      const g = bakeParts(parts, px, py, pz);
+      parent.add(g);
+      created.push(g);
+    };
+    attach(playerModel.headPivot, bp.head, 0, 1.46, 0);
+    attach(playerModel.torso, bp.body, 0, 0.74, 0);
+    attach(playerModel.armL, bp.arms.left, -0.33, 1.36, 0);
+    attach(playerModel.armR, bp.arms.right, 0.33, 1.36, 0);
+    attach(playerModel.legs?.[0], bp.legs.left, -0.13, 0.74, 0);
+    attach(playerModel.legs?.[1], bp.legs.right, 0.13, 0.74, 0);
+    playerModel.zrCosmetics = created;
   }
 
   /**
@@ -307,6 +350,7 @@ export function createCharVisuals(THREE) {
   return {
     applyLook,
     applyHumanRig,
+    applyPlayerRig,
     bakeParts,
     clearAttached,
     dispose() {

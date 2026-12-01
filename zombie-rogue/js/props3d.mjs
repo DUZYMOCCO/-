@@ -1,6 +1,7 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
 import { createAnimeGirlMesh, loadFriendlyGirlGlb } from './anime_girl.mjs?v=32';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
+import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 
 export function createProps3D(scene, THREE, charVisuals = null) {
   const root = new THREE.Group();
@@ -273,37 +274,20 @@ export function createProps3D(scene, THREE, charVisuals = null) {
     return g;
   }
 
-  // ── 誰かの家（普通・親切・行商人・山賊アジト）メッシュ ──
-  function makeHouseMesh(kind) {
+  // ── 誰かの家（高ディテール建築95パーツを1〜2ドローコールへベイク） ──
+  function makeHouseMesh(kind, seed = 1) {
     const g = new THREE.Group();
-    const wallCol = kind === 'friendly' ? 0xd8d2c2 : kind === 'trader' ? 0xc29e6d : kind === 'bandit' ? 0x5c4b3c : 0xa88f70;
-    const roofCol = kind === 'friendly' ? 0x3b7a8c : kind === 'trader' ? 0xd68c28 : kind === 'bandit' ? 0x4b5358 : 0x7a4834;
-    // 家本体・屋根・ドア・窓
-    box(g, 3.6, 2.5, 3.2, wallCol, 0, 1.25, 0);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.0, 1.45, 4), mat(roofCol));
-    roof.position.set(0, 3.2, 0);
-    roof.rotation.y = Math.PI / 4;
-    g.add(roof);
-    box(g, 0.85, 1.55, 0.12, 0x4a3320, 0, 0.78, 1.62);
-    // 窓（温かい光。山賊の家は薄暗い赤）
-    const winCol = kind === 'bandit' ? 0xd9483b : 0xffe48c;
-    const winEm = kind === 'bandit' ? 0x55120c : 0x705818;
-    box(g, 0.65, 0.65, 0.1, winCol, -1.1, 1.5, 1.62, { emissive: winEm });
-    box(g, 0.65, 0.65, 0.1, winCol, 1.1, 1.5, 1.62, { emissive: winEm });
-    // 煙突
-    box(g, 0.52, 1.3, 0.52, 0x62686e, 1.15, 3.2, -0.8);
-
-    if (kind === 'trader') {
-      // 行商人の庇＆カウンター
-      box(g, 2.8, 0.14, 1.1, 0xe8a82e, 0, 2.15, 2.1);
-      box(g, 2.2, 0.85, 0.6, 0x7c5634, 0, 0.43, 2.25);
-      box(g, 0.35, 0.25, 0.35, 0x52c4e8, -0.5, 0.98, 2.25);
-      box(g, 0.35, 0.25, 0.35, 0xe05248, 0.45, 0.98, 2.25);
-    } else if (kind === 'bandit') {
-      // 山賊アジトの赤旗＆バリケード
-      box(g, 0.1, 2.4, 0.1, 0x3b332c, -1.7, 2.8, 1.5);
-      box(g, 0.9, 0.55, 0.08, 0xb82e28, -1.25, 3.65, 1.5);
-      box(g, 1.4, 0.75, 0.25, 0x4f5a60, 1.25, 0.38, 2.1);
+    if (charVisuals?.bakeParts) {
+      const bp = buildHousePartBlueprint(kind, seed);
+      g.add(charVisuals.bakeParts(bp.parts, 0, 0, 0));
+    } else {
+      const wallCol = kind === 'friendly' ? 0xd8d2c2 : kind === 'trader' ? 0xc29e6d : kind === 'bandit' ? 0x5c4b3c : 0xa88f70;
+      const roofCol = kind === 'friendly' ? 0x3b7a8c : kind === 'trader' ? 0xd68c28 : kind === 'bandit' ? 0x4b5358 : 0x7a4834;
+      box(g, 3.6, 2.5, 3.2, wallCol, 0, 1.25, 0);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.0, 1.45, 4), mat(roofCol));
+      roof.position.set(0, 3.2, 0);
+      roof.rotation.y = Math.PI / 4;
+      g.add(roof);
     }
 
     // 非敵対の家には玄関先に5.7頭身ベイク人型（1ドローコール）またはアニメ調女の子を配置（正面 = +z）
@@ -525,7 +509,8 @@ export function createProps3D(scene, THREE, charVisuals = null) {
         activeHouseIds.add(hs.id);
         let mesh = houseMeshes.get(hs.id);
         if (!mesh) {
-          mesh = makeHouseMesh(hs.kind);
+          const seedNum = Number(String(hs.id).replace(/\D/g, '')) || 1;
+          mesh = makeHouseMesh(hs.kind, seedNum);
           root.add(mesh);
           houseMeshes.set(hs.id, mesh);
         }

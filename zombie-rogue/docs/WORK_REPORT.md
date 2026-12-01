@@ -1,5 +1,17 @@
 # 作業報告
 
+## 2026-12-02 — 1.26.0 第8弾完全統合（謎スコア根絶・近接コンボ13段・主人公5.7頭身防具・高ディテール家・ゆったり敵密度）
+- **やったこと**：
+  - **謎スコア2大経路の完全根絶（`combat.mjs`）**：
+    1. NPC抗争・自爆（`factionFight` / `selfPop`）時の `origHit` 実行中、`hud.kill` / `pushHud` / `spawnPickup` / `spawnGear` を入口で遮断し、一時的な `+100` 通知や内部 `bank` 誤入金を完全防止。
+    2. 原作の弾箱（`+150` 自動回収）と自動換金ギア（`spawnPickup` / `spawnGear`）を無効化し、境界街独自の素材ドロップへ完全一本化。
+  - **近接スイングのバリエーション＆コンボ統合（`melee_combos.mjs`, `field.mjs`, `index.js`, `combat.mjs`）**：木の棒・くぎバット・鉄ハンマー（各3段）、日本刀（4段）の計13段コンボをプレイヤーの両腕・胴体姿勢＆フィニッシュ倍率へ反映。
+  - **主人公5.7頭身人型＆防具4部位リアルタイム反映（`player_rig_parts.mjs`, `char_visuals.mjs`, `index.js`）**：従来の角ばった2.5頭身メッシュを隠し、未装備サバイバー素体＋全15種防具を6部位ベイク（6ドローコール）で装着。
+  - **家の高ディテール化（`house_parts.mjs`, `char_visuals.mjs`, `props3d.mjs`）**：4種の家（92〜95パーツ：切妻屋根・十字窓＆鎧戸・フラワーボックス・行商人カウンター＆荷車・山賊バリケード＆ドクロ旗・ツタ＆苔）を4形状対応 `bakeParts` で 1〜2 ドローコールへベイク統合。
+  - **敵密度のゆったり化（`world_scale.mjs`, `combat.mjs`）**：初期スポーン 10→3体、通常目標 12→4体、防衛目標 16→5体、リスポーン間隔 1.8→6.3秒へ調整。
+  - `sw-assets.js` を `v33` / `1.26.0` へ更新、`tests/launch.test.mjs` / `tests/engine.test.mjs` を更新。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **239/239 パス**。
+
 ## 2026-12-02 — 1.25.0 FRACTAL_BLUE 由来アニメ調女の子（`friendly_girl.glb`・Idleアニメ付き）を「親切な家」へ実装
 - **やったこと**：
   - `D:\FRACTAL_BLUE\scratch\adult_female_appearance_20261113\out\AF_iter02_legs.blend`（5,333頂点・1マテリアル・163ボーン）を Blender 4.5.10 LTS で軽量テクスチャ（512px）＋腕を体側へ下ろした自然な呼吸＆首揺れループアニメーション（`Idle`, 2.4秒）を焼き込み、`assets/models/friendly_girl.glb`（787KB）として書き出し。
