@@ -1,4 +1,4 @@
-# Sol 6.2 作業指示書 第10弾：既存ゾンビストライク市街地からの完全脱却＆コンセプトアート準拠の広大フィールド刷新
+# 作業指示書 第10弾（DeepSeek / Sol 共通）：既存ゾンビストライク市街地からの完全脱却＆コンセプトアート準拠の広大フィールド刷新
 
 > **最上位ゴール**：
 > これまで `zombie-tps` の `'city'` マップ（半径 44m＝88m×88m の狭い箱庭アリーナ・四方の灰色コンクリ壁・密集した木箱/土嚢/車）をそのまま土台にしていたため、外観とスケール感が既存のゾンビストライクに強く引っ張られていた。
@@ -6,14 +6,24 @@
 
 ---
 
-## 0. 必ず最初に読むリファレンス＆制約
+## 0. 必ず最初に読むリファレンス＆導入済みスキル
 
-### 必読ファイル
+### 必読アート＆設計リファレンス
 - **コンセプトアート（最重要基準）**：`zombie-rogue/docs/art_reference.jpg` / `zombie-rogue/docs/ART_DIRECTION.md`
-- 景観・植生スキル：`.agents/skills/lowpoly-scenery/SKILL.md`
 - 広域スケール設計（第8弾資産）：`zombie-rogue/js/world_scale.mjs`
 - 現状構成：`zombie-rogue/docs/CURRENT_WORK.md`
-- 拡張口（読み取り専用）：`zombie-tps/js/map.js`（`registerMap(id, fn)` / `builder(half, seed)`）、`zombie-tps/js/world.js`、`zombie-tps/js/game.js`（地面サイズ・フォグ・カリング・境界クランプの参照箇所）
+- 拡張口（読み取り専用）：`zombie-tps/js/map.js`（`registerMap(id, fn)` / `builder(half, seed)`）、`zombie-tps/js/world.js`、`zombie-tps/js/game.js`
+
+### 必読スキル（`.agents/skills/` に新規導入済み！）
+建築・広大地形・植生・大気・終末景観の設計前に必ず参照すること：
+- `.agents/skills/lowpoly-scenery/SKILL.md`（モバイル8メッシュ予算・シラカバ/杉/広葉樹/垂れツタ）
+- `.agents/skills/threejs-procedural-buildings-and-cities/SKILL.md`（プロシージャル建築・マス造形・バッチ統合）
+- `.agents/skills/threejs-procedural-vegetation/SKILL.md`（インスタンス草・花・構造樹木・風揺れ）
+- `.agents/skills/threejs-sky-atmosphere-and-haze/SKILL.md`（空グラデーション・大気・空気遠近・霞）
+- `.agents/skills/threejs-ambient-contact-shading/SKILL.md`（接地影・AO）
+- `.agents/skills/procedural-landscapes-threejs/SKILL.md`（広大地形・起伏・LOD・傾斜スキャッタリング）
+- `.agents/skills/blender-apocalypse-worlds/SKILL.md`（終末世界の廃墟・劣化・物語性ある環境演出）
+- `.agents/skills/blender-environment-artist/SKILL.md`（ランドマーク構図・遠中近3スケール整理）
 
 ### 絶対に守る制約（`AGENTS.md`）
 - **編集範囲は `zombie-rogue/` フォルダ内のみ**（`zombie-tps/` とルート共有ファイルは一切編集禁止）。
