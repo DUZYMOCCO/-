@@ -1,6 +1,9 @@
-# 境界街 — 現在地（v2.4.0 / キャッシュ v41）
+# 境界街 — 現在地（v2.4.1 / キャッシュ v42）
 
 ## 現在の仕様
+- **女山賊・女盗賊の手続きポーズ（`girl_pose.mjs`, `anime_girl.mjs`）**：
+  - `girl_bandit.glb` の同梱クリップが Idle=Tポーズ／Attack がほぼ動かないため、バインドからの差分回転で立ち・歩き・走り・攻撃を生成する。腕は Y（前後）→X（下ろす）の `YXZ` 合成。
+  - 骨は `base × delta` で毎フレーム適用（リグの非ゼロのバインド回転を壊さない）。ゲーム内確認は `docs/previews/sol10/bandit_fix.png`。
 - **広大フィールド `frontier`（`frontier_map.mjs`, `index.js`, `render_profile.mjs`）**：
   - 原作の `city`（44m 四方・灰色の囲い壁・木箱と土嚢の密集）をやめ、半幅108m（216m四方）の草原と旧国道へ。`registerMap('frontier', ...)` で登録し、Game 生成後に `loadMap('frontier')` で差し替える（`zombie-tps` は無変更）。
   - 見えない境界4面のみ。崩れた高架橋・給水塔・廃墟3棟の島・無線塔を 69〜120m 間隔で配置し、疎林と野草、廃車・標識・水たまりを点在。開地率 98.8%。

@@ -1,6 +1,7 @@
 // アニメ調トゥーン質感の可愛い女の子NPCビルダー＆AF_iter02_legs由来リグ付きGLBローダー
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=36';
+import { applyHeightFog } from './render_profile.mjs?v=37';
+import { banditGirlPose } from './girl_pose.mjs?v=1';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
 export const ANIME_GIRL_VARIANTS = Object.freeze({
@@ -224,7 +225,6 @@ export async function loadBanditGirlLibrary(THREE) {
   }
   const source = gltf.scene;
   const { materials, textures, geometries, skeletons: baseSkeletons } = prepareAnimeRoot(THREE, source, cfg.height);
-  const clips = new Map(gltf.animations.map((c) => [c.name, c]));
   const instances = new Set();
 
   function create() {
@@ -233,33 +233,40 @@ export async function loadBanditGirlLibrary(THREE) {
     root.rotation.y = Math.PI;
     const wrap = new THREE.Group();
     wrap.add(root);
-    const mixer = new THREE.AnimationMixer(root);
-    const actions = new Map();
-    let active = null, selected = null;
+    // 同梱クリップの Idle が T ポーズ、Attack も数本しか動かないため、
+    // 骨の局所回転を毎フレーム与える（girl_pose.mjs）。
+    const bones = {};
+    root.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+    const hipsBaseY = bones.Hips ? bones.Hips.position.y : 0;
+    // バインド姿勢の回転はゼロではない（リグの軸変換）。差分として掛ける。
+    const baseQ = {};
+    for (const [name, bone] of Object.entries(bones)) baseQ[name] = bone.quaternion.clone();
+    const euler = new THREE.Euler(0, 0, 0, 'XYZ');
+    const deltaQ = new THREE.Quaternion();
+    let clock = 0, attack = 0;
     const actor = {
       root: wrap,
       setDistance() {},
       setHitFlash() {},
       update(dt, { clip = 'Idle' } = {}) {
-        const next = clips.get(clip) || clips.get('Idle') || gltf.animations[0];
-        if (!next) return;
-        if (selected !== next) {
-          const prev = active;
-          selected = next;
-          active = actions.get(next);
-          if (!active) {
-            active = mixer.clipAction(next);
-            actions.set(next, active);
-          }
-          active.reset().setEffectiveWeight(1).play();
-          if (prev && prev !== active) active.crossFadeFrom(prev, 0.14, false);
+        const step = Math.max(0, Math.min(0.1, dt || 0));
+        const state = clip === 'Attack' ? 'attack' : clip === 'Run' ? 'run' : clip === 'Walk' ? 'walk' : 'idle';
+        if (state === 'attack') {
+          attack += step / 0.9;
+          if (attack >= 1) attack = 0.3; // 攻撃が続く間は踏み込みから振り直す
+        } else attack = 0;
+        clock += step * (state === 'run' ? 1.9 : state === 'walk' ? 1.2 : 0.6);
+        const pose = banditGirlPose({ state, t: clock, attack });
+        for (const [name, rot] of Object.entries(pose.bones)) {
+          const bone = bones[name];
+          if (!bone) continue;
+          euler.set(rot.x, rot.y, rot.z, rot.order || 'XYZ');
+          bone.quaternion.copy(baseQ[name]).multiply(deltaQ.setFromEuler(euler));
         }
-        mixer.update(Math.max(0, dt || 0));
+        if (bones.Hips) bones.Hips.position.y = hipsBaseY + pose.hipsY;
       },
       dispose() {
         wrap.removeFromParent();
-        mixer.stopAllAction();
-        mixer.uncacheRoot(root);
         for (const s of skeletons) s.dispose();
         instances.delete(actor);
       },

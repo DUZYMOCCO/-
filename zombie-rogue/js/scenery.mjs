@@ -6,7 +6,7 @@ import {farBoxes} from '../../zombie-tps/js/world.js?v=46';
 import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
 import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=25';
 import {tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng} from './scenery_flora.mjs?v=30';
-import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=36';
+import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=37';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }

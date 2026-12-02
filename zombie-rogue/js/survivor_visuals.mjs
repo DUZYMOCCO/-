@@ -1,6 +1,6 @@
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=36';
-import { attachWastelandGear } from './wasteland_gear.mjs?v=39';
+import { applyHeightFog } from './render_profile.mjs?v=37';
+import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
 export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=37';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
