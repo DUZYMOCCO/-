@@ -7,9 +7,9 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=43';
+import {attachScenery} from './scenery.mjs?v=44';
 import {createField,stepField,act,distance} from './field.mjs?v=39';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=40';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=41';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
@@ -34,9 +34,10 @@ import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=19';
-import {installRenderProfile} from './render_profile.mjs?v=37';
-import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=38';
-import {installActors} from './actor_scene.mjs?v=43';
+import {installRenderProfile} from './render_profile.mjs?v=38';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=40';
+import {installActors} from './actor_scene.mjs?v=45';
+import {buildAllRuins} from './ruin_buildings.mjs?v=4';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
 import {buildFrontierMap} from './frontier_map.mjs?v=46';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
@@ -155,6 +156,7 @@ function createApp(){return Object.assign(Object.create(original),{
    hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
   // pickMapId は既存IDしか通さないため、生成後に公式の loadMap で広大マップへ差し替える。
   this.game.loadMap?.('frontier');
+   this.ruins=buildAllRuins();
    // 近接武器ホルダー(mHold)を5.7頭身プレイヤーの右手グローブ中心へ直付けし、常に握ったまま追従させる
    if(this.game.mHold&&this.game.p?.armR){
     this.game.p.armR.add(this.game.mHold);
@@ -164,8 +166,8 @@ function createApp(){return Object.assign(Object.create(original),{
    this.charVisuals=createCharVisuals(THREE);
    this.renderProfile=installRenderProfile(THREE,this.game);
    this.surfaces=createEnvironmentSurfaces(THREE);
-   this.surfaces.applyWorld(this.game.world,this.game.map);
-   this.actors=installActors(THREE,this.game,this.charVisuals);
+   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:this.ruins});
+   this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:this.ruins});
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces});
@@ -1009,7 +1011,7 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
   this.actors.updateEnemies(dt);
-  this.renderProfile.update();this.scenery.update(dt);g.render();
+  this.renderProfile.update();this.surfaces.update(g.todP);this.scenery.update(dt);g.render();
  },
  destroy(){
   if(!this.alive)return;

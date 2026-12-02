@@ -1,10 +1,14 @@
-# 境界街 — 現在地（v2.7.0 / キャッシュ v48）
+# 境界街 — 現在地（v2.8.0 / キャッシュ v49）
 
 ## 現在の仕様
-- **被弾・ダウン・起き上がり（`hit_reaction.mjs`, `combat.mjs`, `actor_scene.mjs`, `girl_pose.mjs`, `survivor.glb`）**：
-  - 5クリップ `HurtLight`(0.35) / `HurtHeavy`(0.55) / `Knockdown`(0.75) / `PainHold`(1.2 loop) / `Getup`(0.75) を `survivor.glb` に追加（1.12MB・28クリップ）。`tools/build_survivor.py` の IK ポーズで生成。
-  - `classifyHit` が「軽い・重い・ダウン」を判定し、ダウンは `knockdown → pain → getup` の 2.2 秒。ダウン中は敵の座標を固定して追い打ち可能。
-  - 女山賊は `girl_pose.mjs` の手続きポーズで同じ5状態を再生し、被弾時に「イテェなコラ！」等を低確率で喋る。主人公は非スイング時のみ 0.24〜0.36 秒のけぞる（入力ロックなし）。
+- **廃墟の屋内ライティング＆屋内草除去（`interior_light.mjs`, `environment_surfaces.mjs`, `actor_scene.mjs`, `scenery_flora.mjs`）**：
+  - 廃墟4棟の内側ほど直接光を絞り（0.12倍）、天井灯と床照り返しを頂点属性（`aIndoor`, `aBounce`）にベイク。窓・入口からの光の筋と床の光だまりを InstancedMesh 2つ（追加ドロー +2）で描画。屋内の人物も `onBeforeRender` で明るさを合わせる。
+  - 廃墟4棟（+0.5m マージン）と家の予約矩形から地上草花・ツタを除外。至近距離の野草マットも縮小し立体草束を増量。
+- **被弾・ダウン・追い打ち・横たわり接地影（`hit_reaction.mjs`, `combat.mjs`, `render_profile.mjs`, `actor_scene.mjs`, `girl_pose.mjs`, `survivor.glb`）**：
+  - 5クリップ `HurtLight`(0.35) / `HurtHeavy`(0.55) / `Knockdown`(0.75) / `PainHold`(1.2 loop) / `Getup`(0.75) を `survivor.glb` に搭載（1.12MB・28クリップ）。
+  - `classifyHit` が「軽い・重い・ダウン」を判定。ダウン中（`knockdown` 後半〜`pain`）への追い打ちは **×1.4 ダメージ**、巻き戻さず `pain` のみ +0.25s 延長（上限 +0.75s）。起き上がり後 1.2s はダウン無敵（ハメ防止）。着地時に既存パーティクルで土煙を発生。
+  - 横たわり中は接地影が `0.95×2.05m`・`enemy.yaw` 向き・頭方向 0.45m オフセットで濃く伸びる（追加ドロー 0）。
+  - 女山賊は `girl_pose.mjs` で顔をかばう被弾ポーズ＋骨実測の横たわり接地補正（`groundLyingGirl`）を行い、被弾時に専用台詞を低確率で喋る。主人公は非スイング時のみ 0.24〜0.36 秒のけぞる（入力ロックなし）。
 - **中に入れる廃墟ビル4棟（`ruin_buildings.mjs`, `frontier_map.mjs`, `field.mjs`）**：
   - 廃墟オフィス／コンビニ／集合住宅／倉庫。入口 2.8〜6.0m、天井 3.4m 以上、0.25m 刻みの階段で 2F・屋上・中2階ロフトへ。
   - 屋内の物資 10 箇所（同じ階にいるときだけ回収可・150秒で復活）。入口 18m 以内で山賊2体が待ち伏せ。

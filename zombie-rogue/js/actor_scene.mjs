@@ -1,7 +1,8 @@
 import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=41';
-import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=1';
+import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=2';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=40';
+import { indoorFactor } from './interior_light.mjs?v=1';
 
 const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
@@ -17,12 +18,15 @@ export function playerClip(stance, armed, combo, moveAmount) {
 }
 
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
-export function installActors(THREE, game, fallback) {
+export function installActors(THREE, game, fallback, options = {}) {
   let library, banditGirls, player, armor, melee, trail, gunRig;
   let alive = true;
   const enemies = new Map();
   const oldTrails = Object.values(game.mTrail);
   let meleeId = null;
+  const ruins = Array.isArray(options.ruins) ? options.ruins : (Array.isArray(game.map?.ruins) ? game.map.ruins : []);
+  const patched = new WeakSet();
+  let playerIndoor = 0;
   const releaseZombie = game.releaseZombie;
   const origCrowdUpdate = game.crowd?.update;
   if (game.crowd) {
@@ -37,6 +41,90 @@ export function installActors(THREE, game, fallback) {
     if (!alive) { loaded.dispose(); return; }
     banditGirls = loaded;
   });
+
+  // 屋内の人物：共有マテリアルは複製せず、onBeforeCompile のユニフォームだけを
+  // onBeforeRender で差し替える（プログラム数・ドロー数は増えない）。
+  function indoorMaterial(material) {
+    if (!material || !material.isMeshStandardMaterial || patched.has(material)) return;
+    patched.add(material);
+    const uniform = { value: 0 };
+    const compile = material.onBeforeCompile;
+    material.onBeforeCompile = function (shader, renderer) {
+      compile?.call(this, shader, renderer);
+      shader.uniforms.zrActorIndoor = uniform;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float zrActorIndoor;')
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        float zrActorDirect = mix(1.0, 0.30, zrActorIndoor);
+        reflectedLight.directDiffuse *= zrActorDirect;
+        reflectedLight.directSpecular *= zrActorDirect;`);
+    };
+    const key = material.customProgramCacheKey?.() ?? '';
+    material.customProgramCacheKey = () => `${key}:zr-actor-indoor-v1`;
+    material.userData.zrIndoor = uniform;
+    material.needsUpdate = true;
+  }
+
+  function bindIndoor(root, read) {
+    const meshes = [];
+    root.traverse((object) => { if (object.isMesh) meshes.push(object); });
+    for (const mesh of meshes) {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) indoorMaterial(material);
+      mesh.onBeforeRender = function (renderer, scene, camera, geometry, material) {
+        const target = material ?? mesh.material;
+        for (const item of Array.isArray(target) ? target : [target]) {
+          const uniform = item?.userData?.zrIndoor;
+          if (uniform) uniform.value = read();
+        }
+      };
+    }
+  }
+
+  /** 足元の屋内度を 0.35 秒で平滑化する。 */
+  function stepIndoor(previous, x, y, z, dt) {
+    const target = ruins.length ? indoorFactor(ruins, x, y + 0.6, z) : 0;
+    const k = Math.min(1, Math.max(0, (dt || 0) / 0.35));
+    return previous + (target - previous) * k;
+  }
+
+  // ── 女山賊のダウン姿勢を床へ接地させる ───────────────
+  // girl_bandit の Hips は親の回転の都合で「local z が上下」。girl_pose は hipsY を返さないので、
+  // 骨の最下点を測って腰を下げ、仰向けの体が宙に浮かないようにする。
+  const LYING_JOINTS = ['Foot_L', 'Foot_R', 'LowerLeg_L', 'LowerLeg_R', 'Hand_L', 'Hand_R', 'Neck', 'Head'];
+  const groundTmp = new THREE.Vector3();
+  function groundLyingGirl(record, react, dt) {
+    const hips = record.hips || (record.hips = record.actor.root.getObjectByName('Hips'));
+    if (!hips) return;
+    if (!record.hipBase) record.hipBase = { y: hips.position.y, z: hips.position.z };
+    const clip = react?.clip;
+    const p = Math.min(1, Math.max(0, react?.progress ?? 0));
+    let lie = 0;
+    if (clip === 'Knockdown') lie = p * p * (3 - 2 * p);
+    else if (clip === 'PainHold') lie = 1;
+    else if (clip === 'Getup') lie = 1 - p * p * (3 - 2 * p);
+    const k = Math.min(1, Math.max(0, (dt || 0) * 10));
+    record.lie = (record.lie ?? 0) + (lie - (record.lie ?? 0)) * k;
+    if (record.lie < 0.01) {
+      if (hips.position.z !== record.hipBase.z) hips.position.z = record.hipBase.z;
+      return;
+    }
+    hips.position.y = record.hipBase.y;
+    hips.position.z = record.hipBase.z;
+    const root = record.actor.root;
+    root.updateMatrixWorld(true);
+    const baseY = root.getWorldPosition(groundTmp).y;
+    let min = Infinity;
+    for (const name of LYING_JOINTS) {
+      const bone = root.getObjectByName(name);
+      if (!bone) continue;
+      bone.getWorldPosition(groundTmp);
+      const local = groundTmp.y - baseY;
+      if (local < min) min = local;
+    }
+    if (!Number.isFinite(min)) return;
+    hips.position.z = record.hipBase.z - Math.max(0, min - 0.09) * record.lie;
+  }
 
   function hide(objects) {
     const saved = objects.map((object) => [object, object.visible]);
@@ -72,6 +160,7 @@ export function installActors(THREE, game, fallback) {
     fallback.clearAttached(game.p);
     for (const mesh of game.p.roleMeshes) mesh.visible = false;
     game.p.root.add(player.root);
+    bindIndoor(player.root, () => playerIndoor);
     melee = buildMeleeVisuals(THREE);
     trail = createMeleeTrail(THREE, game.scene);
     player.meleeSocket.add(...Object.values(melee.meshes));
@@ -85,6 +174,7 @@ export function installActors(THREE, game, fallback) {
 
   function updatePlayer(dt, { stance = 'stand', armed = false, combo = null, meleeId: nextMelee = 'stick' } = {}) {
     if (!player) return;
+    playerIndoor = stepIndoor(playerIndoor, game.pos.x, game.pos.y, game.pos.z, dt);
     const react = combo?.swinging ? null : playerReactionClip(game, dt);
     const clip = react ? react.clip : playerClip(stance, armed, combo, game.moveAmt);
     const moving = game.moveAmt > .12;
@@ -157,12 +247,14 @@ export function installActors(THREE, game, fallback) {
           : library.create({ role: human ? 'human' : 'zombie', look, seed: seedNum });
         if (!actor) continue;
         old.inner.add(actor.root);
-        record = { actor, hidden: null, femaleBandit };
+        record = { actor, hidden: null, femaleBandit, indoor: 0 };
         enemies.set(enemy, record);
+        bindIndoor(actor.root, () => record.indoor);
       }
       if (!record.hidden) record.hidden = hide([...old.meshes, ...(old.zrCosmetics || []), old.eyes]);
       enemy.lodOn = false;
       const actor = record.actor;
+      record.indoor = stepIndoor(record.indoor, enemy.x, enemy.y || 0, enemy.z, dt);
       actor.root.visible = true;
       const useFarSkin = Boolean(second && enemy !== closest && enemy !== second);
       actor.setDistance(useFarSkin ? Infinity : distance);
@@ -181,6 +273,7 @@ export function installActors(THREE, game, fallback) {
           : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
             : human ? (enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';
       actor.update(dt, { clip, moving: enemy.state === 'walk' && !react, progress: react?.progress });
+      if (record.femaleBandit) groundLyingGirl(record, react, dt);
     }
   }
 

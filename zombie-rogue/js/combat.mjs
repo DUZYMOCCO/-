@@ -12,7 +12,7 @@ import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=12';
 import {activeRangedDef} from './arsenal.mjs?v=9';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
-import {classifyHit, startPainState} from './hit_reaction.mjs?v=1';
+import {applyHitReaction, downedDamageMultiplier, consumeLandingDust} from './hit_reaction.mjs?v=2';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
 
 const DESPAWN_DIST = 54;
@@ -265,6 +265,12 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
           scaledDmg = dmg * gb.weaponDmgMul;
         }
       }
+      const downedMul = (!nonPlayer && z && wasAlive) ? downedDamageMultiplier(z) : 1;
+      if (downedMul > 1) {
+        scaledDmg *= downedMul;
+        // 既存のヒットストップ機構がある場合のみ 0.05s 加算
+        if (typeof this.hitStop === 'number') this.hitStop = Math.max(this.hitStop, 0.05);
+      }
       const prevScore = this.score;
       const prevKills = this.kills;
       const prevHeads = this.heads;
@@ -288,20 +294,13 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       } else {
         killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
       }
-      // 被弾リアクション：のけぞり／ダウン。生きている敵だけが対象。
+      // 被弾リアクション：のけぞり／ダウン／追い打ち延長。生きている敵だけが対象。
       if (!nonPlayer && z && wasAlive && z.alive !== false) {
-        const kind = classifyHit({
+        const { kind } = applyHitReaction(z, {
           dmg: scaledDmg, maxHp: z.maxHp || 100, head: Boolean(head), knock: opt.knock || 0,
           finisher: Boolean(opt.finisher), blast: Boolean(opt.blast || opt.cause === 'blast'),
           heavy: Boolean(opt.heavy),
         });
-        if (kind === 'knockdown') {
-          z.painState = startPainState(z.x, z.z, z.y || 0);
-          z.hurtT = 0;
-        } else {
-          z.hurtKind = kind === 'heavy' ? 'HurtHeavy' : 'HurtLight';
-          z.hurtT = kind === 'heavy' ? 0.55 : 0.35;
-        }
         if (z.isFemaleBandit && f?.chatter && Math.random() < (kind === 'light' ? 0.18 : 0.42)) {
           sayChatter(f.chatter, z, pickChatterLine(z, 'hurt'), 1.7);
         }
@@ -414,6 +413,15 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     this.wave = 0;
     this.ojiPlan = null;
 
+    if (this.zombies) {
+      for (const z of this.zombies) {
+        if (z.alive && consumeLandingDust(z)) {
+          this.fx?.burst?.(this.tmp?.c?.set(z.x, (z.y || 0) + 0.12, z.z) || { x: z.x, y: (z.y || 0) + 0.12, z: z.z }, 8, {
+            color: 0x9c8b70, speed: 2.2, life: 0.45, size: 0.14,
+          });
+        }
+      }
+    }
     const home = f.sites?.[0] || this.pos;
     // 広大マップ（frontier）では遠くから歩いてくる距離感と、低い同時数を守る。
     const wide = (this.map?.half ?? this.half ?? 44) >= 90;

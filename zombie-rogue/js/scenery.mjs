@@ -4,9 +4,12 @@
 // within the strict mobile draw budget (<= 8 Meshes via InstancedMesh batching).
 import {farBoxes} from '../../zombie-tps/js/world.js?v=46';
 import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
-import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=25';
-import {tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng} from './scenery_flora.mjs?v=30';
-import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=37';
+import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=26';
+import {
+  tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
+  buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
+} from './scenery_flora.mjs?v=31';
+import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=38';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -284,6 +287,8 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     if(!batches.has(key))batches.set(key,[]);batches.get(key).push([tmp.matrix.clone(),tint]);
   }
   const emit=list=>{for(const p of list)part(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rz,p.ry,p.rx);};
+  const reserved=buildReservedRects({ruins:map?.ruins,houses:map?.houses,includeDefaultRuins:half>=90,margin:0.5});
+  const emitFlora=list=>emit(filterFloraParts(list,reserved));
   const steel=0x425456,cream=0xe7d7b1,oxide=0xa65236;
 
   // Elevated rusted municipal water tank (north-west landmark).
@@ -333,7 +338,7 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     const x=(b.minX+b.maxX)/2,z=(b.minZ+b.maxZ)/2;
     const kind=treeKind(x,z);
     emit(tree(kind,floraRng,x,z,{height:Math.max(4.6,b.maxY+2.4)}));
-    emit(meadow(floraRng,x,z,{radius:1.45,flowers:.8}));
+    emitFlora(meadow(floraRng,x,z,{radius:1.45,flowers:.8}));
   }
 
   // Cascading vine curtains & rooftop saplings on ruined brick buildings.
@@ -344,9 +349,9 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
       const alongX=w>=d;
       const side=random()<.5?1:-1;
       if(alongX){
-        emit(vineCurtain(floraRng,{x0:b.minX+.25,z0:side>0?b.maxZ:b.minZ,x1:b.maxX-.25,z1:side>0?b.maxZ:b.minZ,nx:0,nz:side,top:b.maxY,maxLen:b.maxY*.78,density:1.8}));
+        emitFlora(vineCurtain(floraRng,{x0:b.minX+.25,z0:side>0?b.maxZ:b.minZ,x1:b.maxX-.25,z1:side>0?b.maxZ:b.minZ,nx:0,nz:side,top:b.maxY,maxLen:b.maxY*.78,density:1.8}));
       }else{
-        emit(vineCurtain(floraRng,{x0:side>0?b.maxX:b.minX,z0:b.minZ+.25,x1:side>0?b.maxX:b.minX,z1:b.maxZ-.25,nx:side,nz:0,top:b.maxY,maxLen:b.maxY*.78,density:1.8}));
+        emitFlora(vineCurtain(floraRng,{x0:side>0?b.maxX:b.minX,z0:b.minZ+.25,x1:side>0?b.maxX:b.minX,z1:b.maxZ-.25,nx:side,nz:0,top:b.maxY,maxLen:b.maxY*.78,density:1.8}));
       }
     }
     if(roofTrees<8&&w>=2.2&&d>=2.2&&random()<.35){
@@ -355,22 +360,18 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     }
     if(random()<.4){
       const mx=cx+(random()-.5)*(w+.8), mz=cz+(random()-.5)*(d+.8);
-      emit(meadow(floraRng,mx,mz,{radius:.95,flowers:.7}));
+      emitFlora(meadow(floraRng,mx,mz,{radius:.95,flowers:.7}));
     }
   }
 
   // Asphalt cracks with sprouting grass & wildflowers along open streets + lush frontier meadow tufts.
   for(let i=0;i<18;i++){
     const cx=(floraRng()*2-1)*(half-6), cz=(floraRng()*2-1)*(half-6);
-    emit(crack(floraRng,cx,cz,floraRng()*TAU));
+    if(isInReservedRect(cx,cz,reserved))continue;
+    emitFlora(crack(floraRng,cx,cz,floraRng()*TAU));
   }
   if (half > 60) {
-    for (let i = 0; i < 160; i++) {
-      const mx = (floraRng() * 2 - 1) * (half - 10);
-      const mz = (floraRng() * 2 - 1) * (half - 10);
-      if (Math.abs(mx + 7) < 6.5 || Math.abs(mz - 26) < 5.5) continue;
-      emit(meadow(floraRng, mx, mz, { radius: 1.6, flowers: 0.65 }));
-    }
+    emit(scatterFrontierMeadows(floraRng, half, reserved, 160));
   }
 
   // Sagging festival remnants between original lamp posts (above head height).

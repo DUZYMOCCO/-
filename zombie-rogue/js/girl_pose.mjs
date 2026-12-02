@@ -20,7 +20,9 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const ease = (t) => t * t * (3 - 2 * t);
 // 倒れた姿勢の基本値（腰を後ろへ倒し、骨盤を下げる）
 const DOWN_HIP_X = -1.42;
-const DOWN_HIP_Y = -0.70;
+// 仰向けの腰の下げ量。girl_bandit の Hips は「local z が上下」なので、
+// 呼び出し側（anime_girl / actor_scene）がこの量を下向きの軸へ足す。
+const DOWN_DROP = 0.68;
 
 function attackArm(u) {
   // 0-0.3 振りかぶり（頭上へ）、0.3-0.55 打ち下ろし、0.55-1 戻り。
@@ -48,8 +50,9 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
   const set = (name, x = 0, y = 0, z = 0, order) => { bones[name] = order ? { x, y, z, order } : { x, y, z }; };
 
   // 基本の立ち姿：腕を下ろして肘を軽く曲げる。
-  let armLX = ARM_DOWN, armRX = ARM_DOWN, armLY = 0, armRY = 0;
+  let armLX = ARM_DOWN, armRX = ARM_DOWN, armLY = 0, armRY = 0, armLZ = 0, armRZ = 0;
   let elbL = -0.45, elbR = -0.45;
+  let elbLX = 0, elbRX = 0;
   let spineX = 0.02, spineY = 0;
   let legL = 0, legR = 0, kneeL = 0.04, kneeR = 0.04;
   let headY = Math.sin(time * 0.7) * 0.07, hipsY = Math.sin(time * 1.6) * 0.006;
@@ -92,30 +95,47 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
     hipsY = u < 0.55 ? 0.012 : -0.02;
     headY = spineY * 0.5;
   } else if (s === 'hurt_light' || s === 'hurt_heavy') {
-    // のけぞり：体幹が後ろへ、顔をかばって片腕が上がる。
+    // のけぞり：体幹が後ろへ、両腕で顔をかばう。左右で肘の曲がる向きが逆なので符号を分ける。
     const heavy = s === 'hurt_heavy';
-    const k = heavy ? 1.85 : 1;
-    const e = p < 0.18 ? p / 0.18 : Math.pow(Math.max(0, 1 - (p - 0.18) / 0.82), 1.4);
-    spineX = 0.02 - 0.34 * k * e;
-    spineY = -0.10 * k * e;
-    hipX = -0.06 * k * e;
-    headY = -0.24 * k * e;
-    armRX = ARM_DOWN + 0.95 * k * e;
-    armRY = 0.30 * e;
-    elbR = -0.45 - 0.8 * e;
-    armLX = ARM_DOWN + 0.35 * k * e;
-    armLY = -0.34 * e;
-    elbL = -0.45 - 0.55 * e;
-    legL = -0.18 * k * e;
-    legR = 0.12 * k * e;
-    kneeL = 0.04 + 0.30 * e;
-    kneeR = 0.04 + 0.18 * e;
-    hipsY = -0.05 * k * e;
+    // 0.18 まで一気に当たり、0.55 まで保持してから戻る（progress=0.4 が実質のピーク）。
+    const e = p < 0.18 ? smooth(p / 0.18) : p < 0.55 ? 1 : 1 - smooth((p - 0.55) / 0.45);
+    spineX = 0.02 - (heavy ? 0.40 : 0.24) * e;
+    spineY = (heavy ? -0.10 : -0.06) * e;
+    hipX = (heavy ? -0.06 : -0.04) * e;
+    headY = (heavy ? 0.28 : 0.26) * e;
+    // 右前腕を顔の前へ。上腕を前へ振り、肘を深く曲げて手首を頭の高さへ寄せる。
+    armRX = lerp(ARM_DOWN, heavy ? 0.10 : -0.10, e);
+    armRY = lerp(0, heavy ? 0.20 : 0.30, e);
+    armRZ = lerp(0, heavy ? 1.30 : 1.10, e);
+    elbR = lerp(-0.45, heavy ? 1.60 : 1.70, e);
+    if (heavy) {
+      // 左も鏡像で顔の前へ。両前腕を交差させる。
+      armLX = lerp(ARM_DOWN, 0.10, e);
+      armLY = lerp(0, -0.20, e);
+      armLZ = lerp(0, -1.20, e);
+      elbL = lerp(-0.45, -1.60, e);
+      legL = -0.16 * e;
+      legR = 0.10 * e;
+      kneeL = 0.04 + 0.42 * e;
+      kneeR = 0.04 + 0.16 * e;
+      hipsY = -0.07 * e;
+    } else {
+      // 左は胸の前で肘を曲げて構える。
+      armLX = lerp(ARM_DOWN, 0.70, e);
+      armLY = lerp(0, -0.20, e);
+      armLZ = lerp(0, -1.20, e);
+      elbL = lerp(-0.45, -2.10, e);
+      legL = -0.12 * e;
+      legR = 0.08 * e;
+      kneeL = 0.04 + 0.25 * e;
+      kneeR = 0.04 + 0.14 * e;
+      hipsY = -0.04 * e;
+    }
   } else if (s === 'knockdown') {
-    // 後ろへ崩れ落ちる。腰を落として仰向けに。
+    // 後ろへ崩れ落ちる。腰を落として仰向けに。手足は地面へ伸ばす（浮かせない）。
     const e = ease(p);
     hipX = DOWN_HIP_X * e;
-    hipsY = DOWN_HIP_Y * e;
+    hipsY = -DOWN_DROP * e;
     spineX = 0.02 - 0.10 * e;
     headY = -0.30 * e;
     armLX = lerp(ARM_DOWN, -0.55, e);
@@ -124,15 +144,15 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
     armRY = lerp(0, 0.5, e);
     elbL = lerp(-0.45, -1.2, e);
     elbR = lerp(-0.45, -0.9, e);
-    legL = lerp(0, 1.34, e);
-    legR = lerp(0, 1.22, e);
-    kneeL = lerp(0.04, 0.42, e);
-    kneeR = lerp(0.04, 0.30, e);
+    legL = lerp(0, -0.12, e);
+    legR = lerp(0, -0.07, e);
+    kneeL = lerp(0.04, 0.08, e);
+    kneeR = lerp(0.04, 0.10, e);
   } else if (s === 'pain') {
     // 仰向けで両手を頭へ当て、もがく。p はループ用の 0..1。
     const e = Math.sin(Math.PI * clamp(p, 0, 1));
     hipX = DOWN_HIP_X;
-    hipsY = DOWN_HIP_Y;
+    hipsY = -DOWN_DROP;
     spineX = -0.06 + 0.05 * e;
     spineY = 0.06 * e;
     headY = 0.22 + 0.10 * e;
@@ -142,15 +162,15 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
     armRY = -0.98;
     elbL = -1.75 - 0.1 * e;
     elbR = -1.7 - 0.12 * e;
-    legL = 1.30 + 0.10 * e;
-    legR = 1.16 - 0.08 * e;
-    kneeL = 0.55 - 0.12 * e;
-    kneeR = 0.34 + 0.10 * e;
+    legL = -0.10 + 0.04 * e;
+    legR = -0.06 - 0.03 * e;
+    kneeL = 0.08 - 0.03 * e;
+    kneeR = 0.10 + 0.03 * e;
   } else if (s === 'getup') {
     // 地面に手をついて立ち上がる。終端は立ち姿に戻す。
     const e = ease(p);
     hipX = DOWN_HIP_X * (1 - e);
-    hipsY = DOWN_HIP_Y * (1 - e);
+    hipsY = -DOWN_DROP * (1 - e);
     spineX = lerp(-0.05, 0.28, e);
     headY = lerp(0.2, 0, e);
     armLX = lerp(-1.05, ARM_DOWN, e);
@@ -159,10 +179,10 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
     armRY = lerp(-0.98, 0, e);
     elbL = lerp(-1.75, -0.45, e);
     elbR = lerp(-1.7, -0.45, e);
-    legL = lerp(1.30, 0, e);
-    legR = lerp(1.16, 0, e);
-    kneeL = lerp(0.55, 0.04, e);
-    kneeR = lerp(0.34, 0.04, e);
+    legL = lerp(-0.10, 0, e);
+    legR = lerp(-0.06, 0, e);
+    kneeL = lerp(0.08, 0.04, e);
+    kneeR = lerp(0.10, 0.04, e);
     // 立ち上がり中は前傾して重心を前へ
     spineX += 0.12 * Math.sin(Math.PI * e);
   }
@@ -174,8 +194,8 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
   set('Shoulder_L');
   set('Shoulder_R');
   // 腕は「Y で前後 → X で下ろす」順（YXZ）にしないと軌道が崩れる。
-  set('UpperArm_L', armLX, armLY, 0, 'YXZ');
-  set('UpperArm_R', armRX, armRY, 0, 'YXZ');
+  set('UpperArm_L', armLX, armLY, armLZ, 'YXZ');
+  set('UpperArm_R', armRX, armRY, armRZ, 'YXZ');
   set('LowerArm_L', 0, 0, elbL);
   set('LowerArm_R', 0, 0, elbR);
   set('Hand_L');

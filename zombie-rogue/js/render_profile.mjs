@@ -1,6 +1,45 @@
 import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=46';
+import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=2';
 
 export const DAY_SUN = Object.freeze([-15, 12, 11]);
+
+const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+
+/**
+ * 敵1体の接地影トランスフォームを計算する純関数（テスト可能・追加ドロー0）。
+ * 立ち: 0.93×1.38m / opacity 0.55 / yaw .54
+ * 横たわり(lie=1): 0.95×2.05m / opacity 0.70 / yaw=enemy.yaw / 頭側へ 0.45m オフセット
+ */
+export function computeContactShadowTransform(enemy) {
+  const scale = Number.isFinite(enemy?.scale) && enemy.scale > 0 ? enemy.scale : 1;
+  let lie = 0;
+  const st = enemy?.painState;
+  if (st && st.phase && st.phase !== 'done') {
+    const kd = PAIN_PHASES[0].duration;
+    const extra = Math.min(PAIN_EXTEND_MAX, Math.max(0, Number.isFinite(st.extraPain) ? st.extraPain : 0));
+    const painDur = PAIN_PHASES[1].duration + extra;
+    const getupDur = PAIN_PHASES[2].duration;
+    const t = Number.isFinite(st.t) ? st.t : 0;
+    if (st.phase === 'knockdown') lie = clamp01(t / kd);
+    else if (st.phase === 'pain') lie = 1;
+    else if (st.phase === 'getup') lie = 1 - clamp01((t - kd - painDur) / getupDur);
+  } else if (enemy && enemy.alive === false && enemy.deathAnim) {
+    const da = enemy.deathAnim;
+    lie = clamp01((Number.isFinite(da.t) ? da.t : 0.5) / Math.max(0.25, Number.isFinite(da.dur) ? da.dur : 0.5));
+  }
+
+  const baseYaw = 0.54;
+  const bodyYaw = Number.isFinite(enemy?.yaw) ? enemy.yaw : (Number.isFinite(enemy?.ry) ? enemy.ry : baseYaw);
+  const yaw = lie > 0.01 ? bodyYaw : baseYaw;
+  const width = (0.93 + (0.95 - 0.93) * lie) * scale;
+  const depth = (1.38 + (2.05 - 1.38) * lie) * scale;
+  const opacity = 0.55 + (0.70 - 0.55) * lie;
+  const headShift = 0.45 * lie * scale;
+  const x = (Number.isFinite(enemy?.x) ? enemy.x : 0) - Math.sin(yaw) * headShift;
+  const z = (Number.isFinite(enemy?.z) ? enemy.z : 0) - Math.cos(yaw) * headShift;
+  const y = Number.isFinite(enemy?.y) ? enemy.y : 0;
+  return { x, y, z, width, depth, yaw, opacity, lie };
+}
 
 // Local materials opt in so the host game keeps its own shaders and fog.
 export function applyHeightFog(material) {
@@ -76,7 +115,7 @@ function buildContactShadows(THREE, scene) {
   map.needsUpdate = true;
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({
-    map, color: 0x302e31, transparent: true, opacity: .55, depthWrite: false,
+    map, color: 0xffffff, transparent: true, opacity: .70, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -89,14 +128,20 @@ function buildContactShadows(THREE, scene) {
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3(), scale = new THREE.Vector3(), axis = new THREE.Vector3(0, 1, 0);
   const orientation = new THREE.Quaternion();
+  const standColor = new THREE.Color(0x3b393d);
+  const lieColor = new THREE.Color(0x201e22);
+  const tint = new THREE.Color();
   let count = 0;
-  function write(x, y, z, width, depth, yaw) {
+  function write(x, y, z, width, depth, yaw, lie = 0) {
     if (count === capacity) return;
     position.set(x, y + .027, z);
     scale.set(width, 1, depth);
     orientation.setFromAxisAngle(axis, yaw);
     matrix.compose(position, orientation, scale);
-    mesh.setMatrixAt(count++, matrix);
+    mesh.setMatrixAt(count, matrix);
+    tint.copy(standColor).lerp(lieColor, clamp01(lie));
+    mesh.setColorAt(count, tint);
+    count++;
   }
   return {
     update(game) {
@@ -104,16 +149,20 @@ function buildContactShadows(THREE, scene) {
       const { x, y, z } = game.pos;
       const playerFloor = game.pFloor ?? y;
       if (game.p.root.visible && y - playerFloor < 1.4) {
-        write(x, playerFloor, z, .94, 1.42, .54);
+        write(x, playerFloor, z, .94, 1.42, .54, 0);
       }
       for (const enemy of game.zombies) {
         if ((!enemy.alive && !enemy.deathAnim) || enemy.vis === false || enemy.fly || enemy.y < 0) continue;
         const dx = enemy.x - x, dz = enemy.z - z;
         if (dx * dx + dz * dz > 35 * 35) continue;
-        write(enemy.x, enemy.y, enemy.z, .93 * enemy.scale, 1.38 * enemy.scale, .54);
+        const tr = computeContactShadowTransform(enemy);
+        write(tr.x, tr.y, tr.z, tr.width, tr.depth, tr.yaw, tr.lie);
       }
       mesh.count = count;
-      if (count) mesh.instanceMatrix.needsUpdate = true;
+      if (count) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
     },
     dispose() {
       mesh.removeFromParent();

@@ -1,5 +1,17 @@
 # 作業報告
 
+## 2026-12-02 — 2.8.0 廃墟の屋内ライティング・横たわり接地影・女山賊の顔かばい・ダウン追い打ち修正・屋内草除去
+- **やったこと**：
+  - **屋内ライティング（`interior_light.mjs`, `environment_surfaces.mjs`, `actor_scene.mjs`, `ruin_buildings.mjs`）**：廃墟4棟の屋内度 `indoorFactor` と灯具・床照り返し `aBounce` を CPU 頂点ベイク（6メッシュ・3,816頂点、オフィス2F天井ベイク輝度 0.389）、光の筋 8 本＋光だまり 40 箇所を InstancedMesh 2 つ（追加ドロー +2）で描画。屋内の人物も `onBeforeRender` で暗く馴染ませた。
+  - **横たわり接地影＆高さ検証（`render_profile.mjs`, `actor_scene.mjs`, `survivor_gltf.test.mjs`）**：ダウン／撃破中の影を `0.95×2.05m`・`enemy.yaw` 向き・頭方向 0.45m オフセット・濃さ強化（追加ドロー 0）。女山賊の横たわり高さも骨実測で接地補正。
+  - **女山賊の被弾ポーズ（`girl_pose.mjs`）**：`hurt_light` / `hurt_heavy` を両腕で顔をかばうポーズへ修正（手首—頭 ≈0.22m、実骨格テストで T ポーズ逆戻りを検出）。
+  - **ダウン追い打ち修正（`hit_reaction.mjs`, `combat.mjs`）**：ダウン中の巻き戻しバグを廃止し、`pain` 中のみ +0.25s 延長（上限 +0.75s）、`knockdown` 後半〜`pain` 中ダメージ ×1.4、起き上がり後 1.2s ダウン無敵、着地土煙を追加。
+  - **屋内草除去＆野草シール感軽減（`scenery_flora.mjs`, `scenery.mjs`, `env_overgrown.mjs`）**：廃墟4棟（+0.5m）と家の予約矩形から草花を除外し、苔マットを縮小して立体草束を増量。
+  - 内部 `?v=` を全ファイルで統一し、`sw-assets.js` を `v49` / `2.8.0` へ更新（`js/interior_light.mjs` を追加）。
+- **なぜ**：指示書第13弾。廃墟内が日向のまま天井だけ暗かった点、倒れた敵の影が小さく浮いて見えた点、女山賊の被弾が T ポーズ寄りだった点、ダウン追い打ちが巻き戻るバグを解消するため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **306/306 パス**（新規 19 件：`interior_light`, `contact_shadow`, `scenery_ruin_clear`, `hit_reaction`, `girl_pose`, `survivor_gltf`）。
+- **残したこと**：実機ブラウザでの `sol13/`・`sol11/` プレビュー撮影とシェーダ描画輝度の目視確認。
+
 ## 2026-12-02 — 2.7.0 被弾・痛がり・ダウン・起き上がりを追加
 - **やったこと**：`survivor.glb` に `HurtLight/HurtHeavy/Knockdown/PainHold/Getup` の5クリップを追加（`tools/build_survivor.py` のIKポーズ、1.12MB）。`hit_reaction.mjs` で「軽い→重い→ダウン」を分類し、敵は 2.2秒のダウン中に移動停止。女山賊は `girl_pose.mjs` の手続きポーズで同じ5状態＋痛がり吹き出し。主人公は非スイング時のみ短くのけぞる。
 - **なぜ**：殴った瞬間の手応えが無く、敵が無反応に歩き続けていたため。

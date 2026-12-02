@@ -1,8 +1,9 @@
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
-import { generateOvergrownCity } from './env_overgrown.mjs?v=25';
-import { applyHeightFog } from './render_profile.mjs?v=37';
+import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
+import { applyHeightFog } from './render_profile.mjs?v=38';
 import { ATLAS_SIZE, TILE_BORDER, TILE_CONTENT, TILE_PIXELS, SURFACE_TILE as Tile, buildSurfaceAtlas } from './surface_atlas.mjs?v=36';
+import { bakeInteriorAttributes, ruinInteriorRect, ruinLampSources } from './interior_light.mjs?v=1';
 
 const worldSurface = {
   road: [Tile.asphalt, 0x717571, 0.29], asphalt: [Tile.asphalt, 0x717571, 0.29],
@@ -55,23 +56,31 @@ function atlasTexture(T, bytes, colorSpace) {
 }
 
 function useAtlas(T, material) {
-  material.customProgramCacheKey = () => 'zr-environment-atlas-1';
+  material.customProgramCacheKey = () => 'zr-environment-atlas-1:zr-indoor-v1';
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float surfaceTile;
+        attribute float aIndoor;
+        attribute vec3 aBounce;
         flat varying vec2 zrTileBase;
-        varying vec3 zrSurfaceWorld;`)
+        varying vec3 zrSurfaceWorld;
+        varying float zrIndoor;
+        varying vec3 zrBounce;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec2 tile = vec2(mod(surfaceTile, 4.0), floor(surfaceTile * 0.25));
         zrTileBase = (tile * ${TILE_PIXELS.toFixed(1)} + ${TILE_BORDER.toFixed(1)}) / ${ATLAS_SIZE.toFixed(1)};
-        zrSurfaceWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        zrSurfaceWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        zrIndoor = aIndoor;
+        zrBounce = aBounce;`);
     const bump = T.ShaderChunk.bumpmap_pars_fragment
       .replaceAll(/texture2D\( bumpMap, (.*?) \)/g, 'zrSampleTile(bumpMap, $1, dSTdx, dSTdy)');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         flat varying vec2 zrTileBase;
         varying vec3 zrSurfaceWorld;
+        varying float zrIndoor;
+        varying vec3 zrBounce;
         vec4 zrSampleTile(sampler2D atlas, vec2 p, vec2 dx, vec2 dy) {
           float tileWidth = ${TILE_CONTENT.toFixed(1)} / ${ATLAS_SIZE.toFixed(1)};
           float cap = min(1.0, 0.105 / max(max(length(dx), length(dy)), 1e-5));
@@ -86,7 +95,14 @@ function useAtlas(T, material) {
         #ifdef USE_ROUGHNESSMAP
           roughnessFactor *= zrSampleTile(roughnessMap, vRoughnessMapUv, dFdx(vRoughnessMapUv), dFdy(vRoughnessMapUv)).g;
         #endif`)
-      .replace('#include <bumpmap_pars_fragment>', bump);
+      .replace('#include <bumpmap_pars_fragment>', bump)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // 屋内：直接光（太陽＋半球）を絞り、灯具の照り返しを拡散光へ足す。
+        reflectedLight.directDiffuse *= mix(1.0, 0.05, zrIndoor);
+        reflectedLight.directSpecular *= mix(1.0, 0.12, zrIndoor);
+        reflectedLight.indirectDiffuse *= mix(1.0, 0.10, zrIndoor);
+        reflectedLight.indirectSpecular *= mix(1.0, 0.10, zrIndoor);
+        reflectedLight.indirectDiffuse += zrBounce * zrIndoor * diffuseColor.rgb;`);
   };
   applyHeightFog(material);
   return material;
@@ -247,7 +263,7 @@ function addHouseFinish(parts, kind) {
   return parts.concat(extra);
 }
 
-function hostAttributes(T, mesh, tile, units) {
+function hostAttributes(T, mesh, tile, units, ruins = null) {
   const geometry = mesh.geometry;
   const oldUV = geometry.getAttribute('uv');
   const position = geometry.getAttribute('position');
@@ -270,6 +286,113 @@ function hostAttributes(T, mesh, tile, units) {
     geometry.deleteAttribute('surfaceTile');
     if (!oldColor) geometry.deleteAttribute('color');
   };
+}
+
+// ── 廃墟の箱を細かく割り、屋内度を頂点に焼く ─────────────────────
+// map の箱は面あたり 2 三角形しかないため、そのままでは屋内度が角から角へ
+// 直線補間されてしまう。廃墟に触れる三角形だけ最長辺 1.35m まで分割する。
+const RUIN_EDGE = 1.35;
+const RUIN_MAX_DEPTH = 8;
+const RUIN_TRI_BUDGET = 60000;
+
+function triangleTouchesRuin(ruins, a, b, c) {
+  const minX = Math.min(a[0], b[0], c[0]), maxX = Math.max(a[0], b[0], c[0]);
+  const minY = Math.min(a[1], b[1], c[1]), maxY = Math.max(a[1], b[1], c[1]);
+  const minZ = Math.min(a[2], b[2], c[2]), maxZ = Math.max(a[2], b[2], c[2]);
+  for (const ruin of ruins) {
+    const rect = ruin.interior;
+    if (!rect) continue;
+    if (maxX < rect.x0 - 0.3 || minX > rect.x1 + 0.3) continue;
+    if (maxZ < rect.z0 - 0.3 || minZ > rect.z1 + 0.3) continue;
+    if (minY >= (ruin.top ?? 0) || maxY <= 0) continue;
+    return true;
+  }
+  return false;
+}
+
+function midpoint(a, b) {
+  const out = new Array(a.length);
+  for (let i = 0; i < a.length; i++) out[i] = (a[i] + b[i]) * 0.5;
+  const nx = out[3], ny = out[4], nz = out[5];
+  const length = Math.hypot(nx, ny, nz) || 1;
+  out[3] = nx / length; out[4] = ny / length; out[5] = nz / length;
+  return out;
+}
+
+function subdivideRuinGeometry(T, geometry, ruins) {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv');
+  const color = geometry.getAttribute('color');
+  const tile = geometry.getAttribute('surfaceTile');
+  if (!position || !normal || !uv || !color || !tile) return null;
+  const read = (i) => [
+    position.getX(i), position.getY(i), position.getZ(i),
+    normal.getX(i), normal.getY(i), normal.getZ(i),
+    uv.getX(i), uv.getY(i),
+    color.getX(i), color.getY(i), color.getZ(i),
+    tile.getX(i),
+  ];
+  const index = geometry.index;
+  const count = index ? index.count : position.count;
+  const out = [];
+  let budget = RUIN_TRI_BUDGET;
+  const push = (a, b, c) => {
+    for (const v of [a, b, c]) for (const value of v) out.push(value);
+  };
+  const split = (a, b, c, depth) => {
+    if (budget <= 0) { push(a, b, c); return; }
+    const ab = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const bc = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]);
+    const ca = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    const longest = Math.max(ab, bc, ca);
+    if (depth <= 0 || longest <= RUIN_EDGE) { budget--; push(a, b, c); return; }
+    if (longest === ab) {
+      const m = midpoint(a, b);
+      split(a, m, c, depth - 1); split(m, b, c, depth - 1);
+    } else if (longest === bc) {
+      const m = midpoint(b, c);
+      split(a, b, m, depth - 1); split(a, m, c, depth - 1);
+    } else {
+      const m = midpoint(c, a);
+      split(a, b, m, depth - 1); split(m, b, c, depth - 1);
+    }
+  };
+  let touched = false;
+  for (let t = 0; t < count; t += 3) {
+    const ia = index ? index.getX(t) : t;
+    const ib = index ? index.getX(t + 1) : t + 1;
+    const ic = index ? index.getX(t + 2) : t + 2;
+    const a = read(ia), b = read(ib), c = read(ic);
+    if (triangleTouchesRuin(ruins, a, b, c)) { touched = true; split(a, b, c, RUIN_MAX_DEPTH); }
+    else { budget--; push(a, b, c); }
+  }
+  if (!touched) return null;
+  const vertices = out.length / 12;
+  const positions = new Float32Array(vertices * 3);
+  const normals = new Float32Array(vertices * 3);
+  const uvs = new Float32Array(vertices * 2);
+  const colors = new Float32Array(vertices * 3);
+  const tiles = new Float32Array(vertices);
+  for (let i = 0; i < vertices; i++) {
+    const base = i * 12;
+    positions[i * 3] = out[base]; positions[i * 3 + 1] = out[base + 1]; positions[i * 3 + 2] = out[base + 2];
+    normals[i * 3] = out[base + 3]; normals[i * 3 + 1] = out[base + 4]; normals[i * 3 + 2] = out[base + 5];
+    uvs[i * 2] = out[base + 6]; uvs[i * 2 + 1] = out[base + 7];
+    colors[i * 3] = out[base + 8]; colors[i * 3 + 1] = out[base + 9]; colors[i * 3 + 2] = out[base + 10];
+    tiles[i] = out[base + 11];
+  }
+  const baked = bakeInteriorAttributes(ruins, positions, normals);
+  const grown = new T.BufferGeometry();
+  grown.setAttribute('position', new T.BufferAttribute(positions, 3));
+  grown.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  grown.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  grown.setAttribute('color', new T.BufferAttribute(colors, 3));
+  grown.setAttribute('surfaceTile', new T.BufferAttribute(tiles, 1));
+  grown.setAttribute('aIndoor', new T.BufferAttribute(baked ? baked.indoor : new Float32Array(vertices), 1));
+  grown.setAttribute('aBounce', new T.BufferAttribute(baked ? baked.bounce : new Float32Array(vertices * 3), 3));
+  grown.computeBoundingSphere();
+  return grown;
 }
 
 function propPieces(b) {
@@ -434,6 +557,136 @@ function fitHostProps(T, mesh, map, key) {
   };
 }
 
+// ── 廃墟の光の筋と光だまり（InstancedMesh 2つだけ） ─────────────
+// 入口・窓帯から差し込む斜めのカードと、床に落ちる日だまり／天井灯の暖色だまり。
+// 夜は日だまりと光の筋をインスタンス色で 0 へ落とし、灯具の光だまりだけ残す。
+function gradientTexture(T, radial) {
+  const size = 32;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = (x + .5) / size, v = (y + .5) / size;
+    let alpha;
+    if (radial) {
+      const d = Math.hypot(u * 2 - 1, v * 2 - 1);
+      alpha = Math.max(0, 1 - d * d) ** 1.7;
+    } else {
+      const edge = Math.min(1, Math.min(u, 1 - u) * 3.2);
+      alpha = edge ** 1.5 * (0.35 + 0.65 * v);
+    }
+    const i = (y * size + x) * 4;
+    data[i] = data[i + 1] = data[i + 2] = 255;
+    data[i + 3] = Math.round(alpha * 255);
+  }
+  const tex = new T.DataTexture(data, size, size);
+  tex.minFilter = tex.magFilter = T.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function ruinLightCards(T, ruins) {
+  const sun = new T.Vector3(-15, 12, 11).normalize();
+  // DAY_SUN は太陽の位置方向。光はその逆へ進む（入口から室内へ）。
+  const travelX = -sun.x / Math.hypot(sun.x, sun.z), travelZ = -sun.z / Math.hypot(sun.x, sun.z);
+  const shafts = [], pools = [];
+  for (const ruin of ruins) {
+    const floors = (ruin.floors ?? [0]).slice().sort((a, b) => a - b);
+    const floorAt = (y) => { let best = floors[0] ?? 0; for (const f of floors) if (f <= y + 0.01) best = f; return best; };
+    for (const o of ruin.openings ?? []) {
+      if (o.y0 > 1.2) continue; // 地上の開口だけ光の筋を落とす
+      const cx = (o.ax + o.bx) * .5, cz = (o.az + o.bz) * .5;
+      const width = Math.hypot(o.bx - o.ax, o.bz - o.az);
+      const height = (o.y0 + o.y1) * .5;
+      const reach = Math.min(4.2, height / Math.max(.25, Math.abs(sun.y)));
+      const floor = floorAt(o.y0);
+      shafts.push({ x: cx + travelX * reach * .55, y: (height + floor) * .5, z: cz + travelZ * reach * .55,
+        width: width * .92, length: Math.hypot(reach, height - floor), yaw: Math.atan2(travelX, travelZ),
+        tilt: Math.atan2(Math.hypot(travelX, travelZ) * reach, Math.max(.2, height - floor)) });
+      pools.push({ x: cx + travelX * reach, y: floor + .04, z: cz + travelZ * reach,
+        w: width * 1.15, d: width * .78, warm: 0.62, sunlit: true });
+    }
+    for (const lamp of ruinLampSources(ruin)) {
+      const floor = floorAt(lamp.y - .1);
+      pools.push({ x: lamp.x, y: floor + .035, z: lamp.z, w: 2.9, d: 2.9, warm: 0.42, sunlit: false });
+    }
+  }
+  if (!shafts.length && !pools.length) return null;
+
+  const strip = gradientTexture(T, false), disc = gradientTexture(T, true);
+  const plane = new T.PlaneGeometry(1, 1);
+  plane.setAttribute('color', new T.BufferAttribute(new Float32Array(plane.getAttribute('position').count * 3).fill(1), 3));
+  const flat = plane.clone().rotateX(-Math.PI / 2);
+  flat.setAttribute('color', new T.BufferAttribute(new Float32Array(flat.getAttribute('position').count * 3).fill(1), 3));
+
+  const shaftMat = new T.MeshBasicMaterial({ map: strip, transparent: true, depthWrite: false,
+    blending: T.AdditiveBlending, side: T.DoubleSide, vertexColors: true, opacity: .5 });
+  const poolMat = new T.MeshBasicMaterial({ map: disc, transparent: true, depthWrite: false,
+    blending: T.AdditiveBlending, side: T.DoubleSide, vertexColors: true, opacity: .85 });
+  const shaftMesh = new T.InstancedMesh(plane, shaftMat, Math.max(1, shafts.length));
+  const poolMesh = new T.InstancedMesh(flat, poolMat, Math.max(1, pools.length));
+  for (const mesh of [shaftMesh, poolMesh]) {
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(mesh.count * 3), 3);
+  }
+  shaftMesh.name = 'Ruin sun shafts';
+  poolMesh.name = 'Ruin light pools';
+
+  const dummy = new T.Object3D();
+  shafts.forEach((s, i) => {
+    dummy.position.set(s.x, s.y, s.z);
+    dummy.rotation.set(0, s.yaw, 0);
+    dummy.rotateX(-Math.PI * .5 + s.tilt * .35);
+    dummy.scale.set(s.width, s.length, 1);
+    dummy.updateMatrix();
+    shaftMesh.setMatrixAt(i, dummy.matrix);
+  });
+  pools.forEach((p, i) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(p.w, 1, p.d);
+    dummy.updateMatrix();
+    poolMesh.setMatrixAt(i, dummy.matrix);
+  });
+  shaftMesh.count = shafts.length;
+  poolMesh.count = pools.length;
+  shaftMesh.instanceMatrix.needsUpdate = true;
+  poolMesh.instanceMatrix.needsUpdate = true;
+
+  const shaftBase = shafts.map(() => [0.62, 0.55, 0.42]);
+  const poolBase = pools.map((p) => p.sunlit ? [1.0, 0.84, 0.58] : [p.warm * 0.85, p.warm * 0.66, p.warm * 0.45]);
+  let appliedDay = -1;
+  function applyDay(day) {
+    if (Math.abs(day - appliedDay) < 0.01) return;
+    appliedDay = day;
+    const shaftColor = shaftMesh.instanceColor.array;
+    for (let i = 0; i < shaftBase.length; i++) {
+      shaftColor[i * 3] = shaftBase[i][0] * day;
+      shaftColor[i * 3 + 1] = shaftBase[i][1] * day;
+      shaftColor[i * 3 + 2] = shaftBase[i][2] * day;
+    }
+    const poolColor = poolMesh.instanceColor.array;
+    for (let i = 0; i < pools.length; i++) {
+      const k = pools[i].sunlit ? day : 1;
+      poolColor[i * 3] = poolBase[i][0] * k;
+      poolColor[i * 3 + 1] = poolBase[i][1] * k;
+      poolColor[i * 3 + 2] = poolBase[i][2] * k;
+    }
+    shaftMesh.instanceColor.needsUpdate = true;
+    poolMesh.instanceColor.needsUpdate = true;
+    shaftMat.opacity = .5 * (0.15 + 0.85 * day);
+  }
+  applyDay(1);
+  return {
+    meshes: [shaftMesh, poolMesh],
+    update(day) { applyDay(Math.min(1, Math.max(0, day))); },
+    dispose() {
+      for (const mesh of [shaftMesh, poolMesh]) { mesh.removeFromParent(); mesh.dispose(); }
+      plane.dispose(); flat.dispose(); strip.dispose(); disc.dispose();
+      shaftMat.dispose(); poolMat.dispose();
+    },
+  };
+}
+
 function contactDecals(T, contacts) {
   const pos = [], colors = [], indices = [];
   const steps = 18;
@@ -590,6 +843,7 @@ export function createEnvironmentSurfaces(T) {
   const restoreWorlds = new Set();
   let houseContacts = null;
   let flatSurfaces = [];
+  let ruinLights = null;
 
   function surfaceHeightAt(x, z) {
     let height = 0;
@@ -597,8 +851,9 @@ export function createEnvironmentSurfaces(T) {
     return height;
   }
 
-  function applyWorld(world, map) {
+  function applyWorld(world, map, options = {}) {
     if (!world) return () => {};
+    const ruins = Array.isArray(options.ruins) ? options.ruins : [];
     flatSurfaces = (map?.boxes ?? []).filter(b => !b.collide && b.maxY < .22 && ['road', 'cobble', 'concrete'].includes(b.mat));
     const restores = [];
     const materialKeys = new Map(Object.entries(world.mats).map(([key, mat]) => [mat, key]));
@@ -616,7 +871,7 @@ export function createEnvironmentSurfaces(T) {
       const [tile, color, units, metalness = 0] = config;
       if (!worldMaterials.has(key)) worldMaterials.set(key, makeMaterial({ color, metalness, bumpScale: key === 'glass' ? 0.025 : 0.18 }));
       mesh.material = worldMaterials.get(key);
-      const restoreAttributes = hostAttributes(T, mesh, tile, units);
+      const restoreAttributes = hostAttributes(T, mesh, tile, units, ruins);
       const restoreProps = map ? fitHostProps(T, mesh, map, key) : null;
       if (restoreProps) restores.push(restoreProps);
       restores.push(() => { mesh.material = original; restoreAttributes(); });
@@ -632,6 +887,18 @@ export function createEnvironmentSurfaces(T) {
         for (const mesh of [...extras, shadows]) { mesh.removeFromParent(); mesh.geometry.dispose(); }
         shadows.material.dispose();
       });
+    }
+    if (scene && ruins.length) {
+      ruinLights?.dispose();
+      const lights = ruinLightCards(T, ruins);
+      ruinLights = lights;
+      if (lights) {
+        scene.add(...lights.meshes);
+        restores.push(() => {
+          lights.dispose();
+          if (ruinLights === lights) ruinLights = null;
+        });
+      }
     }
     const restore = () => {
       if (!restoreWorlds.delete(restore)) return;
@@ -676,6 +943,10 @@ export function createEnvironmentSurfaces(T) {
     applyWorld,
     syncHouses,
     surfaceHeightAt,
+    /** 昼夜（period.night）に合わせて光だまり・光の筋をフェードする。 */
+    update(period) {
+      ruinLights?.update(1 - (period?.night ?? 0));
+    },
     buildHouse(kind, seed = 1) {
       const group = new T.Group();
       const bp = buildHousePartBlueprint(kind, seed);
@@ -685,6 +956,8 @@ export function createEnvironmentSurfaces(T) {
     },
     dispose() {
       removeHouseContacts();
+      ruinLights?.dispose();
+      ruinLights = null;
       for (const restore of restoreWorlds) restore();
       for (const mat of mats) mat.dispose();
       albedo.dispose();

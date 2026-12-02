@@ -7,6 +7,8 @@
 // tuft は根元（高さ＝h）、frond は上端（下へ h だけ垂れる）。
 // 回転は Euler XYZ（rx=0 なら「rz で傾けてから ry で向きを回す」）。
 
+import { RUIN_SITES, buildAllRuins } from './ruin_buildings.mjs?v=4';
+
 export const TAU = Math.PI * 2;
 
 /** 歩行路に置く装飾草花の上限高さ（m）。ART_DIRECTION / OPUS_SCENERY_BRIEF の足元基準 */
@@ -250,15 +252,17 @@ export function vineCurtain(r, o) {
 export function meadow(r, x, z, o = {}) {
   const out = [], R = o.radius ?? 0.8, maxY = o.maxY ?? GROUND_DECOR_MAX_Y, y0 = o.y ?? 0;
   if (o.moss !== false) {
-    out.push(part('leaf', x, y0 + 0.012, z, R * between(r, 1.05, 1.5), 0.035, R * between(r, 0.75, 1.15),
+    // 地面の苔マットはコンパクトに抑え（シール感を防ぐ）、立体的な草束でボリュームを出す
+    const mossR = Math.min(R, 0.85);
+    out.push(part('leaf', x, y0 + 0.012, z, mossR * between(r, 0.55, 0.8), 0.03, mossR * between(r, 0.45, 0.68),
       pick(FLORA.moss, r), 0, r() * TAU, 0, 'moss'));
   }
-  const tufts = Math.max(1, Math.round((2 + r() * 5) * clamp(R, 0.5, 1.6)));
-  const hMin = o.tall ? 0.32 : 0.12, hMax = o.tall ? 0.72 : maxY - 0.02;
+  const tufts = Math.max(2, Math.round((4 + r() * 5) * clamp(R, 0.5, 1.5)));
+  const hMin = o.tall ? 0.32 : 0.16, hMax = o.tall ? 0.72 : maxY - 0.02;
   for (let i = 0; i < tufts; i++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * R * 0.85;
+    const a = r() * TAU, d = Math.sqrt(r()) * R * 0.82;
     const h = Math.min(between(r, hMin, hMax), maxY - y0 + (o.tall ? 1 : 0));
-    out.push(part('tuft', x + Math.cos(a) * d, y0, z + Math.sin(a) * d, between(r, 0.26, 0.5), Math.max(0.05, h), between(r, 0.26, 0.5),
+    out.push(part('tuft', x + Math.cos(a) * d, y0, z + Math.sin(a) * d, between(r, 0.28, 0.52), Math.max(0.08, h), between(r, 0.28, 0.52),
       pick(FLORA.grass, r), between(r, -0.1, 0.1), r() * TAU, between(r, -0.1, 0.1), 'tuft'));
   }
   if (r() < (o.flowers ?? 0.65)) {
@@ -305,4 +309,63 @@ export function partBottom(p) {
   if (p.shape === 'frond') return p.y - p.h;
   if (p.shape === 'leaf') return p.y - p.h;
   return p.y - p.h / 2;
+}
+
+const DEFAULT_RUIN_FOOTPRINTS = Object.freeze(
+  buildAllRuins(RUIN_SITES).map((r) => Object.freeze({ x: r.x, z: r.z, w: r.w, d: r.d }))
+);
+
+/**
+ * 廃墟4棟の外壁内側（+margin）および家の床内を植生禁止の予約矩形として返す。
+ * @param {{ruins?:Array, houses?:Array, includeDefaultRuins?:boolean, margin?:number}} [opt]
+ */
+export function buildReservedRects({ ruins = null, houses = null, includeDefaultRuins = true, margin = 0.5 } = {}) {
+  const m = Number.isFinite(margin) ? margin : 0.5;
+  const rects = [];
+  const ruinList = Array.isArray(ruins) && ruins.length ? ruins : (includeDefaultRuins ? DEFAULT_RUIN_FOOTPRINTS : []);
+  for (const r of ruinList) {
+    if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.z)) continue;
+    const hw = (Number.isFinite(r.w) ? r.w : 14) / 2 + m;
+    const hd = (Number.isFinite(r.d) ? r.d : 11) / 2 + m;
+    rects.push({ minX: r.x - hw, maxX: r.x + hw, minZ: r.z - hd, maxZ: r.z + hd });
+  }
+  if (Array.isArray(houses)) {
+    for (const h of houses) {
+      if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.z)) continue;
+      const hw = (Number.isFinite(h.w) ? h.w / 2 : 3.6) + m;
+      const hd = (Number.isFinite(h.d) ? h.d / 2 : 3.6) + m;
+      rects.push({ minX: h.x - hw, maxX: h.x + hw, minZ: h.z - hd, maxZ: h.z + hd });
+    }
+  }
+  return rects;
+}
+
+/** 点 (x, z) が予約矩形のいずれかの内側にあるか */
+export function isInReservedRect(x, z, rects) {
+  if (!Array.isArray(rects) || !rects.length) return false;
+  for (const rc of rects) {
+    if (x >= rc.minX && x <= rc.maxX && z >= rc.minZ && z <= rc.maxZ) return true;
+  }
+  return false;
+}
+
+/** 予約矩形内に入る地上草花・ツタパーツを除外する */
+export function filterFloraParts(parts, rects) {
+  if (!Array.isArray(parts) || !Array.isArray(rects) || !rects.length) return parts || [];
+  return parts.filter((p) => !isInReservedRect(p.x, p.z, rects));
+}
+
+/** frontier 広大フィールドの野草クラスターを決定論的に散布（予約矩形を回避） */
+export function scatterFrontierMeadows(rng, half, rects = [], count = 160) {
+  const out = [];
+  if (half <= 60) return out;
+  for (let i = 0; i < count; i++) {
+    const mx = (rng() * 2 - 1) * (half - 10);
+    const mz = (rng() * 2 - 1) * (half - 10);
+    if (Math.abs(mx + 7) < 6.5 || Math.abs(mz - 26) < 5.5) continue;
+    if (isInReservedRect(mx, mz, rects)) continue;
+    const parts = filterFloraParts(meadow(rng, mx, mz, { radius: 1.6, flowers: 0.65 }), rects);
+    for (const p of parts) out.push(p);
+  }
+  return out;
 }

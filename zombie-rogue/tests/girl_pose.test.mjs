@@ -4,6 +4,7 @@ import { GIRL_JOINTS, GIRL_STATES, banditGirlPose } from '../js/girl_pose.mjs';
 
 const pose = (state, t = 0, attack = 0) => banditGirlPose({ state, t, attack });
 
+
 test('every state poses a finite, complete skeleton', () => {
   for (const state of GIRL_STATES) for (const t of [0, 0.4, 1.7, 5.2]) {
     const p = pose(state, t, 0.4);
@@ -103,4 +104,98 @@ test('the knockdown ends lying down and the getup ends standing again', () => {
   const idle = banditGirlPose({ state: 'idle', t: 0 });
   assert.ok(Math.abs(up.bones.Hips.x) < 0.01 && Math.abs(up.hipsY) < 0.02, 'upright');
   assert.ok(Math.abs(up.bones.UpperArm_L.x - idle.bones.UpperArm_L.x) < 0.01);
+});
+
+// ── 被弾ポーズの実測：girl_bandit.glb の骨格で手首・肘の位置を求める ──
+import { readFileSync } from 'node:fs';
+import { Matrix4, Quaternion, Vector3, Euler } from '../../zombie-tps/vendor/three.module.min.js';
+
+const girlAsset = readFileSync(new URL('../assets/models/girl_bandit.glb', import.meta.url));
+const girlJsonEnd = 20 + girlAsset.readUInt32LE(12);
+const girlGltf = JSON.parse(girlAsset.toString('utf8', 20, girlJsonEnd));
+const girlByName = new Map(girlGltf.nodes.map((node, index) => [node.name, index]));
+const girlParent = new Map(girlGltf.nodes.flatMap((node, index) => (node.children ?? []).map((child) => [child, index])));
+const GIRL_SCALE = 1.56 / 1.7130954265594482; // anime_girl.mjs の身長正規化
+const girlNodes = girlGltf.nodes.map((node) => ({
+  t: new Vector3(...(node.translation ?? [0, 0, 0])),
+  q: new Quaternion(...(node.rotation ?? [0, 0, 0, 1])),
+  s: new Vector3(...(node.scale ?? [1, 1, 1])),
+}));
+const girlBaseQ = new Map(girlNodes.map((node, index) => [index, node.q.clone()]));
+const girlHips = girlByName.get('Hips');
+
+function girlBoneWorld(pose, name) {
+  const delta = new Quaternion(), euler = new Euler();
+  const local = girlNodes.map((node) => new Matrix4().compose(node.t, node.q, node.s));
+  const posedQ = new Map();
+  for (const [bone, rot] of Object.entries(pose.bones)) {
+    const index = girlByName.get(bone);
+    if (index === undefined) continue;
+    euler.set(rot.x, rot.y, rot.z, rot.order || 'XYZ');
+    const quaternion = girlBaseQ.get(index).clone().multiply(delta.setFromEuler(euler));
+    posedQ.set(index, quaternion);
+    local[index].compose(girlNodes[index].t, quaternion, girlNodes[index].s);
+  }
+  // 腰の沈み（hipsY）だけを世界で下向きになるローカル軸へ足し、回転は上のポーズを保つ。
+  const hips = girlNodes[girlHips].t.clone();
+  hips.z += pose.hipsY;
+  local[girlHips].compose(hips, posedQ.get(girlHips) ?? girlNodes[girlHips].q, girlNodes[girlHips].s);
+  const rootIndex = girlParent.get(girlHips) ?? girlHips;
+  local[rootIndex].scale(new Vector3(GIRL_SCALE, GIRL_SCALE, GIRL_SCALE));
+  const chain = [];
+  for (let index = girlByName.get(name); index !== undefined; index = girlParent.get(index)) chain.push(index);
+  const matrix = new Matrix4();
+  for (let i = chain.length - 1; i >= 0; i--) matrix.multiply(local[chain[i]]);
+  return new Vector3().setFromMatrixPosition(matrix);
+}
+
+function guardGeometry(state) {
+  const pose = banditGirlPose({ state, t: 0, progress: 0.4 });
+  const head = girlBoneWorld(pose, 'Head');
+  const parts = {};
+  for (const side of ['L', 'R']) {
+    parts[side] = {
+      hand: girlBoneWorld(pose, `Hand_${side}`),
+      elbow: girlBoneWorld(pose, `LowerArm_${side}`),
+      shoulder: girlBoneWorld(pose, `UpperArm_${side}`),
+    };
+    parts[side].reach = parts[side].hand.distanceTo(head);
+    parts[side].forward = parts[side].hand.z - head.z;
+    parts[side].rise = parts[side].elbow.y - parts[side].shoulder.y;
+    parts[side].spread = Math.abs(parts[side].elbow.x - parts[side].shoulder.x);
+  }
+  return { head, ...parts };
+}
+
+test('hurt_light guards the face with the right forearm, not a T-pose', () => {
+  const g = guardGeometry('hurt_light');
+  assert.ok(g.R.reach <= 0.30, `右手首—頭 ${g.R.reach.toFixed(3)}`);
+  assert.ok(g.R.forward >= 0.10 && g.R.forward <= 0.30, `右手首は顔の前 ${g.R.forward.toFixed(3)}`);
+  assert.ok(g.L.reach <= 0.45 && g.L.forward > 0.05, '左腕は胸の前');
+  for (const side of ['L', 'R']) {
+    assert.ok(g[side].rise < 0.10, `${side}肘が肩より高い ${g[side].rise.toFixed(3)}`);
+    assert.ok(g[side].spread < 0.11, `${side}肘が横へ張り出す ${g[side].spread.toFixed(3)}`);
+  }
+});
+
+test('hurt_heavy crosses both forearms in front of the face', () => {
+  const g = guardGeometry('hurt_heavy');
+  assert.ok(g.R.reach <= 0.32, `右手首—頭 ${g.R.reach.toFixed(3)}`);
+  assert.ok(g.L.reach <= 0.32, `左手首—頭 ${g.L.reach.toFixed(3)}`);
+  assert.ok(g.R.forward > 0.10 && g.L.forward > 0.10, '両手首が顔より前');
+  for (const side of ['L', 'R']) {
+    assert.ok(g[side].rise < 0.10, `${side}肘が肩より高い ${g[side].rise.toFixed(3)}`);
+    assert.ok(g[side].spread < 0.11, `${side}肘が横へ張り出す ${g[side].spread.toFixed(3)}`);
+  }
+});
+
+test('knockdown and pain end lying on the ground, not floating', () => {
+  for (const [state, progress] of [['knockdown', 1], ['pain', 0.5]]) {
+    const lying = banditGirlPose({ state, t: 0.4, progress });
+    const hips = girlBoneWorld(lying, 'Hips').y;
+    let min = Infinity;
+    for (const name of GIRL_JOINTS) min = Math.min(min, girlBoneWorld(lying, name).y);
+    assert.ok(hips <= 0.30, `${state} Hips が浮いている ${hips.toFixed(3)}`);
+    assert.ok(min >= -0.03 && min <= 0.12, `${state} 最下点 ${min.toFixed(3)}`);
+  }
 });

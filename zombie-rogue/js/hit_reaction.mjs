@@ -1,5 +1,5 @@
 // 被弾リアクションの状態遷移（純データ）。
-// 敵・主人公の見た目クリップ名と、ダウン中のフェーズ進行をここで一元管理する。
+// 敵・主人公の見た目クリップ名と、ダウン中のフェーズ進行・追い打ち・無敵時間を一元管理する。
 //
 // クリップ（survivor.glb / 女山賊の手続きポーズ共通の名前）:
 //   HurtLight 0.35s / HurtHeavy 0.55s / Knockdown 0.75s / PainHold 1.2s(loop) / Getup 0.75s
@@ -11,6 +11,10 @@ export const PAIN_PHASES = Object.freeze([
   Object.freeze({ phase: 'getup', clip: 'Getup', duration: 0.65 }),
 ]);
 export const PAIN_TOTAL = PAIN_PHASES.reduce((n, p) => n + p.duration, 0);
+export const PAIN_EXTEND_STEP = 0.25;
+export const PAIN_EXTEND_MAX = 0.75;
+export const DOWNED_DMG_MUL = 1.4;
+export const KNOCKDOWN_IMMUNE_SEC = 1.2;
 
 const num = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
 
@@ -29,7 +33,53 @@ export function classifyHit({ dmg = 0, maxHp = 100, head = false, heavy = false,
 
 /** ダウン開始。anchor はその場に留めるための位置。 */
 export function startPainState(x = 0, z = 0, y = 0) {
-  return { phase: 'knockdown', t: 0, x: num(x), z: num(z), y: num(y) };
+  return { phase: 'knockdown', t: 0, x: num(x), z: num(z), y: num(y), extraPain: 0, dustEmitted: false };
+}
+
+function phaseDurations(state) {
+  const extra = Math.min(PAIN_EXTEND_MAX, Math.max(0, num(state?.extraPain)));
+  return [PAIN_PHASES[0].duration, PAIN_PHASES[1].duration + extra, PAIN_PHASES[2].duration];
+}
+
+/**
+ * ダウン中の pain フェーズを延長する（1回のダウンで最大 +0.75s まで）。
+ * knockdown / getup 中は延長しない。返り値は実際に延びた秒数。
+ */
+export function extendPain(state, add = PAIN_EXTEND_STEP) {
+  if (!state || state.phase !== 'pain') return 0;
+  const cur = Math.max(0, num(state.extraPain));
+  const room = Math.max(0, PAIN_EXTEND_MAX - cur);
+  const delta = Math.min(room, Math.max(0, num(add)));
+  state.extraPain = cur + delta;
+  return delta;
+}
+
+/**
+ * 追い打ちダメージ倍率。knockdown 後半（進行率 >= 0.5）〜 pain 中のみ 1.4 倍。
+ */
+export function downedDamageMultiplier(entity) {
+  const st = entity?.painState;
+  if (!st) return 1;
+  if (st.phase === 'pain') return DOWNED_DMG_MUL;
+  if (st.phase === 'knockdown') {
+    const kdDur = PAIN_PHASES[0].duration;
+    if (num(st.t) >= kdDur * 0.5) return DOWNED_DMG_MUL;
+  }
+  return 1;
+}
+
+/**
+ * knockdown の着地（進行率 >= 0.8）を1回だけ検知して true を返す（土煙トリガ用）。
+ */
+export function consumeLandingDust(entity) {
+  const st = entity?.painState;
+  if (!st || st.dustEmitted) return false;
+  const kdDur = PAIN_PHASES[0].duration;
+  if (num(st.t) >= kdDur * 0.8) {
+    st.dustEmitted = true;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -39,21 +89,49 @@ export function startPainState(x = 0, z = 0, y = 0) {
 export function advancePainState(state, dt) {
   if (!state) return { clip: null, progress: 0, done: true, phase: 'none' };
   const step = Math.max(0, num(dt));
-  let t = num(state.t) + step;
+  const durs = phaseDurations(state);
+  const total = durs[0] + durs[1] + durs[2];
+  const rawT = num(state.t) + step;
+  let rem = rawT;
   let index = 0;
-  while (index < PAIN_PHASES.length && t >= PAIN_PHASES[index].duration) {
-    t -= PAIN_PHASES[index].duration;
+  while (index < PAIN_PHASES.length && rem >= durs[index]) {
+    rem -= durs[index];
     index += 1;
   }
   if (index >= PAIN_PHASES.length) {
-    state.t = PAIN_TOTAL;
+    state.t = total;
     state.phase = 'done';
     return { clip: null, progress: 1, done: true, phase: 'done' };
   }
   const phase = PAIN_PHASES[index];
   state.phase = phase.phase;
-  state.t = PAIN_TOTAL - PAIN_PHASES.slice(index).reduce((n, p) => n + p.duration, 0) + t;
-  return { clip: phase.clip, progress: Math.min(1, t / phase.duration), done: false, phase: phase.phase };
+  state.t = rawT;
+  return { clip: phase.clip, progress: Math.min(1, rem / durs[index]), done: false, phase: phase.phase };
+}
+
+/**
+ * 敵への被弾リアクションを適用する。
+ * - すでにダウン中なら巻き戻さず、pain 中のダウン級ヒットのみ extendPain(+0.25s) する。
+ * - 起き上がり後 1.2s 以内のダウン級ヒットは 'heavy' へ格下げする。
+ */
+export function applyHitReaction(entity, hit = {}) {
+  if (!entity) return { kind: 'light', extended: 0 };
+  let kind = classifyHit(hit);
+  if (entity.painState && entity.painState.phase !== 'done') {
+    const extended = kind === 'knockdown' ? extendPain(entity.painState, PAIN_EXTEND_STEP) : 0;
+    return { kind, extended };
+  }
+  if (kind === 'knockdown' && num(entity.knockdownImmuneT) > 0) {
+    kind = 'heavy';
+  }
+  if (kind === 'knockdown') {
+    entity.painState = startPainState(entity.x, entity.z, entity.y || 0);
+    entity.hurtT = 0;
+  } else {
+    entity.hurtKind = kind === 'heavy' ? HURT_CLIP.heavy : HURT_CLIP.light;
+    entity.hurtT = kind === 'heavy' ? 0.55 : 0.35;
+  }
+  return { kind, extended: 0 };
 }
 
 /**
@@ -62,13 +140,22 @@ export function advancePainState(state, dt) {
  */
 export function reactionClip(entity, dt = 0) {
   if (!entity) return null;
+  const step = Math.max(0, num(dt));
+  if (num(entity.knockdownImmuneT) > 0) {
+    entity.knockdownImmuneT = Math.max(0, num(entity.knockdownImmuneT) - step);
+  }
   if (entity.painState) {
-    const r = advancePainState(entity.painState, dt);
+    const r = advancePainState(entity.painState, step);
+    if (r.done) {
+      entity.painState = null;
+      entity.knockdownImmuneT = KNOCKDOWN_IMMUNE_SEC;
+      return null;
+    }
     return r.clip ? { clip: r.clip, progress: r.progress } : null;
   }
   const hurtT = num(entity.hurtT);
   if (hurtT > 0) {
-    entity.hurtT = Math.max(0, hurtT - Math.max(0, num(dt)));
+    entity.hurtT = Math.max(0, hurtT - step);
     const clip = entity.hurtKind === 'HurtHeavy' ? HURT_CLIP.heavy : HURT_CLIP.light;
     const full = clip === 'HurtHeavy' ? 0.55 : 0.35;
     return { clip, progress: Math.min(1, 1 - entity.hurtT / full) };

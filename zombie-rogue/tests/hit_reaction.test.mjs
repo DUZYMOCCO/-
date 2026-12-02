@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HURT_CLIP, PAIN_PHASES, PAIN_TOTAL, classifyHit, startPainState, advancePainState, reactionClip, playerReactionClip,
+  HURT_CLIP, PAIN_PHASES, PAIN_TOTAL, PAIN_EXTEND_MAX, DOWNED_DMG_MUL, KNOCKDOWN_IMMUNE_SEC,
+  classifyHit, startPainState, advancePainState, extendPain, downedDamageMultiplier,
+  consumeLandingDust, applyHitReaction, reactionClip, playerReactionClip,
 } from '../js/hit_reaction.mjs';
 
 test('light taps barely move the target, heavy blows and headshots rock it', () => {
@@ -84,4 +86,82 @@ test('the player reaction is short and never blocks input', () => {
   const heavy = { playerHurtT: 0.36, playerHurtKind: 'HurtHeavy' };
   assert.equal(playerReactionClip(heavy, 0).clip, 'HurtHeavy');
   assert.equal(playerReactionClip({}, 0), null);
+});
+
+test('knockdown hit during pain extends pain by 0.25s without rewinding to knockdown', () => {
+  const enemy = { x: 2, z: -3, y: 0 };
+  applyHitReaction(enemy, { dmg: 40, maxHp: 100, knock: 2.5 });
+  assert.equal(enemy.painState.phase, 'knockdown');
+  advancePainState(enemy.painState, PAIN_PHASES[0].duration + 0.1);
+  assert.equal(enemy.painState.phase, 'pain');
+  const tBefore = enemy.painState.t;
+
+  const res = applyHitReaction(enemy, { dmg: 50, maxHp: 100, knock: 3.0 });
+  assert.equal(enemy.painState.phase, 'pain');
+  assert.equal(enemy.painState.t, tBefore);
+  assert.equal(res.extended, 0.25);
+  assert.equal(enemy.painState.extraPain, 0.25);
+});
+
+test('pain extension caps at 0.75s total and getup hits do not extend', () => {
+  const enemy = { x: 0, z: 0, y: 0, painState: startPainState() };
+  advancePainState(enemy.painState, PAIN_PHASES[0].duration + 0.05);
+  assert.equal(enemy.painState.phase, 'pain');
+  let sum = 0;
+  for (let i = 0; i < 6; i++) sum += extendPain(enemy.painState, 0.25);
+  assert.ok(Math.abs(sum - PAIN_EXTEND_MAX) < 1e-9);
+  assert.ok(Math.abs(enemy.painState.extraPain - PAIN_EXTEND_MAX) < 1e-9);
+
+  // getup フェーズへ進めてから再ヒットしても延長されない
+  advancePainState(enemy.painState, PAIN_PHASES[1].duration + PAIN_EXTEND_MAX + 0.05);
+  assert.equal(enemy.painState.phase, 'getup');
+  assert.equal(extendPain(enemy.painState, 0.25), 0);
+});
+
+test('knockdown immunity lasts 1.2s after getup and downgrades knockdown to heavy', () => {
+  const enemy = { x: 0, z: 0, y: 0, painState: startPainState() };
+  // 最後まで進めて起き上がり完了
+  for (let i = 0; i < 180; i++) reactionClip(enemy, 1 / 60);
+  assert.equal(enemy.painState, null);
+  assert.ok(enemy.knockdownImmuneT > 0 && enemy.knockdownImmuneT <= KNOCKDOWN_IMMUNE_SEC);
+
+  // 1.2s 以内のダウン級ヒットは heavy に格下げ
+  const blocked = applyHitReaction(enemy, { dmg: 50, maxHp: 100, blast: true });
+  assert.equal(blocked.kind, 'heavy');
+  assert.equal(enemy.painState, null);
+  assert.equal(enemy.hurtKind, HURT_CLIP.heavy);
+
+  // 1.2s 経過後は再びダウンできる
+  reactionClip(enemy, KNOCKDOWN_IMMUNE_SEC + 0.1);
+  const ok = applyHitReaction(enemy, { dmg: 50, maxHp: 100, blast: true });
+  assert.equal(ok.kind, 'knockdown');
+  assert.ok(enemy.painState);
+});
+
+test('downedDamageMultiplier is 1.4 only during late knockdown and pain', () => {
+  const enemy = { painState: null };
+  assert.equal(downedDamageMultiplier(enemy), 1);
+  enemy.painState = startPainState();
+  // knockdown 前半は 1.0
+  assert.equal(downedDamageMultiplier(enemy), 1);
+  // knockdown 後半（>= 0.5）は 1.4
+  advancePainState(enemy.painState, PAIN_PHASES[0].duration * 0.55);
+  assert.equal(downedDamageMultiplier(enemy), DOWNED_DMG_MUL);
+  // pain 中も 1.4
+  advancePainState(enemy.painState, PAIN_PHASES[0].duration * 0.5);
+  assert.equal(enemy.painState.phase, 'pain');
+  assert.equal(downedDamageMultiplier(enemy), DOWNED_DMG_MUL);
+  // getup 中は 1.0
+  advancePainState(enemy.painState, PAIN_PHASES[1].duration + 0.05);
+  assert.equal(enemy.painState.phase, 'getup');
+  assert.equal(downedDamageMultiplier(enemy), 1);
+});
+
+test('consumeLandingDust fires once near 80% of knockdown', () => {
+  const enemy = { painState: startPainState() };
+  advancePainState(enemy.painState, PAIN_PHASES[0].duration * 0.4);
+  assert.equal(consumeLandingDust(enemy), false);
+  advancePainState(enemy.painState, PAIN_PHASES[0].duration * 0.45);
+  assert.equal(consumeLandingDust(enemy), true);
+  assert.equal(consumeLandingDust(enemy), false);
 });

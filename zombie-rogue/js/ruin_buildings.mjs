@@ -100,6 +100,16 @@ function ceilingLamps(out, xs, zs, y) {
   }
 }
 
+/** 天井灯の中心座標（ベイク・光だまり用）。ceilingLamps と同じ引数で列挙する。 */
+function lampCenters(xs, zs, y) {
+  const out = [];
+  for (const x of xs) for (const z of zs) out.push({ x, y: y - 0.06, z });
+  return out;
+}
+
+/** 壁面の開口（世界座標の線分＋高さ帯）。屋内度の「最寄り開口」に使う。 */
+const opening = (ax, az, bx, bz, y0, y1) => ({ ax, az, bx, bz, y0, y1 });
+
 /** 外壁の窓（枠・見切り・割れたガラス）。 */
 function windowUnit(out, x, y, z, w, h, opt = {}) {
   const glass = opt.glass ?? 0x5f7f8c;
@@ -163,7 +173,14 @@ function office() {
   loot.push({ id: 'office-lobby', label: 'ロビーの受付', x: -3.4, y: 0, z: 4.0 });
   loot.push({ id: 'office-2f', label: '2階のオフィス', x: 4.0, y: F, z: 1.4 });
   loot.push({ id: 'office-roof', label: '屋上の物置', x: -2.0, y: TOP, z: -2.6 });
-  return { kind: 'office', name: '廃墟オフィス', w, d, height: TOP + 1, out, loot, entrance: { x: 0, z: Z, width: 3.2 } };
+  // 屋内ライティング用：開口・階高・灯具（見た目の寸法は変えない）
+  const openings = [opening(-1.6, Z, 1.6, Z, 0, 2.6)];
+  for (const cx of [-4.6, 4.6]) openings.push(opening(cx - 1.45, Z, cx + 1.45, Z, 1.15, 2.55));
+  for (const cx of [-4.6, 0, 4.6]) openings.push(opening(cx - 1.7, Z, cx + 1.7, Z, F + 0.95, F + 2.35));
+  return { kind: 'office', name: '廃墟オフィス', w, d, height: TOP + 1, out, loot,
+    floors: [0, F], top: TOP, interior: { x0: -X + WALL, x1: X - WALL, z0: -Z + WALL, z1: Z - WALL },
+    openings, lamps: [...lampCenters([-4.2, 0, 4.2], [2.6, -2.4], F - 0.22), ...lampCenters([-4.2, 0, 4.2], [2.6, -2.4], TOP - 0.22)],
+    entrance: { x: 0, z: Z, width: 3.2 } };
 }
 
 // ── 2. 廃墟コンビニ／店舗（1階＋屋上） ────────────────
@@ -207,7 +224,11 @@ function store() {
   loot.push({ id: 'store-shelf', label: '陳列棚の残骸', x: -2.6, y: 0, z: 0.5 });
   loot.push({ id: 'store-back', label: 'バックヤード', x: 4.2, y: 0, z: -2.6 });
   loot.push({ id: 'store-roof', label: '屋上の看板裏', x: 1.0, y: H, z: -2.2 });
-  return { kind: 'store', name: '廃墟コンビニ', w, d, height: H + 1.6, out, loot, entrance: { x: 0, z: Z, width: 6.0 } };
+  const openings = [opening(-3.0, Z, 3.0, Z, 0, 2.8), opening(2.6, -Z + WALL, 5.6, -Z + WALL, 1.4, 2.7)];
+  return { kind: 'store', name: '廃墟コンビニ', w, d, height: H + 1.6, out, loot,
+    floors: [0], top: H, interior: { x0: -X + WALL, x1: X - WALL, z0: -Z + WALL, z1: Z - WALL },
+    openings, lamps: lampCenters([-3.2, 0, 3.2], [1.6, -2.2], H - 0.22),
+    entrance: { x: 0, z: Z, width: 6.0 } };
 }
 
 // ── 3. アパート／集合住宅跡（2階建て・ベランダ） ─────
@@ -249,7 +270,13 @@ function apartment() {
   debris(out, 5.2, 3.4, 4);
   loot.push({ id: 'apartment-1f', label: '1階の部屋', x: -4.2, y: 0, z: -2.8 });
   loot.push({ id: 'apartment-2f', label: '2階の部屋', x: 4.4, y: F, z: 2.0 });
-  return { kind: 'apartment', name: '集合住宅跡', w, d: d + 1.7, height: TOP + 0.2, out, loot, entrance: { x: 0, z: Z, width: 2.8 } };
+  const openings = [opening(-1.4, Z, 1.4, Z, 0, 2.6)];
+  for (const cx of [-4.2, 4.2]) openings.push(opening(cx - 1.1, Z, cx + 1.1, Z, 1.1, 2.3));
+  for (const cx of [-4.2, 0, 4.2]) openings.push(opening(cx - 1.2, Z, cx + 1.2, Z, F + 0.9, F + 2.1));
+  return { kind: 'apartment', name: '集合住宅跡', w, d: d + 1.7, height: TOP + 0.2, out, loot,
+    floors: [0, F], top: TOP, interior: { x0: -X + WALL, x1: X - WALL, z0: -Z + WALL, z1: Z - WALL },
+    openings, lamps: [...lampCenters([-4.0, 1.6], [2.4, -2.6], F - 0.22), ...lampCenters([-4.0, 1.6], [2.4, -2.6], TOP - 0.22)],
+    entrance: { x: 0, z: Z, width: 2.8 } };
 }
 
 // ── 4. 廃墟ガレージ／倉庫（大空間＋中2階ロフト） ─────
@@ -297,7 +324,14 @@ function warehouse() {
   debris(out, -5.8, 3.6, 6);
   loot.push({ id: 'warehouse-floor', label: '整備ピットの脇', x: 1.4, y: 0, z: 1.4 });
   loot.push({ id: 'warehouse-loft', label: '中2階のロフト', x: -2.6, y: LOFT, z: -3.2 });
-  return { kind: 'warehouse', name: '廃墟倉庫', w, d, height: H + 0.2, out, loot, entrance: { x: 0, z: Z, width: 5.0 } };
+  const openings = [opening(-2.5, Z, 2.5, Z, 0, 1.9)];
+  for (const side of [-1, 1]) for (let x = -6.4; x <= 6.4; x += 2.2) {
+    openings.push(opening(x - 0.85, side * Z, x + 0.85, side * Z, 4.6, 5.9));
+  }
+  return { kind: 'warehouse', name: '廃墟倉庫', w, d, height: H + 0.2, out, loot,
+    floors: [0], top: H, interior: { x0: -X + WALL, x1: X - WALL, z0: -Z + WALL, z1: Z - WALL },
+    openings, lamps: lampCenters([-4.6, 0, 4.6], [2.0, -1.0], H - 0.3),
+    entrance: { x: 0, z: Z, width: 5.0 } };
 }
 
 const BUILDERS = { office, store, apartment, warehouse };
@@ -318,6 +352,13 @@ export function buildRuin(kind, opt = {}) {
   }));
   const loot = base.loot.map((p) => ({ ...p, x: p.x + x, z: p.z + z, taken: false, ready: 0 }));
   const entrance = { x: base.entrance.x + x, z: base.entrance.z + z, width: base.entrance.width };
+  const openings = (base.openings ?? []).map((o) => ({
+    ...o, ax: o.ax + x, az: o.az + z, bx: o.bx + x, bz: o.bz + z,
+  }));
+  const lamps = (base.lamps ?? []).map((l) => ({ x: l.x + x, y: l.y, z: l.z + z }));
+  const interior = base.interior
+    ? { x0: base.interior.x0 + x, x1: base.interior.x1 + x, z0: base.interior.z0 + z, z1: base.interior.z1 + z }
+    : null;
   const ambush = [
     { x: entrance.x - base.entrance.width * 0.55, z: entrance.z + 3.2 },
     { x: entrance.x + base.entrance.width * 0.55, z: entrance.z + 3.2 },
@@ -326,6 +367,7 @@ export function buildRuin(kind, opt = {}) {
     id: `${id}@${Math.round(x)},${Math.round(z)}`,
     kind: id, name: base.name, x, z, w: base.w, d: base.d, height: base.height,
     entrance, boxes, loot, ambush,
+    floors: base.floors, top: base.top, interior, openings, lamps,
     stats: { parts: boxes.length, colliders: boxes.filter((b) => b.collide).length, loot: loot.length },
   };
 }

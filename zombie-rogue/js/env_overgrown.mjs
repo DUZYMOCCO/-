@@ -4,6 +4,8 @@
 //
 // 座標はメートル、+Y 上。プレイヤーの前方向は (-sin yaw, -cos yaw) だが、ここでは使わない。
 
+import { buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
+
 export const ENV_PALETTE = Object.freeze({
   moss:    [0x78a65a, 0x5a8448, 0x3b6144, 0x698f52],
   vine:    [0x4f7d46, 0x659054, 0x7da35c, 0x3f683c],
@@ -520,6 +522,20 @@ export function generateOvergrownCity(map = {}, seed = DEFAULT_SEED) {
   buildCars(rng, ctx);
   buildRelics(rng, ctx);
   buildPuddles(rng, ctx);
+
+  // 廃墟4棟（+0.5m）および家の床内に入る地上植生を除外
+  const reserved = buildReservedRects({
+    ruins: map?.ruins,
+    houses: map?.houses,
+    includeDefaultRuins: half >= 90,
+    margin: 0.5,
+  });
+  if (reserved.length) {
+    ctx.parts = ctx.parts.filter((p) => {
+      if (p.layer !== 'moss' && p.layer !== 'flowers' && p.layer !== 'vines') return true;
+      return !isInReservedRect(p.x, p.z, reserved);
+    });
+  }
 
   // 予算の最終防衛線（設計上はここに来ない）
   if (ctx.parts.length > ENV_BUDGET.maxTotalParts) {

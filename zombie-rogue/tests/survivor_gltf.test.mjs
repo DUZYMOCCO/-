@@ -103,3 +103,22 @@ test('a stationary stance keeps lower hips and head even at the first animation 
   assert.ok(position('Prone', 'AnkleL').z - prone.z > 1.15);
   assert.ok(position('GunAimMove', 'AnkleL', .25).distanceTo(position('GunAimMove', 'AnkleL', .75)) > .2);
 });
+
+test('lying poses (PainHold and end of Knockdown) stay grounded without floating or sinking', () => {
+  const clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
+  const joints = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR'].filter((n) => byName.has(n));
+  const checkPose = (clipName, time, maxMinY = 0.16) => {
+    const clip = clips.get(clipName);
+    assert.ok(clip, `missing clip ${clipName}`);
+    const ys = joints.map((n) => new Vector3().setFromMatrixPosition(nodeWorldMatrix(clip, time, n)).y);
+    const minY = Math.min(...ys);
+    const hipsY = new Vector3().setFromMatrixPosition(nodeWorldMatrix(clip, time, 'Pelvis')).y;
+    assert.ok(minY >= -0.03 && minY <= maxMinY, `${clipName}@${time}: minY=${minY.toFixed(3)} out of [-0.03, ${maxMinY}]`);
+    assert.ok(hipsY <= 0.30, `${clipName}@${time}: Pelvis y=${hipsY.toFixed(3)} > 0.30`);
+  };
+  checkPose('PainHold', 0, 0.12);
+  for (const t of [0.3, 0.6, 0.9]) checkPose('PainHold', t, 0.16);
+  const kd = clips.get('Knockdown');
+  const kdDur = Math.max(...kd.samplers.map(({ input }) => gltf.accessors[input].max[0]));
+  checkPose('Knockdown', kdDur, 0.12);
+});
