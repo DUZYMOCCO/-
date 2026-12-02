@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-02 — 2.12.1 階段・丘昇降時の視覚 Y スムージング＆敵の二重ボブ解消
+- **やったこと**：
+  - `js/actor_scene.mjs` に主人公・敵双方の視覚高さ `playerVisY` / `record.visY` の指数平滑（rate=14、空中は30、テレポート級段差は即スナップ）を導入し、0.25m 刻みの階段・丘を登る際に体全体が1フレームでカクッと縦シフトする問題を解消。
+  - 生存中の敵に原作ブロックモデルの上下ボブ（`Math.abs(swing) * 0.04`）が二重に乗っていた点も `record.visY - old.root.position.y` で打ち消し。
+  - `sw-assets.js` を `v54` / `2.12.1`、`index.js` の `actor_scene.mjs?v=54` へ更新。
+- **なぜ**：ユーザー報告「階段上がるとき体全体がシフトするから結果として動きがガクガクしてる」への対応。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` 331/331 パス。
+
 ## 2026-12-02 — 2.12.0 人間リグ全28モーション全面刷新・ランタイム位相同期＆女山賊ブレンド・殴り時消失バグ修正
 - **やったこと**：
   - **人間リグ（`survivor.glb`）全28モーションのバイオメカニクス全面刷新（`tools/build_survivor.py`, `assets/models/survivor.glb`, `tests/survivor_gltf.test.mjs`）**：

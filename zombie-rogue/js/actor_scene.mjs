@@ -31,6 +31,7 @@ export function installActors(THREE, game, fallback, options = {}) {
   const patched = new WeakSet();
   let playerIndoor = 0;
   let lastPlayerClip = 'Idle';
+  let playerVisY = null;
   const releaseZombie = game.releaseZombie;
   const origCrowdUpdate = game.crowd?.update;
   if (game.crowd) {
@@ -189,7 +190,17 @@ export function installActors(THREE, game, fallback, options = {}) {
       : clip === 'Walk' ? .68 + game.moveAmt * .62
         : clip === 'GunAimMove' ? .80 + game.moveAmt * .35
           : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
-    player.root.position.y = game.pos.y - game.p.root.position.y;
+    // 階段・丘の 0.25m 段差で体全体がカクッと縦シフトしないよう視覚 Y を滑らかに追従させる
+    const targetY = game.pos.y || 0;
+    const stepDt = Math.max(0, Math.min(0.1, dt || 0));
+    if (playerVisY === null || Math.abs(targetY - playerVisY) > 1.2 || stepDt <= 0) {
+      playerVisY = targetY;
+    } else {
+      const air = Math.abs(game.vy || 0) > 1.5;
+      const rate = air ? 30 : 14;
+      playerVisY += (targetY - playerVisY) * (1 - Math.exp(-rate * stepDt));
+    }
+    player.root.position.y = playerVisY - game.p.root.position.y;
     player.update(dt, { clip, progress, speed: moveSpeed, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
 
     const held = (!armed || combo?.swinging) && game.state === 'play' ? nextMelee : null;
@@ -253,7 +264,7 @@ export function installActors(THREE, game, fallback, options = {}) {
           : library.create({ role: human ? 'human' : 'zombie', look, seed: seedNum });
         if (!actor) continue;
         old.inner.add(actor.root);
-        record = { actor, hidden: null, femaleBandit, indoor: 0, prevX: enemy.x, prevZ: enemy.z, smoothSpeed: 0 };
+        record = { actor, hidden: null, femaleBandit, indoor: 0, prevX: enemy.x, prevZ: enemy.z, smoothSpeed: 0, visY: enemy.y || 0 };
         enemies.set(enemy, record);
         bindIndoor(actor.root, () => record.indoor);
       }
@@ -261,6 +272,19 @@ export function installActors(THREE, game, fallback, options = {}) {
       enemy.lodOn = false;
       const actor = record.actor;
       record.indoor = stepIndoor(record.indoor, enemy.x, enemy.y || 0, enemy.z, dt);
+      // 敵の階段・丘の段差シフトを滑らかにし、原作ブロック用の二重上下ボブも打ち消す
+      const enemyTargetY = enemy.y || 0;
+      const enemyDt = Math.max(0, Math.min(0.1, dt || 0));
+      if (!Number.isFinite(record.visY) || Math.abs(enemyTargetY - record.visY) > 1.2 || enemyDt <= 0) {
+        record.visY = enemyTargetY;
+      } else {
+        record.visY += (enemyTargetY - record.visY) * (1 - Math.exp(-14 * enemyDt));
+      }
+      if (enemy.alive && old.root) {
+        actor.root.position.y = record.visY - old.root.position.y;
+      } else {
+        actor.root.position.y = 0;
+      }
       if (dt > 0.001) {
         const instSpeed = Math.hypot((enemy.x || 0) - record.prevX, (enemy.z || 0) - record.prevZ) / dt;
         const alpha = Math.min(1, dt * 8);

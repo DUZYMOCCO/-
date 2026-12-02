@@ -1,4 +1,4 @@
-# 境界街 — 現在地（v2.12.0 / キャッシュ v53）
+# 境界街 — 現在地（v2.12.1 / キャッシュ v54）
 
 ## 現在の仕様
 - **本格バイオメカニクス人間リグ＆滑らかブレンド（`tools/build_survivor.py`, `survivor.glb`, `survivor_visuals.mjs`, `actor_scene.mjs`, `girl_pose.mjs`, `anime_girl.mjs`, `combat.mjs`）**：
@@ -91,6 +91,8 @@
 
 ## マルチエージェント運用メモ（次セッション引き継ぎ）
 - **Hermes 直接並列起動**：`hermes chat --query-file <指示書> --oneshot --in "D:\スマホゲーム工房" --yolo`。編集可能ファイルと禁止ファイル（`sw-assets.js`, `WORK_REPORT.md`, `CURRENT_WORK.md`, `git commit`）を厳格に分離し、最後に親が統合・`?v=` 統一・コミットする。
-- **モデル指定**：CommandCode の DeepSeek 4.1 Flash は **`-m "deepseek/deepseek-v4.1-flash" --provider commandcode`**（`deepseek/` 必須。無指定だと既定の `deepseek/deepseek-v4-flash` で動く。Sol 6.2 を使う場合は `-m` と `--provider` を明示指定）。
+- **モデル指定（プロバイダ厳守）**：
+  - DeepSeek 4.1 Flash（CommandCode 枠）：**`-m "deepseek/deepseek-v4.1-flash" --provider commandcode`**（`deepseek/` 必須。CommandCode 枠は DeepSeek 専用であり、Sol を渡さないこと）。
+  - Sol 6.2（Codex 枠）：**`-m "gpt-6.2-sol" --provider openai-codex`**（Sol を使うときは必ず `openai-codex` を明示指定）。
 - **過思考ループ回避**：DeepSeek 4.1 Flash に `--reasoning high` で複雑な幾何最適化を丸投げすると長時間ループすることがある。幾何設計は親が決めて仕様を具体化してから渡すか、`--reasoning medium` を使うと速くて安定する。
 - **モジュール `?v=` 統一**：`render_profile.mjs` / `ruin_buildings.mjs` / `frontier_map.mjs` / `houses.mjs` 等の更新時は全 import 元の `?v=` を揃えて二重読込を防ぐ。
