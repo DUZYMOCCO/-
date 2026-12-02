@@ -3,6 +3,11 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=36';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
+export const ANIME_GIRL_VARIANTS = Object.freeze({
+  casual: { url: '../assets/models/girl_casual.glb?v=38', height: 1.56, clip: 'Idle' },
+  trader: { url: '../assets/models/girl_trader.glb?v=38', height: 1.40, clip: 'Idle' },
+  bandit: { url: '../assets/models/girl_bandit.glb?v=38', height: 1.56, clip: 'Idle' },
+});
 
 export function playFriendlyIdle(THREE, root, idle) {
   const mixer = new THREE.AnimationMixer(root);
@@ -109,6 +114,171 @@ export function loadFriendlyGirlGlb(THREE) {
       () => resolve(null),
     );
   });
+}
+
+function prepareAnimeRoot(THREE, root, targetHeight) {
+  const materials = new Set(), textures = new Set(), geometries = new Set(), skeletons = new Set();
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats) {
+      if (!m) continue;
+      materials.add(m);
+      if (m.map) textures.add(m.map);
+      if ('roughness' in m) m.roughness = Math.max(0.55, m.roughness ?? 0.78);
+      applyHeightFog(m);
+    }
+    geometries.add(obj.geometry);
+    if (obj.skeleton) skeletons.add(obj.skeleton);
+    if (obj.isSkinnedMesh) {
+      obj.frustumCulled = false;
+      obj.castShadow = false;
+    }
+  });
+  const box = new THREE.Box3().setFromObject(root);
+  const sz = new THREE.Vector3();
+  box.getSize(sz);
+  const scale = sz.y > 0.01 ? targetHeight / sz.y : 1;
+  root.scale.setScalar(scale);
+  box.setFromObject(root);
+  root.position.y -= box.min.y;
+  return { materials, textures, geometries, skeletons };
+}
+
+/**
+ * 服を着せたアニメ調女の子GLB（民家: casual / 行商人: trader）を読み込む。
+ */
+export function loadAnimeGirlVariant(THREE, variant = 'casual') {
+  const cfg = ANIME_GIRL_VARIANTS[variant];
+  if (!cfg || typeof window === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const loader = new GLTFLoader();
+    const url = new URL(cfg.url, import.meta.url).href;
+    loader.load(
+      url,
+      (gltf) => {
+        try {
+          const root = gltf.scene;
+          const { materials, textures, geometries, skeletons } = prepareAnimeRoot(THREE, root, cfg.height);
+          const clip = gltf.animations.find((c) => c.name === cfg.clip) || gltf.animations[0] || null;
+          let mixer = null;
+          if (clip && THREE.AnimationMixer) {
+            mixer = new THREE.AnimationMixer(root);
+            mixer.clipAction(clip).play();
+            mixer.update(0);
+          }
+          resolve({
+            group: root,
+            mixer,
+            dispose: () => {
+              mixer?.stopAllAction?.();
+              mixer?.uncacheRoot?.(root);
+              for (const m of materials) m.dispose?.();
+              for (const t of textures) { t.dispose?.(); t.image?.close?.(); }
+              for (const g of geometries) g.dispose?.();
+              for (const s of skeletons) s.dispose?.();
+            },
+          });
+        } catch {
+          resolve(null);
+        }
+      },
+      undefined,
+      () => resolve(null),
+    );
+  });
+}
+
+function cloneSkinnedHierarchy(THREE, source) {
+  const root = source.clone(true);
+  const map = new Map();
+  const walk = (a, b) => {
+    map.set(a, b);
+    for (let i = 0; i < a.children.length; i++) walk(a.children[i], b.children[i]);
+  };
+  walk(source, root);
+  const skeletons = [];
+  for (const [orig, copy] of map) {
+    if (!orig.isSkinnedMesh) continue;
+    const bones = orig.skeleton.bones.map((b) => map.get(b));
+    const skel = new THREE.Skeleton(bones, orig.skeleton.boneInverses);
+    copy.bind(skel, orig.bindMatrix);
+    copy.frustumCulled = false;
+    copy.castShadow = false;
+    skeletons.push(skel);
+  }
+  return { root, skeletons };
+}
+
+/**
+ * 汚れた服の女山賊・女盗賊（girl_bandit.glb）の共有ライブラリを読み込む。
+ */
+export async function loadBanditGirlLibrary(THREE) {
+  if (typeof window === 'undefined') return null;
+  const cfg = ANIME_GIRL_VARIANTS.bandit;
+  let gltf;
+  try {
+    gltf = await new GLTFLoader().loadAsync(new URL(cfg.url, import.meta.url).href);
+  } catch {
+    return null;
+  }
+  const source = gltf.scene;
+  const { materials, textures, geometries, skeletons: baseSkeletons } = prepareAnimeRoot(THREE, source, cfg.height);
+  const clips = new Map(gltf.animations.map((c) => [c.name, c]));
+  const instances = new Set();
+
+  function create() {
+    const { root, skeletons } = cloneSkinnedHierarchy(THREE, source);
+    // 向きを zombie-tps の敵（正面 = -z）へ合わせる
+    root.rotation.y = Math.PI;
+    const wrap = new THREE.Group();
+    wrap.add(root);
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = new Map();
+    let active = null, selected = null;
+    const actor = {
+      root: wrap,
+      setDistance() {},
+      setHitFlash() {},
+      update(dt, { clip = 'Idle' } = {}) {
+        const next = clips.get(clip) || clips.get('Idle') || gltf.animations[0];
+        if (!next) return;
+        if (selected !== next) {
+          const prev = active;
+          selected = next;
+          active = actions.get(next);
+          if (!active) {
+            active = mixer.clipAction(next);
+            actions.set(next, active);
+          }
+          active.reset().setEffectiveWeight(1).play();
+          if (prev && prev !== active) active.crossFadeFrom(prev, 0.14, false);
+        }
+        mixer.update(Math.max(0, dt || 0));
+      },
+      dispose() {
+        wrap.removeFromParent();
+        mixer.stopAllAction();
+        mixer.uncacheRoot(root);
+        for (const s of skeletons) s.dispose();
+        instances.delete(actor);
+      },
+    };
+    instances.add(actor);
+    actor.update(0, { clip: 'Idle' });
+    return actor;
+  }
+
+  return {
+    create,
+    dispose() {
+      for (const inst of [...instances]) inst.dispose();
+      for (const m of materials) m.dispose?.();
+      for (const t of textures) { t.dispose?.(); t.image?.close?.(); }
+      for (const g of geometries) g.dispose?.();
+      for (const s of baseSkeletons) s.dispose?.();
+    },
+  };
 }
 
 export function createAnimeGirlMesh(THREE) {

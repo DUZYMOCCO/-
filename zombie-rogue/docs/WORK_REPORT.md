@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-02 — 2.2.0 服付きアニメ調女の子3種（民家・行商人・汚い服＆乱暴台詞の女山賊）を追加
+- **やったこと**：
+  - **Blender自動服着せ＆軽量GLB書き出し（`tools/export_anime_girls.py`）**：`YMdp_metres.blend`（155cmユメカ）と `girl_anim.blend`（135cmユメカ＋モーション群）へ `Yumeka_Body` のスキニングを継承した密着衣装（パーカー＋フレアスカート／旅人チュニック＋パンツ／泥・錆・血痕汚れのボロジャケット＋破れパンツ＋赤帯）を装着し、内部肌カリング＋シェイプキー除去＋デシメート＋512pxテクスチャ圧縮で各 1.5〜1.8MB へ軽量化。
+    - `assets/models/girl_casual.glb`（1.56 MB・`Idle`）→ **民家の住人**
+    - `assets/models/girl_trader.glb`（1.80 MB・`Idle`/`Wave`）→ **行商人の家**
+    - `assets/models/girl_bandit.glb`（1.73 MB・`Idle`/`Walk`/`Run`/`Attack`）→ **山賊・盗賊・強盗の女敵（約35%で出現）**
+  - **乱暴な女山賊・女盗賊の専用台詞（`js/chatter.mjs`, `js/combat.mjs`）**：`isFemaleBandit` 個体（女山賊／女盗賊／女強盗）に乱暴な吹き出し台詞14種（巡回・発見・乱戦）を実装。
+  - **本体統合（`js/anime_girl.mjs`, `js/props3d.mjs`, `js/actor_scene.mjs`, `js/index.js`, `sw-assets.js`）**：`loadAnimeGirlVariant` と `loadBanditGirlLibrary`（`SkinnedMesh`安全クローン）を追加し、`v38` / `2.2.0` へ更新。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **249/249 パス**、3体並置レンダリング（`docs/previews/anime_girls_lineup.png`）を目視確認。
+
 ## 2026-12-02 — 2.1.0 セーフハウス要塞化・車めり込み解消・死亡時スキン維持・歩行＆殴りモーション刷新
 - **やったこと**：
   - **女の子と家への車めり込み解消（`js/houses.mjs`）**：`createHousesState` で `map.boxes`（車・ビル・障害物）とのAABBクリアランス判定と玄関前3.2m先の空き向き探索を導入し、家・住人が障害物へ重ならない配置へ修正。

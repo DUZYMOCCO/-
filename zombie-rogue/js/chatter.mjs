@@ -59,6 +59,28 @@ export const CHATTER_LINES = Object.freeze({
     black_steel: ['黒鋼の兜、前がほぼ見えねぇ…誰か手ぇ引いてくれ'],
     dusk_cult: ['黄昏の預言？ 今日の夕飯がカレーってことかな'],
   },
+  female_bandit: {
+    idle: [
+      'チッ、またボロ服が泥まみれだぜ…クソッタレ',
+      'おい、メシも水も足りねぇんだよ！ 誰かカモ通れよ！',
+      'ゾンビのうめき声ウゼェな、黙らせに行くか',
+      'この街の鉄クズ、ぜんぶアタシのもんだからな',
+      'キレイな服？ そんなもん着てるヤツから剥ぎ取りゃいいだろ',
+      'ヒマだな…誰か殴らせろよオイ',
+    ],
+    alert: [
+      'おいオラ！ 持ってる物資ぜんぶ置いてけよ！',
+      'テメェ、いいモン持ってんじゃねぇか！ 奪ってやるよ！',
+      'アタシに逆らうと痛い目見るぜ？ 覚悟しな！',
+      '逃げんじゃねぇよ！ 身ぐるみ剥いでやるからな！',
+      'チッ、邪魔すんじゃねぇ！ ぶっ飛ばすぞコラ！',
+    ],
+    skirmish: [
+      'オラァ！ ゾンビも他クランもまとめてブッ潰してやるよ！',
+      '噛みつくんじゃねぇよキモい！ ボコボコにしてやる！',
+      'テメェらまとめてカタつけてやるぜ！ かかってこい！',
+    ],
+  },
 });
 
 export function createChatterState() {
@@ -66,6 +88,10 @@ export function createChatterState() {
 }
 
 export function pickChatterLine(human, situation = 'idle', rng = Math.random) {
+  if (human?.isFemaleBandit) {
+    const fPool = CHATTER_LINES.female_bandit[situation] || CHATTER_LINES.female_bandit.idle;
+    return fPool[Math.floor(rng() * fPool.length)];
+  }
   const clanKey = human?.clanId || human?.clan;
   const clanPool = clanKey ? CHATTER_LINES.clan[clanKey] : null;
   if (situation === 'idle' && clanPool && clanPool.length > 0 && rng() < 0.22) {

@@ -167,6 +167,10 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       if (obj) {
         obj.id = obj.id ?? `e${state.nextId++}`;
         applyHuman(obj, def.id, clan, rng, charVisuals);
+        if (rng() < 0.35) {
+          obj.isFemaleBandit = true;
+          obj.displayName = def.id === 'thief' ? '女盗賊' : def.id === 'robber' ? '女強盗' : '女山賊';
+        }
         obj.yaw = yaw;
         if (alerted) { obj.alerted = true; obj.aware = 1; }
       }

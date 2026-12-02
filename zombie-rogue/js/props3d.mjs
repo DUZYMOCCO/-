@@ -1,5 +1,5 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
-import { createAnimeGirlMesh, loadFriendlyGirlGlb } from './anime_girl.mjs?v=36';
+import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from './anime_girl.mjs?v=38';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 
@@ -319,14 +319,16 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
         const all = [...bp.head, ...bp.body, ...bp.arms.left, ...bp.arms.right, ...bp.legs.left, ...bp.legs.right];
         const fallback = charVisuals.bakeParts(all, 0, 0, 0);
         npc.add(fallback);
-        actors?.ready?.then(() => {
-          if (!g.parent) return;
-          const actor = actors.createResident(npcLook);
-          if (!actor) return;
-          actor.root.rotation.y = Math.PI;
+        // 民家(casual: 155cmユメカ) / 行商人(trader: 135cmユメカ) へ服付きアニメ調女の子GLBを接続
+        const variant = kind === 'trader' ? 'trader' : 'casual';
+        loadAnimeGirlVariant(THREE, variant).then((res) => {
+          if (!res?.group || !g.parent) {
+            res?.dispose?.();
+            return;
+          }
           fallback.visible = false;
-          npc.add(actor.root);
-          g.userData.residentActor = actor;
+          npc.add(res.group);
+          g.userData.glbGirl = res;
         });
       } else {
         box(npc, 0.45, 0.7, 0.28, 0x56748e, 0, 1.0, 0);

@@ -1,5 +1,6 @@
 import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=37';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=36';
+import { loadBanditGirlLibrary } from './anime_girl.mjs?v=38';
 
 const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
@@ -16,12 +17,18 @@ export function playerClip(stance, armed, combo, moveAmount) {
 
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
 export function installActors(THREE, game, fallback) {
-  let library, player, armor, melee, trail, gunRig;
+  let library, banditGirls, player, armor, melee, trail, gunRig;
   let alive = true;
   const enemies = new Map();
   const oldTrails = Object.values(game.mTrail);
   let meleeId = null;
   const releaseZombie = game.releaseZombie;
+
+  loadBanditGirlLibrary(THREE).then((loaded) => {
+    if (!loaded) return;
+    if (!alive) { loaded.dispose(); return; }
+    banditGirls = loaded;
+  });
 
   function hide(objects) {
     const saved = objects.map((object) => [object, object.visible]);
@@ -132,12 +139,15 @@ export function installActors(THREE, game, fallback) {
         continue;
       }
       const human = enemy.faction === 'human';
+      const femaleBandit = Boolean(human && enemy.isFemaleBandit && banditGirls);
       if (!record) {
         const look = human ? enemy.look : { primaryColor: BADGE_COLORS[enemy.variant] };
-        const actor = library.create({ role: human ? 'human' : 'zombie', look });
+        const actor = femaleBandit
+          ? banditGirls.create()
+          : library.create({ role: human ? 'human' : 'zombie', look });
         if (!actor) continue;
         old.inner.add(actor.root);
-        record = { actor, hidden: null };
+        record = { actor, hidden: null, femaleBandit };
         enemies.set(enemy, record);
       }
       if (!record.hidden) record.hidden = hide([...old.meshes, ...(old.zrCosmetics || []), old.eyes]);
@@ -147,9 +157,11 @@ export function installActors(THREE, game, fallback) {
       actor.setDistance(useFarSkin ? Infinity : distance);
       actor.setHitFlash(enemy.flashOn);
       if (!enemy.alive) continue;
-      const clip = enemy.kind === 'crawler' ? 'Prone'
-        : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
-          : human ? (enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';
+      const clip = record.femaleBandit
+        ? (enemy.state === 'attack' ? 'Attack' : enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle')
+        : enemy.kind === 'crawler' ? 'Prone'
+          : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
+            : human ? (enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';
       actor.update(dt, { clip, moving: enemy.state === 'walk' });
     }
   }
@@ -169,6 +181,7 @@ export function installActors(THREE, game, fallback) {
       alive = false;
       game.releaseZombie = releaseZombie;
       for (const enemy of enemies.keys()) dropEnemy(enemy);
+      banditGirls?.dispose();
       if (!library) return;
       for (const { group } of Object.values(game.weapons)) game.p.holder.add(group);
       melee.dispose();
