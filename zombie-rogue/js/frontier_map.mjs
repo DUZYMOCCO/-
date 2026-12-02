@@ -7,7 +7,7 @@
 // - 目印は「崩れた高架」「給水塔」「無線塔」と、中に入れる廃墟ビル4棟。
 // - 木箱・土嚢・仕切り壁のような視界を塞ぐ小物を置かない。文明の痕跡は廃車・標識・ひびだけ。
 
-import { buildAllRuins } from './ruin_buildings.mjs?v=4';
+import { buildAllRuins } from './ruin_buildings.mjs?v=5';
 
 export const FRONTIER = Object.freeze({
   half: 108,
@@ -23,6 +23,18 @@ export const FRONTIER = Object.freeze({
   roads: Object.freeze([
     Object.freeze({ axis: 'z', at: -7, width: 10 }),
     Object.freeze({ axis: 'x', at: 26, width: 8 }),
+  ]),
+  // 見た目は road_props.glb（CarSedan / CarKeiTruck / CarVan / CarPolice）が描く。ここはコライダーと座標の正本。
+  heroWrecks: Object.freeze([
+    Object.freeze({ kind: 'CarSedan',    x: 16,  z: -20, along: 'x' }),
+    Object.freeze({ kind: 'CarKeiTruck', x: -34, z: 12,  along: 'z' }),
+    Object.freeze({ kind: 'CarVan',      x: 40,  z: 12,  along: 'x' }),
+    Object.freeze({ kind: 'CarPolice',   x: -22, z: -76, along: 'z' }),
+  ]),
+  heroSigns: Object.freeze([
+    Object.freeze({ x: -2.2,  z: -30, yaw: Math.PI * 0.5 + 0.12 }),
+    Object.freeze({ x: -1.6,  z: 50,  yaw: -Math.PI * 0.5 - 0.15 }),
+    Object.freeze({ x: -13.6, z: 74,  yaw: Math.PI * 0.5 + 0.08 }),
   ]),
 });
 
@@ -47,17 +59,18 @@ function overpass(B) {
   deco('concrete', x + 8.8, 7.75, z - 4.3, 8.6, 0.8, 0.35, { tint: 0x8d8b83 });
   deco('road', x - 7.7, 7.72, z, 9.6, 0.06, 8.2);
   deco('road', x + 8.8, 7.72, z, 8.0, 0.06, 8.2);
+  // 折れた桁の断面から突き出る錆びた鉄筋
+  for (const dz of [-3.2, -1.4, 0.5, 2.4]) {
+    deco('metal', x - 2.3, 6.95 + (Math.abs(dz) * 0.08), z + dz, 1.35, 0.08, 0.08, { tint: 0x6e4332 });
+    deco('metal', x + 4.1, 6.90 + (Math.abs(dz) * 0.06), z + dz, 1.25, 0.08, 0.08, { tint: 0x6e4332 });
+  }
   // 落ちた桁と瓦礫（低く、通り道は空ける）
   deco('concrete', x + 1.2, 0, z + 6.2, 8.4, 0.9, 3.2, { tint: 0x8f8d85, rz: 0.09 });
   for (let i = 0; i < 7; i++) {
     const a = i * 2.1;
     deco('concrete', x - 3 + Math.cos(a) * 5.2, 0, z + 1.4 + Math.sin(a) * 3.4, 1.1 + (i % 3) * 0.5, 0.55, 0.9, { tint: 0x87857d });
   }
-  // ツタと若木（通り抜けの邪魔をしない位置）
-  for (const [dx, dz, w] of [[-9.5, -4.4, 2.4], [-2.0, -4.4, 3.2], [6.0, -4.4, 2.0]]) {
-    deco('leaves', x + dx, 5.1, z + dz, w, 2.6, 0.6, { tint: 0x6f9a55 });
-    deco('leaves', x + dx, 7.9, z + dz, w * 0.7, 0.7, 0.9, { tint: 0x83a862 });
-  }
+  // 高架のツタ・低木は scenery.mjs の繊細な垂れツタ＆葉冠カードへ一本化（緑の豆腐ブロックを廃止）
   trunk(B, x + 13.5, z - 5.4, 5.0);
   trunk(B, x - 14.5, z + 5.0, 5.4);
 }
@@ -69,13 +82,25 @@ function waterTower(B) {
   for (const dx of [-2.5, 2.5]) for (const dz of [-2.5, 2.5]) {
     add('metal', x + dx, 0, z + dz, 0.45, 9.4, 0.45, { tint: 0x7d4432 });
   }
+  // 中央の給水太パイプと点検キャットウォーク
+  add('metal', x, 0, z, 0.9, 9.5, 0.9, { tint: 0x556366 });
   for (const y of [3.4, 6.6]) {
     deco('metal', x, y, z - 2.5, 5.4, 0.16, 0.16, { tint: 0x8a5340 });
     deco('metal', x, y, z + 2.5, 5.4, 0.16, 0.16, { tint: 0x8a5340 });
     deco('metal', x - 2.5, y, z, 0.16, 0.16, 5.4, { tint: 0x8a5340 });
     deco('metal', x + 2.5, y, z, 0.16, 0.16, 5.4, { tint: 0x8a5340 });
   }
+  // 脚の斜め筋交い（Xブレース）
+  for (const dz of [-2.5, 2.5]) {
+    deco('metal', x, 5.0, z + dz, 0.12, 5.8, 0.12, { tint: 0x6e4332, rz: 0.62 });
+    deco('metal', x, 5.0, z + dz, 0.12, 5.8, 0.12, { tint: 0x6e4332, rz: -0.62 });
+  }
   add('metal', x, 9.4, z, 7.4, 1.5, 7.4, { tint: 0x425456 });
+  // 外周点検キャットウォーク手すり
+  deco('metal', x, 10.65, z - 4.1, 8.2, 0.12, 0.12, { tint: 0x7d4432 });
+  deco('metal', x, 10.65, z + 4.1, 8.2, 0.12, 0.12, { tint: 0x7d4432 });
+  deco('metal', x - 4.1, 10.65, z, 0.12, 0.12, 8.2, { tint: 0x7d4432 });
+  deco('metal', x + 4.1, 10.65, z, 0.12, 0.12, 8.2, { tint: 0x7d4432 });
   add('metal', x, 10.9, z, 7.0, 4.4, 7.0, { tint: 0xa65236 });
   deco('metal', x, 12.1, z, 7.1, 0.35, 7.1, { tint: 0xd8cfc2 });
   deco('metal', x, 15.6, z, 6.2, 1.1, 6.2, { tint: 0x536e70 });
@@ -103,13 +128,31 @@ function ruins(B) {
 function radioTower(B) {
   const { add, deco } = B;
   const { x, z } = lm('radio');
-  add('concrete', x, 0, z, 3.4, 0.4, 3.4, { tint: 0x8f8d85 });
+  add('concrete', x, 0, z, 3.8, 0.4, 3.8, { tint: 0x8f8d85 });
+  // 足元の通信機器キャビネット（錆びたグレー箱＋換気スリット）
+  add('metal', x + 1.35, 0.4, z - 0.9, 1.0, 1.45, 0.75, { tint: 0x6f7b7a });
+  deco('dark', x + 1.35, 1.25, z - 0.5, 0.72, 0.22, 0.05);
   for (let i = 0; i < 8; i++) {
-    const w = 1.5 - i * 0.15;
-    deco('metal', x, i * 3.0 + 0.4, z, w, 3.0, w, { tint: i % 2 ? 0xa65236 : 0xd8cfc2 });
-    deco('metal', x, i * 3.0 + 2.0, z, w + 1.0, 0.12, 0.12, { tint: 0x7d4432 });
+    const w = 1.5 - i * 0.14;
+    const y = i * 3.0 + 0.4;
+    const tint = i % 2 ? 0xa65236 : 0xd8cfc2;
+    const h = w * 0.5;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      deco('metal', x + sx * h, y, z + sz * h, 0.14, 3.0, 0.14, { tint });
+    }
+    if (i % 2 === 0) {
+      deco('metal', x, y + 1.5, z - h, w, 0.1, 0.1, { tint: 0x7d4432 });
+      deco('metal', x, y + 1.5, z + h, w, 0.1, 0.1, { tint: 0x7d4432 });
+    }
+    deco('metal', x, y + 2.6, z, w + 1.1, 0.1, 0.1, { tint: 0x7d4432 });
   }
-  deco('light', x, 24.8, z, 0.5, 0.5, 0.5, { tint: 0xffb060 });
+  // 保守プラットフォーム＆マイクロ波パラボラアンテナ（中腹2段）
+  deco('metal', x, 12.2, z, 2.3, 0.14, 2.3, { tint: 0x556366 });
+  deco('metal', x + 1.25, 12.9, z, 0.35, 1.15, 1.15, { tint: 0xd8cfc2 });
+  deco('metal', x - 1.15, 18.2, z + 0.2, 0.3, 0.95, 0.95, { tint: 0xd8cfc2 });
+  // 頂上の避雷針＋赤い航空障害灯
+  deco('metal', x, 24.4, z, 0.08, 2.6, 0.08, { tint: 0x425456 });
+  deco('light', x, 26.8, z, 0.42, 0.42, 0.42, { tint: 0xff6b4a });
   B.lamp(x + 3.2, z + 2.6);
   for (let i = 0; i < 4; i++) trunk(B, x - 8 - i * 3.4, z + 6.5 - i * 1.2, 4.6 + (i % 2) * 0.8);
 }
@@ -138,15 +181,13 @@ function roadsAndTraces(B) {
   for (const [x, z, w, d] of [[-16, -14, 3.4, 2.2], [12, 34, 2.8, 1.8], [-30, 58, 3.0, 2.0], [38, -22, 2.4, 1.6], [-52, -8, 3.2, 2.4]]) {
     deco('glass', x, 0.035, z, w, 0.03, d, { tint: 0x8fb3b8 });
   }
-  // 傾いた標識とガードレールの欠片
-  for (const [x, z, rz] of [[-2.2, -30, 0.22], [3.4, 52, -0.3], [-13.6, 74, 0.14]]) {
-    add('metal', x, 0, z, 0.18, 3.0, 0.18, { tint: 0x8b8880 });
-    deco('metal', x, 2.5, z, 1.5, 0.75, 0.12, { tint: 0x7d8c72, rz });
+  // 標識と廃車は見た目を road_props.glb へ一本化し、ここには当たり判定コライダーのみ置く
+  for (const s of FRONTIER.heroSigns) {
+    add('none', s.x, 0, s.z, 0.35, 3.0, 0.35);
   }
-  // 苔と野花に埋もれた廃車
-  for (const [x, z, along, tint] of [[16, -20, 'x', 0x6b7f78], [-34, 12, 'z', 0x8a6a52], [40, 12, 'x', 0x5d6f6a], [-22, -76, 'z', 0x7a5a4a]]) {
-    B.car(x, z, along, tint);
-    deco('leaves', x, 0.5, z, 3.6, 0.5, 1.8, { tint: 0x6f9a55 });
+  for (const w of FRONTIER.heroWrecks) {
+    const alongX = w.along === 'x';
+    add('none', w.x, 0, w.z, alongX ? 4.2 : 1.85, 1.5, alongX ? 1.85 : 4.2);
   }
 }
 

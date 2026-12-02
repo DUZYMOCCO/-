@@ -3,7 +3,7 @@ import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
 import { applyHeightFog } from './render_profile.mjs?v=38';
 import { ATLAS_SIZE, TILE_BORDER, TILE_CONTENT, TILE_PIXELS, SURFACE_TILE as Tile, buildSurfaceAtlas } from './surface_atlas.mjs?v=36';
-import { bakeInteriorAttributes, ruinInteriorRect, ruinLampSources } from './interior_light.mjs?v=1';
+import { bakeInteriorAttributes, ruinLampSources } from './interior_light.mjs?v=1';
 
 const worldSurface = {
   road: [Tile.asphalt, 0x717571, 0.29], asphalt: [Tile.asphalt, 0x717571, 0.29],
@@ -98,9 +98,9 @@ function useAtlas(T, material) {
       .replace('#include <bumpmap_pars_fragment>', bump)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // 屋内：直接光（太陽＋半球）を絞り、灯具の照り返しを拡散光へ足す。
-        reflectedLight.directDiffuse *= mix(1.0, 0.05, zrIndoor);
+        reflectedLight.directDiffuse *= mix(1.0, 0.03, zrIndoor);
         reflectedLight.directSpecular *= mix(1.0, 0.12, zrIndoor);
-        reflectedLight.indirectDiffuse *= mix(1.0, 0.10, zrIndoor);
+        reflectedLight.indirectDiffuse *= mix(1.0, 0.07, zrIndoor);
         reflectedLight.indirectSpecular *= mix(1.0, 0.10, zrIndoor);
         reflectedLight.indirectDiffuse += zrBounce * zrIndoor * diffuseColor.rgb;`);
   };
@@ -291,9 +291,9 @@ function hostAttributes(T, mesh, tile, units, ruins = null) {
 // ── 廃墟の箱を細かく割り、屋内度を頂点に焼く ─────────────────────
 // map の箱は面あたり 2 三角形しかないため、そのままでは屋内度が角から角へ
 // 直線補間されてしまう。廃墟に触れる三角形だけ最長辺 1.35m まで分割する。
-const RUIN_EDGE = 1.35;
-const RUIN_MAX_DEPTH = 8;
-const RUIN_TRI_BUDGET = 60000;
+const RUIN_EDGE = 2.0;
+const RUIN_MAX_DEPTH = 7;
+const RUIN_TRI_BUDGET = 32000;
 
 function triangleTouchesRuin(ruins, a, b, c) {
   const minX = Math.min(a[0], b[0], c[0]), maxX = Math.max(a[0], b[0], c[0]);
@@ -598,15 +598,18 @@ function ruinLightCards(T, ruins) {
       const height = (o.y0 + o.y1) * .5;
       const reach = Math.min(4.2, height / Math.max(.25, Math.abs(sun.y)));
       const floor = floorAt(o.y0);
-      shafts.push({ x: cx + travelX * reach * .55, y: (height + floor) * .5, z: cz + travelZ * reach * .55,
-        width: width * .92, length: Math.hypot(reach, height - floor), yaw: Math.atan2(travelX, travelZ),
-        tilt: Math.atan2(Math.hypot(travelX, travelZ) * reach, Math.max(.2, height - floor)) });
-      pools.push({ x: cx + travelX * reach, y: floor + .04, z: cz + travelZ * reach,
+      const floorY = floor + .06;
+      const topY = Math.max(o.y1 - 0.15, floorY + 1.2);
+      const bottom = { x: cx + travelX * reach, y: floorY, z: cz + travelZ * reach };
+      shafts.push({ x: (o.ax + o.bx) * .5, y: topY, z: (o.az + o.bz) * .5,
+        bottomX: bottom.x, bottomY: bottom.y, bottomZ: bottom.z,
+        width: width * .92 });
+      pools.push({ x: bottom.x, y: floor + .09, z: bottom.z,
         w: width * 1.15, d: width * .78, warm: 0.62, sunlit: true });
     }
     for (const lamp of ruinLampSources(ruin)) {
       const floor = floorAt(lamp.y - .1);
-      pools.push({ x: lamp.x, y: floor + .035, z: lamp.z, w: 2.9, d: 2.9, warm: 0.42, sunlit: false });
+      pools.push({ x: lamp.x, y: floor + .085, z: lamp.z, w: 2.9, d: 2.9, warm: 0.42, sunlit: false });
     }
   }
   if (!shafts.length && !pools.length) return null;
@@ -618,9 +621,9 @@ function ruinLightCards(T, ruins) {
   flat.setAttribute('color', new T.BufferAttribute(new Float32Array(flat.getAttribute('position').count * 3).fill(1), 3));
 
   const shaftMat = new T.MeshBasicMaterial({ map: strip, transparent: true, depthWrite: false,
-    blending: T.AdditiveBlending, side: T.DoubleSide, vertexColors: true, opacity: .5 });
+    blending: T.AdditiveBlending, side: T.DoubleSide, vertexColors: true, opacity: .8, forceSinglePass: true });
   const poolMat = new T.MeshBasicMaterial({ map: disc, transparent: true, depthWrite: false,
-    blending: T.AdditiveBlending, side: T.DoubleSide, vertexColors: true, opacity: .85 });
+    blending: T.AdditiveBlending, side: T.DoubleSide, vertexColors: true, opacity: .85, forceSinglePass: true });
   const shaftMesh = new T.InstancedMesh(plane, shaftMat, Math.max(1, shafts.length));
   const poolMesh = new T.InstancedMesh(flat, poolMat, Math.max(1, pools.length));
   for (const mesh of [shaftMesh, poolMesh]) {
@@ -631,18 +634,20 @@ function ruinLightCards(T, ruins) {
   shaftMesh.name = 'Ruin sun shafts';
   poolMesh.name = 'Ruin light pools';
 
-  const dummy = new T.Object3D();
+  const dummy = new T.Object3D(), upAxis = new T.Vector3(0, 1, 0), beamDir = new T.Vector3();
   shafts.forEach((s, i) => {
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.rotation.set(0, s.yaw, 0);
-    dummy.rotateX(-Math.PI * .5 + s.tilt * .35);
-    dummy.scale.set(s.width, s.length, 1);
+    beamDir.set(s.bottomX - s.x, s.bottomY - s.y, s.bottomZ - s.z);
+    const length = beamDir.length();
+    beamDir.normalize();
+    dummy.position.set((s.x + s.bottomX) * .5, (s.y + s.bottomY) * .5, (s.z + s.bottomZ) * .5);
+    dummy.quaternion.setFromUnitVectors(upAxis, beamDir);
+    dummy.scale.set(s.width, length, 1);
     dummy.updateMatrix();
     shaftMesh.setMatrixAt(i, dummy.matrix);
   });
   pools.forEach((p, i) => {
+    dummy.quaternion.identity();
     dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(0, 0, 0);
     dummy.scale.set(p.w, 1, p.d);
     dummy.updateMatrix();
     poolMesh.setMatrixAt(i, dummy.matrix);
@@ -673,7 +678,7 @@ function ruinLightCards(T, ruins) {
     }
     shaftMesh.instanceColor.needsUpdate = true;
     poolMesh.instanceColor.needsUpdate = true;
-    shaftMat.opacity = .5 * (0.15 + 0.85 * day);
+    shaftMat.opacity = .8 * (0.15 + 0.85 * day);
   }
   applyDay(1);
   return {
@@ -751,7 +756,7 @@ function wreckFinish(parts, contacts, map) {
   }
 }
 
-function streetDressing(map) {
+function streetDressing(map, { skipWrecks = false } = {}) {
   const parts = [], contacts = [];
   const add = (x, y, z, w, h, d, color, surface, tag = '') => parts.push({ shape: 'box', x, y, z, w, h, d, color, surface, tag });
   for (const b of map.boxes) {
@@ -809,7 +814,7 @@ function streetDressing(map) {
     }
     contacts.push({ x: l.x, z: l.z, w: 0.53, d: 0.38, dark: 0.25, y: 0.127 });
   }
-  wreckFinish(parts, contacts, map);
+  if (!skipWrecks) wreckFinish(parts, contacts, map);
   return { parts, contacts };
 }
 
@@ -871,14 +876,21 @@ export function createEnvironmentSurfaces(T) {
       const [tile, color, units, metalness = 0] = config;
       if (!worldMaterials.has(key)) worldMaterials.set(key, makeMaterial({ color, metalness, bumpScale: key === 'glass' ? 0.025 : 0.18 }));
       mesh.material = worldMaterials.get(key);
-      const restoreAttributes = hostAttributes(T, mesh, tile, units, ruins);
+      const restoreAttributes = hostAttributes(T, mesh, tile, units);
+      // 廃墟に触れる三角形だけ細分化し、屋内度・照り返しを焼いたジオメトリへ差し替える。
+      const grown = ruins.length ? subdivideRuinGeometry(T, mesh.geometry, ruins) : null;
+      if (grown) {
+        const originalGeometry = mesh.geometry;
+        mesh.geometry = grown;
+        restores.push(() => { mesh.geometry = originalGeometry; grown.dispose(); });
+      }
       const restoreProps = map ? fitHostProps(T, mesh, map, key) : null;
       if (restoreProps) restores.push(restoreProps);
       restores.push(() => { mesh.material = original; restoreAttributes(); });
     }
     const scene = world.meshes[0]?.parent;
     if (scene && map?.id === 'city') {
-      const { parts, contacts } = streetDressing(map);
+      const { parts, contacts } = streetDressing(map, { skipWrecks: Boolean(options.useRoadPropsGlb) });
       const extras = bakedMeshes(T, parts, null, masonry);
       const shadows = contactDecals(T, contacts);
       for (const mesh of extras) mesh.name = 'Weathered curbs and ruin façades';

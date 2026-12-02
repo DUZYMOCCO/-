@@ -1,7 +1,7 @@
 import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=41';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=2';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
-import { loadBanditGirlLibrary } from './anime_girl.mjs?v=40';
+import { loadBanditGirlLibrary } from './anime_girl.mjs?v=41';
 import { indoorFactor } from './interior_light.mjs?v=1';
 
 const BADGE_COLORS = {
@@ -45,7 +45,7 @@ export function installActors(THREE, game, fallback, options = {}) {
   // 屋内の人物：共有マテリアルは複製せず、onBeforeCompile のユニフォームだけを
   // onBeforeRender で差し替える（プログラム数・ドロー数は増えない）。
   function indoorMaterial(material) {
-    if (!material || !material.isMeshStandardMaterial || patched.has(material)) return;
+    if (!material || !(material.isMeshStandardMaterial || material.isMeshLambertMaterial) || patched.has(material)) return;
     patched.add(material);
     const uniform = { value: 0 };
     const compile = material.onBeforeCompile;

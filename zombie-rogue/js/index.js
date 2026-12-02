@@ -7,7 +7,7 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=44';
+import {attachScenery} from './scenery.mjs?v=45';
 import {createField,stepField,act,distance} from './field.mjs?v=39';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=41';
 import {baseCost} from './base.mjs';
@@ -35,11 +35,12 @@ import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=19';
 import {installRenderProfile} from './render_profile.mjs?v=38';
-import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=40';
-import {installActors} from './actor_scene.mjs?v=45';
-import {buildAllRuins} from './ruin_buildings.mjs?v=4';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
+import {installActors} from './actor_scene.mjs?v=46';
+import {buildAllRuins} from './ruin_buildings.mjs?v=5';
+import {attachRoadProps} from './road_props.mjs?v=2';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=46';
+import {buildFrontierMap} from './frontier_map.mjs?v=47';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
 registerMap('frontier', buildFrontierMap);
 
@@ -166,11 +167,12 @@ function createApp(){return Object.assign(Object.create(original),{
    this.charVisuals=createCharVisuals(THREE);
    this.renderProfile=installRenderProfile(THREE,this.game);
    this.surfaces=createEnvironmentSurfaces(THREE);
-   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:this.ruins});
+   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:this.ruins,useRoadPropsGlb:true});
    this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:this.ruins});
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces});
+   this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
    this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
@@ -447,30 +449,23 @@ function createApp(){return Object.assign(Object.create(original),{
  book(){
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const tab=this.bookTab||'weapons';
-  const tabBtn=(t,ic,titleTxt)=>`<button data-field="tab:${t}" title="${titleTxt}" class="${tab===t?'sel':''}">${iconSvg(ic,18)}</button>`;
-  const tabs=`<div class="zr-tabs">${tabBtn('weapons','katana','武器')}${tabBtn('armor','body','防具')}${tabBtn('build','workbench','建築')}${tabBtn('refine','gunpowder','精製・矢')}${tabBtn('gear','shelter','拠点・道具')}${tabBtn('traps','mine','罠')}${tabBtn('vehicles','bike','乗物')}${tabBtn('growth','growth','成長')}</div>`;
+  const tabBtn=(t,ic,titleTxt)=>`<button data-field="tab:${t}" title="${titleTxt}" class="${tab===t?'sel':''}">${iconSvg(ic,16)}<span>${titleTxt}</span></button>`;
+  const tabs=`<div class="zr-tabs">${tabBtn('weapons','katana','武器')}${tabBtn('armor','body','防具')}${tabBtn('build','workbench','建築')}${tabBtn('refine','gunpowder','精製')}${tabBtn('gear','shelter','拠点')}${tabBtn('traps','mine','罠')}${tabBtn('vehicles','bike','乗物')}${tabBtn('growth','growth','成長')}</div>`;
   const invKeys=['scrap','cloth','meds','parts','fuel','gunpowder','steel','spring','explosive'];
   const inv=`<div class="zr-inv">${invKeys.map(k=>`<span class="zr-inv-chip" title="${k}">${iconSvg(k,15)}<b>${s[k]||0}</b></span>`).join('')}</div>`;
 
   const renderMc=(items,statChips='')=>{
-   const sel=items.find(x=>x.id===this.selectedCraft)||items.find(x=>x.can&&!x.eq)||items[0];
-   if(sel)this.selectedCraft=sel.id;
-   const slots=items.map(it=>{
-    const cls=['zr-slot',it.eq?'eq':it.can?'can':'dim',sel&&sel.id===it.id?'pick':''].filter(Boolean).join(' ');
+   const rows=items.map(it=>{
+    const cls=['zr-row-card',it.eq?'eq':it.can?'can':'dim'].filter(Boolean).join(' ');
     const badge=it.badge?`<i>${it.badge}</i>`:'';
-    return `<button data-field="pick:${it.id}" title="${it.name}" class="${cls}">${badge}${iconSvg(it.icon||it.id,34)}</button>`;
-   }).join('');
-   let detail='<div class="zr-mc-detail"></div>';
-   if(sel){
-    const costs=Object.entries(sel.cost||{}).filter(([,v])=>v>0).map(([k,v])=>{
+    const costs=Object.entries(it.cost||{}).filter(([,v])=>v>0).map(([k,v])=>{
      const have=s[k]||0, ok=have>=v;
-     return `<span class="zr-cost-chip ${ok?'ok':'ng'}">${iconSvg(k,14)}${have}/${v}</span>`;
+     return `<span class="zr-cost-chip ${ok?'ok':'ng'}">${iconSvg(k,13)}${have}/${v}</span>`;
     }).join('');
-    const infoBtn=sel.desc?`<button data-field="toggle_detail" class="zr-info-btn ${this.showDetail?'on':''}" title="詳細">?</button>`:'';
-    const descHtml=this.showDetail&&sel.desc?`<p class="zr-mc-desc">${sel.desc}</p>`:'';
-    detail=`<div class="zr-mc-detail"><div class="zr-mc-head"><div class="zr-mc-icon">${iconSvg(sel.icon||sel.id,40)}</div><b>${sel.name}</b>${infoBtn}</div>${descHtml}${costs?`<div class="zr-cost-row">${costs}</div>`:''}${btn(sel.id,sel.btnLabel||'作成',!sel.can,'zr-craft-btn')}</div>`;
-   }
-   return `${statChips?`<div class="zr-inv">${statChips}</div>`:''}<div class="zr-mc-wrap"><div class="zr-mc-grid">${slots}</div>${detail}</div>`;
+    const descHtml=it.desc?`<div class="zr-row-desc">${it.desc}</div>`:'';
+    return `<div class="${cls}"><div class="zr-row-ico">${badge}${iconSvg(it.icon||it.id,32)}</div><div class="zr-row-body"><div class="zr-row-name">${it.name}</div>${descHtml}${costs?`<div class="zr-cost-row">${costs}</div>`:''}</div><div class="zr-row-act">${btn(it.id,it.btnLabel||'作成',!it.can,'zr-craft-btn')}</div></div>`;
+   }).join('');
+   return `${statChips?`<div class="zr-inv">${statChips}</div>`:''}<div class="zr-mc-list">${rows}</div>`;
   };
 
   let body='';
@@ -599,10 +594,12 @@ function createApp(){return Object.assign(Object.create(original),{
    });
    body=renderMc(items);
   }else if(tab==='trade'){
-   const items=TRADE_OFFERS.map(o=>({
-    id:`trade:${o.id}`,icon:o.icon,name:o.name,badge:'',desc:'行商人との物々交換',cost:o.give,can:canTrade(s,o.id),eq:false,btnLabel:'交換'
-   }));
-   body=renderMc(items,`<span class="zr-inv-chip">${iconSvg('shelter',14)}行商人</span>`);
+   const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
+   const items=TRADE_OFFERS.map(o=>{
+    const giveTxt=Object.entries(o.give).map(([k,v])=>`${matNames[k]||k}×${v}`).join(' + ');
+    return {id:`trade:${o.id}`,icon:o.icon,name:o.name,badge:'',desc:`${giveTxt} と交換`,cost:o.give,can:canTrade(s,o.id),eq:false,btnLabel:'交換'};
+   });
+   body=renderMc(items,`<span class="zr-inv-chip">${iconSvg('shelter',14)}行商人の売店</span>`);
   }else if(tab==='vehicles'){
    const items=Object.values(VEHICLE_DEFS).map(v=>{
     const techOk=canCraftVehicle(a,v.id), req=VEHICLE_TECH_REQ[v.id];
@@ -1024,9 +1021,9 @@ function createApp(){return Object.assign(Object.create(original),{
   window.removeEventListener('keydown',this.onKey);
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
-  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
+  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
   original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=34',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=35',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

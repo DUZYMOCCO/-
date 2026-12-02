@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { collideCircle, groundHeight } from '../../zombie-tps/js/rules.js';
 import { RUIN_KINDS, RUIN_SITES, buildRuin, buildAllRuins } from '../js/ruin_buildings.mjs';
 import { FRONTIER } from '../js/frontier_map.mjs';
 
@@ -65,6 +66,32 @@ test('stairs climb to the next floor with <=0.3m steps', () => {
     const tops = [...new Set(steps.map((b) => +b.maxY.toFixed(3)))].sort((a, b) => a - b);
     for (let i = 1; i < tops.length; i++) assert.ok(tops[i] - tops[i - 1] <= 0.31, `${kind} rise ${tops[i] - tops[i - 1]}`);
     assert.ok(tops[tops.length - 1] >= 2.4, `${kind} reaches an upper floor`);
+  }
+});
+
+test('every staircase has an unblocked approach and can be walked up smoothly', () => {
+  const routes = [
+    { kind: 'office', x: -5.5, zStart: -4.2, zEnd: 4.3, yStart: 0, minTop: 3.5 },
+    { kind: 'office', x: 2.5, zStart: -4.2, zEnd: 4.3, yStart: 3.75, minTop: 7.2 },
+    { kind: 'store', x: 6.85, zStart: -5.0, zEnd: 3.6, yStart: 0, minTop: 3.6 },
+    { kind: 'apartment', x: 4.4, zStart: -4.0, zEnd: 4.1, yStart: 0, minTop: 3.4 },
+    { kind: 'warehouse', x: 6.4, zStart: 4.2, zEnd: -2.4, yStart: 0, minTop: 2.5 },
+  ];
+  const rPlayer = 0.4;
+  for (const r of routes) {
+    const ruin = buildRuin(r.kind, { x: 0, z: 0 });
+    const col = ruin.boxes.filter((b) => b.collide);
+    let x = r.x, z = r.zStart, y = r.yStart;
+    const dir = Math.sign(r.zEnd - r.zStart);
+    for (let i = 0; i < 60; i++) {
+      const nextZ = z + dir * 0.2;
+      const c = collideCircle(x, nextZ, rPlayer, y, col, 0.3);
+      x = c.x;
+      z = c.z;
+      y = Math.max(r.yStart, groundHeight(x, z, rPlayer, y, col, 0.3));
+      if ((dir > 0 && z >= r.zEnd) || (dir < 0 && z <= r.zEnd)) break;
+    }
+    assert.ok(y >= r.minTop, `${r.kind} stair only reached y=${y.toFixed(2)} at z=${z.toFixed(2)} (expected >=${r.minTop})`);
   }
 });
 

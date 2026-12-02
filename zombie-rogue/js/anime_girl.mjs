@@ -237,7 +237,12 @@ export async function loadBanditGirlLibrary(THREE) {
     // 骨の局所回転を毎フレーム与える（girl_pose.mjs）。
     const bones = {};
     root.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-    const hipsBaseY = bones.Hips ? bones.Hips.position.y : 0;
+    const hipsBase = bones.Hips ? bones.Hips.position.clone() : null;
+    // 腰の沈み（hipsY）は「世界で下向き」の軸へ足す。このリグは Hips の親が
+    // -90°X 回転しているため、ローカル +Y は世界の奥行き。軸を取り違えると
+    // 倒れた体が横へずれるだけで浮いたままになる。
+    const hipsDrop = new THREE.Vector3(0, -1, 0);
+    let hipsDropReady = false;
     // バインド姿勢の回転はゼロではない（リグの軸変換）。差分として掛ける。
     const baseQ = {};
     for (const [name, bone] of Object.entries(bones)) baseQ[name] = bone.quaternion.clone();
@@ -275,7 +280,16 @@ export async function loadBanditGirlLibrary(THREE) {
           euler.set(rot.x, rot.y, rot.z, rot.order || 'XYZ');
           bone.quaternion.copy(baseQ[name]).multiply(deltaQ.setFromEuler(euler));
         }
-        if (bones.Hips) bones.Hips.position.y = hipsBaseY + pose.hipsY;
+        if (bones.Hips && hipsBase) {
+          if (!hipsDropReady && bones.Hips.parent) {
+            const inverseParent = new THREE.Quaternion();
+            bones.Hips.parent.updateWorldMatrix(true, false);
+            bones.Hips.parent.getWorldQuaternion(inverseParent).invert();
+            hipsDrop.set(0, -1, 0).applyQuaternion(inverseParent).normalize();
+            hipsDropReady = true;
+          }
+          bones.Hips.position.copy(hipsBase).addScaledVector(hipsDrop, -pose.hipsY);
+        }
       },
       dispose() {
         wrap.removeFromParent();

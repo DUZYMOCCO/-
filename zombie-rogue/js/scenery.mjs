@@ -372,6 +372,20 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
   }
   if (half > 60) {
     emit(scatterFrontierMeadows(floraRng, half, reserved, 160));
+    // 崩れた高架橋（frontier ランドマーク）の縁に繊細な垂れツタと立体低木を追加（追加ドロー 0）
+    emit(vineCurtain(floraRng, { x0: -46.2, z0: -44.65, x1: -36.8, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.4, density: 1.5 }));
+    emit(vineCurtain(floraRng, { x0: -29.2, z0: -44.65, x1: -21.2, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.1, density: 1.4 }));
+    emit(vineCurtain(floraRng, { x0: -46.2, z0: -35.35, x1: -37.2, z1: -35.35, nx: 0, nz: 1, top: 7.75, maxLen: 2.9, density: 1.3 }));
+    for (const sx of [-44.5, -39.0, -27.0, -22.5]) emit(shrub(floraRng, sx, 7.8, -44.0, 0.72));
+    // 廃墟4棟の上縁からも繊細な垂れツタを垂らす（追加ドロー 0、予約矩形の外壁面）
+    for (const [x0, x1, z, top] of [
+      [37.6, 42.5, 45.65, 8.2], [45.5, 50.4, 45.65, 8.2],
+      [0.6, 4.8, 60.65, 5.2],   [7.2, 11.4, 60.65, 5.2],
+      [60.0, 64.8, 4.0, 7.1],   [67.2, 72.0, 4.0, 7.1],
+      [-79.2, -74.5, 0.15, 6.9], [-69.5, -64.8, 0.15, 6.9],
+    ]) {
+      emit(vineCurtain(floraRng, { x0, z0: z, x1, z1: z, nx: 0, nz: 1, top, maxLen: 2.8, density: 1.35 }));
+    }
   }
 
   // Sagging festival remnants between original lamp posts (above head height).
