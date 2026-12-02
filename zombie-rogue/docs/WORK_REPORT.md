@@ -1,5 +1,16 @@
 # 作業報告
 
+## 2026-12-02 — 2.17.0 移動速度・スニーク速度の成長要素（脚力 `athletics`）を追加
+- **やったこと**（実装委託：DeepSeek 4.1 Flash / CommandCode 枠、レビュー・統合：親）：
+  - **脚力（`athletics`）＆移動・隠密速度成長（`js/growth.mjs`, `js/index.js`, `tests/growth.test.mjs`）**：
+    - `STAT_DEFS` に第4の能力 `athletics`（脚力）を追加。歩く・走るほど育ち、通常移動速度が徐々に上昇（`MAX_MOVE_SPEED_MUL = 1.55` で上限キャップ）。
+    - スニーク（しゃがみ・伏せ）移動で `stealth`（隠密）と `athletics` の両方が育ち、スニーク移動速度も上昇（`MAX_SNEAK_SPEED_MUL = 1.65` で上限キャップ）。
+    - 徒歩移動距離を 2m 単位で積算して `awardMoveGrowth` を付与、レベルアップ時は通知表示。料理・コンボ等と重なっても物理が壊れない最終速度安全上限（`×1.85`）と、バッグ → ステータス画面での現在速度倍率表示を追加。
+    - `makeNode()` の NaN 安全化と旧セーブデータ後方互換（`athletics` 欠落時の Lv.1 補完）も整備。
+  - `growth.mjs?v=13` を全 import 元で統一し、`sw-assets.js` を `v60` / `2.17.0` へ更新。
+- **なぜ**：第23弾。ユーザー要望「成長要素に移動速度。走ったり移動したりするとだんだん早くなる。スニークでも早く動けるようになる。ある程度の限界はある」への対応。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **386/386 パス**（新規 5件）。
+
 ## 2026-12-02 — 2.16.0 640m 拡張可能オープンワールド（5バイオーム＆O(1)ローカルナビ）＋乗り物用の繋がったハイウェイ網
 - **やったこと**（第21弾：DeepSeek 4.1 Flash / CommandCode 枠、第22弾：Sol 6.2 / Codex 枠、レビュー・統合：親）：
   - **無制限拡大対応オープンワールド基盤＆5バイオーム（`js/world_biomes.mjs`, `js/open_world_nav.mjs`, `js/frontier_map.mjs`, `js/scenery.mjs`, `js/render_profile.mjs`, `js/zone_spawn.mjs`, `js/index.js`, `tests/open_world.test.mjs`）**：

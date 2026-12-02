@@ -4,10 +4,15 @@
 
 export const MAX_LEVEL = 100;
 
+// 移動速度の上限（脚力の成長でどこまで速くなるか）
+export const MAX_MOVE_SPEED_MUL = 1.55; // 通常移動の上限：+55%
+export const MAX_SNEAK_SPEED_MUL = 1.65; // スニーク移動の上限：+65%
+
 export const STAT_DEFS = Object.freeze({
   str: { id: 'str', name: '筋力', desc: '殴るほど上昇（近接威力・吹き飛ばしUP）' },
   tough: { id: 'tough', name: '頑丈さ', desc: '殴られるほど上昇（防御・最大HP UP）' },
   stealth: { id: 'stealth', name: '隠密', desc: 'スニーク・暗殺で上昇（見つかりにくさUP）' },
+  athletics: { id: 'athletics', name: '脚力', desc: '歩く・走るほど上昇（移動速度＆スニーク速度UP）' },
 });
 
 export const MASTERY_DEFS = Object.freeze({
@@ -53,7 +58,8 @@ export function weaponMasteryKey(weaponId, isMelee = false) {
 }
 
 function makeNode(raw) {
-  const lv = Math.max(1, Math.min(MAX_LEVEL, Math.floor(raw?.lv ?? 1)));
+  const rawLv = Math.floor(Number(raw?.lv ?? 1));
+  const lv = Number.isFinite(rawLv) ? Math.max(1, Math.min(MAX_LEVEL, rawLv)) : 1;
   const xp = lv >= MAX_LEVEL ? 0 : Math.max(0, Number(raw?.xp ?? 0) || 0);
   return { lv, xp };
 }
@@ -113,6 +119,7 @@ export function growthBonuses(state, masteryKey = null) {
   const strLv = state?.stats?.str?.lv ?? 1;
   const toughLv = state?.stats?.tough?.lv ?? 1;
   const stealthLv = state?.stats?.stealth?.lv ?? 1;
+  const athLv = state?.stats?.athletics?.lv ?? 1;
   const mLv = masteryKey ? (state?.masteries?.[masteryKey]?.lv ?? 1) : 1;
 
   return {
@@ -121,5 +128,28 @@ export function growthBonuses(state, masteryKey = null) {
     meleeDmgMul: 1 + (strLv - 1) * 0.015,                // Lv.100 で近接 2.49倍
     weaponDmgMul: 1 + (mLv - 1) * 0.014,                 // Lv.100 で熟練武器 2.39倍
     stealthVisionMul: Math.max(0.55, 1 - (stealthLv - 1) * 0.0045), // 隠密が育つとさらに見つかりにくい
+    moveSpeedMul: Math.min(MAX_MOVE_SPEED_MUL, 1 + (athLv - 1) * 0.0056), // Lv.1 で 1.0、Lv.100 で 1.55
+    sneakSpeedMul: Math.min(MAX_SNEAK_SPEED_MUL, 1 + (athLv - 1) * 0.003 + (stealthLv - 1) * 0.0036), // 脚力＆隠密カンストで 1.65
   };
+}
+
+/**
+ * 実移動距離から脚力（athletics）と隠密（stealth）の経験値を付与する純粋関数
+ * 1フレームの移動距離が極端に小さい（停止中）・大きい（テレポート・乗物）場合は無視する
+ * @param {object} state createGrowthState() の戻り値
+ * @param {number} distMeters 直近に歩いた距離(m)
+ * @param {boolean} sneaking スニーク移動かどうか
+ */
+export function awardMoveGrowth(state, distMeters, sneaking = false) {
+  const none = { leveledUp: false, oldLv: 1, newLv: 1, label: '' };
+  const d = Number(distMeters);
+  if (!Number.isFinite(d) || d <= 0 || d >= 5) {
+    return { athRes: none, stealthRes: none, leveled: [] };
+  }
+  const athRes = gainXp(state, 'stats', 'athletics', sneaking ? d * 0.9 : d * 1.6);
+  const stealthRes = sneaking ? gainXp(state, 'stats', 'stealth', d * 2.4) : none;
+  const leveled = [];
+  if (athRes.leveledUp) leveled.push(athRes.label);
+  if (stealthRes.leveledUp) leveled.push(stealthRes.label);
+  return { athRes, stealthRes, leveled };
 }

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_LEVEL,
+  MAX_MOVE_SPEED_MUL,
+  MAX_SNEAK_SPEED_MUL,
   STAT_IDS,
   MASTERY_IDS,
   xpNeeded,
@@ -12,6 +14,7 @@ import {
   levelProgress,
   gainXp,
   growthBonuses,
+  awardMoveGrowth,
 } from '../js/growth.mjs';
 
 test('growth starts at Lv.1 across all stats and weapon masteries and scales smoothly over ~5 hours', () => {
@@ -64,4 +67,86 @@ test('weaponMasteryKey maps all weapon categories and serialization round-trips 
   gainXp(g, 'masteries', 'archery', 100);
   const copy = createGrowthState(serializeGrowth(g));
   assert.deepEqual(copy.masteries.archery, g.masteries.archery);
+});
+
+test('athletics starts at Lv.1 with neutral move/sneak multipliers', () => {
+  const g = createGrowthState();
+  assert.deepEqual(g.stats.athletics, { lv: 1, xp: 0 });
+  const gb = growthBonuses(g);
+  assert.equal(gb.moveSpeedMul, 1);
+  assert.equal(gb.sneakSpeedMul, 1);
+});
+
+test('walking raises athletics and move speed, capped at MAX_MOVE_SPEED_MUL', () => {
+  const g = createGrowthState();
+  // 2m ずつ歩き続けて、カンストするまで繰り返す
+  const mid = createGrowthState();
+  awardMoveGrowth(mid, 2, false);
+  const b1 = growthBonuses(mid);
+  for (let i = 0; i < 400; i++) awardMoveGrowth(mid, 2, false);
+  const b2 = growthBonuses(mid);
+  assert.ok(mid.stats.athletics.lv > 1);
+  assert.ok(b2.moveSpeedMul > b1.moveSpeedMul, 'walking must raise move speed');
+  assert.ok(b2.moveSpeedMul <= MAX_MOVE_SPEED_MUL);
+
+  let guard = 0;
+  while (g.stats.athletics.lv < MAX_LEVEL && guard++ < 300000) awardMoveGrowth(g, 2, false);
+  assert.equal(g.stats.athletics.lv, MAX_LEVEL);
+  const gb = growthBonuses(g);
+  assert.equal(MAX_MOVE_SPEED_MUL, 1.55);
+  assert.equal(gb.moveSpeedMul, MAX_MOVE_SPEED_MUL);
+  assert.ok(gb.moveSpeedMul <= MAX_MOVE_SPEED_MUL);
+});
+
+test('sneaking raises both stealth and athletics, and sneak speed caps at MAX_SNEAK_SPEED_MUL', () => {
+  // 給与量：スニークは stealth に多め、athletics には控えめ
+  const one = createGrowthState();
+  const res = awardMoveGrowth(one, 4, true);
+  assert.ok(one.stats.stealth.xp > one.stats.athletics.xp);
+  assert.ok(Array.isArray(res.leveled));
+  assert.equal(res.stealthRes.oldLv, 1);
+
+  const g = createGrowthState();
+  const sneak1 = growthBonuses(g).sneakSpeedMul;
+  let guard = 0;
+  while ((g.stats.athletics.lv < MAX_LEVEL || g.stats.stealth.lv < MAX_LEVEL) && guard++ < 400000) {
+    awardMoveGrowth(g, 2, true);
+  }
+  assert.equal(g.stats.athletics.lv, MAX_LEVEL);
+  assert.equal(g.stats.stealth.lv, MAX_LEVEL);
+  const gb = growthBonuses(g);
+  assert.ok(gb.sneakSpeedMul > sneak1);
+  assert.equal(MAX_SNEAK_SPEED_MUL, 1.65);
+  assert.equal(gb.sneakSpeedMul, MAX_SNEAK_SPEED_MUL);
+  assert.ok(gb.sneakSpeedMul <= MAX_SNEAK_SPEED_MUL);
+});
+
+test('awardMoveGrowth ignores invalid distances and reports level-up labels', () => {
+  const g = createGrowthState();
+  for (const bad of [0, -1, 5, 12, NaN, Infinity, 'x', null, undefined]) {
+    const res = awardMoveGrowth(g, bad, false);
+    assert.deepEqual(res.leveled, []);
+    assert.equal(g.stats.athletics.lv, 1);
+    assert.equal(g.stats.athletics.xp, 0);
+  }
+  // 歩き続けるとレベルアップし、脚力の label が leveled に載る
+  let res = null;
+  for (let i = 0; i < 100 && !res?.athRes.leveledUp; i++) res = awardMoveGrowth(g, 2, false);
+  assert.equal(res.athRes.leveledUp, true);
+  assert.ok(res.leveled.some(l => /脚力 Lv\./.test(l)), `labels: ${JSON.stringify(res.leveled)}`);
+  assert.ok(g.stats.athletics.lv >= 2);
+});
+
+test('old save data without athletics is safely filled in at Lv.1', () => {
+  const legacy = { stats: { str: { lv: 12, xp: 3 }, tough: { lv: 7, xp: 0 }, stealth: { lv: 4, xp: 9 } }, masteries: {} };
+  const g = createGrowthState(legacy);
+  assert.deepEqual(g.stats.athletics, { lv: 1, xp: 0 });
+  assert.equal(g.stats.str.lv, 12);
+  assert.equal(g.stats.str.xp, 3);
+  assert.equal(g.stats.stealth.lv, 4);
+  assert.equal(growthBonuses(g).moveSpeedMul, 1);
+
+  // athletics が壊れた値でも Lv.1 に補正される
+  const broken = createGrowthState({ stats: { athletics: { lv: 'abc', xp: -5 } } });
+  assert.deepEqual(broken.stats.athletics, { lv: 1, xp: 0 });
 });

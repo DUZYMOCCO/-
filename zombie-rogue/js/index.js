@@ -8,8 +8,8 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=47';
-import {createField,stepField,act,distance} from './field.mjs?v=40';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=59';
+import {createField,stepField,act,distance} from './field.mjs?v=60';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=60';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -23,7 +23,7 @@ import {triggerMeleeSwing,stepMeleeCombo} from './melee_combos.mjs?v=33';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
 import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
-import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,serializeGrowth,createGrowthState} from './growth.mjs?v=12';
+import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,serializeGrowth,createGrowthState,awardMoveGrowth} from './growth.mjs?v=13';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
@@ -59,6 +59,8 @@ class FieldSfx extends Sfx {
 }
 const title='ゾンビストライク：境界街';
 const GROWTH_KEY='zombie_rogue_growth_v1';
+const MOVE_GROWTH_KEYS=['normal','sneak'];
+const MOVE_XP_CHUNK=2;
 const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`class="${cls}"`:''} ${disabled?'disabled':''}>${text}</button>`;
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
@@ -457,6 +459,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
+  this._movePrev=null;this._moveDistAcc={normal:0,sneak:0};
   this.lastBiome=null;
   this.input.reset();this.game.startGame();
   // 原作の自動配置ロボ・仲間・パワードスーツ・戦車・古いドロップ箱を完全撤去
@@ -700,7 +703,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const row=(name,node)=>`<p><b>${name}</b> Lv.${node.lv} (${rankOf(node.lv)}) ${Math.floor(levelProgress(node)*100)}%</p>`;
    const stHtml=Object.values(STAT_DEFS).map(d=>row(d.name,gr.stats[d.id])).join('');
    const maHtml=Object.values(MASTERY_DEFS).map(d=>row(d.name,gr.masteries[d.id])).join('');
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3><h3>移動 ×${gb.moveSpeedMul.toFixed(2)} ／ 隠密速度 ×${gb.sneakSpeedMul.toFixed(2)}</h3>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
   }
   this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub','工房')}</div></div>`;
  },
@@ -822,7 +825,11 @@ function createApp(){return Object.assign(Object.create(original),{
      inp.fire=false;
      inp.aim=false;
     }
-    const moveMul=aTot.speedMul*(f.mealSpeedMul||1)*(f.hungerSpeedMul||1)*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
+    const gb=growthBonuses(f.growth);
+    const baseMul=f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul;
+    const speedGrowthMul=f.sneaking?gb.sneakSpeedMul:gb.moveSpeedMul;
+    // 料理・コンボ・防具・成長をすべて掛けた最終値にも安全上限（当たり判定・物理の破綻防止）
+    const moveMul=Math.min(1.85,aTot.speedMul*(f.mealSpeedMul||1)*(f.hungerSpeedMul||1)*baseMul*speedGrowthMul);
     inp.mx*=moveMul;inp.my*=moveMul;
     if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
     this._prevMeleeN=g.mN||0;
@@ -1107,6 +1114,25 @@ function createApp(){return Object.assign(Object.create(original),{
     encounters:f.encounters,gadgets:f.gadgets,structures:f.structures,houses:f.houses
    });
 
+   // 徒歩移動の実距離を積算して脚力（athletics）を育成（乗物中は対象外）
+   if(f.growth){
+    const acc=this._moveDistAcc||(this._moveDistAcc={normal:0,sneak:0});
+    const prev=this._movePrev;
+    if(prev&&!mounted){
+     const d=Math.hypot(g.pos.x-prev.x,g.pos.z-prev.z);
+     if(d>0.005&&d<2.5)acc[f.sneaking?'sneak':'normal']+=d;
+    }
+    this._movePrev={x:g.pos.x,z:g.pos.z};
+    for(const k of MOVE_GROWTH_KEYS){
+     for(let n=0;n<4&&acc[k]>=MOVE_XP_CHUNK;n++){
+      acc[k]-=MOVE_XP_CHUNK;
+      const mv=awardMoveGrowth(f.growth,MOVE_XP_CHUNK,k==='sneak');
+      if(!mv.athRes.leveledUp&&!mv.stealthRes.leveledUp)continue;
+      f.growthDirty=true;
+      for(const label of mv.leveled)g.hud?.kill?.(`${label}！`,false,{zr:true});
+     }
+    }
+   }
    // 近くに敵がいる状態でスニーク移動したときだけ隠密スキルが成長
    if(f.sneaking&&!mounted&&(Math.abs(rawInp.mx)>0.1||Math.abs(rawInp.my)>0.1)){
     const hasNearbyFoe=g.zombies.some(z=>z.alive&&!z.demo&&distance(z,g.pos)<18);
