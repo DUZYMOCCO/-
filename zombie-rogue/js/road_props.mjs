@@ -2,7 +2,7 @@
 // 描画は最大 7 InstancedMesh（＋接地影 1 InstancedMesh）。共有マテリアル 1 個＋applyHeightFog。
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=39';
+import { applyHeightFog } from './render_profile.mjs?v=40';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
 import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=49';

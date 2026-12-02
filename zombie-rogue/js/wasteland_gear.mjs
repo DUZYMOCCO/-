@@ -2,7 +2,7 @@
 // survivor.glb の Head / Chest ボーンへ 1ドローコール統合メッシュとして装着する。
 // 女の子モデル（friendly_girl / girl_casual / girl_trader / girl_bandit）には使用しない。
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { applyHeightFog } from './render_profile.mjs?v=39';
+import { applyHeightFog } from './render_profile.mjs?v=40';
 
 const ACCESSORIES = ['eyepatch', 'goggles', 'gasmask', 'bandana', 'horns'];
 

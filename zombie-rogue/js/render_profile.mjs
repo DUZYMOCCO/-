@@ -1,7 +1,9 @@
 import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=46';
 import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
-export const DAY_SUN = Object.freeze([-15, 12, 11]);
+import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=1';
+
+export { DAY_SUN };
 
 const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 
@@ -199,42 +201,71 @@ export function installRenderProfile(THREE, game) {
     game.camera.updateProjectionMatrix();
     if (game.baseFar == null) game.baseFar = game.camera.far;
   }
+  // Only the manually toggled Rogue flashlight should illuminate the player.
+  const setSpot = game.setSpot;
+  game.setSpot(false);
+  game.setSpot = () => {};
+  const torchLight = new THREE.SpotLight(0xfff0d4, 0, 34, Math.PI * 0.28, 0.55, 1.4);
+  const torchFill = new THREE.PointLight(0xffe6bd, 0, 10, 1.8);
+  const campLight = new THREE.PointLight(0xff9c4a, 0, 18, 1.6);
+  torchLight.name = 'Rogue flashlight';
+  torchFill.name = 'Rogue flashlight fill';
+  campLight.name = 'Rogue camp light';
+  torchLight.castShadow = torchFill.castShadow = campLight.castShadow = false;
+  // Keep the light count constant: toggling intensity avoids shader recompilation.
+  scene.add(torchLight, torchLight.target, torchFill, campLight);
+
   const applyTod = game.applyTod;
-  const dayFog = new THREE.Color(0xb6b9ba), wideFog = new THREE.Color(0xdccdb6), daySun = new THREE.Color(0xffdbad);
-  const daySky = new THREE.Color(0xbecfeb), dayGround = new THREE.Color(0x93826a);
+  const wideFog = new THREE.Color(0xdccdb6);
+  let lightOn = false;
+  function updateFog(night) {
+    const half = game.map?.half ?? 44;
+    const range = nightFogRange(half >= 200, half >= 90, night, lightOn);
+    scene.fog.near = range.near;
+    scene.fog.far = range.far;
+  }
   game.applyTod = function (period) {
-    // The scenery's gradient cyclorama is already a full-screen background.
+    // Use Rogue's lighting palette even if the host reapplies a legacy stage (e.g. on restart).
+    if (period.env === undefined) period = evaluateDayNight(0).todPeriod;
     applyTod.call(this, period, false);
     scene.background = null;
-    const day = 1 - period.night;
-    // 広大マップは遠くのランドマークまで見せる。狭い従来マップは今までどおり。
-    const wide = (this.map?.half ?? 44) >= 90;
-    scene.fog.color.lerp(wide ? wideFog : dayFog, day);
-    // 640m 以上は遠景の霞を強める（近景はクリア、水平線は自然に溶ける）
-    const openWorld = (this.map?.half ?? 44) >= 200;
-    scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, openWorld ? 65 : wide ? 38 : 23, day);
-    scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, openWorld ? 240 : wide ? 140 : 76, day);
-    this.hemi.color.lerp(daySky, day);
-    this.hemi.groundColor.lerp(dayGround, day);
-    this.baseHemiI = THREE.MathUtils.lerp(this.baseHemiI, .82, day);
-    this.hemi.intensity = this.baseHemiI;
-    this.sun.color.lerp(daySun, day);
-    this.sun.intensity = THREE.MathUtils.lerp(this.sun.intensity, 2.25, day);
-    this.sunOff.set(
-      THREE.MathUtils.lerp(this.sunOff.x, DAY_SUN[0], day),
-      THREE.MathUtils.lerp(this.sunOff.y, DAY_SUN[1], day),
-      THREE.MathUtils.lerp(this.sunOff.z, DAY_SUN[2], day),
-    );
-    this.sunDisk.visible = this.sunCore.visible = false;
-    scene.environmentIntensity = .12 + .45 * day;
+    scene.fog.color.set(period.fog);
+    if ((this.map?.half ?? 44) >= 90) {
+      scene.fog.color.lerp(wideFog, (1 - period.night) * (1 - period.sunset));
+    }
+    updateFog(period.night);
+    scene.environmentIntensity = period.env;
   };
   scene.environment = environment.texture;
-  if (game.todP) game.applyTod(game.todP);
+  game.applyTod(evaluateDayNight(0).todPeriod);
+
+  function setLightState({ lightOn: on = false, night = 0, pos = game.pos, yaw = 0, pitch = 0, campPos, time = 0 }) {
+    if (lightOn !== on) {
+      lightOn = on;
+      updateFog(night);
+    }
+    torchLight.intensity = on ? 8 + 100 * night : 0;
+    torchFill.intensity = on ? 1 + 8 * night : 0;
+    if (on) {
+      const y = pos.y + 1.2, forward = Math.cos(pitch) * 18;
+      torchLight.position.set(pos.x, y, pos.z);
+      torchLight.target.position.set(pos.x - Math.sin(yaw) * forward, y + Math.sin(pitch) * 18, pos.z - Math.cos(yaw) * forward);
+      torchFill.position.set(pos.x, y - 0.55, pos.z);
+    }
+    campLight.intensity = campPos ? night * (42 + 5 * Math.sin(time * 11) + 3 * Math.sin(time * 23)) : 0;
+    if (campPos) campLight.position.set(campPos.x, campPos.y, campPos.z);
+  }
 
   return {
-    update() { shadows.update(game); },
+    update(state = {}) {
+      setLightState(state);
+      shadows.update(game);
+    },
     dispose() {
       game.applyTod = applyTod;
+      game.setSpot = setSpot;
+      scene.remove(torchLight, torchLight.target, torchFill, campLight);
+      torchLight.dispose();
       game.backdrop.draw = drawBackdrop;
       game.backdrop.mesh.visible = true;
       scene.environment = null;

@@ -7,7 +7,8 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=47';
+import {attachScenery} from './scenery.mjs?v=48';
+import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=1';
 import {createField,stepField,act,distance} from './field.mjs?v=61';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=62';
 import {baseCost} from './base.mjs';
@@ -34,7 +35,7 @@ import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=56';
-import {installRenderProfile} from './render_profile.mjs?v=39';
+import {installRenderProfile} from './render_profile.mjs?v=40';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
 import {installActors} from './actor_scene.mjs?v=62';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
@@ -131,10 +132,31 @@ function markers(game,sites){
   dispose(){group.removeFromParent();group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});}
  };
 }
+// Reuse one warm light at the closest active source, slightly beyond its 18 m throw.
+function findCampLight(f,pos){
+ let nearest=null,best=24*24;
+ function check(x,y,z){
+  const d=(x-pos.x)**2+(y-pos.y)**2+(z-pos.z)**2;
+  if(d<best){best=d;nearest={x,y,z};}
+ }
+ for(const st of f.structures.items){
+  if(st.kind==='fireplace'&&st.hp>0)check(st.x,.65,st.z);
+ }
+ const {level,x,z}=f.shelter;
+ if(level>0){
+  if(level<=3)check(x+1.4,.4,z+1);
+  else check(x,1.5,z-1.6);
+ }
+ for(const h of f.houses.items){
+  if(h.kind!=='bandit')check(h.x+Math.sin(h.yaw)*1.65,2,h.z+Math.cos(h.yaw)*1.65);
+ }
+ return nearest;
+}
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
   this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookMode='bag';this.bookTab='items';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};this.lastBiome=null;
+  this.lightOn=false;this._lastDayPhase='day';
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><h1>${title}</h1><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -148,7 +170,7 @@ function createApp(){return Object.assign(Object.create(original),{
    '<div class="zr-strip" hidden><b></b><span></span><div class="zr-vitals-strip"><div class="zr-infect-row"><i class="zr-infect-ico"></i><em class="zr-infect-txt">感染 0%</em><div class="zr-infect-bar"><div class="zr-infect-fill"></div></div></div>'+
    '<div class="zr-hunger-row"><i class="zr-hunger-ico"></i><em class="zr-hunger-txt">満腹 100%</em><div class="zr-hunger-bar"><div class="zr-hunger-fill"></div></div></div></div>'+
    '<div class="zr-strip-btns"><button data-field="bag">バッグ</button><button data-field="craft">クラフト</button></div></div>'+
-   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
+   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="light" aria-pressed="false">ライト</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.ruinAmbush=new Set();
@@ -217,6 +239,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(this.game.state!=='play')return;
    if(e.code==='KeyC'||(e.code==='ShiftLeft'&&!this.field.vehicles.mountedId)){this.command('sneak');}
    else if(e.code==='KeyE'){this.command('mount');}
+   else if(e.code==='KeyL'&&!e.repeat){this.command('light');}
    else if(e.code==='KeyG'){this.command('pebble');}
    else if(e.code==='KeyX'){this.command('smoke');}
    else if(e.code==='KeyB'){this.command('parry');}
@@ -257,6 +280,10 @@ function createApp(){return Object.assign(Object.create(original),{
    const target=id.slice(5);
    if(this.selectedCraft===target){this.command(target);return;}
    this.selectedCraft=target;this.showDetail=false;this.book();return;
+  }
+  if(id==='light'){
+   if(this.game.state!=='play')return;
+   this.lightOn=!this.lightOn;this.refresh();return;
   }
   if(id==='sneak'){
    if(this.field.vehicles.mountedId)return;
@@ -460,6 +487,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
   this._movePrev=null;this._moveDistAcc={normal:0,sneak:0};
+  this.lightOn=false;this._lastDayPhase='day';
   this.lastBiome=null;
   this.input.reset();this.game.startGame();
   // 原作の自動配置ロボ・仲間・パワードスーツ・戦車・古いドロップ箱を完全撤去
@@ -722,14 +750,14 @@ function createApp(){return Object.assign(Object.create(original),{
   this.el('.zt-over h2').textContent=this.field.reason||'力尽きた';
   this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills}（ステルス ${this.field.stealthKills}） ／ 最大コンボ ${this.field.combo.best} ／ 制圧 ${this.field.encounters.completed}`;
  },
- refresh(){
+ refresh(dn=evaluateDayNight(this.field.time)){
   const f=this.field,g=this.game,s=f.stock;
   const activeEnc=f.encounters.active.find(e=>!e.done);
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
   const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} ${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙] ':f.nearWarmth?'[暖] ':f.stance==='prone'?'[伏] ':f.stance==='crouch'?'[屈] ':'';
   const comboTag=f.combo.count>1?` ${f.combo.count}x`:'';
   const alertTag=f.alertedCount?`!${f.alertedCount}`:'';
-  this.strip.children[0].innerHTML=`${vTag}T${currentTier(f.arsenal)} ${fmtTime(f.time)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('food',12)}${s.food||0} ${iconSvg('parts',12)}${s.parts||0}`;
+  this.strip.children[0].innerHTML=`${dn.icon} ${dn.clockText} ${vTag}T${currentTier(f.arsenal)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('food',12)}${s.food||0} ${iconSvg('parts',12)}${s.parts||0}`;
   this.strip.children[1].textContent=f.defending?`防衛 ${Math.ceil(f.base.remaining)}s`:activeEnc?`${activeEnc.name} ${Math.round(distance(g.pos,activeEnc))}m`:'';
   const inf=Math.round(Math.min(100,Math.max(0,s.infection||0)));
   if(this.infectRow){
@@ -756,6 +784,10 @@ function createApp(){return Object.assign(Object.create(original),{
    g.hud?.kill?.(msg,tier>=2,{zr:true});
   }
   this.infectWarnTier=tier;
+  const lightBtn=this.dock.querySelector('[data-field="light"]');
+  lightBtn.classList.toggle('on',this.lightOn);
+  lightBtn.setAttribute('aria-pressed',String(this.lightOn));
+  lightBtn.textContent=this.lightOn?'ライト:ON':dn.phase==='day'?'ライト':'ライト:OFF';
   const sneakBtn=this.dock.querySelector('[data-field="sneak"]');
   sneakBtn.classList.toggle('on',f.sneaking);
   sneakBtn.textContent=f.stance==='prone'?'伏せ中':f.stance==='crouch'?'しゃがみ':'姿勢:立';
@@ -818,6 +850,13 @@ function createApp(){return Object.assign(Object.create(original),{
   this.meanFrame+=(Math.min(120,elapsed)-this.meanFrame)*.035;
 
   const f=this.field;
+  const dn=evaluateDayNight(f.time);
+  if(g.todP?.night!==dn.night||g.todP?.sunset!==dn.sunset)g.applyTod(dn.todPeriod);
+  if(g.state==='play'&&dn.phase!==this._lastDayPhase){
+   this._lastDayPhase=dn.phase;
+   if(dn.phase==='sunset')g.hud?.kill?.('日が沈みます… 明かりや拠点の準備を',false,{zr:true});
+   if(dn.phase==='night')g.hud?.kill?.('夜になりました。ライト(L)や暖炉の明かりが頼りです',true,{zr:true});
+  }
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
   const rawInp=this.input.read();
   const inp={...rawInp};
@@ -1054,7 +1093,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const baseLineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):()=>true;
    const lineClear=f.inSmoke?()=>false:baseLineClear;
    const attractTarget=trapRes.attractTarget||gadRes.activeLure;
-   const stealthMul=aTot.stealthMul*growthBonuses(f.growth).stealthVisionMul;
+   const stealthMul=aTot.stealthMul*growthBonuses(f.growth).stealthVisionMul*nightStealthMul(dn.night,this.lightOn);
    const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted,stealthMul},dt,{
     forceAlert:f.defending,attractTarget,lineClear
    });
@@ -1155,11 +1194,13 @@ function createApp(){return Object.assign(Object.create(original),{
    if(this.lastBiome==null){this.lastBiome=biome.id;}
    else if(biome.id!==this.lastBiome){this.lastBiome=biome.id;g.hud?.banner?.(biome.name,'新エリア到達',{zr:true});}
    stepField(f,g,dt);if(f.reason){this.end();return;}
-   g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+160;}
+   g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
   this.actors.updateEnemies(dt);
-  this.renderProfile.update();this.surfaces.update(g.todP);this.scenery.update(dt);g.render();
+  const campPos=dn.night>0?findCampLight(f,g.pos):null;
+  this.renderProfile.update({lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
+  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn.todPeriod);g.render();
  },
  destroy(){
   if(!this.alive)return;

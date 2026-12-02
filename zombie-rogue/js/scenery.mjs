@@ -9,7 +9,7 @@ import {
   tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
 } from './scenery_flora.mjs?v=31';
-import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=39';
+import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=40';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 
 const TAU = Math.PI * 2;
@@ -247,9 +247,22 @@ function cyclorama(T, random) {
   }
   const geo=new T.BufferGeometry(); geo.setAttribute('position',new T.Float32BufferAttribute(pos,3)); geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   const mat=new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,depthWrite:false,depthTest:false,
-    uniforms:{uDay:{value:1},uSun:{value:new T.Vector3(...DAY_SUN).normalize()}},
+    uniforms:{uDay:{value:1},uSunset:{value:0},uTwilight:{value:new T.Color(0xd98758)},uSun:{value:new T.Vector3(...DAY_SUN).normalize()}},
     vertexShader:`varying vec3 tint; varying vec3 dir; void main(){ tint=color; dir=normalize(position); vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`,
-    fragmentShader:`varying vec3 tint; varying vec3 dir; uniform float uDay; uniform vec3 uSun; void main(){ float s=max(0.0,dot(normalize(dir),uSun)); vec3 halo=vec3(1.0,0.88,0.62)*(pow(s,12.0)*0.27+pow(s,70.0)*0.37+pow(s,1200.0)*0.68); vec3 dayCol=min(vec3(1.0),tint+halo); gl_FragColor=vec4(mix(tint*vec3(.038,.067,.12),dayCol,uDay),1.);\n#include <colorspace_fragment>\n}`});
+    fragmentShader:`
+      varying vec3 tint; varying vec3 dir;
+      uniform float uDay, uSunset;
+      uniform vec3 uTwilight, uSun;
+      void main(){
+        float s=max(0.0,dot(normalize(dir),uSun));
+        vec3 halo=vec3(1.0,0.88,0.62)*(pow(s,12.0)*0.27+pow(s,70.0)*0.37+pow(s,1200.0)*0.68);
+        vec3 dayCol=min(vec3(1.0),tint+halo);
+        vec3 nightCol=tint*vec3(.016,.03,.068);
+        float glow=dot(dayCol,vec3(.2126,.7152,.0722));
+        vec3 twilight=uTwilight*(.20+.80*glow);
+        gl_FragColor=vec4(mix(mix(nightCol,dayCol,uDay),twilight,uSunset),1.);
+        #include <colorspace_fragment>
+      }`});
   const mesh=new T.Mesh(geo,mat); mesh.frustumCulled=false; mesh.renderOrder=-1000; mesh.name='Painted mountain pass'; return mesh;
 }
 
@@ -664,8 +677,11 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
   }
 
   scene.add(root); let alive=true, sporeTime=0;
-  function update(dt=0){if(!alive)return;const f=scene.fog?.color;
-    sky.material.uniforms.uDay.value=f?Math.min(1,Math.max(0,(.25*f.r+.55*f.g+.2*f.b-.006)*8.8)):1;
+  function update(dt=0,todP){if(!alive)return;const f=scene.fog?.color;
+    const {uDay,uSunset}=sky.material.uniforms;
+    uDay.value=todP?1-todP.night:f?Math.min(1,Math.max(0,(.25*f.r+.55*f.g+.2*f.b-.006)*8.8)):1;
+    uSunset.value=todP?.sunset??0;
+    sporeMat.opacity=.82*(.15+.85*uDay.value);
     if(dt>0&&sporeCount>0){
       sporeTime+=dt;
       const pts=stepSpores(overgrown.spores,sporeTime);

@@ -4,7 +4,7 @@
 // 描画は最大 7 InstancedMesh（種ごとに 1 本）＋共有マテリアル 1 個＋applyHeightFog。
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=39';
+import { applyHeightFog } from './render_profile.mjs?v=40';
 
 export const INTERIOR_PROPS_GLB = '../assets/models/interior_props.glb?v=1';
 
