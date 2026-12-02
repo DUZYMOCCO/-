@@ -1,20 +1,23 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=41';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=53';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=2';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
-import { loadBanditGirlLibrary } from './anime_girl.mjs?v=41';
+import { loadBanditGirlLibrary } from './anime_girl.mjs?v=53';
 import { indoorFactor } from './interior_light.mjs?v=1';
 
 const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
 };
 
-export function playerClip(stance, armed, combo, moveAmount) {
+export function playerClip(stance, armed, combo, moveAmount, prevClip = null) {
   if (stance === 'prone') return 'Prone';
   if (combo?.swinging) return meleeClipName(combo.weaponId, combo.step);
   if (stance === 'crouch') return 'Crouch';
   if (armed) return 'GunAim';
-  if (moveAmount > .72) return 'Run';
-  return moveAmount > .1 ? 'Walk' : 'Idle';
+  // Walk / Run / Idle の境界でパチパチ切り替わらないようヒステリシスを入れる
+  const runThreshold = prevClip === 'Run' ? .58 : .72;
+  const walkThreshold = prevClip === 'Walk' || prevClip === 'Run' ? .06 : .10;
+  if (moveAmount > runThreshold) return 'Run';
+  return moveAmount > walkThreshold ? 'Walk' : 'Idle';
 }
 
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
@@ -27,6 +30,7 @@ export function installActors(THREE, game, fallback, options = {}) {
   const ruins = Array.isArray(options.ruins) ? options.ruins : (Array.isArray(game.map?.ruins) ? game.map.ruins : []);
   const patched = new WeakSet();
   let playerIndoor = 0;
+  let lastPlayerClip = 'Idle';
   const releaseZombie = game.releaseZombie;
   const origCrowdUpdate = game.crowd?.update;
   if (game.crowd) {
@@ -176,13 +180,15 @@ export function installActors(THREE, game, fallback, options = {}) {
     if (!player) return;
     playerIndoor = stepIndoor(playerIndoor, game.pos.x, game.pos.y, game.pos.z, dt);
     const react = combo?.swinging ? null : playerReactionClip(game, dt);
-    const clip = react ? react.clip : playerClip(stance, armed, combo, game.moveAmt);
-    const moving = game.moveAmt > .12;
+    const clip = react ? react.clip : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip);
+    if (!react && !combo?.swinging) lastPlayerClip = clip;
+    const moving = game.moveAmt > .08;
     const progress = react ? react.progress : clip.startsWith('Melee_') ? combo.progress
       : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
-    const moveSpeed = clip === 'Run' ? .88 + game.moveAmt * .32
-      : clip === 'Walk' ? .72 + game.moveAmt * .55
-        : clip === 'GunAimMove' ? .85 + game.moveAmt * .3 : 1;
+    const moveSpeed = clip === 'Run' ? .82 + game.moveAmt * .38
+      : clip === 'Walk' ? .68 + game.moveAmt * .62
+        : clip === 'GunAimMove' ? .80 + game.moveAmt * .35
+          : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
     player.root.position.y = game.pos.y - game.p.root.position.y;
     player.update(dt, { clip, progress, speed: moveSpeed, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
 
@@ -247,7 +253,7 @@ export function installActors(THREE, game, fallback, options = {}) {
           : library.create({ role: human ? 'human' : 'zombie', look, seed: seedNum });
         if (!actor) continue;
         old.inner.add(actor.root);
-        record = { actor, hidden: null, femaleBandit, indoor: 0 };
+        record = { actor, hidden: null, femaleBandit, indoor: 0, prevX: enemy.x, prevZ: enemy.z, smoothSpeed: 0 };
         enemies.set(enemy, record);
         bindIndoor(actor.root, () => record.indoor);
       }
@@ -255,24 +261,50 @@ export function installActors(THREE, game, fallback, options = {}) {
       enemy.lodOn = false;
       const actor = record.actor;
       record.indoor = stepIndoor(record.indoor, enemy.x, enemy.y || 0, enemy.z, dt);
+      if (dt > 0.001) {
+        const instSpeed = Math.hypot((enemy.x || 0) - record.prevX, (enemy.z || 0) - record.prevZ) / dt;
+        const alpha = Math.min(1, dt * 8);
+        record.smoothSpeed += (Math.min(12, instSpeed) - record.smoothSpeed) * alpha;
+      }
+      record.prevX = enemy.x || 0;
+      record.prevZ = enemy.z || 0;
       actor.root.visible = true;
       const useFarSkin = Boolean(second && enemy !== closest && enemy !== second);
       actor.setDistance(useFarSkin ? Infinity : distance);
       actor.setHitFlash(enemy.flashOn);
       if (!enemy.alive) continue;
+      // 原作 melee.js の板倒れ（z.down -> old.inner.rotation.x）と新スキンのダウンが二重回転して
+      // 地面の下へ潜って消えるのを防ぐ。生存中は新スキン側のリアクションに一本化する。
+      if (enemy.down > 0 || enemy.downT0 > 0) {
+        enemy.down = 0;
+        enemy.downT0 = 0;
+        if (enemy.vy > 0.5) enemy.vy = 0;
+      }
+      if (old.inner) {
+        if (old.inner.rotation.x !== 0 || old.inner.rotation.z !== 0) old.inner.rotation.set(0, 0, 0);
+        if (old.inner.position.y !== 0) old.inner.position.y = 0;
+      }
       // 被弾のけぞり・ダウン中の痛がりを優先する
       const react = reactionClip(enemy, dt);
       if (enemy.painState) {
-        // ダウン中はその場に留めて攻撃させない（追い打ちのテンポを作る）
+        // ダウン中はその場に留めて攻撃させない（座標ワープはせずノックバック速度を素早く減衰）
         enemy.state = 'idle';
-        if (Number.isFinite(enemy.painState.x)) { enemy.x = enemy.painState.x; enemy.z = enemy.painState.z; }
+        enemy.kvx = (enemy.kvx || 0) * Math.max(0, 1 - (dt || 0) * 10);
+        enemy.kvz = (enemy.kvz || 0) * Math.max(0, 1 - (dt || 0) * 10);
       }
+      const walking = enemy.state === 'walk' && (record.smoothSpeed > 0.14 || dt <= 0.001);
+      const running = walking && (enemy.kind === 'runner' || record.smoothSpeed > 3.4);
       const clip = react ? react.clip : record.femaleBandit
-        ? (enemy.state === 'attack' ? 'Attack' : enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle')
+        ? (enemy.state === 'attack' ? 'Attack' : walking ? (running ? 'Run' : 'Walk') : 'Idle')
         : enemy.kind === 'crawler' ? 'Prone'
           : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
-            : human ? (enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';
-      actor.update(dt, { clip, moving: enemy.state === 'walk' && !react, progress: react?.progress });
+            : human ? (walking ? (running ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';
+      // 敵の実移動速度に合わせて歩調を同期し、足滑りを防ぐ
+      const refSpeed = clip === 'Run' ? 4.4 : clip === 'ZombieWalk' ? 1.55 : 2.1;
+      const animSpeed = (clip === 'Walk' || clip === 'Run' || clip === 'ZombieWalk') && record.smoothSpeed > 0.14
+        ? Math.min(1.65, Math.max(0.55, record.smoothSpeed / refSpeed))
+        : 1;
+      actor.update(dt, { clip, moving: walking && !react, progress: react?.progress, speed: animSpeed });
       if (record.femaleBandit) groundLyingGirl(record, react, dt);
     }
   }

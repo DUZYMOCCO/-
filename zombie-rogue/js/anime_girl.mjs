@@ -1,7 +1,7 @@
 // アニメ調トゥーン質感の可愛い女の子NPCビルダー＆AF_iter02_legs由来リグ付きGLBローダー
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=38';
-import { banditGirlPose } from './girl_pose.mjs?v=3';
+import { banditGirlPose } from './girl_pose.mjs?v=53';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
 export const ANIME_GIRL_VARIANTS = Object.freeze({
@@ -248,14 +248,17 @@ export async function loadBanditGirlLibrary(THREE) {
     for (const [name, bone] of Object.entries(bones)) baseQ[name] = bone.quaternion.clone();
     const euler = new THREE.Euler(0, 0, 0, 'XYZ');
     const deltaQ = new THREE.Quaternion();
+    const targetQ = new THREE.Quaternion();
     let clock = 0, attack = 0, reactName = '', reactProgress = 0;
+    let smoothHipsY = 0;
+    let initialized = false;
     const REACT = { HurtLight: 'hurt_light', HurtHeavy: 'hurt_heavy', Knockdown: 'knockdown', PainHold: 'pain', Getup: 'getup' };
     const REACT_LEN = { HurtLight: 0.35, HurtHeavy: 0.55, Knockdown: 0.75, PainHold: 1.2, Getup: 0.75 };
     const actor = {
       root: wrap,
       setDistance() {},
       setHitFlash() {},
-      update(dt, { clip = 'Idle' } = {}) {
+      update(dt, { clip = 'Idle', speed = 1 } = {}) {
         const step = Math.max(0, Math.min(0.1, dt || 0));
         let state = clip === 'Attack' ? 'attack' : clip === 'Run' ? 'run' : clip === 'Walk' ? 'walk' : 'idle';
         let progress;
@@ -272,14 +275,22 @@ export async function loadBanditGirlLibrary(THREE) {
           attack += step / 0.9;
           if (attack >= 1) attack = 0.3; // 攻撃が続く間は踏み込みから振り直す
         } else attack = 0;
-        clock += step * (state === 'run' ? 1.9 : state === 'walk' ? 1.2 : 0.6);
+        const speedMul = (state === 'walk' || state === 'run') && Number.isFinite(speed) ? speed : 1;
+        clock += step * (state === 'run' ? 6.8 : state === 'walk' ? 4.8 : 1.0) * speedMul;
         const pose = banditGirlPose({ state, t: clock, attack, progress });
+        // 状態遷移のパキッとしたワープを防ぐクォータニオン・スムーズブレンド
+        const blendRate = (state === 'attack' || Boolean(REACT[clip])) ? 22 : 14;
+        const alpha = !initialized || step <= 0 ? 1 : 1 - Math.exp(-blendRate * step);
         for (const [name, rot] of Object.entries(pose.bones)) {
           const bone = bones[name];
           if (!bone) continue;
           euler.set(rot.x, rot.y, rot.z, rot.order || 'XYZ');
-          bone.quaternion.copy(baseQ[name]).multiply(deltaQ.setFromEuler(euler));
+          targetQ.copy(baseQ[name]).multiply(deltaQ.setFromEuler(euler));
+          if (alpha >= 0.999) bone.quaternion.copy(targetQ);
+          else bone.quaternion.slerp(targetQ, alpha);
         }
+        smoothHipsY = alpha >= 0.999 ? pose.hipsY : smoothHipsY + (pose.hipsY - smoothHipsY) * alpha;
+        initialized = true;
         if (bones.Hips && hipsBase) {
           if (!hipsDropReady && bones.Hips.parent) {
             const inverseParent = new THREE.Quaternion();
@@ -288,7 +299,7 @@ export async function loadBanditGirlLibrary(THREE) {
             hipsDrop.set(0, -1, 0).applyQuaternion(inverseParent).normalize();
             hipsDropReady = true;
           }
-          bones.Hips.position.copy(hipsBase).addScaledVector(hipsDrop, -pose.hipsY);
+          bones.Hips.position.copy(hipsBase).addScaledVector(hipsDrop, -smoothHipsY);
         }
       },
       dispose() {

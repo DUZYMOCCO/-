@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=38';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=38';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=53';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
 
 const ARMOR_COLORS = {
@@ -25,8 +25,8 @@ function cloneRig(THREE, source) {
   for (const [original, mesh] of copies) {
     if (!mesh.isSkinnedMesh) continue;
     mesh.bind(skeleton, original.bindMatrix);
-    // Covers the widest combo and prone pose. Avoids per-frame CPU skinning for bounds.
-    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .85, 0), 1.64);
+    // Covers the widest combo, knockdown and prone poses without frustum pop-out at close range.
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .85, 0), 2.4);
     mesh.castShadow = false;
   }
   return { root, skeleton };
@@ -99,6 +99,8 @@ function variantMaterial(THREE, source, role, look, isArmor) {
   return { material: applyHeightFog(material), state };
 }
 
+const LOCO_SYNC_CLIPS = new Set(['Walk', 'Run', 'GunAimMove']);
+
 function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } = {}, onDispose) {
   const { root, skeleton } = cloneRig(THREE, source);
   const near = root.getObjectByName('SurvivorNear');
@@ -121,7 +123,10 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
   const pitchAxis = new THREE.Vector3(1, 0, 0);
   let action;
   let previous;
+  let previousClip;
   let previousTime = 0;
+  let scrubFade = 0;
+  let scrubFadeDur = 0;
   let selected;
   let elapsed = 0;
   let distant = false;
@@ -134,36 +139,69 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
 
   function update(dt, { clip = 'Idle', progress, pitch = 0, speed = 1, moving = false } = {}) {
     if (disposed) return;
-    const next = clips.get(clip === 'GunAim' && moving ? 'GunAimMove' : clip) ?? clips.get('Idle');
+    const targetName = clip === 'GunAim' && moving ? 'GunAimMove' : clip;
+    const next = clips.get(targetName) ?? clips.get('Idle');
     const scrub = Number.isFinite(progress);
     const changed = selected !== next || (action && action.paused !== scrub);
     if (changed) {
-      previous?.stop();
+      if (previous && previous !== action) previous.stop();
       previous = action;
+      previousClip = selected;
       selected = next;
       action = actions.get(next);
       if (!action) {
         action = mixer.clipAction(next);
         actions.set(next, action);
       }
+      // Walk / Run / GunAimMove 間は歩行位相を引き継いで足の交差・バタつきを防ぐ
+      const syncPhase = !scrub && previous && previousClip && previousClip.duration > 0
+        && LOCO_SYNC_CLIPS.has(previousClip.name) && LOCO_SYNC_CLIPS.has(next.name);
+      const phase = syncPhase ? ((previous.time % previousClip.duration) + previousClip.duration) % previousClip.duration / previousClip.duration : 0;
       action.reset().setEffectiveWeight(1).play();
+      if (syncPhase) action.time = phase * next.duration;
       action.paused = scrub;
+      scrubFade = 0;
+      scrubFadeDur = 0;
       if (previous && previous !== action) {
-        if (scrub) previous.stop();
-        else {
-          const fade = previous.paused ? .10 : .12;
+        if (scrub) {
+          if (dt > 0) {
+            // スイングや被弾の突入も 0.06s だけ滑らかにブレンドし、1フレームのワープを消す
+            scrubFadeDur = 0.06;
+            scrubFade = scrubFadeDur;
+            previous.paused = true;
+            previous.setEffectiveWeight(1);
+            action.setEffectiveWeight(0.01);
+          } else {
+            previous.stop();
+          }
+        } else {
+          const fade = previous.paused ? .12 : (syncPhase ? .16 : .18);
           previous.paused = false;
+          previous.setEffectiveWeight(1);
           action.crossFadeFrom(previous, fade, false);
           previousTime = fade;
         }
       }
     }
-    elapsed += Math.max(0, dt || 0);
-    if (!changed && distant && !scrub && elapsed < .075) return;
+    const step = Math.max(0, dt || 0);
+    elapsed += step;
+    if (!changed && distant && !scrub && elapsed < .05) return;
     action.setEffectiveTimeScale(speed);
-    if (scrub) action.time = THREE.MathUtils.clamp(progress, 0, .99999) * next.duration;
+    if (scrub) {
+      action.time = THREE.MathUtils.clamp(progress, 0, .99999) * next.duration;
+      if (scrubFade > 0 && previous && previous !== action) {
+        scrubFade = Math.max(0, scrubFade - elapsed);
+        const w = 1 - scrubFade / scrubFadeDur;
+        action.setEffectiveWeight(w);
+        previous.setEffectiveWeight(1 - w);
+        if (scrubFade <= 0) {
+          action.setEffectiveWeight(1);
+          previous.stop();
+        }
+      }
+    }
     mixer.update(scrub ? 0 : elapsed);
-    if (previousTime > 0) {
+    if (previousTime > 0 && !scrub) {
       previousTime -= elapsed;
       if (previousTime <= 0 && previous !== action) previous?.stop();
     }
@@ -229,6 +267,17 @@ export async function loadSurvivorVisuals(THREE) {
     return null;
   }
   const { scene, animations } = model;
+  // Prone / Knockdown 等の Root.quaternion を動かすクリップから立位クリップへクロスフェードする際、
+  // Root.quaternion トラックが無いクリップでも滑らかに立位へ戻るよう identity トラックを補完する。
+  const rootObj = scene.getObjectByName('Root');
+  if (rootObj) {
+    const rq = rootObj.quaternion;
+    for (const clip of animations) {
+      if (!clip.tracks.some((t) => t.name === 'Root.quaternion')) {
+        clip.tracks.push(new THREE.QuaternionKeyframeTrack('Root.quaternion', [0], [rq.x, rq.y, rq.z, rq.w]));
+      }
+    }
+  }
   const clips = new Map(animations.map((clip) => [clip.name, clip]));
   const actors = new Set();
   let disposed = false;

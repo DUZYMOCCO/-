@@ -296,11 +296,23 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       }
       // 被弾リアクション：のけぞり／ダウン／追い打ち延長。生きている敵だけが対象。
       if (!nonPlayer && z && wasAlive && z.alive !== false) {
+        // 生存時の過剰なノックバック（バット9 / ハンマー15等）で目の前から吹っ飛んで消えるのを防ぐ
+        const maxAliveKnock = opt.blast ? 4.2 : 2.6;
+        const kSpeed = Math.hypot(z.kvx || 0, z.kvz || 0);
+        if (kSpeed > maxAliveKnock) {
+          const s = maxAliveKnock / kSpeed;
+          z.kvx *= s;
+          z.kvz *= s;
+        }
         const { kind } = applyHitReaction(z, {
           dmg: scaledDmg, maxHp: z.maxHp || 100, head: Boolean(head), knock: opt.knock || 0,
           finisher: Boolean(opt.finisher), blast: Boolean(opt.blast || opt.cause === 'blast'),
           heavy: Boolean(opt.heavy),
         });
+        if (z.painState) {
+          z.kvx = (z.kvx || 0) * 0.45;
+          z.kvz = (z.kvz || 0) * 0.45;
+        }
         if (z.isFemaleBandit && f?.chatter && Math.random() < (kind === 'light' ? 0.18 : 0.42)) {
           sayChatter(f.chatter, z, pickChatterLine(z, 'hurt'), 1.7);
         }

@@ -43,6 +43,155 @@ function nodeWorldMatrix(clip, time, name) {
   return result;
 }
 
+function jointYaw(matrix) {
+  const q = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix));
+  return Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
+}
+
+const EMPTY_CLIP = { channels: [], samplers: [] };
+const restWorld = new Map();
+const restMatrix = (name) => {
+  if (!restWorld.has(name)) restWorld.set(name, nodeWorldMatrix(EMPTY_CLIP, 0, name));
+  return restWorld.get(name);
+};
+
+// A rigid point of the boot, given in rest world space, rides the ankle joint.
+function bootPoint(clip, time, side, local) {
+  const joint = nodeWorldMatrix(clip, time, `Ankle${side}`);
+  const rest = restMatrix(`Ankle${side}`);
+  const rotation = new Matrix4().extractRotation(joint)
+    .multiply(new Matrix4().extractRotation(rest).invert());
+  const origin = new Vector3().setFromMatrixPosition(joint);
+  return new Vector3(...local).sub(new Vector3().setFromMatrixPosition(rest))
+    .applyMatrix4(rotation).add(origin);
+}
+const toeRest = (side) => [(side === 'R' ? 1 : -1) * .140, .010, -.145];
+const heelRest = (side) => [(side === 'R' ? 1 : -1) * .135, .010, .115];
+const soleHeights = (clip, time) => ['L', 'R'].flatMap((side) => [
+  bootPoint(clip, time, side, toeRest(side)).y,
+  bootPoint(clip, time, side, heelRest(side)).y,
+]);
+
+const clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
+const clipDuration = (clip) => Math.max(...clip.samplers.map(({ input }) => gltf.accessors[input].max[0]));
+const jointPosition = (clip, time, name) => new Vector3().setFromMatrixPosition(nodeWorldMatrix(clip, time, name));
+const range = (values) => Math.max(...values) - Math.min(...values);
+const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold'];
+const JOINTS_LOOP = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR', 'ElbowL', 'ElbowR'];
+
+test('looping clips close without a position pop or a velocity kink at the seam', () => {
+  for (const name of LOOPING) {
+    const clip = clips.get(name);
+    const duration = clipDuration(clip);
+    const count = Math.round(duration * 24);
+    const frames = Array.from({ length: count + 1 },
+      (_, i) => JOINTS_LOOP.map((joint) => jointPosition(clip, duration * i / count, joint)));
+    for (let k = 0; k < JOINTS_LOOP.length; k++) {
+      assert.ok(frames[0][k].distanceTo(frames[count][k]) < 1e-4,
+        `${name}/${JOINTS_LOOP[k]} does not close`);
+    }
+    // The seam usually lands on a foot strike, so it may carry the clip's peak
+    // acceleration; it must not be an outlier beyond the other contacts.
+    let seam = 0;
+    let inner = 0;
+    for (let k = 0; k < JOINTS_LOOP.length; k++) {
+      const step = (i) => frames[i + 1][k].distanceTo(frames[i][k]);
+      seam = Math.max(seam, Math.abs(step(0) - step(count - 1)));
+      for (let i = 1; i < count - 1; i++) inner = Math.max(inner, Math.abs(step(i) - step(i - 1)));
+    }
+    assert.ok(seam <= inner * 2 + 1e-3, `${name} seam jump ${seam.toFixed(4)} exceeds ${inner.toFixed(4)}`);
+  }
+});
+
+test('walk and run plant the soles and shift the pelvis over the stance leg', () => {
+  for (const name of ['Walk', 'Run', 'Crouch']) {
+    const clip = clips.get(name);
+    const duration = clipDuration(clip);
+    let lowest = Infinity;
+    let plantedFrames = 0;
+    const xs = [];
+    for (let i = 0; i < 24; i++) {
+      const time = duration * i / 24;
+      const soles = soleHeights(clip, time);
+      lowest = Math.min(lowest, ...soles);
+      if (Math.min(...soles) <= .035) plantedFrames++;
+      xs.push(jointPosition(clip, time, 'Pelvis').x);
+    }
+    assert.ok(lowest > -0.02, `${name} sole sinks to ${lowest.toFixed(3)}`);
+    if (name !== 'Run') assert.ok(plantedFrames >= 22, `${name} floats for ${24 - plantedFrames} frames`);
+    assert.ok(range(xs) > .025, `${name} pelvis sway ${range(xs).toFixed(3)} too small`);
+  }
+});
+
+test('walking counter-rotates the chest against the pelvis and keeps the head steady', () => {
+  for (const name of ['Walk', 'Run', 'Crouch']) {
+    const clip = clips.get(name);
+    const duration = clipDuration(clip);
+    const pelvis = [];
+    const chest = [];
+    const head = [];
+    for (let i = 0; i < 32; i++) {
+      const time = duration * i / 32;
+      const p = jointYaw(nodeWorldMatrix(clip, time, 'Pelvis'));
+      pelvis.push(p);
+      chest.push(jointYaw(nodeWorldMatrix(clip, time, 'Chest')) - p);
+      head.push(jointYaw(nodeWorldMatrix(clip, time, 'Head')));
+    }
+    assert.ok(range(chest) > .04, `${name} chest twist ${range(chest).toFixed(3)} too small`);
+    assert.ok(range(head) < range(pelvis) * .5, `${name} head sways ${range(head).toFixed(3)}`);
+  }
+});
+
+test('knockdown and getup pass through staged poses instead of one linear blend', () => {
+  const knockdownClip = clips.get('Knockdown');
+  const kd = clipDuration(knockdownClip);
+  const kdHead = (phase) => jointPosition(knockdownClip, kd * phase, 'Head').y;
+  assert.ok(kdHead(.14) > 1.35, `knockdown should still be upright at the hit (${kdHead(.14).toFixed(2)})`);
+  assert.ok(kdHead(.34) < 1.25 && kdHead(.34) > .9, `knees should buckle (${kdHead(.34).toFixed(2)})`);
+  assert.ok(kdHead(.50) < .9, `hips should be down (${kdHead(.50).toFixed(2)})`);
+  assert.ok(kdHead(.75) < .35 && kdHead(1) < .35, 'should be lying at the end');
+
+  const getupClip = clips.get('Getup');
+  const gu = clipDuration(getupClip);
+  const guHead = (phase) => jointPosition(getupClip, gu * phase, 'Head').y;
+  assert.ok(guHead(0) < .35, 'getup starts on the ground');
+  assert.ok(guHead(.54) > .6 && guHead(.54) < 1.3, `mid getup rises (${guHead(.54).toFixed(2)})`);
+  assert.ok(guHead(.80) > 1.3, 'getup finishes near standing');
+  const idle = clips.get('Idle');
+  const start = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR']
+    .map((joint) => jointPosition(idle, 0, joint));
+  const end = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR']
+    .map((joint) => jointPosition(getupClip, gu, joint));
+  const gaps = start.map((a, i) => a.distanceTo(end[i]));
+  assert.ok(Math.max(...gaps) < .06, `getup does not resolve to Idle (${Math.max(...gaps).toFixed(3)})`);
+});
+
+test('each melee family keeps its own weight and arc', () => {
+  const gripPath = (clip) => {
+    const duration = clipDuration(clip);
+    let length = 0;
+    let previous = null;
+    let peakHeight = -Infinity;
+    let peakReach = -Infinity;
+    for (let i = 0; i <= 60; i++) {
+      const grip = jointPosition(clip, duration * i / 60, 'MeleeGrip');
+      if (previous) length += grip.distanceTo(previous);
+      previous = grip;
+      peakHeight = Math.max(peakHeight, grip.y);
+      peakReach = Math.max(peakReach, -grip.z);
+    }
+    return { length, peakHeight, peakReach };
+  };
+  const stick = gripPath(clips.get('Melee_stick_0'));
+  const bat = gripPath(clips.get('Melee_bat_0'));
+  const hammer = gripPath(clips.get('Melee_hammer_0'));
+  const thrust = gripPath(clips.get('Melee_katana_2'));
+  assert.ok(stick.length > 1.8, `stick swing too small (${stick.length.toFixed(2)})`);
+  assert.ok(bat.length > stick.length * 1.15, 'bat should carry more travel than the stick');
+  assert.ok(hammer.peakHeight > stick.peakHeight + .25, 'hammer should wind up overhead');
+  assert.ok(thrust.peakReach > .7, `katana thrust should reach forward (${thrust.peakReach.toFixed(2)})`);
+});
+
 test('survivor, distant survivor and armor share a single 512-pixel atlas and skeleton', () => {
   assert.equal(gltf.materials.length, 1);
   assert.equal(gltf.skins.length, 1);

@@ -49,51 +49,84 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
   const bones = {};
   const set = (name, x = 0, y = 0, z = 0, order) => { bones[name] = order ? { x, y, z, order } : { x, y, z }; };
 
-  // 基本の立ち姿：腕を下ろして肘を軽く曲げる。
+  // 基本の立ち姿：腕を下ろして肘を軽く曲げ、呼吸で体幹と肩がわずかに揺らぐ。
+  const breath = Math.sin(time * 1.45);
   let armLX = ARM_DOWN, armRX = ARM_DOWN, armLY = 0, armRY = 0, armLZ = 0, armRZ = 0;
-  let elbL = -0.45, elbR = -0.45;
-  let elbLX = 0, elbRX = 0;
-  let spineX = 0.02, spineY = 0;
-  let legL = 0, legR = 0, kneeL = 0.04, kneeR = 0.04;
-  let headY = Math.sin(time * 0.7) * 0.07, hipsY = Math.sin(time * 1.6) * 0.006;
-  let hipX = 0, hipY = 0;
+  let elbL = -0.45 - 0.03 * breath, elbR = -0.45 - 0.03 * breath;
+  let shL = 0.02 * breath, shR = -0.02 * breath;
+  let spineX = 0.02 + 0.015 * breath, spineY = Math.sin(time * 0.55) * 0.03;
+  let legL = 0, legR = 0, kneeL = 0.05, kneeR = 0.05;
+  let footL = 0, footR = 0;
+  let headY = Math.sin(time * 0.7) * 0.07, hipsY = breath * 0.006;
+  let hipX = 0, hipY = 0, hipZ = Math.sin(time * 0.6) * 0.015;
 
   if (s === 'walk' || s === 'run') {
     const run = s === 'run';
-    const amp = run ? 0.62 : 0.38;
-    const kneeAmp = run ? 0.95 : 0.6;
+    const amp = run ? 0.64 : 0.40;
+    const kneeAmp = run ? 1.02 : 0.64;
     const p = phase; // 周期は呼び出し側の時間で調整する（歩きと走りで位相の反転を保つ）
-    legL = -amp * Math.sin(p);
-    legR = amp * Math.sin(p);
-    kneeL = Math.max(0, Math.cos(p)) * kneeAmp + 0.08;
-    kneeR = Math.max(0, -Math.cos(p)) * kneeAmp + 0.08;
-    const swingAmp = run ? 0.5 : 0.28;
+    const s1 = Math.sin(p), c1 = Math.cos(p);
+    const s2 = Math.sin(2 * p), c2 = Math.cos(2 * p);
+    // 接地期（後ろ押し）と遊脚期（前振り出し）の非対称カーブ＋着地クッションの膝曲げ
+    legL = -amp * (s1 + 0.10 * s2);
+    legR = amp * (s1 - 0.10 * s2);
+    const swingKneeL = Math.pow(Math.max(0, c1), 1.35) * kneeAmp;
+    const swingKneeR = Math.pow(Math.max(0, -c1), 1.35) * kneeAmp;
+    const stanceCushionL = Math.max(0, -s1) * (run ? 0.22 : 0.10);
+    const stanceCushionR = Math.max(0, s1) * (run ? 0.22 : 0.10);
+    kneeL = swingKneeL + stanceCushionL + 0.06;
+    kneeR = swingKneeR + stanceCushionR + 0.06;
+    // 踵着地（背屈）→足裏フラット→爪先蹴り出し（底屈）
+    footL = -legL * 0.35 + c1 * (run ? 0.22 : 0.14);
+    footR = -legR * 0.35 - c1 * (run ? 0.22 : 0.14);
+    const swingAmp = run ? 0.56 : 0.32;
     // 脚が前の側の腕は後ろへ（逆向き）。腕の前後は Y 回転。
-    armLY = swingAmp * Math.sin(p);
-    armRY = -swingAmp * Math.sin(p);
-    elbL = run ? -0.95 : -0.6;
-    elbR = run ? -0.95 : -0.6;
-    spineX = run ? 0.16 : 0.05;
-    spineY = Math.sin(p) * (run ? 0.12 : 0.07);
-    headY = -spineY * 0.6;
-    hipsY = Math.abs(Math.cos(p)) * (run ? 0.03 : 0.018) - (run ? 0.02 : 0.008);
+    armLY = swingAmp * s1;
+    armRY = -swingAmp * s1;
+    // 前振り時に肘が少し深く曲がり、後ろ振り時にやや伸びる自然な連動
+    elbL = (run ? -0.96 : -0.58) - Math.max(0, s1) * (run ? 0.24 : 0.14);
+    elbR = (run ? -0.96 : -0.58) - Math.max(0, -s1) * (run ? 0.24 : 0.14);
+    // 骨盤のヨー回旋＋遊脚側へのトレンデレンブルグ傾き＋滑らかな倍周期バウンス
+    hipX = run ? 0.08 : 0.02;
+    hipY = -s1 * (run ? 0.14 : 0.08);
+    hipZ = s1 * (run ? 0.06 : 0.045);
+    spineX = run ? 0.16 + 0.03 * c2 : 0.05 + 0.015 * c2;
+    spineY = s1 * (run ? 0.18 : 0.11);
+    shL = -s1 * (run ? 0.08 : 0.04);
+    shR = -s1 * (run ? 0.08 : 0.04);
+    headY = -spineY * 0.65;
+    hipsY = -c2 * (run ? 0.024 : 0.014) - (run ? 0.018 : 0.008);
   } else if (s === 'attack') {
     const arm = attackArm(u);
     armRX = arm.x;
     armRY = arm.y;
-    elbR = u < 0.3 ? -0.7 : u < 0.55 ? -0.12 : -0.45;
-    armLX = ARM_DOWN + 0.12 * Math.sin(Math.min(1, u * 1.6) * Math.PI);
-    armLY = -0.18 * Math.sin(Math.min(1, u * 1.6) * Math.PI);
-    // 振りかぶりで右肩を引き、打撃で腰ごと踏み込む。
-    spineY = u < 0.3 ? 0.3 * smooth(u / 0.3) : lerp(0.3, -0.24, smooth(clamp((u - 0.3) / 0.25, 0, 1)));
-    spineX = u < 0.3 ? -0.05 : 0.12;
-    // 足は大きく蹴らず、前足をわずかに出して体重を乗せる。
-    legL = u < 0.55 ? -0.04 : -0.15;
-    legR = u < 0.55 ? 0.02 : 0.09;
-    kneeL = u < 0.55 ? 0.1 : 0.2;
-    kneeR = 0.14;
-    hipsY = u < 0.55 ? 0.012 : -0.02;
-    headY = spineY * 0.5;
+    elbR = u < 0.3 ? lerp(-0.45, -0.78, smooth(u / 0.3))
+      : u < 0.55 ? lerp(-0.78, -0.14, smooth((u - 0.3) / 0.25))
+        : lerp(-0.14, -0.45, smooth((u - 0.55) / 0.45));
+    const counter = Math.sin(Math.min(1, u * 1.5) * Math.PI);
+    armLX = ARM_DOWN + 0.18 * counter;
+    armLY = -0.26 * counter;
+    elbL = -0.45 - 0.32 * counter;
+    // 腰が先行して回旋し、胸と肩がわずかに遅れて追従する運動連鎖
+    const hipTurn = u < 0.26 ? 0.22 * smooth(u / 0.26)
+      : u < 0.50 ? lerp(0.22, -0.26, smooth((u - 0.26) / 0.24))
+        : lerp(-0.26, 0, smooth((u - 0.50) / 0.50));
+    hipY = hipTurn;
+    spineY = u < 0.3 ? 0.32 * smooth(u / 0.3)
+      : u < 0.55 ? lerp(0.32, -0.26, smooth((u - 0.3) / 0.25))
+        : lerp(-0.26, 0, smooth((u - 0.55) / 0.45));
+    spineX = u < 0.3 ? lerp(0.02, -0.07, smooth(u / 0.3))
+      : u < 0.55 ? lerp(-0.07, 0.16, smooth((u - 0.3) / 0.25))
+        : lerp(0.16, 0.02, smooth((u - 0.55) / 0.45));
+    shR = u < 0.3 ? -0.12 * smooth(u / 0.3) : lerp(-0.12, 0.14, smooth(clamp((u - 0.3) / 0.25, 0, 1)));
+    // 踏み込みに合わせて重心を落とす
+    const lunge = u < 0.28 ? 0 : u < 0.55 ? smooth((u - 0.28) / 0.27) : 1 - smooth((u - 0.55) / 0.45);
+    legL = lerp(-0.04, -0.22, lunge);
+    legR = lerp(0.02, 0.16, lunge);
+    kneeL = lerp(0.08, 0.28, lunge);
+    kneeR = lerp(0.10, 0.18, lunge);
+    hipsY = lerp(0.01, -0.045, lunge);
+    headY = -spineY * 0.45;
   } else if (s === 'hurt_light' || s === 'hurt_heavy') {
     // のけぞり：体幹が後ろへ、両腕で顔をかばう。左右で肘の曲がる向きが逆なので符号を分ける。
     const heavy = s === 'hurt_heavy';
@@ -167,32 +200,48 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
     kneeL = 0.08 - 0.03 * e;
     kneeR = 0.10 + 0.03 * e;
   } else if (s === 'getup') {
-    // 地面に手をついて立ち上がる。終端は立ち姿に戻す。
-    const e = ease(p);
-    hipX = DOWN_HIP_X * (1 - e);
-    hipsY = -DOWN_DROP * (1 - e);
-    spineX = lerp(-0.05, 0.28, e);
-    headY = lerp(0.2, 0, e);
-    armLX = lerp(-1.05, ARM_DOWN, e);
-    armLY = lerp(0.95, 0, e);
-    armRX = lerp(-1.0, ARM_DOWN, e);
-    armRY = lerp(-0.98, 0, e);
-    elbL = lerp(-1.75, -0.45, e);
-    elbR = lerp(-1.7, -0.45, e);
-    legL = lerp(-0.10, 0, e);
-    legR = lerp(-0.06, 0, e);
-    kneeL = lerp(0.08, 0.04, e);
-    kneeR = lerp(0.10, 0.04, e);
-    // 立ち上がり中は前傾して重心を前へ
-    spineX += 0.12 * Math.sin(Math.PI * e);
+    // 2段階起き上がり：0..0.55 で手をついて上体と膝を起こし、0.55..1.0 で腰を持ち上げて立ち姿へ戻る。
+    if (p < 0.55) {
+      const e = ease(p / 0.55);
+      hipX = lerp(DOWN_HIP_X, -0.42, e);
+      hipsY = lerp(-DOWN_DROP, -0.34, e);
+      spineX = lerp(-0.05, 0.34, e);
+      headY = lerp(0.2, 0.04, e);
+      armLX = lerp(-1.05, -0.78, e);
+      armLY = lerp(0.95, 0.28, e);
+      armRX = lerp(-1.0, -0.72, e);
+      armRY = lerp(-0.98, -0.24, e);
+      elbL = lerp(-1.75, -0.85, e);
+      elbR = lerp(-1.7, -0.80, e);
+      legL = lerp(-0.10, -0.52, e);
+      legR = lerp(-0.06, -0.28, e);
+      kneeL = lerp(0.08, 0.95, e);
+      kneeR = lerp(0.10, 0.62, e);
+    } else {
+      const e = ease((p - 0.55) / 0.45);
+      hipX = lerp(-0.42, 0, e);
+      hipsY = lerp(-0.34, 0, e);
+      spineX = lerp(0.34, 0.02, e);
+      headY = lerp(0.04, 0, e);
+      armLX = lerp(-0.78, ARM_DOWN, e);
+      armLY = lerp(0.28, 0, e);
+      armRX = lerp(-0.72, ARM_DOWN, e);
+      armRY = lerp(-0.24, 0, e);
+      elbL = lerp(-0.85, -0.45, e);
+      elbR = lerp(-0.80, -0.45, e);
+      legL = lerp(-0.52, 0, e);
+      legR = lerp(-0.28, 0, e);
+      kneeL = lerp(0.95, 0.05, e);
+      kneeR = lerp(0.62, 0.05, e);
+    }
   }
 
-  set('Hips', hipX, hipY, 0);
-  set('Spine', spineX, spineY, 0);
+  set('Hips', hipX, hipY, hipZ);
+  set('Spine', spineX, spineY, -hipZ * 0.6);
   set('Neck', -spineX * 0.4, headY * 0.4, 0);
   set('Head', 0.02, headY, 0);
-  set('Shoulder_L');
-  set('Shoulder_R');
+  set('Shoulder_L', 0, shL, 0);
+  set('Shoulder_R', 0, shR, 0);
   // 腕は「Y で前後 → X で下ろす」順（YXZ）にしないと軌道が崩れる。
   set('UpperArm_L', armLX, armLY, armLZ, 'YXZ');
   set('UpperArm_R', armRX, armRY, armRZ, 'YXZ');
@@ -204,8 +253,8 @@ export function banditGirlPose({ state = 'idle', t = 0, attack = 0, progress } =
   set('UpperLeg_R', legR, 0, -0.02);
   set('LowerLeg_L', kneeL, 0, 0);
   set('LowerLeg_R', kneeR, 0, 0);
-  set('Foot_L', -legL * 0.35, 0, 0);
-  set('Foot_R', -legR * 0.35, 0, 0);
+  set('Foot_L', footL || -legL * 0.35, 0, 0);
+  set('Foot_R', footR || -legR * 0.35, 0, 0);
 
   return { bones, hipsY };
 }
