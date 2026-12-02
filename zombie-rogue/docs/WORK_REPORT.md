@@ -1,5 +1,14 @@
 # 作業報告
 
+## 2026-12-02 — 2.10.0 リファレンス準拠の高品質屋内家具7種（interior_props.glb）＆廃墟4棟 69 点の雑然レイアウト
+- **やったこと**：
+  - **屋内家具・生活プロップ7種 GLB（`tools/build_interior_props.py`, `assets/models/interior_props.glb`）**：リファレンス画像（`docs/interior_props_reference.jpg`）を描き起こし、Hermes × Sol 6.2 high が Blender 4.5 で7アセット（事務机＋CRT＋回転椅子／半開き引き出し＆カラーファイル付き書類棚＋段ボール／中身が見えるガラス扉冷蔵飲料ケース／落下商品付きコンビニ陳列棚／ドレープ布団＆枕付きベッド／ひび割れCRTテレビ台＋雑誌束／木箱3＋赤青ドラム缶2パレット）を単一 512×512 PNG アトラス・1マテリアル・515KB・5,250 tris で生成。
+  - **廃墟4棟の雑然家具レイアウト＆旧箱家具撤去（`js/interior_props.mjs`, `js/ruin_buildings.mjs`, `js/index.js`）**：Hermes × DeepSeek 4.1 Flash が `planInteriorProps()` と `attachInteriorProps()`（7 `InstancedMesh`・`applyHeightFog`・`envMapIntensity=0.25`）を実装。オフィス22・コンビニ13・アパート18・倉庫16 の **合計 69 点** を 1F/2F/ロフトへ壁・階段・入口・物資と完全非干渉で配置し、旧箱家具を削除してフロンティア総箱数を 886 → 752 へスリム化。
+  - `sw-assets.js` を `v51` / `2.10.0` へ更新（`js/interior_props.mjs`, `assets/models/interior_props.glb` 追加）。
+- **なぜ**：第15弾。廃墟ビルの内装を簡易ボックスからリファレンス準拠の高品質ローポリ家具へ刷新し、探索時の「生活の痕跡・廃墟感」を大幅に引き上げるため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **323/323 パス**（新規：`interior_props_gltf.test.mjs` 4件、`interior_props_layout.test.mjs` 6件）。Blender レンダリングシート（`docs/previews/sol15/interior_props_sheet.png`）を目視確認済み。
+- **残したこと**：iPhone 17 実機での屋内探索・フレーム時間チェック。
+
 ## 2026-12-02 — 2.9.0 リファレンス準拠の高品質廃車4種＋路上プロップ3種（road_props.glb）・階段修正＆雑然内装・ランドマーク刷新・売店/強化UI縦リスト化
 - **やったこと**：
   - **高品質ローポリ廃車4種＋路上プロップ3種（`tools/build_road_props.py`, `assets/models/road_props.glb`, `js/road_props.mjs`）**：コンセプト・リファレンス（`docs/car_wreck_reference.jpg`）を描き起こし、Blender 4.5 で7アセット（セダン／軽トラ／半開き配達バン／パトカー／自販機／W断面ガードレール／傾いた電柱＆「止まれ」標識）を単一 512×512 PNG アトラス・1マテリアル・574KB・5,226 tris の GLB に統合。`road_props.mjs` で全7種を `InstancedMesh`＋接地影で国道・街路沿いへ決定論配置し、旧箱セダン・棒板標識を撤去。

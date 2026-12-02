@@ -37,8 +37,9 @@ import {iconSvg} from './craft_icons.mjs?v=19';
 import {installRenderProfile} from './render_profile.mjs?v=38';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
 import {installActors} from './actor_scene.mjs?v=46';
-import {buildAllRuins} from './ruin_buildings.mjs?v=5';
+import {buildAllRuins} from './ruin_buildings.mjs?v=6';
 import {attachRoadProps} from './road_props.mjs?v=2';
+import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
 import {buildFrontierMap} from './frontier_map.mjs?v=47';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
@@ -173,6 +174,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces});
    this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
+   this.interiorProps=attachInteriorProps(this.game.scene,THREE,this.ruins);
    this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
@@ -1021,7 +1023,7 @@ function createApp(){return Object.assign(Object.create(original),{
   window.removeEventListener('keydown',this.onKey);
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
-  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
+  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
   original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
  }
 });}

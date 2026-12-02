@@ -1,6 +1,9 @@
-# 境界街 — 現在地（v2.9.0 / キャッシュ v50）
+# 境界街 — 現在地（v2.10.0 / キャッシュ v51）
 
 ## 現在の仕様
+- **高品質ローポリ屋内家具7種＆廃墟4棟 69 点レイアウト（`interior_props.mjs`, `assets/models/interior_props.glb`, `tools/build_interior_props.py`）**：
+  - リファレンス（`docs/interior_props_reference.jpg`）準拠の事務机＆椅子・書類棚＆段ボール・冷蔵飲料ケース・商品陳列棚・布団付きベッド・ブラウン管TV台・木箱＆ドラム缶パレットを単一 512×512 アトラス・1マテリアル・515KB の GLB へ焼き込み。
+  - 廃墟4棟の 1F/2F/ロフトへ合計 69 点（オフィス22・コンビニ13・アパート18・倉庫16）を `InstancedMesh`（+7ドロー・`applyHeightFog`）で壁・階段・入口・物資と非干渉配置。旧箱家具は撤去済み（総箱数 752）。
 - **高品質ローポリ廃車4種＋路上プロップ3種（`road_props.mjs`, `assets/models/road_props.glb`, `tools/build_road_props.py`）**：
   - リファレンス（`docs/car_wreck_reference.jpg`）準拠のセダン・軽トラ・半開き配達バン・パトカー・自販機・W断面ガードレール・電柱＆「止まれ」標識を、単一 512×512 アトラス・1マテリアル・574KB の GLB へ焼き込み、`InstancedMesh`＋接地影で国道・街路沿いへ決定論配置（旧箱セダン・棒板標識は撤去）。
 - **中に入れる廃墟ビル4棟の階段＆雑然内装（`ruin_buildings.mjs`, `interior_light.mjs`）**：

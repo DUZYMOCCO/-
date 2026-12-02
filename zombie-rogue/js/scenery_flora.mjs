@@ -7,7 +7,7 @@
 // tuft は根元（高さ＝h）、frond は上端（下へ h だけ垂れる）。
 // 回転は Euler XYZ（rx=0 なら「rz で傾けてから ry で向きを回す」）。
 
-import { RUIN_SITES, buildAllRuins } from './ruin_buildings.mjs?v=5';
+import { RUIN_SITES, buildAllRuins } from './ruin_buildings.mjs?v=6';
 
 export const TAU = Math.PI * 2;
 

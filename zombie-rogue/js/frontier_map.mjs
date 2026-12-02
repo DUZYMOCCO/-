@@ -7,7 +7,7 @@
 // - 目印は「崩れた高架」「給水塔」「無線塔」と、中に入れる廃墟ビル4棟。
 // - 木箱・土嚢・仕切り壁のような視界を塞ぐ小物を置かない。文明の痕跡は廃車・標識・ひびだけ。
 
-import { buildAllRuins } from './ruin_buildings.mjs?v=5';
+import { buildAllRuins } from './ruin_buildings.mjs?v=6';
 
 export const FRONTIER = Object.freeze({
   half: 108,
