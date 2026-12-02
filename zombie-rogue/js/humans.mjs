@@ -76,6 +76,7 @@ const LABELS = {
   parts: '機械部品',
   fuel: '燃料',
   meds: '薬品',
+  food: '食料',
 };
 
 export function rollHumanLoot(id, rng = Math.random) {
@@ -86,13 +87,19 @@ export function rollHumanLoot(id, rng = Math.random) {
   if (!Number.isFinite(luck)) luck = 0;
   const bonus = luck >= 0.85 ? 2 : luck >= 0.5 ? 1 : 0;
 
-  const loot = { scrap: 0, cloth: 0, parts: 0, fuel: 0, meds: 0, label: '' };
+  const loot = { scrap: 0, cloth: 0, parts: 0, fuel: 0, meds: 0, food: 0, label: '' };
   const texts = [];
   for (const res of Object.keys(LABELS)) {
     const base = def.drops[res] ?? 0;
     const amount = base > 0 ? base + bonus : 0;
     loot[res] = amount;
     if (amount > 0) texts.push(`${LABELS[res]}+${amount}`);
+  }
+  // 人間の敵は約35%で非常食（缶詰・携帯食）を落とす
+  const foodRoll = Number(rng());
+  if (Number.isFinite(foodRoll) && foodRoll < 0.35) {
+    loot.food = 1;
+    texts.push(`${LABELS.food}+1`);
   }
   loot.label = texts.length ? `${def.name}：${texts.join('、')}` : `${def.name}：ドロップなし`;
   return loot;

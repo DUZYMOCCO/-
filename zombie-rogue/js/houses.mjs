@@ -59,6 +59,7 @@ export const TRADE_OFFERS = Object.freeze([
   { id: 't_steel', name: '鋼鉄×2', icon: 'steel', give: { scrap: 3, cloth: 1 }, get: { steel: 2 } },
   { id: 't_smoke', name: '煙幕×2', icon: 'smoke', give: { cloth: 2, scrap: 1 }, get: { smokes: 2 } },
   { id: 't_explosive', name: '爆薬×1', icon: 'explosive', give: { parts: 2, fuel: 1 }, get: { explosive: 1 } },
+  { id: 't_food', name: '非常食×2', icon: 'food', give: { scrap: 1, cloth: 1 }, get: { food: 2 } },
 ]);
 
 function isClearOfObstacles(x, z, radius, boxes) {
@@ -299,7 +300,9 @@ export function interactHouse(state, stock, houseId, nearbyEnemies = 0) {
       h.gifted = true;
       stock.scrap = (stock.scrap ?? 0) + 2;
       stock.meds = (stock.meds ?? 0) + 2;
-      bonus = '・鉄+2 薬+2';
+      stock.food = (stock.food ?? 0) + 1;
+      stock.hunger = Math.min(100, (stock.hunger ?? 100) + 25);
+      bonus = '・鉄+2 薬+2 食料+1 満腹+25%';
     } else if (h.restCd > 0) {
       return { ok: false, message: `あと${Math.ceil(h.restCd)}秒` };
     }

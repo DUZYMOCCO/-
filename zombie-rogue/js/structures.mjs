@@ -150,6 +150,13 @@ export function useLivingStation(state, stock, playerPos, action) {
   if (!state || !stock || !playerPos) return { ok: false, message: '' };
   if (action === 'cook_meal') {
     if (!hasNearbyStructure(state, playerPos, 'cooking_table', 5)) return { ok: false, message: '調理台の5m以内で使えます' };
+    // 食料（food）を持っているなら食料ベースの手料理。未定義stockは従来の布＋薬にフォールバック
+    if (stock.food !== undefined) {
+      if ((stock.food ?? 0) < 1) return { ok: false, message: '非常食（食料1）が足りない' };
+      stock.food -= 1;
+      state.mealBuffT = 60;
+      return { ok: true, heal: 60, infectReduce: 15, hungerRestore: 85, message: '手料理を食べた！ HP+60・感染-15%・満腹+85%' };
+    }
     if ((stock.cloth ?? 0) < 1 || (stock.meds ?? 0) < 1) return { ok: false, message: '材料（布1 薬1）が足りない' };
     stock.cloth -= 1;
     stock.meds -= 1;

@@ -1,6 +1,6 @@
 import {hordeCap} from './survival.mjs';
 import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=5';
-import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=5';
+import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=56';
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?v=13';
 import {armorTotals} from './armor.mjs?v=13';
@@ -134,6 +134,7 @@ export function applyLootToStock(stock, loot) {
   stock.parts = (stock.parts || 0) + (loot.parts || 0);
   stock.fuel = (stock.fuel || 0) + (loot.fuel || 0);
   stock.meds = (stock.meds || 0) + (loot.meds || 0);
+  if (loot.food) stock.food = (stock.food || 0) + loot.food;
 }
 
 // Patch the instance only: open-world random spawning with zombie variants, human clans, faction fights, explosions, and combos.

@@ -8,13 +8,13 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=46';
-import {createField,stepField,act,distance} from './field.mjs?v=39';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=53';
+import {createField,stepField,act,distance} from './field.mjs?v=40';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=54';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
-import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
+import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
 import {stepChatter} from './chatter.mjs?v=39';
-import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=39';
+import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=40';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
@@ -33,7 +33,7 @@ import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadge
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
-import {iconSvg} from './craft_icons.mjs?v=55';
+import {iconSvg} from './craft_icons.mjs?v=56';
 import {installRenderProfile} from './render_profile.mjs?v=38';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
 import {installActors} from './actor_scene.mjs?v=54';
@@ -130,7 +130,7 @@ function markers(game,sites){
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
-  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookTab='weapons';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};
+  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookMode='bag';this.bookTab='items';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><h1>${title}</h1><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -141,7 +141,9 @@ function createApp(){return Object.assign(Object.create(original),{
   this.root.insertAdjacentHTML('beforeend',
    '<div class="zr-infect-vig" hidden aria-hidden="true"></div>'+
    '<div class="zr-bubbles"><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div></div>'+
-   '<div class="zr-strip" hidden><b></b><span></span><div class="zr-infect-row"><i class="zr-infect-ico"></i><em class="zr-infect-txt">感染 0%</em><div class="zr-infect-bar"><div class="zr-infect-fill"></div></div></div><button data-field="book">手帳</button></div>'+
+   '<div class="zr-strip" hidden><b></b><span></span><div class="zr-vitals-strip"><div class="zr-infect-row"><i class="zr-infect-ico"></i><em class="zr-infect-txt">感染 0%</em><div class="zr-infect-bar"><div class="zr-infect-fill"></div></div></div>'+
+   '<div class="zr-hunger-row"><i class="zr-hunger-ico"></i><em class="zr-hunger-txt">満腹 100%</em><div class="zr-hunger-bar"><div class="zr-hunger-fill"></div></div></div></div>'+
+   '<div class="zr-strip-btns"><button data-field="bag">バッグ</button><button data-field="craft">クラフト</button></div></div>'+
    '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
@@ -151,7 +153,11 @@ function createApp(){return Object.assign(Object.create(original),{
   this.infectRow=this.el('.zr-infect-row');
   this.infectTxt=this.el('.zr-infect-txt');
   this.infectFill=this.el('.zr-infect-fill');
+  this.hungerRow=this.el('.zr-hunger-row');
+  this.hungerTxt=this.el('.zr-hunger-txt');
+  this.hungerFill=this.el('.zr-hunger-fill');
   const icoEl=this.el('.zr-infect-ico');if(icoEl)icoEl.innerHTML=iconSvg('infection',12);
+  const hicoEl=this.el('.zr-hunger-ico');if(hicoEl)hicoEl.innerHTML=iconSvg('food',12);
   this.infectWarnTier=0;
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
@@ -212,7 +218,9 @@ function createApp(){return Object.assign(Object.create(original),{
  },
  command(id){
   if(id==='hub'){this.saveGrowth();this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
-  if(id==='book'){this.forge=null;this.pause();return;}if(id==='resume'){this.forge=null;this.resume();return;}
+  if(id==='book'){this.forge=null;this.bookMode='bag';this.bookTab='items';this.pause();return;}
+  if(id==='bag'||id==='craft'){this.forge=null;this.bookMode=id;this.bookTab=id==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.pause();return;}
+  if(id==='resume'){this.forge=null;this.resume();return;}
   if(id==='forge_strike'){
    if(!this.forge||this.forge.done)return;
    const r=strikeForge(this.forge);
@@ -233,6 +241,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.field.message='成長データを初期化した';this.book();return;
   }
   if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.forge=null;this.book();return;}
+  if(id.startsWith('mode:')){this.bookMode=id.slice(5);this.bookTab=id.slice(5)==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.book();return;}
   if(id==='toggle_detail'){this.showDetail=!this.showDetail;this.book();return;}
   if(id.startsWith('pick:')){
    const target=id.slice(5);
@@ -278,10 +287,11 @@ function createApp(){return Object.assign(Object.create(original),{
    if(!h||this.game.state!=='play')return;
    const nearbyEnemies=this.game.zombies.filter(z=>z.alive&&!z.demo&&distance(z,h)<12).length;
    const res=interactHouse(this.field.houses,this.field.stock,h.id,nearbyEnemies);
-   if(res.ok&&res.openTrade){this.bookTab='trade';this.selectedCraft=null;this.pause();return;}
+   if(res.ok&&res.openTrade){this.bookMode='trade';this.bookTab='trade';this.selectedCraft=null;this.pause();return;}
    if(res.ok){
     if(res.heal>0)this.game.hp=Math.min(this.game.maxHp,this.game.hp+res.heal);
     if(res.infectReduce>0)this.field.stock.infection=Math.max(0,this.field.stock.infection-res.infectReduce);
+    if(res.hungerRestore>0)this.field.stock.hunger=Math.min(100,(this.field.stock.hunger??100)+res.hungerRestore);
     if(res.lootedBandit){
      const bp=rollBlueprintDrop(this.field.blueprints,'camp');
      if(bp.duplicate){this.field.stock.parts=(this.field.stock.parts||0)+bp.bonusParts;this.field.stock.scrap+=bp.bonusScrap;}
@@ -339,6 +349,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(id.startsWith('struct:')){const st=STRUCTURE_DEFS[id.slice(7)];this.field.message=`${st.name}を建てた！`;this.resume();return;}
    if(id.startsWith('trade:')){this.sfx.pickup?.();this.book();return;}
    if(id.startsWith('living:')){this.book();return;}
+   if(id==='use_meds'||id==='eat_food'||id==='medkit'){this.sfx.pickup?.();this.book();return;}
    if(id.startsWith('melee:')){this.field.message=`${MELEE_RECIPES[id.slice(6)].name}を装備した！`;this.book();return;}
    if(id.startsWith('gun:')){this.field.message=`${GUN_RECIPES[id.slice(4)].name}を装備した！`;this.book();return;}
    if(id.startsWith('upgrade:')){
@@ -458,10 +469,27 @@ function createApp(){return Object.assign(Object.create(original),{
  },
  book(){
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
-  const tab=this.bookTab||'weapons';
+  const mode=this.bookMode||'bag';
+  let tab=this.bookTab||(mode==='bag'?'items':'weapons');
+  // モードとタブの不整合を吸収（前回のタブが別モードのものだった場合）
+  const BAG_TABS=['items','equip','status'];
+  const CRAFT_TABS=['weapons','armor','build','refine','gear','traps','vehicles'];
+  if(mode==='bag'&&!BAG_TABS.includes(tab))tab='items';
+  if(mode==='craft'&&!CRAFT_TABS.includes(tab)&&tab!=='trade')tab='weapons';
+  if(mode==='trade')tab='trade';
+  this.bookTab=tab;
   const tabBtn=(t,ic,titleTxt)=>`<button data-field="tab:${t}" title="${titleTxt}" class="${tab===t?'sel':''}">${iconSvg(ic,16)}<span>${titleTxt}</span></button>`;
-  const tabs=`<div class="zr-tabs">${tabBtn('weapons','katana','武器')}${tabBtn('armor','body','防具')}${tabBtn('build','workbench','建築')}${tabBtn('refine','gunpowder','精製')}${tabBtn('gear','shelter','拠点')}${tabBtn('traps','mine','罠')}${tabBtn('vehicles','bike','乗物')}${tabBtn('growth','growth','成長')}</div>`;
-  const invKeys=['scrap','cloth','meds','parts','fuel','gunpowder','steel','spring','explosive'];
+  const tabs=mode==='bag'
+   ?`<div class="zr-tabs">${tabBtn('items','bag','アイテム')}${tabBtn('equip','katana','装備')}${tabBtn('status','growth','ステータス')}</div>`
+   :mode==='trade'
+   ?`<div class="zr-tabs">${tabBtn('trade','cloth','売店')}</div>`
+   :`<div class="zr-tabs">${tabBtn('weapons','katana','武器')}${tabBtn('armor','body','防具')}${tabBtn('build','workbench','建築')}${tabBtn('refine','gunpowder','精製')}${tabBtn('gear','shelter','拠点')}${tabBtn('traps','mine','罠')}${tabBtn('vehicles','bike','乗物')}</div>`;
+  const head=mode==='bag'
+   ?`<div class="zr-book-title"><b>🎒 バッグ</b>${btn('mode:craft','🔨 クラフトへ','',"zr-switch-btn")}</div>`
+   :mode==='craft'
+   ?`<div class="zr-book-title"><b>🔨 クラフト</b>${btn('mode:bag','🎒 バッグへ','',"zr-switch-btn")}</div>`
+   :`<div class="zr-book-title"><b>🧺 行商人</b>${btn('mode:craft','🔨 クラフトへ','',"zr-switch-btn")}</div>`;
+  const invKeys=['scrap','cloth','meds','food','parts','fuel','gunpowder','steel','spring','explosive'];
   const inv=`<div class="zr-inv">${invKeys.map(k=>`<span class="zr-inv-chip" title="${k}">${iconSvg(k,15)}<b>${s[k]||0}</b></span>`).join('')}</div>`;
 
   const renderMc=(items,statChips='')=>{
@@ -484,7 +512,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const beats=[0,1,2].map(i=>`<i class="${fg.hits[i]||''}"></i>`).join('');
    const resTxt=fg.done?fg.result.label:`${fg.hits.length}/${fg.beats}`;
    body=`<div class="zr-forge"><div class="zr-mc-head"><div class="zr-mc-icon">${iconSvg(fg.icon,40)}</div><b>${fg.name}</b></div><div class="zr-forge-beats">${beats}</div><div class="zr-forge-bar"><div class="zr-forge-great"></div><div class="zr-forge-perf"></div><div class="zr-forge-cur" style="left:${(fg.pos*100).toFixed(1)}%"></div></div><div class="zr-forge-res">${resTxt}</div>${fg.done?'':btn('forge_strike','叩く！',false,'zr-forge-btn')}</div>`;
-   this.el('.zr-book').innerHTML=`<div class="zr-book-head">${tabs}</div>${inv}${body}`;
+   this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}`;
    return;
   }
   if(tab==='weapons'){
@@ -578,7 +606,6 @@ function createApp(){return Object.assign(Object.create(original),{
    const sh=f.shelter, sd=currentShelterDef(sh), nx=nextShelterDef(sh), nearSh=sh.level===0||distance(sh,this.game.pos)<=5;
    const cWall=baseCost(b,'wall'), cInf=baseCost(b,'infirmary');
    const items=[
-    {id:'medkit',icon:'meds',name:'手当て',badge:'+35',desc:'HPを35回復',cost:{cloth:1,meds:1},can:s.cloth>=1&&s.meds>=1&&this.game.hp<this.game.maxHp,eq:false,btnLabel:'使用'},
     {id:'plating',icon:'plating',name:'防具補強',badge:`${s.armor}`,desc:'基礎防御を強化',cost:{scrap:2},can:s.scrap>=2,eq:false,btnLabel:'強化'},
     {id:'filter',icon:'filter',name:'ろ過器',badge:`${s.filters}`,desc:'感染の進行を抑え浄化',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,eq:false,btnLabel:'交換'},
     {id:'gadget:smoke',icon:'smoke',name:'煙幕弾',badge:`${s.smokes||0}`,desc:'敵の視界を遮る煙幕',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,eq:false,btnLabel:'作成'},
@@ -603,8 +630,48 @@ function createApp(){return Object.assign(Object.create(original),{
     return {id:`trap:${t.id}`,icon:t.id,name:t.name,badge:!techOk?'🔒':'',desc:techOk?`目の前に設置（${f.traps.traps.length}/12）`:`要:${TECH_RECIPES[req].name}`,cost:t.cost,can:techOk&&affordable,eq:false,btnLabel:'設置'};
    });
    body=renderMc(items);
+  }else if(tab==='items'){
+   const hp=Math.max(0,Math.round(this.game.hp||0)), mx=Math.round(this.game.maxHp||100);
+   const inf=Math.round(Math.min(100,Math.max(0,s.infection||0)));
+   const hun=Math.round(Math.min(100,Math.max(0,s.hunger??100)));
+   const vit=(label,val,cls)=>`<div class="zr-vital ${cls}"><em>${label}</em><div class="zr-vital-bar"><i style="width:${Math.min(100,Math.max(0,val))}%"></i></div><b>${Math.round(val)}%</b></div>`;
+   const vitals=`<div class="zr-vitals">${vit('HP',mx>0?hp/mx*100:0,'hp')}${vit('感染',inf,'inf')}${vit('満腹',hun,'hun')}</div>`;
+   const quick=[
+    {id:'use_meds',icon:'meds',name:'薬を飲む',badge:`${s.meds||0}`,desc:'薬×1 → 感染-40%・HP+10',cost:{meds:1},can:(s.meds||0)>=1&&((s.infection||0)>0||this.game.hp<this.game.maxHp),btnLabel:'飲む'},
+    {id:'eat_food',icon:'food',name:'非常食を食べる',badge:`${s.food||0}`,desc:'食料×1 → 満腹+45%・HP+12',cost:{food:1},can:(s.food||0)>=1&&((s.hunger??100)<100||this.game.hp<this.game.maxHp),btnLabel:'食べる'},
+    {id:'medkit',icon:'meds',name:'手当て',badge:'+35',desc:'布×1＋薬×1 → HP+35・感染-15%',cost:{cloth:1,meds:1},can:s.cloth>=1&&(s.meds||0)>=1&&(this.game.hp<this.game.maxHp||(s.infection||0)>0),btnLabel:'使用'},
+    {id:'filter',icon:'filter',name:'ろ過器交換',badge:`${s.filters}`,desc:'鉄×1＋布×1 → 感染進行抑制＆浄化-25%',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,btnLabel:'交換'},
+   ];
+   const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',food:'食料',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
+   const mats=`<div class="zr-mat-grid">${Object.keys(matNames).map(k=>`<div class="zr-mat ${(s[k]||0)>0?'has':'none'}">${iconSvg(k,26)}<b>${matNames[k]}</b><em>×${s[k]||0}</em></div>`).join('')}</div>`;
+   body=`${vitals}${renderMc(quick)}<h3 class="zr-sub-h">所持素材</h3>${mats}`;
+  }else if(tab==='equip'){
+   const items=[];
+   for(const m of Object.values(MELEE_RECIPES)){
+    if(!a.unlockedMelee.includes(m.id))continue;
+    const eq=a.melee===m.id, lv=weaponLevel(a,m.id);
+    items.push({id:`melee:${m.id}`,icon:m.id,name:lv>0?`${m.name} +${lv}`:m.name,badge:eq?'E':(lv>0?`+${lv}`:'✓'),desc:`近接・威力×${weaponUpgradeMul(a,m.id).toFixed(2)}`,cost:{},can:!eq,eq,btnLabel:eq?'E':'装備'});
+   }
+   for(const gn of Object.values(GUN_RECIPES)){
+    if(!a.unlockedGuns.includes(gn.id))continue;
+    const eq=a.equippedGun===gn.id, lv=weaponLevel(a,gn.id);
+    items.push({id:`gun:${gn.id}`,icon:`gun:${gn.id}`,name:lv>0?`${gn.name} +${lv}`:gn.name,badge:eq?'E':(lv>0?`+${lv}`:'✓'),desc:`遠距離・威力×${weaponUpgradeMul(a,gn.id).toFixed(2)}`,cost:{},can:!eq,eq,btnLabel:eq?'E':'装備'});
+   }
+   const slotNames={head:'頭',body:'胴',cloak:'マント',legs:'脚'};
+   for(const d of Object.values(ARMOR_DEFS)){
+    if(!f.armor.unlocked.includes(d.id))continue;
+    const wearing=f.armor.equipped[d.slot]===d.id;
+    items.push({id:`armor:${d.id}`,icon:d.slot,name:d.name,badge:wearing?'E':'✓',desc:`${slotNames[d.slot]} ｜ 防+${d.defense}${d.hpBonus?` HP+${d.hpBonus}`:''}`,cost:{},can:!wearing,eq:wearing,btnLabel:wearing?'E':'装備'});
+   }
+   if(!items.length){
+    body=`<p class="zr-empty">まだ装備はありません。クラフトで武器・防具を作るとここに並びます。</p>`;
+   }else{
+    const at=armorTotals(f.armor);
+    const chips=`<span class="zr-inv-chip">${iconSvg('body',14)}防+${at.defense}</span><span class="zr-inv-chip">${iconSvg('meds',14)}HP+${at.hpBonus}</span>`;
+    body=renderMc(items,chips);
+   }
   }else if(tab==='trade'){
-   const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
+   const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',food:'食料',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
    const items=TRADE_OFFERS.map(o=>{
     const giveTxt=Object.entries(o.give).map(([k,v])=>`${matNames[k]||k}×${v}`).join(' + ');
     return {id:`trade:${o.id}`,icon:o.icon,name:o.name,badge:'',desc:`${giveTxt} と交換`,cost:o.give,can:canTrade(s,o.id),eq:false,btnLabel:'交換'};
@@ -624,7 +691,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const maHtml=Object.values(MASTERY_DEFS).map(d=>row(d.name,gr.masteries[d.id])).join('');
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
   }
-  this.el('.zr-book').innerHTML=`<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub','工房')}</div></div>`;
+  this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub','工房')}</div></div>`;
  },
  end(){
   this.saveGrowth();
@@ -640,7 +707,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} ${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙] ':f.nearWarmth?'[暖] ':f.stance==='prone'?'[伏] ':f.stance==='crouch'?'[屈] ':'';
   const comboTag=f.combo.count>1?` ${f.combo.count}x`:'';
   const alertTag=f.alertedCount?`!${f.alertedCount}`:'';
-  this.strip.children[0].innerHTML=`${vTag}T${currentTier(f.arsenal)} ${fmtTime(f.time)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('parts',12)}${s.parts||0}`;
+  this.strip.children[0].innerHTML=`${vTag}T${currentTier(f.arsenal)} ${fmtTime(f.time)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('food',12)}${s.food||0} ${iconSvg('parts',12)}${s.parts||0}`;
   this.strip.children[1].textContent=f.defending?`防衛 ${Math.ceil(f.base.remaining)}s`:activeEnc?`${activeEnc.name} ${Math.round(distance(g.pos,activeEnc))}m`:'';
   const inf=Math.round(Math.min(100,Math.max(0,s.infection||0)));
   if(this.infectRow){
@@ -648,6 +715,13 @@ function createApp(){return Object.assign(Object.create(original),{
    this.infectRow.classList.toggle('danger',inf>=75);
    this.infectTxt.textContent=inf>=75?`感染 危険 ${inf}%`:`感染 ${inf}%`;
    this.infectFill.style.width=`${inf}%`;
+  }
+  const hun=Math.round(Math.min(100,Math.max(0,s.hunger??100)));
+  if(this.hungerRow){
+   this.hungerRow.classList.toggle('warn',hun<=25&&hun>10);
+   this.hungerRow.classList.toggle('danger',hun<=10);
+   this.hungerTxt.textContent=hun<=10?`満腹 空腹 ${hun}%`:`満腹 ${hun}%`;
+   this.hungerFill.style.width=`${hun}%`;
   }
   if(this.infectVig){
    const vigOp=inf<55?0:Math.min(0.95,(inf-55)/45);
@@ -737,7 +811,7 @@ function createApp(){return Object.assign(Object.create(original),{
      inp.fire=false;
      inp.aim=false;
     }
-    const moveMul=aTot.speedMul*(f.mealSpeedMul||1)*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
+    const moveMul=aTot.speedMul*(f.mealSpeedMul||1)*(f.hungerSpeedMul||1)*(f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul);
     inp.mx*=moveMul;inp.my*=moveMul;
     if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
     this._prevMeleeN=g.mN||0;
@@ -1054,4 +1128,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=55',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=56',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

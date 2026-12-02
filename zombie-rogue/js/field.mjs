@@ -12,16 +12,16 @@ import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createGrowthState} from './growth.mjs?v=12';
 import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=13';
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
-import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=18';
+import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=19';
 import {createChatterState} from './chatter.mjs?v=21';
-import {createHousesState,executeTrade} from './houses.mjs?v=39';
+import {createHousesState,executeTrade} from './houses.mjs?v=40';
 import {createMeleeComboState} from './melee_combos.mjs?v=33';
 import {planMapSites} from './world_scale.mjs?v=34';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
   sites:sites(map),
-  stock:{...createSurvival(),parts:0,fuel:0,smokes:0,gunpowder:0,steel:0,spring:0,explosive:0},
+  stock:{...createSurvival(),parts:0,fuel:0,smokes:0,gunpowder:0,steel:0,spring:0,explosive:0,food:2,hunger:100},
   arsenal:createArsenal(),
   armor:createArmorState(),
   growth:createGrowthState(savedGrowth),
@@ -38,6 +38,7 @@ export function createField(map,savedGrowth=null){
   ruins:Array.isArray(map?.ruins)?map.ruins:[],
   nearbyHouse:null,
   mealSpeedMul:1,
+  hungerSpeedMul:1,
   nearWarmth:false,
   base:createBase(),
   baseBuilt:false,
@@ -94,6 +95,7 @@ export function act(f,g,id,bonus=null){
   if(!res.ok){if(res.message)f.message=res.message;return false;}
   g.hp=Math.min(g.maxHp,g.hp+(res.heal||0));
   f.stock.infection=Math.max(0,f.stock.infection-(res.infectReduce||0));
+  if(res.hungerRestore>0)f.stock.hunger=Math.min(100,(f.stock.hunger??100)+res.hungerRestore);
   f.message=res.message;
   return true;
  }
@@ -126,6 +128,25 @@ export function act(f,g,id,bonus=null){
   if(!r.rested)return false;
   g.hp=Math.min(g.maxHp,g.hp+r.heal);
   f.stock.infection=Math.max(0,f.stock.infection-r.infectReduce);
+  f.stock.hunger=Math.min(100,(f.stock.hunger??100)+15);
+  return true;
+ }
+ if(id==='use_meds'){
+  if((f.stock.meds||0)<1)return false;
+  if(!(f.stock.infection>0 || g.hp<g.maxHp))return false;
+  f.stock.meds-=1;
+  f.stock.infection=Math.max(0,(f.stock.infection||0)-40);
+  g.hp=Math.min(g.maxHp,g.hp+10);
+  f.message='薬を飲んだ（感染-40%・HP+10）';
+  return true;
+ }
+ if(id==='eat_food'){
+  if((f.stock.food||0)<1)return false;
+  if(!((f.stock.hunger??100)<100 || g.hp<g.maxHp))return false;
+  f.stock.food-=1;
+  f.stock.hunger=Math.min(100,(f.stock.hunger??100)+45);
+  g.hp=Math.min(g.maxHp,g.hp+12);
+  f.message='非常食を食べた（満腹+45%・HP+12）';
   return true;
  }
  if(['wall','infirmary','raid'].includes(id)){
@@ -135,9 +156,12 @@ export function act(f,g,id,bonus=null){
   if(ok)f.baseBuilt=true;
   return ok;
  }
- if(id==='medkit' && g.hp>=g.maxHp)return false;
+ if(id==='medkit' && g.hp>=g.maxHp && !((f.stock.infection||0)>0))return false;
  if(!craft(f.stock,id))return false;
- if(id==='medkit')g.hp=Math.min(g.maxHp,g.hp+35);
+ if(id==='medkit'){
+  g.hp=Math.min(g.maxHp,g.hp+35);
+  f.stock.infection=Math.max(0,(f.stock.infection||0)-15);
+ }
  return true;
 }
 export function stepField(f,g,dt,rng=Math.random){
@@ -145,6 +169,15 @@ export function stepField(f,g,dt,rng=Math.random){
  stepShelter(f.shelter,dt);
  const resist=f.armor?armorTotals(f.armor).infectResist:0;
  if(tickSurvival(f.stock,dt*(1-resist))){f.reason='感染が限界に達した';return;}
+ // 満腹度：時間で減る。満たされていれば元気ボーナス、尽きると足が重くHPが削れる（急死はしない）
+ const stepHunger=Math.max(0,dt);
+ const hunger=Math.max(0,Math.min(100,(f.stock.hunger??100)-stepHunger*0.22));
+ f.stock.hunger=hunger;
+ f.hungerSpeedMul=hunger>=70?1.05:hunger<=0?0.85:1;
+ if(hunger<=0 && Number.isFinite(g.hp)){
+  const starveDps=g.hp<=5?0.4:1.2;
+  g.hp=Math.max(1,g.hp-starveDps*stepHunger);
+ }
  const kills=Math.max(0,g.kills-f.kills); f.kills=g.kills;
  if(!g.hitZombie){for(let n=0;n<kills;n++)f.message=scavenge(f.stock,rng);}
  for(const s of f.sites.slice(1)){
@@ -153,9 +186,12 @@ export function stepField(f,g,dt,rng=Math.random){
    s.ready=f.time+45;
    f.stock.parts=(f.stock.parts||0)+2;
    f.stock.fuel=(f.stock.fuel||0)+1;
+   // 通常探索でも缶詰など非常食がまれに出る
+   const foodGain=rng()<0.34?1+(rng()<0.3?1:0):0;
+   if(foodGain)f.stock.food=(f.stock.food||0)+foodGain;
    const bp=rollBlueprintDrop(f.blueprints,'loot',rng);
    if(bp.duplicate){f.stock.parts+=bp.bonusParts;f.stock.scrap+=bp.bonusScrap;}
-   f.message=s.name+'：'+scavenge(f.stock,rng)+(bp.blueprint?`＋${bp.label}`:'＋部品2・燃料1');
+   f.message=s.name+'：'+scavenge(f.stock,rng)+(bp.blueprint?`＋${bp.label}`:'＋部品2・燃料1')+(foodGain?`＋食料${foodGain}`:'');
   }
   s.inside=near;
  }
@@ -169,9 +205,13 @@ export function stepField(f,g,dt,rng=Math.random){
    f.stock.parts=(f.stock.parts||0)+2;
    f.stock.scrap=(f.stock.scrap||0)+3;
    f.stock.meds=(f.stock.meds||0)+1;
+   // 廃墟コンビニ（store）は非常食が豊富。それ以外も確率で食料が出る
+   const isStore=/store|conven|コンビニ/i.test(`${ruin.kind||''} ${ruin.id||''} ${ruin.name||''}`);
+   const foodGain=isStore?2:(rng()<0.4?1:0);
+   if(foodGain)f.stock.food=(f.stock.food||0)+foodGain;
    const bp=rollBlueprintDrop(f.blueprints,'loot',rng);
    if(bp.duplicate){f.stock.parts+=bp.bonusParts;f.stock.scrap+=bp.bonusScrap;}
-   f.message=`${ruin.name}の${p.label}：部品2・鉄くず3・薬品1${bp.blueprint?`＋${bp.label}`:''}`;
+   f.message=`${ruin.name}の${p.label}：部品2・鉄くず3・薬品1${foodGain?`・食料${foodGain}`:''}${bp.blueprint?`＋${bp.label}`:''}`;
   }
  }
  if(!f.defending)return;

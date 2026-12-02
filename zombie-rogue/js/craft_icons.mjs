@@ -48,6 +48,10 @@ export const ICON_PATTERNS = Object.freeze({
   spring: ['..ssss..', '....ss..', '..ssss..', '..ss....', '..ssss..', '....ss..', '..ssss..', '........'],
   explosive: ['...yo...', '..rrrr..', '.rryyrr.', '.rrrrrr.', '.rddddr.', '.rrrrrr.', '..rrrr..', '........'],
   infection: ['..pppp..', '.pggggp.', 'pgdggdgp', 'pggggggp', '.pgddgp.', '..pggp..', '.p.pp.p.', '........'],
+  // 食料（缶詰）：金属の胴に赤いラベルとプルタブ
+  food: ['..ssss..', '.sSSSSs.', 'ssssssss', 'skkyykss', 'skkyykss', 'skyyyyss', '.sSSSSs.', '..ssss..'],
+  // バッグ（リュック）：肩ベルト＋胴＋フラップ＋留め具
+  bag: ['..dddd..', '.d.cc.d.', 'd.cccc.d', 'dccccccd', 'dccyyccd', 'dccccccd', '.dccccd.', '..dddd..'],
 
   // ── 技術 ──
   tech: ['..yyyy..', '.yYYYYy.'.replace(/Y/g, 'o'), '.yokoyy.', '..yyyy..', '..ssss..', '...SS...', '..ssss..', '........'],
@@ -157,6 +161,9 @@ export function resolveIconKey(id) {
   if (id.startsWith('vehicle:')) return resolveIconKey(id.slice(8));
   if (id === 'shelter_upgrade') return 'shelter';
   if (id === 'shelter_rest') return 'rest';
+  if (id === 'use_meds') return 'meds';
+  if (id === 'eat_food') return 'food';
+  if (id === 'bag' || id === 'craft') return 'bag';
   return 'scrap';
 }
 

@@ -1,6 +1,9 @@
-# 境界街 — 現在地（v2.12.2 / キャッシュ v55）
+# 境界街 — 現在地（v2.13.0 / キャッシュ v56）
 
 ## 現在の仕様
+- **バッグ／クラフト2画面分離＋薬で感染回復＋食料・満腹度（`index.js`, `field.mjs`, `structures.mjs`, `houses.mjs`, `humans.mjs`, `combat.mjs`, `craft_icons.mjs`, `game.css`）**：
+  - 上部 HUD に `[バッグ]` と `[クラフト]` の2ボタン＋感染バー＆満腹バーを常時表示。バッグは `アイテム / 装備 / ステータス`、クラフトは `武器 / 防具 / 建築 / 精製 / 拠点 / 罠 / 乗物` に分離。
+  - 薬×1で感染-40%・HP+10（手当てにも感染-15%）、食料×1で非常食（満腹+45%・HP+12）または調理台の手料理（満腹+85%・HP+60・感染-15%）。探索・コンビニ・人間敵・親切な家・行商人から入手可能。
 - **本格バイオメカニクス人間リグ＆滑らかブレンド（`tools/build_survivor.py`, `survivor.glb`, `survivor_visuals.mjs`, `actor_scene.mjs`, `girl_pose.mjs`, `anime_girl.mjs`, `combat.mjs`）**：
   - `survivor.glb` 全28クリップを Sol 6.2 により全面刷新（frame 0 起点の継ぎ目ゼロループ、周期 Catmull-Rom による非対称接地期＆踵-爪先ロール、支持脚側への重心横シフト、骨盤ロール＆胸郭逆回旋＆頭安定化、動的肘ポールベクトル、近接13種の運動連鎖＆武器別差別化、6段階 `Knockdown`＆4段階 `Getup`、1.12MB）。
   - ランタイムで `Walk ↔ Run ↔ GunAimMove` 位相同期・0.18s クロスフェード・スイング/被弾突入の 0.06s ブレンド・`Root.quaternion` 自動補完・敵の実移動速度に連動した歩調スケーリングを実装。女山賊もクォータニオン・スムーズブレンド＋実速度同期へ刷新。
@@ -90,6 +93,7 @@
 5. **UI のアイコン単体グリッド**：同系統の武器・アイテム・交換品が見分けにくくなる。→ 売店・強化・クラフトは「アイコン＋名前・説明常時表示＋必要素材＋ワンタップ実行」の縦リストを維持する。
 
 ## マルチエージェント運用メモ（次セッション引き継ぎ）
+- **役割分担（厳守）**：親（Antigravity）は原則コード実装をせず、**原因調査・設計・指示書作成・レビュー・最終統合（`sw-assets.js` / ドキュメント / コミット）** に徹する。実装は Hermes 経由で以下の専用枠へ委託する。
 - **Hermes 直接並列起動**：`hermes chat --query-file <指示書> --oneshot --in "D:\スマホゲーム工房" --yolo`。編集可能ファイルと禁止ファイル（`sw-assets.js`, `WORK_REPORT.md`, `CURRENT_WORK.md`, `git commit`）を厳格に分離し、最後に親が統合・`?v=` 統一・コミットする。
 - **モデル指定（プロバイダ厳守）**：
   - DeepSeek 4.1 Flash（CommandCode 枠）：**`-m "deepseek/deepseek-v4.1-flash" --provider commandcode`**（`deepseek/` 必須。CommandCode 枠は DeepSeek 専用であり、Sol を渡さないこと）。
