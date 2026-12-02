@@ -1,5 +1,6 @@
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=36';
+import { attachWastelandGear } from './wasteland_gear.mjs?v=39';
 
 export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=37';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
@@ -98,7 +99,7 @@ function variantMaterial(THREE, source, role, look, isArmor) {
   return { material: applyHeightFog(material), state };
 }
 
-function createActor(THREE, source, clips, { role = 'player', look } = {}, onDispose) {
+function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } = {}, onDispose) {
   const { root, skeleton } = cloneRig(THREE, source);
   const near = root.getObjectByName('SurvivorNear');
   const far = root.getObjectByName('SurvivorFar');
@@ -108,6 +109,7 @@ function createActor(THREE, source, clips, { role = 'player', look } = {}, onDis
   const chest = root.getObjectByName('Chest');
   const cloth = variantMaterial(THREE, near.material, role, look, false);
   const gear = variantMaterial(THREE, armor.material, role, look, true);
+  let wastelandGear = attachWastelandGear(THREE, root, role, look, seed);
   near.material = cloth.material;
   far.material = cloth.material;
   armor.material = gear.material;
@@ -182,6 +184,15 @@ function createActor(THREE, source, clips, { role = 'player', look } = {}, onDis
         hasArmor ||= color !== undefined;
       }
       armor.visible = hasArmor && !distant;
+      if (role === 'player') {
+        wastelandGear?.dispose();
+        const headId = equipped?.head;
+        const playerLook = {
+          accessory: headId === 'gasmask_helm' ? 'gasmask' : headId === 'knight_helm' ? 'horns' : 'goggles',
+          armorVisual: Boolean(equipped?.body),
+        };
+        wastelandGear = attachWastelandGear(THREE, root, 'player', playerLook, seed);
+      }
     },
     setDistance(distance) {
       if (role === 'player') return;
@@ -189,10 +200,12 @@ function createActor(THREE, source, clips, { role = 'player', look } = {}, onDis
       near.visible = !distant;
       far.visible = distant;
       armor.visible = hasArmor && !distant;
+      wastelandGear?.setVisible(!distant);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      wastelandGear?.dispose();
       root.removeFromParent();
       mixer.stopAllAction();
       mixer.uncacheRoot(root);

@@ -1,6 +1,6 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=37';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=39';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=36';
-import { loadBanditGirlLibrary } from './anime_girl.mjs?v=38';
+import { loadBanditGirlLibrary } from './anime_girl.mjs?v=39';
 
 const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
@@ -142,9 +142,10 @@ export function installActors(THREE, game, fallback) {
       const femaleBandit = Boolean(human && enemy.isFemaleBandit && banditGirls);
       if (!record) {
         const look = human ? enemy.look : { primaryColor: BADGE_COLORS[enemy.variant] };
+        const seedNum = typeof enemy.id === 'string' ? Number(enemy.id.replace(/\D/g, '')) || 1 : (enemies.size + 1);
         const actor = femaleBandit
           ? banditGirls.create()
-          : library.create({ role: human ? 'human' : 'zombie', look });
+          : library.create({ role: human ? 'human' : 'zombie', look, seed: seedNum });
         if (!actor) continue;
         old.inner.add(actor.root);
         record = { actor, hidden: null, femaleBandit };

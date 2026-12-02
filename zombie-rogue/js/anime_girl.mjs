@@ -122,7 +122,7 @@ function prepareAnimeRoot(THREE, root, targetHeight) {
     if (!obj.isMesh) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const m of mats) {
-      if (!m) continue;
+      if (!m || materials.has(m)) continue;
       materials.add(m);
       if (m.map) textures.add(m.map);
       if ('roughness' in m) m.roughness = Math.max(0.55, m.roughness ?? 0.78);
