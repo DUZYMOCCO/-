@@ -15,7 +15,7 @@ test('frontier is a 216m open field with a grass theme and a clear start', () =>
   assert.equal(FRONTIER.half, 108);
   assert.equal(map.half, 108);
   assert.equal(map.theme.ground, 'grass');
-  assert.equal(map.theme.far, 'forest');
+  assert.equal(map.theme.far, 'none');
   assert.deepEqual(map.playerStart, { x: 0, z: 6, yaw: 0 });
   assert.ok(map.boxes.length > 120, 'ランドマークの造形が入る');
   assert.ok(frontierClear(map, map.playerStart.x, map.playerStart.z, 4));

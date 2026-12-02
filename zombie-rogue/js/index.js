@@ -7,7 +7,7 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=38';
+import {attachScenery} from './scenery.mjs?v=43';
 import {createField,stepField,act,distance} from './field.mjs?v=38';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=39';
 import {baseCost} from './base.mjs';
@@ -38,7 +38,7 @@ import {installRenderProfile} from './render_profile.mjs?v=37';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=38';
 import {installActors} from './actor_scene.mjs?v=41';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=1';
+import {buildFrontierMap} from './frontier_map.mjs?v=43';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
 registerMap('frontier', buildFrontierMap);
 

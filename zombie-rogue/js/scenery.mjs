@@ -11,18 +11,131 @@ import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=37';
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
 
-// 根元原点(0..1)の草束ジオメトリ（3枚の細長い三角ブレードが放射状に広がる）
+// 根元原点(0..1)の草束ジオメトリ（5枚の細長くしなる草ブレードが放射状に広がる）
 function makeTuftGeo(T) {
   const blades = [];
-  for (let i = 0; i < 3; i++) {
-    const g = new T.ConeGeometry(0.18, 1, 3);
-    g.translate(0, 0.5, 0);
-    g.rotateZ((i - 1) * 0.22);
-    g.rotateY((i * TAU) / 3);
+  for (let i = 0; i < 5; i++) {
+    const a = (i * TAU) / 5 + (i % 2) * 0.25;
+    const h = 0.72 + (i % 3) * 0.16;
+    const w = 0.11 + (i % 2) * 0.03;
+    const pos = new Float32Array([
+      -w, 0, 0,  w, 0, 0,  -w * 0.55, h * 0.55, 0.12,
+       w, 0, 0,  w * 0.55, h * 0.55, 0.12,  -w * 0.55, h * 0.55, 0.12,
+      -w * 0.55, h * 0.55, 0.12,  w * 0.55, h * 0.55, 0.12,  0, h, 0.34,
+    ]);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    g.rotateY(a);
     blades.push(g);
   }
   const merged = mergeGeometries(blades, false);
   for (const g of blades) g.dispose();
+  return merged;
+}
+
+// 繊細な針葉樹の枝葉スカート（14方向へ張り出してわずかに垂れ下がる有機的シルエット）
+function makeConiferTierGeo(T) {
+  const segs = 28;
+  const pos = [], idx = [];
+  const tip = 0;
+  pos.push(0, 0.52, 0);
+  // 上段の枝張り（中腹）
+  for (let i = 0; i < segs; i++) {
+    const a = (i * TAU) / segs;
+    const frond = i % 2 === 0 ? 1.0 : 0.68;
+    const r = 0.36 * frond;
+    const y = 0.06 - (i % 2 === 0 ? 0.08 : 0.0);
+    pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+  // 下段の垂れ枝（裾）
+  for (let i = 0; i < segs; i++) {
+    const a = (i * TAU) / segs + (TAU / segs) * 0.25;
+    const frond = i % 2 === 0 ? 1.06 : 0.72;
+    const r = 0.58 * frond;
+    const y = -0.50 - (i % 2 === 0 ? 0.10 : -0.02);
+    pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+  for (let i = 0; i < segs; i++) {
+    const n = (i + 1) % segs;
+    idx.push(tip, 1 + n, 1 + i);
+    const u0 = 1 + i, u1 = 1 + n;
+    const d0 = 1 + segs + i, d1 = 1 + segs + n;
+    idx.push(u0, u1, d1, u0, d1, d0);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// プロシージャル枝葉アルファテクスチャ（数十枚の小さな葉が重なる繊細なシルエット）
+function makeFoliageTexture(T) {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, size, size);
+  let s = 0x91e5b3;
+  const rand = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  // 中心から放射状に重なる小葉クラスターを描画
+  for (let i = 0; i < 64; i++) {
+    const ang = rand() * TAU;
+    const dist = Math.sqrt(rand()) * 78;
+    const cx = 128 + Math.cos(ang) * dist;
+    const cy = 128 + Math.sin(ang) * dist;
+    const rx = 18 + rand() * 18;
+    const ry = 9 + rand() * 9;
+    const rot = ang + (rand() - 0.5) * 1.1;
+    const shade = Math.round(188 + (1 - dist / 95) * 42 + (rand() - 0.5) * 30);
+    const gCol = Math.min(255, shade + 12);
+    const bCol = Math.max(140, shade - 14);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.fillStyle = `rgb(${shade},${gCol},${bCol})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// 8枚の交差・湾曲葉カードによる立体的な広葉樹クラスター（球外向き＋上向き柔法線）
+function makeFoliageClusterGeo(T) {
+  const cards = [];
+  const angles = [
+    [0, 0, 0], [0.55, 0.85, 0.25], [-0.52, 1.7, -0.22], [0.42, 2.55, 0.3],
+    [-0.48, 3.4, -0.18], [0.6, 4.25, 0.2], [-0.35, 5.1, -0.3], [1.15, 0.4, 0.15],
+  ];
+  for (let i = 0; i < angles.length; i++) {
+    const [rx, ry, rz] = angles[i];
+    const g = new T.PlaneGeometry(2.15, 2.15, 2, 2);
+    const p = g.attributes.position;
+    for (let v = 0; v < p.count; v++) {
+      const x = p.getX(v), y = p.getY(v);
+      // わずかにドーム状に膨らませる
+      p.setZ(v, -(x * x + y * y) * 0.12);
+    }
+    g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz);
+    const n = g.attributes.normal;
+    for (let v = 0; v < p.count; v++) {
+      // 柔らかな木漏れ日陰影のため、法線を球外向き＋上向きへブレンド
+      const nx = p.getX(v) * 0.65, ny = p.getY(v) * 0.65 + 0.72, nz = p.getZ(v) * 0.65;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      n.setXYZ(v, nx / len, ny / len, nz / len);
+    }
+    cards.push(g);
+  }
+  const merged = mergeGeometries(cards, false);
+  for (const g of cards) g.dispose();
   return merged;
 }
 
@@ -61,27 +174,71 @@ function makePuddleGeo(T) {
   return g;
 }
 
-// Painted golden-hour sky cyclorama with 3 misty mountain ridges and warm sun halo.
+// Painted golden-hour sky cyclorama with 3 smooth ridged mountain ranges and warm sun halo.
 function cyclorama(T, random) {
-  const pos=[], rgb=[], c=new T.Color();
+  const pos=[], rgb=[], c=new T.Color(), c2=new T.Color();
   function vertex(a,h,col) { pos.push(Math.sin(a),h,-Math.cos(a)); c.set(col); rgb.push(c.r,c.g,c.b); }
+  function vertexRGB(a,h,r,g,b) { pos.push(Math.sin(a),h,-Math.cos(a)); rgb.push(r,g,b); }
   function face(p,q,r,col) { for (const [a,h] of [p,q,r]) vertex(a,h,col); }
-  const rings=[[-4,0xdfb596],[0,0xf6c89e],[.14,0xfce0b8],[.32,0xe6ccb8],[.58,0x9ab3d2],[1.1,0x5f8cb8],[3,0x3c72a0],[100,0x2d547c]];
-  for(let i=0;i<64;i++) for(let j=1;j<rings.length;j++) {
-    const a=i*TAU/64,b=(i+1)*TAU/64,[h,k]=rings[j-1],[u,v]=rings[j];
+  const rings=[[-4,0xdfb596],[0,0xf6c89e],[.13,0xfce0b8],[.30,0xe8ceb8],[.56,0x96b3d4],[1.08,0x5a89b8],[3,0x376d9e],[100,0x274e78]];
+  for(let i=0;i<72;i++) for(let j=1;j<rings.length;j++) {
+    const a=i*TAU/72,b=(i+1)*TAU/72,[h,k]=rings[j-1],[u,v]=rings[j];
     for(const [x,y,col] of [[a,h,k],[b,h,k],[a,u,v],[a,u,v],[b,h,k],[b,u,v]]) vertex(x,y,col);
   }
-  // Soft peach clouds under lavender shadow.
-  for(let i=0;i<55;i++) {
-    const a=random()*TAU,h=.17+random()**1.4*.75,w=.08+random()*.42,d=.006+random()*.018;
-    face([a,h],[a+w*.38,h+d],[a+w,h+d*.18],0xe6ced0);
-    face([a+w*.13,h-.003],[a+w*.58,h+d*.26],[a+w,h+d*.18],0xfce0c6);
+  // Soft layered golden-hour clouds.
+  for(let i=0;i<64;i++) {
+    const a=random()*TAU,h=.16+random()**1.35*.72,w=.10+random()*.46,d=.007+random()*.022;
+    face([a,h],[a+w*.36,h+d],[a+w,h+d*.16],0xe3cad2);
+    face([a+w*.12,h-.002],[a+w*.56,h+d*.28],[a+w,h+d*.16],0xfde3c8);
   }
-  // 3 atmospheric mountain ridges (far lavender -> mid slate -> near blue-green).
-  for (const [layer,n,base,amp,lit,shade,foot] of [[0,130,.19,.13,0xb4adba,0x999dad,0xc7b3b4],[1,108,.112,.085,0x94a3aa,0x7a909b,0xb1a9a5],[2,112,.068,.043,0x6e8d88,0x5b7d7c,0x929b92]]) {
-    const heights=Array.from({length:n},(_,i)=>{const a=i*TAU/n; return base+amp*(.42*Math.cos(3*a+layer)+.33*Math.cos(8*a+layer*2)+.18*Math.cos(13*a)+random()*.3);});
-    for(let i=0;i<n;i++) {const a=i*TAU/n,b=(i+1)*TAU/n,h=heights[i],k=heights[(i+1)%n],toe=[(a+b)*.5+.014,base*.25];
-      face([a,h],[b,k],toe,h>k?shade:lit); face([a,h],toe,[a,-.13],foot); face(toe,[b,k],[b,-.13],foot); face([a,-.13],toe,[b,-.13],foot);
+  // 3 smooth multi-octave ridged mountain ranges (far alpine -> mid forested ridge -> near rolling hills).
+  const sunA = Math.atan2(DAY_SUN[0], -DAY_SUN[2]);
+  const ridgeHeight = (a, layer, base, amp) => {
+    const n1 = 1 - Math.abs(Math.sin(1.5 * a + layer * 1.7 + 0.4));
+    const n2 = 1 - Math.abs(Math.sin(3.5 * a - layer * 2.3 + 1.1));
+    const n3 = 0.5 + 0.5 * Math.sin(7.0 * a + layer * 3.1);
+    const n4 = 0.5 + 0.5 * Math.cos(13.0 * a - layer * 1.9);
+    const n5 = 0.5 + 0.5 * Math.sin(23.0 * a + layer * 4.3);
+    const shape = (n1 * n1 * 0.46 + n2 * n2 * 0.28 + n3 * 0.14 + n4 * 0.08 + n5 * 0.04);
+    return base + amp * shape;
+  };
+  const mountainLayers = [
+    // [layer, segs, base, amp, ridgeLit, ridgeShade, midCol, footMist]
+    [0, 220, .095, .215, 0xd8c6cf, 0x8e9bb2, 0x9aa4b6, 0xddc6ba],
+    [1, 200, .048, .135, 0x8ea6a6, 0x5c7785, 0x738e93, 0xbdb9ad],
+    [2, 180, .016, .068, 0x6f916c, 0x486b5c, 0x5b7f64, 0x9aa88c],
+  ];
+  for (const [layer, n, base, amp, litHex, shadeHex, midHex, footHex] of mountainLayers) {
+    const hs = Array.from({ length: n }, (_, i) => ridgeHeight(i * TAU / n, layer, base, amp));
+    const cLit = new T.Color(litHex), cShade = new T.Color(shadeHex), cMid = new T.Color(midHex), cFoot = new T.Color(footHex);
+    const bandFrac = [0.0, 0.36, 0.72, 1.0];
+    const colAt = (i, frac) => {
+      const prev = hs[(i - 1 + n) % n], next = hs[(i + 1) % n];
+      const slope = (next - prev) * n * 0.08;
+      const a = i * TAU / n;
+      const sunSide = Math.max(0, Math.min(1, 0.5 + slope * Math.cos(a - sunA) * 0.55 + Math.cos(a - sunA) * 0.22));
+      c.copy(cShade).lerp(cLit, sunSide);
+      if (frac < 0.45) {
+        c2.copy(cFoot).lerp(cMid, frac / 0.45);
+        c.lerp(c2, 1 - frac * 1.4);
+      } else {
+        c2.copy(cMid).lerp(c, (frac - 0.45) / 0.55);
+        c.copy(c2);
+      }
+      return [c.r, c.g, c.b];
+    };
+    const footY = -0.14;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = i * TAU / n, b = (i + 1) * TAU / n;
+      for (let k = 0; k < bandFrac.length - 1; k++) {
+        const f0 = bandFrac[k], f1 = bandFrac[k + 1];
+        const y00 = footY + (hs[i] - footY) * f0, y01 = footY + (hs[i] - footY) * f1;
+        const y10 = footY + (hs[j] - footY) * f0, y11 = footY + (hs[j] - footY) * f1;
+        const c00 = colAt(i, f0), c01 = colAt(i, f1), c10 = colAt(j, f0), c11 = colAt(j, f1);
+        vertexRGB(a, y00, ...c00); vertexRGB(b, y10, ...c10); vertexRGB(a, y01, ...c01);
+        vertexRGB(a, y01, ...c01); vertexRGB(b, y10, ...c10); vertexRGB(b, y11, ...c11);
+      }
     }
   }
   const geo=new T.BufferGeometry(); geo.setAttribute('position',new T.Float32BufferAttribute(pos,3)); geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
@@ -98,13 +255,28 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
   const batches=new Map(),geos={
     box:new T.BoxGeometry(1,1,1),
     tank:new T.CylinderGeometry(.5,.5,1,12),
-    peak:new T.ConeGeometry(.5,1,9),
-    leaf:new T.IcosahedronGeometry(1,0),
+    peak:makeConiferTierGeo(T),
+    leaf:makeFoliageClusterGeo(T),
     tuft:makeTuftGeo(T),
     frond:makeFrondGeo(T),
   };
-  const paint = new T.MeshStandardMaterial({flatShading:true,roughness:.94,envMapIntensity:.58,side:T.DoubleSide});
+  const paint = new T.MeshStandardMaterial({flatShading:true,roughness:.92,envMapIntensity:.58,side:T.DoubleSide});
   applyHeightFog(paint);
+  const foliageTex = makeFoliageTexture(T);
+  const leafPaint = new T.MeshStandardMaterial({
+    map: foliageTex,
+    alphaTest: foliageTex ? .40 : 0,
+    roughness: .84,
+    envMapIntensity: .62,
+    side: T.DoubleSide,
+  });
+  applyHeightFog(leafPaint);
+  const smoothPaint = new T.MeshStandardMaterial({
+    roughness: .88,
+    envMapIntensity: .58,
+    side: T.DoubleSide,
+  });
+  applyHeightFog(smoothPaint);
   const tmp=new T.Object3D(),color=new T.Color();
   function part(key,x,y,z,w,h,d,tint,rz=0,ry=0,rx=0) {
     if(!geos[key])return;
@@ -187,10 +359,18 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     }
   }
 
-  // Asphalt cracks with sprouting grass & wildflowers along open streets.
+  // Asphalt cracks with sprouting grass & wildflowers along open streets + lush frontier meadow tufts.
   for(let i=0;i<18;i++){
     const cx=(floraRng()*2-1)*(half-6), cz=(floraRng()*2-1)*(half-6);
     emit(crack(floraRng,cx,cz,floraRng()*TAU));
+  }
+  if (half > 60) {
+    for (let i = 0; i < 160; i++) {
+      const mx = (floraRng() * 2 - 1) * (half - 10);
+      const mz = (floraRng() * 2 - 1) * (half - 10);
+      if (Math.abs(mx + 7) < 6.5 || Math.abs(mz - 26) < 5.5) continue;
+      emit(meadow(floraRng, mx, mz, { radius: 1.6, flowers: 0.65 }));
+    }
   }
 
   // Sagging festival remnants between original lamp posts (above head height).
@@ -222,8 +402,11 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
   }
 
   // Final InstancedMesh bake (at most 6 instanced meshes + 1 sky = 7 meshes total <= 8 budget).
-  for(const [key,items] of batches){const batch=new T.InstancedMesh(geos[key],paint,items.length);
-    items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);}
+  for(const [key,items] of batches){
+    const matForKey = key === 'leaf' ? leafPaint : (key === 'peak' || key === 'tuft') ? smoothPaint : paint;
+    const batch=new T.InstancedMesh(geos[key],matForKey,items.length);
+    items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);
+  }
 
   const wetGeo=makePuddleGeo(T);
   const wetMat=new T.MeshStandardMaterial({color:0x53727c,roughness:.24,metalness:.38,envMapIntensity:1.09});
@@ -268,5 +451,5 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     }
   }
   update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();paint.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
+    for(const g of Object.values(geos))g.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
 }

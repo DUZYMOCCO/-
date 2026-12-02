@@ -162,33 +162,8 @@ function roadsAndTraces(B) {
   }
 }
 
-// ── 野草・低木（足元だけ。視界と歩行を妨げない）──────
-function groundcover(B) {
-  const { deco } = B;
-  const H = FRONTIER.half;
-  let seed = 0x2f81c7;
-  const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const tuft = (x, z, s) => deco('leaves', x, 0.12, z, s, 0.26, s * 0.8, { tint: rand() < 0.4 ? 0x8fae63 : 0x6f9a55 });
-  for (let a = -H + 6; a < H - 6; a += 5.5) {
-    for (const side of [-1, 1]) {
-      if (rand() < 0.55) continue;
-      const x = -7 + side * (5.4 + rand() * 1.6);
-      tuft(x, a + rand() * 2, 0.7 + rand() * 0.8);
-    }
-  }
-  for (const m of FRONTIER.landmarks) {
-    for (let i = 0; i < 10; i++) {
-      const a = rand() * Math.PI * 2, r = m.radius * (0.55 + rand() * 0.55);
-      tuft(m.x + Math.cos(a) * r, m.z + Math.sin(a) * r, 0.8 + rand() * 0.9);
-    }
-  }
-  for (let i = 0; i < 150; i++) {
-    const x = (rand() * 2 - 1) * (H - 8), z = (rand() * 2 - 1) * (H - 8);
-    if (Math.abs(x + 7) < 7) continue;
-    if (B.hit(x, z, 0.6)) continue;
-    tuft(x, z, 0.7 + rand() * 0.9);
-  }
-}
+// ── 野草・低木（scenery.mjs の細密草束 InstancedMesh に任せるため豆腐ブロックは置かない）──
+function groundcover() {}
 
 // ── 見えない外周境界（壁ではなく、押し戻しだけ）──────
 function boundary(B) {
@@ -219,7 +194,8 @@ function groves(B) {
       const a = rand() * Math.PI * 2, rad = 3 + rand() * 6;
       const x = gx + Math.cos(a) * rad, z = gz + Math.sin(a) * rad;
       if (!B.free(x, z, 1.8) || B.hit(x, z, 1.8)) continue;
-      B.pine(x, z, 4.4 + rand() * 2.4, i % 3 ? 0x9cc890 : 0x86a878);
+      // 幹コライダーだけ置き、樹冠は scenery.mjs の高品質プロシージャル樹木へ一本化
+      B.add('log', x, 0, z, 0.56, 3.8 + rand() * 2.2, 0.56);
     }
   }
 }
@@ -237,7 +213,7 @@ export function buildFrontierMap(builder) {
   groves(B);
   boundary(B);
   return B.done(
-    { ground: 'grass', tint: 0x7f9a6a, k: 0.12, far: 'forest', farTint: 0x9aa8a0 },
+    { ground: 'grass', tint: 0x7f9a6a, k: 0.12, far: 'none', farTint: 0x9aa8a0 },
     { playerStart: { ...FRONTIER.playerStart }, backdrop: 'forest' },
   );
 }
