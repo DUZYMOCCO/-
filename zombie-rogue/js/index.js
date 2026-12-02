@@ -8,13 +8,13 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=36';
-import {createField,stepField,act,distance} from './field.mjs?v=33';
+import {createField,stepField,act,distance} from './field.mjs?v=37';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=34';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
 import {stepChatter} from './chatter.mjs?v=21';
-import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=22';
+import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=37';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
@@ -32,11 +32,11 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=36';
+import {createProps3D} from './props3d.mjs?v=37';
 import {iconSvg} from './craft_icons.mjs?v=19';
 import {installRenderProfile} from './render_profile.mjs?v=36';
-import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=36';
-import {installActors} from './actor_scene.mjs?v=36';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=37';
+import {installActors} from './actor_scene.mjs?v=37';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -932,8 +932,8 @@ function createApp(){return Object.assign(Object.create(original),{
     }
    }
 
-   // 誰かの家（住人の呼びかけ＆山賊アジトの待ち伏せ）
-   const hRes=stepHouses(f.houses,g.pos,dt);
+   // 誰かの家（ダイイングライト風セーフゾーン押し戻し・住人の呼びかけ・山賊アジトの待ち伏せ）
+   const hRes=stepHouses(f.houses,g.pos,dt,Math.random,g.zombies);
    f.nearbyHouse=findNearbyHouse(f.houses,g.pos,5.4);
    for(const amb of hRes.ambushes){
     for(const gd of amb.guards){

@@ -293,10 +293,10 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
       g.add(roof);
     }
 
-    // 非敵対の家には玄関先に5.7頭身ベイク人型（1ドローコール）またはアニメ調女の子を配置（正面 = +z）
+    // 非敵対の家にはセーフゾーン柵の内側（玄関ポーチ）へ5.7頭身住人またはアニメ調女の子を配置（正面 = +z）
     if (kind !== 'bandit') {
       const npc = new THREE.Group();
-      npc.position.set(1.05, 0, 2.35);
+      npc.position.set(0.85, 0, 2.05);
       if (kind === 'friendly') {
         const girl = createAnimeGirlMesh(THREE);
         npc.add(girl);

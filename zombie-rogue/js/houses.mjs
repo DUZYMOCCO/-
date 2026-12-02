@@ -10,7 +10,7 @@ export const HOUSE_TYPES = Object.freeze({
     lines: [
       'あ、どうも。ゾンビじゃないですよね？',
       'お隣さん、昨日からうめき声うるさいんですよ…',
-      '玄関のカギ、ガムテープで補強しときました',
+      '鉄柵とUVライトで何とか防いでますよ',
       '回覧板ですか？ 今はゾンビ出没マップ回してます',
     ],
   },
@@ -20,8 +20,8 @@ export const HOUSE_TYPES = Object.freeze({
     resident: '隣人',
     hostile: false,
     lines: [
-      'お疲れさま！ 温かいスープあるよ！',
-      '怪我してない？ うちで少し休んでいきなよ',
+      'お疲れさま！ UVライトの中なら安全だよ！',
+      '怪我してない？ バリケードの中で少し休んでいきなよ',
       'よくここまで生きてきたね、少し分けてあげるよ！',
       '困ったときはお互いさまだよ！',
     ],
@@ -32,7 +32,7 @@ export const HOUSE_TYPES = Object.freeze({
     resident: '行商人',
     hostile: false,
     lines: [
-      'いらっしゃい！ 掘り出し物あるよ！',
+      'いらっしゃい！ 柵の中なら安全に取引できるよ！',
       '鉄でも布でも歓迎！ なんでも交換するよ',
       '終末世界でも商売繁盛、いい部品入ってるよ！',
       'おっ、いい目をしてるね。取引してく？',
@@ -60,18 +60,78 @@ export const TRADE_OFFERS = Object.freeze([
   { id: 't_explosive', name: '爆薬×1', icon: 'explosive', give: { parts: 2, fuel: 1 }, get: { explosive: 1 } },
 ]);
 
+function isClearOfObstacles(x, z, radius, boxes) {
+  if (!boxes?.length) return true;
+  for (const b of boxes) {
+    if (!b || b.barrier || (b.h ?? 1) <= 0.2) continue;
+    const hw = (b.w ?? 1) * 0.5 + radius;
+    const hd = (b.d ?? 1) * 0.5 + radius;
+    if (Math.abs(x - b.x) < hw && Math.abs(z - b.z) < hd) return false;
+  }
+  return true;
+}
+
 export function createHousesState(map, rng = Math.random) {
   const half = Math.max(26, (map?.half ?? 48) - 10);
   const start = map?.playerStart ?? { x: 0, z: 0 };
+  const boxes = map?.boxes ?? [];
   const kinds = ['ordinary', 'friendly', 'trader', 'bandit', rng() < 0.5 ? 'trader' : 'bandit'];
   const items = [];
 
   for (let i = 0; i < kinds.length; i++) {
     const kind = kinds[i];
-    const angle = (i / kinds.length) * Math.PI * 2 + (rng() - 0.5) * 0.6;
-    const dist = 16 + rng() * Math.max(8, half - 18);
-    const x = Math.max(-half, Math.min(half, start.x + Math.cos(angle) * dist));
-    const z = Math.max(-half, Math.min(half, start.z + Math.sin(angle) * dist));
+    const baseAngle = (i / kinds.length) * Math.PI * 2 + (rng() - 0.5) * 0.6;
+    const baseDist = 16 + rng() * Math.max(8, half - 18);
+    let x = Math.max(-half, Math.min(half, start.x + Math.cos(baseAngle) * baseDist));
+    let z = Math.max(-half, Math.min(half, start.z + Math.sin(baseAngle) * baseDist));
+    let yaw = Math.atan2(start.x - x, start.z - z);
+
+    // 建物・車・障害物・他の家と重ならない安全な空き地を探索（玄関前のクリアランスも含む）
+    let placed = false;
+    for (let attempt = 0; attempt < 48; attempt++) {
+      const ang = attempt === 0 ? baseAngle : baseAngle + (attempt * 0.57) + (rng() - 0.5) * 0.35;
+      const dist = attempt === 0 ? baseDist : 14 + rng() * Math.max(10, half - 16);
+      const cx = Math.max(-half, Math.min(half, start.x + Math.cos(ang) * dist));
+      const cz = Math.max(-half, Math.min(half, start.z + Math.sin(ang) * dist));
+      if (Math.hypot(cx - start.x, cz - start.z) < 11) continue;
+      if (items.some((o) => Math.hypot(cx - o.x, cz - o.z) < 12)) continue;
+      const clearR = attempt < 28 ? 3.8 : 2.8;
+      if (!isClearOfObstacles(cx, cz, clearR, boxes)) continue;
+      // 玄関前（正面方向3.2m先）にも車や壁がない向きを選ぶ
+      const baseYaw = Math.atan2(start.x - cx, start.z - cz);
+      let chosenYaw = null;
+      for (const dy of [0, Math.PI * 0.5, -Math.PI * 0.5, Math.PI]) {
+        const ty = baseYaw + dy;
+        const fx = cx + Math.sin(ty) * 3.2;
+        const fz = cz + Math.cos(ty) * 3.2;
+        if (isClearOfObstacles(fx, fz, 1.8, boxes)) {
+          chosenYaw = ty;
+          break;
+        }
+      }
+      if (chosenYaw === null && attempt < 36) continue;
+      x = cx;
+      z = cz;
+      yaw = chosenYaw ?? baseYaw;
+      placed = true;
+      break;
+    }
+    if (!placed && boxes.length) {
+      // フォールバックでも最低限の非重複位置を確保
+      for (let gx = -half + 6; gx <= half - 6 && !placed; gx += 6) {
+        for (let gz = -half + 6; gz <= half - 6 && !placed; gz += 6) {
+          if (Math.hypot(gx - start.x, gz - start.z) < 10) continue;
+          if (items.some((o) => Math.hypot(gx - o.x, gz - o.z) < 10)) continue;
+          if (isClearOfObstacles(gx, gz, 2.8, boxes)) {
+            x = gx;
+            z = gz;
+            yaw = Math.atan2(start.x - x, start.z - z);
+            placed = true;
+          }
+        }
+      }
+    }
+
     const def = HOUSE_TYPES[kind];
     items.push({
       id: `hs${i + 1}`,
@@ -79,7 +139,7 @@ export function createHousesState(map, rng = Math.random) {
       name: def.name,
       x,
       z,
-      yaw: Math.atan2(start.x - x, start.z - z),
+      yaw,
       gifted: false,
       triggered: false,
       looted: false,
@@ -106,15 +166,33 @@ export function findNearbyHouse(state, pos, radius = 5.4) {
   return best;
 }
 
-export function stepHouses(state, playerPos, dt, rng = Math.random) {
+export function stepHouses(state, playerPos, dt, rng = Math.random, zombies = null) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const ambushes = [];
   const bubbles = [];
+  const SAFE_RADIUS = 5.2;
 
   for (const h of state?.items ?? []) {
     h.restCd = Math.max(0, (h.restCd ?? 0) - step);
     h.bubbleTtl = Math.max(0, (h.bubbleTtl ?? 0) - step);
     h.bubbleCd = Math.max(0, (h.bubbleCd ?? 0) - step);
+
+    // ダイイングライト風セーフゾーン：非敵対の家のUVライト＆バリケード圏内へ敵を侵入させない
+    if (h.kind !== 'bandit' && zombies?.length) {
+      for (const z of zombies) {
+        if (!z || !z.alive || z.demo) continue;
+        const dx = z.x - h.x;
+        const dz = z.z - h.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < SAFE_RADIUS) {
+          const nx = dist > 0.01 ? dx / dist : Math.sin(h.yaw || 0);
+          const nz = dist > 0.01 ? dz / dist : Math.cos(h.yaw || 0);
+          z.x = h.x + nx * SAFE_RADIUS;
+          z.z = h.z + nz * SAFE_RADIUS;
+          z.stagger = Math.max(z.stagger || 0, 0.25);
+        }
+      }
+    }
 
     if (!playerPos) continue;
     const d = Math.hypot(h.x - playerPos.x, h.z - playerPos.z);

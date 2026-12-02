@@ -504,20 +504,22 @@ def stand(t, mode):
     aiming = mode in ('GunAim', 'GunAimMove')
     zombie = mode in ('ZombieWalk', 'ZombieAttack')
     # Preserve the non-bind stance transforms in the optimized GLB while giving
-    # each stance a small amount of weight shift and breathing during playback.
-    lower = -.272 + .012 * alternate if low else -.035 + abs(rhythm) * speed * .22 if speed else -.038 + .006 * alternate
+    # each stance a natural walking bounce (highest at mid-stance, lowest at foot strike).
+    lower = -.272 + .012 * alternate if low else -.062 + (1 - abs(rhythm)) * speed * .19 if speed else -.038 + .006 * alternate
     root = (0, 0, lower)
     rootq = turn()
-    pelvis = turn(.11 + .025 * rhythm if low else -speed * .36, rhythm * speed * .12, -rhythm * speed * .31)
-    spine = turn(-.13 + .018 * alternate if low else -speed * .4, 0, rhythm * speed * .22)
-    chest = turn(-.39 + .027 * rhythm if low else .16 if zombie else -speed * .35, 0, rhythm * speed * .42)
-    head = turn(.14 if low else -.10 if zombie else .02 * alternate, .03 * rhythm, -rhythm * speed * .32)
+    pelvis = turn(.11 + .025 * rhythm if low else -speed * .32, rhythm * speed * .18, -rhythm * speed * .36)
+    spine = turn(-.13 + .018 * alternate if low else -speed * .34, 0, rhythm * speed * .28)
+    chest = turn(-.39 + .027 * rhythm if low else .16 if zombie else -speed * .30, 0, rhythm * speed * .46)
+    head = turn(.14 if low else -.10 if zombie else .02 * alternate, .03 * rhythm, -rhythm * speed * .34)
     hands = {}
     feet = {}
     for s, sign in (('R', 1), ('L', -1)):
         swing = rhythm * sign
-        feet[s] = ((.128 * sign, .056 + swing * speed * 1.75 - (sign * .068 if aiming else 0),
-                    .111 + max(0, alternate * sign) * speed * .46), turn(-swing * speed * .38, 0, sign * -.054))
+        arm_swing = -swing  # Natural contralateral arm swing (opposite to leg)
+        lift = max(0, alternate * sign)
+        feet[s] = ((.124 * sign, .04 + swing * speed * 1.95 - (sign * .068 if aiming else 0),
+                    .105 + lift * speed * .62), turn(-swing * speed * .62 + lift * speed * .35, 0, sign * -.045))
         if prone:
             # Root is at the bind feet. Slide it back as it tips so the pelvis
             # stays by the gameplay position and the trailing boots stay down.
@@ -546,10 +548,12 @@ def stand(t, mode):
             hands[s] = ((sign * .29, .285 + swing * .055, .855 + .015 * alternate), turn(.62 if sign == 1 else .14, 0, sign * -.13))
             feet[s] = ((sign * .15, sign * .106 + .10 * swing, .11), turn(.02, 0, sign * -.09))
         elif sign == 1:
-            hands[s] = ((.303 + .013 * rhythm, .273 + .27 * speed * swing, 1.03 + .018 * alternate + speed * .15),
-                        turn(1.0 - speed * .44, .26, -.39 + .18 * swing))
+            hands[s] = ((.295 - .025 * rhythm, .24 + .52 * speed * arm_swing, 1.01 + .022 * alternate + speed * .12),
+                        turn(0.92 - speed * .38 + arm_swing * speed * .55, .24, -.34 + .26 * arm_swing))
         else:
-            hands[s] = ((-.275, .11 + swing * speed, .954 + speed * .1 + .03 * alternate), turn(.22, -.28, .09))
+            hands[s] = ((-.27 + .02 * rhythm, .10 + 1.35 * speed * arm_swing,
+                         .94 + speed * .09 + max(0, arm_swing) * speed * .18 + .025 * alternate),
+                        turn(.24 + arm_swing * speed * .65, -.24, .09))
     return (root, rootq, pelvis, spine, chest, head), hands, feet
 
 
@@ -563,37 +567,42 @@ SWINGS = {
     'katana': [('drop', 1, .87), ('rise', -1, 1.08), ('thrust', 1, 1.13), ('cross', -1, 1.18)],
 }
 TRAJECTORIES = {
-    'cross': ((.448, .04, 1.389, 1.44, .95), (.24, .454, 1.285, .12, -.27),
-              (-.20, .369, 1.291, .37, -1.28)),
-    'rise': ((.301, .10, .920, -.94, .7), (.32, .41, 1.320, .52, .07),
-             (.073, .286, 1.584, 1.47, -.86)),
-    'drop': ((.307, -.001, 1.593, 2.06, .11), (.24, .455, 1.206, -.57, -.34),
-             (.05, .435, .977, -.91, -.48)),
-    'thrust': ((.305, .083, 1.218, .18, .18), (.160, .551, 1.367, .02, .01),
-               (.145, .56, 1.324, -.04, -.04)),
+    'cross': ((.54, -.10, 1.36, 1.65, 1.25), (.22, .50, 1.28, .08, -.35),
+              (-.38, .24, 1.18, .48, -1.55)),
+    'rise': ((.28, .06, .78, -1.15, .85), (.30, .46, 1.34, .65, .05),
+             (.02, .22, 1.68, 1.72, -1.05)),
+    'drop': ((.28, -.08, 1.74, 2.35, .14), (.22, .48, 1.12, -.78, -.38),
+             (.04, .42, .74, -1.25, -.52)),
+    'thrust': ((.34, -.04, 1.16, .22, .22), (.14, .68, 1.36, -.02, -.02),
+               (.12, .64, 1.30, -.06, -.06)),
 }
 
 
-def curve(keys, t):
-    for (at, left), (end, right) in zip(keys, keys[1:]):
+def curve(keys, t, snappy=False):
+    for idx, ((at, left), (end, right)) in enumerate(zip(keys, keys[1:])):
         if t <= end:
             f = clamp((t - at) / (end - at))
-            f = f * f * (3 - 2 * f)
+            if snappy and idx == 1:
+                f = f * f * f                 # Strike acceleration
+            elif snappy and idx == 2:
+                f = 1 - (1 - f) ** 3          # Follow-through deceleration
+            else:
+                f = f * f * (3 - 2 * f)
             return tuple(a + f * (b - a) for a, b in zip(left, right))
     return keys[-1][1]
 
 
 def attack(t, shape, side, strength):
-    idle = (.303, .273, 1.042, 1.0, .39)
+    idle = (.295, .24, 1.01, .92, .34)
     pulled, impact, released = TRAJECTORIES[shape]
     if side < 0:
-        pulled = (max(-.17, -pulled[0] * .42), pulled[1] + .117, pulled[2], pulled[3], -pulled[4])
-        released = (.395, released[1] - .055, released[2], released[3], -released[4])
-    strike_t = .47 if shape == 'thrust' else .50
-    x, y, z, blade_pitch, yaw = curve(((0, idle), (.27, pulled), (strike_t, impact), (.72, released), (1, idle)), t)
+        pulled = (max(-.22, -pulled[0] * .48), pulled[1] + .10, pulled[2], pulled[3], -pulled[4])
+        released = (.44, released[1] - .04, released[2], released[3], -released[4])
+    strike_t = .46 if shape == 'thrust' else .48
+    x, y, z, blade_pitch, yaw = curve(((0, idle), (.26, pulled), (strike_t, impact), (.74, released), (1, idle)), t, snappy=True)
     root_y, hip, spine, chest, lean = curve(((0, (0, 0, 0, 0, 0)),
-        (.28, (-.047, -.30, -.17, -.28, .05)), (strike_t, (.116, .41, .19, .23, -.20)),
-        (.75, (.103, .37, .19, .18, -.13)), (1, (0, 0, 0, 0, 0))), t)
+        (.26, (-.055, -.42, -.24, -.36, .08)), (strike_t, (.14, .52, .26, .34, -.24)),
+        (.75, (.12, .46, .22, .26, -.16)), (1, (0, 0, 0, 0, 0))), t, snappy=True)
     root_y *= strength
     hip *= side * strength
     spine *= side * strength

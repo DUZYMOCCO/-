@@ -230,6 +230,20 @@ function addHouseFinish(parts, kind) {
       }
     }
   }
+  if (kind !== 'bandit') {
+    // ダイイングライト風セーフゾーン：砂袋バリケード＋鉄パイプ柵＋青白いUVセーフライト（正面中央に幅1.6mのゲート）
+    for (const side of [-1, 1]) {
+      extra.push({ shape: 'box', w: 1.35, h: 0.62, d: 0.48, x: side * 1.48, y: 0.31, z: 2.86, color: 0x9b896a, tag: 'crate' });
+      extra.push({ shape: 'box', w: 0.1, h: 1.55, d: 0.1, x: side * 0.82, y: 0.78, z: 2.86, color: 0x454f57, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 0.1, h: 1.45, d: 0.1, x: side * 2.24, y: 0.72, z: 2.86, color: 0x454f57, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 0.1, h: 1.45, d: 0.1, x: side * 2.24, y: 0.72, z: 0.85, color: 0x454f57, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 1.48, h: 0.08, d: 0.08, x: side * 1.53, y: 1.18, z: 2.86, color: 0x626e76, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 0.08, h: 0.08, d: 2.1, x: side * 2.24, y: 1.05, z: 1.85, color: 0x626e76, tag: 'gutter' });
+      // ゲート柱の青白いUVセーフライト（発光バッチ）
+      extra.push({ shape: 'box', w: 0.14, h: 0.42, d: 0.14, x: side * 0.82, y: 1.68, z: 2.86, color: 0x9bd6ff, emissive: 0x4a9eff, tag: 'uv_light' });
+    }
+    extra.push({ shape: 'box', w: 0.9, h: 0.11, d: 0.11, x: 0, y: 2.42, z: 1.88, color: 0xa8deff, emissive: 0x55a8ff, tag: 'uv_light' });
+  }
   return parts.concat(extra);
 }
 

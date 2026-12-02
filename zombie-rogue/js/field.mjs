@@ -14,7 +14,7 @@ import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=18';
 import {createChatterState} from './chatter.mjs?v=21';
-import {createHousesState,executeTrade} from './houses.mjs?v=22';
+import {createHousesState,executeTrade} from './houses.mjs?v=37';
 import {createMeleeComboState} from './melee_combos.mjs?v=33';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){

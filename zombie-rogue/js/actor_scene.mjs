@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=36';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=37';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=36';
 
 const BADGE_COLORS = {
@@ -74,8 +74,11 @@ export function installActors(THREE, game, fallback) {
     const moving = game.moveAmt > .12;
     const progress = clip.startsWith('Melee_') ? combo.progress
       : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
+    const moveSpeed = clip === 'Run' ? .88 + game.moveAmt * .32
+      : clip === 'Walk' ? .72 + game.moveAmt * .55
+        : clip === 'GunAimMove' ? .85 + game.moveAmt * .3 : 1;
     player.root.position.y = game.pos.y - game.p.root.position.y;
-    player.update(dt, { clip, progress, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
+    player.update(dt, { clip, progress, speed: moveSpeed, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
 
     const held = (!armed || combo?.swinging) && game.state === 'play' ? nextMelee : null;
     if (held !== meleeId) {
@@ -93,9 +96,12 @@ export function installActors(THREE, game, fallback) {
   }
 
   function canSkin(enemy, distance, showing) {
-    // Pose-driven tells, dismemberment and ragdoll playback continue to use the host rig.
+    // 死亡ラグドール中（zrRagdoll / deadT）も新スキンを維持し、旧ブロックゾンビへ絶対に戻さない
+    if (!enemy.alive) {
+      return Boolean(showing) && !enemy.shattered && enemy.vis !== false && distance < 42;
+    }
     return !enemy.lodOn && enemy.vis !== false && distance < (showing ? 35 : 32)
-      && enemy.alive && !enemy.climb && !enemy.fly && !enemy.shattered
+      && !enemy.climb && !enemy.fly && !enemy.shattered
       && !enemy.fuse && !enemy.slam && !enemy.chargeWind && !enemy.scream
       && enemy.kind !== 'boss' && enemy.kind !== 'fish';
   }
@@ -140,6 +146,7 @@ export function installActors(THREE, game, fallback) {
       const useFarSkin = Boolean(second && enemy !== closest && enemy !== second);
       actor.setDistance(useFarSkin ? Infinity : distance);
       actor.setHitFlash(enemy.flashOn);
+      if (!enemy.alive) continue;
       const clip = enemy.kind === 'crawler' ? 'Prone'
         : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
           : human ? (enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';

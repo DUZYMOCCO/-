@@ -1,7 +1,7 @@
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=36';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=36';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=37';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
 
 const ARMOR_COLORS = {
@@ -147,10 +147,12 @@ function createActor(THREE, source, clips, { role = 'player', look } = {}, onDis
       action.reset().setEffectiveWeight(1).play();
       action.paused = scrub;
       if (previous && previous !== action) {
-        if (scrub || previous.paused) previous.stop();
+        if (scrub) previous.stop();
         else {
-          action.crossFadeFrom(previous, .12, false);
-          previousTime = .12;
+          const fade = previous.paused ? .10 : .12;
+          previous.paused = false;
+          action.crossFadeFrom(previous, fade, false);
+          previousTime = fade;
         }
       }
     }
