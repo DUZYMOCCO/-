@@ -621,6 +621,136 @@ def attack(t, shape, side, strength):
     return body, hands, feet
 
 
+# ── 痛がり・ダウン・起き上がり ────────────────────────────
+def mixv(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def mix_pose(a, b, t):
+    """2つの全身ポーズ（body, hands, feet）を補間する。"""
+    (s1, q1, h1, w1, c1, d1), hd1, ft1 = a
+    (s2, q2, h2, w2, c2, d2), hd2, ft2 = b
+    body = (mixv(s1, s2, t), q1.slerp(q2, t), h1.slerp(h2, t), w1.slerp(w2, t),
+            c1.slerp(c2, t), d1.slerp(d2, t))
+    hands = {k: (mixv(hd1[k][0], hd2[k][0], t), hd1[k][1].slerp(hd2[k][1], t)) for k in hd1}
+    feet = {k: (mixv(ft1[k][0], ft2[k][0], t), ft1[k][1].slerp(ft2[k][1], t)) for k in ft1}
+    return body, hands, feet
+
+
+def idle_pose():
+    return stand(0.0, 'Idle')
+
+
+def pulse(t, peak=.18, hold=1.5):
+    """0→1 に素早く立ち上がり、残り時間で減衰する。"""
+    if t <= 0:
+        return 0.0
+    if t < peak:
+        return t / peak
+    return (1 - (t - peak) / (1 - peak)) ** hold
+
+
+def hurt(t, heavy):
+    """のけぞり。heavy で体幹の反りとよろめきを大きくする。"""
+    k = 1.9 if heavy else 1.0
+    e = pulse(t, .16, 1.6)
+    body = ((-.012 * k * e, -.055 * k * e, -.045 - .05 * k * e),
+            turn(-.13 * k * e),
+            turn(.05 * k * e, 0, .05 * k * e),
+            turn(.10 * k * e, .04 * k * e, -.06 * k * e),
+            turn(-.30 * k * e, .09 * k * e, .16 * k * e),
+            turn(.34 * k * e, .12 * k * e, -.20 * k * e))
+    hands = {
+        'R': ((.255 - .04 * e, .20 + .085 * k * e, 1.02 + .20 * k * e),
+              turn(.75 * k * e, .22, -.30 * k * e)),
+        'L': ((-.315 - .06 * k * e, .10 - .05 * k * e, 1.00 + .10 * k * e),
+              turn(.18 * k * e, -.30, .18 * k * e)),
+    }
+    feet = {
+        'R': ((.132, .045 - .075 * k * e, .111), turn(.10 * k * e, 0, -.18 * k * e)),
+        'L': ((-.155, .175 * k * e + .05, .111 + .03 * k * e), turn(.22 * k * e, 0, .16 * k * e)),
+    }
+    return body, hands, feet
+
+
+def supine(t=0.0, writhe=0.0):
+    """仰向けで倒れた基本姿勢（-1.49 はうつ伏せなので符号を反転）。writhe で手足ともがき。"""
+    r = math.sin(TAU * t) * writhe
+    c = math.cos(TAU * t) * writhe
+    body = ((0, .18, .105 + .012 * c),
+            turn(1.49 - .03 * r),
+            turn(-.06 - .05 * r, .02 * c, .03 * r),
+            turn(.05 + .06 * r, 0, -.04 * r),
+            turn(-.02 - .09 * r, .03 * c, .06 * r),
+            turn(-.62 - .10 * r, .04 * c, .10 * r))
+    hands = {
+        'R': ((.235 + .03 * c, .84 - .10 * r, .34 + .12 * r), turn(-.10, -.55, .55)),
+        'L': ((-.225 - .03 * c, .86 + .10 * r, .30 + .10 * r), turn(-.16, .52, -.50)),
+    }
+    feet = {
+        'R': ((.17, -.72 + .10 * r, .105), turn(1.20, -.10, 0)),
+        'L': ((-.155, -.64 - .10 * r, .105 + .03 * c), turn(1.12, .12, 0)),
+    }
+    return body, hands, feet
+
+
+def knockdown(t):
+    """立位から後ろへ崩れ落ちて仰向けになる。"""
+    stand_p = idle_pose()
+    hit_p = hurt(1.0, True)
+    e = t * t * (3 - 2 * t)
+    fallen = mix_pose(hit_p, supine(0.0, 0.0), min(1.0, e * 1.25))
+    body, hands, feet = fallen
+    # 崩れる途中だけ腰が浮く（バタンと落ちる弧）
+    arc = math.sin(math.pi * min(1.0, t * 1.1)) * .10
+    shift, q, h, w, c, d = body
+    body = ((shift[0], shift[1], shift[2] + arc), q, h, w, c, d)
+    return body, hands, feet
+
+
+def pain_hold(t):
+    """倒れたまま頭を抱えて痛がりもがく（ループ）。"""
+    e = math.sin(math.pi * t)  # 0 -> 1 -> 0
+    body, hands, feet = supine(t, .35)
+    shift, q, h, w, c, d = body
+    twist = .10 * e
+    c = c @ turn(0, .10 * e, 0)
+    d = d @ turn(.16 * e, .08 * e, 0)
+    hands = {
+        'R': ((.215 + .05 * e, .80 - .05 * e, .40 + .08 * e), turn(-.10, -.62, .70)),
+        'L': ((-.205 - .05 * e, .82 + .04 * e, .36 + .07 * e), turn(-.16, .60, -.66)),
+    }
+    feet = {
+        'R': ((.175, -.70 + .12 * e, .105 + .10 * e), turn(1.10 + .35 * e, -.10, 0)),
+        'L': ((-.16, -.62 - .10 * e, .105 + .04 * e), turn(1.05 + .20 * e, .12, 0)),
+    }
+    body = ((shift[0] - .02 * e, shift[1] + .03 * e, shift[2] + .01 * e), q, h, w @ turn(0, 0, twist), c, d)
+    return body, hands, feet
+
+
+def getup(t):
+    """仰向けから手をついて立ち上がる。終端は Idle の初期姿勢に一致。"""
+    sup = supine(0.0, 0.0)
+    crouch = ((0, .10, -.30), turn(.42),
+              turn(-.35, 0, 0), turn(-.45, 0, 0), turn(-.30, 0, 0), turn(.28, 0, 0))
+    crouch_hands = {
+        'R': ((.24, .20, .62), turn(.35, .10, -.10)),
+        'L': ((-.24, .18, .60), turn(.35, -.10, .10)),
+    }
+    crouch_feet = {
+        'R': ((.15, .04, .111), turn(.35, 0, 0)),
+        'L': ((-.16, .10, .111), turn(.30, 0, 0)),
+    }
+    crouch_p = (crouch, crouch_hands, crouch_feet)
+    idle = idle_pose()
+    if t < .62:
+        # 上体を起こして膝を抱える
+        return mix_pose(sup, crouch_p, (t / .62) ** 1.2)
+    if t < .95:
+        return mix_pose(crouch_p, idle, (t - .62) / .33)
+    return idle
+
+
 def write_animation(armature, name, seconds, make_pose):
     count = round(seconds * FPS)
     action = bpy.data.actions.new(name)
@@ -671,6 +801,12 @@ def build(source, output):
             write_animation(armature, name, seconds, lambda t: attack(t, 'cross', 1, 1))
         else:
             write_animation(armature, name, seconds, lambda t: stand(t, name))
+    for name, seconds, make in (('HurtLight', .35, lambda t: hurt(t, False)),
+                                ('HurtHeavy', .55, lambda t: hurt(t, True)),
+                                ('Knockdown', .75, knockdown),
+                                ('PainHold', 1.2, pain_hold),
+                                ('Getup', .75, getup)):
+        write_animation(armature, name, seconds, make)
     for weapon, moves in SWINGS.items():
         for step, (shape, side, strength) in enumerate(moves):
             write_animation(armature, f'Melee_{weapon}_{step}', .75, lambda t: attack(t, shape, side, strength))

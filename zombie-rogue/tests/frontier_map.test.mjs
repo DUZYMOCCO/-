@@ -15,7 +15,7 @@ test('frontier is a 216m open field with a grass theme and a clear start', () =>
   assert.equal(FRONTIER.half, 108);
   assert.equal(map.half, 108);
   assert.equal(map.theme.ground, 'grass');
-  assert.equal(map.theme.far, 'none');
+  assert.equal(map.theme.far, 'office');
   assert.deepEqual(map.playerStart, { x: 0, z: 6, yaw: 0 });
   assert.ok(map.boxes.length > 120, 'ランドマークの造形が入る');
   assert.ok(frontierClear(map, map.playerStart.x, map.playerStart.z, 4));
@@ -27,7 +27,9 @@ test('no grey perimeter wall or cluttering crates remain', () => {
   const wall = map.boxes.filter((b) => b.collide && !b.barrier && Math.max(Math.abs(b.minX), Math.abs(b.maxX), Math.abs(b.minZ), Math.abs(b.maxZ)) >= H - 1);
   assert.deepEqual(wall, []);
   assert.equal(map.boxes.filter((b) => b.mat === 'brick').length, 0);
-  assert.equal(map.boxes.filter((b) => b.mat === 'crate' || b.mat === 'sandbag').length, 0);
+  const inRuin = (b) => (map.ruins ?? []).some((r) => (b.minX + b.maxX) / 2 > r.x - r.w / 2 - 1 && (b.minX + b.maxX) / 2 < r.x + r.w / 2 + 1
+    && (b.minZ + b.maxZ) / 2 > r.z - r.d / 2 - 1 && (b.minZ + b.maxZ) / 2 < r.z + r.d / 2 + 1);
+  assert.equal(map.boxes.filter((b) => (b.mat === 'crate' || b.mat === 'sandbag') && !inRuin(b)).length, 0);
   const barrier = map.boxes.filter((b) => b.barrier);
   assert.ok(barrier.length >= 4, '見えない外周境界');
   for (const b of barrier) assert.ok(Math.max(Math.abs(b.minX), Math.abs(b.maxX), Math.abs(b.minZ), Math.abs(b.maxZ)) >= H - 1);
@@ -58,8 +60,39 @@ test('each landmark reads as a distinct silhouette from a distance', () => {
   assert.ok(map.boxes.some((b) => near(b, mark('overpass'), 16) && b.minY >= 6), 'くぐれる桁');
   assert.ok(tall(mark('watertower')).length >= 2, '給水塔の脚とタンク');
   assert.ok(map.boxes.some((b) => near(b, mark('watertower'), 10) && b.maxY >= 10), 'タンクの高さ');
-  assert.ok(tall(mark('ruins')).length >= 1, '廃墟ビル');
   assert.ok(map.boxes.some((b) => near(b, mark('radio'), 8) && b.maxY >= 20), '無線塔');
+  assert.equal(FRONTIER.landmarks.some((m) => m.id === 'ruins'), false, '廃墟は建物モジュールへ移行');
+});
+
+test('no old cone trees or green canopy boxes remain in the map data', () => {
+  const map = build();
+  const logs = map.boxes.filter((b) => b.mat === 'log');
+  assert.ok(logs.length > 20, `trunks ${logs.length}`);
+  for (const b of logs) {
+    assert.ok(b.maxX - b.minX <= 0.6 && b.maxZ - b.minZ <= 0.6, 'trunk-only colliders');
+  }
+  assert.equal(map.theme.far, 'office', '外周は緑の豆腐ではなく遠景シルエット');
+});
+
+test('four walk-in ruins are part of the map with reachable entrances', () => {
+  const map = build();
+  assert.equal(map.ruins.length, 4);
+  assert.deepEqual(map.ruins.map((r) => r.kind).sort(), ['apartment', 'office', 'store', 'warehouse']);
+  for (const ruin of map.ruins) {
+    const approachX = ruin.entrance.x, approachZ = ruin.entrance.z + 2.5;
+    const blocked = map.boxes.some((b) => b.collide && b.maxY > 0.4 && b.minY < 2.0
+      && approachX + 1.2 > b.minX && approachX - 1.2 < b.maxX
+      && approachZ + 1.2 > b.minZ && approachZ - 1.2 < b.maxZ);
+    assert.equal(blocked, false, `${ruin.id} approach`);
+    const lowDoor = [0.6, -0.6, 1.4, -1.4].some((dz) => map.boxes.some((b) => b.collide && b.maxY > 0.4 && b.minY < 2.2
+      && ruin.entrance.x + 0.5 > b.minX && ruin.entrance.x - 0.5 < b.maxX
+      && ruin.entrance.z + dz + 0.5 > b.minZ && ruin.entrance.z + dz - 0.5 < b.maxZ));
+    assert.equal(lowDoor, false, `${ruin.id} doorway is open at walking height`);
+    assert.ok(ruin.loot.length >= 2);
+    for (const p of ruin.loot) {
+      assert.ok(Math.abs(p.x) < map.half && Math.abs(p.z) < map.half, p.id);
+    }
+  }
 });
 
 test('old highway runs across the field with markings and cracks', () => {

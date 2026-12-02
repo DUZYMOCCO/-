@@ -1,4 +1,5 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=40';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=41';
+import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=1';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=40';
 
@@ -84,9 +85,10 @@ export function installActors(THREE, game, fallback) {
 
   function updatePlayer(dt, { stance = 'stand', armed = false, combo = null, meleeId: nextMelee = 'stick' } = {}) {
     if (!player) return;
-    const clip = playerClip(stance, armed, combo, game.moveAmt);
+    const react = combo?.swinging ? null : playerReactionClip(game, dt);
+    const clip = react ? react.clip : playerClip(stance, armed, combo, game.moveAmt);
     const moving = game.moveAmt > .12;
-    const progress = clip.startsWith('Melee_') ? combo.progress
+    const progress = react ? react.progress : clip.startsWith('Melee_') ? combo.progress
       : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
     const moveSpeed = clip === 'Run' ? .88 + game.moveAmt * .32
       : clip === 'Walk' ? .72 + game.moveAmt * .55
@@ -166,12 +168,19 @@ export function installActors(THREE, game, fallback) {
       actor.setDistance(useFarSkin ? Infinity : distance);
       actor.setHitFlash(enemy.flashOn);
       if (!enemy.alive) continue;
-      const clip = record.femaleBandit
+      // 被弾のけぞり・ダウン中の痛がりを優先する
+      const react = reactionClip(enemy, dt);
+      if (enemy.painState) {
+        // ダウン中はその場に留めて攻撃させない（追い打ちのテンポを作る）
+        enemy.state = 'idle';
+        if (Number.isFinite(enemy.painState.x)) { enemy.x = enemy.painState.x; enemy.z = enemy.painState.z; }
+      }
+      const clip = react ? react.clip : record.femaleBandit
         ? (enemy.state === 'attack' ? 'Attack' : enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle')
         : enemy.kind === 'crawler' ? 'Prone'
           : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
             : human ? (enemy.state === 'walk' ? (enemy.kind === 'runner' ? 'Run' : 'Walk') : 'Idle') : 'ZombieWalk';
-      actor.update(dt, { clip, moving: enemy.state === 'walk' });
+      actor.update(dt, { clip, moving: enemy.state === 'walk' && !react, progress: react?.progress });
     }
   }
 

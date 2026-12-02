@@ -67,3 +67,40 @@ test('poses repeat with the walk cycle and are deterministic', () => {
   assert.deepEqual(pose('walk', 0.3 + 2 * Math.PI), pose('walk', 0.3));
   assert.notDeepEqual(pose('walk', 0.3), pose('walk', 0.9));
 });
+
+test('hurt, knockdown, pain and getup poses are finite and distinct', () => {
+  const states = ['hurt_light', 'hurt_heavy', 'knockdown', 'pain', 'getup'];
+  const seen = new Map();
+  for (const state of states) {
+    for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+      const pose = banditGirlPose({ state, t: 1.2, progress: p });
+      for (const [name, rot] of Object.entries(pose.bones)) {
+        assert.ok(Number.isFinite(rot.x) && Number.isFinite(rot.y) && Number.isFinite(rot.z), `${state}/${name}`);
+      }
+      assert.ok(Number.isFinite(pose.hipsY), `${state} hipsY`);
+      seen.set(state, (seen.get(state) || 0) + 1);
+    }
+  }
+  assert.equal(seen.size, states.length);
+});
+
+test('hurt poses recoil the spine and guard the face', () => {
+  const idle = banditGirlPose({ state: 'idle', t: 0 });
+  const light = banditGirlPose({ state: 'hurt_light', t: 0, progress: 0.18 });
+  const heavy = banditGirlPose({ state: 'hurt_heavy', t: 0, progress: 0.18 });
+  assert.ok(light.bones.Spine.x < idle.bones.Spine.x - 0.1, 'light recoil');
+  assert.ok(heavy.bones.Spine.x < light.bones.Spine.x - 0.1, 'heavy recoil');
+  assert.ok(Math.abs(light.bones.UpperArm_R.x - idle.bones.UpperArm_R.x) > 0.4, 'right arm rises');
+});
+
+test('the knockdown ends lying down and the getup ends standing again', () => {
+  const end = banditGirlPose({ state: 'knockdown', t: 0, progress: 1 });
+  assert.ok(end.bones.Hips.x < -1.0, `hips ${end.bones.Hips.x}`);
+  assert.ok(end.hipsY < -0.5, `hipsY ${end.hipsY}`);
+  const pain = banditGirlPose({ state: 'pain', t: 0.4, progress: 0.5 });
+  assert.ok(pain.bones.UpperArm_L.y > 0.5 && pain.bones.UpperArm_R.y < -0.5, 'hands go to the head');
+  const up = banditGirlPose({ state: 'getup', t: 0, progress: 1 });
+  const idle = banditGirlPose({ state: 'idle', t: 0 });
+  assert.ok(Math.abs(up.bones.Hips.x) < 0.01 && Math.abs(up.hipsY) < 0.02, 'upright');
+  assert.ok(Math.abs(up.bones.UpperArm_L.x - idle.bones.UpperArm_L.x) < 0.01);
+});

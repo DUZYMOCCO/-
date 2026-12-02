@@ -68,6 +68,13 @@ export const CHATTER_LINES = Object.freeze({
       'キレイな服？ そんなもん着てるヤツから剥ぎ取りゃいいだろ',
       'ヒマだな…誰か殴らせろよオイ',
     ],
+    hurt: [
+      'イテェなコラ！',
+      'ちくしょう、やりやがったな！',
+      'あ痛っ…覚えてろよ！',
+      'この野郎…！ 顔はやめろって言っただろ！',
+      'いてて…まだ終わってねぇぞ！',
+    ],
     alert: [
       'おいオラ！ 持ってる物資ぜんぶ置いてけよ！',
       'テメェ、いいモン持ってんじゃねぇか！ 奪ってやるよ！',
@@ -109,6 +116,15 @@ export function pickChatterLine(human, situation = 'idle', rng = Math.random) {
  * @param {number} dt
  * @param {function} rng
  */
+/** その場で1言させる（被弾時の痛がりなど）。 */
+export function sayChatter(state, zombie, text, ttl = 1.6) {
+  if (!state || !zombie || !text) return state;
+  state.active = (state.active ?? []).filter((b) => b.zombie !== zombie);
+  state.active.push({ zombie, text, ttl });
+  state.cooldown = Math.max(state.cooldown ?? 0, 0.6);
+  return state.active;
+}
+
 export function stepChatter(state, zombies, playerPos, dt, rng = Math.random) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
   // 既存吹き出しの寿命を減算・死亡者を除外

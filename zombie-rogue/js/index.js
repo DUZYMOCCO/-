@@ -8,12 +8,12 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=43';
-import {createField,stepField,act,distance} from './field.mjs?v=38';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=39';
+import {createField,stepField,act,distance} from './field.mjs?v=39';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=40';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
-import {stepChatter} from './chatter.mjs?v=38';
+import {stepChatter} from './chatter.mjs?v=39';
 import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=38';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
@@ -36,9 +36,9 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=19';
 import {installRenderProfile} from './render_profile.mjs?v=37';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=38';
-import {installActors} from './actor_scene.mjs?v=41';
+import {installActors} from './actor_scene.mjs?v=43';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=43';
+import {buildFrontierMap} from './frontier_map.mjs?v=46';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
 registerMap('frontier', buildFrontierMap);
 
@@ -141,6 +141,7 @@ function createApp(){return Object.assign(Object.create(original),{
    '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
+  this.ruinAmbush=new Set();
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
@@ -954,6 +955,19 @@ function createApp(){return Object.assign(Object.create(original),{
     for(const gd of amb.guards){
      this.restore?.spawnCustom?.(gd.kind,'human',null,gd.x,gd.z,gd.yaw,true);
     }
+   }
+
+   // 廃墟ビル：入口に近づくと山賊が待ち伏せている（1棟につき1回）
+   for(const ruin of f.ruins||[]){
+    if(this.ruinAmbush.has(ruin.id))continue;
+    const dx=ruin.entrance.x-g.pos.x, dz=ruin.entrance.z-g.pos.z;
+    if(dx*dx+dz*dz>18*18)continue;
+    this.ruinAmbush.add(ruin.id);
+    for(const a of ruin.ambush){
+     const yaw=Math.atan2(ruin.entrance.x-a.x,ruin.entrance.z-a.z);
+     this.restore?.spawnCustom?.('bandit','human',null,a.x,a.z,yaw,true);
+    }
+    g.hud?.banner?.('廃墟を見つけた',`${ruin.name} — 中を漁れ`,{zr:true});
    }
 
    // 人間敵＆家の住人の吹き出し更新＆頭上投影

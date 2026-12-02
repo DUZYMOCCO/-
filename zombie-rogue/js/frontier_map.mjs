@@ -4,8 +4,10 @@
 //
 // 設計の狙い（ART_DIRECTION / art_reference）：
 // - 灰色の囲い壁を作らず、草・旧国道・点在するランドマークだけの開けた大地にする。
-// - 目印は「崩れた高架」「給水塔」「廃墟の島」「無線塔」。どれも遠くから輪郭で分かる。
+// - 目印は「崩れた高架」「給水塔」「無線塔」と、中に入れる廃墟ビル4棟。
 // - 木箱・土嚢・仕切り壁のような視界を塞ぐ小物を置かない。文明の痕跡は廃車・標識・ひびだけ。
+
+import { buildAllRuins } from './ruin_buildings.mjs?v=3';
 
 export const FRONTIER = Object.freeze({
   half: 108,
@@ -15,7 +17,7 @@ export const FRONTIER = Object.freeze({
   landmarks: Object.freeze([
     Object.freeze({ id: 'overpass', kind: 'overpass', x: -34, z: -40, radius: 16 }),
     Object.freeze({ id: 'watertower', kind: 'watertower', x: 48, z: -46, radius: 11 }),
-    Object.freeze({ id: 'ruins', kind: 'ruins', x: 40, z: 42, radius: 15 }),
+
     Object.freeze({ id: 'radio', kind: 'radio', x: -46, z: 28, radius: 9 }),
   ]),
   roads: Object.freeze([
@@ -25,6 +27,9 @@ export const FRONTIER = Object.freeze({
 });
 
 const lm = (id) => FRONTIER.landmarks.find((l) => l.id === id);
+
+// 見た目は scenery.mjs の葉冠カード樹木へ一本化する。ここは幹のコライダーだけ置く。
+const trunk = (B, x, z, h) => B.add('log', x, 0, z, 0.56, h, 0.56);
 
 // ── 崩れた高架橋 ─────────────────────────────────────
 function overpass(B) {
@@ -53,8 +58,8 @@ function overpass(B) {
     deco('leaves', x + dx, 5.1, z + dz, w, 2.6, 0.6, { tint: 0x6f9a55 });
     deco('leaves', x + dx, 7.9, z + dz, w * 0.7, 0.7, 0.9, { tint: 0x83a862 });
   }
-  B.tree(x + 13.5, z - 5.4, 4.6, 0x8fb06a);
-  B.pine(x - 14.5, z + 5.0, 5.2);
+  trunk(B, x + 13.5, z - 5.4, 5.0);
+  trunk(B, x - 14.5, z + 5.0, 5.4);
 }
 
 // ── 給水塔と松の丘 ──────────────────────────────────
@@ -77,38 +82,21 @@ function waterTower(B) {
   deco('metal', x + 3.55, 12.4, z, 0.22, 3.6, 0.22, { tint: 0x8a5340 });
   for (let i = 0; i < 6; i++) {
     const a = -0.9 + i * 0.36;
-    B.pine(x + Math.cos(a) * 9.5, z + Math.sin(a) * 9.5, 4.6 + (i % 3) * 0.9, 0x9cc890);
+    trunk(B, x + Math.cos(a) * 9.5, z + Math.sin(a) * 9.5, 4.8 + (i % 3) * 0.9);
   }
 }
 
-// ── 緑に侵食された廃墟の島 ──────────────────────────
-function ruinCluster(B) {
-  const { add, deco } = B;
-  const { x, z } = lm('ruins');
-  const blocks = [
-    { dx: 0, dz: 0, w: 9.5, d: 8.5, h: 12.5, tint: 0x9d9b91 },
-    { dx: 9.4, dz: 5.6, w: 7.2, d: 7.6, h: 8.2, tint: 0xa8a49a },
-    { dx: -7.4, dz: 7.2, w: 8.0, d: 6.4, h: 5.4, tint: 0x928f86 },
-  ];
-  for (const b of blocks) {
-    const bx = x + b.dx, bz = z + b.dz;
-    add('concrete', bx, 0, bz, b.w, b.h, b.d, { tint: b.tint });
-    deco('concrete', bx, b.h, bz, b.w + 0.3, 0.4, b.d + 0.3, { tint: 0x8a8880 });
-    // 窓（暗い穴＋暖かい残り灯1つ）
-    for (let row = 2.4; row < b.h - 1.2; row += 3.0) {
-      for (let col = -0.3; col <= 0.3; col += 0.3) {
-        deco('dark', bx + col * b.w, row, bz - b.d / 2 - 0.02, b.w * 0.16, 1.1, 0.08);
-      }
-    }
-    deco('light', bx + b.w * 0.22, b.h * 0.45, bz - b.d / 2 - 0.05, 0.5, 0.7, 0.06, { tint: 0xe8ba83 });
-    // 壁を這うツタ
-    for (const side of [-1, 1]) {
-      deco('leaves', bx + side * (b.w / 2 + 0.02), b.h * 0.5, bz - b.d * 0.2, 0.35, b.h * 0.55, b.d * 0.42, { tint: 0x5f8b4c });
-    }
-    deco('leaves', bx, b.h + 0.5, bz, b.w * 0.6, 0.7, b.d * 0.5, { tint: 0x6f9a55 });
+// ── 中に入って探索できる廃墟ビル4棟 ─────────────────
+function ruins(B) {
+  const list = buildAllRuins();
+  for (const ruin of list) {
+    for (const b of ruin.boxes) B.boxes.push(b);
+    // 建物のまわりには木や野草を置かない（入口前は特に）
+    B.reserve(ruin.x - ruin.w / 2 - 1.2, ruin.z - ruin.d / 2 - 1.2, ruin.x + ruin.w / 2 + 1.2, ruin.z + ruin.d / 2 + 1.2);
+    const e = ruin.entrance;
+    B.reserve(e.x - e.width / 2 - 0.8, e.z, e.x + e.width / 2 + 0.8, e.z + 4.2);
   }
-  B.tree(x - 11, z - 3, 5.2, 0x8fb06a);
-  B.pine(x + 12.4, z - 6.2, 5.6);
+  return list;
 }
 
 // ── 無線塔（遠方からの目印）────────────────────────
@@ -123,7 +111,7 @@ function radioTower(B) {
   }
   deco('light', x, 24.8, z, 0.5, 0.5, 0.5, { tint: 0xffb060 });
   B.lamp(x + 3.2, z + 2.6);
-  for (let i = 0; i < 4; i++) B.pine(x - 8 - i * 3.4, z + 6.5 - i * 1.2, 4.4 + (i % 2) * 0.8);
+  for (let i = 0; i < 4; i++) trunk(B, x - 8 - i * 3.4, z + 6.5 - i * 1.2, 4.6 + (i % 2) * 0.8);
 }
 
 // ── 旧国道・路肩のひび・水たまり・標識・廃車 ─────────
@@ -207,14 +195,22 @@ export function buildFrontierMap(builder) {
   roadsAndTraces(B);
   overpass(B);
   waterTower(B);
-  ruinCluster(B);
+  const ruinList = ruins(B);
   radioTower(B);
   groundcover(B);
   groves(B);
   boundary(B);
+  // 外周の緑の豆腐（leaves の箱）を出さない。遠景は霞んだ廃墟シルエットだけにする。
   return B.done(
-    { ground: 'grass', tint: 0x7f9a6a, k: 0.12, far: 'none', farTint: 0x9aa8a0 },
-    { playerStart: { ...FRONTIER.playerStart }, backdrop: 'forest' },
+    { ground: 'grass', tint: 0x7f9a6a, k: 0.12, far: 'office', farTint: 0x9fb0bb },
+    {
+      playerStart: { ...FRONTIER.playerStart },
+      backdrop: 'city',
+      ruins: ruinList.map((r) => ({
+        id: r.id, kind: r.kind, name: r.name, x: r.x, z: r.z, w: r.w, d: r.d, height: r.height,
+        entrance: r.entrance, loot: r.loot, ambush: r.ambush,
+      })),
+    },
   );
 }
 

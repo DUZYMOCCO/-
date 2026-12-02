@@ -34,6 +34,8 @@ export function createField(map,savedGrowth=null){
   structures:createStructureState(),
   chatter:createChatterState(),
   houses:createHousesState(map),
+  // 中に入って探索できる廃墟ビルの屋内物資（frontier のみ）
+  ruins:Array.isArray(map?.ruins)?map.ruins:[],
   nearbyHouse:null,
   mealSpeedMul:1,
   nearWarmth:false,
@@ -156,6 +158,21 @@ export function stepField(f,g,dt,rng=Math.random){
    f.message=s.name+'：'+scavenge(f.stock,rng)+(bp.blueprint?`＋${bp.label}`:'＋部品2・燃料1');
   }
   s.inside=near;
+ }
+ // 廃墟ビルの屋内探索ポイント。同じ高さにいるときだけ拾える（下の階からは届かない）
+ for(const ruin of f.ruins){
+  for(const p of ruin.loot){
+   if(!p||p.ready>f.time)continue;
+   if(Math.abs((g.pos.y||0)-p.y)>1.6)continue;
+   if(distance(p,g.pos)>2.6)continue;
+   p.ready=f.time+150;
+   f.stock.parts=(f.stock.parts||0)+2;
+   f.stock.scrap=(f.stock.scrap||0)+3;
+   f.stock.meds=(f.stock.meds||0)+1;
+   const bp=rollBlueprintDrop(f.blueprints,'loot',rng);
+   if(bp.duplicate){f.stock.parts+=bp.bonusParts;f.stock.scrap+=bp.bonusScrap;}
+   f.message=`${ruin.name}の${p.label}：部品2・鉄くず3・薬品1${bp.blueprint?`＋${bp.label}`:''}`;
+  }
  }
  if(!f.defending)return;
  const home=f.sites[0],threat=g.zombies.filter(z=>z.alive && distance(z,home)<15).length;

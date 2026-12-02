@@ -1,6 +1,14 @@
-# 境界街 — 現在地（v2.5.0 / キャッシュ v43）
+# 境界街 — 現在地（v2.7.0 / キャッシュ v48）
 
 ## 現在の仕様
+- **被弾・ダウン・起き上がり（`hit_reaction.mjs`, `combat.mjs`, `actor_scene.mjs`, `girl_pose.mjs`, `survivor.glb`）**：
+  - 5クリップ `HurtLight`(0.35) / `HurtHeavy`(0.55) / `Knockdown`(0.75) / `PainHold`(1.2 loop) / `Getup`(0.75) を `survivor.glb` に追加（1.12MB・28クリップ）。`tools/build_survivor.py` の IK ポーズで生成。
+  - `classifyHit` が「軽い・重い・ダウン」を判定し、ダウンは `knockdown → pain → getup` の 2.2 秒。ダウン中は敵の座標を固定して追い打ち可能。
+  - 女山賊は `girl_pose.mjs` の手続きポーズで同じ5状態を再生し、被弾時に「イテェなコラ！」等を低確率で喋る。主人公は非スイング時のみ 0.24〜0.36 秒のけぞる（入力ロックなし）。
+- **中に入れる廃墟ビル4棟（`ruin_buildings.mjs`, `frontier_map.mjs`, `field.mjs`）**：
+  - 廃墟オフィス／コンビニ／集合住宅／倉庫。入口 2.8〜6.0m、天井 3.4m 以上、0.25m 刻みの階段で 2F・屋上・中2階ロフトへ。
+  - 屋内の物資 10 箇所（同じ階にいるときだけ回収可・150秒で復活）。入口 18m 以内で山賊2体が待ち伏せ。
+  - 外周の緑の豆腐（`far: leaves` の箱）は `far: 'office'` の霞んだシルエットへ置換、針葉樹は幹コライダーのみに。
 - **女山賊・女盗賊の手続きポーズ（`girl_pose.mjs`, `anime_girl.mjs`）**：
   - `girl_bandit.glb` の同梱クリップが Idle=Tポーズ／Attack がほぼ動かないため、バインドからの差分回転で立ち・歩き・走り・攻撃を生成する。腕は Y（前後）→X（下ろす）の `YXZ` 合成。
   - 骨は `base × delta` で毎フレーム適用（リグの非ゼロのバインド回転を壊さない）。ゲーム内確認は `docs/previews/sol10/bandit_fix.png`。

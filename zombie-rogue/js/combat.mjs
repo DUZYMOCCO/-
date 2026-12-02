@@ -12,6 +12,8 @@ import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=12';
 import {activeRangedDef} from './arsenal.mjs?v=9';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
+import {classifyHit, startPainState} from './hit_reaction.mjs?v=1';
+import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
 
 const DESPAWN_DIST = 54;
 
@@ -286,6 +288,24 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       } else {
         killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
       }
+      // 被弾リアクション：のけぞり／ダウン。生きている敵だけが対象。
+      if (!nonPlayer && z && wasAlive && z.alive !== false) {
+        const kind = classifyHit({
+          dmg: scaledDmg, maxHp: z.maxHp || 100, head: Boolean(head), knock: opt.knock || 0,
+          finisher: Boolean(opt.finisher), blast: Boolean(opt.blast || opt.cause === 'blast'),
+          heavy: Boolean(opt.heavy),
+        });
+        if (kind === 'knockdown') {
+          z.painState = startPainState(z.x, z.z, z.y || 0);
+          z.hurtT = 0;
+        } else {
+          z.hurtKind = kind === 'heavy' ? 'HurtHeavy' : 'HurtLight';
+          z.hurtT = kind === 'heavy' ? 0.55 : 0.35;
+        }
+        if (z.isFemaleBandit && f?.chatter && Math.random() < (kind === 'light' ? 0.18 : 0.42)) {
+          sayChatter(f.chatter, z, pickChatterLine(z, 'hurt'), 1.7);
+        }
+      }
       // 行動に応じた成長XP付与（生存対象へのプレイヤー帰属ヒットのみ）
       if (z && wasAlive && !nonPlayer && f?.growth) {
         const notify = (r) => {
@@ -499,7 +519,13 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       }
     }
     const armorMul = f.armor ? armorTotals(f.armor).dmgMul : 1;
+    const before = this.hp;
     origDamage.call(this, (d * defMul * armorMul) / (1 + 0.16 * f.stock.armor), z);
+    const lost = before - this.hp;
+    if (lost > 0.5 && this.state === 'play') {
+      this.playerHurtT = lost >= 25 ? 0.36 : 0.24;
+      this.playerHurtKind = lost >= 25 ? 'HurtHeavy' : 'HurtLight';
+    }
   };
 
   const reset = () => {

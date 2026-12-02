@@ -1,7 +1,7 @@
 // アニメ調トゥーン質感の可愛い女の子NPCビルダー＆AF_iter02_legs由来リグ付きGLBローダー
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=37';
-import { banditGirlPose } from './girl_pose.mjs?v=1';
+import { banditGirlPose } from './girl_pose.mjs?v=2';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
 export const ANIME_GIRL_VARIANTS = Object.freeze({
@@ -243,20 +243,32 @@ export async function loadBanditGirlLibrary(THREE) {
     for (const [name, bone] of Object.entries(bones)) baseQ[name] = bone.quaternion.clone();
     const euler = new THREE.Euler(0, 0, 0, 'XYZ');
     const deltaQ = new THREE.Quaternion();
-    let clock = 0, attack = 0;
+    let clock = 0, attack = 0, reactName = '', reactProgress = 0;
+    const REACT = { HurtLight: 'hurt_light', HurtHeavy: 'hurt_heavy', Knockdown: 'knockdown', PainHold: 'pain', Getup: 'getup' };
+    const REACT_LEN = { HurtLight: 0.35, HurtHeavy: 0.55, Knockdown: 0.75, PainHold: 1.2, Getup: 0.75 };
     const actor = {
       root: wrap,
       setDistance() {},
       setHitFlash() {},
       update(dt, { clip = 'Idle' } = {}) {
         const step = Math.max(0, Math.min(0.1, dt || 0));
-        const state = clip === 'Attack' ? 'attack' : clip === 'Run' ? 'run' : clip === 'Walk' ? 'walk' : 'idle';
+        let state = clip === 'Attack' ? 'attack' : clip === 'Run' ? 'run' : clip === 'Walk' ? 'walk' : 'idle';
+        let progress;
+        if (REACT[clip]) {
+          // 被弾・ダウン・起き上がりは専用の手続きポーズ
+          if (clip !== reactName) { reactName = clip; reactProgress = 0; }
+          reactProgress = Math.min(1, reactProgress + step / REACT_LEN[clip]);
+          state = REACT[clip];
+          progress = clip === 'PainHold' ? (clock * 0.55) % 1 : reactProgress;
+        } else {
+          reactName = '';
+        }
         if (state === 'attack') {
           attack += step / 0.9;
           if (attack >= 1) attack = 0.3; // 攻撃が続く間は踏み込みから振り直す
         } else attack = 0;
         clock += step * (state === 'run' ? 1.9 : state === 'walk' ? 1.2 : 0.6);
-        const pose = banditGirlPose({ state, t: clock, attack });
+        const pose = banditGirlPose({ state, t: clock, attack, progress });
         for (const [name, rot] of Object.entries(pose.bones)) {
           const bone = bones[name];
           if (!bone) continue;
