@@ -9,7 +9,7 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=46';
 import {createField,stepField,act,distance} from './field.mjs?v=40';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=54';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=57';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -468,6 +468,8 @@ function createApp(){return Object.assign(Object.create(original),{
   if(which==='pause')this.book();
  },
  book(){
+  // ポーズ中でも上部ストリップ（資源・感染・満腹）が古い値のまま残らないように更新する
+  if(this.strip)this.refresh();
   const f=this.field,b=f.base,s=f.stock,a=f.arsenal,home=distance(f.sites[0],this.game.pos)<=4,can=home&&!f.defending;
   const mode=this.bookMode||'bag';
   let tab=this.bookTab||(mode==='bag'?'items':'weapons');
@@ -644,7 +646,7 @@ function createApp(){return Object.assign(Object.create(original),{
    ];
    const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',food:'食料',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
    const mats=`<div class="zr-mat-grid">${Object.keys(matNames).map(k=>`<div class="zr-mat ${(s[k]||0)>0?'has':'none'}">${iconSvg(k,26)}<b>${matNames[k]}</b><em>×${s[k]||0}</em></div>`).join('')}</div>`;
-   body=`${vitals}${renderMc(quick)}<h3 class="zr-sub-h">所持素材</h3>${mats}`;
+   body=`<div class="zr-bag-items">${vitals}${renderMc(quick)}<h3 class="zr-sub-h">所持素材</h3>${mats}</div>`;
   }else if(tab==='equip'){
    const items=[];
    for(const m of Object.values(MELEE_RECIPES)){
@@ -1128,4 +1130,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=56',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=57',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

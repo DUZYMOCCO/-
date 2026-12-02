@@ -14,8 +14,12 @@ import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust} from './hit_reaction.mjs?v=2';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
+import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=1';
 
 const DESPAWN_DIST = 54;
+// ゾーン読み込み連動スポーン：同時数上限と、上限で置けなかった予定の保持数。
+const ZONE_MAX_ACTIVE = 8;
+const ZONE_PENDING_LIMIT = 24;
 
 export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, avoidDist = 0, rng = Math.random) {
   const half = (game.map?.half ?? game.half ?? 44) - 3;
@@ -41,6 +45,29 @@ export function pickRandomSpawn(game, anchor, minDist, maxDist, avoid = null, av
     return { x, z, y: 0 };
   }
   return game.pickSpawn ? game.pickSpawn() : { x: anchor.x + minDist, z: anchor.z, y: 0 };
+}
+
+// ゾーン抽選済みの座標を、通行可能な地点へ寄せる（ゾーン内座標を優先）。
+// 安全が確認できない場合は null を返し、その敵は湧かせない（壁の中ポップ防止）。
+export function pickZonePoint(game, spawn, rng = Math.random) {
+  if (!spawn) return null;
+  const limit = Math.max(0, (game.map?.half ?? game.half ?? 44) - 3);
+  const px = game.pos?.x ?? 0;
+  const pz = game.pos?.z ?? 0;
+  const isFree = (x, z) => (typeof game.nav?.free === 'function' ? Boolean(game.nav.free(x, 0, z)) : true);
+  const inMap = (x, z) => Math.abs(x) <= limit && Math.abs(z) <= limit;
+  if (inMap(spawn.x, spawn.z) && isFree(spawn.x, spawn.z)) return { x: spawn.x, z: spawn.z, y: 0 };
+
+  const [zx, zz] = String(spawn.zoneKey ?? '0,0').split(',').map(Number);
+  const center = zoneCenter(Number.isFinite(zx) ? zx : 0, Number.isFinite(zz) ? zz : 0);
+  for (let i = 0; i < 16; i++) {
+    const x = center.x + (rng() * 2 - 1) * ZONE_HALF;
+    const z = center.z + (rng() * 2 - 1) * ZONE_HALF;
+    if (!inMap(x, z) || !isFree(x, z)) continue;
+    if (Math.hypot(x - px, z - pz) < MIN_PLAYER_DIST) continue;
+    return { x, z, y: 0 };
+  }
+  return null;
 }
 
 function applyVariant(z, variantId, charVisuals = null) {
@@ -150,6 +177,9 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
   const origUpdatePickups = game.updatePickups;
   const origUpdateGearDrops = game.updateGearDrops;
   const state = { seeded: false, spawnT: 0.6, exploding: false, nextId: 1 };
+  // ゾーン（チャンク）読み込み状態と、同時数上限で置けなかった出現予定。
+  let zoneState = createZoneSpawnState();
+  const zonePending = [];
 
   // 原作の弾箱(+150自動回収スコア)＆自動換金ギアの生成・更新を完全無効化（境界街独自の素材ドロップへ一本化）
   if (origSpawnPickup) game.spawnPickup = () => {};
@@ -419,6 +449,25 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     };
   }
 
+  // ゾーン抽選で溜まった出現予定を、同時数の上限内で実際に湧かせる。
+  // 上限で置けなかった予定は捨てずに保持し、敵が減った枠から順に出す（再抽選はしない）。
+  const spawnZoneEnemies = (target, maxActive) => {
+    let alive = countAlive();
+    while (zonePending.length && alive < target && alive < maxActive) {
+      const spot = zonePending.shift();
+      const pt = pickZonePoint(game, spot, rng);
+      if (!pt) continue;
+      const isHuman = spot.faction === 'human';
+      const obj = spawnCustom(
+        isHuman ? rollHumanKind(rng) : rollMonsterKind(rng),
+        isHuman ? 'human' : 'zombie',
+        isHuman ? rollExtendedClan(rng) : null,
+        pt.x, pt.z, rng() * Math.PI * 2, false,
+      );
+      if (obj) alive++;
+    }
+  };
+
   game.updateWaves = function (dt) {
     const f = getField();
     this.interT = 0;
@@ -439,7 +488,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     // 広大マップ（frontier）では遠くから歩いてくる距離感と、低い同時数を守る。
     const wide = (this.map?.half ?? this.half ?? 44) >= 90;
     const spCfg = WORLD_SCALE.spawn;
-    const despawn = wide ? spCfg.despawnDist : DESPAWN_DIST;
+    // 読み込み圏内（92m）の敵が歩いている途中で消えないよう、デスポーン距離を広げる。
+    const despawn = wide ? Math.max(spCfg.despawnDist, 120) : DESPAWN_DIST;
     if (this.zombies && this.releaseZombie) {
       for (let i = this.zombies.length - 1; i >= 0; i--) {
         const z = this.zombies[i];
@@ -455,34 +505,59 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
 
     const cap = this.aliveCap();
     const alive = countAlive();
+    const half = this.map?.half ?? this.half ?? 44;
 
-    if (!state.seeded) {
-      state.seeded = true;
-      const initial = Math.min(cap, spCfg.initialCount);
-      const near = wide ? spCfg.minDist : 18;
-      const far = wide ? spCfg.maxDist : 42;
-      for (let i = 0; i < initial; i++) {
-        const pt = pickRandomSpawn(this, this.pos, near, far, home, 12, rng);
-        spawnEnemy(pt.x, pt.z, pt.y || 0, false);
-      }
-      state.spawnT = wide ? spCfg.respawnInterval : 1.4;
+    if (f.defending) {
+      // 救援信号でプレイヤーが呼んだ襲撃だけは、従来通り外周から押し寄せる。
+      const target = Math.min(cap, spCfg.defenseTargetAlive);
+      if (alive >= target) return;
+      state.spawnT -= dt;
+      if (state.spawnT > 0) return;
+      const minD = wide ? 30 : 14;
+      const maxD = wide ? 70 : 28;
+      const pt = pickRandomSpawn(this, home, minD, maxD, null, 0, rng);
+      spawnEnemy(pt.x, pt.z, pt.y || 0, true);
+      const baseGap = spCfg.defenseRespawnInterval;
+      state.spawnT = baseGap * (0.75 + rng() * 0.5);
       return;
     }
 
-    const target = Math.min(cap, f.defending ? spCfg.defenseTargetAlive : spCfg.targetAlive);
-    if (alive >= target) return;
+    if (!wide) {
+      // 狭い旧マップ（88m。frontier では使わない）は従来挙動を維持する。
+      if (!state.seeded) {
+        state.seeded = true;
+        const initial = Math.min(cap, spCfg.initialCount);
+        for (let i = 0; i < initial; i++) {
+          const pt = pickRandomSpawn(this, this.pos, 18, 42, home, 12, rng);
+          spawnEnemy(pt.x, pt.z, pt.y || 0, false);
+        }
+        state.spawnT = 1.4;
+        return;
+      }
+      const target = Math.min(cap, spCfg.targetAlive);
+      if (alive >= target) return;
+      state.spawnT -= dt;
+      if (state.spawnT > 0) return;
+      const pt = pickRandomSpawn(this, this.pos, 20, 40, home, 12, rng);
+      spawnEnemy(pt.x, pt.z, pt.y || 0, false);
+      state.spawnT = spCfg.respawnInterval * (0.75 + rng() * 0.5);
+      return;
+    }
 
-    state.spawnT -= dt;
-    if (state.spawnT > 0) return;
-
-    const anchor = f.defending ? home : this.pos;
-    const minD = wide ? (f.defending ? 30 : spCfg.minDist) : (f.defending ? 14 : 20);
-    const maxD = wide ? (f.defending ? 70 : spCfg.maxDist) : (f.defending ? 28 : 40);
-    const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 12, rng);
-    spawnEnemy(pt.x, pt.z, pt.y || 0, Boolean(f.defending));
-
-    const baseGap = f.defending ? spCfg.defenseRespawnInterval : spCfg.respawnInterval;
-    state.spawnT = baseGap * (0.75 + rng() * 0.5);
+    // 通常探索：ゾーンが読み込み圏内に入った瞬間の抽選ぶんだけ湧く（亜空間タイマー湧きは廃止）。
+    const fresh = pollZoneSpawns(zoneState, this.pos, half, dt, { rng });
+    for (const spot of fresh) {
+      if (zonePending.length >= ZONE_PENDING_LIMIT) break;
+      zonePending.push(spot);
+    }
+    // プレイヤーが通り過ぎて遠ざかった予定は捨てる（背後の見えない場所に湧かせない）。
+    const dropDist = ZONE_LOAD_RADIUS + ZONE_SIZE;
+    for (let i = zonePending.length - 1; i >= 0; i--) {
+      const spot = zonePending[i];
+      if (Math.hypot(spot.x - this.pos.x, spot.z - this.pos.z) > dropDist) zonePending.splice(i, 1);
+    }
+    // 読み込み圏内の敵は cap と maxActive の範囲でまとめて配置する。
+    spawnZoneEnemies(Math.min(cap, ZONE_MAX_ACTIVE), ZONE_MAX_ACTIVE);
   };
 
   game.damagePlayer = function (d, z) {
@@ -553,6 +628,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     state.seeded = false;
     state.spawnT = 0.6;
     state.exploding = false;
+    zoneState = createZoneSpawnState();
+    zonePending.length = 0;
   };
   const restore = () => {
     game.aliveCap = origCap;
