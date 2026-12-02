@@ -5,7 +5,7 @@ export const HUMAN_DEFS = Object.freeze({
   bandit: {
     id: 'bandit',
     faction: 'human',
-    baseKind: 'spitter',
+    baseKind: 'walker',
     name: '山賊',
     hpMul: 1.15,
     speedMul: 1.05,
@@ -48,6 +48,25 @@ export const HUMAN_DEFS = Object.freeze({
 
 export const HUMAN_IDS = Object.freeze(Object.keys(HUMAN_DEFS));
 const TOTAL_WEIGHT = HUMAN_IDS.reduce((sum, id) => sum + HUMAN_DEFS[id].weight, 0);
+
+// 人間敵が携行する近接武器（チャンバラの世界観。銃器は持たない）
+export const HUMAN_WEAPONS = Object.freeze({
+  bandit: Object.freeze(['stick', 'bat']),
+  thief: Object.freeze(['katana', 'stick']),
+  robber: Object.freeze(['hammer', 'bat']),
+});
+
+/**
+ * 人間敵の近接武器IDを決定論的に選ぶ。同じ (variant, seed) は常に同じ武器を返す。
+ * 未知の variant は山賊の武器表へフォールバックし、必ず有効な ID を返す。
+ */
+export function pickHumanWeapon(variant, seed = 1) {
+  const table = HUMAN_WEAPONS[variant] || HUMAN_WEAPONS.bandit;
+  const n = Number(seed);
+  const s = Number.isFinite(n) ? Math.floor(Math.abs(n)) : 1;
+  const h = Math.imul(s, 2654435761) >>> 0;
+  return table[h % table.length];
+}
 
 export function isHumanEnemy(id) {
   return Object.prototype.hasOwnProperty.call(HUMAN_DEFS, id);

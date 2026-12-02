@@ -3,6 +3,7 @@ import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
 import { indoorFactor } from './interior_light.mjs?v=1';
+import { pickHumanWeapon } from './humans.mjs?v=57';
 
 // 死亡時に新スキンが Knockdown を演じきるまでの秒数（0 → 1 の進行）。
 const DEATH_KNOCKDOWN_SEC = 0.55;
@@ -273,8 +274,20 @@ export function installActors(THREE, game, fallback, options = {}) {
           ? banditGirls.create()
           : library.create({ role: human ? 'human' : 'zombie', look, seed: seedNum });
         if (!actor) continue;
+        // 男性の人間敵には近接武器を持たせ、チャンバラの世界観を出す。
+        // プレイヤー用に生成済みの武器メッシュをジオメトリ・マテリアル共有で clone する
+        // （新規ジオメトリ/マテリアルは作らない。破棄は actor.dispose() が親ごと外す）。
+        let weaponMesh = null;
+        if (human && !femaleBandit && melee) {
+          const source = melee.meshes[pickHumanWeapon(enemy.variant, seedNum)];
+          if (source && actor.meleeSocket) {
+            weaponMesh = source.clone();
+            weaponMesh.visible = true;
+            actor.meleeSocket.add(weaponMesh);
+          }
+        }
         old.inner.add(actor.root);
-        record = { actor, hidden: null, femaleBandit, indoor: 0, prevX: enemy.x, prevZ: enemy.z, smoothSpeed: 0, visY: enemy.y || 0 };
+        record = { actor, hidden: null, femaleBandit, indoor: 0, prevX: enemy.x, prevZ: enemy.z, smoothSpeed: 0, visY: enemy.y || 0, weaponMesh };
         enemies.set(enemy, record);
         bindIndoor(actor.root, () => record.indoor);
       }
@@ -306,6 +319,8 @@ export function installActors(THREE, game, fallback, options = {}) {
       const useFarSkin = Boolean(second && enemy !== closest && enemy !== second);
       actor.setDistance(useFarSkin ? Infinity : distance);
       actor.setHitFlash(enemy.flashOn);
+      // 遠距離LOD（遠景スキン・20m以遠）では持ち物の近接武器を描かない。
+      if (record.weaponMesh) record.weaponMesh.visible = !useFarSkin && distance <= 20;
       if (!enemy.alive) {
         // ── 死亡：新スキン自身に Knockdown を演じさせる ──────────────
         // 以前はここで continue してアニメーションを止めていたため、立ち姿のまま

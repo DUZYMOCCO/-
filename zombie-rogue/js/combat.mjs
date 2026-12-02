@@ -1,6 +1,6 @@
 import {hordeCap} from './survival.mjs';
 import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=5';
-import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=56';
+import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=57';
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?v=13';
 import {armorTotals} from './armor.mjs?v=14';
@@ -9,7 +9,7 @@ import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=10';
 import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=58';
 import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=13';
-import {activeRangedDef} from './arsenal.mjs?v=9';
+import {activeRangedDef, currentTier} from './arsenal.mjs?v=24';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=58';
@@ -195,6 +195,19 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     return n;
   };
 
+  // 序盤〜中盤前半（武装Tier<2）と中央の境界街（原点から120m未満）では
+  // 酸スピッターの謎の飛び道具を出さず、近接ゾンビへ置き換えてチャンバラの世界観を守る。
+  const CENTRAL_SPITTER_BLOCK_RADIUS = 120;
+  const gateZombieKind = (kind, x, z) => {
+    if (kind !== 'spitter') return kind;
+    const f = getField();
+    const tier = Number(currentTier(f?.arsenal));
+    const armedTier = Number.isFinite(tier) ? tier : 0;
+    const central = Math.hypot(Number(x) || 0, Number(z) || 0) < CENTRAL_SPITTER_BLOCK_RADIUS;
+    if (armedTier >= 2 && !central) return kind;
+    return rng() < 0.3 ? 'runner' : 'walker';
+  };
+
   const spawnCustom = (kind, faction, clan, x, z, yaw = 0, alerted = false) => {
     if (faction === 'human') {
       const def = HUMAN_DEFS[kind] || HUMAN_DEFS.bandit;
@@ -211,7 +224,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       }
       return obj;
     }
-    const def = MONSTER_DEFS[kind] || MONSTER_DEFS.walker;
+    const def = MONSTER_DEFS[gateZombieKind(kind, x, z)] || MONSTER_DEFS.walker;
     const obj = game.spawnZombie(def.baseKind, x, z, 1, 0);
     if (obj) {
       obj.id = obj.id ?? `e${state.nextId++}`;

@@ -1,5 +1,14 @@
 # 作業報告
 
+## 2026-12-02 — 2.19.0 序盤の謎飛び道具廃止・近接チャンバラ統一＆人間敵への近接武器装着
+- **やったこと**（実装委託：DeepSeek 4.1 Flash / CommandCode 枠、レビュー・統合：親）：
+  - **山賊の謎飛び道具を完全廃止（`js/humans.mjs`, `tests/humans.test.mjs`）**：`HUMAN_DEFS.bandit.baseKind` を `'spitter'` → `'walker'` へ変更し、全人間敵（山賊・盗賊・武装強盗）を近接戦闘へ統一。`pickHumanWeapon(variant, seed)` を追加（山賊＝棒/バット、盗賊＝刀/棒、武装強盗＝ハンマー/バット）。
+  - **序盤・中央エリアの酸スピッター出現ゲート（`js/combat.mjs`）**：武装 Tier 2 未満または中央境界街（半径 120m 以内）では `spitter` を近接ゾンビ（`walker` / `runner`）へ置換。
+  - **人間敵への近接武器モデル装着（`js/actor_scene.mjs`）**：男性人間敵の `meleeSocket` へ共有ジオメトリ・マテリアルで近接武器（棒・バット・ハンマー・日本刀）を装着（20m超の遠景LODでは自動非表示）。
+  - `arsenal.mjs?v=24` / `combat.mjs?v=62` / `actor_scene.mjs?v=62` 統一、`sw-assets.js` を `v62` / `2.19.0` へ更新。
+- **なぜ**：第25弾。ユーザー報告「敵の飛び道具がいまいちなんなのかわからないけど、序盤は敵も銃器を持っている可能性は低く、チャンバラの世界」への対応。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **392/392 パス**（新規 2件）。
+
 ## 2026-12-02 — 2.18.0 装備の隠密性ステータス＆防御力とのトレードオフ強化・UI常時可視化
 - **やったこと**（実装委託：DeepSeek 4.1 Flash / CommandCode 枠、レビュー・統合：親）：
   - **防御力 ↔ 隠密性トレードオフ再設計（`js/armor.mjs`, `tests/armor.test.mjs`）**：
