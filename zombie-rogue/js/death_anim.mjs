@@ -7,10 +7,13 @@
 export const GRAVITY = 22;
 export const SETTLE_TIME = 1.4;
 export const MAX_STEP = 0.1; // 1フレームで進める上限（極端な dt でも破綻しない）
+// 1秒あたりの回転角の上限（rad/s）。空中大回転・独楽回転を物理的に封じる。
+export const MAX_TUMBLE = 3.6;
 
 const ALL_CAUSES = ['melee', 'stealth', 'arrow', 'gun', 'shotgun', 'blast', 'vehicle', 'shock', 'fire'];
 
 export const DEATH_STYLES = Object.freeze({
+  // 通常戦闘は「重力で崩れ落ちる」系が主役。マンガ的な大吹っ飛びは出現率を極小にする。
   kneel_collapse: {
     id: 'kneel_collapse',
     name: '膝から崩れ落ち',
@@ -18,7 +21,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['melee', 'stealth', 'gun', 'arrow'],
     ragdoll: false,
     duration: 1.0,
-    weight: 1,
+    weight: 2.4,
   },
   faceplant: {
     id: 'faceplant',
@@ -27,7 +30,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['melee', 'stealth', 'shotgun'],
     ragdoll: false,
     duration: 1.0,
-    weight: 1,
+    weight: 2.4,
   },
   back_sprawl: {
     id: 'back_sprawl',
@@ -36,7 +39,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['gun', 'arrow', 'shotgun'],
     ragdoll: false,
     duration: 1.2,
-    weight: 1,
+    weight: 2.2,
   },
   headshot_whip: {
     id: 'headshot_whip',
@@ -46,7 +49,7 @@ export const DEATH_STYLES = Object.freeze({
     headshotOnly: true,
     ragdoll: false,
     duration: 1.1,
-    weight: 1,
+    weight: 2.5,
   },
   spin_drop: {
     id: 'spin_drop',
@@ -55,7 +58,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['melee', 'gun', 'arrow'],
     ragdoll: false,
     duration: 1.1,
-    weight: 1,
+    weight: 0.3,
   },
   side_roll: {
     id: 'side_roll',
@@ -64,7 +67,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['melee', 'shotgun', 'blast'],
     ragdoll: true,
     duration: 1.5,
-    weight: 1,
+    weight: 0.5,
   },
   stagger_fall: {
     id: 'stagger_fall',
@@ -73,7 +76,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['arrow', 'gun'],
     ragdoll: false,
     duration: 1.6,
-    weight: 1,
+    weight: 2.0,
   },
   homerun_ragdoll: {
     id: 'homerun_ragdoll',
@@ -81,8 +84,8 @@ export const DEATH_STYLES = Object.freeze({
     category: 'ragdoll',
     causes: ['melee', 'vehicle'],
     ragdoll: true,
-    duration: 2.2,
-    weight: 1,
+    duration: 1.6,
+    weight: 0.05,
   },
   blast_ragdoll: {
     id: 'blast_ragdoll',
@@ -90,8 +93,8 @@ export const DEATH_STYLES = Object.freeze({
     category: 'ragdoll',
     causes: ['blast'],
     ragdoll: true,
-    duration: 2.4,
-    weight: 1,
+    duration: 1.8,
+    weight: 0.6,
   },
   roadkill_ragdoll: {
     id: 'roadkill_ragdoll',
@@ -99,8 +102,8 @@ export const DEATH_STYLES = Object.freeze({
     category: 'ragdoll',
     causes: ['vehicle'],
     ragdoll: true,
-    duration: 1.8,
-    weight: 1,
+    duration: 1.6,
+    weight: 1.2,
   },
   shock_convulse: {
     id: 'shock_convulse',
@@ -126,8 +129,8 @@ export const DEATH_STYLES = Object.freeze({
     category: 'ragdoll',
     causes: ['shotgun', 'blast'],
     ragdoll: true,
-    duration: 2.0,
-    weight: 1,
+    duration: 1.4,
+    weight: 0.1,
   },
   dramatic_dramatic: {
     id: 'dramatic_dramatic',
@@ -135,8 +138,8 @@ export const DEATH_STYLES = Object.freeze({
     category: 'dramatic',
     causes: ['stealth', 'melee', 'blast', 'fire'],
     ragdoll: false,
-    duration: 2.4,
-    weight: 0.25,
+    duration: 2.0,
+    weight: 0.15,
   },
   sniper_flip: {
     id: 'sniper_flip',
@@ -144,8 +147,8 @@ export const DEATH_STYLES = Object.freeze({
     category: 'ragdoll',
     causes: ['gun'],
     ragdoll: true,
-    duration: 1.8,
-    weight: 0.7,
+    duration: 1.4,
+    weight: 0.08,
   },
   stumble_twist: {
     id: 'stumble_twist',
@@ -154,7 +157,7 @@ export const DEATH_STYLES = Object.freeze({
     causes: ['arrow', 'melee', 'shotgun'],
     ragdoll: false,
     duration: 1.4,
-    weight: 0.8,
+    weight: 0.3,
   },
 });
 
@@ -162,30 +165,31 @@ export const DEATH_STYLE_IDS = Object.freeze(Object.keys(DEATH_STYLES));
 export const FALLBACK_STYLE = 'faceplant';
 
 // スタイルごとの運動プロフィール（未指定は既定値）
+// 脱コミカル化：空中大回転・大跳躍は廃し、低い軌道で「ドサッ」と地面に落ちる重さを優先する。
 const MOTION = {
   kneel_collapse: { push: 0.6, tiltX: 1.3, sinkY: -0.55, limbFlail: 0.22, spread: 0.18 },
   faceplant: { push: 1.3, tiltX: 1.55, sinkY: -1.05, limbFlail: 0.3, spread: 0.2 },
   back_sprawl: { push: -0.9, tiltX: -1.5, sinkY: -1.0, limbFlail: 0.35, spread: 0.75 },
   headshot_whip: { push: -1.7, tiltX: -1.45, sinkY: -1.0, headPitch: -1.1, limbFlail: 0.5, spread: 0.55 },
-  spin_drop: { push: 0.8, spinY: 5.7, tiltX: 1.35, sinkY: -0.95, limbFlail: 0.4, spread: 0.45 },
-  side_roll: { lift: 2.4, push: 4.2, tiltVelZ: 9, spinY: 3, restitution: 0.34, friction: 0.72,
-    limbFlail: 0.6, spread: 0.35, sinkY: -0.3 },
+  spin_drop: { push: 0.8, spinY: 2.2, tiltX: 1.35, sinkY: -0.95, limbFlail: 0.4, spread: 0.45 },
+  side_roll: { lift: 0.9, push: 2.6, tiltVelZ: 2.1, spinY: 1.6, restitution: 0.16, friction: 0.8,
+    limbFlail: 0.5, spread: 0.35, sinkY: -0.3 },
   stagger_fall: { push: 0.5, tiltX: 1.4, sinkY: -0.95, wobble: 0.16, wobbleTime: 0.8, limbFlail: 0.45 },
-  homerun_ragdoll: { lift: 7.5, push: 9.5, tiltVelX: 9, spinY: 12, restitution: 0.42, friction: 0.7,
-    limbFlail: 0.95, spread: 0.6 },
-  blast_ragdoll: { lift: 11, push: 6, tiltVelX: 11, spinY: 9, restitution: 0.4, friction: 0.68,
-    limbFlail: 1.1, spread: 0.8 },
-  roadkill_ragdoll: { lift: 3.2, push: 14, tiltVelX: 6, spinY: 7, restitution: 0.3, friction: 0.86,
-    limbFlail: 0.7, spread: 0.4 },
+  homerun_ragdoll: { lift: 1.6, push: 3.2, tiltVelX: 3.2, spinY: 2.0, restitution: 0.18, friction: 0.8,
+    limbFlail: 0.7, spread: 0.6 },
+  blast_ragdoll: { lift: 3.2, push: 5.5, tiltVelX: 3.2, spinY: 3.2, restitution: 0.18, friction: 0.8,
+    limbFlail: 0.9, spread: 0.8 },
+  roadkill_ragdoll: { lift: 3.2, push: 5.5, tiltVelX: 3.0, spinY: 3.2, restitution: 0.15, friction: 0.45,
+    drag: 2.4, limbFlail: 0.7, spread: 0.4 },
   shock_convulse: { push: 0.3, tiltZ: 1.45, sinkY: -0.9, shakeTime: 0.45, shakeHz: 14, shakeAmp: 0.32,
     limbFlail: 0.3, spread: 0.3 },
   burn_writhe: { push: 0.4, tiltZ: 1.4, sinkY: -0.85, wobble: 0.22, wobbleTime: 1.3, limbFlail: 0.55 },
-  cartwheel_ragdoll: { lift: 6, push: 5, tiltVelX: 14, spinY: 8, restitution: 0.45, friction: 0.66,
-    limbFlail: 1.0, spread: 0.7 },
+  cartwheel_ragdoll: { lift: 1.2, push: 3.0, tiltVelX: 3.2, spinY: 2.4, restitution: 0.16, friction: 0.8,
+    limbFlail: 0.8, spread: 0.7 },
   dramatic_dramatic: { push: -1.2, tiltX: -1.25, sinkY: -0.9, headPitch: -0.5, limbFlail: 0.25, spread: 1.1 },
-  sniper_flip: { lift: 4.5, push: -3, tiltVelX: -10, spinY: 4, restitution: 0.35, friction: 0.72,
-    limbFlail: 0.8, spread: 0.6 },
-  stumble_twist: { push: 1.0, spinY: 4, tiltX: 1.25, sinkY: -0.85, wobble: 0.2, wobbleTime: 0.7,
+  sniper_flip: { lift: 1.4, push: -2.6, tiltVelX: -3.2, spinY: 1.8, restitution: 0.16, friction: 0.8,
+    limbFlail: 0.7, spread: 0.6 },
+  stumble_twist: { push: 1.0, spinY: 2.2, tiltX: 1.25, sinkY: -0.85, wobble: 0.2, wobbleTime: 0.7,
     limbFlail: 0.5 },
 };
 
@@ -216,7 +220,7 @@ function motionOf(styleId) {
   return {
     lift: m.lift ?? 0,
     push: m.push ?? 1,
-    restitution: m.restitution ?? 0.32,
+    restitution: m.restitution ?? 0.18,
     friction: m.friction ?? 0.7,
     drag: m.drag ?? 0.5,
     spinY: m.spinY ?? 0,
@@ -254,8 +258,9 @@ export function pickDeathStyle(options = {}, rng = Math.random) {
   const weights = ids.map((id) => {
     const style = DEATH_STYLES[id];
     let w = style.weight ?? 1;
-    if (knock >= 7) w *= style.ragdoll ? 2.2 : 0.7;
-    else if (knock <= 2) w *= style.ragdoll ? 0.6 : 1.6;
+    // 強い一撃ほど「低く転がって重く落ちる」ラグドール系へ寄せる。弱い一撃では崩れ落ち系を優先。
+    if (knock >= 7) w *= style.ragdoll ? 8 : 0.7;
+    else if (knock <= 2) w *= style.ragdoll ? 0.35 : 1.6;
     return w;
   });
   const total = weights.reduce((sum, w) => sum + w, 0);
@@ -307,9 +312,13 @@ export function createDeathAnim(options = {}, rng = Math.random) {
       z: dirZ * motion.push * knockMul,
     },
     yaw,
-    spinY: motion.spinY * (motion.ragdoll ? clamp(knockMul, 0.7, 1.6) : 1),
+    // 回転は「勢いよく転がる」範囲に頭打ちする（高 knock でも独楽のように回らない）
+    spinY: clamp(motion.spinY * (motion.ragdoll ? clamp(knockMul, 0.7, 1.6) : 1), -MAX_TUMBLE, MAX_TUMBLE),
     innerRot: { x: 0, y: 0, z: 0 },
-    tiltVel: { x: motion.tiltVelX * knockMul, z: motion.tiltVelZ * clamp(knockMul, 0.7, 1.6) },
+    tiltVel: {
+      x: clamp(motion.tiltVelX * knockMul, -MAX_TUMBLE, MAX_TUMBLE),
+      z: clamp(motion.tiltVelZ * clamp(knockMul, 0.7, 1.6), -MAX_TUMBLE, MAX_TUMBLE),
+    },
     innerOffsetY: 0,
     limbs: zeroLimbs(),
     limbKick: 0,
@@ -445,12 +454,29 @@ export function stepDeathAnim(anim, dt) {
     anim.innerRot.x += anim.tiltVel.x * step;
     anim.innerRot.z += anim.tiltVel.z * step;
 
-    // 接地して勢いが落ちたら横たわり姿勢へ寄せる
-    if (grounded && anim.bounces > 0 && Math.hypot(anim.vel.x, anim.vel.z) < 2) {
-      const targetX = (anim.innerRot.x >= 0 ? 1 : -1) * (Math.PI / 2);
+    // 地面に寝た体はそれ以上は回らない（バレリーナ回転を防ぐ重い接地）
+    const lyingLimit = Math.PI / 2;
+    if (Math.abs(anim.innerRot.x) > lyingLimit) {
+      anim.innerRot.x = Math.sign(anim.innerRot.x) * lyingLimit;
+      anim.tiltVel.x = 0;
+    }
+    if (Math.abs(anim.innerRot.z) > lyingLimit) {
+      anim.innerRot.z = Math.sign(anim.innerRot.z) * lyingLimit;
+      anim.tiltVel.z = 0;
+    }
+
+    // 接地して勢いが落ちたら、回った軸のまま横たわり姿勢へ寄せる
+    if (grounded && Math.hypot(anim.vel.x, anim.vel.z) < 2) {
       const k = Math.min(1, 5 * step);
-      anim.innerRot.x += (targetX - anim.innerRot.x) * k;
-      anim.innerRot.z += (0 - anim.innerRot.z) * k;
+      if (Math.abs(anim.innerRot.x) >= Math.abs(anim.innerRot.z)) {
+        const targetX = (anim.innerRot.x >= 0 ? 1 : -1) * lyingLimit;
+        anim.innerRot.x += (targetX - anim.innerRot.x) * k;
+        anim.innerRot.z += (0 - anim.innerRot.z) * k;
+      } else {
+        const targetZ = (anim.innerRot.z >= 0 ? 1 : -1) * lyingLimit;
+        anim.innerRot.z += (targetZ - anim.innerRot.z) * k;
+        anim.innerRot.x += (0 - anim.innerRot.x) * k;
+      }
     }
   } else {
     const progress = clamp(anim.age / Math.max(0.001, m.duration), 0, 1);

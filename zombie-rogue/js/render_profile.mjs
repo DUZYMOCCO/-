@@ -1,5 +1,5 @@
 import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=46';
-import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=2';
+import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
 export const DAY_SUN = Object.freeze([-15, 12, 11]);
 

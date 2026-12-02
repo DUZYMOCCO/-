@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HURT_CLIP, PAIN_PHASES, PAIN_TOTAL, PAIN_EXTEND_MAX, DOWNED_DMG_MUL, KNOCKDOWN_IMMUNE_SEC,
+  KNOCKDOWN_MIN_KNOCK, KNOCKDOWN_DMG_SHARE, KNOCK_FRICTION_RATE,
   classifyHit, startPainState, advancePainState, extendPain, downedDamageMultiplier,
-  consumeLandingDust, applyHitReaction, reactionClip, playerReactionClip,
+  consumeLandingDust, applyHitReaction, reactionClip, playerReactionClip, stepKnockbackFriction,
 } from '../js/hit_reaction.mjs';
 
 test('light taps barely move the target, heavy blows and headshots rock it', () => {
@@ -164,4 +165,48 @@ test('consumeLandingDust fires once near 80% of knockdown', () => {
   advancePainState(enemy.painState, PAIN_PHASES[0].duration * 0.45);
   assert.equal(consumeLandingDust(enemy), true);
   assert.equal(consumeLandingDust(enemy), false);
+});
+
+test('only decisive blows floor a standing target', () => {
+  // 押し込みが足りない・体力バーに対して浅い一撃は、のけぞりで踏ん張る
+  assert.equal(classifyHit({ dmg: 22, maxHp: 100, knock: 0.9 }), 'heavy');
+  assert.equal(classifyHit({ dmg: 12, maxHp: 100, knock: 2.4 }), 'light');
+  assert.equal(classifyHit({ dmg: 100, maxHp: 400, knock: 2.4 }), 'heavy');
+  assert.equal(classifyHit({ dmg: 10, maxHp: 100, head: true, knock: 0.2 }), 'heavy');
+  // フィニッシャー・爆風・十分な押し込み＋ダメージはダウン
+  assert.equal(classifyHit({ dmg: 8, maxHp: 100, blast: true }), 'knockdown');
+  assert.equal(classifyHit({ dmg: 8, maxHp: 100, finisher: true }), 'knockdown');
+  assert.equal(classifyHit({ dmg: 60, maxHp: 100, knock: KNOCKDOWN_MIN_KNOCK }), 'knockdown');
+  assert.equal(classifyHit({ dmg: 100 * KNOCKDOWN_DMG_SHARE, maxHp: 100, knock: 3 }), 'knockdown');
+});
+
+test('knockback dies off fast on the ground instead of sliding on ice', () => {
+  const enemy = { kvx: 2.0, kvz: 0 };
+  let travelled = 0;
+  const dt = 1 / 60;
+  for (let i = 0; i < 90; i++) {
+    travelled += Math.hypot(enemy.kvx, enemy.kvz) * dt;
+    stepKnockbackFriction(enemy, dt);
+  }
+  assert.equal(enemy.kvx, 0, '止まりきる');
+  assert.equal(enemy.kvz, 0);
+  // 2.0m/s から 1 秒以内に 30cm 未満しか滑らない＝その場で踏ん張る
+  assert.ok(travelled < 0.3, `滑走距離 ${travelled}`);
+  assert.ok(KNOCK_FRICTION_RATE >= 10);
+
+  // 摩擦係数を弱めると遠くまで滑る（引数が効いている）
+  const slow = { kvx: 2.0, kvz: 0 };
+  let slowTravel = 0;
+  for (let i = 0; i < 90; i++) {
+    slowTravel += Math.hypot(slow.kvx, slow.kvz) * dt;
+    stepKnockbackFriction(slow, dt, 2);
+  }
+  assert.ok(slowTravel > travelled * 3, `${slowTravel} vs ${travelled}`);
+
+  // dt = 0 / NaN / 対象なしでも安全
+  assert.equal(stepKnockbackFriction({ kvx: 1, kvz: 1 }, 0), 1);
+  assert.equal(stepKnockbackFriction(null, 0.016), 1);
+  const nanTarget = { kvx: 1, kvz: 0 };
+  stepKnockbackFriction(nanTarget, Number.NaN);
+  assert.ok(Number.isFinite(nanTarget.kvx));
 });

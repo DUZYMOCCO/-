@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=38';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=53';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=58';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
 
 const ARMOR_COLORS = {
@@ -86,7 +86,9 @@ function variantMaterial(THREE, source, role, look, isArmor) {
         if (tile == 13.0) diffuseColor.rgb = mix(diffuseColor.rgb, zr_accent * 0.79, 0.82);
         if (face) diffuseColor.rgb *= vec3(0.85) + zr_complexion * 0.30;
       }
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.53, 0.32), zr_flash * 0.58);
+      // ヒットフラッシュ：アーケード的な明るいオレンジ点滅は廃止し、
+      // ごく短い暗赤の陰影フラッシュに留める（シリアスなポストアポカリプス質感）。
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.14, 0.12), zr_flash * 0.24);
       #endif`).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
       #ifdef USE_MAP

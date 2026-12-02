@@ -1,5 +1,18 @@
 # 作業報告
 
+## 2026-12-02 — 2.15.0 敵の被弾・痛がり・ノックバック・死亡崩れ落ちの脱コミカル＆リアル化（Sol 6.2 × DeepSeek 4.1 並列）
+- **やったこと**：
+  - **Sol 6.2（`openai-codex` 枠）による被弾・ダウン・痛がり・起き上がり5クリップ全面刷新（`tools/build_survivor.py`, `assets/models/survivor.glb`, `js/girl_pose.mjs`, `tests/survivor_gltf.test.mjs`, `tests/girl_pose.test.mjs`）**：
+    - `HurtLight`（肩反動→顎引きガード）、`HurtHeavy`（腹を抱えて前屈みに折れ後ろ足で踏ん張る）、`Knockdown`（膝折れ→尻もち→右手かばい→跳ね返りなく背中から重く接地）、`PainHold`（ジタバタ廃止・傷を押さえて浅く呼吸するリアルな苦悶）、`Getup`（右半身寝返り→手のひら押し→片膝立ち→重い立ち上がり）へ刷新（1.12MB 維持、対象外23クリップ完全不変をバイナリ検証済み）。
+    - 女山賊（`girl_pose.mjs`）も反りを抑えた踏ん張り・重みある崩れ落ち・呼吸の間へ調整。16位相×2視点の検品シート（`docs/previews/sol20/hit_reaction_sheet.png`）をレンダリング＆目視確認済み。
+  - **DeepSeek 4.1 Flash（`commandcode` 枠）によるノックバック物理・死亡演出・フラッシュの脱コミカル化（`js/death_anim.mjs`, `js/combat.mjs`, `js/actor_scene.mjs`, `js/survivor_visuals.mjs`, `js/hit_reaction.mjs`, `tests/death_anim.test.mjs`, `tests/hit_reaction.test.mjs`）**：
+    - `death_anim.mjs` のホームラン吹っ飛び・側転・バク転などの空中大回転＆ゴムボール跳ねを抑制し、重力の効いた地上崩れ落ち主体へ刷新。
+    - `actor_scene.mjs` で死亡中（`!enemy.alive`）も新スキン自身に `Knockdown` を再生させ、旧ブロック用の板倒れ二重回転と地面潜りを解消。
+    - 生存敵のノックバック初速上限と強い地面摩擦減衰（`stepKnockbackFriction`）で「一歩踏ん張って止まる」手応えにし、アーケード風の明るいオレンジ点滅フラッシュも控えめな暗赤シェードへ抑制。
+  - 親セッションで `?v=58` 統一・`sw-assets.js` を `v58` / `2.15.0` へ更新。
+- **なぜ**：第20弾。ユーザー要望「敵のノックバックや痛がり方を自然にしたい。ゾンビストライクの時のコミカル感は無くす」への対応。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **362/362 パス**（新規 12件）。`docs/previews/sol20/hit_reaction_sheet.png` 目視検品済み。
+
 ## 2026-12-02 — 2.14.0 ゾーン読み込み連動スポーン（亜空間タイマースポーン廃止）＆バッグUI微調整
 - **やったこと**（実装委託：DeepSeek 4.1 Flash / CommandCode 枠、レビュー・統合：親）：
   - **ゾーン読み込み連動スポーン（`js/zone_spawn.mjs`, `js/combat.mjs`, `tests/zone_spawn.test.mjs`）**：

@@ -15,11 +15,40 @@ export const PAIN_EXTEND_STEP = 0.25;
 export const PAIN_EXTEND_MAX = 0.75;
 export const DOWNED_DMG_MUL = 1.4;
 export const KNOCKDOWN_IMMUNE_SEC = 1.2;
+// ダウンさせる条件：押し込み 1.5 以上、かつ体力の 30% 以上のダメージ。
+// 小口径の連射・散弾の1粒・軽い打撃ではバタバタ倒れず、のけぞりで踏ん張る。
+export const KNOCKDOWN_MIN_KNOCK = 1.5;
+export const KNOCKDOWN_DMG_SHARE = 0.3;
+
+// のけぞり・ダウン中の地面摩擦。原作 game.js の slideZombie が exp(-7*dt) で減衰させるのに
+// 加えて、こちらでも exp(-12*dt) で落とす。2.0m/s の被弾なら 10cm 前後で止まる＝
+// 一歩踏ん張った手応えになり、氷の上を滑るような後退にならない。
+export const KNOCK_FRICTION_RATE = 12;
+
+/**
+ * 生存敵のノックバック速度（kvx / kvz）を強い地面摩擦で減衰させる。
+ * @returns {number} 実際に掛けた減衰係数
+ */
+export function stepKnockbackFriction(entity, dt, rate = KNOCK_FRICTION_RATE) {
+  if (!entity) return 1;
+  const step = Math.max(0, num(dt));
+  if (step <= 0) return 1;
+  const k = Math.exp(-Math.max(0, num(rate, KNOCK_FRICTION_RATE)) * step);
+  entity.kvx = num(entity.kvx) * k;
+  entity.kvz = num(entity.kvz) * k;
+  if (Math.abs(entity.kvx) + Math.abs(entity.kvz) < 0.05) {
+    entity.kvx = 0;
+    entity.kvz = 0;
+  }
+  return k;
+}
 
 const num = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
 
 /**
  * 1発のヒットの重さを見る。返り値は 'light' | 'heavy' | 'knockdown'。
+ * ダウンは「強い一撃」だけに限定する：軽い攻撃や普通の打撃はのけぞり（heavy）で済ませ、
+ * フィニッシャー・爆風・強いノックバック＋相応のダメージが揃ったときだけズシンと倒す。
  * @param {{dmg?:number,maxHp?:number,head?:boolean,heavy?:boolean,knock?:number,finisher?:boolean,blast?:boolean}} hit
  */
 export function classifyHit({ dmg = 0, maxHp = 100, head = false, heavy = false, knock = 0, finisher = false, blast = false } = {}) {
@@ -27,7 +56,9 @@ export function classifyHit({ dmg = 0, maxHp = 100, head = false, heavy = false,
   const hp = Math.max(1, num(maxHp, 100));
   const knocked = Math.max(0, num(knock));
   const hard = Boolean(head || heavy || finisher || blast) || damage >= hp * 0.22;
-  if (hard && (knocked >= 1.5 || blast || finisher)) return 'knockdown';
+  // 押し込みが弱い打撃、または体力バーに対して浅いダメージでは倒さない
+  const floorsTarget = knocked >= KNOCKDOWN_MIN_KNOCK && damage >= hp * KNOCKDOWN_DMG_SHARE;
+  if (hard && (blast || finisher || floorsTarget)) return 'knockdown';
   return hard ? 'heavy' : 'light';
 }
 

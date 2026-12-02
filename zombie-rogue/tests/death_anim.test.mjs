@@ -140,11 +140,12 @@ test('heavy knockback leans toward ragdoll styles', () => {
   assert.ok(light < 0.35);
 });
 
-test('ragdolls fly up, bounce off the ground and then settle', () => {
+test('ragdolls leave the ground briefly, hit it and settle under gravity', () => {
+  // 脱コミカル化：空中大回転ではなく「低く浮いて、ドサッと落ちて、転がって止まる」物理。
   for (const [id, minLoft, maxLoft] of [
-    ['blast_ragdoll', 2, 20],
-    ['homerun_ragdoll', 1, 10],
-    ['roadkill_ragdoll', 0.2, 3],
+    ['blast_ragdoll', 0.25, 1.2],
+    ['homerun_ragdoll', 0.05, 0.6],
+    ['roadkill_ragdoll', 0.15, 1.2],
   ]) {
     const anim = api.createDeathAnim({ styleId: id, dirX: 1, dirZ: 0, knock: 7, y: 0, groundY: 0 });
     let maxY = 0;
@@ -160,16 +161,53 @@ test('ragdolls fly up, bounce off the ground and then settle', () => {
     }
 
     assert.ok(maxY >= minLoft && maxY <= maxLoft, `${id}: 打ち上がり ${maxY}`);
-    assert.ok(anim.bounces >= 1, `${id}: バウンド ${anim.bounces}`);
+    assert.ok(anim.bounces >= 1, `${id}: 接地して沈む`);
     assert.ok(strikes >= 1, `${id}: 接地回数 ${strikes}`);
     assert.ok(anim.done, `${id}: 減衰して停止する`);
     assert.ok(Math.abs(anim.vel.x) + Math.abs(anim.vel.y) + Math.abs(anim.vel.z) < 0.5, `${id}: 速度が残る`);
   }
 
-  // 轢き飛ばしは低空のまま前へ大きく流れる
+  // 轢き飛ばしは低空のまま前へ流れる
   const roadkill = api.createDeathAnim({ styleId: 'roadkill_ragdoll', dirX: 1, dirZ: 0, knock: 6 });
   runToDone(roadkill);
-  assert.ok(roadkill.pos.x > 5, `前方へ吹っ飛ぶ (${roadkill.pos.x})`);
+  assert.ok(roadkill.pos.x > 1.2, `前方へ流れる (${roadkill.pos.x})`);
+});
+
+test('no death style launches into a comic arc or spins like a top', () => {
+  for (const id of api.DEATH_STYLE_IDS) {
+    const anim = api.createDeathAnim(
+      { styleId: id, x: 0, y: 0, z: 0, dirX: 1, dirZ: 0, knock: 9 },
+      () => 0.5,
+    );
+    // 初速の上向き成分は重力 22 m/s^2 と合わせて 0.8m 以下＝人の背丈を超えて飛ばない
+    const loft = (anim.vel.y ** 2) / (2 * api.GRAVITY);
+    assert.ok(loft <= 0.8, `${id}: 見上げる高さ ${loft.toFixed(2)}m`);
+    assert.ok(Math.abs(anim.spinY) <= 3.6, `${id}: 回転 ${anim.spinY}`);
+    assert.ok(Math.abs(anim.tiltVel.x) <= 3.6, `${id}: 前後転 ${anim.tiltVel.x}`);
+    assert.ok(Math.abs(anim.tiltVel.z) <= 3.6, `${id}: 横転 ${anim.tiltVel.z}`);
+    assert.ok(anim.motion.restitution <= 0.2, `${id}: 跳ね返り ${anim.motion.restitution}`);
+  }
+});
+
+test('normal combat mostly collapses to the ground instead of launching bodies', () => {
+  const rng = lcg(2024);
+  const collapse = new Set([
+    'kneel_collapse', 'faceplant', 'back_sprawl', 'headshot_whip', 'stagger_fall',
+  ]);
+  for (const cause of ['melee', 'gun', 'arrow', 'shotgun']) {
+    let hits = 0;
+    for (let i = 0; i < 400; i++) {
+      if (collapse.has(api.pickDeathStyle({ cause, knock: 3 }, rng))) hits++;
+    }
+    assert.ok(hits / 400 > 0.75, `${cause}: 崩れ落ち率 ${hits / 400}`);
+  }
+  // マンガ的な大吹っ飛びは通常戦闘ではほぼ出ない
+  let comic = 0;
+  for (let i = 0; i < 2000; i++) {
+    const id = api.pickDeathStyle({ cause: 'melee', knock: 3 }, rng);
+    if (id === 'homerun_ragdoll' || id === 'cartwheel_ragdoll' || id === 'sniper_flip') comic++;
+  }
+  assert.ok(comic / 2000 < 0.03, `コミカル系の出現率 ${comic / 2000}`);
 });
 
 test('shock_convulse convulses at high frequency before toppling sideways', () => {

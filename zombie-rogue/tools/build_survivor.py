@@ -5,9 +5,12 @@ SOURCE_BLEND is the project's AdultMale_MannyRig18_metres.blend. It is opened re
 """
 
 from argparse import ArgumentParser
+from copy import deepcopy
+import json
 import math
 from pathlib import Path
 import random
+import struct
 import sys
 
 import bmesh
@@ -953,155 +956,165 @@ def mixv(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
-def mix_pose(a, b, t):
-    """2つの全身ポーズ（body, hands, feet）を補間する。"""
-    (s1, q1, h1, w1, c1, d1), hd1, ft1 = a
-    (s2, q2, h2, w2, c2, d2), hd2, ft2 = b
-    body = (mixv(s1, s2, t), q1.slerp(q2, t), h1.slerp(h2, t), w1.slerp(w2, t),
-            c1.slerp(c2, t), d1.slerp(d2, t))
-    hands = {k: (mixv(hd1[k][0], hd2[k][0], t), hd1[k][1].slerp(hd2[k][1], t),
-                 mixv(hd1[k][2], hd2[k][2], t)) for k in hd1}
-    feet = {k: (mixv(ft1[k][0], ft2[k][0], t), ft1[k][1].slerp(ft2[k][1], t),
-                mixv(ft1[k][2], ft2[k][2], t)) for k in ft1}
-    return body, hands, feet
+def reaction_body(pelvis, root, hips, waist, chest, head):
+    # Rotate around the pelvis, not the rig origin at the feet. Contact and
+    # centre of mass can then be authored independently of the torso pitch.
+    root = turn(*root)
+    return (tuple(V(pelvis) - root @ HEADS['Pelvis']), root,
+            turn(*hips), turn(*waist), turn(*chest), turn(*head))
 
 
-def pulse(t, peak=.18, hold=1.5, delay=0.0):
-    """Impact pulse: fast rise, slow decay, optionally delayed."""
-    t -= delay
-    if t <= 0:
-        return 0.0
-    if t < peak:
-        return (t / peak) ** .85
-    return (1 - (t - peak) / (1 - peak)) ** hold
+def reaction_key(pelvis, root, waist, chest, head, right, left, back, front, *,
+                 hips=(0, 0, 0), arm_poles=((.8, -.5, -.5), (-.8, -.5, -.5)),
+                 leg_poles=((.16, 1, .04), (-.16, 1, .04))):
+    def limbs(a, b, poles):
+        return {s: (position, turn(*angles), pole) for s, (position, angles), pole in
+                zip(('R', 'L'), (a, b), poles)}
+    return (reaction_body(pelvis, root, hips, waist, chest, head),
+            limbs(right, left, arm_poles), limbs(back, front, leg_poles))
+
+
+def reaction_track(keys, t):
+    # Monotone Hermite for positions: pass through intermediate contacts
+    # without pausing each joint, but never overshoot a reversal or a hold.
+    for i, ((a, left), (b, right)) in enumerate(zip(keys, keys[1:])):
+        if t > b:
+            continue
+        u = clamp((t - a) / (b - a))
+        ease = smoothstep(u)
+        prev = keys[i - 1] if i else None
+        following = keys[i + 2] if i + 2 < len(keys) else None
+
+        def positions(get):
+            def slope(p, q):
+                return 2 * p * q / (p + q) if p * q > 0 else 0
+            x, y = get(left), get(right)
+            before = get(prev[1]) if prev else x
+            after = get(following[1]) if following else y
+            vals = []
+            for vx, vy, vprev, vnext in zip(x, y, before, after):
+                d = (vy - vx) / (b - a)
+                m0 = slope((vx - vprev) / (a - prev[0]), d) if prev else 0
+                m1 = slope(d, (vnext - vy) / (following[0] - b)) if following else 0
+                vals.append(vx + (vy - vx) * ease + (b - a) * u * (1 - u) * ((1 - u) * m0 - u * m1))
+            return tuple(vals)
+
+        def body_pelvis(key):
+            shift, root = key[0][:2]
+            return tuple(V(shift) + root @ HEADS['Pelvis'])
+
+        qs = tuple(x.slerp(y, u) for x, y in zip(left[0][1:], right[0][1:]))
+        body = (tuple(V(positions(body_pelvis)) - qs[0] @ HEADS['Pelvis']), *qs)
+        groups = []
+        for group in (1, 2):
+            groups.append({s: (positions(lambda key: key[group][s][0]),
+                               left[group][s][1].slerp(right[group][s][1], u),
+                               mixv(left[group][s][2], right[group][s][2], u)) for s in ('R', 'L')})
+        return body, *groups
+    return keys[-1][1]
 
 
 def hurt(t, heavy):
-    """Head snaps first, chest follows, hips absorb; a stumble step for heavy hits."""
-    k = 1.85 if heavy else 1.0
-    head_e = pulse(t, .13, 1.5)
-    chest_e = pulse(t, .17, 1.6, .035)
-    hip_e = pulse(t, .21, 1.7, .075)
-    recoil = .30 * k * head_e
-    body = ((-.012 * k * hip_e, -.060 * k * hip_e, -.045 - .045 * k * hip_e),
-            turn(.06 * k * hip_e),
-            turn(-.05 * k * hip_e, .02 * k * chest_e, .05 * k * hip_e),
-            turn(.10 * k * chest_e, .04 * k * chest_e, -.06 * k * hip_e),
-            turn(.24 * k * chest_e, .07 * k * chest_e, .13 * k * chest_e),
-            turn(.44 * k * head_e, .11 * k * head_e, -.17 * k * head_e))
+    """Light: shoulder recoil, delayed chin tuck. Heavy: fold over the hit and catch the weight."""
+    idle = idle_pose(0)
+    body, hands, feet = idle
+    env = lambda start, peak, hold, end: smoothstep((t - start) / (peak - start)) * (1 - smoothstep((t - hold) / (end - hold)))
+    impact = env(0, .13, .17, .44 if heavy else .40)
+    fold = env(.04, .34, .43, .93) if heavy else 0
+    neck = env(.07, .27, .32, .76)
+    guard = env(.05, .31, .42, .87)
+    weight = env(.10, .39, .55, .98) if heavy else env(.08, .38, .48, .93)
+    step = env(.10, .40, .67, 1) if heavy else env(.08, .35, .49, .96)
+    swing = env(.10, .28, .28, .41) + env(.67, .82, .82, 1) if heavy else env(.08, .23, .23, .35) + env(.49, .71, .71, .96)
+    shift, root, hips, waist, chest, head = body
+    body = ((shift[0] + .045 * weight, shift[1] - (.18 if heavy else .080) * weight,
+             shift[2] - (.105 if heavy else .043) * weight), root,
+            hips @ turn(-.11 * fold, .02 * weight, -.07 * impact),
+            waist @ turn(.065 * impact - .22 * fold, -.065 * impact, -.09 * impact),
+            chest @ turn(.075 * impact - .25 * fold, -.070 * impact, -.12 * impact + .06 * fold),
+            head @ turn(.075 * impact - .20 * neck - .07 * fold, -.095 * neck, -.085 * neck))
+    r, l = hands['R'], hands['L']
     hands = {
-        'R': ((.255 - .05 * k * chest_e, .18 + .10 * k * chest_e, .99 + .19 * k * head_e),
-              turn(.72 * k * head_e, .22, -.30 * k * chest_e), (.8, -.3 - .5 * k, -.4)),
-        'L': ((-.315 - .07 * k * chest_e, .09 - .06 * k * chest_e, 1.00 + .10 * k * head_e),
-              turn(.18 * k * head_e, -.30, .18 * k * chest_e), (-.8, -.3 - .5 * k, -.4)),
+        'R': (mixv(r[0], (.345, .035 - .20 * weight, 1.03) if heavy else (.145, .27 - .08 * weight, 1.38), guard),
+              r[1].slerp(turn(.36, .20, -.29), guard), mixv(r[2], (.78, -.58, -.55), guard)),
+        'L': (mixv(l[0], (-.082, .28 - .16 * weight, 1.14 - .10 * weight) if heavy else (-.29, .10, 1.02), guard),
+              l[1].slerp(turn(.18, .10, -.55), guard), mixv(l[2], (-.74, -.50, -.65), guard)),
     }
-    away = (1.35 if heavy else 1.0)
-    feet = {
-        'R': ((.132, .045 - .085 * away * hip_e, .111 + .03 * away * hip_e),
-              turn(.12 * hip_e, 0, -.18 * hip_e), (.14, 1, .05)),
-        'L': ((-.155, .055 + .17 * away * hip_e, .111 + .04 * away * hip_e),
-              turn(.24 * hip_e, 0, .16 * hip_e), (-.14, 1, .05)),
-    }
+    ankle, shoe, pole = feet['R']
+    feet['R'] = ((ankle[0] + .050 * step, ankle[1] - (.28 if heavy else .13) * step,
+                  ankle[2] + .055 * swing), shoe @ turn(.18 * swing, 0, -.13 * step), pole)
     return body, hands, feet
 
 
-def supine(t=0.0, writhe=0.0):
-    """仰向けで倒れた基本姿勢。writhe で手足をもがかせる。"""
-    r = math.sin(TAU * t) * writhe
-    c = math.cos(TAU * t) * writhe
-    body = ((0, .18, .105 + .012 * c),
-            turn(1.49 - .03 * r),
-            turn(-.06 - .05 * r, .02 * c, .03 * r),
-            turn(.05 + .06 * r, 0, -.04 * r),
-            turn(-.02 - .09 * r, .03 * c, .06 * r),
-            turn(-.62 - .10 * r, .04 * c, .10 * r))
-    hands = {
-        'R': ((.235 + .03 * c, .84 - .10 * r, .34 + .12 * r), turn(-.10, -.55, .55), (1, -.3, .6)),
-        'L': ((-.225 - .03 * c, .86 + .10 * r, .30 + .10 * r), turn(-.16, .52, -.50), (-1, -.3, .6)),
-    }
-    feet = {
-        'R': ((.17, -.72 + .10 * r, .112), turn(1.45, -.10, 0), (.2, 0, 1)),
-        'L': ((-.155, -.64 - .10 * r, .112 + .03 * c), turn(1.38, .12, 0), (-.2, 0, 1)),
-    }
-    return body, hands, feet
+def down_pose(breath=0., tension=0.):
+    """One floor hand, one on the injury; only a shallow breath and a heel drag."""
+    return reaction_key(
+        (.025, -.235, .178 + .002 * breath), (1.34, .046 + .004 * breath, -.055),
+        (.029 - .024 * breath, -.018, .030),
+        (.090 - .024 * breath, -.037 - .024 * breath, .035), (-.23 - .048 * tension, -.075, .075),
+        ((.385, -.555, .070), (1.04, -.25, -1.22)),
+        ((-.074, -.483, .324 + .012 * breath), (.30, .47, -1.51)),
+        ((.180, .525, .110), (.035, .015, -.20)),
+        ((-.179, .363 - .031 * tension, .105), (-.015, -.03, .17)),
+        hips=(-.022 - .008 * breath, .006, .012),
+        arm_poles=((1, -.13, -.58), (-1, -.45, .23)), leg_poles=((.24, .25, 1), (-.18, .24, 1)))
 
 
 def knockdown(t):
-    """① のけぞる → ② 膝が抜けて尻から崩れる → ③ 背中で受けバウンドして仰向け。"""
-    stand_p = idle_pose(0.0)
-    hit_p = hurt(.13, True)
-    buckle = (((0, .02, -.44), turn(-.16),
-               turn(.14, 0, .06), turn(-.02, 0, -.04), turn(.26, 0, -.10), turn(-.14, .10, .16)),
-              {'R': ((.30, .30, 1.00), turn(1.35, .30, -.24), (.70, -.20, -.50)),
-               'L': ((-.31, .28, .98), turn(1.20, -.30, .20), (-.70, -.20, -.50))},
-              {'R': ((.150, .05, .118), turn(.10, 0, -.20), (.12, 1, .06)),
-               'L': ((-.162, .12, .118), turn(.10, 0, .20), (-.12, 1, .06))})
-    seat = (((0, .10, -.58), turn(.62),
-             turn(.12, 0, .05), turn(.10, 0, -.05), turn(-.10, 0, .05), turn(-.34, .10, .10)),
-            {'R': ((.34, -.30, .26), turn(-.30, -.40, .30), (1.0, -.6, .2)),
-             'L': ((-.34, -.28, .24), turn(-.30, .40, -.30), (-1.0, -.6, .2))},
-            {'R': ((.185, .17, .146), turn(.62, 0, -.08), (.15, 0, 1)),
-             'L': ((-.195, .23, .142), turn(.58, 0, .08), (-.15, 0, 1))})
-    settle = supine(0.0, 0.0)
-    bs, bq, bh, bw, bc, bd = settle[0]
-    impact = (((bs[0], bs[1], bs[2] + .030), bq,
-               bh @ turn(-.10, 0, 0), bw @ turn(-.07, 0, 0), bc @ turn(.09, 0, 0), bd),
-              {'R': ((.33, -.56, .40), turn(-.20, -.45, .50), (1, -.2, .6)),
-               'L': ((-.33, -.54, .36), turn(-.22, .45, -.50), (-1, -.2, .6))},
-              {'R': ((.18, -.60, .17), turn(1.05, -.10, 0), (.2, 0, 1)),
-               'L': ((-.17, -.55, .16), turn(1.00, .12, 0), (-.2, 0, 1))})
-    stages = ((0, stand_p), (.14, hit_p), (.34, buckle), (.50, seat), (.62, impact),
-              (.78, settle), (1, settle))
-    for (a, pa), (b, pb) in zip(stages, stages[1:]):
-        if t <= b:
-            return mix_pose(pa, pb, smoothstep((t - a) / max(1e-5, b - a)))
-    return settle
+    """Knees give way first; the pelvis lands before the bracing hand and back."""
+    buckle = reaction_key(
+        (.029, -.162, .487), (.16, .05, -.04), (-.15,), (.12, -.05, .025), (-.19, -.09, .035),
+        ((.28, .083, .90), (.60, .10, -.35)), ((-.19, .244, .94), (.32, .30, -.65)),
+        ((.167, -.202, .109), (0, 0, -.21)), ((-.145, .107, .105), (0, 0, .16)))
+    seat = reaction_key(
+        (.037, -.278, .187), (.67, .095, -.055), (-.14,), (.012, -.055, .04), (-.24, -.08, .054),
+        ((.383, -.581, .095), (.88, -.36, -1.20)), ((-.16, .015, .684), (.34, .38, -1.02)),
+        ((.180, .332, .113), (.04, .015, -.20)), ((-.179, .320, .105), (0, -.03, .17)),
+        arm_poles=((1, -.19, -.77), (-1, -.5, -.30)), leg_poles=((.24, .61, 1), (-.18, .55, 1)))
+    brace = reaction_key(
+        (.030, -.256, .179), (1.05, .15, -.072), (-.043,), (.027, -.037, .038), (-.29, -.09, .069),
+        ((.385, -.555, .070), (1.04, -.25, -1.22)), ((-.12, -.240, .51), (.33, .43, -1.31)),
+        ((.180, .475, .110), (.032, .015, -.20)), ((-.179, .363, .105), (-.015, -.03, .17)),
+        arm_poles=((1, -.14, -.74), (-1, -.49, .08)), leg_poles=((.24, .3, 1), (-.18, .24, 1)))
+    down = down_pose()
+    return reaction_track(((0, idle_pose()), (.14, hurt(.16, True)), (.34, buckle), (.50, seat),
+                           (.62, brace), (.75, down), (1, down)), t)
 
 
 def pain_hold(t):
-    """仰向けで苦しみもがく（ループ）。"""
-    e = .5 - .5 * math.cos(TAU * t)
-    body, hands, feet = supine(t, .35)
-    shift, q, h, w, c, d = body
-    body = ((shift[0] - .02 * e, shift[1] + .03 * e, shift[2] + .01 * e), q,
-            h @ turn(.04 * e, 0, .10 * e), w, c @ turn(0, .10 * e, 0), d @ turn(.16 * e, .08 * e, 0))
-    hands = {
-        'R': ((.215 + .05 * e, .80 - .05 * e, .40 + .08 * e), turn(-.10, -.62, .70), (1, -.3, .6)),
-        'L': ((-.205 - .05 * e, .82 + .04 * e, .36 + .07 * e), turn(-.16, .60, -.66), (-1, -.3, .6)),
-    }
-    feet = {
-        'R': ((.175, -.70 + .12 * e, .112 + .10 * e), turn(1.42 + .25 * e, -.10, 0), (.2, 0, 1)),
-        'L': ((-.16, -.62 - .10 * e, .112 + .04 * e), turn(1.36 + .18 * e, .12, 0), (-.2, 0, 1)),
-    }
-    return body, hands, feet
+    breath = smoothstep((t - .03) / .29) * (1 - smoothstep((t - .34) / .60))
+    tension = smoothstep((t - .15) / .33) * (1 - smoothstep((t - .49) / .42))
+    return down_pose(breath, tension)
 
 
 def getup(t):
-    """① 両肘で上体を起こす → ② 片膝を立てて重心を乗せる → ③ 押し上げて Idle へ。"""
-    sup = supine(0.0, 0.0)
-    prop = (((0, .16, .103), turn(1.40),
-             turn(-.55, 0, 0), turn(-.30, 0, .05), turn(-.20, 0, .05), turn(-.30, .05, -.05)),
-            {'R': ((.34, -.38, .21), turn(-.55, -.30, .40), (1, -.4, .4)),
-             'L': ((-.34, -.36, .19), turn(-.55, .30, -.40), (-1, -.4, .4))},
-            {'R': ((.17, -.55, .140), turn(1.30, 0, -.08), (.2, 0, 1)),
-             'L': ((-.17, -.50, .136), turn(1.26, 0, .08), (-.2, 0, 1))})
-    kneel = (((0, -.06, -.34), turn(.30),
-              turn(-.30, 0, 0), turn(-.20, 0, 0), turn(.10, 0, 0), turn(.16, 0, 0)),
-             {'R': ((.26, .26, .55), turn(.60, .10, -.10), (.7, -.4, -.3)),
-              'L': ((-.26, .28, .58), turn(.60, -.10, .10), (-.7, -.4, -.3))},
-             {'R': ((.15, -.30, .160), turn(-.35, 0, -.10), (.15, 1, .1)),
-              'L': ((-.16, .06, .111), turn(.10, 0, .10), (-.15, 1, .1))})
-    rise = (((0, -.02, -.16), turn(.10),
-             turn(-.20, 0, 0), turn(-.12, 0, 0), turn(-.05, 0, 0), turn(.10, 0, 0)),
-            {'R': ((.28, .20, .74), turn(.80, .10, -.20), (.8, -.4, -.3)),
-             'L': ((-.28, .18, .72), turn(.70, -.10, .20), (-.8, -.4, -.3))},
-            {'R': ((.14, -.10, .111), turn(.06, 0, -.10), (.15, 1, .1)),
-             'L': ((-.15, .02, .111), turn(.04, 0, .10), (-.15, 1, .1))})
-    stages = ((0, sup), (.26, prop), (.54, kneel), (.80, rise), (1, idle_pose(0.0)))
-    for (a, pa), (b, pb) in zip(stages, stages[1:]):
-        if t <= b:
-            return mix_pose(pa, pb, smoothstep((t - a) / max(1e-5, b - a)))
-    return idle_pose(0.0)
+    """Roll over the right forearm, plant the right palm, and push through the left foot."""
+    roll = reaction_key(
+        (.101, -.237, .195), (1.11, .59, -.25), (-.10,), (.02, .13, .01), (-.23, -.06, .09),
+        ((.404, -.515, .069), (1.04, -.23, -1.20)), ((-.099, -.357, .413), (.41, .37, -1.34)),
+        ((.233, .366, .115), (.07, .40, -.28)), ((-.162, .311, .105), (.00, -.06, .18)),
+        arm_poles=((.65, -.23, -.69), (-1, -.30, -.28)), leg_poles=((.3, .48, 1), (-.23, .64, 1)))
+    prop = reaction_key(
+        (.086, -.262, .279), (.64, .52, -.24), (-.24,), (-.14, .13, .035), (.11, -.09, .056),
+        ((.404, -.515, .069), (1.04, -.23, -1.20)), ((-.18, -.092, .465), (.37, .29, -1.10)),
+        ((.277, .066, .123), (.05, .44, -.42)), ((-.172, .287, .105), (0, -.04, .18)),
+        arm_poles=((.68, -.22, -.7), (-.8, -.39, -.33)), leg_poles=((.95, .38, .55), (-.21, .79, .53)))
+    kneel = reaction_key(
+        (.034, -.198, .497), (-.33, .10, -.13), (-.25,), (-.17, -.04, .08), (.15, -.03, .058),
+        ((.337, -.373, .148), (.87, -.26, -1.04)), ((-.189, .269, .555), (.24, .15, -.69)),
+        ((.190, -.496, .182), (-.70, .10, -.25)), ((-.171, .246, .105), (0, -.03, .13)),
+        arm_poles=((.72, -.34, -.52), (-.69, -.40, -.29)), leg_poles=((.57, .38, -.77), (-.24, 1, .03)))
+    push = reaction_key(
+        (-.053, -.027, .771), (-.21, -.028, -.075), (-.14,), (-.085, -.06, .065), (.125, -.03, .035),
+        ((.322, -.058, .944), (.68, -.01, -.46)), ((-.205, .235, .791), (.14, -.14, -.22)),
+        ((.164, -.268, .142), (-.27, .01, -.19)), ((-.171, .246, .105), (0, -.03, .13)))
+    replant = reaction_key(
+        (-.033, .027, .833), (-.10, -.018, -.03), (-.072,), (-.024, -.034, .042), (.058, -.035, .024),
+        ((.301, .104, .951), (.85, .16, -.34)), ((-.254, .188, .913), (.14, -.19, .003)),
+        ((.129, -.068, .105), (0, 0, -.10)), ((-.164, .219, .125), (.12, -.03, .13)))
+    return reaction_track(((0, down_pose()), (.17, roll), (.34, prop), (.54, kneel),
+                           (.80, push), (.89, replant), (1, idle_pose())), t)
+
 
 
 def stand(t, mode):
@@ -1137,6 +1150,50 @@ def write_animation(armature, name, seconds, make_pose):
     saved.mute = True
 
 
+REACTIONS = (('HurtLight', .35, lambda t: hurt(t, False)), ('HurtHeavy', .55, lambda t: hurt(t, True)),
+             ('Knockdown', .75, knockdown), ('PainHold', 1.2, pain_hold), ('Getup', .75, getup))
+
+
+def retime_reactions(output):
+    # Blender bakes to whole frames at 24 fps. Give the three non-integer
+    # reaction durations their own time accessors; Crouch shares PainHold's baked grid.
+    data = output.read_bytes()
+    json_end = 20 + struct.unpack_from('<I', data, 12)[0]
+    gltf = json.loads(data[20:json_end])
+    binary = bytearray(data[json_end + 8:])
+    targets = {name: seconds for name, seconds, _ in REACTIONS}
+    for clip in gltf['animations']:
+        if clip['name'] not in targets:
+            continue
+        seconds = targets[clip['name']]
+        remap = {}
+        for sampler in clip['samplers']:
+            index = sampler['input']
+            if index not in remap:
+                accessor = gltf['accessors'][index]
+                end = accessor['max'][0]
+                remap[index] = index
+                if abs(end - seconds) > 1e-6:
+                    view = gltf['bufferViews'][accessor['bufferView']]
+                    offset = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
+                    fmt = f"<{accessor['count']}f"
+                    time = struct.unpack_from(fmt, binary, offset)
+                    payload = struct.pack(fmt, *(v * seconds / end for v in time))
+                    new_index = len(gltf['accessors'])
+                    new_view = len(gltf['bufferViews'])
+                    gltf['accessors'].append(deepcopy(accessor))
+                    gltf['accessors'][new_index].update(bufferView=new_view, byteOffset=0, max=[seconds])
+                    gltf['bufferViews'].append(dict(buffer=0, byteOffset=len(binary), byteLength=len(payload)))
+                    binary.extend(payload)
+                    remap[index] = new_index
+            sampler['input'] = remap[index]
+    gltf['buffers'][0]['byteLength'] = len(binary)
+    metadata = json.dumps(gltf, separators=(',', ':')).encode('utf-8')
+    metadata += b' ' * (-len(metadata) % 4)
+    output.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28 + len(metadata) + len(binary), len(metadata), b'JSON')
+                       + metadata + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+
+
 def build(source, output):
     bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False)
     material, surface = texture_and_face()
@@ -1169,11 +1226,7 @@ def build(source, output):
         write_animation(armature, name, seconds, lambda t, n=name: stand(t, n))
     write_animation(armature, 'HumanAttack', .62, lambda t: attack(t, 'cross', 1, 'human'))
     write_animation(armature, 'ZombieAttack', .78, zombie_attack)
-    for name, seconds, make in (('HurtLight', .35, lambda t: hurt(t, False)),
-                                ('HurtHeavy', .55, lambda t: hurt(t, True)),
-                                ('Knockdown', .75, knockdown),
-                                ('PainHold', 1.2, pain_hold),
-                                ('Getup', .75, getup)):
+    for name, seconds, make in REACTIONS:
         write_animation(armature, name, seconds, make)
     for weapon, moves in SWINGS.items():
         for step, (shape, side, strength) in enumerate(moves):
@@ -1188,6 +1241,7 @@ def build(source, output):
                               export_optimize_animation_keep_anim_armature=False,
                               export_vertex_color='ACTIVE', export_all_vertex_colors=False,
                               export_all_influences=False, export_yup=True, export_def_bones=False)
+    retime_reactions(output)
     print('Survivor GLB:', output, output.stat().st_size, 'bytes; near Blender vertices', len(survivor.data.vertices),
           'far', len(low.data.vertices))
 

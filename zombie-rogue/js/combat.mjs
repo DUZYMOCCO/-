@@ -7,16 +7,18 @@ import {armorTotals} from './armor.mjs?v=13';
 import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=10';
-import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=11';
+import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=58';
 import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=12';
 import {activeRangedDef} from './arsenal.mjs?v=9';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
-import {applyHitReaction, downedDamageMultiplier, consumeLandingDust} from './hit_reaction.mjs?v=2';
+import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=58';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
 import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=1';
 
 const DESPAWN_DIST = 54;
+// 生存敵のノックバック初速上限（m/s）。重みのある手応えにするため通常は 2.0、爆風のみ 3.4。
+const MAX_ALIVE_KNOCK = Object.freeze({ normal: 2.0, blast: 3.4 });
 // ゾーン読み込み連動スポーン：同時数上限と、上限で置けなかった予定の保持数。
 const ZONE_MAX_ACTIVE = 8;
 const ZONE_PENDING_LIMIT = 24;
@@ -327,22 +329,36 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       }
       // 被弾リアクション：のけぞり／ダウン／追い打ち延長。生きている敵だけが対象。
       if (!nonPlayer && z && wasAlive && z.alive !== false) {
-        // 生存時の過剰なノックバック（バット9 / ハンマー15等）で目の前から吹っ飛んで消えるのを防ぐ
-        const maxAliveKnock = opt.blast ? 4.2 : 2.6;
+        // 生存時のノックバック上限：通常近接・銃は 2.0m/s、爆風は 3.4m/s。
+        // バット9 / ハンマー15 等の過剰値でも目の前から吹っ飛んで消えない。
+        const isBlast = Boolean(opt.blast || opt.cause === 'blast');
+        const maxAliveKnock = isBlast ? MAX_ALIVE_KNOCK.blast : MAX_ALIVE_KNOCK.normal;
         const kSpeed = Math.hypot(z.kvx || 0, z.kvz || 0);
         if (kSpeed > maxAliveKnock) {
           const s = maxAliveKnock / kSpeed;
           z.kvx *= s;
           z.kvz *= s;
         }
+        // 原作 game.js は爆風で z.vy を立てるが、通常の近接・銃でも宙に浮くと
+        // ブロック人形がピョンと跳ねてコミカルに見える。爆風以外は接地させる
+        // （ジャンプ・よじ登り中の浮遊は正規の挙動なので触らない）。
+        if (!isBlast && z.vy > 0 && !z.leap && !z.climb && (z.y || 0) <= 0.02) {
+          z.vy = 0;
+          z.y = 0;
+        }
         const { kind } = applyHitReaction(z, {
           dmg: scaledDmg, maxHp: z.maxHp || 100, head: Boolean(head), knock: opt.knock || 0,
-          finisher: Boolean(opt.finisher), blast: Boolean(opt.blast || opt.cause === 'blast'),
+          finisher: Boolean(opt.finisher), blast: isBlast,
           heavy: Boolean(opt.heavy),
         });
         if (z.painState) {
-          z.kvx = (z.kvx || 0) * 0.45;
-          z.kvz = (z.kvz || 0) * 0.45;
+          // ダウンした瞬間に残った勢いを落とし、その場で崩れる
+          z.kvx = (z.kvx || 0) * 0.4;
+          z.kvz = (z.kvz || 0) * 0.4;
+        } else if (kind === 'heavy') {
+          // のけぞり中は踏ん張って止まる（滑り続けない）
+          z.kvx = (z.kvx || 0) * 0.7;
+          z.kvz = (z.kvz || 0) * 0.7;
         }
         if (z.isFemaleBandit && f?.chatter && Math.random() < (kind === 'light' ? 0.18 : 0.42)) {
           sayChatter(f.chatter, z, pickChatterLine(z, 'hurt'), 1.7);

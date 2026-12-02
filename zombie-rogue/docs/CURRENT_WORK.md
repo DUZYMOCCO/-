@@ -1,6 +1,9 @@
-# 境界街 — 現在地（v2.14.0 / キャッシュ v57）
+# 境界街 — 現在地（v2.15.0 / キャッシュ v58）
 
 ## 現在の仕様
+- **脱コミカル＆リアル被弾・ノックバック・死亡演出（`build_survivor.py`, `survivor.glb`, `girl_pose.mjs`, `death_anim.mjs`, `combat.mjs`, `actor_scene.mjs`, `survivor_visuals.mjs`, `hit_reaction.mjs`）**：
+  - Sol 6.2（`openai-codex`）により `HurtLight` / `HurtHeavy` / `Knockdown` / `PainHold` / `Getup` と女山賊被弾ポーズを重みあるリアルな苦痛・崩れ落ち・片膝起き上がりへ刷新（`docs/previews/sol20/hit_reaction_sheet.png` 目視検品済み）。
+  - コミカルなホームラン吹っ飛び・側転・バク転・オレンジ発光を抑え、地上崩れ落ち主体＋死亡時新スキン連動＋重い地面摩擦ノックバックへ統一。
 - **ゾーン読み込み連動スポーン（`zone_spawn.mjs`, `combat.mjs`）**：
   - 広大マップ（`frontier`）を 44m 四方のゾーンに分割し、読み込み圏内（92m）に入った瞬間に1回だけエリア特性に応じて 0〜2 体を抽選・配置（タイマー亜空間湧き廃止、開始ゾーン安全、110m 以遠＋240秒経過のみ再抽選可、拠点防衛イベント時のみ外縁から襲撃）。
 - **バッグ／クラフト2画面分離＋薬で感染回復＋食料・満腹度（`index.js`, `field.mjs`, `structures.mjs`, `houses.mjs`, `humans.mjs`, `combat.mjs`, `craft_icons.mjs`, `game.css`）**：

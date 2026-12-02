@@ -1,8 +1,13 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=53';
-import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=2';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=58';
+import { reactionClip, playerReactionClip, stepKnockbackFriction } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
-import { loadBanditGirlLibrary } from './anime_girl.mjs?v=53';
+import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
 import { indoorFactor } from './interior_light.mjs?v=1';
+
+// 死亡時に新スキンが Knockdown を演じきるまでの秒数（0 → 1 の進行）。
+const DEATH_KNOCKDOWN_SEC = 0.55;
+// 新スキンが自分で倒れるので、旧ブロック人形の板倒れ・空中回転はこの係数まで抑える。
+const DEATH_INNER_ROT_KEEP = 0.12;
 
 const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
@@ -296,7 +301,31 @@ export function installActors(THREE, game, fallback, options = {}) {
       const useFarSkin = Boolean(second && enemy !== closest && enemy !== second);
       actor.setDistance(useFarSkin ? Infinity : distance);
       actor.setHitFlash(enemy.flashOn);
-      if (!enemy.alive) continue;
+      if (!enemy.alive) {
+        // ── 死亡：新スキン自身に Knockdown を演じさせる ──────────────
+        // 以前はここで continue してアニメーションを止めていたため、立ち姿のまま
+        // 旧 inner.rotation の板倒れで倒れて見えていた。死亡からの 0.55s で
+        // 0 → 1 に進行させ、体そのものが脱力して仰向けに崩れる。
+        const elapsed = enemy.deathAnim
+          ? Math.max(0, enemy.deathAnim.age)
+          : Math.max(0, Number.isFinite(enemy.deadT) ? enemy.deadT : 0);
+        // 死の瞬間すでにダウン中だった敵は、倒れきった姿勢から始める
+        const wasDown = Boolean(enemy.painState);
+        const progress = wasDown ? 1 : Math.min(1, elapsed / DEATH_KNOCKDOWN_SEC);
+        if (old.inner) {
+          // 板倒れ・空中大回転は新スキンの倒れと二重になるので、わずかな傾きだけ残す
+          old.inner.rotation.x *= DEATH_INNER_ROT_KEEP;
+          old.inner.rotation.z *= DEATH_INNER_ROT_KEEP;
+          // deathAnim の沈み込みを旧リグに残すと新スキンが地面下へ潜るので打ち消す
+          if (old.inner.position.y !== 0) old.inner.position.y = 0;
+        }
+        actor.update(dt, { clip: 'Knockdown', progress, moving: false, speed: 1 });
+        // 女山賊は手続きポーズ（Knockdown 0.75s）。同じ進行率で腰を床へ落とす。
+        if (record.femaleBandit) {
+          groundLyingGirl(record, { clip: 'Knockdown', progress: wasDown ? 1 : Math.min(1, elapsed / 0.75) }, dt);
+        }
+        continue;
+      }
       // 原作 melee.js の板倒れ（z.down -> old.inner.rotation.x）と新スキンのダウンが二重回転して
       // 地面の下へ潜って消えるのを防ぐ。生存中は新スキン側のリアクションに一本化する。
       if (enemy.down > 0 || enemy.downT0 > 0) {
@@ -313,8 +342,10 @@ export function installActors(THREE, game, fallback, options = {}) {
       if (enemy.painState) {
         // ダウン中はその場に留めて攻撃させない（座標ワープはせずノックバック速度を素早く減衰）
         enemy.state = 'idle';
-        enemy.kvx = (enemy.kvx || 0) * Math.max(0, 1 - (dt || 0) * 10);
-        enemy.kvz = (enemy.kvz || 0) * Math.max(0, 1 - (dt || 0) * 10);
+        stepKnockbackFriction(enemy, dt);
+      } else if (enemy.hurtT > 0 || react) {
+        // のけぞり中は強い地面摩擦で「一歩踏ん張って止まる」手応えに（氷上滑り防止）
+        stepKnockbackFriction(enemy, dt);
       }
       const walking = enemy.state === 'walk' && (record.smoothSpeed > 0.14 || dt <= 0.001);
       const running = walking && (enemy.kind === 'runner' || record.smoothSpeed > 3.4);

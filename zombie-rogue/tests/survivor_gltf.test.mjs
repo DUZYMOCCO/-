@@ -271,3 +271,40 @@ test('lying poses (PainHold and end of Knockdown) stay grounded without floating
   const kdDur = Math.max(...kd.samplers.map(({ input }) => gltf.accessors[input].max[0]));
   checkPose('Knockdown', kdDur, 0.12);
 });
+
+test('ground reactions hand off the same pose and carry weight through asymmetric contacts', () => {
+  const sample = (clip, phase, joint) => jointPosition(clips.get(clip), clipDuration(clips.get(clip)) * phase, joint);
+  for (const joint of JOINTS_LOOP) {
+    const landed = sample('Knockdown', 1, joint);
+    assert.ok(landed.distanceTo(sample('PainHold', 0, joint)) < 1e-4, `pain handoff: ${joint}`);
+    assert.ok(landed.distanceTo(sample('Getup', 0, joint)) < 1e-4, `getup handoff: ${joint}`);
+  }
+  for (let i = 35; i <= 100; i++) {
+    const pelvis = (phase) => sample('Knockdown', phase, 'Pelvis').y;
+    assert.ok(pelvis(i / 100) <= pelvis((i - 1) / 100) + .002, `pelvis rebounds at ${i}%`);
+  }
+  const hold = (phase, joint) => sample('PainHold', phase, joint);
+  assert.ok(hold(.34, 'Chest').y > hold(0, 'Chest').y + .004);
+  assert.ok(hold(.40, 'HandR').distanceTo(hold(0, 'HandR')) < .005);
+  assert.ok(hold(.40, 'AnkleL').distanceTo(hold(0, 'AnkleL')) < .04);
+  const rise = (phase, joint) => sample('Getup', phase, joint);
+  assert.ok(rise(.17, 'HandR').distanceTo(rise(.34, 'HandR')) < .03, 'right palm anchors the roll');
+  assert.ok(rise(.54, 'KneeR').y < rise(.54, 'KneeL').y - .22, 'rise passes through a half-kneel');
+});
+
+test('the five reaction clips keep their exact timing within the 28-clip budget', () => {
+  assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
+  assert.equal(gltf.animations.length, 28);
+  assert.equal(clips.size, 28);
+  const seconds = { HurtLight: .35, HurtHeavy: .55, Knockdown: .75, PainHold: 1.2, Getup: .75 };
+  for (const [name, duration] of Object.entries(seconds)) {
+    const clip = clips.get(name);
+    assert.ok(clip, name);
+    for (const { input } of clip.samplers) {
+      const frames = floats(input, 1);
+      assert.equal(frames[0], 0, name);
+      assert.ok(Math.abs(frames.at(-1) - duration) < 1e-6, `${name} lasts ${frames.at(-1)} seconds`);
+      assert.ok(frames.slice(1).every((t, i) => t > frames[i]), name);
+    }
+  }
+});
