@@ -1,6 +1,6 @@
 // アニメ調トゥーン質感の可愛い女の子NPCビルダー＆AF_iter02_legs由来リグ付きGLBローダー
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=38';
+import { applyHeightFog } from './render_profile.mjs?v=39';
 import { banditGirlPose } from './girl_pose.mjs?v=58';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';

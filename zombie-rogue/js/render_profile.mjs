@@ -193,6 +193,12 @@ export function installRenderProfile(THREE, game) {
   game.backdrop.mesh.visible = false;
   // Retain the host's lightning timing and lamp behaviour while the cyclorama supplies the sky.
   game.backdrop.draw = () => {};
+  // 第21弾: 640m 四方以上の広大マップでは視界と遠景霞を広げる（世界の端まで目で追える）。
+  if ((game.map?.half ?? 0) >= 200) {
+    game.camera.far = Math.max(game.camera.far ?? 0, 420);
+    game.camera.updateProjectionMatrix();
+    if (game.baseFar == null) game.baseFar = game.camera.far;
+  }
   const applyTod = game.applyTod;
   const dayFog = new THREE.Color(0xb6b9ba), wideFog = new THREE.Color(0xdccdb6), daySun = new THREE.Color(0xffdbad);
   const daySky = new THREE.Color(0xbecfeb), dayGround = new THREE.Color(0x93826a);
@@ -204,8 +210,10 @@ export function installRenderProfile(THREE, game) {
     // 広大マップは遠くのランドマークまで見せる。狭い従来マップは今までどおり。
     const wide = (this.map?.half ?? 44) >= 90;
     scene.fog.color.lerp(wide ? wideFog : dayFog, day);
-    scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, wide ? 38 : 23, day);
-    scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, wide ? 140 : 76, day);
+    // 640m 以上は遠景の霞を強める（近景はクリア、水平線は自然に溶ける）
+    const openWorld = (this.map?.half ?? 44) >= 200;
+    scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, openWorld ? 65 : wide ? 38 : 23, day);
+    scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, openWorld ? 240 : wide ? 140 : 76, day);
     this.hemi.color.lerp(daySky, day);
     this.hemi.groundColor.lerp(dayGround, day);
     this.baseHemiI = THREE.MathUtils.lerp(this.baseHemiI, .82, day);

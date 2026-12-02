@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mapBuilder } from '../../zombie-tps/js/map.js';
 import { collideCircle, groundHeight } from '../../zombie-tps/js/rules.js';
 import { FRONTIER, buildFrontierMap, frontierClear, frontierOpenRatio } from '../js/frontier_map.mjs';
+import { biomeAt } from '../js/world_biomes.mjs';
 import { planWideHouses, WORLD_SCALE } from '../js/world_scale.mjs';
 import { sites } from '../js/field.mjs';
 import { createHousesState } from '../js/houses.mjs';
@@ -11,10 +12,10 @@ const build = () => buildFrontierMap(mapBuilder);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const near = (b, p, r) => Math.hypot((b.minX + b.maxX) / 2 - p.x, (b.minZ + b.maxZ) / 2 - p.z) <= r;
 
-test('frontier is a 216m open field with a grass theme and a clear start', () => {
+test('frontier is a 640m open field with a grass theme and a clear start', () => {
   const map = build();
-  assert.equal(FRONTIER.half, 108);
-  assert.equal(map.half, 108);
+  assert.equal(FRONTIER.half, 320);
+  assert.equal(map.half, 320);
   assert.equal(map.theme.ground, 'grass');
   assert.equal(map.theme.far, 'office');
   assert.deepEqual(map.playerStart, { x: 0, z: 6, yaw: 0 });
@@ -96,11 +97,8 @@ test('four walk-in ruins are part of the map with reachable entrances', () => {
   }
 });
 
-test('old highway runs across the field with markings and cracks', () => {
+test('highway markings and cracks retain the abandoned road look', () => {
   const map = build();
-  const road = map.boxes.filter((b) => b.mat === 'road');
-  assert.ok(road.some((b) => (b.maxZ - b.minZ) > 190), '南北の旧国道');
-  assert.ok(road.some((b) => (b.maxX - b.minX) > 190), '東西の旧道');
   assert.ok(map.boxes.filter((b) => b.mat === 'roadLine').length >= 30);
   assert.ok(map.boxes.filter((b) => b.mat === 'dark' && b.maxY <= 0.1).length >= 10, 'ひび');
   assert.ok(map.boxes.filter((b) => b.mat === 'leaves').length >= 20, '緑');
@@ -140,16 +138,18 @@ test('supply sites spread over the wide map instead of the old 24m ring', () => 
 
 test('render budget stays inside the mobile envelope', () => {
   const map = build();
-  assert.ok(map.boxes.length <= 900, `boxes ${map.boxes.length}`);
+  // 640m 四方の外周ランドマーク込みで総箱数 1,400 以内（旧 216m は 900 だった）。
+  assert.ok(map.boxes.length <= 1400, `boxes ${map.boxes.length}`);
   assert.ok(map.boxes.filter((b) => b.collide).length <= 500);
   assert.ok(map.lamps.length <= 12, `lamps ${map.lamps.length}`);
   assert.ok(map.spawns.length >= 4 && map.spawns.length <= 12);
 });
 
-test('both grassy hills can be walked from base to summit using real host physics', () => {
+test('every grassy and rock hill can be walked from base to summit using real host physics', () => {
   const map = build();
   const col = map.boxes.filter((b) => b.collide);
   const rPlayer = 0.4;
+  assert.ok(FRONTIER.hills.length >= 5, `hills ${FRONTIER.hills.length}`);
   for (const hill of FRONTIER.hills) {
     let x = hill.x - hill.rBase - 1.5;
     let z = hill.z;
@@ -180,14 +180,17 @@ test('village houses cluster in the eastern neighborhood while bandit hideout si
   }
 });
 
-test('southeastern pond ellipse contains no solid building colliders', () => {
+test('southeastern pond and outer lakes contain no solid building colliders', () => {
   const map = build();
-  const p = FRONTIER.pond;
-  for (const b of map.boxes) {
-    if (!b.collide || b.hill || b.barrier) continue;
-    const cx = (b.minX + b.maxX) * 0.5, cz = (b.minZ + b.maxZ) * 0.5;
-    const norm = ((cx - p.x) / p.rx) ** 2 + ((cz - p.z) / p.rz) ** 2;
-    assert.ok(norm > 1.0, `solid collider (${b.mat}) sits inside pond at (${cx.toFixed(1)}, ${cz.toFixed(1)})`);
+  const waters = [FRONTIER.pond, ...FRONTIER.lakes];
+  assert.ok(FRONTIER.lakes.length >= 3, '外周の大湖が3つ以上');
+  for (const p of waters) {
+    for (const b of map.boxes) {
+      if (!b.collide || b.hill || b.barrier || b.walk || b.bridge) continue; // 桟橋・土塁は水上可
+      const cx = (b.minX + b.maxX) * 0.5, cz = (b.minZ + b.maxZ) * 0.5;
+      const norm = ((cx - p.x) / p.rx) ** 2 + ((cz - p.z) / p.rz) ** 2;
+      assert.ok(norm > 1.0, `solid collider (${b.mat}) sits inside ${p.id ?? 'pond'} at (${cx.toFixed(1)}, ${cz.toFixed(1)})`);
+    }
   }
 });
 

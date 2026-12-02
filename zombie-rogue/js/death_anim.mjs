@@ -180,7 +180,7 @@ const MOTION = {
   blast_ragdoll: { lift: 3.2, push: 5.5, tiltVelX: 3.2, spinY: 3.2, restitution: 0.18, friction: 0.8,
     limbFlail: 0.9, spread: 0.8 },
   roadkill_ragdoll: { lift: 3.2, push: 5.5, tiltVelX: 3.0, spinY: 3.2, restitution: 0.15, friction: 0.45,
-    drag: 2.4, limbFlail: 0.7, spread: 0.4 },
+    drag: 1.2, limbFlail: 0.7, spread: 0.4 },
   shock_convulse: { push: 0.3, tiltZ: 1.45, sinkY: -0.9, shakeTime: 0.45, shakeHz: 14, shakeAmp: 0.32,
     limbFlail: 0.3, spread: 0.3 },
   burn_writhe: { push: 0.4, tiltZ: 1.4, sinkY: -0.85, wobble: 0.22, wobbleTime: 1.3, limbFlail: 0.55 },

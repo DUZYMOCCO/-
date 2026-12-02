@@ -1,5 +1,20 @@
 # 作業報告
 
+## 2026-12-02 — 2.16.0 640m 拡張可能オープンワールド（5バイオーム＆O(1)ローカルナビ）＋乗り物用の繋がったハイウェイ網
+- **やったこと**（第21弾：DeepSeek 4.1 Flash / CommandCode 枠、第22弾：Sol 6.2 / Codex 枠、レビュー・統合：親）：
+  - **無制限拡大対応オープンワールド基盤＆5バイオーム（`js/world_biomes.mjs`, `js/open_world_nav.mjs`, `js/frontier_map.mjs`, `js/scenery.mjs`, `js/render_profile.mjs`, `js/zone_spawn.mjs`, `js/index.js`, `tests/open_world.test.mjs`）**：
+    - `FRONTIER.half` を `108 → 320`（640m × 640m・面積 約8.8倍）へ拡張。将来 `600`（1.2km）や `1000`（2km）へ定数1つで拡大できる関数ベース設計へ刷新。
+    - 座標 `(x, z)` から決定論的に 5 バイオーム（**境界街／赤土の荒野／深い原生林／南の大湖・湿地帯／旧国道・工業廃墟**）を返す `biomeAt()` を導入し、エリア移動時のバナー表示＆バイオーム別ゾーン連動スポーンを実装。
+    - プレイヤー周囲 ±56m だけ局所 BFS する `O(1)` 軽量ナビ `createOpenWorldNav` を導入（2km 四方でも 50ms 未満で動作することをベンチテスト保証）。
+    - 外周 4 バイオームに登れる岩丘・見晴らし丘・送電鉄塔・大湖＆木橋・延長国道を追加し、連山リング・カメラ描画距離（420m）・フォグ（65〜240m）を `half` 連動化。
+  - **将来的な乗り物用の繋がったハイウェイ網＆車線クリアランス（`js/frontier_map.mjs`, `js/road_props.mjs`, `tests/highway_drive.test.mjs`）**：
+    - 幅 10m の **外周環状ハイウェイ（R=230m）＋東西横断ハイウェイ＋南北縦断ハイウェイ** を全バイオームへ接続（中央の住宅集落・廃墟4棟・池・丘・高架橋脚は無傷維持、総箱数 1,310 個）。
+    - 640m・1,200m・2,000m 四方の 3 サイズすべてで、半径 1.8m 車両の `collideCircle` により中心線＆左右 ±3.2m の 3 レーン全線走破（押し戻し 0 件）をテスト保証。
+    - 路上プロップ（`road_props.mjs`）を 120 個 → 67 個（全7種維持）へ調整し、車線クリアランスを厳守。
+  - `sw-assets.js` を `v59` / `2.16.0` へ更新（`js/world_biomes.mjs`, `js/open_world_nav.mjs` を追加）。
+- **なぜ**：第21〜22弾。ユーザー要望「オープンワールドだからすごく広いワールドがいい（さらに拡大の余地も残す）」「将来的な乗り物の為に繋がったハイウェイも用意して」への対応。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **381/381 パス**（新規：`open_world.test.mjs`, `highway_drive.test.mjs`）。
+
 ## 2026-12-02 — 2.15.0 敵の被弾・痛がり・ノックバック・死亡崩れ落ちの脱コミカル＆リアル化（Sol 6.2 × DeepSeek 4.1 並列）
 - **やったこと**：
   - **Sol 6.2（`openai-codex` 枠）による被弾・ダウン・痛がり・起き上がり5クリップ全面刷新（`tools/build_survivor.py`, `assets/models/survivor.glb`, `js/girl_pose.mjs`, `tests/survivor_gltf.test.mjs`, `tests/girl_pose.test.mjs`）**：

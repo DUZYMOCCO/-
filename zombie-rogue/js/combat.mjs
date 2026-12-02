@@ -14,7 +14,7 @@ import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=58';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
-import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=1';
+import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=59';
 
 const DESPAWN_DIST = 54;
 // 生存敵のノックバック初速上限（m/s）。重みのある手応えにするため通常は 2.0、爆風のみ 3.4。
@@ -493,6 +493,9 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
 
     if (this.zombies) {
       for (const z of this.zombies) {
+        // のけぞり・ダウン中の生存敵は強い地面摩擦でノックバックを殺し、
+        // ツルツル滑らず「一歩踏ん張って止まる」手応えにする。
+        if (z.alive && (z.painState || z.hurtT > 0)) stepKnockbackFriction(z, dt);
         if (z.alive && consumeLandingDust(z)) {
           this.fx?.burst?.(this.tmp?.c?.set(z.x, (z.y || 0) + 0.12, z.z) || { x: z.x, y: (z.y || 0) + 0.12, z: z.z }, 8, {
             color: 0x9c8b70, speed: 2.2, life: 0.45, size: 0.14,

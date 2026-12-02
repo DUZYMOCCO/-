@@ -9,7 +9,8 @@ import {
   tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
 } from './scenery_flora.mjs?v=31';
-import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=38';
+import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=39';
+import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -252,12 +253,23 @@ function cyclorama(T, random) {
   const mesh=new T.Mesh(geo,mat); mesh.frustumCulled=false; mesh.renderOrder=-1000; mesh.name='Painted mountain pass'; return mesh;
 }
 
+// 丘の地面色（中央の2丘は翻案した芝、外周はバイオームの土色へ寄せる）
+function hillPalette(hill) {
+  switch (hill.biome) {
+    case 'wasteland': return [0x6e4230, 0x8a5236, 0x9f6a44];
+    case 'forest': return [0x273c26, 0x35512e, 0x476238];
+    case 'wetlands': return [0x3a4c42, 0x4d6350, 0x5f7660];
+    default: return [0x5c6e41, 0x74884c, 0x889957];
+  }
+}
+
 // 滑らかなS字プロファイルの芝生丘陵ジオメトリ（頂点カラーで麓→頂上の自然な草グラデーション）
 function makeHillsGeo(T, hills) {
   const parts = [];
   const segs = 32, rings = 6;
-  const baseCol = new T.Color(0x5c6e41), midCol = new T.Color(0x74884c), topCol = new T.Color(0x889957), c = new T.Color();
   for (const hill of hills) {
+    const [b, m, t] = hillPalette(hill);
+    const baseCol = new T.Color(b), midCol = new T.Color(m), topCol = new T.Color(t), c = new T.Color();
     const pos = [], col = [], idx = [];
     // 頂上中心
     pos.push(hill.x, hill.height + 0.02, hill.z);
@@ -298,11 +310,49 @@ function makeHillsGeo(T, hills) {
   return merged;
 }
 
+// 外周バイオームの地面色を、頂点カラーの低ポリ地面パッチ1枚で表現する（追加ドロー 1）。
+// 中央 115m は town の草色へ溶かし、外周は赤土・深緑・湿地・灰色の工業土へ。継ぎ目は円環ブレンドで隠す。
+function makeBiomeGround(T, half) {
+  if (half < 200) return null;
+  const n = 26;
+  const size = half * 2;
+  const geo = new T.PlaneGeometry(size, size, n, n).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const c = new T.Color();
+  const townTint = new T.Color(0x7f9a6a);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const biome = biomeAt(x, z);
+    c.set(biome.groundTint);
+    // 核へ近づくほど town の草色へ（外周と中央の境目を柔らかく）
+    const r = Math.hypot(x, z);
+    const k = Math.min(1, Math.max(0, (r - 96) / 46));
+    c.lerp(townTint, 1 - k);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new T.BufferAttribute(col, 3));
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false });
+  applyHeightFog(mat);
+  const mesh = new T.Mesh(geo, mat);
+  mesh.name = 'Boundary City biome ground';
+  // 地面(0)より上・水面(0.005)より下に置く。水面は不透明で先に描かれるので深度で負け、
+  // 池や水たまりを色付きオーバーレイが覆わない（追加ドローは 1 枚だけ）。
+  mesh.position.y = 0.003;
+  mesh.renderOrder = 1;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  return { mesh, dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); } };
+}
+
 const DEFAULT_FRONTIER_HILLS = [
   { id: 'east_hill', x: 56, z: -58, rBase: 22, rTop: 9, height: 2.5 },
   { id: 'west_hill', x: -54, z: 44, rBase: 19, rTop: 7.5, height: 2.0 },
 ];
 const DEFAULT_FRONTIER_POND = { x: 38, z: 58, rx: 13, rz: 9.5 };
+const DEFAULT_FRONTIER_LAKES = [
+  { id: 'south_lake', x: 125, z: 195, rx: 38, rz: 28 },
+];
 
 export function attachScenery(scene,T,{map,surfaces}={}) {
   const root=new T.Group(),random=sequence(0x3cd64),floraRng=makeRng(0x6f10a3),half=map?.half??44;
@@ -376,12 +426,21 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
   }
 
   // Perimeter forest: mixed cedars, birches, and broadleaves (replacing blocky firs).
-  for(let i=0;i<78;i++) {
-    const side=i%4,axis=(random()*2-1)*(half+12),edge=half+4.5+random()*8;
+  // 第21弾: 外周林の本数は half に連動するが総数は据え置き。
+  // 640m: 外周林 110 ＋ 街路樹 56 ＋ 屋上 8 ＝ 木合計 174 ≤ 180（モバイル予算）。狭いマップは従来 78 本。
+  const perimeterTrees = half >= 200 ? 110 : 78;
+  for(let i=0;i<perimeterTrees;i++) {
+    // 640m では外周 4 バイオームの外側（half+35〜half+110）へ遠景の林縁リングを広げる。
+    const ringLo = half >= 200 ? 35 : 4.5, ringSpan = half >= 200 ? 75 : 8;
+    const side=i%4,axis=(random()*2-1)*(half+12),edge=half+ringLo+random()*ringSpan;
     const x=side<2?axis:(side===2?edge:-edge),z=side<2?(side===0?edge:-edge):axis;
     if(Math.abs(x-tx)<4.5&&Math.abs(z-tz)<4.5)continue;
     const h=5+random()*5.5;
-    const kind=i%5===0?'birch':i%5===2?'broadleaf':'cedar';
+    // 外周はバイオームで樹種が変わる（原生林=杉、湿地=白樺、荒野/工業筋=まばらな広葉樹）。
+    const biome=biomeAt(x,z);
+    const warmth=BIOME_FLORA[biome.id]?.tree ?? 0.4;
+    const kind=biome.treeKind==='cedar'?'cedar':biome.treeKind==='birch'?(random()<0.7?'birch':'broadleaf')
+      :(random()>warmth?'cedar':random()<0.5?'birch':'broadleaf');
     emit(tree(kind,floraRng,x,z,{height:h}));
   }
 
@@ -429,6 +488,8 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     const meadowReserved = frontierPond
       ? [...reserved, { minX: frontierPond.x - frontierPond.rx - 1, maxX: frontierPond.x + frontierPond.rx + 1, minZ: frontierPond.z - frontierPond.rz - 1, maxZ: frontierPond.z + frontierPond.rz + 1 }]
       : reserved;
+    // 散布「範囲」は half に連動する（scatterFrontierMeadows が half-10 の箱へ散らす）が、
+    // インスタンス総数は据え置き＝広い世界ほど草は自然にまばらになる（予算を増やさない）。
     emit(scatterFrontierMeadows(floraRng, half, meadowReserved, 160));
     // 崩れた高架ハイウェイの縁に繊細な垂れツタと立体低木（追加ドロー 0）
     emit(vineCurtain(floraRng, { x0: -56.0, z0: -44.65, x1: -46.5, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.2, density: 1.4 }));
@@ -535,11 +596,17 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     root.add(hillsMesh);
   }
 
+  const biomeGround = makeBiomeGround(T, half);
+  if (biomeGround) root.add(biomeGround.mesh);
+
   const wetGeo=makePuddleGeo(T);
   const wetMat=new T.MeshStandardMaterial({color:0x53727c,roughness:.24,metalness:.38,envMapIntensity:1.09});
   applyHeightFog(wetMat);
   const puddles=overgrown.parts.filter(p=>p.layer==='puddles');
-  const pondExtra = frontierPond ? 1 : 0;
+  // 池＋外周の大湖を 1 つの反射水面 InstancedMesh へ統合（追加ドロー 0）
+  const frontierLakes = half > 60 ? (map?.lakes ?? DEFAULT_FRONTIER_LAKES) : [];
+  const waters = frontierPond ? [frontierPond, ...frontierLakes] : frontierLakes;
+  const pondExtra = waters.length;
   if(puddles.length + pondExtra){
     const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length + pondExtra);
     puddles.forEach((p,i)=>{
@@ -548,14 +615,15 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
       tmp.scale.set(p.w,1,p.d);tmp.rotation.set(0,p.ry,0);tmp.updateMatrix();
       wet.setMatrixAt(i,tmp.matrix);wet.setColorAt(i,color.set(p.color));
     });
-    if (frontierPond) {
-      tmp.position.set(frontierPond.x, 0.042, frontierPond.z);
-      tmp.scale.set(frontierPond.rx * 2.05, 1, frontierPond.rz * 2.05);
-      tmp.rotation.set(0, 0.15, 0);
+    waters.forEach((w, i) => {
+      tmp.position.set(w.x, 0.042, w.z);
+      tmp.scale.set(w.rx * 2.05, 1, w.rz * 2.05);
+      // 外周の大きな湖はわずかに回し、単調な楕円の繰り返しを避ける
+      tmp.rotation.set(0, i === 0 ? 0.15 : 0.15 + i * 0.9, 0);
       tmp.updateMatrix();
-      wet.setMatrixAt(puddles.length, tmp.matrix);
-      wet.setColorAt(puddles.length, color.set(0x4b7480));
-    }
+      wet.setMatrixAt(puddles.length + i, tmp.matrix);
+      wet.setColorAt(puddles.length + i, color.set(i === 0 ? 0x4b7480 : 0x446d7a));
+    });
     wet.computeBoundingSphere();wet.name='Sky-reflecting puddles and pond';root.add(wet);
   }
 
@@ -575,6 +643,26 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
   sporePts.frustumCulled=false;
   root.add(sporePts);
 
+  // 外周の大湖の岸辺：石と背の高い葦を池と同じ仕組みで回す（追加ドロー 0）
+  if (half > 60) {
+    for (const lake of frontierLakes) {
+      const count = 22;
+      for (let i = 0; i < count; i++) {
+        const a = (i * TAU) / count;
+        const wob = 1 + 0.05 * Math.sin(a * 2.7 + lake.x);
+        const sx = lake.x + Math.cos(a) * lake.rx * wob;
+        const sz = lake.z + Math.sin(a) * lake.rz * wob;
+        if (i % 2 === 0) {
+          part('tuft', sx, 0.02, sz, 0.46, 0.82 + (i % 3) * 0.2, 0.46, 0x5d8247, 0, a + 0.4, 0);
+        } else {
+          part('box', sx, 0.13, sz, 0.7 + (i % 3) * 0.28, 0.26 + (i % 2) * 0.12, 0.6 + ((i + 1) % 3) * 0.22, 0x7b7d75, 0.04 * Math.sin(i), a, 0);
+        }
+      }
+      // 湖岸の平板な砂州（水面の縁を隠し、単調な楕円を崩す）
+      part('leaf', lake.x, 0.02, lake.z, lake.rx * 1.06, 0.02, lake.rz * 1.06, 0x6d6a55, 0, 0.4, 0);
+    }
+  }
+
   scene.add(root); let alive=true, sporeTime=0;
   function update(dt=0){if(!alive)return;const f=scene.fog?.color;
     sky.material.uniforms.uDay.value=f?Math.min(1,Math.max(0,(.25*f.r+.55*f.g+.2*f.b-.006)*8.8)):1;
@@ -587,5 +675,5 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     }
   }
   update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
+    for(const g of Object.values(geos))g.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
 }

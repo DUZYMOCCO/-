@@ -24,7 +24,9 @@ test('planRoadProps places all 4 car types and 3 roadside props deterministicall
   assert.ok(counts.PropVending >= 2, `expected vending machines, got ${counts.PropVending}`);
   assert.ok(counts.PropGuardrail >= 4, `expected guardrails, got ${counts.PropGuardrail}`);
   assert.ok(counts.PropPoleSign >= 3, `expected pole signs, got ${counts.PropPoleSign}`);
-  assert.ok(a.length <= 80, `keep total road props reasonable, got ${a.length}`);
+  // A 640 m world is ~8.8x the old 216 m area, so the roadside furniture grows with it.
+  // Still a single InstancedMesh per prop kind (7 draws), so keep it inside the mobile envelope.
+  assert.ok(a.length <= 160, `keep total road props reasonable, got ${a.length}`);
 });
 
 test('planRoadProps avoids player spawn, ruin footprints, and ruin entrances', () => {

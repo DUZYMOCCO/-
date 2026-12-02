@@ -1,6 +1,9 @@
-# 境界街 — 現在地（v2.15.0 / キャッシュ v58）
+# 境界街 — 現在地（v2.16.0 / キャッシュ v59）
 
 ## 現在の仕様
+- **640m 拡張可能オープンワールド（5バイオーム）＆繋がったハイウェイ網（`world_biomes.mjs`, `open_world_nav.mjs`, `frontier_map.mjs`, `scenery.mjs`, `render_profile.mjs`, `road_props.mjs`, `zone_spawn.mjs`）**：
+  - `FRONTIER.half = 320`（640m×640m・面積8.8倍）。将来 1.2km〜2km 四方へも定数変更で拡大できるよう、座標関数ベースの 5 バイオーム（境界街／赤土の荒野／深い原生林／南の大湖・湿地帯／旧国道・工業廃墟）とプレイヤー周囲 ±56m 局所 BFS の `O(1)` 軽量ナビを採用。
+  - 幅 10m の **外周環状ハイウェイ＋東西横断＋南北縦断** を全バイオームへ接続。640m/1200m/2000m すべてで車両半径 1.8m の全線走破（押し戻し 0 件）と路上プロップ 67 個・総箱数 1,310 個をテスト保証。
 - **脱コミカル＆リアル被弾・ノックバック・死亡演出（`build_survivor.py`, `survivor.glb`, `girl_pose.mjs`, `death_anim.mjs`, `combat.mjs`, `actor_scene.mjs`, `survivor_visuals.mjs`, `hit_reaction.mjs`）**：
   - Sol 6.2（`openai-codex`）により `HurtLight` / `HurtHeavy` / `Knockdown` / `PainHold` / `Getup` と女山賊被弾ポーズを重みあるリアルな苦痛・崩れ落ち・片膝起き上がりへ刷新（`docs/previews/sol20/hit_reaction_sheet.png` 目視検品済み）。
   - コミカルなホームラン吹っ飛び・側転・バク転・オレンジ発光を抑え、地上崩れ落ち主体＋死亡時新スキン連動＋重い地面摩擦ノックバックへ統一。

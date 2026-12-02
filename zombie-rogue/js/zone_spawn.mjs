@@ -1,6 +1,10 @@
 // ゾーン（チャンク）読み込み連動の敵抽選。Three.js にもゲーム状態にも依存しない純データ。
 // マップを ZONE_SIZE 四方のグリッドに切り、ゾーンが読み込み圏内に入った瞬間に一度だけ抽選する。
 // 「タイマーで周囲の亜空間から湧く」方式をやめるための土台。
+// 第21弾: 外周は world_biomes.mjs の biomeAt() を参照し、half=320→1000 と広げても
+// ゾーンの出現傾向がバイオームに追従する（中央 115m の核だけ従来の3区分を維持）。
+
+import { biomeAt } from './world_biomes.mjs?v=1';
 
 export const ZONE_SIZE = 44;
 export const ZONE_HALF = ZONE_SIZE / 2;
@@ -29,19 +33,35 @@ export function zoneCenter(zx, zz) {
   return { x: zx * ZONE_SIZE, z: zz * ZONE_SIZE };
 }
 
-/** ゾーンごとの出現傾向。ランドマークの粗い区分（西＝工業／山賊、東＝集落、その他＝荒れ地）。 */
+// 中央 115m の核（town）は既存の3区分を維持する。
+const CORE_PROFILES = Object.freeze({
+  industrial: Object.freeze({ kind: 'industrial', humanChance: 0.65, minCount: 1, maxCount: 2 }),
+  settlement: Object.freeze({ kind: 'settlement', humanChance: 0.45, minCount: 0, maxCount: 1 }),
+  wild: Object.freeze({ kind: 'wild', humanChance: 0.35, minCount: 0, maxCount: 2 }),
+});
+
+/**
+ * ゾーンごとの出現傾向。外周は world_biomes.mjs のバイオーム表にそのまま従う
+ * （荒野 0.65/1-2・原生林 0.30/1-2・湿地 0.35/0-2・旧国道 0.55/1-2）。
+ */
 export function zoneProfile(zx, zz) {
   if (zx === 0 && zz === 0) {
     return Object.freeze({ kind: 'safe', humanChance: 0, minCount: 0, maxCount: 0 });
   }
   const { x, z } = zoneCenter(zx, zz);
-  if (x < -25) {
-    return Object.freeze({ kind: 'industrial', humanChance: 0.65, minCount: 1, maxCount: 2 });
+  const biome = biomeAt(x, z);
+  if (biome.id === 'town') {
+    if (x < -25) return CORE_PROFILES.industrial;
+    if (x > 20 && z > -20) return CORE_PROFILES.settlement;
+    return CORE_PROFILES.wild;
   }
-  if (x > 20 && z > -20) {
-    return Object.freeze({ kind: 'settlement', humanChance: 0.45, minCount: 0, maxCount: 1 });
-  }
-  return Object.freeze({ kind: 'wild', humanChance: 0.35, minCount: 0, maxCount: 2 });
+  // zone_spawn.test.mjs が厳密比較するため、キーは従来の4つに保つ（バイオーム名は index.js が biomeAt で取得）。
+  return Object.freeze({
+    kind: biome.id,
+    humanChance: biome.humanChance,
+    minCount: biome.minCount,
+    maxCount: biome.maxCount,
+  });
 }
 
 export function createZoneSpawnState() {

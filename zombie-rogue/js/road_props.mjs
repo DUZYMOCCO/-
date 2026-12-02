@@ -2,10 +2,13 @@
 // 描画は最大 7 InstancedMesh（＋接地影 1 InstancedMesh）。共有マテリアル 1 個＋applyHeightFog。
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=38';
+import { applyHeightFog } from './render_profile.mjs?v=39';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
-import { FRONTIER } from './frontier_map.mjs?v=48';
+import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=49';
+
+const ROAD_PROP_LIMIT = 76;
+const DRIVE_CLEARANCE = 3.2;
 
 export const ROAD_PROPS_GLB = '../assets/models/road_props.glb?v=1';
 
@@ -59,6 +62,28 @@ function nearAnyEntrance(x, z, ruins, radius = 5.5) {
   return false;
 }
 
+// 地図が広がっても個数は増やさず、幹線全体の距離に沿って候補を散らす。
+function* shoulderSamples(points, slots, minStep, phase, offset) {
+  const spans = points.slice(1).map(([x, z], i) => {
+    const [ax, az] = points[i], dx = x - ax, dz = z - az;
+    const length = Math.hypot(dx, dz);
+    return { ax, az, length, ux: dx / length, uz: dz / length };
+  }).filter((s) => s.length > 0);
+  const total = spans.reduce((sum, s) => sum + s.length, 0);
+  const count = Math.min(slots, Math.ceil(total / minStep));
+  for (let i = 0; i < count; i++) {
+    let distance = total * (i + phase) / count;
+    for (const { ax, az, length, ux, uz } of spans) {
+      if (distance < length) {
+        const side = i % 2 ? 1 : -1;
+        yield [side, ax + ux * distance - uz * side * offset, az + uz * distance + ux * side * offset, Math.atan2(ux, uz)];
+        break;
+      }
+      distance -= length;
+    }
+  }
+}
+
 /**
  * マップ上の廃車4種＋路上プロップ3種の配置リストを決定論的に生成する（Three.js 非依存）。
  * @param {object} map
@@ -71,10 +96,19 @@ export function planRoadProps(map = {}, opt = {}) {
   const start = map?.playerStart || { x: 0, z: 0 };
   const boxes = Array.isArray(map?.boxes) ? map.boxes : [];
   const ruins = opt.ruins ?? map?.ruins ?? null;
-  const houses = opt.houses ?? map?.houses ?? null;
+  const houses = opt.houses ?? map?.houses ?? map?.villageHouses ?? null;
   const reserved = buildReservedRects({ ruins, houses, includeDefaultRuins: wide, margin: 1.2 });
+  const highways = map.highways ?? [];
 
   const out = [];
+  const put = (kind, x, z, yaw) => {
+    const shadow = SHADOW_SIZE[kind];
+    // 影の寸法に小さな余白を足し、モデルの外接円で走行帯を空ける。
+    if (out.length >= ROAD_PROP_LIMIT) return;
+    const footprint = Math.hypot(shadow.w, shadow.d) / 2 + 0.05;
+    if (highwayDistance(highways, x, z) < DRIVE_CLEARANCE + footprint) return;
+    out.push({ kind, x, y: 0, z, yaw, scale: 1, shadow });
+  };
   const canPlace = (x, z, clearance, minPeerDist) => {
     if (Math.abs(x) > half - 4 || Math.abs(z) > half - 4) return false;
     if (Math.hypot(x - start.x, z - start.z) < 8.5) return false;
@@ -85,145 +119,46 @@ export function planRoadProps(map = {}, opt = {}) {
     return true;
   };
 
-  // 0) frontier のヒーロー廃車4種＆ヒーロー標識3本（frontier_map の透明コライダーと座標一致）
+  // 地図ごとの座標を使用し、拡張時も透明コライダーとモデルを一致させる。
   if (wide) {
-    for (const w of FRONTIER.heroWrecks) {
-      out.push({
-        kind: w.kind,
-        x: w.x,
-        y: 0,
-        z: w.z,
-        yaw: w.along === 'x' ? Math.PI * 0.5 : 0,
-        scale: 1,
-        shadow: SHADOW_SIZE[w.kind],
-      });
+    for (const w of map.heroWrecks ?? FRONTIER.heroWrecks) {
+      put(w.kind, w.x, w.z, w.along === 'x' ? Math.PI * 0.5 : 0);
     }
-    for (const s of FRONTIER.heroSigns) {
-      out.push({
-        kind: 'PropPoleSign',
-        x: s.x,
-        y: 0,
-        z: s.z,
-        yaw: s.yaw,
-        scale: 1,
-        shadow: SHADOW_SIZE.PropPoleSign,
-      });
-    }
+    for (const s of map.heroSigns ?? FRONTIER.heroSigns) put('PropPoleSign', s.x, s.z, s.yaw);
   }
 
-  // 1) 既存の env_overgrown 廃車位置を引き継ぎ、4車種へ振り分ける
+  // 既存の箱セダンは X 軸が車長方向だったため +PI/2 回転して glTF の +Z へ合わせる。
   const existingCars = generateOvergrownCity(map).parts.filter((p) => p.layer === 'cars' && p.w === 1.9);
-  for (let i = 0; i < existingCars.length; i++) {
-    const c = existingCars[i];
-    if (isInReservedRect(c.x, c.z, reserved)) continue;
-    if (Math.hypot(c.x - start.x, c.z - start.z) < 6.5) continue;
-    const kind = CAR_KINDS[i % CAR_KINDS.length];
-    // 旧箱セダンは X 軸が車長方向だったため +PI/2 回転して glTF の +Z 前方へ合わせる
-    out.push({
-      kind,
-      x: c.x,
-      y: 0,
-      z: c.z,
-      yaw: (c.ry || 0) + Math.PI * 0.5,
-      scale: 1,
-      shadow: SHADOW_SIZE[kind],
-    });
+  for (const [i, c] of existingCars.entries()) {
+    if (!canPlace(c.x, c.z, 2.3, 6)) continue;
+    put(CAR_KINDS[i % CAR_KINDS.length], c.x, c.z, (c.ry || 0) + Math.PI * 0.5);
   }
 
-  // 2) 広大フィールド（frontier）の国道沿いに廃車・ガードレール・電柱標識・自販機を追加
-  const roads = wide ? FRONTIER.roads : [{ axis: 'z', at: -6, width: 8 }];
-  let carCursor = existingCars.length;
-
-  for (const road of roads) {
-    const alongZ = road.axis === 'z';
-    const shoulder = road.width * 0.5 + 1.15;
-    const span = half - 14;
-
-    // 路肩の追加廃車（斜めに乗り上げた雰囲気）
-    for (let pos = -span + 8; pos <= span - 8; pos += wide ? 34 : 28) {
-      if (Math.abs(pos - (alongZ ? 26 : -7)) < 12) continue; // 交差点は空ける
-      const side = (Math.floor(pos * 0.13) & 1) ? 1 : -1;
-      const laneOff = road.at + side * (road.width * 0.34);
-      const x = alongZ ? laneOff : pos + (rng() - 0.5) * 4;
-      const z = alongZ ? pos + (rng() - 0.5) * 4 : laneOff;
-      if (!canPlace(x, z, 2.3, 9.0)) continue;
-      const kind = CAR_KINDS[(carCursor++) % CAR_KINDS.length];
-      const baseYaw = alongZ ? (side > 0 ? 0 : Math.PI) : (side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-      out.push({
-        kind,
-        x,
-        y: 0,
-        z,
-        yaw: baseYaw + (rng() - 0.5) * 0.36,
-        scale: 1,
-        shadow: SHADOW_SIZE[kind],
-      });
-    }
-
-    // ガードレール（路肩沿い）
-    for (let pos = -span + 6; pos <= span - 6; pos += wide ? 24 : 22) {
-      if (Math.abs(pos - (alongZ ? 26 : -7)) < 11) continue;
-      const side = ((Math.round(pos) >> 2) & 1) ? 1 : -1;
-      const x = alongZ ? road.at + side * shoulder : pos;
-      const z = alongZ ? pos : road.at + side * shoulder;
-      if (!canPlace(x, z, 1.3, 4.8)) continue;
-      const yaw = (alongZ ? Math.PI * 0.5 : 0) + (rng() - 0.5) * 0.08;
-      out.push({
-        kind: 'PropGuardrail',
-        x,
-        y: 0,
-        z,
-        yaw,
-        scale: 1,
-        shadow: SHADOW_SIZE.PropGuardrail,
-      });
-    }
-
-    // 電柱＆「止まれ」標識（路肩の外側）
-    for (let pos = -span + 14; pos <= span - 14; pos += wide ? 38 : 30) {
-      if (Math.abs(pos - (alongZ ? 26 : -7)) < 8) continue;
-      const side = ((Math.round(pos) >> 3) & 1) ? -1 : 1;
-      const x = alongZ ? road.at + side * (shoulder + 0.9) : pos;
-      const z = alongZ ? pos : road.at + side * (shoulder + 0.9);
-      if (!canPlace(x, z, 1.0, 6.0)) continue;
-      const yaw = (alongZ ? (side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) : (side > 0 ? Math.PI : 0)) + (rng() - 0.5) * 0.14;
-      out.push({
-        kind: 'PropPoleSign',
-        x,
-        y: 0,
-        z,
-        yaw,
-        scale: 1,
-        shadow: SHADOW_SIZE.PropPoleSign,
-      });
-    }
-  }
-
-  // 3) 自動販売機（交差点脇・路肩のアクセント）
+  // 自販機の枠を路肩の反復配置より先に確保する。
   const vendingCandidates = wide
-    ? [
-        { x: -1.2, z: 18.8, yaw: Math.PI },
-        { x: -13.2, z: 32.5, yaw: 0 },
-        { x: 14.5, z: 20.2, yaw: Math.PI },
-        { x: -13.4, z: -20.0, yaw: Math.PI * 0.5 },
-        { x: 34.0, z: 31.8, yaw: Math.PI },
-        { x: -28.0, z: 20.4, yaw: 0 },
-      ]
-    : [
-        { x: -1.0, z: 10.5, yaw: Math.PI },
-        { x: -11.5, z: -8.0, yaw: Math.PI * 0.5 },
-      ];
-  for (const v of vendingCandidates) {
-    if (!canPlace(v.x, v.z, 0.9, 4.0)) continue;
-    out.push({
-      kind: 'PropVending',
-      x: v.x,
-      y: 0,
-      z: v.z,
-      yaw: v.yaw,
-      scale: 1,
-      shadow: SHADOW_SIZE.PropVending,
-    });
+    ? [[-1.2, 18.8, Math.PI], [-13.2, 32.5, 0], [14.5, 20.2, Math.PI],
+        [-13.4, -20, Math.PI * 0.5], [34, 38, Math.PI], [-28, 31, 0]]
+    : [[-1, 10.5, Math.PI], [-11.5, -8, Math.PI * 0.5]];
+  for (const [x, z, yaw] of vendingCandidates) {
+    if (canPlace(x, z, 0.9, 4)) put('PropVending', x, z, yaw);
+  }
+
+  const roads = highways.length ? highways.filter((h) => !h.closed)
+    : [{ width: 8, points: [[-6, -half + 8], [-6, half - 8]] }];
+  let carCursor = existingCars.length;
+  for (const road of roads) {
+    const shoulder = road.width / 2 + 1.7;
+    for (const [side, x, z, yaw] of shoulderSamples(road.points, 9, 28, 0.25, shoulder)) {
+      if (!canPlace(x, z, 2.3, 9)) continue;
+      const kind = CAR_KINDS[carCursor++ % CAR_KINDS.length];
+      put(kind, x, z, yaw + (side < 0 ? Math.PI : 0) + (rng() - 0.5) * 0.36);
+    }
+    for (const [, x, z, yaw] of shoulderSamples(road.points, 9, 22, 0.65, shoulder)) {
+      if (canPlace(x, z, 1.3, 4.8)) put('PropGuardrail', x, z, yaw + Math.PI * 0.5 + (rng() - 0.5) * 0.08);
+    }
+    for (const [side, x, z, yaw] of shoulderSamples(road.points, 6, 30, 0.5, shoulder + 0.9)) {
+      if (canPlace(x, z, 1, 6)) put('PropPoleSign', x, z, yaw + side * Math.PI * 0.5 + (rng() - 0.5) * 0.14);
+    }
   }
 
   return out;

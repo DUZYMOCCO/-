@@ -7,9 +7,9 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=46';
+import {attachScenery} from './scenery.mjs?v=47';
 import {createField,stepField,act,distance} from './field.mjs?v=40';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=58';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=59';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -34,14 +34,16 @@ import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=56';
-import {installRenderProfile} from './render_profile.mjs?v=38';
+import {installRenderProfile} from './render_profile.mjs?v=39';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
-import {installActors} from './actor_scene.mjs?v=58';
+import {installActors} from './actor_scene.mjs?v=59';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
-import {attachRoadProps} from './road_props.mjs?v=3';
+import {attachRoadProps} from './road_props.mjs?v=59';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=48';
+import {buildFrontierMap} from './frontier_map.mjs?v=49';
+import {biomeAt} from './world_biomes.mjs?v=1';
+import {createOpenWorldNav} from './open_world_nav.mjs?v=1';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
 registerMap('frontier', buildFrontierMap);
 
@@ -130,7 +132,7 @@ function markers(game,sites){
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
-  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookMode='bag';this.bookTab='items';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};
+  this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookMode='bag';this.bookTab='items';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};this.lastBiome=null;
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><h1>${title}</h1><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -171,6 +173,12 @@ function createApp(){return Object.assign(Object.create(original),{
    hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
   // pickMapId は既存IDしか通さないため、生成後に公式の loadMap で広大マップへ差し替える。
   this.game.loadMap?.('frontier');
+  // 640m〜2km でも計算量が一定のローカル窓ナビへ差し替える（FlatNav は全域 BFS で重い）。
+  try{
+   const boxes=this.game.zCol?.boxes||this.game.map?.boxes?.filter(b=>b.collide&&!b.barrier)||[];
+   this.game.nav=createOpenWorldNav(boxes,this.game.map?.half??320);
+   this.game.nav.update(this.game.map?.playerStart?.x??0,0,this.game.map?.playerStart?.z??0);
+  }catch(e){console.error(e);}
    this.ruins=buildAllRuins();
    // 近接武器ホルダー(mHold)を5.7頭身プレイヤーの右手グローブ中心へ直付けし、常に握ったまま追従させる
    if(this.game.mHold&&this.game.p?.armR){
@@ -449,6 +457,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
+  this.lastBiome=null;
   this.input.reset();this.game.startGame();
   // 原作の自動配置ロボ・仲間・パワードスーツ・戦車・古いドロップ箱を完全撤去
   this.game.endRobot?.();this.game.endArmy?.();this.game.endGuests?.();this.game.endSuit?.();this.game.endTank?.();
@@ -1107,6 +1116,10 @@ function createApp(){return Object.assign(Object.create(original),{
     }
    }
    if(f.growthDirty&&!(this.growthSaveAt>now)){this.saveGrowth();this.growthSaveAt=now+5000;}
+   // 新エリア到達（バイオームが変わった瞬間だけ 1 回バナーを出す。開始時は出さない）
+   const biome=biomeAt(g.pos.x,g.pos.z);
+   if(this.lastBiome==null){this.lastBiome=biome.id;}
+   else if(biome.id!==this.lastBiome){this.lastBiome=biome.id;g.hud?.banner?.(biome.name,'新エリア到達',{zr:true});}
    stepField(f,g,dt);if(f.reason){this.end();return;}
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh();this.uiAt=now+160;}
   }
