@@ -23,6 +23,13 @@ export function installActors(THREE, game, fallback) {
   const oldTrails = Object.values(game.mTrail);
   let meleeId = null;
   const releaseZombie = game.releaseZombie;
+  const origCrowdUpdate = game.crowd?.update;
+  if (game.crowd) {
+    // 原作の遠距離マイクラ風ブロック群衆LODを無効化し、遠距離もsurvivor.glbの軽量SurvivorFarで統一する
+    game.crowd.update = () => {};
+    if (game.crowd.group) game.crowd.group.visible = false;
+    if (game.crowd.inst) game.crowd.inst.visible = false;
+  }
 
   loadBanditGirlLibrary(THREE).then((loaded) => {
     if (!loaded) return;
@@ -105,9 +112,9 @@ export function installActors(THREE, game, fallback) {
   function canSkin(enemy, distance, showing) {
     // 死亡ラグドール中（zrRagdoll / deadT）も新スキンを維持し、旧ブロックゾンビへ絶対に戻さない
     if (!enemy.alive) {
-      return Boolean(showing) && !enemy.shattered && enemy.vis !== false && distance < 42;
+      return Boolean(showing) && !enemy.shattered && enemy.vis !== false && distance < 120;
     }
-    return !enemy.lodOn && enemy.vis !== false && distance < (showing ? 35 : 32)
+    return enemy.vis !== false && distance < 120
       && !enemy.climb && !enemy.fly && !enemy.shattered
       && !enemy.fuse && !enemy.slam && !enemy.chargeWind && !enemy.scream
       && enemy.kind !== 'boss' && enemy.kind !== 'fish';
@@ -152,6 +159,7 @@ export function installActors(THREE, game, fallback) {
         enemies.set(enemy, record);
       }
       if (!record.hidden) record.hidden = hide([...old.meshes, ...(old.zrCosmetics || []), old.eyes]);
+      enemy.lodOn = false;
       const actor = record.actor;
       actor.root.visible = true;
       const useFarSkin = Boolean(second && enemy !== closest && enemy !== second);
@@ -181,6 +189,11 @@ export function installActors(THREE, game, fallback) {
     dispose() {
       alive = false;
       game.releaseZombie = releaseZombie;
+      if (game.crowd && origCrowdUpdate) {
+        game.crowd.update = origCrowdUpdate;
+        if (game.crowd.group) game.crowd.group.visible = true;
+        if (game.crowd.inst) game.crowd.inst.visible = true;
+      }
       for (const enemy of enemies.keys()) dropEnemy(enemy);
       banditGirls?.dispose();
       if (!library) return;

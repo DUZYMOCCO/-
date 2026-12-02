@@ -36,7 +36,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=19';
 import {installRenderProfile} from './render_profile.mjs?v=36';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=37';
-import {installActors} from './actor_scene.mjs?v=39';
+import {installActors} from './actor_scene.mjs?v=40';
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {

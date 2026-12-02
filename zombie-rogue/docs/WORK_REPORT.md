@@ -1,5 +1,11 @@
 # 作業報告
 
+## 2026-12-02 — 2.3.1 遠距離の敵が旧ブロック造形へ戻るLOD切り替えを解消
+- **やったこと**：
+  - `js/actor_scene.mjs` で原作（`zombie-tps`）の遠距離マイクラ風群衆LOD（`game.crowd`）を無効化し、`canSkin()` の新スキン適用距離を `35m → 120m` へ拡大＋`enemy.lodOn = false` を保証。20m以遠は `survivor.glb` 内蔵の軽量遠距離モデル（`SurvivorFar`・1,873 tris）で描画するように統一。
+  - `sw-assets.js` を `v40` / `2.3.1` へ更新。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **249/249 パス**。
+
 ## 2026-12-02 — 2.3.0 世紀末外観アクセサリ（眼帯・ゴーグル・ガスマスク・バンダナ・モヒカン・角・トゲ肩当て）を全キャラ適用（女の子除外）
 - **やったこと**：
   - **世紀末アクセサリビルダー（`js/wasteland_gear.mjs`, `js/survivor_visuals.mjs`, `js/actor_scene.mjs`）**：
