@@ -37,16 +37,17 @@ function buildSvg(rows, size = 32) {
 }
 
 export const ICON_PATTERNS = Object.freeze({
-  // ── 資源 ──
-  scrap: ['..ssss..', '.sSSSSs.', 'sSssSSSs', 'sSssssSs', 'sSSssSSs', '.sSSSSs.', '..ssss..', '........'],
-  cloth: ['..cccc..', '.cCCCCc.', '.cCccCc.', 'ccCccCcc', 'ccCCCCcc', '.cccccc.', '........', '........'],
-  meds: ['..kkkk..', '.krrrrk.', 'kkrkkrkk', 'krrrrrrk', 'kkrkkrkk', '.krrrrk.', '..kkkk..', '........'],
-  parts: ['..s..s..', '.ssssss.', 'sSddddSs', '.sdssds.', 'sSddddSs', '.ssssss.', '..s..s..', '........'],
-  fuel: ['..rrrr..', '.rddddr.', '.rryyrr.', '.rryyrr.', '.rrrrrr.', '.rddddr.', '..rrrr..', '........'],
-  gunpowder: ['........', '...dd...', '..dSSd..', '.dSdSdd.', 'ddSSdddd', '.dddddd.', '........', '........'],
-  steel: ['........', '..kkkk..', '.kssssk.', 'ksSSSSsk', '.sSSSSs.', '..SSSS..', '........', '........'],
+  // ── 資源（一目で識別できるシルエット） ──
+  scrap: ['..ssss..', '.sSSSSs.', 'sSS..SSs', 'sS.kk.Ss', 'sS.kk.Ss', 'sSS..SSs', '.sSSSSs.', '..ssss..'],
+  cloth: ['..kkkk..', '.kcccck.', 'kccCCcck', 'kcCCCCck', 'kccCCcck', 'kcccccck', '.kcccck.', '..kkkk..'],
+  meds: ['.kkkkkk.', 'kkkrrkkk', 'kkkrrkkk', 'krrrrrrk', 'krrrrrrk', 'kkkrrkkk', 'kkkrrkkk', '.kkkkkk.'],
+  parts: ['..s..s..', '.ssssss.', 'sSSkkSSs', '.sSkkSs.', 'sSSkkSSs', '.ssssss.', '..s..s..', '........'],
+  fuel: ['..rrrr..', '.r.rr.rr', '.rrrrrrr', '.rryyrr.', '.rryyrr.', '.rrrrrr.', '.rddddr.', '........'],
+  gunpowder: ['....yo..', '...dd...', '..dSSd..', '.dSdSdd.', 'ddSSdddd', 'dddddddd', '........', '........'],
+  steel: ['........', '...kkkk.', '..kssssk', '.ksSSSSk', 'ksSSSSs.', '.sSSSS..', '..SSSS..', '........'],
   spring: ['..ssss..', '....ss..', '..ssss..', '..ss....', '..ssss..', '....ss..', '..ssss..', '........'],
   explosive: ['...yo...', '..rrrr..', '.rryyrr.', '.rrrrrr.', '.rddddr.', '.rrrrrr.', '..rrrr..', '........'],
+  infection: ['..pppp..', '.pggggp.', 'pgdggdgp', 'pggggggp', '.pgddgp.', '..pggp..', '.p.pp.p.', '........'],
 
   // ── 技術 ──
   tech: ['..yyyy..', '.yYYYYy.'.replace(/Y/g, 'o'), '.yokoyy.', '..yyyy..', '..ssss..', '...SS...', '..ssss..', '........'],
@@ -102,11 +103,11 @@ export const ICON_PATTERNS = Object.freeze({
   shelter: ['...oo...', '..wWWw..', '.wWWWWw.', 'wWWddWWw', 'wWWddWWw', 'WWWWWWWW', '........', '........'],
   rest: ['...rr...', '..roor..', '.royyor.', '.rooooor'.slice(0, 8), '..wWWw..', '.wWWWWw.', '........', '........'],
   wall: ['sSSsSSsS', 'SsSSsSSs', 'sSSsSSsS', 'SsSSsSSs', 'sSSsSSsS', 'dddddddd', '........', '........'],
-  infirmary: ['.kkkkkk.', 'kkrrrrkk', 'kkrkkrkk', 'kkrrrrkk', '.kkkkkk.', '.ssssss.', '........', '........'],
+  infirmary: ['...rr...', '..rrrr..', '.kkkkkk.', 'kkkrrkkk', 'kkrrrrkk', 'kkkrrkkk', '.kkkkkk.', '........'],
   raid: ['...ee...', '..e..e..', '...ee...', '...ss...', '...ss...', '..sSSs..', '.sSSSSs.', '........'],
   smoke: ['..kkkk..', '.kssssk.', 'ksskkssk', 'kskkkksk', '.kssssk.', '..kkkk..', '........', '........'],
   suppressor: ['........', '........', '.dddddd.', 'dSSSSSSd', '.dddddd.', '........', '........', '........'],
-  filter: ['..gggg..', '.gGGGGg.', 'gGeeeeGg', 'gGeeeeGg', '.gGGGGg.', '..gggg..', '........', '........'],
+  filter: ['..eeee..', '.eSSSSSe', 'eSkeekSe', 'eSekkeSe', 'eSkeekSe', '.eSSSSSe', '..eeee..', '........'],
   plating: ['..ssss..', '.sSSSSs.', 'sSssssSs', 'sSssssSs', '.sSSSSs.', '..ssss..', '........', '........'],
 
   // ── 罠 ──

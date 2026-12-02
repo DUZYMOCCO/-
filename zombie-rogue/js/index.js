@@ -33,7 +33,7 @@ import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadge
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
-import {iconSvg} from './craft_icons.mjs?v=19';
+import {iconSvg} from './craft_icons.mjs?v=55';
 import {installRenderProfile} from './render_profile.mjs?v=38';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
 import {installActors} from './actor_scene.mjs?v=54';
@@ -139,13 +139,20 @@ function createApp(){return Object.assign(Object.create(original),{
   this.el('.zt-over [data-ui="title"]').outerHTML=btn('hub','工房へ戻る');
   this.el('.zt-retrybtn').outerHTML=btn('retry','再出撃');
   this.root.insertAdjacentHTML('beforeend',
+   '<div class="zr-infect-vig" hidden aria-hidden="true"></div>'+
    '<div class="zr-bubbles"><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div><div class="zr-bubble" hidden></div></div>'+
-   '<div class="zr-strip" hidden><b></b><span></span><button data-field="book">手帳</button></div>'+
+   '<div class="zr-strip" hidden><b></b><span></span><div class="zr-infect-row"><i class="zr-infect-ico"></i><em class="zr-infect-txt">感染 0%</em><div class="zr-infect-bar"><div class="zr-infect-fill"></div></div></div><button data-field="book">手帳</button></div>'+
    '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.ruinAmbush=new Set();
   this.strip=this.el('.zr-strip');this.dock=this.el('.zr-dock');
+  this.infectVig=this.el('.zr-infect-vig');
+  this.infectRow=this.el('.zr-infect-row');
+  this.infectTxt=this.el('.zr-infect-txt');
+  this.infectFill=this.el('.zr-infect-fill');
+  const icoEl=this.el('.zr-infect-ico');if(icoEl)icoEl.innerHTML=iconSvg('infection',12);
+  this.infectWarnTier=0;
   this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
   try{
    const hud=this.makeHud();
@@ -430,7 +437,7 @@ function createApp(){return Object.assign(Object.create(original),{
  restart(){
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
-  this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.holdAlt.ascend=this.holdAlt.descend=false;
+  this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
   this.input.reset();this.game.startGame();
   // 原作の自動配置ロボ・仲間・パワードスーツ・戦車・古いドロップ箱を完全撤去
   this.game.endRobot?.();this.game.endArmy?.();this.game.endGuests?.();this.game.endSuit?.();this.game.endTank?.();
@@ -445,6 +452,7 @@ function createApp(){return Object.assign(Object.create(original),{
   original.show.call(this,which);
   if(this.strip)this.strip.hidden=which!=='play';
   if(this.dock)this.dock.hidden=which!=='play';
+  if(this.infectVig)this.infectVig.hidden=which!=='play';
   if(which!=='play'&&this.bubbleEls)for(const el of this.bubbleEls)el.hidden=true;
   if(which==='pause')this.book();
  },
@@ -632,8 +640,26 @@ function createApp(){return Object.assign(Object.create(original),{
   const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} ${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙] ':f.nearWarmth?'[暖] ':f.stance==='prone'?'[伏] ':f.stance==='crouch'?'[屈] ':'';
   const comboTag=f.combo.count>1?` ${f.combo.count}x`:'';
   const alertTag=f.alertedCount?`!${f.alertedCount}`:'';
-  this.strip.children[0].innerHTML=`${vTag}T${currentTier(f.arsenal)} ${fmtTime(f.time)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('parts',12)}${s.parts||0} ${iconSvg('fuel',12)}${s.fuel||0}`;
+  this.strip.children[0].innerHTML=`${vTag}T${currentTier(f.arsenal)} ${fmtTime(f.time)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('parts',12)}${s.parts||0}`;
   this.strip.children[1].textContent=f.defending?`防衛 ${Math.ceil(f.base.remaining)}s`:activeEnc?`${activeEnc.name} ${Math.round(distance(g.pos,activeEnc))}m`:'';
+  const inf=Math.round(Math.min(100,Math.max(0,s.infection||0)));
+  if(this.infectRow){
+   this.infectRow.classList.toggle('warn',inf>=50&&inf<75);
+   this.infectRow.classList.toggle('danger',inf>=75);
+   this.infectTxt.textContent=inf>=75?`感染 危険 ${inf}%`:`感染 ${inf}%`;
+   this.infectFill.style.width=`${inf}%`;
+  }
+  if(this.infectVig){
+   const vigOp=inf<55?0:Math.min(0.95,(inf-55)/45);
+   this.infectVig.style.opacity=vigOp.toFixed(2);
+   this.infectVig.classList.toggle('danger',inf>=75);
+  }
+  const tier=inf>=90?3:inf>=75?2:inf>=50?1:0;
+  if(tier>this.infectWarnTier&&g.state==='play'){
+   const msg=tier===3?'感染 90%！限界目前！ろ過器・暖炉・水で今すぐ浄化！':tier===2?'感染 75%！危険！ろ過器や暖炉で浄化しよう':'感染 50%：手帳の「ろ過器」や暖炉で浄化できます';
+   g.hud?.kill?.(msg,tier>=2,{zr:true});
+  }
+  this.infectWarnTier=tier;
   const sneakBtn=this.dock.querySelector('[data-field="sneak"]');
   sneakBtn.classList.toggle('on',f.sneaking);
   sneakBtn.textContent=f.stance==='prone'?'伏せ中':f.stance==='crouch'?'しゃがみ':'姿勢:立';
@@ -1028,4 +1054,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=35',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=55',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

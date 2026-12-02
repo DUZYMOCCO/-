@@ -1,4 +1,4 @@
-# 境界街 — 現在地（v2.12.1 / キャッシュ v54）
+# 境界街 — 現在地（v2.12.2 / キャッシュ v55）
 
 ## 現在の仕様
 - **本格バイオメカニクス人間リグ＆滑らかブレンド（`tools/build_survivor.py`, `survivor.glb`, `survivor_visuals.mjs`, `actor_scene.mjs`, `girl_pose.mjs`, `anime_girl.mjs`, `combat.mjs`）**：
