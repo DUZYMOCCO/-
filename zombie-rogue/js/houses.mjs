@@ -1,5 +1,6 @@
 // 誰かの家（普通の人・フレンドリー・行商人・山賊の住処）の生成・交流・取引・襲撃
 // Three.js 非依存。
+import { planMapSites, planWideHouses } from './world_scale.mjs?v=34';
 
 export const HOUSE_TYPES = Object.freeze({
   ordinary: {
@@ -75,6 +76,28 @@ export function createHousesState(map, rng = Math.random) {
   const half = Math.max(26, (map?.half ?? 48) - 10);
   const start = map?.playerStart ?? { x: 0, z: 0 };
   const boxes = map?.boxes ?? [];
+  // 広大マップ：40m以上離して「旅して見つける」配置。地形と供給所を避ける。
+  if ((map?.half ?? 48) >= 90) {
+    const anchors = planMapSites(map).slice(1);
+    const plan = planWideHouses(start, map.half, rng, {
+      avoid: anchors,
+      isOpen: (p) => isClearOfObstacles(p.x, p.z, 4.2, boxes),
+    });
+    return {
+      items: plan.map((h) => {
+        let yaw = h.yaw;
+        for (const dy of [0, Math.PI * 0.5, -Math.PI * 0.5, Math.PI]) {
+          const ty = h.yaw + dy;
+          if (isClearOfObstacles(h.x + Math.sin(ty) * 3.2, h.z + Math.cos(ty) * 3.2, 1.8, boxes)) { yaw = ty; break; }
+        }
+        return {
+          id: h.id, kind: h.kind, name: HOUSE_TYPES[h.kind].name, x: h.x, z: h.z, yaw,
+          gifted: false, triggered: false, looted: false, restCd: 0,
+          bubbleText: '', bubbleTtl: 0, bubbleCd: 1 + rng() * 3,
+        };
+      }),
+    };
+  }
   const kinds = ['ordinary', 'friendly', 'trader', 'bandit', rng() < 0.5 ? 'trader' : 'bandit'];
   const items = [];
 

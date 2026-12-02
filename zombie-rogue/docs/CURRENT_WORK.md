@@ -1,6 +1,11 @@
-# 境界街 — 現在地（v2.3.1 / キャッシュ v40）
+# 境界街 — 現在地（v2.4.0 / キャッシュ v41）
 
 ## 現在の仕様
+- **広大フィールド `frontier`（`frontier_map.mjs`, `index.js`, `render_profile.mjs`）**：
+  - 原作の `city`（44m 四方・灰色の囲い壁・木箱と土嚢の密集）をやめ、半幅108m（216m四方）の草原と旧国道へ。`registerMap('frontier', ...)` で登録し、Game 生成後に `loadMap('frontier')` で差し替える（`zombie-tps` は無変更）。
+  - 見えない境界4面のみ。崩れた高架橋・給水塔・廃墟3棟の島・無線塔を 69〜120m 間隔で配置し、疎林と野草、廃車・標識・水たまりを点在。開地率 98.8%。
+  - 広域時はフォグ near 38 / far 140 の暖色。敵は28〜82mから歩いてくる（同時4体・6.3秒間隔）。供給所は32m以上・55m間隔、家は42m間隔で地形と玄関前を検査。探索マーカーは InstancedMesh 3個。
+  - 設計と実測は [第10弾の設計書](./SOL_TASKS_10_ARCH.md) / [報告](./SOL_TASKS_10_REPORT.md)。
 - **原作由来ドロップ＆コメントテロップ完全除去（`index.js`, `combat.mjs`, `game.css`）**：
   - `hud.kill` / `hud.banner` は `zombie-rogue` 明示呼び出し（`{ zr: true }`）のみ表示し、`zombie-tps` 由来の `+100` / `+150` / 子ども向けコメント / 弾箱＆ギア自動ドロップ・回収 / スコア・ロボ・おじさん HUD を完全遮断。
 - **スキン付き主人公・敵・装備（`actor_scene.mjs`, `survivor_visuals.mjs`, `melee_visuals.mjs`）**：
@@ -37,7 +42,8 @@
 
 ## 動作確認手順
 
-- 工房ルートで `node --test zombie-rogue/tests/*.test.mjs`（第9弾の最終結果は248件成功）。
+- 工房ルートで `node --test zombie-rogue/tests/*.test.mjs`（第10弾の最終結果は258件成功）。
+- 広大フィールドの比較ショットは `docs/previews/sol10/`、計測と再現手順は [第10弾の報告](./SOL_TASKS_10_REPORT.md) を参照。
 - 比較ショットと横持ちタッチ・オフライン確認は [第9弾の報告](./SOL_TASKS_9_REPORT.md) の再現手順を参照。
 - `survivor.glb` の `MeleeGrip`、`GunGrip`、モーション名、UVアトラスの区分はランタイムとの契約。Blenderの再出力後は資産テストとブラウザ画面を両方確認する。
 - 優先度高。iPhone 17のSafari／ホーム画面に追加したPWAで、探索・交戦・繰り返し起動を計測する。PCでの横持ちタッチ検証と実機のフレーム時間・発熱は評価を分ける。

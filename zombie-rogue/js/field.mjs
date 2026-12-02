@@ -14,8 +14,9 @@ import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=18';
 import {createChatterState} from './chatter.mjs?v=21';
-import {createHousesState,executeTrade} from './houses.mjs?v=37';
+import {createHousesState,executeTrade} from './houses.mjs?v=38';
 import {createMeleeComboState} from './melee_combos.mjs?v=33';
+import {planMapSites} from './world_scale.mjs?v=34';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
@@ -165,6 +166,8 @@ export function stepField(f,g,dt,rng=Math.random){
  else if(result==='held'){f.defending=false;f.held++;g.hp=Math.min(g.maxHp,g.hp+reliefHp(f.base));f.message='襲撃をしのいだ！ 探索を続けよう。';}
 }
 export function sites(map){
+ // 広いマップは世界の端々へ。狭い従来マップは今までどおりの近場リング。
+ if((map?.half??44)>=90) return planMapSites(map);
  return [{id:'home',name:'無線拠点',x:map.playerStart.x,z:map.playerStart.z},
  {id:'north',name:'北通りの倉庫',x:0,z:-24}, {id:'west',name:'西の資材置場',x:-24,z:0},
  {id:'east',name:'東の配送所',x:24,z:24}];

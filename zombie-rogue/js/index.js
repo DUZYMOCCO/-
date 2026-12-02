@@ -7,14 +7,14 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=36';
-import {createField,stepField,act,distance} from './field.mjs?v=37';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=38';
+import {attachScenery} from './scenery.mjs?v=37';
+import {createField,stepField,act,distance} from './field.mjs?v=38';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=39';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=18';
 import {stepChatter} from './chatter.mjs?v=38';
-import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=37';
+import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=38';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
 import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
@@ -34,9 +34,13 @@ import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=19';
-import {installRenderProfile} from './render_profile.mjs?v=36';
+import {installRenderProfile} from './render_profile.mjs?v=37';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=37';
 import {installActors} from './actor_scene.mjs?v=40';
+import {registerMap} from '../../zombie-tps/js/map.js?v=46';
+import {buildFrontierMap} from './frontier_map.mjs?v=1';
+// 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
+registerMap('frontier', buildFrontierMap);
 
 // A pending browser autoplay request may reject when the player returns to the hub.
 class FieldSfx extends Sfx {
@@ -57,11 +61,20 @@ function markers(game,sites){
  const group=new THREE.Group(),homeGrp=new THREE.Group(),fire=new THREE.Group(),tent=new THREE.Group(),lean=new THREE.Group(),shack=new THREE.Group(),outpost=new THREE.Group(),bastion=new THREE.Group(),fortress=new THREE.Group(),wall=new THREE.Group(),clinic=new THREE.Group();
  homeGrp.add(fire,tent,lean,shack,outpost,bastion,fortress,wall,clinic);group.add(homeGrp);
  function mesh(parent,geometry,color,x,y,z,ry=0,rx=0){const m=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);if(ry)m.rotation.y=ry;if(rx)m.rotation.x=rx;parent.add(m);return m;}
- for(const [i,s] of sites.entries()){
-  if(!i)continue;
-  const ring=mesh(group,new THREE.TorusGeometry(1.25,.095,5,28),0xffb72c,s.x,.18,s.z);ring.rotation.x=Math.PI/2;
-  mesh(group,new THREE.CylinderGeometry(.06,.12,3.3,5),0xffb72c,s.x,1.65,s.z);
-  mesh(group,new THREE.OctahedronGeometry(.5),0xffb72c,s.x,3.5,s.z);
+ // 遠方の探索ポイントは同形なので、リング・支柱・宝石を3つのInstancedMeshにまとめる。
+ const far=[...sites].slice(1);
+ if(far.length){
+  const markGeo=[new THREE.TorusGeometry(1.25,.095,5,28),new THREE.CylinderGeometry(.06,.12,3.3,5),new THREE.OctahedronGeometry(.5)];
+  const markMat=new THREE.MeshLambertMaterial({color:0xffb72c});
+  const inst=markGeo.map(g=>new THREE.InstancedMesh(g,markMat,far.length));
+  const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1),p=new THREE.Vector3();
+  inst.forEach(m=>group.add(m));
+  far.forEach((s,i)=>{
+   p.set(s.x,.18,s.z);q.setFromEuler(new THREE.Euler(Math.PI/2,0,0));mtx.compose(p,q,one);inst[0].setMatrixAt(i,mtx);
+   p.set(s.x,1.65,s.z);q.identity();mtx.compose(p,q,one);inst[1].setMatrixAt(i,mtx);
+   p.set(s.x,3.5,s.z);q.setFromEuler(new THREE.Euler(0,Math.PI/4,0));mtx.compose(p,q,one);inst[2].setMatrixAt(i,mtx);
+  });
+  inst.forEach(m=>{m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;});
  }
  // Lv.1 焚き火＆寝袋
  mesh(fire,new THREE.CylinderGeometry(.38,.48,.14,6),0x4b3b2c,1.4,.07,1.0);
@@ -139,6 +152,8 @@ function createApp(){return Object.assign(Object.create(original),{
    hud.gearFound=()=>{};hud.gift=()=>false;
    hud.robot=()=>{};hud.army=()=>{};hud.guest=()=>{};hud.cop=()=>{};hud.drunk=()=>{};hud.oji=()=>{};hud.suit=()=>{};hud.tank=()=>{};
    hud.over=()=>this.end();this.game=new Game(this.canvas,hud,this.sfx,this.save);this.input=new Input(this.touch,this.canvas);this.game.clearSuitInput=()=>this.input.clearSuit();this.applySens();this.onResize();
+  // pickMapId は既存IDしか通さないため、生成後に公式の loadMap で広大マップへ差し替える。
+  this.game.loadMap?.('frontier');
    // 近接武器ホルダー(mHold)を5.7頭身プレイヤーの右手グローブ中心へ直付けし、常に握ったまま追従させる
    if(this.game.mHold&&this.game.p?.armR){
     this.game.p.armR.add(this.game.mHold);

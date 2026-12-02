@@ -1,5 +1,17 @@
 # 作業報告
 
+## 2026-12-02 — 2.4.0 広大フィールド `frontier` へ刷新（原作 city から脱却）
+- **やったこと**：
+  - **オリジナル広大マップ（`js/frontier_map.mjs`）**：半幅108m（216m四方・約6倍）の草原と旧国道。灰色の囲い壁・木箱・土嚢・仕切り壁を全廃し、見えない境界4面だけ残した。崩れた高架橋（橋脚4本・欠けた桁・瓦礫・ツタ）、給水塔の丘、廃墟3棟の島、24.8m の無線塔を 69〜120m 間隔で点在させ、疎林14クラスタと野草、廃車・標識・水たまりを配置。
+  - **公式拡張口だけを使う統合（`js/index.js`）**：`registerMap('frontier', buildFrontierMap)` を登録し、Game 生成直後に `game.loadMap('frontier')` で差し替え。`pickMapId` が既存IDしか通さないための処置で、`zombie-tps/` は無変更。
+  - **広域の空気感（`js/render_profile.mjs`）**：`map.half >= 90` のときフォグを near 38 / far 140 の暖色へ。遠景の山とランドマークが白く潰れないようにした。
+  - **導線の広域化（`js/world_scale.mjs`, `js/field.mjs`, `js/houses.mjs`, `js/combat.mjs`）**：供給所は開始から32m以上・互いに55m以上、家は42m間隔で地形と玄関前を検査、敵は28〜82mから歩いてくる（同時4体・6.3秒間隔）。探索マーカーは InstancedMesh 3個へ統合。
+  - `sw-assets.js` を `v41` / `2.4.0` へ更新。
+- **なぜ**：`city` の 44m 箱庭と密集した障害物が、植生やライティングを足しても「狭くゴミゴミしたシューティングアリーナ」に見せていた。コンセプトアートの「緑と光に還りつつある広大な世界」へ地形ごと寄せるため。
+- **検証結果**：`node --test zombie-rogue/tests/*.test.mjs` **258/258 パス**（新規 `frontier_map.test.mjs` 9件）。開地率 98.8%、マップ箱 781・collider 107。ヘッドレス Chrome の8方向計測で最大 **91 ドローコール / 219,834 tris**。比較ショットは [第10弾報告](./SOL_TASKS_10_REPORT.md)。
+- **残したこと**：iPhone 17 実機の 60fps・発熱・ナビ更新コストは未計測。広域マップ専用の遠景LODと、家・エンカウンターの戸口導線の作り込み。
+- **つまずいた点**：`pickMapId()` が `MAP_IDS` 外のIDを先頭マップへ落とすため、`settings().map='frontier'` だけでは読み込まれない。`loadMap` を Game 生成直後に呼ぶ順序（field・scenery より前）が必須。フォグは `applyTod` が毎フレーム上書きするので、`render_profile` 側で広域分岐を入れる必要があった。
+
 ## 2026-12-02 — 2.3.1 遠距離の敵が旧ブロック造形へ戻るLOD切り替えを解消
 - **やったこと**：
   - `js/actor_scene.mjs` で原作（`zombie-tps`）の遠距離マイクラ風群衆LOD（`game.crowd`）を無効化し、`canSkin()` の新スキン適用距離を `35m → 120m` へ拡大＋`enemy.lodOn = false` を保証。20m以遠は `survivor.glb` 内蔵の軽量遠距離モデル（`SurvivorFar`・1,873 tris）で描画するように統一。

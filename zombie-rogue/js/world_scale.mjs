@@ -117,3 +117,21 @@ export function planWideEnemyAnchors(start, half = WORLD_SCALE.half, rng = Math.
   }
   return anchors;
 }
+
+/** Small deterministic PRNG for map-level layouts (same map → same landmarks). */
+export function mulberry32(seed = 1) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Supply sites for the wide map. Deterministic for a given half so restarts agree. */
+export function planMapSites(map) {
+  const start = map?.playerStart ?? { x: 0, z: 0 };
+  const half = map?.half ?? 44;
+  return planWideSites(start, half, mulberry32((Math.round(half) * 2654435761) >>> 0));
+}

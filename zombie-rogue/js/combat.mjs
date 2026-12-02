@@ -11,7 +11,7 @@ import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=11';
 import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=12';
 import {activeRangedDef} from './arsenal.mjs?v=9';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=5';
-import {WORLD_SCALE} from './world_scale.mjs?v=33';
+import {WORLD_SCALE} from './world_scale.mjs?v=34';
 
 const DESPAWN_DIST = 54;
 
@@ -395,14 +395,17 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     this.ojiPlan = null;
 
     const home = f.sites?.[0] || this.pos;
-
+    // 広大マップ（frontier）では遠くから歩いてくる距離感と、低い同時数を守る。
+    const wide = (this.map?.half ?? this.half ?? 44) >= 90;
+    const spCfg = WORLD_SCALE.spawn;
+    const despawn = wide ? spCfg.despawnDist : DESPAWN_DIST;
     if (this.zombies && this.releaseZombie) {
       for (let i = this.zombies.length - 1; i >= 0; i--) {
         const z = this.zombies[i];
         if (!z.alive || z.demo || z.kind === 'boss') continue;
         const dp = Math.hypot(z.x - this.pos.x, z.z - this.pos.z);
         const dh = f.defending ? Math.hypot(z.x - home.x, z.z - home.z) : Infinity;
-        if (dp > DESPAWN_DIST && dh > DESPAWN_DIST) {
+        if (dp > despawn && dh > despawn) {
           this.releaseZombie(z);
           this.zombies.splice(i, 1);
         }
@@ -412,15 +415,16 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     const cap = this.aliveCap();
     const alive = countAlive();
 
-    const spCfg = WORLD_SCALE.spawn;
     if (!state.seeded) {
       state.seeded = true;
       const initial = Math.min(cap, spCfg.initialCount);
+      const near = wide ? spCfg.minDist : 18;
+      const far = wide ? spCfg.maxDist : 42;
       for (let i = 0; i < initial; i++) {
-        const pt = pickRandomSpawn(this, this.pos, 18, 42, home, 12, rng);
+        const pt = pickRandomSpawn(this, this.pos, near, far, home, 12, rng);
         spawnEnemy(pt.x, pt.z, pt.y || 0, false);
       }
-      state.spawnT = spCfg.respawnInterval;
+      state.spawnT = wide ? spCfg.respawnInterval : 1.4;
       return;
     }
 
@@ -431,8 +435,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     if (state.spawnT > 0) return;
 
     const anchor = f.defending ? home : this.pos;
-    const minD = f.defending ? 14 : 20;
-    const maxD = f.defending ? 28 : 40;
+    const minD = wide ? (f.defending ? 30 : spCfg.minDist) : (f.defending ? 14 : 20);
+    const maxD = wide ? (f.defending ? 70 : spCfg.maxDist) : (f.defending ? 28 : 40);
     const pt = pickRandomSpawn(this, anchor, minD, maxD, f.defending ? null : home, f.defending ? 0 : 12, rng);
     spawnEnemy(pt.x, pt.z, pt.y || 0, Boolean(f.defending));
 
