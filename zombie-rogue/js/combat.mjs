@@ -3,7 +3,7 @@ import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monster
 import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=56';
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?v=13';
-import {armorTotals} from './armor.mjs?v=13';
+import {armorTotals} from './armor.mjs?v=14';
 import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=10';

@@ -36,6 +36,13 @@
 .zr-row-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .zr-row-name{font-size:13px;font-weight:800;color:#fff4d6;line-height:1.2}
 .zr-row-desc{font-size:11px;color:#c3ddd3;line-height:1.3}
+/* 隠密性の色分け：緑＝隠密プラス（見つかりにくい）／赤橙＝重装ペナルティ */
+.zr-st{font-weight:800;white-space:nowrap}
+.zr-st-good{color:#7cf0b0}
+.zr-st-bad{color:#ff9a6a}
+.zr-row-desc .zr-st{padding:0 3px;border-radius:2px;background:#0a161388}
+.zr-row-desc .zr-st-good{background:#12321f}
+.zr-row-desc .zr-st-bad{background:#33180f}
 .zr-row-body .zr-cost-row{margin:2px 0 0}
 .zr-row-act{flex-shrink:0}
 .zr-row-act .zr-craft-btn{min-width:74px;min-height:36px;padding:4px 10px;margin:0;font-size:12px;font-weight:800;background:#f3d18e;color:#1c2b24;border-color:#fff0c4}

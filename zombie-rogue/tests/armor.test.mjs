@@ -117,19 +117,21 @@ test('armorTotals sums defence/HP and multiplies speed/stealth', () => {
     assert.equal(api.craftArmor(state, bag, id), true);
   }
 
+  // 0.85 * 0.94 * 0.80 * 0.90 = 0.57528 → 0.575 / 隠密 +43
   const totals = api.armorTotals(state);
   assert.deepEqual(totals, {
     defense: 6,
     dmgMul: 0.87,
     hpBonus: 0,
     speedMul: 1.04,
-    stealthMul: 0.69,
+    stealthMul: 0.575,
+    stealthRating: 43,
     infectResist: 0.05,
   });
   assert.equal(api.armorTotals(api.createArmorState()).dmgMul, 1);
 });
 
-test('armour totals clamp speed to 0.75-1.25 and stealth to at least 0.55', () => {
+test('armour totals clamp speed to 0.75-1.25 and stealth to 0.55-2.2', () => {
   const heavy = api.createArmorState();
   heavy.equipped = { head: 'knight_helm', body: 'exo_armor', cloak: 'rag_cloak', legs: 'iron_greaves' };
   const slow = api.armorTotals(heavy);
@@ -144,13 +146,102 @@ test('armour totals clamp speed to 0.75-1.25 and stealth to at least 0.55', () =
 
   const sneaky = api.createArmorState();
   sneaky.equipped = { head: 'cloth_hood', body: null, cloak: 'shadow_cloak', legs: null };
-  assert.equal(api.armorTotals(sneaky).stealthMul, 0.55, '0.5456 → 下限0.55');
+  // 0.85 * 0.62 = 0.527 → 下限 0.55
+  assert.equal(api.armorTotals(sneaky).stealthMul, 0.55, '0.527 → 下限0.55');
+  assert.equal(api.armorTotals(sneaky).stealthRating, 45);
+
+  // 重装フル（knight_helm + exo_armor + warlord_cape + tac_boots）は 2.642 → 上限 2.2
+  const maxed = api.createArmorState();
+  maxed.equipped = { head: 'knight_helm', body: 'exo_armor', cloak: 'warlord_cape', legs: 'tac_boots' };
+  const capped = api.armorTotals(maxed);
+  assert.equal(capped.stealthMul, 2.2, '2.642 → 上限2.2');
+  assert.equal(capped.stealthRating, -120);
 });
 
 test('armour totals ignore unknown equipped ids', () => {
   const state = api.createArmorState();
   state.equipped = { head: 'ghost_helm', body: null, cloak: null, legs: null };
   assert.deepEqual(api.armorTotals(state), {
-    defense: 0, dmgMul: 1, hpBonus: 0, speedMul: 1, stealthMul: 1, infectResist: 0,
+    defense: 0, dmgMul: 1, hpBonus: 0, speedMul: 1, stealthMul: 1, stealthRating: 0, infectResist: 0,
   });
+});
+
+test('defence vs stealth is a strict trade-off inside head/body/legs', () => {
+  for (const slot of ['head', 'body', 'legs']) {
+    const ids = api.armorsForSlot(slot);
+    const byDefense = ids
+      .map((id) => api.ARMOR_DEFS[id])
+      .sort((a, b) => a.defense - b.defense);
+    assert.equal(byDefense.length, ids.length);
+    for (let i = 1; i < byDefense.length; i += 1) {
+      const low = byDefense[i - 1];
+      const high = byDefense[i];
+      assert.ok(high.defense > low.defense, `${slot}: ${high.id}.defense > ${low.id}.defense`);
+      assert.ok(
+        high.stealthMul > low.stealthMul,
+        `${slot}: ${high.id} (防${high.defense}) は ${low.id} (防${low.defense}) より stealthMul が高い`,
+      );
+      assert.ok(
+        api.stealthRatingOf(high.stealthMul) < api.stealthRatingOf(low.stealthMul),
+        `${slot}: ${high.id} の隠密性は低い`,
+      );
+    }
+  }
+});
+
+test('heavy loadout is far tankier and far less stealthy than the light one', () => {
+  const heavy = api.createArmorState();
+  heavy.equipped = { head: 'knight_helm', body: 'exo_armor', cloak: 'warlord_cape', legs: 'tac_boots' };
+  const heavyTotals = api.armorTotals(heavy);
+
+  const light = api.createArmorState();
+  light.equipped = { head: 'cloth_hood', body: 'leather_vest', cloak: 'shadow_cloak', legs: 'cloth_wraps' };
+  const lightTotals = api.armorTotals(light);
+
+  // 遥かに高防御（66 vs 8）
+  assert.ok(heavyTotals.defense >= 60, `heavy defence ${heavyTotals.defense}`);
+  assert.ok(lightTotals.defense <= 12, `light defence ${lightTotals.defense}`);
+  assert.ok(heavyTotals.defense - lightTotals.defense >= 50);
+
+  // 遥かに低隠密（stealthMul 2.2 vs 0.575、隠密 -120% vs +43%）
+  assert.ok(heavyTotals.stealthMul >= 2.0, `heavy stealthMul ${heavyTotals.stealthMul}`);
+  assert.ok(lightTotals.stealthMul <= 0.65, `light stealthMul ${lightTotals.stealthMul}`);
+  assert.ok(lightTotals.stealthMul * 3 < heavyTotals.stealthMul, '重装は軽装の3倍以上目立つ');
+  assert.ok(lightTotals.stealthRating > 0 && heavyTotals.stealthRating < 0);
+  assert.ok(heavyTotals.stealthRating - lightTotals.stealthRating <= -150);
+
+  // マントだけは「隠密特化」：shadow_cloak が最強の隠密
+  const cloaks = api.armorsForSlot('cloak').map((id) => api.ARMOR_DEFS[id]);
+  const sneakiest = cloaks.reduce((a, b) => (b.stealthMul < a.stealthMul ? b : a));
+  assert.equal(sneakiest.id, 'shadow_cloak');
+  assert.equal(api.stealthRatingOf(sneakiest.stealthMul), 38);
+});
+
+test('stealthRatingOf / formatStealthRating expose human readable stealth', () => {
+  assert.equal(api.stealthRatingOf(0.85), 15);
+  assert.equal(api.stealthRatingOf(1.48), -48);
+  assert.equal(api.stealthRatingOf(1.0), 0);
+  assert.equal(api.stealthRatingOf(0.62), 38);
+  assert.equal(api.stealthRatingOf(2.2), -120);
+
+  assert.equal(api.formatStealthRating(0.85), '+15%');
+  assert.equal(api.formatStealthRating(1.48), '-48%');
+  assert.equal(api.formatStealthRating(1.0), '±0%');
+  assert.equal(api.formatStealthRating(1.08), '-8%');
+  assert.equal(api.formatStealthRating(0.8), '+20%');
+
+  // 未装備は ±0%
+  assert.equal(api.armorTotals(api.createArmorState()).stealthRating, 0);
+  assert.equal(api.formatStealthRating(api.armorTotals(api.createArmorState()).stealthMul), '±0%');
+});
+
+test('every armour exposes a stealthMul that maps to a non-zero rating', () => {
+  for (const id of api.ARMOR_IDS) {
+    const def = api.ARMOR_DEFS[id];
+    const rating = api.stealthRatingOf(def.stealthMul);
+    assert.ok(Number.isInteger(rating), `${id}.rating`);
+    const expected = Math.round((1 - def.stealthMul) * 100);
+    assert.equal(rating, expected, `${id}: ${def.stealthMul} → ${rating}`);
+    assert.equal(api.formatStealthRating(def.stealthMul), expected > 0 ? `+${expected}%` : `${expected}%`);
+  }
 });

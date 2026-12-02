@@ -8,8 +8,8 @@ import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=47';
-import {createField,stepField,act,distance} from './field.mjs?v=60';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=60';
+import {createField,stepField,act,distance} from './field.mjs?v=61';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=61';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -17,7 +17,7 @@ import {stepChatter} from './chatter.mjs?v=39';
 import {findNearbyHouse,stepHouses,interactHouse,canTrade,TRADE_OFFERS} from './houses.mjs?v=40';
 import {TECH_RECIPES,MELEE_RECIPES,GUN_RECIPES,TRAP_TECH_REQ,VEHICLE_TECH_REQ,MAX_WEAPON_UPGRADE,currentTier,hasGun,hasTech,canCraftTrap,canCraftVehicle,activeMeleeDef,activeRangedDef,activeLoadout,weaponLevel,weaponQualityBonus,weaponUpgradeMul,weaponUpgradeCost,canUpgradeWeapon} from './arsenal.mjs?v=24';
 import {createForgeSession,stepForgeSession,strikeForge} from './forge_rhythm.mjs?v=24';
-import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals} from './armor.mjs?v=13';
+import {ARMOR_SLOTS,ARMOR_DEFS,armorTotals,stealthRatingOf,formatStealthRating} from './armor.mjs?v=14';
 import {createCharVisuals} from './char_visuals.mjs?v=35';
 import {triggerMeleeSwing,stepMeleeCombo} from './melee_combos.mjs?v=33';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
@@ -506,6 +506,11 @@ function createApp(){return Object.assign(Object.create(original),{
   const invKeys=['scrap','cloth','meds','food','parts','fuel','gunpowder','steel','spring','explosive'];
   const inv=`<div class="zr-inv">${invKeys.map(k=>`<span class="zr-inv-chip" title="${k}">${iconSvg(k,15)}<b>${s[k]||0}</b></span>`).join('')}</div>`;
 
+  // 隠密性の色分け：プラス（見つかりにくい）＝緑、マイナス（重装ペナルティ）＝赤橙
+  const stealthTone=mul=>stealthRatingOf(mul)>=0?'zr-st-good':'zr-st-bad';
+  const stealthTag=mul=>`<span class="zr-st ${stealthTone(mul)}">隠密 ${formatStealthRating(mul)}</span>`;
+  const stealthChip=at=>`<span class="zr-inv-chip">${iconSvg('cloak',14)}<span class="${stealthTone(at.stealthMul)}">隠密 ${formatStealthRating(at.stealthMul)}</span></span>`;
+
   const renderMc=(items,statChips='')=>{
    const rows=items.map(it=>{
     const cls=['zr-row-card',it.eq?'eq':it.can?'can':'dim'].filter(Boolean).join(' ');
@@ -567,10 +572,10 @@ function createApp(){return Object.assign(Object.create(original),{
    const items=Object.values(ARMOR_DEFS).map(d=>{
     const owned=unl.includes(d.id), wearing=eq[d.slot]===d.id, techOk=!d.reqTech||hasTech(a,d.reqTech);
     const affordable=Object.entries(d.cost).every(([k,v])=>(s[k]||0)>=v);
-    const statDesc=`${slotNames[d.slot]} ｜ 防+${d.defense}${d.hpBonus?` HP+${d.hpBonus}`:''}${d.stealthMul&&d.stealthMul<1?` 隠密×${d.stealthMul}`:''}`;
+    const statDesc=`${slotNames[d.slot]} ｜ 防+${d.defense}${d.hpBonus?` HP+${d.hpBonus}`:''} ${stealthTag(d.stealthMul)}`;
     return {id:`armor:${d.id}`,icon:d.slot,name:d.name,badge:wearing?'E':owned?'✓':!techOk?'🔒':`T${d.tier}`,desc:statDesc,cost:owned?{}:d.cost,can:!wearing&&(owned||(techOk&&affordable)),eq:wearing,btnLabel:wearing?'E':owned?'装備':'作成'};
    });
-   const chips=`<span class="zr-inv-chip">${iconSvg('body',14)}${at.defense}</span><span class="zr-inv-chip">${iconSvg('meds',14)}+${at.hpBonus}</span>`;
+   const chips=`<span class="zr-inv-chip">${iconSvg('body',14)}防+${at.defense}</span><span class="zr-inv-chip">${iconSvg('meds',14)}HP+${at.hpBonus}</span>${stealthChip(at)}`;
    body=renderMc(items,chips);
   }else if(tab==='build'){
    const nearCook=hasNearbyStructure(f.structures,this.game.pos,'cooking_table',5);
@@ -675,13 +680,13 @@ function createApp(){return Object.assign(Object.create(original),{
    for(const d of Object.values(ARMOR_DEFS)){
     if(!f.armor.unlocked.includes(d.id))continue;
     const wearing=f.armor.equipped[d.slot]===d.id;
-    items.push({id:`armor:${d.id}`,icon:d.slot,name:d.name,badge:wearing?'E':'✓',desc:`${slotNames[d.slot]} ｜ 防+${d.defense}${d.hpBonus?` HP+${d.hpBonus}`:''}`,cost:{},can:!wearing,eq:wearing,btnLabel:wearing?'E':'装備'});
+    items.push({id:`armor:${d.id}`,icon:d.slot,name:d.name,badge:wearing?'E':'✓',desc:`${slotNames[d.slot]} ｜ 防+${d.defense}${d.hpBonus?` HP+${d.hpBonus}`:''} ${stealthTag(d.stealthMul)}`,cost:{},can:!wearing,eq:wearing,btnLabel:wearing?'E':'装備'});
    }
    if(!items.length){
     body=`<p class="zr-empty">まだ装備はありません。クラフトで武器・防具を作るとここに並びます。</p>`;
    }else{
     const at=armorTotals(f.armor);
-    const chips=`<span class="zr-inv-chip">${iconSvg('body',14)}防+${at.defense}</span><span class="zr-inv-chip">${iconSvg('meds',14)}HP+${at.hpBonus}</span>`;
+    const chips=`<span class="zr-inv-chip">${iconSvg('body',14)}防+${at.defense}</span><span class="zr-inv-chip">${iconSvg('meds',14)}HP+${at.hpBonus}</span>${stealthChip(at)}`;
     body=renderMc(items,chips);
    }
   }else if(tab==='trade'){
@@ -703,7 +708,10 @@ function createApp(){return Object.assign(Object.create(original),{
    const row=(name,node)=>`<p><b>${name}</b> Lv.${node.lv} (${rankOf(node.lv)}) ${Math.floor(levelProgress(node)*100)}%</p>`;
    const stHtml=Object.values(STAT_DEFS).map(d=>row(d.name,gr.stats[d.id])).join('');
    const maHtml=Object.values(MASTERY_DEFS).map(d=>row(d.name,gr.masteries[d.id])).join('');
-   body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3><h3>移動 ×${gb.moveSpeedMul.toFixed(2)} ／ 隠密速度 ×${gb.sneakSpeedMul.toFixed(2)}</h3>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
+   const at=armorTotals(f.armor);
+   const visionMul=at.stealthMul*gb.stealthVisionMul;
+   const visionTone=stealthTone(visionMul);
+   body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3><h3>移動 ×${gb.moveSpeedMul.toFixed(2)} ／ 隠密速度 ×${gb.sneakSpeedMul.toFixed(2)}</h3><h3>視認 ×${visionMul.toFixed(2)} <span class="zr-st ${visionTone}">隠密 ${formatStealthRating(visionMul)}</span></h3><p>防具 隠密 ${formatStealthRating(at.stealthMul)} ／ 成長 視認 ×${gb.stealthVisionMul.toFixed(2)}</p>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
   }
   this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub','工房')}</div></div>`;
  },
@@ -1169,4 +1177,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=57',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=61',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
