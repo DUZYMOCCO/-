@@ -252,6 +252,58 @@ function cyclorama(T, random) {
   const mesh=new T.Mesh(geo,mat); mesh.frustumCulled=false; mesh.renderOrder=-1000; mesh.name='Painted mountain pass'; return mesh;
 }
 
+// 滑らかなS字プロファイルの芝生丘陵ジオメトリ（頂点カラーで麓→頂上の自然な草グラデーション）
+function makeHillsGeo(T, hills) {
+  const parts = [];
+  const segs = 32, rings = 6;
+  const baseCol = new T.Color(0x5c6e41), midCol = new T.Color(0x74884c), topCol = new T.Color(0x889957), c = new T.Color();
+  for (const hill of hills) {
+    const pos = [], col = [], idx = [];
+    // 頂上中心
+    pos.push(hill.x, hill.height + 0.02, hill.z);
+    col.push(topCol.r, topCol.g, topCol.b);
+    for (let r = 0; r <= rings; r++) {
+      const t = r / rings; // 0=頂上縁, 1=麓
+      const rad = hill.rTop + (hill.rBase - hill.rTop) * t;
+      const h = hill.height * (0.5 + 0.5 * Math.cos(Math.PI * t));
+      c.copy(topCol).lerp(midCol, Math.min(1, t * 1.4)).lerp(baseCol, Math.max(0, (t - 0.45) / 0.55));
+      for (let s = 0; s < segs; s++) {
+        const a = (s * TAU) / segs;
+        const wobble = 1 + 0.045 * Math.sin(a * 3 + hill.x) + 0.03 * Math.cos(a * 5 + hill.z);
+        const rr = rad * (r === 0 ? 1 : wobble);
+        pos.push(hill.x + Math.cos(a) * rr, h + (r === rings ? -0.04 : 0.02), hill.z + Math.sin(a) * rr);
+        const shade = 0.94 + 0.06 * Math.cos(a - 0.7);
+        col.push(c.r * shade, c.g * shade, c.b * shade);
+      }
+    }
+    // 頂上キャップ
+    for (let s = 0; s < segs; s++) idx.push(0, 1 + ((s + 1) % segs), 1 + s);
+    // 斜面リング
+    for (let r = 0; r < rings; r++) {
+      const rowA = 1 + r * segs, rowB = 1 + (r + 1) * segs;
+      for (let s = 0; s < segs; s++) {
+        const n = (s + 1) % segs;
+        idx.push(rowA + s, rowA + n, rowB + n, rowA + s, rowB + n, rowB + s);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    parts.push(g);
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
+  return merged;
+}
+
+const DEFAULT_FRONTIER_HILLS = [
+  { id: 'east_hill', x: 56, z: -58, rBase: 22, rTop: 9, height: 2.5 },
+  { id: 'west_hill', x: -54, z: 44, rBase: 19, rTop: 7.5, height: 2.0 },
+];
+const DEFAULT_FRONTIER_POND = { x: 38, z: 58, rx: 13, rz: 9.5 };
+
 export function attachScenery(scene,T,{map,surfaces}={}) {
   const root=new T.Group(),random=sequence(0x3cd64),floraRng=makeRng(0x6f10a3),half=map?.half??44;
   root.name='Boundary City scenery'; const sky=cyclorama(T,random);root.add(sky);
@@ -370,21 +422,70 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     if(isInReservedRect(cx,cz,reserved))continue;
     emitFlora(crack(floraRng,cx,cz,floraRng()*TAU));
   }
+  const frontierHills = half > 60 ? (map?.hills ?? DEFAULT_FRONTIER_HILLS) : [];
+  const frontierPond = half > 60 ? (map?.pond ?? DEFAULT_FRONTIER_POND) : null;
   if (half > 60) {
-    emit(scatterFrontierMeadows(floraRng, half, reserved, 160));
-    // 崩れた高架橋（frontier ランドマーク）の縁に繊細な垂れツタと立体低木を追加（追加ドロー 0）
-    emit(vineCurtain(floraRng, { x0: -46.2, z0: -44.65, x1: -36.8, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.4, density: 1.5 }));
-    emit(vineCurtain(floraRng, { x0: -29.2, z0: -44.65, x1: -21.2, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.1, density: 1.4 }));
-    emit(vineCurtain(floraRng, { x0: -46.2, z0: -35.35, x1: -37.2, z1: -35.35, nx: 0, nz: 1, top: 7.75, maxLen: 2.9, density: 1.3 }));
-    for (const sx of [-44.5, -39.0, -27.0, -22.5]) emit(shrub(floraRng, sx, 7.8, -44.0, 0.72));
-    // 廃墟4棟の上縁からも繊細な垂れツタを垂らす（追加ドロー 0、予約矩形の外壁面）
-    for (const [x0, x1, z, top] of [
-      [37.6, 42.5, 45.65, 8.2], [45.5, 50.4, 45.65, 8.2],
-      [0.6, 4.8, 60.65, 5.2],   [7.2, 11.4, 60.65, 5.2],
-      [60.0, 64.8, 4.0, 7.1],   [67.2, 72.0, 4.0, 7.1],
-      [-79.2, -74.5, 0.15, 6.9], [-69.5, -64.8, 0.15, 6.9],
-    ]) {
-      emit(vineCurtain(floraRng, { x0, z0: z, x1, z1: z, nx: 0, nz: 1, top, maxLen: 2.8, density: 1.35 }));
+    // 池のエリアには野草を散布しないよう予約矩形へ追加
+    const meadowReserved = frontierPond
+      ? [...reserved, { minX: frontierPond.x - frontierPond.rx - 1, maxX: frontierPond.x + frontierPond.rx + 1, minZ: frontierPond.z - frontierPond.rz - 1, maxZ: frontierPond.z + frontierPond.rz + 1 }]
+      : reserved;
+    emit(scatterFrontierMeadows(floraRng, half, meadowReserved, 160));
+    // 崩れた高架ハイウェイの縁に繊細な垂れツタと立体低木（追加ドロー 0）
+    emit(vineCurtain(floraRng, { x0: -56.0, z0: -44.65, x1: -46.5, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.2, density: 1.4 }));
+    emit(vineCurtain(floraRng, { x0: -44.0, z0: -44.65, x1: -34.0, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.4, density: 1.5 }));
+    emit(vineCurtain(floraRng, { x0: -25.0, z0: -44.65, x1: -15.0, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.1, density: 1.4 }));
+    emit(vineCurtain(floraRng, { x0: -10.0, z0: -35.35, x1: 2.0, z1: -35.35, nx: 0, nz: 1, top: 7.75, maxLen: 2.9, density: 1.3 }));
+    for (const sx of [-52.0, -44.5, -39.0, -24.0, -18.0, -4.0]) emit(shrub(floraRng, sx, 7.8, -44.0, 0.72));
+    // 廃墟4棟の上縁からも繊細な垂れツタを垂らす（新配置に自動追従・追加ドロー 0）
+    const ruinList = Array.isArray(map?.ruins) && map.ruins.length ? map.ruins : [];
+    for (const r of ruinList) {
+      const top = Math.max(4.5, (r.height || 7) - 0.35);
+      const zFront = r.z + r.d * 0.5 + 0.12;
+      const hw = r.w * 0.45;
+      emit(vineCurtain(floraRng, { x0: r.x - hw, z0: zFront, x1: r.x - 1.8, z1: zFront, nx: 0, nz: 1, top, maxLen: 2.6, density: 1.3 }));
+      emit(vineCurtain(floraRng, { x0: r.x + 1.8, z0: zFront, x1: r.x + hw, z1: zFront, nx: 0, nz: 1, top, maxLen: 2.6, density: 1.3 }));
+    }
+    // 2つの芝生丘の頂上縁・斜面に草束と小低木を添える
+    for (const h of frontierHills) {
+      for (let i = 0; i < 14; i++) {
+        const a = (i * TAU) / 14 + floraRng() * 0.3;
+        const r = h.rTop + 1.2 + floraRng() * 4.5;
+        const t = Math.min(1, Math.max(0, (r - h.rTop) / Math.max(1, h.rBase - h.rTop)));
+        const y = h.height * (0.5 + 0.5 * Math.cos(Math.PI * t));
+        part('tuft', h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0.42, 0.36, 0.42, 0x769952, 0, a, 0);
+      }
+    }
+    // 南東の池：岸辺の石・葦の群生・水面の睡蓮・北岸の朽ちた木の桟橋（追加ドロー 0）
+    if (frontierPond) {
+      const { x: px, z: pz, rx, rz } = frontierPond;
+      // 岸辺の石と背の高い葦（北岸の桟橋口だけ空ける）
+      for (let i = 0; i < 28; i++) {
+        const a = (i * TAU) / 28;
+        const sx = px + Math.cos(a) * (rx + 0.55 + (i % 3) * 0.25);
+        const sz = pz + Math.sin(a) * (rz + 0.55 + ((i + 1) % 3) * 0.25);
+        if (Math.abs(sx - px) < 2.2 && sz < pz) continue; // 桟橋の入口を空ける
+        part('box', sx, 0.14, sz, 0.75 + (i % 3) * 0.3, 0.30 + (i % 2) * 0.14, 0.65 + ((i + 1) % 3) * 0.25, i % 2 ? 0x7b7d75 : 0x8d887a, 0.05 * Math.sin(i), a, 0);
+        if (i % 2 === 0) {
+          part('tuft', sx * 0.96 + px * 0.04, 0.02, sz * 0.96 + pz * 0.04, 0.48, 0.95 + (i % 3) * 0.22, 0.48, 0x5d8247, 0, a + 0.5, 0);
+        }
+      }
+      // 水面に浮かぶ睡蓮の葉
+      for (const [dx, dz, s] of [[-5.2, 2.4, 0.55], [-4.3, 3.1, 0.42], [6.4, -1.8, 0.52], [5.5, -2.5, 0.38], [2.2, 4.6, 0.48]]) {
+        part('leaf', px + dx, 0.055, pz + dz, s, 0.02, s, 0x4f7842, 0, dx, 0);
+      }
+      // 北岸から池へ突き出す朽ちた木の桟橋（杭6本＋木板10枚）
+      const pierZ0 = pz - rz - 1.2, pierLen = 5.4;
+      for (const dx of [-1.05, 1.05]) {
+        for (let k = 0; k < 3; k++) {
+          const kz = pierZ0 + 0.6 + k * 2.1;
+          part('tank', px + dx, 0.28, kz, 0.18, 0.76, 0.18, 0x5c4632);
+        }
+        part('box', px + dx, 0.22, pierZ0 + pierLen * 0.5, 0.14, 0.12, pierLen, 0x634b35);
+      }
+      for (let k = 0; k < 10; k++) {
+        const kz = pierZ0 + 0.25 + k * 0.52;
+        part('box', px, 0.31, kz, 2.35, 0.06, 0.38, k % 3 === 0 ? 0x6e563e : 0x7e6448, (k % 2 ? 1 : -1) * 0.015, (k === 7 ? 0.08 : 0), 0);
+      }
     }
   }
 
@@ -423,19 +524,39 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);
   }
 
+  // 歩ける芝生の丘の滑らかな視覚メッシュ（1ドローコール）
+  let hillsGeo = null, hillsMat = null;
+  if (frontierHills.length) {
+    hillsGeo = makeHillsGeo(T, frontierHills);
+    hillsMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, envMapIntensity: 0.45 });
+    applyHeightFog(hillsMat);
+    const hillsMesh = new T.Mesh(hillsGeo, hillsMat);
+    hillsMesh.name = 'Boundary City grassy hills';
+    root.add(hillsMesh);
+  }
+
   const wetGeo=makePuddleGeo(T);
   const wetMat=new T.MeshStandardMaterial({color:0x53727c,roughness:.24,metalness:.38,envMapIntensity:1.09});
   applyHeightFog(wetMat);
   const puddles=overgrown.parts.filter(p=>p.layer==='puddles');
-  if(puddles.length){
-    const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length);
+  const pondExtra = frontierPond ? 1 : 0;
+  if(puddles.length + pondExtra){
+    const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length + pondExtra);
     puddles.forEach((p,i)=>{
       const pavement=(map?.boxes??[]).find(b=>b.maxY<.15&&p.x>b.minX&&p.x<b.maxX&&p.z>b.minZ&&p.z<b.maxZ);
       tmp.position.set(p.x,(pavement?.maxY??0)+.005,p.z);
       tmp.scale.set(p.w,1,p.d);tmp.rotation.set(0,p.ry,0);tmp.updateMatrix();
       wet.setMatrixAt(i,tmp.matrix);wet.setColorAt(i,color.set(p.color));
     });
-    wet.computeBoundingSphere();wet.name='Sky-reflecting puddles';root.add(wet);
+    if (frontierPond) {
+      tmp.position.set(frontierPond.x, 0.042, frontierPond.z);
+      tmp.scale.set(frontierPond.rx * 2.05, 1, frontierPond.rz * 2.05);
+      tmp.rotation.set(0, 0.15, 0);
+      tmp.updateMatrix();
+      wet.setMatrixAt(puddles.length, tmp.matrix);
+      wet.setColorAt(puddles.length, color.set(0x4b7480));
+    }
+    wet.computeBoundingSphere();wet.name='Sky-reflecting puddles and pond';root.add(wet);
   }
 
   // Sunlit drifting spores / pollen motes (single Points draw call).
@@ -466,5 +587,5 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     }
   }
   update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
+    for(const g of Object.values(geos))g.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
 }

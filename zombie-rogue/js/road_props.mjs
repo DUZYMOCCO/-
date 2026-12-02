@@ -5,7 +5,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=38';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
-import { FRONTIER } from './frontier_map.mjs?v=47';
+import { FRONTIER } from './frontier_map.mjs?v=48';
 
 export const ROAD_PROPS_GLB = '../assets/models/road_props.glb?v=1';
 

@@ -76,6 +76,16 @@ export function createHousesState(map, rng = Math.random) {
   const half = Math.max(26, (map?.half ?? 48) - 10);
   const start = map?.playerStart ?? { x: 0, z: 0 };
   const boxes = map?.boxes ?? [];
+  // 脈絡ある集落配置がマップに定義されている場合（frontier 4エリア構成）はそれを使う
+  if (Array.isArray(map?.villageHouses) && map.villageHouses.length) {
+    return {
+      items: map.villageHouses.map((h) => ({
+        id: h.id, kind: h.kind, name: HOUSE_TYPES[h.kind].name, x: h.x, z: h.z, yaw: h.yaw,
+        gifted: false, triggered: false, looted: false, restCd: 0,
+        bubbleText: '', bubbleTtl: 0, bubbleCd: 1 + rng() * 3,
+      })),
+    };
+  }
   // 広大マップ：40m以上離して「旅して見つける」配置。地形と供給所を避ける。
   if ((map?.half ?? 48) >= 90) {
     const anchors = planMapSites(map).slice(1);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mapBuilder } from '../../zombie-tps/js/map.js';
+import { collideCircle, groundHeight } from '../../zombie-tps/js/rules.js';
 import { FRONTIER, buildFrontierMap, frontierClear, frontierOpenRatio } from '../js/frontier_map.mjs';
 import { planWideHouses, WORLD_SCALE } from '../js/world_scale.mjs';
 import { sites } from '../js/field.mjs';
@@ -143,6 +144,51 @@ test('render budget stays inside the mobile envelope', () => {
   assert.ok(map.boxes.filter((b) => b.collide).length <= 500);
   assert.ok(map.lamps.length <= 12, `lamps ${map.lamps.length}`);
   assert.ok(map.spawns.length >= 4 && map.spawns.length <= 12);
+});
+
+test('both grassy hills can be walked from base to summit using real host physics', () => {
+  const map = build();
+  const col = map.boxes.filter((b) => b.collide);
+  const rPlayer = 0.4;
+  for (const hill of FRONTIER.hills) {
+    let x = hill.x - hill.rBase - 1.5;
+    let z = hill.z;
+    let y = 0;
+    for (let i = 0; i < 160; i++) {
+      const nextX = x + 0.18;
+      const c = collideCircle(nextX, z, rPlayer, y, col, 0.3);
+      x = c.x;
+      z = c.z;
+      y = Math.max(0, groundHeight(x, z, rPlayer, y, col, 0.3));
+      if (x >= hill.x - 4.5) break;
+    }
+    assert.ok(y >= hill.height - 0.26, `${hill.id} reached y=${y.toFixed(2)} < ${hill.height - 0.26}`);
+  }
+});
+
+test('village houses cluster in the eastern neighborhood while bandit hideout sits west', () => {
+  const map = build();
+  const houses = createHousesState(map, mulberry(42)).items;
+  assert.equal(houses.length, 5);
+  const village = houses.filter((h) => h.kind !== 'bandit');
+  const bandit = houses.find((h) => h.kind === 'bandit');
+  assert.equal(village.length, 4);
+  assert.ok(bandit && bandit.x < -30, 'bandit hideout sits in western industrial zone');
+  for (const h of village) {
+    const d = Math.hypot(h.x - 36, h.z - 14);
+    assert.ok(d <= 22, `${h.id} should sit inside eastern village cluster (dist=${d.toFixed(1)})`);
+  }
+});
+
+test('southeastern pond ellipse contains no solid building colliders', () => {
+  const map = build();
+  const p = FRONTIER.pond;
+  for (const b of map.boxes) {
+    if (!b.collide || b.hill || b.barrier) continue;
+    const cx = (b.minX + b.maxX) * 0.5, cz = (b.minZ + b.maxZ) * 0.5;
+    const norm = ((cx - p.x) / p.rx) ** 2 + ((cz - p.z) / p.rz) ** 2;
+    assert.ok(norm > 1.0, `solid collider (${b.mat}) sits inside pond at (${cx.toFixed(1)}, ${cz.toFixed(1)})`);
+  }
 });
 
 function mulberry(seed) {

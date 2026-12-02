@@ -381,12 +381,12 @@ export function buildRuin(kind, opt = {}) {
   };
 }
 
-/** frontier に置く4棟の配置（互いに40m以上、主要ランドマークとも40m以上）。 */
+/** frontier の4エリア構成に合わせた廃墟4棟の配置（互いに45m以上・主要ランドマークとも離隔）。 */
 export const RUIN_SITES = Object.freeze([
-  Object.freeze({ kind: 'office', x: 44, z: 40 }),
-  Object.freeze({ kind: 'store', x: 6, z: 56 }),
-  Object.freeze({ kind: 'apartment', x: 66, z: -2 }),
-  Object.freeze({ kind: 'warehouse', x: -72, z: -6 }),
+  Object.freeze({ kind: 'office', x: -24, z: -4 }),      // 北西ハイウェイ南たもと（商業オフィス街）
+  Object.freeze({ kind: 'store', x: 6, z: 46 }),         // 中央・旧国道沿い（街道コンビニ）
+  Object.freeze({ kind: 'apartment', x: 56, z: -2 }),    // 東・住宅集落の北東角
+  Object.freeze({ kind: 'warehouse', x: -68, z: -6 }),   // 西・工業＆山賊エリア
 ]);
 
 export function buildAllRuins(sites = RUIN_SITES) {
