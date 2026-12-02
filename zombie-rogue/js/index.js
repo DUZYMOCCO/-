@@ -1,7 +1,7 @@
 import original from '../../zombie-tps/js/index.js?v=46';
 import {Game} from '../../zombie-tps/js/game.js?v=46';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
-import {normalizeSave} from '../../zombie-tps/js/rules.js?v=46';
+import {normalizeSave,castShot} from '../../zombie-tps/js/rules.js?v=46';
 import {Sfx} from '../../zombie-tps/js/sfx.js?v=46';
 import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
@@ -9,8 +9,8 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=48';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=1';
-import {createField,stepField,act,distance} from './field.mjs?v=61';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=62';
+import {createField,stepField,act,distance} from './field.mjs?v=62';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=64';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -28,13 +28,14 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=14';
+import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=64';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
+import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
 import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
-import {iconSvg} from './craft_icons.mjs?v=56';
+import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=40';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
 import {installActors} from './actor_scene.mjs?v=62';
@@ -62,6 +63,7 @@ const title='ゾンビストライク：境界街';
 const GROWTH_KEY='zombie_rogue_growth_v1';
 const MOVE_GROWTH_KEYS=['normal','sneak'];
 const MOVE_XP_CHUNK=2;
+const KNIFE_HEIGHT=1.1;
 const btn=(id,text,disabled=false,cls='')=>`<button data-field="${id}" ${cls?`class="${cls}"`:''} ${disabled?'disabled':''}>${text}</button>`;
 const settings=()=>({...normalizeSave(null),map:'city',autoFire:true});
 const fmtTime=s=>{const t=Math.max(0,Math.floor(s||0));return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`;};
@@ -152,6 +154,26 @@ function findCampLight(f,pos){
  }
  return nearest;
 }
+function makeThrowableModel(id){
+ const model=new THREE.Group(), spin=new THREE.Group();model.add(spin);
+ const metal=new THREE.MeshBasicMaterial({color:0xcbd6de});
+ const add=(geo,mat,x=0,y=0)=>{const mesh=new THREE.Mesh(geo,mat);mesh.position.set(x,y,0);spin.add(mesh);};
+ const blade=points=>{
+  const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));shape.closePath();
+  add(new THREE.ExtrudeGeometry(shape,{depth:.025,bevelEnabled:false}),metal);
+ };
+ if(id==='shuriken'){
+  blade([[0,.25],[.06,.06],[.25,0],[.06,-.06],[0,-.25],[-.06,-.06],[-.25,0],[-.06,.06]]);
+ }else if(id==='kunai'){
+  blade([[0,.29],[.10,.085],[0,-.025],[-.10,.085]]);
+  add(new THREE.BoxGeometry(.065,.16,.045),new THREE.MeshBasicMaterial({color:0xb09d7a}),0,-.095);
+  add(new THREE.TorusGeometry(.048,.012,5,10),metal,0,-.22);
+ }else{
+  blade([[-.063,-.07],[.063,-.07],[.058,.12],[-.023,.27],[-.063,.10]]);
+  add(new THREE.BoxGeometry(.075,.16,.055),new THREE.MeshBasicMaterial({color:0x65482e}),0,-.14);
+ }
+ return model;
+}
 function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
@@ -170,7 +192,7 @@ function createApp(){return Object.assign(Object.create(original),{
    '<div class="zr-strip" hidden><b></b><span></span><div class="zr-vitals-strip"><div class="zr-infect-row"><i class="zr-infect-ico"></i><em class="zr-infect-txt">感染 0%</em><div class="zr-infect-bar"><div class="zr-infect-fill"></div></div></div>'+
    '<div class="zr-hunger-row"><i class="zr-hunger-ico"></i><em class="zr-hunger-txt">満腹 100%</em><div class="zr-hunger-bar"><div class="zr-hunger-fill"></div></div></div></div>'+
    '<div class="zr-strip-btns"><button data-field="bag">バッグ</button><button data-field="craft">クラフト</button></div></div>'+
-   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="light" aria-pressed="false">ライト</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
+   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="light" aria-pressed="false">ライト</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="knife" title="投擲 (Q)" disabled>投擲(0)</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.ruinAmbush=new Set();
@@ -240,12 +262,17 @@ function createApp(){return Object.assign(Object.create(original),{
    if(e.code==='KeyC'||(e.code==='ShiftLeft'&&!this.field.vehicles.mountedId)){this.command('sneak');}
    else if(e.code==='KeyE'){this.command('mount');}
    else if(e.code==='KeyL'&&!e.repeat){this.command('light');}
+   else if(e.code==='KeyQ'){
+    // 原作の武器切替より先に Q を消費する。
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!e.repeat)this.command('knife');
+   }
    else if(e.code==='KeyG'){this.command('pebble');}
    else if(e.code==='KeyX'){this.command('smoke');}
    else if(e.code==='KeyB'){this.command('parry');}
    else if(e.code==='KeyF'&&this.field.stealthTarget){e.preventDefault();this.command('stealthkill');}
   };
-  window.addEventListener('keydown',this.onKey);
+  window.addEventListener('keydown',this.onKey,true);
   this.lastAmmo=null;
   this.last=performance.now();this.loop=this.loop.bind(this);this.raf=requestAnimationFrame(this.loop);
  },
@@ -319,6 +346,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.refresh();return;
   }
   if(id==='stealthkill'){this.doStealthKill();return;}
+  if(id==='knife'){this.doThrowKnife();return;}
   if(id==='house_act'){
    const h=this.field.nearbyHouse;
    if(!h||this.game.state!=='play')return;
@@ -380,6 +408,8 @@ function createApp(){return Object.assign(Object.create(original),{
    if(id.startsWith('armor:')){const ar=ARMOR_DEFS[id.slice(6)];this.field.message=`防具「${ar.name}」を装備した！`;this.book();return;}
    if(id.startsWith('unequip:')){this.field.message='防具を外した';this.book();return;}
    if(id.startsWith('refine:')){const r=MATERIAL_RECIPES[id.slice(7)];this.field.message=`${r.name}を精製した（段階：${productionStage(this.field.refinery)}）`;this.book();return;}
+   if(id.startsWith('throw_craft:')){const d=THROWABLE_DEFS[id.slice(12)];this.field.message=`${d.name}を${d.yield}本作成・装備した！`;this.book();return;}
+   if(id.startsWith('throw_sel:')){this.field.message=`${THROWABLE_DEFS[id.slice(10)].name}を装備した！`;this.book();return;}
    if(id.startsWith('arrow_craft:')){const a=ARROW_TYPES[id.slice(12)];this.field.message=`${a.name}をクラフトした！`;this.book();return;}
    if(id.startsWith('arrow_sel:')){const a=ARROW_TYPES[id.slice(10)];this.field.message=`矢種を${a.name}に切り替えた`;this.book();return;}
    if(id==='sharpen'){this.field.message=hasNearbyStructure(this.field.structures,this.game.pos,'workbench',5)?'作業台で武器を無料で研いだ！ 35秒間 物理ダメージ1.3倍！':'武器を研いだ！ 30秒間 物理ダメージ1.3倍！';this.book();return;}
@@ -405,6 +435,63 @@ function createApp(){return Object.assign(Object.create(original),{
    if(id==='raid'){this.resume();return;}
   }else this.field.message='物資が足りないか、今は使えません。';
   this.book();
+ },
+ doThrowKnife(){
+  const g=this.game,f=this.field;
+  if(g?.state!=='play'||f.vehicles.mountedId)return;
+  const dir={x:-Math.sin(g.yaw),y:0,z:-Math.cos(g.yaw)};
+  const lineClear=(ax,ay,az,bx,by,bz)=>{
+   const dx=bx-ax,dy=by-ay,dz=bz-az,dist=Math.hypot(dx,dy,dz);
+   return !dist||castShot(ax,ay,az,dx/dist,dy/dist,dz/dist,[],g.sCol,dist).kind==='none';
+  };
+  const res=throwKnife(f.knives,f.stock,g.pos,dir,g.zombies,{
+   lineClear:(ax,ay,az,bx,by,bz)=>lineClear(ax,ay+KNIFE_HEIGHT,az,bx,by+KNIFE_HEIGHT,bz),
+  });
+  if(!res)return;
+  this.syncKnifeFlight();
+  if(res.hit){
+   const {target,damage,stealthKill,to,knock,bleed}=res;
+   const impact={x:to.x,y:to.y+KNIFE_HEIGHT,z:to.z};
+   // 共通エンジンは命中位置、次にノックバック方向を受け取る。
+   const killed=g.hitZombie(target,damage,stealthKill,impact,dir,{cause:'throw',knock,quiet:true});
+   if(bleed&&target.alive){
+    target.bleedT=Math.max(target.bleedT||0,bleed.time);
+    target.bleedDps=Math.max(target.bleedDps||0,bleed.dps);
+   }
+   if(stealthKill&&killed){
+    g.hud?.banner?.('遠距離暗殺！',target.displayName||'敵',{zr:true});
+    f.stealthKills++;
+    gainXp(f.growth,'stats','stealth',48);
+    gainXp(f.growth,'masteries','blade',24);
+   }else{
+    gainXp(f.growth,'masteries','blade',14);
+    alertNoise(g.zombies,impact,res.noiseRadius);
+   }
+   f.growthDirty=true;
+  }
+  this.refresh();
+ },
+ syncKnifeFlight(){
+  const flights=this.field.knives.flights;
+  if(!this.knifeFlightMeshes&&!flights.length)return;
+  const meshes=this.knifeFlightMeshes??=new Map();
+  for(const [flight,mesh] of meshes){
+   if(!flights.includes(flight)){mesh.removeFromParent();meshes.delete(flight);}
+  }
+  for(const flight of flights){
+   if(flight.duration<=0)continue;
+   let mesh=meshes.get(flight);
+   if(!mesh){
+    const models=this.knifeModels??=new Map();
+    if(!models.has(flight.id))models.set(flight.id,makeThrowableModel(flight.id));
+    mesh=models.get(flight.id).clone();
+    meshes.set(flight,mesh);this.game.scene.add(mesh);
+   }
+   const {from,to,elapsed,duration,id}=flight,t=elapsed/duration;
+   mesh.position.set(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t+KNIFE_HEIGHT,from.z+(to.z-from.z)*t);
+   mesh.rotation.set(0,Math.atan2(to.x-from.x,to.z-from.z),0);
+   mesh.children[0].rotation.set(id==='shuriken'?-Math.PI/2:Math.PI/2+elapsed*15,0,id==='shuriken'?elapsed*30:0);
+  }
  },
  doStealthKill(){
   if(!this.game||this.game.state!=='play'||this.field.vehicles.mountedId)return;
@@ -488,6 +575,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
   this._movePrev=null;this._moveDistAcc={normal:0,sneak:0};
   this.lightOn=false;this._lastDayPhase='day';
+  this.syncKnifeFlight();
   this.lastBiome=null;
   this.input.reset();this.game.startGame();
   // 原作の自動配置ロボ・仲間・パワードスーツ・戦車・古いドロップ箱を完全撤去
@@ -563,7 +651,11 @@ function createApp(){return Object.assign(Object.create(original),{
    return;
   }
   if(tab==='weapons'){
-   const items=[];
+   const items=THROWABLE_IDS.map(id=>{
+    const d=THROWABLE_DEFS[id];
+    return {id:`throw_craft:${id}`,icon:id,name:`${d.name} ×${d.yield}`,desc:d.desc,
+     badge:`${s[d.stockKey]}`,cost:d.cost,can:Object.entries(d.cost).every(([key,n])=>s[key]>=n)};
+   });
    for(const tc of Object.values(TECH_RECIPES)){
     const done=hasTech(a,tc.id), reqOk=!tc.reqTech||hasTech(a,tc.reqTech);
     const affordable=Object.entries(tc.cost).every(([k,v])=>(s[k]||0)>=v);
@@ -690,10 +782,18 @@ function createApp(){return Object.assign(Object.create(original),{
     {id:'filter',icon:'filter',name:'ろ過器交換',badge:`${s.filters}`,desc:'鉄×1＋布×1 → 感染進行抑制＆浄化-25%',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,btnLabel:'交換'},
    ];
    const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',food:'食料',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
-   const mats=`<div class="zr-mat-grid">${Object.keys(matNames).map(k=>`<div class="zr-mat ${(s[k]||0)>0?'has':'none'}">${iconSvg(k,26)}<b>${matNames[k]}</b><em>×${s[k]||0}</em></div>`).join('')}</div>`;
+   const matEntries=Object.entries(matNames).map(([k,label])=>[k,label,k]);
+   for(const id of THROWABLE_IDS){const d=THROWABLE_DEFS[id];matEntries.push([d.stockKey,d.label,id]);}
+   const mats=`<div class="zr-mat-grid">${matEntries.map(([k,label,icon])=>`<div class="zr-mat ${(s[k]||0)>0?'has':'none'}">${iconSvg(icon,26)}<b>${label}</b><em>×${s[k]||0}</em></div>`).join('')}</div>`;
    body=`<div class="zr-bag-items">${vitals}${renderMc(quick)}<h3 class="zr-sub-h">所持素材</h3>${mats}</div>`;
   }else if(tab==='equip'){
    const items=[];
+   const activeThrow=activeThrowableId(f.knives,s);
+   for(const id of THROWABLE_IDS){
+    const d=THROWABLE_DEFS[id], count=s[d.stockKey], eq=id===activeThrow;
+    if(count<1)continue;
+    items.push({id:`throw_sel:${id}`,icon:id,name:d.name,badge:`${count}`,desc:d.desc,can:!eq,eq,btnLabel:eq?'装備中':'切替'});
+   }
    for(const m of Object.values(MELEE_RECIPES)){
     if(!a.unlockedMelee.includes(m.id))continue;
     const eq=a.melee===m.id, lv=weaponLevel(a,m.id);
@@ -798,6 +898,11 @@ function createApp(){return Object.assign(Object.create(original),{
   const pebBtn=this.dock.querySelector('[data-field="pebble"]');
   pebBtn.hidden=Boolean(mounted);
   pebBtn.disabled=(f.gadgets.pebbleCd||0)>0;
+  const knifeBtn=this.dock.querySelector('[data-field="knife"]');
+  const throwable=THROWABLE_DEFS[activeThrowableId(f.knives,s)], count=s[throwable.stockKey];
+  knifeBtn.hidden=Boolean(mounted);
+  knifeBtn.disabled=count<1||f.knives.cd>0;
+  knifeBtn.textContent=count>0?`${throwable.dockLabel}(${count})`:'投擲(0)';
   const smkBtn=this.dock.querySelector('[data-field="smoke"]');
   smkBtn.hidden=Boolean(mounted);
   smkBtn.textContent=(s.smokes||0)>0?`煙幕(${s.smokes})`:'煙幕';
@@ -893,6 +998,8 @@ function createApp(){return Object.assign(Object.create(original),{
   if(g.state==='play'){
    stepCombo(f.combo,dt);
    stepMeleeArts(f.meleeArts,dt);
+   stepKnives(f.knives,dt);
+   this.syncKnifeFlight();
 
    // 発砲音検知（弓・クロスボウは矢種消費＋超静音、銃はサプレッサー適用）
    const curGun=g.guns?.[g.cur];
@@ -1210,10 +1317,17 @@ function createApp(){return Object.assign(Object.create(original),{
   window.visualViewport?.removeEventListener('resize',this.onViewportResize);
   window.removeEventListener('pointerup',this.onHoldUp);
   window.removeEventListener('pointercancel',this.onHoldUp);
-  window.removeEventListener('keydown',this.onKey);
+  window.removeEventListener('keydown',this.onKey,true);
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
   this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
+  for(const mesh of this.knifeFlightMeshes?.values()??[])mesh.removeFromParent();
+  for(const model of this.knifeModels?.values()??[]){
+   const materials=new Set();
+   model.traverse(mesh=>{if(mesh.isMesh){mesh.geometry.dispose();materials.add(mesh.material);}});
+   for(const mat of materials)mat.dispose();
+  }
+  this.knifeModels=null;this.knifeFlightMeshes=null;
   original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
  }
 });}

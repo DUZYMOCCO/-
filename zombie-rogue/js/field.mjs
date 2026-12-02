@@ -5,6 +5,7 @@ import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
 import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon} from './arsenal.mjs?v=24';
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
+import {createKnifeState,craftThrowable,selectThrowable} from './throwing_knife.mjs?v=1';
 import {createComboState} from './combos.mjs?v=7';
 import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
 import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
@@ -21,7 +22,7 @@ export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  return {
   sites:sites(map),
-  stock:{...createSurvival(),parts:0,fuel:0,smokes:0,gunpowder:0,steel:0,spring:0,explosive:0,food:2,hunger:100},
+  stock:{...createSurvival(),parts:0,fuel:0,smokes:0,knives:0,shurikens:0,kunais:0,gunpowder:0,steel:0,spring:0,explosive:0,food:2,hunger:100},
   arsenal:createArsenal(),
   armor:createArmorState(),
   growth:createGrowthState(savedGrowth),
@@ -46,6 +47,7 @@ export function createField(map,savedGrowth=null){
   vehicles:createVehicleState(),
   encounters:createEncounterState(),
   gadgets:createGadgetState(),
+  knives:createKnifeState(),
   combo:createComboState(),
   skirmishCount:0,
   inSmoke:false,
@@ -70,6 +72,11 @@ export function act(f,g,id,bonus=null){
  if(id.startsWith('melee:')){return craftMelee(f.arsenal,f.stock,id.slice(6));}
  if(id.startsWith('gun:')){return craftGun(f.arsenal,f.stock,id.slice(4));}
  if(id.startsWith('upgrade:')){return upgradeWeapon(f.arsenal,f.stock,id.slice(8),bonus);}
+ if(id.startsWith('throw_craft:')){
+  const kind=id.slice(12);
+  return craftThrowable(f.stock,kind)&&selectThrowable(f.knives,kind);
+ }
+ if(id.startsWith('throw_sel:'))return selectThrowable(f.knives,id.slice(10));
  if(id.startsWith('gadget:')){return craftGadget(f.gadgets,f.stock,id.slice(7));}
  if(id.startsWith('refine:')){
   const rid=id.slice(7), ok=refineMaterial(f.refinery,f.stock,rid,1);
