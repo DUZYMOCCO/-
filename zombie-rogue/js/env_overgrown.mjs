@@ -95,6 +95,7 @@ function normalizeBox(raw) {
     maxY: finite(raw.maxY, finite(raw.h, 0)),
     mat: raw.mat ?? '',
     collide: raw.collide !== false,
+    landmarkId: raw.landmarkId,
   };
 }
 
@@ -513,7 +514,8 @@ export function generateOvergrownCity(map = {}, seed = DEFAULT_SEED) {
     parts: [],
     buildings: [],
   };
-  ctx.buildings = ctx.boxes.filter((b) => b.collide !== false && b.maxY > 0.4);
+  // 手置きの路傍ランドマークは散布の衝突回避にだけ使用し、既存の抽選アンカーを変えない。
+  ctx.buildings = ctx.boxes.filter((b) => !b.landmarkId && b.collide !== false && b.maxY > 0.4);
 
   const clusters = buildMoss(rng, ctx);
   buildFlowers(rng, ctx, clusters);

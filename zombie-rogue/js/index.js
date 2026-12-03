@@ -7,9 +7,9 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=48';
+import {attachScenery} from './scenery.mjs?v=67';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=1';
-import {createField,stepField,act,distance} from './field.mjs?v=62';
+import {createField,stepField,act,distance} from './field.mjs?v=67';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=64';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
@@ -38,13 +38,15 @@ import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=40';
-import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
 import {installActors} from './actor_scene.mjs?v=66';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
-import {attachRoadProps} from './road_props.mjs?v=59';
+import {attachRoadProps} from './road_props.mjs?v=67';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=49';
+import {buildFrontierMap} from './frontier_map.mjs?v=67';
+import {attachAbBusShelter} from './ab_bus_shelter.mjs?v=67';
+import {attachAbRoadOffice} from './ab_road_office.mjs?v=67';
 import {biomeAt} from './world_biomes.mjs?v=1';
 import {createOpenWorldNav} from './open_world_nav.mjs?v=1';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
@@ -153,6 +155,10 @@ function findCampLight(f,pos){
  for(const h of f.houses.items){
   if(h.kind!=='bandit')check(h.x+Math.sin(h.yaw)*1.65,2,h.z+Math.cos(h.yaw)*1.65);
  }
+ // 路傍ランドマーク（北の待合所・南の詰所）の軒下灯。光源は増やさず既存の campLight を共用する。
+ for(const {porchLight} of f.lootBuildings??f.ruins){
+  if(porchLight)check(porchLight.x,porchLight.y,porchLight.z);
+ }
  return nearest;
 }
 function makeThrowableModel(id){
@@ -236,8 +242,13 @@ function createApp(){return Object.assign(Object.create(original),{
    this.charVisuals=createCharVisuals(THREE);
    this.renderProfile=installRenderProfile(THREE,this.game);
    this.surfaces=createEnvironmentSurfaces(THREE);
-   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:this.ruins,useRoadPropsGlb:true});
-   this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:this.ruins});
+   // 路傍ランドマークの意匠バッチはアトラス処理より前に world.meshes へ入れる
+   // （当たり判定は構造箱だけ。ナビ・箱数予算は増やさない）。
+   this.abBusShelter=attachAbBusShelter(THREE,this.game);
+   this.abRoadOffice=attachAbRoadOffice(THREE,this.game);
+   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:[...this.ruins,...(this.game.map.roadsideLandmarks??[])],useRoadPropsGlb:true});
+   // 屋内の暗さも路傍ランドマークまで揃える（面のベイクと同じ集合を渡す）。
+   this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:[...this.ruins,...(this.game.map.roadsideLandmarks??[])]});
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces});
@@ -1277,7 +1288,7 @@ function createApp(){return Object.assign(Object.create(original),{
 
    // 廃墟ビル：入口に近づくと山賊が待ち伏せている（1棟につき1回）
    for(const ruin of f.ruins||[]){
-    if(this.ruinAmbush.has(ruin.id))continue;
+    if(!ruin.ambush?.length||this.ruinAmbush.has(ruin.id))continue;
     const dx=ruin.entrance.x-g.pos.x, dz=ruin.entrance.z-g.pos.z;
     if(dx*dx+dz*dz>18*18)continue;
     this.ruinAmbush.add(ruin.id);
@@ -1346,6 +1357,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(this.lastBiome==null){this.lastBiome=biome.id;}
    else if(biome.id!==this.lastBiome){this.lastBiome=biome.id;g.hud?.banner?.(biome.name,'新エリア到達',{zr:true});}
    stepField(f,g,dt);if(f.reason){this.end();return;}
+   this.abBusShelter?.sync(f);this.abRoadOffice?.sync(f);
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
@@ -1366,6 +1378,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
   this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
+  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();
   for(const mesh of this.knifeFlightMeshes?.values()??[])mesh.removeFromParent();
   for(const model of this.knifeModels?.values()??[]){
    const materials=new Set();

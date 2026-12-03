@@ -3,9 +3,9 @@
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=40';
-import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
+import { generateOvergrownCity } from './env_overgrown.mjs?v=67';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
-import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=49';
+import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=67';
 
 const ROAD_PROP_LIMIT = 76;
 const DRIVE_CLEARANCE = 3.2;

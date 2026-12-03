@@ -592,7 +592,7 @@ function ruinLightCards(T, ruins) {
     const floors = (ruin.floors ?? [0]).slice().sort((a, b) => a - b);
     const floorAt = (y) => { let best = floors[0] ?? 0; for (const f of floors) if (f <= y + 0.01) best = f; return best; };
     for (const o of ruin.openings ?? []) {
-      if (o.y0 > 1.2) continue; // 地上の開口だけ光の筋を落とす
+      if (o.y0 > 1.2 || o.sunShaft === false) continue; // 奥行きが浅い開口には強い光の筋を落とさない
       const cx = (o.ax + o.bx) * .5, cz = (o.az + o.bz) * .5;
       const width = Math.hypot(o.bx - o.ax, o.bz - o.az);
       const height = (o.y0 + o.y1) * .5;

@@ -4,7 +4,7 @@
 // within the strict mobile draw budget (<= 8 Meshes via InstancedMesh batching).
 import {farBoxes} from '../../zombie-tps/js/world.js?v=46';
 import {mergeGeometries} from '../vendor/BufferGeometryUtils.js';
-import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=26';
+import {generateOvergrownCity,stepSpores} from './env_overgrown.mjs?v=67';
 import {
   tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
@@ -513,6 +513,7 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
     // 廃墟4棟の上縁からも繊細な垂れツタを垂らす（新配置に自動追従・追加ドロー 0）
     const ruinList = Array.isArray(map?.ruins) && map.ruins.length ? map.ruins : [];
     for (const r of ruinList) {
+      if (r.height < 4.5) continue; // 低い建物には旧ビル用の垂れツタを掛けない
       const top = Math.max(4.5, (r.height || 7) - 0.35);
       const zFront = r.z + r.d * 0.5 + 0.12;
       const hw = r.w * 0.45;

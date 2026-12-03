@@ -1,6 +1,11 @@
-# 境界街 — 現在地（v2.23.0 / キャッシュ v66）
+# 境界街 — 現在地（v2.24.0 / キャッシュ v67）
 
 ## 現在の仕様
+- **国道2号・南北2大路傍ランドマーク統合＆省消費標準マニュアル（Round 31）**：
+  - Hermes-A（北・東路肩：廃バス待合所「境界北口」`ab_bus_shelter.mjs`）と Codex-B（南・西路肩：廃道路管理詰所「R2」`ab_road_office.mjs`）のいいとこ取り統合を完了。
+  - 両方とも `map.roadsideLandmarks` に分離（既存 `ruins` 4棟・既存プロップ RNG・既存テスト完全不変）、コライダー最小＋意匠の描画専用局所バッチ分離により **640m / 1,200m / 2,000m すべて総箱数 1,360（上限 1,400 に対して余裕 40 箱）** を達成。
+  - 両棟に `porchLight` を設定し `findCampLight` を再利用することで追加光源ゼロのまま夜間ライト OFF でも入口が暖かく視認可能。屋内限定物資（各1箇所・150秒クールダウン・壁越し回収不可）対応、`scenery.mjs` で低い平屋への旧ビル垂れツタも除外。
+  - 今後のランドマーク制作とAI省消費運用の標準書：[LANDMARK_AND_AGENT_GUIDE.md](./LANDMARK_AND_AGENT_GUIDE.md)
 - **ジャーマンスープレックス（ペアクリップ同期暗殺 / Round 30）**：`survivor.glb` に `StealthKill_German`（投げ手）と `StealthVictim_German`（受け手）を追加（計36クリップ・19ジョイント・1.22MB）。`tools/build_survivor.py` から `tools/survivor_german.py` が `muscle-detective/assets/glbs/german_v4.glb` を読み取り専用で取り込み、両者を同一タイムラインで焼く（確認シート `docs/previews/sol30/german_suplex_sheet.png`）。
   - 両クリップ共通 `duration = 40 / 24` 秒、`hitAt = 0.625`、`backOffset = 1.03` m。`stealth_finish.mjs` に `german`（全4近接武器で抽選・`hideWeapon: true`）を登録し、`actor_scene.mjs` / `index.js` でプレイヤーと敵を同一原点・向き・`progress` で同期再生（女山賊など別リグ敵には安全フォールバック）。インパクト時に重めのヒットストップ/揺れ/打撃音を発火し、終了時に敵座標と `deathAnim`（`zrRagdoll`）を後方 `1.03m` の着地点へ固定。
 - **近接ステルスキル専用モーション6種（`build_survivor.py`, `survivor.glb`, `stealth_finish.mjs`, `actor_scene.mjs`, `index.js`）**：

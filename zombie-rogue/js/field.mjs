@@ -20,6 +20,9 @@ import {createMeleeComboState} from './melee_combos.mjs?v=33';
 import {planMapSites} from './world_scale.mjs?v=34';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
+ // 屋内物資は廃墟4棟＋路傍ランドマーク（待合所・詰所）で同じルールを使う。
+ const ruins=Array.isArray(map?.ruins)?map.ruins:[];
+ const roadsideLoot=(map?.roadsideLandmarks??[]).map(b=>({...b,loot:b.loot.map(p=>({...p}))}));
  return {
   sites:sites(map),
   stock:{...createSurvival(),parts:0,fuel:0,smokes:0,knives:0,shurikens:0,kunais:0,gunpowder:0,steel:0,spring:0,explosive:0,food:2,hunger:100},
@@ -36,7 +39,8 @@ export function createField(map,savedGrowth=null){
   chatter:createChatterState(),
   houses:createHousesState(map),
   // 中に入って探索できる廃墟ビルの屋内物資（frontier のみ）
-  ruins:Array.isArray(map?.ruins)?map.ruins:[],
+  ruins,
+  lootBuildings:ruins.concat(roadsideLoot),
   nearbyHouse:null,
   mealSpeedMul:1,
   hungerSpeedMul:1,
@@ -202,12 +206,17 @@ export function stepField(f,g,dt,rng=Math.random){
   }
   s.inside=near;
  }
- // 廃墟ビルの屋内探索ポイント。同じ高さにいるときだけ拾える（下の階からは届かない）
- for(const ruin of f.ruins){
+ // 屋内探索ポイント。同じ高さにいるときだけ拾える（下の階からは届かない）
+ for(const ruin of f.lootBuildings){
   for(const p of ruin.loot){
    if(!p||p.ready>f.time)continue;
    if(Math.abs((g.pos.y||0)-p.y)>1.6)continue;
-   if(distance(p,g.pos)>2.6)continue;
+   if(distance(p,g.pos)>(p.radius??2.6))continue;
+   // 路肩の建物は屋内矩形の内側でしか回収できない（外から壁越しに拾わせない）。
+   if(p.indoorOnly){
+    const {x0,x1,z0,z1}=ruin.interior;
+    if(g.pos.x<x0||g.pos.x>x1||g.pos.z<z0||g.pos.z>z1)continue;
+   }
    p.ready=f.time+150;
    f.stock.parts=(f.stock.parts||0)+2;
    f.stock.scrap=(f.stock.scrap||0)+3;

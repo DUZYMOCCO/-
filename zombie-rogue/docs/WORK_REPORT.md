@@ -1,5 +1,16 @@
 # 作業報告
 
+## 2026-12-03 — 2.24.0 南北2大路傍ランドマークいいとこ取り統合＆省消費マニュアル整備（Round 31 / DeepSeek 4.1）
+- **やったこと**：
+  - A/B比較（Hermes-A「廃バス待合所『境界北口』」vs Codex-B「廃道路管理詰所『R2』」）の結果を踏まえ、次回からクォータ制限・箱数上限に引っかからないための標準マニュアル `docs/LANDMARK_AND_AGENT_GUIDE.md` を作成。
+  - **DeepSeek 4.1（`commandcode` 枠・Codex 枠ゼロ消費）** により両ランドマークを工房本体へいいとこ取り統合：
+    - `js/ab_bus_shelter.mjs`（北・東路肩）＋ `js/ab_road_office.mjs`（南・西路肩・装飾を描画専用局所バッチへ分離）を `map.roadsideLandmarks` へ登録。
+    - 両棟とも `porchLight` で `findCampLight` を再利用し追加光源ゼロで夜間ライト OFF 時の視認性を確保、`scenery.mjs` で低い平屋への旧ビル垂れツタ除外、`field.mjs` で屋内限定回収（壁越し回収不可・150秒クールダウン）を統一。
+    - `sw-assets.js` を `v67` / `2.24.0` へ更新（2モジュール追加・関連 `?v=67` 同期）。
+- **なぜ**：Hermes-A の高密度な造形＆クリーン設計（`roadsideLandmarks`＋局所バッチ＋既存不変）と、Codex-B の夜間玄関灯による探索誘導の強みを両方活かしつつ、総箱数 1,400 上限に余裕を持たせるため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **439 / 439 pass**（既存428件無改変＋待合所8件＋詰所3件）。総箱数は 640m / 1,200m / 2,000m すべて **1,360 / 1,400**（余裕 40 箱）。
+- **つまずいた点・対処**：DeepSeek 4.1 が全ファイル編集・テスト成功後にセルフレビュー思考ループへ入ったため、439/439 pass を確認してタスクを停止し、親側で `?v=67`・`sw-assets.js`・ドキュメント更新・コミットを完了。
+
 ## 2026-12-03 — 2.23.0 ジャーマンスープレックス（ペアクリップ移植＆ランタイム同期統合 / Round 30 / Sol 6.2 × DeepSeek 4.1）
 - **やったこと**：
   - **Sol 6.2（`openai-codex`）**：`tools/survivor_german.py` で `muscle-detective/assets/glbs/german_v4.glb`（読み取り専用）の `Backdrop_A_V4H` / `Backdrop_B_V4H` を共通原点・`+Y` 前方の19ジョイントへリターゲットし、`survivor.glb` に `StealthKill_German`（投げ手）と `StealthVictim_German`（受け手）を追加（計36クリップ・1,217,620 bytes、既存34クリップはバイト一致）。5フェーズ×2視点の確認シート `docs/previews/sol30/german_suplex_sheet.png` を生成・目視確認。

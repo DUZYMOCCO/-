@@ -15,6 +15,8 @@
 
 import { buildAllRuins } from './ruin_buildings.mjs?v=7';
 import { TOWN_RADIUS } from './world_biomes.mjs?v=1';
+import { buildAbBusShelter } from './ab_bus_shelter.mjs?v=67';
+import { buildAbRoadOffice } from './ab_road_office.mjs?v=67';
 
 const FRONTIER_HALF = 320;
 const HIGHWAY_WIDTH = 10;
@@ -609,6 +611,8 @@ function assemble(builder, half) {
     const ruinList = ruins(B);
     radioTower(B);
     outerLandmarks(B);
+    // 手置きの路傍ランドマーク（既存の廃墟4棟とは別枠。当たり判定は構造箱だけ）。
+    const roadsideLandmarks = [buildAbBusShelter(B), buildAbRoadOffice(B)].filter(Boolean);
     groundcover(B);
     groves(B);
     boundary(B);
@@ -631,6 +635,7 @@ function assemble(builder, half) {
         outerSites: scaled.outerSites,
         heroSigns: scaled.heroSigns,
         heroWrecks: scaled.heroWrecks,
+        roadsideLandmarks,
         ruins: ruinList.map((r) => ({
           id: r.id, kind: r.kind, name: r.name, x: r.x, z: r.z, w: r.w, d: r.d, height: r.height,
           entrance: r.entrance, loot: r.loot, ambush: r.ambush,
