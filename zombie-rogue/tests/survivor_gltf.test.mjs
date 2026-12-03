@@ -292,19 +292,70 @@ test('ground reactions hand off the same pose and carry weight through asymmetri
   assert.ok(rise(.54, 'KneeR').y < rise(.54, 'KneeL').y - .22, 'rise passes through a half-kneel');
 });
 
-test('the five reaction clips keep their exact timing within the 28-clip budget', () => {
-  assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 28);
-  assert.equal(clips.size, 28);
+function assertClipTiming(name, duration) {
+  const clip = clips.get(name);
+  assert.ok(clip, name);
+  assert.ok(clip.samplers.length > 0, name);
+  for (const { input } of clip.samplers) {
+    const frames = floats(input, 1);
+    assert.equal(frames[0], 0, name);
+    assert.ok(Math.abs(frames.at(-1) - duration) < 1e-6, `${name} lasts ${frames.at(-1)} seconds`);
+    assert.ok(frames.slice(1).every((t, i) => t > frames[i]), name);
+  }
+}
+
+test('the five reaction clips keep their exact timing', () => {
   const seconds = { HurtLight: .35, HurtHeavy: .55, Knockdown: .75, PainHold: 1.2, Getup: .75 };
-  for (const [name, duration] of Object.entries(seconds)) {
+  for (const [name, duration] of Object.entries(seconds)) assertClipTiming(name, duration);
+});
+
+const STEALTH = {
+  StealthKill_Backstab: [.90, .45],
+  StealthKill_Throat: [.92, .46],
+  StealthKill_Choke: [1.05, .55],
+  StealthKill_Sweep: [.95, .54],
+  StealthKill_Skull: [.95, .48],
+  StealthKill_Iai: [.88, .42],
+};
+
+test('stealth clips fit the 34-clip and 19-joint asset budget and leave sockets untouched', () => {
+  assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
+  assert.equal(gltf.animations.length, 34);
+  assert.equal(clips.size, 34);
+  assert.equal(gltf.skins[0].joints.length, 19);
+  assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
+    Object.keys(STEALTH).sort());
+  const sockets = ['MeleeGrip', 'GunGrip'].map((name) => byName.get(name));
+  for (const [name, [duration]] of Object.entries(STEALTH)) {
+    assertClipTiming(name, duration);
+    assert.ok(clips.get(name).channels.every(({ target }) => !sockets.includes(target.node)), name);
+  }
+});
+
+test('stealth clips have distinct wrist paths and hit silhouettes, ground contact and an Idle handoff', () => {
+  const hitJoints = ['Head', 'HandL', 'MeleeGrip', 'ElbowL', 'ElbowR', 'AnkleL', 'AnkleR'];
+  const shapes = [];
+  for (const [name, [duration, hitPhase]] of Object.entries(STEALTH)) {
     const clip = clips.get(name);
-    assert.ok(clip, name);
-    for (const { input } of clip.samplers) {
-      const frames = floats(input, 1);
-      assert.equal(frames[0], 0, name);
-      assert.ok(Math.abs(frames.at(-1) - duration) < 1e-6, `${name} lasts ${frames.at(-1)} seconds`);
-      assert.ok(frames.slice(1).every((t, i) => t > frames[i]), name);
+    const at = (phase, joint) => jointPosition(clip, phase * duration, joint);
+    for (const joint of [...JOINTS_LOOP, 'MeleeGrip', 'GunGrip']) {
+      const idle = jointPosition(clips.get('Idle'), 0, joint);
+      assert.ok(at(0, joint).distanceTo(idle) < 1e-4, `${name}/${joint} starts outside Idle`);
+      assert.ok(at(1, joint).distanceTo(idle) < 1e-4, `${name}/${joint} ends outside Idle`);
+    }
+    const relative = (phase, joint) => at(phase, joint).sub(at(phase, 'Pelvis'));
+    const trail = Array.from({ length: 13 }, (_, i) => relative(i / 12, 'MeleeGrip'));
+    const hit = hitJoints.map((joint) => relative(hitPhase, joint));
+    for (const other of shapes) {
+      const gap = (a, b) => Math.max(...a.map((point, i) => point.distanceTo(b[i])));
+      assert.ok(gap(trail, other.trail) > .20, `${name}/${other.name}: coincident wrist paths`);
+      assert.ok(gap(hit, other.hit) > .17, `${name}/${other.name}: matching silhouettes at hit`);
+    }
+    shapes.push({ name, trail, hit });
+    for (let i = 0; i <= 96; i++) {
+      const ground = Math.min(...soleHeights(clip, duration * i / 96));
+      assert.ok(ground >= -.015, `${name} at ${i}/96: sole sinks to ${ground.toFixed(4)}m`);
+      assert.ok(ground <= .035, `${name} at ${i}/96: both soles lift (${ground.toFixed(4)}m)`);
     }
   }
 });

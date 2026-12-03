@@ -1,5 +1,16 @@
 # 作業報告
 
+## 2026-12-03 — 2.22.0 近接ステルスキル専用モーション6種（`survivor.glb`）＆武器別ランダム演出統合（Sol 6.2 × DeepSeek 4.1 並列）
+- **やったこと**：
+  - **Sol 6.2（`openai-codex` 枠）による近接ステルスキル専用モーション6種追加（`tools/build_survivor.py`, `assets/models/survivor.glb`, `tests/survivor_gltf.test.mjs`, `docs/previews/sol29/stealth_kill_sheet.png`）**：
+    - `StealthKill_Backstab`（0.90s・背後急所突き）、`StealthKill_Throat`（0.92s・首元一閃）、`StealthKill_Choke`（1.05s・背後絞め落とし）、`StealthKill_Sweep`（0.95s・足払い＆追撃）、`StealthKill_Skull`（0.95s・後頭部強打）、`StealthKill_Iai`（0.88s・居合抜き）の 6 クリップを追加（合計 34 クリップ・1.18MB・既存 28 クリップはバイト単位で完全不変）。
+    - 6 種 × 3 位相 × 2 視点（36 セル）の検品シートを Blender でレンダリング＆目視検品済み。
+  - **DeepSeek 4.1 Flash（`commandcode` 枠）によるランタイム演出統合（`js/stealth_finish.mjs`, `js/actor_scene.mjs`, `js/index.js`, `tests/stealth_finish.test.mjs`）**：
+    - 装備武器（棒・バット・ハンマー・日本刀）に応じた 6 種からの連続被りなしランダム抽選、発動中の専用クリップ優先スクラブ再生、ヒット瞬間（`hitAt`）に合わせた致命ダメージ確定・ヒットストップ・揺れ・技名バナー（`暗殺：居合抜き！` 等）を実装。
+  - `survivor.glb?v=65` / `survivor_visuals.mjs?v=65` / `actor_scene.mjs?v=65` 統一、`sw-assets.js` を `v65` / `2.22.0`（`js/stealth_finish.mjs` 追加）へ更新。
+- **なぜ**：第29弾。ユーザー要望「近接ステルスキルに専用モーションをつけて欲しい。たくさんあると嬉しい」への対応。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **423/423 パス**（新規：`stealth_finish.test.mjs` 5件、`survivor_gltf.test.mjs` +2件）。`docs/previews/sol29/stealth_kill_sheet.png` 目視検品済み。
+
 ## 2026-12-02 — 2.21.0 序盤投擲暗殺武器3種（投げナイフ・手裏剣・クナイ）＆未警戒敵の目標点ベース巡回移動
 - **やったこと**（第27弾：Sol 6.2 / Codex 枠、第28弾：DeepSeek 4.1 Flash / CommandCode 枠、レビュー・統合：親）：
   - **投擲暗殺武器 3 種＆遠距離無音ステルスキル（`js/throwing_knife.mjs`, `js/craft_icons.mjs`, `js/field.mjs`, `js/index.js`, `tests/throwing_knife.test.mjs`）**：

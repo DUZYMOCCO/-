@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=58';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=65';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
@@ -19,7 +19,9 @@ const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
 };
 
-export function playerClip(stance, armed, combo, moveAmount, prevClip = null) {
+export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null) {
+  // 暗殺モーション（ステルスフィニッシュ）は他の何より優先して再生する
+  if (finish?.active && finish.clip) return finish.clip;
   if (stance === 'prone') return 'Prone';
   if (combo?.swinging) return meleeClipName(combo.weaponId, combo.step);
   if (stance === 'crouch') return 'Crouch';
@@ -188,16 +190,18 @@ export function installActors(THREE, game, fallback, options = {}) {
     return true;
   });
 
-  function updatePlayer(dt, { stance = 'stand', armed = false, combo = null, meleeId: nextMelee = 'stick' } = {}) {
+  function updatePlayer(dt, { stance = 'stand', armed = false, combo = null, meleeId: nextMelee = 'stick', finish = null } = {}) {
     if (!player) return;
     playerIndoor = stepIndoor(playerIndoor, game.pos.x, game.pos.y, game.pos.z, dt);
-    const react = combo?.swinging ? null : playerReactionClip(game, dt);
-    const clip = react ? react.clip : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip);
-    if (!react && !combo?.swinging) lastPlayerClip = clip;
+    // 暗殺モーション中は被弾リアクションより優先し、専用クリップを progress でスクラブ再生する
+    const finishing = Boolean(finish?.active && finish.clip);
+    const react = finishing || combo?.swinging ? null : playerReactionClip(game, dt);
+    const clip = finishing ? finish.clip : react ? react.clip : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip, finish);
+    if (!react && !finishing && !combo?.swinging) lastPlayerClip = clip;
     const moving = game.moveAmt > .08;
-    const progress = react ? react.progress : clip.startsWith('Melee_') ? combo.progress
+    const progress = finishing ? finish.progress : react ? react.progress : clip.startsWith('Melee_') ? combo.progress
       : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
-    const moveSpeed = clip === 'Run' ? .82 + game.moveAmt * .38
+    const moveSpeed = finishing ? .92 : clip === 'Run' ? .82 + game.moveAmt * .38
       : clip === 'Walk' ? .68 + game.moveAmt * .62
         : clip === 'GunAimMove' ? .80 + game.moveAmt * .35
           : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
@@ -214,7 +218,9 @@ export function installActors(THREE, game, fallback, options = {}) {
     player.root.position.y = playerVisY - game.p.root.position.y;
     player.update(dt, { clip, progress, speed: moveSpeed, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
 
-    const held = (!armed || combo?.swinging) && game.state === 'play' ? nextMelee : null;
+    // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる
+    const held = finishing ? (melee.meshes[nextMelee] ? nextMelee : null)
+      : (!armed || combo?.swinging) && game.state === 'play' ? nextMelee : null;
     if (held !== meleeId) {
       if (melee.meshes[meleeId]) melee.meshes[meleeId].visible = false;
       if (melee.meshes[held]) melee.meshes[held].visible = true;
@@ -223,7 +229,7 @@ export function installActors(THREE, game, fallback, options = {}) {
     game.mHold.visible = false;
     for (const oldTrail of oldTrails) oldTrail.visible = false;
     trail.update(dt, melee.meshes[held], clip.startsWith('Melee_') ? combo : null);
-    gunRig.visible = Boolean(armed && !combo?.swinging);
+    gunRig.visible = Boolean(armed && !combo?.swinging && !finishing);
     // Keep the animated parts of the gun (magazine, bolt, barrels and muzzle) on the original object.
     gunRig.position.set(0, 0, game.kick * .055);
     gunRig.rotation.copy(game.p.holder.rotation);

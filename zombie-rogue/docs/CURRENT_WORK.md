@@ -1,6 +1,8 @@
-# 境界街 — 現在地（v2.21.0 / キャッシュ v64）
+# 境界街 — 現在地（v2.22.0 / キャッシュ v65）
 
 ## 現在の仕様
+- **近接ステルスキル専用モーション6種（`build_survivor.py`, `survivor.glb`, `stealth_finish.mjs`, `actor_scene.mjs`, `index.js`）**：
+  - Sol 6.2（`openai-codex`）により `StealthKill_Backstab / Throat / Choke / Sweep / Skull / Iai` の 6 クリップを追加（合計 34 クリップ・1.18MB、`docs/previews/sol29/stealth_kill_sheet.png` 目視検品済み）。装備武器に応じて連続被りなしで抽選し、ヒット瞬間にダメージ・ヒットストップ・技名バナーを同期発火。
 - **序盤投擲暗殺武器3種＆目標点ベース巡回（`throwing_knife.mjs`, `stealth.mjs`, `craft_icons.mjs`, `field.mjs`, `index.js`）**：
   - 開始直後からクラフト可能な **手製投げナイフ（18m）・手製手裏剣（15m・超連射＆出血）・手製クナイ（24m・高威力）** を実装（左ドック／`Q` キー投擲、3種3D飛翔、未警戒敵への遠距離無音ステルスキル対応）。
   - 未警戒敵の原作 `smokeT` 蛇行を廃止し、10〜22m 先の目標点へ真っすぐ歩いて一時停止する自然なパトロールへ刷新（背後からの暗殺・遠距離狙撃が決めやすい）。

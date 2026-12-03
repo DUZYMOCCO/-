@@ -1131,6 +1131,100 @@ def stand(t, mode):
     return human_gait(t, mode)
 
 
+# Stealth silhouettes in Blender space (+Y is screen-forward in the game).
+# Each row: phase, root offset, torso pitch/yaw, right/left hand targets,
+# right wrist Euler, and right/left ankle targets. None keeps the Idle ankle.
+STEALTH_KILLS = {
+    'StealthKill_Backstab': (.90, (
+        (.23, (-.055, .075, -.15), (.20, -.44), (.29, -.09, .94), (-.24, .48, 1.19), (.96, .32, -.52), None, (-.16, .31, .105)),
+        (.45, (-.035, .18, -.15), (.32, .20), (.12, .68, 1.27), (-.22, .56, 1.26), (1.24, .03, -.08), None, (-.16, .31, .105)),
+        (.52, (-.04, .18, -.16), (.29, .16), (.14, .64, 1.25), (-.22, .56, 1.24), (1.20, .06, -.12), None, (-.16, .31, .105)),
+        (.72, (-.055, .10, -.14), (.17, -.28), (.32, .04, .98), (-.26, .58, 1.12), (.86, .29, -.48), None, (-.16, .31, .105)),
+    )),
+    'StealthKill_Throat': (.92, (
+        (.25, (-.045, .105, -.13), (.19, -.45), (.38, .17, 1.50), (-.19, .53, 1.33), (.25, -.62, -.52), None, (-.18, .32, .105)),
+        (.37, (-.05, .16, -.13), (.23, .01), (.27, .59, 1.41), (-.21, .54, 1.29), (.59, -.36, .34), None, (-.18, .32, .105)),
+        (.46, (-.075, .18, -.15), (.26, .56), (-.18, .55, 1.39), (-.29, .38, 1.21), (.48, .26, 1.32), None, (-.18, .32, .105)),
+        (.69, (-.08, .11, -.20), (.33, .66), (-.12, .26, 1.06), (-.38, .34, 1.00), (.98, .40, 1.13), None, (-.18, .32, .105)),
+    )),
+    'StealthKill_Choke': (1.05, (
+        (.23, (.01, .12, -.11), (.27, -.10), (.11, .59, 1.39), (-.08, .58, 1.46), (.56, -.37, .33), (.17, -.19, .105), (-.14, .27, .105)),
+        (.38, (.035, .06, -.17), (.10, -.19), (-.04, .40, 1.33), (.005, .35, 1.26), (.58, -.25, .61), (.17, -.19, .105), (-.14, .27, .105)),
+        (.55, (.075, -.11, -.26), (-.26, -.28), (-.08, .24, 1.22), (-.015, .18, 1.15), (.74, -.29, .72), (.17, -.19, .105), (-.14, .27, .105)),
+        (.64, (.075, -.11, -.26), (-.23, -.25), (-.075, .25, 1.21), (-.02, .19, 1.14), (.72, -.27, .70), (.17, -.19, .105), (-.14, .27, .105)),
+        (.81, (.045, -.015, -.19), (.21, -.09), (.25, .43, .99), (-.25, .44, 1.02), (.73, .21, -.23), (.17, -.19, .105), (-.14, .27, .105)),
+    )),
+    'StealthKill_Sweep': (.95, (
+        (.16, (-.13, .06, -.24), (.33, -.38), (.41, .04, 1.00), (-.49, .30, .94), (.90, .37, -.64), (.30, .24, .173), (-.23, .055, .105)),
+        (.29, (-.16, .105, -.29), (.42, .33), (.37, .18, 1.15), (-.52, .25, .93), (.72, .42, -.48), (-.12, .55, .145), (-.23, .055, .105)),
+        (.42, (-.095, .14, -.23), (.08, -.26), (.33, .10, 1.58), (-.43, .40, 1.05), (-.38, .48, -.40), (.20, .34, .105), (-.23, .055, .105)),
+        (.54, (-.03, .235, -.31), (.58, .18), (.17, .68, .73), (-.35, .31, .91), (1.82, .20, .12), (.20, .34, .105), (-.23, .055, .105)),
+        (.73, (-.03, .22, -.31), (.52, .31), (.14, .58, .63), (-.42, .19, .86), (1.88, .17, .22), (.20, .34, .105), (-.23, .055, .105)),
+    )),
+    'StealthKill_Skull': (.95, (
+        (.18, (.05, -.07, -.09), (-.13, -.34), (.42, -.13, 1.46), (.06, .07, 1.50), (-.36, .34, -.56), (.18, -.22, .105), None),
+        (.33, (.07, -.105, -.13), (-.28, -.55), (.34, -.14, 1.78), (.16, -.07, 1.72), (-.76, .51, -.57), (.18, -.22, .105), None),
+        (.48, (-.065, .225, -.20), (.43, .30), (.04, .69, 1.24), (-.13, .59, 1.31), (1.56, .28, .27), (.18, -.22, .105), (-.20, .38, .105)),
+        (.64, (-.09, .22, -.29), (.55, .49), (-.03, .56, .90), (-.18, .47, .98), (1.91, .26, .42), (.18, -.22, .105), (-.20, .38, .105)),
+        (.78, (-.06, .13, -.24), (.31, .23), (.16, .38, .88), (-.24, .32, .94), (1.33, .22, .13), (.18, -.22, .105), (-.20, .38, .105)),
+    )),
+    'StealthKill_Iai': (.88, (
+        (.21, (-.085, .018, -.21), (.23, .42), (-.18, .22, .91), (-.29, .15, .89), (.96, -.64, -1.02), (.20, -.16, .105), None),
+        (.28, (-.09, .026, -.22), (.24, .45), (-.185, .23, .90), (-.29, .16, .88), (.94, -.65, -1.03), (.20, -.16, .105), None),
+        (.35, (-.02, .12, -.24), (.31, .05), (.09, .56, 1.17), (-.27, .13, .87), (.77, -.21, -.38), (.27, .18, .179), None),
+        (.42, (.095, .235, -.24), (.33, -.49), (.58, .57, 1.39), (-.34, .085, .88), (.43, .52, -.78), (.30, .40, .105), None),
+        (.54, (.13, .23, -.26), (.35, -.63), (.70, .36, 1.27), (-.38, .06, .86), (.52, .62, -1.00), (.30, .40, .105), None),
+        (.73, (.13, .225, -.26), (.34, -.61), (.68, .35, 1.24), (-.36, .07, .87), (.54, .58, -.98), (.30, .40, .105), None),
+        (.88, (.04, .10, -.16), (.20, .05), (-.01, .28, .99), (-.27, .18, .94), (.90, -.32, -.64), (.22, .26, .162), None),
+    )),
+}
+
+
+def stealth_pose(rows, t):
+    idle_body, idle_hands, idle_feet = idle_pose()
+    if t <= 0 or t >= 1:
+        return idle_body, idle_hands, idle_feet
+    edge = (idle_body[0], (0, 0), idle_hands['R'][0], idle_hands['L'][0],
+            (1.02, .22, -.32), idle_feet['R'][0], idle_feet['L'][0])
+    keys = [(0, *edge), *rows, (1, *edge)]
+
+    def sample(column):
+        return curve([(key[0], key[column]) for key in keys], t)
+
+    shift = sample(1)
+    pitch, yaw = sample(2)
+    fade = smoothstep(t / .16) * smoothstep((1 - t) / .16)
+    bend = (turn(), turn(-pitch * .27, 0, yaw * .41),
+            turn(-pitch * .42, -yaw * .09, yaw * .30),
+            turn(-pitch * .31, yaw * .10, yaw * .29),
+            turn(pitch * .47, 0, -yaw * .47))
+    body = (shift, *(base.slerp(q, fade) for base, q in zip(idle_body[1:], bend)))
+    hands = {
+        'R': (sample(3), idle_hands['R'][1].slerp(turn(*sample(5)), fade),
+              V(idle_hands['R'][2]).lerp(V((.80, -.68, -.54)), fade)),
+        'L': (sample(4), idle_hands['L'][1].slerp(turn(.44 + pitch * .68, -.42, -.19 - yaw * .44), fade),
+              V(idle_hands['L'][2]).lerp(V((-.81, -.65, -.46)), fade)),
+    }
+    feet = {}
+    # When both feet relocate in a beat, stagger plain steps left then right.
+    for side, sign, column, other in (('R', 1, 6, 7), ('L', -1, 7, 6)):
+        for a, b in zip(keys, keys[1:]):
+            if t <= b[0]:
+                start, end = a[0], b[0]
+                before, after = a[column] or idle_feet[side][0], b[column] or idle_feet[side][0]
+                if a[other] != b[other] and before[2] == after[2] == .105:
+                    middle = (start + end) / 2
+                    start, end = (middle, end) if side == 'R' else (start, middle)
+                u = clamp((t - start) / (end - start))
+                x, y, z = mixv(before, after, smoothstep(u))
+                if before[:2] != after[:2] and before[2] == after[2] == .105:
+                    z += .057 * math.sin(math.pi * u) ** 2
+                rotation = idle_feet[side][1].slerp(turn(0, 0, -sign * .14), fade)
+                feet[side] = ((x, y, z), rotation, idle_feet[side][2])
+                break
+    return body, hands, feet
+
+
 def write_animation(armature, name, seconds, make_pose):
     count = round(seconds * FPS)
     action = bpy.data.actions.new(name)
@@ -1154,14 +1248,15 @@ REACTIONS = (('HurtLight', .35, lambda t: hurt(t, False)), ('HurtHeavy', .55, la
              ('Knockdown', .75, knockdown), ('PainHold', 1.2, pain_hold), ('Getup', .75, getup))
 
 
-def retime_reactions(output):
-    # Blender bakes to whole frames at 24 fps. Give the three non-integer
-    # reaction durations their own time accessors; Crouch shares PainHold's baked grid.
+def retime_animations(output):
+    # Blender bakes to whole frames at 24 fps. Copy time accessors for exact
+    # one-shot durations so clips sharing the original baked grid stay unchanged.
     data = output.read_bytes()
     json_end = 20 + struct.unpack_from('<I', data, 12)[0]
     gltf = json.loads(data[20:json_end])
     binary = bytearray(data[json_end + 8:])
     targets = {name: seconds for name, seconds, _ in REACTIONS}
+    targets.update((name, seconds) for name, (seconds, _) in STEALTH_KILLS.items())
     for clip in gltf['animations']:
         if clip['name'] not in targets:
             continue
@@ -1233,6 +1328,8 @@ def build(source, output):
             write_animation(armature, f'Melee_{weapon}_{step}', .75,
                             lambda t, s=shape, d=side, m=strength, w=weapon:
                             attack(t, s, d, w, m))
+    for name, (seconds, rows) in STEALTH_KILLS.items():
+        write_animation(armature, name, seconds, lambda t, keys=rows: stealth_pose(keys, t))
     for bone in armature.pose.bones:
         bone.matrix_basis = Matrix.Identity(4)
     scene.frame_set(1)
@@ -1241,7 +1338,7 @@ def build(source, output):
                               export_optimize_animation_keep_anim_armature=False,
                               export_vertex_color='ACTIVE', export_all_vertex_colors=False,
                               export_all_influences=False, export_yup=True, export_def_bones=False)
-    retime_reactions(output)
+    retime_animations(output)
     print('Survivor GLB:', output, output.stat().st_size, 'bytes; near Blender vertices', len(survivor.data.vertices),
           'far', len(low.data.vertices))
 

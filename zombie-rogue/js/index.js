@@ -28,7 +28,8 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,tryStealthKill,alertNoise} from './stealth.mjs?v=64';
+import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=64';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=1';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -38,7 +39,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=40';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
-import {installActors} from './actor_scene.mjs?v=62';
+import {installActors} from './actor_scene.mjs?v=65';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRoadProps} from './road_props.mjs?v=59';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
@@ -178,7 +179,7 @@ function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
   this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookMode='bag';this.bookTab='items';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};this.lastBiome=null;
-  this.lightOn=false;this._lastDayPhase='day';
+  this.lightOn=false;this._lastDayPhase='day';this.stealthFinish=createStealthFinishState();
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><h1>${title}</h1><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -495,18 +496,20 @@ function createApp(){return Object.assign(Object.create(original),{
  },
  doStealthKill(){
   if(!this.game||this.game.state!=='play'||this.field.vehicles.mountedId)return;
-  const res=tryStealthKill(this.game.zombies,{x:this.game.pos.x,z:this.game.pos.z,sneaking:this.field.sneaking});
-  if(!res)return;
-  const z=res.target;
-  const dx=z.x-this.game.pos.x, dz=z.z-this.game.pos.z;
-  this.game.hitZombie(z,res.damage,true,{x:dx,y:0.2,z:dz},{x:z.x,y:1.2,z:z.z},{quiet:true,cause:'stealth',knock:1.5});
-  this.field.stealthKills++;
-  this.field.stock.scrap+=res.bonusScrap;
-  this.field.stock.parts=(this.field.stock.parts||0)+res.bonusParts;
-  const label=z.displayName||'敵';
-  this.game.hud.kill?.(`${label}をステルスキル！`,true,{zr:true});
-  this.sfx.thud?.();
-  this.field.message=`${label}をステルスキル！ 鉄+${res.bonusScrap} 部品+${res.bonusParts}`;
+  // 進行中の暗殺モーションは中断・重複させない
+  if(this.stealthFinish?.active)return;
+  const target=findStealthTarget(this.game.zombies,{x:this.game.pos.x,z:this.game.pos.z,sneaking:this.field.sneaking});
+  if(!target)return;
+  const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick');
+  if(!fin)return;
+  // モーション中は対象をその場に留める（ヒット確定までは生きている）
+  target.stagger=Math.max(target.stagger||0,fin.duration+0.2);
+  target.smokeT=Math.max(target.smokeT||0,fin.duration+0.2);
+  // プレイヤーを対象の方向へ向ける（前方向 = (-sin(yaw), -cos(yaw))）
+  const g=this.game;
+  g.yaw=Math.atan2(-(target.x-g.pos.x),-(target.z-g.pos.z));
+  this.sfx.swish?.('katana');
+  this.field.message=`暗殺：${fin.name}`;
   this.refresh();
  },
  syncArsenal(){
@@ -575,6 +578,8 @@ function createApp(){return Object.assign(Object.create(original),{
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
   this._movePrev=null;this._moveDistAcc={normal:0,sneak:0};
   this.lightOn=false;this._lastDayPhase='day';
+  // 暗殺モーションが戦闘をまたいで残らないよう初期化する
+  this.stealthFinish=createStealthFinishState();
   this.syncKnifeFlight();
   this.lastBiome=null;
   this.input.reset();this.game.startGame();
@@ -968,7 +973,27 @@ function createApp(){return Object.assign(Object.create(original),{
   const buff=comboBuffs(f.combo);
   const aTot=armorTotals(f.armor);
 
+  // ── 暗殺モーション（ステルスフィニッシュ）の進行 ────────────
+  // 発動から hitAt までは敵を生かしたまま専用クリップを演じ、ヒット瞬間にだけ致命ダメージを確定させる。
+  const fin=stepStealthFinish(this.stealthFinish,dt);
+  if(fin.strikeNow&&fin.target){
+   const tgt=fin.target;
+   const dir={x:tgt.x-g.pos.x,y:0,z:tgt.z-g.pos.z};
+   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:0.4,quiet:true});
+   g.hitstop=Math.max(g.hitstop||0,0.06);
+   g.shake=Math.max(g.shake||0,0.14);
+   this.sfx.smack?.(f.arsenal.melee||'bat',0.9);
+   g.hud?.banner?.(`暗殺：${fin.name}！`,'STEALTH KILL',{zr:true});
+   f.stealthKills++;
+   // 従来のステルスキル報酬（鉄+2 部品+1）はヒット確定時にまとめて得る
+   f.stock.scrap=(f.stock.scrap||0)+2;
+   f.stock.parts=(f.stock.parts||0)+1;
+   f.message=`暗殺：${fin.name}！`;
+  }
+
   if(g.state==='play'){
+   // 暗殺中は移動・射撃・追撃入力を殺して専用モーションに集中させる（約0.9秒で終わる）
+   if(fin.active){inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;}
    if(mounted){
     inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
    }else{
@@ -1068,7 +1093,7 @@ function createApp(){return Object.assign(Object.create(original),{
     P.root.scale.set(1,1,1);
     const mc=stepMeleeCombo(f.meleeCombo,dt);
     if(this.actors.player){
-     this.actors.updatePlayer(dt,{stance:st,armed,meleeId:f.arsenal.melee,combo:{...mc,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step}});
+     this.actors.updatePlayer(dt,{stance:st,armed,meleeId:f.arsenal.melee,combo:{...mc,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step},finish:fin});
      if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
      if(st==='crouch'&&g.camera.position.y>0.7)g.camera.position.y-=0.42;
     }else{
