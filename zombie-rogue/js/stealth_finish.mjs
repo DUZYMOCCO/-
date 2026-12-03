@@ -9,6 +9,18 @@ export const STEALTH_FINISHES = Object.freeze({
   sweep: { id: 'sweep', clip: 'StealthKill_Sweep', name: '足払い追撃', duration: 0.95, hitAt: 0.54, weapons: ['stick', 'bat', 'hammer', 'katana'] },
   skull: { id: 'skull', clip: 'StealthKill_Skull', name: '後頭部強打', duration: 0.95, hitAt: 0.48, weapons: ['hammer', 'bat', 'stick'] },
   iai: { id: 'iai', clip: 'StealthKill_Iai', name: '居合抜き', duration: 0.88, hitAt: 0.42, weapons: ['katana', 'stick'] },
+  // ペアクリップ：投げ手 StealthKill_German / 受け手 StealthVictim_German（共通 40/24 秒）
+  german: {
+    id: 'german',
+    clip: 'StealthKill_German',
+    victimClip: 'StealthVictim_German',
+    name: 'ジャーマンスープレックス',
+    duration: 40 / 24,
+    hitAt: 0.625,
+    backOffset: 1.03,
+    hideWeapon: true,
+    weapons: ['stick', 'bat', 'hammer', 'katana'],
+  },
 });
 
 export const STEALTH_FINISH_IDS = Object.freeze(Object.keys(STEALTH_FINISHES));
@@ -43,11 +55,17 @@ export function beginStealthFinish(state, target, weaponId = 'stick', rng = Math
 
 /**
  * 進行を 1 フレーム分進める。hitAt をまたいだ瞬間だけ strikeNow が true。
- * @returns {{active:boolean, strikeNow:boolean, done:boolean, clip:string|null, name:string|null, progress:number, target:object|null}}
+ * @returns {{active:boolean, strikeNow:boolean, done:boolean, clip:string|null, name:string|null, progress:number,
+ *   target:object|null, id:string|null, victimClip:string|null, hideWeapon:boolean, backOffset:number}}
  */
 export function stepStealthFinish(state, dt) {
   const def = state?.active;
-  if (!def) return { active: false, strikeNow: false, done: false, clip: null, name: null, progress: 0, target: null };
+  if (!def) {
+    return {
+      active: false, strikeNow: false, done: false, clip: null, name: null, progress: 0, target: null,
+      id: null, victimClip: null, hideWeapon: false, backOffset: 0,
+    };
+  }
   def.elapsed += Math.max(0, Math.min(0.1, dt || 0));
   const duration = Math.max(1e-4, def.duration || 0);
   const progress = Math.min(1, def.elapsed / duration);
@@ -56,5 +74,9 @@ export function stepStealthFinish(state, dt) {
   if (strikeNow) def.struck = true;
   const done = progress >= 1;
   if (done) state.active = null;
-  return { active: !done, strikeNow, done, clip: def.clip, name: def.name, progress, target: def.target };
+  // ペアクリップ技（german 等）は受け手側の同期に id / victimClip / backOffset を渡す
+  return {
+    active: !done, strikeNow, done, clip: def.clip, name: def.name, progress, target: def.target,
+    id: def.id, victimClip: def.victimClip || null, hideWeapon: Boolean(def.hideWeapon), backOffset: def.backOffset || 0,
+  };
 }

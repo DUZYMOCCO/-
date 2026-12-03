@@ -318,15 +318,20 @@ const STEALTH = {
   StealthKill_Iai: [.88, .42],
 };
 
-test('stealth clips fit the 34-clip and 19-joint asset budget and leave sockets untouched', () => {
+const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
+const GERMAN_FRAMES = 40;
+const GERMAN_HIT_FRAME = 25;
+
+test('stealth clips fit the 36-clip and 19-joint asset budget and leave sockets untouched', () => {
   assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 34);
-  assert.equal(clips.size, 34);
+  assert.equal(gltf.animations.length, 36);
+  assert.equal(clips.size, 36);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
-    Object.keys(STEALTH).sort());
+    [...Object.keys(STEALTH), GERMAN[0]].sort());
   const sockets = ['MeleeGrip', 'GunGrip'].map((name) => byName.get(name));
-  for (const [name, [duration]] of Object.entries(STEALTH)) {
+  for (const [name, duration] of [...Object.entries(STEALTH).map(([name, [duration]]) => [name, duration]),
+    ...GERMAN.map((name) => [name, GERMAN_FRAMES / 24])]) {
     assertClipTiming(name, duration);
     assert.ok(clips.get(name).channels.every(({ target }) => !sockets.includes(target.node)), name);
   }
@@ -357,5 +362,100 @@ test('stealth clips have distinct wrist paths and hit silhouettes, ground contac
       assert.ok(ground >= -.015, `${name} at ${i}/96: sole sinks to ${ground.toFixed(4)}m`);
       assert.ok(ground <= .035, `${name} at ${i}/96: both soles lift (${ground.toFixed(4)}m)`);
     }
+  }
+});
+
+function nearMeshFloor() {
+  const skin = gltf.skins[0];
+  const names = skin.joints.map((joint) => gltf.nodes[joint].name);
+  const inverses = floats(skin.inverseBindMatrices, 16);
+  const bind = names.map((_, i) => new Matrix4().fromArray(inverses, i * 16));
+  const mesh = gltf.meshes[gltf.nodes[byName.get('SurvivorNear')].mesh];
+  const { POSITION, JOINTS_0, WEIGHTS_0 } = mesh.primitives[0].attributes;
+  const positions = floats(POSITION, 3);
+  const weights = floats(WEIGHTS_0, 4);
+  const { bufferView, byteOffset = 0, componentType } = gltf.accessors[JOINTS_0];
+  assert.ok(componentType === 5121 || componentType === 5123);
+  const bytes = componentType === 5121 ? 1 : 2;
+  const { byteOffset: viewOffset = 0, byteStride = 4 * bytes } = gltf.bufferViews[bufferView];
+  const joints = weights.map((_, i) => asset.readUIntLE(
+    binStart + viewOffset + byteOffset + Math.floor(i / 4) * byteStride + i % 4 * bytes, bytes,
+  ));
+  return (clip, time) => {
+    const palette = names.map((name, i) => nodeWorldMatrix(clip, time, name).multiply(bind[i]).elements);
+    let floor = Infinity;
+    // Only the vertical row of linear blend skinning is needed for contact.
+    for (let i = 0; i < positions.length / 3; i++) {
+      let y = 0;
+      for (let k = i * 4; k < i * 4 + 4; k++) {
+        const m = palette[joints[k]];
+        y += weights[k] * (m[1] * positions[3 * i] + m[5] * positions[3 * i + 1] + m[9] * positions[3 * i + 2] + m[13]);
+      }
+      floor = Math.min(floor, y);
+    }
+    return floor;
+  };
+}
+
+test('German pair shares a waist clutch, lifts and rotates backward into the impact', () => {
+  const [thrower, victim] = GERMAN.map((name) => clips.get(name));
+  const duration = GERMAN_FRAMES / 24;
+  assert.equal(clipDuration(thrower), clipDuration(victim));
+  const at = (clip, frame, joint) => jointPosition(clip, frame / 24, joint);
+  assert.ok(at(victim, 0, 'Pelvis').z < at(thrower, 0, 'Pelvis').z - .35);
+  for (const clip of [thrower, victim]) {
+    const forward = new Vector3(0, 0, -1).transformDirection(nodeWorldMatrix(clip, 0, 'Chest')
+      .multiply(restMatrix('Chest').clone().invert()));
+    assert.ok(forward.z < -.95, `${clip.name} does not start facing forward`);
+  }
+  for (const joint of ['Head', 'Pelvis']) {
+    const initial = at(victim, 0, joint);
+    const elevated = Array.from({ length: 9 }, (_, i) => at(victim, 13 + i, joint));
+    assert.ok(Math.max(...elevated.map((p) => p.y)) - initial.y > (joint === 'Head' ? .16 : .85), `${joint} lift`);
+    assert.ok(at(victim, GERMAN_HIT_FRAME, joint).z - initial.z > 1.2, `${joint} rearward travel`);
+  }
+  for (let frame = 8; frame <= 22; frame += .5) {
+    const waist = nodeWorldMatrix(victim, frame / 24, 'Pelvis').multiply(restMatrix('Pelvis').clone().invert());
+    const restCenter = jointPosition(EMPTY_CLIP, 0, 'Pelvis');
+    for (const [side, sign] of [['R', 1], ['L', -1]]) {
+      const anchor = restCenter.clone().add(new Vector3(sign * .12, .135, -.060)).applyMatrix4(waist);
+      const gap = at(thrower, frame, `Hand${side}`).distanceTo(anchor);
+      assert.ok(gap < .065, `frame ${frame}/${side}: waist gap ${gap.toFixed(3)} m`);
+    }
+  }
+  assert.ok(at(victim, 20, 'AnkleL').y > at(victim, 20, 'Head').y + .65, 'feet pass overhead at the apex');
+  const landed = at(victim, GERMAN_FRAMES, 'Pelvis');
+  const standing = at(thrower, GERMAN_FRAMES, 'Pelvis');
+  assert.ok(Math.abs(landed.z - standing.z - 1.03) < 1e-4, 'backOffset is 1.03 m');
+  assert.ok(Math.abs(landed.x - standing.x) < 1e-4, 'victim settles on the common centre line');
+  const chest = nodeWorldMatrix(victim, duration, 'Chest').multiply(restMatrix('Chest').clone().invert());
+  assert.ok(new Vector3(0, 0, -1).transformDirection(chest).y > .8, 'victim finishes on their back');
+});
+
+test('German impact and finish touch the ground and the thrower hands off exactly to Idle', () => {
+  const [thrower, victim] = GERMAN.map((name) => clips.get(name));
+  const duration = GERMAN_FRAMES / 24;
+  const floor = nearMeshFloor();
+  for (const clip of [thrower, victim]) {
+    for (let frame = 0; frame <= GERMAN_FRAMES; frame += .5) {
+      const height = floor(clip, frame / 24);
+      assert.ok(height > -.015, `${clip.name} F${frame}: mesh penetrates to ${height.toFixed(3)} m`);
+      if (clip === thrower || [0, GERMAN_HIT_FRAME, GERMAN_FRAMES].includes(frame)) {
+        assert.ok(height < .025, `${clip.name} F${frame}: no ground contact (${height.toFixed(3)} m)`);
+      }
+    }
+  }
+  assert.ok(floor(victim, (GERMAN_HIT_FRAME - 1) / 24) > .12, 'approach precedes contact');
+  assert.ok(floor(victim, (GERMAN_HIT_FRAME + 4) / 24) > .04, 'body rebounds after contact');
+  for (const index of gltf.skins[0].joints) {
+    const { name } = gltf.nodes[index];
+    const target = nodeWorldMatrix(clips.get('Idle'), 0, name).elements;
+    for (const t of [0, duration]) {
+      const actual = nodeWorldMatrix(thrower, t, name).elements;
+      assert.ok(actual.every((value, i) => Math.abs(value - target[i]) < 1e-4), `${name} differs from Idle at ${t}s`);
+    }
+    const end = nodeWorldMatrix(victim, duration, name).elements;
+    const hold = nodeWorldMatrix(victim, 38 / 24, name).elements;
+    assert.ok(end.every((value, i) => Math.abs(value - hold[i]) < 1e-4), `${name} does not hold the last pose`);
   }
 });

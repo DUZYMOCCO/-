@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=40';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=65';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=66';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
 
 const ARMOR_COLORS = {

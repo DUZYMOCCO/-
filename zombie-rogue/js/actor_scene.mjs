@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=65';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=66';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
@@ -218,8 +218,9 @@ export function installActors(THREE, game, fallback, options = {}) {
     player.root.position.y = playerVisY - game.p.root.position.y;
     player.update(dt, { clip, progress, speed: moveSpeed, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
 
-    // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる
-    const held = finishing ? (melee.meshes[nextMelee] ? nextMelee : null)
+    // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる。
+    // ただし hideWeapon 指定の技（ジャーマンスープレックス等）は素手で組み付くため武器を隠す。
+    const held = finishing ? (finish.hideWeapon ? null : (melee.meshes[nextMelee] ? nextMelee : null))
       : (!armed || combo?.swinging) && game.state === 'play' ? nextMelee : null;
     if (held !== meleeId) {
       if (melee.meshes[meleeId]) melee.meshes[meleeId].visible = false;
@@ -246,7 +247,7 @@ export function installActors(THREE, game, fallback, options = {}) {
       && enemy.kind !== 'boss' && enemy.kind !== 'fish';
   }
 
-  function updateEnemies(dt) {
+  function updateEnemies(dt, { finish = null } = {}) {
     if (!library) return;
     const compact = game.size?.[0] <= 1000 && game.size?.[1] <= 850;
     let closest, second;
@@ -327,6 +328,37 @@ export function installActors(THREE, game, fallback, options = {}) {
       actor.setHitFlash(enemy.flashOn);
       // 遠距離LOD（遠景スキン・20m以遠）では持ち物の近接武器を描かない。
       if (record.weaponMesh) record.weaponMesh.visible = !useFarSkin && distance <= 20;
+      // ── ステルスフィニッシュの受け手同期（ペアクリップ技）─────────────
+      // 投げ手と同じ progress で受け手側クリップをスクラブし、二人の組み手を完全に同期させる。
+      const isFinishVictim = Boolean(finish?.active && finish.victimClip && enemy === finish.target);
+      if (isFinishVictim) {
+        if (old.root) {
+          old.root.position.set(game.pos.x, game.pos.y || 0, game.pos.z);
+          old.root.rotation.y = game.yaw;
+        }
+        actor.root.position.y = 0;
+        if (old.inner) {
+          old.inner.rotation.set(0, 0, 0);
+          old.inner.position.y = 0;
+        }
+        if (!record.femaleBandit) {
+          actor.update(dt, { clip: finish.victimClip, progress: finish.progress, moving: false, speed: 1 });
+        } else {
+          // 別リグの女性盗賊は StealthVictim_German を持たないため安全フォールバック
+          const p = finish.progress || 0;
+          const arc = p < 0.625 ? Math.sin((p / 0.625) * Math.PI) * 1.15 : 0;
+          const back = Math.min(1, p / 0.72) * (finish.backOffset || 1.03);
+          if (old.inner) {
+            old.inner.position.set(0, arc, back);
+            old.inner.rotation.x = p < 0.625 ? -(p / 0.625) * Math.PI : -Math.PI * 0.5;
+          }
+          actor.update(dt, { clip: p < 0.625 ? 'HurtHeavy' : 'Knockdown', progress: p, moving: false, speed: 1 });
+        }
+        // ジャーマン終了直後に Knockdown(1.0) の倒れきり姿勢へそのまま移行し、再立ち上がり・二度倒れを防ぐ
+        record.deathT = DEATH_KNOCKDOWN_SEC;
+        record.deathGirlT = 0.75;
+        continue;
+      }
       if (!enemy.alive) {
         // ── 死亡：新スキン自身に Knockdown を演じさせる ──────────────
         // 以前はここで continue してアニメーションを止めていたため、立ち姿のまま
@@ -349,6 +381,8 @@ export function installActors(THREE, game, fallback, options = {}) {
           // death_anim の沈み込み（innerOffsetY）は旧ブロックリグ専用の補正で、
           // そのまま残すと新スキンが地面下へ潜る。新スキン側で倒れるので 0 に戻す。
           if (old.inner.position.y !== 0) old.inner.position.y = 0;
+          // 女山賊フォールバックの投げ演出でずらした前後オフセットも戻す
+          if (old.inner.position.z !== 0) old.inner.position.z = 0;
         }
         actor.update(dt, { clip: 'Knockdown', progress, moving: false, speed: 1 });
         // 女山賊は手続きポーズ（Knockdown 0.75s）。同じく自分の進行率で腰を床へ落とす。

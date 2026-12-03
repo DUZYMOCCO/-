@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-03 — 2.23.0 ジャーマンスープレックス（ペアクリップ移植＆ランタイム同期統合 / Round 30 / Sol 6.2 × DeepSeek 4.1）
+- **やったこと**：
+  - **Sol 6.2（`openai-codex`）**：`tools/survivor_german.py` で `muscle-detective/assets/glbs/german_v4.glb`（読み取り専用）の `Backdrop_A_V4H` / `Backdrop_B_V4H` を共通原点・`+Y` 前方の19ジョイントへリターゲットし、`survivor.glb` に `StealthKill_German`（投げ手）と `StealthVictim_German`（受け手）を追加（計36クリップ・1,217,620 bytes、既存34クリップはバイト一致）。5フェーズ×2視点の確認シート `docs/previews/sol30/german_suplex_sheet.png` を生成・目視確認。
+  - **DeepSeek 4.1（`commandcode`）**：`stealth_finish.mjs` に `german`（`duration = 40/24` 秒、`hitAt = 0.625`、`backOffset = 1.03` m、`hideWeapon = true`、全4近接武器対応）を追加。`actor_scene.mjs` で発動中は武器を隠して素手クラッチとし、敵側をプレイヤーと同原点・同向きで `StealthVictim_German` 同期再生（女山賊は別リグのため安全フォールバック）。`index.js` でインパクト時に重めヒットストップ（0.09s）/揺れ（0.24）/打撃音を発火し、終了時に敵座標と `deathAnim`（`zrRagdoll`）を後方 `1.03m` へ固定。
+- **なぜ**：背後からのステルスキルに迫力あるプロレス投げ技を加え、2体のキャラクターが完全に噛み合って宙を舞い叩きつけられる手触りを実現するため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **428 / 428 pass**（資産テスト 15/15、`stealth_finish.test.mjs` 8/8）。Blender 4.5 の二重ビルド完全一致、元 GLB 不変。
+- **つまずいた点・対処**：DeepSeek 4.1 の最終ステップでスクショ Vision API がタイムアウトして空転していたため、実装・テスト完了と `deathAnim` ラグドール干渉対策を確認した上でタスクを打ち切り、デバッグ用 `window.__zrDebug` を除去してリリース仕上げを行った。
+
 ## 2026-12-03 — 2.22.0 近接ステルスキル専用モーション6種（`survivor.glb`）＆武器別ランダム演出統合（Sol 6.2 × DeepSeek 4.1 並列）
 - **やったこと**：
   - **Sol 6.2（`openai-codex` 枠）による近接ステルスキル専用モーション6種追加（`tools/build_survivor.py`, `assets/models/survivor.glb`, `tests/survivor_gltf.test.mjs`, `docs/previews/sol29/stealth_kill_sheet.png`）**：

@@ -29,7 +29,7 @@ import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=64';
-import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=1';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=66';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -39,7 +39,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=40';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=41';
-import {installActors} from './actor_scene.mjs?v=65';
+import {installActors} from './actor_scene.mjs?v=66';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRoadProps} from './road_props.mjs?v=59';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
@@ -978,17 +978,37 @@ function createApp(){return Object.assign(Object.create(original),{
   const fin=stepStealthFinish(this.stealthFinish,dt);
   if(fin.strikeNow&&fin.target){
    const tgt=fin.target;
+   const isGerman=fin.id==='german';
    const dir={x:tgt.x-g.pos.x,y:0,z:tgt.z-g.pos.z};
-   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:0.4,quiet:true});
-   g.hitstop=Math.max(g.hitstop||0,0.06);
-   g.shake=Math.max(g.shake||0,0.14);
-   this.sfx.smack?.(f.arsenal.melee||'bat',0.9);
+   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:isGerman?0:0.4,quiet:true});
+   g.hitstop=Math.max(g.hitstop||0,isGerman?0.09:0.06);
+   g.shake=Math.max(g.shake||0,isGerman?0.24:0.14);
+   this.sfx.smack?.(isGerman?'hammer':(f.arsenal.melee||'bat'),isGerman?1.0:0.9);
    g.hud?.banner?.(`暗殺：${fin.name}！`,'STEALTH KILL',{zr:true});
    f.stealthKills++;
    // 従来のステルスキル報酬（鉄+2 部品+1）はヒット確定時にまとめて得る
    f.stock.scrap=(f.stock.scrap||0)+2;
    f.stock.parts=(f.stock.parts||0)+1;
    f.message=`暗殺：${fin.name}！`;
+  }
+  // ペアクリップ技は投げ終わりに敵の実座標を投げ手の後方へ着地させる
+  if(fin.done&&fin.target&&fin.backOffset>0){
+   const tgt=fin.target;
+   tgt.x=g.pos.x+Math.sin(g.yaw)*fin.backOffset;
+   tgt.z=g.pos.z+Math.cos(g.yaw)*fin.backOffset;
+   tgt.vx=0;tgt.vz=0;tgt.vy=0;tgt.kvx=0;tgt.kvz=0;
+   if(tgt.model?.root){
+    tgt.model.root.position.set(tgt.x,tgt.y||0,tgt.z);
+    tgt.model.root.rotation.y=g.yaw;
+   }
+   // 死亡ラグドール（zrRagdoll）は毎フレーム deathAnim.pos から座標を書き戻すため、
+   // そのままだと着地点が投げの勢いに流される。ラグドール側の位置・速度も着地点へ固定する。
+   const da=tgt.deathAnim;
+   if(da){
+    da.pos.x=tgt.x;da.pos.z=tgt.z;da.pos.y=0;
+    da.vel.x=0;da.vel.y=0;da.vel.z=0;
+    da.yaw=g.yaw;da.spinY=0;da.tiltVel.x=0;da.tiltVel.z=0;
+   }
   }
 
   if(g.state==='play'){
@@ -1329,7 +1349,7 @@ function createApp(){return Object.assign(Object.create(original),{
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
-  this.actors.updateEnemies(dt);
+  this.actors.updateEnemies(dt,{finish:fin});
   const campPos=dn.night>0?findCampLight(f,g.pos):null;
   this.renderProfile.update({lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
   this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn.todPeriod);g.render();

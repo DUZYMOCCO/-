@@ -14,6 +14,7 @@ const EXPECTED = {
   sweep: ['StealthKill_Sweep', '足払い追撃', 0.95, 0.54, ['stick', 'bat', 'hammer', 'katana']],
   skull: ['StealthKill_Skull', '後頭部強打', 0.95, 0.48, ['hammer', 'bat', 'stick']],
   iai: ['StealthKill_Iai', '居合抜き', 0.88, 0.42, ['katana', 'stick']],
+  german: ['StealthKill_German', 'ジャーマンスープレックス', 40 / 24, 0.625, ['stick', 'bat', 'hammer', 'katana']],
 };
 
 const cycling = (values) => {
@@ -32,7 +33,7 @@ const seeded = (seed = 0x9e3779b9) => {
   };
 };
 
-test('6種の暗殺モーション（ID・クリップ・尺・ヒット位置・武器種）が揃っている', () => {
+test('7種の暗殺モーション（ID・クリップ・尺・ヒット位置・武器種）が揃っている', () => {
   assert.deepEqual([...STEALTH_FINISH_IDS], Object.keys(EXPECTED));
   assert.ok(Object.isFrozen(STEALTH_FINISH_IDS));
   assert.ok(Object.isFrozen(STEALTH_FINISHES));
@@ -66,7 +67,7 @@ test('装備武器に合う技を抽選し、直前と同じ技は続けない�
     // 除外し続けても全候補が出る＝多様性がある
     assert.deepEqual([...seen].sort(), [...allowed].sort(), weapon);
   }
-  // 未知の武器IDは全6種から選ぶ
+  // 未知の武器IDは全7種から選ぶ
   const seen = new Set();
   let last = null;
   const rng = seeded();
@@ -79,7 +80,7 @@ test('装備武器に合う技を抽選し、直前と同じ技は続けない�
   assert.equal(seen.size, STEALTH_FINISH_IDS.length);
   // rng の端でも範囲外へ出ない
   assert.equal(pickStealthFinish('katana', null, () => 0).id, 'backstab');
-  assert.equal(pickStealthFinish('hammer', null, () => 1).id, 'skull');
+  assert.equal(pickStealthFinish('hammer', null, () => 1).id, 'german');
 });
 
 test('開始からヒット確定・完了までが滑らかに進む', () => {
@@ -103,7 +104,10 @@ test('開始からヒット確定・完了までが滑らかに進む', () => {
 
   // 非アクティブ時は無進行
   assert.deepEqual(stepStealthFinish(createStealthFinishState(), 0.5),
-    { active: false, strikeNow: false, done: false, clip: null, name: null, progress: 0, target: null });
+    {
+      active: false, strikeNow: false, done: false, clip: null, name: null, progress: 0, target: null,
+      id: null, victimClip: null, hideWeapon: false, backOffset: 0,
+    });
 
   let strikes = 0, done = false, prev = 0, guard = 0;
   while (guard++ < 200) {
@@ -160,4 +164,80 @@ test('finish.active 中は playerClip が暗殺クリップを最優先で返す
   assert.equal(playerClip('stand', false, { swinging: true, progress: 0.5, weaponId: 'bat', step: 1 }, 0), 'Melee_bat_1');
   assert.equal(playerClip('stand', false, null, 0), 'Idle');
   assert.equal(playerClip('stand', false, null, 0.4, 'Idle', { active: true, clip: '' }), 'Walk');
+});
+
+test('ジャーマンスープレックスは投げ手と受け手のペアクリップとして登録されている', () => {
+  const def = STEALTH_FINISHES.german;
+  assert.equal(def.id, 'german');
+  assert.equal(def.clip, 'StealthKill_German');
+  assert.equal(def.victimClip, 'StealthVictim_German');
+  assert.equal(def.name, 'ジャーマンスープレックス');
+  assert.equal(def.duration, 40 / 24);
+  assert.equal(def.hitAt, 0.625);
+  assert.equal(def.backOffset, 1.03);
+  assert.equal(def.hideWeapon, true);
+  assert.deepEqual(def.weapons, ['stick', 'bat', 'hammer', 'katana']);
+  // 受け手クリップは投げ手クリップの StealthKill_ を StealthVictim_ に置換した名前になる
+  assert.equal(def.victimClip, def.clip.replace('StealthKill_', 'StealthVictim_'));
+  // 4 種の近接武器すべてで抽選対象に入る
+  for (const weapon of ['stick', 'bat', 'hammer', 'katana']) {
+    assert.ok(def.weapons.includes(weapon), weapon);
+    const ids = new Set();
+    const rng = seeded(0x51ed);
+    let last = null;
+    for (let i = 0; i < 400; i++) {
+      const picked = pickStealthFinish(weapon, last, rng);
+      assert.ok(picked.weapons.includes(weapon), `${weapon} → ${picked.id}`);
+      ids.add(picked.id);
+      last = picked.id;
+    }
+    assert.ok(ids.has('german'), `${weapon} で german が抽選されない`);
+  }
+});
+
+test('ジャーマン進行中は id/victimClip/hideWeapon/backOffset を返し、hitAt で strikeNow・終端で done', () => {
+  const state = createStealthFinishState();
+  const target = { x: 0, z: 0, alive: true };
+  // rng を 1 固定にして german を確実に引く
+  const fin = beginStealthFinish(state, target, 'hammer', () => 1);
+  assert.equal(fin.id, 'german');
+
+  const seen = [];
+  let strikeAt = null;
+  let doneRes = null;
+  for (let i = 0; i < 400; i++) {
+    const res = stepStealthFinish(state, 0.02);
+    seen.push(res);
+    assert.equal(res.id, 'german');
+    assert.equal(res.victimClip, 'StealthVictim_German');
+    assert.equal(res.hideWeapon, true);
+    assert.equal(res.backOffset, 1.03);
+    assert.equal(res.clip, 'StealthKill_German');
+    assert.equal(res.target, target);
+    if (res.strikeNow) strikeAt = res.progress;
+    if (res.done) { doneRes = res; break; }
+  }
+  assert.ok(seen.length > 1);
+  assert.ok(strikeAt !== null, 'strikeNow が来ない');
+  assert.ok(strikeAt >= 0.625 - 1e-9, 'strikeNow は hitAt 以降');
+  assert.ok(doneRes, 'done が来ない');
+  assert.equal(doneRes.progress, 1);
+  assert.equal(doneRes.active, false);
+  // 完了後（state.active === null）はペア用フィールドが中立値に戻る
+  const idle = stepStealthFinish(state, 0.02);
+  assert.equal(idle.id, null);
+  assert.equal(idle.victimClip, null);
+  assert.equal(idle.hideWeapon, false);
+  assert.equal(idle.backOffset, 0);
+});
+
+test('ペアクリップを持たない技は victimClip/hideWeapon/backOffset が既定値', () => {
+  const state = createStealthFinishState();
+  const fin = beginStealthFinish(state, { alive: true }, 'katana', () => 0);
+  assert.equal(fin.id, 'backstab');
+  const res = stepStealthFinish(state, 0.02);
+  assert.equal(res.id, 'backstab');
+  assert.equal(res.victimClip, null);
+  assert.equal(res.hideWeapon, false);
+  assert.equal(res.backOffset, 0);
 });

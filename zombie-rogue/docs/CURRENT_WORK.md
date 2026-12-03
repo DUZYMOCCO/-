@@ -1,6 +1,8 @@
-# 境界街 — 現在地（v2.22.0 / キャッシュ v65）
+# 境界街 — 現在地（v2.23.0 / キャッシュ v66）
 
 ## 現在の仕様
+- **ジャーマンスープレックス（ペアクリップ同期暗殺 / Round 30）**：`survivor.glb` に `StealthKill_German`（投げ手）と `StealthVictim_German`（受け手）を追加（計36クリップ・19ジョイント・1.22MB）。`tools/build_survivor.py` から `tools/survivor_german.py` が `muscle-detective/assets/glbs/german_v4.glb` を読み取り専用で取り込み、両者を同一タイムラインで焼く（確認シート `docs/previews/sol30/german_suplex_sheet.png`）。
+  - 両クリップ共通 `duration = 40 / 24` 秒、`hitAt = 0.625`、`backOffset = 1.03` m。`stealth_finish.mjs` に `german`（全4近接武器で抽選・`hideWeapon: true`）を登録し、`actor_scene.mjs` / `index.js` でプレイヤーと敵を同一原点・向き・`progress` で同期再生（女山賊など別リグ敵には安全フォールバック）。インパクト時に重めのヒットストップ/揺れ/打撃音を発火し、終了時に敵座標と `deathAnim`（`zrRagdoll`）を後方 `1.03m` の着地点へ固定。
 - **近接ステルスキル専用モーション6種（`build_survivor.py`, `survivor.glb`, `stealth_finish.mjs`, `actor_scene.mjs`, `index.js`）**：
   - Sol 6.2（`openai-codex`）により `StealthKill_Backstab / Throat / Choke / Sweep / Skull / Iai` の 6 クリップを追加（合計 34 クリップ・1.18MB、`docs/previews/sol29/stealth_kill_sheet.png` 目視検品済み）。装備武器に応じて連続被りなしで抽選し、ヒット瞬間にダメージ・ヒットストップ・技名バナーを同期発火。
 - **序盤投擲暗殺武器3種＆目標点ベース巡回（`throwing_knife.mjs`, `stealth.mjs`, `craft_icons.mjs`, `field.mjs`, `index.js`）**：
@@ -104,6 +106,7 @@
 - 広大フィールドの比較ショットは `docs/previews/sol10/`、計測と再現手順は [第10弾の報告](./SOL_TASKS_10_REPORT.md) を参照。
 - 比較ショットと横持ちタッチ・オフライン確認は [第9弾の報告](./SOL_TASKS_9_REPORT.md) の再現手順を参照。
 - `survivor.glb` の `MeleeGrip`、`GunGrip`、モーション名、UVアトラスの区分はランタイムとの契約。Blenderの再出力後は資産テストとブラウザ画面を両方確認する。
+- ジャーマンの資産単体確認：`node --test zombie-rogue/tests/survivor_gltf.test.mjs`。Blender 4.5 で `tools/preview_german.py` をバックグラウンド実行し、`docs/previews/sol30/german_suplex_sheet.png` の正横・斜め45度を確認する。
 - 優先度高。iPhone 17のSafari／ホーム画面に追加したPWAで、探索・交戦・繰り返し起動を計測する。PCでの横持ちタッチ検証と実機のフレーム時間・発熱は評価を分ける。
 
 ## しょぼいクオリティになった原因（再発防止メモ）

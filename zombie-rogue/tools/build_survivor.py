@@ -1234,6 +1234,10 @@ def write_animation(armature, name, seconds, make_pose):
     # loop origin on a clamped hold instead of the real first pose.
     for i in range(count + 1):
         apply_pose(armature, i, *make_pose(i / count))
+    save_action(armature, name, action)
+
+
+def save_action(armature, name, action):
     for channel in action.layers[0].strips[0].channelbag(action.slots[0]).fcurves:
         for point in channel.keyframe_points:
             point.interpolation = 'LINEAR'
@@ -1290,6 +1294,12 @@ def retime_animations(output):
 
 
 def build(source, output):
+    german = HERE.parent.parent / 'muscle-detective' / 'assets' / 'glbs' / 'german_v4.glb'
+    if not german.is_file():
+        raise SystemExit(f'Survivor build: required German animation source not found: {german}')
+    sys.path.insert(0, str(HERE))
+    from survivor_german import add_german
+
     bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False)
     material, surface = texture_and_face()
     for obj in list(bpy.context.scene.objects):
@@ -1330,6 +1340,7 @@ def build(source, output):
                             attack(t, s, d, w, m))
     for name, (seconds, rows) in STEALTH_KILLS.items():
         write_animation(armature, name, seconds, lambda t, keys=rows: stealth_pose(keys, t))
+    add_german(german, armature, survivor, HEADS, solve_limb, save_action)
     for bone in armature.pose.bones:
         bone.matrix_basis = Matrix.Identity(4)
     scene.frame_set(1)
