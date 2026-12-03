@@ -7,9 +7,9 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=67';
+import {attachScenery} from './scenery.mjs?v=68';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=1';
-import {createField,stepField,act,distance} from './field.mjs?v=67';
+import {createField,stepField,act,distance} from './field.mjs?v=68';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=64';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
@@ -41,6 +41,7 @@ import {installRenderProfile} from './render_profile.mjs?v=40';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
 import {installActors} from './actor_scene.mjs?v=66';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
+import {attachRuinFacades} from './ruin_facade.mjs?v=68';
 import {attachRoadProps} from './road_props.mjs?v=67';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
@@ -156,8 +157,8 @@ function findCampLight(f,pos){
   if(h.kind!=='bandit')check(h.x+Math.sin(h.yaw)*1.65,2,h.z+Math.cos(h.yaw)*1.65);
  }
  // 路傍ランドマーク（北の待合所・南の詰所）の軒下灯。光源は増やさず既存の campLight を共用する。
- for(const {porchLight} of f.lootBuildings??f.ruins){
-  if(porchLight)check(porchLight.x,porchLight.y,porchLight.z);
+ for(const b of f.roadsideLandmarks??f.lootBuildings??f.ruins){
+  if(b.porchLight)check(b.porchLight.x,b.porchLight.y,b.porchLight.z);
  }
  return nearest;
 }
@@ -246,14 +247,17 @@ function createApp(){return Object.assign(Object.create(original),{
    // （当たり判定は構造箱だけ。ナビ・箱数予算は増やさない）。
    this.abBusShelter=attachAbBusShelter(THREE,this.game);
    this.abRoadOffice=attachAbRoadOffice(THREE,this.game);
-   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:[...this.ruins,...(this.game.map.roadsideLandmarks??[])],useRoadPropsGlb:true});
-   // 屋内の暗さも路傍ランドマークまで揃える（面のベイクと同じ集合を渡す）。
-   this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:[...this.ruins,...(this.game.map.roadsideLandmarks??[])]});
+   this.ruinFacades=attachRuinFacades(THREE,this.game);
+   const hasFacade=r=>this.ruinFacades.includes(r.id);
+   // 描画用データだけ停電させる。旧蛍光灯の光だまり・照り返しも残さない。
+   const lightingRuins=[...this.ruins.map(r=>hasFacade(r)?{...r,lamps:[],openings:r.openings.map(o=>({...o,sunShaft:false}))}:r),...(this.game.map.roadsideLandmarks??[])];
+   this.surfaces.applyWorld(this.game.world,this.game.map,{ruins:lightingRuins,useRoadPropsGlb:true});
+   this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:lightingRuins});
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
-   this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces});
+   this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces,hasRuinFacade:hasFacade});
    this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
-   this.interiorProps=attachInteriorProps(this.game.scene,THREE,this.ruins);
+   this.interiorProps=attachInteriorProps(this.game.scene,THREE,this.ruins.filter(r=>!hasFacade(r)));
    this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
@@ -1378,7 +1382,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
   this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
-  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();
+  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();this.ruinFacades?.dispose();
   for(const mesh of this.knifeFlightMeshes?.values()??[])mesh.removeFromParent();
   for(const model of this.knifeModels?.values()??[]){
    const materials=new Set();

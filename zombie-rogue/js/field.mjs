@@ -40,6 +40,7 @@ export function createField(map,savedGrowth=null){
   houses:createHousesState(map),
   // 中に入って探索できる廃墟ビルの屋内物資（frontier のみ）
   ruins,
+  roadsideLandmarks:roadsideLoot,
   lootBuildings:ruins.concat(roadsideLoot),
   nearbyHouse:null,
   mealSpeedMul:1,

@@ -367,7 +367,7 @@ const DEFAULT_FRONTIER_LAKES = [
   { id: 'south_lake', x: 125, z: 195, rx: 38, rz: 28 },
 ];
 
-export function attachScenery(scene,T,{map,surfaces}={}) {
+export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   const root=new T.Group(),random=sequence(0x3cd64),floraRng=makeRng(0x6f10a3),half=map?.half??44;
   root.name='Boundary City scenery'; const sky=cyclorama(T,random);root.add(sky);
   const batches=new Map(),geos={
@@ -517,8 +517,10 @@ export function attachScenery(scene,T,{map,surfaces}={}) {
       const top = Math.max(4.5, (r.height || 7) - 0.35);
       const zFront = r.z + r.d * 0.5 + 0.12;
       const hw = r.w * 0.45;
-      emit(vineCurtain(floraRng, { x0: r.x - hw, z0: zFront, x1: r.x - 1.8, z1: zFront, nx: 0, nz: 1, top, maxLen: 2.6, density: 1.3 }));
-      emit(vineCurtain(floraRng, { x0: r.x + 1.8, z0: zFront, x1: r.x + hw, z1: zFront, nx: 0, nz: 1, top, maxLen: 2.6, density: 1.3 }));
+      // 手作りファサードの看板に旧ツタを重ねない。周囲の景観の乱数列はそのまま。
+      const left=vineCurtain(floraRng, { x0: r.x - hw, z0: zFront, x1: r.x - 1.8, z1: zFront, nx: 0, nz: 1, top, maxLen: 2.6, density: 1.3 });
+      const right=vineCurtain(floraRng, { x0: r.x + 1.8, z0: zFront, x1: r.x + hw, z1: zFront, nx: 0, nz: 1, top, maxLen: 2.6, density: 1.3 });
+      if(!hasRuinFacade?.(r)) { emit(left); emit(right); }
     }
     // 2つの芝生丘の頂上縁・斜面に草束と小低木を添える
     for (const h of frontierHills) {
