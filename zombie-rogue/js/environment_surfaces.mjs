@@ -1,7 +1,7 @@
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=26';
-import { applyHeightFog } from './render_profile.mjs?v=40';
+import { applyHeightFog } from './render_profile.mjs?v=41';
 import { ATLAS_SIZE, TILE_BORDER, TILE_CONTENT, TILE_PIXELS, SURFACE_TILE as Tile, buildSurfaceAtlas } from './surface_atlas.mjs?v=36';
 import { bakeInteriorAttributes, ruinLampSources } from './interior_light.mjs?v=1';
 

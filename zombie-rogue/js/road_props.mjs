@@ -2,7 +2,8 @@
 // 描画は最大 7 InstancedMesh（＋接地影 1 InstancedMesh）。共有マテリアル 1 個＋applyHeightFog。
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=40';
+import { applyHeightFog } from './render_profile.mjs?v=41';
+import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=1';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=67';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
 import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=67';
@@ -99,6 +100,7 @@ export function planRoadProps(map = {}, opt = {}) {
   const houses = opt.houses ?? map?.houses ?? map?.villageHouses ?? null;
   const reserved = buildReservedRects({ ruins, houses, includeDefaultRuins: wide, margin: 1.2 });
   const highways = map.highways ?? [];
+  const isWaterway = waterwayExclusion(map.pond,map.lakes,frontierRiver(map));
 
   const out = [];
   const put = (kind, x, z, yaw) => {
@@ -114,7 +116,7 @@ export function planRoadProps(map = {}, opt = {}) {
     if (Math.hypot(x - start.x, z - start.z) < 8.5) return false;
     if (isInReservedRect(x, z, reserved)) return false;
     if (nearAnyEntrance(x, z, ruins, 5.5)) return false;
-    if (overlapsAnyBox(x, z, clearance, boxes)) return false;
+    if (overlapsAnyBox(x, z, clearance, boxes) || isWaterway(x,z,clearance)) return false;
     if (nearAnyPlaced(x, z, minPeerDist, out)) return false;
     return true;
   };

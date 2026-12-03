@@ -9,3 +9,5 @@ _*.txt
 _*.py
 /iron-squad/docs/previews/hero-server.log
 /iron-squad/docs/previews/hero-server-error.log
+.dsh-acl-reports/
+push.log

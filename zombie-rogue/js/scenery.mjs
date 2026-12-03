@@ -9,7 +9,8 @@ import {
   tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
 } from './scenery_flora.mjs?v=31';
-import {applyHeightFog,DAY_SUN} from './render_profile.mjs?v=40';
+import {applyHeightFog} from './render_profile.mjs?v=41';
+import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=1';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 
 const TAU = Math.PI * 2;
@@ -178,94 +179,6 @@ function makePuddleGeo(T) {
   return g;
 }
 
-// Painted golden-hour sky cyclorama with 3 smooth ridged mountain ranges and warm sun halo.
-function cyclorama(T, random) {
-  const pos=[], rgb=[], c=new T.Color(), c2=new T.Color();
-  function vertex(a,h,col) { pos.push(Math.sin(a),h,-Math.cos(a)); c.set(col); rgb.push(c.r,c.g,c.b); }
-  function vertexRGB(a,h,r,g,b) { pos.push(Math.sin(a),h,-Math.cos(a)); rgb.push(r,g,b); }
-  function face(p,q,r,col) { for (const [a,h] of [p,q,r]) vertex(a,h,col); }
-  const rings=[[-4,0xdfb596],[0,0xf6c89e],[.13,0xfce0b8],[.30,0xe8ceb8],[.56,0x96b3d4],[1.08,0x5a89b8],[3,0x376d9e],[100,0x274e78]];
-  for(let i=0;i<72;i++) for(let j=1;j<rings.length;j++) {
-    const a=i*TAU/72,b=(i+1)*TAU/72,[h,k]=rings[j-1],[u,v]=rings[j];
-    for(const [x,y,col] of [[a,h,k],[b,h,k],[a,u,v],[a,u,v],[b,h,k],[b,u,v]]) vertex(x,y,col);
-  }
-  // Soft layered golden-hour clouds.
-  for(let i=0;i<64;i++) {
-    const a=random()*TAU,h=.16+random()**1.35*.72,w=.10+random()*.46,d=.007+random()*.022;
-    face([a,h],[a+w*.36,h+d],[a+w,h+d*.16],0xe3cad2);
-    face([a+w*.12,h-.002],[a+w*.56,h+d*.28],[a+w,h+d*.16],0xfde3c8);
-  }
-  // 3 smooth multi-octave ridged mountain ranges (far alpine -> mid forested ridge -> near rolling hills).
-  const sunA = Math.atan2(DAY_SUN[0], -DAY_SUN[2]);
-  const ridgeHeight = (a, layer, base, amp) => {
-    const n1 = 1 - Math.abs(Math.sin(1.5 * a + layer * 1.7 + 0.4));
-    const n2 = 1 - Math.abs(Math.sin(3.5 * a - layer * 2.3 + 1.1));
-    const n3 = 0.5 + 0.5 * Math.sin(7.0 * a + layer * 3.1);
-    const n4 = 0.5 + 0.5 * Math.cos(13.0 * a - layer * 1.9);
-    const n5 = 0.5 + 0.5 * Math.sin(23.0 * a + layer * 4.3);
-    const shape = (n1 * n1 * 0.46 + n2 * n2 * 0.28 + n3 * 0.14 + n4 * 0.08 + n5 * 0.04);
-    return base + amp * shape;
-  };
-  const mountainLayers = [
-    // [layer, segs, base, amp, ridgeLit, ridgeShade, midCol, footMist]
-    [0, 220, .095, .215, 0xd8c6cf, 0x8e9bb2, 0x9aa4b6, 0xddc6ba],
-    [1, 200, .048, .135, 0x8ea6a6, 0x5c7785, 0x738e93, 0xbdb9ad],
-    [2, 180, .016, .068, 0x6f916c, 0x486b5c, 0x5b7f64, 0x9aa88c],
-  ];
-  for (const [layer, n, base, amp, litHex, shadeHex, midHex, footHex] of mountainLayers) {
-    const hs = Array.from({ length: n }, (_, i) => ridgeHeight(i * TAU / n, layer, base, amp));
-    const cLit = new T.Color(litHex), cShade = new T.Color(shadeHex), cMid = new T.Color(midHex), cFoot = new T.Color(footHex);
-    const bandFrac = [0.0, 0.36, 0.72, 1.0];
-    const colAt = (i, frac) => {
-      const prev = hs[(i - 1 + n) % n], next = hs[(i + 1) % n];
-      const slope = (next - prev) * n * 0.08;
-      const a = i * TAU / n;
-      const sunSide = Math.max(0, Math.min(1, 0.5 + slope * Math.cos(a - sunA) * 0.55 + Math.cos(a - sunA) * 0.22));
-      c.copy(cShade).lerp(cLit, sunSide);
-      if (frac < 0.45) {
-        c2.copy(cFoot).lerp(cMid, frac / 0.45);
-        c.lerp(c2, 1 - frac * 1.4);
-      } else {
-        c2.copy(cMid).lerp(c, (frac - 0.45) / 0.55);
-        c.copy(c2);
-      }
-      return [c.r, c.g, c.b];
-    };
-    const footY = -0.14;
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const a = i * TAU / n, b = (i + 1) * TAU / n;
-      for (let k = 0; k < bandFrac.length - 1; k++) {
-        const f0 = bandFrac[k], f1 = bandFrac[k + 1];
-        const y00 = footY + (hs[i] - footY) * f0, y01 = footY + (hs[i] - footY) * f1;
-        const y10 = footY + (hs[j] - footY) * f0, y11 = footY + (hs[j] - footY) * f1;
-        const c00 = colAt(i, f0), c01 = colAt(i, f1), c10 = colAt(j, f0), c11 = colAt(j, f1);
-        vertexRGB(a, y00, ...c00); vertexRGB(b, y10, ...c10); vertexRGB(a, y01, ...c01);
-        vertexRGB(a, y01, ...c01); vertexRGB(b, y10, ...c10); vertexRGB(b, y11, ...c11);
-      }
-    }
-  }
-  const geo=new T.BufferGeometry(); geo.setAttribute('position',new T.Float32BufferAttribute(pos,3)); geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  const mat=new T.ShaderMaterial({vertexColors:true,side:T.DoubleSide,depthWrite:false,depthTest:false,
-    uniforms:{uDay:{value:1},uSunset:{value:0},uTwilight:{value:new T.Color(0xd98758)},uSun:{value:new T.Vector3(...DAY_SUN).normalize()}},
-    vertexShader:`varying vec3 tint; varying vec3 dir; void main(){ tint=color; dir=normalize(position); vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`,
-    fragmentShader:`
-      varying vec3 tint; varying vec3 dir;
-      uniform float uDay, uSunset;
-      uniform vec3 uTwilight, uSun;
-      void main(){
-        float s=max(0.0,dot(normalize(dir),uSun));
-        vec3 halo=vec3(1.0,0.88,0.62)*(pow(s,12.0)*0.27+pow(s,70.0)*0.37+pow(s,1200.0)*0.68);
-        vec3 dayCol=min(vec3(1.0),tint+halo);
-        vec3 nightCol=tint*vec3(.016,.03,.068);
-        float glow=dot(dayCol,vec3(.2126,.7152,.0722));
-        vec3 twilight=uTwilight*(.20+.80*glow);
-        gl_FragColor=vec4(mix(mix(nightCol,dayCol,uDay),twilight,uSunset),1.);
-        #include <colorspace_fragment>
-      }`});
-  const mesh=new T.Mesh(geo,mat); mesh.frustumCulled=false; mesh.renderOrder=-1000; mesh.name='Painted mountain pass'; return mesh;
-}
-
 // 丘の地面色（中央の2丘は翻案した芝、外周はバイオームの土色へ寄せる）
 function hillPalette(hill) {
   switch (hill.biome) {
@@ -369,7 +282,14 @@ const DEFAULT_FRONTIER_LAKES = [
 
 export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   const root=new T.Group(),random=sequence(0x3cd64),floraRng=makeRng(0x6f10a3),half=map?.half??44;
-  root.name='Boundary City scenery'; const sky=cyclorama(T,random);root.add(sky);
+  root.name='Boundary City scenery';
+  // Keep the existing decoration seed after replacing the original baked cloud cards.
+  for (let i=0;i<64*4;i++) random();
+  const frontierPond = half > 60 ? (map?.pond ?? DEFAULT_FRONTIER_POND) : null;
+  const frontierLakes = half > 60 ? (map?.lakes ?? DEFAULT_FRONTIER_LAKES) : [];
+  const river = frontierRiver(map);
+  const isWaterway = waterwayExclusion(frontierPond,frontierLakes,river);
+  const skyWater = createSkyWater(T,root,{pond:frontierPond,lakes:frontierLakes,river});
   const batches=new Map(),geos={
     box:new T.BoxGeometry(1,1,1),
     tank:new T.CylinderGeometry(.5,.5,1,12),
@@ -377,7 +297,9 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     leaf:makeFoliageClusterGeo(T),
     tuft:makeTuftGeo(T),
     frond:makeFrondGeo(T),
+    ...(frontierPond && { stone: makeBankStoneGeometry(T), reed: makeBankReedGeometry(T) }),
   };
+  const bankPaint = geos.stone ? applyHeightFog(new T.MeshStandardMaterial({vertexColors:true,roughness:.93,flatShading:true,side:T.DoubleSide})) : null;
   const paint = new T.MeshStandardMaterial({flatShading:true,roughness:.92,envMapIntensity:.58,side:T.DoubleSide});
   applyHeightFog(paint);
   const foliageTex = makeFoliageTexture(T);
@@ -495,12 +417,17 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     emitFlora(crack(floraRng,cx,cz,floraRng()*TAU));
   }
   const frontierHills = half > 60 ? (map?.hills ?? DEFAULT_FRONTIER_HILLS) : [];
-  const frontierPond = half > 60 ? (map?.pond ?? DEFAULT_FRONTIER_POND) : null;
   if (half > 60) {
-    // 池のエリアには野草を散布しないよう予約矩形へ追加
-    const meadowReserved = frontierPond
-      ? [...reserved, { minX: frontierPond.x - frontierPond.rx - 1, maxX: frontierPond.x + frontierPond.rx + 1, minZ: frontierPond.z - frontierPond.rz - 1, maxZ: frontierPond.z + frontierPond.rz + 1 }]
-      : reserved;
+    // Keep unrelated meadow clumps out of the actual water corridor.
+    const meadowReserved = [...reserved];
+    for (const w of (frontierPond ? [frontierPond,...frontierLakes] : frontierLakes)) {
+      meadowReserved.push({ minX:w.x-w.rx-1,maxX:w.x+w.rx+1,minZ:w.z-w.rz-1,maxZ:w.z+w.rz+1 });
+    }
+    if (river) for (let i=0;i<river.sections.length-1;i+=4) {
+      const edges = river.sections.slice(i,i+5).flatMap(s=>[s.left,s.right]);
+      const xs = edges.map(p=>p[0]), zs=edges.map(p=>p[1]);
+      meadowReserved.push({minX:Math.min(...xs)-.5,maxX:Math.max(...xs)+.5,minZ:Math.min(...zs)-.5,maxZ:Math.max(...zs)+.5});
+    }
     // 散布「範囲」は half に連動する（scatterFrontierMeadows が half-10 の箱へ散らす）が、
     // インスタンス総数は据え置き＝広い世界ほど草は自然にまばらになる（予算を増やさない）。
     emit(scatterFrontierMeadows(floraRng, half, meadowReserved, 160));
@@ -541,9 +468,10 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
         const sx = px + Math.cos(a) * (rx + 0.55 + (i % 3) * 0.25);
         const sz = pz + Math.sin(a) * (rz + 0.55 + ((i + 1) % 3) * 0.25);
         if (Math.abs(sx - px) < 2.2 && sz < pz) continue; // 桟橋の入口を空ける
-        part('box', sx, 0.14, sz, 0.75 + (i % 3) * 0.3, 0.30 + (i % 2) * 0.14, 0.65 + ((i + 1) % 3) * 0.25, i % 2 ? 0x7b7d75 : 0x8d887a, 0.05 * Math.sin(i), a, 0);
+        if (river && Math.abs(Math.atan2(Math.sin(a+.12),Math.cos(a+.12))) < .46) continue;
+        part('stone', sx, 0.10, sz, 0.45 + (i % 3) * 0.18, 0.28 + (i % 2) * 0.17, 0.42 + ((i + 1) % 3) * 0.16, i % 2 ? 0xc4c7c0 : 0xffffff, 0.15 * Math.sin(i), a, 0);
         if (i % 2 === 0) {
-          part('tuft', sx * 0.96 + px * 0.04, 0.02, sz * 0.96 + pz * 0.04, 0.48, 0.95 + (i % 3) * 0.22, 0.48, 0x5d8247, 0, a + 0.5, 0);
+          part('reed', sx + Math.cos(a)*.25, .008, sz + Math.sin(a)*.31, .78, .69+(i%3)*.18, .77, 0xe6e5ce, .09*Math.sin(i), a+.5);
         }
       }
       // 水面に浮かぶ睡蓮の葉
@@ -595,9 +523,40 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
 
   // Final InstancedMesh bake (at most 6 instanced meshes + 1 sky = 7 meshes total <= 8 budget).
+  for (const lake of frontierLakes) {
+    for (let i=0;i<38;i++) {
+      const a = i*TAU/38;
+      if (river?.sink?.w === lake && Math.abs(a-(TAU+river.sink.angle)) < .17) continue;
+      const x = lake.x+Math.cos(a)*(lake.rx+.23), z = lake.z+Math.sin(a)*(lake.rz+.23);
+      if (i%3 !== 1) part('stone',x,.13,z,.52+i%4*.23,.29+i%3*.09,.48+i%5*.12,0xd5dac9,.15*Math.sin(i),a);
+      if (i%3 !== 0) part('reed',x,.012,z,.86,.81+i%4*.18,.83,0xdce6ca,0,a+.5);
+    }
+  }
+  if (river) {
+    const occupied = (map.boxes??[]).filter(b=>b.maxX>43&&b.minX<152&&b.maxZ>46&&b.minZ<183);
+    const occupiedAt = (x,z,r) => occupied.some(b=>x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ);
+    riverBankDetails(river,({kind,x,z,size,yaw,moss})=>{
+      if(kind==='rock') {
+        const tint = moss>.7 ? 0xd7e7ae : moss>.32 ? 0xe7e7e5 : 0xaaafb2;
+        part('stone',x,size*.14-.008,z,size*.79,size*(.31+moss*.29),size*.60,tint,.27*Math.sin(yaw*2),yaw,.19*Math.cos(yaw));
+      } else {
+        part('reed',x,.005,z,size*.89,size*.76,size*.90,moss>.55?0xf2f3d4:0xdbcfaa,.11*Math.cos(yaw),yaw);
+        if(moss>.45) part('tuft',x+.25*Math.sin(yaw),.006,z-.28*Math.cos(yaw),size*.92,size*.44,size*.75,0x63784b,0,yaw);
+      }
+    },occupiedAt);
+    const bankRng=makeRng(0x9aad2);
+    for (let i=3;i<river.sections.length-4;i+=5) {
+      const s=river.sections[i], side=i%3===0?-1:1;
+      const [bx,bz]=side<0?s.left:s.right;
+      const offset=1+bankRng()*3.2, x=bx-side*s.flow[1]*offset, z=bz+side*s.flow[0]*offset;
+      if (!isWaterway(x,z,.82)&&!occupiedAt(x,z,2)) emit(shrub(bankRng,x,0,z,.46+bankRng()*.53));
+    }
+  }
   for(const [key,items] of batches){
-    const matForKey = key === 'leaf' ? leafPaint : (key === 'peak' || key === 'tuft') ? smoothPaint : paint;
+    const matForKey = (key === 'stone' || key === 'reed') ? bankPaint : key === 'leaf' ? leafPaint : (key === 'peak' || key === 'tuft') ? smoothPaint : paint;
     const batch=new T.InstancedMesh(geos[key],matForKey,items.length);
+    if (key === 'stone') batch.name='Boundary River shore stones';
+    if (key === 'reed') batch.name='Boundary River shore reeds';
     items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);
   }
 
@@ -618,29 +577,16 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   const wetGeo=makePuddleGeo(T);
   const wetMat=new T.MeshStandardMaterial({color:0x53727c,roughness:.24,metalness:.38,envMapIntensity:1.09});
   applyHeightFog(wetMat);
-  const puddles=overgrown.parts.filter(p=>p.layer==='puddles');
-  // 池＋外周の大湖を 1 つの反射水面 InstancedMesh へ統合（追加ドロー 0）
-  const frontierLakes = half > 60 ? (map?.lakes ?? DEFAULT_FRONTIER_LAKES) : [];
-  const waters = frontierPond ? [frontierPond, ...frontierLakes] : frontierLakes;
-  const pondExtra = waters.length;
-  if(puddles.length + pondExtra){
-    const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length + pondExtra);
+  const puddles=overgrown.parts.filter(p=>p.layer==='puddles'&&!isWaterway(p.x,p.z,Math.max(p.w,p.d)*.5));
+  if(puddles.length){
+    const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length);
     puddles.forEach((p,i)=>{
       const pavement=(map?.boxes??[]).find(b=>b.maxY<.15&&p.x>b.minX&&p.x<b.maxX&&p.z>b.minZ&&p.z<b.maxZ);
       tmp.position.set(p.x,(pavement?.maxY??0)+.005,p.z);
       tmp.scale.set(p.w,1,p.d);tmp.rotation.set(0,p.ry,0);tmp.updateMatrix();
       wet.setMatrixAt(i,tmp.matrix);wet.setColorAt(i,color.set(p.color));
     });
-    waters.forEach((w, i) => {
-      tmp.position.set(w.x, 0.042, w.z);
-      tmp.scale.set(w.rx * 2.05, 1, w.rz * 2.05);
-      // 外周の大きな湖はわずかに回し、単調な楕円の繰り返しを避ける
-      tmp.rotation.set(0, i === 0 ? 0.15 : 0.15 + i * 0.9, 0);
-      tmp.updateMatrix();
-      wet.setMatrixAt(puddles.length + i, tmp.matrix);
-      wet.setColorAt(puddles.length + i, color.set(i === 0 ? 0x4b7480 : 0x446d7a));
-    });
-    wet.computeBoundingSphere();wet.name='Sky-reflecting puddles and pond';root.add(wet);
+    wet.computeBoundingSphere();wet.name='Sky-reflecting street puddles';root.add(wet);
   }
 
   // Sunlit drifting spores / pollen motes (single Points draw call).
@@ -659,32 +605,13 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   sporePts.frustumCulled=false;
   root.add(sporePts);
 
-  // 外周の大湖の岸辺：石と背の高い葦を池と同じ仕組みで回す（追加ドロー 0）
-  if (half > 60) {
-    for (const lake of frontierLakes) {
-      const count = 22;
-      for (let i = 0; i < count; i++) {
-        const a = (i * TAU) / count;
-        const wob = 1 + 0.05 * Math.sin(a * 2.7 + lake.x);
-        const sx = lake.x + Math.cos(a) * lake.rx * wob;
-        const sz = lake.z + Math.sin(a) * lake.rz * wob;
-        if (i % 2 === 0) {
-          part('tuft', sx, 0.02, sz, 0.46, 0.82 + (i % 3) * 0.2, 0.46, 0x5d8247, 0, a + 0.4, 0);
-        } else {
-          part('box', sx, 0.13, sz, 0.7 + (i % 3) * 0.28, 0.26 + (i % 2) * 0.12, 0.6 + ((i + 1) % 3) * 0.22, 0x7b7d75, 0.04 * Math.sin(i), a, 0);
-        }
-      }
-      // 湖岸の平板な砂州（水面の縁を隠し、単調な楕円を崩す）
-      part('leaf', lake.x, 0.02, lake.z, lake.rx * 1.06, 0.02, lake.rz * 1.06, 0x6d6a55, 0, 0.4, 0);
-    }
-  }
-
   scene.add(root); let alive=true, sporeTime=0;
-  function update(dt=0,todP){if(!alive)return;const f=scene.fog?.color;
-    const {uDay,uSunset}=sky.material.uniforms;
-    uDay.value=todP?1-todP.night:f?Math.min(1,Math.max(0,(.25*f.r+.55*f.g+.2*f.b-.006)*8.8)):1;
-    uSunset.value=todP?.sunset??0;
-    sporeMat.opacity=.82*(.15+.85*uDay.value);
+  function update(dt=0,clock){if(!alive)return;
+    skyWater.update(dt,clock,scene.fog);
+    const night=clock?.night??0;
+    // A small moonlit fill keeps the nearest stones legible without a light rig.
+    bankPaint?.emissive.setRGB(.004,.007,.012).multiplyScalar(night**2);
+    sporeMat.opacity=.82*(.15+.85*(1-night));
     if(dt>0&&sporeCount>0){
       sporeTime+=dt;
       const pts=stepSpores(overgrown.spores,sporeTime);
@@ -693,6 +620,6 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       attr.needsUpdate=true;
     }
   }
-  update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();sky.geometry.dispose();sky.material.dispose();}};
+  update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
+    for(const g of Object.values(geos))g.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();bankPaint?.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();}};
 }

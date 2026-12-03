@@ -1,6 +1,6 @@
 // 廃墟の描画専用リファレンス。ローカル座標は +Z が店頭、+Y が上、単位は m。
 // 横展開: 棟ごとの builder を BUILDERS に登録する。物理箱、ナビ、物資には書き込まない。
-import { applyHeightFog } from './render_profile.mjs?v=40';
+import { applyHeightFog } from './render_profile.mjs?v=41';
 
 const FONT = "'Yu Gothic', Meiryo, sans-serif";
 const ATLAS = 1024;

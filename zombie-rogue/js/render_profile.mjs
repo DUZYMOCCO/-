@@ -1,7 +1,7 @@
 import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=46';
 import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
-import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=1';
+import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=2';
 
 export { DAY_SUN };
 
@@ -193,7 +193,9 @@ export function installRenderProfile(THREE, game) {
   const shadows = buildContactShadows(THREE, scene);
   const drawBackdrop = game.backdrop.draw;
   game.backdrop.mesh.visible = false;
-  // Retain the host's lightning timing and lamp behaviour while the cyclorama supplies the sky.
+  // Keep host lamp/weather behaviour, but the Rogue dome owns all celestial visuals.
+  const hostNightVisible = game.nightGroup.visible;
+  const hostSunVisible = game.sunDisk.visible;
   game.backdrop.draw = () => {};
   // 第21弾: 640m 四方以上の広大マップでは視界と遠景霞を広げる（世界の端まで目で追える）。
   if ((game.map?.half ?? 0) >= 200) {
@@ -216,7 +218,16 @@ export function installRenderProfile(THREE, game) {
   scene.add(torchLight, torchLight.target, torchFill, campLight);
 
   const applyTod = game.applyTod;
-  const wideFog = new THREE.Color(0xdccdb6);
+  const dayHaze = new THREE.Color(0xa9b6bf), darkHaze = new THREE.Color(0x0b111c);
+  const dawnHaze = new THREE.Color(0x58454a), duskHaze = new THREE.Color(0x302637);
+  const morning = evaluateDayNight(0);
+  function setAtmosphericFog(clock) {
+    if ((game.map?.half ?? 44) < 90) return;
+    const t = clamp01((clock.sunDir[1]+.09)/.49);
+    scene.fog.color.copy(darkHaze).lerp(dayHaze,t*t*(3-2*t))
+      .lerp(dawnHaze,clock.dawn*.78).lerp(duskHaze,clock.dusk*.88);
+  }
+  const solar = new THREE.Vector3(), lunar = new THREE.Vector3();
   let lightOn = false;
   function updateFog(night) {
     const half = game.map?.half ?? 44;
@@ -228,16 +239,15 @@ export function installRenderProfile(THREE, game) {
     // Use Rogue's lighting palette even if the host reapplies a legacy stage (e.g. on restart).
     if (period.env === undefined) period = evaluateDayNight(0).todPeriod;
     applyTod.call(this, period, false);
+    this.nightGroup.visible = this.sunDisk.visible = false;
     scene.background = null;
     scene.fog.color.set(period.fog);
-    if ((this.map?.half ?? 44) >= 90) {
-      scene.fog.color.lerp(wideFog, (1 - period.night) * (1 - period.sunset));
-    }
     updateFog(period.night);
     scene.environmentIntensity = period.env;
   };
   scene.environment = environment.texture;
-  game.applyTod(evaluateDayNight(0).todPeriod);
+  game.applyTod(morning.todPeriod);
+  setAtmosphericFog(morning);
 
   function setLightState({ lightOn: on = false, night = 0, pos = game.pos, yaw = 0, pitch = 0, campPos, time = 0 }) {
     if (lightOn !== on) {
@@ -258,6 +268,15 @@ export function installRenderProfile(THREE, game) {
 
   return {
     update(state = {}) {
+      const clock = state.clock;
+      if (clock) {
+        setAtmosphericFog(clock);
+        // Do not run the host's entire TOD pipeline at noon/midnight just to
+        // move the key light. Keep a small positive elevation for ambient fill.
+        solar.fromArray(clock.sunDir); lunar.fromArray(clock.moonDir);
+        solar.y = Math.max(.11, solar.y); lunar.y = Math.max(.19, lunar.y);
+        game.sunOff.copy(solar).normalize().lerp(lunar.normalize(), clock.night).normalize().multiplyScalar(25);
+      }
       setLightState(state);
       shadows.update(game);
     },
@@ -268,6 +287,8 @@ export function installRenderProfile(THREE, game) {
       torchLight.dispose();
       game.backdrop.draw = drawBackdrop;
       game.backdrop.mesh.visible = true;
+      game.nightGroup.visible = hostNightVisible;
+      game.sunDisk.visible = hostSunVisible;
       scene.environment = null;
       shadows.dispose();
       environment.dispose();

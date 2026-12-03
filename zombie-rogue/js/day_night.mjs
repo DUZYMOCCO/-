@@ -9,6 +9,32 @@ const PHASES = {
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a * (1 - t) + b * t;
 const smooth = (t) => t * t * (3 - 2 * t);
+const ramp = (a, b, x) => smooth(clamp01((x - a) / (b - a)));
+const RAD_PER_HOUR = Math.PI / 12;
+
+// World basis: east +X, north -Z. A repeatable, art-directed ephemeris;
+// the solar horizon can cross independently of the gameplay/HUD phases.
+function celestialAt(hour) {
+  const angle = (hour - 11.56) * RAD_PER_HOUR;
+  const transit = Math.cos(angle);
+  const y = 0.72 * transit + 0.02;
+  const sx = -Math.sin(angle), sz = 0.92 * transit - 0.28;
+  const scale = Math.sqrt(1 - y * y) / Math.hypot(sx, sz);
+  const sunDir = [sx * scale, y, sz * scale];
+  const lunarTransit = (hour - 23.1) * RAD_PER_HOUR;
+  const moonAngle = lunarTransit - 0.45 * Math.sin(lunarTransit);
+  const my = 0.12 + 0.35 * Math.cos((hour - 23) * RAD_PER_HOUR);
+  const mr = Math.sqrt(1 - my * my);
+  const moonDir = [mr * Math.sin(moonAngle), my, -mr * Math.cos(moonAngle)];
+  const twilight = ramp(-0.34, -0.055, y) * (1 - ramp(0.015, 0.25, y));
+  // Wrapped distance to midnight; precisely zero before 20:30 and after 03:30.
+  const aurora = 1 - ramp(0.5, 3.5, Math.min(hour, 24 - hour));
+  return {
+    sunDir, moonDir, twilight, aurora,
+    dawn: twilight * ramp(-0.1, 0.1, sx),
+    dusk: twilight * ramp(-0.1, 0.1, -sx),
+  };
+}
 
 export function nightFogRange(openWorld, wide, night, lightOn) {
   const t = clamp01(night);
@@ -44,7 +70,7 @@ export function evaluateDayNight(elapsedSec) {
   }
   const sunset = 4 * night * (1 - night);
   const [phaseLabel, icon] = PHASES[phase];
-  // Include the inherited renderer's extra fields even though the cyclorama owns the sky.
+  // Keep the inherited renderer's fields and their values unchanged.
   const fog = mixColor(mixColor(0xb6b9ba, 0x0b111c, night), 0xd98758, sunset);
   const todPeriod = {
     night, sunset, moon: night, lamps: lerp(0.1, 1, night), fog,
@@ -58,5 +84,5 @@ export function evaluateDayNight(elapsedSec) {
     sky: [mixColor(0x5a89b8, 0x111b35, night), mixColor(0x96b3d4, 0x1d2845, night), fog, fog],
     disk: 0, boost: lerp(1.1, 2.6, night),
   };
-  return { hour, clockText, phase, phaseLabel, icon, night, sunset, todPeriod };
+  return { hour, clockText, phase, phaseLabel, icon, night, sunset, todPeriod, ...celestialAt(hour) };
 }

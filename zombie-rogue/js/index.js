@@ -7,8 +7,8 @@ import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=68';
-import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=1';
+import {attachScenery} from './scenery.mjs?v=69';
+import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance} from './field.mjs?v=68';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=64';
 import {baseCost} from './base.mjs';
@@ -37,12 +37,12 @@ import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
-import {installRenderProfile} from './render_profile.mjs?v=40';
+import {installRenderProfile} from './render_profile.mjs?v=41';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
 import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=69';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
-import {attachRoadProps} from './road_props.mjs?v=67';
+import {attachRoadProps} from './road_props.mjs?v=68';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
 import {buildFrontierMap} from './frontier_map.mjs?v=67';
@@ -1371,8 +1371,8 @@ function createApp(){return Object.assign(Object.create(original),{
   if(g.state==='title')this.actors.updatePlayer(dt);
   this.actors.updateEnemies(dt,{finish:fin});
   const campPos=dn.night>0?findCampLight(f,g.pos):null;
-  this.renderProfile.update({lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
-  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn.todPeriod);g.render();
+  this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
+  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn);g.render();
  },
  destroy(){
   if(!this.alive)return;
