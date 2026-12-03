@@ -4,6 +4,22 @@ import test from 'node:test';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { createPipeGunSupport, createPipeGunVisuals } from '../js/pipe_gun_visuals.mjs';
+import { playerClip } from '../js/actor_scene.mjs';
+
+test('standing long guns use dedicated still and moving clips while the revolver keeps GunAim', () => {
+  const pick = (id, amount, stance = 'stand') => playerClip(stance, true, null, amount, null, null, id);
+  for (const id of ['pipe_shotgun', 'shotgun', 'rifle', 'smg', 'sniper']) {
+    assert.equal(pick(id, 0), 'RifleAim', id);
+    assert.equal(pick(id, .08), 'RifleAim', id);
+    assert.equal(pick(id, .09), 'RifleAimMove', id);
+    assert.equal(pick(id, .9, 'crouch'), 'Crouch', id);
+    assert.equal(pick(id, .9, 'prone'), 'Prone', id);
+  }
+  for (const id of ['pipe_pistol', 'pistol', 'magnum', 'crossbow']) {
+    assert.equal(pick(id, 0), 'GunAim', id);
+    assert.equal(pick(id, .9), 'GunAim', id);
+  }
+});
 
 const bytes = readFileSync(new URL('../assets/models/pipe_guns.glb', import.meta.url));
 const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
@@ -114,7 +130,6 @@ test('the baked survivor off-hand meets each prop without stretching either arm 
   const { scene, animations } = await loader.parseAsync(
     survivor.buffer.slice(survivor.byteOffset, survivor.byteOffset + survivor.byteLength), '');
   const mixer = new THREE.AnimationMixer(scene);
-  mixer.clipAction(animations.find(({ name }) => name === 'GunAim')).play();
   const rig = new THREE.Group();
   const socket = scene.getObjectByName('GunGrip');
   socket.add(rig);
@@ -122,18 +137,31 @@ test('the baked survivor off-hand meets each prop without stretching either arm 
   const [arm, elbow, hand] = ['ArmL', 'ElbowL', 'HandL'].map((name) => scene.getObjectByName(name));
   const point = (obj) => obj.getWorldPosition(new THREE.Vector3());
   const basis = (obj) => obj.getWorldQuaternion(new THREE.Quaternion());
-  for (const [id, xyz] of [['pipe_pistol', [-.058, -.064, .012]], ['pipe_shotgun', [-.048, -.044, -.175]]]) {
-    mixer.setTime(.32);
-    rig.quaternion.copy(basis(socket)).invert();
-    const upper = point(arm).distanceTo(point(elbow));
-    const lower = point(elbow).distanceTo(point(hand));
-    const wrist = basis(hand);
-    support(rig, id);
-    const target = rig.localToWorld(new THREE.Vector3(...xyz));
-    const gap = point(hand).distanceTo(target);
-    assert.ok(gap < 1e-5, `${id}: wrist gap ${gap}, reach ${upper + lower}, target ${point(arm).distanceTo(target)}`);
-    assert.ok(Math.abs(point(arm).distanceTo(point(elbow)) - upper) < 1e-5, id);
-    assert.ok(Math.abs(point(elbow).distanceTo(point(hand)) - lower) < 1e-5, id);
-    assert.ok(wrist.angleTo(basis(hand)) < 1e-5, id);
+  const variants = [
+    ['pipe_pistol', 'GunAim', [-.058, -.064, .012]],
+    ['pipe_shotgun', 'RifleAim', [-.082, -.025, .038]],
+    ['pipe_shotgun', 'RifleAimMove', [-.082, -.025, .038]],
+  ];
+  for (const [id, clip, xyz] of variants) {
+    mixer.stopAllAction();
+    const animation = animations.find(({ name }) => name === clip);
+    mixer.clipAction(animation).play();
+    const samples = id === 'pipe_pistol' ? 1 : 24;
+    for (let i = 0; i < samples; i++) {
+      mixer.setTime(samples === 1 ? .32 : animation.duration * (i + .5) / samples);
+      rig.quaternion.copy(basis(socket)).invert();
+      const upper = point(arm).distanceTo(point(elbow));
+      const lower = point(elbow).distanceTo(point(hand));
+      const wrist = basis(hand);
+      support(rig, id);
+      const gap = point(hand).distanceTo(rig.localToWorld(new THREE.Vector3(...xyz)));
+      const sample = `${id}/${clip} sample ${i}`;
+      assert.ok(gap < 1e-5, `${sample}: wrist gap ${gap}`);
+      assert.ok(Math.abs(point(arm).distanceTo(point(elbow)) - upper) < 1e-5, sample);
+      assert.ok(Math.abs(point(elbow).distanceTo(point(hand)) - lower) < 1e-5, sample);
+      // angleTo assumes unit quaternions; glTF's float32 samples can drift by a few ulps.
+      const wristChange = wrist.normalize().angleTo(basis(hand).normalize());
+      assert.ok(wristChange < 1e-5, `${sample}: wrist rotation changed by ${wristChange}`);
+    }
   }
 });

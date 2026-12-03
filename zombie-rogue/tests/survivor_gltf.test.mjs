@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Matrix4, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from '../../zombie-tps/vendor/three.module.min.js';
@@ -76,8 +77,41 @@ const clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
 const clipDuration = (clip) => Math.max(...clip.samplers.map(({ input }) => gltf.accessors[input].max[0]));
 const jointPosition = (clip, time, name) => new Vector3().setFromMatrixPosition(nodeWorldMatrix(clip, time, name));
 const range = (values) => Math.max(...values) - Math.min(...values);
-const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold'];
+const RIFLE_CLIPS = ['RifleAim', 'RifleAimMove'];
+const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold', ...RIFLE_CLIPS];
 const JOINTS_LOOP = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR', 'ElbowL', 'ElbowR'];
+
+function animationHash(names) {
+  const hash = createHash('sha256');
+  const channelKey = ({ target }) => `${gltf.nodes[target.node].name}/${target.path}`;
+  for (const name of [...names].sort()) {
+    const { channels, samplers } = clips.get(name);
+    hash.update(JSON.stringify([name, channels.length]));
+    for (const channel of [...channels].sort((a, b) => channelKey(a).localeCompare(channelKey(b), 'en'))) {
+      const { input, output, interpolation = 'LINEAR' } = samplers[channel.sampler];
+      hash.update(JSON.stringify([channelKey(channel), interpolation]));
+      for (const index of [input, output]) {
+        const { bufferView, byteOffset = 0, ...accessor } = gltf.accessors[index];
+        const components = { SCALAR: 1, VEC3: 3, VEC4: 4 }[accessor.type];
+        assert.ok(components && accessor.componentType === 5126 && !accessor.sparse);
+        const { byteOffset: viewOffset = 0, byteStride = components * 4 } = gltf.bufferViews[bufferView];
+        hash.update(JSON.stringify(accessor, Object.keys(accessor).sort()));
+        for (let i = 0; i < accessor.count; i++) {
+          const start = binStart + viewOffset + byteOffset + i * byteStride;
+          hash.update(asset.subarray(start, start + components * 4));
+        }
+      }
+    }
+  }
+  return hash.digest('hex');
+}
+
+test('the 36 original clips retain byte-identical animation data', () => {
+  const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name));
+  assert.equal(original.length, 36);
+  // Baseline from survivor.glb at c9ad4021. Accessor IDs and buffer offsets are not animation data.
+  assert.equal(animationHash(original), '62275848047e98083f2fbbef99b77aa3062809deabb70638b0506258c496454f');
+});
 
 test('looping clips close without a position pop or a velocity kink at the seam', () => {
   for (const name of LOOPING) {
@@ -358,10 +392,10 @@ const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
 const GERMAN_FRAMES = 40;
 const GERMAN_HIT_FRAME = 25;
 
-test('stealth clips fit the 36-clip and 19-joint asset budget and leave sockets untouched', () => {
+test('survivor fits the 38-clip and 19-joint budget and leaves weapon sockets untouched', () => {
   assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 36);
-  assert.equal(clips.size, 36);
+  assert.equal(gltf.animations.length, 38);
+  assert.equal(clips.size, 38);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
     [...Object.keys(STEALTH), GERMAN[0]].sort());

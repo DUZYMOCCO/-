@@ -2,6 +2,7 @@
 
 Run with Blender's --background --factory-startup --python build_survivor.py -- SOURCE_BLEND [--output FILE].
 SOURCE_BLEND is the project's AdultMale_MannyRig18_metres.blend. It is opened read-only.
+Use --preserve-clips-from BASELINE_GLB to retain its rig and clips byte-for-byte when appending rifle clips.
 """
 
 from argparse import ArgumentParser
@@ -12,6 +13,7 @@ from pathlib import Path
 import random
 import struct
 import sys
+from tempfile import TemporaryDirectory
 
 import bmesh
 import bpy
@@ -792,6 +794,22 @@ def aim_pose(t, moving):
     return body, hands, feet
 
 
+def rifle_prop_pose(t, moving):
+    """A low, forward prop silhouette that leaves the head and torso readable."""
+    body, _, feet = aim_pose(t, moving)
+    shift, root, hips, _, _, _ = body
+    breath = math.sin(TAU * t)
+    sway = shift[0] * .45
+    bob = (shift[2] + .06) * .7
+    body = (shift, root, hips, turn(-.03, 0, -.035),
+            turn(-.045 + .012 * breath, 0, .025), turn(.035, 0, -.025))
+    hands = {
+        'R': ((.090 + sway, .403, 1.125 + bob), turn(1.48, .085, -.08), (.82, -.25, -.60)),
+        'L': ((.010 + sway, .378, 1.155 + bob), turn(2.10, .35, -.10), (-.72, -.06, -.66)),
+    }
+    return body, hands, feet
+
+
 def prone_pose(t):
     rhythm = math.sin(TAU * t)
     alt = math.cos(TAU * t)
@@ -1335,13 +1353,24 @@ REACTIONS = (('HurtLight', .35, lambda t: hurt(t, False)), ('HurtHeavy', .55, la
              ('Knockdown', .75, knockdown), ('PainHold', 1.2, pain_hold), ('Getup', .75, getup))
 
 
+def read_glb(path):
+    data = path.read_bytes()
+    json_end = 20 + struct.unpack_from('<I', data, 12)[0]
+    return json.loads(data[20:json_end]), bytearray(data[json_end + 8:])
+
+
+def write_glb(path, gltf, binary):
+    gltf['buffers'][0]['byteLength'] = len(binary)
+    metadata = json.dumps(gltf, separators=(',', ':')).encode('utf-8')
+    metadata += b' ' * (-len(metadata) % 4)
+    path.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28 + len(metadata) + len(binary), len(metadata), b'JSON')
+                     + metadata + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+
+
 def retime_animations(output):
     # Blender bakes to whole frames at 24 fps. Copy time accessors for exact
     # one-shot durations so clips sharing the original baked grid stay unchanged.
-    data = output.read_bytes()
-    json_end = 20 + struct.unpack_from('<I', data, 12)[0]
-    gltf = json.loads(data[20:json_end])
-    binary = bytearray(data[json_end + 8:])
+    gltf, binary = read_glb(output)
     targets = {name: seconds for name, seconds, _ in REACTIONS}
     targets.update((name, seconds) for name, (seconds, _) in STEALTH_KILLS.items())
     for clip in gltf['animations']:
@@ -1369,11 +1398,51 @@ def retime_animations(output):
                     binary.extend(payload)
                     remap[index] = new_index
             sampler['input'] = remap[index]
-    gltf['buffers'][0]['byteLength'] = len(binary)
-    metadata = json.dumps(gltf, separators=(',', ':')).encode('utf-8')
-    metadata += b' ' * (-len(metadata) % 4)
-    output.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28 + len(metadata) + len(binary), len(metadata), b'JSON')
-                       + metadata + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+    write_glb(output, gltf, binary)
+
+
+RIFLE_ANIMATIONS = (('RifleAim', 1.6, False), ('RifleAimMove', 1.0, True))
+
+
+def append_rifle_clips(baseline, baked, output):
+    # Fresh Blender exports can round keys differently on older clips. Keep the
+    # published GLB intact and transplant only the new sampler payloads.
+    gltf, binary = read_glb(baseline)
+    donor, donor_binary = read_glb(baked)
+    if gltf['nodes'] != donor['nodes'] or len(gltf['buffers']) != 1 or len(donor['buffers']) != 1:
+        raise ValueError('New animations require the same survivor node layout and a single binary buffer')
+    names = {name for name, _, _ in RIFLE_ANIMATIONS}
+    if names.intersection(clip['name'] for clip in gltf['animations']):
+        raise ValueError('Preserved GLB already contains a rifle clip')
+    clips = [clip for clip in donor['animations'] if clip['name'] in names]
+    if len(clips) != len(names) or {clip['name'] for clip in clips} != names:
+        raise ValueError('Fresh GLB is missing a rifle clip')
+    accessors, views = {}, {}
+
+    def copy_accessor(index):
+        if index not in accessors:
+            accessor = donor['accessors'][index].copy()
+            source_view = accessor['bufferView']
+            if source_view not in views:
+                view = donor['bufferViews'][source_view].copy()
+                start = view.get('byteOffset', 0)
+                binary.extend(b'\0' * (-len(binary) % 4))
+                view['byteOffset'] = len(binary)
+                binary.extend(donor_binary[start:start + view['byteLength']])
+                views[source_view] = len(gltf['bufferViews'])
+                gltf['bufferViews'].append(view)
+            accessor['bufferView'] = views[source_view]
+            accessors[index] = len(gltf['accessors'])
+            gltf['accessors'].append(accessor)
+        return accessors[index]
+
+    for clip in clips:
+        for sampler in clip['samplers']:
+            sampler['input'] = copy_accessor(sampler['input'])
+            sampler['output'] = copy_accessor(sampler['output'])
+        gltf['animations'].append(clip)
+    binary.extend(b'\0' * (-len(binary) % 4))
+    write_glb(output, gltf, binary)
 
 
 def build(source, output):
@@ -1424,6 +1493,8 @@ def build(source, output):
     for name, (seconds, rows) in STEALTH_KILLS.items():
         write_animation(armature, name, seconds, lambda t, keys=rows: stealth_pose(keys, t))
     add_german(german, armature, survivor, HEADS, solve_limb, save_action)
+    for name, seconds, moving in RIFLE_ANIMATIONS:
+        write_animation(armature, name, seconds, lambda t, m=moving: rifle_prop_pose(t, m))
     for bone in armature.pose.bones:
         bone.matrix_basis = Matrix.Identity(4)
     scene.frame_set(1)
@@ -1441,5 +1512,15 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path, help='AdultMale_MannyRig18_metres.blend')
     parser.add_argument('--output', type=Path, default=OUTPUT, help='Destination .glb (defaults to the game asset)')
+    parser.add_argument('--preserve-clips-from', type=Path,
+                        help='Append only new rifle clips to this existing survivor GLB')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
-    build(args.source.resolve(), args.output.resolve())
+    source, output = args.source.resolve(), args.output.resolve()
+    if not args.preserve_clips_from:
+        build(source, output)
+    else:
+        with TemporaryDirectory(dir=output.parent) as tmp:
+            baked = Path(tmp) / 'survivor.glb'
+            build(source, baked)
+            append_rifle_clips(args.preserve_clips_from.resolve(), baked, output)
+        print('Preserved survivor GLB:', output, output.stat().st_size, 'bytes')

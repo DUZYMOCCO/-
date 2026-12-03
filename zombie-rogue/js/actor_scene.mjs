@@ -1,10 +1,10 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=69';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=73';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
 import { indoorFactor } from './interior_light.mjs?v=1';
 import { pickHumanWeapon } from './humans.mjs?v=57';
-import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=72';
+import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=73';
 
 // 死亡時に新スキンが Knockdown を演じきるまでの秒数（0 → 1 の進行）。
 const DEATH_KNOCKDOWN_SEC = 0.55;
@@ -20,13 +20,19 @@ const BADGE_COLORS = {
   bomber: 0xa04d40, juggernaut: 0x617583, stalker: 0x5c4d65, spitter: 0x657e46, runner: 0x78674d,
 };
 
-export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null) {
+const LONG_GUNS = new Set(['pipe_shotgun', 'shotgun', 'rifle', 'smg', 'sniper']);
+const AIM_MOVE_THRESHOLD = .08;
+
+export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null, rangedId = null) {
   // 暗殺モーション（ステルスフィニッシュ）は他の何より優先して再生する
   if (finish?.active && finish.clip) return finish.clip;
   if (stance === 'prone') return 'Prone';
   if (combo?.swinging) return meleeClipName(combo.weaponId, combo.step);
   if (stance === 'crouch') return 'Crouch';
-  if (armed) return 'GunAim';
+  if (armed) {
+    if (LONG_GUNS.has(rangedId)) return moveAmount > AIM_MOVE_THRESHOLD ? 'RifleAimMove' : 'RifleAim';
+    return 'GunAim';
+  }
   // Walk / Run / Idle の境界でパチパチ切り替わらないようヒステリシスを入れる
   const runThreshold = prevClip === 'Run' ? .58 : .72;
   const walkThreshold = prevClip === 'Walk' || prevClip === 'Run' ? .06 : .10;
@@ -54,6 +60,7 @@ export function installActors(THREE, game, fallback, options = {}) {
   const patched = new WeakSet();
   let playerIndoor = 0;
   let lastPlayerClip = 'Idle';
+  let riflePose = false;
   let playerVisY = null;
   const releaseZombie = game.releaseZombie;
   const origCrowdUpdate = game.crowd?.update;
@@ -216,9 +223,8 @@ export function installActors(THREE, game, fallback, options = {}) {
     const pipeActive = pipeGuns?.sync(rangedId, game.cur, game.weapons[game.cur]) ?? false;
     stockGunRig.visible = !pipeActive;
     gunRig.position.set(0, 0, kick * .055);
-    if (pipeActive) {
-      // GunGrip follows the translation of the wrist, but its baked axes change
-      // with the pose (the standing GunAim wrist points its local -Z upward).
+    if (pipeActive || (riflePose && LONG_GUNS.has(rangedId))) {
+      // The animated wrist carries the rig but does not define its aim axis.
       // Express the host's aim in socket space; both model and FX use this basis.
       const pitch = game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch;
       p.root.getWorldQuaternion(actorBasis);
@@ -238,14 +244,16 @@ export function installActors(THREE, game, fallback, options = {}) {
     // 暗殺モーション中は被弾リアクションより優先し、専用クリップを progress でスクラブ再生する
     const finishing = Boolean(finish?.active && finish.clip);
     const react = finishing || combo?.swinging ? null : playerReactionClip(game, dt);
-    const clip = finishing ? finish.clip : react ? react.clip : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip, finish);
+    const clip = finishing ? finish.clip : react ? react.clip
+      : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip, finish, rangedId);
     if (!react && !finishing && !combo?.swinging) lastPlayerClip = clip;
-    const moving = game.moveAmt > .08;
+    riflePose = clip === 'RifleAim' || clip === 'RifleAimMove';
+    const moving = game.moveAmt > AIM_MOVE_THRESHOLD;
     const progress = finishing ? finish.progress : react ? react.progress : clip.startsWith('Melee_') ? combo.progress
       : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
     const moveSpeed = finishing ? .92 : clip === 'Run' ? .82 + game.moveAmt * .38
       : clip === 'Walk' ? .68 + game.moveAmt * .62
-        : clip === 'GunAimMove' ? .80 + game.moveAmt * .35
+        : clip === 'RifleAimMove' ? .80 + game.moveAmt * .35
           : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
     // 階段・丘の 0.25m 段差で体全体がカクッと縦シフトしないよう視覚 Y を滑らかに追従させる
     const targetY = game.pos.y || 0;
@@ -274,7 +282,7 @@ export function installActors(THREE, game, fallback, options = {}) {
     trail.update(dt, melee.meshes[held], clip.startsWith('Melee_') ? combo : null);
     gunRig.visible = Boolean(armed && !combo?.swinging && !finishing);
     const pipeActive = setPlayerRanged(gunRig.visible ? rangedId : null);
-    if (pipeActive && clip === 'GunAim') pipeGunSupport?.(gunRig, rangedId);
+    if (pipeActive && (riflePose || clip === 'GunAim')) pipeGunSupport?.(gunRig, rangedId);
   }
 
   function canSkin(enemy, distance, showing) {

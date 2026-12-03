@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=41';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=69';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=73';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
 
 const ARMOR_COLORS = {
@@ -101,7 +101,7 @@ function variantMaterial(THREE, source, role, look, isArmor) {
   return { material: applyHeightFog(material), state };
 }
 
-const LOCO_SYNC_CLIPS = new Set(['Walk', 'Run', 'GunAimMove']);
+const LOCO_SYNC_CLIPS = new Set(['Walk', 'Run', 'GunAimMove', 'RifleAimMove']);
 
 function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } = {}, onDispose) {
   const { root, skeleton } = cloneRig(THREE, source);
@@ -155,7 +155,7 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
         action = mixer.clipAction(next);
         actions.set(next, action);
       }
-      // Walk / Run / GunAimMove 間は歩行位相を引き継いで足の交差・バタつきを防ぐ
+      // 歩行クリップ間は歩行位相を引き継いで足の交差・バタつきを防ぐ
       const syncPhase = !scrub && previous && previousClip && previousClip.duration > 0
         && LOCO_SYNC_CLIPS.has(previousClip.name) && LOCO_SYNC_CLIPS.has(next.name);
       const phase = syncPhase ? ((previous.time % previousClip.duration) + previousClip.duration) % previousClip.duration / previousClip.duration : 0;
@@ -211,6 +211,9 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
     }
     elapsed = 0;
     if (clip === 'GunAim' && pitch) chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, pitch * .75));
+    else if ((clip === 'RifleAim' || clip === 'RifleAimMove') && pitch) {
+      chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, pitch * .30));
+    }
   }
 
   const actor = {

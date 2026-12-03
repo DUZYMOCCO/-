@@ -61,15 +61,15 @@ export function createPipeGunVisuals(scene) {
   };
 }
 
-// Seat the off-hand below the revolver grip or the rifle fore-end in GunAim
-// while preserving the baked arm lengths, elbow bend plane and wrist rotation.
+// Keep the off-hand with the animated prop during recoil and pitch changes,
+// preserving the baked arm lengths, elbow plane and wrist rotation.
 export function createPipeGunSupport(THREE, root) {
   const arm = root.getObjectByName('ArmL');
   const elbow = root.getObjectByName('ElbowL');
   const hand = root.getObjectByName('HandL');
   if (!arm || !elbow || !hand) return null;
   const revolverWrist = new THREE.Vector3(-.058, -.064, .012);
-  const rifleWrist = new THREE.Vector3(-.048, -.044, -.175);
+  const rifleWrist = new THREE.Vector3(-.082, -.025, .038);
   const shoulder = new THREE.Vector3(), joint = new THREE.Vector3(), wrist = new THREE.Vector3();
   const target = new THREE.Vector3(), axis = new THREE.Vector3(), pole = new THREE.Vector3();
   const bend = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3();

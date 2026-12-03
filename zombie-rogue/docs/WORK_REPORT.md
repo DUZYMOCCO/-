@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-04 — 2.28.1 ライフル専用構えポーズ（`RifleAim` / `RifleAimMove`）追加＆手持ち修正（Round 36 / Sol 6.2）
+- **やったこと**：
+  - **Sol 6.2（`openai-codex` / `high`）** により、`tools/build_survivor.py` へ長物専用の `RifleAim` / `RifleAimMove` 2 クリップを追加して `survivor.glb` を再ビルド（38 クリップ・19 ジョイント・1,240,000 bytes、既存 36 クリップはバイト完全一致）。
+  - `actor_scene.mjs` / `pipe_gun_visuals.mjs` / `index.js` で長物銃装備時に `RifleAim` / `RifleAimMove` を使うよう切り替え（`pipe_pistol` は従来の `GunAim` / `GunAimMove` を維持）、顔を遮らず背中側へのストック貫通もない自然な高さ・角度へ調整。
+  - `sw-assets.js` を `v73` / `2.28.1` へ更新（関連 `?v=73` 同期）。
+- **なぜ**：初版のライフル構えが拳銃用 `GunAim` 流用で顔の前に高く浮き気味だったため、長物専用の自然な構えへ手直しするため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **464 / 464 pass**（新規 2 件追加）。実ゲーム 3 角度（右側面・右前 45°・右後ろ 45°）静止画 `docs/previews/sol36/ingame_rifle_stance.png` を目視検品し、顔遮蔽ゼロ・背中貫通ゼロ・銃口＆発砲エフェクト一致を確認。
+
 ## 2026-12-04 — 2.28.0 手製パイプ銃2種（リボルバー＆ボルトアクションライフル）Blender GLB 造形＆統合（Round 35 / Sol 6.2）
 - **やったこと**：
   - `アセット倉庫/アート倉庫` の 4 面図リファレンス 2 枚をもとに、**Sol 6.2（`openai-codex` / `high`）** が `tools/build_pipe_guns.py` で `assets/models/pipe_guns.glb`（265,112 bytes、各銃 1 メッシュ・1 ドローコール）を制作。

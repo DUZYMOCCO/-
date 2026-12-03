@@ -1,9 +1,9 @@
-# 境界街 — 現在地（v2.28.0 / キャッシュ v72）
+# 境界街 — 現在地（v2.28.1 / キャッシュ v73）
 
 ## 現在の仕様
-- **手製パイプ銃 2 種 Blender GLB 造形＆手持ち統合（`pipe_guns.glb`, `pipe_gun_visuals.mjs`, `build_pipe_guns.py` / Round 35 / Sol 6.2）**：
+- **手製パイプ銃 2 種 Blender GLB 造形＆ライフル専用構え（`pipe_guns.glb`, `pipe_gun_visuals.mjs`, `survivor.glb` / Round 35〜36 / Sol 6.2）**：
   - `アセット倉庫/アート倉庫` の 4 面図リファレンス 2 枚をもとに、Tier 2 手製銃 **パイプリボルバー（`pipe_pistol` / `PipeRevolver`）** と **パイプ・ボルトアクションライフル（`pipe_shotgun` / `PipeRifle`）** を Blender 4.5 で単一 GLB 化（265,112 bytes・各銃 1 メッシュ・1 ドローコール・二重ビルド SHA-256 完全一致）。
-  - 錆水道管バレル＋釘フロントサイト・溶接シリンダー・露出スプリング＆ハンマー・ダクトテープ廃材木グリップ／ストックを忠実再現し、右手グリップ・左手支持・マズル位置・リコイル連動・近接/暗殺時非表示を `actor_scene.mjs` へ統合（確認ショット `docs/previews/sol35/pipe_guns_sheet.png`, `ingame_pipe_guns.png` 目視合格）。
+  - 長物用に `survivor.glb` へ **`RifleAim` / `RifleAimMove`**（計 38 クリップ・既存 36 クリップはバイト一致）を追加し、顔を遮らず背中へのストック貫通もない自然なライフル構えへ改善（3 角度確認ショット `docs/previews/sol36/ingame_rifle_stance.png` 目視合格）。`pipe_pistol` は拳銃構え（`GunAim` / `GunAimMove`）を維持。
 - **24時間刻々と移ろう空・満天の星空（月暈・天の川・オーロラ）＆境界川リアルタイム水面シェーダー（`sky_water.mjs`, `day_night.mjs`, `scenery.mjs` / Round 34 / Sol 6.2）**：
   - コンセプトアート（`アセット倉庫/アート倉庫`）を直接リファレンスに、Sol 6.2（`high`）で `js/sky_water.mjs` を新設。
   - 24 時間連続太陽軌道・朝焼け/青空/夕焼け/薄明/夜空グラデーション・染まる薄雲・離散的な満天の星々・淡い天の川・三日月と月暈・深夜のオーロラカーテンを単一シェーダーで描画。
