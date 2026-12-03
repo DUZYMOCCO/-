@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=66';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=69';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
@@ -31,6 +31,13 @@ export function playerClip(stance, armed, combo, moveAmount, prevClip = null, fi
   const walkThreshold = prevClip === 'Walk' || prevClip === 'Run' ? .06 : .10;
   if (moveAmount > runThreshold) return 'Run';
   return moveAmount > walkThreshold ? 'Walk' : 'Idle';
+}
+
+// Baked melee clips all reach contact halfway through the move. Retain the host's hit instant.
+export function meleeVisualProgress(phase, hitAt) {
+  const t = Math.max(0, Math.min(1, phase));
+  if (!(hitAt > 0 && hitAt < 1)) return t;
+  return t < hitAt ? .5 * t / hitAt : .5 + .5 * (t - hitAt) / (1 - hitAt);
 }
 
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.

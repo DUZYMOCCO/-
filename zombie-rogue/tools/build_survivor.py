@@ -681,8 +681,8 @@ def foot_at(table, phase, x, yaw):
 GAITS = {
     'Walk': dict(stride=.150, keys=foot_keys_walk, base=-.048, bounce=.013, sway=.028,
                  lean=.13, yaw=.075, roll=.035, width=.126, strike=.06, toe=.10),
-    'Run': dict(stride=.285, keys=foot_keys_run, base=-.086, bounce=.040, sway=.020,
-                lean=.42, yaw=.085, roll=.028, width=.118, strike=.13, toe=.08),
+    'Run': dict(stride=.373, keys=foot_keys_run, base=-.058, bounce=.027, sway=.016,
+                lean=.40, yaw=.073, roll=.023, width=.079, strike=.13, toe=.024),
     'Crouch': dict(stride=.105, keys=foot_keys_crouch, base=-.258, bounce=.010, sway=.032,
                    lean=.30, yaw=.055, roll=.045, width=.148, strike=.06, toe=.18),
 }
@@ -694,7 +694,9 @@ def human_gait(t, mode):
     feet = {}
     for side, sign, phase in (('R', 1, t), ('L', -1, t + .5)):
         target, orientation = foot_at(table, phase, sign * g['width'], -sign * g['toe'])
-        feet[side] = (target, orientation, (sign * .12, 1, .08))
+        # Keep the running knee in the foot's forward plane, including during recovery.
+        pole = (sign * .018, 1, .04) if mode == 'Run' else (sign * .12, 1, .08)
+        feet[side] = (target, orientation, pole)
     sway, lean = g['sway'], g['lean']
     root = (sway * math.cos(TAU * (t - .30)), -.006 if mode != 'Crouch' else -.050,
             g['base'] - g['bounce'] * math.cos(2 * TAU * (t - g['strike'])))
@@ -708,12 +710,12 @@ def human_gait(t, mode):
     s = math.sin(TAU * (t - .25))          # +1 = right arm forward
     if mode == 'Run':
         hands = {
-            'R': ((.244 - .014 * s, .162 + .150 * s, 1.050 + .070 * max(0, s)),
-                  turn(1.30 - .18 * s, .20, -.28 + .30 * s),
-                  (.32 + .18 * s, -.85 + .42 * s, -.45)),
-            'L': ((-.238 + .014 * s, .150 - .165 * s, 1.055 + .080 * max(0, -s)),
-                  turn(.62 - .30 * s, -.20, .12 + .60 * s),
-                  (-.32 - .18 * s, -.85 - .42 * s, -.45)),
+            'R': ((.224 - .019 * s, .070 + .255 * s, 1.015 + .110 * max(0, s)),
+                  turn(1.02 - .29 * s, .15, -.20 + .25 * s),
+                  (.20 + .10 * s, -.83 + .38 * s, -.48)),
+            'L': ((-.218 + .019 * s, .061 - .281 * s, 1.010 + .121 * max(0, -s)),
+                  turn(.67 - .36 * s, -.16, .14 + .44 * s),
+                  (-.20 - .10 * s, -.83 - .38 * s, -.48)),
         }
     elif mode == 'Crouch':
         hands = {
@@ -948,6 +950,87 @@ def attack(t, shape, side, style, strength=1.0):
                       orientation,
                       (1 if key == 'R' else -1, -.55 + .25 * motion, -.55))
     feet = {k: (v[0], v[1], v[2]) for k, v in feet.items()}
+    return body, hands, feet
+
+
+PLAYER_SWEEP = {
+    # Right wrist positions and weapon direction at load, contact and follow-through.
+    'cross': ((.56, -.215, 1.42, 1.14, 1.53), (.22, .585, 1.30, .08, -.12),
+              (-.38, .38, 1.14, .18, -1.64)),
+    'rise': ((.37, -.16, .77, -.92, .82), (.23, .58, 1.28, .54, -.05),
+             (-.17, .41, 1.65, 1.59, -1.19)),
+    'drop': ((.33, -.18, 1.73, 2.45, .30), (.21, .54, 1.16, -.58, -.08),
+             (.06, .43, .77, -1.24, -.44)),
+    'thrust': ((.39, -.13, 1.18, .18, .26), (.14, .71, 1.36, -.05, -.03),
+               (.09, .66, 1.31, -.04, -.08)),
+}
+
+
+def swing_arc(t, load, contact, follow):
+    """The wrist has continuous velocity across contact, then brakes into the finish."""
+    if t <= load[0] or t >= follow[0]:
+        return curve(((0, IDLE_HAND), load, follow, (1, IDLE_HAND)), t)
+    left, right = (load, contact) if t < contact[0] else (contact, follow)
+    span = right[0] - left[0]
+    u = (t - left[0]) / span
+    blend = u * u * (3 - 2 * u)
+    slope = u * u * (u - 1) if t < contact[0] else u * (1 - u) ** 2
+    return tuple(a + (b - a) * blend + (f - w) * slope * span / (follow[0] - load[0])
+                 for a, b, w, f in zip(left[1], right[1], load[1], follow[1]))
+
+
+def player_swing(t, shape, side, weapon, strength):
+    profile = STYLES[weapon]
+    load = profile['windup']
+    contact = .50  # actor_scene maps the engine's damage instant to this key.
+    follow = max(.79, profile['settle'])
+    carried = math.sin(math.pi * t) ** 1.3
+    reach = profile['reach'] * strength
+    pulled, impact, released = PLAYER_SWEEP[shape]
+    if side < 0:
+        pulled = (-pulled[0] * .61, max(.075, pulled[1] + .25), pulled[2], pulled[3], -pulled[4])
+        impact = (-impact[0] * .48, impact[1], impact[2], impact[3], -impact[4])
+        released = (.51, released[1], released[2], released[3], -released[4])
+
+    def scale(point):
+        return tuple(neutral + (v - neutral) * reach for neutral, v in zip(IDLE_HAND, point))
+
+    x, y, z, pitch, yaw = swing_arc(t, (load, scale(pulled)), (contact, scale(impact)), (follow, scale(released)))
+    coil = curve1(((0, 0), (load * .8, -1), (contact, .53), (follow, .91), (1, 0)), t)
+    chest_coil = curve1(((0, 0), (load, -1), (contact, .75), (follow, 1), (1, 0)), t)
+    hips = side * coil * (.37 if weapon in ('hammer', 'bat') else .29)
+    shoulders = side * chest_coil * (.95 if weapon == 'bat' else .78)
+    travel = curve1(((0, 0), (load, -.061), (contact, .16), (follow, .12), (1, 0)), t) * reach
+    lean = curve1(((0, 0), (load, .12), (contact, -.27), (follow, -.16), (1, 0)), t)
+    body = ((-.045 * side * carried, travel, -.043 - profile['drop'] * carried), turn(),
+            turn(-.035, -.045 * side * carried, hips),
+            turn(lean * .35, .045 * side * carried, (shoulders - hips) * .27),
+            turn(lean, -.05 * side * carried, (shoulders - hips) * .73),
+            turn(-lean * .62, 0, -shoulders * .61))
+
+    feet = {}
+    for key, sign in (('R', 1), ('L', -1)):
+        lead = key == ('L' if side > 0 else 'R')
+        push = max(0, coil) if not lead else 0
+        feet[key] = ((sign * (.123 + .024 * carried), (.10 if lead else -.06) * carried,
+                     .106 + .047 * push), turn(-.29 * push, 0, -.063 * sign + .09 * hips),
+                    (sign * .062, 1, .05))
+
+    hands = {
+        'R': ((x, y, z), turn(pitch, .15 - .28 * carried, -yaw),
+              (.50 - .27 * side * coil, -.61 + .42 * coil, -.66)),
+        'L': ((-.275 - .078 * carried, .145 - .17 * carried + travel + .11 * max(0, -coil),
+               .956 + .19 * carried), turn(.23 - .18 * coil, -.22, .08), (-.58, -.61, -.55)),
+    }
+    edge = clamp(min(t, 1 - t) / .11)
+    if edge < 1:
+        ease = edge * edge * (3 - 2 * edge)
+        rest, rest_hands, rest_feet = idle_pose()
+        body = (mixv(rest[0], body[0], ease), *(a.slerp(b, ease) for a, b in zip(rest[1:], body[1:])))
+        for limb, neutral in ((hands, rest_hands), (feet, rest_feet)):
+            for key, (target, rotation, pole) in limb.items():
+                pos0, rot0, pole0 = neutral[key]
+                limb[key] = (mixv(pos0, target, ease), rot0.slerp(rotation, ease), mixv(pole0, pole, ease))
     return body, hands, feet
 
 
@@ -1337,7 +1420,7 @@ def build(source, output):
         for step, (shape, side, strength) in enumerate(moves):
             write_animation(armature, f'Melee_{weapon}_{step}', .75,
                             lambda t, s=shape, d=side, m=strength, w=weapon:
-                            attack(t, s, d, w, m))
+                            player_swing(t, s, d, w, m))
     for name, (seconds, rows) in STEALTH_KILLS.items():
         write_animation(armature, name, seconds, lambda t, keys=rows: stealth_pose(keys, t))
     add_german(german, armature, survivor, HEADS, solve_limb, save_action)

@@ -1,7 +1,7 @@
 import original from '../../zombie-tps/js/index.js?v=46';
 import {Game} from '../../zombie-tps/js/game.js?v=46';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
-import {normalizeSave,castShot} from '../../zombie-tps/js/rules.js?v=46';
+import {normalizeSave,castShot,meleeDur} from '../../zombie-tps/js/rules.js?v=46';
 import {Sfx} from '../../zombie-tps/js/sfx.js?v=46';
 import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
@@ -39,9 +39,9 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=40';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
-import {installActors} from './actor_scene.mjs?v=66';
+import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=69';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
-import {attachRuinFacades} from './ruin_facade.mjs?v=68';
+import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps} from './road_props.mjs?v=67';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
@@ -1128,7 +1128,11 @@ function createApp(){return Object.assign(Object.create(original),{
     P.root.scale.set(1,1,1);
     const mc=stepMeleeCombo(f.meleeCombo,dt);
     if(this.actors.player){
-     this.actors.updatePlayer(dt,{stance:st,armed,meleeId:f.arsenal.melee,combo:{...mc,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step},finish:fin});
+     const combo=g.mSt.active?{
+      swinging:true,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step,
+      progress:meleeVisualProgress(g.mSt.t/meleeDur(g.mW,g.mSt.step),g.mW.hitAt),
+     }:null;
+     this.actors.updatePlayer(dt,{stance:st,armed,meleeId:f.arsenal.melee,combo,finish:fin});
      if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
      if(st==='crouch'&&g.camera.position.y>0.7)g.camera.position.y-=0.42;
     }else{

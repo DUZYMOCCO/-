@@ -142,6 +142,24 @@ test('walking counter-rotates the chest against the pelvis and keeps the head st
   }
 });
 
+test('running tracks forward with a narrow stance and front-to-back arm drive', () => {
+  const clip = clips.get('Run');
+  const duration = clipDuration(clip);
+  const rightArmDepth = [];
+  for (let i = 0; i < 24; i++) {
+    const time = duration * i / 24;
+    const ankleSpacing = jointPosition(clip, time, 'AnkleR').x - jointPosition(clip, time, 'AnkleL').x;
+    assert.ok(ankleSpacing > .12 && ankleSpacing < .19, `ankle spacing ${ankleSpacing.toFixed(3)} m`);
+    for (const side of ['L', 'R']) {
+      const toe = bootPoint(clip, time, side, toeRest(side));
+      const heel = bootPoint(clip, time, side, heelRest(side));
+      assert.ok(Math.abs(Math.atan2(toe.x - heel.x, heel.z - toe.z)) < .07, `${side} boot splays outward`);
+    }
+    rightArmDepth.push(jointPosition(clip, time, 'HandR').z - jointPosition(clip, time, 'Chest').z);
+  }
+  assert.ok(Math.min(...rightArmDepth) < -.20 && Math.max(...rightArmDepth) > .16);
+});
+
 test('knockdown and getup pass through staged poses instead of one linear blend', () => {
   const knockdownClip = clips.get('Knockdown');
   const kd = clipDuration(knockdownClip);
@@ -190,6 +208,24 @@ test('each melee family keeps its own weight and arc', () => {
   assert.ok(bat.length > stick.length * 1.15, 'bat should carry more travel than the stick');
   assert.ok(hammer.peakHeight > stick.peakHeight + .25, 'hammer should wind up overhead');
   assert.ok(thrust.peakReach > .7, `katana thrust should reach forward (${thrust.peakReach.toFixed(2)})`);
+});
+
+test('the starting stick swing draws the arm back, reaches forward and crosses the body', () => {
+  const clip = clips.get('Melee_stick_0');
+  const time = (phase) => clipDuration(clip) * phase;
+  const wrist = (phase) => jointPosition(clip, time(phase), 'HandR');
+  assert.ok(wrist(.20).z > .10, 'the windup draws the wrist behind the body');
+  assert.ok(wrist(.50).z < -.49, 'the contact pose reaches forward');
+  assert.ok(wrist(.79).x < -.22, 'the follow-through carries the wrist across the centerline');
+  const upperArm = (phase) => {
+    const t = time(phase);
+    const chestInverse = nodeWorldMatrix(clip, t, 'Chest').invert();
+    return jointPosition(clip, t, 'ElbowR').applyMatrix4(chestInverse)
+      .sub(jointPosition(clip, t, 'ArmR').applyMatrix4(chestInverse));
+  };
+  assert.ok(upperArm(.20).angleTo(upperArm(.79)) > 1.4, 'the arm swings relative to the chest');
+  const idleWrist = jointPosition(clips.get('Idle'), 0, 'HandR');
+  assert.ok(wrist(0).distanceTo(idleWrist) < .01 && wrist(1).distanceTo(idleWrist) < .01);
 });
 
 test('survivor, distant survivor and armor share a single 512-pixel atlas and skeleton', () => {

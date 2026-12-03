@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
-import { playerClip } from '../js/actor_scene.mjs';
+import { meleeVisualProgress, playerClip } from '../js/actor_scene.mjs';
 import { MELEE_COMBOS } from '../js/melee_combos.mjs';
 import { buildMeleeVisuals } from '../js/melee_visuals.mjs';
 
@@ -35,6 +35,16 @@ test('the actor selects every baked melee action on the existing combo timeline'
   assert.equal(playerClip('stand', false, null, 0), 'Idle');
   assert.equal(playerClip('stand', false, null, .4), 'Walk');
   assert.equal(playerClip('stand', false, null, 1), 'Run');
+});
+
+test('melee reaches baked contact at the host hit phase and runs through recovery', () => {
+  for (const hitAt of [.4, .45, .6]) {
+    assert.equal(meleeVisualProgress(-.1, hitAt), 0);
+    assert.equal(meleeVisualProgress(hitAt / 2, hitAt), .25);
+    assert.equal(meleeVisualProgress(hitAt, hitAt), .5);
+    assert.ok(Math.abs(meleeVisualProgress((hitAt + 1) / 2, hitAt) - .75) < 1e-9);
+    assert.equal(meleeVisualProgress(1.1, hitAt), 1);
+  }
 });
 
 test('offline survivor data is a self-contained indexed four-weight GLB within the asset budget', () => {

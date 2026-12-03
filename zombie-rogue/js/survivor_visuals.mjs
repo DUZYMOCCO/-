@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=40';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=66';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=69';
 export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
 
 const ARMOR_COLORS = {
@@ -162,13 +162,14 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
       action.reset().setEffectiveWeight(1).play();
       if (syncPhase) action.time = phase * next.duration;
       action.paused = scrub;
+      previousTime = 0;
       scrubFade = 0;
       scrubFadeDur = 0;
       if (previous && previous !== action) {
         if (scrub) {
           if (dt > 0) {
-            // スイングや被弾の突入も 0.06s だけ滑らかにブレンドし、1フレームのワープを消す
-            scrubFadeDur = 0.06;
+            // 近接は短い振りかぶりを残す。被弾などは従来どおり滑らかにつなぐ。
+            scrubFadeDur = next.name.startsWith('Melee_') ? .034 : .06;
             scrubFade = scrubFadeDur;
             previous.paused = true;
             previous.setEffectiveWeight(1);
@@ -178,7 +179,8 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
           }
         } else {
           const fade = previous.paused ? .12 : (syncPhase ? .16 : .18);
-          previous.paused = false;
+          // 復帰中の近接クリップは最後に描いた姿勢で止め、腕が振り直されるのを防ぐ。
+          previous.paused = previousClip.name.startsWith('Melee_');
           previous.setEffectiveWeight(1);
           action.crossFadeFrom(previous, fade, false);
           previousTime = fade;
