@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-03 — 2.27.0 刻々と移ろう空・星空（月暈・天の川・オーロラ）＆境界川リアルタイム水面＋スキル化（Round 34 / Sol 6.2）
+- **やったこと**：
+  - `アセット倉庫/アート倉庫` のコンセプトアート 4 枚を直接参照し、**Sol 6.2（`openai-codex` / `high`）** により `js/sky_water.mjs` を新設・`day_night.mjs` / `scenery.mjs` / `render_profile.mjs` / `index.js` へ統合。
+  - 24 時間連続する太陽軌道・朝焼け/青空/夕焼け/薄明/夜空・薄雲・満天の星・天の川・三日月と月暈・深夜オーロラを単一シェーダーで実装し、南東池〜外周湖を結ぶ清流「境界川」と共有ユニフォームでリアルタイム反射（浅瀬のエメラルドグリーン＆川底小石、薄明残照・月光・オーロラの映り込み、岸辺の苔岩＆葦）を実現。
+  - 本設計をスキル化（`.agents/skills/postapoc-sky-water/SKILL.md` および `~/.hermes/skills/postapoc-sky-water/SKILL.md`）。
+  - 夜間バッチ用に、Sol 専有ファイルと競合しない 10 フェーズ計画書 `docs/OVERNIGHT_DEEPSEEK_PLAN.md` と自動ループランナー `tools/run_overnight_deepseek.ps1` を整備。
+  - `sw-assets.js` を `v71` / `2.27.0` へ更新（`js/sky_water.mjs` をキャッシュ登録）。
+- **なぜ**：3D 描画の空気感を決定づける空・星空・水源＆川を Sol 6.2 で最高水準の原型として確立し、スキル化して他作品へも横展開できるようにするため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **458 / 458 pass**（既存 449 件無改変＋新規 `sky_water.test.mjs` 9 件）。総箱数 1,360 / 1,400（増 0）、空・水面・石・葦の合計 4 ドローコール。静止画 4 枚（`docs/previews/sol34/water_day.png`, `water_twilight.png`, `water_night_stars.png`, `highway_dawn.png`）目視合格。
+
 ## 2026-12-03 — 2.26.0 既存廃墟4棟すべての真っ暗廃墟ファサード統一＆建築・ライティング規格スキル化（Round 33 / DeepSeek 4.1）
 - **やったこと**：
   - Sol 6.2 の「境界マート」リファレンスとライティング二極化基準をスキル化（`.agents/skills/postapoc-building-lighting/SKILL.md` および `~/.hermes/skills/postapoc-building-lighting/SKILL.md`）。
