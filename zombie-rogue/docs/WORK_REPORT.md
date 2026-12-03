@@ -1,5 +1,14 @@
 # 作業報告
 
+## 2026-12-04 — 2.28.0 手製パイプ銃2種（リボルバー＆ボルトアクションライフル）Blender GLB 造形＆統合（Round 35 / Sol 6.2）
+- **やったこと**：
+  - `アセット倉庫/アート倉庫` の 4 面図リファレンス 2 枚をもとに、**Sol 6.2（`openai-codex` / `high`）** が `tools/build_pipe_guns.py` で `assets/models/pipe_guns.glb`（265,112 bytes、各銃 1 メッシュ・1 ドローコール）を制作。
+  - `js/pipe_gun_visuals.mjs` / `js/actor_scene.mjs` / `js/index.js` で Tier 2 の `pipe_pistol`（`PipeRevolver`）と `pipe_shotgun`（`PipeRifle`）を `GunGrip` ソケットへ統合（右手グリップ・左手支持・マズル＆リコイル一致・近接/暗殺時非表示・通常銃切替）。
+  - 並行して、隔離 worktree 用の Node.js 完全 UTF-8 ランナー `tools/run_overnight_deepseek.mjs`（4 重厳格ガード＋20 分タイムアウト）を整備・稼働。
+  - `sw-assets.js` を `v72` / `2.28.0` へ更新（`js/pipe_gun_visuals.mjs`, `assets/models/pipe_guns.glb` 追加・`?v=72` 同期）。
+- **なぜ**：序盤チャンバラから初めて解禁される Tier 2 手製パイプ銃に、リファレンスどおりの終末クラフト感と手触りを持たせるため。
+- **検証**：`node --test zombie-rogue/tests/*.test.mjs` **462 / 462 pass**（既存 458 件無改変＋新規 `pipe_guns_gltf.test.mjs` 4 件）。総箱数 1,360 不変、Blender 二重ビルド SHA-256 一致、静止画 2 枚（`docs/previews/sol35/pipe_guns_sheet.png`, `ingame_pipe_guns.png`）目視合格。
+
 ## 2026-12-03 — 2.27.0 刻々と移ろう空・星空（月暈・天の川・オーロラ）＆境界川リアルタイム水面＋スキル化（Round 34 / Sol 6.2）
 - **やったこと**：
   - `アセット倉庫/アート倉庫` のコンセプトアート 4 枚を直接参照し、**Sol 6.2（`openai-codex` / `high`）** により `js/sky_water.mjs` を新設・`day_night.mjs` / `scenery.mjs` / `render_profile.mjs` / `index.js` へ統合。

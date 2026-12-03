@@ -39,7 +39,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
-import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=69';
+import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=72';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps} from './road_props.mjs?v=68';
@@ -1048,6 +1048,9 @@ function createApp(){return Object.assign(Object.create(original),{
    }
   }
 
+  const rangedId=g.state==='play'&&!mounted?activeRangedDef(f.arsenal)?.id:null;
+  // Position the stock FX anchor before Game.update can emit a flash or tracer.
+  this.actors.setPlayerRanged(fin.active||g.mSt?.active?null:rangedId);
   g.update(dt,inp);
   if(g.state==='play'&&!mounted&&(g.mN||0)!==this._prevMeleeN){
    const sw=triggerMeleeSwing(f.meleeCombo,f.arsenal.melee||'stick');
@@ -1132,7 +1135,7 @@ function createApp(){return Object.assign(Object.create(original),{
       swinging:true,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step,
       progress:meleeVisualProgress(g.mSt.t/meleeDur(g.mW,g.mSt.step),g.mW.hitAt),
      }:null;
-     this.actors.updatePlayer(dt,{stance:st,armed,meleeId:f.arsenal.melee,combo,finish:fin});
+     this.actors.updatePlayer(dt,{stance:st,armed,rangedId,meleeId:f.arsenal.melee,combo,finish:fin});
      if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
      if(st==='crouch'&&g.camera.position.y>0.7)g.camera.position.y-=0.42;
     }else{

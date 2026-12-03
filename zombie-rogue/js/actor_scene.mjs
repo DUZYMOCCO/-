@@ -4,6 +4,7 @@ import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
 import { indoorFactor } from './interior_light.mjs?v=1';
 import { pickHumanWeapon } from './humans.mjs?v=57';
+import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=72';
 
 // 死亡時に新スキンが Knockdown を演じきるまでの秒数（0 → 1 の進行）。
 const DEATH_KNOCKDOWN_SEC = 0.55;
@@ -42,7 +43,9 @@ export function meleeVisualProgress(phase, hitAt) {
 
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
 export function installActors(THREE, game, fallback, options = {}) {
-  let library, banditGirls, player, armor, melee, trail, gunRig;
+  let library, banditGirls, player, armor, melee, trail, gunRig, stockGunRig, pipeGuns, pipeGunSupport;
+  const gripBasis = new THREE.Quaternion(), actorBasis = new THREE.Quaternion();
+  const aimTilt = new THREE.Quaternion(), aimAxis = new THREE.Vector3(1, 0, 0);
   let alive = true;
   const enemies = new Map();
   const oldTrails = Object.values(game.mTrail);
@@ -192,12 +195,44 @@ export function installActors(THREE, game, fallback, options = {}) {
     gunRig = new THREE.Group();
     gunRig.name = 'Ranged weapon rig';
     player.gunSocket.add(gunRig);
-    for (const { group } of Object.values(game.weapons)) gunRig.add(group);
+    pipeGunSupport = createPipeGunSupport(THREE, player.root);
+    stockGunRig = new THREE.Group();
+    gunRig.add(stockGunRig);
+    for (const { group } of Object.values(game.weapons)) stockGunRig.add(group);
+    loadPipeGunVisuals().then((loaded) => {
+      if (!loaded) return;
+      if (!alive) { loaded.dispose(); return; }
+      pipeGuns = loaded;
+      gunRig.add(pipeGuns.root);
+      bindIndoor(pipeGuns.root, () => playerIndoor);
+    });
     if (armor) player.setArmor(armor);
     return true;
   });
 
-  function updatePlayer(dt, { stance = 'stand', armed = false, combo = null, meleeId: nextMelee = 'stick', finish = null } = {}) {
+  function setPlayerRanged(rangedId) {
+    if (!gunRig) return false;
+    const { p, kick } = game;
+    const pipeActive = pipeGuns?.sync(rangedId, game.cur, game.weapons[game.cur]) ?? false;
+    stockGunRig.visible = !pipeActive;
+    gunRig.position.set(0, 0, kick * .055);
+    if (pipeActive) {
+      // GunGrip follows the translation of the wrist, but its baked axes change
+      // with the pose (the standing GunAim wrist points its local -Z upward).
+      // Express the host's aim in socket space; both model and FX use this basis.
+      const pitch = game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch;
+      p.root.getWorldQuaternion(actorBasis);
+      player.gunSocket.getWorldQuaternion(gripBasis);
+      gunRig.quaternion.copy(gripBasis).invert().multiply(actorBasis)
+        .multiply(aimTilt.setFromAxisAngle(aimAxis, pitch + kick * .05)).multiply(p.holder.quaternion);
+      gunRig.position.applyQuaternion(gunRig.quaternion);
+    } else {
+      gunRig.rotation.copy(p.holder.rotation);
+    }
+    return pipeActive;
+  }
+
+  function updatePlayer(dt, { stance = 'stand', armed = false, rangedId = null, combo = null, meleeId: nextMelee = 'stick', finish = null } = {}) {
     if (!player) return;
     playerIndoor = stepIndoor(playerIndoor, game.pos.x, game.pos.y, game.pos.z, dt);
     // 暗殺モーション中は被弾リアクションより優先し、専用クリップを progress でスクラブ再生する
@@ -238,9 +273,8 @@ export function installActors(THREE, game, fallback, options = {}) {
     for (const oldTrail of oldTrails) oldTrail.visible = false;
     trail.update(dt, melee.meshes[held], clip.startsWith('Melee_') ? combo : null);
     gunRig.visible = Boolean(armed && !combo?.swinging && !finishing);
-    // Keep the animated parts of the gun (magazine, bolt, barrels and muzzle) on the original object.
-    gunRig.position.set(0, 0, game.kick * .055);
-    gunRig.rotation.copy(game.p.holder.rotation);
+    const pipeActive = setPlayerRanged(gunRig.visible ? rangedId : null);
+    if (pipeActive && clip === 'GunAim') pipeGunSupport?.(gunRig, rangedId);
   }
 
   function canSkin(enemy, distance, showing) {
@@ -443,6 +477,7 @@ export function installActors(THREE, game, fallback, options = {}) {
     get player() { return player; },
     createResident(look) { return library?.create({ role: 'resident', look }); },
     updatePlayer,
+    setPlayerRanged,
     updateEnemies,
     setPlayerArmor(equipped) {
       armor = equipped;
@@ -459,6 +494,7 @@ export function installActors(THREE, game, fallback, options = {}) {
       }
       for (const enemy of enemies.keys()) dropEnemy(enemy);
       banditGirls?.dispose();
+      pipeGuns?.dispose();
       if (!library) return;
       for (const { group } of Object.values(game.weapons)) game.p.holder.add(group);
       melee.dispose();
