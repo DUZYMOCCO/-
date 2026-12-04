@@ -4,7 +4,6 @@ import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './huma
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?v=13';
 import {armorTotals} from './armor.mjs?v=14';
-import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
 import {rollBlueprintDrop} from './blueprints.mjs?v=77';
 import {tickSurvival} from './survival.mjs';
@@ -439,11 +438,6 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
               f2.message = bp.label;
               this.hud?.banner?.('設計図を発見！', bp.blueprint.name, { zr: true });
             }
-          }
-          if (f2.combo) {
-            const cause = opt.cause || (opt.blast ? 'blast' : 'gun');
-            const cRes = registerKill(f2.combo, cause, 1);
-            if (cRes.banner) this.hud?.banner?.(cRes.banner, `${cRes.count} COMBO ×${cRes.scoreMul.toFixed(2)}`, { zr: true });
           }
         }
         // 自爆ボマー撃破時の連鎖爆発！

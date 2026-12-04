@@ -9,8 +9,8 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=69';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
-import {createField,stepField,act,distance} from './field.mjs?v=77';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=77';
+import {createField,stepField,act,distance} from './field.mjs?v=78';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=78';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -33,7 +33,6 @@ import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './s
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
-import {stepCombo,comboBuffs} from './combos.mjs?v=7';
 import {stepFactionFights} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
@@ -887,16 +886,15 @@ function createApp(){return Object.assign(Object.create(original),{
   this.game.state='over';this.input.reset();if(document.pointerLockElement===this.canvas)document.exitPointerLock();
   this.bgm.stop(false);this.show('over');
   this.el('.zt-over h2').textContent=this.field.reason||'力尽きた';
-  this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills}（ステルス ${this.field.stealthKills}） ／ 最大コンボ ${this.field.combo.best} ／ 制圧 ${this.field.encounters.completed}`;
+  this.el('.zt-res').textContent=`生存 ${fmtTime(this.field.time)} ／ 撃破 ${this.game.kills}（ステルス ${this.field.stealthKills}） ／ 制圧 ${this.field.encounters.completed}`;
  },
  refresh(dn=evaluateDayNight(this.field.time)){
   const f=this.field,g=this.game,s=f.stock;
   const activeEnc=f.encounters.active.find(e=>!e.done);
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
   const vTag=mounted?`[${VEHICLE_DEFS[mounted.vehicleId].name} ${Math.ceil(mounted.hp)}] `:f.inSmoke?'[煙] ':f.nearWarmth?'[暖] ':f.stance==='prone'?'[伏] ':f.stance==='crouch'?'[屈] ':'';
-  const comboTag=f.combo.count>1?` ${f.combo.count}x`:'';
   const alertTag=f.alertedCount?`!${f.alertedCount}`:'';
-  this.strip.children[0].innerHTML=`${dn.icon} ${dn.clockText} ${vTag}T${currentTier(f.arsenal)} ${alertTag}${comboTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('food',12)}${s.food||0} ${iconSvg('parts',12)}${s.parts||0}`;
+  this.strip.children[0].innerHTML=`${dn.icon} ${dn.clockText} ${vTag}T${currentTier(f.arsenal)} ${alertTag} ${iconSvg('scrap',12)}${s.scrap} ${iconSvg('cloth',12)}${s.cloth} ${iconSvg('meds',12)}${s.meds||0} ${iconSvg('food',12)}${s.food||0} ${iconSvg('parts',12)}${s.parts||0}`;
   this.strip.children[1].textContent=f.defending?`防衛 ${Math.ceil(f.base.remaining)}s`:activeEnc?`${activeEnc.name} ${Math.round(distance(g.pos,activeEnc))}m`:'';
   const inf=Math.round(Math.min(100,Math.max(0,s.infection||0)));
   if(this.infectRow){
@@ -1004,7 +1002,6 @@ function createApp(){return Object.assign(Object.create(original),{
   const mounted=f.vehicles.vehicles.find(v=>v.id===f.vehicles.mountedId);
   const rawInp=this.input.read();
   const inp={...rawInp};
-  const buff=comboBuffs(f.combo);
   const aTot=armorTotals(f.armor);
 
   // ── 暗殺モーション（ステルスフィニッシュ）の進行 ────────────
@@ -1057,9 +1054,9 @@ function createApp(){return Object.assign(Object.create(original),{
      inp.aim=false;
     }
     const gb=growthBonuses(f.growth);
-    const baseMul=f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):buff.speedMul;
+    const baseMul=f.sneaking?(f.stance==='prone'?STEALTH_CFG.proneSpeedMul:STEALTH_CFG.sneakSpeedMul):1;
     const speedGrowthMul=f.sneaking?gb.sneakSpeedMul:gb.moveSpeedMul;
-    // 料理・コンボ・防具・成長をすべて掛けた最終値にも安全上限（当たり判定・物理の破綻防止）
+    // 料理・防具・成長をすべて掛けた最終値にも安全上限（当たり判定・物理の破綻防止）
     const moveMul=Math.min(1.85,aTot.speedMul*(f.mealSpeedMul||1)*(f.hungerSpeedMul||1)*baseMul*speedGrowthMul);
     inp.mx*=moveMul;inp.my*=moveMul;
     if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
@@ -1078,7 +1075,6 @@ function createApp(){return Object.assign(Object.create(original),{
   if(g.state==='play'&&!mounted&&!hasGun(f.arsenal)&&g.p?.holder)g.p.holder.visible=false;
 
   if(g.state==='play'){
-   stepCombo(f.combo,dt);
    stepMeleeArts(f.meleeArts,dt);
    stepKnives(f.knives,dt);
    this.syncKnifeFlight();
@@ -1420,4 +1416,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=61',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=62',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};

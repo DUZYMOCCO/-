@@ -6,7 +6,6 @@ import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicl
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createKnifeState,craftThrowable,selectThrowable} from './throwing_knife.mjs?v=1';
-import {createComboState} from './combos.mjs?v=7';
 import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
 import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
 import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=77';
@@ -55,7 +54,6 @@ export function createField(map,savedGrowth=null){
   encounters:createEncounterState(),
   gadgets:createGadgetState(),
   knives:createKnifeState(),
-  combo:createComboState(),
   skirmishCount:0,
   inSmoke:false,
   stance:'stand',
