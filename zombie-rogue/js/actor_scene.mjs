@@ -1,10 +1,10 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=73';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=74';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
 import { indoorFactor } from './interior_light.mjs?v=1';
 import { pickHumanWeapon } from './humans.mjs?v=57';
-import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=73';
+import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=74';
 
 // 死亡時に新スキンが Knockdown を演じきるまでの秒数（0 → 1 の進行）。
 const DEATH_KNOCKDOWN_SEC = 0.55;
@@ -217,25 +217,34 @@ export function installActors(THREE, game, fallback, options = {}) {
     return true;
   });
 
-  function setPlayerRanged(rangedId) {
-    if (!gunRig) return false;
+  function setPlayerRanged(rangedId, poseClip = null) {
+    if (!gunRig) return;
     const { p, kick } = game;
     const pipeActive = pipeGuns?.sync(rangedId, game.cur, game.weapons[game.cur]) ?? false;
     stockGunRig.visible = !pipeActive;
+    const shoulderMounted = pipeActive && riflePose && rangedId === 'pipe_shotgun';
+    // Before the host step, keep the completed mount and its FX anchor from
+    // the last frame. Re-solve only after sampling fresh animation bones.
+    if (shoulderMounted && !poseClip) return;
     gunRig.position.set(0, 0, kick * .055);
     if (pipeActive || (riflePose && LONG_GUNS.has(rangedId))) {
-      // The animated wrist carries the rig but does not define its aim axis.
       // Express the host's aim in socket space; both model and FX use this basis.
       const pitch = game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch;
       p.root.getWorldQuaternion(actorBasis);
-      player.gunSocket.getWorldQuaternion(gripBasis);
-      gunRig.quaternion.copy(gripBasis).invert().multiply(actorBasis)
+      player.gunSocket.getWorldQuaternion(gripBasis).invert();
+      gunRig.quaternion.copy(gripBasis).multiply(actorBasis)
         .multiply(aimTilt.setFromAxisAngle(aimAxis, pitch + kick * .05)).multiply(p.holder.quaternion);
-      gunRig.position.applyQuaternion(gunRig.quaternion);
+      if (shoulderMounted) {
+        pipeGunSupport?.update(gunRig, rangedId, actorBasis);
+      } else {
+        gunRig.position.applyQuaternion(gunRig.quaternion);
+      }
     } else {
       gunRig.rotation.copy(p.holder.rotation);
     }
-    return pipeActive;
+    if (poseClip === 'GunAim' && pipeActive && rangedId === 'pipe_pistol') {
+      pipeGunSupport?.update(gunRig, rangedId);
+    }
   }
 
   function updatePlayer(dt, { stance = 'stand', armed = false, rangedId = null, combo = null, meleeId: nextMelee = 'stick', finish = null } = {}) {
@@ -266,7 +275,10 @@ export function installActors(THREE, game, fallback, options = {}) {
       playerVisY += (targetY - playerVisY) * (1 - Math.exp(-rate * stepDt));
     }
     player.root.position.y = playerVisY - game.p.root.position.y;
-    player.update(dt, { clip, progress, speed: moveSpeed, pitch: game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch, moving });
+    const shoulderMounted = Boolean(pipeGuns && riflePose && rangedId === 'pipe_shotgun' && game.cur === 'shotgun');
+    const pitch = shoulderMounted ? 0 : (game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch);
+    pipeGunSupport?.reset();
+    player.update(dt, { clip, progress, speed: moveSpeed, pitch, moving });
 
     // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる。
     // ただし hideWeapon 指定の技（ジャーマンスープレックス等）は素手で組み付くため武器を隠す。
@@ -281,8 +293,7 @@ export function installActors(THREE, game, fallback, options = {}) {
     for (const oldTrail of oldTrails) oldTrail.visible = false;
     trail.update(dt, melee.meshes[held], clip.startsWith('Melee_') ? combo : null);
     gunRig.visible = Boolean(armed && !combo?.swinging && !finishing);
-    const pipeActive = setPlayerRanged(gunRig.visible ? rangedId : null);
-    if (pipeActive && (riflePose || clip === 'GunAim')) pipeGunSupport?.(gunRig, rangedId);
+    setPlayerRanged(gunRig.visible ? rangedId : null, clip);
   }
 
   function canSkin(enemy, distance, showing) {

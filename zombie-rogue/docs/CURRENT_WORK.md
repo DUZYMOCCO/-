@@ -1,9 +1,9 @@
-# 境界街 — 現在地（v2.28.1 / キャッシュ v73）
+# 境界街 — 現在地（v2.28.2 / キャッシュ v74）
 
 ## 現在の仕様
-- **手製パイプ銃 2 種 Blender GLB 造形＆ライフル専用構え（`pipe_guns.glb`, `pipe_gun_visuals.mjs`, `survivor.glb` / Round 35〜36 / Sol 6.2）**：
+- **手製パイプ銃 2 種 Blender GLB 造形＆軍人式肩付けライフル構え（`pipe_guns.glb`, `pipe_gun_visuals.mjs`, `survivor.glb` / Round 35〜37 / Sol 6.2）**：
   - `アセット倉庫/アート倉庫` の 4 面図リファレンス 2 枚をもとに、Tier 2 手製銃 **パイプリボルバー（`pipe_pistol` / `PipeRevolver`）** と **パイプ・ボルトアクションライフル（`pipe_shotgun` / `PipeRifle`）** を Blender 4.5 で単一 GLB 化（265,112 bytes・各銃 1 メッシュ・1 ドローコール・二重ビルド SHA-256 完全一致）。
-  - 長物用に `survivor.glb` へ **`RifleAim` / `RifleAimMove`**（計 38 クリップ・既存 36 クリップはバイト一致）を追加し、顔を遮らず背中へのストック貫通もない自然なライフル構えへ改善（3 角度確認ショット `docs/previews/sol36/ingame_rifle_stance.png` 目視合格）。`pipe_pistol` は拳銃構え（`GunAim` / `GunAimMove`）を維持。
+  - 主人公用の **`RifleAim` / `RifleAimMove`** を軍人式の肩付け・半身・頬付け・左手木製フォアエンド下支え（バレル地上約 1.43m 水平、フォアエンド隙間 8mm 未満・銃身＆マガジン＆背中貫通ゼロ）へ刷新し、旧腰だめポーズは素人盗賊用の **`BanditRifleAim` / `BanditRifleAimMove`** として温存（計 40 クリップ・既存 38 本データバイト一致、4 角度確認ショット `docs/previews/sol37/ingame_military_rifle.png` 目視合格）。`pipe_pistol` は拳銃構え（`GunAim` / `GunAimMove`）を維持。
 - **24時間刻々と移ろう空・満天の星空（月暈・天の川・オーロラ）＆境界川リアルタイム水面シェーダー（`sky_water.mjs`, `day_night.mjs`, `scenery.mjs` / Round 34 / Sol 6.2）**：
   - コンセプトアート（`アセット倉庫/アート倉庫`）を直接リファレンスに、Sol 6.2（`high`）で `js/sky_water.mjs` を新設。
   - 24 時間連続太陽軌道・朝焼け/青空/夕焼け/薄明/夜空グラデーション・染まる薄雲・離散的な満天の星々・淡い天の川・三日月と月暈・深夜のオーロラカーテンを単一シェーダーで描画。

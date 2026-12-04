@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { createPipeGunSupport, createPipeGunVisuals } from '../js/pipe_gun_visuals.mjs';
+import { createPipeGunSupport, createPipeGunVisuals, PIPE_RIFLE_GRIP_OFFSET } from '../js/pipe_gun_visuals.mjs';
 import { playerClip } from '../js/actor_scene.mjs';
 
 test('standing long guns use dedicated still and moving clips while the revolver keeps GunAim', () => {
@@ -124,44 +124,91 @@ test('only exact Tier 2 IDs replace stock, and switching or disposal restores th
   assert.deepEqual(counts, [1, 1, 1]);
 });
 
-test('the baked survivor off-hand meets each prop without stretching either arm segment', async () => {
+test('PipeRifle stays seated when pitched and keeps both wrists without stretching the rig', async () => {
   const survivor = readFileSync(new URL('../assets/models/survivor.glb', import.meta.url));
   const loader = new GLTFLoader().register(() => ({ name: 'TestTexture', loadTexture: async () => new THREE.Texture() }));
   const { scene, animations } = await loader.parseAsync(
     survivor.buffer.slice(survivor.byteOffset, survivor.byteOffset + survivor.byteLength), '');
   const mixer = new THREE.AnimationMixer(scene);
+  scene.rotation.y = .91;
+  scene.position.set(3.7, .18, -2.3);
   const rig = new THREE.Group();
   const socket = scene.getObjectByName('GunGrip');
   socket.add(rig);
   const support = createPipeGunSupport(THREE, scene);
-  const [arm, elbow, hand] = ['ArmL', 'ElbowL', 'HandL'].map((name) => scene.getObjectByName(name));
   const point = (obj) => obj.getWorldPosition(new THREE.Vector3());
-  const basis = (obj) => obj.getWorldQuaternion(new THREE.Quaternion());
+  const basis = (obj) => obj.getWorldQuaternion(new THREE.Quaternion()).normalize();
+  const actorBasis = basis(scene);
+  const arms = ['L', 'R'].map((side) => ['Arm', 'Elbow', 'Hand'].map((name) => scene.getObjectByName(name + side)));
+  const armLengths = () => arms.flatMap(([arm, elbow, hand]) => [
+    point(arm).distanceTo(point(elbow)), point(elbow).distanceTo(point(hand)),
+  ]);
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  const chest = scene.getObjectByName('Chest');
+  const butt = new THREE.Vector3(0, -.039, .341);
+  const muzzle = new THREE.Vector3(...nodes.get('Muzzle_Rifle').translation);
+  const mesh = scene.getObjectByName('SurvivorNear');
+  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const leftHand = mesh.skeleton.bones.indexOf(arms[0][2]);
+  const palmVertices = [];
+  for (let i = 0; i < skinIndex.count; i++) {
+    if ([0, 1, 2, 3].some((k) => skinIndex.getComponent(i, k) === leftHand && skinWeight.getComponent(i, k) > .99)) {
+      palmVertices.push(i);
+    }
+  }
+  assert.ok(palmVertices.length > 0);
+  const local = new THREE.Vector3();
   const variants = [
     ['pipe_pistol', 'GunAim', [-.058, -.064, .012]],
-    ['pipe_shotgun', 'RifleAim', [-.082, -.025, .038]],
-    ['pipe_shotgun', 'RifleAimMove', [-.082, -.025, .038]],
+    ['pipe_shotgun', 'RifleAim', [-.018, -.037, -.230]],
+    ['pipe_shotgun', 'RifleAimMove', [-.018, -.037, -.230]],
   ];
   for (const [id, clip, xyz] of variants) {
+    support.reset();
     mixer.stopAllAction();
     const animation = animations.find(({ name }) => name === clip);
     mixer.clipAction(animation).play();
-    const samples = id === 'pipe_pistol' ? 1 : 24;
-    for (let i = 0; i < samples; i++) {
-      mixer.setTime(samples === 1 ? .32 : animation.duration * (i + .5) / samples);
-      rig.quaternion.copy(basis(socket)).invert();
-      const upper = point(arm).distanceTo(point(elbow));
-      const lower = point(elbow).distanceTo(point(hand));
-      const wrist = basis(hand);
-      support(rig, id);
-      const gap = point(hand).distanceTo(rig.localToWorld(new THREE.Vector3(...xyz)));
-      const sample = `${id}/${clip} sample ${i}`;
-      assert.ok(gap < 1e-5, `${sample}: wrist gap ${gap}`);
-      assert.ok(Math.abs(point(arm).distanceTo(point(elbow)) - upper) < 1e-5, sample);
-      assert.ok(Math.abs(point(elbow).distanceTo(point(hand)) - lower) < 1e-5, sample);
-      // angleTo assumes unit quaternions; glTF's float32 samples can drift by a few ulps.
-      const wristChange = wrist.normalize().angleTo(basis(hand).normalize());
-      assert.ok(wristChange < 1e-5, `${sample}: wrist rotation changed by ${wristChange}`);
+    const rifle = id === 'pipe_shotgun';
+    for (let i = 0; i < (rifle ? 24 : 1); i++) {
+      for (const pitch of rifle ? [-1, -.35, 0, .55, 1.1] : [0]) {
+        support.reset();
+        mixer.setTime(rifle ? animation.duration * (i + .5) / 24 : .32);
+        const before = armLengths();
+        const leftBasis = basis(arms[0][2]);
+        const pitchQ = new THREE.Quaternion().setFromAxisAngle(xAxis, pitch);
+        const expectedAim = actorBasis.clone().multiply(pitchQ);
+        const inverse = basis(socket).invert();
+        rig.quaternion.copy(inverse).multiply(expectedAim);
+        rig.position.set(0, 0, 0);
+        const expectedButt = chest.worldToLocal(butt.clone().add(new THREE.Vector3(...PIPE_RIFLE_GRIP_OFFSET))
+          .applyQuaternion(actorBasis).add(point(socket)));
+        support.update(rig, id, actorBasis);
+        const label = `${id}/${clip} sample ${i} pitch ${pitch}`;
+        const gap = point(arms[0][2]).distanceTo(rig.localToWorld(new THREE.Vector3(...xyz)));
+        assert.ok(gap < 1e-5, `${label}: left wrist gap ${gap}m`);
+        assert.ok(armLengths().every((length, n) => Math.abs(length - before[n]) < 1e-5), label);
+        const tilt = expectedAim.clone().multiply(actorBasis.clone().invert());
+        assert.ok(basis(arms[0][2]).angleTo(leftBasis.premultiply(tilt).normalize()) < 1e-5, label);
+        if (rifle) {
+          assert.ok(rig.localToWorld(butt.clone()).distanceTo(chest.localToWorld(expectedButt)) < 1e-5, `${label}: butt drift`);
+          assert.ok(point(arms[1][2]).distanceTo(point(rig)) < .04, `${label}: right wrist detached`);
+          const bore = rig.localToWorld(muzzle.clone()).sub(rig.localToWorld(new THREE.Vector3(0, muzzle.y, 0))).normalize();
+          assert.ok(bore.distanceTo(new THREE.Vector3(0, 0, -1).applyQuaternion(expectedAim)) < 1e-5, label);
+          scene.updateMatrixWorld(true);
+          let woodGap = Infinity;
+          for (const vertex of palmVertices) {
+            mesh.getVertexPosition(vertex, local);
+            const { x, y, z } = rig.worldToLocal(mesh.localToWorld(local));
+            if (z < -.097 && z > muzzle.z) {
+              assert.ok(Math.hypot(x, y - muzzle.y) > .024, `${label}: left fingers intersect barrel`);
+            }
+            assert.ok(Math.abs(x) > .027 || y < -.097 || y > .022 || z < -.184 || z > -.104,
+              `${label}: left fingers intersect magazine`);
+            if (Math.abs(x) <= .027 && z >= -.436 && z <= -.221) woodGap = Math.min(woodGap, Math.abs(y - .002));
+          }
+          assert.ok(woodGap < .008, `${label}: palm misses wooden fore-end`);
+        }
+      }
     }
   }
 });

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Matrix4, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from '../../zombie-tps/vendor/three.module.min.js';
+import { PIPE_RIFLE_GRIP_OFFSET } from '../js/pipe_gun_visuals.mjs';
 
 const asset = readFileSync(new URL('../assets/models/survivor.glb', import.meta.url));
 const jsonEnd = 20 + asset.readUInt32LE(12);
@@ -78,14 +79,16 @@ const clipDuration = (clip) => Math.max(...clip.samplers.map(({ input }) => gltf
 const jointPosition = (clip, time, name) => new Vector3().setFromMatrixPosition(nodeWorldMatrix(clip, time, name));
 const range = (values) => Math.max(...values) - Math.min(...values);
 const RIFLE_CLIPS = ['RifleAim', 'RifleAimMove'];
-const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold', ...RIFLE_CLIPS];
+const BANDIT_RIFLE_CLIPS = RIFLE_CLIPS.map((name) => 'Bandit' + name);
+const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold',
+  ...RIFLE_CLIPS, ...BANDIT_RIFLE_CLIPS];
 const JOINTS_LOOP = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR', 'ElbowL', 'ElbowR'];
 
-function animationHash(names) {
+function animationHash(names, prefix = '') {
   const hash = createHash('sha256');
   const channelKey = ({ target }) => `${gltf.nodes[target.node].name}/${target.path}`;
   for (const name of [...names].sort()) {
-    const { channels, samplers } = clips.get(name);
+    const { channels, samplers } = clips.get(prefix + name);
     hash.update(JSON.stringify([name, channels.length]));
     for (const channel of [...channels].sort((a, b) => channelKey(a).localeCompare(channelKey(b), 'en'))) {
       const { input, output, interpolation = 'LINEAR' } = samplers[channel.sampler];
@@ -107,10 +110,68 @@ function animationHash(names) {
 }
 
 test('the 36 original clips retain byte-identical animation data', () => {
-  const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name));
+  const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name) && !BANDIT_RIFLE_CLIPS.includes(name));
   assert.equal(original.length, 36);
   // Baseline from survivor.glb at c9ad4021. Accessor IDs and buffer offsets are not animation data.
   assert.equal(animationHash(original), '62275848047e98083f2fbbef99b77aa3062809deabb70638b0506258c496454f');
+});
+
+test('the Bandit pair retains the original RifleAim sampler data under new names', () => {
+  // Compare using the original names from 63f73110, excluding the rename from the hash.
+  assert.equal(animationHash(RIFLE_CLIPS, 'Bandit'), '5a3d3020834bc80b9742d34c8dc1f5ef3096964944a9064ad5f3bb1ceb127445');
+});
+
+test('the military rifle pair holds both prop contacts through the baked cycle', () => {
+  const prop = readFileSync(new URL('../assets/models/pipe_guns.glb', import.meta.url));
+  const propDoc = JSON.parse(prop.toString('utf8', 20, 20 + prop.readUInt32LE(12)));
+  const muzzle = new Vector3(...propDoc.nodes.find(({ name }) => name === 'Muzzle_Rifle').translation);
+  const chestRest = restMatrix('Chest').clone().invert();
+  const headRest = restMatrix('Head').clone().invert();
+  for (const name of RIFLE_CLIPS) {
+    const clip = clips.get(name);
+    const duration = clipDuration(clip);
+    const samples = Math.ceil(duration * 48); // Include between-key samples.
+    for (let i = 0; i <= samples; i++) {
+      const t = duration * i / samples;
+      const at = (joint) => jointPosition(clip, t, joint);
+      const label = `${name} at ${t.toFixed(3)}s`;
+      const grip = at('GunGrip').add(new Vector3(...PIPE_RIFLE_GRIP_OFFSET));
+      const chest = nodeWorldMatrix(clip, t, 'Chest').multiply(chestRest);
+      const forward = new Vector3(0, 0, -1).transformDirection(chest);
+      const yaw = Math.atan2(forward.x, -forward.z) * 180 / Math.PI;
+      assert.ok(yaw >= 25 && yaw <= 32, `${label}: torso yaw ${yaw}°`);
+      const head = nodeWorldMatrix(clip, t, 'Head').multiply(headRest);
+      const gaze = new Vector3(0, 0, -1).transformDirection(head);
+      const up = new Vector3(0, 1, 0).transformDirection(head);
+      const roll = Math.atan2(up.x, up.y) * 180 / Math.PI;
+      assert.ok(roll >= 10 && roll <= 14 && Math.abs(gaze.x) < .02 && gaze.y < 0, `${label}: head tilt`);
+      const barrel = grip.y + muzzle.y;
+      assert.ok(barrel >= 1.38 && barrel <= 1.44, `${label}: barrel height ${barrel}m`);
+      const shoulder = at('ArmR');
+      const pocket = new Vector3(-.078, -.060, -.085).applyMatrix4(new Matrix4().extractRotation(chest)).add(shoulder);
+      const butt = grip.clone().add(new Vector3(0, -.039, .341));
+      assert.ok(butt.distanceTo(pocket) < .04 && butt.z < shoulder.z, `${label}: butt misses front shoulder pocket`);
+      const right = at('HandR');
+      assert.ok(right.distanceTo(grip) < .04 && at('ElbowR').y < shoulder.y, `${label}: right grip/elbow`);
+      const left = at('HandL');
+      assert.ok(left.z < right.z - .19, `${label}: left hand does not reach in front of the grip`);
+      const local = left.clone().sub(grip);
+      const underside = new Vector3(Math.max(-.024, Math.min(local.x, .024)), .002,
+        Math.max(-.410, Math.min(local.z, -.223)));
+      assert.ok(local.y < underside.y && local.distanceTo(underside) < .04,
+        `${label}: left wrist is not under the wood (${local.toArray()})`);
+    }
+  }
+  const still = clips.get('RifleAim');
+  const left = jointPosition(still, 0, 'AnkleL'), right = jointPosition(still, 0, 'AnkleR');
+  assert.ok(right.x - left.x > .41 && right.z - left.z > .32, 'static feet are spaced and staggered');
+  for (const height of soleHeights(still, 0)) assert.ok(height >= -.015 && height <= .035, 'static feet are grounded');
+  const walk = clips.get('RifleAimMove');
+  for (const side of ['L', 'R']) {
+    const trace = Array.from({ length: 24 }, (_, i) => jointPosition(walk, clipDuration(walk) * i / 24, `Ankle${side}`));
+    assert.ok(range(trace.map(({ z }) => z)) > .23 && range(trace.map(({ y }) => y)) > .075,
+      `the ${side} foot lifts and completes a step`);
+  }
 });
 
 test('looping clips close without a position pop or a velocity kink at the seam', () => {
@@ -392,10 +453,10 @@ const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
 const GERMAN_FRAMES = 40;
 const GERMAN_HIT_FRAME = 25;
 
-test('survivor fits the 38-clip and 19-joint budget and leaves weapon sockets untouched', () => {
+test('survivor fits the 40-clip and 19-joint budget and leaves weapon sockets untouched', () => {
   assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 38);
-  assert.equal(clips.size, 38);
+  assert.equal(gltf.animations.length, 40);
+  assert.equal(clips.size, 40);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
     [...Object.keys(STEALTH), GERMAN[0]].sort());

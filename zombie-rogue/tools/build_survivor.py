@@ -2,7 +2,8 @@
 
 Run with Blender's --background --factory-startup --python build_survivor.py -- SOURCE_BLEND [--output FILE].
 SOURCE_BLEND is the project's AdultMale_MannyRig18_metres.blend. It is opened read-only.
-Use --preserve-clips-from BASELINE_GLB to retain its rig and clips byte-for-byte when appending rifle clips.
+Use --preserve-clips-from ROUND36_GLB to keep its rig and clips byte-for-byte,
+renaming only the old rifle pair before appending the new pair.
 """
 
 from argparse import ArgumentParser
@@ -545,16 +546,24 @@ def solve_limb(world, upper, lower, end, target, pole, end_q):
     world[end] = distal, end_q
 
 
-def apply_pose(armature, frame, body, hands, feet):
+def pose_transforms(body, offsets=None):
     shift, rootq, hips, waist, chest, head = body
     rotations = {'Root': rootq, 'Pelvis': hips, 'Spine': waist, 'Chest': chest, 'Head': head}
     world = {}
     for name, (parent, _) in JOINTS.items():
         if parent:
             pp, pq = world[parent]
-            world[name] = (pp + pq @ (HEADS[name] - HEADS[parent]), pq @ rotations.get(name, Quaternion()))
+            offset = HEADS[name] - HEADS[parent]
+            if offsets and name in offsets:
+                offset += offsets[name]
+            world[name] = (pp + pq @ offset, pq @ rotations.get(name, Quaternion()))
         else:
             world[name] = V(shift), rootq
+    return world
+
+
+def apply_pose(armature, frame, body, hands, feet, offsets=None):
+    world = pose_transforms(body, offsets)
     for side, sign in (('R', 1), ('L', -1)):
         entry = hands[side]
         pole = entry[2] if len(entry) > 2 else (sign, -.83, -.66)
@@ -575,8 +584,9 @@ def apply_pose(armature, frame, body, hands, feet):
         q.make_compatible(pb.rotation_quaternion)
         pb.rotation_quaternion = q
         pb.keyframe_insert(data_path='rotation_quaternion', frame=frame, group=name)
-        if name == 'Root':
-            pb.location = basis.inverted() @ V(shift)
+        location = body[0] if name == 'Root' else (offsets or {}).get(name)
+        if location is not None:
+            pb.location = basis.inverted() @ V(location)
             pb.keyframe_insert(data_path='location', frame=frame, group=name)
 
 
@@ -794,7 +804,7 @@ def aim_pose(t, moving):
     return body, hands, feet
 
 
-def rifle_prop_pose(t, moving):
+def bandit_rifle_pose(t, moving):
     """A low, forward prop silhouette that leaves the head and torso readable."""
     body, _, feet = aim_pose(t, moving)
     shift, root, hips, _, _, _ = body
@@ -808,6 +818,42 @@ def rifle_prop_pose(t, moving):
         'L': ((.010 + sway, .378, 1.155 + bob), turn(2.10, .35, -.10), (-.72, -.06, -.66)),
     }
     return body, hands, feet
+
+
+def military_rifle_pose(t, moving):
+    """Bake both wrists against the same level PipeRifle transform."""
+    breath = math.sin(TAU * t)
+    twist = math.cos(TAU * t) if moving else .3 * breath
+    if moving:
+        _, _, feet = aim_pose(t, True)
+        shift = (.012 * math.cos(TAU * (t - .30)), .008,
+                 -.047 - .006 * math.cos(2 * TAU * (t - .06)))
+    else:
+        shift = (-.010 + .003 * breath, .018, -.046 + .003 * breath)
+        feet = {
+            'R': ((.213, -.162, .105), turn(0, 0, -.31), (.30, 1, .05)),
+            'L': ((-.214, .192, .105), turn(0, 0, .08), (-.08, 1, .05)),
+        }
+    hips = turn(-.025, 0, -.16 - .018 * twist)
+    spine = turn(-.039, 0, -.13)
+    chest = turn(-.042 + .006 * breath, 0, -.208 + .012 * twist)
+    chest_basis = hips @ spine @ chest
+    head = chest_basis.inverted() @ turn(-.115) @ turn(0, .209 + .006 * breath)
+    body = (shift, turn(), hips, spine, chest, head)
+    shoulder = pose_transforms(body)['ArmR'][0]
+    pocket = shoulder + chest_basis @ V((-.078, .085, -.060))
+    # Blender +Y forward/+Z up. Match the prop-local butt, mount and
+    # left wrist anchors in pipe_gun_visuals.mjs (glTF -Z forward/+Y up).
+    prop = pocket - V((0, -.341, -.039))
+    right = turn(1.45, .045, -.09)
+    socket_offset = right @ (HEADS['GunGrip'] - HEADS['HandR'])
+    hands = {
+        'R': (prop - socket_offset - V((0, -.005, -.005)), right, (.52, -.10, -1)),
+        'L': (prop + V((-.018, .230, -.037)), turn(1.75, -.12, -.12), (-.56, .10, -1)),
+    }
+    # This low-poly rig has no clavicle joint; the jacket's blended shoulder
+    # weights allow ArmL to come forward without lengthening either arm segment.
+    return body, hands, feet, {'ArmL': V((.012, .082, -.013)), 'Head': V((.030, .029, -.043))}
 
 
 def prone_pose(t):
@@ -1406,14 +1452,18 @@ RIFLE_ANIMATIONS = (('RifleAim', 1.6, False), ('RifleAimMove', 1.0, True))
 
 def append_rifle_clips(baseline, baked, output):
     # Fresh Blender exports can round keys differently on older clips. Keep the
-    # published GLB intact and transplant only the new sampler payloads.
+    # published GLB and retitle the old pair without touching their samplers.
     gltf, binary = read_glb(baseline)
     donor, donor_binary = read_glb(baked)
     if gltf['nodes'] != donor['nodes'] or len(gltf['buffers']) != 1 or len(donor['buffers']) != 1:
         raise ValueError('New animations require the same survivor node layout and a single binary buffer')
     names = {name for name, _, _ in RIFLE_ANIMATIONS}
-    if names.intersection(clip['name'] for clip in gltf['animations']):
-        raise ValueError('Preserved GLB already contains a rifle clip')
+    old_rifle = [clip for clip in gltf['animations'] if clip['name'] in names]
+    if {clip['name'] for clip in old_rifle} != names or any(
+            clip['name'] in {'Bandit' + name for name in names} for clip in gltf['animations']):
+        raise ValueError('Expected the Round 36 GLB with the original rifle pair')
+    for clip in old_rifle:
+        clip['name'] = 'Bandit' + clip['name']
     clips = [clip for clip in donor['animations'] if clip['name'] in names]
     if len(clips) != len(names) or {clip['name'] for clip in clips} != names:
         raise ValueError('Fresh GLB is missing a rifle clip')
@@ -1437,21 +1487,67 @@ def append_rifle_clips(baseline, baked, output):
         return accessors[index]
 
     for clip in clips:
-        for sampler in clip['samplers']:
+        # The donor retains constant non-rest rotations, but also exports
+        # defaults for unanimated scale, translation and sockets. Only copy the
+        # channels deliberately keyed by apply_pose.
+        channels, samplers = [], []
+        for channel in clip['channels']:
+            target = channel['target']
+            joint = donor['nodes'][target['node']]['name']
+            if not (target['path'] == 'translation' and joint in ('Root', 'ArmL', 'Head')
+                    or target['path'] == 'rotation' and joint in JOINTS
+                    and joint not in ('MeleeGrip', 'GunGrip')):
+                continue
+            sampler = clip['samplers'][channel['sampler']].copy()
+            channel['sampler'] = len(samplers)
             sampler['input'] = copy_accessor(sampler['input'])
             sampler['output'] = copy_accessor(sampler['output'])
+            samplers.append(sampler)
+            channels.append(channel)
+        clip.update(channels=channels, samplers=samplers)
         gltf['animations'].append(clip)
     binary.extend(b'\0' * (-len(binary) % 4))
     write_glb(output, gltf, binary)
 
 
-def build(source, output):
+def bake_original_clips(armature, survivor):
     german = HERE.parent.parent / 'muscle-detective' / 'assets' / 'glbs' / 'german_v4.glb'
     if not german.is_file():
         raise SystemExit(f'Survivor build: required German animation source not found: {german}')
     sys.path.insert(0, str(HERE))
     from survivor_german import add_german
 
+    for name, seconds in (('Idle', 2.4), ('Walk', .92), ('Run', .62), ('Crouch', 1.2), ('Prone', 1.6),
+                          ('GunAim', 1.6), ('GunAimMove', 1.0), ('ZombieWalk', 1.45)):
+        write_animation(armature, name, seconds, lambda t, n=name: stand(t, n))
+    write_animation(armature, 'HumanAttack', .62, lambda t: attack(t, 'cross', 1, 'human'))
+    write_animation(armature, 'ZombieAttack', .78, zombie_attack)
+    for name, seconds, make in REACTIONS:
+        write_animation(armature, name, seconds, make)
+    for weapon, moves in SWINGS.items():
+        for step, (shape, side, strength) in enumerate(moves):
+            write_animation(armature, f'Melee_{weapon}_{step}', .75,
+                            lambda t, s=shape, d=side, m=strength, w=weapon:
+                            player_swing(t, s, d, w, m))
+    for name, (seconds, rows) in STEALTH_KILLS.items():
+        write_animation(armature, name, seconds, lambda t, keys=rows: stealth_pose(keys, t))
+    add_german(german, armature, survivor, HEADS, solve_limb, save_action)
+    for name, seconds, moving in RIFLE_ANIMATIONS:
+        write_animation(armature, name, seconds, lambda t, m=moving: bandit_rifle_pose(t, m))
+
+
+def export_survivor(armature, output, *, keep_constant_bones=False):
+    for bone in armature.pose.bones:
+        bone.matrix_basis = Matrix.Identity(4)
+    bpy.context.scene.frame_set(1)
+    bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB', export_animations=True,
+                              export_animation_mode='NLA_TRACKS', export_optimize_animation_size=True,
+                              export_optimize_animation_keep_anim_armature=keep_constant_bones,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=False,
+                              export_all_influences=False, export_yup=True, export_def_bones=False)
+
+
+def build(source, output, preserved=None):
     bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False)
     material, surface = texture_and_face()
     for obj in list(bpy.context.scene.objects):
@@ -1478,32 +1574,23 @@ def build(source, output):
     scene.render.fps = FPS
     scene.frame_start, scene.frame_end = 1, 57
     armature.animation_data_create()
-    for name, seconds in (('Idle', 2.4), ('Walk', .92), ('Run', .62), ('Crouch', 1.2), ('Prone', 1.6),
-                          ('GunAim', 1.6), ('GunAimMove', 1.0), ('ZombieWalk', 1.45)):
-        write_animation(armature, name, seconds, lambda t, n=name: stand(t, n))
-    write_animation(armature, 'HumanAttack', .62, lambda t: attack(t, 'cross', 1, 'human'))
-    write_animation(armature, 'ZombieAttack', .78, zombie_attack)
-    for name, seconds, make in REACTIONS:
-        write_animation(armature, name, seconds, make)
-    for weapon, moves in SWINGS.items():
-        for step, (shape, side, strength) in enumerate(moves):
-            write_animation(armature, f'Melee_{weapon}_{step}', .75,
-                            lambda t, s=shape, d=side, m=strength, w=weapon:
-                            player_swing(t, s, d, w, m))
-    for name, (seconds, rows) in STEALTH_KILLS.items():
-        write_animation(armature, name, seconds, lambda t, keys=rows: stealth_pose(keys, t))
-    add_german(german, armature, survivor, HEADS, solve_limb, save_action)
-    for name, seconds, moving in RIFLE_ANIMATIONS:
-        write_animation(armature, name, seconds, lambda t, m=moving: rifle_prop_pose(t, m))
-    for bone in armature.pose.bones:
-        bone.matrix_basis = Matrix.Identity(4)
-    scene.frame_set(1)
-    bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB', export_animations=True,
-                              export_animation_mode='NLA_TRACKS', export_optimize_animation_size=True,
-                              export_optimize_animation_keep_anim_armature=False,
-                              export_vertex_color='ACTIVE', export_all_vertex_colors=False,
-                              export_all_influences=False, export_yup=True, export_def_bones=False)
-    retime_animations(output)
+    with TemporaryDirectory(dir=output.parent) as tmp:
+        if preserved is None:
+            bake_original_clips(armature, survivor)
+            preserved = Path(tmp) / 'original.glb'
+            export_survivor(armature, preserved)
+            retime_animations(preserved)
+            for track in list(armature.animation_data.nla_tracks):
+                armature.animation_data.nla_tracks.remove(track)
+            for name, _, _ in RIFLE_ANIMATIONS:
+                bpy.data.actions.remove(bpy.data.actions[name])
+        for name, seconds, moving in RIFLE_ANIMATIONS:
+            write_animation(armature, name, seconds, lambda t, m=moving: military_rifle_pose(t, m))
+        # The sampled exporter otherwise drops non-rest rotations when they
+        # happen to be constant, e.g. the braced spine or the support elbow.
+        baked = Path(tmp) / 'rifle.glb'
+        export_survivor(armature, baked, keep_constant_bones=True)
+        append_rifle_clips(preserved, baked, output)
     print('Survivor GLB:', output, output.stat().st_size, 'bytes; near Blender vertices', len(survivor.data.vertices),
           'far', len(low.data.vertices))
 
@@ -1513,14 +1600,7 @@ if __name__ == '__main__':
     parser.add_argument('source', type=Path, help='AdultMale_MannyRig18_metres.blend')
     parser.add_argument('--output', type=Path, default=OUTPUT, help='Destination .glb (defaults to the game asset)')
     parser.add_argument('--preserve-clips-from', type=Path,
-                        help='Append only new rifle clips to this existing survivor GLB')
+                        help='Rename the old rifle pair from the Round 36 GLB and append the new pair')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
-    source, output = args.source.resolve(), args.output.resolve()
-    if not args.preserve_clips_from:
-        build(source, output)
-    else:
-        with TemporaryDirectory(dir=output.parent) as tmp:
-            baked = Path(tmp) / 'survivor.glb'
-            build(source, baked)
-            append_rifle_clips(args.preserve_clips_from.resolve(), baked, output)
-        print('Preserved survivor GLB:', output, output.stat().st_size, 'bytes')
+    preserved = args.preserve_clips_from.resolve() if args.preserve_clips_from else None
+    build(args.source.resolve(), args.output.resolve(), preserved)

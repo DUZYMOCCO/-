@@ -61,15 +61,20 @@ export function createPipeGunVisuals(scene) {
   };
 }
 
-// Keep the off-hand with the animated prop during recoil and pitch changes,
-// preserving the baked arm lengths, elbow plane and wrist rotation.
-export function createPipeGunSupport(THREE, root) {
-  const arm = root.getObjectByName('ArmL');
-  const elbow = root.getObjectByName('ElbowL');
-  const hand = root.getObjectByName('HandL');
+// Prop-local contacts in PipeRifle's glTF basis. Keep the neutral anchors
+// paired with military_rifle_pose in the survivor baker.
+export const PIPE_RIFLE_GRIP_OFFSET = Object.freeze([0, -.005, .005]);
+const BUTTPLATE = [0, -.039, .341];
+const FOREEND_WRIST = [-.018, -.037, -.230];
+
+function createArmSupport(THREE, root, side) {
+  const arm = root.getObjectByName(`Arm${side}`);
+  const elbow = root.getObjectByName(`Elbow${side}`);
+  const hand = root.getObjectByName(`Hand${side}`);
   if (!arm || !elbow || !hand) return null;
-  const revolverWrist = new THREE.Vector3(-.058, -.064, .012);
-  const rifleWrist = new THREE.Vector3(-.082, -.025, .038);
+  const bones = [arm, elbow, hand];
+  const baked = bones.map(() => new THREE.Quaternion());
+  let solved = false;
   const shoulder = new THREE.Vector3(), joint = new THREE.Vector3(), wrist = new THREE.Vector3();
   const target = new THREE.Vector3(), axis = new THREE.Vector3(), pole = new THREE.Vector3();
   const bend = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3();
@@ -81,28 +86,93 @@ export function createPipeGunSupport(THREE, root) {
     delta.setFromUnitVectors(from, to).multiply(parentBasis);
     bone.quaternion.premultiply(delta.premultiply(parentBasis.invert()));
   };
-  return (rig, rangedId) => {
-    arm.getWorldPosition(shoulder);
-    elbow.getWorldPosition(joint);
-    hand.getWorldPosition(wrist);
-    hand.getWorldQuaternion(handBasis);
-    rig.localToWorld(target.copy(rangedId === 'pipe_shotgun' ? rifleWrist : revolverWrist));
-    const upper = shoulder.distanceTo(joint), lower = joint.distanceTo(wrist);
-    const d = Math.max(Math.abs(upper - lower) + .001, Math.min(upper + lower - .001, target.distanceTo(shoulder)));
-    axis.subVectors(target, shoulder).normalize();
-    pole.subVectors(joint, shoulder).addScaledVector(axis, -pole.dot(axis));
-    if (pole.lengthSq() < 1e-8 || axis.lengthSq() < .5) return;
-    pole.normalize();
-    const along = (upper * upper - lower * lower + d * d) / (2 * d);
-    bend.copy(shoulder).addScaledVector(axis, along)
-      .addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - along * along)));
-    turn(arm, shoulder, joint, bend);
-    elbow.getWorldPosition(joint);
-    hand.getWorldPosition(wrist);
-    target.copy(shoulder).addScaledVector(axis, d);
-    turn(elbow, joint, wrist, target);
-    elbow.getWorldQuaternion(parentBasis);
-    hand.quaternion.copy(parentBasis).invert().multiply(handBasis);
+  return {
+    hand,
+    reset() {
+      if (!solved) return;
+      bones.forEach((bone, i) => bone.quaternion.copy(baked[i]));
+      solved = false;
+    },
+    solve(point, wristTilt) {
+      arm.getWorldPosition(shoulder);
+      elbow.getWorldPosition(joint);
+      hand.getWorldPosition(wrist);
+      hand.getWorldQuaternion(handBasis);
+      if (wristTilt) handBasis.premultiply(wristTilt);
+      const upper = shoulder.distanceTo(joint), lower = joint.distanceTo(wrist);
+      const d = Math.max(Math.abs(upper - lower) + .001, Math.min(upper + lower - .001, point.distanceTo(shoulder)));
+      axis.subVectors(point, shoulder).normalize();
+      pole.subVectors(joint, shoulder).addScaledVector(axis, -pole.dot(axis));
+      if (pole.lengthSq() < 1e-8 || axis.lengthSq() < .5) return;
+      bones.forEach((bone, i) => baked[i].copy(bone.quaternion));
+      solved = true;
+      pole.normalize();
+      const along = (upper * upper - lower * lower + d * d) / (2 * d);
+      bend.copy(shoulder).addScaledVector(axis, along)
+        .addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - along * along)));
+      turn(arm, shoulder, joint, bend);
+      elbow.getWorldPosition(joint);
+      hand.getWorldPosition(wrist);
+      target.copy(shoulder).addScaledVector(axis, d);
+      turn(elbow, joint, wrist, target);
+      elbow.getWorldQuaternion(parentBasis);
+      hand.quaternion.copy(parentBasis).invert().multiply(handBasis);
+    },
+  };
+}
+
+export function createPipeGunSupport(THREE, root) {
+  const chest = root.getObjectByName('Chest');
+  const left = createArmSupport(THREE, root, 'L');
+  const right = createArmSupport(THREE, root, 'R');
+  if (!chest || !left || !right) return null;
+  const revolverWrist = new THREE.Vector3(-.058, -.064, .012);
+  const neutral = new THREE.Vector3(), pivot = new THREE.Vector3(), origin = new THREE.Vector3(), target = new THREE.Vector3();
+  const aim = new THREE.Quaternion(), tilt = new THREE.Quaternion(), inverse = new THREE.Quaternion();
+  const base = new THREE.Quaternion(), leanQ = new THREE.Quaternion(), chestRest = new THREE.Quaternion();
+  let leaning = false;
+  return {
+    reset() {
+      left.reset();
+      right.reset();
+      if (leaning) chest.quaternion.copy(chestRest);
+      leaning = false;
+    },
+    update(rig, rangedId, actorBasis) {
+      if (rangedId !== 'pipe_shotgun') {
+        left.solve(rig.localToWorld(target.copy(revolverWrist)));
+        return;
+      }
+      // Pitch and recoil pivot at the baked buttplate. Re-seat the prop under
+      // GunGrip after solving HandR so the choice of parent cannot move it.
+      const socket = rig.parent;
+      rig.getWorldQuaternion(aim);
+      target.set(0, 0, -1).applyQuaternion(aim).applyQuaternion(inverse.copy(actorBasis).invert());
+      const pitch = Math.atan2(target.y, Math.hypot(target.x, target.z));
+      const lean = pitch - THREE.MathUtils.clamp(pitch, -.25, .55);
+      base.copy(actorBasis);
+      if (lean) {
+        // At steep camera angles bring the upper body with the prop rather
+        // than stretching the forward arm or losing the shoulder contact.
+        target.set(1, 0, 0);
+        base.multiply(leanQ.setFromAxisAngle(target, lean));
+        chest.parent.getWorldQuaternion(inverse).invert();
+        target.applyQuaternion(actorBasis).applyQuaternion(inverse);
+        chestRest.copy(chest.quaternion);
+        chest.quaternion.premultiply(leanQ.setFromAxisAngle(target, lean));
+        leaning = true;
+      }
+      socket.getWorldPosition(neutral).add(target.fromArray(PIPE_RIFLE_GRIP_OFFSET).applyQuaternion(base));
+      tilt.copy(aim).multiply(inverse.copy(base).invert());
+      pivot.fromArray(BUTTPLATE).applyQuaternion(base).add(neutral);
+      origin.fromArray(BUTTPLATE).applyQuaternion(aim).negate().add(pivot);
+      right.hand.getWorldPosition(target).sub(pivot).applyQuaternion(tilt).add(pivot);
+      right.solve(target, tilt);
+      socket.getWorldQuaternion(inverse).invert();
+      rig.quaternion.copy(inverse).multiply(aim);
+      rig.position.copy(socket.worldToLocal(origin));
+      left.solve(rig.localToWorld(target.fromArray(FOREEND_WRIST)), tilt);
+    },
   };
 }
 
