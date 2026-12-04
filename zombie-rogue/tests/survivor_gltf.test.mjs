@@ -110,7 +110,10 @@ function animationHash(names, prefix = '') {
 }
 
 test('the 36 original clips retain byte-identical animation data', () => {
-  const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name) && !BANDIT_RIFLE_CLIPS.includes(name));
+  // The tag-move pairs were appended on top of this baseline (the German pair
+  // is already part of it).
+  const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name)
+    && !BANDIT_RIFLE_CLIPS.includes(name) && !TAG_MOVES.includes(name));
   assert.equal(original.length, 36);
   // Baseline from survivor.glb at c9ad4021. Accessor IDs and buffer offsets are not animation data.
   assert.equal(animationHash(original), '62275848047e98083f2fbbef99b77aa3062809deabb70638b0506258c496454f');
@@ -452,14 +455,19 @@ const STEALTH = {
 const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
 const GERMAN_FRAMES = 40;
 const GERMAN_HIT_FRAME = 25;
+// Paired-clip set added on top of the original 36 + German pair.
+const TAG_MOVES = [
+  'StealthKill_Headlock', 'StealthVictim_Headlock',
+  'StealthKill_Armbreak', 'StealthVictim_Armbreak',
+];
 
-test('survivor fits the 40-clip and 19-joint budget and leaves weapon sockets untouched', () => {
+test('survivor fits the 44-clip and 19-joint budget and leaves weapon sockets untouched', () => {
   assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 40);
-  assert.equal(clips.size, 40);
+  assert.equal(gltf.animations.length, 40 + TAG_MOVES.length);
+  assert.equal(clips.size, 40 + TAG_MOVES.length);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
-    [...Object.keys(STEALTH), GERMAN[0]].sort());
+    [...Object.keys(STEALTH), GERMAN[0], 'StealthKill_Headlock', 'StealthKill_Armbreak'].sort());
   const sockets = ['MeleeGrip', 'GunGrip'].map((name) => byName.get(name));
   for (const [name, duration] of [...Object.entries(STEALTH).map(([name, [duration]]) => [name, duration]),
     ...GERMAN.map((name) => [name, GERMAN_FRAMES / 24])]) {

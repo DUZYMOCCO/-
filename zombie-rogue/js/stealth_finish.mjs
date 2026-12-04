@@ -9,6 +9,30 @@ export const STEALTH_FINISHES = Object.freeze({
   sweep: { id: 'sweep', clip: 'StealthKill_Sweep', name: '足払い追撃', duration: 0.95, hitAt: 0.54, weapons: ['stick', 'bat', 'hammer', 'katana'] },
   skull: { id: 'skull', clip: 'StealthKill_Skull', name: '後頭部強打', duration: 0.95, hitAt: 0.48, weapons: ['hammer', 'bat', 'stick'] },
   iai: { id: 'iai', clip: 'StealthKill_Iai', name: '居合抜き', duration: 0.88, hitAt: 0.42, weapons: ['katana', 'stick'] },
+  // 頭を押さえて痛がらせたまま投げ落とす（引用元 chokeslam_v2c。投げ手が受け手の頭を掴む）
+  headlock: {
+    id: 'headlock',
+    clip: 'StealthKill_Headlock',
+    victimClip: 'StealthVictim_Headlock',
+    name: '頭固め投げ',
+    duration: 40 / 24,
+    hitAt: 0.625,
+    backOffset: 1.02,
+    hideWeapon: true,
+    weapons: ['stick', 'bat', 'hammer', 'katana'],
+  },
+  // 腕を決めて制圧する（引用元 armbreaker_v2。投げ捨て型）
+  armbreak: {
+    id: 'armbreak',
+    clip: 'StealthKill_Armbreak',
+    victimClip: 'StealthVictim_Armbreak',
+    name: '腕決め制圧',
+    duration: 40 / 24,
+    hitAt: 0.5,
+    backOffset: 1.55,
+    hideWeapon: true,
+    weapons: ['stick', 'bat', 'hammer', 'katana'],
+  },
   // ペアクリップ：投げ手 StealthKill_German / 受け手 StealthVictim_German（共通 40/24 秒）
   german: {
     id: 'german',
