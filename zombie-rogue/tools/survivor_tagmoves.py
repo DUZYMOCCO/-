@@ -140,10 +140,6 @@ TAGMOVES = (
     {'names': ('StealthKill_Headlock', 'StealthVictim_Headlock'),
      'source': 'chokeslam_v2c.glb', 'actions': ('Chokeslam_A_V6', 'Chokeslam_B_V6'),
      'lock': (4, 22), 'back_offset': .55},
-    # Arm break: attacker wrenches the limb, victim collapses.
-    {'names': ('StealthKill_Armbreak', 'StealthVictim_Armbreak'),
-     'source': 'armbreaker_v2.glb', 'actions': ('ArmBreaker_A', 'ArmBreaker_B'),
-     'lock': (6, 20), 'back_offset': 1.6},
 )
 
 SOURCE_DIR = 'muscle-detective/assets/glbs'

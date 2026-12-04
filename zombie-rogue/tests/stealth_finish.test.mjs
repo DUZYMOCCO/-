@@ -15,7 +15,6 @@ const EXPECTED = {
   skull: ['StealthKill_Skull', '後頭部強打', 0.95, 0.48, ['hammer', 'bat', 'stick']],
   iai: ['StealthKill_Iai', '居合抜き', 0.88, 0.42, ['katana', 'stick']],
   headlock: ['StealthKill_Headlock', '頭固め投げ', 40 / 24, 0.625, ['stick', 'bat', 'hammer', 'katana']],
-  armbreak: ['StealthKill_Armbreak', '腕決め制圧', 40 / 24, 0.5, ['stick', 'bat', 'hammer', 'katana']],
   german: ['StealthKill_German', 'ジャーマンスープレックス', 40 / 24, 0.625, ['stick', 'bat', 'hammer', 'katana']],
 };
 
@@ -35,7 +34,7 @@ const seeded = (seed = 0x9e3779b9) => {
   };
 };
 
-test('9種の暗殺モーション（ID・クリップ・尺・ヒット位置・武器種）が揃っている', () => {
+test('8種の暗殺モーション（ID・クリップ・尺・ヒット位置・武器種）が揃っている', () => {
   assert.deepEqual([...STEALTH_FINISH_IDS], Object.keys(EXPECTED));
   assert.ok(Object.isFrozen(STEALTH_FINISH_IDS));
   assert.ok(Object.isFrozen(STEALTH_FINISHES));

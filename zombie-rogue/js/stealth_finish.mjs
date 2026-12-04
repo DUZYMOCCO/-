@@ -21,18 +21,6 @@ export const STEALTH_FINISHES = Object.freeze({
     hideWeapon: true,
     weapons: ['stick', 'bat', 'hammer', 'katana'],
   },
-  // 腕を決めて制圧する（引用元 armbreaker_v2。投げ捨て型）
-  armbreak: {
-    id: 'armbreak',
-    clip: 'StealthKill_Armbreak',
-    victimClip: 'StealthVictim_Armbreak',
-    name: '腕決め制圧',
-    duration: 40 / 24,
-    hitAt: 0.5,
-    backOffset: 1.55,
-    hideWeapon: true,
-    weapons: ['stick', 'bat', 'hammer', 'katana'],
-  },
   // ペアクリップ：投げ手 StealthKill_German / 受け手 StealthVictim_German（共通 40/24 秒）
   german: {
     id: 'german',

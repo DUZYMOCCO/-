@@ -1,9 +1,10 @@
 # 作業報告
 
-## 2026-12-04 — 2.31.0 暗殺ペア技2種（頭固め投げ・腕決め制圧）
-- 引用元 `chokeslam_v2c.glb` / `armbreaker_v2.glb`（muscle-detective）から、投げ手＋受け手のペアクリップを `survivor.glb` へ**追記**方式で焼いた。ツールは `tools/survivor_tagmoves.py`（再ターゲティング）と `tools/build_tagmoves.py`（追記ビルド）。既存40クリップはバイト一致のまま、44クリップ・1.33MB。
-- `stealth_finish.mjs` に `headlock` / `armbreak` を登録（全近接武器で抽選、`hideWeapon: true`）。`survivor_gltf.test.mjs` を44クリップ構成へ更新。
-- 検証：自動テスト469件通過。LANブラウザで `StealthKill_Headlock` を実再生し、骨盤間0.44〜0.52mで組み付き→受け手が持ち上がり→落下して制圧、までを骨格座標と映像で確認。腕決めも同条件で計測済み。
+## 2026-12-04 — 2.31.x 暗殺ペア技（頭固め投げ）追加、腕決めは不採用
+- 引用元 `chokeslam_v2c.glb` から投げ手＋受け手のペアクリップを `survivor.glb` へ**追記**方式で焼いた。ツールは `tools/survivor_tagmoves.py`（再ターゲティング）と `tools/build_tagmoves.py`（追記ビルド）。既存40クリップはバイト一致のまま、42クリップ・1.30MB。
+- `stealth_finish.mjs` に `headlock` を登録（全近接武器、`hideWeapon: true`）。`survivor_gltf.test.mjs` を42クリップ構成へ更新。
+- 検証：自動テスト469件通過。LANブラウザで `StealthKill_Headlock` を実再生し、骨盤間0.44〜0.52mで組み付き→受け手が持ち上がり→落下して制圧、までを骨格座標と映像で確認。
+- `armbreaker_v2.glb` の「腕決め制圧」も試作したが、流れが読めず最終フレームで受け手が36m飛ぶ座標破綻が出たため**不採用**（クリップ・登録とも撤回）。
 
 ## 2026-12-04 — 2.30.1 死体の縮小演出を廃止・ジャーマン調査
 - 原作が死後0.55sから0.18sかけて死体を縮小させる処理を、`combat.mjs` の `updateZombies` ラッパーで打ち消した。実ゲームで死体のスケールが1.0のまま40フレーム維持されることを確認。

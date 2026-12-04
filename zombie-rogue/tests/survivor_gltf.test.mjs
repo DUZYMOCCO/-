@@ -456,18 +456,15 @@ const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
 const GERMAN_FRAMES = 40;
 const GERMAN_HIT_FRAME = 25;
 // Paired-clip set added on top of the original 36 + German pair.
-const TAG_MOVES = [
-  'StealthKill_Headlock', 'StealthVictim_Headlock',
-  'StealthKill_Armbreak', 'StealthVictim_Armbreak',
-];
+const TAG_MOVES = ['StealthKill_Headlock', 'StealthVictim_Headlock'];
 
-test('survivor fits the 44-clip and 19-joint budget and leaves weapon sockets untouched', () => {
+test('survivor fits the 42-clip and 19-joint budget and leaves weapon sockets untouched', () => {
   assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
   assert.equal(gltf.animations.length, 40 + TAG_MOVES.length);
   assert.equal(clips.size, 40 + TAG_MOVES.length);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
-    [...Object.keys(STEALTH), GERMAN[0], 'StealthKill_Headlock', 'StealthKill_Armbreak'].sort());
+    [...Object.keys(STEALTH), GERMAN[0], 'StealthKill_Headlock'].sort());
   const sockets = ['MeleeGrip', 'GunGrip'].map((name) => byName.get(name));
   for (const [name, duration] of [...Object.entries(STEALTH).map(([name, [duration]]) => [name, duration]),
     ...GERMAN.map((name) => [name, GERMAN_FRAMES / 24])]) {
