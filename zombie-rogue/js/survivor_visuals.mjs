@@ -123,6 +123,9 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
   const actions = new Map();
   const pitchQ = new THREE.Quaternion();
   const pitchAxis = new THREE.Vector3(1, 0, 0);
+  // 停止時上体補正の基準姿勢（mixer が書いた直後の胸クォータニオン）。
+  const stopBaseQ = new THREE.Quaternion();
+  let stopApplied = false;
   let action;
   let previous;
   let previousClip;
@@ -139,8 +142,11 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
     armor.visible = true;
   }
 
-  function update(dt, { clip = 'Idle', progress, pitch = 0, speed = 1, moving = false } = {}) {
+  function update(dt, { clip = 'Idle', progress, pitch = 0, speed = 1, moving = false, stopPitch = 0 } = {}) {
     if (disposed) return;
+    // 前フレームの停止時補正を先に剥がし、mixer が書く素の姿勢から測り直す
+    // （胸にトラックが無いクリップでも補正が累積しないようにする）
+    if (stopApplied) { chest.quaternion.copy(stopBaseQ); stopApplied = false; }
     const targetName = clip === 'GunAim' && moving ? 'GunAimMove' : clip;
     const next = clips.get(targetName) ?? clips.get('Idle');
     const scrub = Number.isFinite(progress);
@@ -213,6 +219,12 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
     if (clip === 'GunAim' && pitch) chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, pitch * .75));
     else if ((clip === 'RifleAim' || clip === 'RifleAimMove') && pitch) {
       chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, pitch * .30));
+    }
+    // 停止時の上体だけを小さく前傾させる（見た目のみ。速度・位置へは戻さない）
+    if (role === 'player' && stopPitch > 0) {
+      stopBaseQ.copy(chest.quaternion);
+      chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, -stopPitch));
+      stopApplied = true;
     }
   }
 

@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=74';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=75';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
@@ -27,6 +27,33 @@ const AIM_MOVE_THRESHOLD = .08;
 // 歩調が速くなりすぎないよう、見た目だけを調整して上限を設ける。
 export function playerRunPlaybackSpeed(moveAmount) {
   return Math.max(.85, Math.min(1.42, moveAmount * 4.7 / 3.10));
+}
+
+// 減速〜停止時に上体へ小さく体重を受け止めさせる見た目補正（rad）。
+// 純関数：位置・速度・当たり判定へは一切戻さない。加速度から目標角を作り、
+// 立ち上がり約45ms / 戻り約100ms の指数追従で滑らかに上下させる。
+const STOP_PITCH_CEILING = .10;
+const STOP_PITCH_RISE_SEC = .045;
+const STOP_PITCH_FALL_SEC = .10;
+const STOP_PITCH_PER_BRAKE = .018;
+
+export function stopPosturePitch(previousPitch, previousMove, move, dt, enabled) {
+  const pitch = Number.isFinite(previousPitch) ? Math.max(0, previousPitch) : 0;
+  const step = Number(dt);
+  if (!enabled || !Number.isFinite(step) || step <= 0) return 0;
+  const before = Number(previousMove);
+  const after = Number(move);
+  if (!Number.isFinite(before) || !Number.isFinite(after)) return 0;
+  // 再加速では即座に補正を捨てる（前の減速の残留が構え直しに乗らない）
+  // 0.5→0.5005 程度の僅かな増加も再加速として扱う（float 誤差のみ許容）
+  if (after > before + 1e-6) return 0;
+  const sdt = Math.min(step, .1);
+  const brake = Math.max(0, (before - after) / Math.max(sdt, 1 / 120));
+  const target = Math.min(STOP_PITCH_CEILING, STOP_PITCH_PER_BRAKE * brake);
+  const tau = target >= pitch ? STOP_PITCH_RISE_SEC : STOP_PITCH_FALL_SEC;
+  const alpha = 1 - Math.exp(-sdt / tau);
+  const next = pitch + (target - pitch) * alpha;
+  return Math.max(0, Math.min(STOP_PITCH_CEILING, next));
 }
 
 export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null, rangedId = null) {
@@ -66,6 +93,8 @@ export function installActors(THREE, game, fallback, options = {}) {
   const patched = new WeakSet();
   let playerIndoor = 0;
   let lastPlayerClip = 'Idle';
+  let stopVisPitch = 0;
+  let stopVisMove = null;
   let riflePose = false;
   let playerVisY = null;
   const releaseZombie = game.releaseZombie;
@@ -284,7 +313,15 @@ export function installActors(THREE, game, fallback, options = {}) {
     const shoulderMounted = Boolean(pipeGuns && riflePose && rangedId === 'pipe_shotgun' && game.cur === 'shotgun');
     const pitch = shoulderMounted ? 0 : (game.handgunPose?.t > 0 ? game.handgunPose.pitch : game.pitch);
     pipeGunSupport?.reset();
-    player.update(dt, { clip, progress, speed: moveSpeed, pitch, moving });
+    // 停止時の上体補正：減速量だけを描画側へ渡す。位置・速度・入力へは戻さない。
+    const stopAllowed = stance === 'stand' && !armed && !react && !finishing && !combo?.swinging
+      && game.state === 'play' && game.onGround !== false;
+    const stopPitch = stopAllowed
+      ? stopPosturePitch(stopVisPitch, stopVisMove ?? game.moveAmt, game.moveAmt, dt, true)
+      : 0;
+    stopVisPitch = stopPitch;
+    stopVisMove = stopAllowed ? game.moveAmt : null;
+    player.update(dt, { clip, progress, speed: moveSpeed, pitch, moving, stopPitch });
 
     // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる。
     // ただし hideWeapon 指定の技（ジャーマンスープレックス等）は素手で組み付くため武器を隠す。
