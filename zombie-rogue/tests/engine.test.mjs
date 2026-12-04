@@ -38,6 +38,24 @@ function makeGameStub() {
   return { g, released, getOrigWaveCalls: () => origWaveCalls };
 }
 
+test('only actual HP loss from a zombie hit advances infection', () => {
+  const { g } = makeGameStub();
+  const f = createField(g.map);
+  g.hp = g.maxHp = 100;
+  g.state = 'play';
+  g.damagePlayer = d => { if (!g.invincible) g.hp -= d; };
+  const restore = connectCombat(g, () => f, () => 16);
+  try {
+    g.damagePlayer(10, { faction: 'human' });
+    assert.equal(f.stock.infection, 0);
+    g.damagePlayer(10, { faction: 'zombie' });
+    assert.equal(f.stock.infection, 5);
+    g.invincible = true;
+    g.damagePlayer(10, { faction: 'zombie' });
+    assert.equal(f.stock.infection, 5);
+  } finally { restore(); }
+});
+
 test('open-world spawner bypasses waves, seeds & spawns randomly, recycles distant foes, and restores hooks', () => {
   const f = createField({ playerStart: { x: 0, z: 4 } });
   const { g, released, getOrigWaveCalls } = makeGameStub();

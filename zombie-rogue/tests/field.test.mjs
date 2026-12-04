@@ -16,7 +16,8 @@ test('walk from base to collect, return to build and voluntarily defend without 
 });
 test('infection or a breached base ends only the current sortie',()=>{
  const g={pos:city.playerStart,kills:0,hp:100,maxHp:100,zombies:[]}; const f=field.createField(city);
- f.stock.infection=99.99;field.stepField(f,g,1);assert.match(f.reason,/感染/);assert.equal(field.act(f,g,'raid'),false);
+ f.stock.infection=99.99;field.stepField(f,g,60);assert.equal(f.stock.infection,99.99);assert.ok(!f.reason);
+ f.stock.infection=100;field.stepField(f,g,1);assert.match(f.reason,/感染/);assert.equal(field.act(f,g,'raid'),false);
  const next=field.createField(city);assert.equal(next.stock.infection,0);assert.equal(next.base.wall,0);assert.equal(next.held,0);
  field.act(next,g,'raid');next.base.hp=1;g.zombies=[{...city.playerStart,alive:true}];field.stepField(next,g,1);assert.match(next.reason,/陥落/);
 });

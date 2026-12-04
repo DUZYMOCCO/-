@@ -9,8 +9,8 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=69';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
-import {createField,stepField,act,distance} from './field.mjs?v=68';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=64';
+import {createField,stepField,act,distance} from './field.mjs?v=77';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=77';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -23,7 +23,7 @@ import {createCharVisuals} from './char_visuals.mjs?v=35';
 import {triggerMeleeSwing,stepMeleeCombo} from './melee_combos.mjs?v=33';
 import {MATERIAL_RECIPES,canRefine,productionStage} from './refinery.mjs?v=10';
 import {ARROW_TYPES,consumeArrow,triggerGuard,stepMeleeArts} from './melee_arts.mjs?v=10';
-import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=10';
+import {BLUEPRINT_DEFS,rollBlueprintDrop,blueprintProgress} from './blueprints.mjs?v=77';
 import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,serializeGrowth,createGrowthState,awardMoveGrowth} from './growth.mjs?v=13';
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
@@ -162,6 +162,23 @@ function findCampLight(f,pos){
  }
  return nearest;
 }
+function attachTreasureBoxes(scene,field){
+ const body=new THREE.BoxGeometry(.64,.36,.44), latch=new THREE.BoxGeometry(.12,.12,.035);
+ const paint=new THREE.MeshStandardMaterial({color:0xc99134,roughness:.85});
+ const metal=new THREE.MeshStandardMaterial({color:0x3b3529,roughness:.7});
+ const boxes=new Map();
+ for(const ruin of field.ruins)for(const p of ruin.loot)if(p.treasure){
+  const box=new THREE.Mesh(body,paint), lock=new THREE.Mesh(latch,metal);
+  lock.position.set(0,.055,.23);box.add(lock);box.position.set(p.x,p.y+.18,p.z);
+  scene.add(box);boxes.set(`${ruin.id}/${p.id}`,box);
+ }
+ return {
+  sync(f){for(const ruin of f.ruins)for(const p of ruin.loot)if(p.treasure){
+   const box=boxes.get(`${ruin.id}/${p.id}`);if(box)box.visible=!p.taken;
+  }},
+  dispose(){for(const box of boxes.values())box.removeFromParent();body.dispose();latch.dispose();paint.dispose();metal.dispose();},
+ };
+}
 function makeThrowableModel(id){
  const model=new THREE.Group(), spin=new THREE.Group();model.add(spin);
  const metal=new THREE.MeshBasicMaterial({color:0xcbd6de});
@@ -255,6 +272,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.actors=installActors(THREE,this.game,this.charVisuals,{ruins:lightingRuins});
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
+   this.treasureBoxes=attachTreasureBoxes(this.game.scene,this.field);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces,hasRuinFacade:hasFacade});
    this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
    this.interiorProps=attachInteriorProps(this.game.scene,THREE,this.ruins.filter(r=>!hasFacade(r)));
@@ -590,6 +608,7 @@ function createApp(){return Object.assign(Object.create(original),{
  restart(){
   this.saveGrowth();
   this.save=settings();this.game.settings=this.save;this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.restore?.reset?.();
+  this.treasureBoxes?.sync(this.field);
   this.landmarks.sync(this.field.base,this.field.shelter);this.runBank=0;this.lastAmmo=null;this.infectWarnTier=0;this.holdAlt.ascend=this.holdAlt.descend=false;
   this._movePrev=null;this._moveDistAcc={normal:0,sneak:0};
   this.lightOn=false;this._lastDayPhase='day';
@@ -1368,7 +1387,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(this.lastBiome==null){this.lastBiome=biome.id;}
    else if(biome.id!==this.lastBiome){this.lastBiome=biome.id;g.hud?.banner?.(biome.name,'新エリア到達',{zr:true});}
    stepField(f,g,dt);if(f.reason){this.end();return;}
-   this.abBusShelter?.sync(f);this.abRoadOffice?.sync(f);
+   this.abBusShelter?.sync(f);this.abRoadOffice?.sync(f);this.treasureBoxes?.sync(f);
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
@@ -1389,7 +1408,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
   this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
-  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();this.ruinFacades?.dispose();
+  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();this.ruinFacades?.dispose();this.treasureBoxes?.dispose();
   for(const mesh of this.knifeFlightMeshes?.values()??[])mesh.removeFromParent();
   for(const model of this.knifeModels?.values()??[]){
    const materials=new Set();

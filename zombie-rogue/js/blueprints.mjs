@@ -60,7 +60,8 @@ export const RARITIES = Object.freeze(['common', 'uncommon', 'rare', 'epic']);
 const SOURCE_CFG = Object.freeze({
   loot: { chance: 0.55, rareMul: 1 },
   camp: { chance: 0.9, rareMul: 1.6 },
-  boss: { chance: 1, rareMul: 2.4 },
+  boss: { chance: 0.15, rareMul: 0.25 },
+  ruinTreasure: { chance: 1, rareMul: 1, rareOnly: true },
 });
 
 const DUPLICATE_BONUS = Object.freeze({ parts: 3, scrap: 4 });
@@ -99,8 +100,10 @@ export function rollBlueprintDrop(state, source = 'loot', rng = Math.random) {
 
   if (num(rng()) >= cfg.chance) return miss;
 
-  // 全て所持済みなら重複ボーナス
-  if (BLUEPRINT_IDS.every((id) => hasBlueprint(state, id))) {
+  const pool = BLUEPRINT_IDS.filter(id => !hasBlueprint(state, id) &&
+    (!cfg.rareOnly || ['rare', 'epic'].includes(BLUEPRINT_DEFS[id].rarity)));
+  // 入手元の候補を全て所持済みなら重複ボーナス
+  if (!pool.length) {
     state.duplicates = (state.duplicates ?? 0) + 1;
     return {
       blueprint: null,
@@ -111,7 +114,6 @@ export function rollBlueprintDrop(state, source = 'loot', rng = Math.random) {
     };
   }
 
-  const pool = BLUEPRINT_IDS.filter((id) => !hasBlueprint(state, id));
   const total = pool.reduce((sum, id) => sum + weightOf(BLUEPRINT_DEFS[id], cfg.rareMul), 0);
   let roll = num(rng()) * total;
   let chosen = pool[pool.length - 1];

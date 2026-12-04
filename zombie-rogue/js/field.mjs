@@ -1,5 +1,5 @@
 import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.mjs';
-import {createSurvival,craft,scavenge,tickSurvival} from './survival.mjs';
+import {createSurvival,craft,scavenge} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
 import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon} from './arsenal.mjs?v=24';
@@ -9,9 +9,9 @@ import {createKnifeState,craftThrowable,selectThrowable} from './throwing_knife.
 import {createComboState} from './combos.mjs?v=7';
 import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
 import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
-import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=10';
+import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=77';
 import {createGrowthState} from './growth.mjs?v=13';
-import {createArmorState,craftArmor,unequipArmor,armorTotals} from './armor.mjs?v=14';
+import {createArmorState,craftArmor,unequipArmor} from './armor.mjs?v=14';
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=19';
 import {createChatterState} from './chatter.mjs?v=21';
@@ -21,7 +21,9 @@ import {planMapSites} from './world_scale.mjs?v=34';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  // 屋内物資は廃墟4棟＋路傍ランドマーク（待合所・詰所）で同じルールを使う。
- const ruins=Array.isArray(map?.ruins)?map.ruins:[];
+ const ruins=(Array.isArray(map?.ruins)?map.ruins:[]).map(r=>({...r,loot:r.loot.map((p,i)=>({
+  ...p, taken:false, ready:0, treasure:i===r.loot.length-1,
+ }))}));
  const roadsideLoot=(map?.roadsideLandmarks??[]).map(b=>({...b,loot:b.loot.map(p=>({...p}))}));
  return {
   sites:sites(map),
@@ -179,8 +181,7 @@ export function act(f,g,id,bonus=null){
 export function stepField(f,g,dt,rng=Math.random){
  if(f.reason)return; f.time+=dt;
  stepShelter(f.shelter,dt);
- const resist=f.armor?armorTotals(f.armor).infectResist:0;
- if(tickSurvival(f.stock,dt*(1-resist))){f.reason='感染が限界に達した';return;}
+ if(f.stock.infection>=100){f.reason='感染が限界に達した';return;}
  // 満腹度：時間で減る。満たされていれば元気ボーナス、尽きると足が重くHPが削れる（急死はしない）
  const stepHunger=Math.max(0,dt);
  const hunger=Math.max(0,Math.min(100,(f.stock.hunger??100)-stepHunger*0.22));
@@ -210,7 +211,7 @@ export function stepField(f,g,dt,rng=Math.random){
  // 屋内探索ポイント。同じ高さにいるときだけ拾える（下の階からは届かない）
  for(const ruin of f.lootBuildings){
   for(const p of ruin.loot){
-   if(!p||p.ready>f.time)continue;
+   if(!p||p.taken||p.ready>f.time)continue;
    if(Math.abs((g.pos.y||0)-p.y)>1.6)continue;
    if(distance(p,g.pos)>(p.radius??2.6))continue;
    // 路肩の建物は屋内矩形の内側でしか回収できない（外から壁越しに拾わせない）。
@@ -219,6 +220,18 @@ export function stepField(f,g,dt,rng=Math.random){
     if(g.pos.x<x0||g.pos.x>x1||g.pos.z<z0||g.pos.z>z1)continue;
    }
    p.ready=f.time+150;
+   if(p.treasure){
+    p.taken=true;
+    f.stock.parts+=5;
+    f.stock.meds+=2;
+    const bp=rollBlueprintDrop(f.blueprints,'ruinTreasure',rng);
+    f.stock.parts+=bp.bonusParts;
+    f.stock.scrap+=bp.bonusScrap;
+    const reward=`${bp.blueprint?bp.blueprint.name:bp.label} ＋ 部品5・薬品2`;
+    f.message=`${ruin.name}・隠し物資箱（${p.label}）：${reward}`;
+    g.hud?.banner?.('隠し物資箱を発見！',reward,{zr:true});
+    continue;
+   }
    f.stock.parts=(f.stock.parts||0)+2;
    f.stock.scrap=(f.stock.scrap||0)+3;
    f.stock.meds=(f.stock.meds||0)+1;

@@ -47,6 +47,25 @@ test('a point directly below the stash (ground floor) cannot reach it', () => {
   assert.equal(roof.ready, 0, '未取得のまま残る');
 });
 
+test('each ruin has one premium cache that guarantees a valuable plan and cannot be farmed', () => {
+  const f = createField(map);
+  for (const ruin of f.ruins) {
+    const caches = ruin.loot.filter(p => p.treasure);
+    assert.equal(caches.length, 1, ruin.id);
+    const [p] = caches;
+    const prev = f.blueprints.owned.length;
+    const g = { pos: { ...p }, hp: 100, maxHp: 100, zombies: [], kills: 0 };
+    stepField(f, g, .1, () => .99);
+    assert.equal(f.blueprints.owned.length, prev + 1);
+    assert.ok(['gunsmith','bike','mine','tank','heli'].includes(f.blueprints.owned.at(-1)));
+    assert.match(f.message, /隠し物資箱/);
+    assert.equal(p.taken, true);
+    stepField(f, g, 151, () => .99);
+    assert.equal(f.blueprints.owned.length, prev + 1);
+  }
+  assert.ok(createField(map).ruins.every(r => r.loot.every(p => !p.taken)));
+});
+
 test('an approach outside the 2.6m radius does nothing', () => {
   const f = createField(map);
   const p = f.ruins[0].loot[0];

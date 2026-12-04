@@ -185,9 +185,9 @@ test('engine walking paths, player clearance and all three loot pickups still wo
         }
         assert.ok(Math.abs(y - end.y) < .061, `expected floor ${end.y}, reached ${y}`);
       }
-      const stash = store.loot[i], destination = route.at(-1);
-      assert.deepEqual([stash.x, stash.y, stash.z], [destination.x, i === 2 ? H : 0, destination.z]);
       const f = createField(map), g = { pos: { x, y, z }, kills: 0, hp: 100, maxHp: 100, zombies: [] };
+      const stash = f.ruins.find(r => r.id === store.id).loot[i], destination = route.at(-1);
+      assert.deepEqual([stash.x, stash.y, stash.z], [destination.x, i === 2 ? H : 0, destination.z]);
       const stock = () => [f.stock.parts, f.stock.scrap, f.stock.meds ?? 0, f.stock.food ?? 0];
       const initial = stock();
       assert.equal(stash.ready, 0, 'attachment does not start any cooldown');
@@ -200,9 +200,10 @@ test('engine walking paths, player clearance and all three loot pickups still wo
       stepField(f, g, .1, () => .99);
       assert.match(f.message, new RegExp(stash.label));
       assert.ok(stash.ready > f.time, 'existing pickup starts its cooldown');
-      assert.deepEqual(stock(), initial.map((v, j) => v + [2, 3, 1, 2][j]));
+      const rewards = stash.treasure ? [5, 0, 2, 0] : [2, 3, 1, 2];
+      assert.deepEqual(stock(), initial.map((v, j) => v + rewards[j]));
       stepField(f, g, .1, () => .99);
-      assert.deepEqual(stock(), initial.map((v, j) => v + [2, 3, 1, 2][j]), 'no duplicate reward before cooldown');
+      assert.deepEqual(stock(), initial.map((v, j) => v + rewards[j]), 'no duplicate reward before cooldown');
     }
   } finally { facade.dispose(); }
 });
@@ -247,7 +248,7 @@ test('apartment fixtures leave both rooms, the stair flight and the 2F aisle wal
     // Both indoor pickups still pay out with the facade attached, and only from their own floor.
     const f = createField(map);
     for (const [id, wrongY] of [['apartment-1f', F], ['apartment-2f', 0]]) {
-      const stash = apartment.loot.find(p => p.id === id);
+      const stash = f.ruins.find(r => r.id === apartment.id).loot.find(p => p.id === id);
       const g = { pos: { x: stash.x, y: stash.y, z: stash.z }, kills: 0, hp: 100, maxHp: 100, zombies: [] };
       const before = [f.stock.parts, f.stock.scrap, f.stock.meds];
       assert.equal(stash.ready, 0);
@@ -257,7 +258,8 @@ test('apartment fixtures leave both rooms, the stair flight and the 2F aisle wal
       g.pos.y = stash.y;
       stepField(f, g, .1, () => .99);
       assert.match(f.message, new RegExp(stash.label));
-      assert.deepEqual([f.stock.parts, f.stock.scrap, f.stock.meds], [before[0] + 2, before[1] + 3, before[2] + 1]);
+      const reward = stash.treasure ? [5, 0, 2] : [2, 3, 1];
+      assert.deepEqual([f.stock.parts, f.stock.scrap, f.stock.meds], before.map((v, i) => v + reward[i]));
       assert.ok(stash.ready > f.time);
     }
   } finally { facade.dispose(); }
@@ -302,7 +304,7 @@ test('warehouse fixtures leave the open floor, the main aisle and the loft stair
     // Both pickups still pay out with the facade attached, and only from their own floor.
     const f = createField(map);
     for (const [id, wrongY] of [['warehouse-floor', LOFT], ['warehouse-loft', 0]]) {
-      const stash = warehouse.loot.find(p => p.id === id);
+      const stash = f.ruins.find(r => r.id === warehouse.id).loot.find(p => p.id === id);
       const g = { pos: { x: stash.x, y: stash.y, z: stash.z }, kills: 0, hp: 100, maxHp: 100, zombies: [] };
       const before = [f.stock.parts, f.stock.scrap, f.stock.meds];
       assert.equal(stash.ready, 0);
@@ -312,7 +314,8 @@ test('warehouse fixtures leave the open floor, the main aisle and the loft stair
       g.pos.y = stash.y;
       stepField(f, g, .1, () => .99);
       assert.match(f.message, new RegExp(stash.label));
-      assert.deepEqual([f.stock.parts, f.stock.scrap, f.stock.meds], [before[0] + 2, before[1] + 3, before[2] + 1]);
+      const reward = stash.treasure ? [5, 0, 2] : [2, 3, 1];
+      assert.deepEqual([f.stock.parts, f.stock.scrap, f.stock.meds], before.map((v, i) => v + reward[i]));
       assert.ok(stash.ready > f.time);
     }
   } finally { facade.dispose(); }

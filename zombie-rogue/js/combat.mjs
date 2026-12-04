@@ -6,7 +6,8 @@ import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?
 import {armorTotals} from './armor.mjs?v=14';
 import {registerKill} from './combos.mjs?v=7';
 import {resolveParry} from './melee_arts.mjs?v=10';
-import {rollBlueprintDrop} from './blueprints.mjs?v=10';
+import {rollBlueprintDrop} from './blueprints.mjs?v=77';
+import {tickSurvival} from './survival.mjs';
 import {createDeathAnim, stepDeathAnim} from './death_anim.mjs?v=58';
 import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=13';
 import {activeRangedDef, currentTier} from './arsenal.mjs?v=24';
@@ -649,7 +650,12 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     const armorMul = f.armor ? armorTotals(f.armor).dmgMul : 1;
     const before = this.hp;
     origDamage.call(this, (d * defMul * armorMul) / (1 + 0.16 * f.stock.armor), z);
-    const lost = before - this.hp;
+    const lost = before - Math.max(0, this.hp);
+    // 感染はゾンビの攻撃で実際に HP を失ったときだけ。乗り物・パリィ・無敵は対象外。
+    if (z?.faction === 'zombie' && lost > 0) {
+      const resist = f.armor ? armorTotals(f.armor).infectResist : 0;
+      tickSurvival(f.stock, lost * (1 - resist));
+    }
     if (lost > 0.5 && this.state === 'play') {
       this.playerHurtT = lost >= 25 ? 0.36 : 0.24;
       this.playerHurtKind = lost >= 25 ? 'HurtHeavy' : 'HurtLight';

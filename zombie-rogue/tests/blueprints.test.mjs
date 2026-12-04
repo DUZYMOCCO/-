@@ -109,7 +109,7 @@ test('owning everything turns a drop into a duplicate bonus', () => {
   assert.equal(state.duplicates, 1);
 });
 
-test('boss drops lean rarer than open-world loot', () => {
+test('boss blueprints are uncommon and less biased toward rare plans than ordinary loot', () => {
   const rng = lcg(999);
   const sample = (source) => {
     let hits = 0;
@@ -127,10 +127,9 @@ test('boss drops lean rarer than open-world loot', () => {
   const loot = sample('loot');
   const boss = sample('boss');
   assert.ok(loot.hits > 1500 && loot.hits < 2600, `loot hits ${loot.hits}`);
-  assert.equal(boss.hits, 4000, 'boss は必ず何か出る');
+  assert.ok(boss.hits > 400 && boss.hits < 820, `boss hits ${boss.hits}`);
   assert.ok(loot.share > 0.3 && loot.share < 0.55, `loot rare ${loot.share.toFixed(3)}`);
-  assert.ok(boss.share > 0.55, `boss rare ${boss.share.toFixed(3)}`);
-  assert.ok(boss.share > loot.share + 0.12);
+  assert.ok(boss.share < loot.share, `boss rare ${boss.share.toFixed(3)}`);
 });
 
 test('unknown sources fall back to loot odds', () => {
