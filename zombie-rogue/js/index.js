@@ -10,7 +10,7 @@ import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=69';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance} from './field.mjs?v=78';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=78';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=79';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';

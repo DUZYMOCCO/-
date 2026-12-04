@@ -174,6 +174,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
   const origRemaining = game.remaining;
   const origHit = game.hitZombie;
   const origUpdateFly = game.updateFly;
+  const origUpdateZombies = game.updateZombies;
   const origSpawnPickup = game.spawnPickup;
   const origSpawnGear = game.spawnGear;
   const origUpdatePickups = game.updatePickups;
@@ -244,6 +245,22 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
 
   game.aliveCap = () => hordeCap(1, meanFrame());
   game.remaining = () => countAlive();
+
+  // 死体は原作の「縮みながら消える」演出（poof + 0.55→0.75sの縮小）を止め、
+  // ラグドールの静止後そのまま消す。縮小だけを単独で残すと人形が縮むように見える。
+  if (origUpdateZombies) {
+    game.updateZombies = function (dt) {
+      const before = new Set(this.zombies || []);
+      origUpdateZombies.call(this, dt);
+      // 原作は死後 0.55s から 0.18s かけて縮小する。死体は倒れた姿勢のまま消す
+      // （このゲームの死体表示は 0.75s。消える瞬間は poof だけでよい）。
+      for (const z of before) {
+        const m = z.model;
+        if (!m?.root) continue;
+        if (m.root.scale.x !== (z.scale || 1) || m.root.scale.y !== (z.scale || 1)) m.root.scale.setScalar(z.scale || 1);
+      }
+    };
+  }
 
   if (origUpdateFly) {
     game.updateFly = function (z, dt) {
