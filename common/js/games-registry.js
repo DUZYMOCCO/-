@@ -12,7 +12,7 @@ export const sections = [
 
 export const games = [
   {
-    id: 'zombie-rogue', section: 'action', title: 'ゾンビストライク：境界街', subtitle: 'オープンワールド・サバイバルTPS',
+    id: 'zombie-rogue', section: 'action', title: 'ポストアポカリプスウォーク', subtitle: 'オープンワールド・サバイバルTPS',
     icon: '🚁', color: '#ed9f45',
     description: '同じ街を歩いて物資を探し、拠点を築いて群れを迎え撃つ。次にどこへ向かうかは自分で決めよう。',
     load: () => import('../../zombie-rogue/js/index.js'),

@@ -39,7 +39,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
-import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=74';
+import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=76';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps} from './road_props.mjs?v=68';
@@ -63,7 +63,7 @@ class FieldSfx extends Sfx {
   this.bgm?.tick();
  }
 }
-const title='ゾンビストライク：境界街';
+const title='ポストアポカリプスウォーク';
 const GROWTH_KEY='zombie_rogue_growth_v1';
 const MOVE_GROWTH_KEYS=['normal','sneak'];
 const MOVE_XP_CHUNK=2;

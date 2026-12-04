@@ -23,6 +23,12 @@ const BADGE_COLORS = {
 const LONG_GUNS = new Set(['pipe_shotgun', 'shotgun', 'rifle', 'smg', 'sniper']);
 const AIM_MOVE_THRESHOLD = .08;
 
+// Run の接地区間で測ったモデル内の足裏速度。moveAmt はホスト側の水平移動速度 / 4.7。
+// 歩調が速くなりすぎないよう、見た目だけを調整して上限を設ける。
+export function playerRunPlaybackSpeed(moveAmount) {
+  return Math.max(.85, Math.min(1.42, moveAmount * 4.7 / 3.10));
+}
+
 export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null, rangedId = null) {
   // 暗殺モーション（ステルスフィニッシュ）は他の何より優先して再生する
   if (finish?.active && finish.clip) return finish.clip;
@@ -260,7 +266,7 @@ export function installActors(THREE, game, fallback, options = {}) {
     const moving = game.moveAmt > AIM_MOVE_THRESHOLD;
     const progress = finishing ? finish.progress : react ? react.progress : clip.startsWith('Melee_') ? combo.progress
       : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
-    const moveSpeed = finishing ? .92 : clip === 'Run' ? .82 + game.moveAmt * .38
+    const moveSpeed = finishing ? .92 : clip === 'Run' ? playerRunPlaybackSpeed(game.moveAmt)
       : clip === 'Walk' ? .68 + game.moveAmt * .62
         : clip === 'RifleAimMove' ? .80 + game.moveAmt * .35
           : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
