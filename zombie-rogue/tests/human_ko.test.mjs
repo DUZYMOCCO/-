@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createField, treatHuman, joinCompanion, hurtCompanion, stepCompanions,
-  companionDamage, gainCompanionXp, createClanFavor,
+  companionDamage, companionGunDamage, gainCompanionXp, createClanFavor,
+  spawnWeaponDrop, meleeWeaponPower,
   KO_SECONDS, CLAN_FAVOR_PER_TREAT, CLAN_FRIENDLY_AT, COMPANION_JOIN_CHANCE,
 } from '../js/field.mjs';
 import { findStealthTarget } from '../js/stealth.mjs';
@@ -166,4 +167,52 @@ test('createClanFavor seeds every base clan at zero', () => {
   const fav = createClanFavor();
   assert.deepEqual(Object.keys(fav).sort(), ['iron_fang', 'night_crow', 'scrap_dogs']);
   assert.ok(Object.values(fav).every((v) => v === 0));
+});
+
+test('companion heals itself with its own meds when hurt', () => {
+  const f = makeField();
+  const z = makeHuman({ hp: 25, maxHp: 100, weaponId: 'stick' });
+  joinCompanion(z);
+  assert.equal(z.companion.inv.meds, 2, 'starts with meds');
+  const g = { zombies: [z], pos: { x: 1, z: 0, y: 0 }, zCol: [], hitZombie: () => false };
+  stepCompanions(f, g, 0.1);
+  assert.equal(z.companion.inv.meds, 1, 'used one med');
+  assert.ok(z.hp > 25, `hp restored (${z.hp})`);
+});
+
+test('companion picks up a stronger dropped weapon and equips it', () => {
+  const f = makeField();
+  const z = makeHuman({ x: 0, z: 0, hp: 100, weaponId: 'stick' });
+  joinCompanion(z);
+  assert.equal(z.companion.equip.melee, 'stick');
+  const stronger = ['bat', 'katana', 'hammer'].find((w) => meleeWeaponPower(w) > meleeWeaponPower('stick'));
+  assert.ok(stronger, 'a stronger melee weapon exists');
+  const drop = spawnWeaponDrop(f, stronger, 3, 0);
+  const g = { zombies: [z], pos: { x: -2, z: 0, y: 0 }, zCol: [], hitZombie: () => false };
+  stepCompanions(f, g, 1.0);
+  assert.ok(f.weaponDrops.includes(drop) === false, 'drop consumed');
+  assert.ok(z.companion.bag.includes(stronger), 'weapon in bag');
+  assert.equal(z.companion.equip.melee, stronger, 'auto-equipped');
+});
+
+test('equipped armor reduces companion damage taken', () => {
+  const f = makeField();
+  const z = makeHuman({ hp: 100, weaponId: 'stick' });
+  joinCompanion(z);
+  hurtCompanion(f, z, 10);
+  const unarmoredLoss = 100 - z.hp;
+  const z2 = makeHuman({ hp: 100, weaponId: 'stick' });
+  joinCompanion(z2);
+  z2.companion.equip.armor.body = 'scrap_plate';
+  hurtCompanion(f, z2, 10);
+  const armoredLoss = 100 - z2.hp;
+  assert.ok(armoredLoss < unarmoredLoss, `armor reduces damage (${armoredLoss} < ${unarmoredLoss})`);
+});
+
+test('equipped gun gives the companion ranged damage', () => {
+  const z = makeHuman({ weaponId: 'stick' });
+  joinCompanion(z);
+  assert.equal(companionGunDamage(z), 0, 'no gun equipped yet');
+  z.companion.equip.gun = 'bow';
+  assert.ok(companionGunDamage(z) > 0, 'gun damage from weapon def');
 });

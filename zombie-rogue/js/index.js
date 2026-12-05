@@ -11,6 +11,7 @@ import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=69';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
+import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
 import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=87';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
@@ -179,6 +180,32 @@ function attachTreasureBoxes(scene,field){
   dispose(){for(const box of boxes.values())box.removeFromParent();body.dispose();latch.dispose();paint.dispose();metal.dispose();},
  };
 }
+/** 落ちている武器（敵の近接武器ドロップ）の描画と同期。拾うと消える。 */
+function attachWeaponDrops(scene,THREE,field){
+ const {meshes}=buildMeleeVisuals(THREE);
+ const group=new THREE.Group();group.name='Weapon drops';scene.add(group);
+ const byId=new Map();
+ return {
+  sync(f){
+   const alive=new Set();
+   for(const d of f.weaponDrops||[]){
+    alive.add(d.id);
+    let m=byId.get(d.id);
+    if(!m){
+     const src=meshes[d.weapon]||meshes.stick;
+     m=src.clone();m.visible=true;
+     m.rotation.set(0,d.yaw||0,0);
+     group.add(m);byId.set(d.id,m);
+    }
+    m.position.set(d.x,0.12,d.z);
+   }
+   for(const [id,m] of [...byId]){
+    if(!alive.has(id)){group.remove(m);byId.delete(id);}
+   }
+  },
+  dispose(){group.removeFromParent();byId.clear();},
+ };
+}
 function makeThrowableModel(id){
  const model=new THREE.Group(), spin=new THREE.Group();model.add(spin);
  const metal=new THREE.MeshBasicMaterial({color:0xcbd6de});
@@ -273,6 +300,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.treasureBoxes=attachTreasureBoxes(this.game.scene,this.field);
+   this.weaponDrops=attachWeaponDrops(this.game.scene,THREE,this.field);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces,hasRuinFacade:hasFacade});
    this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
    // 路上プロップ（廃車・自販機・ガードレール・標識）は描画のみでコライダーがなく、
@@ -332,7 +360,38 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(id!=='hub')this.hubConfirm=false;if(id==='start'||id==='retry'){this.restart();return;}
   if(id==='book'){this.forge=null;this.bookMode='bag';this.bookTab='items';this.pause();return;}
-  if(id==='bag'||id==='craft'){this.forge=null;this.bookMode=id;this.bookTab=id==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.bagCat=null;this.pause();return;}
+  if(id==='bag'||id==='craft'){this.forge=null;this.bookMode=id;this.bookTab=id==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.bagCat=null;this.compSel=null;this.pause();return;}
+  if(id.startsWith('comp:')){
+   const parts=id.split(':');
+   const actName=parts[1];
+   if(actName==='back'){this.compSel=null;this.book();return;}
+   if(actName==='open'){this.compSel=parts[2];this.book();return;}
+   const z=(this.game.zombies||[]).find((e)=>e.companion&&String(e.id)===String(this.compSel));
+   if(!z){this.compSel=null;this.book();return;}
+   const c=z.companion;
+   if(actName==='melee_next'){
+    const i=c.bag.indexOf(c.equip.melee);
+    c.equip.melee=c.bag[(i+1)%c.bag.length]||c.equip.melee; z.weaponId=c.equip.melee;
+   }else if(actName==='bag_equip'){
+    const wid=parts[2]; if(c.bag.includes(wid)){c.equip.melee=wid;z.weaponId=wid;}
+   }else if(actName==='gun_next'){
+    const pool=[null,...(this.field.arsenal.unlockedGuns||[])];
+    const i=pool.indexOf(c.equip.gun);
+    c.equip.gun=pool[(i+1)%pool.length]??null;
+   }else if(actName==='armor_next'){
+    const slot=parts[2];
+    const pool=[null,...(this.field.armor.unlocked||[]).filter((aid)=>ARMOR_DEFS[aid]?.slot===slot)];
+    const i=pool.indexOf(c.equip.armor[slot]);
+    c.equip.armor[slot]=pool[(i+1)%pool.length]??null;
+   }else if(actName==='give'){
+    const key=parts[2];
+    if((this.field.stock[key]||0)>=1){this.field.stock[key]--;c.inv[key]=(c.inv[key]||0)+1;}
+   }else if(actName==='take'){
+    const key=parts[2];
+    if((c.inv[key]||0)>=1){c.inv[key]--;this.field.stock[key]=(this.field.stock[key]||0)+1;}
+   }
+   this.book();return;
+  }
   if(id==='resume'){this.forge=null;this.resume();return;}
   if(id==='forge_strike'){
    if(!this.forge||this.forge.done)return;
@@ -353,7 +412,7 @@ function createApp(){return Object.assign(Object.create(original),{
    this.game.maxHp=100;this.game.hp=Math.min(this.game.hp,100);this.game.pushHud(true);
    this.field.message='成長データを初期化した';this.book();return;
   }
-  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.forge=null;if(this.bookTab==='items')this.bagCat=null;this.book();return;}
+  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.forge=null;this.compSel=null;if(this.bookTab==='items')this.bagCat=null;this.book();return;}
   if(id.startsWith('bagcat:')){this.bagCat=id.slice(7)||null;this.book();return;}
   if(id.startsWith('mode:')){this.bookMode=id.slice(5);this.bookTab=id.slice(5)==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.book();return;}
   if(id==='toggle_detail'){this.showDetail=!this.showDetail;this.book();return;}
@@ -953,13 +1012,41 @@ function createApp(){return Object.assign(Object.create(original),{
    const visionTone=stealthTone(visionMul);
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3><h3>移動 ×${gb.moveSpeedMul.toFixed(2)} ／ 隠密速度 ×${gb.sneakSpeedMul.toFixed(2)}</h3><h3>視認 ×${visionMul.toFixed(2)} <span class="zr-st ${visionTone}">隠密 ${formatStealthRating(visionMul)}</span></h3><p>防具 隠密 ${formatStealthRating(at.stealthMul)} ／ 成長 視認 ×${gb.stealthVisionMul.toFixed(2)}</p>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
    const compList=(this.game.zombies||[]).filter((z)=>z.companion&&z.alive!==false);
-   const compHtml=compList.length?compList.map((z)=>{
-    const c=z.companion, pct=Math.max(0,Math.min(100,Math.round((z.hp||0)/(z.maxHp||1)*100)));
-    const stateTxt=(z.ko||0)>0?'倒れている':(c.infection||0)>=50?'感染が進んでいる':'同行中';
-    return `<div class="zr-row-card ${pct>0?'has':''}"><div class="zr-row-ico">${iconSvg(z.variant||'bandit',26)}</div><div class="zr-row-body"><div class="zr-row-name">${z.displayName||'仲間'} <span class="zr-inv-chip">Lv.${c.level}</span></div><div class="zr-vital hp"><em>HP</em><div class="zr-vital-bar"><i style="width:${pct}%"></i></div><b>${Math.round(z.hp||0)}/${z.maxHp}</b></div><div class="zr-row-desc">感染 ${Math.round(c.infection||0)}% ／ ${stateTxt} ／ 武器 ${c.weapon}</div></div></div>`;
-   }).join(''):'<p class="zr-empty">仲間はいない。倒れた人を治療すると、ごくまれに仲間になる。</p>';
-   const favorHtml=`<h3 class="zr-sub-h">クラン友好度</h3><div class="zr-inv">${CLAN_IDS.map((id)=>`<span class="zr-inv-chip">${CLAN_DEFS[id].name} ${f.clanFavor?.[id]||0}</span>`).join('')}</div>`;
-   body+=`<h3 class="zr-sub-h">仲間</h3><div class="zr-mc-list">${compHtml}</div>${favorHtml}`;
+   const compSelZ=this.compSel?compList.find((z)=>String(z.id)===String(this.compSel)):null;
+   if(compSelZ){
+    const z=compSelZ, c=z.companion;
+    const pct=(v,m)=>Math.max(0,Math.min(100,Math.round((v||0)/(m||1)*100)));
+    const bar=(label,val,max)=>`<div class="zr-vital ${label==='感染'?'inf':'hp'}"><em>${label}</em><div class="zr-vital-bar"><i style="width:${pct(val,max)}%"></i></div><b>${Math.round(val||0)}/${max}</b></div>`;
+    const armorRow=(slot,label)=>{
+      const cur=c.equip.armor[slot];
+      const nm=cur?(ARMOR_DEFS[cur]?.name||cur):'なし';
+      return `<div class="zr-row-card"><div class="zr-row-body"><div class="zr-row-name">${label}</div><div class="zr-row-desc">${nm}</div></div><div class="zr-row-act">${btn(`comp:armor_next:${slot}`,'変更',false,'zr-craft-btn')}</div></div>`;
+    };
+    const bagRows=c.bag.map((wid)=>{
+      const eq=c.equip.melee===wid;
+      return `<div class="zr-row-card ${eq?'eq':''}"><div class="zr-row-ico">${iconSvg(wid,26)}</div><div class="zr-row-body"><div class="zr-row-name">${MELEE_RECIPES[wid]?.name||wid}</div><div class="zr-row-desc">${eq?'装備中':'武器袋'}</div></div><div class="zr-row-act">${eq?'':btn(`comp:bag_equip:${wid}`,'装備',false,'zr-craft-btn')}</div></div>`;
+    }).join('');
+    const gunName=c.equip.gun?(GUN_RECIPES[c.equip.gun]?.name||c.equip.gun):'なし（近接のみ）';
+    const transferKey=(key,label)=>`<div class="zr-row-card"><div class="zr-row-ico">${iconSvg(key,26)}</div><div class="zr-row-body"><div class="zr-row-name">${label}</div><div class="zr-row-desc">自分 ×${s[key]||0} ／ 仲間 ×${c.inv[key]||0}</div></div><div class="zr-row-act">${btn(`comp:give:${key}`,'渡す',(s[key]||0)<1,'zr-craft-btn')}${btn(`comp:take:${key}`,'受け取る',(c.inv[key]||0)<1,'zr-craft-btn')}</div></div>`;
+    body=`<button data-field="comp:back" class="zr-bag-back">‹ 仲間一覧へ戻る</button>`
+      +`<h3 class="zr-sub-h">仲間：${z.displayName||'仲間'} <span class="zr-inv-chip">Lv.${c.level}</span></h3>`
+      +`<div class="zr-vitals">${bar('HP',z.hp,z.maxHp)}${bar('感染',c.infection||0,100)}</div>`
+      +`<h3 class="zr-sub-h">装備</h3><div class="zr-mc-list">`
+      +`<div class="zr-row-card"><div class="zr-row-ico">${iconSvg(c.equip.melee,26)}</div><div class="zr-row-body"><div class="zr-row-name">近接武器</div><div class="zr-row-desc">${MELEE_RECIPES[c.equip.melee]?.name||c.equip.melee}</div></div><div class="zr-row-act">${btn('comp:melee_next','変更',c.bag.length<2,'zr-craft-btn')}</div></div>`
+      +`<div class="zr-row-card"><div class="zr-row-body"><div class="zr-row-name">銃</div><div class="zr-row-desc">${gunName}</div></div><div class="zr-row-act">${btn('comp:gun_next','変更',false,'zr-craft-btn')}</div></div>`
+      +ARMOR_SLOTS.map((slot)=>armorRow(slot,{head:'頭',body:'体',cloak:'背',legs:'脚'}[slot])).join('')
+      +`</div>`
+      +`<h3 class="zr-sub-h">武器袋</h3><div class="zr-mc-list">${bagRows||'<p class="zr-empty">武器なし</p>'}</div>`
+      +`<h3 class="zr-sub-h">所持品のやり取り</h3><div class="zr-mc-list">${['meds','food','scrap','cloth','parts','fuel'].map((k)=>transferKey(k,{meds:'薬',food:'食料',scrap:'鉄くず',cloth:'布',parts:'部品',fuel:'燃料'}[k])).join('')}</div>`;
+   }else{
+    const compHtml=compList.length?compList.map((z)=>{
+     const c=z.companion, pct=Math.max(0,Math.min(100,Math.round((z.hp||0)/(z.maxHp||1)*100)));
+     const stateTxt=(z.ko||0)>0?'倒れている':(c.infection||0)>=50?'感染が進んでいる':'同行中';
+     return `<div class="zr-row-card ${pct>0?'has':''}"><div class="zr-row-ico">${iconSvg(z.variant||'bandit',26)}</div><div class="zr-row-body"><div class="zr-row-name">${z.displayName||'仲間'} <span class="zr-inv-chip">Lv.${c.level}</span></div><div class="zr-vital hp"><em>HP</em><div class="zr-vital-bar"><i style="width:${pct}%"></i></div><b>${Math.round(z.hp||0)}/${z.maxHp}</b></div><div class="zr-row-desc">感染 ${Math.round(c.infection||0)}% ／ ${stateTxt} ／ 近接 ${MELEE_RECIPES[c.equip.melee]?.name||c.equip.melee}</div></div><div class="zr-row-act">${btn(`comp:open:${z.id}`,'詳細',false,'zr-craft-btn')}</div></div>`;
+    }).join(''):'<p class="zr-empty">仲間はいない。倒れた人を治療すると、ごくまれに仲間になる。</p>';
+    const favorHtml=`<h3 class="zr-sub-h">クラン友好度</h3><div class="zr-inv">${CLAN_IDS.map((id)=>`<span class="zr-inv-chip">${CLAN_DEFS[id].name} ${f.clanFavor?.[id]||0}</span>`).join('')}</div>`;
+    body+=`<h3 class="zr-sub-h">仲間</h3><div class="zr-mc-list">${compHtml}</div>${favorHtml}`;
+   }
   }
   this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub',this.hubConfirm?'⚠ 本当に工房へ戻る？ もう一度タップ':'工房',false,this.hubConfirm?'zr-hub-btn armed':'zr-hub-btn')}</div></div>`;
  },
@@ -1429,6 +1516,21 @@ function createApp(){return Object.assign(Object.create(original),{
     }
    }
    stepCompanions(f,g,dt);
+   // 落ちている武器: 未所持なら解放し、所持済みなら鉄くず1に分解する
+   for(let i=(f.weaponDrops||[]).length-1;i>=0;i--){
+    const d=f.weaponDrops[i];
+    if(Math.hypot(d.x-g.pos.x,d.z-g.pos.z)<1.1){
+     f.weaponDrops.splice(i,1);
+     if(!f.arsenal.unlockedMelee.includes(d.weapon)){
+      f.arsenal.unlockedMelee.push(d.weapon);
+      f.message=`${MELEE_RECIPES[d.weapon]?.name||d.weapon}を手に入れた！`;
+     }else{
+      f.stock.scrap=(f.stock.scrap||0)+1;
+      f.message='武器を分解して鉄くず+1';
+     }
+     this.sfx.pickup?.();
+    }
+   }
    // 治療できる倒れた人間（15秒以内）を探す
    f.koTarget=null;
    {let kd=2.2;
@@ -1529,7 +1631,7 @@ function createApp(){return Object.assign(Object.create(original),{
    if(this.lastBiome==null){this.lastBiome=biome.id;}
    else if(biome.id!==this.lastBiome){this.lastBiome=biome.id;g.hud?.banner?.(biome.name,'新エリア到達',{zr:true});}
    stepField(f,g,dt);if(f.reason){this.end();return;}
-   this.abBusShelter?.sync(f);this.abRoadOffice?.sync(f);this.treasureBoxes?.sync(f);
+   this.abBusShelter?.sync(f);this.abRoadOffice?.sync(f);this.treasureBoxes?.sync(f);this.weaponDrops?.sync(f);
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
@@ -1556,7 +1658,7 @@ function createApp(){return Object.assign(Object.create(original),{
   window.removeEventListener('keydown',this.onKey,true);
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
-  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
+  this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.weaponDrops?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
   this.abBusShelter?.dispose();this.abRoadOffice?.dispose();this.ruinFacades?.dispose();this.treasureBoxes?.dispose();
   for(const mesh of this.knifeFlightMeshes?.values()??[])mesh.removeFromParent();
   for(const model of this.knifeModels?.values()??[]){

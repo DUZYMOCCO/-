@@ -2,7 +2,7 @@ import {createBase,buildBase,beginDefense,advanceDefense,reliefHp} from './base.
 import {createSurvival,craft,scavenge} from './survival.mjs';
 import {createTrapState,placeTrap} from './traps.mjs?v=4';
 import {createVehicleState,craftVehicle} from './vehicles.mjs?v=4';
-import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon} from './arsenal.mjs?v=24';
+import {createArsenal,craftMelee,craftGun,unlockTech,canCraftTrap,canCraftVehicle,upgradeWeapon,GUN_RECIPES} from './arsenal.mjs?v=24';
 import {createEncounterState} from './encounters.mjs?v=7';
 import {createGadgetState,craftGadget} from './gadgets.mjs?v=7';
 import {createKnifeState,craftThrowable,selectThrowable} from './throwing_knife.mjs?v=1';
@@ -10,7 +10,7 @@ import {createRefineryState,refineMaterial} from './refinery.mjs?v=10';
 import {createMeleeArtsState,craftArrows,selectArrow,sharpenWeapon} from './melee_arts.mjs?v=10';
 import {createBlueprintState,rollBlueprintDrop} from './blueprints.mjs?v=77';
 import {createGrowthState} from './growth.mjs?v=13';
-import {createArmorState,craftArmor,unequipArmor} from './armor.mjs?v=14';
+import {createArmorState,craftArmor,unequipArmor,ARMOR_DEFS,ARMOR_SLOTS} from './armor.mjs?v=14';
 import {createShelterState,upgradeShelter,restAtShelter,stepShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {createStructureState,placeStructure,useLivingStation,hasNearbyStructure} from './structures.mjs?v=19';
 import {createChatterState} from './chatter.mjs?v=21';
@@ -20,7 +20,7 @@ import {planMapSites} from './world_scale.mjs?v=34';
 import {CLAN_IDS,CLAN_DEFS} from './factions.mjs?v=7';
 import {EXTENDED_CLANS} from './clan_looks.mjs?v=13';
 import {pickHumanWeapon} from './humans.mjs?v=57';
-import {collideCircle} from '../../zombie-tps/js/rules.js?v=86';
+import {collideCircle,meleeStats,WEAPONS} from '../../zombie-tps/js/rules.js?v=86';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  // 屋内物資は廃墟4棟＋路傍ランドマーク（待合所・詰所）で同じルールを使う。
@@ -56,6 +56,7 @@ export function createField(map,savedGrowth=null){
   traps:createTrapState(),
   vehicles:createVehicleState(),
   clanFavor:createClanFavor(),
+  weaponDrops:[],
   encounters:createEncounterState(),
   gadgets:createGadgetState(),
   knives:createKnifeState(),
@@ -203,17 +204,52 @@ export function companionsOf(g) {
   return (g?.zombies || []).filter((z) => z.companion && z.alive !== false);
 }
 
+function companionSeed(z) {
+  let h = 0;
+  for (const ch of String(z?.id || '')) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return Math.abs(h) || 1;
+}
+
+/** 仲間の所持品・装備。主人公と同じ形（素材在庫＋武器袋＋装備スロット）を持つ。 */
+export function createCompanionData(z) {
+  const weapon = z.weaponId || pickHumanWeapon(z.variant, companionSeed(z));
+  return {
+    level: 1, xp: 0, infection: 0, atkCd: 0, healCd: 0,
+    baseMaxHp: z.maxHp || 100,
+    inv: { meds: 2, food: 1, scrap: 0, cloth: 0, parts: 0, fuel: 0, gunpowder: 0, steel: 0, spring: 0, explosive: 0 },
+    bag: [weapon],
+    equip: { melee: weapon, gun: null, armor: { head: null, body: null, cloak: null, legs: null } },
+  };
+}
+
 export function joinCompanion(z) {
   if (!z || z.companion) return false;
-  z.companion = {
-    level: 1, xp: 0, infection: 0,
-    baseMaxHp: z.maxHp || 100,
-    weapon: z.weaponId || pickHumanWeapon(z.variant, z.seed ?? 1),
-    atkCd: 0,
-  };
+  z.companion = createCompanionData(z);
+  z.weaponId = z.companion.equip.melee;
   z.faction = 'ally';
   z.alerted = false; z.aware = 0; z.smokeT = 0;
   return true;
+}
+
+/** 落ちている武器（敵の武器ドロップ）。主人公と仲間が拾える。 */
+export function spawnWeaponDrop(f, weapon, x, z, yaw = 0) {
+  if (!f || !weapon || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const drop = { id: `wd${(f.dropSeq = (f.dropSeq || 0) + 1)}`, weapon, x, z, yaw: Number.isFinite(yaw) ? yaw : 0 };
+  (f.weaponDrops = f.weaponDrops || []).push(drop);
+  return drop;
+}
+
+export function companionArmorTotals(z) {
+  const armor = z?.companion?.equip?.armor || {};
+  let defense = 0, resist = 0, hpBonus = 0;
+  for (const slot of ARMOR_SLOTS) {
+    const def = armor[slot] ? ARMOR_DEFS[armor[slot]] : null;
+    if (!def) continue;
+    defense += def.defense || 0;
+    resist += def.infectResist || 0;
+    hpBonus += def.hpBonus || 0;
+  }
+  return { defense, resist: Math.max(0, Math.min(0.8, resist)), hpBonus };
 }
 
 /** 倒れた人間を治療する。薬×1を消費し（仲間は無料）、友好度を上げ、低確率で仲間化する。 */
@@ -243,14 +279,26 @@ export function treatHuman(f, g, z, rng = Math.random) {
   return { ok: true, joined, clan, clanName: clan ? (CLAN_DEFS[clan]?.name || EXTENDED_CLANS[clan]?.name || null) : null, favorNow, favorCrossed };
 }
 
-const COMPANION_WEAPON_DMG = { stick: 8, bat: 14, hammer: 18, katana: 16 };
-const COMPANION_WEAPON_TIERS = ['stick', 'bat', 'katana', 'hammer'];
-
 export function companionDamage(z) {
   const c = z?.companion;
   if (!c) return 0;
-  const base = COMPANION_WEAPON_DMG[c.weapon] ?? 8;
+  const base = meleeStats(c.equip?.melee || 'stick', 1).dmg || 8;
   return Math.round(base * (1 + 0.12 * ((c.level || 1) - 1)) * 10) / 10;
+}
+
+export function companionGunDamage(z) {
+  const c = z?.companion;
+  const gun = c?.equip?.gun;
+  if (!gun) return 0;
+  const def = GUN_RECIPES[gun];
+  const w = def ? WEAPONS[def.engineId] : null;
+  if (!w) return 0;
+  return (w.dmg || 0) * (def.dmgScale ?? 1) * (1 + 0.1 * ((c.level || 1) - 1));
+}
+
+/** 近接武器の強さ比較用（Lv1基本値）。拾った武器を装備すべきか判定する。 */
+export function meleeWeaponPower(id) {
+  return meleeStats(id, 1).dmg || 0;
 }
 
 export function gainCompanionXp(z, amount) {
@@ -264,10 +312,7 @@ export function gainCompanionXp(z, amount) {
     leveled = true;
     z.maxHp = Math.round((c.baseMaxHp || z.maxHp || 100) * (1 + 0.15 * (c.level - 1)));
     z.hp = Math.min(z.maxHp, (z.hp || 0) + Math.round(z.maxHp * 0.25));
-    if (c.level % 3 === 0) {
-      const tier = COMPANION_WEAPON_TIERS.indexOf(c.weapon);
-      if (tier >= 0 && tier < COMPANION_WEAPON_TIERS.length - 1) c.weapon = COMPANION_WEAPON_TIERS[tier + 1];
-    }
+
   }
   return leveled;
 }
@@ -276,11 +321,13 @@ export function gainCompanionXp(z, amount) {
 export function hurtCompanion(f, z, dmg) {
   if (!z?.companion || z.alive === false || (z.ko || 0) > 0) return false;
   const c = z.companion;
-  z.hp -= dmg;
-  c.infection = Math.min(100, (c.infection || 0) + 6);
+  const totals = companionArmorTotals(z);
+  z.hp -= dmg * Math.max(0.35, 1 - totals.defense * 0.03);
+  c.infection = Math.min(100, (c.infection || 0) + 6 * (1 - totals.resist));
   const diedByInfection = c.infection >= 100;
   if (z.hp <= 0 || diedByInfection) {
     z.alive = false; z.deadT = 0; z.poofed = false;
+    if (f) spawnWeaponDrop(f, c.equip?.melee || 'stick', z.x, z.z, z.yaw);
     z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
     if (f) f.message = diedByInfection ? '仲間が感染で倒れた…' : '仲間を失った…';
     return true;
@@ -288,25 +335,82 @@ export function hurtCompanion(f, z, dmg) {
   return false;
 }
 
-/** 仲間の自律行動: プレイヤーに付いて行き（スニーク時は離れて静かに）、近くのゾンビを殴る。 */
+/** 仲間の自律行動: 主人公のように自分の所持品で自己治療し、落ちている武器を拾って装備し、
+ *  銃装備なら距離を保って撃ち、素手側なら近寄って殴り、スニーク時は離れて静かに同行する。 */
 export function stepCompanions(f, g, dt) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
   if (!step || !g?.zombies) return;
   const px = g.pos?.x, pz = g.pos?.z;
   if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
   const sneaking = Boolean(f.sneaking);
-  for (const z of g.zombies) {
-    if (!z.companion || z.alive === false || (z.ko || 0) > 0) continue;
-    const c = z.companion;
-    c.atkCd = Math.max(0, (c.atkCd || 0) - step);
-    let target = null, td = Infinity;
+  const lineClear = typeof g.nav?.lineClear === 'function'
+    ? (ax, az, bx, bz) => g.nav.lineClear(ax, 0.6, az, bx, 0.6, bz) : () => true;
+
+  const nearestHostile = (z, maxD) => {
+    let best = null, bd = maxD;
     for (const o of g.zombies) {
       if (o === z || o.alive === false || o.companion || (o.ko || 0) > 0) continue;
       if (o.faction === 'human' || o.faction === 'ally') continue;
       const d = Math.hypot(o.x - z.x, o.z - z.z);
-      if (d < td) { td = d; target = o; }
+      if (d < bd) { bd = d; best = o; }
     }
-    if (target && td < 2.0 && g.hitZombie) {
+    return { target: best, dist: bd };
+  };
+
+  const moveToward = (z, tx, tz, speed) => {
+    const dx = tx - z.x, dz = tz - z.z, dist = Math.hypot(dx, dz);
+    if (dist < 1e-4) return dist;
+    const ux = dx / dist, uz = dz / dist;
+    const mv = Math.min(speed * step, dist); // 目標点を通り過ぎない
+    const col = collideCircle(z.x + ux * mv, z.z + uz * mv, 0.3, z.y || 0, g.zCol);
+    z.x = col.x; z.z = col.z;
+    z.yaw = Math.atan2(-ux, -uz);
+    return dist;
+  };
+
+  for (const z of g.zombies) {
+    if (!z.companion || z.alive === false || (z.ko || 0) > 0) continue;
+    const c = z.companion;
+    c.atkCd = Math.max(0, (c.atkCd || 0) - step);
+    c.healCd = Math.max(0, (c.healCd || 0) - step);
+
+    // 自己治療: 体力低下か感染が進んだら自分の薬を使う。薬が無ければ食料で応急。
+    const hpFrac = (z.maxHp || 100) > 0 ? (z.hp || 0) / z.maxHp : 1;
+    if (c.healCd <= 0 && ((c.inv?.meds || 0) > 0) && (hpFrac < 0.45 || (c.infection || 0) >= 30)) {
+      c.inv.meds -= 1; c.healCd = 8;
+      z.hp = Math.min(z.maxHp, (z.hp || 0) + Math.round(z.maxHp * 0.35));
+      c.infection = Math.max(0, (c.infection || 0) - 40);
+    } else if (c.healCd <= 0 && (c.inv?.food || 0) > 0 && hpFrac < 0.35) {
+      c.inv.food -= 1; c.healCd = 8;
+      z.hp = Math.min(z.maxHp, (z.hp || 0) + Math.round(z.maxHp * 0.18));
+    }
+
+    const gunDmg = c.equip?.gun ? companionGunDamage(z) : 0;
+    const { target, dist: td } = nearestHostile(z, 16);
+
+    // 銃装備: 射程内なら距離を保って撃つ（視線が通る時だけ）
+    if (target && gunDmg > 0) {
+      z.yaw = Math.atan2(-(target.x - z.x), -(target.z - z.z));
+      const see = lineClear(z.x, z.z, target.x, target.z);
+      if (see) {
+        z.state = 'attack';
+        if (td > 9) moveToward(z, target.x, target.z, 3.4);
+        else if (td < 3.5) moveToward(z, z.x - (target.x - z.x), z.z - (target.z - z.z), 1.6);
+        if (c.atkCd <= 0 && td < 13) {
+          c.atkCd = 1.4;
+          const killed = g.hitZombie(target, gunDmg, false,
+            { x: target.x, y: (target.y || 0) + 0.9, z: target.z },
+            { x: target.x - z.x, y: 0, z: target.z - z.z },
+            { cause: 'gun', quiet: true, knock: 1 });
+          if (killed) gainCompanionXp(z, 30);
+        }
+        continue;
+      }
+      // 見えなければ近づく（下の追随/接近へ落とす）
+    }
+
+    // 近接: 隣の敵を殴る
+    if (target && td < 2.0) {
       z.state = 'attack';
       z.yaw = Math.atan2(-(target.x - z.x), -(target.z - z.z));
       if (c.atkCd <= 0) {
@@ -319,16 +423,42 @@ export function stepCompanions(f, g, dt) {
       }
       continue;
     }
+
+    // 落ちている武器: 今の装備より強ければ拾いに行く（隣に敵がいない時だけ）
+    let pickup = null, pd = Infinity;
+    for (const d of f.weaponDrops || []) {
+      if (d.taken) continue;
+      const dist = Math.hypot(d.x - z.x, d.z - z.z);
+      if (dist < pd) { pd = dist; pickup = d; }
+    }
+    if (pickup && pd < 14 && meleeWeaponPower(pickup.weapon) > meleeWeaponPower(c.equip?.melee || 'stick')) {
+      const takePickup = () => {
+        pickup.taken = true;
+        if (!c.bag.includes(pickup.weapon)) c.bag.push(pickup.weapon);
+        c.equip.melee = pickup.weapon;
+        z.weaponId = pickup.weapon;
+        if (f) f.message = `${z.displayName || '仲間'}が${pickup.weapon}を拾って装備した`;
+      };
+      if (pd < 0.9) {
+        takePickup();
+      } else {
+        moveToward(z, pickup.x, pickup.z, sneaking ? 2.4 : 4.2);
+        z.state = 'walk';
+        if (Math.hypot(pickup.x - z.x, pickup.z - z.z) < 0.9) takePickup();
+      }
+      continue;
+    }
+
+    // 追随（スニーク時は離れて静かに）
     const want = sneaking ? 3.2 : 2.0;
     const dx = px - z.x, dz = pz - z.z, dist = Math.hypot(dx, dz);
     if (dist <= want) { z.state = 'idle'; continue; }
     const speed = dist > 14 ? 9 : sneaking ? 2.4 : 4.6;
-    const ux = dx / (dist || 1), uz = dz / (dist || 1);
-    const col = collideCircle(z.x + ux * speed * step, z.z + uz * speed * step, 0.3, z.y || 0, g.zCol);
-    z.x = col.x; z.z = col.z;
-    z.yaw = Math.atan2(-ux, -uz);
+    moveToward(z, px, pz, speed);
     z.state = 'walk';
   }
+  // 拾われた武器ドロップは除去する
+  if (f.weaponDrops?.some((d) => d.taken)) f.weaponDrops = f.weaponDrops.filter((d) => !d.taken);
 }
 
 export function stepField(f,g,dt,rng=Math.random){

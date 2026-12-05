@@ -1,6 +1,6 @@
 import {hordeCap} from './survival.mjs';
 import {MONSTER_DEFS, rollMonsterKind, rollLoot, chainExplosion} from './monsters.mjs?v=5';
-import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot} from './humans.mjs?v=57';
+import {HUMAN_DEFS, shouldSpawnHuman, rollHumanKind, rollHumanLoot, pickHumanWeapon} from './humans.mjs?v=57';
 import {CLAN_DEFS, rollClan} from './factions.mjs?v=7';
 import {EXTENDED_CLANS, rollExtendedClan, rollHumanLook} from './clan_looks.mjs?v=13';
 import {armorTotals} from './armor.mjs?v=14';
@@ -15,7 +15,7 @@ import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=86';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
 import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=59';
-import {KO_SECONDS, KO_HP_FRACTION, hurtCompanion} from './field.mjs?v=79';
+import {KO_SECONDS, KO_HP_FRACTION, hurtCompanion, spawnWeaponDrop} from './field.mjs?v=79';
 
 const DESPAWN_DIST = 54;
 // 生存敵のノックバック初速上限（m/s）。重みのある手応えにするため通常は 2.0、爆風のみ 3.4。
@@ -109,6 +109,12 @@ function applyVariant(z, variantId, charVisuals = null) {
     }
   }
   return z;
+}
+
+function humanSeedOf(id) {
+  let h = 0;
+  for (const ch of String(id || '')) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return Math.abs(h) || 1;
 }
 
 function applyHuman(z, humanId, clanId, rng = Math.random, charVisuals = null) {
@@ -261,6 +267,10 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         if (z.ko <= 0) {
           z.ko = 0; z.painState = null; z.alive = false; z.deadT = 0; z.poofed = false;
           z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
+          // 消滅する時に武器だけ落とす（仲間が拾える）
+          const dropWeapon = z.companion ? (z.companion.equip?.melee || 'stick')
+            : (z.weaponId || pickHumanWeapon(z.variant, humanSeedOf(z.id)));
+          spawnWeaponDrop(getField(), dropWeapon, z.x, z.z, z.yaw);
         }
       }
       const before = new Set(this.zombies || []);
@@ -517,6 +527,12 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
               this.hud?.banner?.('設計図を発見！', bp.blueprint.name, { zr: true });
             }
           }
+        }
+        // 人間の武器は地面に落ちる（主人公は未所持なら解放・分解、仲間は拾って装備する）
+        if (z.faction === 'human' && !z.companion) {
+          spawnWeaponDrop(getField(), z.weaponId || pickHumanWeapon(z.variant, humanSeedOf(z.id)), z.x, z.z, z.yaw);
+        } else if (z.companion) {
+          spawnWeaponDrop(getField(), z.companion.equip?.melee || 'stick', z.x, z.z, z.yaw);
         }
         // 自爆ボマー撃破時の連鎖爆発！
         const def = z.faction === 'zombie' ? MONSTER_DEFS[z.variant] : null;
