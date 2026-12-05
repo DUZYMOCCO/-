@@ -1,4 +1,4 @@
-# ポストアポカリプスウォーク — 現在地（v2.35.2 / キャッシュ v89）
+# ポストアポカリプスウォーク — 現在地（v2.35.3 / キャッシュ v90）
 
 - **ステルスフィニッシュを完全ペア同期5本へ刷新（v2.35.0）：** 抽選プールは `choke`（背後絞め落とし・2.20s）/ `skull`（膝蹴り・後頭部強打・1.55s）/ `throat`（肩押さえ・首元一閃・1.45s）/ `german` / `german_hold` の5本のみ。旧 `backstab` `throat` `choke` `sweep` `skull` `iai` `headlock` は抽選から外れ、ペア非対応リグ（女山賊・段差）専用の `fallback_choke` / `fallback_skull` / `fallback_throat` だけが例外枠として残る。
   - `tools/build_stealth_pairs.py` が6クリップ（Kill/Victim の ChokePair / SkullPair / ThroatPair）を60fpsで追記。既存64クリップはJSON・BINともバイト不変、計70クリップ・1,813,264 bytes。

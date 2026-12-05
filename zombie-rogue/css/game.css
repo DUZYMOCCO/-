@@ -140,7 +140,7 @@
 .zr-mat em{font-style:normal;font-size:11px;font-weight:800;color:#ffe9b0}
 .zr-empty{margin:10px 0!important;padding:10px;text-align:center;color:#a9c2b9!important;background:#10201c;border:1px dashed #3c584f;border-radius:4px}
 /* バッグの「アイテム」は素材グリッドまで一続きで見せたいので、内側リストは高さ制限なし */
-.zr-bag-items .zr-mc-list{max-height:none;overflow:visible}
+.zr-bag-items .zr-mc-list{max-height:none;overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px}
 .zr-bag-items .zr-mat-grid{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
 .zr-bag-items .zr-row-card.has{border-color:#5f8a72}
 .zr-bag-items .zr-row-card:not(.has){opacity:.55}
