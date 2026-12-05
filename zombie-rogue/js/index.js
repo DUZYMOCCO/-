@@ -327,7 +327,7 @@ function createApp(){return Object.assign(Object.create(original),{
  command(id){
   if(id==='hub'){this.saveGrowth();this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
   if(id==='book'){this.forge=null;this.bookMode='bag';this.bookTab='items';this.pause();return;}
-  if(id==='bag'||id==='craft'){this.forge=null;this.bookMode=id;this.bookTab=id==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.pause();return;}
+  if(id==='bag'||id==='craft'){this.forge=null;this.bookMode=id;this.bookTab=id==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.bagCat=null;this.pause();return;}
   if(id==='resume'){this.forge=null;this.resume();return;}
   if(id==='forge_strike'){
    if(!this.forge||this.forge.done)return;
@@ -348,7 +348,8 @@ function createApp(){return Object.assign(Object.create(original),{
    this.game.maxHp=100;this.game.hp=Math.min(this.game.hp,100);this.game.pushHud(true);
    this.field.message='成長データを初期化した';this.book();return;
   }
-  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.forge=null;this.book();return;}
+  if(id.startsWith('tab:')){this.bookTab=id.slice(4);this.selectedCraft=null;this.showDetail=false;this.forge=null;if(this.bookTab==='items')this.bagCat=null;this.book();return;}
+  if(id.startsWith('bagcat:')){this.bagCat=id.slice(7)||null;this.book();return;}
   if(id.startsWith('mode:')){this.bookMode=id.slice(5);this.bookTab=id.slice(5)==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.book();return;}
   if(id==='toggle_detail'){this.showDetail=!this.showDetail;this.book();return;}
   if(id.startsWith('pick:')){
@@ -861,7 +862,25 @@ function createApp(){return Object.assign(Object.create(original),{
    const infoRow=(icon,name,desc,count)=>`<div class="zr-row-card ${(count||0)>0?'has':''}"><div class="zr-row-ico">${iconSvg(icon,32)}</div><div class="zr-row-body"><div class="zr-row-name">${name}</div><div class="zr-row-desc">${desc}</div></div><span class="zr-inv-chip">×${count||0}</span></div>`;
    const matRows=Object.entries(matNames).map(([k,label])=>infoRow(k,label,matRoles[k]||'',s[k]||0)).join('');
    const throwRows=THROWABLE_IDS.map((id)=>{const d=THROWABLE_DEFS[id];return infoRow(id,d.name,`${d.desc}（投げて使う）`,s[d.stockKey]||0);}).join('');
-   body=`<div class="zr-bag-items">${vitals}<h3 class="zr-sub-h">回復・状態</h3>${renderMc(quick)}<h3 class="zr-sub-h">素材</h3><div class="zr-mc-list">${matRows}</div><h3 class="zr-sub-h">投げ道具</h3><div class="zr-mc-list">${throwRows}</div></div>`;
+   // スクロールさせず一画面で見渡す: カテゴリ一覧 → タップで階層（中身）へ、戻るボタンで一覧へ。
+   const cat=this.bagCat;
+   const catCard=(id,icon,name,sub)=>`<button data-field="bagcat:${id}" class="zr-bag-cat">${iconSvg(icon,34)}<span class="zr-bag-cat-body"><b>${name}</b><small>${sub}</small></span><span class="zr-bag-cat-arrow">›</span></button>`;
+   const backBtn=`<button data-field="bagcat:" class="zr-bag-back">‹ カテゴリ一覧へ戻る</button>`;
+   if(cat==='heal'){
+     body=`<div class="zr-bag-items">${backBtn}<h3 class="zr-sub-h">回復・状態</h3>${renderMc(quick)}</div>`;
+   }else if(cat==='mats'){
+     body=`<div class="zr-bag-items">${backBtn}<h3 class="zr-sub-h">素材</h3><div class="zr-mc-list">${matRows}</div></div>`;
+   }else if(cat==='throw'){
+     body=`<div class="zr-bag-items">${backBtn}<h3 class="zr-sub-h">投げ道具</h3><div class="zr-mc-list">${throwRows}</div></div>`;
+   }else{
+     const ownedMats=Object.keys(matNames).filter((k)=>(s[k]||0)>0).length;
+     const throwTotal=THROWABLE_IDS.reduce((n,id)=>n+(s[THROWABLE_DEFS[id].stockKey]||0),0);
+     body=`<div class="zr-bag-items">${vitals}<div class="zr-bag-cats">`
+       +catCard('heal','meds','回復・状態',`薬・非常食など ${quick.length}種`)
+       +catCard('mats','scrap','素材',`${ownedMats}/${Object.keys(matNames).length} 種を所持`)
+       +catCard('throw','knife','投げ道具',`合計 ${throwTotal} 個`)
+       +`</div></div>`;
+   }
   }else if(tab==='equip'){
    const items=[];
    const activeThrow=activeThrowableId(f.knives,s);
@@ -1505,4 +1524,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=64',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=65',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
