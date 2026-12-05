@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-05 — v2.35.0 ステルスフィニッシュ完全ペア同期5本構成
+
+外部作成の `stealth_finish_pairs_pack.zip`（`tools/build_stealth_pairs.py` / `js/stealth_finish.mjs` / `js/index.js`）を作業ブランチへ無改変で配置し、GLB再ベイクと仕様適合だけをこちらで行った。
+
+- **GLB**：`--baseline` に64クリップ版を指定して6クリップ追記。既存64クリップは JSON・BIN とも完全一致、計70クリップ・1,813,264 bytes（JSON 294,600 / BIN 1,518,636）。
+- **頭のめり込み修正**：初回ベイクは二人の頭の骨が最小 0.026m まで接近し、頭蓋（半径約0.105m）が完全に食い込んでいた。`build_stealth_pairs.py` に `SPACE`（`a_back` / `a_side` / `a_head_yaw` / `a_head_pitch` ほか）を追加し、攻撃側を 0.18m 後方・0.10m 側方へ、頭を 0.45rad 外へ・0.30rad 下げる。足も同量移動。頭蓋中心の最小間隔 0.026m → 0.228m、保持中は 0.23〜0.30m。
+- **テスト更新**：`tests/stealth_finish.test.mjs` を新5本＋フォールバック3本へ書き換え（`cueNow` の検証を追加）。`tests/survivor_gltf.test.mjs` はヘッドロックのペアを「GLBに残置・抽選対象外」として扱い、70クリップ予算・ペア技の頭部クリアランス（throat は斬撃のため対象外）を追加。
+- **キャッシュ**：`sw-assets.js` を `v87` / `2.35.0`、`survivor.glb?v=87`、`stealth_finish.mjs?v=87` へ。
+- **検証**：`node --test` 731/731。実ゲームの回帰は `scratch/main_regression.py` で5技＋女山賊＋近接2コンボ＋銃撃＋爆風を通し、コンソールエラー0件。
+
 ## 2.34.0 — 被弾リアクション3種と方向性ヒットエフェクト（外部提供コードを採用）
 - 外部版 `build_weighted_melee.py` / `hit_reaction.mjs` / `actor_scene.mjs` / `melee.js` / `fx.js` を改変せず配置。`combat.mjs` は 5 行だけ、提供元の `precisionStyle` を `applyHitReaction` へ渡す配管に修正（旧 `precisionHeavy` 分岐は提供版の判定に置換）。
 - `HurtHoriz`(0.42s) / `HurtDiag`(0.48s) / `HurtCrush`(0.62s) を 60fps で追加し、9本とも追記ベイク。既存55本とバイナリは不変、GLB は 64 クリップ。
