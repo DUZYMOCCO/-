@@ -121,7 +121,7 @@ export function createMeleeTrail(THREE, scene) {
 
   return {
     update(dt, weapon, combo) {
-      if (!weapon || !combo?.swinging || combo.progress < .3 || combo.progress > .79) { reset(); return; }
+      if (!weapon || !combo?.swinging || combo.progress < (combo.trailFrom ?? .3) || combo.progress > .79) { reset(); return; }
       if (weapon !== previousWeapon || combo.step !== lastStep || combo.progress < lastProgress) reset();
       previousWeapon = weapon;
       lastStep = combo.step;

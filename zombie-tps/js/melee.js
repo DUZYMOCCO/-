@@ -2,14 +2,19 @@
 // じゅうは もったまま。「なぐる」ボタンで まえの ちかくの ゾンビを なぐって ふっとばす（かべごしは だめ・みかたには あたらない）
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  meleeStats, meleeLevel, newMeleeState, meleePress, meleeTick, meleeDur, meleeStyle, swingPose,
+  meleeStats, meleeLevel, newMeleeState, meleePress, meleeTick, meleeDur, meleeStyle, swingPose, precisionMeleeStage,
   meleeTargets, meleeAim, meleeBlocked, meleeDamage, meleeRawKnock, meleeDown, bumpTransfer, BUMP, isMelee, DEFAULT_MELEE,
-} from './rules.js?v=46';
+} from './rules.js?v=86';
 import { makeMeleeWeapons } from './models.js?v=46';
 
-const _p = new THREE.Vector3(), _d = new THREE.Vector3();
+const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3();
 const TRAIL_C = { bat: 0xfff0c0, hammer: 0xffd890, katana: 0xd6f0ff };
 const SPARK = { bat: [0xfff0a0, 0xffffff], hammer: [0xffd070, 0xffffff], katana: [0xcfeaff, 0xffffff] };
+const PRECISION_HURT = {
+  h: { clip: 'HurtHoriz', dur: 0.42, stagger: 0.36 },
+  diag: { clip: 'HurtDiag', dur: 0.48, stagger: 0.46 },
+  v: { clip: 'HurtCrush', dur: 0.62, stagger: 0.60 },
+};
 
 export const MeleeMixin = {
   initMelee() {
@@ -38,6 +43,7 @@ export const MeleeMixin = {
   },
   resetMelee() {
     this.mSt = newMeleeState(); this.mN = 0; this.mTurn = 0; this.mFade = 0; this.mShock = null;
+    this.mWindN=null;this.precisionRetry=null;this.mLastHits=0;
     if (this.mHold) this.mHold.visible = false;
     if (this.p) this.p.holder.visible = true;
     if (this.mTrail) for (const k in this.mTrail) this.mTrail[k].visible = false;
@@ -49,8 +55,16 @@ export const MeleeMixin = {
     this.updateMeleeFx(dt);
     if (this.suit || this.state !== 'play') { if (st.active) this.resetMelee(); if (this.suit) this.suitMelee?.(held); return; } // v0.15.0: スーツの ときは なぐる＝スーツの パンチ
     if (held) meleePress(st, W);
+    const stage = st.step, spec = precisionMeleeStage(W, stage);
+    if (spec && st.active && this.mWindN !== st.n && st.t + dt + 1e-9 >= (spec.start - 2) / 60) {
+      this.mWindN = st.n; this.sfx.swish?.(W.id,2/60);
+    }
     const ev = meleeTick(st, W, dt);
-    if (ev === 'hit') this.meleeHit(st.step);
+    if (ev === 'hit') { this.meleeHit(stage); this.precisionRetry = spec && !this.mLastHits ? st.n : null; }
+    else if (spec && st.active && this.precisionRetry === st.n && st.t + 1e-9 >= (spec.start+1)/60) {
+      this.precisionRetry = null;
+      if (st.t < (spec.start+2)/60 + 1e-9) this.meleeHit(stage);
+    }
     if (st.n !== this.mN && st.active) { this.mN = st.n; this.meleeBegin(); }
   },
   meleeBegin() {
@@ -60,7 +74,7 @@ export const MeleeMixin = {
     const a = meleeAim(P.x, P.y, P.z, this.yaw, this.zGrid.query(P.x, P.z, W.range + 1.4, this.mCands), W, 1.0);
     const turn = Math.max(-0.9, Math.min(0.9, a.turn));
     this.yawT += turn * 0.6; this.mTurn = turn * 0.4; // のこりは からだだけ ひねる
-    this.sfx.swish?.(W.id);
+    if (!W.precision) this.sfx.swish?.(W.id);
   },
   meleeHit(step) {
     const W = this.mW, P = this.pos, cands = this.zGrid.query(P.x, P.z, W.range + 1.4, this.mCands);
@@ -86,7 +100,17 @@ export const MeleeMixin = {
       const r = this.meleeShockwave(P.x + fx * sd, P.y, P.z + fz * sd, W, done, seq); n += r.n; kills += r.kills;
     }
     if (n) {
-      this.hitstop = Math.max(this.hitstop, W.hitstop); this.shake = Math.min(0.3, Math.max(this.shake, W.shake));
+      const spec = precisionMeleeStage(W, step);
+      if (spec) {
+        this.precisionStop = (spec.stop - 1) / 60;
+        this.precisionFrozen = true;
+        this.precisionKick = { x: -Math.cos(aim.yaw)*(step===2?.025:.13), y: step===2?-.12:step===1?-.08:0, z: Math.sin(aim.yaw)*(step===2?.025:.13), age: 0 };
+        this.precisionImpact = { seq, step, stop:spec.stop };
+        const ctx=this.sfx.ctx;
+        if(ctx&&!this.sfx.muted) this.sfx._tone?.(ctx.currentTime,.12,{f0:76,f1:43,gain:.26});
+      } else {
+        this.hitstop = Math.max(this.hitstop, W.hitstop); this.shake = Math.min(0.3, Math.max(this.shake, W.shake));
+      }
       this.sfx.smack?.(W.id, Math.min(1, 0.7 + n * 0.1)); this.hud.hitmarker?.(kills > 0);
       if (kills >= 2) this.multiKill(kills);
     }
@@ -95,11 +119,42 @@ export const MeleeMixin = {
   // 1たいに あてる。たおしたら true
   meleeStrike(z, dmg, knock, down, pos, dir, seq, W, bot = null) { // v0.14.0: bot = 'drunk'（よっぱらいおじさん）
     const c = SPARK[W.id] || SPARK.bat;
-    this.fx.burst(pos, W.id === 'hammer' ? 10 : 7, { color: c[0], color2: c[1], speed: 4.5, up: 1.2, size: 0.055, life: 0.22, gravity: 5 });
-    this.fx.greenHit(pos, dir, false); // みどりの ちだけ
+    const spec = bot ? null : precisionMeleeStage(W, this.mSt.step);
+    const style = spec?.style || null;
+    if (spec) {
+      const yaw = this.yaw + this.mTurn;
+      _r.set(Math.cos(yaw), 0, -Math.sin(yaw));
+      if (this.fx.meleeHitFx) {
+        this.fx.meleeHitFx(pos, dir, style, W.id, _r);
+      } else {
+        this.fx.burst(pos, 10, { color: c[0], color2: c[1], speed: 5.5, up: 0.8, size: 0.055, life: 0.2, gravity: 6, dir, spread: 0.3 });
+        this.fx.greenHit(pos, dir, false);
+      }
+      // 精密3段コンボ（水平・斜め・縦）はすべてダウンさせず、段数別のひるみで繋ぐ
+      down = 0;
+    } else {
+      this.fx.burst(pos, W.id === 'hammer' ? 10 : 7, { color: c[0], color2: c[1], speed: 4.5, up: 1.2, size: 0.055, life: 0.22, gravity: 5 });
+      this.fx.greenHit(pos, dir, false);
+    }
+    const wasDowned = Boolean(z.painState && z.painState.phase !== 'done');
     z.bumpT = 0.5; z.bumpId = seq;
-    const killed = this.hitZombie(z, dmg, false, pos, dir, { knock, melee: W.id, noShield: !!W.noShield, bot });
+    const killed = this.hitZombie(z, dmg, false, pos, dir, {
+      knock, melee: W.id, noShield: !!W.noShield, bot,
+      precisionImpact: !!spec,
+      precisionHeavy: style === 'v',
+      precisionStyle: style,
+    });
     if (!killed) {
+      if (spec) {
+        const react = PRECISION_HURT[style] || PRECISION_HURT.h;
+        z.down = 0; z.downT0 = 0;
+        if (!wasDowned) {
+          z.painState = null;
+          z.hurtKind = react.clip;
+          z.hurtT = react.dur;
+        }
+        z.stagger = Math.max(z.stagger || 0, react.stagger);
+      }
       if (down > 0) { // ころぶ（かるい ゾンビだけ）
         z.down = z.downT0 = down; z.stagger = Math.max(z.stagger, down); z.leap = null; z.scream = 0;
         if (z.climb) this.dropClimb(z);

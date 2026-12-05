@@ -35,7 +35,7 @@ def source_frame(frame):
     return BEATS[-1][1]
 
 
-def source_samples(path, scene):
+def source_samples(path, scene, frames=None, suffix='V4H'):
     before = set(scene.objects)
     actions = set(bpy.data.actions)
     at = scene.frame_current, scene.frame_subframe
@@ -47,7 +47,7 @@ def source_samples(path, scene):
             rig, = (obj for obj in imported if obj.type == 'ARMATURE' and obj.name == f'Powerbomb_{side}')
             data = rig.animation_data
             strip, = (strip for track in data.nla_tracks for strip in track.strips
-                      if strip.action.name == f'Backdrop_{side}_V4H')
+                      if strip.action.name == f'Backdrop_{side}_{suffix}')
             data.use_nla = False
             data.action = strip.action
             data.action_slot = strip.action_slot
@@ -55,8 +55,7 @@ def source_samples(path, scene):
         rest = [{name: (rig.matrix_world @ rig.data.bones[name].matrix_local).to_quaternion()
                  for name in SOURCE_BONES} for rig in rigs]
         result = []
-        for i in range(FRAMES + 1):
-            frame = source_frame(i)
+        for frame in frames if frames is not None else map(source_frame, range(FRAMES + 1)):
             scene.frame_set(int(frame), subframe=frame % 1)
             pair = []
             for rig, bind in zip(rigs, rest):

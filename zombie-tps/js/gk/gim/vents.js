@@ -3,7 +3,7 @@
 // あなごとに じかんを ずらす。いまの へやと となりの へや だけ うごく
 import * as THREE from '../../../vendor/three.module.min.js';
 import { VENT, ventPhase } from '../core.js?v=46';
-import { groundHeight } from '../../rules.js?v=46';
+import { groundHeight } from '../../rules.js?v=86';
 
 export function create(game) {
   const grp = new THREE.Group(); game.scene.add(grp);

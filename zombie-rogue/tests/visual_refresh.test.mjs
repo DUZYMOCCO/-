@@ -25,7 +25,8 @@ test('the actor selects every baked melee action on the existing combo timeline'
   for (const [weaponId, { steps }] of Object.entries(MELEE_COMBOS)) {
     for (let step = 0; step < steps.length; step++) {
       const clip = playerClip('stand', false, { swinging: true, progress: .51, weaponId, step }, 0);
-      assert.equal(clip, `Melee_${weaponId}_${step}`);
+      const family = ['bat','katana'].includes(weaponId) && step<3 ? 'Melee_Precision' : ['stick','hammer'].includes(weaponId) ? 'Melee_Weighted' : 'Melee';
+      assert.equal(clip, `${family}_${weaponId}_${step}`);
       assert.ok(clips.has(clip), clip);
     }
   }

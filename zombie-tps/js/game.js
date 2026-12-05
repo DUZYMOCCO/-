@@ -18,7 +18,7 @@ import {
   SpatialGrid, thinkInterval, QualityGovernor, govPixelRatio,
   normalizeLoadout, loadoutSlot, cycleLoadout, applyCrate, SMOKE, smokeAffects,
   rescueSample, rescuePick, rescueSpot, RESCUE,
-} from './rules.js?v=46';
+} from './rules.js?v=86';
 import { RIDE, ridePoint, createRideScene } from './ride.js?v=46';
 import { Crowd } from './crowd.js?v=46';
 import { RobotMixin } from './robot.js?v=46';
@@ -32,7 +32,7 @@ import { VehicleMixin } from './vehicles.js?v=46';
 import { SuitMixin } from './suit.js?v=46';
 import { TankMixin } from './tank.js?v=46';
 import { MissileMixin } from './missiles.js?v=46';
-import { MeleeMixin } from './melee.js?v=46';
+import { MeleeMixin } from './melee.js?v=85';
 import { GkMixin } from './gk/play.js?v=46';
 import { StreamMixin } from './gk/stream.js?v=46';
 import { EnergyMixin } from './beams.js?v=46';
@@ -42,7 +42,7 @@ import { buildTextures, fxTextures } from './textures.js?v=46';
 import { buildWorld, disposeWorld } from './world.js?v=46';
 import { Backdrop, BACKDROPS } from './backdrop.js?v=46';
 import { makePlayer, applyOutfit, applyGear, makeGearDrop, makeOjisan, makeWeapons, makeZombie, makeRocketProjectile, makeRocketCrate, zombieChunkColors, FLASH_MAT } from './models.js?v=46';
-import { FX } from './fx.js?v=46';
+import { FX } from './fx.js?v=86';
 const A_RIGHT = new THREE.Vector3();
 
 const v3 = () => new THREE.Vector3();
@@ -181,7 +181,7 @@ export class Game {
     this.yaw = this.yawT = s.yaw; this.pitch = this.pitchT = this.map.ride === 'airride' ? -0.32 : -0.05; this.handgunPose = null;
     if (this.rideScene) { this.rideScene.time = 0; this.rideScene.angle = 0; if (this.map.ride) { const p = ridePoint(this.map.ride, 0); this.pos.set(p.x,p.y,p.z); } this.rideScene.update(0, this.pos); } this.recoilP = 0; this.recoilY = 0;
     this.resetMelee?.();
-    this.vel = new THREE.Vector3(); this.follow = null; this.stepPh = 0; this.slowT = 0; this.hitstop = 0;
+    this.vel = new THREE.Vector3(); this.follow = null; this.stepPh = 0; this.slowT = 0; this.hitstop = 0; this.precisionStop=0; this.precisionFrozen=false; this.precisionEvade=false; this.precisionKick=null; this.precisionImpact=null;
     for (const r of this.rockets || []) this.releaseRocket(r);
     if (this.rockets) this.rockets.length = 0;
     if (this.missiles) this.clearMissiles();
@@ -1839,6 +1839,23 @@ export class Game {
   update(dt, inp) {
     this.frameDt = dt;
     const playing = this.state === 'play';
+    if(playing && this.mW?.precision){
+      const st=this.mSt;
+      if(st.active && inp.events.includes('jump')) this.precisionEvade=true;
+      if(this.precisionStop>1e-9){
+        this.precisionFrozen=true; this.precisionStop=Math.max(0,this.precisionStop-dt);
+        if(inp.melee) st.queued=true;
+        return;
+      }
+      this.precisionFrozen=false;
+      if(this.precisionEvade && (!st.active || st.t+1e-9 >= (12+st.step)/60)){
+        this.precisionEvade=false;st.active=false;st.queued=false;
+        const x=inp.mx||1;
+        this.vel.x+=Math.cos(this.yaw)*Math.sign(x)*4;
+        this.vel.z-=Math.sin(this.yaw)*Math.sign(x)*4;
+        inp={...inp,melee:false,events:inp.events.filter(e=>e!=='jump')};
+      } else if(st.active && this.precisionEvade) inp={...inp,events:inp.events.filter(e=>e!=='jump')};
+    }
     // ヒットストップ・スローモーション（あそびの ときだけ）
     if (playing) {
       if (this.hitstop > 0) { this.hitstop -= dt; dt *= 0.08; }
@@ -1969,7 +1986,7 @@ export class Game {
     this.updateMissiles(dt);
     this.updateSmoke(dt); // v0.15.0
     this.updatePerch(dt);
-    this.updateZombies(dt);
+    if (!this.precisionFrozen) this.updateZombies(dt);
     this.updateOji(dt);
     this.updateRobot(dt);
     this.updateGuests(dt);

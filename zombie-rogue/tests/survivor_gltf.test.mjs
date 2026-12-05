@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Matrix4, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from '../../zombie-tps/vendor/three.module.min.js';
 import { PIPE_RIFLE_GRIP_OFFSET } from '../js/pipe_gun_visuals.mjs';
+import { STEALTH_FINISHES } from '../js/stealth_finish.mjs';
 
-const asset = readFileSync(new URL('../assets/models/survivor.glb', import.meta.url));
+const asset = readFileSync(process.env.SURVIVOR_GLB || new URL('../assets/models/survivor.glb', import.meta.url));
 const jsonEnd = 20 + asset.readUInt32LE(12);
 const gltf = JSON.parse(asset.toString('utf8', 20, jsonEnd));
 const binStart = jsonEnd + 8;
@@ -113,7 +114,8 @@ test('the 36 original clips retain byte-identical animation data', () => {
   // The tag-move pairs were appended on top of this baseline (the German pair
   // is already part of it).
   const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name)
-    && !BANDIT_RIFLE_CLIPS.includes(name) && !TAG_MOVES.includes(name));
+    && !BANDIT_RIFLE_CLIPS.includes(name) && !/^(Melee_(Weighted|Precision)_|Hurt(Horiz|Diag|Crush)$)/.test(name)
+    && !PAIRED_MOVES.some((move) => name === move.clip || name === move.victimClip));
   assert.equal(original.length, 36);
   // Baseline from survivor.glb at c9ad4021. Accessor IDs and buffer offsets are not animation data.
   assert.equal(animationHash(original), '62275848047e98083f2fbbef99b77aa3062809deabb70638b0506258c496454f');
@@ -308,6 +310,23 @@ test('each melee family keeps its own weight and arc', () => {
   assert.ok(thrust.peakReach > .7, `katana thrust should reach forward (${thrust.peakReach.toFixed(2)})`);
 });
 
+test('blunt attack clips accelerate into contact and keep the lead foot planted through the brake', () => {
+  for (const weapon of ['stick', 'bat', 'hammer']) {
+    for (let stage = 0; stage < 3; stage++) {
+      const name = `Melee_Weighted_${weapon}_${stage}`;
+      const clip = clips.get(name);
+      assert.ok(clip, name);
+      assertClipTiming(name, .75);
+      const t = (phase, joint) => jointPosition(clip, clipDuration(clip) * phase, joint);
+      const travel = (a, b) => t(a, 'HandR').distanceTo(t(b, 'HandR'));
+      assert.ok(travel(.38, .50) > travel(.59, .71) * 1.35, `${name}: acceleration/brake`);
+      const lead = (stage === 1 || (weapon === 'hammer' && stage === 2)) ? 'AnkleR' : 'AnkleL';
+      assert.ok(t(.42, lead).distanceTo(t(.71, lead)) < .03, `${name}: plant`);
+      assert.ok(t(.26, 'Pelvis').distanceTo(t(.50, 'Pelvis')) > .14, `${name}: weight transfer`);
+    }
+  }
+});
+
 test('the starting stick swing draws the arm back, reaches forward and crosses the body', () => {
   const clip = clips.get('Melee_stick_0');
   const time = (phase) => clipDuration(clip) * phase;
@@ -361,7 +380,7 @@ test('the baked hand sockets inherit right-hand motion with no weapon-specific a
     assert.equal(joint.rotation, undefined);
   }
   for (const clip of gltf.animations) {
-    assert.ok(clip.channels.every(({ target }) => !indices.includes(target.node)), clip.name);
+    assert.ok(clip.channels.every(({ target }) => !indices.includes(target.node) || ((clip.name.startsWith('Melee_Precision_') || /^Hurt(Horiz|Diag|Crush)$/.test(clip.name)) && target.node === indices[0] && target.path === 'rotation')), clip.name);
   }
 
   const swing = gltf.animations.find(({ name }) => name === 'Melee_stick_0');
@@ -372,6 +391,23 @@ test('the baked hand sockets inherit right-hand motion with no weapon-specific a
   const tip = (matrix) => new Vector3(0, 0, -.65).applyMatrix4(matrix);
   assert.ok(center(windup).distanceTo(center(contact)) > .24);
   assert.ok(tip(windup).distanceTo(tip(contact)) > .55);
+});
+
+test('precision sword keeps its left hand on the pommel at all 60 Hz keys', () => {
+ for(let k=0;k<3;k++){
+  const c=clips.get(`Melee_Precision_katana_${k}`);
+  const grip=c.channels.find(x=>x.target.node===byName.get('MeleeGrip'));
+  assert.equal(gltf.accessors[c.samplers[grip.sampler].input].count,25);
+  for(let i=0;i<=24;i++){
+    const t=i/60, gripM=nodeWorldMatrix(c,t,'MeleeGrip');
+    // Offhand palm contact: hilt point 0.145 m up the weapon axis from the
+    // grip bone, matched to the left palm's offset inside HandL.
+    const hilt=new Vector3(0,0,.145).applyMatrix4(gripM);
+    const palm=new Vector3(-.005,-.052,-.043).applyMatrix4(nodeWorldMatrix(c,t,'HandL'));
+    const error=hilt.distanceTo(palm);
+    assert.ok(error<.002,`stage ${k} frame ${i}: ${error}m`);
+  }
+ }
 });
 
 test('a stationary stance keeps lower hips and head even at the first animation key', () => {
@@ -456,18 +492,56 @@ const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
 const GERMAN_FRAMES = 40;
 const GERMAN_HIT_FRAME = 25;
 // Paired-clip set added on top of the original 36 + German pair.
-const TAG_MOVES = ['StealthKill_Headlock', 'StealthVictim_Headlock'];
+const PAIRED_MOVES = ['headlock', 'german', 'german_hold'].map((id) => STEALTH_FINISHES[id]);
 
-test('survivor fits the 42-clip and 19-joint budget and leaves weapon sockets untouched', () => {
-  assert.ok(asset.length <= 1_500_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 40 + TAG_MOVES.length);
-  assert.equal(clips.size, 40 + TAG_MOVES.length);
+test('German variants preserve the source pair trajectory through release or bridge', () => {
+  // Source measurements: B minus A, with the same scale and axes applied to both.
+  const cases = [
+    ['GermanRelease', 86, [[0, -.020, -.440, .026], [44, -.013, -.338, .426], [64, -.425, 1.341, .467], [80, -.632, 1.110, .056]]],
+    ['GermanHold', 80, [[0, -.090, -.550, .026], [44, -.083, -.142, .568], [64, -.131, .676, -.123], [80, -.144, .540, -.075]]],
+  ];
+  for (const [move, sourceEnd, samples] of cases) {
+    const a = clips.get(`StealthKill_${move}`), b = clips.get(`StealthVictim_${move}`);
+    assert.ok(a && b, `${move} requires a distinct pair`);
+    assertClipTiming(a.name, 98 / 24);
+    assertClipTiming(b.name, 98 / 24);
+    const moveDef = PAIRED_MOVES.find((move) => move.clip === a.name);
+    const end = jointPosition(b, moveDef.duration, 'Pelvis');
+    assert.ok(Math.abs(end.x - moveDef.pairedPose.x) < .001 && Math.abs(end.z - moveDef.pairedPose.z) < .001,
+      'the gameplay corpse anchor must be the GLB landing point');
+    for (const [frame, x, depth, height] of samples) {
+      const t = frame / 24;
+      const relative = jointPosition(b, t, 'Pelvis').sub(jointPosition(a, t, 'Pelvis'));
+      assert.ok(relative.distanceTo(new Vector3(-x, height, depth).multiplyScalar(.91)) < .045,
+        `${move} source F${frame}: got ${relative.toArray()}`);
+    }
+    const grip = (frame) => {
+      const t = frame / 24;
+      return Math.max(...['L', 'R'].map((side) => jointPosition(a, t, `Hand${side}`)
+        .distanceTo(jointPosition(b, t, 'Pelvis'))));
+    };
+    assert.ok(grip(46) < .38, `${move} loses the waist in the lift`);
+    if (move === 'GermanHold') {
+      assert.ok(grip(70) < .42 && grip(80) < .42, 'hold must keep the grip after impact');
+      const t = sourceEnd / 24;
+      assert.ok(jointPosition(a, t, 'Pelvis').y > jointPosition(a, t, 'Head').y + .22, 'bridge silhouette');
+    } else {
+      assert.ok(grip(60) > .65, 'release must open before impact');
+    }
+  }
+});
+
+test('survivor fits the 64-clip and 19-joint budget', () => {
+  assert.ok(asset.length <= 1_620_000, `survivor.glb: ${asset.length} bytes`);
+  assert.equal(gltf.animations.length, 58 + 2 * PAIRED_MOVES.length);
+  assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
-    [...Object.keys(STEALTH), GERMAN[0], 'StealthKill_Headlock'].sort());
+    [...Object.keys(STEALTH), GERMAN[0], ...PAIRED_MOVES.map((move) => move.clip)].sort());
   const sockets = ['MeleeGrip', 'GunGrip'].map((name) => byName.get(name));
   for (const [name, duration] of [...Object.entries(STEALTH).map(([name, [duration]]) => [name, duration]),
-    ...GERMAN.map((name) => [name, GERMAN_FRAMES / 24])]) {
+    ...GERMAN.map((name) => [name, GERMAN_FRAMES / 24]),
+    ...PAIRED_MOVES.flatMap((move) => [[move.clip, move.duration], [move.victimClip, move.duration]])]) {
     assertClipTiming(name, duration);
     assert.ok(clips.get(name).channels.every(({ target }) => !sockets.includes(target.node)), name);
   }

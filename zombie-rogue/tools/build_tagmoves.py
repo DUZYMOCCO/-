@@ -27,7 +27,7 @@ REPO = HERE.parents[1]
 OUTPUT = HERE.parent / 'assets' / 'models' / 'survivor.glb'
 
 
-def append_clips(baseline, donor, output, names):
+def append_clips(baseline, donor, output, names, *, animated_grip=False):
     """Copy only `names` animations (plus their accessors) from donor onto baseline."""
     gltf, binary = sb.read_glb(baseline)
     donor_gltf, donor_binary = sb.read_glb(donor)
@@ -66,7 +66,7 @@ def append_clips(baseline, donor, output, names):
             joint = donor_gltf['nodes'][target['node']]['name']
             if not (target['path'] == 'translation' and joint in ('Root', 'Pelvis')
                     or target['path'] == 'rotation' and joint in sb.JOINTS
-                    and joint not in ('MeleeGrip', 'GunGrip')):
+                    and joint != 'GunGrip' and (animated_grip or joint != 'MeleeGrip')):
                 continue
             sampler = clip['samplers'][channel['sampler']].copy()
             channel['sampler'] = len(samplers)
@@ -80,7 +80,7 @@ def append_clips(baseline, donor, output, names):
     sb.write_glb(output, gltf, binary)
 
 
-def main(source, output):
+def make_donor_rig(source):
     bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False)
     material, surface = sb.texture_and_face()
     for obj in list(bpy.context.scene.objects):
@@ -107,6 +107,11 @@ def main(source, output):
     scene.render.fps = sb.FPS
     scene.frame_start, scene.frame_end = 1, 57
     armature.animation_data_create()
+    return armature, survivor
+
+
+def main(source, output):
+    armature, survivor = make_donor_rig(source)
     sb.bake_original_clips(armature, survivor)
     add_tagmoves(REPO, armature, survivor, sb.HEADS, sb.solve_limb, sb.save_action)
     names = tuple(name for move in TAGMOVES for name in move['names'])

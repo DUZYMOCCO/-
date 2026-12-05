@@ -4,7 +4,7 @@
 // - ぶつかり・みちさがし（ナビ）・あかり・ドア・みはりだいは セグメントが かわる たびに つくりなおす
 import { makeMats, boxMeshes, groundMesh, farBoxes, farMeshes, disposeWorld } from '../world.js?v=46';
 import { mapBuilder, playerColliders, zombieColliders, shotColliders } from '../map.js?v=46';
-import { makeBoxIndex, ROBOT, ARMY } from '../rules.js?v=46';
+import { makeBoxIndex, ROBOT, ARMY } from '../rules.js?v=86';
 import { makeNavAt } from '../nav.js?v=46';
 import { SEG, placeSeg, joinSegs, segRegion, segOffset, segOfRoom, segStarts, segNear, segPassed, inBounds, segShouldLoad, segSeals } from './seg.js?v=46';
 import { gkLoadSeg, gkRoomAt } from './core.js?v=46';

@@ -12,7 +12,7 @@ import {gainXp, growthBonuses, weaponMasteryKey} from './growth.mjs?v=13';
 import {activeRangedDef, currentTier} from './arsenal.mjs?v=24';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=64';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
-import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=58';
+import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=86';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
 import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=59';
 
@@ -362,7 +362,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         // 生存時のノックバック上限：通常近接・銃は 2.0m/s、爆風は 3.4m/s。
         // バット9 / ハンマー15 等の過剰値でも目の前から吹っ飛んで消えない。
         const isBlast = Boolean(opt.blast || opt.cause === 'blast');
-        const maxAliveKnock = isBlast ? MAX_ALIVE_KNOCK.blast : MAX_ALIVE_KNOCK.normal;
+        const maxAliveKnock = opt.precisionImpact ? 4.6 : isBlast ? MAX_ALIVE_KNOCK.blast : MAX_ALIVE_KNOCK.normal;
         const kSpeed = Math.hypot(z.kvx || 0, z.kvz || 0);
         if (kSpeed > maxAliveKnock) {
           const s = maxAliveKnock / kSpeed;
@@ -379,13 +379,13 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         const { kind } = applyHitReaction(z, {
           dmg: scaledDmg, maxHp: z.maxHp || 100, head: Boolean(head), knock: opt.knock || 0,
           finisher: Boolean(opt.finisher), blast: isBlast,
-          heavy: Boolean(opt.heavy),
+          heavy: Boolean(opt.heavy), precisionStyle: opt.precisionStyle || null,
         });
         if (z.painState) {
           // ダウンした瞬間に残った勢いを落とし、その場で崩れる
           z.kvx = (z.kvx || 0) * 0.4;
           z.kvz = (z.kvz || 0) * 0.4;
-        } else if (kind === 'heavy') {
+        } else if (kind === 'heavy' && !opt.precisionStyle) {
           // のけぞり中は踏ん張って止まる（滑り続けない）
           z.kvx = (z.kvx || 0) * 0.7;
           z.kvz = (z.kvz || 0) * 0.7;
@@ -415,7 +415,14 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       }
       if (killed && z) {
         // 16種類の多彩な倒れ方＆疑似ラグドール物理を起動
-        if (z.model && origUpdateFly) {
+        if (opt.pairedFinish) {
+          // The paired clip owns the body until the finisher hands it off.
+          z.deathAnim = null;
+          z.fly = null;
+          z.shattered = false;
+          z.deadT = -opt.pairedFinish;
+          z.kvx = z.kvz = z.vy = 0;
+        } else if (z.model && origUpdateFly) {
           const cause = opt.cause || (opt.melee ? 'melee' : opt.blast ? 'blast' : opt.fire ? 'fire' : 'gun');
           z.shattered = false;
           z.model.root.visible = true;

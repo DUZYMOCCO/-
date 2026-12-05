@@ -3,8 +3,22 @@
 //
 // クリップ（survivor.glb / 女山賊の手続きポーズ共通の名前）:
 //   HurtLight 0.35s / HurtHeavy 0.55s / Knockdown 0.75s / PainHold 1.2s(loop) / Getup 0.75s
+//   近接精密3段（非ダウン専用）: HurtHoriz 0.42s / HurtDiag 0.48s / HurtCrush 0.62s
 
-export const HURT_CLIP = Object.freeze({ light: 'HurtLight', heavy: 'HurtHeavy' });
+export const HURT_CLIP = Object.freeze({
+  light: 'HurtLight',
+  heavy: 'HurtHeavy',
+  h: 'HurtHoriz',
+  diag: 'HurtDiag',
+  v: 'HurtCrush',
+});
+export const HURT_DURATION = Object.freeze({
+  HurtLight: 0.35,
+  HurtHeavy: 0.55,
+  HurtHoriz: 0.42,
+  HurtDiag: 0.48,
+  HurtCrush: 0.62,
+});
 export const PAIN_PHASES = Object.freeze([
   Object.freeze({ phase: 'knockdown', clip: 'Knockdown', duration: 0.65 }),
   Object.freeze({ phase: 'pain', clip: 'PainHold', duration: 0.9 }),
@@ -49,9 +63,12 @@ const num = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
  * 1発のヒットの重さを見る。返り値は 'light' | 'heavy' | 'knockdown'。
  * ダウンは「強い一撃」だけに限定する：軽い攻撃や普通の打撃はのけぞり（heavy）で済ませ、
  * フィニッシャー・爆風・強いノックバック＋相応のダメージが揃ったときだけズシンと倒す。
- * @param {{dmg?:number,maxHp?:number,head?:boolean,heavy?:boolean,knock?:number,finisher?:boolean,blast?:boolean}} hit
+ * @param {{dmg?:number,maxHp?:number,head?:boolean,heavy?:boolean,knock?:number,finisher?:boolean,blast?:boolean,precisionStyle?:string|null}} hit
  */
-export function classifyHit({ dmg = 0, maxHp = 100, head = false, heavy = false, knock = 0, finisher = false, blast = false } = {}) {
+export function classifyHit({ dmg = 0, maxHp = 100, head = false, heavy = false, knock = 0, finisher = false, blast = false, precisionStyle = null } = {}) {
+  if (precisionStyle === 'h' || precisionStyle === 'diag' || precisionStyle === 'v') {
+    return precisionStyle === 'v' ? 'heavy' : 'light';
+  }
   const damage = Math.max(0, num(dmg));
   const hp = Math.max(1, num(maxHp, 100));
   const knocked = Math.max(0, num(knock));
@@ -141,12 +158,31 @@ export function advancePainState(state, dt) {
 }
 
 /**
+ * 近接精密3段（h/diag/v）の非ダウン専用リアクションを直接適用する。
+ */
+export function applyPrecisionHitReaction(entity, style = 'h') {
+  if (!entity) return { kind: 'light', extended: 0 };
+  if (entity.painState && entity.painState.phase !== 'done') {
+    const extended = style === 'v' ? extendPain(entity.painState, PAIN_EXTEND_STEP) : 0;
+    return { kind: style === 'v' ? 'heavy' : 'light', extended };
+  }
+  const clip = HURT_CLIP[style] || HURT_CLIP.h;
+  entity.hurtKind = clip;
+  entity.hurtT = HURT_DURATION[clip] || 0.42;
+  return { kind: style === 'v' ? 'heavy' : 'light', clip, extended: 0 };
+}
+
+/**
  * 敵への被弾リアクションを適用する。
+ * - 近接精密3段（precisionStyle: 'h' | 'diag' | 'v'）はダウンさせず専用クリップを再生する。
  * - すでにダウン中なら巻き戻さず、pain 中のダウン級ヒットのみ extendPain(+0.25s) する。
  * - 起き上がり後 1.2s 以内のダウン級ヒットは 'heavy' へ格下げする。
  */
 export function applyHitReaction(entity, hit = {}) {
   if (!entity) return { kind: 'light', extended: 0 };
+  if (hit.precisionStyle === 'h' || hit.precisionStyle === 'diag' || hit.precisionStyle === 'v') {
+    return applyPrecisionHitReaction(entity, hit.precisionStyle);
+  }
   let kind = classifyHit(hit);
   if (entity.painState && entity.painState.phase !== 'done') {
     const extended = kind === 'knockdown' ? extendPain(entity.painState, PAIN_EXTEND_STEP) : 0;
@@ -160,7 +196,7 @@ export function applyHitReaction(entity, hit = {}) {
     entity.hurtT = 0;
   } else {
     entity.hurtKind = kind === 'heavy' ? HURT_CLIP.heavy : HURT_CLIP.light;
-    entity.hurtT = kind === 'heavy' ? 0.55 : 0.35;
+    entity.hurtT = kind === 'heavy' ? HURT_DURATION.HurtHeavy : HURT_DURATION.HurtLight;
   }
   return { kind, extended: 0 };
 }
@@ -187,8 +223,8 @@ export function reactionClip(entity, dt = 0) {
   const hurtT = num(entity.hurtT);
   if (hurtT > 0) {
     entity.hurtT = Math.max(0, hurtT - step);
-    const clip = entity.hurtKind === 'HurtHeavy' ? HURT_CLIP.heavy : HURT_CLIP.light;
-    const full = clip === 'HurtHeavy' ? 0.55 : 0.35;
+    const clip = HURT_DURATION[entity.hurtKind] ? entity.hurtKind : HURT_CLIP.light;
+    const full = HURT_DURATION[clip] || 0.35;
     return { clip, progress: Math.min(1, 1 - entity.hurtT / full) };
   }
   return null;

@@ -1,6 +1,6 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=75';
-import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=58';
-import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=37';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=86';
+import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
+import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
 import { indoorFactor } from './interior_light.mjs?v=1';
 import { pickHumanWeapon } from './humans.mjs?v=57';
@@ -321,7 +321,9 @@ export function installActors(THREE, game, fallback, options = {}) {
       : 0;
     stopVisPitch = stopPitch;
     stopVisMove = stopAllowed ? game.moveAmt : null;
-    player.update(dt, { clip, progress, speed: moveSpeed, pitch, moving, stopPitch });
+    // Both performers must use the exact authored pose from the first key,
+    // rather than blending from two unrelated previous animations.
+    player.update(finishing && finish.pairedPose ? 0 : dt, { clip, progress, speed: moveSpeed, pitch, moving, stopPitch });
 
     // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる。
     // ただし hideWeapon 指定の技（ジャーマンスープレックス等）は素手で組み付くため武器を隠す。
@@ -334,7 +336,7 @@ export function installActors(THREE, game, fallback, options = {}) {
     }
     game.mHold.visible = false;
     for (const oldTrail of oldTrails) oldTrail.visible = false;
-    trail.update(dt, melee.meshes[held], clip.startsWith('Melee_') ? combo : null);
+    trail.update(dt, melee.meshes[held], clip.startsWith('Melee_') && !(game.mW?.precision && game.mSt.hit && game.mLastHits) ? {...combo, trailFrom: game.mW?.precision ? .08 : undefined} : null);
     gunRig.visible = Boolean(armed && !combo?.swinging && !finishing);
     setPlayerRanged(gunRig.visible ? rangedId : null, clip);
   }
@@ -432,6 +434,24 @@ export function installActors(THREE, game, fallback, options = {}) {
       // 遠距離LOD（遠景スキン・20m以遠）では持ち物の近接武器を描かない。
       if (record.weaponMesh) record.weaponMesh.visible = !useFarSkin && distance <= 20;
       // ── ステルスフィニッシュの受け手同期（ペアクリップ技）─────────────
+      const exactPair = finish?.pairedPose && finish.target === enemy ? finish : null;
+      if (!record.femaleBandit && (exactPair || (!enemy.alive && record.pairedCorpse))) {
+        const pose = exactPair ? {
+          x: game.p.root.position.x, y: playerVisY ?? game.p.root.position.y,
+          z: game.p.root.position.z, yaw: game.p.root.rotation.y,
+          clip: exactPair.victimClip, progress: exactPair.progress,
+        } : record.pairedCorpse;
+        old.root.position.set(pose.x, pose.y, pose.z);
+        old.root.rotation.y = pose.yaw;
+        old.root.scale.copy(game.p.root.scale);
+        old.inner.position.set(0, 0, 0);
+        old.inner.rotation.set(0, 0, 0);
+        actor.root.position.set(0, 0, 0);
+        if (record.weaponMesh) record.weaponMesh.visible = false;
+        actor.update(0, { clip: pose.clip, progress: pose.progress, moving: false, speed: 1 });
+        if (exactPair?.done && !enemy.alive) record.pairedCorpse = pose;
+        continue;
+      }
       // 投げ手と同じ progress で受け手側クリップをスクラブし、二人の組み手を完全に同期させる。
       const isFinishVictim = Boolean(finish?.active && finish.victimClip && enemy === finish.target);
       if (isFinishVictim) {
@@ -447,7 +467,7 @@ export function installActors(THREE, game, fallback, options = {}) {
         if (!record.femaleBandit) {
           actor.update(dt, { clip: finish.victimClip, progress: finish.progress, moving: false, speed: 1 });
         } else {
-          // 別リグの女性盗賊は StealthVictim_German を持たないため安全フォールバック
+          // 別リグの女性盗賊はペアクリップを持たないため安全フォールバック
           const p = finish.progress || 0;
           const arc = p < 0.625 ? Math.sin((p / 0.625) * Math.PI) * 1.15 : 0;
           const back = Math.min(1, p / 0.72) * (finish.backOffset || 1.03);
@@ -457,7 +477,7 @@ export function installActors(THREE, game, fallback, options = {}) {
           }
           actor.update(dt, { clip: p < 0.625 ? 'HurtHeavy' : 'Knockdown', progress: p, moving: false, speed: 1 });
         }
-        // ジャーマン終了直後に Knockdown(1.0) の倒れきり姿勢へそのまま移行し、再立ち上がり・二度倒れを防ぐ
+        // 通常のペア技は Knockdown(1.0) の倒れきり姿勢へ移行する。
         record.deathT = DEATH_KNOCKDOWN_SEC;
         record.deathGirlT = 0.75;
         continue;
@@ -517,9 +537,14 @@ export function installActors(THREE, game, fallback, options = {}) {
         // ダウン中はその場に留めて攻撃させない（座標ワープはさせない）。
         enemy.state = 'idle';
       }
+      // 女山賊（手続きポーズ）は近接精密3段の新規クリップ名を持たないため既存の軽／重ひるみへ安全マップする
+      const reactClip = record.femaleBandit && react
+        && (react.clip === 'HurtHoriz' || react.clip === 'HurtDiag' || react.clip === 'HurtCrush')
+        ? (react.clip === 'HurtCrush' ? 'HurtHeavy' : 'HurtLight')
+        : react?.clip;
       const walking = enemy.state === 'walk' && (record.smoothSpeed > 0.14 || dt <= 0.001);
       const running = walking && (enemy.kind === 'runner' || record.smoothSpeed > 3.4);
-      const clip = react ? react.clip : record.femaleBandit
+      const clip = reactClip ? reactClip : record.femaleBandit
         ? (enemy.state === 'attack' ? 'Attack' : walking ? (running ? 'Run' : 'Walk') : 'Idle')
         : enemy.kind === 'crawler' ? 'Prone'
           : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
@@ -537,6 +562,10 @@ export function installActors(THREE, game, fallback, options = {}) {
   return {
     ready,
     get player() { return player; },
+    supportsPairedFinish(enemy) {
+      const record = enemies.get(enemy);
+      return Boolean(player && record && !record.femaleBandit && canSkin(enemy, 0, false));
+    },
     createResident(look) { return library?.create({ role: 'resident', look }); },
     updatePlayer,
     setPlayerRanged,

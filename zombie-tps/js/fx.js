@@ -1,10 +1,11 @@
 // こうか: マズルフラッシュ・トレーサー・やっきょう・つぶ（みどりの しぶき／けむり）・しみ（みどり）・だんこん
 import * as THREE from '../vendor/three.module.min.js';
 import { makeMagMesh } from './models.js?v=46';
-import { Pool } from './rules.js?v=46';
+import { Pool } from './rules.js?v=86';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
-const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), NEG_Z = new THREE.Vector3(0, 0, -1);
 
 export class FX {
   constructor(scene, tex, { groundAt }) {
@@ -25,6 +26,18 @@ export class FX {
     const trGeo = new THREE.BoxGeometry(0.035, 0.035, 1); trGeo.translate(0, 0, -0.5);
     this.tracers = [];
     for (let i = 0; i < 20; i++) { const m = new THREE.Mesh(trGeo, trMat); m.visible = false; m.frustumCulled = false; scene.add(m); this.tracers.push({ m, life: 0 }); }
+    // 近接ヒットの方向性スラッシュ／衝撃ストリーク（プール再利用）
+    const slashGeo = new THREE.BoxGeometry(0.042, 0.042, 1);
+    slashGeo.translate(0, 0, -0.5);
+    this.slashArcs = [];
+    for (let i = 0; i < 12; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const m = new THREE.Mesh(slashGeo, mat);
+      m.visible = false; m.frustumCulled = false; m.renderOrder = 6;
+      scene.add(m);
+      this.slashArcs.push({ m, v: new THREE.Vector3(), life: 0, max: 0.14, len: 0.65, width: 1.0 });
+    }
+    this.slashIndex = 0;
     // マズルフラッシュ
     const fMat = new THREE.MeshBasicMaterial({ map: tex.flash, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.flash = new THREE.Group();
@@ -129,6 +142,101 @@ export class FX {
     p.m.position.copy(pos); p.m.material.color.setHex(head ? 0xffeb9c : 0xd7ffb6);
     p.size = head ? 0.52 : 0.36; p.max = head ? 0.16 : 0.13; p.life = p.max;
     p.m.scale.set(p.size, p.size, 1); p.m.material.opacity = 0.75; p.m.visible = true;
+  }
+  // 近接ヒットの方向性エフェクト（水平・斜め45°・真上縦振りの打撃ベクトルに同期）
+  meleeHitFx(pos, dir, style = 'h', weaponId = 'bat', rightDir = null) {
+    const isKatana = weaponId === 'katana';
+    const isVert = style === 'v';
+    const isDiag = style === 'diag';
+    const coreHex = isKatana ? 0xdcf6ff : isVert ? 0xffd27a : 0xffe9a0;
+    const sparkHex = isKatana ? 0xaee6ff : 0xffbe55;
+    const sparkHex2 = 0xffffff;
+
+    // 1) 打撃進行ベクトル（右→左の水平 / 右上→左下の斜め / 真下への縦叩きつけ）
+    _v1.copy(dir || NEG_Z).setY(0);
+    if (_v1.lengthSq() < 1e-4) _v1.copy(NEG_Z);
+    else _v1.normalize();
+    if (rightDir && rightDir.lengthSq() > 1e-4) {
+      _v2.copy(rightDir).setY(0).normalize();
+    } else {
+      _v2.crossVectors(_v1, UP).normalize();
+    }
+    if (isVert) {
+      _v3.set(_v1.x * 0.45, -0.89, _v1.z * 0.45).normalize();
+    } else if (isDiag) {
+      _v3.set(-_v2.x * 0.62 + _v1.x * 0.38, -0.68, -_v2.z * 0.62 + _v1.z * 0.38).normalize();
+    } else {
+      _v3.set(-_v2.x * 0.84 + _v1.x * 0.54, 0.08, -_v2.z * 0.84 + _v1.z * 0.54).normalize();
+    }
+
+    // 2) コンタクトコアフラッシュ（既存 impacts プール再利用）
+    const fl = this.impacts[this.impactIndex++ % this.impacts.length];
+    fl.m.position.copy(pos);
+    fl.m.material.color.setHex(coreHex);
+    fl.size = isVert ? 0.78 : isDiag ? 0.62 : 0.52;
+    fl.max = isVert ? 0.14 : 0.11;
+    fl.life = fl.max;
+    fl.m.scale.set(fl.size, fl.size, 1);
+    fl.m.material.opacity = 0.92;
+    fl.m.visible = true;
+
+    // 3) 方向性スラッシュ／衝撃ストリーク（3本を扇状に射出）
+    const streakCount = isVert ? 4 : 3;
+    for (let i = 0; i < streakCount; i++) {
+      const a = this.slashArcs[this.slashIndex++ % this.slashArcs.length];
+      const fan = (i - (streakCount - 1) * 0.5) * (isVert ? 0.32 : 0.24);
+      const sd = a.v.copy(_v3);
+      if (isVert) {
+        sd.addScaledVector(_v2, fan).addScaledVector(_v1, 0.12);
+      } else {
+        sd.y += fan;
+      }
+      sd.normalize();
+      a.m.position.copy(pos).addScaledVector(sd, -0.18);
+      a.m.quaternion.setFromUnitVectors(NEG_Z, sd);
+      a.m.material.color.setHex(i === 1 ? 0xffffff : coreHex);
+      a.m.material.opacity = 0.95;
+      a.len = (isVert ? 0.92 : isKatana ? 0.88 : 0.72) * (0.85 + (i % 2) * 0.25);
+      a.width = isKatana ? 0.75 : isVert ? 1.35 : 1.05;
+      a.max = isVert ? 0.15 : 0.12;
+      a.life = a.max;
+      a.v.multiplyScalar(isVert ? 6.8 : 7.8);
+      a.m.scale.set(a.width, a.width, a.len);
+      a.m.visible = true;
+    }
+
+    // 4) 打撃方向へ鋭く飛ぶ火花＋緑しぶき
+    this.burst(pos, isVert ? 14 : 10, {
+      color: sparkHex, color2: sparkHex2,
+      speed: isVert ? 6.4 : 5.8, up: isVert ? 0.4 : 0.9,
+      size: isKatana ? 0.045 : 0.058, life: isVert ? 0.22 : 0.18,
+      gravity: 7, dir: _v3, spread: 0.28, drag: 4.5,
+    });
+    this.burst(pos, isVert ? 16 : isDiag ? 13 : 10, {
+      color: 0x45c932, color2: 0xa6f26e,
+      speed: isVert ? 3.5 : 2.9, up: isVert ? 1.8 : 1.6,
+      size: isVert ? 0.11 : 0.095, life: 0.52,
+      gravity: 11, dir: _v3, spread: 0.48,
+    });
+
+    // 5) 縦振り叩きつけ時のみ、足元から衝撃の土煙を少し上げる
+    if (isVert) {
+      const gy = this.groundAt ? this.groundAt(pos.x, pos.z, pos.y + 0.4) : 0;
+      _p.set(pos.x, gy + 0.06, pos.z);
+      this.burst(_p, 10, {
+        color: 0xc2b6a2, color2: 0x8d857a,
+        speed: 2.6, up: 1.0, size: 0.11, life: 0.36,
+        gravity: 6, drag: 3.2, spread: 0.9,
+      });
+    }
+
+    // 6) 爆発光を邪魔しない範囲で一瞬の打撃照り返し
+    if (!(this.lightDecay > 120 && this.light.intensity > 8)) {
+      this.light.position.copy(pos);
+      this.light.distance = 6;
+      this.lightDecay = 120;
+      this.light.intensity = (isVert ? 10 : 6.5) * this.lightBoost;
+    }
   }
   // ポン！と きえる（しんだ ゾンビ）
   poof(pos, scale = 1) {
@@ -328,6 +436,17 @@ export class FX {
       if (tail >= t.len) { t.life = 0; t.m.visible = false; continue; }
       t.m.position.copy(t.from).addScaledVector(t.dir, head);
       t.m.scale.set(1, 1, Math.max(0.05, head - tail));
+    }
+    // 近接スラッシュストリーク
+    for (const a of this.slashArcs) {
+      if (a.life <= 0) continue;
+      a.life -= dt;
+      if (a.life <= 0) { a.m.visible = false; continue; }
+      const k = a.life / a.max;
+      a.m.position.addScaledVector(a.v, dt);
+      a.v.multiplyScalar(Math.exp(-10 * dt));
+      a.m.material.opacity = 0.95 * k * k;
+      a.m.scale.set(a.width * (0.35 + 0.65 * k), a.width * (0.35 + 0.65 * k), a.len * (1 + (1 - k) * 0.45));
     }
     // フラッシュ
     if (this.flashLife > 0) { this.flashLife -= dt; if (this.flashLife <= 0) { this.flash.visible = false; } }

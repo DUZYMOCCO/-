@@ -1,4 +1,11 @@
-# ポストアポカリプスウォーク — 現在地（v2.31.1 / キャッシュ v82）
+# ポストアポカリプスウォーク — 現在地（v2.33.0 / キャッシュ v85）
+
+- **くぎバット／日本刀の精密コンボ（作業ブランチ）**：60Hz・各24区間/25サンプル、発生6/7/8F・判定2F・命中停止8/9/10F・振り抜き4F。停止中も先行入力を保持。3段目は非致死時に転倒させず強ひるみ。日本刀の左手は `MeleeGrip` 柄尻へ毎キー固定。旧素材55本は変更なし。
+
+- **プレイヤー鈍器のモーション更新：** 木の棒・バット・ハンマー各3段。腰が先に回り、胸が追従し、前足が接地した状態で手元が加速→打点を抜けて減速。ダメージ・当たり判定・入力受付・刀・敵攻撃は未変更。`tools/build_weighted_melee.py` で9本を追記し、既存46本は保持。PC実ゲームで全9段の選択を確認済み。iPhoneでは通常カメラの見た目と走りながら振った時の足元を次に確認する。
+
+- **ジャーマン暗殺2種：** `german_v4.glb` の空中リリースを「投げっぱなしジャーマン」、`backdrop_bridge.glb` の着地後のブリッジを「ジャーマンスープレックス・ホールド」として採用。`tools/build_german_variants.py` で両者の同一時刻のワールド座標を読み、共通原点・軸変換・0.91倍の縮尺・上下接地補正だけを骨盤軌道に適用。手は原作の「受け手の腰に対する位置」を移す。既存42クリップはバイト一致のまま、合計46クリップ。
+- **発動と受け渡し：** 0.9m以内、同じ高さに近い地上、同リグの敵をステルス暗殺した時だけ両技が抽選に入る。別リグ・遠距離は既存技のまま。原作と同じ24fpsの進みで64F着地・98F完了。完了後も受け手はペアの最終姿勢を維持し、ラグドールや汎用ダウンへ戻さない。PCブラウザで両技を実ゲーム発動し、初動の位置・前後関係・着地・死体への移行を確認。iPhone実機・公開版は未確認。
 
 - **暗殺ペア技「頭固め投げ」を追加（v2.31.0 / `tools/build_tagmoves.py`, `survivor_tagmoves.py`）：** 引用元 `chokeslam_v2c.glb` から投げ手＋受け手のペアクリップを `survivor.glb` に**追記**方式で焼いた（既存40クリップはバイト一致のまま、42クリップ・1.30MB）。`build_survivor.py` の全再ベイクは既存クリップを丸め直して壊すため、追記専用のビルドを新設。`stealth_finish.mjs` に `headlock` を登録（頭を掴んで痛がらせてから投げ落とす、全近接武器）。
   - 実ゲーム計測：骨盤間 0.44〜0.52m で組み付き、掴んだ手が受け手の頭から 0.16〜0.20m、持ち上げ〜落下まで 1.6m 以内。映像でも「組み付き→反転→制圧」に読めることを確認。
@@ -6,10 +13,7 @@
 - **「腕決め制圧」（armbreaker_v2）は不採用（v2.31.1）：** 実ゲームで再生したところ、組み付き→いったん離れる→受け手が突然倒れる、と因果が読めず、最終フレームで受け手が基準位置から約36m飛ぶ座標破綻も出た。クリップと登録を撤回し、42クリップ構成に戻した。
 
 - **死体が縮んで消える演出を廃止（v2.30.1）：** 原作 `updateZombies` の死後0.55〜0.75秒の縮小を打ち消し、倒れた姿勢のまま消えるようにした（`combat.mjs` のラッパー）。ラグドールの姿勢・消えるタイミングは元のまま。
-- **ジャーマンスープレックスは要修正（未対応）：** 実測で投げ手と受け手の骨盤間が開始時 0.27m（体が重なる）、受け手は投げ手の**前方**で 1.7m まで上がり、完了時に投げ手の前方 1.3m へ移動する。本来は背後から抱えて後方へ投げる動きなので、`tools/survivor_german.py` の軌道（`p.z`/`v.z` の加算と `BACK_OFFSET`）を見直して GLB を焼き直す必要がある。演出ロジック（`stealth_finish.mjs` の座標同期）ではなくアセット側の問題。
-  - 原因の切り分け：引用元 `german_v4.glb` の2体は前後に1.4m離れており、各クリップは片方だけを動かす。`survivor_german.py` が `origin.z=0` で前後差を捨てているのが重なりの原因。加えて投げ終わりに投げ手が前屈みのまま終わるため、受け手が前方へ落ちて見える。
-  - **焼き直しを試したが未採用：** `build_survivor.py` の全再ベイクは既存38クリップのバイト一致テスト（`survivor_gltf.test.mjs`）を壊す（24クリップが変化）。新規クリップは「公開GLBへ追記する」方式（`append_rifle_clips` と同様）でないと統合できない。`survivor.glb` は公開版 `e2661b8f` に復元済み。
-  - **追加候補の引用元（`muscle-detective/assets/glbs/`）：** 締め付け/ロック系は `chokeslam_v2c`（受け手の頭へ投げ手の手が 0.16〜0.17m まで届く）と `schmidt_v8`（同 0.16m）＝頭を押さえられて痛がる構図として使える。投げ捨て系は `german_v4`・`backdrop_bridge`・`powerbomb_v2b`。腕決めは `armbreaker_v2`。いずれも2体分のクリップを持ち、同じ再ターゲティング手順で追加できる。
+- **追加の暗殺ペア技の素材候補（`muscle-detective/assets/glbs/`）：** 締め付け系 `schmidt_v8`、投げ捨て系 `powerbomb_v2b`。旧ジャーマンの課題と全再ベイク不採用の経緯は `WORK_REPORT.md` に記録。今後も既存GLBへの追記を使う。
 
 - **コンボ（キル連続）システムを撤去（v2.30.0）：** 画面中央バナーと上部ストリップの「Nx」、リザルトの最大コンボ、キル連続による移動速度バフ（5体で+12%／10体で+20%）、`combos.mjs` と専用テストを削除。連続暗殺・車両無双・罠の達人・大爆破といった言葉のバナーも同じ仕組みだったため一緒に消えた。撃破数・制圧数・成長・近接コンボ（`melee_combos.mjs`）は維持。
 
@@ -50,8 +54,7 @@
   - 両方とも `map.roadsideLandmarks` に分離（既存 `ruins` 4棟・既存プロップ RNG・既存テスト完全不変）、コライダー最小＋意匠の描画専用局所バッチ分離により **640m / 1,200m / 2,000m すべて総箱数 1,360（上限 1,400 に対して余裕 40 箱）** を達成。
   - 両棟に `porchLight` を設定し `findCampLight` を再利用することで追加光源ゼロのまま夜間ライト OFF でも入口が暖かく視認可能。屋内限定物資（各1箇所・150秒クールダウン・壁越し回収不可）対応、`scenery.mjs` で低い平屋への旧ビル垂れツタも除外。
   - 今後のランドマーク制作とAI省消費運用の標準書：[LANDMARK_AND_AGENT_GUIDE.md](./LANDMARK_AND_AGENT_GUIDE.md)
-- **ジャーマンスープレックス（ペアクリップ同期暗殺 / Round 30）**：`survivor.glb` に `StealthKill_German`（投げ手）と `StealthVictim_German`（受け手）を追加（計36クリップ・19ジョイント・1.22MB）。`tools/build_survivor.py` から `tools/survivor_german.py` が `muscle-detective/assets/glbs/german_v4.glb` を読み取り専用で取り込み、両者を同一タイムラインで焼く（確認シート `docs/previews/sol30/german_suplex_sheet.png`）。
-  - 両クリップ共通 `duration = 40 / 24` 秒、`hitAt = 0.625`、`backOffset = 1.03` m。`stealth_finish.mjs` に `german`（全4近接武器で抽選・`hideWeapon: true`）を登録し、`actor_scene.mjs` / `index.js` でプレイヤーと敵を同一原点・向き・`progress` で同期再生（女山賊など別リグ敵には安全フォールバック）。インパクト時に重めのヒットストップ/揺れ/打撃音を発火し、終了時に敵座標と `deathAnim`（`zrRagdoll`）を後方 `1.03m` の着地点へ固定。
+- **旧ジャーマン（Round 30）**：`StealthKill_German` / `StealthVictim_German` は既存データの再現用にGLBに残すが、ランタイムの抽選には使わない。現行のペアは冒頭の v2.32.0 を参照。
 - **近接ステルスキル専用モーション6種（`build_survivor.py`, `survivor.glb`, `stealth_finish.mjs`, `actor_scene.mjs`, `index.js`）**：
   - Sol 6.2（`openai-codex`）により `StealthKill_Backstab / Throat / Choke / Sweep / Skull / Iai` の 6 クリップを追加（合計 34 クリップ・1.18MB、`docs/previews/sol29/stealth_kill_sheet.png` 目視検品済み）。装備武器に応じて連続被りなしで抽選し、ヒット瞬間にダメージ・ヒットストップ・技名バナーを同期発火。
 - **序盤投擲暗殺武器3種＆目標点ベース巡回（`throwing_knife.mjs`, `stealth.mjs`, `craft_icons.mjs`, `field.mjs`, `index.js`）**：
@@ -155,7 +158,7 @@
 - 広大フィールドの比較ショットは `docs/previews/sol10/`、計測と再現手順は [第10弾の報告](./SOL_TASKS_10_REPORT.md) を参照。
 - 比較ショットと横持ちタッチ・オフライン確認は [第9弾の報告](./SOL_TASKS_9_REPORT.md) の再現手順を参照。
 - `survivor.glb` の `MeleeGrip`、`GunGrip`、モーション名、UVアトラスの区分はランタイムとの契約。Blenderの再出力後は資産テストとブラウザ画面を両方確認する。
-- ジャーマンの資産単体確認：`node --test zombie-rogue/tests/survivor_gltf.test.mjs`。Blender 4.5 で `tools/preview_german.py` をバックグラウンド実行し、`docs/previews/sol30/german_suplex_sheet.png` の正横・斜め45度を確認する。
+- ジャーマンの資産単体確認：`node --test zombie-rogue/tests/survivor_gltf.test.mjs zombie-rogue/tests/stealth_finish.test.mjs`。実ゲームでは同リグの敵の背後へ0.9m以内まで接近し、ステルス暗殺で両技の空中リリース／着地後クラッチと死体の姿勢を確認する。
 - 優先度高。iPhone 17のSafari／ホーム画面に追加したPWAで、探索・交戦・繰り返し起動を計測する。PCでの横持ちタッチ検証と実機のフレーム時間・発熱は評価を分ける。
 
 ## しょぼいクオリティになった原因（再発防止メモ）

@@ -1,8 +1,8 @@
 import original from '../../zombie-tps/js/index.js?v=46';
-import {Game} from '../../zombie-tps/js/game.js?v=46';
+import {Game} from '../../zombie-tps/js/game.js?v=85';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
-import {normalizeSave,castShot,meleeDur} from '../../zombie-tps/js/rules.js?v=46';
-import {Sfx} from '../../zombie-tps/js/sfx.js?v=46';
+import {normalizeSave,castShot,meleeDur} from '../../zombie-tps/js/rules.js?v=86';
+import {Sfx} from '../../zombie-tps/js/sfx.js?v=86';
 import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
@@ -10,7 +10,7 @@ import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=69';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance} from './field.mjs?v=78';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=79';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=86';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -29,7 +29,7 @@ import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=64';
-import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=67';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=83';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -38,7 +38,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
-import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=77';
+import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=86';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps} from './road_props.mjs?v=68';
@@ -532,14 +532,18 @@ function createApp(){return Object.assign(Object.create(original),{
   if(this.stealthFinish?.active)return;
   const target=findStealthTarget(this.game.zombies,{x:this.game.pos.x,z:this.game.pos.z,sneaking:this.field.sneaking});
   if(!target)return;
-  const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick');
+  const g=this.game;
+  // These clips start at arm's length, not at the normal stealth-kill range.
+  const canPair=g.onGround!==false&&Math.hypot(g.pos.x-target.x,g.pos.z-target.z)<=0.9
+   &&Math.abs((g.pos.y||0)-(target.y||0))<0.18&&this.actors?.supportsPairedFinish(target);
+  const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick',Math.random,Boolean(canPair));
   if(!fin)return;
   // モーション中は対象をその場に留める（ヒット確定までは生きている）
   target.stagger=Math.max(target.stagger||0,fin.duration+0.2);
   target.smokeT=Math.max(target.smokeT||0,fin.duration+0.2);
   // プレイヤーを対象の方向へ向ける（前方向 = (-sin(yaw), -cos(yaw))）
-  const g=this.game;
   g.yaw=Math.atan2(-(target.x-g.pos.x),-(target.z-g.pos.z));
+  if(fin.pairedPose)g.yawT=g.yaw;
   this.sfx.swish?.('katana');
   this.field.message=`暗殺：${fin.name}`;
   this.refresh();
@@ -554,7 +558,9 @@ function createApp(){return Object.assign(Object.create(original),{
    if(g._baseMeleeDmg[mDef.engineId]==null)g._baseMeleeDmg[mDef.engineId]=g.mW.dmg;
    const baseDmg=g._baseMeleeDmg[mDef.engineId];
    const mul=mDef.dmgScale*weaponUpgradeMul(a,mDef.id);
-   g.mW={...g.mW,dmg:Math.max(10,Math.round(baseDmg*mul)),bleed:mDef.id==='stick'?null:g.mW.bleed};
+   const precision=mDef.id==='bat'||mDef.id==='katana';
+      g.mW={...g.mW,dmg:Math.max(6,Math.round(baseDmg*mul)),bleed:mDef.id==='stick'?null:g.mW.bleed,
+       precision,...(precision?{combo:3,comboWin:.36}:null)};
   }
   const armed=hasGun(a);
   this.save.autoFire=armed; g.settings.autoFire=armed;
@@ -1007,11 +1013,12 @@ function createApp(){return Object.assign(Object.create(original),{
   // ── 暗殺モーション（ステルスフィニッシュ）の進行 ────────────
   // 発動から hitAt までは敵を生かしたまま専用クリップを演じ、ヒット瞬間にだけ致命ダメージを確定させる。
   const fin=stepStealthFinish(this.stealthFinish,dt);
-  if(fin.strikeNow&&fin.target){
+  if(fin.strikeNow&&fin.target?.alive){
    const tgt=fin.target;
-   const isGerman=fin.id==='german';
+   const isGerman=Boolean(fin.pairedPose);
    const dir={x:tgt.x-g.pos.x,y:0,z:tgt.z-g.pos.z};
-   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:isGerman?0:0.4,quiet:true});
+   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:isGerman?0:0.4,quiet:true,
+    pairedFinish:isGerman?this.stealthFinish.active.duration*(1-fin.progress):0});
    g.hitstop=Math.max(g.hitstop||0,isGerman?0.09:0.06);
    g.shake=Math.max(g.shake||0,isGerman?0.24:0.14);
    this.sfx.smack?.(isGerman?'hammer':(f.arsenal.melee||'bat'),isGerman?1.0:0.9);
@@ -1022,8 +1029,12 @@ function createApp(){return Object.assign(Object.create(original),{
    f.stock.parts=(f.stock.parts||0)+1;
    f.message=`暗殺：${fin.name}！`;
   }
-  // ペアクリップ技は投げ終わりに敵の実座標を投げ手の後方へ着地させる
-  if(fin.done&&fin.target&&fin.backOffset>0){
+  // ジャーマンは着地点までペアに任せ、死体を汎用の倒れモーションに戻さない。
+  if(fin.done&&fin.pairedPose&&fin.target&&!fin.target.alive){
+   const tgt=fin.target,{x,z}=fin.pairedPose,s=Math.sin(g.yaw),c=Math.cos(g.yaw);
+   tgt.x=g.pos.x+x*c+z*s;tgt.z=g.pos.z-x*s+z*c;tgt.y=g.pos.y||0;tgt.yaw=g.yaw;
+   tgt.vx=tgt.vz=tgt.vy=tgt.kvx=tgt.kvz=0;tgt.deadT=0;
+  }else if(fin.done&&fin.target&&fin.backOffset>0){
    const tgt=fin.target;
    tgt.x=g.pos.x+Math.sin(g.yaw)*fin.backOffset;
    tgt.z=g.pos.z+Math.cos(g.yaw)*fin.backOffset;
@@ -1043,8 +1054,6 @@ function createApp(){return Object.assign(Object.create(original),{
   }
 
   if(g.state==='play'){
-   // 暗殺中は移動・射撃・追撃入力を殺して専用モーションに集中させる（約0.9秒で終わる）
-   if(fin.active){inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;}
    if(mounted){
     inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
    }else{
@@ -1059,11 +1068,19 @@ function createApp(){return Object.assign(Object.create(original),{
     // 料理・防具・成長をすべて掛けた最終値にも安全上限（当たり判定・物理の破綻防止）
     const moveMul=Math.min(1.85,aTot.speedMul*(f.mealSpeedMul||1)*(f.hungerSpeedMul||1)*baseMul*speedGrowthMul);
     inp.mx*=moveMul;inp.my*=moveMul;
-    if(f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
+    if(!fin.done&&f.sneaking&&(rawInp.melee||(!hasGun(f.arsenal)&&rawInp.fire))&&f.stealthTarget){inp.melee=false;this.doStealthKill();}
     this._prevMeleeN=g.mN||0;
    }
   }
 
+  const runningFinish=this.stealthFinish.active;
+  if(runningFinish||fin.done&&fin.pairedPose){
+   inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
+   if(runningFinish?.pairedPose||fin.pairedPose){
+    inp.lx=0;inp.ly=0;inp.aim=false;
+    inp.events=inp.events.filter(ev=>ev!=='jump');
+   }
+  }
   const rangedId=g.state==='play'&&!mounted?activeRangedDef(f.arsenal)?.id:null;
   // Position the stock FX anchor before Game.update can emit a flash or tracer.
   this.actors.setPlayerRanged(fin.active||g.mSt?.active?null:rangedId);
@@ -1147,8 +1164,8 @@ function createApp(){return Object.assign(Object.create(original),{
     const mc=stepMeleeCombo(f.meleeCombo,dt);
     if(this.actors.player){
      const combo=g.mSt.active?{
-      swinging:true,weaponId:f.meleeCombo.weaponId,step:f.meleeCombo.step,
-      progress:meleeVisualProgress(g.mSt.t/meleeDur(g.mW,g.mSt.step),g.mW.hitAt),
+      swinging:true,weaponId:g.mW.precision?f.arsenal.melee:f.meleeCombo.weaponId,step:g.mW.precision?g.mSt.step:f.meleeCombo.step,
+      progress:g.mW.precision?g.mSt.t/meleeDur(g.mW,g.mSt.step):meleeVisualProgress(g.mSt.t/meleeDur(g.mW,g.mSt.step),g.mW.hitAt),
      }:null;
      this.actors.updatePlayer(dt,{stance:st,armed,rangedId,meleeId:f.arsenal.melee,combo,finish:fin});
      if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
@@ -1387,10 +1404,17 @@ function createApp(){return Object.assign(Object.create(original),{
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
   if(g.state==='title')this.actors.updatePlayer(dt);
-  this.actors.updateEnemies(dt,{finish:fin});
+  this.actors.updateEnemies(g.precisionFrozen?0:dt,{finish:fin});
+  const kick=g.precisionKick;
+  if(kick){
+   const k=Math.exp(-kick.age*38);
+   g.camera.position.x+=kick.x*k;g.camera.position.y+=kick.y*k;g.camera.position.z+=kick.z*k;
+   kick.age+=dt;if(kick.age>.14)g.precisionKick=null;
+  }
   const campPos=dn.night>0?findCampLight(f,g.pos):null;
   this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
   this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn);g.render();
+  if(kick){const k=Math.exp(-(kick.age-dt)*38);g.camera.position.x-=kick.x*k;g.camera.position.y-=kick.y*k;g.camera.position.z-=kick.z*k;}
  },
  destroy(){
   if(!this.alive)return;

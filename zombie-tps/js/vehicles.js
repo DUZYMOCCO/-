@@ -3,7 +3,7 @@
 // ・ダメージで けむり → ひ（あぶない の あいず）→ ドカーン！ ちかくの のりものも ゆうばく
 // ・ばくはつは ゾンビ だけ（プレイヤー・なかま・おじさんは だいじょうぶ）。こわれた くるまは くろこげで のこる（かべ の まま）
 import * as THREE from '../vendor/three.module.min.js';
-import { VEHICLE, makeVehicleState, damageVehicle, vehicleStage, chainTargets } from './rules.js?v=46';
+import { VEHICLE, makeVehicleState, damageVehicle, vehicleStage, chainTargets } from './rules.js?v=86';
 import { wreckVehicleBoxes } from './world.js?v=46';
 
 const _p = new THREE.Vector3();

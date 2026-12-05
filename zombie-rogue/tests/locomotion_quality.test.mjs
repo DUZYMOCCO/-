@@ -19,5 +19,5 @@ test('the player update feeds the experimental cadence to the actor only in the 
   const source = readFileSync(new URL('../js/actor_scene.mjs', import.meta.url), 'utf8');
   const update = source.slice(source.indexOf('  function updatePlayer('));
   assert.match(update, /const moveSpeed = finishing \? \.92 : clip === 'Run' \? playerRunPlaybackSpeed\(game\.moveAmt\)/);
-  assert.match(update, /player\.update\(dt, \{ clip, progress, speed: moveSpeed, pitch, moving, stopPitch \}\)/);
+  assert.match(update, /player\.update\(finishing && finish\.pairedPose \? 0 : dt, \{ clip, progress, speed: moveSpeed, pitch, moving, stopPitch \}\)/);
 });

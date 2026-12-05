@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   DRUNK, DRUNK_LINES, drunkWobble, drunkPickTarget, drunkShouldCome, damageAlly, edgeArrow, robotFollowPoint,
   meleeTargets, meleeBlocked, meleeDown, swingPose,
-} from './rules.js?v=46';
+} from './rules.js?v=86';
 import { makeDrunkUncle } from './models.js?v=46';
 import { allyShouldTeleport, wrapA } from './ally.js?v=46';
 

@@ -1,4 +1,4 @@
-import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=46';
+import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=86';
 import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
 import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=2';

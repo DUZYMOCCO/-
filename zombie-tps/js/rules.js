@@ -1,7 +1,7 @@
 // ゾンビストライク — ゲームの きまり（DOM / three.js に いぞんしない。node のテストから よめる）
 // ぶき・ダメージ・ウェーブ・あたりはんてい（レイ×はこ）・いどうの ぶつかり・ゾンビの みちさがし（フローフィールド）
 
-export const VERSION = '0.35.0';
+export const VERSION = '0.35.1';
 
 // ---- ぶき ----
 // rpm: 1ぷんかんの はっしゃかず / mag: マガジン / reserve: よびだん / reload: びょう
@@ -2056,11 +2056,13 @@ export function normalizeMelee(o) {
 export const meleeDamage = (W, step = 0) => Math.round(W.dmg * (W.comboMul ? W.comboMul[step % W.combo] : 1));
 export const meleeRawKnock = (W, step = 0) => W.knock * (W.comboKnock ? W.comboKnock[step % W.combo] : 1);
 export const meleeKnock = (W, kind, step = 0) => meleeRawKnock(W, step) * heavyOf(kind); // おもい ゾンビ・ボスは すこししか うごかない
-export const meleeDur = (W, step = 0) => W.dur * (W.durMul ? W.durMul[step % W.combo] : 1);
-export const meleeStyle = (W, step = 0) => W.style[step % W.style.length];
+const PRECISION_STAGES = Object.freeze([6, 7, 8].map((start, i) => Object.freeze({ start, active: 2, recovery: 4, stop: 8+i, length: 24, style: ['h','diag','v'][i] })));
+export const precisionMeleeStage = (W, step = 0) => W.precision ? PRECISION_STAGES[step % 3] : null;
+export const meleeDur = (W, step = 0) => precisionMeleeStage(W, step)?.length / 60 || W.dur * (W.durMul ? W.durMul[step % W.combo] : 1);
+export const meleeStyle = (W, step = 0) => precisionMeleeStage(W, step)?.style ?? W.style[step % W.style.length];
 // たおれる（ダウン）じかん。かるい ゾンビだけ（ボスは ぜったい たおれない）。0 = たおれない
 export function meleeDown(W, kind, step = 0) {
-  if (kind === 'boss') return 0;
+  if (kind === 'boss' || precisionMeleeStage(W, step)?.style === 'v') return 0;
   if (W.downOn && !W.downOn[step % W.combo]) return 0;
   return heavyOf(kind) >= W.down ? W.downT : 0;
 }
@@ -2110,7 +2112,7 @@ export function bumpTransfer(speed, kind) {
 export function newMeleeState() { return { active: false, t: 0, step: 0, hit: false, queued: false, since: 99, n: 0 }; }
 // おした: ふれる なら true。ふっている あいだに おすと（あたった あと）つぎの コンボを よやく
 export function meleePress(st, W) {
-  if (st.active) { if (W.combo > 1 && st.t >= meleeDur(W, st.step) * W.hitAt) st.queued = true; return false; }
+  if (st.active) { if (W.precision || (W.combo > 1 && st.t >= meleeDur(W, st.step) * W.hitAt)) st.queued = true; return false; }
   st.step = W.combo > 1 && st.since <= W.comboWin ? (st.step + 1) % W.combo : 0;
   st.active = true; st.t = 0; st.hit = false; st.queued = false; st.n++;
   return true;
@@ -2121,8 +2123,9 @@ export function meleeTick(st, W, dt) {
   st.t += dt;
   const D = meleeDur(W, st.step);
   let ev = null;
-  if (!st.hit && st.t >= D * W.hitAt) { st.hit = true; ev = 'hit'; }
-  if (st.t >= D) {
+  const spec = precisionMeleeStage(W, st.step);
+  if (!st.hit && st.t + 1e-9 >= (spec ? spec.start / 60 : D * W.hitAt)) { st.hit = true; ev = 'hit'; }
+  if (st.t + 1e-9 >= D || (spec && st.queued && st.t + 1e-9 >= (spec.start + spec.active + spec.recovery) / 60)) {
     st.active = false; st.since = 0;
     if (st.queued) { st.queued = false; meleePress(st, W); ev = ev || 'chain'; } else ev = ev || 'end';
   }

@@ -415,11 +415,11 @@ export class Sfx {
     this._noise(t + 0.03, 1.4, { type: 'lowpass', freq: 1500, gain: 0.3, attack: 0.08 });
   }
   // v0.13.0: なぐる — ブンッ（ふる おと）
-  swish(kind = 'bat') {
+  swish(kind = 'bat', lead = null) {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime, k = kind === 'hammer' ? 0.6 : kind === 'katana' ? 1.8 : 1;
-    const f = this._noise(t, 0.16 / Math.sqrt(k), { type: 'bandpass', freq: 500 * k, q: 1.4, gain: 0.22, attack: 0.03 });
-    f.frequency.exponentialRampToValueAtTime(1800 * k, t + 0.12 / Math.sqrt(k));
+    const f = this._noise(t, lead ? lead+.012 : 0.16 / Math.sqrt(k), { type: 'bandpass', freq: 500 * k, q: 1.4, gain: 0.22, attack: lead ? lead*.78 : .03 });
+    f.frequency.exponentialRampToValueAtTime(1800 * k, t + (lead||.12/Math.sqrt(k)));
   }
   // ボコッ / ドゴッ / ザシュッ（あたった おと）
   smack(kind = 'bat', vol = 1) {

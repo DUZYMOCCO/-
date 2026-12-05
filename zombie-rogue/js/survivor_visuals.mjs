@@ -2,8 +2,9 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=41';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=75';
-export const meleeClipName = (weapon, step) => `Melee_${weapon}_${step}`;
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=86';
+const WEIGHTED_MELEE = new Set(['stick', 'bat', 'hammer']);
+export const meleeClipName = (weapon, step) => `Melee_${((weapon==='bat'||weapon==='katana')&&step<3)?'Precision_':WEIGHTED_MELEE.has(weapon)?'Weighted_':''}${weapon}_${step}`;
 
 const ARMOR_COLORS = {
   cloth_hood: 0x958c6d, scrap_helm: 0x8a958f, gasmask_helm: 0x506558, knight_helm: 0x464e58,
@@ -155,6 +156,7 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
       if (previous && previous !== action) previous.stop();
       previous = action;
       previousClip = selected;
+      if(previousClip?.name.startsWith('Melee_Precision_')) root.getObjectByName('MeleeGrip').quaternion.identity();
       selected = next;
       action = actions.get(next);
       if (!action) {
@@ -173,7 +175,7 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
       scrubFadeDur = 0;
       if (previous && previous !== action) {
         if (scrub) {
-          if (dt > 0) {
+          if (dt > 0 && !next.name.startsWith('Melee_Precision_')) {
             // 近接は短い振りかぶりを残す。被弾などは従来どおり滑らかにつなぐ。
             scrubFadeDur = next.name.startsWith('Melee_') ? .034 : .06;
             scrubFade = scrubFadeDur;
@@ -186,7 +188,7 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
         } else {
           const fade = previous.paused ? .12 : (syncPhase ? .16 : .18);
           // 復帰中の近接クリップは最後に描いた姿勢で止め、腕が振り直されるのを防ぐ。
-          previous.paused = previousClip.name.startsWith('Melee_');
+          previous.paused = previousClip.name.startsWith('Melee_') || previousClip.name.startsWith('StealthKill_German');
           previous.setEffectiveWeight(1);
           action.crossFadeFrom(previous, fade, false);
           previousTime = fade;

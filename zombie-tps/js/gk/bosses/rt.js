@@ -3,7 +3,7 @@
 // たま（おそい）・たまご→てき・にせもの・きえて とびかかる・さんの みずたまり・こおりの ゆか。ぜんぶ 30こ まで（SE2）
 import * as THREE from '../../../vendor/three.module.min.js';
 import { RULE, brainNew, brainCool, brainStep, brainStart, pickMove, actTime, teleTime, inCircle, inLine, inCone, circleSpots, fanDirs, bossPhase } from './brain.js?v=46';
-import { collideCircle, groundHeight } from '../../rules.js?v=46';
+import { collideCircle, groundHeight } from '../../rules.js?v=86';
 
 const SH = { r: 0.35, life: 5 };
 export function create(game, B) {
