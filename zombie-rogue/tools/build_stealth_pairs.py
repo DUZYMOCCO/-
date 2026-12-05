@@ -73,6 +73,16 @@ def _reaction_body(pelvis, root, hips, waist, chest, head):
 # ===========================================================================
 # MOVE 1: CHOKE SLEEPER (2.20s, hitAt=0.72, hideWeapon=True)
 # ===========================================================================
+# Pair spacing tune (metres / radians). The ZIP original authored the two heads
+# on the same axis and let them collide (min head-to-head 0.032 m during the
+# lock). These offsets keep a real rear-naked-choke silhouette: the attacker
+# stands slightly to one side and behind, his chin beside the victim's ear.
+SPACE = {'v_fwd': 0.0, 'a_back': 0.180, 'a_side': 0.100,
+         'a_head_yaw': 0.450, 'a_head_pitch': 0.300, 'a_head_roll': 0.0,
+         'a_roll': 0.0, 'v_head_pitch': 0.0, 'v_chest_pitch': 0.0,
+         'v_head_yaw': 0.0, 'v_head_roll': 0.0}
+
+
 def choke_pair(t):
     strug_env = _smoothstep((t - 0.22) / 0.08) * (1.0 - _smoothstep((t - 0.66) / 0.05))
     s1 = math.sin(t * 32.0) * strug_env
@@ -111,12 +121,14 @@ def choke_pair(t):
     ), t)
     wx, wz, cx, cz, hx, hy, hz = v_torso
     v_body = _reaction_body(
-        (v_pel[0] + 0.012 * s1, v_pel[1], v_pel[2]),
+        (v_pel[0] + 0.012 * s1, v_pel[1] + SPACE['v_fwd'], v_pel[2]),
         (v_root[0], v_root[1] + 0.04 * s1, v_root[2] + 0.05 * s2),
         (0.0, 0.0, 0.0),
         (wx, 0.0, wz + 0.05 * s1),
-        (cx, 0.0, cz + 0.07 * s2),
-        (hx + 0.07 * s2, hy + 0.09 * s1, hz + 0.15 * s1),
+        (cx + SPACE['v_chest_pitch'], 0.0, cz + 0.07 * s2),
+        (hx + 0.07 * s2 + SPACE['v_head_pitch'],
+         hy + 0.09 * s1 + SPACE['v_head_roll'],
+         hz + 0.15 * s1 + SPACE['v_head_yaw']),
     )
     vw_pre = sb.pose_transforms(v_body)
     v_throat = vw_pre['Head'][0] + vw_pre['Head'][1] @ V((0.0, 0.08, -0.05))
@@ -207,9 +219,13 @@ def choke_pair(t):
         (1.00, (-0.03, -0.03, -0.01,  0.02,  0.01,  0.03, -0.01,  0.00, -0.02), 'smooth'),
     ), t)
     ahx, ahz, awx, awz, acx, acz, ahex, ahey, ahez = a_torso
+    a_pel = (a_pel[0] + SPACE['a_side'], a_pel[1] - SPACE['a_back'], a_pel[2])
     a_body = _reaction_body(
         a_pel, (0.0, 0.0, 0.0),
-        (ahx, 0.0, ahz), (awx, 0.0, awz), (acx, 0.0, acz), (ahex, ahey, ahez),
+        (ahx, SPACE['a_roll'] * 0.35, ahz), (awx, SPACE['a_roll'] * 0.65, awz),
+        (acx, SPACE['a_roll'], acz),
+        (ahex + SPACE['a_head_pitch'], ahey + SPACE['a_head_roll'],
+         ahez + SPACE['a_head_yaw']),
     )
     aw_pre = sb.pose_transforms(a_body)
 
@@ -242,6 +258,8 @@ def choke_pair(t):
         (0.88, (-0.150, 0.060, 0.105), 'smooth'),
         (1.00, (-0.132, 0.030, 0.105), 'smooth'),
     ), t)
+    a_fr = (a_fr[0] + SPACE['a_side'], a_fr[1] - SPACE['a_back'], a_fr[2])
+    a_fl = (a_fl[0] + SPACE['a_side'], a_fl[1] - SPACE['a_back'], a_fl[2])
     a_feet = {
         'R': (a_fr, sb.turn(0.02, 0.0, -0.14), (0.16, 1.0, 0.05)),
         'L': (a_fl, sb.turn(0.00, 0.0,  0.12), (-0.16, 1.0, 0.05)),

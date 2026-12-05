@@ -115,7 +115,8 @@ test('the 36 original clips retain byte-identical animation data', () => {
   // is already part of it).
   const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name)
     && !BANDIT_RIFLE_CLIPS.includes(name) && !/^(Melee_(Weighted|Precision)_|Hurt(Horiz|Diag|Crush)$)/.test(name)
-    && !PAIRED_MOVES.some((move) => name === move.clip || name === move.victimClip));
+    && !PAIRED_MOVES.some((move) => name === move.clip || name === move.victimClip)
+    && !LEGACY_PAIRS.flat().includes(name));
   assert.equal(original.length, 36);
   // Baseline from survivor.glb at c9ad4021. Accessor IDs and buffer offsets are not animation data.
   assert.equal(animationHash(original), '62275848047e98083f2fbbef99b77aa3062809deabb70638b0506258c496454f');
@@ -380,7 +381,10 @@ test('the baked hand sockets inherit right-hand motion with no weapon-specific a
     assert.equal(joint.rotation, undefined);
   }
   for (const clip of gltf.animations) {
-    assert.ok(clip.channels.every(({ target }) => !indices.includes(target.node) || ((clip.name.startsWith('Melee_Precision_') || /^Hurt(Horiz|Diag|Crush)$/.test(clip.name)) && target.node === indices[0] && target.path === 'rotation')), clip.name);
+    assert.ok(clip.channels.every(({ target }) => !indices.includes(target.node)
+      || ((clip.name.startsWith('Melee_Precision_') || /^Hurt(Horiz|Diag|Crush)$/.test(clip.name)
+        || /^Stealth(Kill|Victim)_(Choke|Skull|Throat)Pair$/.test(clip.name))
+        && target.node === indices[0] && target.path === 'rotation')), clip.name);
   }
 
   const swing = gltf.animations.find(({ name }) => name === 'Melee_stick_0');
@@ -491,8 +495,12 @@ const STEALTH = {
 const GERMAN = ['StealthKill_German', 'StealthVictim_German'];
 const GERMAN_FRAMES = 40;
 const GERMAN_HIT_FRAME = 25;
-// Paired-clip set added on top of the original 36 + German pair.
-const PAIRED_MOVES = ['headlock', 'german', 'german_hold'].map((id) => STEALTH_FINISHES[id]);
+// Paired-clip set baked on top of the original clips. The five finishes that are
+// currently selectable, plus the legacy headlock pair that is still in the GLB
+// (kept byte-identical, no longer reachable from the finish table).
+const PAIRED_MOVES = ['choke', 'skull', 'throat', 'german', 'german_hold']
+  .map((id) => STEALTH_FINISHES[id]);
+const LEGACY_PAIRS = [['StealthKill_Headlock', 'StealthVictim_Headlock']];
 
 test('German variants preserve the source pair trajectory through release or bridge', () => {
   // Source measurements: B minus A, with the same scale and axes applied to both.
@@ -531,19 +539,61 @@ test('German variants preserve the source pair trajectory through release or bri
   }
 });
 
-test('survivor fits the 64-clip and 19-joint budget', () => {
-  assert.ok(asset.length <= 1_620_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 58 + 2 * PAIRED_MOVES.length);
+test('the three new paired finishes share an origin and land on their corpse anchor', () => {
+  for (const id of ['choke', 'skull', 'throat']) {
+    const move = STEALTH_FINISHES[id];
+    const a = clips.get(move.clip), b = clips.get(move.victimClip);
+    assert.ok(a && b, `${id}: pair missing`);
+    assertClipTiming(a.name, move.duration);
+    assertClipTiming(b.name, move.duration);
+    // 両クリップとも原点＝Idle の骨盤位置から始まり、共通座標で組んでいる
+    for (const name of ['Pelvis', 'Head']) {
+      const gap = jointPosition(a, 0, name).distanceTo(jointPosition(b, 0, name));
+      assert.ok(gap > .25, `${id}/${name}: the two bodies start apart (${gap.toFixed(3)} m)`);
+    }
+    // 終端の受け手骨盤 = ゲーム側が死体を置く pairedPose
+    const end = jointPosition(b, move.duration, 'Pelvis');
+    assert.ok(Math.abs(end.x - move.pairedPose.x) < .001 && Math.abs(end.z - move.pairedPose.z) < .001,
+      `${id}: corpse anchor ${end.x.toFixed(3)},${end.z.toFixed(3)} vs ${move.pairedPose.x},${move.pairedPose.z}`);
+    // 組み付いて保持する技は頭が食い込まないこと（頭蓋中心 0.20m 以上）。
+    // throat は斬撃の瞬間だけ意図的に密着させる技なので対象外。
+    if (id !== 'throat') {
+      const skull = (clip, t) => {
+        const head = nodeWorldMatrix(clip, t, 'Head');
+        return new Vector3(0, 0, .105).applyMatrix4(head);
+      };
+      let closest = Infinity, at = 0;
+      const from = id === 'choke' ? .26 : .18;
+      for (let i = 0; i <= 24; i++) {
+        const t = move.duration * (from + (move.hitAt - from) * i / 24);
+        const d = skull(a, t).distanceTo(skull(b, t));
+        if (d < closest) { closest = d; at = t; }
+      }
+      assert.ok(closest > .20, `${id}: heads overlap (${closest.toFixed(3)} m at ${at.toFixed(2)} s)`);
+    }
+  }
+});
+
+test('survivor fits the 70-clip and 19-joint budget', () => {
+  assert.ok(asset.length <= 1_830_000, `survivor.glb: ${asset.length} bytes`);
+  assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length));
   assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
-    [...Object.keys(STEALTH), GERMAN[0], ...PAIRED_MOVES.map((move) => move.clip)].sort());
+    [...Object.keys(STEALTH), GERMAN[0], ...LEGACY_PAIRS.map(([clip]) => clip),
+      ...PAIRED_MOVES.map((move) => move.clip)].sort());
   const sockets = ['MeleeGrip', 'GunGrip'].map((name) => byName.get(name));
   for (const [name, duration] of [...Object.entries(STEALTH).map(([name, [duration]]) => [name, duration]),
     ...GERMAN.map((name) => [name, GERMAN_FRAMES / 24]),
+    ...LEGACY_PAIRS.map(([clip]) => [clip, GERMAN_FRAMES / 24]),
+    ...LEGACY_PAIRS.map(([, clip]) => [clip, GERMAN_FRAMES / 24]),
     ...PAIRED_MOVES.flatMap((move) => [[move.clip, move.duration], [move.victimClip, move.duration]])]) {
     assertClipTiming(name, duration);
-    assert.ok(clips.get(name).channels.every(({ target }) => !sockets.includes(target.node)), name);
+    // 新3技のペアは、武器を持たない技でも MeleeGrip を手首角度に固定するため
+    // rotation だけをキーする（並進・スケールはキーしない）。
+    const gripOnly = /^Stealth(Kill|Victim)_(Choke|Skull|Throat)Pair$/.test(name);
+    assert.ok(clips.get(name).channels.every(({ target }) => !sockets.includes(target.node)
+      || (gripOnly && target.node === sockets[0] && target.path === 'rotation')), name);
   }
 });
 
