@@ -17,8 +17,10 @@ import { buildAllRuins } from './ruin_buildings.mjs?v=7';
 import { TOWN_RADIUS } from './world_biomes.mjs?v=1';
 import { buildAbBusShelter } from './ab_bus_shelter.mjs?v=67';
 import { buildAbRoadOffice } from './ab_road_office.mjs?v=67';
+import { createFrontierTerrain } from './terrain.mjs?v=95';
+import { frontierRiver } from './sky_water.mjs?v=95';
 
-const FRONTIER_HALF = 320;
+const FRONTIER_HALF = 600;
 const HIGHWAY_WIDTH = 10;
 
 function buildHighways(half) {
@@ -49,14 +51,22 @@ export function highwayDistance(highways, x, z) {
   return closest;
 }
 
-export const FRONTIER = Object.freeze({
-  half: FRONTIER_HALF,
-  highways: buildHighways(FRONTIER_HALF),
-  seed: 2026,
-  playerStart: Object.freeze({ x: 0, z: 6, yaw: 0 }),
-  // 中央の核（半径 TOWN_RADIUS=115m の内側）。half を広げても動かない。
-  coreRadius: TOWN_RADIUS,
-  // 主要ランドマーク。間隔は 40m 以上（テストで保証）。
+const BASE_HALF = 320;
+export function outerScale(half) { return (Number.isFinite(half) ? half : BASE_HALF) / BASE_HALF; }
+const isOuter = (p) => Math.hypot(p.x, p.z) > TOWN_RADIUS;
+function scalePoint(p, k) {
+  if (k === 1 || !isOuter(p)) return Object.freeze({ ...p });
+  return Object.freeze({ ...p, x: p.x * k, z: p.z * k });
+}
+function scaleTrail(trail, k) {
+  if (k === 1) return trail;
+  return Object.freeze({
+    ...trail,
+    points: Object.freeze(trail.points.map(([x, z]) => Object.freeze(Math.hypot(x, z) > TOWN_RADIUS ? [x * k, z * k] : [x, z]))),
+  });
+}
+
+const BASE_FRONTIER = Object.freeze({
   landmarks: Object.freeze([
     Object.freeze({ id: 'overpass', kind: 'overpass', x: -34, z: -40, radius: 16 }),
     Object.freeze({ id: 'watertower', kind: 'watertower', x: 56, z: -58, radius: 11 }),
@@ -140,60 +150,66 @@ export const FRONTIER = Object.freeze({
   ]),
 });
 
-const lm = (id) => FRONTIER.landmarks.find((l) => l.id === id);
-
-// ── 拡大余地 ───────────────────────────────────────
-// 外周（半径 115m の外）の座標は BASE_HALF を基準に half へ比例させる。
-// つまり half を 320 → 600 → 1000 と書き換えるだけで、外周ランドマーク・丘・湖・獣道・
-// 廃車・標識・物資スポットがすべて世界の端まで一緒に広がる（中央 115m の核は不動）。
-const BASE_HALF = 320;
-export function outerScale(half) { return (Number.isFinite(half) ? half : BASE_HALF) / BASE_HALF; }
-const isOuter = (p) => Math.hypot(p.x, p.z) > FRONTIER.coreRadius;
-function scalePoint(p, k) {
-  if (k === 1 || !isOuter(p)) return { ...p };
-  return { ...p, x: p.x * k, z: p.z * k };
-}
-function scaleTrail(trail, k) {
-  if (k === 1) return trail;
-  return { ...trail, points: trail.points.map(([x, z]) => (Math.hypot(x, z) > FRONTIER.coreRadius ? [x * k, z * k] : [x, z])) };
-}
-
-// half に合わせて外周一式をスケールした「その回の世界」。buildFrontierMap が組み立てる。
-let WORLD = null;
+// half に合わせて外周一式を 320m 基準 (BASE_FRONTIER) から比例スケールした世界。
 function buildWorldScale(half) {
   const k = outerScale(half);
   return {
-    highways: half === FRONTIER.half ? FRONTIER.highways : buildHighways(half),
-    landmarks: FRONTIER.landmarks.map((m) => scalePoint(m, k)),
-    hills: FRONTIER.hills.map((h) => scalePoint(h, k)),
-    lakes: FRONTIER.lakes.map((w) => scalePoint(w, k)),
-    trails: FRONTIER.trails.map((t) => scaleTrail(t, k)),
-    heroWrecks: FRONTIER.heroWrecks.map((w) => scalePoint(w, k)),
-    heroSigns: FRONTIER.heroSigns.map((w) => scalePoint(w, k)),
-    villageHouses: FRONTIER.villageHouses.map((h) => scalePoint(h, k)),
-    outerSites: FRONTIER.outerSites.map((w) => scalePoint(w, k)),
+    highways: buildHighways(half),
+    landmarks: Object.freeze(BASE_FRONTIER.landmarks.map((m) => scalePoint(m, k))),
+    hills: Object.freeze(BASE_FRONTIER.hills.map((h) => scalePoint(h, k))),
+    lakes: Object.freeze(BASE_FRONTIER.lakes.map((w) => scalePoint(w, k))),
+    trails: Object.freeze(BASE_FRONTIER.trails.map((t) => scaleTrail(t, k))),
+    heroWrecks: Object.freeze(BASE_FRONTIER.heroWrecks.map((w) => scalePoint(w, k))),
+    heroSigns: Object.freeze(BASE_FRONTIER.heroSigns.map((w) => scalePoint(w, k))),
+    villageHouses: Object.freeze(BASE_FRONTIER.villageHouses.map((h) => scalePoint(h, k))),
+    outerSites: Object.freeze(BASE_FRONTIER.outerSites.map((w) => scalePoint(w, k))),
   };
 }
+
+const DEFAULT_WORLD = buildWorldScale(FRONTIER_HALF);
+export const FRONTIER = Object.freeze({
+  half: FRONTIER_HALF,
+  highways: DEFAULT_WORLD.highways,
+  seed: 2026,
+  playerStart: Object.freeze({ x: 0, z: 6, yaw: 0 }),
+  coreRadius: TOWN_RADIUS,
+  roads: BASE_FRONTIER.roads,
+  pond: BASE_FRONTIER.pond,
+  landmarks: DEFAULT_WORLD.landmarks,
+  hills: DEFAULT_WORLD.hills,
+  lakes: DEFAULT_WORLD.lakes,
+  trails: DEFAULT_WORLD.trails,
+  villageHouses: DEFAULT_WORLD.villageHouses,
+  heroWrecks: DEFAULT_WORLD.heroWrecks,
+  heroSigns: DEFAULT_WORLD.heroSigns,
+  outerSites: DEFAULT_WORLD.outerSites,
+});
+
+const lm = (id) => FRONTIER.landmarks.find((l) => l.id === id);
+let WORLD = null;
 const olm = (id) => (WORLD ?? FRONTIER).landmarks.find((l) => l.id === id);
 
-// 見た目は scenery.mjs の葉冠カード樹木へ一本化する。ここは幹のコライダーだけ置く。
-const trunk = (B, x, z, h) => B.add('log', x, 0, z, 0.56, h, 0.56);
+// 見た目は scenery.mjs の葉冠カード樹木へ一本化する。ここは幹のコライダーだけ置く（地形高さへ接地）。
+const trunk = (B, x, z, h, terrain = null) => {
+  const y0 = terrain ? terrain.heightAt(x, z) - 0.25 : 0;
+  return B.add('log', x, y0, z, 0.56, h + 0.25, 0.56);
+};
 
-// ── 歩ける芝生の丘（0.25m刻みの八角形テラス：直交2矩形で円を92%近似）──
+// 新規追加ボックス群をまとめて地形標高 y0 だけ持ち上げる（外周ランドマーク接地用）。
+function liftAdded(B, y0, fn) {
+  const start = B.boxes.length;
+  fn();
+  if (!y0) return;
+  for (let i = start; i < B.boxes.length; i++) {
+    B.boxes[i].minY += y0;
+    B.boxes[i].maxY += y0;
+  }
+}
+
+// ── 歩ける芝生の丘（連続ハイトフィールドへ一本化。階段ボックスは廃止し頂上周辺のみ木除け予約）──
 function buildHills(B) {
   for (const hill of (WORLD ?? FRONTIER).hills) {
-    const rise = hill.height / hill.steps;
-    for (let i = 0; i < hill.steps; i++) {
-      const top = rise * (i + 1);
-      // scenery.mjs のコサインS字プロファイルに合わせて半径を決定
-      const frac = 1 - (i + 0.5) / hill.steps;
-      const r = hill.rTop + (hill.rBase - hill.rTop) * frac;
-      const a = r * 1.92;
-      const b = r * 1.18;
-      B.add('none', hill.x, 0, hill.z, a, top, b, { walk: true, hill: true });
-      B.add('none', hill.x, 0, hill.z, b, top, a, { walk: true, hill: true });
-    }
-    B.reserve(hill.x - hill.rBase - 1, hill.z - hill.rBase - 1, hill.x + hill.rBase + 1, hill.z + hill.rBase + 1);
+    B.reserve(hill.x - hill.rTop - 2, hill.z - hill.rTop - 2, hill.x + hill.rTop + 2, hill.z + hill.rTop + 2);
   }
 }
 
@@ -310,7 +326,7 @@ function radioTower(B) {
   for (let i = 0; i < 4; i++) trunk(B, x - 20 - i * 3.4, z + 6.5 - i * 1.2, 4.6 + (i % 2) * 0.8);
 }
 
-// ── 環状線・国道の舗装、白破線、轍のひび ─────────────────
+// ── 環状線・国道の舗装（核 r<=105m は水平箱、外周 r>96m は terrain_mesh.mjs の起伏追従リボン）──
 function paveHighways(B, [ring, eastWest, northSouth]) {
   const { deco, half } = B;
   const r = ring.points[1][0];
@@ -326,50 +342,53 @@ function paveHighways(B, [ring, eastWest, northSouth]) {
       const dx = bx - ax, dz = bz - az;
       const length = Math.hypot(dx, dz), alongZ = Math.abs(dz) > Math.abs(dx);
       const span = Math.max(Math.abs(dx), Math.abs(dz));
-      // ホスト描画は軸に平行な箱のみ。短い斜行区間だけ 2m ごとの帯で舗装する。
-      const strips = dx && dz ? Math.ceil(span / 2) : 1;
+      // 環状線（外周）は起伏追従リボン側で描くため、水平 y=0.02 の平箱は中央核 (r<=105m) のみ敷く。
+      if (route.closed) continue;
+      const strips = dx && dz ? Math.ceil(span / 2) : Math.max(1, Math.ceil(span / 24));
       const breadth = route.width * length / span;
       for (let j = 0; j < strips; j++) {
         const t = (j + 0.5) / strips, strip = span / strips;
-        deco('road', ax + dx * t, 0.02 + i * 0.003, az + dz * t,
+        const sx = ax + dx * t, sz = az + dz * t;
+        if (Math.hypot(sx, sz) > 104) continue;
+        deco('road', sx, 0.02 + i * 0.003, sz,
           alongZ ? breadth : strip, 0.04, alongZ ? strip : breadth);
       }
-      const step = dx && dz ? 7 : Math.max(12, half / 22);
+      const step = dx && dz ? 7 : 12;
       for (let d = step / 2; d < length - 2; d += step) {
         const x = ax + dx * d / length, z = az + dz * d / length;
-        if (nearJunction(x, z)) continue;
+        if (Math.hypot(x, z) > 104 || nearJunction(x, z)) continue;
         deco('roadLine', x, 0.067, z, alongZ ? 0.24 : 2.6, 0.012, alongZ ? 2.6 : 0.24, { tint: 0xf1f0e7 });
-        if (!route.closed && Math.abs(x) < 110 && Math.abs(z) < 110) {
+        if (Math.abs(x) < 104 && Math.abs(z) < 104) {
           deco('dark', x - 2 * dz / length, 0.067, z + 2 * dx / length,
             alongZ ? 0.16 : 1.8, 0.009, alongZ ? 1.8 : 0.16);
         }
       }
     }
   }
-  for (const [x, z] of ring.points) deco('road', x, 0.029, z, 16, 0.04, 16);
 }
 
-// ── 生活路地・獣道・水たまり・標識・廃車 ─────────────────
-function roadsAndTraces(B) {
+// ── 生活路地・獣道・水たまり・標識・廃車（すべて連続地形高さへ接地）──
+function roadsAndTraces(B, terrain) {
   const { add, deco } = B;
+  const gy = (x, z) => (terrain ? terrain.heightAt(x, z) : 0);
   // 水たまり（空を映す浅い面）
   for (const [x, z, w, d] of [[-16, -14, 3.4, 2.2], [12, 34, 2.8, 1.8], [-30, 58, 3.0, 2.0], [38, -22, 2.4, 1.6], [-52, -8, 3.2, 2.4]]) {
-    deco('glass', x, 0.035, z, w, 0.03, d, { tint: 0x8fb3b8 });
+    deco('glass', x, gy(x, z) + 0.035, z, w, 0.03, d, { tint: 0x8fb3b8 });
   }
   // 東の住宅集落の生活路地（人家がまとまる石畳の路地）
   deco('cobble', 42, 0.03, 10, 4.2, 0.05, 42, { tint: 0x9c927d });
   deco('cobble', 40, 0.03, 11, 36, 0.05, 3.8, { tint: 0x9c927d });
-  // 曲がりくねった土の獣道（集落→池、幹線道→西倉庫、集落→東丘、幹線道→西丘、外周の森と荒野へ）
+  // 曲がりくねった土の獣道（地形起伏に沿って踏み石を配置）
   for (const trail of (WORLD ?? FRONTIER).trails) {
     const path = trail.points;
     for (let i = 0; i < path.length - 1; i++) {
       const [ax, az] = path[i], [bx, bz] = path[i + 1];
       const seg = Math.hypot(bx - ax, bz - az);
-      // 長い外周の獣道は 4 ブロックへ間引く（箱数予算）
       const blocks = seg > 24 ? 4 : 3;
       for (let s = 0; s < blocks; s++) {
         const t = (s + 0.5) / blocks;
-        deco('cobble', ax + (bx - ax) * t, 0.028, az + (bz - az) * t, 2.3, 0.04, 2.3, { tint: 0x8b775a });
+        const tx = ax + (bx - ax) * t, tz = az + (bz - az) * t;
+        deco('cobble', tx, gy(tx, tz) + 0.025, tz, 2.3, 0.04, 2.3, { tint: 0x8b775a });
       }
     }
   }
@@ -379,17 +398,15 @@ function roadsAndTraces(B) {
   for (const lake of (WORLD ?? FRONTIER).lakes) {
     B.reserve(lake.x - lake.rx - 2, lake.z - lake.rz - 2, lake.x + lake.rx + 2, lake.z + lake.rz + 2);
   }
-  // 住宅集落の家5軒の敷地を予約（木が家に被らないように）
   for (const vh of (WORLD ?? FRONTIER).villageHouses) {
     B.reserve(vh.x - 5.5, vh.z - 5.5, vh.x + 5.5, vh.z + 5.5);
   }
-  // 標識と廃車は見た目を road_props.glb へ一本化し、ここには当たり判定コライダーのみ置く
   for (const s of (WORLD ?? FRONTIER).heroSigns) {
-    add('none', s.x, 0, s.z, 0.35, 3.0, 0.35);
+    add('none', s.x, gy(s.x, s.z), s.z, 0.35, 3.0, 0.35);
   }
   for (const w of (WORLD ?? FRONTIER).heroWrecks) {
     const alongX = w.along === 'x';
-    add('none', w.x, 0, w.z, alongX ? 4.2 : 1.85, 1.5, alongX ? 1.85 : 4.2);
+    add('none', w.x, gy(w.x, w.z), w.z, alongX ? 4.2 : 1.85, 1.5, alongX ? 1.85 : 4.2);
   }
 }
 
@@ -399,11 +416,11 @@ function groundcover() {}
 // ── 見えない外周境界（壁ではなく、押し戻しだけ）──────
 function boundary(B) {
   const H = B.half ?? FRONTIER.half;
-  const t = 0.6, h = 9;
-  B.add('none', 0, 0, -H - 0.3, H * 2, h, t, { barrier: true, noTop: true });
-  B.add('none', 0, 0, H + 0.3, H * 2, h, t, { barrier: true, noTop: true });
-  B.add('none', -H - 0.3, 0, 0, t, h, H * 2, { barrier: true, noTop: true });
-  B.add('none', H + 0.3, 0, 0, t, h, H * 2, { barrier: true, noTop: true });
+  const t = 0.6, y0 = -10, h = 50;
+  B.add('none', 0, y0, -H - 0.3, H * 2, h, t, { barrier: true, noTop: true });
+  B.add('none', 0, y0, H + 0.3, H * 2, h, t, { barrier: true, noTop: true });
+  B.add('none', -H - 0.3, y0, 0, t, h, H * 2, { barrier: true, noTop: true });
+  B.add('none', H + 0.3, y0, 0, t, h, H * 2, { barrier: true, noTop: true });
   // 遠景スポーン口（原作の pickSpawnPoint が配列を要求するため）
   for (const [x, z] of [[0, -H + 6], [H - 6, 0], [0, H - 6], [-H + 6, 0], [52, -H + 8], [-52, H - 8]]) {
     B.spawns.push({ x, z });
@@ -418,7 +435,7 @@ const GROVES = [
   [26, -50, 2], [-20, 46, 2], [76, -6, 2], [-66, 6, 2],
 ];
 
-function groves(B) {
+function groves(B, terrain) {
   let seed = 0x51f3a1;
   const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (const [gx, gz, n] of GROVES) {
@@ -427,8 +444,7 @@ function groves(B) {
       const x = gx + Math.cos(a) * rad, z = gz + Math.sin(a) * rad;
       if (highwayDistance(WORLD.highways, x, z) < HIGHWAY_WIDTH / 2 + 1.8) continue;
       if (!B.free(x, z, 1.8) || B.hit(x, z, 1.8)) continue;
-      // 幹コライダーだけ置き、樹冠は scenery.mjs の高品質プロシージャル樹木へ一本化
-      B.add('log', x, 0, z, 0.56, 3.8 + rand() * 2.2, 0.56);
+      trunk(B, x, z, 3.8 + rand() * 2.2, terrain);
     }
   }
 }
@@ -509,16 +525,16 @@ function lakeBridge(B) {
   const x0 = lake.x - lake.rx - 6;
   const x1 = lake.x + lake.rx + 6;
   const span = x1 - x0;
-  for (const t of [0.03, 0.5, 0.97]) {
+  for (const t of [0.03, 0.25, 0.5, 0.75, 0.97]) {
     const px = x0 + span * t;
-    for (const dz of [-1.15, 1.15]) add('log', px, 0, z + dz, 0.34, 1.35, 0.34, { tint: 0x5c4632, bridge: true });
+    for (const dz of [-1.15, 1.15]) add('log', px, -1.5, z + dz, 0.34, 2.85, 0.34, { tint: 0x5c4632, bridge: true });
   }
-  // 床板（0.30m の walk 箱。groundHeight が拾い、collideCircle は足元で通過する＝歩いて渡れる）
+  // 床板（水面 0.033 の上 y=0.35m を渡る。湖底 -1.25m の上を歩いて横断できる）
   for (let i = 0; i < 26; i++) {
     const t = (i + 0.5) / 26;
-    add('plank', x0 + span * t, 0, z, span / 26 + 0.02, 0.30, 2.4, { walk: true, bridge: true, tint: i % 3 === 0 ? 0x6e563e : 0x7e6448 });
+    add('plank', x0 + span * t, 0.12, z, span / 26 + 0.02, 0.24, 2.4, { walk: true, bridge: true, tint: i % 3 === 0 ? 0x6e563e : 0x7e6448 });
   }
-  for (const dz of [-1.25, 1.25]) deco('plank', x0 + span * 0.5, 0.62, z + dz, span, 0.1, 0.1, { tint: 0x5c4632 });
+  for (const dz of [-1.25, 1.25]) deco('plank', x0 + span * 0.5, 0.68, z + dz, span, 0.1, 0.1, { tint: 0x5c4632 });
   B.reserve(x0 - 2, z - 4, x1 + 2, z + 4);
 }
 
@@ -577,17 +593,22 @@ function outerWarehouse(B) {
  * 外周ランドマーク（4バイオームの目印）。位置は FRONTIER.landmarks が正本で、
  * half を広げても核 115m と外周の相対関係はそのまま。
  */
-function outerLandmarks(B) {
-  transmissionPylon(B, olm('pylon_west').x, olm('pylon_west').z, { lean: 0.06 });
-  transmissionPylon(B, olm('pylon_north').x, olm('pylon_north').z, { lean: -0.04 });
-  wastelandCamp(B);
-  forestHut(B);
+function outerLandmarks(B, terrain) {
+  const gy = (x, z) => (terrain ? terrain.heightAt(x, z) : 0);
+  const pw = olm('pylon_west'), pn = olm('pylon_north');
+  liftAdded(B, gy(pw.x, pw.z), () => transmissionPylon(B, pw.x, pw.z, { lean: 0.06 }));
+  liftAdded(B, gy(pn.x, pn.z), () => transmissionPylon(B, pn.x, pn.z, { lean: -0.04 }));
+  const wc = olm('wasteland_camp');
+  liftAdded(B, gy(wc.x, wc.z), () => wastelandCamp(B));
+  const fh = olm('forest_hut');
+  liftAdded(B, gy(fh.x, fh.z), () => forestHut(B));
   lakeBridge(B);
-  gasStation(B);
-  outerWarehouse(B);
-  // 外周の探索物資スポット（低い台座だけ。中身は field.mjs の供給所ロジック）
+  const gs = olm('gas_station');
+  liftAdded(B, gy(gs.x, gs.z), () => gasStation(B));
+  const ow = olm('outer_warehouse');
+  liftAdded(B, gy(ow.x, ow.z), () => outerWarehouse(B));
   for (const s of (WORLD ?? FRONTIER).outerSites) {
-    B.deco('concrete', s.x, 0.02, s.z, 1.6, 0.14, 1.6, { tint: 0x8b8880 });
+    B.deco('concrete', s.x, gy(s.x, s.z) + 0.02, s.z, 1.6, 0.14, 1.6, { tint: 0x8b8880 });
     B.reserve(s.x - 3, s.z - 3, s.x + 3, s.z + 3);
   }
 }
@@ -604,27 +625,62 @@ function assemble(builder, half) {
     const B = builder(half, FRONTIER.seed);
     B.reserve(-14, -8, 14, 20);
     buildHills(B);
-    paveHighways(B, scaled.highways);
-    roadsAndTraces(B);
-    overpass(B);
-    waterTower(B);
     const ruinList = ruins(B);
-    radioTower(B);
-    outerLandmarks(B);
     // 手置きの路傍ランドマーク（既存の廃墟4棟とは別枠。当たり判定は構造箱だけ）。
     const roadsideLandmarks = [buildAbBusShelter(B), buildAbRoadOffice(B)].filter(Boolean);
+    // 建物・集落・高架・外周ランドマークの造成パッドを集約して連続ハイトフィールドを構築する
+    const pads = [
+      { shape: 'circle', x: FRONTIER.playerStart.x, z: FRONTIER.playerStart.z, r: 4.5, fade: 4.5, y: 0 },
+      { shape: 'rect', x: -28, z: -40, w: 62, d: 14, fade: 6.5, y: 0 }, // 高架ハイウェイ下
+      { shape: 'rect', x: 40, z: 11, w: 38, d: 40, fade: 6.0, y: 0 },  // 東の住宅集落路地
+    ];
+    for (const r of ruinList) {
+      pads.push({ shape: 'rect', x: r.x, z: r.z, w: r.w + 3.0, d: r.d + 5.5, fade: 4.5, y: 0 });
+    }
+    for (const b of roadsideLandmarks) {
+      if (b.interior) {
+        const cx = (b.interior.x0 + b.interior.x1) * 0.5;
+        const cz = (b.interior.z0 + b.interior.z1) * 0.5;
+        const w = Math.abs(b.interior.x1 - b.interior.x0) + 6;
+        const d = Math.abs(b.interior.z1 - b.interior.z0) + 6;
+        pads.push({ shape: 'rect', x: cx, z: cz, w, d, fade: 4.5, y: 0 });
+      } else if (Number.isFinite(b.x) && Number.isFinite(b.z)) {
+        pads.push({ shape: 'circle', x: b.x, z: b.z, r: 7.5, fade: 4.5, y: 0 });
+      }
+    }
+    for (const vh of scaled.villageHouses) {
+      pads.push({ shape: 'circle', x: vh.x, z: vh.z, r: 5.5, fade: 4.5, y: 0 });
+    }
+    // 外周ランドマーク用の景観パッド（メサ段丘・森の尾根・工業敷地）
+    const outerPadY = {
+      wasteland_camp: 2.4, pylon_west: 2.6, pylon_north: 2.1,
+      forest_hut: 2.9, gas_station: 0.4, outer_warehouse: 0.6,
+    };
+    for (const m of scaled.landmarks) {
+      if (outerPadY[m.id] == null) continue;
+      pads.push({ shape: 'circle', x: m.x, z: m.z, r: Math.max(8, m.radius - 1), fade: 7.5, y: outerPadY[m.id] });
+    }
+    const river = frontierRiver({ half, pond: FRONTIER.pond, lakes: scaled.lakes, highways: scaled.highways });
+    const terrain = createFrontierTerrain({
+      half, highways: scaled.highways, hills: scaled.hills,
+      pond: FRONTIER.pond, lakes: scaled.lakes, river, pads,
+    });
+    paveHighways(B, scaled.highways);
+    roadsAndTraces(B, terrain);
+    overpass(B);
+    waterTower(B);
+    radioTower(B);
+    outerLandmarks(B, terrain);
     groundcover(B);
-    groves(B);
+    groves(B, terrain);
     boundary(B);
-    // 外周の緑の豆腐（leaves の箱）を出さない。遠景は霞んだ廃墟シルエットだけにする。
-    return B.done(
+    const result = B.done(
       { ground: 'grass', tint: 0x7f9a6a, k: 0.12, far: 'office', farTint: 0x9fb0bb },
       {
         playerStart: { ...FRONTIER.playerStart },
         backdrop: 'city',
         half,
         coreRadius: FRONTIER.coreRadius,
-        // 実際に置いた外周ランドマーク（half に比例済み）。scenery / field はこれを描画・配置に使う。
         highways: scaled.highways,
         hills: scaled.hills,
         landmarks: scaled.landmarks,
@@ -642,6 +698,9 @@ function assemble(builder, half) {
         })),
       },
     );
+    // terrain は関数を含むため non-enumerable で付与し、structuredClone / deepEqual を阻害しない。
+    Object.defineProperty(result, 'terrain', { value: terrain, enumerable: false, configurable: true, writable: false });
+    return result;
   } finally {
     WORLD = savedWorld;
   }
@@ -686,7 +745,7 @@ export function frontierOpenRatio(map) {
 /** 外周バイオームごとの探索物資スポット（half に比例した実際の座標）。 */
 export function outerSupplySites(map = null) {
   const k = outerScale(map?.half ?? FRONTIER.half);
-  return (map?.outerSites ?? FRONTIER.outerSites.map((s) => scalePoint(s, k)))
+  return (map?.outerSites ?? BASE_FRONTIER.outerSites.map((s) => scalePoint(s, k)))
     .map((s) => ({ ...s, half: map?.half ?? FRONTIER.half }));
 }
 

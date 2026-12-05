@@ -147,11 +147,11 @@ test('the local window is the same size for a 640 m and a 2000 m map, and never 
 });
 
 // ── 3) 640m の外周地形を通る ────────────────────────
-test('FRONTIER is a 640 m world with the five-biome landmarks', () => {
-  assert.equal(FRONTIER.half, 320);
-  assert.equal(FRONTIER.half * 2, 640);
+test('FRONTIER is a 1200 m world with the five-biome landmarks', () => {
+  assert.equal(FRONTIER.half, 600);
+  assert.equal(FRONTIER.half * 2, 1200);
   const map = build();
-  assert.equal(map.half, 320);
+  assert.equal(map.half, 600);
   assert.equal(map.coreRadius, TOWN_RADIUS);
   assert.ok(map.boxes.length <= 1400, `boxes ${map.boxes.length}`);
   assert.ok(map.boxes.filter((b) => b.collide).length <= 500);
@@ -183,15 +183,17 @@ test('FRONTIER is a 640 m world with the five-biome landmarks', () => {
 test('the new outer hills can be climbed to their summit with real host physics', () => {
   const map = build();
   const col = map.boxes.filter((b) => b.collide);
+  col.groundAt = map.terrain.heightAt;
+  col.terrainCollide = map.terrain.collide;
   const rPlayer = 0.4;
-  const outerHills = FRONTIER.hills.filter((h) => h.biome);
+  const outerHills = map.hills.filter((h) => h.biome);
   assert.equal(outerHills.length, 3);
   for (const hill of outerHills) {
-    let x = hill.x - hill.rBase - 1.5, z = hill.z, y = 0;
+    let x = hill.x - hill.rBase - 1.5, z = hill.z, y = map.terrain.heightAt(x, z);
     for (let i = 0; i < 240; i++) {
       const c = collideCircle(x + 0.18, z, rPlayer, y, col, 0.3);
       x = c.x; z = c.z;
-      y = Math.max(0, groundHeight(x, z, rPlayer, y, col, 0.3));
+      y = groundHeight(x, z, rPlayer, y, col, 0.3);
       if (x >= hill.x - 4.5) break;
     }
     assert.ok(y >= hill.height - 0.26, `${hill.id} reached ${y.toFixed(2)} < ${(hill.height - 0.26).toFixed(2)}`);
@@ -276,6 +278,7 @@ test('half alone scales the world: 600 m and 2000 m both build cleanly', () => {
   }
   assert.equal(outerScale(320), 1);
   assert.equal(outerScale(1000), 1000 / 320);
-  // 既定は 640m のまま
-  assert.equal(build().half, 320);
+  // 既定は 1200m（half=600）。320m へも縮小ビルド可能
+  assert.equal(build().half, 600);
+  assert.equal(buildFrontierMapAt(mapBuilder, 320).half, 320);
 });

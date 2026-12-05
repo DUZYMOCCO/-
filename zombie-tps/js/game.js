@@ -18,7 +18,7 @@ import {
   SpatialGrid, thinkInterval, QualityGovernor, govPixelRatio,
   normalizeLoadout, loadoutSlot, cycleLoadout, applyCrate, SMOKE, smokeAffects,
   rescueSample, rescuePick, rescueSpot, RESCUE,
-} from './rules.js?v=86';
+} from './rules.js?v=50';
 import { RIDE, ridePoint, createRideScene } from './ride.js?v=46';
 import { Crowd } from './crowd.js?v=46';
 import { RobotMixin } from './robot.js?v=46';
@@ -155,6 +155,14 @@ export class Game {
     this.sCol = shotColliders(map);
     this.initVehicles();
     this.camCol = this.sCol.filter((b) => b.maxY > 0.6);
+    if (map.terrain) {
+      this.pCol.groundAt = map.terrain.heightAt;
+      this.pCol.terrainCollide = map.terrain.collide;
+      this.zCol.groundAt = map.terrain.heightAt;
+      this.zCol.terrainCollide = map.terrain.collide;
+      this.sCol.terrainRay = map.terrain.rayHit;
+      this.camCol.terrainRay = map.terrain.rayHit;
+    }
     // v0.6.0: たかさの ある マップは なんかいだても わかる みちさがし（かいだんを つかう）
     this.nav = makeNav(zc, map);
     this.nav.update(map.playerStart.x, 0, map.playerStart.z); this.flowT = 0;
@@ -177,7 +185,8 @@ export class Game {
   // ---- じょうたい ----
   resetRun() {
     const s = this.map.playerStart;
-    this.pos = new THREE.Vector3(s.x, s.y || 0, s.z); this.vy = 0; this.onGround = true;
+    const sy = s.y != null ? s.y : (this.pCol?.groundAt ? this.pCol.groundAt(s.x, s.z) : 0);
+    this.pos = new THREE.Vector3(s.x, sy, s.z); this.vy = 0; this.onGround = true;
     this.yaw = this.yawT = s.yaw; this.pitch = this.pitchT = this.map.ride === 'airride' ? -0.32 : -0.05; this.handgunPose = null;
     if (this.rideScene) { this.rideScene.time = 0; this.rideScene.angle = 0; if (this.map.ride) { const p = ridePoint(this.map.ride, 0); this.pos.set(p.x,p.y,p.z); } this.rideScene.update(0, this.pos); } this.recoilP = 0; this.recoilY = 0;
     this.resetMelee?.();
@@ -457,6 +466,10 @@ export class Game {
       this.boss = zz;
       this.hud.bossBar?.({ name: this.bossName(), hp: 1 });
       if (this.gk && this.gkBossRt) this.gkBossRt.attach(zz); // v0.17.0: ボスごとの わざ
+    }
+    if (y === 0 && this.pCol?.groundAt) {
+      const ty = this.pCol.groundAt(x, z);
+      zz.y = y = groundHeight(x, z, 0.2, ty + 0.5, this.pCol);
     }
     model.root.position.set(x, y, z);
     this.zombies.push(zz);
@@ -783,7 +796,7 @@ export class Game {
       if (dist < nearest) nearest = dist;
       let mvx = 0, mvz = 0, moving = false;
       if (z.climb) { this.updateClimb(z, dt); continue; }
-      if (z.kvx || z.kvz || z.y > 0 || z.vy) this.slideZombie(z, dt);
+      if (z.kvx || z.kvz || z.vy || (!this.pCol?.groundAt && z.y > 0)) this.slideZombie(z, dt);
       const pdy = this.pos.y - z.y;            // プレイヤーが どれだけ うえに いるか
       const higher = PF > z.y + 0.45 && !this.pReach;  // プレイヤーが はこの うえ → のぼる（かいだんで いける ところは あるいて いく）
       const reachA = ATTACK_RANGE * (z.kind === 'boss' ? 1.45 : z.kind === 'brute' ? 1.1 : 1);
@@ -912,9 +925,11 @@ export class Game {
           if (qd < qm && qd > 1e-4 && Math.abs(ab.y - z.y) < 1.2) { nx = ab.x + qx / qd * qm; nz = ab.z + qz / qd * qm; }
         }
         z.x = nx; z.z = nz;
-        if (this.vertical && !z.fly) { // かいだん: 1だんずつ のぼる・おりる
+        if ((this.vertical || this.pCol?.groundAt) && !z.fly) { // かいだん・起伏: 滑らかに昇降
           const gy = groundHeight(z.x, z.z, 0.15, z.y + 0.001, this.pCol);
-          if (gy > z.y) { z.y = gy; z.vy = 0; } else if (gy < z.y - 0.001 && !z.vy) z.vy = -0.01;
+          if (gy > z.y) { z.y = gy; z.vy = 0; }
+          else if (this.pCol?.groundAt && z.y - gy < 0.45 && !z.vy) { z.y = gy; }
+          else if (gy < z.y - 0.001 && !z.vy) z.vy = -0.01;
         }
         z.phase += dt * sp * (z.kind === 'runner' ? 3.2 : z.kind === 'crawler' ? 6 : 4.2);
         // はこに ぶつかったら よじのぼる（プレイヤーが うえに いる ときだけ）
@@ -924,6 +939,10 @@ export class Game {
         }
       }
       if (z.climb) continue;
+      if (!moving && this.pCol?.groundAt && !z.fly && !z.vy) {
+        const gy = groundHeight(z.x, z.z, 0.15, z.y + 0.35, this.pCol);
+        if (Math.abs(z.y - gy) < 0.45) z.y = gy;
+      }
       if (z.lodOn) { z.vis = !this.cullOn || this.levelVisible(z.x, z.y, z.z); m.root.position.set(z.x, z.y, z.z); m.root.rotation.y = z.yaw; continue; } // v0.12.0: とおくの かんたんモデル（てあしの アニメは なし）
       // アニメ
       const swing = moving ? Math.sin(z.phase) : 0;
@@ -1181,7 +1200,7 @@ export class Game {
     if (z.bumpT > 0) this.meleeBump(z, dt); // v0.13.0: ふっとんで なかまに ぶつかる
     z.kvx *= k; z.kvz *= k;
     if (Math.abs(z.kvx) + Math.abs(z.kvz) < 0.05) z.kvx = z.kvz = 0;
-    if (z.y > 0 || z.vy) {
+    if (this.pCol?.groundAt || z.y > 0 || z.vy) {
       const gy = groundHeight(z.x, z.z, 0.15, z.y + 0.001, this.pCol);
       if (z.y > gy + 0.001 || z.vy) {
         z.vy -= FLY_G * dt; z.y += z.vy * dt;
@@ -1929,7 +1948,7 @@ export class Game {
     this.pos.y += this.vy * dt;
     const gh = groundHeight(this.pos.x, this.pos.z, PLAYER_R, this.pos.y + 0.001, this.pCol);
     if (this.pos.y <= gh) { if (!this.onGround && this.vy < -4) this.landT = 0.15; this.pos.y = gh; this.vy = 0; this.onGround = true; }
-    else if (wasG && this.vy <= 0 && this.pos.y - gh < 0.36) { this.pos.y = gh; this.vy = 0; this.onGround = true; } // かいだんを おりる（ぴょんぴょん しない）
+    else if (wasG && this.vy <= 0 && this.pos.y - gh < (this.pCol?.groundAt ? 0.46 : 0.36)) { this.pos.y = gh; this.vy = 0; this.onGround = true; } // かいだんを おりる（ぴょんぴょん しない）
     else if (this.pos.y > gh + 0.05) this.onGround = false;
     if (lad && !this.onLadder && this.vy < 0 && inp.my > -0.2 && this.pos.y > lad.base + 0.2) this.vy = Math.max(this.vy, -1.2); // はしごに つかまって ゆっくり おりる
     if (this.map.ride && this.rideScene) {
@@ -2148,7 +2167,8 @@ export class Game {
     const dist = cameraDistance(this.shoulder.x, this.shoulder.y, this.shoulder.z, back.x, back.y, back.z, want, this.camCol, 0.25);
     this.camDist = lerp(this.camDist || want, dist, dist < (this.camDist || want) ? 1 : Math.min(1, dt * 6));
     cam.position.copy(this.shoulder).addScaledVector(back, this.camDist);
-    if (cam.position.y < 0.25) cam.position.y = 0.25;
+    const camMinY = (this.pCol?.groundAt ? this.pCol.groundAt(cam.position.x, cam.position.z) : 0) + 0.25;
+    if (cam.position.y < camMinY) cam.position.y = camMinY;
     cam.rotation.set(pitch, yaw, 0, 'YXZ');
     this.camBaseQ = (this.camBaseQ || new THREE.Quaternion()).copy(cam.quaternion);
     // ゆれ
@@ -2180,7 +2200,7 @@ export class Game {
   }
 
   followSun() {
-    this.sun.target.position.set(this.pos.x, 0, this.pos.z);
+    this.sun.target.position.set(this.pos.x, this.pos.y || 0, this.pos.z);
     this.sun.position.copy(this.sun.target.position).add(this.sunOff);
   }
 

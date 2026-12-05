@@ -12,10 +12,10 @@ const build = () => buildFrontierMap(mapBuilder);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const near = (b, p, r) => Math.hypot((b.minX + b.maxX) / 2 - p.x, (b.minZ + b.maxZ) / 2 - p.z) <= r;
 
-test('frontier is a 640m open field with a grass theme and a clear start', () => {
+test('frontier is a 1200m open field with a grass theme and a clear start', () => {
   const map = build();
-  assert.equal(FRONTIER.half, 320);
-  assert.equal(map.half, 320);
+  assert.equal(FRONTIER.half, 600);
+  assert.equal(map.half, 600);
   assert.equal(map.theme.ground, 'grass');
   assert.equal(map.theme.far, 'office');
   assert.deepEqual(map.playerStart, { x: 0, z: 6, yaw: 0 });
@@ -148,22 +148,51 @@ test('render budget stays inside the mobile envelope', () => {
 test('every grassy and rock hill can be walked from base to summit using real host physics', () => {
   const map = build();
   const col = map.boxes.filter((b) => b.collide);
+  col.groundAt = map.terrain.heightAt;
+  col.terrainCollide = map.terrain.collide;
   const rPlayer = 0.4;
-  assert.ok(FRONTIER.hills.length >= 5, `hills ${FRONTIER.hills.length}`);
-  for (const hill of FRONTIER.hills) {
+  assert.ok(map.hills.length >= 5, `hills ${map.hills.length}`);
+  for (const hill of map.hills) {
     let x = hill.x - hill.rBase - 1.5;
     let z = hill.z;
-    let y = 0;
-    for (let i = 0; i < 160; i++) {
+    let y = map.terrain.heightAt(x, z);
+    for (let i = 0; i < 200; i++) {
       const nextX = x + 0.18;
       const c = collideCircle(nextX, z, rPlayer, y, col, 0.3);
       x = c.x;
       z = c.z;
-      y = Math.max(0, groundHeight(x, z, rPlayer, y, col, 0.3));
+      y = groundHeight(x, z, rPlayer, y, col, 0.3);
       if (x >= hill.x - 4.5) break;
     }
     assert.ok(y >= hill.height - 0.26, `${hill.id} reached y=${y.toFixed(2)} < ${hill.height - 0.26}`);
   }
+});
+
+test('continuous terrain provides roadside ditches, craters, mesa cliffs/ramps, 3D LOS, and flat ruin pads', () => {
+  const map = build();
+  const T = map.terrain;
+  assert.ok(T && typeof T.heightAt === 'function');
+  // 4棟の廃墟の四隅と中央はすべてフラット y=0 で浮き・埋まりゼロ
+  for (const r of map.ruins) {
+    for (const [dx, dz] of [[0, 0], [-r.w / 2, -r.d / 2], [r.w / 2, -r.d / 2], [-r.w / 2, r.d / 2], [r.w / 2, r.d / 2]]) {
+      const h = T.heightAt(r.x + dx, r.z + dz);
+      assert.ok(Math.abs(h) < 0.02, `${r.id} corner (${dx},${dz}) floated at y=${h.toFixed(3)}`);
+    }
+  }
+  // 道路脇の側溝（マイナス標高）と小クレーター底
+  assert.ok(T.heightAt(-14.5, 42) < -0.35, 'roadside ditch dips below road grade');
+  assert.ok(T.heightAt(-48, -78) < -1.0, 'core crater has deep bowl');
+  // 荒野メサ：崖側は急斜面ブロック、スロープ側は歩行可能
+  const m = T.mesas[1];
+  const cliffX = m.x - Math.cos(m.rampAng) * m.rx * 0.93;
+  const cliffZ = m.z - Math.sin(m.rampAng) * m.rz * 0.93;
+  const rampX = m.x + Math.cos(m.rampAng) * m.rx * 1.05;
+  const rampZ = m.z + Math.sin(m.rampAng) * m.rz * 1.05;
+  assert.equal(T.isCliff(cliffX, cliffZ), true, 'mesa cliff wall blocks direct climb');
+  assert.equal(T.isCliff(rampX, rampZ), false, 'mesa access ramp is walkable');
+  assert.ok(T.heightAt(m.x, m.z) > 6.5, 'mesa summit rises above 6.5m');
+  // 3D 地形視線遮蔽：東丘の反対側同士は地面に遮られる
+  assert.equal(T.lineClear(32, 1.0, -58, 80, 1.0, -58), false, 'east hill blocks low sightline');
 });
 
 test('village houses cluster in the eastern neighborhood while bandit hideout sits west', () => {

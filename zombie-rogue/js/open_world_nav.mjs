@@ -68,6 +68,7 @@ export function createOpenWorldNav(boxes, half = 320, options = {}) {
   const windowHalf = Math.max(cell * 2, Number(options.windowHalf) || OPEN_NAV.windowHalf);
   const hashCell = Math.max(cell, Number(options.hashCell) || OPEN_NAV.hashCell);
   const inflate = Number.isFinite(options.inflate) ? options.inflate : OPEN_NAV.inflate;
+  const terrain = options.terrain || null;
   const W = Math.max(2, Math.round((windowHalf * 2) / cell)); // 56 マス（2m セル）
   const N = W * W; // 3,136 セル
 
@@ -116,6 +117,17 @@ export function createOpenWorldNav(boxes, half = 320, options = {}) {
               blocked[row + gx] = 1;
             }
           }
+        }
+      }
+    }
+    if (terrain?.isCliff) {
+      for (let gz = 0; gz < W; gz++) {
+        const cz = oz + (gz + 0.5) * cell;
+        const row = gz * W;
+        for (let gx = 0; gx < W; gx++) {
+          if (blocked[row + gx]) continue;
+          const cx = ox + (gx + 0.5) * cell;
+          if (terrain.isCliff(cx, cz)) blocked[row + gx] = 1;
         }
       }
     }
@@ -219,6 +231,7 @@ export function createOpenWorldNav(boxes, half = 320, options = {}) {
         const t = s / steps;
         if (hash.blockedAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false;
       }
+      if (terrain?.lineClear && !terrain.lineClear(x0, y0, z0, x1, y1, z1)) return false;
       return true;
     },
 
@@ -253,7 +266,7 @@ export function createOpenWorldNav(boxes, half = 320, options = {}) {
         if (!ok) continue;
         const x = cellCenterX(i), z = cellCenterZ(i);
         if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
-        out.push([x, z, 0]);
+        out.push([x, z, terrain ? terrain.heightAt(x, z) : 0]);
       }
       return out;
     },

@@ -3,10 +3,10 @@
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=41';
-import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=1';
+import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=67';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
-import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=67';
+import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=95';
 
 const ROAD_PROP_LIMIT = 76;
 const DRIVE_CLEARANCE = 3.2;
@@ -53,7 +53,7 @@ const COLLIDER_SIZE = Object.freeze({
  * 既に frontier_map 側でコライダーを持つ手置き品（heroWrecks / heroSigns）は除く。
  * これまでプロップは描画のみで、移動・射撃・視線・経路がすべて素通りしていた。
  */
-export function roadPropColliders(items) {
+export function roadPropColliders(items, terrain = null) {
   const out = [];
   for (const it of items ?? []) {
     if (!it || it.hero) continue;
@@ -63,7 +63,7 @@ export function roadPropColliders(items) {
     const cos = Math.abs(Math.cos(yaw)), sin = Math.abs(Math.sin(yaw));
     const hx = (cos * size.w + sin * size.d) / 2;
     const hz = (sin * size.w + cos * size.d) / 2;
-    const y = Number.isFinite(it.y) ? it.y : 0;
+    const y = terrain ? terrain.heightAt(it.x, it.z) : (Number.isFinite(it.y) ? it.y : 0);
     out.push({
       mat: 'none',
       minX: it.x - hx, maxX: it.x + hx,
@@ -208,7 +208,7 @@ export function planRoadProps(map = {}, opt = {}) {
   return out;
 }
 
-function buildPropShadowMesh(THREE, items) {
+function buildPropShadowMesh(THREE, items, terrain = null) {
   if (!items.length) return null;
   const size = 32;
   const data = new Uint8Array(size * size * 4);
@@ -231,11 +231,20 @@ function buildPropShadowMesh(THREE, items) {
   });
   const mesh = new THREE.InstancedMesh(geo, mat, items.length);
   mesh.name = 'Road props contact shadows';
-  const dummy = new THREE.Object3D();
+  const dummy = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), qYaw = new THREE.Quaternion(), qTilt = new THREE.Quaternion();
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    dummy.position.set(it.x, it.y + 0.028, it.z);
-    dummy.rotation.set(0, it.yaw, 0);
+    const ty = terrain ? terrain.heightAt(it.x, it.z) : it.y;
+    const tn = terrain ? terrain.normalAt(it.x, it.z) : null;
+    dummy.position.set(it.x, ty + 0.032, it.z);
+    qYaw.setFromAxisAngle(up, it.yaw);
+    if (tn) {
+      nv.set(tn.x, tn.y, tn.z).normalize();
+      qTilt.setFromUnitVectors(up, nv);
+      dummy.quaternion.copy(qTilt).multiply(qYaw);
+    } else {
+      dummy.quaternion.copy(qYaw);
+    }
     dummy.scale.set(it.shadow.w * it.scale, 1, it.shadow.d * it.scale);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
@@ -261,7 +270,8 @@ export function attachRoadProps(scene, THREE, map, opt = {}) {
 
   let disposed = false;
   const cleanups = [];
-  const shadowPack = buildPropShadowMesh(THREE, items);
+  const terrain = map?.terrain ?? null;
+  const shadowPack = buildPropShadowMesh(THREE, items, terrain);
   if (shadowPack) {
     root.add(shadowPack.mesh);
     cleanups.push(() => shadowPack.dispose());
@@ -284,10 +294,21 @@ export function attachRoadProps(scene, THREE, map, opt = {}) {
       }
       const inst = new THREE.InstancedMesh(node.geometry, mat, list.length);
       inst.name = `RoadProp:${kind}`;
+      const up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), qYaw = new THREE.Quaternion(), qTilt = new THREE.Quaternion();
+      const tiltable = kind.startsWith('Car') || kind === 'PropGuardrail';
       for (let i = 0; i < list.length; i++) {
         const it = list[i];
-        dummy.position.set(it.x, it.y, it.z);
-        dummy.rotation.set(0, it.yaw, 0);
+        const ty = terrain ? terrain.heightAt(it.x, it.z) : it.y;
+        const tn = tiltable && terrain ? terrain.normalAt(it.x, it.z) : null;
+        dummy.position.set(it.x, ty, it.z);
+        qYaw.setFromAxisAngle(up, it.yaw);
+        if (tn) {
+          nv.set(tn.x, tn.y, tn.z).normalize();
+          qTilt.setFromUnitVectors(up, nv);
+          dummy.quaternion.copy(qTilt).multiply(qYaw);
+        } else {
+          dummy.quaternion.copy(qYaw);
+        }
         dummy.scale.setScalar(it.scale);
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);

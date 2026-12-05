@@ -10,8 +10,9 @@ import {
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
 } from './scenery_flora.mjs?v=31';
 import {applyHeightFog} from './render_profile.mjs?v=41';
-import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=1';
+import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=95';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
+import {createTerrainVisuals} from './terrain_mesh.mjs?v=95';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -323,9 +324,13 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(rx,ry,rz);tmp.updateMatrix();
     if(!batches.has(key))batches.set(key,[]);batches.get(key).push([tmp.matrix.clone(),tint]);
   }
+  const terrain = map?.terrain ?? null;
+  const gY = (x, z) => (terrain ? terrain.heightAt(x, z) : 0);
   const emit=list=>{for(const p of list)part(p.shape,p.x,p.y,p.z,p.w,p.h,p.d,p.color,p.rz,p.ry,p.rx);};
+  const emitGround=list=>{for(const p of list)part(p.shape,p.x,p.y+gY(p.x,p.z),p.z,p.w,p.h,p.d,p.color,p.rz,p.ry,p.rx);};
   const reserved=buildReservedRects({ruins:map?.ruins,houses:map?.houses,includeDefaultRuins:half>=90,margin:0.5});
   const emitFlora=list=>emit(filterFloraParts(list,reserved));
+  const emitFloraGround=list=>emitGround(filterFloraParts(list,reserved));
   const steel=0x425456,cream=0xe7d7b1,oxide=0xa65236;
 
   // Elevated rusted municipal water tank (north-west landmark).
@@ -376,15 +381,15 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     const warmth=BIOME_FLORA[biome.id]?.tree ?? 0.4;
     const kind=biome.treeKind==='cedar'?'cedar':biome.treeKind==='birch'?(random()<0.7?'birch':'broadleaf')
       :(random()>warmth?'cedar':random()<0.5?'birch':'broadleaf');
-    emit(tree(kind,floraRng,x,z,{height:h}));
+    emit(tree(kind,floraRng,x,z,{y:gY(x,z)-0.15,height:h}));
   }
 
   // Upgrade street tree anchors (mat==='log') with proper birch / broadleaf / cedar + lush meadow base.
-  for(const b of map?.boxes??[]) if(b.mat==='log'&&b.collide&&b.minY===0&&b.maxY>2&&b.maxX-b.minX<1) {
-    const x=(b.minX+b.maxX)/2,z=(b.minZ+b.maxZ)/2;
+  for(const b of map?.boxes??[]) if(b.mat==='log'&&b.collide&&!b.bridge&&b.maxY-b.minY>2&&b.maxX-b.minX<1) {
+    const x=(b.minX+b.maxX)/2,z=(b.minZ+b.maxZ)/2,ty=gY(x,z);
     const kind=treeKind(x,z);
-    emit(tree(kind,floraRng,x,z,{height:Math.max(4.6,b.maxY+2.4)}));
-    emitFlora(meadow(floraRng,x,z,{radius:1.45,flowers:.8}));
+    emit(tree(kind,floraRng,x,z,{y:ty-0.12,height:Math.max(4.6,(b.maxY-b.minY)+2.2)}));
+    emitFloraGround(meadow(floraRng,x,z,{radius:1.45,flowers:.8}));
   }
 
   // Cascading vine curtains & rooftop saplings on ruined brick buildings.
@@ -414,7 +419,7 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   for(let i=0;i<18;i++){
     const cx=(floraRng()*2-1)*(half-6), cz=(floraRng()*2-1)*(half-6);
     if(isInReservedRect(cx,cz,reserved))continue;
-    emitFlora(crack(floraRng,cx,cz,floraRng()*TAU));
+    emitFloraGround(crack(floraRng,cx,cz,floraRng()*TAU));
   }
   const frontierHills = half > 60 ? (map?.hills ?? DEFAULT_FRONTIER_HILLS) : [];
   if (half > 60) {
@@ -430,7 +435,7 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     }
     // 散布「範囲」は half に連動する（scatterFrontierMeadows が half-10 の箱へ散らす）が、
     // インスタンス総数は据え置き＝広い世界ほど草は自然にまばらになる（予算を増やさない）。
-    emit(scatterFrontierMeadows(floraRng, half, meadowReserved, 160));
+    emitGround(scatterFrontierMeadows(floraRng, half, meadowReserved, 220));
     // 崩れた高架ハイウェイの縁に繊細な垂れツタと立体低木（追加ドロー 0）
     emit(vineCurtain(floraRng, { x0: -56.0, z0: -44.65, x1: -46.5, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.2, density: 1.4 }));
     emit(vineCurtain(floraRng, { x0: -44.0, z0: -44.65, x1: -34.0, z1: -44.65, nx: 0, nz: -1, top: 7.75, maxLen: 3.4, density: 1.5 }));
@@ -455,8 +460,9 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
         const a = (i * TAU) / 14 + floraRng() * 0.3;
         const r = h.rTop + 1.2 + floraRng() * 4.5;
         const t = Math.min(1, Math.max(0, (r - h.rTop) / Math.max(1, h.rBase - h.rTop)));
-        const y = h.height * (0.5 + 0.5 * Math.cos(Math.PI * t));
-        part('tuft', h.x + Math.cos(a) * r, y, h.z + Math.sin(a) * r, 0.42, 0.36, 0.42, 0x769952, 0, a, 0);
+        const tx = h.x + Math.cos(a) * r, tz = h.z + Math.sin(a) * r;
+        const y = terrain ? gY(tx, tz) : h.height * (0.5 + 0.5 * Math.cos(Math.PI * t));
+        part('tuft', tx, y, tz, 0.42, 0.36, 0.42, 0x769952, 0, a, 0);
       }
     }
     // 南東の池：岸辺の石・葦の群生・水面の睡蓮・北岸の朽ちた木の桟橋（追加ドロー 0）
@@ -560,19 +566,23 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     items.forEach(([matrix,tint],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color.set(tint));});batch.computeBoundingSphere();root.add(batch);
   }
 
-  // 歩ける芝生の丘の滑らかな視覚メッシュ（1ドローコール）
-  let hillsGeo = null, hillsMat = null;
-  if (frontierHills.length) {
-    hillsGeo = makeHillsGeo(T, frontierHills);
-    hillsMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, envMapIntensity: 0.45 });
-    applyHeightFog(hillsMat);
-    const hillsMesh = new T.Mesh(hillsGeo, hillsMat);
-    hillsMesh.name = 'Boundary City grassy hills';
-    root.add(hillsMesh);
+  // 連続ハイトフィールド地形メッシュ（terrain がある場合は丘・バイオーム板を一本化）
+  let terrainVis = null, hillsGeo = null, hillsMat = null, biomeGround = null;
+  if (terrain) {
+    terrainVis = createTerrainVisuals(T, map, terrain);
+    for (const m of terrainVis.meshes) root.add(m);
+  } else {
+    if (frontierHills.length) {
+      hillsGeo = makeHillsGeo(T, frontierHills);
+      hillsMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, envMapIntensity: 0.45 });
+      applyHeightFog(hillsMat);
+      const hillsMesh = new T.Mesh(hillsGeo, hillsMat);
+      hillsMesh.name = 'Boundary City grassy hills';
+      root.add(hillsMesh);
+    }
+    biomeGround = makeBiomeGround(T, half);
+    if (biomeGround) root.add(biomeGround.mesh);
   }
-
-  const biomeGround = makeBiomeGround(T, half);
-  if (biomeGround) root.add(biomeGround.mesh);
 
   const wetGeo=makePuddleGeo(T);
   const wetMat=new T.MeshStandardMaterial({color:0x53727c,roughness:.24,metalness:.38,envMapIntensity:1.09});
@@ -582,7 +592,7 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     const wet=new T.InstancedMesh(wetGeo,wetMat,puddles.length);
     puddles.forEach((p,i)=>{
       const pavement=(map?.boxes??[]).find(b=>b.maxY<.15&&p.x>b.minX&&p.x<b.maxX&&p.z>b.minZ&&p.z<b.maxZ);
-      tmp.position.set(p.x,(pavement?.maxY??0)+.005,p.z);
+      tmp.position.set(p.x,Math.max(gY(p.x,p.z),pavement?.maxY??-99)+.008,p.z);
       tmp.scale.set(p.w,1,p.d);tmp.rotation.set(0,p.ry,0);tmp.updateMatrix();
       wet.setMatrixAt(i,tmp.matrix);wet.setColorAt(i,color.set(p.color));
     });
@@ -606,7 +616,8 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   root.add(sporePts);
 
   scene.add(root); let alive=true, sporeTime=0;
-  function update(dt=0,clock){if(!alive)return;
+  function update(dt=0,clock,playerPos=null){if(!alive)return;
+    if(terrainVis&&playerPos)terrainVis.update(playerPos.x,playerPos.z);
     skyWater.update(dt,clock,scene.fog);
     const night=clock?.night??0;
     // A small moonlit fill keeps the nearest stones legible without a light rig.
@@ -621,5 +632,5 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     }
   }
   update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
-    for(const g of Object.values(geos))g.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();bankPaint?.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();}};
+    for(const g of Object.values(geos))g.dispose();terrainVis?.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();bankPaint?.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();}};
 }

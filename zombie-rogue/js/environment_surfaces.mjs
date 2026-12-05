@@ -848,10 +848,11 @@ export function createEnvironmentSurfaces(T) {
   const restoreWorlds = new Set();
   let houseContacts = null;
   let flatSurfaces = [];
+  let activeTerrain = null;
   let ruinLights = null;
 
   function surfaceHeightAt(x, z) {
-    let height = 0;
+    let height = activeTerrain ? activeTerrain.heightAt(x, z) : 0;
     for (const b of flatSurfaces) if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) height = Math.max(height, b.maxY);
     return height;
   }
@@ -859,6 +860,7 @@ export function createEnvironmentSurfaces(T) {
   function applyWorld(world, map, options = {}) {
     if (!world) return () => {};
     const ruins = Array.isArray(options.ruins) ? options.ruins : [];
+    activeTerrain = map?.terrain ?? null;
     flatSurfaces = (map?.boxes ?? []).filter(b => !b.collide && b.maxY < .22 && ['road', 'cobble', 'concrete'].includes(b.mat));
     const restores = [];
     const materialKeys = new Map(Object.entries(world.mats).map(([key, mat]) => [mat, key]));
@@ -867,7 +869,7 @@ export function createEnvironmentSurfaces(T) {
       const key = materialKeys.get(original);
       const config = worldSurface[key];
       if (!config) continue;
-      if (map?.id === 'city' && key === 'leaves') {
+      if ((map?.id === 'city' && key === 'leaves') || (map?.terrain && key === '__ground')) {
         const visible = mesh.visible;
         mesh.visible = false;
         restores.push(() => { mesh.visible = visible; });

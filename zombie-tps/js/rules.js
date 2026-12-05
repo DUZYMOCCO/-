@@ -699,7 +699,10 @@ export function castShot(ox, oy, oz, dx, dy, dz, zombies, walls, range, skip = n
     const t = rayAABB(ox, oy, oz, dx, dy, dz, walls[i], best.t);
     if (t >= 0 && t < best.t) best = { t, kind: 'wall', index: i, head: false };
   }
-  if (oy + dy * best.t < 0 && dy < 0) { // じめん
+  if (typeof walls?.terrainRay === 'function') {
+    const tg = walls.terrainRay(ox, oy, oz, dx, dy, dz, best.t);
+    if (tg >= 0 && tg < best.t) best = { t: tg, kind: 'ground', index: -1, head: false };
+  } else if (oy + dy * best.t < 0 && dy < 0) { // じめん
     const t = -oy / dy;
     if (t < best.t) best = { t, kind: 'ground', index: -1, head: false };
   }
@@ -774,6 +777,7 @@ export function makeBoxIndex(boxes, half, cell = 4, pad = 2, cx = 0, cz = 0) {
 // ---- いどうの ぶつかり（XZ の えん × はこ）----
 // たかさを みる: あしもと y が はこの うえ(top-step)より たかければ のれる＝かべに ならない
 export function collideCircle(px, pz, r, y, boxes, step = 0.3) {
+  const terrainCollide = typeof boxes?.terrainCollide === 'function' ? boxes.terrainCollide : null;
   if (boxes.near) boxes = boxes.near(px, pz);
   let x = px, z = pz;
   for (let pass = 0; pass < 2; pass++) {
@@ -795,13 +799,18 @@ export function collideCircle(px, pz, r, y, boxes, step = 0.3) {
       }
     }
   }
+  if (terrainCollide) {
+    const tc = terrainCollide(x, z, r, y);
+    x = tc.x; z = tc.z;
+  }
   return { x, z };
 }
 
 // あしもとの ゆかの たかさ（のれる はこの うえ。なければ 0）
 export function groundHeight(x, z, r, y, boxes, step = 0.3) {
+  const base = typeof boxes?.groundAt === 'function' ? boxes.groundAt(x, z) : 0;
   if (boxes.near) boxes = boxes.near(x, z);
-  let g = 0;
+  let g = base;
   for (const b of boxes) {
     if (x + r * 0.7 < b.minX || x - r * 0.7 > b.maxX || z + r * 0.7 < b.minZ || z - r * 0.7 > b.maxZ) continue;
     if (y >= b.maxY - step && b.maxY > g) g = b.maxY;
@@ -892,6 +901,10 @@ export function cameraDistance(px, py, pz, dx, dy, dz, want, boxes, pad = 0.25) 
   let t = want;
   for (const b of boxes) {
     const h = rayAABB(px, py, pz, dx, dy, dz, b, t);
+    if (h >= 0 && h < t) t = h;
+  }
+  if (typeof boxes?.terrainRay === 'function') {
+    const h = boxes.terrainRay(px, py - 0.22, pz, dx, dy, dz, t);
     if (h >= 0 && h < t) t = h;
   }
   return Math.max(0.3, t === want ? want : t - pad);

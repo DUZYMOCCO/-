@@ -3,9 +3,10 @@ import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from '
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 
-export function createProps3D(scene, THREE, charVisuals = null, surfaces = null, actors = null) {
+export function createProps3D(scene, THREE, charVisuals = null, surfaces = null, actors = null, terrain = null) {
   const root = new THREE.Group();
   scene.add(root);
+  const gY = (x, z) => (terrain ? terrain.heightAt(x, z) : 0);
 
   const trapMeshes = new Map();
   const vehicleMeshes = new Map();
@@ -364,7 +365,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           trapMeshes.set(t.id, mesh);
         }
-        mesh.position.set(t.x, 0, t.z);
+        mesh.position.set(t.x, gY(t.x, t.z), t.z);
         if (mesh.userData.pulse) {
           mesh.userData.pulse.rotation.y += dt * 3;
           const s = 1 + Math.sin(clock * 8) * 0.12;
@@ -400,7 +401,8 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           vehicleMeshes.set(v.id, mesh);
         }
-        mesh.position.set(v.x, v.y || 0, v.z);
+        const vy = v.vehicleId === 'heli' ? Math.max(gY(v.x, v.z), v.y || 0) : gY(v.x, v.z);
+        mesh.position.set(v.x, vy, v.z);
         mesh.rotation.y = v.yaw || 0;
         if (mesh.userData.rotor) {
           const spin = (vehicleState.mountedId === v.id || (v.y || 0) > 0.1) ? 22 : 3;
@@ -448,7 +450,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           encMeshes.set(enc.id, mesh);
         }
-        mesh.position.set(enc.x, 0, enc.z);
+        mesh.position.set(enc.x, gY(enc.x, enc.z), enc.z);
         if (mesh.userData.beam) mesh.userData.beam.rotation.y += dt * 1.4;
       }
       for (const [id, mesh] of encMeshes.entries()) {
@@ -469,7 +471,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           smokeMeshes.set(sm.id, mesh);
         }
-        mesh.position.set(sm.x, (sm.radius || 5.5) * 0.35, sm.z);
+        mesh.position.set(sm.x, gY(sm.x, sm.z) + (sm.radius || 5.5) * 0.35, sm.z);
       }
       for (const [id, mesh] of smokeMeshes.entries()) {
         if (!activeSmokeIds.has(id)) {
@@ -488,7 +490,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           lureMeshes.set(lu.id, mesh);
         }
-        mesh.position.set(lu.x, 0.08, lu.z);
+        mesh.position.set(lu.x, gY(lu.x, lu.z) + 0.08, lu.z);
         mesh.scale.setScalar(1 + ((clock * 2.2) % 1) * 4.5);
       }
       for (const [id, mesh] of lureMeshes.entries()) {
@@ -510,7 +512,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           structMeshes.set(st.id, mesh);
         }
-        mesh.position.set(st.x, 0, st.z);
+        mesh.position.set(st.x, gY(st.x, st.z), st.z);
         mesh.rotation.y = st.yaw || 0;
         if (mesh.userData.flame) {
           mesh.userData.flame.rotation.y += dt * 4;
@@ -540,13 +542,14 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           root.add(mesh);
           houseMeshes.set(hs.id, mesh);
         }
-        mesh.position.set(hs.x, 0, hs.z);
+        const hy = gY(hs.x, hs.z);
+        mesh.position.set(hs.x, hy, hs.z);
         const yaw = mesh.rotation.y = hs.yaw || 0;
         const npc = mesh.userData.npc;
         const height = npc && surfaces ? surfaces.surfaceHeightAt(
           hs.x + npc.position.x * Math.cos(yaw) + npc.position.z * Math.sin(yaw),
           hs.z - npc.position.x * Math.sin(yaw) + npc.position.z * Math.cos(yaw),
-        ) : 0;
+        ) - hy : 0;
         if (npc) npc.position.y = height;
         if (mesh.userData.glbGirl) {
           mesh.userData.glbGirl.mixer?.update?.(dt);

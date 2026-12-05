@@ -558,7 +558,8 @@ export function installActors(THREE, game, fallback, options = {}) {
         // 原作は down 時に z.vy = 2.2 で小さく跳ねる。新スキンのリアクションと二重になると
         // ブロック人形がピョンと浮くので、接地中なら足を地面へ戻す。
         if (enemy.vy > 0.5 && !enemy.leap && !enemy.climb) enemy.vy = 0;
-        if (!enemy.leap && !enemy.climb && (enemy.y || 0) <= 0.05) enemy.y = 0;
+        const gFloor = game.pCol?.groundAt ? game.pCol.groundAt(enemy.x, enemy.z) : 0;
+        if (!enemy.leap && !enemy.climb && (enemy.y || 0) <= gFloor + 0.05) enemy.y = gFloor;
       }
       if (old.inner) {
         if (old.inner.rotation.x !== 0 || old.inner.rotation.z !== 0) old.inner.rotation.set(0, 0, 0);

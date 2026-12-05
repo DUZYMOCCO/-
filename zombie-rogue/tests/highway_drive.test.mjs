@@ -49,6 +49,10 @@ for (const half of [320, 600, 1000]) {
   test(`h=${half}: real vehicle collision permits full highway traversal`, () => {
     const map = buildFrontierMapAt(mapBuilder, half);
     const colliders = map.boxes.filter((b) => b.collide);
+    if (map.terrain) {
+      colliders.groundAt = map.terrain.heightAt;
+      colliders.terrainCollide = map.terrain.collide;
+    }
     const pavement = map.boxes.filter((b) => b.mat === 'road' && !b.collide && b.maxY < 0.1);
     const blocked = [];
     for (const route of map.highways) {
@@ -60,12 +64,17 @@ for (const half of [320, 600, 1000]) {
           const nx = (az - bz) / length, nz = (bx - ax) / length;
           for (const offset of [-4.5, 0, 4.5]) {
             const px = x + offset * nx, pz = z + offset * nz;
-            assert.ok(pavement.some((b) => px >= b.minX - 1e-6 && px <= b.maxX + 1e-6
-              && pz >= b.minZ - 1e-6 && pz <= b.maxZ + 1e-6), `${route.id}: missing pavement at (${px}, ${pz})`);
+            // 中央核は平箱舗装、外周 (r > 96m) は terrain_mesh.mjs の起伏追従ハイウェイリボンで舗装
+            const pavedByBox = pavement.some((b) => px >= b.minX - 1e-6 && px <= b.maxX + 1e-6
+              && pz >= b.minZ - 1e-6 && pz <= b.maxZ + 1e-6);
+            const pavedByRibbon = Boolean(map.terrain) && Math.hypot(px, pz) >= 95
+              && map.terrain.roadDistance(px, pz) <= route.width / 2 + 0.05;
+            assert.ok(pavedByBox || pavedByRibbon, `${route.id}: missing pavement at (${px}, ${pz})`);
           }
           for (const offset of [-3.2, 0, 3.2]) {
             const px = x + offset * nx, pz = z + offset * nz;
-            const hit = collideCircle(px, pz, 1.8, 0, colliders);
+            const py = map.terrain ? map.terrain.heightAt(px, pz) : 0;
+            const hit = collideCircle(px, pz, 1.8, py, colliders);
             if (Math.hypot(hit.x - px, hit.z - pz) > 0.15) blocked.push([route.id, px, pz]);
           }
           if (t === 1) break;

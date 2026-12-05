@@ -20,12 +20,42 @@ function inlet(w, angle, span, reverse) {
 export function buildBoundaryRiver(pond, lake) {
   const source = inlet(pond, -.12, .37, false);
   const sink = lake ? inlet(lake, -1.56, .113, true) : null;
-  const knots = [
-    [source.x, source.z, source.width], [58, 57, 4.2], [66, 61, 4.7],
-    [75, 63, 4.5], [85, 65, 3.0], [92, 74, 4.8], [96, 86, 5.7],
-    [92, 100, 4.0], [96, 113, 5.4], [106, 124, 5.9], [114, 138, 3.6],
-    ...(sink ? [[121, 150, 4.7], [sink.x-.2, sink.z-8, 4.4], [sink.x, sink.z, sink.width]] : [[118, 150, 2.8], [123, 158, .12]]),
+  // 中央核の流路（pond → 96,113）は固定維持し、外周区間を滑らかなエルミート曲線で南湖へ接続する。
+  // half=320/600/1000 のすべてで反転三角形 0・道路離隔 21m 以上を保証。
+  const coreKnots = [
+    [source.x, source.z, source.width],
+    [58, 57, 4.2], [66, 61, 4.7], [75, 63, 4.5], [85, 65, 3.0],
+    [92, 74, 4.8], [96, 86, 5.7], [92, 100, 4.0], [96, 113, 5.4],
   ];
+  let tail;
+  if (!sink) {
+    tail = [[106, 124, 5.9], [114, 138, 3.6], [118, 150, 2.8], [123, 158, .12]];
+  } else {
+    const ax = 96, az = 113, tx = sink.x, tz = sink.z;
+    const span = Math.hypot(tx - ax, tz - az);
+    if (span < 75) {
+      tail = [[106, 124, 5.9], [114, 138, 3.6], [121, 150, 4.7], [tx - .2, tz - 8, 4.4], [tx, tz, sink.width]];
+    } else {
+      const nSeg = Math.max(5, Math.round(span / 20));
+      const t0x = 0.40 * span, t0z = 0.92 * span;
+      const t1x = 0.05 * span, t1z = 0.98 * span;
+      tail = [];
+      for (let k = 1; k < nSeg; k++) {
+        const u = k / nSeg;
+        const h00 = (2 * u - 3) * u * u + 1;
+        const h10 = ((u - 2) * u + 1) * u;
+        const h01 = (3 - 2 * u) * u * u;
+        const h11 = (u - 1) * u * u;
+        const meander = Math.sin(u * Math.PI) * Math.sin(u * Math.PI * 2.5) * 6.0;
+        const px = h00 * ax + h10 * t0x + h01 * tx + h11 * t1x + meander;
+        const pz = h00 * az + h10 * t0z + h01 * tz + h11 * t1z;
+        const w = 4.6 + Math.sin(u * Math.PI * 3.0);
+        tail.push([px, pz, w]);
+      }
+      tail.push([tx, tz, sink.width]);
+    }
+  }
+  const knots = [...coreKnots, ...tail];
   const samples = [];
   const subdivisions = 8;
   for (let i = 0; i < knots.length - 1; i++) {
@@ -54,8 +84,8 @@ export function buildBoundaryRiver(pond, lake) {
 
 export function frontierRiver(map) {
   if (!map?.pond || !map.highways || map.half < 240) return null;
-  const lake = map.lakes?.find(w => w.id === 'south_lake' && Math.hypot(w.x-125,w.z-195)<8);
-  return buildBoundaryRiver(map.pond,lake);
+  const lake = map.lakes?.find((w) => w.id === 'south_lake') || null;
+  return buildBoundaryRiver(map.pond, lake);
 }
 
 // Placement exclusion only: these never become physics or navigation boxes.

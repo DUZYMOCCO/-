@@ -1,14 +1,14 @@
 import original from '../../zombie-tps/js/index.js?v=46';
-import {Game} from '../../zombie-tps/js/game.js?v=87';
+import {Game} from '../../zombie-tps/js/game.js?v=95';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
-import {normalizeSave,castShot,meleeDur,makeBoxIndex} from '../../zombie-tps/js/rules.js?v=86';
+import {normalizeSave,castShot,meleeDur,makeBoxIndex} from '../../zombie-tps/js/rules.js?v=95';
 import {playerColliders,zombieColliders,shotColliders} from '../../zombie-tps/js/map.js?v=46';
 import {Sfx} from '../../zombie-tps/js/sfx.js?v=86';
 import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=69';
+import {attachScenery} from './scenery.mjs?v=95';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
@@ -36,21 +36,21 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
 import {stepFactionFights,CLAN_DEFS,CLAN_IDS} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=39';
+import {createProps3D} from './props3d.mjs?v=95';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
-import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
-import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=94';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=95';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=95';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
-import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=69';
+import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=95';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=67';
+import {buildFrontierMap} from './frontier_map.mjs?v=95';
 import {attachAbBusShelter} from './ab_bus_shelter.mjs?v=67';
 import {attachAbRoadOffice} from './ab_road_office.mjs?v=67';
 import {biomeAt} from './world_biomes.mjs?v=1';
-import {createOpenWorldNav} from './open_world_nav.mjs?v=1';
+import {createOpenWorldNav} from './open_world_nav.mjs?v=95';
 // 原作の狭い city ではなく、境界街専用の広大フィールドを使う（zombie-tps は無変更）。
 registerMap('frontier', buildFrontierMap);
 
@@ -84,10 +84,12 @@ function markers(game,sites){
   const inst=markGeo.map(g=>new THREE.InstancedMesh(g,markMat,far.length));
   const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1),p=new THREE.Vector3();
   inst.forEach(m=>group.add(m));
+  const gy=(x,z)=>game.map?.terrain?game.map.terrain.heightAt(x,z):0;
   far.forEach((s,i)=>{
-   p.set(s.x,.18,s.z);q.setFromEuler(new THREE.Euler(Math.PI/2,0,0));mtx.compose(p,q,one);inst[0].setMatrixAt(i,mtx);
-   p.set(s.x,1.65,s.z);q.identity();mtx.compose(p,q,one);inst[1].setMatrixAt(i,mtx);
-   p.set(s.x,3.5,s.z);q.setFromEuler(new THREE.Euler(0,Math.PI/4,0));mtx.compose(p,q,one);inst[2].setMatrixAt(i,mtx);
+   const y=gy(s.x,s.z);
+   p.set(s.x,y+.18,s.z);q.setFromEuler(new THREE.Euler(Math.PI/2,0,0));mtx.compose(p,q,one);inst[0].setMatrixAt(i,mtx);
+   p.set(s.x,y+1.65,s.z);q.identity();mtx.compose(p,q,one);inst[1].setMatrixAt(i,mtx);
+   p.set(s.x,y+3.5,s.z);q.setFromEuler(new THREE.Euler(0,Math.PI/4,0));mtx.compose(p,q,one);inst[2].setMatrixAt(i,mtx);
   });
   inst.forEach(m=>{m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;});
  }
@@ -124,7 +126,7 @@ function markers(game,sites){
   sync(base,shelter=null){
    const lv=shelter?.level??0;
    homeGrp.visible=lv>0;
-   if(lv>0&&shelter.x!=null)homeGrp.position.set(shelter.x,0,shelter.z);
+   if(lv>0&&shelter.x!=null)homeGrp.position.set(shelter.x,game.map?.terrain?game.map.terrain.heightAt(shelter.x,shelter.z):0,shelter.z);
    fire.visible=lv>=1&&lv<=3;
    tent.visible=lv===2;
    lean.visible=lv===3;
@@ -181,7 +183,7 @@ function attachTreasureBoxes(scene,field){
  };
 }
 /** 落ちている武器（敵の近接武器ドロップ）の描画と同期。拾うと消える。 */
-function attachWeaponDrops(scene,THREE,field){
+function attachWeaponDrops(scene,THREE,field,terrain=null){
  const {meshes}=buildMeleeVisuals(THREE);
  const group=new THREE.Group();group.name='Weapon drops';scene.add(group);
  const byId=new Map();
@@ -197,7 +199,7 @@ function attachWeaponDrops(scene,THREE,field){
      m.rotation.set(0,d.yaw||0,0);
      group.add(m);byId.set(d.id,m);
     }
-    m.position.set(d.x,0.12,d.z);
+    m.position.set(d.x,(terrain?terrain.heightAt(d.x,d.z):0)+0.12,d.z);
    }
    for(const [id,m] of [...byId]){
     if(!alive.has(id)){group.remove(m);byId.delete(id);}
@@ -274,7 +276,7 @@ function createApp(){return Object.assign(Object.create(original),{
   // 640m〜2km でも計算量が一定のローカル窓ナビへ差し替える（FlatNav は全域 BFS で重い）。
   try{
    const boxes=this.game.zCol?.boxes||this.game.map?.boxes?.filter(b=>b.collide&&!b.barrier)||[];
-   this.game.nav=createOpenWorldNav(boxes,this.game.map?.half??320);
+   this.game.nav=createOpenWorldNav(boxes,this.game.map?.half??320,{terrain:this.game.map?.terrain});
    this.game.nav.update(this.game.map?.playerStart?.x??0,0,this.game.map?.playerStart?.z??0);
   }catch(e){console.error(e);}
    this.ruins=buildAllRuins();
@@ -300,25 +302,26 @@ function createApp(){return Object.assign(Object.create(original),{
    this.field=createField(this.game.map,storage.get(GROWTH_KEY,null));this.meanFrame=16.7;this.restore=connectCombat(this.game,()=>this.field,()=>this.meanFrame,Math.random,this.charVisuals);
    this.landmarks=markers(this.game,this.field.sites);this.landmarks.sync(this.field.base,this.field.shelter);
    this.treasureBoxes=attachTreasureBoxes(this.game.scene,this.field);
-   this.weaponDrops=attachWeaponDrops(this.game.scene,THREE,this.field);
+   this.weaponDrops=attachWeaponDrops(this.game.scene,THREE,this.field,this.game.map?.terrain);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces,hasRuinFacade:hasFacade});
    this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
    // 路上プロップ（廃車・自販機・ガードレール・標識）は描画のみでコライダーがなく、
    // 移動・射撃・視線・敵の経路がすべて素通りしていた。配置済みアイテムから箱を足して登録し直す。
    {
-     const propBoxes=roadPropColliders(this.roadProps.items);
+     const propBoxes=roadPropColliders(this.roadProps.items,this.game.map?.terrain);
      if(propBoxes.length){
        this.game.map.boxes.push(...propBoxes);
        this.game.pCol=makeBoxIndex(playerColliders(this.game.map),this.game.map.half);
        this.game.zCol=makeBoxIndex(zombieColliders(this.game.map),this.game.map.half);
        this.game.sCol=shotColliders(this.game.map);
        this.game.camCol=this.game.sCol.filter((b)=>b.maxY>0.6);
-       this.game.nav=createOpenWorldNav(this.game.zCol.boxes,this.game.map.half);
+       if(this.game.map?.terrain){const T=this.game.map.terrain;this.game.pCol.groundAt=T.heightAt;this.game.pCol.terrainCollide=T.collide;this.game.zCol.groundAt=T.heightAt;this.game.zCol.terrainCollide=T.collide;this.game.sCol.terrainRay=T.rayHit;this.game.camCol.terrainRay=T.rayHit;}
+       this.game.nav=createOpenWorldNav(this.game.zCol.boxes,this.game.map.half,{terrain:this.game.map?.terrain});
        this.game.nav.update(this.game.map.playerStart?.x??0,0,this.game.map.playerStart?.z??0);
      }
    }
    this.interiorProps=attachInteriorProps(this.game.scene,THREE,this.ruins.filter(r=>!hasFacade(r)));
-   this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors);
+   this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors,this.game.map?.terrain);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}
   this.bind();
   this.onViewportResize=()=>{this.onResize();clearTimeout(this.oriTimer);this.oriTimer=setTimeout(()=>this.alive&&this.onResize(),180);};
@@ -499,7 +502,7 @@ function createApp(){return Object.assign(Object.create(original),{
     this.field.message=`${def.name}に搭乗！ 群れを薙ぎ倒せ！`;
     this.sfx.swap?.();
    }else if(res.action==='dismounted'){
-    this.game.pos.y=0;this.game.vy=0;this.game.onGround=true;
+    this.game.pos.y=this.game.map?.terrain?this.game.map.terrain.heightAt(this.game.pos.x,this.game.pos.z):0;this.game.vy=0;this.game.onGround=true;
     this.field.message='乗り物から降りた';
     this.sfx.swap?.();
    }
@@ -1341,7 +1344,10 @@ function createApp(){return Object.assign(Object.create(original),{
      mx:rawInp.mx,my:rawInp.my,yaw:g.yaw+Math.PI,fire:rawInp.fire,ascend,descend
     },dt,g.zombies,g.map.half-2);
     if(vRes.active){
-     g.pos.set(vRes.pos.x,vRes.pos.y,vRes.pos.z);
+     const vgY=g.map?.terrain?g.map.terrain.heightAt(vRes.pos.x,vRes.pos.z):0;
+     const vY=mounted.vehicleId==='heli'?Math.max(vgY,vRes.pos.y):vgY;
+     g.pos.set(vRes.pos.x,vY,vRes.pos.z);
+     vRes.pos.y=vY;
      g.vy=0;g.p.root.visible=false;
      const backDist=mounted.vehicleId==='heli'?8.5:mounted.vehicleId==='tank'?6.5:5.2;
      const backH=mounted.vehicleId==='heli'?3.6:mounted.vehicleId==='tank'?3.2:2.4;
@@ -1501,8 +1507,12 @@ function createApp(){return Object.assign(Object.create(original),{
     this.spawnNextEncounter();
    }
 
-   // ステルスステップ（煙幕内は視線完全遮断、石ころ／デコイを誘引目標に）
-   const baseLineClear=g.nav?.lineClear?(ax,az,bx,bz)=>g.nav.lineClear(ax,0.6,az,bx,0.6,bz):()=>true;
+   // ステルスステップ（煙幕内は視線完全遮断、地形の側溝・丘・クレーターによる3D視線遮蔽）
+   const pEyeH=f.stance==='prone'?0.35:f.stance==='crouch'?0.92:1.48;
+   const baseLineClear=g.nav?.lineClear?(ax,az,bx,bz)=>{
+    const t=g.map?.terrain;
+    return g.nav.lineClear(ax,(t?t.heightAt(ax,az):0)+1.45,az,bx,(t?t.heightAt(bx,bz):0)+pEyeH,bz);
+   }:()=>true;
    const lineClear=f.inSmoke?()=>false:baseLineClear;
    const attractTarget=trapRes.attractTarget||gadRes.activeLure;
    const stealthMul=aTot.stealthMul*growthBonuses(f.growth).stealthVisionMul*nightStealthMul(dn.night,this.lightOn);
@@ -1653,7 +1663,7 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   const campPos=dn.night>0?findCampLight(f,g.pos):null;
   this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
-  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn);g.render();
+  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn,g.pos);g.render();
   if(kick){const k=Math.exp(-(kick.age-dt)*38);g.camera.position.x-=kick.x*k;g.camera.position.y-=kick.y*k;g.camera.position.z-=kick.z*k;}
  },
  destroy(){
