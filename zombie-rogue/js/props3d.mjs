@@ -1,5 +1,5 @@
 // 罠・乗り物（バイク・戦車・ヘリ）・ステルス視界のボクセル調3Dモデル管理
-import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from './anime_girl.mjs?v=58';
+import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from './anime_girl.mjs?v=94';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 

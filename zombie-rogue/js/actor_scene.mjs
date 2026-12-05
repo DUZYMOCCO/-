@@ -1,7 +1,7 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=86';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=94';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
-import { loadBanditGirlLibrary } from './anime_girl.mjs?v=58';
+import { loadBanditGirlLibrary } from './anime_girl.mjs?v=94';
 import { indoorFactor } from './interior_light.mjs?v=1';
 import { pickHumanWeapon } from './humans.mjs?v=57';
 import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=74';
@@ -22,6 +22,31 @@ const BADGE_COLORS = {
 
 const LONG_GUNS = new Set(['pipe_shotgun', 'shotgun', 'rifle', 'smg', 'sniper']);
 const AIM_MOVE_THRESHOLD = .08;
+
+// 隠密レベル連動スニーク進化（B案：低重心・無音滑走のシノビ進化）
+//   Tier 0 (Lv  1- 9 / E 素人): SneakIdle_0 / SneakMove_0（接地区間の足裏速度 1.79 m/s）
+//   Tier 1 (Lv 10-24 / D 見習い): SneakIdle_1 / SneakMove_1（接地区間の足裏速度 2.64 m/s）
+//   Tier 2 (Lv 25+   / C 熟練〜): SneakIdle_2 / SneakMove_2（接地区間の足裏速度 3.61 m/s）
+export const SNEAK_TIER_LEVELS = Object.freeze([1, 10, 25]);
+const SNEAK_REF_SPEED = Object.freeze([1.79, 2.64, 3.61]);
+
+export function sneakTier(stealthLv = 1) {
+  const lv = Number.isFinite(stealthLv) ? stealthLv : 1;
+  if (lv >= 25) return 2;
+  if (lv >= 10) return 1;
+  return 0;
+}
+
+export function sneakClipName(stealthLv = 1, moving = false) {
+  const tier = sneakTier(stealthLv);
+  return moving ? `SneakMove_${tier}` : `SneakIdle_${tier}`;
+}
+
+export function playerSneakPlaybackSpeed(moveAmount, stealthLv = 1) {
+  const tier = sneakTier(stealthLv);
+  const ref = SNEAK_REF_SPEED[tier] || 2.0;
+  return Math.max(.75, Math.min(1.50, moveAmount * 4.7 / ref));
+}
 
 // Run の接地区間で測ったモデル内の足裏速度。moveAmt はホスト側の水平移動速度 / 4.7。
 // 歩調が速くなりすぎないよう、見た目だけを調整して上限を設ける。
@@ -56,12 +81,19 @@ export function stopPosturePitch(previousPitch, previousMove, move, dt, enabled)
   return Math.max(0, Math.min(STOP_PITCH_CEILING, next));
 }
 
-export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null, rangedId = null) {
+export function playerClip(stance, armed, combo, moveAmount, prevClip = null, finish = null, rangedId = null, stealthLv = null) {
   // 暗殺モーション（ステルスフィニッシュ）は他の何より優先して再生する
   if (finish?.active && finish.clip) return finish.clip;
   if (stance === 'prone') return 'Prone';
   if (combo?.swinging) return meleeClipName(combo.weaponId, combo.step);
-  if (stance === 'crouch') return 'Crouch';
+  if (stance === 'crouch') {
+    if (Number.isFinite(stealthLv)) {
+      const wasSneakMove = typeof prevClip === 'string' && prevClip.startsWith('SneakMove_');
+      const crouchThreshold = wasSneakMove ? .04 : .08;
+      return sneakClipName(stealthLv, moveAmount > crouchThreshold);
+    }
+    return 'Crouch';
+  }
   if (armed) {
     if (LONG_GUNS.has(rangedId)) return moveAmount > AIM_MOVE_THRESHOLD ? 'RifleAimMove' : 'RifleAim';
     return 'GunAim';
@@ -282,23 +314,24 @@ export function installActors(THREE, game, fallback, options = {}) {
     }
   }
 
-  function updatePlayer(dt, { stance = 'stand', armed = false, rangedId = null, combo = null, meleeId: nextMelee = 'stick', finish = null } = {}) {
+  function updatePlayer(dt, { stance = 'stand', armed = false, rangedId = null, combo = null, meleeId: nextMelee = 'stick', finish = null, stealthLv = null } = {}) {
     if (!player) return;
     playerIndoor = stepIndoor(playerIndoor, game.pos.x, game.pos.y, game.pos.z, dt);
     // 暗殺モーション中は被弾リアクションより優先し、専用クリップを progress でスクラブ再生する
     const finishing = Boolean(finish?.active && finish.clip);
     const react = finishing || combo?.swinging ? null : playerReactionClip(game, dt);
     const clip = finishing ? finish.clip : react ? react.clip
-      : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip, finish, rangedId);
+      : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip, finish, rangedId, stealthLv);
     if (!react && !finishing && !combo?.swinging) lastPlayerClip = clip;
     riflePose = clip === 'RifleAim' || clip === 'RifleAimMove';
     const moving = game.moveAmt > AIM_MOVE_THRESHOLD;
     const progress = finishing ? finish.progress : react ? react.progress : clip.startsWith('Melee_') ? combo.progress
-      : !moving && (stance === 'prone' || stance === 'crouch') ? 0 : undefined;
+      : !moving && (stance === 'prone' || clip === 'Crouch') ? 0 : undefined;
     const moveSpeed = finishing ? .92 : clip === 'Run' ? playerRunPlaybackSpeed(game.moveAmt)
       : clip === 'Walk' ? .68 + game.moveAmt * .62
-        : clip === 'RifleAimMove' ? .80 + game.moveAmt * .35
-          : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
+        : clip.startsWith('SneakMove_') ? playerSneakPlaybackSpeed(game.moveAmt, stealthLv)
+          : clip === 'RifleAimMove' ? .80 + game.moveAmt * .35
+            : clip === 'Crouch' && moving ? .75 + game.moveAmt * .45 : 1;
     // 階段・丘の 0.25m 段差で体全体がカクッと縦シフトしないよう視覚 Y を滑らかに追従させる
     const targetY = game.pos.y || 0;
     const stepDt = Math.max(0, Math.min(0.1, dt || 0));

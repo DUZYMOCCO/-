@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=41';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=87';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=94';
 const WEIGHTED_MELEE = new Set(['stick', 'bat', 'hammer']);
 export const meleeClipName = (weapon, step) => `Melee_${((weapon==='bat'||weapon==='katana')&&step<3)?'Precision_':WEIGHTED_MELEE.has(weapon)?'Weighted_':''}${weapon}_${step}`;
 
@@ -102,7 +102,12 @@ function variantMaterial(THREE, source, role, look, isArmor) {
   return { material: applyHeightFog(material), state };
 }
 
-const LOCO_SYNC_CLIPS = new Set(['Walk', 'Run', 'GunAimMove', 'RifleAimMove']);
+const LOCO_SYNC_CLIPS = new Set([
+  'Walk', 'Run', 'GunAimMove', 'RifleAimMove',
+  'SneakMove_0', 'SneakMove_1', 'SneakMove_2',
+]);
+const ANIMATED_GRIP_PREFIXES = ['Melee_Precision_', 'Sneak', 'StealthKill_SkullPair', 'StealthKill_ThroatPair'];
+const hasAnimatedGrip = (name) => typeof name === 'string' && ANIMATED_GRIP_PREFIXES.some((p) => name.startsWith(p));
 
 function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } = {}, onDispose) {
   const { root, skeleton } = cloneRig(THREE, source);
@@ -156,14 +161,16 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
       if (previous && previous !== action) previous.stop();
       previous = action;
       previousClip = selected;
-      if(previousClip?.name.startsWith('Melee_Precision_')) root.getObjectByName('MeleeGrip').quaternion.identity();
+      if (hasAnimatedGrip(previousClip?.name) && !hasAnimatedGrip(next?.name)) {
+        meleeSocket?.quaternion.identity();
+      }
       selected = next;
       action = actions.get(next);
       if (!action) {
         action = mixer.clipAction(next);
         actions.set(next, action);
       }
-      // 歩行クリップ間は歩行位相を引き継いで足の交差・バタつきを防ぐ
+      // 歩行・スニーク移動クリップ間は歩行位相を引き継いで足の交差・バタつきを防ぐ
       const syncPhase = !scrub && previous && previousClip && previousClip.duration > 0
         && LOCO_SYNC_CLIPS.has(previousClip.name) && LOCO_SYNC_CLIPS.has(next.name);
       const phase = syncPhase ? ((previous.time % previousClip.duration) + previousClip.duration) % previousClip.duration / previousClip.duration : 0;

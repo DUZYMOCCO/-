@@ -5,9 +5,9 @@ import { banditGirlPose } from './girl_pose.mjs?v=58';
 
 export const FRIENDLY_GIRL_GLB = '../assets/models/friendly_girl.glb';
 export const ANIME_GIRL_VARIANTS = Object.freeze({
-  casual: { url: '../assets/models/girl_casual.glb?v=38', height: 1.56, clip: 'Idle' },
-  trader: { url: '../assets/models/girl_trader.glb?v=38', height: 1.40, clip: 'Idle' },
-  bandit: { url: '../assets/models/girl_bandit.glb?v=38', height: 1.56, clip: 'Idle' },
+  casual: { url: '../assets/models/girl_casual.glb?v=94', height: 1.56, clip: 'Idle' },
+  trader: { url: '../assets/models/girl_trader.glb?v=94', height: 1.40, clip: 'Idle' },
+  bandit: { url: '../assets/models/girl_bandit.glb?v=94', height: 1.56, clip: 'Idle' },
 });
 
 export function playFriendlyIdle(THREE, root, idle) {

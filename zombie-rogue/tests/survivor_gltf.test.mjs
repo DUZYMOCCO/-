@@ -81,8 +81,9 @@ const jointPosition = (clip, time, name) => new Vector3().setFromMatrixPosition(
 const range = (values) => Math.max(...values) - Math.min(...values);
 const RIFLE_CLIPS = ['RifleAim', 'RifleAimMove'];
 const BANDIT_RIFLE_CLIPS = RIFLE_CLIPS.map((name) => 'Bandit' + name);
+const SNEAK_CLIPS = ['SneakIdle_0', 'SneakMove_0', 'SneakIdle_1', 'SneakMove_1', 'SneakIdle_2', 'SneakMove_2'];
 const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold',
-  ...RIFLE_CLIPS, ...BANDIT_RIFLE_CLIPS];
+  ...RIFLE_CLIPS, ...BANDIT_RIFLE_CLIPS, ...SNEAK_CLIPS];
 const JOINTS_LOOP = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR', 'ElbowL', 'ElbowR'];
 
 function animationHash(names, prefix = '') {
@@ -116,7 +117,7 @@ test('the 36 original clips retain byte-identical animation data', () => {
   const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name)
     && !BANDIT_RIFLE_CLIPS.includes(name) && !/^(Melee_(Weighted|Precision)_|Hurt(Horiz|Diag|Crush)$)/.test(name)
     && !PAIRED_MOVES.some((move) => name === move.clip || name === move.victimClip)
-    && !LEGACY_PAIRS.flat().includes(name));
+    && !LEGACY_PAIRS.flat().includes(name) && !SNEAK_CLIPS.includes(name));
   assert.equal(original.length, 36);
   // Baseline from survivor.glb at c9ad4021. Accessor IDs and buffer offsets are not animation data.
   assert.equal(animationHash(original), '62275848047e98083f2fbbef99b77aa3062809deabb70638b0506258c496454f');
@@ -382,7 +383,7 @@ test('the baked hand sockets inherit right-hand motion with no weapon-specific a
   }
   for (const clip of gltf.animations) {
     assert.ok(clip.channels.every(({ target }) => !indices.includes(target.node)
-      || ((clip.name.startsWith('Melee_Precision_') || /^Hurt(Horiz|Diag|Crush)$/.test(clip.name)
+      || ((clip.name.startsWith('Melee_Precision_') || clip.name.startsWith('Sneak') || /^Hurt(Horiz|Diag|Crush)$/.test(clip.name)
         || /^Stealth(Kill|Victim)_(Choke|Skull|Throat)Pair$/.test(clip.name))
         && target.node === indices[0] && target.path === 'rotation')), clip.name);
   }
@@ -574,9 +575,9 @@ test('the three new paired finishes share an origin and land on their corpse anc
   }
 });
 
-test('survivor fits the 70-clip and 19-joint budget', () => {
-  assert.ok(asset.length <= 1_830_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length));
+test('survivor fits the 76-clip and 19-joint budget', () => {
+  assert.ok(asset.length <= 1_960_000, `survivor.glb: ${asset.length} bytes`);
+  assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length) + SNEAK_CLIPS.length);
   assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),
@@ -594,6 +595,27 @@ test('survivor fits the 70-clip and 19-joint budget', () => {
     const gripOnly = /^Stealth(Kill|Victim)_(Choke|Skull|Throat)Pair$/.test(name);
     assert.ok(clips.get(name).channels.every(({ target }) => !sockets.includes(target.node)
       || (gripOnly && target.node === sockets[0] && target.path === 'rotation')), name);
+  }
+});
+
+test('the six sneak-evolution clips are keyed at 60 Hz', () => {
+  const expected = {
+    SneakIdle_0: [1.8, 109], SneakMove_0: [41 / 60, 42],
+    SneakIdle_1: [1.6, 97], SneakMove_1: [37 / 60, 38],
+    SneakIdle_2: [1.4, 85], SneakMove_2: [34 / 60, 35],
+  };
+  for (const name of SNEAK_CLIPS) {
+    const clip = clips.get(name);
+    assert.ok(clip, `${name}: missing`);
+    const [duration, keys] = expected[name];
+    assert.ok(Math.abs(clipDuration(clip) - duration) < 1e-6, `${name}: duration`);
+    const dense = clip.samplers.map(({ input }) => gltf.accessors[input])
+      .find((accessor) => accessor.count === keys);
+    assert.ok(dense, `${name}: 60 Hz sampler`);
+    const times = floats(gltf.accessors.indexOf(dense), 1);
+    for (let i = 1; i < times.length; i++) {
+      assert.ok(Math.abs(times[i] - times[i - 1] - 1 / 60) < 1e-5, `${name}: key ${i} spacing`);
+    }
   }
 });
 

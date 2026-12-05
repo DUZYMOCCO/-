@@ -40,7 +40,7 @@ import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
-import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=86';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=94';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=69';
@@ -1372,9 +1372,10 @@ function createApp(){return Object.assign(Object.create(original),{
       swinging:true,weaponId:g.mW.precision?f.arsenal.melee:f.meleeCombo.weaponId,step:g.mW.precision?g.mSt.step:f.meleeCombo.step,
       progress:g.mW.precision?g.mSt.t/meleeDur(g.mW,g.mSt.step):meleeVisualProgress(g.mSt.t/meleeDur(g.mW,g.mSt.step),g.mW.hitAt),
      }:null;
-     this.actors.updatePlayer(dt,{stance:st,armed,rangedId,meleeId:f.arsenal.melee,combo,finish:fin});
+     const stealthLv=f.growth?.stats?.stealth?.lv??1;
+     this.actors.updatePlayer(dt,{stance:st,armed,rangedId,meleeId:f.arsenal.melee,combo,finish:fin,stealthLv});
      if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
-     if(st==='crouch'&&g.camera.position.y>0.7)g.camera.position.y-=0.42;
+     if(st==='crouch'&&g.camera.position.y>0.6)g.camera.position.y-=(0.42+sneakTier(stealthLv)*0.06);
     }else{
     const swinging=Boolean(mc.swinging||g.mSt?.active);
     P.armR.rotation.order='YXZ';P.armL.rotation.order='YXZ';
@@ -1614,6 +1615,10 @@ function createApp(){return Object.assign(Object.create(original),{
       if(!mv.athRes.leveledUp&&!mv.stealthRes.leveledUp)continue;
       f.growthDirty=true;
       for(const label of mv.leveled)g.hud?.kill?.(`${label}！`,false,{zr:true});
+      if(mv.stealthRes.leveledUp){
+       if(mv.stealthRes.oldLv<10&&mv.stealthRes.newLv>=10)g.hud?.banner?.('隠密フォーム進化：抜足','低重心・高速スニーク解放',{zr:true});
+       else if(mv.stealthRes.oldLv<25&&mv.stealthRes.newLv>=25)g.hud?.banner?.('隠密フォーム進化：シノビ','無音滑走フォーム解放',{zr:true});
+      }
      }
     }
    }
@@ -1622,7 +1627,11 @@ function createApp(){return Object.assign(Object.create(original),{
     const hasNearbyFoe=g.zombies.some(z=>z.alive&&!z.demo&&distance(z,g.pos)<18);
     if(hasNearbyFoe){
      const sr=gainXp(f.growth,'stats','stealth',dt*4);
-     if(sr.leveledUp){f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true,{zr:true});}
+     if(sr.leveledUp){
+      f.growthDirty=true;g.hud?.kill?.(`${sr.label}！`,true,{zr:true});
+      if(sr.oldLv<10&&sr.newLv>=10)g.hud?.banner?.('隠密フォーム進化：抜足','低重心・高速スニーク解放',{zr:true});
+      else if(sr.oldLv<25&&sr.newLv>=25)g.hud?.banner?.('隠密フォーム進化：シノビ','無音滑走フォーム解放',{zr:true});
+     }
     }
    }
    if(f.growthDirty&&!(this.growthSaveAt>now)){this.saveGrowth();this.growthSaveAt=now+5000;}
