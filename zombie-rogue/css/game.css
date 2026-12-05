@@ -142,6 +142,8 @@
 /* バッグの「アイテム」は素材グリッドまで一続きで見せたいので、内側リストは高さ制限なし */
 .zr-bag-items .zr-mc-list{max-height:none;overflow:visible}
 .zr-bag-items .zr-mat-grid{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
+.zr-bag-items .zr-row-card.has{border-color:#5f8a72}
+.zr-bag-items .zr-row-card:not(.has){opacity:.55}
 
 /* 横持ち画面最適化（スマホ横向き・タブレット・PC） */
 @media(orientation:landscape){

@@ -852,10 +852,16 @@ function createApp(){return Object.assign(Object.create(original),{
     {id:'filter',icon:'filter',name:'ろ過器交換',badge:`${s.filters}`,desc:'鉄×1＋布×1 → 感染進行抑制＆浄化-25%',cost:{scrap:1,cloth:1},can:s.scrap>=1&&s.cloth>=1,btnLabel:'交換'},
    ];
    const matNames={scrap:'鉄くず',cloth:'布',meds:'薬',food:'食料',parts:'部品',fuel:'燃料',gunpowder:'火薬',steel:'鋼鉄',spring:'バネ',explosive:'爆薬'};
-   const matEntries=Object.entries(matNames).map(([k,label])=>[k,label,k]);
-   for(const id of THROWABLE_IDS){const d=THROWABLE_DEFS[id];matEntries.push([d.stockKey,d.label,id]);}
-   const mats=`<div class="zr-mat-grid">${matEntries.map(([k,label,icon])=>`<div class="zr-mat ${(s[k]||0)>0?'has':'none'}">${iconSvg(icon,26)}<b>${label}</b><em>×${s[k]||0}</em></div>`).join('')}</div>`;
-   body=`<div class="zr-bag-items">${vitals}${renderMc(quick)}<h3 class="zr-sub-h">所持素材</h3>${mats}</div>`;
+   const matRoles={
+     scrap:'武器・建築・修理のコスト', cloth:'手当て・ろ過器・建築に使う', meds:'飲むと感染-40%・HP+10',
+     food:'食べると満腹+45%・HP+12', parts:'銃器の修理・改造・消音器に使う', fuel:'乗り物の燃料',
+     gunpowder:'弾薬と爆薬の原料', steel:'精製素材。高性能な武器・建築に', spring:'精製素材。銃の調整に', explosive:'爆薬・罠・精製に',
+   };
+   // カテゴリ別の行リスト（アイコン＋名前＋説明文）。素材と投げ道具はボタンなしで数だけ右に置く。
+   const infoRow=(icon,name,desc,count)=>`<div class="zr-row-card ${(count||0)>0?'has':''}"><div class="zr-row-ico">${iconSvg(icon,32)}</div><div class="zr-row-body"><div class="zr-row-name">${name}</div><div class="zr-row-desc">${desc}</div></div><span class="zr-inv-chip">×${count||0}</span></div>`;
+   const matRows=Object.entries(matNames).map(([k,label])=>infoRow(k,label,matRoles[k]||'',s[k]||0)).join('');
+   const throwRows=THROWABLE_IDS.map((id)=>{const d=THROWABLE_DEFS[id];return infoRow(id,d.name,`${d.desc}（投げて使う）`,s[d.stockKey]||0);}).join('');
+   body=`<div class="zr-bag-items">${vitals}<h3 class="zr-sub-h">回復・状態</h3>${renderMc(quick)}<h3 class="zr-sub-h">素材</h3><div class="zr-mc-list">${matRows}</div><h3 class="zr-sub-h">投げ道具</h3><div class="zr-mc-list">${throwRows}</div></div>`;
   }else if(tab==='equip'){
    const items=[];
    const activeThrow=activeThrowableId(f.knives,s);
@@ -1499,4 +1505,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=62',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=63',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
