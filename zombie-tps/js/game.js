@@ -805,7 +805,7 @@ export class Game {
         moving = aiA === 'move';
       } else if (goBot) {
         if (z.stagger > 0) z.stagger -= dt;
-        else if (rbd < reachA * 0.95) {
+        else if (rbd < reachA * 0.95 && nav.lineClear(z.x, z.y, z.z, rb.x, rb.y, rb.z)) {
           z.state = 'attack'; z.atkT -= dt; z.yaw = Math.atan2(-rbx, -rbz);
           if (z.atkT <= 0) { z.atkT = def.atkRate; this.hurtAlly(rb, this.zDmg(def)); }
         } else {
@@ -859,7 +859,7 @@ export class Game {
         this.startCharge(z, dx / dist, dz / dist);
       } else if (def.leap || def.scream || def.spit || def.gas || def.zap ? this.startSpecial(z, def, dist, dx, dz, pdy) : false) {
         // とくべつな うごき（はじまった）
-      } else if (dist < reachA && Math.abs(pdy) < 0.9) {
+      } else if (dist < reachA && Math.abs(pdy) < 0.9 && nav.lineClear(z.x, z.y, z.z, this.pos.x, PF, this.pos.z)) {
         z.state = 'attack';
         z.atkT -= dt;
         z.yaw = Math.atan2(-dx, -dz);

@@ -59,7 +59,7 @@ function totalsText(gear, save) {
   const parts = GEAR_STAT_IDS.filter((k) => t[k]).map((k) => `${GEAR_STATS[k].name} +${t[k]}${GEAR_STATS[k].unit}${t[k] >= GEAR_STATS[k].cap ? '（MAX）' : ''}`);
   return parts.length ? parts.join(' ・ ') : 'まだ なにも つけて いないよ';
 }
-import { Game } from './game.js?v=46';
+import { Game } from './game.js?v=47';
 import { Input } from './input.js?v=46';
 import { Sfx } from './sfx.js?v=86';
 import { BgmPlayer } from './bgm.js?v=46';

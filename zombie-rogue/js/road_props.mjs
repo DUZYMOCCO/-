@@ -35,6 +35,46 @@ const SHADOW_SIZE = Object.freeze({
   PropPoleSign:  Object.freeze({ w: 1.45, d: 0.95 }),
 });
 
+// プロップの当たり判定寸法（w=横幅, d=奥行, h=高さ）。描画の影寸法より一回り小さくし、
+// 見た目より大きな透明な壁にならないようにする。h が 0.5 未満の箱は LW ナビの
+// 視線判定からは外れるため、ガードレールは「移動は止まるが視線は抜ける」形にする。
+const COLLIDER_SIZE = Object.freeze({
+  CarSedan:      Object.freeze({ w: 1.80, d: 4.20, h: 1.45 }),
+  CarKeiTruck:   Object.freeze({ w: 1.55, d: 3.30, h: 1.95 }),
+  CarVan:        Object.freeze({ w: 1.80, d: 4.30, h: 1.95 }),
+  CarPolice:     Object.freeze({ w: 1.80, d: 4.30, h: 1.45 }),
+  PropVending:   Object.freeze({ w: 1.25, d: 0.85, h: 1.90 }),
+  PropGuardrail: Object.freeze({ w: 3.60, d: 0.45, h: 0.45 }),
+  PropPoleSign:  Object.freeze({ w: 0.35, d: 0.35, h: 3.00 }),
+});
+
+/**
+ * 配置済みプロップを map.boxes 向けの軸平行コライダーへ変換する。
+ * 既に frontier_map 側でコライダーを持つ手置き品（heroWrecks / heroSigns）は除く。
+ * これまでプロップは描画のみで、移動・射撃・視線・経路がすべて素通りしていた。
+ */
+export function roadPropColliders(items) {
+  const out = [];
+  for (const it of items ?? []) {
+    if (!it || it.hero) continue;
+    const size = COLLIDER_SIZE[it.kind];
+    if (!size) continue;
+    const yaw = Number.isFinite(it.yaw) ? it.yaw : 0;
+    const cos = Math.abs(Math.cos(yaw)), sin = Math.abs(Math.sin(yaw));
+    const hx = (cos * size.w + sin * size.d) / 2;
+    const hz = (sin * size.w + cos * size.d) / 2;
+    const y = Number.isFinite(it.y) ? it.y : 0;
+    out.push({
+      mat: 'none',
+      minX: it.x - hx, maxX: it.x + hx,
+      minY: y, maxY: y + size.h,
+      minZ: it.z - hz, maxZ: it.z + hz,
+      collide: true, prop: true,
+    });
+  }
+  return out;
+}
+
 function overlapsAnyBox(x, z, r, boxes) {
   for (const b of boxes) {
     if (b.collide === false || (b.maxY ?? 0) <= 0.3) continue;
@@ -103,13 +143,15 @@ export function planRoadProps(map = {}, opt = {}) {
   const isWaterway = waterwayExclusion(map.pond,map.lakes,frontierRiver(map));
 
   const out = [];
-  const put = (kind, x, z, yaw) => {
+  const put = (kind, x, z, yaw, hero = false) => {
     const shadow = SHADOW_SIZE[kind];
     // 影の寸法に小さな余白を足し、モデルの外接円で走行帯を空ける。
     if (out.length >= ROAD_PROP_LIMIT) return;
     const footprint = Math.hypot(shadow.w, shadow.d) / 2 + 0.05;
     if (highwayDistance(highways, x, z) < DRIVE_CLEARANCE + footprint) return;
-    out.push({ kind, x, y: 0, z, yaw, scale: 1, shadow });
+    const item = { kind, x, y: 0, z, yaw, scale: 1, shadow };
+    if (hero) item.hero = true; // frontier_map 側に既にコライダーがある手置き品
+    out.push(item);
   };
   const canPlace = (x, z, clearance, minPeerDist) => {
     if (Math.abs(x) > half - 4 || Math.abs(z) > half - 4) return false;
@@ -124,9 +166,9 @@ export function planRoadProps(map = {}, opt = {}) {
   // 地図ごとの座標を使用し、拡張時も透明コライダーとモデルを一致させる。
   if (wide) {
     for (const w of map.heroWrecks ?? FRONTIER.heroWrecks) {
-      put(w.kind, w.x, w.z, w.along === 'x' ? Math.PI * 0.5 : 0);
+      put(w.kind, w.x, w.z, w.along === 'x' ? Math.PI * 0.5 : 0, true);
     }
-    for (const s of map.heroSigns ?? FRONTIER.heroSigns) put('PropPoleSign', s.x, s.z, s.yaw);
+    for (const s of map.heroSigns ?? FRONTIER.heroSigns) put('PropPoleSign', s.x, s.z, s.yaw, true);
   }
 
   // 既存の箱セダンは X 軸が車長方向だったため +PI/2 回転して glTF の +Z へ合わせる。

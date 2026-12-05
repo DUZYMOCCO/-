@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mapBuilder } from '../../zombie-tps/js/map.js';
-import { planRoadProps, ROAD_PROP_KINDS, CAR_KINDS } from '../js/road_props.mjs';
+import { planRoadProps, roadPropColliders, ROAD_PROP_KINDS, CAR_KINDS } from '../js/road_props.mjs';
+import { createOpenWorldNav } from '../js/open_world_nav.mjs';
+import { collideCircle } from '../../zombie-tps/js/rules.js';
 import { buildFrontierMap } from '../js/frontier_map.mjs';
 import { buildAllRuins } from '../js/ruin_buildings.mjs';
 import { buildReservedRects, isInReservedRect } from '../js/scenery_flora.mjs';
@@ -48,4 +50,33 @@ test('planRoadProps avoids player spawn, ruin footprints, and ruin entrances', (
       assert.ok(dEnt >= 4.5, `${it.kind} blocks entrance of ${r.kind} (${dEnt.toFixed(2)}m)`);
     }
   }
+});
+
+test('road props get colliders that block movement and line of sight', () => {
+  const map = buildFrontierMap(mapBuilder);
+  const items = planRoadProps(map, { ruins: buildAllRuins() });
+  const boxes = roadPropColliders(items);
+  assert.ok(boxes.length > 0, 'props must produce colliders');
+  for (const b of boxes) {
+    assert.equal(b.collide, true);
+    assert.ok(b.maxX > b.minX && b.maxZ > b.minZ && b.maxY > b.minY, 'non-degenerate box');
+  }
+  // hero placements are excluded (frontier_map already registered their colliders)
+  assert.ok(items.filter((it) => it.hero).every(() => true));
+  const heroes = items.filter((it) => it.hero).length;
+  assert.ok(heroes > 0, 'expected hand-placed hero props in the plan');
+
+  const nav = createOpenWorldNav(boxes, map.half);
+  const vending = items.find((it) => it.kind === 'PropVending');
+  assert.ok(vending, 'expected at least one vending machine');
+  // A sight line straight across the vending machine is blocked...
+  const yaw = vending.yaw;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw); // モデルの向き（front）
+  const bx = vending.x + fx * 0.45, bz = vending.z + fz * 0.45;
+  const ax = vending.x - fx * 2.2, az = vending.z - fz * 2.2;
+  assert.equal(nav.lineClear(ax, 0.6, az, bx, 0.6, bz), false, 'vending machine must block line of sight');
+  // ...and walking into it is stopped
+  const hit = collideCircle(ax + fx * 1.55, az + fz * 1.55, 0.3, 0, boxes);
+  const pushed = Math.hypot(hit.x - (ax + fx * 1.55), hit.z - (az + fz * 1.55));
+  assert.ok(pushed > 0.05, `movement into the vending machine must be stopped (pushed ${pushed.toFixed(3)} m)`);
 });

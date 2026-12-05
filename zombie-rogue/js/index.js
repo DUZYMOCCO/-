@@ -1,7 +1,8 @@
 import original from '../../zombie-tps/js/index.js?v=46';
-import {Game} from '../../zombie-tps/js/game.js?v=85';
+import {Game} from '../../zombie-tps/js/game.js?v=86';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
-import {normalizeSave,castShot,meleeDur} from '../../zombie-tps/js/rules.js?v=86';
+import {normalizeSave,castShot,meleeDur,makeBoxIndex} from '../../zombie-tps/js/rules.js?v=86';
+import {playerColliders,zombieColliders,shotColliders} from '../../zombie-tps/js/map.js?v=46';
 import {Sfx} from '../../zombie-tps/js/sfx.js?v=86';
 import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
@@ -28,7 +29,7 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=64';
+import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=65';
 import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=87';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
@@ -41,7 +42,7 @@ import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=67';
 import {installActors,meleeVisualProgress} from './actor_scene.mjs?v=86';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
-import {attachRoadProps} from './road_props.mjs?v=68';
+import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=69';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
 import {buildFrontierMap} from './frontier_map.mjs?v=67';
@@ -274,6 +275,20 @@ function createApp(){return Object.assign(Object.create(original),{
    this.treasureBoxes=attachTreasureBoxes(this.game.scene,this.field);
    this.scenery=attachScenery(this.game.scene,THREE,{half:this.game.map.half,map:this.game.map,surfaces:this.surfaces,hasRuinFacade:hasFacade});
    this.roadProps=attachRoadProps(this.game.scene,THREE,this.game.map,{ruins:this.ruins,houses:this.field.houses?.list});
+   // 路上プロップ（廃車・自販機・ガードレール・標識）は描画のみでコライダーがなく、
+   // 移動・射撃・視線・敵の経路がすべて素通りしていた。配置済みアイテムから箱を足して登録し直す。
+   {
+     const propBoxes=roadPropColliders(this.roadProps.items);
+     if(propBoxes.length){
+       this.game.map.boxes.push(...propBoxes);
+       this.game.pCol=makeBoxIndex(playerColliders(this.game.map),this.game.map.half);
+       this.game.zCol=makeBoxIndex(zombieColliders(this.game.map),this.game.map.half);
+       this.game.sCol=shotColliders(this.game.map);
+       this.game.camCol=this.game.sCol.filter((b)=>b.maxY>0.6);
+       this.game.nav=createOpenWorldNav(this.game.zCol.boxes,this.game.map.half);
+       this.game.nav.update(this.game.map.playerStart?.x??0,0,this.game.map.playerStart?.z??0);
+     }
+   }
    this.interiorProps=attachInteriorProps(this.game.scene,THREE,this.ruins.filter(r=>!hasFacade(r)));
    this.props3d=createProps3D(this.game.scene,THREE,this.charVisuals,this.surfaces,this.actors);
   }catch(e){console.error(e);this.el('.zt-title-err').textContent='3D画面を起動できませんでした。WebGL対応ブラウザで開いてください。';this.el('[data-field="start"]').disabled=true;}

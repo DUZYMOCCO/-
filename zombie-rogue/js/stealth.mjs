@@ -11,8 +11,7 @@ export const STEALTH_CFG = Object.freeze({
   senseDistNormal: 3.4,  // 背後でも走ると気付かれる距離
   senseDistSneak: 1.25,  // スニーク時の極近接察知距離
   senseDistProne: 0.85,  // 伏せ時の極近接察知距離
-  loseDist: 26,          // この距離以上で視界外なら警戒解除へ
-  loseDelay: 4.5,        // 警戒解除までの秒数
+  loseDelay: 4.5,        // 見えなくなってから警戒解除までの秒数（距離不問。物陰に隠れ切れば解ける）
   killRange: 2.8,        // ステルスキル射程
   killDamage: 9999,
   gunNoiseRadius: 22,
@@ -304,15 +303,12 @@ export function stepStealth(zombies, player, dt, options = {}) {
         newlyAlerted.push(z);
       }
     } else if (z.alerted) {
-      const d = Math.hypot((player?.x ?? 0) - z.x, (player?.z ?? 0) - z.z);
-      if (d >= STEALTH_CFG.loseDist) {
-        z.unseenT = (z.unseenT || 0) + step;
-        if (z.unseenT >= STEALTH_CFG.loseDelay) {
-          z.alerted = false;
-          z.aware = 0;
-          z.unseenT = 0;
-        }
-      } else {
+      // 見えていない時間だけを数える。距離は問わないので、至近距離で物陰に
+      // 隠れ切っても loseDelay 秒で警戒が解ける（旧仕様は 26m 以上離れるまで解けなかった）。
+      z.unseenT = (z.unseenT || 0) + step;
+      if (z.unseenT >= STEALTH_CFG.loseDelay) {
+        z.alerted = false;
+        z.aware = 0;
         z.unseenT = 0;
       }
     } else {

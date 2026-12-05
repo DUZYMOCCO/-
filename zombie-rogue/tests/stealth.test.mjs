@@ -63,6 +63,16 @@ test('stepStealth keeps unaware zombies wandering and alerts them on sight or no
   assert.equal(z1.alerted, false);
 });
 
+test('hiding behind cover at close range drops alert after loseDelay', () => {
+  const z = makeZ({ alerted: true, aware: 1 });
+  const hidden = { x: 0, z: -3, sneaking: true }; // 3m 先で視線が遮断されている
+  const blocked = () => false;
+  stepStealth([z], hidden, STEALTH_CFG.loseDelay - 0.5, { lineClear: blocked });
+  assert.equal(z.alerted, true, 'まだ隠れ切れていない間は警戒が続く');
+  stepStealth([z], hidden, 0.6, { lineClear: blocked });
+  assert.equal(z.alerted, false, '一定時間隠れ切れたら距離によらず警戒が解ける');
+});
+
 test('stealth kill targets unaware zombie from behind and skips alerted ones', () => {
   const unawareZ = { x: 0, z: 0, yaw: 0, alive: true, alerted: false };
   const alertedZ = { x: 0, z: 1, yaw: 0, alive: true, alerted: true };
