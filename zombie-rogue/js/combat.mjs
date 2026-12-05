@@ -15,6 +15,7 @@ import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=86';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
 import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=59';
+import {KO_SECONDS, KO_HP_FRACTION, hurtCompanion} from './field.mjs?v=79';
 
 const DESPAWN_DIST = 54;
 // 生存敵のノックバック初速上限（m/s）。重みのある手応えにするため通常は 2.0、爆風のみ 3.4。
@@ -250,6 +251,18 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
   // ラグドールの静止後そのまま消す。縮小だけを単独で残すと人形が縮むように見える。
   if (origUpdateZombies) {
     game.updateZombies = function (dt) {
+      // ノックアウト中の人間: タイマーを進め、倒れた姿勢を維持し、制限時間で消滅させる
+      for (const z of this.zombies || []) {
+        if (!(z.ko > 0)) continue;
+        z.ko -= dt;
+        z.stagger = Math.max(z.stagger || 0, 0.05);
+        z.painState = { phase: 'knockdown', t: 0.55, x: z.x, z: z.z, y: z.y || 0, extraPain: 0, dustEmitted: true };
+        z.alerted = false; z.aware = 0; z.smokeT = 0;
+        if (z.ko <= 0) {
+          z.ko = 0; z.painState = null; z.alive = false; z.deadT = 0; z.poofed = false;
+          z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
+        }
+      }
       const before = new Set(this.zombies || []);
       origUpdateZombies.call(this, dt);
       // 原作は死後 0.55s から 0.18s かけて縮小する。死体は倒れた姿勢のまま消す
@@ -334,6 +347,24 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         // 既存のヒットストップ機構がある場合のみ 0.05s 加算
         if (typeof this.hitStop === 'number') this.hitStop = Math.max(this.hitStop, 0.05);
       }
+      // ノックアウト中の追い打ち: 専用HPを削り、尽きたら致命傷として通常処理へ進む
+      if (z && (z.ko || 0) > 0) {
+        z.koHp = (z.koHp || 0) - scaledDmg;
+        if (z.koHp > 0) {
+          const saveHp = z.hp;
+          z.hp = z.koHp + 1;
+          try { origHit.call(this, z, 0.01, head, dir, pos, opt); } finally { z.hp = 0; }
+          return false;
+        }
+        z.ko = 0; z.hp = 1;
+      }
+      // 人間は致命傷でも倒れて終わりではなくノックアウトになる（ステルス・爆発・炎・車両は即死）
+      const koEligible = Boolean(z && wasAlive && !nonPlayer && !z.ko && !z.companionKOImmune
+        && (z.faction === 'human' || z.companion)
+        && opt.cause !== 'stealth' && !opt.blast && !opt.fire && opt.cause !== 'vehicle');
+      const koSnap = koEligible
+        ? { pickups: this.pickups?.length || 0, gear: this.gearDrops?.length || 0 }
+        : null;
       const prevScore = this.score;
       const prevKills = this.kills;
       const prevHeads = this.heads;
@@ -353,6 +384,28 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
           this.score = prevScore;
           this.kills = prevKills;
           this.heads = prevHeads;
+        }
+      } else if (koEligible) {
+        // ノックアウト対象: 撃破通知を抑えて通常の死亡処理を借り、蘇生させてKO状態へ移す。
+        const savedKillHud = this.hud?.kill;
+        if (this.hud) this.hud.kill = () => {};
+        try {
+          killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
+        } finally {
+          if (this.hud && savedKillHud) this.hud.kill = savedKillHud;
+        }
+        if (killed) {
+          this.score = prevScore; this.kills = prevKills; this.heads = prevHeads;
+          while (this.pickups && this.pickups.length > koSnap.pickups) this.releasePickup?.(this.pickups.pop());
+          while (this.gearDrops && this.gearDrops.length > koSnap.gear) this.releaseGear?.(this.gearDrops.pop());
+          z.alive = true; z.hp = 0;
+          z.ko = KO_SECONDS;
+          z.koHp = Math.max(1, Math.ceil((z.maxHp || 100) * KO_HP_FRACTION));
+          z.deadT = 0; z.fly = null; z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
+          z.kvx = z.kvz = z.vy = 0;
+          if (z.model?.deco) for (const d of Object.values(z.model.deco)) d.visible = true;
+          if (z.model?.root) z.model.root.visible = true;
+          killed = false;
         }
       } else {
         killed = origHit.call(this, z, scaledDmg, head, dir, pos, opt);
@@ -443,7 +496,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         }
         const f2 = getField();
         // 派閥同士の喧嘩死ではプレイヤーコンボは増やさず、ドロップだけ静かに落とす
-        if (!opt.factionFight) {
+        // 仲間の死ではドロップも設計図も落とさない（ロストとして扱う）。
+        if (!opt.factionFight && !z.companion) {
           const loot = z.faction === 'human'
             ? rollHumanLoot(z.variant, rng)
             : rollLoot(z.variant || z.kind || 'walker', rng);
@@ -494,6 +548,28 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         }
       }
       return killed;
+    };
+  }
+
+  // 仲間化した人間をゾンビの標的候補に加え、被弾を仲間仕様（HP＋感染）へ振り分ける。
+  const origAllyFor = typeof game.allyFor === 'function' ? game.allyFor : null;
+  if (origAllyFor) {
+    game.allyFor = function (z) {
+      let best = origAllyFor.call(this, z);
+      let bd = best ? Math.hypot(best.x - z.x, best.z - z.z) : Infinity;
+      for (const c of this.zombies || []) {
+        if (!c.companion || c.alive === false || (c.ko || 0) > 0) continue;
+        const d = Math.hypot(c.x - z.x, c.z - z.z);
+        if (d < bd) { bd = d; best = c; }
+      }
+      return best;
+    };
+  }
+  const origHurtAlly = typeof game.hurtAlly === 'function' ? game.hurtAlly : null;
+  if (origHurtAlly) {
+    game.hurtAlly = function (a, d) {
+      if (a?.companion) { hurtCompanion(getField(), a, d); return; }
+      return origHurtAlly.call(this, a, d);
     };
   }
 

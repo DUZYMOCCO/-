@@ -17,6 +17,10 @@ import {createChatterState} from './chatter.mjs?v=21';
 import {createHousesState,executeTrade} from './houses.mjs?v=40';
 import {createMeleeComboState} from './melee_combos.mjs?v=33';
 import {planMapSites} from './world_scale.mjs?v=34';
+import {CLAN_IDS,CLAN_DEFS} from './factions.mjs?v=7';
+import {EXTENDED_CLANS} from './clan_looks.mjs?v=13';
+import {pickHumanWeapon} from './humans.mjs?v=57';
+import {collideCircle} from '../../zombie-tps/js/rules.js?v=86';
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function createField(map,savedGrowth=null){
  // 屋内物資は廃墟4棟＋路傍ランドマーク（待合所・詰所）で同じルールを使う。
@@ -51,6 +55,7 @@ export function createField(map,savedGrowth=null){
   baseBuilt:false,
   traps:createTrapState(),
   vehicles:createVehicleState(),
+  clanFavor:createClanFavor(),
   encounters:createEncounterState(),
   gadgets:createGadgetState(),
   knives:createKnifeState(),
@@ -176,6 +181,156 @@ export function act(f,g,id,bonus=null){
  }
  return true;
 }
+
+// ---- ノックアウトした人間の治療・仲間化 ----
+// ゾンビ以外の人間は致命傷でも即死しない（ステルス／爆発／炎／車両のみ即死）。
+// 倒れると KO 状態になり、KO_SECONDS 秒で消滅する。その間に治療すると起き上がり、
+// クランの友好度が上がる。ごく低確率で仲間になる。
+export const KO_SECONDS = 15;
+export const KO_HP_FRACTION = 0.3;
+export const TREAT_COST_MEDS = 1;
+export const TREAT_WAKE_HP_FRACTION = 0.35;
+export const CLAN_FAVOR_PER_TREAT = 10;
+export const CLAN_FRIENDLY_AT = 50;
+export const COMPANION_JOIN_CHANCE = 0.03;
+export const COMPANION_MAX = 3;
+
+export function createClanFavor() {
+  return Object.fromEntries(CLAN_IDS.map((id) => [id, 0]));
+}
+
+export function companionsOf(g) {
+  return (g?.zombies || []).filter((z) => z.companion && z.alive !== false);
+}
+
+export function joinCompanion(z) {
+  if (!z || z.companion) return false;
+  z.companion = {
+    level: 1, xp: 0, infection: 0,
+    baseMaxHp: z.maxHp || 100,
+    weapon: z.weaponId || pickHumanWeapon(z.variant, z.seed ?? 1),
+    atkCd: 0,
+  };
+  z.faction = 'ally';
+  z.alerted = false; z.aware = 0; z.smokeT = 0;
+  return true;
+}
+
+/** 倒れた人間を治療する。薬×1を消費し（仲間は無料）、友好度を上げ、低確率で仲間化する。 */
+export function treatHuman(f, g, z, rng = Math.random) {
+  if (!f || !z || z.alive === false || !(z.ko > 0)) return { ok: false, message: '治療できる相手がいない' };
+  const cost = z.companion ? 0 : TREAT_COST_MEDS;
+  if (cost && (f.stock.meds || 0) < cost) return { ok: false, message: '薬が足りない' };
+  if (cost) f.stock.meds -= cost;
+  const clan = z.clan || null;
+  let favorNow = null, favorCrossed = false;
+  if (clan) {
+    f.clanFavor = f.clanFavor || createClanFavor();
+    const before = f.clanFavor[clan] || 0;
+    favorNow = Math.min(100, before + CLAN_FAVOR_PER_TREAT);
+    f.clanFavor[clan] = favorNow;
+    favorCrossed = before < CLAN_FRIENDLY_AT && favorNow >= CLAN_FRIENDLY_AT;
+  }
+  z.ko = 0; z.koHp = 0; z.painState = null; z.down = 0; z.downT0 = 0; z.stagger = 0;
+  z.hp = Math.max(1, Math.round((z.maxHp || 100) * TREAT_WAKE_HP_FRACTION));
+  z.alerted = false; z.aware = 0; z.smokeT = 0.25;
+  let joined = false;
+  if (!z.companion) {
+    let roll = Number(rng());
+    if (!Number.isFinite(roll)) roll = 1;
+    if (companionsOf(g).length < COMPANION_MAX && roll < COMPANION_JOIN_CHANCE) joined = joinCompanion(z);
+  }
+  return { ok: true, joined, clan, clanName: clan ? (CLAN_DEFS[clan]?.name || EXTENDED_CLANS[clan]?.name || null) : null, favorNow, favorCrossed };
+}
+
+const COMPANION_WEAPON_DMG = { stick: 8, bat: 14, hammer: 18, katana: 16 };
+const COMPANION_WEAPON_TIERS = ['stick', 'bat', 'katana', 'hammer'];
+
+export function companionDamage(z) {
+  const c = z?.companion;
+  if (!c) return 0;
+  const base = COMPANION_WEAPON_DMG[c.weapon] ?? 8;
+  return Math.round(base * (1 + 0.12 * ((c.level || 1) - 1)) * 10) / 10;
+}
+
+export function gainCompanionXp(z, amount) {
+  const c = z?.companion;
+  if (!c || !(amount > 0)) return false;
+  c.xp = (c.xp || 0) + amount;
+  let leveled = false;
+  while (c.xp >= 100 * c.level) {
+    c.xp -= 100 * c.level;
+    c.level += 1;
+    leveled = true;
+    z.maxHp = Math.round((c.baseMaxHp || z.maxHp || 100) * (1 + 0.15 * (c.level - 1)));
+    z.hp = Math.min(z.maxHp, (z.hp || 0) + Math.round(z.maxHp * 0.25));
+    if (c.level % 3 === 0) {
+      const tier = COMPANION_WEAPON_TIERS.indexOf(c.weapon);
+      if (tier >= 0 && tier < COMPANION_WEAPON_TIERS.length - 1) c.weapon = COMPANION_WEAPON_TIERS[tier + 1];
+    }
+  }
+  return leveled;
+}
+
+/** ゾンビからの被弾（game.hurtAlly から呼ばれる）。HP切れか感染100で死亡する。 */
+export function hurtCompanion(f, z, dmg) {
+  if (!z?.companion || z.alive === false || (z.ko || 0) > 0) return false;
+  const c = z.companion;
+  z.hp -= dmg;
+  c.infection = Math.min(100, (c.infection || 0) + 6);
+  const diedByInfection = c.infection >= 100;
+  if (z.hp <= 0 || diedByInfection) {
+    z.alive = false; z.deadT = 0; z.poofed = false;
+    z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
+    if (f) f.message = diedByInfection ? '仲間が感染で倒れた…' : '仲間を失った…';
+    return true;
+  }
+  return false;
+}
+
+/** 仲間の自律行動: プレイヤーに付いて行き（スニーク時は離れて静かに）、近くのゾンビを殴る。 */
+export function stepCompanions(f, g, dt) {
+  const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  if (!step || !g?.zombies) return;
+  const px = g.pos?.x, pz = g.pos?.z;
+  if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
+  const sneaking = Boolean(f.sneaking);
+  for (const z of g.zombies) {
+    if (!z.companion || z.alive === false || (z.ko || 0) > 0) continue;
+    const c = z.companion;
+    c.atkCd = Math.max(0, (c.atkCd || 0) - step);
+    let target = null, td = Infinity;
+    for (const o of g.zombies) {
+      if (o === z || o.alive === false || o.companion || (o.ko || 0) > 0) continue;
+      if (o.faction === 'human' || o.faction === 'ally') continue;
+      const d = Math.hypot(o.x - z.x, o.z - z.z);
+      if (d < td) { td = d; target = o; }
+    }
+    if (target && td < 2.0 && g.hitZombie) {
+      z.state = 'attack';
+      z.yaw = Math.atan2(-(target.x - z.x), -(target.z - z.z));
+      if (c.atkCd <= 0) {
+        c.atkCd = 1.0;
+        const killed = g.hitZombie(target, companionDamage(z), false,
+          { x: target.x, y: (target.y || 0) + 0.9, z: target.z },
+          { x: target.x - z.x, y: 0, z: target.z - z.z },
+          { cause: 'melee', melee: true, quiet: true, knock: 2 });
+        if (killed) gainCompanionXp(z, 30);
+      }
+      continue;
+    }
+    const want = sneaking ? 3.2 : 2.0;
+    const dx = px - z.x, dz = pz - z.z, dist = Math.hypot(dx, dz);
+    if (dist <= want) { z.state = 'idle'; continue; }
+    const speed = dist > 14 ? 9 : sneaking ? 2.4 : 4.6;
+    const ux = dx / (dist || 1), uz = dz / (dist || 1);
+    const col = collideCircle(z.x + ux * speed * step, z.z + uz * speed * step, 0.3, z.y || 0, g.zCol);
+    z.x = col.x; z.z = col.z;
+    z.yaw = Math.atan2(-ux, -uz);
+    z.state = 'walk';
+  }
+}
+
 export function stepField(f,g,dt,rng=Math.random){
  if(f.reason)return; f.time+=dt;
  stepShelter(f.shelter,dt);

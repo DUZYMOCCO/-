@@ -1,5 +1,5 @@
 import original from '../../zombie-tps/js/index.js?v=46';
-import {Game} from '../../zombie-tps/js/game.js?v=86';
+import {Game} from '../../zombie-tps/js/game.js?v=87';
 import {Input} from '../../zombie-tps/js/input.js?v=46';
 import {normalizeSave,castShot,meleeDur,makeBoxIndex} from '../../zombie-tps/js/rules.js?v=86';
 import {playerColliders,zombieColliders,shotColliders} from '../../zombie-tps/js/map.js?v=46';
@@ -10,8 +10,8 @@ import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
 import {attachScenery} from './scenery.mjs?v=69';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
-import {createField,stepField,act,distance} from './field.mjs?v=78';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=86';
+import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=87';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -29,12 +29,12 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=65';
+import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=66';
 import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=87';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
-import {stepFactionFights} from './factions.mjs?v=7';
+import {stepFactionFights,CLAN_DEFS,CLAN_IDS} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=39';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
@@ -217,7 +217,7 @@ function createApp(){return Object.assign(Object.create(original),{
    '<div class="zr-strip" hidden><b></b><span></span><div class="zr-vitals-strip"><div class="zr-infect-row"><i class="zr-infect-ico"></i><em class="zr-infect-txt">感染 0%</em><div class="zr-infect-bar"><div class="zr-infect-fill"></div></div></div>'+
    '<div class="zr-hunger-row"><i class="zr-hunger-ico"></i><em class="zr-hunger-txt">満腹 100%</em><div class="zr-hunger-bar"><div class="zr-hunger-fill"></div></div></div></div>'+
    '<div class="zr-strip-btns"><button data-field="bag">バッグ</button><button data-field="craft">クラフト</button></div></div>'+
-   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="light" aria-pressed="false">ライト</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="knife" title="投擲 (Q)" disabled>投擲(0)</button><button data-field="smoke">煙幕</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
+   '<div class="zr-dock" hidden><button data-field="sneak">スニーク</button><button data-field="light" aria-pressed="false">ライト</button><button data-field="parry">パリィ</button><button data-field="pebble">石ころ</button><button data-field="knife" title="投擲 (Q)" disabled>投擲(0)</button><button data-field="smoke">煙幕</button><button data-field="treat" hidden>治療</button><button data-field="house_act" hidden>家</button><button data-field="stealthkill" class="zr-killbtn" hidden>ステルスキル</button><button data-field="mount" hidden>乗る</button><button data-hold="ascend" hidden>上昇▲</button><button data-hold="descend" hidden>下降▼</button></div>'
   );
   this.bubbleEls=[...this.root.querySelectorAll('.zr-bubble')];this.bubbleVec=new THREE.Vector3();
   this.ruinAmbush=new Set();
@@ -325,7 +325,12 @@ function createApp(){return Object.assign(Object.create(original),{
   this.last=performance.now();this.loop=this.loop.bind(this);this.raf=requestAnimationFrame(this.loop);
  },
  command(id){
-  if(id==='hub'){this.saveGrowth();this.back();return;}if(id==='start'||id==='retry'){this.restart();return;}
+  if(id==='hub'){
+   // 探索中の工房ボタンは誤タップでランが終わるため、ポーズ中は二段階確認にする。
+   if(this.game?.state==='pause'&&!this.hubConfirm){this.hubConfirm=true;this.book();return;}
+   this.hubConfirm=false;this.saveGrowth();this.back();return;
+  }
+  if(id!=='hub')this.hubConfirm=false;if(id==='start'||id==='retry'){this.restart();return;}
   if(id==='book'){this.forge=null;this.bookMode='bag';this.bookTab='items';this.pause();return;}
   if(id==='bag'||id==='craft'){this.forge=null;this.bookMode=id;this.bookTab=id==='bag'?'items':'weapons';this.selectedCraft=null;this.showDetail=false;this.bagCat=null;this.pause();return;}
   if(id==='resume'){this.forge=null;this.resume();return;}
@@ -396,6 +401,18 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   if(id==='stealthkill'){this.doStealthKill();return;}
   if(id==='knife'){this.doThrowKnife();return;}
+  if(id==='treat'){
+   const z=this.field.koTarget; if(!z)return;
+   const res=treatHuman(this.field,this.game,z,Math.random);
+   if(res.ok){
+    const who=z.displayName||'倒れた人';
+    this.field.message=res.joined?`${who}が仲間になった！`
+      : res.favorCrossed?`${who}を助けた！ ${res.clanName||''}と友好になった`
+      : `${who}を介抱した！`;
+    this.sfx.pickup?.();
+   }else if(res.message)this.field.message=res.message;
+   this.refresh();return;
+  }
   if(id==='house_act'){
    const h=this.field.nearbyHouse;
    if(!h||this.game.state!=='play')return;
@@ -935,8 +952,16 @@ function createApp(){return Object.assign(Object.create(original),{
    const visionMul=at.stealthMul*gb.stealthVisionMul;
    const visionTone=stealthTone(visionMul);
    body=`<div class="zr-book-cols"><div class="zr-col"><h3>HP ${100+gb.maxHpBonus} ／ ${Math.round(gb.defMul*100)}%</h3><h3>移動 ×${gb.moveSpeedMul.toFixed(2)} ／ 隠密速度 ×${gb.sneakSpeedMul.toFixed(2)}</h3><h3>視認 ×${visionMul.toFixed(2)} <span class="zr-st ${visionTone}">隠密 ${formatStealthRating(visionMul)}</span></h3><p>防具 隠密 ${formatStealthRating(at.stealthMul)} ／ 成長 視認 ×${gb.stealthVisionMul.toFixed(2)}</p>${stHtml}${btn('reset_growth','初期化')}</div><div class="zr-col"><h3>武器熟練</h3>${maHtml}</div></div>`;
+   const compList=(this.game.zombies||[]).filter((z)=>z.companion&&z.alive!==false);
+   const compHtml=compList.length?compList.map((z)=>{
+    const c=z.companion, pct=Math.max(0,Math.min(100,Math.round((z.hp||0)/(z.maxHp||1)*100)));
+    const stateTxt=(z.ko||0)>0?'倒れている':(c.infection||0)>=50?'感染が進んでいる':'同行中';
+    return `<div class="zr-row-card ${pct>0?'has':''}"><div class="zr-row-ico">${iconSvg(z.variant||'bandit',26)}</div><div class="zr-row-body"><div class="zr-row-name">${z.displayName||'仲間'} <span class="zr-inv-chip">Lv.${c.level}</span></div><div class="zr-vital hp"><em>HP</em><div class="zr-vital-bar"><i style="width:${pct}%"></i></div><b>${Math.round(z.hp||0)}/${z.maxHp}</b></div><div class="zr-row-desc">感染 ${Math.round(c.infection||0)}% ／ ${stateTxt} ／ 武器 ${c.weapon}</div></div></div>`;
+   }).join(''):'<p class="zr-empty">仲間はいない。倒れた人を治療すると、ごくまれに仲間になる。</p>';
+   const favorHtml=`<h3 class="zr-sub-h">クラン友好度</h3><div class="zr-inv">${CLAN_IDS.map((id)=>`<span class="zr-inv-chip">${CLAN_DEFS[id].name} ${f.clanFavor?.[id]||0}</span>`).join('')}</div>`;
+   body+=`<h3 class="zr-sub-h">仲間</h3><div class="zr-mc-list">${compHtml}</div>${favorHtml}`;
   }
-  this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub','工房')}</div></div>`;
+  this.el('.zr-book').innerHTML=`${head}<div class="zr-book-head">${tabs}</div>${inv}${body}<div class="zr-book-foot"><div class="zr-actions">${btn('resume','戻る')}${btn('hub',this.hubConfirm?'⚠ 本当に工房へ戻る？ もう一度タップ':'工房',false,this.hubConfirm?'zr-hub-btn armed':'zr-hub-btn')}</div></div>`;
  },
  end(){
   this.saveGrowth();
@@ -1002,6 +1027,15 @@ function createApp(){return Object.assign(Object.create(original),{
   smkBtn.textContent=(s.smokes||0)>0?`煙幕(${s.smokes})`:'煙幕';
   const killBtn=this.dock.querySelector('[data-field="stealthkill"]');
   killBtn.hidden=!f.stealthTarget||Boolean(mounted);
+  const treatBtn=this.dock.querySelector('[data-field="treat"]');
+  if(treatBtn){
+   const kt=f.koTarget;
+   treatBtn.hidden=!kt||Boolean(mounted);
+   if(kt){
+    treatBtn.textContent=kt.companion?'治療（仲間）':`治療（薬${f.stock.meds||0}）`;
+    treatBtn.disabled=!kt.companion&&(f.stock.meds||0)<1;
+   }
+  }
   const houseBtn=this.dock.querySelector('[data-field="house_act"]');
   if(houseBtn){
    const nh=f.nearbyHouse;
@@ -1384,10 +1418,21 @@ function createApp(){return Object.assign(Object.create(original),{
    const lineClear=f.inSmoke?()=>false:baseLineClear;
    const attractTarget=trapRes.attractTarget||gadRes.activeLure;
    const stealthMul=aTot.stealthMul*growthBonuses(f.growth).stealthVisionMul*nightStealthMul(dn.night,this.lightOn);
-   const st=stepStealth(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted,stealthMul},dt,{
+   const st=stepStealth(g.zombies.filter((z)=>!z.companion&&!(z.ko>0)),{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted,stealthMul},dt,{
     forceAlert:f.defending,attractTarget,lineClear
    });
    f.alertedCount=st.alerted;
+   // 友好度が上がったクランの人間はプレイヤーを追わない
+   for(const z of g.zombies){
+    if(z.faction==='human'&&z.clan&&!z.companion&&!(z.ko>0)&&(f.clanFavor?.[z.clan]||0)>=CLAN_FRIENDLY_AT){
+     z.alerted=false;z.aware=0;z.smokeT=Math.max(z.smokeT||0,0.25);
+    }
+   }
+   stepCompanions(f,g,dt);
+   // 治療できる倒れた人間（15秒以内）を探す
+   f.koTarget=null;
+   {let kd=2.2;
+    for(const z of g.zombies){if(z.alive!==false&&(z.ko||0)>0){const d=Math.hypot(z.x-g.pos.x,z.z-g.pos.z);if(d<=kd){kd=d;f.koTarget=z;}}}}
    f.stealthTarget=!mounted?findStealthTarget(g.zombies,{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking}):null;
 
    // 防御建築＆生活設備ステップ（壁の押し戻し・有刺鉄線・見張りやぐら・暖炉回復）

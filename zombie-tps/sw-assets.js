@@ -1,8 +1,8 @@
 // ゾンビストライク の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['zombie-tps'] = {
-  version: 'v48',
-  gameVersion: '0.35.2',
+  version: 'v49',
+  gameVersion: '0.35.3',
   files: [
     'css/zombie-tps.css',
     'js/index.js',

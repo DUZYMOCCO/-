@@ -344,7 +344,7 @@ export function findStealthTarget(zombies, player, maxRange = STEALTH_CFG.killRa
   let bestDist = Infinity;
 
   for (const z of zombies ?? []) {
-    if (!isAlive(z) || z.alerted) continue;
+    if (!isAlive(z) || z.alerted || (z.ko || 0) > 0 || z.companion) continue;
     const dx = player.x - z.x;
     const dz = player.z - z.z;
     const dist = Math.hypot(dx, dz);

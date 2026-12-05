@@ -778,6 +778,7 @@ export class Game {
         continue;
       }
       if (z.fly && z.fly.tankLive) { this.updateTankLiveFly(z, dt); continue; }
+      if (z.companion) continue; // 仲間（rogue 側で自律行動させる）は原作AIでは動かさない
       const dx = this.pos.x - z.x, dz = this.pos.z - z.z, dist = Math.hypot(dx, dz);
       if (dist < nearest) nearest = dist;
       let mvx = 0, mvz = 0, moving = false;
