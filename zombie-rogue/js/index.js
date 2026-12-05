@@ -29,7 +29,7 @@ import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=64';
-import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=83';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=87';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -533,18 +533,29 @@ function createApp(){return Object.assign(Object.create(original),{
   const target=findStealthTarget(this.game.zombies,{x:this.game.pos.x,z:this.game.pos.z,sneaking:this.field.sneaking});
   if(!target)return;
   const g=this.game;
-  // These clips start at arm's length, not at the normal stealth-kill range.
-  const canPair=g.onGround!==false&&Math.hypot(g.pos.x-target.x,g.pos.z-target.z)<=0.9
-   &&Math.abs((g.pos.y||0)-(target.y||0))<0.18&&this.actors?.supportsPairedFinish(target);
+  const dx=target.x-g.pos.x, dz=target.z-g.pos.z, dist=Math.hypot(dx,dz);
+  // ペア技は通常ステルス射程（1.85m）まで許可し、壁抜けしない場合のみ 0.58m の組み付き間合いへ寄せる。
+  const canPair=g.onGround!==false&&dist<=1.85
+   &&Math.abs((g.pos.y||0)-(target.y||0))<0.25&&this.actors?.supportsPairedFinish(target);
   const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick',Math.random,Boolean(canPair));
   if(!fin)return;
+  if(fin.pairedPose&&dist>0.62){
+   const ux=dx/dist, uz=dz/dist, step=dist-0.58;
+   const clear=!g.sCol||castShot(g.pos.x,(g.pos.y||0)+0.9,g.pos.z,ux,0,uz,[],g.sCol,step+0.25).kind==='none';
+   if(clear){
+    g.pos.x=target.x-ux*0.58;
+    g.pos.z=target.z-uz*0.58;
+    if(g.p?.root)g.p.root.position.set(g.pos.x,g.pos.y||0,g.pos.z);
+   }
+  }
   // モーション中は対象をその場に留める（ヒット確定までは生きている）
   target.stagger=Math.max(target.stagger||0,fin.duration+0.2);
   target.smokeT=Math.max(target.smokeT||0,fin.duration+0.2);
   // プレイヤーを対象の方向へ向ける（前方向 = (-sin(yaw), -cos(yaw))）
   g.yaw=Math.atan2(-(target.x-g.pos.x),-(target.z-g.pos.z));
   if(fin.pairedPose)g.yawT=g.yaw;
-  this.sfx.swish?.('katana');
+  if(fin.hideWeapon)this.sfx.thud?.();
+  else this.sfx.swish?.(this.field.arsenal.melee==='katana'?'katana':'bat');
   this.field.message=`暗殺：${fin.name}`;
   this.refresh();
  },
@@ -1013,15 +1024,48 @@ function createApp(){return Object.assign(Object.create(original),{
   // ── 暗殺モーション（ステルスフィニッシュ）の進行 ────────────
   // 発動から hitAt までは敵を生かしたまま専用クリップを演じ、ヒット瞬間にだけ致命ダメージを確定させる。
   const fin=stepStealthFinish(this.stealthFinish,dt);
+  if(fin.cueNow&&fin.target?.alive){
+   this.sfx.thud?.();
+   g.shake=Math.max(g.shake||0,0.08);
+  }
   if(fin.strikeNow&&fin.target?.alive){
    const tgt=fin.target;
-   const isGerman=Boolean(fin.pairedPose);
+   const isPaired=Boolean(fin.pairedPose);
+   const isGerman=fin.id==='german'||fin.id==='german_hold';
+   const isChoke=fin.id==='choke';
+   const isSkull=fin.id==='skull';
+   const isThroat=fin.id==='throat';
    const dir={x:tgt.x-g.pos.x,y:0,z:tgt.z-g.pos.z};
-   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:isGerman?0:0.4,quiet:true,
-    pairedFinish:isGerman?this.stealthFinish.active.duration*(1-fin.progress):0});
-   g.hitstop=Math.max(g.hitstop||0,isGerman?0.09:0.06);
-   g.shake=Math.max(g.shake||0,isGerman?0.24:0.14);
-   this.sfx.smack?.(isGerman?'hammer':(f.arsenal.melee||'bat'),isGerman?1.0:0.9);
+   const activeDur=this.stealthFinish.active?.duration||0;
+   g.hitZombie(tgt,999,true,dir,{x:tgt.x,y:1.2,z:tgt.z},{cause:'stealth',knock:isPaired?0:0.4,quiet:true,
+    pairedFinish:isPaired?activeDur*(1-fin.progress):0});
+   const fxFwd=new THREE.Vector3(-Math.sin(g.yaw),0,-Math.cos(g.yaw));
+   const fxRight=new THREE.Vector3(Math.cos(g.yaw),0,-Math.sin(g.yaw));
+   const fxPos=new THREE.Vector3(g.pos.x+fxFwd.x*0.64,(g.pos.y||0)+(isSkull?0.96:1.38),g.pos.z+fxFwd.z*0.64);
+   if(isChoke){
+    g.hitstop=Math.max(g.hitstop||0,0.04);
+    g.shake=Math.max(g.shake||0,0.08);
+    this.sfx.thud?.();
+    const ctx=this.sfx.ctx;
+    if(ctx&&!this.sfx.muted)this.sfx._tone?.(ctx.currentTime,.14,{f0:68,f1:36,gain:.22});
+   }else if(isSkull){
+    g.hitstop=Math.max(g.hitstop||0,0.09);
+    g.shake=Math.max(g.shake||0,0.22);
+    g.fx?.meleeHitFx?.(fxPos,fxFwd,'v',f.arsenal.melee||'bat',fxRight);
+    this.sfx.smack?.(f.arsenal.melee||'bat',1.0);
+    const ctx=this.sfx.ctx;
+    if(ctx&&!this.sfx.muted)this.sfx._tone?.(ctx.currentTime,.14,{f0:74,f1:40,gain:.28});
+   }else if(isThroat){
+    g.hitstop=Math.max(g.hitstop||0,0.07);
+    g.shake=Math.max(g.shake||0,0.14);
+    g.fx?.meleeHitFx?.(fxPos,fxFwd,'h','katana',fxRight);
+    this.sfx.swish?.('katana');
+    this.sfx.smack?.('katana',0.95);
+   }else{
+    g.hitstop=Math.max(g.hitstop||0,isGerman?0.09:0.06);
+    g.shake=Math.max(g.shake||0,isGerman?0.24:0.14);
+    this.sfx.smack?.(isGerman?'hammer':(f.arsenal.melee||'bat'),isGerman?1.0:0.9);
+   }
    g.hud?.banner?.(`暗殺：${fin.name}！`,'STEALTH KILL',{zr:true});
    f.stealthKills++;
    // 従来のステルスキル報酬（鉄+2 部品+1）はヒット確定時にまとめて得る
@@ -1029,7 +1073,7 @@ function createApp(){return Object.assign(Object.create(original),{
    f.stock.parts=(f.stock.parts||0)+1;
    f.message=`暗殺：${fin.name}！`;
   }
-  // ジャーマンは着地点までペアに任せ、死体を汎用の倒れモーションに戻さない。
+  // ペア技は着地点まで受け手クリップに任せ、死体を汎用の倒れモーションに戻さない。
   if(fin.done&&fin.pairedPose&&fin.target&&!fin.target.alive){
    const tgt=fin.target,{x,z}=fin.pairedPose,s=Math.sin(g.yaw),c=Math.cos(g.yaw);
    tgt.x=g.pos.x+x*c+z*s;tgt.z=g.pos.z-x*s+z*c;tgt.y=g.pos.y||0;tgt.yaw=g.yaw;
