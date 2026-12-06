@@ -4,6 +4,19 @@
 
 import { applyHeightFog } from './render_profile.mjs?v=41';
 
+// 水彩・ガッシュ背景美術調の地面（追加ドローコール 0）。uOilMode でランタイム切替する。
+// uOilWaterY は terrain.mjs の WATER_Y（0.033）と同値。水面から 0.75m の帯域で
+// 柔らかいボカシで湿った砂・小石・苔へ溶け込む。
+export const OIL_TERRAIN_UNIFORM_DEFAULTS = Object.freeze({
+  uOilMode: 1,
+  uOilWaterY: 0.033,
+  waterBandHeight: 0.75,
+  strokeLarge: Object.freeze([3.5, 8.0]),   // 大ぶりの水彩ウォッシュ（幅 3.5m × 長さ 8.0m）
+  strokeFine: Object.freeze([0.35, 0.9]),   // 水彩紙の紙肌・絵具の粒感（淡く残す）
+  impastoSteps: 5,                          // 柔らかい色面分割（gouache washes）
+  impastoStepMix: 0.12,                     // 平滑さを残す段差の混ぜ率
+});
+
 // 1D 軸オフセット表（対称・123頂点 → 15,129頂点 / 1ドローコール）
 // プレイヤー周囲 ±48m は 1.5m 刻み、±120m は 6m、±264m は 18m、±696m は 48m。
 function buildAxisOffsets() {
@@ -186,6 +199,11 @@ export function createTerrainVisuals(T, map, terrain) {
     uDappleNight: { value: 0 },
     uDappleSunset: { value: 0 },
   };
+  // 水彩ガッシュの地面 uniform（追加ドローコール 0。既定は水彩モード）
+  const oilUniforms = {
+    uOilMode: { value: OIL_TERRAIN_UNIFORM_DEFAULTS.uOilMode },
+    uOilWaterY: { value: OIL_TERRAIN_UNIFORM_DEFAULTS.uOilWaterY },
+  };
   const mat = new T.MeshStandardMaterial({
     map: detailTex,
     vertexColors: true,
@@ -201,16 +219,25 @@ export function createTerrainVisuals(T, map, terrain) {
     shader.uniforms.uDappleSunDir = dappleUniforms.uDappleSunDir;
     shader.uniforms.uDappleNight = dappleUniforms.uDappleNight;
     shader.uniforms.uDappleSunset = dappleUniforms.uDappleSunset;
+    shader.uniforms.uOilMode = oilUniforms.uOilMode;
+    shader.uniforms.uOilWaterY = oilUniforms.uOilWaterY;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec3 vDappleWorldPos;`,
+        varying vec3 vDappleWorldPos;
+        varying vec3 vOilNormalW;`,
       )
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
         vDappleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      )
+      .replace(
+        '#include <defaultnormal_vertex>',
+        `#include <defaultnormal_vertex>
+        // 水彩の温色/寒色コントラストはワールド法線の傾きで決める（追加ドロー0）
+        vOilNormalW = normalize(mat3(modelMatrix) * objectNormal);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -220,7 +247,10 @@ export function createTerrainVisuals(T, map, terrain) {
         uniform vec3 uDappleSunDir;
         uniform float uDappleNight;
         uniform float uDappleSunset;
+        uniform float uOilMode;
+        uniform float uOilWaterY;
         varying vec3 vDappleWorldPos;
+        varying vec3 vOilNormalW;
         float _dappleHash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
         }
@@ -232,7 +262,147 @@ export function createTerrainVisuals(T, map, terrain) {
             mix(_dappleHash(i + vec2(0.0, 1.0)), _dappleHash(i + vec2(1.0, 1.0)), u.x),
             u.y
           );
+        }
+        // ─── 水彩ガッシュのヘルパー ─────────────────────────────
+        float _oilHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float _oilNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(_oilHash(i), _oilHash(i + vec2(1.0, 0.0)), u.x),
+            mix(_oilHash(i + vec2(0.0, 1.0)), _oilHash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+        // 筆致の向きを与えられた角度へ揃え、ストローク方向へ引き伸ばした異方性ノイズ。
+        // cell.x がストローク長、cell.y がストローク幅（m）。大ぶり 8.0×3.5m／紙肌 0.90×0.35m。
+        // 角度をまとめて1回だけ評価して渡すことで sin の評価回数を抑える（モバイル GPU 配慮）。
+        float _oilStroke(vec2 p, vec2 cell, float ang) {
+          float ca = cos(ang), sa = sin(ang);
+          vec2 local = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y);
+          return _oilNoise(local / cell + ang * 0.159);
+        }
+        // 角のない水彩ウォッシュ：smoothstep で縁を柔らかく溶かした色面を作る。
+        // 重い絵具の粒や暗い泥のムラではなく、にじみの広い色移りを主役にする。
+        float _oilWash(vec2 p, vec2 cell, float ang) {
+          return smoothstep(0.22, 0.86, _oilStroke(p, cell, ang));
+        }
+        // 色面の段差（ガッシュの塗り分け）は薄く、平滑さを保つ
+        float _oilStep(float v, float steps, float k) {
+          return mix(v, floor(v * steps) / steps, k);
+        }
+        // 水辺の湿り気マスク（水面下は 1.0、水面から 0.75m で滑らかに 0 へ）
+        float gOilWet = 0.0;
+        // 筆致の粗さ（絵具の隆起）と油彩モードの実効ブレンド率
+        float gOilImp = 0.0;
+        float gOilK = 0.0;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // ─── 水彩ガッシュの地面（光の抜け感と柔らかい色面）──────────────
+        // 追加ドローコール 0。uOilMode=1 で水彩ガッシュ、0 で従来の頂点カラー床へ戻す。
+        {
+          float oilK = clamp(uOilMode, 0.0, 1.0);
+          gOilK = oilK;
+          if (oilK > 0.001) {
+            vec2 owp = vDappleWorldPos.xz;
+            float camD = length(cameraPosition - vDappleWorldPos);
+            vec3 onW = normalize(vOilNormalW);
+
+            // ① 主役は「角のない大ぶりの水彩ウォッシュ」（3.5〜8.0m の柔らかな色移り）
+            //    重い厚塗りノイズは作らず、広いにじみの重ね塗りで色面を割る
+            float washAng = _oilNoise(owp * 0.041) * 6.28318;
+            float washA = _oilWash(owp, vec2(8.0, 3.5), washAng);
+            float washB = _oilWash(owp, vec2(5.5, 4.0), washAng + 1.37);
+            float washC = _oilWash(owp, vec2(3.5, 3.5), washAng - 0.72);
+            float wash = washA * 0.46 + washB * 0.34 + washC * 0.20;
+            float imp = _oilStep(wash, 5.0, 0.12);
+            // 保水性のごく淡い筆ムラだけ残す（ざらついた絵具肌は作らない）
+            float brushA = _oilStroke(owp, vec2(6.0, 2.5), washAng);
+            float brushB = _oilStroke(owp, vec2(4.0, 3.2), washAng + 0.94);
+            float edge = brushA * 0.55 + brushB * 0.45;
+            // 近景の水彩紙の紙肌は距離で消す＝細かいピクセルダブを残さない
+            float paper = _oilStroke(owp, vec2(0.90, 0.35), washAng + 1.91);
+            float grain = mix(edge, paper, 1.0 - smoothstep(38.0, 95.0, camD));
+
+            // ② 明るく生き生きしたガッシュパレット（リニア値）
+            vec3 C_MEADOW = vec3(0.2747, 0.4233, 0.1248); // 若草 #8fae63
+            vec3 C_SAGE   = vec3(0.3372, 0.4072, 0.2542); // セージ #9dab8a
+            vec3 C_OCHRE  = vec3(0.5841, 0.4508, 0.2232); // 柔らかな黄土 #c9b382
+            vec3 C_SAND   = vec3(0.7157, 0.6105, 0.3916); // 乾いた砂色 #dccda8
+            vec3 C_SUNGLOW = vec3(0.9047, 0.7913, 0.4969); // 日差しの薄黄 #f4e6bb
+            vec3 C_SHADOW = vec3(0.32, 0.39, 0.56);       // 澄んだ青紫〜ラベンダー藍の影
+            vec3 C_MOSS   = vec3(0.1600, 0.2400, 0.1100); // 日陰の苔（淡く持ち上げ）
+            vec3 C_OLIVE  = vec3(0.3600, 0.3600, 0.1900); // セージオリーブの淡い面
+            vec3 C_RUST   = vec3(0.4200, 0.2400, 0.1550); // 淡いテラコッタのアクセント
+            vec3 C_SLATE  = vec3(0.4200, 0.4300, 0.4200); // 霧のかかった灰色
+            vec3 C_PRUS   = vec3(0.2900, 0.3400, 0.4600); // 藍の淡い深み（影の芯）
+            vec3 C_GRASS  = vec3(0.6800, 0.5900, 0.3100); // 乾いた草のドライブラシ
+            vec3 C_WETMUD = vec3(0.2900, 0.2450, 0.1700); // 湿った砂泥（黒くしない）
+            vec3 C_GRAVEL = vec3(0.5200, 0.4800, 0.3800); // 河原の小石
+            vec3 C_SHOREMOSS = vec3(0.2051, 0.2961, 0.1274); // 水際の苔 #7d9464
+            const float desat = 0.10;                     // 統一感だけ与える控えめな彩度調整
+
+            // 既存頂点カラーは色相の手掛かりだけに使い、彩度は desat で軽く均す
+            vec3 vcol = vec3(0.55, 0.60, 0.48);
+            #if defined( USE_COLOR )
+              vcol = vColor.rgb;
+            #endif
+            float vcolLum = dot(vcol, vec3(0.2126, 0.7152, 0.0722));
+            vcol = mix(vcol, vec3(vcolLum), desat);
+            float rust = smoothstep(0.02, 0.22, vcol.r - vcol.g * 1.06);
+            float lush = smoothstep(0.00, 0.10, vcol.g - vcol.r * 0.94);
+
+            // ③ 大ぶりの色面で根基色を割る（暗い泥色ではなく水彩の重ね塗り）
+            vec3 base = mix(C_MEADOW, C_SAGE, washA * 0.70 + washB * 0.30);
+            base = mix(base, C_OLIVE, washB * 0.16);
+            base = mix(base, C_MOSS, lush * 0.20);
+            base = mix(base, C_OCHRE, washB * 0.30);
+            base = mix(base, C_SAND, smoothstep(0.55, 1.0, washC) * 0.26);
+            base = mix(base, C_RUST, rust * 0.18);
+
+            // ④ 温色の日差し × 澄んだ青紫の影（暗い泥黒は使わない）
+            float up = clamp(onW.y, 0.0, 1.0);
+            float slopeK = 1.0 - up;
+            float lit = dot(onW, normalize(uDappleSunDir)) * 0.5 + 0.5;
+            float cool = clamp(slopeK * 0.90 + (1.0 - lit) * 0.45, 0.0, 1.0);
+            float warm = clamp(up * (0.34 + lit * 0.74), 0.0, 1.0);
+            base = mix(base, C_SLATE, slopeK * 0.14);
+            base = mix(base, C_PRUS, cool * cool * 0.16);
+            base = mix(base, C_SHADOW, cool * 0.40);
+            base = mix(base, C_SUNGLOW, warm * (0.16 + 0.22 * washA));
+            base = mix(base, C_GRASS, warm * 0.12);
+
+            // ⑤ 面の粒立ちは水彩紙のごく弱いムラに留め、明るい面へ砂色をひと刷け
+            base *= mix(0.965, 1.050, grain);
+            base += C_SAND * smoothstep(0.62, 1.0, washC) * 0.05;
+
+            // ⑥ 水際の柔らかいボカシ遷移（水面〜+0.75m で湿った砂・小石・苔へ溶け込む）
+            float wet = 1.0 - smoothstep(uOilWaterY, uOilWaterY + 0.75, vDappleWorldPos.y);
+            if (wet > 0.001) {
+              float pebble = _oilNoise(owp / vec2(0.62, 0.52));
+              float shore = wet * wet * (3.0 - 2.0 * wet);
+              base = mix(base, C_SHOREMOSS, shore * smoothstep(0.42, 0.80, wet) * 0.28);
+              base = mix(base, C_WETMUD, shore * 0.56);
+              base = mix(base, C_GRAVEL, shore * smoothstep(0.56, 0.96, pebble) * 0.34);
+              base *= mix(1.0, 0.92, shore);
+            }
+
+            diffuseColor.rgb = mix(diffuseColor.rgb, base, oilK);
+            gOilImp = imp;
+            gOilWet = wet * oilK;
+          }
         }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        // 水際は濡れた砂の艶を少し残し、乾いた面は水彩紙のごく弱いムラに寄せる
+        roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.94 + 0.02 * gOilImp, gOilK);
+        roughnessFactor = mix(roughnessFactor, 0.34, gOilWet * 0.78);`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -378,6 +548,18 @@ export function createTerrainVisuals(T, map, terrain) {
   return {
     meshes: ribbon ? [terrainMesh, ribbon.mesh] : [terrainMesh],
     dappleUniforms,
+    oilUniforms,
+    oilMode: oilUniforms.uOilMode.value > 0.5,
+    // 既定は水彩ガッシュモード。false で従来の頂点カラー床へ戻す（再コンパイル不要）
+    setOilMode(enabled) {
+      oilUniforms.uOilMode.value = enabled ? 1 : 0;
+      this.oilMode = Boolean(enabled);
+      return this.oilMode;
+    },
+    // エイリアス：呼び出し側の語彙（painterly）でも同じ切替に触れる
+    setPainterlyMode(enabled) {
+      return this.setOilMode(enabled);
+    },
     update(px = 0, pz = 0, dt = 0, clock = null) {
       if (dt > 0) dappleUniforms.uDappleTime.value += dt;
       if (clock) {
