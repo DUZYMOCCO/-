@@ -1,5 +1,21 @@
 # 作業報告
 
+## 2026-12-06 — v2.42.0 並列4トラック大型アップデート（敵60fpsモーション磨き・女山賊9状態ポーズ・原生林3層木漏れ日＆光塵・他3バイオーム環境プロップ＆湿地霧）
+
+- **やったこと**（HERMES CLI + OpenRouter `stealth/tinsel-alpha` による4並列ワークツリー実装を親オーケストレーターが検収・統合）：
+  - **Track A — 敵モーション60fps磨き＆品質チェッカー（`tools/check_motion_quality.py`, `tools/build_enemy_motion_polish.py`, `assets/models/survivor.glb`, `tests/motion_quality.test.mjs`）**：
+    - Blender不要の高速FK品質チェッカー（関節可動域・カプセル自己貫通・ループ連続性・足滑り・ジャーク）を新設。
+    - 既存保護クリップ73本を1バイトも変更せず、`ZombieWalk`（24→60.3fps・足滑り 0.06→0.04 m/s・歩調同期の両腕スウェイ）、`ZombieAttack`（24→60.6fps・ジャーク 6682→5777・打撃時支持足ピン）、`HumanAttack`（24→60.8fps・前腕×胸部貫通 **0.124m→0.025m**・ジャーク 2857→2465）を60fps化。GLBサイズは 1.95MB → 1.98MB（76クリップ維持）。
+  - **Track B — 女山賊9状態プロシージャルポーズ刷新（`js/girl_pose.mjs`, `tests/girl_pose.test.mjs`）**：
+    - `IDLE` / `WALK` / `RUN` / `ATTACK` / `HURT` / `AIM` の6状態を非対称重心・呼吸・逆相胸腰ひねり・歩調連動バウンス・4相近接振り（溜め→振り下ろし→フォロースルー→戻し）・軸安定照準へ全面刷新。接地済み3状態（`DOWN` / `FALL` / `GETUP`）は完全不変。
+  - **Track C — 東の原生林アンダーストーリー拡充＋3層木漏れ日＋光条＆森の光の粒（`js/forest_layout.mjs`, `js/forest_visuals.mjs`, `js/terrain_mesh.mjs`, `tests/forest_trees.test.mjs`）**：
+    - 林床密度を拡充（シダ 300→440株・低木 210→300株・苔倒木 52→64本・ゴッドレイ 68→88本）。
+    - 地形木漏れ日を3層（大樹冠まだら＋小葉フリッカー＋朝夕斜光伸長）へ強化（追加ドローコール0）、森の光の粒（`ForestMotes`・208粒・`THREE.Points` 1ドロー）を追加。
+  - **Track D — 他3バイオーム環境プロップ＆湿地朝霧（`js/biome_props.mjs`, `js/scenery.mjs`, `tests/biome_props.test.mjs`）**：
+    - 赤土の荒野（岩・錆ドラム缶・鉄骨・枯れ低木）、南の湿地帯（葦・苔岩・朝夕/夜連動の低い霧シェーダー）、西の旧国道・工業廃墟（コンクリート瓦礫・鉄骨・ガードレール残骸）へ約1,006個を決定論的配置。`map.boxes` 増0・最大4 `InstancedMesh` 以内で `scenery.mjs` へ統合。
+- **検証結果**：全534テスト通過（`pass 534 / fail 0`）。キャッシュ `v102` / `gameVersion: '2.42.0'` へ更新。
+- **残したこと／次**：iPhone 17 実機で4バイオーム全体の景観密度・湿地霧・原生林の光塵・敵60fpsモーション・女山賊モーションの体感をチェック。
+
 ## 2026-12-06 — v2.41.0 ステルス技名テロップ削除＆シネマティックカメラ
 
 - **やったこと**：ステルス暗殺発動時・ヒット確定時の技名テロップ／バナー（`暗殺：…` / `STEALTH KILL`）を `js/index.js` から全て削除（報酬・XP・効果音・ヒットストップ・画面揺れは維持）。暗殺中だけランダムアングルで回り込むシネマカメラを追加（新規 `js/stealth_camera.mjs`、Three.js 非依存の純データ6プリセット／連続重複回避抽選／hitAt 寄り演出／終了後0.30秒の復帰ブレンド、壁手前・地形最低高度クランプ付き）。

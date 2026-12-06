@@ -1,4 +1,10 @@
-# ポストアポカリプスウォーク — 現在地（v2.41.0 / キャッシュ v101）
+# ポストアポカリプスウォーク — 現在地（v2.42.0 / キャッシュ v102）
+
+- **ビジュアル＆モーション並列4トラック大型アップデート（v2.42.0 / キャッシュ v102）：**
+  - **敵モーション60fps化＋品質チェッカー（Track A）**：`tools/check_motion_quality.py`（FK関節ROM・自己貫通・足滑り・ループ連続性検査）と `tools/build_enemy_motion_polish.py` を新設。`survivor.glb`（76クリップ・1.98MB）の保護73本をバイト不変のまま `ZombieWalk` / `ZombieAttack` / `HumanAttack` を60fps化（`HumanAttack` の前腕×胸部貫通を 0.124m → 0.025m に解消）。
+  - **女山賊9状態モーション（Track B）**：`js/girl_pose.mjs` の `IDLE`/`WALK`/`RUN`/`ATTACK`/`HURT`/`AIM` を体重移動・逆相ひねり・4相近接攻撃へ刷新（`DOWN`/`FALL`/`GETUP` の接地姿勢は完全不変）。
+  - **原生林アンダーストーリー＋3層木漏れ日＋光塵（Track C）**：`js/forest_layout.mjs`（シダ440・低木300・倒木64・ゴッドレイ88）、`js/forest_visuals.mjs`（`ForestMotes` 208粒・1 `THREE.Points`）、`js/terrain_mesh.mjs`（3層木漏れ日・追加ドロー0）。
+  - **他3バイオーム環境プロップ＆湿地霧（Track D）**：`js/biome_props.mjs` を `js/scenery.mjs` へ統合。荒野・湿地・旧国道に約1,006個を `map.boxes` 増0・最大4 `InstancedMesh` で配置。全534テスト通過。
 
 - **ステルス暗殺のテロップ削除＆シネマカメラ（v2.41.0 / キャッシュ v101）：** 技名表示（発動時メッセージ・ヒット時バナー）は全て廃止。暗殺中は `js/stealth_camera.mjs` の6プリセット（low_side_orbit / front_diagonal_close / right_sweep / high_diagonal / over_shoulder_tight / low_front_angle）から直前と重複しないものを抽選し、アンカー（プレイヤー・敵の中間点）基準・yaw 基準で滑らかに回り込む。hitAt 付近でわずかに寄り、終了後は0.30秒で通常カメラへブレンド復帰。壁手前クランプ（castShot 優先・自前AABBフォールバック）と地形最低高度0.48mクランプ付き。統合は `js/index.js` の doStealthKill 開始時と `g.render()` 直前。検証は `tests/stealth_camera.test.mjs`（全509テスト通過）。
 

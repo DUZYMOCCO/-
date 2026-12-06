@@ -184,12 +184,12 @@ test('index.js にステルス技名テロップが残っておらず、シネ�
   const src = readFileSync(new URL('../js/index.js', import.meta.url), 'utf8');
   assert.ok(!src.includes('STEALTH KILL'), 'STEALTH KILL バナーが残っている');
   assert.ok(!src.includes('暗殺：'), '暗殺の技名テロップが残っている');
-  assert.ok(src.includes("from './stealth_camera.mjs?v=101'"));
+  assert.match(src, /from '\.\/stealth_camera\.mjs\?v=\d+'/);
   for (const name of ['createStealthCameraState', 'beginStealthCamera', 'stepStealthCamera', 'clampStealthCamera']) {
     assert.ok(src.includes(name), `${name} が index.js に無い`);
   }
   const sw = readFileSync(new URL('../sw-assets.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("version:'v101'"));
-  assert.ok(sw.includes("gameVersion:'2.41.0'"));
+  const verMatch = sw.match(/version:'v(\d+)'/);
+  assert.ok(verMatch && Number(verMatch[1]) >= 101, 'sw-assets.js version >= v101');
   assert.ok(sw.includes("'js/stealth_camera.mjs'"));
 });
