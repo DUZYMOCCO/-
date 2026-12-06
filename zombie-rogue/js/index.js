@@ -629,19 +629,23 @@ function createApp(){return Object.assign(Object.create(original),{
   if(!target)return;
   const g=this.game;
   const dx=target.x-g.pos.x, dz=target.z-g.pos.z, dist=Math.hypot(dx,dz);
-  // ペア技は通常ステルス射程（1.85m）まで許可し、壁抜けしない場合のみ 0.58m の組み付き間合いへ寄せる。
-  const canPair=g.onGround!==false&&dist<=1.85
-   &&Math.abs((g.pos.y||0)-(target.y||0))<0.25&&this.actors?.supportsPairedFinish(target);
+  // ペア技はステルス暗殺射程（STEALTH_CFG.killRange=2.8m）全域で許可し、
+  // 起伏地形の坂道でも弾かれないよう段差許容を 0.85m まで広げる（別階のみ除外）。
+  // 壁を挟む場合だけ踏み込みを避けてフォールバックへ退避する。
+  const ux=dist>1e-5?dx/dist:0, uz=dist>1e-5?dz/dist:0;
+  const needStep=dist>0.62;
+  const stepClear=!needStep||!g.sCol
+   ||castShot(g.pos.x,(g.pos.y||0)+0.9,g.pos.z,ux,0,uz,[],g.sCol,(dist-0.58)+0.25).kind==='none';
+  const canPair=g.onGround!==false&&dist<=STEALTH_CFG.killRange+0.15
+   &&Math.abs((g.pos.y||0)-(target.y||0))<0.85&&stepClear&&this.actors?.supportsPairedFinish(target);
   const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick',Math.random,Boolean(canPair));
   if(!fin)return;
-  if(fin.pairedPose&&dist>0.62){
-   const ux=dx/dist, uz=dz/dist, step=dist-0.58;
-   const clear=!g.sCol||castShot(g.pos.x,(g.pos.y||0)+0.9,g.pos.z,ux,0,uz,[],g.sCol,step+0.25).kind==='none';
-   if(clear){
-    g.pos.x=target.x-ux*0.58;
-    g.pos.z=target.z-uz*0.58;
-    if(g.p?.root)g.p.root.position.set(g.pos.x,g.pos.y||0,g.pos.z);
-   }
+  if(fin.pairedPose&&needStep&&stepClear){
+   g.pos.x=target.x-ux*0.58;
+   g.pos.z=target.z-uz*0.58;
+   const stepY=g.pCol?.groundAt?g.pCol.groundAt(g.pos.x,g.pos.z):(target.y||0);
+   if(Number.isFinite(stepY))g.pos.y=stepY;
+   if(g.p?.root)g.p.root.position.set(g.pos.x,g.pos.y||0,g.pos.z);
   }
   // モーション中は対象をその場に留める（ヒット確定までは生きている）
   target.stagger=Math.max(target.stagger||0,fin.duration+0.2);
