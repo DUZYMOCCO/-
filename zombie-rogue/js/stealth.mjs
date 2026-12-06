@@ -21,6 +21,12 @@ export const STEALTH_CFG = Object.freeze({
   visionUpAngle: (26 * Math.PI) / 180,   // 目線から上向きの視野角
   senseDistDarkSneak: 0.35,   // 暗闇＋ライトOFF＋しゃがみ時の極近接察知距離（ほぼ接触）
   senseDistDarkProne: 0.25,   // 暗闇＋ライトOFF＋伏せ時の極近接察知距離
+  // 背の高い草むらの隠密ボーナス（ライトOFF時のみ。ライトONでは明かりで丸見え）
+  tallGrassVisionMul: 0.28,       // 草むら内しゃがみ／伏せ時の視認距離倍率
+  tallGrassStandVisionMul: 0.78,  // 草むら内で立ち姿の軽い遮蔽倍率（頭・肩は草の上に出る）
+  senseDistTallGrassSneak: 0.55,  // 昼間・草むら内しゃがみ時の極近接察知距離
+  senseDistTallGrassProne: 0.35,  // 昼間・草むら内伏せ時の極近接察知距離
+  senseDistTallGrassDark: 0.25,   // 暗闇＋草むら内しゃがみ／伏せ時の極近接察知距離
   loseDelay: 4.5,        // 見えなくなってから警戒解除までの秒数（距離不問。物陰に隠れ切れば解ける）
   killRange: 2.8,        // ステルスキル射程
   killDamage: 9999,
@@ -209,30 +215,46 @@ const clamp01Stealth = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) 
 const lerpStealth = (a, b, t) => a * (1 - t) + b * t;
 
 /**
+ * 背の高い草むらで隠れ切れているか（純関数）。
+ * ライトONでは明かりで居場所が丸見えになるため草むらボーナスは消え false。
+ * 立ち姿は頭・肩が草の上に出るため隠れ切れとはみなさない。
+ */
+export function isConcealedInTallGrass(opts = {}) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  return Boolean(o.inTallGrass) && !o.lightOn && (Boolean(o.sneaking) || Boolean(o.prone));
+}
+
+/**
  * 敵がプレイヤーを視認できる最大距離（純関数）。
  * props3d.mjs の3D視界コーン描画長さはこれを使い、描画とゲーム判定を完全一致させる。
  * @param {object} zombie { visionMul?: number }
- * @param {object} opts { sneaking?, prone?, stealthMul?, night?, lightOn? }
+ * @param {object} opts { sneaking?, prone?, stealthMul?, night?, lightOn?, inTallGrass? }
  *   night 未指定の旧呼び出しでは dark=0（昼扱い）になる。
+ *   inTallGrass 未指定の旧呼び出しでは false（既存挙動と同一）になる。
  */
 export function effectiveVisionLength(zombie, opts = {}) {
   const o = opts && typeof opts === 'object' ? opts : {};
   const sneaking = Boolean(o.sneaking);
   const prone = Boolean(o.prone);
+  const inTallGrass = Boolean(o.inTallGrass);
   const night = clamp01Stealth(o.night);
   const dark = o.lightOn ? 0 : night;
   const vMul = Number.isFinite(zombie?.visionMul) && zombie.visionMul > 0 ? zombie.visionMul : 1;
   const pStealth = Number.isFinite(o.stealthMul) && o.stealthMul > 0 ? o.stealthMul : 1;
   const baseDist = prone ? STEALTH_CFG.visionDistProne : sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal;
   const darkPostureMul = (sneaking || prone) ? (1 - 0.55 * dark) : 1;
-  return baseDist * vMul * pStealth * darkPostureMul;
+  // 草むら隠蔽：ライトONでは適用しない。しゃがみ／伏せは大幅に短縮、立ち姿は軽い遮蔽のみ
+  const grassMul = (!o.lightOn && inTallGrass)
+    ? ((sneaking || prone) ? STEALTH_CFG.tallGrassVisionMul : STEALTH_CFG.tallGrassStandVisionMul)
+    : 1;
+  return baseDist * vMul * pStealth * darkPostureMul * grassMul;
 }
 
 /**
  * 敵がプレイヤーを視認・察知できるか判定する
  * @param {object} zombie { x, z, yaw, y?, visionMul? }
  * @param {object} player { x, z, y?, sneaking?: boolean, prone?: boolean, airborne?: boolean,
- *                          stealthMul?, night?, lightOn? }
+ *                          stealthMul?, night?, lightOn?, inTallGrass?: boolean }
  * @param {(ax:number, az:number, bx:number, bz:number) => boolean} [lineClear]
  */
 export function canSeePlayer(zombie, player, lineClear = null) {
@@ -242,23 +264,30 @@ export function canSeePlayer(zombie, player, lineClear = null) {
   const dist = Math.hypot(dx, dz);
   const sneaking = Boolean(player.sneaking);
   const prone = Boolean(player.prone);
+  const inTallGrass = Boolean(player.inTallGrass);
 
   // 暗闇度：ライトONなら0、OFFなら夜の濃さ。night 未指定の旧テストでは0＝昼扱い。
   const night = clamp01Stealth(player.night);
   const dark = player.lightOn ? 0 : night;
 
   // 極近接察知：暗闇ほど、しゃがみ・伏せではほぼ接触まで気づかない
-  const senseDist = prone
-    ? lerpStealth(STEALTH_CFG.senseDistProne, STEALTH_CFG.senseDistDarkProne, dark)
-    : sneaking
-      ? lerpStealth(STEALTH_CFG.senseDistSneak, STEALTH_CFG.senseDistDarkSneak, dark)
-      : STEALTH_CFG.senseDistNormal;
+  // 草むら内（ライトOFF・しゃがみ／伏せ）では真横の察知距離もさらに縮む
+  const concealedInGrass = isConcealedInTallGrass({ inTallGrass, sneaking, prone, lightOn: player.lightOn });
+  const senseDist = concealedInGrass
+    ? (prone
+        ? lerpStealth(STEALTH_CFG.senseDistTallGrassProne, STEALTH_CFG.senseDistTallGrassDark, dark)
+        : lerpStealth(STEALTH_CFG.senseDistTallGrassSneak, STEALTH_CFG.senseDistTallGrassDark, dark))
+    : prone
+      ? lerpStealth(STEALTH_CFG.senseDistProne, STEALTH_CFG.senseDistDarkProne, dark)
+      : sneaking
+        ? lerpStealth(STEALTH_CFG.senseDistSneak, STEALTH_CFG.senseDistDarkSneak, dark)
+        : STEALTH_CFG.senseDistNormal;
   if (dist <= senseDist) {
     return lineClear ? lineClear(zombie.x, zombie.z, player.x, player.z) : true;
   }
 
   const maxDist = effectiveVisionLength(zombie, {
-    sneaking, prone, stealthMul: player.stealthMul, night: player.night, lightOn: player.lightOn,
+    sneaking, prone, stealthMul: player.stealthMul, night: player.night, lightOn: player.lightOn, inTallGrass,
   });
   if (dist > maxDist) return false;
 
