@@ -3,6 +3,77 @@ import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from '
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
 
+// ── 視界コーン：地形追従メッシュ用トポロジ（純関数・テスト可能）────────────
+// 同心リング rings 本 × 角度分割 segs の扇形。頂点 0 が中心、以降リングごとに segs+1 頂点。
+export const VISION_RINGS = 6;
+export const VISION_SEGS = 12;
+// 全角 110°（半角 55°）。既存 CircleGeometry と同じ向き・同じ開き。
+export const VISION_HALF_ANGLE = (55 * Math.PI) / 180;
+// 地形から浮かせる高さ（Z ファイティング防止の併用値）
+export const VISION_LIFT = 0.08;
+
+const numOr0 = (v) => (Number.isFinite(v) ? v : 0);
+
+/** 扇形の頂点配列とインデックスを事前確保して返す（毎フレームの GC を出さない）。 */
+export function buildVisionConeTopology(rings = VISION_RINGS, segs = VISION_SEGS) {
+  const r = Math.max(1, Math.floor(numOr0(rings)) || 1);
+  const s = Math.max(1, Math.floor(numOr0(segs)) || 1);
+  const vertexCount = 1 + r * (s + 1);
+  const positions = new Float32Array(vertexCount * 3);
+  const ringStart = (ring) => 1 + (ring - 1) * (s + 1);
+  const indices = [];
+  for (let a = 0; a < s; a++) indices.push(0, ringStart(1) + a + 1, ringStart(1) + a);
+  for (let ring = 1; ring < r; ring++) {
+    const inner = ringStart(ring), outer = ringStart(ring + 1);
+    for (let a = 0; a < s; a++) {
+      const i0 = inner + a, i1 = inner + a + 1, o0 = outer + a, o1 = outer + a + 1;
+      indices.push(i0, o0, o1, i0, o1, i1);
+    }
+  }
+  return { positions, indices: new Uint16Array(indices), vertexCount, rings: r, segs: s, indexCount: indices.length };
+}
+
+/**
+ * 扇形の全頂点を world 座標で書き換える（起伏地形に沿わせる）。
+ * 向きは yaw の前方 (-sin(yaw), -cos(yaw)) を中心に ±55°。高さは
+ * groundAt(wx, wz) + max(0, origin.y - groundAt(origin.x, origin.z)) + VISION_LIFT。
+ */
+export function updateVisionConePositions(positions, origin, len, groundAt, rings = VISION_RINGS, segs = VISION_SEGS) {
+  const r = Math.max(1, Math.floor(numOr0(rings)) || 1);
+  const s = Math.max(1, Math.floor(numOr0(segs)) || 1);
+  const need = (1 + r * (s + 1)) * 3;
+  if (!positions || positions.length < need) return positions;
+  const ground = typeof groundAt === 'function' ? groundAt : null;
+  const ox = numOr0(origin?.x), oz = numOr0(origin?.z), oy = numOr0(origin?.y);
+  const yaw = numOr0(origin?.yaw);
+  const h0 = ground ? ground(ox, oz) : 0;
+  const originGround = Number.isFinite(h0) ? h0 : 0;
+  // 建物・段差の上に立つ敵は床高オフセットを維持する（負なら 0）。
+  const lift = Math.max(0, oy - originGround);
+  const length = Math.max(0, numOr0(len));
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+
+  positions[0] = ox;
+  positions[1] = originGround + lift + VISION_LIFT;
+  positions[2] = oz;
+  let p = 3;
+  for (let ring = 1; ring <= r; ring++) {
+    const rad = length * (ring / r);
+    for (let seg = 0; seg <= s; seg++) {
+      const phi = -VISION_HALF_ANGLE + 2 * VISION_HALF_ANGLE * (seg / s);
+      const c = Math.cos(phi), sn = Math.sin(phi);
+      const wx = ox + rad * (fx * c + rx * sn);
+      const wz = oz + rad * (fz * c + rz * sn);
+      const h = ground ? ground(wx, wz) : 0;
+      positions[p++] = wx;
+      positions[p++] = (Number.isFinite(h) ? h : 0) + lift + VISION_LIFT;
+      positions[p++] = wz;
+    }
+  }
+  return positions;
+}
+
 export function createProps3D(scene, THREE, charVisuals = null, surfaces = null, actors = null, terrain = null) {
   const root = new THREE.Group();
   scene.add(root);
@@ -131,14 +202,16 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
   }
 
   // ── 敵の視界コーンプール（スニーク中に近くの未発見ゾンビの視界を可視化）──
-  const coneGeo = new THREE.CircleGeometry(1, 14, Math.PI / 2 - (55 * Math.PI) / 180, (110 * Math.PI) / 180);
-  coneGeo.rotateX(-Math.PI / 2);
+  // 起伏地形に沿わせるため、水平円板ではなく同心リングの扇形メッシュを各要素ごとに持つ。
   const visionMat = new THREE.MeshBasicMaterial({
     color: 0xffdf6b,
     transparent: true,
     opacity: 0.18,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const humanVisionMat = new THREE.MeshBasicMaterial({
     color: 0xff7b42,
@@ -146,6 +219,9 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
     opacity: 0.24,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const targetMat = new THREE.MeshBasicMaterial({
     color: 0x5cff9a,
@@ -153,11 +229,23 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
     opacity: 0.38,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   for (let i = 0; i < 16; i++) {
-    const m = new THREE.Mesh(coneGeo, visionMat);
+    const topo = buildVisionConeTopology(VISION_RINGS, VISION_SEGS);
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(topo.positions, 3);
+    if (THREE.DynamicDrawUsage != null && typeof posAttr.setUsage === 'function') posAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setIndex(new THREE.BufferAttribute(topo.indices, 1));
+    const m = new THREE.Mesh(geo, visionMat);
     m.visible = false;
     m.renderOrder = 2;
+    m.frustumCulled = false;
+    m.userData.positions = topo.positions;
+    m.userData.posAttr = posAttr;
     root.add(m);
     visionPool.push(m);
   }
@@ -420,6 +508,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
 
       // 3. スニーク中（または至近の未発見敵）の視界コーン表示
       let used = 0;
+      const coneOrigin = { x: 0, y: 0, z: 0, yaw: 0 };
       if (playerPos && zombies) {
         const range = sneaking ? 22 : 12;
         const coneLen = sneaking ? 7 : 12;
@@ -430,10 +519,18 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           if (d > range) continue;
           const cone = visionPool[used++];
           cone.visible = true;
-          cone.position.set(z.x, (z.y || 0) + 0.06, z.z);
-          cone.rotation.y = z.yaw || 0;
           const vMul = z.visionMul || 1;
-          cone.scale.setScalar(z === stealthTarget ? 2.6 : coneLen * vMul);
+          // 頂点を world 座標で書き換える（mesh 自体は原点・無回転・等倍のまま）
+          coneOrigin.x = z.x; coneOrigin.y = z.y || 0; coneOrigin.z = z.z; coneOrigin.yaw = z.yaw || 0;
+          updateVisionConePositions(
+            cone.userData.positions,
+            coneOrigin,
+            z === stealthTarget ? 2.6 : coneLen * vMul,
+            gY,
+            VISION_RINGS,
+            VISION_SEGS,
+          );
+          cone.userData.posAttr.needsUpdate = true;
           cone.material = z === stealthTarget ? targetMat : z.faction === 'human' ? humanVisionMat : visionMat;
         }
       }
@@ -590,7 +687,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
       lureMeshes.clear();
       structMeshes.clear();
       houseMeshes.clear();
-      coneGeo.dispose();
+      for (const mesh of visionPool) mesh.geometry?.dispose?.();
       visionMat.dispose();
       humanVisionMat.dispose();
       targetMat.dispose();

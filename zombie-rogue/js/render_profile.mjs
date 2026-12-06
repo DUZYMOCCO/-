@@ -8,6 +8,62 @@ export { DAY_SUN };
 const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 
 /**
+ * ステルス暗殺シネマ中の「演出専用」ライトリグを計算する純関数。
+ * プレイヤーのライト（lightOn）はゲーム判定用にそのまま参照するだけで書き換えない。
+ * シネマ中だけ既存の torchLight / torchFill を転用して明るくする（ライト数は増やさない）。
+ */
+export function computeStealthLightRig(input = {}) {
+  const o = input && typeof input === 'object' ? input : {};
+  const on = Boolean(o.lightOn);
+  const night = clamp01(o.night);
+  const sl = o.stealthLight && typeof o.stealthLight === 'object' ? o.stealthLight : null;
+  const b = clamp01(sl?.blend);
+  const hasRig = b > 0 && Boolean(sl?.pos) && Boolean(sl?.target);
+
+  const playerSpot = on ? 8 + 100 * night : 0;
+  const playerFill = on ? 1 + 8 * night : 0;
+  const stealthSpot = (18 + 110 * night) * b;
+  const stealthFill = (3 + 16 * night) * b;
+
+  let torchLightPos = null;
+  let torchTarget = null;
+  let torchFillPos = null;
+  if (hasRig) {
+    const px = Number.isFinite(sl.pos.x) ? sl.pos.x : 0;
+    const py = Number.isFinite(sl.pos.y) ? sl.pos.y : 0;
+    const pz = Number.isFinite(sl.pos.z) ? sl.pos.z : 0;
+    const tx = Number.isFinite(sl.target.x) ? sl.target.x : px;
+    const ty = Number.isFinite(sl.target.y) ? sl.target.y : py;
+    const tz = Number.isFinite(sl.target.z) ? sl.target.z : pz;
+    torchLightPos = { x: px, y: py + 0.35, z: pz };
+    torchTarget = { x: tx, y: ty, z: tz };
+    torchFillPos = { x: tx, y: ty + 0.95, z: tz };
+  }
+
+  const baseFog = nightFogRange(Boolean(o.openWorld), Boolean(o.wide), night, on);
+  let fog = baseFog;
+  if (hasRig) {
+    // 暗殺シーンが夜霧で潰れないよう、ライトON相当の視界まで寄せる（光量 b で滑らかに）。
+    const litFog = nightFogRange(Boolean(o.openWorld), Boolean(o.wide), night, true);
+    fog = {
+      near: baseFog.near + (litFog.near - baseFog.near) * b,
+      far: baseFog.far + (litFog.far - baseFog.far) * b,
+    };
+  }
+
+  return {
+    blend: b,
+    active: hasRig,
+    torchLightIntensity: on ? Math.max(playerSpot, stealthSpot) : stealthSpot,
+    torchFillIntensity: on ? Math.max(playerFill, stealthFill) : stealthFill,
+    torchLightPos,
+    torchTarget,
+    torchFillPos,
+    fog,
+  };
+}
+
+/**
  * 敵1体の接地影トランスフォームを計算する純関数（テスト可能・追加ドロー0）。
  * 立ち: 0.93×1.38m / opacity 0.55 / yaw .54
  * 横たわり(lie=1): 0.95×2.05m / opacity 0.70 / yaw=enemy.yaw / 頭側へ 0.45m オフセット
@@ -229,11 +285,19 @@ export function installRenderProfile(THREE, game) {
   }
   const solar = new THREE.Vector3(), lunar = new THREE.Vector3();
   let lightOn = false;
-  function updateFog(night) {
+  function updateFog(night, stealthBlend = 0) {
     const half = game.map?.half ?? 44;
-    const range = nightFogRange(half >= 200, half >= 90, night, lightOn);
-    scene.fog.near = range.near;
-    scene.fog.far = range.far;
+    const base = nightFogRange(half >= 200, half >= 90, night, lightOn);
+    const b = clamp01(stealthBlend);
+    if (b > 0) {
+      // 暗殺シネマ中は夜霧で潰れないようライトON相当の視界へ寄せる（プレイ判定は不変）。
+      const lit = nightFogRange(half >= 200, half >= 90, night, true);
+      scene.fog.near = base.near + (lit.near - base.near) * b;
+      scene.fog.far = base.far + (lit.far - base.far) * b;
+    } else {
+      scene.fog.near = base.near;
+      scene.fog.far = base.far;
+    }
   }
   game.applyTod = function (period) {
     // Use Rogue's lighting palette even if the host reapplies a legacy stage (e.g. on restart).
@@ -249,14 +313,27 @@ export function installRenderProfile(THREE, game) {
   game.applyTod(morning.todPeriod);
   setAtmosphericFog(morning);
 
-  function setLightState({ lightOn: on = false, night = 0, pos = game.pos, yaw = 0, pitch = 0, campPos, time = 0 }) {
+  function setLightState({ lightOn: on = false, night = 0, pos = game.pos, yaw = 0, pitch = 0, campPos, time = 0, stealthLight = null }) {
     if (lightOn !== on) {
       lightOn = on;
-      updateFog(night);
     }
-    torchLight.intensity = on ? 8 + 100 * night : 0;
-    torchFill.intensity = on ? 1 + 8 * night : 0;
-    if (on) {
+    const half = game.map?.half ?? 44;
+    const rig = computeStealthLightRig({
+      lightOn: on,
+      night,
+      stealthLight,
+      openWorld: half >= 200,
+      wide: half >= 90,
+    });
+    updateFog(night, rig.blend);
+    torchLight.intensity = rig.torchLightIntensity;
+    torchFill.intensity = rig.torchFillIntensity;
+    if (rig.active) {
+      // 演出専用：シネマカメラの少し上から被写体へ。プレイヤーのライト扱いは変えない。
+      torchLight.position.set(rig.torchLightPos.x, rig.torchLightPos.y, rig.torchLightPos.z);
+      torchLight.target.position.set(rig.torchTarget.x, rig.torchTarget.y, rig.torchTarget.z);
+      torchFill.position.set(rig.torchFillPos.x, rig.torchFillPos.y, rig.torchFillPos.z);
+    } else if (on) {
       const y = pos.y + 1.2, forward = Math.cos(pitch) * 18;
       torchLight.position.set(pos.x, y, pos.z);
       torchLight.target.position.set(pos.x - Math.sin(yaw) * forward, y + Math.sin(pitch) * 18, pos.z - Math.cos(yaw) * forward);

@@ -37,9 +37,9 @@ import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7'
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
 import {stepFactionFights,CLAN_DEFS,CLAN_IDS} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=102';
+import {createProps3D} from './props3d.mjs?v=103';
 import {iconSvg} from './craft_icons.mjs?v=57';
-import {installRenderProfile} from './render_profile.mjs?v=41';
+import {installRenderProfile} from './render_profile.mjs?v=42';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=95';
 import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=102';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
@@ -1663,7 +1663,9 @@ function createApp(){return Object.assign(Object.create(original),{
    kick.age+=dt;if(kick.age>.14)g.precisionKick=null;
   }
   const campPos=dn.night>0?findCampLight(f,g.pos):null;
-  this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
+  // ステルス暗殺のシネマアングルを先に評価し、演出専用の明かり（プレイ上のライト扱いではない）を
+  // renderProfile へ渡す。this.lightOn は HUD／敵の視覚判定のため一切変更しない。
+  let stealthLight=null;
   if(this.stealthCam&&(fin.active||this.stealthCam.blend>0)){
    const scAnchor=fin.target?{x:(g.pos.x+fin.target.x)/2,y:((g.pos.y||0)+(fin.target.y||0))/2+1.05,z:(g.pos.z+fin.target.z)/2}:undefined;
    const sc=stepStealthCamera(this.stealthCam,dt,{active:fin.active,progress:fin.progress,anchor:scAnchor,yaw:g.yaw});
@@ -1674,8 +1676,10 @@ function createApp(){return Object.assign(Object.create(original),{
     const scNormalLook=g.camera.position.clone().add(g.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(10));
     g.camera.position.set(scNormalPos.x+(scPos.x-scNormalPos.x)*scB,scNormalPos.y+(scPos.y-scNormalPos.y)*scB,scNormalPos.z+(scPos.z-scNormalPos.z)*scB);
     g.camera.lookAt(scNormalLook.x+(sc.lookAt.x-scNormalLook.x)*scB,scNormalLook.y+(sc.lookAt.y-scNormalLook.y)*scB,scNormalLook.z+(sc.lookAt.z-scNormalLook.z)*scB);
+    stealthLight={active:true,blend:scB,pos:{x:scPos.x,y:scPos.y,z:scPos.z},target:{x:sc.lookAt.x,y:sc.lookAt.y,z:sc.lookAt.z}};
    }
   }
+  this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time,stealthLight});
   this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn,g.pos);g.render();
   if(kick){const k=Math.exp(-(kick.age-dt)*38);g.camera.position.x-=kick.x*k;g.camera.position.y-=kick.y*k;g.camera.position.z-=kick.z*k;}
  },
