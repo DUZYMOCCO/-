@@ -316,3 +316,139 @@ test('getup clears the floor even while the actor smooths rotations and hip heig
     }
   }
 });
+
+// ── 全面強化分の検証：可動域・ループ連続性・振幅・接地高さ ──
+
+test('no state hyperextends elbows or knees and no joint exceeds a sane range', () => {
+  const axisRange = {
+    LowerLeg_L: [-0.02, 1.6], LowerLeg_R: [-0.02, 1.6],
+    LowerArm_L: [-2.2, 0.05], LowerArm_R: [-1.5, 1.85],
+    UpperLeg_L: [-0.85, 0.85], UpperLeg_R: [-0.85, 0.85],
+    UpperArm_L: [-1.8, 1.2], UpperArm_R: [-1.8, 1.2],
+  };
+  for (const state of GIRL_STATES) {
+    for (let i = 0; i <= 40; i++) {
+      const p = banditGirlPose({ state, t: i * 0.37, attack: i / 40, progress: i / 40 });
+      assert.ok(Number.isFinite(p.hipsY), `${state} hipsY`);
+      for (const rot of Object.values(p.bones)) {
+        for (const v of [rot.x, rot.y, rot.z]) assert.ok(Number.isFinite(v) && Math.abs(v) <= Math.PI);
+      }
+      if (['idle', 'walk', 'run', 'attack', 'hurt_light', 'hurt_heavy'].includes(state)) {
+        for (const [bone, [lo, hi]] of Object.entries(axisRange)) {
+          const v = p.bones[bone].x;
+          assert.ok(v >= lo && v <= hi, `${state}/${bone}.x=${v.toFixed(3)} outside [${lo},${hi}]`);
+        }
+      }
+    }
+  }
+});
+
+test('idle, walk and run loop seamlessly over one TAU cycle', () => {
+  const TAU = Math.PI * 2;
+  for (const state of ['idle', 'walk', 'run']) {
+    for (const t of [0, 0.3, 1.7, 4.0]) {
+      assert.deepEqual(pose(state, t + TAU), pose(state, t), `${state} t=${t}`);
+    }
+    const before = pose(state, TAU - 0.01).bones, after = pose(state, TAU + 0.01).bones;
+    for (const name of GIRL_JOINTS) {
+      for (const axis of ['x', 'y', 'z']) {
+        assert.ok(Math.abs(before[name][axis] - after[name][axis]) < 0.03, `${state}/${name}.${axis} jumps at the wrap`);
+      }
+    }
+  }
+});
+
+test('idle breathes, shifts weight and looks around instead of standing stiff', () => {
+  const TAU = Math.PI * 2;
+  const samples = Array.from({ length: 128 }, (_, i) => pose('idle', (i / 128) * TAU));
+  const range = (fn) => {
+    const values = samples.map(fn);
+    return Math.max(...values) - Math.min(...values);
+  };
+  assert.ok(range((p) => p.bones.Spine.x) > 0.025, 'breathing chest pitch');
+  assert.ok(range((p) => p.bones.Shoulder_L.x) > 0.02, 'clavicles rise with breath');
+  assert.ok(range((p) => p.bones.Hips.z) > 0.05, 'weight shift roll');
+  assert.ok(range((p) => p.bones.Head.y) > 0.12, 'alert head scan');
+  assert.ok(range((p) => p.bones.UpperArm_L.x) > 0.1, 'arms sway');
+  assert.ok(range((p) => p.bones.LowerArm_L.z) > 0.08, 'elbows breathe');
+  assert.ok(range((p) => p.hipsY) > 0.012, 'hips bob with breath');
+  const kneeDiff = samples.map((p) => p.bones.LowerLeg_L.x - p.bones.LowerLeg_R.x);
+  assert.ok(Math.max(...kneeDiff) > 0.02 && Math.min(...kneeDiff) < -0.02, 'knees take turns softening');
+});
+
+test('walk and run counter-rotate hips and chest and stabilize the head', () => {
+  const TAU = Math.PI * 2;
+  for (const state of ['walk', 'run']) {
+    let peak = null, peakKnee = 0, footRange = [Infinity, -Infinity];
+    for (let i = 0; i < 128; i++) {
+      const p = pose(state, (i / 128) * TAU).bones;
+      if (!peak || Math.abs(p.Spine.y) > Math.abs(peak.Spine.y)) peak = p;
+      peakKnee = Math.max(peakKnee, p.LowerLeg_L.x, p.LowerLeg_R.x);
+      footRange[0] = Math.min(footRange[0], p.Foot_L.x);
+      footRange[1] = Math.max(footRange[1], p.Foot_L.x);
+    }
+    assert.ok(peak.Hips.y * peak.Spine.y < 0, `${state} hips/chest counter-rotate`);
+    assert.ok(Math.abs(peak.Head.y) < Math.abs(peak.Spine.y), `${state} head steadies against chest yaw`);
+    assert.ok(footRange[1] - footRange[0] > (state === 'run' ? 0.6 : 0.4), `${state} foot rolls heel-to-toe`);
+    assert.ok(peakKnee > (state === 'run' ? 0.9 : 0.55), `${state} swing knee folds`);
+  }
+  const meanRun = Array.from({ length: 64 }, (_, i) => pose('run', (i / 64) * TAU).bones.Spine.x).reduce((a, b) => a + b) / 64;
+  const meanWalk = Array.from({ length: 64 }, (_, i) => pose('walk', (i / 64) * TAU).bones.Spine.x).reduce((a, b) => a + b) / 64;
+  assert.ok(meanRun > meanWalk + 0.05, 'run leans forward more than walk');
+});
+
+test('attack has a clear windup, strike, follow-through and recovery', () => {
+  const at = (u) => banditGirlPose({ state: 'attack', t: 0, attack: u });
+  const frames = Array.from({ length: 201 }, (_, i) => ({ u: i / 200, pose: at(i / 200) }));
+  const pick = (lo, hi, fn, mode) => {
+    const values = frames.filter((f) => f.u >= lo && f.u <= hi).map((f) => fn(f.pose));
+    return mode === 'max' ? Math.max(...values) : Math.min(...values);
+  };
+  const windupArm = pick(0.15, 0.32, (p) => p.bones.UpperArm_R.x, 'max');
+  const strikeArm = pick(0.5, 0.6, (p) => p.bones.UpperArm_R.x, 'min');
+  const followArm = pick(0.6, 0.85, (p) => p.bones.UpperArm_R.x, 'min');
+  assert.ok(windupArm > 0.85, `windup ${windupArm.toFixed(2)}`);
+  assert.ok(strikeArm < -1.45, `strike ${strikeArm.toFixed(2)}`);
+  assert.ok(followArm < strikeArm - 0.03, `follow-through dips past impact ${followArm.toFixed(2)}`);
+  assert.ok(windupArm - followArm > 2.5, 'swing amplitude');
+  assert.ok(Math.abs(at(1).bones.UpperArm_R.x - -1.45) < 0.02, 'settles back to the carried arm');
+  assert.ok(at(1).bones.UpperArm_R.x > followArm + 0.12, 'recovers from follow-through');
+  assert.ok(pick(0.15, 0.35, (p) => p.bones.Spine.y, 'max') > 0.28, 'chest coils in the windup');
+  assert.ok(pick(0.55, 0.75, (p) => p.bones.Spine.y, 'min') < -0.28, 'chest unwinds past impact');
+  assert.ok(pick(0.15, 0.32, (p) => p.bones.Hips.y, 'max') > 0.22, 'hips coil first');
+  assert.ok(pick(0.45, 0.6, (p) => p.bones.Hips.y, 'min') < -0.24, 'hips snap through');
+  assert.ok(at(0.52).bones.LowerArm_R.z > at(0.25).bones.LowerArm_R.z + 0.4, 'elbow extends into the strike');
+  assert.ok(at(0.25).hipsY < at(0).hipsY - 0.015, 'windup crouch loads the legs');
+  assert.ok(at(0.55).hipsY < at(0.25).hipsY - 0.025, 'strike drives the hips down');
+});
+
+test('knockdown, pain and getup keep grounded hipsY contracts', () => {
+  const series = (state, t = 0) => Array.from({ length: 101 }, (_, i) => banditGirlPose({ state, t, progress: i / 100 }));
+  const kd = series('knockdown');
+  assert.ok(Math.abs(kd[0].hipsY) < 0.02, `knockdown starts upright ${kd[0].hipsY}`);
+  for (let i = 1; i < kd.length; i++) assert.ok(kd[i].hipsY <= kd[i - 1].hipsY + 1e-9, `knockdown hipsY rebounds at ${i}%`);
+  assert.ok(kd[48].hipsY <= -0.7 && kd[100].hipsY <= -0.79, 'knockdown reaches the floor');
+  for (const p of series('pain')) assert.ok(p.hipsY >= -0.801 && p.hipsY <= -0.79, `pain hipsY ${p.hipsY}`);
+  const up = series('getup');
+  assert.ok(up[0].hipsY <= -0.79 && Math.abs(up[100].hipsY) < 0.02, 'getup spans floor to standing');
+  for (let i = 1; i < up.length; i++) assert.ok(up[i].hipsY >= up[i - 1].hipsY - 1e-9, `getup hipsY sinks at ${i}%`);
+  assert.deepEqual(banditGirlPose({ state: 'pain', t: 0.7, progress: 0 }), banditGirlPose({ state: 'getup', t: 0.7, progress: 0 }));
+  assert.deepEqual(banditGirlPose({ state: 'getup', t: 0.7, progress: 0 }), kd[100]);
+  const pain = series('pain', 0.4);
+  assert.notDeepEqual(pain[25].bones, pain[50].bones, 'pain is not a frozen pose');
+  assert.ok(Math.abs(pain[50].bones.Spine.x - pain[0].bones.Spine.x) > 0.02, 'pain breathes shallowly');
+});
+
+test('heavy hurt recoils and braces harder than light hurt, and hurt ends back at idle', () => {
+  const grid = (state) => Array.from({ length: 101 }, (_, i) => banditGirlPose({ state, t: 0, progress: i / 100 }));
+  const light = grid('hurt_light'), heavy = grid('hurt_heavy');
+  const minSpine = (rows) => Math.min(...rows.map((p) => p.bones.Spine.x));
+  const maxKnee = (rows) => Math.max(...rows.map((p) => p.bones.LowerLeg_L.x));
+  assert.ok(minSpine(heavy) < minSpine(light) - 0.08, 'heavy recoil is deeper');
+  assert.ok(maxKnee(heavy) > maxKnee(light) + 0.15, 'heavy brace bends the knee more');
+  assert.ok(Math.min(...heavy.map((p) => p.hipsY)) < Math.min(...light.map((p) => p.hipsY)) - 0.02, 'heavy loads the hips lower');
+  for (const state of ['hurt_light', 'hurt_heavy']) {
+    assert.deepEqual(banditGirlPose({ state, t: 1.3, progress: 0 }), pose('idle', 1.3));
+    assert.deepEqual(banditGirlPose({ state, t: 1.3, progress: 1 }), pose('idle', 1.3));
+  }
+});
