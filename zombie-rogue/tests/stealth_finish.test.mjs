@@ -18,13 +18,7 @@ const PAIRED = {
   german: ['StealthKill_GermanRelease', '投げっぱなしジャーマン', 98 / 24, 64 / 98, ALL],
   german_hold: ['StealthKill_GermanHold', 'ジャーマンスープレックス・ホールド', 98 / 24, 64 / 98, ALL],
 };
-// ペア非対応リグ（女山賊・段差）用フォールバック。単体クリップ・受け手なし。
-const FALLBACK = {
-  fallback_choke: ['StealthKill_Choke', '背後絞め落とし', 1.05, 0.55, ALL],
-  fallback_skull: ['StealthKill_Skull', '後頭部強打', 0.95, 0.48, BLUNT],
-  fallback_throat: ['StealthKill_Throat', '首元一閃', 0.92, 0.46, ['katana']],
-};
-const EXPECTED = { ...PAIRED, ...FALLBACK };
+const EXPECTED = { ...PAIRED };
 
 const cycling = (values) => {
   let i = 0;
@@ -42,7 +36,7 @@ const beginById = (id, weapon, canPair = true) => {
   throw new Error(`${id} が抽選されない`);
 };
 
-test('German release and hold are distinct paired finishes and skip an incompatible rig', () => {
+test('German release and hold are distinct paired finishes', () => {
   const picks = ['german', 'german_hold'].map((id) => {
     const { state, fin: finish } = beginById(id, 'hammer');
     assert.equal(finish.id, id);
@@ -51,8 +45,6 @@ test('German release and hold are distinct paired finishes and skip an incompati
     return start.victimClip;
   });
   assert.notEqual(...picks);
-  const fallback = beginStealthFinish(createStealthFinishState(), { alive: true }, 'hammer', () => 1, false);
-  assert.ok(fallback && !fallback.pairedPose);
 });
 
 // 決定論的な xorshift32。抽選の多様性を実測するために使う。
@@ -66,10 +58,11 @@ const seeded = (seed = 0x9e3779b9) => {
   };
 };
 
-test('8種の暗殺モーション（5本のペア技＋3本のフォールバック）が揃っている', () => {
+test('5種の完全ペア同期暗殺のみが登録され、旧フォールバックは完全に削除されている', () => {
   assert.deepEqual([...STEALTH_FINISH_IDS], Object.keys(EXPECTED));
   assert.ok(Object.isFrozen(STEALTH_FINISH_IDS));
   assert.ok(Object.isFrozen(STEALTH_FINISHES));
+  assert.equal(STEALTH_FINISH_IDS.some((id) => id.startsWith('fallback_')), false);
   for (const [id, [clip, name, duration, hitAt, weapons]] of Object.entries(EXPECTED)) {
     const def = STEALTH_FINISHES[id];
     assert.equal(def.id, id);
@@ -80,18 +73,10 @@ test('8種の暗殺モーション（5本のペア技＋3本のフォールバ�
     assert.equal(def.hitAt, hitAt);
     assert.deepEqual(def.weapons, weapons);
     assert.ok(def.hitAt > 0 && def.hitAt < def.duration, id);
-    if (PAIRED[id]) {
-      // 5本のペア技は受け手クリップと組手の最終骨盤位置を持つ
-      assert.equal(def.victimClip, clip.replace('StealthKill_', 'StealthVictim_'), id);
-      assert.ok(def.pairedPose && Number.isFinite(def.pairedPose.x) && Number.isFinite(def.pairedPose.z), id);
-      assert.equal(def.fallbackOnly, undefined, id);
-      if (id !== 'skull' && id !== 'throat') assert.equal(def.hideWeapon, true, id);
-    } else {
-      // フォールバックは単体モーション。受け手クリップを持たない。
-      assert.equal(def.victimClip, undefined, id);
-      assert.equal(def.pairedPose, undefined, id);
-      assert.equal(def.fallbackOnly, true, id);
-    }
+    assert.equal(def.victimClip, clip.replace('StealthKill_', 'StealthVictim_'), id);
+    assert.ok(def.pairedPose && Number.isFinite(def.pairedPose.x) && Number.isFinite(def.pairedPose.z), id);
+    assert.equal(def.fallbackOnly, undefined, id);
+    if (id !== 'skull' && id !== 'throat') assert.equal(def.hideWeapon, true, id);
   }
 });
 
@@ -120,36 +105,18 @@ test('装備武器に合う技を抽選し、直前と同じ技は続けない�
   assert.equal(pickStealthFinish('hammer', null, () => 0).id, 'choke');
 });
 
-test('ペア非対応リグはフォールバック枠からだけ抽選する', () => {
-  for (const weapon of ALL) {
-    const allowed = STEALTH_FINISH_IDS.filter((id) => STEALTH_FINISHES[id].weapons.includes(weapon)
-      && STEALTH_FINISHES[id].fallbackOnly);
-    assert.ok(allowed.length >= 1, weapon);
-    const seen = new Set();
-    let last = null;
-    const rng = seeded(0x2545f491);
-    for (let i = 0; i < 200; i++) {
-      const def = pickStealthFinish(weapon, last, rng, false);
-      assert.ok(def.fallbackOnly, `${weapon}: ペア技 ${def.id} が漏れた`);
-      assert.ok(def.weapons.includes(weapon), `${weapon} に ${def.id}`);
-      assert.notEqual(def.id, last);
-      seen.add(def.id);
-      last = def.id;
-    }
-    assert.deepEqual([...seen].sort(), [...allowed].sort(), weapon);
-  }
-  // 未知の武器IDは対象プール全種から選ぶ
+test('未知の武器IDでも新ペア5本からだけ抽選される（旧フォールバックは一切出ない）', () => {
   const seen = new Set();
   let last = null;
   const rng = seeded();
   for (let i = 0; i < 600; i++) {
     const def = pickStealthFinish('gun', last, rng);
+    assert.ok(def.pairedPose && def.victimClip);
     assert.notEqual(def.id, last);
     seen.add(def.id);
     last = def.id;
   }
-  assert.deepEqual([...seen].sort(),
-    STEALTH_FINISH_IDS.filter((id) => STEALTH_FINISHES[id].pairedPose).sort());
+  assert.deepEqual([...seen].sort(), [...STEALTH_FINISH_IDS].sort());
 });
 
 test('開始からヒット確定・完了までが滑らかに進む', () => {
@@ -327,17 +294,4 @@ test('膝蹴り予備動作 cueAt は膝蹴りの瞬間に一度だけ発火す�
     if (res.done) break;
   }
   assert.equal(cues, 1, 'cueNow はちょうど1回');
-});
-
-test('フォールバック技は victimClip/hideWeapon/backOffset が既定値', () => {
-  const state = createStealthFinishState();
-  const fin = beginStealthFinish(state, { alive: true }, 'katana', () => 0, false);
-  assert.equal(fin.id, 'fallback_choke');
-  const res = stepStealthFinish(state, 0.02);
-  assert.equal(res.id, 'fallback_choke');
-  assert.equal(res.victimClip, null);
-  // 絞め落としは素手の技なので武器は隠す。受け手クリップと組手位置は持たない。
-  assert.equal(res.hideWeapon, STEALTH_FINISHES.fallback_choke.hideWeapon);
-  assert.equal(res.backOffset, 0);
-  assert.equal(res.pairedPose, null);
 });

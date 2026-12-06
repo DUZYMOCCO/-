@@ -31,7 +31,7 @@ import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=66';
-import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=87';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=100';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -40,7 +40,7 @@ import {createProps3D} from './props3d.mjs?v=95';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=41';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=95';
-import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=95';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=100';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=95';
@@ -629,16 +629,12 @@ function createApp(){return Object.assign(Object.create(original),{
   if(!target)return;
   const g=this.game;
   const dx=target.x-g.pos.x, dz=target.z-g.pos.z, dist=Math.hypot(dx,dz);
-  // ペア技はステルス暗殺射程（STEALTH_CFG.killRange=2.8m）全域で許可し、
-  // 起伏地形の坂道でも弾かれないよう段差許容を 0.85m まで広げる（別階のみ除外）。
-  // 壁を挟む場合だけ踏み込みを避けてフォールバックへ退避する。
+  // 旧単体フォールバックは廃止済み。常に新ペア同期5本から選出し、壁がない場合のみ 0.58m へ踏み込む。
   const ux=dist>1e-5?dx/dist:0, uz=dist>1e-5?dz/dist:0;
   const needStep=dist>0.62;
   const stepClear=!needStep||!g.sCol
    ||castShot(g.pos.x,(g.pos.y||0)+0.9,g.pos.z,ux,0,uz,[],g.sCol,(dist-0.58)+0.25).kind==='none';
-  const canPair=g.onGround!==false&&dist<=STEALTH_CFG.killRange+0.15
-   &&Math.abs((g.pos.y||0)-(target.y||0))<0.85&&stepClear&&this.actors?.supportsPairedFinish(target);
-  const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick',Math.random,Boolean(canPair));
+  const fin=beginStealthFinish(this.stealthFinish,target,this.field.arsenal.melee||'stick',Math.random);
   if(!fin)return;
   if(fin.pairedPose&&needStep&&stepClear){
    g.pos.x=target.x-ux*0.58;

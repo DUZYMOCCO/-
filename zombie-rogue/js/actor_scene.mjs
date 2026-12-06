@@ -500,15 +500,30 @@ export function installActors(THREE, game, fallback, options = {}) {
         if (!record.femaleBandit) {
           actor.update(dt, { clip: finish.victimClip, progress: finish.progress, moving: false, speed: 1 });
         } else {
-          // 別リグの女性盗賊はペアクリップを持たないため安全フォールバック
+          // 別リグの女性盗賊：ジャーマンは投げアーチ、それ以外（首絞め・後頭部強打・首元一閃）は
+          // 主人公の前方 0.58m で拘束→崩れ落ちを演じる。
           const p = finish.progress || 0;
-          const arc = p < 0.625 ? Math.sin((p / 0.625) * Math.PI) * 1.15 : 0;
-          const back = Math.min(1, p / 0.72) * (finish.backOffset || 1.03);
-          if (old.inner) {
-            old.inner.position.set(0, arc, back);
-            old.inner.rotation.x = p < 0.625 ? -(p / 0.625) * Math.PI : -Math.PI * 0.5;
+          const isGerman = finish.id === 'german' || finish.id === 'german_hold';
+          if (isGerman) {
+            const arc = p < 0.625 ? Math.sin((p / 0.625) * Math.PI) * 1.15 : 0;
+            const back = Math.min(1, p / 0.72) * (finish.backOffset || 1.03);
+            if (old.inner) {
+              old.inner.position.set(0, arc, back);
+              old.inner.rotation.x = p < 0.625 ? -(p / 0.625) * Math.PI : -Math.PI * 0.5;
+            }
+            actor.update(dt, { clip: p < 0.625 ? 'HurtHeavy' : 'Knockdown', progress: p, moving: false, speed: 1 });
+          } else {
+            if (old.inner) {
+              old.inner.position.set(0, 0, -0.58);
+              old.inner.rotation.set(0, 0, 0);
+            }
+            const hitP = finish.id === 'choke' ? 0.72 : finish.id === 'skull' ? 0.58 : 0.44;
+            const fallen = p >= hitP;
+            const kProg = fallen ? Math.min(1, (p - hitP) / Math.max(0.12, 1 - hitP)) : p / Math.max(0.1, hitP);
+            const reactObj = { clip: fallen ? 'Knockdown' : 'HurtHeavy', progress: kProg };
+            actor.update(dt, { clip: reactObj.clip, progress: reactObj.progress, moving: false, speed: 1 });
+            groundLyingGirl(record, reactObj, dt);
           }
-          actor.update(dt, { clip: p < 0.625 ? 'HurtHeavy' : 'Knockdown', progress: p, moving: false, speed: 1 });
         }
         // 通常のペア技は Knockdown(1.0) の倒れきり姿勢へ移行する。
         record.deathT = DEATH_KNOCKDOWN_SEC;

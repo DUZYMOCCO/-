@@ -1,7 +1,7 @@
 // ステルスフィニッシュ（近接暗殺モーション）の状態管理。
-// Three.js 非依存の純データ。survivor.glb の完全ペア同期クリップ（60fps 新規3技＋ジャーマン2種）を
-// 武器種ごとに選出し、発動 → 予備合図（膝蹴り等）→ ヒット確定 → 完了 までを進行させる。
-// 女山賊や段差上などペアクリップ非対応時のみ、例外フォールバック枠へ安全に退避する。
+// Three.js 非依存の純データ。survivor.glb の完全ペア同期クリップ（60fps 新規3技＋ジャーマン2種）の
+// 5本のみを武器種ごとに選出し、発動 → 予備合図（膝蹴り等）→ ヒット確定 → 完了 までを進行させる。
+// 旧単体フォールバックモーションは廃止済み。
 
 const GERMAN_DURATION = 98 / 24;
 const GERMAN_HIT = 64 / 98;
@@ -67,47 +67,16 @@ export const STEALTH_FINISHES = Object.freeze({
     hideWeapon: true,
     weapons: ALL_WEAPONS,
   },
-  // ── 例外フォールバック（女山賊・大きな段差などペア非対応時のみ選出）──
-  fallback_choke: {
-    id: 'fallback_choke',
-    clip: 'StealthKill_Choke',
-    name: '背後絞め落とし',
-    duration: 1.05,
-    hitAt: 0.55,
-    hideWeapon: true,
-    fallbackOnly: true,
-    weapons: ALL_WEAPONS,
-  },
-  fallback_skull: {
-    id: 'fallback_skull',
-    clip: 'StealthKill_Skull',
-    name: '後頭部強打',
-    duration: 0.95,
-    hitAt: 0.48,
-    fallbackOnly: true,
-    weapons: BLUNT_WEAPONS,
-  },
-  fallback_throat: {
-    id: 'fallback_throat',
-    clip: 'StealthKill_Throat',
-    name: '首元一閃',
-    duration: 0.92,
-    hitAt: 0.46,
-    fallbackOnly: true,
-    weapons: ['katana'],
-  },
 });
 
 export const STEALTH_FINISH_IDS = Object.freeze(Object.keys(STEALTH_FINISHES));
 
 /**
  * 装備中の近接武器に合う技を 1 つ抽選する（直前と同じ技は候補が複数あるときだけ避ける）。
- * - canUsePairedPose=true : 完全ペア同期の 5 本のみから選出（旧単体モーションは出ない）。
- * - canUsePairedPose=false: ペア非対応の敵（女山賊・段差）用にフォールバック枠から選出。
+ * 完全ペア同期の 5 本のみから選出する（旧単体モーションは廃止済み）。
  */
-export function pickStealthFinish(weaponId = 'stick', lastId = null, rng = Math.random, canUsePairedPose = true) {
-  const all = STEALTH_FINISH_IDS.map((id) => STEALTH_FINISHES[id])
-    .filter((def) => (canUsePairedPose ? Boolean(def.pairedPose) && !def.fallbackOnly : !def.pairedPose));
+export function pickStealthFinish(weaponId = 'stick', lastId = null, rng = Math.random) {
+  const all = STEALTH_FINISH_IDS.map((id) => STEALTH_FINISHES[id]);
   let pool = all.filter((def) => def.weapons.includes(weaponId));
   if (!pool.length) pool = all; // 未知の武器IDは対象プール全種から選ぶ
   if (pool.length > 1 && lastId) {
@@ -124,9 +93,9 @@ export function createStealthFinishState() {
 }
 
 /** 暗殺モーションを開始する。進行中・対象なし・対象が死亡済みなら null。 */
-export function beginStealthFinish(state, target, weaponId = 'stick', rng = Math.random, canUsePairedPose = true) {
+export function beginStealthFinish(state, target, weaponId = 'stick', rng = Math.random) {
   if (!state || state.active || !target || !target.alive) return null;
-  const def = pickStealthFinish(weaponId, state.lastId, rng, canUsePairedPose);
+  const def = pickStealthFinish(weaponId, state.lastId, rng);
   if (!def) return null;
   state.lastId = def.id;
   state.active = { ...def, target, elapsed: 0, progress: 0, struck: false, cued: false };
