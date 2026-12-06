@@ -343,10 +343,12 @@ export function createFrontierTerrain({
       const t = clamp(((x - s.ax) * s.dx + (z - s.az) * s.dz) / s.lenSq);
       const d = Math.hypot(x - s.ax - t * s.dx, z - s.az - t * s.dz);
       const w = lerp(s.wa, s.wb, t);
-      if (d < w * 1.55) {
-        const u = d / Math.max(0.5, w);
-        const bed = u < 0.65 ? -0.95 : lerp(-0.95, 0.14, smoothstep(0.65, 1.15, u));
-        const mask = 1 - smoothstep(0.95, 1.55, u);
+      // 遠景の粗い地形メッシュでも細い川筋を草地が横切らないよう、最小掘り込み幅 3.6m を確保
+      const wEff = Math.max(w, 3.6);
+      if (d < wEff * 1.65) {
+        const u = d / wEff;
+        const bed = u < 0.78 ? -1.10 : lerp(-1.10, 0.12, smoothstep(0.78, 1.22, u));
+        const mask = 1 - smoothstep(0.96, 1.65, u);
         h = lerp(h, bed, mask);
       }
     }
@@ -391,7 +393,12 @@ export function createFrontierTerrain({
     return normalAt(x, z, 0.5).slope > MAX_WALK_SLOPE;
   }
 
-  /** 急斜面（崖・クレーター絶壁）の下り方向押し戻し。橋・高架・屋上の上では無効。 */
+  let forestIndex = null;
+  function setForestColliders(index) {
+    forestIndex = index || null;
+  }
+
+  /** 急斜面（崖・クレーター絶壁）の下り方向押し戻し ＋ 原生林の幹コリジョン。橋・高架・屋上の上では無効。 */
   function collide(x, z, r = 0.35, y = 0) {
     const h0 = heightAt(x, z);
     if (y > h0 + 0.38) return { x, z }; // 橋・高架・2階床など空中構造物の上
@@ -403,18 +410,28 @@ export function createFrontierTerrain({
       cx -= (n.gx / n.slope) * push;
       cz -= (n.gz / n.slope) * push;
     }
+    if (forestIndex) {
+      const res = forestIndex.collide(cx, cz, r, y);
+      cx = res.x;
+      cz = res.z;
+    }
     return { x: cx, z: cz };
   }
 
-  /** 弾道・カメラ用の地形レイキャスト（コース走査＋6回二分探索）。当たらなければ -1。 */
+  /** 弾道・カメラ用の地形＋原生林幹レイキャスト。当たらなければ -1。 */
   function rayHit(ox, oy, oz, dx, dy, dz, maxT) {
     if (!(maxT > 0)) return -1;
-    const step = maxT > 40 ? 1.5 : 0.65;
+    let best = -1;
+    if (forestIndex) {
+      best = forestIndex.rayHit(ox, oy, oz, dx, dy, dz, maxT);
+    }
+    const limitT = best >= 0 ? best : maxT;
+    const step = limitT > 40 ? 1.5 : 0.65;
     let prevT = 0;
     let prevDiff = oy - heightAt(ox, oz);
     if (prevDiff <= 0) return 0;
-    for (let t = step; t <= maxT + step * 0.5; t += step) {
-      const ct = t > maxT ? maxT : t;
+    for (let t = step; t <= limitT + step * 0.5; t += step) {
+      const ct = t > limitT ? limitT : t;
       const diff = (oy + dy * ct) - heightAt(ox + dx * ct, oz + dz * ct);
       if (diff <= 0) {
         let lo = prevT, hi = ct;
@@ -427,13 +444,14 @@ export function createFrontierTerrain({
       }
       prevT = ct;
       prevDiff = diff;
-      if (ct >= maxT) break;
+      if (ct >= limitT) break;
     }
-    return -1;
+    return best;
   }
 
-  /** 3D 地形による視線遮蔽判定（側溝・クレーター・丘の稜線の裏でステルス成立）。 */
+  /** 3D 地形＋原生林幹による視線遮蔽判定（側溝・丘・巨木の裏でステルス成立）。 */
   function lineClear(x0, y0, z0, x1, y1, z1) {
+    if (forestIndex && !forestIndex.lineClear(x0, y0, z0, x1, y1, z1)) return false;
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     const dist = Math.hypot(dx, dz);
     if (dist < 1.2) return true;
@@ -475,5 +493,7 @@ export function createFrontierTerrain({
     lineClear,
     craterMask,
     biomeWeights,
+    setForestColliders,
+    getForestColliders: () => forestIndex,
   };
 }

@@ -1,4 +1,10 @@
-# ポストアポカリプスウォーク — 現在地（v2.36.0 / キャッシュ v92）
+# ポストアポカリプスウォーク — 現在地（v2.39.0 / キャッシュ v96）
+
+- **原生林＆木漏れ日フェーズ（v2.39.0 / キャッシュ v96）：** 東の原生林を中心に約 475 本の樹木（針葉・広葉・白樺・枯れ木）＋林床シダ（最大300株）・濃緑低木（最大210株）・苔倒木（最大52本）を高密度配置。
+  - `assets/models/forest_trees.glb`（WebP 圧縮 **3.56MB** / 11,311 tris / 14 メッシュ）：Poly Haven CC0 実写樹皮＆実写枝葉 Branch Card＋一体型バットレス根張り＋`fern_02_b` / `dead_tree_trunk` スキャン＋遠景インポスター LOD 4種（各 4 tris）。
+  - `js/forest_layout.mjs` ＋ `js/terrain.mjs`：道路・造成パッド・水系・急崖を除外し、`map.boxes` 増 0（1,360 / 1,400）のまま 16m 空間ハッシュで幹衝突・弾道遮蔽・ステルス視線切りを提供。細い川筋の川底掘り込み最小幅も 3.6m 基準へ微調整。
+  - `js/forest_visuals.mjs` ＋ `js/terrain_mesh.mjs`：近景3D（0〜68m）↔ 遠景インポスター（56〜620m）のハイブリッド InstancedMesh LOD、葉の逆光透過（Subsurface Translucency）＋微風揺れ、根元苔ブレンド、太陽連動ゴッドレイ光の筋（1 InstancedMesh）、地形シェーダーの揺れる木漏れ日（Dappled Light・追加ドローコール 0）。全 502 テスト通過。
+  - 次の確認：iPhone 17 実機で東の原生林（`+X` 方向）を歩き、木漏れ日・ゴッドレイ・林床密度の体感を検証。
 
 - **ステルスフィニッシュを完全ペア同期5本へ刷新（v2.35.0）：** 抽選プールは `choke`（背後絞め落とし・2.20s）/ `skull`（膝蹴り・後頭部強打・1.55s）/ `throat`（肩押さえ・首元一閃・1.45s）/ `german` / `german_hold` の5本のみ。旧 `backstab` `throat` `choke` `sweep` `skull` `iai` `headlock` は抽選から外れ、ペア非対応リグ（女山賊・段差）専用の `fallback_choke` / `fallback_skull` / `fallback_throat` だけが例外枠として残る。
   - `tools/build_stealth_pairs.py` が6クリップ（Kill/Victim の ChokePair / SkullPair / ThroatPair）を60fpsで追記。既存64クリップはJSON・BINともバイト不変、計70クリップ・1,813,264 bytes。

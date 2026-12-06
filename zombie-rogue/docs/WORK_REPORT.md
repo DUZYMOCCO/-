@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-06 — v2.39.0 原生林＆木漏れ日フェーズ（ハイブリッドLOD樹木・4層ライティング・空間ハッシュ幹衝突）
+
+- **やったこと**：
+  - **GLB アセット刷新（`tools/build_forest_trees.py`, `assets/models/forest_trees.glb`）**：Poly Haven CC0 実写樹皮（`pine_bark` / `bark_willow` / `bark_brown_02`）＋実写枝葉（`fir_tree_01` / `island_tree_02` / `tree_small_02` から単葉・小枝を抽出合成した Branch Card）＋林床実物スキャン（`fern_02_b` / `dead_tree_trunk`）＋一体型バットレス根張り（`Z=-0.35m` まで延長・タコ足廃止）＋遠景クロスカード LOD 4種（各 4 tris）を Blender 4.5 でビルド。WebP 圧縮（品質 84）により **27.4MB → 3.56MB**（11,311 tris / 14 メッシュ）へ軽量化。
+  - **高密度林分＆16m空間ハッシュ（`js/forest_layout.mjs`, `js/terrain.mjs`, `js/frontier_map.mjs`）**：東の原生林を中心に約 475 本の樹木＋林床シダ（最大300株）・濃緑低木（最大210株）・苔倒木（最大52本）・ゴッドレイアンカー（最大68本）を決定論的配置（道路・造成パッド・水系・急崖は除外）。`map.boxes` を 1 箱も増やさず（1,360 / 1,400 維持）16m 空間ハッシュで幹コリジョン・弾道遮蔽・ステルス視線切りを統合。あわせて遠景で草地が細い川筋を横切るのを防ぐため、`terrain.mjs` の川底掘り込み最小幅を 3.6m 基準へ微調整。
+  - **4層ライティング＆ハイブリッド LOD（`js/forest_visuals.mjs`, `js/terrain_mesh.mjs`, `js/scenery.mjs`）**：近景3D（0〜68m）↔ 遠景インポスター（56〜620m）切替、葉の逆光透過（Subsurface Translucency）＋微風揺れ＋樹冠AO、幹・倒木の根元苔ブレンド、太陽軌道連動のボリューメトリック風ゴッドレイ（1 InstancedMesh）、地形シェーダーへの揺れる木漏れ日（Dappled Light、追加ドローコール 0）を実装。
+- **検証結果**：新規 `tests/forest_trees.test.mjs` 4件を含め **全 502 テスト通過**（`pass 502 / fail 0`）。Blender プレビュー動画（`forest_trees_preview.mp4`・390フレーム）と検品静止画5枚で目視確認済み。
+- **残したこと／次**：iPhone 17 実機での東原生林（`+X` 方向）の木漏れ日・ゴッドレイ強度・林床密度の体感チェックと微調整。
+- **つまずいた点**：日本語 UI の Blender 4.5 では `nodes.get("Background")` / `"Principled BSDF"` が `None` になるため、`node.type` 検索へ修正。また `shrub_03` は赤花穂かつ Collapse デシメートで UV が崩れたため実写広葉 Branch Card 茂みへ置換。
+
 ## 2026-12-05 — v2.36.0 仲間を主人公仕様（所持品・装備・自己治療・拾って装備）に作り直し
 
 報告「仲間を独自の仕様にはしない。武器防具アイテムは渡すことができ、独自のインベントリを持つ。回復も自律的に使用し、落ちている武器を拾ったら自動で装備してそれを使う。本当に主人公がオートで動くイメージ。インベントリや装備をこちらが編集できるインターフェースがある感じ」への対応。

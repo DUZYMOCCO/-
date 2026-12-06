@@ -17,8 +17,9 @@ import { buildAllRuins } from './ruin_buildings.mjs?v=7';
 import { TOWN_RADIUS } from './world_biomes.mjs?v=1';
 import { buildAbBusShelter } from './ab_bus_shelter.mjs?v=67';
 import { buildAbRoadOffice } from './ab_road_office.mjs?v=67';
-import { createFrontierTerrain } from './terrain.mjs?v=95';
-import { frontierRiver } from './sky_water.mjs?v=95';
+import { createFrontierTerrain } from './terrain.mjs?v=96';
+import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
+import { planForestLayout, createForestColliderIndex } from './forest_layout.mjs?v=96';
 
 const FRONTIER_HALF = 600;
 const HIGHWAY_WIDTH = 10;
@@ -665,6 +666,11 @@ function assemble(builder, half) {
       half, highways: scaled.highways, hills: scaled.hills,
       pond: FRONTIER.pond, lakes: scaled.lakes, river, pads,
     });
+    const waterwayTest = waterwayExclusion({ pond: FRONTIER.pond, lakes: scaled.lakes, river });
+    const forestLayout = planForestLayout({
+      half, terrain, pond: FRONTIER.pond, lakes: scaled.lakes, waterwayTest,
+    });
+    terrain.setForestColliders(createForestColliderIndex(forestLayout.trees));
     paveHighways(B, scaled.highways);
     roadsAndTraces(B, terrain);
     overpass(B);
@@ -698,8 +704,9 @@ function assemble(builder, half) {
         })),
       },
     );
-    // terrain は関数を含むため non-enumerable で付与し、structuredClone / deepEqual を阻害しない。
+    // terrain / forestLayout は non-enumerable で付与し、structuredClone / deepEqual を阻害しない。
     Object.defineProperty(result, 'terrain', { value: terrain, enumerable: false, configurable: true, writable: false });
+    Object.defineProperty(result, 'forestLayout', { value: forestLayout, enumerable: false, configurable: true, writable: false });
     return result;
   } finally {
     WORLD = savedWorld;

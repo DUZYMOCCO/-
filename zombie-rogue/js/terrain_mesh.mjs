@@ -180,6 +180,12 @@ export function createTerrainVisuals(T, map, terrain) {
   geo.setIndex(new T.BufferAttribute(indices, 1));
 
   const detailTex = makeTerrainDetailTexture(T);
+  const dappleUniforms = {
+    uDappleTime: { value: 0 },
+    uDappleSunDir: { value: new T.Vector3(0.45, 0.65, 0.60).normalize() },
+    uDappleNight: { value: 0 },
+    uDappleSunset: { value: 0 },
+  };
   const mat = new T.MeshStandardMaterial({
     map: detailTex,
     vertexColors: true,
@@ -188,6 +194,73 @@ export function createTerrainVisuals(T, map, terrain) {
     envMapIntensity: 0.48,
   });
   applyHeightFog(mat);
+  const prevCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    shader.uniforms.uDappleTime = dappleUniforms.uDappleTime;
+    shader.uniforms.uDappleSunDir = dappleUniforms.uDappleSunDir;
+    shader.uniforms.uDappleNight = dappleUniforms.uDappleNight;
+    shader.uniforms.uDappleSunset = dappleUniforms.uDappleSunset;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vDappleWorldPos;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vDappleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uDappleTime;
+        uniform vec3 uDappleSunDir;
+        uniform float uDappleNight;
+        uniform float uDappleSunset;
+        varying vec3 vDappleWorldPos;
+        float _dappleHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float _dappleNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(_dappleHash(i), _dappleHash(i + vec2(1.0, 0.0)), u.x),
+            mix(_dappleHash(i + vec2(0.0, 1.0)), _dappleHash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `// 原生林の地面に揺れる木漏れ日（Dappled Light）を投影（追加ドローコール 0）
+        {
+          float r = length(vDappleWorldPos.xz);
+          float outer = smoothstep(94.0, 142.0, r);
+          float nx = vDappleWorldPos.x / max(1.0, r);
+          float forestMask = outer * pow(max(0.0, nx), 2.0);
+          float sunElev = smoothstep(0.05, 0.30, uDappleSunDir.y) * (1.0 - uDappleNight * 0.94);
+          float k = forestMask * sunElev;
+          if (k > 0.005) {
+            vec2 proj = vDappleWorldPos.xz - uDappleSunDir.xz * (7.5 / max(0.28, uDappleSunDir.y));
+            vec2 sway1 = vec2(sin(uDappleTime * 0.55 + proj.y * 0.14), cos(uDappleTime * 0.48 + proj.x * 0.14)) * 0.32;
+            vec2 sway2 = vec2(cos(uDappleTime * 0.82 - proj.x * 0.22), sin(uDappleTime * 0.74 + proj.y * 0.22)) * 0.18;
+            float n1 = _dappleNoise((proj + sway1) * 0.16);
+            float n2 = _dappleNoise((proj + sway2) * 0.42 + vec2(11.3, -7.1));
+            float canopy = n1 * 0.62 + n2 * 0.38;
+            float sunSpot = smoothstep(0.46, 0.72, canopy);
+            vec3 shadeMul = mix(vec3(0.60, 0.68, 0.74), vec3(1.30, 1.24, 1.04), sunSpot);
+            vec3 warmGlow = mix(vec3(1.0, 0.95, 0.76), vec3(1.0, 0.74, 0.44), uDappleSunset);
+            gl_FragColor.rgb *= mix(vec3(1.0), shadeMul, k * 0.85);
+            gl_FragColor.rgb += gl_FragColor.rgb * warmGlow * sunSpot * k * 0.24;
+          }
+        }
+        #include <dithering_fragment>`,
+      );
+  };
 
   const terrainMesh = new T.Mesh(geo, mat);
   terrainMesh.name = 'Boundary City continuous terrain';
@@ -292,7 +365,15 @@ export function createTerrainVisuals(T, map, terrain) {
 
   return {
     meshes: ribbon ? [terrainMesh, ribbon.mesh] : [terrainMesh],
-    update(px = 0, pz = 0) {
+    dappleUniforms,
+    update(px = 0, pz = 0, dt = 0, clock = null) {
+      if (dt > 0) dappleUniforms.uDappleTime.value += dt;
+      if (clock) {
+        const sd = clock.sunDir;
+        if (sd) dappleUniforms.uDappleSunDir.value.set(sd[0], sd[1], sd[2]).normalize();
+        dappleUniforms.uDappleNight.value = clock.night ?? 0;
+        dappleUniforms.uDappleSunset.value = clock.sunset ?? 0;
+      }
       if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
       const tx = Math.round(px / SNAP) * SNAP;
       const tz = Math.round(pz / SNAP) * SNAP;
