@@ -5,15 +5,17 @@ import { applyHeightFog } from './render_profile.mjs?v=41';
 import { ATLAS_SIZE, TILE_BORDER, TILE_CONTENT, TILE_PIXELS, SURFACE_TILE as Tile, buildSurfaceAtlas } from './surface_atlas.mjs?v=36';
 import { bakeInteriorAttributes, ruinLampSources } from './interior_light.mjs?v=1';
 
+// 水彩・ガッシュ調の明るいティント。黒・鈍い茶に沈めず、空の青紫を映したラベンダー／
+// 温灰／クリーム／緑青へ持ち上げる（テクスチャは明るい値を保つので、ここで陰影の色味を作る）。
 const worldSurface = {
-  road: [Tile.asphalt, 0x9299ac, 0.29], asphalt: [Tile.asphalt, 0x9299ac, 0.29],
-  roadLine: [Tile.paint, 0xc4b9a0, 0.8], cobble: [Tile.paving, 0xaaa397, 0.57],
-  brick: [Tile.concrete, 0xa8a496, 0.47], concrete: [Tile.concrete, 0xc2bdb0, 0.44],
-  crate: [Tile.timber, 0xbb9f7e, 1], plank: [Tile.timber, 0xa58968, 0.83],
-  metal: [Tile.metal, 0xb7b1a0, 0.62, 0.27], glass: [Tile.glass, 0x637d85, 0.54, 0.45],
-  dark: [Tile.metal, 0x9aa093, 0.76, 0.12], log: [Tile.bark, 0x9a8a72, 0.72],
-  leaves: [Tile.leaf, 0x638451, 0.95], sandbag: [Tile.cloth, 0xa49e7f, 0.79],
-  tent: [Tile.cloth, 0xc8c0a0, 0.52], barrel: [Tile.metal, 0xc4977c, 0.84, 0.27], __ground: [Tile.soil, 0x93a072, 0.24],
+  road: [Tile.asphalt, 0xb3b7cc, 0.29], asphalt: [Tile.asphalt, 0xb3b7cc, 0.29],
+  roadLine: [Tile.paint, 0xdcd2bb, 0.8], cobble: [Tile.paving, 0xc3bdb2, 0.57],
+  brick: [Tile.concrete, 0xc4bfb2, 0.47], concrete: [Tile.concrete, 0xd6d1c4, 0.44],
+  crate: [Tile.timber, 0xd4bb9a, 1], plank: [Tile.timber, 0xc3aa88, 0.83],
+  metal: [Tile.metal, 0xc6c2b4, 0.62, 0.22], glass: [Tile.glass, 0x9fbcc6, 0.54, 0.35],
+  dark: [Tile.metal, 0xb0b6ad, 0.76, 0.1], log: [Tile.bark, 0xbaab92, 0.72],
+  leaves: [Tile.leaf, 0x8fa878, 0.95], sandbag: [Tile.cloth, 0xc0ba9c, 0.79],
+  tent: [Tile.cloth, 0xdcd6bc, 0.52], barrel: [Tile.metal, 0xd6b49a, 0.84, 0.22], __ground: [Tile.soil, 0xb0b891, 0.24],
 };
 
 const wood = new Set([
@@ -176,13 +178,13 @@ function preparePart(T, p, kind) {
   const normals = g.getAttribute('normal');
   const colors = new Float32Array(positions.count * 3);
   const tint = new T.Color(p.color);
-  if (kind === 'friendly' && (p.tag === 'roof' || p.tag === 'shingle')) tint.lerp(new T.Color(0x525c4f), 0.59);
+  if (kind === 'friendly' && (p.tag === 'roof' || p.tag === 'shingle')) tint.lerp(new T.Color(0x7a8a78), 0.5);
   for (let i = 0; i < positions.count; i++) {
     const y = positions.getY(i);
-    const baseShade = kind ? 0.65 + 0.35 * Math.min(1, Math.max(0, y) / 0.9) : 0.92;
-    const fixtureShade = normals.getY(i) < -0.5 ? 0.77 : 1;
+    const baseShade = kind ? 0.74 + 0.26 * Math.min(1, Math.max(0, y) / 0.9) : 0.94;
+    const fixtureShade = normals.getY(i) < -0.5 ? 0.84 : 1;
     const shade = p.emissive ? 1 : baseShade * fixtureShade;
-    colors.set([tint.r * shade, tint.g * shade, tint.b * (0.18 + shade * 0.82)], i * 3);
+    colors.set([tint.r * shade, tint.g * shade, tint.b * (0.34 + shade * 0.66)], i * 3);
   }
   g.setAttribute('color', new T.BufferAttribute(colors, 3));
   g.setAttribute('surfaceTile', new T.BufferAttribute(new Float32Array(positions.count).fill(region), 1));
@@ -249,12 +251,12 @@ function addHouseFinish(parts, kind) {
   if (kind !== 'bandit') {
     // ダイイングライト風セーフゾーン：砂袋バリケード＋鉄パイプ柵＋青白いUVセーフライト（正面中央に幅1.6mのゲート）
     for (const side of [-1, 1]) {
-      extra.push({ shape: 'box', w: 1.35, h: 0.62, d: 0.48, x: side * 1.48, y: 0.31, z: 2.86, color: 0x9b896a, tag: 'crate' });
-      extra.push({ shape: 'box', w: 0.1, h: 1.55, d: 0.1, x: side * 0.82, y: 0.78, z: 2.86, color: 0x454f57, tag: 'gutter' });
-      extra.push({ shape: 'box', w: 0.1, h: 1.45, d: 0.1, x: side * 2.24, y: 0.72, z: 2.86, color: 0x454f57, tag: 'gutter' });
-      extra.push({ shape: 'box', w: 0.1, h: 1.45, d: 0.1, x: side * 2.24, y: 0.72, z: 0.85, color: 0x454f57, tag: 'gutter' });
-      extra.push({ shape: 'box', w: 1.48, h: 0.08, d: 0.08, x: side * 1.53, y: 1.18, z: 2.86, color: 0x626e76, tag: 'gutter' });
-      extra.push({ shape: 'box', w: 0.08, h: 0.08, d: 2.1, x: side * 2.24, y: 1.05, z: 1.85, color: 0x626e76, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 1.35, h: 0.62, d: 0.48, x: side * 1.48, y: 0.31, z: 2.86, color: 0xb8a684, tag: 'crate' });
+      extra.push({ shape: 'box', w: 0.1, h: 1.55, d: 0.1, x: side * 0.82, y: 0.78, z: 2.86, color: 0x66737d, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 0.1, h: 1.45, d: 0.1, x: side * 2.24, y: 0.72, z: 2.86, color: 0x66737d, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 0.1, h: 1.45, d: 0.1, x: side * 2.24, y: 0.72, z: 0.85, color: 0x66737d, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 1.48, h: 0.08, d: 0.08, x: side * 1.53, y: 1.18, z: 2.86, color: 0x7f8b93, tag: 'gutter' });
+      extra.push({ shape: 'box', w: 0.08, h: 0.08, d: 2.1, x: side * 2.24, y: 1.05, z: 1.85, color: 0x7f8b93, tag: 'gutter' });
       // ゲート柱の青白いUVセーフライト（発光バッチ）
       extra.push({ shape: 'box', w: 0.14, h: 0.42, d: 0.14, x: side * 0.82, y: 1.68, z: 2.86, color: 0x9bd6ff, emissive: 0x4a9eff, tag: 'uv_light' });
     }
@@ -404,10 +406,10 @@ function propPieces(b) {
   };
   if (b.veh != null && b.mat === 'glass') {
     const alongX = w > d;
-    add(0, 0, 0, Math.max(w, d), h, Math.min(w, d), 0xa7aaa5, Tile.glass,
+    add(0, 0, 0, Math.max(w, d), h, Math.min(w, d), 0xbcc9cd, Tile.glass,
       { shape: 'sedanCowl', ry: alongX ? 0 : -Math.PI * .5 });
     for (const s of [-1, 1]) add(alongX ? 0 : s * w * .443, 0, alongX ? s * d * .443 : 0,
-      alongX ? .055 : .07, h * .97, alongX ? .07 : .055, 0x7b8170, Tile.flat,
+      alongX ? .055 : .07, h * .97, alongX ? .07 : .055, 0x97a08e, Tile.flat,
       alongX ? { rx: -s * .18 } : { rz: s * .18 });
     return pieces;
   }
@@ -427,36 +429,36 @@ function propPieces(b) {
         Tile.carPaint, { bevel: .059 });
       const edge = side * length * .5;
       add(alongX ? edge : 0, -h * .39, alongX ? 0 : edge, alongX ? .097 : across * .89, .105,
-        alongX ? across * .89 : .097, 0x7c7e72, Tile.metal, { bevel: .036, bevelSegments: 2 });
+        alongX ? across * .89 : .097, 0x93958a, Tile.metal, { bevel: .036, bevelSegments: 2 });
       const door = side * across * .487;
       add(alongX ? 0 : door, h * .13, alongX ? door : 0, alongX ? .91 : .03, .024,
-        alongX ? .03 : .91, 0x716957, Tile.flat);
+        alongX ? .03 : .91, 0x8b8274, Tile.flat);
     }
     add(alongX ? length * .493 : 0, h * .118, alongX ? 0 : length * .493,
-      alongX ? .05 : across * .65, .16, alongX ? across * .65 : .05, 0x4b4c41, Tile.metal);
+      alongX ? .05 : across * .65, .16, alongX ? across * .65 : .05, 0x6b6d62, Tile.metal);
     return pieces;
   }
   if (b.veh != null && b.mat === 'dark') {
     const alongX = w > d, wheel = Math.max(w, d);
     const orient = { shape: 'tank', rx: alongX ? Math.PI * .5 : 0, rz: alongX ? 0 : Math.PI * .5 };
-    add(0, 0, 0, wheel, Math.min(w, d), h, 0x464841, Tile.cloth, orient);
+    add(0, 0, 0, wheel, Math.min(w, d), h, 0x6a6c64, Tile.cloth, orient);
     // Two shallow hub ends remain in the car's original wheel bounding box.
     for (const s of [-1, 1]) {
       const outer = Math.min(w, d) * .5 - .007;
-      add(alongX ? 0 : s * outer, 0, alongX ? s * outer : 0, wheel * .56, .034, h * .56, 0x9b8c76, Tile.carPaint, orient);
+      add(alongX ? 0 : s * outer, 0, alongX ? s * outer : 0, wheel * .56, .034, h * .56, 0xb3a68e, Tile.carPaint, orient);
     }
     return pieces;
   }
   if (b.mat === 'crate') {
-    add(0, 0, 0, w - .034, h, d - .034, b.tint ?? 0xb9a17f, Tile.timber, { bevel: .018, bevelSegments: 2 });
+    add(0, 0, 0, w - .034, h, d - .034, b.tint ?? 0xcbb195, Tile.timber, { bevel: .018, bevelSegments: 2 });
     for (const s of [-1, 1]) {
       for (const side of [-1, 1]) {
-        add(0, s * h * .41, side * d * .482, w, .086, .046, 0x978064, Tile.timber);
-        add(side * w * .482, s * h * .41, 0, .046, .086, d, 0x978064, Tile.timber);
-        add(s * w * .42, 0, side * d * .482, .085, h, .046, 0xaa9572, Tile.timber);
-        add(side * w * .482, 0, s * d * .42, .046, h, .085, 0xaa9572, Tile.timber);
+        add(0, s * h * .41, side * d * .482, w, .086, .046, 0xb09679, Tile.timber);
+        add(side * w * .482, s * h * .41, 0, .046, .086, d, 0xb09679, Tile.timber);
+        add(s * w * .42, 0, side * d * .482, .085, h, .046, 0xc0ab88, Tile.timber);
+        add(side * w * .482, 0, s * d * .42, .046, h, .085, 0xc0ab88, Tile.timber);
       }
-      add(0, 0, s * d * .478, w * 1.18, .096, .05, 0xa58e70, Tile.timber, { rz: s * .67 });
+      add(0, 0, s * d * .478, w * 1.18, .096, .05, 0xbaa385, Tile.timber, { rz: s * .67 });
     }
     return pieces;
   }
@@ -699,12 +701,12 @@ function contactDecals(T, contacts) {
     const start = pos.length / 3;
     const a = Math.cos(yaw), b = Math.sin(yaw);
     pos.push(x, y, z);
-    colors.push(0.065, 0.060, 0.042, dark);
+    colors.push(0.115, 0.112, 0.105, dark);
     for (const [radius, opacity] of [[0.64, dark], [1, 0]]) for (let i = 0; i < steps; i++) {
       const angle = i / steps * Math.PI * 2;
       const lx = Math.cos(angle) * w * radius, lz = Math.sin(angle) * d * radius;
       pos.push(x + lx * a + lz * b, y, z - lx * b + lz * a);
-      colors.push(0.065, 0.060, 0.042, opacity);
+      colors.push(0.115, 0.112, 0.105, opacity);
     }
     for (let i = 0; i < steps; i++) {
       const a = start + 1 + i, b = start + 1 + (i + 1) % steps;
@@ -732,11 +734,11 @@ function wreckFinish(parts, contacts, map) {
     piece('box', 0, 0.44, 0, 2.54, 0.43, 1.25, p.color, Tile.carPaint, 'car_body');
     piece('box', 0.91, 0.67, 0, 0.75, 0.16, 1.23, p.color, Tile.carPaint, 'car_edge', -.037);
     piece('box', -1.01, 0.66, 0, 0.52, 0.144, 1.22, p.color, Tile.carPaint, 'car_edge');
-    piece('sedanCowl', -0.14, 0.88, 0, 1.43, 0.47, 1.139, 0x374348, Tile.glass);
+    piece('sedanCowl', -0.14, 0.88, 0, 1.43, 0.47, 1.139, 0x6d868f, Tile.glass);
     piece('box', -0.21, 1.131, 0, 0.91, 0.055, 0.95, p.color, Tile.carPaint, 'car_edge');
     piece('box', 1.28, 0.38, 0, 0.07, 0.105, 1.24, 0x64655b, Tile.metal, 'car_edge');
     piece('box', -1.28, 0.38, 0, 0.07, 0.105, 1.21, 0x64655b, Tile.metal, 'car_edge');
-    piece('box', 1.28, 0.54, 0, 0.04, 0.13, 0.58, 0x3d4038, Tile.metal);
+    piece('box', 1.28, 0.54, 0, 0.04, 0.13, 0.58, 0x66695e, Tile.metal);
     for (const side of [-1, 1]) {
       const s = side;
       piece('box', 1.291, 0.54, s * 0.43, 0.044, 0.11, 0.22, 0xb6b1a0, Tile.glass);
@@ -744,8 +746,8 @@ function wreckFinish(parts, contacts, map) {
       piece('box', -0.17, 0.9, s * 0.52, 0.047, 0.45, 0.055, p.color, Tile.metal, 'car_edge', 0.04, -s * 0.15);
       piece('box', 0.04, 0.58, s * 0.637, 0.1, 0.031, 0.019, 0x9a9a84, Tile.metal);
       for (const wheelX of [-0.76, 0.76]) {
-        piece('tank', wheelX, 0.239, s * 0.58, 0.47, 0.18, 0.47, 0x2f342d, Tile.cloth, '', 0, Math.PI * .5);
-        piece('tank', wheelX, 0.239, s * 0.666, 0.277, 0.033, 0.277, 0x756456, Tile.metal, '', 0, Math.PI * .5);
+        piece('tank', wheelX, 0.239, s * 0.58, 0.47, 0.18, 0.47, 0x5a5f57, Tile.cloth, '', 0, Math.PI * .5);
+        piece('tank', wheelX, 0.239, s * 0.666, 0.277, 0.033, 0.277, 0x93836f, Tile.metal, '', 0, Math.PI * .5);
       }
     }
     for (let i = 0; i < 5; i++) {
@@ -786,7 +788,7 @@ function streetDressing(map, { skipWrecks = false } = {}) {
         const pane = Math.min(0.91, Math.max(w, d) * 0.62);
         const center = (y, breadth, height, depth, tint, region, tag) => add(x + (alongX ? 0 : face), y,
           z + (alongX ? face : 0), alongX ? breadth : depth, height, alongX ? depth : breadth, tint, region, tag);
-        center(1.96, pane, 1.04, 0.027, 0x222b2b, Tile.concrete);
+        center(1.96, pane, 1.04, 0.027, 0x5c6f78, Tile.concrete);
         center(1.39, pane + 0.17, 0.083, 0.116, 0xb8b1a1, Tile.concrete, 'sill');
         center(2.52, pane + 0.22, 0.14, 0.122, 0xb5ae9f, Tile.concrete, 'sill');
         for (const j of [-1, 1]) {
@@ -795,7 +797,7 @@ function streetDressing(map, { skipWrecks = false } = {}) {
             alongX ? 0.085 : 0.093, 1.02, alongX ? 0.093 : 0.085, 0xa7a397, Tile.concrete);
         }
         if ((Math.round(x + z + s) & 3) === 0) {
-          center(1.87, pane * 0.64, 0.09, 0.10, 0x755c40, Tile.timber);
+          center(1.87, pane * 0.64, 0.09, 0.10, 0x9a7f5e, Tile.timber);
         }
       }
       contacts.push({ x, z, w: w * 0.5 + 0.58, d: d * 0.5 + 0.58, dark: 0.29 });
@@ -808,9 +810,9 @@ function streetDressing(map, { skipWrecks = false } = {}) {
     }
   }
   for (const l of map.lamps ?? []) {
-    add(l.x, l.y0 + 0.19, l.z, 0.36, 0.38, 0.36, 0x6d6c61, Tile.metal);
+    add(l.x, l.y0 + 0.19, l.z, 0.36, 0.38, 0.36, 0x8b8a7e, Tile.metal);
     for (const offset of [-0.12, 0.12]) {
-      add(l.x + offset, l.h + 0.31, l.z, 0.038, 0.43, 0.038, 0x626e64, Tile.metal);
+      add(l.x + offset, l.h + 0.31, l.z, 0.038, 0.43, 0.038, 0x7d8983, Tile.metal);
     }
     contacts.push({ x: l.x, z: l.z, w: 0.53, d: 0.38, dark: 0.25, y: 0.127 });
   }
@@ -827,12 +829,12 @@ export function createEnvironmentSurfaces(T) {
   const mats = new Set();
   const makeMaterial = options => {
     const m = useAtlas(T, new T.MeshStandardMaterial({ map: albedo, roughnessMap: relief, bumpMap: relief,
-      bumpScale: 0.17, roughness: 1, envMapIntensity: 0.66, vertexColors: true, ...options }));
+      bumpScale: 0.1, roughness: 1, envMapIntensity: 0.74, vertexColors: true, ...options }));
     mats.add(m);
     return m;
   };
   const masonry = makeMaterial({});
-  const glazing = makeMaterial({ roughness: 0.74, metalness: 0.19, bumpScale: 0.035,
+  const glazing = makeMaterial({ roughness: 0.62, metalness: 0.12, bumpScale: 0.025,
     emissive: 0xf5a653, emissiveMap: albedo, emissiveIntensity: 0.35, envMapIntensity: 0.92 });
   // Sample window lights through the same atlas, tinting through the glass and its outer frame.
   const windowCompile = glazing.onBeforeCompile;
@@ -876,7 +878,7 @@ export function createEnvironmentSurfaces(T) {
         continue;
       }
       const [tile, color, units, metalness = 0] = config;
-      if (!worldMaterials.has(key)) worldMaterials.set(key, makeMaterial({ color, metalness, bumpScale: key === 'glass' ? 0.025 : 0.18 }));
+      if (!worldMaterials.has(key)) worldMaterials.set(key, makeMaterial({ color, metalness, bumpScale: key === 'glass' ? 0.02 : 0.11 }));
       mesh.material = worldMaterials.get(key);
       const restoreAttributes = hostAttributes(T, mesh, tile, units);
       // 廃墟に触れる三角形だけ細分化し、屋内度・照り返しを焼いたジオメトリへ差し替える。
