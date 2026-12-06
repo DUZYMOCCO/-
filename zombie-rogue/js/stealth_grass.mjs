@@ -65,29 +65,30 @@ function pick(rng, list) {
 }
 
 /**
- * バイオーム別の茎色・穂先色。普通の草より背が高く、穂が揺れる「隠れられる
- * 茂み」と視覚的に区別できるコントラストにする。town（core）と highway は同系。
+ * バイオーム別の茎色・穂先色。水彩・ガッシュ背景美術に溶け込む深緑〜若草の
+ * 細長いアシ／ススキの茎と、光に透ける淡いアイボリー〜薄黄金の穂。
+ * 真っ黄色のバナナ葉（旧 0xd0c078 等）は全廃。town（core）と highway は同系。
  */
 const TOWN_PALETTE = Object.freeze({
-  stems: Object.freeze([0x3b6144, 0x2f5d3a, 0x35593a, 0x46543a, 0x2c4f36]),
-  tips: Object.freeze([0xb5bd6a, 0xa9b65a, 0xc9c27a, 0xd0c078]),
+  stems: Object.freeze([0x4c6b56, 0x5a7d5e, 0x466550, 0x6b8455, 0x40604f]),
+  tips: Object.freeze([0xd8d4b0, 0xc8c49c, 0xe6dcbe, 0xd0c194]),
 });
 export const STEALTH_GRASS_PALETTES = Object.freeze({
   forest: Object.freeze({
-    stems: Object.freeze([0x2c4f43, 0x365c47, 0x2f5d3a, 0x224434, 0x3d6b40]),
-    tips: Object.freeze([0xa9b65a, 0x8fa852, 0xc2c978, 0x9ab85e]),
+    stems: Object.freeze([0x40614f, 0x4c6f56, 0x476a52, 0x385747, 0x5a7d58]),
+    tips: Object.freeze([0xd2cea8, 0xc2c09a, 0xdcd6b4, 0xbcc49a]),
   }),
   wetlands: Object.freeze({
-    stems: Object.freeze([0x4a7a6a, 0x5c8a72, 0x3f6d62, 0x6a9a7a, 0x557f66]),
-    tips: Object.freeze([0xd8d3b8, 0xcac29a, 0xe2dcc4, 0xbfae8a]),
+    stems: Object.freeze([0x5d8070, 0x6e937f, 0x56786a, 0x7a9a84, 0x64897a]),
+    tips: Object.freeze([0xe6dcc0, 0xd8cdb0, 0xeee4c8, 0xc8be9c]),
   }),
   wasteland: Object.freeze({
-    stems: Object.freeze([0x8a5a34, 0x7d5a36, 0x9a6a3e, 0xa08b58, 0x6e4a2c]),
-    tips: Object.freeze([0xd8b36a, 0xc49a52, 0xb06838, 0xe0c284]),
+    stems: Object.freeze([0x8d7550, 0x997f56, 0xa48a5c, 0x9a9468, 0x82694a]),
+    tips: Object.freeze([0xd8c49a, 0xcdb488, 0xe0cba4, 0xc4a87e]),
   }),
   highway: Object.freeze({
-    stems: Object.freeze([0x3b6144, 0x2f5d3a, 0x35593a, 0x46543a, 0x2c4f36]),
-    tips: Object.freeze([0xb5bd6a, 0xa9b65a, 0xc9c27a, 0xd0c078]),
+    stems: Object.freeze([0x5a7d5e, 0x4c6b56, 0x466550, 0x6b8455, 0x40604f]),
+    tips: Object.freeze([0xd8d4b0, 0xc8c49c, 0xe6dcbe, 0xd0c194]),
   }),
   town: TOWN_PALETTE,
   core: TOWN_PALETTE,
@@ -312,6 +313,24 @@ export function planStealthGrass({
   return { patches, half: safeHalf, seed: numericSeed, count: patches.length, total: patches.length, counts };
 }
 
+/**
+ * 配置（planStealthGrass）と描画（createStealthGrassVisuals）で完全同一の株数表を作る。
+ * パッチごとの clumpCount は plan に記録済みで、描画側はそれをそのまま使う。
+ * ここでは「総株数」の 1 箇所定義だけを担う（テストが合計を突き合わせる）。
+ */
+export function stealthGrassClumpTotal(plan) {
+  const list = patchListOf(plan);
+  let total = 0;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    if (!Number.isFinite(p.radius) || p.radius <= 0) continue;
+    total += clamp(Math.floor(finiteOr(p.clumpCount, STEALTH_GRASS_MIN_CLUMPS)), 1, 64);
+  }
+  return total;
+}
+
+
 /** plan オブジェクト／配列のどちらからでもパッチ一覧を取り出す。 */
 function patchListOf(input) {
   if (Array.isArray(input)) return input;
@@ -377,103 +396,77 @@ export function createStealthGrassIndex(patches, cellSize = 16) {
 }
 
 // ── 描画ジオメトリ（単位高さ1・原点接地の株。インスタンスで patch.height へ伸ばす） ──
+//
+// 旧: 11 本の「先細りブレード板」＋頂上の十字カード → 太い三角ポリゴンが
+//     浮いて見えた。新: 3 枚交差のわずかに湾曲した大きなクロスカードに、
+//     24〜36 本のアシ・ススキ（羽毛状の穂つき）をプロシージャル油彩で描く。
+//     同じ 2 InstancedMesh（ブレード＋穂先）の枠をそのまま使い、
+//     1 枚あたりの情報量でフサフサ感を出す（ドローコールは増やさない）。
 
-function bladeSpecs() {
+/** クロスカードの配置（3 枚・60° 交差・有機的なねじれ）。 */
+function cardSpecs() {
   const specs = [];
-  const blades = 11;
-  for (let i = 0; i < blades; i++) {
-    const a = (i * TAU) / blades + ((i * 37) % 5) * 0.07;
+  const count = 3;
+  for (let i = 0; i < count; i++) {
+    const a = (i * Math.PI) / count + 0.13 * Math.sin(i * 2.1 + 0.7);
+    const bend = (0.10 + 0.04 * Math.sin(i * 3.7)) * (i % 2 === 0 ? 1 : -1);
     specs.push({
       dx: Math.cos(a),
       dz: Math.sin(a),
       px: -Math.sin(a),
       pz: Math.cos(a),
-      h: 0.84 + ((i * 29) % 4) * 0.055,
-      w: 0.026 + (i % 3) * 0.008,
-      bend: 0.3 + ((i * 13) % 3) * 0.05,
+      bend,
+      halfW: 0.60 + 0.06 * Math.sin(i * 4.3),
+      twist: 0.24 * Math.sin(i * 2.9),
     });
   }
   return specs;
 }
 
-/** 背の高い湾曲ブレード束（根元原点・高さ約1.0）。色は階調のみでインスタンス色と掛け合わせる。 */
-function makeBladeGeometry(T) {
-  const pos = [], nor = [], col = [], uv = [], idx = [];
-  for (const b of bladeSpecs()) {
-    const base = pos.length / 3;
-    const rows = [
-      { t: 0, halfW: b.w, shade: 0.42 },
-      { t: 0.38, halfW: b.w * 0.62, shade: 0.72 },
-      { t: 0.72, halfW: b.w * 0.34, shade: 0.94 },
-    ];
-    for (const row of rows) {
-      const cx = b.dx * b.bend * row.t * row.t;
-      const cz = b.dz * b.bend * row.t * row.t;
-      const cy = b.h * row.t;
-      pos.push(
-        cx - b.px * row.halfW, cy, cz - b.pz * row.halfW,
-        cx + b.px * row.halfW, cy, cz + b.pz * row.halfW,
-      );
-      nor.push(b.px, 0.25, b.pz, b.px, 0.25, b.pz);
-      col.push(row.shade, row.shade, row.shade, row.shade, row.shade, row.shade);
-      uv.push(0, row.t, 1, row.t);
-    }
-    pos.push(b.dx * b.bend, b.h, b.dz * b.bend);
-    nor.push(b.px, 0.25, b.pz);
-    col.push(1, 1, 1);
-    uv.push(0.5, 1);
-    idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
-    idx.push(base + 2, base + 3, base + 5, base + 2, base + 5, base + 4);
-    idx.push(base + 4, base + 5, base + 6);
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
-  geo.computeBoundingSphere();
-  return geo;
+/** 現在のブレード/穂先ジオメトリが持つカード仕様（テスト・デバッグ用）。 */
+export function stealthCardSpecs() {
+  return cardSpecs();
 }
 
-/** 穂先クラスター（各ブレード頂上に重なる十字の種穂カード。tipColor で塗り分ける）。 */
-function makeTipGeometry(T) {
+/** 上向き (0,1,0) へ 85% ブレンドした柔らかい法線。 */
+function upBlendedNormal(nx, nz) {
+  const len = Math.hypot(nx, nz);
+  const sx = len > 1e-6 ? nx / len : 1;
+  const sz = len > 1e-6 ? nz / len : 0;
+  const vx = sx * 0.15, vy = 1.0, vz = sz * 0.15;
+  const l = Math.hypot(vx, vy, vz);
+  return [vx / l, vy / l, vz / l];
+}
+
+/** 背の高い油彩クロスカード（根元原点・高さ約1.0）。色は階調のみでインスタンス色と掛け合わせる。 */
+function makeBladeGeometry(T) {
   const pos = [], nor = [], col = [], uv = [], idx = [];
-  for (const b of bladeSpecs()) {
-    const centerAt = (f) => {
-      const t = Math.min(1.15, f);
-      return [b.dx * b.bend * t * t, b.h * f, b.dz * b.bend * t * t];
-    };
-    const rows = [
-      { f: 0.8, halfW: 0.018, shade: 0.82 },
-      { f: 0.95, halfW: 0.034, shade: 1.0 },
-      { f: 1.06, halfW: 0.02, shade: 1.0 },
-    ];
-    // 面A: 外向き方向を法線とする面（横方向はブレード幅方向）。面B: 十字に直交。
-    const planes = [
-      { ax: b.px, az: b.pz, nx: b.dx, nz: b.dz },
-      { ax: b.dx, az: b.dz, nx: b.px, nz: b.pz },
-    ];
-    for (const pl of planes) {
-      const base = pos.length / 3;
-      for (const row of rows) {
-        const [cx, cy, cz] = centerAt(row.f);
-        pos.push(
-          cx - pl.ax * row.halfW, cy, cz - pl.az * row.halfW,
-          cx + pl.ax * row.halfW, cy, cz + pl.az * row.halfW,
-        );
-        nor.push(pl.nx, 0.2, pl.nz, pl.nx, 0.2, pl.nz);
-        col.push(row.shade, row.shade, row.shade, row.shade, row.shade, row.shade);
-        uv.push(0, row.f, 1, row.f);
-      }
-      const [tx, ty, tz] = centerAt(1.13);
-      pos.push(tx, ty, tz);
-      nor.push(pl.nx, 0.2, pl.nz);
-      col.push(1, 1, 1);
-      uv.push(0.5, 1.13);
-      idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
-      idx.push(base + 2, base + 3, base + 5, base + 2, base + 5, base + 4);
-      idx.push(base + 4, base + 5, base + 6);
+  const rows = 9;
+  const shades = [0.30, 0.40, 0.50, 0.58, 0.66, 0.73, 0.80, 0.88, 0.96];
+  for (const b of cardSpecs()) {
+    const base = pos.length / 3;
+    const [nx, ny, nz] = upBlendedNormal(b.dx, b.dz);
+    const flipU = b.px > 0; // 裏表で U を反転（同じ絵柄を両面で見せる）
+    for (let r = 0; r < rows; r++) {
+      const t = r / (rows - 1);
+      const w = b.halfW * (1.0 - 0.30 * t * t);
+      const drift = b.bend * (t * t);
+      const cx = b.dx * drift + b.px * b.twist * t * t * w;
+      const cz = b.dz * drift + b.pz * b.twist * t * t * w;
+      pos.push(
+        cx - b.px * w, t, cz - b.pz * w,
+        cx + b.px * w, t, cz + b.pz * w,
+      );
+      nor.push(nx, ny, nz, nx, ny, nz);
+      const sh = shades[r];
+      col.push(sh * 0.97, sh * 0.97, sh * 0.97, sh, sh, sh);
+      const u0 = flipU ? 0.98 : 0.02;
+      const u1 = flipU ? 0.02 : 0.98;
+      uv.push(u0, t, u1, t);
+    }
+    for (let r = 0; r < rows - 1; r++) {
+      const v0 = base + r * 2, v1 = v0 + 1, v2 = v0 + 2, v3 = v0 + 3;
+      idx.push(v0, v1, v3, v0, v3, v2);
     }
   }
   const geo = new T.BufferGeometry();
@@ -487,10 +480,261 @@ function makeTipGeometry(T) {
 }
 
 /**
+ * 穂先ジオメトリ。茂みの頭頂 0.82〜1.06 に、羽毛状の穂カードを 2 枚重ねる。
+ * tipColor で塗り分け、インスタンスごとに色をジッターして「銀褐の波」を作る。
+ */
+function makeTipGeometry(T) {
+  const pos = [], nor = [], col = [], uv = [], idx = [];
+  for (let c = 0; c < cardSpecs().length; c++) {
+    const b = cardSpecs()[c];
+    for (let plane = 0; plane < 2; plane++) {
+      const ax = plane === 0 ? b.px : b.dx;
+      const az = plane === 0 ? b.pz : b.dz;
+      const [nx, ny, nz] = upBlendedNormal(plane === 0 ? b.dx : b.px, plane === 0 ? b.dz : b.pz);
+      const base = pos.length / 3;
+      const y0 = 0.80 + 0.03 * plane;
+      const y1 = 0.90 + 0.02 * Math.sin(c * 3.1 + plane);
+      const y2 = 1.0 + 0.03 * Math.sin(c * 2.3);
+      const wpx = b.halfW * 0.52;
+      const rows = [
+        { t: y0, w: wpx * 1.06, shade: 0.62 },
+        { t: y1, w: wpx * 0.86, shade: 0.88 },
+        { t: y2, w: wpx * 0.46, shade: 1.0 },
+      ];
+      for (const row of rows) {
+        const cx = b.dx * b.bend * row.t * row.t;
+        const cz = b.dz * b.bend * row.t * row.t;
+        pos.push(
+          cx - ax * row.w, row.t, cz - az * row.w,
+          cx + ax * row.w, row.t, cz + az * row.w,
+        );
+        nor.push(nx, ny, nz, nx, ny, nz);
+        col.push(row.shade, row.shade, row.shade, row.shade, row.shade, row.shade);
+        // 穂の帯（テクスチャ中央の羽毛部分）を V 方向に引き伸ばして使う。
+        uv.push(0.08, row.t, 0.92, row.t);
+      }
+      idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
+      idx.push(base + 2, base + 3, base + 5, base + 2, base + 5, base + 4);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// ── プロシージャル厚塗り油彩テクスチャ（512²・アルファ抜きアシ／ススキカード） ──
+//
+// 1 枚に 24〜36 本の細いアシ・ススキの葉と、柔らかな羽毛状の穂（銀ベージュ〜
+// くすんだ黄金アンバー）を油彩筆致で描く。`document` が無い Node 環境では
+// 安全に null（テクスチャ無しの頂点カラー描画へ倒れる）。
+
+export const STEALTH_CARD_TEX_SIZE = 512;
+export const STEALTH_CARD_BLADES_MIN = 24;
+export const STEALTH_CARD_BLADES_MAX = 36;
+
+const REED_STEM_COLS = [[58, 82, 66], [68, 94, 72], [50, 72, 60], [80, 100, 70]];
+const REED_LEAF_COLS = [[96, 128, 90], [116, 144, 96], [84, 114, 84], [130, 150, 100]];
+const PLUME_COLS = [[222, 214, 184], [204, 198, 168], [236, 226, 196], [190, 192, 156]];
+
+function cardRng(seed) {
+  let s = (seed >>> 0) || 0x9e3779b1;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0;
+    s ^= s >>> 13;
+    s = Math.imul(s, 1274126177) >>> 0;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+function mixPaint(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+const rgbaOf = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+/** アシ・ススキの茂みカード 1 枚を油彩で塗る（24〜36 本＋羽毛の穂）。 */
+export function paintReedCard(canvas) {
+  const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+  if (!ctx) return null;
+  const size = canvas.width || STEALTH_CARD_TEX_SIZE;
+  const rng = cardRng(0x7ea4c0de);
+  const rnd = (lo, hi) => lo + (hi - lo) * rng();
+  const pick = (list) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const soil = ctx.createLinearGradient(0, size, 0, size * 0.6);
+  soil.addColorStop(0, 'rgba(48,56,66,0.62)');
+  soil.addColorStop(0.6, 'rgba(60,72,66,0.22)');
+  soil.addColorStop(1, 'rgba(60,72,66,0)');
+  ctx.fillStyle = soil;
+  ctx.fillRect(0, size * 0.55, size, size * 0.45);
+
+  const total = STEALTH_CARD_BLADES_MIN
+    + Math.floor(rng() * (STEALTH_CARD_BLADES_MAX - STEALTH_CARD_BLADES_MIN + 1));
+
+  for (let i = 0; i < total; i++) {
+    // 背の高いアシ: 根元は下部にまとまり、先端ほど細くしなる。
+    const rootX = size * rnd(0.05, 0.95);
+    const len = rnd(0.62, 1.0);
+    const tipY = size * (1 - len);
+    const sway = (rng() * 2 - 1) * size * rnd(0.04, 0.20);
+    const tipX = Math.max(size * 0.01, Math.min(size * 0.99, rootX + sway));
+    const ctrlX = rootX + sway * rnd(0.2, 0.6);
+    const ctrlY = (size + tipY) * 0.52;
+    const w0 = rnd(2.0, 4.4);
+    const w1 = w0 * rnd(0.10, 0.28);
+    const isLeaf = rng() < 0.45;
+    const stemCol = pick(REED_STEM_COLS);
+    const leafCol = pick(REED_LEAF_COLS);
+    const shade = rnd(0.84, 1.06);
+    const bez = (t) => {
+      const mt = 1 - t;
+      return [
+        mt * mt * rootX + 2 * mt * t * ctrlX + t * t * tipX,
+        mt * mt * size + 2 * mt * t * ctrlY + t * t * tipY,
+      ];
+    };
+    let prev = bez(0);
+    const segs = 15;
+    for (let s = 1; s <= segs; s++) {
+      const t = s / segs;
+      const cur = bez(t);
+      const colr = isLeaf
+        ? mixPaint(stemCol, leafCol, 0.35 + 0.65 * Math.sin(t * Math.PI))
+        : mixPaint(stemCol, leafCol, t * 0.8);
+      const c = [
+        Math.max(0, Math.min(255, Math.round(colr[0] * shade))),
+        Math.max(0, Math.min(255, Math.round(colr[1] * shade))),
+        Math.max(0, Math.min(255, Math.round(colr[2] * shade))),
+      ];
+      ctx.strokeStyle = rgbaOf(c, 0.88);
+      ctx.lineWidth = w0 + (w1 - w0) * t;
+      ctx.beginPath();
+      ctx.moveTo(prev[0], prev[1]);
+      ctx.lineTo(cur[0], cur[1]);
+      ctx.stroke();
+      if (t > 0.25 && t < 0.9) {
+        const hl = [
+          Math.min(255, Math.round(c[0] * 1.18 + 10)),
+          Math.min(255, Math.round(c[1] * 1.16 + 10)),
+          Math.min(255, Math.round(c[2] * 1.1 + 8)),
+        ];
+        ctx.strokeStyle = rgbaOf(hl, 0.22);
+        ctx.lineWidth = Math.max(1, (w0 + (w1 - w0) * t) * 0.32);
+        ctx.beginPath();
+        ctx.moveTo(prev[0] - 1.2, prev[1]);
+        ctx.lineTo(cur[0] - 1.2, cur[1]);
+        ctx.stroke();
+      }
+      // 光に透ける淡いアイボリー〜薄黄金の穂先（水彩の透明感）。
+      if (t > 0.62) {
+        const glow = mixPaint(c, [240, 232, 200], 0.55 * (t - 0.62) / 0.38);
+        ctx.strokeStyle = rgbaOf(glow, 0.20 + 0.24 * (t - 0.62) / 0.38);
+        ctx.lineWidth = Math.max(0.8, (w0 + (w1 - w0) * t) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(prev[0], prev[1]);
+        ctx.lineTo(cur[0], cur[1]);
+        ctx.stroke();
+      }
+      prev = cur;
+    }
+
+    // 羽毛状の穂（ススキ）: 先端に柔らかな毛羽を放射状に重ねる。
+    if (rng() < 0.72) {
+      const tip = bez(1);
+      const plumeLen = size * rnd(0.06, 0.15);
+      const plumeCol = pick(PLUME_COLS);
+      const barbs = 10 + Math.floor(rng() * 10);
+      const angJitter = rnd(-0.35, 0.35);
+      for (let b = 0; b < barbs; b++) {
+        const ang = angJitter + (b / (barbs - 1) - 0.5) * 1.5;
+        const dirX = Math.sin(ang);
+        const dirY = -Math.cos(ang) - 0.15;
+        const dx = dirX * plumeLen * rnd(0.5, 1.0);
+        const dy = dirY * plumeLen * rnd(0.5, 1.0);
+        const c = [
+          Math.max(0, Math.min(255, Math.round(plumeCol[0] * rnd(0.88, 1.06)))),
+          Math.max(0, Math.min(255, Math.round(plumeCol[1] * rnd(0.88, 1.06)))),
+          Math.max(0, Math.min(255, Math.round(plumeCol[2] * rnd(0.88, 1.06)))),
+        ];
+        ctx.strokeStyle = rgbaOf(c, rnd(0.24, 0.56));
+        ctx.lineWidth = rnd(1.0, 2.6);
+        ctx.beginPath();
+        ctx.moveTo(tip[0], tip[1]);
+        ctx.quadraticCurveTo(
+          tip[0] + dx * 0.4, tip[1] + dy * 0.7,
+          tip[0] + dx, tip[1] + dy,
+        );
+        ctx.stroke();
+      }
+      ctx.fillStyle = rgbaOf(mixPaint(plumeCol, [222, 206, 168], 0.35), 0.5);
+      for (let d = 0; d < 4; d++) {
+        ctx.beginPath();
+        ctx.ellipse(
+          tip[0] + rnd(-4, 4), tip[1] + rnd(-10, 3),
+          rnd(1.2, 2.6), rnd(1.8, 3.6), rnd(-0.7, 0.7), 0, Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    }
+  }
+  return { blades: total };
+}
+
+/** 512×512 のアルファ抜き油彩アシ／ススキテクスチャ。`document` 無しなら null。 */
+export function createStealthCardTexture(T, size = STEALTH_CARD_TEX_SIZE) {
+  if (typeof document === 'undefined' || !document || typeof document.createElement !== 'function') return null;
+  if (!T || typeof T.CanvasTexture !== 'function') return null;
+  let canvas;
+  try {
+    canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+  } catch {
+    return null;
+  }
+  const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!ctx) return null;
+  paintReedCard(canvas);
+
+  const tex = new T.CanvasTexture(canvas);
+  tex.name = 'oil-paint reed card';
+  if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
+  else if (typeof T.sRGBEncoding !== 'undefined') tex.encoding = T.sRGBEncoding;
+  tex.anisotropy = 4;
+  if (T.LinearMipmapLinearFilter !== undefined) tex.minFilter = T.LinearMipmapLinearFilter;
+  if (T.LinearFilter !== undefined) tex.magFilter = T.LinearFilter;
+  if (T.ClampToEdgeWrapping !== undefined) {
+    tex.wrapS = T.ClampToEdgeWrapping;
+    tex.wrapT = T.ClampToEdgeWrapping;
+  }
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
  * 風揺れ＋プレイヤーかき分けを MeshStandardMaterial へ注入する。
  * applyHeightFog の後に包み、キャッシュキーへ suffix を足して衝突させない。
  * project_vertex の後にワールド／ビュー空間でオフセットするので、
  * インスタンス回転に依存せず「プレイヤーから外側へ」しなって見える。
+ *
+ * あわせて油彩の陰影を作る:
+ * - 法線を上向き (0,1,0) へ 85% ブレンド（黒いプラスチック影の解消）
+ * - 穂先ほど太陽を柔らかく透かす温色の逆光透過＋リムハイライト
+ * - 影側は真っ黒にせず、絵画的な深い青緑（プルシアン）に留める
  */
 function patchStealthWind(mat, uniforms) {
   applyHeightFog(mat);
@@ -505,7 +749,8 @@ function patchStealthWind(mat, uniforms) {
         '#include <common>',
         `#include <common>
 uniform float uStealthTime;
-uniform vec3 uPlayerPos;`,
+uniform vec3 uPlayerPos;
+varying float vReedTip;`,
       )
       .replace(
         '#include <project_vertex>',
@@ -517,6 +762,7 @@ uniform vec3 uPlayerPos;`,
   #endif
   _sgW = modelMatrix * _sgW;
   float _sgH = clamp(position.y, 0.0, 1.0);
+  vReedTip = clamp(position.y, 0.0, 1.10);
   float _sgHW = _sgH * _sgH;
   float _sgPh = _sgW.x * 0.32 + _sgW.z * 0.24 - uStealthTime * 1.55;
   float _sgGust = sin(_sgPh) * 0.62 + sin(_sgPh * 2.17 + 1.3) * 0.38;
@@ -530,9 +776,49 @@ uniform vec3 uPlayerPos;`,
   _sgOff.y -= _sgPart * 0.10 * _sgH;
   mvPosition.xyz += (viewMatrix * vec4(_sgOff, 0.0)).xyz;
 }`,
+      )
+      // 法線: 上向き (0,1,0) へ 85% ブレンド（カード板の硬い陰影を殺す）。
+      .replace(
+        '#include <defaultnormal_vertex>',
+        `#include <defaultnormal_vertex>
+{
+  vec3 _sgUpN = vec3( 0.0, 1.0, 0.0 );
+  #ifdef USE_INSTANCING
+  {
+    vec3 _sgIy = vec3( instanceMatrix[1][0], instanceMatrix[1][1], instanceMatrix[1][2] );
+    float _sgIl = length( _sgIy );
+    if ( _sgIl > 0.0001 ) _sgUpN = _sgIy / _sgIl;
+  }
+  #endif
+  vec3 _sgBaseN = normalize( ( modelMatrix * vec4( transformedNormal, 0.0 ) ).xyz );
+  transformedNormal = normalize( mix( _sgUpN, _sgBaseN, 0.15 ) );
+}`,
       );
+    shader.fragmentShader = 'varying float vReedTip;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+{
+  float _sgTip = smoothstep( 0.42, 1.05, vReedTip );
+  vec3 _sgView = normalize( vViewPosition );
+  vec3 _sgSun = normalize( vec3( 0.42, 0.66, 0.62 ) );
+  vec3 _sgN = normalize( ( viewMatrix * vec4( normalize( normal ), 0.0 ) ).xyz );
+  float _sgBack = pow( max( dot( _sgView, _sgSun ) * 0.5 + 0.5, 0.0 ), 2.0 );
+  float _sgRim = pow( 1.0 - abs( dot( _sgN, _sgView ) ), 2.0 );
+  // 光に透ける淡いアイボリー〜薄黄金の逆光透過（水彩ガッシュの透明感）。
+  vec3 _sgWarm = vec3( 0.98, 0.94, 0.74 );
+  outgoingLight += _sgWarm * ( _sgBack * _sgTip * 0.34 + _sgRim * _sgTip * 0.16 ) * diffuseColor.rgb;
+  float _sgLit = clamp( dot( _sgN, _sgSun ) * 0.5 + 0.55, 0.0, 1.0 );
+  vec3 _sgPrussian = vec3( 0.080, 0.135, 0.160 );
+  outgoingLight = mix( outgoingLight * 0.84 + _sgPrussian * 0.26, outgoingLight, 0.66 + 0.34 * _sgLit );
+  // 根元は地面の青紫影へ溶け込ませる（接地AO）。
+  vec3 _sgGround = vec3( 0.28, 0.32, 0.44 );
+  float _sgAO = smoothstep( 0.0, 0.34, vReedTip );
+  outgoingLight = mix( _sgGround, outgoingLight, mix( 0.40, 1.0, _sgAO ) );
+}
+#include <opaque_fragment>`,
+    );
   };
-  mat.customProgramCacheKey = () => `${prevKey.call(mat)}:stealth-grass-v1`;
+  mat.customProgramCacheKey = () => `${prevKey.call(mat)}:stealth-grass-v3-watercolor`;
   mat.needsUpdate = true;
   return mat;
 }
@@ -596,6 +882,8 @@ export function createStealthGrassVisuals(T, parent, plan) {
   const counts = emptyCounts();
 
   if (patches.length && totalClumps > 0) {
+    // 厚塗り油彩のアシ／ススキカード（512²）。ブレードと穂で 1 枚を共有する。
+    const cardTexture = createStealthCardTexture(T);
     const windMat = (extra) => {
       const mat = new T.MeshStandardMaterial({
         vertexColors: true,
@@ -603,6 +891,12 @@ export function createStealthGrassVisuals(T, parent, plan) {
         roughness: 0.86,
         metalness: 0.0,
         envMapIntensity: 0.5,
+        ...(cardTexture ? {
+          map: cardTexture,
+          alphaTest: 0.42,
+          transparent: false,
+          depthWrite: true,
+        } : {}),
         ...extra,
       });
       patchStealthWind(mat, uniforms);
@@ -664,6 +958,7 @@ export function createStealthGrassVisuals(T, parent, plan) {
     root.add(tipMesh);
     meshes.push(bladeMesh, tipMesh);
     disposables.push(bladeGeo, tipGeo, bladeMat, tipMat);
+    if (cardTexture) disposables.push(cardTexture);
     counts.meshes = meshes.length;
   }
 
