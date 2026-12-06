@@ -1,4 +1,6 @@
-# ポストアポカリプスウォーク — 現在地（v2.48.0 / キャッシュ v110）
+# ポストアポカリプスウォーク — 現在地（v2.48.1 / キャッシュ v111）
+
+- **女性盗賊ジャーマンスープレックス修正（v2.48.1 / キャッシュ v111）：** `js/actor_scene.mjs` の女性盗賊ジャーマンを `survivor.glb` 準拠の3相軌道（前方掴み→反り投げ→`inner.rotX` 解除＋`Knockdown` 接地＋`pairedPose` 一致）へ修正し、開始位置ズレ・二重回転めり込み・終了時テレポートを解消。全659テスト通過。
 
 - **全面手描き水彩テクスチャ刷新＆十三機兵風・焼き込みライトマップ教室（v2.48.0 / キャッシュ v110）：**
   - **屋外水彩アトラス＆実絵草スプライト（`js/surface_atlas.mjs`, `js/environment_surfaces.mjs`, `assets/textures/wc_grass_card.webp`, `js/grass_carpet.mjs`, `js/stealth_grass.mjs`）**：全16タイルを手描き水彩・ガッシュ（クリーム漆喰・蜂蜜木目・ラベンダーアスファルト・空色反射ガラス・緑青屋根）へ刷新し、透過抜き手描きススキ・野花スプライト（512² WebP）を非同期適用。水面（`sky_water.mjs`・`waterfall.mjs`）はそのまま維持。

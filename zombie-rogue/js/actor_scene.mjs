@@ -112,6 +112,54 @@ export function meleeVisualProgress(phase, hitAt) {
   return t < hitAt ? .5 * t / hitAt : .5 + .5 * (t - hitAt) / (1 - hitAt);
 }
 
+/**
+ * 別リグの女性盗賊がジャーマンスープレックスを受ける際の局所姿勢・進行率。
+ * survivor.glb の StealthVictim_GermanRelease / Hold の骨盤軌道に合わせ、
+ *  - 0.00..0.38: プレイヤー前方（z≈-0.40/-0.50）で腰を掴まれて立つ
+ *  - 0.38..0.66: 頭上後方へ孤を描いて反り投げ（HurtHeavy のまま回転、二重回転なし）
+ *  - 0.66..1.00: 着地しつつ inner.rotation.x を 0 へ戻しながら Knockdown(0→1) へ
+ *    滑らかに引き継ぎ、fin.done 時の pairedPose 着地座標と完全一致させる（テレポート0）。
+ */
+export function evalFemaleGermanPose(progress, isHold = false, pairedPose = null) {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const startX = isHold ? 0.08 : 0.02;
+  const startZ = isHold ? -0.50 : -0.40;
+  const endX = Number.isFinite(pairedPose?.x) ? pairedPose.x : (isHold ? 0.1312 : 0.0196);
+  const endZ = Number.isFinite(pairedPose?.z) ? pairedPose.z : (isHold ? 0.6916 : 0.7353);
+  const peakZ = isHold ? 0.85 : 0.92;
+  const peakY = isHold ? 0.55 : 0.78;
+  const archRot = -Math.PI * 0.85;
+
+  if (p < 0.38) {
+    const t = p / 0.38;
+    return {
+      x: startX, y: 0, z: startZ, rotX: 0,
+      clip: 'HurtHeavy', clipProgress: t * 0.45, ground: false,
+    };
+  }
+  if (p < 0.66) {
+    const u = (p - 0.38) / 0.28;
+    const su = u * u * (3 - 2 * u);
+    return {
+      x: startX + (endX - startX) * su,
+      y: Math.sin(u * Math.PI) * peakY,
+      z: startZ + (peakZ - startZ) * su,
+      rotX: archRot * su,
+      clip: 'HurtHeavy', clipProgress: 0.45 + 0.50 * u, ground: false,
+    };
+  }
+  const s = Math.min(1, (p - 0.66) / 0.18);
+  const ss = s * s * (3 - 2 * s);
+  return {
+    x: endX,
+    y: (1 - ss) * 0.14,
+    z: peakZ + (endZ - peakZ) * ss,
+    // Knockdown(ss) 自体が Hips.x を 0→-1.49 rad 倒すため、inner.rotX を 0 へ戻して二重回転を根絶
+    rotX: archRot * (1 - ss) + 0,
+    clip: 'Knockdown', clipProgress: ss, ground: true,
+  };
+}
+
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
 export function installActors(THREE, game, fallback, options = {}) {
   let library, banditGirls, player, armor, melee, trail, gunRig, stockGunRig, pipeGuns, pipeGunSupport;
@@ -489,7 +537,7 @@ export function installActors(THREE, game, fallback, options = {}) {
       const isFinishVictim = Boolean(finish?.active && finish.victimClip && enemy === finish.target);
       if (isFinishVictim) {
         if (old.root) {
-          old.root.position.set(game.pos.x, game.pos.y || 0, game.pos.z);
+          old.root.position.set(game.pos.x, playerVisY ?? (game.pos.y || 0), game.pos.z);
           old.root.rotation.y = game.yaw;
         }
         actor.root.position.y = 0;
@@ -500,18 +548,24 @@ export function installActors(THREE, game, fallback, options = {}) {
         if (!record.femaleBandit) {
           actor.update(dt, { clip: finish.victimClip, progress: finish.progress, moving: false, speed: 1 });
         } else {
-          // 別リグの女性盗賊：ジャーマンは投げアーチ、それ以外（首絞め・後頭部強打・首元一閃）は
-          // 主人公の前方 0.58m で拘束→崩れ落ちを演じる。
+          // 別リグの女性盗賊：ジャーマンは survivor.glb 準拠の3相軌道（掴み→反り投げ→接地）、
+          // それ以外（首絞め・後頭部強打・首元一閃）は主人公の前方 0.58m で拘束→崩れ落ちを演じる。
           const p = finish.progress || 0;
           const isGerman = finish.id === 'german' || finish.id === 'german_hold';
           if (isGerman) {
-            const arc = p < 0.625 ? Math.sin((p / 0.625) * Math.PI) * 1.15 : 0;
-            const back = Math.min(1, p / 0.72) * (finish.backOffset || 1.03);
+            const pose = evalFemaleGermanPose(p, finish.id === 'german_hold', finish.pairedPose);
             if (old.inner) {
-              old.inner.position.set(0, arc, back);
-              old.inner.rotation.x = p < 0.625 ? -(p / 0.625) * Math.PI : -Math.PI * 0.5;
+              old.inner.position.set(pose.x, pose.y, pose.z);
+              old.inner.rotation.set(pose.rotX, 0, 0);
             }
-            actor.update(dt, { clip: p < 0.625 ? 'HurtHeavy' : 'Knockdown', progress: p, moving: false, speed: 1 });
+            actor.update(dt, { clip: pose.clip, progress: pose.clipProgress, moving: false, speed: 1 });
+            if (pose.ground) {
+              groundLyingGirl(record, { clip: pose.clip, progress: pose.clipProgress }, dt);
+            } else {
+              record.lie = 0;
+              const hips = record.hips || (record.hips = record.actor.root.getObjectByName('Hips'));
+              if (hips && record.hipBase && hips.position.z !== record.hipBase.z) hips.position.z = record.hipBase.z;
+            }
           } else {
             if (old.inner) {
               old.inner.position.set(0, 0, -0.58);

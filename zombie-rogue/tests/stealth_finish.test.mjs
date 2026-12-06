@@ -295,3 +295,31 @@ test('膝蹴り予備動作 cueAt は膝蹴りの瞬間に一度だけ発火す�
   }
   assert.equal(cues, 1, 'cueNow はちょうど1回');
 });
+
+test('女性盗賊ジャーマン: 掴み(前方)→反り投げ(空中)→接地(pairedPose一致・二重回転なし)', async () => {
+  const { evalFemaleGermanPose } = await import('../js/actor_scene.mjs');
+  for (const id of ['german', 'german_hold']) {
+    const def = STEALTH_FINISHES[id];
+    const isHold = id === 'german_hold';
+    const grab = evalFemaleGermanPose(0.15, isHold, def.pairedPose);
+    assert.ok(grab.z < -0.35, `${id}: 掴みフェーズはプレイヤー前方に立つ`);
+    assert.equal(grab.y, 0);
+    assert.equal(grab.rotX, 0);
+    assert.equal(grab.clip, 'HurtHeavy');
+    assert.equal(grab.ground, false);
+
+    const mid = evalFemaleGermanPose(0.52, isHold, def.pairedPose);
+    assert.ok(mid.y > 0.45, `${id}: 投げ頂点で持ち上がる`);
+    assert.ok(mid.rotX < -0.5, `${id}: 後ろへ反り回転する`);
+    assert.equal(mid.clip, 'HurtHeavy');
+
+    const end = evalFemaleGermanPose(1.0, isHold, def.pairedPose);
+    assert.ok(Math.abs(end.x - def.pairedPose.x) < 1e-6, `${id}: XがpairedPoseと一致`);
+    assert.ok(Math.abs(end.z - def.pairedPose.z) < 1e-6, `${id}: ZがpairedPoseと一致（テレポート0）`);
+    assert.equal(end.y, 0);
+    assert.equal(end.rotX, 0, `${id}: 終了時はinner.rotX=0でKnockdownと二重回転しない`);
+    assert.equal(end.clip, 'Knockdown');
+    assert.equal(end.clipProgress, 1);
+    assert.equal(end.ground, true);
+  }
+});
