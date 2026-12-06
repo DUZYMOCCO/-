@@ -10,7 +10,7 @@ import {nearestWaterSoundSource} from './waterfall.mjs?v=106';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=107';
+import {attachScenery} from './scenery.mjs?v=108';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
@@ -41,15 +41,15 @@ import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} fr
 import {stepFactionFights,CLAN_DEFS,CLAN_IDS} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=105';
 import {iconSvg} from './craft_icons.mjs?v=57';
-import {installRenderProfile} from './render_profile.mjs?v=107';
-import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=95';
+import {installRenderProfile} from './render_profile.mjs?v=108';
+import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=108';
 import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=102';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=106';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=107';
+import {buildFrontierMap} from './frontier_map.mjs?v=108';
 import {attachAbBusShelter} from './ab_bus_shelter.mjs?v=67';
 import {attachAbRoadOffice} from './ab_road_office.mjs?v=67';
 import {biomeAt} from './world_biomes.mjs?v=1';
@@ -312,8 +312,9 @@ function createApp(){return Object.assign(Object.create(original),{
    // 移動・射撃・視線・敵の経路がすべて素通りしていた。配置済みアイテムから箱を足して登録し直す。
    {
      const propBoxes=roadPropColliders(this.roadProps.items,this.game.map?.terrain);
-     if(propBoxes.length){
-       this.game.map.boxes.push(...propBoxes);
+     const shBoxes=(this.game.map?.safehousePlan?.colliders||[]).map((c)=>({...c,collide:true,shot:true,cover:true}));
+     if(propBoxes.length||shBoxes.length){
+       this.game.map.boxes.push(...propBoxes,...shBoxes);
        this.game.pCol=makeBoxIndex(playerColliders(this.game.map),this.game.map.half);
        this.game.zCol=makeBoxIndex(zombieColliders(this.game.map),this.game.map.half);
        this.game.sCol=shotColliders(this.game.map);
@@ -1702,8 +1703,10 @@ function createApp(){return Object.assign(Object.create(original),{
     stealthLight={active:true,blend:scB,pos:{x:scPos.x,y:scPos.y,z:scPos.z},target:{x:sc.lookAt.x,y:sc.lookAt.y,z:sc.lookAt.z}};
    }
   }
-  this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time,stealthLight});
-  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn,g.pos);g.render();
+  this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn,g.pos,g.camera);
+  const safehouse=this.scenery.getSafehouseState?.()??null;
+  this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time,stealthLight,safehouse});
+  g.render();
   if(kick){const k=Math.exp(-(kick.age-dt)*38);g.camera.position.x-=kick.x*k;g.camera.position.y-=kick.y*k;g.camera.position.z-=kick.z*k;}
  },
  destroy(){
@@ -1730,4 +1733,4 @@ function createApp(){return Object.assign(Object.create(original),{
  }
 });}
 let active;
-export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=98',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();active.mount(container,back);},destroy(){active?.destroy();active=null;}};
+export default {prepare(){return Promise.all([original.prepare(),loadCss(new URL('../css/game.css?v=98',import.meta.url).href)]);},init(container,back){active?.destroy();active=createApp();if(typeof window!=='undefined')window.__zrApp=active;active.mount(container,back);},destroy(){active?.destroy();active=null;if(typeof window!=='undefined')window.__zrApp=null;}};

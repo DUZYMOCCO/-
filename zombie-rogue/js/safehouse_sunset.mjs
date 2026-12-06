@@ -299,8 +299,8 @@ const SHEEN_DIR = (() => {
 })();
 
 const SHELL_COLORS = Object.freeze({
-  floor: 0x8f5c33, floorAlt: 0x5c3a21, wall: 0xd9ccb4, wallWarm: 0xc9b79b,
-  ceiling: 0xc6b9a6, frame: 0x6a462b, board: 0x24352f, tray: 0x7c5836, skirting: 0x6f4c31,
+  floor: 0x9c673b, floorAlt: 0x6b4528, wall: 0x7b85a4, wallWarm: 0x6a7394,
+  ceiling: 0x4b557a, frame: 0x5c3c24, board: 0x223632, tray: 0x7c5836, skirting: 0x5c3e28,
 });
 
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -383,12 +383,12 @@ function buildShell(Context, plan) {
   const bb = plan.bounds, y = plan.y, t = SAFEHOUSE_CFG.wallThickness;
   const top = y + SAFEHOUSE_CFG.height;
 
-  // 床板（Z 方向へ板を並べる。1 枚ごとに色を振って木目を出す）
-  const planks = 18, plankD = SAFEHOUSE_CFG.depth / planks;
+  // 床板（Z 方向へ板を並べる。地表メッシュの貫通を防ぐため +0.08m 浮かせる）
+  const planks = 18, plankD = SAFEHOUSE_CFG.depth / planks, fy = y + 0.08;
   for (let i = 0; i < planks; i++) {
     const z0 = bb.z0 + i * plankD, z1 = z0 + plankD;
     const wiggle = ((i * 37) % 7) / 7;
-    b.quad([bb.x0, y, z1], [bb.x1, y, z1], [bb.x1, y, z0], [bb.x0, y, z0],
+    b.quad([bb.x0, fy, z1], [bb.x1, fy, z1], [bb.x1, fy, z0], [bb.x0, fy, z0],
       lerp3(col3(SHELL_COLORS.floor), col3(SHELL_COLORS.floorAlt), wiggle * 0.85));
   }
   // 天井（室内から見上げる面）
@@ -456,8 +456,8 @@ function buildShell(Context, plan) {
 function buildWindowSky(Context, plan) {
   const { T } = Context;
   const bb = plan.bounds, y = plan.y;
-  const z0 = bb.z0 - 1.2, z1 = bb.z1 + 1.2;
-  const y0 = y + 0.2, y1 = y + 4.6;
+  const z0 = bb.z0 - 5.5, z1 = bb.z1 + 5.5;
+  const y0 = y - 0.5, y1 = y + 6.0;
   const geo = new T.PlaneGeometry(z1 - z0, y1 - y0, 1, 1);
   const mat = new T.ShaderMaterial({
     transparent: false, depthWrite: true, fog: false, side: T.DoubleSide,
@@ -530,18 +530,21 @@ function buildBacklitBranches(Context, plan) {
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   const mat = new T.ShaderMaterial({
-    transparent: false, depthWrite: true, side: T.DoubleSide, fog: false,
-    uniforms: { uTint: { value: new T.Color(0x2b2340) } },
+    transparent: true, depthWrite: false, side: T.DoubleSide, fog: false,
+    uniforms: { uTint: { value: new T.Color(0xb86424) } },
     vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       uniform vec3 uTint; varying vec2 vUv;
       void main() {
-        // 葉の塊（縁を食わせてカード感を消す。テクスチャ不要）
+        // 逆光の夕陽に透ける繊細な木の葉シルエット（十三機兵風の温かな琥珀〜黄金縁）
         vec2 p = vUv * 2.0 - 1.0;
-        float r = length(p * vec2(1.0, 0.78));
-        float a = smoothstep(1.0, 0.42, r + 0.16 * sin(p.x * 7.0) * sin(p.y * 5.0));
-        if (a < 0.42) discard;
-        gl_FragColor = vec4(mix(uTint * 0.55, uTint, 1.0 - r), 1.0);
+        float leaf = sin(p.x * 11.0 + p.y * 5.0) * cos(p.y * 13.0 - p.x * 4.0) * 0.24
+                   + sin(p.x * 23.0 - p.y * 17.0) * 0.10;
+        float r = length(p * vec2(0.95, 1.05)) + leaf;
+        float a = smoothstep(0.92, 0.36, r);
+        if (a < 0.08) discard;
+        vec3 col = mix(vec3(1.0, 0.78, 0.32), uTint, smoothstep(0.15, 0.82, a));
+        gl_FragColor = vec4(col, a * 0.78);
       }`,
   });
   const mesh = new T.Mesh(geo, mat);
@@ -563,7 +566,7 @@ function buildCurtains(Context, plan) {
   for (let i = 0; i <= plan.windows.length; i++) {
     const w = i < plan.windows.length ? plan.windows[i] : null;
     const cz = w ? w.z0 - 0.10 : plan.windows[plan.windows.length - 1].z1 + 0.10;
-    panels.push({ cz, w: 0.62 + rand() * 0.16, phase: rand() * TAU });
+    panels.push({ cz, w: 0.82 + rand() * 0.16, phase: rand() * TAU });
   }
   const rows = 6;
   for (const p of panels) {

@@ -2,7 +2,7 @@ import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=86';
 import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
 import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=2';
-import { evaluateWatercolorPalette } from './painterly_style.mjs?v=107';
+import { evaluateWatercolorPalette } from './painterly_style.mjs?v=108';
 
 export { DAY_SUN };
 
@@ -359,6 +359,15 @@ export function installRenderProfile(THREE, game) {
     },
     update(state = {}) {
       const clock = state.clock;
+      const sh = state.safehouse;
+      const shW = sh && Number.isFinite(sh.weight) ? clamp01(sh.weight) : 0;
+      if (renderer && renderer.shadowMap) {
+        const wantShadow = shW > 0.02;
+        if (renderer.shadowMap.enabled !== wantShadow) {
+          renderer.shadowMap.enabled = wantShadow;
+          renderer.shadowMap.needsUpdate = wantShadow;
+        }
+      }
       if (clock) {
         if (painterlyOn) {
           const wc = evaluateWatercolorPalette(clock.night ?? 0, clock.sunset ?? 0);
@@ -366,16 +375,20 @@ export function installRenderProfile(THREE, game) {
           if (scene.fog) scene.fog.color.setHex(wc.fogColor);
           if (game.sun) {
             game.sun.color.setHex(wc.sunColor);
-            game.sun.intensity = wc.sunIntensity;
+            game.sun.intensity = wc.sunIntensity * (1 - 0.78 * shW);
           }
           if (game.hemi) {
             game.hemi.color.setHex(wc.hemiSky);
             game.hemi.groundColor.setHex(wc.hemiGround);
-            game.hemi.intensity = wc.hemiIntensity;
+            game.hemi.intensity = wc.hemiIntensity * (1 - 0.72 * shW);
           }
-          scene.environmentIntensity = wc.envIntensity;
+          scene.environmentIntensity = wc.envIntensity * (1 - 0.55 * shW);
+          if (renderer && Number.isFinite(wc.exposure)) {
+            renderer.toneMappingExposure = wc.exposure + (Number(sh?.exposureBoost) || 0) * shW;
+          }
         } else {
           lastWc = null;
+          if (renderer) renderer.toneMappingExposure = 1.14 + (Number(sh?.exposureBoost) || 0) * shW;
           setAtmosphericFog(clock);
         }
         // Do not run the host's entire TOD pipeline at noon/midnight just to

@@ -22,6 +22,7 @@ import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
 import { planForestLayout, createForestColliderIndex } from './forest_layout.mjs?v=102';
 import { planStealthGrass, createStealthGrassIndex } from './stealth_grass.mjs?v=107';
 import { planWaterfalls } from './waterfall.mjs?v=106';
+import { SAFEHOUSE_CFG, planSafehouseClassroom } from './safehouse_sunset.mjs?v=108';
 
 const FRONTIER_HALF = 600;
 const HIGHWAY_WIDTH = 10;
@@ -663,6 +664,15 @@ function assemble(builder, half) {
       if (outerPadY[m.id] == null) continue;
       pads.push({ shape: 'circle', x: m.x, z: m.z, r: Math.max(8, m.radius - 1), fade: 7.5, y: outerPadY[m.id] });
     }
+    pads.push({
+      shape: 'rect',
+      x: SAFEHOUSE_CFG.x,
+      z: SAFEHOUSE_CFG.z,
+      w: SAFEHOUSE_CFG.width + 1.0,
+      d: SAFEHOUSE_CFG.depth + 1.0,
+      fade: 3.0,
+      y: 0,
+    });
     const river = frontierRiver({ half, pond: FRONTIER.pond, lakes: scaled.lakes, highways: scaled.highways });
     const terrain = createFrontierTerrain({
       half, highways: scaled.highways, hills: scaled.hills,
@@ -680,6 +690,7 @@ function assemble(builder, half) {
     const waterfalls = planWaterfalls({
       half, terrain, pond: FRONTIER.pond, lakes: scaled.lakes, river,
     });
+    const safehousePlan = planSafehouseClassroom({ terrain });
     paveHighways(B, scaled.highways);
     roadsAndTraces(B, terrain);
     overpass(B);
@@ -720,6 +731,7 @@ function assemble(builder, half) {
     Object.defineProperty(result, 'stealthGrassIndex', { value: stealthGrassIndex, enumerable: false, configurable: true, writable: false });
     Object.defineProperty(result, 'river', { value: river, enumerable: false, configurable: true, writable: false });
     Object.defineProperty(result, 'waterfalls', { value: waterfalls, enumerable: false, configurable: true, writable: false });
+    Object.defineProperty(result, 'safehousePlan', { value: safehousePlan, enumerable: false, configurable: true, writable: false });
     return result;
   } finally {
     WORLD = savedWorld;
