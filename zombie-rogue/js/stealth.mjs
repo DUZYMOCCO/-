@@ -11,6 +11,16 @@ export const STEALTH_CFG = Object.freeze({
   senseDistNormal: 3.4,  // 背後でも走ると気付かれる距離
   senseDistSneak: 1.25,  // スニーク時の極近接察知距離
   senseDistProne: 0.85,  // 伏せ時の極近接察知距離
+  // 目から放射状に広がる3D視界コーンの高さ定義（敵の目 1.52m → しゃがみ頭頂 0.85m は
+  // 高低差 0.67m。水平視野だけでなく仰角／俯角でも判定し、直近の死角を作る）
+  eyeHeight: 1.52,            // 敵の目の高さ
+  playerHeightNormal: 1.45,   // 立ち時の頭頂
+  playerHeightSneak: 0.85,    // しゃがみ時の頭頂
+  playerHeightProne: 0.35,    // 伏せ時の頭頂
+  visionDownAngle: (22 * Math.PI) / 180, // 目線から下向きの視野角
+  visionUpAngle: (26 * Math.PI) / 180,   // 目線から上向きの視野角
+  senseDistDarkSneak: 0.35,   // 暗闇＋ライトOFF＋しゃがみ時の極近接察知距離（ほぼ接触）
+  senseDistDarkProne: 0.25,   // 暗闇＋ライトOFF＋伏せ時の極近接察知距離
   loseDelay: 4.5,        // 見えなくなってから警戒解除までの秒数（距離不問。物陰に隠れ切れば解ける）
   killRange: 2.8,        // ステルスキル射程
   killDamage: 9999,
@@ -195,10 +205,34 @@ function stepPatrol(z, step, rand) {
   else z.yaw = (Number.isFinite(z.yaw) ? z.yaw : 0) + Math.sign(dy) * maxTurn;
 }
 
+const clamp01Stealth = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+const lerpStealth = (a, b, t) => a * (1 - t) + b * t;
+
+/**
+ * 敵がプレイヤーを視認できる最大距離（純関数）。
+ * props3d.mjs の3D視界コーン描画長さはこれを使い、描画とゲーム判定を完全一致させる。
+ * @param {object} zombie { visionMul?: number }
+ * @param {object} opts { sneaking?, prone?, stealthMul?, night?, lightOn? }
+ *   night 未指定の旧呼び出しでは dark=0（昼扱い）になる。
+ */
+export function effectiveVisionLength(zombie, opts = {}) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const sneaking = Boolean(o.sneaking);
+  const prone = Boolean(o.prone);
+  const night = clamp01Stealth(o.night);
+  const dark = o.lightOn ? 0 : night;
+  const vMul = Number.isFinite(zombie?.visionMul) && zombie.visionMul > 0 ? zombie.visionMul : 1;
+  const pStealth = Number.isFinite(o.stealthMul) && o.stealthMul > 0 ? o.stealthMul : 1;
+  const baseDist = prone ? STEALTH_CFG.visionDistProne : sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal;
+  const darkPostureMul = (sneaking || prone) ? (1 - 0.55 * dark) : 1;
+  return baseDist * vMul * pStealth * darkPostureMul;
+}
+
 /**
  * 敵がプレイヤーを視認・察知できるか判定する
- * @param {object} zombie { x, z, yaw }
- * @param {object} player { x, z, sneaking?: boolean, airborne?: boolean }
+ * @param {object} zombie { x, z, yaw, y?, visionMul? }
+ * @param {object} player { x, z, y?, sneaking?: boolean, prone?: boolean, airborne?: boolean,
+ *                          stealthMul?, night?, lightOn? }
  * @param {(ax:number, az:number, bx:number, bz:number) => boolean} [lineClear]
  */
 export function canSeePlayer(zombie, player, lineClear = null) {
@@ -209,15 +243,23 @@ export function canSeePlayer(zombie, player, lineClear = null) {
   const sneaking = Boolean(player.sneaking);
   const prone = Boolean(player.prone);
 
-  const senseDist = prone ? STEALTH_CFG.senseDistProne : sneaking ? STEALTH_CFG.senseDistSneak : STEALTH_CFG.senseDistNormal;
+  // 暗闇度：ライトONなら0、OFFなら夜の濃さ。night 未指定の旧テストでは0＝昼扱い。
+  const night = clamp01Stealth(player.night);
+  const dark = player.lightOn ? 0 : night;
+
+  // 極近接察知：暗闇ほど、しゃがみ・伏せではほぼ接触まで気づかない
+  const senseDist = prone
+    ? lerpStealth(STEALTH_CFG.senseDistProne, STEALTH_CFG.senseDistDarkProne, dark)
+    : sneaking
+      ? lerpStealth(STEALTH_CFG.senseDistSneak, STEALTH_CFG.senseDistDarkSneak, dark)
+      : STEALTH_CFG.senseDistNormal;
   if (dist <= senseDist) {
     return lineClear ? lineClear(zombie.x, zombie.z, player.x, player.z) : true;
   }
 
-  const vMul = Number.isFinite(zombie.visionMul) && zombie.visionMul > 0 ? zombie.visionMul : 1;
-  const pStealth = Number.isFinite(player.stealthMul) && player.stealthMul > 0 ? player.stealthMul : 1;
-  const baseDist = prone ? STEALTH_CFG.visionDistProne : sneaking ? STEALTH_CFG.visionDistSneak : STEALTH_CFG.visionDistNormal;
-  const maxDist = baseDist * vMul * pStealth;
+  const maxDist = effectiveVisionLength(zombie, {
+    sneaking, prone, stealthMul: player.stealthMul, night: player.night, lightOn: player.lightOn,
+  });
   if (dist > maxDist) return false;
 
   // zombie-tps の正面ベクトルは (-sin(yaw), -cos(yaw))
@@ -225,6 +267,16 @@ export function canSeePlayer(zombie, player, lineClear = null) {
   const fz = -Math.cos(zombie.yaw || 0);
   const dot = (dx / dist) * fx + (dz / dist) * fz;
   if (dot < Math.cos(STEALTH_CFG.visionHalfAngle)) return false;
+
+  // 目線からの放射コーン：敵の目(eyeHeight)からプレイヤー頭頂への仰角が
+  // 下向き視野角より下（＝目線コーンの下端より下の死角）なら見えない。
+  // しゃがみ頭頂 0.85m は目より 0.67m 低いため、直近ではコーンをくぐり抜ける。
+  const eyeY = (Number.isFinite(zombie.y) ? zombie.y : 0) + STEALTH_CFG.eyeHeight;
+  const targetH = prone ? STEALTH_CFG.playerHeightProne : sneaking ? STEALTH_CFG.playerHeightSneak : STEALTH_CFG.playerHeightNormal;
+  const targetY = (Number.isFinite(player.y) ? player.y : 0) + targetH;
+  const elev = Math.atan2(targetY - eyeY, dist);
+  const downLim = STEALTH_CFG.visionDownAngle * (1 - 0.22 * dark);
+  if (elev < -downLim || elev > STEALTH_CFG.visionUpAngle) return false;
 
   return lineClear ? lineClear(zombie.x, zombie.z, player.x, player.z) : true;
 }

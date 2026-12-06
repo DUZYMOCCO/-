@@ -2,24 +2,53 @@
 import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from './anime_girl.mjs?v=102';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
+import { STEALTH_CFG, effectiveVisionLength } from './stealth.mjs?v=104';
 
-// ── 視界コーン：地形追従メッシュ用トポロジ（純関数・テスト可能）────────────
-// 同心リング rings 本 × 角度分割 segs の扇形。頂点 0 が中心、以降リングごとに segs+1 頂点。
+// ── 視界コーン：目から放射状に広がる3Dコーン（純関数・テスト可能）────────
+// 頂点（apex）は敵の目 origin.y + EYE_HEIGHT。前方へ放射状に広がる楕円錐の側面シェル。
+// 頂点 0 が目、以降リングごとに segs+1 頂点（周囲を一周する分割＋継ぎ目重複）。
 export const VISION_RINGS = 6;
-export const VISION_SEGS = 12;
+export const VISION_SEGS = 20; // 周囲楕円の分割数（PERIM）
+export const VISION_PERIM = VISION_SEGS;
 // 全角 110°（半角 55°）。既存 CircleGeometry と同じ向き・同じ開き。
 export const VISION_HALF_ANGLE = (55 * Math.PI) / 180;
-// 地形から浮かせる高さ（Z ファイティング防止の併用値）
-export const VISION_LIFT = 0.08;
+// 敵の目の高さ（stealth.mjs のゲーム判定と共有）
+export const EYE_HEIGHT = STEALTH_CFG.eyeHeight;
+// 描画コーンの垂直広がり：目線から上 +14°（ゲーム判定の了解後26°より絞った視覚表現）／下 -22°
+export const VISION_UP_ANGLE = (14 * Math.PI) / 180;
+export const VISION_DOWN_ANGLE = STEALTH_CFG.visionDownAngle;
+// 地面より下に潜る頂点をクランプする高さ（地形 + この値以上に保つ）
+export const VISION_LIFT = 0.05;
 
 const numOr0 = (v) => (Number.isFinite(v) ? v : 0);
+const clamp01Cone = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
-/** 扇形の頂点配列とインデックスを事前確保して返す（毎フレームの GC を出さない）。 */
+/** dark（0..1）から暗闇度を解決する。第7引数として数値 dark か {dark|night, lightOn} を受ける。 */
+function resolveConeDark(arg) {
+  if (typeof arg === 'number') return clamp01Cone(arg);
+  if (arg && typeof arg === 'object') {
+    if (arg.lightOn) return 0;
+    if (Number.isFinite(arg.dark)) return clamp01Cone(arg.dark);
+    return clamp01Cone(arg.night);
+  }
+  return 0;
+}
+
+/** 頂点配列とインデックスと頂点カラー（目元→先端フェード）を事前確保して返す（毎フレームの GC を出さない）。 */
 export function buildVisionConeTopology(rings = VISION_RINGS, segs = VISION_SEGS) {
   const r = Math.max(1, Math.floor(numOr0(rings)) || 1);
   const s = Math.max(1, Math.floor(numOr0(segs)) || 1);
   const vertexCount = 1 + r * (s + 1);
   const positions = new Float32Array(vertexCount * 3);
+  // 頂点カラー：目元は明るく、先端へ滑らかにフェードアウト（グレースケール倍率）
+  const colors = new Float32Array(vertexCount * 3);
+  const setShade = (v, shade) => { colors[v * 3] = shade; colors[v * 3 + 1] = shade; colors[v * 3 + 2] = shade; };
+  setShade(0, 1);
+  for (let ring = 1; ring <= r; ring++) {
+    const shade = 1 - 0.75 * (ring / r); // 1 → 0.25
+    const start = 1 + (ring - 1) * (s + 1);
+    for (let seg = 0; seg <= s; seg++) setShade(start + seg, shade);
+  }
   const ringStart = (ring) => 1 + (ring - 1) * (s + 1);
   const indices = [];
   for (let a = 0; a < s; a++) indices.push(0, ringStart(1) + a + 1, ringStart(1) + a);
@@ -30,15 +59,17 @@ export function buildVisionConeTopology(rings = VISION_RINGS, segs = VISION_SEGS
       indices.push(i0, o0, o1, i0, o1, i1);
     }
   }
-  return { positions, indices: new Uint16Array(indices), vertexCount, rings: r, segs: s, indexCount: indices.length };
+  return { positions, colors, indices: new Uint16Array(indices), vertexCount, rings: r, segs: s, indexCount: indices.length };
 }
 
 /**
- * 扇形の全頂点を world 座標で書き換える（起伏地形に沿わせる）。
- * 向きは yaw の前方 (-sin(yaw), -cos(yaw)) を中心に ±55°。高さは
- * groundAt(wx, wz) + max(0, origin.y - groundAt(origin.x, origin.z)) + VISION_LIFT。
+ * 目を頂点とする放射コーンの全頂点を world 座標で書き換える。
+ * 向きは yaw の前方 (-sin(yaw), -cos(yaw)) 中心。水平 ±55°・垂直は上 +14°〜下 -22°
+ * （dark に応じて下限が -22°*(1-0.22*dark) へ絞られる）。各頂点は目から
+ * (ring/rings)*len の放射距離に置き、地面より下なら groundAt + 0.05 へクランプする。
+ * 第7引数 darkOrOpts: 数値 dark か { dark?, night?, lightOn? }（省略時は昼）。
  */
-export function updateVisionConePositions(positions, origin, len, groundAt, rings = VISION_RINGS, segs = VISION_SEGS) {
+export function updateVisionConePositions(positions, origin, len, groundAt, rings = VISION_RINGS, segs = VISION_SEGS, darkOrOpts = 0) {
   const r = Math.max(1, Math.floor(numOr0(rings)) || 1);
   const s = Math.max(1, Math.floor(numOr0(segs)) || 1);
   const need = (1 + r * (s + 1)) * 3;
@@ -46,28 +77,41 @@ export function updateVisionConePositions(positions, origin, len, groundAt, ring
   const ground = typeof groundAt === 'function' ? groundAt : null;
   const ox = numOr0(origin?.x), oz = numOr0(origin?.z), oy = numOr0(origin?.y);
   const yaw = numOr0(origin?.yaw);
-  const h0 = ground ? ground(ox, oz) : 0;
-  const originGround = Number.isFinite(h0) ? h0 : 0;
-  // 建物・段差の上に立つ敵は床高オフセットを維持する（負なら 0）。
-  const lift = Math.max(0, oy - originGround);
+  const dark = resolveConeDark(darkOrOpts);
+  const downAngle = VISION_DOWN_ANGLE * (1 - 0.22 * dark);
+  const tanHalf = Math.tan(VISION_HALF_ANGLE);
+  const tanUp = Math.tan(VISION_UP_ANGLE);
+  const tanDown = -Math.tan(downAngle);
+  const vertCenter = (tanUp + tanDown) / 2;
+  const vertRadius = (tanUp - tanDown) / 2;
   const length = Math.max(0, numOr0(len));
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const groundAtSafe = (x, z) => {
+    if (!ground) return 0;
+    const h = ground(x, z);
+    return Number.isFinite(h) ? h : 0;
+  };
 
+  // 頂点0：敵の目（origin.y + EYE_HEIGHT）。地中なら地面直上へクランプする。
+  const eyeY = oy + EYE_HEIGHT;
   positions[0] = ox;
-  positions[1] = originGround + lift + VISION_LIFT;
+  positions[1] = Math.max(eyeY, groundAtSafe(ox, oz) + VISION_LIFT);
   positions[2] = oz;
   let p = 3;
   for (let ring = 1; ring <= r; ring++) {
     const rad = length * (ring / r);
     for (let seg = 0; seg <= s; seg++) {
-      const phi = -VISION_HALF_ANGLE + 2 * VISION_HALF_ANGLE * (seg / s);
-      const c = Math.cos(phi), sn = Math.sin(phi);
-      const wx = ox + rad * (fx * c + rx * sn);
-      const wz = oz + rad * (fz * c + rz * sn);
-      const h = ground ? ground(wx, wz) : 0;
+      const a = 2 * Math.PI * (seg / s);
+      // 楕円断面の方向（接平面座標）：右 = sin(a)*tan(55°)・上 = 中心+半径*cos(a)
+      const u = Math.sin(a) * tanHalf;
+      const v = vertCenter + Math.cos(a) * vertRadius;
+      const inv = 1 / Math.hypot(1, u, v);
+      const wx = ox + rad * (fx + rx * u) * inv;
+      const wz = oz + rad * (fz + rz * u) * inv;
+      const wy = eyeY + rad * v * inv;
       positions[p++] = wx;
-      positions[p++] = (Number.isFinite(h) ? h : 0) + lift + VISION_LIFT;
+      positions[p++] = Math.max(wy, groundAtSafe(wx, wz) + VISION_LIFT);
       positions[p++] = wz;
     }
   }
@@ -202,9 +246,10 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
   }
 
   // ── 敵の視界コーンプール（スニーク中に近くの未発見ゾンビの視界を可視化）──
-  // 起伏地形に沿わせるため、水平円板ではなく同心リングの扇形メッシュを各要素ごとに持つ。
+  // 目を頂点とする3D放射コーン（楕円錐シェル）。頂点カラーで目元→先端へフェードさせる。
   const visionMat = new THREE.MeshBasicMaterial({
     color: 0xffdf6b,
+    vertexColors: true,
     transparent: true,
     opacity: 0.18,
     depthWrite: false,
@@ -215,6 +260,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
   });
   const humanVisionMat = new THREE.MeshBasicMaterial({
     color: 0xff7b42,
+    vertexColors: true,
     transparent: true,
     opacity: 0.24,
     depthWrite: false,
@@ -225,6 +271,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
   });
   const targetMat = new THREE.MeshBasicMaterial({
     color: 0x5cff9a,
+    vertexColors: true,
     transparent: true,
     opacity: 0.38,
     depthWrite: false,
@@ -239,6 +286,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
     const posAttr = new THREE.BufferAttribute(topo.positions, 3);
     if (THREE.DynamicDrawUsage != null && typeof posAttr.setUsage === 'function') posAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', posAttr);
+    geo.setAttribute('color', new THREE.BufferAttribute(topo.colors, 3));
     geo.setIndex(new THREE.BufferAttribute(topo.indices, 1));
     const m = new THREE.Mesh(geo, visionMat);
     m.visible = false;
@@ -511,24 +559,29 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
       const coneOrigin = { x: 0, y: 0, z: 0, yaw: 0 };
       if (playerPos && zombies) {
         const range = sneaking ? 22 : 12;
-        const coneLen = sneaking ? 7 : 12;
+        const extrasProne = Boolean(extras.prone);
         for (const z of zombies) {
           if (used >= visionPool.length) break;
           if (!z.alive || z.demo || z.alerted) continue;
           const d = Math.hypot(z.x - playerPos.x, z.z - playerPos.z);
-          if (d > range) continue;
+          // 描画長さはゲーム判定と同一の純関数で決める（暗殺可能ターゲット時は 2.6m）
+          const coneLen = z === stealthTarget ? 2.6 : effectiveVisionLength(z, {
+            sneaking, prone: extrasProne, stealthMul: extras.stealthMul,
+            night: extras.night, lightOn: extras.lightOn,
+          });
+          if (d > range && d > coneLen) continue;
           const cone = visionPool[used++];
           cone.visible = true;
-          const vMul = z.visionMul || 1;
           // 頂点を world 座標で書き換える（mesh 自体は原点・無回転・等倍のまま）
           coneOrigin.x = z.x; coneOrigin.y = z.y || 0; coneOrigin.z = z.z; coneOrigin.yaw = z.yaw || 0;
           updateVisionConePositions(
             cone.userData.positions,
             coneOrigin,
-            z === stealthTarget ? 2.6 : coneLen * vMul,
+            coneLen,
             gY,
             VISION_RINGS,
             VISION_SEGS,
+            extras.lightOn ? 0 : clamp01Cone(extras.night),
           );
           cone.userData.posAttr.needsUpdate = true;
           cone.material = z === stealthTarget ? targetMat : z.faction === 'human' ? humanVisionMat : visionMat;

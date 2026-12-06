@@ -30,14 +30,14 @@ import {STAT_DEFS,MASTERY_DEFS,rankOf,levelProgress,gainXp,growthBonuses,seriali
 import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
-import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=66';
+import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=104';
 import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=100';
 import {createStealthCameraState,beginStealthCamera,stepStealthCamera,clampStealthCamera} from './stealth_camera.mjs?v=101';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
 import {stepFactionFights,CLAN_DEFS,CLAN_IDS} from './factions.mjs?v=7';
-import {createProps3D} from './props3d.mjs?v=103';
+import {createProps3D} from './props3d.mjs?v=104';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=42';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=95';
@@ -1517,7 +1517,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const lineClear=f.inSmoke?()=>false:baseLineClear;
    const attractTarget=trapRes.attractTarget||gadRes.activeLure;
    const stealthMul=aTot.stealthMul*growthBonuses(f.growth).stealthVisionMul*nightStealthMul(dn.night,this.lightOn);
-   const st=stepStealth(g.zombies.filter((z)=>!z.companion&&!(z.ko>0)),{x:g.pos.x,z:g.pos.z,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted,stealthMul},dt,{
+   const st=stepStealth(g.zombies.filter((z)=>!z.companion&&!(z.ko>0)),{x:g.pos.x,z:g.pos.z,y:g.pos.y,sneaking:f.sneaking&&!mounted,prone:f.stance==='prone'&&!mounted,stealthMul,night:dn.night,lightOn:this.lightOn},dt,{
     forceAlert:f.defending,attractTarget,lineClear
    });
    f.alertedCount=st.alerted;
@@ -1607,7 +1607,8 @@ function createApp(){return Object.assign(Object.create(original),{
 
    // 3Dプロップ同期
    this.props3d?.sync(f.traps,f.vehicles,g.zombies,g.pos,f.sneaking&&!mounted,f.stealthTarget,dt,{
-    encounters:f.encounters,gadgets:f.gadgets,structures:f.structures,houses:f.houses
+    encounters:f.encounters,gadgets:f.gadgets,structures:f.structures,houses:f.houses,
+    night:dn.night,lightOn:this.lightOn,stealthMul,prone:f.stance==='prone'&&!mounted
    });
 
    // 徒歩移動の実距離を積算して脚力（athletics）を育成（乗物中は対象外）
