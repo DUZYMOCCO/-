@@ -21,6 +21,7 @@ import { createFrontierTerrain } from './terrain.mjs?v=96';
 import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
 import { planForestLayout, createForestColliderIndex } from './forest_layout.mjs?v=102';
 import { planStealthGrass, createStealthGrassIndex } from './stealth_grass.mjs?v=105';
+import { planWaterfalls } from './waterfall.mjs?v=106';
 
 const FRONTIER_HALF = 600;
 const HIGHWAY_WIDTH = 10;
@@ -676,6 +677,9 @@ function assemble(builder, half) {
       half, terrain, pond: FRONTIER.pond, lakes: scaled.lakes, waterwayTest,
     });
     const stealthGrassIndex = createStealthGrassIndex(stealthGrassPlan.patches);
+    const waterfalls = planWaterfalls({
+      half, terrain, pond: FRONTIER.pond, lakes: scaled.lakes, river,
+    });
     paveHighways(B, scaled.highways);
     roadsAndTraces(B, terrain);
     overpass(B);
@@ -714,6 +718,8 @@ function assemble(builder, half) {
     Object.defineProperty(result, 'forestLayout', { value: forestLayout, enumerable: false, configurable: true, writable: false });
     Object.defineProperty(result, 'stealthGrassPlan', { value: stealthGrassPlan, enumerable: false, configurable: true, writable: false });
     Object.defineProperty(result, 'stealthGrassIndex', { value: stealthGrassIndex, enumerable: false, configurable: true, writable: false });
+    Object.defineProperty(result, 'river', { value: river, enumerable: false, configurable: true, writable: false });
+    Object.defineProperty(result, 'waterfalls', { value: waterfalls, enumerable: false, configurable: true, writable: false });
     return result;
   } finally {
     WORLD = savedWorld;

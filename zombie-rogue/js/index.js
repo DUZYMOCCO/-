@@ -5,14 +5,16 @@ import {normalizeSave,castShot,meleeDur,makeBoxIndex} from '../../zombie-tps/js/
 import {playerColliders,zombieColliders,shotColliders} from '../../zombie-tps/js/map.js?v=46';
 import {Sfx} from '../../zombie-tps/js/sfx.js?v=86';
 import {AmbientBgmPlayer} from './ambient_bgm.mjs?v=26';
+import {createNatureAudio} from './nature_audio.mjs?v=106';
+import {nearestWaterSoundSource} from './waterfall.mjs?v=106';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=105';
+import {attachScenery} from './scenery.mjs?v=106';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=97';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=106';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -44,10 +46,10 @@ import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=95';
 import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=102';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
-import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=105';
+import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=106';
 import {attachInteriorProps} from './interior_props.mjs?v=1';
 import {registerMap} from '../../zombie-tps/js/map.js?v=46';
-import {buildFrontierMap} from './frontier_map.mjs?v=105';
+import {buildFrontierMap} from './frontier_map.mjs?v=106';
 import {attachAbBusShelter} from './ab_bus_shelter.mjs?v=67';
 import {attachAbRoadOffice} from './ab_road_office.mjs?v=67';
 import {biomeAt} from './world_biomes.mjs?v=1';
@@ -262,7 +264,7 @@ function createApp(){return Object.assign(Object.create(original),{
   const icoEl=this.el('.zr-infect-ico');if(icoEl)icoEl.innerHTML=iconSvg('infection',12);
   const hicoEl=this.el('.zr-hunger-ico');if(hicoEl)hicoEl.innerHTML=iconSvg('food',12);
   this.infectWarnTier=0;
-  this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);
+  this.sfx=new FieldSfx(storage.getSoundMuted());this.bgm=new AmbientBgmPlayer(this.sfx);this.sfx.initBgm(this.bgm);this.natureAudio=createNatureAudio({sfx:this.sfx});
   try{
    const hud=this.makeHud();
    // 原作（zombie-tps）由来のスコアテロップ・子ども向けコメント・ギア/ロボ/おじさんHUDを完全遮断
@@ -1655,7 +1657,23 @@ function createApp(){return Object.assign(Object.create(original),{
    const biome=biomeAt(g.pos.x,g.pos.z);
    if(this.lastBiome==null){this.lastBiome=biome.id;}
    else if(biome.id!==this.lastBiome){this.lastBiome=biome.id;g.hud?.banner?.(biome.name,'新エリア到達',{zr:true});}
+   f.night=dn.night;
    stepField(f,g,dt);if(f.reason){this.end();return;}
+   if(this.natureAudio){
+    const prevP=this._naturePrevPos;
+    const playerSpeed=(prevP&&dt>0)?Math.hypot(g.pos.x-prevP.x,g.pos.z-prevP.z)/dt:0;
+    this._naturePrevPos={x:g.pos.x,z:g.pos.z};
+    const waterSrc=nearestWaterSoundSource(g.pos.x,g.pos.z,{river:g.map?.river,waterfalls:g.map?.waterfalls,pond:g.map?.pond,lakes:g.map?.lakes});
+    this.natureAudio.setPaused(false);
+    this.natureAudio.update(dt,{
+     biome:biome.id,night:dn.night,time:f.time,playerSpeed,
+     inTallGrass:Boolean(f.inTallGrass),sneaking:Boolean(f.sneaking&&!mounted),
+     alertedCount:f.alertedCount||0,yaw:g.yaw||0,
+     riverDist:waterSrc.riverDist,riverDirX:waterSrc.riverDirX,riverDirZ:waterSrc.riverDirZ,
+     waterfallDist:waterSrc.waterfallDist,waterfallDirX:waterSrc.waterfallDirX,waterfallDirZ:waterSrc.waterfallDirZ,
+     muted:Boolean(this.sfx?.muted),
+    });
+   }
    this.abBusShelter?.sync(f);this.abRoadOffice?.sync(f);this.treasureBoxes?.sync(f);this.weaponDrops?.sync(f);
    g.adaptQuality(elapsed);if(!(this.uiAt>now)){this.refresh(dn);this.uiAt=now+160;}
   }
@@ -1700,7 +1718,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.dock?.removeEventListener('pointerdown',this.onHoldDown);
   this.root.removeEventListener('click',this.click);
   this.restore?.();this.actors?.dispose();this.charVisuals?.dispose();this.props3d?.dispose();this.roadProps?.dispose();this.weaponDrops?.dispose();this.interiorProps?.dispose();this.scenery?.dispose();this.surfaces?.dispose();this.renderProfile?.dispose();this.landmarks?.dispose();
-  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();this.ruinFacades?.dispose();this.treasureBoxes?.dispose();
+  this.abBusShelter?.dispose();this.abRoadOffice?.dispose();this.ruinFacades?.dispose();this.treasureBoxes?.dispose();this.natureAudio?.dispose();
   for(const mesh of this.knifeFlightMeshes?.values()??[])mesh.removeFromParent();
   for(const model of this.knifeModels?.values()??[]){
    const materials=new Set();

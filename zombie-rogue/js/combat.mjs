@@ -14,7 +14,7 @@ import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=64';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=86';
 import {sayChatter, pickChatterLine} from './chatter.mjs?v=97';
-import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=59';
+import {createZoneSpawnState, pollZoneSpawns, nightActiveEnemyCap, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=106';
 import {KO_SECONDS, KO_HP_FRACTION, hurtCompanion, spawnWeaponDrop} from './field.mjs?v=79';
 
 const DESPAWN_DIST = 54;
@@ -688,7 +688,9 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     }
 
     // 通常探索：ゾーンが読み込み圏内に入った瞬間の抽選ぶんだけ湧く（亜空間タイマー湧きは廃止）。
-    const fresh = pollZoneSpawns(zoneState, this.pos, half, dt, { rng });
+    // 夜間はゾンビ・モンスターの活動数が増加する（ステルス耐性はそのまま）。
+    const night = Number(getField?.()?.night) || 0;
+    const fresh = pollZoneSpawns(zoneState, this.pos, half, dt, { rng, night });
     for (const spot of fresh) {
       if (zonePending.length >= ZONE_PENDING_LIMIT) break;
       zonePending.push(spot);
@@ -700,7 +702,8 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
       if (Math.hypot(spot.x - this.pos.x, spot.z - this.pos.z) > dropDist) zonePending.splice(i, 1);
     }
     // 読み込み圏内の敵は cap と maxActive の範囲でまとめて配置する。
-    spawnZoneEnemies(Math.min(cap, ZONE_MAX_ACTIVE), ZONE_MAX_ACTIVE);
+    const maxActive = nightActiveEnemyCap(ZONE_MAX_ACTIVE, night);
+    spawnZoneEnemies(Math.min(cap, maxActive), maxActive);
   };
 
   game.damagePlayer = function (d, z) {

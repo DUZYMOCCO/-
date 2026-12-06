@@ -6,7 +6,7 @@ import { applyHeightFog } from './render_profile.mjs?v=41';
 import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
 import { generateOvergrownCity } from './env_overgrown.mjs?v=67';
 import { makeRng, buildReservedRects, isInReservedRect } from './scenery_flora.mjs?v=31';
-import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=105';
+import { FRONTIER, highwayDistance } from './frontier_map.mjs?v=106';
 
 const ROAD_PROP_LIMIT = 76;
 const DRIVE_CLEARANCE = 3.2;
