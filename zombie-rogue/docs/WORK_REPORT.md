@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-06 — v2.46.0 水彩・ガッシュ背景美術調（`watercolor_gouache`）アートディレクション刷新
+
+- **やったこと**：
+  - **水彩・ガッシュ光＆空気遠近パレット（`js/painterly_style.mjs`, `js/render_profile.mjs`, `tests/painterly_style.test.mjs`）**：温かな薄黄〜黄金の斜光 × 澄んだ青紫・インディゴの影（アンビエント）× 60m 以遠を空の光へ溶かす水彩ブルー霞（`fogNearMul: 0.72 / fogFarMul: 0.88`）を実装。重い画布オーバーレイは既定 OFF でモバイル負荷ゼロ。
+  - **柔らかなガッシュ色面の地面シェーダー（`js/terrain_mesh.mjs`, `tests/oil_terrain.test.mjs`）**：のっぺりした単色床を、大ぶりの柔らかい水彩ウォッシュ色面（8.0×3.5 / 5.5×4.0 / 3.5×3.5m）＋澄んだ青紫影シフト＋水際 0.75m の柔らかい砂・小石・苔ボカシ遷移へ刷新（既存3層木漏れ日＆`applyHeightFog` 維持、追加ドロー 0）。
+  - **アルファ抜き多葉ブレード草＆ステルスススキ茂み（`js/grass_carpet.mjs`, `js/stealth_grass.mjs`, `js/scenery.mjs`, `tests/oil_grass.test.mjs`）**：太い三角ポリゴンを廃止し、512px プロシージャル水彩カード（`alphaTest: 0.42`, `transparent: false` 厳守でオーバードロー回避）× 3枚交差立体クラスター＋上向き法線85%ブレンド＋草原を駆け抜ける2層「風の波（傾き＋葉先薄黄緑シマー）」＋乗算青紫接地AOへ刷新。`scenery.mjs` の草密度も `radius: 34, cellSize: 1.18, maxInstances: 3200` へ引き上げ。
+- **検証結果**：ローカル実機 WebGL（Playwright）で静止画3枚＋5秒プレビュー動画を撮影し、コンソールエラー 0 件・根元灰色帯＆リニアAO不具合を実機確認で解消。**全627テスト通過（pass 627 / fail 0）**。キャッシュ `v107` / `2.46.0` へ更新。
+
 ## 2026-12-06 — v2.45.0 滝ランドマーク＆空間自然音エンジン＆夜間モンスター活動数ブースト（Wave 3・3並列統合）
 
 - **やったこと**（HERMES CLI + Command Code `deepseek/deepseek-v4-flash` 3並列実装を親オーケストレーターが検収・統合）：

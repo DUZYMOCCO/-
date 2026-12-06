@@ -2,6 +2,7 @@ import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=86';
 import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
 import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=2';
+import { evaluateWatercolorPalette } from './painterly_style.mjs?v=107';
 
 export { DAY_SUN };
 
@@ -285,19 +286,25 @@ export function installRenderProfile(THREE, game) {
   }
   const solar = new THREE.Vector3(), lunar = new THREE.Vector3();
   let lightOn = false;
+  let painterlyOn = true;
+  let lastWc = evaluateWatercolorPalette(0, 0);
   function updateFog(night, stealthBlend = 0) {
     const half = game.map?.half ?? 44;
     const base = nightFogRange(half >= 200, half >= 90, night, lightOn);
     const b = clamp01(stealthBlend);
+    let near = base.near, far = base.far;
     if (b > 0) {
       // 暗殺シネマ中は夜霧で潰れないようライトON相当の視界へ寄せる（プレイ判定は不変）。
       const lit = nightFogRange(half >= 200, half >= 90, night, true);
-      scene.fog.near = base.near + (lit.near - base.near) * b;
-      scene.fog.far = base.far + (lit.far - base.far) * b;
-    } else {
-      scene.fog.near = base.near;
-      scene.fog.far = base.far;
+      near = base.near + (lit.near - base.near) * b;
+      far = base.far + (lit.far - base.far) * b;
     }
+    if (painterlyOn && lastWc) {
+      near *= lastWc.fogNearMul ?? 1;
+      far *= lastWc.fogFarMul ?? 1;
+    }
+    scene.fog.near = near;
+    scene.fog.far = far;
   }
   game.applyTod = function (period) {
     // Use Rogue's lighting palette even if the host reapplies a legacy stage (e.g. on restart).
@@ -344,14 +351,38 @@ export function installRenderProfile(THREE, game) {
   }
 
   return {
+    setPainterlyMode(on) {
+      painterlyOn = Boolean(on);
+    },
+    isPainterlyMode() {
+      return painterlyOn;
+    },
     update(state = {}) {
       const clock = state.clock;
       if (clock) {
-        setAtmosphericFog(clock);
+        if (painterlyOn) {
+          const wc = evaluateWatercolorPalette(clock.night ?? 0, clock.sunset ?? 0);
+          lastWc = wc;
+          if (scene.fog) scene.fog.color.setHex(wc.fogColor);
+          if (game.sun) {
+            game.sun.color.setHex(wc.sunColor);
+            game.sun.intensity = wc.sunIntensity;
+          }
+          if (game.hemi) {
+            game.hemi.color.setHex(wc.hemiSky);
+            game.hemi.groundColor.setHex(wc.hemiGround);
+            game.hemi.intensity = wc.hemiIntensity;
+          }
+          scene.environmentIntensity = wc.envIntensity;
+        } else {
+          lastWc = null;
+          setAtmosphericFog(clock);
+        }
         // Do not run the host's entire TOD pipeline at noon/midnight just to
-        // move the key light. Keep a small positive elevation for ambient fill.
+        // move the key light. Keep a graceful diagonal elevation in painterly mode.
         solar.fromArray(clock.sunDir); lunar.fromArray(clock.moonDir);
-        solar.y = Math.max(.11, solar.y); lunar.y = Math.max(.19, lunar.y);
+        solar.y = painterlyOn ? Math.min(.68, Math.max(.22, solar.y)) : Math.max(.11, solar.y);
+        lunar.y = Math.max(.19, lunar.y);
         game.sunOff.copy(solar).normalize().lerp(lunar.normalize(), clock.night).normalize().multiplyScalar(25);
       }
       setLightState(state);

@@ -574,27 +574,20 @@ export function paintReedCard(canvas) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  const soil = ctx.createLinearGradient(0, size, 0, size * 0.6);
-  soil.addColorStop(0, 'rgba(48,56,66,0.62)');
-  soil.addColorStop(0.6, 'rgba(60,72,66,0.22)');
-  soil.addColorStop(1, 'rgba(60,72,66,0)');
-  ctx.fillStyle = soil;
-  ctx.fillRect(0, size * 0.55, size, size * 0.45);
-
   const total = STEALTH_CARD_BLADES_MIN
     + Math.floor(rng() * (STEALTH_CARD_BLADES_MAX - STEALTH_CARD_BLADES_MIN + 1));
 
   for (let i = 0; i < total; i++) {
-    // 背の高いアシ: 根元は下部にまとまり、先端ほど細くしなる。
-    const rootX = size * rnd(0.05, 0.95);
-    const len = rnd(0.62, 1.0);
+    // 背の高いアシ: 根元は下部にまとまり、ミップマップでも消えない太さ(12〜22px→先端3〜6px)でしなる。
+    const rootX = size * rnd(0.06, 0.94);
+    const len = rnd(0.64, 1.0);
     const tipY = size * (1 - len);
-    const sway = (rng() * 2 - 1) * size * rnd(0.04, 0.20);
-    const tipX = Math.max(size * 0.01, Math.min(size * 0.99, rootX + sway));
+    const sway = (rng() * 2 - 1) * size * rnd(0.05, 0.22);
+    const tipX = Math.max(size * 0.02, Math.min(size * 0.98, rootX + sway));
     const ctrlX = rootX + sway * rnd(0.2, 0.6);
     const ctrlY = (size + tipY) * 0.52;
-    const w0 = rnd(2.0, 4.4);
-    const w1 = w0 * rnd(0.10, 0.28);
+    const w0 = rnd(12.0, 21.0);
+    const w1 = w0 * rnd(0.20, 0.34);
     const isLeaf = rng() < 0.45;
     const stemCol = pick(REED_STEM_COLS);
     const leafCol = pick(REED_LEAF_COLS);
@@ -619,7 +612,7 @@ export function paintReedCard(canvas) {
         Math.max(0, Math.min(255, Math.round(colr[1] * shade))),
         Math.max(0, Math.min(255, Math.round(colr[2] * shade))),
       ];
-      ctx.strokeStyle = rgbaOf(c, 0.88);
+      ctx.strokeStyle = rgbaOf(c, 1.0);
       ctx.lineWidth = w0 + (w1 - w0) * t;
       ctx.beginPath();
       ctx.moveTo(prev[0], prev[1]);
@@ -808,12 +801,10 @@ varying float vReedTip;`,
   vec3 _sgWarm = vec3( 0.98, 0.94, 0.74 );
   outgoingLight += _sgWarm * ( _sgBack * _sgTip * 0.34 + _sgRim * _sgTip * 0.16 ) * diffuseColor.rgb;
   float _sgLit = clamp( dot( _sgN, _sgSun ) * 0.5 + 0.55, 0.0, 1.0 );
-  vec3 _sgPrussian = vec3( 0.080, 0.135, 0.160 );
-  outgoingLight = mix( outgoingLight * 0.84 + _sgPrussian * 0.26, outgoingLight, 0.66 + 0.34 * _sgLit );
-  // 根元は地面の青紫影へ溶け込ませる（接地AO）。
-  vec3 _sgGround = vec3( 0.28, 0.32, 0.44 );
+  outgoingLight *= mix( vec3( 0.74, 0.82, 0.96 ), vec3( 1.0 ), 0.55 + 0.45 * _sgLit );
+  // 根元は地面の青紫影へ柔らかく乗算接地AO（夜間も不自然に光らない）。
   float _sgAO = smoothstep( 0.0, 0.34, vReedTip );
-  outgoingLight = mix( _sgGround, outgoingLight, mix( 0.40, 1.0, _sgAO ) );
+  outgoingLight *= mix( vec3( 0.46, 0.54, 0.64 ), vec3( 1.0 ), _sgAO );
 }
 #include <opaque_fragment>`,
     );

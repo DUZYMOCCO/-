@@ -589,7 +589,7 @@ export function makeGrassTuftGeometry(T, opts = {}) {
   const rows = Math.max(2, Math.floor(finiteOr(o.rows, GRASS_CARD_ROWS)));
   // カード幅（無次元）。scaleX と掛け合わさって 1.6〜2.4m の株幅になり、
   // 隣の株と重なって「隙間のない草の海」の面を作る（ポツポツ感の解消）。
-  const halfW = finiteOr(o.halfWidth, 0.56);
+  const halfW = finiteOr(o.halfWidth, 0.44);
   const pos = [], nor = [], col = [], uv = [], idx = [];
   // 上向きへ 85% ブレンドした柔らかい法線（残り 15% だけ横へ倒す）。
   const normalOf = (nx, nz) => {
@@ -704,23 +704,15 @@ export function paintGrassCard(canvas) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 根元の青紫の接地影（地面とカードの継ぎ目を消す。上へ滑らかに抜ける）。
-  const soil = ctx.createLinearGradient(0, size, 0, size * 0.55);
-  soil.addColorStop(0, 'rgba(46,54,64,0.66)');
-  soil.addColorStop(0.55, 'rgba(58,70,64,0.26)');
-  soil.addColorStop(1, 'rgba(58,70,64,0)');
-  ctx.fillStyle = soil;
-  ctx.fillRect(0, size * 0.5, size, size * 0.5);
-
   const totalBlades = GRASS_CARD_BLADES_MIN
     + Math.floor(rng() * (GRASS_CARD_BLADES_MAX - GRASS_CARD_BLADES_MIN + 1));
 
-  // 奥 → 手前に 3 パス。奥は暗く細く短く、手前ほど明るく太く長い。
-  // 水彩の繊細な細い葉を意識し、太さはやや細め・先へ向けて鋭く。
+  // 奥 → 手前に 3 パス。ミップマップ下でも alphaTest で消えない太さ（14〜26px→先端4〜7px）の
+  // 豊かな水彩ガッシュ筆致で、根元から穂先へ抜ける草束を描く（水平帯の塗りつぶしは禁止）。
   const passes = [
-    { share: 0.36, width: [2.4, 4.2], length: [0.40, 0.72], shade: 0.86, alpha: 0.92, hi: 0.34 },
-    { share: 0.30, width: [3.2, 5.4], length: [0.56, 0.88], shade: 0.95, alpha: 0.96, hi: 0.42 },
-    { share: 0.34, width: [4.0, 7.0], length: [0.72, 1.02], shade: 1.02, alpha: 0.98, hi: 0.5 },
+    { share: 0.36, width: [13.0, 19.0], length: [0.46, 0.78], shade: 0.90, alpha: 1.0, hi: 0.40 },
+    { share: 0.30, width: [16.0, 23.0], length: [0.62, 0.90], shade: 1.00, alpha: 1.0, hi: 0.48 },
+    { share: 0.34, width: [18.0, 26.0], length: [0.76, 1.00], shade: 1.08, alpha: 1.0, hi: 0.56 },
   ];
 
   let painted = 0;
@@ -737,7 +729,7 @@ export function paintGrassCard(canvas) {
       const ctrlX = rootX + sway * rnd(0.15, 0.5);
       const ctrlY = (size + tipY) * 0.5;
       const w0 = rnd(pass.width[0], pass.width[1]);
-      const w1 = w0 * rnd(0.12, 0.35);
+      const w1 = w0 * rnd(0.22, 0.36);
       const rootCol = pick(GRASS_PAINT_ROOT);
       const midCol = mixPaint(pick(GRASS_PAINT_MID), rootCol, rnd(0, 0.35));
       const tipCol = mixPaint(pick(GRASS_PAINT_TIP), midCol, rnd(0, 0.3));
@@ -1073,14 +1065,12 @@ gl_Position = projectionMatrix * mvPosition;`);
   // 風の波の背: 葉先が薄黄緑に明るく光る（明暗変化を走らせる）。
   vec3 waveLit = vec3( 0.86, 1.00, 0.60 );
   outgoingLight += waveLit * vGrassWave * tipMask * 0.26 * diffuseColor.rgb;
-  // 影側は真っ黒にせず、水彩の冷静な青緑（プルシアン寄り）へ。
+  // 影側は真っ黒にせず、水彩の澄んだ青紫寄りへ乗算シフト（夜間発光しない乗算AO）。
   float litAmount = clamp( dot( nrmW, sunDirW ) * 0.5 + 0.55, 0.0, 1.0 );
-  vec3 prussian = vec3( 0.085, 0.140, 0.170 );
-  outgoingLight = mix( outgoingLight * 0.86 + prussian * 0.26, outgoingLight, 0.66 + 0.34 * litAmount );
-  // 根元は地面の青紫影へ溶け込ませる（接地AO）。上へ滑らかに抜ける。
-  float groundAO = smoothstep( 0.0, 0.30, vGrassTip );
-  vec3 groundShadow = vec3( 0.30, 0.34, 0.46 );
-  outgoingLight = mix( groundShadow, outgoingLight, mix( 0.42, 1.0, groundAO ) );
+  outgoingLight *= mix( vec3( 0.74, 0.82, 0.96 ), vec3( 1.0 ), 0.55 + 0.45 * litAmount );
+  // 根元は地面の青紫影へ柔らかく乗算接地AO（上へ滑らかに抜ける）。
+  float groundAO = smoothstep( 0.0, 0.32, vGrassTip );
+  outgoingLight *= mix( vec3( 0.48, 0.56, 0.66 ), vec3( 1.0 ), groundAO );
 }
 #include <opaque_fragment>`,
     );

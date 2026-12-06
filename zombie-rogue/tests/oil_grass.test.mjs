@@ -145,7 +145,7 @@ test('grass carpet material: alphaTest 0.42, opaque, double-sided, watercolor wa
       assert.ok(shader.fragmentShader.includes('varying float vGrassWave'), 'fragment receives wave crest');
       assert.ok(shader.fragmentShader.includes('vGrassWave * tipMask'), 'crest brightens the tips');
       assert.ok(shader.fragmentShader.includes('backLit'), 'backlit translucency retained');
-      assert.ok(shader.fragmentShader.includes('groundShadow'), 'grounded blue-violet AO at the base');
+      assert.ok(shader.fragmentShader.includes('groundAO'), 'grounded blue-violet AO at the base');
       assert.ok(shader.fragmentShader.includes('#include <opaque_fragment>'), 'opaque fragment include kept');
     } finally {
       carpet.dispose();
@@ -161,7 +161,7 @@ test('grass card painting draws fine blades, flower accents, and is Node-safe', 
   assert.ok(calls.stroke > 100, `blade strokes painted (${calls.stroke})`);
   assert.ok(calls.ellipse > 0, 'flower petals / seed dots painted');
   assert.ok(calls.arc > 0, 'flower centers painted');
-  assert.ok(calls.gradients > 0, 'watercolor ground gradient painted');
+  assert.equal(calls.fillRect, 0, 'no opaque horizontal bottom slab on alpha-test grass card');
 
   // document が無い環境ではテクスチャ生成が null に倒れ、例外を投げない。
   assert.equal(typeof globalThis.document, 'undefined', 'no document in plain Node');
@@ -209,7 +209,7 @@ test('stealth reed card: watercolor palette, translucent plumes, Node-safe', () 
   const out = paintReedCard(canvas);
   assert.ok(out && out.blades >= 24 && out.blades <= 36, `reed blade count ${out?.blades}`);
   assert.ok(calls.stroke > 100, `reed strokes painted (${calls.stroke})`);
-  assert.ok(calls.gradients > 0, 'grounded shadow gradient painted');
+  assert.equal(calls.fillRect, 0, 'no opaque horizontal bottom slab on alpha-test reed card');
 
   const scene = new T.Scene();
   const visuals = createStealthGrassVisuals(T, scene, planStealthGrass({ half: 320, seed: 3 }));
@@ -251,7 +251,7 @@ test('stealth visuals: alphaTest 0.42, opaque, up-facing normals, watercolor tra
         assert.ok(shader.vertexShader.includes('mix( _sgUpN, _sgBaseN, 0.15 )'),
           `${mesh.name} normals blended 85% up`);
         assert.ok(shader.fragmentShader.includes('_sgTip'), `${mesh.name} tip translucency`);
-        assert.ok(shader.fragmentShader.includes('_sgGround'), `${mesh.name} grounded AO`);
+        assert.ok(shader.fragmentShader.includes('_sgAO'), `${mesh.name} grounded AO`);
         assert.ok(shader.fragmentShader.includes('#include <opaque_fragment>'), `${mesh.name} opaque include kept`);
       }
     } finally {

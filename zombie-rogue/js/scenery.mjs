@@ -12,11 +12,11 @@ import {
 import {applyHeightFog} from './render_profile.mjs?v=41';
 import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=95';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
-import {createTerrainVisuals} from './terrain_mesh.mjs?v=102';
+import {createTerrainVisuals} from './terrain_mesh.mjs?v=107';
 import {createForestVisuals} from './forest_visuals.mjs?v=102';
 import {planBiomeProps,createBiomePropsVisuals} from './biome_props.mjs?v=102';
-import {createGrassCarpet} from './grass_carpet.mjs?v=105';
-import {createStealthGrassVisuals} from './stealth_grass.mjs?v=105';
+import {createGrassCarpet} from './grass_carpet.mjs?v=107';
+import {createStealthGrassVisuals} from './stealth_grass.mjs?v=107';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
 
 const TAU = Math.PI * 2;
@@ -590,6 +590,9 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       pond: frontierPond,
       lakes: frontierLakes,
       waterwayTest: isWaterway,
+      radius: 34,
+      cellSize: 1.18,
+      maxInstances: 3200,
     });
   } else {
     if (frontierHills.length) {
@@ -665,6 +668,6 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       attr.needsUpdate=true;
     }
   }
-  update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();forestVis?.dispose();biomePropsVis?.dispose();grassCarpetVis?.dispose();stealthGrassVis?.dispose();waterfallVis?.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
+  update();return {update,setPainterlyMode(on){terrainVis?.setPainterlyMode?.(on);},dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();forestVis?.dispose();biomePropsVis?.dispose();grassCarpetVis?.dispose();stealthGrassVis?.dispose();waterfallVis?.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
     for(const g of Object.values(geos))g.dispose();terrainVis?.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();bankPaint?.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();}};
 }

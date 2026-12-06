@@ -20,7 +20,7 @@ import { buildAbRoadOffice } from './ab_road_office.mjs?v=67';
 import { createFrontierTerrain } from './terrain.mjs?v=96';
 import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
 import { planForestLayout, createForestColliderIndex } from './forest_layout.mjs?v=102';
-import { planStealthGrass, createStealthGrassIndex } from './stealth_grass.mjs?v=105';
+import { planStealthGrass, createStealthGrassIndex } from './stealth_grass.mjs?v=107';
 import { planWaterfalls } from './waterfall.mjs?v=106';
 
 const FRONTIER_HALF = 600;
