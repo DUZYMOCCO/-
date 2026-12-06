@@ -12,12 +12,21 @@ import { mapBuilder } from '../../zombie-tps/js/map.js';
 import { FRONTIER, buildFrontierMap } from '../js/frontier_map.mjs';
 import {
   SAFEHOUSE_CFG,
+  SAFEHOUSE_ATLAS,
+  SAFEHOUSE_FURNITURE_TILES,
+  SAFEHOUSE_TEX,
+  SAFEHOUSE_VISTA_URL,
   planSafehouseClassroom,
   isInsideSafehouse,
   safehouseDoorApproach,
   createSafehouseBlendState,
   stepSafehouseBlend,
   evaluateSafehouseSunsetPalette,
+  computeSafehouseFloorBake,
+  createSafehouseFloorTexture,
+  createSafehouseWallAtlas,
+  createSafehouseFurnitureAtlas,
+  loadSafehouseWindowVista,
   createSafehouseClassroom,
 } from '../js/safehouse_sunset.mjs';
 
@@ -36,6 +45,53 @@ const hueish = (hex) => { // 0..360 の色相
 };
 
 const flatTerrain = (y = 0.25) => ({ heightAt: () => y });
+
+/**
+ * Node には canvas が無いので、テスト用の「記録するだけの 2D コンテキスト」を差し込む。
+ * これで手描きテクスチャの生成コードを実際に走らせ、描かれた色と塗り面積を検証できる
+ * （ブラウザ実機では本物の canvas が同じコードを通る）。
+ */
+function makeRecordingCanvas() {
+  const ops = [];
+  const state = { ops, fills: 0 };
+  const grad = (kind, ...args) => ({
+    kind, args,
+    addColorStop(pos, color) { ops.push({ call: 'colorStop', kind, pos, color }); },
+  });
+  const ctx = {
+    canvas: null,
+    globalCompositeOperation: 'source-over',
+    globalAlpha: 1,
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    fillRect(x, y, w, h) {
+      state.fills++;
+      ops.push({ call: 'fillRect', fill: typeof ctx.fillStyle === 'string' ? ctx.fillStyle : null, x, y, w, h, op: ctx.globalCompositeOperation });
+    },
+    strokeRect() {},
+    beginPath() {}, closePath() {}, fill() {}, stroke() {},
+    moveTo() {}, lineTo() {}, arc() {}, ellipse() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    clip() {},
+    createLinearGradient(...a) { const g = grad('linear', ...a); ops.push({ call: 'makeGradient', g }); return g; },
+    createRadialGradient(...a) { const g = grad('radial', ...a); ops.push({ call: 'makeGradient', g }); return g; },
+    fillText() {}, measureText: () => ({ width: 10 }),
+  };
+  const createCanvas = (w, h) => {
+    const canvas = { width: w, height: h };
+    canvas.getContext = () => { ctx.canvas = canvas; return ctx; };
+    state.canvas = canvas;
+    return canvas;
+  };
+  return { createCanvas, state, ctx };
+}
+
+const colorNumbers = (value) => {
+  if (typeof value !== 'string') return null;
+  const nums = value.match(/-?\d+(\.\d+)?/g);
+  return nums ? nums.map(Number) : null;
+};
 
 let cachedMap = null;
 const map = () => (cachedMap ??= buildFrontierMap(mapBuilder));
@@ -145,6 +201,20 @@ test('classroom plan grounds on the terrain and opens the door', () => {
   assert.ok(plan.chalkboard.width > 4);
   assert.ok(plan.props.some((p) => p.kind === 'crate'));
   assert.ok(plan.lanterns.length >= 2);
+  // ランタンは壁に浮かない。物資箱の蓋か机天板の上に、足がぴったり接地している。
+  for (const l of plan.lanterns) {
+    assert.ok(l.footing === 'crate' || l.footing === 'desk', `lantern stands on ${l.footing}`);
+    assert.ok(Math.abs(l.y - (l.supportY + 0.02)) < 1e-9, 'lantern base sits on its support');
+    assert.ok(l.y < plan.y + 1.4, `lantern is at furniture height (${l.y}), not floating near the ceiling`);
+    assert.ok(l.x > plan.inner.x0 && l.x < plan.inner.x1 && l.z > plan.inner.z0 && l.z < plan.inner.z1, 'lantern is inside the room');
+    if (l.footing === 'crate') {
+      const crate = plan.crates.find((c) => Math.abs(c.x - l.x) < 1e-9 && Math.abs(c.z - l.z) < 1e-9);
+      assert.ok(crate, 'lantern is centred on a crate');
+      assert.ok(Math.abs(l.supportY - (plan.y + crate.h)) < 1e-9, 'lantern rests on the crate lid');
+    } else {
+      assert.ok(Math.abs(l.supportY - (plan.y + 0.70)) < 1e-9, 'lantern rests on a desk top');
+    }
+  }
   // 机は室内に収まる。
   for (const d of plan.desks) {
     assert.ok(d.x - d.w / 2 > plan.inner.x0 && d.x + d.w / 2 < plan.inner.x1, 'desk inside east-west walls');
@@ -282,12 +352,20 @@ test('createSafehouseClassroom stays inside the draw-call budget', () => {
     assert.ok(room.uniforms.uTime, 'time uniform is exposed');
     assert.equal(room.uniforms.uSafehouseBlend.value, 0, 'starts outdoors');
 
-    // シェルは 1 メッシュで、窓枠・黒板・床板まで含む。
+    // シェル（壁・黒板・窓枠）と床板は別メッシュ。どちらもアトラス＋リムを貼る。
+    const floor = room.meshes.find((m) => m.name === 'safehouse_floor');
     const shell = room.meshes.find((m) => m.name === 'safehouse_shell');
+    assert.ok(floor, 'floor mesh');
     assert.ok(shell, 'shell mesh');
+    assert.equal(floor.geometry.attributes.position.count, 4, 'the floor is a single quad (light is baked into the texture)');
     assert.ok(shell.geometry.attributes.position.count > 300, 'shell bakes the whole classroom');
     assert.ok(shell.geometry.attributes.color, 'shell uses vertex colours');
     assert.equal(shell.material.side, T.DoubleSide);
+    for (const mesh of [floor, shell]) {
+      assert.ok(mesh.geometry.attributes.uv, `${mesh.name} carries uv for the atlas`);
+      assert.equal(mesh.geometry.attributes.uv.count, mesh.geometry.attributes.position.count);
+      assert.equal(mesh.geometry.attributes.aTile.itemSize, 4, 'per-face atlas tile rectangle');
+    }
 
     // 黄金のフレネル・リムは onBeforeCompile の注入で入り、実 three の標準シェーダーに載る。
     const shader = {
@@ -298,17 +376,29 @@ test('createSafehouseClassroom stays inside the draw-call budget', () => {
     shell.material.onBeforeCompile(shader, null);
     assert.ok(shader.uniforms.uSafehouseBlend, 'blend uniform is bound into the shader');
     assert.ok(shader.uniforms.uSheenDir, 'sheen direction is bound into the shader');
+    assert.ok(shader.uniforms.uRimStrength, 'rim strength is bound into the shader');
     assert.ok(shader.fragmentShader.includes('uRimColor * snFres'), 'fresnel rim is injected');
     assert.ok(shader.fragmentShader.includes('uniform float uSafehouseBlend;'), 'blend uniform declared');
+    assert.ok(shader.fragmentShader.includes('uniform float uRimStrength;'), 'rim strength declared');
     assert.ok(shader.vertexShader.includes('vSnNormal = normalize'), 'world normal is exported');
+    assert.ok(shader.vertexShader.includes('vMapUv = uv * aTile.zw + aTile.xy'), 'the atlas tile overrides the map uv');
+    assert.ok(shader.vertexShader.includes('attribute vec4 aTile;'), 'the instance tile attribute is declared');
     assert.equal((shader.vertexShader.match(/#include <worldpos_vertex>/g) || []).length, 1,
-      'the world-position chunk is replaced exactly once');
+      'the world-position chunk is replaced exactly once (the replacement re-includes it)');
+    assert.equal((shader.vertexShader.match(/#include <uv_vertex>/g) || []).length, 1,
+      'the uv chunk is replaced exactly once (the replacement re-includes it)');
+    assert.equal((shader.vertexShader.match(/vMapUv = uv \* aTile\.zw \+ aTile\.xy/g) || []).length, 1,
+      'the atlas override lands exactly once');
     assert.match(String(shell.material.customProgramCacheKey()), /zr-safehouse-rim/);
     // 家具は 1 本の InstancedMesh にまとまっている。
     const furniture = room.meshes.find((m) => m.isInstancedMesh);
     assert.ok(furniture, 'furniture is instanced');
     assert.ok(furniture.count >= 100, `desks, chairs, lockers, crates (${furniture.count} instances)`);
     assert.equal(room.meshes.filter((m) => m.isInstancedMesh).length, 1, 'a single instanced batch');
+    assert.equal(furniture.geometry.attributes.aTile.itemSize, 4, 'furniture tiles are instanced');
+    assert.equal(furniture.geometry.attributes.aTile.count, furniture.count, 'one tile rectangle per instance');
+    // 影マップは既定で切る（iOS Safari WebGL の再コンパイルフリーズ根絶）。
+    assert.equal(furniture.castShadow, false, 'furniture never asks for a shadow map');
     // 埃は 1 つの Points で 220 粒。
     const dust = room.meshes.find((m) => m.isPoints && m.material.isShaderMaterial);
     assert.ok(dust, 'dust points exist');
@@ -321,7 +411,23 @@ test('createSafehouseClassroom stays inside the draw-call budget', () => {
     const sun = room.lights.sun;
     assert.ok(sun.isDirectionalLight);
     assert.equal(sun.intensity, 0, 'sunlight is off while outdoors');
-    assert.equal(sun.castShadow, false, 'no shadow cost outdoors');
+    assert.equal(room.lights.sun.castShadow, false, 'no shadow map outdoors');
+
+    // opts.shadows === true を明示したときだけ、室内で影マップが点く（既定は切ってある）。
+    const shadowedScene = new T.Scene();
+    const shadowed = createSafehouseClassroom(T, shadowedScene, plan, { shadows: true, hour: 17 });
+    try {
+      const inside = { x: plan.bounds.cx, z: plan.bounds.cz };
+      const outside = { x: plan.bounds.cx, z: plan.bounds.z0 - 8 };
+      for (let i = 0; i < 60; i++) shadowed.update(1 / 60, { hour: 17 }, inside, null);
+      assert.equal(shadowed.lights.sun.castShadow, true, 'explicit opts.shadows turns maps on indoors');
+      assert.equal(shadowed.getState().shadowEnabled, true);
+      for (let i = 0; i < 30; i++) shadowed.update(1 / 60, { hour: 17 }, outside, null);
+      assert.equal(shadowed.lights.sun.castShadow, false, 'and back off outdoors');
+    } finally {
+      shadowed.dispose();
+    }
+    assert.equal(shadowedScene.children.length, 0);
     const el = Math.asin(plan.sun.direction.y) * 180 / Math.PI;
     assert.ok(Math.abs(el - 14) < 1.5, `low sun elevation (${el.toFixed(1)}°)`);
     assert.ok(plan.sun.direction.x < -0.9, 'sun comes from the west (window side)');
@@ -371,6 +477,10 @@ test('the window vista stacks sky, backlit branches and glare in the right order
     assert.ok(furniture.min.x > plan.bounds.x0 && furniture.max.x < plan.bounds.x1, 'furniture stays inside');
     assert.ok(furniture.min.z > plan.bounds.z0 && furniture.max.z < plan.bounds.z1, 'furniture stays inside');
     assert.ok(Math.abs(furniture.min.y - plan.y) < 0.06, 'furniture stands on the floor');
+    // カーテンは室内演出グループに居るので、屋外（＝プレイヤーが外）では丸ごと隠れる。
+    const curtains = room.meshes.find((m) => m.name === 'safehouse_curtains');
+    assert.ok(curtains, 'curtains exist');
+    assert.ok(room.root.getObjectByName('safehouse_sunset_effects').children.includes(curtains), 'curtains fade out with the room');
   } finally {
     room.dispose();
   }
@@ -395,7 +505,7 @@ test('update tracks the player, dims the sun outdoors and lifts it indoors', () 
     assert.equal(st.inside, true);
     assert.ok(st.weight > 0.99, `blend reaches 1 (${st.weight})`);
     assert.ok(room.lights.sun.intensity > 0.5, 'the low sun lights up');
-    assert.equal(room.lights.sun.castShadow, true, 'shadows switch on indoors only');
+    assert.equal(room.lights.sun.castShadow, false, 'no shadow map by default (iOS recompile freeze)');
     assert.equal(effects.visible, true, 'effects are shown indoors');
     assert.equal(room.uniforms.uSafehouseBlend.value, st.weight);
     assert.ok(room.uniforms.uTime.value > 0.7, 'time accumulates');
@@ -437,6 +547,9 @@ test('every indoor light is exactly zero outdoors so the world is untouched', ()
     for (let i = 0; i < 60; i++) room.update(1 / 60, { hour: 17 }, inside, null);
     assert.ok(room.lights.ambient.intensity > 0.3, 'hemisphere light returns indoors');
     assert.ok(room.lights.lamp.intensity > 0, 'lantern fill returns indoors');
+    // 補色対比: 黄金のリムは強め（uRimStrength）、群青の環境光は室内でだけ点く。
+    assert.ok(room.uniforms.uRimStrength.value >= 1, `strong golden rim outdoors is off (${room.uniforms.uRimStrength.value})`);
+    assert.ok(room.lights.sun.color.getHex() > 0x804000, 'the interior sun stays warm gold');
 
     // 太陽の位置は仰角 14°・方位 258° の方向と一致する（光の向きと陰影が食い違わない）。
     const s = room.lights.sun;
@@ -534,4 +647,263 @@ test('planSafehouseClassroom is safe without terrain and with junk coordinates',
   assert.equal(junk.z, SAFEHOUSE_CFG.z);
   assert.equal(junk.y, 2);
   assert.ok(isInsideSafehouse(junk.x, junk.z, junk));
+});
+
+// ── 5. 手描きガッシュ・テクスチャと焼き込みライトマップ ──────────────
+
+test('the floor bake puts golden window patches on the floor and deep ultramarine shadow', () => {
+  const plan = planSafehouseClassroom({ terrain: flatTerrain(0) });
+  const bake = computeSafehouseFloorBake(plan);
+
+  assert.ok(Math.abs(bake.width - SAFEHOUSE_CFG.width) < 1e-9);
+  assert.ok(Math.abs(bake.depth - SAFEHOUSE_CFG.depth) < 1e-9);
+
+  // 4 連窓それぞれに、窓際から東へ伸びる黄金の光パッチがある。
+  assert.equal(bake.patches.length, 4, 'one light patch per window bay');
+  for (const [i, patch] of bake.patches.entries()) {
+    assert.ok(patch.u0 >= 0 && patch.u0 < patch.u1 && patch.u1 < 0.6, `patch ${i} starts at the window wall`);
+    assert.ok(patch.v0 >= 0 && patch.v0 < patch.v1, `patch ${i} has a height on the floor`);
+    assert.ok(patch.farV0 <= patch.v0 && patch.farV1 >= patch.v1, `patch ${i} fans out with distance`);
+    assert.ok(patch.strength > 0.8, `patch ${i} is bright (${patch.strength})`);
+    // パッチは窓の z 区間と一致する（窓の真下の床に落ちる）。
+    const win = plan.windows[i];
+    const v0 = (win.z0 - plan.bounds.z0) / plan.bounds.depth;
+    assert.ok(Math.abs(patch.v0 - v0) < 1e-6);
+  }
+
+  // 方立・横桟の影が光の帯を横切る（ゼロではないこと）。
+  assert.equal(bake.mullions.length, 4, 'a mullion shadow per bay');
+  assert.ok(bake.crossBars.length >= 1, 'the transom shadow crosses the band');
+  for (const m of bake.mullions) assert.ok(m.half > 0 && m.u1 - m.u0 > 0.2);
+
+  // 深い群青の影が、東壁・南北の隅・方立の足元に落ちる。
+  assert.ok(bake.shadows.length >= 7, `wall and corner shadows (${bake.shadows.length})`);
+  const east = bake.shadows.find((s) => s.u0 > 0.7 && s.u1 > 0.99);
+  assert.ok(east, 'the blackboard (east) wall casts a deep shadow');
+  assert.ok(bake.shadows.some((s) => s.v1 - s.v0 > 0.99), 'a long north-south corner gradient');
+  assert.ok(bake.shadows.every((s) => s.strength > 0 && s.strength <= 1), 'shadow strengths are sane');
+
+  // 机 12 台ぶんの接地影。
+  assert.equal(bake.deskShadows.length, plan.desks.length);
+  for (const ds of bake.deskShadows) {
+    assert.ok(ds.u > 0 && ds.u < 1 && ds.v > 0 && ds.v < 1, 'desk shadow stays on the floor');
+    assert.ok(ds.ru > 0 && ds.rv > 0 && ds.strength > 0);
+  }
+});
+
+test('the painterly textures render on a canvas and need document to exist', () => {
+  const plan = planSafehouseClassroom({ terrain: flatTerrain(0) });
+
+  // ブラウザが無い Node では安全に null（呼び側は頂点カラーへ倒れる）。
+  assert.equal(createSafehouseFloorTexture(T, plan), null);
+  assert.equal(createSafehouseWallAtlas(T), null);
+  assert.equal(createSafehouseFurnitureAtlas(T), null);
+  assert.equal(createSafehouseFloorTexture(null, plan), null, 'no THREE means no texture');
+  assert.equal(createSafehouseFloorTexture(T, plan, { createCanvas: () => null }), null, 'a broken canvas yields null');
+
+  // 床: 焼き込みライトを実際に塗る（加算の光・乗算の影・机の接地影）。
+  const floorRec = makeRecordingCanvas();
+  const floorTex = createSafehouseFloorTexture(T, plan, { createCanvas: floorRec.createCanvas });
+  assert.ok(floorTex && floorTex.isTexture, 'floor texture is a real CanvasTexture');
+  assert.equal(floorRec.state.canvas.width, SAFEHOUSE_TEX.floor.w);
+  assert.equal(floorRec.state.canvas.height, SAFEHOUSE_TEX.floor.h);
+  assert.ok(floorRec.state.fills > 400, `the floor is painted densely (${floorRec.state.fills} fills)`);
+
+  const ops = floorRec.state.ops;
+  assert.ok(ops.some((o) => o.op === 'lighter'), 'the golden window light is added on top');
+  assert.ok(ops.some((o) => o.op === 'multiply'), 'the ultramarine shadow is multiplied in');
+  const goldenFills = ops.filter((o) => o.op === 'lighter' && colorNumbers(o.fill) && colorNumbers(o.fill)[0] > 200 && colorNumbers(o.fill)[1] > 150);
+  assert.ok(goldenFills.length >= 40, `golden light slices (${goldenFills.length})`);
+  // 光は窓際（西 = 小さい u）から始まり、十分な長さで床へ伸びる。
+  assert.ok(Math.min(...goldenFills.map((o) => o.x)) < 0.1 * SAFEHOUSE_TEX.floor.w, 'light starts at the window wall');
+  assert.ok(Math.max(...goldenFills.map((o) => o.x + o.w)) > 0.3 * SAFEHOUSE_TEX.floor.w, 'light reaches into the room');
+  const ultramarine = ops.filter((o) => o.call === 'colorStop' && colorNumbers(o.color)
+    && colorNumbers(o.color).length >= 3 && colorNumbers(o.color)[2] > colorNumbers(o.color)[0] + 15);
+  assert.ok(ultramarine.length > 0, 'deep blue-violet shadows are multiplied in');
+  assert.ok(ultramarine.every((o) => typeof o.pos === 'number' && o.pos >= 0 && o.pos <= 1), 'gradient stops are in range');
+  // 窓光の裾が開く（帯の遠方ほど、より高く＝幅広く塗られている）。
+  const heights = goldenFills.map((o) => o.h);
+  assert.ok(Math.max(...heights) > Math.min(...heights) * 1.5, 'the light patch fans out toward the blackboard');
+
+  // 壁: 漆喰・黒板・木枠・掲示物が 4 象限に描かれる。
+  const wallRec = makeRecordingCanvas();
+  const wallTex = createSafehouseWallAtlas(T, { createCanvas: wallRec.createCanvas });
+  assert.ok(wallTex && wallTex.isTexture, 'wall atlas is a real CanvasTexture');
+  assert.equal(wallRec.state.canvas.width, SAFEHOUSE_TEX.wall.w);
+  const wallRect = (slot) => wallRec.state.ops.find((o) => o.call === 'fillRect' && Math.abs(o.x - slot.u * SAFEHOUSE_TEX.wall.w) < 1.5 && Math.abs(o.y - (1 - slot.v - slot.sv) * SAFEHOUSE_TEX.wall.h) < 1.5);
+  assert.ok(wallRect(SAFEHOUSE_ATLAS.wall), 'the plaster wall slot is painted');
+  assert.ok(wallRect(SAFEHOUSE_ATLAS.board), 'the chalkboard slot is painted');
+  assert.ok(wallRect(SAFEHOUSE_ATLAS.wood), 'the wood frame slot is painted');
+  assert.ok(wallRect(SAFEHOUSE_ATLAS.notice), 'the notice board slot is painted');
+  // 黒板は深い黒板緑で塗られている（明らかに壁の漆喰より暗い）。
+  const boardPaint = wallRec.state.ops.find((o) => o.call === 'fillRect' && colorNumbers(o.fill) && Math.abs(o.x - SAFEHOUSE_ATLAS.board.u * SAFEHOUSE_TEX.wall.w) < 1.5 && Math.abs(o.y - (1 - SAFEHOUSE_ATLAS.board.v - SAFEHOUSE_ATLAS.board.sv) * SAFEHOUSE_TEX.wall.h) < 1.5);
+  const bc = colorNumbers(boardPaint.fill);
+  assert.ok(bc[1] > bc[0] && bc[1] > bc[2], `the board is green (${boardPaint.fill})`);
+  assert.ok(bc[1] < 90, 'the board is a deep, dark green');
+  assert.ok(wallRec.state.ops.filter((o) => o.call === 'makeGradient').length > 0, 'plaster grain uses gradients');
+
+  // 家具: 机の木目・座面・スチール・物資箱の 4 タイル。
+  const furnRec = makeRecordingCanvas();
+  const furnTex = createSafehouseFurnitureAtlas(T, { createCanvas: furnRec.createCanvas });
+  assert.ok(furnTex && furnTex.isTexture, 'furniture atlas is a real CanvasTexture');
+  assert.equal(furnRec.state.canvas.width, SAFEHOUSE_TEX.furniture.w);
+  const tiles = Object.values(SAFEHOUSE_FURNITURE_TILES);
+  for (const index of tiles) {
+    const ox = (index % 2) * SAFEHOUSE_TEX.furniture.w / 2, oy = Math.floor(index / 2) * SAFEHOUSE_TEX.furniture.h / 2;
+    assert.ok(furnRec.state.ops.some((o) => o.call === 'fillRect' && Math.abs(o.x - ox) < 1.5 && Math.abs(o.y - oy) < 1.5),
+      `furniture tile ${index} is painted`);
+  }
+  // スチールのタイルは青灰（青が赤より強い塗りが、その象限に必ずある）。
+  const steelIndex = SAFEHOUSE_FURNITURE_TILES.steel;
+  const sx0 = (steelIndex % 2) * SAFEHOUSE_TEX.furniture.w / 2;
+  const sy0 = Math.floor(steelIndex / 2) * SAFEHOUSE_TEX.furniture.h / 2;
+  const steelFills = furnRec.state.ops.filter((o) => o.call === 'fillRect'
+    && o.x >= sx0 - 1 && o.x < sx0 + SAFEHOUSE_TEX.furniture.w / 2 && o.y >= sy0 - 1 && o.y < sy0 + SAFEHOUSE_TEX.furniture.h / 2
+    && colorNumbers(o.fill) && colorNumbers(o.fill).length >= 3);
+  assert.ok(steelFills.length > 0, 'the steel tile is painted with solid colours');
+  const blueGrey = steelFills.filter((o) => { const c = colorNumbers(o.fill); return c[2] >= c[0] && c[1] >= c[0]; });
+  assert.ok(blueGrey.length > 0, 'the locker steel leans blue-grey');
+
+  // three の CanvasTexture は dispose できる（実テクスチャの解放を確認）。
+  let disposed = 0;
+  for (const tex of [floorTex, wallTex, furnTex]) {
+    tex.addEventListener('dispose', () => disposed++);
+    tex.dispose();
+  }
+  assert.equal(disposed, 3, 'all three textures release on dispose');
+});
+
+test('the window vista loads an image texture and falls back to the painted sky', () => {
+  const uniforms = { uVista: { value: null }, uVistaMix: { value: 0 } };
+  assert.equal(SAFEHOUSE_VISTA_URL.endsWith('safehouse_window_vista.webp'), true);
+
+  // TextureLoader が無い / document が無い Node では「読み込まない」を返すだけ。
+  const skipped = loadSafehouseWindowVista(null, uniforms);
+  assert.equal(skipped.status, 'skipped');
+  assert.equal(uniforms.uVistaMix.value, 0, 'the painted sky stays');
+
+  // 実ブラウザ相当: loader が画像を返したら uniform に差し替え、ミックスを上げる。
+  const FakeT = {
+    TextureLoader: class {
+      setCrossOrigin() { return this; }
+      load(url, onLoad) { onLoad({ isTexture: true, dispose() {} }); }
+    },
+    SRGBColorSpace: 'srgb',
+  };
+  const live = { uVista: { value: null }, uVistaMix: { value: 0 } };
+  const loader = {
+    setCrossOrigin() { return this; },
+    load(url, onLoad) { onLoad({ isTexture: true, dispose() {} }); },
+  };
+  FakeT.TextureLoader = function TextureLoader() { return loader; };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {} });
+  try {
+    const result = loadSafehouseWindowVista(FakeT, live);
+    assert.equal(result.status, 'ready', 'the vista texture loaded');
+    assert.ok(live.uVista.value && live.uVista.value.isTexture);
+    assert.equal(live.uVistaMix.value, 1, 'the painted sky crossfades to the real photo');
+
+    // 読み込み失敗は fallback で、絵はそのまま（ミックスは 0 のまま）。
+    const failing = {
+      setCrossOrigin() { return this; },
+      load(url, onLoad, onProgress, onError) { onError(new Error('404')); },
+    };
+    const brokenT = { TextureLoader: function TextureLoader() { return failing; }, SRGBColorSpace: 'srgb' };
+    const brokenU = { uVista: { value: null }, uVistaMix: { value: 0 } };
+    const miss = loadSafehouseWindowVista(brokenT, brokenU);
+    assert.equal(miss.status, 'fallback');
+    assert.equal(brokenU.uVistaMix.value, 0);
+    assert.equal(brokenU.uVista.value, null);
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test('the room paints its textures, bakes the floor light and releases everything on dispose', () => {
+  const rec = makeRecordingCanvas();
+  const scene = new T.Scene();
+  const plan = planSafehouseClassroom({ terrain: flatTerrain(0) });
+  const room = createSafehouseClassroom(T, scene, plan, { hour: 17, createCanvas: rec.createCanvas, pixelRatio: 2 });
+  const disposed = new Set();
+  try {
+    // 3 枚の手描きテクスチャが meshes に貼られ、公開されている。
+    assert.equal(room.textures.length, 3, 'floor, wall atlas and furniture atlas');
+    assert.equal(room.getState().textureCount, 3);
+    const floor = room.meshes.find((m) => m.name === 'safehouse_floor');
+    const shell = room.meshes.find((m) => m.name === 'safehouse_shell');
+    const furniture = room.meshes.find((m) => m.isInstancedMesh);
+    assert.ok(floor.material.map && floor.material.map.isTexture, 'the floor carries the baked light map');
+    assert.ok(shell.material.map && shell.material.map.isTexture, 'the walls carry the plaster/board atlas');
+    assert.ok(furniture.material.map && furniture.material.map.isTexture, 'the furniture carries the wood/steel atlas');
+
+    // テクスチャはすべて dispose で解放される（mesh.material.map 経由と明示の双方で消える）。
+    for (const tex of room.textures) tex.addEventListener('dispose', () => disposed.add(tex));
+    room.dispose();
+    assert.equal(disposed.size, 3, 'all hand-painted textures are released');
+    assert.equal(room.getState().textureCount, 0);
+    assert.equal(scene.children.length, 0);
+  } finally {
+    room.dispose();
+  }
+
+  // 窓外アセットは Node では読まれず、黄金グラデ＋逆光葉のまま（板が白飛びしない）。
+  assert.equal(room.uniforms.uVista.value, null);
+  assert.equal(room.uniforms.uVistaMix.value, 0);
+});
+
+test('the curtains drape and let the sunset glow through', () => {
+  const scene = new T.Scene();
+  const room = createSafehouseClassroom(T, scene, planSafehouseClassroom({ terrain: flatTerrain(0) }), { hour: 17 });
+  try {
+    const curtains = room.meshes.find((m) => m.name === 'safehouse_curtains');
+    assert.ok(curtains && curtains.material.isShaderMaterial);
+    const u = curtains.material.uniforms;
+    assert.ok(u.uRose, 'the rose-violet cloth tone is exposed');
+    assert.ok(u.uWarm, 'the backlit gold is exposed');
+    assert.equal(u.uDrape.value, 1, 'vertical folds are enabled');
+    const frag = curtains.material.fragmentShader;
+    assert.ok(frag.includes('drape'), 'the shader builds fold stripes');
+    assert.ok(frag.includes('backlit'), 'the sunset glows through the cloth');
+    assert.ok(/sin\(\s*folds/.test(frag), 'the folds are a sine of the u coordinate');
+    // 紫〜薔薇の布色は青＞赤寄り、裏透けの黄金は赤＞青（補色対比）。
+    const rose = u.uRose.value, warm = u.uWarm.value;
+    assert.ok(rose.b > rose.g, 'the shaded cloth is violet');
+    assert.ok(warm.r > warm.b, 'the backlit cloth is golden');
+    // 半透明・加算ではない（布は正しい alpha 合成）。
+    assert.equal(curtains.material.transparent, true);
+    assert.equal(curtains.material.depthWrite, false);
+  } finally {
+    room.dispose();
+  }
+});
+
+test('the lanterns are grounded on furniture with a warm flame core', () => {
+  const scene = new T.Scene();
+  const plan = planSafehouseClassroom({ terrain: flatTerrain(0) });
+  const room = createSafehouseClassroom(T, scene, plan, { hour: 19 });
+  try {
+    const furniture = room.meshes.find((m) => m.isInstancedMesh);
+    // インスタンスのうち、物資箱の蓋・机天板の高さに座るランタン筐体（scale.y ≈ 0.38）を数える。
+    const dummy = new T.Object3D();
+    let grounded = 0;
+    for (let i = 0; i < furniture.count; i++) {
+      furniture.getMatrixAt(i, dummy.matrix);
+      dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+      if (Math.abs(dummy.scale.y - 0.38) < 1e-6) {
+        assert.ok(dummy.position.y < plan.y + 1.4, 'lantern body is at furniture height');
+        assert.ok(dummy.position.y > plan.y + 0.6, 'and above the floor');
+        grounded++;
+      }
+    }
+    assert.equal(grounded, plan.lanterns.length, 'every lantern is built as a grounded body');
+    // ランタン光の点は筐体のすぐ上（炎の位置）。
+    const glow = room.meshes.find((m) => m.name === 'safehouse_lantern_glow');
+    const pos = glow.geometry.attributes.position;
+    plan.lanterns.forEach((l, i) => {
+      assert.ok(Math.abs(pos.getX(i) - l.x) < 1e-6);
+      assert.ok(Math.abs(pos.getY(i) - (l.y + 0.26)) < 1e-6, 'the glow sits just above the base');
+    });
+  } finally {
+    room.dispose();
+  }
 });
