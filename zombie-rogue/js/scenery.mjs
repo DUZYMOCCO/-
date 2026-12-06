@@ -15,10 +15,10 @@ import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 import {createTerrainVisuals} from './terrain_mesh.mjs?v=108';
 import {createForestVisuals} from './forest_visuals.mjs?v=102';
 import {planBiomeProps,createBiomePropsVisuals} from './biome_props.mjs?v=102';
-import {createGrassCarpet} from './grass_carpet.mjs?v=108';
-import {createStealthGrassVisuals} from './stealth_grass.mjs?v=108';
+import {createGrassCarpet} from './grass_carpet.mjs?v=110';
+import {createStealthGrassVisuals} from './stealth_grass.mjs?v=110';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
-import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=108';
+import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=110';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }

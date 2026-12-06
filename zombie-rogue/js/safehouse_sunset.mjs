@@ -901,8 +901,14 @@ export function loadSafehouseWindowVista(T, uniforms, opts = {}) {
     const loader = new T.TextureLoader();
     if (typeof loader.setCrossOrigin === 'function') loader.setCrossOrigin?.('anonymous');
     result.status = 'loading';
+    let loadUrl = result.url;
+    try {
+      if (typeof loadUrl === 'string' && !/^(https?:|data:|blob:|\/)/i.test(loadUrl)) {
+        loadUrl = new URL(loadUrl, import.meta.url).href;
+      }
+    } catch { /* keep raw url */ }
     loader.load(
-      result.url,
+      loadUrl,
       (tex) => {
         if (!tex) { result.status = 'fallback'; return; }
         if (result.cancelled) { tex.dispose?.(); return; }
@@ -911,6 +917,7 @@ export function loadSafehouseWindowVista(T, uniforms, opts = {}) {
         result.status = 'ready';
         if (uniforms?.uVista?.value !== undefined) uniforms.uVista.value = tex;
         if (uniforms?.uVistaMix?.value !== undefined) uniforms.uVistaMix.value = 1;
+        if (typeof opts.onLoad === 'function') opts.onLoad(tex);
       },
       undefined,
       () => { result.status = 'fallback'; },
@@ -1672,9 +1679,11 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
   const lanternGlow = add(buildLanternGlow(context, resolved), true);
   void sky; void branches; void curtains; void floor; void shell;
 
-  // 実絵アセット（親側の高輝度夕陽）を非同期に読み込む。無ければ何も起きない。
+  // 実絵アセット（親側の高輝度夕陽）を非同期に読み込む。読み込み完了時は
+  // 既に手描き樹枝が描き込まれているためプロシージャル葉ブロブを隠す。
   const vista = loadSafehouseWindowVista(T, uniforms, {
     url: opts.vistaUrl ?? SAFEHOUSE_VISTA_URL,
+    onLoad: () => { if (branches) branches.visible = false; },
   });
   if (vista.texture) textures.push(vista.texture);
 

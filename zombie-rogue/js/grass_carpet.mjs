@@ -608,9 +608,9 @@ export function makeGrassTuftGeometry(T, opts = {}) {
     const a = (c * Math.PI) / cards + 0.18 * Math.sin(c * 2.7 + 1.3);
     const dx = Math.cos(a), dz = Math.sin(a);
     const px = -dz, pz = dx;
-    // カードごとの湾曲（根元は土に沿い、上へ行くほどしなる）。
-    const bend = (0.16 + 0.05 * Math.sin(c * 4.1)) * (c % 2 === 0 ? 1 : -1);
-    const twist = 0.22 * Math.sin(c * 3.3);
+    // カードごとの湾曲（手描き水彩スプライトのシルエットを保ちつつ柔らかくしなる）。
+    const bend = (0.08 + 0.03 * Math.sin(c * 4.1)) * (c % 2 === 0 ? 1 : -1);
+    const twist = 0.12 * Math.sin(c * 3.3);
     const [nx, ny, nz] = normalOf(dx, dz);
     const flipU = c % 2 === 1;
     const base = pos.length / 3;
@@ -622,13 +622,12 @@ export function makeGrassTuftGeometry(T, opts = {}) {
     const ROOT_GROUNDING = 0.62;
     for (let r = 0; r < rows; r++) {
       const t = r / (rows - 1);
-      // 幅は根元で最も広く、穂先へ向けて細く（油彩カードの葉束シルエット）。
-      const w = halfW * (1.0 - 0.62 * t) * (0.92 + 0.16 * Math.sin(c * 1.9 + r));
+      // 1:1 水彩草束カードの穂・野花を潰さないよう上端幅を保つ。
+      const w = halfW * (1.0 - 0.14 * t) * (0.94 + 0.12 * Math.sin(c * 1.9 + r));
       const drift = bend * (t * t * 0.55 + t * 0.45);
       const cx = dx * drift + px * twist * t * t * w * 0.5;
       const cz = dz * drift + pz * twist * t * t * w * 0.5;
-      // わずかな扇状の開き（先端ほど左右へ広がる）で板っぽさを消す。
-      const flare = 1 + 0.16 * t;
+      const flare = 1 + 0.04 * t;
       pos.push(
         cx - px * w * flare, t, cz - pz * w * flare,
         cx + px * w * flare, t, cz + pz * w * flare,
@@ -957,8 +956,10 @@ export function createGrassCarpet(T, parent, opts = {}) {
   };
 
   const geometry = makeGrassTuftGeometry(T);
-  // 厚塗り油彩カード（512²）。ブラウザでは CanvasTexture、Node では null に倒れる。
+  // 水彩・ガッシュ草カード（512²）。ブラウザでは CanvasTexture を即時フォールバックにしつつ、
+  // 手描き WebP スプライト（assets/textures/wc_grass_card.webp）を非同期で差し替える。
   const cardTexture = createGrassCardTexture(T);
+  let loadedCardTexture = null;
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.9,
@@ -973,6 +974,34 @@ export function createGrassCarpet(T, parent, opts = {}) {
       depthWrite: true,
     } : {}),
   });
+  if (typeof window !== 'undefined' && typeof T.TextureLoader === 'function') {
+    try {
+      const url = new URL('../assets/textures/wc_grass_card.webp?v=110', import.meta.url).href;
+      new T.TextureLoader().load(url, (tex) => {
+        if (!alive) {
+          if (typeof tex.dispose === 'function') tex.dispose();
+          return;
+        }
+        if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
+        else if (typeof T.sRGBEncoding !== 'undefined') tex.encoding = T.sRGBEncoding;
+        tex.anisotropy = 4;
+        if (T.LinearMipmapLinearFilter !== undefined) tex.minFilter = T.LinearMipmapLinearFilter;
+        if (T.LinearFilter !== undefined) tex.magFilter = T.LinearFilter;
+        if (T.ClampToEdgeWrapping !== undefined) {
+          tex.wrapS = T.ClampToEdgeWrapping;
+          tex.wrapT = T.ClampToEdgeWrapping;
+        }
+        tex.generateMipmaps = true;
+        tex.needsUpdate = true;
+        loadedCardTexture = tex;
+        material.map = tex;
+        material.alphaTest = 0.42;
+        material.transparent = false;
+        material.depthWrite = true;
+        material.needsUpdate = true;
+      });
+    } catch { /* フォールバック CanvasTexture のまま維持 */ }
+  }
   applyHeightFog(material);
 
   // 草専用シェーダーフックを applyHeightFog の外側に巻く。
@@ -1231,6 +1260,7 @@ gl_Position = projectionMatrix * mvPosition;`);
     try { if (typeof geometry.dispose === 'function') geometry.dispose(); } catch { /* noop */ }
     try { if (typeof material.dispose === 'function') material.dispose(); } catch { /* noop */ }
     try { if (cardTexture && typeof cardTexture.dispose === 'function') cardTexture.dispose(); } catch { /* noop */ }
+    try { if (loadedCardTexture && typeof loadedCardTexture.dispose === 'function') loadedCardTexture.dispose(); } catch { /* noop */ }
   }
 
   // 初回構築（中心は opts.centerX/Z、既定で原点）。

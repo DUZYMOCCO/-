@@ -910,6 +910,36 @@ export function createStealthGrassVisuals(T, parent, plan) {
     const tipGeo = makeTipGeometry(T);
     const bladeMat = windMat({});
     const tipMat = windMat({});
+    if (typeof window !== 'undefined' && typeof T.TextureLoader === 'function') {
+      try {
+        const url = new URL('../assets/textures/wc_grass_card.webp?v=110', import.meta.url).href;
+        new T.TextureLoader().load(url, (tex) => {
+          if (!alive) {
+            if (typeof tex.dispose === 'function') tex.dispose();
+            return;
+          }
+          if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
+          else if (typeof T.sRGBEncoding !== 'undefined') tex.encoding = T.sRGBEncoding;
+          tex.anisotropy = 4;
+          if (T.LinearMipmapLinearFilter !== undefined) tex.minFilter = T.LinearMipmapLinearFilter;
+          if (T.LinearFilter !== undefined) tex.magFilter = T.LinearFilter;
+          if (T.ClampToEdgeWrapping !== undefined) {
+            tex.wrapS = T.ClampToEdgeWrapping;
+            tex.wrapT = T.ClampToEdgeWrapping;
+          }
+          tex.generateMipmaps = true;
+          tex.needsUpdate = true;
+          disposables.push(tex);
+          for (const m of [bladeMat, tipMat]) {
+            m.map = tex;
+            m.alphaTest = 0.42;
+            m.transparent = false;
+            m.depthWrite = true;
+            m.needsUpdate = true;
+          }
+        });
+      } catch { /* フォールバック CanvasTexture のまま維持 */ }
+    }
     const bladeMesh = new T.InstancedMesh(bladeGeo, bladeMat, totalClumps);
     bladeMesh.name = 'Stealth grass blades';
     bladeMesh.frustumCulled = false;
