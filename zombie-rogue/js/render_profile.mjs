@@ -361,13 +361,8 @@ export function installRenderProfile(THREE, game) {
       const clock = state.clock;
       const sh = state.safehouse;
       const shW = sh && Number.isFinite(sh.weight) ? clamp01(sh.weight) : 0;
-      if (renderer && renderer.shadowMap) {
-        const wantShadow = shW > 0.02;
-        if (renderer.shadowMap.enabled !== wantShadow) {
-          renderer.shadowMap.enabled = wantShadow;
-          renderer.shadowMap.needsUpdate = wantShadow;
-        }
-      }
+      // 重要: 実行中に renderer.shadowMap.enabled を切り替えると iOS Safari WebGL で
+      // 全シーンのシェーダーが一斉再コンパイルされフリーズするため、絶対に切り替えない。
       if (clock) {
         if (painterlyOn) {
           const wc = evaluateWatercolorPalette(clock.night ?? 0, clock.sunset ?? 0);

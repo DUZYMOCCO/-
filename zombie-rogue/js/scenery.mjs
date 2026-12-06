@@ -617,7 +617,9 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     waterfallVis = createWaterfallVisuals(T, root, map.waterfalls);
   }
   if (map?.safehousePlan) {
-    safehouseVis = createSafehouseClassroom(T, root, map.safehousePlan);
+    // 実行中の shadowMap / castShadow 切替は iOS WebGL で全シェーダー再コンパイルによる
+    // フリーズを起こすため、実機では shadows: false で安全に駆動する。
+    safehouseVis = createSafehouseClassroom(T, root, map.safehousePlan, { shadows: false });
   }
 
   const wetGeo=makePuddleGeo(T);
