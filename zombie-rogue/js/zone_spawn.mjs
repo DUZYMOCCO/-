@@ -68,6 +68,53 @@ export function createZoneSpawnState() {
   return { loaded: new Map(), elapsed: 0 };
 }
 
+// ── 夜間の徘徊数ブースト（Wave 3）─────────────────────────────
+// night は 0（昼）〜1（深夜）。0.35 以下（昼〜夕方序盤）は完全に中立値で、
+// 既存の抽選（乱数消費・結果）を1ビットも変えない。そこから深夜に向けて滑らかに補間する。
+export const NIGHT_THRESHOLD = 0.35;
+const NEUTRAL_NIGHT_MODIFIERS = Object.freeze({
+  extraMonsters: 0,
+  humanShareMul: 1,
+  activeCapMul: 1,
+  respawnCooldownMul: 1,
+});
+
+function clampNight(night) {
+  const n = Number(night);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(1, Math.max(0, n));
+}
+
+function smoothStep(t) {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * night(0..1) から夜間ブースト係数を返す純関数。
+ * 深夜（1.0）で「ゾーンごとにゾンビ／モンスターが +2 体」「人間の割合 0.55 倍」
+ * 「同時アクティブ上限 1.45 倍」「徘徊再配置クールダウン 0.70 倍」。
+ * ただし敵の視界・ステルス耐性は一切強化しない（夜でもマヌケな徘徊者のまま）。
+ */
+export function nightSpawnModifiers(night = 0) {
+  const n = clampNight(night);
+  if (n <= NIGHT_THRESHOLD) return { ...NEUTRAL_NIGHT_MODIFIERS };
+  const s = smoothStep((n - NIGHT_THRESHOLD) / (1 - NIGHT_THRESHOLD));
+  return {
+    extraMonsters: 2 * s,
+    humanShareMul: 1 - 0.45 * s,
+    activeCapMul: 1 + 0.45 * s,
+    respawnCooldownMul: 1 - 0.3 * s,
+  };
+}
+
+/** 夜間の同時アクティブ敵上限。baseCap が不正なら上限なし相当（0）へフォールバック。 */
+export function nightActiveEnemyCap(baseCap, night = 0) {
+  const base = Number.isFinite(baseCap) && baseCap > 0 ? baseCap : 0;
+  const mods = nightSpawnModifiers(night);
+  return Math.round(base * mods.activeCapMul);
+}
+
 function roll(rng) {
   const value = Number(rng());
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1 - Number.EPSILON) : 0.5;
@@ -103,15 +150,43 @@ function pickZonePoint(zx, zz, player, mapHalf, minPlayerDist, rng) {
   return null;
 }
 
+// 夜間ブーストで追加するゾンビ／モンスターの位置。既存の出現点とも minPlayerDist 以上離す。
+function pickExtraMonsterPoint(zx, zz, player, mapHalf, minPlayerDist, rng, taken) {
+  const center = zoneCenter(zx, zz);
+  const span = Math.max(0, ZONE_HALF - POINT_MARGIN);
+  const limit = Math.max(0, mapHalf - 4);
+  for (let i = 0; i < 24; i++) {
+    const x = clampToMap(center.x + (roll(rng) * 2 - 1) * span, limit);
+    const z = clampToMap(center.z + (roll(rng) * 2 - 1) * span, limit);
+    if (Math.hypot(x - player.x, z - player.z) < minPlayerDist) continue;
+    let clash = false;
+    for (const t of taken) {
+      if (Math.hypot(x - t.x, z - t.z) < minPlayerDist) { clash = true; break; }
+    }
+    if (!clash) return { x, z };
+  }
+  const corner = farthestCorner(center, span, limit, player);
+  if (corner && corner.d >= minPlayerDist) return { x: corner.x, z: corner.z };
+  return null;
+}
+
 /**
  * 読み込み圏内に入った未探索ゾーンだけを抽選し、出現予定リストを返す。
  * 既に読み込み済みのゾーンは、プレイヤーが十分遠ざかり冷却時間が過ぎるまで再抽選しない。
+ *
+ * options.night（既定 0、0=昼〜1=深夜）を渡すと、夜間はゾーンごとにゾンビ／モンスターが
+ * 1〜2 体増え、人間の割合が減り、徘徊の再配置クールダウンが少し早まる。
+ * night が未指定／0 のときは乱数消費も結果も従来と完全に同一。
+ * 敵の視界・ステルス耐性は強化しない（夜でも隠密に弱いマヌケな徘徊者のまま）。
  */
 export function pollZoneSpawns(state, playerPos, mapHalf, dt, options = {}) {
   const rng = typeof options.rng === 'function' ? options.rng : Math.random;
+  const modifiers = nightSpawnModifiers(options.night);
+  const nightBoost = modifiers.humanShareMul !== 1 || modifiers.extraMonsters > 0;
   const loadRadius = Number.isFinite(options.loadRadius) ? options.loadRadius : LOAD_RADIUS;
   const unloadRadius = Number.isFinite(options.unloadRadius) ? options.unloadRadius : UNLOAD_RADIUS;
-  const cooldown = Number.isFinite(options.respawnCooldownSec) ? options.respawnCooldownSec : RESPAWN_COOLDOWN_SEC;
+  const baseCooldown = Number.isFinite(options.respawnCooldownSec) ? options.respawnCooldownSec : RESPAWN_COOLDOWN_SEC;
+  const cooldown = baseCooldown * modifiers.respawnCooldownMul;
   const minPlayerDist = Number.isFinite(options.minPlayerDist) ? options.minPlayerDist : MIN_PLAYER_DIST;
   const half = Number.isFinite(mapHalf) ? Math.abs(mapHalf) : ZONE_SIZE;
   const player = {
@@ -148,15 +223,32 @@ export function pollZoneSpawns(state, playerPos, mapHalf, dt, options = {}) {
       if (profile.maxCount <= 0) continue;
       const span = Math.max(0, profile.maxCount - profile.minCount);
       const count = profile.minCount + Math.floor(roll(rng) * (span + 1));
+      const humanChance = nightBoost
+        ? Math.min(1, Math.max(0, profile.humanChance * modifiers.humanShareMul))
+        : profile.humanChance;
+      const placed = [];
       for (let i = 0; i < count; i++) {
         const pt = pickZonePoint(zx, zz, player, half, minPlayerDist, rng);
         if (!pt) continue;
+        placed.push(pt);
         spawns.push({
           x: pt.x,
           z: pt.z,
-          faction: roll(rng) < profile.humanChance ? 'human' : 'zombie',
+          faction: roll(rng) < humanChance ? 'human' : 'zombie',
           zoneKey: key,
         });
+      }
+      // 夜間ブースト：抽選したゾーンに非人間（ゾンビ／モンスター）を追加で徘徊させる。
+      // 追加は確率込み（例 深夜=+2 体）で、既存の出現点からも 26m 以上離す。
+      if (nightBoost && modifiers.extraMonsters > 0) {
+        const whole = Math.floor(modifiers.extraMonsters);
+        const extra = whole + (roll(rng) < modifiers.extraMonsters - whole ? 1 : 0);
+        for (let i = 0; i < extra; i++) {
+          const pt = pickExtraMonsterPoint(zx, zz, player, half, minPlayerDist, rng, placed);
+          if (!pt) continue;
+          placed.push(pt);
+          spawns.push({ x: pt.x, z: pt.z, faction: 'zombie', isHuman: false, zoneKey: key });
+        }
       }
     }
   }
