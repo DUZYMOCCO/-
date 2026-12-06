@@ -70,25 +70,25 @@ function pick(rng, list) {
  * 真っ黄色のバナナ葉（旧 0xd0c078 等）は全廃。town（core）と highway は同系。
  */
 const TOWN_PALETTE = Object.freeze({
-  stems: Object.freeze([0x4c6b56, 0x5a7d5e, 0x466550, 0x6b8455, 0x40604f]),
-  tips: Object.freeze([0xd8d4b0, 0xc8c49c, 0xe6dcbe, 0xd0c194]),
+  stems: Object.freeze([0x8fa864, 0x9cb46f, 0x82a05e, 0xa8bc7d, 0x93ab68]),
+  tips: Object.freeze([0xf2ecc8, 0xe8e2b4, 0xfaf2d4, 0xeee4ae]),
 });
 export const STEALTH_GRASS_PALETTES = Object.freeze({
   forest: Object.freeze({
-    stems: Object.freeze([0x40614f, 0x4c6f56, 0x476a52, 0x385747, 0x5a7d58]),
-    tips: Object.freeze([0xd2cea8, 0xc2c09a, 0xdcd6b4, 0xbcc49a]),
+    stems: Object.freeze([0x7d9a63, 0x8ca971, 0x86a266, 0x74925a, 0x97b176]),
+    tips: Object.freeze([0xeee8c2, 0xe2dcb2, 0xf4edd0, 0xdfe0b0]),
   }),
   wetlands: Object.freeze({
-    stems: Object.freeze([0x5d8070, 0x6e937f, 0x56786a, 0x7a9a84, 0x64897a]),
-    tips: Object.freeze([0xe6dcc0, 0xd8cdb0, 0xeee4c8, 0xc8be9c]),
+    stems: Object.freeze([0x93b096, 0xa2c0a6, 0x88a68f, 0xacc8ac, 0x9ab99d]),
+    tips: Object.freeze([0xf6efd4, 0xeee5c6, 0xfcf5dc, 0xe8e0b8]),
   }),
   wasteland: Object.freeze({
-    stems: Object.freeze([0x8d7550, 0x997f56, 0xa48a5c, 0x9a9468, 0x82694a]),
-    tips: Object.freeze([0xd8c49a, 0xcdb488, 0xe0cba4, 0xc4a87e]),
+    stems: Object.freeze([0xbfa374, 0xc9ad7e, 0xd2b785, 0xc6bc8e, 0xb69870]),
+    tips: Object.freeze([0xf2e2b8, 0xe8d6a8, 0xf8ecc4, 0xe0cc9e]),
   }),
   highway: Object.freeze({
-    stems: Object.freeze([0x5a7d5e, 0x4c6b56, 0x466550, 0x6b8455, 0x40604f]),
-    tips: Object.freeze([0xd8d4b0, 0xc8c49c, 0xe6dcbe, 0xd0c194]),
+    stems: Object.freeze([0x9cb46f, 0x8fa864, 0x82a05e, 0xa8bc7d, 0x93ab68]),
+    tips: Object.freeze([0xf2ecc8, 0xe8e2b4, 0xfaf2d4, 0xeee4ae]),
   }),
   town: TOWN_PALETTE,
   core: TOWN_PALETTE,
@@ -442,7 +442,9 @@ function upBlendedNormal(nx, nz) {
 function makeBladeGeometry(T) {
   const pos = [], nor = [], col = [], uv = [], idx = [];
   const rows = 9;
-  const shades = [0.30, 0.40, 0.50, 0.58, 0.66, 0.73, 0.80, 0.88, 0.96];
+  // 3 重乗算の黒潰れを解消するため、ほぼ全段を陽だまりの明度に保つ
+  // （接地の陰りはシェーダー側の _sgAO だけで付ける）。
+  const shades = [0.76, 0.83, 0.89, 0.94, 0.97, 1.0, 1.0, 1.0, 1.0];
   for (const b of cardSpecs()) {
     const base = pos.length / 3;
     const [nx, ny, nz] = upBlendedNormal(b.dx, b.dz);
@@ -497,8 +499,8 @@ function makeTipGeometry(T) {
       const y2 = 1.0 + 0.03 * Math.sin(c * 2.3);
       const wpx = b.halfW * 0.52;
       const rows = [
-        { t: y0, w: wpx * 1.06, shade: 0.62 },
-        { t: y1, w: wpx * 0.86, shade: 0.88 },
+        { t: y0, w: wpx * 1.06, shade: 0.82 },
+        { t: y1, w: wpx * 0.86, shade: 0.95 },
         { t: y2, w: wpx * 0.46, shade: 1.0 },
       ];
       for (const row of rows) {
@@ -537,9 +539,10 @@ export const STEALTH_CARD_TEX_SIZE = 512;
 export const STEALTH_CARD_BLADES_MIN = 24;
 export const STEALTH_CARD_BLADES_MAX = 36;
 
-const REED_STEM_COLS = [[58, 82, 66], [68, 94, 72], [50, 72, 60], [80, 100, 70]];
-const REED_LEAF_COLS = [[96, 128, 90], [116, 144, 96], [84, 114, 84], [130, 150, 100]];
-const PLUME_COLS = [[222, 214, 184], [204, 198, 168], [236, 226, 196], [190, 192, 156]];
+// 陽だまりの黄緑の茎 × 明るいアイボリー黄金の穂（リファレンス左下のススキの明るさ）。
+const REED_STEM_COLS = [[138, 166, 96], [156, 180, 110], [124, 158, 90], [172, 188, 118]];
+const REED_LEAF_COLS = [[180, 204, 116], [200, 216, 134], [164, 196, 108], [214, 220, 146]];
+const PLUME_COLS = [[246, 240, 200], [234, 226, 178], [252, 248, 214], [228, 226, 176]];
 
 function cardRng(seed) {
   let s = (seed >>> 0) || 0x9e3779b1;
@@ -737,12 +740,14 @@ function patchStealthWind(mat, uniforms) {
     if (prevCompile) prevCompile.call(mat, shader, renderer);
     shader.uniforms.uStealthTime = uniforms.uTime;
     shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
+    shader.uniforms.uNight = uniforms.uNight;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 uniform float uStealthTime;
 uniform vec3 uPlayerPos;
+uniform float uNight;
 varying float vReedTip;`,
       )
       .replace(
@@ -784,32 +789,37 @@ varying float vReedTip;`,
   }
   #endif
   vec3 _sgBaseN = normalize( ( modelMatrix * vec4( transformedNormal, 0.0 ) ).xyz );
-  transformedNormal = normalize( mix( _sgUpN, _sgBaseN, 0.15 ) );
+  transformedNormal = normalize( mix( _sgUpN, _sgBaseN, 0.05 ) );
 }`,
       );
-    shader.fragmentShader = 'varying float vReedTip;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform float uNight;\nvarying float vReedTip;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
 {
-  float _sgTip = smoothstep( 0.42, 1.05, vReedTip );
+  float _sgNight = clamp( uNight, 0.0, 1.0 );
+  float _sgTip = smoothstep( 0.36, 1.05, vReedTip );
   vec3 _sgView = normalize( vViewPosition );
   vec3 _sgSun = normalize( vec3( 0.42, 0.66, 0.62 ) );
   vec3 _sgN = normalize( ( viewMatrix * vec4( normalize( normal ), 0.0 ) ).xyz );
+  // ── 昼の水彩発光ベース（アンリット寄りの底上げ）────────────────────
+  // どの角度から見ても茂みが黒い塊にならないよう拡散色を下支えし、夜は落とす。
+  float _sgLift = 0.48 * ( 1.0 - _sgNight * 0.88 );
+  outgoingLight = max( outgoingLight, diffuseColor.rgb * _sgLift );
   float _sgBack = pow( max( dot( _sgView, _sgSun ) * 0.5 + 0.5, 0.0 ), 2.0 );
   float _sgRim = pow( 1.0 - abs( dot( _sgN, _sgView ) ), 2.0 );
-  // 光に透ける淡いアイボリー〜薄黄金の逆光透過（水彩ガッシュの透明感）。
-  vec3 _sgWarm = vec3( 0.98, 0.94, 0.74 );
-  outgoingLight += _sgWarm * ( _sgBack * _sgTip * 0.34 + _sgRim * _sgTip * 0.16 ) * diffuseColor.rgb;
-  float _sgLit = clamp( dot( _sgN, _sgSun ) * 0.5 + 0.55, 0.0, 1.0 );
-  outgoingLight *= mix( vec3( 0.74, 0.82, 0.96 ), vec3( 1.0 ), 0.55 + 0.45 * _sgLit );
+  // 光に透ける明るいアイボリー黄金の強い逆光透過（水彩ガッシュの透明感）。
+  vec3 _sgWarm = vec3( 1.00, 0.97, 0.76 );
+  outgoingLight += _sgWarm * ( _sgBack * _sgTip * 0.46 + _sgRim * _sgTip * 0.18 ) * diffuseColor.rgb;
+  float _sgLit = clamp( dot( _sgN, _sgSun ) * 0.5 + 0.62, 0.0, 1.0 );
+  outgoingLight *= mix( vec3( 0.84, 0.90, 1.0 ), vec3( 1.0 ), 0.62 + 0.38 * _sgLit );
   // 根元は地面の青紫影へ柔らかく乗算接地AO（夜間も不自然に光らない）。
-  float _sgAO = smoothstep( 0.0, 0.34, vReedTip );
-  outgoingLight *= mix( vec3( 0.46, 0.54, 0.64 ), vec3( 1.0 ), _sgAO );
+  float _sgAO = smoothstep( 0.0, 0.28, vReedTip );
+  outgoingLight *= mix( vec3( 0.66, 0.74, 0.86 ), vec3( 1.0 ), _sgAO );
 }
 #include <opaque_fragment>`,
     );
   };
-  mat.customProgramCacheKey = () => `${prevKey.call(mat)}:stealth-grass-v3-watercolor`;
+  mat.customProgramCacheKey = () => `${prevKey.call(mat)}:stealth-grass-v4-bright`;
   mat.needsUpdate = true;
   return mat;
 }
@@ -860,6 +870,8 @@ export function createStealthGrassVisuals(T, parent, plan) {
   const uniforms = {
     uTime: { value: 0 },
     uPlayerPos: { value: playerVec },
+    // 昼夜（clock.night）。昼のアンリット底上げを夜だけ静かに落とす。
+    uNight: { value: 0 },
   };
 
   const root = new T.Group();
@@ -930,13 +942,28 @@ export function createStealthGrassVisuals(T, parent, plan) {
           bladeMesh.setMatrixAt(index, tmp.matrix);
           tipMesh.setMatrixAt(index, tmp.matrix);
         }
+        // 暗い色をそのまま掛けず、明度を保ったティントにする（0.68 + 0.32 * 線形値）。
+        const tintUp = (hex) => {
+          const c = jitterColor(hex, rng, 0.1);
+          const toLin = (b) => {
+            const v = b / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          };
+          return [
+            Math.min(1, 0.68 + 0.32 * toLin((c >> 16) & 255)),
+            Math.min(1, 0.68 + 0.32 * toLin((c >> 8) & 255)),
+            Math.min(1, 0.68 + 0.32 * toLin(c & 255)),
+          ];
+        };
         if (tmpColor && typeof bladeMesh.setColorAt === 'function'
           && Number.isFinite(patch.color)) {
-          bladeMesh.setColorAt(index, tmpColor.setHex(jitterColor(patch.color, rng, 0.1)));
+          const [r, g, b] = tintUp(patch.color);
+          bladeMesh.setColorAt(index, tmpColor.setRGB(r, g, b));
         }
         if (tmpColor && typeof tipMesh.setColorAt === 'function'
           && Number.isFinite(patch.tipColor)) {
-          tipMesh.setColorAt(index, tmpColor.setHex(jitterColor(patch.tipColor, rng, 0.1)));
+          const [r, g, b] = tintUp(patch.tipColor);
+          tipMesh.setColorAt(index, tmpColor.setRGB(r, g, b));
         }
         index++;
       }
@@ -954,11 +981,14 @@ export function createStealthGrassVisuals(T, parent, plan) {
   }
 
   function update(dt = 0, clock = null, playerPos = null) {
-    void clock;
     if (!alive) return;
     const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
     elapsed += step;
     uniforms.uTime.value = elapsed;
+    // 昼夜のアンリット底上げ量（昼 0 → 夜 1）。不明なら直前値を保持する。
+    if (clock && typeof clock === 'object' && Number.isFinite(clock.night)) {
+      uniforms.uNight.value = Math.min(1, Math.max(0, clock.night));
+    }
     if (playerPos) {
       const px = Array.isArray(playerPos) ? Number(playerPos[0]) : Number(playerPos.x);
       const py = Array.isArray(playerPos) ? Number(playerPos[1] ?? 0) : Number(playerPos.y ?? 0);

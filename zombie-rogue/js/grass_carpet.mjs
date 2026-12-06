@@ -131,13 +131,15 @@ function valueNoise2D(x, z, salt) {
 /**
  * 群生マスク 0..1（1 = 密生、0 = 土が覗く隙間）。
  * 22m の大きなうねり（草の海と踏み跡）＋ 9m のムラ ＋ 3m の細かな密度差。
+ * 帯状に固まりすぎて「黒い塊とスカスカの隙間」に割れないよう、
+ * コントラストは緩め（0.10..0.90 をフルレンジへ広げるだけ）にしてある。
  */
 export function grassClumpMask(x, z) {
   const n1 = valueNoise2D(x * 0.045, z * 0.045, 11);
   const n2 = valueNoise2D(x * 0.11, z * 0.11, 12);
   const n3 = valueNoise2D(x * 0.33, z * 0.33, 13);
   let m = n1 * 0.58 + n2 * 0.29 + n3 * 0.13;
-  m = clamp((m - 0.16) / 0.66, 0, 1);
+  m = clamp((m - 0.10) / 0.80, 0, 1);
   return m * m * (3 - 2 * m);
 }
 
@@ -416,7 +418,7 @@ export function sampleGrassRing(opts = {}) {
       const spec = specForBiomeId(biome);
       // 低周波の群生マスク。密生地はほぼ空隙なしで受け、隙間は土が覗く。
       const clump = grassClumpMask(x, z);
-      if (!crack && hashGrassCell(gx, gz, 10) >= spec.density * (0.55 + 0.55 * clump)) continue;
+      if (!crack && hashGrassCell(gx, gz, 10) >= spec.density * (0.78 + 0.24 * clump)) continue;
 
       if (hasNormal) {
         let slope;
@@ -591,11 +593,11 @@ export function makeGrassTuftGeometry(T, opts = {}) {
   // 隣の株と重なって「隙間のない草の海」の面を作る（ポツポツ感の解消）。
   const halfW = finiteOr(o.halfWidth, 0.44);
   const pos = [], nor = [], col = [], uv = [], idx = [];
-  // 上向きへ 85% ブレンドした柔らかい法線（残り 15% だけ横へ倒す）。
+  // 上向きへ 95% ブレンドした柔らかい法線（残り 5% だけ横へ倒す）。
   const normalOf = (nx, nz) => {
     const len = Math.hypot(nx, nz);
     const sx = len > 1e-6 ? nx / len : 1, sz = len > 1e-6 ? nz / len : 0;
-    const upY = 1.0, sideAmp = 0.15;
+    const upY = 1.0, sideAmp = 0.05;
     const vx = sx * sideAmp, vz = sz * sideAmp;
     const l = Math.hypot(vx, upY, vz);
     return [vx / l, upY / l, vz / l];
@@ -612,7 +614,12 @@ export function makeGrassTuftGeometry(T, opts = {}) {
     const [nx, ny, nz] = normalOf(dx, dz);
     const flipU = c % 2 === 1;
     const base = pos.length / 3;
-    const shades = [0.34, 0.5, 0.64, 0.76, 0.86, 0.93, 1.0];
+    // 3 重乗算（暗い頂点カラー × 暗いカード × 暗いインスタンス色）で草が
+    // 黒い塊になっていたため、頂点カラーは陽だまりの明度まで大きく持ち上げる。
+    // 接地の陰りは最下段だけ（ROOT_GROUNDING 倍）に留め、シェーダーの
+    // groundAO と重ねて柔らかい接地感を出す。
+    const shades = [0.78, 0.86, 0.92, 0.96, 1.0, 1.0, 1.0];
+    const ROOT_GROUNDING = 0.62;
     for (let r = 0; r < rows; r++) {
       const t = r / (rows - 1);
       // 幅は根元で最も広く、穂先へ向けて細く（油彩カードの葉束シルエット）。
@@ -627,7 +634,7 @@ export function makeGrassTuftGeometry(T, opts = {}) {
         cx + px * w * flare, t, cz + pz * w * flare,
       );
       nor.push(nx, ny, nz, nx, ny, nz);
-      const sh = shades[r];
+      const sh = r === 0 ? shades[0] * ROOT_GROUNDING : shades[r];
       // 左右でごく僅かに明暗をずらし、平面ののっぺり感を避ける。
       col.push(sh * 0.96, sh * 0.96, sh * 0.96, sh, sh, sh);
       const u0 = flipU ? 0.98 : 0.02;
@@ -663,11 +670,11 @@ export const GRASS_CARD_BLADES_MAX = 40;
 
 // 根元: 地面の青紫影へ溶け込む落ち着いたセージ（接地AO） / 中腹: 澄んだセージ・若草 /
 // 穂先: 日差しで透ける薄黄緑・淡い黄金（水彩ガッシュの透明感）。
-const GRASS_PAINT_ROOT = [[52, 66, 62], [62, 76, 64], [46, 58, 58], [70, 78, 60]];
-const GRASS_PAINT_MID = [[112, 146, 82], [128, 158, 96], [98, 138, 84], [140, 156, 96]];
-const GRASS_PAINT_TIP = [[196, 208, 130], [180, 200, 116], [214, 214, 142], [168, 192, 116]];
-// 控えめな白い野花・綿毛のアクセント（ごく一部の株だけ）。
-const GRASS_FLOWER_COLS = [[236, 238, 226], [246, 246, 232], [224, 232, 214]];
+const GRASS_PAINT_ROOT = [[138, 166, 96], [158, 178, 108], [126, 158, 96], [172, 182, 118]];
+const GRASS_PAINT_MID = [[196, 212, 118], [216, 218, 134], [180, 204, 116], [226, 222, 146]];
+const GRASS_PAINT_TIP = [[246, 242, 176], [254, 248, 200], [240, 236, 158], [252, 244, 186]];
+// 控えめな白い野花・綿毛のアクセント（ごく一部の株だけ）。陽だまりでくっきり明るく。
+const GRASS_FLOWER_COLS = [[250, 251, 244], [255, 255, 250], [244, 250, 236]];
 
 function cardRng(seed) {
   let s = (seed >>> 0) || 0x9e3779b1;
@@ -817,7 +824,7 @@ export function paintGrassCard(canvas) {
     for (let p = 0; p < 4; p++) {
       const ang = rng() * TAU;
       const dist = petalR * rnd(0.4, 0.9);
-      ctx.fillStyle = paintColor(petalCol, rnd(0.20, 0.44));
+      ctx.fillStyle = paintColor(petalCol, rnd(0.38, 0.68));
       ctx.beginPath();
       ctx.ellipse(
         fx + Math.cos(ang) * dist, fy + Math.sin(ang) * dist,
@@ -840,7 +847,7 @@ export function paintGrassCard(canvas) {
     const flen = rnd(4, 9);
     for (let s = 0; s < spokes; s++) {
       const ang = rng() * TAU;
-      ctx.strokeStyle = paintColor(fluffCol, rnd(0.14, 0.30));
+      ctx.strokeStyle = paintColor(fluffCol, rnd(0.24, 0.44));
       ctx.lineWidth = rnd(0.6, 1.3);
       ctx.beginPath();
       ctx.moveTo(fx, fy);
@@ -945,6 +952,8 @@ export function createGrassCarpet(T, parent, opts = {}) {
     uPlayerPos: { value: new T.Vector3(0, 0, 0) },
     uRingCenter: { value: new T.Vector3(0, 0, 0) },
     uRingRadius: { value: radius },
+    // 昼夜（clock.night）。昼のアンリット底上げを夜だけ静かに落とす。
+    uNight: { value: 0 },
   };
 
   const geometry = makeGrassTuftGeometry(T);
@@ -980,18 +989,22 @@ export function createGrassCarpet(T, parent, opts = {}) {
     shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
     shader.uniforms.uRingCenter = uniforms.uRingCenter;
     shader.uniforms.uRingRadius = uniforms.uRingRadius;
+    shader.uniforms.uNight = uniforms.uNight;
     shader.vertexShader = [
       'uniform float uTime;',
       'uniform vec3 uPlayerPos;',
       'uniform vec3 uRingCenter;',
       'uniform float uRingRadius;',
+      'uniform float uNight;',
       'varying float vGrassTip;',
       'varying float vGrassWave;',
+      'varying float vGrassNight;',
       '',
     ].join('\n') + shader.vertexShader.replace('#include <project_vertex>', `
 vec4 mvPosition = vec4( transformed, 1.0 );
 float grassH = clamp( position.y, 0.0, 1.2 );
 vGrassTip = clamp( position.y, 0.0, 1.0 );
+vGrassNight = uNight;
 float grassBendW = grassH * grassH;
 vec3 instPosW = vec3( 0.0 );
 #ifdef USE_INSTANCING
@@ -1045,37 +1058,43 @@ gl_Position = projectionMatrix * mvPosition;`);
   }
   #endif
   vec3 baseN = normalize( ( modelMatrix * vec4( transformedNormal, 0.0 ) ).xyz );
-  transformedNormal = normalize( mix( upN, baseN, 0.15 ) );
+  transformedNormal = normalize( mix( upN, baseN, 0.05 ) );
 }`);
 
     // ── フラグメント: 水彩ガッシュの逆光透過・波の背の葉先発光・寒色の接地AO。
-    shader.fragmentShader = 'varying float vGrassTip;\nvarying float vGrassWave;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform float uNight;\nvarying float vGrassTip;\nvarying float vGrassWave;\nvarying float vGrassNight;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
 {
-  float tipMask = smoothstep( 0.28, 1.0, vGrassTip );
+  float night = clamp( vGrassNight, 0.0, 1.0 );
+  float tipMask = smoothstep( 0.24, 1.0, vGrassTip );
   vec3 viewDirW = normalize( vViewPosition );
   vec3 sunDirW = normalize( vec3( 0.42, 0.66, 0.62 ) );
   vec3 nrmW = normalize( ( viewMatrix * vec4( normalize( normal ), 0.0 ) ).xyz );
-  // 逆光: 穂先ほど太陽を柔らかく透かす（若草〜薄黄金のサブサーフェス）。
+  // ── 昼の水彩発光ベース（アンリット寄りの底上げ）────────────────────
+  // どの角度・どの影側から見ても草が黒い塊にならないよう、拡散色そのものを
+  // 明るい水彩の絵具として下支えする。夜は uNight で静かに落とす。
+  float dayLift = 0.46 * ( 1.0 - night * 0.88 );
+  outgoingLight = max( outgoingLight, diffuseColor.rgb * dayLift );
+  // 逆光: 穂先ほど太陽を強く柔らかく透かす（若草〜薄黄金のサブサーフェス）。
   float backLit = pow( max( dot( viewDirW, sunDirW ) * 0.5 + 0.5, 0.0 ), 2.0 );
   float rim = pow( 1.0 - abs( dot( nrmW, viewDirW ) ), 2.0 );
-  vec3 warmTransmit = vec3( 0.90, 1.00, 0.62 );
-  outgoingLight += warmTransmit * ( backLit * tipMask * 0.30 + rim * tipMask * 0.12 ) * diffuseColor.rgb;
+  vec3 warmTransmit = vec3( 0.94, 1.00, 0.66 );
+  outgoingLight += warmTransmit * ( backLit * tipMask * 0.42 + rim * tipMask * 0.16 ) * diffuseColor.rgb;
   // 風の波の背: 葉先が薄黄緑に明るく光る（明暗変化を走らせる）。
-  vec3 waveLit = vec3( 0.86, 1.00, 0.60 );
+  vec3 waveLit = vec3( 0.88, 1.00, 0.62 );
   outgoingLight += waveLit * vGrassWave * tipMask * 0.26 * diffuseColor.rgb;
   // 影側は真っ黒にせず、水彩の澄んだ青紫寄りへ乗算シフト（夜間発光しない乗算AO）。
-  float litAmount = clamp( dot( nrmW, sunDirW ) * 0.5 + 0.55, 0.0, 1.0 );
-  outgoingLight *= mix( vec3( 0.74, 0.82, 0.96 ), vec3( 1.0 ), 0.55 + 0.45 * litAmount );
-  // 根元は地面の青紫影へ柔らかく乗算接地AO（上へ滑らかに抜ける）。
-  float groundAO = smoothstep( 0.0, 0.32, vGrassTip );
-  outgoingLight *= mix( vec3( 0.48, 0.56, 0.66 ), vec3( 1.0 ), groundAO );
+  float litAmount = clamp( dot( nrmW, sunDirW ) * 0.5 + 0.62, 0.0, 1.0 );
+  outgoingLight *= mix( vec3( 0.82, 0.89, 1.0 ), vec3( 1.0 ), 0.62 + 0.38 * litAmount );
+  // 根元は地面の青紫影へごく柔らかく乗算接地AO（上へ滑らかに抜ける）。
+  float groundAO = smoothstep( 0.0, 0.26, vGrassTip );
+  outgoingLight *= mix( vec3( 0.66, 0.74, 0.86 ), vec3( 1.0 ), groundAO );
 }
 #include <opaque_fragment>`,
     );
   };
-  material.customProgramCacheKey = () => `${prevKey}:grass-carpet-v3-watercolor`;
+  material.customProgramCacheKey = () => `${prevKey}:grass-carpet-v4-bright`;
   material.needsUpdate = true;
 
   const mesh = new T.InstancedMesh(geometry, material, capacity);
@@ -1145,7 +1164,12 @@ gl_Position = projectionMatrix * mvPosition;`);
         mesh.setMatrixAt(i, tmp.matrix);
       }
       if (tmpColor && typeof mesh.setColorAt === 'function') {
-        tmpColor.setRGB(sample.colors[i * 3], sample.colors[i * 3 + 1], sample.colors[i * 3 + 2]);
+        // 暗い緑をそのまま掛けず、明度を保ったティントにする（0.68 + 0.32 * linear）。
+        tmpColor.setRGB(
+          Math.min(1, 0.68 + 0.32 * sample.colors[i * 3]),
+          Math.min(1, 0.68 + 0.32 * sample.colors[i * 3 + 1]),
+          Math.min(1, 0.68 + 0.32 * sample.colors[i * 3 + 2]),
+        );
         mesh.setColorAt(i, tmpColor);
       }
     }
@@ -1172,6 +1196,10 @@ gl_Position = projectionMatrix * mvPosition;`);
 
     const step = Number.isFinite(Number(dtArg)) && Number(dtArg) > 0 ? Number(dtArg) : 0;
     elapsed += step;
+    // 昼夜のアンリット底上げ量（昼 0 → 夜 1）。不明なら直前値を保持する。
+    if (clockArg && typeof clockArg === 'object' && Number.isFinite(clockArg.night)) {
+      uniforms.uNight.value = Math.min(1, Math.max(0, clockArg.night));
+    }
     if (typeof clockArg === 'number' && Number.isFinite(clockArg)) elapsed = clockArg;
     else if (clockArg && Number.isFinite(clockArg.elapsedTime)) elapsed = clockArg.elapsedTime;
     else if (clockArg && Number.isFinite(clockArg.time)) elapsed = clockArg.time;

@@ -6,14 +6,14 @@ import { ATLAS_SIZE, TILE_BORDER, TILE_CONTENT, TILE_PIXELS, SURFACE_TILE as Til
 import { bakeInteriorAttributes, ruinLampSources } from './interior_light.mjs?v=1';
 
 const worldSurface = {
-  road: [Tile.asphalt, 0x717571, 0.29], asphalt: [Tile.asphalt, 0x717571, 0.29],
+  road: [Tile.asphalt, 0x9299ac, 0.29], asphalt: [Tile.asphalt, 0x9299ac, 0.29],
   roadLine: [Tile.paint, 0xc4b9a0, 0.8], cobble: [Tile.paving, 0xaaa397, 0.57],
   brick: [Tile.concrete, 0xa8a496, 0.47], concrete: [Tile.concrete, 0xc2bdb0, 0.44],
   crate: [Tile.timber, 0xbb9f7e, 1], plank: [Tile.timber, 0xa58968, 0.83],
   metal: [Tile.metal, 0xb7b1a0, 0.62, 0.27], glass: [Tile.glass, 0x637d85, 0.54, 0.45],
-  dark: [Tile.metal, 0x858980, 0.76, 0.14], log: [Tile.bark, 0x897964, 0.72],
+  dark: [Tile.metal, 0x9aa093, 0.76, 0.12], log: [Tile.bark, 0x9a8a72, 0.72],
   leaves: [Tile.leaf, 0x638451, 0.95], sandbag: [Tile.cloth, 0xa49e7f, 0.79],
-  tent: [Tile.cloth, 0xbcb493, 0.52], barrel: [Tile.metal, 0xb98c71, 0.84, 0.27], __ground: [Tile.soil, 0x798361, 0.24],
+  tent: [Tile.cloth, 0xc8c0a0, 0.52], barrel: [Tile.metal, 0xc4977c, 0.84, 0.27], __ground: [Tile.soil, 0x93a072, 0.24],
 };
 
 const wood = new Set([

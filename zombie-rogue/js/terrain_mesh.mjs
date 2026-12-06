@@ -110,12 +110,13 @@ function buildOuterHighwayRibbon(T, highways, terrain) {
           const isEdge = k === 0 || k === 3;
           const isLine = dash && (k === 1 || k === 2);
           const wear = 0.94 + 0.06 * Math.sin(wx * 0.27 + wz * 0.31);
+          // 空の青紫を反射した明るいスレートブルー〜ラベンダーグレー（炭色にしない）
           if (isLine) {
-            col.push(0.76 * wear, 0.74 * wear, 0.68 * wear);
+            col.push(0.815 * wear, 0.776 * wear, 0.672 * wear);
           } else if (isEdge) {
-            col.push(0.32 * wear, 0.31 * wear, 0.28 * wear);
+            col.push(0.181 * wear, 0.212 * wear, 0.287 * wear);
           } else {
-            col.push(0.24 * wear, 0.25 * wear, 0.24 * wear);
+            col.push(0.266 * wear, 0.301 * wear, 0.402 * wear);
           }
           row.push(vi);
         }
@@ -328,22 +329,23 @@ export function createTerrainVisuals(T, map, terrain) {
             float paper = _oilStroke(owp, vec2(0.90, 0.35), washAng + 1.91);
             float grain = mix(edge, paper, 1.0 - smoothstep(38.0, 95.0, camD));
 
-            // ② 明るく生き生きしたガッシュパレット（リニア値）
-            vec3 C_MEADOW = vec3(0.2747, 0.4233, 0.1248); // 若草 #8fae63
-            vec3 C_SAGE   = vec3(0.3372, 0.4072, 0.2542); // セージ #9dab8a
-            vec3 C_OCHRE  = vec3(0.5841, 0.4508, 0.2232); // 柔らかな黄土 #c9b382
-            vec3 C_SAND   = vec3(0.7157, 0.6105, 0.3916); // 乾いた砂色 #dccda8
-            vec3 C_SUNGLOW = vec3(0.9047, 0.7913, 0.4969); // 日差しの薄黄 #f4e6bb
-            vec3 C_SHADOW = vec3(0.32, 0.39, 0.56);       // 澄んだ青紫〜ラベンダー藍の影
-            vec3 C_MOSS   = vec3(0.1600, 0.2400, 0.1100); // 日陰の苔（淡く持ち上げ）
-            vec3 C_OLIVE  = vec3(0.3600, 0.3600, 0.1900); // セージオリーブの淡い面
-            vec3 C_RUST   = vec3(0.4200, 0.2400, 0.1550); // 淡いテラコッタのアクセント
-            vec3 C_SLATE  = vec3(0.4200, 0.4300, 0.4200); // 霧のかかった灰色
-            vec3 C_PRUS   = vec3(0.2900, 0.3400, 0.4600); // 藍の淡い深み（影の芯）
-            vec3 C_GRASS  = vec3(0.6800, 0.5900, 0.3100); // 乾いた草のドライブラシ
-            vec3 C_WETMUD = vec3(0.2900, 0.2450, 0.1700); // 湿った砂泥（黒くしない）
-            vec3 C_GRAVEL = vec3(0.5200, 0.4800, 0.3800); // 河原の小石
-            vec3 C_SHOREMOSS = vec3(0.2051, 0.2961, 0.1274); // 水際の苔 #7d9464
+            // ② リファレンス準拠の明るいガッシュパレット（リニア値）
+            //    温かな黄緑〜黄土の陽だまり × 澄んだ青紫の影。黒い泥は一切使わない。
+            vec3 C_MEADOW = vec3(0.4793, 0.6038, 0.1746); // 陽だまりの黄緑 #b8cc74
+            vec3 C_SAGE   = vec3(0.5395, 0.6240, 0.3515); // 柔らかなセージ黄緑 #c2cfa0
+            vec3 C_OCHRE  = vec3(0.7605, 0.6240, 0.2705); // 温かな明るい黄土 #e2cf8e
+            vec3 C_SAND   = vec3(0.8632, 0.7682, 0.4793); // 淡いクリーム砂色 #efe3b8
+            vec3 C_SUNGLOW = vec3(1.0000, 0.9131, 0.6038); // 陽光クリーム #fff5cc
+            vec3 C_SHADOW = vec3(0.28, 0.36, 0.56);       // 澄んだ青紫〜ティール寄りの影
+            vec3 C_MOSS   = vec3(0.2747, 0.3916, 0.1274); // 日陰の苔（明るく持ち上げ） #8fa864
+            vec3 C_OLIVE  = vec3(0.4851, 0.5089, 0.2542); // セージオリーブの淡い面 #b9bd8a
+            vec3 C_RUST   = vec3(0.5271, 0.2542, 0.1441); // 淡いテラコッタのアクセント #c08a6a
+            vec3 C_SLATE  = vec3(0.4564, 0.5149, 0.5271); // 明るい霧のかかった灰青 #b4bec0
+            vec3 C_PRUS   = vec3(0.2582, 0.3325, 0.5520); // 澄んだ青紫の深み（影の芯） #8b9cc4
+            vec3 C_GRASS  = vec3(0.6867, 0.5972, 0.3050); // 乾いた草のドライブラシ #d8cb96
+            vec3 C_WETMUD = vec3(0.3916, 0.2789, 0.1500); // 湿った砂泥（明るく、黒くしない）
+            vec3 C_GRAVEL = vec3(0.5520, 0.5029, 0.4125); // 河原の小石 #c4bcac
+            vec3 C_SHOREMOSS = vec3(0.2918, 0.3916, 0.1746); // 水際の苔 #93a874
             const float desat = 0.10;                     // 統一感だけ与える控えめな彩度調整
 
             // 既存頂点カラーは色相の手掛かりだけに使い、彩度は desat で軽く均す
@@ -453,17 +455,17 @@ export function createTerrainVisuals(T, map, terrain) {
 
   // パレット（sRGB → リニア変換済み rgb で高速ブレンド）
   const lin = (hex) => { const c = new T.Color(hex); return [c.r, c.g, c.b]; };
-  const C_TOWN   = lin(0x5e7445); // 境界街の草土
-  const C_WASTE  = lin(0x884f34); // 赤土の荒野
-  const C_FOREST = lin(0x314a2c); // 原生林の苔と下草
-  const C_WET    = lin(0x3f5b52); // 湿地の湿った土草
-  const C_HWY    = lin(0x5f5c52); // 工業地の乾いた砂利土
-  const C_ROCK   = lin(0x4f4941); // 急斜面・崖の岩肌
-  const C_RROCK  = lin(0x6d3b28); // 荒野メサの赤い岩壁
-  const C_DITCH  = lin(0x30362a); // 側溝・窪地の湿った暗土
-  const C_ASH    = lin(0x2d2926); // クレーター底の焦土・瓦礫
-  const C_BED    = lin(0x2a332b); // 水底の暗砂利
-  const C_CREST  = lin(0x7c8655); // 尾根の乾いた日当たり草
+  const C_TOWN   = lin(0x9cb274); // 境界街の明るい草土
+  const C_WASTE  = lin(0xc08a5e); // 赤土の荒野（明るく温かい）
+  const C_FOREST = lin(0x7d9a5f); // 原生林の苔と下草
+  const C_WET    = lin(0x86a08f); // 湿地の湿った土草
+  const C_HWY    = lin(0xb2ab92); // 工業地の乾いた砂利土
+  const C_ROCK   = lin(0xbfae9c); // 急斜面・崖の明るい岩肌
+  const C_RROCK  = lin(0xc2805f); // 荒野メサの赤い岩壁
+  const C_DITCH  = lin(0x8a9478); // 側溝・窪地の湿った土（黒くしない）
+  const C_ASH    = lin(0x9a928a); // クレーター底の焦土・瓦礫
+  const C_BED    = lin(0x8f9a86); // 水底の砂利（明るく）
+  const C_CREST  = lin(0xd2cf94); // 尾根の乾いた日当たり草
 
   let snapX = NaN, snapZ = NaN;
   const SNAP = 6.0;

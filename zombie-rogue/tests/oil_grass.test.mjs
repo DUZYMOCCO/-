@@ -248,8 +248,8 @@ test('stealth visuals: alphaTest 0.42, opaque, up-facing normals, watercolor tra
         mat.onBeforeCompile(shader, null);
         assert.ok(shader.vertexShader.includes('uStealthTime'), `${mesh.name} wind time`);
         assert.ok(shader.vertexShader.includes('uPlayerPos'), `${mesh.name} player parting`);
-        assert.ok(shader.vertexShader.includes('mix( _sgUpN, _sgBaseN, 0.15 )'),
-          `${mesh.name} normals blended 85% up`);
+        assert.ok(shader.vertexShader.includes('mix( _sgUpN, _sgBaseN, 0.05 )'),
+          `${mesh.name} normals blended 95% up`);
         assert.ok(shader.fragmentShader.includes('_sgTip'), `${mesh.name} tip translucency`);
         assert.ok(shader.fragmentShader.includes('_sgAO'), `${mesh.name} grounded AO`);
         assert.ok(shader.fragmentShader.includes('#include <opaque_fragment>'), `${mesh.name} opaque include kept`);
@@ -287,4 +287,107 @@ test('stealth visuals dispose releases geometry, both materials and the shared t
     for (const [label, n] of counters) assert.equal(n, 1, `${label} disposed exactly once`);
     assert.equal(scene.children.length, 0, 'root detached from the scene');
   });
+});
+
+// ── 黒潰れ（草が黒い塊になる）完全解消の回帰ガード ─────────────────────
+// 草カードの頂点 AO・絵具パレット・インスタンス色・シェーダーの昼アンリット
+// 底上げが「明るい水彩」の範囲に留まっていることを守る。
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const grassSrc = () => fs.readFileSync(path.resolve(HERE, '../js/grass_carpet.mjs'), 'utf8');
+const reedSrc = () => fs.readFileSync(path.resolve(HERE, '../js/stealth_grass.mjs'), 'utf8');
+
+test('grass tuft vertex AO keeps every row bright (no black-clump multiply)', () => {
+  const geo = makeGrassTuftGeometry(T);
+  try {
+    const col = geo.attributes.color;
+    // 1 カード = 7 段 × 2 頂点。段ごとに最小チャンネルを取って明度を調べる。
+    const ROWS = 7;
+    const rowMin = new Array(ROWS).fill(1);
+    for (let i = 0; i < col.count; i++) {
+      const row = Math.floor(i / 2) % ROWS;
+      rowMin[row] = Math.min(rowMin[row], col.getX(i), col.getY(i), col.getZ(i));
+    }
+    assert.ok(Math.min(...rowMin) >= 0.44, `root AO must not crush the card (min=${Math.min(...rowMin)})`);
+    assert.ok(Math.max(...rowMin) <= 1.0 + 1e-6, 'tip shade stays at or below white');
+    // 中腹以上はほぼ白に近い＝絵具の明度を保つ（旧 0.34..0.64 の黒帯を廃止）。
+    const upper = rowMin.slice(1);
+    assert.ok(Math.min(...upper) >= 0.8, `mid+ rows stay bright (min=${Math.min(...upper)})`);
+  } finally {
+    geo.dispose();
+  }
+});
+
+test('grass carpet and reed cards paint in bright yellow-green / ivory-gold paint', () => {
+  for (const [src, label] of [[grassSrc(), 'grass'], [reedSrc(), 'reed']]) {
+    // 絵具色はすべて 80 以上の明度（真っ黒な芯の筆致を作らない）。
+    const triples = [...src.matchAll(/\[\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\s*\]/g)]
+      .map((m) => [Number(m[1]), Number(m[2]), Number(m[3])])
+      .filter(([r, g, b]) => r <= 255 && g <= 255 && b <= 255);
+    const darkest = triples.reduce((min, c) => Math.min(min, Math.max(...c)), 255);
+    assert.ok(darkest >= 90, `${label} paint stack must stay luminous (darkest=${darkest})`);
+  }
+  assert.ok(/GRASS_PAINT_TIP = \[\[246, 242, 176\]/.test(grassSrc()), 'sunlit ivory-gold tips');
+  assert.ok(/REED_STEM_COLS = \[\[138, 166, 96\]/.test(reedSrc()), 'sunlit yellow-green stems');
+  assert.ok(/PLUME_COLS = \[\[246, 240, 200\]/.test(reedSrc()), 'bright ivory-gold plumes');
+});
+
+test('both grass shaders lift ambient light by day and dim it only at night', () => {
+  withFakeDocument(() => {
+    const scene = new T.Scene();
+    const carpet = createGrassCarpet(T, scene, { terrain: flatTerrain(), radius: 16, maxInstances: 400 });
+    const visuals = createStealthGrassVisuals(T, scene, planStealthGrass({ half: 320, seed: 5 }));
+    try {
+      assert.ok(Math.abs(carpet.uniforms.uNight.value) < 1e-9, 'grass starts in daylight');
+      assert.ok(Math.abs(visuals.uniforms.uNight.value) < 1e-9, 'reeds start in daylight');
+
+      carpet.update(0.016, { elapsedTime: 1, night: 0.75 }, { x: 0, y: 0, z: 0 });
+      assert.ok(Math.abs(carpet.uniforms.uNight.value - 0.75) < 1e-9, 'grass tracks clock.night');
+      visuals.update(0.016, { night: 1.4 }, null);
+      assert.equal(visuals.uniforms.uNight.value, 1, 'night is clamped to 1');
+      visuals.update(0.016, null, null);
+      assert.equal(visuals.uniforms.uNight.value, 1, 'missing clock keeps the last night value');
+
+      const shaderOf = (mat) => {
+        const shader = {
+          uniforms: {},
+          vertexShader: '#include <common>\n#include <begin_vertex>\n#include <defaultnormal_vertex>\n#include <project_vertex>\n#include <fog_vertex>',
+          fragmentShader: '#include <common>\n#include <fog_fragment>\n#include <opaque_fragment>',
+        };
+        mat.onBeforeCompile(shader, null);
+        return shader;
+      };
+      const grass = shaderOf(carpet.mesh.material);
+      assert.ok(grass.fragmentShader.includes('outgoingLight = max( outgoingLight, diffuseColor.rgb * dayLift )'),
+        'grass adds a day-time ambient floor so it never reads black');
+      assert.ok(grass.fragmentShader.includes('0.46 * ( 1.0 - night * 0.88 )'),
+        'day floor fades out at night');
+      assert.ok(grass.fragmentShader.includes('backLit * tipMask * 0.42'),
+        'strong warm backlit transmission');
+      assert.equal(grass.uniforms.uNight, carpet.uniforms.uNight, 'night uniform shared by reference');
+      assert.ok(!grass.fragmentShader.includes('vec3( 0.48, 0.56, 0.66 )'),
+        'the old dark grounded AO multiply is gone');
+
+      const reed = shaderOf(visuals.meshes[0].material);
+      assert.ok(reed.fragmentShader.includes('outgoingLight = max( outgoingLight, diffuseColor.rgb * _sgLift )'),
+        'reeds add a day-time ambient floor too');
+      assert.ok(reed.fragmentShader.includes('_sgBack * _sgTip * 0.46'), 'golden backlit plume glow');
+      assert.equal(reed.uniforms.uNight, visuals.uniforms.uNight, 'reed night uniform shared');
+    } finally {
+      carpet.dispose();
+      visuals.dispose();
+    }
+  });
+});
+
+test('instance colour tints lift the dark green instead of multiplying it down', () => {
+  const lift = (v) => 0.68 + 0.32 * v;
+  assert.ok(lift(0) === 0.68, 'a black source colour still tints at 0.68');
+  assert.ok(Math.abs(lift(1) - 1) < 1e-9, 'a white source colour tints at 1');
+  for (const src of [grassSrc(), reedSrc()]) {
+    assert.ok(src.includes('0.68 + 0.32 *'), 'shader-side tint lift is applied to instance colours');
+  }
 });

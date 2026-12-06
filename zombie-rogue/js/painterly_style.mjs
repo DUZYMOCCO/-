@@ -29,17 +29,18 @@ export function oilColorToRgb(hex) {
 // 油彩のような重い暗部・泥っぽさ・蛍光緑は使わない。
 export const WATERCOLOR_PALETTE = Object.freeze({
   day: Object.freeze({
-    sunColor: 0xfff0c8, // 斜めから差す温かな薄黄〜黄金の日差し
-    hemiSky: 0xa8cde8, // 澄んだ水彩スカイブルー
-    hemiGround: 0x4e5c8a, // 沈まない澄んだ青紫・インディゴの照り返し
-    fogColor: 0xb6d2e4, // 明るく透明感のある水彩スカイ霞
-    fogNearMul: 0.72, // 霞の入りを柔らかく手前へ
-    fogFarMul: 0.88,
-    sunIntensity: 2.45,
-    hemiIntensity: 0.92,
-    envIntensity: 0.68,
+    sunColor: 0xfff4d4, // リファレンスの明るく澄んだ朝の陽だまり（温かな薄黄金）
+    hemiSky: 0xd2e4f6, // 明るく澄んだ水彩スカイブルー
+    hemiGround: 0x7886b8, // 明るい青紫の照り返し（高架橋や給水塔の影も沈まない）
+    fogColor: 0xdce4ee, // 淡いクリーム〜青紫の水平線ミスト
+    fogNearMul: 0.54, // 霞の入りを柔らかく手前へ（40m 付近から溶ける）
+    fogFarMul: 0.72,
+    sunIntensity: 2.85,
+    hemiIntensity: 1.45,
+    envIntensity: 0.90,
     shadowTint: 0x566494, // 澄んだ青紫の影
     rimColor: 0xfff3cc, // 淡い黄金のリム
+    exposure: 1.30, // 明るく澄んだ朝の露出
   }),
   sunset: Object.freeze({
     sunColor: 0xffad66, // 柔らかい茜黄金
@@ -53,6 +54,7 @@ export const WATERCOLOR_PALETTE = Object.freeze({
     envIntensity: 0.52,
     shadowTint: 0x483c6b,
     rimColor: 0xffc99a,
+    exposure: 1.24,
   }),
   night: Object.freeze({
     sunColor: 0x8eb4dc, // 澄んだ青銀の月光
@@ -66,6 +68,7 @@ export const WATERCOLOR_PALETTE = Object.freeze({
     envIntensity: 0.18,
     shadowTint: 0x141d34,
     rimColor: 0x9dc0e2,
+    exposure: 1.14,
   }),
 });
 
@@ -79,6 +82,7 @@ const PALETTE_SCALAR_KEYS = [
   'envIntensity',
   'fogNearMul',
   'fogFarMul',
+  'exposure',
 ];
 
 /**

@@ -28,7 +28,7 @@ const warmth = (hex) => {
 };
 const isHex24 = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
 const COLOR_KEYS = ['sunColor', 'hemiSky', 'hemiGround', 'fogColor', 'shadowTint', 'rimColor'];
-const SCALAR_KEYS = ['sunIntensity', 'hemiIntensity', 'envIntensity', 'fogNearMul', 'fogFarMul'];
+const SCALAR_KEYS = ['sunIntensity', 'hemiIntensity', 'envIntensity', 'fogNearMul', 'fogFarMul', 'exposure'];
 
 test('watercolor palette: clear blue-violet shadow, warm golden light, bright sky haze', () => {
   const day = evaluateWatercolorPalette(0, 0);
@@ -49,17 +49,21 @@ test('watercolor palette: clear blue-violet shadow, warm golden light, bright sk
     assert.ok(warmth(p.hemiGround) < 0, `${name}: ground bounce is cool blue-violet`);
   }
 
-  // 昼：指定された水彩・ガッシュの光の設計値。
-  assert.equal(day.sunColor, 0xfff0c8, 'warm pale-gold sunlight');
-  assert.equal(day.sunIntensity, 2.45);
-  assert.equal(day.hemiSky, 0xa8cde8, 'clear watercolor sky blue');
-  assert.equal(day.hemiGround, 0x4e5c8a, 'clear indigo ambient shadow');
+  // 昼：リファレンス（明るく澄んだ朝の光）の設計値。
+  assert.equal(day.sunColor, 0xfff4d4, 'warm pale-gold sunlight');
+  assert.equal(day.sunIntensity, 2.85);
+  assert.equal(day.hemiSky, 0xd2e4f6, 'clear watercolor sky blue');
+  assert.equal(day.hemiGround, 0x7886b8, 'bright blue-violet ambient bounce');
   assert.equal(day.shadowTint, 0x566494, 'clear blue-violet shadow');
   assert.equal(day.rimColor, 0xfff3cc, 'pale golden rim');
-  assert.equal(day.fogColor, 0xb6d2e4, 'bright airy watercolor haze');
-  assert.equal(day.fogNearMul, 0.72, 'fog starts softly nearer');
-  assert.equal(day.fogFarMul, 0.88);
+  assert.equal(day.fogColor, 0xdce4ee, 'bright airy cream/blue-violet haze');
+  assert.equal(day.fogNearMul, 0.54, 'fog starts softly nearer (~40m)');
+  assert.equal(day.fogFarMul, 0.72);
+  assert.equal(day.exposure, 1.30, 'bright clear morning exposure');
   assert.ok(luma(day.fogColor) > luma(day.shadowTint) * 1.6, 'haze reads luminous, not muddy');
+  // 明るさは前世代より確実に上がっている（黒潰れ解消の方向性）。
+  assert.ok(luma(day.hemiGround) > 100, `bright ambient bounce (${luma(day.hemiGround)})`);
+  assert.ok(day.sunIntensity > 2.6 && day.hemiIntensity > 1.2, 'strong sky fill');
 
   // 夕景・朝焼け：柔らかい茜黄金と藤紫の影。
   assert.equal(dusk.sunColor, 0xffad66);
@@ -67,11 +71,13 @@ test('watercolor palette: clear blue-violet shadow, warm golden light, bright sk
   assert.equal(dusk.hemiGround, 0x483c6b);
   assert.equal(dusk.shadowTint, 0x483c6b);
   assert.equal(dusk.fogColor, 0xdca08c);
+  assert.equal(dusk.exposure, 1.24);
 
   // 深夜：澄んだ青銀の月光と深い藍紫。
   assert.equal(night.sunColor, 0x8eb4dc);
   assert.equal(night.shadowTint, 0x141d34);
   assert.equal(night.fogColor, 0x121d32);
+  assert.equal(night.exposure, 1.14);
 
   // 昼と夕景のキーライト／リムは温色（深夜だけ青銀の月光に置き換わる）。
   for (const [name, p] of [['day', day], ['sunset', dusk]]) {
@@ -100,7 +106,7 @@ test('palette interpolates smoothly between phases and clamps junk input', () =>
     assert.ok(mid.envIntensity >= night.envIntensity && mid.envIntensity <= day.envIntensity);
     assert.ok(luma(mid.fogColor) <= luma(day.fogColor) && luma(mid.fogColor) >= luma(night.fogColor));
     assert.ok(luma(mid.sunColor) <= luma(day.sunColor) && luma(mid.sunColor) >= luma(night.sunColor));
-    // 霞のかかりは day(0.72/0.88) → night(1/1) へ単調に広がる。
+    // 霞のかかりは day(0.54/0.72) → night(1/1) へ単調に広がる。
     assert.ok(mid.fogNearMul >= day.fogNearMul && mid.fogNearMul <= night.fogNearMul);
     assert.ok(mid.fogFarMul >= day.fogFarMul && mid.fogFarMul <= night.fogFarMul);
   }

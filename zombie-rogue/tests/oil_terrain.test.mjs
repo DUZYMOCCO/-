@@ -102,16 +102,20 @@ test('fragment shader uses a living watercolour palette and warm sun / clear blu
     'C_MOSS', 'C_OLIVE', 'C_RUST', 'C_SLATE']) {
     assert.ok(fs_.includes(name), `${name} palette entry should exist`);
   }
-  // 明るく生き生きした水彩ガッシュ色（従来の暗い油彩泥より明るいリニア値）
-  assert.ok(/vec3 C_MEADOW = vec3\(0\.2747, 0\.4233, 0\.1248\)/.test(fs_),
-    'meadow green should sit at watercolour brightness');
-  assert.ok(/vec3 C_SAND\s+= vec3\(0\.7157, 0\.6105, 0\.3916\)/.test(fs_),
+  // リファレンス準拠の明るい水彩ガッシュ色（黒潰れしないリニア値）
+  assert.ok(/vec3 C_MEADOW = vec3\(0\.4793, 0\.6038, 0\.1746\)/.test(fs_),
+    'meadow green should sit at bright sunlit watercolour');
+  assert.ok(/vec3 C_OCHRE\s+= vec3\(0\.7605, 0\.6240, 0\.2705\)/.test(fs_),
+    'warm ochre should read as sunlit earth');
+  assert.ok(/vec3 C_SAND\s+= vec3\(0\.8632, 0\.7682, 0\.4793\)/.test(fs_),
     'dry sand should stay sunlit, not mud-dark');
+  assert.ok(/vec3 C_SUNGLOW = vec3\(1\.0000, 0\.9131, 0\.6038\)/.test(fs_),
+    'sun-glow cream should reach near full brightness');
   // 彩度は落としすぎない＝控えめな統一感だけ与える
   assert.ok(/const float desat = 0\.10;/.test(fs_), 'desaturation should stay a gentle 0.10');
   // 温色の日差し × 澄んだ青紫〜ラベンダー藍の影
   assert.ok(fs_.includes('C_SUNGLOW'), 'warm sunlight wash colour should exist');
-  assert.ok(/vec3 C_SHADOW = vec3\(0\.32, 0\.39, 0\.56\)/.test(fs_),
+  assert.ok(/vec3 C_SHADOW = vec3\(0\.28, 0\.36, 0\.56\)/.test(fs_),
     'shadows must shift to clear blue-violet, not muddy black');
   assert.ok(/mix\(base, C_SHADOW, cool \* 0\.40\)/.test(fs_),
     'slopes and hollows should be tinted with the blue-violet shadow');
