@@ -7,9 +7,20 @@
 //   中央核 (18, -5)、幅 13.5m × 奥行 9.2m × 天井 3.8m。最寄りの既存コライダーまで 9.5m、
 //   住宅集落まで 16.6m、旧国道・道路・池・丘・ランドマーク・獣道のいずれにも触れない。
 //   スタート (0, 6) から北面の扉 (19.4, -9.6) まで 24.9m、途中に障害物は無い。
-// - ドローコールは合計 9（シェル1 / 窓外グロー1 / 枝葉1 / カーテン1 / 家具1 / 光の筋1 /
-//   埃1 / 窓グレア1 / ランタン1）。屋外では演出グループ（7 本）を隠し、室内専用の太陽光・
-//   影も切るので、屋外で残るのは建物としてのシェルと家具の 2 本だけ。
+// - 描画は「リアルタイム影マップを使わない」のが前提。iOS Safari WebGL で実行中に
+//   shadowMap / castShadow を切り替えると全シェーダー再コンパイルでフリーズするため、
+//   室内の影は「手描きガッシュのテクスチャへベイク」して構造的に回避する。
+//   sun.castShadow は既定 false（opts.shadows === true の明示指定時のみ）。
+// - 手描きテクスチャ（いずれもブラウザ専用・Node では null に倒れる）:
+//     床     : 木目フローリング ＋ 西 4 連窓の黄金ライトパッチ（方立・横桟の影）
+//              ＋ 深い群青の隅影 ＋ 机の接地影まで焼き込み（1024×512）
+//     壁アトラス: 漆喰壁（上部の群青グラデ＋腰壁の羽目板）/ 黒板（チョークの霞・板書）
+//              / 木枠 / 掲示物（1024×512 の 4 スロット）
+//     家具   : 机天板の木目・落書き・擦れ／椅子／ロッカーの青灰スチール縦スリット／
+//              物資箱の板目（1024×512 の 2×2 タイル、インスタンス属性 aTile で切替）
+// - ドローコールは合計 10（床1 / 壁シェル1 / 窓外グロー1 / 枝葉1 / カーテン1 /
+//   家具1 / 光の筋1 / 埃1 / 窓グレア1 / ランタン光1）。屋外では演出グループ（7 本）を
+//   隠し、室内専用の太陽光・環境光も切るので、屋外で残るのは建物としての床＋シェル＋家具。
 // - 西〜南西（夕陽の方位 258°）を向いた 4 連大窓から、低仰角 14° の黄金光が差し込む。
 
 export const SAFEHOUSE_CFG = Object.freeze({
@@ -33,6 +44,7 @@ export const SAFEHOUSE_CFG = Object.freeze({
   shadowMapSize: 1024,
   drawCallBudget: 10,           // 仕様の上限（テストは 12 で検証）
   baseHour: 17.5,
+  vistaUrl: '../assets/textures/safehouse_window_vista.webp',
 });
 
 const TAU = Math.PI * 2;
@@ -148,23 +160,31 @@ export function planSafehouseClassroom({ terrain = null, x = SAFEHOUSE_CFG.x, z 
     width: 5.6, height: 1.5, y0: y + 0.95, y1: y + 2.45, tray: y + 0.92,
   });
 
-  const props = Object.freeze([
-    Object.freeze({ kind: 'crate', x: cx + 5.55, z: cz - 3.55, w: 0.82, h: 0.72, d: 0.66, yaw: 0.22 }),
-    Object.freeze({ kind: 'crate', x: cx + 4.86, z: cz - 3.02, w: 0.62, h: 0.52, d: 0.52, yaw: -0.34 }),
-    Object.freeze({ kind: 'crate', x: cx + 5.62, z: cz + 3.30, w: 0.70, h: 0.60, d: 0.58, yaw: 0.08 }),
-    Object.freeze({ kind: 'lantern', x: cx + 2.42, z: cz + 4.20, y: y + 2.62, r: 0.10 }),
-    Object.freeze({ kind: 'lantern', x: cx + 5.62, z: cz + 0.20, y: y + 1.94, r: 0.10 }),
-    Object.freeze({ kind: 'lantern', x: cx - 0.18, z: cz - 4.02, y: y + 0.90, r: 0.09 }),
-  ]);
+  // 物資箱とランタン。ランタンは壁から浮かせず、物資箱の上・机の上へ確実に接地させる
+  // （footing と supportY を持たせ、テストが接地を検証できるようにする）。
+  const crates = [
+    { x: cx + 5.55, z: cz - 3.55, w: 0.82, h: 0.72, d: 0.66, yaw: 0.22 },
+    { x: cx + 4.86, z: cz - 3.02, w: 0.62, h: 0.52, d: 0.52, yaw: -0.34 },
+    { x: cx + 5.62, z: cz + 3.30, w: 0.70, h: 0.60, d: 0.58, yaw: 0.08 },
+  ];
+  const deskHost = desks.find((d) => d.id === 'desk_0_0') ?? desks[0];
+  const lanterns = [
+    Object.freeze({ kind: 'lantern', x: crates[0].x, z: crates[0].z, y: y + crates[0].h + 0.02, r: 0.10, footing: 'crate', supportY: y + crates[0].h }),
+    Object.freeze({ kind: 'lantern', x: crates[2].x, z: crates[2].z, y: y + crates[2].h + 0.02, r: 0.10, footing: 'crate', supportY: y + crates[2].h }),
+    Object.freeze({ kind: 'lantern', x: deskHost.x + 0.46, z: deskHost.z - 0.10, y: y + deskHost.top + 0.02, r: 0.09, footing: 'desk', supportY: y + deskHost.top }),
+  ];
 
-  const lanterns = Object.freeze(props.filter((p) => p.kind === 'lantern'));
+  const props = Object.freeze([
+    ...crates.map((c) => Object.freeze({ kind: 'crate', ...c })),
+    ...lanterns,
+  ]);
 
   return Object.freeze({
     id: cfg.id, name: cfg.name,
     x: cx, z: cz, y,
     width: cfg.width, depth: cfg.depth, height: cfg.height,
     bounds, inner, door, windows, piers: Object.freeze(piers),
-    colliders, desks: Object.freeze(desks), lockers, chalkboard, props, lanterns,
+    colliders, desks: Object.freeze(desks), lockers, chalkboard, props, lanterns, crates: Object.freeze(crates),
     sun: Object.freeze({
       elevationDeg: cfg.sunElevationDeg,
       azimuthDeg: cfg.sunAzimuthDeg,
@@ -282,9 +302,627 @@ export function evaluateSafehouseSunsetPalette(hour = SAFEHOUSE_CFG.baseHour) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 3. 室内空間・プロップ・黄金夕陽の描画（Three.js）
-//    ドローコールは 9。シェル1 / 窓外グラデーション1 / 逆光シルエット1 / カーテン1 /
-//    家具1（InstancedMesh）/ 光の筋1 / 埃1 / 窓グレア1 / ランタン光1。
+// 3. 焼き込みライトマップ（純データ・Three.js 非依存）
+//    床へ落ちる「4 連窓の黄金の光パッチ」「群青の隅影」「机の接地影」を
+//    UV 空間の矩形群として計算する。描画（Canvas）もテストもこの 1 つのデータを見る。
+// ─────────────────────────────────────────────────────────────
+
+const RAY_REACH_M = 6.2;            // 窓から東へ届く光の長さ（m）
+const RAY_SKEW = 0.26;              // 光の帯が遠方で開く量（× reach）
+
+/**
+ * 床テクスチャへ焼き込むライトマップの純データ。UV は床の (x0..x1, z0..z1) を 0..1 に写す。
+ * 返す矩形のうち、patches = 窓枠の黄金光、mullions/crossBars = 方立・横桟の影、
+ * shadows = 柱・隅に落ちる群青、deskShadows = 机の下の柔らかな接地影。
+ */
+export function computeSafehouseFloorBake(plan) {
+  const p = plan && plan.bounds ? plan : planSafehouseClassroom();
+  const b = p.bounds;
+  const w = Math.max(1e-6, b.width), d = Math.max(1e-6, b.depth);
+  const u0 = 0.02;
+  const u1 = clamp01(u0 + RAY_REACH_M / w);
+  const spreadV = (RAY_REACH_M * RAY_SKEW) / d;
+
+  const patches = [];
+  const mullions = [];
+  const crossBars = [];
+  for (const win of p.windows) {
+    const v0 = clamp01((win.z0 - b.z0) / d);
+    const v1 = clamp01((win.z1 - b.z0) / d);
+    patches.push(Object.freeze({
+      u0, u1, v0, v1,
+      farV0: clamp01(v0 - spreadV), farV1: clamp01(v1 + spreadV),
+      strength: 0.92,
+    }));
+    // 中央の方立（バテン）の影: 窓の中央を縦に走る暗帯。遠方へ行くほど幅が広がる。
+    const vMid = (v0 + v1) / 2;
+    mullions.push(Object.freeze({ u0, u1, v: vMid, half: 0.006 + 0.5 * 0.012 }));
+    // 横桟（トランサム）の影: 光の帯を横切る暗帯。
+    const uMid = clamp01((u0 + u1) / 2);
+    crossBars.push(Object.freeze({ u: uMid, half: clamp01(0.35 / w), v0: clamp01(v0 - spreadV * 0.5), v1: clamp01(v1 + spreadV * 0.5) }));
+  }
+
+  // 深い群青の影: 東壁際（黒板側）・南北の隅・窓間の柱の足元。
+  const shadows = [
+    Object.freeze({ u0: 0.80, u1: 1.0, v0: 0.0, v1: 1.0, strength: 0.62 }),   // 東壁の寄せ影
+    Object.freeze({ u0: 0.0, u1: 1.0, v0: 0.90, v1: 1.0, strength: 0.54 }),   // 南壁（+Z）の隅
+    Object.freeze({ u0: 0.0, u1: 1.0, v0: 0.0, v1: 0.10, strength: 0.50 }),   // 北壁（-Z）の隅
+    Object.freeze({ u0: 0.0, u1: 0.06, v0: 0.0, v1: 1.0, strength: 0.42 }),   // 窓壁の足元
+  ];
+  for (const pier of p.piers) {
+    const v = clamp01((pier.cz - b.z0) / d);
+    shadows.push(Object.freeze({ u0: 0.0, u1: 0.20, v0: clamp01(v - 0.035), v1: clamp01(v + 0.035), strength: 0.46 }));
+  }
+
+  const deskShadows = p.desks.map((desk) => Object.freeze({
+    u: (desk.x - b.x0) / w, v: (desk.z - b.z0) / d,
+    ru: (desk.w * 0.72) / w, rv: (desk.d * 0.86) / d,
+    strength: 0.62,
+  }));
+
+  return Object.freeze({
+    width: w, depth: d,
+    patches: Object.freeze(patches),
+    mullions: Object.freeze(mullions),
+    crossBars: Object.freeze(crossBars),
+    shadows: Object.freeze(shadows),
+    deskShadows: Object.freeze(deskShadows),
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// 4. 手描きガッシュ・テクスチャ（ブラウザ専用・Node では安全に null）
+// ─────────────────────────────────────────────────────────────
+
+export const SAFEHOUSE_TEX = Object.freeze({
+  floor: Object.freeze({ w: 1024, h: 512 }),
+  wall: Object.freeze({ w: 1024, h: 512 }),
+  furniture: Object.freeze({ w: 1024, h: 512 }),
+});
+
+/** 壁アトラスの 4 スロット（UV。u,v が左下、su,sv が幅・高さ）。 */
+export const SAFEHOUSE_ATLAS = Object.freeze({
+  wall: Object.freeze({ u: 0.0, v: 0.0, su: 0.5, sv: 1.0 }),        // 漆喰＋腰壁（512×512）
+  board: Object.freeze({ u: 0.5, v: 0.5, su: 0.5, sv: 0.5 }),        // 黒板（512×256）
+  wood: Object.freeze({ u: 0.5, v: 0.25, su: 0.5, sv: 0.25 }),       // 框・羽目板（512×128）
+  notice: Object.freeze({ u: 0.5, v: 0.0, su: 0.5, sv: 0.25 }),      // 掲示物（512×128）
+});
+
+/** 家具アトラスのタイル（2×2）。 */
+export const SAFEHOUSE_FURNITURE_TILES = Object.freeze({
+  desk: 0, seat: 1, steel: 2, crate: 3,
+});
+
+export const SAFEHOUSE_VISTA_URL = SAFEHOUSE_CFG.vistaUrl;
+
+const tileOf = (slot) => [slot.u, slot.v, slot.su, slot.sv];
+
+const canvas2d = (T, w, h, createCanvas) => {
+  if (!T || typeof T.CanvasTexture !== 'function') return null;
+  let canvas = null;
+  try {
+    if (typeof createCanvas === 'function') canvas = createCanvas(w, h);
+    else if (typeof document !== 'undefined' && document && typeof document.createElement === 'function') {
+      canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+    }
+  } catch {
+    return null;
+  }
+  if (!canvas) return null;
+  const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!ctx) return null;
+  return { canvas, ctx };
+};
+
+const finishTexture = (T, canvas, name) => {
+  const tex = new T.CanvasTexture(canvas);
+  tex.name = name;
+  if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
+  else if (typeof T.sRGBEncoding !== 'undefined') tex.encoding = T.sRGBEncoding;
+  tex.anisotropy = 4;
+  tex.generateMipmaps = true;
+  if (typeof T.LinearMipmapLinearFilter !== 'undefined') tex.minFilter = T.LinearMipmapLinearFilter;
+  if (typeof T.ClampToEdgeWrapping !== 'undefined') { tex.wrapS = T.ClampToEdgeWrapping; tex.wrapT = T.ClampToEdgeWrapping; }
+  tex.needsUpdate = true;
+  return tex;
+};
+
+const paintRng = (seed) => {
+  let s = (seed >>> 0) || 0x9e3779b1;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0;
+    s ^= s >>> 13;
+    s = Math.imul(s, 1274126177) >>> 0;
+    return (s >>> 0) / 4294967296;
+  };
+};
+
+const rgba = (r, g, b, a = 1) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
+
+/** 斜めに開く光の帯を縦スライスで塗る（UV → canvas 座標は呼び側で決める）。 */
+function paintSkewedBand(ctx, x0, x1, y0a, y0b, y1a, y1b, steps, styleOf) {
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const xa = x0 + (x1 - x0) * t;
+    const xb = x0 + (x1 - x0) * ((i + 1) / steps);
+    const va = y0a + (y1a - y0a) * t;
+    const vb = y0b + (y1b - y0b) * t;
+    const top = Math.min(va, vb), bot = Math.max(va, vb);
+    ctx.fillStyle = styleOf(t);
+    ctx.fillRect(xa, top, Math.max(1, xb - xa + 1), Math.max(1, bot - top));
+  }
+}
+
+/** 床: 木目フローリング ＋ 窓枠の黄金光・群青影・机の接地影を焼き込む。 */
+export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
+  const bake = computeSafehouseFloorBake(plan);
+  const size = SAFEHOUSE_TEX.floor;
+  const surface = canvas2d(T, size.w, size.h, opts.createCanvas);
+  if (!surface) return null;
+  const { ctx } = surface;
+  const W = size.w, H = size.h;
+  const rand = paintRng(0x51ab77);
+
+  // ── 板張りの下地（温かな学校のフローリング）──
+  const base = ctx.createLinearGradient(0, 0, W, H);
+  base.addColorStop(0, 'rgb(136,90,52)');
+  base.addColorStop(0.55, 'rgb(106,68,38)');
+  base.addColorStop(1, 'rgb(74,46,26)');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, W, H);
+
+  const planks = 18;
+  const plankH = H / planks;
+  for (let i = 0; i < planks; i++) {
+    const y = i * plankH;
+    const tone = 0.60 + rand() * 0.34;
+    ctx.fillStyle = rgba(126 * tone, 84 * tone, 52 * tone, 0.95);
+    ctx.fillRect(0, y, W, plankH - 1.5);
+    // 板の継ぎ目（強く。遠目でも板が読める）
+    ctx.fillStyle = 'rgba(28,16,8,0.78)';
+    ctx.fillRect(0, y + plankH - 3, W, 3);
+    // 年輪・筆致（乾いたガッシュのドライブラシ）
+    for (let k = 0; k < 26; k++) {
+      const gx = rand() * W, gy = y + rand() * plankH;
+      const len = 30 + rand() * 220;
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(50,30,16,0.30)' : 'rgba(236,190,132,0.24)';
+      ctx.fillRect(gx, gy, len, 1 + rand() * 2.4);
+    }
+    // 板の端の小口（縦の短い継ぎ目）
+    const seams = 1 + ((i * 7) % 3);
+    for (let k = 0; k < seams; k++) {
+      ctx.fillStyle = 'rgba(38,22,10,0.55)';
+      ctx.fillRect(((i * 331 + k * 419) % W), y, 2.5, plankH - 3);
+    }
+    // 擦れ傷
+    for (let k = 0; k < 5; k++) {
+      ctx.fillStyle = 'rgba(240,204,156,0.14)';
+      ctx.fillRect(rand() * W, y + rand() * plankH, 18 + rand() * 90, 0.8 + rand() * 1.2);
+    }
+  }
+  // 広い色ムラ（水彩の暈し）
+  for (let i = 0; i < 40; i++) {
+    const g = ctx.createRadialGradient(rand() * W, rand() * H, 2, rand() * W, rand() * H, 40 + rand() * 160);
+    g.addColorStop(0, rand() < 0.5 ? 'rgba(255,214,150,0.07)' : 'rgba(52,36,60,0.07)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ── 西 4 連窓の黄金ライトパッチ（加算で焼き込み）──
+  ctx.globalCompositeOperation = 'lighter';
+  for (const patch of bake.patches) {
+    const x0 = patch.u0 * W, x1 = patch.u1 * W;
+    // 床クアッドの uv は北 (z0) が v=1。flipY 済み CanvasTexture では canvas 上端が北なので
+    // bake の b（0=北）はそのまま canvas y に写せる。
+    const yNear0 = patch.v0 * H, yNear1 = patch.v1 * H;
+    const yFar0 = patch.farV0 * H, yFar1 = patch.farV1 * H;
+    paintSkewedBand(ctx, x0, x1, yNear0, yNear1, yFar0, yFar1, 40, (t) => {
+      const fade = Math.pow(1 - t, 0.85) * (0.72 + rand() * 0.28);
+      return rgba(255, 214, 126, 0.34 * fade + 0.03);
+    });
+    // 窓際の白飛び寸前の核
+    ctx.fillStyle = 'rgba(255,246,214,0.46)';
+    ctx.fillRect(x0, Math.min(yNear0, yNear1), Math.max(2, 0.02 * W), Math.abs(yNear1 - yNear0));
+    // 遠方の裾の跳ね（窓光の反射）
+    ctx.fillStyle = 'rgba(255,198,110,0.10)';
+    ctx.fillRect(x1 - 0.04 * W, Math.min(yFar0, yFar1), 0.05 * W, Math.abs(yFar1 - yFar0));
+  }
+  // 埃のきらめき（黄金の粒子を床にも焼く）
+  for (let i = 0; i < 220; i++) {
+    ctx.fillStyle = 'rgba(255,232,176,0.12)';
+    ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1 + rand() * 2);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // ── 方立・横桟の影（乗算でクッキリ）──
+  ctx.globalCompositeOperation = 'multiply';
+  for (const m of bake.mullions) {
+    const x0 = m.u0 * W, x1 = m.u1 * W, y = m.v * H, half = Math.max(1, m.half * H);
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, 'rgba(40,30,44,0.72)');
+    g.addColorStop(1, 'rgba(96,78,70,0.05)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, y - half, x1 - x0, half * 2);
+  }
+  for (const cb of bake.crossBars) {
+    const x = cb.u * W, half = Math.max(1, cb.half * W);
+    ctx.fillStyle = 'rgba(46,34,42,0.60)';
+    ctx.fillRect(x - half, cb.v0 * H, half * 2, (cb.v1 - cb.v0) * H);
+  }
+  // 方立の足元の厚い影
+  for (const s of bake.shadows) {
+    if (s.u1 - s.u0 > 0.5) continue;                    // 壁沿いは別処理
+    const x0 = s.u0 * W, w = (s.u1 - s.u0) * W;
+    const y0 = s.v0 * H, h = (s.v1 - s.v0) * H;
+    const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+    g.addColorStop(0, rgba(38, 40, 82, 0.9 * s.strength));
+    g.addColorStop(1, 'rgba(38,40,82,0.03)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, y0, w, h);
+  }
+
+  // ── 深い群青〜藍紫の隅影（乗算）──
+  for (const s of bake.shadows) {
+    if (s.u1 - s.u0 > 0.5) {
+      const y0 = s.v0 * H, h = (s.v1 - s.v0) * H;
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      if (s.u0 > 0.5) {                                  // 東壁の寄せ影
+        g.addColorStop(0, 'rgba(60,64,120,0.04)');
+        g.addColorStop(1, rgba(30, 34, 74, 0.86 * s.strength));
+      } else {
+        g.addColorStop(0, 'rgba(30,34,74,0.0)');
+        g.addColorStop(1, rgba(30, 34, 74, 0.72 * s.strength));
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(s.u0 * W, y0, (s.u1 - s.u0) * W, h);
+    }
+  }
+  // 南・北の隅（v 方向グラデ）
+  for (const s of bake.shadows) {
+    if (s.u1 - s.u0 <= 0.5) continue;
+    if (s.v1 - s.v0 > 0.5) continue;
+    const y0 = s.v0 * H, h = (s.v1 - s.v0) * H;
+    const fromNorth = s.v0 < 0.5;
+    const g = ctx.createLinearGradient(0, fromNorth ? 0 : H, 0, fromNorth ? y0 + h : y0);
+    g.addColorStop(0, 'rgba(34,38,78,0.0)');
+    g.addColorStop(1, rgba(34, 38, 78, 0.78 * s.strength));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, W, h);
+  }
+  // ── 机の下の柔らかな接地影 ──
+  for (const ds of bake.deskShadows) {
+    const cx = ds.u * W, cy = ds.v * H;
+    const rx = Math.max(6, ds.ru * W), ry = Math.max(6, ds.rv * H);
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry));
+    g.addColorStop(0, rgba(34, 36, 80, 0.68 * ds.strength));
+    g.addColorStop(0.7, rgba(34, 36, 80, 0.26 * ds.strength));
+    g.addColorStop(1, 'rgba(34,36,80,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  return finishTexture(T, surface.canvas, 'safehouse floor (baked window light)');
+}
+
+/** 壁アトラス: 漆喰壁＋黒板＋木枠＋掲示物を 1 枚に描く。 */
+export function createSafehouseWallAtlas(T, opts = {}) {
+  const size = SAFEHOUSE_TEX.wall;
+  const surface = canvas2d(T, size.w, size.h, opts.createCanvas);
+  if (!surface) return null;
+  const { ctx } = surface;
+  const W = size.w, H = size.h;
+  const rand = paintRng(0x7ab31c);
+  const A = SAFEHOUSE_ATLAS;
+
+  // ── 漆喰壁（左半分 512×512、下半分に腰壁の羽目板）──
+  const wallSlot = { x: A.wall.u * W, y: (1 - A.wall.v - A.wall.sv) * H, w: A.wall.su * W, h: A.wall.sv * H };
+  {
+    const x = wallSlot.x, y = wallSlot.y, w = wallSlot.w, h = wallSlot.h;
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgb(62,70,140)');        // 天井際の深い群青
+    g.addColorStop(0.22, 'rgb(96,104,164)');
+    g.addColorStop(0.46, 'rgb(178,172,184)');
+    g.addColorStop(0.72, 'rgb(206,198,186)');
+    g.addColorStop(1, 'rgb(150,139,126)');       // 腰壁際へ落ちる
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    // 水彩の筆ムラ
+    for (let i = 0; i < 260; i++) {
+      const bx = x + rand() * w, by = y + rand() * h;
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(255,248,232,0.16)' : 'rgba(84,88,130,0.10)';
+      ctx.fillRect(bx, by, 6 + rand() * 46, 1 + rand() * 3.4);
+    }
+    // 上端・隅の群青グラデーション
+    for (const [gx0, gy0, gx1, gy1, a] of [
+      [x, y, x + w, y + h * 0.5, 0.5],
+      [x, y, x + w * 0.4, y + h, 0.34],
+      [x + w, y, x + w * 0.6, y + h, 0.30],
+    ]) {
+      const rg = ctx.createRadialGradient(gx1, gy1, 8, gx1, gy1, Math.max(w, h) * (a + 0.4));
+      rg.addColorStop(0, rgba(36, 42, 104, 0.72 * a));
+      rg.addColorStop(1, 'rgba(36,42,104,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(x, y, w, h);
+    }
+    // 腰壁の木の羽目板（下 32%）
+    const wy = y + h * 0.68;
+    ctx.fillStyle = 'rgb(104,70,44)';
+    ctx.fillRect(x, wy, w, h - (wy - y));
+    for (let i = 0; i < 9; i++) {
+      const py = wy + i * ((h - (wy - y)) / 9);
+      ctx.fillStyle = rgba(150 * (0.85 + rand() * 0.3), 102 * (0.85 + rand() * 0.3), 62, 0.9);
+      ctx.fillRect(x, py + 1, w, (h - (wy - y)) / 9 - 2);
+      ctx.fillStyle = 'rgba(38,24,14,0.5)';
+      ctx.fillRect(x, py, w, 1.4);
+      for (let k = 0; k < 12; k++) {
+        ctx.fillStyle = rand() < 0.5 ? 'rgba(60,38,20,0.16)' : 'rgba(210,166,118,0.14)';
+        ctx.fillRect(x + rand() * w, py + rand() * ((h - (wy - y)) / 9), 20 + rand() * 90, 1 + rand() * 2);
+      }
+    }
+    // 見切り縁（腰壁の上の細い帯）
+    ctx.fillStyle = 'rgba(70,48,30,0.9)';
+    ctx.fillRect(x, wy - 4, w, 5);
+  }
+
+  // ── 黒板（右上 512×256）──
+  {
+    const x = A.board.u * W, y = (1 - A.board.v - A.board.sv) * H, w = A.board.su * W, h = A.board.sv * H;
+    ctx.fillStyle = 'rgb(30,52,46)';
+    ctx.fillRect(x, y, w, h);
+    // 深い黒板緑のムラ
+    for (let i = 0; i < 180; i++) {
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(18,38,34,0.5)' : 'rgba(58,92,78,0.30)';
+      ctx.fillRect(x + rand() * w, y + rand() * h, 20 + rand() * 120, 2 + rand() * 6);
+    }
+    // チョークの消し跡（白い霞）
+    for (let i = 0; i < 70; i++) {
+      const rx = x + rand() * w, ry = y + rand() * h;
+      const g = ctx.createRadialGradient(rx, ry, 1, rx, ry, 18 + rand() * 60);
+      g.addColorStop(0, 'rgba(232,238,228,0.16)');
+      g.addColorStop(1, 'rgba(232,238,228,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx - 60, ry - 60, 120, 120);
+    }
+    // 板書の掠れ（縦書き風の擦れ線・丸数字の残り）
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = 'rgba(238,244,234,0.22)';
+      const lx = x + 18 + rand() * (w - 60), ly = y + 16 + rand() * (h - 40);
+      ctx.fillRect(lx, ly, 3 + rand() * 46, 1.6 + rand() * 2.2);
+    }
+    // 木の枠
+    ctx.fillStyle = 'rgb(96,66,42)';
+    ctx.fillRect(x - 6, y - 6, w + 12, 6);
+    ctx.fillRect(x - 6, y + h, w + 12, 8);
+    ctx.fillRect(x - 6, y - 6, 6, h + 14);
+    ctx.fillRect(x + w, y - 6, 6, h + 14);
+    // チョーク受け（木目）
+    ctx.fillStyle = 'rgb(140,104,64)';
+    ctx.fillRect(x - 4, y + h + 8, w + 8, 12);
+    for (let i = 0; i < 24; i++) {
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(70,46,24,0.35)' : 'rgba(214,176,128,0.28)';
+      ctx.fillRect(x + rand() * w, y + h + 9 + rand() * 10, 16 + rand() * 60, 1);
+    }
+  }
+
+  // ── 木（右中 512×128）──
+  {
+    const x = A.wood.u * W, y = (1 - A.wood.v - A.wood.sv) * H, w = A.wood.su * W, h = A.wood.sv * H;
+    ctx.fillStyle = 'rgb(104,70,42)';
+    ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < 6; i++) {
+      const py = y + i * (h / 6);
+      ctx.fillStyle = rgba(148 * (0.85 + rand() * 0.35), 100 * (0.85 + rand() * 0.35), 60, 0.95);
+      ctx.fillRect(x, py + 1, w, h / 6 - 1.5);
+      ctx.fillStyle = 'rgba(44,28,16,0.5)';
+      ctx.fillRect(x, py, w, 1.2);
+      for (let k = 0; k < 16; k++) {
+        ctx.fillStyle = rand() < 0.5 ? 'rgba(60,38,20,0.20)' : 'rgba(216,170,120,0.16)';
+        ctx.fillRect(x + rand() * w, py + rand() * (h / 6), 24 + rand() * 120, 1 + rand() * 2);
+      }
+    }
+  }
+
+  // ── 掲示物（右下 512×128）──
+  {
+    const x = A.notice.u * W, y = (1 - A.notice.v - A.notice.sv) * H, w = A.notice.su * W, h = A.notice.sv * H;
+    ctx.fillStyle = 'rgb(126,96,66)';
+    ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(90,66,44,0.5)' : 'rgba(170,142,106,0.4)';
+      ctx.fillRect(x + rand() * w, y + rand() * h, 2 + rand() * 10, 2 + rand() * 6);
+    }
+    // 画鋲の影（隅を落として貼ってある感を出す）
+    const paperW = (w - 26) / 5;
+    for (let i = 0; i < 5; i++) {
+      const px = x + 10 + i * (paperW + 2);
+      const ph = h * (0.56 + ((i * 37) % 5) * 0.05);
+      ctx.fillStyle = 'rgba(40,30,22,0.45)';
+      ctx.fillRect(px + 2, y + 12, paperW, ph);
+      ctx.fillStyle = i === 1 ? 'rgb(240,232,206)' : 'rgb(224,214,186)';
+      ctx.fillRect(px, y + 10, paperW, ph);
+      ctx.fillStyle = 'rgba(60,56,50,0.45)';
+      for (let k = 0; k < 5; k++) ctx.fillRect(px + 4, y + 18 + k * 7, paperW - 8, 1);
+      // 画鋲
+      ctx.fillStyle = i % 2 ? 'rgb(150,72,60)' : 'rgb(70,84,120)';
+      ctx.fillRect(px + paperW / 2 - 2, y + 12, 4, 4);
+    }
+  }
+
+  return finishTexture(T, surface.canvas, 'safehouse wall atlas (plaster, board, notice)');
+}
+
+/** 家具アトラス: 机天板の木目・落書き・擦れ／座面／ロッカーのスチール／物資箱。 */
+export function createSafehouseFurnitureAtlas(T, opts = {}) {
+  const size = SAFEHOUSE_TEX.furniture;
+  const surface = canvas2d(T, size.w, size.h, opts.createCanvas);
+  if (!surface) return null;
+  const { ctx } = surface;
+  const W = size.w, H = size.h;
+  const rand = paintRng(0x2be1a4);
+  const TW = W / 2, TH = H / 2;
+  const tileAt = (index) => ({ x: (index % 2) * TW, y: Math.floor(index / 2) * TH });
+
+  const woodGrain = (x, y, w, h, base, lines = 40) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < lines; i++) {
+      ctx.fillStyle = rand() < 0.45 ? 'rgba(66,40,22,0.24)' : 'rgba(226,182,130,0.18)';
+      ctx.fillRect(x + rand() * w, y + rand() * h, 24 + rand() * 150, 1 + rand() * 2.6);
+    }
+    for (let i = 0; i < 6; i++) {                       // 節
+      const nx = x + rand() * w, ny = y + rand() * h;
+      const g = ctx.createRadialGradient(nx, ny, 1, nx, ny, 8 + rand() * 14);
+      g.addColorStop(0, 'rgba(70,42,22,0.55)');
+      g.addColorStop(1, 'rgba(70,42,22,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(nx - 16, ny - 16, 32, 32);
+    }
+  };
+
+  // ── 机天板（左上）: 温かな木目＋落書き＋擦れ傷 ──
+  {
+    const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.desk);
+    woodGrain(x, y, TW, TH, 'rgb(166,116,66)', 70);
+    // 落書き（消しゴムで消し切れていない鉛筆の走り書き）
+    for (let i = 0; i < 22; i++) {
+      ctx.fillStyle = 'rgba(52,48,68,0.52)';
+      const lx = x + 20 + rand() * (TW - 60), ly = y + 20 + rand() * (TH - 60);
+      ctx.fillRect(lx, ly, 4 + rand() * 44, 1.4 + rand() * 2.4);
+      if (i % 3 === 0) ctx.fillRect(lx, ly + 3, 1.8, 10 + rand() * 24);
+      if (i % 5 === 0) {                                 // 小さい落書きの輪
+        ctx.fillStyle = 'rgba(52,48,68,0.42)';
+        ctx.fillRect(lx, ly - 2, 16 + rand() * 12, 2);
+        ctx.fillRect(lx, ly + 8, 14 + rand() * 14, 2);
+      }
+    }
+    // 目立つ擦れ（白い乾いた跡）
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = 'rgba(236,214,180,0.22)';
+      ctx.fillRect(x + rand() * TW, y + rand() * TH, 20 + rand() * 90, 1.6 + rand() * 3);
+    }
+    // 木口の縁
+    ctx.fillStyle = 'rgba(58,34,18,0.7)';
+    ctx.fillRect(x, y, TW, 4);
+    ctx.fillRect(x, y + TH - 4, TW, 4);
+  }
+
+  // ── 椅子の座面（右上）──
+  {
+    const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.seat);
+    woodGrain(x, y, TW, TH, 'rgb(186,140,90)', 46);
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = 'rgba(70,46,26,0.22)';
+      ctx.fillRect(x + rand() * TW, y + rand() * TH, 30 + rand() * 120, 1.4 + rand() * 2);
+    }
+  }
+
+  // ── ロッカーのスチール（左下）: くすんだ青灰＋縦スリット＋陰影 ──
+  {
+    const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.steel);
+    const g = ctx.createLinearGradient(x, y, x + TW, y + TH);
+    g.addColorStop(0, 'rgb(132,146,150)');
+    g.addColorStop(0.5, 'rgb(104,118,124)');
+    g.addColorStop(1, 'rgb(74,86,92)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, TW, TH);
+    // 塗装のムラ・錆
+    for (let i = 0; i < 120; i++) {
+      ctx.fillStyle = rand() < 0.6 ? 'rgba(58,68,74,0.28)' : 'rgba(198,208,208,0.14)';
+      ctx.fillRect(x + rand() * TW, y + rand() * TH, 3 + rand() * 30, 1 + rand() * 6);
+    }
+    // 縦スリット（通気孔）
+    for (let i = 0; i < 8; i++) {
+      const sx = x + 14 + i * (TW - 28) / 8;
+      ctx.fillStyle = 'rgba(28,34,40,0.85)';
+      ctx.fillRect(sx, y + 18, 3, TH - 36);
+      ctx.fillStyle = 'rgba(210,220,222,0.32)';
+      ctx.fillRect(sx + 3, y + 18, 1.4, TH - 36);
+    }
+    // パネルの境目・ハンドルの陰
+    ctx.fillStyle = 'rgba(36,44,50,0.7)';
+    ctx.fillRect(x + TW / 2 - 1.5, y, 3, TH);
+    ctx.fillStyle = 'rgba(24,30,36,0.8)';
+    ctx.fillRect(x + TW / 2 + 10, y + TH * 0.44, 6, 26);
+    // 上端のハイライト（夕陽の面取り）
+    ctx.fillStyle = 'rgba(238,240,232,0.26)';
+    ctx.fillRect(x, y, TW, 3);
+    ctx.fillStyle = 'rgba(24,30,36,0.45)';
+    ctx.fillRect(x, y + TH - 4, TW, 4);
+  }
+
+  // ── 物資箱（右下）: 板目・補強・スタンプ ──
+  {
+    const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.crate);
+    woodGrain(x, y, TW, TH, 'rgb(150,106,60)', 40);
+    for (let i = 0; i < 5; i++) {                       // 横板の継ぎ目
+      const py = y + i * (TH / 5);
+      ctx.fillStyle = 'rgba(46,28,14,0.6)';
+      ctx.fillRect(x, py, TW, 2.4);
+      ctx.fillStyle = 'rgba(214,170,120,0.18)';
+      ctx.fillRect(x, py + 2.4, TW, 1.6);
+    }
+    // 角の補強金具（青灰のスチール帯）
+    ctx.fillStyle = 'rgba(96,106,112,0.95)';
+    ctx.fillRect(x, y, 14, TH);
+    ctx.fillRect(x + TW - 14, y, 14, TH);
+    ctx.fillStyle = 'rgba(196,206,208,0.55)';
+    ctx.fillRect(x + 2, y, 2.4, TH);
+    ctx.fillRect(x + TW - 12, y, 2.4, TH);
+    // 上下の縁金具
+    ctx.fillStyle = 'rgba(96,106,112,0.95)';
+    ctx.fillRect(x, y, TW, 9);
+    ctx.fillRect(x, y + TH - 9, TW, 9);
+    ctx.fillStyle = 'rgba(210,218,218,0.4)';
+    ctx.fillRect(x, y + 1.5, TW, 1.8);
+    ctx.fillRect(x, y + TH - 7.5, TW, 1.8);
+    // スタンプ（褪せた黒インク）
+    ctx.fillStyle = 'rgba(40,36,32,0.5)';
+    ctx.fillRect(x + TW * 0.3, y + TH * 0.34, TW * 0.34, 2.4);
+    ctx.fillRect(x + TW * 0.3, y + TH * 0.34, 2.4, TH * 0.2);
+    ctx.fillRect(x + TW * 0.3, y + TH * 0.54, TW * 0.34, 2.4);
+  }
+
+  return finishTexture(T, surface.canvas, 'safehouse furniture atlas (wood, steel, crate)');
+}
+
+/**
+ * 窓外の実絵アセット（高輝度の夕陽）を非同期で読む。読み込み完了までは既存の
+ * 黄金グラデ＋逆光葉シェーダーがそのまま見える（uVistaMix = 0）。
+ * Node / TextureLoader 無し / 404 では何もしない（status を返すだけ）。
+ */
+export function loadSafehouseWindowVista(T, uniforms, opts = {}) {
+  const result = { status: 'skipped', texture: null, url: opts.url ?? SAFEHOUSE_VISTA_URL };
+  if (!T || typeof T.TextureLoader !== 'function') return result;
+  if (typeof document === 'undefined' || !document) return result;
+  try {
+    const loader = new T.TextureLoader();
+    if (typeof loader.setCrossOrigin === 'function') loader.setCrossOrigin?.('anonymous');
+    result.status = 'loading';
+    loader.load(
+      result.url,
+      (tex) => {
+        if (!tex) { result.status = 'fallback'; return; }
+        if (result.cancelled) { tex.dispose?.(); return; }
+        if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
+        result.texture = tex;
+        result.status = 'ready';
+        if (uniforms?.uVista?.value !== undefined) uniforms.uVista.value = tex;
+        if (uniforms?.uVistaMix?.value !== undefined) uniforms.uVistaMix.value = 1;
+      },
+      undefined,
+      () => { result.status = 'fallback'; },
+    );
+  } catch {
+    result.status = 'fallback';
+  }
+  return result;
+}
+
+// ─────────────────────────────────────────────────────────────
+// 5. 室内空間・プロップ・黄金夕陽の描画（Three.js）
 // ─────────────────────────────────────────────────────────────
 
 // 太陽方位（西 258°・仰角 14°）を視線側へ 1.05 倒した半ベクトル。リムライトが
@@ -299,38 +937,52 @@ const SHEEN_DIR = (() => {
 })();
 
 const SHELL_COLORS = Object.freeze({
-  floor: 0x9c673b, floorAlt: 0x6b4528, wall: 0x7b85a4, wallWarm: 0x6a7394,
-  ceiling: 0x4b557a, frame: 0x5c3c24, board: 0x223632, tray: 0x7c5836, skirting: 0x5c3e28,
+  // 手描きアトラスを貼る面は「ほぼ白」の頂点色にして、色はテクスチャに任せる
+  // （頂点色は map に乗算されるので、濃い色を置くと漆喰が黒く潰れる）。
+  floor: 0x9c673b, floorAlt: 0x6b4528, wall: 0xf2efe8, wallWarm: 0xeae4d8,
+  ceiling: 0xa8aec4, frame: 0xf2e8dc, board: 0x223632, tray: 0xe8dcc8, skirting: 0xd8cbb8,
+  paper: 0xefe6cf,
 });
 
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const col3 = (hex) => [ch(hex, 16), ch(hex, 8), ch(hex, 0)];
 
-/** 位置・法線・色を積む最小のジオメトリビルダ。四角形だけを並べる。 */
+const TILE_FULL = Object.freeze([0, 0, 1, 1]);
+const slabTile = (slot) => tileOf(slot);
+const WALL_TILE = slabTile(SAFEHOUSE_ATLAS.wall);
+const BOARD_TILE = slabTile(SAFEHOUSE_ATLAS.board);
+const WOOD_TILE = slabTile(SAFEHOUSE_ATLAS.wood);
+const NOTICE_TILE = slabTile(SAFEHOUSE_ATLAS.notice);
+// 天井は漆喰の上半分（腰壁を含めない）だけを貼る。
+const CEILING_TILE = Object.freeze([SAFEHOUSE_ATLAS.wall.u, 0.52, SAFEHOUSE_ATLAS.wall.su, 0.44]);
+
+/** 位置・法線・色・UV・アトラスタイルを積む最小のジオメトリビルダ。四角形だけを並べる。 */
 function makeQuadBuilder() {
-  const pos = [], nor = [], col = [], idx = [];
-  const push = (a, b, c, d, color) => {
+  const pos = [], nor = [], col = [], uvArr = [], tileArr = [], idx = [];
+  const push = (a, b, c, d, color, tile) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const len = Math.hypot(nx, ny, nz) || 1;
     nx /= len; ny /= len; nz /= len;
     const base = pos.length / 3;
-    for (const v of [a, b, c, d]) { pos.push(v[0], v[1], v[2]); nor.push(nx, ny, nz); col.push(color[0], color[1], color[2]); }
+    const t = tile || TILE_FULL;
+    for (const v of [a, b, c, d]) { pos.push(v[0], v[1], v[2]); nor.push(nx, ny, nz); col.push(color[0], color[1], color[2]); tileArr.push(t[0], t[1], t[2], t[3]); }
+    uvArr.push(0, 0, 1, 0, 1, 1, 0, 1);
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
   /** 軸並行の直方体（6面）。 */
-  const box = (x0, y0, z0, x1, y1, z1, color) => {
+  const box = (x0, y0, z0, x1, y1, z1, color, tile) => {
     const c = Array.isArray(color) ? color : col3(color);
-    push([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], c); // +Y
-    push([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], c); // -Y
-    push([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], c); // -Z
-    push([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], c); // +Z
-    push([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], c); // -X
-    push([x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [x1, y0, z0], c); // +X
+    push([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], c, tile); // +Y
+    push([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], c, tile); // -Y
+    push([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], c, tile); // -Z
+    push([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], c, tile); // +Z
+    push([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], c, tile); // -X
+    push([x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [x1, y0, z0], c, tile); // +X
   };
-  const quad = (a, b, c, d, color) => push(a, b, c, d, Array.isArray(color) ? color : col3(color));
-  return { pos, nor, col, idx, box, quad };
+  const quad = (a, b, c, d, color, tile) => push(a, b, c, d, Array.isArray(color) ? color : col3(color), tile);
+  return { pos, nor, col, uvArr, tileArr, idx, box, quad };
 }
 
 function geometryOf(T, b) {
@@ -338,11 +990,17 @@ function geometryOf(T, b) {
   g.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3));
   g.setAttribute('normal', new T.Float32BufferAttribute(b.nor, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(b.col, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(b.uvArr, 2));
+  g.setAttribute('aTile', new T.Float32BufferAttribute(b.tileArr, 4));
   g.setIndex(b.idx);
   return g;
 }
 
-/** 視線×法線のフレネルで細い黄金のリムを足す（室内ブレンド連動）。 */
+/**
+ * 視線×法線のフレネルで黄金のリムを足す（室内ブレンド連動・uRimStrength で強度制御）。
+ * さらに、アトラスを貼ったときの UV をインスタンス／面ごとに切り替えるため
+ * `aTile`（offsetU, offsetV, scaleU, scaleV）で vMapUv を上書きする。
+ */
 export function applyGoldenRim(material, uniforms) {
   if (!material) return material;
   const prevCompile = material.onBeforeCompile;
@@ -352,99 +1010,121 @@ export function applyGoldenRim(material, uniforms) {
     shader.uniforms.uSafehouseBlend = uniforms.uSafehouseBlend;
     shader.uniforms.uRimColor = uniforms.uRimColor;
     shader.uniforms.uSheenDir = uniforms.uSheenDir;
-    shader.vertexShader = `varying vec3 vSnPos;\nvarying vec3 vSnNormal;\n${shader.vertexShader}`.replace(
+    shader.uniforms.uRimStrength = uniforms.uRimStrength;
+    shader.vertexShader = `attribute vec4 aTile;\nvarying vec3 vSnPos;\nvarying vec3 vSnNormal;\n${shader.vertexShader}`.replace(
       '#include <worldpos_vertex>',
       `#include <worldpos_vertex>
       vSnPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vSnNormal = normalize(mat3(modelMatrix) * objectNormal);`,
+    ).replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+      #ifdef USE_MAP
+        vMapUv = uv * aTile.zw + aTile.xy;
+      #endif`,
     );
-    shader.fragmentShader = `varying vec3 vSnPos;\nvarying vec3 vSnNormal;\nuniform float uSafehouseBlend;\nuniform vec3 uRimColor;\nuniform vec3 uSheenDir;\n${shader.fragmentShader}`;
+    shader.fragmentShader = `varying vec3 vSnPos;\nvarying vec3 vSnNormal;\nuniform float uSafehouseBlend;\nuniform vec3 uRimColor;\nuniform vec3 uSheenDir;\nuniform float uRimStrength;\n${shader.fragmentShader}`;
     const rim = `
       {
         vec3 snN = normalize(vSnNormal);
         vec3 snV = normalize(cameraPosition - vSnPos);
         float snFres = pow(1.0 - clamp(abs(dot(snN, snV)), 0.0, 1.0), 3.0);
         float snSheen = clamp(dot(snN, normalize(uSheenDir)), 0.0, 1.0);
-        gl_FragColor.rgb += uRimColor * snFres * (0.30 + 0.70 * snSheen) * uSafehouseBlend;
+        gl_FragColor.rgb += uRimColor * snFres * (0.30 + 0.70 * snSheen) * uSafehouseBlend * uRimStrength;
       }`;
     shader.fragmentShader = shader.fragmentShader.includes('#include <opaque_fragment>')
       ? shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>${rim}`)
       : `${shader.fragmentShader}${rim}`;
   };
-  material.customProgramCacheKey = () => `${prevKey}:zr-safehouse-rim-v1`;
+  material.customProgramCacheKey = () => `${prevKey}:zr-safehouse-rim-v2`;
   material.needsUpdate = true;
   return material;
 }
 
-/** 教室シェル（床板・壁・天井・黒板・窓枠と格子桟・扉枠）。 */
+/** 床（焼き込みライトマップつきの 1 枚板）。 */
+function buildFloor(Context, plan) {
+  const { T } = Context;
+  const bb = plan.bounds, fy = plan.y + 0.08;
+  const b = makeQuadBuilder();
+  b.quad([bb.x0, fy, bb.z1], [bb.x1, fy, bb.z1], [bb.x1, fy, bb.z0], [bb.x0, fy, bb.z0], 0xffffff, TILE_FULL);
+  const geo = geometryOf(T, b);
+  const mat = new T.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.9, metalness: 0.02, side: T.DoubleSide,
+  });
+  if (Context.floorTexture) mat.map = Context.floorTexture;
+  applyGoldenRim(mat, Context.uniforms);
+  const mesh = new T.Mesh(geo, mat);
+  mesh.name = 'safehouse_floor';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** 教室シェル（壁・天井・黒板・窓枠と格子桟・扉枠）。床は buildFloor。 */
 function buildShell(Context, plan) {
   const { T } = Context;
   const b = makeQuadBuilder();
   const bb = plan.bounds, y = plan.y, t = SAFEHOUSE_CFG.wallThickness;
   const top = y + SAFEHOUSE_CFG.height;
 
-  // 床板（Z 方向へ板を並べる。地表メッシュの貫通を防ぐため +0.08m 浮かせる）
-  const planks = 18, plankD = SAFEHOUSE_CFG.depth / planks, fy = y + 0.08;
-  for (let i = 0; i < planks; i++) {
-    const z0 = bb.z0 + i * plankD, z1 = z0 + plankD;
-    const wiggle = ((i * 37) % 7) / 7;
-    b.quad([bb.x0, fy, z1], [bb.x1, fy, z1], [bb.x1, fy, z0], [bb.x0, fy, z0],
-      lerp3(col3(SHELL_COLORS.floor), col3(SHELL_COLORS.floorAlt), wiggle * 0.85));
-  }
-  // 天井（室内から見上げる面）
-  b.quad([bb.x0, top, bb.z0], [bb.x1, top, bb.z0], [bb.x1, top, bb.z1], [bb.x0, top, bb.z1], SHELL_COLORS.ceiling);
+  // 天井（室内から見上げる面。漆喰の上半分＋群青の頂点色）
+  b.quad([bb.x0, top, bb.z0], [bb.x1, top, bb.z0], [bb.x1, top, bb.z1], [bb.x0, top, bb.z1], SHELL_COLORS.ceiling, CEILING_TILE);
 
   const wallC = col3(SHELL_COLORS.wall);
   // 東壁（黒板側）・南壁
-  b.quad([bb.x1, y, bb.z0], [bb.x1, y, bb.z1], [bb.x1, top, bb.z1], [bb.x1, top, bb.z0], wallC);
-  b.quad([bb.x0, y, bb.z1], [bb.x1, y, bb.z1], [bb.x1, top, bb.z1], [bb.x0, top, bb.z1], wallC);
+  b.quad([bb.x1, y, bb.z0], [bb.x1, y, bb.z1], [bb.x1, top, bb.z1], [bb.x1, top, bb.z0], wallC, WALL_TILE);
+  b.quad([bb.x0, y, bb.z1], [bb.x1, y, bb.z1], [bb.x1, top, bb.z1], [bb.x0, top, bb.z1], wallC, WALL_TILE);
   // 北壁（扉の開口を残す）
   const d = plan.door;
-  b.quad([bb.x0, y, bb.z0], [d.x0, y, bb.z0], [d.x0, top, bb.z0], [bb.x0, top, bb.z0], wallC);
-  b.quad([d.x1, y, bb.z0], [bb.x1, y, bb.z0], [bb.x1, top, bb.z0], [d.x1, top, bb.z0], wallC);
-  b.quad([d.x0, d.y1, bb.z0], [d.x1, d.y1, bb.z0], [d.x1, top, bb.z0], [d.x0, top, bb.z0], wallC);
+  b.quad([bb.x0, y, bb.z0], [d.x0, y, bb.z0], [d.x0, top, bb.z0], [bb.x0, top, bb.z0], wallC, WALL_TILE);
+  b.quad([d.x1, y, bb.z0], [bb.x1, y, bb.z0], [bb.x1, top, bb.z0], [d.x1, top, bb.z0], wallC, WALL_TILE);
+  b.quad([d.x0, d.y1, bb.z0], [d.x1, d.y1, bb.z0], [d.x1, top, bb.z0], [d.x0, top, bb.z0], wallC, WALL_TILE);
 
   // 西壁（4 連窓の腰壁・まぐさ・方立）
   const sill = y + SAFEHOUSE_CFG.windowSill, head = y + SAFEHOUSE_CFG.windowHead;
-  b.quad([bb.x0, y, bb.z0], [bb.x0, y, bb.z1], [bb.x0, sill, bb.z1], [bb.x0, sill, bb.z0], wallC);
-  b.quad([bb.x0, head, bb.z0], [bb.x0, head, bb.z1], [bb.x0, top, bb.z1], [bb.x0, top, bb.z0], wallC);
+  b.quad([bb.x0, y, bb.z0], [bb.x0, y, bb.z1], [bb.x0, sill, bb.z1], [bb.x0, sill, bb.z0], wallC, WALL_TILE);
+  b.quad([bb.x0, head, bb.z0], [bb.x0, head, bb.z1], [bb.x0, top, bb.z1], [bb.x0, top, bb.z0], wallC, WALL_TILE);
   for (const pier of plan.piers) {
     const z0 = pier.cz - pier.width / 2, z1 = pier.cz + pier.width / 2;
-    b.quad([bb.x0, sill, z0], [bb.x0, sill, z1], [bb.x0, head, z1], [bb.x0, head, z0], wallC);
+    b.quad([bb.x0, sill, z0], [bb.x0, sill, z1], [bb.x0, head, z1], [bb.x0, head, z0], wallC, WALL_TILE);
   }
 
   // 窓枠（木の框）＋ 縦の格子桟と横の貫
   const frameC = SHELL_COLORS.frame;
   const fx0 = bb.x0 + 0.02, fx1 = bb.x0 + 0.16;
   for (const w of plan.windows) {
-    b.box(fx0, sill - 0.06, w.z0 - 0.05, fx1, sill + 0.02, w.z1 + 0.05, frameC);          // 窓台
-    b.box(fx0, head - 0.02, w.z0 - 0.05, fx1, head + 0.08, w.z1 + 0.05, frameC);          // 鴨居
+    b.box(fx0, sill - 0.06, w.z0 - 0.05, fx1, sill + 0.02, w.z1 + 0.05, frameC, WOOD_TILE);          // 窓台
+    b.box(fx0, head - 0.02, w.z0 - 0.05, fx1, head + 0.08, w.z1 + 0.05, frameC, WOOD_TILE);          // 鴨居
     const midZ = (w.z0 + w.z1) / 2;
-    b.box(fx0, sill, midZ - 0.035, fx1 - 0.02, head, midZ + 0.035, frameC);               // 方立
+    b.box(fx0, sill, midZ - 0.035, fx1 - 0.02, head, midZ + 0.035, frameC, WOOD_TILE);               // 方立
     const midY = (sill + head) / 2;
-    b.box(fx0, midY - 0.028, w.z0, fx1 - 0.02, midY + 0.028, w.z1, frameC);               // 横桟
+    b.box(fx0, midY - 0.028, w.z0, fx1 - 0.02, midY + 0.028, w.z1, frameC, WOOD_TILE);               // 横桟
   }
 
   // 扉枠（沓摺・鴨居・袖柱）
-  b.box(d.x0 - 0.08, d.y0, bb.z0 - 0.02, d.x0, d.y1 + 0.08, bb.z0 + t + 0.02, frameC);
-  b.box(d.x1, d.y0, bb.z0 - 0.02, d.x1 + 0.08, d.y1 + 0.08, bb.z0 + t + 0.02, frameC);
-  b.box(d.x0 - 0.08, d.y1, bb.z0 - 0.02, d.x1 + 0.08, d.y1 + 0.08, bb.z0 + t + 0.02, frameC);
+  b.box(d.x0 - 0.08, d.y0, bb.z0 - 0.02, d.x0, d.y1 + 0.08, bb.z0 + t + 0.02, frameC, WOOD_TILE);
+  b.box(d.x1, d.y0, bb.z0 - 0.02, d.x1 + 0.08, d.y1 + 0.08, bb.z0 + t + 0.02, frameC, WOOD_TILE);
+  b.box(d.x0 - 0.08, d.y1, bb.z0 - 0.02, d.x1 + 0.08, d.y1 + 0.08, bb.z0 + t + 0.02, frameC, WOOD_TILE);
 
   // 幅木（壁の足元を締める）
   const sk = SHELL_COLORS.skirting;
-  b.box(bb.x1 - t, y, bb.z0 + t, bb.x1 - t + 0.03, y + 0.11, bb.z1 - t, sk);
-  b.box(bb.x0 + t, y, bb.z1 - t - 0.03, bb.x1 - t, y + 0.11, bb.z1 - t, sk);
+  b.box(bb.x1 - t, y, bb.z0 + t, bb.x1 - t + 0.03, y + 0.11, bb.z1 - t, sk, WOOD_TILE);
+  b.box(bb.x0 + t, y, bb.z1 - t - 0.03, bb.x1 - t, y + 0.11, bb.z1 - t, sk, WOOD_TILE);
 
   // 黒板（東壁）とチョーク受け
   const cb = plan.chalkboard;
   b.quad([cb.x - 0.02, cb.y1, cb.z - cb.width / 2], [cb.x - 0.02, cb.y1, cb.z + cb.width / 2],
-    [cb.x - 0.02, cb.y0, cb.z + cb.width / 2], [cb.x - 0.02, cb.y0, cb.z - cb.width / 2], SHELL_COLORS.board);
-  b.box(cb.x - 0.14, cb.tray - 0.06, cb.z - cb.width / 2, cb.x - 0.02, cb.tray, cb.z + cb.width / 2, SHELL_COLORS.tray);
+    [cb.x - 0.02, cb.y0, cb.z + cb.width / 2], [cb.x - 0.02, cb.y0, cb.z - cb.width / 2], 0xffffff, BOARD_TILE);
+  b.box(cb.x - 0.14, cb.tray - 0.06, cb.z - cb.width / 2, cb.x - 0.02, cb.tray, cb.z + cb.width / 2, SHELL_COLORS.tray, WOOD_TILE);
+
+  // 掲示物（南壁に貼られた紙の束）
+  b.quad([bb.x0 + 1.2, y + 1.16, bb.z1 - 0.02], [bb.x0 + 2.9, y + 1.16, bb.z1 - 0.02],
+    [bb.x0 + 2.9, y + 2.02, bb.z1 - 0.02], [bb.x0 + 1.2, y + 2.02, bb.z1 - 0.02], 0xffffff, NOTICE_TILE);
 
   const geo = geometryOf(T, b);
   const mat = new T.MeshStandardMaterial({
     vertexColors: true, roughness: 0.86, metalness: 0.02, side: T.DoubleSide,
   });
+  if (Context.wallTexture) mat.map = Context.wallTexture;
   applyGoldenRim(mat, Context.uniforms);
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'safehouse_shell';
@@ -467,6 +1147,8 @@ function buildWindowSky(Context, plan) {
       uHorizon: { value: new T.Color(0xffd27a) },
       uBlend: Context.uniforms.uSafehouseBlend,
       uTime: Context.uniforms.uTime,
+      uVista: Context.uniforms.uVista,
+      uVistaMix: Context.uniforms.uVistaMix,
     },
     vertexShader: `
       varying vec2 vUv;
@@ -477,6 +1159,7 @@ function buildWindowSky(Context, plan) {
     fragmentShader: `
       uniform vec3 uTop; uniform vec3 uGlow; uniform vec3 uHorizon;
       uniform float uBlend; uniform float uTime;
+      uniform sampler2D uVista; uniform float uVistaMix;
       varying vec2 vUv;
       void main() {
         float vertical = clamp(vUv.y, 0.0, 1.0);
@@ -487,6 +1170,12 @@ function buildWindowSky(Context, plan) {
         // ゆっくり流れる葉の隙間の明滅
         float shimmer = 0.5 + 0.5 * sin(uTime * 0.35 + vUv.x * 26.0 + vUv.y * 9.0);
         col += uGlow * 0.06 * shimmer;
+        // 実絵アセット（サムネイル／撮影写真）が読めたら差し替え。無ければ上の絵がそのまま残る。
+        if (uVistaMix > 0.001) {
+          vec3 vista = texture2D(uVista, vUv).rgb;
+          col = mix(col, vista * 1.06, uVistaMix * 0.92);
+          col += uGlow * 0.05 * shimmer * (1.0 - uVistaMix);
+        }
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -552,7 +1241,7 @@ function buildBacklitBranches(Context, plan) {
   return mesh;
 }
 
-/** 風に揺れる半透過カーテン（4 連窓の端と間に吊るす）。 */
+/** 風に揺れる半透過カーテン（紫〜薔薇色のひだと、夕陽を透かす黄金の裏透け）。 */
 function buildCurtains(Context, plan) {
   const { T } = Context;
   const bb = plan.bounds, y = plan.y;
@@ -602,6 +1291,8 @@ function buildCurtains(Context, plan) {
       uBlend: Context.uniforms.uSafehouseBlend,
       uWarm: { value: new T.Color(0xffd9a0) },
       uShade: { value: new T.Color(0x6a5b8c) },
+      uRose: { value: new T.Color(0xc98aa8) },
+      uDrape: { value: 1 },
       uRod: { value: rod },
       uSill: { value: sill },
     },
@@ -623,14 +1314,22 @@ function buildCurtains(Context, plan) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: `
-      uniform float uBlend; uniform vec3 uWarm; uniform vec3 uShade;
+      uniform float uBlend; uniform vec3 uWarm; uniform vec3 uShade; uniform vec3 uRose; uniform float uDrape;
       varying vec2 vUv; varying float vSun; varying float vWave;
       void main() {
-        // 太陽の裏透け: 裾に向かって黄金 → 上端は淡いピンク紫の影
-        vec3 cloth = mix(uShade, uWarm, 0.35 + 0.65 * (1.0 - vUv.y));
-        cloth = mix(cloth, vec3(1.0, 0.93, 0.78), vWave * 0.22 * uBlend);
+        // 縦の深いドレープ（ひだの明暗ストライプ）。布の折り返しで光が交互に隠れる。
+        float folds = vUv.x * 22.0 + sin(vUv.x * 5.0 + vUv.y * 1.4) * 0.9;
+        float drape = 0.5 + 0.5 * sin(folds * 3.14159);
+        float litEdge = smoothstep(0.15, 0.85, drape);
+        // 夕陽が布を透かして光る鮮やかな黄金〜サーモンピンクの裏透け
+        float backlit = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.35);
+        vec3 cloth = mix(uShade, uRose, 0.28 + 0.42 * vUv.y);
+        cloth = mix(cloth, uWarm, 0.22 + 0.72 * backlit);
+        cloth = mix(cloth, vec3(1.0, 0.86, 0.66), litEdge * (0.18 + 0.34 * backlit));
+        cloth *= 0.74 + 0.26 * drape * uDrape;
+        cloth = mix(cloth, vec3(1.0, 0.95, 0.84), vWave * 0.16 * uBlend);
         float edge = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-        float alpha = (0.34 + 0.26 * vSun) * edge;
+        float alpha = (0.40 + 0.30 * vSun) * edge * (0.82 + 0.18 * drape);
         gl_FragColor = vec4(cloth, alpha * uBlend);
       }`,
   });
@@ -644,47 +1343,55 @@ function buildCurtains(Context, plan) {
 function buildFurniture(Context, plan) {
   const { T } = Context;
   const specs = [];
-  const push = (x, y, z, sx, sy, sz, ry, color) => specs.push({ x, y, z, sx, sy, sz, ry, color });
-  const wood = 0xa87a4c, woodAlt = 0x9a6b40, steel = 0x5b5d63, steelDark = 0x474a50;
-  const seatC = 0xb1875a, lockerC = 0x7d8a86, crateC = 0x9b7040, lanternC = 0x3f3a33;
+  const push = (x, y, z, sx, sy, sz, ry, color, tile) => specs.push({ x, y, z, sx, sy, sz, ry, color, tile });
+  const wood = 0xffffff, woodAlt = 0xdfcdb4, steel = 0xffffff, steelDark = 0xd2d8da;
+  const seatC = 0xffffff, lockerC = 0xffffff, crateC = 0xffffff, lanternC = 0x2b2723;
+  const TILE = SAFEHOUSE_FURNITURE_TILES;
+  // BoxGeometry の UV は v が下から上（flipY 済みテクスチャの canvas 上端 = v1）。
+  // タイルは canvas 座標の行で持っているので、v は上端から取る。
+  const tile = (i) => [((i % 2) * 0.5), (Math.floor(i / 2) === 0 ? 0.5 : 0.0), 0.5, 0.5];
 
   for (const d of plan.desks) {
-    push(d.x, d.y + d.top, d.z, d.w, 0.06, d.d, d.yaw, wood);                     // 天板
-    push(d.x, d.y + d.top - 0.10, d.z, d.w - 0.10, 0.10, d.d - 0.10, d.yaw, woodAlt); // 幕板
+    push(d.x, d.y + d.top, d.z, d.w, 0.06, d.d, d.yaw, wood, tile(TILE.desk));                 // 天板
+    push(d.x, d.y + d.top - 0.10, d.z, d.w - 0.10, 0.10, d.d - 0.10, d.yaw, woodAlt, tile(TILE.desk)); // 幕板
     const legH = d.top - 0.03;
     for (const [ox, oz] of [[-0.66, -0.28], [0.66, -0.28], [-0.66, 0.28], [0.66, 0.28]]) {
-      push(d.x + ox, d.y + legH / 2, d.z + oz, 0.055, legH, 0.055, d.yaw, steel);   // スチール脚
+      push(d.x + ox, d.y + legH / 2, d.z + oz, 0.055, legH, 0.055, d.yaw, steel, tile(TILE.steel)); // スチール脚
     }
     const ch = d.chair;
-    push(ch.x, ch.y + ch.seat, ch.z, ch.w, 0.05, ch.d, ch.yaw, seatC);              // 座面
-    push(ch.x + 0.19, ch.y + ch.seat + 0.24, ch.z, 0.05, 0.44, ch.d, ch.yaw, seatC); // 背
+    push(ch.x, ch.y + ch.seat, ch.z, ch.w, 0.05, ch.d, ch.yaw, seatC, tile(TILE.seat));       // 座面
+    push(ch.x + 0.19, ch.y + ch.seat + 0.24, ch.z, 0.05, 0.44, ch.d, ch.yaw, seatC, tile(TILE.seat)); // 背
     for (const [ox, oz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
-      push(ch.x + ox, ch.y + ch.seat / 2, ch.z + oz, 0.035, ch.seat, 0.035, ch.yaw, steelDark);
+      push(ch.x + ox, ch.y + ch.seat / 2, ch.z + oz, 0.035, ch.seat, 0.035, ch.yaw, steelDark, tile(TILE.steel));
     }
   }
   for (const l of plan.lockers) {
-    push(l.x, plan.y + l.h / 2, l.z, l.w, l.h, l.d, l.yaw, lockerC);
-    push(l.x, plan.y + l.h - 0.08, l.z, l.w - 0.06, 0.10, l.d - 0.04, l.yaw, 0x6d7a76);
-    for (const dz of [-0.12, 0.12]) push(l.x - 0.02, plan.y + 1.1, l.z + dz, 0.03, 0.10, 0.03, l.yaw, 0x3e4643);
+    push(l.x, plan.y + l.h / 2, l.z, l.w, l.h, l.d, l.yaw, lockerC, tile(TILE.steel));
+    push(l.x, plan.y + l.h - 0.08, l.z, l.w - 0.06, 0.10, l.d - 0.04, l.yaw, 0xd8dcdd, tile(TILE.steel));
+    for (const dz of [-0.12, 0.12]) push(l.x - 0.02, plan.y + 1.1, l.z + dz, 0.03, 0.10, 0.03, l.yaw, 0x3e4643, tile(TILE.steel));
   }
   for (const p of plan.props) {
     if (p.kind === 'crate') {
-      push(p.x, plan.y + p.h / 2, p.z, p.w, p.h, p.d, p.yaw, crateC);
-      push(p.x, plan.y + p.h - 0.03, p.z, p.w + 0.02, 0.05, p.d + 0.02, p.yaw, 0xb99157);
+      push(p.x, plan.y + p.h / 2, p.z, p.w, p.h, p.d, p.yaw, crateC, tile(TILE.crate));
+      push(p.x, plan.y + p.h - 0.03, p.z, p.w + 0.02, 0.05, p.d + 0.02, p.yaw, 0xd9c2a0, tile(TILE.crate));
     } else if (p.kind === 'lantern') {
-      const ly = p.y ?? plan.y + 2.5;
-      push(p.x, ly, p.z, p.r * 2.1, 0.06, p.r * 2.1, 0, 0x2e2a25);
-      push(p.x, ly + 0.22, p.z, p.r * 1.2, 0.42, p.r * 1.2, 0, lanternC);
-      push(p.x, ly + 0.46, p.z, p.r * 1.6, 0.05, p.r * 1.6, 0, 0x2e2a25);
+      // 支持物（机天板・物資箱の蓋）の上に足が着く。壁に浮かせない。
+      const ly = p.y ?? plan.y + 0.8;
+      push(p.x, ly + 0.03, p.z, p.r * 2.1, 0.06, p.r * 2.1, 0, 0x2e2a25, tile(TILE.steel));   // 台座
+      push(p.x, ly + 0.22, p.z, p.r * 1.2, 0.38, p.r * 1.2, 0, lanternC, tile(TILE.steel));     // 筐体
+      push(p.x, ly + 0.26, p.z, p.r * 0.92, 0.26, p.r * 0.92, 0, 0xffc06a, tile(TILE.steel));   // 琥珀の炎コア
+      push(p.x, ly + 0.44, p.z, p.r * 1.6, 0.05, p.r * 1.6, 0, 0x2e2a25, tile(TILE.steel));     // 笠
     }
   }
 
   const geo = new T.BoxGeometry(1, 1, 1);
-  const mat = new T.MeshStandardMaterial({ vertexColors: false, roughness: 0.78, metalness: 0.16 });
+  const mat = new T.MeshStandardMaterial({ vertexColors: false, roughness: 0.72, metalness: 0.22 });
+  if (Context.furnitureTexture) mat.map = Context.furnitureTexture;
   applyGoldenRim(mat, Context.uniforms);
   const inst = new T.InstancedMesh(geo, mat, specs.length);
   const dummy = new T.Object3D();
   const c = new T.Color();
+  const tileAttr = new Float32Array(specs.length * 4);
   specs.forEach((s, i) => {
     dummy.position.set(s.x, s.y, s.z);
     dummy.rotation.set(0, s.ry ?? 0, 0);
@@ -692,11 +1399,16 @@ function buildFurniture(Context, plan) {
     dummy.updateMatrix();
     inst.setMatrixAt(i, dummy.matrix);
     inst.setColorAt(i, c.set(s.color));
+    tileAttr[i * 4] = s.tile[0]; tileAttr[i * 4 + 1] = s.tile[1];
+    tileAttr[i * 4 + 2] = s.tile[2]; tileAttr[i * 4 + 3] = s.tile[3];
   });
+  if (typeof T.InstancedBufferAttribute === 'function') {
+    geo.setAttribute('aTile', new T.InstancedBufferAttribute(tileAttr, 4));
+  }
   inst.instanceMatrix.needsUpdate = true;
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.name = 'safehouse_furniture';
-  inst.castShadow = true;
+  inst.castShadow = false;
   inst.receiveShadow = true;
   return inst;
 }
@@ -708,7 +1420,7 @@ function buildGodRays(Context, plan) {
   const sill = y + SAFEHOUSE_CFG.windowSill;
   const head = y + SAFEHOUSE_CFG.windowHead;
   const tilt = SAFEHOUSE_CFG.rayTiltDeg * DEG;
-  const reach = 6.2;
+  const reach = RAY_REACH_M;
   // 光は西の窓から東へ 16° 下りながら入る。届いた区間で光は床に落ちて帯になり、
   // 柱の下端は床より下へ抜けない（上端は窓の高さぶん下降した位置）。
   const lowerOff = Math.tan(tilt) * reach;
@@ -720,7 +1432,7 @@ function buildGodRays(Context, plan) {
     const xStart = bb.x0 + 0.12;
     const xEnd = xStart + Math.cos(tilt) * reach;
     const zTop = w.z1 - 0.06, zBot = w.z0 + 0.06;
-    const zTopEnd = zTop - reach * 0.26, zBotEnd = zBot + reach * 0.26;
+    const zTopEnd = zTop - reach * RAY_SKEW, zBotEnd = zBot + reach * RAY_SKEW;
     pos.push(xStart, head, zTop, xStart, sill, zBot,
       xEnd, farTop, zTopEnd, xEnd, farBottom, zBotEnd);
     uv.push(0, 1, 0, 0, 1, 1, 1, 0);
@@ -869,7 +1581,7 @@ function buildLanternGlow(Context, plan) {
   const pos = new Float32Array(count * 3);
   plan.lanterns.forEach((p, i) => {
     pos[i * 3] = p.x;
-    pos[i * 3 + 1] = (p.y ?? plan.y + 2.5) + 0.22;
+    pos[i * 3 + 1] = (p.y ?? plan.y + 0.8) + 0.26;
     pos[i * 3 + 2] = p.z;
   });
   const geo = new T.BufferGeometry();
@@ -896,12 +1608,13 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     blend: 0, weight: 0, inside: false, hour: SAFEHOUSE_CFG.baseHour,
     bloomEnabled: false, bloomAutoDisabled: false, shadowEnabled: false,
     drawCallCount: 0, elapsed: 0, drawCallBudget: SAFEHOUSE_CFG.drawCallBudget,
+    textureCount: 0,
   });
 
   if (!ready) {
     let state = stubState();
     return {
-      root: null, plan: plan ?? null, lights: null, meshes: [], uniforms: null,
+      root: null, plan: plan ?? null, lights: null, meshes: [], uniforms: null, textures: [],
       drawCallCount: 0, bloomEnabled: false,
       update() { return state; },
       setBloomEnabled(on) { state = { ...state, bloomEnabled: !!on }; return state; },
@@ -912,13 +1625,26 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
   }
 
   const resolved = plan && plan.bounds ? plan : planSafehouseClassroom({ terrain: opts.terrain ?? null });
+
+  // ── 手描きガッシュ・テクスチャ（ブラウザのみ。Node では null）──
+  const createCanvas = typeof opts.createCanvas === 'function' ? opts.createCanvas : undefined;
+  const floorTexture = createSafehouseFloorTexture(T, resolved, { createCanvas });
+  const wallTexture = createSafehouseWallAtlas(T, { createCanvas });
+  const furnitureTexture = createSafehouseFurnitureAtlas(T, { createCanvas });
+  const textures = [floorTexture, wallTexture, furnitureTexture].filter(Boolean);
+
   const uniforms = {
     uTime: { value: 0 },
     uSafehouseBlend: { value: 0 },
     uRimColor: { value: new T.Color(0xffd18a) },
+    // 黄金フレネルリムの強度。影マップ無しでも縁が「夕陽を浴びた縁」として立つよう強めに。
+    uRimStrength: { value: 1.35 },
     // 視線×法線のリムを照らす向き。太陽の方位を視線側へ倒した半ベクトル近似
     // （低い夕陽が窓から差すと、窓を見る側の家具の縁が金色に縁取られる）。
     uSheenDir: { value: typeof T.Vector3 === 'function' ? new T.Vector3().set(...SHEEN_DIR) : null },
+    // 窓外の実絵アセット。読めたら差し替え、無ければ黄金グラデ＋逆光葉のまま。
+    uVista: { value: null },
+    uVistaMix: { value: 0 },
   };
 
   const root = new T.Group();
@@ -933,18 +1659,29 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
   const meshes = [];
   const add = (mesh, toEffects = false) => { (toEffects ? effects : root).add(mesh); meshes.push(mesh); return mesh; };
 
-  const shell = add(buildShell({ T, uniforms }, resolved));
-  const sky = add(buildWindowSky({ T, uniforms }, resolved), true);
-  const branches = add(buildBacklitBranches({ T, uniforms }, resolved), true);
-  const curtains = add(buildCurtains({ T, uniforms }, resolved), true);
-  const furniture = add(buildFurniture({ T, uniforms }, resolved));
-  const rays = add(buildGodRays({ T, uniforms }, resolved), true);
-  const dust = add(buildDust({ T, uniforms }, resolved), true);
-  const glare = add(buildWindowGlare({ T, uniforms }, resolved), true);
-  const lanternGlow = add(buildLanternGlow({ T, uniforms }, resolved), true);
-  void sky; void branches; void curtains;
+  const context = { T, uniforms, floorTexture, wallTexture, furnitureTexture };
+  const floor = add(buildFloor(context, resolved));
+  const shell = add(buildShell(context, resolved));
+  const sky = add(buildWindowSky(context, resolved), true);
+  const branches = add(buildBacklitBranches(context, resolved), true);
+  const curtains = add(buildCurtains(context, resolved), true);
+  const furniture = add(buildFurniture(context, resolved));
+  const rays = add(buildGodRays(context, resolved), true);
+  const dust = add(buildDust(context, resolved), true);
+  const glare = add(buildWindowGlare(context, resolved), true);
+  const lanternGlow = add(buildLanternGlow(context, resolved), true);
+  void sky; void branches; void curtains; void floor; void shell;
+
+  // 実絵アセット（親側の高輝度夕陽）を非同期に読み込む。無ければ何も起きない。
+  const vista = loadSafehouseWindowVista(T, uniforms, {
+    url: opts.vistaUrl ?? SAFEHOUSE_VISTA_URL,
+  });
+  if (vista.texture) textures.push(vista.texture);
 
   // ── 室内専用の低い夕陽＋深い群青の環境光 ──
+  // 既定は影マップ無し（iOS Safari WebGL の再コンパイルフリーズ根絶）。
+  // 影を使うのは opts.shadows === true を明示したときだけ。
+  const shadowsRequested = opts.shadows === true;
   const dir = resolved.sun?.direction ?? sunDirection();
   const sun = new T.DirectionalLight(0xffc964, 0);
   sun.name = `${SAFEHOUSE_CFG.id}_sun`;
@@ -974,7 +1711,7 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
   root.add(sun);
   if (sun.target && typeof root.add === 'function') root.add(sun.target);
 
-  const ambient = new T.HemisphereLight(0x2c3768, 0x493f5e, 0.55);
+  const ambient = new T.HemisphereLight(0x3d4a86, 0x6a5a72, 1.16);
   ambient.name = `${SAFEHOUSE_CFG.id}_ambient`;
   root.add(ambient);
 
@@ -1028,6 +1765,7 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     blend: 0, weight: 0, inside: false, hour, bloomEnabled, bloomAutoDisabled: false,
     shadowEnabled: false, drawCallCount: meshes.length, elapsed: 0,
     drawCallBudget: SAFEHOUSE_CFG.drawCallBudget, palette: evaluateSafehouseSunsetPalette(hour),
+    textureCount: textures.length,
   };
 
   function setBloomEnabled(on) {
@@ -1065,9 +1803,12 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     effects.visible = weight > 0.001;
     const sunIntensity = palette.sunIntensity * weight;
     sun.intensity = sunIntensity;
-    sun.castShadow = weight > 0.35 && opts.shadows !== false;
+    // 影マップは明示指定時だけ。既定は焼き込みライトマップ（テクスチャ）で影を表現する。
+    sun.castShadow = shadowsRequested && weight > 0.35;
     // 環境光・ランタンも室内専用。屋外では 0 にして世界全体を明るくしない。
-    ambient.intensity = 0.62 * weight;
+    // 焼き込み影で群青を深く落とす代わりに、室内の環境光は「漆喰・木目が読める」明るさまで
+    // 起こす（影マップ無しでもテクスチャの密度が見えるための床釣り）。
+    ambient.intensity = 1.16 * weight;
     const duskFill = 1 - clamp01((palette.sunIntensity - 0.25) / 0.9);
     lamp.intensity = weight * (0.45 + 1.85 * duskFill) * (hour >= 17.6 || hour <= 6.5 ? 1 : 0.5);
 
@@ -1113,27 +1854,37 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    vista.cancelled = true;
     root.removeFromParent?.();
     if (parent && typeof parent.remove === 'function') parent.remove(root);
+    const owned = new Set(textures);
+    if (vista.texture) owned.add(vista.texture);
     for (const mesh of meshes) {
       mesh.geometry?.dispose?.();
       const mat = mesh.material;
-      if (Array.isArray(mat)) mat.forEach((m) => { m.map?.dispose?.(); m.dispose?.(); });
-      else { mat?.map?.dispose?.(); mat?.dispose?.(); }
+      const mats = Array.isArray(mat) ? mat : [mat];
+      for (const m of mats) {
+        if (!m) continue;
+        m.map?.dispose?.();
+        m.dispose?.();
+      }
+      if (mesh.dispose) mesh.dispose();
     }
-    meshes.length = 0;
+    for (const tex of owned) tex?.dispose?.();
+    textures.length = 0;
     if (sun.dispose) sun.dispose();
     if (sun.shadow?.map) sun.shadow.map.dispose();
     if (lamp.dispose) lamp.dispose();
     if (ambient.dispose) ambient.dispose();
     state.drawCallCount = 0;
+    state.textureCount = 0;
   }
 
   setBloomEnabled(bloomEnabled);
   update(0, null, null, null);
 
   return {
-    root, plan: resolved, lights, meshes, uniforms,
+    root, plan: resolved, lights, meshes, uniforms, textures,
     drawCallCount: meshes.length,
     get bloomEnabled() { return bloomEnabled; },
     update, setBloomEnabled, setHour, getState, dispose,
