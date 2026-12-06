@@ -13,7 +13,7 @@ import {activeRangedDef, currentTier} from './arsenal.mjs?v=24';
 import {alertNoise, STEALTH_CFG} from './stealth.mjs?v=64';
 import {WORLD_SCALE} from './world_scale.mjs?v=34';
 import {applyHitReaction, downedDamageMultiplier, consumeLandingDust, stepKnockbackFriction} from './hit_reaction.mjs?v=86';
-import {sayChatter, pickChatterLine} from './chatter.mjs?v=5';
+import {sayChatter, pickChatterLine} from './chatter.mjs?v=97';
 import {createZoneSpawnState, pollZoneSpawns, zoneCenter, ZONE_SIZE, ZONE_HALF, MIN_PLAYER_DIST, LOAD_RADIUS as ZONE_LOAD_RADIUS} from './zone_spawn.mjs?v=59';
 import {KO_SECONDS, KO_HP_FRACTION, hurtCompanion, spawnWeaponDrop} from './field.mjs?v=79';
 
@@ -357,19 +357,19 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         // 既存のヒットストップ機構がある場合のみ 0.05s 加算
         if (typeof this.hitStop === 'number') this.hitStop = Math.max(this.hitStop, 0.05);
       }
-      // ノックアウト中の追い打ち: 専用HPを削り、尽きたら致命傷として通常処理へ進む
-      if (z && (z.ko || 0) > 0) {
+      // ノックアウト中の追い打ち: 専用HPを削り、尽きたら致命傷として通常処理へ進む（再KOには絶対にしない）
+      const wasKo = Boolean(z && (z.ko || 0) > 0);
+      if (wasKo) {
         z.koHp = (z.koHp || 0) - scaledDmg;
         if (z.koHp > 0) {
-          const saveHp = z.hp;
           z.hp = z.koHp + 1;
           try { origHit.call(this, z, 0.01, head, dir, pos, opt); } finally { z.hp = 0; }
           return false;
         }
-        z.ko = 0; z.hp = 1;
+        z.ko = 0; z.koHp = 0; z.painState = null; z.hp = 1;
       }
-      // 人間は致命傷でも倒れて終わりではなくノックアウトになる（ステルス・爆発・炎・車両は即死）
-      const koEligible = Boolean(z && wasAlive && !nonPlayer && !z.ko && !z.companionKOImmune
+      // 人間は致命傷でも倒れて終わりではなくノックアウトになる（ステルス・爆発・炎・車両・すでにKO中の追い打ちは即死）
+      const koEligible = Boolean(z && wasAlive && !nonPlayer && !wasKo && !z.ko && !z.companionKOImmune
         && (z.faction === 'human' || z.companion)
         && opt.cause !== 'stealth' && !opt.blast && !opt.fire && opt.cause !== 'vehicle');
       const koSnap = koEligible

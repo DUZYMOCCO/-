@@ -131,7 +131,7 @@ export function stepChatter(state, zombies, playerPos, dt, rng = Math.random) {
   const next = [];
   for (const b of state.active ?? []) {
     b.ttl -= step;
-    if (b.ttl > 0 && b.zombie && b.zombie.alive !== false) {
+    if (b.ttl > 0 && b.zombie && b.zombie.alive !== false && !(b.zombie.ko > 0)) {
       next.push(b);
     }
   }
@@ -146,7 +146,7 @@ export function stepChatter(state, zombies, playerPos, dt, rng = Math.random) {
   const speakingSet = new Set(state.active.map((b) => b.zombie));
   const candidates = [];
   for (const z of zombies ?? []) {
-    if (!z || z.alive === false || z.demo || z.faction !== 'human') continue;
+    if (!z || z.alive === false || z.demo || z.faction !== 'human' || z.ko > 0) continue;
     if (speakingSet.has(z)) continue;
     const d = Math.hypot(z.x - playerPos.x, z.z - playerPos.z);
     if (d <= 26) candidates.push(z);

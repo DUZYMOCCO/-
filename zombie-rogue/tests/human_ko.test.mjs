@@ -7,6 +7,8 @@ import {
   KO_SECONDS, CLAN_FAVOR_PER_TREAT, CLAN_FRIENDLY_AT, COMPANION_JOIN_CHANCE,
 } from '../js/field.mjs';
 import { findStealthTarget } from '../js/stealth.mjs';
+import { connectCombat } from '../js/combat.mjs';
+import { createChatterState, stepChatter } from '../js/chatter.mjs';
 
 const makeHuman = (over = {}) => ({
   x: 0, z: 0, y: 0, yaw: 0, alive: true, hp: 100, maxHp: 100,
@@ -215,4 +217,49 @@ test('equipped gun gives the companion ranged damage', () => {
   assert.equal(companionGunDamage(z), 0, 'no gun equipped yet');
   z.companion.equip.gun = 'bow';
   assert.ok(companionGunDamage(z) > 0, 'gun damage from weapon def');
+});
+
+test('finishing blows on a knocked-out human kill them instead of looping KO forever', () => {
+  const f = makeField();
+  const z = makeHuman({ hp: 100, maxHp: 100 });
+  const game = {
+    zombies: [z],
+    score: 0,
+    kills: 0,
+    heads: 0,
+    pickups: [],
+    gearDrops: [],
+    hud: { kill() {} },
+    hitZombie(target, dmg) {
+      target.hp -= dmg;
+      if (target.hp <= 0) {
+        target.hp = 0;
+        target.alive = false;
+        this.kills += 1;
+        return true;
+      }
+      return false;
+    },
+  };
+  connectCombat(game, () => f, () => 16, () => 0.5);
+
+  // 1発目の致命傷でKOへ移行（生きているが ko > 0）
+  const k1 = game.hitZombie(z, 120, false, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { melee: true });
+  assert.equal(k1, false, 'first lethal blow knocks out human');
+  assert.equal(z.alive, true);
+  assert.ok(z.ko > 0, 'human entered KO state');
+
+  // KO中の追い打ちで koHp を削り切ると、再KOせず確実に死亡する
+  const k2 = game.hitZombie(z, 200, false, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { melee: true });
+  assert.equal(k2, true, 'finishing blow kills KO human');
+  assert.equal(z.alive, false, 'human is dead after KO finishing blow');
+  assert.equal(z.ko, 0, 'KO timer is cleared');
+});
+
+test('knocked-out humans do not speak idle chatter', () => {
+  const ch = createChatterState();
+  ch.cooldown = 0;
+  const z = makeHuman({ ko: KO_SECONDS, hp: 0, x: 2, z: 0 });
+  stepChatter(ch, [z], { x: 0, z: 0 }, 0.1, () => 0.2);
+  assert.equal(ch.active.length, 0, 'KO human should not trigger chatter');
 });
