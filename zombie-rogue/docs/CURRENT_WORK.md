@@ -1,4 +1,6 @@
-# ポストアポカリプスウォーク — 現在地（v2.39.0 / キャッシュ v96）
+# ポストアポカリプスウォーク — 現在地（v2.41.0 / キャッシュ v101）
+
+- **ステルス暗殺のテロップ削除＆シネマカメラ（v2.41.0 / キャッシュ v101）：** 技名表示（発動時メッセージ・ヒット時バナー）は全て廃止。暗殺中は `js/stealth_camera.mjs` の6プリセット（low_side_orbit / front_diagonal_close / right_sweep / high_diagonal / over_shoulder_tight / low_front_angle）から直前と重複しないものを抽選し、アンカー（プレイヤー・敵の中間点）基準・yaw 基準で滑らかに回り込む。hitAt 付近でわずかに寄り、終了後は0.30秒で通常カメラへブレンド復帰。壁手前クランプ（castShot 優先・自前AABBフォールバック）と地形最低高度0.48mクランプ付き。統合は `js/index.js` の doStealthKill 開始時と `g.render()` 直前。検証は `tests/stealth_camera.test.mjs`（全509テスト通過）。
 
 - **原生林＆木漏れ日フェーズ（v2.39.0 / キャッシュ v96）：** 東の原生林を中心に約 475 本の樹木（針葉・広葉・白樺・枯れ木）＋林床シダ（最大300株）・濃緑低木（最大210株）・苔倒木（最大52本）を高密度配置。
   - `assets/models/forest_trees.glb`（WebP 圧縮 **3.56MB** / 11,311 tris / 14 メッシュ）：Poly Haven CC0 実写樹皮＆実写枝葉 Branch Card＋一体型バットレス根張り＋`fern_02_b` / `dead_tree_trunk` スキャン＋遠景インポスター LOD 4種（各 4 tris）。

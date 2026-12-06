@@ -32,6 +32,7 @@ import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise} from './stealth.mjs?v=66';
 import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=100';
+import {createStealthCameraState,beginStealthCamera,stepStealthCamera,clampStealthCamera} from './stealth_camera.mjs?v=101';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -232,7 +233,7 @@ function createApp(){return Object.assign(Object.create(original),{
  persist(){this.bankDirty=false;},updateTitle(){},gearFound(){},tickGear(){},refundToast(){},
  mount(container,back){
   this.container=container;this.onBackToHub=back;this.save=settings();this.alive=true;this.bookMode='bag';this.bookTab='items';this.selectedCraft=null;this.showDetail=false;this.forge=null;this.holdAlt={ascend:false,descend:false};this.lastBiome=null;
-  this.lightOn=false;this._lastDayPhase='day';this.stealthFinish=createStealthFinishState();
+  this.lightOn=false;this._lastDayPhase='day';this.stealthFinish=createStealthFinishState();this.stealthCam=createStealthCameraState();
   this.buildDOM();this.updateMeleeBtn();this.root.classList.add('zr');
   this.el('.zt-title').innerHTML=`<section class="zr-panel zr-title"><h1>${title}</h1><div class="zr-actions">${btn('start','探索を始める')}${btn('hub','工房へ戻る')}</div><div class="zt-title-err" role="alert"></div></section><div class="zt-optpanel hidden"></div>`;
   const lock=this.canvas.requestPointerLock?.bind(this.canvas);
@@ -649,9 +650,10 @@ function createApp(){return Object.assign(Object.create(original),{
   // プレイヤーを対象の方向へ向ける（前方向 = (-sin(yaw), -cos(yaw))）
   g.yaw=Math.atan2(-(target.x-g.pos.x),-(target.z-g.pos.z));
   if(fin.pairedPose)g.yawT=g.yaw;
+  this.stealthCam??=createStealthCameraState();
+  beginStealthCamera(this.stealthCam,{anchor:{x:(g.pos.x+target.x)/2,y:((g.pos.y||0)+(target.y||0))/2+1.05,z:(g.pos.z+target.z)/2},yaw:g.yaw,hitAt:fin.hitAt,duration:fin.duration,rng:Math.random});
   if(fin.hideWeapon)this.sfx.thud?.();
   else this.sfx.swish?.(this.field.arsenal.melee==='katana'?'katana':'bat');
-  this.field.message=`暗殺：${fin.name}`;
   this.refresh();
  },
  syncArsenal(){
@@ -725,6 +727,7 @@ function createApp(){return Object.assign(Object.create(original),{
   this.lightOn=false;this._lastDayPhase='day';
   // 暗殺モーションが戦闘をまたいで残らないよう初期化する
   this.stealthFinish=createStealthFinishState();
+  this.stealthCam=createStealthCameraState();
   this.syncKnifeFlight();
   this.lastBiome=null;
   this.input.reset();this.game.startGame();
@@ -1230,12 +1233,10 @@ function createApp(){return Object.assign(Object.create(original),{
     g.shake=Math.max(g.shake||0,isGerman?0.24:0.14);
     this.sfx.smack?.(isGerman?'hammer':(f.arsenal.melee||'bat'),isGerman?1.0:0.9);
    }
-   g.hud?.banner?.(`暗殺：${fin.name}！`,'STEALTH KILL',{zr:true});
    f.stealthKills++;
    // 従来のステルスキル報酬（鉄+2 部品+1）はヒット確定時にまとめて得る
    f.stock.scrap=(f.stock.scrap||0)+2;
    f.stock.parts=(f.stock.parts||0)+1;
-   f.message=`暗殺：${fin.name}！`;
   }
   // ペア技は着地点まで受け手クリップに任せ、死体を汎用の倒れモーションに戻さない。
   if(fin.done&&fin.pairedPose&&fin.target&&!fin.target.alive){
@@ -1663,6 +1664,18 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   const campPos=dn.night>0?findCampLight(f,g.pos):null;
   this.renderProfile.update({clock:dn,lightOn:this.lightOn,night:dn.night,pos:g.pos,yaw:g.yaw,pitch:g.pitch,campPos,time:f.time});
+  if(this.stealthCam&&(fin.active||this.stealthCam.blend>0)){
+   const scAnchor=fin.target?{x:(g.pos.x+fin.target.x)/2,y:((g.pos.y||0)+(fin.target.y||0))/2+1.05,z:(g.pos.z+fin.target.z)/2}:undefined;
+   const sc=stepStealthCamera(this.stealthCam,dt,{active:fin.active,progress:fin.progress,anchor:scAnchor,yaw:g.yaw});
+   if(sc.blend>0&&sc.pos&&sc.lookAt){
+    const scPos=clampStealthCamera(sc.pos,sc.lookAt,{walls:g.camCol||g.sCol,castShot,groundAt:(x,z)=>g.map?.terrain?g.map.terrain.heightAt(x,z):0,minHeight:0.48,wallMargin:0.28});
+    const scB=Math.min(1,Math.max(0,sc.blend));
+    const scNormalPos=g.camera.position.clone();
+    const scNormalLook=g.camera.position.clone().add(g.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(10));
+    g.camera.position.set(scNormalPos.x+(scPos.x-scNormalPos.x)*scB,scNormalPos.y+(scPos.y-scNormalPos.y)*scB,scNormalPos.z+(scPos.z-scNormalPos.z)*scB);
+    g.camera.lookAt(scNormalLook.x+(sc.lookAt.x-scNormalLook.x)*scB,scNormalLook.y+(sc.lookAt.y-scNormalLook.y)*scB,scNormalLook.z+(sc.lookAt.z-scNormalLook.z)*scB);
+   }
+  }
   this.surfaces.update(dn.todPeriod);this.scenery.update(dt,dn,g.pos);g.render();
   if(kick){const k=Math.exp(-(kick.age-dt)*38);g.camera.position.x-=kick.x*k;g.camera.position.y-=kick.y*k;g.camera.position.z-=kick.z*k;}
  },
@@ -1685,7 +1698,7 @@ function createApp(){return Object.assign(Object.create(original),{
    model.traverse(mesh=>{if(mesh.isMesh){mesh.geometry.dispose();materials.add(mesh.material);}});
    for(const mat of materials)mat.dispose();
   }
-  this.knifeModels=null;this.knifeFlightMeshes=null;
+  this.knifeModels=null;this.knifeFlightMeshes=null;this.stealthCam=createStealthCameraState();
   original.destroy.call(this);this.container.replaceChildren();if(active===this)active=null;
  }
 });}
