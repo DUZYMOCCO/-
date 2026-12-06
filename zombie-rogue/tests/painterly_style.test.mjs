@@ -6,11 +6,15 @@ import {
   OIL_PALETTE,
   OIL_SHADER_SNIPPET,
   OIL_WEAVE_SIZE,
+  WATERCOLOR_GRAIN_SIZE,
+  WATERCOLOR_PALETTE,
   applyOilToneGrading,
   createOilCanvasOverlay,
   evaluateOilPalette,
+  evaluateWatercolorPalette,
   oilColorToRgb,
   oilWeavePixels,
+  watercolorGrainPixels,
 } from '../js/painterly_style.mjs';
 
 const luma = (hex) => {
@@ -24,26 +28,51 @@ const warmth = (hex) => {
 };
 const isHex24 = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
 const COLOR_KEYS = ['sunColor', 'hemiSky', 'hemiGround', 'fogColor', 'shadowTint', 'rimColor'];
-const SCALAR_KEYS = ['sunIntensity', 'hemiIntensity', 'envIntensity'];
+const SCALAR_KEYS = ['sunIntensity', 'hemiIntensity', 'envIntensity', 'fogNearMul', 'fogFarMul'];
 
-test('day / sunset / night palettes are warm-keyed with cold Prussian shadows', () => {
-  const day = evaluateOilPalette(0, 0);
-  const dusk = evaluateOilPalette(0, 1);
-  const night = evaluateOilPalette(1, 0);
+test('watercolor palette: clear blue-violet shadow, warm golden light, bright sky haze', () => {
+  const day = evaluateWatercolorPalette(0, 0);
+  const dusk = evaluateWatercolorPalette(0, 1);
+  const night = evaluateWatercolorPalette(1, 0);
 
-  assert.deepEqual(day, { ...OIL_PALETTE.day });
-  assert.deepEqual(dusk, { ...OIL_PALETTE.sunset });
-  assert.deepEqual(night, { ...OIL_PALETTE.night });
+  assert.deepEqual(day, { ...WATERCOLOR_PALETTE.day });
+  assert.deepEqual(dusk, { ...WATERCOLOR_PALETTE.sunset });
+  assert.deepEqual(night, { ...WATERCOLOR_PALETTE.night });
 
   for (const [name, p] of [['day', day], ['sunset', dusk], ['night', night]]) {
     for (const key of COLOR_KEYS) assert.ok(isHex24(p[key]), `${name}.${key} is a 24bit hex (${p[key]})`);
     for (const key of SCALAR_KEYS) {
       assert.ok(Number.isFinite(p[key]) && p[key] >= 0, `${name}.${key} is finite (${p[key]})`);
     }
-    // 影は常に寒色寄り（ディスコ・エリジウムの色彩設計）。
-    assert.ok(warmth(p.shadowTint) < 0, `${name}: shadow tint is cool`);
-    assert.ok(warmth(p.hemiGround) < 0, `${name}: ground bounce is cool`);
+    // 影は常に澄んだ青紫寄り（黒へ沈めない）。
+    assert.ok(warmth(p.shadowTint) < 0, `${name}: shadow tint is cool blue-violet`);
+    assert.ok(warmth(p.hemiGround) < 0, `${name}: ground bounce is cool blue-violet`);
   }
+
+  // 昼：指定された水彩・ガッシュの光の設計値。
+  assert.equal(day.sunColor, 0xfff0c8, 'warm pale-gold sunlight');
+  assert.equal(day.sunIntensity, 2.45);
+  assert.equal(day.hemiSky, 0xa8cde8, 'clear watercolor sky blue');
+  assert.equal(day.hemiGround, 0x4e5c8a, 'clear indigo ambient shadow');
+  assert.equal(day.shadowTint, 0x566494, 'clear blue-violet shadow');
+  assert.equal(day.rimColor, 0xfff3cc, 'pale golden rim');
+  assert.equal(day.fogColor, 0xb6d2e4, 'bright airy watercolor haze');
+  assert.equal(day.fogNearMul, 0.72, 'fog starts softly nearer');
+  assert.equal(day.fogFarMul, 0.88);
+  assert.ok(luma(day.fogColor) > luma(day.shadowTint) * 1.6, 'haze reads luminous, not muddy');
+
+  // 夕景・朝焼け：柔らかい茜黄金と藤紫の影。
+  assert.equal(dusk.sunColor, 0xffad66);
+  assert.equal(dusk.hemiSky, 0xf0b8a0);
+  assert.equal(dusk.hemiGround, 0x483c6b);
+  assert.equal(dusk.shadowTint, 0x483c6b);
+  assert.equal(dusk.fogColor, 0xdca08c);
+
+  // 深夜：澄んだ青銀の月光と深い藍紫。
+  assert.equal(night.sunColor, 0x8eb4dc);
+  assert.equal(night.shadowTint, 0x141d34);
+  assert.equal(night.fogColor, 0x121d32);
+
   // 昼と夕景のキーライト／リムは温色（深夜だけ青銀の月光に置き換わる）。
   for (const [name, p] of [['day', day], ['sunset', dusk]]) {
     assert.ok(warmth(p.sunColor) > 0, `${name}: key light is warm`);
@@ -51,31 +80,32 @@ test('day / sunset / night palettes are warm-keyed with cold Prussian shadows', 
   }
   assert.ok(oilColorToRgb(night.sunColor)[2] > oilColorToRgb(night.sunColor)[0], 'night key light is blue-silver');
   assert.ok(luma(night.sunColor) > luma(night.shadowTint) * 5, 'moonlight reads far above its shadow');
-
-  assert.equal(day.sunIntensity, 2.35);
-  assert.ok(day.fogColor !== 0x00ff00, 'no fluorescent green fog');
-  assert.ok(day.shadowTint > 0x080808, 'shadows are painted, not crushed to black');
-  assert.ok(luma(night.shadowTint) < 20, 'night shadow stays deep');
-  assert.ok(night.sunIntensity < day.sunIntensity * 0.25, 'moonlight is far dimmer than the sun');
   assert.ok(luma(night.fogColor) < luma(day.fogColor), 'night haze is darker than day haze');
+  assert.ok(night.sunIntensity < day.sunIntensity * 0.25, 'moonlight is far dimmer than the sun');
+  assert.ok(day.fogColor !== 0x00ff00, 'no fluorescent green fog');
+
+  // 旧名は互換エイリアスとして同じ値を返す。
+  assert.equal(OIL_PALETTE, WATERCOLOR_PALETTE);
+  assert.deepEqual(evaluateOilPalette(0.3, 0.4), evaluateWatercolorPalette(0.3, 0.4));
 });
 
 test('palette interpolates smoothly between phases and clamps junk input', () => {
   for (let i = 1; i < 32; i++) {
     const t = i / 32;
-    const mid = evaluateOilPalette(t, 0);
-    const day = OIL_PALETTE.day;
-    const night = OIL_PALETTE.night;
+    const mid = evaluateWatercolorPalette(t, 0);
+    const day = WATERCOLOR_PALETTE.day;
+    const night = WATERCOLOR_PALETTE.night;
     for (const key of COLOR_KEYS) assert.ok(isHex24(mid[key]), `mid.${key} valid hex at t=${t}`);
     assert.ok(mid.sunIntensity <= day.sunIntensity && mid.sunIntensity >= night.sunIntensity);
     assert.ok(mid.envIntensity >= night.envIntensity && mid.envIntensity <= day.envIntensity);
     assert.ok(luma(mid.fogColor) <= luma(day.fogColor) && luma(mid.fogColor) >= luma(night.fogColor));
-    // 日→夜でキーライトの明るさが単調に落ちる（青チャンネルは月光で上がるので luma で見る）。
     assert.ok(luma(mid.sunColor) <= luma(day.sunColor) && luma(mid.sunColor) >= luma(night.sunColor));
+    // 霞のかかりは day(0.72/0.88) → night(1/1) へ単調に広がる。
+    assert.ok(mid.fogNearMul >= day.fogNearMul && mid.fogNearMul <= night.fogNearMul);
+    assert.ok(mid.fogFarMul >= day.fogFarMul && mid.fogFarMul <= night.fogFarMul);
   }
 
-  // 夕景は昼より彩度高めの朱金で、半ばでも壊れない。
-  const half = evaluateOilPalette(0.5, 0.5);
+  const half = evaluateWatercolorPalette(0.5, 0.5);
   for (const key of COLOR_KEYS) assert.ok(isHex24(half[key]));
   for (const key of SCALAR_KEYS) assert.ok(Number.isFinite(half[key]) && half[key] >= 0);
 
@@ -84,49 +114,51 @@ test('palette interpolates smoothly between phases and clamps junk input', () =>
     [NaN, NaN], [undefined, null], [-5, 9], [Infinity, -Infinity], ['x', {}], [3, -3], [0.5, undefined],
   ];
   for (const [n, s] of junk) {
-    const p = evaluateOilPalette(n, s);
+    const p = evaluateWatercolorPalette(n, s);
     for (const key of COLOR_KEYS) assert.ok(isHex24(p[key]), `junk(${String(n)},${String(s)}) ${key}=${p[key]}`);
     for (const key of SCALAR_KEYS) assert.ok(Number.isFinite(p[key]) && p[key] >= 0);
   }
-  assert.deepEqual(evaluateOilPalette(NaN, NaN), evaluateOilPalette(0, 0));
-  assert.deepEqual(evaluateOilPalette(-5, 9), evaluateOilPalette(0, 1));
+  assert.deepEqual(evaluateWatercolorPalette(NaN, NaN), evaluateWatercolorPalette(0, 0));
+  assert.deepEqual(evaluateWatercolorPalette(-5, 9), evaluateWatercolorPalette(0, 1));
 });
 
 test('night dominates the sunset mix so the palette never stays warm at night', () => {
-  const duskNight = evaluateOilPalette(1, 1);
-  assert.deepEqual(duskNight, evaluateOilPalette(1, 0));
-  assert.ok(warmth(duskNight.sunColor) < 0, 'moonlight overrides the burnt-sienna sunset');
-  const lateDusk = evaluateOilPalette(0.85, 1);
-  assert.ok(luma(lateDusk.sunColor) < luma(evaluateOilPalette(0, 1).sunColor), 'dusk fades toward night');
+  const duskNight = evaluateWatercolorPalette(1, 1);
+  assert.deepEqual(duskNight, evaluateWatercolorPalette(1, 0));
+  assert.ok(warmth(duskNight.sunColor) < 0, 'moonlight overrides the aliased sunset');
+  const lateDusk = evaluateWatercolorPalette(0.85, 1);
+  assert.ok(luma(lateDusk.sunColor) < luma(evaluateWatercolorPalette(0, 1).sunColor), 'dusk fades toward night');
 });
 
-test('linen weave texture is deterministic, seamless in size and mid-grey toned', () => {
-  const a = oilWeavePixels(OIL_WEAVE_SIZE);
-  const b = oilWeavePixels(OIL_WEAVE_SIZE);
-  assert.equal(a.size, OIL_WEAVE_SIZE);
-  assert.equal(a.pixels.length, OIL_WEAVE_SIZE * OIL_WEAVE_SIZE * 4);
-  assert.deepEqual(Array.from(a.pixels), Array.from(b.pixels), 'same seed -> same weave');
+test('watercolor paper grain is deterministic, subtle and never muddy', () => {
+  const a = watercolorGrainPixels(WATERCOLOR_GRAIN_SIZE);
+  const b = watercolorGrainPixels(WATERCOLOR_GRAIN_SIZE);
+  assert.equal(a.size, WATERCOLOR_GRAIN_SIZE);
+  assert.equal(a.pixels.length, WATERCOLOR_GRAIN_SIZE * WATERCOLOR_GRAIN_SIZE * 4);
+  assert.deepEqual(Array.from(a.pixels), Array.from(b.pixels), 'same seed -> same grain');
   let min = 255, max = 0, sum = 0;
   for (let i = 0; i < a.pixels.length; i += 4) {
     const l = (a.pixels[i] + a.pixels[i + 1] + a.pixels[i + 2]) / 3;
     min = Math.min(min, l); max = Math.max(max, l); sum += l;
-    assert.equal(a.pixels[i + 3], 255, 'opaque canvas');
-    assert.ok(a.pixels[i] > a.pixels[i + 2], 'linen leans warm');
+    assert.equal(a.pixels[i + 3], 255, 'opaque paper');
   }
   const avg = sum / (a.pixels.length / 4);
-  assert.ok(avg > 100 && avg < 150, `soft-light weave hugs mid grey (avg=${avg.toFixed(1)})`);
-  assert.ok(max - min > 10 && max - min < 90, `visible but subtle weave (range=${(max - min).toFixed(1)})`);
+  // 麻地のような強い織り目ではなく、ほぼ中間グレーに寄り添う澄んだ紙の粒子。
+  assert.ok(avg > 120 && avg < 136, `fine grain hugs mid grey (avg=${avg.toFixed(1)})`);
+  assert.ok(max - min < 32, `grain stays subtle, no linen weave (range=${(max - min).toFixed(1)})`);
+  assert.equal(OIL_WEAVE_SIZE, WATERCOLOR_GRAIN_SIZE, 'legacy size alias');
+  assert.deepEqual(Array.from(oilWeavePixels(16).pixels), Array.from(watercolorGrainPixels(16).pixels));
 });
 
-test('oil canvas overlay is safe with no DOM (Node) and toggles instantly', () => {
+test('overlay is OFF by default (clear air) and safe with no DOM (Node)', () => {
   for (const container of [undefined, null, 42, {}]) {
     const overlay = createOilCanvasOverlay(container);
-    assert.equal(overlay.isEnabled(), true, 'enabled by default');
+    assert.equal(overlay.isEnabled(), false, 'disabled by default: no noisy overlay');
     assert.equal(overlay.element, null, 'no element without a DOM host');
+    assert.equal(overlay.setEnabled(true), true, 'opt-in is still possible');
+    assert.equal(overlay.isEnabled(), true);
     assert.equal(overlay.setEnabled(false), false);
     assert.equal(overlay.isEnabled(), false);
-    assert.equal(overlay.setEnabled(true), true);
-    assert.equal(overlay.isEnabled(), true);
     overlay.dispose();
     assert.equal(overlay.isEnabled(), false, 'dispose disables');
     overlay.dispose(); // 二重 dispose も安全
@@ -171,7 +203,7 @@ function fakeDom() {
   return { document, head, body };
 }
 
-test('oil canvas overlay mounts one pointer-transparent layer and restores the host', () => {
+test('opt-in overlay mounts one faint grain layer and restores the host', () => {
   const dom = fakeDom();
   const host = dom.document.createElement('div');
   dom.body.appendChild(host);
@@ -180,29 +212,24 @@ test('oil canvas overlay mounts one pointer-transparent layer and restores the h
   globalThis.document = dom.document;
   globalThis.window = { getComputedStyle: () => ({ position: 'static' }) };
   try {
-    const overlay = createOilCanvasOverlay(host);
+    const overlay = createOilCanvasOverlay(host, { enabled: true });
     const el = overlay.element;
     assert.ok(el, 'layer is mounted into the host');
     assert.equal(host.children.length, 1);
     assert.equal(el.parentNode, host);
-    assert.equal(el.className, 'zr-oil-overlay');
+    assert.equal(el.className, 'zr-wc-overlay');
     assert.equal(el.style.zIndex, '6');
-    assert.equal(el.children.length, 3, 'weave + tone + vignette');
-    const [weave, tone, vignette] = el.children;
-    assert.equal(weave.className, 'zr-oil-overlay__weave');
-    assert.equal(weave.style.opacity, '0.11', 'subtle weave opacity');
-    assert.equal(tone.style.opacity, '0.06');
-    assert.equal(vignette.className, 'zr-oil-overlay__vignette');
-    // CSS 側で pointer-events: none と soft-light を担保する。
-    assert.ok(dom.document.getElementById('zr-oil-canvas-overlay-style'), 'style sheet injected once');
+    assert.equal(el.children.length, 1, 'only the fine paper grain');
+    const [grain] = el.children;
+    assert.equal(grain.className, 'zr-wc-overlay__grain');
+    assert.equal(grain.style.opacity, '0.04', 'very subtle grain opacity');
+    assert.ok(dom.document.getElementById('zr-watercolor-overlay-style'), 'style sheet injected once');
     assert.ok(host.style.position, 'static host is promoted so the layer anchors');
 
     overlay.setEnabled(false);
     assert.equal(el.style.display, 'none', 'OFF hides immediately');
-    assert.equal(overlay.isEnabled(), false);
     overlay.setEnabled(true);
     assert.equal(el.style.display, '', 'ON shows immediately');
-    assert.equal(overlay.isEnabled(), true);
 
     overlay.dispose();
     assert.equal(host.children.length, 0, 'dispose detaches the layer');
@@ -213,7 +240,7 @@ test('oil canvas overlay mounts one pointer-transparent layer and restores the h
   }
 });
 
-test('oil tone grading chains onto an existing onBeforeCompile and keeps the cache key', () => {
+test('soft watercolor tone grading chains onto onBeforeCompile and keeps the cache key', () => {
   const material = { onBeforeCompile: undefined, userData: {} };
   const calls = [];
   let cacheKeyCalls = 0;
@@ -225,11 +252,11 @@ test('oil tone grading chains onto an existing onBeforeCompile and keeps the cac
   };
   const baseFragment = '#include <common>\nvoid main() {\n#include <opaque_fragment>\n}';
 
-  const handle = applyOilToneGrading(material, { shadowTint: [14, 22, 38], saturation: 0.9 });
+  const handle = applyOilToneGrading(material);
   assert.ok(handle && handle.uniforms, 'handle exposes uniforms');
   assert.equal(cacheKeyCalls, 0, 'applying the hook must not invoke the host cache key eagerly');
   assert.ok(String(material.customProgramCacheKey()).includes('host:standard'), 'host cache key preserved');
-  assert.ok(String(material.customProgramCacheKey()).includes('zr-oil-tone-v1'), 'oil variant appended');
+  assert.ok(String(material.customProgramCacheKey()).includes('zr-watercolor-tone-v1'), 'watercolor variant appended');
   assert.equal(material.needsUpdate, true);
   assert.equal(material.userData.oilToneGrading, handle);
 
@@ -237,7 +264,7 @@ test('oil tone grading chains onto an existing onBeforeCompile and keeps the cac
   material.onBeforeCompile(shader, null);
   assert.deepEqual(calls, ['host'], 'existing hook still runs');
   assert.ok(shader.fragmentShader.includes('uHostTime'), 'host injection survived');
-  assert.ok(shader.fragmentShader.includes('zrOilToneGrade'), 'oil snippet injected');
+  assert.ok(shader.fragmentShader.includes('zrOilToneGrade'), 'grading snippet injected');
   assert.ok(shader.fragmentShader.includes('uOilEnabled'), 'snippet declares the toggle');
   assert.ok(shader.fragmentShader.includes('gl_FragColor.rgb = mix('), 'grading applied post-lighting');
   assert.equal(handle.applied, true);
@@ -245,9 +272,21 @@ test('oil tone grading chains onto an existing onBeforeCompile and keeps the cac
     assert.ok(shader.uniforms[name], `uniform ${name} wired`);
   }
   assert.equal(shader.uniforms.uOilEnabled.value, 1, 'on by default');
+
+  // 影は澄んだ青紫へ、ハイライトは淡い薄黄へ。彩度は落とさず鮮やかさを保つ。
   const shadow = shader.uniforms.uOilShadowTint.value;
-  assert.ok(shadow[2] > shadow[0], 'shadow tint leans Prussian blue');
-  assert.ok(shadow.every((v) => v >= 0 && v <= 1), '255-scale input normalised to 0..1');
+  assert.deepEqual(shadow.map((v) => Math.round(v * 100) / 100), [0.32, 0.38, 0.58], 'clear blue-violet shadow');
+  assert.ok(shadow[2] > shadow[0] && shadow[2] > shadow[1], 'shadow leans violet/blue');
+  const light = shader.uniforms.uOilLightTint.value;
+  assert.ok(light[0] >= light[2], 'highlight leans pale warm yellow');
+  assert.equal(shader.uniforms.uOilSaturation.value, 1.03, 'saturation kept vivid');
+  assert.equal(shader.uniforms.uOilContrast.value, 1.02, 'gentle clear contrast');
+  assert.ok(OIL_SHADER_SNIPPET.includes('smoothstep'), 'snippet is self-contained GLSL');
+
+  // 255 スケールの影指定も 0..1 に正規化される。
+  const m2 = { userData: {} };
+  const h2 = applyOilToneGrading(m2, { shadowTint: [82, 97, 148] });
+  assert.ok(h2.uniforms.uOilShadowTint.value.every((v) => v >= 0 && v <= 1));
 
   // ランタイム ON/OFF: uniform を書き換えるだけで安全。
   assert.equal(handle.setEnabled(false), false);
@@ -268,7 +307,7 @@ test('oil tone grading chains onto an existing onBeforeCompile and keeps the cac
   assert.ok(again.uniforms.uOilEnabled);
 });
 
-test('oil grading is a no-op for junk materials and tolerates missing anchors', () => {
+test('watercolor grading is a no-op for junk materials and tolerates missing anchors', () => {
   assert.equal(applyOilToneGrading(null), null);
   assert.equal(applyOilToneGrading(32), null);
 
@@ -278,7 +317,6 @@ test('oil grading is a no-op for junk materials and tolerates missing anchors', 
   assert.ok(Number.isFinite(handle.uniforms.uOilSaturation.value));
   assert.ok(Number.isFinite(handle.uniforms.uOilContrast.value));
 
-  // common が無いシェーダーでも例外を投げず、ソースを壊さない。
   const plain = { onBeforeCompile: undefined };
   const h2 = applyOilToneGrading(plain);
   const shader = { uniforms: {}, fragmentShader: 'void main() {}' };
@@ -304,7 +342,6 @@ test('grading injects into a real three.js MeshStandardMaterial shader', () => {
     'grading is inserted after the opaque pass',
   );
   assert.equal(shader.uniforms.uOilEnabled, handle.uniforms.uOilEnabled, 'uniform object is shared');
-  assert.ok(OIL_SHADER_SNIPPET.includes('smoothstep'), 'snippet is self-contained GLSL');
   material.dispose();
 });
 

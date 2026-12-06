@@ -1,7 +1,8 @@
-// 厚塗り油彩（ディスコ・エリジウム / アートブック風）アートディレクション。
+// 水彩・ガッシュ背景美術（ジブリ／アニメ背景・ブレワイ風）アートディレクション。
 // three.js に依存しない純関数と、DOM / シェーダーの薄いヘルパーだけを持つ。
-// 統合側が OIL_PALETTE をライトへ、applyOilToneGrading をマテリアルへ、
+// 統合側が WATERCOLOR_PALETTE をライトへ、applyOilToneGrading をマテリアルへ、
 // createOilCanvasOverlay を canvas の親へ差し込む想定。
+// 旧・油彩版のエクスポート名（OIL_* / evaluateOilPalette 等）は互換エイリアスとして残す。
 
 const clamp01 = (v) => {
   const n = Number(v);
@@ -23,83 +24,105 @@ export function oilColorToRgb(hex) {
   return [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 }
 
-// 油彩アートブックの色彩設計：
-// 温色の斜光ハイライト × 寒色プルシアン／スレート影 × 彩度を抑えた重厚な大気霞。
-// 蛍光緑や泥黒は使わない。
-export const OIL_PALETTE = Object.freeze({
+// 水彩・ガッシュの色彩設計：
+// 澄んだ空の光 × 淡い色面 × 黒く沈まない青紫の影 × 明るく透明な空気遠近霞。
+// 油彩のような重い暗部・泥っぽさ・蛍光緑は使わない。
+export const WATERCOLOR_PALETTE = Object.freeze({
   day: Object.freeze({
-    sunColor: 0xffe0b2, // 温かく乾いた黄土アイボリー
-    hemiSky: 0x8fa3b0, // くすんだ青灰の空
-    hemiGround: 0x273546, // 深いスレートプルシアンの照り返し
-    fogColor: 0x96a1a8, // 絵画的な青灰〜温灰霞
-    sunIntensity: 2.35,
-    hemiIntensity: 0.86,
-    envIntensity: 0.62,
-    shadowTint: 0x1f2c3d,
-    rimColor: 0xfff3dc,
+    sunColor: 0xfff0c8, // 斜めから差す温かな薄黄〜黄金の日差し
+    hemiSky: 0xa8cde8, // 澄んだ水彩スカイブルー
+    hemiGround: 0x4e5c8a, // 沈まない澄んだ青紫・インディゴの照り返し
+    fogColor: 0xb6d2e4, // 明るく透明感のある水彩スカイ霞
+    fogNearMul: 0.72, // 霞の入りを柔らかく手前へ
+    fogFarMul: 0.88,
+    sunIntensity: 2.45,
+    hemiIntensity: 0.92,
+    envIntensity: 0.68,
+    shadowTint: 0x566494, // 澄んだ青紫の影
+    rimColor: 0xfff3cc, // 淡い黄金のリム
   }),
   sunset: Object.freeze({
-    sunColor: 0xff8844, // 燃えるバーントシェンナ／朱金
-    hemiSky: 0x7d7290, // くすんだ紫煙の空
-    hemiGround: 0x261c34, // 深い紫紺の影
-    fogColor: 0xb67658, // くすんだ琥珀〜スレート紫の霞
-    sunIntensity: 1.92,
-    hemiIntensity: 0.72,
-    envIntensity: 0.5,
-    shadowTint: 0x261c34,
-    rimColor: 0xffc487,
+    sunColor: 0xffad66, // 柔らかい茜黄金
+    hemiSky: 0xf0b8a0, // 薄桃〜茜の空
+    hemiGround: 0x483c6b, // 淡い藤紫・青紫の影
+    fogColor: 0xdca08c, // 温かな薄桃〜茜霞
+    fogNearMul: 0.78,
+    fogFarMul: 0.9,
+    sunIntensity: 1.98,
+    hemiIntensity: 0.78,
+    envIntensity: 0.52,
+    shadowTint: 0x483c6b,
+    rimColor: 0xffc99a,
   }),
   night: Object.freeze({
-    sunColor: 0x7ba0c4, // 冷たい青銀の月光
-    hemiSky: 0x31465f,
-    hemiGround: 0x0b1220, // 深いプルシアン藍
-    fogColor: 0x0c1422,
-    sunIntensity: 0.42,
-    hemiIntensity: 0.34,
-    envIntensity: 0.16,
-    shadowTint: 0x0b1220,
+    sunColor: 0x8eb4dc, // 澄んだ青銀の月光
+    hemiSky: 0x2b3b5c,
+    hemiGround: 0x141d34, // 深い藍紫
+    fogColor: 0x121d32,
+    fogNearMul: 1,
+    fogFarMul: 1,
+    sunIntensity: 0.46,
+    hemiIntensity: 0.36,
+    envIntensity: 0.18,
+    shadowTint: 0x141d34,
     rimColor: 0x9dc0e2,
   }),
 });
 
-const OIL_COLOR_KEYS = ['sunColor', 'hemiSky', 'hemiGround', 'fogColor', 'shadowTint', 'rimColor'];
-const OIL_SCALAR_KEYS = ['sunIntensity', 'hemiIntensity', 'envIntensity'];
+// 旧名の互換エイリアス（油彩時代の呼び出し元を壊さない）。
+export const OIL_PALETTE = WATERCOLOR_PALETTE;
+
+const PALETTE_COLOR_KEYS = ['sunColor', 'hemiSky', 'hemiGround', 'fogColor', 'shadowTint', 'rimColor'];
+const PALETTE_SCALAR_KEYS = [
+  'sunIntensity',
+  'hemiIntensity',
+  'envIntensity',
+  'fogNearMul',
+  'fogFarMul',
+];
 
 /**
- * 時刻（night 0..1 / sunset 0..1）から油彩ライティング・パレットを評価する純関数。
+ * 時刻（night 0..1 / sunset 0..1）から水彩ライティング・パレットを評価する純関数。
  * sunset を混ぜたあと night で締めるので、夜は sunset の値に関係なく必ず夜色になる。
  * NaN・範囲外はクランプして安全に落とす。
  */
-export function evaluateOilPalette(night = 0, sunset = 0) {
+export function evaluateWatercolorPalette(night = 0, sunset = 0) {
   const n = clamp01(night);
   const s = clamp01(sunset);
-  const { day, sunset: dusk, night: dark } = OIL_PALETTE;
+  const { day, sunset: dusk, night: dark } = WATERCOLOR_PALETTE;
   const out = {};
-  for (const key of OIL_COLOR_KEYS) {
+  for (const key of PALETTE_COLOR_KEYS) {
     out[key] = mixHex(mixHex(day[key], dusk[key], s), dark[key], n);
   }
-  for (const key of OIL_SCALAR_KEYS) {
+  for (const key of PALETTE_SCALAR_KEYS) {
     const v = lerp(lerp(day[key], dusk[key], s), dark[key], n);
     out[key] = Math.round(v * 1000) / 1000;
   }
   return out;
 }
 
+// 旧名の互換エイリアス。
+export function evaluateOilPalette(night = 0, sunset = 0) {
+  return evaluateWatercolorPalette(night, sunset);
+}
+
 // ---------------------------------------------------------------------------
-// 油彩画布オーバーレイ（DOM/CSS のみ。WebGL ポストプロセスは使わない）
+// 水彩紙のごく微細な粒子オーバーレイ（DOM/CSS のみ。WebGL ポストプロセスは使わない）
+// 既定は OFF。澄んだ空気感を保つため、通常は何も重ねない。
 // ---------------------------------------------------------------------------
 
-export const OIL_WEAVE_SIZE = 128;
-const OVERLAY_STYLE_ID = 'zr-oil-canvas-overlay-style';
+export const WATERCOLOR_GRAIN_SIZE = 128;
+// 旧名の互換エイリアス。
+export const OIL_WEAVE_SIZE = WATERCOLOR_GRAIN_SIZE;
+
+const OVERLAY_STYLE_ID = 'zr-watercolor-overlay-style';
 
 const OVERLAY_STYLE = `
-.zr-oil-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
-.zr-oil-overlay__weave{position:absolute;inset:-6%;background-repeat:repeat;background-size:192px 192px;mix-blend-mode:soft-light;opacity:.11}
-.zr-oil-overlay__tone{position:absolute;inset:0;mix-blend-mode:overlay;opacity:.06;background:linear-gradient(160deg,#ffd9a8 0%,rgba(0,0,0,0) 42%,rgba(20,40,70,0) 60%,#1b2b46 100%)}
-.zr-oil-overlay__vignette{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 42%,rgba(28,18,10,.16) 74%,rgba(18,12,8,.36) 100%)}
+.zr-wc-overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+.zr-wc-overlay__grain{position:absolute;inset:-4%;background-repeat:repeat;background-size:160px 160px;mix-blend-mode:soft-light;opacity:.04}
 `;
 
-// 決定的な PRNG（テストで同じ絵具目を再現できるように）。
+// 決定的な PRNG（テストで同じ粒子を再現できるように）。
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -112,42 +135,45 @@ function mulberry32(seed) {
 }
 
 /**
- * リネン画布の織り目ピクセル（RGBA）。DOM 無しでも動く純関数。
- * 横糸・縦糸の緩い起伏＋微細ノイズを、soft-light 用のほぼ中間グレーに載せる。
+ * 水彩紙の微細なざらつきピクセル（RGBA）。DOM 無しでも動く純関数。
+ * 麻地のような目立つ織り目は廃し、soft-light でほぼ中間グレーに近い淡い粒子だけを載せる。
  */
-export function oilWeavePixels(size = OIL_WEAVE_SIZE) {
-  const n = Math.max(8, Math.min(512, Math.floor(Number(size) || OIL_WEAVE_SIZE)));
+export function watercolorGrainPixels(size = WATERCOLOR_GRAIN_SIZE) {
+  const n = Math.max(8, Math.min(512, Math.floor(Number(size) || WATERCOLOR_GRAIN_SIZE)));
   const pixels = new Uint8ClampedArray(n * n * 4);
   const rnd = mulberry32(0x9e3779b9);
-  const px = Math.max(2, Math.round(n / 32)); // 1 本の糸の太さ（seam しないよう約数で割る）
-  const py = px * 2;
   for (let y = 0; y < n; y++) {
-    const weft = Math.cos((2 * Math.PI * y) / py);
     for (let x = 0; x < n; x++) {
-      const warp = Math.cos((2 * Math.PI * x) / px);
-      let lum = 126 + warp * 9 + weft * 7 + (rnd() - 0.5) * 24;
-      if (warp > 0.72 && weft > 0.72) lum += 6; // 糸の交差はわずかに明るい
-      lum = lum < 96 ? 96 : lum > 164 ? 164 : lum;
+      // 大づかみのムラ＋細かな粒子。振幅は控えめ（澄んだ紙の質感）。
+      const blot = Math.sin((2 * Math.PI * x) / 37) * Math.cos((2 * Math.PI * y) / 43) * 4;
+      const speck = (rnd() - 0.5) * 10;
+      let lum = 128 + blot + speck;
+      lum = lum < 116 ? 116 : lum > 140 ? 140 : lum;
       const i = (y * n + x) * 4;
-      // 亜麻はわずかに温かい（R を上げ、B を下げる）
-      pixels[i] = lum + 5;
+      // 紙はほんのわずかに温かい。
+      pixels[i] = lum + 2;
       pixels[i + 1] = lum;
-      pixels[i + 2] = lum - 5;
+      pixels[i + 2] = lum - 2;
       pixels[i + 3] = 255;
     }
   }
   return { size: n, pixels };
 }
 
-function oilWeaveDataUrl(doc) {
+// 旧名の互換エイリアス。
+export function oilWeavePixels(size = OIL_WEAVE_SIZE) {
+  return watercolorGrainPixels(size);
+}
+
+function grainDataUrl(doc) {
   try {
     const canvas = doc.createElement('canvas');
-    canvas.width = OIL_WEAVE_SIZE;
-    canvas.height = OIL_WEAVE_SIZE;
+    canvas.width = WATERCOLOR_GRAIN_SIZE;
+    canvas.height = WATERCOLOR_GRAIN_SIZE;
     const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) return '';
-    const { pixels } = oilWeavePixels(OIL_WEAVE_SIZE);
-    const image = ctx.createImageData(OIL_WEAVE_SIZE, OIL_WEAVE_SIZE);
+    const { pixels } = watercolorGrainPixels(WATERCOLOR_GRAIN_SIZE);
+    const image = ctx.createImageData(WATERCOLOR_GRAIN_SIZE, WATERCOLOR_GRAIN_SIZE);
     image.data.set(pixels);
     ctx.putImageData(image, 0, 0);
     return canvas.toDataURL('image/png');
@@ -169,15 +195,19 @@ function ensureOverlayStyle(doc) {
   }
 }
 
+// 既定の紙粒子の強さ。任意で ON にしたときだけこの控えめな値を使う。
+const DEFAULT_GRAIN_OPACITY = 0.04;
+
 /**
- * 画面全体に油彩画布の織り目・絵画ビネット・落ち着いた色調コントラストを重ねる。
+ * 任意の水彩紙粒子を画面へ重ねる。**既定は OFF**（澄んだ空気感のため何も重ねない）。
+ * 明示的に enabled: true にしたときだけ、ごく微細な粒子を 0.04 で載せる。
  * WebGL パスを増やさないのでフレーム負荷はほぼゼロ。Node（DOM 無し）でも安全。
  *
  * @returns {{ setEnabled(on:boolean):boolean, isEnabled():boolean, dispose():void, readonly element:Element|null }}
  */
 export function createOilCanvasOverlay(container, opts = {}) {
   const options = opts && typeof opts === 'object' ? opts : {};
-  const state = { enabled: options.enabled !== false, disposed: false };
+  const state = { enabled: options.enabled === true, disposed: false };
   let root = null;
   let tap = null; // 位置指定を書き換えたときの巻き戻し情報
 
@@ -194,31 +224,23 @@ export function createOilCanvasOverlay(container, opts = {}) {
     ensureOverlayStyle(doc);
 
     const el = doc.createElement('div');
-    el.className = 'zr-oil-overlay';
+    el.className = 'zr-wc-overlay';
     if (typeof el.setAttribute === 'function') el.setAttribute('aria-hidden', 'true');
     const z = Number(options.zIndex);
     el.style.zIndex = String(Number.isFinite(z) ? z : 6);
 
-    const weave = doc.createElement('div');
-    weave.className = 'zr-oil-overlay__weave';
-    const url = oilWeaveDataUrl(doc);
-    if (url) weave.style.backgroundImage = `url("${url}")`;
-    const textureOpacity = Number(options.textureOpacity);
-    weave.style.opacity = String(Number.isFinite(textureOpacity) ? textureOpacity : 0.11);
+    const grain = doc.createElement('div');
+    grain.className = 'zr-wc-overlay__grain';
+    const url = grainDataUrl(doc);
+    if (url) grain.style.backgroundImage = `url("${url}")`;
+    const grainOpacity = Number(options.textureOpacity);
+    grain.style.opacity = String(
+      Number.isFinite(grainOpacity) ? grainOpacity : DEFAULT_GRAIN_OPACITY,
+    );
     const tile = Number(options.textureTile);
-    if (Number.isFinite(tile) && tile > 0) weave.style.backgroundSize = `${tile}px ${tile}px`;
+    if (Number.isFinite(tile) && tile > 0) grain.style.backgroundSize = `${tile}px ${tile}px`;
 
-    const tone = doc.createElement('div');
-    tone.className = 'zr-oil-overlay__tone';
-    const toneOpacity = Number(options.toneOpacity);
-    tone.style.opacity = String(Number.isFinite(toneOpacity) ? toneOpacity : 0.06);
-
-    const vignette = doc.createElement('div');
-    vignette.className = 'zr-oil-overlay__vignette';
-
-    el.appendChild(weave);
-    el.appendChild(tone);
-    el.appendChild(vignette);
+    el.appendChild(grain);
 
     try {
       const cs = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
@@ -276,15 +298,16 @@ export function createOilCanvasOverlay(container, opts = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// シェーダー用トーン補正（MeshStandardMaterial の onBeforeCompile に連結）
+// シェーダー用ソフト水彩カラーグレーディング
+// （MeshStandardMaterial の onBeforeCompile に連結）
 // ---------------------------------------------------------------------------
 
-const DEFAULT_SHADOW_TINT = [0.055, 0.085, 0.15]; // プルシアン寄りの影
-const DEFAULT_LIGHT_TINT = [1.0, 0.88, 0.7]; // 黄土／クリーム寄りのハイライト
+const DEFAULT_SHADOW_TINT = [0.32, 0.38, 0.58]; // 澄んだ青紫の影（黒つぶれ防止）
+const DEFAULT_LIGHT_TINT = [1.0, 0.95, 0.82]; // 淡い薄黄のハイライト
 
 /**
- * 油彩トーン補正の GLSL。`#include <common>` の直後に差し込む前提で、
- * uniform 宣言と関数定義をまとめて持つ。
+ * 水彩トーン補正の GLSL。`#include <common>` の直後に差し込む前提で、
+ * uniform 宣言と関数定義をまとめて持つ。関数名は既存チェーンとの互換のため据え置き。
  */
 export const OIL_SHADER_SNIPPET = `
 uniform float uOilEnabled;
@@ -295,22 +318,25 @@ uniform float uOilContrast;
 
 vec3 zrOilToneGrade(vec3 paint) {
   float luma = dot(paint, vec3(0.2126, 0.7152, 0.0722));
-  float inShadow = 1.0 - smoothstep(0.02, 0.52, luma);
-  float inLight = smoothstep(0.42, 1.05, luma);
+  float inShadow = 1.0 - smoothstep(0.03, 0.56, luma);
+  float inLight = smoothstep(0.44, 1.05, luma);
 
   vec3 graded = paint;
-  // 黒つぶれを避け、影は黒ではなくプルシアンの絵具へ寄せる。
-  graded = mix(graded, graded * 0.82 + uOilShadowTint * 0.18, inShadow * 0.60);
-  graded += uOilShadowTint * 0.10 * inShadow;
-  // ハイライトは温色の黄土／クリームへ。
-  graded = mix(graded, graded * 0.88 + uOilLightTint * 0.12, inLight * 0.55);
-  // 過飽和を抑えて重厚な絵画トーンへ統一する。
+  // 暗部を黒へ沈めず、澄んだ青紫の光へ柔らかく持ち上げる（水彩の抜け）。
+  graded = mix(graded, graded * 0.72 + uOilShadowTint * 0.30, inShadow * 0.72);
+  graded = max(graded, uOilShadowTint * 0.22 * inShadow);
+  // ハイライトは淡い薄黄の光をひと刷毛。
+  graded = mix(graded, graded * 0.86 + uOilLightTint * 0.14, inLight * 0.50);
+  // 彩度は落とさず、色面の鮮やかさを保つ。
   float gradedLuma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
   graded = mix(vec3(gradedLuma), graded, uOilSaturation);
   graded = max((graded - 0.5) * uOilContrast + 0.5, vec3(0.0));
   return graded;
 }
 `;
+
+// 旧名の互換エイリアス。
+export const WATERCOLOR_SHADER_SNIPPET = OIL_SHADER_SNIPPET;
 
 const OIL_FRAGMENT_ANCHOR = '#include <common>';
 const OIL_APPLY_ANCHOR = '#include <opaque_fragment>';
@@ -334,7 +360,7 @@ const finiteOr = (value, fallback) => {
 };
 
 /**
- * MeshStandardMaterial に油彩トーングレーディングを後付けする。
+ * MeshStandardMaterial に水彩トーングレーディングを後付けする。
  * 既存の onBeforeCompile / customProgramCacheKey は保持したままチェインする。
  *
  * 返り値の `uOilEnabled.value`（1.0 / 0.0）でランタイム即 ON/OFF。
@@ -349,8 +375,9 @@ export function applyOilToneGrading(material, opts = {}) {
     uOilEnabled: { value: enabled ? 1 : 0 },
     uOilShadowTint: { value: toRgbArray(options.shadowTint, DEFAULT_SHADOW_TINT) },
     uOilLightTint: { value: toRgbArray(options.lightTint, DEFAULT_LIGHT_TINT) },
-    uOilSaturation: { value: finiteOr(options.saturation, 0.88) },
-    uOilContrast: { value: finiteOr(options.contrast, 1.05) },
+    // 澄んだ水彩調：彩度はむしろ微増、コントラストはごく控えめ。
+    uOilSaturation: { value: finiteOr(options.saturation, 1.03) },
+    uOilContrast: { value: finiteOr(options.contrast, 1.02) },
   };
 
   const previousCompile = material.onBeforeCompile;
@@ -372,7 +399,7 @@ export function applyOilToneGrading(material, opts = {}) {
     },
   };
 
-  material.onBeforeCompile = function oilToneCompile(shader, renderer) {
+  material.onBeforeCompile = function watercolorToneCompile(shader, renderer) {
     if (typeof previousCompile === 'function') previousCompile.call(this ?? material, shader, renderer);
     if (!shader || typeof shader !== 'object') return;
     if (!shader.uniforms || typeof shader.uniforms !== 'object') shader.uniforms = {};
@@ -400,7 +427,7 @@ export function applyOilToneGrading(material, opts = {}) {
     shader.fragmentShader = next;
   };
 
-  material.customProgramCacheKey = () => `${previousKey ? previousKey() : ''}:zr-oil-tone-v1`;
+  material.customProgramCacheKey = () => `${previousKey ? previousKey() : ''}:zr-watercolor-tone-v1`;
   material.needsUpdate = true;
   if (material.userData && typeof material.userData === 'object') {
     material.userData.oilToneGrading = handle;
