@@ -20,6 +20,7 @@ import { buildAbRoadOffice } from './ab_road_office.mjs?v=67';
 import { createFrontierTerrain } from './terrain.mjs?v=96';
 import { frontierRiver, waterwayExclusion } from './sky_water.mjs?v=95';
 import { planForestLayout, createForestColliderIndex } from './forest_layout.mjs?v=102';
+import { planStealthGrass, createStealthGrassIndex } from './stealth_grass.mjs?v=105';
 
 const FRONTIER_HALF = 600;
 const HIGHWAY_WIDTH = 10;
@@ -671,6 +672,10 @@ function assemble(builder, half) {
       half, terrain, pond: FRONTIER.pond, lakes: scaled.lakes, waterwayTest,
     });
     terrain.setForestColliders(createForestColliderIndex(forestLayout.trees));
+    const stealthGrassPlan = planStealthGrass({
+      half, terrain, pond: FRONTIER.pond, lakes: scaled.lakes, waterwayTest,
+    });
+    const stealthGrassIndex = createStealthGrassIndex(stealthGrassPlan.patches);
     paveHighways(B, scaled.highways);
     roadsAndTraces(B, terrain);
     overpass(B);
@@ -704,9 +709,11 @@ function assemble(builder, half) {
         })),
       },
     );
-    // terrain / forestLayout は non-enumerable で付与し、structuredClone / deepEqual を阻害しない。
+    // terrain / forestLayout / stealthGrass は non-enumerable で付与し、structuredClone / deepEqual を阻害しない。
     Object.defineProperty(result, 'terrain', { value: terrain, enumerable: false, configurable: true, writable: false });
     Object.defineProperty(result, 'forestLayout', { value: forestLayout, enumerable: false, configurable: true, writable: false });
+    Object.defineProperty(result, 'stealthGrassPlan', { value: stealthGrassPlan, enumerable: false, configurable: true, writable: false });
+    Object.defineProperty(result, 'stealthGrassIndex', { value: stealthGrassIndex, enumerable: false, configurable: true, writable: false });
     return result;
   } finally {
     WORLD = savedWorld;

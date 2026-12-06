@@ -15,6 +15,8 @@ import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 import {createTerrainVisuals} from './terrain_mesh.mjs?v=102';
 import {createForestVisuals} from './forest_visuals.mjs?v=102';
 import {planBiomeProps,createBiomePropsVisuals} from './biome_props.mjs?v=102';
+import {createGrassCarpet} from './grass_carpet.mjs?v=105';
+import {createStealthGrassVisuals} from './stealth_grass.mjs?v=105';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -569,7 +571,7 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
 
   // 連続ハイトフィールド地形メッシュ（terrain がある場合は丘・バイオーム板を一本化）
-  let terrainVis = null, forestVis = null, biomePropsVis = null, hillsGeo = null, hillsMat = null, biomeGround = null;
+  let terrainVis = null, forestVis = null, biomePropsVis = null, grassCarpetVis = null, stealthGrassVis = null, hillsGeo = null, hillsMat = null, biomeGround = null;
   if (terrain) {
     terrainVis = createTerrainVisuals(T, map, terrain);
     for (const m of terrainVis.meshes) root.add(m);
@@ -581,6 +583,13 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       waterwayTest: isWaterway,
     });
     biomePropsVis = createBiomePropsVisuals(T, root, biomePropsPlan);
+    grassCarpetVis = createGrassCarpet(T, root, {
+      half,
+      terrain,
+      pond: frontierPond,
+      lakes: frontierLakes,
+      waterwayTest: isWaterway,
+    });
   } else {
     if (frontierHills.length) {
       hillsGeo = makeHillsGeo(T, frontierHills);
@@ -595,6 +604,9 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
   if (map?.forestLayout) {
     forestVis = createForestVisuals(T, root, map.forestLayout);
+  }
+  if (map?.stealthGrassPlan) {
+    stealthGrassVis = createStealthGrassVisuals(T, root, map.stealthGrassPlan);
   }
 
   const wetGeo=makePuddleGeo(T);
@@ -633,6 +645,8 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     if(terrainVis)terrainVis.update(playerPos?.x??0,playerPos?.z??0,dt,clock);
     if(forestVis)forestVis.update(dt,clock,playerPos);
     if(biomePropsVis)biomePropsVis.update(dt,clock,playerPos);
+    if(grassCarpetVis)grassCarpetVis.update(dt,clock,playerPos);
+    if(stealthGrassVis)stealthGrassVis.update(dt,clock,playerPos);
     skyWater.update(dt,clock,scene.fog);
     const night=clock?.night??0;
     // A small moonlit fill keeps the nearest stones legible without a light rig.
@@ -646,6 +660,6 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       attr.needsUpdate=true;
     }
   }
-  update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();forestVis?.dispose();biomePropsVis?.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
+  update();return {update,dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();forestVis?.dispose();biomePropsVis?.dispose();grassCarpetVis?.dispose();stealthGrassVis?.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
     for(const g of Object.values(geos))g.dispose();terrainVis?.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();bankPaint?.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();}};
 }

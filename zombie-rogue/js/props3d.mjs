@@ -2,7 +2,7 @@
 import { createAnimeGirlMesh, loadFriendlyGirlGlb, loadAnimeGirlVariant } from './anime_girl.mjs?v=102';
 import { buildHumanPartBlueprint } from './human_rig_parts.mjs?v=29';
 import { buildHousePartBlueprint } from './house_parts.mjs?v=33';
-import { STEALTH_CFG, effectiveVisionLength } from './stealth.mjs?v=104';
+import { STEALTH_CFG, effectiveVisionLength } from './stealth.mjs?v=105';
 
 // ── 視界コーン：目から放射状に広がる3Dコーン（純関数・テスト可能）────────
 // 頂点（apex）は敵の目 origin.y + EYE_HEIGHT。前方へ放射状に広がる楕円錐の側面シェル。
@@ -567,7 +567,7 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
           // 描画長さはゲーム判定と同一の純関数で決める（暗殺可能ターゲット時は 2.6m）
           const coneLen = z === stealthTarget ? 2.6 : effectiveVisionLength(z, {
             sneaking, prone: extrasProne, stealthMul: extras.stealthMul,
-            night: extras.night, lightOn: extras.lightOn,
+            night: extras.night, lightOn: extras.lightOn, inTallGrass: Boolean(extras.inTallGrass),
           });
           if (d > range && d > coneLen) continue;
           const cone = visionPool[used++];
