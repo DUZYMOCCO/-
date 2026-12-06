@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=102';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=112';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
@@ -156,6 +156,63 @@ export function evalFemaleGermanPose(progress, isHold = false, pairedPose = null
     z: peakZ + (endZ - peakZ) * ss,
     // Knockdown(ss) 自体が Hips.x を 0→-1.49 rad 倒すため、inner.rotX を 0 へ戻して二重回転を根絶
     rotX: archRot * (1 - ss) + 0,
+    clip: 'Knockdown', clipProgress: ss, ground: true,
+  };
+}
+
+/**
+ * 別リグの女性盗賊がチョークスラムを受ける際の局所姿勢・進行率。
+ * survivor.glb の StealthVictim_Chokeslam の骨盤軌道に合わせ、
+ *  - 0.00..0.32: プレイヤー前方（z=-0.44）で喉を掴まれて立つ
+ *  - 0.32..0.56: 右上方（x=+0.48, y=+0.50, z=-0.02）へ片手リフト
+ *  - 0.56..0.64: 真下前方（x=+0.55, y=0, z=-0.49）へ一気に叩きつけ
+ *  - 0.64..1.00: 着地バウンドしつつ inner.rotX を 0 へ戻しながら Knockdown(0→1) へ移行し
+ *    pairedPose（0.4358, -0.4596）に一致させる（二重回転0・テレポート0）。
+ */
+export function evalFemaleChokeslamPose(progress, pairedPose = null) {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const endX = Number.isFinite(pairedPose?.x) ? pairedPose.x : 0.4358;
+  const endZ = Number.isFinite(pairedPose?.z) ? pairedPose.z : -0.4596;
+  const startZ = -0.44;
+  const apexX = 0.48, apexY = 0.50, apexZ = -0.02;
+  const slamX = 0.55, slamZ = -0.49;
+
+  if (p < 0.32) {
+    return {
+      x: 0, y: 0, z: startZ, rotX: 0,
+      clip: 'HurtHeavy', clipProgress: (p / 0.32) * 0.40, ground: false,
+    };
+  }
+  if (p < 0.56) {
+    const u = (p - 0.32) / 0.24;
+    const su = u * u * (3 - 2 * u);
+    return {
+      x: apexX * su,
+      y: apexY * su,
+      z: startZ + (apexZ - startZ) * su,
+      rotX: -0.35 * su,
+      clip: 'HurtHeavy', clipProgress: 0.40 + 0.45 * u, ground: false,
+    };
+  }
+  if (p < 0.64) {
+    const u = (p - 0.56) / 0.08;
+    const su = u * u;
+    return {
+      x: apexX + (slamX - apexX) * su,
+      y: apexY * (1 - su),
+      z: apexZ + (slamZ - apexZ) * su,
+      rotX: -0.35 - 0.85 * su,
+      clip: 'HurtHeavy', clipProgress: 0.85 + 0.15 * u, ground: false,
+    };
+  }
+  const s = Math.min(1, (p - 0.64) / 0.22);
+  const ss = s * s * (3 - 2 * s);
+  const bounce = Math.sin(s * Math.PI) * 0.12 * (1 - s);
+  return {
+    x: slamX + (endX - slamX) * ss,
+    y: bounce,
+    z: slamZ + (endZ - slamZ) * ss,
+    rotX: -1.20 * (1 - ss) + 0,
     clip: 'Knockdown', clipProgress: ss, ground: true,
   };
 }
@@ -552,8 +609,11 @@ export function installActors(THREE, game, fallback, options = {}) {
           // それ以外（首絞め・後頭部強打・首元一閃）は主人公の前方 0.58m で拘束→崩れ落ちを演じる。
           const p = finish.progress || 0;
           const isGerman = finish.id === 'german' || finish.id === 'german_hold';
-          if (isGerman) {
-            const pose = evalFemaleGermanPose(p, finish.id === 'german_hold', finish.pairedPose);
+          const isChokeslam = finish.id === 'chokeslam';
+          if (isGerman || isChokeslam) {
+            const pose = isGerman
+              ? evalFemaleGermanPose(p, finish.id === 'german_hold', finish.pairedPose)
+              : evalFemaleChokeslamPose(p, finish.pairedPose);
             if (old.inner) {
               old.inner.position.set(pose.x, pose.y, pose.z);
               old.inner.rotation.set(pose.rotX, 0, 0);

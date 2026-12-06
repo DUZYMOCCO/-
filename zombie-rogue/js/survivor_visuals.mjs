@@ -195,7 +195,9 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
         } else {
           const fade = previous.paused ? .12 : (syncPhase ? .16 : .18);
           // 復帰中の近接クリップは最後に描いた姿勢で止め、腕が振り直されるのを防ぐ。
-          previous.paused = previousClip.name.startsWith('Melee_') || previousClip.name.startsWith('StealthKill_German');
+          previous.paused = previousClip.name.startsWith('Melee_')
+            || previousClip.name.startsWith('StealthKill_German')
+            || previousClip.name === 'StealthKill_Chokeslam';
           previous.setEffectiveWeight(1);
           action.crossFadeFrom(previous, fade, false);
           previousTime = fade;

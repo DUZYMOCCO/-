@@ -499,7 +499,7 @@ const GERMAN_HIT_FRAME = 25;
 // Paired-clip set baked on top of the original clips. The five finishes that are
 // currently selectable, plus the legacy headlock pair that is still in the GLB
 // (kept byte-identical, no longer reachable from the finish table).
-const PAIRED_MOVES = ['choke', 'skull', 'throat', 'german', 'german_hold']
+const PAIRED_MOVES = ['choke', 'skull', 'throat', 'german', 'german_hold', 'chokeslam']
   .map((id) => STEALTH_FINISHES[id]);
 const LEGACY_PAIRS = [['StealthKill_Headlock', 'StealthVictim_Headlock']];
 
@@ -575,8 +575,8 @@ test('the three new paired finishes share an origin and land on their corpse anc
   }
 });
 
-test('survivor fits the 76-clip and 19-joint budget', () => {
-  assert.ok(asset.length <= 2_000_000, `survivor.glb: ${asset.length} bytes`);
+test('survivor fits the 78-clip and 19-joint budget', () => {
+  assert.ok(asset.length <= 2_100_000, `survivor.glb: ${asset.length} bytes`);
   assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length) + SNEAK_CLIPS.length);
   assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);

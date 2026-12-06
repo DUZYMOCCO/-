@@ -1,4 +1,6 @@
-# ポストアポカリプスウォーク — 現在地（v2.48.1 / キャッシュ v111）
+# ポストアポカリプスウォーク — 現在地（v2.49.0 / キャッシュ v112）
+
+- **チョークスラム移植（v2.49.0 / キャッシュ v112）：** `muscle-detective/assets/glbs/chokeslam_v2c.glb` から完全ペア同期の `StealthKill_Chokeslam` / `StealthVictim_Chokeslam` を `assets/models/survivor.glb`（78クリップ・既存76本バイト不変）へ移植し、`stealth_finish.mjs`（全6本・全近接武器対応）および女性盗賊専用 `evalFemaleChokeslamPose` へ統合。全660テスト通過。
 
 - **女性盗賊ジャーマンスープレックス修正（v2.48.1 / キャッシュ v111）：** `js/actor_scene.mjs` の女性盗賊ジャーマンを `survivor.glb` 準拠の3相軌道（前方掴み→反り投げ→`inner.rotX` 解除＋`Knockdown` 接地＋`pairedPose` 一致）へ修正し、開始位置ズレ・二重回転めり込み・終了時テレポートを解消。全659テスト通過。
 

@@ -1,5 +1,14 @@
 # 作業報告
 
+## 2026-12-07 — v2.49.0 muscle-detective よりチョークスラム（完全ペア同期ステルスフィニッシュ）移植
+
+- **やったこと**：
+  - [build_chokeslam.py](file:///D:/スマホゲーム工房/zombie-rogue/tools/build_chokeslam.py) を新設し、`muscle-detective/assets/glbs/chokeslam_v2c.glb`（`Chokeslam_A_V6` / `Chokeslam_B_V6`）を Blender 4.5 でリターゲットして `StealthKill_Chokeslam` / `StealthVictim_Chokeslam`（88フレーム・3.67s・叩きつけヒット `56/88`）を [survivor.glb](file:///D:/スマホゲーム工房/zombie-rogue/assets/models/survivor.glb)（全78クリップ・2.04MB、既存76クリップはバイト不変）へ追記。
+  - [stealth_finish.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/stealth_finish.mjs) の標準ペア抽選プールへ `chokeslam`（チョークスラム、全近接武器対応、`pairedPose: { x: 0.4358, z: -0.4596 }`、`hideWeapon: true`）を追加（計6本）。
+  - [actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) に女性盗賊用の `evalFemaleChokeslamPose`（前方喉掴み→片手リフト→真下叩きつけ→`Knockdown`接地＋`pairedPose`一致）を追加し、[index.js](file:///D:/スマホゲーム工房/zombie-rogue/js/index.js) で重叩きつけ演出（ヒットストップ `0.09s`・画面揺れ `0.24`・重打撃SE）、[survivor_visuals.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/survivor_visuals.mjs) で Idle 復帰時ポーズ固定を追加。
+  - [stealth_finish.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/stealth_finish.test.mjs)・[survivor_gltf.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/survivor_gltf.test.mjs)・[motion_quality.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/motion_quality.test.mjs) を更新。
+- **検証結果**：既存76クリップのバイト不変ハッシュを含め **全660テスト通過（pass 660 / fail 0）**。キャッシュ `v112` / `2.49.0` へ更新。
+
 ## 2026-12-07 — v2.48.1 女性盗賊へのジャーマンスープレックス挙動修正
 
 - **やったこと**：

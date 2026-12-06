@@ -168,9 +168,9 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-test('all 76 clips are present and target durations are unchanged', () => {
-  assert.equal(gltf.animations.length, 76);
-  assert.equal(clips.size, 76);
+test('all 78 clips are present and target durations are unchanged', () => {
+  assert.equal(gltf.animations.length, 78);
+  assert.equal(clips.size, 78);
   for (const name of TARGETS) {
     const clip = clips.get(name);
     assert.ok(clip, `${name} missing`);
@@ -183,7 +183,7 @@ test('protected player clips retain byte-identical animation data', () => {
   const groups = [
     [[...clips.keys()].filter((n) => n.startsWith('Melee_Precision_')),
       'cd847800bd57b6fdf64d6a5c0691c65251a540194f1d1830f71176ee23c34160'],
-    [[...clips.keys()].filter((n) => n.startsWith('StealthKill_') || n.startsWith('StealthVictim_')),
+    [[...clips.keys()].filter((n) => (n.startsWith('StealthKill_') || n.startsWith('StealthVictim_')) && !n.endsWith('_Chokeslam')),
       'ccbbaa895a3d198badf31f7963d620858c021b26a38973780250e4266078c487'],
     [[...clips.keys()].filter((n) => n.startsWith('Sneak')),
       'dc1f0741ab0c5f9360f53c306c7f1e4627bebfba216d52267eb257617d58a420'],

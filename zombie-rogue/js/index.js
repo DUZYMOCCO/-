@@ -33,7 +33,7 @@ import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise,isConcealedInTallGrass} from './stealth.mjs?v=105';
-import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=100';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=112';
 import {createStealthCameraState,beginStealthCamera,stepStealthCamera,clampStealthCamera} from './stealth_camera.mjs?v=101';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
@@ -43,7 +43,7 @@ import {createProps3D} from './props3d.mjs?v=105';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=109';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=110';
-import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=111';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=112';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=106';
@@ -1202,7 +1202,7 @@ function createApp(){return Object.assign(Object.create(original),{
   if(fin.strikeNow&&fin.target?.alive){
    const tgt=fin.target;
    const isPaired=Boolean(fin.pairedPose);
-   const isGerman=fin.id==='german'||fin.id==='german_hold';
+   const isGerman=fin.id==='german'||fin.id==='german_hold'||fin.id==='chokeslam';
    const isChoke=fin.id==='choke';
    const isSkull=fin.id==='skull';
    const isThroat=fin.id==='throat';

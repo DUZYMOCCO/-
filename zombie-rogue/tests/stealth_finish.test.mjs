@@ -10,13 +10,14 @@ const ALL = ['stick', 'bat', 'hammer', 'katana'];
 const BLUNT = ['stick', 'bat', 'hammer'];
 
 // [clip, name, duration, hitAt, weapons, victimClip?]
-// 完全ペア同期の 5 本。受け手クリップ名は StealthKill_ → StealthVictim_ の置換。
+// 完全ペア同期の 6 本。受け手クリップ名は StealthKill_ → StealthVictim_ の置換。
 const PAIRED = {
   choke: ['StealthKill_ChokePair', '背後絞め落とし', 2.20, 0.72, ALL],
   skull: ['StealthKill_SkullPair', '膝蹴り・後頭部強打', 1.55, 0.58, BLUNT],
   throat: ['StealthKill_ThroatPair', '肩押さえ・首元一閃', 1.45, 0.44, ['katana']],
   german: ['StealthKill_GermanRelease', '投げっぱなしジャーマン', 98 / 24, 64 / 98, ALL],
   german_hold: ['StealthKill_GermanHold', 'ジャーマンスープレックス・ホールド', 98 / 24, 64 / 98, ALL],
+  chokeslam: ['StealthKill_Chokeslam', 'チョークスラム', 88 / 24, 56 / 88, ALL],
 };
 const EXPECTED = { ...PAIRED };
 
@@ -101,7 +102,7 @@ test('装備武器に合う技を抽選し、直前と同じ技は続けない�
   }
   // rng の端でも範囲外へ出ない
   assert.equal(pickStealthFinish('katana', null, () => 0).id, 'choke');
-  assert.equal(pickStealthFinish('katana', null, () => 1).id, 'german_hold');
+  assert.equal(pickStealthFinish('katana', null, () => 1).id, 'chokeslam');
   assert.equal(pickStealthFinish('hammer', null, () => 0).id, 'choke');
 });
 
@@ -322,4 +323,27 @@ test('女性盗賊ジャーマン: 掴み(前方)→反り投げ(空中)→接�
     assert.equal(end.clipProgress, 1);
     assert.equal(end.ground, true);
   }
+});
+
+test('女性盗賊チョークスラム: 掴み(前方)→リフト(上方)→叩きつけ→接地(pairedPose一致・二重回転なし)', async () => {
+  const { evalFemaleChokeslamPose } = await import('../js/actor_scene.mjs');
+  const def = STEALTH_FINISHES.chokeslam;
+  const grab = evalFemaleChokeslamPose(0.15, def.pairedPose);
+  assert.ok(grab.z < -0.35);
+  assert.equal(grab.y, 0);
+  assert.equal(grab.rotX, 0);
+  assert.equal(grab.ground, false);
+
+  const apex = evalFemaleChokeslamPose(0.55, def.pairedPose);
+  assert.ok(apex.y > 0.40, '片手リフトで高く持ち上がる');
+  assert.equal(apex.clip, 'HurtHeavy');
+
+  const end = evalFemaleChokeslamPose(1.0, def.pairedPose);
+  assert.ok(Math.abs(end.x - def.pairedPose.x) < 1e-6);
+  assert.ok(Math.abs(end.z - def.pairedPose.z) < 1e-6);
+  assert.equal(end.y, 0);
+  assert.equal(end.rotX, 0);
+  assert.equal(end.clip, 'Knockdown');
+  assert.equal(end.clipProgress, 1);
+  assert.equal(end.ground, true);
 });
