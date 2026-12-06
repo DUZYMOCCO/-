@@ -236,7 +236,8 @@ export function createTerrainVisuals(T, map, terrain) {
       )
       .replace(
         '#include <dithering_fragment>',
-        `// 原生林の地面に揺れる木漏れ日（Dappled Light）を投影（追加ドローコール 0）
+        `// 原生林の地面に揺れる木漏れ日（Dappled Light）3層投影（追加ドローコール 0）
+        // 大きな樹冠の影＋中くらいの枝漏れ＋細かな葉のちらつき（太陽方位に引き伸ばしたスポット）
         {
           float r = length(vDappleWorldPos.xz);
           float outer = smoothstep(94.0, 142.0, r);
@@ -246,16 +247,27 @@ export function createTerrainVisuals(T, map, terrain) {
           float k = forestMask * sunElev;
           if (k > 0.005) {
             vec2 proj = vDappleWorldPos.xz - uDappleSunDir.xz * (7.5 / max(0.28, uDappleSunDir.y));
-            vec2 sway1 = vec2(sin(uDappleTime * 0.55 + proj.y * 0.14), cos(uDappleTime * 0.48 + proj.x * 0.14)) * 0.32;
-            vec2 sway2 = vec2(cos(uDappleTime * 0.82 - proj.x * 0.22), sin(uDappleTime * 0.74 + proj.y * 0.22)) * 0.18;
-            float n1 = _dappleNoise((proj + sway1) * 0.16);
-            float n2 = _dappleNoise((proj + sway2) * 0.42 + vec2(11.3, -7.1));
-            float canopy = n1 * 0.62 + n2 * 0.38;
-            float sunSpot = smoothstep(0.46, 0.72, canopy);
-            vec3 shadeMul = mix(vec3(0.60, 0.68, 0.74), vec3(1.30, 1.24, 1.04), sunSpot);
-            vec3 warmGlow = mix(vec3(1.0, 0.95, 0.76), vec3(1.0, 0.74, 0.44), uDappleSunset);
-            gl_FragColor.rgb *= mix(vec3(1.0), shadeMul, k * 0.85);
-            gl_FragColor.rgb += gl_FragColor.rgb * warmGlow * sunSpot * k * 0.24;
+            vec2 sDir = normalize(uDappleSunDir.xz + vec2(0.0001, 0.0));
+            vec2 sPerp = vec2(-sDir.y, sDir.x);
+            vec2 sp = vec2(dot(proj, sDir), dot(proj, sPerp));
+            vec2 sway1 = vec2(sin(uDappleTime * 0.55 + proj.y * 0.14), cos(uDappleTime * 0.48 + proj.x * 0.14)) * 0.35;
+            vec2 sway2 = vec2(cos(uDappleTime * 0.82 - proj.x * 0.22), sin(uDappleTime * 0.74 + proj.y * 0.22)) * 0.20;
+            vec2 sway3 = vec2(sin(uDappleTime * 1.35 + proj.x * 0.55), cos(uDappleTime * 1.12 - proj.y * 0.55)) * 0.10;
+            float n1 = _dappleNoise((sp + sway1) * vec2(0.115, 0.165));
+            float n2 = _dappleNoise((sp + sway2) * vec2(0.30, 0.54) + vec2(11.3, -7.1));
+            float n3 = _dappleNoise((sp + sway3) * vec2(0.85, 1.55) + vec2(-5.7, 9.2));
+            // 細層は近景でのみ有効にし、遠方のアライヤシング／点滅を防ぐ
+            float camD = length(cameraPosition - vDappleWorldPos);
+            float fineFade = 1.0 - smoothstep(55.0, 110.0, camD);
+            float canopy = mix(n1 * 0.56 + n2 * 0.44, n1 * 0.50 + n2 * 0.32 + n3 * 0.18, fineFade);
+            float sunSpot = smoothstep(0.44, 0.70, canopy);
+            float deepShade = 1.0 - smoothstep(0.28, 0.58, canopy);
+            vec3 shadeMul = mix(vec3(0.62, 0.70, 0.76), vec3(1.36, 1.26, 1.00), sunSpot);
+            // 木陰の深い青緑と黄金スポットのコントラストを映画的に高める
+            shadeMul = mix(shadeMul, vec3(0.38, 0.52, 0.50), deepShade * 0.55);
+            vec3 warmGlow = mix(vec3(1.0, 0.95, 0.76), vec3(1.0, 0.70, 0.40), uDappleSunset);
+            gl_FragColor.rgb *= mix(vec3(1.0), shadeMul, k * 0.88);
+            gl_FragColor.rgb += gl_FragColor.rgb * warmGlow * sunSpot * k * 0.26;
           }
         }
         #include <dithering_fragment>`,

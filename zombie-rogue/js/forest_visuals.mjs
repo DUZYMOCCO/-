@@ -3,6 +3,7 @@
 // - 葉の逆光透過（Subsurface Translucency）＋ 微風揺れ（COLOR_0.b）＋ 樹冠AO（COLOR_0.r）
 // - 幹・倒木の根元苔ブレンド（COLOR_0.g）
 // - 木間から斜めに差し込むボリューメトリック風ゴッドレイ光の筋（1 InstancedMesh）
+// - 舞う木漏れ日粒子 ForestMotes（1 THREE.Points・カスタムシェーダ：黄金〜エメラルドの胞子が漂う）
 // - 林床（シダ・濃緑低木・苔倒木）の 95m 空間カリング
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
@@ -38,6 +39,7 @@ function patchFoliageMaterial(mat, uniforms, T) {
         uniform float uForestTime;
         varying vec3 vForestColorAttr;
         varying vec3 vForestWorldPos;
+        varying vec3 vForestNormal;
         #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
           attribute vec3 color;
         #endif`,
@@ -65,7 +67,8 @@ function patchFoliageMaterial(mat, uniforms, T) {
         #ifdef USE_INSTANCING
           _fw2 = instanceMatrix * _fw2;
         #endif
-        vForestWorldPos = (modelMatrix * _fw2).xyz;`,
+        vForestWorldPos = (modelMatrix * _fw2).xyz;
+        vForestNormal = normalize(mat3(modelMatrix) * transformedNormal);`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -76,20 +79,29 @@ function patchFoliageMaterial(mat, uniforms, T) {
         uniform vec3 uForestSunColor;
         uniform float uForestNight;
         varying vec3 vForestColorAttr;
-        varying vec3 vForestWorldPos;`,
+        varying vec3 vForestWorldPos;
+        varying vec3 vForestNormal;`,
       )
       .replace(
         '#include <dithering_fragment>',
-        `// 樹冠内側AO（R）＋ 太陽の逆光透過（Subsurface Translucency）
-        float _ao = mix(0.58, 1.06, clamp(vForestColorAttr.r, 0.0, 1.0));
+        `// 樹冠内側AO（R）＋ 太陽の逆光透過（Subsurface Translucency：広角＋芯の2ローブ＋縁の透過光）
+        float _ao = mix(0.62, 1.06, clamp(vForestColorAttr.r, 0.0, 1.0));
         gl_FragColor.rgb *= _ao;
         vec3 _viewDir = normalize(cameraPosition - vForestWorldPos);
         vec3 _sunDir = normalize(uForestSunDir);
-        float _backLight = pow(clamp(dot(-_viewDir, _sunDir), 0.0, 1.0), 2.6);
+        float _backDot = clamp(dot(-_viewDir, _sunDir), 0.0, 1.0);
+        float _backLight = pow(_backDot, 1.7) * 0.42 + pow(_backDot, 5.0) * 0.58;
+        float _rim = pow(1.0 - abs(dot(normalize(vForestNormal), _viewDir)), 2.4);
         float _sunElev = smoothstep(0.02, 0.32, _sunDir.y) * (1.0 - uForestNight * 0.92);
-        float _sss = (_backLight * 0.72 + 0.16) * _sunElev * (0.45 + 0.55 * vForestColorAttr.r);
-        vec3 _transTint = vec3(0.42, 0.68, 0.18) * uForestSunColor;
-        gl_FragColor.rgb += gl_FragColor.rgb * _transTint * _sss * 1.25;
+        float _sssAmt = clamp((_backLight * 0.85 + _rim * 0.30 + 0.14) * _sunElev * (0.42 + 0.58 * vForestColorAttr.r), 0.0, 1.15);
+        // 透過色：昼はエメラルド、朝夕は太陽色に寄って黄金〜琥珀へ（白飛び防止に輝度でソフトキャップ）
+        vec3 _warmK = vec3(clamp(1.0 - uForestSunColor.b * 1.25, 0.0, 1.0));
+        vec3 _transTint = mix(vec3(0.34, 0.64, 0.15), vec3(0.78, 0.60, 0.22), _warmK.x) * uForestSunColor;
+        float _lum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        float _softCap = clamp(1.15 - _lum, 0.42, 1.0);
+        gl_FragColor.rgb += gl_FragColor.rgb * _transTint * _sssAmt * 1.45 * _softCap;
+        // 陰部にもわずかな緑の反照を持たせ、暗部のディテールを潰さない
+        gl_FragColor.rgb += vec3(0.010, 0.024, 0.007) * (1.0 - _sunElev) * (0.5 + 0.5 * vForestColorAttr.r);
         #include <dithering_fragment>`,
       );
   };
@@ -219,21 +231,27 @@ function buildGodRayMesh(T, godRays, uniforms) {
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       void main() {
-        // 横端と上下を柔らかくフェード（板の輪郭を完全消去）
+        // 横端と上下を柔らかくフェード（板の輪郭を完全消去）、上部まで光の帯を伸ばす
         float across = pow(sin(vUv.x * 3.14159265), 2.2);
-        float vertical = smoothstep(0.0, 0.24, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
-        // 葉の揺れによる光の筋の細やかな縞ゆらぎ
-        float streaks = 0.72 + 0.28 * sin(vUv.x * 14.0 + vPhase + uTime * 0.75)
-                             * cos(vUv.y * 4.0 - uTime * 0.35 + vPhase);
+        float vertical = smoothstep(0.0, 0.24, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+        // 葉の揺れによる光の筋の細やかな縞ゆらぎ（粗＋細の2層、ゆるやかな呼吸）
+        float streaks = 0.66 + 0.24 * sin(vUv.x * 14.0 + vPhase + uTime * 0.75)
+                             * cos(vUv.y * 4.0 - uTime * 0.35 + vPhase)
+                             + 0.14 * sin(vUv.x * 31.0 - vPhase * 1.7 + uTime * 1.15)
+                             * cos(vUv.y * 7.0 + uTime * 0.5 + vPhase);
+        float breathe = 0.84 + 0.16 * sin(uTime * 0.21 + vPhase * 3.3);
         // 視線が板に対して浅すぎる時はフェードアウト
         vec3 vDir = normalize(cameraPosition - vWorldPos);
         float edgeFade = smoothstep(0.08, 0.45, abs(dot(normalize(vWorldNormal), vDir)));
-        // カメラ近接と超遠景を自然にフェード
+        // カメラ近接と超遠景を自然にフェード（奥の光の帯まで連続して見せる）
         float camDist = length(cameraPosition - vWorldPos);
-        float distFade = smoothstep(3.5, 12.0, camDist) * (1.0 - smoothstep(95.0, 175.0, camDist));
-        float alpha = across * vertical * streaks * edgeFade * distFade * vStrength * uRayOpacity;
+        float distFade = smoothstep(3.5, 12.0, camDist) * (1.0 - smoothstep(115.0, 210.0, camDist));
+        // 2枚交差の加算で白飛びしないよう最終アルファに上限キャップ
+        float alpha = min(across * vertical * streaks * breathe * edgeFade * distFade * vStrength * uRayOpacity * 1.35, 0.40);
         if (alpha < 0.003) discard;
-        gl_FragColor = vec4(uRayColor, alpha);
+        // 色温度：根元は太陽色、上へいくほどわずかに暖かく（朝夕の琥珀〜昼の黄金）
+        vec3 col = mix(uRayColor, uRayColor * vec3(1.05, 0.96, 0.80), vUv.y * 0.6);
+        gl_FragColor = vec4(col, alpha);
       }
     `,
     transparent: true,
@@ -247,6 +265,113 @@ function buildGodRayMesh(T, godRays, uniforms) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   return { mesh, geo, mat };
+}
+
+// 舞う木漏れ日粒子 ForestMotes（1 THREE.Points ドローコールのみ・カスタム ShaderMaterial）
+// ゴッドレイのアンカー周辺に黄金〜エメラルドの光の胞子を約212粒散らし、シェーダ内で
+// ゆっくり漂い・静かに沈降して循環させる。CPU 更新は一切なし。夜間は uMoteOpacity で静かに減衰。
+function buildForestMotes(T, anchors, uniforms) {
+  if (!anchors?.length) return null;
+  let s = 0x51ab3f9d;
+  const rnd = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  const TARGET = 212;
+  const exact = TARGET / anchors.length;
+  const base = Math.floor(exact);
+  const counts = anchors.map(() => Math.max(1, base + (rnd() < exact - base ? 1 : 0)));
+  const total = counts.reduce((a, b) => a + b, 0);
+  const positions = new Float32Array(total * 3);
+  const offsets = new Float32Array(total * 3);
+  const seeds = new Float32Array(total * 4);
+  let ptr = 0;
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    for (let k = 0; k < counts[i]; k++) {
+      positions[ptr * 3] = a.x;
+      positions[ptr * 3 + 1] = a.y ?? 0;
+      positions[ptr * 3 + 2] = a.z;
+      offsets[ptr * 3] = (rnd() - 0.5) * 17.0;
+      offsets[ptr * 3 + 1] = rnd() * 7.0;
+      offsets[ptr * 3 + 2] = (rnd() - 0.5) * 17.0;
+      seeds[ptr * 4] = rnd();
+      seeds[ptr * 4 + 1] = rnd();
+      seeds[ptr * 4 + 2] = rnd();
+      seeds[ptr * 4 + 3] = rnd();
+      ptr++;
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geo.setAttribute('aOffset', new T.BufferAttribute(offsets, 3));
+  geo.setAttribute('aSeed', new T.BufferAttribute(seeds, 4));
+
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      uTime: uniforms.uTime,
+      uMoteColor: uniforms.uMoteColor,
+      uMoteOpacity: uniforms.uMoteOpacity,
+      uMoteScale: uniforms.uMoteScale,
+    },
+    vertexShader: `
+      attribute vec3 aOffset;
+      attribute vec4 aSeed;
+      uniform float uTime;
+      uniform float uMoteScale;
+      varying float vFade;
+      varying float vTint;
+      varying float vTwinkle;
+      void main() {
+        float ph = aSeed.x * 6.28318;
+        float sp = 0.55 + aSeed.y * 0.75;
+        vec3 p = position + aOffset;
+        // ふわりと漂う：速い小さな揺れ＋遅い大きなドリフトの重ね合わせ
+        p.x += sin(uTime * 0.21 * sp + ph) * 1.25 + sin(uTime * 0.073 * sp + ph * 2.1) * 1.9;
+        p.z += cos(uTime * 0.18 * sp + ph * 1.31) * 1.25 + cos(uTime * 0.061 * sp + ph) * 1.7;
+        // 静かに沈降して下層で循環（落ち葉・胞子の舞い降り）
+        float cyc = fract(aOffset.y / 7.0 - uTime * (0.012 + aSeed.y * 0.010));
+        p.y = position.y + 0.25 + cyc * 6.6;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float dist = max(-mv.z, 0.001);
+        vFade = (1.0 - smoothstep(26.0, 58.0, dist)) * smoothstep(1.6, 5.0, dist);
+        vTint = aSeed.w;
+        vTwinkle = 0.55 + 0.45 * sin(uTime * (0.5 + aSeed.y * 1.1) + ph * 7.0);
+        gl_PointSize = clamp(uMoteScale * (0.05 + aSeed.z * 0.09) / dist, 1.0, 36.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uMoteColor;
+      uniform float uMoteOpacity;
+      varying float vFade;
+      varying float vTint;
+      varying float vTwinkle;
+      void main() {
+        float fade = vFade * uMoteOpacity * vTwinkle;
+        if (fade < 0.004) discard;
+        vec2 pc = gl_PointCoord - 0.5;
+        float d2 = dot(pc, pc) * 4.0;
+        // ソフトな丸ボケ＋芯の明るい粒
+        float halo = exp(-d2 * 3.2);
+        float core = exp(-d2 * 9.0);
+        vec3 emerald = vec3(0.36, 0.95, 0.52);
+        vec3 col = mix(uMoteColor, emerald, clamp(vTint, 0.0, 1.0) * 0.5);
+        float alpha = (halo * 0.55 + core * 0.75) * fade;
+        gl_FragColor = vec4(col * (0.75 + core * 0.9), alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: T.AdditiveBlending,
+  });
+
+  const points = new T.Points(geo, mat);
+  points.name = 'Boundary Forest motes (ForestMotes)';
+  points.frustumCulled = false;
+  points.renderOrder = 5;
+  return { points, geo, mat, count: total };
 }
 
 /**
@@ -267,6 +392,9 @@ export function createForestVisuals(T, parent, layout) {
     uNight: { value: 0 },
     uRayColor: { value: new T.Color(0xffe6a8) },
     uRayOpacity: { value: 0.18 },
+    uMoteColor: { value: new T.Color(0xffeeb8) },
+    uMoteOpacity: { value: 0.8 },
+    uMoteScale: { value: 340 },
   };
 
   const trees = layout?.trees ?? [];
@@ -284,6 +412,11 @@ export function createForestVisuals(T, parent, layout) {
 
   const godRayObj = buildGodRayMesh(T, godRays, uniforms);
   if (godRayObj) root.add(godRayObj.mesh);
+
+  // 舞う木漏れ日粒子：moteAnchors（無ければゴッドレイ位置から流用）に光の胞子を散らす
+  const moteAnchors = layout?.moteAnchors ?? (godRays.length ? godRays : null);
+  const moteObj = buildForestMotes(T, moteAnchors, uniforms);
+  if (moteObj) root.add(moteObj.points);
 
   let alive = true;
   let loaded = false;
@@ -487,6 +620,18 @@ export function createForestVisuals(T, parent, layout) {
       if (godRayObj.mesh.visible) updateGodRayMatrices(sunDir);
     }
 
+    // 舞う木漏れ日粒子：昼は黄金、夕方は琥珀、夜は月明かり色に静かに減衰
+    {
+      let mr = 1.0, mg = 0.93, mb = 0.70;
+      if (sunset > 0.05) { mg = 0.93 - sunset * 0.21; mb = 0.70 - sunset * 0.30; }
+      mr += (0.45 - mr) * night * 0.55;
+      mg += (0.68 - mg) * night * 0.55;
+      mb += (0.66 - mb) * night * 0.55;
+      uniforms.uMoteColor.value.setRGB(mr, mg, mb);
+      uniforms.uMoteOpacity.value = 0.80 * (0.06 + 0.94 * sunElev * (1 - night * 0.95)) * (1 + sunset * 0.22);
+      if (moteObj) moteObj.points.visible = uniforms.uMoteOpacity.value > 0.012;
+    }
+
     if (playerPos && Number.isFinite(playerPos.x) && Number.isFinite(playerPos.z)) {
       if (!Number.isFinite(lastLodX) || Math.hypot(playerPos.x - lastLodX, playerPos.z - lastLodZ) >= LOD_REBUILD_STEP) {
         if (loaded) rebuildLod(playerPos.x, playerPos.z);
@@ -498,6 +643,7 @@ export function createForestVisuals(T, parent, layout) {
   return {
     root,
     uniforms,
+    motes: moteObj ? { points: moteObj.points, count: moteObj.count } : null,
     update,
     dispose() {
       if (!alive) return;
@@ -509,6 +655,10 @@ export function createForestVisuals(T, parent, layout) {
         godRayObj.mesh.dispose();
         godRayObj.geo.dispose();
         godRayObj.mat.dispose();
+      }
+      if (moteObj) {
+        moteObj.geo.dispose();
+        moteObj.mat.dispose();
       }
     },
   };

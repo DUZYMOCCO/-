@@ -77,7 +77,7 @@ function pushGrid(grid, cellSize, item) {
 /**
  * 原生林＆周辺バイオームの完全レイアウトを生成する。
  * @param {{half?:number, terrain?:object, pond?:object, lakes?:Array, river?:object, waterwayTest?:function}} opts
- * @returns {{trees:Array, ferns:Array, shrubs:Array, logs:Array, godRays:Array}}
+ * @returns {{trees:Array, ferns:Array, shrubs:Array, logs:Array, godRays:Array, moteAnchors:Array, forestCore:object}}
  */
 export function planForestLayout({
   half = 600,
@@ -203,12 +203,74 @@ export function planForestLayout({
     tryAddTree(x, z, kind, 0.82, 1.15, 1.45);
   }
 
-  // 4. 林床の重層密度（シダ・濃緑低木・苔むした倒木）
-  //    主木の足元・根張り周囲にシダと低木を寄せることで、幹と地面の境界を完全に溶け込ませる！
-  const maxFerns = Math.round(300 * Math.max(0.45, Math.min(1.25, scaleK)));
-  const maxShrubs = Math.round(210 * Math.max(0.45, Math.min(1.25, scaleK)));
-  const maxLogs = Math.round(52 * Math.max(0.45, Math.min(1.25, scaleK)));
+  // 4. 林床の多層密度（シダ最大440・濃緑低木最大300・苔倒木最大64）
+  //    第1パスで主木ごとに広く均一に足元植生を配り、第2パスで倒木まわりを群生させ、
+  //    第3パスで根元のクラスタ（2〜3株の群生）をランダム補完して上限まで厚くする。
+  const maxFerns = Math.round(440 * Math.max(0.45, Math.min(1.25, scaleK)));
+  const maxShrubs = Math.round(300 * Math.max(0.45, Math.min(1.25, scaleK)));
+  const maxLogs = Math.round(64 * Math.max(0.45, Math.min(1.25, scaleK)));
 
+  function addFern(cx, cz, distMin, distMax) {
+    if (ferns.length >= maxFerns) return false;
+    const a = rng() * TAU;
+    const dist = distMin + rng() * (distMax - distMin);
+    const fx = cx + Math.cos(a) * dist;
+    const fz = cz + Math.sin(a) * dist;
+    if (!canPlace(fx, fz, { roadClear: 9.5, padMargin: 3.0, waterMargin: 1.0, minY: WATER_Y + 0.08, maxSlope: 0.76 })) return false;
+    ferns.push({
+      x: fx,
+      y: terrain ? terrain.heightAt(fx, fz) : 0,
+      z: fz,
+      yaw: rng() * TAU,
+      scale: 0.78 + rng() * 0.44,
+    });
+    return true;
+  }
+
+  function addShrub(t) {
+    if (shrubs.length >= maxShrubs) return false;
+    const a = rng() * TAU;
+    const dist = t.trunkR + 1.8 + rng() * 4.6;
+    const sx = t.x + Math.cos(a) * dist;
+    const sz = t.z + Math.sin(a) * dist;
+    if (!canPlace(sx, sz, { roadClear: 10.2, padMargin: 3.5, waterMargin: 1.5, minY: WATER_Y + 0.14, maxSlope: 0.72 })) return false;
+    shrubs.push({
+      x: sx,
+      y: terrain ? terrain.heightAt(sx, sz) : 0,
+      z: sz,
+      yaw: rng() * TAU,
+      scale: 0.80 + rng() * 0.48,
+    });
+    return true;
+  }
+
+  function addLog(t) {
+    if (logs.length >= maxLogs) return false;
+    const a = rng() * TAU;
+    const dist = t.trunkR + 3.0 + rng() * 5.2;
+    const lx = t.x + Math.cos(a) * dist;
+    const lz = t.z + Math.sin(a) * dist;
+    if (!canPlace(lx, lz, { roadClear: 12.0, padMargin: 4.5, waterMargin: 2.2, minY: WATER_Y + 0.18, maxSlope: 0.48 })) return false;
+    const item = {
+      x: lx,
+      y: terrain ? terrain.heightAt(lx, lz) : 0,
+      z: lz,
+      yaw: rng() * TAU,
+      scale: 0.85 + rng() * 0.35,
+    };
+    logs.push(item);
+    return item;
+  }
+
+  function randomForestTree() {
+    for (let k = 0; k < 8; k++) {
+      const t = trees[Math.floor(rng() * trees.length)];
+      if (t && biomeAt(t.x, t.z).id === 'forest') return t;
+    }
+    return null;
+  }
+
+  // 第1パス：主木ごとに林床を広く均一に（シダ1〜2株・低木1株・苔倒木は原生林のみ）
   for (let i = 0; i < trees.length; i++) {
     const t = trees[i];
     const b = biomeAt(t.x, t.z);
@@ -216,71 +278,61 @@ export function planForestLayout({
     const isWet = b.id === 'wetlands';
     if (!isForest && !isWet) continue;
 
-    // 根元周囲にシダを 1〜2 株（原生林は高確率、湿地も岸辺にシダ）
-    const fernN = isForest ? (rng() < 0.72 ? (rng() < 0.42 ? 2 : 1) : 0) : (rng() < 0.35 ? 1 : 0);
-    for (let k = 0; k < fernN && ferns.length < maxFerns; k++) {
-      const a = rng() * TAU;
-      const dist = t.trunkR + 0.9 + rng() * 3.4;
-      const fx = t.x + Math.cos(a) * dist;
-      const fz = t.z + Math.sin(a) * dist;
-      if (!canPlace(fx, fz, { roadClear: 9.5, padMargin: 3.0, waterMargin: 1.0, minY: WATER_Y + 0.08, maxSlope: 0.76 })) continue;
+    const fernN = isForest
+      ? (rng() < 0.82 ? 1 : 0) + (rng() < 0.22 ? 1 : 0)
+      : (rng() < 0.38 ? 1 : 0);
+    for (let k = 0; k < fernN; k++) addFern(t.x, t.z, t.trunkR + 0.9, t.trunkR + 4.3);
+    if (isForest ? rng() < 0.66 : rng() < 0.30) addShrub(t);
+    if (isForest && rng() < 0.26) addLog(t);
+  }
+
+  // 第2パス：倒木まわりにシダを群生させ、苔むした倒木と林床をつなぐ
+  for (let i = 0; i < logs.length && ferns.length < maxFerns; i++) {
+    const lg = logs[i];
+    const along = (rng() - 0.5) * 3.4;
+    const side = (rng() - 0.5) * 2.6;
+    const fx = lg.x + Math.cos(lg.yaw) * along - Math.sin(lg.yaw) * side;
+    const fz = lg.z + Math.sin(lg.yaw) * along + Math.cos(lg.yaw) * side;
+    if (canPlace(fx, fz, { roadClear: 9.5, padMargin: 3.0, waterMargin: 1.0, minY: WATER_Y + 0.08, maxSlope: 0.76 })) {
       ferns.push({
         x: fx,
         y: terrain ? terrain.heightAt(fx, fz) : 0,
         z: fz,
         yaw: rng() * TAU,
-        scale: 0.78 + rng() * 0.44,
+        scale: 0.82 + rng() * 0.40,
       });
     }
-
-    // 木陰・林縁に濃緑の低木を 1 株
-    if (shrubs.length < maxShrubs && (isForest ? rng() < 0.56 : rng() < 0.25)) {
-      const a = rng() * TAU;
-      const dist = t.trunkR + 1.8 + rng() * 4.2;
-      const sx = t.x + Math.cos(a) * dist;
-      const sz = t.z + Math.sin(a) * dist;
-      if (canPlace(sx, sz, { roadClear: 10.2, padMargin: 3.5, waterMargin: 1.5, minY: WATER_Y + 0.14, maxSlope: 0.72 })) {
-        shrubs.push({
-          x: sx,
-          y: terrain ? terrain.heightAt(sx, sz) : 0,
-          z: sz,
-          yaw: rng() * TAU,
-          scale: 0.80 + rng() * 0.48,
-        });
-      }
-    }
-
-    // 原生林の林床に苔むした倒木
-    if (isForest && logs.length < maxLogs && rng() < 0.18) {
-      const a = rng() * TAU;
-      const dist = t.trunkR + 3.0 + rng() * 5.0;
-      const lx = t.x + Math.cos(a) * dist;
-      const lz = t.z + Math.sin(a) * dist;
-      if (canPlace(lx, lz, { roadClear: 12.0, padMargin: 4.5, waterMargin: 2.2, minY: WATER_Y + 0.18, maxSlope: 0.48 })) {
-        logs.push({
-          x: lx,
-          y: terrain ? terrain.heightAt(lx, lz) : 0,
-          z: lz,
-          yaw: rng() * TAU,
-          scale: 0.85 + rng() * 0.35,
-        });
-      }
-    }
+    if (ferns.length < maxFerns && rng() < 0.6) addFern(lg.x, lg.z, 1.2, 3.4);
   }
 
-  // 5. 木漏れ日ゴッドレイ（斜め光の筋）アンカー（原生林の木間に ~68 本）
-  const maxRays = Math.round(68 * Math.max(0.5, Math.min(1.2, scaleK)));
+  // 第3パス：根元クラスタと低木・倒木の不足分をランダム補完（主木のまわりに2〜3株の群生を作る）
+  let guard = 0;
+  while (ferns.length < maxFerns && guard++ < trees.length * 3) {
+    const t = randomForestTree();
+    if (!t) break;
+    addFern(t.x, t.z, t.trunkR + 0.7, t.trunkR + 3.2);
+  }
+  guard = 0;
+  while ((shrubs.length < maxShrubs || logs.length < maxLogs) && guard++ < trees.length * 3) {
+    const t = randomForestTree();
+    if (!t) break;
+    if (shrubs.length < maxShrubs && rng() < 0.62) addShrub(t);
+    else if (logs.length < maxLogs) addLog(t);
+  }
+
+  // 5. 木漏れ日ゴッドレイ（斜め光の筋）アンカー（原生林の木間に最大88本、奥行きのある光の帯を連続させる）
+  const maxRays = Math.round(88 * Math.max(0.5, Math.min(1.2, scaleK)));
   let rayAttempts = 0;
-  while (godRays.length < maxRays && rayAttempts < maxRays * 12) {
+  while (godRays.length < maxRays && rayAttempts < maxRays * 14) {
     rayAttempts++;
     const r = 112 + Math.pow(rng(), 0.78) * (Math.min(460, limit) - 112);
     const ang = (rng() - 0.5) * (Math.PI * 0.48);
     const gx = Math.cos(ang) * r;
     const gz = Math.sin(ang) * r;
     if (!canPlace(gx, gz, { roadClear: 10.0, padMargin: 5.0, waterMargin: 1.5, minY: WATER_Y + 0.12, maxSlope: 0.65 })) continue;
-    // 近くに木がある場所（木漏れ日の隙間）を優先し、ゴッドレイ同士は最低 14m 離す
+    // 近くに木がある場所（木漏れ日の隙間）を優先し、ゴッドレイ同士は最低 12m 離す（光の帯の連続感）
     if (nearExisting(gx, gz, 2.2, treeGrid, CELL)) continue; // 幹の真上は避ける
-    if (godRays.some((g) => (g.x - gx) ** 2 + (g.z - gz) ** 2 < 14 * 14)) continue;
+    if (godRays.some((g) => (g.x - gx) ** 2 + (g.z - gz) ** 2 < 12 * 12)) continue;
     godRays.push({
       x: gx,
       y: terrain ? terrain.heightAt(gx, gz) : 0,
@@ -292,7 +344,30 @@ export function planForestLayout({
     });
   }
 
-  return { trees, ferns, shrubs, logs, godRays };
+  // 6. 木漏れ日パーティクル（ForestMotes）のアンカーと原生林コア領域。
+  //    ゴッドレイの光の帯の根元に胞子アンカーを置き、光柱と舞う粒子が同じ木間に重なる。
+  const moteAnchors = godRays.map((g) => ({ x: g.x, y: g.y, z: g.z, phase: g.phase, strength: g.strength }));
+  let coreX = 260, coreZ = 0, coreR = 240;
+  {
+    let sx = 0, sz = 0, n = 0;
+    for (const t of trees) {
+      if (biomeAt(t.x, t.z).id === 'forest') { sx += t.x; sz += t.z; n++; }
+    }
+    if (n > 0) {
+      coreX = sx / n;
+      coreZ = sz / n;
+      let maxD = 0;
+      for (const t of trees) {
+        if (biomeAt(t.x, t.z).id !== 'forest') continue;
+        const d = Math.hypot(t.x - coreX, t.z - coreZ);
+        if (d > maxD) maxD = d;
+      }
+      coreR = Math.max(120, Math.min(470, maxD * 0.85));
+    }
+  }
+  const forestCore = { x: coreX, z: coreZ, r: coreR };
+
+  return { trees, ferns, shrubs, logs, godRays, moteAnchors, forestCore };
 }
 
 /**
