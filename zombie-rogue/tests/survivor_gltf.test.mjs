@@ -82,6 +82,10 @@ const range = (values) => Math.max(...values) - Math.min(...values);
 const RIFLE_CLIPS = ['RifleAim', 'RifleAimMove'];
 const BANDIT_RIFLE_CLIPS = RIFLE_CLIPS.map((name) => 'Bandit' + name);
 const SNEAK_CLIPS = ['SneakIdle_0', 'SneakMove_0', 'SneakIdle_1', 'SneakMove_1', 'SneakIdle_2', 'SneakMove_2'];
+const PAIN_TEMPLATES = [
+  'Pain_HeadHoldProne', 'Pain_HeadHoldSupine', 'Pain_RapidSupine',
+  'Pain_RollAfterRapid', 'Pain_RollProne', 'Pain_RollSupine',
+];
 const LOOPING = ['Idle', 'Walk', 'Run', 'Crouch', 'Prone', 'GunAim', 'GunAimMove', 'ZombieWalk', 'PainHold',
   ...RIFLE_CLIPS, ...BANDIT_RIFLE_CLIPS, ...SNEAK_CLIPS];
 const JOINTS_LOOP = ['Pelvis', 'Chest', 'Head', 'HandL', 'HandR', 'AnkleL', 'AnkleR', 'ElbowL', 'ElbowR'];
@@ -117,7 +121,7 @@ test('the 36 original clips retain byte-identical animation data', () => {
   const original = [...clips.keys()].filter((name) => !RIFLE_CLIPS.includes(name)
     && !BANDIT_RIFLE_CLIPS.includes(name) && !/^(Melee_(Weighted|Precision)_|Hurt(Horiz|Diag|Crush)$)/.test(name)
     && !PAIRED_MOVES.some((move) => name === move.clip || name === move.victimClip)
-    && !LEGACY_PAIRS.flat().includes(name) && !SNEAK_CLIPS.includes(name));
+    && !LEGACY_PAIRS.flat().includes(name) && !SNEAK_CLIPS.includes(name) && !PAIN_TEMPLATES.includes(name));
   assert.equal(original.length, 36);
   // Baseline updated at v3.2.0 (player locomotion/melee/reaction 60fps & joint-break polish).
   assert.equal(animationHash(original), '2584f6aec10ff2c11cd821b8fd0998e02871ab5e278fa102545211817e3e1342');
@@ -578,9 +582,9 @@ test('the three new paired finishes share an origin and land on their corpse anc
   }
 });
 
-test('survivor fits the 90-clip and 19-joint budget', () => {
-  assert.ok(asset.length <= 2_900_000, `survivor.glb: ${asset.length} bytes`);
-  assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length) + SNEAK_CLIPS.length);
+test('survivor fits the 96-clip and 19-joint budget', () => {
+  assert.ok(asset.length <= 3_000_000, `survivor.glb: ${asset.length} bytes`);
+  assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length) + SNEAK_CLIPS.length + PAIN_TEMPLATES.length);
   assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);
   assert.deepEqual([...clips.keys()].filter((name) => name.startsWith('StealthKill_')).sort(),

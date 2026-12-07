@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=123';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=128';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
@@ -349,6 +349,21 @@ export function femaleFinishLocalTransform(pose, scale = 1) {
     z: pose.z / sz,
     rotX: Number.isFinite(pose?.rotX) ? pose.rotX : 0,
   };
+}
+
+export const PAIN_TEMPLATE_CLIPS = Object.freeze([
+  'Pain_HeadHoldProne',
+  'Pain_HeadHoldSupine',
+  'Pain_RapidSupine',
+  'Pain_RollAfterRapid',
+  'Pain_RollProne',
+  'Pain_RollSupine',
+]);
+
+export function pickPainTemplateClip(seed = 0, includeClassic = true) {
+  const pool = includeClassic ? ['PainHold', ...PAIN_TEMPLATE_CLIPS] : PAIN_TEMPLATE_CLIPS;
+  const n = Math.abs(Math.trunc(Number(seed) || 0));
+  return pool[n % pool.length];
 }
 
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
@@ -898,6 +913,11 @@ varying vec3 zrActorNormal;`)
         if (record.deathT === undefined) {
           // 死の瞬間すでにダウン中だった敵は、倒れきった姿勢から始める
           record.deathT = enemy.painState ? DEATH_KNOCKDOWN_SEC : 0;
+          record.deathPainT = 0;
+          const seedHash = typeof enemy.id === 'string'
+            ? [...enemy.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)
+            : Math.round((enemy.x || 0) * 13 + (enemy.z || 0) * 17);
+          record.deathPainClip = !record.femaleBandit ? pickPainTemplateClip(seedHash, false) : null;
           enemy.painState = null; // 死体にダウン判定を残さない
         }
         record.deathT = Math.min(DEATH_KNOCKDOWN_SEC, record.deathT + step);
@@ -914,7 +934,13 @@ varying vec3 zrActorNormal;`)
           // 女山賊フォールバックの投げ演出でずらした前後オフセットも戻す
           if (old.inner.position.z !== 0) old.inner.position.z = 0;
         }
-        actor.update(dt, { clip: 'Knockdown', progress, moving: false, speed: 1 });
+        if (progress >= 1 && record.deathPainClip) {
+          // 倒れきり後に Muscle Detective 由来の6種痛がり・転がりテンプレを1周演じて静止する
+          record.deathPainT = Math.min(2.6, (record.deathPainT || 0) + step);
+          actor.update(dt, { clip: record.deathPainClip, progress: Math.min(1, record.deathPainT / 2.6), moving: false, speed: 1 });
+        } else {
+          actor.update(dt, { clip: 'Knockdown', progress, moving: false, speed: 1 });
+        }
         // 女山賊は手続きポーズ（Knockdown 0.75s）。同じく自分の進行率で腰を床へ落とす。
         if (record.femaleBandit) {
           record.deathGirlT = Math.min(0.75, (record.deathGirlT ?? (progress >= 1 ? 0.75 : 0)) + step);
@@ -923,6 +949,8 @@ varying vec3 zrActorNormal;`)
         continue;
       }
       record.deathT = undefined;
+      record.deathPainT = undefined;
+      record.deathPainClip = null;
       record.deathGirlT = undefined;
       // 原作 melee.js の板倒れ（z.down -> old.inner.rotation.x）と新スキンのダウンが二重回転して
       // 地面の下へ潜って消えるのを防ぐ。生存中は新スキン側のリアクションに一本化する。
@@ -945,11 +973,24 @@ varying vec3 zrActorNormal;`)
         // ダウン中はその場に留めて攻撃させない（座標ワープはさせない）。
         enemy.state = 'idle';
       }
-      // 女山賊（手続きポーズ）は近接精密3段の新規クリップ名を持たないため既存の軽／重ひるみへ安全マップする
-      const reactClip = record.femaleBandit && react
+      // 女山賊（手続きポーズ）は近接精密3段の新規クリップ名を持たないため既存の軽／重ひるみへ安全マップする。
+      // 通常リグの PainHold は個体＋ダウン回数ごとに全7種の痛がり・転がりテンプレから選ぶ。
+      let reactClip = record.femaleBandit && react
         && (react.clip === 'HurtHoriz' || react.clip === 'HurtDiag' || react.clip === 'HurtCrush')
         ? (react.clip === 'HurtCrush' ? 'HurtHeavy' : 'HurtLight')
         : react?.clip;
+      if (!record.femaleBandit && reactClip === 'PainHold') {
+        if (!record.activePainClip) {
+          record.painCount = (record.painCount || 0) + 1;
+          const seedNum = typeof enemy.id === 'string'
+            ? [...enemy.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, record.painCount)
+            : record.painCount;
+          record.activePainClip = pickPainTemplateClip(seedNum, true);
+        }
+        reactClip = record.activePainClip;
+      } else if (reactClip !== 'PainHold') {
+        record.activePainClip = null;
+      }
       const walking = enemy.state === 'walk' && (record.smoothSpeed > 0.14 || dt <= 0.001);
       const running = walking && (enemy.kind === 'runner' || record.smoothSpeed > 3.4);
       const clip = reactClip ? reactClip : record.femaleBandit

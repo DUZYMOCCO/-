@@ -34,7 +34,7 @@ import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise,isConcealedInTallGrass} from './stealth.mjs?v=105';
 import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=124';
-import {createStealthCameraState,beginStealthCamera,stepStealthCamera,clampStealthCamera} from './stealth_camera.mjs?v=101';
+import {createStealthCameraState,beginStealthCamera,stepStealthCamera,clampStealthCamera} from './stealth_camera.mjs?v=128';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
 import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} from './throwing_knife.mjs?v=1';
@@ -43,7 +43,7 @@ import {createProps3D} from './props3d.mjs?v=117';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=124';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=120';
-import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=126';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=128';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=106';
@@ -1699,7 +1699,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const scAnchor=fin.target?{x:(g.pos.x+fin.target.x)/2,y:((g.pos.y||0)+(fin.target.y||0))/2+1.05,z:(g.pos.z+fin.target.z)/2}:undefined;
    const sc=stepStealthCamera(this.stealthCam,dt,{active:fin.active&&!fin.playerFree,progress:fin.progress,anchor:scAnchor,yaw:g.yaw});
    if(sc.blend>0&&sc.pos&&sc.lookAt){
-    const scPos=clampStealthCamera(sc.pos,sc.lookAt,{walls:g.camCol||g.sCol,castShot,groundAt:(x,z)=>g.map?.terrain?g.map.terrain.heightAt(x,z):0,minHeight:0.48,wallMargin:0.28});
+    const scPos=clampStealthCamera(sc.pos,sc.lookAt,{walls:g.camCol||g.sCol,castShot,groundAt:(x,z)=>g.map?.terrain?g.map.terrain.heightAt(x,z):0,minHeight:1.45,wallMargin:0.28});
     const scB=Math.min(1,Math.max(0,sc.blend));
     const scNormalPos=g.camera.position.clone();
     const scNormalLook=g.camera.position.clone().add(g.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(10));

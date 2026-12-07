@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-07 — v3.6.0 痛がり・転がりテンプレ6種移植＋暗殺カメラの上空・高めアングル刷新
+
+- **やったこと**：
+  - **Muscle Detective 痛がり・転がりテンプレート全6種の移植（[build_pain_templates.py](file:///D:/スマホゲーム工房/zombie-rogue/tools/build_pain_templates.py) / [survivor.glb](file:///D:/スマホゲーム工房/zombie-rogue/assets/models/survivor.glb)）**：`Pain_HeadHoldProne`・`Pain_HeadHoldSupine`・`Pain_RapidSupine`・`Pain_RollAfterRapid`・`Pain_RollProne`・`Pain_RollSupine` をベイク追加（全96クリップ・2.89MB・既存90クリップ完全バイト不変）。
+  - **敵のダウン悶絶＆撃破後余韻への統合（[actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs)）**：ダウン中の `PainHold`（全7種抽選）および通常撃破の倒れきり後（全6種から1周再生して静止）に痛がり・転がりテンプレートを適用。
+  - **暗殺カメラの上空・俯瞰化（[stealth_camera.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/stealth_camera.mjs) / [index.js](file:///D:/スマホゲーム工房/zombie-rogue/js/index.js)）**：ススキ草むらで視界が塞がれる下からのアングルを全廃し、全6プリセットを俯瞰・高めアングル（`heightStart/End >= +1.05m`、`minHeight = 1.45m`）へ刷新。
+- **検証結果**：**全674テスト通過（pass 674 / fail 0）**。キャッシュ `v128` / `3.6.0` へ更新。
+
 ## 2026-12-07 — v3.5.4 ジャーマン着弾後のくの字姿勢・通常撃破死体の18秒余韻キープ
 
 - **やったこと**：

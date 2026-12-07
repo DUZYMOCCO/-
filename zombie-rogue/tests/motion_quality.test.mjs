@@ -168,9 +168,9 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-test('all 90 clips are present and target durations are unchanged', () => {
-  assert.equal(gltf.animations.length, 90);
-  assert.equal(clips.size, 90);
+test('all 96 clips are present and target durations are unchanged', () => {
+  assert.equal(gltf.animations.length, 96);
+  assert.equal(clips.size, 96);
   for (const name of TARGETS) {
     const clip = clips.get(name);
     assert.ok(clip, `${name} missing`);

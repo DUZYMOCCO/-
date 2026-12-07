@@ -24,47 +24,48 @@ const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
  * hitDolly: ヒット確定（hitAt）付近で距離を縮める割合、hitDip: 同時に沈める量（m）
  */
 export const STEALTH_CAMERA_ANGLES = Object.freeze([
+  // 草むら（ススキ高 1.1〜1.3m）で視界が塞がれないよう、全6アングルを俯瞰・高め（アンカー+0.95〜+2.45m）へ統一。
   Object.freeze({
     id: 'low_side_orbit',
     azStart: D(-72), azEnd: D(-15),
-    distStart: 3.4, distEnd: 2.6,
-    heightStart: -0.55, heightEnd: -0.2,
-    lookHeight: 0.05, hitDolly: 0.2, hitDip: 0.1,
+    distStart: 3.4, distEnd: 2.7,
+    heightStart: 1.15, heightEnd: 1.45,
+    lookHeight: -0.10, hitDolly: 0.18, hitDip: 0.08,
   }),
   Object.freeze({
     id: 'front_diagonal_close',
     azStart: D(148), azEnd: D(170),
-    distStart: 2.3, distEnd: 1.8,
-    heightStart: 0.1, heightEnd: 0.3,
-    lookHeight: 0.1, hitDolly: 0.22, hitDip: 0.08,
+    distStart: 2.7, distEnd: 2.2,
+    heightStart: 1.05, heightEnd: 1.35,
+    lookHeight: -0.10, hitDolly: 0.20, hitDip: 0.06,
   }),
   Object.freeze({
     id: 'right_sweep',
     azStart: D(48), azEnd: D(88),
-    distStart: 3.6, distEnd: 2.8,
-    heightStart: 0.55, heightEnd: 0.32,
-    lookHeight: 0, hitDolly: 0.16, hitDip: 0.12,
+    distStart: 3.6, distEnd: 2.9,
+    heightStart: 1.45, heightEnd: 1.25,
+    lookHeight: -0.12, hitDolly: 0.16, hitDip: 0.08,
   }),
   Object.freeze({
     id: 'high_diagonal',
     azStart: D(-40), azEnd: D(-68),
     distStart: 4.3, distEnd: 3.5,
-    heightStart: 1.95, heightEnd: 1.55,
-    lookHeight: -0.15, hitDolly: 0.14, hitDip: 0.14,
+    heightStart: 2.35, heightEnd: 1.85,
+    lookHeight: -0.20, hitDolly: 0.14, hitDip: 0.10,
   }),
   Object.freeze({
     id: 'over_shoulder_tight',
     azStart: D(16), azEnd: D(55),
-    distStart: 1.5, distEnd: 2.5,
-    heightStart: 0.42, heightEnd: 0.28,
-    lookHeight: 0.08, hitDolly: 0.18, hitDip: 0.08,
+    distStart: 2.1, distEnd: 2.8,
+    heightStart: 1.10, heightEnd: 1.35,
+    lookHeight: -0.08, hitDolly: 0.16, hitDip: 0.06,
   }),
   Object.freeze({
     id: 'low_front_angle',
     azStart: D(208), azEnd: D(186),
-    distStart: 3.1, distEnd: 2.5,
-    heightStart: -0.48, heightEnd: -0.3,
-    lookHeight: 0.12, hitDolly: 0.2, hitDip: 0.1,
+    distStart: 3.3, distEnd: 2.7,
+    heightStart: 1.65, heightEnd: 2.10,
+    lookHeight: -0.18, hitDolly: 0.18, hitDip: 0.08,
   }),
 ]);
 

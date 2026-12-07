@@ -39,6 +39,8 @@ test('6種の映画的アングルプリセットが定義され、全フィー�
     assert.ok(def.hitDolly >= 0 && def.hitDolly <= 0.5, def.id);
     // 開始と終了でカメラが動き回る（静止プリセットではない）
     assert.ok(Math.abs(def.azEnd - def.azStart) > 0.2, def.id);
+    // 草むら（ススキ高 1.2m）で視界が塞がれないよう全アングルが高め・俯瞰になっていること
+    assert.ok(def.heightStart >= 0.9 && def.heightEnd >= 0.9, `${def.id}: height above grass`);
   }
 });
 
