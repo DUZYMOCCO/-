@@ -209,7 +209,7 @@
     }
 
     async function loadActors() {
-      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=13');
+      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=14');
       const buf = await resp.arrayBuffer();
       const loader = new GLTFLoader();
       const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
