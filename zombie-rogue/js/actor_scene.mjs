@@ -336,27 +336,18 @@ export function evalFemalePiledriverPose(progress, pairedPose = null, hitAt = 0.
 /**
  * 女性盗賊の体格スケール（old.root.scale）を考慮し、ワールド基準の pose(x,y,z,rotX) を
  * old.inner のローカル座標へ変換する。
- *  1) 並進を old.root.scale で割ることで、大柄な個体でも掴み位置・軌道・pairedPose着地がズレない。
- *  2) 回転（rotX）を足元(y=0)ではなく腰中心(H=0.80)で回す補正を加え、大柄な個体が
- *     ジャーマン／パワーボム中に頭から地中へ深く埋まる破綻を防ぐ（rotX=0 では補正0）。
+ * evalFemaleGermanPose / Chokeslam / Powerbomb / Piledriver はすでに old.inner 原点前提で
+ * 軌道・高さが組まれているため、純粋に old.root.scale で割るだけに留める（余分な高さ加算はしない）。
  */
 export function femaleFinishLocalTransform(pose, scale = 1) {
   const sx = Math.max(0.25, Number.isFinite(scale?.x) ? scale.x : (Number.isFinite(scale) ? scale : 1));
   const sy = Math.max(0.25, Number.isFinite(scale?.y) ? scale.y : (Number.isFinite(scale) ? scale : 1));
   const sz = Math.max(0.25, Number.isFinite(scale?.z) ? scale.z : (Number.isFinite(scale) ? scale : 1));
-  const rx = Number.isFinite(pose?.rotX) ? pose.rotX : 0;
-  const H = 0.80;
-  // 腰中心回転の補正（ローカル空間）。rotX=0 なら (0, 0) で始点・終点 pairedPose は完全不変。
-  const pivotY = H * (1 - Math.cos(rx));
-  const pivotZ = -H * Math.sin(rx);
-  // 逆さま時でも頭頂（腰から約 0.80*sy）が地面下へ深く沈まないよう最小ワールド高さを補償
-  const headDrop = Math.max(0, -Math.cos(rx)) * H * sy;
-  const worldY = Math.max(pose.y, headDrop - 0.12);
   return {
     x: pose.x / sx,
-    y: worldY / sy + pivotY,
-    z: pose.z / sz + pivotZ,
-    rotX: rx,
+    y: pose.y / sy,
+    z: pose.z / sz,
+    rotX: Number.isFinite(pose?.rotX) ? pose.rotX : 0,
   };
 }
 
@@ -831,6 +822,7 @@ varying vec3 zrActorNormal;`)
       }
       // 投げ手と同じ progress で受け手側クリップをスクラブし、二人の組み手を完全に同期させる。
       const isFinishVictim = Boolean(finish?.active && finish.victimClip && enemy === finish.target);
+      if (!isFinishVictim && record.pairOrigin) record.pairOrigin = null;
       if (isFinishVictim) {
         if (!record.pairOrigin) {
           record.pairOrigin = {

@@ -1,5 +1,10 @@
 # 作業報告
 
+## 2026-12-07 — v3.5.3 女性盗賊ジャーマンスープレックスの過剰浮き補正を撤去
+
+- **やったこと**：[actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) の `femaleFinishLocalTransform` で大柄個体向けに足していた腰ピボット高さ加算（`pivotY` が反り投げ時に最大 `+1.5m` 上乗せされ通常体格の女性盗賊が宙高くズレていた原因）を撤去し、純粋なスケール除算へ戻した。また非対象フレームで `record.pairOrigin` を確実にクリアするようにした。
+- **検証結果**：**全674テスト通過（pass 674 / fail 0）**。キャッシュ `v126` / `3.5.3` へ更新。
+
 ## 2026-12-07 — v3.5.2 巨大敵（ジャガーノート／武装強盗 brute 系）の出現封印
 
 - **やったこと**：[combat.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/combat.mjs) でペア投げ技・組み手モーションの障害になる巨大敵（`juggernaut`・`robber` の `brute` ベース個体）の出現を封印し、等身大の `bandit`/`thief`/`walker`/`runner` へ置き換えるゲート（`gateHumanKind` / `gateZombieKind`）＋安全スケール上限（人間 `1.05`・ゾンビ `1.08`）を追加（定義自体は残して将来再解禁可能）。
