@@ -117,10 +117,11 @@ function makeCanvas(T, painter) {
   if (typeof document === 'undefined' || !document || typeof document.createElement !== 'function') return null;
   if (!T || typeof T.CanvasTexture !== 'function') return null;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext && c.getContext('2d');
   if (!ctx) return null;
+  ctx.scale(0.5, 0.5);
   painter(ctx);
   applyColorBleed(c, 5);
   const tex = new T.CanvasTexture(c);
@@ -478,7 +479,7 @@ export function createWorldV2Meadow(T, parent, uniforms, opts = {}) {
 
   const layers = [
     {
-      name: 'meadow', geo: grassGeo, mat: grassMat, maxCount: 2800, cell: 0.92, salt: 11,
+      name: 'meadow', geo: grassGeo, mat: grassMat, maxCount: 2000, cell: 0.98, salt: 11,
       accept(x, z, r1) {
         const clump = valueNoise2D(x * 0.10, z * 0.10);
         return !(clump < 0.16 && r1 < 0.70);
@@ -490,7 +491,7 @@ export function createWorldV2Meadow(T, parent, uniforms, opts = {}) {
       tint(r1, r2) { return [0.92 + r1 * 0.22, 0.96 + r2 * 0.14, 0.88 + r1 * 0.16]; },
     },
     {
-      name: 'pampas', geo: reedGeo, mat: reedMat, maxCount: 1600, cell: 1.22, salt: 29,
+      name: 'pampas', geo: reedGeo, mat: reedMat, maxCount: 1200, cell: 1.28, salt: 29,
       accept(x, z, r1) {
         const band = valueNoise2D(x * 0.085 + 5.1, z * 0.085 - 2.3);
         return band > 0.36 || r1 > 0.72;
@@ -502,7 +503,7 @@ export function createWorldV2Meadow(T, parent, uniforms, opts = {}) {
       tint(r1, r2) { return [1.0 + r1 * 0.10, 0.98 + r2 * 0.08, 0.93 + r1 * 0.08]; },
     },
     {
-      name: 'flowers', geo: flowerGeo, mat: flowerMat, maxCount: 950, cell: 1.55, salt: 53,
+      name: 'flowers', geo: flowerGeo, mat: flowerMat, maxCount: 650, cell: 1.65, salt: 53,
       accept(x, z, r1) {
         const patch = valueNoise2D(x * 0.14 - 4.0, z * 0.14 + 7.0);
         return patch > 0.36 && r1 < 0.72;

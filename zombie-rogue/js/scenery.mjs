@@ -20,8 +20,8 @@ import {createStealthGrassVisuals} from './stealth_grass.mjs?v=113';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
 import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=116';
 import {createWorldV2Uniforms,updateWorldV2Uniforms,applyWorldV2Painterly} from './world_v2/palette.mjs?v=124';
-import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=124';
-import {createWorldV2HorizonParallax} from './world_v2/horizon_parallax.mjs?v=124';
+import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=130';
+import {createWorldV2HorizonParallax} from './world_v2/horizon_parallax.mjs?v=130';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }

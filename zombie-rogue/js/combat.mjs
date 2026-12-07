@@ -272,7 +272,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         z.painState = { phase: 'knockdown', t: 0.55, x: z.x, z: z.z, y: z.y || 0, extraPain: 0, dustEmitted: true };
         z.alerted = false; z.aware = 0; z.smokeT = 0;
         if (z.ko <= 0) {
-          z.ko = 0; z.painState = null; z.alive = false; z.deadT = -18; z.poofed = false;
+          z.ko = 0; z.painState = null; z.alive = false; z.deadT = -12; z.poofed = false;
           z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
           // 消滅する時に武器だけ落とす（仲間が拾える）
           const dropWeapon = z.companion ? (z.companion.equip?.melee || 'stick')
@@ -292,11 +292,12 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     };
   }
 
-  const CORPSE_LINGER_SEC = 18;
+  const CORPSE_LINGER_SEC = 12;
+  const MAX_LINGER_CORPSES = 6;
   if (origUpdateFly) {
     game.updateFly = function (z, dt) {
       if (!z.fly?.zrRagdoll || !z.deathAnim) return origUpdateFly.call(this, z, dt);
-      // 倒れきり後は約18秒間そのまま最終姿勢で残して余韻を楽しめるようにする
+      // 倒れきり後は約12秒間（同時最大6体まで）最終姿勢で残して余韻を楽しめるようにする
       if (z.corpseLinger > 0) {
         z.corpseLinger -= Math.max(0, Math.min(0.1, dt || 0));
         if (z.model?.root) z.model.root.scale.setScalar(z.scale || 1);
@@ -340,6 +341,12 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         if (m.legs?.[1]) m.legs[1].rotation.set(L.legR.x, L.legR.y, L.legR.z);
       }
       if (pose.done) {
+        // 死体増えすぎによるモバイルGPU圧迫を防ぐ（最大6体、古い死体から先に片付ける）
+        const lingering = (this.zombies || []).filter((o) => o !== z && o.corpseLinger > 0);
+        if (lingering.length >= MAX_LINGER_CORPSES) {
+          lingering.sort((a, b) => a.corpseLinger - b.corpseLinger);
+          lingering[0].corpseLinger = 0.01;
+        }
         z.corpseLinger = CORPSE_LINGER_SEC;
       }
     };

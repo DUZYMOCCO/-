@@ -10,11 +10,11 @@ import {nearestWaterSoundSource} from './waterfall.mjs?v=106';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=124';
+import {attachScenery} from './scenery.mjs?v=130';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=127';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=130';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -1249,7 +1249,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const orig=this._finishOrigin||{x:g.pos.x,y:g.pos.y||0,z:g.pos.z,yaw:g.yaw};
    const tgt=fin.target,{x,z}=fin.pairedPose,s=Math.sin(orig.yaw),c=Math.cos(orig.yaw);
    tgt.x=orig.x+x*c+z*s;tgt.z=orig.z-x*s+z*c;tgt.y=orig.y;tgt.yaw=orig.yaw;
-   tgt.vx=tgt.vz=tgt.vy=tgt.kvx=tgt.kvz=0;tgt.deadT=-18;
+   tgt.vx=tgt.vz=tgt.vy=tgt.kvx=tgt.kvz=0;tgt.deadT=-12;
    this._finishOrigin=null;
   }else if(fin.done&&fin.target&&fin.backOffset>0){
    const tgt=fin.target;
