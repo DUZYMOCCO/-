@@ -3,7 +3,7 @@ import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
 import { indoorFactor } from './interior_light.mjs?v=1';
-import { SAFEHOUSE_ACTOR_LIGHT } from './safehouse_sunset.mjs?v=114';
+import { SAFEHOUSE_ACTOR_LIGHT } from './safehouse_sunset.mjs?v=116';
 import { pickHumanWeapon } from './humans.mjs?v=57';
 import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=74';
 

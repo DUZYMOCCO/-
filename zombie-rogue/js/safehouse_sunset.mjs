@@ -1904,15 +1904,18 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     return hour;
   };
 
+  const tmpRimColor = new T.Color();
   const applyPalette = (palette) => {
     if (sun.color && sun.color.setHex) sun.color.setHex(palette.sunColor);
     uniforms.uRimColor.value.setHex?.(palette.rimColor);
-    // 俳優（プレイヤー・敵）も同じ黄金リムと群青影になじませる。色だけパレットに追従。
+    // 俳優（プレイヤー・敵）も同じ黄金リムと群青影になじませる（GCゼロ再利用）。
     if (typeof palette.rimColor === 'number') {
-      const c = new T.Color(palette.rimColor);
-      SAFEHOUSE_ACTOR_LIGHT.rimColor.value = [c.r, c.g, c.b];
+      tmpRimColor.setHex(palette.rimColor);
+      const arr = SAFEHOUSE_ACTOR_LIGHT.rimColor.value;
+      arr[0] = tmpRimColor.r; arr[1] = tmpRimColor.g; arr[2] = tmpRimColor.b;
     }
-    SAFEHOUSE_ACTOR_LIGHT.indigoColor.value = [0.153, 0.169, 0.420];  // #272b6b
+    const ind = SAFEHOUSE_ACTOR_LIGHT.indigoColor.value;
+    ind[0] = 0.153; ind[1] = 0.169; ind[2] = 0.420;  // #272b6b
     const tints = [[rays, palette.rayColor], [dust, palette.dustColor], [glare, palette.windowGlowColor]];
     for (const [mesh, hex] of tints) {
       const c = mesh.material?.uniforms?.uColor?.value;
@@ -1967,12 +1970,13 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     // 共有アクターライト: 教室内(weight>0)だけプレイヤー/敵へ群青リフト＋西窓リムを掛ける。
     // 屋外（weight===0）では完全に 0 で、屋外の見た目へ一切影響しない。
     SAFEHOUSE_ACTOR_LIGHT.blend.value = weight;
-    SAFEHOUSE_ACTOR_LIGHT.sunDir.value = [resolved.sun.direction.x, resolved.sun.direction.y, resolved.sun.direction.z];
+    const sd = SAFEHOUSE_ACTOR_LIGHT.sunDir.value;
+    sd[0] = resolved.sun.direction.x; sd[1] = resolved.sun.direction.y; sd[2] = resolved.sun.direction.z;
     SAFEHOUSE_ACTOR_LIGHT.winX0.value = resolved.bounds.x0;
     SAFEHOUSE_ACTOR_LIGHT.winX1.value = resolved.bounds.x1;
 
     const palette = evaluateSafehouseSunsetPalette(hour);
-    applyPalette(palette);
+    if (weight > 0.001) applyPalette(palette);
 
     // 屋外では演出グループごと隠し、室内専用の太陽光も消灯する（屋外 FPS への影響ゼロ）。
     effects.visible = weight > 0.001;

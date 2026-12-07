@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-07 — v3.0.2 スタート地点付近のカクつき解消（シャドウパス軽量化＆教室屋外GCゼロ化）
+
+- **やったこと**：
+  - **シャドウキャスターの厳格絞り込み（[scenery.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/scenery.mjs)）**：アルファテスト葉クラスター（`leaf`）・垂れツタ（`frond`）・原生林 1,280+ メッシュ（`forestVis`）をシャドウキャスターから外し、不透明の建物・橋脚・針葉樹（`box`/`peak`/`tank`）のみに限定（中央街区・スタート地点での iOS TBDR シャドウパス過負荷を解消）。
+  - **軽量シャドウマップ設定（[render_profile.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/render_profile.mjs)）**：9タップ `PCFSoftShadowMap`（1024px・±40m）→ 軽量 `PCFShadowMap`（512px・±28m）へ最適化し、iOS フリーズゼロのまま濃い落ち影と 60fps を両立。
+  - **教室セーフハウス屋外時の毎フレーム GC ゼロ化（[safehouse_sunset.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/safehouse_sunset.mjs)）**：毎フレームの `new T.Color()`・配列生成を撤去し、屋外滞在時（`weight <= 0.001`）はパレット uniform 更新自体をスキップ。
+- **検証結果**：**全666テスト通過（pass 666 / fail 0）**。キャッシュ `v116` / `3.0.2` へ更新。
+
 ## 2026-12-07 — v3.0.1 `world_v2` 起動時＆移動中のカクつき解消
 
 - **やったこと**（[world_v2/meadow_v2.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/meadow_v2.mjs)）：

@@ -280,23 +280,23 @@ export function installRenderProfile(THREE, game) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  // 起動時からソフトシャドウを常時ON固定（実行中の shadowMap.enabled 切替を一切行わないため
-  // iOS Safari WebGL フリーズゼロで、木・建物から道路・草原へ濃い青紫の落ち影を落とす）。
+  // 起動時から軽量シャドウを常時ON固定（実行中の shadowMap.enabled 切替ゼロ＝iOSフリーズなし）。
+  // 512px PCFShadowMap ＋ ±28m タイトカメラで iPhone 17 60fps を維持しつつ濃い落ち影を出す。
   renderer.shadowMap.enabled = true;
-  if (THREE.PCFSoftShadowMap !== undefined) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (THREE.PCFShadowMap !== undefined) renderer.shadowMap.type = THREE.PCFShadowMap;
   game.shadows = true;
   if (game.sun) {
     game.sun.castShadow = true;
     if (game.sun.shadow) {
-      game.sun.shadow.mapSize?.set?.(1024, 1024);
+      game.sun.shadow.mapSize?.set?.(512, 512);
       const sc = game.sun.shadow.camera;
       if (sc) {
-        sc.near = 2; sc.far = 120;
-        sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40;
+        sc.near = 2; sc.far = 96;
+        sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28;
         sc.updateProjectionMatrix?.();
       }
-      game.sun.shadow.bias = -0.0005;
-      game.sun.shadow.normalBias = 0.03;
+      game.sun.shadow.bias = -0.0008;
+      game.sun.shadow.normalBias = 0.035;
     }
   }
   if (game.crowd) game.crowd.blobsOn = false;

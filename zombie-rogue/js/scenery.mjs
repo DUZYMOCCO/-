@@ -18,7 +18,7 @@ import {planBiomeProps,createBiomePropsVisuals} from './biome_props.mjs?v=102';
 import {createGrassCarpet} from './grass_carpet.mjs?v=113';
 import {createStealthGrassVisuals} from './stealth_grass.mjs?v=113';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
-import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=114';
+import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=116';
 import {createWorldV2Uniforms,updateWorldV2Uniforms} from './world_v2/palette.mjs?v=114';
 import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=115';
 
@@ -571,7 +571,9 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     const batch=new T.InstancedMesh(geos[key],matForKey,items.length);
     if (key === 'stone') batch.name='Boundary River shore stones';
     if (key === 'reed') batch.name='Boundary River shore reeds';
-    if (key !== 'stone' && key !== 'reed' && key !== 'tuft') {
+    // 影の描画は不透明の幹・針葉樹・建物（box/peak/tank）のみに絞り、
+    // アルファテスト葉(leaf)やツタ(frond)のシャドウパス過負荷をゼロにする。
+    if (key === 'box' || key === 'peak' || key === 'tank') {
       batch.castShadow = true;
       batch.receiveShadow = true;
     }
@@ -620,9 +622,6 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
   if (map?.forestLayout) {
     forestVis = createForestVisuals(T, root, map.forestLayout);
-    if (forestVis?.root) {
-      forestVis.root.traverse?.((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    }
   }
   if (map?.stealthGrassPlan) {
     stealthGrassVis = createStealthGrassVisuals(T, root, map.stealthGrassPlan);
