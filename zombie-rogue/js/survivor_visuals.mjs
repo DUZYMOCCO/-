@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=113';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=120';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=123';
 const WEIGHTED_MELEE = new Set(['stick', 'bat', 'hammer']);
 export const meleeClipName = (weapon, step) => `Melee_${((weapon==='bat'||weapon==='katana')&&step<3)?'Precision_':WEIGHTED_MELEE.has(weapon)?'Weighted_':''}${weapon}_${step}`;
 
@@ -214,7 +214,8 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
           previous.paused = previousClip.name.startsWith('Melee_')
             || previousClip.name.startsWith('StealthKill_German')
             || previousClip.name === 'StealthKill_Chokeslam'
-            || previousClip.name.startsWith('StealthKill_Powerbomb');
+            || previousClip.name.startsWith('StealthKill_Powerbomb')
+            || previousClip.name.startsWith('StealthKill_Piledriver');
           previous.setEffectiveWeight(1);
           action.crossFadeFrom(previous, fade, false);
           previousTime = fade;

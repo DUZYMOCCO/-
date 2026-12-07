@@ -1,4 +1,8 @@
-# ポストアポカリプスウォーク — 現在地（v3.4.0 / キャッシュ v122）
+# ポストアポカリプスウォーク — 現在地（v3.5.0 / キャッシュ v123）
+
+- **投げっぱなしパワーボム浮き修正＆パイルドライバー全4種追加（v3.5.0 / キャッシュ v123）：**
+  - `tools/build_powerbomb.py`：リリース後の独立接地により `StealthKill_PowerbombRelease` で主人公が浮く不具合を解消（足裏接地テスト付き）。
+  - `tools/build_piledriver.py` ＋ `assets/models/survivor.glb`（90クリップ・2.78MB）＋ `js/stealth_finish.mjs` ＋ `js/actor_scene.mjs`：パイルドライバー全4種（うつ伏せ／仰向け転がり／うつ伏せ悶絶／仰向け悶絶）を完全ペア同期で移植し、全12技プール＆女性盗賊 `evalFemalePiledriverPose` へ統合。全673テスト通過。
 
 - **360° 3重パララックス水彩遠景（v3.4.0 / キャッシュ v122）：**
   - `js/world_v2/horizon_parallax.mjs`（合計3ドローコール・`depthWrite: false`・`depthTest: true`）：最遠連峰（`R=148m`）・中遠尾根（`R=142m`）・近遠樹冠＆廃給水塔／送電鉄塔シルエット（`R=136m`）の3層が、歩行時の視線接線パララックス＋ズームパララックス＋大気遠近法＋昼夜・太陽方向リム連動で 360° シームレスに動く。全671テスト通過・WebGL エラー 0 件。

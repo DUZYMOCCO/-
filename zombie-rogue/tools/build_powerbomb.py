@@ -132,9 +132,13 @@ def bake_variant(armature, mesh, idle, cfg):
                 'L': (vp + (a['hand_l'][0] - b['pelvis'][0]), grip),
             }
         p = retarget(a, pa, IDENTITY, heads, solve, hands=hands)
-        common = max(mesh_shift(armature, mesh, pose, heads) for pose in (p, v))
-        sequences[0].append(shift_pose(p, common))
-        sequences[1].append(shift_pose(v, common))
+        sh_p = mesh_shift(armature, mesh, p, heads)
+        sh_v = mesh_shift(armature, mesh, v, heads)
+        common = max(sh_p, sh_v)
+        # リリース後は投げ手・受け手を独立接地させ、投げ手（主人公）が宙に浮くのを完全に防ぐ
+        sep = ease((f - rel_f) / 5) if f > rel_f else 0.0
+        sequences[0].append(shift_pose(p, common + (sh_p - common) * sep))
+        sequences[1].append(shift_pose(v, common + (sh_v - common) * sep))
 
     victim_end = sequences[1][-1]
     thrower_end = sequences[0][-1]
@@ -147,7 +151,7 @@ def bake_variant(armature, mesh, idle, cfg):
         if i == FRAMES - PAIR_FRAMES:
             pose = idle
         else:
-            pose = shift_pose(pose, max(0, mesh_shift(armature, mesh, pose, heads)))
+            pose = shift_pose(pose, mesh_shift(armature, mesh, pose, heads))
         sequences[0].append(pose)
         sequences[1].append(victim_end)
 

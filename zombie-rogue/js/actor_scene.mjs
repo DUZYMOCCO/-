@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=120';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=123';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
@@ -271,6 +271,64 @@ export function evalFemalePowerbombPose(progress, pairedPose = null, isRelease =
     y: bounce,
     z: slamZ + (endZ - slamZ) * ss,
     rotX: -1.40 * (1 - ss) + 0,
+    clip: 'Knockdown', clipProgress: ss, ground: true,
+  };
+}
+
+/**
+ * 別リグの女性盗賊がパイルドライバー全4種を受ける際の局所姿勢・進行率。
+ *  - 0..hitAt*0.40: 前方抱え込み
+ *  - hitAt*0.40..hitAt*0.86: 逆さま持ち上げ（rotX -> -PI * 0.92）
+ *  - hitAt*0.86..hitAt: 垂直落下・頭頂突き刺し
+ *  - hitAt..1.00: 前方へ倒れ／転がりつつ Knockdown(0→1) で pairedPose に完全一致
+ */
+export function evalFemalePiledriverPose(progress, pairedPose = null, hitAt = 0.56, isSupine = false) {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const endX = Number.isFinite(pairedPose?.x) ? pairedPose.x : 0;
+  const endZ = Number.isFinite(pairedPose?.z) ? pairedPose.z : (isSupine ? -1.4878 : -1.1783);
+  const startZ = -0.72;
+  const holdZ = -0.26;
+  const spikeZ = -0.34;
+  const liftStart = hitAt * 0.38;
+  const dropStart = hitAt * 0.86;
+  const invRot = -Math.PI * 0.92;
+
+  if (p < liftStart) {
+    return {
+      x: 0, y: 0, z: startZ, rotX: 0,
+      clip: 'HurtHeavy', clipProgress: (p / Math.max(1e-4, liftStart)) * 0.25, ground: false,
+    };
+  }
+  if (p < dropStart) {
+    const u = (p - liftStart) / Math.max(1e-4, dropStart - liftStart);
+    const su = u * u * (3 - 2 * u);
+    return {
+      x: 0,
+      y: 0.48 * su,
+      z: startZ + (holdZ - startZ) * su,
+      rotX: invRot * su,
+      clip: 'HurtHeavy', clipProgress: 0.25 + 0.55 * u, ground: false,
+    };
+  }
+  if (p < hitAt) {
+    const u = (p - dropStart) / Math.max(1e-4, hitAt - dropStart);
+    const su = u * u;
+    return {
+      x: 0,
+      y: 0.48 * (1 - su * 0.72),
+      z: holdZ + (spikeZ - holdZ) * su,
+      rotX: invRot,
+      clip: 'HurtHeavy', clipProgress: 0.80 + 0.20 * u, ground: false,
+    };
+  }
+  const s = Math.min(1, (p - hitAt) / Math.max(0.18, (1 - hitAt) * 0.55));
+  const ss = s * s * (3 - 2 * s);
+  const bounce = Math.sin(s * Math.PI) * (isSupine ? 0.16 : 0.08) * (1 - s);
+  return {
+    x: endX * ss,
+    y: bounce,
+    z: spikeZ + (endZ - spikeZ) * ss,
+    rotX: invRot * (1 - ss) + 0,
     clip: 'Knockdown', clipProgress: ss, ground: true,
   };
 }
@@ -780,12 +838,15 @@ varying vec3 zrActorNormal;`)
           const isGerman = finish.id === 'german' || finish.id === 'german_hold';
           const isChokeslam = finish.id === 'chokeslam';
           const isPowerbomb = finish.id === 'powerbomb_slam' || finish.id === 'powerbomb_release';
-          if (isGerman || isChokeslam || isPowerbomb) {
+          const isPiledriver = typeof finish.id === 'string' && finish.id.startsWith('piledriver_');
+          if (isGerman || isChokeslam || isPowerbomb || isPiledriver) {
             const pose = isGerman
               ? evalFemaleGermanPose(p, finish.id === 'german_hold', finish.pairedPose)
               : isChokeslam
                 ? evalFemaleChokeslamPose(p, finish.pairedPose)
-                : evalFemalePowerbombPose(p, finish.pairedPose, finish.id === 'powerbomb_release');
+                : isPowerbomb
+                  ? evalFemalePowerbombPose(p, finish.pairedPose, finish.id === 'powerbomb_release')
+                  : evalFemalePiledriverPose(p, finish.pairedPose, finish.hitAt, finish.id.includes('supine'));
             if (old.inner) {
               const local = femaleFinishLocalTransform(pose, old.root?.scale);
               old.inner.position.set(local.x, local.y, local.z);

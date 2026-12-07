@@ -499,8 +499,11 @@ const GERMAN_HIT_FRAME = 25;
 // Paired-clip set baked on top of the original clips. The five finishes that are
 // currently selectable, plus the legacy headlock pair that is still in the GLB
 // (kept byte-identical, no longer reachable from the finish table).
-const PAIRED_MOVES = ['choke', 'skull', 'throat', 'german', 'german_hold', 'chokeslam', 'powerbomb_slam', 'powerbomb_release']
-  .map((id) => STEALTH_FINISHES[id]);
+const PAIRED_MOVES = [
+  'choke', 'skull', 'throat', 'german', 'german_hold', 'chokeslam',
+  'powerbomb_slam', 'powerbomb_release',
+  'piledriver_prone', 'piledriver_supine', 'piledriver_prone_pain', 'piledriver_supine_pain',
+].map((id) => STEALTH_FINISHES[id]);
 const LEGACY_PAIRS = [['StealthKill_Headlock', 'StealthVictim_Headlock']];
 
 test('German variants preserve the source pair trajectory through release or bridge', () => {
@@ -575,8 +578,8 @@ test('the three new paired finishes share an origin and land on their corpse anc
   }
 });
 
-test('survivor fits the 82-clip and 19-joint budget', () => {
-  assert.ok(asset.length <= 2_600_000, `survivor.glb: ${asset.length} bytes`);
+test('survivor fits the 90-clip and 19-joint budget', () => {
+  assert.ok(asset.length <= 2_900_000, `survivor.glb: ${asset.length} bytes`);
   assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length) + SNEAK_CLIPS.length);
   assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);
@@ -739,5 +742,16 @@ test('German impact and finish touch the ground and the thrower hands off exactl
     const end = nodeWorldMatrix(victim, duration, name).elements;
     const hold = nodeWorldMatrix(victim, 38 / 24, name).elements;
     assert.ok(end.every((value, i) => Math.abs(value - hold[i]) < 1e-4), `${name} does not hold the last pose`);
+  }
+});
+
+test('PowerbombRelease and Piledriver throwers stay grounded after release (no floating)', () => {
+  for (const name of ['StealthKill_PowerbombRelease', 'StealthKill_PiledriverProne', 'StealthKill_PiledriverSupine']) {
+    const clip = clips.get(name);
+    const dur = clipDuration(clip);
+    for (let p = 0.65; p <= 1.0; p += 0.05) {
+      const ground = Math.min(...soleHeights(clip, dur * p));
+      assert.ok(ground >= -0.025 && ground <= 0.035, `${name}@${(p * 100).toFixed(0)}%: sole=${ground.toFixed(4)}m`);
+    }
   }
 });

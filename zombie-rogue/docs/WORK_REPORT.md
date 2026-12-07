@@ -1,5 +1,17 @@
 # 作業報告
 
+## 2026-12-07 — v3.5.0 投げっぱなしパワーボム浮き修正＋パイルドライバー全4種（うつ伏せ／仰向け転がり／うつ伏せ悶絶／仰向け悶絶）導入
+
+- **やったこと**：
+  - **投げっぱなしパワーボム後の主人公浮き修正（[build_powerbomb.py](file:///D:/スマホゲーム工房/zombie-rogue/tools/build_powerbomb.py)）**：リリース（`f=47`）後に受け手バウンドの `mesh_shift` が `common = max(...)` で投げ手（主人公）まで持ち上げていた不具合を修正し、リリース後は投げ手・受け手を独立接地＋復帰中も厳密接地へ変更（足裏高さ `<= 0.035m` をテスト保証）。
+  - **パイルドライバー全4種の完全ペア同期移植（[build_piledriver.py](file:///D:/スマホゲーム工房/zombie-rogue/tools/build_piledriver.py) / [survivor.glb](file:///D:/スマホゲーム工房/zombie-rogue/assets/models/survivor.glb)）**：`D:\MuscleDetective\runs` の完成版4種をすべてベイクして追加（全90クリップ・2.78MB・既存78本完全バイト不変・リリース後独立接地）。
+    1. **パイルドライバー（うつ伏せ）**（`piledriver_prone` / 4.17s / `z=-1.18m`）
+    2. **パイルドライバー（仰向け転がり）**（`piledriver_supine` / 4.58s / `z=-1.49m`）
+    3. **パイルドライバー（うつ伏せ悶絶）**（`piledriver_prone_pain` / 6.17s / `z=-1.18m`）
+    4. **パイルドライバー（仰向け悶絶）**（`piledriver_supine_pain` / 6.58s / `z=-1.49m`）
+  - **ゲーム＆女性盗賊対応（[stealth_finish.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/stealth_finish.mjs) / [actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) / [survivor_visuals.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/survivor_visuals.mjs)）**：全近接武器の抽選プール（全12技）へ4種すべてを追加し、女性盗賊専用 `evalFemalePiledriverPose`（大柄体格スケール補正対応）および復帰ポーズ維持を実装。
+- **検証結果**：投げっぱなしパワーボム＆パイルドライバーの投げ手接地回帰テスト・女性盗賊4種テストを追加し、**全673テスト通過（pass 673 / fail 0）**。キャッシュ `v123` / `3.5.0` へ更新。
+
 ## 2026-12-07 — v3.4.0 360° 3重パララックス水彩遠景（連山・尾根・樹冠＆廃墟シルエット）導入
 
 - **やったこと**：

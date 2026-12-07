@@ -10,7 +10,7 @@ const ALL = ['stick', 'bat', 'hammer', 'katana'];
 const BLUNT = ['stick', 'bat', 'hammer'];
 
 // [clip, name, duration, hitAt, weapons, victimClip?]
-// 完全ペア同期の 8 本。受け手クリップ名は StealthKill_ → StealthVictim_ の置換。
+// 完全ペア同期の 12 本。受け手クリップ名は StealthKill_ → StealthVictim_ の置換。
 const PAIRED = {
   choke: ['StealthKill_ChokePair', '背後絞め落とし', 2.20, 0.72, ALL],
   skull: ['StealthKill_SkullPair', '膝蹴り・後頭部強打', 1.55, 0.58, BLUNT],
@@ -20,6 +20,10 @@ const PAIRED = {
   chokeslam: ['StealthKill_Chokeslam', 'チョークスラム', 88 / 24, 56 / 88, ALL],
   powerbomb_slam: ['StealthKill_PowerbombSlam', '叩きつけパワーボム', 88 / 24, 52 / 88, ALL],
   powerbomb_release: ['StealthKill_PowerbombRelease', '投げっぱなしパワーボム', 88 / 24, 52 / 88, ALL],
+  piledriver_prone: ['StealthKill_PiledriverProne', 'パイルドライバー（うつ伏せ）', 100 / 24, 56 / 100, ALL],
+  piledriver_supine: ['StealthKill_PiledriverSupine', 'パイルドライバー（仰向け転がり）', 110 / 24, 56 / 110, ALL],
+  piledriver_prone_pain: ['StealthKill_PiledriverPronePain', 'パイルドライバー（うつ伏せ悶絶）', 148 / 24, 56 / 148, ALL],
+  piledriver_supine_pain: ['StealthKill_PiledriverSupinePain', 'パイルドライバー（仰向け悶絶）', 158 / 24, 56 / 158, ALL],
 };
 const EXPECTED = { ...PAIRED };
 
@@ -104,7 +108,7 @@ test('装備武器に合う技を抽選し、直前と同じ技は続けない�
   }
   // rng の端でも範囲外へ出ない
   assert.equal(pickStealthFinish('katana', null, () => 0).id, 'choke');
-  assert.equal(pickStealthFinish('katana', null, () => 1).id, 'powerbomb_release');
+  assert.equal(pickStealthFinish('katana', null, () => 1).id, 'piledriver_supine_pain');
   assert.equal(pickStealthFinish('hammer', null, () => 0).id, 'choke');
 });
 
@@ -399,5 +403,22 @@ test('大柄な女性盗賊(scale=1.45)でもジャーマンの掴み・空中�
     assert.ok(Math.abs(endLoc.x * scale.x - def.pairedPose.x) < 1e-6);
     assert.ok(Math.abs(endLoc.z * scale.z - def.pairedPose.z) < 1e-6);
     assert.equal(endLoc.y, 0);
+  }
+});
+
+test('女性盗賊パイルドライバー全4種: 逆さまリフト→突き刺し→着地(pairedPose一致・大柄でも埋まらない)', async () => {
+  const { evalFemalePiledriverPose, femaleFinishLocalTransform } = await import('../js/actor_scene.mjs');
+  for (const id of ['piledriver_prone', 'piledriver_supine', 'piledriver_prone_pain', 'piledriver_supine_pain']) {
+    const def = STEALTH_FINISHES[id];
+    const isSupine = id.includes('supine');
+    const end = evalFemalePiledriverPose(1.0, def.pairedPose, def.hitAt, isSupine);
+    assert.ok(Math.abs(end.x - def.pairedPose.x) < 1e-6);
+    assert.ok(Math.abs(end.z - def.pairedPose.z) < 1e-6);
+    assert.equal(end.y, 0);
+    assert.equal(end.rotX, 0);
+    assert.equal(end.clip, 'Knockdown');
+    assert.equal(end.ground, true);
+    const big = femaleFinishLocalTransform(end, { x: 1.4, y: 1.4, z: 1.4 });
+    assert.ok(Math.abs(big.z * 1.4 - def.pairedPose.z) < 1e-6);
   }
 });
