@@ -1,8 +1,8 @@
 // 筋肉探偵 (3D v0.4.0: world_v2 + Manny-25 polished + 全環境モジュール統合) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v15',
-  gameVersion: '0.4.0',
+  version: 'v16',
+  gameVersion: '0.4.1',
   files: [
     'css/muscle-detective.css',
     'js/index.js',

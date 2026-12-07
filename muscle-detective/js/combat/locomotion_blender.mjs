@@ -68,6 +68,16 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
     }
   });
 
+  // 各ボーンのバインド/Rest姿勢を保持（トラックが無いボーンへの回転・位置蓄積を構造的にゼロ化）
+  const restPositions = bones.map((b) => b.position.clone());
+  const restQuaternions = bones.map((b) => b.quaternion.clone());
+  function resetBonesToRest() {
+    for (let i = 0; i < bones.length; i++) {
+      bones[i].position.copy(restPositions[i]);
+      bones[i].quaternion.copy(restQuaternions[i]);
+    }
+  }
+
   // 各ボーンの慣性オフセット（角度差をクォータニオンで保持し、臨界減衰スプリングで 0 へ戻す）
   const prevQuats = bones.map((b) => b.quaternion.clone());
   const inertOffsets = bones.map(() => new T.Quaternion());
@@ -101,13 +111,14 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
     // 1. 切替直前のボーン姿勢をスナップショット
     captureInertialSnapshot();
 
-    // 2. 新クリップを即時セット＆1フレーム分評価
+    // 2. 新クリップを即時セット＆Restリセット後に1フレーム分評価
     if (currentAction) currentAction.stop();
     const act = mixer.clipAction(clip);
     act.reset();
     act.setLoop(loopOnce ? T.LoopOnce : T.LoopRepeat, loopOnce ? 1 : Infinity);
     act.clampWhenFinished = loopOnce;
     act.play();
+    resetBonesToRest();
     mixer.update(0.0001);
 
     // 3. 新姿勢と旧姿勢の差分クォータニオンを計算（q_offset = q_new^-1 * q_prev）
@@ -179,6 +190,8 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
         }
       }
 
+      // 毎フレーム Rest 姿勢へ戻してから mixer を評価（未トラックボーンの回転・沈み込み累積を防止）
+      resetBonesToRest();
       mixer.update(step);
 
       // 1. Inertialization（慣性オフセットを臨界減衰スプリングで 0 へ戻す）

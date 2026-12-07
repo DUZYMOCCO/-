@@ -30,8 +30,8 @@
       background: rgba(15, 23, 42, 0.68); border-radius: 8px;
       padding: 5px 10px; font-size: 11px; color: #e2e8f0;
     }
-    /* iPhone 縦画面 / 粗いポインタ: タッチ操作ボタンとの重なりを完全に消す */
-    @media (max-width: 768px), (pointer: coarse) {
+    /* iPhone 縦・横画面 / 粗いポインタ: タッチ操作ボタンとの重なりを完全に消す */
+    @media (max-width: 960px), (max-height: 500px), (pointer: coarse) {
       #hint-bar { display: none; }
       /* 中央の「← 工房」ボタン（親 js/index.js の固定ボタン）と重ならない位置まで下げる */
       #top-hud { top: calc(env(safe-area-inset-top, 0px) + 46px); gap: 6px; }
@@ -124,7 +124,7 @@
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=1';
     import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=1';
-    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=2';
+    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=3';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
     import {
       createStrikeComboState, triggerStrikeCombo, stepStrikeCombo,
@@ -460,13 +460,13 @@
           if (tankFootIK) tankFootIK.apply(effDt, { actorY: player.y, onGround: false, speed: 0, enabled: false });
         } else if (combo.active) {
           tankRoot.position.set(player.x, player.y, player.z);
-          tankRoot.rotation.set(0, player.yaw, player.turnLean * 0.4);
+          tankRoot.rotation.set(0, player.yaw, 0);
           // 打撃コンボ中：打撃クリップ側が mixer を駆動し、Foot IK は滑らかに 0 へ
           tankMixer.update(effDt);
           if (tankFootIK) tankFootIK.apply(effDt, { actorY: player.y, onGround: false, speed: 0, enabled: false });
         } else {
           tankRoot.position.set(player.x, player.y, player.z);
-          tankRoot.rotation.set(0, player.yaw, player.turnLean * 0.4);
+          tankRoot.rotation.set(0, player.yaw, 0);
           // 通常移動中のみロコモーションブレンダーが mixer を駆動（技中・コンボ中は上の分岐）
           if (locoBlender) {
             locoBlender.updateLocomotion(effDt, {
