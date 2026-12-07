@@ -1,5 +1,5 @@
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { applyHeightFog } from './render_profile.mjs?v=113';
+import { applyHeightFog } from './render_profile.mjs?v=124';
 
 // The centre of the wrapped handle is the origin. Every weapon extends down -Z.
 export function buildMeleeVisuals(THREE) {

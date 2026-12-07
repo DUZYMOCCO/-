@@ -79,7 +79,8 @@ vec3 applyAtmosphericFog(vec3 color, vec3 worldPos, vec3 camPos, vec3 sunDir,
 
   float sunAlign = max(dot(viewDir, sunDir), 0.0);
   vec3 dayFogCol = mix(coolCol, warmCol, pow(sunAlign, 1.7) * 0.82 + 0.14);
-  vec3 nightFogCol = vec3(0.032, 0.052, 0.115);
+  // リニア空間の深い月夜霧（sRGB ~ #0f182c 相当）
+  vec3 nightFogCol = vec3(0.004, 0.008, 0.020);
   vec3 fogCol = mix(dayFogCol, nightFogCol, clamp(nightMix, 0.0, 1.0));
 
   float heightAtten = exp(-max(worldPos.y - 0.3, 0.0) * 0.048);
@@ -219,7 +220,7 @@ varying vec3 vV2WNrm;`,
         '#include <opaque_fragment>',
         `#include <opaque_fragment>
 {
-  float _v2Day = 1.0 - clamp(uV2Night, 0.0, 1.0) * 0.88;
+  float _v2Day = 1.0 - clamp(uV2Night, 0.0, 1.0) * 0.96;
   vec3 _v2N = normalize(vV2WNrm);
   vec3 _v2V = normalize(cameraPosition - vV2WPos);
   vec3 _v2S = normalize(uV2SunDir);

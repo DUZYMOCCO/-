@@ -200,7 +200,7 @@ const FRAG = /* glsl */ `
 
     // 大気遠近法：谷底〜地平線に向かって柔らかな霧へ溶け込ませる
     float valleyMist = smoothstep(profile * 0.85, 0.04, y);
-    vec3 mist = mix(uMistColor, vec3(0.05, 0.08, 0.15), uNight * 0.88);
+    vec3 mist = mix(uMistColor, vec3(0.03, 0.05, 0.10), uNight * 0.95);
     col = mix(col, mist, clamp(valleyMist * (mistStrength + 0.28) + (1.0 - uLayer * 0.35) * 0.16, 0.0, 0.88));
 
     // 最下端を地面へ滑らかにフェード

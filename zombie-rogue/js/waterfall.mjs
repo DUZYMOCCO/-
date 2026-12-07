@@ -12,7 +12,7 @@
 // 下流方向 = (sin(yaw), cos(yaw))。水面・川は sky_water.mjs / terrain.mjs の正本に従う。
 
 import { WATER_Y } from './terrain.mjs?v=96';
-import { applyHeightFog } from './render_profile.mjs?v=113';
+import { applyHeightFog } from './render_profile.mjs?v=124';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);

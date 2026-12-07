@@ -332,7 +332,7 @@ test('terrain_mesh.mjs keeps CRLF line endings and imports nothing new', () => {
 
   const src = readSource();
   const imports = [...src.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ['./render_profile.mjs?v=113'],
+  assert.deepEqual(imports, ['./render_profile.mjs?v=124'],
     'terrain must not add module imports (keeps the bundle and cache graph untouched)');
   assert.ok(src.includes("if (prevCompile) prevCompile(shader, renderer);"),
     'applyHeightFog chaining must stay intact');

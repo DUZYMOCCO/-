@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-07 — v3.5.1 夜間の過輝度・白飛び霧修正＋投げ技後の受け手悶絶中に主人公が即動けるよう解放
+
+- **やったこと**：
+  - **夜間の過輝度・白飛び霧修正**：
+    - `index.js`（`?v=118`）と他全モジュール（`?v=113`）で `render_profile.mjs` の ES モジュールインスタンスが分裂し、夜間も `heightFogUniforms.uZrFogNightMix = 0`（昼の白霧）が参照されていたバグを全17ファイル `?v=124` 統一で根絶。
+    - [render_profile.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/render_profile.mjs) の `uZrFogNight` と [world_v2/palette.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/palette.mjs) の `nightFogCol` をリニア空間の深い月夜藍（`0.004, 0.008, 0.020`）へ修正し、[world_v2/meadow_v2.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/meadow_v2.mjs) の夜間ススキ・草輝度をリニア `0.055`＋青銀月光ティントへ自然に減衰（昼間は一切不変）。
+  - **投げ技後の受け手悶絶中に主人公が動けるよう分離（[stealth_finish.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/stealth_finish.mjs) / [actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) / [index.js](file:///D:/スマホゲーム工房/zombie-rogue/js/index.js)）**：
+    - `german`・`chokeslam`・`powerbomb_slam/release`・`piledriver_*` 全4種に `playerFreeAt`（投げ完了直後の解放点）を設定。解放後は主人公の移動・攻撃・カメラ操作が即復帰し、受け手は投げ開始原点（`pairOrigin`）に固定されたまま転がり・悶絶モーションを自律完走する。
+- **検証結果**：[stealth_finish.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/stealth_finish.test.mjs) に `playerFreeAt` 早期解放テストを追加し、**全674テスト通過（pass 674 / fail 0）**。キャッシュ `v124` / `3.5.1` へ更新。
+
 ## 2026-12-07 — v3.5.0 投げっぱなしパワーボム浮き修正＋パイルドライバー全4種（うつ伏せ／仰向け転がり／うつ伏せ悶絶／仰向け悶絶）導入
 
 - **やったこと**：

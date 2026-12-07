@@ -56,6 +56,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: '投げっぱなしジャーマン',
     duration: GERMAN_DURATION,
     hitAt: GERMAN_HIT,
+    playerFreeAt: 76 / 98,
     pairedPose: Object.freeze({ x: 0.0196, z: 0.7353 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -78,6 +79,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: 'チョークスラム',
     duration: CHOKESLAM_DURATION,
     hitAt: CHOKESLAM_HIT,
+    playerFreeAt: 70 / 88,
     pairedPose: Object.freeze({ x: 0.4358, z: -0.4596 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -89,6 +91,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: '叩きつけパワーボム',
     duration: POWERBOMB_DURATION,
     hitAt: POWERBOMB_HIT,
+    playerFreeAt: 70 / 88,
     pairedPose: Object.freeze({ x: 0.0000, z: -1.0891 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -100,6 +103,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: '投げっぱなしパワーボム',
     duration: POWERBOMB_DURATION,
     hitAt: POWERBOMB_HIT,
+    playerFreeAt: 64 / 88,
     pairedPose: Object.freeze({ x: -0.0269, z: -1.4536 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -111,6 +115,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: 'パイルドライバー（うつ伏せ）',
     duration: 100 / 24,
     hitAt: 56 / 100,
+    playerFreeAt: 70 / 100,
     pairedPose: Object.freeze({ x: 0.0000, z: -1.1783 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -122,6 +127,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: 'パイルドライバー（仰向け転がり）',
     duration: 110 / 24,
     hitAt: 56 / 110,
+    playerFreeAt: 70 / 110,
     pairedPose: Object.freeze({ x: 0.0000, z: -1.4878 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -133,6 +139,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: 'パイルドライバー（うつ伏せ悶絶）',
     duration: 148 / 24,
     hitAt: 56 / 148,
+    playerFreeAt: 70 / 148,
     pairedPose: Object.freeze({ x: 0.0000, z: -1.1785 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -144,6 +151,7 @@ export const STEALTH_FINISHES = Object.freeze({
     name: 'パイルドライバー（仰向け悶絶）',
     duration: 158 / 24,
     hitAt: 56 / 158,
+    playerFreeAt: 70 / 158,
     pairedPose: Object.freeze({ x: 0.0000, z: -1.4879 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
@@ -193,7 +201,7 @@ export function stepStealthFinish(state, dt) {
   const def = state?.active;
   if (!def) {
     return {
-      active: false, strikeNow: false, cueNow: false, done: false, clip: null, name: null, progress: 0, target: null,
+      active: false, strikeNow: false, cueNow: false, done: false, playerFree: false, clip: null, name: null, progress: 0, target: null,
       id: null, victimClip: null, hideWeapon: false, backOffset: 0, pairedPose: null,
     };
   }
@@ -206,9 +214,11 @@ export function stepStealthFinish(state, dt) {
   const strikeNow = !def.struck && progress + 1e-9 >= def.hitAt;
   if (strikeNow) def.struck = true;
   const done = progress >= 1;
+  // 投げ終わり後、相手が転がり／悶絶している間は主人公だけ先に移動・戦闘可能にする
+  const playerFree = done || (Number.isFinite(def.playerFreeAt) && progress + 1e-9 >= def.playerFreeAt);
   if (done) state.active = null;
   return {
-    active: !done, strikeNow, cueNow, done, clip: def.clip, name: def.name, progress, target: def.target,
+    active: !done, strikeNow, cueNow, done, playerFree, clip: def.clip, name: def.name, progress, target: def.target,
     id: def.id, victimClip: def.victimClip || null, hideWeapon: Boolean(def.hideWeapon), backOffset: def.backOffset || 0,
     pairedPose: def.pairedPose || null,
   };

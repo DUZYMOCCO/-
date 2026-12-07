@@ -12,7 +12,7 @@
 
 import { biomeAt } from './world_biomes.mjs?v=1';
 import { WATER_Y } from './terrain.mjs?v=96';
-import { applyHeightFog } from './render_profile.mjs?v=113';
+import { applyHeightFog } from './render_profile.mjs?v=124';
 
 const TAU = Math.PI * 2;
 

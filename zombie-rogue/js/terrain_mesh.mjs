@@ -2,7 +2,7 @@
 // 起伏に追従する外周ハイウェイリボン（1ドローコール）。
 // モバイル予算内で「足元の側溝・段差のキレ（1.5m刻み）」と「600m先の山稜」を両立する。
 
-import { applyHeightFog } from './render_profile.mjs?v=113';
+import { applyHeightFog } from './render_profile.mjs?v=124';
 
 // 水彩・ガッシュ背景美術調の地面（追加ドローコール 0）。uOilMode でランタイム切替する。
 // uOilWaterY は terrain.mjs の WATER_Y（0.033）と同値。水面から 0.75m の帯域で

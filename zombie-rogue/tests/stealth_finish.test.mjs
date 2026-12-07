@@ -148,7 +148,7 @@ test('開始からヒット確定・完了までが滑らかに進む', () => {
   // 非アクティブ時は無進行
   assert.deepEqual(stepStealthFinish(createStealthFinishState(), 0.5),
     {
-      active: false, strikeNow: false, cueNow: false, done: false, clip: null, name: null, progress: 0, target: null,
+      active: false, strikeNow: false, cueNow: false, done: false, playerFree: false, clip: null, name: null, progress: 0, target: null,
       id: null, victimClip: null, hideWeapon: false, backOffset: 0, pairedPose: null,
     });
 
@@ -420,5 +420,22 @@ test('女性盗賊パイルドライバー全4種: 逆さまリフト→突き�
     assert.equal(end.ground, true);
     const big = femaleFinishLocalTransform(end, { x: 1.4, y: 1.4, z: 1.4 });
     assert.ok(Math.abs(big.z * 1.4 - def.pairedPose.z) < 1e-6);
+  }
+});
+
+test('投げっぱなしジャーマン・パイルドライバー悶絶等は投げ終わり(playerFreeAt)で主人公が即解放され、受け手だけ完走する', () => {
+  for (const id of ['german', 'powerbomb_release', 'piledriver_prone_pain', 'piledriver_supine_pain']) {
+    const { state } = beginById(id, 'stick');
+    let freedAt = null;
+    let struckAt = null;
+    for (let i = 0; i < 200; i++) {
+      const r = stepStealthFinish(state, 0.05);
+      if (r.strikeNow) struckAt = r.progress;
+      if (r.playerFree && freedAt === null) freedAt = r.progress;
+      if (r.done) break;
+    }
+    assert.ok(struckAt !== null && freedAt !== null, `${id}: hit & playerFree occurred`);
+    assert.ok(freedAt >= struckAt, `${id}: playerFree(${freedAt.toFixed(2)}) >= hitAt(${struckAt.toFixed(2)})`);
+    assert.ok(freedAt < 0.85, `${id}: player freed early (${freedAt.toFixed(2)}) while victim writhes`);
   }
 });

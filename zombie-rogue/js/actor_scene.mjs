@@ -633,7 +633,7 @@ varying vec3 zrActorNormal;`)
     if (!player) return;
     playerIndoor = stepIndoor(playerIndoor, game.pos.x, game.pos.y, game.pos.z, dt);
     // 暗殺モーション中は被弾リアクションより優先し、専用クリップを progress でスクラブ再生する
-    const finishing = Boolean(finish?.active && finish.clip);
+    const finishing = Boolean(finish?.active && !finish?.playerFree && finish.clip);
     const react = finishing || combo?.swinging ? null : playerReactionClip(game, dt);
     const clip = finishing ? finish.clip : react ? react.clip
       : playerClip(stance, armed, combo, game.moveAmt, lastPlayerClip, finish, rangedId, stealthLv);
@@ -801,9 +801,18 @@ varying vec3 zrActorNormal;`)
       // ── ステルスフィニッシュの受け手同期（ペアクリップ技）─────────────
       const exactPair = finish?.pairedPose && finish.target === enemy ? finish : null;
       if (!record.femaleBandit && (exactPair || (!enemy.alive && record.pairedCorpse))) {
-        const pose = exactPair ? {
+        if (exactPair && !record.pairOrigin) {
+          record.pairOrigin = {
+            x: game.p.root.position.x, y: playerVisY ?? game.p.root.position.y,
+            z: game.p.root.position.z, yaw: game.p.root.rotation.y,
+          };
+        }
+        const orig = record.pairOrigin || {
           x: game.p.root.position.x, y: playerVisY ?? game.p.root.position.y,
           z: game.p.root.position.z, yaw: game.p.root.rotation.y,
+        };
+        const pose = exactPair ? {
+          x: orig.x, y: orig.y, z: orig.z, yaw: orig.yaw,
           clip: exactPair.victimClip, progress: exactPair.progress,
         } : record.pairedCorpse;
         old.root.position.set(pose.x, pose.y, pose.z);
@@ -814,15 +823,24 @@ varying vec3 zrActorNormal;`)
         actor.root.position.set(0, 0, 0);
         if (record.weaponMesh) record.weaponMesh.visible = false;
         actor.update(0, { clip: pose.clip, progress: pose.progress, moving: false, speed: 1 });
-        if (exactPair?.done && !enemy.alive) record.pairedCorpse = pose;
+        if (exactPair?.done && !enemy.alive) {
+          record.pairedCorpse = pose;
+          record.pairOrigin = null;
+        }
         continue;
       }
       // 投げ手と同じ progress で受け手側クリップをスクラブし、二人の組み手を完全に同期させる。
       const isFinishVictim = Boolean(finish?.active && finish.victimClip && enemy === finish.target);
       if (isFinishVictim) {
+        if (!record.pairOrigin) {
+          record.pairOrigin = {
+            x: game.pos.x, y: playerVisY ?? (game.pos.y || 0),
+            z: game.pos.z, yaw: game.yaw,
+          };
+        }
         if (old.root) {
-          old.root.position.set(game.pos.x, playerVisY ?? (game.pos.y || 0), game.pos.z);
-          old.root.rotation.y = game.yaw;
+          old.root.position.set(record.pairOrigin.x, record.pairOrigin.y, record.pairOrigin.z);
+          old.root.rotation.y = record.pairOrigin.yaw;
         }
         actor.root.position.y = 0;
         if (old.inner) {

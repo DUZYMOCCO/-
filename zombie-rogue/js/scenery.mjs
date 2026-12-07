@@ -9,7 +9,7 @@ import {
   tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
 } from './scenery_flora.mjs?v=31';
-import {applyHeightFog} from './render_profile.mjs?v=113';
+import {applyHeightFog} from './render_profile.mjs?v=124';
 import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=95';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 import {createTerrainVisuals} from './terrain_mesh.mjs?v=113';
@@ -19,9 +19,9 @@ import {createGrassCarpet} from './grass_carpet.mjs?v=113';
 import {createStealthGrassVisuals} from './stealth_grass.mjs?v=113';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
 import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=116';
-import {createWorldV2Uniforms,updateWorldV2Uniforms,applyWorldV2Painterly} from './world_v2/palette.mjs?v=118';
-import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=118';
-import {createWorldV2HorizonParallax} from './world_v2/horizon_parallax.mjs?v=122';
+import {createWorldV2Uniforms,updateWorldV2Uniforms,applyWorldV2Painterly} from './world_v2/palette.mjs?v=124';
+import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=124';
+import {createWorldV2HorizonParallax} from './world_v2/horizon_parallax.mjs?v=124';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }

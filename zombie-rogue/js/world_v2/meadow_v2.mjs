@@ -413,21 +413,25 @@ export function createGrassShaderMaterial(T, tex, uniforms, opts = {}) {
         vec4 tex = texture2D(uMap, vUv);
         if (tex.a < 0.42) discard;
 
-        float dayK = 1.0 - clamp(uNight, 0.0, 1.0) * 0.82;
+        float nightK = clamp(uNight, 0.0, 1.0);
+        float dayK = 1.0 - nightK;
         vec3 upN = normalize(mix(vNormalW, vec3(0.0, 1.0, 0.0), 0.85));
         float sunAmt = dot(upN, uSunDir) * 0.35 + 0.65;
 
-        vec3 baseCol = tex.rgb * vColorVar * sunAmt * (0.28 + 0.90 * dayK);
+        // リニア空間：昼は 1.18 倍で明るく、夜は月明かり下 0.055 倍＋青銀ティントへ自然に落とす
+        float lightMul = mix(0.055, 1.18, pow(dayK, 1.15));
+        vec3 nightTint = mix(vec3(1.0), vec3(0.46, 0.58, 0.88), nightK * 0.85);
+        vec3 baseCol = tex.rgb * vColorVar * sunAmt * lightMul * nightTint;
 
         float shimmer = smoothstep(0.45, 0.95, vWindWave) * smoothstep(0.35, 1.0, vUv.y);
-        baseCol += mix(vec3(0.16, 0.18, 0.04), vec3(0.26, 0.22, 0.10), uIsReed) * shimmer * dayK;
+        baseCol += mix(vec3(0.16, 0.18, 0.04), vec3(0.26, 0.22, 0.10), uIsReed) * shimmer * dayK * dayK;
 
         vec3 V = normalize(cameraPosition - vWorldPos);
         float backLight = pow(max(dot(-V, uSunDir), 0.0), 2.2) * 0.65 + 0.35;
-        baseCol += uSunColor * backLight * smoothstep(0.28, 1.0, vUv.y) * uTipGlow * dayK;
+        baseCol += uSunColor * backLight * smoothstep(0.28, 1.0, vUv.y) * uTipGlow * dayK * dayK;
 
         float rootMask = 1.0 - smoothstep(0.0, 0.46, vUv.y);
-        vec3 rootShadowCol = mix(baseCol * 0.58, uShadowTint * 0.42 * dayK + baseCol * 0.32, 0.65 * uShadowTintStrength);
+        vec3 rootShadowCol = mix(baseCol * 0.58, uShadowTint * 0.42 * dayK * dayK + baseCol * 0.32, 0.65 * uShadowTintStrength);
         vec3 col = mix(baseCol, rootShadowCol, rootMask * uRootAo);
 
         col = applyAtmosphericFog(col, vWorldPos, cameraPosition, uSunDir, uFogWarmColor, uFogCoolColor, uFogDensity, uNight);

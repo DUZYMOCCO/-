@@ -10,7 +10,7 @@ import {nearestWaterSoundSource} from './waterfall.mjs?v=106';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=122';
+import {attachScenery} from './scenery.mjs?v=124';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
@@ -33,7 +33,7 @@ import {TRAP_DEFS,stepTraps} from './traps.mjs?v=4';
 import {VEHICLE_DEFS,toggleMount,stepVehicle} from './vehicles.mjs?v=4';
 import {chainExplosion} from './monsters.mjs?v=5';
 import {STEALTH_CFG,stepStealth,findStealthTarget,alertNoise,isConcealedInTallGrass} from './stealth.mjs?v=105';
-import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=123';
+import {createStealthFinishState,beginStealthFinish,stepStealthFinish} from './stealth_finish.mjs?v=124';
 import {createStealthCameraState,beginStealthCamera,stepStealthCamera,clampStealthCamera} from './stealth_camera.mjs?v=101';
 import {ENCOUNTER_IDS,spawnEncounter,stepEncounters} from './encounters.mjs?v=7';
 import {throwPebble,deploySmoke,consumeSuppressorShot,stepGadgets} from './gadgets.mjs?v=7';
@@ -41,9 +41,9 @@ import {THROWABLE_DEFS,THROWABLE_IDS,activeThrowableId,throwKnife,stepKnives} fr
 import {stepFactionFights,CLAN_DEFS,CLAN_IDS} from './factions.mjs?v=7';
 import {createProps3D} from './props3d.mjs?v=117';
 import {iconSvg} from './craft_icons.mjs?v=57';
-import {installRenderProfile} from './render_profile.mjs?v=118';
+import {installRenderProfile} from './render_profile.mjs?v=124';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=120';
-import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=123';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=124';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=106';
@@ -653,6 +653,7 @@ function createApp(){return Object.assign(Object.create(original),{
   // プレイヤーを対象の方向へ向ける（前方向 = (-sin(yaw), -cos(yaw))）
   g.yaw=Math.atan2(-(target.x-g.pos.x),-(target.z-g.pos.z));
   if(fin.pairedPose)g.yawT=g.yaw;
+  this._finishOrigin={x:g.pos.x,y:g.pos.y||0,z:g.pos.z,yaw:g.yaw};
   this.stealthCam??=createStealthCameraState();
   beginStealthCamera(this.stealthCam,{anchor:{x:(g.pos.x+target.x)/2,y:((g.pos.y||0)+(target.y||0))/2+1.05,z:(g.pos.z+target.z)/2},yaw:g.yaw,hitAt:fin.hitAt,duration:fin.duration,rng:Math.random});
   if(fin.hideWeapon)this.sfx.thud?.();
@@ -1202,7 +1203,7 @@ function createApp(){return Object.assign(Object.create(original),{
   if(fin.strikeNow&&fin.target?.alive){
    const tgt=fin.target;
    const isPaired=Boolean(fin.pairedPose);
-   const isGerman=fin.id==='german'||fin.id==='german_hold'||fin.id==='chokeslam';
+   const isGerman=fin.id==='german'||fin.id==='german_hold'||fin.id==='chokeslam'||String(fin.id).startsWith('powerbomb_')||String(fin.id).startsWith('piledriver_');
    const isChoke=fin.id==='choke';
    const isSkull=fin.id==='skull';
    const isThroat=fin.id==='throat';
@@ -1244,9 +1245,11 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   // ペア技は着地点まで受け手クリップに任せ、死体を汎用の倒れモーションに戻さない。
   if(fin.done&&fin.pairedPose&&fin.target&&!fin.target.alive){
-   const tgt=fin.target,{x,z}=fin.pairedPose,s=Math.sin(g.yaw),c=Math.cos(g.yaw);
-   tgt.x=g.pos.x+x*c+z*s;tgt.z=g.pos.z-x*s+z*c;tgt.y=g.pos.y||0;tgt.yaw=g.yaw;
+   const orig=this._finishOrigin||{x:g.pos.x,y:g.pos.y||0,z:g.pos.z,yaw:g.yaw};
+   const tgt=fin.target,{x,z}=fin.pairedPose,s=Math.sin(orig.yaw),c=Math.cos(orig.yaw);
+   tgt.x=orig.x+x*c+z*s;tgt.z=orig.z-x*s+z*c;tgt.y=orig.y;tgt.yaw=orig.yaw;
    tgt.vx=tgt.vz=tgt.vy=tgt.kvx=tgt.kvz=0;tgt.deadT=0;
+   this._finishOrigin=null;
   }else if(fin.done&&fin.target&&fin.backOffset>0){
    const tgt=fin.target;
    tgt.x=g.pos.x+Math.sin(g.yaw)*fin.backOffset;
@@ -1287,7 +1290,8 @@ function createApp(){return Object.assign(Object.create(original),{
   }
 
   const runningFinish=this.stealthFinish.active;
-  if(runningFinish||fin.done&&fin.pairedPose){
+  const playerLocked=(runningFinish&&!fin.playerFree)||(fin.done&&fin.pairedPose&&!fin.playerFree);
+  if(playerLocked){
    inp.mx=0;inp.my=0;inp.fire=false;inp.melee=false;
    if(runningFinish?.pairedPose||fin.pairedPose){
     inp.lx=0;inp.ly=0;inp.aim=false;
@@ -1296,7 +1300,7 @@ function createApp(){return Object.assign(Object.create(original),{
   }
   const rangedId=g.state==='play'&&!mounted?activeRangedDef(f.arsenal)?.id:null;
   // Position the stock FX anchor before Game.update can emit a flash or tracer.
-  this.actors.setPlayerRanged(fin.active||g.mSt?.active?null:rangedId);
+  this.actors.setPlayerRanged((fin.active&&!fin.playerFree)||g.mSt?.active?null:rangedId);
   g.update(dt,inp);
   if(g.state==='play'&&!mounted&&(g.mN||0)!==this._prevMeleeN){
    const sw=triggerMeleeSwing(f.meleeCombo,f.arsenal.melee||'stick');
@@ -1384,7 +1388,7 @@ function createApp(){return Object.assign(Object.create(original),{
       progress:g.mW.precision?g.mSt.t/meleeDur(g.mW,g.mSt.step):meleeVisualProgress(g.mSt.t/meleeDur(g.mW,g.mSt.step),g.mW.hitAt),
      }:null;
      const stealthLv=f.growth?.stats?.stealth?.lv??1;
-     this.actors.updatePlayer(dt,{stance:st,armed,rangedId,meleeId:f.arsenal.melee,combo,finish:fin,stealthLv});
+     this.actors.updatePlayer(dt,{stance:st,armed,rangedId,meleeId:f.arsenal.melee,combo,finish:fin.playerFree?null:fin,stealthLv});
      if(st==='prone'&&g.camera.position.y>0.45)g.camera.position.y=Math.max(0.42,g.camera.position.y-1.05);
      if(st==='crouch'&&g.camera.position.y>0.6)g.camera.position.y-=(0.42+sneakTier(stealthLv)*0.06);
     }else{
@@ -1692,7 +1696,7 @@ function createApp(){return Object.assign(Object.create(original),{
   let stealthLight=null;
   if(this.stealthCam&&(fin.active||this.stealthCam.blend>0)){
    const scAnchor=fin.target?{x:(g.pos.x+fin.target.x)/2,y:((g.pos.y||0)+(fin.target.y||0))/2+1.05,z:(g.pos.z+fin.target.z)/2}:undefined;
-   const sc=stepStealthCamera(this.stealthCam,dt,{active:fin.active,progress:fin.progress,anchor:scAnchor,yaw:g.yaw});
+   const sc=stepStealthCamera(this.stealthCam,dt,{active:fin.active&&!fin.playerFree,progress:fin.progress,anchor:scAnchor,yaw:g.yaw});
    if(sc.blend>0&&sc.pos&&sc.lookAt){
     const scPos=clampStealthCamera(sc.pos,sc.lookAt,{walls:g.camCol||g.sCol,castShot,groundAt:(x,z)=>g.map?.terrain?g.map.terrain.heightAt(x,z):0,minHeight:0.48,wallMargin:0.28});
     const scB=Math.min(1,Math.max(0,sc.blend));

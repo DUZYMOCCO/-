@@ -110,7 +110,8 @@ export const heightFogUniforms = {
   // 太陽方向を向くほど暖色クリーム、反対側ほどラベンダーブルー
   uZrFogWarm: { value: { x: 0.984, y: 0.941, z: 0.839 } }, // #fbf0d6 morning
   uZrFogCool: { value: { x: 0.718, y: 0.800, z: 0.910 } }, // #b7cce8 morning
-  uZrFogNight: { value: { x: 0.071, y: 0.114, z: 0.196 } }, // #121d32 night haze
+  // リニア空間の深夜霧色（sRGB ~ #0f182c 相当）。sRGB値を直接入れるとガンマ補正で白飛びするためリニア値を使う。
+  uZrFogNight: { value: { x: 0.004, y: 0.008, z: 0.020 } },
   uZrFogNightMix: { value: 0 },
   uZrFogSunDir: { value: { x: 0.45, y: 0.65, z: 0.6 } },
 };
