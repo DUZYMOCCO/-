@@ -62,7 +62,40 @@ Muscle Detective へ移植する際、以下の 7 点は**絶対に破らない*
 
 ---
 
-## 4. 次セッション開始時の最初の一手（おすすめ）
+## 4. 開発体制・スキル・AIモデル・ツールチェーン（これまでの流れと最新知見）
+
+筋肉探偵の作業が一時停止していた間に、`zombie-rogue` 側で以下の制作フロー・ツール活用が確立された。次セッションでは最初からこれを前提に進めると最も効率が良い。
+
+### ① AIモデル・オーケストレーションの使い分け
+- **親セッション（Antigravity）直実施**：設計判断、外科的修正、GLB統合、テスト修正、実機不具合の切り分けは親エージェントが直接行う（外部エージェントへ丸投げするよりトークン消費・手戻りが少ない）。
+- **HERMES CLI 並列委譲（必要な大規模作業のみ）**：`C:\Users\Yoshiyuki\AppData\Local\hermes\bin\hermes.exe` が導入済み。`--provider commandcode` 経由で **Tinsel Alpha（無料枠あり）** や `deepseek/deepseek-v4-flash` 等をサブ作業・夜間バッチに使える。
+- **画像・素材生成**：サブエージェント `image-generator` を使用（`safehouse_window_vista.webp` や `wc_grass_card.webp` のような手描き水彩ビスタ／スプライト生成で実績あり）。
+
+### ② 活用できるスキル（`.agents/skills/`・グローバルスキル）
+作業フェーズに応じて該当 `SKILL.md` を読んで進める：
+- **Three.js 最適化・描画基礎**：`optimize-threejs-games`, `three-best-practices`, `threejs-performance`, `threejs-materials`, `threejs-lighting`, `threejs-shaders`, `threejs-animation`
+- **街並み・建築・環境**：`postapoc-building-lighting`, `postapoc-sky-water`, `lowpoly-scenery`, `threejs-procedural-buildings-and-cities`, `threejs-sky-atmosphere-and-haze`
+- **効果音・オーディオ**：`lumina-sfx`（Web Audio / Three.js 向けの打撃・投げ・環境音レシピ）
+
+### ③ 動作確認済みのビルド＆自動検証ツールチェーン
+- **Blender 4.5 CLI**（`C:\Program Files\Blender Foundation\Blender 4.5\blender.exe`）
+  - ベースリグ：`D:\MuscleDetective\opencode_shape\data\AdultMale_MannyRig18_metres.blend`
+  - 元モーション資産：`muscle-detective/assets/glbs/`（`german_v4`, `chokeslam_v2c`, `powerbomb_v2b`, `powerbomb_ragdoll`, `armbreaker_v2`, `backdrop_bridge`, `schmidt_v8`）および `D:\MuscleDetective\runs/`（`paired_motion_smooth/piledriver_*`, `piledriver_sol/final/*`, `piledriver_sol/parts/head_hold_pain*`）
+  - `-b --factory-startup --python ...` で数秒〜十数秒で GLB へペア同期ベイク可能。
+- **純 Python + numpy モーション修正＆品質監査**（Blender 不要）
+  - `zombie-rogue/tools/build_player_motion_polish.py`（60fps 化・肘逆折れクランプ・前腕胸部貫通押し出し・2-bone IK）
+  - `zombie-rogue/tools/check_motion_quality.py`（全クリップの `hypExt` / `pen` / `loopGap` / `skate` / `jerk` を自動監査）
+- **Playwright WebGL + `ffmpeg.exe` 実機相当検品**
+  - `playwright`（Python）＋ローカル `ThreadingTCPServer` で headless Chromium WebGL を起動し、コンソールエラー 0 件・JSヒープ推移・スクリーンショット比較を自動確認。動画化が必要なら `C:\Users\Yoshiyuki\AppData\Local\hermes\tools\ffmpeg-9.0.1-win32-x64\ffmpeg.exe` が使える。
+- **Node 単体テスト**：`node --test <ゲーム>/tests/*.test.mjs` をコミット前に必ず全通過させる。
+
+### ④ 画作りで確立した「クリーンリライト（逆転アプローチ）」
+- 既存描画コードへ色定数だけツギハギすると旧設定・旧テストに引っ張られて崩れやすい。
+- **コンセプトアート／動作確認済みHTMLシミュレーター（Golden Reference）** を唯一の正解として、`world_v2/` のように**「綺麗な器（描画基盤）を独立して立ち上げてから、既存のゲームロジック・キャラ・UIを載せ替える」**進め方が最も速く確実に理想の画に届く。
+
+---
+
+## 5. 次セッション開始時の最初の一手（おすすめ）
 
 次の Muscle Detective セッションでは、この文書を貼ったうえで以下から入るのが最速です：
 1. `muscle-detective/` の現状構成（既存の `index.js`・`assets/glbs/`・テスト）を確認。
