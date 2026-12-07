@@ -30,6 +30,20 @@
       background: rgba(15, 23, 42, 0.68); border-radius: 8px;
       padding: 5px 10px; font-size: 11px; color: #e2e8f0;
     }
+    /* iPhone 縦画面 / 粗いポインタ: タッチ操作ボタンとの重なりを完全に消す */
+    @media (max-width: 768px), (pointer: coarse) {
+      #hint-bar { display: none; }
+      /* 中央の「← 工房」ボタン（親 js/index.js の固定ボタン）と重ならない位置まで下げる */
+      #top-hud { top: calc(env(safe-area-inset-top, 0px) + 46px); gap: 6px; }
+      .panel {
+        padding: 5px 8px; font-size: 11px; line-height: 1.3;
+        max-width: 42%; min-width: 0; overflow: hidden;
+      }
+      #area-label, #coord-label { font-size: 10px; margin-top: 1px; }
+      #perf-hud { font-size: 10px; }
+      .time-row { flex-wrap: wrap; justify-content: flex-end; gap: 3px; margin-top: 2px; }
+      .time-row button { padding: 2px 5px; font-size: 10px; }
+    }
     #controls {
       position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 15;
       display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
@@ -102,7 +116,7 @@
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=1';
     import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=1';
-    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=1';
+    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=2';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
     import {
       createStrikeComboState, triggerStrikeCombo, stepStrikeCombo,
@@ -195,7 +209,7 @@
     }
 
     async function loadActors() {
-      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=12');
+      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=13');
       const buf = await resp.arrayBuffer();
       const loader = new GLTFLoader();
       const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
@@ -220,6 +234,12 @@
         scene.add(npcs[i].root);
         npcs[i].mixer = new THREE.AnimationMixer(npcs[i].root);
         npcs[i].clips = new Map(g.animations.map((c) => [c.name, c]));
+        const npcIdle = npcs[i].clips.get('Loco_Idle');
+        if (npcIdle) {
+          npcs[i].act = npcs[i].mixer.clipAction(npcIdle);
+          npcs[i].act.setLoop(THREE.LoopRepeat, Infinity);
+          npcs[i].act.play();
+        }
       }
       actorsReady = true;
     }

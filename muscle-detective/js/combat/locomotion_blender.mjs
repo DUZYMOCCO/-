@@ -10,6 +10,19 @@
 
 const LN2 = 0.69314718056;
 
+// --- 安全クランプ値 ---
+// Manny-25 のローカル軸（Y=上, X=前）前提。背骨1本あたりのピッチ/リーンは ±0.08 rad まで。
+// これを超えると前傾・横倒れが「倒れた」ように見えるため、出力段で必ず切り詰める。
+const SPINE_MAX_RAD = 0.08;
+// 着地クッションの骨盤沈み込みは ±0.08m まで（Manny-25 の pelvis.position.y = 上下方向）。
+const PELVIS_DIP_MAX_M = 0.08;
+
+/** NaN/Infinity を 0 に落とし、-limit..+limit へ切り詰める。 */
+function clampAbs(value, limit) {
+  const v = Number.isFinite(value) ? value : 0;
+  return v > limit ? limit : (v < -limit ? -limit : v);
+}
+
 /**
  * Daniel Holden 式 臨界減衰スプリング（厳密解・フレームレート非依存）。
  * @returns {{ x: number, v: number }}
@@ -196,21 +209,31 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       for (const sName of ['spine_01', 'spine_02', 'spine_03']) {
         const b = boneByName.get(sName);
         if (!b) continue;
-        tmpEuler.set(pitchSpring.x * 0.35, 0, leanSpring.x * 0.35);
+        // ボーンごとに ±0.08 rad で厳格クランプ（前傾・横倒れ防止）
+        tmpEuler.set(
+          clampAbs(pitchSpring.x * 0.35, SPINE_MAX_RAD),
+          0,
+          clampAbs(leanSpring.x * 0.35, SPINE_MAX_RAD),
+        );
         tmpQ.setFromEuler(tmpEuler);
         b.quaternion.multiply(tmpQ);
       }
       // 頭部の視線安定化（背骨の内傾を軽く打ち消して自然なバランスに）
       const head = boneByName.get('Head');
       if (head) {
-        tmpEuler.set(-pitchSpring.x * 0.45, 0, -leanSpring.x * 0.55);
+        tmpEuler.set(
+          clampAbs(-pitchSpring.x * 0.45, SPINE_MAX_RAD),
+          0,
+          clampAbs(-leanSpring.x * 0.55, SPINE_MAX_RAD),
+        );
         tmpQ.setFromEuler(tmpEuler);
         head.quaternion.multiply(tmpQ);
       }
-      // 着地クッション（pelvis をわずかに沈ませる）
+      // 着地クッション（pelvis をわずかに沈ませる。Manny-25 のローカル Y = 上下方向）
       const pelvis = boneByName.get('pelvis');
-      if (pelvis && Math.abs(landDipSpring.x) > 0.001) {
-        pelvis.position.y += Math.max(-0.18, Math.min(0.08, landDipSpring.x * 0.25));
+      if (pelvis) {
+        const dip = clampAbs(landDipSpring.x * 0.25, PELVIS_DIP_MAX_M);
+        if (Math.abs(dip) > 0.001) pelvis.position.y += dip;
       }
     },
   };
