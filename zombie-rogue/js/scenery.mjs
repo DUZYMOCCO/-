@@ -9,16 +9,16 @@ import {
   tree,treeKind,birch,cedar,shrub,vineCurtain,meadow,crack,makeRng,
   buildReservedRects,isInReservedRect,filterFloraParts,scatterFrontierMeadows,
 } from './scenery_flora.mjs?v=31';
-import {applyHeightFog} from './render_profile.mjs?v=41';
+import {applyHeightFog} from './render_profile.mjs?v=113';
 import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=95';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
-import {createTerrainVisuals} from './terrain_mesh.mjs?v=108';
+import {createTerrainVisuals} from './terrain_mesh.mjs?v=113';
 import {createForestVisuals} from './forest_visuals.mjs?v=102';
 import {planBiomeProps,createBiomePropsVisuals} from './biome_props.mjs?v=102';
-import {createGrassCarpet} from './grass_carpet.mjs?v=110';
-import {createStealthGrassVisuals} from './stealth_grass.mjs?v=110';
+import {createGrassCarpet} from './grass_carpet.mjs?v=113';
+import {createStealthGrassVisuals} from './stealth_grass.mjs?v=113';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
-import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=110';
+import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=113';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }

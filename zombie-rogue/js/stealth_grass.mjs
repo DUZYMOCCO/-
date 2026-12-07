@@ -12,7 +12,7 @@
 
 import { biomeAt } from './world_biomes.mjs?v=1';
 import { WATER_Y } from './terrain.mjs?v=96';
-import { applyHeightFog } from './render_profile.mjs?v=41';
+import { applyHeightFog } from './render_profile.mjs?v=113';
 
 const TAU = Math.PI * 2;
 
@@ -689,7 +689,61 @@ export function paintReedCard(canvas) {
   return { blades: total };
 }
 
-/** 512×512 のアルファ抜き油彩アシ／ススキテクスチャ。`document` 無しなら null。 */
+/** 透過ピクセルへ近傍の不透明色を拡張し、ミップマップ時の白フチ・黒ハローを消す。 */
+function applyColorBleed(canvas, passes = 10) {
+  const ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!ctx || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return;
+  const w = canvas.width | 0, h = canvas.height | 0;
+  if (w < 3 || h < 3) return;
+  let img;
+  try { img = ctx.getImageData(0, 0, w, h); } catch { return; }
+  const data = img.data;
+  const n = w * h;
+  const alphaCopy = new Uint8ClampedArray(n);
+  const valid = new Uint8Array(n);
+  const tempR = new Uint8ClampedArray(n);
+  const tempG = new Uint8ClampedArray(n);
+  const tempB = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) {
+    tempR[i] = data[i * 4];
+    tempG[i] = data[i * 4 + 1];
+    tempB[i] = data[i * 4 + 2];
+    alphaCopy[i] = data[i * 4 + 3];
+    if (alphaCopy[i] > 16) valid[i] = 1;
+  }
+  const nextValid = new Uint8Array(valid);
+  const offsets = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
+  for (let pass = 0; pass < passes; pass++) {
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        if (valid[idx]) continue;
+        let sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (let k = 0; k < 8; k++) {
+          const nb = idx + offsets[k];
+          if (valid[nb]) { sr += tempR[nb]; sg += tempG[nb]; sb += tempB[nb]; cnt++; }
+        }
+        if (cnt > 0) {
+          tempR[idx] = (sr / cnt) | 0;
+          tempG[idx] = (sg / cnt) | 0;
+          tempB[idx] = (sb / cnt) | 0;
+          nextValid[idx] = 1;
+        }
+      }
+    }
+    valid.set(nextValid);
+  }
+  for (let i = 0; i < n; i++) {
+    data[i * 4] = tempR[i];
+    data[i * 4 + 1] = tempG[i];
+    data[i * 4 + 2] = tempB[i];
+    data[i * 4 + 3] = alphaCopy[i];
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** 512×512 のアルファ抜き水彩アシ／ススキテクスチャ（カラーブリード付き）。`document` 無しなら null。 */
 export function createStealthCardTexture(T, size = STEALTH_CARD_TEX_SIZE) {
   if (typeof document === 'undefined' || !document || typeof document.createElement !== 'function') return null;
   if (!T || typeof T.CanvasTexture !== 'function') return null;
@@ -704,6 +758,7 @@ export function createStealthCardTexture(T, size = STEALTH_CARD_TEX_SIZE) {
   const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
   if (!ctx) return null;
   paintReedCard(canvas);
+  applyColorBleed(canvas, 10);
 
   const tex = new T.CanvasTexture(canvas);
   tex.name = 'oil-paint reed card';

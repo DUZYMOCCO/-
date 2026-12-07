@@ -14,7 +14,7 @@
 
 import { biomeAt } from './world_biomes.mjs?v=1';
 import { WATER_Y } from './terrain.mjs?v=96';
-import { applyHeightFog } from './render_profile.mjs?v=41';
+import { applyHeightFog } from './render_profile.mjs?v=113';
 
 const TAU = Math.PI * 2;
 
@@ -604,30 +604,26 @@ export function makeGrassTuftGeometry(T, opts = {}) {
   };
 
   for (let c = 0; c < cards; c++) {
-    // 60° ずつ交差させ、完全な直交より有機的に（折り紙っぽさを消す）。
-    const a = (c * Math.PI) / cards + 0.18 * Math.sin(c * 2.7 + 1.3);
+    // 60° ずつ直立交差（watercolor_meadow_sim.html の createUprightClumpGeometry 準拠）。
+    const a = (c * Math.PI) / cards;
     const dx = Math.cos(a), dz = Math.sin(a);
     const px = -dz, pz = dx;
-    // カードごとの湾曲（手描き水彩スプライトのシルエットを保ちつつ柔らかくしなる）。
-    const bend = (0.08 + 0.03 * Math.sin(c * 4.1)) * (c % 2 === 0 ? 1 : -1);
-    const twist = 0.12 * Math.sin(c * 3.3);
+    // 上部だけわずかに外へ湾曲（地面に寝かせない・星形に開かせない）。
+    const bend = 0.14 * (c % 2 === 0 ? 1 : -1);
     const [nx, ny, nz] = normalOf(dx, dz);
     const flipU = c % 2 === 1;
     const base = pos.length / 3;
-    // 3 重乗算（暗い頂点カラー × 暗いカード × 暗いインスタンス色）で草が
-    // 黒い塊になっていたため、頂点カラーは陽だまりの明度まで大きく持ち上げる。
     // 接地の陰りは最下段だけ（ROOT_GROUNDING 倍）に留め、シェーダーの
     // groundAO と重ねて柔らかい接地感を出す。
     const shades = [0.78, 0.86, 0.92, 0.96, 1.0, 1.0, 1.0];
     const ROOT_GROUNDING = 0.62;
     for (let r = 0; r < rows; r++) {
       const t = r / (rows - 1);
-      // 1:1 水彩草束カードの穂・野花を潰さないよう上端幅を保つ。
-      const w = halfW * (1.0 - 0.14 * t) * (0.94 + 0.12 * Math.sin(c * 1.9 + r));
-      const drift = bend * (t * t * 0.55 + t * 0.45);
-      const cx = dx * drift + px * twist * t * t * w * 0.5;
-      const cz = dz * drift + pz * twist * t * t * w * 0.5;
-      const flare = 1 + 0.04 * t;
+      const w = halfW;
+      const drift = bend * t * t;
+      const cx = dx * drift;
+      const cz = dz * drift;
+      const flare = 1.0;
       pos.push(
         cx - px * w * flare, t, cz - pz * w * flare,
         cx + px * w * flare, t, cz + pz * w * flare,
@@ -667,13 +663,14 @@ export const GRASS_CARD_TEX_SIZE = 512;
 export const GRASS_CARD_BLADES_MIN = 28;
 export const GRASS_CARD_BLADES_MAX = 40;
 
-// 根元: 地面の青紫影へ溶け込む落ち着いたセージ（接地AO） / 中腹: 澄んだセージ・若草 /
-// 穂先: 日差しで透ける薄黄緑・淡い黄金（水彩ガッシュの透明感）。
-const GRASS_PAINT_ROOT = [[138, 166, 96], [158, 178, 108], [126, 158, 96], [172, 182, 118]];
-const GRASS_PAINT_MID = [[196, 212, 118], [216, 218, 134], [180, 204, 116], [226, 222, 146]];
-const GRASS_PAINT_TIP = [[246, 242, 176], [254, 248, 200], [240, 236, 158], [252, 244, 186]];
-// 控えめな白い野花・綿毛のアクセント（ごく一部の株だけ）。陽だまりでくっきり明るく。
-const GRASS_FLOWER_COLS = [[250, 251, 244], [255, 255, 250], [244, 250, 236]];
+// Golden Reference（watercolor_meadow_sim.html）準拠の水彩草原パレット：
+// 根元: 澄んだ青緑ティール (#4c756c / #567c64) → 中間: 温かな若草 (#8eb359 / #7ba65b)
+// → 穂先: 陽だまりの黄緑〜淡黄金 (#d0d972 / #bccf69 / #efe7a1)。
+const GRASS_PAINT_ROOT = [[76, 117, 108], [86, 124, 100], [82, 120, 104], [94, 130, 98]];
+const GRASS_PAINT_MID = [[142, 179, 89], [123, 166, 91], [154, 186, 96], [136, 174, 92]];
+const GRASS_PAINT_TIP = [[246, 242, 176], [208, 217, 114], [188, 207, 105], [239, 231, 161]];
+// 可憐な白い野花のアクセント（#fffdf5 / #f7f1d7）。
+const GRASS_FLOWER_COLS = [[255, 253, 245], [247, 241, 215], [250, 248, 234]];
 
 function cardRng(seed) {
   let s = (seed >>> 0) || 0x9e3779b1;
@@ -858,8 +855,62 @@ export function paintGrassCard(canvas) {
   return { blades: totalBlades };
 }
 
+/** 透過ピクセルへ近傍の不透明色を拡張し、ミップマップ時の白フチ・黒ハローを消す。 */
+function applyColorBleed(canvas, passes = 10) {
+  const ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!ctx || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return;
+  const w = canvas.width | 0, h = canvas.height | 0;
+  if (w < 3 || h < 3) return;
+  let img;
+  try { img = ctx.getImageData(0, 0, w, h); } catch { return; }
+  const data = img.data;
+  const n = w * h;
+  const alphaCopy = new Uint8ClampedArray(n);
+  const valid = new Uint8Array(n);
+  const tempR = new Uint8ClampedArray(n);
+  const tempG = new Uint8ClampedArray(n);
+  const tempB = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) {
+    tempR[i] = data[i * 4];
+    tempG[i] = data[i * 4 + 1];
+    tempB[i] = data[i * 4 + 2];
+    alphaCopy[i] = data[i * 4 + 3];
+    if (alphaCopy[i] > 16) valid[i] = 1;
+  }
+  const nextValid = new Uint8Array(valid);
+  const offsets = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
+  for (let pass = 0; pass < passes; pass++) {
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        if (valid[idx]) continue;
+        let sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (let k = 0; k < 8; k++) {
+          const nb = idx + offsets[k];
+          if (valid[nb]) { sr += tempR[nb]; sg += tempG[nb]; sb += tempB[nb]; cnt++; }
+        }
+        if (cnt > 0) {
+          tempR[idx] = (sr / cnt) | 0;
+          tempG[idx] = (sg / cnt) | 0;
+          tempB[idx] = (sb / cnt) | 0;
+          nextValid[idx] = 1;
+        }
+      }
+    }
+    valid.set(nextValid);
+  }
+  for (let i = 0; i < n; i++) {
+    data[i * 4] = tempR[i];
+    data[i * 4 + 1] = tempG[i];
+    data[i * 4 + 2] = tempB[i];
+    data[i * 4 + 3] = alphaCopy[i];
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 /**
- * 512×512 のアルファ抜き油彩草束テクスチャを作る。
+ * 512×512 のアルファ抜き水彩草束テクスチャを作る（カラーブリード付き）。
  * `document`（または canvas / CanvasTexture）が無い環境では安全に null。
  */
 export function createGrassCardTexture(T, size = GRASS_CARD_TEX_SIZE) {
@@ -876,6 +927,7 @@ export function createGrassCardTexture(T, size = GRASS_CARD_TEX_SIZE) {
   const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
   if (!ctx) return null;
   paintGrassCard(canvas);
+  applyColorBleed(canvas, 10);
 
   const tex = new T.CanvasTexture(canvas);
   tex.name = 'oil-paint grass card';
@@ -956,10 +1008,10 @@ export function createGrassCarpet(T, parent, opts = {}) {
   };
 
   const geometry = makeGrassTuftGeometry(T);
-  // 水彩・ガッシュ草カード（512²）。ブラウザでは CanvasTexture を即時フォールバックにしつつ、
-  // 手描き WebP スプライト（assets/textures/wc_grass_card.webp）を非同期で差し替える。
+  // Golden Reference 準拠の 512² 水彩草束カード（カラーブリード済み・白フチゼロ）。
+  // 足元草は緑〜黄緑の草タフト＋小さな野花に特化し、ススキ穂は背高 stealth_grass へ分離する。
   const cardTexture = createGrassCardTexture(T);
-  let loadedCardTexture = null;
+  const loadedCardTexture = null;
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.9,
@@ -974,34 +1026,6 @@ export function createGrassCarpet(T, parent, opts = {}) {
       depthWrite: true,
     } : {}),
   });
-  if (typeof window !== 'undefined' && typeof T.TextureLoader === 'function') {
-    try {
-      const url = new URL('../assets/textures/wc_grass_card.webp?v=110', import.meta.url).href;
-      new T.TextureLoader().load(url, (tex) => {
-        if (!alive) {
-          if (typeof tex.dispose === 'function') tex.dispose();
-          return;
-        }
-        if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
-        else if (typeof T.sRGBEncoding !== 'undefined') tex.encoding = T.sRGBEncoding;
-        tex.anisotropy = 4;
-        if (T.LinearMipmapLinearFilter !== undefined) tex.minFilter = T.LinearMipmapLinearFilter;
-        if (T.LinearFilter !== undefined) tex.magFilter = T.LinearFilter;
-        if (T.ClampToEdgeWrapping !== undefined) {
-          tex.wrapS = T.ClampToEdgeWrapping;
-          tex.wrapT = T.ClampToEdgeWrapping;
-        }
-        tex.generateMipmaps = true;
-        tex.needsUpdate = true;
-        loadedCardTexture = tex;
-        material.map = tex;
-        material.alphaTest = 0.42;
-        material.transparent = false;
-        material.depthWrite = true;
-        material.needsUpdate = true;
-      });
-    } catch { /* フォールバック CanvasTexture のまま維持 */ }
-  }
   applyHeightFog(material);
 
   // 草専用シェーダーフックを applyHeightFog の外側に巻く。

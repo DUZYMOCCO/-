@@ -1,5 +1,21 @@
 # 作業報告
 
+## 2026-12-07 — v2.50.0 Golden Reference（屋外水彩・室内夕陽セーフハウス）忠実移植統合
+
+- **やったこと**：
+  - **Track 1 — 直立水彩草タフト＆カラーブリード（`js/grass_carpet.mjs`, `js/stealth_grass.mjs`）**：
+    - `watercolor_meadow_sim.html` 準拠の直立3枚交差クロスカード（0°/60°/120°・上部のみ自然な湾曲）へ修正し、地面に寝る星形・バツ印現象を完全解消。
+    - `applyColorBleed(canvas, 10)` を両モジュールへ移植してミップマップ白フチ・黒ハローを消滅。足元草（`grass_carpet.mjs`）は緑〜黄緑の草タフト＋小さな白い野花に特化し、背高ステルス草むら（`stealth_grass.mjs`）は黄金・アイボリーのススキ穂へ明確分離。
+  - **Track 2 — 地面ガッシュウォッシュ＆時間帯プリセット＆方向性フォグ（`js/terrain_mesh.mjs`, `js/painterly_style.mjs`, `js/render_profile.mjs`）**：
+    - `terrain_mesh.mjs` へ 4オクターブ回転FBMドメインワープのガッシュ4色ウォッシュ（`colSunGreen`/`colOchre`/`colSage`/`colTealDip`）・エッジ溜まり・紙目粒状感・ラベンダーグレー道路・青紫影リフトを移植（水面 `sky_water.mjs`・`waterfall.mjs` は無変更維持）。
+    - `painterly_style.mjs` へ `TIME_PRESETS`（`morning` 08:22 / `afternoon` / `evening` 抑えめ夕方）と `evaluateOutdoorPreset` を定義・統合。
+    - `render_profile.mjs` の `applyHeightFog` へ太陽方向暖色クリーム↔逆側ラベンダーブルーの方向性＋高さ減衰フォグを統合し、全モジュール間の `?v=113` 統一で共有ユニフォームを一括同期（`renderer.shadowMap.enabled` 実行中切替なし）。
+  - **Track 3 — 室内セーフハウス明暗＆`inBeam`埃＆プレイヤー室内リムライト（`js/safehouse_sunset.mjs`, `js/actor_scene.mjs`）**：
+    - 机・床・壁の白飛びを解消し（床 `#5c4132`・机 `#7e593e`・スチール `#3c4054`・漆喰 `#9b9187`・黒板 `#203832`）、深い群青影リフト（`#272b6b`）と西窓側黄金フレネルリムライトを `applyGoldenRim` へ忠実移植。
+    - 埃パーティクルへ `inBeam` マスクを移植し、光の筋の中に入った粒だけが黄金に輝く演出へ修正（部屋全体への白い雪散乱を解消）。
+    - `SAFEHOUSE_ACTOR_LIGHT` を `actor_scene.mjs` の共有マテリアルへ接続し、室内滞在時のみプレイヤーキャラにも同じ群青影＋黄金リムライトが滑らかに掛かるよう統合（屋外時は `blend === 0` で影響ゼロ）。
+- **検証結果**：ローカル実機 WebGL（Playwright + `ffmpeg`）で「屋外・朝（池＆直立草原）」「屋外・夕方（抑えめプリセット）」「室内セーフハウス3アングル＋入室動画」を目視検品。コンソールエラー **0件**・室内ドローコール **10**・`shadowEnabled: false`・**全666テスト通過（pass 666 / fail 0）**。キャッシュ `v113` / `2.50.0` へ更新。
+
 ## 2026-12-07 — v2.49.0 muscle-detective よりチョークスラム（完全ペア同期ステルスフィニッシュ）移植
 
 - **やったこと**：

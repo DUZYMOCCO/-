@@ -7,7 +7,7 @@
 // - 林床（シダ・濃緑低木・苔倒木）の 95m 空間カリング
 
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { applyHeightFog } from './render_profile.mjs?v=41';
+import { applyHeightFog } from './render_profile.mjs?v=113';
 
 export const FOREST_TREES_GLB = '../assets/models/forest_trees.glb?v=1';
 

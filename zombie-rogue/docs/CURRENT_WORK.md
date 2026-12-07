@@ -1,4 +1,8 @@
-# ポストアポカリプスウォーク — 現在地（v2.49.0 / キャッシュ v112）
+# ポストアポカリプスウォーク — 現在地（v2.50.0 / キャッシュ v113）
+
+- **Golden Reference 忠実移植統合（v2.50.0 / キャッシュ v113）：**
+  - **屋外水彩ガッシュ**：直立3枚交差クロスカード＋`applyColorBleed`（`grass_carpet.mjs`＝緑〜黄緑草タフト＋野花 / `stealth_grass.mjs`＝ススキ穂分離）、ドメインワープFBM 4色ガッシュ地面＆ラベンダー道路（`terrain_mesh.mjs`）、`TIME_PRESETS`（朝08:22・昼下がり・抑えめ夕方、`painterly_style.mjs`）、太陽方向クリーム↔ラベンダー高さフォグ（`render_profile.mjs`、全モジュール `?v=113` 統一）。水面（`sky_water.mjs` / `waterfall.mjs`）は無変更維持。
+  - **室内セーフハウス＆プレイヤーなじみ**：白飛び解消・深い群青影リフト（`#272b6b`）・西窓側黄金フレネルリムライト（机・壁・床・**プレイヤーキャラ** `actor_scene.mjs` 統一）・`inBeam` 光柱内限定埃パーティクル・`safehouse_window_vista.webp`（`shadowEnabled: false`、ドローコール 10）。全666テスト通過・コンソールエラー 0 件。
 
 - **チョークスラム移植（v2.49.0 / キャッシュ v112）：** `muscle-detective/assets/glbs/chokeslam_v2c.glb` から完全ペア同期の `StealthKill_Chokeslam` / `StealthVictim_Chokeslam` を `assets/models/survivor.glb`（78クリップ・既存76本バイト不変）へ移植し、`stealth_finish.mjs`（全6本・全近接武器対応）および女性盗賊専用 `evalFemaleChokeslamPose` へ統合。全660テスト通過。
 

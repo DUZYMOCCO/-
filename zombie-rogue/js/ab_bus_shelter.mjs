@@ -1,6 +1,6 @@
 // 旧国道2号・境界北口。中央の核に固定し、外周を拡張しても動かさない。
 import { boxMeshes } from '../../zombie-tps/js/world.js?v=46';
-import { applyHeightFog } from './render_profile.mjs?v=41';
+import { applyHeightFog } from './render_profile.mjs?v=113';
 
 const ID = 'ab_bus_shelter';
 const X = 9.1, Z = -74;

@@ -9,7 +9,7 @@
 
 import { biomeAt } from './world_biomes.mjs?v=1';
 import { WATER_Y } from './terrain.mjs?v=96';
-import { applyHeightFog } from './render_profile.mjs?v=41';
+import { applyHeightFog } from './render_profile.mjs?v=113';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;
