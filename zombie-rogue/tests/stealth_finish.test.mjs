@@ -376,3 +376,28 @@ test('女性盗賊パワーボム2種(叩きつけ/投げっぱなし): 肩上�
   const relEnd = evalFemalePowerbombPose(1.0, STEALTH_FINISHES.powerbomb_release.pairedPose, true);
   assert.ok(relEnd.z < slamEnd.z - 0.25, '投げっぱなしは叩きつけより遠くへ吹っ飛ぶ');
 });
+
+test('大柄な女性盗賊(scale=1.45)でもジャーマンの掴み・空中頭上・pairedPose着地がズレず埋まらない', async () => {
+  const { evalFemaleGermanPose, femaleFinishLocalTransform } = await import('../js/actor_scene.mjs');
+  const scale = { x: 1.45, y: 1.45, z: 1.45 };
+  for (const id of ['german', 'german_hold']) {
+    const def = STEALTH_FINISHES[id];
+    const grabPose = evalFemaleGermanPose(0.15, id === 'german_hold', def.pairedPose);
+    const grabLoc = femaleFinishLocalTransform(grabPose, scale);
+    // ワールド座標 = local * scale が元poseと完全一致すること
+    assert.ok(Math.abs(grabLoc.z * scale.z - grabPose.z) < 1e-6);
+    assert.ok(Math.abs(grabLoc.x * scale.x - grabPose.x) < 1e-6);
+
+    const archPose = evalFemaleGermanPose(0.58, id === 'german_hold', def.pairedPose);
+    const archLoc = femaleFinishLocalTransform(archPose, scale);
+    // ローカル頭頂(0, 1.60, 0)をrotX回転＋localオフセットしてscale倍したワールドYが地中へ深く埋まらない
+    const headWorldY = (archLoc.y + 1.60 * Math.cos(archLoc.rotX)) * scale.y;
+    assert.ok(headWorldY > -0.15, `${id}: 大柄個体の頭頂が地中へ埋まった (${headWorldY.toFixed(2)}m)`);
+
+    const endPose = evalFemaleGermanPose(1.0, id === 'german_hold', def.pairedPose);
+    const endLoc = femaleFinishLocalTransform(endPose, scale);
+    assert.ok(Math.abs(endLoc.x * scale.x - def.pairedPose.x) < 1e-6);
+    assert.ok(Math.abs(endLoc.z * scale.z - def.pairedPose.z) < 1e-6);
+    assert.equal(endLoc.y, 0);
+  }
+});

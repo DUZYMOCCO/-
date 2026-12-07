@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-07 — v3.3.1 大柄な女性盗賊のジャーマン／ステルスフィニッシュ破綻修正
+
+- **やったこと**：[actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) の女性盗賊ステルスフィニッシュ同期を体格スケール対応に修正。
+  - `femaleFinishLocalTransform(pose, scale)` を新設し、大柄な個体（`old.root.scale > 1`）でも `old.inner.position` がスケール倍されて掴み・空中軌道・`pairedPose` 着地がズレないよう `old.root.scale` で正規化（首絞め等の `-0.58` も正規化）。
+  - ジャーマン／チョークスラム／パワーボムの回転（`rotX`）を足元（`y=0`）ではなく腰中心（`H=0.80`）ピボット補正＋頭頂の最小地面クリアランス補償へ変更し、大柄個体が反り投げ中に頭から地中へ深く埋まる破綻を解消。
+  - `groundLyingGirl` の腰下げ量も `root.getWorldScale().y` で除算して大柄個体の沈み過ぎを防止。
+- **検証結果**：[stealth_finish.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/stealth_finish.test.mjs) に `scale=1.45` 大柄女性盗賊のジャーマン検証テストを追加し、**全669テスト通過（pass 669 / fail 0）**。キャッシュ `v121` / `3.3.1` へ更新。
+
 ## 2026-12-07 — v3.3.0 道路アスファルト謎模様の修正＋ステルスフィニッシュ「パワーボム2種（叩きつけ／投げっぱなし）」導入
 
 - **やったこと**：

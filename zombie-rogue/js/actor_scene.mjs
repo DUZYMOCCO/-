@@ -275,6 +275,33 @@ export function evalFemalePowerbombPose(progress, pairedPose = null, isRelease =
   };
 }
 
+/**
+ * 女性盗賊の体格スケール（old.root.scale）を考慮し、ワールド基準の pose(x,y,z,rotX) を
+ * old.inner のローカル座標へ変換する。
+ *  1) 並進を old.root.scale で割ることで、大柄な個体でも掴み位置・軌道・pairedPose着地がズレない。
+ *  2) 回転（rotX）を足元(y=0)ではなく腰中心(H=0.80)で回す補正を加え、大柄な個体が
+ *     ジャーマン／パワーボム中に頭から地中へ深く埋まる破綻を防ぐ（rotX=0 では補正0）。
+ */
+export function femaleFinishLocalTransform(pose, scale = 1) {
+  const sx = Math.max(0.25, Number.isFinite(scale?.x) ? scale.x : (Number.isFinite(scale) ? scale : 1));
+  const sy = Math.max(0.25, Number.isFinite(scale?.y) ? scale.y : (Number.isFinite(scale) ? scale : 1));
+  const sz = Math.max(0.25, Number.isFinite(scale?.z) ? scale.z : (Number.isFinite(scale) ? scale : 1));
+  const rx = Number.isFinite(pose?.rotX) ? pose.rotX : 0;
+  const H = 0.80;
+  // 腰中心回転の補正（ローカル空間）。rotX=0 なら (0, 0) で始点・終点 pairedPose は完全不変。
+  const pivotY = H * (1 - Math.cos(rx));
+  const pivotZ = -H * Math.sin(rx);
+  // 逆さま時でも頭頂（腰から約 0.80*sy）が地面下へ深く沈まないよう最小ワールド高さを補償
+  const headDrop = Math.max(0, -Math.cos(rx)) * H * sy;
+  const worldY = Math.max(pose.y, headDrop - 0.12);
+  return {
+    x: pose.x / sx,
+    y: worldY / sy + pivotY,
+    z: pose.z / sz + pivotZ,
+    rotX: rx,
+  };
+}
+
 // The host still owns positioning, damage, cooldowns, weapons and pooled model lifetimes.
 export function installActors(THREE, game, fallback, options = {}) {
   let library, banditGirls, player, armor, melee, trail, gunRig, stockGunRig, pipeGuns, pipeGunSupport;
@@ -423,6 +450,7 @@ varying vec3 zrActorNormal;`)
   // 骨の最下点を測って腰を下げ、仰向けの体が宙に浮かないようにする。
   const LYING_JOINTS = ['Foot_L', 'Foot_R', 'LowerLeg_L', 'LowerLeg_R', 'Hand_L', 'Hand_R', 'Neck', 'Head'];
   const groundTmp = new THREE.Vector3();
+  const groundScaleTmp = new THREE.Vector3();
   function groundLyingGirl(record, react, dt) {
     const hips = record.hips || (record.hips = record.actor.root.getObjectByName('Hips'));
     if (!hips) return;
@@ -444,6 +472,7 @@ varying vec3 zrActorNormal;`)
     const root = record.actor.root;
     root.updateMatrixWorld(true);
     const baseY = root.getWorldPosition(groundTmp).y;
+    const worldScaleY = Math.max(0.25, root.getWorldScale(groundScaleTmp).y || 1);
     let min = Infinity;
     for (const name of LYING_JOINTS) {
       const bone = root.getObjectByName(name);
@@ -453,7 +482,7 @@ varying vec3 zrActorNormal;`)
       if (local < min) min = local;
     }
     if (!Number.isFinite(min)) return;
-    hips.position.z = record.hipBase.z - Math.max(0, min - 0.09) * record.lie;
+    hips.position.z = record.hipBase.z - (Math.max(0, min - 0.09) / worldScaleY) * record.lie;
   }
 
   function hide(objects) {
@@ -758,8 +787,9 @@ varying vec3 zrActorNormal;`)
                 ? evalFemaleChokeslamPose(p, finish.pairedPose)
                 : evalFemalePowerbombPose(p, finish.pairedPose, finish.id === 'powerbomb_release');
             if (old.inner) {
-              old.inner.position.set(pose.x, pose.y, pose.z);
-              old.inner.rotation.set(pose.rotX, 0, 0);
+              const local = femaleFinishLocalTransform(pose, old.root?.scale);
+              old.inner.position.set(local.x, local.y, local.z);
+              old.inner.rotation.set(local.rotX, 0, 0);
             }
             actor.update(dt, { clip: pose.clip, progress: pose.clipProgress, moving: false, speed: 1 });
             if (pose.ground) {
@@ -771,7 +801,8 @@ varying vec3 zrActorNormal;`)
             }
           } else {
             if (old.inner) {
-              old.inner.position.set(0, 0, -0.58);
+              const sz = Math.max(0.25, old.root?.scale?.z || 1);
+              old.inner.position.set(0, 0, -0.58 / sz);
               old.inner.rotation.set(0, 0, 0);
             }
             const hitP = finish.id === 'choke' ? 0.72 : finish.id === 'skull' ? 0.58 : 0.44;
