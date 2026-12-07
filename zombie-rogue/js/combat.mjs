@@ -272,7 +272,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         z.painState = { phase: 'knockdown', t: 0.55, x: z.x, z: z.z, y: z.y || 0, extraPain: 0, dustEmitted: true };
         z.alerted = false; z.aware = 0; z.smokeT = 0;
         if (z.ko <= 0) {
-          z.ko = 0; z.painState = null; z.alive = false; z.deadT = 0; z.poofed = false;
+          z.ko = 0; z.painState = null; z.alive = false; z.deadT = -18; z.poofed = false;
           z.climb = null; z.slam = null; z.charge = null; z.leap = null; z.scream = 0;
           // 消滅する時に武器だけ落とす（仲間が拾える）
           const dropWeapon = z.companion ? (z.companion.equip?.melee || 'stick')
@@ -292,31 +292,16 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     };
   }
 
+  const CORPSE_LINGER_SEC = 18;
   if (origUpdateFly) {
     game.updateFly = function (z, dt) {
       if (!z.fly?.zrRagdoll || !z.deathAnim) return origUpdateFly.call(this, z, dt);
-      const pose = stepDeathAnim(z.deathAnim, dt);
-      const m = z.model;
-      z.x = pose.pos.x;
-      z.y = pose.pos.y;
-      z.z = pose.pos.z;
-      z.yaw = pose.yaw;
-      if (m) {
-        m.root.visible = true;
-        m.root.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
-        m.root.rotation.y = pose.yaw;
-        m.root.scale.setScalar((z.scale || 1) * Math.max(0.02, pose.alpha));
-        m.inner.rotation.set(pose.innerRot.x, pose.innerRot.y, pose.innerRot.z);
-        m.inner.position.set(0, pose.innerOffsetY, 0);
-        const L = pose.limbs;
-        if (m.head) m.head.rotation.set(L.head.x, L.head.y, L.head.z);
-        if (m.body) m.body.rotation.set(L.body.x, L.body.y, L.body.z);
-        if (m.arms?.[0]) m.arms[0].rotation.set(L.armL.x, L.armL.y, L.armL.z);
-        if (m.arms?.[1]) m.arms[1].rotation.set(L.armR.x, L.armR.y, L.armR.z);
-        if (m.legs?.[0]) m.legs[0].rotation.set(L.legL.x, L.legL.y, L.legL.z);
-        if (m.legs?.[1]) m.legs[1].rotation.set(L.legR.x, L.legR.y, L.legR.z);
-      }
-      if (pose.done) {
+      // 倒れきり後は約18秒間そのまま最終姿勢で残して余韻を楽しめるようにする
+      if (z.corpseLinger > 0) {
+        z.corpseLinger -= Math.max(0, Math.min(0.1, dt || 0));
+        if (z.model?.root) z.model.root.scale.setScalar(z.scale || 1);
+        if (z.corpseLinger > 0) return;
+        const m = z.model;
         if (m) {
           m.inner.rotation.set(0, 0, 0);
           m.inner.position.set(0, 0, 0);
@@ -329,7 +314,33 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
         }
         z.deathAnim = null;
         z.fly = null;
+        z.corpseLinger = 0;
         z.deadT = 0.76;
+        return;
+      }
+      const pose = stepDeathAnim(z.deathAnim, dt);
+      const m = z.model;
+      z.x = pose.pos.x;
+      z.y = pose.pos.y;
+      z.z = pose.pos.z;
+      z.yaw = pose.yaw;
+      if (m) {
+        m.root.visible = true;
+        m.root.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+        m.root.rotation.y = pose.yaw;
+        m.root.scale.setScalar(z.scale || 1);
+        m.inner.rotation.set(pose.innerRot.x, pose.innerRot.y, pose.innerRot.z);
+        m.inner.position.set(0, pose.innerOffsetY, 0);
+        const L = pose.limbs;
+        if (m.head) m.head.rotation.set(L.head.x, L.head.y, L.head.z);
+        if (m.body) m.body.rotation.set(L.body.x, L.body.y, L.body.z);
+        if (m.arms?.[0]) m.arms[0].rotation.set(L.armL.x, L.armL.y, L.armL.z);
+        if (m.arms?.[1]) m.arms[1].rotation.set(L.armR.x, L.armR.y, L.armR.z);
+        if (m.legs?.[0]) m.legs[0].rotation.set(L.legL.x, L.legL.y, L.legL.z);
+        if (m.legs?.[1]) m.legs[1].rotation.set(L.legR.x, L.legR.y, L.legR.z);
+      }
+      if (pose.done) {
+        z.corpseLinger = CORPSE_LINGER_SEC;
       }
     };
   }

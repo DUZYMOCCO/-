@@ -14,7 +14,7 @@ import {attachScenery} from './scenery.mjs?v=124';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';
-import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=125';
+import {connectCombat,pickRandomSpawn,applyLootToStock} from './combat.mjs?v=127';
 import {baseCost} from './base.mjs';
 import {currentShelterDef,nextShelterDef,canUpgradeShelter,isOfficialBase} from './shelter.mjs?v=17';
 import {STRUCTURE_DEFS,canPlaceStructure,hasNearbyStructure,stepStructures} from './structures.mjs?v=19';
@@ -1244,11 +1244,12 @@ function createApp(){return Object.assign(Object.create(original),{
    f.stock.parts=(f.stock.parts||0)+1;
   }
   // ペア技は着地点まで受け手クリップに任せ、死体を汎用の倒れモーションに戻さない。
+  // 着弾後は約18秒間そのまま最終姿勢（ジャーマンくの字・パイルドライバー悶絶・大の字等）で残す。
   if(fin.done&&fin.pairedPose&&fin.target&&!fin.target.alive){
    const orig=this._finishOrigin||{x:g.pos.x,y:g.pos.y||0,z:g.pos.z,yaw:g.yaw};
    const tgt=fin.target,{x,z}=fin.pairedPose,s=Math.sin(orig.yaw),c=Math.cos(orig.yaw);
    tgt.x=orig.x+x*c+z*s;tgt.z=orig.z-x*s+z*c;tgt.y=orig.y;tgt.yaw=orig.yaw;
-   tgt.vx=tgt.vz=tgt.vy=tgt.kvx=tgt.kvz=0;tgt.deadT=0;
+   tgt.vx=tgt.vz=tgt.vy=tgt.kvx=tgt.kvz=0;tgt.deadT=-18;
    this._finishOrigin=null;
   }else if(fin.done&&fin.target&&fin.backOffset>0){
    const tgt=fin.target;
