@@ -88,7 +88,8 @@ function applyVariant(z, variantId, charVisuals = null) {
   z.hp = Math.max(1, Math.round((z.hp || 40) * def.hpMul));
   z.maxHp = z.hp;
   z.speed = (z.speed || 2.4) * def.speedMul;
-  z.scale = (z.scale || 1) * def.scaleMul;
+  // 投げ技・組み手モーションの体格破綻を防ぐため、巨大スケールは上限 1.08 へ抑える
+  z.scale = Math.min(1.08, (z.scale || 1) * def.scaleMul);
   z.model?.root?.scale?.setScalar?.(z.scale);
   if (z.model?.eyes) z.model.eyes.visible = true;
 
@@ -134,7 +135,8 @@ function applyHuman(z, humanId, clanId, rng = Math.random, charVisuals = null) {
   z.hp = Math.max(1, Math.round((z.hp || 40) * def.hpMul));
   z.maxHp = z.hp;
   z.speed = (z.speed || 2.4) * def.speedMul * (clan?.speedMul ?? 1);
-  z.scale = (z.scale || 1) * def.scaleMul;
+  // 投げ技・組み手モーションの体格破綻を防ぐため、人間敵スケールは上限 1.05 へ抑える
+  z.scale = Math.min(1.05, (z.scale || 1) * def.scaleMul);
   z.model?.root?.scale?.setScalar?.(z.scale);
   if (z.model?.eyes) z.model.eyes.visible = false;
 
@@ -203,10 +205,15 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
     return n;
   };
 
-  // 序盤〜中盤前半（武装Tier<2）と中央の境界街（原点から120m未満）では
-  // 酸スピッターの謎の飛び道具を出さず、近接ゾンビへ置き換えてチャンバラの世界観を守る。
+  // 巨大個体（ジャガーノート／武装強盗 brute 系）はペア投げ技の体格破綻を防ぐため封印し、
+  // 等身大の通常個体へ置き換える（定義自体は残して将来再解禁可能に保つ）。
   const CENTRAL_SPITTER_BLOCK_RADIUS = 120;
+  const gateHumanKind = (kind) => {
+    if (kind === 'robber') return rng() < 0.35 ? 'thief' : 'bandit';
+    return kind;
+  };
   const gateZombieKind = (kind, x, z) => {
+    if (kind === 'juggernaut') return rng() < 0.3 ? 'runner' : 'walker';
     if (kind !== 'spitter') return kind;
     const f = getField();
     const tier = Number(currentTier(f?.arsenal));
@@ -218,7 +225,7 @@ export function connectCombat(game, getField, meanFrame, rng = Math.random, char
 
   const spawnCustom = (kind, faction, clan, x, z, yaw = 0, alerted = false) => {
     if (faction === 'human') {
-      const def = HUMAN_DEFS[kind] || HUMAN_DEFS.bandit;
+      const def = HUMAN_DEFS[gateHumanKind(kind)] || HUMAN_DEFS.bandit;
       const obj = game.spawnZombie(def.baseKind, x, z, 1, 0);
       if (obj) {
         obj.id = obj.id ?? `e${state.nextId++}`;
