@@ -12,6 +12,7 @@ import { mapBuilder } from '../../zombie-tps/js/map.js';
 import * as T from '../../zombie-tps/vendor/three.module.min.js';
 import { buildFrontierMap } from '../js/frontier_map.mjs';
 import { createTerrainVisuals, OIL_TERRAIN_UNIFORM_DEFAULTS } from '../js/terrain_mesh.mjs';
+import { applyHeightFog, heightFogUniforms } from '../js/render_profile.mjs';
 import { WATER_Y } from '../js/terrain.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -138,7 +139,63 @@ test('fragment shader uses a living watercolour palette and warm sun / clear blu
   vis.dispose();
 });
 
+test('Golden Reference domain-warped FBM gouache wash sits over the palette', () => {
+  const map = buildFrontierMap(mapBuilder);
+  const vis = createTerrainVisuals(T, map, map.terrain);
+  const { shader } = captureShader(vis);
+  const fs_ = shader.fragmentShader;
+
+  // 4オクターブ回転付き FBM とドメインワープ（リファレンスの周波数・オフセット）
+  assert.ok(fs_.includes('float pNoise(vec2 p)'), 'pNoise helper should exist');
+  assert.ok(fs_.includes('float pFbm(vec2 p)'), 'pFbm helper should exist');
+  assert.ok(/for \(int i = 0; i < 4; i\+\+\)/.test(fs_), 'FBM must be 4 octaves');
+  assert.ok(fs_.includes('mat2 rot = mat2(0.80, 0.60, -0.60, 0.80)'), 'FBM octaves must rotate');
+  assert.ok(fs_.includes('pFbm(wp * 0.055 + vec2(3.1, 1.7))'), 'warp X frequency must match reference');
+  assert.ok(fs_.includes('pFbm(wp * 0.055 + vec2(-4.2, 6.8))'), 'warp Y frequency must match reference');
+  assert.ok(fs_.includes('float wash1 = pFbm(wp * 0.065 + warp * 1.45)'), 'wash1 must match reference');
+  assert.ok(fs_.includes('float wash2 = pFbm(wp * 0.14 - warp * 1.1 + vec2(9.2, -5.4))'),
+    'wash2 must match reference');
+  assert.ok(fs_.includes('pNoise(wp * 1.65) * 0.6 + pNoise(wp * 4.2) * 0.4'), 'gran must match reference');
+
+  // ガッシュ4色パレットはリファレンスのリニア値をそのまま使う。
+  assert.ok(fs_.includes('vec3 colSunGreen = vec3(0.42, 0.55, 0.16)'), 'sunlit yellow-green');
+  assert.ok(fs_.includes('vec3 colOchre    = vec3(0.68, 0.50, 0.19)'), 'golden ochre');
+  assert.ok(fs_.includes('vec3 colSage     = vec3(0.24, 0.40, 0.21)'), 'soft sage');
+  assert.ok(fs_.includes('vec3 colTealDip  = vec3(0.14, 0.30, 0.36)'), 'hollow teal');
+  // 高い丘ほどオーカー寄り、窪みはティール、エッジ溜まりと紙目粒状感
+  assert.ok(fs_.includes('smoothstep(1.2, 3.6, vDappleWorldPos.y) * 0.45'),
+    'hill height must push toward ochre by 0.45');
+  assert.ok(fs_.includes('float edgePool ='), 'watercolour edge pooling should exist');
+  assert.ok(fs_.includes('gouache *= 0.91 + gran * 0.18;'), 'paper granulation must stay faint');
+  // アスファルトは黒にせず空を映すラベンダーグレー〜スレートブルーへ
+  assert.ok(fs_.includes('vec3 asphalt = mix(vec3(0.20, 0.23, 0.35), vec3(0.32, 0.35, 0.48)'),
+    'asphalt must reflect sky as lavender/slate');
+  assert.ok(fs_.includes('wash2 * 0.75 + gran * 0.25'), 'asphalt mix must follow the reference');
+  // 影の青紫リフトは uShadowTint で行い、夜は抑える
+  assert.ok(shader.uniforms.uShadowTint, 'uShadowTint uniform must be uploaded');
+  assert.ok(fs_.includes('uniform vec3 uShadowTint'), 'uShadowTint must be declared in GLSL');
+  assert.ok(fs_.includes('base * 0.80 + uShadowTint * 0.34'), 'shadow lift formula should exist');
+  assert.ok(fs_.includes('1.0 - 0.88 * clamp(uDappleNight, 0.0, 1.0)'),
+    'shadow lift must fade out at night for stealth darkness');
+
+  // 夜になるとリフトのターゲット色が暗藍へ落ちる。
+  const before = vis.oilUniforms.uShadowTint.value.clone();
+  vis.update(0, 0, 0, { sunDir: [0.3, 0.6, 0.4], night: 0, sunset: 0 });
+  const dayTint = vis.oilUniforms.uShadowTint.value.clone();
+  vis.update(0, 0, 0, { sunDir: [0.3, 0.6, 0.4], night: 1, sunset: 0 });
+  const nightTint = vis.oilUniforms.uShadowTint.value;
+  assert.ok(dayTint.b > dayTint.r, 'day shadow tint leans blue-violet');
+  assert.ok(nightTint.b < dayTint.b * 0.5, 'night shadow tint is far darker');
+  assert.ok(Math.abs(before.r - dayTint.r) < 0.01
+    && Math.abs(before.g - dayTint.g) < 0.01
+    && Math.abs(before.b - dayTint.b) < 0.01,
+    'morning default matches a sunset-0 clock');
+
+  vis.dispose();
+});
+
 test('shoreline blends wet sand, pebbles and moss softly near WATER_Y', () => {
+
   const map = buildFrontierMap(mapBuilder);
   const vis = createTerrainVisuals(T, map, map.terrain);
   const fs_ = captureShader(vis).shader.fragmentShader;
@@ -238,6 +295,31 @@ test('createTerrainVisuals keeps the draw-call budget and setOilMode toggles at 
   // dispose は二重呼び出しでも落ちない
   vis.dispose();
   vis.dispose();
+});
+
+test('applyHeightFog adds the directional atmospheric fog used by every material', () => {
+  const material = applyHeightFog(new T.MeshStandardMaterial({ roughness: 0.9 }));
+  const shader = {
+    uniforms: {},
+    vertexShader: T.ShaderLib.standard.vertexShader,
+    fragmentShader: T.ShaderLib.standard.fragmentShader,
+  };
+  material.onBeforeCompile(shader, null);
+  const fs_ = shader.fragmentShader;
+
+  // 既存の低地ミストは残しつつ、方向性フォグの uniform を共有する
+  assert.ok(fs_.includes('lowMist'), 'legacy low mist must survive');
+  for (const name of ['uZrFogWarm', 'uZrFogCool', 'uZrFogNight', 'uZrFogNightMix', 'uZrFogSunDir']) {
+    assert.equal(shader.uniforms[name], heightFogUniforms[name], `${name} must be a shared uniform`);
+    assert.ok(fs_.includes(`uniform vec3 ${name}`) || fs_.includes(`uniform float ${name}`),
+      `${name} must be declared in GLSL`);
+  }
+  // 参照の数式：太陽方向で暖色クリーム、反対側でラベンダーブルー
+  assert.ok(fs_.includes('pow(sunAlign, 1.7) * 0.82 + 0.14'), 'directional warm/cool mix must match reference');
+  assert.ok(fs_.includes('exp(-max(zrFogWorldPos.y - 0.3, 0.0) * 0.048)'), 'valley height attenuation');
+  assert.ok(shader.vertexShader.includes('zrFogWorldPos'), 'world position varying injected');
+  assert.ok(String(material.customProgramCacheKey()).includes('zr-height-fog-v2'), 'cache key bumped');
+  material.dispose();
 });
 
 test('terrain_mesh.mjs keeps CRLF line endings and imports nothing new', () => {

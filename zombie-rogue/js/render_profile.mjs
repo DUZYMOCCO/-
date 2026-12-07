@@ -2,7 +2,7 @@ import { QualityGovernor } from '../../zombie-tps/js/rules.js?v=86';
 import { PAIN_PHASES, PAIN_EXTEND_MAX } from './hit_reaction.mjs?v=58';
 
 import { DAY_SUN, evaluateDayNight, nightFogRange } from './day_night.mjs?v=2';
-import { evaluateWatercolorPalette } from './painterly_style.mjs?v=108';
+import { evaluateWatercolorPalette, evaluateOutdoorPreset } from './painterly_style.mjs?v=109';
 
 export { DAY_SUN };
 
@@ -101,26 +101,68 @@ export function computeContactShadowTransform(enemy) {
 }
 
 // Local materials opt in so the host game keeps its own shaders and fog.
+//
+// 方向性空気遠近フォグ（watercolor_meadow_sim.html の applyAtmosphericFog）を
+// 全 applyHeightFog マテリアルへ一括反映するための共有ユニフォーム。
+// 値は renderProfile.update() が毎フレーム時間帯に応じて書き換える。
+// three に依存しないよう {x,y,z} の素のオブジェクトで持つ（uniform3f がそのまま読む）。
+export const heightFogUniforms = {
+  // 太陽方向を向くほど暖色クリーム、反対側ほどラベンダーブルー
+  uZrFogWarm: { value: { x: 0.984, y: 0.941, z: 0.839 } }, // #fbf0d6 morning
+  uZrFogCool: { value: { x: 0.718, y: 0.800, z: 0.910 } }, // #b7cce8 morning
+  uZrFogNight: { value: { x: 0.071, y: 0.114, z: 0.196 } }, // #121d32 night haze
+  uZrFogNightMix: { value: 0 },
+  uZrFogSunDir: { value: { x: 0.45, y: 0.65, z: 0.6 } },
+};
+
 export function applyHeightFog(material) {
   const compile = material.onBeforeCompile;
   const programKey = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
-    shader.vertexShader = 'varying float zrFogElevation;\n' + shader.vertexShader.replace(
+    shader.uniforms.uZrFogWarm = heightFogUniforms.uZrFogWarm;
+    shader.uniforms.uZrFogCool = heightFogUniforms.uZrFogCool;
+    shader.uniforms.uZrFogNight = heightFogUniforms.uZrFogNight;
+    shader.uniforms.uZrFogNightMix = heightFogUniforms.uZrFogNightMix;
+    shader.uniforms.uZrFogSunDir = heightFogUniforms.uZrFogSunDir;
+    shader.vertexShader = 'varying float zrFogElevation;\n'
+      + 'varying vec3 zrFogWorldPos;\n' + shader.vertexShader.replace(
       '#include <fog_vertex>',
-      '#include <fog_vertex>\nzrFogElevation = cameraPosition.y + dot(mvPosition.xyz, viewMatrix[1].xyz);',
+      `#include <fog_vertex>
+      zrFogElevation = cameraPosition.y + dot(mvPosition.xyz, viewMatrix[1].xyz);
+      zrFogWorldPos = cameraPosition + vec3(
+        dot(viewMatrix[0].xyz, mvPosition.xyz),
+        dot(viewMatrix[1].xyz, mvPosition.xyz),
+        dot(viewMatrix[2].xyz, mvPosition.xyz));`,
     );
-    shader.fragmentShader = 'varying float zrFogElevation;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'varying float zrFogElevation;\n'
+      + 'varying vec3 zrFogWorldPos;\n'
+      + 'uniform vec3 uZrFogWarm;\n'
+      + 'uniform vec3 uZrFogCool;\n'
+      + 'uniform vec3 uZrFogNight;\n'
+      + 'uniform float uZrFogNightMix;\n'
+      + 'uniform vec3 uZrFogSunDir;\n'
+      + shader.fragmentShader.replace(
       '#include <fog_fragment>', `
       #ifdef USE_FOG
         float distanceFog = smoothstep(fogNear, fogFar, vFogDepth);
         float lowMist = (1.0 - smoothstep(0.0, 9.0, zrFogElevation));
         lowMist *= 0.20 * smoothstep(8.0, fogFar, vFogDepth);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, distanceFog + lowMist * (1.0 - distanceFog));
+        // ─── 方向性空気遠近フォグ（Golden Reference の applyAtmosphericFog）───
+        vec3 viewVec = zrFogWorldPos - cameraPosition;
+        float viewLen = max(length(viewVec), 0.0001);
+        float sunAlign = clamp(dot(viewVec / viewLen, normalize(uZrFogSunDir)), 0.0, 1.0);
+        vec3 dirFog = mix(uZrFogCool, uZrFogWarm, pow(sunAlign, 1.7) * 0.82 + 0.14);
+        // 低い谷ほど霧が溜まる高さ減衰
+        float heightAtten = exp(-max(zrFogWorldPos.y - 0.3, 0.0) * 0.048);
+        vec3 airCol = mix(dirFog, uZrFogNight, uZrFogNightMix);
+        float airK = clamp(distanceFog * (0.62 + 0.50 * heightAtten) + lowMist * 0.30, 0.0, 1.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, airCol, airK * 0.88);
       #endif`,
     );
   };
-  material.customProgramCacheKey = () => `${programKey}:zr-height-fog-v1`;
+  material.customProgramCacheKey = () => `${programKey}:zr-height-fog-v2`;
   material.needsUpdate = true;
   return material;
 }
@@ -284,10 +326,29 @@ export function installRenderProfile(THREE, game) {
     scene.fog.color.copy(darkHaze).lerp(dayHaze,t*t*(3-2*t))
       .lerp(dawnHaze,clock.dawn*.78).lerp(duskHaze,clock.dusk*.88);
   }
+  // 共有フォグ uniform を時間帯に合わせて更新（全 applyHeightFog マテリアルへ一括反映）
+  const fogTmpA = new THREE.Color(), fogTmpB = new THREE.Color();
+  function syncHeightFogUniforms(pr, clock) {
+    fogTmpA.setHex(pr.fogWarm);
+    fogTmpB.setHex(pr.fogCool);
+    const warm = heightFogUniforms.uZrFogWarm.value;
+    const cool = heightFogUniforms.uZrFogCool.value;
+    warm.x = fogTmpA.r; warm.y = fogTmpA.g; warm.z = fogTmpA.b;
+    cool.x = fogTmpB.r; cool.y = fogTmpB.g; cool.z = fogTmpB.b;
+    heightFogUniforms.uZrFogNightMix.value = Number(pr.nightMix) || 0;
+    const sd = clock && clock.sunDir;
+    if (sd) {
+      const v = heightFogUniforms.uZrFogSunDir.value;
+      const len = Math.hypot(sd[0] || 0, sd[1] || 0, sd[2] || 0) || 1;
+      v.x = (sd[0] || 0) / len; v.y = (sd[1] || 0) / len; v.z = (sd[2] || 0) / len;
+    }
+  }
+
   const solar = new THREE.Vector3(), lunar = new THREE.Vector3();
   let lightOn = false;
   let painterlyOn = true;
   let lastWc = evaluateWatercolorPalette(0, 0);
+  let lastPreset = evaluateOutdoorPreset(0, 0, 12);
   function updateFog(night, stealthBlend = 0) {
     const half = game.map?.half ?? 44;
     const base = nightFogRange(half >= 200, half >= 90, night, lightOn);
@@ -367,22 +428,31 @@ export function installRenderProfile(THREE, game) {
         if (painterlyOn) {
           const wc = evaluateWatercolorPalette(clock.night ?? 0, clock.sunset ?? 0);
           lastWc = wc;
+          // Golden Reference（TIME_PRESETS）の屋外ライティング。夜は nightMix で
+          // 既存の星座・暗闇ステルス調へ自動的に落ちる。
+          const pr = evaluateOutdoorPreset(
+            clock.night ?? 0, clock.sunset ?? 0, clock.hour ?? 12,
+          );
+          lastPreset = pr;
           if (scene.fog) scene.fog.color.setHex(wc.fogColor);
           if (game.sun) {
-            game.sun.color.setHex(wc.sunColor);
-            game.sun.intensity = wc.sunIntensity * (1 - 0.78 * shW);
+            game.sun.color.setHex(pr.sunColor);
+            game.sun.intensity = pr.sunIntensity * (1 - 0.78 * shW);
           }
           if (game.hemi) {
-            game.hemi.color.setHex(wc.hemiSky);
-            game.hemi.groundColor.setHex(wc.hemiGround);
-            game.hemi.intensity = wc.hemiIntensity * (1 - 0.72 * shW);
+            game.hemi.color.setHex(pr.hemiSky);
+            game.hemi.groundColor.setHex(pr.hemiGround);
+            game.hemi.intensity = pr.hemiIntensity * (1 - 0.72 * shW);
           }
           scene.environmentIntensity = wc.envIntensity * (1 - 0.55 * shW);
-          if (renderer && Number.isFinite(wc.exposure)) {
-            renderer.toneMappingExposure = wc.exposure + (Number(sh?.exposureBoost) || 0) * shW;
+          if (renderer && Number.isFinite(pr.exposure)) {
+            renderer.toneMappingExposure = pr.exposure + (Number(sh?.exposureBoost) || 0) * shW;
           }
+          syncHeightFogUniforms(pr, clock);
         } else {
           lastWc = null;
+          lastPreset = evaluateOutdoorPreset(0, 0, 12);
+          syncHeightFogUniforms(lastPreset, clock);
           if (renderer) renderer.toneMappingExposure = 1.14 + (Number(sh?.exposureBoost) || 0) * shW;
           setAtmosphericFog(clock);
         }

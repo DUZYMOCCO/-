@@ -109,6 +109,117 @@ export function evaluateWatercolorPalette(night = 0, sunset = 0) {
 export function evaluateOilPalette(night = 0, sunset = 0) {
   return evaluateWatercolorPalette(night, sunset);
 }
+// ---------------------------------------------------------------------------
+// Golden Reference（watercolor_meadow_sim.html）の TIME_PRESETS。
+// 屋外の地面・ライティング・方向性空気遠近フォグの基準値（リニア前の sRGB hex）。
+// 既存の昼夜サイクル基準パレット（WATERCOLOR_PALETTE）を壊さず、その上に重ねる。
+// ---------------------------------------------------------------------------
+export const TIME_PRESETS = Object.freeze({
+  // 08:22 基準の朝。柔らかな朝光と青紫の影。
+  morning: Object.freeze({
+    sunColor: 0xfff1cc,
+    sunIntensity: 2.45,
+    hemiSky: 0xa9d4f7,
+    hemiGround: 0x5869a6,
+    hemiIntensity: 1.38,
+    shadowTint: 0x4c62a6,
+    fogWarm: 0xfbf0d6,
+    fogCool: 0xb7cce8,
+    rimStrength: 0.78,
+    exposure: 1.08,
+  }),
+  // 昼下がり。最も明るく澄んだ空と日差し。
+  afternoon: Object.freeze({
+    sunColor: 0xfff9e6,
+    sunIntensity: 2.65,
+    hemiSky: 0x8bc8ff,
+    hemiGround: 0x5d7ab3,
+    hemiIntensity: 1.48,
+    shadowTint: 0x486cb2,
+    fogWarm: 0xeef7fa,
+    fogCool: 0xadcbf0,
+    rimStrength: 0.55,
+    exposure: 1.06,
+  }),
+  // 屋外・視認性優先の抑えめ夕焼け。強い茜にはせず、リムだけ立てる。
+  evening: Object.freeze({
+    sunColor: 0xffbe73,
+    sunIntensity: 2.35,
+    hemiSky: 0x9a8bc4,
+    hemiGround: 0x3d417a,
+    hemiIntensity: 1.25,
+    shadowTint: 0x363a7d,
+    fogWarm: 0xf2c191,
+    fogCool: 0x8e88be,
+    rimStrength: 1.22,
+    exposure: 1.02,
+  }),
+});
+
+// 夜霧（暗闇ステルスを壊さない暗藍色）。
+export const TIME_PRESET_NIGHT_FOG = 0x121d32;
+
+const PRESET_COLOR_KEYS = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'fogWarm', 'fogCool'];
+const PRESET_SCALAR_KEYS = ['sunIntensity', 'hemiIntensity', 'rimStrength', 'exposure'];
+
+const smooth01 = (t) => t * t * (3 - 2 * t);
+const ramp01 = (a, b, x) => smooth01(clamp01((x - a) / (b - a)));
+
+/**
+ * 時刻（hour / night / sunset）から屋外ライティングと方向性フォグの色を評価する純関数。
+ * - 08:22 前後は morning、11〜13 時にかけて afternoon へ連続ブレンド。
+ * - sunset で evening（視認性優先の抑えめ夕焼け）へ寄せる。
+ * - night が 0.35 を超えたら完全に既存の夜深色へ落とす（暗闇ステルス維持）。
+ *
+ * 返り値の fogWarm / fogCool は「昼〜夕方」の霞色（夜は nightMix で夜霧へ落とす）。
+ * nightFog / nightMix はシェーダー側の夜霧ミックスにそのまま使う。
+ */
+export function evaluateOutdoorPreset(night = 0, sunset = 0, hour = 12) {
+  const n = clamp01(night);
+  const s = clamp01(sunset);
+  const h = Number.isFinite(Number(hour)) && hour !== '' && hour !== null ? Number(hour) : 12;
+  const { morning, afternoon, evening } = TIME_PRESETS;
+  // 朝 → 昼下がりの連続ブレンド（9.6 時までは morning、13.2 時以降は afternoon）
+  const morningW = 1 - ramp01(9.6, 13.2, h);
+  const day = {};
+  for (const key of PRESET_COLOR_KEYS) {
+    day[key] = mixHex(morning[key], afternoon[key], 1 - morningW);
+  }
+  for (const key of PRESET_SCALAR_KEYS) {
+    day[key] = lerp(morning[key], afternoon[key], 1 - morningW);
+  }
+  // 夕方（視認性優先の抑えめ夕焼け）へ
+  const out = {};
+  for (const key of PRESET_COLOR_KEYS) out[key] = mixHex(day[key], evening[key], s);
+  for (const key of PRESET_SCALAR_KEYS) out[key] = lerp(day[key], evening[key], s);
+
+  // 夜は既存の水深色へ完全に落とす（0.35 で saturation）。
+  const nightMix = ramp01(0.08, 0.35, n);
+  const dark = WATERCOLOR_PALETTE.night;
+  const nightColors = {
+    sunColor: dark.sunColor,
+    hemiSky: dark.hemiSky,
+    hemiGround: dark.hemiGround,
+    shadowTint: dark.shadowTint,
+    fogWarm: TIME_PRESET_NIGHT_FOG,
+    fogCool: TIME_PRESET_NIGHT_FOG,
+  };
+  for (const key of PRESET_COLOR_KEYS) out[key] = mixHex(out[key], nightColors[key], nightMix);
+  const nightScalars = {
+    sunIntensity: dark.sunIntensity,
+    hemiIntensity: dark.hemiIntensity,
+    rimStrength: 0.30,
+    exposure: dark.exposure,
+  };
+  for (const key of PRESET_SCALAR_KEYS) {
+    out[key] = lerp(out[key], nightScalars[key], nightMix);
+    out[key] = Math.round(out[key] * 1000) / 1000;
+  }
+  out.nightMix = Math.round(nightMix * 1000) / 1000;
+  out.nightFog = TIME_PRESET_NIGHT_FOG;
+  return out;
+}
+
 
 // ---------------------------------------------------------------------------
 // 水彩紙のごく微細な粒子オーバーレイ（DOM/CSS のみ。WebGL ポストプロセスは使わない）

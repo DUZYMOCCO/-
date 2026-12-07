@@ -11,6 +11,8 @@ import {
   applyOilToneGrading,
   createOilCanvasOverlay,
   evaluateOilPalette,
+  evaluateOutdoorPreset,
+  TIME_PRESETS,
   evaluateWatercolorPalette,
   oilColorToRgb,
   oilWeavePixels,
@@ -95,7 +97,65 @@ test('watercolor palette: clear blue-violet shadow, warm golden light, bright sk
   assert.deepEqual(evaluateOilPalette(0.3, 0.4), evaluateWatercolorPalette(0.3, 0.4));
 });
 
+test('TIME_PRESETS (Golden Reference) matches the reference numbers exactly', () => {
+  const { morning, afternoon, evening } = TIME_PRESETS;
+  assert.deepEqual({ ...morning }, {
+    sunColor: 0xfff1cc, sunIntensity: 2.45, hemiSky: 0xa9d4f7, hemiGround: 0x5869a6,
+    hemiIntensity: 1.38, shadowTint: 0x4c62a6, fogWarm: 0xfbf0d6, fogCool: 0xb7cce8,
+    rimStrength: 0.78, exposure: 1.08,
+  });
+  assert.deepEqual({ ...afternoon }, {
+    sunColor: 0xfff9e6, sunIntensity: 2.65, hemiSky: 0x8bc8ff, hemiGround: 0x5d7ab3,
+    hemiIntensity: 1.48, shadowTint: 0x486cb2, fogWarm: 0xeef7fa, fogCool: 0xadcbf0,
+    rimStrength: 0.55, exposure: 1.06,
+  });
+  assert.deepEqual({ ...evening }, {
+    sunColor: 0xffbe73, sunIntensity: 2.35, hemiSky: 0x9a8bc4, hemiGround: 0x3d417a,
+    hemiIntensity: 1.25, shadowTint: 0x363a7d, fogWarm: 0xf2c191, fogCool: 0x8e88be,
+    rimStrength: 1.22, exposure: 1.02,
+  });
+
+  // 08:22 は morning そのもの。正午前後は afternoon へ寄る。夕方は evening へ。
+  const at0822 = evaluateOutdoorPreset(0, 0, 8 + 22 / 60);
+  assert.equal(at0822.sunColor, 0xfff1cc);
+  assert.equal(at0822.fogWarm, 0xfbf0d6);
+  assert.equal(at0822.fogCool, 0xb7cce8);
+  assert.equal(at0822.rimStrength, 0.78);
+  assert.equal(at0822.nightMix, 0);
+  const atNoon = evaluateOutdoorPreset(0, 0, 13.5);
+  assert.equal(atNoon.sunColor, 0xfff9e6);
+  assert.equal(atNoon.fogCool, 0xadcbf0);
+  const atDusk = evaluateOutdoorPreset(0, 1, 18);
+  assert.equal(atDusk.sunColor, 0xffbe73);
+  assert.equal(atDusk.fogWarm, 0xf2c191);
+  assert.equal(atDusk.rimStrength, 1.22);
+
+  // 霞色は昼が最も明るく、夜霧は暗い（暗闇ステルスを壊さない）。
+  assert.ok(luma(at0822.fogCool) > luma(TIME_PRESETS.evening.fogCool));
+  const deepNight = evaluateOutdoorPreset(1, 0, 0);
+  assert.equal(deepNight.nightMix, 1, 'night fully takes over');
+  assert.equal(deepNight.fogWarm, deepNight.fogCool, 'night haze is a single dark blue');
+  assert.ok(luma(deepNight.fogWarm) < 40, `night haze stays dark (${luma(deepNight.fogWarm)})`);
+
+  // night > 0.35 では完全に既存の夜深色（星空・暗闇ステルス雰囲気を維持）。
+  const lateNight = evaluateOutdoorPreset(0.4, 0.2, 22);
+  assert.equal(lateNight.nightMix, 1);
+  assert.equal(lateNight.hemiSky, WATERCOLOR_PALETTE.night.hemiSky);
+
+  // 不正入力でも常に有効な 24bit hex / 有限値へ落ちる。
+  for (const [n, s, h] of [[NaN, NaN, NaN], [undefined, null, null], [-5, 9, 99], ['x', {}, 'y']]) {
+    const p2 = evaluateOutdoorPreset(n, s, h);
+    for (const key of ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'fogWarm', 'fogCool']) {
+      assert.ok(isHex24(p2[key]), `junk preset ${key}=${p2[key]}`);
+    }
+    for (const key of ['sunIntensity', 'hemiIntensity', 'rimStrength', 'exposure', 'nightMix']) {
+      assert.ok(Number.isFinite(p2[key]) && p2[key] >= 0, `junk preset ${key}`);
+    }
+  }
+});
+
 test('palette interpolates smoothly between phases and clamps junk input', () => {
+
   for (let i = 1; i < 32; i++) {
     const t = i / 32;
     const mid = evaluateWatercolorPalette(t, 0);
