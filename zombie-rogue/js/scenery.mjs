@@ -20,7 +20,7 @@ import {createStealthGrassVisuals} from './stealth_grass.mjs?v=113';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
 import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=114';
 import {createWorldV2Uniforms,updateWorldV2Uniforms} from './world_v2/palette.mjs?v=114';
-import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=114';
+import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=115';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }

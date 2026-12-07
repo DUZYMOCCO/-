@@ -41,8 +41,9 @@ function valueNoise2D(x, z) {
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
 }
 
-// ── エッジカラーブリード（ミップマップ時の白フチ・黒ハローを完全消滅） ──
-export function applyColorBleed(canvas, passes = 12) {
+// ── 高速フロンティア方式エッジカラーブリード（起動時ヒッチゼロ・数msで完了） ──
+// 全ピクセルを12回走査する代わりに、境界ピクセルだけを Int32Array キューで 5 パス拡張する。
+export function applyColorBleed(canvas, passes = 5) {
   const ctx = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
   if (!ctx || typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') return;
   const w = canvas.width | 0, h = canvas.height | 0;
@@ -51,46 +52,63 @@ export function applyColorBleed(canvas, passes = 12) {
   try { img = ctx.getImageData(0, 0, w, h); } catch { return; }
   const data = img.data;
   const n = w * h;
-  const alphaCopy = new Uint8ClampedArray(n);
   const valid = new Uint8Array(n);
-  const tempR = new Uint8ClampedArray(n);
-  const tempG = new Uint8ClampedArray(n);
-  const tempB = new Uint8ClampedArray(n);
+  const queued = new Uint8Array(n);
+  let frontier = new Int32Array(n);
+  let nextFrontier = new Int32Array(n);
+  let fLen = 0;
+
   for (let i = 0; i < n; i++) {
-    tempR[i] = data[i * 4];
-    tempG[i] = data[i * 4 + 1];
-    tempB[i] = data[i * 4 + 2];
-    alphaCopy[i] = data[i * 4 + 3];
-    if (alphaCopy[i] > 16) valid[i] = 1;
+    if (data[i * 4 + 3] > 16) valid[i] = 1;
   }
-  const nextValid = new Uint8Array(valid);
   const offsets = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
-  for (let pass = 0; pass < passes; pass++) {
-    for (let y = 1; y < h - 1; y++) {
-      const row = y * w;
-      for (let x = 1; x < w - 1; x++) {
-        const idx = row + x;
-        if (valid[idx]) continue;
-        let sr = 0, sg = 0, sb = 0, cnt = 0;
-        for (let k = 0; k < 8; k++) {
-          const nb = idx + offsets[k];
-          if (valid[nb]) { sr += tempR[nb]; sg += tempG[nb]; sb += tempB[nb]; cnt++; }
+  // 初期フロンティア：不透明ピクセルに隣接する透明ピクセルだけを収集
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const idx = row + x;
+      if (valid[idx]) continue;
+      if (valid[idx - 1] || valid[idx + 1] || valid[idx - w] || valid[idx + w]) {
+        frontier[fLen++] = idx;
+        queued[idx] = 1;
+      }
+    }
+  }
+
+  for (let pass = 0; pass < passes && fLen > 0; pass++) {
+    let nLen = 0;
+    for (let i = 0; i < fLen; i++) {
+      const idx = frontier[i];
+      let sr = 0, sg = 0, sb = 0, cnt = 0;
+      for (let k = 0; k < 8; k++) {
+        const nb = idx + offsets[k];
+        if (valid[nb]) {
+          const o = nb * 4;
+          sr += data[o]; sg += data[o + 1]; sb += data[o + 2];
+          cnt++;
         }
-        if (cnt > 0) {
-          tempR[idx] = (sr / cnt) | 0;
-          tempG[idx] = (sg / cnt) | 0;
-          tempB[idx] = (sb / cnt) | 0;
-          nextValid[idx] = 1;
+      }
+      if (cnt > 0) {
+        const o = idx * 4;
+        data[o] = (sr / cnt) | 0;
+        data[o + 1] = (sg / cnt) | 0;
+        data[o + 2] = (sb / cnt) | 0;
+        // 次パス用に隣接の未処理透明ピクセルを積む
+        const x = idx % w, y = (idx / w) | 0;
+        if (x > 1 && x < w - 2 && y > 1 && y < h - 2) {
+          for (let k = 0; k < 4; k++) {
+            const nb = idx + offsets[k];
+            if (!valid[nb] && !queued[nb]) {
+              queued[nb] = 1;
+              nextFrontier[nLen++] = nb;
+            }
+          }
         }
       }
     }
-    valid.set(nextValid);
-  }
-  for (let i = 0; i < n; i++) {
-    data[i * 4] = tempR[i];
-    data[i * 4 + 1] = tempG[i];
-    data[i * 4 + 2] = tempB[i];
-    data[i * 4 + 3] = alphaCopy[i];
+    for (let i = 0; i < fLen; i++) valid[frontier[i]] = 1;
+    const tmp = frontier; frontier = nextFrontier; nextFrontier = tmp;
+    fLen = nLen;
   }
   ctx.putImageData(img, 0, 0);
 }
@@ -104,7 +122,7 @@ function makeCanvas(T, painter) {
   const ctx = c.getContext && c.getContext('2d');
   if (!ctx) return null;
   painter(ctx);
-  applyColorBleed(c, 12);
+  applyColorBleed(c, 5);
   const tex = new T.CanvasTexture(c);
   if (typeof T.SRGBColorSpace !== 'undefined') tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -498,10 +516,17 @@ export function createWorldV2Meadow(T, parent, uniforms, opts = {}) {
     const mesh = new T.InstancedMesh(L.geo, L.mat, L.maxCount);
     mesh.name = `world_v2_${L.name}`;
     mesh.frustumCulled = false;
+    if (T.DynamicDrawUsage !== undefined && mesh.instanceMatrix?.setUsage) {
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    }
     L.colorVars = new Float32Array(L.maxCount * 3);
     L.phases = new Float32Array(L.maxCount);
     L.colorAttr = new T.InstancedBufferAttribute(L.colorVars, 3);
     L.phaseAttr = new T.InstancedBufferAttribute(L.phases, 1);
+    if (T.DynamicDrawUsage !== undefined) {
+      L.colorAttr.setUsage?.(T.DynamicDrawUsage);
+      L.phaseAttr.setUsage?.(T.DynamicDrawUsage);
+    }
     L.geo.setAttribute('aColorVar', L.colorAttr);
     L.geo.setAttribute('aPhase', L.phaseAttr);
     mesh.count = 0;
@@ -510,111 +535,131 @@ export function createWorldV2Meadow(T, parent, uniforms, opts = {}) {
     meshes.push(mesh);
   }
 
-  function isExcluded(x, z) {
-    if (Math.abs(x) > half - 2 || Math.abs(z) > half - 2) return true;
-    if (safehouseBounds) {
-      const b = safehouseBounds;
-      if (x >= b.x0 - 0.8 && x <= b.x1 + 0.8 && z >= b.z0 - 0.8 && z <= b.z1 + 0.8) return true;
+  // パッドは各リビルド時に近傍だけ抽出して O(1) に近づける
+  const allPads = Array.isArray(terrain?.pads) ? terrain.pads : [];
+  let nearPads = [];
+  function collectNearPads(cx, cz) {
+    nearPads = [];
+    const lim = radius + 24;
+    for (let i = 0; i < allPads.length; i++) {
+      const p = allPads[i];
+      if (!p) continue;
+      if (Math.abs(p.x - cx) <= lim && Math.abs(p.z - cz) <= lim) nearPads.push(p);
     }
-    if (waterwayTest && waterwayTest(x, z, 0.85)) return true;
+  }
+
+  const hasRoadDist = terrain && typeof terrain.roadDistance === 'function';
+  const hasHeightAt = terrain && typeof terrain.heightAt === 'function';
+  const bSh = safehouseBounds;
+
+  function sampleHeightOrExclude(x, z) {
+    if (Math.abs(x) > half - 2 || Math.abs(z) > half - 2) return NaN;
+    if (bSh && x >= bSh.x0 - 0.8 && x <= bSh.x1 + 0.8 && z >= bSh.z0 - 0.8 && z <= bSh.z1 + 0.8) return NaN;
+    if (waterwayTest && waterwayTest(x, z, 0.85)) return NaN;
     if (pond) {
       const dx = (x - pond.x) / (pond.rx + 0.8), dz = (z - pond.z) / (pond.rz + 0.8);
-      if (dx * dx + dz * dz < 1) return true;
+      if (dx * dx + dz * dz < 1) return NaN;
     }
     for (let i = 0; i < lakes.length; i++) {
       const l = lakes[i];
       const dx = (x - l.x) / (l.rx + 1.0), dz = (z - l.z) / (l.rz + 1.0);
-      if (dx * dx + dz * dz < 1) return true;
+      if (dx * dx + dz * dz < 1) return NaN;
     }
-    if (terrain) {
-      if (typeof terrain.roadDistance === 'function' && terrain.roadDistance(x, z) < 4.4) return true;
-      if (Array.isArray(terrain.pads)) {
-        for (let i = 0; i < terrain.pads.length; i++) {
-          const p = terrain.pads[i];
-          if (!p) continue;
-          if (p.shape === 'rect') {
-            const hw = (p.hw ?? (p.w || 0) * 0.5) + 0.6;
-            const hd = (p.hd ?? (p.d || 0) * 0.5) + 0.6;
-            if (Math.abs(x - p.x) < hw && Math.abs(z - p.z) < hd) return true;
-          } else {
-            const r = (p.r ?? (p.w || 0) * 0.5) + 0.6;
-            const dx = x - p.x, dz = z - p.z;
-            if (dx * dx + dz * dz < r * r) return true;
-          }
-        }
-      }
-      const y = typeof terrain.heightAt === 'function' ? terrain.heightAt(x, z) : 0;
-      if (y < WATER_Y + 0.12) return true;
-      if (typeof terrain.normalAt === 'function') {
-        const n = terrain.normalAt(x, z);
-        if (n && n.slope > 0.68) return true;
+    if (hasRoadDist && terrain.roadDistance(x, z) < 4.4) return NaN;
+    for (let i = 0; i < nearPads.length; i++) {
+      const p = nearPads[i];
+      if (p.shape === 'rect') {
+        const hw = (p.hw ?? (p.w || 0) * 0.5) + 0.6;
+        const hd = (p.hd ?? (p.d || 0) * 0.5) + 0.6;
+        if (Math.abs(x - p.x) < hw && Math.abs(z - p.z) < hd) return NaN;
+      } else {
+        const r = (p.r ?? (p.w || 0) * 0.5) + 0.6;
+        const dx = x - p.x, dz = z - p.z;
+        if (dx * dx + dz * dz < r * r) return NaN;
       }
     }
-    return false;
+    const y = hasHeightAt ? terrain.heightAt(x, z) : 0;
+    if (y < WATER_Y + 0.12) return NaN;
+    return y;
   }
 
-  const dummy = new T.Object3D();
   let lastX = 1e9, lastZ = 1e9;
+  let pendingLayer = -1;
+  let targetX = 0, targetZ = 0;
   let alive = true;
 
-  function rebuild(cx, cz) {
-    lastX = cx;
-    lastZ = cz;
+  // 1レイヤー分だけを高速再構築（4x4行列を直接書き込み・Object3D計算ゼロ）
+  function rebuildLayer(L, cx, cz) {
+    L.mat.uniforms.uRingCenter.value.set(cx, 0, cz);
+    const cell = L.cell;
     const r2 = radius * radius;
-    for (const L of layers) {
-      L.mat.uniforms.uRingCenter.value.set(cx, 0, cz);
-      const cell = L.cell;
-      const gx0 = Math.floor((cx - radius) / cell);
-      const gx1 = Math.ceil((cx + radius) / cell);
-      const gz0 = Math.floor((cz - radius) / cell);
-      const gz1 = Math.ceil((cz + radius) / cell);
-      let count = 0;
-      for (let gz = gz0; gz <= gz1 && count < L.maxCount; gz++) {
-        for (let gx = gx0; gx <= gx1 && count < L.maxCount; gx++) {
-          const r1 = hashCell(gx, gz, L.salt);
-          const r2v = hashCell(gx, gz, L.salt + 1);
-          const x = (gx + 0.12 + r1 * 0.76) * cell;
-          const z = (gz + 0.12 + r2v * 0.76) * cell;
-          const dx = x - cx, dz = z - cz;
-          if (dx * dx + dz * dz > r2) continue;
-          if (!L.accept(x, z, r1)) continue;
-          if (isExcluded(x, z)) continue;
-          const y = terrain && typeof terrain.heightAt === 'function' ? terrain.heightAt(x, z) : 0;
-          const [sxz, sy] = L.scale(hashCell(gx, gz, L.salt + 2), hashCell(gx, gz, L.salt + 3));
-          const yaw = hashCell(gx, gz, L.salt + 4) * TAU;
-          const tiltX = (hashCell(gx, gz, L.salt + 5) - 0.5) * 0.14;
-          const tiltZ = (hashCell(gx, gz, L.salt + 6) - 0.5) * 0.14;
-          dummy.position.set(x, y, z);
-          dummy.rotation.set(tiltX, yaw, tiltZ);
-          dummy.scale.set(sxz, sy, sxz);
-          dummy.updateMatrix();
-          L.mesh.setMatrixAt(count, dummy.matrix);
-          const t = L.tint(r1, r2v);
-          L.colorVars[count * 3] = t[0];
-          L.colorVars[count * 3 + 1] = t[1];
-          L.colorVars[count * 3 + 2] = t[2];
-          L.phases[count] = yaw;
-          count++;
-        }
+    const gx0 = Math.floor((cx - radius) / cell);
+    const gx1 = Math.ceil((cx + radius) / cell);
+    const gz0 = Math.floor((cz - radius) / cell);
+    const gz1 = Math.ceil((cz + radius) / cell);
+    const matArr = L.mesh.instanceMatrix.array;
+    const colArr = L.colorVars;
+    const phArr = L.phases;
+    let count = 0;
+    for (let gz = gz0; gz <= gz1 && count < L.maxCount; gz++) {
+      for (let gx = gx0; gx <= gx1 && count < L.maxCount; gx++) {
+        const r1 = hashCell(gx, gz, L.salt);
+        const r2v = hashCell(gx, gz, L.salt + 1);
+        const x = (gx + 0.12 + r1 * 0.76) * cell;
+        const z = (gz + 0.12 + r2v * 0.76) * cell;
+        const dx = x - cx, dz = z - cz;
+        if (dx * dx + dz * dz > r2) continue;
+        if (!L.accept(x, z, r1)) continue;
+        const y = sampleHeightOrExclude(x, z);
+        if (y !== y) continue; // NaN = excluded
+        const [sxz, sy] = L.scale(hashCell(gx, gz, L.salt + 2), hashCell(gx, gz, L.salt + 3));
+        const yaw = hashCell(gx, gz, L.salt + 4) * TAU;
+        const cy = Math.cos(yaw), siny = Math.sin(yaw);
+        const o = count * 16;
+        matArr[o] = cy * sxz;     matArr[o + 1] = 0;   matArr[o + 2] = -siny * sxz; matArr[o + 3] = 0;
+        matArr[o + 4] = 0;        matArr[o + 5] = sy;  matArr[o + 6] = 0;           matArr[o + 7] = 0;
+        matArr[o + 8] = siny * sxz; matArr[o + 9] = 0; matArr[o + 10] = cy * sxz;   matArr[o + 11] = 0;
+        matArr[o + 12] = x;       matArr[o + 13] = y;  matArr[o + 14] = z;          matArr[o + 15] = 1;
+        const t = L.tint(r1, r2v);
+        const c3 = count * 3;
+        colArr[c3] = t[0]; colArr[c3 + 1] = t[1]; colArr[c3 + 2] = t[2];
+        phArr[count] = yaw;
+        count++;
       }
-      L.mesh.count = count;
-      L.mesh.instanceMatrix.needsUpdate = true;
-      L.colorAttr.needsUpdate = true;
-      L.phaseAttr.needsUpdate = true;
     }
+    L.mesh.count = count;
+    L.mesh.instanceMatrix.needsUpdate = true;
+    L.colorAttr.needsUpdate = true;
+    L.phaseAttr.needsUpdate = true;
   }
 
-  rebuild(0, 0);
+  // 初回のみ全層を原点で構築
+  collectNearPads(0, 0);
+  lastX = 0; lastZ = 0;
+  for (let i = 0; i < layers.length; i++) rebuildLayer(layers[i], 0, 0);
 
   return {
     root,
     meshes,
     update(playerPos) {
       if (!alive || !playerPos) return;
+      // 3層を1フレーム1層ずつ分散再構築（移動中のカクつきを完全解消）
+      if (pendingLayer >= 0) {
+        rebuildLayer(layers[pendingLayer], targetX, targetZ);
+        pendingLayer++;
+        if (pendingLayer >= layers.length) pendingLayer = -1;
+        return;
+      }
       const px = Number.isFinite(playerPos.x) ? playerPos.x : lastX;
       const pz = Number.isFinite(playerPos.z) ? playerPos.z : lastZ;
       const dx = px - lastX, dz = pz - lastZ;
-      if (dx * dx + dz * dz >= 2.5 * 2.5) rebuild(px, pz);
+      if (dx * dx + dz * dz >= 5.5 * 5.5) {
+        lastX = px; lastZ = pz;
+        targetX = px; targetZ = pz;
+        collectNearPads(px, pz);
+        rebuildLayer(layers[0], targetX, targetZ);
+        pendingLayer = 1;
+      }
     },
     dispose() {
       if (!alive) return;
