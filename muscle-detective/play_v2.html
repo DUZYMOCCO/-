@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>筋肉探偵 — パンプアップ・シティ自由探索 (v2)</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #141828; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; touch-action: none; }
+    #canvas-host { position: fixed; inset: 0; }
+    #top-hud {
+      position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 10px; right: 10px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 10px;
+      padding: 8px 12px; font-size: 12px; pointer-events: auto;
+    }
+    .time-row { display: flex; gap: 4px; margin-top: 4px; justify-content: flex-end; }
+    .time-row button {
+      background: #334155; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 5px; padding: 3px 7px; font-size: 11px; cursor: pointer;
+    }
+    .time-row button.active { background: #d97706; border-color: #fde68a; }
+    #hint-bar {
+      position: fixed; left: 12px; right: 12px; bottom: 132px; z-index: 10;
+      max-width: 560px; margin: 0 auto; pointer-events: none; text-align: center;
+      background: rgba(15, 23, 42, 0.68); border-radius: 8px;
+      padding: 5px 10px; font-size: 11px; color: #e2e8f0;
+    }
+    #controls {
+      position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 15;
+      display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
+    }
+    .pad {
+      display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 38px); gap: 4px; pointer-events: auto;
+    }
+    .pad button, .act-btns button {
+      background: rgba(30, 41, 59, 0.85); color: #f8fafc; border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 8px; font-weight: bold; font-size: 12px; cursor: pointer;
+    }
+    .act-btns { display: grid; grid-template-columns: repeat(2, 74px); gap: 6px; pointer-events: auto; }
+    .act-btns button { height: 46px; padding: 0 6px; }
+    .btn-jump { background: rgba(16, 185, 129, 0.88) !important; }
+    .btn-sprint { background: rgba(245, 158, 11, 0.88) !important; }
+    .btn-throw { background: rgba(220, 38, 38, 0.88) !important; }
+    .btn-sub { background: rgba(37, 99, 235, 0.88) !important; }
+    .btn-strike { background: rgba(147, 51, 234, 0.9) !important; grid-column: span 2; }
+  </style>
+</head>
+<body>
+  <div id="canvas-host"></div>
+
+  <div id="top-hud">
+    <div class="panel">
+      <div><strong style="color:#fbbf24;">パンプアップ・シティ 自由探索</strong></div>
+      <div id="area-label" style="margin-top:2px;">エリア: 店先ファイトサークル</div>
+      <div id="coord-label" style="margin-top:2px; font-size:11px; color:#94a3b8; font-family:ui-monospace,monospace;">x:0.0 y:0.16 z:0.0</div>
+    </div>
+    <div class="panel" style="text-align:right;">
+      <div id="perf-hud" style="font-size:11px; color:#cbd5e1; font-family:ui-monospace,monospace;">loading...</div>
+      <div class="time-row" id="time-buttons">
+        <button data-time="morning">朝</button>
+        <button data-time="afternoon">昼</button>
+        <button data-time="evening" class="active">夕陽</button>
+        <button data-time="night">月夜</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint-bar" id="hint-bar">
+    WASD/矢印: 移動 | Shift: ダッシュ | Space: ジャンプ | J: 打撃コンボ | ドラッグ or Q/E: カメラ回転 | K/L: 近くの相手にプロレス技
+  </div>
+
+  <div id="controls">
+    <div class="pad">
+      <div></div><button data-dir="up">▲</button><div></div>
+      <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+      <div></div><div></div><div></div>
+    </div>
+    <div class="act-btns">
+      <button class="btn-jump" id="btn-jump">ジャンプ</button>
+      <button class="btn-sprint" id="btn-sprint">走る</button>
+      <button class="btn-throw" id="btn-throw">投げ (K)</button>
+      <button class="btn-sub" id="btn-sub">関節 (L)</button>
+      <button class="btn-strike" id="btn-strike">打撃 (J)</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from '../zombie-tps/vendor/three.module.min.js';
+    import { GLTFLoader } from './vendor/GLTFLoader.js';
+    import { createWorldV2Uniforms, updateWorldV2Uniforms, applyWorldV2Painterly } from './js/world_v2/palette.mjs?v=1';
+    import { createWorldV2HorizonParallax } from './js/world_v2/horizon_parallax.mjs?v=1';
+    import { configureRendererForIPhone, createOutdoorLights, createSimpleSkyDome, IPHONE_GUARDRAILS } from './js/world_v2/render_profile.mjs?v=1';
+    import { createDetectiveOffice, isInsideOffice } from './js/scene/office_sunset.mjs?v=1';
+    import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
+    import { stepFreeRoamCharacter, sampleWalkableHeight } from './js/scene/town_nav.mjs?v=1';
+    import { createGrappleState, beginGrapple, stepGrapple } from './js/combat/wrestle_moves.mjs?v=1';
+    import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
+    import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=1';
+    import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=1';
+    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=1';
+    import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
+    import {
+      createStrikeComboState, triggerStrikeCombo, stepStrikeCombo,
+      createActionFeelState, triggerHitStop, getEffectiveDt,
+      triggerCameraImpulse, updateCameraShake, computeDynamicFov, computeTurnWeightShift,
+    } from './js/combat/action_feel.mjs?v=1';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    configureRendererForIPhone(THREE, renderer);
+    document.getElementById('canvas-host').appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, IPHONE_GUARDRAILS.CAMERA_FAR);
+
+    const uniforms = createWorldV2Uniforms(THREE, 'evening');
+    const lights = createOutdoorLights(THREE, scene, 'evening');
+    const sky = createSimpleSkyDome(THREE, scene, 'evening');
+    const horizon = createWorldV2HorizonParallax(THREE, scene);
+    createPumpUpCityDistrict(THREE, scene, uniforms);
+    const office = createDetectiveOffice(THREE, scene);
+    const sfx = createWrestleSfx();
+
+    const CLOCK_PRESETS = {
+      morning: { preset: 'morning', hour: 8.4, sunset: 0.0, night: 0.0 },
+      afternoon: { preset: 'afternoon', hour: 13.0, sunset: 0.0, night: 0.0 },
+      evening: { preset: 'evening', hour: 17.2, sunset: 0.85, night: 0.0 },
+      night: { preset: 'evening', hour: 22.5, sunset: 0.0, night: 0.95 },
+    };
+    let currentClock = CLOCK_PRESETS.evening;
+
+    document.getElementById('time-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-time]');
+      if (!btn) return;
+      document.querySelectorAll('#time-buttons button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentClock = CLOCK_PRESETS[btn.dataset.time] || CLOCK_PRESETS.evening;
+      lights.applyPreset(currentClock.preset);
+      sky.applyPreset(currentClock.preset);
+      if (btn.dataset.time === 'night') {
+        lights.sun.intensity = 0.45;
+        lights.hemi.intensity = 0.35;
+      }
+    });
+
+    // プレイヤー状態（ファイトサークル手前からスタート、すぐ事務所にも階段にも行ける）
+    const player = { x: 2.2, y: 0.16, z: -4.2, vy: 0, yaw: Math.PI, onGround: true, speed: 0, turnLean: 0 };
+    let camYaw = 0;       // 0 = 北（事務所側）を向く
+    let camPitch = 0.36;  // 俯瞰気味
+    const grapple = createGrappleState();
+
+    // 街の自由スパーリング相手（ファイトサークル1体＋東公園の芝1体）
+    const npcs = [
+      { id: 'npc_street', name: '路上のチンピラ', x: 1.4, y: 0.16, z: -2.4, yaw: 0, down: false, supine: true, root: null, mixer: null, clips: null, act: null },
+      { id: 'npc_park', name: '公園のレスラー', x: 18.5, y: 0.10, z: -5.5, yaw: -Math.PI * 0.5, down: false, supine: true, root: null, mixer: null, clips: null, act: null },
+    ];
+    let activeNpc = null;
+
+    let tankRoot = null;
+    let tankMixer = null;
+    let tankClips = new Map();
+    let tankMoveAct = null;
+    let locoBlender = null;
+    let tankFootIK = null;
+    let actorsReady = false;
+
+    // 打撃 1-2 コンボ（Jab → Cross）＋ ヒットストップ・カメラ躍動感の状態
+    const combo = createStrikeComboState();
+    const feel = createActionFeelState();
+    const BASE_FOV = 54;
+    let prevYawForShift = player.yaw;
+    let prevOnGround = player.onGround;
+
+    function styleBody(root, accentHex, skinHex, tag) {
+      let i = 0;
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        const mat = new THREE.MeshStandardMaterial({
+          color: i === 0 ? skinHex : accentHex,
+          roughness: i === 0 ? 0.72 : 0.60,
+          metalness: 0.04,
+        });
+        applyWorldV2Painterly(mat, uniforms, { tag: `${tag}-${i}`, rimScale: 1.05 });
+        o.material = mat;
+        i++;
+      });
+    }
+
+    async function loadActors() {
+      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=12');
+      const buf = await resp.arrayBuffer();
+      const loader = new GLTFLoader();
+      const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
+      const [gTank, gNpc0, gNpc1] = await Promise.all([parse(), parse(), parse()]);
+
+      tankRoot = gTank.scene;
+      styleBody(tankRoot, 0x2563eb, 0xe8b898, 'tank');
+      scene.add(tankRoot);
+      tankMixer = new THREE.AnimationMixer(tankRoot);
+      tankClips = new Map(gTank.animations.map((c) => [c.name, c]));
+      // CC0 ロコモーション8種を Inertialization ブレンダーで駆動（移動座標は town_nav.mjs が担当）
+      locoBlender = createLocomotionBlender(THREE, tankRoot, tankMixer, tankClips);
+      // 見た目専用 Two-Bone Foot IK（移動・物理には一切触らない。接地高さは town_nav の純関数をそのまま使用）
+      tankFootIK = createPostProcessFootIK(THREE, tankRoot, sampleWalkableHeight);
+
+      const npcGltfs = [gNpc0, gNpc1];
+      const npcColors = [0xdc2626, 0x16a34a];
+      for (let i = 0; i < npcs.length; i++) {
+        const g = npcGltfs[i];
+        npcs[i].root = g.scene;
+        styleBody(npcs[i].root, npcColors[i], 0xdfb193, `npc${i}`);
+        scene.add(npcs[i].root);
+        npcs[i].mixer = new THREE.AnimationMixer(npcs[i].root);
+        npcs[i].clips = new Map(g.animations.map((c) => [c.name, c]));
+      }
+      actorsReady = true;
+    }
+    loadActors().catch((err) => console.error('Actor load error:', err));
+
+    function playOneShot(mixer, map, name, prev, once = true) {
+      const clip = map.get(name);
+      if (!clip) return prev;
+      if (prev) prev.stop();
+      const a = mixer.clipAction(clip);
+      a.reset();
+      a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+      a.clampWhenFinished = once;
+      a.play();
+      return a;
+    }
+
+    // 入力管理（キーボード・タッチパッド・画面ドラッグでカメラ回転）
+    const keys = { up: false, down: false, left: false, right: false, sprint: false, jump: false, camL: false, camR: false };
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.sprint = true;
+      if (e.code === 'Space') keys.jump = true;
+      if (e.code === 'KeyQ') keys.camL = true;
+      if (e.code === 'KeyE') keys.camR = true;
+      if (e.code === 'KeyK') triggerNearbyMove('throw');
+      if (e.code === 'KeyL') triggerNearbyMove('submission');
+      if (e.code === 'KeyJ') triggerStrike();
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.sprint = false;
+      if (e.code === 'Space') keys.jump = false;
+      if (e.code === 'KeyQ') keys.camL = false;
+      if (e.code === 'KeyE') keys.camR = false;
+    });
+
+    // マウスドラッグ / タッチスワイプでカメラ360°回転
+    let dragging = false;
+    let lastPx = 0;
+    let lastPy = 0;
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastPx = e.clientX;
+      lastPy = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastPx;
+      const dy = e.clientY - lastPy;
+      lastPx = e.clientX;
+      lastPy = e.clientY;
+      camYaw -= dx * 0.0065;
+      camPitch = Math.max(0.15, Math.min(0.85, camPitch + dy * 0.004));
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    for (const btn of document.querySelectorAll('.pad button[data-dir]')) {
+      const dir = btn.dataset.dir;
+      btn.addEventListener('pointerdown', () => { sfx.unlock(); keys[dir] = true; });
+      btn.addEventListener('pointerup', () => { keys[dir] = false; });
+      btn.addEventListener('pointerleave', () => { keys[dir] = false; });
+    }
+    const btnJump = document.getElementById('btn-jump');
+    btnJump.addEventListener('pointerdown', () => { sfx.unlock(); keys.jump = true; });
+    btnJump.addEventListener('pointerup', () => { keys.jump = false; });
+    const btnSprint = document.getElementById('btn-sprint');
+    btnSprint.addEventListener('pointerdown', () => { keys.sprint = true; });
+    btnSprint.addEventListener('pointerup', () => { keys.sprint = false; });
+    document.getElementById('btn-throw').addEventListener('click', () => triggerNearbyMove('throw'));
+    document.getElementById('btn-sub').addEventListener('click', () => triggerNearbyMove('submission'));
+    document.getElementById('btn-strike').addEventListener('click', () => triggerStrike());
+
+    function triggerNearbyMove(intent) {
+      sfx.unlock();
+      if (!actorsReady || !grapple.playerFree) return;
+      if (combo.active) return; // 打撃コンボ中はプロレス技を開始しない（ポーズ競合防止）
+      let best = null;
+      let bestDist = 3.0;
+      for (const n of npcs) {
+        const d = Math.hypot(n.x - player.x, n.z - player.z);
+        if (d < bestDist) { best = n; bestDist = d; }
+      }
+      if (!best) return;
+      activeNpc = best;
+      const dx = best.x - player.x;
+      const dz = best.z - player.z;
+      const surf = queryGroundSurface(best.x, best.z);
+      const moveId = selectIntentionalMove(intent, {
+        enemyDown: best.down,
+        isBehind: false,
+        forwardInput: (keys.up ? 1 : 0) - (keys.down ? 1 : 0),
+        sideInput: (keys.right ? 1 : 0) - (keys.left ? 1 : 0),
+        chestUpVec: { x: 0, y: best.supine ? 1 : -1, z: 0 },
+        headDirXZ: { x: Math.sin(best.yaw), z: Math.cos(best.yaw) },
+        attackerDirXZ: { x: -dx, z: -dz },
+      });
+      const yaw = Math.atan2(dx, dz);
+      beginGrapple(grapple, moveId, { x: best.x, y: surf.y, z: best.z }, yaw, 1.0);
+      best.down = true;
+      if (tankMoveAct) tankMoveAct.stop();
+      tankMixer.stopAllAction();
+      tankMoveAct = playOneShot(tankMixer, tankClips, `${moveId}_A`, tankMoveAct, true);
+      best.act = playOneShot(best.mixer, best.clips, `${moveId}_B`, best.act, true);
+      if (intent === 'submission') sfx.playSubmissionCinch();
+      else sfx.playSlamBump(surf.hardness);
+    }
+
+    // 打撃 1-2 コンボ（Jab → Cross）。ヒット判定と終了処理は tick 側で行う。
+    function triggerStrike() {
+      sfx.unlock();
+      if (!actorsReady || !grapple.playerFree) return;
+      const res = triggerStrikeCombo(combo);
+      if (res.started) {
+        if (tankMoveAct) { tankMoveAct.stop(); tankMoveAct = null; }
+        tankMixer.stopAllAction();
+        tankMoveAct = playOneShot(tankMixer, tankClips, res.clip, tankMoveAct, true);
+      }
+    }
+
+    // 自動検品用フック
+    window.__MD_ROAM__ = {
+      isReady: () => actorsReady,
+      setPlayerPos: (x, y, z) => { player.x = x; player.y = y; player.z = z; player.vy = 0; player.onGround = true; },
+      setInput: (inp) => Object.assign(keys, inp),
+      getState: () => ({
+        x: Number(player.x.toFixed(2)),
+        y: Number(player.y.toFixed(2)),
+        z: Number(player.z.toFixed(2)),
+        insideOffice: isInsideOffice(player.x, player.z, 0.05),
+        speed: Number(player.speed.toFixed(2)),
+        locoClip: locoBlender ? locoBlender.getCurrentClip() : null,
+        footIkWeight: tankFootIK ? Number(tankFootIK.getWeight().toFixed(3)) : 0,
+        comboStage: combo.stage,
+        fov: Number(camera.fov.toFixed(2)),
+        drawCalls: renderer.info.render.calls,
+        shadowMapSize: lights.sun.shadow.mapSize.x,
+      }),
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let last = performance.now();
+    let fCnt = 0;
+    let fAcc = 0;
+    let lastArea = '店先ファイトサークル';
+
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      // ヒットストップ中は実時間タイマーだけ消費し、世界（移動・アニメ）はスロー再生
+      const effDt = getEffectiveDt(feel, dt);
+
+      if (keys.camL) camYaw += 1.9 * dt;
+      if (keys.camR) camYaw -= 1.9 * dt;
+
+      const ev = stepGrapple(grapple, dt);
+      if (ev.playerJustFreed && locoBlender) {
+        // プロレス技の外部ポーズからロコモーションへ慣性ブレンドで復帰
+        if (tankMoveAct) { tankMoveAct.stop(); tankMoveAct = null; }
+        locoBlender.resumeFromExternalPose(0.12);
+      }
+      if (ev.painJustStarted && activeNpc && grapple.painClip) {
+        activeNpc.act = playOneShot(activeNpc.mixer, activeNpc.clips, grapple.painClip, activeNpc.act, false);
+      }
+
+      if (grapple.playerFree) {
+        const nav = stepFreeRoamCharacter(player, effDt, {
+          camYaw,
+          moveX: (keys.right ? 1 : 0) - (keys.left ? 1 : 0),
+          moveY: (keys.up ? 1 : 0) - (keys.down ? 1 : 0),
+          sprint: keys.sprint,
+          jump: keys.jump,
+        });
+        lastArea = nav.areaName;
+      }
+
+      // 着地の瞬間に小さなカメラシェイク
+      if (!prevOnGround && player.onGround) triggerCameraImpulse(feel, 0.06);
+      prevOnGround = player.onGround;
+
+      // 急旋回（特に180°）時の体重移動。ロコモーションの旋回内傾へ加算する
+      const weightShift = computeTurnWeightShift(prevYawForShift, player.yaw, player.speed, Math.max(1e-4, dt));
+      prevYawForShift = player.yaw;
+
+      // 打撃 1-2 コンボ（Jab → Cross）。ヒットストップ中は effDt でスロー再生
+      const comboEv = stepStrikeCombo(combo, effDt);
+      if (comboEv.clipChanged) {
+        tankMoveAct = playOneShot(tankMixer, tankClips, comboEv.clip, tankMoveAct, true);
+      }
+      if (comboEv.hitWindowTriggered) {
+        sfx.playStrikeHit();
+        triggerHitStop(feel);
+        triggerCameraImpulse(feel, 0.08);
+      }
+      if (comboEv.justFinished) {
+        if (tankMoveAct) { tankMoveAct.stop(); tankMoveAct = null; }
+        if (locoBlender) locoBlender.resumeFromExternalPose(0.09);
+      }
+
+      if (actorsReady) {
+        if (!grapple.playerFree) {
+          const o = grapple.pairOrigin;
+          tankRoot.position.set(o.x, o.y, o.z);
+          tankRoot.rotation.set(0, grapple.pairYaw, 0);
+          // プロレス技中：Foot IK は enabled=false でウェイトを滑らかに 0 へ
+          tankMixer.update(effDt);
+          if (tankFootIK) tankFootIK.apply(effDt, { actorY: player.y, onGround: false, speed: 0, enabled: false });
+        } else if (combo.active) {
+          tankRoot.position.set(player.x, player.y, player.z);
+          tankRoot.rotation.set(0, player.yaw, player.turnLean * 0.4);
+          // 打撃コンボ中：打撃クリップ側が mixer を駆動し、Foot IK は滑らかに 0 へ
+          tankMixer.update(effDt);
+          if (tankFootIK) tankFootIK.apply(effDt, { actorY: player.y, onGround: false, speed: 0, enabled: false });
+        } else {
+          tankRoot.position.set(player.x, player.y, player.z);
+          tankRoot.rotation.set(0, player.yaw, player.turnLean * 0.4);
+          // 通常移動中のみロコモーションブレンダーが mixer を駆動（技中・コンボ中は上の分岐）
+          if (locoBlender) {
+            locoBlender.updateLocomotion(effDt, {
+              speed: player.speed,
+              onGround: player.onGround,
+              vy: player.vy,
+              turnLean: player.turnLean + weightShift * 0.25,
+            });
+          }
+          // mixer 更新の直後に Foot IK（見た目専用・移動座標には一切触らない）
+          if (tankFootIK) {
+            tankFootIK.apply(effDt, {
+              actorY: player.y,
+              onGround: player.onGround,
+              speed: player.speed,
+              enabled: true,
+            });
+          }
+        }
+
+        for (const n of npcs) {
+          if (activeNpc === n && grapple.active) {
+            const o = grapple.pairOrigin;
+            n.root.position.set(o.x, o.y, o.z);
+            n.root.rotation.y = grapple.pairYaw;
+          } else {
+            n.root.position.set(n.x, n.y, n.z);
+            n.root.rotation.y = n.yaw;
+          }
+          n.mixer.update(dt);
+        }
+      }
+
+      // 自由回転カメラ（ペア技中のみ俯瞰シネマカメラへ自動切替、playerFree で即復帰）
+      const cpose = computeCinemaCameraPose(grapple);
+      if (cpose) {
+        camera.position.set(cpose.pos.x, cpose.pos.y, cpose.pos.z);
+        camera.lookAt(cpose.look.x, cpose.look.y, cpose.look.z);
+      } else {
+        const inside = isInsideOffice(player.x, player.z, 0.05);
+        const dist = inside ? 3.4 : 5.4;
+        const targetPos = new THREE.Vector3(
+          player.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+          player.y + 1.3 + Math.sin(camPitch) * dist,
+          player.z + Math.cos(camYaw) * Math.cos(camPitch) * dist,
+        );
+        camera.position.lerp(targetPos, 0.18);
+        camera.lookAt(player.x, player.y + 1.25, player.z);
+      }
+
+      // スピード感のある動的FOV（ダッシュで最大 +6°、指数平滑）＋ ヒット/着地の微小シェイク
+      const nextFov = computeDynamicFov(BASE_FOV, player.speed, dt, camera.fov);
+      if (Math.abs(nextFov - camera.fov) > 0.01) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
+      const shake = updateCameraShake(feel, dt);
+      if (shake.active) {
+        camera.position.x += shake.x;
+        camera.position.y += shake.y;
+      }
+
+      updateWorldV2Uniforms(uniforms, dt, currentClock, player);
+      lights.followTarget(player.x, player.z);
+      sky.follow(camera.position.x, camera.position.z);
+      horizon.update(dt, currentClock, player, camera);
+      office.update(dt, player, currentClock);
+
+      renderer.render(scene, camera);
+
+      fCnt++;
+      fAcc += dt;
+      if (fAcc >= 0.35) {
+        document.getElementById('area-label').textContent = `エリア: ${lastArea}`;
+        document.getElementById('coord-label').textContent = `x:${player.x.toFixed(1)} y:${player.y.toFixed(2)} z:${player.z.toFixed(1)}`;
+        document.getElementById('perf-hud').textContent = `FPS:${Math.round(fCnt / fAcc)} | Calls:${renderer.info.render.calls}`;
+        fCnt = 0;
+        fAcc = 0;
+      }
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

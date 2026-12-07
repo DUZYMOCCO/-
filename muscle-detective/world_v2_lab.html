@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>筋肉探偵 Phase 1 Lab — パンプアップ・シティ &amp; タンク探偵事務所</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #141828; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    #canvas-host { position: fixed; inset: 0; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; z-index: 10;
+      background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
+      padding: 10px 12px; font-size: 12px; line-height: 1.5; max-width: 310px;
+    }
+    #hud h1 { font-size: 13px; color: #fbbf24; margin-bottom: 4px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    button {
+      background: #334155; color: #f1f5f9; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    button.active { background: #d97706; border-color: #fde68a; color: #fff; }
+    #stats { margin-top: 6px; font-family: ui-monospace, monospace; font-size: 11px; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div id="canvas-host"></div>
+  <div id="hud">
+    <h1>筋肉探偵 Phase 1 Lab（world_v2）</h1>
+    <div id="zone-label">位置: ファイトサークル (hard)</div>
+    <div class="btn-row" id="cam-buttons">
+      <button data-cam="fight" class="active">ファイトサークル</button>
+      <button data-cam="office">探偵事務所内</button>
+      <button data-cam="street">東西大通り</button>
+      <button data-cam="terrace">テラス俯瞰</button>
+    </div>
+    <div class="btn-row" id="time-buttons">
+      <button data-time="morning">朝</button>
+      <button data-time="afternoon">昼</button>
+      <button data-time="evening" class="active">夕陽</button>
+      <button data-time="night">月夜</button>
+    </div>
+    <div style="margin-top:8px; border-top:1px solid rgba(255,255,255,0.12); padding-top:6px;">
+      <div style="font-size:11px; color:#93c5fd; margin-bottom:4px;">Phase 2: Manny-25 技再生（30fps バウンド保持）</div>
+      <div style="display:flex; gap:4px; align-items:center;">
+        <select id="move-select" style="flex:1; background:#1e293b; color:#f8fafc; border:1px solid rgba(255,255,255,0.2); border-radius:6px; padding:4px; font-size:11px;"></select>
+        <button id="btn-play-move" class="active">再生</button>
+        <button id="btn-cinema" class="active">俯瞰Cam</button>
+      </div>
+      <div id="move-status" style="margin-top:4px; font-size:11px; color:#fde68a;">loading Manny-25...</div>
+    </div>
+    <div id="stats">loading...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from '../zombie-tps/vendor/three.module.min.js';
+    import { createWorldV2Uniforms, updateWorldV2Uniforms } from './js/world_v2/palette.mjs?v=1';
+    import { createWorldV2HorizonParallax } from './js/world_v2/horizon_parallax.mjs?v=1';
+    import { configureRendererForIPhone, createOutdoorLights, createSimpleSkyDome, IPHONE_GUARDRAILS } from './js/world_v2/render_profile.mjs?v=1';
+    import { createDetectiveOffice, isInsideOffice, OFFICE_CFG } from './js/scene/office_sunset.mjs?v=1';
+    import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
+    import { WRESTLE_MOVES } from './js/combat/wrestle_moves.mjs?v=1';
+    import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=1';
+    import { createWrestlerStage } from './js/combat/wrestler_stage.mjs?v=1';
+
+    const host = document.getElementById('canvas-host');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    configureRendererForIPhone(THREE, renderer);
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.2, IPHONE_GUARDRAILS.CAMERA_FAR);
+
+    const uniforms = createWorldV2Uniforms(THREE, 'evening');
+    const lights = createOutdoorLights(THREE, scene, 'evening');
+    const sky = createSimpleSkyDome(THREE, scene, 'evening');
+    const horizon = createWorldV2HorizonParallax(THREE, scene);
+    const district = createPumpUpCityDistrict(THREE, scene, uniforms);
+    const office = createDetectiveOffice(THREE, scene);
+
+    let wrestlerStage = null;
+    let cinemaCamEnabled = true;
+    const moveSelect = document.getElementById('move-select');
+    const moveStatusEl = document.getElementById('move-status');
+    for (const m of WRESTLE_MOVES) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = `${m.label} [${m.category}]`;
+      if (m.id === 'PowerbombRelease') opt.selected = true;
+      moveSelect.appendChild(opt);
+    }
+
+    createWrestlerStage(THREE, scene, uniforms, {
+      glbUrl: './assets/models/wrestler_m25.glb',
+      origin: { x: 2.2, y: 0.16, z: -3.2 },
+    }).then((stage) => {
+      wrestlerStage = stage;
+      moveStatusEl.textContent = `準備完了: Manny-25 (${stage.clipCount} clips)`;
+    }).catch((err) => {
+      console.error('WrestlerStage load failed:', err);
+      moveStatusEl.textContent = `読込エラー: ${err.message}`;
+    });
+
+    document.getElementById('btn-play-move').addEventListener('click', () => {
+      if (!wrestlerStage) return;
+      const def = wrestlerStage.playMove(moveSelect.value, 0);
+      moveStatusEl.textContent = `再生中: ${def.label} (解放 ${def.playerFreeAt.toFixed(2)}s)`;
+    });
+    document.getElementById('btn-cinema').addEventListener('click', (e) => {
+      cinemaCamEnabled = !cinemaCamEnabled;
+      e.target.classList.toggle('active', cinemaCamEnabled);
+      if (!cinemaCamEnabled) applyCamera(currentCam);
+    });
+
+    const CAMERA_PRESETS = {
+      fight: { pos: [2.2, 3.6, 5.2], look: [2.2, 1.3, -4.5], player: { x: 2.2, y: 0.16, z: -2.8 } },
+      office: { pos: [5.4, 2.0, -7.2], look: [0.4, 1.2, -10.5], player: { x: OFFICE_CFG.x, y: 0.16, z: OFFICE_CFG.z } },
+      street: { pos: [-16.5, 4.2, 4.8], look: [4.5, 2.2, 1.5], player: { x: -8.0, y: 0.04, z: 3.2 } },
+      terrace: { pos: [14.5, 8.8, 3.8], look: [4.2, 1.8, -6.5], player: { x: 8.1, y: 3.36, z: -7.4 } },
+    };
+
+    const CLOCK_PRESETS = {
+      morning: { preset: 'morning', hour: 8.4, sunset: 0.0, night: 0.0 },
+      afternoon: { preset: 'afternoon', hour: 13.0, sunset: 0.0, night: 0.0 },
+      evening: { preset: 'evening', hour: 17.2, sunset: 0.85, night: 0.0 },
+      night: { preset: 'evening', hour: 22.5, sunset: 0.0, night: 0.95 },
+    };
+
+    let currentCam = 'fight';
+    let currentClock = CLOCK_PRESETS.evening;
+    const playerPos = { ...CAMERA_PRESETS.fight.player };
+
+    function applyCamera(key) {
+      const c = CAMERA_PRESETS[key] || CAMERA_PRESETS.fight;
+      currentCam = key;
+      camera.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      camera.lookAt(c.look[0], c.look[1], c.look[2]);
+      Object.assign(playerPos, c.player);
+      const surf = queryGroundSurface(playerPos.x, playerPos.z);
+      const inside = isInsideOffice(playerPos.x, playerPos.z);
+      document.getElementById('zone-label').textContent = inside
+        ? `位置: タンク探偵事務所（室内・夕陽ベイク）`
+        : `位置: ${surf.id} (${surf.hardness} / y=${surf.y.toFixed(2)}m)`;
+    }
+
+    function applyTime(key) {
+      currentClock = CLOCK_PRESETS[key] || CLOCK_PRESETS.evening;
+      lights.applyPreset(currentClock.preset);
+      sky.applyPreset(currentClock.preset);
+      if (key === 'night') {
+        lights.sun.intensity = 0.45;
+        lights.hemi.intensity = 0.35;
+      }
+    }
+
+    applyCamera('fight');
+    applyTime('evening');
+
+    document.getElementById('cam-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-cam]');
+      if (!btn) return;
+      document.querySelectorAll('#cam-buttons button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      applyCamera(btn.dataset.cam);
+    });
+    document.getElementById('time-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-time]');
+      if (!btn) return;
+      document.querySelectorAll('#time-buttons button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      applyTime(btn.dataset.time);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 自動検品用フック
+    window.__MD_LAB__ = {
+      setView: (key) => { cinemaCamEnabled = false; applyCamera(key); },
+      setTime: (key) => applyTime(key),
+      playMove: (moveId, useCinema = true) => {
+        cinemaCamEnabled = useCinema;
+        if (!wrestlerStage) return false;
+        wrestlerStage.playMove(moveId, 0);
+        return true;
+      },
+      isStageReady: () => Boolean(wrestlerStage),
+      getMetrics: () => ({
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        shadowMapEnabled: renderer.shadowMap.enabled,
+        shadowMapSize: lights.sun.shadow.mapSize.x,
+        horizonLayers: horizon.drawCalls,
+        officeBlend: office.getBlend(),
+        view: currentCam,
+        stageClips: wrestlerStage ? wrestlerStage.clipCount : 0,
+        moveId: wrestlerStage ? wrestlerStage.state.moveId : null,
+        playerFree: wrestlerStage ? wrestlerStage.state.playerFree : true,
+      }),
+    };
+
+    let last = performance.now();
+    let frameCount = 0;
+    let fpsAcc = 0;
+    const statsEl = document.getElementById('stats');
+
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      updateWorldV2Uniforms(uniforms, dt, currentClock, playerPos);
+      lights.followTarget(playerPos.x, playerPos.z);
+      sky.follow(camera.position.x, camera.position.z);
+      horizon.update(dt, currentClock, playerPos, camera);
+      office.update(dt, playerPos, currentClock);
+      if (wrestlerStage) {
+        wrestlerStage.update(dt);
+        if (cinemaCamEnabled && currentCam === 'fight') {
+          const cpose = computeCinemaCameraPose(wrestlerStage.state);
+          if (cpose) {
+            camera.position.set(cpose.pos.x, cpose.pos.y, cpose.pos.z);
+            camera.lookAt(cpose.look.x, cpose.look.y, cpose.look.z);
+          } else {
+            const base = CAMERA_PRESETS.fight;
+            camera.position.set(base.pos[0], base.pos[1], base.pos[2]);
+            camera.lookAt(base.look[0], base.look[1], base.look[2]);
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+
+      frameCount++;
+      fpsAcc += dt;
+      if (fpsAcc >= 0.4) {
+        const fps = Math.round(frameCount / fpsAcc);
+        const info = renderer.info.render;
+        statsEl.textContent = `FPS: ${fps} | Calls: ${info.calls} | Tris: ${info.triangles} | Shadow: ${lights.sun.shadow.mapSize.x}px`;
+        frameCount = 0;
+        fpsAcc = 0;
+      }
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

@@ -1,0 +1,354 @@
+{
+  "rig": "Manny25 (65->25, fingers merged into hand_l/hand_r)",
+  "joints": [
+    "root",
+    "pelvis",
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "neck_01",
+    "Head",
+    "clavicle_l",
+    "upperarm_l",
+    "lowerarm_l",
+    "hand_l",
+    "clavicle_r",
+    "upperarm_r",
+    "lowerarm_r",
+    "hand_r",
+    "thigh_l",
+    "calf_l",
+    "foot_l",
+    "ball_l",
+    "ball_leaf_l",
+    "thigh_r",
+    "calf_r",
+    "foot_r",
+    "ball_r",
+    "ball_leaf_r"
+  ],
+  "fps": 30,
+  "glbSizeBytes": 3136280,
+  "totalClips": 53,
+  "pairedMoveCount": 19,
+  "painClipCount": 15,
+  "maxBounceDriftMeters": 0.0,
+  "moves": [
+    {
+      "id": "PowerbombSlam",
+      "category": "throw",
+      "attackerClip": "PowerbombSlam_A",
+      "victimClip": "PowerbombSlam_B",
+      "duration": 7.2667,
+      "playerFreeAt": 3.197,
+      "frames": 218,
+      "victimBounceM": 0.0,
+      "source": "powerbomb_v2b.glb"
+    },
+    {
+      "id": "PowerbombRelease",
+      "category": "throw",
+      "attackerClip": "PowerbombRelease_A",
+      "victimClip": "PowerbombRelease_B",
+      "duration": 7.2667,
+      "playerFreeAt": 2.761,
+      "frames": 218,
+      "victimBounceM": 0.0,
+      "source": "powerbomb_ragdoll.glb"
+    },
+    {
+      "id": "GermanSuplex",
+      "category": "throw",
+      "attackerClip": "GermanSuplex_A",
+      "victimClip": "GermanSuplex_B",
+      "duration": 6.0,
+      "playerFreeAt": 3.36,
+      "frames": 180,
+      "victimBounceM": 0.2794,
+      "source": "german_v4.glb"
+    },
+    {
+      "id": "Chokeslam",
+      "category": "throw",
+      "attackerClip": "Chokeslam_A",
+      "victimClip": "Chokeslam_B",
+      "duration": 4.0,
+      "playerFreeAt": 2.48,
+      "frames": 120,
+      "victimBounceM": 0.0,
+      "source": "chokeslam_v2c.glb"
+    },
+    {
+      "id": "ChokeslamRagdoll",
+      "category": "throw",
+      "attackerClip": "ChokeslamRagdoll_A",
+      "victimClip": "ChokeslamRagdoll_B",
+      "duration": 4.0,
+      "playerFreeAt": 2.48,
+      "frames": 120,
+      "victimBounceM": 0.0,
+      "source": "chokeslam_ragdoll.glb"
+    },
+    {
+      "id": "BackdropBridge",
+      "category": "throw",
+      "attackerClip": "BackdropBridge_A",
+      "victimClip": "BackdropBridge_B",
+      "duration": 3.8667,
+      "playerFreeAt": 2.629,
+      "frames": 116,
+      "victimBounceM": 0.249,
+      "source": "backdrop_bridge.glb"
+    },
+    {
+      "id": "SchmidtBackbreaker",
+      "category": "throw",
+      "attackerClip": "SchmidtBackbreaker_A",
+      "victimClip": "SchmidtBackbreaker_B",
+      "duration": 4.0,
+      "playerFreeAt": 2.72,
+      "frames": 120,
+      "victimBounceM": 0.0,
+      "source": "schmidt_v8.glb"
+    },
+    {
+      "id": "ArmBreaker",
+      "category": "submission",
+      "attackerClip": "ArmBreaker_A",
+      "victimClip": "ArmBreaker_B",
+      "duration": 3.8333,
+      "playerFreeAt": 2.99,
+      "frames": 115,
+      "victimBounceM": 0.0,
+      "source": "armbreaker_v2.glb"
+    },
+    {
+      "id": "DownStomp",
+      "category": "down_strike",
+      "attackerClip": "DownStomp_A",
+      "victimClip": "DownStomp_B",
+      "duration": 2.0,
+      "playerFreeAt": 1.6,
+      "frames": 60,
+      "victimBounceM": 0.0,
+      "source": "down_stomp_v2.glb"
+    },
+    {
+      "id": "DownKneeDrop",
+      "category": "down_strike",
+      "attackerClip": "DownKneeDrop_A",
+      "victimClip": "DownKneeDrop_B",
+      "duration": 2.5,
+      "playerFreeAt": 2.0,
+      "frames": 75,
+      "victimBounceM": 0.0,
+      "source": "down_knee_drop_v3.glb"
+    },
+    {
+      "id": "DownElbowDrop",
+      "category": "down_strike",
+      "attackerClip": "DownElbowDrop_A",
+      "victimClip": "DownElbowDrop_B",
+      "duration": 2.5,
+      "playerFreeAt": 2.0,
+      "frames": 75,
+      "victimBounceM": 0.0,
+      "source": "down_elbow_drop_v5.glb"
+    },
+    {
+      "id": "DownCamelClutch",
+      "category": "down_submission",
+      "attackerClip": "DownCamelClutch_A",
+      "victimClip": "DownCamelClutch_B",
+      "duration": 3.8333,
+      "playerFreeAt": 3.143,
+      "frames": 2,
+      "victimBounceM": 0.0,
+      "source": "camel_clutch_v4.glb"
+    },
+    {
+      "id": "DownBostonCrab",
+      "category": "down_submission",
+      "attackerClip": "DownBostonCrab_A",
+      "victimClip": "DownBostonCrab_B",
+      "duration": 3.8333,
+      "playerFreeAt": 3.143,
+      "frames": 115,
+      "victimBounceM": 0.0,
+      "source": "boston_crab_v6.glb"
+    },
+    {
+      "id": "DownAchillesLock",
+      "category": "down_submission",
+      "attackerClip": "DownAchillesLock_A",
+      "victimClip": "DownAchillesLock_B",
+      "duration": 3.8333,
+      "playerFreeAt": 3.143,
+      "frames": 2,
+      "victimBounceM": 0.0,
+      "source": "achilles_lock_v4.glb"
+    },
+    {
+      "id": "DownSleeperHold",
+      "category": "down_submission",
+      "attackerClip": "DownSleeperHold_A",
+      "victimClip": "DownSleeperHold_B",
+      "duration": 3.8333,
+      "playerFreeAt": 3.143,
+      "frames": 115,
+      "victimBounceM": 0.0,
+      "source": "sleeper_hold_v4.glb"
+    },
+    {
+      "id": "PiledriverProne",
+      "category": "throw",
+      "attackerClip": "PiledriverProne_A",
+      "victimClip": "PiledriverProne_B",
+      "duration": 3.7,
+      "playerFreeAt": 2.146,
+      "frames": 111,
+      "victimBounceM": 0.0,
+      "source": "prone"
+    },
+    {
+      "id": "PiledriverPronePain",
+      "category": "throw",
+      "attackerClip": "PiledriverPronePain_A",
+      "victimClip": "PiledriverPronePain_B",
+      "duration": 5.7333,
+      "playerFreeAt": 2.637,
+      "frames": 172,
+      "victimBounceM": 0.0,
+      "source": "prone_pain"
+    },
+    {
+      "id": "PiledriverSupine",
+      "category": "throw",
+      "attackerClip": "PiledriverSupine_A",
+      "victimClip": "PiledriverSupine_B",
+      "duration": 4.1,
+      "playerFreeAt": 2.378,
+      "frames": 123,
+      "victimBounceM": 0.0,
+      "source": "supine_spread"
+    },
+    {
+      "id": "PiledriverSupinePain",
+      "category": "throw",
+      "attackerClip": "PiledriverSupinePain_A",
+      "victimClip": "PiledriverSupinePain_B",
+      "duration": 6.1333,
+      "playerFreeAt": 2.821,
+      "frames": 184,
+      "victimBounceM": 0.0,
+      "source": "supine_pain"
+    }
+  ],
+  "painClips": [
+    {
+      "id": "Walk",
+      "clip": "Walk",
+      "duration": 1.2333,
+      "frames": 37,
+      "source": "hm_BEST_walk_v1_iter08.glb"
+    },
+    {
+      "id": "Pain_HeadHoldProne",
+      "clip": "Pain_HeadHoldProne",
+      "duration": 2.0667,
+      "frames": 62,
+      "source": "HeadHoldPain_Prone.glb"
+    },
+    {
+      "id": "Pain_HeadHoldSupine",
+      "clip": "Pain_HeadHoldSupine",
+      "duration": 2.0667,
+      "frames": 62,
+      "source": "HeadHoldPain_Supine.glb"
+    },
+    {
+      "id": "Pain_HeadHoldRapidSupine",
+      "clip": "Pain_HeadHoldRapidSupine",
+      "duration": 1.4333,
+      "frames": 43,
+      "source": "HeadHoldPainRapid_Supine.glb"
+    },
+    {
+      "id": "Pain_HeadHoldRollProne",
+      "clip": "Pain_HeadHoldRollProne",
+      "duration": 3.0333,
+      "frames": 91,
+      "source": "HeadHoldPainRoll_Prone.glb"
+    },
+    {
+      "id": "Pain_HeadHoldRollSupine",
+      "clip": "Pain_HeadHoldRollSupine",
+      "duration": 3.0333,
+      "frames": 91,
+      "source": "HeadHoldPainRoll_Supine.glb"
+    },
+    {
+      "id": "Pain_HeadHoldRollAfterRapid",
+      "clip": "Pain_HeadHoldRollAfterRapid",
+      "duration": 3.0333,
+      "frames": 91,
+      "source": "HeadHoldPainRollAfterRapid_Supine.glb"
+    },
+    {
+      "id": "Loco_Idle",
+      "clip": "Loco_Idle",
+      "duration": 2.5,
+      "frames": 76,
+      "source": "Loco_Idle.glb"
+    },
+    {
+      "id": "Loco_Walk",
+      "clip": "Loco_Walk",
+      "duration": 1.3333,
+      "frames": 41,
+      "source": "Loco_Walk.glb"
+    },
+    {
+      "id": "Loco_Sprint",
+      "clip": "Loco_Sprint",
+      "duration": 0.6667,
+      "frames": 21,
+      "source": "Loco_Sprint.glb"
+    },
+    {
+      "id": "Loco_JumpStart",
+      "clip": "Loco_JumpStart",
+      "duration": 1.3333,
+      "frames": 41,
+      "source": "Loco_JumpStart.glb"
+    },
+    {
+      "id": "Loco_JumpLoop",
+      "clip": "Loco_JumpLoop",
+      "duration": 2.5,
+      "frames": 76,
+      "source": "Loco_JumpLoop.glb"
+    },
+    {
+      "id": "Loco_JumpLand",
+      "clip": "Loco_JumpLand",
+      "duration": 1.2667,
+      "frames": 39,
+      "source": "Loco_JumpLand.glb"
+    },
+    {
+      "id": "Loco_PunchJab",
+      "clip": "Loco_PunchJab",
+      "duration": 0.8333,
+      "frames": 26,
+      "source": "Loco_PunchJab.glb"
+    },
+    {
+      "id": "Loco_PunchCross",
+      "clip": "Loco_PunchCross",
+      "duration": 1.0,
+      "frames": 31,
+      "source": "Loco_PunchCross.glb"
+    }
+  ]
+}
