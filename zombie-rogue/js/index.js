@@ -10,7 +10,7 @@ import {nearestWaterSoundSource} from './waterfall.mjs?v=106';
 import * as THREE from '../../zombie-tps/vendor/three.module.min.js';
 import {loadCss} from '../../common/js/load-css.js';
 import {storage} from '../../common/js/storage.js';
-import {attachScenery} from './scenery.mjs?v=118';
+import {attachScenery} from './scenery.mjs?v=122';
 import {evaluateDayNight,nightStealthMul} from './day_night.mjs?v=2';
 import {createField,stepField,act,distance,treatHuman,stepCompanions,CLAN_FRIENDLY_AT} from './field.mjs?v=79';
 import {buildMeleeVisuals} from './melee_visuals.mjs?v=85';

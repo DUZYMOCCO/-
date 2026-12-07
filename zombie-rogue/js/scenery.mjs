@@ -21,6 +21,7 @@ import {createWaterfallVisuals} from './waterfall.mjs?v=106';
 import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=116';
 import {createWorldV2Uniforms,updateWorldV2Uniforms,applyWorldV2Painterly} from './world_v2/palette.mjs?v=118';
 import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=118';
+import {createWorldV2HorizonParallax} from './world_v2/horizon_parallax.mjs?v=122';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -579,7 +580,7 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
 
   // 連続ハイトフィールド地形メッシュ（terrain がある場合は丘・バイオーム板を一本化）
-  let terrainVis = null, forestVis = null, biomePropsVis = null, grassCarpetVis = null, worldV2Meadow = null, stealthGrassVis = null, waterfallVis = null, safehouseVis = null, hillsGeo = null, hillsMat = null, biomeGround = null;
+  let terrainVis = null, forestVis = null, biomePropsVis = null, grassCarpetVis = null, worldV2Meadow = null, worldV2Horizon = null, stealthGrassVis = null, waterfallVis = null, safehouseVis = null, hillsGeo = null, hillsMat = null, biomeGround = null;
   if (terrain) {
     terrainVis = createTerrainVisuals(T, map, terrain);
     for (const m of terrainVis.meshes) {
@@ -605,6 +606,8 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       safehouseBounds: map?.safehousePlan?.bounds ?? null,
       radius: 36,
     });
+    // world_v2: 360° 3重パララックス水彩遠景（最遠連峰・中遠尾根・近遠樹冠＋廃墟シルエット、3ドローコール）
+    worldV2Horizon = createWorldV2HorizonParallax(T, root, worldV2Uniforms);
   } else {
     if (frontierHills.length) {
       hillsGeo = makeHillsGeo(T, frontierHills);
@@ -678,6 +681,7 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     if(forestVis)forestVis.update(dt,clock,playerPos);
     if(biomePropsVis)biomePropsVis.update(dt,clock,playerPos);
     if(worldV2Meadow)worldV2Meadow.update(playerPos);
+    if(worldV2Horizon)worldV2Horizon.update(dt,clock,playerPos,camera);
     if(grassCarpetVis)grassCarpetVis.update(dt,clock,playerPos);
     if(stealthGrassVis)stealthGrassVis.update(dt,clock,playerPos);
     if(waterfallVis)waterfallVis.update(dt,clock,playerPos);
@@ -695,6 +699,6 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
       attr.needsUpdate=true;
     }
   }
-  update();return {update,setPainterlyMode(on){terrainVis?.setPainterlyMode?.(on);},getSafehouseState(){return safehouseVis?.getState?.()??null;},dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();forestVis?.dispose();biomePropsVis?.dispose();worldV2Meadow?.dispose();grassCarpetVis?.dispose();stealthGrassVis?.dispose();waterfallVis?.dispose();safehouseVis?.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
+  update();return {update,setPainterlyMode(on){terrainVis?.setPainterlyMode?.(on);},getSafehouseState(){return safehouseVis?.getState?.()??null;},dispose(){if(!alive)return;alive=false;scene.remove(root);skyWater.dispose();forestVis?.dispose();biomePropsVis?.dispose();worldV2Meadow?.dispose();worldV2Horizon?.dispose();grassCarpetVis?.dispose();stealthGrassVis?.dispose();waterfallVis?.dispose();safehouseVis?.dispose();for(const m of root.children)if(m.isInstancedMesh)m.dispose();
     for(const g of Object.values(geos))g.dispose();terrainVis?.dispose();biomeGround?.dispose();hillsGeo?.dispose();hillsMat?.dispose();paint.dispose();leafPaint.dispose();smoothPaint.dispose();bankPaint?.dispose();foliageTex?.dispose();wetGeo.dispose();wetMat.dispose();sporeGeo.dispose();sporeMat.dispose();}};
 }
