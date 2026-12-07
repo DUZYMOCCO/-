@@ -554,11 +554,11 @@ export function createProps3D(scene, THREE, charVisuals = null, surfaces = null,
         }
       }
 
-      // 3. スニーク中（または至近の未発見敵）の視界コーン表示
+      // 3. スニーク中（しゃがみ・伏せ）のみ未発見敵の視界コーンを表示する
       let used = 0;
       const coneOrigin = { x: 0, y: 0, z: 0, yaw: 0 };
-      if (playerPos && zombies) {
-        const range = sneaking ? 22 : 12;
+      if (sneaking && playerPos && zombies) {
+        const range = 22;
         const extrasProne = Boolean(extras.prone);
         for (const z of zombies) {
           if (used >= visionPool.length) break;
