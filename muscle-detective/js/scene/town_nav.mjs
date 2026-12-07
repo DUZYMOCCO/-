@@ -10,10 +10,11 @@
 
 import { queryGroundSurface } from './town_district.mjs?v=1';
 import { OFFICE_CFG, isInsideOffice } from './office_sunset.mjs?v=1';
+import { RIVER_CFG, sampleRiverBridgeHeight, isInRiverWater } from './river_bridge.mjs?v=1';
 
 export const WORLD_BOUNDS = Object.freeze({
   minX: -24.5,
-  maxX: 25.5,
+  maxX: 38.0,
   minZ: -17.0,
   maxZ: 11.1,
 });
@@ -62,6 +63,12 @@ export const TERRACE_DECK = Object.freeze({
 export function sampleWalkableHeight(x, z, currentY = 0.16) {
   if (isInsideOffice(x, z, 0.05)) {
     return 0.16;
+  }
+
+  // 人道橋・東西アプローチスロープ上（橋床 0.31m／スロープ 0.12..0.31m）
+  const bridgeY = sampleRiverBridgeHeight(x, z);
+  if (bridgeY !== null) {
+    return bridgeY;
   }
 
   // テラス階段の上（上り下り可能）
@@ -127,6 +134,13 @@ export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS) {
         }
       }
     }
+  }
+
+  // 川に落ちないよう、川幅内なら近い岸（護岸天端の外側）へ押し戻す
+  if (isInRiverWater(px, pz)) {
+    const toWest = Math.abs(px - RIVER_CFG.x0);
+    const toEast = Math.abs(RIVER_CFG.x1 - px);
+    px = toWest <= toEast ? RIVER_CFG.x0 - radius : RIVER_CFG.x1 + radius;
   }
 
   return { x: px, z: pz };
@@ -205,6 +219,8 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
   // エリア名ラベル（探索HUD用）
   let areaName = 'パンプアップ・シティ';
   if (isInsideOffice(actor.x, actor.z, 0.05)) areaName = 'タンク私立探偵事務所（室内）';
+  else if (sampleRiverBridgeHeight(actor.x, actor.z) !== null) areaName = '東の川・人道橋';
+  else if (actor.x >= RIVER_CFG.x1) areaName = '東岸の遊歩道';
   else if (actor.y >= 2.5) areaName = '2階テラス（落ち口 3.2m）';
   else if (actor.z < -12.5) areaName = '裏路地ループ';
   else if (actor.x > 13.8 && actor.z < -1.5) areaName = '東の公園（芝生・soft）';

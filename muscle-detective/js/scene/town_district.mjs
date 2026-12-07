@@ -89,8 +89,12 @@ function createAsphaltTexture(T) {
 /**
  * パンプアップ・シティ第1街区を生成して parent へ追加する。
  */
-export function createPumpUpCityDistrict(T, parent, worldV2Uniforms) {
+export function createPumpUpCityDistrict(T, parent, worldV2Uniforms, opts = {}) {
   if (!T || !parent) return null;
+  // 後方互換オプション（既定 true で従来の見た目・呼び出しに影響なし）。
+  // false のとき、city_architecture / city_life 側の本実装と重複する仮オブジェクトを外す。
+  const includePlaceholderBuildings = opts.includePlaceholderBuildings !== false;
+  const includeRopes = opts.includeRopes !== false;
   const group = new T.Group();
   group.name = 'PumpUpCity District 1';
   const disposables = [];
@@ -144,62 +148,66 @@ export function createPumpUpCityDistrict(T, parent, worldV2Uniforms) {
 
   // 3. 象徴的な路上プロレス用ロープ（商店街ファイトサークル前 x: -1.8..6.2, z: -1.45）
   const postMat = mkMat(0x3a4354, 0.50, 0.60);
-  const ropeMatRed = mkMat(0xd9463e, 0.65, 0.05);
-  const ropeMatWhite = mkMat(0xedeae2, 0.70, 0.05);
-  const ropeMatBlue = mkMat(0x3b6fd9, 0.65, 0.05);
-  const ropeMats = [ropeMatRed, ropeMatWhite, ropeMatBlue];
+  if (includeRopes) {
+    const ropeMatRed = mkMat(0xd9463e, 0.65, 0.05);
+    const ropeMatWhite = mkMat(0xedeae2, 0.70, 0.05);
+    const ropeMatBlue = mkMat(0x3b6fd9, 0.65, 0.05);
+    const ropeMats = [ropeMatRed, ropeMatWhite, ropeMatBlue];
 
-  for (const px of [-1.8, 6.2]) {
-    addBox(0.16, 1.38, 0.16, px, 0.85, -1.45, postMat, true, true);
-  }
-  const ropeGeo = new T.CylinderGeometry(0.025, 0.025, 8.0, 8);
-  disposables.push(ropeGeo);
-  for (let i = 0; i < 3; i++) {
-    const rope = new T.Mesh(ropeGeo, ropeMats[i]);
-    rope.rotation.z = Math.PI / 2;
-    rope.position.set(2.2, 0.62 + i * 0.36, -1.45);
-    rope.castShadow = false;
-    group.add(rope);
-  }
-
-  // 4. 商店街の建物群（青果店・探偵事務所の看板・シャッター店・2階テラス＆階段）
-  const brickRedMat = mkMat(0xa55847, 0.88, 0.03);
-  const brickOchreMat = mkMat(0xc89a64, 0.86, 0.03);
-  const awningGreenMat = mkMat(0x2f7d57, 0.85, 0.02);
-  const awningBlueMat = mkMat(0x2d5488, 0.85, 0.02);
-  const signGoldMat = mkMat(0xf0c259, 0.55, 0.20);
-
-  // 西隣：青果店（路地幅 4.2m を空けて配置）
-  addBox(6.8, 6.4, 7.0, -9.6, 3.36, -9.5, brickRedMat, true, true);
-  addBox(6.6, 0.22, 1.6, -9.6, 2.95, -5.3, awningGreenMat, true, true);
-
-  // タンク探偵事務所の看板（入口上）
-  addBox(3.4, 0.72, 0.18, 2.2, 3.05, -5.85, signGoldMat, true, true);
-  addBox(8.4, 3.2, 7.0, 2.2, 5.2, -9.5, brickOchreMat, true, true); // 2階部分
-
-  // 東隣：シャッター店舗＋2階テラス（落ち口 y = 3.20m）＆テラス階段
-  addBox(5.2, 6.2, 6.2, 11.4, 3.26, -9.8, brickRedMat, true, true);
-  // 2階テラス床＆手すり
-  addBox(3.4, 0.22, 2.8, 8.1, 3.25, -7.4, concreteMat, true, true);
-  addBox(3.4, 0.90, 0.10, 8.1, 3.81, -6.05, postMat, true, true);
-  // テラス階段（16段を軽量ステップメッシュで表現）
-  for (let s = 0; s < 12; s++) {
-    const sy = 0.26 + s * 0.25;
-    const sz = -2.2 - s * 0.34;
-    addBox(1.05, 0.24, 0.36, 7.6, sy, sz, concreteMat, true, true);
+    for (const px of [-1.8, 6.2]) {
+      addBox(0.16, 1.38, 0.16, px, 0.85, -1.45, postMat, true, true);
+    }
+    const ropeGeo = new T.CylinderGeometry(0.025, 0.025, 8.0, 8);
+    disposables.push(ropeGeo);
+    for (let i = 0; i < 3; i++) {
+      const rope = new T.Mesh(ropeGeo, ropeMats[i]);
+      rope.rotation.z = Math.PI / 2;
+      rope.position.set(2.2, 0.62 + i * 0.36, -1.45);
+      rope.castShadow = false;
+      group.add(rope);
+    }
   }
 
-  // 5. 向かいの商店街ファサード＆市役所（ライオンマスク市長の職場）
-  const cityHallMat = mkMat(0xdcd6c8, 0.82, 0.04);
-  addBox(9.0, 7.2, 6.4, -10.0, 3.76, 14.6, brickOchreMat, true, true);
-  addBox(8.8, 0.22, 1.5, -10.0, 3.05, 10.7, awningBlueMat, true, true);
+  // 4. 商店街の建物群（仮ボックス。city_architecture 本実装がある場合はスキップ）
+  if (includePlaceholderBuildings) {
+    const brickRedMat = mkMat(0xa55847, 0.88, 0.03);
+    const brickOchreMat = mkMat(0xc89a64, 0.86, 0.03);
+    const awningGreenMat = mkMat(0x2f7d57, 0.85, 0.02);
+    const awningBlueMat = mkMat(0x2d5488, 0.85, 0.02);
+    const signGoldMat = mkMat(0xf0c259, 0.55, 0.20);
 
-  // 市役所ファサード（正面中央向かい：柱付きクラシック建築）
-  addBox(14.0, 9.6, 8.0, 3.5, 4.96, 15.6, cityHallMat, true, true);
-  for (let c = 0; c < 4; c++) {
-    addBox(0.65, 6.8, 0.65, -0.7 + c * 2.8, 3.56, 11.4, cityHallMat, true, true);
+    // 西隣：青果店（路地幅 4.2m を空けて配置）
+    addBox(6.8, 6.4, 7.0, -9.6, 3.36, -9.5, brickRedMat, true, true);
+    addBox(6.6, 0.22, 1.6, -9.6, 2.95, -5.3, awningGreenMat, true, true);
+
+    // タンク探偵事務所の看板（入口上）
+    addBox(3.4, 0.72, 0.18, 2.2, 3.05, -5.85, signGoldMat, true, true);
+    addBox(8.4, 3.2, 7.0, 2.2, 5.2, -9.5, brickOchreMat, true, true); // 2階部分
+
+    // 東隣：シャッター店舗＋2階テラス（落ち口 y = 3.20m）＆テラス階段
+    addBox(5.2, 6.2, 6.2, 11.4, 3.26, -9.8, brickRedMat, true, true);
+    // 2階テラス床＆手すり
+    addBox(3.4, 0.22, 2.8, 8.1, 3.25, -7.4, concreteMat, true, true);
+    addBox(3.4, 0.90, 0.10, 8.1, 3.81, -6.05, postMat, true, true);
+    // テラス階段（16段を軽量ステップメッシュで表現）
+    for (let s = 0; s < 12; s++) {
+      const sy = 0.26 + s * 0.25;
+      const sz = -2.2 - s * 0.34;
+      addBox(1.05, 0.24, 0.36, 7.6, sy, sz, concreteMat, true, true);
+    }
+
+    // 5. 向かいの商店街ファサード＆市役所（ライオンマスク市長の職場）
+    const cityHallMat = mkMat(0xdcd6c8, 0.82, 0.04);
+    addBox(9.0, 7.2, 6.4, -10.0, 3.76, 14.6, brickOchreMat, true, true);
+    addBox(8.8, 0.22, 1.5, -10.0, 3.05, 10.7, awningBlueMat, true, true);
+
+    // 市役所ファサード（正面中央向かい：柱付きクラシック建築）
+    addBox(14.0, 9.6, 8.0, 3.5, 4.96, 15.6, cityHallMat, true, true);
+    for (let c = 0; c < 4; c++) {
+      addBox(0.65, 6.8, 0.65, -0.7 + c * 2.8, 3.56, 11.4, cityHallMat, true, true);
+    }
+    addBox(14.6, 1.1, 1.6, 3.5, 7.4, 11.6, cityHallMat, true, true);
   }
-  addBox(14.6, 1.1, 1.6, 3.5, 7.4, 11.6, cityHallMat, true, true);
 
   // 6. 街路樹（幹は castShadow = true、葉クラスタは iPhone 厳守ルールにより castShadow = false）
   const trunkMat = mkMat(0x5b4232, 0.92, 0.0);

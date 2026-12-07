@@ -1,8 +1,8 @@
-// 筋肉探偵 (3D v0.3.0: world_v2 + Manny-25 polished + Inertialization + Foot IK) の Service Worker 用アセット一覧
+// 筋肉探偵 (3D v0.4.0: world_v2 + Manny-25 polished + 全環境モジュール統合) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v14',
-  gameVersion: '0.3.2',
+  version: 'v15',
+  gameVersion: '0.4.0',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -13,9 +13,17 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/world_v2/horizon_parallax.mjs',
     'js/world_v2/render_profile.mjs',
     'js/world_v2/surface_atlas.mjs',
+    'js/world_v2/sky_mood.mjs',
     'js/scene/office_sunset.mjs',
     'js/scene/town_district.mjs',
     'js/scene/town_nav.mjs',
+    'js/scene/city_architecture.mjs',
+    'js/scene/river_bridge.mjs',
+    'js/scene/street_props.mjs',
+    'js/scene/city_life.mjs',
+    'js/scene/office_details.mjs',
+    'js/actors/face_atlas.mjs',
+    'js/actors/outfit_variants.mjs',
     'js/combat/wrestle_moves.mjs',
     'js/combat/cinema_camera.mjs',
     'js/combat/locomotion_blender.mjs',
