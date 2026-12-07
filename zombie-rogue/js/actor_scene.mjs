@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=119';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=120';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
@@ -214,6 +214,63 @@ export function evalFemaleChokeslamPose(progress, pairedPose = null) {
     y: bounce,
     z: slamZ + (endZ - slamZ) * ss,
     rotX: -1.20 * (1 - ss) + 0,
+    clip: 'Knockdown', clipProgress: ss, ground: true,
+  };
+}
+
+/**
+ * 別リグの女性盗賊がパワーボム（叩きつけ／投げっぱなし）を受ける際の局所姿勢・進行率。
+ * survivor.glb の StealthVictim_PowerbombSlam / Release の骨盤軌道に合わせ、
+ *  - 0.00..0.18: プレイヤー前方（z=-0.72）で腰を掴まれる
+ *  - 0.18..0.50: 肩上最高点（y=+0.58, z=-0.27）へリフト＆反転
+ *  - 0.50..0.59: 真下前方（z=-0.85, y=0）へ一気に叩きつけ／投げ落とし
+ *  - 0.59..1.00: 着地バウンド（投げっぱなしは大きくバウンド＆前方滑走）しつつ
+ *    inner.rotX を 0 へ戻しながら Knockdown(0→1) で pairedPose に一致させる。
+ */
+export function evalFemalePowerbombPose(progress, pairedPose = null, isRelease = false) {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const endX = Number.isFinite(pairedPose?.x) ? pairedPose.x : (isRelease ? -0.0269 : 0);
+  const endZ = Number.isFinite(pairedPose?.z) ? pairedPose.z : (isRelease ? -1.4536 : -1.0891);
+  const startZ = -0.72;
+  const apexY = 0.58, apexZ = -0.27;
+  const slamZ = -0.85;
+
+  if (p < 0.18) {
+    return {
+      x: 0, y: 0, z: startZ, rotX: 0,
+      clip: 'HurtHeavy', clipProgress: (p / 0.18) * 0.25, ground: false,
+    };
+  }
+  if (p < 0.50) {
+    const u = (p - 0.18) / 0.32;
+    const su = u * u * (3 - 2 * u);
+    return {
+      x: 0,
+      y: apexY * su,
+      z: startZ + (apexZ - startZ) * su,
+      rotX: -0.75 * su,
+      clip: 'HurtHeavy', clipProgress: 0.25 + 0.55 * u, ground: false,
+    };
+  }
+  if (p < 0.59) {
+    const u = (p - 0.50) / 0.09;
+    const su = u * u;
+    return {
+      x: 0,
+      y: apexY * (1 - su),
+      z: apexZ + (slamZ - apexZ) * su,
+      rotX: -0.75 - 0.65 * su,
+      clip: 'HurtHeavy', clipProgress: 0.80 + 0.20 * u, ground: false,
+    };
+  }
+  const s = Math.min(1, (p - 0.59) / (isRelease ? 0.27 : 0.22));
+  const ss = s * s * (3 - 2 * s);
+  const bounce = Math.sin(s * Math.PI) * (isRelease ? 0.22 : 0.10) * (1 - s);
+  return {
+    x: endX * ss,
+    y: bounce,
+    z: slamZ + (endZ - slamZ) * ss,
+    rotX: -1.40 * (1 - ss) + 0,
     clip: 'Knockdown', clipProgress: ss, ground: true,
   };
 }
@@ -693,10 +750,13 @@ varying vec3 zrActorNormal;`)
           const p = finish.progress || 0;
           const isGerman = finish.id === 'german' || finish.id === 'german_hold';
           const isChokeslam = finish.id === 'chokeslam';
-          if (isGerman || isChokeslam) {
+          const isPowerbomb = finish.id === 'powerbomb_slam' || finish.id === 'powerbomb_release';
+          if (isGerman || isChokeslam || isPowerbomb) {
             const pose = isGerman
               ? evalFemaleGermanPose(p, finish.id === 'german_hold', finish.pairedPose)
-              : evalFemaleChokeslamPose(p, finish.pairedPose);
+              : isChokeslam
+                ? evalFemaleChokeslamPose(p, finish.pairedPose)
+                : evalFemalePowerbombPose(p, finish.pairedPose, finish.id === 'powerbomb_release');
             if (old.inner) {
               old.inner.position.set(pose.x, pose.y, pose.z);
               old.inner.rotation.set(pose.rotX, 0, 0);

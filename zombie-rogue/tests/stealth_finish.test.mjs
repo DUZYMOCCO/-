@@ -10,7 +10,7 @@ const ALL = ['stick', 'bat', 'hammer', 'katana'];
 const BLUNT = ['stick', 'bat', 'hammer'];
 
 // [clip, name, duration, hitAt, weapons, victimClip?]
-// 完全ペア同期の 6 本。受け手クリップ名は StealthKill_ → StealthVictim_ の置換。
+// 完全ペア同期の 8 本。受け手クリップ名は StealthKill_ → StealthVictim_ の置換。
 const PAIRED = {
   choke: ['StealthKill_ChokePair', '背後絞め落とし', 2.20, 0.72, ALL],
   skull: ['StealthKill_SkullPair', '膝蹴り・後頭部強打', 1.55, 0.58, BLUNT],
@@ -18,6 +18,8 @@ const PAIRED = {
   german: ['StealthKill_GermanRelease', '投げっぱなしジャーマン', 98 / 24, 64 / 98, ALL],
   german_hold: ['StealthKill_GermanHold', 'ジャーマンスープレックス・ホールド', 98 / 24, 64 / 98, ALL],
   chokeslam: ['StealthKill_Chokeslam', 'チョークスラム', 88 / 24, 56 / 88, ALL],
+  powerbomb_slam: ['StealthKill_PowerbombSlam', '叩きつけパワーボム', 88 / 24, 52 / 88, ALL],
+  powerbomb_release: ['StealthKill_PowerbombRelease', '投げっぱなしパワーボム', 88 / 24, 52 / 88, ALL],
 };
 const EXPECTED = { ...PAIRED };
 
@@ -102,7 +104,7 @@ test('装備武器に合う技を抽選し、直前と同じ技は続けない�
   }
   // rng の端でも範囲外へ出ない
   assert.equal(pickStealthFinish('katana', null, () => 0).id, 'choke');
-  assert.equal(pickStealthFinish('katana', null, () => 1).id, 'chokeslam');
+  assert.equal(pickStealthFinish('katana', null, () => 1).id, 'powerbomb_release');
   assert.equal(pickStealthFinish('hammer', null, () => 0).id, 'choke');
 });
 
@@ -346,4 +348,31 @@ test('女性盗賊チョークスラム: 掴み(前方)→リフト(上方)→�
   assert.equal(end.clip, 'Knockdown');
   assert.equal(end.clipProgress, 1);
   assert.equal(end.ground, true);
+});
+
+test('女性盗賊パワーボム2種(叩きつけ/投げっぱなし): 肩上リフト→叩きつけ→接地(pairedPose一致・二重回転なし)', async () => {
+  const { evalFemalePowerbombPose } = await import('../js/actor_scene.mjs');
+  for (const [id, isRelease] of [['powerbomb_slam', false], ['powerbomb_release', true]]) {
+    const def = STEALTH_FINISHES[id];
+    const grab = evalFemalePowerbombPose(0.10, def.pairedPose, isRelease);
+    assert.ok(grab.z < -0.5);
+    assert.equal(grab.y, 0);
+    assert.equal(grab.ground, false);
+
+    const apex = evalFemalePowerbombPose(0.49, def.pairedPose, isRelease);
+    assert.ok(apex.y > 0.45, `${id}: 肩上リフトで高く持ち上がる`);
+    assert.equal(apex.clip, 'HurtHeavy');
+
+    const end = evalFemalePowerbombPose(1.0, def.pairedPose, isRelease);
+    assert.ok(Math.abs(end.x - def.pairedPose.x) < 1e-6);
+    assert.ok(Math.abs(end.z - def.pairedPose.z) < 1e-6);
+    assert.equal(end.y, 0);
+    assert.equal(end.rotX, 0);
+    assert.equal(end.clip, 'Knockdown');
+    assert.equal(end.clipProgress, 1);
+    assert.equal(end.ground, true);
+  }
+  const slamEnd = evalFemalePowerbombPose(1.0, STEALTH_FINISHES.powerbomb_slam.pairedPose, false);
+  const relEnd = evalFemalePowerbombPose(1.0, STEALTH_FINISHES.powerbomb_release.pairedPose, true);
+  assert.ok(relEnd.z < slamEnd.z - 0.25, '投げっぱなしは叩きつけより遠くへ吹っ飛ぶ');
 });

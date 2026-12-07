@@ -1,5 +1,15 @@
 # 作業報告
 
+## 2026-12-07 — v3.3.0 道路アスファルト謎模様の修正＋ステルスフィニッシュ「パワーボム2種（叩きつけ／投げっぱなし）」導入
+
+- **やったこと**：
+  - **道路アスファルトの謎模様修正（[surface_atlas.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/surface_atlas.mjs)）**：`SURFACE_TILE.asphalt` で等高線リング模様を生んでいた `Math.abs(crackField)` と平行横縞を生んでいた `brush('h')` を撤去し、穏やかなスレート・ガッシュ斑＋微細骨材粒子＋控えめな苔へ整理（カラー・バンプ両方）。
+  - **パワーボム2種の完全ペア同期移植（[build_powerbomb.py](file:///D:/スマホゲーム工房/zombie-rogue/tools/build_powerbomb.py) / [survivor.glb](file:///D:/スマホゲーム工房/zombie-rogue/assets/models/survivor.glb)）**：`muscle-detective/assets/glbs/powerbomb_v2b.glb`（叩きつけ）と `powerbomb_ragdoll.glb`（投げっぱなし）を Blender 4.5 でベイクし、`StealthKill_PowerbombSlam` / `StealthVictim_PowerbombSlam`・`StealthKill_PowerbombRelease` / `StealthVictim_PowerbombRelease` を追加（全82クリップ・2.46MB・既存78クリップ完全バイト不変）。
+    - **叩きつけパワーボム（`powerbomb_slam`）**：肩上最高点（`y=+1.28m`）から両手で地面まで深く沈み込んで押し込み叩きつけ（最終着地 `pairedPose: { x: 0.0000, z: -1.0891 }`）。
+    - **投げっぱなしパワーボム（`powerbomb_release`）**：頂点から前方へ投げ放ち、地面激突後に大きくバウンド＆前方滑走（最終着地 `pairedPose: { x: -0.0269, z: -1.4536 }`）。
+  - **ステルスフィニッシュ＆女性盗賊対応（[stealth_finish.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/stealth_finish.mjs) / [actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) / [survivor_visuals.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/survivor_visuals.mjs)）**：全近接武器の抽選プール（全8本）へ両技を追加し、女性盗賊用の `evalFemalePowerbombPose` および復帰ポーズ維持を実装。
+- **検証結果**：**全668テスト通過（pass 668 / fail 0）**。キャッシュ `v120` / `3.3.0` へ更新。
+
 ## 2026-12-07 — v3.2.0 キャラクターリグ＆モーション突き詰め（関節破綻修正・60fps滑らか化・旋回バンク導入）
 
 - **やったこと**：

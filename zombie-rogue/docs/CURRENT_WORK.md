@@ -1,4 +1,8 @@
-# ポストアポカリプスウォーク — 現在地（v3.2.0 / キャッシュ v119）
+# ポストアポカリプスウォーク — 現在地（v3.3.0 / キャッシュ v120）
+
+- **道路アスファルト模様修正＆ステルスフィニッシュ「パワーボム2種」追加（v3.3.0 / キャッシュ v120）：**
+  - `js/surface_atlas.mjs`：`SURFACE_TILE.asphalt` の等高線リング（`crackField`）と平行縞（`brush('h')`）を撤去し、自然なスレート・ガッシュ質感＋微細骨材へ修正。
+  - `tools/build_powerbomb.py` ＋ `assets/models/survivor.glb`（82クリップ・2.46MB）＋ `js/stealth_finish.mjs` ＋ `js/actor_scene.mjs`：`muscle-detective` の `powerbomb_v2b.glb` / `powerbomb_ragdoll.glb` から完全ペア同期の **叩きつけパワーボム（`powerbomb_slam`）** と **投げっぱなしパワーボム（`powerbomb_release`）** を移植（全8本・全近接武器対応・女性盗賊 `evalFemalePowerbombPose` 対応）。全668テスト通過。
 
 - **キャラクターリグ＆モーション突き詰め（v3.2.0 / キャッシュ v119）：**
   - `tools/build_player_motion_polish.py` で `assets/models/survivor.glb`（2.34MB・78クリップ・19関節）の主要プレイヤー42クリップを 60fps 化＋関節破綻修正（`check_motion_quality.py` FAIL 32 → 11、移動・`Melee_Precision_bat_*`・`Melee_Weighted_*` 全9本・`GunAimMove`・`Knockdown`/`PainHold`/`Getup`・`StealthKill_ThroatPair` は FAIL 0、`Walk` 足滑り `0.10 → 0.01 m/s`、`Idle` 自然呼吸追加、`Melee_Precision_katana_*` 左手柄頭 `< 0.002m` 維持）。

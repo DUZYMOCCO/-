@@ -7,6 +7,8 @@ const GERMAN_DURATION = 98 / 24;
 const GERMAN_HIT = 64 / 98;
 const CHOKESLAM_DURATION = 88 / 24;
 const CHOKESLAM_HIT = 56 / 88;
+const POWERBOMB_DURATION = 88 / 24;
+const POWERBOMB_HIT = 52 / 88;
 const ALL_WEAPONS = ['stick', 'bat', 'hammer', 'katana'];
 const BLUNT_WEAPONS = ['stick', 'bat', 'hammer'];
 
@@ -77,6 +79,28 @@ export const STEALTH_FINISHES = Object.freeze({
     duration: CHOKESLAM_DURATION,
     hitAt: CHOKESLAM_HIT,
     pairedPose: Object.freeze({ x: 0.4358, z: -0.4596 }),
+    hideWeapon: true,
+    weapons: ALL_WEAPONS,
+  },
+  powerbomb_slam: {
+    id: 'powerbomb_slam',
+    clip: 'StealthKill_PowerbombSlam',
+    victimClip: 'StealthVictim_PowerbombSlam',
+    name: '叩きつけパワーボム',
+    duration: POWERBOMB_DURATION,
+    hitAt: POWERBOMB_HIT,
+    pairedPose: Object.freeze({ x: 0.0000, z: -1.0891 }),
+    hideWeapon: true,
+    weapons: ALL_WEAPONS,
+  },
+  powerbomb_release: {
+    id: 'powerbomb_release',
+    clip: 'StealthKill_PowerbombRelease',
+    victimClip: 'StealthVictim_PowerbombRelease',
+    name: '投げっぱなしパワーボム',
+    duration: POWERBOMB_DURATION,
+    hitAt: POWERBOMB_HIT,
+    pairedPose: Object.freeze({ x: -0.0269, z: -1.4536 }),
     hideWeapon: true,
     weapons: ALL_WEAPONS,
   },

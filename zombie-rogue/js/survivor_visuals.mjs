@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=113';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=119';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=120';
 const WEIGHTED_MELEE = new Set(['stick', 'bat', 'hammer']);
 export const meleeClipName = (weapon, step) => `Melee_${((weapon==='bat'||weapon==='katana')&&step<3)?'Precision_':WEIGHTED_MELEE.has(weapon)?'Weighted_':''}${weapon}_${step}`;
 
@@ -213,7 +213,8 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
           // 復帰中の近接クリップは最後に描いた姿勢で止め、腕が振り直されるのを防ぐ。
           previous.paused = previousClip.name.startsWith('Melee_')
             || previousClip.name.startsWith('StealthKill_German')
-            || previousClip.name === 'StealthKill_Chokeslam';
+            || previousClip.name === 'StealthKill_Chokeslam'
+            || previousClip.name.startsWith('StealthKill_Powerbomb');
           previous.setEffectiveWeight(1);
           action.crossFadeFrom(previous, fade, false);
           previousTime = fade;

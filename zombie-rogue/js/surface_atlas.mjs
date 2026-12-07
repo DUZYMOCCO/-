@@ -144,20 +144,18 @@ function swatch(tile, u, v, x, y) {
       return [c[0], c[1], c[2], bump, 196 + w * 26 + grain * 14];
     }
     case SURFACE_TILE.asphalt: {
-      // 空の青紫を映した明るいスレート。大きなウォッシュの斑、手描きの柔らかなひび、淡い苔。
-      const w = wash(u, v, seed + 17, 4);
-      const paint = brush('d') * 0.6 + brush('h') * 0.3;
-      const crackField = noise(u, v, 4, 4, seed + 8) - 0.55 + (noise(u, v, 3, 3, seed + 5) - 0.5) * 0.42;
-      const crack = smoothstep(0.055, 0.01, Math.abs(crackField)) * smoothstep(0.3, 0.62, broad);
-      const patch = noise(u, v, 9, 9, seed + 17);
-      const moss = smoothstep(0.72, 0.95, noise(u, v, 4, 6, seed + 41)) * 0.45;
-      let c = mixColor(C.lavender, C.lavenderDeep, limit(0.42 - w * 1.4 - paint * 0.45 + grain * 0.18, 0, 1));
-      c = mixColor(c, C.warmGrey, limit((patch - 0.5) * 0.7 + 0.1, 0, 0.55));
+      // 空の青紫を映した穏やかなスレート・アスファルト。
+      // 等高線リングや平行縞が出る crackField/brush('h') を廃し、柔らかなガッシュ斑＋微細骨材粒子に整える。
+      const w = wash(u, v, seed + 17, 3);
+      const patch = noise(u, v, 8, 8, seed + 17);
+      const wear = noise(u, v, 3, 3, seed + 29);
+      const moss = smoothstep(0.78, 0.96, noise(u, v, 5, 5, seed + 41)) * 0.24;
+      let c = mixColor(C.lavender, C.lavenderDeep, limit(0.40 - w * 0.85 + (0.5 - wear) * 0.22 + grain * 0.14, 0, 1));
+      c = mixColor(c, C.warmGrey, limit((patch - 0.5) * 0.45 + 0.08, 0, 0.35));
       c = mixColor(c, C.moss, moss);
-      c = mixColor(c, C.cream, 0.1 + grit * 0.09 + Math.max(0, w) * 0.16);
-      c = scaleColor(c, 1 - crack * 0.16);
-      const bump = 130 + (1 - crack) * 30 + grain * 14 - patch * 10;
-      return [c[0], c[1], c[2], bump, 202 + patch * 26 + grit * 12];
+      c = mixColor(c, C.cream, 0.08 + grit * 0.07 + Math.max(0, w) * 0.10);
+      const bump = 148 + (grain - 0.5) * 14 + (grit - 0.5) * 8 - (patch - 0.5) * 8;
+      return [c[0], c[1], c[2], bump, 214 + patch * 20 + grit * 12];
     }
     case SURFACE_TILE.paving: {
       // ラベンダーグレーの石畳＋明るいクリーム目地。石ごとに色が違い、目地へ絵具が溜まる。
