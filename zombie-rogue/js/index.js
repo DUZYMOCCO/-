@@ -43,7 +43,7 @@ import {createProps3D} from './props3d.mjs?v=117';
 import {iconSvg} from './craft_icons.mjs?v=57';
 import {installRenderProfile} from './render_profile.mjs?v=124';
 import {createEnvironmentSurfaces} from './environment_surfaces.mjs?v=120';
-import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=128';
+import {installActors,meleeVisualProgress,sneakTier} from './actor_scene.mjs?v=129';
 import {buildAllRuins} from './ruin_buildings.mjs?v=7';
 import {attachRuinFacades} from './ruin_facade.mjs?v=70';
 import {attachRoadProps,roadPropColliders} from './road_props.mjs?v=106';
@@ -1482,7 +1482,7 @@ function createApp(){return Object.assign(Object.create(original),{
    const gadRes=stepGadgets(f.gadgets,g.pos,dt);
    f.inSmoke=gadRes.inSmoke;
 
-   // クラン派閥＆人間vsゾンビの鉢合わせ喧嘩
+   // クラン派閥＆人間vsゾンビの鉢合わせ喧嘩（間合い取り・回り込み・武器振り・ヒット演出付き）
    for(const z of g.zombies)if(z.inSkirmish)z.inSkirmish=false;
    const fightRes=stepFactionFights(g.zombies,dt);
    f.skirmishCount=fightRes.skirmishCount;
@@ -1490,15 +1490,41 @@ function createApp(){return Object.assign(Object.create(original),{
     const a=eng.attacker;
     a.inSkirmish=true;
     a.yaw=Math.atan2(-eng.dx,-eng.dz);
-    if(eng.dist>2.2){
-     const sp=(a.speed||2.2)*0.55*dt;
-     a.x+=(eng.dx/eng.dist)*sp;
-     a.z+=(eng.dz/eng.dist)*sp;
+    const invD=eng.dist>1e-4?1/eng.dist:0;
+    const ux=eng.dx*invD, uz=eng.dz*invD;
+    const sp=(a.speed||2.2)*dt;
+    if(eng.dist>2.1){
+     // 間合いまで踏み込む
+     a.x+=ux*sp*0.65;
+     a.z+=uz*sp*0.65;
+    }else if(eng.dist<1.25){
+     // 密着しすぎを防ぐ小さな後退
+     a.x-=ux*sp*0.55;
+     a.z-=uz*sp*0.55;
+    }else if(!(a.skirmishSwingT>0)){
+     // 攻撃待機中は横へ小さく回り込んで「睨み合い＋間合い取り」の動きを出す
+     const strafeSign=((String(a.id||'').charCodeAt(0)||1)%2===0?1:-1);
+     a.x+=-uz*strafeSign*sp*0.38;
+     a.z+=ux*strafeSign*sp*0.38;
     }
    }
    for(const atk of fightRes.attacks){
     if(!atk.target.alive)continue;
-    g.hitZombie(atk.target,atk.damage,false,{x:atk.target.x-atk.attacker.x,y:0.2,z:atk.target.z-atk.attacker.z},{x:atk.target.x,y:1.0,z:atk.target.z},{quiet:true,factionFight:true,knock:0.8});
+    const a=atk.attacker, t=atk.target;
+    const dx=t.x-a.x, dz=t.z-a.z, d=Math.hypot(dx,dz)||1;
+    const ux=dx/d, uz=dz/d;
+    // 攻撃モーション起動＋小さな踏み込み＆受け手ノックバック
+    a.skirmishSwingDur=a.faction==='human'?0.62:0.78;
+    a.skirmishSwingT=a.skirmishSwingDur;
+    a.x+=ux*0.18; a.z+=uz*0.18;
+    t.x+=ux*0.32; t.z+=uz*0.32;
+    g.hitZombie(t,atk.damage,false,{x:dx,y:0.2,z:dz},{x:t.x,y:1.0,z:t.z},{quiet:true,factionFight:true,knock:0.9});
+    // プレイヤーから視認距離内ならヒット火花＆控えめな打撃音を鳴らす
+    const pDist=Math.hypot(t.x-g.pos.x,t.z-g.pos.z);
+    if(pDist<38){
+     g.fx?.meleeHitFx?.(new THREE.Vector3(t.x,(t.y||0)+1.15,t.z),new THREE.Vector3(ux,0,uz),'h','bat',new THREE.Vector3(-uz,0,ux));
+     if(pDist<22)this.sfx.smack?.('stick',0.35*(1-pDist/22));
+    }
    }
 
    // エンカウンターステップ（山賊キャンプ／投下物資／三つ巴）

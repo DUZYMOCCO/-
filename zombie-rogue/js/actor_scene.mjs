@@ -231,9 +231,10 @@ export function evalFemalePowerbombPose(progress, pairedPose = null, isRelease =
   const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
   const endX = Number.isFinite(pairedPose?.x) ? pairedPose.x : (isRelease ? -0.0269 : 0);
   const endZ = Number.isFinite(pairedPose?.z) ? pairedPose.z : (isRelease ? -1.4536 : -1.0891);
-  const startZ = -0.72;
-  const apexY = 0.58, apexZ = -0.27;
-  const slamZ = -0.85;
+  const startZ = -0.68;
+  // プレイヤー胴体にめり込まない前方位置(-0.46)で持ち上げ、控えめな後傾(-0.32)に留める
+  const apexY = 0.50, apexZ = -0.46;
+  const slamZ = -0.88;
 
   if (p < 0.18) {
     return {
@@ -248,7 +249,7 @@ export function evalFemalePowerbombPose(progress, pairedPose = null, isRelease =
       x: 0,
       y: apexY * su,
       z: startZ + (apexZ - startZ) * su,
-      rotX: -0.75 * su,
+      rotX: -0.32 * su,
       clip: 'HurtHeavy', clipProgress: 0.25 + 0.55 * u, ground: false,
     };
   }
@@ -259,18 +260,18 @@ export function evalFemalePowerbombPose(progress, pairedPose = null, isRelease =
       x: 0,
       y: apexY * (1 - su),
       z: apexZ + (slamZ - apexZ) * su,
-      rotX: -0.75 - 0.65 * su,
+      rotX: -0.32 - 0.63 * su,
       clip: 'HurtHeavy', clipProgress: 0.80 + 0.20 * u, ground: false,
     };
   }
   const s = Math.min(1, (p - 0.59) / (isRelease ? 0.27 : 0.22));
   const ss = s * s * (3 - 2 * s);
-  const bounce = Math.sin(s * Math.PI) * (isRelease ? 0.22 : 0.10) * (1 - s);
+  const bounce = Math.sin(s * Math.PI) * (isRelease ? 0.18 : 0.08) * (1 - s);
   return {
     x: endX * ss,
     y: bounce,
     z: slamZ + (endZ - slamZ) * ss,
-    rotX: -1.40 * (1 - ss) + 0,
+    rotX: -0.95 * (1 - ss) + 0,
     clip: 'Knockdown', clipProgress: ss, ground: true,
   };
 }
@@ -991,9 +992,17 @@ varying vec3 zrActorNormal;`)
       } else if (reactClip !== 'PainHold') {
         record.activePainClip = null;
       }
-      const walking = enemy.state === 'walk' && (record.smoothSpeed > 0.14 || dt <= 0.001);
+      // 敵同士の抗争中（skirmishSwingT > 0）は攻撃モーションを確実に再生する
+      const skirmishSwinging = enemy.skirmishSwingT > 0;
+      if (skirmishSwinging) enemy.skirmishSwingT = Math.max(0, enemy.skirmishSwingT - Math.max(0, Math.min(0.1, dt || 0)));
+      const skirmishSwingProg = skirmishSwinging
+        ? Math.min(1, Math.max(0, 1 - enemy.skirmishSwingT / (enemy.skirmishSwingDur || 0.62)))
+        : undefined;
+      const walking = (enemy.state === 'walk' || enemy.inSkirmish) && (record.smoothSpeed > 0.14 || dt <= 0.001);
       const running = walking && (enemy.kind === 'runner' || record.smoothSpeed > 3.4);
-      const clip = reactClip ? reactClip : record.femaleBandit
+      const clip = reactClip ? reactClip
+        : skirmishSwinging ? (record.femaleBandit ? 'Attack' : (human ? 'HumanAttack' : 'ZombieAttack'))
+        : record.femaleBandit
         ? (enemy.state === 'attack' ? 'Attack' : walking ? (running ? 'Run' : 'Walk') : 'Idle')
         : enemy.kind === 'crawler' ? 'Prone'
           : enemy.state === 'attack' ? (human ? 'HumanAttack' : 'ZombieAttack')
@@ -1003,7 +1012,8 @@ varying vec3 zrActorNormal;`)
       const animSpeed = (clip === 'Walk' || clip === 'Run' || clip === 'ZombieWalk') && record.smoothSpeed > 0.14
         ? Math.min(1.65, Math.max(0.55, record.smoothSpeed / refSpeed))
         : 1;
-      actor.update(dt, { clip, moving: walking && !react, progress: react?.progress, speed: animSpeed });
+      const prog = react ? react.progress : skirmishSwingProg;
+      actor.update(dt, { clip, moving: walking && !react && !skirmishSwinging, progress: prog, speed: animSpeed });
       if (record.femaleBandit) groundLyingGirl(record, react, dt);
     }
   }
