@@ -1197,6 +1197,29 @@ function buildShell(Context, plan) {
   b.quad([bb.x0 + 1.2, y + 1.16, bb.z1 - 0.02], [bb.x0 + 2.9, y + 1.16, bb.z1 - 0.02],
     [bb.x0 + 2.9, y + 2.02, bb.z1 - 0.02], [bb.x0 + 1.2, y + 2.02, bb.z1 - 0.02], 0xffffff, NOTICE_TILE);
 
+  // ── 外壁クラッディング（内壁の群青が外へ露出するのを完全防止・追加ドロー0）──
+  // 木造廃校らしい温かなクリーム木壁（WOOD_TILE + 明るい風化漆喰ティント）＋庇付き屋根。
+  const extC = col3(0xe2d6c2);
+  const roofC = col3(0x6d5040);
+  const ox0 = bb.x0 - 0.08, ox1 = bb.x1 + 0.08, oz0 = bb.z0 - 0.08, oz1 = bb.z1 + 0.08;
+  // 東外壁・南外壁
+  b.quad([ox1, y, oz1], [ox1, y, oz0], [ox1, top, oz0], [ox1, top, oz1], extC, WOOD_TILE);
+  b.quad([ox1, y, oz1], [ox0, y, oz1], [ox0, top, oz1], [ox1, top, oz1], extC, WOOD_TILE);
+  // 北外壁（扉開口を抜く）
+  b.quad([ox0, y, oz0], [d.x0, y, oz0], [d.x0, top, oz0], [ox0, top, oz0], extC, WOOD_TILE);
+  b.quad([d.x1, y, oz0], [ox1, y, oz0], [ox1, top, oz0], [d.x1, top, oz0], extC, WOOD_TILE);
+  b.quad([d.x0, d.y1, oz0], [d.x1, d.y1, oz0], [d.x1, top, oz0], [d.x0, top, oz0], extC, WOOD_TILE);
+  // 西外壁（4連窓の腰壁・まぐさ・方立）
+  b.quad([ox0, y, oz0], [ox0, y, oz1], [ox0, sill, oz1], [ox0, sill, oz0], extC, WOOD_TILE);
+  b.quad([ox0, head, oz0], [ox0, head, oz1], [ox0, top, oz1], [ox0, top, oz0], extC, WOOD_TILE);
+  for (const pier of plan.piers) {
+    const z0 = pier.cz - pier.width / 2, z1 = pier.cz + pier.width / 2;
+    b.quad([ox0, sill, z0], [ox0, sill, z1], [ox0, head, z1], [ox0, head, z0], extC, WOOD_TILE);
+  }
+  // 軒庇と屋根スラブ（外から箱っぽさを消す）
+  b.box(ox0 - 0.35, top, oz0 - 0.35, ox1 + 0.35, top + 0.24, oz1 + 0.35, roofC, WOOD_TILE);
+  b.box(ox0 + 0.35, top + 0.24, oz0 + 0.35, ox1 - 0.35, top + 0.62, oz1 - 0.35, roofC, WOOD_TILE);
+
   const geo = geometryOf(T, b);
   const mat = new T.MeshStandardMaterial({
     vertexColors: true, roughness: 0.88, metalness: 0.02, side: T.DoubleSide,

@@ -1,4 +1,8 @@
-# ポストアポカリプスウォーク — 現在地（v2.50.0 / キャッシュ v113）
+# ポストアポカリプスウォーク — 現在地（v3.0.0 / キャッシュ v114）
+
+- **クリーン描画基盤 `js/world_v2/` 刷新（v3.0.0 / キャッシュ v114）：**
+  - `js/world_v2/palette.mjs` ＋ `js/world_v2/meadow_v2.mjs`：旧描画モジュールの制約から切り離し、`watercolor_meadow_sim.html` の3層高密度 `ShaderMaterial` 草原（水彩草タフト 2,800 ＋ 腰〜胸高の黄金アイボリーススキ穂 1,600 ＋ 白い野花 950、合計3ドローコール・12パスカラーブリード）をそのまま移植。
+  - 起動時固定ソフトシャドウ（`PCFSoftShadowMap`・実行中切替ゼロで iOS フリーズなし）による濃い青紫落ち影＋廃校教室の木造外壁＆庇屋根クラッディング（内壁の青露出を完全解消）。ドローコール 121・コンソールエラー 0 件・全666テスト通過。水面（`sky_water.mjs`・`waterfall.mjs`）および全ゲームロジック・チョークスラム／ジャーマンは無変更維持。
 
 - **Golden Reference 忠実移植統合（v2.50.0 / キャッシュ v113）：**
   - **屋外水彩ガッシュ**：直立3枚交差クロスカード＋`applyColorBleed`（`grass_carpet.mjs`＝緑〜黄緑草タフト＋野花 / `stealth_grass.mjs`＝ススキ穂分離）、ドメインワープFBM 4色ガッシュ地面＆ラベンダー道路（`terrain_mesh.mjs`）、`TIME_PRESETS`（朝08:22・昼下がり・抑えめ夕方、`painterly_style.mjs`）、太陽方向クリーム↔ラベンダー高さフォグ（`render_profile.mjs`、全モジュール `?v=113` 統一）。水面（`sky_water.mjs` / `waterfall.mjs`）は無変更維持。

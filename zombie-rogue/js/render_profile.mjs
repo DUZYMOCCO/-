@@ -280,9 +280,25 @@ export function installRenderProfile(THREE, game) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = false;
-  game.shadows = false;
-  game.sun.castShadow = false;
+  // 起動時からソフトシャドウを常時ON固定（実行中の shadowMap.enabled 切替を一切行わないため
+  // iOS Safari WebGL フリーズゼロで、木・建物から道路・草原へ濃い青紫の落ち影を落とす）。
+  renderer.shadowMap.enabled = true;
+  if (THREE.PCFSoftShadowMap !== undefined) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  game.shadows = true;
+  if (game.sun) {
+    game.sun.castShadow = true;
+    if (game.sun.shadow) {
+      game.sun.shadow.mapSize?.set?.(1024, 1024);
+      const sc = game.sun.shadow.camera;
+      if (sc) {
+        sc.near = 2; sc.far = 120;
+        sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40;
+        sc.updateProjectionMatrix?.();
+      }
+      game.sun.shadow.bias = -0.0005;
+      game.sun.shadow.normalBias = 0.03;
+    }
+  }
   if (game.crowd) game.crowd.blobsOn = false;
   game.gov = new QualityGovernor({ hiMs: 18.8, capMs: 23, loMs: 17.2, win: 1500 });
   game.basePR = Math.min(game.basePR, 1.35);
@@ -442,9 +458,10 @@ export function installRenderProfile(THREE, game) {
           if (game.hemi) {
             game.hemi.color.setHex(pr.hemiSky);
             game.hemi.groundColor.setHex(pr.hemiGround);
-            game.hemi.intensity = pr.hemiIntensity * (1 - 0.72 * shW);
+            // 濃い青紫の落ち影と陽だまりの明暗差を際立たせるため、環境光は過剰に持ち上げない。
+            game.hemi.intensity = pr.hemiIntensity * 0.74 * (1 - 0.72 * shW);
           }
-          scene.environmentIntensity = wc.envIntensity * (1 - 0.55 * shW);
+          scene.environmentIntensity = wc.envIntensity * 0.52 * (1 - 0.55 * shW);
           if (renderer && Number.isFinite(pr.exposure)) {
             renderer.toneMappingExposure = pr.exposure + (Number(sh?.exposureBoost) || 0) * shW;
           }

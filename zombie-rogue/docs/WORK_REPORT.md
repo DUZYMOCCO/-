@@ -1,5 +1,17 @@
 # 作業報告
 
+## 2026-12-07 — v3.0.0 クリーン描画基盤 `world_v2/` 構築（Golden Reference 3層高密度草原＋常時ソフトシャドウ＋廃校木壁外装）
+
+- **やったこと**：
+  - **新クリーン描画基盤 `js/world_v2/` 新設（旧描画モジュール非依存）**：
+    - [world_v2/palette.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/palette.mjs)：`watercolor_meadow_sim.html` そのままの `WORLD_V2_TIME_PRESETS`・`GLSL_V2_NOISE_AND_FOG`・共有ユニフォーム群。
+    - [world_v2/meadow_v2.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/meadow_v2.mjs)：Golden Reference 100% 忠実移植の **3層高密度ストリーミング草原（合計3ドローコール）** — 水彩草タフト（2,800株）＋腰〜胸高の黄金アイボリーススキ穂（1,600株・`1.04m`）＋白い野花クラスター（950株）。純粋 `ShaderMaterial`（Alpha Test `0.42`・85%上向き法線・広域風の波＆シマー・逆光透過・青紫接地AO・プレイヤー押し分け・方向性フォグ）＋12パス `applyColorBleed` テクスチャ。
+  - **起動時固定ソフトシャドウ＆濃い青紫の落ち影（[render_profile.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/render_profile.mjs)・[scenery.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/scenery.mjs)）**：
+    - `renderer.shadowMap.enabled = true`（`PCFSoftShadowMap`・1024px・40m四方シャドウカメラ）を起動時のみ有効固定（実行中のON/OFF切替ゼロ＝iOS Safari フリーズゼロ）。木・高架橋・建物に `castShadow = true`、地形に `receiveShadow = true` を設定し、環境光過多を抑えて濃い青紫の落ち影と陽だまりの明暗差を確立。
+  - **廃校教室セーフハウスの外壁クラッディング（[safehouse_sunset.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/safehouse_sunset.mjs)）**：
+    - 内壁の群青ペイントが外へ露出していた不具合を解消し、追加ドローコール 0 のまま温かな木造校舎外壁（`WOOD_TILE`＋クリームティント）と軒庇付き屋根を追加。
+- **検証結果**：Playwright 実機 WebGL で屋外（朝・池＆腰〜胸高ススキ草原／夕方・ラベンダー道路＆木造校舎外装＆落ち影）および室内3アングル＋入室動画を目視検品。ドローコール **121**・コンソールエラー **0件**・**全666テスト通過（pass 666 / fail 0）**。水面（`sky_water.mjs`・`waterfall.mjs`）と全ゲームロジックは無変更維持。キャッシュ `v114` / `3.0.0` へ更新。
+
 ## 2026-12-07 — v2.50.0 Golden Reference（屋外水彩・室内夕陽セーフハウス）忠実移植統合
 
 - **やったこと**：
