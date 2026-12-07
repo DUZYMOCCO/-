@@ -15,6 +15,7 @@ export const OIL_TERRAIN_UNIFORM_DEFAULTS = Object.freeze({
   strokeFine: Object.freeze([0.35, 0.9]),   // 水彩紙の紙肌・絵具の粒感（淡く残す）
   impastoSteps: 5,                          // 柔らかい色面分割（gouache washes）
   impastoStepMix: 0.12,                     // 平滑さを残す段差の混ぜ率
+  shadowTint: 0x4c62a6,                     // 影の青紫リフト（Golden Reference morning）
 });
 
 // 1D 軸オフセット表（対称・123頂点 → 15,129頂点 / 1ドローコール）
@@ -60,6 +61,9 @@ function makeTerrainDetailTexture(T) {
   return tex;
 }
 
+const lerpByte = (a, b, t) => (a + (b - a) * t) / 255;
+// sRGB(0..1) → リニア（uShadowTint はリニア空間で合成されるため）
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const clamp = (v, lo = 0, hi = 1) => (v < lo ? lo : v > hi ? hi : v);
 const smoothstep = (e0, e1, x) => {
   const t = clamp((x - e0) / (e1 - e0));
@@ -204,6 +208,8 @@ export function createTerrainVisuals(T, map, terrain) {
   const oilUniforms = {
     uOilMode: { value: OIL_TERRAIN_UNIFORM_DEFAULTS.uOilMode },
     uOilWaterY: { value: OIL_TERRAIN_UNIFORM_DEFAULTS.uOilWaterY },
+    // Golden Reference の影の青紫リフト（#4c62a6 朝 / #363a7d 夕方 / 夜は暗藍へ）
+    uShadowTint: { value: new T.Color(OIL_TERRAIN_UNIFORM_DEFAULTS.shadowTint) },
   };
   const mat = new T.MeshStandardMaterial({
     map: detailTex,
@@ -222,6 +228,7 @@ export function createTerrainVisuals(T, map, terrain) {
     shader.uniforms.uDappleSunset = dappleUniforms.uDappleSunset;
     shader.uniforms.uOilMode = oilUniforms.uOilMode;
     shader.uniforms.uOilWaterY = oilUniforms.uOilWaterY;
+    shader.uniforms.uShadowTint = oilUniforms.uShadowTint;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -250,6 +257,7 @@ export function createTerrainVisuals(T, map, terrain) {
         uniform float uDappleSunset;
         uniform float uOilMode;
         uniform float uOilWaterY;
+        uniform vec3 uShadowTint;
         varying vec3 vDappleWorldPos;
         varying vec3 vOilNormalW;
         float _dappleHash(vec2 p) {
@@ -276,6 +284,28 @@ export function createTerrainVisuals(T, map, terrain) {
             mix(_oilHash(i + vec2(0.0, 1.0)), _oilHash(i + vec2(1.0, 1.0)), u.x),
             u.y
           );
+        }
+        // ─── Golden Reference（watercolor_meadow_sim.html）の
+        //     ドメインワープ FBM ガッシュ色面ウォッシュ ─────────────
+        float pNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = _oilHash(i);
+          float b = _oilHash(i + vec2(1.0, 0.0));
+          float c = _oilHash(i + vec2(0.0, 1.0));
+          float d = _oilHash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+        // 4オクターブ・回転付き FBM（格子軸の繰り返し・斜めの癖を消す）
+        float pFbm(vec2 p) {
+          float v = 0.0, amp = 0.5;
+          mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+          for (int i = 0; i < 4; i++) {
+            v += amp * pNoise(p);
+            p = rot * p * 2.03 + vec2(17.3, -9.1);
+            amp *= 0.5;
+          }
+          return v;
         }
         // 筆致の向きを与えられた角度へ揃え、ストローク方向へ引き伸ばした異方性ノイズ。
         // cell.x がストローク長、cell.y がストローク幅（m）。大ぶり 8.0×3.5m／紙肌 0.90×0.35m。
@@ -377,6 +407,50 @@ export function createTerrainVisuals(T, map, terrain) {
             base = mix(base, C_SHADOW, cool * 0.40);
             base = mix(base, C_SUNGLOW, warm * (0.16 + 0.22 * washA));
             base = mix(base, C_GRASS, warm * 0.12);
+
+            // ④b Golden Reference のドメインワープ FBM ガッシュ色面ウォッシュ
+            //     4オクターブ FBM のワープで色面の縁を歪ませ、水彩の溜まりを作る
+            vec2 wp = owp;
+            vec2 warp = vec2(
+              pFbm(wp * 0.055 + vec2(3.1, 1.7)),
+              pFbm(wp * 0.055 + vec2(-4.2, 6.8))
+            ) - 0.5;
+            float wash1 = pFbm(wp * 0.065 + warp * 1.45);
+            float wash2 = pFbm(wp * 0.14 - warp * 1.1 + vec2(9.2, -5.4));
+            float gran = pNoise(wp * 1.65) * 0.6 + pNoise(wp * 4.2) * 0.4;
+            // ガッシュ4色パレット（リファレンスのリニア値をそのまま使う）
+            vec3 colSunGreen = vec3(0.42, 0.55, 0.16); // 陽だまりの黄緑
+            vec3 colOchre    = vec3(0.68, 0.50, 0.19); // 黄金オーカー
+            vec3 colSage     = vec3(0.24, 0.40, 0.21); // 柔らかなセージ
+            vec3 colTealDip  = vec3(0.14, 0.30, 0.36); // 窪み・日陰の青緑ティール
+            vec3 gouache = mix(colSage, colSunGreen, smoothstep(0.28, 0.74, wash1));
+            // 丘の高い場所ほど黄金オーカー寄りへ
+            gouache = mix(gouache, colOchre,
+              smoothstep(0.50, 0.94, wash2) * 0.55
+              + smoothstep(1.2, 3.6, vDappleWorldPos.y) * 0.45);
+            // 窪み・日陰は青緑ティールへ沈める（黒へは落とさない）
+            gouache = mix(gouache, colTealDip,
+              clamp(slopeK * 0.55 + (1.0 - lit) * 0.30, 0.0, 1.0) * 0.50);
+            // 色面境界の微細な水彩エッジ溜まり（縁だけ濃く溜まる絵具）
+            float edgePool = (1.0 - smoothstep(0.0, 0.075, abs(wash1 - 0.5))) * 0.26
+              + (1.0 - smoothstep(0.0, 0.05, abs(wash2 - 0.5))) * 0.14;
+            gouache *= 1.0 - edgePool;
+            // 紙目粒状感（0.91 + gran * 0.18）
+            gouache *= 0.91 + gran * 0.18;
+            base = mix(base, gouache, 0.46 * oilK);
+            // アスファルト道路：真っ黒にせず空を映すラベンダーグレー〜スレートブルーへ
+            // （暗く彩度の低い頂点カラー＝舗装だけを拾う。edge0 < edge1 を守る）
+            float roadK = (1.0 - smoothstep(0.22, 0.31, vcolLum)) * (1.0 - lush) * (1.0 - rust);
+            if (roadK > 0.002) {
+              vec3 asphalt = mix(vec3(0.20, 0.23, 0.35), vec3(0.32, 0.35, 0.48),
+                wash2 * 0.75 + gran * 0.25);
+              base = mix(base, asphalt, roadK * 0.78);
+            }
+            // 影の青紫リフト：暗部を黒潰れさせず柔らかく持ち上げる
+            // （夜は uDappleNight で抑え、暗闇ステルスを壊さない）
+            float lift = clamp(1.0 - dot(base, vec3(0.2126, 0.7152, 0.0722)) * 1.35, 0.0, 1.0);
+            lift *= (1.0 - 0.88 * clamp(uDappleNight, 0.0, 1.0));
+            base = mix(base, base * 0.80 + uShadowTint * 0.34, lift * 0.55);
 
             // ⑤ 面の粒立ちは水彩紙のごく弱いムラに留め、明るい面へ砂色をひと刷け
             base *= mix(0.965, 1.050, grain);
@@ -569,6 +643,22 @@ export function createTerrainVisuals(T, map, terrain) {
         if (sd) dappleUniforms.uDappleSunDir.value.set(sd[0], sd[1], sd[2]).normalize();
         dappleUniforms.uDappleNight.value = clock.night ?? 0;
         dappleUniforms.uDappleSunset.value = clock.sunset ?? 0;
+        // 影の青紫リフト：#4c62a6（朝）→ #363a7d（夕方）→ 夜は暗藍へ落とす
+        if (oilUniforms.uShadowTint) {
+          const ns = Math.min(1, Math.max(0, Number(clock.sunset) || 0));
+          const nn = Math.min(1, Math.max(0, Number(clock.night) || 0));
+          const warmR = srgbToLinear(lerpByte(0x4c, 0x36, ns));
+          const warmG = srgbToLinear(lerpByte(0x62, 0x3a, ns));
+          const warmB = srgbToLinear(lerpByte(0xa6, 0x7d, ns));
+          const darkR = srgbToLinear(0x14 / 255);
+          const darkG = srgbToLinear(0x1d / 255);
+          const darkB = srgbToLinear(0x34 / 255);
+          oilUniforms.uShadowTint.value.setRGB(
+            warmR + (darkR - warmR) * nn,
+            warmG + (darkG - warmG) * nn,
+            warmB + (darkB - warmB) * nn,
+          );
+        }
       }
       if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
       const tx = Math.round(px / SNAP) * SNAP;
