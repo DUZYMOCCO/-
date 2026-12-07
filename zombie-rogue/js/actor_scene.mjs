@@ -292,22 +292,36 @@ varying vec3 zrActorNormal;`)
         reflectedLight.directDiffuse *= zrActorDirect;
         reflectedLight.directSpecular *= zrActorDirect;`);
       const safehouse = `
-        if (zrSafehouseBlend > 0.001) {
-          // 暗部（luma < 0.42）を黒ではなく深い群青（#272b6b）へ持ち上げる。
-          float zrLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-          float zrShadowMask = 1.0 - smoothstep(0.04, 0.42, zrLuma);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb,
-            gl_FragColor.rgb + zrSafehouseIndigo * 0.26,
-            zrShadowMask * 0.85 * zrSafehouseBlend);
-          // 西窓（-X）を向くエッジへ黄金フレネルリム。窓に近いほど強い。
+        {
           vec3 zrN = normalize(zrActorNormal);
           vec3 zrV = normalize(cameraPosition - zrActorPos);
-          float zrFres = pow(1.0 - max(dot(zrN, zrV), 0.0), 3.0);
-          float zrWindowFacing = smoothstep(-0.35, 0.75, dot(zrN, normalize(zrSafehouseWindowDir)));
-          float zrBackSun = pow(max(dot(-zrV, normalize(zrSafehouseSunDir)), 0.0), 1.8) * 0.55 + 0.45;
-          float zrWindowProx = smoothstep(zrSafehouseWinX1, zrSafehouseWinX0, zrActorPos.x);
-          gl_FragColor.rgb += zrSafehouseRim * zrFres * zrWindowFacing * zrBackSun
-            * (0.45 + 0.75 * zrWindowProx) * 0.75 * zrSafehouseBlend;
+          float zrLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+          float zrFres = pow(1.0 - max(dot(zrN, zrV), 0.0), 2.8);
+          // Concept Art ④準拠（屋外）：肌・衣服の影側を背景と同じ青紫へ馴染ませ、
+          // 肩・髪・バックパック・武器の輪郭へ細い黄金リムライトを走らせる。
+          float zrOut = (1.0 - clamp(zrSafehouseBlend, 0.0, 1.0)) * (1.0 - clamp(zrActorIndoor, 0.0, 1.0));
+          if (zrOut > 0.001) {
+            vec3 zrDaySun = normalize(vec3(0.58, 0.36, -0.73));
+            float zrNdl = dot(zrN, zrDaySun);
+            // リニア空間の澄んだ青紫影（sRGB #384a7c ≒ linear 0.035, 0.055, 0.145）
+            float zrOutShad = clamp((1.0 - smoothstep(0.02, 0.18, zrLuma)) * 0.55 + (1.0 - smoothstep(-0.15, 0.25, zrNdl)) * 0.45, 0.0, 1.0);
+            vec3 zrOutIndigo = vec3(0.032, 0.052, 0.135);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.84, 0.88, 1.08) + zrOutIndigo, zrOutShad * 0.48 * zrOut);
+            float zrRimSun = smoothstep(-0.15, 0.80, zrNdl * 0.55 + 0.45);
+            gl_FragColor.rgb += vec3(0.95, 0.78, 0.36) * zrFres * zrRimSun * 0.36 * zrOut;
+          }
+          if (zrSafehouseBlend > 0.001) {
+            // 室内セーフハウス：暗部（luma < 0.42）を深い群青（#272b6b）へ持ち上げ、西窓側へ黄金リム。
+            float zrShadowMask = 1.0 - smoothstep(0.04, 0.42, zrLuma);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb,
+              gl_FragColor.rgb + zrSafehouseIndigo * 0.26,
+              zrShadowMask * 0.85 * zrSafehouseBlend);
+            float zrWindowFacing = smoothstep(-0.35, 0.75, dot(zrN, normalize(zrSafehouseWindowDir)));
+            float zrBackSun = pow(max(dot(-zrV, normalize(zrSafehouseSunDir)), 0.0), 1.8) * 0.55 + 0.45;
+            float zrWindowProx = smoothstep(zrSafehouseWinX1, zrSafehouseWinX0, zrActorPos.x);
+            gl_FragColor.rgb += zrSafehouseRim * zrFres * zrWindowFacing * zrBackSun
+              * (0.45 + 0.75 * zrWindowProx) * 0.75 * zrSafehouseBlend;
+          }
         }`;
       frag = frag.includes('#include <opaque_fragment>')
         ? frag.replace('#include <opaque_fragment>', `#include <opaque_fragment>${safehouse}`)
@@ -324,6 +338,8 @@ varying vec3 zrActorNormal;`)
     const meshes = [];
     root.traverse((object) => { if (object.isMesh) meshes.push(object); });
     for (const mesh of meshes) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of materials) indoorMaterial(material);
       mesh.onBeforeRender = function (renderer, scene, camera, geometry, material) {

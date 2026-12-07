@@ -162,3 +162,83 @@ export function updateWorldV2Uniforms(uniforms, dt, clock, playerPos) {
     uniforms.uPlayerPos.value.set(px, py, pz);
   }
 }
+
+/**
+ * 全オブジェクト共通の水彩・ガッシュ陰影フック（追加ドローコール 0）。
+ * 日向＝温かな黄金〜クリーム斜光＋リムライト、影側＝黒や泥茶に潰さず
+ * 濃く澄んだ青紫〜インディゴ（uShadowTint）へ持ち上げる。夜は uNight で自動減衰。
+ */
+export function applyWorldV2Painterly(mat, uniforms, opts = {}) {
+  if (!mat || !uniforms) return mat;
+  const rimScale = Number.isFinite(opts.rimScale) ? opts.rimScale : 0.85;
+  const shadowLift = Number.isFinite(opts.shadowLift) ? opts.shadowLift : 0.72;
+  const sunWarm = Number.isFinite(opts.sunWarm) ? opts.sunWarm : 0.22;
+  const tag = opts.tag || 'v2p';
+  const prevCompile = mat.onBeforeCompile;
+  const prevKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer);
+    shader.uniforms.uV2SunDir = uniforms.uSunDir;
+    shader.uniforms.uV2SunCol = uniforms.uSunColor;
+    shader.uniforms.uV2ShadowTint = uniforms.uShadowTint;
+    shader.uniforms.uV2RimStr = uniforms.uRimStrength;
+    shader.uniforms.uV2Night = uniforms.uNight;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vV2WPos;
+varying vec3 vV2WNrm;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+#ifdef USE_INSTANCING
+  vV2WPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+  vV2WNrm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+#else
+  vV2WPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vV2WNrm = normalize(mat3(modelMatrix) * objectNormal);
+#endif`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec3 uV2SunDir;
+uniform vec3 uV2SunCol;
+uniform vec3 uV2ShadowTint;
+uniform float uV2RimStr;
+uniform float uV2Night;
+varying vec3 vV2WPos;
+varying vec3 vV2WNrm;`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+{
+  float _v2Day = 1.0 - clamp(uV2Night, 0.0, 1.0) * 0.88;
+  vec3 _v2N = normalize(vV2WNrm);
+  vec3 _v2V = normalize(cameraPosition - vV2WPos);
+  vec3 _v2S = normalize(uV2SunDir);
+  float _v2Ndl = dot(_v2N, _v2S);
+  float _v2Lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+  // リニア空間：影側・低輝度部を黒や泥茶に潰さず、濃く澄んだ青紫〜インディゴへ寄せる
+  float _v2Shad = clamp((1.0 - smoothstep(0.02, 0.20, _v2Lum)) * 0.55 + (1.0 - smoothstep(-0.15, 0.28, _v2Ndl)) * 0.48, 0.0, 1.0);
+  vec3 _v2Indigo = uV2ShadowTint * 0.16;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.84, 0.88, 1.08) + _v2Indigo, _v2Shad * ${shadowLift.toFixed(2)} * _v2Day);
+  // 日向側へ温かな黄緑〜黄金の抜け感＋輪郭の細い黄金リムライト
+  float _v2Lit = smoothstep(0.15, 0.85, _v2Ndl);
+  gl_FragColor.rgb += uV2SunCol * gl_FragColor.rgb * _v2Lit * ${sunWarm.toFixed(2)} * _v2Day;
+  float _v2Fres = pow(1.0 - max(dot(_v2N, _v2V), 0.0), 3.0);
+  float _v2RimSun = smoothstep(-0.20, 0.80, _v2Ndl * 0.55 + 0.45);
+  gl_FragColor.rgb += uV2SunCol * _v2Fres * _v2RimSun * uV2RimStr * ${(rimScale * 0.34).toFixed(3)} * _v2Day;
+}`,
+      );
+  };
+  mat.customProgramCacheKey = () => `${prevKey}:wv2-${tag}`;
+  mat.needsUpdate = true;
+  return mat;
+}

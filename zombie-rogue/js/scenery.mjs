@@ -13,14 +13,14 @@ import {applyHeightFog} from './render_profile.mjs?v=113';
 import {createSkyWater,frontierRiver,makeBankReedGeometry,makeBankStoneGeometry,riverBankDetails,waterwayExclusion} from './sky_water.mjs?v=95';
 import {biomeAt,BIOME_FLORA} from './world_biomes.mjs?v=1';
 import {createTerrainVisuals} from './terrain_mesh.mjs?v=113';
-import {createForestVisuals} from './forest_visuals.mjs?v=102';
+import {createForestVisuals} from './forest_visuals.mjs?v=118';
 import {planBiomeProps,createBiomePropsVisuals} from './biome_props.mjs?v=102';
 import {createGrassCarpet} from './grass_carpet.mjs?v=113';
 import {createStealthGrassVisuals} from './stealth_grass.mjs?v=113';
 import {createWaterfallVisuals} from './waterfall.mjs?v=106';
 import {createSafehouseClassroom} from './safehouse_sunset.mjs?v=116';
-import {createWorldV2Uniforms,updateWorldV2Uniforms} from './world_v2/palette.mjs?v=114';
-import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=115';
+import {createWorldV2Uniforms,updateWorldV2Uniforms,applyWorldV2Painterly} from './world_v2/palette.mjs?v=118';
+import {createWorldV2Meadow} from './world_v2/meadow_v2.mjs?v=118';
 
 const TAU = Math.PI * 2;
 function sequence(seed) { return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
@@ -308,24 +308,22 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
     frond:makeFrondGeo(T),
     ...(frontierPond && { stone: makeBankStoneGeometry(T), reed: makeBankReedGeometry(T) }),
   };
+  const worldV2Uniforms = createWorldV2Uniforms(T);
   const bankPaint = geos.stone ? applyHeightFog(new T.MeshStandardMaterial({vertexColors:true,roughness:.93,flatShading:true,side:T.DoubleSide})) : null;
-  const paint = new T.MeshStandardMaterial({flatShading:true,roughness:.92,envMapIntensity:.58,side:T.DoubleSide});
-  applyHeightFog(paint);
+  const paint = applyWorldV2Painterly(applyHeightFog(new T.MeshStandardMaterial({flatShading:true,roughness:.92,envMapIntensity:.45,side:T.DoubleSide})), worldV2Uniforms, { tag: 'scn-box', rimScale: 0.90, shadowLift: 0.74, sunWarm: 0.22 });
   const foliageTex = makeFoliageTexture(T);
-  const leafPaint = new T.MeshStandardMaterial({
+  const leafPaint = applyWorldV2Painterly(applyHeightFog(new T.MeshStandardMaterial({
     map: foliageTex,
     alphaTest: foliageTex ? .40 : 0,
     roughness: .84,
-    envMapIntensity: .62,
+    envMapIntensity: .42,
     side: T.DoubleSide,
-  });
-  applyHeightFog(leafPaint);
-  const smoothPaint = new T.MeshStandardMaterial({
+  })), worldV2Uniforms, { tag: 'scn-leaf', rimScale: 1.05, shadowLift: 0.78, sunWarm: 0.28 });
+  const smoothPaint = applyWorldV2Painterly(applyHeightFog(new T.MeshStandardMaterial({
     roughness: .88,
-    envMapIntensity: .58,
+    envMapIntensity: .42,
     side: T.DoubleSide,
-  });
-  applyHeightFog(smoothPaint);
+  })), worldV2Uniforms, { tag: 'scn-peak', rimScale: 0.95, shadowLift: 0.78, sunWarm: 0.26 });
   const tmp=new T.Object3D(),color=new T.Color();
   function part(key,x,y,z,w,h,d,tint,rz=0,ry=0,rx=0) {
     if(!geos[key])return;
@@ -581,7 +579,6 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
 
   // 連続ハイトフィールド地形メッシュ（terrain がある場合は丘・バイオーム板を一本化）
-  const worldV2Uniforms = createWorldV2Uniforms(T);
   let terrainVis = null, forestVis = null, biomePropsVis = null, grassCarpetVis = null, worldV2Meadow = null, stealthGrassVis = null, waterfallVis = null, safehouseVis = null, hillsGeo = null, hillsMat = null, biomeGround = null;
   if (terrain) {
     terrainVis = createTerrainVisuals(T, map, terrain);
@@ -622,6 +619,14 @@ export function attachScenery(scene,T,{map,surfaces,hasRuinFacade}={}) {
   }
   if (map?.forestLayout) {
     forestVis = createForestVisuals(T, root, map.forestLayout);
+    // 不透明な樹木の幹のみ castShadow（アルファテスト葉・シダ・低木は除外して iOS 60fps 維持）
+    if (forestVis?.root) {
+      forestVis.root.traverse?.((o) => {
+        if (o.isMesh && /trunk|bark|log/i.test(o.name || '')) {
+          o.castShadow = true;
+        }
+      });
+    }
   }
   if (map?.stealthGrassPlan) {
     stealthGrassVis = createStealthGrassVisuals(T, root, map.stealthGrassPlan);

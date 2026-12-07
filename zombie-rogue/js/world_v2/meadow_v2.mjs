@@ -8,7 +8,7 @@
 // - ワールド座標グリッド決定論ストリーミング（歩いても既存株が一切ズレない）
 
 import { WATER_Y } from '../terrain.mjs?v=96';
-import { GLSL_V2_NOISE_AND_FOG } from './palette.mjs?v=114';
+import { GLSL_V2_NOISE_AND_FOG } from './palette.mjs?v=118';
 
 const TAU = Math.PI * 2;
 
@@ -143,10 +143,10 @@ export function createWatercolorGrassTexture(T) {
       const width = 10 + rng() * 14;
       const grad = ctx.createLinearGradient(baseX, baseY, baseX + lean, baseY - h);
       const warmShift = rng();
-      grad.addColorStop(0.0, warmShift > 0.5 ? '#4c756c' : '#567c64');
-      grad.addColorStop(0.45, warmShift > 0.4 ? '#8eb359' : '#7ba65b');
-      grad.addColorStop(0.85, warmShift > 0.35 ? '#d0d972' : '#bccf69');
-      grad.addColorStop(1.0, '#efe7a1');
+      grad.addColorStop(0.0, warmShift > 0.5 ? '#355c66' : '#3e665c');
+      grad.addColorStop(0.42, warmShift > 0.4 ? '#83ac52' : '#6f9b54');
+      grad.addColorStop(0.84, warmShift > 0.35 ? '#d4de74' : '#c0d468');
+      grad.addColorStop(1.0, '#f4eb9e');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(baseX - width * 0.5, baseY);
@@ -468,9 +468,9 @@ export function createWorldV2Meadow(T, parent, uniforms, opts = {}) {
   const reedGeo = createUprightClumpGeometry(T, 1.16, 1.04);
   const flowerGeo = createUprightClumpGeometry(T, 0.96, 0.66);
 
-  const grassMat = createGrassShaderMaterial(T, grassTex, uniforms, { swayAmp: 0.22, tipGlow: 0.30, rootAoStrength: 0.52, isReed: false, ringRadius: radius });
-  const reedMat = createGrassShaderMaterial(T, pampasTex, uniforms, { swayAmp: 0.34, tipGlow: 0.44, rootAoStrength: 0.44, isReed: true, ringRadius: radius });
-  const flowerMat = createGrassShaderMaterial(T, flowerTex, uniforms, { swayAmp: 0.24, tipGlow: 0.26, rootAoStrength: 0.48, isReed: false, ringRadius: radius });
+  const grassMat = createGrassShaderMaterial(T, grassTex, uniforms, { swayAmp: 0.22, tipGlow: 0.32, rootAoStrength: 0.62, isReed: false, ringRadius: radius });
+  const reedMat = createGrassShaderMaterial(T, pampasTex, uniforms, { swayAmp: 0.34, tipGlow: 0.46, rootAoStrength: 0.52, isReed: true, ringRadius: radius });
+  const flowerMat = createGrassShaderMaterial(T, flowerTex, uniforms, { swayAmp: 0.24, tipGlow: 0.28, rootAoStrength: 0.56, isReed: false, ringRadius: radius });
 
   const layers = [
     {

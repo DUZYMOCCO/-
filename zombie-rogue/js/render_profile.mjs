@@ -453,15 +453,15 @@ export function installRenderProfile(THREE, game) {
           if (scene.fog) scene.fog.color.setHex(wc.fogColor);
           if (game.sun) {
             game.sun.color.setHex(pr.sunColor);
-            game.sun.intensity = pr.sunIntensity * (1 - 0.78 * shW);
+            game.sun.intensity = pr.sunIntensity * 1.12 * (1 - 0.78 * shW);
           }
           if (game.hemi) {
             game.hemi.color.setHex(pr.hemiSky);
             game.hemi.groundColor.setHex(pr.hemiGround);
-            // 濃い青紫の落ち影と陽だまりの明暗差を際立たせるため、環境光は過剰に持ち上げない。
-            game.hemi.intensity = pr.hemiIntensity * 0.74 * (1 - 0.72 * shW);
+            // Concept Art ①準拠：日向の黄緑と濃い青紫の落ち影の明暗差をくっきり保つ。
+            game.hemi.intensity = pr.hemiIntensity * 0.66 * (1 - 0.72 * shW);
           }
-          scene.environmentIntensity = wc.envIntensity * 0.52 * (1 - 0.55 * shW);
+          scene.environmentIntensity = wc.envIntensity * 0.44 * (1 - 0.55 * shW);
           if (renderer && Number.isFinite(pr.exposure)) {
             renderer.toneMappingExposure = pr.exposure + (Number(sh?.exposureBoost) || 0) * shW;
           }

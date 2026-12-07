@@ -1,5 +1,13 @@
 # 作業報告
 
+## 2026-12-07 — v3.1.0 4コンセプト統一シェーディング刷新（Loop 1〜3 検証完了）
+
+- **やったこと**：
+  - **Loop 1（基盤・木・草）**：[world_v2/palette.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/palette.mjs) に共通水彩シェーディング `applyWorldV2Painterly`（リニア空間青紫影リフト＋温色日向ハイライト＋黄金リム）を新設し、[scenery.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/scenery.mjs)・[forest_visuals.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/forest_visuals.mjs)（深い青緑〜スレート藍の影＋日向黄緑エッジ＋不透明幹のみ `castShadow`）・[world_v2/meadow_v2.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/world_v2/meadow_v2.mjs)（ティール青紫根元AO強化）・[render_profile.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/render_profile.mjs)（日向×落ち影の明暗差強化）を統一。
+  - **Loop 2（オブジェクト）**：[environment_surfaces.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/environment_surfaces.mjs) の全建物・構造物シェーダーへ屋外限定のリニア空間スレート青紫影リフト＋黄金リムを追加。
+  - **Loop 3（人間・屋内外統合）**：[actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs) へ屋外用の青紫影リフト＋肩・バックパック・武器への細い黄金リムライト＋`castShadow = true` を統合（教室入室時は自動で室内夕陽リムへシームレス切替）。
+- **検証結果**：Playwright 実機 WebGL（08:22 基準・UIオフ）で4コンセプト並列比較（木・草・オブジェクト・人間）を検品し、原生林紺色過多とリニア空間白飛びを実機ループで修正。ドローコール 116〜173・コンソールエラー 0 件・**全666テスト通過（pass 666 / fail 0）**。キャッシュ `v118` / `3.1.0` へ更新。
+
 ## 2026-12-07 — v3.0.3 非スニーク時の敵視界コーン非表示化
 
 - **やったこと**：[props3d.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/props3d.mjs) の敵3D視界コーン描画を `sneaking === true`（しゃがみ・伏せ中）のみに限定し、通常歩行・走行時（立ち姿勢）は視界コーンを非表示にした。

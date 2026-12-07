@@ -100,6 +100,15 @@ function patchFoliageMaterial(mat, uniforms, T) {
         float _lum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         float _softCap = clamp(1.15 - _lum, 0.42, 1.0);
         gl_FragColor.rgb += gl_FragColor.rgb * _transTint * _sssAmt * 1.45 * _softCap;
+        // Concept Art ①準拠：葉群の影側を泥茶や真っ青にせず「深い青緑〜スレート藍」、
+        // 日向側の縁を「温かな黄緑〜黄金」へ寄せる。
+        float _fDay = 1.0 - clamp(uForestNight, 0.0, 1.0) * 0.88;
+        float _fNdl = dot(normalize(vForestNormal), _sunDir);
+        float _fShad = clamp((1.0 - smoothstep(0.08, 0.36, _lum)) * 0.45 + (1.0 - smoothstep(-0.20, 0.25, _fNdl)) * 0.45, 0.0, 1.0);
+        vec3 _fTealIndigo = vec3(0.11, 0.24, 0.34);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb * 0.82, _fTealIndigo) + _fTealIndigo * 0.14, _fShad * 0.46 * _fDay);
+        float _fSunEdge = smoothstep(0.18, 0.82, _fNdl) * (0.45 + 0.55 * vForestColorAttr.r);
+        gl_FragColor.rgb += vec3(0.32, 0.38, 0.08) * _fSunEdge * 0.42 * _fDay;
         // 陰部にもわずかな緑の反照を持たせ、暗部のディテールを潰さない
         gl_FragColor.rgb += vec3(0.010, 0.024, 0.007) * (1.0 - _sunElev) * (0.5 + 0.5 * vForestColorAttr.r);
         #include <dithering_fragment>`,

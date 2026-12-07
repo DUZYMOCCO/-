@@ -104,7 +104,19 @@ function useAtlas(T, material) {
         reflectedLight.directSpecular *= mix(1.0, 0.12, zrIndoor);
         reflectedLight.indirectDiffuse *= mix(1.0, 0.07, zrIndoor);
         reflectedLight.indirectSpecular *= mix(1.0, 0.10, zrIndoor);
-        reflectedLight.indirectDiffuse += zrBounce * zrIndoor * diffuseColor.rgb;`);
+        reflectedLight.indirectDiffuse += zrBounce * zrIndoor * diffuseColor.rgb;`)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        {
+          // Concept Art ③準拠（屋外のみ・リニア空間）：建物の影側を澄んだスレート青紫へ、
+          // 日向側の縁へ温かなクリーム〜黄金のリムライトを足す。
+          float _esOut = 1.0 - clamp(zrIndoor, 0.0, 1.0);
+          float _esLum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+          float _esShad = 1.0 - smoothstep(0.02, 0.22, _esLum);
+          vec3 _esSlate = vec3(0.030, 0.048, 0.125);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.86, 0.90, 1.08) + _esSlate, _esShad * 0.42 * _esOut);
+          float _esFres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);
+          gl_FragColor.rgb += vec3(0.95, 0.80, 0.42) * _esFres * 0.12 * _esOut * smoothstep(0.08, 0.42, _esLum);
+        }`);
   };
   applyHeightFog(material);
   return material;
