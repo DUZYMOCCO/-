@@ -16,6 +16,7 @@ import {
   SAFEHOUSE_FURNITURE_TILES,
   SAFEHOUSE_TEX,
   SAFEHOUSE_VISTA_URL,
+  SAFEHOUSE_ACTOR_LIGHT,
   planSafehouseClassroom,
   isInsideSafehouse,
   safehouseDoorApproach,
@@ -903,6 +904,77 @@ test('the lanterns are grounded on furniture with a warm flame core', () => {
       assert.ok(Math.abs(pos.getX(i) - l.x) < 1e-6);
       assert.ok(Math.abs(pos.getY(i) - (l.y + 0.26)) < 1e-6, 'the glow sits just above the base');
     });
+  } finally {
+    room.dispose();
+  }
+});
+
+// ── 6. Golden Reference 忠実移植（群青リフト・西窓リム・inBeam の埃・actor 共有）──
+
+test('the golden rim shader lifts shadows to ultramarine and rims the west windows', () => {
+  const scene = new T.Scene();
+  const room = createSafehouseClassroom(T, scene, planSafehouseClassroom({ terrain: flatTerrain(0) }));
+  try {
+    const shell = room.meshes.find((m) => m.name === 'safehouse_shell');
+    const shader = {
+      uniforms: {},
+      vertexShader: T.ShaderLib.standard.vertexShader,
+      fragmentShader: T.ShaderLib.standard.fragmentShader,
+    };
+    shell.material.onBeforeCompile(shader, null);
+    const frag = shader.fragmentShader;
+    // 暗部を深い群青へ持ち上げる式（luma しきい値 0.04..0.42）。
+    assert.ok(frag.includes('vec3(0.299, 0.587, 0.114)'), 'luma weights match the reference');
+    assert.ok(frag.includes('smoothstep(0.04, 0.42, snLuma)'), 'shadow mask is 0.04..0.42');
+    assert.ok(frag.includes('uIndigoColor * 0.26 * uIndigoStrength'), 'indigo lift is 0.26 * strength');
+    assert.ok(frag.includes('snShadowMask * 0.85 * uSafehouseBlend'), 'lift is gated by the blend');
+    // 西窓を向くエッジへの黄金フレネルリム。
+    assert.ok(frag.includes('smoothstep(-0.35, 0.75, dot(snN, normalize(uWindowDir)))'), 'window-facing mask');
+    assert.ok(frag.includes('pow(1.0 - max(dot(snN, snV), 0.0), 3.0)'), 'fresnel exponent 3');
+    assert.ok(frag.includes('pow(max(dot(-snV, normalize(uSunDir)), 0.0), 1.8) * 0.55 + 0.45'), 'back-sun term');
+    assert.ok(frag.includes('smoothstep(uWinX1, uWinX0, vSnPos.x)'), 'window proximity uses x0/x1');
+    // uniform が公開され、群青は #272b6b。
+    assert.ok(shader.uniforms.uIndigoColor && shader.uniforms.uWindowDir, 'uniforms are bound');
+    assert.equal(room.uniforms.uIndigoColor.value.getHex(), 0x272b6b, 'indigo is the deep ultramarine');
+    // 床・壁とも黄金リムを共有する。
+    const floor = room.meshes.find((m) => m.name === 'safehouse_floor');
+    assert.match(String(floor.material.customProgramCacheKey()), /zr-safehouse-rim-v3/);
+  } finally {
+    room.dispose();
+  }
+});
+
+test('the dust motes only glow inside the west-window beam', () => {
+  const scene = new T.Scene();
+  const room = createSafehouseClassroom(T, scene, planSafehouseClassroom({ terrain: flatTerrain(0) }));
+  try {
+    const dust = room.meshes.find((m) => m.name === 'safehouse_dust');
+    const frag = dust.material.fragmentShader;
+    const vert = dust.material.vertexShader;
+    assert.ok(vert.includes('inBeam'), 'the beam mask is computed in the vertex shader');
+    assert.ok(vert.includes('0.25 + inBeam * 1.45'), 'beam motes glow bright like the reference');
+    assert.ok(vert.includes('clamp((14.0 + inBeam * 10.0)'), 'point size is clamped, no giant snowballs');
+    assert.ok(frag.includes('0.05 + vBeam * 0.85'), 'motes outside the beam fade to near-invisible');
+    assert.ok(dust.material.uniforms.uBeamTop && dust.material.uniforms.uWinX0, 'beam uniforms are exposed');
+  } finally {
+    room.dispose();
+  }
+});
+
+test('the safehouse publishes a shared actor light that is zero outdoors', () => {
+  const scene = new T.Scene();
+  const room = createSafehouseClassroom(T, scene, planSafehouseClassroom({ terrain: flatTerrain(0) }));
+  try {
+    assert.equal(SAFEHOUSE_ACTOR_LIGHT.blend.value, 0, 'actors are untouched outdoors');
+    const inside = { x: room.plan.bounds.cx, z: room.plan.bounds.cz };
+    for (let i = 0; i < 50; i++) room.update(1 / 60, { hour: 17 }, inside, null);
+    assert.ok(SAFEHOUSE_ACTOR_LIGHT.blend.value > 0.99, 'blend rises indoors');
+    assert.equal(SAFEHOUSE_ACTOR_LIGHT.winX0.value, room.plan.bounds.x0, 'window x0 is shared');
+    assert.ok(Array.isArray(SAFEHOUSE_ACTOR_LIGHT.rimColor.value), 'rim colour is a vec3 tuple');
+
+    const outside = { x: room.plan.bounds.cx, z: room.plan.bounds.z0 - 8 };
+    for (let i = 0; i < 30; i++) room.update(1 / 60, { hour: 17 }, outside, null);
+    assert.equal(SAFEHOUSE_ACTOR_LIGHT.blend.value, 0, 'and drops back to zero outdoors');
   } finally {
     room.dispose();
   }

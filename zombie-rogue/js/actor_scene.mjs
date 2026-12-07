@@ -3,6 +3,7 @@ import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
 import { indoorFactor } from './interior_light.mjs?v=1';
+import { SAFEHOUSE_ACTOR_LIGHT } from './safehouse_sunset.mjs?v=110';
 import { pickHumanWeapon } from './humans.mjs?v=57';
 import { createPipeGunSupport, loadPipeGunVisuals } from './pipe_gun_visuals.mjs?v=74';
 
@@ -251,6 +252,8 @@ export function installActors(THREE, game, fallback, options = {}) {
 
   // 屋内の人物：共有マテリアルは複製せず、onBeforeCompile のユニフォームだけを
   // onBeforeRender で差し替える（プログラム数・ドロー数は増えない）。
+  // セーフハウス教室内では、家具と同じ「暗部の群青リフト＋西窓側の黄金フレネル
+  // リム」を SAFEHOUSE_ACTOR_LIGHT 経由で共有する（屋外では blend=0 で無効）。
   function indoorMaterial(material) {
     if (!material || !(material.isMeshStandardMaterial || material.isMeshLambertMaterial) || patched.has(material)) return;
     patched.add(material);
@@ -259,15 +262,60 @@ export function installActors(THREE, game, fallback, options = {}) {
     material.onBeforeCompile = function (shader, renderer) {
       compile?.call(this, shader, renderer);
       shader.uniforms.zrActorIndoor = uniform;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float zrActorIndoor;')
+      // セーフハウス共有ライト（safehouse.update が毎フレーム書き込む）。
+      shader.uniforms.zrSafehouseBlend = SAFEHOUSE_ACTOR_LIGHT.blend;
+      shader.uniforms.zrSafehouseRim = SAFEHOUSE_ACTOR_LIGHT.rimColor;
+      shader.uniforms.zrSafehouseIndigo = SAFEHOUSE_ACTOR_LIGHT.indigoColor;
+      shader.uniforms.zrSafehouseWindowDir = SAFEHOUSE_ACTOR_LIGHT.windowDir;
+      shader.uniforms.zrSafehouseSunDir = SAFEHOUSE_ACTOR_LIGHT.sunDir;
+      shader.uniforms.zrSafehouseWinX0 = SAFEHOUSE_ACTOR_LIGHT.winX0;
+      shader.uniforms.zrSafehouseWinX1 = SAFEHOUSE_ACTOR_LIGHT.winX1;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 zrActorPos;\nvarying vec3 zrActorNormal;')
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        zrActorPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        zrActorNormal = normalize(mat3(modelMatrix) * objectNormal);`);
+      let frag = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform float zrActorIndoor;
+uniform float zrSafehouseBlend;
+uniform vec3 zrSafehouseRim;
+uniform vec3 zrSafehouseIndigo;
+uniform vec3 zrSafehouseWindowDir;
+uniform vec3 zrSafehouseSunDir;
+uniform float zrSafehouseWinX0;
+uniform float zrSafehouseWinX1;
+varying vec3 zrActorPos;
+varying vec3 zrActorNormal;`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float zrActorDirect = mix(1.0, 0.30, zrActorIndoor);
         reflectedLight.directDiffuse *= zrActorDirect;
         reflectedLight.directSpecular *= zrActorDirect;`);
+      const safehouse = `
+        if (zrSafehouseBlend > 0.001) {
+          // 暗部（luma < 0.42）を黒ではなく深い群青（#272b6b）へ持ち上げる。
+          float zrLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+          float zrShadowMask = 1.0 - smoothstep(0.04, 0.42, zrLuma);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb,
+            gl_FragColor.rgb + zrSafehouseIndigo * 0.26,
+            zrShadowMask * 0.85 * zrSafehouseBlend);
+          // 西窓（-X）を向くエッジへ黄金フレネルリム。窓に近いほど強い。
+          vec3 zrN = normalize(zrActorNormal);
+          vec3 zrV = normalize(cameraPosition - zrActorPos);
+          float zrFres = pow(1.0 - max(dot(zrN, zrV), 0.0), 3.0);
+          float zrWindowFacing = smoothstep(-0.35, 0.75, dot(zrN, normalize(zrSafehouseWindowDir)));
+          float zrBackSun = pow(max(dot(-zrV, normalize(zrSafehouseSunDir)), 0.0), 1.8) * 0.55 + 0.45;
+          float zrWindowProx = smoothstep(zrSafehouseWinX1, zrSafehouseWinX0, zrActorPos.x);
+          gl_FragColor.rgb += zrSafehouseRim * zrFres * zrWindowFacing * zrBackSun
+            * (0.45 + 0.75 * zrWindowProx) * 0.75 * zrSafehouseBlend;
+        }`;
+      frag = frag.includes('#include <opaque_fragment>')
+        ? frag.replace('#include <opaque_fragment>', `#include <opaque_fragment>${safehouse}`)
+        : `${frag}${safehouse}`;
+      shader.fragmentShader = frag;
     };
     const key = material.customProgramCacheKey?.() ?? '';
-    material.customProgramCacheKey = () => `${key}:zr-actor-indoor-v1`;
+    material.customProgramCacheKey = () => `${key}:zr-actor-indoor-v2`;
     material.userData.zrIndoor = uniform;
     material.needsUpdate = true;
   }

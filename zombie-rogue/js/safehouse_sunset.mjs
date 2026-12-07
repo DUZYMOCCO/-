@@ -56,6 +56,28 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
 
 // ─────────────────────────────────────────────────────────────
+// 0. 俳優（プレイヤー・敵）へ共有する室内ライティング
+//    blend 0 = 屋外（影響ゼロ）/ 1 = 教室内。actor_scene.mjs の共有マテリアルが
+//    この uniform をそのまま読み、家具と同じ「暗部の群青リフト＋西窓側の黄金
+//    フレネルリム」を受ける。値は createSafehouseClassroom と update が毎フレーム書く。
+// ─────────────────────────────────────────────────────────────
+export function createSafehouseActorLight() {
+  return {
+    blend: { value: 0 },
+    rimColor: { value: [1.0, 0.820, 0.541] },        // #ffd18a（パレットで更新）
+    indigoColor: { value: [0.153, 0.169, 0.420] },   // #272b6b
+    windowDir: { value: [-1.0, 0.25, 0.0] },         // 本教室の大窓は西（-X）
+    sunDir: { value: [0.0, -1.0, 0.0] },             // 太陽の側を向く単位ベクトル
+    winX0: { value: 0 },
+    winX1: { value: 1 },
+    room: { value: [0, 0, 6.75, 4.6] },              // cx, cz, halfW, halfD
+    rimStrength: { value: 0.85 },
+  };
+}
+
+export const SAFEHOUSE_ACTOR_LIGHT = createSafehouseActorLight();
+
+// ─────────────────────────────────────────────────────────────
 // 1. 純データ: 教室の配置
 // ─────────────────────────────────────────────────────────────
 
@@ -202,6 +224,12 @@ function sunDirection() {
   return { x: dir[0] / len, y: dir[1] / len, z: dir[2] / len };
 }
 
+/** 正規化済みの太陽方向を [x, y, z] 配列で返す（シェーダ uniform 用）。 */
+function sunDirectionV() {
+  const d = sunDirection();
+  return [d.x, d.y, d.z];
+}
+
 /** 室内ゾーン判定（O(1)）。扉の開口部も室内として扱い、出入りの境目を滑らかにする。 */
 export function isInsideSafehouse(x, z, plan = null) {
   if (!plan || !plan.bounds) return false;
@@ -343,21 +371,22 @@ export function computeSafehouseFloorBake(plan) {
   }
 
   // 深い群青の影: 東壁際（黒板側）・南北の隅・窓間の柱の足元。
+  // Golden Reference は「窓光の黄金」と「群青の影」のコントラストを大幅に強める。
   const shadows = [
-    Object.freeze({ u0: 0.80, u1: 1.0, v0: 0.0, v1: 1.0, strength: 0.62 }),   // 東壁の寄せ影
-    Object.freeze({ u0: 0.0, u1: 1.0, v0: 0.90, v1: 1.0, strength: 0.54 }),   // 南壁（+Z）の隅
-    Object.freeze({ u0: 0.0, u1: 1.0, v0: 0.0, v1: 0.10, strength: 0.50 }),   // 北壁（-Z）の隅
-    Object.freeze({ u0: 0.0, u1: 0.06, v0: 0.0, v1: 1.0, strength: 0.42 }),   // 窓壁の足元
+    Object.freeze({ u0: 0.78, u1: 1.0, v0: 0.0, v1: 1.0, strength: 0.80 }),   // 東壁の寄せ影
+    Object.freeze({ u0: 0.0, u1: 1.0, v0: 0.90, v1: 1.0, strength: 0.72 }),   // 南壁（+Z）の隅
+    Object.freeze({ u0: 0.0, u1: 1.0, v0: 0.0, v1: 0.10, strength: 0.68 }),   // 北壁（-Z）の隅
+    Object.freeze({ u0: 0.0, u1: 0.06, v0: 0.0, v1: 1.0, strength: 0.55 }),   // 窓壁の足元
   ];
   for (const pier of p.piers) {
     const v = clamp01((pier.cz - b.z0) / d);
-    shadows.push(Object.freeze({ u0: 0.0, u1: 0.20, v0: clamp01(v - 0.035), v1: clamp01(v + 0.035), strength: 0.46 }));
+    shadows.push(Object.freeze({ u0: 0.0, u1: 0.20, v0: clamp01(v - 0.035), v1: clamp01(v + 0.035), strength: 0.62 }));
   }
 
   const deskShadows = p.desks.map((desk) => Object.freeze({
     u: (desk.x - b.x0) / w, v: (desk.z - b.z0) / d,
     ru: (desk.w * 0.72) / w, rv: (desk.d * 0.86) / d,
-    strength: 0.62,
+    strength: 0.74,
   }));
 
   return Object.freeze({
@@ -464,11 +493,13 @@ export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
   const W = size.w, H = size.h;
   const rand = paintRng(0x51ab77);
 
-  // ── 板張りの下地（温かな学校のフローリング）──
+  // ── 板張りの下地（落ち着いた学校のフローリング #5c4132 を軸に沈める）──
+  // 窓光は加算で焼き、影は群青の乗算で落とす。下地自体は明るくしすぎない
+  // （全体が薄茶色に白飛びしないよう、ハイライト側を抑える）。
   const base = ctx.createLinearGradient(0, 0, W, H);
-  base.addColorStop(0, 'rgb(136,90,52)');
-  base.addColorStop(0.55, 'rgb(106,68,38)');
-  base.addColorStop(1, 'rgb(74,46,26)');
+  base.addColorStop(0, 'rgb(96,66,42)');
+  base.addColorStop(0.55, 'rgb(78,52,32)');
+  base.addColorStop(1, 'rgb(54,36,22)');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, W, H);
 
@@ -477,16 +508,16 @@ export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
   for (let i = 0; i < planks; i++) {
     const y = i * plankH;
     const tone = 0.60 + rand() * 0.34;
-    ctx.fillStyle = rgba(126 * tone, 84 * tone, 52 * tone, 0.95);
+    ctx.fillStyle = rgba(92 * tone, 62 * tone, 40 * tone, 0.95);
     ctx.fillRect(0, y, W, plankH - 1.5);
     // 板の継ぎ目（強く。遠目でも板が読める）
-    ctx.fillStyle = 'rgba(28,16,8,0.78)';
+    ctx.fillStyle = 'rgba(24,14,7,0.78)';
     ctx.fillRect(0, y + plankH - 3, W, 3);
     // 年輪・筆致（乾いたガッシュのドライブラシ）
     for (let k = 0; k < 26; k++) {
       const gx = rand() * W, gy = y + rand() * plankH;
       const len = 30 + rand() * 220;
-      ctx.fillStyle = rand() < 0.5 ? 'rgba(50,30,16,0.30)' : 'rgba(236,190,132,0.24)';
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(40,24,13,0.30)' : 'rgba(186,140,96,0.22)';
       ctx.fillRect(gx, gy, len, 1 + rand() * 2.4);
     }
     // 板の端の小口（縦の短い継ぎ目）
@@ -536,19 +567,19 @@ export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
   }
   ctx.globalCompositeOperation = 'source-over';
 
-  // ── 方立・横桟の影（乗算でクッキリ）──
+  // ── 方立・横桟の影（乗算でクッキリ。黄金の光パッチに窓格子を刻む）──
   ctx.globalCompositeOperation = 'multiply';
   for (const m of bake.mullions) {
     const x0 = m.u0 * W, x1 = m.u1 * W, y = m.v * H, half = Math.max(1, m.half * H);
     const g = ctx.createLinearGradient(x0, 0, x1, 0);
-    g.addColorStop(0, 'rgba(40,30,44,0.72)');
-    g.addColorStop(1, 'rgba(96,78,70,0.05)');
+    g.addColorStop(0, 'rgba(30,26,54,0.82)');
+    g.addColorStop(1, 'rgba(78,66,62,0.06)');
     ctx.fillStyle = g;
     ctx.fillRect(x0, y - half, x1 - x0, half * 2);
   }
   for (const cb of bake.crossBars) {
     const x = cb.u * W, half = Math.max(1, cb.half * W);
-    ctx.fillStyle = 'rgba(46,34,42,0.60)';
+    ctx.fillStyle = 'rgba(34,28,46,0.72)';
     ctx.fillRect(x - half, cb.v0 * H, half * 2, (cb.v1 - cb.v0) * H);
   }
   // 方立の足元の厚い影
@@ -569,11 +600,11 @@ export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
       const y0 = s.v0 * H, h = (s.v1 - s.v0) * H;
       const g = ctx.createLinearGradient(0, 0, W, 0);
       if (s.u0 > 0.5) {                                  // 東壁の寄せ影
-        g.addColorStop(0, 'rgba(60,64,120,0.04)');
-        g.addColorStop(1, rgba(30, 34, 74, 0.86 * s.strength));
+        g.addColorStop(0, 'rgba(52,56,110,0.05)');
+        g.addColorStop(1, rgba(27, 30, 78, 0.92 * s.strength));
       } else {
-        g.addColorStop(0, 'rgba(30,34,74,0.0)');
-        g.addColorStop(1, rgba(30, 34, 74, 0.72 * s.strength));
+        g.addColorStop(0, 'rgba(27,30,78,0.0)');
+        g.addColorStop(1, rgba(27, 30, 78, 0.84 * s.strength));
       }
       ctx.fillStyle = g;
       ctx.fillRect(s.u0 * W, y0, (s.u1 - s.u0) * W, h);
@@ -586,8 +617,8 @@ export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
     const y0 = s.v0 * H, h = (s.v1 - s.v0) * H;
     const fromNorth = s.v0 < 0.5;
     const g = ctx.createLinearGradient(0, fromNorth ? 0 : H, 0, fromNorth ? y0 + h : y0);
-    g.addColorStop(0, 'rgba(34,38,78,0.0)');
-    g.addColorStop(1, rgba(34, 38, 78, 0.78 * s.strength));
+    g.addColorStop(0, 'rgba(30,34,80,0.0)');
+    g.addColorStop(1, rgba(30, 34, 80, 0.88 * s.strength));
     ctx.fillStyle = g;
     ctx.fillRect(0, y0, W, h);
   }
@@ -596,9 +627,9 @@ export function createSafehouseFloorTexture(T, plan = null, opts = {}) {
     const cx = ds.u * W, cy = ds.v * H;
     const rx = Math.max(6, ds.ru * W), ry = Math.max(6, ds.rv * H);
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry));
-    g.addColorStop(0, rgba(34, 36, 80, 0.68 * ds.strength));
-    g.addColorStop(0.7, rgba(34, 36, 80, 0.26 * ds.strength));
-    g.addColorStop(1, 'rgba(34,36,80,0)');
+    g.addColorStop(0, rgba(30, 32, 78, 0.78 * ds.strength));
+    g.addColorStop(0.7, rgba(30, 32, 78, 0.30 * ds.strength));
+    g.addColorStop(1, 'rgba(30,32,78,0)');
     ctx.fillStyle = g;
     ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
   }
@@ -621,18 +652,20 @@ export function createSafehouseWallAtlas(T, opts = {}) {
   const wallSlot = { x: A.wall.u * W, y: (1 - A.wall.v - A.wall.sv) * H, w: A.wall.su * W, h: A.wall.sv * H };
   {
     const x = wallSlot.x, y = wallSlot.y, w = wallSlot.w, h = wallSlot.h;
+    // 基本色 #9b9187（漆喰）を軸に、天井際は群青、腰壁際は沈む。
+    // Golden Reference は「白飛びさせない」ので、上端の中間調を 178 までに抑える。
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, 'rgb(62,70,140)');        // 天井際の深い群青
-    g.addColorStop(0.22, 'rgb(96,104,164)');
-    g.addColorStop(0.46, 'rgb(178,172,184)');
-    g.addColorStop(0.72, 'rgb(206,198,186)');
-    g.addColorStop(1, 'rgb(150,139,126)');       // 腰壁際へ落ちる
+    g.addColorStop(0, 'rgb(52,58,116)');        // 天井際の深い群青
+    g.addColorStop(0.22, 'rgb(78,84,140)');
+    g.addColorStop(0.46, 'rgb(132,126,138)');
+    g.addColorStop(0.72, 'rgb(155,145,135)');   // #9b9187
+    g.addColorStop(1, 'rgb(118,108,98)');       // 腰壁際へ落ちる
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
     // 水彩の筆ムラ
     for (let i = 0; i < 260; i++) {
       const bx = x + rand() * w, by = y + rand() * h;
-      ctx.fillStyle = rand() < 0.5 ? 'rgba(255,248,232,0.16)' : 'rgba(84,88,130,0.10)';
+      ctx.fillStyle = rand() < 0.5 ? 'rgba(226,218,204,0.16)' : 'rgba(70,74,116,0.12)';
       ctx.fillRect(bx, by, 6 + rand() * 46, 1 + rand() * 3.4);
     }
     // 上端・隅の群青グラデーション
@@ -782,10 +815,10 @@ export function createSafehouseFurnitureAtlas(T, opts = {}) {
     }
   };
 
-  // ── 机天板（左上）: 温かな木目＋落書き＋擦れ傷 ──
+  // ── 机天板（左上）: 落ち着いた木目（#7e593e）＋落書き＋擦れ傷 ──
   {
     const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.desk);
-    woodGrain(x, y, TW, TH, 'rgb(166,116,66)', 70);
+    woodGrain(x, y, TW, TH, 'rgb(126,89,62)', 70);
     // 落書き（消しゴムで消し切れていない鉛筆の走り書き）
     for (let i = 0; i < 22; i++) {
       ctx.fillStyle = 'rgba(52,48,68,0.52)';
@@ -812,51 +845,51 @@ export function createSafehouseFurnitureAtlas(T, opts = {}) {
   // ── 椅子の座面（右上）──
   {
     const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.seat);
-    woodGrain(x, y, TW, TH, 'rgb(186,140,90)', 46);
+    woodGrain(x, y, TW, TH, 'rgb(128,96,68)', 46);
     for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = 'rgba(70,46,26,0.22)';
+      ctx.fillStyle = 'rgba(52,36,22,0.22)';
       ctx.fillRect(x + rand() * TW, y + rand() * TH, 30 + rand() * 120, 1.4 + rand() * 2);
     }
   }
 
-  // ── ロッカーのスチール（左下）: くすんだ青灰＋縦スリット＋陰影 ──
+  // ── ロッカーのスチール（左下）: くすんだ青灰（#454a63）＋縦スリット＋陰影 ──
   {
     const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.steel);
     const g = ctx.createLinearGradient(x, y, x + TW, y + TH);
-    g.addColorStop(0, 'rgb(132,146,150)');
-    g.addColorStop(0.5, 'rgb(104,118,124)');
-    g.addColorStop(1, 'rgb(74,86,92)');
+    g.addColorStop(0, 'rgb(74,79,104)');
+    g.addColorStop(0.5, 'rgb(58,63,88)');
+    g.addColorStop(1, 'rgb(44,48,68)');
     ctx.fillStyle = g;
     ctx.fillRect(x, y, TW, TH);
     // 塗装のムラ・錆
     for (let i = 0; i < 120; i++) {
-      ctx.fillStyle = rand() < 0.6 ? 'rgba(58,68,74,0.28)' : 'rgba(198,208,208,0.14)';
+      ctx.fillStyle = rand() < 0.6 ? 'rgba(34,38,52,0.28)' : 'rgba(150,160,178,0.14)';
       ctx.fillRect(x + rand() * TW, y + rand() * TH, 3 + rand() * 30, 1 + rand() * 6);
     }
     // 縦スリット（通気孔）
     for (let i = 0; i < 8; i++) {
       const sx = x + 14 + i * (TW - 28) / 8;
-      ctx.fillStyle = 'rgba(28,34,40,0.85)';
+      ctx.fillStyle = 'rgba(18,22,30,0.85)';
       ctx.fillRect(sx, y + 18, 3, TH - 36);
-      ctx.fillStyle = 'rgba(210,220,222,0.32)';
+      ctx.fillStyle = 'rgba(170,180,196,0.30)';
       ctx.fillRect(sx + 3, y + 18, 1.4, TH - 36);
     }
     // パネルの境目・ハンドルの陰
-    ctx.fillStyle = 'rgba(36,44,50,0.7)';
+    ctx.fillStyle = 'rgba(24,28,38,0.7)';
     ctx.fillRect(x + TW / 2 - 1.5, y, 3, TH);
-    ctx.fillStyle = 'rgba(24,30,36,0.8)';
+    ctx.fillStyle = 'rgba(16,20,26,0.8)';
     ctx.fillRect(x + TW / 2 + 10, y + TH * 0.44, 6, 26);
     // 上端のハイライト（夕陽の面取り）
-    ctx.fillStyle = 'rgba(238,240,232,0.26)';
+    ctx.fillStyle = 'rgba(196,202,214,0.24)';
     ctx.fillRect(x, y, TW, 3);
-    ctx.fillStyle = 'rgba(24,30,36,0.45)';
+    ctx.fillStyle = 'rgba(16,20,26,0.45)';
     ctx.fillRect(x, y + TH - 4, TW, 4);
   }
 
-  // ── 物資箱（右下）: 板目・補強・スタンプ ──
+  // ── 物資箱（右下）: 板目（#4c342a）・補強・スタンプ ──
   {
     const { x, y } = tileAt(SAFEHOUSE_FURNITURE_TILES.crate);
-    woodGrain(x, y, TW, TH, 'rgb(150,106,60)', 40);
+    woodGrain(x, y, TW, TH, 'rgb(76,52,42)', 40);
     for (let i = 0; i < 5; i++) {                       // 横板の継ぎ目
       const py = y + i * (TH / 5);
       ctx.fillStyle = 'rgba(46,28,14,0.6)';
@@ -951,6 +984,18 @@ const SHELL_COLORS = Object.freeze({
   paper: 0xefe6cf,
 });
 
+// Golden Reference（safehouse_sunset_sim.html）の家具・建築の基本色と粗さ。
+// 白飛びしない落ち着いた学校の素材色で、焼き込み影の群青と対比させる。
+export const SAFEHOUSE_SURFACE = Object.freeze({
+  floor: Object.freeze({ color: 0x5c4132, roughness: 0.42, metalness: 0.06 }),
+  deskTop: Object.freeze({ color: 0x7e593e, roughness: 0.48, metalness: 0.04 }),
+  apron: Object.freeze({ color: 0x4c342a, roughness: 0.65, metalness: 0.02 }),
+  steelLeg: Object.freeze({ color: 0x3c4054, roughness: 0.48, metalness: 0.40 }),
+  locker: Object.freeze({ color: 0x454a63, roughness: 0.48, metalness: 0.40 }),
+  plaster: Object.freeze({ color: 0x9b9187, roughness: 0.88, metalness: 0.02 }),
+  board: Object.freeze({ color: 0x203832, roughness: 0.85, metalness: 0.02 }),
+});
+
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const col3 = (hex) => [ch(hex, 16), ch(hex, 8), ch(hex, 0)];
 
@@ -1005,6 +1050,9 @@ function geometryOf(T, b) {
 
 /**
  * 視線×法線のフレネルで黄金のリムを足す（室内ブレンド連動・uRimStrength で強度制御）。
+ * Golden Reference（safehouse_sunset_sim.html）の数式をそのまま移植:
+ *  - 暗部（luma < 0.42）を黒ではなく深い群青へ持ち上げる（uIndigoColor）
+ *  - 西窓（-X）を向くエッジへ、窓に近いほど強い黄金フレネルリム
  * さらに、アトラスを貼ったときの UV をインスタンス／面ごとに切り替えるため
  * `aTile`（offsetU, offsetV, scaleU, scaleV）で vMapUv を上書きする。
  */
@@ -1018,6 +1066,12 @@ export function applyGoldenRim(material, uniforms) {
     shader.uniforms.uRimColor = uniforms.uRimColor;
     shader.uniforms.uSheenDir = uniforms.uSheenDir;
     shader.uniforms.uRimStrength = uniforms.uRimStrength;
+    shader.uniforms.uIndigoColor = uniforms.uIndigoColor;
+    shader.uniforms.uIndigoStrength = uniforms.uIndigoStrength;
+    shader.uniforms.uSunDir = uniforms.uSunDir;
+    shader.uniforms.uWindowDir = uniforms.uWindowDir;
+    shader.uniforms.uWinX0 = uniforms.uWinX0;
+    shader.uniforms.uWinX1 = uniforms.uWinX1;
     shader.vertexShader = `attribute vec4 aTile;\nvarying vec3 vSnPos;\nvarying vec3 vSnNormal;\n${shader.vertexShader}`.replace(
       '#include <worldpos_vertex>',
       `#include <worldpos_vertex>
@@ -1030,20 +1084,32 @@ export function applyGoldenRim(material, uniforms) {
         vMapUv = uv * aTile.zw + aTile.xy;
       #endif`,
     );
-    shader.fragmentShader = `varying vec3 vSnPos;\nvarying vec3 vSnNormal;\nuniform float uSafehouseBlend;\nuniform vec3 uRimColor;\nuniform vec3 uSheenDir;\nuniform float uRimStrength;\n${shader.fragmentShader}`;
+    shader.fragmentShader = `varying vec3 vSnPos;\nvarying vec3 vSnNormal;\nuniform float uSafehouseBlend;\nuniform vec3 uRimColor;\nuniform vec3 uSheenDir;\nuniform float uRimStrength;\nuniform vec3 uIndigoColor;\nuniform float uIndigoStrength;\nuniform vec3 uSunDir;\nuniform vec3 uWindowDir;\nuniform float uWinX0;\nuniform float uWinX1;\n${shader.fragmentShader}`;
     const rim = `
       {
         vec3 snN = normalize(vSnNormal);
         vec3 snV = normalize(cameraPosition - vSnPos);
-        float snFres = pow(1.0 - clamp(abs(dot(snN, snV)), 0.0, 1.0), 3.0);
-        float snSheen = clamp(dot(snN, normalize(uSheenDir)), 0.0, 1.0);
-        gl_FragColor.rgb += uRimColor * snFres * (0.30 + 0.70 * snSheen) * uSafehouseBlend * uRimStrength;
+        // 暗部を黒ではなく深い群青（#272b6b）へ持ち上げる。床・壁・机が
+        // 「のっぺり白飛び」せず、十三機兵の群青影になじむ。
+        float snLuma = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+        float snShadowMask = 1.0 - smoothstep(0.04, 0.42, snLuma);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb,
+          gl_FragColor.rgb + uIndigoColor * 0.26 * uIndigoStrength,
+          snShadowMask * 0.85 * uSafehouseBlend);
+        // 本教室の大窓は西（-X）。窓を向くエッジへ黄金フレネルリム。
+        float snFres = pow(1.0 - max(dot(snN, snV), 0.0), 3.0);
+        float snWindowFacing = smoothstep(-0.35, 0.75, dot(snN, normalize(uWindowDir)));
+        float snBackSun = pow(max(dot(-snV, normalize(uSunDir)), 0.0), 1.8) * 0.55 + 0.45;
+        float snWindowProx = smoothstep(uWinX1, uWinX0, vSnPos.x);
+        vec3 snRim = uRimColor * snFres * snWindowFacing * snBackSun
+          * (0.45 + 0.75 * snWindowProx) * uRimStrength * 1.15 * uSafehouseBlend;
+        gl_FragColor.rgb += snRim;
       }`;
     shader.fragmentShader = shader.fragmentShader.includes('#include <opaque_fragment>')
       ? shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>${rim}`)
       : `${shader.fragmentShader}${rim}`;
   };
-  material.customProgramCacheKey = () => `${prevKey}:zr-safehouse-rim-v2`;
+  material.customProgramCacheKey = () => `${prevKey}:zr-safehouse-rim-v3`;
   material.needsUpdate = true;
   return material;
 }
@@ -1055,10 +1121,14 @@ function buildFloor(Context, plan) {
   const b = makeQuadBuilder();
   b.quad([bb.x0, fy, bb.z1], [bb.x1, fy, bb.z1], [bb.x1, fy, bb.z0], [bb.x0, fy, bb.z0], 0xffffff, TILE_FULL);
   const geo = geometryOf(T, b);
+  // 落ち着いた学校の板張り（#5c4132 / roughness 0.42, metalness 0.06）。
+  // テクスチャを貼るときは色を白にして焼き込みの明暗をそのまま活かし、
+  // 貼れない環境では基調色へ倒す。
   const mat = new T.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.9, metalness: 0.02, side: T.DoubleSide,
+    vertexColors: true, roughness: 0.42, metalness: 0.06, side: T.DoubleSide,
   });
   if (Context.floorTexture) mat.map = Context.floorTexture;
+  else mat.color?.setHex?.(0x5c4132);
   applyGoldenRim(mat, Context.uniforms);
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'safehouse_floor';
@@ -1129,9 +1199,10 @@ function buildShell(Context, plan) {
 
   const geo = geometryOf(T, b);
   const mat = new T.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.86, metalness: 0.02, side: T.DoubleSide,
+    vertexColors: true, roughness: 0.88, metalness: 0.02, side: T.DoubleSide,
   });
   if (Context.wallTexture) mat.map = Context.wallTexture;
+  else mat.color?.setHex?.(0x9b9187);
   applyGoldenRim(mat, Context.uniforms);
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'safehouse_shell';
@@ -1296,9 +1367,9 @@ function buildCurtains(Context, plan) {
     uniforms: {
       uTime: Context.uniforms.uTime,
       uBlend: Context.uniforms.uSafehouseBlend,
-      uWarm: { value: new T.Color(0xffd9a0) },
-      uShade: { value: new T.Color(0x6a5b8c) },
-      uRose: { value: new T.Color(0xc98aa8) },
+      uWarm: { value: new T.Color(0xffae42) },     // clothLit（黄金〜暖橙の裏透け）
+      uShade: { value: new T.Color(0x272b6b) },    // clothShadow（紫〜群青）
+      uRose: { value: new T.Color(0x6b52b8) },     // 逢魔時の紫
       uDrape: { value: 1 },
       uRod: { value: rod },
       uSill: { value: sill },
@@ -1324,20 +1395,22 @@ function buildCurtains(Context, plan) {
       uniform float uBlend; uniform vec3 uWarm; uniform vec3 uShade; uniform vec3 uRose; uniform float uDrape;
       varying vec2 vUv; varying float vSun; varying float vWave;
       void main() {
-        // 縦の深いドレープ（ひだの明暗ストライプ）。布の折り返しで光が交互に隠れる。
+        // Golden Reference: 縦の深いドレープ（foldShade = sin(vUv.x * 16.0) * 0.5 + 0.5）。
+        float foldShade = sin(vUv.x * 16.0) * 0.5 + 0.5;
         float folds = vUv.x * 22.0 + sin(vUv.x * 5.0 + vUv.y * 1.4) * 0.9;
         float drape = 0.5 + 0.5 * sin(folds * 3.14159);
         float litEdge = smoothstep(0.15, 0.85, drape);
-        // 夕陽が布を透かして光る鮮やかな黄金〜サーモンピンクの裏透け
+        // 夕陽が布を透かして光る黄金〜暖橙の裏透け
         float backlit = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.35);
-        vec3 cloth = mix(uShade, uRose, 0.28 + 0.42 * vUv.y);
-        cloth = mix(cloth, uWarm, 0.22 + 0.72 * backlit);
-        cloth = mix(cloth, vec3(1.0, 0.86, 0.66), litEdge * (0.18 + 0.34 * backlit));
-        cloth *= 0.74 + 0.26 * drape * uDrape;
-        cloth = mix(cloth, vec3(1.0, 0.95, 0.84), vWave * 0.16 * uBlend);
+        // clothShadow（紫〜群青）↔ clothLit（黄金〜暖橙）。折り返しの谷だけ沈む。
+        vec3 cloth = mix(uShade, uRose, 0.35 + 0.30 * vUv.y);
+        cloth = mix(cloth, uWarm, 0.18 + 0.62 * backlit + 0.22 * foldShade);
+        cloth = mix(cloth, vec3(1.0, 0.84, 0.60), litEdge * (0.16 + 0.30 * backlit));
+        cloth *= 0.72 + 0.28 * drape * uDrape;
+        cloth = mix(cloth, vec3(1.0, 0.93, 0.80), vWave * 0.14 * uBlend);
         float edge = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-        float alpha = (0.40 + 0.30 * vSun) * edge * (0.82 + 0.18 * drape);
-        gl_FragColor = vec4(cloth, alpha * uBlend);
+        float alpha = (0.46 + 0.30 * vSun) * edge * (0.84 + 0.16 * drape);
+        gl_FragColor = vec4(cloth, alpha * 0.76 * uBlend);
       }`,
   });
   const mesh = new T.Mesh(geo, mat);
@@ -1351,36 +1424,41 @@ function buildFurniture(Context, plan) {
   const { T } = Context;
   const specs = [];
   const push = (x, y, z, sx, sy, sz, ry, color, tile) => specs.push({ x, y, z, sx, sy, sz, ry, color, tile });
-  const wood = 0xffffff, woodAlt = 0xdfcdb4, steel = 0xffffff, steelDark = 0xd2d8da;
-  const seatC = 0xffffff, lockerC = 0xffffff, crateC = 0xffffff, lanternC = 0x2b2723;
+  // 家具のインスタンス色。手描きアトラスを貼れているときは色をテクスチャに任せ
+  // （白）、貼れない環境では Golden Reference の基本色へ倒して白飛びを防ぐ。
+  const tint = (hex) => (Context.furnitureTexture ? 0xffffff : hex);
+  const seatC = tint(0x9b7a58), lanternC = 0x2b2723;
+  const S = SAFEHOUSE_SURFACE;
+  const deskTopC = tint(S.deskTop.color), apronC = tint(S.apron.color);
+  const legC = tint(S.steelLeg.color), lockerBodyC = tint(S.locker.color);
   const TILE = SAFEHOUSE_FURNITURE_TILES;
   // BoxGeometry の UV は v が下から上（flipY 済みテクスチャの canvas 上端 = v1）。
   // タイルは canvas 座標の行で持っているので、v は上端から取る。
   const tile = (i) => [((i % 2) * 0.5), (Math.floor(i / 2) === 0 ? 0.5 : 0.0), 0.5, 0.5];
 
   for (const d of plan.desks) {
-    push(d.x, d.y + d.top, d.z, d.w, 0.06, d.d, d.yaw, wood, tile(TILE.desk));                 // 天板
-    push(d.x, d.y + d.top - 0.10, d.z, d.w - 0.10, 0.10, d.d - 0.10, d.yaw, woodAlt, tile(TILE.desk)); // 幕板
+    push(d.x, d.y + d.top, d.z, d.w, 0.06, d.d, d.yaw, deskTopC, tile(TILE.desk));                 // 天板
+    push(d.x, d.y + d.top - 0.10, d.z, d.w - 0.10, 0.10, d.d - 0.10, d.yaw, apronC, tile(TILE.desk)); // 幕板
     const legH = d.top - 0.03;
     for (const [ox, oz] of [[-0.66, -0.28], [0.66, -0.28], [-0.66, 0.28], [0.66, 0.28]]) {
-      push(d.x + ox, d.y + legH / 2, d.z + oz, 0.055, legH, 0.055, d.yaw, steel, tile(TILE.steel)); // スチール脚
+      push(d.x + ox, d.y + legH / 2, d.z + oz, 0.055, legH, 0.055, d.yaw, legC, tile(TILE.steel)); // スチール脚
     }
     const ch = d.chair;
     push(ch.x, ch.y + ch.seat, ch.z, ch.w, 0.05, ch.d, ch.yaw, seatC, tile(TILE.seat));       // 座面
     push(ch.x + 0.19, ch.y + ch.seat + 0.24, ch.z, 0.05, 0.44, ch.d, ch.yaw, seatC, tile(TILE.seat)); // 背
     for (const [ox, oz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
-      push(ch.x + ox, ch.y + ch.seat / 2, ch.z + oz, 0.035, ch.seat, 0.035, ch.yaw, steelDark, tile(TILE.steel));
+      push(ch.x + ox, ch.y + ch.seat / 2, ch.z + oz, 0.035, ch.seat, 0.035, ch.yaw, legC, tile(TILE.steel));
     }
   }
   for (const l of plan.lockers) {
-    push(l.x, plan.y + l.h / 2, l.z, l.w, l.h, l.d, l.yaw, lockerC, tile(TILE.steel));
-    push(l.x, plan.y + l.h - 0.08, l.z, l.w - 0.06, 0.10, l.d - 0.04, l.yaw, 0xd8dcdd, tile(TILE.steel));
-    for (const dz of [-0.12, 0.12]) push(l.x - 0.02, plan.y + 1.1, l.z + dz, 0.03, 0.10, 0.03, l.yaw, 0x3e4643, tile(TILE.steel));
+    push(l.x, plan.y + l.h / 2, l.z, l.w, l.h, l.d, l.yaw, lockerBodyC, tile(TILE.steel));
+    push(l.x, plan.y + l.h - 0.08, l.z, l.w - 0.06, 0.10, l.d - 0.04, l.yaw, tint(0x61677d), tile(TILE.steel));
+    for (const dz of [-0.12, 0.12]) push(l.x - 0.02, plan.y + 1.1, l.z + dz, 0.03, 0.10, 0.03, l.yaw, tint(0x2b2f3c), tile(TILE.steel));
   }
   for (const p of plan.props) {
     if (p.kind === 'crate') {
-      push(p.x, plan.y + p.h / 2, p.z, p.w, p.h, p.d, p.yaw, crateC, tile(TILE.crate));
-      push(p.x, plan.y + p.h - 0.03, p.z, p.w + 0.02, 0.05, p.d + 0.02, p.yaw, 0xd9c2a0, tile(TILE.crate));
+      push(p.x, plan.y + p.h / 2, p.z, p.w, p.h, p.d, p.yaw, apronC, tile(TILE.crate));
+      push(p.x, plan.y + p.h - 0.03, p.z, p.w + 0.02, 0.05, p.d + 0.02, p.yaw, tint(0x5e4232), tile(TILE.crate));
     } else if (p.kind === 'lantern') {
       // 支持物（机天板・物資箱の蓋）の上に足が着く。壁に浮かせない。
       const ly = p.y ?? plan.y + 0.8;
@@ -1433,7 +1511,7 @@ function buildGodRays(Context, plan) {
   const lowerOff = Math.tan(tilt) * reach;
   const farTop = head - lowerOff;
   const farBottom = Math.max(y + 0.30, sill - lowerOff);
-  const pos = [], uv = [], idx = [];
+  const pos = [], uv = [], nor = [], idx = [];
   plan.windows.forEach((w) => {
     const base = pos.length / 3;
     const xStart = bb.x0 + 0.12;
@@ -1443,11 +1521,15 @@ function buildGodRays(Context, plan) {
     pos.push(xStart, head, zTop, xStart, sill, zBot,
       xEnd, farTop, zTopEnd, xEnd, farBottom, zBotEnd);
     uv.push(0, 1, 0, 0, 1, 1, 1, 0);
+    // 光柱の面法線（面が視線に対して寝るほど edgeSoft が弱まり、滑らかに消える）。
+    const nx = 0, ny = 0.34, nz = 0.94;  // 窓の内側を向く斜めの板
+    for (let k = 0; k < 4; k++) nor.push(nx, ny, nz);
     idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
   });
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
   geo.setIndex(idx);
   const mat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide, fog: false,
@@ -1459,21 +1541,27 @@ function buildGodRays(Context, plan) {
       uViewFade: { value: 1 },
     },
     vertexShader: `
-      varying vec2 vUv; varying vec3 vPos;
+      varying vec2 vUv; varying vec3 vPos; varying vec3 vNormal; varying vec3 vView;
       void main() {
         vUv = uv;
+        vNormal = normalize(normalMatrix * normal);
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vPos = wp.xyz;
+        vView = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
       uniform float uBlend; uniform float uTime; uniform vec3 uColor; uniform float uViewFade;
-      varying vec2 vUv; varying vec3 vPos;
+      varying vec2 vUv; varying vec3 vPos; varying vec3 vNormal; varying vec3 vView;
       void main() {
-        float edgeZ = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.70, vUv.y);
-        float lengthFade = smoothstep(1.0, 0.18, vUv.x) * smoothstep(0.0, 0.08, vUv.x);
-        float breathe = 0.82 + 0.18 * sin(uTime * 0.7 + vUv.x * 6.2831);
-        float alpha = edgeZ * lengthFade * breathe * 0.28 * uBlend * uViewFade;
+        // Golden Reference: edgeSoft × lengthFade × stripes × sideFade * 0.19
+        vec3 V = normalize(vView);
+        float edgeSoft = pow(abs(dot(normalize(vNormal), V)), 0.75);
+        float lengthFade = smoothstep(1.0, 0.20, vUv.x) * smoothstep(0.0, 0.10, vUv.x);
+        // 窓の桟の陰で分かれる薄い縞（光の帯が 4 枚の窓から来たことを読ませる）。
+        float stripes = 0.82 + 0.18 * sin(vUv.y * 26.0 + uTime * 0.4);
+        float sideFade = smoothstep(0.0, 0.26, vUv.y) * smoothstep(1.0, 0.74, vUv.y);
+        float alpha = edgeSoft * lengthFade * stripes * sideFade * 0.19 * uBlend * uViewFade;
         gl_FragColor = vec4(uColor, alpha);
       }`,
   });
@@ -1483,7 +1571,12 @@ function buildGodRays(Context, plan) {
   return mesh;
 }
 
-/** 光の中で舞う黄金の埃（220 粒、CPU 更新なし）。 */
+/**
+ * 光の中で舞う黄金の埃（220 粒、CPU 更新なし）。
+ * Golden Reference（safehouse_sunset_sim.html）の dustMat を移植: 西窓（x0）から
+ * 斜めに差し込む光の筋の中だけを黄金に強く輝かせ（inBeam）、筋の外はほぼ透明にする。
+ * 雪のように部屋全体へ白く散らないよう、点サイズもクランプする。
+ */
 function buildDust(Context, plan) {
   const { T } = Context;
   const count = SAFEHOUSE_CFG.dustCount;
@@ -1513,30 +1606,54 @@ function buildDust(Context, plan) {
       uBlend: Context.uniforms.uSafehouseBlend,
       uColor: { value: new T.Color(0xffdc92) },
       uPixelRatio: { value: 1 },
+      // 光の筋の定義（西窓 x0, 接地 y, 筋の幅）。inBeam の判定に使う。
+      uWinX0: { value: bb.x0 },
+      uWinX1: { value: bb.x1 },
+      uFloorY: { value: y },
+      uBeamTop: { value: y + SAFEHOUSE_CFG.windowHead },
+      uBeamSill: { value: y + SAFEHOUSE_CFG.windowSill },
     },
     vertexShader: `
       attribute float aPhase; attribute float aSize;
       uniform float uTime; uniform float uPixelRatio; uniform float uBlend;
-      varying float vGlow;
+      uniform float uWinX0; uniform float uWinX1;
+      uniform float uFloorY; uniform float uBeamTop; uniform float uBeamSill;
+      varying float vGlow; varying float vBeam;
       void main() {
         vec3 p = position;
         float t = uTime * 0.22 + aPhase;
         p.x += sin(t * 1.3 + aPhase) * 0.30;
         p.y += sin(t * 0.9 + aPhase * 1.7) * 0.42 + sin(t * 0.31) * 0.10;
         p.z += cos(t * 1.1 + aPhase) * 0.28;
+        // ── inBeam 判定 ──
+        // 窓に近いほど強く、窓の高さ（桟〜鴨居）から斜めに落ちる帯の中だけを
+        // 光の筋として扱う。筋の外はほぼ見えない（雪のようには散らさない）。
+        float fromWindow = smoothstep(uWinX1, uWinX0, p.x);       // 1 = 窓際
+        float ceilingBand = smoothstep(uBeamTop + 0.15, uBeamTop - 1.9, p.y);
+        float aboveFloor = smoothstep(uFloorY + 0.05, uFloorY + 0.55, p.y);
+        // 窓から東へ進むほど光は下へ落ちる（16° の傾き）ので、高さ帯も下げる。
+        float drop = clamp((p.x - uWinX0) / max(0.001, uWinX1 - uWinX0), 0.0, 1.0) * 1.9;
+        float band = smoothstep(uBeamSill - 0.15 - drop + 1.4, uBeamSill - drop - 0.2, p.y);
+        band = min(band, smoothstep(uFloorY + 0.35, uFloorY + 1.0, p.y));
+        float inBeam = clamp(fromWindow * ceilingBand * aboveFloor * band, 0.0, 1.0);
+        vBeam = inBeam;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        vGlow = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * 1.6 + aPhase * 3.1));
-        gl_PointSize = aSize * 620.0 * uPixelRatio / max(0.001, -mv.z);
+        vGlow = 0.25 + inBeam * 1.45;
+        float px = clamp((14.0 + inBeam * 10.0) / max(0.001, -mv.z), 1.5, 5.5);
+        gl_PointSize = px * uPixelRatio * max(0.5, aSize * 60.0);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform vec3 uColor; uniform float uBlend;
-      varying float vGlow;
+      varying float vGlow; varying float vBeam;
       void main() {
         vec2 d = gl_PointCoord * 2.0 - 1.0;
         float a = smoothstep(1.0, 0.05, length(d));
         if (a <= 0.01) discard;
-        gl_FragColor = vec4(uColor, a * vGlow * 0.55 * uBlend);
+        // 筋の中の粒は黄金に強く、外はほとんど透明。
+        float alpha = a * (0.05 + vBeam * 0.85) * uBlend;
+        vec3 col = uColor * (0.6 + vBeam * 0.9);
+        gl_FragColor = vec4(col, alpha);
       }`,
   });
   const points = new T.Points(geo, mat);
@@ -1633,6 +1750,12 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
 
   const resolved = plan && plan.bounds ? plan : planSafehouseClassroom({ terrain: opts.terrain ?? null });
 
+  // 共有アクターライトの号令（教室の範囲・窓の向き）。actor_scene.mjs が読む。
+  SAFEHOUSE_ACTOR_LIGHT.room.value = [resolved.x, resolved.z, resolved.width / 2, resolved.depth / 2];
+  SAFEHOUSE_ACTOR_LIGHT.winX0.value = resolved.bounds.x0;
+  SAFEHOUSE_ACTOR_LIGHT.winX1.value = resolved.bounds.x1;
+  SAFEHOUSE_ACTOR_LIGHT.windowDir.value = [-1.0, 0.25, 0.0];
+
   // ── 手描きガッシュ・テクスチャ（ブラウザのみ。Node では null）──
   const createCanvas = typeof opts.createCanvas === 'function' ? opts.createCanvas : undefined;
   const floorTexture = createSafehouseFloorTexture(T, resolved, { createCanvas });
@@ -1646,9 +1769,17 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     uRimColor: { value: new T.Color(0xffd18a) },
     // 黄金フレネルリムの強度。影マップ無しでも縁が「夕陽を浴びた縁」として立つよう強めに。
     uRimStrength: { value: 1.35 },
+    // 暗部を黒ではなく深い群青（#272b6b）へ持ち上げる量。焼き込み影の群青と揃える。
+    uIndigoColor: { value: new T.Color(0x272b6b) },
+    uIndigoStrength: { value: 1.0 },
     // 視線×法線のリムを照らす向き。太陽の方位を視線側へ倒した半ベクトル近似
     // （低い夕陽が窓から差すと、窓を見る側の家具の縁が金色に縁取られる）。
     uSheenDir: { value: typeof T.Vector3 === 'function' ? new T.Vector3().set(...SHEEN_DIR) : null },
+    // Golden Reference のリム計算用: 太陽の側を向く向き／西窓の向き／窓の X 範囲。
+    uSunDir: { value: typeof T.Vector3 === 'function' ? new T.Vector3().set(...sunDirectionV()) : null },
+    uWindowDir: { value: typeof T.Vector3 === 'function' ? new T.Vector3(-1, 0.25, 0).normalize() : null },
+    uWinX0: { value: resolved.bounds.x0 },
+    uWinX1: { value: resolved.bounds.x1 },
     // 窓外の実絵アセット。読めたら差し替え、無ければ黄金グラデ＋逆光葉のまま。
     uVista: { value: null },
     uVistaMix: { value: 0 },
@@ -1753,6 +1884,12 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
   const applyPalette = (palette) => {
     if (sun.color && sun.color.setHex) sun.color.setHex(palette.sunColor);
     uniforms.uRimColor.value.setHex?.(palette.rimColor);
+    // 俳優（プレイヤー・敵）も同じ黄金リムと群青影になじませる。色だけパレットに追従。
+    if (typeof palette.rimColor === 'number') {
+      const c = new T.Color(palette.rimColor);
+      SAFEHOUSE_ACTOR_LIGHT.rimColor.value = [c.r, c.g, c.b];
+    }
+    SAFEHOUSE_ACTOR_LIGHT.indigoColor.value = [0.153, 0.169, 0.420];  // #272b6b
     const tints = [[rays, palette.rayColor], [dust, palette.dustColor], [glare, palette.windowGlowColor]];
     for (const [mesh, hex] of tints) {
       const c = mesh.material?.uniforms?.uColor?.value;
@@ -1804,6 +1941,12 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     const inside = playerPos ? isInsideSafehouse(playerPos.x, playerPos.z, resolved) : blendState.inside;
     const weight = stepSafehouseBlend(blendState, inside, raw);
     uniforms.uSafehouseBlend.value = weight;
+    // 共有アクターライト: 教室内(weight>0)だけプレイヤー/敵へ群青リフト＋西窓リムを掛ける。
+    // 屋外（weight===0）では完全に 0 で、屋外の見た目へ一切影響しない。
+    SAFEHOUSE_ACTOR_LIGHT.blend.value = weight;
+    SAFEHOUSE_ACTOR_LIGHT.sunDir.value = [resolved.sun.direction.x, resolved.sun.direction.y, resolved.sun.direction.z];
+    SAFEHOUSE_ACTOR_LIGHT.winX0.value = resolved.bounds.x0;
+    SAFEHOUSE_ACTOR_LIGHT.winX1.value = resolved.bounds.x1;
 
     const palette = evaluateSafehouseSunsetPalette(hour);
     applyPalette(palette);
@@ -1864,6 +2007,8 @@ export function createSafehouseClassroom(T, parent, plan = null, opts = {}) {
     if (disposed) return;
     disposed = true;
     vista.cancelled = true;
+    // 室内ライトを消灯してから片付ける（破棄後に屋外の俳優が青くならないように）。
+    SAFEHOUSE_ACTOR_LIGHT.blend.value = 0;
     root.removeFromParent?.();
     if (parent && typeof parent.remove === 'function') parent.remove(root);
     const owned = new Set(textures);
