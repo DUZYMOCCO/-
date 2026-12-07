@@ -119,8 +119,8 @@ test('the 36 original clips retain byte-identical animation data', () => {
     && !PAIRED_MOVES.some((move) => name === move.clip || name === move.victimClip)
     && !LEGACY_PAIRS.flat().includes(name) && !SNEAK_CLIPS.includes(name));
   assert.equal(original.length, 36);
-  // Baseline updated at v2.42.0 (Track A: ZombieWalk / ZombieAttack / HumanAttack 60fps polish).
-  assert.equal(animationHash(original), 'bf7d963a2cdd99e6ce0de212219f644c95634897ef5bb8e4f63a837cf2b0601c');
+  // Baseline updated at v3.2.0 (player locomotion/melee/reaction 60fps & joint-break polish).
+  assert.equal(animationHash(original), '2584f6aec10ff2c11cd821b8fd0998e02871ab5e278fa102545211817e3e1342');
 });
 
 test('the Bandit pair retains the original RifleAim sampler data under new names', () => {
@@ -576,7 +576,7 @@ test('the three new paired finishes share an origin and land on their corpse anc
 });
 
 test('survivor fits the 78-clip and 19-joint budget', () => {
-  assert.ok(asset.length <= 2_100_000, `survivor.glb: ${asset.length} bytes`);
+  assert.ok(asset.length <= 2_450_000, `survivor.glb: ${asset.length} bytes`);
   assert.equal(gltf.animations.length, 58 + 2 * (PAIRED_MOVES.length + LEGACY_PAIRS.length) + SNEAK_CLIPS.length);
   assert.equal(clips.size, gltf.animations.length);
   assert.equal(gltf.skins[0].joints.length, 19);

@@ -1,5 +1,23 @@
 # 作業報告
 
+## 2026-12-07 — v3.2.0 キャラクターリグ＆モーション突き詰め（関節破綻修正・60fps滑らか化・旋回バンク導入）
+
+- **やったこと**：
+  - **純Python GLBモーション最適化ツール新設（[build_player_motion_polish.py](file:///D:/スマホゲーム工房/zombie-rogue/tools/build_player_motion_polish.py)）**：`assets/models/survivor.glb` の主要プレイヤー42クリップ（未変更36クリップはバイト不変）を FK/IK 空間で決定論的に修正・60fps化。
+    - **関節破綻（肘逆折れ・前腕の胸部貫通）の解消**：
+      - `Melee_Precision_bat_0..2`・`Melee_Weighted_*`（全9本）・`Melee_*`（棒・バット・ハンマー・刀）・`Knockdown`/`PainHold`/`Getup`・`GunAimMove`・アクティブ暗殺（`StealthKill_ThroatPair`/`Chokeslam`/`GermanRelease`/`GermanHold`）に対し、肩・肘の2段階カプセル押し出しと肘逆折れクランプ（`signedBend` 検証付き）を適用。
+      - `Melee_Precision_katana_0..2` には2-bone IK＋ポール旋回を導入し、左手柄頭グリップ（`MeleeGrip` 誤差 `< 0.002m`）を全25フレーム維持したまま胸部貫通を大幅に低減。
+      - `Knockdown(終端) == PainHold(始端/終端) == Getup(始端)` の接地引き継ぎと `Idle(0)` 引き継ぎを厳密維持。
+    - **動きの硬さ解消（24fps → 60fps SQUAD/Catmull-Rom）**：
+      - `Idle`（`t=0/dur` 厳密一致の自然な呼吸＆肩・肘マイクロ揺らぎ）、`Walk`（足滑り `0.10 → 0.01 m/s`・ジャーク `414 → 293`）、`Run`（ジャーク `1629 → 1202`）、`Crouch`・`GunAim`・`GunAimMove`・全 `Melee_Weighted_*` / `Melee_*` / 地上リアクションを滑らかな 60fps へ引き上げ。
+  - **ランタイムブレンド＆旋回バンク改善（[survivor_visuals.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/survivor_visuals.mjs)・[actor_scene.mjs](file:///D:/スマホゲーム工房/zombie-rogue/js/actor_scene.mjs)）**：
+    - `Melee_Precision_*` への遷移時ハードスナップ（0ms）を 36ms の軽快ブレンドへ変更し、通常クロスフェードも `0.16s〜0.22s` へ滑らか化。
+    - 歩行・走行中の旋回角速度に応じて背骨・胸が小さく内傾＆先行回旋し、頭で視線を安定化する純ビジュアルの `turnLean` を導入（毎フレーム `mixer.update` 前にリセットするため累積・ゲームロジック影響ゼロ）。
+  - **テスト・回帰ガード更新**：[survivor_gltf.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/survivor_gltf.test.mjs)（v3.2.0 ベースラインハッシュ・GLB予算 `2.45MB`）、[motion_quality.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/motion_quality.test.mjs)（v3.2.0 プレイヤー18クリップの60fps・肘逆折れ・貫通回帰テスト追加）、[locomotion_quality.test.mjs](file:///D:/スマホゲーム工房/zombie-rogue/tests/locomotion_quality.test.mjs)。
+- **検証結果**：
+  - `check_motion_quality.py` 全78クリップ監査：**FAIL 32 → 11**（アクティブ通常移動・`Melee_Precision_bat_*`・`Melee_Weighted_*` 全9本・`GunAimMove`・`Knockdown`/`PainHold`/`Getup`・`StealthKill_ThroatPair` は **FAIL 0**）。
+  - **全667テスト通過（pass 667 / fail 0）**。Playwright WebGL 実機起動でコンソールエラー 0 件を確認。キャッシュ `v119` / `3.2.0` へ更新。
+
 ## 2026-12-07 — v3.1.0 4コンセプト統一シェーディング刷新（Loop 1〜3 検証完了）
 
 - **やったこと**：

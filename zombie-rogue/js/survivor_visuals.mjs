@@ -2,7 +2,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { applyHeightFog } from './render_profile.mjs?v=113';
 import { attachWastelandGear } from './wasteland_gear.mjs?v=40';
 
-export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=102';
+export const SURVIVOR_GLB = '../assets/models/survivor.glb?v=119';
 const WEIGHTED_MELEE = new Set(['stick', 'bat', 'hammer']);
 export const meleeClipName = (weapon, step) => `Melee_${((weapon==='bat'||weapon==='katana')&&step<3)?'Precision_':WEIGHTED_MELEE.has(weapon)?'Weighted_':''}${weapon}_${step}`;
 
@@ -116,7 +116,9 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
   const armor = root.getObjectByName('SurvivorArmor');
   const meleeSocket = root.getObjectByName('MeleeGrip');
   const gunSocket = root.getObjectByName('GunGrip');
+  const spine = root.getObjectByName('Spine');
   const chest = root.getObjectByName('Chest');
+  const head = root.getObjectByName('Head');
   const cloth = variantMaterial(THREE, near.material, role, look, false);
   const gear = variantMaterial(THREE, armor.material, role, look, true);
   let wastelandGear = attachWastelandGear(THREE, root, role, look, seed);
@@ -129,9 +131,16 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
   const actions = new Map();
   const pitchQ = new THREE.Quaternion();
   const pitchAxis = new THREE.Vector3(1, 0, 0);
-  // 停止時上体補正の基準姿勢（mixer が書いた直後の胸クォータニオン）。
+  const yawAxis = new THREE.Vector3(0, 1, 0);
+  const rollAxis = new THREE.Vector3(0, 0, 1);
+  const leanQ = new THREE.Quaternion();
+  // 停止時上体補正・旋回バンクの基準姿勢（mixer が書いた直後のクォータニオン）。
   const stopBaseQ = new THREE.Quaternion();
+  const leanBaseSpineQ = new THREE.Quaternion();
+  const leanBaseChestQ = new THREE.Quaternion();
+  const leanBaseHeadQ = new THREE.Quaternion();
   let stopApplied = false;
+  let leanApplied = false;
   let action;
   let previous;
   let previousClip;
@@ -148,10 +157,16 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
     armor.visible = true;
   }
 
-  function update(dt, { clip = 'Idle', progress, pitch = 0, speed = 1, moving = false, stopPitch = 0 } = {}) {
+  function update(dt, { clip = 'Idle', progress, pitch = 0, speed = 1, moving = false, stopPitch = 0, turnLean = 0 } = {}) {
     if (disposed) return;
-    // 前フレームの停止時補正を先に剥がし、mixer が書く素の姿勢から測り直す
-    // （胸にトラックが無いクリップでも補正が累積しないようにする）
+    // 前フレームの停止時補正・旋回バンクを先に剥がし、mixer が書く素の姿勢から測り直す
+    // （胸・背骨にトラックが無いクリップでも補正が累積しないようにする）
+    if (leanApplied) {
+      spine?.quaternion.copy(leanBaseSpineQ);
+      chest?.quaternion.copy(leanBaseChestQ);
+      head?.quaternion.copy(leanBaseHeadQ);
+      leanApplied = false;
+    }
     if (stopApplied) { chest.quaternion.copy(stopBaseQ); stopApplied = false; }
     const targetName = clip === 'GunAim' && moving ? 'GunAimMove' : clip;
     const next = clips.get(targetName) ?? clips.get('Idle');
@@ -182,9 +197,10 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
       scrubFadeDur = 0;
       if (previous && previous !== action) {
         if (scrub) {
-          if (dt > 0 && !next.name.startsWith('Melee_Precision_')) {
-            // 近接は短い振りかぶりを残す。被弾などは従来どおり滑らかにつなぐ。
-            scrubFadeDur = next.name.startsWith('Melee_') ? .034 : .06;
+          if (dt > 0) {
+            // Precision 近接もごく短い 36ms ブレンドを挟み、腕の瞬間スナップを防ぐ。
+            scrubFadeDur = next.name.startsWith('Melee_Precision_') ? .036
+              : next.name.startsWith('Melee_') ? .044 : .065;
             scrubFade = scrubFadeDur;
             previous.paused = true;
             previous.setEffectiveWeight(1);
@@ -193,7 +209,7 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
             previous.stop();
           }
         } else {
-          const fade = previous.paused ? .12 : (syncPhase ? .16 : .18);
+          const fade = previous.paused ? .16 : (syncPhase ? .20 : .22);
           // 復帰中の近接クリップは最後に描いた姿勢で止め、腕が振り直されるのを防ぐ。
           previous.paused = previousClip.name.startsWith('Melee_')
             || previousClip.name.startsWith('StealthKill_German')
@@ -236,6 +252,20 @@ function createActor(THREE, source, clips, { role = 'player', look, seed = 1 } =
       stopBaseQ.copy(chest.quaternion);
       chest.quaternion.multiply(pitchQ.setFromAxisAngle(pitchAxis, -stopPitch));
       stopApplied = true;
+    }
+    // 走行・歩行中の旋回時、背骨と胸を小さく内傾＆先行回旋させ、頭で視線を安定化する（見た目のみ）
+    if (role === 'player' && Math.abs(turnLean) > 1e-4 && spine && chest && head) {
+      const clamped = THREE.MathUtils.clamp(turnLean, -0.14, 0.14);
+      leanBaseSpineQ.copy(spine.quaternion);
+      leanBaseChestQ.copy(chest.quaternion);
+      leanBaseHeadQ.copy(head.quaternion);
+      spine.quaternion.multiply(leanQ.setFromAxisAngle(rollAxis, clamped * 0.45));
+      spine.quaternion.multiply(leanQ.setFromAxisAngle(yawAxis, clamped * 0.50));
+      chest.quaternion.multiply(leanQ.setFromAxisAngle(rollAxis, clamped * 0.35));
+      chest.quaternion.multiply(leanQ.setFromAxisAngle(yawAxis, clamped * 0.45));
+      head.quaternion.multiply(leanQ.setFromAxisAngle(yawAxis, -clamped * 0.55));
+      head.quaternion.multiply(leanQ.setFromAxisAngle(rollAxis, -clamped * 0.45));
+      leanApplied = true;
     }
   }
 

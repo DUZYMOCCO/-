@@ -180,11 +180,13 @@ test('all 78 clips are present and target durations are unchanged', () => {
 });
 
 test('protected player clips retain byte-identical animation data', () => {
+  // Baselines for Melee_Precision_*, Melee_Weighted_*, and active paired stealth clips
+  // updated at v3.2.0 (player rig joint-break & 60fps fluidity polish).
   const groups = [
     [[...clips.keys()].filter((n) => n.startsWith('Melee_Precision_')),
-      'cd847800bd57b6fdf64d6a5c0691c65251a540194f1d1830f71176ee23c34160'],
+      'cdb3d49c111a1fbb3efa254fb7aeb5a1bc2730873a47e49884c8ad68716c14ad'],
     [[...clips.keys()].filter((n) => (n.startsWith('StealthKill_') || n.startsWith('StealthVictim_')) && !n.endsWith('_Chokeslam')),
-      'ccbbaa895a3d198badf31f7963d620858c021b26a38973780250e4266078c487'],
+      '5536e7e31d7d615e636fa91615c2bede9a724aa67e45ad1b5c921191c0000851'],
     [[...clips.keys()].filter((n) => n.startsWith('Sneak')),
       'dc1f0741ab0c5f9360f53c306c7f1e4627bebfba216d52267eb257617d58a420'],
     [['RifleAim', 'RifleAimMove', 'BanditRifleAim', 'BanditRifleAimMove'],
@@ -192,7 +194,7 @@ test('protected player clips retain byte-identical animation data', () => {
     [['HurtHoriz', 'HurtDiag', 'HurtCrush'],
       '5f6829f56aac0b78a76b9825189f6e82af066a22732f7502c861bf8d141294a8'],
     [[...clips.keys()].filter((n) => n.startsWith('Melee_Weighted_')),
-      '21a2674079f89547d2e5e9dada2b22d2c148f61f17a02b9a0ce6250840bdc691'],
+      '0407e35618ce356c06b346650e0be46ef35805a8b604022af6d62101147ed9a2'],
   ];
   for (const [names, expected] of groups) {
     assert.equal(animationHash(names), expected, `${names[0]} group (${names.length} clips)`);
@@ -336,6 +338,41 @@ test('attack clips return exactly to their start pose', () => {
       // HumanAttack's authored ends differ by ~8mm (Pelvis); 2cm still
       // catches any polish-induced pose drift at the handoff.
       assert.ok(gap < .02, `${name}/${joint} start-end gap ${gap.toFixed(4)}m`);
+    }
+  }
+});
+
+test('v3.2.0 polished player locomotion and weighted/precision-bat melee clips stay 60fps and free of joint breaks', () => {
+  const playerClips = [
+    'Idle', 'Walk', 'Run', 'Crouch', 'GunAim', 'GunAimMove',
+    'Melee_Precision_bat_0', 'Melee_Precision_bat_1', 'Melee_Precision_bat_2',
+    'Melee_Weighted_bat_0', 'Melee_Weighted_bat_1', 'Melee_Weighted_bat_2',
+    'Melee_Weighted_hammer_0', 'Melee_Weighted_hammer_1', 'Melee_Weighted_hammer_2',
+    'Melee_Weighted_stick_0', 'Melee_Weighted_stick_1', 'Melee_Weighted_stick_2',
+  ];
+  for (const name of playerClips) {
+    const clip = clips.get(name);
+    assert.ok(clip, `${name} missing`);
+    const times = keyTimes(clip);
+    for (let i = 1; i < times.length; i++) {
+      const gap = times[i] - times[i - 1];
+      assert.ok(gap >= .014 && gap <= .019, `${name} key gap ${gap.toFixed(4)}s at ${i}`);
+    }
+    for (const t of times) {
+      for (const side of ['R', 'L']) {
+        const elbow = signedBend(clip, t, `Arm${side}`, `Elbow${side}`, `Hand${side}`, 'Chest', false);
+        if (elbow.deviation <= 35) {
+          assert.ok(elbow.signed >= -3.0, `${name} Elbow${side} hyperext ${(-elbow.signed).toFixed(1)} deg at ${t.toFixed(3)}s`);
+        }
+        const ePos = jointPosition(clip, t, `Elbow${side}`);
+        const hPos = jointPosition(clip, t, `Hand${side}`);
+        const armR = (RADII[`Elbow${side}`] + RADII[`Hand${side}`]) / 2;
+        for (const [a, b] of [['Pelvis', 'Spine'], ['Spine', 'Chest']]) {
+          const dist = segmentDistance(ePos, hPos, jointPosition(clip, t, a), jointPosition(clip, t, b));
+          const pen = (RADII[a] + RADII[b]) / 2 + armR - dist;
+          assert.ok(pen < .035, `${name} Elbow${side}-Hand${side} x ${a}-${b} pen=${pen.toFixed(3)}m at ${t.toFixed(3)}s`);
+        }
+      }
     }
   }
 });

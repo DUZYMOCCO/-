@@ -1,4 +1,4 @@
-import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=112';
+import { loadSurvivorVisuals, meleeClipName } from './survivor_visuals.mjs?v=119';
 import { reactionClip, playerReactionClip } from './hit_reaction.mjs?v=86';
 import { buildMeleeVisuals, createMeleeTrail } from './melee_visuals.mjs?v=85';
 import { loadBanditGirlLibrary } from './anime_girl.mjs?v=102';
@@ -233,6 +233,8 @@ export function installActors(THREE, game, fallback, options = {}) {
   let lastPlayerClip = 'Idle';
   let stopVisPitch = 0;
   let stopVisMove = null;
+  let lastPlayerYaw = null;
+  let turnVisLean = 0;
   let riflePose = false;
   let playerVisY = null;
   const releaseZombie = game.releaseZombie;
@@ -523,9 +525,26 @@ varying vec3 zrActorNormal;`)
       : 0;
     stopVisPitch = stopPitch;
     stopVisMove = stopAllowed ? game.moveAmt : null;
+    // 歩行・走行中の旋回角速度から背骨・胸の小さな内傾を算出（見た目のみ）
+    const curYaw = game.p?.root?.rotation?.y ?? 0;
+    const leanAllowed = stopAllowed && game.moveAmt > 0.12 && stepDt > 1e-4;
+    let targetLean = 0;
+    if (leanAllowed && lastPlayerYaw !== null) {
+      let dyaw = curYaw - lastPlayerYaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      const yawVel = Math.max(-5, Math.min(5, dyaw / stepDt));
+      targetLean = THREE.MathUtils.clamp(yawVel * 0.032 * Math.min(1, game.moveAmt), -0.13, 0.13);
+    }
+    lastPlayerYaw = curYaw;
+    const leanRate = Math.abs(targetLean) > Math.abs(turnVisLean) ? 10 : 7;
+    turnVisLean = stepDt > 0 ? turnVisLean + (targetLean - turnVisLean) * (1 - Math.exp(-leanRate * stepDt)) : 0;
+    if (!stopAllowed) turnVisLean = 0;
     // Both performers must use the exact authored pose from the first key,
     // rather than blending from two unrelated previous animations.
-    player.update(finishing && finish.pairedPose ? 0 : dt, { clip, progress, speed: moveSpeed, pitch, moving, stopPitch });
+    player.update(finishing && finish.pairedPose ? 0 : dt, {
+      clip, progress, speed: moveSpeed, pitch, moving, stopPitch, turnLean: turnVisLean,
+    });
 
     // 暗殺モーション中は銃を構えていても近接武器を手元に握ったまま演じる。
     // ただし hideWeapon 指定の技（ジャーマンスープレックス等）は素手で組み付くため武器を隠す。

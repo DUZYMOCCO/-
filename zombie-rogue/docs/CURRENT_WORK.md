@@ -1,4 +1,8 @@
-# ポストアポカリプスウォーク — 現在地（v3.1.0 / キャッシュ v118）
+# ポストアポカリプスウォーク — 現在地（v3.2.0 / キャッシュ v119）
+
+- **キャラクターリグ＆モーション突き詰め（v3.2.0 / キャッシュ v119）：**
+  - `tools/build_player_motion_polish.py` で `assets/models/survivor.glb`（2.34MB・78クリップ・19関節）の主要プレイヤー42クリップを 60fps 化＋関節破綻修正（`check_motion_quality.py` FAIL 32 → 11、移動・`Melee_Precision_bat_*`・`Melee_Weighted_*` 全9本・`GunAimMove`・`Knockdown`/`PainHold`/`Getup`・`StealthKill_ThroatPair` は FAIL 0、`Walk` 足滑り `0.10 → 0.01 m/s`、`Idle` 自然呼吸追加、`Melee_Precision_katana_*` 左手柄頭 `< 0.002m` 維持）。
+  - `js/survivor_visuals.mjs` ＋ `js/actor_scene.mjs`：Precision 近接遷移の 36ms ブレンド化、クロスフェード滑らか化（`0.16s〜0.22s`）、歩行・走行旋回時の背骨／胸内傾＋頭部安定化（`turnLean`）を導入。全667テスト通過・WebGL コンソールエラー 0 件。
 
 - **4コンセプト統一シェーディング刷新（v3.1.0 / キャッシュ v118）：**
   - 木・草・建物オブジェクト・サバイバーキャラすべてにリニア空間の「日向＝温かな黄金〜黄緑／影＝澄んだ青紫〜スレート藍＋細い黄金リムライト＋落ち影」を統一適用（`world_v2/palette.mjs`, `forest_visuals.mjs`, `scenery.mjs`, `environment_surfaces.mjs`, `actor_scene.mjs`）。ドローコール 116〜173・コンソールエラー 0 件・全666テスト通過。
