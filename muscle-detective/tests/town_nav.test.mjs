@@ -50,3 +50,14 @@ test('ジャンプ入力で浮き上がり、着地できる', () => {
   assert.equal(actor.onGround, false);
   assert.ok(actor.y > 0.25);
 });
+
+test('歩道（0.12〜0.16m）から車道（0.00m）の縁石段差を歩いて降りても onGround が途切れない', () => {
+  const actor = { x: -2.1, y: 0.16, z: -2.0, vy: 0, yaw: 0, onGround: true, speed: 0, turnLean: 0 };
+  // 南（手前、moveY=-1）へ歩いて縁石（z=-1.3付近）を車道側へ降りる
+  for (let i = 0; i < 30; i++) {
+    stepFreeRoamCharacter(actor, 1 / 30, { camYaw: 0, moveX: 0, moveY: -1 });
+    assert.equal(actor.onGround, true, `curb step-down should stay grounded at step ${i}, y=${actor.y}`);
+  }
+  assert.ok(actor.z > -1.0, `should have walked onto road, got z=${actor.z}`);
+  assert.ok(actor.y <= 0.05, `should have settled onto road height, got y=${actor.y}`);
+});

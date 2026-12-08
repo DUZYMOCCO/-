@@ -192,13 +192,15 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
   actor.speed = speed;
 
   // ジャンプ＆重力＆階段昇降
+  // 歩道縁石（0.12m）や階段1段を下りるときは落下扱いにせず滑らかに接地追従（UE5 MaxStepHeight 準拠）
+  const STEP_DOWN_MAX_M = 0.28;
   const groundY = sampleWalkableHeight(actor.x, actor.z, actor.y);
   if (jumpPressed && actor.onGround) {
     actor.vy = 6.2;
     actor.onGround = false;
   }
 
-  if (!actor.onGround || actor.y > groundY + 0.08) {
+  if (!actor.onGround || actor.y > groundY + STEP_DOWN_MAX_M) {
     actor.vy = (actor.vy || 0) - 18.0 * step;
     actor.y += actor.vy * step;
     if (actor.y <= groundY) {
@@ -209,7 +211,7 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
       actor.onGround = false;
     }
   } else {
-    // 階段の上り下りは滑らかに追従
+    // 縁石・階段の上り下りは滑らかに接地追従
     actor.y += (groundY - actor.y) * Math.min(1, step * 18);
     if (Math.abs(groundY - actor.y) < 0.02) actor.y = groundY;
     actor.vy = 0;

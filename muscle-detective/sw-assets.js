@@ -1,8 +1,8 @@
-// 筋肉探偵 (3D v0.4.2: Gate B T-pose/着地遷移修正 + Gate A spine_01復元＆quat-flip 0件化) の Service Worker 用アセット一覧
+// 筋肉探偵 (3D v0.4.3: 縁石段差Step-Down吸い付き＋滞空時間ゲートで微小段差の着地誤発火を解消) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v17',
-  gameVersion: '0.4.2',
+  version: 'v18',
+  gameVersion: '0.4.3',
   files: [
     'css/muscle-detective.css',
     'js/index.js',

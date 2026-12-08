@@ -3,7 +3,7 @@
 // - 現行 v0.2.8（bundle.js）も温存しており、必要なら上部トグルからいつでも戻せる。
 import { loadCss } from '../../common/js/load-css.js';
 
-const V2_URL = './muscle-detective/play_v2.html?v=17';
+const V2_URL = './muscle-detective/play_v2.html?v=18';
 
 export default {
   async prepare() {

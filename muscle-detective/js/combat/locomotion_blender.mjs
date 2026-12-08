@@ -58,6 +58,13 @@ export function selectLocomotionState({ speed = 0, onGround = true, vy = 0, land
 /**
  * スケルトン上のボーン配列に対して、Inertialization（慣性ブレンド）＋ スプリング躍動感を提供するコントローラー。
  */
+/**
+ * 微小段差（縁石等）での誤発火を防ぎ、本物のジャンプ・高所落下のみ着地モーションを発火するか判定する。
+ */
+export function shouldTriggerJumpLand(airTimeSec, peakFallSpeedMps) {
+  return (Number(airTimeSec) || 0) >= 0.18 || (Number(peakFallSpeedMps) || 0) >= 3.2;
+}
+
 export function createLocomotionBlender(T, root, mixer, clipMap) {
   const bones = [];
   const boneByName = new Map();
@@ -103,6 +110,8 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
   let currentAction = null;
   let prevSpeed = 0;
   let wasOnGround = true;
+  let airTime = 0;
+  let peakFallSpeed = 0;
   let landTimer = 0;
   // Loco_JumpLand は「深く沈み込む着地クッション」を約 1.27 秒かけて戻すアセット
   // （実測: t=0.4s で最大 46°、t=1.0s で 13.7°、t=1.25s で 5.2° まで起き上がる）。
@@ -254,6 +263,10 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       }
       currentClipName = null;
       currentAction = null;
+      airTime = 0;
+      peakFallSpeed = 0;
+      landTimer = 0;
+      wasOnGround = true;
       switchClip('Loco_Idle', false, halflife, true);
     },
     /**
@@ -266,13 +279,23 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       const vy = Number(motion.vy) || 0;
       const turnLean = Number(motion.turnLean) || 0;
 
-      // 着地検出 → 着地クッション（pelvis 沈み込みスプリング）＋ JumpLand クリップ
-      // 停止状態の着地は JumpLand を立ち上がりまで再生（残留傾き防止）、
-      // 走りながらの着地は従来通り素早く Walk へ戻す（走行のテンポを守る）。
+      // 着地検出 → 本物のジャンプ／高所落下（滞空 >= 0.18s または 落下速度 >= 3.2m/s）のみ
+      // Loco_JumpLand ＋ 着地クッションを発火（縁石等の微小段差での誤発火を防止）
       const wasOnGroundBeforeUpdate = wasOnGround;
+      if (!onGround) {
+        airTime += step;
+        if (vy < 0 && -vy > peakFallSpeed) peakFallSpeed = -vy;
+      }
       if (!wasOnGround && onGround) {
-        landTimer = speed < 0.25 ? LAND_HOLD_SECONDS : 0.24;
-        landDipSpring.v = -2.4;
+        if (shouldTriggerJumpLand(airTime, peakFallSpeed)) {
+          landTimer = speed < 0.25 ? LAND_HOLD_SECONDS : 0.24;
+          landDipSpring.v = -2.4;
+        }
+        airTime = 0;
+        peakFallSpeed = 0;
+      } else if (onGround) {
+        airTime = 0;
+        peakFallSpeed = 0;
       }
       wasOnGround = onGround;
       if (landTimer > 0) landTimer = Math.max(0, landTimer - step);
