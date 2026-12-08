@@ -169,9 +169,11 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
   let speed = 0;
 
   if (mag > 0.05) {
-    wx /= Math.max(1, mag);
-    wz /= Math.max(1, mag);
-    speed = sprint ? 6.4 : 4.2;
+    const inputMag = Math.min(1, mag);
+    wx /= mag;
+    wz /= mag;
+    // アナログレバーの倒し量に応じて歩き速度（1.6〜4.2m/s）を連続補間、深い倒し/ダッシュで 6.4m/s
+    speed = sprint ? 6.4 : (1.6 + 2.6 * inputMag);
     const targetYaw = Math.atan2(wx, wz);
     let diff = targetYaw - prevYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;

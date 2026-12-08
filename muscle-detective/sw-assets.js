@@ -1,14 +1,15 @@
-// 筋肉探偵 (3D v0.4.3: 縁石段差Step-Down吸い付き＋滞空時間ゲートで微小段差の着地誤発火を解消) の Service Worker 用アセット一覧
+// 筋肉探偵 (3D v0.4.4: スマホ式360°バーチャルアナログレバー＋フリーラン対応) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v18',
-  gameVersion: '0.4.3',
+  version: 'v19',
+  gameVersion: '0.4.4',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
     'play_v2.html',
     'vendor/GLTFLoader.js',
     'vendor/BufferGeometryUtils.js',
+    'js/input/virtual_joystick.mjs',
     'js/world_v2/palette.mjs',
     'js/world_v2/horizon_parallax.mjs',
     'js/world_v2/render_profile.mjs',

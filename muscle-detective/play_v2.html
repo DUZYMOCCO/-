@@ -48,12 +48,41 @@
       position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); z-index: 15;
       display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
     }
-    .pad {
-      display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 38px); gap: 4px; pointer-events: auto;
+    .joystick-zone {
+      width: 148px; height: 148px; pointer-events: auto; touch-action: none;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 0 -10px -10px;
     }
-    .pad button, .act-btns button {
+    .joystick-base {
+      position: relative; width: 120px; height: 120px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(15, 23, 42, 0.36) 0%, rgba(15, 23, 42, 0.62) 72%, rgba(251, 191, 36, 0.16) 100%);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      display: flex; align-items: center; justify-content: center;
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .joystick-base.active {
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+    .joystick-base.sprinting {
+      border-color: rgba(251, 191, 36, 0.92);
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.45), inset 0 0 12px rgba(251, 191, 36, 0.22);
+    }
+    .joystick-knob {
+      width: 50px; height: 50px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 32%, rgba(248, 250, 252, 0.95), rgba(148, 163, 184, 0.85));
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      pointer-events: none; will-change: transform;
+      transition: background 0.1s ease;
+    }
+    .joystick-knob.sprinting {
+      background: radial-gradient(circle at 35% 32%, #fef3c7, #f59e0b);
+      border-color: #fde68a;
+    }
+    .act-btns button {
       background: rgba(30, 41, 59, 0.85); color: #f8fafc; border: 1px solid rgba(255,255,255,0.22);
-      border-radius: 8px; font-weight: bold; font-size: 12px; cursor: pointer;
+      border-radius: 8px; font-weight: bold; font-size: 12px; cursor: pointer; touch-action: none;
     }
     .act-btns { display: grid; grid-template-columns: repeat(2, 74px); gap: 6px; pointer-events: auto; }
     .act-btns button { height: 46px; padding: 0 6px; }
@@ -89,10 +118,10 @@
   </div>
 
   <div id="controls">
-    <div class="pad">
-      <div></div><button data-dir="up">▲</button><div></div>
-      <button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
-      <div></div><div></div><div></div>
+    <div class="joystick-zone" id="joystick-zone" aria-label="移動アナログレバー">
+      <div class="joystick-base" id="joystick-base">
+        <div class="joystick-knob" id="joystick-knob"></div>
+      </div>
     </div>
     <div class="act-btns">
       <button class="btn-jump" id="btn-jump">ジャンプ</button>
@@ -112,7 +141,8 @@
     import { createPumpUpSkyMood } from './js/world_v2/sky_mood.mjs?v=1';
     import { createDetectiveOffice, isInsideOffice } from './js/scene/office_sunset.mjs?v=1';
     import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
-    import { stepFreeRoamCharacter, sampleWalkableHeight } from './js/scene/town_nav.mjs?v=2';
+    import { stepFreeRoamCharacter, sampleWalkableHeight } from './js/scene/town_nav.mjs?v=3';
+    import { attachVirtualJoystick } from './js/input/virtual_joystick.mjs?v=1';
     import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=1';
     import { createRiverAndBridge } from './js/scene/river_bridge.mjs?v=1';
     import { createStreetProps } from './js/scene/street_props.mjs?v=1';
@@ -347,17 +377,18 @@
       if (e.code === 'KeyE') keys.camR = false;
     });
 
-    // マウスドラッグ / タッチスワイプでカメラ360°回転
-    let dragging = false;
+    // マウスドラッグ / タッチスワイプでカメラ360°回転（pointerId 分離で左レバーと同時操作可能）
+    let camPointerId = null;
     let lastPx = 0;
     let lastPy = 0;
     renderer.domElement.addEventListener('pointerdown', (e) => {
-      dragging = true;
+      if (camPointerId !== null) return;
+      camPointerId = e.pointerId;
       lastPx = e.clientX;
       lastPy = e.clientY;
     });
     window.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
+      if (camPointerId === null || e.pointerId !== camPointerId) return;
       const dx = e.clientX - lastPx;
       const dy = e.clientY - lastPy;
       lastPx = e.clientX;
@@ -365,20 +396,39 @@
       camYaw -= dx * 0.0065;
       camPitch = Math.max(0.15, Math.min(0.85, camPitch + dy * 0.004));
     });
-    window.addEventListener('pointerup', () => { dragging = false; });
+    const endCamDrag = (e) => {
+      if (camPointerId !== null && e.pointerId === camPointerId) camPointerId = null;
+    };
+    window.addEventListener('pointerup', endCamDrag);
+    window.addEventListener('pointercancel', endCamDrag);
 
-    for (const btn of document.querySelectorAll('.pad button[data-dir]')) {
-      const dir = btn.dataset.dir;
-      btn.addEventListener('pointerdown', () => { sfx.unlock(); keys[dir] = true; });
-      btn.addEventListener('pointerup', () => { keys[dir] = false; });
-      btn.addEventListener('pointerleave', () => { keys[dir] = false; });
+    // 左下 360° スマホ式アナログレバー（浅い倒し＝歩き、深い倒し＝自動フリーラン）
+    const joystick = attachVirtualJoystick(
+      document.getElementById('joystick-zone'),
+      document.getElementById('joystick-base'),
+      document.getElementById('joystick-knob'),
+      { maxRadius: 46, deadZone: 0.12, sprintThreshold: 0.78, onInteract: () => sfx.unlock() },
+    );
+
+    function readMoveInput() {
+      const kbX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const kbY = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+      const useStick = joystick.state.magnitude > 0.01 && kbX === 0 && kbY === 0;
+      return {
+        moveX: useStick ? joystick.state.x : kbX,
+        moveY: useStick ? joystick.state.y : kbY,
+        sprint: Boolean(keys.sprint || (useStick && joystick.state.sprint)),
+      };
     }
+
     const btnJump = document.getElementById('btn-jump');
-    btnJump.addEventListener('pointerdown', () => { sfx.unlock(); keys.jump = true; });
+    btnJump.addEventListener('pointerdown', (e) => { e.stopPropagation(); sfx.unlock(); keys.jump = true; });
     btnJump.addEventListener('pointerup', () => { keys.jump = false; });
+    btnJump.addEventListener('pointercancel', () => { keys.jump = false; });
     const btnSprint = document.getElementById('btn-sprint');
-    btnSprint.addEventListener('pointerdown', () => { keys.sprint = true; });
+    btnSprint.addEventListener('pointerdown', (e) => { e.stopPropagation(); keys.sprint = true; });
     btnSprint.addEventListener('pointerup', () => { keys.sprint = false; });
+    btnSprint.addEventListener('pointercancel', () => { keys.sprint = false; });
     document.getElementById('btn-throw').addEventListener('click', () => triggerNearbyMove('throw'));
     document.getElementById('btn-sub').addEventListener('click', () => triggerNearbyMove('submission'));
     document.getElementById('btn-strike').addEventListener('click', () => triggerStrike());
@@ -398,11 +448,12 @@
       const dx = best.x - player.x;
       const dz = best.z - player.z;
       const surf = queryGroundSurface(best.x, best.z);
+      const moveIn = readMoveInput();
       const moveId = selectIntentionalMove(intent, {
         enemyDown: best.down,
         isBehind: false,
-        forwardInput: (keys.up ? 1 : 0) - (keys.down ? 1 : 0),
-        sideInput: (keys.right ? 1 : 0) - (keys.left ? 1 : 0),
+        forwardInput: moveIn.moveY,
+        sideInput: moveIn.moveX,
         chestUpVec: { x: 0, y: best.supine ? 1 : -1, z: 0 },
         headDirXZ: { x: Math.sin(best.yaw), z: Math.cos(best.yaw) },
         attackerDirXZ: { x: -dx, z: -dz },
@@ -484,11 +535,12 @@
       }
 
       if (grapple.playerFree) {
+        const moveIn = readMoveInput();
         const nav = stepFreeRoamCharacter(player, effDt, {
           camYaw,
-          moveX: (keys.right ? 1 : 0) - (keys.left ? 1 : 0),
-          moveY: (keys.up ? 1 : 0) - (keys.down ? 1 : 0),
-          sprint: keys.sprint,
+          moveX: moveIn.moveX,
+          moveY: moveIn.moveY,
+          sprint: moveIn.sprint,
           jump: keys.jump,
         });
         lastArea = nav.areaName;
