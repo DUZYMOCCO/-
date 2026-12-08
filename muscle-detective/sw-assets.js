@@ -1,8 +1,8 @@
-// 筋肉探偵 (3D v0.4.0: world_v2 + Manny-25 polished + 全環境モジュール統合) の Service Worker 用アセット一覧
+// 筋肉探偵 (3D v0.4.2: Gate B T-pose/着地遷移修正 + Gate A spine_01復元＆quat-flip 0件化) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v16',
-  gameVersion: '0.4.1',
+  version: 'v17',
+  gameVersion: '0.4.2',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -29,6 +29,7 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/combat/locomotion_blender.mjs',
     'js/combat/foot_ik.mjs',
     'js/combat/action_feel.mjs',
+    'js/combat/pose_watchdog.mjs',
     'js/game/core_loop.mjs',
     'js/audio/wrestle_sfx.mjs',
     'assets/models/wrestler_m25_polished.glb',

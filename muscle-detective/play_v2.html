@@ -124,7 +124,7 @@
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=1';
     import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=1';
-    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=3';
+    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=4';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
     import {
       createStrikeComboState, triggerStrikeCombo, stepStrikeCombo,
@@ -196,6 +196,71 @@
     let tankFootIK = null;
     let actorsReady = false;
 
+    // ?audit=1 のときだけ稼働する動的体勢監査フック（通常プレイは完全スキップ＝オーバーヘッド0）
+    // 姿勢を矯正せず、最終描画姿勢を毎フレーム観測して違反を構造化記録するだけのセンサー。
+    const AUDIT_ENABLED = new URLSearchParams(location.search).get('audit') === '1';
+    const AUDIT_FORWARD_AXIS = new URLSearchParams(location.search).get('auditAxis') === 'x' ? 'x' : 'z';
+    let auditMod = null;
+    let auditWatchdog = null;
+    let auditFrame = 0;
+    let auditLastSample = null;
+
+    function auditStateName() {
+      if (!grapple.playerFree || combo.active) return 'Action';
+      const clip = locoBlender ? locoBlender.getCurrentClip() : null;
+      if (clip === 'Loco_Walk') return 'Walk';
+      if (clip === 'Loco_Sprint') return 'Sprint';
+      if (clip === 'Loco_JumpStart' || clip === 'Loco_JumpLoop' || clip === 'Loco_JumpLand') return 'Jump';
+      return 'Idle';
+    }
+
+    if (AUDIT_ENABLED) {
+      import('./js/combat/pose_watchdog.mjs?v=1').then((mod) => {
+        auditMod = mod;
+        auditWatchdog = mod.createPoseWatchdog({
+          thresholds: Object.freeze({
+            ...mod.DEFAULT_WATCHDOG_THRESHOLDS,
+            forwardAxis: AUDIT_FORWARD_AXIS,
+          }),
+        });
+        window.__MD_AUDIT__ = {
+          enabled: true,
+          isReady: () => Boolean(actorsReady && auditWatchdog && auditLastSample),
+          reset: () => { auditWatchdog.reset(); auditLastSample = null; auditFrame = 0; return true; },
+          takeBaseline: () => auditWatchdog.setBaseline(auditLastSample),
+          getBaseline: () => auditWatchdog.getBaseline(),
+          getSummary: () => ({ ...auditWatchdog.getSummary(), state: auditStateName(), sampleFrame: auditLastSample ? auditLastSample.frame : null }),
+          getViolations: () => auditWatchdog.getViolations(),
+          getSample: () => auditLastSample,
+          checkConvergence: () => auditWatchdog.checkConvergence(auditLastSample),
+          setInput: (inp) => Object.assign(keys, inp),
+          setPlayerPos: (x, y, z) => {
+            player.x = x; player.y = y; player.z = z; player.vy = 0; player.onGround = true;
+          },
+          getPlayerState: () => ({
+            x: Number(player.x.toFixed(3)),
+            y: Number(player.y.toFixed(3)),
+            z: Number(player.z.toFixed(3)),
+            yaw: Number(player.yaw.toFixed(4)),
+            speed: Number(player.speed.toFixed(2)),
+            onGround: player.onGround,
+            playerFree: grapple.playerFree,
+            comboActive: combo.active,
+            state: auditStateName(),
+            locoClip: locoBlender ? locoBlender.getCurrentClip() : null,
+            forwardAxis: AUDIT_FORWARD_AXIS,
+          }),
+          // S4 用: 打撃コンボ / プロレス技 / ジャンプを外から発火する
+          triggerAction: (kind) => {
+            if (kind === 'strike') { triggerStrike(); return true; }
+            if (kind === 'throw' || kind === 'submission') { triggerNearbyMove(kind); return true; }
+            if (kind === 'jump') { keys.jump = true; setTimeout(() => { keys.jump = false; }, 120); return true; }
+            return false;
+          },
+        };
+      }).catch((err) => console.error('Pose watchdog load error:', err));
+    }
+
     // 打撃 1-2 コンボ（Jab → Cross）＋ ヒットストップ・カメラ躍動感の状態
     const combo = createStrikeComboState();
     const feel = createActionFeelState();
@@ -204,7 +269,7 @@
     let prevOnGround = player.onGround;
 
     async function loadActors() {
-      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=14');
+      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=17');
       const buf = await resp.arrayBuffer();
       const loader = new GLTFLoader();
       const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
@@ -409,6 +474,8 @@
       const ev = stepGrapple(grapple, dt);
       if (ev.playerJustFreed && locoBlender) {
         // プロレス技の外部ポーズからロコモーションへ慣性ブレンドで復帰
+        // stop() はバインド（T ポーズ）姿勢を復元するため、必ず stop() の直前に実姿勢を固定する
+        locoBlender.beginExternalTransition();
         if (tankMoveAct) { tankMoveAct.stop(); tankMoveAct = null; }
         locoBlender.resumeFromExternalPose(0.12);
       }
@@ -446,6 +513,7 @@
         triggerCameraImpulse(feel, 0.08);
       }
       if (comboEv.justFinished) {
+        locoBlender?.beginExternalTransition();
         if (tankMoveAct) { tankMoveAct.stop(); tankMoveAct = null; }
         if (locoBlender) locoBlender.resumeFromExternalPose(0.09);
       }
@@ -497,6 +565,27 @@
             n.root.rotation.y = n.yaw;
           }
           n.mixer.update(dt);
+        }
+
+        // ?audit=1: mixer → locomotion → Foot IK → updateMatrixWorld 済みの最終姿勢を観測する
+        // （通常プレイでは auditWatchdog が null のため完全スキップ）
+        if (auditWatchdog && auditMod) {
+          auditFrame += 1;
+          const groundY = sampleWalkableHeight(player.x, player.z, player.y);
+          const sample = auditMod.sampleWorldPoseTelemetry(THREE, tankRoot, {
+            frame: auditFrame,
+            time: now / 1000,
+            state: auditStateName(),
+            groundY,
+            playerYaw: player.yaw,
+            speed: player.speed,
+            onGround: player.onGround,
+            turnLean: player.turnLean,
+          });
+          if (sample) {
+            auditWatchdog.record(sample);
+            auditLastSample = sample;
+          }
         }
       }
 

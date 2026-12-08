@@ -78,13 +78,21 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
     }
   }
 
-  // 各ボーンの慣性オフセット（角度差をクォータニオンで保持し、臨界減衰スプリングで 0 へ戻す）
-  const prevQuats = bones.map((b) => b.quaternion.clone());
-  const inertOffsets = bones.map(() => new T.Quaternion());
+  // 各ボーンの慣性ブレンド元姿勢（切替直前の実姿勢）と目標姿勢（新クリップ評価姿勢）
+  // 旧実装は「offsets（差分クォータニオン）を姿勢に乗算」していたため、クリップが進むほど
+  // 目標姿勢が変化し、合成結果が目標を追い越してオーバーシュートしていた（着地後に傾き 35°）。
+  // ここでは pose-to-pose で q = slerp(prevPose, targetPose, 1 - alpha) と減衰させる。
+  const prevQuats = bones.map((b) => b.quaternion.clone());   // ブレンド元（切替直前の実姿勢）
+  // 直近の「正しい」描画姿勢（外部 stop() で T ポーズが一瞬混入しても汚染されない控え）
+  const lastValidQuats = bones.map((b) => b.quaternion.clone());
   const inertAlpha = { x: 0, v: 0 };
+  // 停止・着地遷移で生じる残留前傾（Idle の目標傾き超過分）の補正角（ラジアン）と減衰スプリング
+  const trunkCorrection = { x: 0, v: 0 };
+  const trunkRestTiltRad = 0.10; // 定常 Idle の骨盤→頭の傾き目安（実測 5.7° ≒ 0.10 rad）
   const tmpQ = new T.Quaternion();
   const tmpEuler = new T.Euler(0, 0, 0, 'YXZ');
-  const idQ = new T.Quaternion();
+  const trunkTmpA = new T.Vector3();
+  const trunkTmpB = new T.Vector3();
 
   // セカンダリ躍動感スプリング状態
   const leanSpring = { x: 0, v: 0 };
@@ -96,20 +104,101 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
   let prevSpeed = 0;
   let wasOnGround = true;
   let landTimer = 0;
+  // Loco_JumpLand は「深く沈み込む着地クッション」を約 1.27 秒かけて戻すアセット
+  // （実測: t=0.4s で最大 46°、t=1.0s で 13.7°、t=1.25s で 5.2° まで起き上がる）。
+  // 旧実装は固定 0.24 秒で打ち切っていたため、46° のクッションの途中から Idle へ飛び、
+  // 減衰が終わる前に Idle へ着地して 1〜2 フレーム 10〜35° の残留傾きが出ていた。
+  // 立ち上がりきる直前（クリップの 90% ＝ 実測 8.8°）まで再生してから Idle へ渡す。
+  const landClipForTiming = clipMap.get('Loco_JumpLand');
+  const LAND_HOLD_SECONDS = Number.isFinite(landClipForTiming?.duration)
+    ? Math.max(0.24, Math.min(landClipForTiming.duration, landClipForTiming.duration * 0.9))
+    : 0.24;
 
   function captureInertialSnapshot() {
     for (let i = 0; i < bones.length; i++) {
       prevQuats[i].copy(bones[i].quaternion);
     }
+    // 切替前の実姿勢の傾きを測っておく（残留前傾補正の仕込み量）。
+    // getWorldPosition は親行列を更新するため、外部 stop() 前のこの時点で読むのが正しい。
+    pendingTiltRad = measureTrunkTiltRad();
+  }
+  let pendingTiltRad = null;
+
+  /** 破綻の無い最終描画姿勢を控える（外部 stop() の T ポーズで汚染させない）。 */
+  function rememberValidPose() {
+    for (let i = 0; i < bones.length; i++) {
+      lastValidQuats[i].copy(bones[i].quaternion);
+    }
   }
 
-  function switchClip(name, loopOnce = false, halflife = 0.085) {
+  /**
+   * 骨盤→頭のワールド傾き（+Y からの角度、ラジアン）を実測する。
+   * mixer 評価直後の姿勢に対して呼ぶ（Foot IK より前なので、骨格そのものの傾き）。
+   */
+  function measureTrunkTiltRad() {
+    const pv = boneByName.get('pelvis');
+    const hd = boneByName.get('Head');
+    if (!pv || !hd) return null;
+    if (typeof pv.getWorldPosition !== 'function') return null;
+    pv.getWorldPosition(trunkTmpA);
+    hd.getWorldPosition(trunkTmpB);
+    const vx = trunkTmpB.x - trunkTmpA.x;
+    const vy = trunkTmpB.y - trunkTmpA.y;
+    const vz = trunkTmpB.z - trunkTmpA.z;
+    const len = Math.hypot(vx, vy, vz);
+    if (len < 1e-6) return null;
+    const cosT = Math.max(-1, Math.min(1, vy / len));
+    return Math.acos(cosT);
+  }
+
+  /**
+   * 停止・着地遷移の残留前傾補正。切替フレームで「旧姿勢の傾き − Idle の目標傾き」を
+   * 補正角として仕込み、臨界減衰スプリングで 0 へ戻す（0.16s でほぼ解消）。
+   * 脊骨 3 本に分散して加算するため、1 本あたりの角度は小さく、見た目は自然な起き上がり。
+   */
+  function updateResidualTrunkCorrection(step) {
+    const tc = springDamperScalar(trunkCorrection.x, trunkCorrection.v, 0, 0.08, step);
+    trunkCorrection.x = tc.x;
+    trunkCorrection.v = tc.v;
+    return Math.max(0, Math.min(0.45, trunkCorrection.x));
+  }
+
+  /** クリップ切替時に残留前傾を測って補正角を仕込む（Idle 系のクリップのみ）。 */
+  function armResidualTrunkCorrection(nextClipName, prevTiltRad) {
+    const isStillClip = nextClipName === 'Loco_Idle' || nextClipName === 'Loco_JumpLand';
+    if (!isStillClip || !Number.isFinite(prevTiltRad)) return;
+    const excess = prevTiltRad - trunkRestTiltRad;
+    // 5° 未満の差は自然な揺れの範囲なので補正しない（通常の Idle 出入りで発動させない）
+    if (excess < 0.09) return;
+    trunkCorrection.x = Math.max(trunkCorrection.x, Math.min(0.45, excess));
+    trunkCorrection.v = 0;
+  }
+
+  // 外部（プロレス技など）のアクションを stop() した瞬間、three.js は
+  // PropertyMixer.restoreOriginalState() でバインド（＝T ポーズ）姿勢へ戻す。
+  // stop() より後で姿勢を読むと T ポーズを「直前の姿勢」として記録してしまい、
+  // 復帰フレームに手スパン 1.4m の T ポーズが 1 フレームだけ描画される。
+  // そのため「stop() する直前」の実姿勢を呼び出し側から予約取得できるようにする。
+  let snapshotDirty = false;
+
+  function switchClip(name, loopOnce = false, halflife = 0.085, force = false) {
     const clip = clipMap.get(name) || clipMap.get('Walk');
     if (!clip) return;
-    if (currentClipName === name && !loopOnce) return;
+    if (!force && currentClipName === name) {
+      // 同クリップの再選択。以前はワンショット（JumpStart / JumpLand）でも毎フレーム
+      // reset() していたため、再生時刻が t=0 に固定され、かつ慣性オフセットが
+      // 毎フレーム再生成されて alpha が減衰せず、着地直後の傾きが残り続けていた。
+      // 再生中／終了後（clampWhenFinished）はそのまま維持する。
+      return;
+    }
 
     // 1. 切替直前のボーン姿勢をスナップショット
-    captureInertialSnapshot();
+    //    （外部アクションの stop() 直前に呼び出し側が取得済みならそれを使う。
+    //      同一フレーム内で 2 回切替が起きても、最初の「実姿勢」を保持する）
+    if (!snapshotDirty) {
+      captureInertialSnapshot();
+      snapshotDirty = true;
+    }
 
     // 2. 新クリップを即時セット＆Restリセット後に1フレーム分評価
     if (currentAction) currentAction.stop();
@@ -121,17 +210,13 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
     resetBonesToRest();
     mixer.update(0.0001);
 
-    // 3. 新姿勢と旧姿勢の差分クォータニオンを計算（q_offset = q_new^-1 * q_prev）
-    for (let i = 0; i < bones.length; i++) {
-      tmpQ.copy(bones[i].quaternion).invert();
-      inertOffsets[i].copy(tmpQ).multiply(prevQuats[i]);
-      if (inertOffsets[i].w < 0) {
-        inertOffsets[i].set(-inertOffsets[i].x, -inertOffsets[i].y, -inertOffsets[i].z, -inertOffsets[i].w);
-      }
-    }
+    // 3. ブレンド元は prevQuats に保持済み。目標姿勢は毎フレーム mixer 評価で再計算される。
     inertAlpha.x = 1.0;
     inertAlpha.v = 0.0;
     inertAlpha.halflife = halflife;
+
+    // 3b. 停止系クリップ（Idle / JumpLand）へ入る時だけ、旧姿勢の残留前傾を仕込む
+    armResidualTrunkCorrection(name, pendingTiltRad);
 
     currentClipName = name;
     currentAction = act;
@@ -147,13 +232,29 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
   return {
     getCurrentClip: () => currentClipName,
     /**
+     * 外部アクション（プロレス技・打撃コンボ）を stop() する「直前」に呼ぶ。
+     * stop() はバインド（T ポーズ）姿勢を復元するため、必ずこの順序で呼ぶこと:
+     *   locoBlender.beginExternalTransition();  // ← 実姿勢をここで固定
+     *   tankMoveAct.stop();
+     *   locoBlender.resumeFromExternalPose(0.12);
+     */
+    beginExternalTransition() {
+      captureInertialSnapshot();
+      snapshotDirty = true;
+    },
+    /**
      * 外部（プロレス技解放など）からロコモーションへ復帰する際、滑らかに慣性ブレンドさせる。
      */
     resumeFromExternalPose(halflife = 0.12) {
-      captureInertialSnapshot();
+      // beginExternalTransition() を呼び忘れても T ポーズを拾わないよう、
+      // 直前の有効姿勢（前フレーム終了時の姿勢）へフォールバックする。
+      if (!snapshotDirty) {
+        for (let i = 0; i < bones.length; i++) prevQuats[i].copy(lastValidQuats[i]);
+        snapshotDirty = true;
+      }
       currentClipName = null;
       currentAction = null;
-      switchClip('Loco_Idle', false, halflife);
+      switchClip('Loco_Idle', false, halflife, true);
     },
     /**
      * 通常移動中の1フレーム更新（mixer.update ＋ Inertialization ＋ 多段背骨スプリング躍動感）。
@@ -166,17 +267,33 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       const turnLean = Number(motion.turnLean) || 0;
 
       // 着地検出 → 着地クッション（pelvis 沈み込みスプリング）＋ JumpLand クリップ
+      // 停止状態の着地は JumpLand を立ち上がりまで再生（残留傾き防止）、
+      // 走りながらの着地は従来通り素早く Walk へ戻す（走行のテンポを守る）。
+      const wasOnGroundBeforeUpdate = wasOnGround;
       if (!wasOnGround && onGround) {
-        landTimer = 0.24;
+        landTimer = speed < 0.25 ? LAND_HOLD_SECONDS : 0.24;
         landDipSpring.v = -2.4;
       }
       wasOnGround = onGround;
       if (landTimer > 0) landTimer = Math.max(0, landTimer - step);
 
       const targetClip = selectLocomotionState({ speed, onGround, vy, landTimer });
+      // Loco_JumpLand は深いクッションから約 1.27 秒かけて立ち上がるアセット。
+      // 走行中に着地してそのまま走り続ける場合は素早く Walk へ戻す（テンポ優先）が、
+      // 途中で停止した場合は JumpLand を立ち上がりきる直前まで再生しないと、
+      // 46° のクッションの途中で Idle へ飛んで 1〜2 フレーム 15〜20° の残留傾きが出る。
+      if (currentClipName === 'Loco_JumpLand' && speed < 0.25 && landTimer <= 0) {
+        const clip = clipMap.get('Loco_JumpLand');
+        const t = currentAction ? currentAction.time : Infinity;
+        const holdTo = Number.isFinite(clip?.duration) ? clip.duration * 0.9 : Infinity;
+        if (t < holdTo) landTimer = 1e-6;
+      }
       if (clipMap.has(targetClip)) {
         const isOneShot = targetClip === 'Loco_JumpStart' || targetClip === 'Loco_JumpLand';
-        switchClip(targetClip, isOneShot, targetClip === 'Loco_JumpLand' ? 0.06 : 0.09);
+        // 空中 → 着地の瞬間は JumpLand を必ず先頭から（クッションを飛ばさない）
+        const inAirToGround = onGround && !wasOnGroundBeforeUpdate && targetClip === 'Loco_JumpLand';
+        switchClip(targetClip, isOneShot, targetClip === 'Loco_JumpLand' ? 0.06 : 0.09,
+          Boolean(inAirToGround || targetClip === 'Loco_JumpStart'));
       }
 
       // 歩行/走りの再生速度を移動速度に合わせて足滑りを抑える
@@ -194,14 +311,16 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       resetBonesToRest();
       mixer.update(step);
 
-      // 1. Inertialization（慣性オフセットを臨界減衰スプリングで 0 へ戻す）
+      // 1. Inertialization（旧姿勢→新クリップ姿勢を alpha で減衰ブレンド）
+      //    alpha=1 の切替フレームでも「直前の描画姿勢」をそのまま出せるため、
+      //    Rest/T ポーズや不連続ワープが 1 フレームも描画されない。
       if (inertAlpha.x > 0.002) {
         const nextA = springDamperScalar(inertAlpha.x, inertAlpha.v, 0, inertAlpha.halflife || 0.09, step);
         inertAlpha.x = Math.max(0, nextA.x);
         inertAlpha.v = nextA.v;
+        const w = Math.min(1, inertAlpha.x);
         for (let i = 0; i < bones.length; i++) {
-          tmpQ.copy(idQ).slerp(inertOffsets[i], inertAlpha.x);
-          bones[i].quaternion.multiply(tmpQ);
+          bones[i].quaternion.slerp(prevQuats[i], w);
         }
       }
 
@@ -219,12 +338,34 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       const ds = springDamperScalar(landDipSpring.x, landDipSpring.v, 0, 0.075, step);
       landDipSpring.x = ds.x; landDipSpring.v = ds.v;
 
+      // 2a'. 深い着地クッションから Idle へ入る際の閉ループ補正。
+      // 計測した骨盤→頭のワールド傾きが目標（約 6°）を大きく超えている間だけ、
+      // 超過分に比例した起こし補正を脊骨へ足す（上限 0.3 rad、通常の Idle 揺れ
+      // 4〜9° では発動しない）。跳ね返り防止のため、補正は「その場で減らす」方向に限定。
+      if (currentClipName === 'Loco_Idle' || currentClipName === 'Loco_JumpLand') {
+        const tiltNow = measureTrunkTiltRad();
+        if (Number.isFinite(tiltNow)) {
+          const excess = tiltNow - trunkRestTiltRad;
+          if (excess > 0.13) {
+            trunkCorrection.x = Math.min(0.32, trunkCorrection.x + excess * 0.45);
+          }
+        }
+      }
+
+      // 2b. 停止・着地直後の残留前傾の減衰
+      // Walk/Sprint の前傾（実測 tilt 13〜15°）から Idle（同 5〜6°）へ切り替わる際、
+      // 慣性ブレンドの助走として旧姿勢の前傾が残り、Idle の最初の 1〜2 フレームだけ
+      // 10〜15° になる（定常 Idle は 5〜8°）。切替時に実測した超過分を脊骨 3 本へ
+      // 分散して起こし、臨界減衰で 0 に戻す（1 本あたり SPINE_MAX_RAD で厳格クランプ）。
+      const torsoAdd = clampAbs(pitchSpring.x * 0.35 - trunkCorrection.x * 0.85, SPINE_MAX_RAD);
+      updateResidualTrunkCorrection(step);
+
       for (const sName of ['spine_01', 'spine_02', 'spine_03']) {
         const b = boneByName.get(sName);
         if (!b) continue;
         // ボーンごとに ±0.08 rad で厳格クランプ（前傾・横倒れ防止）
         tmpEuler.set(
-          clampAbs(pitchSpring.x * 0.35, SPINE_MAX_RAD),
+          torsoAdd,
           0,
           clampAbs(leanSpring.x * 0.35, SPINE_MAX_RAD),
         );
@@ -248,6 +389,11 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
         const dip = clampAbs(landDipSpring.x * 0.25, PELVIS_DIP_MAX_M);
         if (Math.abs(dip) > 0.001) pelvis.position.y += dip;
       }
+
+      // 破綻なく描画できた最終姿勢を控える（次に外部技が stop() しても T ポーズで汚さない）
+      rememberValidPose();
+      // 1 フレーム分の遷移が終わったので、次フレームは新しい実姿勢からスナップショットする
+      snapshotDirty = false;
     },
   };
 }
