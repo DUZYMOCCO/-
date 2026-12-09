@@ -16,6 +16,7 @@
 // - 共有マテリアル＋applyWorldV2Painterly でドローコールを抑えつつ水彩ガッシュの立体感を出す。
 
 import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=1';
+import { createStylizedTrees } from './stylized_trees.mjs?v=1';
 
 export const DISTRICT_ZONES = Object.freeze([
   { id: 'fight_circle', name: '店先ファイトサークル', x0: -1.8, x1: 6.2, z0: -6.0, z1: 0.5, y: 0.16, hardness: 'hard', material: 'concrete' },
@@ -209,26 +210,9 @@ export function createPumpUpCityDistrict(T, parent, worldV2Uniforms, opts = {}) 
     addBox(14.6, 1.1, 1.6, 3.5, 7.4, 11.6, cityHallMat, true, true);
   }
 
-  // 6. 街路樹（幹は castShadow = true、葉クラスタは iPhone 厳守ルールにより castShadow = false）
-  const trunkMat = mkMat(0x5b4232, 0.92, 0.0);
-  const foliageMat = mkMat(0x4c8a48, 0.88, 0.0);
-  const treePositions = [
-    [15.8, -4.5],
-    [22.4, -4.2],
-    [18.2, -8.5],
-    [-15.5, -3.5],
-  ];
-  const leafGeo = new T.IcosahedronGeometry(1.55, 1);
-  disposables.push(leafGeo);
-  for (const [tx, tz] of treePositions) {
-    addBox(0.36, 2.8, 0.36, tx, 1.4, tz, trunkMat, true, true);
-    const canopy = new T.Mesh(leafGeo, foliageMat);
-    canopy.position.set(tx, 3.5, tz);
-    canopy.scale.set(1.15, 0.88, 1.15);
-    canopy.castShadow = false; // iPhone 厳守ルール #3
-    canopy.receiveShadow = true;
-    group.add(canopy);
-  }
+  // 6. 街路樹・公園樹（枝分かれ樹幹＋透過リーフカード＋Radial Normal Transfer、4本で 2 draw calls）
+  const trees = createStylizedTrees(T, group, worldV2Uniforms);
+  if (trees) disposables.push(trees);
 
   parent.add(group);
 

@@ -1,8 +1,8 @@
-// 筋肉探偵 (3D v0.5.1: Quaternius CC0 立体車両刷新＋カメラ遮蔽回避＆横/縦投げシネマ構図) の Service Worker 用アセット一覧
+// 筋肉探偵 (3D v0.5.2: タンク立体シルエット4点解消＆体格差＋透過葉カード街路樹) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v21',
-  gameVersion: '0.5.1',
+  version: 'v22',
+  gameVersion: '0.5.2',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -22,12 +22,14 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/scene/noir_pbr_facades.mjs',
     'js/scene/noir_vehicles.mjs',
     'js/scene/camera_spring_arm.mjs',
+    'js/scene/stylized_trees.mjs',
     'js/scene/river_bridge.mjs',
     'js/scene/street_props.mjs',
     'js/scene/city_life.mjs',
     'js/scene/office_details.mjs',
     'js/actors/face_atlas.mjs',
     'js/actors/outfit_variants.mjs',
+    'js/actors/character_silhouette.mjs',
     'js/combat/wrestle_moves.mjs',
     'js/combat/cinema_camera.mjs',
     'js/combat/locomotion_blender.mjs',

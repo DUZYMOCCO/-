@@ -151,8 +151,8 @@
     import { applyNoirPbrFacades } from './js/scene/noir_pbr_facades.mjs?v=1';
     import { loadNoirVehiclePack } from './js/scene/noir_vehicles.mjs?v=1';
     import { resolveCameraOcclusion, CAMERA_OCCLUDERS } from './js/scene/camera_spring_arm.mjs?v=1';
-    import { attachFacePlate } from './js/actors/face_atlas.mjs?v=1';
     import { applyOutfitToWrestler } from './js/actors/outfit_variants.mjs?v=1';
+    import { applyCharacterSilhouette } from './js/actors/character_silhouette.mjs?v=1';
     import { createGrappleState, beginGrapple, stepGrapple } from './js/combat/wrestle_moves.mjs?v=1';
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=2';
@@ -237,6 +237,7 @@
     let tankMoveAct = null;
     let locoBlender = null;
     let tankFootIK = null;
+    let tankSilhouette = null;
     let actorsReady = false;
 
     // ?audit=1 のときだけ稼働する動的体勢監査フック（通常プレイは完全スキップ＝オーバーヘッド0）
@@ -318,10 +319,10 @@
       const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
       const [gTank, gNpc0, gNpc1] = await Promise.all([parse(), parse(), parse()]);
 
-      // 衣装（本体頂点カラー＆マテリアル）＋顔プレートを適用。旧 styleBody は重複適用になるため使わない。
+      // 衣装（本体頂点カラー＆マテリアル）＋立体シルエット仕上げ（顔プレート撤去・半袖・折り返し襟・密着タイ・革靴・左右接地影）
       tankRoot = gTank.scene;
       applyOutfitToWrestler(THREE, tankRoot, 'tank_detective', uniforms);
-      attachFacePlate(THREE, tankRoot.getObjectByName('Head'), 'tank', 'normal');
+      tankSilhouette = applyCharacterSilhouette(THREE, tankRoot, 'tank', uniforms, { scene });
       scene.add(tankRoot);
       tankMixer = new THREE.AnimationMixer(tankRoot);
       tankClips = new Map(gTank.animations.map((c) => [c.name, c]));
@@ -332,12 +333,12 @@
 
       const npcGltfs = [gNpc0, gNpc1];
       const npcOutfits = ['bobby_punk', 'cobra_suit'];
-      const npcFaces = [['bobby', 'fierce'], ['cobra_agent', 'normal']];
+      const npcProfiles = ['bobby', 'heavy'];
       for (let i = 0; i < npcs.length; i++) {
         const g = npcGltfs[i];
         npcs[i].root = g.scene;
         applyOutfitToWrestler(THREE, npcs[i].root, npcOutfits[i], uniforms);
-        attachFacePlate(THREE, npcs[i].root.getObjectByName('Head'), npcFaces[i][0], npcFaces[i][1]);
+        npcs[i].silhouette = applyCharacterSilhouette(THREE, npcs[i].root, npcProfiles[i], uniforms, { scene });
         scene.add(npcs[i].root);
         npcs[i].mixer = new THREE.AnimationMixer(npcs[i].root);
         npcs[i].clips = new Map(g.animations.map((c) => [c.name, c]));
@@ -620,8 +621,15 @@
           }
         }
 
+        if (tankSilhouette) {
+          tankSilhouette.applyScale(grapple.active && !grapple.playerFree);
+          tankRoot.updateMatrixWorld(true);
+          tankSilhouette.updateContactShadow(sampleWalkableHeight, player.yaw);
+        }
+
         for (const n of npcs) {
-          if (activeNpc === n && grapple.active) {
+          const inGrappleNpc = activeNpc === n && grapple.active;
+          if (inGrappleNpc) {
             const o = grapple.pairOrigin;
             n.root.position.set(o.x, o.y, o.z);
             n.root.rotation.y = grapple.pairYaw;
@@ -630,6 +638,11 @@
             n.root.rotation.y = n.yaw;
           }
           n.mixer.update(dt);
+          if (n.silhouette) {
+            n.silhouette.applyScale(inGrappleNpc);
+            n.root.updateMatrixWorld(true);
+            n.silhouette.updateContactShadow(sampleWalkableHeight, inGrappleNpc ? grapple.pairYaw : n.yaw);
+          }
         }
 
         // ?audit=1: mixer → locomotion → Foot IK → updateMatrixWorld 済みの最終姿勢を観測する
