@@ -1,3 +1,4 @@
+import { CITY_STREET_DETAIL } from './street_finish.mjs?v=23';
 // muscle-detective/js/scene/city_architecture.mjs
 // パンプアップ・シティ 建造物アーキテクチャ刷新モジュール（市役所・商店街・探偵事務所外装・シャッター店舗）。
 //
@@ -931,6 +932,45 @@ function buildShell(T, batches, spec, tiles) {
     tiles: { all: tiles.roof_slate }, color: 0x9aa2ad,
   });
 
+
+  // Render-only within existing footprints. Use the existing atlas and mesh batches.
+  const ng = CITY_STREET_DETAIL;
+  if (ng && spec.id === 'shutter_shop') {
+    const z = frontZ - f.normalZ * 0.21;
+    const top = y0 + H;
+    const left = cx-0.32, base=Math.min(1.10,ng.north*0.61);
+    const brick=tiles.brick_red, cap=tiles.stone_trim;
+    pushBox(A,{x:left,y:top+base/2,z,w:width-0.50,h:base,d:0.38,tiles:{all:brick},color:0xba9b83});
+    pushBox(A,{x:left,y:top+(base+ng.north)/2,z,w:width*0.53,h:ng.north-base,d:0.40,tiles:{all:brick},color:0xba9b83});
+    pushBox(A,{x:left,y:top+ng.north,z,w:width*0.53+0.22,h:0.14,d:0.57,tiles:{all:cap},color:0xd9c4a8});
+    if(ng.facade){
+      const a=ng.facade, c=a.trim==='teal'?0x628a82:0xd0b390;
+      const height=a.height, topY=top-0.85, middle=topY-height/2;
+      const skinZ=frontZ+f.normalZ*.095;
+      pushBox(A,{x:left,y:top-.62,z:skinZ,w:4.2,h:.13,d:.28,tiles:{all:cap},color:c});
+      for(let j=0;j<a.columns;j++){
+        const x=left+(j-(a.columns-1)/2)*1.25;
+        pushPanel(A,{cx:x,cy:middle,cz:skinZ,w:a.width+a.jamb*2,h:height+a.jamb*2,yaw:frontYaw,tile:tiles.stone_trim,color:c});
+        pushPanel(A,{cx:x,cy:middle,cz:skinZ+f.normalZ*.014,w:a.width,h:height,yaw:frontYaw,tile:tiles.glass_shop,segU:1,segV:1,color:0xa8b4af,shade:0.92});
+        pushBox(A,{x,y:middle-height*.5,z:skinZ,w:a.width+.29,h:.12,d:.30,tiles:{all:cap},color:c});
+        pushBox(A,{x,y:middle+height*.17,z:skinZ+f.normalZ*.034,w:a.width,h:.078,d:.04,tiles:{all:cap},color:c});
+      }
+    }
+    for(const sign of [-1,1]) pushBox(A,{x:left+sign*width*0.36,y:top+base,z,w:width*0.25,h:0.12,d:0.55,tiles:{all:cap},color:0xd9c4a8});
+  }
+  if (ng && spec.id === 'south_shop') {
+    const top=y0+H, roomWidth=width*0.67, roomDepth=depth*.52, side=cx+width*.115;
+    const innerZ=cz-f.normalZ*depth*.13, front=innerZ+f.normalZ*roomDepth*.501;
+    const wall=tiles[spec.wallTile], cap=tiles.stone_trim;
+    pushBox(A,{x:side,y:top+ng.south/2,z:innerZ,w:roomWidth,h:ng.south,d:roomDepth,tiles:{all:wall},color:0xcab59b});
+    pushBox(A,{x:side,y:top+ng.south,z:innerZ,w:roomWidth+.18,h:.16,d:roomDepth+.18,tiles:{all:cap},color:0xcbbb9c});
+    for(const k of [-1,0,1]){
+      const x=side+k*roomWidth*.29;
+      pushPanel(A,{cx:x,cy:top+ng.south*.56,cz:front+f.normalZ*.045,w:.83,h:ng.south*.59,yaw:frontYaw,tile:tiles.glass_shop,segU:1,segV:1});
+      pushBox(A,{x,y:top+ng.south*.24,z:front,w:1.04,h:.12,d:.18,tiles:{all:cap},color:0xc4ab8f});
+    }
+  }
+
   // コーニス（軒蛇腹）
   const cornice = spec.parts.cornice;
   if (cornice) {
@@ -953,7 +993,7 @@ function buildShell(T, batches, spec, tiles) {
 
   // 窓（ブラインド／夕陽グロー）
   const blindTile = spec.parts.blinds ? tiles.window_blind : null;
-  for (const win of spec.windows) {
+  for (const win of (spec.id === "shutter_shop" ? [] : spec.windows)) {
     if (isOffice && win.cy < 3.4) continue;
     const tile = win.lit ? (blindTile ?? tiles.window_plain) : tiles.window_plain;
     pushPanel(W, {

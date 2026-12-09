@@ -1,0 +1,35 @@
+{
+  "take": 1,
+  "debris": {
+    "shards": 14,
+    "life": 0.5,
+    "lift": 2.4,
+    "spread": 2.2
+  },
+  "cases": {
+    "hit": {
+      "center": [
+        -0.32,
+        0.002,
+        1.72
+      ],
+      "frame": 27.25,
+      "direction": [
+        -0.278559,
+        0.960419
+      ]
+    },
+    "miss": {
+      "center": [
+        -1.95,
+        0.002,
+        2.37
+      ],
+      "frame": null,
+      "direction": [
+        0,
+        1
+      ]
+    }
+  }
+}

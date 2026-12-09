@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>木箱のテスト</title>
+<link rel="icon" href="data:,">
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#101923;color:#e6eeec;font:15px system-ui;text-align:center}canvas{width:min(100%,calc((100vh - 82px) * 2.069));height:auto;display:block;margin:auto}#view{min-height:80px}nav{margin:.45rem;display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem}button{border:1px solid #67808a;border-radius:.45rem;background:#233743;color:white;padding:.45rem .7rem;min-height:37px;font:inherit}button[aria-pressed="true"]{background:#f0bc73;color:#201a11}input{width:min(80%,620px);padding:0;margin:.1rem auto .5rem}p{margin:.6rem}
+@media(max-height:340px) and (min-width:570px){body{display:grid;grid-template-columns:minmax(0,1fr) 150px;grid-template-rows:auto auto;align-items:center;gap:4px}#view{grid-column:1;grid-row:1}#view canvas{width:min(100%,calc((100vh - 26px)*2.069))}#stage-controls{grid-column:2;grid-row:1;align-content:center}#timeline{grid-column:1;grid-row:2}#note{grid-column:1 / -1}}</style></head><body>
+<p id="note" role="status">3Dの木箱テストを読み込み中…</p>
+<div id="view"></div>
+<select id="take" hidden aria-hidden="true"></select>
+<nav id="stage-controls" hidden aria-label="木箱と再生の設定">
+<button id="box-hit" aria-pressed="true">当たる</button><button id="box-miss" aria-pressed="false">外れる</button>
+<button id="play">一時停止</button><button id="cam">角度：横</button><button id="speed">速度：等倍</button>
+</nav>
+<input id="timeline" hidden type="range" min="1" max="65" value="1" step=".25" aria-label="コマ">
+<script type="module">
+import('./scene.mjs?v=23').catch(err=>{document.getElementById('note').textContent='3Dを読み込めませんでした。街に戻ってから開き直してください。';console.error(err);});
+</script></body></html>

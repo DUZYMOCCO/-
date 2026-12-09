@@ -1,8 +1,8 @@
-// 筋肉探偵 (3D v0.5.2: タンク立体シルエット4点解消＆体格差＋透過葉カード街路樹) の Service Worker 用アセット一覧
+// 筋肉探偵 v0.5.3：車・商店の質感調整と、ゲーム内の木箱テスト
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v22',
-  gameVersion: '0.5.2',
+  version: 'v23',
+  gameVersion: '0.5.3',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -19,6 +19,13 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/scene/town_district.mjs',
     'js/scene/town_nav.mjs',
     'js/scene/city_architecture.mjs',
+    'js/scene/street_finish.mjs',
+    'crate-lab/index.html',
+    'crate-lab/scene.mjs',
+    'crate-lab/debris.mjs',
+    'crate-lab/fx_track.json',
+    'crate-lab/takes.json',
+    'crate-lab/lariat-mat-roll.glb',
     'js/scene/noir_pbr_facades.mjs',
     'js/scene/noir_vehicles.mjs',
     'js/scene/camera_spring_arm.mjs',

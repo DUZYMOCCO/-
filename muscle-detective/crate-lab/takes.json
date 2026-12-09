@@ -1,0 +1,83 @@
+{
+  "fps": 30,
+  "start_frame": 1,
+  "end_frame": 65,
+  "units": "seconds (clip)",
+  "prototype_only": true,
+  "asset_sha256": "856ff5b2017fe38e293d46708d9eae62f7daacd6d704f5f0195ab14b3d5a27e8",
+  "source_sha256": "3a28262435246e72b8b48114bb477c969d69f61d8811194c5078e437580ce203",
+  "approach_sha256": "61d19ea6208725f526e31fd59366598a46ca6bda86c1ba7c591ebc32cd03ee7a",
+  "takes": [
+    {
+      "id": "LariatDrop",
+      "attacker": "LariatDrop_A",
+      "receiver": "LariatDrop_B",
+      "family": "running",
+      "impact": {
+        "frame": 17,
+        "time_sec": 0.5666666666666667
+      },
+      "landing": {
+        "frame": 31,
+        "time_sec": 1.0333333333333334
+      }
+    },
+    {
+      "id": "LariatMatRoll",
+      "attacker": "LariatMatRoll_A",
+      "receiver": "LariatMatRoll_B",
+      "family": "running",
+      "impact": {
+        "frame": 17,
+        "time_sec": 0.5666666666666667
+      },
+      "landing": {
+        "frame": 30,
+        "time_sec": 1.0
+      }
+    },
+    {
+      "id": "LariatStagger",
+      "attacker": "LariatStagger_A",
+      "receiver": "LariatStagger_B",
+      "family": "running",
+      "impact": {
+        "frame": 17,
+        "time_sec": 0.5666666666666667
+      },
+      "landing": {
+        "frame": 43,
+        "time_sec": 1.4333333333333333
+      }
+    },
+    {
+      "id": "LariatTwist",
+      "attacker": "LariatTwist_A",
+      "receiver": "LariatTwist_B",
+      "family": "running",
+      "impact": {
+        "frame": 17,
+        "time_sec": 0.5666666666666667
+      },
+      "landing": {
+        "frame": 34,
+        "time_sec": 1.1333333333333333
+      }
+    },
+    {
+      "id": "WesternLariat",
+      "attacker": "WesternLariat_A",
+      "receiver": "WesternLariat_B",
+      "family": "western",
+      "impact": {
+        "frame": 17,
+        "time_sec": 0.5666666666666667
+      },
+      "landing": {
+        "frame": 28,
+        "time_sec": 0.9333333333333333
+      }
+    }
+  ],
+  "rom_exceptions": []
+}

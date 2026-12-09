@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>筋肉探偵 — パンプアップ・シティ自由探索 (v2)</title>
+  <title>筋肉探偵 — パンプアップ・シティ自由探索 (v0.5.3)</title>
   <link rel="icon" href="data:,">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
@@ -91,6 +91,16 @@
     .btn-throw { background: rgba(220, 38, 38, 0.88) !important; }
     .btn-sub { background: rgba(37, 99, 235, 0.88) !important; }
     .btn-strike { background: rgba(147, 51, 234, 0.9) !important; grid-column: span 2; }
+    #launch-crate { min-height:30px; margin-left:auto; }
+    #crate-modal {
+      width:min(898px, calc(100% - 36px)); height:min(560px, calc(100% - 80px)); margin:auto;
+      color:#f8fafc; background:#101923; border:1px solid #526674; border-radius:12px; overflow:hidden;
+    }
+    #crate-modal::backdrop { background:#09111dd9; }
+    #crate-modal[open] { display:flex; flex-direction:column; }
+    .crate-bar { min-height:44px; display:flex; align-items:center; justify-content:space-between; padding:6px 10px; border-bottom:1px solid #526674; font-size:13px; flex:none; }
+    #close-crate { font:inherit; min-height:36px; padding:4px 12px; border:1px solid #657982; border-radius:7px; background:#263844; color:#fff; cursor:pointer; }
+    #crate-modal iframe { flex:1; width:100%; min-height:0; border:0; display:block; }
   </style>
 </head>
 <body>
@@ -110,8 +120,13 @@
         <button data-time="evening" class="active">夕陽</button>
         <button data-time="night">月夜</button>
       </div>
+      <div class="time-row"><button id="launch-crate" type="button">木箱テスト</button></div>
     </div>
   </div>
+  <dialog id="crate-modal" aria-labelledby="crate-title">
+    <div class="crate-bar"><strong id="crate-title">木箱テスト（平面ステージ）</strong><button id="close-crate" type="button">街に戻る</button></div>
+    <iframe id="crate-frame" title="木箱テスト"></iframe>
+  </dialog>
 
   <div id="hint-bar" id="hint-bar">
     WASD/矢印: 移動 | Shift: ダッシュ | Space: ジャンプ | J: 打撃コンボ | ドラッグ or Q/E: カメラ回転 | K/L: 近くの相手にプロレス技
@@ -143,7 +158,7 @@
     import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
     import { stepFreeRoamCharacter, sampleWalkableHeight } from './js/scene/town_nav.mjs?v=3';
     import { attachVirtualJoystick } from './js/input/virtual_joystick.mjs?v=1';
-    import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=1';
+    import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=23';
     import { createRiverAndBridge } from './js/scene/river_bridge.mjs?v=1';
     import { createStreetProps } from './js/scene/street_props.mjs?v=1';
     import { createCityLifeVisuals } from './js/scene/city_life.mjs?v=1';
@@ -164,6 +179,22 @@
       createActionFeelState, triggerHitStop, getEffectiveDt,
       triggerCameraImpulse, updateCameraShake, computeDynamicFov, computeTurnWeightShift,
     } from './js/combat/action_feel.mjs?v=1';
+
+    import { applyVehicleFinish } from './js/scene/street_finish.mjs?v=23';
+    const crateDialog = document.getElementById('crate-modal');
+    const crateFrame = document.getElementById('crate-frame');
+    const crateButton = document.getElementById('launch-crate');
+    crateButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (crateDialog.open) return;
+      for (const key of Object.keys(keys)) keys[key] = false;
+      camPointerId = null;
+      joystick.reset();
+      crateDialog.showModal();
+      crateFrame.src = './crate-lab/index.html?v=23';
+    });
+    document.getElementById('close-crate').addEventListener('click', () => crateDialog.close());
+    crateDialog.addEventListener('close', () => { crateFrame.removeAttribute('src'); crateButton.focus(); });
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -189,6 +220,7 @@
         if (!pack) return;
         streetProps?.upgradeVehicles?.(pack);
         cityLife?.upgradeVehicles?.(pack);
+        applyVehicleFinish(scene, pack, uniforms);
         window.__MD_VEHICLES_UPGRADED = true;
       })
       .catch((err) => console.warn('[noir_vehicles] fallback to procedural cars:', err));
@@ -368,6 +400,7 @@
     // 入力管理（キーボード・タッチパッド・画面ドラッグでカメラ回転）
     const keys = { up: false, down: false, left: false, right: false, sprint: false, jump: false, camL: false, camR: false };
     window.addEventListener('keydown', (e) => {
+      if (crateDialog.open) return;
       if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
       if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
       if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
@@ -530,6 +563,7 @@
       requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      if (crateDialog.open) return; // 2つのWebGLシーンを同時に更新しない
       // ヒットストップ中は実時間タイマーだけ消費し、世界（移動・アニメ）はスロー再生
       const effDt = getEffectiveDt(feel, dt);
 
