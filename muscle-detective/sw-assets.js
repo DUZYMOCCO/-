@@ -1,8 +1,8 @@
-// 筋肉探偵 (3D v0.4.4: スマホ式360°バーチャルアナログレバー＋フリーラン対応) の Service Worker 用アセット一覧
+// 筋肉探偵 (3D v0.5.0: 手描きスタイライズド・ノワール PBR ファサード＆路面［Nano Banana カラー＋法線マップ］) の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v19',
-  gameVersion: '0.4.4',
+  version: 'v20',
+  gameVersion: '0.5.0',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -19,6 +19,7 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/scene/town_district.mjs',
     'js/scene/town_nav.mjs',
     'js/scene/city_architecture.mjs',
+    'js/scene/noir_pbr_facades.mjs',
     'js/scene/river_bridge.mjs',
     'js/scene/street_props.mjs',
     'js/scene/city_life.mjs',
@@ -34,5 +35,15 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/game/core_loop.mjs',
     'js/audio/wrestle_sfx.mjs',
     'assets/models/wrestler_m25_polished.glb',
+    'assets/textures/noir_pbr/office_albedo.jpg',
+    'assets/textures/noir_pbr/office_normal.jpg',
+    'assets/textures/noir_pbr/city_hall_albedo.jpg',
+    'assets/textures/noir_pbr/city_hall_normal.jpg',
+    'assets/textures/noir_pbr/grocery_albedo.jpg',
+    'assets/textures/noir_pbr/grocery_normal.jpg',
+    'assets/textures/noir_pbr/shutter_albedo.jpg',
+    'assets/textures/noir_pbr/shutter_normal.jpg',
+    'assets/textures/noir_pbr/asphalt_albedo.jpg',
+    'assets/textures/noir_pbr/asphalt_normal.jpg',
   ],
 };

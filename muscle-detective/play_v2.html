@@ -148,6 +148,7 @@
     import { createStreetProps } from './js/scene/street_props.mjs?v=1';
     import { createCityLifeVisuals } from './js/scene/city_life.mjs?v=1';
     import { createOfficeDetails } from './js/scene/office_details.mjs?v=1';
+    import { applyNoirPbrFacades } from './js/scene/noir_pbr_facades.mjs?v=1';
     import { attachFacePlate } from './js/actors/face_atlas.mjs?v=1';
     import { applyOutfitToWrestler } from './js/actors/outfit_variants.mjs?v=1';
     import { createGrappleState, beginGrapple, stepGrapple } from './js/combat/wrestle_moves.mjs?v=1';
@@ -177,6 +178,7 @@
     // 仮ボックス建物＆仮ロープは city_architecture / city_life の本実装と重複するため外す
     createPumpUpCityDistrict(THREE, scene, uniforms, { includePlaceholderBuildings: false, includeRopes: false });
     const cityArch = createCityArchitecture(THREE, scene, uniforms);
+    const noirFacades = applyNoirPbrFacades(THREE, scene, { version: 20 });
     const riverBridge = createRiverAndBridge(THREE, scene, uniforms);
     const streetProps = createStreetProps(THREE, scene, uniforms);
     const cityLife = createCityLifeVisuals(THREE, scene, uniforms);
