@@ -548,11 +548,15 @@ export function createCityLifeVisuals(T, parent, worldV2Uniforms) {
   const _m = new T.Matrix4();
   const _qYaw = new T.Quaternion();
   const _qSpin = new T.Quaternion();
+  const _qFlip = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
   const _e = new T.Euler();
   const _p = new T.Vector3();
   const _sOne = new T.Vector3(1, 1, 1);
   const _axisZ = new T.Vector3(0, 0, 1);
-  const WHEEL_LOCAL = [[1.62, 0.95], [1.62, -0.95], [-1.62, 0.95], [-1.62, -0.95]];
+  let wheelLocal3D = [[1.62, 0.36, 0.95], [1.62, 0.36, -0.95], [-1.62, 0.36, 0.95], [-1.62, 0.36, -0.95]];
+  let taxiSignLocal = [-0.2, 1.8, 0];
+  let wheelFlipRight = false;
+  let hasTaxiSignTex = false;
 
   function updateVehicleMatrices() {
     vehicles.forEach((v, i) => {
@@ -564,13 +568,16 @@ export function createCityLifeVisuals(T, parent, worldV2Uniforms) {
       paintMesh.setMatrixAt(i, _m);
       detailMesh.setMatrixAt(i, _m);
       lightsMesh.setMatrixAt(i, _m);
-      // 車輪: 位置は車のヨーで回したローカル位置、姿勢はヨー×転がり
-      _qSpin.setFromAxisAngle(_axisZ, v.wheelAngle || 0);
-      const q = _qYaw.clone().multiply(_qSpin);
-      WHEEL_LOCAL.forEach(([lx, lz], w) => {
-        const c = Math.cos(yaw);
-        const s = Math.sin(yaw);
-        _p.set(v.x + lx * c + lz * s, 0.04 + 0.36, v.z - lx * s + lz * c);
+      // 車輪: 位置は車のヨーで回したローカル位置、姿勢はヨー×(右輪反転)×転がり
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      wheelLocal3D.forEach(([lx, ly, lz], w) => {
+        const flip = wheelFlipRight && lz > 0;
+        _qSpin.setFromAxisAngle(_axisZ, flip ? -(v.wheelAngle || 0) : (v.wheelAngle || 0));
+        const q = _qYaw.clone();
+        if (flip) q.multiply(_qFlip);
+        q.multiply(_qSpin);
+        _p.set(v.x + lx * c + lz * s, 0.04 + ly, v.z - lx * s + lz * c);
         _m.compose(_p, q, _sOne);
         wheelMesh.setMatrixAt(i * WHEELS_PER_CAR + w, _m);
       });
@@ -582,7 +589,8 @@ export function createCityLifeVisuals(T, parent, worldV2Uniforms) {
       _qYaw.setFromEuler(_e);
       const c = Math.cos(yaw);
       const s = Math.sin(yaw);
-      _p.set(v.x + (-0.2) * c, 0.04 + 1.8, v.z - (-0.2) * s);
+      const [sx, sy, sz] = taxiSignLocal;
+      _p.set(v.x + sx * c + sz * s, 0.04 + sy, v.z - sx * s + sz * c);
       _m.compose(_p, _qYaw, _sOne);
       taxiSignMesh.setMatrixAt(t, _m);
     });
@@ -738,6 +746,35 @@ export function createCityLifeVisuals(T, parent, worldV2Uniforms) {
   const lampMats = { red: matSignalRed, amber: matSignalAmber, green: matSignalGreen };
   const lampBase = { red: new T.Color(0xff3527), amber: new T.Color(0xffb020), green: new T.Color(0x2fe06a) };
 
+  function upgradeVehicles(pack) {
+    if (disposed || !pack) return false;
+    paintMesh.geometry = pack.paintGeo;
+    detailMesh.geometry = pack.detailGeo;
+    lightsMesh.geometry = pack.lightsGeo;
+    wheelMesh.geometry = pack.wheelGeo;
+    matPaint.roughness = 0.34;
+    matPaint.metalness = 0.22;
+    matPaint.needsUpdate = true;
+    if (Array.isArray(pack.metrics?.wheelOffsets) && pack.metrics.wheelOffsets.length === 4) {
+      wheelLocal3D = pack.metrics.wheelOffsets;
+      wheelFlipRight = true;
+    }
+    if (pack.taxiSignGeo) {
+      taxiSignMesh.geometry = pack.taxiSignGeo;
+      if (Array.isArray(pack.metrics?.taxiSignOffset)) {
+        taxiSignLocal = pack.metrics.taxiSignOffset;
+      }
+      if (pack.taxiSignTex) {
+        matTaxiSign.map = pack.taxiSignTex;
+        matTaxiSign.color.setHex(0xffffff);
+        matTaxiSign.needsUpdate = true;
+        hasTaxiSignTex = true;
+      }
+    }
+    updateVehicleMatrices();
+    return true;
+  }
+
   return {
     group,
     traffic,
@@ -747,6 +784,7 @@ export function createCityLifeVisuals(T, parent, worldV2Uniforms) {
     signalPoles: SIGNAL_POLES,
     drawCallBudget: CITY_LIFE_DRAW_CALL_BUDGET,
     drawCalls: CITY_LIFE_DRAW_CALLS,
+    upgradeVehicles,
     applyRopeImpact(ropeIndex, velocityZ) {
       const idx = Number.isFinite(ropeIndex) ? Math.trunc(ropeIndex) : 0;
       if (idx < 0 || idx >= ropes.length) return null;
@@ -782,7 +820,7 @@ export function createCityLifeVisuals(T, parent, worldV2Uniforms) {
       matNeonTube.color.setScalar((0.22 + g * 1.9) * flicker);
       neonLight.intensity = g * 22 * flicker;
       matLights.color.setScalar(0.85 + g * 1.1);
-      matTaxiSign.color.setHex(0xffedb5).multiplyScalar(0.8 + g * 0.9);
+      matTaxiSign.color.setHex(hasTaxiSignTex ? 0xffffff : 0xffedb5).multiplyScalar(0.8 + g * 0.75);
 
       return { signalPhase: phaseInfo.phase, neonGlow: g, elapsed };
     },

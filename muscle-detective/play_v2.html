@@ -149,11 +149,13 @@
     import { createCityLifeVisuals } from './js/scene/city_life.mjs?v=1';
     import { createOfficeDetails } from './js/scene/office_details.mjs?v=1';
     import { applyNoirPbrFacades } from './js/scene/noir_pbr_facades.mjs?v=1';
+    import { loadNoirVehiclePack } from './js/scene/noir_vehicles.mjs?v=1';
+    import { resolveCameraOcclusion, CAMERA_OCCLUDERS } from './js/scene/camera_spring_arm.mjs?v=1';
     import { attachFacePlate } from './js/actors/face_atlas.mjs?v=1';
     import { applyOutfitToWrestler } from './js/actors/outfit_variants.mjs?v=1';
     import { createGrappleState, beginGrapple, stepGrapple } from './js/combat/wrestle_moves.mjs?v=1';
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
-    import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=1';
+    import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=2';
     import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=1';
     import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=5';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
@@ -182,6 +184,14 @@
     const riverBridge = createRiverAndBridge(THREE, scene, uniforms);
     const streetProps = createStreetProps(THREE, scene, uniforms);
     const cityLife = createCityLifeVisuals(THREE, scene, uniforms);
+    loadNoirVehiclePack(THREE, GLTFLoader, { version: 21 })
+      .then((pack) => {
+        if (!pack) return;
+        streetProps?.upgradeVehicles?.(pack);
+        cityLife?.upgradeVehicles?.(pack);
+        window.__MD_VEHICLES_UPGRADED = true;
+      })
+      .catch((err) => console.warn('[noir_vehicles] fallback to procedural cars:', err));
     const office = createDetectiveOffice(THREE, scene);
     const officeDetails = createOfficeDetails(THREE, office.group);
     const sfx = createWrestleSfx();
@@ -211,6 +221,7 @@
     const player = { x: 2.2, y: 0.16, z: -4.2, vy: 0, yaw: Math.PI, onGround: true, speed: 0, turnLean: 0 };
     let camYaw = 0;       // 0 = 北（事務所側）を向く
     let camPitch = 0.36;  // 俯瞰気味
+    let lastSpringArmYawDeg = 0;
     const grapple = createGrappleState();
 
     // 街の自由スパーリング相手（ファイトサークル1体＋東公園の芝1体）
@@ -646,18 +657,35 @@
       // 自由回転カメラ（ペア技中のみ俯瞰シネマカメラへ自動切替、playerFree で即復帰）
       const cpose = computeCinemaCameraPose(grapple);
       if (cpose) {
-        camera.position.set(cpose.pos.x, cpose.pos.y, cpose.pos.z);
+        const occC = resolveCameraOcclusion(cpose.look, cpose.pos, CAMERA_OCCLUDERS, {
+          maxYawDeg: 85,
+          minDist: 2.8,
+          lift: 0.45,
+        });
+        const minCamY = (grapple.pairOrigin?.y || 0) + 1.45;
+        camera.position.set(occC.pos.x, Math.max(minCamY, occC.pos.y), occC.pos.z);
         camera.lookAt(cpose.look.x, cpose.look.y, cpose.look.z);
       } else {
         const inside = isInsideOffice(player.x, player.z, 0.05);
         const dist = inside ? 2.45 : 5.4;
         const eyeY = inside ? 1.05 : 1.3;
-        const targetPos = new THREE.Vector3(
-          player.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
-          player.y + eyeY + Math.sin(camPitch) * dist * (inside ? 0.65 : 1.0),
-          player.z + Math.cos(camYaw) * Math.cos(camPitch) * dist,
-        );
-        camera.position.lerp(targetPos, 0.18);
+        const desiredPos = {
+          x: player.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+          y: player.y + eyeY + Math.sin(camPitch) * dist * (inside ? 0.65 : 1.0),
+          z: player.z + Math.cos(camYaw) * Math.cos(camPitch) * dist,
+        };
+        let resolvedPos = desiredPos;
+        if (!inside) {
+          const headLook = { x: player.x, y: player.y + 1.85, z: player.z };
+          const occ = resolveCameraOcclusion(headLook, desiredPos, CAMERA_OCCLUDERS, {
+            preferYawDeg: lastSpringArmYawDeg,
+          });
+          resolvedPos = occ.pos;
+          lastSpringArmYawDeg = occ.mode === 'yaw' ? occ.yawOffsetDeg : 0;
+        } else {
+          lastSpringArmYawDeg = 0;
+        }
+        camera.position.lerp(new THREE.Vector3(resolvedPos.x, resolvedPos.y, resolvedPos.z), 0.18);
         camera.lookAt(player.x, player.y + 1.25, player.z);
       }
 

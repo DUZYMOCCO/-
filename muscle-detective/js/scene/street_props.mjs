@@ -382,28 +382,29 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
     { geo: new T.CylinderGeometry(0.07, 0.07, 0.29, 8), rx: Math.PI / 2, color: 0x3a4048 },
   ]));
   const carMatrices = cars.map((p) => placementMatrix(p));
-  addInstanced(paintGeo, matPaint, carMatrices, {
-    colors: cars.map((p) => (p.variant === 'taxi' ? 0xf5b921 : 0x1e3358)),
+  const carPaintMesh = addInstanced(paintGeo, matPaint, carMatrices, {
+    colors: cars.map((p) => (p.variant === 'taxi' ? 0xf0ae1e : 0x1c2f4d)),
   });
-  addInstanced(glassGeo, matGlass, carMatrices);
-  addInstanced(detailGeo, matVertex, carMatrices);
-  addInstanced(lightsGeo, matLights, carMatrices, { cast: false, receive: false });
+  const carGlassMesh = addInstanced(glassGeo, matGlass, carMatrices);
+  const carDetailMesh = addInstanced(detailGeo, matVertex, carMatrices);
+  const carLightsMesh = addInstanced(lightsGeo, matLights, carMatrices, { cast: false, receive: false });
   const wheelMatrices = [];
   for (const p of cars) {
     for (const wx of [1.62, -1.62]) {
       for (const wz of [0.95, -0.95]) wheelMatrices.push(placementMatrix(p, localMatrix(wx, 0.36, wz)));
     }
   }
-  addInstanced(wheelGeo, matVertex, wheelMatrices);
+  const carWheelMesh = addInstanced(wheelGeo, matVertex, wheelMatrices);
   // タクシールーフサイン（タクシー車のみ通常メッシュ 1 個）
   const taxi = cars.find((p) => p.variant === 'taxi');
+  let taxiSignMesh = null;
   if (taxi) {
     const signGeo = track(new T.BoxGeometry(0.9, 0.22, 0.3));
-    const sign = new T.Mesh(signGeo, matTaxiSign);
-    sign.matrixAutoUpdate = false;
-    sign.matrix.copy(placementMatrix(taxi, localMatrix(-0.2, 1.8, 0)));
-    sign.castShadow = false;
-    group.add(sign);
+    taxiSignMesh = new T.Mesh(signGeo, matTaxiSign);
+    taxiSignMesh.matrixAutoUpdate = false;
+    taxiSignMesh.matrix.copy(placementMatrix(taxi, localMatrix(-0.2, 1.8, 0)));
+    taxiSignMesh.castShadow = false;
+    group.add(taxiSignMesh);
   }
 
   // --- クラシック街灯（鋳鉄ポール＋グローブランプ） -------------------------
@@ -604,7 +605,47 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
 
   let glowCur = -1;
   let disposed = false;
+  let hasTaxiSignTex = false;
   const audit = auditPropClearance(PROP_PLACEMENTS);
+
+  function upgradeVehicles(pack) {
+    if (disposed || !pack) return false;
+    carPaintMesh.geometry = pack.paintGeo;
+    carGlassMesh.geometry = pack.glassGeo;
+    carDetailMesh.geometry = pack.trimGeo;
+    carLightsMesh.geometry = pack.lightsGeo;
+    carWheelMesh.geometry = pack.wheelGeo;
+    matPaint.roughness = 0.34;
+    matPaint.metalness = 0.22;
+    matPaint.needsUpdate = true;
+    matGlass.color.setHex(0x162432);
+    matGlass.roughness = 0.14;
+    matGlass.metalness = 0.35;
+    matGlass.needsUpdate = true;
+    const offsets = pack.metrics?.wheelOffsets;
+    if (Array.isArray(offsets) && offsets.length === 4) {
+      let idx = 0;
+      for (const p of cars) {
+        for (const [lx, ly, lz] of offsets) {
+          const flipY = lz > 0 ? Math.PI : 0;
+          carWheelMesh.setMatrixAt(idx++, placementMatrix(p, localMatrix(lx, ly, lz, flipY)));
+        }
+      }
+      carWheelMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (taxi && taxiSignMesh && pack.taxiSignGeo) {
+      taxiSignMesh.geometry = pack.taxiSignGeo;
+      const [sx, sy, sz] = pack.metrics?.taxiSignOffset || [-0.27, 1.56, 0];
+      taxiSignMesh.matrix.copy(placementMatrix(taxi, localMatrix(sx, sy, sz)));
+      if (pack.taxiSignTex) {
+        matTaxiSign.map = pack.taxiSignTex;
+        matTaxiSign.color.setHex(0xffffff);
+        matTaxiSign.needsUpdate = true;
+        hasTaxiSignTex = true;
+      }
+    }
+    return true;
+  }
 
   return {
     group,
@@ -612,6 +653,7 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
     audit,
     drawCallBudget: STREET_PROP_DRAW_CALL_BUDGET,
     drawCalls: STREET_PROP_DRAW_CALLS,
+    upgradeVehicles,
     update(dt = 0, clock = null) {
       if (disposed) return { glow: clamp01(glowCur) };
       const step = Number.isFinite(dt) && dt > 0 ? Math.min(0.1, dt) : 0;
@@ -623,7 +665,7 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
       matGlobe.emissiveIntensity = 0.06 + g * 2.6;
       for (const pl of lampLights) pl.intensity = g * 16;
       matLights.color.setScalar(0.85 + g * 1.1);
-      matTaxiSign.color.setHex(0xffedb5).multiplyScalar(0.8 + g * 0.9);
+      matTaxiSign.color.setHex(hasTaxiSignTex ? 0xffffff : 0xffedb5).multiplyScalar(0.8 + g * 0.75);
       matVendingFront.color.setScalar(0.78 + g * 0.55);
       return { glow: g };
     },
