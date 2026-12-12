@@ -1,8 +1,8 @@
-// 筋肉探偵 v0.6.0：西の一区画「古金物小路」を追加
+// 筋肉探偵 v0.6.1：古金物小路の通行人・壊れる木箱
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v24',
-  gameVersion: '0.6.0',
+  version: 'v25',
+  gameVersion: '0.6.1',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -20,6 +20,10 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/scene/town_nav.mjs',
     'js/scene/city_architecture.mjs',
     'js/scene/west_block.mjs',
+    'js/scene/west_density.mjs',
+    'js/scene/west_breakables.mjs',
+    'js/scene/street_pedestrians.mjs',
+    'assets/models/west_pump_static.glb',
     'js/scene/street_finish.mjs',
     'crate-lab/index.html',
     'crate-lab/scene.mjs',

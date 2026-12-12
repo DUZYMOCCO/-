@@ -91,7 +91,9 @@
     .btn-throw { background: rgba(220, 38, 38, 0.88) !important; }
     .btn-sub { background: rgba(37, 99, 235, 0.88) !important; }
     .btn-strike { background: rgba(147, 51, 234, 0.9) !important; grid-column: span 2; }
-    #launch-crate { min-height:30px; margin-left:auto; }
+    #launch-crate, #go-west { min-height:30px; }
+    #go-west { margin-left:auto; }
+    #west-feedback { color:#f3d6aa; font-size:10px; line-height:1.35; margin-top:3px; }
     #crate-modal {
       width:min(898px, calc(100% - 36px)); height:min(560px, calc(100% - 80px)); margin:auto;
       color:#f8fafc; background:#101923; border:1px solid #526674; border-radius:12px; overflow:hidden;
@@ -120,7 +122,8 @@
         <button data-time="evening" class="active">夕陽</button>
         <button data-time="night">月夜</button>
       </div>
-      <div class="time-row"><button id="launch-crate" type="button">木箱テスト</button></div>
+      <div class="time-row"><button id="go-west" type="button" disabled>西の木箱へ</button><button id="launch-crate" type="button">木箱テスト</button></div>
+      <div id="west-feedback" aria-live="polite" hidden></div>
     </div>
   </div>
   <dialog id="crate-modal" aria-labelledby="crate-title">
@@ -150,6 +153,9 @@
   <script type="module">
     import * as THREE from '../zombie-tps/vendor/three.module.min.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
+    import { createWestDensity } from './js/scene/west_density.mjs?v=25';
+    import { createWestBreakables } from './js/scene/west_breakables.mjs?v=25';
+    import { createStreetPedestrians } from './js/scene/street_pedestrians.mjs?v=25';
     import { createWorldV2Uniforms, updateWorldV2Uniforms, applyWorldV2Painterly } from './js/world_v2/palette.mjs?v=1';
     import { createWorldV2HorizonParallax } from './js/world_v2/horizon_parallax.mjs?v=1';
     import { configureRendererForIPhone, createOutdoorLights, IPHONE_GUARDRAILS } from './js/world_v2/render_profile.mjs?v=1';
@@ -157,7 +163,7 @@
     import { createDetectiveOffice, isInsideOffice } from './js/scene/office_sunset.mjs?v=1';
     import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
     import { WEST_BLOCK_SPECS, WEST_CAMERA_BOXES, createWestStreets, sampleWestSurface } from './js/scene/west_block.mjs?v=24';
-    import { stepFreeRoamCharacter, sampleWalkableHeight, setWestBlockEnabled } from './js/scene/town_nav.mjs?v=24';
+    import { stepFreeRoamCharacter, sampleWalkableHeight, setWestBlockEnabled } from './js/scene/town_nav.mjs?v=25';
     import { attachVirtualJoystick } from './js/input/virtual_joystick.mjs?v=1';
     import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=24';
     import { createRiverAndBridge } from './js/scene/river_bridge.mjs?v=1';
@@ -172,7 +178,7 @@
     import { createGrappleState, beginGrapple, stepGrapple } from './js/combat/wrestle_moves.mjs?v=1';
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=2';
-    import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=1';
+    import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=25';
     import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=5';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
     import {
@@ -217,6 +223,14 @@
     const cityArch = createCityArchitecture(THREE, scene, uniforms, {extraSpecs: WEST ? WEST_BLOCK_SPECS : []});
     const noirFacades = applyNoirPbrFacades(THREE, scene, { version: 20 });
     if(WEST)createWestStreets(THREE, scene, noirFacades);
+    const westDensity = createWestDensity(THREE,scene);
+    westDensity.setTier(1);
+    const westProps = createWestBreakables(THREE,scene,{
+      positions:[[-53.2,-4.76],[-55.12,-4.99],[-51.64,-4.84]], ground:sampleWalkableHeight,
+    });
+    const civilians = createStreetPedestrians(THREE,scene,{sampleHeight:(x,z)=>sampleWalkableHeight(x,z,.16)});
+    new GLTFLoader().loadAsync('./assets/models/west_pump_static.glb?v=25')
+      .then(a=>westDensity.attachPump(a.scene)).catch(err=>console.warn('West pump fallback',err));
     const riverBridge = createRiverAndBridge(THREE, scene, uniforms);
     const streetProps = createStreetProps(THREE, scene, uniforms);
     const cityLife = createCityLifeVisuals(THREE, scene, uniforms);
@@ -265,8 +279,14 @@
     const npcs = [
       { id: 'npc_street', name: '路上のチンピラ', x: 1.4, y: 0.16, z: -2.4, yaw: 0, down: false, supine: true, root: null, mixer: null, clips: null, act: null },
       { id: 'npc_park', name: '公園のレスラー', x: 18.5, y: 0.10, z: -5.5, yaw: -Math.PI * 0.5, down: false, supine: true, root: null, mixer: null, clips: null, act: null },
+      { id: 'npc_west', name: '路地の用心棒', x: -53.2, y: 0.16, z: -3.42, yaw: 0, down: false, supine: true, root: null, mixer: null, clips: null, act: null },
     ];
     let activeNpc = null;
+    let westClipPrevious = null, lastCrateHit = null, westMeter = null;
+    const westProbe = new THREE.Vector3();
+    const westFeedback = document.getElementById('west-feedback');
+    const westStart = document.getElementById('go-west');
+    const WEST_CRATE_CUE = Object.freeze({clip:'PowerbombSlam_B', start:60/30, end:66/30});
 
     let tankRoot = null;
     let tankMixer = null;
@@ -354,7 +374,7 @@
       const buf = await resp.arrayBuffer();
       const loader = new GLTFLoader();
       const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
-      const [gTank, gNpc0, gNpc1] = await Promise.all([parse(), parse(), parse()]);
+      const [gTank, gNpc0, gNpc1, gNpc2] = await Promise.all([parse(), parse(), parse(), parse()]);
 
       // 衣装（本体頂点カラー＆マテリアル）＋立体シルエット仕上げ（顔プレート撤去・半袖・折り返し襟・密着タイ・革靴・左右接地影）
       tankRoot = gTank.scene;
@@ -368,14 +388,16 @@
       // 見た目専用 Two-Bone Foot IK（移動・物理には一切触らない。接地高さは town_nav の純関数をそのまま使用）
       tankFootIK = createPostProcessFootIK(THREE, tankRoot, sampleWalkableHeight);
 
-      const npcGltfs = [gNpc0, gNpc1];
-      const npcOutfits = ['bobby_punk', 'cobra_suit'];
+      const npcGltfs = [gNpc0, gNpc1, gNpc2];
+      const npcOutfits = ['bobby_punk', 'cobra_suit', 'cobra_suit'];
       const npcProfiles = ['bobby', 'heavy'];
       for (let i = 0; i < npcs.length; i++) {
         const g = npcGltfs[i];
         npcs[i].root = g.scene;
         applyOutfitToWrestler(THREE, npcs[i].root, npcOutfits[i], uniforms);
-        npcs[i].silhouette = applyCharacterSilhouette(THREE, npcs[i].root, npcProfiles[i], uniforms, { scene });
+        if(i<2)npcs[i].silhouette = applyCharacterSilhouette(THREE, npcs[i].root, npcProfiles[i], uniforms, { scene });
+        if(i===2)npcs[i].root.visible = false;
+        npcs[i].impactBones = ['pelvis','spine_03'].map(name=>npcs[i].root.getObjectByName(name)).filter(Boolean);
         scene.add(npcs[i].root);
         npcs[i].mixer = new THREE.AnimationMixer(npcs[i].root);
         npcs[i].clips = new Map(g.animations.map((c) => [c.name, c]));
@@ -387,6 +409,7 @@
         }
       }
       actorsReady = true;
+      westStart.disabled=false;
     }
     loadActors().catch((err) => console.error('Actor load error:', err));
 
@@ -497,6 +520,7 @@
       }
       if (!best) return;
       activeNpc = best;
+      westClipPrevious=null;
       const dx = best.x - player.x;
       const dz = best.z - player.z;
       const surf = (WEST ? sampleWestSurface(best.x,best.z) : null) ?? queryGroundSurface(best.x, best.z);
@@ -520,6 +544,43 @@
       if (intent === 'submission') sfx.playSubmissionCinch();
       else sfx.playSlamBump(surf.hardness);
     }
+
+    westStart.addEventListener('click',()=>{
+      if(!actorsReady||!grapple.playerFree||combo.active)return;
+      const opponent=npcs[2];
+      if(activeNpc===opponent){
+        grapple.active=false;grapple.victimInPainLinger=false;activeNpc=null;
+      }
+      opponent.down=false;
+      opponent.act=playOneShot(opponent.mixer,opponent.clips,'Loco_Idle',opponent.act,false);
+      westProps.reset();westClipPrevious=null;lastCrateHit=null;westMeter=null;
+      joystick.reset();for(const name in keys)keys[name]=false;
+      player.x=-53.2;player.z=-1.88;player.y=.16;player.yaw=Math.PI;player.speed=0;player.vy=0;player.onGround=true;
+      camYaw=0;camPitch=.30;lastSpringArmYawDeg=0;
+      camera.position.set(player.x,player.y+2.9,player.z+5.25);
+      westFeedback.textContent='正面の相手に「投げ」で木箱を壊せます';westFeedback.hidden=false;
+    });
+    // Record only the proven contact band of PowerbombSlam from the live receiver pose.
+    function probeWestCrates(n,now){
+      if (!n.act || n.act.getClip().name!==WEST_CRATE_CUE.clip || n.impactBones.length<2)return;
+      const time=n.act.time;
+      if(time<WEST_CRATE_CUE.start-.08||time>WEST_CRATE_CUE.end+.06)return;
+      n.root.updateMatrixWorld(true);
+      const curr=n.impactBones.map(b=>b.getWorldPosition(westProbe).toArray());
+      const prev=westClipPrevious;westClipPrevious={time,points:curr};
+      if(time<WEST_CRATE_CUE.start||time>WEST_CRATE_CUE.end||!prev||curr[0][1]>prev.points[0][1])return;
+      const dir=[Math.sin(grapple.pairYaw),Math.cos(grapple.pairYaw)];
+      const hits=westProps.impact(prev.points,curr,dir);
+      if(hits.length){
+        sfx.playWoodBreak();
+        lastCrateHit={frame:Math.round(time*30),hits,pose:curr};
+        westMeter={start:now,worst:0,total:0,n:0,last:now};
+        westFeedback.textContent='木箱が壊れた';westFeedback.hidden=false;
+      }
+    }
+    window.__MD_CITY__={crates:westProps.stats,civilians:civilians.getState,hit:()=>lastCrateHit,
+      frames:()=>westMeter&&({...westMeter}),target:()=>({x:npcs[2].x,z:npcs[2].z}),
+      info:()=>westDensity.info()};
 
     // 打撃 1-2 コンボ（Jab → Cross）。ヒット判定と終了処理は tick 側で行う。
     function triggerStrike() {
@@ -595,6 +656,7 @@
           moveY: moveIn.moveY,
           sprint: moveIn.sprint,
           jump: keys.jump,
+          extraColliders: player.x < -40 ? westProps.collide : [],
         });
         lastArea = WEST && player.x < -38.1 ? '古金物小路' : nav.areaName;
       }
@@ -668,6 +730,10 @@
 
         for (const n of npcs) {
           const inGrappleNpc = activeNpc === n && grapple.active;
+          if(n.id==='npc_west'){
+            n.root.visible=inGrappleNpc||Math.abs(n.x-player.x)<37;
+            if(!n.root.visible)continue;
+          }
           if (inGrappleNpc) {
             const o = grapple.pairOrigin;
             n.root.position.set(o.x, o.y, o.z);
@@ -677,6 +743,7 @@
             n.root.rotation.y = n.yaw;
           }
           n.mixer.update(dt);
+          if(inGrappleNpc&&player.x < -42)probeWestCrates(n,now);
           if (n.silhouette) {
             n.silhouette.applyScale(inGrappleNpc);
             n.root.updateMatrixWorld(true);
@@ -763,6 +830,16 @@
       streetProps?.update?.(dt, currentClock);
       cityLife?.update?.(dt, currentClock);
       officeDetails?.update?.(dt, currentClock);
+      civilians.update(dt,player);
+      westProps.step(dt,player);
+      if(westMeter && now>westMeter.last && now-westMeter.start<850){
+        const frameMs=now-westMeter.last;
+        westMeter.worst=Math.max(westMeter.worst,frameMs);westMeter.total+=frameMs;
+        westMeter.n++;westMeter.last=now;
+      }else if(westMeter&&!westMeter.done&&now-westMeter.start>=850){
+        westMeter.done=true;
+        westFeedback.textContent='木箱が壊れた｜最大 '+westMeter.worst.toFixed(0)+'ms';
+      }
 
       renderer.render(scene, camera);
 

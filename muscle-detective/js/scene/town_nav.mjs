@@ -107,12 +107,15 @@ export function sampleWalkableHeight(x, z, currentY = 0.16) {
 /**
  * 円柱プレイヤー (x, z, radius) を建物の AABB コライダーから押し戻す純関数。
  */
-export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS) {
+export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS, extraColliders = []) {
   let px = Math.max(westEnabled?WEST_MIN_X:WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, x));
   let pz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, z));
 
   for (let pass = 0; pass < 2; pass++) {
-    for (const c of (collisionSet ?? TOWN_COLLIDERS)) {
+    const fixed = collisionSet ?? TOWN_COLLIDERS;
+    for (let n=0;n<fixed.length+extraColliders.length;n++) {
+      const c = n<fixed.length ? fixed[n] : extraColliders[n-fixed.length];
+      if(c.row?.broken)continue;
       if (y >= c.y1 || y + 1.7 <= c.y0) continue;
       const cx = Math.max(c.x0, Math.min(c.x1, px));
       const cz = Math.max(c.z0, Math.min(c.z1, pz));
@@ -192,7 +195,7 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
   const nextPos = resolveTownCollisions(
     actor.x + wx * speed * step,
     actor.z + wz * speed * step,
-    actor.y,
+    actor.y, PLAYER_RADIUS, input.extraColliders,
   );
   actor.x = nextPos.x;
   actor.z = nextPos.z;

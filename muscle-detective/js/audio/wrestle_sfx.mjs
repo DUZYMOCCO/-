@@ -64,6 +64,19 @@ export function createWrestleSfx() {
     osc.stop(now + 0.32);
   }
 
+  function playWoodBreak() {
+    const c=ensureContext();if(!c)return;
+    const n=Math.floor(c.sampleRate*.095), b=c.createBuffer(1,n,c.sampleRate), a=b.getChannelData(0);
+    let seed=1759;
+    for(let i=0;i<n;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      a[i]=(seed/4294967296*2-1)*(1-i/n)**3;
+    }
+    const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain();
+    src.buffer=b;f.type='bandpass';f.frequency.value=1320;f.Q.value=.67;g.gain.value=.53;
+    src.connect(f).connect(g).connect(c.destination);src.start();
+  }
+
   function playSubmissionCinch() {
     const c = ensureContext();
     if (!c) return;
@@ -85,6 +98,7 @@ export function createWrestleSfx() {
     playGong,
     playStrikeHit,
     playSlamBump,
+    playWoodBreak,
     playSubmissionCinch,
   };
 }
