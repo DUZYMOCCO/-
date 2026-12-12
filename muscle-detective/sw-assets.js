@@ -1,8 +1,8 @@
-// 筋肉探偵 v0.5.3：車・商店の質感調整と、ゲーム内の木箱テスト
+// 筋肉探偵 v0.6.0：西の一区画「古金物小路」を追加
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v23',
-  gameVersion: '0.5.3',
+  version: 'v24',
+  gameVersion: '0.6.0',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -19,6 +19,7 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/scene/town_district.mjs',
     'js/scene/town_nav.mjs',
     'js/scene/city_architecture.mjs',
+    'js/scene/west_block.mjs',
     'js/scene/street_finish.mjs',
     'crate-lab/index.html',
     'crate-lab/scene.mjs',
@@ -57,5 +58,7 @@ self.GAME_ASSETS['muscle-detective'] = {
     'assets/textures/noir_pbr/shutter_normal.jpg',
     'assets/textures/noir_pbr/asphalt_albedo.jpg',
     'assets/textures/noir_pbr/asphalt_normal.jpg',
+    'assets/textures/noir_pbr/west_office_brick_albedo.jpg',
+    'assets/textures/noir_pbr/west_office_brick_normal.jpg',
   ],
 };

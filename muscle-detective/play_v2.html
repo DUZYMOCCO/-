@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>筋肉探偵 — パンプアップ・シティ自由探索 (v0.5.3)</title>
+  <title>筋肉探偵 — パンプアップ・シティ自由探索 (v0.6.0)</title>
   <link rel="icon" href="data:,">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
@@ -156,9 +156,10 @@
     import { createPumpUpSkyMood } from './js/world_v2/sky_mood.mjs?v=1';
     import { createDetectiveOffice, isInsideOffice } from './js/scene/office_sunset.mjs?v=1';
     import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
-    import { stepFreeRoamCharacter, sampleWalkableHeight } from './js/scene/town_nav.mjs?v=3';
+    import { WEST_BLOCK_SPECS, WEST_CAMERA_BOXES, createWestStreets, sampleWestSurface } from './js/scene/west_block.mjs?v=24';
+    import { stepFreeRoamCharacter, sampleWalkableHeight, setWestBlockEnabled } from './js/scene/town_nav.mjs?v=24';
     import { attachVirtualJoystick } from './js/input/virtual_joystick.mjs?v=1';
-    import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=23';
+    import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=24';
     import { createRiverAndBridge } from './js/scene/river_bridge.mjs?v=1';
     import { createStreetProps } from './js/scene/street_props.mjs?v=1';
     import { createCityLifeVisuals } from './js/scene/city_life.mjs?v=1';
@@ -210,8 +211,12 @@
     const horizon = createWorldV2HorizonParallax(THREE, scene);
     // 仮ボックス建物＆仮ロープは city_architecture / city_life の本実装と重複するため外す
     createPumpUpCityDistrict(THREE, scene, uniforms, { includePlaceholderBuildings: false, includeRopes: false });
-    const cityArch = createCityArchitecture(THREE, scene, uniforms);
+    const WEST = true; // 古金物小路は通常版で開放。
+    setWestBlockEnabled(WEST);
+    const cameraObstacles = WEST ? CAMERA_OCCLUDERS.concat(WEST_CAMERA_BOXES) : CAMERA_OCCLUDERS;
+    const cityArch = createCityArchitecture(THREE, scene, uniforms, {extraSpecs: WEST ? WEST_BLOCK_SPECS : []});
     const noirFacades = applyNoirPbrFacades(THREE, scene, { version: 20 });
+    if(WEST)createWestStreets(THREE, scene, noirFacades);
     const riverBridge = createRiverAndBridge(THREE, scene, uniforms);
     const streetProps = createStreetProps(THREE, scene, uniforms);
     const cityLife = createCityLifeVisuals(THREE, scene, uniforms);
@@ -494,7 +499,7 @@
       activeNpc = best;
       const dx = best.x - player.x;
       const dz = best.z - player.z;
-      const surf = queryGroundSurface(best.x, best.z);
+      const surf = (WEST ? sampleWestSurface(best.x,best.z) : null) ?? queryGroundSurface(best.x, best.z);
       const moveIn = readMoveInput();
       const moveId = selectIntentionalMove(intent, {
         enemyDown: best.down,
@@ -591,7 +596,7 @@
           sprint: moveIn.sprint,
           jump: keys.jump,
         });
-        lastArea = nav.areaName;
+        lastArea = WEST && player.x < -38.1 ? '古金物小路' : nav.areaName;
       }
 
       // 着地の瞬間に小さなカメラシェイク
@@ -704,7 +709,7 @@
       // 自由回転カメラ（ペア技中のみ俯瞰シネマカメラへ自動切替、playerFree で即復帰）
       const cpose = computeCinemaCameraPose(grapple);
       if (cpose) {
-        const occC = resolveCameraOcclusion(cpose.look, cpose.pos, CAMERA_OCCLUDERS, {
+        const occC = resolveCameraOcclusion(cpose.look, cpose.pos, cameraObstacles, {
           maxYawDeg: 85,
           minDist: 2.8,
           lift: 0.45,
@@ -724,7 +729,7 @@
         let resolvedPos = desiredPos;
         if (!inside) {
           const headLook = { x: player.x, y: player.y + 1.85, z: player.z };
-          const occ = resolveCameraOcclusion(headLook, desiredPos, CAMERA_OCCLUDERS, {
+          const occ = resolveCameraOcclusion(headLook, desiredPos, cameraObstacles, {
             preferYawDeg: lastSpringArmYawDeg,
           });
           resolvedPos = occ.pos;

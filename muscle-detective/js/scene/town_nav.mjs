@@ -12,6 +12,11 @@ import { queryGroundSurface } from './town_district.mjs?v=1';
 import { OFFICE_CFG, isInsideOffice } from './office_sunset.mjs?v=1';
 import { RIVER_CFG, sampleRiverBridgeHeight, isInRiverWater } from './river_bridge.mjs?v=1';
 
+import { WEST_MIN_X, WEST_COLLIDERS, sampleWestSurface } from './west_block.mjs?v=24';
+let westEnabled=false;
+let collisionSet=null;
+export function setWestBlockEnabled(v) { westEnabled=v===true; collisionSet=westEnabled?TOWN_COLLIDERS.concat(WEST_COLLIDERS):TOWN_COLLIDERS; }
+
 export const WORLD_BOUNDS = Object.freeze({
   minX: -24.5,
   maxX: 38.0,
@@ -96,18 +101,18 @@ export function sampleWalkableHeight(x, z, currentY = 0.16) {
     return TERRACE_DECK.y;
   }
 
-  return queryGroundSurface(x, z).y;
+  return (westEnabled ? sampleWestSurface(x,z) : null)?.y ?? queryGroundSurface(x, z).y;
 }
 
 /**
  * 円柱プレイヤー (x, z, radius) を建物の AABB コライダーから押し戻す純関数。
  */
 export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS) {
-  let px = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, x));
+  let px = Math.max(westEnabled?WEST_MIN_X:WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, x));
   let pz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, z));
 
   for (let pass = 0; pass < 2; pass++) {
-    for (const c of TOWN_COLLIDERS) {
+    for (const c of (collisionSet ?? TOWN_COLLIDERS)) {
       if (y >= c.y1 || y + 1.7 <= c.y0) continue;
       const cx = Math.max(c.x0, Math.min(c.x1, px));
       const cz = Math.max(c.z0, Math.min(c.z1, pz));

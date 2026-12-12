@@ -1389,7 +1389,59 @@ function buildShopExtras(T, batches, spec, tiles) {
  * 建造物アーキテクチャ群を生成して parent へ追加する。
  * 戻り値 { group, specs, audit, drawCallBudget, drawCalls, update(dt, clock), dispose() }。
  */
-export function createCityArchitecture(T, parent, worldV2Uniforms) {
+
+function addWestFacade(T,batches,s,tiles){
+  const {A,W,D,M}=batches;
+  const cx=(s.x0+s.x1)*.5, cz=(s.z0+s.z1)*.5, z=s.z1;
+  const w=s.x1-s.x0, d=s.z1-s.z0, y=s.baseY, top=y+s.height;
+  const green=s.roof==='gable', trim=tiles.stone_trim;
+  const brass=green?0x687567:0x8f6948;
+  const slot={all:trim};
+  const masonry={all:tiles[s.wallTile]};
+  pushBox(A,{x:cx,y:y+.34,z:z+.025,w,h:.67,d:.13,tiles:slot,color:0xa99b86});
+  // Painted shopfront and recessed-looking doors, backed by a closed wall (no interiors in this pilot).
+  const dx=green?cx:cx-w*.30, door=green?1.62:1.48;
+  pushBox(D,{x:dx,y:y+1.27,z:z+.045,w:door+.17,h:2.58,d:.14,tiles:slot,color:green?0x526957:0x624735});
+  pushPanel(W,{cx:dx,cy:y+1.75,cz:z+.123,w:door-.20,h:1.12,yaw:0,tile:tiles.glass_shop,segU:1,segV:1,color:green?0xa28b6c:0x92735e});
+  pushBox(D,{x:dx,y:y+1.36,z:z+.13,w:.05,h:1.96,d:.055,tiles:slot,color:green?0x536a55:0x594434});
+  for(const dir of [-1,1])pushBox(M,{x:dx+dir*.13,y:y+1.15,z:z+.17,w:.045,h:.21,d:.06,tiles:slot,color:0xbc945c});
+  const bays=green ? [cx-w*.28,cx+w*.28] : [cx-w*.033,cx+w*.257];
+  for(const x of bays){
+    const bay=green?1.58:2.34;
+    pushBox(A,{x,y:y+1.77,z:z+.041,w:bay+.23,h:1.77,d:.11,tiles:slot,color:0xb7ab93});
+    pushPanel(W,{cx:x,cy:y+1.77,cz:z+.10,w:bay,h:1.56,yaw:0,tile:tiles.glass_shop,segU:1,segV:1,color:green?0xb09072:0xc2ab91});
+    for(const ox of [-bay*.17,bay*.17])pushBox(D,{x:x+ox,y:y+1.77,z:z+.12,w:.051,h:1.61,d:.05,tiles:slot,color:brass});
+    pushBox(A,{x,y:y+.88,z:z+.11,w:bay+.30,h:.11,d:.32,tiles:slot,color:0xc4b8a1});
+  }
+  // Two roof lines and two awning shapes instead of the same box twice.
+  const frontOver=green?1.05:.64;
+  pushBox(M,{x:green?cx:dx,y:green?2.90:2.94,z:z+frontOver*.5,w:green?w-.4:2.2,h:.18,d:frontOver,tiles:slot,color:brass});
+  // Mullion crossbars and raised lintels add readable depth at normal camera distance.
+  for(const x of bays){
+    pushBox(D,{x,y:y+2.03,z:z+.147,w:green?1.62:2.38,h:.079,d:.07,tiles:slot,color:brass});
+    pushBox(A,{x,y:y+2.70,z:z+.098,w:green?1.90:2.72,h:.21,d:.25,tiles:slot,color:0xb7a998});
+  }
+  if(green){
+    const left=s.x0-.16,right=s.x1+.16, ridge=top+1.5,back=s.z0-.18,front=z+.19;
+    pushQuad(A,[[left,top,front],[cx,ridge,front],[cx,ridge,back],[left,top,back]],tiles.roof_slate,0x53575b);
+    pushQuad(A,[[cx,ridge,front],[right,top,front],[right,top,back],[cx,ridge,back]],tiles.roof_slate,0x64676a);
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute([s.x0,top,z,s.x1,top,z,cx,ridge,z,s.x1,top,s.z0,s.x0,top,s.z0,cx,ridge,s.z0],3));
+    g.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,.5,1,0,0,1,0,.5,1],2));g.computeVertexNormals();
+    pushGeometry(A,g,new T.Matrix4(),tiles[s.wallTile],0xe2d5c1);g.dispose();
+    pushPanel(W,{cx,cy:top+.48,cz:z+.035,w:.88,h:.59,yaw:0,tile:tiles.window_blind,segU:1,segV:1,color:0x887f71});
+  }else{
+    pushBox(A,{x:cx,y:top+.27,z:z-.09,w:w+.10,h:.48,d:.27,tiles:masonry,color:0xbfa48c});
+    pushBox(A,{x:cx-.65,y:top+.56,z:z-.09,w:w*.56,h:.25,d:.28,tiles:masonry,color:0xb9a08c});
+    pushBox(A,{x:cx-.65,y:top+.73,z:z-.09,w:w*.56+.16,h:.12,d:.42,tiles:slot,color:0xc1b19b});
+  }
+  // Vertical drain pipes and layered stone outside the wide walking corridor.
+  for(const x of [s.x0+.16,s.x1-.16]){
+    pushBox(M,{x,y:y+s.height*.48,z:z+.083,w:.075,h:s.height*.93,d:.075,tiles:slot,color:0x5a4c40});
+  }
+}
+
+export function createCityArchitecture(T, parent, worldV2Uniforms, opts = {}) {
   if (!T || !parent) return null;
   const group = new T.Group();
   group.name = 'PumpUpCity Architecture';
@@ -1427,14 +1479,20 @@ export function createCityArchitecture(T, parent, worldV2Uniforms) {
     map: atlas ?? null, color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0.02,
   }), 'ca-wood'));
 
-  const batches = { A: newBatch(), W: newBatch(), S: newBatch(), M: newBatch(), D: newBatch() };
-  for (const spec of BUILDING_SPECS) {
-    buildShell(T, batches, spec, tiles);
+  const batches = { A: newBatch(), W: newBatch(), S: newBatch(), M: newBatch(), D: newBatch(), W2:newBatch() };
+  const activeSpecs = [...BUILDING_SPECS, ...(opts.extraSpecs || [])];
+  for (const spec of activeSpecs) {
+    const active = spec.parts.westFacade ? {...batches, W:batches.W2} : batches;
+    buildShell(T, active, spec, tiles);
     if (spec.id === 'city_hall') buildCityHallExtras(T, batches, spec, tiles);
-    else buildShopExtras(T, batches, spec, tiles);
+    else buildShopExtras(T, active, spec, tiles);
+    if (spec.parts.westFacade) addWestFacade(T,active,spec,tiles);
   }
 
+  const w2 = track(new T.MeshStandardMaterial({map:atlas,color:0xcbbfac,vertexColors:true,
+    roughness:.55, metalness:.03, emissive:0xb8a586,emissiveMap:atlas,emissiveIntensity:.17}));
   const defs = [
+    { batch: batches.W2, mat:w2, cast:false, receive:true,name:'west-windows' },
     { batch: batches.A, mat: matWall, cast: true, receive: true, name: 'architecture-masonry' },
     { batch: batches.W, mat: matWindow, cast: false, receive: false, name: 'architecture-windows' },
     { batch: batches.S, mat: matSign, cast: false, receive: false, name: 'architecture-signs' },
@@ -1475,6 +1533,7 @@ export function createCityArchitecture(T, parent, worldV2Uniforms) {
       glowCur = glowCur < 0 || step === 0 ? target : glowCur + (target - glowCur) * Math.min(1, step * 3);
       const g = Math.max(0, Math.min(1, glowCur));
       matWindow.emissiveIntensity = 0.28 + g * 1.9;
+      w2.emissiveIntensity=.12+g*.40;
       matSign.emissiveIntensity = 0.1 + g * 0.9;
       return { glow: g };
     },
