@@ -78,6 +78,21 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
   // 各ボーンのバインド/Rest姿勢を保持（トラックが無いボーンへの回転・位置蓄積を構造的にゼロ化）
   const restPositions = bones.map((b) => b.position.clone());
   const restQuaternions = bones.map((b) => b.quaternion.clone());
+  // Preserve the last raw Sprint sample, not the IK/lean/inertialized result:
+  // Three.PropertyMixer skips redundant writes on held keys.
+  const rawSprint = bones.map(b => ({p:b.position.clone(), q:b.quaternion.clone()}));
+  function saveSprint() {
+    for (let i=0; i<bones.length; i++) {
+      rawSprint[i].p.copy(bones[i].position);
+      rawSprint[i].q.copy(bones[i].quaternion);
+    }
+  }
+  function restoreSprint() {
+    for (let i=0; i<bones.length; i++) {
+      bones[i].position.copy(rawSprint[i].p);
+      bones[i].quaternion.copy(rawSprint[i].q);
+    }
+  }
   function resetBonesToRest() {
     for (let i = 0; i < bones.length; i++) {
       bones[i].position.copy(restPositions[i]);
@@ -218,6 +233,7 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
     act.play();
     resetBonesToRest();
     mixer.update(0.0001);
+    if (name === 'Loco_Sprint') saveSprint();
 
     // 3. ブレンド元は prevQuats に保持済み。目標姿勢は毎フレーム mixer 評価で再計算される。
     inertAlpha.x = 1.0;
@@ -331,8 +347,11 @@ export function createLocomotionBlender(T, root, mixer, clipMap) {
       }
 
       // 毎フレーム Rest 姿勢へ戻してから mixer を評価（未トラックボーンの回転・沈み込み累積を防止）
-      resetBonesToRest();
+      const isSprint = currentClipName === 'Loco_Sprint';
+      if (isSprint) restoreSprint();
+      else resetBonesToRest();
       mixer.update(step);
+      if (isSprint) saveSprint();
 
       // 1. Inertialization（旧姿勢→新クリップ姿勢を alpha で減衰ブレンド）
       //    alpha=1 の切替フレームでも「直前の描画姿勢」をそのまま出せるため、

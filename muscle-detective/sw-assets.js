@@ -1,8 +1,8 @@
-// 筋肉探偵 v0.6.2：空・雨・東の川と湖・木漏れ日
+// 筋肉探偵 v0.6.3：タンクの走りと靴底接地
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['muscle-detective'] = {
-  version: 'v32',
-  gameVersion: '0.6.2',
+  version: 'v33',
+  gameVersion: '0.6.3',
   files: [
     'css/muscle-detective.css',
     'js/index.js',
@@ -55,6 +55,7 @@ self.GAME_ASSETS['muscle-detective'] = {
     'js/combat/cinema_camera.mjs',
     'js/combat/locomotion_blender.mjs',
     'js/combat/foot_ik.mjs',
+    'js/combat/sprint_sole_guard.mjs',
     'js/combat/action_feel.mjs',
     'js/combat/pose_watchdog.mjs',
     'js/game/core_loop.mjs',

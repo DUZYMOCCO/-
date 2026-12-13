@@ -112,7 +112,7 @@
       border-radius:6px; background:#344964; font:inherit; min-height:30px; pointer-events:auto; }
   </style>
 </head>
-<body data-build="0.6.2">
+<body data-build="0.6.3">
   <div id="canvas-host"></div>
 
   <div id="top-hud">
@@ -197,7 +197,8 @@
     import { selectIntentionalMove } from './js/game/core_loop.mjs?v=32';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=2';
     import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=32';
-    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=5';
+    import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=33';
+    import { createSprintSoleGuard } from './js/combat/sprint_sole_guard.mjs?v=33';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
     import {
       createStrikeComboState, triggerStrikeCombo, stepStrikeCombo,
@@ -338,6 +339,7 @@
     let tankMoveAct = null;
     let locoBlender = null;
     let tankFootIK = null;
+    let tankSoleGuard = null;
     let tankSilhouette = null;
     let actorsReady = false;
     const actorLoadBox = document.getElementById('actor-load');
@@ -417,7 +419,7 @@
     let prevYawForShift = player.yaw;
     let prevOnGround = player.onGround;
 
-    const ACTOR_GLB='./assets/models/wrestler_m25_polished.glb?v=17';
+    const ACTOR_GLB='./assets/models/wrestler_m25_polished.glb?v=33';
     async function readActorModels(reload){
       const abort = new AbortController();
       const timeout = setTimeout(() => abort.abort(), reload ? 32000 : 22000);
@@ -474,6 +476,7 @@
       locoBlender = createLocomotionBlender(THREE, tankRoot, tankMixer, tankClips);
       // 見た目専用 Two-Bone Foot IK（移動・物理には一切触らない。接地高さは town_nav の純関数をそのまま使用）
       tankFootIK = createPostProcessFootIK(THREE, tankRoot, sampleWalkableHeight);
+      tankSoleGuard = createSprintSoleGuard(THREE, tankRoot, sampleWalkableHeight);
 
       const npcGltfs = [gNpc0, gNpc1, gNpc2];
       const npcOutfits = ['bobby_punk', 'cobra_suit', 'cobra_suit'];
@@ -831,6 +834,8 @@
         if (tankSilhouette) {
           tankSilhouette.applyScale(grapple.active && !grapple.playerFree);
           tankRoot.updateMatrixWorld(true);
+          const freeLocomotion = grapple.playerFree && !combo.active;
+          tankSoleGuard?.apply(effDt, player, freeLocomotion && locoBlender?.getCurrentClip() === 'Loco_Sprint', freeLocomotion);
           tankSilhouette.updateContactShadow(sampleWalkableHeight, player.yaw);
         }
 
