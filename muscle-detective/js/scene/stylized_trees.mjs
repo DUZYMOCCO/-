@@ -9,7 +9,7 @@
 //    カード継ぎ目を消しつつ夕陽・昼・月夜で立体的に陰影が落ちる。
 // 4) iPhone 60fps 厳守: 4本まとめて 2 draw calls（幹1＋葉1）、葉は castShadow = false。
 
-import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=1';
+import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=32';
 
 export const TREE_PLACEMENTS = Object.freeze([
   Object.freeze({ id: 'tree_park_sw', x: 15.8, y: 0.10, z: -4.5, rotY: 0.3, scale: 1.04 }),
@@ -286,6 +286,89 @@ function buildCanopyLeafCards(T, tips) {
   return canopyGeo;
 }
 
+
+// Adapt the original forest's translucent leaf approach to the city's existing
+// sky + sun. Both faces share an ambient floor, so large cards do not flash
+// from yellow to black at their normals, while the actual atlas stays visible.
+function addTreeLightResponse(mat,uniforms,leaf){
+  if(!uniforms)return;
+  const old=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+  mat.onBeforeCompile=(prog,renderer)=>{
+    old.call(mat,prog,renderer);
+    const code=leaf ? `
+      vec3 treeView=normalize(cameraPosition-vV2WPos);
+      float treeThrough=smoothstep(.04,.94,dot(-treeView,normalize(uV2SunDir)));
+      float treeDay=1.0-clamp(uV2Night,0.0,1.0)*.92;
+      float treeGold=smoothstep(.15,.72,1.0-uV2SunCol.b);
+      float leafLum=dot(diffuseColor.rgb,vec3(.26,.61,.13));
+      vec3 treeFill=diffuseColor.rgb*vec3(.46,.68,.30)+vec3(.022,.034,.013)*sqrt(leafLum);
+      vec3 leafWarm=mix(vec3(.42,.57,.24),vec3(.71,.48,.12),treeGold);
+      vec3 treeTrans=sqrt(max(vec3(.001),diffuseColor.rgb))*leafWarm*uV2SunCol*.19
+         *(.16+.84*treeThrough)*treeDay;
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,max(gl_FragColor.rgb,treeFill),treeDay*.83)+treeTrans;
+    ` : `
+      gl_FragColor.rgb+=diffuseColor.rgb*vec3(.20,.155,.106)*(1.0-uV2Night*.86);
+    `;
+    prog.fragmentShader=prog.fragmentShader.replace('#include <tonemapping_fragment>',code+'\n#include <tonemapping_fragment>');
+  };
+  mat.customProgramCacheKey=()=>key+(leaf?'|botanical-transmittance-v1':'|botanical-bark-fill-v1');
+  mat.needsUpdate=true;
+}
+
+export const CITY_BOTANICAL_TREE_PACK = './assets/models/city_botanical_trees.glb?v=29';
+
+export async function loadCityBotanicalTrees(T, Loader) {
+  const gltf = await new Loader().loadAsync(CITY_BOTANICAL_TREE_PACK);
+  const names = ['TreeBroadleaf_Trunk','TreeBroadleaf_Leaves','TreeBirch_Trunk','TreeBirch_Leaves'];
+  const m = names.map(k => gltf.scene.getObjectByName(k));
+  if (!m.every(o => o?.isMesh && o.geometry.index && o.geometry.attributes.uv && o.material.map)) {
+    throw new Error('missing botanical tree channels; retaining existing trees');
+  }
+  return { broadleaf:m.slice(0,2), birch:m.slice(2,4) };
+}
+
+function chooseSpecies(tr) {
+  return /north_b|east_b|south_b|park_n|west_street/.test(tr.id) ? 'birch' : 'broadleaf';
+}
+
+// Merge spatially by park/street district, not by species: two submissions
+// per active grove and no duplication of the source sampler or texture.
+function makeBotanicalBatch(T,list,pack,part) {
+  const xyz=[],norm=[],uv=[],cl=[],indices=[];
+  const m=new T.Matrix4(),nmat=new T.Matrix3();
+  const off=new T.Vector3(),scale=new T.Vector3(),v=new T.Vector3(),n=new T.Vector3();
+  const q=new T.Quaternion(),Y=new T.Vector3(0,1,0);
+  for(const tr of list){
+    const name=chooseSpecies(tr), broadleaf=name==='broadleaf';
+    const source=pack[name][part].geometry;
+    const a=source.attributes, rand=mulberry32([...tr.id].reduce((v,c)=>Math.imul(v,31)+c.charCodeAt(0),103));
+    const sc=tr.scale??1;
+    const street=!tr.id.startsWith('lake_');
+    // Keep the trunk exactly where it was, with species/space-appropriate silhouettes.
+    const w=(broadleaf?(street ? .301 : .356):.392)*sc;
+    scale.set(w*(.91+.17*rand()),(broadleaf ? .553 : .450)*sc,w*(.91+.21*rand()));
+    q.setFromAxisAngle(Y,tr.rotY??0);
+    off.set(tr.x,tr.y??.10,tr.z);
+    m.compose(off,q,scale);nmat.getNormalMatrix(m);
+    const base=xyz.length/3, leaf=part===1;
+    const tone=.85+.15*rand();
+    for(let i=0;i<a.position.count;i++){
+      v.fromBufferAttribute(a.position,i).applyMatrix4(m);
+      n.fromBufferAttribute(a.normal,i).applyNormalMatrix(nmat);
+      xyz.push(v.x,v.y,v.z);norm.push(n.x,n.y,n.z);uv.push(a.uv.getX(i),a.uv.getY(i));
+      const r=a.color?.getX(i)??1,g=a.color?.getY(i)??1,b=a.color?.getZ(i)??1;
+      const o=leaf ? .57 : .81;
+      cl.push((o+(1-o)*r)*tone,(o+(1-o)*g)*tone,(o+(1-o)*b)*tone);
+    }
+    for(let i=0;i<source.index.count;i++)indices.push(base+source.index.getX(i));
+  }
+  const out=new T.BufferGeometry();
+  out.setIndex(indices);
+  for (const [k,a,n] of [['position',xyz,3],['normal',norm,3],['uv',uv,2],['color',cl,3]])
+    out.setAttribute(k,new T.Float32BufferAttribute(a,n));
+  out.computeBoundingSphere();
+  return out;
+}
 /**
  * パンプアップ・シティ第1街区の街路樹＆公園樹を InstancedMesh 2 本（2 draw calls）で生成する。
  */
@@ -355,11 +438,39 @@ export function createStylizedTrees(T, parent, worldV2Uniforms, placements = TRE
 
   group.add(trunkMesh, canopyMesh);
   parent.add(group);
-
+  let disposed=false, upgrade=null;
+  function upgradeFromForest(pack){
+    if(disposed || upgrade || !pack?.broadleaf || !pack?.birch) return false;
+    const trunk=makeBotanicalBatch(T,list,pack,0);
+    const leaves=makeBotanicalBatch(T,list,pack,1);
+    const bark=pack.broadleaf[0].material.clone();
+    const leaf=pack.broadleaf[1].material.clone();
+    bark.vertexColors=true;
+    leaf.vertexColors=true;leaf.transparent=false;leaf.alphaTest=.385;leaf.side=T.DoubleSide;
+    leaf.color.setHex(0xf7f3db);
+    if(worldV2Uniforms){
+      applyWorldV2Painterly(bark,worldV2Uniforms,{tag:'botanical-trunk',rimScale:.36,shadowLift:.72});
+      applyWorldV2Painterly(leaf,worldV2Uniforms,{tag:'botanical-leaves',rimScale:.55,shadowLift:.68});
+    }
+    addTreeLightResponse(bark,worldV2Uniforms,false);
+    addTreeLightResponse(leaf,worldV2Uniforms,true);
+    const a=new T.Mesh(trunk,bark),b=new T.Mesh(leaves,leaf);
+    a.name='Botanical trunks';a.castShadow=true;a.receiveShadow=true;
+    b.name='Botanical clustered leaves';b.receiveShadow=true;b.castShadow=false;
+    group.add(a,b);
+    trunkMesh.visible=false;canopyMesh.visible=false;
+    disposables.push(trunk,leaves,bark,leaf);
+    upgrade={trees:list.length,triangles:(trunk.index.count+leaves.index.count)/3,draws:2};
+    return true;
+  }
   return {
     group,
     drawCalls: TREE_DRAW_CALLS,
+    upgradeFromForest,
+    get botanical(){return upgrade;},
     dispose() {
+      if(disposed)return;
+      disposed=true;
       group.removeFromParent();
       trunkMesh.dispose?.();
       canopyMesh.dispose?.();

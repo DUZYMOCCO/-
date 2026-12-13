@@ -16,7 +16,7 @@
 // Node の単体テストからそのまま検証できる。createStreetProps(T, parent, worldV2Uniforms)
 // が実描画を生成し、水彩シェーディング applyWorldV2Painterly を共有マテリアルへ適用する。
 
-import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=1';
+import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=32';
 
 /** 店先ファイトサークル（戦闘範囲）。この矩形へのプロップス侵入は 0 件でなければならない。 */
 export const FIGHT_CIRCLE_RECT = Object.freeze({ x0: -1.8, x1: 6.2, z0: -6.0, z1: 0.5 });
@@ -228,7 +228,9 @@ function mergeParts(T, parts) {
       else normals.push(0, 1, 0);
       if (uv) uvs.push(uv.getX(i), uv.getY(i));
       else uvs.push(0, 0);
-      colors.push(col.r, col.g, col.b);
+      const tint = geo.attributes.color;
+      if (tint) colors.push(tint.getX(i) * col.r, tint.getY(i) * col.g, tint.getZ(i) * col.b);
+      else colors.push(col.r, col.g, col.b);
     }
     geo.dispose();
   }
@@ -243,6 +245,171 @@ function mergeParts(T, parts) {
 function lathePoints(T, pairs) {
   return pairs.map(([r, y]) => new T.Vector2(r, y));
 }
+
+// 東側の琺瑯自販機。棚や缶を個別の Mesh にせず、発光面 1 枚にまとめる。
+// 乱数を固定して再読込時の傷・商品配置も変えない。使用済みの色名はローカルな架空銘柄。
+function makeVendingEnamel(T) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 416;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+  const bar = (x, y, w, h, color) => {
+    c.fillStyle = color;
+    c.fillRect(x, y, w, h);
+  };
+  function fade(x, y, w, h, colors, sideways = false) {
+    const g = c.createLinearGradient(x, y, x + (sideways ? w : 0), y + (sideways ? 0 : h));
+    colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+    bar(x, y, w, h, g);
+  }
+  function word(txt, x, y, font, color) {
+    c.fillStyle = color;
+    c.font = font;
+    c.textAlign = 'center';
+    c.fillText(txt, x, y);
+  }
+  function frame(x, y, w, h) {
+    bar(x, y, w, h, '#251a21');
+    bar(x + 1, y + 1, w - 2, h - 2, '#a79e86');
+    bar(x + 3, y + 3, w - 6, h - 6, '#2e2931');
+    bar(x + 2, y + h - 3, w - 4, 1, '#ded7b8');
+  }
+  fade(0, 0, 256, 416, ['#381d29', '#873634', '#622227', '#401e28', '#1f1922']);
+  fade(0, 0, 256, 416, ['#20152788', '#58222900', '#1a19293f', '#5a242409', '#22142099'], true);
+  frame(8, 7, 240, 61);
+  fade(12, 11, 232, 53, ['#787466', '#f6e2a8', '#ffe8b8', '#c1a176']);
+  for (const y of [31, 37, 43]) {
+    bar(19, y, 40, 2, '#a34430');
+    bar(197, y, 40, 2, '#a34430');
+  }
+  c.save();
+  c.transform(1, -0.05, 0, 1, 0, 6);
+  word('PUMP', 128, 46, 'italic 900 42px Arial, sans-serif', '#89262a');
+  c.restore();
+  word('C O L D   D R I N K S', 128, 59, 'bold 9px Arial, sans-serif', '#3b2734');
+
+  frame(10, 76, 168, 194);
+  const labels = ['#bc4432', '#267083', '#df912b', '#b7ceb0', '#517b54', '#7b3c2c'];
+  for (let row = 0; row < 3; row++) {
+    const y = 81 + row * 61;
+    fade(16, y, 156, 47, ['#354553', '#c7d9ce', '#879fa1', '#425364', '#232636']);
+    bar(16, y + 46, 156, 3, '#aea58e');
+    for (let i = 0; i < 5; i++) {
+      const x = 22 + i * 31, k = (row * 2 + i * 3 + (i > 1 ? 1 : 0)) % labels.length;
+      const top = y + (k % 3 ? 9 : 13);
+      bar(x - 2, top + 4, 22, y + 42 - top, '#19333870');
+      bar(x + 1, top - 1, 17, 3, '#d5d5bb');
+      bar(x, top + 2, 19, y + 41 - top, labels[k]);
+      bar(x, top + 8, 19, 4, '#eee3bb');
+      bar(x + 1, y + 42, 17, 2, '#b2b4a4');
+      word('P', x + 10, top + 23, 'italic bold 13px Arial', k === 3 ? '#544739' : '#f7e9c4');
+      fade(x, top + 1, 19, y + 42 - top, ['#0a122875', '#fff7da40', '#00000000', '#13182640', '#01122299'], true);
+      bar(x + 3, y + 51, 14, 6, '#111922');
+      bar(x + 4, y + 52, 12, 3, k === 3 ? '#e08e4e' : '#8de2ba');
+    }
+  }
+  c.save();
+  c.beginPath(); c.rect(16, 81, 156, 181); c.clip(); c.rotate(0.39);
+  bar(103, -15, 22, 310, '#d3edff1d');
+  bar(132, -15, 6, 310, '#e8fafc20');
+  c.restore();
+  frame(187, 116, 58, 148);
+  fade(193, 122, 46, 136, ['#636567', '#423e3b', '#34313b']);
+  bar(198, 130, 36, 18, '#0f2028');
+  word('120', 216, 144, 'bold 14px monospace', '#ffb46b');
+  bar(201, 160, 30, 4, '#161924');
+  bar(201, 164, 30, 1, '#cec7ae');
+  bar(211, 181, 10, 21, '#b8996e');
+  bar(213, 183, 5, 15, '#1c212d');
+  bar(202, 214, 27, 10, '#b6542e');
+  bar(201, 234, 30, 16, '#222029');
+  word('ICE', 217, 99, 'italic bold 18px Arial', '#f4ca83');
+  frame(31, 298, 166, 55);
+  fade(36, 304, 156, 42, ['#11101c', '#251e24', '#44414a', '#151620']);
+  bar(40, 305, 148, 2, '#666368');
+  bar(204, 313, 30, 23, '#c4ae89');
+  bar(206, 316, 26, 6, '#873636');
+  for (let i = 0; i < 6; i++) {
+    bar(27, 371 + i * 6, 202, 3, '#181620');
+    bar(27, 374 + i * 6, 202, 1, '#71433c');
+  }
+  let seed = 807;
+  const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  for (let i = 0; i < 1600; i++) {
+    const x = rnd() * 256, y = rnd() * 416;
+    const worn = x < 8 || x > 248 || y > 354 || Math.abs(y - 295) < 3;
+    c.globalAlpha = rnd() * (worn ? 0.42 : 0.09);
+    bar(x, y, 1 + rnd() * (worn ? 6 : 2), 1 + rnd(), rnd() < 0.6 ? '#140d19' : '#f5d7a8');
+  }
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
+// 回転体の断面で素材の切替と縁の擦れを描く。継ぎ目の頂点色は同値。
+// indices を保つため植木鉢・消火栓の回転体で別の面用マテリアルを作らない。
+function paintRings(T, geo, palette) {
+  const pos = geo.attributes.position;
+  const cols = palette.map(hex => new T.Color(hex));
+  const color = new T.BufferAttribute(new Uint8Array(pos.count * 3), 3, true);
+  for (let i = 0; i < pos.count; i++) {
+    const c = cols[i % cols.length];
+    const k = 0.88 + 0.12 * Math.sin(25 * pos.getX(i) + 33 * pos.getZ(i) + 5 * pos.getY(i));
+    color.setXYZ(i, c.r * k, c.g * k, c.b * k);
+  }
+  geo.setAttribute('color', color);
+  return geo;
+}
+
+// 3層の広葉。外側だけ垂らし、中央の若葉は立てる。各葉の3断面は稜線とねじれを持つ。
+// 葉の裏は DoubleSide で描く。影パスやフレームごとの更新処理は増やさない。
+function rosette(T) {
+  const xyz = [], rgb = [], faces = [];
+  const green = new T.Color();
+  function vertex(x, y, z, tint) {
+    xyz.push(x, y, z);
+    rgb.push(green.r * tint, green.g * tint, green.b * tint);
+  }
+  for (let i = 0; i < 25; i++) {
+    const angle = i * 2.39996;
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    const noise = Math.sin(i * 7.95);
+    const k = i / 24;
+    const reach = 0.345 - 0.193 * k * k + 0.005 * noise;
+    const peak = 0.596 + 0.35 * k + 0.067 * noise;
+    const droop = 0.101 * (1 - k) ** 1.2;
+    const width = (0.074 - 0.026 * k) * (1 + 0.13 * noise);
+    const base = xyz.length / 3;
+    green.setHex([0x70a749, 0x729a40, 0x5f9347, 0x78ad53, 0xa2bb5f][i % 5]);
+    vertex(dx * reach * 0.195, 0.345, dz * reach * 0.195, 0.11);
+    function section(radius, height, half, tilt, tone) {
+      const x = dx * reach * radius, z = dz * reach * radius, w = half * width;
+      const t = noise * tilt;
+      vertex(x - dz * w, height + t, z + dx * w, tone * 0.8);
+      vertex(x + dx * 0.005, height - w * 0.22, z + dz * 0.005, tone * 0.68);
+      vertex(x + dz * w, height - t, z - dx * w, tone);
+    }
+    section(0.46, 0.369 + (peak - 0.369) * 0.73, 0.82, 0.022, 0.57);
+    section(0.707, peak - 0.03 * k, 1, 0.029, 0.93);
+    section(0.91, peak - droop * 0.32 + 0.035 * k, 0.66, 0.018, 1.05);
+    vertex(dx * reach - dz * 0.016 * noise, peak - droop + 0.056 * k, dz * reach + dx * 0.016 * noise, 0.70);
+    const j = base;
+    faces.push(j,j+1,j+2, j,j+2,j+3);
+    for (const n of [j+1, j+4]) {
+      faces.push(n,n+3,n+1, n+1,n+3,n+4, n+1,n+4,n+2, n+2,n+4,n+5);
+    }
+    faces.push(j+7,j+10,j+8, j+8,j+10,j+9);
+  }
+  const g = new T.BufferGeometry();
+  g.setIndex(faces);
+  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 
 /** 木製クレートの板目 CanvasTexture（128px）。 */
 function createCrateTexture(T) {
@@ -327,16 +494,18 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
   const matGlass = track(painterly(new T.MeshStandardMaterial({ color: 0x243b4d, roughness: 0.2, metalness: 0.2 }), 'sp-glass', 0.7));
   const matVertex = track(painterly(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.18 }), 'sp-vertex'));
   const matBag = track(painterly(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 }), 'sp-bag'));
-  const matPot = track(painterly(new T.MeshStandardMaterial({ color: 0xa85f43, roughness: 0.9, metalness: 0.02 }), 'sp-pot'));
-  const matFoliage = track(painterly(new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0 }), 'sp-foliage'));
+  const matPot = track(painterly(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 }), 'sp-pot'));
+  const matFoliage = track(painterly(new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: 0.92, metalness: 0.0 }), 'sp-foliage', 0.08));
   const matLampIron = track(painterly(new T.MeshStandardMaterial({ color: 0x232a2c, roughness: 0.5, metalness: 0.55 }), 'sp-lamp'));
   const matGlobe = track(new T.MeshStandardMaterial({
     color: 0xfff3da, emissive: 0xffb45c, emissiveIntensity: 0.08, roughness: 0.4, metalness: 0.0,
   }));
   const matLights = track(new T.MeshBasicMaterial({ vertexColors: true }));
   const matTaxiSign = track(new T.MeshBasicMaterial({ color: 0xffedb5 }));
-  const matVendingBody = track(painterly(new T.MeshStandardMaterial({ color: 0xb3232a, roughness: 0.5, metalness: 0.2 }), 'sp-vending'));
-  const matVendingFront = track(new T.MeshBasicMaterial({ vertexColors: true }));
+  const matVendingBody = track(painterly(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 }), 'sp-vending'));
+  const enamel = makeVendingEnamel(T);
+  if (enamel) track(enamel);
+  const matVendingFront = track(new T.MeshBasicMaterial({ map: enamel }));
   const matWire = track(painterly(new T.MeshStandardMaterial({ color: 0x1d1f24, roughness: 0.6, metalness: 0.1 }), 'sp-wire'));
 
   // --- アメリカン・セダン（2台分のインスタンスを共有ジオメトリで描く） -----
@@ -440,21 +609,35 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
   }
 
   // --- 赤い消火栓 -------------------------------------------------------------
+  // 鋳鉄フランジ・塗膜・砲金キャップを1バッチに収める。
+  const casting = paintRings(T, new T.LatheGeometry(lathePoints(T, [
+    [0.28, 0], [0.28, 0.056], [0.261, 0.079], [0.173, 0.105],
+    [0.15, 0.18], [0.15, 0.54], [0.179, 0.612], [0.19, 0.62],
+    [0.19, 0.659], [0.16, 0.663], [0.183, 0.687], [0.175, 0.745],
+    [0.148, 0.803], [0.089, 0.848], [0.049, 0.858],
+  ]), 10), [
+    0x302b26, 0x6f392a, 0xe1844a, 0x6c221f, 0xc13322,
+    0xf24629, 0x832822, 0xb74125, 0xff8752, 0x462c23,
+    0xf85031, 0xe54725, 0xff6037, 0xfa8b53, 0x713d2e,
+  ]);
+  const nozzle = paintRings(T, new T.LatheGeometry(lathePoints(T, [
+    [0.081, 0.09], [0.098, 0.175], [0.114, 0.182], [0.114, 0.208],
+    [0.096, 0.223], [0.08, 0.249], [0.043, 0.249], [0.039, 0.28], [0, 0.28],
+  ]), 7), [
+    0x9b2a21, 0xca4929, 0x493c34, 0xe4b87b, 0x785132, 0xbb8556, 0x5c3e27, 0xf8cc83, 0xc19353,
+  ]);
   const hydrantGeo = track(mergeParts(T, [
-    {
-      geo: new T.LatheGeometry(lathePoints(T, [
-        [0.3, 0], [0.3, 0.09], [0.19, 0.15], [0.165, 0.42], [0.2, 0.5], [0.2, 0.56],
-        [0.165, 0.62], [0.13, 0.76], [0.07, 0.86], [0.001, 0.9],
-      ]), 12),
-      color: 0xc22e24,
-    },
-    { geo: new T.CylinderGeometry(0.085, 0.085, 0.44, 10), rz: Math.PI / 2, y: 0.5, color: 0xc22e24 },
-    { geo: new T.CylinderGeometry(0.085, 0.085, 0.4, 10), rx: Math.PI / 2, y: 0.5, color: 0xc22e24 },
-    { geo: new T.CylinderGeometry(0.11, 0.11, 0.08, 10), rz: Math.PI / 2, x: 0.24, y: 0.5, color: 0xb9c0c9 },
-    { geo: new T.CylinderGeometry(0.11, 0.11, 0.08, 10), rz: Math.PI / 2, x: -0.24, y: 0.5, color: 0xb9c0c9 },
-    { geo: new T.CylinderGeometry(0.11, 0.11, 0.08, 10), rx: Math.PI / 2, z: 0.22, y: 0.5, color: 0xb9c0c9 },
-    { geo: new T.CylinderGeometry(0.11, 0.11, 0.08, 10), rx: Math.PI / 2, z: -0.22, y: 0.5, color: 0xb9c0c9 },
-    { geo: new T.CylinderGeometry(0.06, 0.06, 0.09, 6), y: 0.92, color: 0xb9c0c9 },
+    { geo: casting },
+    { geo: nozzle, y: 0.437, rz: Math.PI / 2 },
+    { geo: nozzle, y: 0.437, rz: -Math.PI / 2 },
+    { geo: nozzle, y: 0.478, rx: Math.PI / 2 },
+    { geo: new T.CylinderGeometry(0.056, 0.068, 0.109, 6), y: 0.897, color: 0xc1915b },
+    ...[0,1,2,3].map(i => ({
+      geo: new T.CylinderGeometry(0.021, 0.024, 0.035, 5),
+      x: 0.218 * Math.cos(0.76 + i * Math.PI / 2),
+      z: 0.218 * Math.sin(0.76 + i * Math.PI / 2),
+      y: 0.097, color: 0xb88246,
+    })),
   ]));
   addInstanced(hydrantGeo, matVertex, byKind('fire_hydrant').map((p) => placementMatrix(p)));
 
@@ -474,19 +657,33 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
   const vending = byKind('vending_machine')[0];
   if (vending) {
     const vm = placementMatrix(vending);
-    const bodyGeo = track(new T.BoxGeometry(1.15, 1.85, 0.72));
+    const burgundy = 0x993b30, oxide = 0x5e2623, nickel = 0xb4a68c;
+    const bodyGeo = track(mergeParts(T, [
+      { geo: new T.BoxGeometry(1.14, 1.72, 0.70), y: 0.975, z: -0.01, color: burgundy },
+      { geo: new T.BoxGeometry(1.07, 0.127, 0.654), y: 0.064, color: 0x28232a },
+      { geo: new T.BoxGeometry(1.144, 0.025, 0.72), y: 0.111, color: 0x635346 },
+      { geo: new T.BoxGeometry(1.148, 0.038, 0.724), y: 1.838, color: 0xb8563c },
+      { geo: new T.BoxGeometry(1.10, 0.02, 0.685), y: 1.865, color: oxide },
+      { geo: new T.BoxGeometry(1.126, 0.022, 0.054), y: 1.815, z: 0.366, color: nickel },
+      { geo: new T.BoxGeometry(0.716, 0.021, 0.05), x: -0.053, y: 0.614, z: 0.364, color: nickel },
+      { geo: new T.BoxGeometry(0.694, 0.017, 0.043), x: -0.053, y: 0.395, z: 0.361, color: 0x735f4f },
+      ...[-1,1].flatMap(side => [
+        { geo: new T.BoxGeometry(0.044, 1.7, 0.056), x: side * 0.548, y: 0.969, z: 0.362, color: oxide },
+        { geo: new T.BoxGeometry(0.011, 1.664, 0.057), x: side * 0.53, y: 0.975, z: 0.366, color: nickel },
+        { geo: new T.BoxGeometry(0.012, 1.675, 0.024), x: side * 0.569, y: 0.973, z: 0.246, color: oxide },
+        ...[0,1,2,3].map(i => ({
+          geo: new T.BoxGeometry(0.01, 0.026, 0.39), x: side * 0.57, y: 0.2 + i * 0.052, z: -0.054, color: 0x3c2726,
+        })),
+      ]),
+    ]));
     const body = new T.Mesh(bodyGeo, matVendingBody);
     body.matrixAutoUpdate = false;
-    body.matrix.copy(vm).multiply(localMatrix(0, 0.95, 0));
+    body.matrix.copy(vm);
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
-    const frontGeo = track(mergeParts(T, [
-      { geo: new T.BoxGeometry(0.62, 1.05, 0.04), x: -0.18, y: 1.25, z: 0.38, color: 0x9fc4d8 },
-      { geo: new T.BoxGeometry(1.05, 0.24, 0.04), y: 1.68, z: 0.38, color: 0xffe2a8 },
-      { geo: new T.BoxGeometry(0.28, 0.5, 0.04), x: 0.38, y: 1.15, z: 0.38, color: 0x2a2e35 },
-      { geo: new T.BoxGeometry(0.7, 0.22, 0.04), x: -0.1, y: 0.42, z: 0.38, color: 0x23262b },
-    ]));
+    // 1枚の表面にまとめる。旧看板と水色パネルの同一深度のちらつきも避ける。
+    const frontGeo = track(new T.PlaneGeometry(1.07, 1.704).translate(0, 0.967, 0.35));
     const front = new T.Mesh(frontGeo, matVendingFront);
     front.matrixAutoUpdate = false;
     front.matrix.copy(vm);
@@ -543,18 +740,24 @@ export function createStreetProps(T, parent, worldV2Uniforms) {
 
   // --- 植木鉢（葉は castShadow = false 厳守） --------------------------------------
   const planters = byKind('planter');
-  const potGeo = track(new T.LatheGeometry(lathePoints(T, [
-    [0.001, 0], [0.22, 0], [0.26, 0.06], [0.3, 0.3], [0.35, 0.36], [0.35, 0.44], [0.29, 0.44], [0.27, 0.38],
-  ]), 12));
+  const potGeo = track(paintRings(T, new T.LatheGeometry(lathePoints(T, [
+    [0.209, 0], [0.244, 0.033], [0.243, 0.057], [0.258, 0.072],
+    [0.303, 0.288], [0.306, 0.308], [0.314, 0.339], [0.343, 0.351],
+    [0.349, 0.419], [0.34, 0.438], [0.296, 0.438], [0.281, 0.391],
+    [0.278, 0.389], [0, 0.39],
+  ]), 10), [
+    0x4b2c21, 0x7b4129, 0xc07644, 0xab5739, 0xd47d47, 0xf2c88a, 0x7f3924,
+    0x995134, 0xc56238, 0xeea361, 0xe29155, 0x5f3824, 0x4a2e22, 0x2e241e,
+  ]));
   addInstanced(potGeo, matPot, planters.map((p) => placementMatrix(p)));
-  const bushGeo = track(new T.IcosahedronGeometry(0.36, 1));
+  const bushGeo = track(rosette(T));
   addInstanced(
     bushGeo, matFoliage,
-    planters.map((p, i) => placementMatrix(p, localMatrix(0, 0.66, 0, i * 0.7))),
+    planters.map((p, i) => placementMatrix(p, localMatrix(0, 0, 0, i * 0.7))),
     {
       cast: false,
       receive: false,
-      colors: planters.map((p, i) => [0x4c7a3f, 0x5d8a48, 0x446f38, 0x557f42, 0x4c7a3f][i % 5]),
+      colors: planters.map((p, i) => [0xdde3c3, 0xffecc4, 0xf4fffd, 0xd8d991, 0xe4fbf4][i % 5]),
     },
   );
 

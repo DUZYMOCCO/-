@@ -81,15 +81,15 @@ test('stepTraffic: 東行きは +x、西行きは -x へ進み、速度と進行
 test('stepTraffic: 両端でラップアラウンドし、範囲外へ出ない', () => {
   const state = createTrafficState({
     vehicles: [
-      { id: 'e1', kind: 'sedan', laneId: 'eastbound', x: 33, speed: 10 },
-      { id: 'w1', kind: 'sedan', laneId: 'westbound', x: -33, speed: 10 },
+      { id: 'e1', kind: 'sedan', laneId: 'eastbound', x: TRAFFIC_CFG.x1 - 1, speed: 10 },
+      { id: 'w1', kind: 'sedan', laneId: 'westbound', x: TRAFFIC_CFG.x0 + 1, speed: 10 },
     ],
   });
   stepTraffic(state, 0.5); // 各 5m 進んで端を越える
   const east = state.vehicles.find((v) => v.id === 'e1');
   const west = state.vehicles.find((v) => v.id === 'w1');
-  assert.ok(Math.abs(east.x - (-30)) < 1e-6, `east wrapped x=${east.x}`);
-  assert.ok(Math.abs(west.x - 30) < 1e-6, `west wrapped x=${west.x}`);
+  assert.ok(Math.abs(east.x - (TRAFFIC_CFG.x0 + 4)) < 1e-6, `east wrapped x=${east.x}`);
+  assert.ok(Math.abs(west.x - (TRAFFIC_CFG.x1 - 4)) < 1e-6, `west wrapped x=${west.x}`);
 
   // 長時間回し続けても常に範囲内・非重なり（同レーン先行車への追随）
   const long = createTrafficState();

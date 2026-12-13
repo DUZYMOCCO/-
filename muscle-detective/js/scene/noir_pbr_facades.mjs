@@ -199,7 +199,9 @@ export function applyNoirPbrFacades(T, parent, opts = {}) {
 
   // 東西大通り（車道）へシームレス・アスファルト PBR（カラー＋法線）を敷設
   const roadPair = loadPair('asphalt', 12, 2);
-  const roadGeo = new T.PlaneGeometry(64.0, 8.9);
+  const roadGeo = new T.PlaneGeometry(57.0, 8.9);
+  const roadUV=roadGeo.getAttribute("uv");
+  for(let i=0;i<roadUV.count;i++)roadUV.setX(i,roadUV.getX(i)*57/64);
   roadGeo.rotateX(-Math.PI / 2);
   const roadMat = new T.MeshStandardMaterial({
     color: 0xdce2ee,
@@ -213,7 +215,7 @@ export function applyNoirPbrFacades(T, parent, opts = {}) {
     polygonOffsetUnits: -1,
   });
   const roadMesh = new T.Mesh(roadGeo, roadMat);
-  roadMesh.position.set(0, 0.046, 3.2);
+  roadMesh.position.set(-3.5, 0.046, 3.2);
   roadMesh.receiveShadow = true;
   roadMesh.name = 'NoirRoadAsphalt';
   group.add(roadMesh);
@@ -221,13 +223,13 @@ export function applyNoirPbrFacades(T, parent, opts = {}) {
 
   // 中央ダブルイエローライン（1 draw call）
   const lineMat = new T.MeshStandardMaterial({ color: 0xe5b94c, roughness: 0.72, metalness: 0.04 });
-  const lineGeo1 = new T.PlaneGeometry(64.0, 0.14);
+  const lineGeo1 = new T.PlaneGeometry(57.0, 0.14);
   lineGeo1.rotateX(-Math.PI / 2);
   const line1 = new T.Mesh(lineGeo1, lineMat);
-  line1.position.set(0, 0.051, 3.06);
+  line1.position.set(-3.5, 0.051, 3.06);
   line1.receiveShadow = true;
   const line2 = new T.Mesh(lineGeo1, lineMat);
-  line2.position.set(0, 0.051, 3.34);
+  line2.position.set(-3.5, 0.051, 3.34);
   line2.receiveShadow = true;
   group.add(line1, line2);
   disposables.push(lineGeo1, lineMat);

@@ -1,0 +1,3 @@
+City tree botanical study: geometry extracted from スマホゲーム工房/zombie-rogue/assets/models/forest_trees.glb (b00d1cb2).
+Poly Haven texture sources used by the original asset: island_tree_02, tree_small_02 and bark atlases.
+Poly Haven assets: CC0. https://polyhaven.com/license

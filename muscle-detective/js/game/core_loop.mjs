@@ -18,7 +18,7 @@ import {
   beginGrapple,
   stepGrapple,
 } from '../combat/wrestle_moves.mjs?v=1';
-import { queryGroundSurface } from '../scene/town_district.mjs?v=1';
+import { queryGroundSurface } from '../scene/town_district.mjs?v=32';
 import { isInsideOffice } from '../scene/office_sunset.mjs?v=1';
 
 // 三すくみ判定: strike > throw > submission > strike

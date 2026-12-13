@@ -66,16 +66,63 @@ export function computeNormalizedVehicleMetrics(scale = NOIR_VEHICLE_SCALE) {
 
 export const NOIR_VEHICLE_METRICS = Object.freeze(computeNormalizedVehicleMetrics(NOIR_VEHICLE_SCALE));
 
+// Keep hard trim/corner breaks while letting adjacent paint facets share a coat normal.
+export function smoothCarMetalNormals(positions,normals,cosAngle=.74,amount=.75){
+  const cells=new Map();
+  const keys=[];
+  for(let i=0;i<positions.length;i+=3){
+    const k=positions.slice(i,i+3).map(n=>Math.round(n*8000)).join(',');
+    keys.push(k);let list=cells.get(k);if(!list)cells.set(k,list=[]);list.push(i);
+  }
+  const out=new Float32Array(normals);
+  for(let i=0;i<normals.length;i+=3){
+    const nx=normals[i],ny=normals[i+1],nz=normals[i+2];
+    let x=0,y=0,z=0;
+    for(const j of cells.get(keys[i/3])){
+      const w=Math.max(0,(nx*normals[j]+ny*normals[j+1]+nz*normals[j+2]-cosAngle)/(1-cosAngle));
+      x+=normals[j]*w;y+=normals[j+1]*w;z+=normals[j+2]*w;
+    }
+    const l=Math.hypot(x,y,z)||1;
+    x=nx*(1-amount)+x/l*amount;y=ny*(1-amount)+y/l*amount;z=nz*(1-amount)+z/l*amount;
+    const f=Math.hypot(x,y,z)||1;out.set([x/f,y/f,z/f],i);
+  }
+  return out;
+}
+
+// Keep the pillar breaks, but remove per-face normal jumps within each pane.
+// Used by both the separate parked glass and the moving vehicle's trim pack.
+function weldedGlassNormals(positions,normals,finishes){
+  const a=new Float32Array(normals), welds=new Map();
+  for(let i=0;i<normals.length;i+=3){
+    if(finishes[i/3]!==1)continue;
+    const nx=normals[i],ny=normals[i+1],nz=normals[i+2];
+    const pane=ny>.60&&nx>.25?'front':ny>.60&&nx<-.18?'rear':nz>=0?'right':'left';
+    const key=positions.slice(i,i+3).map(v=>Math.round(v*8000)).join(',')+pane;
+    let group=welds.get(key);
+    if(!group)welds.set(key,group={indices:[], unique:new Map()});
+    group.indices.push(i);
+    group.unique.set([nx,ny,nz].map(v=>Math.round(v*1e5)).join(','),[nx,ny,nz]);
+  }
+  for(const group of welds.values()){
+    let x=0,y=0,z=0;
+    for(const n of group.unique.values()){x+=n[0];y+=n[1];z+=n[2];}
+    const len=Math.hypot(x,y,z);
+    if(len>0) for(const i of group.indices)a.set([x/len,y/len,z/len],i);
+  }
+  return a;
+}
+
 /** 頂点カラー付き非インデックス BufferGeometry へ複数メッシュを統合する。 */
-function mergeBakedParts(T, entries) {
+function mergeBakedParts(T, entries, smoothPaint=false) {
   const positions = [];
   const normals = [];
   const uvs = [];
   const colors = [];
+  const finishes = [];
   const normalMat = new T.Matrix3();
   const nVec = new T.Vector3();
 
-  for (const { geo, matrix, color } of entries) {
+  for (const { geo, matrix, color, finish=0 } of entries) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (matrix) g.applyMatrix4(matrix);
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -95,13 +142,15 @@ function mergeBakedParts(T, entries) {
       if (uv) uvs.push(uv.getX(i), uv.getY(i));
       else uvs.push(0, 0);
       colors.push(col.r, col.g, col.b);
+      finishes.push(finish);
     }
     g.dispose();
   }
 
   const out = new T.BufferGeometry();
   out.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  out.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+  out.setAttribute('normal', new T.Float32BufferAttribute(smoothPaint?smoothCarMetalNormals(positions,normals):weldedGlassNormals(positions,normals,finishes), 3));
+  out.setAttribute('aStreetFinish',new T.Float32BufferAttribute(finishes,1));
   out.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   out.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   return out;
@@ -212,14 +261,14 @@ export async function loadNoirVehiclePack(T, GLTFLoaderClass, opts = {}) {
     if (matName === 'Blue' || matName === 'Yellow') {
       paintEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: 0xffffff });
     } else if (matName === 'Windows') {
-      glassEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: COLORS.Windows });
-      detailCombinedEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: COLORS.Windows });
+      glassEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: COLORS.Windows, finish: 1 });
+      detailCombinedEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: COLORS.Windows, finish: 1 });
     } else if (matName === 'Headlights' || matName === 'TailLights') {
       lightEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: COLORS[matName] });
     } else {
       const col = matName === 'Grey' ? COLORS.Grey : COLORS.Black;
       trimEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: col });
-      detailCombinedEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: col });
+      detailCombinedEntries.push({ geo: obj.geometry, matrix: bodyMatrix, color: col, finish: matName==='Grey'?2:0 });
     }
   });
 
@@ -227,7 +276,7 @@ export async function loadNoirVehiclePack(T, GLTFLoaderClass, opts = {}) {
     throw new Error('noir_vehicles: GLB からボディまたはホイールを抽出できませんでした');
   }
 
-  const paintGeo = mergeBakedParts(T, paintEntries);
+  const paintGeo = mergeBakedParts(T, paintEntries,true);
   const glassGeo = mergeBakedParts(T, glassEntries);
   const trimGeo = mergeBakedParts(T, trimEntries);
   const detailGeo = mergeBakedParts(T, detailCombinedEntries);

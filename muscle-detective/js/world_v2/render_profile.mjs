@@ -7,7 +7,7 @@
 // 3. 死体・悶絶余韻は同時最大 6 体キャップ（MAX_PAIN_BODIES = 6）。
 // 4. ペア投げ技の対象は等身大スケール（MAX_GRAPPLE_SCALE = 1.05）。
 
-import { WORLD_V2_TIME_PRESETS } from './palette.mjs?v=1';
+import { WORLD_V2_TIME_PRESETS } from './palette.mjs?v=32';
 
 export const IPHONE_GUARDRAILS = Object.freeze({
   SHADOW_MAP_SIZE: 512,

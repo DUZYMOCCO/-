@@ -17,7 +17,7 @@
 //   親柱 InstancedMesh 1＋ランタンガラス InstancedMesh 1。
 // - 不透明構造物へ applyWorldV2Painterly（world_v2 の水彩ガッシュ調）を適用する。
 
-import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=1';
+import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=32';
 
 export const RIVER_CFG = Object.freeze({
   x0: 25.5,
@@ -232,7 +232,7 @@ export function riverWaterTintHex(clock) {
  * 川・石積み護岸・人道橋の一式を生成して parent へ追加する。
  * 戻り値: { group, drawCallEstimate, update(dt, clock), dispose(), instanceCounts }
  */
-export function createRiverAndBridge(T, parent, worldV2Uniforms) {
+export function createRiverAndBridge(T, parent, worldV2Uniforms, options = {}) {
   if (!T || !parent) return null;
   const group = new T.Group();
   group.name = 'RiverBridge';
@@ -280,19 +280,22 @@ export function createRiverAndBridge(T, parent, worldV2Uniforms) {
   };
 
   // --- 1. 水面（ベイク済み CanvasTexture の UV スクロールのみ） -------------
-  const waterTex = createWaterTexture(T);
+  const customWater = typeof options.makeWater === "function" ? options.makeWater(RIVER_CFG) : null;
+  const waterTex = customWater ? null : createWaterTexture(T);
   if (waterTex) disposables.push(waterTex);
   const waterParams = { color: 0xeaf4ff, roughness: 0.32, metalness: 0.05 };
   if (waterTex) waterParams.map = waterTex;
-  const waterMat = mkMat(waterParams, 'river-water', { rimScale: 0.35, shadowLift: 0.25, sunWarm: 0.3 });
-  const waterGeo = new T.PlaneGeometry(7.6, RIVER_CFG.length);
-  const water = new T.Mesh(waterGeo, waterMat);
-  water.rotation.x = -Math.PI / 2;
-  water.position.set((RIVER_CFG.x0 + RIVER_CFG.x1) / 2, RIVER_CFG.waterY, 0);
+  const waterMat = customWater?.material ??
+    mkMat(waterParams, 'river-water', { rimScale: 0.35, shadowLift: 0.25, sunWarm: 0.3 });
+  const water = customWater || new T.Mesh(new T.PlaneGeometry(7.6, RIVER_CFG.length), waterMat);
+  if (!customWater) {
+    water.rotation.x = -Math.PI / 2;
+    water.position.set((RIVER_CFG.x0 + RIVER_CFG.x1) / 2, RIVER_CFG.waterY, 0);
+  }
   water.castShadow = false;
-  water.receiveShadow = true;
+  water.receiveShadow = !customWater;
   group.add(water);
-  disposables.push(waterGeo);
+  disposables.push(water.geometry);
 
   // --- 2. 石積み護岸（斜面）＋天端コーピング ------------------------------
   const stoneTex = createStoneTexture(T);

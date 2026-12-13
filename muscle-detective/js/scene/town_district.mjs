@@ -15,13 +15,13 @@
 // - alphaTest の葉・草には castShadow = false。
 // - 共有マテリアル＋applyWorldV2Painterly でドローコールを抑えつつ水彩ガッシュの立体感を出す。
 
-import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=1';
-import { createStylizedTrees } from './stylized_trees.mjs?v=1';
+import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=32';
+import { createStylizedTrees } from './stylized_trees.mjs?v=32';
 
 export const DISTRICT_ZONES = Object.freeze([
   { id: 'fight_circle', name: '店先ファイトサークル', x0: -1.8, x1: 6.2, z0: -6.0, z1: 0.5, y: 0.16, hardness: 'hard', material: 'concrete' },
   { id: 'north_sidewalk', name: '店先の歩道', x0: -22.0, x1: 22.0, z0: -6.0, z1: -1.3, y: 0.16, hardness: 'hard', material: 'concrete' },
-  { id: 'roadway', name: '東西大通り（車道）', x0: -32.0, x1: 32.0, z0: -1.3, z1: 7.7, y: 0.04, hardness: 'hard', material: 'asphalt' },
+  { id: 'roadway', name: '東西大通り（車道）', x0: -32.0, x1: 25.0, z0: -1.3, z1: 7.7, y: 0.04, hardness: 'hard', material: 'asphalt' },
   { id: 'steel_plate', name: '車道の敷鉄板', x0: 1.0, x1: 3.6, z0: 1.4, z1: 2.9, y: 0.05, hardness: 'hard', material: 'steel' },
   { id: 'south_sidewalk', name: '向かいの歩道', x0: -22.0, x1: 22.0, z0: 7.7, z1: 11.15, y: 0.16, hardness: 'hard', material: 'concrete' },
   { id: 'park_lawn', name: '東公園の芝', x0: 14.0, x1: 25.2, z0: -10.0, z1: -1.8, y: 0.10, hardness: 'soft', material: 'grass' },
@@ -127,7 +127,10 @@ export function createPumpUpCityDistrict(T, parent, worldV2Uniforms, opts = {}) 
   const asphaltTex = createAsphaltTexture(T);
   const roadMat = mkMat(0xffffff, 0.92, 0.02, asphaltTex ? { map: asphaltTex } : { color: 0x4b5160 });
   if (asphaltTex) disposables.push(asphaltTex);
-  addBox(72, 0.08, 9.0, 0, 0.0, 3.2, roadMat, false, true);
+  const roadBase=addBox(61.0, 0.08, 9.0, -5.5, 0.0, 3.2, roadMat, false, true);
+  // Keep the original street motif size and stop asphalt before the river.
+  const streetUV=roadBase.geometry.getAttribute("uv");
+  for(let i=0;i<streetUV.count;i++)streetUV.setX(i,streetUV.getX(i)*61/72);
 
   const concreteMat = mkMat(0xcac5ba, 0.90, 0.02);
   // 店先歩道＋裏路地ベース
@@ -219,7 +222,7 @@ export function createPumpUpCityDistrict(T, parent, worldV2Uniforms, opts = {}) 
   let disposed = false;
   return {
     group,
-    zones: DISTRICT_ZONES,
+    zones: DISTRICT_ZONES,trees,
     dispose() {
       if (disposed) return;
       disposed = true;

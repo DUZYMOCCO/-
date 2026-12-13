@@ -1,4 +1,4 @@
-import { CITY_STREET_DETAIL } from './street_finish.mjs?v=23';
+import { CITY_STREET_DETAIL } from './street_finish.mjs?v=32';
 // muscle-detective/js/scene/city_architecture.mjs
 // パンプアップ・シティ 建造物アーキテクチャ刷新モジュール（市役所・商店街・探偵事務所外装・シャッター店舗）。
 //
@@ -19,7 +19,7 @@ import { CITY_STREET_DETAIL } from './street_finish.mjs?v=23';
 // 純データ BUILDING_SPECS と純関数 validateBuildingClearance(specs) は Three.js 非依存で
 // Node の node --test からそのまま検証できる。実描画は createCityArchitecture(T, parent, worldV2Uniforms)。
 
-import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=1';
+import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=32';
 
 /** 店先ファイトサークル（戦闘範囲）。この矩形への建築物の侵入は 0 件でなければならない。 */
 export const FIGHT_CIRCLE_RECT = Object.freeze({ x0: -1.8, x1: 6.2, z0: -6.0, z1: 0.5 });

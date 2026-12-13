@@ -92,6 +92,8 @@
     .btn-sub { background: rgba(37, 99, 235, 0.88) !important; }
     .btn-strike { background: rgba(147, 51, 234, 0.9) !important; grid-column: span 2; }
     #launch-crate, #go-west { min-height:30px; }
+    #weather-buttons button { min-height:28px; }
+    #weather-buttons button.active { background:#344ea1; border-color:#adcaff; color:white; }
     #go-west { margin-left:auto; }
     #west-feedback { color:#f3d6aa; font-size:10px; line-height:1.35; margin-top:3px; }
     #crate-modal {
@@ -103,9 +105,14 @@
     .crate-bar { min-height:44px; display:flex; align-items:center; justify-content:space-between; padding:6px 10px; border-bottom:1px solid #526674; font-size:13px; flex:none; }
     #close-crate { font:inherit; min-height:36px; padding:4px 12px; border:1px solid #657982; border-radius:7px; background:#263844; color:#fff; cursor:pointer; }
     #crate-modal iframe { flex:1; width:100%; min-height:0; border:0; display:block; }
+    #actor-load { margin-top:4px; max-width:220px; padding:5px 8px; border-radius:7px;
+      background:#243245; color:#edf5ff; font-size:11px; line-height:1.4; text-align:left; }
+    #actor-load-text { display:block; }
+    #actor-retry { margin-top:3px; padding:3px 9px; color:inherit; border:1px solid #99aec7;
+      border-radius:6px; background:#344964; font:inherit; min-height:30px; pointer-events:auto; }
   </style>
 </head>
-<body>
+<body data-build="0.6.2">
   <div id="canvas-host"></div>
 
   <div id="top-hud">
@@ -122,6 +129,13 @@
         <button data-time="evening" class="active">夕陽</button>
         <button data-time="night">月夜</button>
       </div>
+      <div class="time-row" id="weather-buttons" aria-label="天気">
+        <button type="button" data-weather="dry" class="active" aria-pressed="true">晴れ</button>
+        <button type="button" data-weather="rain" aria-pressed="false">雨</button>
+        <button type="button" data-weather="after" aria-pressed="false">雨上がり</button>
+      </div>
+      <div id="actor-load"><span id="actor-load-text" role="status">人物を読み込み中…</span>
+        <button type="button" id="actor-retry" hidden>再試行</button></div>
       <div class="time-row"><button id="go-west" type="button" disabled>西の木箱へ</button><button id="launch-crate" type="button">木箱テスト</button></div>
       <div id="west-feedback" aria-live="polite" hidden></div>
     </div>
@@ -153,32 +167,36 @@
   <script type="module">
     import * as THREE from '../zombie-tps/vendor/three.module.min.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
+    import { loadCityBotanicalTrees } from './js/scene/stylized_trees.mjs?v=32';
     import { createWestDensity } from './js/scene/west_density.mjs?v=25';
     import { createWestBreakables } from './js/scene/west_breakables.mjs?v=25';
     import { createStreetPedestrians } from './js/scene/street_pedestrians.mjs?v=25';
-    import { createWorldV2Uniforms, updateWorldV2Uniforms, applyWorldV2Painterly } from './js/world_v2/palette.mjs?v=1';
-    import { createWorldV2HorizonParallax } from './js/world_v2/horizon_parallax.mjs?v=1';
-    import { configureRendererForIPhone, createOutdoorLights, IPHONE_GUARDRAILS } from './js/world_v2/render_profile.mjs?v=1';
-    import { createPumpUpSkyMood } from './js/world_v2/sky_mood.mjs?v=1';
+    import { createCityRain } from './js/scene/city_rain.mjs?v=32';
+    import { WORLD_V2_TIME_PRESETS } from './js/world_v2/palette.mjs?v=32';
+    import { createWorldV2Uniforms, updateWorldV2Uniforms, applyWorldV2Painterly } from './js/world_v2/palette.mjs?v=32';
+    import { createWorldV2HorizonParallax } from './js/world_v2/horizon_parallax.mjs?v=32';
+    import { configureRendererForIPhone, createOutdoorLights, IPHONE_GUARDRAILS } from './js/world_v2/render_profile.mjs?v=32';
+    import { createPumpUpSkyMood } from './js/world_v2/sky_mood.mjs?v=32';
     import { createDetectiveOffice, isInsideOffice } from './js/scene/office_sunset.mjs?v=1';
-    import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=1';
+    import { createPumpUpCityDistrict, queryGroundSurface } from './js/scene/town_district.mjs?v=32';
     import { WEST_BLOCK_SPECS, WEST_CAMERA_BOXES, createWestStreets, sampleWestSurface } from './js/scene/west_block.mjs?v=24';
-    import { stepFreeRoamCharacter, sampleWalkableHeight, setWestBlockEnabled } from './js/scene/town_nav.mjs?v=25';
+    import { stepFreeRoamCharacter, sampleWalkableHeight, setWestBlockEnabled } from './js/scene/town_nav.mjs?v=32';
     import { attachVirtualJoystick } from './js/input/virtual_joystick.mjs?v=1';
-    import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=24';
-    import { createRiverAndBridge } from './js/scene/river_bridge.mjs?v=1';
-    import { createStreetProps } from './js/scene/street_props.mjs?v=1';
-    import { createCityLifeVisuals } from './js/scene/city_life.mjs?v=1';
+    import { createCityArchitecture } from './js/scene/city_architecture.mjs?v=32';
+    import { createRiverAndBridge } from './js/scene/river_bridge.mjs?v=32';
+    import { createCanalWater, createCityLake, createWaterfrontPaint } from './js/scene/city_waterfront.mjs?v=32';
+    import { createStreetProps } from './js/scene/street_props.mjs?v=32';
+    import { createCityLifeVisuals } from './js/scene/city_life.mjs?v=32';
     import { createOfficeDetails } from './js/scene/office_details.mjs?v=1';
-    import { applyNoirPbrFacades } from './js/scene/noir_pbr_facades.mjs?v=1';
-    import { loadNoirVehiclePack } from './js/scene/noir_vehicles.mjs?v=1';
+    import { applyNoirPbrFacades } from './js/scene/noir_pbr_facades.mjs?v=32';
+    import { loadNoirVehiclePack } from './js/scene/noir_vehicles.mjs?v=32';
     import { resolveCameraOcclusion, CAMERA_OCCLUDERS } from './js/scene/camera_spring_arm.mjs?v=1';
-    import { applyOutfitToWrestler } from './js/actors/outfit_variants.mjs?v=1';
-    import { applyCharacterSilhouette } from './js/actors/character_silhouette.mjs?v=1';
+    import { applyOutfitToWrestler } from './js/actors/outfit_variants.mjs?v=32';
+    import { applyCharacterSilhouette } from './js/actors/character_silhouette.mjs?v=32';
     import { createGrappleState, beginGrapple, stepGrapple } from './js/combat/wrestle_moves.mjs?v=1';
-    import { selectIntentionalMove } from './js/game/core_loop.mjs?v=1';
+    import { selectIntentionalMove } from './js/game/core_loop.mjs?v=32';
     import { computeCinemaCameraPose } from './js/combat/cinema_camera.mjs?v=2';
-    import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=25';
+    import { createWrestleSfx } from './js/audio/wrestle_sfx.mjs?v=32';
     import { createLocomotionBlender } from './js/combat/locomotion_blender.mjs?v=5';
     import { createPostProcessFootIK } from './js/combat/foot_ik.mjs?v=1';
     import {
@@ -187,7 +205,8 @@
       triggerCameraImpulse, updateCameraShake, computeDynamicFov, computeTurnWeightShift,
     } from './js/combat/action_feel.mjs?v=1';
 
-    import { applyVehicleFinish } from './js/scene/street_finish.mjs?v=23';
+    import { applyVehicleFinish } from './js/scene/street_finish.mjs?v=32';
+    import { createStreetReflection } from './js/scene/street_reflection.mjs?v=32';
     const crateDialog = document.getElementById('crate-modal');
     const crateFrame = document.getElementById('crate-frame');
     const crateButton = document.getElementById('launch-crate');
@@ -213,15 +232,19 @@
 
     const uniforms = createWorldV2Uniforms(THREE, 'evening');
     const lights = createOutdoorLights(THREE, scene, 'evening');
-    const sky = createPumpUpSkyMood(THREE, scene);
+    const skyAudit=new URLSearchParams(location.search).get('skyAudit')==='1';
+    const sky = createPumpUpSkyMood(THREE, scene, {expressive:true, frozenTime:skyAudit?0:null});
     const horizon = createWorldV2HorizonParallax(THREE, scene);
     // 仮ボックス建物＆仮ロープは city_architecture / city_life の本実装と重複するため外す
-    createPumpUpCityDistrict(THREE, scene, uniforms, { includePlaceholderBuildings: false, includeRopes: false });
+    const townView=createPumpUpCityDistrict(THREE, scene, uniforms, { includePlaceholderBuildings: false, includeRopes: false });
     const WEST = true; // 古金物小路は通常版で開放。
     setWestBlockEnabled(WEST);
     const cameraObstacles = WEST ? CAMERA_OCCLUDERS.concat(WEST_CAMERA_BOXES) : CAMERA_OCCLUDERS;
     const cityArch = createCityArchitecture(THREE, scene, uniforms, {extraSpecs: WEST ? WEST_BLOCK_SPECS : []});
     const noirFacades = applyNoirPbrFacades(THREE, scene, { version: 20 });
+    const streetReflection = createStreetReflection(THREE,noirFacades.group,sky);
+    const streetRoad = noirFacades.group.getObjectByName('NoirRoadAsphalt').material;
+    const roadDryColor = streetRoad.color.clone(), roadWetColor=new THREE.Color(0xaeb9c6);
     if(WEST)createWestStreets(THREE, scene, noirFacades);
     const westDensity = createWestDensity(THREE,scene);
     westDensity.setTier(1);
@@ -231,7 +254,12 @@
     const civilians = createStreetPedestrians(THREE,scene,{sampleHeight:(x,z)=>sampleWalkableHeight(x,z,.16)});
     new GLTFLoader().loadAsync('./assets/models/west_pump_static.glb?v=25')
       .then(a=>westDensity.attachPump(a.scene)).catch(err=>console.warn('West pump fallback',err));
-    const riverBridge = createRiverAndBridge(THREE, scene, uniforms);
+    const waterfrontPaint = createWaterfrontPaint(THREE,sky);
+    const riverBridge = createRiverAndBridge(THREE,scene,uniforms,{
+      makeWater:bounds=>createCanalWater(THREE,bounds,waterfrontPaint.mat),
+    });
+    const lakePark = createCityLake(THREE,scene,uniforms,waterfrontPaint.mat);
+
     const streetProps = createStreetProps(THREE, scene, uniforms);
     const cityLife = createCityLifeVisuals(THREE, scene, uniforms);
     loadNoirVehiclePack(THREE, GLTFLoader, { version: 21 })
@@ -239,7 +267,7 @@
         if (!pack) return;
         streetProps?.upgradeVehicles?.(pack);
         cityLife?.upgradeVehicles?.(pack);
-        applyVehicleFinish(scene, pack, uniforms);
+        applyVehicleFinish(scene, pack, uniforms,undefined,streetReflection);
         window.__MD_VEHICLES_UPGRADED = true;
       })
       .catch((err) => console.warn('[noir_vehicles] fallback to procedural cars:', err));
@@ -254,6 +282,22 @@
       night: { preset: 'evening', hour: 22.5, sunset: 0.0, night: 0.95 },
     };
     let currentClock = CLOCK_PRESETS.evening;
+    const wetClock = {};
+    const weather = createCityRain(THREE,scene,{sky,streetReflection,heightAt:sampleWalkableHeight,inside:isInsideOffice});
+    const weatherStormColor=new THREE.Color(0x879aa9);
+    const weatherButtons = document.getElementById('weather-buttons');
+    weatherButtons.addEventListener('click',e=>{
+      const btn=e.target.closest('button[data-weather]');
+      if(!btn||!weather.select(btn.dataset.weather))return;
+      for(const b of weatherButtons.querySelectorAll('button')){
+        b.classList.toggle('active',b===btn);
+        b.setAttribute('aria-pressed',String(b===btn));
+      }
+      // The clearing shot returns to blue daylight. The player can choose another time next.
+      if(btn.dataset.weather==='after' || (btn.dataset.weather==='rain'&&currentClock.night>.5)){
+        document.querySelector('#time-buttons [data-time="afternoon"]').click();
+      }
+    });
 
     document.getElementById('time-buttons').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-time]');
@@ -296,6 +340,10 @@
     let tankFootIK = null;
     let tankSilhouette = null;
     let actorsReady = false;
+    const actorLoadBox = document.getElementById('actor-load');
+    const actorLoadText = document.getElementById('actor-load-text');
+    const actorRetry = document.getElementById('actor-retry');
+    let actorLoadRunning = false, actorMountBegun = false;
 
     // ?audit=1 のときだけ稼働する動的体勢監査フック（通常プレイは完全スキップ＝オーバーヘッド0）
     // 姿勢を矯正せず、最終描画姿勢を毎フレーム観測して違反を構造化記録するだけのセンサー。
@@ -369,12 +417,51 @@
     let prevYawForShift = player.yaw;
     let prevOnGround = player.onGround;
 
-    async function loadActors() {
-      const resp = await fetch('./assets/models/wrestler_m25_polished.glb?v=17');
-      const buf = await resp.arrayBuffer();
+    const ACTOR_GLB='./assets/models/wrestler_m25_polished.glb?v=17';
+    async function readActorModels(reload){
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), reload ? 32000 : 22000);
+      let buf;
+      try {
+        const resp = await fetch(ACTOR_GLB + (reload ? '&retry=1' : ''), {
+          signal:abort.signal, cache:reload ? 'reload' : 'default',
+        });
+        if (!resp.ok) throw new Error('Actor GLB HTTP ' + resp.status);
+        buf = await resp.arrayBuffer();
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (buf.byteLength < 20) throw new Error('Actor GLB truncated');
+      const bytes = new DataView(buf);
+      if (bytes.getUint32(0,true) !== 0x46546c67 || bytes.getUint32(4,true) !== 2 ||
+          bytes.getUint32(8,true) !== buf.byteLength) throw new Error('Actor GLB header invalid');
       const loader = new GLTFLoader();
       const parse = () => new Promise((res, rej) => loader.parse(buf.slice(0), '', res, rej));
-      const [gTank, gNpc0, gNpc1, gNpc2] = await Promise.all([parse(), parse(), parse(), parse()]);
+      return Promise.all([parse(),parse(),parse(),parse()]);
+    }
+    async function loadActors(reloadFirst = false) {
+      if (actorLoadRunning || actorsReady || actorMountBegun) return;
+      actorLoadRunning=true;
+      actorLoadBox.hidden=false;
+      actorLoadText.textContent='人物を読み込み中…';
+      actorRetry.hidden=true;
+      let models;
+      try {
+        models=await readActorModels(reloadFirst);
+      } catch (first) {
+        console.warn('Actor model first attempt failed:',first);
+        try {
+          models=await readActorModels(true);
+        } catch (last) {
+          console.warn('Actor model retry failed:',last);
+          actorLoadText.textContent='人物の読み込みに失敗';
+          actorRetry.hidden=false;
+          actorLoadRunning=false;
+          return;
+        }
+      }
+      actorMountBegun=true;
+      const [gTank,gNpc0,gNpc1,gNpc2]=models;
 
       // 衣装（本体頂点カラー＆マテリアル）＋立体シルエット仕上げ（顔プレート撤去・半袖・折り返し襟・密着タイ・革靴・左右接地影）
       tankRoot = gTank.scene;
@@ -409,9 +496,23 @@
         }
       }
       actorsReady = true;
+      actorLoadRunning=false;
+      actorLoadBox.hidden=true;
       westStart.disabled=false;
     }
-    loadActors().catch((err) => console.error('Actor load error:', err));
+    const startActorLoad = (reload=false) => loadActors(reload).catch((err) => {
+      console.error('Actor setup error:',err);
+      actorLoadRunning=false;
+      actorLoadText.textContent='人物を表示できませんでした。ページを再読み込みしてください。';
+    });
+    actorRetry.addEventListener('click',(event)=>{event.stopPropagation();void startActorLoad(true);});
+    startActorLoad()
+      .then(()=>requestAnimationFrame(()=>{
+        loadCityBotanicalTrees(THREE,GLTFLoader).then(pack=>{
+          townView.trees.upgradeFromForest(pack); lakePark.trees.upgradeFromForest(pack);
+          if(skyAudit)window.__MD_TREES={street:townView.trees.botanical,lake:lakePark.trees.botanical};
+        }).catch(err=>{if(skyAudit)window.__MD_TREES={fallback:true};console.warn('Retaining fallback trees',err);});
+      }));
 
     function playOneShot(mixer, map, name, prev, once = true) {
       const clip = map.get(name);
@@ -523,7 +624,8 @@
       westClipPrevious=null;
       const dx = best.x - player.x;
       const dz = best.z - player.z;
-      const surf = (WEST ? sampleWestSurface(best.x,best.z) : null) ?? queryGroundSurface(best.x, best.z);
+      const baseSurf = (WEST ? sampleWestSurface(best.x,best.z) : null) ?? queryGroundSurface(best.x, best.z);
+      const surf = weather.resolveSurface(baseSurf,best.x,best.z);
       const moveIn = readMoveInput();
       const moveId = selectIntentionalMove(intent, {
         enemyDown: best.down,
@@ -542,7 +644,7 @@
       tankMoveAct = playOneShot(tankMixer, tankClips, `${moveId}_A`, tankMoveAct, true);
       best.act = playOneShot(best.mixer, best.clips, `${moveId}_B`, best.act, true);
       if (intent === 'submission') sfx.playSubmissionCinch();
-      else sfx.playSlamBump(surf.hardness);
+      else sfx.playSlamBump(surf.hardness,surf.impactFactor);
     }
 
     westStart.addEventListener('click',()=>{
@@ -662,7 +764,11 @@
       }
 
       // 着地の瞬間に小さなカメラシェイク
-      if (!prevOnGround && player.onGround) triggerCameraImpulse(feel, 0.06);
+      if (!prevOnGround && player.onGround) {
+        const surface=weather.resolveSurface(queryGroundSurface(player.x,player.z),player.x,player.z);
+        triggerCameraImpulse(feel,0.06*(surface?.impactFactor??1));
+        if(surface?.puddle)weather.splashAt(player.x,player.z,.78);
+      }
       prevOnGround = player.onGround;
 
       // 急旋回（特に180°）時の体重移動。ロコモーションの旋回内傾へ加算する
@@ -820,15 +926,51 @@
         camera.position.y += shake.y;
       }
 
+      const waterState=weather.distill(dt);
+      streetReflection.update(dt,currentClock,waterState);
+      streetRoad.roughness=.66-.24*waterState.wet;
+      streetRoad.color.copy(roadDryColor).lerp(roadWetColor,waterState.wet*.68);
+      Object.assign(wetClock,currentClock,{weatherRain:waterState.rain});
       updateWorldV2Uniforms(uniforms, dt, currentClock, player);
       lights.followTarget(player.x, player.z);
-      sky.update(dt, currentClock, camera);
-      horizon.update(dt, currentClock, player, camera);
+      const lp=WORLD_V2_TIME_PRESETS[currentClock.preset];
+      const nightLight=currentClock.night>.5;
+      lights.sun.intensity=(nightLight?.45:lp.sunIntensity)*(1-.74*waterState.rain);
+      lights.hemi.intensity=(nightLight?.35:lp.hemiIntensity)*(1-.22*waterState.rain);
+      sky.update(dt, wetClock, camera);
+      // The reference keeps cool shade and warms distant air; no warm full-screen filter.
+      if(sky.artMode===2){
+        uniforms.uFogWarmColor.value.setHex(0xffd1a9);
+        uniforms.uFogCoolColor.value.setHex(0x8088ad);
+        uniforms.uFogDensity.value=1.18;
+        uniforms.uArtHaze.value=.66*(1-waterState.rain)*(isInsideOffice(camera.position.x,camera.position.z,.05) ? .42 : 1);
+      }else{
+        uniforms.uFogDensity.value=1.0;
+        uniforms.uArtHaze.value=0;
+      }
+      if(skyAudit&&window.__MD_SKY_VIEW){
+        const v=window.__MD_SKY_VIEW;
+        camera.position.set(...v.pos);camera.lookAt(...v.look);
+      }
+      if(skyAudit){
+        window.__MD_SKY_STATS={mode:sky.artMode,ready:sky.artReady,preset:currentClock.preset};
+        window.__MD_WEATHER__={...weather.stats(),streetReflection:streetReflection.ready.value,surfaceAt:(x,z)=>weather.resolveSurface(queryGroundSurface(x,z),x,z)};
+      }
+      if(waterState.rain>.005){
+        uniforms.uFogWarmColor.value.lerp(weatherStormColor,waterState.rain*.73);
+        uniforms.uFogCoolColor.value.lerp(weatherStormColor,waterState.rain*.44);
+        uniforms.uFogDensity.value+=waterState.rain*.33;
+      }
+      wetClock.duskArt=sky.artMode===2?(1-waterState.rain*.95):0;
+      horizon.update(dt, wetClock, player, camera);
       office.update(dt, player, currentClock);
       cityArch?.update?.(dt, currentClock);
       riverBridge?.update?.(dt, currentClock);
+      waterfrontPaint.update(dt,wetClock);
+      lakePark.update(camera,player,wetClock,lights.sun,!skyAudit||!window.__MD_SKY_VIEW?.disableDapple);
+      if(skyAudit){window.__MD_DAPPLE=lakePark.dappleAmount;window.__MD_SHAFT=lakePark.shaftStrength;}
       streetProps?.update?.(dt, currentClock);
-      cityLife?.update?.(dt, currentClock);
+      cityLife?.update?.(skyAudit&&window.__MD_SKY_VIEW?.freezeCars?0:dt, currentClock);
       officeDetails?.update?.(dt, currentClock);
       civilians.update(dt,player);
       westProps.step(dt,player);
@@ -841,6 +983,7 @@
         westFeedback.textContent='木箱が壊れた｜最大 '+westMeter.worst.toFixed(0)+'ms';
       }
 
+      weather.update(dt,camera,player,currentClock);
       renderer.render(scene, camera);
 
       fCnt++;

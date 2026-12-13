@@ -1,3 +1,4 @@
+import { DUSK_SUN_GLSL } from './sky_art.mjs?v=32';
 /**
  * muscle-detective/js/world_v2/horizon_parallax.mjs
  *
@@ -198,11 +199,13 @@ function bakeLayerTexture(T, layerIndex) {
 const VERT = /* glsl */ `
   varying vec2 vUv;
   varying float vParallaxShift;
+  varying vec2 vHorizonDir;
   uniform float uParallax;
   uniform vec2 uPlayerXZ;
   void main() {
     vUv = uv;
     vec2 dirXZ = normalize(position.xz);
+    vHorizonDir=dirXZ;
     vec2 tangent = vec2(-dirXZ.y, dirXZ.x);
     vParallaxShift = dot(uPlayerXZ, tangent) * uParallax * 0.15915494;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -213,16 +216,31 @@ const FRAG = /* glsl */ `
   precision mediump float;
   varying vec2 vUv;
   varying float vParallaxShift;
+  varying vec2 vHorizonDir;
   uniform sampler2D uMap;
   uniform float uNight;
   uniform float uSunset;
-  uniform float uLayer;
+  uniform float uLayer,uDuskArt;
+  ${DUSK_SUN_GLSL}
   void main() {
     vec4 tex = texture2D(uMap, vec2(vUv.x - vParallaxShift, vUv.y));
     vec3 col = tex.rgb;
     vec3 sunsetTint = vec3(0.84, 0.50, 0.38);
     vec3 nightCol = mix(vec3(0.03, 0.05, 0.11), vec3(0.07, 0.10, 0.18), (2.0 - uLayer) * 0.4);
     col = mix(col, col * vec3(1.08, 0.78, 0.66) + sunsetTint * 0.18, uSunset * (0.48 - uLayer * 0.08));
+    // The far layers look through more warm air than the near silhouette.
+    if(uDuskArt>.01){
+      float hz=mdDuskForward(normalize(vec3(vHorizonDir.x,.12+vUv.y*.23,vHorizonDir.y)));
+      float lobe=smoothstep(.52,.995,hz);
+      float depth=(2.0-uLayer)*.12;
+      float rise=smoothstep(.08,.56,vUv.y);
+      vec3 coolDry=col*vec3(.72,.74,.83);
+      float variation=sin(vUv.x*351.86+.36)*.032+sin(vUv.x*697.43-.45)*.017;
+      vec3 warmDry=col*vec3(.77,.60,.49)+vec3(.105,.043,.014)+variation;
+      vec3 warmMist=mix(vec3(.75,.58,.50),vec3(.96,.75,.55),lobe);
+      vec3 through=mix(mix(coolDry,warmDry,lobe),warmMist,lobe*(.11+depth+rise*.093));
+      col=mix(col,through,uDuskArt);
+    }
     col = mix(col, nightCol, uNight * 0.90);
     gl_FragColor = vec4(col, tex.a);
   }
@@ -238,6 +256,7 @@ export function createWorldV2HorizonParallax(T, parent) {
     uPlayerXZ: { value: new T.Vector2(0, 0) },
     uNight: { value: 0 },
     uSunset: { value: 0.75 },
+    uDuskArt: {value:0},
   };
 
   for (const spec of HORIZON_PARALLAX_LAYERS) {
@@ -251,6 +270,7 @@ export function createWorldV2HorizonParallax(T, parent) {
         uPlayerXZ: shared.uPlayerXZ,
         uNight: shared.uNight,
         uSunset: shared.uSunset,
+        uDuskArt:shared.uDuskArt,
       },
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -293,6 +313,7 @@ export function createWorldV2HorizonParallax(T, parent) {
       const dusk = Math.max(0, 1 - Math.abs(hour - 17.5) / 1.6);
       const dawn = Math.max(0, 1 - Math.abs(hour - 6.3) / 1.2) * 0.7;
       shared.uSunset.value = Math.max(dusk, dawn) * (1 - night * 0.7);
+      shared.uDuskArt.value=Math.max(0,Math.min(1,clock?.duskArt??0));
     },
     dispose() {
       if (disposed) return;

@@ -14,7 +14,7 @@
 // - 本モジュールは Three.js を import しない（foot_ik.mjs と同じ方式）。
 //   ランタイムは applyOutfitToWrestler(THREE, root, ...) の形で名前空間を受け取る。
 
-import { applyWorldV2Painterly } from '../world_v2/palette.mjs';
+import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=32';
 
 /** Manny-25 の 25 骨一覧（assets/models/wrestler_m25_manifest.json の joints と一致）。 */
 export const MANNY25_BONES = Object.freeze([

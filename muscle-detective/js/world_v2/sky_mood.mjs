@@ -14,6 +14,8 @@
 //
 // 依存: なし（three は呼び出し側から T として注入）。純データ/純関数は Node で検証可能。
 
+import {createSkyArt} from './sky_art.mjs?v=32';
+
 const TAU = Math.PI * 2;
 const DEG2RAD = Math.PI / 180;
 
@@ -527,6 +529,7 @@ export function createPumpUpSkyMood(T, scene, opts = {}) {
     depthWrite: false,
     fog: false,
   });
+  const skyArt = opts.expressive && typeof document !== 'undefined' ? createSkyArt(T) : null;
   const skyMesh = new T.Mesh(skyGeo, skyMat);
   skyMesh.name = 'PumpUpCity Sky Dome';
   skyMesh.renderOrder = -960;
@@ -700,6 +703,9 @@ export function createPumpUpSkyMood(T, scene, opts = {}) {
     celestialPoints: celestial,
     drawCallCount: 3,
     mood: null,
+    artMode: 0,
+    get artReady(){return Boolean(skyArt?.ready);},
+    get reflectionUniforms(){return skyArt?.reflectionUniforms??null;},
 
     update(dt = 0, clock = null, camera = null) {
       if (disposed) return;
@@ -708,6 +714,13 @@ export function createPumpUpSkyMood(T, scene, opts = {}) {
       const override = clock?.moodOverride ?? opts.moodOverride;
       const m = evaluateSkyMood(hour, override);
       this.mood = m;
+      const mode = skyArt?.update(step,clock,opts.frozenTime) ?? 0;
+      if(mode!==this.artMode){
+        this.artMode=mode;
+        skyMesh.material=mode?skyArt.mat:skyMat;
+        cloudMesh.visible=!mode;
+        celestial.visible=!mode;
+      }
 
       // カメラに追従（遠景ドーム。地平線を安定させるため y は据え置き）
       const cx = Number.isFinite(camera?.position?.x) ? camera.position.x : (opts.origin?.x ?? 0);
@@ -752,6 +765,7 @@ export function createPumpUpSkyMood(T, scene, opts = {}) {
       if (disposed) return;
       disposed = true;
       group.removeFromParent();
+      skyArt?.dispose();
       for (const d of disposables) d?.dispose?.();
     },
   };

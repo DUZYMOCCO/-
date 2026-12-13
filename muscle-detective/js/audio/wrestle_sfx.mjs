@@ -47,17 +47,18 @@ export function createWrestleSfx() {
     osc.stop(now + 0.16);
   }
 
-  function playSlamBump(hardness = 'hard') {
+  function playSlamBump(hardness = 'hard', impactFactor = 1) {
     const c = ensureContext();
     if (!c) return;
     const now = c.currentTime;
     const osc = c.createOscillator();
     const g = c.createGain();
     osc.type = 'sine';
-    const startHz = hardness === 'hard' ? 140 : 95;
+    const softening = Number.isFinite(impactFactor) ? Math.max(.85, Math.min(1, impactFactor)) : 1;
+    const startHz = (hardness === 'hard' ? 140 : 95) * softening;
     osc.frequency.setValueAtTime(startHz, now);
     osc.frequency.exponentialRampToValueAtTime(32, now + 0.28);
-    g.gain.setValueAtTime(hardness === 'hard' ? 0.36 : 0.22, now);
+    g.gain.setValueAtTime((hardness === 'hard' ? 0.36 : 0.22) * (1 - .6 * (1 - softening)), now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
     osc.connect(g).connect(c.destination);
     osc.start(now);

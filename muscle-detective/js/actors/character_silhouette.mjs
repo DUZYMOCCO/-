@@ -13,7 +13,7 @@
 //    1 つの InstancedMesh（1 draw call）で描画し、空中では高さに応じて縮小・消滅。
 // 5) 顔プレート撤去＋立体顔短髪着色＋キャラ体格差（ペア技中は等身大 1.0 へ安全復帰）。
 
-import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=1';
+import { applyWorldV2Painterly } from '../world_v2/palette.mjs?v=32';
 
 export const ACTOR_BODY_PROFILES = Object.freeze({
   tank: Object.freeze({

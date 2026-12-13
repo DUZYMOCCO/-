@@ -8,9 +8,10 @@
 // - 2階テラスデッキ（y = 3.36m）からの飛び降り・ジャンプ・重力落下
 // - ロープ境界のソフトバウンス（ファイトサークル前 x: -1.8..6.2, z=-1.45 は迂回またはジャンプ越え可）
 
-import { queryGroundSurface } from './town_district.mjs?v=1';
+import { queryGroundSurface } from './town_district.mjs?v=32';
 import { OFFICE_CFG, isInsideOffice } from './office_sunset.mjs?v=1';
-import { RIVER_CFG, sampleRiverBridgeHeight, isInRiverWater } from './river_bridge.mjs?v=1';
+import { RIVER_CFG, BRIDGE_CFG, sampleRiverBridgeHeight } from './river_bridge.mjs?v=32';
+import { LAKE_CFG, resolveParkLakeCollision } from './lake_layout.mjs?v=32';
 
 import { WEST_MIN_X, WEST_COLLIDERS, sampleWestSurface } from './west_block.mjs?v=24';
 let westEnabled=false;
@@ -19,7 +20,7 @@ export function setWestBlockEnabled(v) { westEnabled=v===true; collisionSet=west
 
 export const WORLD_BOUNDS = Object.freeze({
   minX: -24.5,
-  maxX: 38.0,
+  maxX: LAKE_CFG.landLimit,
   minZ: -17.0,
   maxZ: 11.1,
 });
@@ -107,7 +108,7 @@ export function sampleWalkableHeight(x, z, currentY = 0.16) {
 /**
  * 円柱プレイヤー (x, z, radius) を建物の AABB コライダーから押し戻す純関数。
  */
-export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS, extraColliders = []) {
+export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS, extraColliders = [], previous = null) {
   let px = Math.max(westEnabled?WEST_MIN_X:WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, x));
   let pz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, z));
 
@@ -144,14 +145,19 @@ export function resolveTownCollisions(x, z, y = 0.16, radius = PLAYER_RADIUS, ex
     }
   }
 
-  // 川に落ちないよう、川幅内なら近い岸（護岸天端の外側）へ押し戻す
-  if (isInRiverWater(px, pz)) {
-    const toWest = Math.abs(px - RIVER_CFG.x0);
-    const toEast = Math.abs(RIVER_CFG.x1 - px);
-    px = toWest <= toEast ? RIVER_CFG.x0 - radius : RIVER_CFG.x1 + radius;
+  // Align movement with the existing visible rails without teleporting players
+  // onto the bank if they walk sideways into the footbridge's parapet.
+  const west=RIVER_CFG.x0-RIVER_CFG.fenceSetback-radius;
+  const east=RIVER_CFG.x1+RIVER_CFG.fenceSetback+radius;
+  const low=BRIDGE_CFG.z0+.09+radius, high=BRIDGE_CFG.z1-.09-radius;
+  if(px>west && px<east && pz>=RIVER_CFG.z0 && pz<=RIVER_CFG.z1) {
+    const wasOnBridge=previous && previous.x>RIVER_CFG.x0 && previous.x<RIVER_CFG.x1 &&
+      previous.z>=BRIDGE_CFG.z0 && previous.z<=BRIDGE_CFG.z1;
+    if(wasOnBridge) pz=Math.max(low,Math.min(high,pz));
+    else if(pz<low || pz>high) px=px < (RIVER_CFG.x0+RIVER_CFG.x1)/2 ? west : east;
   }
 
-  return { x: px, z: pz };
+  return resolveParkLakeCollision(px,pz,radius);
 }
 
 /**
@@ -195,7 +201,7 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
   const nextPos = resolveTownCollisions(
     actor.x + wx * speed * step,
     actor.z + wz * speed * step,
-    actor.y, PLAYER_RADIUS, input.extraColliders,
+    actor.y, PLAYER_RADIUS, input.extraColliders, actor,
   );
   actor.x = nextPos.x;
   actor.z = nextPos.z;
@@ -232,6 +238,7 @@ export function stepFreeRoamCharacter(actor, dt, input = {}) {
   let areaName = 'パンプアップ・シティ';
   if (isInsideOffice(actor.x, actor.z, 0.05)) areaName = 'タンク私立探偵事務所（室内）';
   else if (sampleRiverBridgeHeight(actor.x, actor.z) !== null) areaName = '東の川・人道橋';
+  else if (actor.x >= LAKE_CFG.west) areaName = '東の湖公園・湖畔遊歩道';
   else if (actor.x >= RIVER_CFG.x1) areaName = '東岸の遊歩道';
   else if (actor.y >= 2.5) areaName = '2階テラス（落ち口 3.2m）';
   else if (actor.z < -12.5) areaName = '裏路地ループ';

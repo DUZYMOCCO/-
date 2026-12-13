@@ -1,3 +1,4 @@
+import { DUSK_SUN,DUSK_SUN_GLSL } from './sky_art.mjs?v=32';
 // muscle-detective/js/world_v2/palette.mjs
 // パンプアップ・シティ向け 水彩・ガッシュ陰影＆時間帯プリセット（zombie-rogue v3.6.2 実証基盤ベース）。
 // iPhone Safari WebGL 厳守: リニア空間フックへ sRGB 値を直接書かない（夜霧はリニア (0.004, 0.008, 0.020)）。
@@ -34,10 +35,10 @@ export const WORLD_V2_TIME_PRESETS = Object.freeze({
     skyHorizon: 0xe6f2fa,
   }),
   evening: Object.freeze({
-    sunDir: Object.freeze([-0.74, 0.24, -0.62]),
-    sunColor: 0xffbe73,
-    sunIntensity: 2.40,
-    hemiSky: 0x9a8bc4,
+    sunDir: DUSK_SUN,
+    sunColor: 0xffcb93,
+    sunIntensity: 2.62,
+    hemiSky: 0x909bd0,
     hemiGround: 0x3d417a,
     hemiIntensity: 1.18,
     shadowTint: 0x363a7d,
@@ -110,6 +111,7 @@ export function createWorldV2Uniforms(T, initialPreset = 'evening') {
     uFogWarmColor: { value: new T.Color(p.fogWarm) },
     uFogCoolColor: { value: new T.Color(p.fogCool) },
     uFogDensity: { value: 1.0 },
+    uArtHaze: { value: 0.0 },
     uRimStrength: { value: p.rimStrength },
     uPlayerPos: { value: new T.Vector3(0, 0, 0) },
     uNight: { value: 0 },
@@ -186,6 +188,8 @@ export function applyWorldV2Painterly(mat, uniforms, opts = {}) {
     shader.uniforms.uV2ShadowTint = uniforms.uShadowTint;
     shader.uniforms.uV2RimStr = uniforms.uRimStrength;
     shader.uniforms.uV2Night = uniforms.uNight;
+    shader.uniforms.uV2ArtHaze = uniforms.uArtHaze ?? {value:0};
+    shader.uniforms.uV2ArtTime = uniforms.uTime ?? {value:0};
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -215,6 +219,9 @@ uniform vec3 uV2SunCol;
 uniform vec3 uV2ShadowTint;
 uniform float uV2RimStr;
 uniform float uV2Night;
+uniform float uV2ArtHaze;
+uniform float uV2ArtTime;
+${DUSK_SUN_GLSL}
 varying vec3 vV2WPos;
 varying vec3 vV2WNrm;`,
       )
@@ -236,10 +243,27 @@ varying vec3 vV2WNrm;`,
   float _v2Fres = pow(1.0 - max(dot(_v2N, _v2V), 0.0), 3.0);
   float _v2RimSun = smoothstep(-0.20, 0.80, _v2Ndl * 0.55 + 0.45);
   gl_FragColor.rgb += uV2SunCol * _v2Fres * _v2RimSun * uV2RimStr * ${(rimScale * 0.34).toFixed(3)} * _v2Day;
+  if(uV2ArtHaze>0.001){
+    // Warm in-scatter is depth bounded: distant air catches more light;
+    // nearby materials still read as brick, painted metal and cool shade.
+    float airDist=distance(cameraPosition,vV2WPos);
+    vec3 airRay=-_v2V;
+    float forward=mdDuskForward(airRay);
+    float satLight=smoothstep(.46,.981,forward);
+    float airHeight=1.0-smoothstep(9.0,25.0,abs(vV2WPos.y-5.0));
+    float t=dot(vV2WPos.xz,vec2(.098,-.142));
+    float bands=.75+.12*sin(t+vV2WPos.y*.67-uV2ArtTime*.15)
+       +.13*sin(t*.53-vV2WPos.y*.60+uV2ArtTime*.08);
+    float air=uV2ArtHaze*smoothstep(5.0,51.0,airDist)*satLight*airHeight*bands;
+    float core=smoothstep(.949,.998,forward)*smoothstep(11.0,63.0,airDist);
+    vec3 warmAir=mix(vec3(.46,.212,.13),vec3(.96,.59,.303),core);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,warmAir,min(.46,air*(.75+core*.78)));
+    gl_FragColor.rgb+=uV2SunCol*core*air*.118;
+  }
 }`,
       );
   };
-  mat.customProgramCacheKey = () => `${prevKey}:wv2-${tag}`;
+  mat.customProgramCacheKey = () => `${prevKey}:wv2-dusk-${tag}`;
   mat.needsUpdate = true;
   return mat;
 }

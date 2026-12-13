@@ -13,7 +13,7 @@
 // ロープは柱 InstancedMesh 1 ＋ 3本マージ 1、信号は構造 1 ＋ ランプ色別 3、
 // ネオンは裏板 1 ＋ チューブ 1。影は生成せず、光源はポイントライト 1 灯のみ。
 
-import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=1';
+import { applyWorldV2Painterly, evaluateClockWeights } from '../world_v2/palette.mjs?v=32';
 
 const clamp01 = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -23,11 +23,11 @@ const wrapMod = (v, m) => ((v % m) + m) % m;
 // 走行車両（東西大通り・2車線）
 // ---------------------------------------------------------------------------
 
-/** 車道 x: -32..32（town_district roadway 準拠）を少し広げた巡回ループ範囲。 */
+/** Existing wrap service; east bound includes clearance for the nose before the canal rail. */
 export const TRAFFIC_CFG = Object.freeze({
   x0: -34,
-  x1: 34,
-  span: 68,
+  x1: 22.10,
+  span: 56.10,
   // z = 1.0 は西行き（-x 方向）、z = 5.4 は東行き（+x 方向）。
   lanes: Object.freeze([
     Object.freeze({ id: 'westbound', z: 1.0, dir: -1, speed: 8.5 }),
