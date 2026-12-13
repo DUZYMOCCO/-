@@ -12,6 +12,12 @@ export const sections = [
 
 export const games = [
   {
+    id: 'iron-journey', section: 'main', title: 'IRON SQUAD 3D', subtitle: '遠い旅路',
+    icon: '🏔️', color: '#edbf72',
+    description: '朝霧の湖から雪の峠へ。30人の旅団を見守り、倒れた仲間を救おう。魔王を倒したあとも旅は続く。',
+    load: () => import('../../iron-journey/js/index.js?v=1'),
+  },
+  {
     id: 'zombie-rogue', section: 'action', title: 'ポストアポカリプスウォーク', subtitle: 'オープンワールド・サバイバルTPS',
     icon: '🚁', color: '#ed9f45',
     description: '同じ街を歩いて物資を探し、拠点を築いて群れを迎え撃つ。次にどこへ向かうかは自分で決めよう。',

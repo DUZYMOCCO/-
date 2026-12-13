@@ -1,0 +1,126 @@
+import {loadCss} from '../../common/js/load-css.js'
+import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=1'
+import {view} from './view.js?v=1'
+import {createNatureAudio} from './nature_audio.mjs?v=1'
+const key='iron-journey-1'
+const icons={
+ home:'M15 5l-7 7 7 7',
+ sound:'M4 9h4l5-5v16l-5-5H4z M16 9q3 3 0 6 M19 6q6 6 0 12',
+ mute:'M4 9h4l5-5v16l-5-5H4z M16 10l5 5m0-5-5 5',
+ eye:'M2 12Q12 -3 22 12Q12 27 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ party:'M15 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M6 20a6 6 0 0 1 12 0 M5 6q-4 3 0 5M19 6q4 3 0 5M2 18q0-4 4-4M22 18q0-4-4-4',
+ journal:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+ route:'M12 2a10 10 0 1 1-.01 0 M16 7l-2 7-6 3 2-7z',
+ pause:'M9 6v12 M15 6v12',play:'M7 4v16l12-8z',close:'M6 6l12 12M18 6 6 18'
+}
+const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
+const btn=(id,name,k,txt='')=>'<button data-act="'+id+'" aria-label="'+name+'">'+(k?icon(k):'')+txt+'</button>'
+export default {
+ prepare:()=>loadCss(new URL('../style.css?v=1',import.meta.url).href),
+ init(container,back){
+ let s=fresh()
+ try{const data=JSON.parse(localStorage.getItem(key));if(data?.party&&data.dead)s=data}catch{}
+ const el=document.createElement('div');el.className='ij'
+ container.replaceChildren(el)
+ el.innerHTML=`<div class="ij-ui">
+ <header>${btn('home','工房へ','home')}<div><small></small><h1></h1><div class="ij-sub"></div></div><aside>${btn('sound','自然音','mute')}${btn('hide','鑑賞','eye')}</aside></header>
+ <footer><div class="ij-alert"></div><div class="ij-toast"></div>
+ <nav>${btn('party','旅団','party','旅団')}${btn('route','旅先','route','旅先')}${btn('journal','旅日誌','journal','日誌')}<i></i>${btn('pause','一時停止','pause')}${btn('speed','速度',null,'1×')}</nav></footer>
+ </div><section hidden></section>`
+ const $=q=>el.querySelector(q),bar=$('section')
+ let speed=1,paused=false,focus=-1,hidden=false,ctx,audio,sound=false,raf,prev=performance.now(),elapsed=0,acc=0,lastSave=0,toast='',until=0,saveError=false
+ function save(){try{localStorage.setItem(key,JSON.stringify(s));saveError=false}catch{saveError=true}}
+ function notify(msg){toast=msg;until=performance.now()+4800}
+ const world=view(el,id=>{
+  if(!bar.hidden){bar.hidden=true;return}
+  if(hidden){hide(false);return}
+  if(id<0){world.reset();focus=-1;notify('旅団全体を追跡');return}
+  profile(id)
+ })
+ function hide(b){hidden=b;$('.ij-ui').hidden=b}
+ function panel(title,body){
+  bar.hidden=false;bar.innerHTML='<div class="ij-head"><h2>'+title+'</h2>'+btn('close','閉じる','close')+'</div>'+body;bar.scrollTop=0
+ }
+ function profile(id){
+  const a=[...s.party,...s.dead].find(a=>a.i===id);if(!a)return
+  const friends=Object.keys(a.bonds).map(n=>[...s.party,...s.dead].find(p=>p.i===+n)?.name+' ×'+a.bonds[n]).join('　')
+  panel(a.name,'<em>'+jobs[a.job]+'　Lv.'+a.level+'　'+traits[a.trait]+'</em><p>討伐 '+a.kills+'　救助 '+a.rescues+'　'+(a.day?a.day+'日目に戦死':'HP '+Math.max(0,Math.ceil(a.hp)))+'</p>'+
+   (friends?'<p>助け合った仲間<br>'+friends+'</p>':'')+(a.day?'':btn('follow-'+id,'追跡','eye','この兵士を追う')+btn('ward-'+id,'護衛',null,s.ward===id?'護衛を解除':'護衛をつける')+'<p>護衛は１人まで。被害を４割抑え、危なくなったら後退し、優先して救助を受けます。</p>')+
+   a.log.map(line=>'<p>'+line+'</p>').join(''))
+ }
+ function roster(dead=false){
+  panel(dead?'追悼録':'旅団　'+s.party.length+'人',btn(dead?'party':'dead',dead?'旅団':'追悼録',null,dead?'旅団へ':'追悼録　'+s.dead.length+'人')+
+   btn('all','全体を追う',null,'全体を追う')+
+   (dead?s.dead:s.party).map(a=>'<button class="ij-row" data-act="member-'+a.i+'">'+(a.i===s.ward?'◆ ':'')+a.name+'<span>'+jobs[a.job]+'　'+(dead?a.day+'日目':a.hp<=0?'要救助':('Lv.'+a.level+'　HP '+Math.ceil(a.hp)))+'</span></button>').join(''))
+ }
+ function route(){
+  panel('明日の旅先','<p>今日の目的　'+lands[s.land][1]+'</p>'+btn('safe','自動撤退',null,'２人倒れたら自動撤退　'+(s.safe?'する':'しない'))+
+  '<p>旅先の「低〜極」は危険度。救助が遅れると仲間を失います。秘薬は毎朝１個補充されます。</p>'+
+  [-1,...options(s)].map(n=>'<button class="ij-row" data-act="go:'+n+'">'+(n===s.next?'◆ ':'')+(n<0?'おまかせ':lands[n][0])+'<span>'+(n<0?'':lands[n][1]+'　'+['低','中','高','低','極','中'][n])+'</span></button>').join(''))
+ }
+ function renderUI(){
+  const p=s.party.find(p=>p.i===focus),down=s.party.filter(a=>a.hp<=0).sort((a,b)=>a.bleed-b.bleed)
+  $('small').textContent='IRON SQUAD　 /　 DAY '+String(s.day).padStart(2,'0')
+  $('h1').textContent=lands[s.land][0]
+  $('.ij-sub').textContent=s.phase+'　'+s.party.length+'人　'+(p?p.name+'を追跡中':s.phase==='野営'?(s.fled?'撤退後の休息':'焚き火を囲む'):lands[s.land][1])
+  $('.ij-toast').textContent=saveError?'保存できません。空き容量をご確認ください':performance.now()<until?toast:''
+  const alert=$('.ij-alert')
+  const html=(down.length?'<strong>'+down[0].name+'　あと '+Math.max(0,down[0].bleed).toFixed(1)+'秒</strong>'+(s.herbs?btn('heal','秘薬',null,'秘薬 ×'+s.herbs):''):'')+(s.phase==='交戦'?btn('retreat','撤退',null,'撤退'):'')
+  if(alert.dataset.mode!==[!!down.length,s.herbs,s.phase].join()){
+   alert.innerHTML=html;alert.dataset.mode=[!!down.length,s.herbs,s.phase].join()
+  }else if(down.length)alert.querySelector('strong').textContent=down[0].name+'　あと '+Math.max(0,down[0].bleed).toFixed(1)+'秒'
+ }
+ el.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return
+  const k=b.dataset.act
+  if(k==='home'){dispose();back();return}
+  if(k==='pause'){paused=!paused;b.innerHTML=icon(paused?'play':'pause');b.setAttribute('aria-label',paused?'再開':'一時停止')}
+  if(k==='speed'){speed=speed===1?2:speed===2?4:1;b.textContent=speed+'×'}
+  if(k==='hide')hide(true)
+  if(k==='sound'){
+   ctx??=new AudioContext();ctx.resume()
+   audio??=createNatureAudio({getContext:()=>ctx});sound=!sound;audio.setMuted(!sound);b.innerHTML=icon(sound?'sound':'mute')
+  }
+  if(k.startsWith('ward-')){const id=+k.slice(5);s.ward=s.ward===id?-1:id;profile(id)}
+  if(k==='party'||k==='dead')roster(k==='dead')
+  if(k==='route')route()
+  if(k==='safe'){s.safe=!s.safe;route()}
+  if(k==='journal')panel('旅日誌',btn('relics','旅の記念品',null,'旅の記念品　'+(s.relics?.length||0)+' / 6')+(s.events.map(line=>'<p>'+line+'</p>').join('')||'<p>旅団は夜明けとともに歩き出した。</p>'))
+  if(k==='relics')panel('旅の記念品',lands.map(([name],i)=>{
+   const a=s.relics?.find(q=>q.land===i)
+   return '<p>'+name+'　'+(a?a.title+'<br>'+a.day+'日目　'+a.name:'未入手')+'</p>'
+  }).join('')+btn('journal','日誌へ',null,'日誌へ'))
+  if(k==='close')bar.hidden=true
+  if(k==='retreat')retreat(s)
+  if(k==='heal')medicine(s)
+  if(k.startsWith('go:')){s.next=Number(k.slice(3));bar.hidden=true;notify('明日の旅先　'+(lands[s.next]?.[0]||'おまかせ'))}
+  if(k.startsWith('member-'))profile(+k.split('-')[1])
+  if(k.startsWith('follow-')||k==='all'){focus=k==='all'?-1:+k.split('-')[1];world.follow(focus);bar.hidden=true}
+  save();renderUI()
+ }
+ function visibility(){save();prev=performance.now();audio?.setPaused(document.hidden)}
+ document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',save)
+ function dispose(){
+  cancelAnimationFrame(raf);save();world.dispose();audio?.dispose();ctx?.close()
+  document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',save);el.remove()
+ }
+ let prevEvent=s.events[0]
+ function frame(now){
+  if(!el.isConnected){dispose();return}
+  raf=requestAnimationFrame(frame)
+  if(document.hidden||now-prev<15)return
+  const real=Math.min(.2,(now-prev)/1000);prev=now
+  const dt=paused||!bar.hidden?0:real*(s.party.some(a=>a.hp<=0)&&!hidden?1:speed)
+  acc+=dt;elapsed+=dt
+  while(acc>=.05){tick(s,.05);acc-=.05}
+  if(focus>=0&&!s.party.some(a=>a.i===focus)){focus=-1;world.reset()}
+  if(prevEvent!==s.events[0]){prevEvent=s.events[0];notify(prevEvent);save()}
+  if(now-lastSave>4000){save();lastSave=now}
+  world.draw(s,dt,real)
+  audio?.update(real,{biome:'forest',time:elapsed,night:s.phase==='野営'?1:0,riverDist:[0,2,5].includes(s.land)?8:90,playerSpeed:s.phase==='行軍'?2:0,inTallGrass:true})
+  if(Math.floor(now/100)!==Math.floor((now-real*1000)/100))renderUI()
+ }
+ notify('ドラッグで視点移動　兵士をタップで追跡')
+ renderUI();raf=requestAnimationFrame(frame)
+ }
+}

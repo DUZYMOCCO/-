@@ -1,0 +1,26 @@
+.ij{position:relative;width:100%;height:100%;isolation:isolate;overflow:hidden;background:#253337;color:#fff9e4;font:15px/1.5 "Yu Mincho","Hiragino Mincho ProN",serif;user-select:none;touch-action:none;text-align:left}
+.ij *{box-sizing:border-box}.ij [hidden]{display:none!important}.ij canvas,.ij-ui{width:100%;height:100%;position:absolute;inset:0;touch-action:none}
+.ij-ui{pointer-events:none;background:linear-gradient(#0c20387a,transparent 24%,transparent 73%,#081821aa);text-shadow:0 2px 5px #0c151a}
+.ij header,.ij footer{position:absolute;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right))}
+.ij header{top:max(18px,env(safe-area-inset-top));display:flex;gap:12px;align-items:flex-start}
+.ij aside{margin-left:auto;display:flex;gap:6px}
+.ij small{letter-spacing:2px;font:600 10px/1.6 Georgia,serif;letter-spacing:2px;color:#fff1c3}
+.ij h1,.ij h2{font:600 26px/1.35 "Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.12em;margin:1px 0;color:inherit}
+.ij-sub{font:12px/1.7 sans-serif;text-shadow:0 1px 3px #111}
+.ij footer{bottom:max(16px,env(safe-area-inset-bottom));max-width:760px;margin:auto}
+.ij nav,.ij-alert,.ij-head{display:flex;align-items:center;gap:6px}
+.ij nav i{flex:1}
+.ij button{display:inline-flex;align-items:center;justify-content:center;gap:6px;pointer-events:auto;cursor:pointer;background:#102630c9;border:1px solid #fbe4ac66;border-radius:24px;color:#ffefcc;min-height:44px;min-width:44px;padding:0 11px;font:600 14px/1.4 inherit;font-family:inherit;font-size:14px;box-shadow:0 3px 9px #10192325;touch-action:manipulation}
+.ij button:active{background:#815a33}.ij svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.ij-alert,.ij-toast{text-align:center;justify-content:center;font:14px/1.65 sans-serif;margin-bottom:12px}
+.ij-alert strong,.ij-alert button{border-radius:20px;background:#792620ec;padding:8px 12px}.ij-toast{font-weight:600;text-shadow:0 1px 4px #000,0 0 10px #000}
+.ij section{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:min(396px,94%);max-height:80%;overflow:auto;touch-action:pan-y;background:#10242bf5;border:1px solid #c2a878;border-radius:14px;padding:0 18px 18px;box-shadow:0 8px 36px #0005}
+.ij-head{position:sticky;top:0;justify-content:space-between;background:#10242b;padding:12px 0;margin-bottom:10px}.ij h2{font-size:21px}
+.ij section p{font:14px/1.75 sans-serif;margin:10px 0;padding-bottom:9px;border-bottom:1px solid #fff2}
+.ij section em,.ij-row span{color:#efd595;font:13px sans-serif}
+.ij section .ij-row{display:flex;width:100%;justify-content:space-between;border:none;border-bottom:1px solid #fff2;border-radius:0;box-shadow:none;padding:0 3px;touch-action:pan-y}
+@media(max-width:430px){.ij nav button{padding:0 9px;gap:4px}.ij nav{gap:4px}.ij header{gap:8px}.ij h1{font-size:23px}.ij small{letter-spacing:1px}}
+@media(max-width:367px){.ij nav button:nth-child(-n+3) svg{display:none}}
+@media(max-height:480px){.ij header{top:9px}.ij h1{font-size:20px}.ij footer{bottom:max(8px,env(safe-area-inset-bottom))}.ij-toast,.ij-alert{margin-bottom:4px}.ij section{max-height:94%}}
+.ij-label{position:absolute;top:0;left:0;max-width:80%;padding:5px 11px;border-radius:12px;background:#142931e8;border:1px solid #edce8c9c;color:#fff4d6;font:12px/1.45 sans-serif;will-change:transform}
+.ij-label:after{content:"";position:absolute;top:100%;left:50%;border:5px solid transparent;border-top-color:#142931e8}

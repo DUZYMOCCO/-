@@ -1,0 +1,209 @@
+export const lands = [
+ ['朝霧の湖畔','湖畔の村へ薬を届ける','薬を届けた村人から、焼きたてのパンをもらった。'],
+ ['琥珀の丘','行商人の護衛','商隊を峠まで送り届けた。報酬は紅茶と香辛料。'],
+ ['白銀の峠','雪の古城を調べる','古城の地下から、海を渡る古い地図を持ち帰った。'],
+ ['花霞の街道','故郷を訪ねる','の故郷で、村じゅうの家に灯りがともった。'],
+ ['暮影の要塞','魔王の討伐','魔王が倒れ、街道に旅人が戻った。'],
+ ['紺碧の入江','海の向こうの港を探す','帆船の見える岬に旅団の旗を立てた。']
+]
+export const names='アルト リリア ガルド ミナ ロイ シオン ニナ レオン フィン テオ ユノ エマ オルガ ルカ アイラ クロエ バルト ノア ロゼ コハク カイ セナ ミカ ラルフ ソラ ルナ ハル イヴ ジル メル'.split(' ')
+export const jobs=['旗手','治療師','盾兵','弓兵','剣士','槍兵']
+export const traits=['世話好き','向こう見ず','のんびり屋','慎重派','負けず嫌い']
+export const road=d=>4*Math.sin(d*.062)+1.7*Math.sin(d*.14)
+export function fresh(){
+ return {relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:names.map((name,i)=>({
+ name,i,job:i===0?0:1+(i*7+3)%5,trait:(i*7+Math.floor(i/5))%5,hp:100,x:(i%3-1)*1.4,z:Math.floor(i/3)*1.55,cd:0,level:1,xp:0,kills:0,rescues:0,bonds:{},log:[],face:0
+ }))}
+}
+function note(s,msg,...people){
+ const line=s.day+'日目　'+msg
+ s.events.unshift(line);s.events.length=Math.min(90,s.events.length)
+ for(const p of people){p.log.unshift(line);p.log.length=Math.min(18,p.log.length)}
+}
+function grow(p,n){
+ p.xp+=n
+ if(p.xp>=10){p.level++;p.xp-=10}
+}
+function say(s,a,text){
+ s.speech={id:a.i,text,until:s.time+3.4}
+}
+function help(s,a,b){
+ say(s,a,b.name+'、肩を貸すよ！')
+ b.bleed=0;b.care=0;b.hp=55;b.flash=.4;a.rescues++;grow(a,4)
+ for(const [p,q] of [[a,b],[b,a]])p.bonds[q.i]=(p.bonds[q.i]||0)+1
+ note(s,a.name+'が'+b.name+'を助け起こした。'+(a.bonds[b.i]===2?' 二人は親友になった。':''),a,b)
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+function nearest(a,list){
+ let target,min=Infinity
+ for(const b of list){const d=dist(a,b);if(d<min){min=d;target=b}}
+ return target
+}
+function walk(a,b,speed,dt,stop=.09){
+ const r=dist(a,b),step=Math.min(speed*dt,Math.max(0,r-stop))
+ a.walk=step/dt
+ if(r>.1)a.face=Math.atan2(b.x-a.x,a.z-b.z)
+ if(step){a.x+=(b.x-a.x)*step/r;a.z+=(b.z-a.z)*step/r}
+ return r<=stop+.12
+}
+export function options(s){return lands.map((_,i)=>i).filter(i=>i!==s.land&&(i!==4||(!s.won&&s.day>=3)))}
+const finds=['銀の薬匙','琥珀の穂飾り','星読みの羅針盤','桜色の手紙','魔王の折れた角','青い貝笛']
+function keepsake(s,p){
+ s.relics??=[]
+ if(s.relics.some(r=>r.land===s.land))return
+ const title=finds[s.land]
+ s.relics.push({day:s.day,name:p.name,title,land:s.land})
+ note(s,p.name+'が旅の記念に「'+title+'」を持ち帰った。',p)
+}
+function incident(s){
+ const p=s.party[(s.day*7+s.land)%s.party.length]
+ const q=s.party[(s.day*7+s.land+1)%s.party.length]
+ if(s.land===0){
+  s.herbs=Math.min(5,s.herbs+1);note(s,p.name+'が水辺で月白草を見つけた。秘薬を１個調合。',p)
+ }else if(s.land===1){
+  q.hp=Math.max(1,q.hp-20);grow(q,3);note(s,q.name+'が横転した荷車を起こして手を痛めた。',q)
+ }else if(s.land===2){
+  p.hp=Math.max(1,p.hp-32);note(s,p.name+'が雪道で足をくじいた。'+q.name+'が荷物を引き受けた。',p,q)
+ }else if(s.land===3){
+  grow(p,6);note(s,p.name+'が村の子供たちに稽古をつけた。',p)
+ }else if(s.land===5){
+  grow(q,4);grow(p,4);note(s,p.name+'と'+q.name+'が漁師に星の読み方を教わった。',p,q)
+ }else note(s,'要塞の鐘が鳴る。魔王の気配に、一行は足を速めた。')
+}
+export function retreat(s){
+ if(s.phase!=='交戦')return
+ s.enemies=[];s.phase='撤収';s.fled=true
+ note(s,'撤退の合図。生きている仲間が救助に走った。')
+}
+export function medicine(s){
+ const p=s.party.filter(p=>p.hp<=0).sort((a,b)=>a.bleed-b.bleed)[0]
+ if(!p||!s.herbs)return
+ s.herbs--;p.hp=65;p.bleed=0;p.care=0;note(s,p.name+'に秘薬を使い、一命を取り留めた。',p)
+}
+export function tick(s,dt){
+ const P=s.party
+ for(const a of [...P]){
+  if(a.hp>0)continue
+  a.bleed-=dt
+  if(a.bleed>0)continue
+  note(s,a.name+'は'+lands[s.land][0]+'で帰らぬ人となった。',a)
+  for(const friend of P){
+   if(friend.hp>0&&friend.bonds[a.i])note(s,friend.name+'は'+a.name+'の形見を受け取った。',friend)
+  }
+  if(s.ward===a.i)s.ward=-1
+  if(a.job===0){
+   const successor=P.find(p=>p.hp>0&&p.job===4)||P.find(p=>p.hp>0)
+   if(successor){successor.job=0;note(s,successor.name+'が'+a.name+'の旗を継いだ。',successor)}
+  }
+  a.day=s.day;a.place=lands[s.land][0];s.dead.unshift(a);P.splice(P.indexOf(a),1)
+ }
+ if(!P.length){s.phase='野営';s.time=112;s.enemies=[];s.fled=true}
+ const before=s.time
+ s.time+=dt
+ if(s.phase==='行軍'&&before<7&&s.time>=7){
+  const a=P[(s.day*3+7)%P.length]
+  say(s,a,['湖が光ってるよ。','あの風車まで競争だ！','足元に気をつけて。','花びら、髪についてるよ。','みんなで帰ろう。','潮の匂いがする！'][s.land])
+ }
+ if(s.phase==='行軍'&&before<62&&s.time>=62){
+  const a=P.find(a=>a.rescues>0&&a.hp>0)||P[0]
+  say(s,a,['水は足りてる？','もう少し先を見てくる！','そろそろ休もうよ。','足音が聞こえたような…','明日は先頭を歩くぞ。'][a.trait])
+ }
+ if(s.phase==='野営'&&s.time>=112){
+  const choices=options(s)
+  s.land=choices.includes(s.next)?s.next:!s.won&&s.day===3?4:choices.find(i=>i>s.land)??choices[0]
+  s.herbs=Math.min(5,s.herbs+1)
+  const recruits=fresh().party
+  const count=P.length?3:12
+  for(let k=0;k<count&&P.length<30;k++){
+   const n=++s.serial,a=recruits[(n*7)%29+1]
+   a.i=29+n;a.name=['ユリ','レイ','レン','ドロテ','ソフィ','キリ','アサ','ニコ','マル','ベル'][n%10]+(Math.floor(n/10)||'')
+   P.push(a);note(s,a.name+'が旅団に加わった。',a)
+  }
+  if(!P.some(a=>a.job===0))P[0].job=0
+  s.speech=null;s.encounter=s.won?(s.day%5===1?'休息':s.day%3===0?'群狼':s.day%4===0?'巨獣':'魔獣'):'魔獣'
+  s.remembered=false;s.incident=false;s.fled=false;s.next=-1;s.day++;s.time=0;s.d=0;s.phase='行軍';s.fought=false
+  P.forEach((a,i)=>Object.assign(a,{hp:100,x:(i%3-1)*1.4,z:Math.floor(i/3)*1.55,face:0}))
+  note(s,lands[s.land][0]+'へ、夜明けに出発。')
+ }
+ const boss=s.land===4
+ if(s.phase==='行軍'){
+  s.d+=1.62*dt;s.miles+=1.62*dt
+  if(!s.incident&&s.d>=19){incident(s);s.incident=true}
+  if(!s.fought&&s.d>=46&&s.encounter==='休息'){
+   s.fought=true
+   const a=P[s.day%P.length],b=P[(s.day+2)%P.length]
+   grow(a,4);grow(b,4)
+   note(s,'街道は穏やかだ。'+a.name+'と'+b.name+'が旅の歌を作った。',a,b)
+  }else if(!s.fought&&s.d>=46){
+   s.phase='交戦';s.fought=true
+   s.enemies=Array.from({length:boss?15:s.encounter==='群狼'?17:s.encounter==='巨獣'?4:[8,10,13,6,15,11][s.land]},(_,i)=>({x:road(55)+i%5*1.9-4,z:-56-Math.floor(i/5)*2,giant:s.encounter==='巨獣',wolf:s.encounter==='群狼',hp:boss&&!i?1150:s.encounter==='巨獣'?620:s.encounter==='群狼'?125:115+Math.min(110,s.day*5),boss:boss&&!i,cd:0,face:Math.PI}))
+   note(s,boss?'要塞の前で魔王と対峙した。':'街道に'+(s.encounter||'魔獣')+'の群れが現れた。')
+  }else if(s.d>=122){
+   s.phase='野営';s.visits++;s.time=84
+   const host=P[(s.day*11)%P.length]
+   keepsake(s,host)
+   if(!boss)note(s,(s.land===3?host.name:'')+lands[s.land][2],host)
+   for(const p of P)grow(p,2)
+   if(s.land===5)s.herbs=Math.min(5,s.herbs+2)
+  }
+ }
+ const alive=P.filter(p=>p.hp>0),down=P.filter(p=>p.hp<=0),busy=new Set()
+ if(!alive.length)return
+ if(s.phase==='野営'&&!s.remembered&&s.time>=97){
+  s.remembered=true
+  const a=P.find(p=>s.dead.some(b=>p.bonds[b.i]))
+  if(a){
+   const b=s.dead.find(b=>a.bonds[b.i])
+   say(s,a,b.name+'も、ここが好きだったろうな。')
+   note(s,a.name+'は焚き火のそばで、亡き'+b.name+'の話をした。',a)
+  }else{
+   const p=P[s.day%P.length];say(s,p,"今夜は僕が見張るよ。");note(s,p.name+'が火の番を買って出た。',p)
+  }
+ }
+ if(s.phase==='撤収'&&!down.length){s.phase='野営';s.time=84}
+ if(s.safe&&down.length>=2&&s.phase==='交戦')retreat(s)
+ for(const a of [...P,...s.enemies]){
+  a.cd-=dt;a.flash=Math.max(0,(a.flash||0)-dt);a.swing=Math.max(0,(a.swing||0)-dt);a.walk=0
+  if(a.hp<=0)continue
+  const foe=a.i===undefined,i=foe?-1:P.indexOf(a)
+  if(!foe&&a.i===s.ward&&alive.length>1&&a.hp<40&&s.enemies.length){
+   walk(a,{x:road(s.d-9),z:9-s.d},4,dt);continue
+  }
+  if(!foe&&down.length&&(a.job===1||a.trait===0||!s.enemies.length)){
+   const needy=down.filter(p=>p.hp<=0&&!busy.has(p))
+   const b=needy.find(p=>p.i===s.ward)||nearest(a,needy)
+   if(b){busy.add(b);if(walk(a,b,4,dt,1)){a.swing=.32;b.care=(b.care||0)+dt*(a.job===1?1.55:1)
+    if(b.care>=2.8){help(s,a,b);a.cd=2}}continue}
+  }
+  if(s.enemies.length){
+   const b=nearest(a,(foe?alive:s.enemies).filter(p=>p.hp>0))
+   if(!b)continue
+   if(walk(a,b,foe?(a.wolf?4.2:2.3):a.trait===1?4.8:a.trait===3?2.6:3.6,dt,foe?1.35:a.job===3?7:a.job===1?5:1.55)){
+    if(a.cd<=0){
+     a.cd=foe?1.25:1+i%4*.15;a.swing=.38;b.flash=.17
+     b.hp-=foe?(a.boss?70:a.giant?54:a.wolf?26:33)*(b.job===2?.68:1)*(b.i===s.ward?.6:1):13+Math.min(a.level,20)*2
+     if(b.hp<=0&&foe){b.bleed=3.8+Math.random()*5;b.care=0;note(s,b.name+'が倒れた！',b)}
+     if(b.hp<=0&&!foe){a.kills++;grow(a,3);if(b.boss){s.won=true;keepsake(s,a);note(s,a.name+'が最後の一撃！ '+lands[4][2],a)}}
+    }
+   }
+  }else if(s.phase==='野営'){
+   const sentry=i===s.day%P.length&&s.time>95
+   const t=sentry?-Math.PI/2:i*2.4,r=sentry?6.3:2.6+i%4*.82
+   if(walk(a,{x:road(s.d)+Math.cos(t)*r,z:-s.d+Math.sin(t)*r},3.5,dt)){a.face=sentry?0:Math.atan2(-Math.cos(t),Math.sin(t));a.hp=Math.min(100,a.hp+dt*6)}
+  }else{
+   const d=s.d-Math.floor(i/3)*1.58+Math.sin(s.time*.63+i)*.55+(a.trait===1?.65:0)
+   walk(a,{x:road(d)+(i%3-1)*1.45+.35*Math.sin(i+s.time*.41),z:-d},2.6,dt)
+  }
+ }
+ // Keep the front rank from collapsing into a single point around a target.
+ const group=[...alive,...s.enemies]
+ for(let i=0;i<group.length;i++)for(let j=0;j<i;j++){
+  const a=group[i],b=group[j],r=dist(a,b)
+  if(r>0&&r<1.04){const k=(1.04-r)*.42/r,x=(a.x-b.x)*k,z=(a.z-b.z)*k;a.x+=x;b.x-=x;a.z+=z;b.z-=z}
+ }
+ s.enemies=s.enemies.filter(a=>a.hp>0)
+ if(!s.enemies.length&&s.phase==='交戦'){
+  s.phase='行軍';const p=P.reduce((a,b)=>a.kills>b.kills?a:b)
+  if(!boss)note(s,'魔獣を退けた。'+p.name+'の討伐数は通算'+p.kills+'体。',p)
+ }
+}

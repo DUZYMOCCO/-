@@ -1,0 +1,26 @@
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ b=pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
+ p=b.new_page(viewport={'width':390,'height':844},has_touch=True,service_workers='block')
+ errors=[]
+ p.on('pageerror',lambda e:errors.append(str(e)))
+ p.on('console',lambda m:errors.append(m.text[:400]) if m.type=='error' else None)
+ p.goto('http://127.0.0.1:8173/')
+ p.set_default_timeout(12000)
+ def tap(k):p.locator('[data-act="'+k+'"]').tap()
+ card=p.locator('[data-game-id="iron-journey"]')
+ card.tap()
+ p.locator('.ij canvas').wait_for()
+ tap('pause');tap('sound');tap('party');tap('member-0');tap('ward-0');tap('follow-0')
+ assert p.evaluate("JSON.parse(localStorage.getItem('iron-journey-1')).ward===0")
+ tap('route');tap('safe');tap('go:2')
+ tap('hide');p.locator('.ij canvas').tap(position={'x':125,'y':272})
+ tap('journal');tap('close');tap('speed');tap('home')
+ card.tap()
+ tap('party');tap('member-0')
+ assert '護衛を解除' in p.locator('.ij section').inner_text()
+ assert p.evaluate("JSON.parse(localStorage.getItem('iron-journey-1')).next===2")
+ tap('close');tap('home')
+ print('Hub, pause, audio toggle, ward, follow, route, save, hidden UI, re-entry passed',errors)
+ assert not errors
+ b.close()
