@@ -27,7 +27,7 @@ export function batches(root,dynamic=false){
   `)
   sh.fragmentShader='varying float obstruction;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
   #include <clipping_planes_fragment>
-  if(obstruction>.05 && fract(dot(floor(gl_FragCoord.xy),vec2(.52,.33)))<obstruction*.91)discard;
+  if(obstruction>.08)discard;
   `)
  }
  const dummy=new T.Object3D(),color=new T.Color(),groups={}

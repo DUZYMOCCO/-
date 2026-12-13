@@ -1,7 +1,9 @@
 import * as T from '../vendor/three.module.min.js'
-import {road} from './travel.mjs?v=1'
+import {guests} from './wanderers.mjs?v=2'
+import {TIERS} from './equipment-tiers.mjs?v=2'
+import {road} from './travel.mjs?v=2'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=1'
+import {ground,batches,landscape,release} from './world.js?v=2'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -60,8 +62,11 @@ export function view(el,select){
    if(fallen){const temp=b;b=.23;c=temp*.85;rx+=Math.PI/2}
    put(kind,p.flash>.09?0xffb8a0:color,x+k*(a*cos(f)-c*sin(f)),y+k*(b+jump),z+k*(a*sin(f)+c*cos(f)),w*k,h*k,d*k,rx,-f+ry,rz)
   }
-  const metal=0x7c94a9,gold=0xf6ba52,boot=0x41262a
-  const cloth=[0xc42728,0xf9edd3,0x25538a,0x2d7867,0xb04824,0x653a7f][p.job]
+  const steel=TIERS[p.gear?.[0]?.tier-1]?.visualColor
+  const armor=TIERS[p.gear?.[1]?.tier-1]?.visualColor
+  if(p.guest&&p.job===2){part('log',0x48301b,.52,1.56,0,.066,3.14,.066);part('box',p.guest,.54,2.66,.45,.095,.74,.96)}
+  const metal=armor||0x7c94a9,gold=0xf6ba52,boot=0x41262a
+  const cloth=p.guest||[0xc42728,0xf9edd3,0x25538a,0x2d7867,0xb04824,0x653a7f][p.job]
   if(enemy){
    part('stone',p.wolf?0x69798b:p.giant?0x8b5232:0x412c49,0,.71,0,1.3,p.wolf?.89:1.34,p.wolf?1.78:1.3)
    if(p.wolf)part('box',0x354053,0,.59,-.69,.53,.4,.69)
@@ -79,7 +84,12 @@ export function view(el,select){
    part('log',metal,j*.38,.98,0,.26,.37,.39,-j*stride*.48)
    part('box',0x663f32,j*.39,.735,j===1?-.2-atk*.38:0,.19,.36,.22,j===1?atk:0)
   }
-  part('log',cloth,0,.79,0,.83,.76,.71)
+  if(p.rank){
+   part('log',gold,0,1.563,0,.86,.09,.86)
+   for(const j of [-1,1])part('gem',gold,j*.41,1.13,0,.4,.24,.4)
+  }
+  if(p.skill>=0)part('gem',0x75f2ff,0,1.09,.52,.28,.29,.15)
+  part('log',armor||cloth,0,.79,0,.83,.76,.71)
   part('box',boot,0,.71,0,.73,.11,.65)
   part('box',gold,0,.71,-.34,.17,.12,.055)
   part('box',cloth,0,.815,.4,.74,.94,.11,.18+.13*stride)
@@ -103,19 +113,54 @@ export function view(el,select){
   if(p.job===0||p.job===5||p.job===1){
    const h=p.job===0?3.4:2.38
    part('log',boot,.52,h/2,-.28,.074,h,.074,-atk*.81)
-   part('gem',p.job===1?0x4afabd:gold,.52,h,-.28-atk*.86,.23,.42,.24)
+   part('gem',steel||(p.job===1?0x4afabd:gold),.52,h,-.28-atk*.86,.23,.42,.24)
    if(!p.job){
     for(let j=0;j<8;j++)part('box',j===6?gold:0xb81b25,.52,2.75,.15*j-.18,.059,.91-j*.034,.17,0,sin(t*4+j)*.09)
    }
   }else if(p.job===3){
-   for(const j of [-1,1])part('box',0xb46d31,.46,1+j*.31,-.28,.072,.72,.08,j*.52)
+   for(const j of [-1,1])part('box',steel||0xb46d31,.46,1+j*.31,-.28,.072,.72,.08,j*.52)
   }else{
-   part('box',0xd7e6ed,.46,1.12,-.48-atk*.6,.116,1.14,.105,.42+atk)
+   part('box',steel||0xd7e6ed,.46,1.12,-.48-atk*.6,.116,1.14,.105,.42+atk)
    part('box',gold,.46,.76,-.32-atk*.38,.41,.084,.106)
   }
  }
  const sparks=new T.InstancedMesh(new T.OctahedronGeometry(.065),new T.MeshBasicMaterial({color:0xffdf83}),230)
  sparks.frustumCulled=false;scene.add(sparks)
+ function caravan(s,camp){
+  if(s.d<58||s.fled)return
+  // The merchant waits at the bend, then escorts the company to camp.
+  const d=Math.max(94,s.d-.6),x=road(d)+(camp?6.5:4.45),z=-d,y=ground(x,z)
+  const moving=s.d>94&&!camp
+  const wood=0x643923,oak=0xac6c30
+  const cover=[0x286a85,0xd2962c,0x994452,0xbe5576,0x6b4174,0x2c8178][s.land]
+  put('box',wood,x,y+.69,z,1.72,.25,2.46)
+  for(const side of [-1,1]){
+   put('box',oak,x+side*.81,y+1,z,.13,.58,2.5)
+   put('box',wood,x+side*.72,y+.7,z-1.9,.095,.1,2)
+   for(const j of [-1,1]){
+    const wx=x+side*.94,wz=z+j*.77
+    put('log',wood,wx,y+.51,wz,1.09,.18,1.09,0,0,Math.PI/2)
+    put('log',oak,wx+side*.09,y+.51,wz,.83,.06,.83,0,0,Math.PI/2)
+    put('box',wood,wx+side*.13,y+.51,wz,.08,.78,.12,-d*2)
+   }
+   put('box',cover,x+side*.55,y+2.15,z,1.35,.13,3,0,0,-side*.42)
+   for(const j of [-1,1])put('log',wood,x+side*.77,y+1.54,z+j, .09,1.6,.09)
+  }
+  for(let j=0;j<5;j++)put('box',j<(s.cargo?.length||0)?0xf7cd60:oak,x+(j%2-.5)*.7,y+1.14,z+Math.floor(j/2)*.7-.7,.62,.7,.62)
+  const h=ground(x,z-2.65)
+  put('stone',0x844938,x,h+1,z-2.65,.95,1.02,1.85)
+  put('box',0x965232,x,h+1.52,z-3.26,.48,1,.56,-.32)
+  put('box',0xb27952,x,h+1.89,z-3.58,.54,.5,.84)
+  for(const side of [-1,1]){
+   put('cone',wood,x+side*.15,h+2.27,z-3.35,.18,.5,.23)
+   for(const j of [-1,1])put('box',wood,x+side*.27,h+.49,z-2.64+j*.51,.17,.91,.2,moving?side*j*.42*sin(8*t):0)
+  }
+  const mx=x-1.47,my=ground(mx,z)
+  put('log',cover,mx,my+.69,z,.88,1.25,.79)
+  put('stone',0xe6a869,mx,my+1.53,z,.74,.72,.74)
+  put('cone',0xe4ad49,mx,my+1.98,z,1.36,.58,1.36)
+  put('stone',0xffedcf,mx-.24,my+1.32,z,.42,.63,.59)
+ }
  let slow=0,still=0,lastSize="",lastCamera=""
  function draw(s,dt,real){
   const size=canvas.width+'x'+canvas.height,cameraState=[yaw,pitch,zoom,auto,focus].join()
@@ -136,13 +181,16 @@ export function view(el,select){
   const d=s.d-(camp?0:s.phase==='交戦'? -3:6)
   aim.set(p?p.x:road(d),0,p?p.z:-d);aim.y=ground(aim.x,aim.z)+1.12
   center.lerp(aim,fresh?1:1-Math.exp(-real*5))
+  const passing=s.others?.some(g=>g.met&&g.day===s.day&&g.land===s.land)
+  const ease=(a,b)=>T.MathUtils.smoothstep(s.d,a,b)
+  const look=auto&&!camp&&!p&&s.phase==='行軍'?Math.max(passing?ease(14,22)*(1-ease(32,42)):0,ease(81,95)*(1-ease(102,117))):0
   const tangent=Math.atan2(road(d-11)-road(d),11)
-  const a=auto?(!p&&!camp?tangent*.78+.18*sin(t*.093):.3*sin(t*.15)):yaw,b=auto?(camp?.52:s.phase==='交戦'?.59:.182+.07*sin(t*.084)):pitch
+  const a=auto?(!p&&!camp?tangent*.78+.18*sin(t*.093)+look*.46:.3*sin(t*.15)):yaw,b=auto?(camp?.52:s.phase==='交戦'?.59:.182+.07*sin(t*.084)+look*.23):pitch
   const r=auto?(p?5.3:s.phase==='交戦'?22:camp?17:19)*(cam.aspect<.8?1.32:1):zoom
   if(auto){yaw=a;pitch=b;zoom=r}
   cam.position.set(center.x+r*cos(b)*sin(a),center.y+r*sin(b),center.z+r*cos(b)*cos(a))
   cam.position.y=max(cam.position.y,ground(cam.position.x,cam.position.z)+1)
-  cam.lookAt(center.x,center.y+(auto&&!camp&&!p&&s.phase==='行軍'?r*.095:0),center.z);cam.updateMatrixWorld()
+  cam.lookAt(center.x+look*1.7,center.y+(auto&&!camp&&!p&&s.phase==='行軍'?r*(.095-.062*look):0),center.z);cam.updateMatrixWorld()
   land.focus.value.copy(center)
   sky(camp?s.time:min(83,s.d*.68),t,cam,center)
   sparks.count=camp?64:s.land===2||s.land===3?220:0
@@ -181,6 +229,7 @@ export function view(el,select){
    const edge=label.offsetWidth/2+9
    label.style.transform='translate(-50%,-100%) translate('+max(edge,min(el.clientWidth-edge,hit[1]))+'px,'+max(87,min(el.clientHeight-110,hit[2]-el.clientHeight*.085))+'px)'
   }
+  for(const a of guests(s,road))actor(a,false)
   for(const a of s.enemies)actor(a,false)
   fire.intensity=0
   if(camp){
@@ -196,6 +245,7 @@ export function view(el,select){
     put('cone',i%2?0xffb316:0xff5210,x+.29*sin(i),y+.45,z+.29*cos(i),.54,1.4+.57*sin(t*9+i),.54,.18,i)
    }
   }
+  caravan(s,camp)
   put.finish();renderer.render(scene,cam)
   if(real>.049&&real<.21&&ratio>1&&++slow>55){ratio=max(1,ratio-.25);slow=0;resize()}
  }

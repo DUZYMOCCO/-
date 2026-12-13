@@ -1,6 +1,10 @@
+import {wanderers,canOffer,offer,directory} from './wanderers.mjs?v=2'
+import {offers,market,trade,arrive} from './caravan.mjs?v=2'
+import {advanced,orders,upgrade} from './company.mjs?v=2'
+import {companyPanels} from './panels.js?v=2'
 import {loadCss} from '../../common/js/load-css.js'
-import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=1'
-import {view} from './view.js?v=1'
+import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=2'
+import {view} from './view.js?v=2'
 import {createNatureAudio} from './nature_audio.mjs?v=1'
 const key='iron-journey-1'
 const icons={
@@ -16,10 +20,12 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
 const btn=(id,name,k,txt='')=>'<button data-act="'+id+'" aria-label="'+name+'">'+(k?icon(k):'')+txt+'</button>'
 export default {
- prepare:()=>loadCss(new URL('../style.css?v=1',import.meta.url).href),
+ prepare:()=>loadCss(new URL('../style.css?v=2',import.meta.url).href),
  init(container,back){
  let s=fresh()
  try{const data=JSON.parse(localStorage.getItem(key));if(data?.party&&data.dead)s=data}catch{}
+ upgrade(s);wanderers(s)
+ if(market(s)&&!s.cargo)arrive(s)
  const el=document.createElement('div');el.className='ij'
  container.replaceChildren(el)
  el.innerHTML=`<div class="ij-ui">
@@ -41,20 +47,21 @@ export default {
  function panel(title,body){
   bar.hidden=false;bar.innerHTML='<div class="ij-head"><h2>'+title+'</h2>'+btn('close','閉じる','close')+'</div>'+body;bar.scrollTop=0
  }
+ const company=companyPanels(s,btn,panel,profile,roster,lands)
  function profile(id){
   const a=[...s.party,...s.dead].find(a=>a.i===id);if(!a)return
   const friends=Object.keys(a.bonds).map(n=>[...s.party,...s.dead].find(p=>p.i===+n)?.name+' ×'+a.bonds[n]).join('　')
-  panel(a.name,'<em>'+jobs[a.job]+'　Lv.'+a.level+'　'+traits[a.trait]+'</em><p>討伐 '+a.kills+'　救助 '+a.rescues+'　'+(a.day?a.day+'日目に戦死':'HP '+Math.max(0,Math.ceil(a.hp)))+'</p>'+
-   (friends?'<p>助け合った仲間<br>'+friends+'</p>':'')+(a.day?'':btn('follow-'+id,'追跡','eye','この兵士を追う')+btn('ward-'+id,'護衛',null,s.ward===id?'護衛を解除':'護衛をつける')+'<p>護衛は１人まで。被害を４割抑え、危なくなったら後退し、優先して救助を受けます。</p>')+
+  panel(a.name,'<em>'+(a.rank?advanced[a.job]:jobs[a.job])+'　Lv.'+a.level+'　'+traits[a.trait]+'</em><p>討伐 '+a.kills+'　救助 '+a.rescues+'　'+(a.day?a.day+'日目に戦死':'HP '+Math.max(0,Math.ceil(a.hp)))+'</p>'+
+   company.details(a)+(friends?'<p>助け合った仲間<br>'+friends+'</p>':'')+(a.day?'':btn('follow-'+id,'追跡','eye','この兵士を追う')+btn('ward-'+id,'護衛',null,s.ward===id?'護衛を解除':'護衛をつける')+'<p>護衛は１人まで。被害を４割抑え、危なくなったら後退し、優先して救助を受けます。</p>')+
    a.log.map(line=>'<p>'+line+'</p>').join(''))
  }
  function roster(dead=false){
   panel(dead?'追悼録':'旅団　'+s.party.length+'人',btn(dead?'party':'dead',dead?'旅団':'追悼録',null,dead?'旅団へ':'追悼録　'+s.dead.length+'人')+
-   btn('all','全体を追う',null,'全体を追う')+
-   (dead?s.dead:s.party).map(a=>'<button class="ij-row" data-act="member-'+a.i+'">'+(a.i===s.ward?'◆ ':'')+a.name+'<span>'+jobs[a.job]+'　'+(dead?a.day+'日目':a.hp<=0?'要救助':('Lv.'+a.level+'　HP '+Math.ceil(a.hp)))+'</span></button>').join(''))
+   btn('all','全体を追う',null,'全体を追う')+(dead?'':btn('command','作戦',null,orders[s.order])+btn('report:0','戦報',null,'戦報'))+
+   (dead?s.dead:s.party).map(a=>'<button class="ij-row" data-act="member-'+a.i+'">'+(a.i===s.ward?'◆ ':'')+a.name+'<span>'+(a.rank?advanced[a.job]:jobs[a.job])+'　'+(dead?a.day+'日目':a.hp<=0?'要救助':('Lv.'+a.level+'　HP '+Math.ceil(a.hp)))+'</span></button>').join(''))
  }
  function route(){
-  panel('明日の旅先','<p>今日の目的　'+lands[s.land][1]+'</p>'+btn('safe','自動撤退',null,'２人倒れたら自動撤退　'+(s.safe?'する':'しない'))+
+  panel('明日の旅先',btn('market','行商人',null,'行商人　'+s.gold+' G')+btn('others','旅仲間',null,'旅仲間')+'<p>今日の目的　'+lands[s.land][1]+'</p>'+btn('safe','自動撤退',null,'２人倒れたら自動撤退　'+(s.safe?'する':'しない'))+
   '<p>旅先の「低〜極」は危険度。救助が遅れると仲間を失います。秘薬は毎朝１個補充されます。</p>'+
   [-1,...options(s)].map(n=>'<button class="ij-row" data-act="go:'+n+'">'+(n===s.next?'◆ ':'')+(n<0?'おまかせ':lands[n][0])+'<span>'+(n<0?'':lands[n][1]+'　'+['低','中','高','低','極','中'][n])+'</span></button>').join(''))
  }
@@ -65,14 +72,22 @@ export default {
   $('.ij-sub').textContent=s.phase+'　'+s.party.length+'人　'+(p?p.name+'を追跡中':s.phase==='野営'?(s.fled?'撤退後の休息':'焚き火を囲む'):lands[s.land][1])
   $('.ij-toast').textContent=saveError?'保存できません。空き容量をご確認ください':performance.now()<until?toast:''
   const alert=$('.ij-alert')
-  const html=(down.length?'<strong>'+down[0].name+'　あと '+Math.max(0,down[0].bleed).toFixed(1)+'秒</strong>'+(s.herbs?btn('heal','秘薬',null,'秘薬 ×'+s.herbs):''):'')+(s.phase==='交戦'?btn('retreat','撤退',null,'撤退'):'')
-  if(alert.dataset.mode!==[!!down.length,s.herbs,s.phase].join()){
-   alert.innerHTML=html;alert.dataset.mode=[!!down.length,s.herbs,s.phase].join()
+  const visitor=wanderers(s),share=canOffer(s,visitor)
+  const html=(share?btn('share','秘薬を分ける',null,visitor.name+'に秘薬を１個分ける'):'')+(market(s)?btn('market','行商人',null,'行商人　'+s.gold+' G'):'')+(down.length?'<strong>'+down[0].name+'　あと '+Math.max(0,down[0].bleed).toFixed(1)+'秒</strong>'+(s.herbs?btn('heal','秘薬',null,'秘薬 ×'+s.herbs):''):'')+(s.phase==='交戦'?btn('retreat','撤退',null,'撤退'):'')
+  if(alert.dataset.mode!==[!!down.length,s.herbs,s.phase,s.gold,share].join()){
+   alert.innerHTML=html;alert.dataset.mode=[!!down.length,s.herbs,s.phase,s.gold,share].join()
   }else if(down.length)alert.querySelector('strong').textContent=down[0].name+'　あと '+Math.max(0,down[0].bleed).toFixed(1)+'秒'
  }
  el.onclick=e=>{
   const b=e.target.closest('button');if(!b)return
   const k=b.dataset.act
+  company.handle(k)
+  if(k==='others')directory(s,lands,btn,panel)
+  if(k==='share')offer(s)
+  if(k==='market'||k.startsWith('trade-')){
+   if(k!=='market')trade(s,k.slice(6))
+   offers(s,btn,panel,lands)
+  }
   if(k==='home'){dispose();back();return}
   if(k==='pause'){paused=!paused;b.innerHTML=icon(paused?'play':'pause');b.setAttribute('aria-label',paused?'再開':'一時停止')}
   if(k==='speed'){speed=speed===1?2:speed===2?4:1;b.textContent=speed+'×'}
@@ -85,7 +100,7 @@ export default {
   if(k==='party'||k==='dead')roster(k==='dead')
   if(k==='route')route()
   if(k==='safe'){s.safe=!s.safe;route()}
-  if(k==='journal')panel('旅日誌',btn('relics','旅の記念品',null,'旅の記念品　'+(s.relics?.length||0)+' / 6')+(s.events.map(line=>'<p>'+line+'</p>').join('')||'<p>旅団は夜明けとともに歩き出した。</p>'))
+  if(k==='journal')panel('旅日誌',btn('report:0','戦闘報告',null,'戦闘報告')+btn('relics','旅の記念品',null,'旅の記念品　'+(s.relics?.length||0)+' / 6')+(s.events.map(line=>'<p>'+line+'</p>').join('')||'<p>旅団は夜明けとともに歩き出した。</p>'))
   if(k==='relics')panel('旅の記念品',lands.map(([name],i)=>{
    const a=s.relics?.find(q=>q.land===i)
    return '<p>'+name+'　'+(a?a.title+'<br>'+a.day+'日目　'+a.name:'未入手')+'</p>'
