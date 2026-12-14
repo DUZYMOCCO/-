@@ -67,7 +67,9 @@ export function putAway(s,item){
 }
 export function inherit(s,a){
  for(const item of a.gear)if(item){
-  putAway(s,{...item,owner:a.name,from:a.i})
+  const lineage=[...(item.lineage||[])]
+  if(item.from!=null&&!lineage.includes(item.from))lineage.push(item.from)
+  putAway(s,{...item,owner:a.name,from:a.i,lineage})
  }
 }
 export function equip(s,p,index,legacy=false){

@@ -1,4 +1,4 @@
-import {advanced,skills,effects,kinds,orders,potential,stats,itemName,cost,equip,forge,promote} from './company.mjs?v=3'
+import {advanced,skills,effects,kinds,orders,potential,stats,itemName,cost,equip,forge,promote} from './company.mjs?v=5'
 import {TIERS} from './equipment-tiers.mjs?v=2'
 
 export function companyPanels(s,btn,panel,profile,roster,lands){

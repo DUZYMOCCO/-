@@ -1,5 +1,5 @@
-import {advance} from './guild.mjs?v=3'
-import {note} from './company.mjs?v=3'
+import {advance} from './guild.mjs?v=5'
+import {note} from './company.mjs?v=5'
 export const goods=['湖塩','琥珀','雪水晶','花蜜','黒曜石','海絹']
 export const towns=['水門市','麦の市','峠の駅','花の市','城門市','港の市']
 export const traders=['ロッカ','ミモザ','ゼノ','サラ','イーリ','ハンス']

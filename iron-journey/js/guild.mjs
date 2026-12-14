@@ -1,4 +1,4 @@
-import {note} from './company.mjs?v=3'
+import {note} from './company.mjs?v=5'
 
 export function guild(s){
  return s.guild??={done:0,active:null,history:[],cleared:[]}

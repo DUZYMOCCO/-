@@ -1,5 +1,5 @@
-import {capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=4'
-import {advanced,potential} from './company.mjs?v=3'
+import {capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=5'
+import {advanced,potential} from './company.mjs?v=5'
 
 export function villagePanels(s,btn,panel,jobs,traits,visit){
  const v=s.village
@@ -10,7 +10,7 @@ export function villagePanels(s,btn,panel,jobs,traits,visit){
  const planned=id=>v.plans.find(q=>q.incoming===id)
  function home(){
   const {gross,wages,net}=income(s)
-  panel('川辺の農村',act('v-see','村を眺める')+act('v-hire','雇用')+act('v-plan','編成')+act('v-build','開発')+act('guild','ギルド')+
+  panel('川辺の農村',act('v-see','村を眺める')+act('v-hire','雇用')+act('v-plan','編成')+act('v-build','開発')+act('guild','ギルド')+act('v-see:-2','追悼碑')+
    '<p>遠征 '+s.party.length+' / 30　控え '+s.reserve.length+' / '+capacity+'　'+s.gold+' G<br>朝の収穫 '+gross+'G − 給金 '+wages+'G　入金 '+net+'G</p>'+
    '<h3>農村で暮らす仲間</h3>'+s.reserve.map(p=>row('member-'+p.i,p.name,planned(p.i)?'翌朝出発':summary(p))).join('')+
    (s.reserve.length?'':'<p>村の雇用所で仲間を迎えられます。</p>'))

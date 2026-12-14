@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.min.js'
-import {guests} from './wanderers.mjs?v=3'
-import {farm,farmWorkers} from './farm.js?v=4'
+import {guests} from './wanderers.mjs?v=5'
+import {drawMonument,monument} from './memorial.mjs?v=5'
+import {farm,farmWorkers} from './farm.js?v=5'
 import {TIERS} from './equipment-tiers.mjs?v=2'
-import {road} from './travel.mjs?v=4'
+import {road} from './travel.mjs?v=5'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=4'
+import {ground,batches,landscape,release} from './world.js?v=5'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -21,6 +22,15 @@ export function view(el,select){
  const fire=new T.PointLight(0xff7620,0,16);scene.add(fire)
  const center=new T.Vector3(),aim=new T.Vector3(),point=new T.Vector3()
  const roadCenter=new T.Vector3()
+ const slab=document.createElement('canvas')
+ slab.width=640;slab.height=512
+ const ink=slab.getContext('2d')
+ const lettering=new T.CanvasTexture(slab)
+ lettering.colorSpace=T.SRGBColorSpace
+ const inscription=new T.Mesh(new T.PlaneGeometry(1.36,1.088),new T.MeshBasicMaterial({map:lettering,transparent:true,depthWrite:false}))
+ inscription.position.set(monument.x,1.555,monument.z+.51)
+ inscription.visible=false;scene.add(inscription)
+ let engraved=-1
  let village,villageKey,inVillage=false,land,lastDay,focus=-1,yaw=-.68,pitch=.27,zoom=13,auto=true,t=0,ratio=1.7
  const resize=()=>{
   const w=el.clientWidth||1,h=el.clientHeight||1
@@ -50,6 +60,11 @@ export function view(el,select){
   if(start){
    const r=canvas.getBoundingClientRect()
    const match=hits.map(([id,x,y])=>[id,Math.hypot(x-e.x+r.left,y-e.y+r.top)]).sort((a,b)=>a[1]-b[1])[0]
+   if(inVillage){
+    const ray=new T.Raycaster()
+    ray.setFromCamera({x:2*(e.x-r.left)/r.width-1,y:1-2*(e.y-r.top)/r.height},cam)
+    if(ray.intersectObject(inscription).length){select(monument.id);start=null;return}
+   }
    select(match&&match[1]<26?match[0]:-1)
   }
   start=null
@@ -186,13 +201,35 @@ export function view(el,select){
   village.root.visible=true
   fire.intensity=0;sparks.count=0;shade.count=0;hits.length=0;label.hidden=true
   const people=farmWorkers(s,t,put),p=people.find(a=>a.i===focus)
-  aim.set(p?p.x:1,p?1.22:1.45,p?p.z:.3)
+  const remembering=focus===monument.id
+  drawMonument(put,t)
+  inscription.visible=true
+  if(engraved!==s.dead.length){
+   engraved=s.dead.length
+   ink.clearRect(0,0,640,512);ink.fillStyle='#ffdda0';ink.textAlign='center'
+   ink.font='bold 46px serif'
+   ink.fillText('旅を共にした仲間たち',320,65,590)
+   ink.fillRect(85,94,470,3)
+   ink.font='36px serif'
+   s.dead.slice(0,5).forEach((a,i)=>ink.fillText(a.name,320,162+64*i,593))
+   ink.font='30px serif';ink.fillText('✦　追悼録　'+engraved+'名　✦',320,491)
+   lettering.needsUpdate=true
+  }
+  if(remembering)aim.set(monument.x,1.82,monument.z)
+  else aim.set(p?p.x:1,p?1.22:1.45,p?p.z:.3)
   center.lerp(aim,1-Math.exp(-real*6))
-  if(auto){yaw=.57+.18*sin(t*.1);pitch=p?.22:.31;zoom=p?5.9:cam.aspect<.8?26:20}
+  if(auto&&remembering){yaw=.18*sin(t*.21);pitch=.13;zoom=cam.aspect<.8?7.6:6.8}
+  else if(auto){yaw=.57+.18*sin(t*.1);pitch=p?.22:.31;zoom=p?5.9:cam.aspect<.8?26:20}
   cam.position.set(center.x+zoom*cos(pitch)*sin(yaw),center.y+zoom*sin(pitch),center.z+zoom*cos(pitch)*cos(yaw))
   cam.lookAt(center);cam.updateMatrixWorld()
   village.focus.value.copy(center)
-  sky(6+sin(t*.071)*5,t,cam,center)
+  sky(remembering?82:6+sin(t*.071)*5,t,cam,center)
+  point.set(monument.x,1.85,monument.z+.5).project(cam)
+  if(point.z<1)hits.push([monument.id,(point.x+1)*el.clientWidth/2,(1-point.y)*el.clientHeight/2])
+  if(remembering){
+   fire.position.set(monument.x,1.5,monument.z+1.4)
+   fire.intensity=4+Math.sin(t*6)*.35
+  }
   for(const a of people){
    actor(a,false)
    stamp.position.set(a.x,.061,a.z);stamp.scale.set(.61,1,.49);stamp.updateMatrix()
@@ -205,6 +242,7 @@ export function view(el,select){
  }
  function draw(s,dt,real){
   if(inVillage)return drawFarm(s,real)
+  inscription.visible=false
   if(village)village.root.visible=false
   if(land)land.root.visible=true
   const size=canvas.width+'x'+canvas.height,cameraState=[yaw,pitch,zoom,auto,focus].join()
@@ -296,7 +334,8 @@ export function view(el,select){
  return {draw,visit(active,id=-1){
   if(active&&!inVillage)roadCenter.copy(center)
   inVillage=active;auto=true;focus=id;still=0
-  if(active)center.set(1,1.45,.3)
+  if(active&&id===monument.id)center.set(monument.x,1.82,monument.z)
+  else if(active)center.set(1,1.45,.3)
   else center.copy(roadCenter)
- },follow(i){focus=i;auto=true},reset(){auto=true;focus=-1},dispose(){observer.disconnect();scene.userData.bank.dispose();release(scene);renderer.dispose();renderer.forceContextLoss()}}
+ },follow(i){focus=i;auto=true},reset(){auto=true;focus=-1},dispose(){observer.disconnect();lettering.dispose();scene.userData.bank.dispose();release(scene);renderer.dispose();renderer.forceContextLoss()}}
 }

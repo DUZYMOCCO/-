@@ -11,7 +11,7 @@
 .ij header,.ij footer{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right))}
 .ij header{top:max(17px,env(safe-area-inset-top));display:flex;gap:11px;align-items:flex-start}
 .ij aside{margin-left:auto;display:flex;gap:7px}
-.ij-place{background:var(--paper);border:1px solid #875b2f;padding:8px 18px 11px;position:relative;box-shadow:0 3px 9px #2815004a,inset 0 0 0 3px #ffedc4,inset 0 0 0 4px #b4935d;border-radius:3px 11px 4px 11px;text-align:center;max-width:58vw}
+.ij-place{min-width:158px;background:var(--paper);border:1px solid #875b2f;padding:8px 18px 11px;position:relative;box-shadow:0 3px 9px #2815004a,inset 0 0 0 3px #ffedc4,inset 0 0 0 4px #b4935d;border-radius:3px 11px 4px 11px;text-align:center;max-width:58vw}
 .ij-place:after{content:"";position:absolute;width:12px;height:26px;top:-3px;left:6px;background:linear-gradient(90deg,#812a1c,#b54930 60%,#842419);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%)}
 .ij small{display:block;font:inherit;font-size:11px;font-weight:600;line-height:1.6;letter-spacing:.14em;color:var(--wine)}
 .ij h1,.ij h2,.ij h3{color:var(--ink);font:700 23px/1.35 "Hiragino Mincho ProN","Yu Mincho",YuMincho,serif;letter-spacing:.09em;margin:0}

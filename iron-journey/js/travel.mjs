@@ -1,9 +1,9 @@
 import {drawName,usedNames,given} from './names.mjs?v=4'
-import {advance} from './guild.mjs?v=3'
-import {prepareVillage,dawn} from './village.mjs?v=4'
-import {encounter} from './wanderers.mjs?v=3'
-import {arrive,traders} from './caravan.mjs?v=3'
-import {upgrade,enroll,train,awaken,stats,note,inherit,beginBattle,credit,endBattle,formation} from './company.mjs?v=3'
+import {advance} from './guild.mjs?v=5'
+import {prepareVillage,dawn} from './village.mjs?v=5'
+import {encounter} from './wanderers.mjs?v=5'
+import {arrive,traders} from './caravan.mjs?v=5'
+import {upgrade,enroll,train,awaken,stats,note,inherit,beginBattle,credit,endBattle,formation} from './company.mjs?v=5'
 export const lands = [
  ['朝霧の湖畔','湖畔の村へ薬を届ける','薬を届けた村人から、焼きたてのパンをもらった。'],
  ['琥珀の丘','行商人の護衛','商隊を峠まで送り届けた。報酬は紅茶と香辛料。'],

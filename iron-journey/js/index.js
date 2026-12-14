@@ -1,15 +1,16 @@
+import {remembrance,monument} from './memorial.mjs?v=5'
 import {frontispiece,sprig,portrait} from './storybook.js?v=4'
 import {given} from './names.mjs?v=4'
-import {guildPanel,guild,accept} from './guild.mjs?v=3'
-import {prepareVillage} from './village.mjs?v=4'
-import {villagePanels} from './village-ui.js?v=4'
-import {wanderers,canOffer,offer,directory} from './wanderers.mjs?v=3'
-import {offers,market,trade,arrive} from './caravan.mjs?v=3'
-import {advanced,orders,upgrade} from './company.mjs?v=3'
-import {companyPanels} from './panels.js?v=4'
+import {guildPanel,guild,accept} from './guild.mjs?v=5'
+import {prepareVillage} from './village.mjs?v=5'
+import {villagePanels} from './village-ui.js?v=5'
+import {wanderers,canOffer,offer,directory} from './wanderers.mjs?v=5'
+import {offers,market,trade,arrive} from './caravan.mjs?v=5'
+import {advanced,orders,upgrade} from './company.mjs?v=5'
+import {companyPanels} from './panels.js?v=5'
 import {loadCss} from '../../common/js/load-css.js'
-import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=4'
-import {view} from './view.js?v=4'
+import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=5'
+import {view} from './view.js?v=5'
 import {createNatureAudio} from './nature_audio.mjs?v=1'
 const key='iron-journey-1'
 const icons={
@@ -25,7 +26,7 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
 const btn=(id,name,k,txt='')=>'<button data-act="'+id+'" aria-label="'+name+'">'+(k?icon(k):'')+txt+'</button>'
 export default {
- prepare:()=>loadCss(new URL('../style.css?v=4',import.meta.url).href),
+ prepare:()=>loadCss(new URL('../style.css?v=5',import.meta.url).href),
  init(container,back){
  let s=fresh()
  try{const data=JSON.parse(localStorage.getItem(key));if(data?.party&&data.dead)s=data}catch{}
@@ -45,6 +46,7 @@ export default {
  const world=view(el,id=>{
   if(!bar.hidden){bar.hidden=true;return}
   if(hidden){hide(false);return}
+  if(id===monument.id){roster(true);return}
   if(id<0){world.reset();focus=-1;notify(villageMode?'農村を見渡す':'旅団全体を追跡');return}
   profile(id)
  })
@@ -56,19 +58,19 @@ export default {
   villageMode=active;focus=id;bar.hidden=true;world.visit(active,id)
   $('.ij-farmnav').hidden=!active;$('.ij-expedition').hidden=active
   $('.ij-alert').hidden=active
-  notify(active?'農村を訪問中　遠征は一時停止':'遠征隊に戻りました')
+  notify(id===monument.id?'碑をタップして追悼録を開く':active?'農村を訪問中　遠征は一時停止':'遠征隊に戻りました')
  })
  const company=companyPanels(s,btn,panel,profile,roster,lands)
  function profile(id){
   const a=[...s.party,...s.reserve,...s.dead].find(a=>a.i===id);if(!a)return
   const friends=Object.keys(a.bonds).map(n=>[...s.party,...s.reserve,...s.dead].find(p=>p.i===+n)?.name+' ×'+a.bonds[n]).join('　')
   panel(a.name,portrait(a)+'<em>'+(a.rank?advanced[a.job]:jobs[a.job])+'　Lv.'+a.level+'　'+traits[a.trait]+'</em><p>討伐 '+a.kills+'　救助 '+a.rescues+'　'+(a.day?a.day+'日目に戦死':'HP '+Math.max(0,Math.ceil(a.hp)))+'</p>'+
-   company.details(a)+(friends?'<p>助け合った仲間<br>'+friends+'</p>':'')+(a.day?'':s.reserve.includes(a)?btn('v-see:'+id,'農村で追跡','eye','村で追う')+btn('v-plan','編成',null,'編成')+btn('v-home','農村',null,'農村へ'):btn('follow-'+id,'追跡','eye','この兵士を追う')+btn('ward-'+id,'護衛',null,s.ward===id?'護衛を解除':'護衛をつける')+'<p>護衛は１人まで。被害を４割抑え、危なくなったら後退し、優先して救助を受けます。</p>')+
+   (a.day?remembrance(s,a,btn):'')+company.details(a)+(friends?'<p>助け合った仲間<br>'+friends+'</p>':'')+(a.day?'':s.reserve.includes(a)?btn('v-see:'+id,'農村で追跡','eye','村で追う')+btn('v-plan','編成',null,'編成')+btn('v-home','農村',null,'農村へ'):btn('follow-'+id,'追跡','eye','この兵士を追う')+btn('ward-'+id,'護衛',null,s.ward===id?'護衛を解除':'護衛をつける')+'<p>護衛は１人まで。被害を４割抑え、危なくなったら後退し、優先して救助を受けます。</p>')+
    a.log.map(line=>'<p>'+line+'</p>').join(''))
  }
  function roster(dead=false){
   panel(dead?'追悼録':'旅団　'+s.party.length+'人',(dead?'':btn('v-home','川辺の農村',null,'農村・雇用'))+btn(dead?'party':'dead',dead?'旅団':'追悼録',null,dead?'旅団へ':'追悼録　'+s.dead.length+'人')+
-   btn('all','全体を追う',null,'全体を追う')+(dead?'':btn('command','作戦',null,orders[s.order])+btn('report:0','戦報',null,'戦報'))+
+   (dead?btn('v-see:-2','追悼碑',null,'追悼碑を訪ねる')+(s.dead.length?'':'<p>まだ碑に刻まれた名前はありません。</p>'):btn('all','全体を追う',null,'全体を追う'))+(dead?'':btn('command','作戦',null,orders[s.order])+btn('report:0','戦報',null,'戦報'))+
    (dead?s.dead:s.party).map(a=>'<button class="ij-row" data-act="member-'+a.i+'">'+portrait(a)+'<b>'+(a.i===s.ward?'◆ ':'')+a.name+'</b><span>'+(a.rank?advanced[a.job]:jobs[a.job])+'　'+(dead?a.day+'日目':a.hp<=0?'要救助':('Lv.'+a.level+'　HP '+Math.ceil(a.hp)))+'</span></button>').join(''))
  }
  function route(){
@@ -79,8 +81,8 @@ export default {
  function renderUI(){
   const p=s.party.find(p=>p.i===focus),down=s.party.filter(a=>a.hp<=0).sort((a,b)=>a.bleed-b.bleed)
   $('small').textContent='旅の記録　✦　'+s.day+'日目'
-  $('h1').textContent=villageMode?'川辺の農村':lands[s.land][0]
-  $('.ij-sub').textContent=villageMode?'控え '+s.reserve.length+'人　'+s.gold+' G　遠征停止中':s.phase+' '+s.party.length+'人 · '+(p?given(p)+'を追跡中':s.phase==='野営'?(s.fled?'撤退後の休息':'焚き火を囲む'):lands[s.land][1])
+  $('h1').textContent=villageMode?(focus===monument.id?'追悼碑':'川辺の農村'):lands[s.land][0]
+  $('.ij-sub').textContent=villageMode?(focus===monument.id?'川辺の農村　✦　'+s.dead.length+'名':'控え '+s.reserve.length+'人　'+s.gold+' G　遠征停止中'):s.phase+' '+s.party.length+'人 · '+(p?given(p)+'を追跡中':s.phase==='野営'?(s.fled?'撤退後の休息':'焚き火を囲む'):lands[s.land][1])
   $('.ij-toast').textContent=saveError?'保存できません。空き容量をご確認ください':performance.now()<until?toast:''
   const alert=$('.ij-alert')
   const visitor=wanderers(s),share=canOffer(s,visitor)
@@ -127,7 +129,7 @@ export default {
   if(k==='heal')medicine(s)
   if(k.startsWith('go:')){s.next=Number(k.slice(3));bar.hidden=true;notify('明日の旅先　'+(lands[s.next]?.[0]||'おまかせ'))}
   if(k.startsWith('member-'))profile(+k.split('-')[1])
-  if(k.startsWith('follow-')||k==='all'){focus=k==='all'?-1:+k.split('-')[1];world.follow(focus);bar.hidden=true}
+  if(k.startsWith('follow-')||k==='all'){if(villageMode)village('v-back');focus=k==='all'?-1:+k.split('-')[1];world.follow(focus);bar.hidden=true}
   save();renderUI()
  }
  function visibility(){save();prev=performance.now();audio?.setPaused(document.hidden)}

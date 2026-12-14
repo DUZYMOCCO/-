@@ -1,5 +1,5 @@
 import {drawName,usedNames,ensureNames} from './names.mjs?v=4'
-import {note,enroll,train} from './company.mjs?v=3'
+import {note,enroll,train} from './company.mjs?v=5'
 export const capacity=48
 export const facilities=['段々畑','薬草園','練兵所']
 export const buildCost=n=>120+100*n
