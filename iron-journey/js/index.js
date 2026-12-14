@@ -1,3 +1,4 @@
+import {prologue,purpose} from './purpose.mjs?v=6'
 import {remembrance,monument} from './memorial.mjs?v=5'
 import {frontispiece,sprig,portrait} from './storybook.js?v=4'
 import {given} from './names.mjs?v=4'
@@ -9,8 +10,8 @@ import {offers,market,trade,arrive} from './caravan.mjs?v=5'
 import {advanced,orders,upgrade} from './company.mjs?v=5'
 import {companyPanels} from './panels.js?v=5'
 import {loadCss} from '../../common/js/load-css.js'
-import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=5'
-import {view} from './view.js?v=5'
+import {fresh,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=6'
+import {view} from './view.js?v=6'
 import {createNatureAudio} from './nature_audio.mjs?v=1'
 const key='iron-journey-1'
 const icons={
@@ -26,16 +27,16 @@ const icons={
 const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
 const btn=(id,name,k,txt='')=>'<button data-act="'+id+'" aria-label="'+name+'">'+(k?icon(k):'')+txt+'</button>'
 export default {
- prepare:()=>loadCss(new URL('../style.css?v=5',import.meta.url).href),
+ prepare:()=>loadCss(new URL('../style.css?v=6',import.meta.url).href),
  init(container,back){
- let s=fresh()
+ let s=fresh();s.awaitingDeparture=true
  try{const data=JSON.parse(localStorage.getItem(key));if(data?.party&&data.dead)s=data}catch{}
  upgrade(s);prepareVillage(s);wanderers(s)
  if(market(s)&&!s.cargo)arrive(s)
  const el=document.createElement('div');el.className='ij'
  container.replaceChildren(el)
  el.innerHTML=`<div class="ij-ui">
- <header>${btn('home','工房へ','home')}<div class="ij-place"><small></small><h1></h1>${sprig}<div class="ij-sub"></div></div><aside>${btn('sound','自然音','mute')}${btn('hide','鑑賞','eye')}</aside></header>
+ <header>${btn('home','工房へ','home')}<button class="ij-place" data-act="purpose" aria-label="旅の目的"><small></small><h1></h1>${sprig}<span class="ij-sub"></span></button><aside>${btn('sound','自然音','mute')}${btn('hide','鑑賞','eye')}</aside></header>
  <footer><div class="ij-alert"></div><div class="ij-toast"></div>
  <nav class="ij-farmnav" hidden>${btn('v-back','遠征に戻る','home','遠征へ')}${btn('v-home','農村',null,'農村')}${btn('v-hire','雇用',null,'雇用')}${btn('v-plan','編成',null,'編成')}</nav><nav class="ij-expedition">${btn('party','旅団','party','旅団')}${btn('route','旅先','route','旅先')}${btn('journal','旅日誌','journal','日誌')}<i></i>${btn('pause','一時停止','pause')}${btn('speed','速度',null,'1×')}</nav></footer>
  </div><section hidden></section>`
@@ -44,6 +45,7 @@ export default {
  function save(){try{localStorage.setItem(key,JSON.stringify(s));saveError=false}catch{saveError=true}}
  function notify(msg){toast=msg;until=performance.now()+4800}
  const world=view(el,id=>{
+  if(s.awaitingDeparture)return
   if(!bar.hidden){bar.hidden=true;return}
   if(hidden){hide(false);return}
   if(id===monument.id){roster(true);return}
@@ -51,6 +53,20 @@ export default {
   profile(id)
  })
  function hide(b){hidden=b;$('.ij-ui').hidden=b}
+ function opening(){
+  el.classList.add('ij-opening')
+  bar.hidden=false;bar.setAttribute('aria-label','旅のはじまり')
+  bar.innerHTML='<div class="ij-title"><small>IRON SQUAD　✦　遠い旅路</small><h2>湖畔の村へ</h2></div>'+frontispiece+
+   '<div class="ij-page">'+prologue+
+   '<p class="ij-oath">あなたは旅団長。歩くのも戦うのも仲間たちに任せ、倒れた仲間には秘薬を。救助が遅れると、もう会えません。</p>'+
+   btn('depart','出発する','route','出発する')+'</div>'
+ }
+ function showPurpose(){
+  const {today,tomorrow,goal,hint}=purpose(s)
+  panel('旅の目的','<h3>'+goal+'</h3><p>'+hint+'</p><em>今日　'+lands[s.land][0]+'</em><p>'+today+'</p><em>明日　'+lands[tomorrow][0]+'</em><p>'+lands[tomorrow][1]+'</p>'+
+   btn('route','旅先を選ぶ','route','旅先を選ぶ')+btn('party','仲間を見る','party','仲間を見る')+
+   '<h3>旅のはじまり</h3>'+prologue)
+ }
  function panel(title,body){
   bar.hidden=false;bar.innerHTML='<div class="ij-head"><h2>'+title+'</h2>'+btn('close','閉じる','close')+'</div>'+frontispiece+'<div class="ij-page">'+body+sprig+'</div>';bar.scrollTop=0
  }
@@ -94,6 +110,13 @@ export default {
  el.onclick=e=>{
   const b=e.target.closest('button');if(!b)return
   const k=b.dataset.act
+  if(k==='depart'&&s.awaitingDeparture){
+   s.awaitingDeparture=false;bar.hidden=true;bar.removeAttribute('aria-label')
+   el.classList.remove('ij-opening');prev=performance.now()
+   s.events.unshift('１日目　朝霧の湖畔へ。三十人で村に薬を届ける旅が始まった。')
+   prevEvent=s.events[0];notify('行き先をタップすると、旅の目的を読めます')
+  }
+  if(k==='purpose'&&!s.awaitingDeparture)showPurpose()
   if(k.startsWith('v-'))village(k)
   company.handle(k)
   if(k==='guild'||k.startsWith('guild-job:')||k==='guild-drop'){
@@ -119,7 +142,7 @@ export default {
   if(k==='party'||k==='dead')roster(k==='dead')
   if(k==='route')route()
   if(k==='safe'){s.safe=!s.safe;route()}
-  if(k==='journal')panel('旅日誌',btn('guild','ギルド',null,s.guild?.active?'依頼　'+s.guild.active.progress+'/'+s.guild.active.need:'ギルド')+btn('report:0','戦闘報告',null,'戦闘報告')+btn('relics','旅の記念品',null,'旅の記念品　'+(s.relics?.length||0)+' / 6')+(s.events.map(line=>'<p>'+line+'</p>').join('')||'<p>旅団は夜明けとともに歩き出した。</p>'))
+  if(k==='journal')panel('旅日誌',btn('purpose','旅の目的','route','旅の目的')+btn('guild','ギルド',null,s.guild?.active?'依頼　'+s.guild.active.progress+'/'+s.guild.active.need:'ギルド')+btn('report:0','戦闘報告',null,'戦闘報告')+btn('relics','旅の記念品',null,'旅の記念品　'+(s.relics?.length||0)+' / 6')+(s.events.map(line=>'<p>'+line+'</p>').join('')||'<p>旅団は夜明けとともに歩き出した。</p>'))
   if(k==='relics')panel('旅の記念品',lands.map(([name],i)=>{
    const a=s.relics?.find(q=>q.land===i)
    return '<p>'+name+'　'+(a?a.title+'<br>'+a.day+'日目　'+a.name:'未入手')+'</p>'
@@ -138,23 +161,31 @@ export default {
   cancelAnimationFrame(raf);save();world.dispose();audio?.dispose();ctx?.close()
   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',save);el.remove()
  }
- let prevEvent=s.events[0]
+ let prevEvent=s.events[0],lastPhase=s.phase
  function frame(now){
   if(!el.isConnected){dispose();return}
   raf=requestAnimationFrame(frame)
   if(document.hidden||now-prev<15)return
   const real=Math.min(.2,(now-prev)/1000);prev=now
-  const dt=villageMode||paused||!bar.hidden?0:real*(s.party.some(a=>a.hp<=0)&&!hidden?1:speed)
+  const dt=s.awaitingDeparture||villageMode||paused||!bar.hidden?0:real*(s.party.some(a=>a.hp<=0)&&!hidden?1:speed)
   acc+=dt;elapsed+=dt
   while(acc>=.05){tick(s,.05);acc-=.05}
   if(focus>=0&&!(villageMode?s.reserve:s.party).some(a=>a.i===focus)){focus=-1;world.reset()}
   if(prevEvent!==s.events[0]){prevEvent=s.events[0];notify(prevEvent);save()}
+  if(lastPhase!==s.phase){
+   lastPhase=s.phase
+   if(s.phase==='野営'&&!s.fled){
+    const {tomorrow}=purpose(s)
+    notify(lands[s.land][2].startsWith('の')?'故郷の村に到着。明日は'+lands[tomorrow][0]+'へ。':lands[s.land][2]+' 明日は'+lands[tomorrow][0]+'へ。')
+   }
+  }
   if(now-lastSave>4000){save();lastSave=now}
   world.draw(s,dt,real)
   audio?.update(real,{biome:'forest',time:elapsed,night:!villageMode&&s.phase==='野営'?1:0,riverDist:villageMode?6:[0,2,5].includes(s.land)?8:90,playerSpeed:s.phase==='行軍'?2:0,inTallGrass:true})
   if(Math.floor(now/100)!==Math.floor((now-real*1000)/100))renderUI()
  }
- notify('ドラッグで視点移動　兵士をタップで追跡')
+ if(s.awaitingDeparture)opening()
+ else notify('旅の目的は「日誌」から読み返せます')
  renderUI();raf=requestAnimationFrame(frame)
  }
 }

@@ -12,6 +12,7 @@ with sync_playwright() as pw:
   p.screenshot(path='iron-journey/docs/'+name+'.png')
   assert p.locator('.ij section').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
  p.goto('http://127.0.0.1:8173/iron-journey/')
+ p.locator('[data-act="depart"]').tap()
  tap('pause');shot('storybook')
  tap('party');shot('roll')
  first=p.locator('[data-act="member-0"] b').inner_text()
@@ -25,6 +26,7 @@ with sync_playwright() as pw:
  p.set_viewport_size({'width':844,'height':390})
  tap('close');tap('journal');shot('book')
  p.goto(Path('iron-journey/docs/IRON-SQUAD-3D.html').resolve().as_uri())
+ p.locator('[data-act="depart"]').tap()
  tap('party');assert '・' in p.locator('section').inner_text()
  print(errors)
  assert not errors

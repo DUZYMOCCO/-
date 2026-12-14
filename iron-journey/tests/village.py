@@ -11,6 +11,7 @@ with sync_playwright() as pw:
   p.locator('[data-act="'+key+'"]:visible').last.tap()
  def state():return p.evaluate("JSON.parse(localStorage.getItem('iron-journey-1'))")
  p.goto('http://127.0.0.1:8173/iron-journey/')
+ p.locator('[data-act="depart"]').tap()
  tap('route');tap('guild');tap('guild-job:kill')
  assert state()['guild']['active']['type']=='kill'
  tap('close');tap('party');tap('v-home');tap('v-hire');tap('v-buy:0')
@@ -33,6 +34,7 @@ with sync_playwright() as pw:
  assert len(state()['village']['plans'])==1
  p.screenshot(path='iron-journey/docs/worker.png')
  p.goto(Path('iron-journey/docs/IRON-SQUAD-3D.html').resolve().as_uri())
+ p.locator('[data-act="depart"]').tap()
  tap('party');tap('v-home');tap('v-see')
  assert '川辺' in p.locator('h1').inner_text()
  print(errors)

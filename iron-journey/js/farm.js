@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {batches} from './world.js?v=5'
+import {batches} from './world.js?v=6'
 const {sin,cos}=Math
 export function farm(scene,levels){
  const root=new T.Group(),put=batches(root)

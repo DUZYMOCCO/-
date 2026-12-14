@@ -11,7 +11,7 @@ with sync_playwright() as pw:
  url=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/iron-journey/'
  p.goto(url)
  p.evaluate("""async()=>{
- const {fresh,tick}=await import('./js/travel.mjs?v=5')
+ const {fresh,tick}=await import('./js/travel.mjs?v=6')
  const {equip}=await import('./js/company.mjs?v=5')
  const s=fresh();equip(s,s.party[2],0)
  Object.assign(s.party[2],{hp:0,bleed:.01});tick(s,.05);equip(s,s.party[1],0,true)

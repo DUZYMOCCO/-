@@ -51,6 +51,10 @@ function walk(a,b,speed,dt,stop=.09){
  return r<=stop+.12
 }
 export function options(s){return lands.map((_,i)=>i).filter(i=>i!==s.land&&(i!==4||(!s.won&&s.day>=3)))}
+export function nextLand(s){
+ const choices=options(s)
+ return choices.includes(s.next)?s.next:!s.won&&s.day===3?4:choices.find(i=>i>s.land)??choices[0]
+}
 const finds=['銀の薬匙','琥珀の穂飾り','星読みの羅針盤','桜色の手紙','魔王の折れた角','青い貝笛']
 function keepsake(s,p){
  s.relics??=[]
@@ -120,8 +124,7 @@ export function tick(s,dt){
   say(s,a,['水は足りてる？','もう少し先を見てくる！','そろそろ休もうよ。','足音が聞こえたような…','明日は先頭を歩くぞ。'][a.trait])
  }
  if(s.phase==='野営'&&s.time>=112){
-  const choices=options(s)
-  s.land=choices.includes(s.next)?s.next:!s.won&&s.day===3?4:choices.find(i=>i>s.land)??choices[0]
+  s.land=nextLand(s)
   s.herbs=Math.min(5,s.herbs+1)
   const wiped=!P.length
   s.day++;dawn(s)

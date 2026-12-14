@@ -1,11 +1,11 @@
 import * as T from '../vendor/three.module.min.js'
 import {guests} from './wanderers.mjs?v=5'
 import {drawMonument,monument} from './memorial.mjs?v=5'
-import {farm,farmWorkers} from './farm.js?v=5'
+import {farm,farmWorkers} from './farm.js?v=6'
 import {TIERS} from './equipment-tiers.mjs?v=2'
-import {road} from './travel.mjs?v=5'
+import {road} from './travel.mjs?v=6'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=5'
+import {ground,batches,landscape,release} from './world.js?v=6'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})

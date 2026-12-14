@@ -11,6 +11,7 @@ with sync_playwright() as pw:
  card=p.locator('[data-game-id="iron-journey"]')
  card.tap()
  p.locator('.ij canvas').wait_for()
+ p.locator('[data-act="depart"]').tap()
  tap('pause');tap('sound');tap('party');tap('member-0');tap('ward-0');tap('follow-0')
  assert p.evaluate("JSON.parse(localStorage.getItem('iron-journey-1')).ward===0")
  tap('route');tap('safe');tap('go:2')
