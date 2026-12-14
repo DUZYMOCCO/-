@@ -1,4 +1,5 @@
-import {note} from './company.mjs?v=2'
+import {advance} from './guild.mjs?v=3'
+import {note} from './company.mjs?v=3'
 export const goods=['湖塩','琥珀','雪水晶','花蜜','黒曜石','海絹']
 export const towns=['水門市','麦の市','峠の駅','花の市','城門市','港の市']
 export const traders=['ロッカ','ミモザ','ゼノ','サラ','イーリ','ハンス']
@@ -25,7 +26,7 @@ export function trade(s,op){
   const items=s.cargo.filter(i=>i!==s.land)
   if(!items.length)return false
   const revenue=items.reduce((sum,i)=>sum+value(i,s.land),0)
-  s.gold+=revenue;s.cargo=s.cargo.filter(i=>i===s.land)
+  s.gold+=revenue;advance(s,"sell",items.length);s.cargo=s.cargo.filter(i=>i===s.land)
   note(s,towns[s.land]+'で特産品を'+items.length+'箱売った。売上 '+revenue+'G。')
  }else if(op==='herb'){
   if(s.gold<38||s.herbs>=5)return false

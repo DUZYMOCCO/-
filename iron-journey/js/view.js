@@ -1,9 +1,10 @@
 import * as T from '../vendor/three.module.min.js'
-import {guests} from './wanderers.mjs?v=2'
+import {guests} from './wanderers.mjs?v=3'
+import {farm,farmWorkers} from './farm.js?v=3'
 import {TIERS} from './equipment-tiers.mjs?v=2'
-import {road} from './travel.mjs?v=2'
+import {road} from './travel.mjs?v=3'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=2'
+import {ground,batches,landscape,release} from './world.js?v=3'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -19,7 +20,8 @@ export function view(el,select){
  const stamp=new T.Object3D()
  const fire=new T.PointLight(0xff7620,0,16);scene.add(fire)
  const center=new T.Vector3(),aim=new T.Vector3(),point=new T.Vector3()
- let land,lastDay,focus=-1,yaw=-.68,pitch=.27,zoom=13,auto=true,t=0,ratio=1.7
+ const roadCenter=new T.Vector3()
+ let village,villageKey,inVillage=false,land,lastDay,focus=-1,yaw=-.68,pitch=.27,zoom=13,auto=true,t=0,ratio=1.7
  const resize=()=>{
   const w=el.clientWidth||1,h=el.clientHeight||1
   cam.aspect=w/h;cam.updateProjectionMatrix()
@@ -54,7 +56,7 @@ export function view(el,select){
  }
  canvas.onpointercancel=e=>{pointers.delete(e.pointerId);start=null}
  function actor(p,camp){
-  const enemy=p.i===undefined,i=p.i||0,x=p.x,z=p.z,y=ground(x,z),f=p.face||0
+  const enemy=p.i===undefined,i=p.i||0,x=p.x,z=p.z,y=p.farming?0:ground(x,z),f=p.face||0
   const stride=sin(t*9+i)*min(1,p.walk||0),sit=camp&&!p.walk,fallen=p.hp<=0
   const jump=fallen?0:Math.abs(stride)*.092-(sit?.28:0),k=p.boss?2.05:p.giant?1.68:p.wolf?.84:1
   const atk=sin((p.swing||0)*8)
@@ -103,6 +105,17 @@ export function view(el,select){
   if(fallen){
    put('box',0xf03520,x,y+1.22,z,.54,.15,.15)
    put('box',0xf03520,x,y+1.22,z,.15,.56,.15)
+   return
+  }
+  if(p.farming){
+   const angle=.52+.62*sin(2.5*t+i)
+   if(i%3===0){
+    part('log',0xb27430,0,.87,-.69,.88,.58,.88)
+    part('stone',0x9bb644,0,1.18,-.69,.64,.52,.62)
+   }else{
+    part('log',boot,.42,.79,-.57,.087,1.7,.087,-angle)
+    part('box',metal,.42,.79-.84*cos(angle),-.57-.84*sin(angle),.35,.16,.28,-angle)
+   }
    return
   }
   if(p.job===2||p.job===4){
@@ -162,7 +175,38 @@ export function view(el,select){
   put('stone',0xffedcf,mx-.24,my+1.32,z,.42,.63,.59)
  }
  let slow=0,still=0,lastSize="",lastCamera=""
+ function drawFarm(s,real){
+  t+=real
+  const key=s.village.level.join()
+  if(key!==villageKey){
+   if(village)release(village.root)
+   village=farm(scene,s.village.level);villageKey=key
+  }
+  if(land)land.root.visible=false
+  village.root.visible=true
+  fire.intensity=0;sparks.count=0;shade.count=0;hits.length=0;label.hidden=true
+  const people=farmWorkers(s,t,put),p=people.find(a=>a.i===focus)
+  aim.set(p?p.x:1,p?1.22:1.45,p?p.z:.3)
+  center.lerp(aim,1-Math.exp(-real*6))
+  if(auto){yaw=.57+.18*sin(t*.1);pitch=p?.22:.31;zoom=p?5.9:cam.aspect<.8?26:20}
+  cam.position.set(center.x+zoom*cos(pitch)*sin(yaw),center.y+zoom*sin(pitch),center.z+zoom*cos(pitch)*cos(yaw))
+  cam.lookAt(center);cam.updateMatrixWorld()
+  village.focus.value.copy(center)
+  sky(6+sin(t*.071)*5,t,cam,center)
+  for(const a of people){
+   actor(a,false)
+   stamp.position.set(a.x,.061,a.z);stamp.scale.set(.61,1,.49);stamp.updateMatrix()
+   shade.setMatrixAt(shade.count++,stamp.matrix)
+   point.set(a.x,1,a.z).project(cam)
+   if(point.z<1)hits.push([a.i,(point.x+1)*el.clientWidth/2,(1-point.y)*el.clientHeight/2])
+  }
+  shade.instanceMatrix.needsUpdate=true
+  put.finish();renderer.render(scene,cam)
+ }
  function draw(s,dt,real){
+  if(inVillage)return drawFarm(s,real)
+  if(village)village.root.visible=false
+  if(land)land.root.visible=true
   const size=canvas.width+'x'+canvas.height,cameraState=[yaw,pitch,zoom,auto,focus].join()
   if(!dt&&lastSize===size&&lastCamera===cameraState){still+=real;if(still>1.2)return}else still=0
   lastSize=size;lastCamera=cameraState
@@ -249,5 +293,10 @@ export function view(el,select){
   put.finish();renderer.render(scene,cam)
   if(real>.049&&real<.21&&ratio>1&&++slow>55){ratio=max(1,ratio-.25);slow=0;resize()}
  }
- return {draw,follow(i){focus=i;auto=true},reset(){auto=true;focus=-1},dispose(){observer.disconnect();scene.userData.bank.dispose();release(scene);renderer.dispose();renderer.forceContextLoss()}}
+ return {draw,visit(active,id=-1){
+  if(active&&!inVillage)roadCenter.copy(center)
+  inVillage=active;auto=true;focus=id;still=0
+  if(active)center.set(1,1.45,.3)
+  else center.copy(roadCenter)
+ },follow(i){focus=i;auto=true},reset(){auto=true;focus=-1},dispose(){observer.disconnect();scene.userData.bank.dispose();release(scene);renderer.dispose();renderer.forceContextLoss()}}
 }

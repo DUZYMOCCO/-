@@ -1,4 +1,4 @@
-import {note,awaken,train} from './company.mjs?v=2'
+import {note,awaken,train} from './company.mjs?v=3'
 
 // Their circuits advance every dawn, including on days the company retreats.
 const routes=[[0,3,2,1,5],[2,1,5,0,3],[5,2,0,3,1]]

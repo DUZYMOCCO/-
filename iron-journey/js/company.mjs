@@ -72,14 +72,14 @@ export function inherit(s,a){
 }
 export function equip(s,p,index,legacy=false){
  const list=legacy?s.legacy:s.stock
- if(!s.party.includes(p)||p.hp<=0||!list[index])return false
+ if(!(s.party.includes(p)||s.reserve?.includes(p))||p.hp<=0||!list[index])return false
  const [item]=list.splice(index,1)
  putAway(s,p.gear[item.type]);p.gear[item.type]=item
  if(item.owner)note(s,p.name+'が'+item.owner+'の形見「'+itemName(item,p)+'」を受け継いだ。',p)
  return true
 }
 export function forge(s,p,type){
- if(!s.party.includes(p)||p.hp<=0||![0,1].includes(type))return false
+ if(!(s.party.includes(p)||s.reserve?.includes(p))||p.hp<=0||![0,1].includes(type))return false
  const item=p.gear[type],tier=item?.tier||0
  if(tier>=MAX_EQUIPMENT_TIER||s.gold<cost(tier))return false
  s.gold-=cost(tier)
@@ -87,7 +87,7 @@ export function forge(s,p,type){
  return true
 }
 export function promote(s,a){
- if(a.rank||a.level<3||!s.party.includes(a)||a.hp<=0||s.gold<80)return false
+ if(a.rank||a.level<3||!(s.party.includes(a)||s.reserve?.includes(a))||a.hp<=0||s.gold<80)return false
  s.gold-=80;a.rank=1
  note(s,a.name+'が'+advanced[a.job]+'に昇格した。',a)
  return true

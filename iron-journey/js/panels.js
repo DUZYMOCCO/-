@@ -1,4 +1,4 @@
-import {advanced,skills,effects,kinds,orders,potential,stats,itemName,cost,equip,forge,promote} from './company.mjs?v=2'
+import {advanced,skills,effects,kinds,orders,potential,stats,itemName,cost,equip,forge,promote} from './company.mjs?v=3'
 import {TIERS} from './equipment-tiers.mjs?v=2'
 
 export function companyPanels(s,btn,panel,profile,roster,lands){
@@ -53,7 +53,7 @@ export function companyPanels(s,btn,panel,profile,roster,lands){
    '<p>自由行動と盾兵先行では治療師、世話好きな兵士、親友が戦闘中の救助を担当します。</p>'+action('party','旅団へ'))
  }
  function handle(k){
-  const [key,n,i]=k.split(':'),a=s.party.find(p=>p.i===+n)
+  const [key,n,i]=k.split(':'),a=[...s.party,...s.reserve].find(p=>p.i===+n)
   if(key==='command')command()
   if(key==='order'&&orders[+n]){s.order=+n;roster()}
   if(key==='report')reports(+n)

@@ -1,6 +1,8 @@
-import {encounter} from './wanderers.mjs?v=2'
-import {arrive,traders} from './caravan.mjs?v=2'
-import {upgrade,enroll,train,awaken,stats,note,inherit,beginBattle,credit,endBattle,formation} from './company.mjs?v=2'
+import {advance} from './guild.mjs?v=3'
+import {prepareVillage,dawn} from './village.mjs?v=3'
+import {encounter} from './wanderers.mjs?v=3'
+import {arrive,traders} from './caravan.mjs?v=3'
+import {upgrade,enroll,train,awaken,stats,note,inherit,beginBattle,credit,endBattle,formation} from './company.mjs?v=3'
 export const lands = [
  ['朝霧の湖畔','湖畔の村へ薬を届ける','薬を届けた村人から、焼きたてのパンをもらった。'],
  ['琥珀の丘','行商人の護衛','商隊を峠まで送り届けた。報酬は紅茶と香辛料。'],
@@ -14,9 +16,11 @@ export const jobs=['旗手','治療師','盾兵','弓兵','剣士','槍兵']
 export const traits=['世話好き','向こう見ず','のんびり屋','慎重派','負けず嫌い']
 export const road=d=>4*Math.sin(d*.062)+1.7*Math.sin(d*.14)
 export function fresh(){
- return upgrade({relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:names.map((name,i)=>({
+ const s=upgrade({relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:names.map((name,i)=>({
  name,i,job:i===0?0:1+(i*7+3)%5,trait:(i*7+Math.floor(i/5))%5,hp:100,x:(i%3-1)*1.4,z:Math.floor(i/3)*1.55,cd:0,level:1,xp:0,kills:0,rescues:0,bonds:{},log:[],face:0
  }))})
+ prepareVillage(s)
+ return s
 }
 function grow(p,n){
  p.xp+=n
@@ -27,7 +31,7 @@ function say(s,a,text){
 }
 function help(s,a,b){
  say(s,a,b.name+'、肩を貸すよ！')
- b.bleed=0;b.care=0;b.hp=55;b.flash=.4;a.rescues++;grow(a,4);train(a,2,5);credit(s,a,"aid");awaken(s,b)
+ b.bleed=0;b.care=0;b.hp=55;b.flash=.4;a.rescues++;advance(s,"save",1,a);grow(a,4);train(a,2,5);credit(s,a,"aid");awaken(s,b)
  for(const [p,q] of [[a,b],[b,a]])p.bonds[q.i]=(p.bonds[q.i]||0)+1
  note(s,a.name+'が'+b.name+'を助け起こした。'+(a.bonds[b.i]===2?' 二人は親友になった。':''),a,b)
 }
@@ -79,14 +83,14 @@ export function medicine(s){
  s.herbs--;awaken(s,p);p.hp=65;p.bleed=0;p.care=0;note(s,p.name+'に秘薬を使い、一命を取り留めた。',p)
 }
 export function tick(s,dt){
- upgrade(s)
+ upgrade(s);prepareVillage(s)
  const P=s.party
  for(const a of [...P]){
   if(a.hp>0)continue
   a.bleed-=dt
   if(a.bleed>0)continue
   note(s,a.name+'は'+lands[s.land][0]+'で帰らぬ人となった。',a)
-  for(const friend of P){
+  for(const friend of [...P,...s.reserve]){
    if(friend.hp>0&&friend.bonds[a.i])note(s,friend.name+'は'+a.name+'の形見を胸に、別れを告げた。',friend)
   }
   if(s.ward===a.i)s.ward=-1
@@ -117,9 +121,10 @@ export function tick(s,dt){
   const choices=options(s)
   s.land=choices.includes(s.next)?s.next:!s.won&&s.day===3?4:choices.find(i=>i>s.land)??choices[0]
   s.herbs=Math.min(5,s.herbs+1)
-  s.day++
+  const wiped=!P.length
+  s.day++;dawn(s)
   const recruits=fresh().party
-  const count=P.length?3:12
+  const count=wiped?Math.max(0,12-P.length):s.village.auto?3:0
   for(let k=0;k<count&&P.length<30;k++){
    const n=++s.serial,a=recruits[(n*7)%29+1]
    a.i=29+n;a.name=['ユリ','レイ','レン','ドロテ','ソフィ','キリ','アサ','ニコ','マル','ベル'][n%10]+(Math.floor(n/10)||'')
@@ -148,7 +153,7 @@ export function tick(s,dt){
   }else if(s.d>=122){
    s.phase='野営';s.visits++;s.time=84;arrive(s)
    const host=P[(s.day*11)%P.length]
-   keepsake(s,host)
+   keepsake(s,host);advance(s,"arrive",1,host)
    if(!boss)note(s,(s.land===3?host.name:'')+lands[s.land][2],host)
    for(const p of P)grow(p,2)
    s.gold+=35;note(s,"旅の報酬 35G。軍資金は"+s.gold+"Gになった。")
@@ -200,7 +205,7 @@ export function tick(s,dt){
       credit(s,a,'damage',Math.min(b.hp,attributes.attack));train(a,0,1);b.hp-=attributes.attack
      }
      if(b.hp<=0&&foe){b.bleed=3.8+Math.random()*5;b.care=0;note(s,b.name+'が倒れた！',b)}
-     if(b.hp<=0&&!foe){a.kills++;credit(s,a,"kills");grow(a,3);if(b.boss){s.won=true;keepsake(s,a);note(s,a.name+'が最後の一撃！ '+lands[4][2],a)}}
+     if(b.hp<=0&&!foe){a.kills++;advance(s,"kill",1,a);if(b.giant||b.wolf)advance(s,b.giant?"giant":"wolf",1,a);credit(s,a,"kills");grow(a,3);if(b.boss){s.won=true;keepsake(s,a);note(s,a.name+'が最後の一撃！ '+lands[4][2],a)}}
     }
    }
   }else if(s.phase==='救護'||s.phase==='撤収'){
