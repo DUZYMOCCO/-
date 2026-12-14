@@ -13,5 +13,5 @@ for(const name of ['vendor/three.module.min.js','js/purpose.mjs','js/memorial.mj
  imports[name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
 }
 const html=read('index.html').replace('<script type="module">','<style>'+read('style.css')+'</style><script type="importmap">'+JSON.stringify({imports})+'</script><script type="module">')
- .replace("'./js/index.js?v=6'","'js/index.js'").replace("()=>location.assign('../')","()=>location.reload()")
+ .replace("'./js/index.js?v=7'","'js/index.js'").replace("()=>location.assign('../')","()=>location.reload()")
 writeFileSync(path('docs/IRON-SQUAD-3D.html'),html+'\n<!-- Three.js\n'+read('vendor/three-LICENSE.txt')+'\n-->')

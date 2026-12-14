@@ -11,6 +11,10 @@ function volunteer(seed,day,job,talent,used){
 function sign(s,p){
  p.i=29+(++s.serial);p.joined=s.day;s.reserve.push(p)
 }
+export function fieldLimit(s){
+ if(!s.beginnings)return 30
+ return Math.min(30,4+2*Math.min(2,s.visits)+3*Math.max(0,s.visits-2))
+}
 export function prepareVillage(s){
  ensureNames(s)
  if(s.village)return
@@ -53,7 +57,7 @@ export function build(s,i){
 export function schedule(s,incoming,outgoing){
  const plans=s.village.plans
  const a=s.reserve.find(p=>p.i===incoming),b=s.party.find(p=>p.i===outgoing)
- const vacancy=outgoing===-1&&s.party.length+plans.filter(q=>q.outgoing===-1).length<30
+ const vacancy=outgoing===-1&&s.party.length+plans.filter(q=>q.outgoing===-1).length<fieldLimit(s)
  if(!a||(!vacancy&&(!b||b.job===0||b.hp<=0))||plans.some(q=>q.incoming===incoming||(!vacancy&&q.outgoing===outgoing)))return false
  plans.push({incoming,outgoing})
  return true
@@ -84,7 +88,7 @@ export function dawn(s){
   if(i<0)continue
   const a=s.reserve[i],b=s.party[j]
   if(b?.job===0){note(s,b.name+'が旗を継いだため、交代を見送った。',b);continue}
-  if(!b&&s.party.length>=30)continue
+  if(!b&&s.party.length>=fieldLimit(s))continue
   s.reserve.splice(i,1)
   if(b){
    if(s.ward===outgoing)s.ward=-1

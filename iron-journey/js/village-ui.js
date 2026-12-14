@@ -1,4 +1,4 @@
-import {capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=5'
+import {fieldLimit,capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=7'
 import {advanced,potential} from './company.mjs?v=5'
 
 export function villagePanels(s,btn,panel,jobs,traits,visit){
@@ -11,7 +11,7 @@ export function villagePanels(s,btn,panel,jobs,traits,visit){
  function home(){
   const {gross,wages,net}=income(s)
   panel('川辺の農村',act('v-see','村を眺める')+act('v-hire','雇用')+act('v-plan','編成')+act('v-build','開発')+act('guild','ギルド')+act('v-see:-2','追悼碑')+
-   '<p>遠征 '+s.party.length+' / 30　控え '+s.reserve.length+' / '+capacity+'　'+s.gold+' G<br>朝の収穫 '+gross+'G − 給金 '+wages+'G　入金 '+net+'G</p>'+
+   '<p>遠征 '+s.party.length+' / '+fieldLimit(s)+'　控え '+s.reserve.length+' / '+capacity+'　'+s.gold+' G<br>朝の収穫 '+gross+'G − 給金 '+wages+'G　入金 '+net+'G</p>'+
    '<h3>農村で暮らす仲間</h3>'+s.reserve.map(p=>row('member-'+p.i,p.name,planned(p.i)?'翌朝出発':summary(p))).join('')+
    (s.reserve.length?'':'<p>村の雇用所で仲間を迎えられます。</p>'))
  }
@@ -44,7 +44,7 @@ export function villagePanels(s,btn,panel,jobs,traits,visit){
  }
  function pick(id){
   const a=s.reserve.find(p=>p.i===id);if(!a)return
-  const empty=s.party.length+v.plans.filter(q=>q.outgoing===-1).length<30
+  const empty=s.party.length+v.plans.filter(q=>q.outgoing===-1).length<fieldLimit(s)
   panel(a.name+'の交代相手',act('v-plan','編成へ')+
    (empty?row('v-swap:'+id+':-1','空席で出発','交代なし'):'')+
    '<p>農村に戻す兵士を選んでください。護衛は交代時に解除されます。</p>'+

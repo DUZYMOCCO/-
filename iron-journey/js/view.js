@@ -1,11 +1,11 @@
 import * as T from '../vendor/three.module.min.js'
 import {guests} from './wanderers.mjs?v=5'
 import {drawMonument,monument} from './memorial.mjs?v=5'
-import {farm,farmWorkers} from './farm.js?v=6'
+import {farm,farmWorkers} from './farm.js?v=7'
 import {TIERS} from './equipment-tiers.mjs?v=2'
-import {road} from './travel.mjs?v=6'
+import {road} from './travel.mjs?v=7'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=6'
+import {ground,batches,landscape,release} from './world.js?v=7'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -73,7 +73,7 @@ export function view(el,select){
  function actor(p,camp){
   const enemy=p.i===undefined,i=p.i||0,x=p.x,z=p.z,y=p.farming?0:ground(x,z),f=p.face||0
   const stride=sin(t*9+i)*min(1,p.walk||0),sit=camp&&!p.walk,fallen=p.hp<=0
-  const jump=fallen?0:Math.abs(stride)*.092-(sit?.28:0),k=p.boss?2.05:p.giant?1.68:p.wolf?.84:1
+  const jump=fallen?0:Math.abs(stride)*.092-(sit?.28:0),k=p.child?.64:p.boss?2.05:p.giant?1.68:p.wolf?.84:1
   const atk=sin((p.swing||0)*8)
   function part(kind,color,a,b,c,w,h,d,rx=0,rz=0,ry=0){
    if(fallen){const temp=b;b=.23;c=temp*.85;rx+=Math.PI/2}
@@ -84,6 +84,18 @@ export function view(el,select){
   if(p.guest&&p.job===2){part('log',0x48301b,.52,1.56,0,.066,3.14,.066);part('box',p.guest,.54,2.66,.45,.095,.74,.96)}
   const metal=armor||0x7c94a9,gold=0xf6ba52,boot=0x41262a
   const cloth=p.guest||[0xc42728,0xf9edd3,0x25538a,0x2d7867,0xb04824,0x653a7f][p.job]
+  if(p.civilian){
+   part('cone',p.child?0xffb832:0x367e88,0,.81,0,1.05,1.28,1.05)
+   part('stone',0xffcd99,0,1.45,0,.68,.71,.68)
+   part('stone',0x633325,0,1.62,.08,.79,.63,.75)
+   for(const j of [-1,1]){
+    part('box',boot,j*.16,.23,0,.19,.46,.24,j*stride*.6)
+    part('box',0xffe7bc,j*.36,.95,0,.17,.65,.21,-j*stride*.4,j*.3)
+    part('box',boot,j*.13,1.43,-.31,.05,.08,.05)
+    if(p.child)part('gem',0xe21c2c,j*.17,1.79,.27,.45,.31,.25)
+   }
+   return
+  }
   if(enemy){
    part('stone',p.wolf?0x69798b:p.giant?0x8b5232:0x412c49,0,.71,0,1.3,p.wolf?.89:1.34,p.wolf?1.78:1.3)
    if(p.wolf)part('box',0x354053,0,.59,-.69,.53,.4,.69)
@@ -260,21 +272,22 @@ export function view(el,select){
    }
   }
   const p=s.party.find(a=>a.i===focus)
-  const d=s.d-(camp?0:s.phase==='交戦'? -3:6)
-  aim.set(p?p.x:road(d),0,p?p.z:-d);aim.y=ground(aim.x,aim.z)+1.12
+  const rescue=s.beginnings&&s.day===1&&!camp
+  const d=s.d-(camp?0:rescue?(s.beginnings.stage==='home'?-1:0):s.phase==='交戦'? -3:Math.min(6,s.party.length*.2))
+  aim.set(p?p.x:road(d)+(rescue?.6:0),0,p?p.z:-d);aim.y=ground(aim.x,aim.z)+1.12
   center.lerp(aim,fresh?1:1-Math.exp(-real*5))
   const passing=s.others?.some(g=>g.met&&g.day===s.day&&g.land===s.land)
   const ease=(a,b)=>T.MathUtils.smoothstep(s.d,a,b)
   const look=auto&&!camp&&!p&&s.phase==='行軍'?Math.max(passing?ease(14,22)*(1-ease(32,42)):0,ease(81,95)*(1-ease(102,117))):0
   const tangent=Math.atan2(road(d-11)-road(d),11)
-  const a=auto?(!p&&!camp?tangent*.78+.18*sin(t*.093)+look*.46:.3*sin(t*.15)):yaw,b=auto?(camp?.52:s.phase==='交戦'?.59:.182+.07*sin(t*.084)+look*.23):pitch
-  const r=auto?(p?5.3:s.phase==='交戦'?22:camp?17:19)*(cam.aspect<.8?1.32:1):zoom
+  const a=auto?(!p&&rescue?.28+.64*ease(17,27):!p&&!camp?tangent*.78+.18*sin(t*.093)+look*.46:.3*sin(t*.15)):yaw,b=auto?(camp?.52:rescue&&!p?.36:s.phase==='交戦'?.59:.182+.07*sin(t*.084)+look*.23):pitch
+  const r=auto?(p?5.3:s.phase==='交戦'?22:camp?17:Math.min(19,6+s.party.length*.44))*(cam.aspect<.8?1.32:1):zoom
   if(auto){yaw=a;pitch=b;zoom=r}
   cam.position.set(center.x+r*cos(b)*sin(a),center.y+r*sin(b),center.z+r*cos(b)*cos(a))
   cam.position.y=max(cam.position.y,ground(cam.position.x,cam.position.z)+1)
-  cam.lookAt(center.x+look*1.7,center.y+(auto&&!camp&&!p&&s.phase==='行軍'?r*(.095-.062*look):0),center.z);cam.updateMatrixWorld()
+  cam.lookAt(center.x+look*1.7,center.y+(auto&&!camp&&!p&&s.phase==='行軍'?r*(rescue?.038:.095-.062*look):0),center.z);cam.updateMatrixWorld()
   land.focus.value.copy(center)
-  sky(camp?s.time:min(83,s.d*.68),t,cam,center)
+  sky(camp?s.time:min(83,s.d*(rescue?1.38:.68)),t,cam,center)
   sparks.count=camp?64:s.land===2||s.land===3?220:0
   sparks.material.color.set(camp?0xffca54:s.land===2?0xf2faff:0xffabb9)
   for(let j=0;j<sparks.count;j++){
@@ -311,7 +324,13 @@ export function view(el,select){
    const edge=label.offsetWidth/2+9
    label.style.transform='translate(-50%,-100%) translate('+max(edge,min(el.clientWidth-edge,hit[1]))+'px,'+max(87,min(el.clientHeight-110,hit[2]-el.clientHeight*.085))+'px)'
   }
-  for(const a of guests(s,road))actor(a,false)
+  if(rescue){
+   actor(s.beginnings.child,false)
+   actor({civilian:true,x:road(61)+1,z:-61,face:Math.PI},false)
+   const x=road(13)-1.4,y=ground(x,-13)
+   put('log',0x613623,x,y+.6,-13,.09,1.2,.09)
+   for(const j of [-1,1])put('box',0xe31929,x+j*.17,y+1.1,-13,.42,.25,.16,0,0,j*.4)
+  }else for(const a of guests(s,road))actor(a,false)
   for(const a of s.enemies)actor(a,false)
   fire.intensity=0
   if(camp){
