@@ -12,6 +12,7 @@ function sign(s,p){
  p.i=29+(++s.serial);p.joined=s.day;s.reserve.push(p)
 }
 export function fieldLimit(s){
+ if(s.free)return s.visits?6:4
  if(!s.beginnings)return 30
  return Math.min(30,4+2*Math.min(2,s.visits)+3*Math.max(0,s.visits-2))
 }
@@ -21,7 +22,7 @@ export function prepareVillage(s){
  s.reserve=[]
  s.village={level:[0,0,0],plans:[],harvest:0,herb:0,board:[],day:0,auto:true}
  const used=usedNames(s)
- for(const [n,job] of [1,2,3].entries())sign(s,volunteer(n,s.day,job,n===0?2:1,used))
+ if(!s.free)for(const [n,job] of [1,2,3].entries())sign(s,volunteer(n,s.day,job,n===0?2:1,used))
  candidates(s)
 }
 export function candidates(s){
@@ -40,7 +41,24 @@ export function candidates(s){
  }
  return v.board
 }
+export function invite(s,n){
+ if(!s.free||!s.visits)return false
+ const a=candidates(s)[n]
+ if(!a||s.gold<fee(a)||s.reserve.length>=capacity)return false
+ sign(s,a);s.gold-=fee(a);s.village.board[n]=null
+ const ready=schedule(s,a.i,-1)
+ note(s,a.name+(ready?'と酒場で出会い、翌朝から一緒に旅をする約束をした。':'が酒場で出発を待っている。'),a)
+ return true
+}
+export function enlist(s){
+ if(!s.free||s.visits<3)return false
+ s.free=false;s.enlisted=s.day;s.village.auto=true
+ const hero=s.party.find(p=>p.job===0)
+ note(s,hero.name+'が本陣の誘いを受けた。旅の仲間とともに軍旗を掲げた。',hero)
+ return true
+}
 export function hire(s,n){
+ if(s.free)return false
  const board=candidates(s),a=board[n]
  if(!a||s.reserve.length>=capacity||s.gold<fee(a))return false
  s.gold-=fee(a);sign(s,a);board[n]=null
@@ -64,6 +82,7 @@ export function schedule(s,incoming,outgoing){
 }
 export function income(s){
  const v=s.village
+ if(s.free)return {gross:0,wages:0,net:0}
  const gross=s.reserve.length*(3+v.level[0])
  const wages=s.reserve.reduce((sum,p)=>sum+1+Math.min(2,Math.floor(p.level/5))+p.rank,0)
  return {gross,wages,net:Math.max(0,gross-wages)}
@@ -93,7 +112,7 @@ export function dawn(s){
   if(b){
    if(s.ward===outgoing)s.ward=-1
    s.reserve.push(b);s.party[j]=a
-   note(s,b.name+'が農村に戻り、'+a.name+'が遠征に出た。',a,b)
+   note(s,b.name+(s.free?'が酒場に戻り、':'が農村に戻り、')+a.name+'が遠征に出た。',a,b)
   }else{
    s.party.push(a);note(s,a.name+'が遠征隊の空席に加わった。',a)
   }

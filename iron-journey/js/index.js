@@ -1,17 +1,17 @@
-import {openingText,purpose} from './purpose.mjs?v=7'
+import {openingText,purpose} from './purpose.mjs?v=8'
 import {remembrance,monument} from './memorial.mjs?v=5'
 import {frontispiece,sprig,portrait} from './storybook.js?v=4'
 import {given} from './names.mjs?v=4'
 import {guildPanel,guild,accept} from './guild.mjs?v=5'
-import {prepareVillage} from './village.mjs?v=7'
-import {villagePanels} from './village-ui.js?v=7'
+import {prepareVillage} from './village.mjs?v=8'
+import {villagePanels} from './village-ui.js?v=8'
 import {wanderers,canOffer,offer,directory} from './wanderers.mjs?v=5'
 import {offers,market,trade,arrive} from './caravan.mjs?v=5'
 import {advanced,orders,upgrade} from './company.mjs?v=5'
 import {companyPanels} from './panels.js?v=5'
 import {loadCss} from '../../common/js/load-css.js'
-import {newJourney,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=7'
-import {view} from './view.js?v=7'
+import {newJourney,tick,lands,options,retreat,medicine,jobs,traits} from './travel.mjs?v=8'
+import {view} from './view.js?v=8'
 import {createNatureAudio} from './nature_audio.mjs?v=1'
 const key=new URLSearchParams(location.search).has('rescue')?null:'iron-journey-1'
 const icons={
@@ -58,7 +58,7 @@ export default {
   bar.hidden=false;bar.setAttribute('aria-label','旅のはじまり')
   bar.innerHTML='<div class="ij-title"><small>IRON SQUAD　✦　遠い旅路</small><h2>'+(s.beginnings?'湖畔の迷子':'湖畔の村へ')+'</h2></div>'+frontispiece+
    '<div class="ij-page">'+openingText(s)+
-   '<p class="ij-oath">'+(s.beginnings?'四人の捜索を見守ろう。気になる兵士に触れて「この兵士を追う」を選べます。':'あなたは旅団長。歩くのも戦うのも仲間たちに任せ、倒れた仲間には秘薬を。救助が遅れると、もう会えません。')+'</p>'+
+   '<p class="ij-oath">'+(s.beginnings?'四人の捜索を見守ろう。気になる仲間に触れて「この兵士を追う」を選べます。':'あなたは旅団長。歩くのも戦うのも仲間たちに任せ、倒れた仲間には秘薬を。救助が遅れると、もう会えません。')+'</p>'+
    btn('depart','出発する','route','出発する')+'</div>'
  }
  function showPurpose(){
@@ -80,14 +80,14 @@ export default {
  function profile(id){
   const a=[...s.party,...s.reserve,...s.dead].find(a=>a.i===id);if(!a)return
   const friends=Object.keys(a.bonds).map(n=>[...s.party,...s.reserve,...s.dead].find(p=>p.i===+n)?.name+' ×'+a.bonds[n]).join('　')
-  panel(a.name,portrait(a)+'<em>'+(a.rank?advanced[a.job]:jobs[a.job])+'　Lv.'+a.level+'　'+traits[a.trait]+'</em><p>討伐 '+a.kills+'　救助 '+a.rescues+'　'+(a.day?a.day+'日目に戦死':'HP '+Math.max(0,Math.ceil(a.hp)))+'</p>'+
+  panel(a.name,portrait(a)+'<em>'+(s.free&&a.job===0?'旅の先導役':a.rank?advanced[a.job]:jobs[a.job])+'　Lv.'+a.level+'　'+traits[a.trait]+'</em><p>討伐 '+a.kills+'　救助 '+a.rescues+'　'+(a.day?a.day+'日目に戦死':'HP '+Math.max(0,Math.ceil(a.hp)))+'</p>'+
    (a.day?remembrance(s,a,btn):'')+company.details(a)+(friends?'<p>助け合った仲間<br>'+friends+'</p>':'')+(a.day?'':s.reserve.includes(a)?btn('v-see:'+id,'農村で追跡','eye','村で追う')+btn('v-plan','編成',null,'編成')+btn('v-home','農村',null,'農村へ'):btn('follow-'+id,'追跡','eye','この兵士を追う')+btn('ward-'+id,'護衛',null,s.ward===id?'護衛を解除':'護衛をつける')+'<p>護衛は１人まで。被害を４割抑え、危なくなったら後退し、優先して救助を受けます。</p>')+
    a.log.map(line=>'<p>'+line+'</p>').join(''))
  }
  function roster(dead=false){
-  panel(dead?'追悼録':'旅団　'+s.party.length+'人',(dead?'':btn('v-home','川辺の農村',null,'農村・雇用'))+btn(dead?'party':'dead',dead?'旅団':'追悼録',null,dead?'旅団へ':'追悼録　'+s.dead.length+'人')+
+  panel(dead?'追悼録':(s.free?'旅仲間　':'旅団　')+s.party.length+'人',(dead?'':s.free?btn('v-inn','酒場',null,'酒場')+(s.visits>=3?btn('v-letter','本陣からの手紙',null,'本陣からの手紙'):''):btn('v-home','川辺の農村',null,'農村・雇用'))+btn(dead?'party':'dead',dead?'旅団':'追悼録',null,dead?'旅団へ':'追悼録　'+s.dead.length+'人')+
    (dead?btn('v-see:-2','追悼碑',null,'追悼碑を訪ねる')+(s.dead.length?'':'<p>まだ碑に刻まれた名前はありません。</p>'):btn('all','全体を追う',null,'全体を追う'))+(dead?'':btn('command','作戦',null,orders[s.order])+btn('report:0','戦報',null,'戦報'))+
-   (dead?s.dead:s.party).map(a=>'<button class="ij-row" data-act="member-'+a.i+'">'+portrait(a)+'<b>'+(a.i===s.ward?'◆ ':'')+a.name+'</b><span>'+(a.rank?advanced[a.job]:jobs[a.job])+'　'+(dead?a.day+'日目':a.hp<=0?'要救助':('Lv.'+a.level+'　HP '+Math.ceil(a.hp)))+'</span></button>').join(''))
+   (dead?s.dead:s.party).map(a=>'<button class="ij-row" data-act="member-'+a.i+'">'+portrait(a)+'<b>'+(a.i===s.ward?'◆ ':'')+a.name+'</b><span>'+(s.free&&a.job===0?'旅の先導役':a.rank?advanced[a.job]:jobs[a.job])+'　'+(dead?a.day+'日目':a.hp<=0?'要救助':('Lv.'+a.level+'　HP '+Math.ceil(a.hp)))+'</span></button>').join(''))
  }
  function route(){
   panel('明日の旅先',btn('market','行商人',null,'行商人　'+s.gold+' G')+btn('others','旅仲間',null,'旅仲間')+btn('guild','ギルド',null,'ギルド')+'<p>今日の目的　'+purpose(s).today+'</p>'+btn('safe','自動撤退',null,'２人倒れたら自動撤退　'+(s.safe?'する':'しない'))+
@@ -95,6 +95,11 @@ export default {
   [-1,...options(s)].map(n=>'<button class="ij-row" data-act="go:'+n+'">'+(n===s.next?'◆ ':'')+(n<0?'おまかせ':lands[n][0])+'<span>'+(n<0?'':lands[n][1]+'　'+['低','中','高','低','極','中'][n])+'</span></button>').join(''))
  }
  function renderUI(){
+  const partyBtn=$('.ij-expedition [data-act="party"]')
+  const title=s.free?(s.visits>=3?'仲間 ✉':'仲間'):'旅団'
+  if(partyBtn.getAttribute('aria-label')!==title){
+   partyBtn.setAttribute('aria-label',title);partyBtn.innerHTML=icon('party')+title
+  }
   const p=s.party.find(p=>p.i===focus),down=s.party.filter(a=>a.hp<=0).sort((a,b)=>a.bleed-b.bleed)
   $('small').textContent='旅の記録　✦　'+s.day+'日目'
   $('h1').textContent=villageMode?(focus===monument.id?'追悼碑':'川辺の農村'):lands[s.land][0]
@@ -147,7 +152,7 @@ export default {
    const a=s.relics?.find(q=>q.land===i)
    return '<p>'+name+'　'+(a?a.title+'<br>'+a.day+'日目　'+a.name:'未入手')+'</p>'
   }).join('')+btn('journal','日誌へ',null,'日誌へ'))
-  if(k==='close')bar.hidden=true
+  if(k==='close'||k==='later')bar.hidden=true
   if(k==='retreat')retreat(s)
   if(k==='heal')medicine(s)
   if(k.startsWith('go:')){s.next=Number(k.slice(3));bar.hidden=true;notify('明日の旅先　'+(lands[s.next]?.[0]||'おまかせ'))}
@@ -176,7 +181,7 @@ export default {
    lastPhase=s.phase
    if(s.phase==='野営'&&!s.fled){
     const {tomorrow}=purpose(s)
-    notify(s.beginnings&&s.day===1?'ミオはお母さんのもとへ。明日は'+lands[tomorrow][0]+'へ。':lands[s.land][2].startsWith('の')?'故郷の村に到着。明日は'+lands[tomorrow][0]+'へ。':lands[s.land][2]+' 明日は'+lands[tomorrow][0]+'へ。')
+    notify(s.free&&s.visits===3?'本陣から手紙が届いた。「仲間」で読めます。':s.free&&s.day===1?'ミオはお母さんのもとへ。「仲間」から酒場に立ち寄れます。':s.beginnings&&s.day===1?'ミオはお母さんのもとへ。明日は'+lands[tomorrow][0]+'へ。':lands[s.land][2].startsWith('の')?'故郷の村に到着。明日は'+lands[tomorrow][0]+'へ。':lands[s.land][2]+' 明日は'+lands[tomorrow][0]+'へ。')
    }
   }
   if(now-lastSave>4000){save();lastSave=now}

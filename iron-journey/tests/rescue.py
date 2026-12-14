@@ -7,7 +7,7 @@ with sync_playwright() as pw:
  p.goto('http://127.0.0.1:8173/iron-journey/')
  for name,land,t in [('found',0,19),('escort',0,30),('home',0,43)]:
   p.evaluate("""async ([land,t])=>{
-   const {newJourney,tick}=await import('./js/travel.mjs?v=7')
+   const {newJourney,tick}=await import('./js/travel.mjs?v=8')
    const s=newJourney();s.land=land
    for(let j=0;j<t*20;j++)tick(s,.05)
    sessionStorage.setItem('test',JSON.stringify(s))

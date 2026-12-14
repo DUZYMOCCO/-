@@ -1,11 +1,11 @@
 import * as T from '../vendor/three.module.min.js'
 import {guests} from './wanderers.mjs?v=5'
 import {drawMonument,monument} from './memorial.mjs?v=5'
-import {farm,farmWorkers} from './farm.js?v=7'
+import {farm,farmWorkers} from './farm.js?v=8'
 import {TIERS} from './equipment-tiers.mjs?v=2'
-import {road} from './travel.mjs?v=7'
+import {road} from './travel.mjs?v=8'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=7'
+import {ground,batches,landscape,release} from './world.js?v=8'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -70,7 +70,7 @@ export function view(el,select){
   start=null
  }
  canvas.onpointercancel=e=>{pointers.delete(e.pointerId);start=null}
- function actor(p,camp){
+ function actor(p,camp,traveler=false){
   const enemy=p.i===undefined,i=p.i||0,x=p.x,z=p.z,y=p.farming?0:ground(x,z),f=p.face||0
   const stride=sin(t*9+i)*min(1,p.walk||0),sit=camp&&!p.walk,fallen=p.hp<=0
   const jump=fallen?0:Math.abs(stride)*.092-(sit?.28:0),k=p.child?.64:p.boss?2.05:p.giant?1.68:p.wolf?.84:1
@@ -83,7 +83,7 @@ export function view(el,select){
   const armor=TIERS[p.gear?.[1]?.tier-1]?.visualColor
   if(p.guest&&p.job===2){part('log',0x48301b,.52,1.56,0,.066,3.14,.066);part('box',p.guest,.54,2.66,.45,.095,.74,.96)}
   const metal=armor||0x7c94a9,gold=0xf6ba52,boot=0x41262a
-  const cloth=p.guest||[0xc42728,0xf9edd3,0x25538a,0x2d7867,0xb04824,0x653a7f][p.job]
+  const cloth=traveler?[0x995637,0xe1c998,0x52758a,0x50754e,0xb47740,0x815670][p.job]:p.guest||[0xc42728,0xf9edd3,0x25538a,0x2d7867,0xb04824,0x653a7f][p.job]
   if(p.civilian){
    part('cone',p.child?0xffb832:0x367e88,0,.81,0,1.05,1.28,1.05)
    part('stone',0xffcd99,0,1.45,0,.68,.71,.68)
@@ -125,9 +125,14 @@ export function view(el,select){
   part('box',gold,0,.9,.49,.12,.42,.045,.18)
   part('box',0xffc387,0,1.36,0,.54,.55,.51)
   for(const j of [-1,1])part('box',0x32232a,.121*j,1.36,-.266,.055,.091,.025)
-  part('stone',p.job===1?0xfff5cd:p.job===3?0x477048:metal,0,1.57,.029,.81,.58,.81)
+  if(traveler){
+   part('box',boot,.31,.75,.36,.44,.39,.25)
+   part('box',0xb8824d,.31,.84,.5,.44,.16,.07)
+   part('box',boot,0,.98,-.36,.105,.84,.04,0,.72)
+  }
+  part('stone',traveler?cloth:p.job===1?0xfff5cd:p.job===3?0x477048:metal,0,1.57,.029,.81,.58,.81)
   part('log',p.job===1?0xd99a47:boot,0,1.48,0,.77,.072,.81)
-  if(p.job===1||p.job===3)part('cone',cloth,0,1.86,.04,.71,.66,.74,-.25)
+  if(traveler||p.job===1||p.job===3)part('cone',cloth,0,1.86,.04,.71,.66,.74,-.25)
   else part('box',cloth,0,1.83,.08,.105,.28,.55,.24)
   if(fallen){
    put('box',0xf03520,x,y+1.22,z,.54,.15,.15)
@@ -151,10 +156,10 @@ export function view(el,select){
    part('gem',gold,-.47,.78,-.47,.21,.42,.07)
   }
   if(p.job===0||p.job===5||p.job===1){
-   const h=p.job===0?3.4:2.38
+   const h=p.job===0&&!traveler?3.4:2.38
    part('log',boot,.52,h/2,-.28,.074,h,.074,-atk*.81)
    part('gem',steel||(p.job===1?0x4afabd:gold),.52,h,-.28-atk*.86,.23,.42,.24)
-   if(!p.job){
+   if(!p.job&&!traveler){
     for(let j=0;j<8;j++)part('box',j===6?gold:0xb81b25,.52,2.75,.15*j-.18,.059,.91-j*.034,.17,0,sin(t*4+j)*.09)
    }
   }else if(p.job===3){
@@ -309,7 +314,7 @@ export function view(el,select){
    for(const h of [-1,1])put('box',0x433536,x+h*.24,y,z,.58,.045,.14,0,-.34*h,h*.54*sin(t*5+j))
   }
   for(const a of s.party){
-   actor(a,camp&&!(s.time>95&&a===s.party[s.day%s.party.length]))
+   actor(a,camp&&!(s.time>95&&a===s.party[s.day%s.party.length]),s.free)
    point.set(a.x,ground(a.x,a.z)+1,a.z).project(cam)
    if(point.z<1)hits.push([a.i,(point.x+1)*el.clientWidth/2,(1-point.y)*el.clientHeight/2])
   }

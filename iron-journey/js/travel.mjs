@@ -1,6 +1,6 @@
 import {drawName,usedNames,given} from './names.mjs?v=4'
 import {advance} from './guild.mjs?v=5'
-import {prepareVillage,dawn,fieldLimit} from './village.mjs?v=7'
+import {prepareVillage,dawn,fieldLimit} from './village.mjs?v=8'
 import {encounter} from './wanderers.mjs?v=5'
 import {arrive,traders} from './caravan.mjs?v=5'
 import {upgrade,enroll,train,awaken,stats,note,inherit,beginBattle,credit,endBattle,formation} from './company.mjs?v=5'
@@ -18,16 +18,16 @@ export const road=d=>4*Math.sin(d*.062)+1.7*Math.sin(d*.14)
 function recruit(i,name){
  return {name,i,job:i===0?0:1+(i*7+3)%5,trait:(i*7+Math.floor(i/5))%5,hp:100,x:(i%3-1)*1.4,z:Math.floor(i/3)*1.55,cd:0,level:1,xp:0,kills:0,rescues:0,bonds:{},log:[],face:0}
 }
-export function fresh(size=30){
+export function fresh(size=30,free=false){
  const used=new Set()
- const s=upgrade({relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:Array.from({length:size},(_,i)=>recruit(i,drawName(used)))})
+ const s=upgrade({free,relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:Array.from({length:size},(_,i)=>recruit(i,drawName(used)))})
  prepareVillage(s)
  return s
 }
 export function newJourney(){
- const s=fresh(4)
+ const s=fresh(4,true)
  s.party[3].job=2
- s.beginnings={stage:'search',child:{civilian:true,child:true,x:road(29)+1.5,z:-29,face:Math.PI}}
+ s.beginnings={founder:s.party[0].name,stage:'search',child:{civilian:true,child:true,x:road(29)+1.5,z:-29,face:Math.PI}}
  return s
 }
 function rescue(s,dt){
@@ -49,7 +49,7 @@ function rescue(s,dt){
   b.stage='done';s.phase='野営';s.time=84;s.visits++;arrive(s)
   s.relics.push({land:0,title:'赤いリボン',name:guide.name,day:1})
   for(const a of P)grow(a,4)
-  note(s,'母の胸に飛び込んだミオは、'+guide.name+'に赤いリボンをくれた。明日は村の二人も旅に加わるという。',guide)
+  note(s,'母の胸に飛び込んだミオは、'+guide.name+'に赤いリボンをくれた。村の酒場に旅人が集まっているそうだ。',guide)
   return
  }
  P.forEach((a,i)=>{
@@ -165,10 +165,10 @@ export function tick(s,dt){
   const wiped=!P.length
   s.day++;dawn(s)
   const used=usedNames(s)
-  const count=wiped?Math.max(0,12-P.length):s.village.auto?3:0
+  const count=s.free?(P.length?0:1):wiped?Math.max(0,12-P.length):s.village.auto?3:0
   for(let k=0;k<count&&P.length<fieldLimit(s);k++){
    const n=++s.serial,a=recruit((n*7)%29+1,drawName(used))
-   a.i=29+n;enroll(a,s.day);P.push(a);note(s,a.name+'が旅団に加わった。',a)
+   a.i=29+n;enroll(a,s.day);P.push(a);note(s,a.name+(s.free?'が倒れた一行の旅日誌を拾い、旅を引き継いだ。':'が旅団に加わった。'),a)
   }
   if(!P.some(a=>a.job===0))P[0].job=0
   s.speech=null;s.encounter=s.won?((s.day-1)%5===1?'休息':(s.day-1)%3===0?'群狼':(s.day-1)%4===0?'巨獣':'魔獣'):'魔獣'
@@ -188,8 +188,8 @@ export function tick(s,dt){
    note(s,'街道は穏やかだ。'+a.name+'と'+b.name+'が旅の歌を作った。',a,b)
   }else if(!s.fought&&s.d>=46){
    s.phase='交戦';s.fought=true;beginBattle(s)
-   const small=s.beginnings&&!boss&&!s.won&&P.length<20
-   s.enemies=Array.from({length:small?Math.max(1,Math.floor(P.length*.45)):boss?15:s.encounter==='群狼'?17:s.encounter==='巨獣'?4:[8,10,13,6,15,11][s.land]},(_,i)=>({x:road(55)+i%5*1.9-4,z:-56-Math.floor(i/5)*2,giant:s.encounter==='巨獣',wolf:s.encounter==='群狼',hp:boss&&!i?1150:s.encounter==='巨獣'?620:s.encounter==='群狼'?125:115+Math.min(110,s.day*5),boss:boss&&!i,cd:0,face:Math.PI}))
+   const small=s.free||(s.beginnings&&!boss&&!s.won&&P.length<20)
+   s.enemies=Array.from({length:small?Math.max(1,Math.floor(P.length*.45)):boss?15:s.encounter==='群狼'?17:s.encounter==='巨獣'?4:[8,10,13,6,15,11][s.land]},(_,i)=>({x:road(55)+i%5*1.9-4,z:-56-Math.floor(i/5)*2,giant:s.encounter==='巨獣',wolf:s.encounter==='群狼',hp:boss&&!i?(s.free?360:1150):s.encounter==='巨獣'?620:s.encounter==='群狼'?125:115+Math.min(110,s.day*5),boss:boss&&!i,cd:0,face:Math.PI}))
    note(s,boss?'要塞の前で魔王と対峙した。':'街道に'+(s.encounter||'魔獣')+'の群れが現れた。')
   }else if(s.d>=122){
    s.phase='野営';s.visits++;s.time=84;arrive(s)
@@ -197,6 +197,7 @@ export function tick(s,dt){
    keepsake(s,host);advance(s,"arrive",1,host)
    if(s.beginnings&&s.visits===3)note(s,'旅人が言った。「街道の魔獣は、みんな同じ焼き印をつけていたよ」')
    if(s.beginnings&&s.visits===6)note(s,'焼き印は暮影の要塞の紋章だった。魔獣を放った魔王の居場所がわかった。')
+   if(s.free&&s.visits===3)note(s,'本陣から入隊の誘いが届いた。返事はいつでもいいそうだ。')
    if(!boss)note(s,(s.land===3?host.name:'')+lands[s.land][2],host)
    for(const p of P)grow(p,2)
    s.gold+=35;note(s,"旅の報酬 35G。軍資金は"+s.gold+"Gになった。")
@@ -241,7 +242,7 @@ export function tick(s,dt){
     if(a.cd<=0){
      a.cd=foe?1.25:(1+i%4*.15)*(a.skill===4?.8:1);a.swing=.38;b.flash=.17
      if(foe){
-      const raw=s.beginnings&&s.visits<3?23:a.boss?70:a.giant?54:a.wolf?26:33
+      const raw=s.free&&a.boss?36:s.beginnings&&s.visits<3?23:a.boss?70:a.giant?54:a.wolf?26:33
       const damage=raw*(b.fed?.5:1)*(b.job===2?.68:1)*(b.i===s.ward?.6:1)*(1-stats(b).resist)*(b.skill===0&&b.hp<35?.5:1)
       b.fed=false;credit(s,b,'taken',Math.min(b.hp,damage));train(b,1,raw*.04);b.hp-=damage
      }else{

@@ -1,4 +1,4 @@
-import {fieldLimit,capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=7'
+import {invite,enlist,fieldLimit,capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=8'
 import {advanced,potential} from './company.mjs?v=5'
 
 export function villagePanels(s,btn,panel,jobs,traits,visit){
@@ -8,6 +8,18 @@ export function villagePanels(s,btn,panel,jobs,traits,visit){
  const role=a=>a.rank?advanced[a.job]:jobs[a.job]
  const summary=a=>role(a)+'　Lv.'+a.level+'　'+potential(a)
  const planned=id=>v.plans.find(q=>q.incoming===id)
+ function tavern(){
+  if(!s.visits)return panel('街道の酒場','<p>ミオを送り届けたら、村の酒場に寄ってみよう。</p>')
+  panel('街道の酒場　'+s.gold+' G',act('v-plan','同行と待機')+
+   '<p>同行 '+s.party.length+' / 6　待機 '+s.reserve.length+'人<br>誘った仲間は翌朝に合流します。満員なら酒場で待ちます。</p>'+
+   candidates(s).map((a,i)=>a?'<div><b>'+a.name+'</b><p>'+summary(a)+'　'+traits[a.trait]+'</p>'+
+    act('v-invite:'+i,'誘う　'+fee(a)+'G',s.gold>=fee(a)&&s.reserve.length<capacity)+'</div>':'').join(''))
+ }
+ function letter(){
+  const hero=s.party.find(p=>p.job===0)
+  panel('本陣からの手紙','<h3>'+hero.name+' 殿</h3><p>湖畔の子を家に送り届けた日のことを、今も村の人々が話しています。街道を行く人々のため、その力を貸してはくれませんか。</p><p>入隊すると仲間を連れたまま兵士の募集と自動補充が始まります。旅人のままでも旅は続けられます。</p>'+
+   act('v-enlist','仲間と入隊する')+act('later','今は旅を続ける'))
+ }
  function home(){
   const {gross,wages,net}=income(s)
   panel('川辺の農村',act('v-see','村を眺める')+act('v-hire','雇用')+act('v-plan','編成')+act('v-build','開発')+act('guild','ギルド')+act('v-see:-2','追悼碑')+
@@ -37,21 +49,28 @@ export function villagePanels(s,btn,panel,jobs,traits,visit){
    const a=s.reserve.find(p=>p.i===incoming),b=s.party.find(p=>p.i===outgoing)
    return row('v-cancel:'+incoming,(b?.name||'空席')+' → '+a.name,'取り消す')
   }).join('')
-  panel('明日の遠征隊',act('v-home','農村へ')+act('v-auto','欠員の自動補充　'+(v.auto?'する':'しない'))+
+  panel(s.free?'明日の旅仲間':'明日の遠征隊',(s.free?act('v-inn','酒場へ'):act('v-home','農村へ'))+(s.free?'':act('v-auto','欠員の自動補充　'+(v.auto?'する':'しない')))+
    '<p>次の朝に交代します。旗手は遠征に残ります。出発前に交代相手が戦死した場合は、その空席に入ります。</p>'+
    (pending?'<h3>交代予定</h3>'+pending:'')+'<h3>遠征に出す仲間</h3>'+
-   s.reserve.filter(p=>!planned(p.i)).map(a=>row('v-pick:'+a.i,a.name,summary(a))).join('')+act('v-hire','雇用所へ'))
+   s.reserve.filter(p=>!planned(p.i)).map(a=>row('v-pick:'+a.i,a.name,summary(a))).join('')+(s.free?'':act('v-hire','雇用所へ')))
  }
  function pick(id){
   const a=s.reserve.find(p=>p.i===id);if(!a)return
   const empty=s.party.length+v.plans.filter(q=>q.outgoing===-1).length<fieldLimit(s)
   panel(a.name+'の交代相手',act('v-plan','編成へ')+
    (empty?row('v-swap:'+id+':-1','空席で出発','交代なし'):'')+
-   '<p>農村に戻す兵士を選んでください。護衛は交代時に解除されます。</p>'+
+   '<p>'+(s.free?'酒場で待つ仲間':'農村に戻す兵士')+'を選んでください。護衛は交代時に解除されます。</p>'+
    s.party.filter(p=>p.job!==0&&p.hp>0&&!v.plans.some(q=>q.outgoing===p.i)).map(p=>row('v-swap:'+id+':'+p.i,p.name,summary(p))).join(''))
  }
  return function handle(k){
   const [cmd,n,m]=k.split(':')
+  if(s.free){
+   if(cmd==='v-inn'||cmd==='v-home'||cmd==='v-hire')return tavern()
+   if(cmd==='v-invite'){invite(s,+n);return tavern()}
+   if(cmd==='v-letter'&&s.visits>=3)return letter()
+   if(cmd==='v-enlist'&&enlist(s))return home()
+   if(['v-auto','v-buy','v-up','v-build'].includes(cmd))return
+  }
   switch(cmd){
    case 'v-see':visit(true,n===undefined?-1:+n);break
    case 'v-back':visit(false);break
