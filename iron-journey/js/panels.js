@@ -4,7 +4,7 @@ import {TIERS} from './equipment-tiers.mjs?v=2'
 export function companyPanels(s,btn,panel,profile,roster,lands){
  const action=(key,text,enabled=true)=>enabled?btn(key,text,null,text):'<button disabled>'+text+'</button>'
  const row=(key,label,value)=>'<button class="ij-row" data-act="'+key+'">'+label+'<span>'+value+'</span></button>'
- const name=(item,a)=>item?'<b style="color:'+TIERS[item.tier-1].color+'">◆</b> '+itemName(item,a):'未装備'
+ const name=(item,a)=>item?'<b style="text-shadow:0 0 1px #372811;color:'+TIERS[item.tier-1].color+'">◆</b> '+itemName(item,a):'未装備'
  function details(a){
   const v=stats(a)
   return '<div class="ij-summary">'+

@@ -1,10 +1,10 @@
 import * as T from '../vendor/three.module.min.js'
 import {guests} from './wanderers.mjs?v=3'
-import {farm,farmWorkers} from './farm.js?v=3'
+import {farm,farmWorkers} from './farm.js?v=4'
 import {TIERS} from './equipment-tiers.mjs?v=2'
-import {road} from './travel.mjs?v=3'
+import {road} from './travel.mjs?v=4'
 import {atmosphere} from './sky.js?v=1'
-import {ground,batches,landscape,release} from './world.js?v=3'
+import {ground,batches,landscape,release} from './world.js?v=4'
 const {sin,cos,min,max}=Math
 export function view(el,select){
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
@@ -268,7 +268,7 @@ export function view(el,select){
   const hit=who&&hits.find(h=>h[0]===who.i)
   label.hidden=!hit
   if(hit){
-   const msg=who.name+(down?(down.care?'　救助中':'　負傷'):who.i===talk?.id?'「'+talk.text+'」':'　HP '+Math.ceil(who.hp))
+   const msg=who.name.split('・')[0]+(down?(down.care?'　救助中':'　負傷'):who.i===talk?.id?'「'+talk.text+'」':'　HP '+Math.ceil(who.hp))
    if(label.textContent!==msg)label.textContent=msg
    const edge=label.offsetWidth/2+9
    label.style.transform='translate(-50%,-100%) translate('+max(edge,min(el.clientWidth-edge,hit[1]))+'px,'+max(87,min(el.clientHeight-110,hit[2]-el.clientHeight*.085))+'px)'

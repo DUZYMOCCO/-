@@ -1,4 +1,4 @@
-import {capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=3'
+import {capacity,facilities,buildCost,fee,candidates,hire,build,schedule,income} from './village.mjs?v=4'
 import {advanced,potential} from './company.mjs?v=3'
 
 export function villagePanels(s,btn,panel,jobs,traits,visit){

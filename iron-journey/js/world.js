@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {road} from './travel.mjs?v=3'
+import {road} from './travel.mjs?v=4'
 const {sin,cos,abs,max,min}=Math
 let region=0
 export function ground(x,z){

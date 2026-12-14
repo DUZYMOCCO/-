@@ -1,33 +1,35 @@
+import {drawName,usedNames,ensureNames} from './names.mjs?v=4'
 import {note,enroll,train} from './company.mjs?v=3'
 export const capacity=48
-const names='マヤ シグル トト フェリス ジェイド サラサ ミーシャ クルト ファナ リズ ケイン リーネ ノエル オズ ルディ ベラ ヒュー イオ リタ モカ レオ ナギ エリオ キアラ サイラス ユキ フローラ ライカ エルザ アデル'.split(' ')
 export const facilities=['段々畑','薬草園','練兵所']
 export const buildCost=n=>120+100*n
 export const fee=a=>[60,100,180,320,600][a.talent]+(a.level-1)*15
-function volunteer(seed,day,job,talent){
- const idx=seed%names.length
- return enroll({name:names[idx]+(seed>=names.length?'・'+(1+Math.floor(seed/names.length)):''),job,talent,
+function volunteer(seed,day,job,talent,used){
+ return enroll({name:drawName(used),job,talent,
  trait:(seed*7+Math.floor(seed/5))%5,hp:100,x:0,z:0,cd:0,level:1,xp:0,kills:0,rescues:0,bonds:{},log:[],face:0},day)
 }
 function sign(s,p){
  p.i=29+(++s.serial);p.joined=s.day;s.reserve.push(p)
 }
 export function prepareVillage(s){
+ ensureNames(s)
  if(s.village)return
  s.reserve=[]
  s.village={level:[0,0,0],plans:[],harvest:0,herb:0,board:[],day:0,auto:true}
- for(const [n,job] of [1,2,3].entries())sign(s,volunteer(n,s.day,job,n===0?2:1))
+ const used=usedNames(s)
+ for(const [n,job] of [1,2,3].entries())sign(s,volunteer(n,s.day,job,n===0?2:1,used))
  candidates(s)
 }
 export function candidates(s){
  const v=s.village
  if(v.day!==s.day){
   v.day=s.day
+  const used=usedNames(s)
   v.board=Array.from({length:5},(_,i)=>{
    const seed=3+(s.day-1)*5+i
    const score=(seed*43+s.day*17+s.land*11)%100
    const talent=i===0?0:score<47?1:score<82?2:score<96?3:4
-   const p=volunteer(seed,s.day,1+(s.day+i-1)%5,talent)
+   const p=volunteer(seed,s.day,1+(s.day+i-1)%5,talent,used)
    p.level=1+Math.min(4,Math.floor(s.day/8),seed%5)
    return p
   })

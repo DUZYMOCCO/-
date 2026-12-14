@@ -1,5 +1,6 @@
+import {drawName,usedNames,given} from './names.mjs?v=4'
 import {advance} from './guild.mjs?v=3'
-import {prepareVillage,dawn} from './village.mjs?v=3'
+import {prepareVillage,dawn} from './village.mjs?v=4'
 import {encounter} from './wanderers.mjs?v=3'
 import {arrive,traders} from './caravan.mjs?v=3'
 import {upgrade,enroll,train,awaken,stats,note,inherit,beginBattle,credit,endBattle,formation} from './company.mjs?v=3'
@@ -11,14 +12,15 @@ export const lands = [
  ['暮影の要塞','魔王の討伐','魔王が倒れ、街道に旅人が戻った。'],
  ['紺碧の入江','海の向こうの港を探す','帆船の見える岬に旅団の旗を立てた。']
 ]
-export const names='アルト リリア ガルド ミナ ロイ シオン ニナ レオン フィン テオ ユノ エマ オルガ ルカ アイラ クロエ バルト ノア ロゼ コハク カイ セナ ミカ ラルフ ソラ ルナ ハル イヴ ジル メル'.split(' ')
 export const jobs=['旗手','治療師','盾兵','弓兵','剣士','槍兵']
 export const traits=['世話好き','向こう見ず','のんびり屋','慎重派','負けず嫌い']
 export const road=d=>4*Math.sin(d*.062)+1.7*Math.sin(d*.14)
+function recruit(i,name){
+ return {name,i,job:i===0?0:1+(i*7+3)%5,trait:(i*7+Math.floor(i/5))%5,hp:100,x:(i%3-1)*1.4,z:Math.floor(i/3)*1.55,cd:0,level:1,xp:0,kills:0,rescues:0,bonds:{},log:[],face:0}
+}
 export function fresh(){
- const s=upgrade({relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:names.map((name,i)=>({
- name,i,job:i===0?0:1+(i*7+3)%5,trait:(i*7+Math.floor(i/5))%5,hp:100,x:(i%3-1)*1.4,z:Math.floor(i/3)*1.55,cd:0,level:1,xp:0,kills:0,rescues:0,bonds:{},log:[],face:0
- }))})
+ const used=new Set()
+ const s=upgrade({relics:[],ward:-1,dead:[],serial:0,safe:false,herbs:4,day:1,time:0,d:0,land:0,next:-1,won:false,phase:'行軍',enemies:[],events:[],miles:0,visits:0,party:Array.from({length:30},(_,i)=>recruit(i,drawName(used)))})
  prepareVillage(s)
  return s
 }
@@ -30,7 +32,7 @@ function say(s,a,text){
  s.speech={id:a.i,text,until:s.time+3.4}
 }
 function help(s,a,b){
- say(s,a,b.name+'、肩を貸すよ！')
+ say(s,a,given(b)+'、肩を貸すよ！')
  b.bleed=0;b.care=0;b.hp=55;b.flash=.4;a.rescues++;advance(s,"save",1,a);grow(a,4);train(a,2,5);credit(s,a,"aid");awaken(s,b)
  for(const [p,q] of [[a,b],[b,a]])p.bonds[q.i]=(p.bonds[q.i]||0)+1
  note(s,a.name+'が'+b.name+'を助け起こした。'+(a.bonds[b.i]===2?' 二人は親友になった。':''),a,b)
@@ -123,12 +125,11 @@ export function tick(s,dt){
   s.herbs=Math.min(5,s.herbs+1)
   const wiped=!P.length
   s.day++;dawn(s)
-  const recruits=fresh().party
+  const used=usedNames(s)
   const count=wiped?Math.max(0,12-P.length):s.village.auto?3:0
   for(let k=0;k<count&&P.length<30;k++){
-   const n=++s.serial,a=recruits[(n*7)%29+1]
-   a.i=29+n;a.name=['ユリ','レイ','レン','ドロテ','ソフィ','キリ','アサ','ニコ','マル','ベル'][n%10]+(Math.floor(n/10)||'')
-   delete a.talent;a.joined=s.day;enroll(a,s.day);P.push(a);note(s,a.name+'が旅団に加わった。',a)
+   const n=++s.serial,a=recruit((n*7)%29+1,drawName(used))
+   a.i=29+n;enroll(a,s.day);P.push(a);note(s,a.name+'が旅団に加わった。',a)
   }
   if(!P.some(a=>a.job===0))P[0].job=0
   s.speech=null;s.encounter=s.won?((s.day-1)%5===1?'休息':(s.day-1)%3===0?'群狼':(s.day-1)%4===0?'巨獣':'魔獣'):'魔獣'
@@ -169,7 +170,7 @@ export function tick(s,dt){
   const a=P.find(p=>s.dead.some(b=>p.bonds[b.i]))
   if(a){
    const b=s.dead.find(b=>a.bonds[b.i])
-   say(s,a,b.name+'も、ここが好きだったろうな。')
+   say(s,a,given(b)+'も、ここが好きだったろうな。')
    note(s,a.name+'は焚き火のそばで、亡き'+b.name+'の話をした。',a)
   }else{
    const p=P[s.day%P.length];say(s,p,"今夜は僕が見張るよ。");note(s,p.name+'が火の番を買って出た。',p)
