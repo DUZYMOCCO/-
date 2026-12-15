@@ -1,0 +1,15 @@
+.adventure-tools{position:fixed;right:max(10px,env(safe-area-inset-right));bottom:max(86px,calc(env(safe-area-inset-bottom) + 82px));z-index:7;display:grid;justify-items:end;gap:.32rem;pointer-events:none}
+.adventure-tools[hidden],.adventure-workbench[hidden]{display:none!important}
+.adventure-status{background:#19221ddd;color:#ddd1ad;border-radius:.25em;padding:.33rem .55rem;font:600 12px/1.25 system-ui,sans-serif;white-space:nowrap}
+.adventure-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.adventure-buttons button{min-width:43px;min-height:44px;padding:0 .55rem;border:1px solid #c0aa71;border-radius:.35rem;color:#efe2bd;background:#151915e8;font:650 12px/1 system-ui,sans-serif;pointer-events:auto;touch-action:none}
+.adventure-buttons button:active{color:#101511;background:#c3ad75}.adventure-buttons button:disabled{opacity:.40}
+.adventure-workbench{position:fixed;inset:0;z-index:30;}
+@media(max-width:580px){.adventure-buttons button{min-width:40px;padding:0 .46rem;}.adventure-tools{bottom:max(91px,calc(env(safe-area-inset-bottom) + 86px));}}
+/* Keep art-side fire buttons out of the field's real forward pedal hit region. */
+@media(pointer:coarse),(max-width:700px){
+  .adventure-tools{bottom:calc(var(--bot, max(10px,env(safe-area-inset-bottom))) + 154px)}
+}
+@media(pointer:coarse) and (max-height:495px){
+  .adventure-tools{bottom:calc(var(--bot, max(10px,env(safe-area-inset-bottom))) + 128px)}
+}

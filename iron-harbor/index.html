@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#282521">
+<title>鉄喰いの港｜風切峠を越えて・体験版</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./03_field/field.css">
+<link rel="stylesheet" href="./integration/adventure.css">
+<link rel="stylesheet" href="./harbor.css">
+<link rel="preload" href="./02_workshop/workbench.css" as="style">
+</head>
+<body>
+<canvas id="field-view" aria-label="鉄喰いの港　走行画面"></canvas>
+<div id="field-vignette"></div>
+<div id="field-scope" hidden><span></span><b id="field-optic"></b></div>
+<main id="field-hud">
+  <div id="field-route">
+    <div class="dial" aria-hidden="true"><i id="field-arrow"></i></div>
+    <div><small id="field-location">炉ノ窪</small><strong id="field-goal">風切峠へ</strong></div>
+    <span class="metric"><b id="field-meters">95</b> m</span>
+  </div>
+  <button id="field-map-toggle" class="press map-button" aria-label="地図・時刻・音の設定を開く" title="地図・観測設定 (M)">
+    <svg viewBox="0 0 30 24" aria-hidden="true"><path d="M2 5L11 2L19 5L28 2V19L19 22L11 19L2 22ZM11 2V19M19 5V22"/></svg><span>地図</span>
+  </button>
+  <div id="field-message" role="status" aria-live="polite" hidden></div>
+  <div id="field-hint">前進を長押しして峠へ</div>
+  <div id="field-driving">
+    <div id="drive-pad" aria-label="上下で前進・後退、左右で旋回" role="group">
+      <i class="stick-n"></i><i class="stick-w"></i><i class="stick-e"></i><i class="stick-s"></i>
+      <div id="drive-stick"></div>
+    </div>
+    <div id="field-instruments">
+      <div id="field-speed"><b id="speed-number">0</b><span>km/h</span></div>
+      <div id="field-ground"></div>
+    </div>
+    <div class="field-center">
+      <button id="field-action" hidden></button>
+      <button id="field-turn" class="press" title="切り返し (Q)" aria-label="切り返し"><span aria-hidden="true">↶</span> 切り返し</button>
+    </div>
+    <div id="drive-pedals">
+      <button class="press" id="drive-forward" aria-label="前進"><i></i>前進</button>
+      <button class="press" id="drive-back" aria-label="制動・後退">後退</button>
+    </div>
+  </div>
+</main>
+<section id="field-menu" role="dialog" aria-modal="true" aria-labelledby="field-menu-title" hidden>
+  <div class="folio">
+    <header>
+      <div><small>鉄喰いの港　｜　旅の手帳・体験版</small><h1 id="field-menu-title">干海盆の街道</h1></div>
+      <button id="field-close" aria-label="地図を閉じる">戻る ×</button>
+    </header>
+    <div class="folio-columns">
+      <div>
+        <div id="chart"></div>
+        <div id="map-legend">● 集落　 ◇ 廃墟　 ▲ 現在地<span id="field-route-stamps"></span></div>
+        <div class="map-tools"><button id="field-follow">道案内に戻す</button><div id="field-features"></div></div>
+      </div>
+      <div class="notes">
+        <div class="notes-card">
+          <h2 id="map-title">炉ノ窪</h2><p id="map-text"></p><p id="map-supply" hidden></p>
+          <button id="field-pin">行き先にする</button>
+        </div>
+        <div class="settings-row"><label>観測</label><div>
+          <button data-tier="0">通常</button><button data-tier="1">望遠</button><button data-tier="2">精密</button><button id="field-thermal">赤外線風</button>
+        </div></div>
+        <div class="settings-row"><label>時刻</label><div>
+          <button data-hour="auto">自動</button><button data-hour="6.3">朝</button><button data-hour="14.7">昼</button><button data-hour="18.65">夕</button><button data-hour="23">夜</button>
+        </div></div>
+        <p class="instructions">初めての回収：前進を長押し。積み場で鉄片を自動回収。切り返して前進し、工房で装甲を作ろう。<br><span class="touch-help">左スティックで曲がる。</span>小型は通り抜けても、相手をしてもいい。落ちた部品は近づくと自動回収。</p>
+        <p class="instructions keyboard-help">WASD / 矢印　移動　　Q　切り返し<br>E　工房・回収　　M　地図<br>F / 2 / 3　主・副・特殊　　V　望遠　　I　赤外線風</p>
+        
+        <div id="field-delivered"></div>
+      </div>
+    </div>
+  </div>
+</section>
+<div id="field-loading" role="status">風切峠を越えて　／　体験版<span>鉄喰いの港</span>
+<noscript>このゲームには JavaScript と WebGL 2 が必要です。</noscript></div>
+<script type="module" src="./startup.js"></script>
+</body>
+</html>
+

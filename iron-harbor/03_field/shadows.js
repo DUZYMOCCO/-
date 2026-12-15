@@ -1,0 +1,97 @@
+import * as T from './vendor/three.module.min.js';
+import {trees,structures,dressing,stones,clamp,heightAt,rng} from './world.js';
+// Analytic ground occlusion in a small moving atlas. No depth camera and no second scene pass.
+// Contact is static at the roots; the projected silhouettes follow the same solar vector as the sky.
+export function prepareShadows(uniforms){
+  const size=1024,span=166;
+  const cv=document.createElement('canvas');cv.width=size;cv.height=size;
+  const c=cv.getContext('2d',{alpha:false});
+  const tex=new T.CanvasTexture(cv);tex.flipY=false;tex.generateMipmaps=true;tex.anisotropy=2;
+  uniforms.localShade={value:tex};uniforms.shadeBox={value:new T.Vector3()};
+  uniforms.track={value:new T.Vector4()};uniforms.lamps={value:new T.Vector4()};
+  const cases={
+    repair:[8.7,7.37,5.35],mill:[8.7,7.37,5.35],shack:[7.6,7.45,4.19],
+    salt:[7.6,7.47,5.09],steam:[7.65,7.44,4.1],well:[5.74,3,5],log:[6.4,3.35,1.9],rack:[5.9,3.55,1.9],
+    water:[4.1,4.1,8.6],broken:[4.1,4.1,8.6],wreck:[7.32,3.41,3.27],
+    CarSedan:[2,4.2,1.16],CarKeiTruck:[1.69,3.42,1.32],CarVan:[2.14,4.34,1.97],FurnPalletDrums:[1.81,1.18,1.2],
+    PropGuardrail:[3.5,.33,.68],pile:[3,2.5,.83],
+  };
+  let lastX=-999,lastZ=-999,lastH=-999;
+  function poly(pts,col){
+    c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);
+    c.closePath();c.fillStyle=col;c.fill();
+  }
+  function ellipse(x,z,w,d,yaw,color){
+    c.beginPath();c.ellipse(x,z,w,d,yaw,0,Math.PI*2);c.fillStyle=color;c.fill();
+  }
+  function line(x,z,X,Z,r,color){
+    c.beginPath();c.moveTo(x,z);c.lineTo(X,Z);c.lineWidth=r;c.strokeStyle=color;c.stroke();
+  }
+  function update(s){
+    const x=s.x,z=s.z;
+    uniforms.track.value.set(x,z,Math.cos(s.heading),Math.sin(s.heading));
+    const p=uniforms.sunVector.value,dx=clamp(-p.x/Math.max(.48,p.y),-1.58,1.58),dz=clamp(-p.z/Math.max(.48,p.y),-1.56,1.56);
+    uniforms.lamps.value.set(dx,dz,s.speed,s.thermal?0:1-s.day);
+    const a=Math.round(x/36)*36,b=Math.round(z/36)*36,t=Math.round(s.hour*2);
+    if(lastX===a&&lastZ===b&&lastH===t)return;
+    lastX=a;lastZ=b;lastH=t;
+    uniforms.shadeBox.value.set(a,b,1/span);
+    c.setTransform(1,0,0,1,0,0);c.fillStyle='white';c.fillRect(0,0,size,size);
+    c.translate(size*.5,size*.5);c.scale(size/span,size/span);c.translate(-a,-b);
+    const near=(u,v,r=8)=>Math.abs(u-a)<span*.5+r&&Math.abs(v-b)<span*.5+r;
+    const close=[];
+    function project(x,z,kind,yaw,scale){
+      if(!near(x,z,17))return;
+      const dims=cases[kind];
+      if(!dims){
+        const h=kind==='wind'?9.1:kind==='truss'?10.7:7.32;
+        if(kind==='gate'){
+          for(const sign of [-1,1])line(x+sign*7,z,x+sign*7+h*dx,z+h*dz,.52,'#898989');
+          line(x-7+h*dx,z+h*dz,x+7+h*dx,z+h*dz,.67,'#999');
+          line(x-2+h*dx,z+h*dz,x+2+h*dx,z+h*dz,1.51,'#919191');
+        }else if(kind==='wind'||kind==='truss'||kind==='crane'){
+          line(x,z,x+h*dx,z+h*dz,1,'#a4a4a4');
+          for(const sign of [-1,1])line(x+sign*1.47,z,x+sign*.3+h*dx,z+h*dz,.33,'#999');
+          if(kind==='wind')ellipse(x+h*dx,z+h*dz,2.2,1.2,.21,'#adadad');
+        }else{
+          line(x,z,x+h*dx,z+h*dz,.22,'#a5a5a5');
+          line(x-1.56+h*dx,z+h*dz,x+1.56+h*dx,z+h*dz,.23,'#a5a5a5');
+        }
+        return;
+      }
+      const [w,d,h]=dims.map(v=>v*scale);
+      const x0=dx*h,z0=dz*h;
+      const cos=Math.cos(yaw),sin=Math.sin(yaw),round=kind==='water'||kind==='broken';
+      const unit=round?Array.from({length:13},(_,i)=>[Math.sin(i*Math.PI/6.5),Math.cos(i*Math.PI/6.5)]):[[-1,-1],[-1,1],[1,1],[1,-1]];
+      const foot=unit.map(([i,j])=>[x+cos*i*w*.5+sin*j*d*.5,z-sin*i*w*.5+cos*j*d*.5]);
+      const head=foot.map(([u,v])=>[u+x0,v+z0]);
+      if(!round){
+        for(let i=0;i<foot.length;i++){
+          let j=(i+1)%foot.length;poly([foot[i],foot[j],head[j],head[i]],'#8e8e8e');
+        }
+      }else for(const [u,v] of foot)line(u,v,u+x0*.7,v+z0*.7,.19,'#969696');
+      poly(head,'#8a8a8a');
+      close.push(()=>ellipse(x,z,w*.67,d*.65,-yaw,'#737373'));
+    }
+    for(const [kind,u,v,yaw,s] of structures)project(u,v,kind,yaw,s);
+    for(const o of dressing)project(o.x,o.z,o.name,o.yaw,o.s);
+    for(const o of stones)if(near(o.x,o.z,o.r*2)){
+      ellipse(o.x+dx*o.h*.27,o.z+dz*o.h*.27,o.r*1.08,o.r*.79,.21,'#ababab');
+    }
+    for(const o of trees)if(near(o.x,o.z,18)){
+      const h=(o.kind==='TreeCedar'?14:o.kind==='TreeBirch'?9:7)*o.s;
+      const u=o.x+dx*h,v=o.z+dz*h;
+      line(o.x,o.z,u,v,Math.max(.16,o.s*.39),'#878787');
+      const rand=rng(366+(o.x*30|0));
+      for(let i=0;i<9;i++){
+        const t=.38+rand()*.52,j=o.x+dx*h*t,k=o.z+dz*h*t;
+        if(o.kind==='TreeDead')line(j,k,j+(rand()-.5)*3,k+(rand()-.5)*3,.094,'#969696');
+        else ellipse(j+(rand()-.5)*3,k+(rand()-.5)*2,.87+rand()*1.07,.36+rand()*1.61,rand()*3,'#9e9e9e');
+      }
+    }
+    for(const fn of close)fn();
+    tex.needsUpdate=true;
+  }
+  return update;
+}
+
