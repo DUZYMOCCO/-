@@ -105,9 +105,13 @@ export function receiveLoot(state,batch) {
 }
 
 // A full cycle is 3.6 seconds. Players can wait as many cycles as they wish.
+const heatHalf=1800
+const heatPhase=ms=>Math.max(0,Number.isFinite(ms)?ms:0)%(heatHalf*2)
 export function heatPosition(ms) {
-  const t=Math.max(0,Number.isFinite(ms)?ms:0)%3600
-  return 1-Math.abs(1800-t)/1800
+  return 1-Math.abs(heatHalf-heatPhase(ms))/heatHalf
+}
+export function heatDirection(ms) {
+  return heatPhase(ms)<heatHalf?1:-1
 }
 export function hitPoints(position) {
   if (!Number.isFinite(position)||position<0||position>1) return null

@@ -156,7 +156,19 @@ export function buildFriend(K,material){
     limbs.push({d,arm,leg,sole});
   }
   let previousTime=null,previousPath=0,pace=0,phase=.78;
-  function update({time,speed,alert,companionTravel}){
+  function update({time,speed,alert,companionTravel,companionSeated}){
+    if(companionSeated){
+      // A fixed seated pose: pelvis on the pad, feet supported. Idle movement is all in the head.
+      upper.position.y=.629;upper.rotation.x=.02;
+      head.rotation.y=.31+.20*Math.sin(time*1.34);
+      head.rotation.z=.024*Math.sin(time*1.91);
+      eyes.scale.y=1-.91*Math.pow(Math.max(0,Math.cos(.81+time*1.76)),164);
+      for(const {d,arm,leg,sole} of limbs){
+        arm.rotation.x=.37;arm.rotation.z=d*.045;
+        leg.position.y=.390;leg.rotation.x=1.19;sole.rotation.x=-1.19;
+      }
+      return;
+    }
     const dt=previousTime==null?0:clamp(time-previousTime,0,.12);
     const measured=Number.isFinite(companionTravel);
     const travel=measured?Math.max(0,companionTravel-previousPath):Math.abs(speed)*dt;

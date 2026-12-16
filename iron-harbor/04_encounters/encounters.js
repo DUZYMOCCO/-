@@ -81,8 +81,13 @@ function sealed(e) {
   }
 }
 function inRing(e,c) { return dist(e,c)<=c.r+1e-7; }
+// Extra pickup margin is measured in seconds of travel; stationary reach stays at 6 m.
+// The same policy backs hints, drive-by collection and manual pickup.
+export function salvageReach(speed) {
+  return 6+Math.min(2.4,Math.abs(finite(speed,0))*.11);
+}
 function nearestDrop(s,p,hooks) {
-  let drop=null,best=6;
+  let drop=null,best=salvageReach(p.speed);
   for(const d of s.drops){
     const distance=dist(p,d);
     if(distance<=best&&clear(hooks,p,d,.7)) {best=distance;drop=d}

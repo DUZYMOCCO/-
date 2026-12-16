@@ -8,6 +8,8 @@ import {buildSettlements} from './settlements.js';
 import {glbAssets} from './objects.js';
 import {addWeather,addSigns} from './weather.js';
 import {fieldControls} from './controls.js';
+import {applyFastTravel,fastTravelStatus} from './fast-travel.js';
+import {putSaltCache} from './salt-cache-art.js';
 
 export function startField(options={}){
   const canvas=document.querySelector('#field-view');
@@ -17,7 +19,7 @@ export function startField(options={}){
   const state=makeState(),materials=makeMaterials(scene);
   const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint);
   const town=buildSettlements(scene,materials.paint),props=glbAssets(scene);
-  const weather=addWeather(scene,materials.uniforms),signs=addSigns(scene);
+  const weather=addWeather(scene,materials.uniforms),signs=addSigns(scene),saltCache=putSaltCache(T,scene);
   const carRoot=new T.Group(),giantRoot=new T.Group();
   carRoot.name='初号車・接地点';giantRoot.name='遠景・旅するもの';scene.add(carRoot,giantRoot);
   const giant=byId.giant;
@@ -25,7 +27,7 @@ export function startField(options={}){
 
   const listeners=new Map(),plugins=[],events=[],direction=new T.Vector3();
   let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0;
-  let w=0,h=0,counter=0,boom=1;
+  let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
   function on(key,fn){
     if(!listeners.has(key))listeners.set(key,new Set());
     const set=listeners.get(key);set.add(fn);return ()=>set.delete(fn);
@@ -34,8 +36,11 @@ export function startField(options={}){
   function event(e){
     events.push({type:e.type,id:e.marker?.id??null,at:+state.time.toFixed(2)});
     if(events.length>32)events.shift();
-    if(e.type==='overlook')controls.toast('峠を越えた。そのまま前進で積み場へ',2300);
-    if(e.type==='salvage')controls.toast('鉄片 ×2 回収　切り返して工房へ',1800);
+    // The default route teaches the stockyard; a pinned trip already has its own guide.
+    if(e.type==='overlook'&&(!state.destination||state.destination==='salvage'))
+      controls.toast('峠を越えた。そのまま前進で積み場へ',2300);
+    if(e.type==='cache')controls.toast('銅巻を積んだ。帰着で導線束 ×1',1750);
+    if(e.type==='salvage')controls.salvageReceipt();
     if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
@@ -55,8 +60,26 @@ export function startField(options={}){
     setHour(h){setHour(state,h)},
     setLens(n){state.tier=clamp(Math.round(Number(n)||0),0,2)},
     setDestination(id){return navigate(state,id)},
+    previewRoadRestrictions(){return options.fastTravelRestrictions?.(state)},
+    // Mission / rescue rules can be connected here when they have real state.
+    fastTravelStatus(id){return fastTravelStatus(state,id,options.fastTravelRestrictions?.(state))},
+    fastTravel(id){
+      if(!menu||paused||lost||document.hidden)return {reason:'unavailable'};
+      const result=applyFastTravel(state,id,options.fastTravelRestrictions?.(state));
+      if(result.marker){
+        carry=0;previous=0;heading=state.heading;boom=1;
+        controls.release();
+        event({type:'fast-travel',marker:result.marker});
+      }
+      return result;
+    },
     toast(text,ms){controls.toast(text,ms)},
-    interact(){return interact(state,event)},turnAround(){turnAround(state)},
+    setRoadCargoGate(fn){roadCargoGate=fn;},
+    interact(){return interact(state,event,roadCargoGate)},turnAround(){turnAround(state)},
+    reportExcavation(marker){
+      if(marker.id==='digGallery'&&state.digGalleryOpen)
+        event({type:'excavationDone',marker,entryOpen:true,dungeonId:marker.dungeonId});
+    },
     snapshot(){
       const info=renderer.info;
       return {
@@ -72,7 +95,7 @@ export function startField(options={}){
         pixelRatio:renderer.getPixelRatio(),width:w,height:h,worldPasses:1,
       };
     },
-    dispose(){disposed=true;cancelAnimationFrame(raf);for(const ext of plugins)typeof ext==='function'?ext():ext.dispose?.();renderer.dispose()},
+    dispose(){disposed=true;cancelAnimationFrame(raf);for(const ext of plugins)typeof ext==='function'?ext():ext.dispose?.();saltCache.dispose();renderer.dispose()},
   };
   const controls=fieldControls(host,{menu(v){menu=v;carry=0}});
   function resize(){
@@ -118,9 +141,17 @@ export function startField(options={}){
         const t=Math.min(1,along/len);
         if(o.base+o.h+.31<y+1.41+(cy-y-1.41)*t)continue;
         const r=o.tag==='trunk'?(o.h>=6.2?2.94:1.32):o.r+.47;
-        const across=vx*uz-vz*ux,sq=r*r-across*across;
-        if(sq<=0)continue;
-        free=Math.min(free,Math.max(.11,(along-Math.sqrt(sq)-.24)/len));
+        const across=Math.abs(vx*uz-vz*ux),sq=r*r-across*across;
+        if(sq>0)free=Math.min(free,Math.max(.11,(along-Math.sqrt(sq)-.24)/len));
+        // Ease in before the hard sweep begins clipping. The safety bound above
+        // still takes effect immediately; the shoulder can only shorten the boom.
+        const edge=clamp((r+2.65-across)/2.65);
+        if(edge>0){
+          const insetSmoothing=1.35*r;
+          const inset=Math.sqrt((sq+Math.hypot(sq,insetSmoothing))*.5);
+          const near=Math.max(.11,(along-inset-.24)/len);
+          free=Math.min(free,1-(1-near)*edge*edge*(3-2*edge));
+        }
       }
       for(let i=1;i<=9;i++){
         const t=i/9;
@@ -130,16 +161,30 @@ export function startField(options={}){
       behindX=x+dx*boom;behindZ=z+dz*boom;
       cy=Math.max(heightAt(behindX,behindZ)+1.08,cy+(1-boom)*4.2);
     }
+    // Portrait only: when the boom retracts past a wall, lift over the near
+    // tailgate and frame the deck above the pedals. No lens or steering change.
+    const closeUp=!zoom ? clamp((.68-camera.aspect)/.23)*clamp((.87-boom)/.53) : 0;
+    const lift=closeUp*3.34;
+    cy+=lift;
     camera.position.set(behindX,cy,behindZ);
-    const offsetPitch=Math.atan2(cy-y-1.16,Math.max(.2,boom*distance))-Math.atan2(cy-y-1.16-(1-boom)*4.2,distance);
+    const offsetPitch=Math.atan2(cy-y-1.16,Math.max(.2,boom*distance))-Math.atan2(cy-y-1.16-(1-boom)*4.2-lift,distance)+.096*closeUp;
     const pitch=scenic?Math.atan2(giantRoot.position.y+55-cy,Math.hypot(giant.x-behindX,giant.z-behindZ)):zoom?.023-.018*(zoom-1):(narrow?-.175:-.173)+slope*.42-offsetPitch;
     const aim=scenic?Math.atan2(giant.x-behindX,behindZ-giant.z):zoom?heading:heading-Math.atan2(offset*boom,distance*boom+6.5);
     direction.set(Math.sin(aim)*Math.cos(pitch),Math.sin(pitch),-Math.cos(aim)*Math.cos(pitch));
     camera.lookAt(direction.add(camera.position));camera.updateMatrixWorld();
   }
+  // A glimpse only after the climb. The horizon model alone uses a stippled fade;
+  // the other creatures, road, sky, fog, visibility queries and camera are unchanged.
+  const horizonPaint=new Set();
+  function revealPass(){
+    const u=clamp((Math.hypot(state.x,state.z)-62)/28);
+    giantRoot.visible=u>0;
+    for(const paint of horizonPaint)paint.opacity=u*u*(3-2*u);
+  }
   function render(dt){
+    revealPass();
     pose(dt);materials.update(state,camera);updateEarth(camera);updateCliffs(camera);town(state,camera);
-    weather(state);signs(state);props.update(state,camera);
+    weather(state);signs(state);saltCache.update(state);props.update(state,camera);
     emit('render',{dt,state});controls.update();renderer.render(scene,camera);counter++;
   }
   function run(now){
@@ -157,6 +202,16 @@ export function startField(options={}){
     raf=requestAnimationFrame(run);
   }
   for(const plugin of options.plugins||[])host.install(plugin);
+  const gl=renderer.getContext(),stableFade=gl.getParameter(gl.SAMPLES)>=4;
+  giantRoot.traverse(o=>{
+    if(!o.isMesh||!o.material?.isMeshStandardMaterial)return;
+    // This model owns its own iron material; configure it before the first draw.
+    // Write only covered MSAA samples instead of speckling whole screen
+    // pixels. Devices with too few samples keep the original alpha hash.
+    o.material.alphaHash=!stableFade;
+    o.material.alphaToCoverage=stableFade;
+    horizonPaint.add(o.material);
+  });
   render(0);document.querySelector('#field-loading').hidden=true;
   raf=requestAnimationFrame(run);
   return host;

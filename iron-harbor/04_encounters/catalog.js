@@ -59,7 +59,10 @@ export const DEFAULT_MARKERS = freeze({
 export function fieldSpawns({salvage=DEFAULT_MARKERS.salvage,giant=DEFAULT_MARKERS.giant}={}) {
   return [
     {id:'first',kind:'rustling',x:salvage.x,z:salvage.z+35},
-    {id:'coil',kind:'skipper',x:salvage.x+11,z:salvage.z+6},
+    // The side trail opens past the first turnaround. It is optional even on sortie one.
+    {id:'coil',kind:'skipper',x:salvage.x+4,z:salvage.z-20},
+    // Optional tidal shoulder, off the tutorial's signed route.
+    {id:'tidal-shell',kind:'limpet',x:salvage.x+61,z:salvage.z-35},
     {id:'giant',kind:'tideback',x:giant.x,z:giant.z}
   ];
 }

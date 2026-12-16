@@ -1,3 +1,4 @@
+import {RELAY} from './linebox.js';
 // Route notes and workshop deliveries, shared by the field menu and adventure.
 export const SURVEY_KEY='iron-harbor:survey:v1';
 export const ROUTES=Object.freeze({
@@ -20,6 +21,10 @@ export function stampSurvey(stamps,id,rank,storage){
   return true;
 }
 export function townSupplies(goods){
-  return entries.flatMap(([id,row])=>Object.hasOwn(goods??{},row.good)&&goods[row.good]>0
+  const rows=entries.flatMap(([id,row])=>Object.hasOwn(goods??{},row.good)&&goods[row.good]>0
     ?[{id,material:row.material,amount:row.amount}]:[]);
+  // A cache is cargo, NOT a fourth town; stampSurvey ignores non-route ids.
+  if(Object.hasOwn(goods??{},RELAY.good)&&goods[RELAY.good]===1)
+    rows.push({id:RELAY.id,material:'coil',amount:1});
+  return rows;
 }

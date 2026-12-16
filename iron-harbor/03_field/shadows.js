@@ -1,3 +1,4 @@
+import {RELAY} from './linebox.js';
 import * as T from './vendor/three.module.min.js';
 import {trees,structures,dressing,stones,clamp,heightAt,rng} from './world.js';
 // Analytic ground occlusion in a small moving atlas. No depth camera and no second scene pass.
@@ -10,6 +11,7 @@ export function prepareShadows(uniforms){
   uniforms.localShade={value:tex};uniforms.shadeBox={value:new T.Vector3()};
   uniforms.track={value:new T.Vector4()};uniforms.lamps={value:new T.Vector4()};
   const cases={
+    lighter:[5.1,11.65,3.02],pilothouse:[4.45,3.72,5.35],linebox:[3.62,2.52,4.3],apse:[11.1,1.25,10.3],pier:[1.25,7.55,2.2],boiler:[2.69,2.7,4.9],
     repair:[8.7,7.37,5.35],mill:[8.7,7.37,5.35],shack:[7.6,7.45,4.19],
     salt:[7.6,7.47,5.09],steam:[7.65,7.44,4.1],well:[5.74,3,5],log:[6.4,3.35,1.9],rack:[5.9,3.55,1.9],
     water:[4.1,4.1,8.6],broken:[4.1,4.1,8.6],wreck:[7.32,3.41,3.27],
@@ -74,6 +76,28 @@ export function prepareShadows(uniforms){
       close.push(()=>ellipse(x,z,w*.67,d*.65,-yaw,'#737373'));
     }
     for(const [kind,u,v,yaw,s] of structures)project(u,v,kind,yaw,s);
+    if(near(-221,-629,30)){
+      // Low-resolution projection of the raised steam line in the existing atlas.
+      let prev=null;
+      for(const [t,h] of [[0,3],[0,6.6],[.07,7.91],[.30,7.91],[.39,9.84],[.6,9.84],[.69,7.91],[.93,7.91],[1,6.6],[1,3]]){
+        const a=-223.918+3.38*t+dx*h,b=-619.159-20.365*t+dz*h;
+        if(prev)line(prev[0],prev[1],a,b,.9,'#a6a6a6');
+        prev=[a,b];
+      }
+    }
+    project(8.8,-250,'lighter',-.48,1);
+    project(9.53,-251.33,'pilothouse',-.48,1);
+    project(RELAY.x,RELAY.z,'linebox',0,1);
+    if(near(0,0,43)){
+      project(2.4,24.3,'apse',0,1);
+      for(const side of [-1,1]){
+        project(2.4+side*5.1,20,'pier',0,1);
+        line(8.4*side,-12.94,8.4*side+9.6*dx,-12.94+9.6*dz,.43,'#919191');
+      }
+      project(-8.97,-11.3,'boiler',0,1);
+      project(9.17,-18.13,'boiler',0,.8);
+      line(-8.4+9.6*dx,-12.94+9.6*dz,8.4+9.6*dx,-12.94+9.6*dz,1.21,'#999');
+    }
     for(const o of dressing)project(o.x,o.z,o.name,o.yaw,o.s);
     for(const o of stones)if(near(o.x,o.z,o.r*2)){
       ellipse(o.x+dx*o.h*.27,o.z+dz*o.h*.27,o.r*1.08,o.r*.79,.21,'#ababab');

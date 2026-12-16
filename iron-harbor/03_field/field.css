@@ -26,6 +26,10 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 .press:active,.press.held{border-color:#ffd37e;background:#614128ef}
 .map-button{position:absolute;top:var(--top);right:var(--right);display:flex;gap:6px;align-items:center;justify-content:center;height:49px;padding:0 15px}
 .map-button svg{width:23px;height:21px;fill:none;stroke:var(--fg);stroke-width:1.8}
+/* The map is already the next action; label that control without a new toast. */
+#field-map-toggle.trip-pick{width:auto;min-width:48px;white-space:nowrap;background:#17377cec;border-color:#c1d5ff;color:#f3f7ff}
+#field-map-toggle.trip-pick span{display:inline;font-weight:700}
+#field-map-toggle.trip-pick svg{flex:none}
 #field-message,#field-hint{position:absolute;left:50%;transform:translateX(-50%);text-align:center;max-width:calc(100% - 24px);pointer-events:none;border-radius:2px}
 #field-message{top:calc(var(--top) + 75px);font-size:14px;min-width:16em;padding:7px 16px;line-height:1.6;background:linear-gradient(90deg,#21181126,#211811dc 13%,#211811dc 87%,#21181126);text-shadow:0 1px 3px #150d0b;white-space:pre-line;width:max-content}
 #field-hint{bottom:calc(var(--bot) + 5px);left:auto;right:var(--right);transform:none;font-size:13px;letter-spacing:.04em;text-shadow:0 2px 4px #201912,0 0 10px #201912;white-space:nowrap}
@@ -57,6 +61,10 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 #chart svg{position:absolute;inset:0;width:100%;height:100%}
 #chart button{position:absolute;min-height:35px;padding:4px 7px;font-size:12px;transform:translate(-50%,-50%);background:#f3dfb8db}
 #chart button.selected{color:white;background:#77472b}
+/* Compact second line only on pins that already have survey data. */
+#chart .route-marker-info{display:block;font-size:11px;line-height:1.15;white-space:nowrap;color:#583c26}
+#chart .selected .route-marker-info{color:#fff0d3}
+@media(max-width:360px),(orientation:landscape) and (max-width:720px){#chart .route-marker-info{font-size:10px;letter-spacing:-.035em} #chart button:has(.route-marker-info){padding-inline:2px}}
 #map-legend{font-size:12px;color:#62492e;margin:7px 0 10px}
 #field-pin{margin-top:7px}
 .notes p{font-size:13px;font-weight:500;line-height:1.62;margin:6px 0 1px}
@@ -115,3 +123,8 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 #field-route-stamps{font-weight:700;color:#4d3a27}
 
 @media (orientation:landscape) and (max-height:495px){#chart{height:212px;aspect-ratio:auto}.folio{padding-top:13px}.folio-columns{padding-top:8px;gap:14px}}
+
+/* Keep the road sign and the chapel window clear of persistent departure hints. */
+@media(orientation:landscape) and (min-width:780px){
+  #field-hud #field-hint.yard-guide:not([hidden]){top:calc(var(--top) + 2px);max-width:30vw}
+}

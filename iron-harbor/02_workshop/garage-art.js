@@ -119,7 +119,35 @@ function armorSkin(kind) {
   </g>`
   return ''
 }
-function car({chassis,armor,ribbon,coil}) {
+// The workshop recognizes existing traits using three old industrial patterns.
+// These are presentation only: don't add data to validated version-2 saves.
+const patterns={
+  KB:['窪戸重工','#ffad5a','M2 18V6l5-3v9l5-9h6l-7 10 10 8h-8l-6-6v6z'],
+  SM:['潮目機器','#7fe4dd','M2 8Q6 2 12 6T22 4v5q-3 6-10 2T2 13zM2 16q4-6 10-2t10-2v5q-3 6-10 2T2 21z'],
+  HW:['星渡電機','#e4c3ff','M12 1l3 8 8 3-8 3-3 8-3-8-8-3 8-3zM18 2h4v4h-4z']
+}
+export function armorStamp(part){
+  if(!part) return null
+  const maker=part.coil?'HW':part.trait==='stubborn'?'KB':['driftwood','feather','corner'].includes(part.trait)?'SM':'KB'
+  const [name,color,path]=patterns[maker]
+  const model=maker+'-AR-'+(part.recipe==='shell'?'20':'10')
+  const serial=String(part.serial).padStart(2,'0')
+  const shape=part.recipe==='shell'?'青緑のリブ板':'赤錆の継ぎ板'
+  const mark=`<path fill="${color}" d="${path}"/>`
+  return {maker,name,model,serial,shape,color,mark}
+}
+function enamel(stamp,wide){
+  const {maker,color,mark,serial}=stamp
+  const y=wide?299:320
+  return `<g data-enamel="${maker}" transform="translate(406 ${y}) rotate(-2 55 17)">
+    <path fill="#1a2629" stroke="#efcd91" stroke-width="2" d="M0 4 4 0H105L109 4V32L105 36H4L0 32Z"/>
+    <g transform="translate(9 4) scale(1.15)">${mark}</g>
+    <path stroke="${color}" stroke-width="2" d="M43 5V31"/>
+    <circle cx="4" cy="18" r="1.6" fill="#e2ce9e"/><circle cx="105" cy="18" r="1.6" fill="#e2ce9e"/>
+    <text x="73" y="26" font-family="monospace" text-anchor="middle" font-weight="bold" fill="#fff1c8" font-size="${Math.min(25,Math.floor(74/serial.length))}">${serial}</text>
+  </g>`
+}
+function car({chassis,armor,ribbon,coil},stamp) {
   const wide=chassis==='skiff'
   const wheels=wide?[260,477,683]:[294,666]
   return `<g class="vehicle">
@@ -169,6 +197,11 @@ function car({chassis,armor,ribbon,coil}) {
   <path fill="#61311f" d="M725 312h28l4 38h-32z"/>
   ${bolts([[249,315],[340,316],[250,352],[342,350],[383,304],[508,304],[386,379],[514,375],[568,317],[698,319],[186,391],[768,391]])}
   ${armorSkin(armor)}
+  ${stamp?`<g fill="${stamp.color}" stroke="#262626" stroke-width="2" opacity=".93">
+    <path d="M233 310l50-6-16 32-49 6zM293 304l14-2-16 32-14 2z"/>
+    <path d="M630 305l61-4-18 36-61 3zM701 301l14 1-16 34-15 1z"/>
+    <path opacity=".72" stroke="none" fill="url(#rust)" d="M633 304h61v34h-76zM232 310h48v30h-57z"/>
+  </g>`:''}
   ${wide?`<g stroke="#26302d">
     <path d="M191 300l-25-17h-11v31l19 45 19-10zM741 357l25-74h11v44l-18 30z" fill="url(#plate)"/>
     <path stroke-width="6" d="M185 290l-20-5m585 44 22-38"/>
@@ -194,8 +227,8 @@ function car({chassis,armor,ribbon,coil}) {
   <path stroke="#ffe3a5" stroke-width="5" d="M739 322h13"/>
   ${ribbon?`<path stroke="#642c26" stroke-width="2" fill="#c2492b" d="m372 192-56-12-20 10 12 2-5 8 22-8 44 7zM366 191l-48 12-25 15 11-1-3 9 26-19 44-8z"/>`:''}
   </g>
-  <g font-family="monospace" font-weight="bold" text-anchor="middle" fill="#f1d9a4" opacity=".85">
-  <text x="${wide?462:458}" y="${wide?327:armor==='bare'?362:364}" font-size="${wide?24:armor==='bare'?38:27}" transform="rotate(-2 458 333)">${wide?'06':'01'}</text></g>
+  ${stamp?enamel(stamp,wide):`<g font-family="monospace" font-weight="bold" text-anchor="middle" fill="#f1d9a4" opacity=".85">
+  <text x="${wide?462:458}" y="${wide?327:armor==='bare'?362:364}" font-size="${wide?24:armor==='bare'?38:27}" transform="rotate(-2 458 333)">${wide?'06':'01'}</text></g>`}
   </g>`
 }
 
@@ -218,7 +251,7 @@ function friend(active) {
   </g></g>`
 }
 export function garageArt(profile,opts={}) {
-  return local(`<svg aria-hidden="true" focusable="false" viewBox="0 0 960 552" xmlns="http://www.w3.org/2000/svg">${defs()}${harbor()}${structure()}${car(profile)}${friend(opts.active)}
+  return local(`<svg aria-hidden="true" focusable="false" viewBox="0 0 960 552" xmlns="http://www.w3.org/2000/svg">${defs()}${harbor()}${structure()}${car(profile,opts.stamp)}${friend(opts.active)}
     <path fill="#171c1e" d="m0 477 54 6 20 17 41 4 27 48H0zm960-15-74 18-23 32-30 4-12 36h139z"/>
     <path stroke="#63503e" fill="none" stroke-width="6" d="M0 491q78 12 69 54M920 487q-43 11-48 66"/>
     <path fill="#efb45e" opacity=".36" d="m203 478 63-4-27 5zm163 11 62-3-51 5zm200-12 76-5-41 5zm-99 33 51-4-17 4zm192-23 41-3-9 5z"/>

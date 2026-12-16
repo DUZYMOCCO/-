@@ -2,28 +2,35 @@ import {clamp,forge,noiseAtlas,surface} from './foundry.js';
 import {buildCart} from './cart.js';
 import {buildTideback} from './tideback.js';
 import {buildFriend,buildInsect} from './friends.js';
+import {buildSpringback} from './small-roster.js';
+import {buildLimpet} from './limpet.js';
 
 // Public API. Inject the game's *existing* Three.js instance; no DOM/loader/network calls.
 export function createArtPack(T,options={}){
   const kit=forge(T);
   const env={uNoise:{value:noiseAtlas(T)},uDay:{value:1},uThermal:{value:0}};
-  const carKit=buildCart(kit,surface(T,env,.27,.59)),giantKit=buildTideback(kit,surface(T,env,.96,.049));
-  const bugs=surface(T,env,.92,1.08),small=buildInsect(kit,bugs),coil=buildInsect(kit,bugs,true);
-  const bot=buildFriend(kit,surface(T,env,.58,1.23));
+  const carKit=buildCart(kit,surface(T,env,.27,.59),{passenger:!!options.onboardCompanion}),giantKit=buildTideback(kit,surface(T,env,.96,.049));
+  const bugs=surface(T,env,.92,1.08),small=buildInsect(kit,bugs),spring=buildSpringback(kit,bugs);
+  const bot=buildFriend(kit,surface(T,env,.58,1.23)),limpet=buildLimpet(kit,bugs);
   kit.clear();
-  const {car}=carKit,{giant,alignGiant}=giantKit,{companion}=bot,scuttler=small.model,skipper=coil.model;
-  const roots={car,giant,scuttler,skipper,companion};
-  const systems=[carKit,giantKit,small,coil,bot];
+  const {car}=carKit,{giant,alignGiant}=giantKit,{companion}=bot,scuttler=small.model,skipper=spring;
+  const roots={car,giant,scuttler,skipper,limpet,companion};
+  if(carKit.seatSocket){
+    companion.scale.setScalar(.58);
+    carKit.seatSocket.add(companion);
+  }
+  const systems=[carKit,giantKit,small,bot];
   if(options.contact!==false){
     const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,
       vertexShader:'varying vec2 vU;void main(){vU=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:'varying vec2 vU;void main(){float x=dot(vU,vU);gl_FragColor=vec4(.035,.022,.025,(1.-smoothstep(.11,1.,x))*.49);}'});
-    for(const [o,w,l] of [[car,4.13,6.55],[companion,1.24,.96],[scuttler,2.43,2.36],[skipper,2.4,2.29]]){
+    for(const [o,w,l] of [[car,4.13,6.55],[companion,1.24,.96],[scuttler,2.43,2.36],[skipper,2.12,2.28],[limpet,2.38,1.96]]){
+      if(o===companion&&carKit.seatSocket)continue;
       const shade=new T.Mesh(new T.PlaneGeometry(w,l),mat);shade.position.y=.025;
       shade.rotation.x=-Math.PI/2;shade.name='接地影';shade.renderOrder=1;o.add(shade);
     }
   }
-  const state={time:0,distance:0,speed:0,steering:0,light:1,armor:'bare',chassis:'cart',alert:false,thermal:false,companionTravel:null};
+  const state={time:0,distance:0,speed:0,steering:0,light:1,armor:'bare',chassis:'cart',alert:false,thermal:false,companionTravel:null,companionSeated:!!carKit.seatSocket};
   let dead=false;
   function update(input={}){
     if(dead)return;

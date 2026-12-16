@@ -48,7 +48,7 @@
 <section id="field-menu" role="dialog" aria-modal="true" aria-labelledby="field-menu-title" hidden>
   <div class="folio">
     <header>
-      <div><small>鉄喰いの港　｜　旅の手帳・体験版</small><h1 id="field-menu-title">干海盆の街道</h1></div>
+      <div><small id="map-heading"><span id="map-active-route"></span><span id="map-vehicle-bearing"></span></small><h1 id="field-menu-title">干海盆の街道</h1></div>
       <button id="field-close" aria-label="地図を閉じる">戻る ×</button>
     </header>
     <div class="folio-columns">
@@ -60,7 +60,11 @@
       <div class="notes">
         <div class="notes-card">
           <h2 id="map-title">炉ノ窪</h2><p id="map-text"></p><p id="map-supply" hidden></p>
-          <button id="field-pin">行き先にする</button>
+          <div class="map-route-actions">
+            <button id="field-pin">行き先にする</button>
+            <button id="field-fast-travel" type="button" aria-describedby="map-fast-status" disabled>ファストトラベル</button>
+          </div>
+          <p id="map-fast-status" role="status" aria-live="polite"></p>
         </div>
         <div class="settings-row"><label>観測</label><div>
           <button data-tier="0">通常</button><button data-tier="1">望遠</button><button data-tier="2">精密</button><button id="field-thermal">赤外線風</button>

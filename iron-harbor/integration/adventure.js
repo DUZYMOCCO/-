@@ -1,13 +1,31 @@
 import * as hunt from '../04_encounters/encounters.js';
 import * as garage from '../02_workshop/workshop.js';
 import {mountWorkshop} from '../02_workshop/workbench.js';
+import {DIG_GALLERY} from '../03_field/dig-gallery.js';
+import {SALT_CACHE,SALT_CACHE_RECEIPT} from '../03_field/salt-cache.js';
+import {readSaltCache,writeSaltCache,pendingSaltCache,excavationPaid,excavationBatchId} from './salt-cache-store.js';
+import {mountDig,readDig,writeDig,pendingDig,excavationMaterialNote} from './excavation.js';
+import {mountFieldBench} from './field-bench.js';
+import {rememberRelicCargo,restoreRelicCargo,clearRegisteredRelicCargo} from './relic-cargo.js';
+import * as fieldKit from './field-kit.js';
+import * as roadCarry from './road-cargo-checkpoint.js';
+import {RELAY as FIELD_SPOOL} from '../03_field/linebox.js';
+import {SLUICE_CARGO,SLUICE_RECEIPT,looseSluiceScrap} from '../03_field/sluice-alcove.js';
+import {DRY_RUIN,DRY_RUIN_RECEIPT,looseDryRuinCoil,takeDryRuinCoil} from '../03_field/dry-ruin.js';
 import {createArtPack} from '../05_art/art-pack.js';
-import {driveCompanion,receipt,controlsFor} from './foundation.js';
+import {receipt,controlsFor} from './foundation.js';
 import {ROUTES,readSurvey,stampSurvey,townSupplies} from '../03_field/survey.js';
+import {hasRoadReturnCargo} from '../03_field/fast-travel.js';
 import {createDebris} from './debris.js';
 
+import {moveLimpet} from '../05_art/limpet.js';
+import {moveSpringback} from '../05_art/small-roster.js';
 import {createSalvage} from './scavenge.js';
+import {firstDockNote,buildDockNote} from './ponco-note.js';
+import {pickupRibbon} from './cargo-ribbon.js';
 import {createSalvageSound} from './scavenge-sound.js';
+
+const townCargoNames=Object.values(ROUTES).map(row=>row.good);
 
 export function installAdventure(host) {
   const {THREE,scene,state}=host;
@@ -16,22 +34,39 @@ export function installAdventure(host) {
   state.survey=readSurvey(storage);
   let profileSave=storage?garage.loadWorkshop(storage):null;
   profileSave=profileSave??garage.createWorkshop();
-  let current=garage.rideProfile(profileSave), bench=null,wrote=false,scrapTaken=false,ruinTaken=false;
+  state.sluicePaid=excavationPaid(profileSave,SLUICE_RECEIPT);
+  if(state.dryRuinPreview)state.dryRuinPaid=excavationPaid(profileSave,DRY_RUIN_RECEIPT);
+  let excavation=readDig(storage),saltClaimed=readSaltCache(storage);
+  function syncSaltCache(){
+    state.saltCacheCollected=saltClaimed||excavationPaid(profileSave,SALT_CACHE_RECEIPT);
+    if(pendingSaltCache(saltClaimed,profileSave))state.cargoGoods[SALT_CACHE.good]=1;
+    else delete state.cargoGoods[SALT_CACHE.good];
+  }
+  syncSaltCache();
+  function syncExcavation(){
+    state.digGalleryOpen=excavation.open;state.digGalleryCollected=excavation.collected;
+    state.digCargo=pendingDig(excavation,profileSave,kit.digSpent);
+  }
+  // The workshop garage always wins over an older pending load marker.
+  if(profileSave.garage.includes('skiff')&&!state.excavated.includes('relay'))
+    state.excavated.push('relay');
+  let kit=fieldKit.readFieldKit(storage);
+  syncExcavation();
+  roadCarry.restoreRoadCargo(profileSave,kit,state);
+  const resumedResin=roadCarry.resumeResinRun(profileSave,kit,state);
+  let current=fieldKit.fieldRideProfile(profileSave,kit), bench=null,wrote=false,scrapTaken=false,scrapCarried=0,ruinTaken=restoreRelicCargo(storage,state,profileSave);
   const runId=globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2);
   let player=()=>({x:state.x,z:state.z,heading:state.heading,speed:state.speed});
   const battle=hunt.createEncounters({loadout:current});
   state.hasGear=current.armorId!=='bare';
   let latest=null,events=[],stepCount=0;
   state.driveProfile=current;
-  const art=createArtPack(THREE);
+  const art=createArtPack(THREE,{onboardCompanion:true});
   if(host.carRoot&&art.car){host.carRoot.clear();host.carRoot.add(art.car);}
   if(host.giantRoot&&art.giant){host.giantRoot.clear();host.giantRoot.add(art.giant);}
-    if(art.companion)scene.add(art.companion);
   let feet=null,wideDetail=null;
   const fine=[];
   art.giant?.traverse(o=>{if(o.userData.scopeDetail===true)fine.push(o);});
-  const rear=()=>host.camera.aspect<.73?-.35:1.5;
-  const companion={x:state.x+2.75,z:state.z+rear(),heading:state.heading,path:0,stuck:0,wait:0};
   const skins=new Map();
   const debris=createDebris(THREE,scene,host.heightAt);
   const salvageSound=createSalvageSound();
@@ -53,7 +88,7 @@ export function installAdventure(host) {
   try{if(storage?.getItem(soundKey)==='off')audible=salvageSound.toggle();}catch{}
   function updateSound(){
     soundBtn.setAttribute('aria-pressed',String(audible));
-    soundBtn.textContent='回収音：'+(audible?'入':'切');
+    soundBtn.textContent='効果音：'+(audible?'入':'切');
   }
   updateSound();
   soundBtn.addEventListener('click',()=>{
@@ -83,7 +118,9 @@ export function installAdventure(host) {
     state.x=home.x;state.z=home.z;state.speed=0;state.drift=0;state.heading=0;
     state.turnTarget=null;state.destination=null;state.hold='workshop';hold.reset();
     // The normal arrival on the next tick deposits field and monster cargo together.
-    tell('工房に救援を頼んだ。集めた素材は持ち帰れた');
+    tell(cargoCount(latest)>0
+      ?'工房に救援を頼んだ。集めた素材は持ち帰れた'
+      :'救援で工房に帰着。車を修理した');
     push('rescue');
   });
   const hold=controlsFor(['main','secondary','special','interact']);
@@ -93,6 +130,10 @@ export function installAdventure(host) {
   };
   const inputUp=e=>{if(keyMap[e.code])hold.end(e.code);};
   window.addEventListener('blur',hold.reset);
+  // Some mobile browsers preserve pointer capture across a rotation or page cache.
+  window.addEventListener('orientationchange',hold.reset);
+  globalThis.screen?.orientation?.addEventListener?.('change',hold.reset);
+  window.addEventListener('pagehide',hold.reset);
   document.addEventListener('visibilitychange',hold.reset);
   document.querySelector('#field-map-toggle')?.addEventListener('click',hold.reset);
   document.addEventListener('keydown',inputDown);
@@ -103,66 +144,266 @@ export function installAdventure(host) {
     for(const name of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(name,e=>hold.end(e.pointerId));
     b.addEventListener('click',e=>{if(e.detail===0&&!bench){salvageSound.unlock();hold.start(k,'accessible');hold.end('accessible');}});
   }
-  function apply(next){
-    profileSave=next;current=garage.rideProfile(next);state.hasGear=current.armorId!=='bare';
+  function refreshRide(noRepair=false){
+    const hp=battle.hp;
+    current=fieldKit.fieldRideProfile(profileSave,kit);state.hasGear=current.armorId!=='bare';
     state.driveProfile=current;
-    hunt.setLoadout?.(battle,current);
-    wrote=storage?garage.saveWorkshop(storage,next):false;
+    hunt.setLoadout(battle,current);
+    if(noRepair)battle.hp=Math.min(hp,battle.maxHp);
+  }
+  function apply(next,preSaved=false){
+    profileSave=next;state.sluicePaid=excavationPaid(next,SLUICE_RECEIPT);
+    if(state.dryRuinPreview)state.dryRuinPaid=excavationPaid(next,DRY_RUIN_RECEIPT);
+    refreshRide();
+    wrote=preSaved||(storage?garage.saveWorkshop(storage,next):false);
+    clearRegisteredRelicCargo(storage,next,wrote);
     saveStatus(wrote);
     if(!wrote&&!bench)tell('保存できません。再読込すると記録が失われます。');
     return wrote;
   }
-  function tell(text){host.toast?.(text);}
+  function tell(text,ms){host.toast?.(text,ms);}
+  if(resumedResin)Promise.resolve(host.ready).then(()=>tell('積み荷を復元。樹皮市の停車位置から、街道を走って工房へ。',4400));
+  let roadSerial=0;
+  host.setRoadCargoGate?.((type,marker)=>{
+    const id=roadCarry.checkpointKind(type,marker);
+    if(!id)return true;
+    const next=roadCarry.rememberRoadCargo(profileSave,kit,id,runId+':'+(++roadSerial));
+    if(next===profileSave)return false;
+    if(!storage||!garage.saveWorkshop(storage,next)){
+      tell('荷台を保存できないため、まだ積み込んでいません。',3600);
+      return false;
+    }
+    // A pickup has no reason to refresh the ride, refill health or announce a delivery.
+    profileSave=next;saveStatus(true);return true;
+  });
   function push(type,extras={}){events.push({type,...extras});if(events.length>80)events.shift();}
-  function addReceipt(id,materials={},chassis=null){
+  // One visit-only UI cue, not a new receipt, save flag, or inventory field.
+  let freshChassis=null;
+  function addReceipt(id,materials={},chassis=null,uniqueId=null,keepMixedGrade=false,roadIds=[]){
     if(!Object.values(materials).some(n=>n>0)&&!chassis)return false;
     const packet=receipt(runId,id,materials,chassis);
     const before=profileSave;
-    const next=garage.receiveLoot(before,packet);
+    // Preserve the pre-sluice grades of a mixed dig: the old batch ID seeded
+    // them. This is a pure calculation; only the actual packet gets saved.
+    if(keepMixedGrade){
+      const legacy=garage.receiveLoot(before,{...packet,id:keepMixedGrade});
+      if(legacy!==before)packet.quality=Object.fromEntries(Object.entries(legacy.lastDelivery.quality).filter(([,n])=>n>0));
+    }
+    if(uniqueId)packet.id=uniqueId;
+    let next=garage.receiveLoot(before,packet);
     if(next===before||next.returns===before.returns)return false;
-    apply(next);push('craft_delivery',{materials:packet.materials,chassis});return true;
+    const tracked=roadIds.length>0;
+    if(tracked){
+      next=roadCarry.removeReturnedRoadCargo(next,roadIds);
+      // Don't clear the truck or award the inventory unless both fit the same save.
+      if(!storage||!garage.saveWorkshop(storage,next))return false;
+    }
+    const saved=apply(next,tracked);
+    if(saved&&next.lastDelivery.chassis==='skiff')freshChassis='skiff';
+    push('craft_delivery',{materials:packet.materials,chassis});return true;
   }
   const holder=document.createElement('div');holder.className='adventure-workbench';holder.hidden=true;document.body.append(holder);
   function closeBench(next=profileSave){
-    apply(next);bench?.destroy();bench=null;holder.hidden=true;
+    apply(next);
+    // Destroy restores the opener's focus. Its controls must be reachable first.
     const hud=document.querySelector('#field-hud');if(hud)hud.inert=false;
+    nav.hidden=false;bench?.destroy();bench=null;holder.hidden=true;
     if(state.atHome&&state.stage==='home'&&!state.destination){
       state.stage='outbound';state.turnTarget=0;state.speed=0;state.drift=0;state.hold=null;
     }
     document.querySelector('#field-message').hidden=true;
-    nav.hidden=false;host.setPaused?.(false);hold.reset();push('workshop_closed');
+    host.setPaused?.(false);hold.reset();push('workshop_closed');
+  }
+  function lockHud(){
+    const hud=document.querySelector('#field-hud');if(hud)hud.inert=true;
+    nav.hidden=true;
+  }
+  function clearFieldMount(){
+    if(fieldKit.fieldActiveId(kit)==='bare')return true;
+    const next=fieldKit.equipFieldPart(profileSave,kit,'bare');
+    if(next===kit||!fieldKit.writeFieldKit(storage,next))return false;
+    kit=next;refreshRide(true);return true;
   }
   function openBench(){
     if(bench)return;
+    host.setPaused?.(true);holder.hidden=false;hold.reset();push('workshop_opened');
+    bench=mountWorkshop(holder,{state:profileSave,newChassis:freshChassis,onBeat:salvageSound.beat,storageWarning:!storage||saveNote.hasAttribute("role"),
+      fieldArmor:()=>fieldKit.fieldActiveId(kit)!=='bare',
+      fieldPacked:id=>fieldKit.isPacked(kit,id),
+      fieldPackedActive:id=>fieldKit.isPackedActive(kit,id),
+      packField(id,carry){
+        const next=fieldKit.setCarriedPart(profileSave,kit,id,carry);
+        if(next===kit||!fieldKit.writeFieldKit(storage,next))return false;
+        kit=next;return true;
+      },
+      fieldFit:(next,proposal)=>fieldKit.fieldFit({...next,equipped:{...next.equipped,...proposal}},kit,fieldKit.fieldActiveId(kit)),
+      clearFieldArmor:clearFieldMount,onChange(next){return apply(next);},onLeave(next){closeBench(next??profileSave);}});
+    freshChassis=null;
+    // Mount remembers the current focus before hiding its original controls.
+    lockHud();
+  }
+  const hasFieldSpool=()=>!!state.cargoGoods?.[FIELD_SPOOL.good];
+  const rawTruck=()=>fieldKit.rawFieldMaterials(battle.cargo,scrapCarried,hasFieldSpool());
+  const onTruck=()=>Object.fromEntries(Object.entries(rawTruck()).map(([id,n])=>[id,n+(state.digCargo[id]??0)]));
+  function closeFieldBench(){
+    const hud=document.querySelector('#field-hud');if(hud)hud.inert=false;
+    nav.hidden=false;bench?.destroy();bench=null;holder.hidden=true;
+    host.setPaused?.(false);hold.reset();push('field_garage_closed');
+  }
+  function openFieldBench(){
+    if(bench||state.atHome||Math.abs(state.speed)>=1.2||state.turnTarget!==null)return;
+    host.setPaused?.(true);holder.hidden=false;hold.reset();
+    bench=mountFieldBench(holder,{kit:()=>kit,stock:onTruck,leave:closeFieldBench,
+      active:()=>fieldKit.fieldActiveId(kit),parts:()=>fieldKit.availableFieldParts(profileSave,kit),
+      quote:(recipe,coil)=>fieldKit.fieldQuote(kit,onTruck(),recipe,coil),
+      fit:id=>fieldKit.fieldFit(profileSave,kit,id),
+      make(recipe,coil){
+        const made=fieldKit.forgeFieldPart(kit,onTruck(),recipe,coil);
+        if(!made.ok)return {ok:false,reason:'車上素材が足りない。'};
+        const raw=rawTruck(),ids=Object.keys(made.cost);
+        const digUse=Object.fromEntries(ids.map(id=>[id,Math.max(0,made.cost[id]-raw[id])]));
+        const rawCost=Object.fromEntries(ids.map(id=>[id,made.cost[id]-digUse[id]]));
+        const use=fieldKit.allocateFieldMaterials(rawCost,battle.cargo,scrapCarried,hasFieldSpool());
+        if(!use||ids.some(id=>digUse[id]>(state.digCargo[id]??0)))return {ok:false,reason:'車上素材が変わった。'};
+        // The finished part and the persistent excavation deduction share one write.
+        // Ordinary truck cargo is consumed in memory only after the write succeeds.
+        let next=ids.some(id=>digUse[id])?{...made.state,digSpent:Object.fromEntries(ids.map(
+          id=>[id,(kit.digSpent?.[id]??0)+digUse[id]]))}:made.state;
+        if(use.spool)next=roadCarry.consumeRoadSpool(next,kit,profileSave);
+        if(!fieldKit.writeFieldKit(storage,next))return {ok:false,reason:'携行装備を保存できないため、素材は使っていない。'};
+        for(const k of Object.keys(use.battle))battle.cargo[k]-=use.battle[k];
+        scrapCarried-=use.looseScrap;state.cargo=Math.max(0,state.cargo-use.looseScrap);
+        if(use.spool)delete state.cargoGoods[FIELD_SPOOL.good];
+        kit=next;syncExcavation();
+        state.hasPickedParts=Object.values(battle.cargo).some(n=>n>0)||Object.values(state.digCargo).some(n=>n>0);
+        push('field_garage_craft',{id:made.part.id,materials:made.cost});return {...made,state:next};
+      },
+      mount(id){
+        const next=fieldKit.equipFieldPart(profileSave,kit,id);
+        if(next===kit||!fieldKit.writeFieldKit(storage,next))return false;
+        kit=next;refreshRide(true);push('field_garage_equipped',{id});return true;
+      }});
+    lockHud();push('field_garage_opened');
+  }
+  const fieldMessage=document.querySelector('#field-message');
+  let firstGuideUntil=0;
+  const canForgeFirst=()=>current.armorId==='bare'
+    && (profileSave.inventory?.scrap??0)>=(garage.RECIPES?.patch?.cost?.scrap??2);
+  const radio=firstDockNote(storage,()=>performance.now(),()=>{
+    tell(buildDockNote(canForgeFirst()),3000);
+  });
+  function openDigBench(){
+    if(bench||state.atHome||Math.abs(state.speed)>=1.2||state.turnTarget!==null)return;
+    host.setPaused?.(true);holder.hidden=false;hold.reset();
+    bench=mountDig(holder,{
+      status:()=>excavation,
+      open(){
+        if(excavation.open)return true;
+        const next=writeDig(storage,true,false);if(!next)return false;
+        excavation=next;syncExcavation();host.reportExcavation?.(DIG_GALLERY);return true;
+      },
+      collect(){
+        if(!excavation.open||excavation.collected)return false;
+        const next=writeDig(storage,true,true);if(!next)return false;
+        excavation=next;syncExcavation();push('excavation_loaded',{id:DIG_GALLERY.id});
+        tell('荷台へ：'+excavationMaterialNote()+'。入坑するか、持ち帰れる。',2400);return true;
+      },
+      leave(){
+        const hud=document.querySelector('#field-hud');if(hud)hud.inert=false;
+        nav.hidden=false;bench?.destroy();bench=null;holder.hidden=true;
+        host.setPaused?.(false);hold.reset();
+      },
+    });
     const hud=document.querySelector('#field-hud');if(hud)hud.inert=true;
-    host.setPaused?.(true);holder.hidden=false;nav.hidden=true;hold.reset();push('workshop_opened');
-    bench=mountWorkshop(holder,{state:profileSave,storageWarning:!storage||saveNote.hasAttribute("role"),onChange(next){return apply(next);},onLeave(next){closeBench(next??profileSave);}});
+    nav.hidden=true;
   }
   function onField(e){
+    if(e.type==='dry-ruin-find'&&e.marker?.id===DRY_RUIN.id){
+      if(takeDryRuinCoil(state))tell('碍子に残った銅線を積んだ。工房で導線束 ×1',2600);
+      return;
+    }
+    if(e.type==='salt-cache-found'&&e.marker?.id===SALT_CACHE.id){
+      if(state.saltCacheCollected)return;
+      if(!writeSaltCache(storage)){tell('発掘を保存できません。荷台には積んでいません');return;}
+      saltClaimed=true;syncSaltCache();
+      tell('整備箱から鉄殻 ×1。荷台に積んだ');
+      return;
+    }
+    if(e.type==='excavation-open'&&e.marker?.id===DIG_GALLERY.id){openDigBench();return;}
+    if(e.type==='fast-travel'){
+      hold.reset();
+      return; // no receipt, repair, quest proof or visit stamp
+    }
+    if(e.type==='field-garage'&&e.marker?.id==='fieldGarage'){openFieldBench();return;}
     if(e.type==='discover'||e.type==='town')stampSurvey(state.survey,e.marker?.id,1,storage);
     if(e.type==='town'&&Object.hasOwn(ROUTES,e.marker?.id)){
       const route=ROUTES[e.marker.id];
       tell(route.good+'を積んだ。工房に戻ると'+garage.MATERIALS[route.material]+' ×'+route.amount);
     }
     if(e.type==='salvage'&&!scrapTaken){
-      scrapTaken=true;
+      scrapTaken=true;scrapCarried=2;
       push('field_salvage');
       salvageSound.pull();
     }
     if((e.type==='ruin'||e.type==='excavate')&&e.marker?.id==='relay'&&!ruinTaken&&!profileSave.garage.includes('skiff')){
       ruinTaken=true;
+      const kept=rememberRelicCargo(storage);
       push('rusted_chassis');
-      tell('地面に埋もれた旧式車台を発見。帰還して登録');
+      tell(kept?'地面に埋もれた旧式車台を発見。帰還して登録':
+        '旧式車台を積んだ。保存できないため、再読込せずに工房へ',4300);
     }
     if(e.type==='workshop'||e.type==='return'||e.type==='arrive'){
-      const loot=hunt.returnCargo(battle,player())??{};
+      const roadIds=e.type==='return'?roadCarry.roadCargoReturned(profileSave,kit,e.goods):[];
+      // Keep battle and loose cargo until an atomic persisted return has succeeded.
+      const loot=roadIds.length?{...battle.cargo}:(hunt.returnCargo(battle,player())??{});
       const town=e.type==='return'?townSupplies(e.goods):[];
-      const materials={scrap:(loot.scrap??0)+(scrapTaken?2:0),shell:loot.shell??0,coil:loot.coil??0};
+      const materials={scrap:(loot.scrap??0)+scrapCarried,shell:loot.shell??0,coil:loot.coil??0};
       for(const row of town)materials[row.material]+=row.amount;
-      if(addReceipt('return-'+(++stepCount),materials,ruinTaken?'skiff':null)){
-        scrapTaken=false;ruinTaken=false;
+      const foundDig=Object.values(state.digCargo).some(n=>n>0),foundSalt=pendingSaltCache(saltClaimed,profileSave);
+      if(foundDig)for(const id of Object.keys(state.digCargo))materials[id]+=state.digCargo[id];
+      if(foundSalt)materials.shell++;
+      const sluiceScrap=e.type==='return'&&!state.sluicePaid?looseSluiceScrap(e.goods):0;
+      materials.scrap+=sluiceScrap;
+      const dryCoil=e.type==='return'&&state.dryRuinPreview&&!state.dryRuinPaid?looseDryRuinCoil(e.goods):0;
+      materials.coil+=dryCoil;
+      const legacyGrade=sluiceScrap&&excavationBatchId(foundDig,foundSalt)
+        ||dryCoil&&excavationBatchId(foundDig,foundSalt,sluiceScrap>0);
+      const accepted=addReceipt('return-'+(++stepCount),materials,ruinTaken?'skiff':null,excavationBatchId(foundDig,foundSalt,sluiceScrap>0,dryCoil>0),legacyGrade,roadIds);
+      if(roadIds.length&&!accepted){
+        e.deferDelivery=true;
+        tell('納品を保存できません。積み荷はそのまま。「納品して工房へ」で再試行。',4400);
+        return;
+      }
+      if(roadIds.length)hunt.returnCargo(battle,player());
+      if(accepted){
+        if(foundDig)syncExcavation();
+        if(foundSalt)syncSaltCache();
+        if(sluiceScrap)delete state.cargoGoods[SLUICE_CARGO];
+        if(dryCoil)delete state.cargoGoods[DRY_RUIN.good];
+        scrapTaken=false;scrapCarried=0;ruinTaken=false;
         for(const row of town)stampSurvey(state.survey,row.id,2,storage);
-        if(town.length)tell('町の荷を工房へ：'+town.map(row=>garage.MATERIALS[row.material]+' ×'+row.amount).join('、'));
+        if(e.type==='return'&&wrote){
+          // Replace the ordinary arrival line; do not announce the inventory total.
+          const given=profileSave.lastDelivery.materials;
+          const entries=Object.entries(garage.MATERIALS)
+            .filter(([id])=>given[id]>0).map(([id,name])=>name+'+'+given[id]);
+          if(entries.length){
+            const receiptMs=town.length?2600:1700;
+            // Leave the existing actionable guide readable between the first
+            // receipt and optional radio. Never stack another HUD panel.
+            if(profileSave.returns===1&&!profileSave.parts.length&&canForgeFirst())
+              firstGuideUntil=performance.now()+receiptMs+2400;
+            tell('今回の納品：'+entries.join('・'),receiptMs);
+          }else if(profileSave.lastDelivery.chassis==='skiff'){
+            tell('渡り車を登録。工房の「車台」で乗り換え',1700);
+          }
+          radio.arrive();
+        }
+      }
+      if(e.type==='arrive'&&scrapTaken&&scrapCarried===0){
+        // A garage can use the last iron from the starter pile. Permit it to
+        // be collected on the next sortie even when this return had no receipt.
+        scrapTaken=false;state.sourced=[];
       }
       if(e.type==='workshop')openBench();
     }
@@ -174,6 +415,9 @@ export function installAdventure(host) {
     isBlocked(...args){return host.isBlocked?host.isBlocked(...args):false;},
     get tier(){return state.tier??state.lensTier??(typeof state.lens==='number'?state.lens:0);},
   };
+  const showPickup=pickupRibbon((node,ms)=>host.toast?.(node,ms),hunt.MATERIAL_NAMES);
+  const cargoCount=data=>Object.values(data.cargo??{}).reduce((a,b)=>a+b,0)
+    +scrapCarried+Object.keys(state.cargoGoods??{}).length+Object.values(state.digCargo??{}).reduce((a,b)=>a+b,0);
   let lastStatus='';
   function syncVisual(data){
     if(!data)return;
@@ -183,13 +427,31 @@ export function installAdventure(host) {
       byId.add(m.id);
       let group=skins.get(m.id);
       if(!group&&(art.scuttler||art.skipper)&&m.visible!==false){
-        const design=m.kind==='skipper'?(art.skipper??art.scuttler):(art.scuttler??art.skipper);
+        const design=m.kind==='limpet'?art.limpet:m.kind==='skipper'?(art.skipper??art.scuttler):(art.scuttler??art.skipper);
         group=[...skins.values()].includes(design)?design.clone(true):design;
         skins.set(m.id,group);scene.add(group);
       }
       if(group){
         group.visible=m.visible!==false&&m.hp>0;
-        group.position.set(m.x,host.heightAt(m.x,m.z)+(m.lift??0),m.z);
+        // A springback's shadow follows its footprint, not the height of its airborne body.
+        const airborne=m.kind==='skipper';
+        const y=host.heightAt(m.x,m.z);
+        group.position.set(m.x,y+(airborne?0:(m.lift??0)),m.z);
+        if(airborne)moveSpringback(group,m,state.time??0);
+        if(m.kind==='limpet')moveLimpet(group,m);
+        const shadow=group.getObjectByName('接地影');
+        if(shadow&&airborne){
+          const strength=1-.16*Math.min(1,(m.lift??0)/.95);
+          shadow.scale.set(strength,strength,1);
+          // In actor-local space, tilt the planar shadow to the sampled ground.
+          const c=Math.cos(m.heading),s=Math.sin(m.heading);
+          const h=(x,z)=>host.heightAt(m.x+x,m.z+z);
+          const gx=(h(c,s)-h(-c,-s))*.5;
+          const gz=(h(-s,c)-h(s,-c))*.5;
+          shadow.rotation.set(-Math.PI/2,0,0);
+          shadow.rotateX(-Math.atan(gz));shadow.rotateY(-Math.atan(gx));
+          shadow.position.y=.057;
+        }
         group.rotation.y=-m.heading;
         const amount=m.pose==='windup'?.93:1;
         const s=m.size==='medium'?1.8:1;
@@ -204,33 +466,29 @@ export function installAdventure(host) {
       ring.position.set(x,host.heightAt(x,z)+.1,z);ring.scale.set(r,r,1);
       ringMat.color.set(data.focus!=null?0xefc880:0xc2b08b);
     }
-    if(art.companion){
-      art.companion.position.set(companion.x,host.heightAt(companion.x,companion.z),companion.z);
-      art.companion.rotation.y=-companion.heading;
-    }
-    const text='耐久 '+Math.ceil(data.hp??100)+' / '+(data.maxHp??100)+'　積荷 '+(Object.values(data.cargo??{}).reduce((a,b)=>a+b,0)+(scrapTaken?2:0)+Object.keys(state.cargoGoods??{}).length);
+    // Name the restriction in the same HUD, only while a matching good is held.
+    // Ordinary salvage and relics still contribute to the shared cargo total.
+    const townCargo=townCargoNames.filter(name=>state.cargoGoods?.[name]>0),marked=hasRoadReturnCargo(state);
+    const roadLabel=townCargo.length===1&&!marked?'　陸送：'+townCargo[0]
+      :townCargo.length||marked?'　陸送品あり':'';
+    const text='耐久 '+Math.ceil(data.hp??100)+' / '+(data.maxHp??100)+roadLabel+'　積荷 '+cargoCount(data);
     if(text!==lastStatus){status.textContent=text;lastStatus=text;}
     for(const btn of buttons)btn.hidden=data.disabled;
     rescue.hidden=!data.disabled;
     state.disabled=data.disabled;
-    state.hasPickedParts=Object.values(data.cargo??{}).some(n=>n>0);
+    state.hasPickedParts=Object.values(data.cargo??{}).some(n=>n>0)||Object.values(state.digCargo??{}).some(n=>n>0);
   }
   host.on('step',({dt})=>{
     if(bench)return;
-        const a=state.heading,px=state.x,pz=state.z;
-    const c=Math.cos(a),s=Math.sin(a);
-    driveCompanion(companion,{...player(),rear:rear(),side:2.75},dt,(x,z)=>{
-      const dx=x-px,dz=z-pz;
-      const side=dx*c+dz*s,along=dx*s-dz*c;
-      return (Math.abs(side)<(current.chassis==='skiff'?2.49:2.21)&&Math.abs(along)<3.14)||
-        (host.isBlocked?.(x,z,.46)??false);
-    });
+    const px=state.x,pz=state.z;
     const input=hold.sample();
     // Ask the existing encounter rules to collect; they alone validate line of sight,
     // distance, breakdown and each one-time claim. Driving inputs are untouched.
-    if(battle.drops.length)input.interact=true;
+    // A drop created this tick can already be inside the moving pickup radius.
+    if(battle.drops.length||input.main)input.interact=true;
     latest=hunt.tick(battle,dt,player(),input,hooks);
     if(!latest)return; if(latest.disabled)state.speed=0;
+    let picked=null;
     for(const e of latest.events??[]){
       push(e.type);
       if(e.type==='drop'){
@@ -248,13 +506,18 @@ export function installAdventure(host) {
       }
       if(e.type==='claimed'){
         if(salvage.claim(e.id)){salvageSound.pull();push('salvage_pulled',{id:e.id});}
-        if(!scrapTaken)tell('部品を自動回収。工房に持ち帰ろう');
+        if(!latest.disabled&&state.hold!=='salvage'){
+          picked??={};
+          for(const [k,n] of Object.entries(e.materials))picked[k]=(picked[k]??0)+n;
+        }
       }
       if(e.type==='breakdown')tell('「工房へ救援」で素材を持ち帰れます');
     }
+    if(picked)showPickup(picked,cargoCount(latest));
     syncVisual(latest);
   });
     host.on('render',({dt=1/60}={})=>{
+    radio.update({atDock:state.atHome&&state.stage==='home',paused:host.paused||!!bench,busy:!fieldMessage?.hidden||performance.now()<firstGuideUntil});
     if(feet===null&&host.giantRoot&&art.alignGiant)
       feet=art.alignGiant((x,z)=>host.heightAt(x,z));
     const detailed=(hooks.tier>=2)||Math.hypot((host.giantRoot?.position.x??67)-state.x,(host.giantRoot?.position.z??-755)-state.z)<255;
@@ -268,7 +531,7 @@ export function installAdventure(host) {
     art.update?.({
       time:state.time??0,distance:state.distance??0,steering:state.steering??0,speed:state.speed??0,
       light:state.day??1,armor:current.armor,chassis:current.chassis,
-      alert:state.stage==='overlook',thermal:!!state.thermal,companionTravel:companion.path
+      alert:state.stage==='overlook',thermal:!!state.thermal
     });
   });
   return {state:battle,getProfile:()=>profileSave,dispose(){debris.dispose();salvage.dispose();salvageSound.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};

@@ -122,14 +122,21 @@ export function earth(scene,material){
     const o=new T.Mesh(g,material);o.name='路床 '+a+':'+b;scene.add(o);
     chunks.push({g,o,box,dense,sparse});
   }
+  // Each chunk has a static world-space AABB covering both index sets.
+  // The default sphere test is loose on the long, flat edge chunks. Reject
+  // only boxes wholly outside the current camera, with 5 cm numerical margin.
+  const frustum=new T.Frustum(),clip=new T.Matrix4();
+  for(const chunk of chunks)chunk.padded=chunk.box.clone().expandByScalar(.05);
   return camera=>{
-    for(const {g,box,dense,sparse} of chunks){
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(const {g,o,box,padded,dense,sparse} of chunks){
+      o.visible=frustum.intersectsBox(padded);
       const d=box.distanceToPoint(camera.position),next=d>119?sparse:dense;
       if(g.index!==next)g.setIndex(next);
     }
   };
 }
-export function rock(batch,rand,x,y,z,r,h,colors,sides=7,broad=1){
+export function rock(batch,rand,x,y,z,r,h,colors,sides=7,broad=1,seat=false){
   const seed=rand()*TAU,depth=r*(.65+rand()*.54),lean=(rand()-.5)*r*.5;
   const profile=Array.from({length:sides},()=>.74+rand()*.37);
   const rings=sides>7?[[0,1.07],[.32,.97],[.42,1],[.72,.89],[.85,.87],[.95,.67]]:[[0,1.04],[.66,.86],[.94,.67]];
@@ -137,7 +144,10 @@ export function rock(batch,rand,x,y,z,r,h,colors,sides=7,broad=1){
   for(const [t,scale] of rings){
     const pts=profile.map((v,i)=>{
       const a=seed+i*TAU/sides+rand()*.076,s=scale*v;
-      return [x+lean*t+Math.cos(a)*r*broad*s,y+h*(t+(rand()-.5)*.11),z+Math.sin(a)*depth*s];
+      const px=x+lean*t+Math.cos(a)*r*broad*s,py=y+h*(t+(rand()-.5)*.11),pz=z+Math.sin(a)*depth*s;
+      // On a steep incline the low side of the existing skirt must also
+      // meet the ground; do not move the visible crest or collision.
+      return [px,seat&&t===0?Math.min(py,heightAt(px,pz)-.36):py,pz];
     });
     if(last)for(let i=0;i<sides;i++){
       const j=(i+1)%sides;
@@ -151,7 +161,10 @@ export function cliffs(scene,material){
   const rand=rng(1492),ochre=[0xc19773,0xb08768,0xd2a37f,0xa7795a,0xb18468,0xac856c];
   const grey=[0x96847c,0xb2998e,0xbda699,0x8e7770];
   const near=new Batch(),far=new Batch();
-  for(const o of stones)rock(Math.abs(o.x)<98&&o.z>-368?near:far,rand,o.x,heightAt(o.x,o.z)-o.h*.33,o.z,o.r,o.h*1.22,rand()>.37?ochre:grey,6);
+  const slate=[0x8b94a6,0x7e879c,0xa1abb9,0x757e93,0x8f9caf,0x8394a9];
+  const tint=new T.Color(),cold=new T.Color();
+  for(const o of stones)rock(Math.abs(o.x)<98&&o.z>-368?near:far,rand,o.x,heightAt(o.x,o.z)-o.h*.33,o.z,o.r,o.h*1.22,
+    rand()>.37?ochre:grey,6,1,o.seed===220);
   // A cut through weathered cliffs, with deep banks and an open gap ahead.
   for(const side of [-1,1])for(let i=0;i<16;i++){
     const z=25-i*9.65+rand()*3.8;
@@ -168,7 +181,13 @@ export function cliffs(scene,material){
       const h=52+rand()*86+Math.sin(a*11)*27+ring*21;
       const low=smooth(130,328,Math.abs(x));
       if(z<-685&&Math.abs(x)<140)z-=121;
-      rock(far,rand,x,-21,z,46+rand()*63,h*(.69+.32*low),ring?grey:ochre,7,1.33);
+      // One nearer run of the northwest ridge is cool exposed shale.
+      // Its warmer rear ridge and the white valley keep their own depth.
+      const shale=ring?0:.78*(1-smooth(67,152,Math.hypot(x+376,z+710)));
+      const shade=shale>0
+        ?ochre.map((hex,i)=>tint.setHex(hex).lerp(cold.setHex(slate[i]),shale).getHex())
+        :ring?grey:ochre;
+      rock(far,rand,x,-21,z,46+rand()*63,h*(.69+.32*low),shade,7,1.33);
     }
   }
   // Long, broken shale mesas in the basin, never placed on the trade roads.

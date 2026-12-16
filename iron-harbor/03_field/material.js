@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {clamp,lerp,rng} from './world.js';
+import {clamp,lerp,rng,smooth,byId} from './world.js';
 import {lightingAt} from './observation.js';
 import {prepareShadows} from './shadows.js';
 
@@ -139,6 +139,27 @@ void main(){
   float pool=clamp(max(wet,rut*road*.89),0.,1.);
   float edge=smoothstep(.08,.41,silt)+.44*road*rut;
   soil=mix(soil,vec3(.182,.116,.075),sat(.8*edge+.25*pool));
+  // Tidal salt left at the dry edge of the causeway into 潮敷.
+  // Reuse grain / water exclusion; no shore change or gloss override.
+  if(abs(uv.x-301.)<47.&&abs(uv.y+339.)<34.&&q<7.&&pool<.24){
+    float gate=(1.-smoothstep(24.,47.,abs(uv.x-301.)))*(1.-smoothstep(16.,34.,abs(uv.y+339.)));
+    float bank=(1.-smoothstep(.24,1.12,abs(q-4.42)))*smoothstep(.17,.66,cut.g+.25*broad);
+    soil=mix(soil,soil*vec3(.71,.82,.88),gate*road*.70);
+    soil=mix(soil,vec3(.68,.575,.429),gate*bank*(1.-pool*4.)*.74);
+  }
+  // On the bend before the timber town, wheels have worn the wet moss
+  // down to warmer ochre earth. Use the same road and tread; only its paint.
+  if(thermal<.5&&q<5.65&&pool<.24&&abs(uv.x+224.)<47.&&abs(uv.y+314.)<34.){
+    float timberBend=(1.-smoothstep(30.,47.,abs(uv.x+224.)))*(1.-smoothstep(19.,34.,abs(uv.y+314.)));
+    vec3 pressed=soil*vec3(1.21,1.035,.80)*(1.-.14*tire);
+    soil=mix(soil,pressed,timberBend*road);
+  }
+  // Damp roadbed at the entrance to the north pass. Preserve the texture,
+  // headlights, water reflection and the dark surrounding cliffs at night.
+  if(daylight<.31&&thermal<.5&&abs(uv.x-35.)<37.&&abs(uv.y+525.)<33.&&q<6.&&pool<.46){
+    float cutIn=(1.-smoothstep(21.,37.,abs(uv.x-35.)))*(1.-smoothstep(19.,33.,abs(uv.y+525.)));
+    soil=mix(soil,soil*vec3(.62,.72,.88),cutIn*road*(1.-smoothstep(.03,.31,daylight))*.96);
+  }
   float micro=(grit.b-.5)*.15+(grit.g-.5)*.29+(cut.b-.5)*.36+(cut.g-.5)*.48+(mid.b-.5)*.2;
   float flecks=smoothstep(.69,.88,grit.b)*smoothstep(.5,.7,cut.r);
   soil*=max(.32,1.+micro+broad*.78+flecks*.55);
@@ -152,6 +173,13 @@ void main(){
     float glint=pow(sat(dot(reflect(-eye,waterNormal),sunVector)),68.);
     vec3 farSky=mix(skyLow,skyTop,sat(eye.y*.81));
     vec3 water=mix(vec3(.115,.125,.109)*illumination(n),farSky,.18+fresnel*.78);
+    // The first tidal shelf on the way east: preserve the existing reflected
+    // sky and highlights, but let the cool wet bed show through the shallows.
+    if(daylight>0.&&thermal<.5&&wet>.02&&abs(uv.x-53.)<43.&&abs(uv.y+261.)<47.){
+      float reach=(1.-smoothstep(21.,43.,abs(uv.x-53.)))*(1.-smoothstep(22.,47.,abs(uv.y+261.)));
+      float bed=reach*wet*(.36+.17*(1.-fresnel))*min(1.,2.*daylight);
+      water=mix(water,water*vec3(.45,.82,.98),bed);
+    }
     water+=sunColor*glint*.92;water*=.93+.2*(wave-.45);
     c=mix(c,water*occ,pool*.94);
   }
@@ -170,7 +198,12 @@ void main(){
   c*=1.-.46*rig*lengthShade;
   if(lamps.w>.01){
     float gate=exp(-.0048*dot(uv-vec2(-5.,-2.),uv-vec2(-5.,-2.)))+exp(-.016*dot(uv-vec2(6.,-11.),uv-vec2(6.,-11.)));
-    float headlights=smoothstep(1.75,3.1,local.y)*(1.-smoothstep(4.8,18.,local.y))*exp(-.96*pow(abs(abs(local.x)-1.29)/max(.31,local.y*.31),2.));
+    // Crushed salt ahead catches the weak tips of the two existing beams.
+    // Only the dark coast stretch; wet ground, day and infrared are unchanged.
+    vec2 coastAt=abs(track.xy-vec2(157.,-308.));
+    float coast=(1.-smoothstep(74.,123.,coastAt.x))*(1.-smoothstep(47.,82.,coastAt.y));
+    float returnGlow=coast*road*(1.-smoothstep(.10,.32,pool))*(1.-smoothstep(.18,.73,daylight));
+    float headlights=smoothstep(1.75,3.1,local.y)*(1.-smoothstep(4.8+2.4*returnGlow,18.+9.*returnGlow,local.y))*exp(-.96*pow(abs(abs(local.x)-1.29)/max(.31,local.y*.31),2.));
     c+=vec3(.77,.412,.131)*lamps.w*soil*(gate*.51+.94*headlights)*(.51+.49*occ);
   }
   if(thermal>.5)c=vec3(.134,.319,.327)*(.2+.65*dot(c,vec3(.315,.52,.165))+.09*micro+.052*road)*occ;
@@ -259,6 +292,22 @@ export function makeMaterials(scene){
     ramp('mistColor',0x202d45,0xe4ccb3,0xd79574,day,t);
     ramp('sunColor',0x607695,0xfedbad,0xffac69,day,t);
     ramp('shadeColor',0x394867,0xabbad2,0x867eaa,day,t);
+    // A cool pocket of twilight in the snowy valley. Keep the late sun and
+    // the warm windows; only scattered sky and shade fade with distance.
+    const snowTwilight=ir?0:twilight*(1-smooth(31,112,Math.hypot(s.x-byId.steam.x,s.z-byId.steam.z)));
+    if(snowTwilight>.001){
+      uniforms.skyLow.value.lerp(temp.setHex(0xc3b4cc),.52*snowTwilight);
+      uniforms.mistColor.value.lerp(temp.setHex(0x849cbe),.54*snowTwilight);
+      uniforms.shadeColor.value.lerp(temp.setHex(0x758dbb),.28*snowTwilight);
+    }
+    // A momentary cool scatter as the dry-sea basin opens up. The near
+    // road's light, night vision, the towns and the existing pass stay intact.
+    const basin=ir?0:smooth(115,137,-s.z)*(1-smooth(161,194,-s.z))*(1-smooth(18,66,Math.abs(s.x)));
+    const scatter=basin*(.25*day+.47*twilight);
+    if(scatter>.001){
+      uniforms.mistColor.value.lerp(temp.setHex(0xa1a0af),scatter*.78);
+      uniforms.skyLow.value.lerp(temp.setHex(0xdfb6a1),scatter*.38);
+    }
     uniforms.density.value=ir?.00113:.00138+.0014*(1-day)+.00014*twilight;
     if(ir){
       uniforms.skyTop.value.setHex(0x091a26);uniforms.skyLow.value.setHex(0x224051);

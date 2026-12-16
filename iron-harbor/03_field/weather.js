@@ -21,13 +21,23 @@ export function addWeather(scene,uniforms){
       const xx=x+s*(.29*w*Math.cos(yaw)-.71*Math.sin(yaw)),zz=z+s*(-.29*w*Math.sin(yaw)-.71*Math.cos(yaw));
       stack(xx,heightAt(x,z)+((large?4.73:3.6)+(k==='salt'?1.07:.23)+2.77)*s,zz,1,large?11:7,12);
     }
-    if(k==='well')stack(x,heightAt(x,z)+6.84,z,1,17,21);
+    if(k==='well'){
+      if(x===-219&&z===-640){
+        // The raised supply still runs: let part of its old plume
+        // escape around the raised line's existing collar nearest the south cistern.
+        stack(x,heightAt(x,z)+6.84,z,1,17,9);
+        stack(-221.28,15.65,-635.07,1,7.6,12);
+      }else stack(x,heightAt(x,z)+6.84,z,1,17,21);
+    }
   }
   for(const [x,z,h] of [[-43,-253,46],[-113,-346,34],[76,-353,61],[170,-597,59],[-228,-199,34],[310,-581,42]]){
     stack(x,heightAt(x,z)+.3,z,0,h,29);
     stack(x,heightAt(x,z)+.17,z,3,Math.min(3.5,h*.059),9);
   }
+  // Repaired courtyard valves, not a chimney plume over the outer ridge.
   stack(0,0,0,2,1,24);
+  stack(-6.98,heightAt(0,0)+1.09,-9.15,1,2.9,9);
+  stack(7.6,heightAt(0,0)+1.08,-15.9,1,2.45,7);
   const g=new T.BufferGeometry();g.setIndex(order);
   for(const [attr,a,n] of [['position',xyz,3],['wing',corners,2],['recipe',attrs,4]])g.setAttribute(attr,new T.Float32BufferAttribute(a,n));
   const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,side:T.FrontSide,
@@ -99,7 +109,15 @@ export function addSigns(scene){
     const [text,bg]=labels[i],y=i*128;
     c.fillStyle=bg;c.fillRect(0,y,1024,128);c.lineWidth=3;c.strokeStyle='#dbbe8e';c.strokeRect(5,y+6,1014,116);
     c.fillStyle='#fce7bb';c.textAlign='center';c.textBaseline='middle';c.font='900 95px "Yu Gothic", "Hiragino Kaku Gothic ProN", sans-serif';
-    c.save();c.translate(512,y+66);c.scale(Math.min(2.4,854/c.measureText(text).width),1);c.fillText(text,0,0);c.restore();
+    // This board is beside 塩溜, not at 旧荷継場. Make the west spur explicit.
+    // Re-letter its existing atlas cell; all faces, draws and the random paint wear stay put.
+    const spur=i===3;
+    c.save();c.translate(spur?592:512,y+66);c.scale(Math.min(2.4,(spur?718:854)/c.measureText(text).width),1);c.fillText(text,0,0);c.restore();
+    if(spur){
+      c.beginPath();c.moveTo(72,y+66);c.lineTo(146,y+35);c.lineTo(144,y+55);
+      c.lineTo(208,y+55);c.lineTo(208,y+77);c.lineTo(144,y+77);c.lineTo(146,y+97);
+      c.closePath();c.fill();
+    }
     for(const x of [26,998])for(const h of [23,106]){c.fillStyle='#3c2e24';c.beginPath();c.arc(x,y+h,5.8,0,TAU);c.fill()}
     for(let j=0;j<1220;j++){
       c.fillStyle=j%3===0?'#501e0f39':'#edc3992b';
@@ -126,7 +144,8 @@ export function addSigns(scene){
     }
   }
   sign(3,-10.8,heightAt(-11,-221)+4.73,-219.67,.25,3.84,.93);
-  sign(4,-8.21,heightAt(-8.2,-88)+2.19,-87.63,0,2.65,.72);
+  // Hang from the existing pole toward the road; clear the relay hut roof in portrait.
+  sign(4,-6.71,heightAt(-8.2,-88)+4.32,-87.865,0,3.15,1.04);
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
   const mat=new T.MeshBasicMaterial({map});const o=new T.Mesh(g,mat);o.name='峠の手描き案内板';scene.add(o);
   return s=>{mat.color.setScalar(s.thermal?.21:.35+s.day*.65)};

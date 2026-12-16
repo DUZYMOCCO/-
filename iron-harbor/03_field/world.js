@@ -1,3 +1,4 @@
+import {RELAY} from './linebox.js';
 // The field is a new survey. +X east, -Z north; no legacy map, save or event data.
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 export const lerp=(a,b,f)=>a+(b-a)*f;
@@ -20,7 +21,13 @@ export const markers=Object.freeze([
   mark('tower','ruin','枯れ塔',302,-585,15,'真水を送れなくなった浄水塔。回収屋の印が残る。','ろ過網'),
   mark('giant','giant','移動体',67,-755,0,'遠い地平の外を歩いている。',''),
 ]);
-export const byId=Object.freeze(Object.fromEntries(markers.map(m=>[m.id,m])));
+// An unmarked lay-by: don't feed this to seeded scenery, settlement flattening,
+// discovery, map pins or delivery. The road-facing apron is the interaction area.
+export const fieldGarage=Object.freeze({
+  ...mark('fieldGarage','garage','廃整備庫',-7.15,-166.7,3.35,'',''),
+  building:Object.freeze({x:-12.5,z:-168.4,yaw:1.17})
+});
+export const byId=Object.freeze(Object.fromEntries([...markers,fieldGarage].map(m=>[m.id,m])));
 export const roads=Object.freeze([
   [[0,22],[0,0],[0,-95],[0,-155],[0,-222],[0,-259],[3,-298],[37,-362],[72,-428],[64,-511],[-35,-571],[-208,-628]],
   [[0,-222],[-32,-246],[-98,-290],[-173,-289],[-257,-326],[-335,-314],[-388,-267]],
@@ -206,6 +213,27 @@ for(let i=0;i<443;i++){
   if(roadDistance(x,z)<size+5.7||keepOpen(x,z)||isBlocked(x,z,size*.89)||inlet(x,z)>.34)continue;
   const h=size*(.55+rand()*.93);stones.push({x,z,r:size,h,seed:i});if(size>1.02)block(x,z,size*.88,h,'rock');
 }
+// The garage occupies a lay-by only. Use the existing vehicle clearance rule
+// on its stone back/sides; nothing enters either lane of the graded road.
+{
+  const {x,z,yaw}=fieldGarage.building,c=Math.cos(yaw),s=Math.sin(yaw);
+  for(const [u,v,r] of [[-2,-2.55,1],[0,-2.55,1],[2,-2.55,1],[-3,-.55,.70],[3,-.55,.70],[-3,1.7,.62],[3,1.7,.62]])
+    block(x+u*c+v*s,z-u*s+v*c,r,2.7,'garage-wall');
+}
+// Add after the seeded landscape: same random stream, rocks and trees as the trial.
+// Keep the road open, stop vehicles at the raised step.
+for(let i=-4;i<=4;i++)block(2.4+i,16.54,1.05,.55,'apse-step');
+for(let j=-5;j<=5;j++)block(2.4+j,24.35,.91,10.6,'apse');
+for(const side of [-1,1])for(let j=0;j<5;j++)
+  block(2.4+side*4.72,17.63+j*1.36,1.24,side>0?4.8:2.4,'pew');
+block(-8.97,-11.3,1.87,5.66,'boiler');
+block(9.17,-18.13,1.47,4.6,'boiler');
+for(const side of [-1,1])block(8.4*side,-12.94,.82,10.18,'gantry');
+block(7.73,1.15,.17,4.2,'line');
+block(RELAY.x,RELAY.z,1.79,4.52,'linebox');
+// The stranded lighter sits entirely in the old inlet, not across either road.
+for(const [u,r,h] of [[-5,2.1,3.1],[-2.8,2.65,6],[0,2.88,5.4],[2.7,2.49,3.6],[4.7,1.83,3.7],[6.05,.85,3.7]])
+  block(8.8+Math.sin(-.48)*u,-250+Math.cos(-.48)*u,r,h,'salt-lighter');
 export function canSee(x1,y1,z1,x2,y2,z2){
   const dx=x2-x1,dz=z2-z1,d2=dx*dx+dz*dz;
   const slices=Math.max(1,Math.ceil(Math.sqrt(d2)/1.3));

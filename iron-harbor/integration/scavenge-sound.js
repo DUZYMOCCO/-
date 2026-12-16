@@ -12,7 +12,19 @@ export function createSalvageSound(){
     o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(to,t+duration);
     g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     o.connect(g).connect(ctx.destination);active.add(o);o.onended=()=>{active.delete(o);o.disconnect();g.disconnect();};
-    o.start(t);o.stop(t+duration+.01);
+    o.start(t);o.stop(t+duration+.01);return o;
+  }
+  // Reuse the existing user-unlocked context and mute gate. Only the short
+  // workshop cue is interrupted on blur or leave, never the field sounds.
+  let ringing;
+  function beat(type){
+    if(ringing&&active.has(ringing))try{ringing.stop();}catch{}
+    ringing=null;
+    if(type==='stop'||!enabled||globalThis.document?.hidden)return;
+    if(type==='start'){unlock();return;}
+    if(type==='ready')ringing=voice('sine',740,640,.068,.017);
+    if(type==='perfect')ringing=voice('triangle',986,1318,.137,.023);
+    if(type==='strike')ringing=voice('triangle',305,167,.085,.019);
   }
   function clank(m){
     if(!ctx||ctx.currentTime-last<.068)return;
@@ -25,5 +37,5 @@ export function createSalvageSound(){
     for(let i=0;i<4;i++)voice('triangle',330+i*115,117+i*20,.096,.033,.26+i*.11);
     voice('sine',720,335,.14,.034,.71);
   }
-  return {unlock,clank,pull,toggle(){enabled=!enabled;if(enabled)unlock();else for(const o of active)try{o.stop();}catch{};return enabled;},dispose(){if(ctx)ctx.close().catch(()=>{});}};
+  return {unlock,clank,pull,beat,toggle(){enabled=!enabled;if(enabled)unlock();else for(const o of active)try{o.stop();}catch{};return enabled;},dispose(){if(ctx)ctx.close().catch(()=>{});}};
 }

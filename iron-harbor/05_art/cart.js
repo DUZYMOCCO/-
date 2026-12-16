@@ -1,9 +1,10 @@
 import {P,PI,TAU,clamp} from './foundry.js';
 // 初号車「鴎」- a patched cab, a slatted bed, a single flag and very little symmetry.
 // Origin is the midpoint between axles, front is -Z. No driving or collision state.
-export function buildCart(K,material){
+export function buildCart(K,material,{passenger=false}={}){
   const {Batch,group,xaxis,zaxis}=K;
   const car=group('鴎 / ground -Z'),body=group('車枠',car);
+  const seatSocket=passenger?group('PONCO・車載座席',body,[-.56,1.432,.91]):null;
   const h=new Batch(),patchBatch=new Batch(),shellBatch=new Batch(),skiffBatch=new Batch();
   const fenderP=[P.oxide,P.enamel],axisX=[0,PI/2,0];
   // Exposed blackened axle steel with bright collars, old springs, cross-ties.
@@ -127,14 +128,28 @@ export function buildCart(K,material){
   h.box(P.enamel,[-.242,.86,2.712],[.671,.26,.059],[.071,0,.104],.02);
   for(const x of [-.49,-.431,-.281,-.153,-.05])h.box(P.dark,[x,.858+(x+.242)*.102,2.748],[.025,.134,.012],[.071,0,.104],0);
   // A slung toolbox, passenger-side tank and straps, several loose salvaged links.
-  h.box(P.oxide,[-.47,1.576,1.882],[.899,.475,.94],[0,-.113,0],.051);
-  h.box(P.enamel,[-.466,1.837,1.887],[.94,.124,.998],[0,-.113,0],.036);
+  const boxHeight=passenger?.66:1,boxY=y=>1.338+(y-1.338)*boxHeight;
+  h.box(P.oxide,[-.47,boxY(1.576),1.882],[.899,.475*boxHeight,.94],[0,-.113,0],.051);
+  h.box(P.enamel,[-.466,boxY(1.837),1.887],[.94,.124*boxHeight,.998],[0,-.113,0],.036);
   for(const x of [-.716,-.21]){
-    h.box(P.dark,[x,1.918,1.881],[.072,.052,1.037],[0,-.113,0],.007);
-    h.box(P.brass,[x-.046,1.716,2.407+(x+.46)*.11],[.097,.411,.064],[0,-.113,0],.01);
+    h.box(P.dark,[x,boxY(1.918),1.881],[.072,.052*boxHeight,1.037],[0,-.113,0],.007);
+    h.box(P.brass,[x-.046,boxY(1.716),2.407+(x+.46)*.11],[.097,.411*boxHeight,.064],[0,-.113,0],.01);
   }
-  h.rounded(P.canvas,[-.467,1.592,.89],[.871,.543,.68],[0,.065,-.031],[.161,.132,.139],2);
-  h.box(P.rope,[-.6,1.865,.88],[.076,.035,.62],[0,.065,-.031],.015);
+  if(seatSocket){
+    // A low working perch replaces the decorative roll, not any cargo or equipment.
+    h.box(P.iron,[-.56,1.4385,.923],[.58,.223,.427],null,.03);
+    h.rounded(P.teal,[-.56,1.563,.918],[.577,.096,.427],null,[.076,.023,.079],1);
+    h.box(P.iron,[-.56,1.637,1.247],[.46,.318,.071],[.05,0,0],.02);
+    h.box(P.teal,[-.56,1.738,1.21],[.435,.15,.069],[.05,0,0],.033);
+    h.box(P.iron,[-.56,1.405,.681],[.453,.149,.258],null,.023);
+    for(const x of [-.82,-.3]){
+      h.pipe(P.edge,[x,1.409,1.1],[x,1.639,1.18],.022);
+      h.cyl(P.brass,[x,1.615,1.18],.031,.03,null,7);
+    }
+  }else{
+    h.rounded(P.canvas,[-.467,1.592,.89],[.871,.543,.68],[0,.065,-.031],[.161,.132,.139],2);
+    h.box(P.rope,[-.6,1.865,.88],[.076,.035,.62],[0,.065,-.031],.015);
+  }
   h.rounded(P.teal,[.665,1.671,2.115],[.468,.724,.389],[0,.132,.07],[.073,.073,.073],1);
   h.box(P.iron,[.652,2.079,2.129],[.231,.125,.14],[0,.133,.07],.036);
   h.box(P.ochre,[.661,1.655,2.12],[.485,.073,.412],[0,.133,.07],.017);
@@ -168,10 +183,25 @@ export function buildCart(K,material){
     // Salvaged shallow-water pontoons ride above three smaller wheel pairs.
     skiffBatch.shell(P.hull,[[s(1.435),1.071,2.65,.059,.087],[s(1.435),1.134,2.327,.322,.269],[s(1.436),1.134,-2.011,.342,.297],[s(1.435),1.324,-2.662,.104,.114]],9,2,.73);
     skiffBatch.box(P.ochre,[s(1.766),1.176,.119],[.043,.097,4.066],null,.012);
+    // Two broad pontoon end shoes distinguish the six-wheel hull behind the cab.
+    // Same worn alloy and brass already on the side; same batch, no extra pass.
+    skiffBatch.box(P.hull,[s(1.523),1.137,2.54],[.56,.45,.50],[.105,-.105*side,0],.075);
+    skiffBatch.box(P.ochre,[s(1.535),1.142,2.797],[.402,.084,.031],[.105,-.103*side,0],.014);
     for(const z of [-1.67,0,1.67])skiffBatch.box(P.iron,[s(1.551),1.298,z],[.463,.324,.088],null,.04);
   }
   patchBatch.box(P.oxide,[0,1.54,2.678],[1.984,.508,.112],[0,0,-.04],.038);
-  patchBatch.box(P.enamel,[0,1.518,2.745],[1.47,.119,.037],[0,0,-.04],.016);
+  // Carry the garage illustration's salvaged teal strip, rivets and twin
+  // ivory paint marks into the chase view. Reuse the existing patch batch.
+  patchBatch.box(P.ochre,[0,1.776,2.733],[1.91,.049,.04],[0,0,-.04],.01);
+  patchBatch.box(P.hull,[-.34,1.528,2.75],[1.20,.264,.055],[0,0,.067],.018);
+  patchBatch.box(P.teal,[-.34,1.552,2.776],[1.185,.20,.046],[0,0,.067],.012);
+  for(const x of [-.81,.128]){
+    patchBatch.cyl(P.iron,[x,1.548+(x+.34)*.067,2.802],.069,.044,zaxis,6);
+    patchBatch.cyl(P.fang,[x,1.548+(x+.34)*.067,2.831],.044,.026,zaxis,6);
+  }
+  for(const x of [.465,.675]){
+    patchBatch.box(P.ivory,[x,1.54-x*.04,2.74],[.105,.385,.024],[0,0,-.532],0);
+  }
   shellBatch.box(P.hull,[0,1.607,2.669],[2.209,.646,.224],null,.092);
   shellBatch.box(P.hull,[0,2.548,-.469],[2.412,.16,1.939],null,.074);
   for(let i=-3;i<=3;i++)shellBatch.box(i===0?P.ochre:P.steel,[i*.261,1.603,2.801],[.109,.518,.072],[0,0,.097],.021);
@@ -217,6 +247,6 @@ export function buildCart(K,material){
       wheel.rotation.x=-(travelSigned/(.612*k))%TAU;
     }
   }
-  return {car,update,structure};
+  return {car,update,structure,seatSocket};
 }
 

@@ -8,13 +8,19 @@ function seeded(key){
   return ()=>((h=(Math.imul(h,1664525)+1013904223)>>>0)/4294967296);
 }
 export function createDebris(T,scene,heightAt){
-  const geometry=new T.IcosahedronGeometry(1,0);
+  // Broken armor offcuts: the notched profile reads as torn metal, not pebbles.
+  const plate=new T.Shape();
+  plate.moveTo(-.96,-.62);
+  for(const [x,y] of [[.12,-.76],[.88,-.54],[1,.12],[.43,.21],[.58,.56],[-.67,.70],[-1,.27]])plate.lineTo(x,y);
+  plate.closePath();
+  const geometry=new T.ExtrudeGeometry(plate,{depth:.36,bevelEnabled:true,bevelThickness:.045,bevelSize:.05,bevelSegments:1});
+  geometry.rotateX(-Math.PI/2);geometry.center();
   const material=new T.MeshStandardMaterial({roughness:.63,metalness:.33,emissive:0x221908,emissiveIntensity:.28});
   const mesh=new T.InstancedMesh(geometry,material,CAP);
   mesh.name='Shell fragments';mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(mesh);
-  const color=new T.Color(),part=new T.Object3D(),pool=[];
+  const color=new T.Color(),part=new T.Object3D(),pool=[],flat=new T.Quaternion(),up=new T.Vector3(0,1,0);
   let bursts=0,peak=0;
   function burst(enemy,dx,dz){
     if(enemy.size!=='small')return false;
@@ -41,7 +47,7 @@ export function createDebris(T,scene,heightAt){
   }
   function update(dt){
     if(!pool.length){mesh.count=0;mesh.visible=false;return;}
-    dt=clamp(dt,0,.05);
+    dt=clamp(dt,0,.17);
     let n=0;
     for(let i=0;i<pool.length;i++){
       const p=pool[i];p.age+=dt;if(p.age>=p.life)continue;
@@ -51,8 +57,11 @@ export function createDebris(T,scene,heightAt){
       const floor=heightAt(p.x,p.z)+r*.35;
       if(p.y<floor){p.y=floor;p.vy=p.vy<-.9?-p.vy*.33:0;p.vx*=.63;p.vz*=.63;}
       part.position.set(p.x,p.y,p.z);
-      part.rotation.set(p.rx+p.age*p.spin,p.ry-p.age*p.spin*.62,p.rz+p.age*p.spin*.38);
-      part.scale.set(r*(p.spark?2.4:1.5),r*.51,r*(p.spark?.64:1.13));
+      const tumble=clamp((p.y-floor)/.53,0,1);
+      const yaw=p.ry-p.age*p.spin*.62;
+      part.rotation.set(p.rx+p.age*p.spin,yaw,p.rz+p.age*p.spin*.38);
+      if(tumble<1)part.quaternion.slerp(flat.setFromAxisAngle(up,yaw),1-tumble);
+      part.scale.set(r*(p.spark?2.4:1.25),r*.88,r*(p.spark?.64:1.02));
       part.updateMatrix();
       mesh.setMatrixAt(n,part.matrix);
       mesh.setColorAt(n,color.setHex(p.tint));
