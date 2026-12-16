@@ -260,19 +260,85 @@ export function decodeWorkshop(raw) {
     return validWorkshop(state)?state:null
   } catch { return null }
 }
-export function loadWorkshop(storage,key=DEFAULT_KEY) {
+// An empty installation may save normally. Existing unreadable slots must NOT
+// be mistaken for a first launch, even when the player simply closes the shop.
+function readSlot(storage,key) {
+  let raw
+  try { raw=storage.getItem(key) } catch { return {blocked:true} }
+  if (raw==null) return {empty:true}
+  const state=decodeWorkshop(raw)
+  if (state) return {state,raw}
+  // Do not replace an unsupported envelope with an older backup on downgrade.
   try {
-    return decodeWorkshop(storage.getItem(key))??decodeWorkshop(storage.getItem(key+'.bak'))
-  } catch { return null }
+    const format=JSON.parse(raw)?.format
+    if (format!=null && format!==2) return {blocked:true}
+  } catch { /* torn JSON: allow recovery if the other slot is valid */ }
+  return {}
+}
+// Per-tab write guard. The browser's Storage interface is not transactional;
+// this catches drift since our last observed write, not simultaneous races.
+export function guardWorkshopStorage(storage,key=DEFAULT_KEY) {
+  const watched=[key,key+'.bak']
+  let expected=null,conflict=false
+  try { expected=watched.map(k=>storage.getItem(k)) } catch {}
+  const check=()=>{
+    if(conflict||!expected)return false
+    try { if(watched.some((k,i)=>storage.getItem(k)!==expected[i]))conflict=true }
+    catch { return false }
+    return !conflict
+  }
+  function mutate(k,value,write) {
+    if(!check())throw Error('Workshop storage no longer matches this tab')
+    write()
+    const i=watched.indexOf(k)
+    if(i<0)return
+    const actual=storage.getItem(k)
+    if(actual===value)expected[i]=value
+    else if(actual!==expected[i])conflict=true
+  }
+  return {
+    get conflict(){return conflict},
+    watches:k=>k===null||watched.includes(k),
+    check,
+    storage:{
+      getItem:k=>storage.getItem(k),
+      setItem(k,v){const value=String(v);mutate(k,value,()=>storage.setItem(k,value))},
+      removeItem(k){mutate(k,null,()=>storage.removeItem(k))}
+    }
+  }
+}
+export function readWorkshopSlots(storage,key=DEFAULT_KEY) {
+  const primary=readSlot(storage,key)
+  if (primary.state) return {source:'primary',state:primary.state,raw:primary.raw,protected:false}
+  const backup=readSlot(storage,key+'.bak')
+  if (backup.state) return {source:'backup',state:backup.state,protected:!!primary.blocked}
+  const empty=!!(primary.empty && backup.empty)
+  return {source:empty?'empty':'unreadable',state:null,protected:!empty}
+}
+export function loadWorkshop(storage,key=DEFAULT_KEY) {
+  return readWorkshopSlots(storage,key).state
+}
+export function saveWorkshopStatus(storage,state,key=DEFAULT_KEY) {
+  const noWrite={ok:false,backup:'unchanged'}
+  try {
+    const raw=encodeWorkshop(state), slots=readWorkshopSlots(storage,key)
+    if (slots.protected) return noWrite
+    const old=slots.raw
+    if (old===raw) return {ok:true,backup:'unchanged'}
+    // If the primary does not take, do not consume the previous backup.
+    // These are two Web Storage writes, not a cross-tab transaction.
+    storage.setItem(key,raw)
+    if (storage.getItem(key)!==raw) return noWrite
+    if (slots.source==='primary') {
+      try {
+        storage.setItem(key+'.bak',old)
+        return {ok:true,backup:storage.getItem(key+'.bak')===old?'updated':'stale'}
+      } catch { return {ok:true,backup:'stale'} }
+    }
+    // No former, valid primary: retain the existing recovery slot exactly.
+    return {ok:true,backup:'unchanged'}
+  } catch { return noWrite }
 }
 export function saveWorkshop(storage,state,key=DEFAULT_KEY) {
-  try {
-    const raw=encodeWorkshop(state), old=storage.getItem(key)
-    if (old===raw) return true
-    if (old && decodeWorkshop(old)) {
-      try { storage.setItem(key+'.bak',old) } catch { /* A full origin may still permit replacing the current slot. */ }
-    }
-    storage.setItem(key,raw)
-    return storage.getItem(key)===raw
-  } catch { return false }
+  return saveWorkshopStatus(storage,state,key).ok
 }

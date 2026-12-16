@@ -96,3 +96,6 @@ body{touch-action:auto}
   .adventure-status{position:fixed;top:var(--top);right:calc(var(--right) + 55px)}
   body:has(#field-map-toggle.trip-pick) .adventure-status{right:calc(var(--right) + 95px)}
 }
+
+#map-legend{display:flex;flex-wrap:wrap;gap:1px 7px}
+#map-legend>span{white-space:nowrap}

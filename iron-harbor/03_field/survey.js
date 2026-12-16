@@ -7,6 +7,20 @@ export const ROUTES=Object.freeze({
   steam:Object.freeze({name:'湯煙峠', good:'耐熱管', terrain:'雪道', note:'北西の雪道。蒸気井で取り外した古い管から、導線束を取り分ける。', material:'coil', amount:1}),
 });
 const entries=Object.entries(ROUTES);
+export const SURVEY_STATUS=Object.freeze(['未訪問','訪問済み','納品済み']);
+// Map pins distinguish survey states by glyph and text, not colour alone.
+export function surveyMarkerInfo(marker,stamp=0){
+  const rank=[0,1,2].includes(stamp)?stamp:0;
+  const known=Object.hasOwn(ROUTES,marker.id);
+  const glyph=rank===2?'✓ ':rank===1?'◎ ':marker.type==='ruin'?'◇ ':marker.type==='town'?'● ':'';
+  const name=marker.type==='salvage'?'積み場':marker.name;
+  return {
+    label:glyph+name,
+    status:SURVEY_STATUS[rank],
+    subtitle:known?ROUTES[marker.id].terrain+' · '+SURVEY_STATUS[rank]:'',
+    ariaLabel:known?marker.name+'、'+ROUTES[marker.id].terrain+'、'+SURVEY_STATUS[rank]:marker.name,
+  };
+}
 export function readSurvey(storage){
   try{
     const saved=JSON.parse(storage?.getItem(SURVEY_KEY)??'null');

@@ -24,7 +24,7 @@ export const markers=Object.freeze([
 // An unmarked lay-by: don't feed this to seeded scenery, settlement flattening,
 // discovery, map pins or delivery. The road-facing apron is the interaction area.
 export const fieldGarage=Object.freeze({
-  ...mark('fieldGarage','garage','廃整備庫',-7.15,-166.7,3.35,'',''),
+  ...mark('fieldGarage','garage','廃ガレージ',-7.15,-166.7,3.35,'',''),
   building:Object.freeze({x:-12.5,z:-168.4,yaw:1.17})
 });
 export const byId=Object.freeze(Object.fromEntries([...markers,fieldGarage].map(m=>[m.id,m])));

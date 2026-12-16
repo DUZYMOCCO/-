@@ -8,7 +8,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./03_field/field.css">
 <link rel="stylesheet" href="./integration/adventure.css">
-<link rel="stylesheet" href="./harbor.css">
+<link rel="stylesheet" href="./harbor.css?v=r2d2616981cc1">
 <link rel="preload" href="./02_workshop/workbench.css" as="style">
 </head>
 <body>
@@ -54,7 +54,7 @@
     <div class="folio-columns">
       <div>
         <div id="chart"></div>
-        <div id="map-legend">● 集落　 ◇ 廃墟　 ▲ 現在地<span id="field-route-stamps"></span></div>
+        <div id="map-legend"><span>● 集落</span> <span>◇ 廃墟</span> <span>▲ 現在地</span> <span>◎ 訪問済み</span> <span>✓ 納品済み <b id="field-route-stamps"></b></span></div>
         <div class="map-tools"><button id="field-follow">道案内に戻す</button><div id="field-features"></div></div>
       </div>
       <div class="notes">
@@ -73,7 +73,7 @@
           <button data-hour="auto">自動</button><button data-hour="6.3">朝</button><button data-hour="14.7">昼</button><button data-hour="18.65">夕</button><button data-hour="23">夜</button>
         </div></div>
         <p class="instructions">初めての回収：前進を長押し。積み場で鉄片を自動回収。切り返して前進し、工房で装甲を作ろう。<br><span class="touch-help">左スティックで曲がる。</span>小型は通り抜けても、相手をしてもいい。落ちた部品は近づくと自動回収。</p>
-        <p class="instructions keyboard-help">WASD / 矢印　移動　　Q　切り返し<br>E　工房・回収　　M　地図<br>F / 2 / 3　主・副・特殊　　V　望遠　　I　赤外線風</p>
+        <p class="instructions keyboard-help">WASD / 矢印　移動　　Q　切り返し<br>E　工房／廃ガレージ・回収　　M　地図<br>F / 2 / 3　主・副・特殊　　V　望遠　　I　赤外線風</p>
         
         <div id="field-delivered"></div>
       </div>
@@ -82,6 +82,7 @@
 </section>
 <div id="field-loading" role="status">風切峠を越えて　／　体験版<span>鉄喰いの港</span>
 <noscript>このゲームには JavaScript と WebGL 2 が必要です。</noscript></div>
+<script type="importmap">{"imports":{"./02_workshop/workbench.js":"./02_workshop/workbench.js?v=r2d2616981cc1","./02_workshop/workshop.js":"./02_workshop/workshop.js?v=r2d2616981cc1","./03_field/controls.js":"./03_field/controls.js?v=r2d2616981cc1","./03_field/excavation-note.js":"./03_field/excavation-note.js?v=r2d2616981cc1","./03_field/fast-travel-note.js":"./03_field/fast-travel-note.js?v=r2d2616981cc1","./03_field/settlements.js":"./03_field/settlements.js?v=r2d2616981cc1","./03_field/survey.js":"./03_field/survey.js?v=r2d2616981cc1","./03_field/travel.js":"./03_field/travel.js?v=r2d2616981cc1","./03_field/world.js":"./03_field/world.js?v=r2d2616981cc1","./integration/adventure.js":"./integration/adventure.js?v=r2d2616981cc1","./integration/cargo-ribbon.js":"./integration/cargo-ribbon.js?v=r2d2616981cc1","./integration/excavation.js":"./integration/excavation.js?v=r2d2616981cc1","./integration/field-bench.js":"./integration/field-bench.js?v=r2d2616981cc1"}}</script>
 <script type="module" src="./startup.js"></script>
 </body>
 </html>

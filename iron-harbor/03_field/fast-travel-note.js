@@ -1,7 +1,18 @@
 import {fastTravelReasons} from './fast-travel.js';
 import {ENGINE_TYPES,RECIPES} from '../02_workshop/workshop.js';
 
-export function fastTravelNote(reason,p){
+// Keep the HUD's km/h rounding and the map's explanation on the same formula.
+export function displayedSpeedKmh(speed){
+  return Math.abs(Math.round(speed*3.6));
+}
+
+export function fastTravelNote(reason,p,s){
+  if(reason==='moving'&&s){
+    if(s.turnTarget!=null)
+      return '方向転換中です。地図を閉じ、切り返しが終わってから開き直してください。';
+    if(displayedSpeedKmh(s.speed)===0)
+      return '表示 0 km/h でも車はまだ動いています。地図を閉じ、完全に停まってから開き直してください。';
+  }
   const standard=fastTravelReasons[reason]||'訪問済みの拠点間を移動。積荷と耐久はそのまま。';
   if(reason!=='overload'||!p||
     ![p.mass,p.capacity,p.overload,p.engineMass].every(Number.isSafeInteger)||

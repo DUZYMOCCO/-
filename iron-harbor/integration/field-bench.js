@@ -8,7 +8,7 @@ export function mountFieldBench(holder,api){
   const shadow=holder.shadowRoot||holder.attachShadow({mode:'open'});
   const link=doc.createElement('link');link.rel='stylesheet';link.href=css;
   const style=doc.createElement('style');
-  style.textContent='.field-kit{max-width:720px;margin:auto}.field-kit .part{padding:7px}.field-kit .field-actions{display:flex;flex-wrap:wrap;gap:8px}.field-kit .field-actions button{flex:1;min-width:100px}.field-kit select{width:100%}.field-kit .field-message{margin:0}.field-kit header{min-height:55px}.field-kit .exit{width:auto;white-space:nowrap}';
+  style.textContent='.field-kit{max-width:720px;margin:auto}.field-kit .part{padding:7px}.field-kit .field-actions{display:flex;flex-wrap:wrap;gap:8px}.field-kit .field-actions button{flex:1;min-width:100px}.field-kit select{width:100%}.field-kit .field-message{margin:0}.field-kit header{min-height:55px}.field-kit .exit{width:auto;white-space:nowrap}.field-kit .field-garage-note{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}';
   const panel=doc.createElement('section');panel.className='workshop';panel.tabIndex=-1;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','廃ガレージ');
   shadow.append(link,style,panel);
@@ -26,6 +26,7 @@ export function mountFieldBench(holder,api){
     panel.innerHTML=`<div class="board field-kit"><header><div class="sign"><i></i><div><small>現地整備　／　車上素材のみ</small><h1>廃ガレージ</h1></div></div>
       <button class="exit" type="button" data-field-action="leave">走行へ戻る</button></header>
       <div class="desk"><div class="controls">
+        <p class="field-garage-note">積み荷の納品は炉ノ窪の工房へ。ここは車上素材だけで仕上げ、装甲を交換する。</p>
         <div class="stores" aria-label="車上素材">${ids.map(k=>`<div data-field-stock="${k}"><span>${MATERIALS[k]}</span><b>${stock[k]}</b></div>`).join('')}</div>
         <label class="picker">製作する装甲<select data-field-select="recipe">${Object.entries(RECIPES).map(([k,p])=>`<option value="${k}"${k===recipe?' selected':''}>${p.label}</option>`).join('')}</select></label>
         ${stock.coil?`<button type="button" data-field-action="coil" aria-pressed="${coil}">導線束を組み込む</button>`:''}

@@ -50,7 +50,7 @@ export function mountDig(holder,api){
       ?['地中の入口が開いた',excavationMaterialNote()+'。荷台に積むと入口を使える。','荷台に積む']
       :stages[work];
     panel.innerHTML=`<div class="board"><header><div class="sign"><i></i><div><small>地表の発掘</small><h1>埋没作業坑</h1></div></div><button class="exit" data-dig="exit">戻る</button></header>
-      <div class="desk"><div class="controls dig-stage"><span class="dig-step">${state.open?'掘り出し完了':'掘り出し '+work+' / 2'}</span>
+      <div class="desk"><div class="controls dig-stage"><span class="dig-step">${state.open?'発見済み（未回収）':'未発見・発掘 '+work+' / 2'}</span>
       <h2>${title}</h2><p>${body}</p><button class="primary full" data-dig="work">${button}</button>
       <span role="status" class="dig-reply"></span></div></div></div>`;
     panel.querySelector('.dig-reply').textContent=notice;

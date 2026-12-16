@@ -1,8 +1,8 @@
 import {markers,byId,angle,distance,roads,clamp} from './world.js';
 import {surfaces,objective,pathTo,actionFor,navigate} from './travel.js';
-import {ROUTES} from './survey.js';
+import {ROUTES,surveyMarkerInfo,SURVEY_STATUS as surveyStatus} from './survey.js';
 import {MATERIALS} from '../02_workshop/workshop.js';
-import {fastTravelNote} from './fast-travel-note.js';
+import {fastTravelNote,displayedSpeedKmh} from './fast-travel-note.js';
 import {excavationNote} from './excavation-note.js';
 const q=s=>document.querySelector(s);
 const headingError=(state,waypoint)=>angle(Math.atan2(waypoint.x-state.x,state.z-waypoint.z)-state.heading);
@@ -25,7 +25,10 @@ export function fieldControls(host,callbacks){
   
   function toast(text,ms=2600,{untilTurn=false}={}){
     clearTimeout(timeout);dismissOnTurn=untilTurn;
-    if(text instanceof Element)msg.replaceChildren(text);else msg.textContent=text;
+    if(text instanceof Element){
+      // Refreshing the same live receipt must not detach/reinsert it and restart its CSS.
+      if(msg.firstChild!==text||msg.childNodes.length!==1)msg.replaceChildren(text);
+    }else msg.textContent=text;
     msg.hidden=!text;
     if(text)timeout=setTimeout(()=>msg.hidden=true,ms);
   }
@@ -39,10 +42,19 @@ export function fieldControls(host,callbacks){
   function resetStick(){
     stick.id=null;stick.x=stick.y=0;thumb.style.transform='none';
   }
-  function release(){
-    resetStick();keys.clear();pedals.clear();
+  function releasePointers(){
+    resetStick();pedals.clear();
     document.querySelectorAll('#drive-pedals .held').forEach(el=>el.classList.remove('held'));
   }
+  function release(){releasePointers();keys.clear();}
+  // Split view and embedded browsers can reflow without a screen rotation.
+  // Cancel the old touch targets only on an axis flip, not a URL-bar resize.
+  let portrait=innerWidth<innerHeight;
+  window.addEventListener('resize',()=>{
+    const next=innerWidth<innerHeight;
+    if(next!==portrait&&(stick.id!==null||pedals.size))releasePointers();
+    portrait=next;
+  });
   function input(){
     const values=Array.from(pedals.values());
     const drive=Number(keys.has('KeyW')||keys.has('ArrowUp')||values.includes(1))-Number(keys.has('KeyS')||keys.has('ArrowDown')||values.includes(-1));
@@ -86,7 +98,6 @@ export function fieldControls(host,callbacks){
     if(wasIdle&&s.turnTarget!==null&&dismissOnTurn&&!msg.hidden)toast('');
   }
   turn.onclick=()=>{if(!host.paused)turnFromInput()};
-  const surveyStatus=['未訪問','訪問済み','納品済み'];
   const fastButton=q('#field-fast-travel'),fastNotes=q('#map-fast-status');
   function updateFastTravel(id,reason=host.fastTravelStatus(id)){
     fastButton.disabled=!!reason;
@@ -94,7 +105,7 @@ export function fieldControls(host,callbacks){
     // layouts the original status position sits below the first screen.
     const anchor=q(reason==='overload'?'#map-title':'.map-route-actions');
     if(fastNotes.previousElementSibling!==anchor)anchor.after(fastNotes);
-    fastNotes.textContent=fastTravelNote(reason,s.driveProfile);
+    fastNotes.textContent=fastTravelNote(reason,s.driveProfile,s);
   }
   function choose(id){
     selected=id;const m=byId[id];
@@ -132,16 +143,17 @@ export function fieldControls(host,callbacks){
     for(const m of markers){
       if(!['town','ruin','salvage'].includes(m.type))continue;
       const button=document.createElement('button');button.dataset.id=m.id;
-      const delivered=(s.survey?.[m.id]??0)===2;
-      button.textContent=delivered?'✓ '+m.name:(m.type==='ruin'?'◇ ':m.type==='town'?'● ':'')+(m.type==='salvage'?'積み場':m.name);
+      const stamp=s.survey?.[m.id]??0;
+      const info=surveyMarkerInfo(m,stamp);
+      button.textContent=info.label;
+      button.dataset.stamp=String(stamp);
       const knownRoute=s.survey&&ROUTES[m.id];
       if(knownRoute){
-        const stamp=surveyStatus[s.survey[m.id]??0];
         const subtitle=document.createElement('small');
         subtitle.className='route-marker-info';
-        subtitle.textContent=knownRoute.terrain+' · '+stamp;
+        subtitle.textContent=info.subtitle;
         button.append(subtitle);
-        button.setAttribute('aria-label',m.name+'、'+knownRoute.terrain+'、'+stamp);
+        button.setAttribute('aria-label',info.ariaLabel);
       }
       button.style.left=px(m.x)+(m.id==='relay'?-3:m.id==='salvage'?10:0)+'%';
       button.style.top=pz(m.z)+(m.id==='relay'?-15:m.id==='salvage'?3:0)+'%';
@@ -149,21 +161,32 @@ export function fieldControls(host,callbacks){
     }
     choose(s.destination==='workshop'?'home':s.destination||selected);
     const count=Object.values(s.survey??{}).filter(stamp=>stamp===2).length;
-    q('#field-route-stamps').textContent=s.survey?'　✓ 納品 '+count+' / '+Object.keys(ROUTES).length:'';
+    q('#field-route-stamps').textContent=s.survey?count+'/'+Object.keys(ROUTES).length:'';
     q('#field-delivered').textContent=Object.keys(s.delivered).length?'工房の受取：'+Object.entries(s.delivered).map(([k,n])=>k+' ×'+n).join('　'):'';
   }
-  function showMenu(want){
+  let mapOpener=null,mapKeyboard=false;
+  function showMenu(want,keyboard=false){
     if(want&&host.paused&&!open)return;
+    if(want){
+      const focus=document.activeElement;
+      mapOpener=keyboard&&focus?.matches('button:not(:disabled)')?focus:mapToggle;
+      mapKeyboard=keyboard;
+    }
     open=want;menu.hidden=!want;release();callbacks.menu(want);
     q('#field-hud').inert=want;
     const aux=q('.adventure-tools');if(aux)aux.inert=want;
     if(want){menu.scrollTop=0;toast('');}
     if(want){drawMap();settings();q('#field-close').focus({preventScroll:true})}
-    else{q('#field-map-toggle').focus({preventScroll:true});if(touched)q('#field-map-toggle').blur();}
+    else{
+      const opener=mapOpener?.isConnected&&mapOpener.getClientRects().length&&!mapOpener.disabled?mapOpener:mapToggle;
+      opener.focus({preventScroll:true});
+      if(touched&&!mapKeyboard&&!keyboard)opener.blur();
+      mapOpener=null;mapKeyboard=false;
+    }
   }
   const mapToggle=q('#field-map-toggle'),mapClose=q('#field-close');
-  mapToggle.onclick=()=>{if(!open)showMenu(true)};
-  mapClose.onclick=()=>{if(open)showMenu(false)};
+  mapToggle.onclick=e=>{if(!open)showMenu(true,e.detail===0&&e.isTrusted)};
+  mapClose.onclick=e=>{if(open)showMenu(false,e.detail===0&&e.isTrusted)};
   // A second touch can emit pointerup without a synthesized click. Keep the
   // fallback limited to explicit prompts; never bypass other field actions.
   const addSecondTouch=(button,allowed)=>{
@@ -218,10 +241,23 @@ export function fieldControls(host,callbacks){
     if(e.ctrlKey||e.metaKey||e.altKey||e.target?.matches('input,textarea,select,[contenteditable=true]'))return;
     const k=e.code;
     if(k==='KeyM'||k==='Escape'&&open){
-      if(!e.repeat){e.preventDefault();showMenu(!open)}return;
+      e.preventDefault();if(!e.repeat)showMenu(!open,true);return;
+    }
+    if(open&&k==='Tab'){
+      mapKeyboard=true;
+      const tabbable=[...menu.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex]')]
+        .filter(el=>el.tabIndex>=0&&el.getClientRects().length);
+      const i=tabbable.indexOf(document.activeElement);
+      if(tabbable.length&&(i<0||(e.shiftKey?i===0:i===tabbable.length-1))){
+        e.preventDefault();tabbable[e.shiftKey?tabbable.length-1:0].focus();
+      }
+      return;
     }
     if(host.paused||!handled.includes(k)||k==='Enter'&&e.target?.matches('button:focus-visible'))return;
-    e.preventDefault();keys.add(k);if(e.repeat)return;
+    e.preventDefault();
+    // A menu may clear held keys; OS repeats must not restart driving until a new press.
+    if(e.repeat)return;
+    keys.add(k);
     if(k==='KeyQ')turnFromInput();
     if(k==='KeyE'||k==='Enter')host.interact();
     if(k==='KeyV')host.setLens((s.tier+1)%3);
@@ -255,7 +291,7 @@ export function fieldControls(host,callbacks){
     setText(q('#field-location'),loc+'　'+txt);
     setText(q('#field-goal'),here?here.name+'に到着':near?(m.id==='workshop'?'工房に帰着':'目的地に到着'):(m.id==='workshop'?'工房に戻る':m.id==='salvage'?'積み場へ':m.name+'へ'));
     setText(q('#field-meters'),String(Math.round(d)));
-    setText(q('#speed-number'),String(Math.abs(Math.round(s.speed*3.6))));
+    setText(q('#speed-number'),String(displayedSpeedKmh(s.speed)));
     setText(q('#field-ground'),surfaces[s.surface]?.name+(s.thermal?'　赤外線':''));
     action.hidden=!actionNow;if(actionNow)setText(action,touched?actionNow.label:actionNow.label+'　E');
     let next='';

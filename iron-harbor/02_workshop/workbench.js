@@ -40,6 +40,16 @@ function departure(p){
   return `<div class="next-trip" role="group" aria-label="${wheels}輪、${title}" title="${title}">
     <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 19a10 10 0 1 1 18 0H3ZM12 15l5-6M6 13H5M9 9 8 8M12 7V6"/><circle cx="12" cy="15" r="1.5"/></svg>${wheels}輪 <em><i>最高速・</i>初号車比</em></span>${line}</div>`
 }
+export function payloadSummary(base,p) {
+  const free=p.payloadLimit-p.mass
+  const delta=p.mass-base.mass
+  const compared=delta!==0||base.payloadLimit!==p.payloadLimit
+  const signed=n=>n===0?'±0':(n>0?'+':'−')+Math.abs(n)
+  const remain=(free<0?'超過 '+(-free):'残り '+free)+'枠'
+  const change=compared?'積載 '+signed(delta)+'枠':''
+  return {free,delta,freeDelta:free-(base.payloadLimit-base.mass),compared,change,remain,
+    warning:free<0?'装備不可':p.overload?'機動力低下':''}
+}
 const tabs={forge:'製作',gear:'装備',chassis:'車台',home:'みんな'}
 const people={boy:'ぼく',grandpa:'じいちゃん',sister:'妹',friend:'幼なじみ',bot:'相棒'}
 const nameOf=(p,compact=false)=>p?(compact?RECIPES[p.recipe].label.replace('の装甲',''):RECIPES[p.recipe].label)+' #'+pad(p.serial):'装甲なし'
@@ -114,7 +124,7 @@ function speak(s,who,extra) {
 
 // Use on interaction only. The caller pauses the world and supplies an empty
 // div with a finite width and height. All input and styles stay inside it.
-export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
+export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
   if (!validWorkshop(state)) throw TypeError('Invalid workshop state')
   const doc=container.ownerDocument,win=doc.defaultView
   const shadow=container.shadowRoot||container.attachShadow({mode:'open'})
@@ -132,7 +142,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
   let dead=false, frame=0, armTimer=0, phase='menu',tab=shelf(state),recipe=defaultRecipe(state)
   let level='high',coil=false,who='grandpa',extra=false
   let chosen=state.equipped.armor, chassis=state.equipped.chassis, engineTrial=null
-  let preview=null,mode='manual',hits=[],feedback=[],started=0,held=null,notice='',problem=storageWarning
+  let preview=null,mode='manual',hits=[],feedback=[],started=0,held=null,notice='',problem=storageWarning,conflict=getStorageConflict()
   let fresh=newChassis==='skiff'&&state.equipped.chassis!=='skiff'&&state.garage.includes('skiff')
   const events=new win.AbortController()
   const options=()=>({recipe,quality:level,coil})
@@ -209,15 +219,16 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
     })
     return `<div class="stats${isPreview?' compared':''}">${cells.join('')}</div>`
   }
+  // Compare the fitted loadout with the current one. Both the load change
+  // and the remaining slots use the same unit, including the zero boundary.
   function payload(base,p) {
-    const free=p.payloadLimit-p.mass
-    const warning=free<0?'装備不可':p.overload?'機動力低下':''
-    const label=free<0?'超過 '+(-free):'残り '+free
-    const before=base.mass!==p.mass||base.payloadLimit!==p.payloadLimit
-    return `<div data-payload class="payload ${free<0?'danger':p.overload?'heavy':''}">
+    const s=payloadSummary(base,p)
+    const before=s.compared
+    const label=[s.warning,s.change,s.remain].filter(Boolean).join(' ')
+    return `<div data-payload class="payload ${s.free<0?'danger':p.overload?'heavy':''}">
       <span>${icon('weight')}装備重量</span><b>${before?`<s>${base.mass}/${base.payloadLimit}</s> → `:''}${p.mass}/${p.payloadLimit}</b>
       <i aria-hidden="true" style="--used:${Math.min(100,p.mass/p.payloadLimit*100)}%;--soft:${p.capacity/p.payloadLimit*100}%"></i>
-      <strong>${warning} ${label}</strong></div>`
+      <strong>${label}</strong></div>`
   }
   const recipeNote=()=>{
     const {engineMass,limit}=loadoutStatus(state)
@@ -386,6 +397,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
     const ready=phase==='menu'&&!isPreview&&!problem&&state.returns>0&&
       (tab==='chassis'||(tab==='gear'&&state.parts.length>0))&&
       (!notice||fitted)
+    const backupMessage=backupWarning();
     const contents=(phase==='heat'||phase==='review')?heatGame():
       (phase==='result'||tab==='gear')?gearMenu():tab==='forge'?forgeMenu():tab==='chassis'?chassisMenu():homeMenu()
     if(phase!=='heat')panel.scrollTop=0
@@ -402,7 +414,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
           ${stats(previousFit??base,p,isPreview||!!previousFit)}
           ${payload(base,p)}
           ${tab==='forge'&&phase==='menu'?recipeNote():''}
-          <div class="notice ${problem?'warning':''}">${problem?'端末に保存できません。再読み込みすると記録が失われます。':fieldArmor()&&!isPreview?'現地装備中。上は町で登録した装備。':ready?departure(base):hint}</div>
+          <div class="notice ${problem||conflict||backupMessage?'warning':''}"${conflict||backupMessage?' role="alert"':''}>${conflict|| (problem?'端末に保存できません。再読み込みすると未保存の変更が失われます。':backupMessage||(fieldArmor()&&!isPreview?'現地装備中。上は町で登録した装備。':ready?departure(base):hint))}</div>
         </div>
         <div class="desk">
           <nav aria-label="工房メニュー">${Object.entries(tabs).map(([id,label])=>button('tab',icon(id)+label+
@@ -471,6 +483,10 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
   }
   function act(action,id,el) {
     if(dead) return
+    if(action!=='leave'){
+      setStorageConflict(getStorageConflict())
+      if(conflict)return
+    }
     fitted=false
     let focus,previousFit
     if(action==='leave') {
@@ -531,7 +547,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
         previousFit=rideProfile(state)
         commit(equip(state,chosen),chosen==='bare'?'装甲を外した。いつでも棚から戻せる。':'装備した。次は地図を開いて、好きな町へ。')
         reset();tab='gear';focus='[data-action="leave"]'; break
-      case 'store': reset();tab='gear';chosen=state.equipped.armor;notice='装備はそのまま。新しい装甲は棚にしまった。';break
+      case 'store': reset();tab='gear';chosen=state.equipped.armor;notice='装備はそのまま。新しい装甲は棚にしまった。';focus='select';break
       case 'field-pack':
         if(!selectedPart()||chosen===state.equipped.armor||fieldPackedActive(chosen))return
         if(!packField(chosen,!fieldPacked(chosen)))problem=true
@@ -683,9 +699,20 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
     }
     if(e.repeat && (e.code==='Space'||e.key==='Enter')) e.preventDefault()
   })
+  function setStorageConflict(message){
+    if(dead||!message||conflict===message)return
+    conflict=message
+    const note=panel.querySelector('.notice')
+    if(note){
+      note.textContent=message
+      note.classList.add('warning')
+      note.setAttribute('role','alert')
+    }
+  }
   render();panel.focus({preventScroll:true})
   return {
     getState:()=>state,
+    setStorageConflict,
     replaceState(next){
       if(dead) return
       if(!validWorkshop(next)) throw TypeError('Invalid replacement workshop state')

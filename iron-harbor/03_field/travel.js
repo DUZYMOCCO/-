@@ -127,7 +127,7 @@ export function actionFor(s){
   const shallowFind=saltCacheInteraction(s);if(shallowFind)return shallowFind;
   const dryRuin=dryRuinAction(s);if(dryRuin)return dryRuin;
   if(!s.disabled&&s.turnTarget===null&&Math.abs(s.speed)<1.2&&distance(s,fieldGarage)<=fieldGarage.r)
-    return {marker:fieldGarage,type:'field-garage',label:'廃整備庫を使う'};
+    return {marker:fieldGarage,type:'field-garage',label:'廃ガレージで整備'};
   const m=nearby(s);
   if(!m)return null;
   if(m.type==='workshop')return {marker:m,type:'workshop',label:s.fastTravelDockPending?'納品して工房へ':'工房を開く'};

@@ -795,6 +795,43 @@ function digGalleryEntrance(scene,groups,material){
   };
 }
 
+// Reuse the last utility pole and the existing cable batch: no new draw,
+// obstacle or survey entry. Wind here follows the smoke's eastward drift.
+function passSock(b,[x,z]){
+  b.at(x,heightAt(x,z),z);
+  const hinge=[-.09,9.17,-.12];
+  b.beam(iron,[-.09,7.38,-.12],[-.09,9.32,-.12],.115);
+  const rings=Array.from({length:6},(_,i)=>Array.from({length:8},(_,j)=>{
+    const t=i/5,a=j*TAU/8,r=.55-.34*t;
+    return [.71+3.8*t,9.17-.41*t-.42*t*t+r*Math.cos(a),-.12-.56*t+r*Math.sin(a)];
+  }));
+  for(const j of [0,3,5])b.beam(dark,hinge,rings[0][j],.035);
+  const first=b.p.length,links=rings.map(()=>[]);
+  for(let i=0;i<5;i++)for(let j=0;j<8;j++){
+    const u=(j+1)%8,r=rings[i],n=rings[i+1];
+    // Quad corners are duplicated along the seams. Move copies as one ring.
+    const a=b.p.length-first;
+    links[i].push(a,a+3); links[i+1].push(a+6,a+9);
+    b.face(i%2?0xffeac1:0xf35020,3,r[j],r[u],n[u],n[j]);
+  }
+  b.at();
+  const base=new Float32Array(b.p.slice(first));
+  let last=-1;
+  return (position,s,camera)=>{
+    if(Math.abs(camera.position.z-z)>95||Math.abs(camera.position.x-x)>95||Math.abs(s.time-last)<1/24)return;
+    last=s.time;
+    for(let i=1;i<=5;i++){
+      const t=i/5,lift=t*(.23*Math.sin(s.time*3.6-t*4)+.11*Math.sin(s.time*6.2-t*6));
+      const sway=t*.22*Math.cos(s.time*2.8-t*3);
+      for(const index of links[i]){
+        position.array[first+index+1]=base[index+1]+lift;
+        position.array[first+index+2]=base[index+2]+sway;
+      }
+    }
+    position.clearUpdateRanges();position.addUpdateRange(first,base.length);position.needsUpdate=true;
+  };
+}
+
 export function buildSettlements(scene,material){
   const homeUpdate=hearth(scene,material);
   const groups=new Map(),rotors=[];
@@ -866,8 +903,10 @@ export function buildSettlements(scene,material){
   }
   const glint=saltGlint(scene);
   const relayUpdate=relayStop(scene,b,material);
-  scene.add(b.mesh(material,'峠の配線'));
+  const wave=passSock(b,poles.at(-1)),cables=b.mesh(material,'峠の配線');
+  scene.add(cables);
   return (s,camera)=>{
+    wave(cables.geometry.attributes.position,s,camera);
     glint(s,camera);homeUpdate(s,camera);relayUpdate(s,camera);digUpdate(s,camera);
     const dug=s.excavated.includes('relay');
     if(transferMesh&&transferTaken!==dug){
