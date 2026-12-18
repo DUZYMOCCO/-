@@ -1,6 +1,7 @@
 // ④ Encounters: JSON state, seconds, XZ world, +heading rotates -Z toward +X.
 // No browser, renderer, camera, timers, randomness globals or persistence required.
 import {newEvacuation,eject,hurtOnFoot,tickEvacuation,dockEvacuation} from './evacuation.js';
+import {seatAim} from './seat-aim.js';
 import {CATALOG, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 export {CATALOG, MATERIAL_NAMES, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 
@@ -150,12 +151,16 @@ function strike(s,e) {
   s.drops.push(d);
   emit(s,'drop',{id:d.id,enemyId:e.id,materials:{...d.materials}});
 }
+function pickFocus(p,hooks,choices,c,canAffect) {
+  if(p.aim)return seatAim(p.aim,choices,hooks.heightAt??(()=>0),e=>CATALOG[e.kind].eye,canAffect);
+  return choices.filter(e=>inRing(e,c)).sort((a,b)=>dist(a,c)-dist(b,c))[0]??null;
+}
 function abilities(s,p,i,hooks) {
   if(!(i.main||i.secondary||i.special)) return;
   const c=actionCircle(p);
   const choices=s.enemies.filter(e=>e.hp>0&&dist(e,p)<=23&&!disguised(e,p)&&sight(p,e,hooks));
-  const focus=choices.filter(e=>inRing(e,c)).sort((a,b)=>dist(a,c)-dist(b,c))[0];
   const canAffect=e=>e.size!=='large'||s.loadout.canChallengeLarge;
+  const focus=pickFocus(p,hooks,choices,c,canAffect);
   function delay(e,t){
     e.stun=t;e.warn=0;e.recover=0;e.jump=0;
     if(CATALOG[e.kind].behavior==='rune')e.openFor=3.2;
@@ -171,7 +176,12 @@ function abilities(s,p,i,hooks) {
   if(i.secondary&&s.secondaryCD===0&&focus&&canAffect(focus)&&focus.stun===0){
     s.secondaryCD=2.3*s.loadout.crewSecondaryReload;delay(focus,1.25);
   }
-  if(i.main&&s.mainCD===0&&focus){s.mainCD=.30*s.loadout.crewReload*(1-.035*s.loadout.crewLoading);strike(s,focus)}
+  if(i.main&&s.mainCD===0&&(focus||p.aim)){
+    s.mainCD=.30*s.loadout.crewReload*(1-.035*s.loadout.crewLoading);
+    const a=p.aim;
+    emit(s,'main_fx',{aim:a??null,target:focus&&{id:focus.id,x:focus.x,z:focus.z,lift:focus.lift,eye:CATALOG[focus.kind].eye}});
+    if(focus)strike(s,focus);
+  }
 }
 
 // Movement is confined to a small patch around each spawn. Obstacles are owned by the field.
@@ -321,7 +331,7 @@ export function encounterView(s,p,hooks=EMPTY) {
       inCircle:visible&&!disguised(e,p)&&inRing(e,circle)&&!atHome&&s.hp>0,
       protected:e.size==='large'&&!s.loadout.canChallengeLarge};
   });
-  const focus=enemies.filter(e=>e.inCircle&&e.distance<=23).sort((a,b)=>dist(a,circle)-dist(b,circle))[0]??null;
+  const focus=atHome||s.hp<=0?null:pickFocus(p,hooks,enemies.filter(e=>e.visible&&!e.disguised&&e.distance<=23),circle,e=>!e.protected);
   const drops=s.drops.map(d=>({...d,materials:{...d.materials},visible:dist(d,p)<=90&&clear(hooks,p,d,.7)}));
   const canClaim=s.hp>0&&!!nearestDrop(s,p,hooks);
   const threat=enemies.find(e=>e.alert&&(e.pose==='windup'||e.protected));

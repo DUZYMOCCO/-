@@ -1,3 +1,4 @@
+import {seatTap} from '../integration/seat-controls.js';
 // Intro ride is limited to the existing straight tutorial road. It never starts on load.
 export function introRide(state,{turn=()=>{},notify=()=>{}}={}){
  let mode='ready',returning=false,ownTurn=false;
@@ -31,15 +32,27 @@ export function introRide(state,{turn=()=>{},notify=()=>{}}={}){
    }
  };
 }
+import {combatRide} from './ponco-combat.js';
 export function installIntroRide(host,profile){
  const s=host.state;
- if(profile?.revision!==0||profile?.returns||s.stage!=='outbound'||s.destination||s.cargo||s.hasPickedParts||Object.keys(s.cargoGoods||{}).length)return;
+ const introEligible=profile?.revision===0&&!profile?.returns&&s.stage==='outbound'&&!s.destination&&!s.cargo&&!s.hasPickedParts&&!Object.keys(s.cargoGoods||{}).length;
+ const combat=combatRide(s);
  const ride=introRide(s,{turn:()=>host.turnAround(),notify:(t)=>host.toast(t,2200)});
  const b=document.createElement('button');
  b.id='ponco-intro-drive';b.className='press';b.type='button';
  b.textContent='PONCOで出発';
  b.style.cssText='position:absolute;left:var(--left);top:calc(var(--top) + 120px);min-height:44px;padding:0 9px;border-radius:8px;background:#174579;color:white;border:1px solid #75a9d6;font-size:12px;font-weight:700';
- document.querySelector('#field-hud').append(b);
+ const combatButton=document.createElement('button');
+ combatButton.type='button';combatButton.dataset.poncoCombat='';combatButton.textContent='PONCO運転';
+ document.querySelector('.adventure-seat-tools').append(combatButton);
+ seatTap(combatButton,()=>{
+   if(host.paused)return;
+   if(ride.mode==='running'){ride.stop();return}
+   if(combat.active){combat.stop();return}
+   if(combat.start()){host.preferPassengerView();host.toast('PONCO運転中。照準と発射はあなたが操作。',2200);}
+   else host.toast('PONCO：道に出て、進む方向を向いてください。',2000);
+ });
+ if(introEligible)document.querySelector('#field-hud').append(b);
  b.addEventListener('click',()=>{
    if(host.paused)return;
    if(ride.mode==='ready'&&ride.start()){
@@ -48,16 +61,25 @@ export function installIntroRide(host,profile){
      host.toast('PONCO運転中。操作で交代。',2200);
    }else ride.stop();
  });
- host.setIntroInput(u=>ride.input(u));
- const off=host.on('render',()=>{b.hidden=host.paused||ride.mode==='off'});
+ host.setIntroInput(u=>ride.mode==='running'?ride.input(u):combat.input(u));
+ const off=host.on('render',()=>{
+   b.hidden=host.paused||ride.mode==='off';
+   const active=combat.active||ride.mode==='running';
+   const label=active?'手動に戻す':'PONCO運転';
+   if(combatButton.textContent!==label){
+     combatButton.textContent=label;combatButton.setAttribute('aria-pressed',String(active));
+   }
+   combatButton.hidden=host.paused||!!s.tier||!!s.disabled||(!active&&s.crewView==='drive');
+ });
  const manual=document.querySelector('#field-turn');
- const cancelTurn=()=>ride.stop();
+ const cancelTurn=()=>{ride.stop();combat.stop();};
  manual?.addEventListener('click',cancelTurn,true);
- const cancelKey=e=>{if(e.code==='KeyQ')ride.stop()};
- const cancelBlur=()=>{if(ride.mode==='running')ride.stop()};
+ const cancelKey=e=>{if(e.code==='KeyQ')cancelTurn()};
+ const cancelBlur=()=>{if(ride.mode==='running')ride.stop();combat.stop();};
+ const offTravel=host.on('fast-travel',cancelTurn);
  const cancelHidden=()=>{if(document.hidden)cancelBlur()};
  addEventListener('keydown',cancelKey,true);
  addEventListener('blur',cancelBlur);
  document.addEventListener('visibilitychange',cancelHidden);
- return ()=>{off();b.remove();manual?.removeEventListener('click',cancelTurn,true);removeEventListener('keydown',cancelKey,true);removeEventListener('blur',cancelBlur);document.removeEventListener('visibilitychange',cancelHidden);};
+ return ()=>{off();offTravel();b.remove();combatButton.remove();manual?.removeEventListener('click',cancelTurn,true);removeEventListener('keydown',cancelKey,true);removeEventListener('blur',cancelBlur);document.removeEventListener('visibilitychange',cancelHidden);};
 }

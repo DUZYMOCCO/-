@@ -1,3 +1,6 @@
+import {seatTap} from './seat-controls.js';
+import {seatView} from '../04_encounters/seat-aim.js';
+import {createShotArt} from './shot-art.js';
 import * as hunt from '../04_encounters/encounters.js';
 import {canRecoverPartner,recoverPartner,restoreStranded,saveStranded,evacuationLanding,FOOT_HP} from '../04_encounters/evacuation.js';
 import {makeEvacuationArt} from '../05_art/evacuation-art.js';
@@ -81,7 +84,8 @@ export function installAdventure(host) {
   }
   let current=rideWithCrew(), bench=null,wrote=false,scrapTaken=false,scrapCarried=0,ruinTaken=restoreRelicCargo(storage,state,profileSave);
   const runId=globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2);
-  let player=()=>({x:state.x,z:state.z,heading:state.heading,speed:state.speed});
+  let player=()=>({x:state.x,z:state.z,heading:state.heading,speed:state.speed,
+    aim:state.crewView!=='drive'&&!state.tier?seatView(state,state.crewView==='main',host.heightAt):null});
   const battle=hunt.createEncounters({loadout:current});
   evac=battle.evacuation;
   restoreStranded(evac,storage);
@@ -97,6 +101,7 @@ export function installAdventure(host) {
   const fine=[];
   art.giant?.traverse(o=>{if(o.userData.scopeDetail===true)fine.push(o);});
   const skins=new Map();
+  const shotArt=createShotArt(THREE,scene);
   const debris=createDebris(THREE,scene,host.heightAt);
   const salvageSound=createSalvageSound();
   const salvage=createSalvage(THREE,scene,host.heightAt,host.isBlocked,salvageSound.clank);
@@ -112,6 +117,7 @@ export function installAdventure(host) {
   const cueMaterial=new THREE.MeshBasicMaterial({color:0xffc087,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false});
   const cue=new THREE.Mesh(ringShape,cueMaterial);cue.rotation.x=-Math.PI/2;cue.visible=false;scene.add(cue);
   let cueLife=0,cueSize=1,cueImpact=false;
+  const arrivingShots=new Map(),linger=new Set();
   const focusMat=new THREE.MeshBasicMaterial({color:0xffd688,transparent:true,opacity:.91,depthWrite:false,side:THREE.DoubleSide});
   const focusMark=new THREE.Mesh(new THREE.RingGeometry(.90,1,24),focusMat);
   focusMark.name='crew-focus';focusMark.visible=false;scene.add(focusMark);
@@ -120,7 +126,44 @@ export function installAdventure(host) {
   const nav=document.createElement('aside');nav.className='adventure-tools';
   nav.setAttribute('aria-label','探索と回収');
   nav.innerHTML='<div class="adventure-status" aria-live="off"></div><div class="adventure-buttons"><button type="button" data-crew-view aria-label="視点切替：運転">運転</button><button type="button" data-power="main">主</button><button type="button" data-power="secondary">副</button><button type="button" data-power="special">特殊</button><button type="button" data-rescue hidden>工房へ救援</button></div>';
-  document.body.append(nav);
+  const seatTools=document.createElement('div');seatTools.className='adventure-seat-tools';
+  seatTools.innerHTML='<button type="button" data-seat-assist title="画面をドラッグして上下左右に照準">照準：補助</button>';
+  nav.append(seatTools);document.body.append(nav);
+  const reticle=document.createElement('div');reticle.className='seat-reticle';reticle.hidden=true;
+  reticle.setAttribute('aria-hidden','true');document.body.append(reticle);
+  const canvas=document.querySelector('#field-view'),assist=seatTools.querySelector('[data-seat-assist]');
+  let drag=null;
+  const seatedAim=()=>state.crewView!=='drive'&&!state.tier&&!state.disabled&&!host.paused;
+  const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const startAim=e=>{
+    if(!seatedAim()||drag||e.button!==0)return;
+    e.preventDefault();
+    const base=seatView(state,state.crewView==='main',host.heightAt);
+    const f=state.seatFocus;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:state.seatYaw??0,pitch:state.seatPitch??0,base,focus:f};
+    canvas.setPointerCapture(e.pointerId);
+  };
+  const moveAim=e=>{
+    if(e.pointerId!==drag?.id||!seatedAim())return;
+    const x=e.clientX-drag.x,y=e.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(x,y)<6)return;
+    if(!drag.moved&&drag.focus&&!state.seatManual){
+      const {base,focus}=drag,dx=focus.x-base.origin.x,dz=focus.z-base.origin.z;
+      const yaw=Math.atan2(dx,-dz)-state.heading;
+      drag.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
+      drag.pitch+=Math.atan2(focus.y-base.origin.y,Math.hypot(dx,dz))-base.pitch;
+    }
+    drag.moved=true;state.seatManual=true;
+    state.seatYaw=limit(drag.yaw-x*.006,-1.14,1.14);
+    state.seatPitch=limit(drag.pitch+y*.006,-.60,1.45);
+  };
+  const endAim=e=>{if(e.pointerId===drag?.id)drag=null;};
+  canvas.addEventListener('pointerdown',startAim);canvas.addEventListener('pointermove',moveAim);
+  for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(evt,endAim);
+  seatTap(assist,()=>{state.seatYaw=state.seatPitch=0;state.seatManual=false;drag=null;});
+  const resetAimDrag=()=>{drag=null;};
+  window.addEventListener('blur',resetAimDrag);
+  window.addEventListener('orientationchange',resetAimDrag);
   const cameraButton=nav.querySelector('[data-crew-view]');
   const viewLabels={drive:'運転',main:'主砲',secondary:'副砲'};
   function showView(){
@@ -128,7 +171,11 @@ export function installAdventure(host) {
     if(cameraButton.textContent!==label){cameraButton.textContent=label;cameraButton.setAttribute('aria-label','視点切替：'+label);}
     cameraButton.hidden=!!state.tier||(state.evacuationMode!=null&&state.evacuationMode!=='vehicle');
   }
-  cameraButton.addEventListener('click',()=>{host.cycleCrewView();showView();});
+  let aimTip=false;
+  cameraButton.addEventListener('click',()=>{
+    const view=host.cycleCrewView();showView();
+    if(view!=='drive'&&!aimTip&&!host.paused){aimTip=true;host.toast('画面をなぞって照準。発射は「主」。',2600);}
+  });
   const cameraTouches=new Map();
   cameraButton.addEventListener('pointerdown',e=>{
     if(e.pointerType==='touch'&&!e.isPrimary&&!host.paused)cameraTouches.set(e.pointerId,[e.clientX,e.clientY]);
@@ -589,7 +636,7 @@ export function installAdventure(host) {
         group.scale.set(s,s*amount,s);
       }
     }
-    for(const [id,g] of skins){if(!byId.has(id))g.visible=false;}
+    for(const [id,g] of skins){if(!byId.has(id)&&!linger.has(id))g.visible=false;}
     salvage.sync(data.drops??[]);
     if(data.circle){
       const {x,z,r}=data.circle;
@@ -633,19 +680,55 @@ export function installAdventure(host) {
     if(battle.drops.length||input.main)input.interact=true;
     latest=hunt.tick(battle,dt,player(),input,hooks);
     if(!latest)return; if(evac.mode==='down')state.speed=0;
+    const target=latest.focus;
+    state.seatFocus=target?{x:target.x,z:target.z,y:host.heightAt(target.x,target.z)+target.lift+hunt.CATALOG[target.kind].eye}:null;
     let picked=null;
     for(const e of latest.events??[]){
       if(e.type==='pulse'&&input.main&&current.playerMain)
         pendingMainPractice=Math.min(MAX_MAIN_PRACTICE,pendingMainPractice+1);
       push(e.type);
+      if(e.type==='main_fx'){
+        const t=e.target;
+        const {origin,yaw,pitch}=e.aim??{origin:{x:px,y:state.y+2.3,z:pz},yaw:state.heading,pitch:0};
+        const hx=Math.sin(yaw)*Math.cos(pitch),hz=-Math.cos(yaw)*Math.cos(pitch),hy=Math.sin(pitch);
+        const to=t?{x:t.x,y:host.heightAt(t.x,t.z)+t.lift+t.eye,z:t.z}:null;
+        const startYaw=t?Math.atan2(t.x-origin.x,origin.z-t.z):yaw;
+        const startPitch=t?Math.atan2(to.y-origin.y,Math.hypot(t.x-origin.x,t.z-origin.z)):pitch;
+        const offset=e.aim?1.25:1.8;
+        const from={x:origin.x+Math.sin(startYaw)*Math.cos(startPitch)*offset,
+          y:origin.y+Math.sin(startPitch)*offset-(e.aim ? .32 : 0),z:origin.z-Math.cos(startYaw)*Math.cos(startPitch)*offset};
+        let end=to,landed=!!t;
+        if(!end){
+          for(let n=3;n<=24;n++){
+            const x=origin.x+hx*n,y=origin.y+hy*n,z=origin.z+hz*n,floor=host.heightAt(x,z)+.14;
+            end={x,y:Math.max(y,floor),z};
+            if(y<=floor){landed=true;break}
+            if(host.isBlocked?.(x,z,.1)&&y<floor+2.0){landed=true;break}
+          }
+        }
+        salvageSound.fire();
+        const arrival={effect:null};
+        if(t)arrivingShots.set(t.id,arrival);
+        shotArt.fire({from,to:end,impact:landed?()=>{
+          impactMark.position.set(end.x,end.y,end.z);cueLife=.39;cueImpact=true;
+          if(t&&arrivingShots.get(t.id)===arrival)arrivingShots.delete(t.id);
+          arrival.effect?.();
+        }:null});
+      }
       if(e.type==='drop'){
         const m=battle.enemies.find(o=>o.id===e.enemyId);
         const drop=latest.drops.find(d=>d.id===e.id)??(m&&{id:e.id,x:m.x,z:m.z,materials:e.materials,visible:true});
         if(drop)salvage.spawned(drop);
-        if(m?.size==='small'&&debris.burst(m,m.x-px,m.z-pz))push('small_shatter',{id:m.id});
+        if(m?.size==='small'){
+          const burst=()=>{linger.delete(m.id);const skin=skins.get(m.id);if(skin)skin.visible=false;
+            if(debris.burst(m,m.x-px,m.z-pz))push('small_shatter',{id:m.id});};
+          const arrival=arrivingShots.get(m.id);
+          if(arrival){linger.add(m.id);arrival.effect=burst;}
+          else burst();
+        }
 
       }
-      if(['pulse','dazed','special'].includes(e.type)&&latest.circle){
+      if(['dazed','special'].includes(e.type)&&latest.circle){
         const {x,z,r}=latest.circle;
         cueLife=.34;cueImpact=e.type==='pulse';
         cueSize=r*(e.type==='special'?1.22:.69);
@@ -683,10 +766,14 @@ export function installAdventure(host) {
       feet=art.alignGiant((x,z)=>host.heightAt(x,z));
     const detailed=(hooks.tier>=2)||Math.hypot((host.giantRoot?.position.x??67)-state.x,(host.giantRoot?.position.z??-755)-state.z)<255;
     if(detailed!==wideDetail){for(const o of fine)o.visible=detailed;wideDetail=detailed;}
-    if(!host.paused){debris.update(dt);salvage.update(dt,state);}
+    if(!host.paused){shotArt.update(dt);debris.update(dt);salvage.update(dt,state);}
     showView();
     const gunView=state.crewView!=='drive'&&!state.tier&&!latest?.disabled;
     const target=latest?.focus;
+    const active=seatedAim(),label=state.seatManual?'補助に戻す':'照準：補助';
+    seatTools.hidden=!active;reticle.hidden=!active||!state.seatManual;
+    if(!active)drag=null;
+    if(assist.textContent!==label)assist.textContent=label;
     focusMark.visible=Boolean(gunView&&target);
     if(focusMark.visible){
       focusMark.position.set(target.x,host.heightAt(target.x,target.z)+target.lift+hunt.CATALOG[target.kind].eye,target.z);
@@ -694,7 +781,7 @@ export function installAdventure(host) {
       focusMark.scale.setScalar(target.size==='small'?.83:target.size==='medium'?1.5:2.6);
     }
     if(cueLife>0){
-      cueLife=Math.max(0,cueLife-dt);const t=1-cueLife/.34;
+      cueLife=Math.max(0,cueLife-dt);const t=1-Math.min(1,cueLife/(cueImpact ? .39 : .34));
       cue.visible=!cueImpact&&cueLife>0;cueMaterial.opacity=(1-t)*.59;
       cue.scale.setScalar(cueSize*(.55+t*.82));
       impactMark.visible=cueImpact&&cueLife>0;
@@ -710,5 +797,9 @@ export function installAdventure(host) {
       companionSeated:evac.robot.status==='seated'
     });
   });
-  return host.adventure={state:battle,getProfile:()=>profileSave,dispose(){globalThis.removeEventListener('storage',onStoreChange);debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();scene.remove(focusMark,impactMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();impactMark.geometry.dispose();impactMark.material.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
+  return host.adventure={state:battle,getProfile:()=>profileSave,dispose(){globalThis.removeEventListener('storage',onStoreChange);shotArt.dispose();reticle.remove();nav.remove();
+  canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
+  for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
+  window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);
+  debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();scene.remove(focusMark,impactMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();impactMark.geometry.dispose();impactMark.material.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
 }

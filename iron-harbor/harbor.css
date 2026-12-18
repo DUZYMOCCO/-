@@ -114,3 +114,11 @@ body{touch-action:auto}
   color: #bfdeff;
   margin-bottom: 2px;
 }
+
+.adventure-seat-tools{display:flex;justify-content:flex-end;gap:6px;margin-top:5px;pointer-events:auto}
+.adventure-seat-tools[hidden],.seat-reticle[hidden]{display:none}
+.adventure-seat-tools button{min-height:44px;padding:0 9px;background:#153c70;color:#edf8ff;border:1px solid #8ac3e6;border-radius:8px;font-size:12px;font-weight:700}
+.adventure-seat-tools button[aria-pressed=true]{background:#23614d}
+#field-view{touch-action:none}
+.seat-reticle{position:fixed;z-index:5;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);border:2px solid #ffe5aa;border-radius:50%;box-shadow:0 0 2px 1px #191720,inset 0 0 3px #191720;pointer-events:none}
+.seat-reticle::after{content:"";position:absolute;left:8px;top:8px;width:2px;height:2px;background:#fff3c4}

@@ -37,5 +37,8 @@ export function createSalvageSound(){
     for(let i=0;i<4;i++)voice('triangle',330+i*115,117+i*20,.096,.033,.26+i*.11);
     voice('sine',720,335,.14,.034,.71);
   }
-  return {unlock,clank,pull,beat,toggle(){enabled=!enabled;if(enabled)unlock();else for(const o of active)try{o.stop();}catch{};return enabled;},dispose(){if(ctx)ctx.close().catch(()=>{});}};
+  function fire(){
+    voice('triangle',173,48,.185,.066);voice('sawtooth',89,69,.047,.015);
+  }
+  return {unlock,clank,pull,beat,fire,toggle(){enabled=!enabled;if(enabled)unlock();else for(const o of active)try{o.stop();}catch{};return enabled;},dispose(){if(ctx)ctx.close().catch(()=>{});}};
 }

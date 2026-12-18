@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {markers,byId,heightAt,terrainAt,surfaceAt,obstacles,isBlocked,canSee,clamp,angle} from './world.js';
 import {makeState,tick,interact,turnAround,setHour,objective,actionFor,navigate} from './travel.js';
+import {seatView} from '../04_encounters/seat-aim.js';
 import {lensAt} from './observation.js';
 import {makeMaterials} from './material.js';
 import {earth,cliffs} from './geometry.js';
@@ -29,7 +30,7 @@ export function startField(options={}){
   let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0;
   let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
   state.crewView="drive";
-  let introInput=null;
+  let introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0;
   function on(key,fn){
     if(!listeners.has(key))listeners.set(key,new Set());
     const set=listeners.get(key);set.add(fn);return ()=>set.delete(fn);
@@ -67,7 +68,7 @@ export function startField(options={}){
     cycleCrewView(){
       if(host.paused||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle')return state.crewView;
       const list=['drive','main','secondary'];
-      state.crewView=list[(list.indexOf(state.crewView)+1)%list.length];return state.crewView;
+      state.crewView=list[(list.indexOf(state.crewView)+1)%list.length];state.seatYaw=state.seatPitch=0;state.seatManual=false;state.seatFocus=null;return state.crewView;
     },
     setLens(n){state.tier=clamp(Math.round(Number(n)||0),0,2)},
     setDestination(id){return navigate(state,id)},
@@ -149,17 +150,27 @@ export function startField(options={}){
       const main=state.crewView==='main';
       // The forward seat uses the same heading as the game's ground ring.
       // Camera shake, hull roll and follow-camera lag never change this view.
-      const nose=main?1.36:1.6,side=main?0:.65;
-      const cx=x+fx*nose-fz*side,cz=z+fz*nose+fx*side;
-      const cy=Math.max(y+(main?4.15:4.32),heightAt(cx,cz)+1.5);
+      const aim=seatView(state,main,heightAt);
       const fov=narrow?67:54;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
       state.scenic=false;
-      camera.position.set(cx,cy,cz);
-      const tx=x+fx*15,tz=z+fz*15;
-      camera.lookAt(tx,heightAt(tx,tz)+.65,tz);camera.updateMatrixWorld();
+      const {origin,yaw,pitch}=aim;
+      let viewYaw=yaw,viewPitch=pitch;
+      const lock=!aim.manual&&state.seatFocus;
+      if(lock){
+        viewYaw=Math.atan2(lock.x-origin.x,origin.z-lock.z);
+        viewPitch=Math.atan2(lock.y-origin.y,Math.hypot(lock.x-origin.x,lock.z-origin.z));
+      }
+      const k=dt>0?1-Math.exp(-12*dt):1;
+      if(previousSeat!==state.crewView||aim.manual){seatCamYaw=viewYaw;seatCamPitch=viewPitch;}
+      else {seatCamYaw+=angle(viewYaw-seatCamYaw)*k;seatCamPitch+=(viewPitch-seatCamPitch)*k;}
+      previousSeat=state.crewView;
+      camera.position.set(origin.x,origin.y,origin.z);
+      direction.set(Math.sin(seatCamYaw)*Math.cos(seatCamPitch),Math.sin(seatCamPitch),-Math.cos(seatCamYaw)*Math.cos(seatCamPitch));
+      camera.lookAt(direction.add(camera.position));camera.updateMatrixWorld();
       return;
     }
+    previousSeat=null;
     const zoom=state.tier,view=lensAt(zoom,state.thermal);
     // A stationary lookout has a marked sight line at the horizon. It re-frames
     // only the optical camera, never the steering, hit circle or visibility test.
