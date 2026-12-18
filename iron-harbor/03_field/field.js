@@ -28,6 +28,8 @@ export function startField(options={}){
   const listeners=new Map(),plugins=[],events=[],direction=new T.Vector3();
   let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0;
   let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
+  state.crewView="drive";
+  let introInput=null;
   function on(key,fn){
     if(!listeners.has(key))listeners.set(key,new Set());
     const set=listeners.get(key);set.add(fn);return ()=>set.delete(fn);
@@ -43,6 +45,8 @@ export function startField(options={}){
     if(e.type==='salvage')controls.salvageReceipt();
     if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
+    if(e.type==='railScrape')controls.toast('ガードレールに接触',820);
+    if(e.type==='obstacleScrape')controls.toast('障害物に沿って走行',820);
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
     if(e.type==='discover'&&e.marker.type!=='salvage')controls.toast(e.marker.name+'　｜　'+e.marker.trade);
     if(e.type==='workshop'&&!listeners.get('event')?.size)
@@ -58,13 +62,21 @@ export function startField(options={}){
     },
     setPaused(v){paused=!!v;controls.release();carry=0},
     setHour(h){setHour(state,h)},
+    setIntroInput(fn){introInput=fn},
+    preferPassengerView(){if(state.crewView==='drive')host.cycleCrewView()},
+    cycleCrewView(){
+      if(host.paused||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle')return state.crewView;
+      const list=['drive','main','secondary'];
+      state.crewView=list[(list.indexOf(state.crewView)+1)%list.length];return state.crewView;
+    },
     setLens(n){state.tier=clamp(Math.round(Number(n)||0),0,2)},
     setDestination(id){return navigate(state,id)},
     previewRoadRestrictions(){return options.fastTravelRestrictions?.(state)},
     // Mission / rescue rules can be connected here when they have real state.
-    fastTravelStatus(id){return fastTravelStatus(state,id,options.fastTravelRestrictions?.(state))},
+    fastTravelStatus(id){return state.evacuationMode&&state.evacuationMode!=='vehicle'?'evacuation':fastTravelStatus(state,id,options.fastTravelRestrictions?.(state))},
     fastTravel(id){
       if(!menu||paused||lost||document.hidden)return {reason:'unavailable'};
+      if(state.evacuationMode&&state.evacuationMode!=='vehicle')return {reason:'evacuation'};
       const result=applyFastTravel(state,id,options.fastTravelRestrictions?.(state));
       if(result.marker){
         carry=0;previous=0;heading=state.heading;boom=1;
@@ -84,6 +96,7 @@ export function startField(options={}){
       const info=renderer.info;
       return {
         x:state.x,y:state.y,z:state.z,heading:state.heading,speed:state.speed,time:state.time,
+        evacuation:state.evacuationSnapshot??null,
         distance:state.distance,stage:state.stage,hour:state.hour,day:state.day,cargo:state.cargo,
         atHome:state.atHome,trip:state.trip,returns:state.returns,surface:state.surface,hold:state.hold,
         turnTarget:state.turnTarget,scenic:state.scenic,tier:state.tier,thermal:state.thermal,paused:host.paused,
@@ -109,12 +122,44 @@ export function startField(options={}){
   document.addEventListener('visibilitychange',()=>{previous=0;carry=0});
   function pose(dt){
     const {x,y,z,heading:a}=state,fx=Math.sin(a),fz=-Math.cos(a);
-    carRoot.position.set(x,y+.046,z);
+    carRoot.position.set(x,y+.046+(state.treadLift||0),z);
     const roll=Math.atan2(heightAt(x-fz*1.22,z+fx*1.22)-heightAt(x+fz*1.22,z-fx*1.22),2.44);
-    carRoot.rotation.set(state.slope,-a,roll,'YXZ');
+    carRoot.rotation.set(state.slope+(state.treadPitch||0),-a,roll+(state.treadRoll||0),'YXZ');
     heading=dt>0?angle(heading+angle(a-heading)*(1-Math.exp(-10.9*dt))):a;
     const ax=Math.sin(heading),az=-Math.cos(heading),narrow=camera.aspect<.83;
     const v=s=>s*(narrow?.67:1);
+    if(state.evacuationMode==='foot'||state.evacuationMode==='down'){
+      const wreck=state.evacuationSnapshot?.wreck;
+      const fov=narrow?61:52;
+      if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+      let chosen=[x,y+5,z+.01];
+      // The broken vehicle is the only new obstruction. Try either shoulder,
+      // then a closer/high camera if the ruin blocks the normal foot framing.
+      for(const [back,side,lift] of [[4.8,.92,2.95],[4.8,-.92,2.95],[3,1.9,3.3],[3,-1.9,3.3],[1,0,4.8]]){
+        const qx=x-ax*back-az*side,qz=z-az*back+ax*side,qy=Math.max(y+lift,heightAt(qx,qz)+1);
+        if(wreck&&Math.hypot(qx-wreck.x,qz-wreck.z)<3.35&&qy<heightAt(wreck.x,wreck.z)+4.05)continue;
+        if(canSee(qx,qy,qz,x,y+1.18,z)){chosen=[qx,qy,qz];break;}
+      }
+      state.scenic=false;
+      camera.position.set(...chosen);
+      camera.lookAt(x+ax*.72,y+.97,z+az*.72);camera.updateMatrixWorld();
+      return;
+    }
+    if(!state.tier&&state.crewView!=='drive'){
+      const main=state.crewView==='main';
+      // The forward seat uses the same heading as the game's ground ring.
+      // Camera shake, hull roll and follow-camera lag never change this view.
+      const nose=main?1.36:1.6,side=main?0:.65;
+      const cx=x+fx*nose-fz*side,cz=z+fz*nose+fx*side;
+      const cy=Math.max(y+(main?4.15:4.32),heightAt(cx,cz)+1.5);
+      const fov=narrow?67:54;
+      if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+      state.scenic=false;
+      camera.position.set(cx,cy,cz);
+      const tx=x+fx*15,tz=z+fz*15;
+      camera.lookAt(tx,heightAt(tx,tz)+.65,tz);camera.updateMatrixWorld();
+      return;
+    }
     const zoom=state.tier,view=lensAt(zoom,state.thermal);
     // A stationary lookout has a marked sight line at the horizon. It re-frames
     // only the optical camera, never the steering, hit circle or visibility test.
@@ -195,7 +240,7 @@ export function startField(options={}){
       const input=controls.input();carry+=dt;
       const step=1/60;
       while(carry>=step&&!host.paused){
-        carry-=step;tick(state,input,step,event);emit('step',{dt:step,state,input});
+        carry-=step;tick(state,introInput?introInput(input):input,step,event);emit('step',{dt:step,state,input});
       }
     }else carry=0;
     if(!lost&&!paused&&!document.hidden)render(host.paused?0:dt);

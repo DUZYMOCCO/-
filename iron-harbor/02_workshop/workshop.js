@@ -1,3 +1,5 @@
+import {validMainPractice} from './main-practice.js';
+import {extendCrew,validCrew} from './crew.js'
 // Hidden-town workshop. Plain JSON states, immutable transitions, no DOM or clock.
 // A roll is a function of the workshop seed and the *next* serial, not of elapsed time.
 export const DEFAULT_KEY = 'iron-harbor:workshop:v2'
@@ -97,11 +99,11 @@ export function receiveLoot(state,batch) {
   if (MATERIAL_KEYS.some(k=>!natural(inventory[k]))) return state
   const incoming=all(k=>!materials[k]?0:validGrade(quality)?quality:quality&&has(quality,k)?quality[k]:1+mix(state.seed^hash(id+':'+k))%3)
   const grades=all(k=>state.grades[k].map((n,i)=>n+(i+1===incoming[k]?materials[k]:0)))
-  return evolve(state,{
+  return extendCrew(state,evolve(state,{
     receipts:[...state.receipts,id], returns:state.returns+1,
     inventory, grades, garage:found?['cart','skiff']:state.garage,
     lastDelivery:{id,materials,quality:incoming,chassis:found?'skiff':null}
-  })
+  }))
 }
 
 // A full cycle is 3.6 seconds. Players can wait as many cycles as they wish.
@@ -230,10 +232,10 @@ function validPart(part,serial,seed) {
   return same(part,expected)
 }
 export function validWorkshop(s) {
-  if (!object(s) || s.version!==2 || !natural(s.seed,UINT32) || !natural(s.revision) || !natural(s.returns) || typeof s.ribbon!=='boolean') return false
+  if (!object(s) || s.version!==2 || !natural(s.seed,UINT32) || !natural(s.revision) || !natural(s.returns) || typeof s.ribbon!=='boolean' || !validMainPractice(s.mainPractice)) return false
   if (!Array.isArray(s.receipts) || s.receipts.length!==s.returns || !s.receipts.every(receipt) || new Set(s.receipts).size!==s.returns) return false
   if (!complete(s.inventory,n=>natural(n)) || !complete(s.grades,(arr,k)=>Array.isArray(arr)&&arr.length===3&&arr.every(n=>natural(n))&&sum(arr)===s.inventory[k])) return false
-  if (!same(s.garage,['cart']) && !same(s.garage,['cart','skiff'])) return false
+  if ((!same(s.garage,['cart']) && !same(s.garage,['cart','skiff']))||!validCrew(s)) return false
   if (!object(s.equipped) || !s.garage.includes(s.equipped.chassis)) return false
   if (!Array.isArray(s.parts)||s.revision<s.parts.length+s.returns||!s.parts.every((p,i)=>validPart(p,i+1,s.seed))) return false
   if (s.equipped.armor!=='bare'&&!s.parts.some(p=>s.equipped.armor===p.id)) return false

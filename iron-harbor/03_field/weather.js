@@ -147,7 +147,23 @@ export function addSigns(scene){
   // Hang from the existing pole toward the road; clear the relay hut roof in portrait.
   sign(4,-6.71,heightAt(-8.2,-88)+4.32,-87.865,0,3.15,1.04);
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
-  const mat=new T.MeshBasicMaterial({map});const o=new T.Mesh(g,mat);o.name='峠の手描き案内板';scene.add(o);
-  return s=>{mat.color.setScalar(s.thermal?.21:.35+s.day*.65)};
+  // Local lantern spill on the home gate only; retain the shared atlas and single batch.
+  const colors=new Float32Array(pos.length).fill(1);
+  const paint=new T.BufferAttribute(colors,3).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('color',paint);
+  const mat=new T.MeshBasicMaterial({map,vertexColors:true});const o=new T.Mesh(g,mat);o.name='峠の手描き案内板';scene.add(o);
+  let lastSpill=-1;
+  return s=>{
+    const base=s.thermal?.21:.35+s.day*.65;
+    mat.color.setScalar(base);
+    const spill=s.thermal?0:Math.max(0,1-s.day*2.3);
+    if(spill===lastSpill)return;
+    lastSpill=spill;
+    for(let i=0;i<8;i++){
+      const edge=(i%4===0||i%4===3)?1:.72;
+      paint.setXYZ(i,1+.54*spill*edge,1+.40*spill*edge,1+.20*spill*edge);
+    }
+    paint.needsUpdate=true;
+  };
 }
 

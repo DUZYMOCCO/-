@@ -1,5 +1,6 @@
 import {saltLighter,saltGlint} from './salt-lighter.js';
 import {relayStop} from './relay-art.js';
+import {createRareAura} from './rare-aura.js';
 import * as T from './vendor/three.module.min.js';
 import {hearth} from './hearth.js';
 import {Batch} from './geometry.js';
@@ -887,6 +888,7 @@ export function buildSettlements(scene,material){
   if(waymark)railWaymark(waymark.batch.at(wx,heightAt(wx,wz)+.025,wz,.63));
   const tx=-39.9,tz=-256.6,transferKey=Math.round(tx/97)+':'+Math.round(tz/99);
   const transferGroup=groups.get(transferKey);
+  const chassisAura=transferGroup&&createRareAura(scene,{id:'relay-chassis',x:tx,y:heightAt(tx,tz)+.73,z:tz});
   // Append last so hiding this find just shortens an existing mesh's draw range.
   const intactCount=transferGroup?.batch.i.length;
   if(transferGroup)exposedTransferChassis(transferGroup.batch.at(tx,heightAt(tx,tz)+.016,tz,.55));
@@ -909,6 +911,7 @@ export function buildSettlements(scene,material){
     wave(cables.geometry.attributes.position,s,camera);
     glint(s,camera);homeUpdate(s,camera);relayUpdate(s,camera);digUpdate(s,camera);
     const dug=s.excavated.includes('relay');
+    chassisAura?.(s,camera,dug);
     if(transferMesh&&transferTaken!==dug){
       transferTaken=dug;transferMesh.geometry.setDrawRange(0,dug?intactCount:Infinity);
     }

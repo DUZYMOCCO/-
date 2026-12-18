@@ -309,7 +309,9 @@ export function fieldControls(host,callbacks){
       setText(mapToggle.querySelector('span'),chooseTrip?'行き先':'地図');
       mapToggle.setAttribute('aria-label',chooseTrip?'地図を開いて行き先を選ぶ':'地図・時刻・音の設定を開く');
     }
-    if(s.disabled)next='「工房へ救援」で素材を持ち帰れます';
+    if(s.evacuationMode==='down')next='動けない。「工房へ救援」で撤退';
+    else if(s.evacuationMode==='foot')next=s.partnerRecoverable?'ポンコのそばで「回収」':'車体大破。徒歩で工房へ戻ろう';
+    else if(s.disabled)next='「工房へ救援」で素材を持ち帰れます';
     else if(stoppedByObstacle)next='障害物で停止。後退して向きを変えよう';
     else if(atBase&&s.fastTravelDockPending)next='積荷はそのまま。工房に入ると納品できます';
     else if(!s.destination&&!s.tier){

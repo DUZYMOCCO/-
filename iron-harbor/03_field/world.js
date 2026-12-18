@@ -149,7 +149,7 @@ export function block(x,z,r,h,tag='rock'){
   const o={x,z,r,h,base:heightAt(x,z),tag};obstacles.push(o);return o;
 }
 export function prop(name,x,z,yaw=0,s=1,r=0,h=2){
-  dressing.push({name,x,z,yaw,s});if(r>0)block(x,z,r*s,h*s,name);
+  dressing.push({name,x,z,yaw,s});if(r>0)return block(x,z,r*s,h*s,name);
 }
 export const structures=[
   // Main yard, two sides of the road; the throat remains visibly open underneath the wires.
@@ -185,13 +185,47 @@ for(const p of [
   ['CarVan',-194,-630,-.62,1.1,1.83],['FurnPalletDrums',333,-321,.2,1.4,1.0],
   ['CarSedan',288,-576,-.53,1.3,1.84],['CarVan',310,-595,-.11,.91,1.84],
 ])prop(...p);
-for(const z of [-79,-83,-87,-91,-95,-99])prop('PropGuardrail',7.1,z,1.57,.99,1.5,.86);
-for(const z of [-103,-107,-111,-115])prop('PropGuardrail',-7.5,z,1.57,.99,1.5,.86);
+const railRuns=[{x:7.1,near:-79,far:-99},{x:-7.5,near:-103,far:-115}];
+for(const rail of railRuns)for(let z=rail.near;z>=rail.far;z-=4){
+  prop('PropGuardrail',rail.x,z,1.57,.99,1.5,.86).railRun=true;
+}
+// One continuous capsule per run for the vehicle. Individual props still
+// serve visibility and other collision queries as before.
+export function guardrailAt(x,z,r=1.75){
+  for(const rail of railRuns){
+    const dx=x-rail.x,dz=z-Math.max(rail.far,Math.min(rail.near,z));
+    if(dx*dx+dz*dz<(r+1.5*.99)**2)return rail;
+  }
+  return null;
+}
 const rand=rng(902217);
 const keepOpen=(x,z)=>Math.abs(x)<19&&z<0&&z>-256||markers.some(m=>Math.hypot(x-m.x,z-m.z)<20);
-export function isBlocked(x,z,r=1.75){
+// Natural stones may be crossed; constructed edges, trees, and wrecks never inherit that rule.
+const lowRock=(r,h)=>r<=2.4&&h<=1.5;
+export const isRollOver=o=>o.tag==='rock'&&lowRock(o.r/.88,o.h);
+const trackBumps=new Map(),bumpCell=8;
+function addTrackBump(o){
+  for(let ix=Math.floor((o.x-o.r)/bumpCell);ix<=Math.floor((o.x+o.r)/bumpCell);ix++)
+    for(let iz=Math.floor((o.z-o.r)/bumpCell);iz<=Math.floor((o.z+o.r)/bumpCell);iz++){
+      const key=ix+':'+iz;
+      if(!trackBumps.has(key))trackBumps.set(key,[]);
+      trackBumps.get(key).push(o);
+    }
+}
+// Rounded tread contact around the rendered stone, without deforming the ground.
+export function trackBumpAt(x,z){
+  let rise=0;
+  const candidates=trackBumps.get(Math.floor(x/bumpCell)+':'+Math.floor(z/bumpCell));
+  if(candidates)for(const o of candidates){
+    const t=1-((x-o.x)**2+(z-o.z)**2)/(o.r*o.r);
+    if(t>0)rise=Math.max(rise,o.h*.78*t*t*(3-2*t));
+  }
+  return rise;
+}
+export function isBlocked(x,z,r=1.75,{treads=false,ignoreRails=false}={}){
   if(x<bounds.x0+r||x>bounds.x1-r||z<bounds.z0+r||z>bounds.z1-r)return true;
-  for(let i=0;i<obstacles.length;i++){const o=obstacles[i],dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz<(o.r+r)**2)return true}
+  if(treads&&!ignoreRails&&guardrailAt(x,z,r))return true;
+  for(let i=0;i<obstacles.length;i++){const o=obstacles[i];if(treads&&(o.railRun||isRollOver(o)))continue;const dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz<(o.r+r)**2)return true}
   return false;
 }
 for(let i=0;i<1120;i++){
@@ -212,6 +246,7 @@ for(let i=0;i<443;i++){
   const size=near?.47+rand()**2*5.2:1.5+rand()**2*11.2;
   if(roadDistance(x,z)<size+5.7||keepOpen(x,z)||isBlocked(x,z,size*.89)||inlet(x,z)>.34)continue;
   const h=size*(.55+rand()*.93);stones.push({x,z,r:size,h,seed:i});if(size>1.02)block(x,z,size*.88,h,'rock');
+  if(lowRock(size,h))addTrackBump(stones[stones.length-1]);
 }
 // The garage occupies a lay-by only. Use the existing vehicle clearance rule
 // on its stone back/sides; nothing enters either lane of the graded road.

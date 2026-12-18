@@ -2,7 +2,7 @@ import {RELAY,nearLine} from './linebox.js';
 import {digInteraction} from './dig-gallery.js';
 import {saltCacheInteraction} from './salt-cache.js';
 import {dryRuinAction} from './dry-ruin.js';
-import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,obstacles,bounds} from './world.js';
+import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,guardrailAt,isRollOver,trackBumpAt,obstacles,bounds} from './world.js';
 import {lightingAt} from './observation.js';
 
 export const surfaces=Object.freeze({
@@ -27,6 +27,7 @@ function clearFirstRejoin(p,q){
   const dx=q.x-p.x,dz=q.z-p.z,span=dx*dx+dz*dz;
   if(!span)return true;
   for(const o of obstacles){
+    if(isRollOver(o))continue;
     const x=o.x-p.x,z=o.z-p.z,t=(x*dx+z*dz)/span;
     if(t<=0)continue; // already beside the object and leaving it
     const u=Math.min(t,1),r=o.r+1.75;
@@ -122,6 +123,12 @@ export function nearby(s){
   }return closest;
 }
 export function actionFor(s){
+  if(s.evacuationMode==='down')return null;
+  if(s.partnerRecoverable)return {marker:null,type:'recover-partner',label:'ポンコを回収'};
+  if(s.evacuationMode==='foot'){
+    const m=byId.workshop;
+    return distance(s,m)<=m.r?{marker:m,type:'workshop',label:'工房へ避難'}:null;
+  }
   if(nearLine(s))return {marker:RELAY,type:'cache',label:'導線を拾う'};
   const digging=digInteraction(s);if(digging)return digging;
   const shallowFind=saltCacheInteraction(s);if(shallowFind)return shallowFind;
@@ -157,6 +164,7 @@ function deliverAtWorkshop(s,emit){
 export function interact(s,emit,roadCargoGate=null){
   const a=actionFor(s);if(!a)return false;
   const {marker:m,type}=a;
+  if(type==='recover-partner'){emit({type});return true;}
   if((type==='town'||type==='cache')&&roadCargoGate?.(type,m)===false)return false;
   if(type==='salt-cache-found'||type==='dry-ruin-find'){emit({type,marker:m});return true;}
   if(type==='excavation-open'||type==='underground-enter'){
@@ -239,14 +247,43 @@ function journey(s,emit){
     if(s.destination==='home')s.destination=null;
   }
 }
+const treadClearance=Object.freeze({treads:true});
+const nonRailClearance=Object.freeze({treads:true,ignoreRails:true});
+// Project oblique driving onto the actual obstacle tangent, not a world axis.
+function obstacleSlide(ox,oz,x,z){
+  const dx=x-ox,dz=z-oz,speed=Math.hypot(dx,dz);
+  if(speed<1e-7||guardrailAt(x,z)||isBlocked(ox,oz,1.75,treadClearance))return null;
+  let nx=0,nz=0,best=0;
+  for(const o of obstacles){
+    if(o.railRun||isRollOver(o))continue;
+    const r=o.r+1.75,ex=x-o.x,ez=z-o.z;
+    if(ex*ex+ez*ez>=r*r)continue;
+    const u=ox-o.x,v=oz-o.z,len=Math.hypot(u,v);
+    if(len<1e-7)return null;
+    const a=u/len,b=v/len,inward=-(dx*a+dz*b);
+    if(inward>best){best=inward;nx=a;nz=b}
+  }
+  if(best<=0)return null;
+  const tx=dx+best*nx,tz=dz+best*nz,tangent=Math.hypot(tx,tz);
+  if(tangent<.19*speed)return null;
+  // The tangent computed at the current position is conservative for a round
+  // hull collider. Check the destination against every wall, rail and boundary.
+  const px=ox+tx,pz=oz+tz;
+  if(isBlocked(px,pz,1.75,treadClearance))return null;
+  return {x:px,z:pz};
+}
 export function tick(s,input,dt,emit=()=>{}){
   if(!(dt>0))return;
   s.time+=dt;s.hour=s.fixedHour??((s.hour+dt*24/900)%24);s.day=lightingAt(s.hour).day;
+  if(s.evacuationMode==='down'){s.speed=s.drift=0;journey(s,emit);return;}
+  const foot=s.evacuationMode==='foot';
   const steer=clamp(input.steer||0,-1,1),drive=clamp(input.drive||0,-1,1);
   const key=terrainAt(s.x,s.z).type,t=surfaces[key],p=s.driveProfile||{};
   const m=factor(p.terrain?.[key]);s.surface=key;
-  const limit=21*t.speed*factor(p.speed)*m,acc=11.5*factor(p.accel)*Math.sqrt(t.traction*m);
-  const turn=1.68*factor(p.turn)*t.turn*clamp(Math.sqrt(m),.82,1.32);
+  const limit=foot?4.4*Math.max(.5,t.speed):21*t.speed*factor(p.speed)*m;
+  const acc=foot?15:11.5*factor(p.accel)*Math.sqrt(t.traction*m);
+  const turn=foot?3.2:1.68*factor(p.turn)*t.turn*clamp(Math.sqrt(m),.82,1.32);
+  const radius=foot?.38:1.75;
   s.steering=approach(s.steering,steer,dt*6.5);
   if(s.turnTarget!==null){
     const a=angle(s.turnTarget-s.heading),rate=3.22*clamp(factor(p.turn),.75,1.4)*dt;
@@ -265,26 +302,69 @@ export function tick(s,input,dt,emit=()=>{}){
   const sx=Math.sin(s.heading),cz=Math.cos(s.heading);
   const x=s.x+(sx*s.speed+cz*s.drift)*dt,z=s.z+(-cz*s.speed+sx*s.drift)*dt;
   const oldX=s.x,oldZ=s.z;
-  let pressingObstacle=false;
+  let pressingObstacle=false,scraping=false,obstacleScraping=false;
+  const wreck=foot?s.evacuationSnapshot?.wreck:null;
+  const blocked=(px,pz)=>{
+    if(isBlocked(px,pz,radius,foot?undefined:treadClearance))return true;
+    if(!wreck)return false;
+    const d=Math.hypot(px-wreck.x,pz-wreck.z),before=Math.hypot(s.x-wreck.x,s.z-wreck.z);
+    return d<2.25&&d<before;
+  };
   if(x!==s.x||z!==s.z){
-    if(!isBlocked(x,z,1.75)){s.x=x;s.z=z}
-    else{
-      if(!isBlocked(x,s.z,1.75))s.x=x;else if(!isBlocked(s.x,z,1.75))s.z=z;
-      const edge=x<bounds.x0+2||x>bounds.x1-2||z<bounds.z0+2||z>bounds.z1-2;
-      if(s.time-s.lastImpact>1.45&&Math.abs(s.speed)>2.6){
-        s.lastImpact=s.time;
-        emit({type:'impact',edge,speed:Math.abs(s.speed)});
+    if(!blocked(x,z)){s.x=x;s.z=z}
+    else if(!foot&&!input.brake&&drive&&Math.abs(z-oldZ)>.65*dt&&
+        guardrailAt(x,z)&&!isBlocked(x,z,1.75,nonRailClearance)&&
+        !isBlocked(oldX,z,1.75,treadClearance)){
+      // Clip only the motion into the rail. Retain the longitudinal motion
+      // and apply continuous drag instead of repeating a hard impact.
+      s.z=z;s.speed*=Math.exp(-1.35*dt);s.drift=0;scraping=true;
+      if(!s.railScraping&&s.time-(s.lastScrape??-10)>1.1){
+        s.lastScrape=s.time;emit({type:'railScrape'});
       }
-      pressingObstacle=!edge&&!input.brake&&drive>0&&s.speed>0;
-      s.speed*=.42;s.drift=0;
+    }else{
+      const slide=!foot&&!input.brake&&drive?obstacleSlide(oldX,oldZ,x,z):null;
+      if(slide){
+        s.x=slide.x;s.z=slide.z;s.speed*=Math.exp(-1.65*dt);s.drift=0;obstacleScraping=true;
+        // Generic obstacles share the scrape feedback without a repeated impact.
+        if(!s.obstacleScraping&&s.time-(s.lastScrape??-10)>1.1){
+          s.lastScrape=s.time;emit({type:'obstacleScrape'});
+        }
+      }else{
+        const edge=x<bounds.x0+2||x>bounds.x1-2||z<bounds.z0+2||z>bounds.z1-2;
+        if(foot||edge||blocked(oldX,oldZ)){
+          if(!blocked(x,oldZ))s.x=x;
+          else if(!blocked(oldX,z))s.z=z;
+        }
+        if(s.time-s.lastImpact>1.45&&Math.abs(s.speed)>2.6){
+          s.lastImpact=s.time;
+          emit({type:'impact',edge,speed:Math.abs(s.speed)});
+        }
+        pressingObstacle=!edge&&!input.brake&&drive>0&&s.speed>0;
+        s.speed*=.42;s.drift=0;
+      }
     }
     s.distance+=Math.hypot(s.x-oldX,s.z-oldZ);
   }
+  s.railScraping=scraping;
+  s.obstacleScraping=obstacleScraping;
   // HUD only: low-speed contact often makes no impact event. Clear on release or movement.
   const stalled=pressingObstacle&&Math.hypot(s.x-oldX,s.z-oldZ)<.2*dt;
   s.blockageTime=stalled?Math.min(.5,(s.blockageTime||0)+dt):0;
+  if(!foot){
+  // Arcade suspension: four tread patches, no changes to ground, camera aim, or grip.
+  // Use a damped visual offset; a rock never freezes movement or counts as an impact.
+  const bx=s.x,bz=s.z;
+  const fl=trackBumpAt(bx+sx*1.5-cz*1.02,bz-cz*1.5-sx*1.02);
+  const fr=trackBumpAt(bx+sx*1.5+cz*1.02,bz-cz*1.5+sx*1.02);
+  const rl=trackBumpAt(bx-sx*1.5-cz*1.02,bz+cz*1.5-sx*1.02);
+  const rr=trackBumpAt(bx-sx*1.5+cz*1.02,bz+cz*1.5+sx*1.02);
+  const settle=1-Math.exp(-12*dt);
+  s.treadLift=lerp(s.treadLift||0,Math.max(fl,fr,rl,rr)*.65,settle);
+  s.treadPitch=lerp(s.treadPitch||0,Math.atan2(Math.max(fl,fr)-Math.max(rl,rr),3),settle);
+  s.treadRoll=lerp(s.treadRoll||0,clamp(Math.atan2(Math.max(fr,rr)-Math.max(fl,rl),2.04),-.19,.19),settle);
+  }else{s.treadLift=s.treadPitch=s.treadRoll=0;}
   s.y=heightAt(s.x,s.z);s.slope=Math.atan2(heightAt(s.x+sx*1.9,s.z-cz*1.9)-heightAt(s.x-sx*1.9,s.z+cz*1.9),3.8);
-  if(s.stage!=='return'&&!s.sourced.includes('salvage')&&(!s.destination||s.destination==='salvage')){
+  if(!foot&&s.stage!=='return'&&!s.sourced.includes('salvage')&&(!s.destination||s.destination==='salvage')){
     // Reuse the one-shot receipt, including when the player picks/resumes this route inside the radius.
     const d=distance(s,byId.salvage);
     if(d<=6.6&&drive>0&&actionFor(s)?.type==='salvage')interact(s,emit);

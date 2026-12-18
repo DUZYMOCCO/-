@@ -15,7 +15,10 @@ try {
     ?(await import('./03_field/open-basin-link.js')).installOpenBasinLink:null;
   const dryRuin=new URLSearchParams(location.search).get('ruin-find')==='1'
     ?(await import('./03_field/dry-ruin-art.js')).installDryRuinPreview:null;
+  const {installIntroRide}=await import('./03_field/ponco-intro.js');
   const host=startField({standIns:false,plugins:[...(dryRuin?[dryRuin]:[]),installAdventure,installUndergroundGallery,...(basinLink?[basinLink]:[])]});
+  const active=host.adventure;
+  if(active)host.install(h=>installIntroRide(h,active.getProfile()));
   host.ready.then(({missing})=>{
     if(missing.length)host.toast('背景の一部を読み込めませんでした。再読込で戻ります。',5500);
   });

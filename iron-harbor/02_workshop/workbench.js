@@ -1,6 +1,9 @@
+import {crewMenu} from './crew-menu.js'
+import {assignCrew,crewFor,CREW_ROSTER,CREW_SEATS} from './crew.js'
 import {createWorkshop, validWorkshop, rideProfile, planCraft, heatPosition, heatDirection, hitPoints, heatingScore,
   forge, equip, switchChassis, switchEngine, loadoutStatus, ENGINE_TYPES, tieRibbon, CHASSIS, RECIPES, MATERIALS, TRAITS} from './workshop.js'
 import {garageArt,armorStamp} from './garage-art.js'
+import {renderReturnSummary} from './return-summary.js'
 
 const styleURL=new URL('./workbench.css',import.meta.url).href
 const pad=n=>String(n).padStart(2,'0')
@@ -17,6 +20,7 @@ const glyphs={
  chassis:'<path d="M4 16H2v-6h4l3-5h7l3 5h3v6h-2m-6 0h-4M7 10h12M13 5v5"/><circle cx="7" cy="16" r="3"/><circle cx="17" cy="16" r="3"/>',
  home:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1ZM15 4a3.5 3.5 0 0 1 0 7m2 2q5 1 5 7h-3"/>'
 }
+glyphs.crew='<circle cx="12" cy="7" r="3"/><path d="M5 20v-3a7 7 0 0 1 14 0v3ZM3 11v6m18-6v6"/>'
 const icon=id=>`<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${glyphs[id==='gear'?'armor':id]}</svg>`
 // Same-terrain comparison with a bare standard cart. The shared base
 // speed of the surface cancels; match travel.tick's independent clamps.
@@ -50,7 +54,7 @@ export function payloadSummary(base,p) {
   return {free,delta,freeDelta:free-(base.payloadLimit-base.mass),compared,change,remain,
     warning:free<0?'装備不可':p.overload?'機動力低下':''}
 }
-const tabs={forge:'製作',gear:'装備',chassis:'車台',home:'みんな'}
+const tabs={forge:'製作',gear:'装備',chassis:'車台',crew:'乗員',home:'みんな'}
 const people={boy:'ぼく',grandpa:'じいちゃん',sister:'妹',friend:'幼なじみ',bot:'相棒'}
 const nameOf=(p,compact=false)=>p?(compact?RECIPES[p.recipe].label.replace('の装甲',''):RECIPES[p.recipe].label)+' #'+pad(p.serial):'装甲なし'
 const button=(action,label,{id='',cls='',selected,disabled=false,extra=''}={})=>
@@ -124,7 +128,7 @@ function speak(s,who,extra) {
 
 // Use on interaction only. The caller pauses the world and supplies an empty
 // div with a finite width and height. All input and styles stay inside it.
-export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
+export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,returnSummary=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
   if (!validWorkshop(state)) throw TypeError('Invalid workshop state')
   const doc=container.ownerDocument,win=doc.defaultView
   const shadow=container.shadowRoot||container.attachShadow({mode:'open'})
@@ -141,6 +145,9 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
   shadow.append(link,panel,live)
   let dead=false, frame=0, armTimer=0, phase='menu',tab=shelf(state),recipe=defaultRecipe(state)
   let level='high',coil=false,who='grandpa',extra=false
+  let resultScreen=null
+  let crewChassis=state.equipped.chassis,crewSeat=null,crewSelected=null
+  const crewChassisNames=Object.fromEntries(Object.entries(CHASSIS).map(([k,v])=>[k,v.label]))
   let chosen=state.equipped.armor, chassis=state.equipped.chassis, engineTrial=null
   let preview=null,mode='manual',hits=[],feedback=[],started=0,held=null,notice='',problem=storageWarning,conflict=getStorageConflict()
   let fresh=newChassis==='skiff'&&state.equipped.chassis!=='skiff'&&state.garage.includes('skiff')
@@ -399,8 +406,8 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
       (!notice||fitted)
     const backupMessage=backupWarning();
     const contents=(phase==='heat'||phase==='review')?heatGame():
-      (phase==='result'||tab==='gear')?gearMenu():tab==='forge'?forgeMenu():tab==='chassis'?chassisMenu():homeMenu()
-    if(phase!=='heat')panel.scrollTop=0
+      (phase==='result'||tab==='gear')?gearMenu():tab==='forge'?forgeMenu():tab==='chassis'?chassisMenu():tab==='crew'?crewMenu(state,{chassis:crewChassis,seat:crewSeat,selected:crewSelected,button,chassisNames:crewChassisNames,armor:p.armor}):homeMenu()
+    if(phase!=='heat'&&tab!=='crew')panel.scrollTop=0
     const oldY=panel.querySelector('.controls')?.scrollTop||0
     panel.dataset.phase=phase;panel.dataset.preview=String(isPreview);panel.dataset.tab=tab;panel.toggleAttribute('data-engine-trial',enginePreview)
     panel.innerHTML=`<div class="board">
@@ -424,6 +431,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
         </div>
       </div>
     </div>`
+    if(tab==='crew'){const controls=panel.querySelector('.controls');if(controls)controls.scrollTop=oldY}
     if (phase==='heat') {
       const needle=panel.querySelector('.sweep')
       const meter=needle.parentElement
@@ -469,7 +477,9 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
   }
   function chooseTab(id) {
     reset()
+    if(!Object.hasOwn(tabs,id))return
     tab=id;notice=''
+    if(id==='crew'){crewChassis=state.equipped.chassis;crewSeat=null;crewSelected=null}
     chosen=state.equipped.armor
     chassis=state.equipped.chassis
     if(tab==='forge'&&!planCraft(state,options()).ok){recipe=defaultRecipe(state);coil=false}
@@ -502,6 +512,26 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
         chooseTab(id)
         if(id==='chassis'&&fresh){chassis='skiff';fresh=false}
         focus='[data-action="tab"][data-id="'+id+'"]'; break
+      case 'crew-chassis':
+        if(tab!=='crew'||!state.garage.includes(id))return
+        crewChassis=id;crewSeat=null;crewSelected=null
+        focus='[data-action="crew-chassis"][data-id="'+id+'"]';break
+      case 'crew-seat':
+        if(tab!=='crew'||!CREW_SEATS[crewChassis].includes(id))return
+        crewSeat=id;crewSelected=crewFor(state,crewChassis)[id]
+        focus='[data-action="crew-seat"][data-id="'+id+'"]';break
+      case 'crew-pick':
+        if(tab!=='crew'||!crewSeat||(id!=='none'&&!Object.hasOwn(CREW_ROSTER,id)))return
+        crewSelected=id==='none'?null:id
+        focus='[data-action="crew-pick"][data-id="'+id+'"]';break
+      case 'crew-confirm': {
+        if(tab!=='crew')return
+        const next=assignCrew(state,crewChassis,crewSeat,crewSelected)
+        if(next===state)return
+        commit(next,'乗員を編成した。')
+        focus='[data-action="crew-seat"][data-id="'+crewSeat+'"]'
+        break
+      }
       case 'recipe': recipe=id; notice=''; break
       case 'quality': level=level==='high'?'low':'high';break
       case 'available': recipe=defaultRecipe(state); coil=false; break
@@ -598,7 +628,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
       e.target.querySelector('p')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
   },{capture:true,signal:events.signal})
   const listen=(type,fn)=>panel.addEventListener(type,fn,{signal:events.signal})
-  let secondExit=null
+  let secondExit=null, seatTap=null
   const headerExit=e=>phase==='menu'&&state.returns>0&&e.target.closest('header button.exit')
   const inExit=(button,x,y)=>{
     const r=button.getBoundingClientRect()
@@ -607,6 +637,31 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
   for(const event of ['pointerdown','pointerup','pointermove','pointercancel','mousedown','mouseup','touchstart','touchmove','touchend','wheel','keyup','keypress']){
     listen(event,e=>{
       e.stopPropagation()
+      // Mobile browser click adjustment can send the synthetic click to the
+      // diagram instead of the transformed button. Accept only an original
+      // single touch that starts and ends inside the same seat, without drag.
+      if(event==='touchstart'){
+        const target=tab==='crew'?e.target.closest('button.crew-pin'):null
+        const point=e.changedTouches[0]
+        seatTap=target&&e.touches.length===1&&inExit(target,point.clientX,point.clientY)
+          ?{target,id:point.identifier,x:point.clientX,y:point.clientY}:null
+      }
+      if(event==='touchmove'&&seatTap){
+        const point=Array.from(e.changedTouches).find(t=>t.identifier===seatTap.id)
+        if(e.touches.length!==1||point&&Math.hypot(point.clientX-seatTap.x,point.clientY-seatTap.y)>10)seatTap=null
+      }
+      if(event==='pointercancel'&&e.pointerType==='touch')seatTap=null
+      if(event==='touchend'&&seatTap){
+        const {target,id,x,y}=seatTap,point=e.changedTouches[0]
+        seatTap=null
+        if(e.cancelable&&e.touches.length===0&&e.changedTouches.length===1&&point.identifier===id
+            &&target.isConnected&&!target.disabled&&inExit(target,point.clientX,point.clientY)
+            &&Math.hypot(point.clientX-x,point.clientY-y)<=10){
+          e.preventDefault()
+          target.click()
+          return
+        }
+      }
       // Returning with the old accelerator thumb still down makes a valid
       // departure tap non-primary; some browsers send no native click.
       if(event==='pointerdown'&&e.pointerType==='touch'&&!e.isPrimary&&e.button===0){
@@ -709,7 +764,19 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
       note.setAttribute('role','alert')
     }
   }
-  render();panel.focus({preventScroll:true})
+  function closeResult(){
+    if(!resultScreen)return
+    resultScreen.remove();resultScreen=null
+    panel.inert=false
+    panel.focus({preventScroll:true})
+  }
+  render()
+  if(returnSummary){
+    resultScreen=renderReturnSummary(doc,returnSummary,closeResult)
+    panel.inert=true
+    shadow.append(resultScreen)
+    resultScreen.querySelector('.return-ledger-continue').focus({preventScroll:true})
+  }else panel.focus({preventScroll:true})
   return {
     getState:()=>state,
     setStorageConflict,
@@ -721,7 +788,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
     },
     destroy(){
       if(dead) return
-      dead=true;reset();events.abort();link.remove();panel.remove();live.remove()
+      dead=true;resultScreen?.remove();reset();events.abort();link.remove();panel.remove();live.remove()
       if(oldFocus?.isConnected) oldFocus.focus?.({preventScroll:true})
     }
   }

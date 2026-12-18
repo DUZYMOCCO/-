@@ -35,7 +35,7 @@ export function createArtPack(T,options={}){
   function update(input={}){
     if(dead)return;
     for(const key of ['time','distance','speed','steering','light','companionTravel'])if(Number.isFinite(input[key]))state[key]=input[key];
-    for(const key of ['armor','chassis','alert','thermal'])if(input[key]!==undefined)state[key]=input[key];
+    for(const key of ['armor','chassis','alert','thermal','companionSeated'])if(input[key]!==undefined)state[key]=input[key];
     env.uDay.value=clamp(state.light);env.uThermal.value=state.thermal?1:0;
     for(const system of systems)system.update(state);
   }

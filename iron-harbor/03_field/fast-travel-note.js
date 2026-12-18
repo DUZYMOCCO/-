@@ -7,6 +7,7 @@ export function displayedSpeedKmh(speed){
 }
 
 export function fastTravelNote(reason,p,s){
+  if(reason==='evacuation')return '車体大破。徒歩で工房へ戻るまで高速移動はできません。';
   if(reason==='moving'&&s){
     if(s.turnTarget!=null)
       return '方向転換中です。地図を閉じ、切り返しが終わってから開き直してください。';

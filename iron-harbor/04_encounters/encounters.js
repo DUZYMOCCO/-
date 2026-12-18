@@ -1,5 +1,6 @@
 // ④ Encounters: JSON state, seconds, XZ world, +heading rotates -Z toward +X.
 // No browser, renderer, camera, timers, randomness globals or persistence required.
+import {newEvacuation,eject,hurtOnFoot,tickEvacuation,dockEvacuation} from './evacuation.js';
 import {CATALOG, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 export {CATALOG, MATERIAL_NAMES, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 
@@ -19,7 +20,12 @@ const home = (s,p) => s.safeZones.some(zone=>dist(zone,p)<=zone.r);
 const emit = (s,type,fields={}) => s.events.push({type, ...fields});
 const profile = p => ({
   maxHp:clamp(Math.round(finite(p?.maxHp,100)),1,999),
-  armor:String(p?.armor??'bare'), canChallengeLarge:p?.canChallengeLarge===true
+  armor:String(p?.armor??'bare'), canChallengeLarge:p?.canChallengeLarge===true,
+  crewAttack:clamp(finite(p?.crew?.attack,1),.65,1.5),
+  crewDefense:clamp(finite(p?.crew?.defense,1),.65,1.5),
+  crewReload:clamp(finite(p?.crew?.reload,1),.55,1.5),
+  crewSecondaryReload:clamp(finite(p?.crewSecondary?.reload,1),.55,1.5),
+  crewLoading:clamp(finite(p?.crew?.loadingSupport,0),0,5)
 });
 const deck = () => Object.fromEntries(keys.map(k=>[k,false]));
 
@@ -43,7 +49,7 @@ export function createEncounters({seed=20261215,markers=DEFAULT_MARKERS,spawns=f
   return {schema:1,seed:seed>>>0,frame:0,fraction:0,queued:deck(),previous:deck(),events:[],
     safeZones:safeZones.map(a=>{validatePoint(a);if(!Number.isFinite(a.r)||a.r<=0)throw new TypeError('Invalid safe zone');return {x:a.x,z:a.z,r:a.r}}),
     loadout:kit,hp:kit.maxHp,maxHp:kit.maxHp,charge:1,mainCD:0,secondaryCD:0,grace:0,
-    enemies:spawns.map(a=>newEnemy(a,seed>>>0)),drops:[],cargo:bag(),deliveries:0,wasHome:true};
+    evacuation:newEvacuation(),enemies:spawns.map(a=>newEnemy(a,seed>>>0)),drops:[],cargo:bag(),deliveries:0,wasHome:true};
 }
 
 export function setLoadout(s,loadout) {
@@ -115,6 +121,8 @@ export function returnCargo(s,player) {
       newEnemy({id:e.id,kind:e.kind,x:e.homeX,z:e.homeZ,heading:e.baseHeading},s.seed+s.deliveries));
     emit(s,'delivered',{materials:{...cargo}});
   }
+  const repaired=dockEvacuation(s.evacuation);
+  if(repaired)emit(s,'partner_repaired');
   s.cargo=bag();s.hp=s.maxHp;s.charge=1;
   s.mainCD=s.secondaryCD=s.grace=0;
   return cargo;
@@ -131,9 +139,11 @@ function strike(s,e) {
     amount=3;
   }
   if(b.behavior==='juke'&&!e.stun) e.jump=.5;
-  e.hp=Math.max(0,e.hp-amount);e.flash=.18;e.still=0;
-  emit(s,'pulse',{id:e.id,hp:e.hp,amount});
-  if(b.behavior==='bloom'&&e.hp===4)emit(s,'bloom',{id:e.id});
+  const previousHp=e.hp;
+  amount=Math.round(amount*s.loadout.crewAttack*100)/100;
+  e.hp=Math.max(0,Math.round((e.hp-amount)*100)/100);e.flash=.18;e.still=0;
+  emit(s,'pulse',{id:e.id,hp:e.hp,amount,x:e.x,z:e.z,lift:e.lift,eye:b.eye});
+  if(b.behavior==='bloom'&&previousHp>4&&e.hp<=4)emit(s,'bloom',{id:e.id});
   if(e.hp>0)return;
   e.pose='down';
   const d={id:'drop:'+e.id+':'+s.deliveries,enemyId:e.id,x:e.x,z:e.z,materials:{...b.materials}};
@@ -159,9 +169,9 @@ function abilities(s,p,i,hooks) {
     }
   }
   if(i.secondary&&s.secondaryCD===0&&focus&&canAffect(focus)&&focus.stun===0){
-    s.secondaryCD=2.3;delay(focus,1.25);
+    s.secondaryCD=2.3*s.loadout.crewSecondaryReload;delay(focus,1.25);
   }
-  if(i.main&&s.mainCD===0&&focus){s.mainCD=.30;strike(s,focus)}
+  if(i.main&&s.mainCD===0&&focus){s.mainCD=.30*s.loadout.crewReload*(1-.035*s.loadout.crewLoading);strike(s,focus)}
 }
 
 // Movement is confined to a small patch around each spawn. Obstacles are owned by the field.
@@ -231,7 +241,7 @@ function updateEnemy(s,e,p,dt,inside,hooks) {
   const b=CATALOG[e.kind],d=dist(e,p);
   e.flash=dec(e.flash,dt);e.stun=dec(e.stun,dt);e.recover=dec(e.recover,dt);
   e.openFor=dec(e.openFor,dt);e.jump=dec(e.jump,dt);
-  const engaged=!inside&&s.hp>0&&d<=b.notice&&lineClear(p,e,hooks);
+  const engaged=!inside&&(s.hp>0||s.evacuation.mode==='foot')&&d<=b.notice&&lineClear(p,e,hooks);
   e.lift=0;
   if(!engaged){
     if(e.alert&&d<=b.notice+5&&sight(p,e,hooks))emit(s,'escaped',{id:e.id});
@@ -256,14 +266,26 @@ function updateEnemy(s,e,p,dt,inside,hooks) {
   e.warn=dec(e.warn,dt);
   if(e.warn>0)return;
   e.recover=b.rest;e.pose='open';
-  if(s.grace>0)return;
-  s.hp=Math.max(0,s.hp-b.loss);s.grace=.8;
-  emit(s,'hurt',{id:e.id,loss:b.loss,hp:s.hp});
-  if(!s.hp)emit(s,'breakdown');
+  if(s.evacuation.mode==='foot'){
+    const wasStranded=s.evacuation.robot.status==='stranded';
+    const hit=hurtOnFoot(s.evacuation,b.loss,b.size,p);
+    if(hit){
+      emit(s,'foot_hurt',{id:e.id,loss:hit.damage,hp:hit.hp});
+      if(hit.stranded&&!wasStranded)emit(s,'partner_stranded');
+      if(hit.down)emit(s,'foot_down');
+    }
+    return;
+  }
+  if(s.grace>0||s.evacuation.mode!=='vehicle')return;
+  const loss=Math.max(1,Math.round(b.loss/s.loadout.crewDefense));
+  s.hp=Math.max(0,s.hp-loss);s.grace=.8;
+  emit(s,'hurt',{id:e.id,loss,hp:s.hp});
+  if(!s.hp&&eject(s.evacuation,p))emit(s,'breakdown');
 }
 function simulate(s,p,i,hooks) {
   s.frame++;
   s.mainCD=dec(s.mainCD,FRAME);s.secondaryCD=dec(s.secondaryCD,FRAME);s.grace=dec(s.grace,FRAME);
+  tickEvacuation(s.evacuation,FRAME,p,hooks.isBlocked);
   const inside=home(s,p);
   if(inside!==s.wasHome){s.wasHome=inside;emit(s,inside?'home':'depart')}
   if(s.hp>0&&!inside)abilities(s,p,i,hooks);
@@ -299,13 +321,13 @@ export function encounterView(s,p,hooks=EMPTY) {
       inCircle:visible&&!disguised(e,p)&&inRing(e,circle)&&!atHome&&s.hp>0,
       protected:e.size==='large'&&!s.loadout.canChallengeLarge};
   });
-  const focus=enemies.filter(e=>e.inCircle).sort((a,b)=>dist(a,circle)-dist(b,circle))[0]??null;
+  const focus=enemies.filter(e=>e.inCircle&&e.distance<=23).sort((a,b)=>dist(a,circle)-dist(b,circle))[0]??null;
   const drops=s.drops.map(d=>({...d,materials:{...d.materials},visible:dist(d,p)<=90&&clear(hooks,p,d,.7)}));
   const canClaim=s.hp>0&&!!nearestDrop(s,p,hooks);
   const threat=enemies.find(e=>e.alert&&(e.pose==='windup'||e.protected));
   const near=enemies.find(e=>e.alert);
   const loaded=Object.values(s.cargo).some(x=>x>0);
-  const hint=s.hp<=0?'車体停止。回収品は無事。工房へ戻ろう。':
+  const hint=s.evacuation.mode==='down'?'動けない。工房へ救援を頼もう。':s.evacuation.mode==='foot'?'車体大破。徒歩で工房へ戻ろう。':
     atHome?(loaded?'素材を工房へ渡せます。':'準備ができたら外へ。'):
     threat?.protected?'巨獣の縄張り。距離を取ろう。':
     canClaim?'回収で荷台へ。':threat?'金色の予兆。副で止めるか、離れよう。':
@@ -314,6 +336,7 @@ export function encounterView(s,p,hooks=EMPTY) {
     loaded?'荷台に素材あり。工房へ帰ろう。':
     near?'前の輪に入ると主が使える。':'谷を越えて小さな鉄喰いを探そう。';
   return {enemies,drops,hp:s.hp,maxHp:s.maxHp,disabled:s.hp<=0,cargo:{...s.cargo},circle,
+    evacuation:{...s.evacuation,robot:{...s.evacuation.robot},wreck:s.evacuation.wreck&&{...s.evacuation.wreck}},
     focus,canClaim,atHome,events:s.events.map(x=>({...x})),hint,
     charge:s.charge,mainCD:s.mainCD,secondaryCD:s.secondaryCD};
 }

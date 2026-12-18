@@ -1,6 +1,11 @@
 import * as hunt from '../04_encounters/encounters.js';
+import {canRecoverPartner,recoverPartner,restoreStranded,saveStranded,evacuationLanding,FOOT_HP} from '../04_encounters/evacuation.js';
+import {makeEvacuationArt} from '../05_art/evacuation-art.js';
 import * as garage from '../02_workshop/workshop.js';
 import {mountWorkshop} from '../02_workshop/workbench.js';
+import {confirmedReturnSummary} from '../02_workshop/return-summary.js';
+import {crewFor,crewModifiers} from '../02_workshop/crew.js';
+import {addMainPractice,MAX_MAIN_PRACTICE} from '../02_workshop/main-practice.js';
 import {DIG_GALLERY} from '../03_field/dig-gallery.js';
 import {SALT_CACHE,SALT_CACHE_RECEIPT} from '../03_field/salt-cache.js';
 import {readSaltCache,writeSaltCache,pendingSaltCache,excavationPaid,excavationBatchId} from './salt-cache-store.js';
@@ -62,16 +67,32 @@ export function installAdventure(host) {
   syncExcavation();
   roadCarry.restoreRoadCargo(profileSave,kit,state);
   const resumedResin=roadCarry.resumeResinRun(profileSave,kit,state);
-  let current=fieldKit.fieldRideProfile(profileSave,kit), bench=null,wrote=false,scrapTaken=false,scrapCarried=0,ruinTaken=restoreRelicCargo(storage,state,profileSave);
+  let pendingMainPractice=0,evac=null;
+  function rideWithCrew(){
+    const ride=fieldKit.fieldRideProfile(profileSave,kit);
+    let working=profileSave;
+    if(evac&&evac.robot.status!=='seated'){
+      working={...profileSave,crew:Object.fromEntries(profileSave.garage.map(chassis=>[
+        chassis,Object.fromEntries(Object.entries(crewFor(profileSave,chassis)).map(([seat,id])=>[seat,id==='ponco'?null:id]))
+      ]))};
+    }
+    return {...ride,playerMain:!crewFor(working,ride.chassis).main,
+      crew:crewModifiers(working,ride.chassis),crewSecondary:crewModifiers(working,ride.chassis,'secondary')};
+  }
+  let current=rideWithCrew(), bench=null,wrote=false,scrapTaken=false,scrapCarried=0,ruinTaken=restoreRelicCargo(storage,state,profileSave);
   const runId=globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2);
   let player=()=>({x:state.x,z:state.z,heading:state.heading,speed:state.speed});
   const battle=hunt.createEncounters({loadout:current});
+  evac=battle.evacuation;
+  restoreStranded(evac,storage);
+  current=rideWithCrew();hunt.setLoadout(battle,current);
   state.hasGear=current.armorId!=='bare';
   let latest=null,events=[],stepCount=0;
   state.driveProfile=current;
   const art=createArtPack(THREE,{onboardCompanion:true});
   if(host.carRoot&&art.car){host.carRoot.clear();host.carRoot.add(art.car);}
   if(host.giantRoot&&art.giant){host.giantRoot.clear();host.giantRoot.add(art.giant);}
+  const evacArt=makeEvacuationArt(THREE,host,art);
   let feet=null,wideDetail=null;
   const fine=[];
   art.giant?.traverse(o=>{if(o.userData.scopeDetail===true)fine.push(o);});
@@ -82,13 +103,42 @@ export function installAdventure(host) {
   const ringShape=new THREE.RingGeometry(.94,1,46);
   const ringMat=new THREE.MeshBasicMaterial({color:0xd7bf82,opacity:.7,transparent:true,side:THREE.DoubleSide,depthWrite:false});
     const ring=new THREE.Mesh(ringShape,ringMat);ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring);
+  const groundRingGeometry=new THREE.BufferGeometry();
+  const groundRingPoints=new Float32Array(72*3);
+  groundRingGeometry.setAttribute('position',new THREE.BufferAttribute(groundRingPoints,3).setUsage(THREE.DynamicDrawUsage));
+  const groundRingPaint=new THREE.LineBasicMaterial({color:0xb7aa79,opacity:.86,transparent:true,depthWrite:false});
+  const groundRing=new THREE.LineLoop(groundRingGeometry,groundRingPaint);
+  groundRing.frustumCulled=false;groundRing.visible=false;scene.add(groundRing);
   const cueMaterial=new THREE.MeshBasicMaterial({color:0xffc087,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false});
   const cue=new THREE.Mesh(ringShape,cueMaterial);cue.rotation.x=-Math.PI/2;cue.visible=false;scene.add(cue);
-  let cueLife=0,cueSize=1;
+  let cueLife=0,cueSize=1,cueImpact=false;
+  const focusMat=new THREE.MeshBasicMaterial({color:0xffd688,transparent:true,opacity:.91,depthWrite:false,side:THREE.DoubleSide});
+  const focusMark=new THREE.Mesh(new THREE.RingGeometry(.90,1,24),focusMat);
+  focusMark.name='crew-focus';focusMark.visible=false;scene.add(focusMark);
+  const impactMark=new THREE.Mesh(new THREE.RingGeometry(.76,1,24),new THREE.MeshBasicMaterial({color:0xffbc73,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+  impactMark.name='shot-impact';impactMark.visible=false;scene.add(impactMark);
   const nav=document.createElement('aside');nav.className='adventure-tools';
   nav.setAttribute('aria-label','探索と回収');
-  nav.innerHTML='<div class="adventure-status" aria-live="off"></div><div class="adventure-buttons"><button type="button" data-power="main">主</button><button type="button" data-power="secondary">副</button><button type="button" data-power="special">特殊</button><button type="button" data-rescue hidden>工房へ救援</button></div>';
+  nav.innerHTML='<div class="adventure-status" aria-live="off"></div><div class="adventure-buttons"><button type="button" data-crew-view aria-label="視点切替：運転">運転</button><button type="button" data-power="main">主</button><button type="button" data-power="secondary">副</button><button type="button" data-power="special">特殊</button><button type="button" data-rescue hidden>工房へ救援</button></div>';
   document.body.append(nav);
+  const cameraButton=nav.querySelector('[data-crew-view]');
+  const viewLabels={drive:'運転',main:'主砲',secondary:'副砲'};
+  function showView(){
+    const label=viewLabels[state.crewView]??viewLabels.drive;
+    if(cameraButton.textContent!==label){cameraButton.textContent=label;cameraButton.setAttribute('aria-label','視点切替：'+label);}
+    cameraButton.hidden=!!state.tier||(state.evacuationMode!=null&&state.evacuationMode!=='vehicle');
+  }
+  cameraButton.addEventListener('click',()=>{host.cycleCrewView();showView();});
+  const cameraTouches=new Map();
+  cameraButton.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'&&!e.isPrimary&&!host.paused)cameraTouches.set(e.pointerId,[e.clientX,e.clientY]);
+  });
+  for(const k of ['pointercancel','lostpointercapture'])cameraButton.addEventListener(k,e=>cameraTouches.delete(e.pointerId));
+  cameraButton.addEventListener('pointerup',e=>{
+    const from=cameraTouches.get(e.pointerId);cameraTouches.delete(e.pointerId);
+    if(!from||Math.hypot(e.clientX-from[0],e.clientY-from[1])>12||!cameraButton.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
+    cameraButton.click();
+  });
   const soundBtn=document.createElement('button');
   soundBtn.type='button';soundBtn.id='scavenge-sound';
   let audible=true;
@@ -137,7 +187,7 @@ export function installAdventure(host) {
   
     const rescue=nav.querySelector('[data-rescue]');
   rescue.addEventListener('click',()=>{
-    if(!latest?.disabled)return;
+    if(evac.mode!=='down')return;
     const home=host.markers?.find?.(m=>m.id==='workshop')??{x:0,z:0};
     state.x=home.x;state.z=home.z;state.speed=0;state.drift=0;state.heading=0;
     state.turnTarget=null;state.destination=null;state.hold='workshop';hold.reset();
@@ -170,7 +220,7 @@ export function installAdventure(host) {
   }
   function refreshRide(noRepair=false){
     const hp=battle.hp;
-    current=fieldKit.fieldRideProfile(profileSave,kit);state.hasGear=current.armorId!=='bare';
+    current=rideWithCrew();state.hasGear=current.armorId!=='bare';
     state.driveProfile=current;
     hunt.setLoadout(battle,current);
     if(noRepair)battle.hp=Math.min(hp,battle.maxHp);
@@ -219,7 +269,7 @@ export function installAdventure(host) {
   });
   function push(type,extras={}){events.push({type,...extras});if(events.length>80)events.shift();}
   // One visit-only UI cue, not a new receipt, save flag, or inventory field.
-  let freshChassis=null;
+  let freshChassis=null, pendingReturnSummary=null;
   function addReceipt(id,materials={},chassis=null,uniqueId=null,keepMixedGrade=false,roadIds=[]){
     if(!Object.values(materials).some(n=>n>0)&&!chassis)return false;
     const packet=receipt(runId,id,materials,chassis);
@@ -241,6 +291,8 @@ export function installAdventure(host) {
     }
     const saved=apply(next,tracked);
     if(!saved&&guard?.conflict)return false;
+    const summary=confirmedReturnSummary(before,next,saved);
+    if(summary)pendingReturnSummary=summary;
     if(saved&&next.lastDelivery.chassis==='skiff')freshChassis='skiff';
     push('craft_delivery',{materials:packet.materials,chassis});return true;
   }
@@ -271,7 +323,9 @@ export function installAdventure(host) {
   function openBench(){
     if(bench)return;
     host.setPaused?.(true);holder.hidden=false;hold.reset();push('workshop_opened');
-    bench=mountWorkshop(holder,{state:profileSave,newChassis:freshChassis,onBeat:salvageSound.beat,storageWarning:!lastSaveOK,backupWarning:()=>backupStale?backupMessage:"",
+    const returnSummary=conflictNow()?null:pendingReturnSummary;
+    pendingReturnSummary=null; // One garage visit per new, saved unload; reload never revives it.
+    bench=mountWorkshop(holder,{state:profileSave,newChassis:freshChassis,returnSummary,onBeat:salvageSound.beat,storageWarning:!lastSaveOK,backupWarning:()=>backupStale?backupMessage:"",
       getStorageConflict:()=>conflictNow()?conflictNote:'',
       fieldArmor:()=>fieldKit.fieldActiveId(kit)!=='bare',
       fieldPacked:id=>fieldKit.isPacked(kit,id),
@@ -363,6 +417,14 @@ export function installAdventure(host) {
     nav.hidden=true;
   }
   function onField(e){
+    if(e.type==='recover-partner'){
+      if(recoverPartner(evac,player())){
+        state.partnerRecoverable=false;
+        tell('ポンコを回収した。工房へ連れて帰ろう。');push('partner_recovered');
+      }
+      return;
+    }
+    if(e.type==='depart'||(e.type==='fast-travel'&&!state.atHome))pendingReturnSummary=null;
     if(e.type==='dry-ruin-find'&&e.marker?.id===DRY_RUIN.id){
       if(takeDryRuinCoil(state))tell('碍子に残った銅線を積んだ。工房で導線束 ×1',2600);
       return;
@@ -403,6 +465,8 @@ export function installAdventure(host) {
         showConflict();return;
       }
       const roadIds=e.type==='return'?roadCarry.roadCargoReturned(profileSave,kit,e.goods):[];
+      const mendingPartner=evac.robot.status==='carried';
+      const repairing=evac.mode!=='vehicle';
       // Keep battle and loose cargo until an atomic persisted return has succeeded.
       const loot=roadIds.length?{...battle.cargo}:(hunt.returnCargo(battle,player())??{});
       const town=e.type==='return'?townSupplies(e.goods):[];
@@ -425,6 +489,16 @@ export function installAdventure(host) {
         return;
       }
       if(roadIds.length)hunt.returnCargo(battle,player());
+      if(repairing&&evac.mode==='vehicle'){
+        hold.reset();state.evacuationMode='vehicle';state.disabled=false;
+        if(!mendingPartner)tell('工房で車体を修理した。');
+      }
+      if(mendingPartner&&evac.robot.status==='seated'){
+        refreshRide(true);
+        const saved=saveStranded(evac,storage);
+        tell(saved?'ポンコを修理した。':'ポンコを修理した。この端末には修理を保存できなかった。');
+        push('partner_repaired');
+      }
       if(accepted){
         if(foundDig)syncExcavation();
         if(foundSalt)syncSaltCache();
@@ -454,6 +528,13 @@ export function installAdventure(host) {
         // A garage can use the last iron from the starter pile. Permit it to
         // be collected on the next sortie even when this return had no receipt.
         scrapTaken=false;state.sourced=[];
+      }
+      if(pendingMainPractice&&e.type!=='arrive'){
+        const practiced=addMainPractice(profileSave,pendingMainPractice);
+        if(practiced===profileSave){pendingMainPractice=0;}
+        else if(saveProfile(practiced)){
+          profileSave=practiced;pendingMainPractice=0;refreshRide(true);
+        }
       }
       if(e.type==='workshop')openBench();
     }
@@ -512,7 +593,17 @@ export function installAdventure(host) {
     salvage.sync(data.drops??[]);
     if(data.circle){
       const {x,z,r}=data.circle;
-      ring.visible=(!data.atHome)&&(data.focus!=null||hold.peek('main'));
+      const gunView=state.crewView!=='drive'&&!state.tier;
+      ring.visible=!gunView&&!data.atHome&&!data.disabled&&(data.focus!=null||hold.peek('main'));
+      groundRing.visible=gunView&&!data.atHome&&!data.disabled;
+      if(groundRing.visible){
+        for(let i=0;i<72;i++){
+          const a=i/72*Math.PI*2,qx=x+Math.cos(a)*r,qz=z+Math.sin(a)*r,k=i*3;
+          groundRingPoints[k]=qx;groundRingPoints[k+1]=host.heightAt(qx,qz)+.13;groundRingPoints[k+2]=qz;
+        }
+        groundRingGeometry.attributes.position.needsUpdate=true;
+        groundRingPaint.color.set(data.focus!=null?0xffd688:0xb7aa79);
+      }
       ring.position.set(x,host.heightAt(x,z)+.1,z);ring.scale.set(r,r,1);
       ringMat.color.set(data.focus!=null?0xefc880:0xc2b08b);
     }
@@ -521,11 +612,15 @@ export function installAdventure(host) {
     const townCargo=townCargoNames.filter(name=>state.cargoGoods?.[name]>0),marked=hasRoadReturnCargo(state);
     const roadLabel=townCargo.length===1&&!marked?'　陸送：'+townCargo[0]
       :townCargo.length||marked?'　陸送品あり':'';
-    const text='耐久 '+Math.ceil(data.hp??100)+' / '+(data.maxHp??100)+roadLabel+'　積荷 '+cargoCount(data);
+    const life=evac.mode==='vehicle'?'耐久 '+Math.ceil(data.hp??100)+' / '+(data.maxHp??100):'徒歩　体力 '+evac.hp+' / '+FOOT_HP;
+    const robot=evac.robot.status==='stranded'?'　ポンコ停止':evac.robot.status==='carried'?'　ポンコ回収済':'';
+    const text=life+robot+roadLabel+'　積荷 '+cargoCount(data);
     if(text!==lastStatus){status.textContent=text;lastStatus=text;}
     for(const btn of buttons)btn.hidden=data.disabled;
-    rescue.hidden=!data.disabled;
-    state.disabled=data.disabled;
+    rescue.hidden=evac.mode!=='down';
+    state.evacuationMode=evac.mode;state.disabled=data.disabled;
+    state.partnerRecoverable=canRecoverPartner(evac,player());
+    state.evacuationSnapshot=data.evacuation;
     state.hasPickedParts=Object.values(data.cargo??{}).some(n=>n>0)||Object.values(state.digCargo??{}).some(n=>n>0);
   }
   host.on('step',({dt})=>{
@@ -537,9 +632,11 @@ export function installAdventure(host) {
     // A drop created this tick can already be inside the moving pickup radius.
     if(battle.drops.length||input.main)input.interact=true;
     latest=hunt.tick(battle,dt,player(),input,hooks);
-    if(!latest)return; if(latest.disabled)state.speed=0;
+    if(!latest)return; if(evac.mode==='down')state.speed=0;
     let picked=null;
     for(const e of latest.events??[]){
+      if(e.type==='pulse'&&input.main&&current.playerMain)
+        pendingMainPractice=Math.min(MAX_MAIN_PRACTICE,pendingMainPractice+1);
       push(e.type);
       if(e.type==='drop'){
         const m=battle.enemies.find(o=>o.id===e.enemyId);
@@ -550,8 +647,10 @@ export function installAdventure(host) {
       }
       if(['pulse','dazed','special'].includes(e.type)&&latest.circle){
         const {x,z,r}=latest.circle;
-        cueLife=.34;cueSize=r*(e.type==='special'?1.22:.69);
-        cue.position.set(x,host.heightAt(x,z)+.24,z);
+        cueLife=.34;cueImpact=e.type==='pulse';
+        cueSize=r*(e.type==='special'?1.22:.69);
+        if(cueImpact)impactMark.position.set(e.x,host.heightAt(e.x,e.z)+e.lift+e.eye,e.z);
+        else cue.position.set(x,host.heightAt(x,z)+.24,z);
         cueMaterial.color.set(e.type==='pulse'?0xffbb71:e.type==='special'?0x9dd1dc:0xb8a8e6);
       }
       if(e.type==='claimed'){
@@ -561,7 +660,19 @@ export function installAdventure(host) {
           for(const [k,n] of Object.entries(e.materials))picked[k]=(picked[k]??0)+n;
         }
       }
-      if(e.type==='breakdown')tell('「工房へ救援」で素材を持ち帰れます');
+      if(e.type==='breakdown'){
+        const land=evacuationLanding(evac.wreck,state.heading,hooks.isBlocked);
+        Object.assign(state,land.boy);state.y=host.heightAt(state.x,state.z);
+        if(evac.robot.status==='following')Object.assign(evac.robot,land.robot);
+        state.speed=state.drift=0;state.turnTarget=null;state.hold=null;
+        state.destination='home';state.tier=0;state.thermal=false;state.crewView='drive';hold.reset();
+        tell('車体大破。ポンコと徒歩で工房へ戻ろう。',3200);
+      }
+      if(e.type==='partner_stranded'){
+        const kept=!conflictNow()&&saveStranded(evac,storage);
+        tell(kept?'ポンコが停止。拾うか、工房に戻ってから回収できる。':'ポンコが停止。このセッションのうちに回収しよう。',3400);
+      }
+      if(e.type==='foot_down'){hold.reset();tell('動けない。「工房へ救援」で撤退。');}
     }
     if(picked)showPickup(picked,cargoCount(latest));
     syncVisual(latest);
@@ -573,16 +684,31 @@ export function installAdventure(host) {
     const detailed=(hooks.tier>=2)||Math.hypot((host.giantRoot?.position.x??67)-state.x,(host.giantRoot?.position.z??-755)-state.z)<255;
     if(detailed!==wideDetail){for(const o of fine)o.visible=detailed;wideDetail=detailed;}
     if(!host.paused){debris.update(dt);salvage.update(dt,state);}
+    showView();
+    const gunView=state.crewView!=='drive'&&!state.tier&&!latest?.disabled;
+    const target=latest?.focus;
+    focusMark.visible=Boolean(gunView&&target);
+    if(focusMark.visible){
+      focusMark.position.set(target.x,host.heightAt(target.x,target.z)+target.lift+hunt.CATALOG[target.kind].eye,target.z);
+      focusMark.quaternion.copy(host.camera.quaternion);
+      focusMark.scale.setScalar(target.size==='small'?.83:target.size==='medium'?1.5:2.6);
+    }
     if(cueLife>0){
       cueLife=Math.max(0,cueLife-dt);const t=1-cueLife/.34;
-      cue.visible=cueLife>0;cueMaterial.opacity=(1-t)*.59;
+      cue.visible=!cueImpact&&cueLife>0;cueMaterial.opacity=(1-t)*.59;
       cue.scale.setScalar(cueSize*(.55+t*.82));
+      impactMark.visible=cueImpact&&cueLife>0;
+      impactMark.quaternion.copy(host.camera.quaternion);
+      impactMark.material.opacity=(1-t)*.94;
+      impactMark.scale.setScalar(.43+t*1.72);
     }
+    evacArt.update(evac,state);
     art.update?.({
       time:state.time??0,distance:state.distance??0,steering:state.steering??0,speed:state.speed??0,
       light:state.day??1,armor:current.armor,chassis:current.chassis,
-      alert:state.stage==='overlook',thermal:!!state.thermal
+      alert:state.stage==='overlook',thermal:!!state.thermal,
+      companionSeated:evac.robot.status==='seated'
     });
   });
-  return {state:battle,getProfile:()=>profileSave,dispose(){globalThis.removeEventListener('storage',onStoreChange);debris.dispose();salvage.dispose();salvageSound.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
+  return host.adventure={state:battle,getProfile:()=>profileSave,dispose(){globalThis.removeEventListener('storage',onStoreChange);debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();scene.remove(focusMark,impactMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();impactMark.geometry.dispose();impactMark.material.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
 }

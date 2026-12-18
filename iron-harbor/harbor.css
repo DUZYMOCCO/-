@@ -99,3 +99,18 @@ body{touch-action:auto}
 
 #map-legend{display:flex;flex-wrap:wrap;gap:1px 7px}
 #map-legend>span{white-space:nowrap}
+/* Crew camera is a view control, not a second fire button. */
+.adventure-buttons [data-crew-view] {
+  background: #183f67;
+  border-color: #8dc7fb;
+  color: #f6fbff;
+  line-height: 1.08;
+  padding-inline: 6px;
+}
+.adventure-buttons [data-crew-view]::before {
+  content: "\8996\70b9";
+  display: block;
+  font-size: 10px;
+  color: #bfdeff;
+  margin-bottom: 2px;
+}
