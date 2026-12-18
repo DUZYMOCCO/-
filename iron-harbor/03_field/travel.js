@@ -2,7 +2,7 @@ import {RELAY,nearLine} from './linebox.js';
 import {digInteraction} from './dig-gallery.js';
 import {saltCacheInteraction} from './salt-cache.js';
 import {dryRuinAction} from './dry-ruin.js';
-import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,guardrailAt,isRollOver,trackBumpAt,obstacles,bounds} from './world.js';
+import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,guardrailHits,isRollOver,trackBumpAt,obstacles,bounds} from './world.js';
 import {lightingAt} from './observation.js';
 
 export const surfaces=Object.freeze({
@@ -112,7 +112,7 @@ export function makeState(){
   return {x:0,z:0,y:heightAt(0,0),heading:0,speed:0,steering:0,drift:0,time:0,distance:0,stage:'outbound',
     cargo:0,returns:0,trip:0,atHome:true,departed:false,passed:false,hold:null,turnTarget:null,
     fixedHour:null,hour:15.1,day:1,tier:0,thermal:false,driveProfile:null,surface:'road',slope:0,
-    lastImpact:-10,blockageTime:0,destination:null,visited:['home'],excavated:[],sourced:[],delivered:{},cargoGoods:{},discovered:['home']};
+    lastImpact:-10,blockageTime:0,crushedRails:new Set(),destination:null,visited:['home'],excavated:[],sourced:[],delivered:{},cargoGoods:{},discovered:['home']};
 }
 export function nearby(s){
   let closest=null,best=Infinity;
@@ -247,12 +247,11 @@ function journey(s,emit){
     if(s.destination==='home')s.destination=null;
   }
 }
-const treadClearance=Object.freeze({treads:true});
 const nonRailClearance=Object.freeze({treads:true,ignoreRails:true});
 // Project oblique driving onto the actual obstacle tangent, not a world axis.
 function obstacleSlide(ox,oz,x,z){
   const dx=x-ox,dz=z-oz,speed=Math.hypot(dx,dz);
-  if(speed<1e-7||guardrailAt(x,z)||isBlocked(ox,oz,1.75,treadClearance))return null;
+  if(speed<1e-7||isBlocked(ox,oz,1.75,nonRailClearance))return null;
   let nx=0,nz=0,best=0;
   for(const o of obstacles){
     if(o.railRun||isRollOver(o))continue;
@@ -267,13 +266,14 @@ function obstacleSlide(ox,oz,x,z){
   const tx=dx+best*nx,tz=dz+best*nz,tangent=Math.hypot(tx,tz);
   if(tangent<.19*speed)return null;
   // The tangent computed at the current position is conservative for a round
-  // hull collider. Check the destination against every wall, rail and boundary.
+  // hull collider. Check the destination against every solid wall and boundary.
   const px=ox+tx,pz=oz+tz;
-  if(isBlocked(px,pz,1.75,treadClearance))return null;
+  if(isBlocked(px,pz,1.75,nonRailClearance))return null;
   return {x:px,z:pz};
 }
 export function tick(s,input,dt,emit=()=>{}){
   if(!(dt>0))return;
+  s.railJolt=Math.max(0,(s.railJolt??0)-dt);
   s.time+=dt;s.hour=s.fixedHour??((s.hour+dt*24/900)%24);s.day=lightingAt(s.hour).day;
   if(s.evacuationMode==='down'){s.speed=s.drift=0;journey(s,emit);return;}
   const foot=s.evacuationMode==='foot';
@@ -302,26 +302,19 @@ export function tick(s,input,dt,emit=()=>{}){
   const sx=Math.sin(s.heading),cz=Math.cos(s.heading);
   const x=s.x+(sx*s.speed+cz*s.drift)*dt,z=s.z+(-cz*s.speed+sx*s.drift)*dt;
   const oldX=s.x,oldZ=s.z;
-  let pressingObstacle=false,scraping=false,obstacleScraping=false;
+  let pressingObstacle=false,obstacleScraping=false;
+  const crushed=s.crushedRails??(s.crushedRails=new Set());
+  const clearance=foot?{destroyedRails:crushed}:nonRailClearance;
   const wreck=foot?s.evacuationSnapshot?.wreck:null;
   const blocked=(px,pz)=>{
-    if(isBlocked(px,pz,radius,foot?undefined:treadClearance))return true;
+    if(isBlocked(px,pz,radius,clearance))return true;
     if(!wreck)return false;
     const d=Math.hypot(px-wreck.x,pz-wreck.z),before=Math.hypot(s.x-wreck.x,s.z-wreck.z);
     return d<2.25&&d<before;
   };
   if(x!==s.x||z!==s.z){
     if(!blocked(x,z)){s.x=x;s.z=z}
-    else if(!foot&&!input.brake&&drive&&Math.abs(z-oldZ)>.65*dt&&
-        guardrailAt(x,z)&&!isBlocked(x,z,1.75,nonRailClearance)&&
-        !isBlocked(oldX,z,1.75,treadClearance)){
-      // Clip only the motion into the rail. Retain the longitudinal motion
-      // and apply continuous drag instead of repeating a hard impact.
-      s.z=z;s.speed*=Math.exp(-1.35*dt);s.drift=0;scraping=true;
-      if(!s.railScraping&&s.time-(s.lastScrape??-10)>1.1){
-        s.lastScrape=s.time;emit({type:'railScrape'});
-      }
-    }else{
+    else{
       const slide=!foot&&!input.brake&&drive?obstacleSlide(oldX,oldZ,x,z):null;
       if(slide){
         s.x=slide.x;s.z=slide.z;s.speed*=Math.exp(-1.65*dt);s.drift=0;obstacleScraping=true;
@@ -343,9 +336,21 @@ export function tick(s,input,dt,emit=()=>{}){
         s.speed*=.42;s.drift=0;
       }
     }
-    s.distance+=Math.hypot(s.x-oldX,s.z-oldZ);
+    const moved=Math.hypot(s.x-oldX,s.z-oldZ);
+    // Only committed movement can crush a segment. A hard wall in front
+    // never disappears, even when it is placed beside a rail.
+    if(!foot&&moved>1e-5){
+      const hits=guardrailHits(s.x,s.z,radius,crushed);
+      if(hits.length){
+        s.speed*=.86;s.railJolt=.26;
+        for(const hit of hits){
+          crushed.add(hit.id);
+          emit({type:'railCrush',...hit,dir:Math.abs(s.x-oldX)>.001?Math.sign(s.x-oldX):Math.sign(hit.x-oldX)||1});
+        }
+      }
+    }
+    s.distance+=moved;
   }
-  s.railScraping=scraping;
   s.obstacleScraping=obstacleScraping;
   // HUD only: low-speed contact often makes no impact event. Clear on release or movement.
   const stalled=pressingObstacle&&Math.hypot(s.x-oldX,s.z-oldZ)<.2*dt;

@@ -18,7 +18,7 @@ export function prepareShadows(uniforms){
     CarSedan:[2,4.2,1.16],CarKeiTruck:[1.69,3.42,1.32],CarVan:[2.14,4.34,1.97],FurnPalletDrums:[1.81,1.18,1.2],
     PropGuardrail:[3.5,.33,.68],pile:[3,2.5,.83],
   };
-  let lastX=-999,lastZ=-999,lastH=-999;
+  let lastX=-999,lastZ=-999,lastH=-999,lastRails=-1;
   function poly(pts,col){
     c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);
     c.closePath();c.fillStyle=col;c.fill();
@@ -35,8 +35,9 @@ export function prepareShadows(uniforms){
     const p=uniforms.sunVector.value,dx=clamp(-p.x/Math.max(.48,p.y),-1.58,1.58),dz=clamp(-p.z/Math.max(.48,p.y),-1.56,1.56);
     uniforms.lamps.value.set(dx,dz,s.speed,s.thermal?0:1-s.day);
     const a=Math.round(x/36)*36,b=Math.round(z/36)*36,t=Math.round(s.hour*2);
-    if(lastX===a&&lastZ===b&&lastH===t)return;
-    lastX=a;lastZ=b;lastH=t;
+    const railCount=s.crushedRails?.size??0;
+    if(lastX===a&&lastZ===b&&lastH===t&&lastRails===railCount)return;
+    lastX=a;lastZ=b;lastH=t;lastRails=railCount;
     uniforms.shadeBox.value.set(a,b,1/span);
     c.setTransform(1,0,0,1,0,0);c.fillStyle='white';c.fillRect(0,0,size,size);
     c.translate(size*.5,size*.5);c.scale(size/span,size/span);c.translate(-a,-b);
@@ -98,7 +99,7 @@ export function prepareShadows(uniforms){
       project(9.17,-18.13,'boiler',0,.8);
       line(-8.4+9.6*dx,-12.94+9.6*dz,8.4+9.6*dx,-12.94+9.6*dz,1.21,'#999');
     }
-    for(const o of dressing)project(o.x,o.z,o.name,o.yaw,o.s);
+    for(const o of dressing)if(!o.railId||!s.crushedRails?.has(o.railId))project(o.x,o.z,o.name,o.yaw,o.s);
     for(const o of stones)if(near(o.x,o.z,o.r*2)){
       ellipse(o.x+dx*o.h*.27,o.z+dz*o.h*.27,o.r*1.08,o.r*.79,.21,'#ababab');
     }

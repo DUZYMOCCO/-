@@ -19,7 +19,7 @@ export function glbAssets(scene){
     const rotation=new T.Quaternion().setFromEuler(new T.Euler(-Math.atan(along),a.yaw,Math.atan(across),'YXZ'));
     return {...a,y:heightAt(a.x,a.z),rotation};
   });
-  let reset=true,lastX=1e9,lastZ=1e9,lastIR=-1,lastTier=-1;
+  let reset=true,lastX=1e9,lastZ=1e9,lastIR=-1,lastTier=-1,lastRailCount=-1;
   function register(mesh,items,mode,maxCount=items.length){
     if(!items.length)return;
     const base=mesh.material;
@@ -92,7 +92,8 @@ export function glbAssets(scene){
   function update(state,camera){
     const x=camera.position.x,z=camera.position.z;
     // Keep the original proximity/LOD cadence and nearest-ten choices intact.
-    const scan=reset||Math.hypot(lastX-x,lastZ-z)>=3||lastIR!==state.thermal||lastTier!==state.tier;
+    const railCount=state.crushedRails?.size??0;
+    const scan=reset||lastRailCount!==railCount||Math.hypot(lastX-x,lastZ-z)>=3||lastIR!==state.thermal||lastTier!==state.tier;
     const shifted=scan||viewPos.distanceToSquared(camera.position)>=9||Math.abs(viewQ.dot(camera.quaternion))<=.99985
       ||viewFov!==camera.fov||viewAspect!==camera.aspect;
     if(!shifted)return;
@@ -101,13 +102,14 @@ export function glbAssets(scene){
     treeView.setFromProjectionMatrix(treePV.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     if(scan){
       const near=state.tier===2?57:32;
-      lastIR=state.thermal;lastX=x;lastZ=z;lastTier=state.tier;reset=false;
+      lastX=x;lastZ=z;lastIR=state.thermal;lastTier=state.tier;lastRailCount=railCount;reset=false;
       for(const t of batches){
         const {batch,items,mode,dayColor,maxCount}=t;
         batch.material.color.copy(dayColor);
         if(state.thermal)batch.material.color.setHex(0x4c7478);
         const visible=[];
         for(const item of items){
+          if(item.railId&&state.crushedRails?.has(item.railId))continue;
           const d=(item.x-x)**2+(item.z-z)**2;
           if(mode==='road'?d>157**2:mode==='shrub'?d>52**2:mode==='card'?d>421**2||d<near*near:d>=near*near)continue;
           visible.push({item,d});

@@ -10,6 +10,7 @@ import {glbAssets} from './objects.js';
 import {addWeather,addSigns} from './weather.js';
 import {fieldControls} from './controls.js';
 import {applyFastTravel,fastTravelStatus} from './fast-travel.js';
+import {createRailCrushArt} from './rail-crush-art.js';
 import {putSaltCache} from './salt-cache-art.js';
 
 export function startField(options={}){
@@ -20,6 +21,9 @@ export function startField(options={}){
   const state=makeState(),materials=makeMaterials(scene);
   const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint);
   const town=buildSettlements(scene,materials.paint),props=glbAssets(scene);
+  const railArt=createRailCrushArt(T,scene,heightAt);
+  const fieldSee=(x,y,z,X,Y,Z)=>canSee(x,y,z,X,Y,Z,state.crushedRails);
+  const fieldBlocked=(x,z,r,options)=>isBlocked(x,z,r,{...options,destroyedRails:state.crushedRails});
   const weather=addWeather(scene,materials.uniforms),signs=addSigns(scene),saltCache=putSaltCache(T,scene);
   const carRoot=new T.Group(),giantRoot=new T.Group();
   carRoot.name='初号車・接地点';giantRoot.name='遠景・旅するもの';scene.add(carRoot,giantRoot);
@@ -37,7 +41,7 @@ export function startField(options={}){
   }
   function emit(key,payload){for(const fn of listeners.get(key)||[])fn(payload)}
   function event(e){
-    events.push({type:e.type,id:e.marker?.id??null,at:+state.time.toFixed(2)});
+    events.push({type:e.type,id:e.id??e.marker?.id??null,at:+state.time.toFixed(2)});
     if(events.length>32)events.shift();
     // The default route teaches the stockyard; a pinned trip already has its own guide.
     if(e.type==='overlook'&&(!state.destination||state.destination==='salvage'))
@@ -46,7 +50,7 @@ export function startField(options={}){
     if(e.type==='salvage')controls.salvageReceipt();
     if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
-    if(e.type==='railScrape')controls.toast('ガードレールに接触',820);
+    if(e.type==='railCrush'){railArt.burst(e);controls.toast('ガードレールを踏破',820);}
     if(e.type==='obstacleScrape')controls.toast('障害物に沿って走行',820);
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
     if(e.type==='discover'&&e.marker.type!=='salvage')controls.toast(e.marker.name+'　｜　'+e.marker.trade);
@@ -54,7 +58,7 @@ export function startField(options={}){
       controls.toast('炉ノ窪工房　｜　'+(Object.entries(state.delivered).map(([k,v])=>k+' ×'+v).join('、')||'積み場から鉄片を持ち帰ろう'));
     emit('event',e);emit(e.type,e);
   }
-  const host={THREE:T,scene,camera,renderer,state,markers,byId,terrainAt,surfaceAt,heightAt,isBlocked,canSee,obstacles,carRoot,giantRoot,
+  const host={THREE:T,scene,camera,renderer,state,markers,byId,terrainAt,surfaceAt,heightAt,isBlocked:fieldBlocked,canSee:fieldSee,obstacles,carRoot,giantRoot,
     on,get paused(){return paused||menu||lost||document.hidden},
     get ready(){return props.ready},
     install(plugin){
@@ -97,7 +101,7 @@ export function startField(options={}){
       const info=renderer.info;
       return {
         x:state.x,y:state.y,z:state.z,heading:state.heading,speed:state.speed,time:state.time,
-        evacuation:state.evacuationSnapshot??null,
+        evacuation:state.evacuationSnapshot??null,crushedRails:[...state.crushedRails],
         distance:state.distance,stage:state.stage,hour:state.hour,day:state.day,cargo:state.cargo,
         atHome:state.atHome,trip:state.trip,returns:state.returns,surface:state.surface,hold:state.hold,
         turnTarget:state.turnTarget,scenic:state.scenic,tier:state.tier,thermal:state.thermal,paused:host.paused,
@@ -109,7 +113,7 @@ export function startField(options={}){
         pixelRatio:renderer.getPixelRatio(),width:w,height:h,worldPasses:1,
       };
     },
-    dispose(){disposed=true;cancelAnimationFrame(raf);for(const ext of plugins)typeof ext==='function'?ext():ext.dispose?.();saltCache.dispose();renderer.dispose()},
+    dispose(){disposed=true;cancelAnimationFrame(raf);for(const ext of plugins)typeof ext==='function'?ext():ext.dispose?.();saltCache.dispose();railArt.dispose();renderer.dispose()},
   };
   const controls=fieldControls(host,{menu(v){menu=v;carry=0}});
   function resize(){
@@ -123,7 +127,7 @@ export function startField(options={}){
   document.addEventListener('visibilitychange',()=>{previous=0;carry=0});
   function pose(dt){
     const {x,y,z,heading:a}=state,fx=Math.sin(a),fz=-Math.cos(a);
-    carRoot.position.set(x,y+.046+(state.treadLift||0),z);
+    carRoot.position.set(x,y+.046+(state.treadLift||0)+.14*Math.sin(Math.PI*(state.railJolt??0)/.26),z);
     const roll=Math.atan2(heightAt(x-fz*1.22,z+fx*1.22)-heightAt(x+fz*1.22,z-fx*1.22),2.44);
     carRoot.rotation.set(state.slope+(state.treadPitch||0),-a,roll+(state.treadRoll||0),'YXZ');
     heading=dt>0?angle(heading+angle(a-heading)*(1-Math.exp(-10.9*dt))):a;
@@ -139,7 +143,7 @@ export function startField(options={}){
       for(const [back,side,lift] of [[4.8,.92,2.95],[4.8,-.92,2.95],[3,1.9,3.3],[3,-1.9,3.3],[1,0,4.8]]){
         const qx=x-ax*back-az*side,qz=z-az*back+ax*side,qy=Math.max(y+lift,heightAt(qx,qz)+1);
         if(wreck&&Math.hypot(qx-wreck.x,qz-wreck.z)<3.35&&qy<heightAt(wreck.x,wreck.z)+4.05)continue;
-        if(canSee(qx,qy,qz,x,y+1.18,z)){chosen=[qx,qy,qz];break;}
+        if(fieldSee(qx,qy,qz,x,y+1.18,z)){chosen=[qx,qy,qz];break;}
       }
       state.scenic=false;
       camera.position.set(...chosen);
@@ -192,6 +196,7 @@ export function startField(options={}){
     if(!zoom){
       const dx=behindX-x,dz=behindZ-z,len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len;
       for(const o of obstacles){
+        if(o.railId&&state.crushedRails.has(o.railId))continue;
         const vx=o.x-x,vz=o.z-z,along=vx*ux+vz*uz;
         if(along<.25||along>len+o.r+4)continue;
         const t=Math.min(1,along/len);
@@ -238,7 +243,7 @@ export function startField(options={}){
     for(const paint of horizonPaint)paint.opacity=u*u*(3-2*u);
   }
   function render(dt){
-    revealPass();
+    revealPass();railArt.update(dt);
     pose(dt);materials.update(state,camera);updateEarth(camera);updateCliffs(camera);town(state,camera);
     weather(state);signs(state);saltCache.update(state);props.update(state,camera);
     emit('render',{dt,state});controls.update();renderer.render(scene,camera);counter++;

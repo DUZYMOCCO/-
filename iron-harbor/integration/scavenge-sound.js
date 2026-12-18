@@ -40,5 +40,26 @@ export function createSalvageSound(){
   function fire(){
     voice('triangle',173,48,.185,.066);voice('sawtooth',89,69,.047,.015);
   }
-  return {unlock,clank,pull,beat,fire,toggle(){enabled=!enabled;if(enabled)unlock();else for(const o of active)try{o.stop();}catch{};return enabled;},dispose(){if(ctx)ctx.close().catch(()=>{});}};
+  let crushNoise=null,lastCrush=-1;
+  function crunch(){
+    if(!enabled||ctx?.state!=='running'||ctx.currentTime-lastCrush<.085)return;
+    lastCrush=ctx.currentTime;
+    voice('triangle',127,42,.17,.076);
+    if(!crushNoise){
+      crushNoise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.27),ctx.sampleRate);
+      const a=crushNoise.getChannelData(0);
+      let seed=78133;
+      for(let i=0;i<a.length;i++){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const u=i/a.length,crack=Math.exp(-u*33)+.54*Math.exp(-Math.abs(u-.28)*32)+.24*Math.exp(-Math.abs(u-.58)*30);
+        a[i]=(seed/2147483648-1)*crack;
+      }
+    }
+    const source=ctx.createBufferSource(),band=ctx.createBiquadFilter(),g=ctx.createGain();
+    source.buffer=crushNoise;band.type='bandpass';band.frequency.value=1650;band.Q.value=.53;
+    g.gain.value=.15;source.connect(band).connect(g).connect(ctx.destination);
+    source.onended=()=>{source.disconnect();band.disconnect();g.disconnect();};
+    source.start();
+  }
+  return {unlock,clank,pull,beat,fire,crunch,toggle(){enabled=!enabled;if(enabled)unlock();else for(const o of active)try{o.stop();}catch{};return enabled;},dispose(){if(ctx)ctx.close().catch(()=>{});}};
 }

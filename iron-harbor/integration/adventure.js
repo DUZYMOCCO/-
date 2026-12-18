@@ -464,6 +464,7 @@ export function installAdventure(host) {
     nav.hidden=true;
   }
   function onField(e){
+    if(e.type==='railCrush')salvageSound.crunch();
     if(e.type==='recover-partner'){
       if(recoverPartner(evac,player())){
         state.partnerRecoverable=false;

@@ -186,17 +186,25 @@ for(const p of [
   ['CarSedan',288,-576,-.53,1.3,1.84],['CarVan',310,-595,-.11,.91,1.84],
 ])prop(...p);
 const railRuns=[{x:7.1,near:-79,far:-99},{x:-7.5,near:-103,far:-115}];
+export const railSegments=[];
 for(const rail of railRuns)for(let z=rail.near;z>=rail.far;z-=4){
-  prop('PropGuardrail',rail.x,z,1.57,.99,1.5,.86).railRun=true;
+  const id='rail:'+rail.x+':'+z;
+  railSegments.push(Object.freeze({id,x:rail.x,z,length:4}));
+  const obstacle=prop('PropGuardrail',rail.x,z,1.57,.99,1.5,.86);
+  obstacle.railRun=true;obstacle.railId=id;
+  dressing.at(-1).railId=id;
 }
-// One continuous capsule per run for the vehicle. Individual props still
-// serve visibility and other collision queries as before.
-export function guardrailAt(x,z,r=1.75){
-  for(const rail of railRuns){
-    const dx=x-rail.x,dz=z-Math.max(rail.far,Math.min(rail.near,z));
-    if(dx*dx+dz*dz<(r+1.5*.99)**2)return rail;
-  }
-  return null;
+Object.freeze(railSegments);
+function railContact(rail,x,z,r,destroyed){
+  if(destroyed?.has(rail.id))return false;
+  const dx=x-rail.x,dz=Math.max(0,Math.abs(z-rail.z)-rail.length*.5);
+  return dx*dx+dz*dz<(r+.24)**2;
+}
+export function guardrailAt(x,z,r=1.75,destroyed){
+  return railSegments.find(rail=>railContact(rail,x,z,r,destroyed))??null;
+}
+export function guardrailHits(x,z,r,destroyed){
+  return railSegments.filter(rail=>railContact(rail,x,z,r,destroyed));
 }
 const rand=rng(902217);
 const keepOpen=(x,z)=>Math.abs(x)<19&&z<0&&z>-256||markers.some(m=>Math.hypot(x-m.x,z-m.z)<20);
@@ -222,10 +230,10 @@ export function trackBumpAt(x,z){
   }
   return rise;
 }
-export function isBlocked(x,z,r=1.75,{treads=false,ignoreRails=false}={}){
+export function isBlocked(x,z,r=1.75,{treads=false,ignoreRails=false,destroyedRails}={}){
   if(x<bounds.x0+r||x>bounds.x1-r||z<bounds.z0+r||z>bounds.z1-r)return true;
-  if(treads&&!ignoreRails&&guardrailAt(x,z,r))return true;
-  for(let i=0;i<obstacles.length;i++){const o=obstacles[i];if(treads&&(o.railRun||isRollOver(o)))continue;const dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz<(o.r+r)**2)return true}
+  if(!ignoreRails&&guardrailAt(x,z,r,destroyedRails))return true;
+  for(let i=0;i<obstacles.length;i++){const o=obstacles[i];if(o.railRun||(treads&&isRollOver(o)))continue;const dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz<(o.r+r)**2)return true}
   return false;
 }
 for(let i=0;i<1120;i++){
@@ -269,12 +277,13 @@ block(RELAY.x,RELAY.z,1.79,4.52,'linebox');
 // The stranded lighter sits entirely in the old inlet, not across either road.
 for(const [u,r,h] of [[-5,2.1,3.1],[-2.8,2.65,6],[0,2.88,5.4],[2.7,2.49,3.6],[4.7,1.83,3.7],[6.05,.85,3.7]])
   block(8.8+Math.sin(-.48)*u,-250+Math.cos(-.48)*u,r,h,'salt-lighter');
-export function canSee(x1,y1,z1,x2,y2,z2){
+export function canSee(x1,y1,z1,x2,y2,z2,destroyedRails){
   const dx=x2-x1,dz=z2-z1,d2=dx*dx+dz*dz;
   const slices=Math.max(1,Math.ceil(Math.sqrt(d2)/1.3));
   for(let k=1;k<slices;k++){const t=k/slices;if(heightAt(x1+t*dx,z1+t*dz)>lerp(y1,y2,t))return false}
   if(d2<1e-6)return true;
   for(const o of obstacles){
+    if(o.railId&&destroyedRails?.has(o.railId))continue;
     const t=((o.x-x1)*dx+(o.z-z1)*dz)/d2;
     if(t<=0||t>=1||lerp(y1,y2,t)>o.base+o.h)continue;
     if((x1+t*dx-o.x)**2+(z1+t*dz-o.z)**2<o.r**2)return false;
