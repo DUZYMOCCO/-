@@ -240,6 +240,7 @@ export function fieldControls(host,callbacks){
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.target?.matches('input,textarea,select,[contenteditable=true]'))return;
     const k=e.code;
+    if(s.inUnderhall)return;
     if(k==='KeyM'||k==='Escape'&&open){
       e.preventDefault();if(!e.repeat)showMenu(!open,true);return;
     }

@@ -122,3 +122,85 @@ body{touch-action:auto}
 #field-view{touch-action:none}
 .seat-reticle{position:fixed;z-index:5;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);border:2px solid #ffe5aa;border-radius:50%;box-shadow:0 0 2px 1px #191720,inset 0 0 3px #191720;pointer-events:none}
 .seat-reticle::after{content:"";position:absolute;left:8px;top:8px;width:2px;height:2px;background:#fff3c4}
+
+/* Thin cockpit framing: noninteractive, stays clear of the mobile controls. */
+.turret-frame{--trim:clamp(15px,4vmin,36px);position:fixed;inset:0;z-index:4;pointer-events:none;box-shadow:inset 0 0 34px 2px #07121cb3}
+.turret-frame[hidden]{display:none}
+.turret-frame i{position:absolute;width:var(--trim);height:var(--trim);border:5px solid #354350;border-radius:3px;filter:drop-shadow(1px 2px 1px #0a1018)}
+.turret-frame i:nth-child(1){left:7px;top:29%;border-right:0;border-bottom:0}
+.turret-frame i:nth-child(2){right:7px;top:29%;border-left:0;border-bottom:0}
+.turret-frame i:nth-child(3){left:7px;bottom:32%;border-right:0;border-top:0}
+.turret-frame i:nth-child(4){right:7px;bottom:32%;border-left:0;border-top:0}
+.turret-frame span{position:absolute;left:50%;top:33%;transform:translateX(-50%);color:#deeff9;text-shadow:1px 1px 2px #08141d;letter-spacing:.2em;font-size:10px}
+
+/* Town watch: separate the boarding decision from the driving and weapon buttons. */
+.town-watch-ui{position:fixed;z-index:7;top:calc(var(--top) + 172px);left:var(--left);display:grid;justify-items:start;gap:4px;pointer-events:none;color:#fff1c6;font:600 12px/1.28 system-ui,sans-serif;max-width:min(72vw,290px)}
+.town-watch-ui[hidden],.town-watch-ui [hidden]{display:none!important}
+.town-watch-ui button{pointer-events:auto;touch-action:manipulation;min-height:44px;padding:0 12px;color:#fff3d3;background:linear-gradient(#3d5560,#243a48);border:1px solid #c3a779;border-radius:8px;box-shadow:0 2px 5px #0005;font-weight:700}
+.town-watch-ui span{padding:5px 8px;border-radius:5px;background:#172d42e8;border-left:3px solid #d8a65a}
+.town-watch-ui span[data-phase=raid],.town-watch-ui span[data-phase=warning]{background:#542f24e8}
+.town-watch-ui .town-defense{display:flex;flex-wrap:wrap;gap:4px 9px;align-items:baseline;padding:3px 8px;border-radius:5px;background:#101d29e8;border-left:3px solid #6f7c62}
+.town-watch-ui .town-defense b{font-weight:700;letter-spacing:.02em}
+.town-watch-ui .town-defense [data-civ]{color:#f2cf90}
+.town-watch-ui .town-defense [data-hunt]{color:#93d6dd}
+.town-watch-ui .town-defense i{font-style:normal;font-size:11px;color:#b8c7bd}
+/* 無法者は怪物警報と別の行。旗の朱で、混ざらないと分かる。 */
+.town-watch-ui .town-outlaw{display:block;padding:4px 8px;border-radius:5px;background:#2a1a14ee;border-left:3px solid #ff7a4d;color:#ffd8bd}
+/* 塩溜の積み場の遺棄車体：近づいた時だけ出る、明示的な回収票。 */
+.outlaw-salvage{position:fixed;z-index:8;left:var(--left);bottom:calc(var(--bot) + 104px);max-width:min(76vw,320px);pointer-events:none}
+.outlaw-salvage[hidden],.outlaw-salvage [hidden]{display:none!important}
+.outlaw-salvage-card{display:grid;gap:4px;padding:8px 10px;color:#ffe9cb;background:#17202ae8;border:1px solid #b98f5a;border-radius:8px;font:600 12px/1.4 system-ui,sans-serif}
+.outlaw-salvage-card b{font-size:13px;letter-spacing:.02em}
+.outlaw-salvage-card span{color:#d8c3a2;font-size:11px}
+.outlaw-salvage-card button{pointer-events:auto;touch-action:manipulation;min-height:44px;padding:0 12px;color:#ffeccd;background:linear-gradient(#4a3a26,#2a2116);border:1px solid #d8a65a;border-radius:8px;font-weight:700}
+.outlaw-salvage-card button:disabled{color:#c0b59d;background:#232a26;border-color:#6c7259}
+.at-town-post .turret-frame span,.at-town-post #field-driving,.at-town-post #ponco-intro-drive,.at-town-post #field-hint,.at-town-post [data-power=secondary],.at-town-post [data-power=special],.at-town-post #field-map-toggle{display:none!important}
+.at-town-post .adventure-tools{bottom:calc(var(--bot) + 20px)}
+.at-town-post .adventure-buttons [data-power=main]{min-width:76px;min-height:50px}
+.at-town-post .town-watch-ui{top:auto;bottom:calc(var(--bot) + 24px)}
+@media(max-height:480px){.town-watch-ui{top:auto;bottom:calc(var(--bot) + 58px);left:calc(50% - 42px)}.at-town-post .town-watch-ui{left:var(--left)}}
+
+/* Defence outcome: one panel for both endings and the recovery countdown. */
+.town-defense-outcome{position:fixed;z-index:8;top:calc(var(--top) + 10px);right:max(10px,env(safe-area-inset-right));width:min(86vw,330px);display:grid;gap:4px;padding:8px 10px;border-radius:8px;border:1px solid #c3a779;border-left:4px solid #b7cf8d;background:#172d42ee;color:#fff1c6;font:600 12px/1.35 system-ui,sans-serif;box-shadow:0 3px 10px #0006;pointer-events:none}
+.town-defense-outcome[hidden]{display:none!important}
+.town-defense-outcome[data-outcome=fallback]{border-left-color:#d07a5f;background:#3a2320ee}
+.defense-outcome-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.defense-outcome-head b{font-size:14px;letter-spacing:.06em}
+.defense-outcome-head span{font-size:11px;color:#aab8ae}
+.town-defense-outcome[data-presence=absent] .defense-outcome-head span{color:#ffb59b}
+.town-defense-outcome p{margin:0;font-weight:500;color:#e6e2cf}
+.defense-outcome-stats{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#c7d6bf}
+.defense-outcome-bar{height:4px;border-radius:2px;background:#0e1a24;overflow:hidden}
+.defense-outcome-bar i{display:block;height:100%;width:0;background:#b7cf8d;transition:width .25s linear}
+.town-defense-outcome[data-outcome=fallback] .defense-outcome-bar i{background:#d07a5f}
+body.in-refuge .town-defense-outcome{display:none!important}
+@media(max-height:480px){.town-defense-outcome{top:auto;bottom:calc(var(--bot) + 58px);width:min(72vw,300px)}}
+@media(prefers-reduced-motion:reduce){.defense-outcome-bar i{transition:none}}
+
+/* The surface HUD is not part of the inhabited cellar. The existing garage remains its own interactive dialog. */
+body.in-refuge #field-hud, body.in-refuge .adventure-tools, body.in-refuge .town-watch-ui, body.in-refuge .seat-reticle, body.in-refuge .turret-frame, body.in-refuge #ponco-intro-drive, body.in-refuge #field-vignette, body.in-refuge #field-scope{display:none!important}
+.refuge-visit {position:fixed;inset:0;pointer-events:none;z-index:18;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-sizing:border-box;background:linear-gradient(180deg,rgba(18,14,22,.34),transparent 19%,transparent 78%,rgba(14,11,20,.38));color:#fff3dc;}
+.refuge-visit[hidden]{display:none}
+.refuge-visit header {display:grid;gap:1px;text-shadow:0 1px 5px #190e13;padding:4px 11px;border-left:2px solid #e6b075}
+.refuge-visit header small{font:600 11px/1.4 system-ui;letter-spacing:.16em;color:#ffd7a9}
+.refuge-visit header b{font:650 clamp(17px,3vw,24px)/1.6 serif;letter-spacing:.13em}
+.refuge-visit nav{align-self:center;display:flex;gap:10px;pointer-events:auto}
+.refuge-visit button{min-height:46px;padding:9px 17px;border-radius:6px;border:1px solid #cba67d;background:#1d2934ed;color:#fff2dd;font:bold 15px/1.3 system-ui;box-shadow:inset 0 0 0 2px #363e46,0 3px 12px #120b0f8c;touch-action:manipulation;cursor:pointer}
+.refuge-visit button:focus-visible{outline:2px solid #fff3b0;outline-offset:3px}
+.refuge-visit button:first-child{background:#3a3028ed}
+@media(max-height:420px){.refuge-visit{padding-top:6px;padding-bottom:max(7px,env(safe-area-inset-bottom))}.refuge-visit header b{font-size:16px}.refuge-visit button{min-height:44px}}
+
+/* Only the refuge surface captures look gestures; native workshop keeps its own controls. */
+.refuge-visit .garden-pan{position:absolute;inset:0;z-index:-1;pointer-events:auto;touch-action:none;cursor:grab}
+.refuge-visit .garden-pan:active{cursor:grabbing}
+.refuge-visit[data-zone=hall] .garden-pan,.refuge-visit[data-zone=hall] .garden-step,.refuge-visit[data-zone=hall] .garden-info{display:none}
+.refuge-visit .garden-step{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(66px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:5px;pointer-events:auto}
+.refuge-visit .garden-step button{width:47px;min-height:44px;padding:5px;touch-action:none;background:#182520bb;border-color:#b9baa3;color:#f9f6d1;font-size:16px}
+.refuge-visit .garden-step button:active{background:#73734c;color:#fff}
+.refuge-visit .garden-info{position:absolute;align-self:center;bottom:calc(70px + env(safe-area-inset-bottom));opacity:0;transition:opacity .3s;background:#17211dba;border-radius:15px;color:#e8ebd5;padding:5px 9px;font:600 10px system-ui}
+.refuge-visit.garden-hint .garden-info{opacity:1}
+.refuge-visit nav{gap:6px}
+.refuge-visit nav button{padding:8px min(3.3vw,16px);font-size:clamp(12px,3.5vw,15px)}
+.refuge-visit header{pointer-events:none}
+@media(max-height:430px){.refuge-visit .garden-step{bottom:max(8px,env(safe-area-inset-bottom));flex-direction:row-reverse}.refuge-visit .garden-info{bottom:58px}}
+@media(prefers-reduced-motion:reduce){.refuge-visit .garden-info{transition:none}}

@@ -1,5 +1,7 @@
 // ④ Encounters: JSON state, seconds, XZ world, +heading rotates -Z toward +X.
 // No browser, renderer, camera, timers, randomness globals or persistence required.
+import {createWatch,stepWatch} from './town-watch.js';
+import {stepDefense} from './town-defense.js';
 import {newEvacuation,eject,hurtOnFoot,tickEvacuation,dockEvacuation} from './evacuation.js';
 import {seatAim} from './seat-aim.js';
 import {CATALOG, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
@@ -44,10 +46,10 @@ function newEnemy({id,kind,x,z,heading=Math.PI},seed) {
 }
 
 export function createEncounters({seed=20261215,markers=DEFAULT_MARKERS,spawns=fieldSpawns(markers),
-    safeZones=[{...(markers.workshop??DEFAULT_MARKERS.workshop),r:18}],loadout={}}={}) {
+    safeZones=[{...(markers.workshop??DEFAULT_MARKERS.workshop),r:18}],loadout={},townWatch=false,watchSeed=seed,defense=null}={}) {
   if(new Set(spawns.map(a=>a.id)).size!==spawns.length) throw new TypeError('Duplicate creature id');
   const kit=profile(loadout);
-  return {schema:1,seed:seed>>>0,frame:0,fraction:0,queued:deck(),previous:deck(),events:[],
+  return {watch:defense?null:(townWatch?createWatch(watchSeed):null),defense,schema:1,seed:seed>>>0,frame:0,fraction:0,queued:deck(),previous:deck(),events:[],
     safeZones:safeZones.map(a=>{validatePoint(a);if(!Number.isFinite(a.r)||a.r<=0)throw new TypeError('Invalid safe zone');return {x:a.x,z:a.z,r:a.r}}),
     loadout:kit,hp:kit.maxHp,maxHp:kit.maxHp,charge:1,mainCD:0,secondaryCD:0,grace:0,
     evacuation:newEvacuation(),enemies:spawns.map(a=>newEnemy(a,seed>>>0)),drops:[],cargo:bag(),deliveries:0,wasHome:true};
@@ -104,21 +106,25 @@ function nearestDrop(s,p,hooks) {
 export function claimLoot(s,player,hooks=EMPTY) {
   validatePoint(player);
   const d=s.hp>0&&nearestDrop(s,player,hooks);
-  if(!d) return null;
+  if(!d||hooks.rememberLoot?.(d,player)===false) return null;
   for(const [k,v] of Object.entries(d.materials)) s.cargo[k]+=v;
   s.drops.splice(s.drops.indexOf(d),1);
   emit(s,'claimed',{id:d.id,materials:{...d.materials}});
   return {...d.materials};
 }
+// Preview the same load returnCargo may clear, for returns needing a durable receipt.
+export function peekReturnCargo(s,player) {
+  validatePoint(player);
+  return home(s,player)?{...s.cargo}:null;
+}
 // At the workshop only. Unclaimed caches stay on the ground, even after a breakdown.
 export function returnCargo(s,player) {
-  validatePoint(player);
-  if(!home(s,player)) return null;
-  const cargo={...s.cargo};
+  const cargo=peekReturnCargo(s,player);
+  if(!cargo)return null;
   const delivery=Object.values(cargo).some(x=>x>0);
   if(delivery){
     s.deliveries++;
-    s.enemies=s.enemies.map(e=>e.hp>0||s.drops.some(d=>d.enemyId===e.id)?e:
+    s.enemies=s.enemies.map(e=>e.townRaider||e.hp>0||s.drops.some(d=>d.enemyId===e.id)?e:
       newEnemy({id:e.id,kind:e.kind,x:e.homeX,z:e.homeZ,heading:e.baseHeading},s.seed+s.deliveries));
     emit(s,'delivered',{materials:{...cargo}});
   }
@@ -145,8 +151,10 @@ function strike(s,e) {
   e.hp=Math.max(0,Math.round((e.hp-amount)*100)/100);e.flash=.18;e.still=0;
   emit(s,'pulse',{id:e.id,hp:e.hp,amount,x:e.x,z:e.z,lift:e.lift,eye:b.eye});
   if(b.behavior==='bloom'&&previousHp>4&&e.hp<=4)emit(s,'bloom',{id:e.id});
+  if(e.townRaider){if(s.watch)s.watch.playerHits++;if(s.defense&&e.defense)s.defense.playerHits++;}
   if(e.hp>0)return;
   e.pose='down';
+  if(e.townRaider)return; // town defence is not a repeatable cargo source
   const d={id:'drop:'+e.id+':'+s.deliveries,enemyId:e.id,x:e.x,z:e.z,materials:{...b.materials}};
   s.drops.push(d);
   emit(s,'drop',{id:d.id,enemyId:e.id,materials:{...d.materials}});
@@ -158,7 +166,7 @@ function pickFocus(p,hooks,choices,c,canAffect) {
 function abilities(s,p,i,hooks) {
   if(!(i.main||i.secondary||i.special)) return;
   const c=actionCircle(p);
-  const choices=s.enemies.filter(e=>e.hp>0&&dist(e,p)<=23&&!disguised(e,p)&&sight(p,e,hooks));
+  const choices=s.enemies.filter(e=>e.hp>0&&(!p.townSeat||e.townRaider)&&dist(e,p.townSeat?p.aim.origin:p)<=23&&!disguised(e,p)&&sight(p,e,hooks));
   const canAffect=e=>e.size!=='large'||s.loadout.canChallengeLarge;
   const focus=pickFocus(p,hooks,choices,c,canAffect);
   function delay(e,t){
@@ -176,7 +184,7 @@ function abilities(s,p,i,hooks) {
   if(i.secondary&&s.secondaryCD===0&&focus&&canAffect(focus)&&focus.stun===0){
     s.secondaryCD=2.3*s.loadout.crewSecondaryReload;delay(focus,1.25);
   }
-  if(i.main&&s.mainCD===0&&(focus||p.aim)){
+  if(i.main&&s.mainCD===0){
     s.mainCD=.30*s.loadout.crewReload*(1-.035*s.loadout.crewLoading);
     const a=p.aim;
     emit(s,'main_fx',{aim:a??null,target:focus&&{id:focus.id,x:focus.x,z:focus.z,lift:focus.lift,eye:CATALOG[focus.kind].eye}});
@@ -292,15 +300,32 @@ function updateEnemy(s,e,p,dt,inside,hooks) {
   emit(s,'hurt',{id:e.id,loss,hp:s.hp});
   if(!s.hp&&eject(s.evacuation,p))emit(s,'breakdown');
 }
+function stepTownDefense(s,p){
+ const field=id=>s.enemies.find(e=>e.id===id);
+ const api={
+  spawn(spec){
+   const e=newEnemy(spec,s.defense.seed);e.townRaider=true;e.defense=true;
+   e.hp=e.maxHp=spec.hp;e.alert=true;e.pose='roam';s.enemies.push(e);return e.id;
+  },
+  remove(){for(let i=s.enemies.length-1;i>=0;i--)if(s.enemies[i].defense)s.enemies.splice(i,1);},
+  hp(id){return field(id)?.hp??0;},
+  damage(id,n){const e=field(id);if(!e)return;e.hp=Math.max(0,Math.round((e.hp-n)*100)/100);e.flash=.18;e.still=0;if(!e.hp)e.pose='down';},
+  move(id,x,z,lift){const e=field(id);if(!e)return;e.x=x;e.z=z;e.homeX=x;e.homeZ=z;e.lift=lift??0;e.alert=true;e.pose='roam';},
+  emit(type,data){emit(s,type,data);}
+ };
+ stepDefense(s.defense,FRAME,{inTown:Math.hypot(p.x,p.z)<43,pause:false,api});
+}
 function simulate(s,p,i,hooks) {
   s.frame++;
   s.mainCD=dec(s.mainCD,FRAME);s.secondaryCD=dec(s.secondaryCD,FRAME);s.grace=dec(s.grace,FRAME);
   tickEvacuation(s.evacuation,FRAME,p,hooks.isBlocked);
   const inside=home(s,p);
   if(inside!==s.wasHome){s.wasHome=inside;emit(s,inside?'home':'depart')}
-  if(s.hp>0&&!inside)abilities(s,p,i,hooks);
-  for(const e of s.enemies)if(e.hp>0)updateEnemy(s,e,p,FRAME,inside,hooks);
-  if(i.interact)claimLoot(s,p,hooks);
+  if(s.watch)stepWatch(s.watch,s.enemies,p,FRAME,newEnemy,(k,v)=>emit(s,k,v));
+  if(s.defense)stepTownDefense(s,p);
+  if((s.hp>0&&!inside)||p.townSeat)abilities(s,p,p.townSeat?{main:i.main}:i,hooks);
+  for(const e of s.enemies)if(e.hp>0&&!e.townRaider)updateEnemy(s,e,p,FRAME,inside,hooks);
+  if(i.interact&&!p.townSeat)claimLoot(s,p,hooks);
 }
 export function tick(s,seconds,player,actions=EMPTY,hooks=EMPTY) {
   validatePoint(player);
@@ -324,14 +349,14 @@ export function encounterView(s,p,hooks=EMPTY) {
   const bound=[38,132,255][clamp(Math.trunc(finite(hooks.tier,0)),0,2)];
   const enemies=s.enemies.filter(e=>e.hp>0).map(e=>{
     const visible=sight(p,e,hooks),distance=dist(p,e),b=CATALOG[e.kind];
-    return {id:e.id,kind:e.kind,name:b.name,size:e.size,x:e.x,z:e.z,heading:e.heading,
+    return {id:e.id,townRaider:!!e.townRaider,kind:e.kind,name:b.name,size:e.size,x:e.x,z:e.z,heading:e.heading,
       hp:e.hp,maxHp:e.maxHp,pose:disguised(e,p)?'relic':e.pose,flash:e.flash,lift:e.lift,warn:e.warn,
       sealed:sealed(e),thread:e.thread,bloom:b.behavior==='bloom'&&e.hp<=4,disguised:disguised(e,p),
       alert:e.alert&&visible,visible,distance,detail:visible&&distance<=bound,
       inCircle:visible&&!disguised(e,p)&&inRing(e,circle)&&!atHome&&s.hp>0,
       protected:e.size==='large'&&!s.loadout.canChallengeLarge};
   });
-  const focus=atHome||s.hp<=0?null:pickFocus(p,hooks,enemies.filter(e=>e.visible&&!e.disguised&&e.distance<=23),circle,e=>!e.protected);
+  const focus=(atHome||s.hp<=0)&&!p.townSeat?null:pickFocus(p,hooks,enemies.filter(e=>e.visible&&!e.disguised&&(!p.townSeat||e.townRaider)&&(p.townSeat?dist(e,p.aim.origin):e.distance)<=23),circle,e=>!e.protected);
   const drops=s.drops.map(d=>({...d,materials:{...d.materials},visible:dist(d,p)<=90&&clear(hooks,p,d,.7)}));
   const canClaim=s.hp>0&&!!nearestDrop(s,p,hooks);
   const threat=enemies.find(e=>e.alert&&(e.pose==='windup'||e.protected));

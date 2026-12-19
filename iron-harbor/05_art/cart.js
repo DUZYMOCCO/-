@@ -165,6 +165,17 @@ export function buildCart(K,material,{passenger=false}={}){
   h.box(P.oxide,[-.764,2.697,2.592],[.185,.187,.031],[-.077,.44,-.217],.012);
   h.box(P.red,[-.648,2.673,2.529],[.116,.167,.031],[.081,.379,-.199],.008);
   h.box(P.enamel,[-.971,2.741,2.58],[.059,.202,.022],[.148,-.182,-.17],0);
+  const mount=group('arcade-cannon-mount',body,[.54,2.64,-.48]);
+  h.cyl(P.dark,[.54,2.57,-.48],.40,.18,null,12);
+  const trim=new Batch();
+  trim.box(P.teal,[0,0,-.16],[.46,.38,.85],[0,0,.035],.06);
+  trim.cyl(P.iron,[0,.03,-.92],.20,1.26,zaxis,10);
+  trim.cyl(P.ochre,[0,.03,-.64],.216,.16,zaxis,10);
+  trim.cyl(P.brass,[0,.03,-1.29],.23,.14,zaxis,10);
+  trim.cyl(P.steel,[0,.03,-1.53],.275,.36,zaxis,10);
+  trim.cyl(P.void,[0,.03,-1.718],.205,.024,zaxis,10);
+  const sleeve=trim.finish(material,'arcade-cannon-sleeve',mount);
+  const lip=group('arcade-muzzle-socket',sleeve,[0,.03,-1.75]);
   const structure=h.finish(material,'組継ぎキャブ・板荷台',body);
   for(const side of [-1,1]){
     const s=x=>x*side;

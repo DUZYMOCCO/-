@@ -3,6 +3,7 @@ import {buildCart} from './cart.js';
 import {buildTideback} from './tideback.js';
 import {buildFriend,buildInsect} from './friends.js';
 import {buildSpringback} from './small-roster.js';
+import {buildOutlawHunter} from './outlaw-chassis.js';
 import {buildLimpet} from './limpet.js';
 
 // Public API. Inject the game's *existing* Three.js instance; no DOM/loader/network calls.
@@ -12,9 +13,11 @@ export function createArtPack(T,options={}){
   const carKit=buildCart(kit,surface(T,env,.27,.59),{passenger:!!options.onboardCompanion}),giantKit=buildTideback(kit,surface(T,env,.96,.049));
   const bugs=surface(T,env,.92,1.08),small=buildInsect(kit,bugs),spring=buildSpringback(kit,bugs);
   const bot=buildFriend(kit,surface(T,env,.58,1.23)),limpet=buildLimpet(kit,bugs);
+  // The outlaw band reuses the guild walker silhouette under a stripped, red-flagged shell.
+  const outlaw=buildOutlawHunter(kit,surface(T,env,.88,1.04));
   kit.clear();
   const {car}=carKit,{giant,alignGiant}=giantKit,{companion}=bot,scuttler=small.model,skipper=spring;
-  const roots={car,giant,scuttler,skipper,limpet,companion};
+  const roots={car,giant,scuttler,skipper,limpet,companion,outlaw};
   if(carKit.seatSocket){
     companion.scale.setScalar(.58);
     carKit.seatSocket.add(companion);
@@ -24,7 +27,7 @@ export function createArtPack(T,options={}){
     const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,
       vertexShader:'varying vec2 vU;void main(){vU=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:'varying vec2 vU;void main(){float x=dot(vU,vU);gl_FragColor=vec4(.035,.022,.025,(1.-smoothstep(.11,1.,x))*.49);}'});
-    for(const [o,w,l] of [[car,4.13,6.55],[companion,1.24,.96],[scuttler,2.43,2.36],[skipper,2.12,2.28],[limpet,2.38,1.96]]){
+    for(const [o,w,l] of [[car,4.13,6.55],[companion,1.24,.96],[scuttler,2.43,2.36],[skipper,2.12,2.28],[limpet,2.38,1.96],[outlaw,2.1,2.12]]){
       if(o===companion&&carKit.seatSocket)continue;
       const shade=new T.Mesh(new T.PlaneGeometry(w,l),mat);shade.position.y=.025;
       shade.rotation.x=-Math.PI/2;shade.name='接地影';shade.renderOrder=1;o.add(shade);

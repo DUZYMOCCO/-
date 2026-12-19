@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {markers,byId,heightAt,terrainAt,surfaceAt,obstacles,isBlocked,canSee,clamp,angle} from './world.js';
 import {makeState,tick,interact,turnAround,setHour,objective,actionFor,navigate} from './travel.js';
-import {seatView} from '../04_encounters/seat-aim.js';
+import {canBoard} from '../04_encounters/town-watch.js';
+import {seatView,mainSeat,turretSeat} from '../04_encounters/seat-aim.js';
 import {lensAt} from './observation.js';
 import {makeMaterials} from './material.js';
 import {earth,cliffs} from './geometry.js';
@@ -10,6 +11,8 @@ import {glbAssets} from './objects.js';
 import {addWeather,addSigns} from './weather.js';
 import {fieldControls} from './controls.js';
 import {applyFastTravel,fastTravelStatus} from './fast-travel.js';
+import {crushProps} from './world.js';
+import {createPropCrushArt} from './prop-crush-art.js';
 import {createRailCrushArt} from './rail-crush-art.js';
 import {putSaltCache} from './salt-cache-art.js';
 
@@ -22,8 +25,9 @@ export function startField(options={}){
   const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint);
   const town=buildSettlements(scene,materials.paint),props=glbAssets(scene);
   const railArt=createRailCrushArt(T,scene,heightAt);
-  const fieldSee=(x,y,z,X,Y,Z)=>canSee(x,y,z,X,Y,Z,state.crushedRails);
-  const fieldBlocked=(x,z,r,options)=>isBlocked(x,z,r,{...options,destroyedRails:state.crushedRails});
+  const propArt=createPropCrushArt(T,scene,heightAt,crushProps);
+  const fieldSee=(x,y,z,X,Y,Z)=>canSee(x,y,z,X,Y,Z,state.crushedRails,state.crushedProps);
+  const fieldBlocked=(x,z,r,options)=>isBlocked(x,z,r,{...options,destroyedRails:state.crushedRails,destroyedProps:state.crushedProps});
   const weather=addWeather(scene,materials.uniforms),signs=addSigns(scene),saltCache=putSaltCache(T,scene);
   const carRoot=new T.Group(),giantRoot=new T.Group();
   carRoot.name='初号車・接地点';giantRoot.name='遠景・旅するもの';scene.add(carRoot,giantRoot);
@@ -34,7 +38,7 @@ export function startField(options={}){
   let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0;
   let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
   state.crewView="drive";
-  let introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0;
+  let parked=null,introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0;
   function on(key,fn){
     if(!listeners.has(key))listeners.set(key,new Set());
     const set=listeners.get(key);set.add(fn);return ()=>set.delete(fn);
@@ -50,6 +54,7 @@ export function startField(options={}){
     if(e.type==='salvage')controls.salvageReceipt();
     if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
+    if(e.type==='propCrush')propArt.burst(e);
     if(e.type==='railCrush'){railArt.burst(e);controls.toast('ガードレールを踏破',820);}
     if(e.type==='obstacleScrape')controls.toast('障害物に沿って走行',820);
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
@@ -69,20 +74,32 @@ export function startField(options={}){
     setHour(h){setHour(state,h)},
     setIntroInput(fn){introInput=fn},
     preferPassengerView(){if(state.crewView==='drive')host.cycleCrewView()},
+    toggleTownSeat(){
+      if(host.paused)return false;
+      if(state.townSeat){Object.assign(state,parked);parked=null;state.townSeat=false;}
+      else{if(!canBoard(state))return false;
+        parked={crewView:state.crewView,seatYaw:state.seatYaw??0,seatPitch:state.seatPitch??0,seatManual:!!state.seatManual};
+        Object.assign(state,{townSeat:true,crewView:'turret',seatYaw:0,seatPitch:0,seatManual:false,speed:0,steering:0,drift:0,turnTarget:null});}
+      previousSeat=null;state.seatFocus=null;controls.release();emit('town-seat',{mounted:state.townSeat});return true;
+    },
     cycleCrewView(){
-      if(host.paused||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle')return state.crewView;
-      const list=['drive','main','secondary'];
+      if(host.paused||state.townSeat||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle')return state.crewView;
+      const list=['drive','main','secondary','turret'];
       state.crewView=list[(list.indexOf(state.crewView)+1)%list.length];state.seatYaw=state.seatPitch=0;state.seatManual=false;state.seatFocus=null;return state.crewView;
     },
-    setLens(n){state.tier=clamp(Math.round(Number(n)||0),0,2)},
+    setLens(n){if(state.townSeat)return;state.tier=clamp(Math.round(Number(n)||0),0,2)},
     setDestination(id){return navigate(state,id)},
-    previewRoadRestrictions(){return options.fastTravelRestrictions?.(state)},
+    previewRoadRestrictions(){return host.restrictions()},
+    // 救助者を乗せている間は高速移動させない。既存の restrictions 契約に
+    // rescuePassenger を足すだけで、専用の仕組みは作らない。
+    restrictions(){const extra=options.fastTravelRestrictions?.(state)||{};
+      return (state.rescuePassenger>0)?{...extra,rescuePassenger:true}:extra},
     // Mission / rescue rules can be connected here when they have real state.
-    fastTravelStatus(id){return state.evacuationMode&&state.evacuationMode!=='vehicle'?'evacuation':fastTravelStatus(state,id,options.fastTravelRestrictions?.(state))},
+    fastTravelStatus(id){return state.evacuationMode&&state.evacuationMode!=='vehicle'?'evacuation':fastTravelStatus(state,id,host.restrictions())},
     fastTravel(id){
-      if(!menu||paused||lost||document.hidden)return {reason:'unavailable'};
+      if(state.townSeat||!menu||paused||lost||document.hidden)return {reason:'unavailable'};
       if(state.evacuationMode&&state.evacuationMode!=='vehicle')return {reason:'evacuation'};
-      const result=applyFastTravel(state,id,options.fastTravelRestrictions?.(state));
+      const result=applyFastTravel(state,id,host.restrictions());
       if(result.marker){
         carry=0;previous=0;heading=state.heading;boom=1;
         controls.release();
@@ -92,7 +109,7 @@ export function startField(options={}){
     },
     toast(text,ms){controls.toast(text,ms)},
     setRoadCargoGate(fn){roadCargoGate=fn;},
-    interact(){return interact(state,event,roadCargoGate)},turnAround(){turnAround(state)},
+    interact(){if(!state.townSeat)return interact(state,event,roadCargoGate)},turnAround(){if(!state.townSeat)turnAround(state)},
     reportExcavation(marker){
       if(marker.id==='digGallery'&&state.digGalleryOpen)
         event({type:'excavationDone',marker,entryOpen:true,dungeonId:marker.dungeonId});
@@ -101,7 +118,7 @@ export function startField(options={}){
       const info=renderer.info;
       return {
         x:state.x,y:state.y,z:state.z,heading:state.heading,speed:state.speed,time:state.time,
-        evacuation:state.evacuationSnapshot??null,crushedRails:[...state.crushedRails],
+        evacuation:state.evacuationSnapshot??null,crushedRails:[...state.crushedRails],crushedProps:[...state.crushedProps],
         distance:state.distance,stage:state.stage,hour:state.hour,day:state.day,cargo:state.cargo,
         atHome:state.atHome,trip:state.trip,returns:state.returns,surface:state.surface,hold:state.hold,
         turnTarget:state.turnTarget,scenic:state.scenic,tier:state.tier,thermal:state.thermal,paused:host.paused,
@@ -113,7 +130,7 @@ export function startField(options={}){
         pixelRatio:renderer.getPixelRatio(),width:w,height:h,worldPasses:1,
       };
     },
-    dispose(){disposed=true;cancelAnimationFrame(raf);for(const ext of plugins)typeof ext==='function'?ext():ext.dispose?.();saltCache.dispose();railArt.dispose();renderer.dispose()},
+    dispose(){disposed=true;cancelAnimationFrame(raf);for(const ext of plugins)typeof ext==='function'?ext():ext.dispose?.();saltCache.dispose();railArt.dispose();propArt.dispose();renderer.dispose()},
   };
   const controls=fieldControls(host,{menu(v){menu=v;carry=0}});
   function resize(){
@@ -133,7 +150,7 @@ export function startField(options={}){
     heading=dt>0?angle(heading+angle(a-heading)*(1-Math.exp(-10.9*dt))):a;
     const ax=Math.sin(heading),az=-Math.cos(heading),narrow=camera.aspect<.83;
     const v=s=>s*(narrow?.67:1);
-    if(state.evacuationMode==='foot'||state.evacuationMode==='down'){
+    if(!state.townSeat&&(state.evacuationMode==='foot'||state.evacuationMode==='down')){
       const wreck=state.evacuationSnapshot?.wreck;
       const fov=narrow?61:52;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
@@ -151,11 +168,11 @@ export function startField(options={}){
       return;
     }
     if(!state.tier&&state.crewView!=='drive'){
-      const main=state.crewView==='main';
+      const main=mainSeat(state.crewView),turret=turretSeat(state.crewView);
       // The forward seat uses the same heading as the game's ground ring.
       // Camera shake, hull roll and follow-camera lag never change this view.
       const aim=seatView(state,main,heightAt);
-      const fov=narrow?67:54;
+      const fov=turret?(narrow?75:65):(narrow?67:54);
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
       state.scenic=false;
       const {origin,yaw,pitch}=aim;
@@ -196,7 +213,7 @@ export function startField(options={}){
     if(!zoom){
       const dx=behindX-x,dz=behindZ-z,len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len;
       for(const o of obstacles){
-        if(o.railId&&state.crushedRails.has(o.railId))continue;
+        if((o.railId&&state.crushedRails.has(o.railId))||(o.propId&&state.crushedProps.has(o.propId)))continue;
         const vx=o.x-x,vz=o.z-z,along=vx*ux+vz*uz;
         if(along<.25||along>len+o.r+4)continue;
         const t=Math.min(1,along/len);
@@ -243,7 +260,7 @@ export function startField(options={}){
     for(const paint of horizonPaint)paint.opacity=u*u*(3-2*u);
   }
   function render(dt){
-    revealPass();railArt.update(dt);
+    revealPass();railArt.update(dt);propArt.update(dt);
     pose(dt);materials.update(state,camera);updateEarth(camera);updateCliffs(camera);town(state,camera);
     weather(state);signs(state);saltCache.update(state);props.update(state,camera);
     emit('render',{dt,state});controls.update();renderer.render(scene,camera);counter++;
@@ -252,11 +269,21 @@ export function startField(options={}){
     if(disposed)return;
     const dt=previous?clamp((now-previous)/1000,0,.17):0;
     previous=now;
+    if(state.inUnderhall&&host.refugeVisit){
+      carry=0;if(!lost&&!document.hidden)host.refugeVisit.draw(renderer,camera.aspect,dt);
+      raf=requestAnimationFrame(run);return;
+    }
     if(!host.paused){
       const input=controls.input();carry+=dt;
       const step=1/60;
       while(carry>=step&&!host.paused){
-        carry-=step;tick(state,introInput?introInput(input):input,step,event);emit('step',{dt:step,state,input});
+        const before=state.evacuationMode??'vehicle';
+        carry-=step;tick(state,state.townSeat?{brake:true}:introInput?introInput(input):input,step,event,roadCargoGate);emit('step',{dt:step,state,input});
+        if((state.evacuationMode??'vehicle')!==before){
+          // A held pedal/stick/key belongs to the previous body. This frame's
+          // captured input must not be reused after ejection or garage recovery.
+          controls.release();carry=0;
+        }
       }
     }else carry=0;
     if(!lost&&!paused&&!document.hidden)render(host.paused?0:dt);

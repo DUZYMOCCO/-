@@ -92,7 +92,7 @@ export function glbAssets(scene){
   function update(state,camera){
     const x=camera.position.x,z=camera.position.z;
     // Keep the original proximity/LOD cadence and nearest-ten choices intact.
-    const railCount=state.crushedRails?.size??0;
+    const railCount=(state.crushedRails?.size??0)+(state.crushedProps?.size??0);
     const scan=reset||lastRailCount!==railCount||Math.hypot(lastX-x,lastZ-z)>=3||lastIR!==state.thermal||lastTier!==state.tier;
     const shifted=scan||viewPos.distanceToSquared(camera.position)>=9||Math.abs(viewQ.dot(camera.quaternion))<=.99985
       ||viewFov!==camera.fov||viewAspect!==camera.aspect;
@@ -109,7 +109,7 @@ export function glbAssets(scene){
         if(state.thermal)batch.material.color.setHex(0x4c7478);
         const visible=[];
         for(const item of items){
-          if(item.railId&&state.crushedRails?.has(item.railId))continue;
+          if((item.railId&&state.crushedRails?.has(item.railId))||(item.propId&&state.crushedProps?.has(item.propId)))continue;
           const d=(item.x-x)**2+(item.z-z)**2;
           if(mode==='road'?d>157**2:mode==='shrub'?d>52**2:mode==='card'?d>421**2||d<near*near:d>=near*near)continue;
           visible.push({item,d});

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {clamp,lerp,rng,smooth,byId} from './world.js';
+import {clamp,lerp,rng,smooth,byId} from './world.js';import {EAST_PATH,WEST_PATH,SHELF_PATH} from './hearth-outskirts.js';
 import {lightingAt} from './observation.js';
 import {prepareShadows} from './shadows.js';
 
@@ -100,7 +100,9 @@ const terrainF=common+`
 uniform sampler2D localShade;
 uniform vec3 shadeBox;
 uniform vec4 track,lamps;
+uniform vec2 outEast[7],outWest[7],outShelf[8];
 float boxDist(vec2 p,vec2 dim){vec2 u=abs(p)-dim;return length(max(vec2(0.),u))+min(max(u.x,u.y),0.);}
+float outsLat(vec2 p,vec2 a,vec2 b){vec2 ab=b-a;float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);return length(p-a-ab*t);}
 varying vec3 wp,N;
 varying vec4 mask;
 varying float occ;
@@ -159,6 +161,32 @@ void main(){
   if(daylight<.31&&thermal<.5&&abs(uv.x-35.)<37.&&abs(uv.y+525.)<33.&&q<6.&&pool<.46){
     float cutIn=(1.-smoothstep(21.,37.,abs(uv.x-35.)))*(1.-smoothstep(19.,33.,abs(uv.y+525.)));
     soil=mix(soil,soil*vec3(.62,.72,.88),cutIn*road*(1.-smoothstep(.03,.31,daylight))*.96);
+  }
+  // 炉ノ窪・北の坂: cool slate bench cut into the east slope, the worn ridge
+  // track, and the compacted haul shelf that runs below the cutting.
+  if(abs(uv.x)<23.&&uv.y<-31.&&uv.y>-61.&&thermal<.5){
+    float latE=12.,latW=12.,latS=12.,d;
+    for(int i=0;i<6;i++){d=outsLat(uv,outEast[i],outEast[i+1]);if(d<latE)latE=d;}
+    for(int i=0;i<6;i++){d=outsLat(uv,outWest[i],outWest[i+1]);if(d<latW)latW=d;}
+    for(int i=0;i<7;i++){d=outsLat(uv,outShelf[i],outShelf[i+1]);if(d<latS)latS=d;}
+    float guard=smoothstep(3.35,4.55,abs(uv.x))*(1.-road);
+    float e=(1.-smoothstep(3.05,8.5,latE))*guard;
+    float w=(1.-smoothstep(2.85,8.0,latW))*guard;
+    float s=(1.-smoothstep(2.35,6.2,latS))*guard;
+    float chip=smoothstep(.34,.7,cut.g*.6+mid.g*.55);
+    vec3 shale=mix(vec3(.235,.265,.315),vec3(.43,.47,.535),sat(.3+broad*2.2));
+    shale=mix(shale,vec3(.40,.25,.16),smoothstep(.55,.8,grit.g*.62+mid.r*.5)*.5);
+    shale*=1.-.18*chip;
+    soil=mix(soil,shale,e*(.72+.24*chip));
+    // The shelf reads warmer and dustier: crushed stone pressed into earth,
+    // with the same fine wear the treads leave on the cutting above it.
+    vec3 crushed=mix(vec3(.30,.285,.235),vec3(.47,.44,.375),sat(.32+broad*2.4));
+    crushed=mix(crushed,vec3(.38,.36,.32),smoothstep(.46,.78,mid.b*.6+cut.b*.5)*.6);
+    crushed*=1.-.1*tire;
+    soil=mix(soil,crushed,s*(.68+.2*chip));
+    vec3 mossbed=mix(vec3(.17,.18,.105),vec3(.38,.36,.215),sat(.36+broad*2.5));
+    mossbed=mix(mossbed,vec3(.30,.235,.15),smoothstep(.5,.76,cut.r*.55+mid.g*.5)*.55);
+    soil=mix(soil,mossbed,w*(.62+.22*splotch));
   }
   float micro=(grit.b-.5)*.15+(grit.g-.5)*.29+(cut.b-.5)*.36+(cut.g-.5)*.48+(mid.b-.5)*.2;
   float flecks=smoothstep(.69,.88,grit.b)*smoothstep(.5,.7,cut.r);
@@ -267,7 +295,9 @@ export function makeMaterials(scene){
   const grain=grainTexture(),dir=new T.Vector3();
   const uniforms={grain:wrap(grain),sunVector:wrap(dir),sunColor:wrap(new T.Color()),skyTop:wrap(new T.Color()),
     skyLow:wrap(new T.Color()),mistColor:wrap(new T.Color()),shadeColor:wrap(new T.Color()),daylight:wrap(1),
-    density:wrap(.00139),clock:wrap(0),thermal:wrap(0),twilight:wrap(0)};
+    density:wrap(.00139),clock:wrap(0),thermal:wrap(0),twilight:wrap(0),
+    outEast:{value:EAST_PATH.map(p=>new T.Vector2(p[0],p[1]))},outWest:{value:WEST_PATH.map(p=>new T.Vector2(p[0],p[1]))},
+    outShelf:{value:SHELF_PATH.map(p=>new T.Vector2(p[0],p[1]))}};
   const updateShadow=prepareShadows(uniforms);
   const shader=(v,f,extra={})=>new T.ShaderMaterial({uniforms,vertexShader:v,fragmentShader:f,...extra});
   const sky=new T.Mesh(new T.SphereGeometry(1230,34,20),shader(skyV,skyF,{depthWrite:false,side:T.BackSide}));

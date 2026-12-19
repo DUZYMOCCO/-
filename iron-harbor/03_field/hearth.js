@@ -1,6 +1,7 @@
 // 炉ノ窪 | A borrowed town. Worn brick, cold ironwork and a sun wheel in the apse.
 // Local, seeded geometry: no network assets, no offscreen scene, no extra light.
 import * as T from './vendor/three.module.min.js';
+import {CHURCH} from './refuge-site.js';
 import {Batch} from './geometry.js';
 import {rng, TAU, heightAt, smooth} from './world.js';
 
@@ -91,19 +92,6 @@ function apse(b,flagstones){
     }
     for(const z of [-2.75,-5.27]){
       const x=3.9*s,a=z< -4?-.27*s:.08*s;
-      if(s<0&&z< -4){
-        // One kept pew and the faded cover somebody still puts back.
-        b.box(oak,x,.65,z,1.82,.14,.61,0,0,0,2);
-        b.box(0x6e4b31,x,1.10,z-.32,1.84,.70,.11,0,0,0,2);
-        for(const i of [-1,1])b.box(ash,x+.61*i,.35,z,.12,.63,.57,0,0,0,2);
-        const t=(u,v,w)=>[x+u,v,z+w];
-        const left=t(-.43,1.47,-.39),top=t(.18,1.48,-.405),right=t(.69,1.46,-.385),fold=t(.20,.69,-.486);
-        b.face(0x5b9294,3,left,top,fold,t(-.34,.81,-.455));
-        b.face(0x497b80,3,top,right,t(.62,.74,-.445),fold);
-        b.face(0x619599,3,left,t(-.45,1.46,-.208),t(.68,1.46,-.196),right);
-        b.beam(0xcca573,t(-.35,1.03,-.467),t(.62,.95,-.49),.085,.016,3);
-        continue;
-      }
       b.box(oak,x,.63,z,1.82,.13,.55,0,a,.04,2);
       b.box(0x644434,x,.99,z-.32,1.85,.53,.11,-.2,a,s<0?.04:.16,2);
       for(const i of [-1,1])b.box(ash,x+.61*i,.34,z-.61*i*a,.12,.62,.53,.06,a,.06,2);
@@ -154,80 +142,15 @@ function roseMap(){
   const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=2;
   return tex;
 }
-function foundry(b){
-  const rand=rng(3417);
-  const pipe=(col,a,c,r)=>b.beam(col,a,c,r,r,1,8);
-  // Travel down the old, tarnished water main to the single patched supply line.
-  for(const [x,z,h,r] of [[-8.97,-11.3,5.05,1.47],[9.17,-18.13,3.95,1.05]]){
-    const side=Math.sign(x),i=-side,xf=x+i*r;
-    b.cyl(ash,x,.25,z,r+.27,.79,12);
-    b.cyl(copper,x,h*.49,z,r,h,16);
-    for(let k=0;k<5;k++)b.cyl(k===4?brass:coal,x,.54+k*(h-.61)/4,z,r+.07,.14,16);
-    b.cyl(verdigris,x,h,z,r+.16,.26,16);
-    b.cyl(0x78554a,x,h+.29,z,r*.65,.37,12);
-    b.cyl(brass,x,h+.5,z,r*.48,.09,12);
-    for(let j=0;j<8;j++){
-      const a=(j+.5)*PI/4;
-      b.cyl(brass,x+Math.cos(a)*r,h*.49,z+Math.sin(a)*r,.035,h-.78,5);
-    }
-    for(const [y,rad] of [[1,.21],[3.2,.13]]){
-      const zz=side<0? (y>2?-16:-6.2):y>2?-23:-13.6;
-      pipe(copper,[x,y,z],[xf+.52*i,y,z],rad);
-      pipe(verdigris,[xf+.52*i,y,z],[xf+.52*i,y,zz],rad);
-      pipe(copper,[xf+.52*i,y,zz],[x,y,zz],rad);
-      for(let n=0;n<=4;n++){
-        const k=z+(zz-z)*n/4;
-        pipe(n%2?brass:coal,[xf+.52*i,y,k-.085],[xf+.52*i,y,k+.085],rad+.067);
-      }
-    }
-    // Face-mounted dial, large enough to read as a silhouette from the driveway.
-    for(const [t,r1,depth] of [[coal,.57,.18],[brass,.5,.27],[0xf3d899,.423,.32]]){
-      b.cyl(t,x,2.53,z+r, r1,depth,16,PI*.5,0,0,3);
-    }
-    b.beam(rust,[x,2.53,z+r+.18],[x+.19,2.79,z+r+.18],.065);
-  }
-
-  // The surviving service gantry; two mismatched, riveted return pipes above the lane.
-  for(const s of [-1,1]){
-    for(const i of [-1,1])b.box(ash,s*8.4,4.78,-12.94+.59*i,.26,10.45,.22);
-    for(let k=0;k<7;k++)b.beam(copper,[s*8.4,k*1.35,-13.53],[s*8.4,(k+1)*1.35,-12.35],.088);
-    b.beam(ash,[s*8.4,7.43,-12.35],[s*6.09,9.37,-12.35],.18);
-    b.box(verdigris,s*8.38,9.42,-12.9,1.61,.23,1.84);
-    b.box(oak,s*8.44,1.49,-12.88,.61,3.31,1.45,0,0,0,2);
-    for(let j=0;j<3;j++)b.box(brass,s*8.46,1.3+j*.4,-12.13,.61,.19,.08,0,0,-.31);
-    for(const [r,col,y,z] of [[.21,copper,9.85,-12.39],[.14,verdigris,9.72,-13.06]]){
-      pipe(col,[s*8.47,y,z],[s*8.47,2.8,z],r);
-      pipe(col,[s*8.47,y,z],[0,y,z],r);
-      for(let k=1;k<=4;k++)pipe(k===3?brass:coal,[s*k*2-.068,y,z],[s*k*2+.068,y,z],r+.063);
-    }
-    b.box(ash,s*6.49,9.07,-12.3,.098,.71,.095);
-    b.cyl(verdigris,s*6.49,8.74,-12.3,.38,.18);
-    b.cyl(0xffda7b,s*6.49,8.49,-12.3,.19,.39,8,0,0,0,4);
-    b.cyl(coal,s*6.49,8.27,-12.3,.26,.084);
-  }
-  b.box(ash,0,9.38,-12.86,17.63,.17,1.47);
-  for(let j=0;j<5;j++)b.box(brass,-3.2+j*1.62,9.63,-12.91,.13,.86,1.39);
-  // Laundered cloth and a patchwork awning on the sheltered face of the canteen.
-  let prev=[6.99,3.85,-6.15];
-  for(let i=1;i<=10;i++){
-    const next=[7.36+.037*i,3.85-.58*Math.sin(PI*i/10),-6.15+.73*i];
-    b.beam(coal,prev,next,.024);
-    if(i>1&&i<8){
-      const [x,y,z]=next,h=.52+rand()*.55,t=rand()*.22;
-      b.face([0xe6cba1,0x507f89,0x9c5938,0xab9773][i%4],3,prev,next,[x-t,y-h,z-.07],[prev[0]-t-.14,prev[1]-h,prev[2]+.02]);
-    }
-    prev=next;
-  }
-  b.box(oak,prev[0],1.9,prev[2],.11,4.13,.12,0,0,0,2);
-}
 export function hearth(scene,material){
-  const cx=2.4,cz=24.6,cy=heightAt(cx,cz),b=new Batch();
+  const {x:cx,z:cz,yaw}=CHURCH,cy=heightAt(cx,cz),b=new Batch();
+  const precinct=new T.Group();precinct.name='朽ちた聖堂跡';precinct.position.set(cx,cy,cz);precinct.rotation.y=yaw;scene.add(precinct);
   const flagstones=[];
-  apse(b.at(cx,cy,cz),flagstones);foundry(b.at(0,heightAt(0,0),0));
-  const shell=b.mesh(material,'炉ノ窪｜廃聖堂と修理した蒸気管');scene.add(shell);
+  apse(b,flagstones);
+  const shell=b.mesh(material,'炉ノ窪｜崩れた石の側廊');precinct.add(shell);
   const map=roseMap();
   const disk=new T.Mesh(new T.CircleGeometry(2.81,48),new T.MeshBasicMaterial({map}));
-  disk.rotation.y=PI;disk.position.set(cx,cy+6.45,cz-.766);disk.name='壊れなかった薔薇窓';scene.add(disk);
+  disk.rotation.y=PI;disk.position.set(0,6.45,-.766);disk.name='壊れなかった薔薇窓';precinct.add(disk);
   // Clip the projection to the individual stones; the missing ones and grout stay dark.
   const points=[],poolGeometry=new T.BufferGeometry();
   for(const [x,z] of flagstones){
@@ -253,11 +176,11 @@ export function hearth(scene,material){
         #include <colorspace_fragment>
       }`
   }));
-  pool.name='割れた敷石に落ちる色';pool.position.set(cx,cy+.073,cz);pool.renderOrder=1;scene.add(pool);
+  pool.name='割れた敷石に落ちる色';pool.position.set(0,.073,0);pool.renderOrder=1;precinct.add(pool);
   return (s,camera)=>{
     const dist=Math.hypot(camera.position.x-cx,camera.position.z-cz);
     shell.visible=dist<195;
-    disk.visible=dist<170 && camera.position.z<cz;
+    disk.visible=dist<170;
     const local=1-smooth(47,77,dist);
     const transmission=local*(.07+1.19*s.day+.37*Math.exp(-((s.hour-17)**2)/3));
     // Let the colored rose read beyond the gate as a small return landmark.
@@ -265,9 +188,10 @@ export function hearth(scene,material){
     const dim=1-smooth(.15,.64,s.day);
     const distant=(1-local)*(1-smooth(117,156,dist))*dim*(.14+.42*Math.exp(-((s.hour-18.65)**2)/2.2));
     disk.material.color.setScalar(s.thermal?.085:transmission+distant);
-    const beam=smooth(11.05,13,s.hour)*(1-smooth(15.35,16.8,s.hour))*local;
+    const sun=smooth(8.4,11,s.hour)*(1-smooth(16.5,18.8,s.hour));
+    const moon=(1-s.day)*.20;const beam=Math.max(sun,moon)*local;
     pool.visible=!s.thermal && beam>.002;
-    light.strength.value=.385*beam;
-    light.shift.value.set(.56*(s.hour-12),-4.84-.11*(s.hour-14));
+    light.strength.value=.53*beam;
+    light.shift.value.set(.63*Math.sin((s.hour-12)*.22),-4.84-.47*Math.sin((s.hour-14)*.28));
   };
 }

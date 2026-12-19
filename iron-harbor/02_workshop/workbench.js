@@ -128,7 +128,7 @@ function speak(s,who,extra) {
 
 // Use on interaction only. The caller pauses the world and supplies an empty
 // div with a finite width and height. All input and styles stay inside it.
-export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,returnSummary=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
+export function mountWorkshop(container,{state=createWorkshop(),returnToHall=false,newChassis=null,returnSummary=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
   if (!validWorkshop(state)) throw TypeError('Invalid workshop state')
   const doc=container.ownerDocument,win=doc.defaultView
   const shadow=container.shadowRoot||container.attachShadow({mode:'open'})
@@ -412,7 +412,7 @@ export function mountWorkshop(container,{state=createWorkshop(),newChassis=null,
     panel.dataset.phase=phase;panel.dataset.preview=String(isPreview);panel.dataset.tab=tab;panel.toggleAttribute('data-engine-trial',enginePreview)
     panel.innerHTML=`<div class="board">
       <header><div class="sign"><i></i><div><small>鉄喰いの港　／　帰還 ${pad(state.returns)}</small><h1>隠れ町の工房</h1></div></div>
-        ${button('leave',shelfExit?'装備せず出発':previewExit?'変更せず出発':'出発　↗',{cls:(shelfExit||previewExit)?'exit preview-exit':'exit'})}</header>
+        ${button('leave',returnToHall?(shelfExit?'装備せず広場へ':previewExit?'変更せず広場へ':'広場へ戻る'):shelfExit?'装備せず出発':previewExit?'変更せず出発':'出発　↗',{cls:(shelfExit||previewExit)?'exit preview-exit':'exit'})}</header>
       <div class="split">
         <div class="stage">
           <div class="art">${garageArt(p,{stamp:armorStamp(state.parts.find(a=>a.id===p.armorId)),active:tab==='home'||phase==='result'})}</div>

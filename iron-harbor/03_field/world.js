@@ -1,3 +1,5 @@
+import {churchPoint} from './refuge-site.js';import {outskirtsTerrain,outskirtsSurface,OUTSKIRT_TREES,OUTSKIRT_BLOCKS} from './hearth-outskirts.js';
+import {POST} from '../04_encounters/town-watch.js';
 import {RELAY} from './linebox.js';
 // The field is a new survey. +X east, -Z north; no legacy map, save or event data.
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -68,7 +70,8 @@ export function climate(x,z,road=roadDistance(x,z)){
 }
 export function terrainAt(x,z){
   const c=climate(x,z);
-  const type=c.road<4.3?'road':c.shallow>.42?'shallow':c.snow>.5?'snow':c.forest>.48?'forest':'sand';
+  const outskirts=c.road<4.3?null:outskirtsSurface(x,z);
+  const type=c.road<4.3?'road':outskirts??(c.shallow>.42?'shallow':c.snow>.5?'snow':c.forest>.48?'forest':'sand');
   return {...c,type,key:type};
 }
 export const surfaceAt=(x,z)=>terrainAt(x,z).type;
@@ -114,6 +117,8 @@ function shape(x,z,c){
   const shelf=deep*west*smooth(360,480,n)*7;
   const ripples=.074*Math.sin(x*.37+.3*z)+.055*Math.sin(z*.72)*Math.cos(x*.45);
   const base=trough+highlands+shelf+bulge*(.05+.95*out)*settlement+relief*31+wind*(.08+.77*local)+crag*(.095+.9*local)+ripples*(.23+.6*out);
+  const outskirts=outskirtsTerrain(x,z);
+  if(outskirts){const lifted=base+outskirts.add;return lerp(outskirts.weight>0?lerp(lifted,outskirts.height,outskirts.weight):lifted,-.11+Math.sin(z*.12+x*.056)*.028,c.shallow*.97)}
   return lerp(base,-.11+Math.sin(z*.12+x*.056)*.028,c.shallow*.97);
 }
 function axis(parts){
@@ -175,6 +180,14 @@ for(const [kind,x,z,yaw,s] of structures){
   if(kind==='gate'){block(-7,z,.7,7.1,'gate');block(7,z,.7,7.1,'gate');continue}
   block(x,z,radii[kind]*s,(kind==='cable'?6:kind==='water'||kind==='wind'||kind==='broken'?11:4.5)*s,kind);
 }
+// The roadside watch platform is solid; the middle of the town road stays clear.
+block(POST.x,POST.z,1.10,2.55,'watch-platform');
+export const crushProps=[];
+function crushProp(kind,x,z,yaw,s,r,h,host=null){
+  const id=kind+':'+x+':'+z; const o=host||block(x,z,r*s,h*s,kind);
+  o.propId=id;crushProps.push(Object.freeze({id,kind,x,z,yaw,s,r:o.r}));
+  return id;
+}
 for(const p of [
   ['CarKeiTruck',7.6,-2,-.52,1.08,1.74],['FurnPalletDrums',-6.2,-7.4,.74,1.2,1.04],
   ['FurnPalletDrums',8.2,-15.5,1.4,1,.94],['CarSedan',-9.8,7.8,-.54,1.12,1.8],
@@ -184,7 +197,24 @@ for(const p of [
   ['CarKeiTruck',-348,-315,-.7,1.2,1.76],['FurnPalletDrums',-328,-324,-.4,1.14,.96],
   ['CarVan',-194,-630,-.62,1.1,1.83],['FurnPalletDrums',333,-321,.2,1.4,1.0],
   ['CarSedan',288,-576,-.53,1.3,1.84],['CarVan',310,-595,-.11,.91,1.84],
-])prop(...p);
+ ]){
+  const host=prop(...p);
+  if(p[0]==='FurnPalletDrums'){
+    const [,x,z,yaw,s,r]=p;
+    dressing.at(-1).propId=crushProp('pallet',x,z,yaw,s,r,2,host);
+  }
+}
+// A first taste at the town gate, then optional clusters along the salvage road.
+for(const q of [
+ ['wood',-.95,-35,-.18,1,.80,1.12],['drum',1.2,-48,.3,1,.54,1.34],
+ ['wood',-4.2,-123,.46,1.08,.80,1.12],['drum',4.9,-170,-1.18,.92,.54,1.34],
+ ['wood',-3.7,-214,.72,1.04,.80,1.12],['wood',-23,-248,.12,.94,.80,1.12]
+])crushProp(...q);
+Object.freeze(crushProps);
+export function eachCrushedProp(x,z,r,broken,visit){
+  for(const p of crushProps)
+    if(!broken.has(p.id)&&(p.x-x)**2+(p.z-z)**2<(r+p.r)**2)visit(p);
+}
 const railRuns=[{x:7.1,near:-79,far:-99},{x:-7.5,near:-103,far:-115}];
 export const railSegments=[];
 for(const rail of railRuns)for(let z=rail.near;z>=rail.far;z-=4){
@@ -208,9 +238,11 @@ export function guardrailHits(x,z,r,destroyed){
 }
 const rand=rng(902217);
 const keepOpen=(x,z)=>Math.abs(x)<19&&z<0&&z>-256||markers.some(m=>Math.hypot(x-m.x,z-m.z)<20);
-// Natural stones may be crossed; constructed edges, trees, and wrecks never inherit that rule.
+// Only tagged low rocks and the low entrance sill can be crossed by treads.
+// Walls, trees, and wrecks never inherit that rule.
 const lowRock=(r,h)=>r<=2.4&&h<=1.5;
-export const isRollOver=o=>o.tag==='rock'&&lowRock(o.r/.88,o.h);
+export const isRollOver=o=>(o.tag==='rock'&&lowRock(o.r/.88,o.h))||
+  (o.tag==='apse-step'&&o.h<=.56);
 const trackBumps=new Map(),bumpCell=8;
 function addTrackBump(o){
   for(let ix=Math.floor((o.x-o.r)/bumpCell);ix<=Math.floor((o.x+o.r)/bumpCell);ix++)
@@ -230,10 +262,10 @@ export function trackBumpAt(x,z){
   }
   return rise;
 }
-export function isBlocked(x,z,r=1.75,{treads=false,ignoreRails=false,destroyedRails}={}){
+export function isBlocked(x,z,r=1.75,{treads=false,ignoreRails=false,destroyedRails,destroyedProps}={}){
   if(x<bounds.x0+r||x>bounds.x1-r||z<bounds.z0+r||z>bounds.z1-r)return true;
   if(!ignoreRails&&guardrailAt(x,z,r,destroyedRails))return true;
-  for(let i=0;i<obstacles.length;i++){const o=obstacles[i];if(o.railRun||(treads&&isRollOver(o)))continue;const dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz<(o.r+r)**2)return true}
+  for(let i=0;i<obstacles.length;i++){const o=obstacles[i];if(o.railRun||(o.propId&&(treads||destroyedProps?.has(o.propId)))||(treads&&isRollOver(o)))continue;const dx=x-o.x,dz=z-o.z;if(dx*dx+dz*dz<(o.r+r)**2)return true}
   return false;
 }
 for(let i=0;i<1120;i++){
@@ -246,7 +278,7 @@ for(let i=0;i<135;i++){
   if(c.road<8||c.shallow>.18||keepOpen(x,z)||isBlocked(x,z,2.3))continue;
   trees.push({x,z,s:.47+rand()*.78,kind:'TreeDead',yaw:TAU*rand()});block(x,z,.31,5.8,'trunk');
 }
-for(const [x,z,s,kind] of [[-7.3,-22,.65,'TreeBirch'],[10.7,-32,.82,'TreeDead'],[-12,-74,.86,'TreeDead'],[11.8,-95,.71,'TreeDead'],[-19.5,-140,1,'TreeDead'],[19.3,-191,.84,'TreeDead'],[17.6,-243,1.18,'TreeDead']]){
+for(const [x,z,s,kind] of [[-17.0,-22,.65,'TreeBirch'],[10.7,-32,.82,'TreeDead'],[-12,-74,.86,'TreeDead'],[11.8,-95,.71,'TreeDead'],[-19.5,-140,1,'TreeDead'],[19.3,-191,.84,'TreeDead'],[17.6,-243,1.18,'TreeDead']]){
   trees.push({x,z,s,kind,yaw:rand()*TAU});block(x,z,.39,6.2*s,'trunk');
 }
 for(let i=0;i<443;i++){
@@ -264,26 +296,34 @@ for(let i=0;i<443;i++){
     block(x+u*c+v*s,z-u*s+v*c,r,2.7,'garage-wall');
 }
 // Add after the seeded landscape: same random stream, rocks and trees as the trial.
-// Keep the road open, stop vehicles at the raised step.
-for(let i=-4;i<=4;i++)block(2.4+i,16.54,1.05,.55,'apse-step');
-for(let j=-5;j<=5;j++)block(2.4+j,24.35,.91,10.6,'apse');
+// Keep the authored rose-window shell and its collisions together.
+function churchBlock(u,v,r,h,name){
+  const [x,z]=churchPoint(u,v),o=block(x,z,r,h,name);
+  // This entrance is only a thin broken sill visually. Preserve the old
+  // walking blocker and all facade/side walls, but let vehicle treads climb it.
+  if(name==='apse-step'&&isRollOver(o))addTrackBump({...o,h:.23});
+}
+for(let i=-4;i<=4;i++)churchBlock(i,-8.15,1.03,.56,'apse-step');
+for(let j=-5;j<=5;j++)churchBlock(j,-.25,.91,10.6,'apse');
 for(const side of [-1,1])for(let j=0;j<5;j++)
-  block(2.4+side*4.72,17.63+j*1.36,1.24,side>0?4.8:2.4,'pew');
-block(-8.97,-11.3,1.87,5.66,'boiler');
-block(9.17,-18.13,1.47,4.6,'boiler');
-for(const side of [-1,1])block(8.4*side,-12.94,.82,10.18,'gantry');
-block(7.73,1.15,.17,4.2,'line');
+  churchBlock(side*4.72,-7+j*1.36,1.10,side>0?3.7:1.65,'pew');
+for(const [x,z,s,kind] of [[6.4,-4.15,.80,'TreeBirch'],[7.9,-8.6,.77,'TreeCedar'],[11.2,-4.0,.70,'TreeBirch'],[-15.7,-4,.80,'TreeBirch'],[-19,-17,.80,'TreeCedar'],[-18.6,-33,.76,'TreeDead'],[16,-13,.75,'TreeBirch'],[-6.8,12,.68,'TreeDead']]){
+  trees.push({x,z,s,kind,yaw:(x+z)*.49});block(x,z,.39*s,7*s,'trunk');
+}
 block(RELAY.x,RELAY.z,1.79,4.52,'linebox');
+// 炉ノ窪・北の坂: the west ridge grove and the solid pieces of the slate cutting.
+for(const t of OUTSKIRT_TREES){trees.push({x:t.x,z:t.z,s:t.s,kind:t.kind,yaw:(t.x*1.7+t.z*.9)%TAU});block(t.x,t.z,.39*t.s,6.4*t.s,'trunk');}
+for(const o of OUTSKIRT_BLOCKS)block(o.x,o.z,o.r,o.h,o.tag);
 // The stranded lighter sits entirely in the old inlet, not across either road.
 for(const [u,r,h] of [[-5,2.1,3.1],[-2.8,2.65,6],[0,2.88,5.4],[2.7,2.49,3.6],[4.7,1.83,3.7],[6.05,.85,3.7]])
   block(8.8+Math.sin(-.48)*u,-250+Math.cos(-.48)*u,r,h,'salt-lighter');
-export function canSee(x1,y1,z1,x2,y2,z2,destroyedRails){
+export function canSee(x1,y1,z1,x2,y2,z2,destroyedRails,destroyedProps){
   const dx=x2-x1,dz=z2-z1,d2=dx*dx+dz*dz;
   const slices=Math.max(1,Math.ceil(Math.sqrt(d2)/1.3));
   for(let k=1;k<slices;k++){const t=k/slices;if(heightAt(x1+t*dx,z1+t*dz)>lerp(y1,y2,t))return false}
   if(d2<1e-6)return true;
   for(const o of obstacles){
-    if(o.railId&&destroyedRails?.has(o.railId))continue;
+    if((o.railId&&destroyedRails?.has(o.railId))||(o.propId&&destroyedProps?.has(o.propId)))continue;
     const t=((o.x-x1)*dx+(o.z-z1)*dz)/d2;
     if(t<=0||t>=1||lerp(y1,y2,t)>o.base+o.h)continue;
     if((x1+t*dx-o.x)**2+(z1+t*dz-o.z)**2<o.r**2)return false;

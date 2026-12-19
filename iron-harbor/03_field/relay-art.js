@@ -58,7 +58,7 @@ export function relayStop(scene,b,material){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   const sign=new T.Mesh(g,new T.MeshBasicMaterial({map:tex}));sign.name='旧線詰所・往復の案内';scene.add(sign);
   return (s,camera)=>{
-    sign.visible=Math.hypot(camera.position.x-x,camera.position.z-z)<115;
+    sign.visible=Math.hypot(camera.position.x-x,camera.position.z-z)<115&&Math.hypot(s.x-x,s.z-z)<=38;
     load.visible=sign.visible&&!s.excavated.includes(RELAY.id);
     sign.material.color.setScalar((s.thermal?.19:.48+.52*s.day)*(load.visible?1:.42));
   };

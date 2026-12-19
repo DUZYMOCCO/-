@@ -2,7 +2,8 @@ import {RELAY,nearLine} from './linebox.js';
 import {digInteraction} from './dig-gallery.js';
 import {saltCacheInteraction} from './salt-cache.js';
 import {dryRuinAction} from './dry-ruin.js';
-import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,guardrailHits,isRollOver,trackBumpAt,obstacles,bounds} from './world.js';
+import {RESCUE_PER_TRIP} from './hearth-arrivals.js';
+import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,guardrailHits,eachCrushedProp,isRollOver,trackBumpAt,obstacles,bounds} from './world.js';
 import {lightingAt} from './observation.js';
 
 export const surfaces=Object.freeze({
@@ -11,6 +12,9 @@ export const surfaces=Object.freeze({
   forest:{name:'林床',speed:.72,turn:1.15,traction:.8},
   snow:{name:'雪原',speed:.58,turn:.62,traction:.45},
   shallow:{name:'浅瀬',speed:.39,turn:.71,traction:.63},
+  slate:{name:'頁岩と鉄屑',speed:.61,turn:.8,traction:.64},
+  ridge:{name:'尾根の林道',speed:.71,turn:1.06,traction:.78},
+  shelf:{name:'石切りの下段',speed:.67,turn:.94,traction:.71},
 });
 const links=new Map(),points=[];
 for(const road of roads){
@@ -27,7 +31,7 @@ function clearFirstRejoin(p,q){
   const dx=q.x-p.x,dz=q.z-p.z,span=dx*dx+dz*dz;
   if(!span)return true;
   for(const o of obstacles){
-    if(isRollOver(o))continue;
+    if(o.propId||isRollOver(o))continue;
     const x=o.x-p.x,z=o.z-p.z,t=(x*dx+z*dz)/span;
     if(t<=0)continue; // already beside the object and leaving it
     const u=Math.min(t,1),r=o.r+1.75;
@@ -112,7 +116,10 @@ export function makeState(){
   return {x:0,z:0,y:heightAt(0,0),heading:0,speed:0,steering:0,drift:0,time:0,distance:0,stage:'outbound',
     cargo:0,returns:0,trip:0,atHome:true,departed:false,passed:false,hold:null,turnTarget:null,
     fixedHour:null,hour:15.1,day:1,tier:0,thermal:false,driveProfile:null,surface:'road',slope:0,
-    lastImpact:-10,blockageTime:0,crushedRails:new Set(),destination:null,visited:['home'],excavated:[],sourced:[],delivered:{},cargoGoods:{},discovered:['home']};
+    // 救助者は「乗せている」だけで、受け入れは工房へ戻った時に数える
+    // (hearth-arrivals.js)。rescueAvailable は受け入れ区画に空きがあるか。
+    rescuePassenger:0,rescueAvailable:true,
+    lastImpact:-10,blockageTime:0,crushedRails:new Set(),crushedProps:new Set(),destination:null,visited:['home'],excavated:[],sourced:[],delivered:{},cargoGoods:{},discovered:['home']};
 }
 export function nearby(s){
   let closest=null,best=Infinity;
@@ -127,17 +134,21 @@ export function actionFor(s){
   if(s.partnerRecoverable)return {marker:null,type:'recover-partner',label:'ポンコを回収'};
   if(s.evacuationMode==='foot'){
     const m=byId.workshop;
-    return distance(s,m)<=m.r?{marker:m,type:'workshop',label:'工房へ避難'}:null;
+    return distance(s,m)<=m.r?{marker:m,type:'workshop',label:'地下の町へ避難'}:null;
   }
   if(nearLine(s))return {marker:RELAY,type:'cache',label:'導線を拾う'};
   const digging=digInteraction(s);if(digging)return digging;
   const shallowFind=saltCacheInteraction(s);if(shallowFind)return shallowFind;
   const dryRuin=dryRuinAction(s);if(dryRuin)return dryRuin;
+  // 廃ガレージの待避者。停まった時だけ乗せられる。乗車は仮記録し、
+  // 工房へ戻った時にだけ受け入れる（hearth-arrivals.js）。
+  if(s.rescueAvailable&&!(s.rescuePassenger>0)&&Math.abs(s.speed)<1.2&&s.turnTarget===null&&distance(s,fieldGarage)<=fieldGarage.r)
+    return {marker:fieldGarage,type:'rescue',label:'廃ガレージの救助者を乗せる'};
   if(!s.disabled&&s.turnTarget===null&&Math.abs(s.speed)<1.2&&distance(s,fieldGarage)<=fieldGarage.r)
     return {marker:fieldGarage,type:'field-garage',label:'廃ガレージで整備'};
   const m=nearby(s);
   if(!m)return null;
-  if(m.type==='workshop')return {marker:m,type:'workshop',label:s.fastTravelDockPending?'納品して工房へ':'工房を開く'};
+  if(m.type==='workshop')return {marker:m,type:'workshop',label:s.fastTravelDockPending?'納品して地下街へ':'廃屋の階段を下りる'};
   if(m.type==='salvage'&&s.cargo===0&&!s.sourced.includes(m.id))return {marker:m,type:'salvage',label:'鉄片を回収'};
   if(m.type==='ruin'&&!s.excavated.includes(m.id))return {marker:m,type:'ruin',label:m.id==='relay'?'車台を発掘':'ろ過網を回収'};
   if(m.type==='town'&&!s.sourced.includes(m.id))return {marker:m,type:'town',label:m.good+'を積む'};
@@ -165,7 +176,7 @@ export function interact(s,emit,roadCargoGate=null){
   const a=actionFor(s);if(!a)return false;
   const {marker:m,type}=a;
   if(type==='recover-partner'){emit({type});return true;}
-  if((type==='town'||type==='cache')&&roadCargoGate?.(type,m)===false)return false;
+  if((type==='town'||type==='cache'||type==='salvage')&&roadCargoGate?.(type,m)===false)return false;
   if(type==='salt-cache-found'||type==='dry-ruin-find'){emit({type,marker:m});return true;}
   if(type==='excavation-open'||type==='underground-enter'){
     emit({type,marker:m,dungeonId:m.dungeonId,entryOpen:!!s.digGalleryOpen});
@@ -182,6 +193,11 @@ export function interact(s,emit,roadCargoGate=null){
     s.speed=0;s.drift=0;emit({type,marker:m});return true;
   }
   s.speed=0;s.drift=0;s.turnTarget=null;s.hold=null;
+  if(type==='rescue'){
+    // 乗せるだけ。地下街への受け入れは工房へ戻った時だけ数える。
+    s.rescuePassenger=RESCUE_PER_TRIP;
+    emit({type,marker:m,count:s.rescuePassenger});return true;
+  }
   if(type==='workshop'){
     if(s.fastTravelDockPending){
       s.fastTravelDockPending=false;
@@ -254,7 +270,7 @@ function obstacleSlide(ox,oz,x,z){
   if(speed<1e-7||isBlocked(ox,oz,1.75,nonRailClearance))return null;
   let nx=0,nz=0,best=0;
   for(const o of obstacles){
-    if(o.railRun||isRollOver(o))continue;
+    if(o.propId||o.railRun||isRollOver(o))continue;
     const r=o.r+1.75,ex=x-o.x,ez=z-o.z;
     if(ex*ex+ez*ez>=r*r)continue;
     const u=ox-o.x,v=oz-o.z,len=Math.hypot(u,v);
@@ -271,7 +287,7 @@ function obstacleSlide(ox,oz,x,z){
   if(isBlocked(px,pz,1.75,nonRailClearance))return null;
   return {x:px,z:pz};
 }
-export function tick(s,input,dt,emit=()=>{}){
+export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
   if(!(dt>0))return;
   s.railJolt=Math.max(0,(s.railJolt??0)-dt);
   s.time+=dt;s.hour=s.fixedHour??((s.hour+dt*24/900)%24);s.day=lightingAt(s.hour).day;
@@ -304,7 +320,8 @@ export function tick(s,input,dt,emit=()=>{}){
   const oldX=s.x,oldZ=s.z;
   let pressingObstacle=false,obstacleScraping=false;
   const crushed=s.crushedRails??(s.crushedRails=new Set());
-  const clearance=foot?{destroyedRails:crushed}:nonRailClearance;
+  const broken=s.crushedProps??(s.crushedProps=new Set());
+  const clearance=foot?{destroyedRails:crushed,destroyedProps:broken}:nonRailClearance;
   const wreck=foot?s.evacuationSnapshot?.wreck:null;
   const blocked=(px,pz)=>{
     if(isBlocked(px,pz,radius,clearance))return true;
@@ -340,6 +357,12 @@ export function tick(s,input,dt,emit=()=>{}){
     // Only committed movement can crush a segment. A hard wall in front
     // never disappears, even when it is placed beside a rail.
     if(!foot&&moved>1e-5){
+      eachCrushedProp(s.x,s.z,radius,broken,p=>{
+        broken.add(p.id);
+        s.speed*=p.kind==='wood'?.984:.963;
+        const dx=(s.x-oldX)/moved,dz=(s.z-oldZ)/moved;
+        emit({type:'propCrush',...p,dx,dz,speed:Math.abs(s.speed),side:Math.sign((p.x-s.x)*dz-(p.z-s.z)*dx)});
+      });
       const hits=guardrailHits(s.x,s.z,radius,crushed);
       if(hits.length){
         s.speed*=.86;s.railJolt=.26;
@@ -372,7 +395,11 @@ export function tick(s,input,dt,emit=()=>{}){
   if(!foot&&s.stage!=='return'&&!s.sourced.includes('salvage')&&(!s.destination||s.destination==='salvage')){
     // Reuse the one-shot receipt, including when the player picks/resumes this route inside the radius.
     const d=distance(s,byId.salvage);
-    if(d<=6.6&&drive>0&&actionFor(s)?.type==='salvage')interact(s,emit);
+    if(d>6.6||drive<=0)s.pileWaitForRelease=false;
+    else if(!s.pileWaitForRelease&&actionFor(s)?.type==='salvage'){
+      // A blocked save should not retry sixty times per second while a pedal is held.
+      if(!interact(s,emit,roadCargoGate))s.pileWaitForRelease=true;
+    }
   }
   journey(s,emit);
 }

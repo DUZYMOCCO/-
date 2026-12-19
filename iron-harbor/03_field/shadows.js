@@ -35,7 +35,7 @@ export function prepareShadows(uniforms){
     const p=uniforms.sunVector.value,dx=clamp(-p.x/Math.max(.48,p.y),-1.58,1.58),dz=clamp(-p.z/Math.max(.48,p.y),-1.56,1.56);
     uniforms.lamps.value.set(dx,dz,s.speed,s.thermal?0:1-s.day);
     const a=Math.round(x/36)*36,b=Math.round(z/36)*36,t=Math.round(s.hour*2);
-    const railCount=s.crushedRails?.size??0;
+    const railCount=(s.crushedRails?.size??0)+(s.crushedProps?.size??0);
     if(lastX===a&&lastZ===b&&lastH===t&&lastRails===railCount)return;
     lastX=a;lastZ=b;lastH=t;lastRails=railCount;
     uniforms.shadeBox.value.set(a,b,1/span);
@@ -99,7 +99,7 @@ export function prepareShadows(uniforms){
       project(9.17,-18.13,'boiler',0,.8);
       line(-8.4+9.6*dx,-12.94+9.6*dz,8.4+9.6*dx,-12.94+9.6*dz,1.21,'#999');
     }
-    for(const o of dressing)if(!o.railId||!s.crushedRails?.has(o.railId))project(o.x,o.z,o.name,o.yaw,o.s);
+    for(const o of dressing)if(!(o.railId&&s.crushedRails?.has(o.railId))&&!(o.propId&&s.crushedProps?.has(o.propId)))project(o.x,o.z,o.name,o.yaw,o.s);
     for(const o of stones)if(near(o.x,o.z,o.r*2)){
       ellipse(o.x+dx*o.h*.27,o.z+dz*o.h*.27,o.r*1.08,o.r*.79,.21,'#ababab');
     }

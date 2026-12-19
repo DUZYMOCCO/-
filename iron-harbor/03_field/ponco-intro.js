@@ -63,23 +63,23 @@ export function installIntroRide(host,profile){
  });
  host.setIntroInput(u=>ride.mode==='running'?ride.input(u):combat.input(u));
  const off=host.on('render',()=>{
-   b.hidden=host.paused||ride.mode==='off';
+   b.hidden=s.townSeat||host.paused||ride.mode==='off';
    const active=combat.active||ride.mode==='running';
    const label=active?'手動に戻す':'PONCO運転';
    if(combatButton.textContent!==label){
      combatButton.textContent=label;combatButton.setAttribute('aria-pressed',String(active));
    }
-   combatButton.hidden=host.paused||!!s.tier||!!s.disabled||(!active&&s.crewView==='drive');
+   combatButton.hidden=s.townSeat||host.paused||!!s.tier||!!s.disabled||(!active&&s.crewView==='drive');
  });
  const manual=document.querySelector('#field-turn');
  const cancelTurn=()=>{ride.stop();combat.stop();};
  manual?.addEventListener('click',cancelTurn,true);
  const cancelKey=e=>{if(e.code==='KeyQ')cancelTurn()};
  const cancelBlur=()=>{if(ride.mode==='running')ride.stop();combat.stop();};
- const offTravel=host.on('fast-travel',cancelTurn);
+ const offTravel=host.on('fast-travel',cancelTurn),offSeat=host.on('town-seat',({mounted})=>{if(mounted){if(ride.mode==='running')ride.stop();combat.stop();}});
  const cancelHidden=()=>{if(document.hidden)cancelBlur()};
  addEventListener('keydown',cancelKey,true);
  addEventListener('blur',cancelBlur);
  document.addEventListener('visibilitychange',cancelHidden);
- return ()=>{off();offTravel();b.remove();combatButton.remove();manual?.removeEventListener('click',cancelTurn,true);removeEventListener('keydown',cancelKey,true);removeEventListener('blur',cancelBlur);document.removeEventListener('visibilitychange',cancelHidden);};
+ return ()=>{off();offTravel();offSeat();b.remove();combatButton.remove();manual?.removeEventListener('click',cancelTurn,true);removeEventListener('keydown',cancelKey,true);removeEventListener('blur',cancelBlur);document.removeEventListener('visibilitychange',cancelHidden);};
 }

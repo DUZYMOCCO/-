@@ -2,6 +2,8 @@ import {saltLighter,saltGlint} from './salt-lighter.js';
 import {relayStop} from './relay-art.js';
 import {createRareAura} from './rare-aura.js';
 import * as T from './vendor/three.module.min.js';
+import {starterPlot} from './refuge-site.js';
+import {ruinedPlot,hiddenPostShell,oldHighStreet} from './ruined-quarter.js';import {outskirtsArt} from './outskirts-art.js';
 import {hearth} from './hearth.js';
 import {Batch} from './geometry.js';
 import {heightAt,rng,structures,dressing,fieldGarage,TAU} from './world.js';
@@ -583,8 +585,6 @@ function special(b,kind,detail,rand,heatingSide=0,timberLoaded=false){
       for(let i=0;i<3;i++)b.box(i%2?rust:ochre,s*7,1.41+i*.57,.33,.55,.24,.11,0,0,-.26);
       b.box(iron,s*6.51,6.25,0,2,.16,.21);
       b.beam(wood2,[s*7,5.11,0],[s*5.27,6.9,0],.23,.24,2);
-      b.cyl(glass,s*5.77,5.93,0,.19,.55,8,0,0,0,4);
-      b.cyl(iron,s*5.77,6.16,0,.36,.16,8);
     }
     b.box(wood,0,7.06,0,15.55,.43,.51,0,0,.013,2);
     b.box(iron,0,7.58,0,15.22,.17,.35);
@@ -843,6 +843,7 @@ export function buildSettlements(scene,material){
     // The disused crane is frozen across the transfer yard, not turned
     // away from its approach. The pedestal and obstacle do not move.
     const b=groups.get(k).batch.at(x,heightAt(x,z),z,kind==='crane'?yaw-2.1:yaw,s);
+    if(starterPlot(x,z)){ruinedPlot(b,kind,x,z);continue;}
     const near=Math.abs(x)<68;
     if(kind==='well'&&x===-219&&z===-640){
       heatMain(b);
@@ -877,6 +878,7 @@ export function buildSettlements(scene,material){
       if(truck)timberDelivery(b,truck);
     }
   }
+  hiddenPostShell(groups.get('0:0').batch);oldHighStreet(groups.get('0:0').batch);outskirtsArt(groups.get('0:0').batch);
   const {x:gx,z:gz,yaw:gy}=fieldGarage.building;
   const key=Math.round(gx/97)+':'+Math.round(gz/99);
   let garage=groups.get(key);
@@ -904,11 +906,19 @@ export function buildSettlements(scene,material){
     for(const side of [-1,1])wire(b,[x+side*1.29,heightAt(x,z)+7.77,z],[xx+side*1.29,heightAt(xx,zz)+7.77,zz],1.23+side*.26);
   }
   const glint=saltGlint(scene);
-  const relayUpdate=relayStop(scene,b,material);
-  const wave=passSock(b,poles.at(-1)),cables=b.mesh(material,'峠の配線');
-  scene.add(cables);
+  const ridge=new Batch(),relayUpdate=relayStop(scene,ridge,material);
+  const wave=passSock(ridge,poles.at(-1)),closeRidge=ridge.mesh(material,'峠の標識・街道側');
+  const farRidge=new Batch(),rx=-4.96,rz=-69,ry=heightAt(rx,rz);
+  farRidge.at(rx,ry,rz);
+  for(const i of [-1,1])farRidge.beam(0x5a534c,[i*1.28,.1,.3],[i*1.33,3.56+i*.21,.38],.18,.20,2);
+  farRidge.beam(0x756957,[-1.44,3.38,.41],[1.4,3.71,.32],.23,.65,2);
+  farRidge.beam(0x716456,[-1.24,.63,-.1],[.67,2.91,-.28],.13,.15,2);
+  const silhouette=farRidge.mesh(material,'遥かな旧線詰所・色の落ちた残材'),cables=b.mesh(material,'峠の配線');
+  scene.add(cables,closeRidge,silhouette);
   return (s,camera)=>{
-    wave(cables.geometry.attributes.position,s,camera);
+    const distantFromPost=Math.hypot(s.x-rx,s.z-rz)>38;
+    closeRidge.visible=!distantFromPost;silhouette.visible=distantFromPost;
+    if(!distantFromPost)wave(closeRidge.geometry.attributes.position,s,camera);
     glint(s,camera);homeUpdate(s,camera);relayUpdate(s,camera);digUpdate(s,camera);
     const dug=s.excavated.includes('relay');
     chassisAura?.(s,camera,dug);

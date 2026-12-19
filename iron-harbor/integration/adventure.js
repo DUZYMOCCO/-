@@ -1,11 +1,25 @@
 import {seatTap} from './seat-controls.js';
-import {seatView} from '../04_encounters/seat-aim.js';
+import {POST,canBoard} from '../04_encounters/town-watch.js';
+import {createDefense as createRaidDefense,readDefense,restoreDefense,writeDefense,claimDefenseReward,devDefenseSeed,defenseOutcome,defenseHud,setRaidContext} from '../04_encounters/town-defense.js';
+import {RAID_CUE_TEXT,devRaidOrdinal,devRaidStory,raidStoryEligible} from '../04_encounters/raid-progression.js';
+import {createDefense as createCitizenDefense,setPhase as setCitizenPhase,stepDefense as stepCitizenDefense,defenseView as citizenView,ROLES as CITIZEN_ROLES} from '../03_field/hearth-defense.js';
+import {createTownRepairs,stepTownRepairs,beginRepairRaid,readRepairs,writeRepairs,restoreRepairs,repairView} from '../04_encounters/town-repairs.js';
+import {attachOutlawRaid,OUTLAW_ICON,OUTLAW_RADIO} from '../04_encounters/outlaw-raids.js';
+import {moveOutlawHunter} from '../05_art/outlaw-chassis.js';
+import {claimReward,inspectWreck,openClaim,readClaims,returnClaims} from './outlaw-salvage.js';
+import {mountGuildBoard} from './guild-board.js';
+import {recordOutlawRout} from '../04_encounters/guild-encounter.js';
+import {createHearthRepairArt} from '../03_field/hearth-repair-art.js';
+import {watchArt} from './town-watch-art.js';
+import {seatView,mainSeat,turretSeat,seatDragYaw} from '../04_encounters/seat-aim.js';
 import {createShotArt} from './shot-art.js';
+import {createCannonInk} from './cannon-ink.js';
 import * as hunt from '../04_encounters/encounters.js';
 import {canRecoverPartner,recoverPartner,restoreStranded,saveStranded,evacuationLanding,FOOT_HP} from '../04_encounters/evacuation.js';
 import {makeEvacuationArt} from '../05_art/evacuation-art.js';
 import * as garage from '../02_workshop/workshop.js';
 import {mountWorkshop} from '../02_workshop/workbench.js';
+import {createExpandedRefuge as createRefugeVisit} from './hearth-town-bridge.js';
 import {confirmedReturnSummary} from '../02_workshop/return-summary.js';
 import {crewFor,crewModifiers} from '../02_workshop/crew.js';
 import {addMainPractice,MAX_MAIN_PRACTICE} from '../02_workshop/main-practice.js';
@@ -17,11 +31,14 @@ import {mountFieldBench} from './field-bench.js';
 import {rememberRelicCargo,restoreRelicCargo,clearRegisteredRelicCargo} from './relic-cargo.js';
 import * as fieldKit from './field-kit.js';
 import * as roadCarry from './road-cargo-checkpoint.js';
+import {remainingDefenseCargo,rememberDefenseCargo,depositDefenseCargo,spendDefenseCargo} from './defense-reward-cargo.js';
 import {RELAY as FIELD_SPOOL} from '../03_field/linebox.js';
 import {SLUICE_CARGO,SLUICE_RECEIPT,looseSluiceScrap} from '../03_field/sluice-alcove.js';
 import {DRY_RUIN,DRY_RUIN_RECEIPT,looseDryRuinCoil,takeDryRuinCoil} from '../03_field/dry-ruin.js';
 import {createArtPack} from '../05_art/art-pack.js';
 import {receipt,controlsFor} from './foundation.js';
+import {fieldGarage} from '../03_field/world.js';
+import {readArrivals,boardRescue,finishRescue,rescuedCount,MAX_RESCUED} from '../03_field/hearth-arrivals.js';
 import {ROUTES,readSurvey,stampSurvey,townSupplies} from '../03_field/survey.js';
 import {hasRoadReturnCargo} from '../03_field/fast-travel.js';
 import {createDebris} from './debris.js';
@@ -70,6 +87,23 @@ export function installAdventure(host) {
   syncExcavation();
   roadCarry.restoreRoadCargo(profileSave,kit,state);
   const resumedResin=roadCarry.resumeResinRun(profileSave,kit,state);
+  // 受け入れ済みと乗車中を混同しない。新規セーブの受け入れ数はゼロ。
+  const resumedPile=!resumedResin&&roadCarry.resumePileRun(profileSave,kit,state);
+  const rescueLedger=readArrivals(storage);
+  state.rescueAvailable=rescuedCount(rescueLedger)<MAX_RESCUED;
+  if(rescueLedger.pending){
+    state.rescuePassenger=rescueLedger.pending.count;state.rescueTicket=rescueLedger.pending.id;
+    // The lay-by road is outside the home trigger. Never teleport the group home;
+    // a mandatory resin journey keeps its own, more distant checkpoint.
+    if(!resumedResin&&!resumedPile){
+      const x=0,z=fieldGarage.z;
+      Object.assign(state,{x,z,y:host.heightAt(x,z),surface:host.terrainAt(x,z).type,heading:Math.PI,
+        speed:0,steering:0,drift:0,turnTarget:null,hold:null,atHome:false,departed:true,passed:true,
+        stage:'return',trip:1,destination:'home',fastTravelDockPending:false});
+    }
+  }
+  if(!resumedResin&&!resumedPile&&!rescueLedger.pending)
+    roadCarry.resumeEncounterCargo(profileSave,kit,host);
   let pendingMainPractice=0,evac=null;
   function rideWithCrew(){
     const ride=fieldKit.fieldRideProfile(profileSave,kit);
@@ -82,11 +116,60 @@ export function installAdventure(host) {
     return {...ride,playerMain:!crewFor(working,ride.chassis).main,
       crew:crewModifiers(working,ride.chassis),crewSecondary:crewModifiers(working,ride.chassis,'secondary')};
   }
-  let current=rideWithCrew(), bench=null,wrote=false,scrapTaken=false,scrapCarried=0,ruinTaken=restoreRelicCargo(storage,state,profileSave);
+  let current=rideWithCrew(), bench=null,wrote=false,scrapTaken=state.sourced.includes('salvage'),scrapCarried=roadCarry.pileRemaining(profileSave,kit),ruinTaken=restoreRelicCargo(storage,state,profileSave);
   const runId=globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2);
-  let player=()=>({x:state.x,z:state.z,heading:state.heading,speed:state.speed,
-    aim:state.crewView!=='drive'&&!state.tier?seatView(state,state.crewView==='main',host.heightAt):null});
-  const battle=hunt.createEncounters({loadout:current});
+  let player=()=>({x:state.x,z:state.z,heading:state.heading,speed:state.speed,townSeat:!!state.townSeat,
+    aim:state.crewView!=='drive'&&!state.tier?seatView(state,mainSeat(state.crewView),host.heightAt):null});
+  const devSeed=devDefenseSeed(globalThis.location?.search,storage);
+  const savedDefense=storage?readDefense(storage):null;
+  // 開幕期は工房への初回納品まで襲撃が始まらない。物語の解禁は明示的な印だけ。
+  const raidSearch=globalThis.location?.search??'';
+  const raidStarter=()=>(profileSave.returns??0)<1;
+  const defense=devSeed!=null?createRaidDefense({seed:devSeed,forced:true,grace:1.2,
+      completed:devRaidOrdinal(raidSearch)??0,starter:false,storyEligible:devRaidStory(raidSearch)})
+    :(restoreDefense(savedDefense)??createRaidDefense({seed:Math.floor(Math.random()*4294967295),
+      starter:raidStarter(),storyEligible:raidStoryEligible(raidSearch,storage)}));
+  if(devSeed==null)setRaidContext(defense,{starter:raidStarter(),storyEligible:raidStoryEligible(raidSearch,storage)});
+  const battle=hunt.createEncounters({loadout:current,defense});
+  Object.assign(battle.cargo,remainingDefenseCargo(profileSave,kit));
+  roadCarry.restoreEncounterCargo(profileSave,kit,battle);
+  if(Object.values(battle.cargo).some(n=>n>0))state.hasPickedParts=true;
+  // 無法者の一団は怪物の群れと別系統。戦闘の刻みだけを借り、戦利品・賞金・
+  // 北門防衛の記録には触れない（outlaw-raids.js の狭い契約）。
+  // ?dev-outlaw=1 は確認用に合図を早めるだけで、結末・報酬の規則は変えない。
+  const outlawDev=/[?&]dev-outlaw=1(&|$)/.test(raidSearch);
+  const outlaws=attachOutlawRaid(battle,{seed:((defense.seed??1)^0x9e3779b1)>>>0,forced:outlawDev});
+  // 無法者が塩溜の積み場に捨てた車体。IDは保存されるので、同じ車体は何度
+  // 読み込んでも同じ回収票になる。回収は自動では起きない。
+  const outlawWrecks=[
+    {id:'outlaw-north-01',condition:'disabled',cargo:{scrap:2,shell:0,coil:1},x:4.2,z:-217.5},
+    {id:'outlaw-north-02',condition:'totaled',parts:3,cargo:{scrap:0,shell:0,coil:0},x:-4.8,z:-226.2},
+  ];
+  let salvageClock=0;
+  // 町の補修：防衛で傷んだ設えを実シーンで無傷 → 損傷 → 修理中 → 復旧へ進める。
+  // 古い記録に補修がなくても、終了済みの防衛記録から損傷を導いて修復を始める。
+  let repairs=(devSeed==null&&storage?restoreRepairs(readRepairs(storage)):null)
+    ??createTownRepairs({raid:defense.seed,cycle:devSeed!=null?1:0});
+  if(devSeed==null)stepTownRepairs(repairs,defense,0);
+  let repairSaveSig=-1;
+  function repairSig(){
+    return repairs.props.map(p=>p.phase==='repairing'?Math.floor(p.progress):-1).join(',');
+  }
+  function saveRepairs(force=false){
+    if(!storage)return;
+    const sig=repairSig();
+    if(!force&&sig===repairSaveSig)return;
+    repairSaveSig=sig;writeRepairs(storage,repairs);
+  }
+  // 住人とハンターの抽象行動は北門防衛の段階に追従するだけ。戦闘・HP・セーブの権限は town-defense.js が持つ。
+  const citizens=createCitizenDefense(20261219);
+  let citizenPhase=null;
+  const defenseSigOf=()=>defense.phase+':'+defense.wave+':'+defense.resolved+':'+defense.rewarded+':'+defense.presence+':'+(defense.interrupted?1:0)
+    +':'+defense.raids+':'+defense.raid+':'+defense.paidRaid+':'+(defense.plan?.blocked?1:0)+':'+(defense.storyEligible?1:0);
+  let defenseSig=defenseSigOf(),defenseSaveClock=0;
+  let raidCtxClock=0,raidStoryCache=raidStoryEligible(raidSearch,storage);
+  if(storage)writeDefense(storage,defense);
+  saveRepairs(true);
   evac=battle.evacuation;
   restoreStranded(evac,storage);
   current=rideWithCrew();hunt.setLoadout(battle,current);
@@ -96,12 +179,27 @@ export function installAdventure(host) {
   const art=createArtPack(THREE,{onboardCompanion:true});
   if(host.carRoot&&art.car){host.carRoot.clear();host.carRoot.add(art.car);}
   if(host.giantRoot&&art.giant){host.giantRoot.clear();host.giantRoot.add(art.giant);}
+  // 塩溜の積み場の遺棄車体を実シーンにも置く（近づいた時だけ回収票が出る）。
+  // 当たり判定・防衛・報酬には追加しない。倒れた無法者車台の見た目だけ。
+  const wreckModels=[];
+  if(art.outlaw)for(const wreck of outlawWrecks){
+    const model=art.outlaw.clone(true);
+    model.name='outlaw-wreck-'+wreck.id;
+    model.position.set(wreck.x,host.heightAt(wreck.x,wreck.z),wreck.z);
+    model.rotation.y=wreck.condition==='disabled'?1.15:2.35;
+    moveOutlawHunter(model,{pose:'down'},wreck.id==='outlaw-north-01'?0:1.3);
+    scene.add(model);wreckModels.push(model);
+  }
+  // 町の設えの表示。衝突・光・教会の薔薇窓には触れない。
+  const repairArt=createHearthRepairArt(scene,{heightAt:host.heightAt});
   const evacArt=makeEvacuationArt(THREE,host,art);
   let feet=null,wideDetail=null;
   const fine=[];
   art.giant?.traverse(o=>{if(o.userData.scopeDetail===true)fine.push(o);});
   const skins=new Map();
   const shotArt=createShotArt(THREE,scene);
+  const ink=createCannonInk(THREE,host,art.car);
+  const muzzle=art.car?.getObjectByName('arcade-muzzle-socket'),muzzlePoint=new THREE.Vector3();
   const debris=createDebris(THREE,scene,host.heightAt);
   const salvageSound=createSalvageSound();
   const salvage=createSalvage(THREE,scene,host.heightAt,host.isBlocked,salvageSound.clank);
@@ -131,14 +229,68 @@ export function installAdventure(host) {
   nav.append(seatTools);document.body.append(nav);
   const reticle=document.createElement('div');reticle.className='seat-reticle';reticle.hidden=true;
   reticle.setAttribute('aria-hidden','true');document.body.append(reticle);
+  const turretFrame=document.createElement('div');
+  turretFrame.className='turret-frame';turretFrame.hidden=true;turretFrame.setAttribute('aria-hidden','true');
+  turretFrame.innerHTML='<i></i><i></i><i></i><i></i><span>旋回席</span>';
+  document.body.append(turretFrame);
   const canvas=document.querySelector('#field-view'),assist=seatTools.querySelector('[data-seat-assist]');
+  const lookout=watchArt(THREE,host);
+  const watchUI=document.createElement('aside');watchUI.className='town-watch-ui';
+  watchUI.innerHTML='<span data-town-watch role="status" aria-live="polite"></span>'+
+    '<span class="town-outlaw" data-town-outlaw role="status" aria-live="polite" hidden></span>'+
+    '<span class="town-defense" data-town-defense aria-hidden="true" hidden>'+
+    '<b data-civ></b><b data-hunt></b><i data-defense-note></i></span>'+
+    '<button type="button" data-town-seat>防衛席に乗る</button>';document.body.append(watchUI);
+  const watchButton=watchUI.querySelector('button'),watchLabel=watchUI.querySelector('[data-town-watch]');
+  const outlawLabel=watchUI.querySelector('[data-town-outlaw]');
+  const defenseStrip=watchUI.querySelector('[data-town-defense]'),civRead=watchUI.querySelector('[data-civ]'),
+    huntRead=watchUI.querySelector('[data-hunt]'),defenseNote=watchUI.querySelector('[data-defense-note]');
+  // 塩溜の積み場に捨てられた車体の回収票。近づいた時だけ、明示的な一手として出る。
+  const salvageUI=document.createElement('aside');salvageUI.className='outlaw-salvage';salvageUI.hidden=true;
+  salvageUI.innerHTML='<div class="outlaw-salvage-card" role="dialog" aria-label="遺棄車体の回収">'
+    +'<b data-outlaw-wreck></b><span data-outlaw-preview></span>'
+    +'<button type="button" data-outlaw-claim>回収票を書く</button></div>';
+  document.body.append(salvageUI);
+  const wreckRead=salvageUI.querySelector('[data-outlaw-wreck]'),wreckPreview=salvageUI.querySelector('[data-outlaw-preview]'),
+    wreckButton=salvageUI.querySelector('[data-outlaw-claim]');
+  let wreckNear=null,wreckHint='';
+  // Outcome panel: one structured read of the pure rules, shown for both endings
+  // and through recovery. Restored records render it without replaying the ending.
+  const outcomeUI=document.createElement('aside');outcomeUI.className='town-defense-outcome';outcomeUI.hidden=true;
+  outcomeUI.innerHTML='<div class="defense-outcome-head"><b data-defense-title></b><span data-defense-presence></span></div>'
+    +'<p data-defense-note></p>'
+    +'<div class="defense-outcome-stats"><span data-defense-stats></span><span data-defense-reward></span></div>'
+    +'<div class="defense-outcome-bar" aria-hidden="true"><i></i></div>';
+  document.body.append(outcomeUI);
+  const outcomeTitle=outcomeUI.querySelector('[data-defense-title]'),outcomePresence=outcomeUI.querySelector('[data-defense-presence]'),
+    outcomeNote=outcomeUI.querySelector('[data-defense-note]'),outcomeStats=outcomeUI.querySelector('[data-defense-stats]'),
+    outcomeReward=outcomeUI.querySelector('[data-defense-reward]'),outcomeBar=outcomeUI.querySelector('.defense-outcome-bar i');
+  let outcomeSig='';
+  function renderOutcome(){
+    const o=defenseOutcome(defense);
+    if(!o||host.paused){outcomeUI.hidden=true;outcomeSig='';return;}
+    const sig=[o.phase,o.resolved,o.presence,o.remaining,o.reward?'1':'0',o.interrupted?'1':'0'].join(':');
+    outcomeUI.hidden=false;
+    if(outcomeUI.dataset.outcome!==o.resolved)outcomeUI.dataset.outcome=o.resolved;
+    if(outcomeUI.dataset.presence!==o.presence)outcomeUI.dataset.presence=o.presence;
+    if(outcomeSig===sig)return;
+    outcomeSig=sig;
+    outcomeTitle.textContent=o.title;
+    outcomePresence.textContent=o.presence==='present'?'防衛席で応戦':o.presence==='absent'?'不在':'記録';
+    outcomeNote.textContent=o.note;
+    outcomeStats.textContent='第'+o.raid+'襲撃　突破 '+o.wavesCleared+'/'+o.waves+'波　門 '+o.gate+'/'+o.gateMax+'　手当て 残り'+o.remaining+'秒';
+    outcomeReward.textContent=o.reward?(o.claimed?'報酬 受取済み（鉄片'+o.reward.scrap+'・鉄殻'+o.reward.shell+'）':'報酬 鉄片'+o.reward.scrap+'・鉄殻'+o.reward.shell):'報酬なし';
+    outcomeBar.style.width=(o.phase==='recovery'&&o.seconds>0
+      ?Math.max(0,Math.min(1,1-o.remaining/o.seconds))*100:0)+'%';
+  }
+  seatTap(watchButton,()=>{if(host.toggleTownSeat())hold.reset();});
   let drag=null;
-  const seatedAim=()=>state.crewView!=='drive'&&!state.tier&&!state.disabled&&!host.paused;
+  const seatedAim=()=>state.crewView!=='drive'&&!state.tier&&(!state.disabled||state.townSeat)&&!host.paused;
   const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
   const startAim=e=>{
     if(!seatedAim()||drag||e.button!==0)return;
     e.preventDefault();
-    const base=seatView(state,state.crewView==='main',host.heightAt);
+    const base=seatView(state,mainSeat(state.crewView),host.heightAt);
     const f=state.seatFocus;
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:state.seatYaw??0,pitch:state.seatPitch??0,base,focus:f};
     canvas.setPointerCapture(e.pointerId);
@@ -149,12 +301,12 @@ export function installAdventure(host) {
     if(!drag.moved&&Math.hypot(x,y)<6)return;
     if(!drag.moved&&drag.focus&&!state.seatManual){
       const {base,focus}=drag,dx=focus.x-base.origin.x,dz=focus.z-base.origin.z;
-      const yaw=Math.atan2(dx,-dz)-state.heading;
+      const yaw=Math.atan2(dx,-dz)-(state.townSeat?POST.heading:state.heading);
       drag.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
       drag.pitch+=Math.atan2(focus.y-base.origin.y,Math.hypot(dx,dz))-base.pitch;
     }
     drag.moved=true;state.seatManual=true;
-    state.seatYaw=limit(drag.yaw-x*.006,-1.14,1.14);
+    state.seatYaw=seatDragYaw(drag.yaw-x*.006,state.crewView);
     state.seatPitch=limit(drag.pitch+y*.006,-.60,1.45);
   };
   const endAim=e=>{if(e.pointerId===drag?.id)drag=null;};
@@ -165,15 +317,16 @@ export function installAdventure(host) {
   window.addEventListener('blur',resetAimDrag);
   window.addEventListener('orientationchange',resetAimDrag);
   const cameraButton=nav.querySelector('[data-crew-view]');
-  const viewLabels={drive:'運転',main:'主砲',secondary:'副砲'};
+  const viewLabels={drive:'運転',main:'主砲',secondary:'副砲',turret:'旋回席'};
   function showView(){
     const label=viewLabels[state.crewView]??viewLabels.drive;
     if(cameraButton.textContent!==label){cameraButton.textContent=label;cameraButton.setAttribute('aria-label','視点切替：'+label);}
-    cameraButton.hidden=!!state.tier||(state.evacuationMode!=null&&state.evacuationMode!=='vehicle');
+    cameraButton.hidden=!!state.townSeat||!!state.tier||(state.evacuationMode!=null&&state.evacuationMode!=='vehicle');
   }
   let aimTip=false;
   cameraButton.addEventListener('click',()=>{
-    const view=host.cycleCrewView();showView();
+    drag=null;const view=host.cycleCrewView();showView();
+    if(turretSeat(view))host.toast('旋回席：画面をなぞって360°見回せます。',2100);
     if(view!=='drive'&&!aimTip&&!host.paused){aimTip=true;host.toast('画面をなぞって照準。発射は「主」。',2600);}
   });
   const cameraTouches=new Map();
@@ -261,7 +414,7 @@ export function installAdventure(host) {
   document.addEventListener('keyup',inputUp);
   for(const b of buttons){
     const k=b.dataset.power;
-    b.addEventListener('pointerdown',e=>{if(bench)return;e.preventDefault();salvageSound.unlock();b.setPointerCapture(e.pointerId);hold.start(k,e.pointerId);});
+    b.addEventListener('pointerdown',e=>{if(bench)return;e.preventDefault();salvageSound.unlock();if(k==='main'&&latest?.atHome&&!state.townSeat){tell('町の中では発射できない。出発したら主砲を試そう。');return;}b.setPointerCapture(e.pointerId);hold.start(k,e.pointerId);});
     for(const name of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(name,e=>hold.end(e.pointerId));
     b.addEventListener('click',e=>{if(e.detail===0&&!bench){salvageSound.unlock();hold.start(k,'accessible');hold.end('accessible');}});
   }
@@ -285,6 +438,111 @@ export function installAdventure(host) {
     return wrote;
   }
   function tell(text,ms){host.toast?.(text,ms);}
+  let defenseClaimClock=0;
+  function settleDefenseReward(){
+    let added=false;
+    claimDefenseReward(defense,storage,award=>{
+      const next=rememberDefenseCargo(profileSave,award);
+      if(next===profileSave)return true; // The ledger confirmation can safely retry.
+      if(!next||!saveProfile(next)){if(guard?.conflict)showConflict();return false;}
+      profileSave=next;saveStatus(true);
+      battle.cargo.scrap+=award.materials.scrap;battle.cargo.shell+=award.materials.shell;
+      state.hasPickedParts=true;
+      added=true;return true;
+    });
+    if(added)tell('北門を守り切った。町から鉄片と鉄殻を受け取った。',3400);
+    return added;
+  }
+  // ── 救助者の受け入れ：工房へ戻った時だけ、乗せていた人数を記録する ──
+  // 乗車中は仮記録。帰着を書き込む前には受け入れ数に足さない。
+  // 失敗したら人数は荷台に残し、次の帰還でもう一度試す（二重計上しない）。
+  function settleRescueArrival(){
+    const carried=Math.trunc(Number(state.rescuePassenger)||0);
+    if(carried<=0)return 0;
+    const added=finishRescue(storage,state.rescueTicket,profileSave.returns??0);
+    if(!added.ok){tell(added.reason+' 救助者は荷台のまま。',4200);return 0;}
+    state.rescuePassenger=0;state.rescueTicket=null;
+    state.rescueAvailable=added.total<MAX_RESCUED;
+    if(added.duplicate)return 0; // a retry of an already accepted ticket is not another arrival
+    tell('救助者 '+added.arrival.count+'人 を地下街へ受け入れた（合計 '+added.total+'人）。',3400);
+    push('rescue_arrived');
+    return added.arrival.count;
+  }
+  // ── 無法者の遺棄車体：積み場で回収票を書き、工房で一度だけ受け取る ──
+  // 防衛の段階・門・報酬・保存には触れない。町の鉄片・鉄殻と同じ作業場の
+  // receiveLoot 経路だけを使う。
+  const materialLine=materials=>Object.entries(materials??{}).filter(([,n])=>n>0)
+    .map(([id,n])=>(garage.MATERIALS[id]??id)+' '+n).join('、');
+  function salvageNearby(){
+    let best=null,closest=14;
+    for(const wreck of outlawWrecks){
+      const d=Math.hypot(wreck.x-state.x,wreck.z-state.z);
+      if(d<=closest){closest=d;best=wreck;}
+    }
+    return best;
+  }
+  function splitCargo(cargo){
+    const out={};for(const [id,n] of Object.entries(cargo??{}))if(n>0)out[id]=n;return out;
+  }
+  function salvageView(){
+    wreckNear=bench||host.paused?null:salvageNearby();
+    if(!wreckNear){salvageUI.hidden=true;return;}
+    const preview=inspectWreck({id:wreckNear.id,condition:wreckNear.condition,
+      cargo:splitCargo(wreckNear.cargo),parts:wreckNear.parts});
+    if(!preview.ok){salvageUI.hidden=true;return;}
+    const claim=readClaims(storage).claims[preview.id]??null;
+    const recovered=preview.outcome==='recover';
+    const name='无法者の遺棄車体（'+preview.wreck+'）';
+    const rewardText=materialLine(preview.materials)+(preview.chassis?'　車台 '+((garage.CHASSIS[preview.chassis]?.label)??preview.chassis):'');
+    if(claim){
+      const status=claimStatusText(claim);
+      wreckHint=name+'　'+(status==='paid'?'工房に届いている。':'回収票は工房にある。');
+      wreckButton.textContent='回収票は工房で受け取る';
+      wreckButton.disabled=true;
+      wreckPreview.textContent=rewardText;
+    }else{
+      wreckHint=name+'　'+(recovered?'回収できる車台がある。':'車台は無理だ。鉄片として剥がす。');
+      wreckButton.textContent=recovered?'回収票を書く（車台と積荷）':'剥がして鉄片にする';
+      wreckButton.disabled=false;
+      wreckPreview.textContent='工房で受け取る：'+rewardText;
+    }
+    if(wreckRead.textContent!==wreckHint)wreckRead.textContent=wreckHint;
+    salvageUI.hidden=false;
+  }
+  function claimStatusText(claim){
+    return profileSave.receipts?.includes(claim.id)?'paid':'pending';
+  }
+  function writeWreckClaim(){
+    if(!wreckNear)return;
+    const opened=openClaim(storage,{id:wreckNear.id,condition:wreckNear.condition,
+      cargo:splitCargo(wreckNear.cargo),parts:wreckNear.parts},profileSave);
+    if(!opened.ok){tell(opened.reason??'回収票を保存できない。',3200);return;}
+    if(opened.paid){tell('この車体はもう工房に届いている。',3000);return;}
+    const reward=claimReward(opened.claim);
+    tell('回収票を書いた。工房で受け取る：'+materialLine(reward?.materials)
+      +(reward?.chassis?'　車台 '+((garage.CHASSIS[reward.chassis]?.label)??reward.chassis):''),3600);
+    salvageClock=0;salvageView();
+  }
+  // 工房の入口で一度だけ精算する。settleClaims が既存の作業場へ保存まで済ませる。
+  function settleOutlawSalvage(){
+    if(!storage||conflictNow())return;
+    const before=readClaims(storage);
+    const settled=returnClaims(storage,profileSave);
+    if(!settled.ok)return;
+    if(settled.workshop!==profileSave){profileSave=settled.workshop;refreshRide(true);}
+    if(!settled.delivered.length)return;
+    const totals={};let chassis=null;
+    for(const id of settled.delivered){
+      const claim=before.claims[id];if(!claim)continue;
+      const reward=claimReward(claim);if(!reward)continue;
+      for(const [k,n] of Object.entries(reward.materials))totals[k]=(totals[k]??0)+n;
+      if(reward.chassis)chassis=reward.chassis;
+    }
+    tell('遺棄車体の回収票を受け取った：'+materialLine(totals)
+      +(chassis?'　車台 '+((garage.CHASSIS[chassis]?.label)??chassis):''),4200);
+    push('outlaw_salvage_paid',{materials:totals,chassis});
+  }
+  wreckButton.addEventListener('click',()=>{if(!bench&&!host.paused)writeWreckClaim();});
   function conflictNow(){guard?.check();return !!guard?.conflict;}
   function showConflict(){
     saveStatus(false);
@@ -295,9 +553,12 @@ export function installAdventure(host) {
     if(e.storageArea===sourceStorage&&guard?.watches(e.key)&&conflictNow())showConflict();
   }
   globalThis.addEventListener('storage',onStoreChange);
-  if(recoveryNote||resumedResin)Promise.resolve(host.ready).then(()=>{
+  const rescuedOnReload=rescueLedger.pending?.count??0;
+  if(recoveryNote||resumedResin||resumedPile||rescuedOnReload)Promise.resolve(host.ready).then(()=>{
     if(conflictNow()){showConflict();return;}
-    tell(recoveryNote+(resumedResin?(recoveryNote?'樹皮市から工房へ。':'積み荷を復元。樹皮市の停車位置から、街道を走って工房へ。'):''),
+    tell(recoveryNote+(resumedResin?(recoveryNote?'樹皮市から工房へ。':'積み荷を復元。樹皮市の停車位置から、街道を走って工房へ。'):'')+
+      (resumedPile?'鉄片を積んだ状態で再開。積み場から工房へ。':'')+
+      (rescuedOnReload?`救助者${rescuedOnReload}人が乗っています。工房へ送り届けよう。`:''),
       protectedSave?6500:4400);
   });
   let roadSerial=0;
@@ -317,7 +578,7 @@ export function installAdventure(host) {
   function push(type,extras={}){events.push({type,...extras});if(events.length>80)events.shift();}
   // One visit-only UI cue, not a new receipt, save flag, or inventory field.
   let freshChassis=null, pendingReturnSummary=null;
-  function addReceipt(id,materials={},chassis=null,uniqueId=null,keepMixedGrade=false,roadIds=[]){
+  function addReceipt(id,materials={},chassis=null,uniqueId=null,keepMixedGrade=false,roadIds=[],defensePending=false,encounterPending=false){
     if(!Object.values(materials).some(n=>n>0)&&!chassis)return false;
     const packet=receipt(runId,id,materials,chassis);
     const before=profileSave;
@@ -330,9 +591,11 @@ export function installAdventure(host) {
     if(uniqueId)packet.id=uniqueId;
     let next=garage.receiveLoot(before,packet);
     if(next===before||next.returns===before.returns)return false;
-    const tracked=roadIds.length>0;
+    const tracked=roadIds.length>0||defensePending||encounterPending;
     if(tracked){
       next=roadCarry.removeReturnedRoadCargo(next,roadIds);
+      if(defensePending)next=depositDefenseCargo(next);
+      if(encounterPending)next=roadCarry.depositEncounterCargo(next);
       // Don't clear the truck or award the inventory unless both fit the same save.
       if(!saveProfile(next)){if(guard?.conflict)showConflict();return false;}
     }
@@ -344,6 +607,17 @@ export function installAdventure(host) {
     push('craft_delivery',{materials:packet.materials,chassis});return true;
   }
   const holder=document.createElement('div');holder.className='adventure-workbench';holder.hidden=true;document.body.append(holder);
+  // ギルドの賞金掲示板。町のギルド区画から開く唯一の入口で、ゲーム日は
+  // 工房へ降ろした回数（プロフィールの returns）をそのまま使う。
+  const guildBoard=mountGuildBoard(host,{storage,getDay:()=>profileSave.returns??0,toast:text=>tell(text)});
+  host.guildBoard=guildBoard;
+  // 確認用の直接入口。町のギルド区画を歩かずに同じ掲示板を開くだけで、
+  // ゲーム日・受注・支払いの規則は町から開いた時と同一。
+  if(/[?&]dev-guild=1(&|$)/.test(raidSearch))Promise.resolve(host.ready).then(()=>guildBoard.open());
+  const refuge=host.refugeVisit=createRefugeVisit(host,()=>{hold.reset();openBench();},
+    {storage,getRig:()=>({chassis:current.chassis,armor:current.armor}),onGuild:opts=>guildBoard.open(opts),
+      // 居住拡張区の段階は、保存済みの受け入れ人数だけを見る。
+      getRescued:()=>rescuedCount(readArrivals(storage))});
   function closeBench(next=profileSave){
     const saved=apply(next);
     // Destroy restores the opener's focus. Its controls must be reachable first.
@@ -353,7 +627,7 @@ export function installAdventure(host) {
       state.stage='outbound';state.turnTarget=0;state.speed=0;state.drift=0;state.hold=null;
     }
     document.querySelector('#field-message').hidden=true;
-    host.setPaused?.(false);hold.reset();push('workshop_closed');
+    host.setPaused?.(false);refuge.closeWorkshop();hold.reset();push('workshop_closed');
     if(guard?.conflict)showConflict();
     else if(!saved||backupStale)tell(saveNote.textContent,6500);
   }
@@ -370,9 +644,11 @@ export function installAdventure(host) {
   function openBench(){
     if(bench)return;
     host.setPaused?.(true);holder.hidden=false;hold.reset();push('workshop_opened');
+    // 遺棄車体の回収票は、工房に入ったこの一度だけ精算する。
+    settleOutlawSalvage();
     const returnSummary=conflictNow()?null:pendingReturnSummary;
     pendingReturnSummary=null; // One garage visit per new, saved unload; reload never revives it.
-    bench=mountWorkshop(holder,{state:profileSave,newChassis:freshChassis,returnSummary,onBeat:salvageSound.beat,storageWarning:!lastSaveOK,backupWarning:()=>backupStale?backupMessage:"",
+    bench=mountWorkshop(holder,{state:profileSave,returnToHall:refuge.active,newChassis:freshChassis,returnSummary,onBeat:salvageSound.beat,storageWarning:!lastSaveOK,backupWarning:()=>backupStale?backupMessage:"",
       getStorageConflict:()=>conflictNow()?conflictNote:'',
       fieldArmor:()=>fieldKit.fieldActiveId(kit)!=='bare',
       fieldPacked:id=>fieldKit.isPacked(kit,id),
@@ -416,6 +692,9 @@ export function installAdventure(host) {
         let next=ids.some(id=>digUse[id])?{...made.state,digSpent:Object.fromEntries(ids.map(
           id=>[id,(kit.digSpent?.[id]??0)+digUse[id]]))}:made.state;
         if(use.spool)next=roadCarry.consumeRoadSpool(next,kit,profileSave);
+        if(use.looseScrap)next=roadCarry.spendPile(next,kit,profileSave,use.looseScrap);
+        next=spendDefenseCargo(next,kit,profileSave,battle.cargo,use.battle);
+        next=roadCarry.spendEncounterCargo(next,kit,profileSave,battle.cargo,use.battle,remainingDefenseCargo(profileSave,kit));
         if(!fieldKit.writeFieldKit(storage,next))return {ok:false,reason:'携行装備を保存できないため、素材は使っていない。'};
         for(const k of Object.keys(use.battle))battle.cargo[k]-=use.battle[k];
         scrapCarried-=use.looseScrap;state.cargo=Math.max(0,state.cargo-use.looseScrap);
@@ -464,7 +743,10 @@ export function installAdventure(host) {
     nav.hidden=true;
   }
   function onField(e){
+    if(e.type==='return'||e.type==='arrive'||e.type==='workshop'||e.type==='fast-travel')
+      defense.grace=Math.max(defense.grace,12);
     if(e.type==='railCrush')salvageSound.crunch();
+    if(e.type==='propCrush')salvageSound.crunch(e.kind==='wood'?'wood':'drum');
     if(e.type==='recover-partner'){
       if(recoverPartner(evac,player())){
         state.partnerRecoverable=false;
@@ -500,6 +782,18 @@ export function installAdventure(host) {
       push('field_salvage');
       salvageSound.pull();
     }
+    if(e.type==='rescue'&&e.count>0){
+      // 乗せただけ。受け入れは工房へ戻った時（settleRescueArrival）。
+      const boarded=boardRescue(storage,{site:e.marker.id,count:e.count,day:profileSave.returns??0});
+      if(!boarded.ok){
+        state.rescuePassenger=0;state.rescueTicket=null;
+        tell('乗車記録を保存できません。救助者は廃ガレージで待機します。',4200);return;
+      }
+      state.rescuePassenger=boarded.ticket.count;state.rescueTicket=boarded.ticket.id;
+      push('rescue_pickup');
+      salvageSound.pull();
+      tell('救助者 '+state.rescuePassenger+'人 を荷台に乗せた。地下街へ戻ると受け入れる。',3400);
+    }
     if((e.type==='ruin'||e.type==='excavate')&&e.marker?.id==='relay'&&!ruinTaken&&!profileSave.garage.includes('skiff')){
       ruinTaken=true;
       const kept=rememberRelicCargo(storage);
@@ -512,11 +806,19 @@ export function installAdventure(host) {
         if(e.type==='return')e.deferDelivery=true;
         showConflict();return;
       }
-      const roadIds=e.type==='return'?roadCarry.roadCargoReturned(profileSave,kit,e.goods):[];
+      const roadIds=e.type==='return'?roadCarry.roadCargoReturned(profileSave,kit,e.goods,e.cargo):[];
+      // 救助者は「工房へ戻った」この一度だけ数える。運搬中は数えない。
+      settleRescueArrival();
       const mendingPartner=evac.robot.status==='carried';
       const repairing=evac.mode!=='vehicle';
       // Keep battle and loose cargo until an atomic persisted return has succeeded.
-      const loot=roadIds.length?{...battle.cargo}:(hunt.returnCargo(battle,player())??{});
+      const reserve=remainingDefenseCargo(profileSave,kit),reservedDefense=reserve.scrap||reserve.shell;
+      const reservedEncounter=roadCarry.hasEncounterCargo(profileSave);
+      const parkedCargo=(reservedDefense||reservedEncounter)?hunt.peekReturnCargo(battle,player()):null;
+      const defensePending=!!(parkedCargo&&reservedDefense);
+      const encounterPending=!!(parkedCargo&&reservedEncounter);
+      const trackedReturn=roadIds.length>0||defensePending||encounterPending;
+      const loot=parkedCargo??(roadIds.length?{...battle.cargo}:(hunt.returnCargo(battle,player())??{}));
       const town=e.type==='return'?townSupplies(e.goods):[];
       const materials={scrap:(loot.scrap??0)+scrapCarried,shell:loot.shell??0,coil:loot.coil??0};
       for(const row of town)materials[row.material]+=row.amount;
@@ -529,14 +831,21 @@ export function installAdventure(host) {
       materials.coil+=dryCoil;
       const legacyGrade=sluiceScrap&&excavationBatchId(foundDig,foundSalt)
         ||dryCoil&&excavationBatchId(foundDig,foundSalt,sluiceScrap>0);
-      const accepted=addReceipt('return-'+(++stepCount),materials,ruinTaken?'skiff':null,excavationBatchId(foundDig,foundSalt,sluiceScrap>0,dryCoil>0),legacyGrade,roadIds);
-      if(roadIds.length&&!accepted){
+      const accepted=addReceipt('return-'+(++stepCount),materials,ruinTaken?'skiff':null,excavationBatchId(foundDig,foundSalt,sluiceScrap>0,dryCoil>0),legacyGrade,roadIds,defensePending,encounterPending);
+      // If every ordinary drop went into a field recipe, dock without a phantom
+      // delivery, but release the checkpoint on a successful write all the same.
+      let clearedEmpty=false;
+      if(encounterPending&&!accepted&&!defensePending&&!roadIds.length&&!ruinTaken&&!Object.values(materials).some(n=>n>0)){
+        const empty=roadCarry.depositEncounterCargo({...profileSave,revision:profileSave.revision+1});
+        if(saveProfile(empty)){profileSave=empty;saveStatus(true);clearedEmpty=true;}
+      }
+      if(trackedReturn&&!accepted&&!clearedEmpty){
         e.deferDelivery=true;
         if(guard?.conflict)showConflict();
         else tell('納品を保存できません。積み荷はそのまま。「納品して工房へ」で再試行。',4400);
         return;
       }
-      if(roadIds.length)hunt.returnCargo(battle,player());
+      if(trackedReturn)hunt.returnCargo(battle,player());
       if(repairing&&evac.mode==='vehicle'){
         hold.reset();state.evacuationMode='vehicle';state.disabled=false;
         if(!mendingPartner)tell('工房で車体を修理した。');
@@ -550,6 +859,7 @@ export function installAdventure(host) {
       if(accepted){
         if(foundDig)syncExcavation();
         if(foundSalt)syncSaltCache();
+        if(trackedReturn)state.hasPickedParts=Object.values(battle.cargo).some(n=>n>0)||Object.values(state.digCargo).some(n=>n>0);
         if(sluiceScrap)delete state.cargoGoods[SLUICE_CARGO];
         if(dryCoil)delete state.cargoGoods[DRY_RUIN.good];
         scrapTaken=false;scrapCarried=0;ruinTaken=false;
@@ -584,11 +894,26 @@ export function installAdventure(host) {
           profileSave=practiced;pendingMainPractice=0;refreshRide(true);
         }
       }
-      if(e.type==='workshop')openBench();
+      if(e.type==='workshop'){hold.reset();refuge.enter();}
     }
   }
   host.on('event',onField);
+  let pickupRetry=0;
   const hooks={
+    rememberLoot(drop,pose){
+      const next=roadCarry.rememberEncounterCargo(profileSave,drop,pose);
+      if(next===profileSave)return true;
+      if(!next)return false;
+      const now=performance.now();
+      if(now<pickupRetry)return false;
+      if(!saveProfile(next)){
+        pickupRetry=now+1000;
+        if(guard?.conflict)showConflict();
+        else tell('回収を保存できません。素材は地面に残っています。',1800);
+        return false;
+      }
+      pickupRetry=0;profileSave=next;saveStatus(true);return true;
+    },
     canSee(...args){return host.canSee?host.canSee(...args):true;},
     heightAt(x,z){return host.heightAt(x,z);},
     isBlocked(...args){return host.isBlocked?host.isBlocked(...args):false;},
@@ -605,18 +930,20 @@ export function installAdventure(host) {
       if(m.size!=='small')continue;
       byId.add(m.id);
       let group=skins.get(m.id);
+      const outlawActor=m.id.startsWith('outlaw:');
       if(!group&&(art.scuttler||art.skipper)&&m.visible!==false){
-        const design=m.kind==='limpet'?art.limpet:m.kind==='skipper'?(art.skipper??art.scuttler):(art.scuttler??art.skipper);
+        const design=outlawActor?(art.outlaw??art.skipper):m.kind==='limpet'?art.limpet:m.kind==='skipper'?(art.skipper??art.scuttler):(art.scuttler??art.skipper);
         group=[...skins.values()].includes(design)?design.clone(true):design;
         skins.set(m.id,group);scene.add(group);
       }
       if(group){
         group.visible=m.visible!==false&&m.hp>0;
         // A springback's shadow follows its footprint, not the height of its airborne body.
-        const airborne=m.kind==='skipper';
+        const airborne=!outlawActor&&m.kind==='skipper';
         const y=host.heightAt(m.x,m.z);
         group.position.set(m.x,y+(airborne?0:(m.lift??0)),m.z);
         if(airborne)moveSpringback(group,m,state.time??0);
+        else if(outlawActor)moveOutlawHunter(group,m,state.time??0);
         if(m.kind==='limpet')moveLimpet(group,m);
         const shadow=group.getObjectByName('接地影');
         if(shadow&&airborne){
@@ -664,7 +991,7 @@ export function installAdventure(host) {
     const robot=evac.robot.status==='stranded'?'　ポンコ停止':evac.robot.status==='carried'?'　ポンコ回収済':'';
     const text=life+robot+roadLabel+'　積荷 '+cargoCount(data);
     if(text!==lastStatus){status.textContent=text;lastStatus=text;}
-    for(const btn of buttons)btn.hidden=data.disabled;
+    for(const btn of buttons)btn.hidden=data.disabled&&!state.townSeat;
     rescue.hidden=evac.mode!=='down';
     state.evacuationMode=evac.mode;state.disabled=data.disabled;
     state.partnerRecoverable=canRecoverPartner(evac,player());
@@ -679,13 +1006,72 @@ export function installAdventure(host) {
     // distance, breakdown and each one-time claim. Driving inputs are untouched.
     // A drop created this tick can already be inside the moving pickup radius.
     if(battle.drops.length||input.main)input.interact=true;
+    // Keep the starter and story gates current without a storage read every frame.
+    raidCtxClock+=dt;
+    if(raidCtxClock>=1){raidCtxClock=0;raidStoryCache=raidStoryEligible(raidSearch,storage);}
+    setRaidContext(defense,{starter:raidStarter(),storyEligible:raidStoryCache});
     latest=hunt.tick(battle,dt,player(),input,hooks);
+    // 無法者の一団は tick の後にだけ進める。撃たれた分はHP差分で拾うので、
+    // 既存の戦闘イベントを取り合わない。
+    const outlawNow=outlaws.step(dt,{inTown:Math.hypot(state.x,state.z)<43,pause:!!host.paused});
+    for(const e of outlawNow.events){
+      if(e.type==='outlaw-warning')tell(e.line??OUTLAW_RADIO,3600);
+      else if(e.type==='outlaw-routed'){
+        tell('無法者は退いた。'+(e.how==='patience'?'誰も倒していない。':''),3000);
+        // 本物の退散だけを受注済みの実戦連携契約への証拠として残す（通過は記録しない）。
+        if(storage&&!conflictNow())recordOutlawRout(storage,{how:e.how,hits:e.hits,band:outlawNow.band,day:profileSave.returns??0});
+      }
+      else if(e.type==='outlaw-passed')tell('止めきれず、無法者が北の道を抜けた。',3200);
+      if(['outlaw-warning','outlaw-routed','outlaw-passed'].includes(e.type))push(e.type);
+    }
+    // 設えの損傷は門の残量から、修理は町の時間で進む。プレイヤーの在席は不要。
+    const repairEvents=stepTownRepairs(repairs,defense,dt);
+    let repairedSites=0;
+    for(const e of repairEvents){
+      if(e.type==='repair-damaged')tell('北門の設えが損傷した。',2500);
+      if(e.type==='repair-complete')repairedSites++;
+    }
+    if(repairEvents.length)saveRepairs(true);
+    else saveRepairs();
+    if(repairedSites)tell(repairedSites>1?'町の住人が設えを直し終えた。灯りと手すりが戻った。':'町の住人が設えを直し終えた。',3000);
+    const sig=defenseSigOf();
+    if(sig!==defenseSig){defenseSig=sig;writeDefense(storage,defense);defenseSaveClock=0;}
+    // Keep the remaining recovery seconds close to the save so a reload resumes it.
+    if(defense.phase==='recovery'){
+      defenseSaveClock+=dt;
+      if(defenseSaveClock>=1){defenseSaveClock=0;writeDefense(storage,defense);}
+    }else defenseSaveClock=0;
+    if(storage&&!defense.forced&&!defense.rewarded&&defense.resolved==='repelled'&&defense.presence!=='absent'){
+      defenseClaimClock+=dt;
+      if(defenseClaimClock>=1){defenseClaimClock=0;settleDefenseReward();}
+    }else defenseClaimClock=0;
     if(!latest)return; if(evac.mode==='down')state.speed=0;
     const target=latest.focus;
     state.seatFocus=target?{x:target.x,z:target.z,y:host.heightAt(target.x,target.z)+target.lift+hunt.CATALOG[target.kind].eye}:null;
     let picked=null;
     for(const e of latest.events??[]){
-      if(e.type==='pulse'&&input.main&&current.playerMain)
+      if(e.type.startsWith('watch-'))lookout.event(e);
+      if(e.type==='defense-alarm')lookout.event({type:'watch-warning'});
+      if(e.type==='defense-alarm'){
+        // 新しい警報で、完全に復旧した町だけを次の損傷へ備え直す。
+        beginRepairRaid(repairs,{raid:defense.seed,cycle:repairs.cycle+1});saveRepairs(true);
+      }
+      if(e.type==='defense-repelled'){
+        defenseClaimClock=0;
+        if(!settleDefenseReward()){
+          if(defense.presence==='absent')tell('戻ると、町が独力で北門を守り切っていた。',3400);
+          else tell('北門を守り切った。町に静けさが戻る。',3000);
+        }
+        writeDefense(storage,defense);
+      }
+      if(e.type==='defense-fallback'){
+        tell(defense.presence==='absent'
+          ?'町を離れている間に北門を破られた。戻ると町が門を立て直していた。'
+          :'北門を破られた。町はいったん退いて体勢を立て直す。',3400);
+        writeDefense(storage,defense);
+      }
+      if(e.type==='defense-recovery'||e.type==='defense-quiet')writeDefense(storage,defense);
+      if(e.type==='pulse'&&input.main&&current.playerMain&&!state.townSeat)
         pendingMainPractice=Math.min(MAX_MAIN_PRACTICE,pendingMainPractice+1);
       push(e.type);
       if(e.type==='main_fx'){
@@ -698,6 +1084,9 @@ export function installAdventure(host) {
         const offset=e.aim?1.25:1.8;
         const from={x:origin.x+Math.sin(startYaw)*Math.cos(startPitch)*offset,
           y:origin.y+Math.sin(startPitch)*offset-(e.aim ? .32 : 0),z:origin.z-Math.cos(startYaw)*Math.cos(startPitch)*offset};
+        // Use the authored visual socket when following the cart. Seat view has
+        // its own projected barrel silhouette; neither path is used for hit tests.
+        if(!e.aim&&muzzle){muzzle.getWorldPosition(muzzlePoint);Object.assign(from,{x:muzzlePoint.x,y:muzzlePoint.y,z:muzzlePoint.z});}
         let end=to,landed=!!t;
         if(!end){
           for(let n=3;n<=24;n++){
@@ -708,10 +1097,15 @@ export function installAdventure(host) {
           }
         }
         salvageSound.fire();
+        const track=t?()=>{const m=battle.enemies.find(v=>v.id===t.id&&v.hp>0);
+          return m?{x:m.x,y:host.heightAt(m.x,m.z)+m.lift+t.eye,z:m.z}:null;}:null;
+        const duration=.28+Math.min(.15,Math.hypot(end.x-from.x,end.z-from.z)*.006);
+        ink.launch(from,end,duration,track);
         const arrival={effect:null};
         if(t)arrivingShots.set(t.id,arrival);
-        shotArt.fire({from,to:end,impact:landed?()=>{
-          impactMark.position.set(end.x,end.y,end.z);cueLife=.39;cueImpact=true;
+        shotArt.fire({from,to:end,duration,track,impact:landed?at=>{
+          ink.hit(at,!!t);salvageSound.impact(!!t);
+          impactMark.position.set(at.x,at.y,at.z);cueLife=.39;cueImpact=true;
           if(t&&arrivingShots.get(t.id)===arrival)arrivingShots.delete(t.id);
           arrival.effect?.();
         }:null});
@@ -767,12 +1161,61 @@ export function installAdventure(host) {
       feet=art.alignGiant((x,z)=>host.heightAt(x,z));
     const detailed=(hooks.tier>=2)||Math.hypot((host.giantRoot?.position.x??67)-state.x,(host.giantRoot?.position.z??-755)-state.z)<255;
     if(detailed!==wideDetail){for(const o of fine)o.visible=detailed;wideDetail=detailed;}
-    if(!host.paused){shotArt.update(dt);debris.update(dt);salvage.update(dt,state);}
+    if(!host.paused){shotArt.update(dt);ink.update(dt);debris.update(dt);salvage.update(dt,state);}
     showView();
-    const gunView=state.crewView!=='drive'&&!state.tier&&!latest?.disabled;
+    const insidePost=!!state.townSeat,local=Math.hypot(state.x,state.z)<43;
+    const postAvailable=canBoard(state);
+    const hud=defenseHud(defense);
+    const phase=hud?hud.phase:battle.watch.phase;
+    const quiet=phase==='quiet';
+    // 無法者の一団は北門の怪物襲撃とは別の行に出す。混ぜない。
+    const ov=outlaws.view(),outlawLive=ov.phase!=='quiet';
+    const outlawText=ov.phase==='radio'?OUTLAW_ICON.mark+' 無法者 '+ov.band+'　無線警報　残り'+Math.max(0,Math.ceil(ov.radioLeft))+'s'
+      :ov.phase==='raid'?OUTLAW_ICON.mark+' 無法者 '+ov.standing+'/'+ov.band+'　気勢 '+Math.round(ov.nerve)+'　突破 '+Math.max(0,Math.ceil(ov.pressMax-ov.press))+'s'+(ov.hesitate>0?'　停止中':'')
+      :ov.phase==='routed'?OUTLAW_ICON.mark+' 無法者 退散'
+      :ov.phase==='passed'?OUTLAW_ICON.mark+' 無法者 通過':'';
+    const labelText=hud?({
+      quiet:'',alarm:RAID_CUE_TEXT[hud.cue]??'警鐘！ 北の道に鉄の群れ',
+      wave:'北門 防衛中　第'+hud.raid+'襲撃　第'+hud.wave+'/'+hud.waves+'波　門 '+hud.gate,
+      repelled:'撃退！ 第'+hud.raid+'襲撃を退けた',
+      fallback:'北門を破られた。町は退いて体勢を立て直す',
+      recovery:'北門の手当て中　残り'+Math.max(0,Math.ceil(defense.wait))+'秒'}[phase]??''):'';
+    watchUI.hidden=host.paused||(!insidePost&&!postAvailable&&(!local||(quiet&&!outlawLive)));
+    watchButton.hidden=!insidePost&&!postAvailable;
+    if(outlawLabel.textContent!==outlawText)outlawLabel.textContent=outlawText;
+    outlawLabel.hidden=!outlawText;
+    salvageClock+=dt;if(salvageClock>=.35){salvageClock=0;salvageView();}
+    const mountText=insidePost?'防衛席から降りる':'防衛席に乗る';if(watchButton.textContent!==mountText)watchButton.textContent=mountText;
+    if(watchButton.getAttribute('aria-pressed')!==String(insidePost))watchButton.setAttribute('aria-pressed',String(insidePost));
+    if(watchLabel.dataset.phase!==phase)watchLabel.dataset.phase=phase;
+    const notice=labelText||(insidePost?'北門　異常なし':'');watchLabel.hidden=!notice;if(watchLabel.textContent!==notice)watchLabel.textContent=notice;
+    document.body.classList.toggle('at-town-post',insidePost);
+    // 住人とハンターの抽象行動：北門防衛の段階が変わった時だけ追従し、絵作りだけを進める。
+    // 敵・HP・報酬・保存の権限は town-defense.js のまま（二重タイマー・二重報酬を作らない）。
+    if(!host.paused){
+      const map={quiet:'quiet',alarm:'alarm',wave:'active',repelled:'repelled',fallback:'fallback',recovery:'recovery'}[phase];
+      if(map&&map!==citizenPhase){citizenPhase=map;setCitizenPhase(citizens,map);}
+      stepCitizenDefense(citizens,dt);
+      const cv=citizenView(citizens),show=cv.phase!=='quiet';
+      if(defenseStrip.hidden===show)defenseStrip.hidden=!show;
+      if(show){
+        const civ=CITIZEN_ROLES.resident.mark+' 住民 '+cv.counts.civilians+(cv.counts.inTransit?'（移動 '+cv.counts.inTransit+'）':''),
+          hunt=CITIZEN_ROLES.hunter.mark+' ハンター '+cv.counts.hunters,
+          note=cv.autoReturn.state==='waiting'?'自動復帰 '+Math.ceil(cv.autoReturn.remaining)+'s':cv.autoReturn.state==='returning'?'戻り中':'';
+        if(civRead.textContent!==civ)civRead.textContent=civ;
+        if(huntRead.textContent!==hunt)huntRead.textContent=hunt;
+        if(defenseNote.textContent!==note)defenseNote.textContent=note;
+        if(defenseStrip.dataset.phase!==cv.phase)defenseStrip.dataset.phase=cv.phase;
+      }
+    }
+    lookout.update(dt,{phase:phase==='alarm'?'warning':phase==='wave'?'raid':'clear'},state);
+    renderOutcome();
+    repairArt.update(repairs,state.time??0,host.camera);
+    const gunView=state.crewView!=='drive'&&!state.tier&&(!latest?.disabled||insidePost);
     const target=latest?.focus;
     const active=seatedAim(),label=state.seatManual?'補助に戻す':'照準：補助';
-    seatTools.hidden=!active;reticle.hidden=!active||!state.seatManual;
+    const turret=active&&turretSeat(state.crewView);
+    seatTools.hidden=!active;turretFrame.hidden=!turret;reticle.hidden=!active||(!state.seatManual&&!turret);
     if(!active)drag=null;
     if(assist.textContent!==label)assist.textContent=label;
     focusMark.visible=Boolean(gunView&&target);
@@ -798,9 +1241,12 @@ export function installAdventure(host) {
       companionSeated:evac.robot.status==='seated'
     });
   });
-  return host.adventure={state:battle,getProfile:()=>profileSave,dispose(){globalThis.removeEventListener('storage',onStoreChange);shotArt.dispose();reticle.remove();nav.remove();
+  // Restore before the field loading cover drops; a road trip always wins.
+  settleDefenseReward();
+  refuge.resume();
+  return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,dispose(){globalThis.removeEventListener('storage',onStoreChange);outlaws.dispose();guildBoard.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
   canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
   window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);
-  debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();scene.remove(focusMark,impactMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();impactMark.geometry.dispose();impactMark.material.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
+  debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();repairArt.dispose();scene.remove(focusMark,impactMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();impactMark.geometry.dispose();impactMark.material.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
 }
