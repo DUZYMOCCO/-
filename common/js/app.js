@@ -1,7 +1,7 @@
 /**
  * スマホゲーム工房 メインアプリケーション
  */
-import { games, sections, getGameById } from './games-registry.js?v=236';
+import { games, sections, getGameById } from './games-registry.js?v=237';
 import { sound } from './audio.js?v=151';
 import { storage } from './storage.js';
 import { initKanaMode, bindKanaButton } from './kana-mode.js?v=175';
@@ -110,7 +110,7 @@ class GameStudioApp {
       fetch(`${game.id}/sw-assets.js`, { cache: 'no-cache' })
         .then((res) => (res.ok ? res.text() : ''))
         .then((text) => {
-          const m = /gameVersion\s*:\s*['"]([^'"]+)['"]/.exec(text);
+          const m = /[\x22\x27]?gameVersion[\x22\x27]?\s*:\s*['"]([^'"]+)['"]/.exec(text);
           const el = this.gamesGridEl.querySelector(`[data-version-for="${game.id}"]`);
           if (m && el) el.textContent = 'v' + m[1];
         })
@@ -121,7 +121,12 @@ class GameStudioApp {
   renderGameCard(game, grid) {
     const highScore = storage.getHighScore(game.id);
 
-    const card = document.createElement('div');
+    const card = document.createElement(game.launchUrl ? 'a' : 'div');
+    if (game.launchUrl) {
+      card.href = game.launchUrl;
+      card.style.color = 'inherit';
+      card.style.textDecoration = 'none';
+    }
     card.className = 'game-card';
     card.setAttribute('data-game-id', game.id);
     card.style.setProperty('--card-accent', game.color || '#3b82f6');
@@ -132,16 +137,16 @@ class GameStudioApp {
         <div class="game-card-title">${game.title}<span class="game-card-version" data-version-for="${game.id}"></span></div>
         <div class="game-card-subtitle">${game.subtitle}</div>
         <div class="game-card-desc">${game.description}</div>
-        <div class="game-card-score">
+        ${game.launchUrl ? '' : `<div class="game-card-score">
           <span class="score-label">BEST SCORE</span>
           <span class="score-value">${highScore}</span>
-        </div>
+        </div>`}
       </div>
     `;
 
     card.addEventListener('click', () => {
       sound.playTap();
-      this.launchGame(game.id);
+      if (!game.launchUrl) this.launchGame(game.id);
     });
 
     grid.appendChild(card);
