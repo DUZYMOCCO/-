@@ -46,3 +46,34 @@ test('foot cannot crush; lower rocks and map boundary retain their own rules',()
   assert.ok(over.d>2&&over.maxLift>0&&over.blocked===0);
   assert.ok(sim(init(bounds.x1-1.755,-350,Math.PI/2),1).d<.1);
 });
+test('a shallow front or reverse scrape preserves both approach and tangent travel',()=>{
+  const o=obstacles.find(o=>o.tag==='CarVan'&&o.z===-220),x=o.x-o.r-1.90, angle=.61;
+  for(const drive of [1,-1]){
+    const s=init(x,o.z,angle+(drive<0?Math.PI:0),10*drive);
+    const r=sim(s,drive,1/30,.2);
+    assert.ok(r.slides>0 && r.blocked===0);
+    assert.ok(s.x>x+.10, 'retains motion towards contact before sliding');
+    assert.ok(s.z<o.z-1,'continues down the actual tangent');
+    assert.ok(Math.abs(s.speed)>6,'does not apply the head-on brake during a scrape');
+    assert.equal(r.events.filter(e=>e.type==='obstacleScrape').length,1);
+  }
+});
+test('a dropped frame cannot tunnel through an isolated solid or the boundary',()=>{
+  // Use the real road and real vehicle hull, but a temporary narrow obstacle
+  // to ensure both frame endpoints are otherwise clear.
+  const x=0,z=-70,o={x,z:z-4,r:.25,h:3,tag:'test'};
+  assert.ok(!isBlocked(x,z,1.75,{treads:true,ignoreRails:true}));
+  assert.ok(!isBlocked(x,z-10,1.75,{treads:true,ignoreRails:true}));
+  obstacles.push(o);
+  try{
+    const s=init(x,z,0,21);
+    const r=sim(s,1,.5,.5);
+    assert.ok(s.z>=z-2&&s.z<z-1.99);
+    assert.equal(r.blocked,0);
+    assert.ok(r.events.some(e=>e.type==='impact'&&!e.edge));
+  }finally{obstacles.pop()}
+  const edge=init(bounds.x1-4,-350,Math.PI/2,21);
+  const rim=sim(edge,1,.5,.5);
+  assert.ok(edge.x<bounds.x1-1.75&&edge.x>bounds.x1-1.76);
+  assert.ok(rim.events.some(e=>e.type==='impact'&&e.edge));
+});

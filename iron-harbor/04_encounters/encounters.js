@@ -4,6 +4,7 @@ import {createWatch,stepWatch} from './town-watch.js';
 import {stepDefense} from './town-defense.js';
 import {newEvacuation,eject,hurtOnFoot,tickEvacuation,dockEvacuation} from './evacuation.js';
 import {seatAim} from './seat-aim.js';
+import {impactHits} from './tank-impact.js';
 import {CATALOG, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 export {CATALOG, MATERIAL_NAMES, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 
@@ -24,6 +25,7 @@ const emit = (s,type,fields={}) => s.events.push({type, ...fields});
 const profile = p => ({
   maxHp:clamp(Math.round(finite(p?.maxHp,100)),1,999),
   armor:String(p?.armor??'bare'), canChallengeLarge:p?.canChallengeLarge===true,
+  front:p?.front??'none', impactMass:clamp(finite(p?.impactMass,6),1,40), bodyWidth:clamp(finite(p?.bodyWidth,1),.8,1.5),
   crewAttack:clamp(finite(p?.crew?.attack,1),.65,1.5),
   crewDefense:clamp(finite(p?.crew?.defense,1),.65,1.5),
   crewReload:clamp(finite(p?.crew?.reload,1),.55,1.5),
@@ -146,18 +148,21 @@ function strike(s,e) {
     amount=3;
   }
   if(b.behavior==='juke'&&!e.stun) e.jump=.5;
-  const previousHp=e.hp;
-  amount=Math.round(amount*s.loadout.crewAttack*100)/100;
+  damageCreature(s,e,Math.round(amount*s.loadout.crewAttack*100)/100);
+}
+function damageCreature(s,e,amount,impact=null){
+  const b=CATALOG[e.kind],previousHp=e.hp;
   e.hp=Math.max(0,Math.round((e.hp-amount)*100)/100);e.flash=.18;e.still=0;
-  emit(s,'pulse',{id:e.id,hp:e.hp,amount,x:e.x,z:e.z,lift:e.lift,eye:b.eye});
+  if(impact)emit(s,'tank_impact',{id:e.id,amount,x:e.x,z:e.z,retain:impact.retain,crushed:e.hp<=0});
+  else emit(s,'pulse',{id:e.id,hp:e.hp,amount,x:e.x,z:e.z,lift:e.lift,eye:b.eye});
   if(b.behavior==='bloom'&&previousHp>4&&e.hp<=4)emit(s,'bloom',{id:e.id});
   if(e.townRaider){if(s.watch)s.watch.playerHits++;if(s.defense&&e.defense)s.defense.playerHits++;}
   if(e.hp>0)return;
   e.pose='down';
-  if(e.townRaider)return; // town defence is not a repeatable cargo source
+  if(e.townRaider){if(impact)emit(s,'ram_shatter',{enemyId:e.id,dx:impact.dx,dz:impact.dz});return;} // no repeatable defence loot
   const d={id:'drop:'+e.id+':'+s.deliveries,enemyId:e.id,x:e.x,z:e.z,materials:{...b.materials}};
   s.drops.push(d);
-  emit(s,'drop',{id:d.id,enemyId:e.id,materials:{...d.materials}});
+  emit(s,'drop',{id:d.id,enemyId:e.id,materials:{...d.materials},...(impact?{driveImpact:{dx:impact.dx,dz:impact.dz}}:{})});
 }
 function pickFocus(p,hooks,choices,c,canAffect) {
   if(p.aim)return seatAim(p.aim,choices,hooks.heightAt??(()=>0),e=>CATALOG[e.kind].eye,canAffect);
@@ -330,6 +335,10 @@ function simulate(s,p,i,hooks) {
 export function tick(s,seconds,player,actions=EMPTY,hooks=EMPTY) {
   validatePoint(player);
   s.events=[];
+  if(s.hp>0&&s.evacuation.mode==='vehicle'&&!home(s,player)){
+    const reachable=e=>Math.abs((hooks.heightAt?.(e.x,e.z)??0)-(hooks.heightAt?.(player.x,player.z)??0))<1.4&&clear(hooks,player,e,.7);
+    for(const hit of impactHits(player.travelFrom,player,seconds,s.loadout,s.enemies,CATALOG,reachable))damageCreature(s,hit.enemy,hit.amount,hit);
+  }
   s.fraction+=clamp(finite(seconds,0),0,.25);
   if(seconds>0&&Number.isFinite(seconds)) for(const k of keys){
     if(actions[k]&&!s.previous[k])s.queued[k]=true;

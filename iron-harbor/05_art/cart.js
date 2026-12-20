@@ -240,6 +240,18 @@ export function buildCart(K,material,{passenger=false}={}){
     const o=group('転舵軸',car,[side*1.286,.612,z]),wheel=template.clone();
     wheel.scale.x=side;o.add(wheel);wheels.push({side,z,o,wheel});
   }
+  const ramBatch=new Batch(),bumperBatch=new Batch();
+  ramBatch.box(P.dark,[0,.68,-2.94],[2.39,.27,.46],null,.055);
+  for(const side of [-1,1]){
+    ramBatch.box(P.iron,[side*.55,.70,-3.16],[1.25,.37,.30],[0,side*.32,0],.06);
+    ramBatch.box(P.oxide,[side*.54,.59,-3.31],[1.18,.083,.11],[0,side*.32,0],.018);
+    bumperBatch.box(P.iron,[side*.94,.69,-2.99],[.43,.46,.40],null,.07);
+    bumperBatch.box(P.edge,[side*.94,.76,-3.19],[.32,.22,.065],null,.025);
+  }
+  ramBatch.box(P.steel,[0,.74,-3.41],[.32,.40,.38],null,.065);
+  bumperBatch.box(P.dark,[0,.70,-3.00],[2.60,.31,.35],null,.08);
+  const ram=ramBatch.finish(material,'ラム',body),bumper=bumperBatch.finish(material,'補強バンパー',body);
+  ram.visible=bumper.visible=false;
   let prevOdometer=0,travelSigned=0;
   function update(s){
     const delta=s.distance-prevOdometer;
@@ -248,6 +260,7 @@ export function buildCart(K,material,{passenger=false}={}){
     prevOdometer=s.distance;
     const squat=s.chassis==='skiff';
     patch.visible=s.armor===true||s.armor==='patch';shell.visible=s.armor==='shell';skiff.visible=squat;
+    ram.visible=s.front==='ram';bumper.visible=s.front==='bumper';
     body.scale.set(squat?1.04:1,squat?.914:1,1);
     const k=squat?.842:1;
     for(const {side,z,o,wheel} of wheels){

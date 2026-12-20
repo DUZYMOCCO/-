@@ -134,14 +134,49 @@ export function makeGardenLife(scene){
  lantern(-7.89,-6.28,2.23,Math.PI*.5);
  lantern(-7.89,-12.28,2.27,Math.PI*.5);
  lantern(-7.89,-18.28,2.23,Math.PI*.5);
- // Left rear propagation shelf, warm pots behind glass and an old canvas apron.
- const lx=-5.66,lz=-18.31;
+ // Staged propagation rack: one growth stage per shelf, told by plant form and a
+ // pressed leaf-count tag on each lip. Seed plugs below, nursery pots between,
+ // harvest-ready heads overhead. Existing grow strips stay; a top cap adds the
+ // strip above the top tier so every stage reads from the aisle.
+ const lx=-5.66,lz=-18.31,jit=a=>(r()-.5)*a;
  for(const k of [-1,1])for(const j of [-1,1])beam(iron,[lx+k*.31,.13,lz+j*.93],[lx+k*.31,2.36,lz+j*.93],.049,0);
+ for(let i=0;i<3;i++){const y=.43+i*.62;box(0x685641,lx,y,lz,.86,.081,2.08);
+  if(i>0)glow.box(0xf6bd75,lx+.05,y-.073,lz,.119,.038,1.52);}
+ box(0x5b4a3a,lx,2.388,lz,.90,.048,2.12);glow.box(0xf6bd75,lx+.05,2.338,lz,.119,.038,1.52);
+ // Tier 0 · germination: two flats of dark compost with paired seed leaves.
+ for(const dz of [-.50,.50]){
+  const tz=lz+dz;
+  box(0x4f4234,lx,.497,tz,.68,.055,.40);box(0x362d24,lx,.528,tz,.60,.012,.32);
+  for(let row=0;row<2;row++)for(let col=0;col<5;col++){
+   const px=lx-.225+col*.112+jit(.014),pz=tz-.085+row*.17+jit(.014),h=.034+r()*.026;
+   beam(0x8baf58,[px,.534,pz],[px+jit(.012),.534+h,pz+jit(.012)],.009,4);
+   egg(col%3?0x95bb63:0xa9c977,px,.537+h,pz,.029,.009,.017,0,r()*3.1,r()*.5);
+   if(r()>.5)egg(0x7fa653,px+.015,.532+h,pz+.006,.020,.007,.012,0,r()*3.1,.6);
+   if(r()>.82)egg(0x9a8a61,px-.016,.536,pz-.008,.016,.008,.020,0,r()*3.1,.4);
+  }
+ }
+ // Tier 1 · nursery: six young pots with small leaves.
+ {const y=1.0905;for(let j=0;j<6;j++)pot(lx+(j%2?.17:-.15),y,lz-.78+j*.29,.076+r()*.032,true);}
+ // Tier 2 · harvest-ready heads: broad rosettes, some fruiting.
+ {const y=1.7105;
+  const heads=[[-.14,-.72,.152,0],[.13,-.37,.128,1],[-.13,-.01,.158,0],[.12,.34,.130,1],[-.15,.70,.146,0]];
+  for(const [ox,oz,o,fruit] of heads){
+   pot(lx+ox,y,lz+oz,o,false);
+   for(let i=0;i<8;i++){
+    const a=i*Math.PI*.25+r()*.32,n=o*(.95+r()*.35),up=o*(1.05+r()*.5);
+    egg([0x6d9a41,0x82ae4f,0x588438,0x93b95b][i%4],lx+ox+Math.cos(a)*n*.62,y+o*1.24+up,lz+oz+Math.sin(a)*n*.62,o*.62,o*.17,o*.37,.28,-a,Math.cos(a)*.15);
+   }
+   egg(0xa5c46b,lx+ox,y+o*2.92,lz+oz,o*.5,o*.24,o*.5);
+   if(fruit)for(let k=0;k<3;k++){const a=k*2.12+r();egg(k%2?0xb9442a:0xc8562d,lx+ox+Math.cos(a)*o*1.06,y+o*2.06,lz+oz+Math.sin(a)*o*1.06,.040,.036,.040);}
+  }
+ }
+ // Pressed brass leaf-count tags on the shelf lips: one, two, then three leaves.
  for(let i=0;i<3;i++){
-  const y=.43+i*.62;
-  box(0x685641,lx,y,lz,.86,.081,2.08);
-  for(let j=0;j<6;j++)pot(lx+(j%2?.17:-.15),y+.044,lz-.78+j*.29,.085+r()*.049,i!==0);
-  if(i>0)glow.box(0xf6bd75,lx+.05,y-.073,lz,.119,.038,1.52);
+  const ty=.43+i*.62,tz=lz+.74;
+  box(0x8a6b3f,lx+.438,ty,tz,.014,.118,.152);box(0x6d5432,lx+.446,ty,tz,.007,.092,.126);
+  const spots=i===0?[[0,.016]]:i===1?[[-.018,.012],[.018,.012]]:[[-.024,.006],[.024,.006],[0,.022]];
+  for(let k=0;k<spots.length;k++){const [oz,oy]=spots[k],tilt=i===1?(k===0?-.58:.58):i===2?(k===2?0:(k===0?-.62:.62)):0;
+   egg(0xd9bd7f,lx+.451,ty+oy+.022,tz+oz,.006,.028,.013,tilt,0,0);}
  }
  crate(-5.25,ground,-16.47,.87,.63,.46);
  crate(-6.20,ground,-16.53,.73,.52,.42);
@@ -208,6 +243,8 @@ export function makeGardenLife(scene){
   fragmentShader:'varying vec3 tint;varying float opacity;void main(){gl_FragColor=vec4(tint,opacity);\n#include <colorspace_fragment>\n}'});
  function mesh(b,m,n){const o=b.mesh(m,n);if(m!==shadow){o.geometry.setAttribute('color',o.geometry.getAttribute('pigment'));o.geometry.deleteAttribute('pigment');o.geometry.deleteAttribute('surface');}return o;}
  const meshes=[mesh(solid,material,'Hydroponics • occupied potting station and gardener'),mesh(glow,emiss,'Hydroponics • lantern flames'),mesh(shade,shadow,'Hydroponics • contact shadows')];
+ // Warm spill from the rack's grow strips so every staged tier and its leaf tag reads from the aisle.
+ const stageLight=new T.PointLight(0xffcf92,21,7.2,1.8);stageLight.position.set(-4.5,2.3,-17.45);scene.add(stageLight);
  sphere.dispose();torus.dispose();
  scene.add(...meshes);
  return {triangles:meshes.reduce((n,o)=>n+o.geometry.index.count/3,0),draws:3};

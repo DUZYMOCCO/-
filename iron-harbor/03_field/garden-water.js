@@ -50,11 +50,11 @@ export function makeGardenWater(scene){
         float b=(1.-smoothstep(.019,.048,abs(d-life*.48)))*.32;
         return (a+b)*(1.-life)*(1.-life)*amp;
       }
-      float reflectedLamp(vec2 p,vec2 lamp,vec2 wave){
+      float reflectedLamp(vec2 p,vec2 lamp,float height,vec2 wave){
         // Virtual lamp reflected below the plane: its contact point on the surface
         // follows the camera, unlike a decal stuck under the hanging fixture.
         float cameraH=max(cameraPosition.y-vPool.y,.2);
-        vec2 center=mix(cameraPosition.xz,lamp,cameraH/(cameraH+2.80));
+        vec2 center=mix(cameraPosition.xz,lamp,cameraH/(cameraH+height-vPool.y));
         vec2 sight=normalize(lamp-cameraPosition.xz+vec2(.001));
         vec2 q=p-center;
         vec2 axis=vec2(dot(q,vec2(sight.y,-sight.x)),dot(q,sight));
@@ -95,16 +95,23 @@ export function makeGardenWater(scene){
         float broken=smoothstep(-.31,.48,wiggle.x+fine.y*.56)*smoothstep(-.49,.20,wiggle.y);
         color+=vec3(.032,.095,.13)*(comb*.63+crossBand*.30)*broken*(.21+.79*grazing)*fineFade;
         color*=.79+.21*ahead;
-        // Choose the closest two virtual fixtures in each of the two actual light rows.
-        float virtualZ=mix(cameraPosition.z,p.y,(max(cameraPosition.y-vPool.y,.2)+2.80)/max(cameraPosition.y-vPool.y,.2));
-        float litZ1=virtualZ>-5.7?1.2:(virtualZ>-12.72?-5.70:-12.72);
-        float litZ2=virtualZ>-5.7?-5.70:(virtualZ>-12.72?-12.72:-19.22);
-        float core=reflectedLamp(p,vec2(1.03,litZ1),wiggle)
-                  +reflectedLamp(p,vec2(1.03,litZ2),wiggle)
-                  +reflectedLamp(p,vec2(5.45,litZ1),wiggle)
-                  +reflectedLamp(p,vec2(5.45,litZ2),wiggle);
-        color+=vec3(.99,.50,.139)*core*.64;
-        color+=vec3(.46,.30,.13)*smoothstep(.39,.86,core)*.52;
+        // Match the lamp positions of the two hanging rows in garden-vault.
+        // Give neighbours a continuous hand-off as the camera moves.
+        float cameraH=max(cameraPosition.y-vPool.y,.2);
+        float virtualZ=mix(cameraPosition.z,p.y,(cameraH+2.64-vPool.y)/cameraH);
+        float slot=clamp((2.1-virtualZ)/3.13,0.,7.);
+        float i0=floor(slot), i1=min(i0+1.,7.);
+        float z0=2.1-i0*3.13, z1=2.1-i1*3.13;
+        float h0=2.64+mod(i0,3.)*.05, h1=2.64+mod(i1,3.)*.05;
+        float hand=fract(slot);
+        float g0=1.-smoothstep(.64,1.,hand);
+        float g1=smoothstep(0.,.36,hand);
+        float core=g0*(reflectedLamp(p,vec2(1.03,z0),h0,wiggle)
+                       +reflectedLamp(p,vec2(5.45,z0),h0,wiggle))
+                  +g1*(reflectedLamp(p,vec2(1.03,z1),h1,wiggle)
+                       +reflectedLamp(p,vec2(5.45,z1),h1,wiggle));
+        color+=vec3(.99,.56,.213)*core*.67;
+        color+=vec3(.53,.34,.15)*smoothstep(.37,.87,core)*.55;
         float greens=1.-smoothstep(.0,.74,abs(abs(p.x-3.30)-1.93));
         color+=vec3(.053,.155,.035)*greens*(.15+.33*max(wiggle.y,0.));
         float edge=min(min(p.x+.70,7.40-p.x),min(4.-p.y,p.y+23.));
@@ -212,6 +219,17 @@ export function makeGardenWater(scene){
             *smoothstep(-2.7,.75,gardenStone.x)
             *(1.-smoothstep(1.6,4.1,gardenStone.z))
             *smoothstep(-22.9,-19.7,gardenStone.z);
+          // Keep the cool bounce low on the wet east bank and outside the aisle.
+          float bank=smoothstep(6.9,7.75,gardenStone.x)
+            *smoothstep(.04,.18,gardenStone.y)*(1.-smoothstep(.37,1.78,gardenStone.y))
+            *smoothstep(-22.8,-20.9,gardenStone.z)*(1.-smoothstep(3.2,4.1,gardenStone.z));
+          if(bank>.005){
+            vec2 r=vec2(gardenStone.z*1.38,gardenStone.y*2.12+gardenStone.x*.25);
+            float vein=web(r,uWaterClock*.83);
+            float surge=.56+.44*sin(r.x*.78+uWaterClock*.62+sin(r.y*1.65));
+            outgoingLight+=bank*(vec3(.014,.038,.046)*surge
+              +vec3(.019,.100,.126)*vein*(.32+.68*surge));
+          }
           if(roofRange>.005){
             vec2 r=vec2(gardenStone.x*.93+gardenStone.y*.44,gardenStone.z*1.04);
             float rippleTime=uWaterClock*.68;

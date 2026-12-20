@@ -264,28 +264,61 @@ function journey(s,emit){
   }
 }
 const nonRailClearance=Object.freeze({treads:true,ignoreRails:true});
-// Project oblique driving onto the actual obstacle tangent, not a world axis.
-function obstacleSlide(ox,oz,x,z){
-  const dx=x-ox,dz=z-oz,speed=Math.hypot(dx,dz);
-  if(speed<1e-7||isBlocked(ox,oz,1.75,nonRailClearance))return null;
-  let nx=0,nz=0,best=0;
+// Sweep the round hull to first contact, then spend the remaining frame
+// moving along that surface. The same calculation is used in reverse.
+const hullRadius=1.75, contactSkin=.001, glancingMin=.13;
+function firstTankContact(x,z,dx,dz){
+  const span=dx*dx+dz*dz,absX=Math.abs(dx),absZ=Math.abs(dz);
+  if(x<bounds.x0+hullRadius||x>bounds.x1-hullRadius||z<bounds.z0+hullRadius||z>bounds.z1-hullRadius)
+    return {overlap:true};
+  let hit=null,first=1;
+  const plane=(t,nx,nz)=>{
+    if(t>=-1e-9&&t<first){first=Math.max(0,t);hit={t:first,nx,nz,edge:true}}
+  };
+  if(dx>0)plane((bounds.x1-hullRadius-x)/dx,-1,0);
+  else if(dx<0)plane((bounds.x0+hullRadius-x)/dx,1,0);
+  if(dz>0)plane((bounds.z1-hullRadius-z)/dz,0,-1);
+  else if(dz<0)plane((bounds.z0+hullRadius-z)/dz,0,1);
   for(const o of obstacles){
     if(o.propId||o.railRun||isRollOver(o))continue;
-    const r=o.r+1.75,ex=x-o.x,ez=z-o.z;
-    if(ex*ex+ez*ez>=r*r)continue;
-    const u=ox-o.x,v=oz-o.z,len=Math.hypot(u,v);
-    if(len<1e-7)return null;
-    const a=u/len,b=v/len,inward=-(dx*a+dz*b);
-    if(inward>best){best=inward;nx=a;nz=b}
+    const u=x-o.x,v=z-o.z,r=o.r+hullRadius;
+    if(Math.abs(u)>r+absX||Math.abs(v)>r+absZ)continue;
+    const c=u*u+v*v-r*r;
+    if(c< -1e-7)return {overlap:true};
+    const along=u*dx+v*dz;
+    if(along>=0)continue;
+    const discriminant=along*along-span*c;
+    if(discriminant<=0)continue;
+    // A save exactly on the boundary can have a tiny rounding overlap.
+    const t=Math.max(0,(-along-Math.sqrt(discriminant))/span);
+    if(t>=first)continue;
+    const a=u+dx*t,b=v+dz*t,len=Math.hypot(a,b);
+    if(len>1e-8){first=t;hit={t,nx:a/len,nz:b/len,edge:false}}
   }
-  if(best<=0)return null;
-  const tx=dx+best*nx,tz=dz+best*nz,tangent=Math.hypot(tx,tz);
-  if(tangent<.19*speed)return null;
-  // The tangent computed at the current position is conservative for a round
-  // hull collider. Check the destination against every solid wall and boundary.
-  const px=ox+tx,pz=oz+tz;
-  if(isBlocked(px,pz,1.75,nonRailClearance))return null;
-  return {x:px,z:pz};
+  return hit;
+}
+function tankContact(x,z,dx,dz,allowSlide){
+  let scrape=false,stop=false,edge=false,grazingRetain=1;
+  for(let i=0;i<3;i++){
+    const span=Math.hypot(dx,dz);
+    if(span<1e-7)break;
+    const h=firstTankContact(x,z,dx,dz);
+    if(!h){x+=dx;z+=dz;break}
+    if(h.overlap){
+      if(i===0)return null;
+      break;
+    }
+    edge||=h.edge;
+    const safe=Math.max(0,h.t-contactSkin/span);
+    x+=dx*safe;z+=dz*safe;
+    const inward=Math.min(0,dx*h.nx+dz*h.nz);
+    const tx=dx-inward*h.nx,tz=dz-inward*h.nz;
+    const ratio=Math.hypot(tx,tz)/span;
+    if(!allowSlide||ratio<glancingMin){stop=true;break}
+    scrape=true;grazingRetain=Math.min(grazingRetain,ratio);
+    dx=tx*(1-h.t);dz=tz*(1-h.t);
+  }
+  return {x,z,scrape,stop,edge,grazingRetain};
 }
 export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
   if(!(dt>0))return;
@@ -330,33 +363,44 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
     return d<2.25&&d<before;
   };
   if(x!==s.x||z!==s.z){
-    if(!blocked(x,z)){s.x=x;s.z=z}
-    else{
-      const slide=!foot&&!input.brake&&drive?obstacleSlide(oldX,oldZ,x,z):null;
-      if(slide){
-        s.x=slide.x;s.z=slide.z;s.speed*=Math.exp(-1.65*dt);s.drift=0;obstacleScraping=true;
-        // Generic obstacles share the scrape feedback without a repeated impact.
+    const motion=foot?null:tankContact(oldX,oldZ,x-oldX,z-oldZ,!input.brake);
+    if(motion){
+      s.x=motion.x;s.z=motion.z;
+      if(motion.stop){
+        if(s.time-s.lastImpact>1.45&&Math.abs(s.speed)>2.6){
+          s.lastImpact=s.time;
+          emit({type:'impact',edge:motion.edge,speed:Math.abs(s.speed)});
+        }
+        pressingObstacle=!motion.edge&&!input.brake&&drive>0&&s.speed>0;
+        s.speed*=.42;s.drift=0;
+      }else if(motion.scrape){
+        // Retain most speed in a shallow scrape. A steep scrape loses more,
+        // without reapplying the normal-impact brake every frame.
+        s.speed*=Math.exp(-(.85+.60*(1-motion.grazingRetain))*dt);
+        s.drift=0;obstacleScraping=true;
         if(!s.obstacleScraping&&s.time-(s.lastScrape??-10)>1.1){
           s.lastScrape=s.time;emit({type:'obstacleScrape'});
         }
-      }else{
-        const edge=x<bounds.x0+2||x>bounds.x1-2||z<bounds.z0+2||z>bounds.z1-2;
-        if(foot||edge||blocked(oldX,oldZ)){
-          if(!blocked(x,oldZ))s.x=x;
-          else if(!blocked(oldX,z))s.z=z;
-        }
-        if(s.time-s.lastImpact>1.45&&Math.abs(s.speed)>2.6){
-          s.lastImpact=s.time;
-          emit({type:'impact',edge,speed:Math.abs(s.speed)});
-        }
-        pressingObstacle=!edge&&!input.brake&&drive>0&&s.speed>0;
-        s.speed*=.42;s.drift=0;
       }
+    }else if(!blocked(x,z)){s.x=x;s.z=z}
+    else{
+      // Walking and recovery from a legacy save already in a collider
+      // keep their old axis escape; normal tank motion never uses it.
+      if(!blocked(x,oldZ))s.x=x;
+      else if(!blocked(oldX,z))s.z=z;
+      const edge=x<bounds.x0+2||x>bounds.x1-2||z<bounds.z0+2||z>bounds.z1-2;
+      if(s.time-s.lastImpact>1.45&&Math.abs(s.speed)>2.6){
+        s.lastImpact=s.time;
+        emit({type:'impact',edge,speed:Math.abs(s.speed)});
+      }
+      pressingObstacle=!edge&&!input.brake&&drive>0&&s.speed>0;
+      s.speed*=.42;s.drift=0;
     }
     const moved=Math.hypot(s.x-oldX,s.z-oldZ);
     // Only committed movement can crush a segment. A hard wall in front
     // never disappears, even when it is placed beside a rail.
     if(!foot&&moved>1e-5){
+      const impactSpeed=Math.max(Math.abs(s.speed),moved/dt);
       eachCrushedProp(s.x,s.z,radius,broken,p=>{
         broken.add(p.id);
         s.speed*=p.kind==='wood'?.984:.963;
@@ -368,7 +412,8 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
         s.speed*=.86;s.railJolt=.26;
         for(const hit of hits){
           crushed.add(hit.id);
-          emit({type:'railCrush',...hit,dir:Math.abs(s.x-oldX)>.001?Math.sign(s.x-oldX):Math.sign(hit.x-oldX)||1});
+          emit({type:'railCrush',...hit,dir:Math.abs(s.x-oldX)>.001?Math.sign(s.x-oldX):Math.sign(hit.x-oldX)||1,
+            dx:(s.x-oldX)/moved,dz:(s.z-oldZ)/moved,speed:impactSpeed});
         }
       }
     }

@@ -1,38 +1,51 @@
 import {seatTap} from '../integration/seat-controls.js';
 // Intro ride is limited to the existing straight tutorial road. It never starts on load.
 export function introRide(state,{turn=()=>{},notify=()=>{}}={}){
- let mode='ready',returning=false,ownTurn=false;
- const stop=(why)=>{if(ownTurn)state.turnTarget=null;ownTurn=false;mode='off';if(why)notify(why);};
+ let mode='ready',returning=false,ownTurn=false,initialReturns=0;
+ const road=combatRide(state,{network:[[[0,14],[0,-237]]],topDrive:.60});
+ const stop=(why)=>{road.stop();if(ownTurn)state.turnTarget=null;ownTurn=false;mode='off';if(why)notify(why);};
  return {
    get mode(){return mode},
-   start(){if(mode==='ready'&&state.atHome&&!state.departed&&!state.trip&&Math.abs(state.x)<2&&Math.abs(state.z)<2){mode='running';return true}return false},
+   start(){if(mode==='ready'&&state.atHome&&!state.departed&&!state.trip&&Math.abs(state.x)<2&&Math.abs(state.z)<2){mode='running';initialReturns=state.returns||0;return true}return false},
    stop,
    input(user){
      if(mode==='off')return user;
      if(user.drive||user.steer||user.brake){stop();return user}
      if(mode!=='running')return user;
      if(state.disabled||state.destination||Math.abs(state.x)>4||state.z>4||state.z<-228||
-        state.blockageTime>.22||state.time-state.lastImpact<.3){
+        state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle'){
        stop('PONCO：停止しました。ここからは手動運転です。');return {brake:true};
      }
-     if(state.returns||state.stage==='home'){
+     if(returning&&state.atHome&&state.returns>initialReturns){
        stop('PONCO：工房に到着しました。');return {brake:true};
      }
      if(state.stage==='return'&&!returning){
-       returning=true;turn();ownTurn=true;
+       returning=true;road.stop();turn();ownTurn=true;
+       notify('PONCO：回収完了。工房へ戻ります。');
+     }
+     if(returning&&state.atHome&&!state.departed){
+       stop('PONCO：帰路を終了しました。工房への搬入は完了していません。');return {brake:true};
      }
      if(state.turnTarget!==null){
        if(!ownTurn){stop();return user}
        return user;
      }
      ownTurn=false;
-     const heading=Math.atan2(-state.x,returning?-12:12);
-     const error=Math.atan2(Math.sin(heading-state.heading),Math.cos(heading-state.heading));
-     return {drive:Math.abs(error)>.45?0:.70,steer:Math.max(-1,Math.min(1,error*1.85))};
+     if(!road.active&&!road.start()){
+       stop('PONCO：停止しました。ここからは手動運転です。');return {brake:true};
+     }
+     const next=road.input(user);
+     if(!road.active)stop('PONCO：停止しました。ここからは手動運転です。');
+     return next;
    }
  };
 }
 import {combatRide} from './ponco-combat.js';
+export function combatRideRefusal(state){
+ if(state.destination)return 'PONCO：地図で指定した目的地への自動運転はまだできません。地図の案内に沿って手動で進んでください。';
+ if(state.turnTarget!==null||state.hold)return 'PONCO：旋回や停車中は運転を交代できません。';
+ return 'PONCO：道に出て、進む方向を向いてください。';
+}
 export function installIntroRide(host,profile){
  const s=host.state;
  const introEligible=profile?.revision===0&&!profile?.returns&&s.stage==='outbound'&&!s.destination&&!s.cargo&&!s.hasPickedParts&&!Object.keys(s.cargoGoods||{}).length;
@@ -50,7 +63,7 @@ export function installIntroRide(host,profile){
    if(ride.mode==='running'){ride.stop();return}
    if(combat.active){combat.stop();return}
    if(combat.start()){host.preferPassengerView();host.toast('PONCO運転中。照準と発射はあなたが操作。',2200);}
-   else host.toast('PONCO：道に出て、進む方向を向いてください。',2000);
+   else host.toast(combatRideRefusal(s),2800);
  });
  if(introEligible)document.querySelector('#field-hud').append(b);
  b.addEventListener('click',()=>{

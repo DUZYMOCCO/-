@@ -1,8 +1,16 @@
-import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
+import {mergeGeometries,mergeVertices} from './vendor/BufferGeometryUtils.js';
 
 // All solids share a material and all instances of each solid share geometry.
 // No texture requests, transparent sprites, rigid-body solver, or extra lights.
-export function createPropCrushArt(T,scene,heightAt,places){
+const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+export function woodImpactProfile({dx=0,dz=-1,yaw=0,speed=0,side=0}={}){
+  const len=Math.hypot(dx,dz),x=len>.001?dx/len:0,z=len>.001?dz/len:-1;
+  const alongX=x*Math.cos(yaw)-z*Math.sin(yaw),alongZ=x*Math.sin(yaw)+z*Math.cos(yaw);
+  const grainYaw=yaw+(Math.abs(alongX)>Math.abs(alongZ)?Math.PI*.5:0);
+  const energy=clamp((Number.isFinite(speed)?speed:0)/16,0,1);
+  return {x,z,grainYaw,energy,favouredSide:Math.sign(side),boards:energy>.62?3:2,chips:7+Math.floor(5*energy)};
+}
+export function createPropCrushArt(T,scene,heightAt,places,initial=[]){
   const root=new T.Group();root.name='roadside-crush';scene.add(root);
   const material=new T.MeshStandardMaterial({vertexColors:true,metalness:.13,roughness:.84,flatShading:true});
   const po=new T.Object3D(),parts=[],meshes=[],resources=new Set();
@@ -55,6 +63,22 @@ export function createPropCrushArt(T,scene,heightAt,places){
   cyl(-.064,.282,.013,.43,.44,.019,'#58483c');const drumHeap=finish();
   // Deliberately irregular splinters: one end has exposed, light end grain.
   box(0,0,0,1,.12,.216,wood[2]);box(.437,.009,0,.124,.127,.223,pale,0,.11);const splinter=finish();
+  // Open-grain broken end, not a brick-shaped particle.
+  const poly=(points,depth,color,y)=>{
+    const sh=new T.Shape();points.forEach(([x,z],i)=>i?sh.lineTo(x,-z):sh.moveTo(x,-z));sh.closePath();
+    const g=new T.ExtrudeGeometry(sh,{depth,bevelEnabled:false}).rotateX(-Math.PI/2);
+    part(mergeVertices(g),0,y,0,color);g.dispose();
+  };
+  poly([[-.56,-.116],[.34,-.116],[.59,-.082],[.43,-.028],[.58,.019],[.39,.063],[.54,.109],[-.56,.108]],.07,wood[2],-.035);
+  // The pale end-grain strip follows the chipped shape instead of squaring it off.
+  poly([[.32,-.112],[.56,-.081],[.402,-.027],[.553,.019],[.366,.064],[.512,.106],[.31,.106],[.382,.051],[.320,.009],[.371,-.053]],.004,pale,.037);
+  for(const [x,z,l,a] of [[-.09,-.073,.69,.008],[-.17,.044,.59,-.006],[.01,.077,.47,.009],[-.29,-.026,.37,-.013]]){
+    box(x,.037,z,l,.003,.011,dark,0,a);
+    box(x+.03,.037,z-.012,l*.68,.003,.007,wood[4],0,a);
+  }
+  const crateBoard=finish();
+  poly([[-.46,-.028],[.38,-.066],[.47,-.024],[.51,.008],[.23,.046],[-.30,.035]],.025,pale,-.01);
+  const crateChip=finish();
   cyl(0,0,0,.51,.51,.05,'#b9c2b8');cyl(0,.025,0,.439,.439,.022,'#cca979');
   cyl(0,-.031,0,.423,.423,.013,'#9a998b');
   cyl(.19,.048,.043,.070,.070,.026,iron,8);const lid=finish();
@@ -74,7 +98,12 @@ export function createPropCrushArt(T,scene,heightAt,places){
   const lowWood=batch('crush-wood-remains',woodHeap,32),lowDrum=batch('crush-drum-remains',drumHeap,32);
   const flyingWood=batch('crush-flying-splinters',splinter,38),flyingLid=batch('crush-flying-lids',lid,6),flyingBand=batch('crush-flying-seams',strip,16);
   const clouds=[{m:flyingWood,cap:38,q:[]},{m:flyingLid,cap:6,q:[]},{m:flyingBand,cap:16,q:[]}];
-  const broken=new Set(),remains=[];
+  const boardPool={m:batch('crate-grounded-boards',crateBoard,20),q:[],cap:20};
+  const chipPool={m:batch('crate-tiny-splinters',crateChip,58),q:[],cap:58};
+  const push=(pool,item)=>{if(pool.q.length>=pool.cap)pool.q.shift();pool.q.push(item);};
+  const byId=new Map(places.map(p=>[p.id,p]));
+  const broken=new Set([...initial].filter(id=>byId.has(id)));
+  const remains=[...broken].slice(-16).map(id=>byId.get(id));
   function place(m,index,x,y,z,yaw,rx=0,rz=0,sx=1,sy=sx,sz=sx){
     po.position.set(x,y,z);po.rotation.set(rx,yaw,rz,'YXZ');po.scale.set(sx,sy,sz);po.updateMatrix();
     m.setMatrixAt(index,po.matrix);
@@ -105,6 +134,23 @@ export function createPropCrushArt(T,scene,heightAt,places){
     broken.add(p.id);if(remains.length>=16)remains.shift();remains.push(p);sync();
     let seed=13;for(const k of p.id)seed=Math.imul(seed,33)^k.charCodeAt(0);
     const rnd=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+    if(p.kind==='wood'){
+      const profile=woodImpactProfile(p),{x:dx,z:dz,energy,grainYaw,favouredSide}=profile;
+      for(let i=0;i<profile.boards+profile.chips;i++){
+        const board=i<profile.boards;
+        const side=board?(i===0?(favouredSide||1):i===1?-(favouredSide||1):rnd()<.5?1:-1):rnd()<.5?1:-1;
+        const s=p.s||1,offset=side*(.19+rnd()*.28)*s,along=(rnd()-.5)*.32*s;
+        const x=p.x+dz*offset+dx*along,z=p.z-dx*offset+dz*along;
+        const fwd=(board?.46+2.9*energy:.8+4.8*energy)*(.55+rnd()*.65);
+        const vSide=side*(board?2.1+2.35*energy:3.6+3.9*energy)*(.6+rnd()*.62);
+        push(board?boardPool:chipPool,{x,z,y:heightAt(p.x,p.z)+s*(board?.55+rnd()*.41:.58+rnd()*.49),
+          vx:dx*fwd+dz*vSide,vz:dz*fwd-dx*vSide,vy:(board?1.36+rnd()*1.8:1.8+rnd()*3.5)+energy,
+          age:0,life:board?2.7+rnd()*.45:.31+rnd()*.26,rest:false,bounce:false,
+          yaw:grainYaw+(rnd()-.5)*(board?.75:2.6),rx:rnd()*.24,rz:(rnd()-.5)*.4,
+          spin:side*(board?2.2+rnd()*4.1:7+rnd()*10),size:s*(board?.62+rnd()*.51:.11+rnd()*.25)});
+      }
+      update(0);return true;
+    }
     function toss(type){
       const {q,cap}=clouds[type];if(q.length>=cap)q.shift();
       // Kick fragments out around the tracks so they read beyond the hull.
@@ -116,12 +162,34 @@ export function createPropCrushArt(T,scene,heightAt,places){
         a:0,life:type===1?2.05:.95+rnd()*.58,rx:rnd()*.49,rz:rnd()*.3,yaw:p.yaw+rnd()*5,
         spin:sign*(type===1?7+rnd()*3:4+rnd()*7),size:p.s*(type===1?.99:.41+rnd()*.68),bounces:0});
     }
-    if(p.kind!=='drum')for(let i=0;i<(p.kind==='wood'?11:4);i++)toss(0);
-    if(p.kind!=='wood'){toss(1);for(let i=0;i<5;i++)toss(2);}
+    if(p.kind==='pallet')for(let i=0;i<4;i++)toss(0);
+    toss(1);for(let i=0;i<5;i++)toss(2);
     update(0);return true;
   }
   function update(dt){
     if(!Number.isFinite(dt)||dt<0)return;dt=Math.min(.12,dt);
+    for(const [pool,board] of [[boardPool,true],[chipPool,false]]){
+      const {m,q}=pool;if(!q.length&&!m.count)continue;let n=0;
+      for(const o of q){
+        if((o.age+=dt)>=o.life)continue;
+        if(!o.rest){
+          o.x+=o.vx*dt;o.z+=o.vz*dt;o.y+=(o.vy-5.8*dt)*dt;o.vy-=11.6*dt;
+          o.rx+=dt*o.spin;o.rz+=dt*o.spin*.35;o.yaw+=dt*o.spin*.31;
+          // Only the larger boards ever sample and land on terrain.
+          if(board){
+            const ground=heightAt(o.x,o.z)+.054*o.size;
+            if(o.y<=ground){
+              o.y=ground;
+              if(!o.bounce&&o.vy<-2){o.bounce=true;o.vy*=-.19;o.vx*=.39;o.vz*=.39;o.spin*=.42;}
+              else{o.rest=true;o.rx=.04;o.rz=.018;}
+            }
+          }
+        }
+        const scale=o.size*Math.min(1,(o.life-o.age)/(board?.28:.17));
+        place(m,n,o.x,o.y,o.z,o.yaw,o.rx,o.rz,scale);q[n++]=o;
+      }
+      q.length=n;count(m,n);
+    }
     for(let type=0;type<clouds.length;type++){
       const {m,q}=clouds[type];if(!q.length&&!m.count)continue;let n=0;
       for(const o of q){

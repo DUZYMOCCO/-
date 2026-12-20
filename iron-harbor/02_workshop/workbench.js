@@ -1,7 +1,7 @@
 import {crewMenu} from './crew-menu.js'
 import {assignCrew,crewFor,CREW_ROSTER,CREW_SEATS} from './crew.js'
 import {createWorkshop, validWorkshop, rideProfile, planCraft, heatPosition, heatDirection, hitPoints, heatingScore,
-  forge, equip, switchChassis, switchEngine, loadoutStatus, ENGINE_TYPES, tieRibbon, CHASSIS, RECIPES, MATERIALS, TRAITS} from './workshop.js'
+  forge, equip, switchChassis, switchEngine, switchFrontKit, FRONT_KITS, loadoutStatus, ENGINE_TYPES, tieRibbon, CHASSIS, RECIPES, MATERIALS, TRAITS} from './workshop.js'
 import {garageArt,armorStamp} from './garage-art.js'
 import {renderReturnSummary} from './return-summary.js'
 
@@ -357,6 +357,8 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       <div class="recipes">${engines}</div>
       ${note('やりくり','出力は走行用。軽量機は積載枠＋1。重トルク機は重さ＋2、浅瀬や雪に強い。速度計は装甲なしの標準初号車と同じ地形での最高速比。')}
       <div class="road">舗装 ${pct(p.speed)}　砂 ${pct(p.speed*p.terrain.sand)}　雪 ${pct(p.speed*p.terrain.snow)}　森 ${pct(p.speed*p.terrain.forest)}</div>
+      ${title('前面装備','小型モンスターへの体当たり')}
+      <div class="recipes">${Object.entries(FRONT_KITS).map(([id,f])=>button('front-kit',`<b>${f.label}</b><span>${f.detail}</span>`,{id,selected:id===(state.equipped.front??'none'),disabled:id===(state.equipped.front??'none')})).join('')}</div>
       ${found?note('保管','今の装甲を載せ替える。元の車台もここに残る。'):note('手がかり','旧荷継場で古い車台を発掘して、工房へ持ち帰ろう。')}
     `
   }
@@ -608,6 +610,11 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
         commit(next,'エンジンを載せ替えた。')
         focus='[data-action="engine"][data-id="'+baseEngine()+'"]'
         break
+      }
+      case 'front-kit': {
+        const next=switchFrontKit(state,id);if(next===state)return;
+        commit(next,FRONT_KITS[id].label+'に切り替えた。');
+        focus='[data-action="front-kit"]:not([disabled])';break;
       }
       case 'switch':
         if(!shopFit({chassis}).ok)return

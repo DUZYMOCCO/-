@@ -13,6 +13,7 @@ import {fieldControls} from './controls.js';
 import {applyFastTravel,fastTravelStatus} from './fast-travel.js';
 import {crushProps} from './world.js';
 import {createPropCrushArt} from './prop-crush-art.js';
+import {propCrushCheckpoint} from './prop-crush-checkpoint.js';
 import {createRailCrushArt} from './rail-crush-art.js';
 import {putSaltCache} from './salt-cache-art.js';
 
@@ -22,10 +23,12 @@ export function startField(options={}){
   renderer.outputColorSpace=T.SRGBColorSpace;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(51,1,.2,1600);
   const state=makeState(),materials=makeMaterials(scene);
+  const smashed=propCrushCheckpoint(crushProps);
+  for(const id of smashed.restore())state.crushedProps.add(id);
   const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint);
   const town=buildSettlements(scene,materials.paint),props=glbAssets(scene);
   const railArt=createRailCrushArt(T,scene,heightAt);
-  const propArt=createPropCrushArt(T,scene,heightAt,crushProps);
+  const propArt=createPropCrushArt(T,scene,heightAt,crushProps,state.crushedProps);
   const fieldSee=(x,y,z,X,Y,Z)=>canSee(x,y,z,X,Y,Z,state.crushedRails,state.crushedProps);
   const fieldBlocked=(x,z,r,options)=>isBlocked(x,z,r,{...options,destroyedRails:state.crushedRails,destroyedProps:state.crushedProps});
   const weather=addWeather(scene,materials.uniforms),signs=addSigns(scene),saltCache=putSaltCache(T,scene);
@@ -54,7 +57,7 @@ export function startField(options={}){
     if(e.type==='salvage')controls.salvageReceipt();
     if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
-    if(e.type==='propCrush')propArt.burst(e);
+    if(e.type==='propCrush'){propArt.burst(e);smashed.remember(state.crushedProps);}
     if(e.type==='railCrush'){railArt.burst(e);controls.toast('ガードレールを踏破',820);}
     if(e.type==='obstacleScrape')controls.toast('障害物に沿って走行',820);
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
@@ -278,7 +281,8 @@ export function startField(options={}){
       const step=1/60;
       while(carry>=step&&!host.paused){
         const before=state.evacuationMode??'vehicle';
-        carry-=step;tick(state,state.townSeat?{brake:true}:introInput?introInput(input):input,step,event,roadCargoGate);emit('step',{dt:step,state,input});
+        const travelFrom=before==='vehicle'?{x:state.x,z:state.z}:null;
+        carry-=step;tick(state,state.townSeat?{brake:true}:introInput?introInput(input):input,step,event,roadCargoGate);emit('step',{dt:step,state,input,travelFrom});
         if((state.evacuationMode??'vehicle')!==before){
           // A held pedal/stick/key belongs to the previous body. This frame's
           // captured input must not be reused after ejection or garage recovery.

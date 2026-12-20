@@ -7,6 +7,7 @@ import {makeHearthGarage} from './hearth-garage-stage.js';
 import {garageSurface} from './hearth-garage-material.js';
 import {makeHearthJunction} from './hearth-junction-art.js';
 import {makeHearthHabitation} from './hearth-habitation.js';
+import {makeSpring} from './hearth-lake-spring.js';
 import {makeHearthLakeDressing} from './hearth-lake-dressing.js';
 import {makeHearthUtilityDressing} from './hearth-utility-dressing.js';
 import {makeGuildWantedBill} from './guild-wanted-bill.js';
@@ -150,8 +151,9 @@ export function makeTownRoom(id,{rescued=0}={}){
   box(0x777b69,0,5.006,-13.19,6.71,.161,.193);
   sign('旧搬入口',0,4.75,-13.14);
  }
- let waterMat;
+ let waterMat, springArt;
  function lake(){
+  springArt=makeSpring(scene);
   const rand=()=>rnd();const rim=[0x465a66,0x2f424e,0x536170,0x384f5c];
   // An irregular grotto roof and sides, leaving an unlit water tunnel at the far right.
   for(let ring=0;ring<15;ring++){const z=14-ring*3.0;
@@ -171,20 +173,40 @@ export function makeTownRoom(id,{rescued=0}={}){
   const water=new T.PlaneGeometry(35,59,1,1);water.rotateX(-Math.PI/2);water.translate(0,-.60,-7);
   waterMat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{time:{value:0}},vertexShader:`varying vec3 v; void main(){v=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}`,
    fragmentShader:`varying vec3 v;uniform float time;
+   float waterHash(vec2 p){return fract(sin(dot(p,vec2(27.62,113.91)))*43758.55);}
+   float waterNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(waterHash(i),waterHash(i+vec2(1,0)),f.x),mix(waterHash(i+vec2(0,1)),waterHash(i+1.),f.x),f.y);}
    float dockGlow(vec3 p,vec3 r,vec3 l){
      vec3 q=p+r*(l.y-p.y)/max(.035,r.y);
      vec2 d=(q.xz-l.xz)*vec2(2.,.38);
      return exp(-dot(d,d)*2.7)*smoothstep(.03,.14,r.y);
    }
    void main(){
-    vec2 p=v.xz;float w=sin(p.y*4.+.36*sin(p.x*2.7+time*.5)+time*.68)+.38*sin(p.y*10.+p.x*1.9-time*.7);
-    float ripple=smoothstep(.77,1.21,w);float blue=exp(-abs(p.x-3.4-sin(p.y*.15))*0.35);
-    vec3 normal=normalize(vec3(cos(p.y*4.+p.x*.2+time*.60)*.035,1.,(w-.5)*.073));
+    vec2 p=v.xz;float t=time;float chop=waterNoise(p*vec2(1.16,.74)+vec2(t*.073,t*.041));float chop2=waterNoise(p*vec2(2.57,.80)-vec2(t*.06,t*.04));
+    float w1=sin(p.y*3.6+p.x*.49+4.65*chop+.88*sin(p.x*1.51+p.y*.46+t*.34)+t*.76);
+    float w2=sin(p.y*8.7-p.x*.96+4.46*chop2+1.32*sin(p.x*1.85-t*.37)-t*.93);
+    float w3=sin(p.y*13.9+p.x*2.2+2.61*chop+1.5*sin(p.x*.83+p.y*.41)+t*1.05);
+    float w=w1*.57+w2*.28+w3*.15;
+    float fine=.50*sin(p.y*30.+p.x*3.8+t*1.21)+.31*sin(p.y*23.-p.x*4.1+sin(t*.71+p.y))+ .19*sin(p.y*41.+p.x*8.1-t);float flakes=smoothstep(.25,.81,w*.68+fine*.32);float rib=smoothstep(.27,.89,w)*(.24+.76*chop2)*(.44+.56*smoothstep(-.52,.75,sin(p.x*1.38-p.y*.85+t*.29)));
+    vec3 normal=normalize(vec3(.028*cos(p.x*1.9+p.y*3.4+t*.61)+.013*w2,1.,w*.031));
     vec3 r=reflect(normalize(v-cameraPosition),normal);
-    float warm=dockGlow(v,r,vec3(-.87,1.62,2.4))+.73*dockGlow(v,r,vec3(-.87,1.62,-3.6));
-    vec3 c=mix(vec3(.031,.081,.11),vec3(.085,.207,.239),blue)+ripple*vec3(.072,.211,.240)*blue;
-    c+=vec3(.73,.40,.19)*warm*(.29+ripple*.41);
-    gl_FragColor=vec4(c*mix(.37,1.,smoothstep(-30.,-1.,p.y)),1.);}`});
+    float warm=dockGlow(v,r,vec3(-.87,1.62,2.4))+.9*dockGlow(v,r,vec3(-.87,1.62,-3.6))+.65*dockGlow(v,r,vec3(-3.04,1.53,4.75));
+    float springLight=0.;
+    for(int k=0;k<3;k++){
+     float n=float(k);vec3 l=vec3(4.25+n*.77,.45+n*1.29,-8.9-n*1.64);vec3 q=v+r*(l.y-v.y)/max(.040,r.y);
+     vec2 d=(q.xz-l.xz)*vec2(.51,.19);springLight+=exp(-dot(d,d)*.70)*(.42+.15*n);
+    }
+    float blackShore=.18+.82*smoothstep(-32.,-3.,p.y);
+    float blue=exp(-.16*abs(p.x-4.6+.74*sin(p.y*.29)));
+    vec3 c=mix(vec3(.035,.064,.079),vec3(.054,.109,.134),blue)*(.81+.28*w1)*blackShore;
+    c+=vec3(.033,.128,.134)*rib*blue*blackShore;
+    c+=vec3(.054,.263,.27)*min(springLight,1.4)*(.16+.5*rib+.12*flakes)*(.61+.39*chop2);
+    c+=vec3(.71,.39,.166)*min(1.,warm)*(.31+.64*rib);
+    float dist=length((p-vec2(3.75,-8.62))*vec2(.72,1.24));float wake=exp(-dist*.81)*smoothstep(-.30,.43,sin(dist*13.-t*1.77+.62*sin(p.x*3.)));
+    c+=vec3(.074,.16,.156)*wake*(.27+.68*flakes);
+    float finePath=exp(-.31*abs(p.x-3.8-.28*sin(p.y*.39)))*smoothstep(-18.,-8.9,p.y);
+    c+=vec3(.080,.169,.181)*flakes*finePath*(.36+.43*smoothstep(-.42,.75,w2));
+    gl_FragColor=vec4(c,1.);}`});
   let o=new T.Mesh(water,waterMat);scene.add(o);extras.push(water,waterMat);
  }
  const enhanced=rich?makeHearthGarage(scene,{sign}):id==='crossing'?makeHearthJunction(scene):null;
@@ -238,8 +260,8 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    return near?.dest||null;
   },arrival(from){return thresholdArrival(stops,from,clamp);},
   gateArrival(){if(!dock)return null;const [x,z,y]=clamp(gx,gz);return {x,y,z,yaw:dock.town.yaw,pitch:.015};},draw(renderer,aspect,pose,t){
-   if(waterMat)waterMat.uniforms.time.value=t;camera.aspect=aspect;camera.fov=aspect<.75?72:62;camera.updateProjectionMatrix();
+   if(waterMat){waterMat.uniforms.time.value=t;springArt?.update(t); }camera.aspect=aspect;camera.fov=aspect<.75?72:62;camera.updateProjectionMatrix();
    camera.position.set(pose.x,pose.y,pose.z);camera.rotation.order='YXZ';camera.rotation.set(pose.pitch,pose.yaw,0,'YXZ');renderer.render(scene,camera);
  },clamp,
- dispose(){guildBill?.dispose();enhanced?.dispose();habitation?.dispose();dressing?.dispose();locals.dispose();for(const o of [...extras,...labels])o.dispose();scene.clear();}};
+ dispose(){springArt?.dispose();guildBill?.dispose();enhanced?.dispose();habitation?.dispose();dressing?.dispose();locals.dispose();for(const o of [...extras,...labels])o.dispose();scene.clear();}};
 }

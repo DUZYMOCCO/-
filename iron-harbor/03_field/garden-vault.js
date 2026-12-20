@@ -134,6 +134,199 @@ export function makeGardenVault(scene,water){
  function wheel(x,y,z,rad,col){const tor=new T.TorusGeometry(rad,rad*.075,6,28);details.primitive(tor,col,x,y,z,1,1,1);tor.dispose();
   for(let i=0;i<6;i++){const a=i*TAU/6;pipe(col,[x,y,z],[x+rad*Math.cos(a),y+rad*Math.sin(a),z],rad*.04);}details.cyl(brass,x,y,z,rad*.15,rad*.29,9,Math.PI*.5);}
  wheel(5.2,3.0,-23.0,.76,0x88865c);
+// Water circulation, read in three shapes: the high cast supply main (wedge
+// collars and a paddle meter point downstream), branch drops feeding the far
+// end of each right-hand trough, and a low open return gutter along the wall.
+// A masonry sump by the outfall skims the race and the gutter hands the water
+// back to the upstream channel. Nothing here touches the race surface, lights,
+// reflections or the footway.
+let flowWheel=null,flowRipple=null;
+{
+ const mainX=7.65,mainY=1.76,gx=7.80,gy=2.24;
+ // Wedge flow collars on the main point +z. Rounded brass shoulders, iron gaskets.
+ for(const z of [-2.3,-6.9,-13.6,-18.2]){
+  details.cyl(brass,mainX,mainY,z,.194,.07,14,Math.PI*.5);
+  details.cyl(iron,mainX,mainY,z,.172,.024,12,Math.PI*.5);
+  for(const s of [-1,1])details.beam(0xc8a66a,[mainX-.212,mainY+s*.132,z-.10],[mainX-.212,mainY,z+.19],.028,.036);
+ }
+ // Branch drops to the far ends of the three downstream troughs in the right row.
+ for(const zf of [-8.15,-15.15,-21.15]){
+  details.cyl(bronze,mainX,mainY,zf,.183,.07,14,Math.PI*.5);
+  pipe(0x6b7a6f,[mainX,mainY,zf],[5.30,mainY,zf],.085);
+  pipe(iron,[7.99,2.30,zf],[6.28,1.86,zf],.024);
+  details.cyl(brass,5.30,mainY,zf,.112,.06,12);
+  pipe(aged,[5.30,mainY,zf],[5.30,.99,zf],.082);
+  details.cyl(iron,5.30,1.00,zf,.112,.06,12);
+  pipe(0x81593c,[5.30,1.00,zf],[5.30,.86,zf+.06],.076);
+  pipe(0x81593c,[5.30,.86,zf+.06],[5.30,.745,zf+.255],.070);
+  details.cyl(brass,5.30,.735,zf+.285,.098,.05,12,.32,0,0);
+  details.cyl(0x22302d,5.30,.712,zf+.306,.070,.026,10,.32,0,0);
+ }
+ // Paddle flow meter on the main, facing the aisle: six brass vanes in a guard
+ // ring on a bracket. It turns with the water while the demo clock advances.
+ {
+  const zm=-9.95,mx=7.30;
+  details.beam(iron,[mainX-.08,1.56,zm],[mx,1.56,zm],.034,.034);
+  details.beam(iron,[mainX-.06,1.95,zm],[mx,1.82,zm],.026,.026);
+  const guard=new T.TorusGeometry(.315,.019,6,22);details.primitive(guard,brass,mx,mainY,zm,1,1,1,0,Math.PI*.5,0);guard.dispose();
+  details.cyl(iron,mx,mainY,zm,.046,.13,10,0,0,Math.PI*.5);
+  const wb=new Batch();
+  for(let k=0;k<6;k++){
+   const a=k*Math.PI/3;
+   wb.beam(0x8f8a70,[0,0,0],[0,Math.cos(a)*.275,Math.sin(a)*.275],.02,.02,1,5);
+   wb.box(0xd6b377,0,Math.cos(a)*.235,Math.sin(a)*.235,.155,.115,.019,a,0,0);
+  }
+  wb.cyl(0x5d5a4c,0,0,0,.055,.15,10,0,0,Math.PI*.5);
+  const wm=new T.MeshLambertMaterial({vertexColors:true,emissive:0x2e2616,emissiveIntensity:.55});
+  flowWheel=wb.mesh(wm,'庭園・流量計の羽根車');
+  flowWheel.geometry.setAttribute('color',flowWheel.geometry.getAttribute('pigment'));
+  flowWheel.geometry.deleteAttribute('pigment');flowWheel.geometry.deleteAttribute('surface');
+  flowWheel.position.set(mx,mainY,zm);scene.add(flowWheel);
+ }
+ // Low cast return gutter along the wall, cradled on iron bearers.
+ const gut0=2.95,seg=2.21,gzF=2.95-seg*11;
+ for(let k=0;k<11;k++){
+  const z1=gut0-seg*k,z0=z1-seg,zc=(z0+z1)*.5;
+  const c=[0x5d6a62,0x67766c,0x58655e,0x6e7d73][k%4];
+  box(c,gx,gy,zc,.36,.05,seg-.03);
+  box(c,gx-.18,gy+.07,zc,.05,.15,seg-.03);
+  box(c,gx+.18,gy+.07,zc,.05,.15,seg-.03);
+  box(0x9caf9f,gx-.186,gy+.152,zc,.072,.032,seg-.025);
+  box(0x9caf9f,gx+.186,gy+.152,zc,.072,.032,seg-.025);
+  if(k>0){
+   box(iron,gx,gy-.038,z1,.425,.045,.06);
+   box(iron,gx-.208,gy+.075,z1,.045,.185,.06);box(iron,gx+.208,gy+.075,z1,.045,.185,.06);
+  }
+  box(iron,8.015,gy-.004,zc,.30,.045,.07);
+  box(iron,8.06,gy+.115,zc,.07,.30,.075);
+  details.beam(iron,[8.075,gy+.28,zc],[gx+.186,gy+.03,zc],.032,.032);
+ }
+ // Return elbow at the launder's upstream end, discharging into the spring portal.
+ box(iron,gx,gy+.03,gzF-.015,.425,.17,.06);
+ pipe(iron,[gx,gy+.045,gzF-.06],[gx,gy+.045,gzF-.30],.118);
+ details.cyl(bronze,gx,gy+.045,gzF-.30,.152,.06,12,Math.PI*.5);
+ pipe(aged,[gx-.03,gy+.02,gzF-.36],[7.44,gy+.06,-21.98],.115);
+ details.cyl(bronze,7.44,gy+.06,-21.98,.148,.06,12,Math.PI*.42,0,.66);
+ pipe(aged,[7.42,gy+.03,-22.02],[6.42,gy-.04,-22.56],.11);
+ pipe(aged,[6.42,gy-.04,-22.56],[6.02,gy-.12,-22.82],.10);
+ details.cyl(brass,6.0,gy-.13,-22.84,.135,.06,12,Math.PI*.30,0,.35);
+ details.cyl(0x22302d,5.98,gy-.145,-22.86,.095,.03,10,Math.PI*.30,0,.35);
+ // Foreground sump: skimmer lip, masonry rim, sump water, suction pump and
+ // handwheel, connected up into the gutter head. Sits at the right-hand corner
+ // beside the main outfall, clear of the landing and the open water view.
+ {
+  const bx=7.36,bz=3.30,top=.46,th=.13;
+  si(0x6f6a5e,bx,.11,bz,1.06,.16,1.06);
+  box(0x0e2629,bx,.335,bz,.80,.03,.80);
+  si(0x8a806f,6.915,top-.15,2.775,.17,.30,th);
+  si(0x827a68,7.645,top-.15,2.775,.49,.30,th);
+  si(0x958b7d,7.20,top-.04,2.775,.40,.08,th);
+  si(0x827a68,bx,top-.15,3.825,1.06,.30,th);
+  si(0x958b7d,6.895,top-.15,bz,th,.30,1.06);
+  si(0x797770,7.825,top-.15,bz,th,.30,1.06);
+  for(const sx of [-1,1])for(const sz of [-1,1])si(0x9a917f,bx+sx*.50,top+.005,bz+sz*.50,.20,.06,.20);
+  // brass skimmer ramp in the notch under the lintel
+  details.beam(0xc2a067,[7.20,.055,2.585],[7.20,.25,2.895],.40,.026);
+  details.beam(0x6d5432,[7.20,.032,2.585],[7.20,.222,2.895],.44,.02);
+  // suction bell and riser, pump body, gauge, handwheel
+  details.cyl(rust,7.52,.445,3.48,.14,.07,12);
+  pipe(iron,[7.52,.42,3.48],[7.52,.99,3.48],.088);
+  box(iron,7.56,.86,3.48,.34,.36,.36);
+  box(brass,7.385,.86,3.48,.028,.25,.27);
+  for(const sy of [-1,1])for(const sz of [-1,1])details.cyl(0x8f8a70,7.368,.86+sy*.095,3.48+sz*.10,.018,.018,6,0,0,Math.PI*.5);
+  details.cyl(brass,7.365,.86,3.60,.072,.03,14,0,0,Math.PI*.5);
+  details.cyl(0xd9d2b0,7.349,.86,3.60,.055,.012,14,0,0,Math.PI*.5);
+  details.box(0x3a352a,7.343,.873,3.585,.008,.065,.014,0,0,-.55);
+  box(0x4a4a44,7.70,.56,3.48,.11,.26,.15);
+  details.cyl(iron,7.56,1.065,3.48,.045,.07,10);
+  const hw=new T.TorusGeometry(.088,.011,6,18);details.primitive(hw,brass,7.56,1.10,3.48,1,1,1,Math.PI*.5,0,0);hw.dispose();
+  for(let k=0;k<4;k++){const a=k*Math.PI/4;details.beam(brass,[7.56-.088*Math.cos(a),1.10,3.48-.088*Math.sin(a)],[7.56+.088*Math.cos(a),1.10,3.48+.088*Math.sin(a)],.018,.018);}
+  // pump riser climbing the wall and discharging into the launder head
+  pipe(aged,[7.70,1.04,3.52],[7.70,1.88,3.52],.08);
+  pipe(0x71867a,[7.70,1.88,3.52],[7.75,2.16,3.22],.078);
+  pipe(0x71867a,[7.75,2.16,3.22],[7.79,2.34,3.03],.078);
+  details.cyl(bronze,7.80,gy+.115,2.99,.118,.055,12,Math.PI*.42,0,.5);
+  details.cyl(0x22302d,7.82,gy+.075,2.985,.085,.03,10,Math.PI*.42,0,.5);
+  // animated sump surface
+  const basinGeo=new T.PlaneGeometry(.80,.80);basinGeo.rotateX(-Math.PI*.5);
+  const basinMat=new T.ShaderMaterial({uniforms:{uTime},vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`uniform float uTime;varying vec2 vUv;
+    void main(){
+     vec2 q=(vUv-vec2(.46,.52))*vec2(1.,1.02);
+     float r=length(q),a=atan(q.y,q.x);
+     float pull=smoothstep(.52,.10,r);
+     float sweep=.5+.5*sin(r*33.-uTime*4.3+a*2.);
+     float streak=smoothstep(.6,1.,sweep)*pull;
+     float swirl=.5+.5*sin(r*19.-uTime*2.5+a*3.1);
+     vec3 deep=vec3(.024,.10,.115),lit=vec3(.105,.36,.36),hi=vec3(.63,.86,.80);
+     vec3 c=mix(deep,lit,.24+.55*pull*(.35+.65*swirl));
+     c=mix(c,hi,streak*.5+.14*pull);
+     gl_FragColor=vec4(c,1.);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`});
+  const basin=new T.Mesh(basinGeo,basinMat);basin.position.set(bx,.357,bz);basin.name='庭園・受水桝の水面';scene.add(basin);
+ }
+ // Moving water inside the return gutter and down the return elbow.
+ const flowPos=[],flowUv=[],flowIdx=[];
+ let run=0;
+ const addFlow=(pts,width)=>{
+  const start=flowPos.length/3;
+  for(let i=0;i<pts.length;i++){
+   const p=pts[i],pa=pts[Math.max(0,i-1)],pb=pts[Math.min(pts.length-1,i+1)];
+   let dx=pb[0]-pa[0],dz=pb[2]-pa[2];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+   const nx=-dz,nz=dx;
+   if(i>0){const q=pts[i-1];run+=Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);}
+   flowPos.push(p[0]+nx*width*.5,p[1],p[2]+nz*width*.5,p[0]-nx*width*.5,p[1],p[2]-nz*width*.5);
+   flowUv.push(0,run/2.2,1,run/2.2);
+   if(i>0){const a=start+(i-1)*2;flowIdx.push(a,a+2,a+1,a+1,a+2,a+3);}
+  }
+ };
+ const gutterPts=[];for(let z=2.94;z>=-21.34;z-=1.02)gutterPts.push([gx,gy+.108,z]);
+ addFlow(gutterPts,.275);
+ addFlow([[5.99,gy-.15,-22.86],[5.975,1.72,-22.89],[5.965,1.15,-22.92],[5.96,.5,-22.95],[5.955,.06,-22.96]],.135);
+ const flowGeo=new T.BufferGeometry();
+ flowGeo.setAttribute('position',new T.Float32BufferAttribute(flowPos,3));
+ flowGeo.setAttribute('uv',new T.Float32BufferAttribute(flowUv,2));
+ flowGeo.setIndex(flowIdx);
+ const flowMat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{uTime},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float uTime;varying vec2 vUv;
+   void main(){
+    float across=min(vUv.x,1.-vUv.x)*2.;
+    float edge=smoothstep(0.,.34,across);
+    float s=vUv.y*9.-uTime*2.5;
+    float band=.5+.5*sin(s+sin(vUv.y*5.3)*1.5);
+    float crest=smoothstep(.74,.98,band)*smoothstep(.52,.94,sin(s*2.17+vUv.x*8.7)*.5+.5);
+    float glint=smoothstep(.86,1.,band);
+    vec3 deep=vec3(.032,.16,.18),mid=vec3(.075,.32,.34),hi=vec3(.62,.88,.85);
+    vec3 c=mix(deep,mid,.32+.68*band*edge);
+    c=mix(c,hi,crest*.52+glint*.34);
+    c*=.52+.48*edge;
+    gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`});
+ const flow=new T.Mesh(flowGeo,flowMat);flow.name='庭園・還水の流れ';scene.add(flow);
+ // small ripple where the return water meets the upstream race
+ {
+  const rg=new T.PlaneGeometry(.82,.82);rg.rotateX(-Math.PI*.5);
+  const rm=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{uTime},
+   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`uniform float uTime;varying vec2 vUv;
+    void main(){
+     vec2 q=(vUv-.5)*2.;float r=length(q);float a=atan(q.y,q.x);
+     float rings=.5+.5*sin(r*21.-uTime*3.4+a*1.);
+     float fall=exp(-r*r*4.2)*smoothstep(1.,.12,r);
+     float foam=smoothstep(.55,1.,rings)*fall;
+     gl_FragColor=vec4(mix(vec3(.16,.44,.46),vec3(.63,.88,.84),foam),foam*.62+.16*fall);
+     #include <colorspace_fragment>
+    }`});
+  flowRipple=new T.Mesh(rg,rm);flowRipple.position.set(5.95,.049,-22.96);flowRipple.name='庭園・還水の落ち口';scene.add(flowRipple);
+ }
+ // A warm work light over the sump reveals the pump, skimmer and gutter head.
+ const sumpLight=new T.PointLight(0xffd39a,16,6.4,1.8);sumpLight.position.set(6.62,2.05,3.12);scene.add(sumpLight);
+}
  // A remnant of the earlier aqueduct. The end elevation is a second
  // storey, rather than the blank end of an underground box.
  for(const ax of [-6.4,-3.35,-.30,2.75,5.8]){
@@ -204,5 +397,5 @@ export function makeGardenVault(scene,water){
  hgeo.setAttribute('position',new T.Float32BufferAttribute(hp,3));const hmat=new T.PointsMaterial({size:1.05,map:haloTx,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.38});
  scene.add(skin(mason,mat,'旧水路／石組とヴォールト'),skin(details,detailMat,'継ぎ足された送水管と栽培灯'),skin(light,emiss,'電球と反射傘'),
   skin(dark,neutral,'旧水路の暗部'),skin(warmGlass,emiss,'反射板'),new T.Points(hgeo,hmat));
- return {update(seconds){uTime.value=seconds;},dispose(){tex.dispose();haloTx.dispose();}};
+ return {update(seconds){uTime.value=seconds;if(flowWheel)flowWheel.rotation.x=seconds*2.45;},dispose(){tex.dispose();haloTx.dispose();}};
 }

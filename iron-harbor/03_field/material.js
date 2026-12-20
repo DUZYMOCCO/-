@@ -39,26 +39,32 @@ function grainTexture(){
 const common=`
 uniform sampler2D grain;
 uniform vec3 sunVector, sunColor, skyTop, skyLow, mistColor, shadeColor;
-uniform float daylight, clock, density, thermal, twilight;
+uniform float daylight, clock, density, thermal, twilight, deepNight;
 float sat(float x){return clamp(x,0.,1.);}
 vec3 haze(vec3 c,float dist,float height){
   float fog=1.-exp(-density*density*dist*dist);
   float dust=(1.-exp(-dist*.0048))*(.55*exp(-.035*max(0.,height))+.08);
   vec3 air=mix(mistColor,skyLow,clamp(height/265.,0.,.68));
+  air*=mix(1.,.30,deepNight); // terrestrial haze; do not dim the sky dome
   return mix(c,air,sat(fog+dust*(1.-fog)*.7));
 }
 vec3 illumination(vec3 n){
   float lit=max(dot(n,sunVector),0.);
   float amb=.43+.57*sat(n.y*.67+.47);
-  return shadeColor*amb+sunColor*(lit*.85+.045);
+  // Under the painted sky the ruins absorb almost all indirect light.
+  return shadeColor*amb*mix(1.,.135,deepNight)+sunColor*(lit*.85+.045)*mix(1.,.21,deepNight);
 }
 `;
 const skyV=`
 varying vec3 ray;
-void main(){ ray=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999; }
+varying vec2 domeUV;
+void main(){ ray=position; domeUV=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999; }
 `;
 const skyF=common+`
 varying vec3 ray;
+varying vec2 domeUV;
+uniform sampler2D nightPaint;
+uniform float nightPaintReady;
 void main(){
   vec3 dir=normalize(ray);
   float a=max(.0,dir.y),sun=max(0.,dot(dir,sunVector));
@@ -76,7 +82,14 @@ void main(){
   col+=sunColor*(pow(sun,7.)*.09+pow(sun,86.)*.35+pow(sun,940.)*.78)*(.94-.67*cover);
   float disk=smoothstep(.99974,.99987,sun);
   col=mix(col,vec3(1.2,1.1,.94),disk*(.87-.72*cover)*daylight);
-  if(daylight<.46){
+  if(daylight<.36&&thermal<.5&&nightPaintReady>.5&&a>.012){
+    // Painted dispersion is a background-only layer, occluded by cloud and
+    // by the scene depth. It must not modify any lamp, shade, fog or water.
+    float night=(1.-smoothstep(.025,.36,daylight))*smoothstep(.016,.108,a);
+    vec3 paint=texture2D(nightPaint,vec2(domeUV.x,(1.-domeUV.y)*2.)).rgb;
+    col+=paint*paint*night*(1.-cover*.62)*1.07;
+  }else if(daylight<.46&&(nightPaintReady<.5||thermal>=.5)){
+    // Keep the original thermal view and fall back on an offline load failure.
     vec2 cell=floor(uv*101.);
     float star=fract(sin(dot(mod(cell,171.),vec2(127.1,311.7)))*43758.5453);
     col+=step(.9977,star)*light*(1.-cover)*.26;
@@ -97,8 +110,8 @@ void main(){
 }
 `;
 const terrainF=common+`
-uniform sampler2D localShade;
-uniform vec3 shadeBox;
+uniform sampler2D localShade,yardShade;
+uniform vec3 shadeBox,yardShadeBox,yardLampA,yardLampB;
 uniform vec4 track,lamps;
 uniform vec2 outEast[7],outWest[7],outShelf[8];
 float boxDist(vec2 p,vec2 dim){vec2 u=abs(p)-dim;return length(max(vec2(0.),u))+min(max(u.x,u.y),0.);}
@@ -225,7 +238,13 @@ void main(){
   c*=1.-.45*contact;
   c*=1.-.46*rig*lengthShade;
   if(lamps.w>.01){
-    float gate=exp(-.0048*dot(uv-vec2(-5.,-2.),uv-vec2(-5.,-2.)))+exp(-.016*dot(uv-vec2(6.,-11.),uv-vec2(6.,-11.)));
+    vec2 west=uv-yardLampA.xy,east=uv-yardLampB.xy;
+    vec2 gatePools=exp(-vec2(dot(west,west)*yardLampA.z,dot(east,east)*yardLampB.z));
+    vec2 yardUV=(uv-yardShadeBox.xy)*yardShadeBox.z+.5;
+    if(all(greaterThan(yardUV,vec2(0.)))&&all(lessThan(yardUV,vec2(1.)))){
+      gatePools*=texture2D(yardShade,yardUV).rg;
+    }
+    float gate=gatePools.x+gatePools.y;
     // Crushed salt ahead catches the weak tips of the two existing beams.
     // Only the dark coast stretch; wet ground, day and infrared are unchanged.
     vec2 coastAt=abs(track.xy-vec2(157.,-308.));
@@ -294,7 +313,7 @@ const wrap=value=>({value});
 export function makeMaterials(scene){
   const grain=grainTexture(),dir=new T.Vector3();
   const uniforms={grain:wrap(grain),sunVector:wrap(dir),sunColor:wrap(new T.Color()),skyTop:wrap(new T.Color()),
-    skyLow:wrap(new T.Color()),mistColor:wrap(new T.Color()),shadeColor:wrap(new T.Color()),daylight:wrap(1),
+    skyLow:wrap(new T.Color()),mistColor:wrap(new T.Color()),shadeColor:wrap(new T.Color()),daylight:wrap(1),deepNight:wrap(0),
     density:wrap(.00139),clock:wrap(0),thermal:wrap(0),twilight:wrap(0),
     outEast:{value:EAST_PATH.map(p=>new T.Vector2(p[0],p[1]))},outWest:{value:WEST_PATH.map(p=>new T.Vector2(p[0],p[1]))},
     outShelf:{value:SHELF_PATH.map(p=>new T.Vector2(p[0],p[1]))}};
@@ -302,6 +321,15 @@ export function makeMaterials(scene){
   const shader=(v,f,extra={})=>new T.ShaderMaterial({uniforms,vertexShader:v,fragmentShader:f,...extra});
   const sky=new T.Mesh(new T.SphereGeometry(1230,34,20),shader(skyV,skyF,{depthWrite:false,side:T.BackSide}));
   sky.frustumCulled=false;sky.name='斑雲・風上の光';sky.renderOrder=-500;scene.add(sky);
+  // Local-only asset; one sample using the existing camera-relative dome.
+  const skyUniforms={...uniforms,nightPaint:wrap(null),nightPaintReady:wrap(0)};
+  sky.material.uniforms=skyUniforms;
+  new T.TextureLoader().load(new URL('./assets/painted-night-sky.webp',import.meta.url).href,tex=>{
+    tex.flipY=false;tex.wrapS=T.RepeatWrapping;
+    tex.minFilter=T.LinearMipmapLinearFilter;
+    tex.needsUpdate=true;
+    skyUniforms.nightPaint.value=tex;skyUniforms.nightPaintReady.value=1;
+  },undefined,()=>{});
   const land=shader(terrainV,terrainF),paint=shader(paintV,paintF,{side:T.DoubleSide});
   const haze=new T.FogExp2(0xd6c2a4,.00135);scene.fog=haze;
   const hemi=new T.HemisphereLight(0xd7e4ee,0x897465,1.73),sun=new T.DirectionalLight(0xffddbb,2.7);
@@ -312,7 +340,9 @@ export function makeMaterials(scene){
   }
   function update(s,camera){
     sky.position.copy(camera.position);
-    const {day,twilight}=lightingAt(s.hour),ir=s.thermal,t=twilight*.88;
+    const {hour,day,twilight}=lightingAt(s.hour),ir=s.thermal,t=twilight*.88;
+    const dark=ir?0:hour>=20.2?smooth(20.2,22.,hour):1.-smooth(3.8,5.3,hour);
+    uniforms.deepNight.value=dark;
     uniforms.daylight.value=day;uniforms.twilight.value=twilight;
     uniforms.clock.value=s.time;uniforms.thermal.value=ir?1:0;
     const theta=(s.hour-12)*Math.PI/12;
@@ -345,11 +375,11 @@ export function makeMaterials(scene){
       uniforms.shadeColor.value.setHex(0x7aabac);
     }
     updateShadow(s);
-    haze.color.copy(uniforms.mistColor.value);haze.density=uniforms.density.value;
+    haze.color.copy(uniforms.mistColor.value).multiplyScalar(1.-.70*dark);haze.density=uniforms.density.value;
     hemi.color.copy(uniforms.shadeColor.value);hemi.groundColor.setHex(ir?0x265763:0x987f72);
-    hemi.intensity=ir?1.31:1.12+day*.88;
+    hemi.intensity=ir?1.31:(1.12+day*.88)*(1.-.865*dark);
     sun.position.copy(dir).multiplyScalar(66);sun.color.copy(uniforms.sunColor.value);
-    sun.intensity=ir?1.2:.93+1.85*day;
+    sun.intensity=ir?1.2:(.93+1.85*day)*(1.-.79*dark);
   }
   return {land,paint,sky,uniforms,update};
 }

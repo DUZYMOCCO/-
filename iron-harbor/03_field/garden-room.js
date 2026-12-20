@@ -3,6 +3,7 @@ import {makeGardenCrops} from './garden-crops.js';
 import {makeGardenWater} from './garden-water.js';
 import {makeGardenVault} from './garden-vault.js';
 import {makeGardenLife} from './garden-life.js';
+import {makeGardenHarvest} from './garden-harvest.js';
 import {occupants} from './hearth-citizen-roster.js';
 import {makeCitizenGroup} from './hearth-citizen-art.js';
 import {newGardenWalker,walkGarden,lookGarden,stairLevel,LANDING_STOP} from './garden-path.js';
@@ -11,6 +12,7 @@ export function makeGardenRoom(){
  scene.background=new T.Color(0x242c2b);scene.fog=new T.FogExp2(0x47514b,.019);
  const water=makeGardenWater(scene),vault=makeGardenVault(scene,water),crops=makeGardenCrops(scene);
  makeGardenLife(scene);
+ makeGardenHarvest(scene);
  const locals=makeCitizenGroup(scene,occupants('garden'));
  let p=newGardenWalker(); const eye=new T.Vector3();
  return {

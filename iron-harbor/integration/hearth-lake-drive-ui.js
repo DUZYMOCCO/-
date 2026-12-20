@@ -35,6 +35,17 @@ export function mountLakeDrive(T,parent,{onReturn,onDock,inputCanvas=null}) {
  const keyMap={ArrowUp:'go',KeyW:'go',ArrowDown:'back',KeyS:'back',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',KeyR:'pivot'};
  function key(e){
   if(root.hidden)return;
+  // Enter follows the focused control, not the global disembark shortcut.
+  const enterControl=e.code==='Enter'&&e.target?.closest?.('button');
+  if(enterControl&&root.contains(enterControl)){
+   if(enterControl!==leave&&enterControl!==dockButton)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(e.type==='keydown'&&!e.repeat){
+    if(enterControl===leave)onReturn();
+    else if(!dockButton.hidden&&dockRoom)onDock?.(dockRoom);
+   }
+   return;
+  }
   const stepped=(e.code==='KeyE'||e.code==='Enter')&&!dockButton.hidden;
   if(e.code==='Escape'||keyMap[e.code]||stepped){
    e.preventDefault();e.stopImmediatePropagation();

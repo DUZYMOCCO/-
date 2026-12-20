@@ -22,7 +22,7 @@ export function createDebris(T,scene,heightAt){
   scene.add(mesh);
   const color=new T.Color(),part=new T.Object3D(),pool=[],flat=new T.Quaternion(),up=new T.Vector3(0,1,0);
   let bursts=0,peak=0;
-  function burst(enemy,dx,dz){
+  function burst(enemy,dx,dz,crush=false){
     if(enemy.size!=='small')return false;
     const next=seeded(enemy.id+':'+bursts++);
     const d=Math.hypot(dx,dz);
@@ -34,8 +34,8 @@ export function createDebris(T,scene,heightAt){
       const spread=3+next()*5;
       const spark=i>=9;
       const p={
-        x:enemy.x+.3*Math.cos(phase),y:heightAt(enemy.x,enemy.z)+.70+(enemy.lift||0),z:enemy.z+.3*Math.sin(phase),
-        vx:ux*3.3+Math.cos(phase)*spread,vz:uz*3.3+Math.sin(phase)*spread,vy:2.6+next()*5.9,
+        x:enemy.x+.3*Math.cos(phase),y:heightAt(enemy.x,enemy.z)+(crush?.34:.70)+(enemy.lift||0),z:enemy.z+.3*Math.sin(phase),
+        vx:ux*(crush?5.5:3.3)+Math.cos(phase)*spread,vz:uz*(crush?5.5:3.3)+Math.sin(phase)*spread,vy:(2.6+next()*5.9)*(crush?.63:1),
         rx:next()*6.28,ry:next()*6.28,rz:next()*6.28,
         spin:3+next()*9, age:0,life:spark?.38+next()*.20:.97+next()*(LIFETIME-.97),
         radius:spark?.055+next()*.035:.22+next()*.20, spark,

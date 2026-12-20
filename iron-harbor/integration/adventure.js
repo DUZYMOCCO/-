@@ -746,7 +746,7 @@ export function installAdventure(host) {
     if(e.type==='return'||e.type==='arrive'||e.type==='workshop'||e.type==='fast-travel')
       defense.grace=Math.max(defense.grace,12);
     if(e.type==='railCrush')salvageSound.crunch();
-    if(e.type==='propCrush')salvageSound.crunch(e.kind==='wood'?'wood':'drum');
+    if(e.type==='propCrush')salvageSound.breakProp(e.kind==='wood'?'wood':'metal');
     if(e.type==='recover-partner'){
       if(recoverPartner(evac,player())){
         state.partnerRecoverable=false;
@@ -998,7 +998,7 @@ export function installAdventure(host) {
     state.evacuationSnapshot=data.evacuation;
     state.hasPickedParts=Object.values(data.cargo??{}).some(n=>n>0)||Object.values(state.digCargo??{}).some(n=>n>0);
   }
-  host.on('step',({dt})=>{
+  host.on('step',({dt,travelFrom})=>{
     if(bench)return;
     const px=state.x,pz=state.z;
     const input=hold.sample();
@@ -1010,7 +1010,7 @@ export function installAdventure(host) {
     raidCtxClock+=dt;
     if(raidCtxClock>=1){raidCtxClock=0;raidStoryCache=raidStoryEligible(raidSearch,storage);}
     setRaidContext(defense,{starter:raidStarter(),storyEligible:raidStoryCache});
-    latest=hunt.tick(battle,dt,player(),input,hooks);
+    latest=hunt.tick(battle,dt,{...player(),travelFrom},input,hooks);
     // 無法者の一団は tick の後にだけ進める。撃たれた分はHP差分で拾うので、
     // 既存の戦闘イベントを取り合わない。
     const outlawNow=outlaws.step(dt,{inTown:Math.hypot(state.x,state.z)<43,pause:!!host.paused});
@@ -1110,15 +1110,22 @@ export function installAdventure(host) {
           arrival.effect?.();
         }:null});
       }
-      if(e.type==='drop'){
+      if(e.type==='tank_impact'){
+        state.speed*=e.retain;
+        state.railJolt=Math.max(state.railJolt??0,e.crushed?.19:.11);
+        salvageSound.crunch('monster');
+        if(e.crushed)tell('小型モンスターを踏み潰した',1200);
+      }
+      if(e.type==='drop'||e.type==='ram_shatter'){
         const m=battle.enemies.find(o=>o.id===e.enemyId);
         const drop=latest.drops.find(d=>d.id===e.id)??(m&&{id:e.id,x:m.x,z:m.z,materials:e.materials,visible:true});
         if(drop)salvage.spawned(drop);
         if(m?.size==='small'){
+          const impact=e.driveImpact??(e.type==='ram_shatter'?e:null);
           const burst=()=>{linger.delete(m.id);const skin=skins.get(m.id);if(skin)skin.visible=false;
-            if(debris.burst(m,m.x-px,m.z-pz))push('small_shatter',{id:m.id});};
+            if(debris.burst(m,impact?.dx??m.x-px,impact?.dz??m.z-pz,!!impact))push('small_shatter',{id:m.id});};
           const arrival=arrivingShots.get(m.id);
-          if(arrival){linger.add(m.id);arrival.effect=burst;}
+          if(arrival&&!impact){linger.add(m.id);arrival.effect=burst;}
           else burst();
         }
 
@@ -1236,7 +1243,7 @@ export function installAdventure(host) {
     evacArt.update(evac,state);
     art.update?.({
       time:state.time??0,distance:state.distance??0,steering:state.steering??0,speed:state.speed??0,
-      light:state.day??1,armor:current.armor,chassis:current.chassis,
+      light:state.day??1,armor:current.armor,chassis:current.chassis,front:current.front,
       alert:state.stage==='overlook',thermal:!!state.thermal,
       companionSeated:evac.robot.status==='seated'
     });

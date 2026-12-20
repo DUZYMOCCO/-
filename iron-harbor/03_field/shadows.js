@@ -1,6 +1,69 @@
 import {RELAY} from './linebox.js';
 import * as T from './vendor/three.module.min.js';
 import {trees,structures,dressing,stones,clamp,heightAt,rng} from './world.js';
+// Keep the existing falloffs, but use each light's own origin for its occluders.
+export const yardLamps=Object.freeze([
+  Object.freeze([-5,-2,2.75,.0048]),
+  Object.freeze([6,-11,2.85,.016]),
+]);
+const yardAtlas=[0,-8,1/56];
+const yardCasterKinds=new Set(['CarSedan','CarKeiTruck','FurnPalletDrums']);
+const yardBounds=[-28,-36,28,20];
+export function yardShadowTip(lamp,ground,top){
+  const [lx,ly,lz]=lamp,[x,y,z]=ground;
+  const distance=Math.hypot(x-lx,z-lz);
+  const fraction=Math.min(top/Math.max(.45,ly-y-top),8/Math.max(.01,distance));
+  return [x+(x-lx)*fraction,z+(z-lz)*fraction];
+}
+function hull(points){
+  const p=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const half=(xs)=>{const h=[];for(const x of xs){while(h.length>1&&cross(h.at(-2),h.at(-1),x)<=0)h.pop();h.push(x);}return h.slice(0,-1);};
+  return half(p).concat(half(p.reverse()));
+}
+function prepareYardShadows(uniforms,cases){
+  const size=192,cv=document.createElement('canvas');cv.width=cv.height=size;
+  const c=cv.getContext('2d',{alpha:false});c.fillStyle='#fff';c.fillRect(0,0,size,size);
+  const tex=new T.CanvasTexture(cv);tex.flipY=false;
+  uniforms.yardShade={value:tex};uniforms.yardShadeBox={value:new T.Vector3(...yardAtlas)};
+  uniforms.yardLampA={value:new T.Vector3(yardLamps[0][0],yardLamps[0][1],yardLamps[0][3])};
+  uniforms.yardLampB={value:new T.Vector3(yardLamps[1][0],yardLamps[1][1],yardLamps[1][3])};
+  // Independent visibility masks: red for the west pool, green for the east.
+  // Darken only the lane being painted; overlapping shadows do not erase the other light.
+  const worldToPixel=([x,z])=>[(x-yardBounds[0])*size/56,(z-yardBounds[1])*size/56];
+  const props=dressing.filter(o=>yardCasterKinds.has(o.name)&&
+    o.x>yardBounds[0]+2&&o.x<yardBounds[2]-2&&o.z>yardBounds[1]+2&&o.z<yardBounds[3]-2);
+  let frameProps=null,stamp=null;
+  return (s)=>{
+    // The prop set normally changes only when an object breaks or a save is loaded.
+    const sets=s.crushedProps;const n=sets?.size;
+    if(frameProps?.[0]===sets&&frameProps?.[1]===n&&stamp!==null)return;
+    frameProps=[sets,n];
+    const key=props.map(o=>o.propId&&s.crushedProps?.has(o.propId)?'0':'1').join('');
+    if(key===stamp)return;stamp=key;
+    c.globalCompositeOperation='source-over';c.filter='none';c.fillStyle='#fff';c.fillRect(0,0,size,size);
+    c.globalCompositeOperation='darken';
+    yardLamps.forEach(([lx,lz,height,falloff],lane)=>{
+      const lamp=[lx,heightAt(lx,lz)+height,lz];
+      for(const o of props){
+        if(o.propId&&s.crushedProps?.has(o.propId))continue;
+        const dist=Math.hypot(o.x-lx,o.z-lz);
+        if(Math.exp(-falloff*dist*dist)<.10)continue;
+        const [w,d,h]=cases[o.name].map(v=>v*o.s);
+        const sin=Math.sin(o.yaw),cos=Math.cos(o.yaw),y=heightAt(o.x,o.z);
+        const foot=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([i,j])=>
+          [o.x+(i*w*cos+j*d*sin)*.5,o.z+(-i*w*sin+j*d*cos)*.5]);
+        const tip=foot.map(([x,z])=>yardShadowTip(lamp,[x,y,z],h));
+        const poly=hull(foot.concat(tip)).map(worldToPixel);
+        if(!poly.length)continue;
+        c.filter='blur(1.05px)';c.fillStyle=lane?'#ff68ff':'#68ffff';
+        c.beginPath();c.moveTo(...poly[0]);for(const p of poly.slice(1))c.lineTo(...p);c.closePath();c.fill();
+      }
+    });
+    c.filter='none';c.globalCompositeOperation='source-over';tex.needsUpdate=true;
+  };
+}
+
 // Analytic ground occlusion in a small moving atlas. No depth camera and no second scene pass.
 // Contact is static at the roots; the projected silhouettes follow the same solar vector as the sky.
 export function prepareShadows(uniforms){
@@ -18,6 +81,7 @@ export function prepareShadows(uniforms){
     CarSedan:[2,4.2,1.16],CarKeiTruck:[1.69,3.42,1.32],CarVan:[2.14,4.34,1.97],FurnPalletDrums:[1.81,1.18,1.2],
     PropGuardrail:[3.5,.33,.68],pile:[3,2.5,.83],
   };
+  const updateYard=prepareYardShadows(uniforms,cases);
   let lastX=-999,lastZ=-999,lastH=-999,lastRails=-1;
   function poly(pts,col){
     c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);
@@ -31,6 +95,7 @@ export function prepareShadows(uniforms){
   }
   function update(s){
     const x=s.x,z=s.z;
+    if(!s.thermal&&s.day<.99&&Math.abs(x)<75&&Math.abs(z+8)<75)updateYard(s);
     uniforms.track.value.set(x,z,Math.cos(s.heading),Math.sin(s.heading));
     const p=uniforms.sunVector.value,dx=clamp(-p.x/Math.max(.48,p.y),-1.58,1.58),dz=clamp(-p.z/Math.max(.48,p.y),-1.56,1.56);
     uniforms.lamps.value.set(dx,dz,s.speed,s.thermal?0:1-s.day);

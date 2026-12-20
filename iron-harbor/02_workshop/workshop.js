@@ -11,13 +11,13 @@ export const RECIPES = Object.freeze({
 })
 export const CHASSIS = Object.freeze({
   cart: {
-    label:'手製の初号車', wheels:4, capacity:5, bodyWidth:1,
+    label:'手製の初号車', wheels:4, capacity:5, bodyWidth:1, hullMass:6,
     speed:1, accel:1, turn:1, maxHp:100,
     terrain:{road:1, sand:1, snow:1, forest:1, shallow:1},
     blurb:'廃材をつないだ四輪。細い森の道でも、くるりと回れる。'
   },
   skiff: {
-    label:'旧型の渡り車', wheels:6, capacity:9, bodyWidth:1.17,
+    label:'旧型の渡り車', wheels:6, capacity:9, bodyWidth:1.17, hullMass:11,
     speed:.91, accel:.90, turn:.79, maxHp:108,
     terrain:{road:1, sand:1.24, snow:1.16, forest:.88, shallow:1.56},
     blurb:'河口に眠っていた幅広の六輪。浅瀬と砂に強いが、小回りは苦手。'
@@ -28,6 +28,15 @@ export const ENGINE_TYPES=Object.freeze({
   compact:Object.freeze({label:'軽量機', power:76, mass:0, reserve:1, speed:1.015, accel:.85, terrain:{sand:.94,snow:.89,shallow:.84}}),
   torque:Object.freeze({label:'重トルク機', power:138, mass:2, reserve:0, speed:1.035, accel:1.18, terrain:{sand:1.08,snow:1.10,shallow:1.18}}),
 })
+export const FRONT_KITS=Object.freeze({
+  none:{label:'なし',detail:'標準の前面。'},
+  ram:{label:'ラム',detail:'体当たりの威力が上がり、少し手前で当たる。'},
+  bumper:{label:'補強バンパー',detail:'当たっても速度を保ちやすい。小型を続けて抜くときに。'}
+});
+export function switchFrontKit(state,front){
+  if(!has(FRONT_KITS,front)||front===(state.equipped.front??'none'))return state;
+  return evolve(state,{equipped:{...state.equipped,front}});
+}
 export function loadoutStatus(state,proposal={}){
   const {chassis,armor,engine='stock'}={...state.equipped,...proposal};
   const base=CHASSIS[chassis],part=state.parts.find(p=>p.id===armor),m=ENGINE_TYPES[engine];
@@ -207,7 +216,8 @@ export function rideProfile(state) {
     chassis,armor,armorId:id,trait,color:RECIPES[armor]?.color||'#907053',ribbon:state.ribbon,
     maxHp,hpMult:rounded(maxHp/100),coil:!!part?.coil,mass,capacity:base.capacity,overload,
     payloadLimit:spec.limit,engine:spec.engine,enginePower:spec.enginePower,engineMass:spec.engineMass,
-    wheels:base.wheels,bodyWidth:base.bodyWidth,
+    wheels:base.wheels,bodyWidth:base.bodyWidth,impactMass:base.hullMass+mass,
+    front:has(FRONT_KITS,state.equipped.front)?state.equipped.front:'none',
     speed:rounded(base.speed*eng.speed*(1-.055*drag-.026*torqueLoss)),
     accel:rounded(base.accel*eng.accel*(1-.095*drag-.04*torqueLoss)),
     turn:rounded(base.turn*(1-.075*drag-.023*overload)*(perk.turn||1)*(part?.coil?1.08:1)),
@@ -239,6 +249,7 @@ export function validWorkshop(s) {
   if (!object(s.equipped) || !s.garage.includes(s.equipped.chassis)) return false
   if (!Array.isArray(s.parts)||s.revision<s.parts.length+s.returns||!s.parts.every((p,i)=>validPart(p,i+1,s.seed))) return false
   if (s.equipped.armor!=='bare'&&!s.parts.some(p=>s.equipped.armor===p.id)) return false
+  if(s.equipped.front!==undefined&&!has(FRONT_KITS,s.equipped.front))return false;
   if(s.equipped.engine!==undefined&&(!has(ENGINE_TYPES,s.equipped.engine)||!loadoutStatus(s).ok))return false
   const d=s.lastDelivery
   if (!s.returns) return d===null && !s.parts.length && s.garage.length===1 && !sum(Object.values(s.inventory))
