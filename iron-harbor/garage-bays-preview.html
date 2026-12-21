@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#121819">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>炉ノ窪｜十の車庫区画（試作）</title>
+<style>
+:root{--ink:#f1e7cf;--muted:#c7bda7;--gold:#efb459;--sun:#ffd98b;--line:#655641;--panel:#1b2223;--base:#121819;--grass:#a7d3aa;--warn:#ff9f7f}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  background:radial-gradient(ellipse at 24% 22%,#4b3525a8,transparent 68%),linear-gradient(104deg,#1a1c1b,#151a1b 60%,#121618) #121618;
+  color:var(--ink);font:16px/1.55 "Yu Gothic UI","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+  -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0;font-size:clamp(24px,4.2vw,36px);line-height:1.2;letter-spacing:.06em}
+.kicker{margin:0 0 4px;color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.14em}
+.mock{margin:0;padding:10px 13px;border-left:3px solid #ffb35c;border-radius:0 8px 8px 0;background:#3a2a1ae6;color:#ffe6c4;font-size:13px;line-height:1.55}
+.mock b{color:#ffd27f}
+.statusbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.statusbar div{min-width:0;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.statusbar span{display:block;overflow:hidden;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.1em;white-space:nowrap;text-overflow:ellipsis}
+.statusbar b{display:block;color:var(--sun);font:800 clamp(19px,3vw,25px)/1.2 "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+.panel{display:grid;gap:11px;padding:13px;border:1px solid var(--line);border-radius:8px;background:linear-gradient(145deg,#302f2b,#212628 72%);box-shadow:0 8px 28px #0003}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{flex:1 1 auto}
+.phase-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.phase-row button{display:grid;gap:1px;padding:8px 6px;font-size:14px}
+.phase-row small{color:var(--muted);font-size:11px;font-weight:500}
+button{
+  min-width:44px;min-height:48px;padding:8px 14px;border:1px solid #7e6d54;border-radius:4px;
+  background:linear-gradient(#3d3932,#2b2a26);color:var(--ink);font:inherit;font-weight:700;
+  box-shadow:inset 0 1px #fff1;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+}
+button:active:not(:disabled){background:#754825;transform:translateY(1px)}
+button[aria-pressed="true"]{color:var(--sun);border-color:var(--gold);background:#4b3526}
+button.primary{color:#211b17;border-color:#ffcf76 #d69a43 #bf7d2d;background:linear-gradient(#facc76,#e7a546);font-weight:800;box-shadow:inset 0 2px #fff4,0 2px 0 #402c1a}
+button.primary:active:not(:disabled){background:#ffd588}
+button:disabled{opacity:.58;cursor:default}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+@media(hover:hover){button:hover:not(:disabled){filter:brightness(1.1)}}
+.hint{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h2{margin:0;font-size:18px;letter-spacing:.05em}
+.section-head span{color:var(--muted);font-size:12px}
+.bays{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.bay{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:112px;padding:11px;border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,#182729,#111a1c)}
+.bay[data-occupied="true"]{border-top:3px solid var(--gold);box-shadow:inset 0 0 0 1px #efb45922}
+.bay[data-occupied="false"]{border-style:dashed;background:#111719}
+.bay-no{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.08em}
+.bay-name{color:var(--sun);font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.bay-meta{margin-top:auto;color:var(--muted);font-size:12px}
+.vacant{margin:auto 0;color:#94a3a0;font-size:14px}
+.footnote{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);z-index:5;max-width:calc(100vw - 28px);padding:9px 15px;border:1px solid var(--gold);border-radius:8px;background:#101b22f5;color:#ffeccd;font-size:13px;text-align:center;opacity:0;pointer-events:none;transform:translate(-50%,8px);transition:opacity .16s,transform .16s}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:900px){.bays{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bay{min-height:100px}}
+@media(max-width:960px) and (orientation:landscape){
+  .bay[data-occupied="true"]{border-color:#b98a4b;border-top:3px solid var(--gold);border-left:4px solid var(--gold);background:linear-gradient(180deg,#2a4141,#1a2f31);box-shadow:inset 0 0 0 1px #efb45933,0 2px 8px #0005}
+  .bay[data-occupied="true"] .bay-no{color:#e6d5b2}
+  .bay[data-occupied="true"] .bay-name{color:#ffe4a8}
+  .bay[data-occupied="true"] .bay-meta{color:#d8cdb9}
+  .bay[data-occupied="false"]{border:1px dashed #4a534f;background:#0d1315;box-shadow:none}
+  .bay[data-occupied="false"] .bay-no{color:#899591}
+  .bay[data-occupied="false"] .vacant{color:#7f8d89;font-size:12px}
+}
+@media(max-width:420px){
+  .phase-row{grid-template-columns:1fr}
+  .phase-row button{grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left}
+  .statusbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker">炉ノ窪・共同ガレージ ／ 独立した試作</p>
+    <h1>十の車庫区画</h1>
+  </header>
+  <p class="mock"><b>試作。</b>既存の工房セーブ（v2）は読み書きせず、専用の試作キーだけに保存します。空き区画は番号だけで、名前・シルエット・絵を出しません。新規の絵は使っていません。</p>
+
+  <div class="statusbar" aria-live="polite">
+    <div><span>発見済み</span><b id="stat-count">0 / 10</b></div>
+    <div><span>空き区画</span><b id="stat-empty">10</b></div>
+    <div><span>いまの状態</span><b id="stat-state">空き区画のみ</b></div>
+    <div><span>試作の保存</span><b id="stat-save">専用キー</b></div>
+  </div>
+
+  <section class="panel" aria-label="発見の操作">
+    <div class="section-head"><h2>発見を進める</h2><span id="phase-note"></span></div>
+    <div class="phase-row" id="phase-buttons" role="group" aria-label="発見の段階"></div>
+    <button class="primary" id="discover-next" type="button">次の車台を発見</button>
+    <div class="row" role="group" aria-label="確認用の状態">
+      <button id="preset-story" type="button">3体の状態にする</button>
+      <button id="preset-all" type="button">10体の状態にする</button>
+      <button id="preset-empty" type="button">0体に戻す</button>
+    </div>
+    <p class="hint" id="storage-warning" hidden></p>
+  </section>
+
+  <section aria-label="十の固定区画">
+    <div class="section-head"><h2>固定区画 1〜10</h2><span>発見済みの車台はロースター番号の区画にだけ入ります</span></div>
+    <div class="bays" id="bays"></div>
+  </section>
+
+  <p class="footnote">区画は最初から10あり、発見順に詰めません。重複・不明な車台は区画を増やしません。3体の状態は序盤・物語の完了（第1〜3番）、10体の状態は全車台の発見後です。画面はPC横画面を基準にしたCSSのみで、画像・SVG・キャンバスは使っていません。</p>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+import {
+  CHASSIS_ROSTER, DISCOVERY_PHASES, discoverableChassis
+} from './02_workshop/chassis-roster.js';
+import {
+  PREVIEW_STORAGE_KEY, EMPTY_DISCOVERED, previewPreset, previewDiscoverNext,
+  previewStateName, garageBaysPreview, normalizeDiscovered,
+  readPreviewState, writePreviewState
+} from './02_workshop/garage-bays-preview.js';
+
+const PHASE_IDS = ['story', 'exploration', 'finale'];
+const PHASE_HINT = {
+  story: '物語を進めると、第1番から決まった順に1体ずつ見つかる。',
+  exploration: '中盤以降は第4〜9番を任意の順で見つけられる。試作ではボタンで次の1体を見つける。',
+  finale: '終盤は第1〜3番が見つかった後、第10番を任意で見つけられる。残っている探索の車台もここで見つけられる。'
+};
+const STATE_JA = {empty:'空き区画のみ', story3:'序盤3体', all10:'全10体', custom:'途中まで'};
+const els = {
+  count: document.querySelector('#stat-count'),
+  empty: document.querySelector('#stat-empty'),
+  state: document.querySelector('#stat-state'),
+  save: document.querySelector('#stat-save'),
+  phaseButtons: document.querySelector('#phase-buttons'),
+  phaseNote: document.querySelector('#phase-note'),
+  discover: document.querySelector('#discover-next'),
+  presetStory: document.querySelector('#preset-story'),
+  presetAll: document.querySelector('#preset-all'),
+  presetEmpty: document.querySelector('#preset-empty'),
+  storageWarning: document.querySelector('#storage-warning'),
+  bays: document.querySelector('#bays'),
+  toast: document.querySelector('#toast')
+};
+
+let storage = null;
+try { storage = window.localStorage; } catch {}
+let storageWarning = '';
+
+function suggestPhase(list) {
+  for (const id of PHASE_IDS) if (discoverableChassis(list, id).length) return id;
+  return 'finale';
+}
+
+function presetFromQuery(value) {
+  if (value === '0' || value === 'empty') return 'empty';
+  if (value === '3' || value === 'story') return 'story';
+  if (value === '10' || value === 'all') return 'all';
+  return null;
+}
+
+let discovered = EMPTY_DISCOVERED;
+const queryPreset = presetFromQuery(new URLSearchParams(location.search).get('state'));
+if (queryPreset) {
+  discovered = previewPreset(queryPreset);
+  if (!writePreviewState(storage, discovered)) storageWarning = 'この端末では試作の保存を利用できません。画面内の操作は続けられます。';
+} else {
+  const saved = readPreviewState(storage);
+  if (saved) discovered = saved;
+}
+let phase = suggestPhase(discovered);
+let toastTimer = 0;
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function announce(text) {
+  els.toast.textContent = text;
+  els.toast.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove('on'), 2200);
+}
+function persist(list) {
+  if (writePreviewState(storage, list)) {
+    storageWarning = '';
+    return true;
+  }
+  storageWarning = 'この端末では試作の保存を利用できません。画面内の操作は続けられます。';
+  return false;
+}
+function driveLabel(chassisId) {
+  return CHASSIS_ROSTER[chassisId].drive === 'tracks' ? '履帯' : '車輪';
+}
+
+function buildPhaseButtons(list) {
+  els.phaseButtons.replaceChildren(...PHASE_IDS.map(id => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.phase = id;
+    button.setAttribute('aria-pressed', String(id === phase));
+    const remaining = discoverableChassis(list, id).length;
+    button.append(el('b', null, DISCOVERY_PHASES[id].label), el('small', null, '発見できる: ' + remaining + '体'));
+    button.setAttribute('aria-label', DISCOVERY_PHASES[id].label + '（発見できる車台 ' + remaining + '体）');
+    return button;
+  }));
+}
+
+function buildBay(bay) {
+  const card = el('article', 'bay');
+  card.dataset.bay = String(bay.bayNumber);
+  card.dataset.occupied = String(bay.occupied);
+  card.append(el('span', 'bay-no', '第' + bay.bayNumber + '番'));
+  if (!bay.occupied) {
+    card.setAttribute('aria-label', '第' + bay.bayNumber + '番 空き区画');
+    card.append(el('span', 'vacant', '空き'));
+    return card;
+  }
+  card.dataset.chassis = bay.chassisId;
+  card.setAttribute('aria-label', '第' + bay.bayNumber + '番 ' + bay.label);
+  card.append(el('b', 'bay-name', bay.label), el('span', 'bay-meta', driveLabel(bay.chassisId)));
+  return card;
+}
+
+function render() {
+  const view = garageBaysPreview(discovered);
+  const stateName = previewStateName(discovered);
+  els.count.textContent = view.occupied + ' / ' + view.total;
+  els.empty.textContent = String(view.empty);
+  els.state.textContent = STATE_JA[stateName];
+  els.save.textContent = storageWarning ? '保存なし' : '専用キー';
+  els.storageWarning.hidden = !storageWarning;
+  els.storageWarning.textContent = storageWarning;
+  buildPhaseButtons(discovered);
+  const options = discoverableChassis(discovered, phase);
+  els.phaseNote.textContent = PHASE_HINT[phase] + (options.length ? ' この段階で発見できる: ' + options.length + '体。' : ' いまは発見できる車台がない。');
+  els.discover.disabled = options.length === 0;
+  els.discover.textContent = options.length ? '次の車台を発見' : 'この段階では発見できる車台なし';
+  els.bays.replaceChildren(...view.bays.map(buildBay));
+}
+
+function applyPreset(kind, message) {
+  const next = normalizeDiscovered(previewPreset(kind));
+  discovered = next;
+  phase = suggestPhase(discovered);
+  persist(discovered);
+  render();
+  announce(message);
+}
+
+els.phaseButtons.addEventListener('click', event => {
+  const button = event.target.closest('button[data-phase]');
+  if (!button) return;
+  phase = button.dataset.phase;
+  render();
+  const next = els.phaseButtons.querySelector('button[data-phase="' + phase + '"]');
+  if (next) next.focus();
+});
+els.discover.addEventListener('click', () => {
+  const step = previewDiscoverNext(discovered, phase);
+  if (!step) { render(); return; }
+  discovered = normalizeDiscovered(step.discovered);
+  persist(discovered);
+  if (!discoverableChassis(discovered, phase).length) phase = suggestPhase(discovered);
+  render();
+  const bay = garageBaysPreview(discovered).bays.find(entry => entry.chassisId === step.id);
+  announce('第' + bay.bayNumber + '番に「' + bay.label + '」が入りました。');
+});
+els.presetStory.addEventListener('click', () => applyPreset('story', '3体の状態（序盤・物語の完了）にしました。'));
+els.presetAll.addEventListener('click', () => applyPreset('all', '10体の状態（全車台）にしました。'));
+els.presetEmpty.addEventListener('click', () => applyPreset('empty', '0体の状態（空き区画のみ）に戻しました。'));
+
+render();
+
+window.__garageBaysPreview = Object.freeze({
+  storageKey: PREVIEW_STORAGE_KEY,
+  view: () => garageBaysPreview(discovered),
+  stateName: () => previewStateName(discovered),
+  phase: () => phase
+});
+</script>
+</body>
+</html>

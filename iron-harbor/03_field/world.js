@@ -1,6 +1,7 @@
 import {churchPoint} from './refuge-site.js';import {outskirtsTerrain,outskirtsSurface,OUTSKIRT_TREES,OUTSKIRT_BLOCKS} from './hearth-outskirts.js';
 import {POST} from '../04_encounters/town-watch.js';
 import {RELAY} from './linebox.js';
+import {SEA_ROUTE_MARKERS} from './sea-routes.js';
 // The field is a new survey. +X east, -Z north; no legacy map, save or event data.
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 export const lerp=(a,b,f)=>a+(b-a)*f;
@@ -29,7 +30,7 @@ export const fieldGarage=Object.freeze({
   ...mark('fieldGarage','garage','廃ガレージ',-7.15,-166.7,3.35,'',''),
   building:Object.freeze({x:-12.5,z:-168.4,yaw:1.17})
 });
-export const byId=Object.freeze(Object.fromEntries([...markers,fieldGarage].map(m=>[m.id,m])));
+export const byId=Object.freeze(Object.fromEntries([...markers,fieldGarage,...SEA_ROUTE_MARKERS].map(m=>[m.id,m])));
 export const roads=Object.freeze([
   [[0,22],[0,0],[0,-95],[0,-155],[0,-222],[0,-259],[3,-298],[37,-362],[72,-428],[64,-511],[-35,-571],[-208,-628]],
   [[0,-222],[-32,-246],[-98,-290],[-173,-289],[-257,-326],[-335,-314],[-388,-267]],
