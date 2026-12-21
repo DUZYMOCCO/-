@@ -42,6 +42,12 @@ export const games = [
     load: () => import('../../color-ants/js/index.js'),
   },
   {
+    id: 'sudoku', section: 'casual', title: 'シンプル数独', subtitle: '電車で片手・4段階の本格パズル',
+    icon: '🔢', color: '#4f46e5',
+    description: 'やさしい〜エキスパートの4段階。メモ・もどす・ヒント・ダークモード・途中自動保存に対応。',
+    load: () => import('../../sudoku/js/index.js'),
+  },
+  {
     id: 'dada-survivor', section: 'kids', title: 'ダダサバイバーもどき', subtitle: 'ゆびで うごいて いきのこれ！',
     icon: '🐱', color: '#22c55e',
     description: 'こうげきは じどう！ 5つの ステージで ボスを たおして、たからばこの そうびで つよくなろう！',
