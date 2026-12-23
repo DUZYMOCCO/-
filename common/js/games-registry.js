@@ -54,6 +54,12 @@ export const games = [
     load: () => import('../../sudoku/js/index.js'),
   },
   {
+    id: 'elevator-50f', section: 'casual', title: '50Fエレベーター', subtitle: '人間だけを乗せて1階へ',
+    icon: '🛗', color: '#dc2626',
+    description: '開いた扉の先を見極め、「閉」ボタン1つで化け物や擬態を締め出そう。1プレイ約1分。',
+    load: () => import('../../elevator-50f/js/index.js'),
+  },
+  {
     id: 'dada-survivor', section: 'kids', title: 'ダダサバイバーもどき', subtitle: 'ゆびで うごいて いきのこれ！',
     icon: '🐱', color: '#22c55e',
     description: 'こうげきは じどう！ 5つの ステージで ボスを たおして、たからばこの そうびで つよくなろう！',
