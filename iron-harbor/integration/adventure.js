@@ -46,6 +46,7 @@ import {createDebris} from './debris.js';
 import {moveLimpet} from '../05_art/limpet.js';
 import {moveSpringback} from '../05_art/small-roster.js';
 import {createSalvage} from './scavenge.js';
+import {createSalvageMeet} from '../03_field/salvage-meet.js';
 import {firstDockNote,buildDockNote} from './ponco-note.js';
 import {pickupRibbon} from './cargo-ribbon.js';
 import {createSalvageSound} from './scavenge-sound.js';
@@ -711,6 +712,21 @@ export function installAdventure(host) {
     lockHud();push('field_garage_opened');
   }
   const fieldMessage=document.querySelector('#field-message');
+  const salvageMeet=createSalvageMeet(storage);
+  const salvageCaption=document.createElement('div');
+  salvageCaption.className='road-dialogue';salvageCaption.hidden=true;
+  salvageCaption.setAttribute('aria-live','polite');salvageCaption.setAttribute('aria-atomic','true');
+  const salvageSpeaker=document.createElement('strong'),salvageWords=document.createElement('span');
+  salvageCaption.append(salvageSpeaker,salvageWords);
+  document.querySelector('#field-hud').append(salvageCaption);
+  let lastSalvageLine=null;
+  const showSalvageTalk=line=>{
+    if(lastSalvageLine===line)return;
+    lastSalvageLine=line;salvageCaption.hidden=!line;
+    salvageSpeaker.textContent=line?.speaker??'';salvageWords.textContent=line?.text??'';
+  };
+  const stopSalvageTalk=()=>{salvageMeet.leave();showSalvageTalk(null);};
+  document.addEventListener('visibilitychange',stopSalvageTalk);
   let firstGuideUntil=0;
   const canForgeFirst=()=>current.armorId==='bare'
     && (profileSave.inventory?.scrap??0)>=(garage.RECIPES?.patch?.cost?.scrap??2);
@@ -1177,6 +1193,11 @@ export function installAdventure(host) {
     const quiet=phase==='quiet';
     // 無法者の一団は北門の怪物襲撃とは別の行に出す。混ぜない。
     const ov=outlaws.view(),outlawLive=ov.phase!=='quiet';
+    const salvageAvailable=!host.paused&&!bench&&!refuge.active&&!document.hidden&&
+      !state.tier&&!state.thermal&&!state.atHome&&!insidePost&&evac.mode==='vehicle'&&evac.robot.status==='seated';
+    const salvageQuiet=salvageAvailable&&quiet&&!outlawLive&&!latest?.focus&&fieldMessage.hidden&&
+      !battle.enemies.some(e=>e.hp>0&&(e.x-state.x)**2+(e.z-state.z)**2<14**2);
+    showSalvageTalk(salvageMeet.step(state,Math.min(.15,dt),salvageAvailable,salvageQuiet));
     const outlawText=ov.phase==='radio'?OUTLAW_ICON.mark+' 無法者 '+ov.band+'　無線警報　残り'+Math.max(0,Math.ceil(ov.radioLeft))+'s'
       :ov.phase==='raid'?OUTLAW_ICON.mark+' 無法者 '+ov.standing+'/'+ov.band+'　気勢 '+Math.round(ov.nerve)+'　突破 '+Math.max(0,Math.ceil(ov.pressMax-ov.press))+'s'+(ov.hesitate>0?'　停止中':'')
       :ov.phase==='routed'?OUTLAW_ICON.mark+' 無法者 退散'
@@ -1251,7 +1272,7 @@ export function installAdventure(host) {
   // Restore before the field loading cover drops; a road trip always wins.
   settleDefenseReward();
   refuge.resume();
-  return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,dispose(){globalThis.removeEventListener('storage',onStoreChange);outlaws.dispose();guildBoard.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
+  return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);outlaws.dispose();guildBoard.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
   canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
   window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);

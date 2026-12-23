@@ -1,4 +1,5 @@
 import {markers,byId,angle,distance,roads,clamp} from './world.js';
+import {SEA_ROUTE_MARKERS} from './sea-routes.js';
 import {surfaces,objective,pathTo,actionFor,navigate} from './travel.js';
 import {ROUTES,surveyMarkerInfo,SURVEY_STATUS as surveyStatus} from './survey.js';
 import {MATERIALS} from '../02_workshop/workshop.js';
@@ -140,8 +141,8 @@ export function fieldControls(host,callbacks){
     const point=([x,z])=>px(x)+','+pz(z);
     const lines=roads.map(r=>'<polyline points="'+r.map(point).join(' ')+'" fill="none" stroke="#80562f" stroke-width=".56" stroke-dasharray="1.38 .5"/>').join('');
     el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'<path d="M0 -3L2.5 3L0 1.6L-2.5 3Z" fill="#b82a17" stroke="#fff1cc" stroke-width=".45" transform="translate('+px(s.x)+' '+pz(s.z)+') rotate('+s.heading*180/Math.PI+')"/></svg>';
-    for(const m of markers){
-      if(!['town','ruin','salvage'].includes(m.type))continue;
+    for(const m of [...markers,...SEA_ROUTE_MARKERS]){
+      if(!['town','ruin','salvage','sea-route'].includes(m.type))continue;
       const button=document.createElement('button');button.dataset.id=m.id;
       const stamp=s.survey?.[m.id]??0;
       const info=surveyMarkerInfo(m,stamp);
@@ -155,8 +156,8 @@ export function fieldControls(host,callbacks){
         button.append(subtitle);
         button.setAttribute('aria-label',info.ariaLabel);
       }
-      button.style.left=px(m.x)+(m.id==='relay'?-3:m.id==='salvage'?10:0)+'%';
-      button.style.top=pz(m.z)+(m.id==='relay'?-15:m.id==='salvage'?3:0)+'%';
+      button.style.left=px(m.x)+(m.type==='sea-route'?-6:m.id==='relay'?-3:m.id==='salvage'?10:0)+'%';
+      button.style.top=pz(m.z)+(m.type==='sea-route'?19:m.id==='relay'?-15:m.id==='salvage'?3:0)+'%';
       button.onclick=()=>choose(m.id);el.append(button);
     }
     choose(s.destination==='workshop'?'home':s.destination||selected);

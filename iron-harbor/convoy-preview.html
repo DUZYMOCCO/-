@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>車隊編成の試作 | 鉄喰いの港</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#121b1f;color:#f5ebd8;font:16px system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:1rem}h1{margin:.35rem 0;font-size:1.55rem}p{margin:.5rem 0}a{color:#f8ce91}button{font:inherit;color:inherit;background:#3a535a;border:1px solid #8ca2a4;border-radius:.35rem;min-height:44px;padding:.45rem .72rem}button[disabled]{opacity:.55}ul{list-style:none;padding:0;display:grid;gap:.4rem;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}li{background:#243338;padding:.8rem;border-radius:.35rem}li strong{display:block;margin-bottom:.25rem}
+</style>
+<main><nav><a href="./">ゲームに戻る</a> ／ <a href="./garage-bays-preview.html">車庫の試作</a></nav>
+<h1>車隊編成の試作</h1><p>配属と保存を試す画面です。ゲーム本編の車両・セーブには影響しません。</p>
+<ul id="crew"><li>読み込み中…</li></ul>
+<button type="button" id="assign">試験車にフクロウを配属</button>
+<button type="button" id="reset">試作データをリセット</button>
+<p id="status" aria-live="polite"></p></main>
+<script type="module">
+import {createConvoyPreview,ROBOT_ROSTER} from './06_prototype/convoy-preview.js?v=20261222-01';
+const key='iron-harbor:convoy-playtest:v1';
+const crew=document.querySelector('#crew'), info=document.querySelector('#status');
+const assign=document.querySelector('#assign'), reset=document.querySelector('#reset');
+function restore(){
+  try{return createConvoyPreview(JSON.parse(localStorage.getItem(key))||{});}
+  catch{return createConvoyPreview();}
+}
+let preview=restore();
+function render(){
+  const state=preview.getState();
+  const pair=[['バギー','buggy'],['試験車','light-tank']];
+  crew.replaceChildren(...pair.map(([name,id])=>{
+    const card=document.createElement('li'), title=document.createElement('strong');
+    title.textContent=name;
+    const unit=ROBOT_ROSTER[state.assignments[id]];
+    card.append(title,unit?.name??'未配属');
+    return card;
+  }));
+  assign.disabled=preview.getState().assignments['light-tank']==='owl';
+}
+assign.onclick=()=>{
+  const actions=[preview.acquire('light-tank'),preview.discover('owl'),preview.assign('light-tank','owl')];
+  if(actions.some(action=>!action.ok)){info.textContent='配属できませんでした。';return;}
+  const state=preview.getState();
+  if(!preview.selectParty([...new Set([...state.party,'owl'])]).ok||
+     !preview.selectConvoy([...new Set([...state.convoy,'light-tank'])]).ok){info.textContent='編成できませんでした。';return;}
+  try{localStorage.setItem(key,JSON.stringify(preview.getState()));info.textContent='配属を保存しました。';}
+  catch{info.textContent='配属済み。この環境では保存できません。';}
+  render(); reset.focus();
+};
+reset.onclick=()=>{
+  try{localStorage.removeItem(key);info.textContent='試作データをリセットしました。';}
+  catch{info.textContent='保存データにアクセスできません。';}
+  preview=createConvoyPreview();render();assign.focus();
+};
+render();
+</script></html>
