@@ -1,12 +1,12 @@
 /**
- * 50Fエレベーター UI モジュール
- * 「閉」ボタン1つで人間だけを乗せ、化け物と擬態を締め出して1階を目指す。
+ * 50Fエレベーター UI モジュール（v1.1.0 実写ホラー対応）
+ * 「閉」ボタン1つで人間4種だけを乗せ、異変10種（擬態8＋純怪物2）を締め出して1階を目指す。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE } from './engine.js?v=1';
-import { ElevatorRenderer } from './renderer.js?v=1';
+import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE, ANOMALY_CATALOG } from './engine.js?v=2';
+import { ElevatorRenderer } from './renderer.js?v=2';
 import {
   unlockSfx,
   playChime,
@@ -18,20 +18,72 @@ import {
   playButtonClick,
   playGameOver,
   playClear,
-} from './sfx.js?v=1';
+  playBlackout,
+} from './sfx.js?v=2';
 
 const STATS_KEY = 'elevator50f_stats_v1';
+const ASSET_VER = 'v=2';
+const ASSET_FILES = [
+  'bg-hallway-normal',
+  'bg-hallway-red',
+  'bg-hallway-ruin',
+  'human-salaryman',
+  'human-office-woman',
+  'human-guard',
+  'human-student',
+  'mimic-neck-snap',
+  'mimic-tall-stretch',
+  'mimic-jaw-split',
+  'mimic-faceless',
+  'mimic-fake-guard',
+  'mimic-twin-head',
+  'mimic-vortex-face',
+  'mimic-many-eyes',
+  'monster-stalker',
+  'monster-inverted',
+];
+
+let preloadedAssets = null;
+
+function preloadAssets() {
+  if (preloadedAssets) return Promise.resolve(preloadedAssets);
+  const map = {};
+  const tasks = ASSET_FILES.map(
+    (key) =>
+      new Promise((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          map[key] = img;
+          resolve(true);
+        };
+        img.onerror = () => {
+          console.warn('[elevator-50f] asset load failed:', key);
+          resolve(false);
+        };
+        img.src = new URL(`../assets/${key}.webp?${ASSET_VER}`, import.meta.url).href;
+      })
+  );
+  return Promise.all(tasks).then(() => {
+    preloadedAssets = map;
+    return map;
+  });
+}
 
 function defaultStats() {
   return {
     normal: { bestRescued: 0, clears: 0 },
     hard: { bestRescued: 0, clears: 0 },
+    seenAnomalies: [],
   };
 }
 
 export default {
-  prepare() {
-    return loadCss(new URL('../css/elevator.css?v=1', import.meta.url).href);
+  async prepare() {
+    await Promise.all([
+      loadCss(new URL('../css/elevator.css?v=2', import.meta.url).href),
+      preloadAssets(),
+    ]);
   },
 
   init(container, onBackToHub) {
@@ -39,15 +91,28 @@ export default {
     this.onBackToHub = onBackToHub;
     this.destroyed = false;
     this.rafId = null;
+    this.overModalTimer = null;
     this.lastTime = 0;
     this.selectedDiff = 'normal';
-    this.lastPhase = 'title';
-    this.stats = { ...defaultStats(), ...(storage.get(STATS_KEY, {}) || {}) };
+
+    const rawStats = storage.get(STATS_KEY, {}) || {};
+    this.stats = {
+      ...defaultStats(),
+      ...rawStats,
+      seenAnomalies: Array.isArray(rawStats.seenAnomalies) ? rawStats.seenAnomalies.slice() : [],
+    };
 
     this.game = new ElevatorGame(this.selectedDiff);
 
     this.buildDOM();
     this.renderer = new ElevatorRenderer(this.canvas);
+    if (preloadedAssets) {
+      this.renderer.setAssets(preloadedAssets);
+    } else {
+      preloadAssets().then((map) => {
+        if (!this.destroyed && this.renderer) this.renderer.setAssets(map);
+      });
+    }
     this.handleResize();
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -93,6 +158,7 @@ export default {
                 <button type="button" class="elev-diff-btn" data-diff="hard">むずかしい</button>
               </div>
               <div class="elev-best-line" id="elev-title-best"></div>
+              <div class="elev-anomaly-count" id="elev-title-anomalies"></div>
               <button type="button" class="elev-btn primary" id="elev-start-btn">降りる</button>
             </div>
           </div>
@@ -143,6 +209,7 @@ export default {
                   <div class="elev-stat-lbl">阻止</div>
                 </div>
               </div>
+              <div class="elev-anomaly-count" id="elev-clear-anomalies"></div>
               <div class="elev-btn-row">
                 <button type="button" class="elev-btn" id="elev-clear-title">もどる</button>
                 <button type="button" class="elev-btn primary" id="elev-clear-retry">もう一回</button>
@@ -173,6 +240,7 @@ export default {
     this.overModal = q('#elev-over-modal');
     this.clearModal = q('#elev-clear-modal');
     this.titleBestEl = q('#elev-title-best');
+    this.titleAnomEl = q('#elev-title-anomalies');
 
     q('#elev-back').addEventListener('click', () => {
       this.destroy();
@@ -189,7 +257,6 @@ export default {
       }
     });
 
-    // 難易度切替
     this.diffBtns = Array.from(this.container.querySelectorAll('.elev-diff-btn'));
     for (const btn of this.diffBtns) {
       btn.addEventListener('click', () => {
@@ -207,7 +274,6 @@ export default {
     q('#elev-over-title').addEventListener('click', () => this.returnToTitle());
     q('#elev-clear-title').addEventListener('click', () => this.returnToTitle());
 
-    // ゼロ遅延タップのため pointerdown を使用
     this.closeBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.triggerClose();
@@ -245,26 +311,42 @@ export default {
     const st = this.stats[this.selectedDiff] || { bestRescued: 0, clears: 0 };
     const label = DIFFICULTIES[this.selectedDiff].label;
     this.titleBestEl.textContent = `${label} 最高救助 ${st.bestRescued}人 / 踏破 ${st.clears}回`;
+    const seenCount = this.stats.seenAnomalies.length;
+    this.titleAnomEl.textContent = `遭遇した異変 ${seenCount} / ${ANOMALY_CATALOG.length}種`;
+  },
+
+  persistSeenAnomalies() {
+    const merged = new Set(this.stats.seenAnomalies);
+    for (const id of this.game.encounteredAnomalies) merged.add(id);
+    this.stats.seenAnomalies = Array.from(merged);
+    storage.set(STATS_KEY, this.stats);
+  },
+
+  clearOverTimer() {
+    if (this.overModalTimer) {
+      clearTimeout(this.overModalTimer);
+      this.overModalTimer = null;
+    }
   },
 
   startRun() {
+    this.clearOverTimer();
     unlockSfx();
     playButtonClick();
     this.titleModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
     this.game.start(this.selectedDiff);
-    this.lastPhase = this.game.phase;
     this.syncHUD();
   },
 
   returnToTitle() {
+    this.clearOverTimer();
     playButtonClick();
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
     this.titleModal.classList.remove('hidden');
     this.game.resetToTitle();
-    this.lastPhase = 'title';
     this.updateBestText();
     this.syncHUD();
   },
@@ -286,12 +368,14 @@ export default {
       else if (ev.type === 'doorClose') playDoorSlide(true);
       else if (ev.type === 'step') playFootstep(ev.z, ev.isMonster);
       else if (ev.type === 'reveal') playReveal();
+      else if (ev.type === 'blackout') playBlackout();
       else if (ev.type === 'rescue') playRescue();
       else if (ev.type === 'doorBangMonster') playDoorBang(true);
       else if (ev.type === 'doorBangHuman') playDoorBang(false);
       else if (ev.type === 'gameover') {
         playGameOver();
-        this.showGameOver();
+        this.persistSeenAnomalies();
+        this.scheduleGameOver();
       } else if (ev.type === 'clear') {
         playClear();
         this.showClear();
@@ -299,13 +383,19 @@ export default {
     }
   },
 
-  showGameOver() {
-    const q = (sel) => this.container.querySelector(sel);
-    q('#elev-over-reason').textContent = this.game.gameOverReason;
-    q('#elev-over-floor').textContent = `${this.game.floor}F`;
-    q('#elev-over-rescued').textContent = String(this.game.rescued);
-    q('#elev-over-escapes').textContent = String(this.game.narrowEscapes);
-    this.overModal.classList.remove('hidden');
+  scheduleGameOver() {
+    this.clearOverTimer();
+    // ジャンプスケアの突進（0.62s）を見せてからモーダルを出す
+    this.overModalTimer = setTimeout(() => {
+      this.overModalTimer = null;
+      if (this.destroyed || this.game.phase !== 'gameover') return;
+      const q = (sel) => this.container.querySelector(sel);
+      q('#elev-over-reason').textContent = this.game.gameOverReason;
+      q('#elev-over-floor').textContent = `${this.game.floor}F`;
+      q('#elev-over-rescued').textContent = String(this.game.rescued);
+      q('#elev-over-escapes').textContent = String(this.game.narrowEscapes);
+      this.overModal.classList.remove('hidden');
+    }, 620);
   },
 
   showClear() {
@@ -316,7 +406,7 @@ export default {
       bestRescued: nextBest,
       clears: (st.clears || 0) + 1,
     };
-    storage.set(STATS_KEY, this.stats);
+    this.persistSeenAnomalies();
 
     const overallBest = Math.max(
       this.stats.normal?.bestRescued || 0,
@@ -330,6 +420,7 @@ export default {
     q('#elev-clear-rescued').textContent = `${this.game.rescued}/${this.game.totalHumans}`;
     q('#elev-clear-missed').textContent = String(this.game.missedHumans);
     q('#elev-clear-escapes').textContent = String(this.game.narrowEscapes);
+    q('#elev-clear-anomalies').textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
     this.clearModal.classList.remove('hidden');
   },
 
@@ -367,6 +458,7 @@ export default {
 
   destroy() {
     this.destroyed = true;
+    this.clearOverTimer();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
