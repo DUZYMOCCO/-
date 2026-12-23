@@ -104,9 +104,6 @@ const MIMIC_REVEAL_LINES = [
 
 const MONSTER_LINES = [
   '………',
-  'ギチ…ギチ…',
-  'カエセ…',
-  'アケロ…',
 ];
 
 export function buildFloorSchedule(stops, rng = Math.random) {
@@ -133,6 +130,7 @@ function makeEntity(opts) {
     spriteKey: opts.spriteKey ?? '',
     revealSpriteKey: opts.revealSpriteKey ?? '',
     z: opts.z ?? 1.0,
+    lane: opts.lane ?? 0,
     speed: opts.speed,
     postRevealSpeed: opts.postRevealSpeed ?? opts.speed,
     spawnDelay: opts.spawnDelay ?? 0,
@@ -156,6 +154,7 @@ function makeHumanEntity(id, rng, opts = {}) {
     style: h.id,
     baseHumanStyle: h.id,
     spriteKey: h.spriteKey,
+    lane: opts.lane,
     speed: opts.speed,
     spawnDelay: opts.spawnDelay,
     speech: opts.speech ?? pick(rng, HUMAN_LINES),
@@ -175,12 +174,13 @@ function makeMimicEntity(id, rng, opts = {}) {
     anomalyName: a.name,
     spriteKey: h.spriteKey,
     revealSpriteKey: a.spriteKey,
+    lane: opts.lane,
     speed: opts.speed,
     postRevealSpeed: opts.postRevealSpeed,
     spawnDelay: opts.spawnDelay,
     revealZ: opts.revealZ,
     speech: opts.speech ?? pick(rng, MIMIC_DISGUISE_LINES),
-    revealSpeech: opts.revealSpeech ?? pick(rng, MIMIC_REVEAL_LINES),
+    revealSpeech: '',
     jitterSeed: rng(),
   });
 }
@@ -196,9 +196,10 @@ function makeMonsterEntity(id, rng, opts = {}) {
     anomalyName: a.name,
     spriteKey: a.spriteKey,
     revealSpriteKey: a.spriteKey,
+    lane: opts.lane,
     speed: opts.speed,
     spawnDelay: opts.spawnDelay,
-    speech: opts.speech ?? (rng() < 0.5 ? pick(rng, MONSTER_LINES) : ''),
+    speech: opts.speech ?? (rng() < 0.2 ? pick(rng, MONSTER_LINES) : ''),
     jitterSeed: rng(),
   });
 }
@@ -260,17 +261,21 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
   if (pattern === 'solo_human') {
     entities.push(
       makeHumanEntity(`${baseId}_h0`, rng, {
+        lane: randRange(rng, -0.35, 0.35),
         speed: randRange(rng, 0.52, 0.68) * sm,
         spawnDelay: randRange(rng, 0.05, 0.18),
       })
     );
   } else if (pattern === 'pair_humans') {
+    const side = rng() < 0.5 ? -1 : 1;
     entities.push(
       makeHumanEntity(`${baseId}_h0`, rng, {
+        lane: side * randRange(rng, 0.48, 0.72),
         speed: randRange(rng, 0.58, 0.72) * sm,
         spawnDelay: 0.05,
       }),
       makeHumanEntity(`${baseId}_h1`, rng, {
+        lane: -side * randRange(rng, 0.48, 0.75),
         speed: randRange(rng, 0.50, 0.64) * sm,
         spawnDelay: randRange(rng, 0.55, 0.85),
         speech: '私も…！',
@@ -279,6 +284,7 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
   } else if (pattern === 'obvious_monster') {
     entities.push(
       makeMonsterEntity(`${baseId}_m0`, rng, {
+        lane: randRange(rng, -0.35, 0.35),
         speed: randRange(rng, 0.34, 0.48) * sm,
         spawnDelay: randRange(rng, 0.05, 0.22),
       })
@@ -295,6 +301,7 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
 
     entities.push(
       makeMimicEntity(`${baseId}_x0`, rng, {
+        lane: randRange(rng, -0.35, 0.35),
         speed: approachSpeed,
         postRevealSpeed,
         spawnDelay: randRange(rng, 0.05, 0.18),
@@ -302,6 +309,7 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       })
     );
   } else if (pattern === 'chased_human') {
+    const side = rng() < 0.5 ? -1 : 1;
     const humanSpawn = 0.04;
     const humanSpeed = randRange(rng, 0.62, 0.74) * sm;
     const humanArrival = humanSpawn + 1.0 / humanSpeed;
@@ -313,18 +321,21 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
 
     entities.push(
       makeHumanEntity(`${baseId}_h0`, rng, {
+        lane: side * randRange(rng, 0.48, 0.72),
         speed: humanSpeed,
         spawnDelay: humanSpawn,
         speech: pick(rng, CHASED_LINES),
       }),
       makeMonsterEntity(`${baseId}_m1`, rng, {
         anomaly: rng() < 0.72 ? stalker : pick(rng, MONSTER_LIST),
+        lane: -side * randRange(rng, 0.48, 0.75),
         speed: chaserSpeed,
         spawnDelay: chaserSpawn,
         speech: '',
       })
     );
   } else if (pattern === 'human_then_mimic') {
+    const side = rng() < 0.5 ? -1 : 1;
     const humanSpawn = 0.04;
     const humanSpeed = randRange(rng, 0.66, 0.76) * sm;
     const humanArrival = humanSpawn + 1.0 / humanSpeed;
@@ -339,10 +350,12 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
 
     entities.push(
       makeHumanEntity(`${baseId}_h0`, rng, {
+        lane: side * randRange(rng, 0.48, 0.72),
         speed: humanSpeed,
         spawnDelay: humanSpawn,
       }),
       makeMimicEntity(`${baseId}_x1`, rng, {
+        lane: -side * randRange(rng, 0.48, 0.75),
         speed: approachSpeed,
         postRevealSpeed,
         spawnDelay: mimicSpawn,
@@ -352,9 +365,11 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
   } else if (pattern === 'blackout_approach') {
     blackoutAtZ = randRange(rng, 0.66, 0.76);
     const roll = rng();
+    const lane = randRange(rng, -0.35, 0.35);
     if (roll < 0.35) {
       entities.push(
         makeHumanEntity(`${baseId}_h0`, rng, {
+          lane,
           speed: randRange(rng, 0.48, 0.60) * sm,
           spawnDelay: 0.06,
           speech: '電気が消えた…！',
@@ -367,6 +382,7 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       const postRevealSpeed = Math.min(randRange(rng, 0.44, 0.54) * sm, maxPostSpeed);
       entities.push(
         makeMimicEntity(`${baseId}_x0`, rng, {
+          lane,
           speed: approachSpeed,
           postRevealSpeed,
           spawnDelay: 0.06,
@@ -377,6 +393,7 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       const maxSpeed = 0.62 / (minMimicWindow + 0.08);
       entities.push(
         makeMonsterEntity(`${baseId}_m0`, rng, {
+          lane,
           speed: Math.min(randRange(rng, 0.36, 0.46) * sm, maxSpeed),
           spawnDelay: 0.06,
           speech: '',

@@ -238,3 +238,50 @@ test('playing through all stops reaches 1F clear with valid rank', () => {
   assert.ok(game.rescued > 0);
   assert.ok(game.encounteredAnomalies.size > 0);
 });
+
+test('lane offsets stay bounded and separate multi-entity floors onto opposite sides', () => {
+  let multiChecked = 0;
+  for (const diff of Object.values(DIFFICULTIES)) {
+    for (let seed = 1; seed <= 30; seed++) {
+      const rng = createRng(seed * 409 + (diff.id === 'hard' ? 31 : 0));
+      const sched = buildFloorSchedule(diff.stops, rng);
+      sched.forEach((floorNum, idx) => {
+        const floor = buildFloorScenario(idx, sched.length, floorNum, diff, rng);
+        for (const e of floor.entities) {
+          assert.ok(
+            typeof e.lane === 'number' && e.lane >= -1 && e.lane <= 1,
+            `lane ${e.lane} out of [-1, 1]`
+          );
+        }
+        if (['pair_humans', 'chased_human', 'human_then_mimic'].includes(floor.pattern)) {
+          multiChecked++;
+          const [e0, e1] = floor.entities;
+          assert.ok(e0.lane * e1.lane < 0, `${floor.pattern} entities must be on opposite lanes`);
+          assert.ok(
+            Math.abs(e0.lane - e1.lane) >= 0.8,
+            `${floor.pattern} lane separation ${Math.abs(e0.lane - e1.lane).toFixed(2)} < 0.8`
+          );
+        }
+      });
+    }
+  }
+  assert.ok(multiChecked > 20, 'should verify many multi-entity floors');
+});
+
+test('mimics keep neutral human speech and monsters do not use giveaway threat lines', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const rng = createRng(seed * 577);
+    const sched = buildFloorSchedule(DIFFICULTIES.normal.stops, rng);
+    sched.forEach((floorNum, idx) => {
+      const floor = buildFloorScenario(idx, sched.length, floorNum, DIFFICULTIES.normal, rng);
+      for (const e of floor.entities) {
+        if (e.kind === 'mimic') {
+          assert.equal(e.revealSpeech, '');
+        }
+        if (e.kind === 'monster') {
+          assert.ok(e.speech === '' || e.speech === '………', `unexpected monster speech: ${e.speech}`);
+        }
+      }
+    });
+  }
+});

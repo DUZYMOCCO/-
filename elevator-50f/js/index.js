@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE, ANOMALY_CATALOG } from './engine.js?v=2';
-import { ElevatorRenderer } from './renderer.js?v=2';
+import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE, ANOMALY_CATALOG } from './engine.js?v=3';
+import { ElevatorRenderer } from './renderer.js?v=3';
 import {
   unlockSfx,
   playChime,

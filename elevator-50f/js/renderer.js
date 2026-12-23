@@ -321,9 +321,13 @@ export class ElevatorRenderer {
     const stride = e.stridePhase;
     const bob = Math.abs(Math.sin(stride)) * figH * 0.026;
     const sway = Math.sin(stride * 0.5) * 0.022;
+    const corridorHalfW = ap.w * (0.11 + Math.pow(p, 1.15) * 0.22);
+    const converge = 0.38 + 0.62 * clamp(e.z / 0.28, 0, 1);
+    const laneX = (e.lane || 0) * corridorHalfW * converge;
     const cx =
       ap.x +
       ap.w * 0.5 +
+      laneX +
       (isThreat ? Math.sin(this.time * 42 + e.jitterSeed * 15) * 2.8 * persp : 0);
 
     // 接地影
@@ -367,8 +371,8 @@ export class ElevatorRenderer {
             -figW * 0.5 + ox, -figH + i * dh, figW, dh
           );
         }
-        if (e.revealTimer < 0.09) {
-          ctx.fillStyle = 'rgba(220, 24, 34, 0.28)';
+        if (e.revealTimer < 0.08) {
+          ctx.fillStyle = 'rgba(3, 5, 8, 0.55)';
           ctx.fillRect(-ap.w, -ap.h, ap.w * 2, ap.h * 2);
         }
       } else {
@@ -381,15 +385,15 @@ export class ElevatorRenderer {
       ctx.fillRect(cx - figW * 0.25, footY - figH * 0.8, figW * 0.5, figH * 0.8);
     }
 
-    // 吹き出しセリフ
-    const text = e.kind === 'mimic' && e.revealed ? e.revealSpeech : e.speech;
+    // 吹き出しセリフ（異変も通常と同じ中立スタイル・見た目で判断させる）
+    const text = e.speech;
     if (text && p > 0.06 && p < 0.96) {
       const bubbleY = footY - figH * 0.96 - bob;
-      this._drawSpeechBubble(ctx, cx, Math.max(ap.y + 24, bubbleY), text, isThreat);
+      this._drawSpeechBubble(ctx, cx, Math.max(ap.y + 24, bubbleY), text);
     }
   }
 
-  _drawSpeechBubble(ctx, cx, y, text, isThreat) {
+  _drawSpeechBubble(ctx, cx, y, text) {
     ctx.save();
     const fontSize = clamp(Math.round(this.width * 0.036), 12, 15);
     ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
@@ -401,21 +405,18 @@ export class ElevatorRenderer {
     const bx = clamp(cx - bw / 2, 14, this.width - bw - 14);
     const by = y - bh / 2;
 
-    const jx = isThreat ? Math.sin(this.time * 58) * 2.4 : 0;
-    const jy = isThreat ? Math.cos(this.time * 50) * 1.6 : 0;
-
-    ctx.fillStyle = isThreat ? 'rgba(60, 6, 12, 0.94)' : 'rgba(12, 18, 26, 0.88)';
-    ctx.strokeStyle = isThreat ? '#ef4444' : 'rgba(226, 232, 240, 0.52)';
-    ctx.lineWidth = isThreat ? 2 : 1.2;
+    ctx.fillStyle = 'rgba(12, 18, 26, 0.84)';
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(bx + jx, by + jy, bw, bh, 10);
+    ctx.roundRect(bx, by, bw, bh, 10);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = isThreat ? '#fecaca' : '#f8fafc';
+    ctx.fillStyle = '#f1f5f9';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, bx + jx + bw / 2, by + jy + bh / 2 + 0.5);
+    ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
     ctx.restore();
   }
 
