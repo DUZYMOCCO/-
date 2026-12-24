@@ -52,7 +52,7 @@ export function renderReturnSummary(doc,value,onClose) {
     medal.append(spark)
   }
   const title=text('h1','今回の成果','return-ledger-title');title.id='return-ledger-title'
-  header.append(text('p','炉ノ窪 ガレージ　／　帰還報告 '+String(value.number).padStart(2,'0'),'return-ledger-kicker'),medal,title,
+  header.append(text('p','ロカ ガレージ　／　帰還報告 '+String(value.number).padStart(2,'0'),'return-ledger-kicker'),medal,title,
     text('p',haul?'大収穫！':'荷下ろし完了','return-ledger-stamp'))
   const body=element('div','return-ledger-body')
   body.append(text('h2','持ち帰ったもの','return-ledger-caption'))

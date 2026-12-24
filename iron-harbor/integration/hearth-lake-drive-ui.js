@@ -5,9 +5,9 @@ import {townDriveStart} from './hearth-town-checkpoint.js';
 
 export function mountLakeDrive(T,parent,{onReturn,onDock,inputCanvas=null}) {
  const root=document.createElement('section');
- root.hidden=true;root.setAttribute('aria-label','炉ノ窪の車両路');
+ root.hidden=true;root.setAttribute('aria-label','ロカの車両路');
  root.className='lake-drive';
- root.innerHTML='<header><small>炉ノ窪 ／ 車両路の試走</small><strong></strong><progress max="165" value="0"></progress></header><output></output><button data-lake-dock hidden>降りる</button><button data-lake-leave>試走をやめる</button><div class="lake-steer"><button data-lake-axis="left" aria-label="左に曲がる">◀</button><button data-lake-axis="right" aria-label="右に曲がる">▶</button><button data-lake-axis="pivot" aria-label="その場で切り返す">↻</button></div><div class="lake-traction"><button data-lake-axis="back" aria-label="後退">後退</button><button data-lake-axis="go" aria-label="前進">前進</button></div>';
+ root.innerHTML='<header><small>ロカ ／ 車両路の試走</small><strong></strong><progress max="165" value="0"></progress></header><output></output><button data-lake-dock hidden>降りる</button><button data-lake-leave>試走をやめる</button><div class="lake-steer"><button data-lake-axis="left" aria-label="左に曲がる">◀</button><button data-lake-axis="right" aria-label="右に曲がる">▶</button><button data-lake-axis="pivot" aria-label="その場で切り返す">↻</button></div><div class="lake-traction"><button data-lake-axis="back" aria-label="後退">後退</button><button data-lake-axis="go" aria-label="前進">前進</button></div>';
  const style=document.createElement('style');style.textContent=`
  .lake-drive{position:fixed;inset:0;z-index:42;color:#f8e9c8;font:600 15px/1.4 system-ui;touch-action:none;--pad:max(15px,env(safe-area-inset-bottom))}
  .lake-drive[hidden],.lake-drive [hidden]{display:none!important}
@@ -105,7 +105,7 @@ export function mountLakeDrive(T,parent,{onReturn,onDock,inputCanvas=null}) {
    // Wayfinding: name the next doorway on whichever way the vehicle is pointing.
    const ahead=nextDock(p.z,Math.cos(p.a)>=0?1:-1);
    root.dataset.driveNext=ahead?.room||'';
-   const subText='炉ノ窪 ／ 車両路の試走'+(ahead?' ・ 次 '+ahead.label+' '+Math.round(Math.abs(ahead.z-p.z))+'m':'');
+   const subText='ロカ ／ 車両路の試走'+(ahead?' ・ 次 '+ahead.label+' '+Math.round(Math.abs(ahead.z-p.z))+'m':'');
    if(sub.textContent!==subText)sub.textContent=subText;
    title.textContent=stage.label;bar.value=Math.min(165,Math.max(0,p.z));
    const canPivot=['apron','garage','surface'].includes(stage.id)&&Math.abs(p.v)<.12;

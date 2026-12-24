@@ -3,7 +3,7 @@
 // (createEncounters({spawns, safeZones, seed})).
 //
 // Scope:
-//   - ONLY active optional encounters in 潮敷の浅瀬 (shallows) and 旧港
+//   - ONLY active optional encounters in シオの浅瀬 (shallows) and ミナト
 //     (old-port) are emitted.
 //   - Existing fixed encounters (fieldSpawns, CACHE_SITE, DEEP_SPOT) are
 //     listed SEPARATELY for reference and are never merged into the runtime

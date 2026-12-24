@@ -5,12 +5,12 @@ import {byId,terrainAt,heightAt,isBlocked,roadDistance,roads,bounds,obstacles} f
 import {makeState,navigate,objective,pathTo} from './travel.js';
 import {fastTravelStatus} from './fast-travel.js';
 
-test('data-only route connects 潮敷 to 瓦礫の海 through an eastern shallows portal',()=>{
+test('data-only route connects シオ to 瓦礫の海 through an eastern shallows portal',()=>{
   const route=routeFrom('wreck-sea');
   assert.ok(route);
   assert.equal(SEA_ROUTES['wreck-sea'],route);
   assert.equal(route.from,'tide');
-  assert.equal(byId[route.from].name,'潮敷');
+  assert.equal(byId[route.from].name,'シオ');
   assert.equal(route.name,'瓦礫の海');
   assert.equal(route.futureScale.implemented,undefined);
   assert.equal(route.futureScale.status,'not-implemented');
@@ -36,7 +36,7 @@ test('east shallows map marker is frozen, selectable and reachable without addin
   assert.equal(byId[marker.id],marker);
   assert.deepEqual(Object.keys(marker),Object.keys(byId.tide));
   assert.equal(marker.type,'sea-route');
-  assert.equal(marker.name,'東の浅瀬');
+  assert.equal(marker.name,'アサセ');
   assert.equal(marker.x,p.x);
   assert.equal(marker.z,p.z);
   assert.equal(marker.r,p.r);

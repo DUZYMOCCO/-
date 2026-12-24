@@ -5,7 +5,7 @@ import {makeTownRoom} from '../03_field/hearth-town-art.js';
 // Optional overlay, owns its renderer or borrows an existing renderer via draw().
 // No inventory or quest writes. Actual garden and actual workbench are host callbacks.
 export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuild,progress=()=>({}),onLocation=()=>{},externalDraw=false}={}){
- const wrap=document.createElement('section');wrap.className='sector-tour';wrap.hidden=true;wrap.setAttribute('aria-label','炉ノ窪を歩く');if(externalDraw)wrap.style.background='transparent';
+ const wrap=document.createElement('section');wrap.className='sector-tour';wrap.hidden=true;wrap.setAttribute('aria-label','ロカを歩く');if(externalDraw)wrap.style.background='transparent';
  wrap.innerHTML='<canvas class="sector-view" aria-label="地下街の風景"></canvas><header><small></small><strong></strong></header><div class="sector-hint" role="status"></div><div class="sector-walk"><button data-sector-step="-1" aria-label="前へ進む">前進</button><button data-sector-step="1" aria-label="後退">後退</button></div><button class="sector-map-toggle" aria-expanded="false" aria-controls="hearth-town-map">町内移動</button><nav id="hearth-town-map" class="sector-map" aria-label="町内ファストトラベル" hidden><div class="sector-map-head"><strong>町内ファストトラベル</strong><span class="sector-map-here"><span class="sector-map-district"></span><span class="sector-map-now"></span></span></div><div class="sector-map-stops"></div><p>徒歩で移動 • 車両は移動しません</p></nav>';
  parent.append(wrap);const cv=wrap.querySelector('canvas'),toggle=wrap.querySelector('.sector-map-toggle'),map=wrap.querySelector('.sector-map'),msg=wrap.querySelector('.sector-hint');
  const door=document.createElement('button');door.type='button';door.className='sector-door';door.hidden=true;door.setAttribute('aria-label','近くの通路へ');wrap.append(door);
@@ -80,7 +80,7 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
   if(!ren&&!externalDraw){try{ren=new T.WebGLRenderer({canvas:cv,alpha:false,antialias:true,powerPreference:'low-power'});ren.setPixelRatio(Math.min(1.65,devicePixelRatio||1));ren.outputColorSpace=T.SRGBColorSpace;}catch(e){wrap.hidden=true;throw e;}}
   change(key,false,remember);if(!externalDraw&&!handle){old=0;handle=requestAnimationFrame(loop);}return true;}
  function change(next,throughDoor=false,remember=true){const from=id;room?.dispose();id=next;room=makeTownRoom(id,{rescued:progress()?.rescued??0});const [x,y,z,yaw,pitch]=room.start;pose=(throughDoor&&room.arrival(from))||{x,y,z,yaw,pitch};nextDoor=null;door.hidden=true;
-  wrap.dataset.sector=id;wrap.querySelector('header small').textContent='炉ノ窪 ／ '+ROOMS[id].sub;wrap.querySelector('header strong').textContent=ROOMS[id].name;
+  wrap.dataset.sector=id;wrap.querySelector('header small').textContent='ロカ ／ '+ROOMS[id].sub;wrap.querySelector('header strong').textContent=ROOMS[id].name;
   closeMap();
   // The annex names its own stage. Remember that so a fast-travel arrival cannot
   // replace the one line that tells a new player empty space from taken beds.

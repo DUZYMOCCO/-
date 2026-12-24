@@ -15,10 +15,29 @@ body{touch-action:auto}
 .folio{min-width:0}
 #field-close,#field-pin,#field-fast-travel,#field-follow,#scavenge-sound{min-height:44px}
 .map-route-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.map-route-actions button{flex:0 1 auto;padding-inline:9px}
 .map-route-actions #field-pin{margin-top:0}
 .folio #field-fast-travel:not(:disabled){background:#203a54;color:#fff4d6;border-color:#203a54}
-.folio #field-fast-travel:disabled{background:#eadab6;color:#65523c;cursor:not-allowed}
-#field-menu #map-fast-status{color:#604124;font-size:12px;margin-top:5px}
+.folio #field-fast-travel:disabled,#field-pin:disabled,#field-follow:disabled{background:#eadab6;color:#65523c;cursor:not-allowed}
+#field-menu #map-fast-status{color:#604124;font-size:12px;margin-top:6px;margin-bottom:0;line-height:1.4}
+#field-menu #map-fast-status:empty{display:none}
+.map-pane{min-width:0}
+/* Settings, observation, time and the old explanations live behind one secondary toggle. */
+#map-more{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:8px;min-height:44px;padding:6px 10px;text-align:left;font-size:13px;font-weight:700;background:#ead1a345;border:1px solid #65503677;border-radius:3px;color:#3b2b1d}
+#map-more::after{content:"＋";font-size:14px;flex:none}
+#map-more[aria-expanded=true]{background:#4a3928;color:#f7e3b8}
+#map-more[aria-expanded=true]::after{content:"−"}
+.map-secondary{margin-top:7px;padding:9px 10px 11px;border-left:3px solid #8a5a30;background:#72533212;min-width:0;overscroll-behavior:contain;touch-action:pan-y}
+.map-secondary-block+ .map-secondary-block{margin-top:9px;padding-top:8px;border-top:1px solid #785a3677}
+.map-secondary h3{margin:0 0 4px;font:700 12px/1.35 "Yu Gothic UI","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;letter-spacing:.04em;color:#563c28}
+.map-secondary p{margin:3px 0}
+#map-fast-detail{font-size:12px;line-height:1.55;color:#3d2c1f;font-weight:600;margin:0}
+.map-secondary .settings-row{margin:4px 0}
+.map-secondary .instructions{border-top:0;padding-top:0;margin:3px 0 6px}
+.map-secondary #field-delivered{padding-top:0}
+@media(orientation:landscape) and (max-height:540px){
+  .map-secondary{max-height:190px;overflow:auto}
+}
 #field-close{flex:0 0 auto}
 #map-heading{display:flex;flex-wrap:wrap;gap:0 9px;font-size:12px;font-weight:700;letter-spacing:.025em;color:#563c28}
 #map-heading span{white-space:nowrap}
@@ -99,7 +118,7 @@ body{touch-action:auto}
 
 #map-legend{display:flex;flex-wrap:wrap;gap:1px 7px}
 #map-legend>span{white-space:nowrap}
-/* Crew camera is a view control, not a second fire button. */
+/* Crew camera is a seat switch, not a second fire button. */
 .adventure-buttons [data-crew-view] {
   background: #183f67;
   border-color: #8dc7fb;
@@ -107,12 +126,13 @@ body{touch-action:auto}
   line-height: 1.08;
   padding-inline: 6px;
 }
-.adventure-buttons [data-crew-view]::before {
-  content: "\8996\70b9";
-  display: block;
-  font-size: 10px;
-  color: #bfdeff;
-  margin-bottom: 2px;
+.adventure-buttons [data-fire] {
+  background: #5a2a1e;
+  border-color: #f0b075;
+  color: #fff2dc;
+  min-width: 66px;
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .adventure-seat-tools{display:flex;justify-content:flex-end;gap:6px;margin-top:5px;pointer-events:auto}
@@ -146,17 +166,20 @@ body{touch-action:auto}
 .town-watch-ui .town-defense i{font-style:normal;font-size:11px;color:#b8c7bd}
 /* 無法者は怪物警報と別の行。旗の朱で、混ざらないと分かる。 */
 .town-watch-ui .town-outlaw{display:block;padding:4px 8px;border-radius:5px;background:#2a1a14ee;border-left:3px solid #ff7a4d;color:#ffd8bd}
-/* 塩溜の積み場の遺棄車体：近づいた時だけ出る、明示的な回収票。 */
+/* サビバの遺棄車体：近づいた時だけ出る、明示的な回収票。 */
 .outlaw-salvage{position:fixed;z-index:8;left:var(--left);bottom:calc(var(--bot) + 104px);max-width:min(76vw,320px);pointer-events:none}
 .outlaw-salvage[hidden],.outlaw-salvage [hidden]{display:none!important}
 .outlaw-salvage-card{display:grid;gap:4px;padding:8px 10px;color:#ffe9cb;background:#17202ae8;border:1px solid #b98f5a;border-radius:8px;font:600 12px/1.4 system-ui,sans-serif}
 .outlaw-salvage-card b{font-size:13px;letter-spacing:.02em}
+.outlaw-salvage-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .outlaw-salvage-card span{color:#d8c3a2;font-size:11px}
 .outlaw-salvage-card button{pointer-events:auto;touch-action:manipulation;min-height:44px;padding:0 12px;color:#ffeccd;background:linear-gradient(#4a3a26,#2a2116);border:1px solid #d8a65a;border-radius:8px;font-weight:700}
+.outlaw-salvage-card .outlaw-salvage-close{flex:none;padding:0 10px;color:#ffe9cb;background:#232a26;border-color:#b98f5a}
+.outlaw-salvage-card button:focus-visible{outline:2px solid #fff3b0;outline-offset:2px}
 .outlaw-salvage-card button:disabled{color:#c0b59d;background:#232a26;border-color:#6c7259}
-.at-town-post .turret-frame span,.at-town-post #field-driving,.at-town-post #ponco-intro-drive,.at-town-post #field-hint,.at-town-post [data-power=secondary],.at-town-post [data-power=special],.at-town-post #field-map-toggle{display:none!important}
+.at-town-post .turret-frame span,.at-town-post #field-driving,.at-town-post #ponco-intro-drive,.at-town-post #field-hint,.at-town-post #field-map-toggle{display:none!important}
 .at-town-post .adventure-tools{bottom:calc(var(--bot) + 20px)}
-.at-town-post .adventure-buttons [data-power=main]{min-width:76px;min-height:50px}
+.at-town-post .adventure-buttons [data-fire]{min-width:76px;min-height:50px}
 .at-town-post .town-watch-ui{top:auto;bottom:calc(var(--bot) + 24px)}
 @media(max-height:480px){.town-watch-ui{top:auto;bottom:calc(var(--bot) + 58px);left:calc(50% - 42px)}.at-town-post .town-watch-ui{left:var(--left)}}
 

@@ -119,7 +119,7 @@ export function makeState(){
     // 救助者は「乗せている」だけで、受け入れは工房へ戻った時に数える
     // (hearth-arrivals.js)。rescueAvailable は受け入れ区画に空きがあるか。
     rescuePassenger:0,rescueAvailable:true,
-    lastImpact:-10,blockageTime:0,crushedRails:new Set(),crushedProps:new Set(),destination:null,visited:['home'],excavated:[],sourced:[],delivered:{},cargoGoods:{},discovered:['home']};
+    lastImpact:-10,blockageTime:0,crushedRails:new Set(),crushedProps:new Set(),destination:null,visited:['home'],excavated:[],sourced:[],delivered:{},cargoGoods:{},discovered:['home'],homeArrival:false};
 }
 export function nearby(s){
   let closest=null,best=Infinity;
@@ -168,6 +168,9 @@ function deliverAtWorkshop(s,emit){
   if(unload.deferDelivery){
     s.returns--;s.delivered=delivered;s.fastTravelDockPending=true;return;
   }
+  // Presentation-only, non-persisted: a real unload at the workshop just
+  // completed. Cleared by a map destination, driving or turning.
+  s.homeArrival=true;
   s.cargo=0;s.cargoGoods={};s.sourced=[];
   // Return callbacks see the live tag; after unloading no restriction can linger.
   if(s.specialCargo)s.specialCargo={};
@@ -224,7 +227,7 @@ export function turnAround(s){
     const t=pathTo(s,goal)[0]||goal;a=Math.atan2(t.x-s.x,s.z-t.z);
   }
   if(Math.abs(angle(a-s.heading))<.02&&!(s.stage==='return'||s.destination))a=s.heading+Math.PI;
-  s.turnTarget=angle(a);s.speed=0;s.drift=0;s.hold=null;
+  s.homeArrival=false;s.turnTarget=angle(a);s.speed=0;s.drift=0;s.hold=null;
 }
 export function setHour(s,value){
   s.fixedHour=value==null||!Number.isFinite(value)?null:((value%24)+24)%24;
@@ -235,15 +238,16 @@ export function navigate(s,id){
   const destination=m.id==='workshop'?'home':m.id;
   // A changed route must not finish a turn that was ordered for the old one.
   if(s.destination!==destination)s.turnTarget=null;
-  s.destination=destination;s.hold=null;return true;
+  s.destination=destination;s.hold=null;s.homeArrival=false;return true;
 }
 const approach=(current,target,limit)=>current+clamp(target-current,-limit,limit);
 const factor=v=>Number.isFinite(v)?clamp(v,.22,2.5):1;
 function journey(s,emit){
   const h=Math.hypot(s.x,s.z),m=nearby(s);
   s.atHome=h<=byId.home.r;
+  if(s.stage!=='home')s.homeArrival=false;
   if(h>20&&!s.departed){
-    s.departed=true;s.fastTravelDockPending=false;s.trip++;if(s.stage==='home')s.stage='outbound';
+    s.departed=true;s.fastTravelDockPending=false;s.trip++;s.homeArrival=false;if(s.stage==='home')s.stage='outbound';
     emit({type:'depart',marker:byId.home});
   }
   if(!s.passed&&distance(s,byId.overlook)<=byId.overlook.r){
@@ -324,6 +328,7 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
   if(!(dt>0))return;
   s.railJolt=Math.max(0,(s.railJolt??0)-dt);
   s.time+=dt;s.hour=s.fixedHour??((s.hour+dt*24/900)%24);s.day=lightingAt(s.hour).day;
+  if(input.drive||input.steer)s.homeArrival=false;
   if(s.evacuationMode==='down'){s.speed=s.drift=0;journey(s,emit);return;}
   const foot=s.evacuationMode==='foot';
   const steer=clamp(input.steer||0,-1,1),drive=clamp(input.drive||0,-1,1);

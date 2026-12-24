@@ -5,9 +5,9 @@ import {OLD_STAIR} from '../03_field/refuge-site.js';
 export function createRefugeVisit(host,onShop,onLocation=()=>{}){
  const T=host.THREE,s=host.state;
  const el=document.createElement('section');el.className='refuge-visit';el.hidden=true;
- el.setAttribute('aria-label','炉ノ窪の地下街');
+ el.setAttribute('aria-label','ロカの地下街');
  el.innerHTML=`<div class="garden-pan" aria-hidden="true"></div>
- <header><small>炉ノ窪　／　旧水路</small><b>水耕庭園</b></header>
+ <header><small>ロカ　／　旧水路</small><b>水耕庭園</b></header>
  <div class="garden-info"><span>長押しで歩く・ドラッグで見回す</span></div>
  <div class="garden-step" aria-label="庭園の移動"><button type="button" data-step="-1" aria-label="前へ歩く">▲</button><button type="button" data-step="1" aria-label="後ろへ歩く">▼</button></div>
  <nav aria-label="地下街の行き先"><button type="button" data-refuge-switch>灯の広間</button><button type="button" data-refuge-shop>工房に入る</button><button type="button" data-refuge-exit>地上へ戻る</button></nav>`;

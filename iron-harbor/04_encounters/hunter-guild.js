@@ -52,7 +52,7 @@ export const PERMANENT_CONTRACTS = Object.freeze(PERMANENT_DEFS.map(def => Objec
 export const NAMED_CONTRACTS = Object.freeze([
   Object.freeze({
     id:BRASS_VERDICT.id, kind:'named', name:BRASS_VERDICT.alias,
-    rank:BRASS_VERDICT.rank, rankLabel:BRASS_VERDICT.rank, region:'炉ノ窪・北の道',
+    rank:BRASS_VERDICT.rank, rankLabel:BRASS_VERDICT.rank, region:'ロカ・北の道',
     clue:'北の道を塞ぐ無法者の一団。旗手が真鍮の判を提げている。一団を退かせて戻れば受取待ちになる。',
     chassis:Object.freeze({code:'T-11', width:0.58, trace:'真鍮の判を提げた旗手'}),
     payout:160, currency:GUILD_CURRENCY, day:null, evidence:'outlaw-band',

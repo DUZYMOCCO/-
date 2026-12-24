@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>車隊編成の試作 | 鉄喰いの港</title>
+<title>車隊編成の試作 | メタルタンク</title>
 <style>
 :root{color-scheme:dark}body{margin:0;background:#121b1f;color:#f5ebd8;font:16px system-ui,sans-serif}main{max-width:46rem;margin:auto;padding:1rem}h1{margin:.35rem 0;font-size:1.55rem}p{margin:.5rem 0}a{color:#f8ce91}button{font:inherit;color:inherit;background:#3a535a;border:1px solid #8ca2a4;border-radius:.35rem;min-height:44px;padding:.45rem .72rem}button[disabled]{opacity:.55}ul{list-style:none;padding:0;display:grid;gap:.4rem;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}li{background:#243338;padding:.8rem;border-radius:.35rem}li strong{display:block;margin-bottom:.25rem}
 </style>
@@ -10,8 +10,9 @@
 <button type="button" id="assign">試験車にフクロウを配属</button>
 <button type="button" id="reset">試作データをリセット</button>
 <p id="status" aria-live="polite"></p></main>
+<script type="importmap">{"imports":{"./06_prototype/convoy-preview.js":"./06_prototype/convoy-preview.js?v=7c9f77333787","./06_prototype/convoy-data.js":"./06_prototype/convoy-data.js?v=b0554792c802","./06_prototype/convoy-model.js":"./06_prototype/convoy-model.js?v=b0d20fdd9343"}}</script>
 <script type="module">
-import {createConvoyPreview,ROBOT_ROSTER} from './06_prototype/convoy-preview.js?v=20261222-01';
+import {createConvoyPreview,ROBOT_ROSTER} from './06_prototype/convoy-preview.js';
 const key='iron-harbor:convoy-playtest:v1';
 const crew=document.querySelector('#crew'), info=document.querySelector('#status');
 const assign=document.querySelector('#assign'), reset=document.querySelector('#reset');

@@ -1,7 +1,7 @@
 import {POST,CREW} from '../04_encounters/town-watch.js';
 // Stylised stage props; each cluster is batched into a single coloured mesh.
 export function watchArt(T,host){
- const {scene,heightAt}=host,root=new T.Group();root.name='炉ノ窪・北門番所';scene.add(root);
+ const {scene,heightAt}=host,root=new T.Group();root.name='ロカ・北門番所';scene.add(root);
  const metal=0x334654,navy=0x26313d,steel=0x6c8990,copper=0xc58a4d,amber=0xf8b54b,ivory=0xe8d2a1;
  const diffuse=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,metalness:.13}),disposed=[],others=[];
  const unit={box:new T.BoxGeometry(1,1,1),drum:new T.CylinderGeometry(.5,.5,1,12),taper:new T.CylinderGeometry(.35,.5,1,8),ball:new T.SphereGeometry(.5,9,6)};

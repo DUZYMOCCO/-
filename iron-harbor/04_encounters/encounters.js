@@ -3,7 +3,7 @@
 import {createWatch,stepWatch} from './town-watch.js';
 import {stepDefense} from './town-defense.js';
 import {newEvacuation,eject,hurtOnFoot,tickEvacuation,dockEvacuation} from './evacuation.js';
-import {seatAim} from './seat-aim.js';
+import {seatAim,seatWeapon} from './seat-aim.js';
 import {impactHits} from './tank-impact.js';
 import {CATALOG, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
 export {CATALOG, MATERIAL_NAMES, DEFAULT_MARKERS, fieldSpawns} from './catalog.js';
@@ -186,8 +186,14 @@ function abilities(s,p,i,hooks) {
       for(const e of nearby)delay(e,3.5);
     }
   }
-  if(i.secondary&&s.secondaryCD===0&&focus&&canAffect(focus)&&focus.stun===0){
-    s.secondaryCD=2.3*s.loadout.crewSecondaryReload;delay(focus,1.25);
+  const stopReady=!!(focus&&canAffect(focus)&&focus.stun===0);
+  // The secondary seat fires whenever it is pressed off cooldown, target or
+  // not. Every shot shows its own small visual; only a usable target receives
+  // the existing stun. Holding keeps firing at the existing reload interval.
+  if(i.secondary&&s.secondaryCD===0){
+    s.secondaryCD=2.3*s.loadout.crewSecondaryReload;
+    emit(s,'secondary_fx',{aim:p.aim??null});
+    if(stopReady)delay(focus,1.25);
   }
   if(i.main&&s.mainCD===0){
     s.mainCD=.30*s.loadout.crewReload*(1-.035*s.loadout.crewLoading);
@@ -320,6 +326,17 @@ function stepTownDefense(s,p){
  };
  stepDefense(s.defense,FRAME,{inTown:Math.hypot(p.x,p.z)<43,pause:false,api});
 }
+// The current seat owns the weapon action. Explicit seat states cannot borrow
+// another seat's shot, and driving exposes none. Callers that predate seat
+// state (no crewView) keep the low-level raw action contract for legacy tests.
+function seatFireInput(p,i){
+  if(p.townSeat)return {main:!!i.main};
+  if(p.crewView===undefined)return i;
+  const weapon=seatWeapon(p.crewView);
+  if(weapon==='main')return {main:!!i.main};
+  if(weapon==='secondary')return {secondary:!!i.secondary};
+  return {};
+}
 function simulate(s,p,i,hooks) {
   s.frame++;
   s.mainCD=dec(s.mainCD,FRAME);s.secondaryCD=dec(s.secondaryCD,FRAME);s.grace=dec(s.grace,FRAME);
@@ -328,7 +345,8 @@ function simulate(s,p,i,hooks) {
   if(inside!==s.wasHome){s.wasHome=inside;emit(s,inside?'home':'depart')}
   if(s.watch)stepWatch(s.watch,s.enemies,p,FRAME,newEnemy,(k,v)=>emit(s,k,v));
   if(s.defense)stepTownDefense(s,p);
-  if((s.hp>0&&!inside)||p.townSeat)abilities(s,p,p.townSeat?{main:i.main}:i,hooks);
+  const fire=seatFireInput(p,i);
+  if((s.hp>0&&!inside)||p.townSeat)abilities(s,p,p.townSeat?{main:!!fire.main}:fire,hooks);
   for(const e of s.enemies)if(e.hp>0&&!e.townRaider)updateEnemy(s,e,p,FRAME,inside,hooks);
   if(i.interact&&!p.townSeat)claimLoot(s,p,hooks);
 }
@@ -346,7 +364,8 @@ export function tick(s,seconds,player,actions=EMPTY,hooks=EMPTY) {
   }
   while(s.fraction+1e-10>=FRAME){
     s.fraction=Math.max(0,s.fraction-FRAME);
-    const i={};for(const k of keys){i[k]=s.queued[k]||(k!=='special'&&!!actions[k]);s.queued[k]=false}
+    const i={pressed:{}};
+    for(const k of keys){i.pressed[k]=!!s.queued[k];i[k]=s.queued[k]||(k!=='special'&&!!actions[k]);s.queued[k]=false}
     simulate(s,player,i,hooks);
   }
   return encounterView(s,player,hooks);
@@ -378,7 +397,7 @@ export function encounterView(s,p,hooks=EMPTY) {
     focus?CATALOG[focus.kind].tip:
     drops.some(d=>d.visible)?'光る素材に近づいて回収。':
     loaded?'荷台に素材あり。工房へ帰ろう。':
-    near?'前の輪に入ると主が使える。':'谷を越えて小さな鉄喰いを探そう。';
+    near?(p.crewView===undefined||seatWeapon(p.crewView)?'前の輪に入ると主が使える。':'走行中は撃てない。席を替えると射撃できる。'):'谷を越えて小さな鉄喰いを探そう。';
   return {enemies,drops,hp:s.hp,maxHp:s.maxHp,disabled:s.hp<=0,cargo:{...s.cargo},circle,
     evacuation:{...s.evacuation,robot:{...s.evacuation.robot},wreck:s.evacuation.wreck&&{...s.evacuation.wreck}},
     focus,canClaim,atHome,events:s.events.map(x=>({...x})),hint,

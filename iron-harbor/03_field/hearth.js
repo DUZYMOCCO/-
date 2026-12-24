@@ -1,4 +1,4 @@
-// 炉ノ窪 | A borrowed town. Worn brick, cold ironwork and a sun wheel in the apse.
+// ロカ | A borrowed town. Worn brick, cold ironwork and a sun wheel in the apse.
 // Local, seeded geometry: no network assets, no offscreen scene, no extra light.
 import * as T from './vendor/three.module.min.js';
 import {CHURCH} from './refuge-site.js';
@@ -147,7 +147,7 @@ export function hearth(scene,material){
   const precinct=new T.Group();precinct.name='朽ちた聖堂跡';precinct.position.set(cx,cy,cz);precinct.rotation.y=yaw;scene.add(precinct);
   const flagstones=[];
   apse(b,flagstones);
-  const shell=b.mesh(material,'炉ノ窪｜崩れた石の側廊');precinct.add(shell);
+  const shell=b.mesh(material,'ロカ｜崩れた石の側廊');precinct.add(shell);
   const map=roseMap();
   const disk=new T.Mesh(new T.CircleGeometry(2.81,48),new T.MeshBasicMaterial({map}));
   disk.rotation.y=PI;disk.position.set(0,6.45,-.766);disk.name='壊れなかった薔薇窓';precinct.add(disk);

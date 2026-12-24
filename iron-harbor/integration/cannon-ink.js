@@ -29,6 +29,12 @@ export function createCannonInk(T,host,car){
   }
   function add(a){if(jobs.length>=16)jobs.shift();jobs.push({...a,age:0,seed:(++serial*.61803)%1});c.hidden=false;}
   function launch(from,to,flight,track){add({kind:'shot',from:{...from},to:{x:to.x,y:to.y,z:to.z},track,flight,life:Math.max(.45,flight)});kick=0;}
+  // Secondary shots are silent. They reuse the same fire/smoke tiles and the
+  // bounded job pool, fade out, and are removed so nothing stays on screen.
+  function puffAt(at){
+    if(!at||!Number.isFinite(at.x)||!Number.isFinite(at.y)||!Number.isFinite(at.z))return false;
+    add({kind:'puff',at:{x:at.x,y:at.y,z:at.z},life:.34});return true;
+  }
   function hit(at,enemy){add({kind:'impact',at:{x:at.x,y:at.y,z:at.z},enemy,life:.80});}
   function stamp(img,x,y,r,alpha,angle=0){
     if(r<.25||alpha<=0)return;
@@ -108,6 +114,16 @@ export function createCannonInk(T,host,car){
       g.lineWidth=Math.max(1,2.5*(1-t));g.strokeStyle=i%3?'#ffd076':'#6a402e';g.globalAlpha=1-t;g.stroke();
     }g.globalAlpha=1;}
   }
+  function puff(j,base){
+    const p=project(j.at);if(!p||p.x<-base||p.x>w+base||p.y<-base||p.y>h+base)return;
+    const t=j.age/j.life,fade=Math.min(1,(1-t)*2.4),r=base*(.16+.36*Math.sqrt(t));
+    for(let i=0;i<3;i++){
+      const a=(i/3+j.seed)*TAU;
+      stamp(smoke,p.x+Math.cos(a)*r*.9,p.y+Math.sin(a)*r*.6-r*t*.6,base*(.14+.26*t),fade*.42,a+t);
+    }
+    if(t<.72)stamp(fire,p.x,p.y,r,fade*.9,j.seed);
+    if(t<.28)star(p.x,p.y,base*(.26+.16*Math.sin(t/.28*Math.PI)),j.seed*TAU);
+  }
   function update(dt){
     kick=Math.min(1,kick+dt/.23);
     if(sleeve)sleeve.position.z=reduced.matches?0:.34*Math.sin(Math.PI*Math.min(1,kick/.33)/2)*(1-kick)**1.7;
@@ -119,9 +135,9 @@ export function createCannonInk(T,host,car){
     c.hidden=false;g.clearRect(0,0,w,h);const base=clamp(Math.min(w,h)*.087,24,51);
     if(seat)seatLip(base);
     rest=!jobs.length&&seat;
-    for(let i=0;i<jobs.length;i++){const j=jobs[i];j.kind==='shot'?shot(j,base):impact(j,base);j.age+=dt;}
+    for(let i=0;i<jobs.length;i++){const j=jobs[i];j.kind==='shot'?shot(j,base):j.kind==='puff'?puff(j,base):impact(j,base);j.age+=dt;}
     for(let i=jobs.length-1;i>=0;i--)if(jobs[i].age>jobs[i].life)jobs.splice(i,1);
   }
   function dispose(){jobs.length=0;c.remove();if(sleeve)sleeve.position.z=0;}
-  return {launch,hit,update,dispose};
+  return {launch,hit,puff:puffAt,update,dispose};
 }

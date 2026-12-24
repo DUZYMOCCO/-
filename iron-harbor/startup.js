@@ -23,7 +23,7 @@ try {
     if(missing.length)host.toast('背景の一部を読み込めませんでした。再読込で戻ります。',5500);
   });
 } catch(error) {
-  console.error('鉄喰いの港：起動できませんでした',error);
+  console.error('メタルタンク：起動できませんでした',error);
   problem(/webgl|context/i.test(String(error))?
     '描画の準備ができません。ほかのタブを閉じてから、もう一度お試しください。':
     '必要なデータを読み込めません。通信を確認して、もう一度お試しください。');

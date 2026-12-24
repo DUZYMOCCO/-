@@ -13,17 +13,24 @@ export function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)
 export const bounds={x0:-485,x1:478,z0:-678,z1:83};
 const mark=(id,type,name,x,z,r,trade,good)=>Object.freeze({id,type,name,x,z,r,trade,good});
 export const markers=Object.freeze([
-  mark('home','town','炉ノ窪',0,0,16,'谷の奥の再生工房。拾った鉄をもう一度、走る形に。','再生鋼'),
-  mark('workshop','workshop','炉ノ窪工房',0,0,16,'積み荷を降ろし、次の旅の支度をする。','再生鋼'),
-  mark('overlook','overlook','風切峠',0,-95,13,'谷の切れ目から、干上がった海と巨獣を望む。',''),
-  mark('salvage','salvage','塩溜の積み場',0,-222,14,'傾いた鉄塔の下。橙の布が目印。','鉄片'),
-  mark('relay','ruin','旧荷継場',-32,-246,13,'貨車を引き揚げていたクレーンだけが残る。','旧型車台'),
-  mark('timber','town','樹皮市',-335,-314,16,'防風林の内側に建つ製材所。倒木から樹脂を採る。','防水樹脂'),
-  mark('tide','town','潮敷',325,-315,16,'干潟の風を使い、海水を汲み上げる塩工房。','結晶塩'),
-  mark('steam','town','湯煙峠',-208,-628,16,'雪原の蒸気井を囲む、古い暖房管の修理町。','耐熱管'),
-  mark('tower','ruin','枯れ塔',302,-585,15,'真水を送れなくなった浄水塔。回収屋の印が残る。','ろ過網'),
+  mark('home','town','ロカ',0,0,16,'谷の奥の再生工房。拾った鉄をもう一度、走る形に。','再生鋼'),
+  mark('workshop','workshop','ロカ工房',0,0,16,'積み荷を降ろし、次の旅の支度をする。','再生鋼'),
+  mark('overlook','overlook','カザキ',0,-95,13,'谷の切れ目から、干上がった海と巨獣を望む。',''),
+  mark('salvage','salvage','サビバ',0,-222,14,'傾いた鉄塔の下。橙の布が目印。','鉄片'),
+  mark('relay','ruin','クレーン',-32,-246,13,'貨車を引き揚げていたクレーンだけが残る。','旧型車台'),
+  mark('timber','town','モク',-335,-314,16,'防風林の内側に建つ製材所。倒木から樹脂を採る。','防水樹脂'),
+  mark('tide','town','シオ',325,-315,16,'干潟の風を使い、海水を汲み上げる塩工房。','結晶塩'),
+  mark('steam','town','ユゲ',-208,-628,16,'雪原の蒸気井を囲む、古い暖房管の修理町。','耐熱管'),
+  mark('tower','ruin','ミズトウ',302,-585,15,'真水を送れなくなった浄水塔。回収屋の印が残る。','ろ過網'),
   mark('giant','giant','移動体',67,-755,0,'遠い地平の外を歩いている。',''),
 ]);
+// One settlement boundary for the HUD location label and the fast-travel
+// origin. Only towns own this range; stockyards and ruins keep their own 21 m
+// label range and are never fast-travel origins.
+export const settlementRange=31;
+export function settlementAt(p){
+  return markers.find(m=>m.type==='town'&&distance(m,p)<settlementRange)??null;
+}
 // An unmarked lay-by: don't feed this to seeded scenery, settlement flattening,
 // discovery, map pins or delivery. The road-facing apron is the interaction area.
 export const fieldGarage=Object.freeze({
@@ -312,7 +319,7 @@ for(const [x,z,s,kind] of [[6.4,-4.15,.80,'TreeBirch'],[7.9,-8.6,.77,'TreeCedar'
   trees.push({x,z,s,kind,yaw:(x+z)*.49});block(x,z,.39*s,7*s,'trunk');
 }
 block(RELAY.x,RELAY.z,1.79,4.52,'linebox');
-// 炉ノ窪・北の坂: the west ridge grove and the solid pieces of the slate cutting.
+// ロカ・北の坂: the west ridge grove and the solid pieces of the slate cutting.
 for(const t of OUTSKIRT_TREES){trees.push({x:t.x,z:t.z,s:t.s,kind:t.kind,yaw:(t.x*1.7+t.z*.9)%TAU});block(t.x,t.z,.39*t.s,6.4*t.s,'trunk');}
 for(const o of OUTSKIRT_BLOCKS)block(o.x,o.z,o.r,o.h,o.tag);
 // The stranded lighter sits entirely in the old inlet, not across either road.
