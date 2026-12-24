@@ -326,8 +326,15 @@ export class SchoolHorrorGame {
     this.safeNoticeTimer = 0;
     this.events.push({ type: 'doorCreak', roomId: nextRoomId });
 
-    // 部屋移動直後の即死を防ぐ猶予バッファ
-    if (this.stalkerState === 'hunt') {
+    // 部屋移動直後の即死を防ぐ猶予バッファ（昇降口に入れば追跡を振り切れる）
+    if (nextRoomId === 'entrance' && (this.stalkerState === 'near' || this.stalkerState === 'hunt')) {
+      this.stalkerState = 'calm';
+      this.threatMeter = 40;
+      this.stalkerTimer = 0;
+      this.shadowBurnProgress = 0;
+      this.shadowBeingLit = false;
+      this.lightWarnTimer = 0;
+    } else if (this.stalkerState === 'hunt') {
       if (this.ghostType === 'shadow_glare') {
         this.stalkerState = 'near';
         this.stalkerTimer = Math.max(this.stalkerTimer, 2.4);
@@ -348,7 +355,7 @@ export class SchoolHorrorGame {
     if (nextRoomId === 'entrance' && this.keys.size >= TOTAL_KEYS) {
       this._setNotice('非常シャッターを照らして開けよう！', 'good', 2.8);
     } else if (this.layout && this.layout[nextRoomId] && isRoomCleared(nextRoomId, this)) {
-      this._setNotice('この部屋は探索済み（✓）', 'info', 1.8);
+      this._setNotice('アイテム回収済み（✓）', 'info', 1.8);
     }
     return true;
   }
@@ -497,8 +504,8 @@ export class SchoolHorrorGame {
 
     this.elapsedSec += dt;
 
-    // 昇降口はカギ3つ揃う前だけ安全地帯
-    const isSafeZone = this.roomId === 'entrance' && this.keys.size < TOTAL_KEYS;
+    // 昇降口は隠れ場所がないため常に安全地帯
+    const isSafeZone = this.roomId === 'entrance';
 
     if (this.stalkerState === 'calm') {
       if (!isSafeZone) {

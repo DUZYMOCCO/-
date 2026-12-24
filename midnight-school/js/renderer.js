@@ -184,12 +184,53 @@ export class SchoolRenderer {
     }
 
     if (game.phase === 'clear') {
-      const a = clamp(game.phaseTime * 0.85, 0, 0.78);
-      const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 16, w * 0.5, h * 0.45, h * 0.78);
-      grad.addColorStop(0, game.ending === 'true' ? `rgba(255, 252, 232, ${a})` : `rgba(210, 230, 250, ${a})`);
-      grad.addColorStop(1, `rgba(255, 210, 150, ${a * 0.14})`);
+      const p = clamp(game.phaseTime * 1.15, 0, 1);
+      const isTrue = game.ending === 'true';
+      ctx.save();
+
+      // 開いた非常シャッターの開口部から差し込む朝の光
+      const dx = w * 0.30;
+      const dy = h * 0.24;
+      const dw = w * 0.40;
+      const dh = h * 0.36;
+      const doorGrad = ctx.createLinearGradient(0, dy, 0, dy + dh);
+      if (isTrue) {
+        doorGrad.addColorStop(0, `rgba(255, 248, 214, ${0.95 * p})`);
+        doorGrad.addColorStop(0.65, `rgba(255, 224, 152, ${0.82 * p})`);
+        doorGrad.addColorStop(1, `rgba(255, 198, 120, ${0.45 * p})`);
+      } else {
+        doorGrad.addColorStop(0, `rgba(226, 242, 255, ${0.92 * p})`);
+        doorGrad.addColorStop(0.65, `rgba(182, 214, 244, ${0.76 * p})`);
+        doorGrad.addColorStop(1, `rgba(148, 190, 232, ${0.38 * p})`);
+      }
+      ctx.fillStyle = doorGrad;
+      ctx.fillRect(dx, dy, dw, dh);
+
+      // 昇降口に伸びる斜めの朝日の光条
+      const shaftGrad = ctx.createLinearGradient(w * 0.5, dy + dh * 0.2, w * 0.5, h);
+      if (isTrue) {
+        shaftGrad.addColorStop(0, `rgba(255, 238, 186, ${0.48 * p})`);
+        shaftGrad.addColorStop(1, 'rgba(255, 210, 140, 0)');
+      } else {
+        shaftGrad.addColorStop(0, `rgba(205, 230, 255, ${0.42 * p})`);
+        shaftGrad.addColorStop(1, 'rgba(165, 205, 245, 0)');
+      }
+      ctx.fillStyle = shaftGrad;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + dw, dy);
+      ctx.lineTo(w * 0.92, h);
+      ctx.lineTo(w * 0.08, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // 朝の逆光グロウ
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 12, w * 0.5, h * 0.42, h * 0.72);
+      grad.addColorStop(0, isTrue ? `rgba(255, 250, 224, ${0.52 * p})` : `rgba(214, 234, 255, ${0.46 * p})`);
+      grad.addColorStop(1, isTrue ? `rgba(255, 206, 130, ${0.08 * p})` : `rgba(150, 192, 235, ${0.06 * p})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
+      ctx.restore();
     }
 
     this._drawAtmosphere(ctx, w, h, game.phase === 'gameover');
@@ -239,7 +280,13 @@ export class SchoolRenderer {
     mg.save();
     mg.globalCompositeOperation = 'source-over';
     mg.clearRect(0, 0, mc.width, mc.height);
-    mg.fillStyle = game.lightOn ? 'rgba(2, 4, 8, 0.93)' : 'rgba(2, 4, 8, 0.89)';
+    const darkAlpha =
+      game.phase === 'clear'
+        ? Math.max(0, 0.93 * (1 - game.phaseTime * 1.4))
+        : game.lightOn
+        ? 0.93
+        : 0.89;
+    mg.fillStyle = `rgba(2, 4, 8, ${darkAlpha})`;
     mg.fillRect(0, 0, mc.width, mc.height);
 
     if (game.lightOn) {

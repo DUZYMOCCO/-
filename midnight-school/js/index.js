@@ -1,12 +1,12 @@
 /**
- * 真夜中の校舎 UI モジュール（v1.2.0）
+ * 真夜中の校舎 UI モジュール（v1.2.2）
  * 懐中電灯で部屋を照らし、ランダム配置のカギ3つを集め、3種のおばけをやり過ごして脱出。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=4';
-import { SchoolRenderer } from './renderer.js?v=4';
+import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=5';
+import { SchoolRenderer } from './renderer.js?v=5';
 import {
   unlockSfx,
   playLightClick,
@@ -181,7 +181,7 @@ function buildFloorplanSVG(game) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/school.css?v=4', import.meta.url).href),
+      loadCss(new URL('../css/school.css?v=5', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -269,7 +269,7 @@ export default {
               <div class="ms-title" style="font-size:16px;">校内図（一時停止中）</div>
               <div class="ms-map-svg-wrap" id="ms-map-wrap"></div>
               <div class="ms-map-legend">
-                <span>● 現在地</span><span>✓ 済</span><span>？ 未回収</span><span>点線 未訪問</span>
+                <span>● 現在地</span><span>✓ 回収済</span><span>？ 未回収</span><span>点線 未訪問</span>
               </div>
               <button type="button" class="ms-btn" id="ms-map-close">戻る</button>
             </div>

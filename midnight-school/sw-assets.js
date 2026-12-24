@@ -2,8 +2,8 @@
 // このファイルはゲーム側の更新専用。バージョンを上げる＝このゲームのキャッシュだけが作り直される。
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['midnight-school'] = {
-  version: 'v4',
-  gameVersion: '1.2.1',
+  version: 'v5',
+  gameVersion: '1.2.2',
   files: [
     'css/school.css',
     'js/index.js',

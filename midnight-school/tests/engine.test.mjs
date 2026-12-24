@@ -259,3 +259,34 @@ test('key pickup text uses dynamic count, corridors stay cleared, and ghosts giv
     assert.ok(gs.getStalkerBanner().text.includes('ライト'));
   }
 });
+
+test('entrance is always a safe zone even with all 3 keys and calms patrol hunt on entry', () => {
+  const g = new SchoolHorrorGame('hard', createRng(31));
+  g.start();
+  g.keys.add('key_1');
+  g.keys.add('key_2');
+  g.keys.add('key_3');
+  g.threatMeter = 120;
+  stepFor(g, 2.0);
+  assert.equal(g.stalkerState, 'calm', 'entrance must not spawn ghosts even after 3 keys');
+  assert.equal(g.encounterCount, 0);
+
+  // 廊下で見回りの追跡中になっても、昇降口に入れば振り切れる
+  g.moveTo('hall_west');
+  g.spawnGhost('patrol');
+  g.stalkerState = 'hunt';
+  g.stalkerTimer = 1.2;
+  assert.equal(g.moveTo('entrance'), true);
+  assert.equal(g.stalkerState, 'calm');
+  assert.equal(g.stalkerTimer, 0);
+  assert.equal(g.threatMeter, 40);
+
+  // 回収済み部屋に入ると「アイテム回収済み（✓）」と表示される
+  const firstEntry = Object.entries(g.layout)[0];
+  g.roomId = firstEntry[0];
+  g.inspectHotspot(firstEntry[1].id);
+  const backExit = ROOMS[firstEntry[0]].exits[0].to;
+  g.moveTo(backExit);
+  g.moveTo(firstEntry[0]);
+  assert.equal(g.notice.text, 'アイテム回収済み（✓）');
+});
