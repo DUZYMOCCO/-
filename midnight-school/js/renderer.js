@@ -1,0 +1,448 @@
+/**
+ * 真夜中の校舎 — 一人称懐中電灯・ロッカー隙間覗き Canvas2D レンダラー
+ * リアルタイム懐中電灯マスク、光が当たった時だけ浮かぶ調査点、
+ * ロッカーの隙間を横切る追跡者、心音ビネット、ジャンプスケア突進を描画。
+ */
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+export class SchoolRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.width = 360;
+    this.height = 480;
+    this.dpr = 1;
+    this.time = 0;
+    this.assets = {};
+
+    // 懐中電灯の照準（正規化 0..1）
+    this.beamX = 0.5;
+    this.beamY = 0.5;
+    this.targetBeamX = 0.5;
+    this.targetBeamY = 0.5;
+
+    // 暗幕マスク用オフスクリーン
+    this.maskCanvas = document.createElement('canvas');
+    this.maskCanvas.width = 360;
+    this.maskCanvas.height = 480;
+    this.maskCtx = this.maskCanvas.getContext('2d');
+
+    // フィルムグレインキャッシュ
+    this.grainTex = this._buildGrainTexture();
+  }
+
+  _buildGrainTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const img = g.createImageData(c.width, c.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.random() * 255;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 26;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  setAssets(assets) {
+    this.assets = assets || {};
+  }
+
+  setBeamTarget(nx, ny) {
+    this.targetBeamX = clamp(nx, 0.05, 0.95);
+    this.targetBeamY = clamp(ny, 0.08, 0.92);
+  }
+
+  getBeamNorm() {
+    return { x: this.beamX, y: this.beamY };
+  }
+
+  resize(width, height) {
+    const w = Math.max(1, Math.floor(width));
+    const h = Math.max(1, Math.floor(height));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.width = w;
+    this.height = h;
+    this.dpr = dpr;
+    this.canvas.width = Math.floor(w * dpr);
+    this.canvas.height = Math.floor(h * dpr);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 暗幕マスクは軽量解像度（1/2）で高速化
+    this.maskCanvas.width = Math.max(180, Math.floor(w * 0.5));
+    this.maskCanvas.height = Math.max(240, Math.floor(h * 0.5));
+  }
+
+  _getImg(key) {
+    const im = this.assets[key];
+    return im && im.complete && im.naturalWidth > 0 ? im : null;
+  }
+
+  _drawCover(ctx, img, w, h) {
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const scale = Math.max(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+  }
+
+  getHotspotScreenPos(hs) {
+    return { x: hs.x * this.width, y: hs.y * this.height };
+  }
+
+  getBeamRadius() {
+    return Math.min(this.width, this.height) * 0.34;
+  }
+
+  isHotspotLit(game, hs) {
+    if (!game.lightOn || game.hiding) return false;
+    const bx = this.beamX * this.width;
+    const by = this.beamY * this.height;
+    const hx = hs.x * this.width;
+    const hy = hs.y * this.height;
+    const dist = Math.hypot(hx - bx, hy - by);
+    return dist <= this.getBeamRadius() * 0.96;
+  }
+
+  render(game, dt = 0.016) {
+    this.time += dt;
+    // 懐中電灯の滑らかな追従（手ブレ感あり）
+    const follow = Math.min(1, dt * 13);
+    this.beamX += (this.targetBeamX - this.beamX) * follow;
+    this.beamY += (this.targetBeamY - this.beamY) * follow;
+
+    const ctx = this.ctx;
+    const w = this.width;
+    const h = this.height;
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+
+    // 微振動（恐怖演出）
+    let shakeX = 0;
+    let shakeY = 0;
+    if (game.stalkerState === 'hunt' || game.stalkerState === 'passing') {
+      const m = game.stalkerState === 'hunt' ? 2.6 : 1.5;
+      shakeX = Math.sin(this.time * 48) * m;
+      shakeY = Math.cos(this.time * 41) * m * 0.7;
+    }
+    if (game.scareFlash > 0.1) {
+      shakeX += Math.sin(this.time * 95) * 6 * game.scareFlash;
+      shakeY += Math.cos(this.time * 88) * 4 * game.scareFlash;
+    }
+    if (game.phase === 'gameover') {
+      const decay = clamp(1.15 - game.phaseTime * 1.1, 0.14, 1.0);
+      shakeX = Math.sin(this.time * 145) * 14 * decay;
+      shakeY = Math.cos(this.time * 125) * 10 * decay;
+    }
+    ctx.translate(shakeX, shakeY);
+
+    const room = game.getRoom();
+    if (game.hiding) {
+      this._renderLockerPOV(ctx, w, h, game, room);
+    } else {
+      this._renderRoom(ctx, w, h, game, room);
+    }
+
+    // 恐怖フラッシュ（調査びっくり）
+    if (game.scareFlash > 0.01 && game.phase === 'playing') {
+      ctx.fillStyle = `rgba(180, 18, 28, ${game.scareFlash * 0.24})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 心音・接近時の赤い鼓動ビネット
+    if (game.phase === 'playing' && game.stalkerState !== 'calm') {
+      const speed = game.stalkerState === 'near' ? 4.5 : 8.5;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * speed);
+      const strength = game.stalkerState === 'near' ? 0.22 : 0.44;
+      const rv = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.2, w * 0.5, h * 0.5, h * 0.72);
+      rv.addColorStop(0, 'rgba(0,0,0,0)');
+      rv.addColorStop(1, `rgba(165, 16, 22, ${strength * (0.55 + 0.45 * pulse)})`);
+      ctx.fillStyle = rv;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // ゲームオーバー：追跡者のジャンプスケア突進
+    if (game.phase === 'gameover') {
+      this._drawJumpScare(ctx, w, h, game);
+    }
+
+    // クリア時の朝の光
+    if (game.phase === 'clear') {
+      const a = clamp(game.phaseTime * 0.85, 0, 0.78);
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 16, w * 0.5, h * 0.45, h * 0.78);
+      grad.addColorStop(0, game.ending === 'true' ? `rgba(255, 252, 232, ${a})` : `rgba(210, 230, 250, ${a})`);
+      grad.addColorStop(1, `rgba(255, 210, 150, ${a * 0.14})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 統一フィルムグレイン＆ビネット
+    this._drawAtmosphere(ctx, w, h, game.phase === 'gameover');
+
+    ctx.restore();
+  }
+
+  _renderRoom(ctx, w, h, game, room) {
+    const bg = this._getImg(room.bgKey);
+    if (bg) {
+      this._drawCover(ctx, bg, w, h);
+    } else {
+      ctx.fillStyle = '#0d1118';
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (room.tint) {
+      ctx.fillStyle = room.tint;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // タイトル画面では中央に不気味な気配を薄く置く
+    if (game.phase === 'title') {
+      const st = this._getImg('entity-stalker');
+      if (st) {
+        const fh = h * 0.52;
+        const fw = fh * (384 / 512);
+        ctx.save();
+        ctx.globalAlpha = 0.52;
+        ctx.drawImage(st, w * 0.5 - fw * 0.5, h * 0.72 - fh, fw, fh);
+        ctx.restore();
+      }
+    }
+
+    // ---- 暗幕＆懐中電灯コーン ----
+    const lowBat = game.battery < 18;
+    const flicker = lowBat && Math.sin(this.time * 32) * Math.sin(this.time * 11) > 0.45 ? 0.45 : 1.0;
+    const beamX = game.phase === 'title' ? 0.5 + Math.sin(this.time * 0.9) * 0.12 : this.beamX;
+    const beamY = game.phase === 'title' ? 0.46 + Math.cos(this.time * 0.7) * 0.08 : this.beamY;
+    const bx = beamX * w;
+    const by = beamY * h;
+    const radius = this.getBeamRadius() * (lowBat ? 0.76 : 1.0) * flicker;
+
+    const mc = this.maskCanvas;
+    const mg = this.maskCtx;
+    const sx = mc.width / w;
+    const sy = mc.height / h;
+
+    mg.save();
+    mg.globalCompositeOperation = 'source-over';
+    mg.clearRect(0, 0, mc.width, mc.height);
+    mg.fillStyle = game.lightOn ? 'rgba(2, 4, 8, 0.93)' : 'rgba(2, 4, 8, 0.89)';
+    mg.fillRect(0, 0, mc.width, mc.height);
+
+    if (game.lightOn) {
+      mg.globalCompositeOperation = 'destination-out';
+      const grad = mg.createRadialGradient(
+        bx * sx,
+        by * sy,
+        radius * 0.08 * sx,
+        bx * sx,
+        by * sy,
+        radius * sx
+      );
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(0.45, 'rgba(0,0,0,0.88)');
+      grad.addColorStop(0.78, 'rgba(0,0,0,0.34)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      mg.fillStyle = grad;
+      mg.fillRect(0, 0, mc.width, mc.height);
+    } else if (game.phase === 'playing') {
+      // 消灯時も完全な真っ暗ではなく薄暗い月明かりを残す
+      mg.globalCompositeOperation = 'destination-out';
+      const mgrad = mg.createRadialGradient(mc.width * 0.5, mc.height * 0.42, 10, mc.width * 0.5, mc.height * 0.42, mc.width * 0.55);
+      mgrad.addColorStop(0, 'rgba(0,0,0,0.22)');
+      mgrad.addColorStop(1, 'rgba(0,0,0,0)');
+      mg.fillStyle = mgrad;
+      mg.fillRect(0, 0, mc.width, mc.height);
+    }
+    mg.restore();
+
+    ctx.drawImage(mc, 0, 0, w, h);
+
+    // 懐中電灯のほんのり暖かい光の色味
+    if (game.lightOn) {
+      const warm = ctx.createRadialGradient(bx, by, 4, bx, by, radius * 0.85);
+      warm.addColorStop(0, `rgba(255, 246, 214, ${0.14 * flicker})`);
+      warm.addColorStop(1, 'rgba(255, 240, 200, 0)');
+      ctx.fillStyle = warm;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // ---- 調査ホットスポット（光が当たった時だけ静かに浮かび上がる） ----
+    if (game.phase === 'playing') {
+      const spots = game.getActiveHotspots();
+      for (const hs of spots) {
+        const hx = hs.x * w;
+        const hy = hs.y * h;
+        const lit = this.isHotspotLit(game, hs);
+        if (!lit) continue;
+
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.2 + hs.x * 10);
+        const isItem = hs.kind === 'key' || hs.kind === 'battery' || hs.kind === 'nametag';
+        const isExitReady = hs.kind === 'exit' && game.keys.size >= 3;
+
+        ctx.save();
+        const col = isItem || isExitReady ? '253, 224, 71' : '226, 232, 240';
+        const ringR = 16 + pulse * 6;
+        ctx.strokeStyle = `rgba(${col}, ${0.55 + 0.35 * pulse})`;
+        ctx.lineWidth = isItem || isExitReady ? 2.4 : 1.6;
+        ctx.beginPath();
+        ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(${col}, 0.9)`;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ラベルチップ
+        ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+        const tw = ctx.measureText(hs.label).width;
+        const lw = tw + 16;
+        const lh = 24;
+        const lx = clamp(hx - lw * 0.5, 8, w - lw - 8);
+        const ly = Math.max(8, hy - ringR - lh - 6);
+        ctx.fillStyle = 'rgba(10, 14, 20, 0.86)';
+        ctx.strokeStyle = `rgba(${col}, 0.65)`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, lw, lh, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hs.label, lx + lw * 0.5, ly + lh * 0.5 + 0.5);
+        ctx.restore();
+      }
+    }
+  }
+
+  _renderLockerPOV(ctx, w, h, game) {
+    // 1. ロッカー奥に見える薄暗い廊下
+    const hall = this._getImg('bg-hallway');
+    if (hall) {
+      this._drawCover(ctx, hall, w, h);
+    } else {
+      ctx.fillStyle = '#070a0f';
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.fillStyle = 'rgba(2, 4, 8, 0.52)';
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. 追跡者が隙間を横切る（中央で一瞬ピタッと止まって覗き込む！）
+    if (game.stalkerState === 'passing') {
+      const st = this._getImg('entity-stalker');
+      if (st) {
+        const p = game.stalkerPassProgress;
+        let xNorm;
+        if (p < 0.36) {
+          xNorm = -0.25 + (p / 0.36) * 0.75; // -0.25 -> 0.50
+        } else if (p < 0.64) {
+          xNorm = 0.50 + Math.sin(this.time * 18) * 0.008; // 中央で静止して睨む
+        } else {
+          xNorm = 0.50 + ((p - 0.64) / 0.36) * 0.85; // 0.50 -> 1.35
+        }
+        const fh = h * 0.88;
+        const fw = fh * (384 / 512);
+        const cx = xNorm * w;
+        const topY = h * 0.14;
+        ctx.save();
+        ctx.drawImage(st, cx - fw * 0.5, topY, fw, fh);
+        ctx.restore();
+      }
+    }
+
+    // 3. 実写の錆びた鉄ロッカー扉（スリット隙間から外が見える）
+    const locker = this._getImg('bg-locker-pov');
+    if (locker) {
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      this._drawCover(ctx, locker, w, h);
+      ctx.restore();
+    }
+
+    // 実写ロッカーの換気スリット帯（y: 0.29〜0.56）に合わせて上下左右を暗く落とす
+    ctx.fillStyle = 'rgba(3, 5, 8, 0.88)';
+    ctx.fillRect(0, 0, w, h * 0.29);
+    ctx.fillRect(0, h * 0.56, w, h * 0.44);
+    ctx.fillRect(0, 0, w * 0.14, h);
+    ctx.fillRect(w * 0.86, 0, w * 0.14, h);
+
+    // 狭い金属ルーバーの横棒
+    const slats = 6;
+    const bandTop = h * 0.29;
+    const bandH = h * 0.27;
+    const step = bandH / slats;
+    for (let i = 0; i < slats; i++) {
+      ctx.fillStyle = 'rgba(6, 8, 12, 0.86)';
+      ctx.fillRect(0, bandTop + i * step, w, step * 0.36);
+      ctx.fillStyle = 'rgba(130, 140, 150, 0.14)';
+      ctx.fillRect(0, bandTop + i * step + step * 0.36, w, 1.2);
+    }
+
+    // ライトONのまま隠れていたら赤い警告発光
+    if (game.lightOn && game.stalkerState === 'passing') {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 18);
+      ctx.fillStyle = `rgba(220, 38, 38, ${0.14 + 0.18 * pulse})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+
+  _drawJumpScare(ctx, w, h, game) {
+    const t = game.phaseTime;
+    const img = this._getImg('entity-stalker');
+    const lunge = clamp(t / 0.32, 0, 1);
+    const scale = 0.85 + Math.pow(lunge, 0.65) * 1.55;
+    if (img) {
+      const dh = h * 0.98 * scale;
+      const dw = dh * (384 / 512);
+      const cx = w * 0.5 + Math.sin(this.time * 125) * 10;
+      const topY = h * 0.52 - dh * 0.28;
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      ctx.drawImage(img, cx - dw * 0.5 - 14, topY, dw, dh);
+      ctx.drawImage(img, cx - dw * 0.5 + 14, topY, dw, dh);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(img, cx - dw * 0.5, topY, dw, dh);
+      ctx.restore();
+    }
+    const strobe = t < 0.55 && Math.floor(t * 28) % 2 === 0;
+    if (strobe) {
+      ctx.fillStyle = 'rgba(200, 16, 26, 0.42)';
+      ctx.fillRect(0, 0, w, h);
+    } else if (t < 0.8) {
+      ctx.fillStyle = `rgba(110, 8, 16, ${0.42 * (1 - t / 0.8)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+
+  _drawAtmosphere(ctx, w, h, isGameOver) {
+    const ox = Math.floor(Math.random() * 64);
+    const oy = Math.floor(Math.random() * 64);
+    ctx.save();
+    ctx.globalAlpha = isGameOver ? 0.55 : 0.26;
+    for (let x = -ox; x < w; x += 128) {
+      for (let y = -oy; y < h; y += 128) {
+        ctx.drawImage(this.grainTex, x, y);
+      }
+    }
+    ctx.restore();
+
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.24, w * 0.5, h * 0.5, h * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.58)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+  }
+}

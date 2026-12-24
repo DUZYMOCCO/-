@@ -60,6 +60,12 @@ export const games = [
     load: () => import('../../elevator-50f/js/index.js'),
   },
   {
+    id: 'midnight-school', section: 'casual', title: '真夜中の校舎', subtitle: '懐中電灯と隠れんぼ・短編脱出ホラー',
+    icon: '🔦', color: '#991b1b',
+    description: '暗い校舎を懐中電灯で照らし、カギ3つで脱出。足音がしたらロッカーに隠れて光を消せ。',
+    load: () => import('../../midnight-school/js/index.js'),
+  },
+  {
     id: 'dada-survivor', section: 'kids', title: 'ダダサバイバーもどき', subtitle: 'ゆびで うごいて いきのこれ！',
     icon: '🐱', color: '#22c55e',
     description: 'こうげきは じどう！ 5つの ステージで ボスを たおして、たからばこの そうびで つよくなろう！',

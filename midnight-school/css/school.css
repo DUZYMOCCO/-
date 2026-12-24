@@ -1,0 +1,413 @@
+/* 真夜中の校舎 スタイル（1画面完結・懐中電灯探索・iPhone片手最適化） */
+
+.ms-root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #06080c;
+  color: #f1f5f9;
+  padding-top: max(6px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(8px, env(safe-area-inset-left, 0px));
+  padding-right: max(8px, env(safe-area-inset-right, 0px));
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 上部ステータスバー */
+.ms-header {
+  flex-shrink: 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-icon-btn {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid #263042;
+  border-radius: 10px;
+  background: #11161f;
+  color: #e2e8f0;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ms-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.ms-back-btn {
+  font-size: 24px;
+  padding-bottom: 2px;
+}
+
+.ms-room-pill {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #11161f;
+  border: 1px solid #263042;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ms-room-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-hud-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.ms-bat {
+  color: #cbd5e1;
+}
+
+.ms-bat.low {
+  color: #f87171;
+}
+
+/* 探索ビューポート */
+.ms-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 480px;
+  align-self: center;
+  margin: 6px 0 8px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid #252f40;
+  background: #020305;
+  touch-action: none;
+}
+
+.ms-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+/* 通知トースト */
+.ms-notice {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(8, 12, 18, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #f1f5f9;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  z-index: 12;
+}
+
+.ms-notice.show {
+  opacity: 1;
+}
+
+.ms-notice.good {
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+.ms-notice.warn {
+  border-color: #fb923c;
+  color: #fed7aa;
+}
+
+.ms-notice.danger {
+  border-color: #ef4444;
+  background: rgba(52, 8, 12, 0.94);
+  color: #fecaca;
+}
+
+/* 下部操作デッキ */
+.ms-deck {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 480px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ms-exits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ms-exit-btn {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 110px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #131924;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ms-exit-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  background: #1f293b;
+}
+
+.ms-exit-btn:disabled {
+  opacity: 0.35;
+}
+
+.ms-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ms-tool-btn {
+  height: 54px;
+  border-radius: 14px;
+  border: 1.5px solid #334155;
+  background: linear-gradient(180deg, #1b2432 0%, #101620 100%);
+  color: #e2e8f0;
+  font-size: 15px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ms-tool-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.ms-tool-btn:disabled {
+  opacity: 0.35;
+}
+
+.ms-tool-btn.light-on {
+  border-color: #eab308;
+  color: #fef9c3;
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.22);
+}
+
+.ms-tool-btn.hiding {
+  border-color: #60a5fa;
+  color: #dbeafe;
+  background: #172554;
+}
+
+.ms-tool-btn.alert {
+  border-color: #f87171;
+  color: #fee2e2;
+  background: #450a0a;
+  animation: msAlertPulse 0.7s infinite alternate;
+}
+
+@keyframes msAlertPulse {
+  from { box-shadow: 0 0 4px rgba(239, 68, 68, 0.3); }
+  to { box-shadow: 0 0 18px rgba(239, 68, 68, 0.8); }
+}
+
+/* モーダル */
+.ms-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(4, 6, 10, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.ms-modal.hidden {
+  display: none;
+}
+
+.ms-card {
+  width: 100%;
+  max-width: 320px;
+  background: #11161f;
+  border: 1px solid #334155;
+  border-radius: 18px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
+}
+
+.ms-title {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.ms-title.danger { color: #f87171; }
+.ms-title.clear { color: #fde68a; }
+
+.ms-sub {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.ms-diff-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ms-diff-btn {
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #0b0f17;
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ms-diff-btn.active {
+  border-color: #f87171;
+  color: #fee2e2;
+  background: #3b151a;
+}
+
+.ms-btn {
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ms-btn.primary {
+  background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%);
+  border-color: #f87171;
+  color: #fff;
+}
+
+.ms-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ms-meta-line {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* ミニマップ */
+.ms-map-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(4, 48px);
+  gap: 6px;
+}
+
+.ms-map-cell {
+  border-radius: 8px;
+  border: 1px solid #263042;
+  background: #0b0f17;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ms-map-cell.visited {
+  color: #cbd5e1;
+  background: #151c28;
+}
+
+.ms-map-cell.current {
+  border-color: #facc15;
+  color: #fef08a;
+  background: #272210;
+}
+
+.ms-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ms-stat {
+  background: #0a0e15;
+  border: 1px solid #253042;
+  border-radius: 10px;
+  padding: 8px 4px;
+}
+
+.ms-stat-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.ms-stat-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
