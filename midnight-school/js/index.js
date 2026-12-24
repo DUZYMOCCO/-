@@ -1,12 +1,12 @@
 /**
- * 真夜中の校舎 UI モジュール（v1.1.0）
- * 懐中電灯で部屋を照らしてカギを3つ集め、気配が来たら隠れて消灯する短編脱出ホラー。
+ * 真夜中の校舎 UI モジュール（v1.2.0）
+ * 懐中電灯で部屋を照らし、ランダム配置のカギ3つを集め、3種のおばけをやり過ごして脱出。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=2';
-import { SchoolRenderer } from './renderer.js?v=2';
+import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=3';
+import { SchoolRenderer } from './renderer.js?v=3';
 import {
   unlockSfx,
   playLightClick,
@@ -19,10 +19,13 @@ import {
   playScare,
   playGameOver,
   playClear,
-} from './sfx.js?v=2';
+  playChimeEerie,
+  playShadowWhisper,
+  playShadowBanish,
+} from './sfx.js?v=3';
 
 const STATS_KEY = 'midnight_school_stats_v1';
-const ASSET_VER = 'v=1';
+const ASSET_VER = 'v=2';
 const ASSET_KEYS = [
   'bg-entrance',
   'bg-hallway',
@@ -33,8 +36,22 @@ const ASSET_KEYS = [
   'bg-music',
   'bg-locker-pov',
   'entity-stalker',
+  'entity-shadow',
+  'entity-girl',
 ];
 const DIR_ORDER = { '↑': 0, '←': 1, '→': 2, '↓': 3 };
+
+// SVG ミニチュア校内図レイアウト（部屋矩形＋扉＋階段）
+const MAP_RECTS = {
+  stairwell: { x: 112, y: 12, w: 76, h: 42 },
+  staffroom: { x: 12, y: 74, w: 78, h: 52 },
+  hall_east: { x: 112, y: 74, w: 76, h: 52 },
+  music: { x: 210, y: 74, w: 78, h: 52 },
+  classroom: { x: 12, y: 146, w: 78, h: 52 },
+  hall_west: { x: 112, y: 146, w: 76, h: 52 },
+  infirmary: { x: 210, y: 146, w: 78, h: 52 },
+  entrance: { x: 102, y: 218, w: 96, h: 46 },
+};
 
 let preloadedAssets = null;
 
@@ -73,10 +90,82 @@ function defaultStats() {
   return { clears: 0, bestSec: null, endings: [] };
 }
 
+function buildFloorplanSVG(game) {
+  const adjacent = new Set(game.getRoom().exits.map((ex) => ex.to));
+  const lines = [
+    // 廊下接続（太い通路帯）
+    '<line x1="150" y1="54" x2="150" y2="74" stroke="#475569" stroke-width="14"/>',
+    '<line x1="90" y1="100" x2="112" y2="100" stroke="#475569" stroke-width="14"/>',
+    '<line x1="188" y1="100" x2="210" y2="100" stroke="#475569" stroke-width="14"/>',
+    '<line x1="150" y1="126" x2="150" y2="146" stroke="#475569" stroke-width="16"/>',
+    '<line x1="90" y1="172" x2="112" y2="172" stroke="#475569" stroke-width="14"/>',
+    '<line x1="188" y1="172" x2="210" y2="172" stroke="#475569" stroke-width="14"/>',
+    '<line x1="150" y1="198" x2="150" y2="218" stroke="#475569" stroke-width="16"/>',
+  ];
+
+  const nodes = Object.entries(MAP_RECTS).map(([id, r]) => {
+    const room = ROOMS[id];
+    const isCur = id === game.roomId;
+    const isVis = game.visited.has(id);
+    const isAdj = adjacent.has(id);
+    const cleared = isVis && isRoomCleared(id, game);
+
+    let fill = '#0d121b';
+    let stroke = '#334155';
+    let dash = 'stroke-dasharray="4 3"';
+    let textCol = '#64748b';
+    let badge = '';
+
+    if (isCur) {
+      fill = '#2a230f';
+      stroke = '#facc15';
+      dash = '';
+      textCol = '#fef08a';
+      badge = cleared ? '✓' : '●';
+    } else if (isVis) {
+      fill = cleared ? '#0b221a' : '#1b2230';
+      stroke = cleared ? '#10b981' : '#f59e0b';
+      dash = '';
+      textCol = '#f1f5f9';
+      badge = cleared ? '✓' : '？';
+    } else if (isAdj) {
+      fill = '#111827';
+      stroke = '#64748b';
+      dash = 'stroke-dasharray="3 3"';
+      textCol = '#94a3b8';
+    }
+
+    const label = isVis || isAdj ? room.name : '？？？';
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+
+    let extra = '';
+    if (id === 'stairwell' && (isVis || isAdj)) {
+      extra =
+        `<line x1="${r.x + 12}" y1="${r.y + 8}" x2="${r.x + r.w - 12}" y2="${r.y + 8}" stroke="${stroke}" stroke-width="1" opacity="0.5"/>` +
+        `<line x1="${r.x + 12}" y1="${r.y + 13}" x2="${r.x + r.w - 12}" y2="${r.y + 13}" stroke="${stroke}" stroke-width="1" opacity="0.5"/>`;
+    }
+    if (id === 'entrance') {
+      extra = `<text x="${cx}" y="${r.y + r.h - 4}" text-anchor="middle" font-size="10" fill="${game.keys.size >= TOTAL_KEYS ? '#34d399' : '#94a3b8'}">${game.keys.size >= TOTAL_KEYS ? '🔓 出口' : '🔒 出口'}</text>`;
+    }
+
+    return `
+      <g>
+        <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.4 : 1.5}" ${dash}/>
+        ${extra}
+        <text x="${cx}" y="${cy + (id === 'entrance' ? -5 : 1)}" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" fill="${textCol}">${label}</text>
+        ${badge ? `<text x="${r.x + r.w - 10}" y="${r.y + 11}" text-anchor="middle" font-size="10" font-weight="900" fill="${isCur ? '#facc15' : cleared ? '#34d399' : '#fbbf24'}">${badge}</text>` : ''}
+      </g>
+    `;
+  });
+
+  return `<svg viewBox="0 0 300 276" class="ms-map-svg" aria-label="校内見取り図">${lines.join('')}${nodes.join('')}</svg>`;
+}
+
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/school.css?v=2', import.meta.url).href),
+      loadCss(new URL('../css/school.css?v=3', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -121,7 +210,7 @@ export default {
 
   buildDOM() {
     this.container.innerHTML = `
-      <div class="ms-root">
+      <div class="ms-root is-title" id="ms-root">
         <header class="ms-header">
           <button type="button" class="ms-icon-btn ms-back-btn" id="ms-back" aria-label="工房にもどる">‹</button>
           <div class="ms-room-pill">
@@ -137,20 +226,18 @@ export default {
         <div class="ms-viewport" id="ms-viewport">
           <canvas class="ms-canvas" id="ms-canvas"></canvas>
 
-          <!-- 追跡アラートバナー（探索メッセージとは完全分離） -->
           <div class="ms-alert hidden" id="ms-alert" role="status" aria-live="polite">
             <div class="ms-alert-text" id="ms-alert-text"></div>
             <div class="ms-alert-track"><div class="ms-alert-fill" id="ms-alert-fill"></div></div>
           </div>
 
-          <!-- 探索・取得メッセージ（画面下部） -->
           <div class="ms-notice" id="ms-notice"></div>
 
           <!-- タイトルモーダル -->
           <div class="ms-modal" id="ms-title-modal">
             <div class="ms-card">
               <div class="ms-title">真夜中の校舎</div>
-              <div class="ms-sub">懐中電灯でカギを3つ集め、昇降口から脱出しよう。<br>足音がしたら隠れてライトを消せ。</div>
+              <div class="ms-sub">懐中電灯でカギを3つ集め、昇降口から脱出しよう。<br>気配に合わせて「消灯・隠れる・照らす」でやり過ごせ。</div>
               <div class="ms-diff-row">
                 <button type="button" class="ms-diff-btn active" data-diff="normal">ふつう</button>
                 <button type="button" class="ms-diff-btn" data-diff="hard">こわめ</button>
@@ -160,11 +247,14 @@ export default {
             </div>
           </div>
 
-          <!-- ミニマップモーダル（表示中は一時停止） -->
+          <!-- ミニチュア校内図モーダル（表示中は一時停止） -->
           <div class="ms-modal hidden" id="ms-map-modal">
             <div class="ms-card">
               <div class="ms-title" style="font-size:16px;">校内図（一時停止中）</div>
-              <div class="ms-map-grid" id="ms-map-grid"></div>
+              <div class="ms-map-svg-wrap" id="ms-map-wrap"></div>
+              <div class="ms-map-legend">
+                <span>● 現在地</span><span>✓ 済</span><span>？ 未回収</span><span>点線 未訪問</span>
+              </div>
               <button type="button" class="ms-btn" id="ms-map-close">戻る</button>
             </div>
           </div>
@@ -188,7 +278,7 @@ export default {
               <div class="ms-sub" id="ms-clear-epilogue"></div>
               <div class="ms-stats-grid">
                 <div class="ms-stat"><div class="ms-stat-val" id="ms-clear-time">00:00</div><div class="ms-stat-lbl">タイム</div></div>
-                <div class="ms-stat"><div class="ms-stat-val" id="ms-clear-hide">0</div><div class="ms-stat-lbl">隠れた数</div></div>
+                <div class="ms-stat"><div class="ms-stat-val" id="ms-clear-hide">0</div><div class="ms-stat-lbl">回避</div></div>
                 <div class="ms-stat"><div class="ms-stat-val" id="ms-clear-ends">1/2</div><div class="ms-stat-lbl">ED</div></div>
               </div>
               <div class="ms-btn-row">
@@ -210,6 +300,7 @@ export default {
     `;
 
     const q = (sel) => this.container.querySelector(sel);
+    this.rootEl = q('#ms-root');
     this.viewportEl = q('#ms-viewport');
     this.canvas = q('#ms-canvas');
     this.roomNameEl = q('#ms-room-name');
@@ -224,7 +315,7 @@ export default {
     this.soundBtn = q('#ms-sound');
     this.titleModal = q('#ms-title-modal');
     this.mapModal = q('#ms-map-modal');
-    this.mapGridEl = q('#ms-map-grid');
+    this.mapWrapEl = q('#ms-map-wrap');
     this.overModal = q('#ms-over-modal');
     this.clearModal = q('#ms-clear-modal');
     this.titleMetaEl = q('#ms-title-meta');
@@ -298,7 +389,7 @@ export default {
     unlockSfx();
     const p = this._pointerNorm(e);
     this.renderer.setBeamTarget(p.x, p.y);
-    this.dragState = { startX: p.px, startY: p.py, moved: false };
+    this.dragState = { lastX: p.px, lastY: p.py, totalMove: 0, downTime: performance.now() };
     try { this.canvas.setPointerCapture(e.pointerId); } catch {}
   },
 
@@ -306,8 +397,10 @@ export default {
     if (this.game.phase !== 'playing' || this.game.paused || this.game.hiding) return;
     const p = this._pointerNorm(e);
     this.renderer.setBeamTarget(p.x, p.y);
-    if (this.dragState && Math.hypot(p.px - this.dragState.startX, p.py - this.dragState.startY) > 12) {
-      this.dragState.moved = true;
+    if (this.dragState) {
+      this.dragState.totalMove += Math.hypot(p.px - this.dragState.lastX, p.py - this.dragState.lastY);
+      this.dragState.lastX = p.px;
+      this.dragState.lastY = p.py;
     }
   },
 
@@ -317,9 +410,10 @@ export default {
       return;
     }
     const p = this._pointerNorm(e);
-    const wasTap = !this.dragState.moved;
+    const elapsed = performance.now() - this.dragState.downTime;
+    const isShortTap = this.dragState.totalMove <= 8 && elapsed <= 280;
     this.dragState = null;
-    if (!wasTap || !this.game.lightOn) return;
+    if (!isShortTap || !this.game.lightOn) return;
 
     const spots = this.game.getActiveHotspots();
     let hit = null;
@@ -369,7 +463,7 @@ export default {
     this.clearModal.classList.add('hidden');
     this.lastRoomId = '';
     this.game.start(this.selectedDiff);
-    this.renderer.setBeamTarget(0.5, 0.5);
+    this.renderer.resetBeamCenter();
     this.syncHUD();
   },
 
@@ -388,37 +482,7 @@ export default {
   openMap() {
     if (this.game.phase !== 'playing') return;
     this.game.setPaused(true);
-    this.mapGridEl.innerHTML = '';
-
-    const adjacent = new Set(this.game.getRoom().exits.map((ex) => ex.to));
-    for (let y = -1; y <= 2; y++) {
-      for (let x = -1; x <= 1; x++) {
-        const room = Object.values(ROOMS).find((r) => r.grid.x === x && r.grid.y === y);
-        const cell = document.createElement('div');
-        if (!room) {
-          cell.style.visibility = 'hidden';
-        } else {
-          const isCur = room.id === this.game.roomId;
-          const isVis = this.game.visited.has(room.id);
-          const isAdj = adjacent.has(room.id);
-          const cleared = isVis && isRoomCleared(room.id, this.game);
-          if (isCur) {
-            cell.className = 'ms-map-cell current';
-            cell.innerHTML = `<span>${room.name}</span><span class="ms-map-tag">${cleared ? '✓' : '現在地'}</span>`;
-          } else if (isVis) {
-            cell.className = 'ms-map-cell visited' + (cleared ? ' cleared' : '');
-            cell.innerHTML = `<span>${room.name}</span><span class="ms-map-tag${cleared ? '' : ' pending'}">${cleared ? '✓ 済' : '・'}</span>`;
-          } else if (isAdj) {
-            cell.className = 'ms-map-cell unexplored';
-            cell.innerHTML = `<span>${room.name}</span><span class="ms-map-tag pending">未探索</span>`;
-          } else {
-            cell.className = 'ms-map-cell unexplored';
-            cell.textContent = '？？？';
-          }
-        }
-        this.mapGridEl.appendChild(cell);
-      }
-    }
+    this.mapWrapEl.innerHTML = buildFloorplanSVG(this.game);
     this.mapModal.classList.remove('hidden');
   },
 
@@ -437,6 +501,9 @@ export default {
       else if (ev.type === 'keyPickup') playKeyPickup();
       else if (ev.type === 'lockerToggle') playLocker(ev.entering);
       else if (ev.type === 'stalkerBreath') playStalkerBreath();
+      else if (ev.type === 'eerieChime') playChimeEerie();
+      else if (ev.type === 'shadowWhisper') playShadowWhisper();
+      else if (ev.type === 'shadowBanish') playShadowBanish();
       else if (ev.type === 'scare') playScare(ev.scareKind);
       else if (ev.type === 'gameover') {
         playGameOver();
@@ -469,19 +536,20 @@ export default {
       ? '古い名札を昇降口に残した。冷たい風の向こうで、誰かが「ありがとう」と囁いた気がした。'
       : '鎖を外し、冷たい夜風の中へ飛び出した。校舎の窓にまだ、誰かの影が立っている。';
     q('#ms-clear-time').textContent = formatTime(this.game.elapsedSec);
-    q('#ms-clear-hide').textContent = String(this.game.hideCount);
+    q('#ms-clear-hide').textContent = String(this.game.hideCount + this.game.banishCount);
     q('#ms-clear-ends').textContent = `${this.stats.endings.length}/2`;
     this.clearModal.classList.remove('hidden');
   },
 
   syncHUD() {
     const g = this.game;
+    this.rootEl.classList.toggle('is-title', g.phase === 'title');
+
     const room = g.getRoom();
     const cleared = isRoomCleared(g.roomId, g);
     this.roomNameEl.innerHTML = `${g.hiding ? `${room.name}（潜伏中）` : room.name}${cleared ? '<span class="ms-room-done">✓</span>' : ''}`;
     this.keysEl.textContent = `🔑 ${g.keys.size}/${TOTAL_KEYS}${g.hasNameTag ? ' 🏷' : ''}${g.wideBeam ? ' 🔦+' : ''}`;
 
-    // 追跡アラートバナー（残り時間バー付き）
     const banner = g.getStalkerBanner();
     if (banner) {
       this.alertEl.className = `ms-alert ${banner.level}`;
@@ -491,7 +559,6 @@ export default {
       this.alertEl.className = 'ms-alert hidden';
     }
 
-    // 移動ボタンは方角順（↑ ← → ↓）で並べる
     if (this.lastRoomId !== g.roomId) {
       this.lastRoomId = g.roomId;
       this.exitsEl.innerHTML = '';
@@ -503,7 +570,9 @@ export default {
         b.textContent = `${ex.dir} ${ex.label}`;
         b.addEventListener('click', () => {
           unlockSfx();
-          this.game.moveTo(ex.to);
+          if (this.game.moveTo(ex.to)) {
+            this.renderer.resetBeamCenter();
+          }
           this.processEvents();
           this.syncHUD();
         });
@@ -514,13 +583,19 @@ export default {
     const disableMove = g.phase !== 'playing' || g.paused || g.hiding;
     for (const b of this.exitsEl.children) b.disabled = disableMove;
 
-    // 行動動詞ラベル（押すと何が起きるか迷わない）
-    const urgentLightOff = g.hiding && g.stalkerState === 'passing' && g.lightOn;
+    const urgentLightOff =
+      g.lightOn &&
+      ((g.hiding && g.ghostType === 'patrol' && g.stalkerState === 'passing') ||
+        (g.ghostType === 'statue_girl' && g.stalkerState === 'hunt'));
+    const urgentLightOn = !g.lightOn && g.ghostType === 'shadow_glare' && g.stalkerState === 'hunt';
+
     this.lightBtn.disabled = g.phase !== 'playing' || g.paused;
-    this.lightBtn.classList.toggle('light-on', g.lightOn && !urgentLightOff);
+    this.lightBtn.classList.toggle('light-on', (g.lightOn && !urgentLightOff) || urgentLightOn);
     this.lightBtn.classList.toggle('alert', urgentLightOff);
     this.lightBtn.textContent = urgentLightOff
       ? '🔦 今すぐ消す！'
+      : urgentLightOn
+      ? '🔦 つけて照らせ！'
       : g.lightOn
       ? '🔦 ライトを消す'
       : '🔦 ライトをつける';
@@ -528,10 +603,16 @@ export default {
     const canHide = !!room.hideSpot;
     const lockedInside = g.hiding && g.stalkerState === 'passing';
     const safeToExit = g.hiding && !lockedInside;
+    const urgentHide =
+      !g.hiding &&
+      g.ghostType === 'patrol' &&
+      (g.stalkerState === 'near' || g.stalkerState === 'hunt') &&
+      canHide;
+
     this.hideBtn.disabled = g.phase !== 'playing' || g.paused || lockedInside || (!canHide && !g.hiding);
     this.hideBtn.classList.toggle('hiding', lockedInside);
     this.hideBtn.classList.toggle('safe-exit', safeToExit);
-    this.hideBtn.classList.toggle('alert', !g.hiding && (g.stalkerState === 'near' || g.stalkerState === 'hunt') && canHide);
+    this.hideBtn.classList.toggle('alert', urgentHide);
     this.hideBtn.textContent = lockedInside
       ? '⏳ 通過中…待て'
       : safeToExit
@@ -553,6 +634,8 @@ export default {
     const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
     this.lastTime = now;
 
+    const beam = this.renderer.getBeamNorm();
+    this.game.updateBeam(beam.x, beam.y);
     this.game.step(dt);
     this.processEvents();
     this.syncHUD();

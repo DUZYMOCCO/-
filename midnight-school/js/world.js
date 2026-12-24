@@ -1,6 +1,6 @@
 /**
- * 真夜中の校舎 — 部屋グラフ・隠れ場所・探索ホットスポット定義（DOM非依存）
- * 8部屋・全双方向接続・迷わない一本道＋左右分岐構造。
+ * 真夜中の校舎 — 部屋グラフ・ランダム配置スロット・探索ホットスポット定義（DOM非依存）
+ * 8部屋・全双方向接続。毎プレイごとにカギ3つ／強化電球／古い名札を5部屋へランダム配置する。
  */
 
 export const ROOMS = {
@@ -44,9 +44,9 @@ export const ROOMS = {
     tint: null,
     grid: { x: 0, y: 1 },
     exits: [
+      { to: 'hall_east', label: '東廊下へ', dir: '↑' },
       { to: 'classroom', label: '2年3組', dir: '←' },
       { to: 'infirmary', label: '保健室', dir: '→' },
-      { to: 'hall_east', label: '東廊下へ', dir: '↑' },
       { to: 'entrance', label: '昇降口へ', dir: '↓' },
     ],
     hideSpot: { label: '掃除ロッカーに隠れる', short: 'ロッカー' },
@@ -54,7 +54,7 @@ export const ROOMS = {
       {
         id: 'west_window',
         x: 0.80,
-        y: 0.42,
+        y: 0.40,
         r: 0.10,
         label: '暗い窓',
         kind: 'scare',
@@ -63,12 +63,12 @@ export const ROOMS = {
       },
       {
         id: 'west_locker_note',
-        x: 0.24,
-        y: 0.62,
+        x: 0.26,
+        y: 0.56,
         r: 0.09,
         label: '床のメモ',
         kind: 'clue',
-        text: '「足音がしたら隠れて。光は絶対に消せ。」',
+        text: '「見回りは隠れて消灯。闇の影は光を当てろ。教室の影は消灯して動くな。」',
       },
     ],
   },
@@ -84,16 +84,6 @@ export const ROOMS = {
     ],
     hideSpot: { label: '教卓の下に隠れる', short: '教卓の下' },
     hotspots: [
-      {
-        id: 'key_classroom',
-        x: 0.76,
-        y: 0.48,
-        r: 0.11,
-        label: '教卓の引き出し',
-        kind: 'key',
-        itemId: 'key_1',
-        text: '「昇降口のカギ（1）」を見つけた！',
-      },
       {
         id: 'chalkboard',
         x: 0.52,
@@ -119,23 +109,14 @@ export const ROOMS = {
     hideSpot: { label: 'カーテンの奥に隠れる', short: 'カーテン奥' },
     hotspots: [
       {
-        id: 'key_infirmary',
-        x: 0.82,
-        y: 0.52,
-        r: 0.11,
-        label: '薬品棚の奥',
-        kind: 'key',
-        itemId: 'key_2',
-        text: '「昇降口のカギ（2）」を見つけた！',
-      },
-      {
-        id: 'bulb_infirmary',
+        id: 'infirmary_bed',
         x: 0.24,
         y: 0.66,
         r: 0.11,
-        label: '強化電球の箱',
-        kind: 'bulb',
-        text: '高輝度電球を取り付けた！ライトの光が広がった。',
+        label: '古いベッド',
+        kind: 'scare',
+        scareKind: 'breath',
+        text: 'シーツにまだ、小さな寝跡のくぼみが残っていた。',
       },
     ],
   },
@@ -147,9 +128,9 @@ export const ROOMS = {
     tint: 'rgba(10, 18, 28, 0.25)',
     grid: { x: 0, y: 0 },
     exits: [
+      { to: 'stairwell', label: '暗い階段', dir: '↑' },
       { to: 'staffroom', label: '職員室', dir: '←' },
       { to: 'music', label: '音楽室', dir: '→' },
-      { to: 'stairwell', label: '暗い階段', dir: '↑' },
       { to: 'hall_west', label: '西廊下へ', dir: '↓' },
     ],
     hideSpot: { label: '物置ロッカーに隠れる', short: 'ロッカー' },
@@ -188,15 +169,6 @@ export const ROOMS = {
         scareKind: 'phone',
         text: '受話器から、誰かの荒い呼吸音だけが聞こえた。',
       },
-      {
-        id: 'secret_nametag',
-        x: 0.84,
-        y: 0.40,
-        r: 0.11,
-        label: '書類棚の隙間',
-        kind: 'nametag',
-        text: '「古い名札」を見つけた。裏に『2年3組 忘れ物』とある。',
-      },
     ],
   },
 
@@ -211,16 +183,6 @@ export const ROOMS = {
     ],
     hideSpot: { label: 'ピアノの影に隠れる', short: 'ピアノの影' },
     hotspots: [
-      {
-        id: 'key_music',
-        x: 0.50,
-        y: 0.49,
-        r: 0.12,
-        label: 'ピアノの鍵盤',
-        kind: 'key',
-        itemId: 'key_3',
-        text: '「昇降口のカギ（3）」を見つけた！…鍵盤が一つ勝手に沈んだ。',
-      },
       {
         id: 'portraits',
         x: 0.48,
@@ -246,15 +208,6 @@ export const ROOMS = {
     hideSpot: { label: '階段の踊り場陰に隠れる', short: '踊り場陰' },
     hotspots: [
       {
-        id: 'stairs_memo',
-        x: 0.54,
-        y: 0.64,
-        r: 0.11,
-        label: '落ちているメモ',
-        kind: 'clue',
-        text: '「職員室の書類棚に、あの子の名札が残っている…」',
-      },
-      {
         id: 'stairs_up',
         x: 0.48,
         y: 0.34,
@@ -268,28 +221,80 @@ export const ROOMS = {
   },
 };
 
+export const SEARCH_SLOTS = [
+  { roomId: 'classroom', spotId: 'spot_classroom', x: 0.76, y: 0.48, r: 0.12, label: '教卓の引き出し' },
+  { roomId: 'infirmary', spotId: 'spot_infirmary', x: 0.82, y: 0.52, r: 0.12, label: '薬品棚の奥' },
+  { roomId: 'staffroom', spotId: 'spot_staffroom', x: 0.84, y: 0.40, r: 0.12, label: '書類棚の隙間' },
+  { roomId: 'music', spotId: 'spot_music', x: 0.50, y: 0.49, r: 0.12, label: 'ピアノの鍵盤' },
+  { roomId: 'stairwell', spotId: 'spot_stairwell', x: 0.54, y: 0.64, r: 0.12, label: '踊り場の古箱' },
+];
+
 export const ROOM_IDS = Object.keys(ROOMS);
 export const TOTAL_KEYS = 3;
 
 const COLLECTIBLE_KINDS = new Set(['key', 'bulb', 'nametag']);
 
 /**
- * 部屋に未取得の重要アイテム（カギ・強化電球・名札）が残っておらず、
- * かつアイテムの無い部屋では全ての調べ物を確認済みなら true。
+ * 1プレイごとにカギ3つ・強化電球1つ・古い名札1つを5部屋へランダム配置する。
+ */
+export function buildRunLayout(rng = Math.random) {
+  const slots = SEARCH_SLOTS.slice();
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = slots[i];
+    slots[i] = slots[j];
+    slots[j] = tmp;
+  }
+
+  const layout = {};
+  const specs = [
+    { kind: 'key', itemId: 'key_1', text: '「昇降口のカギ（1）」を見つけた！' },
+    { kind: 'key', itemId: 'key_2', text: '「昇降口のカギ（2）」を見つけた！' },
+    { kind: 'key', itemId: 'key_3', text: '「昇降口のカギ（3）」を見つけた！' },
+    { kind: 'bulb', itemId: 'bulb', text: '強化電球を取り付けた！ライトの光が広がった。' },
+    { kind: 'nametag', itemId: 'nametag', text: '「古い名札」を見つけた。裏に『2年3組 忘れ物』とある。' },
+  ];
+
+  slots.forEach((slot, idx) => {
+    const spec = specs[idx];
+    layout[slot.roomId] = {
+      id: slot.spotId,
+      x: slot.x,
+      y: slot.y,
+      r: slot.r,
+      label: slot.label,
+      kind: spec.kind,
+      itemId: spec.itemId,
+      text: spec.text,
+    };
+  });
+
+  return layout;
+}
+
+export function getRoomHotspots(roomId, layout) {
+  const room = ROOMS[roomId];
+  if (!room) return [];
+  const item = layout && layout[roomId] ? [layout[roomId]] : [];
+  return [...item, ...room.hotspots];
+}
+
+/**
+ * 未回収の重要アイテム（カギ・強化電球・名札）が残っている間は絶対に false。
+ * 廊下のように配置スロットがない部屋は、調べ物をすべて確認済みで true。
  */
 export function isRoomCleared(roomId, game) {
   const room = ROOMS[roomId];
   if (!room) return false;
   if (roomId === 'entrance') return game.keys.size >= TOTAL_KEYS;
 
-  const collectibles = room.hotspots.filter((h) => COLLECTIBLE_KINDS.has(h.kind));
-  if (collectibles.length > 0) {
-    return collectibles.every((h) => {
-      if (h.kind === 'key') return game.keys.has(h.itemId);
-      if (h.kind === 'bulb') return game.wideBeam;
-      if (h.kind === 'nametag') return game.hasNameTag;
-      return true;
-    });
+  const active = game.getActiveHotspotsFor(roomId);
+  if (active.some((h) => COLLECTIBLE_KINDS.has(h.kind))) {
+    return false;
+  }
+  // 5部屋（配置スロットあり）は重要アイテム回収済みならクリア扱い
+  if (game.layout && game.layout[roomId]) {
+    return true;
   }
   return room.hotspots.every((h) => game.examined.has(h.id));
 }

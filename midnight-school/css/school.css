@@ -21,6 +21,13 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* タイトル画面では背後のHUDを完全に隠す */
+.ms-root.is-title .ms-header,
+.ms-root.is-title .ms-deck {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* 上部ステータスバー */
 .ms-header {
   flex-shrink: 0;
@@ -172,6 +179,14 @@
   color: #d1fae5;
 }
 .ms-alert.safe .ms-alert-fill { background: #34d399; }
+
+.ms-alert.shadow {
+  border-color: #c084fc;
+  background: rgba(42, 14, 62, 0.94);
+  color: #f3e8ff;
+  animation: msAlertPulse 0.55s infinite alternate;
+}
+.ms-alert.shadow .ms-alert-fill { background: #c084fc; }
 
 /* 探索ビューポート */
 .ms-viewport {
@@ -439,57 +454,27 @@
   color: #94a3b8;
 }
 
-/* ミニマップ */
-.ms-map-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(4, 48px);
-  gap: 6px;
-}
-
-.ms-map-cell {
-  border-radius: 8px;
+/* ミニチュア校内図（SVG） */
+.ms-map-svg-wrap {
+  background: #080c12;
   border: 1px solid #263042;
-  background: #0b0f17;
-  color: #64748b;
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.ms-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ms-map-legend {
   font-size: 11px;
-  font-weight: 700;
+  color: #94a3b8;
   display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 2px;
-}
-
-.ms-map-cell.visited {
-  color: #e2e8f0;
-  background: #151c28;
-}
-
-.ms-map-cell.unexplored {
-  color: #64748b;
-  background: #0d121b;
-  border-style: dashed;
-}
-
-.ms-map-cell.cleared {
-  border-color: #059669;
-}
-
-.ms-map-tag {
-  font-size: 9px;
-  font-weight: 700;
-  color: #34d399;
-}
-
-.ms-map-tag.pending {
-  color: #fbbf24;
-}
-
-.ms-map-cell.current {
-  border-color: #facc15;
-  color: #fef08a;
-  background: #272210;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .ms-stats-grid {
