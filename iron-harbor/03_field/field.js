@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {markers,byId,heightAt,terrainAt,surfaceAt,obstacles,isBlocked,canSee,clamp,angle} from './world.js';
 import {makeState,tick,interact,turnAround,setHour,objective,actionFor,navigate} from './travel.js';
 import {canBoard} from '../04_encounters/town-watch.js';
-import {seatView,mainSeat,turretSeat} from '../04_encounters/seat-aim.js';
+import {seatView,mainSeat,turretSeat,createPassengerViewOwnership} from '../04_encounters/seat-aim.js';
 import {lensAt} from './observation.js';
 import {makeMaterials} from './material.js';
 import {earth,cliffs} from './geometry.js';
@@ -12,6 +12,7 @@ import {addWeather,addSigns} from './weather.js';
 import {fieldControls} from './controls.js';
 import {applyFastTravel,fastTravelStatus} from './fast-travel.js';
 import {crushProps} from './world.js';
+import {clockStopped,frameDelta} from './clock-pause.js';
 import {createPropCrushArt} from './prop-crush-art.js';
 import {propCrushCheckpoint} from './prop-crush-checkpoint.js';
 import {createRailCrushArt} from './rail-crush-art.js';
@@ -38,10 +39,11 @@ export function startField(options={}){
   giantRoot.position.set(giant.x,heightAt(giant.x,giant.z),giant.z);
 
   const listeners=new Map(),plugins=[],events=[],direction=new T.Vector3();
-  let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0;
+  let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0,wasStopped=null;
   let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
   state.crewView="drive";
-  let parked=null,introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0;
+  const passengerView=createPassengerViewOwnership();
+  let parked=null,introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0,autoDriving=false;
   function on(key,fn){
     if(!listeners.has(key))listeners.set(key,new Set());
     const set=listeners.get(key);set.add(fn);return ()=>set.delete(fn);
@@ -67,7 +69,7 @@ export function startField(options={}){
     emit('event',e);emit(e.type,e);
   }
   const host={THREE:T,scene,camera,renderer,state,markers,byId,terrainAt,surfaceAt,heightAt,isBlocked:fieldBlocked,canSee:fieldSee,obstacles,carRoot,giantRoot,
-    on,get paused(){return paused||menu||lost||document.hidden},
+    on,get paused(){return clockStopped({menu,paused,lost,hidden:document.hidden})},
     get ready(){return props.ready},
     install(plugin){
       if(typeof plugin!=='function')throw new TypeError('plugin(host) is required');
@@ -76,16 +78,32 @@ export function startField(options={}){
     setPaused(v){paused=!!v;controls.release();carry=0},
     setHour(h){setHour(state,h)},
     setIntroInput(fn){introInput=fn},
-    preferPassengerView(){if(state.crewView==='drive')host.cycleCrewView()},
+    setAutoDriving(v){autoDriving=!!v},
+    get autoDriving(){return autoDriving},
+    preferPassengerView(){
+      if(state.crewView!=='drive')return false;
+      const from=state.crewView;
+      host.cycleCrewView();
+      return state.crewView!==from&&passengerView.claim(from,state.crewView);
+    },
+    releasePassengerView(){
+      const view=passengerView.take(state.crewView);
+      if(!view)return false;
+      state.crewView=view;state.seatYaw=state.seatPitch=0;state.seatManual=false;state.seatFocus=null;
+      return true;
+    },
+    cancelPassengerView(){passengerView.cancel()},
     toggleTownSeat(){
       if(host.paused)return false;
       if(state.townSeat){Object.assign(state,parked);parked=null;state.townSeat=false;}
       else{if(!canBoard(state))return false;
+        host.releasePassengerView();
         parked={crewView:state.crewView,seatYaw:state.seatYaw??0,seatPitch:state.seatPitch??0,seatManual:!!state.seatManual};
         Object.assign(state,{townSeat:true,crewView:'turret',seatYaw:0,seatPitch:0,seatManual:false,speed:0,steering:0,drift:0,turnTarget:null});}
       previousSeat=null;state.seatFocus=null;controls.release();emit('town-seat',{mounted:state.townSeat});return true;
     },
     cycleCrewView(){
+      passengerView.cancel();
       if(host.paused||state.townSeat||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle')return state.crewView;
       const list=['drive','main','secondary','turret'];
       state.crewView=list[(list.indexOf(state.crewView)+1)%list.length];state.seatYaw=state.seatPitch=0;state.seatManual=false;state.seatFocus=null;return state.crewView;
@@ -270,8 +288,9 @@ export function startField(options={}){
   }
   function run(now){
     if(disposed)return;
-    const dt=previous?clamp((now-previous)/1000,0,.17):0;
-    previous=now;
+    const stopped=host.paused;
+    const frame=frameDelta(now,previous,stopped,wasStopped);
+    const dt=frame.dt;previous=frame.previous;wasStopped=frame.stopped;
     if(state.inUnderhall&&host.refugeVisit){
       carry=0;if(!lost&&!document.hidden)host.refugeVisit.draw(renderer,camera.aspect,dt);
       raf=requestAnimationFrame(run);return;

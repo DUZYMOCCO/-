@@ -128,6 +128,17 @@ function speak(s,who,extra) {
 
 // Use on interaction only. The caller pauses the world and supplies an empty
 // div with a finite width and height. All input and styles stay inside it.
+// The workshop opens from the underground refuge and always returns to its hall.
+// Keep the exit label explicit about that real destination.
+export function workshopExitLabel({returnToHall=false,shelfExit=false,previewExit=false}={}){
+  return returnToHall?(shelfExit?'装備せず灯の広間へ':previewExit?'変更せず灯の広間へ':'灯の広間へ戻る')
+    :shelfExit?'装備せず出発':previewExit?'変更せず出発':'出発　↗'
+}
+// Inline menu exits follow the same destination as the header exit. Keep the
+// existing surface wording, and only name the hall when it is the real return.
+export function workshopInlineExitLabel(surfaceLabel,returnToHall=false){
+  return returnToHall?'灯の広間へ戻る':surfaceLabel
+}
 export function mountWorkshop(container,{state=createWorkshop(),returnToHall=false,newChassis=null,returnSummary=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
   if (!validWorkshop(state)) throw TypeError('Invalid workshop state')
   const doc=container.ownerDocument,win=doc.defaultView
@@ -262,7 +273,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       ${plan.ok ? `<div class="source"><b>使用</b> ${usedGrades(plan.source)}${coil?'　旋回 +8%'+gradeHint:''}</div>
         <div class="actions">${button('start','熱合わせを始める',{cls:'primary'})}${button('auto','おまかせ 70点')}</div>`:
         `${supplyHint(plan,state.inventory)}
-        ${!canBuild(state)?button('leave','拾いに出る　→',{cls:'primary full'}):button('available','手持ちで作れる装甲へ',{cls:'full'})}`}
+        ${!canBuild(state)?button('leave',workshopInlineExitLabel('拾いに出る　→',returnToHall),{cls:'primary full'}):button('available','手持ちで作れる装甲へ',{cls:'full'})}`}
     `
   }
   function heatGame() {
@@ -316,7 +327,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       <div class="actions">
       ${button('equip',packed?'車載予備':canResume?'未装備':current?'装備中':part?'装備する':'装甲を外す',{cls:'primary',disabled:!!packed||current||!fit.ok})}
 
-      ${done?button('store','装備せず保管'):canResume?button('resume-fit','作った装甲を試着'):current?button('leave','出発する　→'):button('revert','変更せず戻る')}</div>
+      ${done?button('store','装備せず保管'):canResume?button('resume-fit','作った装甲を試着'):current?button('leave',workshopInlineExitLabel('出発する　→',returnToHall)):button('revert','変更せず戻る')}</div>
       ${canPack?button('field-pack',packed?(fieldPackedActive(chosen)?'現地装備を外してから戻す':'車から棚に戻す'):'車に積む',{disabled:packed&&fieldPackedActive(chosen)}):''}
       ${part?`<details class="breakdown"><summary>素材と性能の内訳</summary>
         <p>${usedGrades(part.source)}</p><p>素材 ×${part.factors.material}　出来 ×${part.factors.workmanship}　特性 ×${part.factors.luck}</p>
@@ -352,7 +363,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     return `<div class="recipes">${candidates}</div>
       <p>${c.blurb}</p>
       ${!fit.ok?note('載せ替え不可','先に装甲またはエンジンを軽くして。 負荷 '+fit.load+'／'+fit.limit):''}
-      ${found?button('switch',current?'使用中':'この車台に乗り換える',{disabled:current||!fit.ok,cls:'primary full'}):button('leave','探しに出る　→',{cls:'primary full'})}
+      ${found?button('switch',current?'使用中':'この車台に乗り換える',{disabled:current||!fit.ok,cls:'primary full'}):button('leave',workshopInlineExitLabel('探しに出る　→',returnToHall),{cls:'primary full'})}
       ${title(icon('engine')+'エンジン','選ぶと性能を比較')}
       <div class="recipes">${engines}</div>
       ${note('やりくり','出力は走行用。軽量機は積載枠＋1。重トルク機は重さ＋2、浅瀬や雪に強い。速度計は装甲なしの標準初号車と同じ地形での最高速比。')}
@@ -370,7 +381,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       ${who==='grandpa'?button('tab','教わって作る',{id:'forge',cls:'primary'}):''}
       ${who==='friend'?button('tab','車台を調べる',{id:'chassis',cls:'primary'}):''}
       ${who==='bot'?button('tab','工房の在庫を見る',{id:'forge',cls:'primary'}):''}
-      ${who==='boy'?button('leave','出発する　→',{cls:'primary'}):''}</div>`
+      ${who==='boy'?button('leave',workshopInlineExitLabel('出発する　→',returnToHall),{cls:'primary'}):''}</div>`
   }
   function render(focus,previousFit=null) {
     if (dead) return
@@ -414,7 +425,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     panel.dataset.phase=phase;panel.dataset.preview=String(isPreview);panel.dataset.tab=tab;panel.toggleAttribute('data-engine-trial',enginePreview)
     panel.innerHTML=`<div class="board">
       <header><div class="sign"><i></i><div><small>鉄喰いの港　／　帰還 ${pad(state.returns)}</small><h1>隠れ町の工房</h1></div></div>
-        ${button('leave',returnToHall?(shelfExit?'装備せず広場へ':previewExit?'変更せず広場へ':'広場へ戻る'):shelfExit?'装備せず出発':previewExit?'変更せず出発':'出発　↗',{cls:(shelfExit||previewExit)?'exit preview-exit':'exit'})}</header>
+        ${button('leave',workshopExitLabel({returnToHall,shelfExit,previewExit}),{cls:(shelfExit||previewExit)?'exit preview-exit':'exit'})}</header>
       <div class="split">
         <div class="stage">
           <div class="art">${garageArt(p,{stamp:armorStamp(state.parts.find(a=>a.id===p.armorId)),active:tab==='home'||phase==='result'})}</div>

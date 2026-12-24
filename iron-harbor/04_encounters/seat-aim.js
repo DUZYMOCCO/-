@@ -18,6 +18,31 @@ export function seatAim(aim,candidates,heightAt,eye,permitted){
 }
 export const turretSeat=mode=>mode==='turret';
 export const mainSeat=mode=>mode==='main'||turretSeat(mode);
+// Current in-vehicle seats map to the weapon the simulation already knows.
+// The turret seat keeps its existing main-cannon assignment (town defence
+// mounts the same seat). Special has no wired seat/equipment mapping here:
+// its battle logic stays in encounters.js, but this prototype does not invent
+// a weapon or numbers for it.
+export const SEAT_WEAPON=Object.freeze({drive:null,main:'main',secondary:'secondary',turret:'main'});
+export const seatWeapon=mode=>Object.hasOwn(SEAT_WEAPON,mode)?SEAT_WEAPON[mode]:null;
+// An automatic handover that changed the seat view is temporary. Only the
+// drive -> other change is owned; an explicit player choice cancels it, and
+// the return never overwrites a view that changed in the meantime.
+export function createPassengerViewOwnership(){
+  let owned=null;
+  return {
+    get pending(){return owned?{...owned}:null},
+    claim(from,to){
+      if(from!=='drive'||!to||to===from)return false;
+      owned={from,to};return true;
+    },
+    cancel(){owned=null;},
+    take(current){
+      const o=owned;owned=null;
+      return o&&current===o.to?o.from:null;
+    },
+  };
+}
 export function seatDragYaw(value,mode){return turretSeat(mode)?angle(value):clamp(value,-1.14,1.14);}
 export function seatView(p,main,heightAt){
   if(p.townSeat)return mountView(p,heightAt);

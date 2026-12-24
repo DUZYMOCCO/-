@@ -29,6 +29,17 @@ const add=(a,b)=>Object.fromEntries(MATERIAL_KEYS.map(k=>[k,(a[k]??0)+(b[k]??0)]
 
 export function isWreckId(value){return typeof value==='string'&&WreckId.test(value);}
 
+// 画面に出す車体名。データに既存の表示名（name/label）があればそれを優先し、無ければ日本語の種別名にする。
+// 内部ID（wreck.id）は画面に出さない。
+export const WRECK_TYPE_NAME='無法者の遺棄車体';
+export function wreckLabel(wreck){
+  for(const key of ['name','label']){
+    const value=wreck?.[key];
+    if(typeof value==='string'&&value.trim())return value.trim();
+  }
+  return WRECK_TYPE_NAME;
+}
+
 // A stable, receipt-shaped id. The workshop dedupes on this string, so the same
 // wreck can only ever become the same claim, before and after a reload.
 export function claimId(wreckId){return isWreckId(wreckId)?'outlaw:'+wreckId:null;}

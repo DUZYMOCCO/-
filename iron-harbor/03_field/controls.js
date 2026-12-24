@@ -1,19 +1,141 @@
-import {markers,byId,angle,distance,roads,clamp} from './world.js';
+import {markers,byId,angle,distance,roads,clamp,settlementAt} from './world.js';
 import {SEA_ROUTE_MARKERS} from './sea-routes.js';
 import {surfaces,objective,pathTo,actionFor,navigate} from './travel.js';
 import {ROUTES,surveyMarkerInfo,SURVEY_STATUS as surveyStatus} from './survey.js';
 import {MATERIALS} from '../02_workshop/workshop.js';
 import {fastTravelNote,displayedSpeedKmh} from './fast-travel-note.js';
 import {excavationNote} from './excavation-note.js';
+import {fastTravelShort,mapDestinationId,mapRouteHeading,mapSelectionState,mapFollowState,
+  mapLabelOffset,mapAnchorGuide,mapFreeOffset,mapHereTagSide,isMapPinMarker,estimatedPinSize,mapPinArt,mapRect} from './map-surface.js';
 const q=s=>document.querySelector(s);
+const routeStopped=s=>Math.abs(s.speed)<.055&&s.turnTarget===null;
+// HUD only: a workshop arrival needs the real home state and a stopped vehicle.
+// The travel tick keeps owning atHome/departure; while still moving, keep the
+// ordinary distance and direction arrow instead of claiming an early arrival.
+export function fieldRouteHud(s,marker,d,here=null){
+  // Free exploration without a map-selected destination has no route to draw.
+  if(!here&&s.stage==='outbound'&&!s.destination&&s.evacuationMode!=='foot'&&s.evacuationMode!=='down')
+    return {arrived:false,goal:'目的地なし',meters:'',unit:false};
+  const near=d<=marker.r;
+  // byId.home is the town alias at the same point/radius as byId.workshop.
+  const homeMarker=marker.id==='workshop'||marker.id==='home';
+  const homeArrived=!here&&homeMarker&&s.atHome&&!s.departed&&routeStopped(s);
+  const arrived=homeArrived||near&&!homeMarker;
+  const goal=here?here.name+'に到着'
+    :homeArrived?'工房に帰着'
+    :near&&!homeMarker?'目的地に到着'
+    :homeMarker?'工房に戻る'
+    :marker.id==='salvage'?'積み場へ'
+    :marker.name+'へ';
+  return {arrived,goal,meters:homeArrived?'到着':String(Math.round(d)),unit:!homeArrived};
+}
+// HUD navigation is shown for the player's explicit map destination, arrivals,
+// or the existing progression legs (salvage/return/evacuation). Free outbound
+// exploration stays neutral instead of promoting the story overlook as a goal.
+export function fieldNavigation(s,here=null){
+  if(here)return {active:true,explicit:false,marker:here};
+  if(s.destination&&byId[s.destination])
+    return {active:true,explicit:true,marker:byId[s.destination]};
+  if(s.evacuationMode==='foot'||s.evacuationMode==='down')
+    return {active:true,explicit:false,marker:objective(s)};
+  // Only a real workshop delivery (transient homeArrival set by the travel
+  // state machine) that is still stopped at home keeps the one HUD slot on
+  // 工房に帰着 / 到着. A fresh start, an undelivered home stage or a mid-way
+  // stop never sets it, and choosing a pin, driving or turning clears it.
+  const deliveredHome=s.stage==='home'&&s.homeArrival===true&&
+    s.atHome&&!s.departed&&!s.destination&&routeStopped(s);
+  if(s.stage==='return'||s.stage==='salvage'||deliveredHome)
+    return {active:true,explicit:false,marker:objective(s)};
+  return {active:false,explicit:false,marker:null};
+}
+export function fieldRouteDisplay(s,here=null){
+  const nav=fieldNavigation(s,here);
+  if(!nav.active)
+    return {active:false,marker:null,arrived:false,goal:'目的地なし',meters:'',unit:false};
+  const d=distance(nav.marker,s);
+  return {active:true,marker:nav.marker,...fieldRouteHud(s,nav.marker,d,here)};
+}
+// The orange next-action button already names its action. If a hint repeats
+// that same label, hide the redundant hint instead of competing with it.
+export function fieldHintVisible(next,actionNow){
+  if(!next)return false;
+  return !(actionNow?.label&&next.includes(actionNow.label));
+}
 const headingError=(state,waypoint)=>angle(Math.atan2(waypoint.x-state.x,state.z-waypoint.z)-state.heading);
 const facingRoute=error=>Math.abs(error)<.33;
+export function fieldHint(s,{touched=false,arrow=0,actionNow=null,autoDriving=false,
+  pressForwardAgain=touched?'前進を押し直して工房へ':'W を押し直して工房へ'}={}){
+  let next='';
+  const turnKey=touched?'切り返し':'切り返し（Q）';
+  const forward=touched?'前進を長押し':'W を長押し';
+  const straight=facingRoute(arrow),stoppedByObstacle=s.blockageTime>.36;
+  const atBase=s.atHome&&actionNow?.type==='workshop';
+  const waiting=s.stage==='return'&&!s.destination&&!straight&&s.turnTarget===null&&!s.disabled;
+  const navigating=!!(s.destination&&byId[s.destination]||s.stage==='return'||s.stage==='salvage'||s.evacuationMode==='foot'||s.evacuationMode==='down');
+  if(s.evacuationMode==='down')next='動けない。「工房へ救援」で撤退';
+  else if(s.evacuationMode==='foot')next=s.partnerRecoverable?'ポンコのそばで「回収」':'車体大破。徒歩で工房へ戻ろう';
+  else if(s.disabled)next='「工房へ救援」で素材を持ち帰れます';
+  else if(stoppedByObstacle)next='障害物で停止。後退して向きを変えよう';
+  else if(atBase&&s.fastTravelDockPending)next='積荷はそのまま。工房に入ると納品できます';
+  else if(!s.destination&&!s.tier){
+    if(actionNow?.type==='cache')next='黄旗の詰所｜拾うか、通り過ぎるか';
+    else if(s.stage==='home'&&atBase&&!s.delivered['鉄片']&&!s.hasGear)
+      next=actionNow.label+(autoDriving?'か、鉄片を集めよう':'か、出発して鉄片を集めよう');
+    else if(s.stage==='home'&&atBase)next=autoDriving?'PONCOが道へ向きを戻しています':s.hasGear?actionNow.label+'か、地図で目的地を選ぼう':actionNow.label+' → 製作 → 装備する';
+    else if(waiting)next=autoDriving?'PONCOが工房へ向きを戻しています':turnKey+'で工房の方へ';
+    // PONCO's own return turn is not manual driving: keep the W guide for the
+    // player's own turn only, and name what PONCO is doing while it turns.
+    else if(s.stage==='return'&&s.turnTarget!==null)
+      next=autoDriving?'PONCOが工房へ向きを戻しています':'方向転換中。そのまま '+forward;
+    else if(s.stage==='return'&&Math.abs(s.speed)<1)
+      next=autoDriving?'PONCOが工房へ運びます':s.hold==='salvage'?pressForwardAgain:forward+'で工房へ戻ろう';
+    else if(s.stage==='outbound'&&atBase&&Math.cos(s.heading)<0&&s.turnTarget===null)next=turnKey+'で道の方へ';
+    else if(s.stage==='outbound'&&atBase)
+      next=s.hasGear?'装甲を装備中。地図で目的地を選ぼう':(autoDriving?'鉄片を2枚拾おう':forward+'で出発。鉄片を2枚拾おう');
+    else if(s.stage==='salvage'&&Math.abs(s.speed)<1&&actionNow?.type==='salvage')next='鉄片を回収して工房へ戻ろう';
+    else if(Math.abs(s.speed)<1&&Math.abs(s.x)<18&&s.z<0&&s.z>=-230)
+      next=navigating?(straight?forward+'で先へ':'左の矢印に合わせて進もう'):'';
+  }
+  return {next,atBase,waiting,stoppedByObstacle};
+}
+// Map projection shared by roads, pins and the current-location marker.
+export const mapPoint=(x,z)=>({x:50+x*.103,z:87+z*.119});
+// A place-name pin that lands on the ▲ may only move its name label. The
+// triangle stays at the exact projected point, so the marker never lies.
+export const MAP_LABEL_CLEAR=4.5;
+export function mapLabelSide(here,marker){
+  if(!here||!marker)return '';
+  const p=mapPoint(marker.x,marker.z);
+  return Math.abs(p.x-here.x)<MAP_LABEL_CLEAR&&Math.abs(p.z-here.z)<MAP_LABEL_CLEAR
+    ?(here.z>=50?'above':'below'):'';
+}
+// Describe the real player position (and the wreck when on foot). Points outside
+// the map are omitted instead of being clamped to a false location.
+export function mapHereInfo(s){
+  const mode=s.evacuationMode??'vehicle',onFoot=mode==='foot'||mode==='down';
+  const at=(x,z,cls,label,aria,glyph)=>{
+    const p=mapPoint(x,z);
+    return p.x>=0&&p.x<=100&&p.z>=0&&p.z<=100?{...p,cls,label,aria,glyph}:null;
+  };
+  const here=at(s.x,s.z,'is-here','現在地',
+    mode==='down'?'現在地（倒れて動けない）':onFoot?'現在地（徒歩・車体は大破）':'現在地（車両）','▲');
+  const wreck=onFoot?s.evacuationSnapshot?.wreck:null;
+  return {
+    here,
+    wreck:wreck&&Math.hypot(wreck.x-s.x,wreck.z-s.z)>1.5?at(wreck.x,wreck.z,'is-wreck','大破車体','大破した車体','車'):null,
+    offRange:!here,
+  };
+}
+// HUD location label: towns use the shared settlement boundary, other named
+// field sites keep their 21 m label range.
+export const fieldLocationContext=s=>settlementAt(s)??
+  markers.find(a=>!['giant','workshop','town'].includes(a.type)&&distance(a,s)<21)??null;
 export function fieldControls(host,callbacks){
   const s=host.state;
   const keys=new Set(),pedals=new Map(),stick={id:null,x:0,y:0};
   const menu=q('#field-menu'),action=q('#field-action'),turn=q('#field-turn'),hint=q('#field-hint');
-  const pad=q('#drive-pad'),thumb=q('#drive-stick'),msg=q('#field-message');
-  let timeout=null,dismissOnTurn=false,open=false,selected='home';
+  const pad=q('#drive-pad'),thumb=q('#drive-stick'),msg=q('#field-message'),meterUnit=q('#field-meter-unit');
+  let timeout=null,dismissOnTurn=false,open=false,selected=null;
   // Presentation only: don't show the automatic stockyard guide as an active
   // route just after an empty fast trip to a named town.
   let transferArrival=null;
@@ -36,6 +158,8 @@ export function fieldControls(host,callbacks){
   const pressForwardAgain=touched?'前進を押し直して工房へ':'W を押し直して工房へ';
   function salvageReceipt(){
     // interact() has already switched to return and cleared the old destination.
+    // While PONCO drives, the old hold-W guidance would be wrong.
+    if(host.autoDriving){toast('鉄片 ×2 回収　PONCOが工房へ運びます',1800,{untilTurn:true});return;}
     const goal=objective(s),waypoint=pathTo(s,goal)[0]||goal;
     const next=facingRoute(headingError(s,waypoint))?pressForwardAgain:'切り返して工房へ';
     toast('鉄片 ×2 回収　'+next,1800,{untilTurn:true});
@@ -99,30 +223,54 @@ export function fieldControls(host,callbacks){
     if(wasIdle&&s.turnTarget!==null&&dismissOnTurn&&!msg.hidden)toast('');
   }
   turn.onclick=()=>{if(!host.paused)turnFromInput()};
-  const fastButton=q('#field-fast-travel'),fastNotes=q('#map-fast-status');
-  function updateFastTravel(id,reason=host.fastTravelStatus(id)){
+  const fastButton=q('#field-fast-travel'),fastNotes=q('#map-fast-status'),fastDetail=q('#map-fast-detail');
+  const pinButton=q('#field-pin'),followButton=q('#field-follow');
+  const mapMore=q('#map-more'),mapSecondary=q('#map-secondary');
+  function updateFastTravel(id,reason=id?host.fastTravelStatus(id):null){
+    if(!id){
+      fastButton.disabled=true;
+      fastNotes.textContent='';fastNotes.hidden=true;
+      fastDetail.textContent='地点を選ぶと、高速移動の条件を表示します。';
+      return;
+    }
     fastButton.disabled=!!reason;
-    // Explain an overloaded visit before the route details: on short portrait
-    // layouts the original status position sits below the first screen.
-    const anchor=q(reason==='overload'?'#map-title':'.map-route-actions');
-    if(fastNotes.previousElementSibling!==anchor)anchor.after(fastNotes);
-    fastNotes.textContent=fastTravelNote(reason,s.driveProfile,s);
+    const short=fastTravelShort(reason,{turning:s.turnTarget!==null});
+    if(short){fastNotes.hidden=false;fastNotes.textContent=short;}
+    else{fastNotes.hidden=true;fastNotes.textContent='';}
+    // The short condition is beside the action; the full existing explanation
+    // stays intact in the secondary panel.
+    fastDetail.textContent=fastTravelNote(reason,s.driveProfile,s);
+  }
+  function syncMapActions(){
+    const view=mapSelectionState(s,selected,byId),follow=mapFollowState(s,arrivalHere(),byId);
+    pinButton.disabled=view.pinDisabled;pinButton.textContent=view.pinLabel;
+    followButton.disabled=follow.disabled;followButton.textContent=follow.text;
   }
   function choose(id){
-    selected=id;const m=byId[id];
-    const row=ROUTES[id],stamp=s.survey?.[id]??0;
-    const timberClue=id==='timber'&&(stamp===1||stamp===2)
-      &&new URLSearchParams(location.search).get('basin-link')==='1';
-    q('#map-title').textContent=m.name+'　'+Math.round(distance(m,s))+' m';
-    q('#map-text').textContent=m.trade+(timberClue?' 古い帳面に「北の林道の先に旧水路」とある。今も通れるかは不明。':'');
+    selected=isMapPinMarker(byId[id])?id:null;
+    const view=mapSelectionState(s,selected,byId);
+    q('#map-title').textContent=view.title;
     const detail=q('#map-supply');
-    const digNote=excavationNote(id,s);
-    detail.hidden=!digNote&&(!row||!s.survey);
-    detail.textContent=digNote||(!detail.hidden?row.terrain+' ｜ '+surveyStatus[stamp]
-      +'。'+row.note+' 工房で '+MATERIALS[row.material]+' ×'+row.amount+'。':'');
-    updateFastTravel(id);
+    if(!selected){
+      q('#map-text').textContent=view.text;
+      detail.hidden=true;detail.textContent='';
+    }else{
+      const m=byId[selected],row=ROUTES[selected],stamp=s.survey?.[selected]??0;
+      const timberClue=selected==='timber'&&(stamp===1||stamp===2)
+        &&new URLSearchParams(location.search).get('basin-link')==='1';
+      q('#map-text').textContent=m.trade+(timberClue?' 古い帳面に「北の林道の先に旧水路」とある。今も通れるかは不明。':'');
+      const digNote=excavationNote(selected,s);
+      detail.hidden=!digNote&&(!row||!s.survey);
+      detail.textContent=digNote||(!detail.hidden?row.terrain+' ｜ '+surveyStatus[stamp]
+        +'。'+row.note+' 工房で '+MATERIALS[row.material]+' ×'+row.amount+'。':'');
+    }
+    updateFastTravel(selected);
+    syncMapActions();
     for(const b of document.querySelectorAll('#chart button')){
-      b.classList.toggle('selected',b.dataset.id===id);b.setAttribute('aria-pressed',String(b.dataset.id===id));
+      const isSelected=b.dataset.id===selected,active=b.dataset.id===view.activeId;
+      b.classList.toggle('selected',isSelected);b.setAttribute('aria-pressed',String(isSelected));
+      b.classList.toggle('is-destination',active);
+      if(active)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
     }
   }
   function settings(){
@@ -130,41 +278,171 @@ export function fieldControls(host,callbacks){
     for(const b of document.querySelectorAll('[data-tier]'))b.setAttribute('aria-pressed',String(Number(b.dataset.tier)===s.tier));
     q('#field-thermal').setAttribute('aria-pressed',String(s.thermal));
   }
+  function setSecondary(show){
+    mapSecondary.hidden=!show;
+    mapMore.setAttribute('aria-expanded',String(show));
+    mapMore.textContent=show?'設定・説明を閉じる':'設定・説明を開く';
+    if(show)mapSecondary.scrollTop=0;
+  }
+  mapMore.onclick=()=>setSecondary(mapSecondary.hidden);
   const mapBearings=['北','北東','東','南東','南','南西','西','北西'];
+  // Illustrated landmark pins (炉ノ窪, 積み場): when the picture is retreated
+  // from its true map anchor, draw a thin paper-map leader from that anchor to
+  // the moved picture. The guide is decorative, unfocusable and never takes
+  // pointer input; DOM order and z-index keep it under the pins and the ▲.
+  function placePinGuide(chart,anchor,size,move,id){
+    const guide=mapAnchorGuide({anchor,size,dx:move.dx,dy:move.dy});
+    if(!guide)return;
+    const wrap=document.createElement('div');
+    wrap.className='map-pin-guide';
+    wrap.dataset.id=id;
+    wrap.setAttribute('aria-hidden','true');
+    const line=document.createElement('i');line.className='map-pin-guide-line';
+    const lx=guide.end.x-guide.from.x,ly=guide.end.y-guide.from.y;
+    line.style.left=guide.from.x.toFixed(2)+'px';
+    line.style.top=guide.from.y.toFixed(2)+'px';
+    line.style.width=guide.length.toFixed(2)+'px';
+    line.style.transform='rotate('+Math.atan2(ly,lx).toFixed(4)+'rad)';
+    const dot=(cls,p)=>{
+      const mark=document.createElement('i');mark.className='map-pin-guide-dot '+cls;
+      mark.style.left=p.x.toFixed(2)+'px';mark.style.top=p.y.toFixed(2)+'px';
+      return mark;
+    };
+    wrap.append(line,dot('from',guide.from),dot('end',guide.end));
+    chart.insertBefore(wrap,chart.querySelector('button')||chart.querySelector('.map-here')||null);
+  }
+  function clearHereLabels(pins,chart){
+    chart.querySelectorAll('.map-pin-guide').forEach(el=>el.remove());
+    const box=chart.getBoundingClientRect();
+    if(!(box.width>0&&box.height>0))return;
+    // Reserve the measured ring + 現在地 tag of every current-location marker.
+    const hereBlocked=[];
+    for(const mark of chart.querySelectorAll('.map-here')){
+      const parts=[...mark.querySelectorAll('b,small')].map(el=>el.getBoundingClientRect())
+        .filter(rect=>rect.width>0||rect.height>0);
+      if(!parts.length)continue;
+      const pad=8;
+      hereBlocked.push({
+        left:Math.min(...parts.map(rect=>rect.left))-box.left-pad,
+        right:Math.max(...parts.map(rect=>rect.right))-box.left+pad,
+        top:Math.min(...parts.map(rect=>rect.top))-box.top-pad,
+        bottom:Math.max(...parts.map(rect=>rect.bottom))-box.top+pad,
+      });
+    }
+    if(!hereBlocked.length)return;
+    const boxes=pins.map(button=>{
+      const marker=byId[button.dataset.id];
+      const fallback=estimatedPinSize(marker,{subtitle:!!button.querySelector('.route-marker-info')});
+      const size={w:button.offsetWidth||fallback.w,h:button.offsetHeight||fallback.h};
+      return {button,marker,size,rect:mapRect({x:button.offsetLeft,y:button.offsetTop},size)};
+    });
+    const chartBox={w:box.width,h:box.height};
+    const movePin=(item,blocked,fallback)=>{
+      const {button,size}=item;
+      const prefer=button.classList.contains('label-above')?'above':
+        button.classList.contains('label-below')?'below':null;
+      let move=mapLabelOffset({anchor:{x:button.offsetLeft,y:button.offsetTop},size,blocked,
+        chart:chartBox,prefer,nearest:true});
+      if(!move&&fallback)move=mapFreeOffset({anchor:{x:button.offsetLeft,y:button.offsetTop},size,blocked,chart:chartBox});
+      if(!move)return null;
+      button.classList.add('label-clear');
+      button.style.setProperty('--label-dx',move.dx.toFixed(2)+'px');
+      button.style.setProperty('--label-dy',move.dy.toFixed(2)+'px');
+      button.dataset.labelSide=move.side;
+      return move;
+    };
+    // Illustrated pins choose first: they avoid the here marker and every
+    // other pin's measured box. Text pins then stay clear of the here marker
+    // and the final illustrated boxes, so neither kind shares a click area.
+    const ordered=[...boxes.filter(item=>mapPinArt(item.marker)),
+      ...boxes.filter(item=>!mapPinArt(item.marker))];
+    for(const item of ordered){
+      const art=mapPinArt(item.marker);
+      const blocked=art
+        ?hereBlocked.concat(boxes.filter(other=>other!==item).map(other=>other.rect))
+        :hereBlocked.concat(boxes.filter(other=>other!==item&&mapPinArt(other.marker)).map(other=>other.rect));
+      const move=movePin(item,blocked,!!art);
+      if(!move)continue;
+      item.rect=mapRect({x:item.button.offsetLeft+move.dx,y:item.button.offsetTop+move.dy},item.size);
+      if(art) placePinGuide(chart,{x:item.button.offsetLeft,y:item.button.offsetTop},item.size,move,item.marker.id);
+    }
+  }
   function drawMap(){
     // Map uses north-up. Keep the live route distinct from the pin being browsed.
     const sector=Math.floor(s.heading/(Math.PI/4)+.5);
     const here=arrivalHere();
-    q('#map-active-route').textContent=here?'到着：'+here.name:'案内中：'+objective(s).name;
+    q('#map-active-route').textContent=mapRouteHeading(s,here,byId);
     q('#map-vehicle-bearing').textContent='車の向き：'+mapBearings[(sector%8+8)%8];
-    const el=q('#chart'),px=x=>50+x*.103,pz=z=>87+z*.119;
+    const el=q('#chart'),px=x=>mapPoint(x,0).x,pz=z=>mapPoint(0,z).z;
     const point=([x,z])=>px(x)+','+pz(z);
     const lines=roads.map(r=>'<polyline points="'+r.map(point).join(' ')+'" fill="none" stroke="#80562f" stroke-width=".56" stroke-dasharray="1.38 .5"/>').join('');
-    el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'<path d="M0 -3L2.5 3L0 1.6L-2.5 3Z" fill="#b82a17" stroke="#fff1cc" stroke-width=".45" transform="translate('+px(s.x)+' '+pz(s.z)+') rotate('+s.heading*180/Math.PI+')"/></svg>';
+    el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'</svg>';
+    const marks=mapHereInfo(s),pins=[];
     for(const m of [...markers,...SEA_ROUTE_MARKERS]){
-      if(!['town','ruin','salvage','sea-route'].includes(m.type))continue;
-      const button=document.createElement('button');button.dataset.id=m.id;
+      if(!isMapPinMarker(m))continue;
+      const button=document.createElement('button');button.type='button';button.dataset.id=m.id;
       const stamp=s.survey?.[m.id]??0;
       const info=surveyMarkerInfo(m,stamp);
-      button.textContent=info.label;
       button.dataset.stamp=String(stamp);
       const knownRoute=s.survey&&ROUTES[m.id];
+      const art=mapPinArt(m);
+      if(art){
+        // Known illustrated pins use their Astra asset. The short place name
+        // stays in the selection text and the button's accessible label.
+        button.classList.add('map-pin-art');
+        button.setAttribute('aria-label',info.label.replace(/^[^\p{L}\p{N}]+/u,''));
+        const icon=document.createElement('img');
+        icon.className='map-pin-icon';
+        icon.src=art.src;
+        icon.width=art.size;icon.height=art.size;
+        icon.alt='';icon.setAttribute('aria-hidden','true');
+        button.append(icon);
+      }else{
+        button.textContent=info.label;
+      }
       if(knownRoute){
-        const subtitle=document.createElement('small');
-        subtitle.className='route-marker-info';
-        subtitle.textContent=info.subtitle;
-        button.append(subtitle);
         button.setAttribute('aria-label',info.ariaLabel);
+        // Illustrated pins stay picture-only: the place name, terrain and
+        // survey status are read out and shown in the selection card instead
+        // of adding a text line that would enlarge the 36px hit area.
+        if(!art){
+          const subtitle=document.createElement('small');
+          subtitle.className='route-marker-info';
+          subtitle.textContent=info.subtitle;
+          button.append(subtitle);
+        }
       }
       button.style.left=px(m.x)+(m.type==='sea-route'?-6:m.id==='relay'?-3:m.id==='salvage'?10:0)+'%';
       button.style.top=pz(m.z)+(m.type==='sea-route'?19:m.id==='relay'?-15:m.id==='salvage'?3:0)+'%';
-      button.onclick=()=>choose(m.id);el.append(button);
+      const labelSide=mapLabelSide(marks.here,m);
+      if(labelSide)button.classList.add('label-'+labelSide);
+      button.onclick=()=>choose(m.id);el.append(button);pins.push(button);
     }
-    choose(s.destination==='workshop'?'home':s.destination||selected);
+    // The current location matches the legend's ▲. Place it after the pin
+    // buttons so a settlement pin at the same spot never covers it.
+    const placeHere=item=>{
+      if(!item)return;
+      const mark=document.createElement('div');
+      mark.className='map-here '+item.cls+(mapHereTagSide(item.x)==='left'?' here-tag-left':'');
+      mark.style.left=item.x+'%';mark.style.top=item.z+'%';
+      mark.setAttribute('role','img');mark.setAttribute('aria-label',item.aria);
+      const glyph=document.createElement('b');glyph.setAttribute('aria-hidden','true');glyph.textContent=item.glyph;
+      const tag=document.createElement('small');tag.setAttribute('aria-hidden','true');tag.textContent=item.label;
+      mark.append(glyph,tag);el.append(mark);
+    };
+    placeHere(marks.here);placeHere(marks.wreck);
+    clearHereLabels(pins,el);
+    if(marks.offRange){
+      const note=document.createElement('p');note.className='map-offrange';
+      note.textContent='現在地は地図の範囲外';el.append(note);
+    }
+    choose(selected);
     const count=Object.values(s.survey??{}).filter(stamp=>stamp===2).length;
     q('#field-route-stamps').textContent=s.survey?count+'/'+Object.keys(ROUTES).length:'';
     q('#field-delivered').textContent=Object.keys(s.delivered).length?'工房の受取：'+Object.entries(s.delivered).map(([k,n])=>k+' ×'+n).join('　'):'';
   }
+  // Reflow without losing the candidate the player is browsing.
+  window.addEventListener('resize',()=>{if(open)drawMap();});
   let mapOpener=null,mapKeyboard=false;
   function showMenu(want,keyboard=false){
     if(want&&host.paused&&!open)return;
@@ -176,7 +454,10 @@ export function fieldControls(host,callbacks){
     open=want;menu.hidden=!want;release();callbacks.menu(want);
     q('#field-hud').inert=want;
     const aux=q('.adventure-tools');if(aux)aux.inert=want;
-    if(want){menu.scrollTop=0;toast('');}
+    if(want){
+      selected=mapDestinationId(s,byId);
+      menu.scrollTop=0;toast('');setSecondary(false);
+    }
     if(want){drawMap();settings();q('#field-close').focus({preventScroll:true})}
     else{
       const opener=mapOpener?.isConnected&&mapOpener.getClientRects().length&&!mapOpener.disabled?mapOpener:mapToggle;
@@ -214,16 +495,23 @@ export function fieldControls(host,callbacks){
   // At the first pickup the player still holds the forward pedal as instructed.
   // The highlighted turn must accept the other thumb without releasing it.
   addSecondTouch(turn,()=>!host.paused&&s.hold==='salvage'&&s.turnTarget===null&&turn.classList.contains('ready'));
-  q('#field-pin').onclick=()=>{navigate(s,selected);showMenu(false);toast(byId[selected].name+'に向かう')};
+  pinButton.onclick=()=>{
+    if(!open||!selected||pinButton.disabled)return;
+    const marker=byId[selected];
+    if(!isMapPinMarker(marker)||!navigate(s,selected))return;
+    showMenu(false);
+    toast(marker.name+'へ向かう');
+  };
   fastButton.onclick=()=>{
-    if(!open)return;
+    if(!open||!selected)return;
     const r=host.fastTravel(selected);
     if(!r.marker){updateFastTravel(selected,r.reason);return}
     transferArrival=!s.atHome&&s.stage==='salvage'?r.marker:null;
     showMenu(false);
     toast(r.marker.name+'に到着'+(s.fastTravelDockPending?'。積荷は未納品':''));
   };
-  q('#field-follow').onclick=()=>{
+  followButton.onclick=()=>{
+    if(!open||followButton.disabled)return;
     transferArrival=null;
     // A detour's parked turn no longer applies when restoring home guidance.
     // Keep an existing home turn (the explicit town and workshop share a dock).
@@ -276,60 +564,40 @@ export function fieldControls(host,callbacks){
   const setText=(el,v)=>{if(el.textContent!==v)el.textContent=v};
   let prev=-1,waypoint=null,lastKey='';
   function update(){
-    const here=arrivalHere(),m=here||objective(s),d=distance(m,s),near=d<=m.r;
+    const here=arrivalHere();
+    const nav=fieldNavigation(s,here);
+    const route=fieldRouteDisplay(s,here);
+    const m=nav.marker;
     const actionNow=actionFor(s);
-    const newKey=m.id+':'+s.stage+':'+s.destination;
+    const newKey=nav.active?nav.marker.id+':'+s.stage+':'+s.destination:'none:'+s.stage;
     if(newKey!==lastKey||prev+1/9<s.time||prev>s.time){
       prev=s.time;lastKey=newKey;
-      waypoint=pathTo(s,m)[0]||m;
+      waypoint=nav.active?(pathTo(s,m)[0]||m):null;
     }
-    const arrow=headingError(s,waypoint);
+    const arrow=nav.active&&waypoint?headingError(s,waypoint):0;
     q('#field-arrow').style.transform='rotate('+arrow+'rad)';
-    q('#field-route').classList.toggle('arrived',near);
-    const ctx=markers.find(a=>a.type!=='giant'&&a.type!=='workshop'&&distance(a,s)<(a.type==='town'?31:21));
+    q('#field-route').classList.toggle('arrived',route.arrived);
+    q('#field-route').classList.toggle('no-destination',!nav.active);
+    const dial=q('#field-route .dial'),metric=q('#field-route .metric');
+    if(dial)dial.hidden=!nav.active;
+    if(metric)metric.hidden=!nav.active;
+    const ctx=fieldLocationContext(s);
     const loc=ctx?.name||(s.z>-92?'炉ノ窪街道':s.z>-215?'干海盆・南縁':'干海盆');
     const time=Math.floor(s.hour*60);
     const txt=String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
     setText(q('#field-location'),loc+'　'+txt);
-    setText(q('#field-goal'),here?here.name+'に到着':near?(m.id==='workshop'?'工房に帰着':'目的地に到着'):(m.id==='workshop'?'工房に戻る':m.id==='salvage'?'積み場へ':m.name+'へ'));
-    setText(q('#field-meters'),String(Math.round(d)));
+    setText(q('#field-goal'),route.goal);
+    setText(q('#field-meters'),route.meters);
+    meterUnit.hidden=!route.unit;
     setText(q('#speed-number'),String(displayedSpeedKmh(s.speed)));
     setText(q('#field-ground'),surfaces[s.surface]?.name+(s.thermal?'　赤外線':''));
     action.hidden=!actionNow;if(actionNow)setText(action,touched?actionNow.label:actionNow.label+'　E');
-    let next='';
-    const turnKey=touched?'切り返し':'切り返し（Q）';
-    const forward=touched?'前進を長押し':'W を長押し';
-    const straight=facingRoute(arrow),stoppedByObstacle=s.blockageTime>.36;
-    const atBase=s.atHome&&actionNow?.type==='workshop';
-    const waiting=s.stage==='return'&&!s.destination&&!straight&&s.turnTarget===null&&!s.disabled;
+    const hintState=fieldHint(s,{touched,arrow,actionNow,autoDriving:!!host.autoDriving,pressForwardAgain});
+    const {next,atBase,waiting,stoppedByObstacle}=hintState;
     hint.classList.toggle('yard-guide',atBase&&!s.destination&&!s.tier&&!s.disabled);
-    // After a fitting or reload, the same map button names the next action.
-    // Restore the ordinary map as soon as a destination is set or you leave.
-    const chooseTrip=!!(atBase&&s.hasGear&&!s.destination&&!s.tier&&!s.disabled);
-    if(mapToggle.classList.contains('trip-pick')!==chooseTrip){
-      mapToggle.classList.toggle('trip-pick',chooseTrip);
-      setText(mapToggle.querySelector('span'),chooseTrip?'行き先':'地図');
-      mapToggle.setAttribute('aria-label',chooseTrip?'地図を開いて行き先を選ぶ':'地図・時刻・音の設定を開く');
-    }
-    if(s.evacuationMode==='down')next='動けない。「工房へ救援」で撤退';
-    else if(s.evacuationMode==='foot')next=s.partnerRecoverable?'ポンコのそばで「回収」':'車体大破。徒歩で工房へ戻ろう';
-    else if(s.disabled)next='「工房へ救援」で素材を持ち帰れます';
-    else if(stoppedByObstacle)next='障害物で停止。後退して向きを変えよう';
-    else if(atBase&&s.fastTravelDockPending)next='積荷はそのまま。工房に入ると納品できます';
-    else if(!s.destination&&!s.tier){
-      if(actionNow?.type==='cache')next='黄旗の詰所｜拾うか、通り過ぎるか';
-      else if(s.stage==='home'&&atBase&&!s.delivered['鉄片']&&!s.hasGear)next=actionNow.label+'か、出発して鉄片を集めよう';
-      else if(s.stage==='home'&&atBase)next=s.hasGear?actionNow.label+'か、地図から次の町を選ぼう':actionNow.label+' → 製作 → 装備する';
-      else if(waiting)next=turnKey+'で工房の方へ';
-      else if(s.stage==='return'&&s.turnTarget!==null)next='方向転換中。そのまま '+forward;
-      else if(s.stage==='return'&&Math.abs(s.speed)<1)next=s.hold==='salvage'?pressForwardAgain:forward+'で工房へ戻ろう';
-      else if(s.stage==='outbound'&&atBase&&Math.cos(s.heading)<0&&s.turnTarget===null)next=turnKey+'で峠の方へ';
-      else if(s.stage==='outbound'&&atBase)next=s.hasGear?'装甲を装備中。地図で次の町を選ぼう':forward+'で出発。鉄片を2枚拾おう';
-      else if(s.stage==='salvage'&&Math.abs(s.speed)<1&&actionNow?.type==='salvage')next='鉄片を回収して工房へ戻ろう';
-      else if(Math.abs(s.speed)<1&&Math.abs(s.x)<18&&s.z<0&&s.z>=-230)next=straight?forward+'で先へ':'左の矢印に合わせて進もう';
-    }
     turn.classList.toggle('ready',waiting&&!stoppedByObstacle);
-    hint.hidden=!next;if(next)setText(hint,next);
+    const showHint=fieldHintVisible(next,actionNow);
+    hint.hidden=!showHint;if(showHint)setText(hint,next);
     q('#field-scope').hidden=!s.tier;
     if(s.tier)setText(q('#field-optic'),(s.scenic?'峠の巨影　':'')+(s.tier===1?'望遠':'精密')+(s.thermal?' / IR':''));
     turn.style.opacity=s.turnTarget===null?'1':'.59';

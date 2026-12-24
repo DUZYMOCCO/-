@@ -40,6 +40,7 @@ const common=`
 uniform sampler2D grain;
 uniform vec3 sunVector, sunColor, skyTop, skyLow, mistColor, shadeColor;
 uniform float daylight, clock, density, thermal, twilight, deepNight;
+uniform float tideDawn, tideDusk; // private twilight prototype weights (0 at day, night, infrared)
 float sat(float x){return clamp(x,0.,1.);}
 vec3 haze(vec3 c,float dist,float height){
   float fog=1.-exp(-density*density*dist*dist);
@@ -82,6 +83,37 @@ void main(){
   col+=sunColor*(pow(sun,7.)*.09+pow(sun,86.)*.35+pow(sun,940.)*.78)*(.94-.67*cover);
   float disk=smoothstep(.99974,.99987,sun);
   col=mix(col,vec3(1.2,1.1,.94),disk*(.87-.72*cover)*daylight);
+  if(tideDawn+tideDusk>.0001){
+    // Private twilight prototype: a painted dawn and dusk, not an astronomy
+    // model. Both layers follow the same sunVector as the water glint below,
+    // and the whole block is skipped whenever both weights are zero.
+    float sunUp=max(sun,0.),sunNear=sunUp*sunUp;
+    if(tideDawn>.0001){
+      // Morning: peach-gold stays close to the sun; a cooler blue-violet is
+      // added only to the surrounding upper dome and away from that core.
+      vec3 paleGold=vec3(1.,.78,.42),coolBlue=vec3(.42,.47,.88);
+      float dg=(a-.06)/.085;float lowGold=exp(-dg*dg);
+      col=mix(col,coolBlue,sat(tideDawn*(.56*smoothstep(.03,.60,a)+.10*(1.-sunNear))*(1.-.45*sunNear))*(1.-cover*.45));
+      col=mix(col,paleGold,sat(tideDawn*lowGold*(.52+.44*sunNear)*(1.-cover*.45)));
+      col+=paleGold*tideDawn*(.24*pow(sunUp,26.)+.20*pow(sunUp,140.))*(1.-cover*.55);
+    }
+    if(tideDusk>.0001){
+      // Evening: copper, amber and purple ribbons stretched across the sky.
+      vec3 copper=vec3(.62,.16,.055),amber=vec3(1.,.46,.12),purple=vec3(.30,.10,.45);
+      vec3 flatSun=normalize(vec3(sunVector.x,1e-4,sunVector.z));
+      float side=dot(normalize(vec3(dir.x,1e-4,dir.z)),vec3(-flatSun.z,0.,flatSun.x));
+      vec4 ribbon=texture2D(grain,vec2(side*.085+.13+clock*.00011,a*1.9+.21));
+      vec4 ribbon2=texture2D(grain,vec2(side*.31-.2,a*4.6+.57));
+      float weave=ribbon.r*.62+ribbon2.g*.38;
+      float d1=(a-.075-(weave-.5)*.055)/.052,d2=(a-.185-(weave-.5)*.07)/.060,d3=(a-.33-(weave-.5)*.075)/.085;
+      float belt=exp(-d1*d1),band=exp(-d2*d2),high=exp(-d3*d3);
+      float spread=sat(.26+.74*sunNear);
+      float tear=smoothstep(.38,.63,weave*.57+ribbon2.b*.43);
+      col=mix(col,purple,sat(tideDusk*(high*.78+band*.46)*spread*(1.-cover*.4)));
+      col=mix(col,copper,sat(tideDusk*belt*(.58+.42*spread)*(1.-cover*.4)));
+      col+=amber*tideDusk*(band*spread*(.22+.30*tear)+belt*spread*(.15+.22*smoothstep(.5,.72,weave)))*(1.-cover*.5);
+    }
+  }
   if(daylight<.36&&thermal<.5&&nightPaintReady>.5&&a>.012){
     // Painted dispersion is a background-only layer, occluded by cloud and
     // by the scene depth. It must not modify any lamp, shade, fog or water.
@@ -222,6 +254,45 @@ void main(){
       water=mix(water,water*vec3(.45,.82,.98),bed);
     }
     water+=sunColor*glint*.92;water*=.93+.2*(wave-.45);
+    if(tideDawn+tideDusk>.0001){
+      // Private twilight prototype, water only. The same sunVector picks the
+      // azimuth that the sky ribbons follow, so the light path always aims at
+      // the low sun. Everything here is inside the pool mask and is skipped
+      // whenever both weights are zero, leaving land, rock and vehicle alone.
+      vec2 sunFlat=sunVector.xz/max(1e-4,length(sunVector.xz));
+      vec2 sideAxis=vec2(-sunFlat.y,sunFlat.x);
+      vec2 toFrag=-eye.xz;toFrag/=max(1e-4,length(toFrag));
+      float align=sat(dot(toFrag,sunFlat));
+      float along=dot(wp.xz,sunFlat),across=dot(wp.xz,sideAxis);
+      // Slow broad mottling far across the water, on top of the thin ripples.
+      float mottle=texture2D(grain,vec2(wp.x*.0042+wp.z*.0021+clock*.0013,wp.z*.0047+clock*.0009)).r;
+      float farShade=1.-.30*clamp(.35+.65*smoothstep(26.,170.,dist),0.,1.)*(mottle-.5)*2.;
+      if(tideDawn>.0001){
+        // Morning: the peach-gold core of the light path stays; only the
+        // water around it takes a little cool blue-violet.
+        vec3 paleGold=vec3(1.,.78,.42),coolBlue=vec3(.42,.47,.88);
+        float spine=pow(align,260.),thread=pow(align,70.);
+        float fray=texture2D(grain,vec2(across*.85+clock*.006,along*.033+clock*.014)).g;
+        float lace=texture2D(grain,vec2(across*2.3-clock*.011,along*.085+clock*.021)).b;
+        float strand=smoothstep(.28,.66,fray*.62+lace*.38);
+        float thin=.62+.38*sin(along*4.7+sin(across*1.3+clock*.58)*1.2+clock*.9);
+        water+=paleGold*tideDawn*(spine*.60+thread*.30*strand)*thin*farShade*exp(-dist*.0032)*.88;
+        water=mix(water,coolBlue,sat(tideDawn*(.10+.22*thread)*strand*(.35+.65*fresnel)*exp(-dist*.0024)*farShade));
+      }
+      if(tideDusk>.0001){
+        // Evening: a long copper lane broken into amber shards by thin waves.
+        vec3 copper=vec3(.62,.16,.055),amber=vec3(1.,.46,.12),purple=vec3(.30,.10,.45);
+        float lane=pow(align,7.),core=pow(align,40.);
+        float piece=texture2D(grain,vec2(across*.17+clock*.004,along*.115+clock*.007)).r;
+        float shard=texture2D(grain,vec2(across*.74+clock*.016,along*.42-clock*.022)).b;
+        float broken=smoothstep(.34,.60,piece*.56+shard*.44);
+        float row=.55+.45*sin(along*3.1+sin(across*.7+clock*.31)*1.6+clock*.6);
+        float span=exp(-dist*.0011);
+        water=mix(water,mix(copper,amber,.32+.36*piece),sat(tideDusk*lane*span*farShade*(.32+.52*broken)));
+        water=mix(water,purple,sat(tideDusk*(.10+.15*lane)*fresnel*span*farShade));
+        water+=amber*tideDusk*(core*.52+lane*.24*broken)*row*span*farShade*.62;
+      }
+    }
     c=mix(c,water*occ,pool*.94);
   }
   vec2 atlas=(uv-shadeBox.xy)*shadeBox.z;
@@ -310,11 +381,56 @@ void main(){
 }
 `;
 const wrap=value=>({value});
+// The single solar direction shared by the sky dome, the ground shadows, the
+// water glint and the twilight prototype. Kept as a pure function for tests.
+export function sunVectorAt(hour,out){
+  const theta=(hour-12)*Math.PI/12;
+  return out.set(-Math.sin(theta),.29+.59*Math.max(0,Math.cos(theta)),.26+.4*Math.cos(theta)).normalize();
+}
+// Candidate B: while the existing twilight weights are active, lower only the
+// elevation of that same solar vector. Its horizontal azimuth is preserved,
+// and the legacy vector comes back untouched whenever both weights are zero
+// (full day, full night, infrared and scenes without the field clock).
+const PEAK_TIDE=.88; // maximum weight returned by twilightGauge()
+const MORNING_PEAK_HOUR=6.25,EVENING_PEAK_HOUR=18.65;
+const MORNING_PEAK_ELEV=12.55*Math.PI/180,EVENING_PEAK_ELEV=10.5*Math.PI/180;
+function peakElevationDrop(hour,target){
+  const probe=new T.Vector3();sunVectorAt(hour,probe);
+  return Math.asin(probe.y)-target;
+}
+const MORNING_DROP=peakElevationDrop(MORNING_PEAK_HOUR,MORNING_PEAK_ELEV);
+const EVENING_DROP=peakElevationDrop(EVENING_PEAK_HOUR,EVENING_PEAK_ELEV);
+export function lowerTwilightSun(out,tide){
+  const dawn=clamp(tide?.dawn??0),dusk=clamp(tide?.dusk??0),sum=dawn+dusk;
+  if(sum<=.0001)return out;
+  const horizontal=Math.hypot(out.x,out.z);
+  if(horizontal<1e-6)return out;
+  const weight=clamp(sum/PEAK_TIDE);
+  const drop=weight*(dawn>=dusk?MORNING_DROP:EVENING_DROP);
+  const elevation=Math.max(.001,Math.atan2(out.y,horizontal)-drop);
+  const scale=Math.cos(elevation)/horizontal;
+  out.x*=scale;out.z*=scale;out.y=Math.sin(elevation);
+  return out;
+}
+export function twilightSunVectorAt(hour,out,tide){
+  sunVectorAt(hour,out);
+  return lowerTwilightSun(out,tide);
+}
+// Private twilight-water prototype gauge. Dawn (morning) and dusk (evening)
+// are the same smooth curve, visible only while the day is fading in or out:
+// exactly zero through the full-day band, the full-night band, the thermal
+// view and any scene whose day record is not the field state (open basin).
+export function twilightGauge(s){
+  if(!s||s.thermal||!Object.prototype.hasOwnProperty.call(s,'fixedHour'))return {dawn:0,dusk:0};
+  const {hour,day,twilight}=lightingAt(s.hour);
+  const amount=twilight*.88*smooth(.035,.26,day);
+  return {dawn:hour<12?amount:0,dusk:hour>=12?amount:0};
+}
 export function makeMaterials(scene){
   const grain=grainTexture(),dir=new T.Vector3();
   const uniforms={grain:wrap(grain),sunVector:wrap(dir),sunColor:wrap(new T.Color()),skyTop:wrap(new T.Color()),
     skyLow:wrap(new T.Color()),mistColor:wrap(new T.Color()),shadeColor:wrap(new T.Color()),daylight:wrap(1),deepNight:wrap(0),
-    density:wrap(.00139),clock:wrap(0),thermal:wrap(0),twilight:wrap(0),
+    density:wrap(.00139),clock:wrap(0),thermal:wrap(0),twilight:wrap(0),tideDawn:wrap(0),tideDusk:wrap(0),
     outEast:{value:EAST_PATH.map(p=>new T.Vector2(p[0],p[1]))},outWest:{value:WEST_PATH.map(p=>new T.Vector2(p[0],p[1]))},
     outShelf:{value:SHELF_PATH.map(p=>new T.Vector2(p[0],p[1]))}};
   const updateShadow=prepareShadows(uniforms);
@@ -345,8 +461,9 @@ export function makeMaterials(scene){
     uniforms.deepNight.value=dark;
     uniforms.daylight.value=day;uniforms.twilight.value=twilight;
     uniforms.clock.value=s.time;uniforms.thermal.value=ir?1:0;
-    const theta=(s.hour-12)*Math.PI/12;
-    dir.set(-Math.sin(theta),.29+.59*Math.max(0,Math.cos(theta)),.26+.4*Math.cos(theta)).normalize();
+    const tide=twilightGauge(s);
+    uniforms.tideDawn.value=tide.dawn;uniforms.tideDusk.value=tide.dusk;
+    sunVectorAt(hour,dir);lowerTwilightSun(dir,tide);
     ramp('skyTop',0x101c31,0x76a0b6,0x615882,day,t);
     ramp('skyLow',0x283855,0xf3e3c8,0xffaf75,day,t);
     ramp('mistColor',0x202d45,0xe4ccb3,0xd79574,day,t);

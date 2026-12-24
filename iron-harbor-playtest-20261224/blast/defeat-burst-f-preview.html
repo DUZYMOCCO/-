@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>撃破演出 中型F案｜E/F比較 | 鉄喰いの港</title>
+<style>
+body{margin:0;background:#121b1f;color:#f5ebd8;font:15px/1.5 system-ui,sans-serif}
+main{max-width:54rem;margin:auto;padding:.8rem 1rem 2rem}
+h1{font-size:1.25rem;margin:.3rem 0}
+h2{font-size:1rem;margin:1rem 0 .3rem}
+p{font-size:.93rem}
+a{color:#ffd98a}
+button{font:inherit;color:inherit;background:#2f464d;border:1px solid #8ca2a4;border-radius:.35rem;min-height:40px;padding:.35rem .7rem;margin:.15rem}
+button[aria-pressed="true"]{background:#5d7f78;border-color:#d6e4d9}
+button:disabled{opacity:.45}
+#view{border:1px solid #35515a;border-radius:.4rem;overflow:hidden;background:#d0c4ab}
+canvas{display:block;width:100%;height:58vh;min-height:300px}
+#status,#log{color:#c8d3cf;font-size:.9rem;margin:.35rem 0}
+#notes{border:1px solid #6f8f93;border-radius:.4rem;padding:.5rem .7rem;margin:.5rem 0;background:#1a272c}
+@media (orientation:landscape) and (max-height:480px){
+  main{padding:.35rem .6rem 1rem}
+  h1{font-size:1rem;margin:.15rem 0}
+  p{font-size:.8rem;line-height:1.35;margin:.25rem 0}
+  button{min-height:32px;padding:.2rem .55rem;font-size:.85rem}
+  canvas{height:42vh;min-height:180px}
+}
+</style>
+<main>
+<h1>撃破演出 中型F案｜E/F比較</h1>
+<p>中型の殻を同じ画角と大きさで比較。Fは煙が蓋と下殻を包んでから本体が消えます。</p>
+<div id="view"><canvas id="c" aria-label="撃破演出 中型F案"></canvas></div>
+<div role="group" aria-label="E/F比較の操作">
+<button type="button" id="mode-e" aria-pressed="false">E（前回）</button>
+<button type="button" id="mode-f" aria-pressed="true">F（全身を包む）</button>
+<button type="button" id="play">再生（新しいイベントID）</button>
+<button type="button" id="resend">同じIDを再送（二重化しない）</button>
+<button type="button" id="reset-replay">リセット→同じIDを1回再生</button>
+<button type="button" id="reset">リセットのみ</button>
+</div>
+<p id="status">-</p>
+<p id="log">-</p>
+<p>破壊演出の試遊。崩れた装甲の破片9個は回収物と別。音・追加照明なし。</p>
+<script type="module">
+import * as T from './03_field/vendor/three.module.min.js';
+import {createLimpetStudy} from './05_art/limpet-art-study.js';
+import {D_EXAMPLE, D_PREVIEW_CAMERA, frameDPresentationCamera} from './05_art/defeat-burst-d.js';
+import {E_EXAMPLE, E_PER_BURST, E_BODY_HIDE_BEAT, createEDefeat} from './05_art/defeat-burst-e.js';
+import {createFDefeat} from './05_art/defeat-burst-f.js';
+
+const canvas = document.querySelector('#c');
+const view = document.querySelector('#view');
+const statusEl = document.querySelector('#status');
+const logEl = document.querySelector('#log');
+const modeF = document.querySelector('#mode-f');
+const modeE = document.querySelector('#mode-e');
+const renderer = new T.WebGLRenderer({canvas, antialias: true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+
+// D試作と同じ背景・既存3灯・地面・固定画角。Eも光源は増やさない。
+const scene = new T.Scene();
+scene.background = new T.Color(0xd0c4ab);
+const camera = new T.PerspectiveCamera(D_PREVIEW_CAMERA.fov, D_PREVIEW_CAMERA.aspect, 0.05, 100);
+camera.position.set(...D_PREVIEW_CAMERA.position);
+camera.lookAt(new T.Vector3(...D_PREVIEW_CAMERA.lookAt));
+scene.add(new T.HemisphereLight(0xe2eeff, 0x716b56, 1.75));
+const key = new T.DirectionalLight(0xffeacf, 2.35);
+key.position.set(-2.3, 4.5, -3); scene.add(key);
+const bounce = new T.DirectionalLight(0xd3e7fa, 0.80);
+bounce.position.set(2.0, 2.8, 3.3); scene.add(bounce);
+const ground = new T.Mesh(new T.PlaneGeometry(24, 24), new T.MeshBasicMaterial({color: 0xc6b99f}));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; scene.add(ground);
+
+// 中型1例の仮の本体（既存の仮3D部品を中型サイズに拡大。新規美術はAstra担当）。
+const body = createLimpetStudy(T, {variant: 'new'});
+body.root.position.set(D_EXAMPLE.x, 0, D_EXAMPLE.z);
+body.root.scale.setScalar(D_EXAMPLE.artScale);
+body.update('intact', {sealed: true, pose: 'idle'}, {settle: true});
+scene.add(body.root);
+
+function onShell(shell) {
+  if (shell === 'intact') {
+    body.root.visible = true;
+    body.update('intact', {sealed: true, pose: 'idle'}, {settle: true});
+  } else if (shell === 'cracked') {
+    body.root.visible = true;
+    body.update('damaged', {sealed: false, pose: 'idle'}, {settle: true});
+  } else {
+    body.root.visible = false;
+  }
+}
+
+const fxF = createFDefeat(T, scene, {body: body.root, heightAt: () => 0, camera, onShell});
+const fxE = createEDefeat(T, scene, {body: body.root, heightAt: () => 0, camera, onShell});
+const fx = {e: fxE, f: fxF};
+
+let mode = 'f';
+let eventSerial = 0;
+let lastEventId = '';
+let lastNote = 'F（全身を包む）を表示中。待機中。';
+
+function pressMode() {
+  modeF.setAttribute('aria-pressed', String(mode === 'f'));
+  modeE.setAttribute('aria-pressed', String(mode === 'e'));
+}
+
+function setMode(next) {
+  if (next !== 'f' && next !== 'e') return;
+  // 切替は待機へ戻してから。両方の粒子・破片・履歴を消し、動く側だけを更新する。
+  fxF.reset();
+  fxE.reset();
+  fxF.root.visible = false;
+  fxE.root.visible = false;
+  mode = next;
+  lastEventId = '';
+  lastNote = mode === 'f'
+    ? 'F（全身を包む）へ切替（同じ画角・待機へ戻した）。'
+    : 'E（前回）へ切替（同じ画角・待機へ戻した）。';
+  pressMode();
+  logEl.textContent = lastNote;
+}
+
+function newEventId() {
+  eventSerial += 1;
+  // DとEで同じID（同じ粒配置）を使う。履歴は各fxが別々に持つ。
+  return `cmp:${E_EXAMPLE.enemyId}:${eventSerial}`;
+}
+function setEvent(id) {
+  lastEventId = id;
+  return fx[mode].trigger({eventId: id, enemyId: E_EXAMPLE.enemyId, size: E_EXAMPLE.size});
+}
+function report(result, label) {
+  if (result.triggered) {
+    lastNote = `${label}: ${result.eventId} を1回だけ開始（直列番号 ${result.serial}）。`;
+  } else {
+    lastNote = `${label}: ${lastEventId || '（IDなし）'} は ${result.reason} のため開始しない。`;
+  }
+  logEl.textContent = lastNote;
+}
+
+modeF.addEventListener('click', () => setMode('f'));
+modeE.addEventListener('click', () => setMode('e'));
+document.querySelector('#play').addEventListener('click', () => {
+  report(setEvent(newEventId()), '再生');
+});
+document.querySelector('#resend').addEventListener('click', () => {
+  if (!lastEventId) { lastNote = '先に再生する。'; logEl.textContent = lastNote; return; }
+  report(setEvent(lastEventId), '同じIDを再送');
+});
+document.querySelector('#reset-replay').addEventListener('click', () => {
+  const id = lastEventId || newEventId();
+  fx[mode].reset();
+  report(setEvent(id), 'リセット→同じIDを再生');
+});
+document.querySelector('#reset').addEventListener('click', () => {
+  const r = fx[mode].reset();
+  lastEventId = '';
+  lastNote = `リセット（${r.from} から待機へ。消した破片 ${r.cleared}）。イベント履歴も消去。`;
+  logEl.textContent = lastNote;
+});
+
+function resize() {
+  const w = Math.max(1, view.clientWidth);
+  const h = Math.max(1, view.clientHeight);
+  if (canvas.width === Math.floor(w * renderer.getPixelRatio()) && canvas.height === Math.floor(h * renderer.getPixelRatio())) return;
+  renderer.setSize(w, h, false);
+  frameDPresentationCamera(camera, w, h);
+}
+resize();
+window.addEventListener('resize', resize);
+
+let last = performance.now();
+
+if (new URLSearchParams(location.search).has('qa-step')) {
+  window.__coverQA = {go(next){setMode(next);resize();return setEvent('qa:anvil:same');},
+    step(dt){
+      resize();const st=fx[mode].update(dt);renderer.render(scene,camera);
+      const actual=canvas.toDataURL('image/png');
+      const bodyBefore=body.root.visible, fxBefore=fx[mode].root.visible;
+      // With both the body & FX toggled locally, compare actual silhouettes instead of aggregate changed-pixel counts.
+      fx[mode].root.visible=false;
+      renderer.render(scene,camera);const withoutFx=canvas.toDataURL('image/png');
+      body.root.visible=false;
+      renderer.render(scene,camera);const bare=canvas.toDataURL('image/png');
+      body.root.visible=true;
+      renderer.render(scene,camera);const withBody=canvas.toDataURL('image/png');
+      fx[mode].root.visible=fxBefore;
+      renderer.render(scene,camera);const coveredBody=canvas.toDataURL('image/png'); body.root.visible=false;renderer.render(scene,camera);const coveredWithout=canvas.toDataURL('image/png');
+      body.root.visible=bodyBefore;renderer.render(scene,camera);
+      return {actual,bare,withBody,coveredBody,coveredWithout,withoutFx,stage:st.stage,b:st.burstTime,c:st.particleCount,visible:st.bodyVisible,d:st.debrisCount};
+    }
+  };
+}
+function frame(now) {
+  const dt = Math.min(0.17, Math.max(0, (now - last) / 1000));
+  last = now;
+  resize();
+  // 動く側だけを更新する（もう片方は待機のまま）。
+  if (!window.__coverQA) fx[mode].update(dt);
+  const s = fx[mode].state();
+  statusEl.textContent =
+    `比較: ${mode === 'f' ? 'F（全身を包む）' : 'E（前回）'} ／ 段階: ${s.stage} ／ 本体: ${s.bodyVisible ? '表示' : '非表示'} ／ 爆発: ${s.explosionActive ? '表示中' : 'なし'}`
+    + ` ／ 粒子: 芯${s.particleCounts.core}・煙${s.particleCounts.smoke}（計${s.particleCount}／上限${s.particleCap}・1回${E_PER_BURST}粒・描画${s.fxDrawn}）`
+    + ` ／ 静止破片: ${s.debrisCount}（描画 ${s.debrisDrawn}） ／ 実行: ${s.runs}回`
+    + ` ／ 遷移: ${s.transitions.map((t) => t.stage).join(' → ') || '-'}`
+    + ` ／ 備考: ${lastNote}`;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+pressMode();
+logEl.textContent = lastNote;
+requestAnimationFrame(frame);
+</script>
+</html>

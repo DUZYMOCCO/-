@@ -24,6 +24,13 @@ export const markers=Object.freeze([
   mark('tower','ruin','枯れ塔',302,-585,15,'真水を送れなくなった浄水塔。回収屋の印が残る。','ろ過網'),
   mark('giant','giant','移動体',67,-755,0,'遠い地平の外を歩いている。',''),
 ]);
+// One settlement boundary for the HUD location label and the fast-travel
+// origin. Only towns own this range; stockyards and ruins keep their own 21 m
+// label range and are never fast-travel origins.
+export const settlementRange=31;
+export function settlementAt(p){
+  return markers.find(m=>m.type==='town'&&distance(m,p)<settlementRange)??null;
+}
 // An unmarked lay-by: don't feed this to seeded scenery, settlement flattening,
 // discovery, map pins or delivery. The road-facing apron is the interaction area.
 export const fieldGarage=Object.freeze({
