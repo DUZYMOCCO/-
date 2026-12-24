@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮敷の浅瀬〜旧港・3D横向け小型レイアウト試作 | 鉄喰いの港</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#121b1f;color:#f5ebd8;font:15px/1.5 system-ui,sans-serif}
+main{max-width:60rem;margin:auto;padding:.8rem 1rem 2rem}
+h1{margin:.3rem 0;font-size:1.45rem}
+p{margin:.45rem 0}
+a{color:#f8ce91}
+button{font:inherit;color:inherit;background:#2f464d;border:1px solid #8ca2a4;border-radius:.35rem;min-height:42px;padding:.4rem .7rem}
+button[disabled]{opacity:.5}
+nav{display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0}
+#view{position:relative;border:1px solid #35515a;border-radius:.4rem;overflow:hidden;background:#0c1417}
+canvas{display:block;width:100%;height:64vh;min-height:320px;touch-action:none;cursor:grab}
+#hud{margin:.6rem 0}.stage{font-weight:700;font-size:1.1rem}.note{color:#c8d3cf;font-size:.92rem}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.4rem;margin:.5rem 0}
+dl div{background:#1d2c31;border-radius:.35rem;padding:.45rem .6rem}
+dt{font-size:.75rem;color:#9fb4b4}dd{margin:0;font-variant-numeric:tabular-nums}
+#cacheControls[hidden]{display:none}
+#cacheCollectSlot{display:none}
+#cacheCollectSlot[data-state="ready"],#cacheCollectSlot[data-state="done"]{display:inline-grid}
+#cacheCollectSlot>*{grid-area:1/1;box-sizing:border-box}
+#cacheCollectSlot[data-state="done"] #cacheCollect{display:block;visibility:hidden}
+#cacheCollected{display:flex;align-items:center;justify-content:center;min-height:42px;padding:.4rem .7rem;border:1px solid #51686f;border-radius:.35rem;background:#1d2c31;color:#c8d3cf}
+#cacheCollected[hidden]{display:none}
+#msg{min-height:1.5rem;color:#f8ce91}
+.legend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.82rem;color:#c8d3cf}
+.legend i{display:inline-block;width:1.3rem;height:0;border-top:3px solid;vertical-align:middle;margin-right:.3rem}
+
+/* 横844×390向けの小さな横向けレイアウト（別の非公開段階）。
+   表示順・余白・canvas の高さだけを変える。ボタンの最小高さ42px、
+   回収/戻るの同枠ガード、メッセージ(#msg)・HUD・説明・凡例・dl は消さない。 */
+@media (orientation:landscape) and (max-height:480px){
+body{font-size:14px;line-height:1.35}
+main{max-width:none;margin:0;padding:2px 8px 1rem;display:flex;flex-direction:column}
+main>*{margin:2px 0}
+canvas{height:148px;height:clamp(64px,100dvh - 235px,148px);min-height:0}
+#view{order:1}
+#hud{order:2;margin:2px 0;display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
+.stage{font-size:1rem}
+.note{font-size:.8rem}
+#controls{order:3;gap:.4rem;margin:2px 0}
+#cacheControls{order:4;margin:2px 0}
+#msg{order:5;min-height:1.35rem;margin:2px 0;font-size:.85rem}
+main>nav:first-child{order:6}
+h1{order:7;font-size:.95rem;margin:4px 0 2px}
+main>p{order:8}
+.legend{order:9}
+dl{order:10;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.3rem;margin:.3rem 0}
+dl div{padding:.3rem .45rem}
+#design{order:11}
+#encounterDiag{order:12}
+#cacheStatus:not(:empty){flex:1 1 100%;font-size:.78rem}
+}
+</style>
+<main><nav><a href="../">試遊メニュー</a> ／ <a href="../../iron-harbor/">通常版</a></nav>
+<h1>潮敷の浅瀬 → 旧港 → 瓦礫の海の入口（試遊版・3D横向けレイアウト）</h1>
+<p>2D見取り図と同じ道順（潮敷 → 浅瀬 → 旧港 → 瓦礫の海の入口）を、3Dで歩いて見るための試遊版です。ゲーム本編・セーブ・公開版には接続していません。</p>
+<p>旅客船と桟橋は、港試作の既存アート（参照フォルダの ruin-landmarks）と昨夜の座標データを再利用しています。地形の高さと地質は本編の実データを読むだけです。空港・滑走路、外部アセット、音声、新しい照明は含みません。</p>
+<p>既存の光・星・反射（共有の水面シェーダ）は使わず、変更もしません。この3D画面は Light を置かず、頂点色だけで描きます（浅瀬は地面の色で表示）。浅瀬の深みは見た目と「未開通」の案内までで、水中へ移る処理は接続していません。</p>
+<p class="note">横844×390向けの小さな横向けレイアウトの別段階（試遊）。最初の画面に3D場面・HUD・操作欄・メッセージを収め、説明・凡例・数値情報はその下に残しています。ボタンのタップ高さは通常レイアウトと同じ42px以上、回収と戻るの同位置誤操作対策もそのままです。</p>
+<div id="view"><canvas id="scene3d" aria-label="潮敷東の3D試作"></canvas></div>
+<div class="legend"><span><i style="border-color:#f5ebd8"></i>進入（浅瀬回り）</span><span><i style="border-color:#6fd0c4;border-top-style:dashed"></i>裏側の経路（戦車用）</span><span><i style="border-color:#f0a05a"></i>帰路</span><span><i style="border-color:#9fe0d6;border-top-style:dashed"></i>深みへの導線</span><span><i style="border-color:#fff1d2"></i>路面の目印（通常進路）</span><span><i style="border-color:#a8eee2;border-top-style:dotted"></i>路面の目印（深みへの寄り道）</span><span><i style="border-color:#ff9a5e"></i>引き返す目印（深みの縁）</span><span><i style="border-color:#bcd6d0"></i>遠景の輪郭（浮いた旅客船）</span><span><i style="border-color:#f8ce91"></i>岸壁の到着目印</span><span>濃紺＝浅瀬の深み（未開通）</span><span>水色＝既存の浅瀬（地形の色・鏡は再現しない）</span><span><i style="border-color:#e4572e"></i>遭遇オーバーレイ: 実出現の任意遭遇（通常）</span><span><i style="border-color:#ffd166"></i>遭遇オーバーレイ: 実出現の任意遭遇（上位）</span><span><i style="border-color:#bfe9ff;border-top-style:dotted"></i>遭遇オーバーレイ: 固定遭遇（既存・位置不変）</span></div>
+<div id="hud" aria-live="polite"><div class="stage" id="stage">読み込み中…</div><div class="note" id="note"></div></div>
+<nav id="controls">
+<button type="button" id="step">8m 進む</button>
+<button type="button" id="stageBtn">次の区切りまで</button>
+<button type="button" id="deepBtn" disabled>深みへ寄り道（分かれ道から）</button>
+<button type="button" id="diveBtn" disabled>水中へ降りる</button>
+<button type="button" id="backBtn" disabled>導線を戻る</button>
+<button type="button" id="returnBtn">帰路へ</button>
+<button type="button" id="resetBtn">最初から</button>
+<button type="button" id="bypassBtn" aria-pressed="true">裏側の経路を表示</button>
+<button type="button" id="runBtn">入口まで一気に</button>
+<button type="button" id="viewBtn">上空視点に切替</button>
+</nav>
+<p class="note">旧港の東の曲がりから流木置き場へ寄り道できます。本道に敵は出ません。</p>
+<p class="note">視点: ドラッグで回転、ホイールで拡大縮小。現在地のピンを中心に追従します。</p>
+<nav id="cacheControls" hidden aria-label="旧港の寄り道">
+<button type="button" id="cacheEnter" hidden>流木置き場へ寄り道</button>
+<button type="button" id="cacheMain" hidden>主（長押し）</button>
+<button type="button" id="cacheSecondary" hidden>副（殻を開く）</button>
+<span id="cacheCollectSlot" data-state="off"><button type="button" id="cacheCollect" hidden>漂着箱を回収</button><span id="cacheCollected" hidden>回収済み</span></span>
+<button type="button" id="cacheRetreat" hidden>本道へ戻る</button>
+<span id="cacheStatus"></span>
+</nav>
+<p id="msg" aria-live="polite"></p>
+<dl><div><dt>現在地</dt><dd id="pos">-</dd></div><div><dt>進んだ距離</dt><dd id="dist">-</dd></div><div><dt>遠景の目印（南西）</dt><dd id="far">-</dd></div><div><dt>浅瀬の深み</dt><dd id="deep">-</dd></div><div><dt>ルート検証</dt><dd id="checks">-</dd></div><div><dt>3D表示</dt><dd id="view3d">-</dd></div></dl>
+<p id="design"></p>
+<section id="encounterDiag" aria-label="任意遭遇の診断表示">
+<button type="button" id="encounterBtn" aria-pressed="false">遭遇オーバーレイ（診断）を表示</button>
+<p class="note" id="encounterNote">遭遇オーバーレイ: OFF（配置診断のみ・既定OFF。スポーンやゲーム挙動は変更しません）</p>
+</section>
+<script type="module">
+import {
+  createTidewalkScene, SCENE_GRID,
+  createTideWalkPreview, createDeepDetourPreview, anchorDistances, routeLength,
+  ENTRY_ROUTE, RETURN_ROUTE, BYPASS_ROUTE, DEEP_SPOT, DEEP_SPUR_ROUTE,
+  FERRY, QUAY, LANDMARKS, FINAL_DESIGN, SCOPE,
+  deepSpotReading, deepRouteCheck, landmarkReadings,
+  terrainAt, heightAt, roads, byId,
+} from './06_prototype/tidewalk-3d-preview.js?v=20261224-01';
+import * as T from './03_field/vendor/three.module.min.js';
+import {tidewalkHudState,portCacheHudState} from './06_prototype/tidewalk-3d-hud.js';
+import {createPortCache} from './06_prototype/tidewalk-port-cache.js';
+import {createPortCacheArt} from './06_prototype/tidewalk-port-cache-art.js';
+
+const $=id=>document.querySelector(id);
+const canvas=$('#scene3d');
+const view3d=createTidewalkScene();
+const cache=createPortCache(),cacheArt=createPortCacheArt(view3d.scene);
+let held=false,lastFrame=0;
+const renderer=new T.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const camera=new T.PerspectiveCamera(46,16/10,.1,700);
+
+// Orbit camera around the current pin. No lights, no extra scene objects.
+const orbit={az:-1.25,el:.36,dist:38,top:false,target:new T.Vector3()};
+orbit.target.set(view3d.walker.position.x,view3d.walker.position.y+1.6,view3d.walker.position.z);
+
+function resize(){
+  const w=canvas.clientWidth||960,h=canvas.clientHeight||600;
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+function frame(now=performance.now()){
+  const dt=lastFrame?Math.min(.05,(now-lastFrame)/1000):0;
+  lastFrame=now;
+  if(!document.hidden&&dt>0){
+    cache.fight(dt,{main:held});
+    if(cacheHUD())syncCache();
+  }
+  const w=view3d.walker.position,desired=new T.Vector3(w.x,w.y+1.6,w.z);
+  orbit.target.lerp(desired,.14);
+  camera.position.set(
+    orbit.target.x+Math.sin(orbit.az)*Math.cos(orbit.el)*orbit.dist,
+    orbit.target.y+Math.sin(orbit.el)*orbit.dist,
+    orbit.target.z+Math.cos(orbit.az)*Math.cos(orbit.el)*orbit.dist);
+  camera.lookAt(orbit.target);
+  renderer.render(view3d.scene,camera);
+  requestAnimationFrame(frame);
+}
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  orbit.az-=(e.clientX-drag.x)*.006;orbit.el=Math.max(.08,Math.min(1.35,orbit.el+(e.clientY-drag.y)*.005));
+  drag.x=e.clientX;drag.y=e.clientY;
+});
+canvas.addEventListener('pointerup',()=>{drag=null;canvas.style.cursor='grab';});
+canvas.addEventListener('pointercancel',()=>{drag=null;canvas.style.cursor='grab';});
+canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.dist=Math.max(8,Math.min(140,orbit.dist*(e.deltaY>0?1.1:.9)));},{passive:false});
+
+const walk=createTideWalkPreview();
+const detour=createDeepDetourPreview();
+const forkDist=anchorDistances(ENTRY_ROUTE).deepFork;
+const deepRead=deepSpotReading(),deepSpurCheck=deepRouteCheck();
+const baseSummary=walk.summary();
+let showBypass=true,message='',onDetour=false;
+let showEncounterOverlay=false;
+
+function render(){
+  const main=walk.snapshot(),ds=detour.snapshot();
+  const port=cache.snapshot();
+  const hud=tidewalkHudState({main,detour:ds,cache:port,onDetour});
+  const snap=hud.snap;
+  $('#stage').textContent=hud.destination;
+  $('#note').textContent=hud.note;
+  $('#pos').textContent=`x ${hud.position.x.toFixed(1)} / z ${hud.position.z.toFixed(1)}`;
+  $('#dist').textContent=hud.progress;
+  $('#far').textContent=hud.far;
+  $('#deep').textContent=`${deepRead.name} ${deepRead.centerHeight.toFixed(2)}m／${deepRead.status}（${deepRead.required}が必要・${deepRead.underwaterPrototype?'水中試作あり':'水中試作なし'}）`;
+  const summary=baseSummary;
+  $('#checks').textContent=`進入 ${summary.checks.entry.ok?'OK':'NG'}・帰路 ${summary.checks.return.ok?'OK':'NG'}・裏 ${summary.checks.bypass.ok?'OK':'NG'}・深み導線 ${deepSpurCheck.ok?'OK':'NG'}／遠景 ${summary.alignment.ok?'OK':'NG'}`;
+  $('#view3d').textContent=`旧港アート再利用・Light ${view3d.lights().length}・頂点色のみ／区画 ${SCENE_GRID.x1-SCENE_GRID.x0}m×${SCENE_GRID.z1-SCENE_GRID.z0}m`;
+  $('#design').textContent=`最終設計: ${FINAL_DESIGN.sideM/1000}km四方（未実装）。この試作は潮敷東の約120m×90mのみ。空港=${SCOPE.airport?'あり':'なし'}、新規照明=${SCOPE.newLighting?'あり':'なし'}、外部アセット=${SCOPE.externalAssets?'あり':'なし'}。深みは1か所・未開通。`;
+  const atFork=main.phase==='outbound'&&Math.abs(main.distance-forkDist)<=1.0;
+  $('#deepBtn').disabled=onDetour||!atFork;
+  $('#diveBtn').disabled=!(onDetour&&ds.atRim);
+  $('#backBtn').disabled=!(onDetour&&(ds.atRim||ds.phase==='returning'));
+  $('#returnBtn').disabled=port.onBranch||onDetour||!main.canReturn;
+  const locked=port.onBranch?port.phase==='encounter':onDetour?ds.atRim:(main.canReturn||main.returned);
+  $('#step').disabled=$('#stageBtn').disabled=$('#runBtn').disabled=locked;
+  $('#msg').textContent=message;
+  view3d.setBypassVisible(showBypass);
+  view3d.setEncounterOverlayVisible(showEncounterOverlay);
+  const enc=view3d.encounterOverlay;
+  $('#encounterNote').textContent=`遭遇オーバーレイ: ${showEncounterOverlay?'ON':'OFF'}（配置診断のみ・任意）／実出現 ${enc.model.optional.drawn}点（通常 ${enc.model.optional.normal}・上位 ${enc.model.optional.superior}）・固定遭遇 ${enc.model.fixed.drawn}点／本道の遭遇なし・瓦礫の海は未開通／seed ${enc.seed}`;
+  view3d.update(snap,{onDetour:hud.onDetour});
+  syncCache(port);
+}
+function cacheHUD(){return cache.snapshot().onBranch}
+function syncCache(port=cache.snapshot()){
+  const canEnter=!onDetour&&cache.canEnter(walk.snapshot());
+  const words=portCacheHudState(port);
+  $('#cacheControls').hidden=!(port.onBranch||canEnter);
+  $('#cacheEnter').hidden=!canEnter;
+  $('#cacheMain').hidden=$('#cacheSecondary').hidden=!words.canFight;
+  const collectDone=port.onBranch&&Boolean(port.collected);
+  $('#cacheCollectSlot').setAttribute('data-state',words.canCollect?'ready':collectDone?'done':'off');
+  $('#cacheCollect').hidden=!words.canCollect;
+  $('#cacheCollected').hidden=!collectDone;
+  $('#cacheRetreat').hidden=!words.onBranch;
+  $('#cacheRetreat').textContent=words.retreatLabel;
+  if($('#cacheStatus').textContent!==words.status)$('#cacheStatus').textContent=words.status;
+  cacheArt.update(port,canEnter);
+}
+function advanceCache(m){cache.advance(m);message=cacheHUD()?'':'旧港の本道へ戻った。';render();}
+$('#cacheEnter').onclick=()=>{if(cache.enter(walk.snapshot())){message='本道はそのまま進める。流木置き場の様子を見る。';render();}};
+$('#cacheRetreat').onclick=()=>{held=false;cache.retreat();advanceCache(1e6);};
+$('#cacheMain').addEventListener('pointerdown',e=>{held=true;e.currentTarget.setPointerCapture(e.pointerId);});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])$('#cacheMain').addEventListener(name,()=>held=false);
+window.addEventListener('blur',()=>held=false);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){held=false;drag=null;}});
+$('#cacheMain').onclick=()=>{cache.fight(.04,{main:true});syncCache();};
+$('#cacheSecondary').onclick=()=>{cache.fight(.04,{secondary:true});syncCache();};
+$('#cacheCollect').onclick=()=>{const r=cache.collect();if(r){message=`漂着箱から鉄殻×${r.shell}を回収（この試作内のみ）。`;render();}};
+$('#step').onclick=()=>{if(cacheHUD()){advanceCache(8);return;}message='';announce(onDetour?detour.advance(8):walk.advance(8));};
+$('#stageBtn').onclick=()=>{
+  if(cacheHUD()){advanceCache(1e6);return;}
+  if(onDetour){
+    const s=detour.snapshot();
+    message='';announce(s.atRim||s.phase==='back'?s:detour.advance(s.phase==='returning'?s.distance:1e6));
+    return;
+  }
+  const snap=walk.snapshot(),route=snap.routeId==='return'?RETURN_ROUTE:ENTRY_ROUTE;
+  const exact=snap.position.d,a=anchorDistances(route),next=Object.values(a).filter(d=>d>exact+1e-6).sort((p,q)=>p-q)[0];
+  message='';announce(next===undefined?walk.snapshot():walk.advance(next-exact));
+};
+$('#runBtn').onclick=()=>{if(cacheHUD()){advanceCache(1e6);return;}message='';announce(onDetour?detour.advance(1e6):walk.advance(1e6));};
+$('#deepBtn').onclick=()=>{
+  const main=walk.snapshot();
+  if(main.phase!=='outbound'||Math.abs(main.distance-forkDist)>1.0){
+    message='浅瀬の分かれ道で止まると深みへの導線に入れます（「次の区切りまで」で分かれ道へ）。';render();return;
+  }
+  onDetour=true;detour.reset();
+  message='浅瀬の分かれ道から深みへの導線へ入った。普通の浅瀬ルートはそのまま進める。';render();
+};
+$('#diveBtn').onclick=()=>{
+  const r=detour.attemptDeep();
+  message=r.ok?'水中へ移った。':r.reason==='not-open'?'この先の水中は未開通。潜航設備が必要。（水中へはまだ移れない）':'深みの縁に着く前です。';
+  render();
+};
+$('#backBtn').onclick=()=>{
+  const s=detour.snapshot();
+  if(s.phase==='atRim')detour.startReturn();
+  const r=detour.advance(1e6);
+  announce(r);
+};
+$('#returnBtn').onclick=()=>{const r=walk.startReturn();message=r.ok?'入口から帰路へ。潮敷まで戻れます。':'入口に着く前です。';announce(r);};
+$('#resetBtn').onclick=()=>{held=false;cache.reset();message='最初から。';onDetour=false;detour.reset();walk.reset();render();};
+$('#bypassBtn').onclick=e=>{showBypass=!showBypass;e.currentTarget.setAttribute('aria-pressed',String(showBypass));e.currentTarget.textContent=showBypass?'裏側の経路を表示':'裏側の経路を隠す';render();};
+$('#encounterBtn').onclick=e=>{showEncounterOverlay=!showEncounterOverlay;e.currentTarget.setAttribute('aria-pressed',String(showEncounterOverlay));e.currentTarget.textContent=showEncounterOverlay?'遭遇オーバーレイ（診断）を隠す':'遭遇オーバーレイ（診断）を表示';render();};
+$('#viewBtn').onclick=()=>{
+  orbit.top=!orbit.top;
+  if(orbit.top){orbit.az=-Math.PI/2;orbit.el=1.18;orbit.dist=66;}
+  else{orbit.az=-1.25;orbit.el=.36;orbit.dist=38;}
+  $('#viewBtn').textContent=orbit.top?'追従視点に戻す':'上空視点に切替';
+};
+function announce(result){
+  const last=result?.events?.at(-1);
+  if(last?.type==='gate')message='入口に着いた。ここから先（瓦礫の海）は未実装。';
+  else if(last?.type==='returned')message='潮敷へ戻った。';
+  else if(last?.type==='deep-rim')message='深みの縁に着いた。ここから先の水中は未開通。潜航設備が必要。';
+  else if(last?.type==='deep-blocked')message='この先の水中は未開通。潜航設備が必要。（水中へはまだ移れない）';
+  else if(last?.type==='deep-return-start')message='深みの縁から分かれ道へ戻る。';
+  else if(last?.type==='deep-returned'){message='浅瀬の分かれ道へ戻った。';onDetour=false;}
+  else if(result?.events?.some(e=>e.type==='stage'))message=`${result.events.filter(e=>e.type==='stage').map(e=>e.name).join(' → ')} に入った。`;
+  render();
+}
+window.addEventListener('resize',resize);
+resize();render();frame();
+</script></html>
