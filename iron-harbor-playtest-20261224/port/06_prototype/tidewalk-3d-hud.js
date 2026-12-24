@@ -7,7 +7,7 @@
 import {landmarkReadings} from './tidewalk-preview.js';
 
 function modeLabelOf(main, detour, active){
-  if(active==='cache')return '旧港の寄り道';
+  if(active==='cache')return 'ミナトの寄り道';
   if(active==='detour')
     return detour.phase==='atRim'?'深みの縁・未開通':detour.phase==='returning'?'導線の帰路':detour.phase==='back'?'分かれ道':'導線';
   return main.phase==='outbound'?'進入':main.phase==='return'?'帰路':main.phase==='atGate'?'入口到達':'帰着';

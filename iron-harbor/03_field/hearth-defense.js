@@ -1,4 +1,4 @@
-// 炉ノ窪の町防衛時だけ動く、住人とハンターの抽象行動。
+// ロカの町防衛時だけ動く、住人とハンターの抽象行動。
 // 戦闘・敵・HP・セーブには触れない。既存の区画グラフ（hearth-town-routes.js）を
 // 歩いて避難するだけの独立した契約で、DOM も Three.js もタイマーも使わない。
 import {ROOMS} from './hearth-town-routes.js';

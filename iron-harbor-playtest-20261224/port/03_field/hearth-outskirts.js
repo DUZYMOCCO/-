@@ -1,4 +1,4 @@
-// 炉ノ窪・北の坂 — the compact surface terrain just outside the old town gate.
+// ロカ・北の坂 — the compact surface terrain just outside the old town gate.
 // Shared, DOM-free description so the height field, surface classification,
 // collision furniture, renderer batch and Node tests all use the same numbers.
 //

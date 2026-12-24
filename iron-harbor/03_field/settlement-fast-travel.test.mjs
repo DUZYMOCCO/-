@@ -43,8 +43,8 @@ test('unvisited towns are not origin-blocked while destination unlock is preserv
   s.x=byId.tide.x-24;s.z=byId.tide.z;
   assert.equal(settlementAt(s)?.id,'tide');
   assert.equal(fieldLocationContext(s)?.id,'tide');
-  assert.equal(fastTravelStatus(s,'home'),null,'physically inside 潮敷 can leave');
-  assert.equal(fastTravelStatus(s,'tide'),'unvisited','潮敷 is still locked as a destination');
+  assert.equal(fastTravelStatus(s,'home'),null,'physically inside シオ can leave');
+  assert.equal(fastTravelStatus(s,'tide'),'unvisited','シオ is still locked as a destination');
   assert.equal(fastTravelStatus(s,'timber'),'unvisited');
 });
 

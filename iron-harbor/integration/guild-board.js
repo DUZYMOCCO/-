@@ -126,7 +126,7 @@ export function mountGuildBoard(host, { storage = null, getDay = () => 0, toast 
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', 'gb-title');
-  root.innerHTML = '<header class="gb-top"><span><small>炉ノ窪 ／ ハンターギルド</small><b>賞金掲示板</b></span>'
+  root.innerHTML = '<header class="gb-top"><span><small>ロカ ／ ハンターギルド</small><b>賞金掲示板</b></span>'
     + '<button type="button" class="gb-close" aria-label="掲示板を閉じる">閉じる</button></header>'
     + '<div class="gb-scroll"><div class="gb-inner">'
     + '<div class="gb-stats" aria-live="polite"><div><span>ギルド貨</span><b data-gb-total>0</b></div>'

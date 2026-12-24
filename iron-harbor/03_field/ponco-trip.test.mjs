@@ -33,8 +33,8 @@ test('Muse PONCO round trip is traced once through destination, encounter, cargo
  assert.equal(ride.restartable,true);
  // One short line per milestone, in order. No per-frame narration.
  assert.deepEqual(trail,[
-   '目的地：塩溜の積み場',
-   '遭遇：塩溜の積み場',
+   '目的地：サビバ',
+   '遭遇：サビバ',
    'PONCO：回収完了。鉄片 ×2　工房へ戻ります。',
    'PONCO：工房に到着しました。納品 鉄片 ×2',
  ]);
@@ -56,8 +56,8 @@ test('the same button re-departs after arrival and the seat view is never reques
  trail.length=0;voice.begin();drive();
  assert.equal(ride.restartable,true);
  assert.deepEqual(trail,[
-   '目的地：風切峠',
-   '目的地：塩溜の積み場',
+   '目的地：カザキ',
+   '目的地：サビバ',
    'PONCO：回収完了。鉄片 ×2　工房へ戻ります。',
    'PONCO：工房に到着しました。納品 鉄片 ×2',
  ]);
@@ -76,14 +76,14 @@ test('the trip narrator speaks only when a milestone changes',()=>{
  Object.assign(s,{cargo:2});voice.update();voice.update();
  assert.deepEqual(lines,['積荷：鉄片 ×2']);
  s.destination='timber';voice.update();
- assert.deepEqual(lines,['積荷：鉄片 ×2','目的地：樹皮市']);
+ assert.deepEqual(lines,['積荷：鉄片 ×2','目的地：モク']);
 });
 test('a pinned map destination ends PONCO auto-drive and names it instead of stale guidance',()=>{
  const {s,trail,ride,voice}=rig();
  assert.equal(ride.start(),true);voice.begin();
  Object.assign(s,{destination:'timber'});
  assert.deepEqual(ride.input({}),{brake:true});
- assert.deepEqual(trail,['PONCO：停止しました。樹皮市へは手動で。']);
+ assert.deepEqual(trail,['PONCO：停止しました。モクへは手動で。']);
  assert.equal(ride.mode,'off');
  assert.equal(ride.restartable,false);
  assert.equal(s.destination,'timber');

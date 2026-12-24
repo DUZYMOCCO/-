@@ -4,7 +4,7 @@ import {createEncounters, tick, encounterView, claimLoot} from '../04_encounters
 import {ENTRY_ROUTE} from './tidewalk-data.js';
 import {anchorDistances,positionOn,routeLength} from './tidewalk-model.js';
 const at=ENTRY_ROUTE.points[ENTRY_ROUTE.anchors.eastBend];
-export const CACHE_ROUTE=Object.freeze({id:'east-cache',name:'旧港の脇道',points:Object.freeze([at,Object.freeze([442,-270]),Object.freeze([448,-275])])});
+export const CACHE_ROUTE=Object.freeze({id:'east-cache',name:'ミナトの脇道',points:Object.freeze([at,Object.freeze([442,-270]),Object.freeze([448,-275])])});
 export const CACHE_SITE=Object.freeze({id:'east-cache-limpet',kind:'limpet',x:454,z:-275});
 const length=routeLength(CACHE_ROUTE), fork=anchorDistances(ENTRY_ROUTE).eastBend;
 const hooks={heightAt};
@@ -15,7 +15,7 @@ export function createPortCache(){
   const position=()=>({...positionOn(CACHE_ROUTE,d),...(phase==='encounter'?{heading:Math.PI/2}:{}),speed:0});
   function snapshot(){
     return {phase,onBranch:phase!=='main',distance:d,length,collected,
-      stage:{name:'旧港の流木置き場',note:'フタヤドが漂着箱のそばにいる。引き返せば本道へ戻れる。'},
+      stage:{name:'ミナトの流木置き場',note:'フタヤドが漂着箱のそばにいる。引き返せば本道へ戻れる。'},
       position:position(),battle:phase==='encounter'?encounterView(battle,position(),hooks):null};
   }
   return {

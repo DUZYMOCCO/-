@@ -50,7 +50,7 @@ const pinAnchor=(m,chart)=>{
 
 test('initial map markup has no story/default destination and keeps the HUD outside the map',()=>{
   const map=mapMarkup(),primary=map.slice(0,map.indexOf('<div id="map-secondary"'));
-  assert.doesNotMatch(map,/風切峠/,'the map itself never names the story overlook by default');
+  assert.doesNotMatch(map,/カザキ/,'the map itself never names the story overlook by default');
   assert.doesNotMatch(map,/干海盆の街道/);
   assert.match(map,/<h1 id="field-menu-title">地図<\/h1>/);
   assert.match(map,/<h2 id="map-title">行き先を選ぶ<\/h2>/);
@@ -67,15 +67,15 @@ test('no destination is invented when opening the map or browsing a pin',()=>{
   const s=makeState();
   assert.equal(s.destination,null);
   assert.equal(s.stage,'outbound');
-  // The gameplay default objective would be 風切峠; the map route label must not use it.
+  // The gameplay default objective would be カザキ; the map route label must not use it.
   assert.equal(mapDestinationId(s,byId),null);
   assert.equal(mapRouteHeading(s,null,byId),'行き先：未設定');
-  assert.doesNotMatch(mapRouteHeading(s,null,byId),/風切峠|案内中/);
+  assert.doesNotMatch(mapRouteHeading(s,null,byId),/カザキ|案内中/);
 
   const before=JSON.stringify(s);
   const selected=mapSelectionState(s,'tide',byId);
   assert.equal(selected.id,'tide');
-  assert.match(selected.title,/潮敷/);
+  assert.match(selected.title,/シオ/);
   assert.equal(selected.text,byId.tide.trade);
   assert.equal(selected.pinLabel,'ここへ向かう');
   assert.equal(selected.pinDisabled,false);
@@ -85,11 +85,11 @@ test('no destination is invented when opening the map or browsing a pin',()=>{
   assert.equal(none.title,MAP_NO_SELECTION.title);
   assert.equal(none.pinLabel,'地点を選ぶ');
   assert.equal(none.pinDisabled,true);
-  assert.doesNotMatch(none.title+' '+none.text,/風切峠|炉ノ窪/);
+  assert.doesNotMatch(none.title+' '+none.text,/カザキ|ロカ/);
 
   assert.equal(navigate(s,'tide'),true,'navigation starts only on the explicit navigate call');
   assert.equal(s.destination,'tide');
-  assert.equal(mapRouteHeading(s,null,byId),'案内中：潮敷');
+  assert.equal(mapRouteHeading(s,null,byId),'案内中：シオ');
   const active=mapSelectionState(s,'tide',byId);
   assert.equal(active.sameAsDestination,true);
   assert.equal(active.pinLabel,'案内中');
@@ -97,7 +97,7 @@ test('no destination is invented when opening the map or browsing a pin',()=>{
 
   assert.equal(mapDestinationId({destination:'workshop'},byId),'home');
   assert.equal(mapDestinationId({destination:'overlook'},byId),null,'the story overlook is not selectable here');
-  assert.equal(mapRouteHeading(s,{name:'潮敷'},byId),'到着：潮敷');
+  assert.equal(mapRouteHeading(s,{name:'シオ'},byId),'到着：シオ');
 });
 
 test('clear and close state keep destination clear, departure and arrival display explicit',()=>{
@@ -112,7 +112,7 @@ test('clear and close state keep destination clear, departure and arrival displa
   assert.equal(follow.disabled,false);
   assert.equal(follow.text,'目的地を解除');
   s.destination=null;
-  follow=mapFollowState(s,{name:'樹皮市'},byId);
+  follow=mapFollowState(s,{name:'モク'},byId);
   assert.equal(follow.activeId,null);
   assert.equal(follow.disabled,false);
   assert.equal(follow.text,'到着表示を消す');
@@ -129,8 +129,8 @@ test('only real map pins are selectable places; story overlook/giant/garage are 
   assert.equal(isMapPinMarker(byId.giant),false);
   assert.equal(isMapPinMarker(byId['wreck-sea']),true);
   const names=[...markers,...SEA_ROUTE_MARKERS].filter(isMapPinMarker).map(m=>m.name);
-  assert.ok(!names.includes('風切峠'));
-  assert.ok(names.includes('樹皮市')&&names.includes('潮敷')&&names.includes('湯煙峠'));
+  assert.ok(!names.includes('カザキ'));
+  assert.ok(names.includes('モク')&&names.includes('シオ')&&names.includes('ユゲ'));
 });
 
 test('current-location marker uses shape, ring and text, and measured labels clear it',()=>{

@@ -286,7 +286,7 @@ export function fieldControls(host,callbacks){
   }
   mapMore.onclick=()=>setSecondary(mapSecondary.hidden);
   const mapBearings=['北','北東','東','南東','南','南西','西','北西'];
-  // Illustrated landmark pins (炉ノ窪, 積み場): when the picture is retreated
+  // Illustrated landmark pins (ロカ, 積み場): when the picture is retreated
   // from its true map anchor, draw a thin paper-map leader from that anchor to
   // the moved picture. The guide is decorative, unfocusable and never takes
   // pointer input; DOM order and z-index keep it under the pins and the ▲.
@@ -582,7 +582,7 @@ export function fieldControls(host,callbacks){
     if(dial)dial.hidden=!nav.active;
     if(metric)metric.hidden=!nav.active;
     const ctx=fieldLocationContext(s);
-    const loc=ctx?.name||(s.z>-92?'炉ノ窪街道':s.z>-215?'干海盆・南縁':'干海盆');
+    const loc=ctx?.name||(s.z>-92?'ロカ街道':s.z>-215?'干海盆・南縁':'干海盆');
     const time=Math.floor(s.hour*60);
     const txt=String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
     setText(q('#field-location'),loc+'　'+txt);

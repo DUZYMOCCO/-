@@ -1,5 +1,5 @@
 // Leader-line checks adapted from the .19 map anchor prototype and extended
-// to both illustrated landmarks (炉ノ窪 and 積み場).
+// to both illustrated landmarks (ロカ and 積み場).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -219,8 +219,8 @@ test('map coordinates, route data, illustration sizes and hit handling stay unch
 
 test('distribution, version and preserved integration lanes stay coherent',()=>{
   const build=html.match(/<meta name="iron-harbor-build" content="([^"]+)">/)[1];
-  assert.equal(build,'20261224.12');
-  assert.equal(sw.version,'v20261224_12_hearth_public');
+  assert.equal(build,'20261224.13');
+  assert.equal(sw.version,'v20261224_13_metal_tank');
   assert.ok(sw.version.startsWith('v'+build.replace('.','_')+'_'));
   for(const rel of ['03_field/controls.js','03_field/map-surface.js','03_field/field.css',
     '03_field/assets/furonokubo.svg','03_field/assets/stockyard.svg',
@@ -233,8 +233,8 @@ test('distribution, version and preserved integration lanes stay coherent',()=>{
   assert.equal(new Set(sw.files).size,sw.files.length,'cache list has no duplicates');
   const links=[...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m=>m[1]);
   assert.equal(links.length,3);
-  for(const href of links) assert.match(href,/^\.[^?]+\?v=20261224-12-hearth$/);
-  assert.equal(html.match(/<script type="module" src="([^"]+)"><\/script>/)[1],'./startup.js?v=20261224-12-hearth');
+  for(const href of links) assert.match(href,/^\.[^?]+\?v=20261224-13-hearth$/);
+  assert.equal(html.match(/<script type="module" src="([^"]+)"><\/script>/)[1],'./startup.js?v=20261224-13-hearth');
 
   // Earlier release names must remain listed as possible device caches so
   // this release never reuses a conflicting version.

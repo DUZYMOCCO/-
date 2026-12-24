@@ -42,7 +42,7 @@ test('fresh exploration shows a short no-destination HUD instead of the story ov
   const html = read('../index.html');
   assert.match(html, /id="field-route"[^>]*class="no-destination"/);
   assert.match(html, /id="field-goal">目的地なし</);
-  assert.doesNotMatch(html, /id="field-goal">風切峠/);
+  assert.doesNotMatch(html, /id="field-goal">カザキ/);
   assert.match(html, /id="field-hint"[^>]*hidden/);
 });
 
@@ -56,10 +56,10 @@ test('only an explicit map selection shows normal navigation and clearing return
   assert.equal(nav.marker.id, 'timber');
   const view = fieldRouteDisplay(s);
   assert.equal(view.active, true);
-  assert.equal(view.goal, '樹皮市へ');
+  assert.equal(view.goal, 'モクへ');
   assert.equal(view.meters, String(Math.round(distance(s, byId.timber))));
   assert.equal(view.unit, true);
-  assert.equal(mapRouteHeading(s,null,byId), '案内中：樹皮市');
+  assert.equal(mapRouteHeading(s,null,byId), '案内中：モク');
   assert.equal(fieldHint(s, {arrow:0, actionNow:actionFor(s)}).next, '',
     'the selected name and distance stay in the one route readout');
 
@@ -150,7 +150,7 @@ test('PONCO round trip, destination notices, cancellation and intro flags keep w
   assert.equal(s.returns, 1);
   assert.deepEqual(s.delivered, {'鉄片':2});
   assert.equal(s.destination, null);
-  assert.ok(trail.includes('目的地：塩溜の積み場'), 'PONCO destination notice is preserved');
+  assert.ok(trail.includes('目的地：サビバ'), 'PONCO destination notice is preserved');
   assert.ok(notes.some(t => /工房に到着/.test(t)));
   assert.equal(s.destination, null, 'the HUD never auto-sets a destination or route');
   assert.equal(fieldNavigation(s).active, true);

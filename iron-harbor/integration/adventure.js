@@ -142,7 +142,7 @@ export function installAdventure(host) {
   // ?dev-outlaw=1 は確認用に合図を早めるだけで、結末・報酬の規則は変えない。
   const outlawDev=/[?&]dev-outlaw=1(&|$)/.test(raidSearch);
   const outlaws=attachOutlawRaid(battle,{seed:((defense.seed??1)^0x9e3779b1)>>>0,forced:outlawDev});
-  // 無法者が塩溜の積み場に捨てた車体。IDは保存されるので、同じ車体は何度
+  // 無法者がサビバに捨てた車体。IDは保存されるので、同じ車体は何度
   // 読み込んでも同じ回収票になる。回収は自動では起きない。
   const outlawWrecks=[
     {id:'outlaw-north-01',condition:'disabled',cargo:{scrap:2,shell:0,coil:1},x:4.2,z:-217.5},
@@ -182,7 +182,7 @@ export function installAdventure(host) {
   const art=createArtPack(THREE,{onboardCompanion:true});
   if(host.carRoot&&art.car){host.carRoot.clear();host.carRoot.add(art.car);}
   if(host.giantRoot&&art.giant){host.giantRoot.clear();host.giantRoot.add(art.giant);}
-  // 塩溜の積み場の遺棄車体を実シーンにも置く（近づいた時だけ回収票が出る）。
+  // サビバの遺棄車体を実シーンにも置く（近づいた時だけ回収票が出る）。
   // 当たり判定・防衛・報酬には追加しない。倒れた無法者車台の見た目だけ。
   const wreckModels=[];
   if(art.outlaw)for(const wreck of outlawWrecks){
@@ -248,7 +248,7 @@ export function installAdventure(host) {
   const outlawLabel=watchUI.querySelector('[data-town-outlaw]');
   const defenseStrip=watchUI.querySelector('[data-town-defense]'),civRead=watchUI.querySelector('[data-civ]'),
     huntRead=watchUI.querySelector('[data-hunt]'),defenseNote=watchUI.querySelector('[data-defense-note]');
-  // 塩溜の積み場に捨てられた車体の回収票。近づいた時だけ、明示的な一手として出る。
+  // サビバに捨てられた車体の回収票。近づいた時だけ、明示的な一手として出る。
   // 回収済みでも閉じられるよう、常時有効な閉じるボタンと Esc を持つ。
   const salvageUI=document.createElement('aside');salvageUI.className='outlaw-salvage';salvageUI.hidden=true;
   salvageUI.innerHTML='<div class="outlaw-salvage-card" role="dialog" aria-modal="true" aria-label="遺棄車体の回収" tabindex="-1">'
@@ -626,7 +626,7 @@ export function installAdventure(host) {
   const rescuedOnReload=rescueLedger.pending?.count??0;
   if(recoveryNote||resumedResin||resumedPile||rescuedOnReload)Promise.resolve(host.ready).then(()=>{
     if(conflictNow()){showConflict();return;}
-    tell(recoveryNote+(resumedResin?(recoveryNote?'樹皮市から工房へ。':'積み荷を復元。樹皮市の停車位置から、街道を走って工房へ。'):'')+
+    tell(recoveryNote+(resumedResin?(recoveryNote?'モクから工房へ。':'積み荷を復元。モクの停車位置から、街道を走って工房へ。'):'')+
       (resumedPile?'鉄片を積んだ状態で再開。積み場から工房へ。':'')+
       (rescuedOnReload?`救助者${rescuedOnReload}人が乗っています。工房へ送り届けよう。`:''),
       protectedSave?6500:4400);

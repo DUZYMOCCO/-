@@ -260,8 +260,8 @@ export function landmarkAlignment(){
   return {toleranceDeg:FAR_BEARING_TOLERANCE_DEG,rows,ok:rows.every(r=>r.driftDeg<=FAR_BEARING_TOLERANCE_DEG)};
 }
 
-const RETURN_STAGE=Object.freeze({id:'return',name:'帰路',note:'入口から東端の道へ戻り、潮敷の塩工房前へ。'});
-const DONE_STAGE=Object.freeze({id:'done',name:'帰着',note:'潮敷へ戻った。最初からやり直せる。'});
+const RETURN_STAGE=Object.freeze({id:'return',name:'帰路',note:'入口から東端の道へ戻り、シオの塩工房前へ。'});
+const DONE_STAGE=Object.freeze({id:'done',name:'帰着',note:'シオへ戻った。最初からやり直せる。'});
 
 function entryStageAt(route,distance){
   const a=anchorDistances(route);
@@ -271,7 +271,7 @@ function entryStageAt(route,distance){
   return STAGES[3];
 }
 
-// One small continuous walkthrough: entry -> 浅瀬 -> 旧港 -> 入口, then return.
+// One small continuous walkthrough: entry -> 浅瀬 -> ミナト -> 入口, then return.
 // Positions only move along the frozen route data; nothing here drives the
 // production vehicle or writes save data.
 export function createTideWalk(){
@@ -308,7 +308,7 @@ export function createTideWalk(){
       events.push(...enterUpTo(entryStageAt(route,distance)));
       if(distance>=limit){phase='atGate';events.push({type:'gate',name:stage.name,note:'ここから先（瓦礫の海）は未実装。帰路へ切り替えられる。'});}
     }else if(phase==='return'){
-      if(distance>=limit){phase='done';const ev=enterStage(DONE_STAGE);if(ev)events.push(ev);events.push({type:'returned',name:'潮敷',note:'元の道まで戻った。'});}
+      if(distance>=limit){phase='done';const ev=enterStage(DONE_STAGE);if(ev)events.push(ev);events.push({type:'returned',name:'シオ',note:'元の道まで戻った。'});}
     }
     return snapshot({moved:+moved.toFixed(2),events});
   }

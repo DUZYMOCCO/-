@@ -15,7 +15,7 @@ import {SEA_ROUTES} from '../03_field/sea-routes.js';
 import {buildHarbor3D} from './tidewalk-3d-art.js';
 import {createEncounterOverlay} from './tidewalk-3d-encounter-overlay.js';
 
-// Same map window the 2D preview draws (潮敷東の約160m×115m).
+// Same map window the 2D preview draws (シオの東の約160m×115m).
 export const SCENE_GRID = Object.freeze({x0:298, x1:464, z0:-350, z1:-226, step:2, lift:.14});
 
 const SUN = new T.Vector3(-.38, .82, .42).normalize();
@@ -356,7 +356,7 @@ export function createTidewalkScene(){
   // Tide marker ring (real marker radius) and the sea-gate portal ring (r=7).
   const fromTide = ENTRY_ROUTE.points[0];
   const portal = SEA_ROUTES['wreck-sea'].portal;
-  scene.add(circleLine(fromTide[0], fromTide[1], byId.tide.r, COLORS.entry, '潮敷リング', {dash: [.9, .8]}));
+  scene.add(circleLine(fromTide[0], fromTide[1], byId.tide.r, COLORS.entry, 'シオリング', {dash: [.9, .8]}));
   const gateRing = circleLine(portal.x, portal.z, portal.r, COLORS.gate, '瓦礫の海の入口リング', {dash: [1.1, .8], lift: .26});
   scene.add(gateRing);
 

@@ -16,7 +16,7 @@ import {FERRY, QUAY} from './tidewalk-data.js';
 
 const iron=0x34373c,rust=0x8b492f,oldPaint=0xc7b59b,concrete=0x77736b;
 
-// 旧港・まだ浮く朽ちた旅客船 (reference ferry art, verbatim layout).
+// ミナト・まだ浮く朽ちた旅客船 (reference ferry art, verbatim layout).
 export function ferryArt(b){
   const rand=mulberry(3021);
   b.at(FERRY.x,FERRY.floatY,FERRY.z,FERRY.yaw);
@@ -88,7 +88,7 @@ export function ferryArt(b){
   }
 }
 
-// 旧港・途切れた桟橋 (reference quay art, verbatim layout; block i=4 is the gap).
+// ミナト・途切れた桟橋 (reference quay art, verbatim layout; block i=4 is the gap).
 export function quayArt(b){
   b.at(QUAY.x,0,QUAY.z,QUAY.yaw);
   for(let i=0;i<8;i++){
@@ -155,7 +155,7 @@ export function harborMesh(batch,name,material=previewMaterial()){
 
 export function buildHarbor3D(material=previewMaterial()){
   const group=new T.Group();
-  group.name='旧港（旅客船と桟橋）';
+  group.name='ミナト（旅客船と桟橋）';
   const ferry=harborMesh(ferryBatch(),FERRY.name,material);
   const quay=harborMesh(quayBatch(),QUAY.name,material);
   ferry.name=FERRY.name;quay.name=QUAY.name;

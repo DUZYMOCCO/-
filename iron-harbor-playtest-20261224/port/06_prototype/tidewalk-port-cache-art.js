@@ -5,7 +5,7 @@ import {heightAt} from '../03_field/world.js';
 import {CACHE_ROUTE,CACHE_SITE} from './tidewalk-port-cache.js';
 
 export function createPortCacheArt(scene){
- const group=new T.Group();group.name='旧港の寄り道';scene.add(group);
+ const group=new T.Group();group.name='ミナトの寄り道';scene.add(group);
  const kit=forge(T);
  const bug=buildLimpet(kit,new T.MeshBasicMaterial({vertexColors:true}));kit.clear();
  bug.scale.setScalar(1.25);group.add(bug);

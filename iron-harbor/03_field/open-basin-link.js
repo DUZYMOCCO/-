@@ -121,7 +121,7 @@ export function installOpenBasinLink(host){
     const reason=canSwitch(side);if(reason)return reason;
     if(!putAtAnchor(host,side==='snow'?snowAnchor:woodsAnchor))return '切通しの先がふさがっています。';
     close(run);
-    host.toast(side==='snow'?'湯煙峠の手前に出た。雪道からも盆地へ戻れる。':'西の林道に出た。',2700);
+    host.toast(side==='snow'?'ユゲの手前に出た。雪道からも盆地へ戻れる。':'西の林道に出た。',2700);
     return '';
   }
   async function enter(origin='woods'){

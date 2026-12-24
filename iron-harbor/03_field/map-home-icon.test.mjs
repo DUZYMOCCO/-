@@ -72,17 +72,17 @@ test('verified Astra seven landmark SVGs are copied unchanged and listed in the 
 // Every illustrated pin uses the table; any other pin keeps its text.
 // Accessible names stay the short place names, tapping only browses.
 test('all seven landmark pins use 30px img buttons from the table and other pins fall back to text',()=>{
-  const names={home:'炉ノ窪',salvage:'積み場',relay:'旧荷継場',timber:'樹皮市',tide:'潮敷',steam:'湯煙峠',tower:'枯れ塔'};
+  const names={home:'ロカ',salvage:'積み場',relay:'クレーン',timber:'モク',tide:'シオ',steam:'ユゲ',tower:'ミズトウ'};
   for(const [id,short] of Object.entries(names)){
     for(const stamp of [0,1,2])
       assert.equal(stripGlyph(surveyMarkerInfo(byId[id],stamp).label),short,`${id} stamp ${stamp}`);
   }
-  assert.equal(byId.home.name,'炉ノ窪');
-  assert.equal(byId.salvage.name,'塩溜の積み場');
+  assert.equal(byId.home.name,'ロカ');
+  assert.equal(byId.salvage.name,'サビバ');
   assert.equal(byId.salvage.type,'salvage');
-  assert.equal(surveyMarkerInfo(byId.timber,0).ariaLabel,'樹皮市、林道、未訪問');
-  assert.equal(surveyMarkerInfo(byId.tide,1).ariaLabel,'潮敷、干潟、訪問済み');
-  assert.equal(surveyMarkerInfo(byId.steam,2).ariaLabel,'湯煙峠、雪道、納品済み');
+  assert.equal(surveyMarkerInfo(byId.timber,0).ariaLabel,'モク、林道、未訪問');
+  assert.equal(surveyMarkerInfo(byId.tide,1).ariaLabel,'シオ、干潟、訪問済み');
+  assert.equal(surveyMarkerInfo(byId.steam,2).ariaLabel,'ユゲ、雪道、納品済み');
 
   const drawStart=controls.indexOf('function drawMap()');
   const draw=controls.slice(drawStart,controls.indexOf("window.addEventListener('resize'",drawStart));

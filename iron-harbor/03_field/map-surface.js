@@ -1,7 +1,7 @@
 // Isolated map-surface rules for the Muse trial candidate.
 // Presentation only: no routes, terrain data, save keys or fast-travel rules live here.
 
-// Only real map pins can be chosen as a trip. The story overlook (風切峠),
+// Only real map pins can be chosen as a trip. The story overlook (カザキ),
 // giant and garage are deliberately not map-selectable places.
 export const MAP_PIN_TYPES = Object.freeze(['town', 'ruin', 'salvage', 'sea-route']);
 
@@ -136,7 +136,7 @@ export const MAP_PIN_ART = Object.freeze({
   tower: Object.freeze({ src: './03_field/assets/tower.svg', size: 30, button: 36 }),
 });
 
-// Kept for the existing 炉ノ窪 callers/tests; the table above is the source.
+// Kept for the existing ロカ callers/tests; the table above is the source.
 export const MAP_HOME_ICON = Object.freeze({ id: 'home', ...MAP_PIN_ART.home });
 
 export function mapPinArt(marker) {

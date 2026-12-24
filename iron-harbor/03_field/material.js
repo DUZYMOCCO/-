@@ -186,7 +186,7 @@ void main(){
   float pool=clamp(max(wet,rut*road*.89),0.,1.);
   float edge=smoothstep(.08,.41,silt)+.44*road*rut;
   soil=mix(soil,vec3(.182,.116,.075),sat(.8*edge+.25*pool));
-  // Tidal salt left at the dry edge of the causeway into 潮敷.
+  // Tidal salt left at the dry edge of the causeway into シオ.
   // Reuse grain / water exclusion; no shore change or gloss override.
   if(abs(uv.x-301.)<47.&&abs(uv.y+339.)<34.&&q<7.&&pool<.24){
     float gate=(1.-smoothstep(24.,47.,abs(uv.x-301.)))*(1.-smoothstep(16.,34.,abs(uv.y+339.)));
@@ -207,7 +207,7 @@ void main(){
     float cutIn=(1.-smoothstep(21.,37.,abs(uv.x-35.)))*(1.-smoothstep(19.,33.,abs(uv.y+525.)));
     soil=mix(soil,soil*vec3(.62,.72,.88),cutIn*road*(1.-smoothstep(.03,.31,daylight))*.96);
   }
-  // 炉ノ窪・北の坂: cool slate bench cut into the east slope, the worn ridge
+  // ロカ・北の坂: cool slate bench cut into the east slope, the worn ridge
   // track, and the compacted haul shelf that runs below the cutting.
   if(abs(uv.x)<23.&&uv.y<-31.&&uv.y>-61.&&thermal<.5){
     float latE=12.,latW=12.,latS=12.,d;

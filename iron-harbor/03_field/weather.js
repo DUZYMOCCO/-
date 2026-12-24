@@ -104,12 +104,12 @@ export function addWeather(scene,uniforms){
 export function addSigns(scene){
   const cv=document.createElement('canvas');cv.width=1024;cv.height=1024;
   const c=cv.getContext('2d'),rand=rng(39323),pos=[],uv=[],idx=[];
-  const labels=[['炉 ノ 窪','#2d5655'],['ただいま、炉ノ窪','#556139'],['鉄　工','#814335'],['旧荷継場','#8a4228'],['風 切 峠','#55523a'],['樹 皮 市','#435a3f'],['潮　敷','#3e747e'],['湯 煙 峠','#844436']];
+  const labels=[['炉 ノ 窪','#2d5655'],['ただいま、ロカ','#556139'],['鉄　工','#814335'],['クレーン','#8a4228'],['風 切 峠','#55523a'],['樹 皮 市','#435a3f'],['潮　敷','#3e747e'],['湯 煙 峠','#844436']];
   for(let i=0;i<labels.length;i++){
     const [text,bg]=labels[i],y=i*128;
     c.fillStyle=bg;c.fillRect(0,y,1024,128);c.lineWidth=3;c.strokeStyle='#dbbe8e';c.strokeRect(5,y+6,1014,116);
     c.fillStyle='#fce7bb';c.textAlign='center';c.textBaseline='middle';c.font='900 95px "Yu Gothic", "Hiragino Kaku Gothic ProN", sans-serif';
-    // This board is beside 塩溜, not at 旧荷継場. Make the west spur explicit.
+    // This board is beside 塩溜, not at クレーン. Make the west spur explicit.
     // Re-letter its existing atlas cell; all faces, draws and the random paint wear stay put.
     const spur=i===3;
     c.save();c.translate(spur?592:512,y+66);c.scale(Math.min(2.4,(spur?718:854)/c.measureText(text).width),1);c.fillText(text,0,0);c.restore();

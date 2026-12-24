@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {Batch} from './geometry.js';
 
-// 炉ノ窪 | Old underground freight vault, occupied a second time.
+// ロカ | Old underground freight vault, occupied a second time.
 // Two static batches, no depth/shadow pass, reused output renderer.
 export function makeRefugeInterior(){
   const scene=new T.Scene();
@@ -205,7 +205,7 @@ export function makeRefugeInterior(){
         diffuseColor.rgb*=.88+g*.135+chips*.083+erosion*.076;`);
   };
   const emit=new T.MeshBasicMaterial({vertexColors:true});
-  scene.add(mesh(geo,mat,'石造地下駅・炉ノ窪'),mesh(lamps,emit,'地下灯火'));
+  scene.add(mesh(geo,mat,'石造地下駅・ロカ'),mesh(lamps,emit,'地下灯火'));
   // A broad, static ellipse is cheaper than shadows / screen-space glow.
   const poolMat=new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:'attribute vec3 pigment; attribute float surface; varying vec3 tint; varying float alpha; void main(){tint=pigment;alpha=surface;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',

@@ -57,7 +57,7 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 #chart svg{position:absolute;inset:0;width:100%;height:100%}
 #chart button{position:absolute;min-height:35px;padding:4px 7px;font-size:12px;transform:translate(-50%,-50%);background:#f3dfb8db}
 #chart button.selected{color:white;background:#77472b}
-/* Illustrated landmark pins (炉ノ窪, 積み場). The image is an <img> so the map's
+/* Illustrated landmark pins (ロカ, 積み場). The image is an <img> so the map's
    #chart svg rules keep styling only the road/terrain layer. The button keeps
    its own hit area; the image's width/height attributes come from MAP_PIN_ART. */
 #chart button.map-pin-art{display:grid;place-items:center;min-width:36px;min-height:35px;padding:3px;line-height:0}

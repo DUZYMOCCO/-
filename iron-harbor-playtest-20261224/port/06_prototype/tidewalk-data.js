@@ -1,5 +1,5 @@
 // Private prototype data for one continuous eastern walk:
-// 潮敷の浅瀬 (mirror flat) -> 旧港 (floating derelict passenger ship) -> 瓦礫の海の入口.
+// シオの浅瀬 (mirror flat) -> ミナト (floating derelict passenger ship) -> 瓦礫の海の入口.
 // Data only. Nothing here is imported by startup, the service worker, saved
 // game data or the published build.
 //
@@ -33,7 +33,7 @@ export const TANK = Object.freeze({
   maxGrade: 0.5,
 });
 
-// 旧港・まだ浮く朽ちた旅客船. Position and hull rings follow the reference art.
+// ミナト・まだ浮く朽ちた旅客船. Position and hull rings follow the reference art.
 // floatY is the reference art's waterline offset (-.12), so the hull still floats.
 export const FERRY = deepFreeze({
   id: 'ferry',
@@ -50,10 +50,10 @@ export const FERRY = deepFreeze({
     {u: -18, r: 6}, {u: -10, r: 6}, {u: -2, r: 6},
     {u: 6, r: 6}, {u: 14, r: 6}, {u: 20, r: 3.5},
   ],
-  name: '旧港・浮いたままの旅客船',
+  name: 'ミナト・浮いたままの旅客船',
 });
 
-// 旧港・途切れた桟橋. Pier blocks follow the reference (x 382, z -290).
+// ミナト・途切れた桟橋. Pier blocks follow the reference (x 382, z -290).
 export const QUAY = deepFreeze({
   id: 'quay',
   x: 382, z: -290,
@@ -62,7 +62,7 @@ export const QUAY = deepFreeze({
   colliders: [
     {dz: -7, r: 2.4}, {dz: -2, r: 2.4}, {dz: 4, r: 2.4}, {dz: 8, r: 2.4},
   ],
-  name: '旧港・途切れた桟橋',
+  name: 'ミナト・途切れた桟橋',
 });
 
 // Waypoint anchors are indices into each route's points array.
@@ -71,8 +71,8 @@ export const QUAY = deepFreeze({
 export const ENTRY_ROUTE = deepFreeze({
   id: 'entry',
   kind: 'tank',
-  name: '進入ルート（潮敷の浅瀬回り）',
-  note: '潮敷の塩工房前の道から浅瀬へ入り、途切れた桟橋の脇、旅客船の南側、東の曲がりを経て瓦礫の海の入口へ。',
+  name: '進入ルート（シオの浅瀬回り）',
+  note: 'シオの塩工房前の道から浅瀬へ入り、途切れた桟橋の脇、旅客船の南側、東の曲がりを経て瓦礫の海の入口へ。',
   points: [
     [325, -315],   // 0 tide marker
     [350, -313.3], // 1 on the tide road
@@ -101,7 +101,7 @@ export const RETURN_ROUTE = deepFreeze({
   id: 'return',
   kind: 'tank',
   name: '帰路（入口から道へ戻る）',
-  note: '瓦礫の海の入口から浅瀬を抜けて東端の道へ合流し、潮敷の塩工房前まで戻る。',
+  note: '瓦礫の海の入口から浅瀬を抜けて東端の道へ合流し、シオの塩工房前まで戻る。',
   points: [
     [420, -300], // 0 gate
     [416, -307], // 1
@@ -180,10 +180,10 @@ export const DEEP_SPUR_ROUTE = deepFreeze({
 // distances along ENTRY_ROUTE. Names match the order the walker meets them.
 export const STAGES = deepFreeze([
   {id: 'approach', name: '進入路', from: 'tide', to: 'shore',
-   note: '潮敷の道から浅瀬の縁へ。'},
-  {id: 'shallows', name: '潮敷の浅瀬', from: 'shore', to: 'quay',
+   note: 'シオの道から浅瀬の縁へ。'},
+  {id: 'shallows', name: 'シオの浅瀬', from: 'shore', to: 'quay',
    note: '鏡のような浅瀬を渡る。空と星と波紋は既存の水面表現のまま。'},
-  {id: 'harbor', name: '旧港跡', from: 'quay', to: 'eastBend',
+  {id: 'harbor', name: 'ミナト跡', from: 'quay', to: 'eastBend',
    note: '途切れた桟橋の脇から、まだ浮く朽ちた旅客船の南側へ。'},
   {id: 'gate', name: '瓦礫の海の入口', from: 'eastBend', to: 'gate',
    note: '東の曲がりから海路の入口へ。先は未実装。'},
@@ -193,15 +193,15 @@ export const STAGES = deepFreeze([
 // far ones are existing world markers kept as distant bearings only (no new
 // geometry or lighting is added for them).
 export const LANDMARKS = deepFreeze([
-  {id: 'ferry', name: '旧港・浮いたままの旅客船', x: 400, z: -270, range: 'near',
+  {id: 'ferry', name: 'ミナト・浮いたままの旅客船', x: 400, z: -270, range: 'near',
    note: '港跡の主役。煙突と傾いた船尾を浅瀬のどこからでも目印にする。'},
-  {id: 'quay', name: '旧港・途切れた桟橋', x: 382, z: -290, range: 'near',
+  {id: 'quay', name: 'ミナト・途切れた桟橋', x: 382, z: -290, range: 'near',
    note: '浅瀬の入口側にある桟橋。進入路と裏側の経路の分かれ目。'},
-  {id: 'tower', name: '枯れ塔', x: 302, z: -585, range: 'far',
+  {id: 'tower', name: 'ミズトウ', x: 302, z: -585, range: 'far',
    note: '浅瀬から南西に見える既存の遠景。帰路の向き確認に使う。'},
   {id: 'giant', name: '移動体', x: 67, z: -755, range: 'far',
    note: '南西の地平の外を歩く既存の遠景。'},
-  {id: 'steam', name: '湯煙峠', x: -208, z: -628, range: 'far',
+  {id: 'steam', name: 'ユゲ', x: -208, z: -628, range: 'far',
    note: '南西の山あいの既存の町。'},
 ]);
 
@@ -214,7 +214,7 @@ export const FINAL_DESIGN = deepFreeze({
   sideM: 10000,
   areaM2: 100000000,
   implemented: false,
-  note: '最終設計は10km四方。今回の試作は潮敷東の約120m×90mだけを使い、地形・敵・報酬・遷移は未実装。',
+  note: '最終設計は10km四方。今回の試作はシオの東の約120m×90mだけを使い、地形・敵・報酬・遷移は未実装。',
 });
 
 export const SCOPE = deepFreeze({

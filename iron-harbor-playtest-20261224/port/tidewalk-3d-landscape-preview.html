@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>潮敷の浅瀬〜旧港・3D横向け小型レイアウト試作 | 鉄喰いの港</title>
+<title>シオの浅瀬〜ミナト・3D横向け小型レイアウト試作 | メタルタンク</title>
 <style>
 :root{color-scheme:dark}
 body{margin:0;background:#121b1f;color:#f5ebd8;font:15px/1.5 system-ui,sans-serif}
@@ -55,12 +55,12 @@ dl div{padding:.3rem .45rem}
 }
 </style>
 <main><nav><a href="../">試遊メニュー</a> ／ <a href="../../iron-harbor/">通常版</a></nav>
-<h1>潮敷の浅瀬 → 旧港 → 瓦礫の海の入口（試遊版・3D横向けレイアウト）</h1>
-<p>2D見取り図と同じ道順（潮敷 → 浅瀬 → 旧港 → 瓦礫の海の入口）を、3Dで歩いて見るための試遊版です。ゲーム本編・セーブ・公開版には接続していません。</p>
+<h1>シオの浅瀬 → ミナト → 瓦礫の海の入口（試遊版・3D横向けレイアウト）</h1>
+<p>2D見取り図と同じ道順（シオ → 浅瀬 → ミナト → 瓦礫の海の入口）を、3Dで歩いて見るための試遊版です。ゲーム本編・セーブ・公開版には接続していません。</p>
 <p>旅客船と桟橋は、港試作の既存アート（参照フォルダの ruin-landmarks）と昨夜の座標データを再利用しています。地形の高さと地質は本編の実データを読むだけです。空港・滑走路、外部アセット、音声、新しい照明は含みません。</p>
 <p>既存の光・星・反射（共有の水面シェーダ）は使わず、変更もしません。この3D画面は Light を置かず、頂点色だけで描きます（浅瀬は地面の色で表示）。浅瀬の深みは見た目と「未開通」の案内までで、水中へ移る処理は接続していません。</p>
 <p class="note">横844×390向けの小さな横向けレイアウトの別段階（試遊）。最初の画面に3D場面・HUD・操作欄・メッセージを収め、説明・凡例・数値情報はその下に残しています。ボタンのタップ高さは通常レイアウトと同じ42px以上、回収と戻るの同位置誤操作対策もそのままです。</p>
-<div id="view"><canvas id="scene3d" aria-label="潮敷東の3D試作"></canvas></div>
+<div id="view"><canvas id="scene3d" aria-label="シオの東の3D試作"></canvas></div>
 <div class="legend"><span><i style="border-color:#f5ebd8"></i>進入（浅瀬回り）</span><span><i style="border-color:#6fd0c4;border-top-style:dashed"></i>裏側の経路（戦車用）</span><span><i style="border-color:#f0a05a"></i>帰路</span><span><i style="border-color:#9fe0d6;border-top-style:dashed"></i>深みへの導線</span><span><i style="border-color:#fff1d2"></i>路面の目印（通常進路）</span><span><i style="border-color:#a8eee2;border-top-style:dotted"></i>路面の目印（深みへの寄り道）</span><span><i style="border-color:#ff9a5e"></i>引き返す目印（深みの縁）</span><span><i style="border-color:#bcd6d0"></i>遠景の輪郭（浮いた旅客船）</span><span><i style="border-color:#f8ce91"></i>岸壁の到着目印</span><span>濃紺＝浅瀬の深み（未開通）</span><span>水色＝既存の浅瀬（地形の色・鏡は再現しない）</span><span><i style="border-color:#e4572e"></i>遭遇オーバーレイ: 実出現の任意遭遇（通常）</span><span><i style="border-color:#ffd166"></i>遭遇オーバーレイ: 実出現の任意遭遇（上位）</span><span><i style="border-color:#bfe9ff;border-top-style:dotted"></i>遭遇オーバーレイ: 固定遭遇（既存・位置不変）</span></div>
 <div id="hud" aria-live="polite"><div class="stage" id="stage">読み込み中…</div><div class="note" id="note"></div></div>
 <nav id="controls">
@@ -75,9 +75,9 @@ dl div{padding:.3rem .45rem}
 <button type="button" id="runBtn">入口まで一気に</button>
 <button type="button" id="viewBtn">上空視点に切替</button>
 </nav>
-<p class="note">旧港の東の曲がりから流木置き場へ寄り道できます。本道に敵は出ません。</p>
+<p class="note">ミナトの東の曲がりから流木置き場へ寄り道できます。本道に敵は出ません。</p>
 <p class="note">視点: ドラッグで回転、ホイールで拡大縮小。現在地のピンを中心に追従します。</p>
-<nav id="cacheControls" hidden aria-label="旧港の寄り道">
+<nav id="cacheControls" hidden aria-label="ミナトの寄り道">
 <button type="button" id="cacheEnter" hidden>流木置き場へ寄り道</button>
 <button type="button" id="cacheMain" hidden>主（長押し）</button>
 <button type="button" id="cacheSecondary" hidden>副（殻を開く）</button>
@@ -172,8 +172,8 @@ function render(){
   $('#deep').textContent=`${deepRead.name} ${deepRead.centerHeight.toFixed(2)}m／${deepRead.status}（${deepRead.required}が必要・${deepRead.underwaterPrototype?'水中試作あり':'水中試作なし'}）`;
   const summary=baseSummary;
   $('#checks').textContent=`進入 ${summary.checks.entry.ok?'OK':'NG'}・帰路 ${summary.checks.return.ok?'OK':'NG'}・裏 ${summary.checks.bypass.ok?'OK':'NG'}・深み導線 ${deepSpurCheck.ok?'OK':'NG'}／遠景 ${summary.alignment.ok?'OK':'NG'}`;
-  $('#view3d').textContent=`旧港アート再利用・Light ${view3d.lights().length}・頂点色のみ／区画 ${SCENE_GRID.x1-SCENE_GRID.x0}m×${SCENE_GRID.z1-SCENE_GRID.z0}m`;
-  $('#design').textContent=`最終設計: ${FINAL_DESIGN.sideM/1000}km四方（未実装）。この試作は潮敷東の約120m×90mのみ。空港=${SCOPE.airport?'あり':'なし'}、新規照明=${SCOPE.newLighting?'あり':'なし'}、外部アセット=${SCOPE.externalAssets?'あり':'なし'}。深みは1か所・未開通。`;
+  $('#view3d').textContent=`ミナトアート再利用・Light ${view3d.lights().length}・頂点色のみ／区画 ${SCENE_GRID.x1-SCENE_GRID.x0}m×${SCENE_GRID.z1-SCENE_GRID.z0}m`;
+  $('#design').textContent=`最終設計: ${FINAL_DESIGN.sideM/1000}km四方（未実装）。この試作はシオの東の約120m×90mのみ。空港=${SCOPE.airport?'あり':'なし'}、新規照明=${SCOPE.newLighting?'あり':'なし'}、外部アセット=${SCOPE.externalAssets?'あり':'なし'}。深みは1か所・未開通。`;
   const atFork=main.phase==='outbound'&&Math.abs(main.distance-forkDist)<=1.0;
   $('#deepBtn').disabled=onDetour||!atFork;
   $('#diveBtn').disabled=!(onDetour&&ds.atRim);
@@ -205,7 +205,7 @@ function syncCache(port=cache.snapshot()){
   if($('#cacheStatus').textContent!==words.status)$('#cacheStatus').textContent=words.status;
   cacheArt.update(port,canEnter);
 }
-function advanceCache(m){cache.advance(m);message=cacheHUD()?'':'旧港の本道へ戻った。';render();}
+function advanceCache(m){cache.advance(m);message=cacheHUD()?'':'ミナトの本道へ戻った。';render();}
 $('#cacheEnter').onclick=()=>{if(cache.enter(walk.snapshot())){message='本道はそのまま進める。流木置き場の様子を見る。';render();}};
 $('#cacheRetreat').onclick=()=>{held=false;cache.retreat();advanceCache(1e6);};
 $('#cacheMain').addEventListener('pointerdown',e=>{held=true;e.currentTarget.setPointerCapture(e.pointerId);});
@@ -247,7 +247,7 @@ $('#backBtn').onclick=()=>{
   const r=detour.advance(1e6);
   announce(r);
 };
-$('#returnBtn').onclick=()=>{const r=walk.startReturn();message=r.ok?'入口から帰路へ。潮敷まで戻れます。':'入口に着く前です。';announce(r);};
+$('#returnBtn').onclick=()=>{const r=walk.startReturn();message=r.ok?'入口から帰路へ。シオまで戻れます。':'入口に着く前です。';announce(r);};
 $('#resetBtn').onclick=()=>{held=false;cache.reset();message='最初から。';onDetour=false;detour.reset();walk.reset();render();};
 $('#bypassBtn').onclick=e=>{showBypass=!showBypass;e.currentTarget.setAttribute('aria-pressed',String(showBypass));e.currentTarget.textContent=showBypass?'裏側の経路を表示':'裏側の経路を隠す';render();};
 $('#encounterBtn').onclick=e=>{showEncounterOverlay=!showEncounterOverlay;e.currentTarget.setAttribute('aria-pressed',String(showEncounterOverlay));e.currentTarget.textContent=showEncounterOverlay?'遭遇オーバーレイ（診断）を隠す':'遭遇オーバーレイ（診断）を表示';render();};
@@ -260,7 +260,7 @@ $('#viewBtn').onclick=()=>{
 function announce(result){
   const last=result?.events?.at(-1);
   if(last?.type==='gate')message='入口に着いた。ここから先（瓦礫の海）は未実装。';
-  else if(last?.type==='returned')message='潮敷へ戻った。';
+  else if(last?.type==='returned')message='シオへ戻った。';
   else if(last?.type==='deep-rim')message='深みの縁に着いた。ここから先の水中は未開通。潜航設備が必要。';
   else if(last?.type==='deep-blocked')message='この先の水中は未開通。潜航設備が必要。（水中へはまだ移れない）';
   else if(last?.type==='deep-return-start')message='深みの縁から分かれ道へ戻る。';

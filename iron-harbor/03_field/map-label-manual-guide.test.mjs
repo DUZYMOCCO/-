@@ -9,8 +9,8 @@ import {introRide} from './ponco-intro.js';
 
 const car={destination:null,tier:0,disabled:false,evacuationMode:'vehicle',blockageTime:0};
 
-// At home the ▲ sits exactly on the 炉ノ窪 pin. Only the pin label moves aside.
-test('current-location triangle keeps its point and the 炉ノ窪 label moves above it',()=>{
+// At home the ▲ sits exactly on the ロカ pin. Only the pin label moves aside.
+test('current-location triangle keeps its point and the ロカ label moves above it',()=>{
   const info=mapHereInfo({x:0,z:0,heading:0,evacuationMode:'vehicle'});
   assert.deepEqual({x:info.here.x,z:info.here.z},mapPoint(0,0));
   assert.equal(mapLabelSide(info.here,{x:0,z:0}),'above');

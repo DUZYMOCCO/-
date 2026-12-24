@@ -1,5 +1,5 @@
-// Expansion checks for the remaining five land landmarks (旧荷継場, 樹皮市,
-// 潮敷, 湯煙峠, 枯れ塔). Geometry is shared with the browser layout helpers in
+// Expansion checks for the remaining five land landmarks (クレーン, モク,
+// シオ, ユゲ, ミズトウ). Geometry is shared with the browser layout helpers in
 // map-surface.js; these are Node-only checks and do not open a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const ASTRA={
   steam:['steam','7fc6c19c55e38298b117717f3df9636dd246b09289051467444d0b5d593262e0'],
   tower:['tower','11439679d21d6ae99f53675e631b2d3aea95a0bd6492a804a7cdebe6fcd8653c'],
 };
-const SHORT={home:'炉ノ窪',salvage:'積み場',relay:'旧荷継場',timber:'樹皮市',tide:'潮敷',steam:'湯煙峠',tower:'枯れ塔'};
+const SHORT={home:'ロカ',salvage:'積み場',relay:'クレーン',timber:'モク',tide:'シオ',steam:'ユゲ',tower:'ミズトウ'};
 const hashed=buf=>createHash('sha256').update(buf.toString('utf8').replace(/\r\n/g,'\n'),'utf8').digest('hex');
 
 function drawSource(){
@@ -61,7 +61,7 @@ test('the five remaining land landmarks use their verified Astra SVGs unchanged 
   assert.equal(mapPinArt(byId.workshop),null);
   assert.equal(mapPinArt(byId.giant),null);
   assert.equal(mapPinArt(byId.fieldGarage),null);
-  assert.equal(byId['wreck-sea'].name,'東の浅瀬');
+  assert.equal(byId['wreck-sea'].name,'アサセ');
   assert.deepEqual(sw.files,[...sw.files].sort());
   assert.equal(new Set(sw.files).size,sw.files.length);
 });

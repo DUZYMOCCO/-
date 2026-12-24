@@ -166,7 +166,7 @@ body{touch-action:auto}
 .town-watch-ui .town-defense i{font-style:normal;font-size:11px;color:#b8c7bd}
 /* 無法者は怪物警報と別の行。旗の朱で、混ざらないと分かる。 */
 .town-watch-ui .town-outlaw{display:block;padding:4px 8px;border-radius:5px;background:#2a1a14ee;border-left:3px solid #ff7a4d;color:#ffd8bd}
-/* 塩溜の積み場の遺棄車体：近づいた時だけ出る、明示的な回収票。 */
+/* サビバの遺棄車体：近づいた時だけ出る、明示的な回収票。 */
 .outlaw-salvage{position:fixed;z-index:8;left:var(--left);bottom:calc(var(--bot) + 104px);max-width:min(76vw,320px);pointer-events:none}
 .outlaw-salvage[hidden],.outlaw-salvage [hidden]{display:none!important}
 .outlaw-salvage-card{display:grid;gap:4px;padding:8px 10px;color:#ffe9cb;background:#17202ae8;border:1px solid #b98f5a;border-radius:8px;font:600 12px/1.4 system-ui,sans-serif}

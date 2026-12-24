@@ -1,4 +1,4 @@
-// 炉ノ窪・北の坂 — painted geometry for the compact terrain north of the old gate.
+// ロカ・北の坂 — painted geometry for the compact terrain north of the old gate.
 // Everything is appended to the existing old-town paint batch: no new draw call,
 // no lamp, no emissive surface (paint kinds stay ≤ 3 so nothing glows at night).
 import {rng,heightAt,TAU} from './world.js';

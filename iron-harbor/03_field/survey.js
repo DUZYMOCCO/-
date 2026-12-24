@@ -2,9 +2,9 @@ import {RELAY} from './linebox.js';
 // Route notes and workshop deliveries, shared by the field menu and adventure.
 export const SURVEY_KEY='iron-harbor:survey:v1';
 export const ROUTES=Object.freeze({
-  timber:Object.freeze({name:'樹皮市', good:'防水樹脂', terrain:'林道', note:'西の林道。製材所の端材を持ち帰り、継ぎ板の装甲に。', material:'scrap', amount:2}),
-  tide:Object.freeze({name:'潮敷', good:'結晶塩', terrain:'干潟', note:'東の干潟。工房が塩の荷と一緒に採った鉄殻を分けてくれる。浅瀬は渡り車が得意。', material:'shell', amount:1}),
-  steam:Object.freeze({name:'湯煙峠', good:'耐熱管', terrain:'雪道', note:'北西の雪道。蒸気井で取り外した古い管から、導線束を取り分ける。', material:'coil', amount:1}),
+  timber:Object.freeze({name:'モク', good:'防水樹脂', terrain:'林道', note:'西の林道。製材所の端材を持ち帰り、継ぎ板の装甲に。', material:'scrap', amount:2}),
+  tide:Object.freeze({name:'シオ', good:'結晶塩', terrain:'干潟', note:'東の干潟。工房が塩の荷と一緒に採った鉄殻を分けてくれる。浅瀬は渡り車が得意。', material:'shell', amount:1}),
+  steam:Object.freeze({name:'ユゲ', good:'耐熱管', terrain:'雪道', note:'北西の雪道。蒸気井で取り外した古い管から、導線束を取り分ける。', material:'coil', amount:1}),
 });
 const entries=Object.entries(ROUTES);
 export const SURVEY_STATUS=Object.freeze(['未訪問','訪問済み','納品済み']);

@@ -231,7 +231,7 @@ function timberDrag(b){
   }
 }
 function dryTank(b){
-  // At 枯れ塔 the near tank has split. Keep the legs, footprint and original
+  // At ミズトウ the near tank has split. Keep the legs, footprint and original
   // batch; inside the missing panel are two metal ribs and the old standpipe.
   const a=-.29,c=Math.cos(a),s=Math.sin(a),n=16;
   const rim=[2.08,2.11,2.06,1.88,1.96,1.68,.95,1.71,1.25,-.56,-.92,-.72,-.42,1.25,2.06,2.08];
@@ -415,7 +415,7 @@ function ruin(b,kind,rand,fine){
     b.box(wall[i%4],x,rand()*.5-.04,z,.23+rand()*1.54,.23+rand()*.5,.2+rand()*.52,(rand()-.5)*1.5,rand()*3,(rand()-.5)*1.2);
   }
 }
-// One broken water intake at the edge of 枯れ塔, facing the coast approach.
+// One broken water intake at the edge of ミズトウ, facing the coast approach.
 function failedIntake(b,rand){
   const N=16,cy=2.23,R=1.95,r=1.52;
   const oxide=0x589183,metal=0x547172,dark=0x3b4540,brass=0x9c7650;

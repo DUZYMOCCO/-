@@ -74,7 +74,7 @@ export const OBSTACLE_MARGIN = 0.8;
 // no optional spawn within this radius (plus the species radius).
 export const FIXED_SITE_RADIUS = 12;
 
-// Biome rectangles inside the existing prototype area (~120m x 90m east of 潮敷).
+// Biome rectangles inside the existing prototype area (~120m x 90m east of シオ).
 // Boundary between shallows and old-port is x = 376: the mirror flat / deep
 // spot side stays 'shallows', the quay and derelict ferry side is 'old-port'.
 export const BIOME_REGIONS = deepFreeze({
@@ -136,14 +136,14 @@ const WRECK_SEA_REGION = BIOME_REGIONS['wreck-sea'] ?? null;
 // disabled while the sea route stub says 'not-implemented' (no map exists).
 export const BIOMES = deepFreeze({
   shallows: {
-    id: 'shallows', name: '潮敷の浅瀬', enabled: true, mapAvailable: true,
+    id: 'shallows', name: 'シオの浅瀬', enabled: true, mapAvailable: true,
     region: BIOME_REGIONS.shallows, terrains: ['shallow'],
-    note: '潮敷の浅瀬。進入路のshoreからquayへ抜ける鏡面の干潟。',
+    note: 'シオの浅瀬。進入路のshoreからquayへ抜ける鏡面の干潟。',
   },
   'old-port': {
-    id: 'old-port', name: '旧港', enabled: true, mapAvailable: true,
+    id: 'old-port', name: 'ミナト', enabled: true, mapAvailable: true,
     region: BIOME_REGIONS['old-port'], terrains: ['shallow'],
-    note: '旧港。途切れた桟橋と浮いたままの旅客船のまわり。',
+    note: 'ミナト。途切れた桟橋と浮いたままの旅客船のまわり。',
   },
   'wreck-sea': {
     id: 'wreck-sea', name: '瓦礫の海',

@@ -65,7 +65,7 @@ export function startField(options={}){
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
     if(e.type==='discover'&&e.marker.type!=='salvage')controls.toast(e.marker.name+'　｜　'+e.marker.trade);
     if(e.type==='workshop'&&!listeners.get('event')?.size)
-      controls.toast('炉ノ窪工房　｜　'+(Object.entries(state.delivered).map(([k,v])=>k+' ×'+v).join('、')||'積み場から鉄片を持ち帰ろう'));
+      controls.toast('ロカ工房　｜　'+(Object.entries(state.delivered).map(([k,v])=>k+' ×'+v).join('、')||'積み場から鉄片を持ち帰ろう'));
     emit('event',e);emit(e.type,e);
   }
   const host={THREE:T,scene,camera,renderer,state,markers,byId,terrainAt,surfaceAt,heightAt,isBlocked:fieldBlocked,canSee:fieldSee,obstacles,carRoot,giantRoot,

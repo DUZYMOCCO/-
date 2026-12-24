@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fieldRouteHud} from './controls.js';
 
-const workshop={id:'workshop',r:16,name:'炉ノ窪工房'};
+const workshop={id:'workshop',r:16,name:'ロカ工房'};
 
 test('normal driving keeps distance and direction arrow',()=>{
  const s={atHome:false,departed:true,speed:6,turnTarget:null};
@@ -28,8 +28,8 @@ test('stopped workshop arrival shows arrived instead of residual metres',()=>{
 });
 
 test('other destinations keep the existing arrival readout',()=>{
- const town={id:'timber',r:31,name:'風切峠'};
+ const town={id:'timber',r:31,name:'カザキ'};
  const s={atHome:false,departed:true,speed:3,turnTarget:null};
  assert.deepEqual(fieldRouteHud(s,town,12),{arrived:true,goal:'目的地に到着',meters:'12',unit:true});
- assert.deepEqual(fieldRouteHud(s,town,88),{arrived:false,goal:'風切峠へ',meters:'88',unit:true});
+ assert.deepEqual(fieldRouteHud(s,town,88),{arrived:false,goal:'カザキへ',meters:'88',unit:true});
 });

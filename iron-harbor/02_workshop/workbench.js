@@ -85,7 +85,7 @@ function supplyHint(plan,stock) {
   const missing=missingMaterials(plan.cost,stock)
   const deficit=missing.map(k=>MATERIALS[k]+' ×'+(plan.cost[k]-stock[k])).join(' ・ ')
   const shell=missing.includes('shell')
-  const where=shell?'積み場手前のサビコロ':'風切峠の先、塩溜の積み場'
+  const where=shell?'積み場手前のサビコロ':'カザキの先、サビバ'
   return `<div class="supply" role="status">
     <div><b>不足</b><strong>${deficit}</strong></div>
     <div>${icon('pin')}<span>${where}</span><em>${shell?'小型を倒す':'戦闘不要'}</em></div>
@@ -370,7 +370,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       <div class="road">舗装 ${pct(p.speed)}　砂 ${pct(p.speed*p.terrain.sand)}　雪 ${pct(p.speed*p.terrain.snow)}　森 ${pct(p.speed*p.terrain.forest)}</div>
       ${title('前面装備','小型モンスターへの体当たり')}
       <div class="recipes">${Object.entries(FRONT_KITS).map(([id,f])=>button('front-kit',`<b>${f.label}</b><span>${f.detail}</span>`,{id,selected:id===(state.equipped.front??'none'),disabled:id===(state.equipped.front??'none')})).join('')}</div>
-      ${found?note('保管','今の装甲を載せ替える。元の車台もここに残る。'):note('手がかり','旧荷継場で古い車台を発掘して、工房へ持ち帰ろう。')}
+      ${found?note('保管','今の装甲を載せ替える。元の車台もここに残る。'):note('手がかり','クレーンで古い車台を発掘して、工房へ持ち帰ろう。')}
     `
   }
   function homeMenu(){
@@ -424,7 +424,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     const oldY=panel.querySelector('.controls')?.scrollTop||0
     panel.dataset.phase=phase;panel.dataset.preview=String(isPreview);panel.dataset.tab=tab;panel.toggleAttribute('data-engine-trial',enginePreview)
     panel.innerHTML=`<div class="board">
-      <header><div class="sign"><i></i><div><small>鉄喰いの港　／　帰還 ${pad(state.returns)}</small><h1>隠れ町の工房</h1></div></div>
+      <header><div class="sign"><i></i><div><small>メタルタンク　／　帰還 ${pad(state.returns)}</small><h1>隠れ町の工房</h1></div></div>
         ${button('leave',workshopExitLabel({returnToHall,shelfExit,previewExit}),{cls:(shelfExit||previewExit)?'exit preview-exit':'exit'})}</header>
       <div class="split">
         <div class="stage">

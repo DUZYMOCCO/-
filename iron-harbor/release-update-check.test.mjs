@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // Cache versions that devices may still hold from earlier releases.
-const PREVIOUS_RELEASES = ['v20261221_01_hearth_public', 'v20261222_01_hearth_public', 'v20261222_02_hearth_public', 'v20261222_03_hearth_public', 'v20261223_01_dialogue_integration', 'v20261224_01_map_night', 'v20261224_02_map_icon', 'v20261224_02_salvage_close', 'v20261224_02_refuge_exit_label', 'v20261224_03_integration_salvage_exit', 'v20261224_03_map_anchor', 'v20261224_04_map_landmarks', 'v20261224_05_map_all_landmarks', 'v20261224_06_ponco_arrival', 'v20261224_07_return_camera', 'v20261224_08_arrival_badge', 'v20261224_08_seat_hud', 'v20261224_09_arrival_seats', 'v20261224_10_secondary_note','v20261224_11_secondary_fire','v20261224_11_twilight_sun_low'];
+const PREVIOUS_RELEASES = ['v20261221_01_hearth_public', 'v20261222_01_hearth_public', 'v20261222_02_hearth_public', 'v20261222_03_hearth_public', 'v20261223_01_dialogue_integration', 'v20261224_01_map_night', 'v20261224_02_map_icon', 'v20261224_02_salvage_close', 'v20261224_02_refuge_exit_label', 'v20261224_03_integration_salvage_exit', 'v20261224_03_map_anchor', 'v20261224_04_map_landmarks', 'v20261224_05_map_all_landmarks', 'v20261224_06_ponco_arrival', 'v20261224_07_return_camera', 'v20261224_08_arrival_badge', 'v20261224_08_seat_hud', 'v20261224_09_arrival_seats', 'v20261224_10_secondary_note','v20261224_11_secondary_fire','v20261224_11_twilight_sun_low','v20261224_12_hearth_public'];
 const PREVIEW_PAGES = ['garage-bays-preview.html', 'convoy-preview.html'];
 
 const read = rel => readFileSync(path.join(ROOT, rel));
