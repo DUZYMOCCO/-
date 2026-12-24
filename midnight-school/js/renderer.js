@@ -101,8 +101,8 @@ export class SchoolRenderer {
     return { x: hs.x * this.width, y: hs.y * this.height };
   }
 
-  getBeamRadius() {
-    return Math.min(this.width, this.height) * 0.34;
+  getBeamRadius(game) {
+    return Math.min(this.width, this.height) * (game && game.wideBeam ? 0.43 : 0.34);
   }
 
   isHotspotLit(game, hs) {
@@ -112,7 +112,7 @@ export class SchoolRenderer {
     const hx = hs.x * this.width;
     const hy = hs.y * this.height;
     const dist = Math.hypot(hx - bx, hy - by);
-    return dist <= this.getBeamRadius() * 0.96;
+    return dist <= this.getBeamRadius(game) * 0.96;
   }
 
   render(game, dt = 0.016) {
@@ -220,13 +220,15 @@ export class SchoolRenderer {
     }
 
     // ---- 暗幕＆懐中電灯コーン ----
-    const lowBat = game.battery < 18;
-    const flicker = lowBat && Math.sin(this.time * 32) * Math.sin(this.time * 11) > 0.45 ? 0.45 : 1.0;
+    const flicker =
+      game.stalkerState === 'hunt' && Math.sin(this.time * 32) * Math.sin(this.time * 11) > 0.55
+        ? 0.82
+        : 1.0;
     const beamX = game.phase === 'title' ? 0.5 + Math.sin(this.time * 0.9) * 0.12 : this.beamX;
     const beamY = game.phase === 'title' ? 0.46 + Math.cos(this.time * 0.7) * 0.08 : this.beamY;
     const bx = beamX * w;
     const by = beamY * h;
-    const radius = this.getBeamRadius() * (lowBat ? 0.76 : 1.0) * flicker;
+    const radius = this.getBeamRadius(game) * flicker;
 
     const mc = this.maskCanvas;
     const mg = this.maskCtx;
@@ -287,42 +289,56 @@ export class SchoolRenderer {
         if (!lit) continue;
 
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.2 + hs.x * 10);
-        const isItem = hs.kind === 'key' || hs.kind === 'battery' || hs.kind === 'nametag';
+        const isItem = hs.kind === 'key' || hs.kind === 'bulb' || hs.kind === 'nametag';
         const isExitReady = hs.kind === 'exit' && game.keys.size >= 3;
+        const isDone = !isItem && !isExitReady && game.examined.has(hs.id);
+
+        const iconPrefix =
+          hs.kind === 'key'
+            ? '🔑 '
+            : hs.kind === 'bulb'
+            ? '🔦 '
+            : hs.kind === 'nametag'
+            ? '🏷 '
+            : isExitReady
+            ? '🚪 '
+            : '';
+        const chipText = `${iconPrefix}${hs.label}${isDone ? ' ✓' : ''}`;
 
         ctx.save();
-        const col = isItem || isExitReady ? '253, 224, 71' : '226, 232, 240';
-        const ringR = 16 + pulse * 6;
-        ctx.strokeStyle = `rgba(${col}, ${0.55 + 0.35 * pulse})`;
-        ctx.lineWidth = isItem || isExitReady ? 2.4 : 1.6;
+        const col = isItem || isExitReady ? '253, 224, 71' : isDone ? '148, 163, 184' : '226, 232, 240';
+        const ringR = isDone ? 13 : 16 + pulse * 6;
+        const alphaBase = isDone ? 0.35 : 0.58 + 0.32 * pulse;
+        ctx.strokeStyle = `rgba(${col}, ${alphaBase})`;
+        ctx.lineWidth = isItem || isExitReady ? 2.4 : isDone ? 1.2 : 1.6;
         ctx.beginPath();
         ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.fillStyle = `rgba(${col}, 0.9)`;
+        ctx.fillStyle = `rgba(${col}, ${isDone ? 0.45 : 0.9})`;
         ctx.beginPath();
-        ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+        ctx.arc(hx, hy, isDone ? 3 : 4.5, 0, Math.PI * 2);
         ctx.fill();
 
         // ラベルチップ
         ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-        const tw = ctx.measureText(hs.label).width;
+        const tw = ctx.measureText(chipText).width;
         const lw = tw + 16;
         const lh = 24;
         const lx = clamp(hx - lw * 0.5, 8, w - lw - 8);
         const ly = Math.max(8, hy - ringR - lh - 6);
-        ctx.fillStyle = 'rgba(10, 14, 20, 0.86)';
-        ctx.strokeStyle = `rgba(${col}, 0.65)`;
+        ctx.fillStyle = isDone ? 'rgba(10, 14, 20, 0.72)' : 'rgba(10, 14, 20, 0.88)';
+        ctx.strokeStyle = `rgba(${col}, ${isDone ? 0.36 : 0.7})`;
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.roundRect(lx, ly, lw, lh, 8);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = isDone ? '#94a3b8' : '#f8fafc';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(hs.label, lx + lw * 0.5, ly + lh * 0.5 + 0.5);
+        ctx.fillText(chipText, lx + lw * 0.5, ly + lh * 0.5 + 0.5);
         ctx.restore();
       }
     }

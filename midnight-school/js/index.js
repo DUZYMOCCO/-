@@ -1,12 +1,12 @@
 /**
- * 真夜中の校舎 UI モジュール
+ * 真夜中の校舎 UI モジュール（v1.1.0）
  * 懐中電灯で部屋を照らしてカギを3つ集め、気配が来たら隠れて消灯する短編脱出ホラー。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { SchoolHorrorGame, DIFFICULTIES, ROOMS, TOTAL_KEYS } from './engine.js?v=1';
-import { SchoolRenderer } from './renderer.js?v=1';
+import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=2';
+import { SchoolRenderer } from './renderer.js?v=2';
 import {
   unlockSfx,
   playLightClick,
@@ -19,7 +19,7 @@ import {
   playScare,
   playGameOver,
   playClear,
-} from './sfx.js?v=1';
+} from './sfx.js?v=2';
 
 const STATS_KEY = 'midnight_school_stats_v1';
 const ASSET_VER = 'v=1';
@@ -34,6 +34,7 @@ const ASSET_KEYS = [
   'bg-locker-pov',
   'entity-stalker',
 ];
+const DIR_ORDER = { '↑': 0, '←': 1, '→': 2, '↓': 3 };
 
 let preloadedAssets = null;
 
@@ -75,7 +76,7 @@ function defaultStats() {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/school.css?v=1', import.meta.url).href),
+      loadCss(new URL('../css/school.css?v=2', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -127,15 +128,22 @@ export default {
             <span class="ms-room-name" id="ms-room-name">昇降口</span>
             <span class="ms-hud-chips">
               <span id="ms-keys">🔑 0/${TOTAL_KEYS}</span>
-              <span class="ms-bat" id="ms-bat">100%</span>
             </span>
           </div>
-          <button type="button" class="ms-icon-btn" id="ms-map-btn" aria-label="地図">🗺️</button>
+          <button type="button" class="ms-icon-btn" id="ms-map-btn" aria-label="地図（一時停止）">🗺️</button>
           <button type="button" class="ms-icon-btn" id="ms-sound" aria-label="サウンド切替">🔊</button>
         </header>
 
         <div class="ms-viewport" id="ms-viewport">
           <canvas class="ms-canvas" id="ms-canvas"></canvas>
+
+          <!-- 追跡アラートバナー（探索メッセージとは完全分離） -->
+          <div class="ms-alert hidden" id="ms-alert" role="status" aria-live="polite">
+            <div class="ms-alert-text" id="ms-alert-text"></div>
+            <div class="ms-alert-track"><div class="ms-alert-fill" id="ms-alert-fill"></div></div>
+          </div>
+
+          <!-- 探索・取得メッセージ（画面下部） -->
           <div class="ms-notice" id="ms-notice"></div>
 
           <!-- タイトルモーダル -->
@@ -152,12 +160,12 @@ export default {
             </div>
           </div>
 
-          <!-- ミニマップモーダル -->
+          <!-- ミニマップモーダル（表示中は一時停止） -->
           <div class="ms-modal hidden" id="ms-map-modal">
             <div class="ms-card">
-              <div class="ms-title" style="font-size:16px;">校内図</div>
+              <div class="ms-title" style="font-size:16px;">校内図（一時停止中）</div>
               <div class="ms-map-grid" id="ms-map-grid"></div>
-              <button type="button" class="ms-btn" id="ms-map-close">閉じる</button>
+              <button type="button" class="ms-btn" id="ms-map-close">戻る</button>
             </div>
           </div>
 
@@ -194,8 +202,8 @@ export default {
         <footer class="ms-deck">
           <div class="ms-exits" id="ms-exits"></div>
           <div class="ms-tools">
-            <button type="button" class="ms-tool-btn light-on" id="ms-light-btn">🔦 ライト ON</button>
-            <button type="button" class="ms-tool-btn" id="ms-hide-btn">🚪 隠れる</button>
+            <button type="button" class="ms-tool-btn light-on" id="ms-light-btn">🔦 ライトを消す</button>
+            <button type="button" class="ms-tool-btn" id="ms-hide-btn">🚪 隠れ場所なし</button>
           </div>
         </footer>
       </div>
@@ -206,7 +214,9 @@ export default {
     this.canvas = q('#ms-canvas');
     this.roomNameEl = q('#ms-room-name');
     this.keysEl = q('#ms-keys');
-    this.batEl = q('#ms-bat');
+    this.alertEl = q('#ms-alert');
+    this.alertTextEl = q('#ms-alert-text');
+    this.alertFillEl = q('#ms-alert-fill');
     this.noticeEl = q('#ms-notice');
     this.exitsEl = q('#ms-exits');
     this.lightBtn = q('#ms-light-btn');
@@ -230,9 +240,9 @@ export default {
       if (!muted) { unlockSfx(); playLightClick(); }
     });
     q('#ms-map-btn').addEventListener('click', () => this.openMap());
-    q('#ms-map-close').addEventListener('click', () => this.mapModal.classList.add('hidden'));
+    q('#ms-map-close').addEventListener('click', () => this.closeMap());
     this.mapModal.addEventListener('click', (e) => {
-      if (e.target === this.mapModal) this.mapModal.classList.add('hidden');
+      if (e.target === this.mapModal) this.closeMap();
     });
 
     this.diffBtns = Array.from(this.container.querySelectorAll('.ms-diff-btn'));
@@ -267,7 +277,6 @@ export default {
       this.syncHUD();
     });
 
-    // 懐中電灯エイム＋タップで調査
     this.canvas.addEventListener('pointerdown', (e) => this.onCanvasDown(e));
     this.canvas.addEventListener('pointermove', (e) => this.onCanvasMove(e));
     this.canvas.addEventListener('pointerup', (e) => this.onCanvasUp(e));
@@ -285,7 +294,7 @@ export default {
   },
 
   onCanvasDown(e) {
-    if (this.game.phase !== 'playing' || this.game.hiding) return;
+    if (this.game.phase !== 'playing' || this.game.paused || this.game.hiding) return;
     unlockSfx();
     const p = this._pointerNorm(e);
     this.renderer.setBeamTarget(p.x, p.y);
@@ -294,7 +303,7 @@ export default {
   },
 
   onCanvasMove(e) {
-    if (this.game.phase !== 'playing' || this.game.hiding) return;
+    if (this.game.phase !== 'playing' || this.game.paused || this.game.hiding) return;
     const p = this._pointerNorm(e);
     this.renderer.setBeamTarget(p.x, p.y);
     if (this.dragState && Math.hypot(p.px - this.dragState.startX, p.py - this.dragState.startY) > 12) {
@@ -303,7 +312,7 @@ export default {
   },
 
   onCanvasUp(e) {
-    if (this.game.phase !== 'playing' || this.game.hiding || !this.dragState) {
+    if (this.game.phase !== 'playing' || this.game.paused || this.game.hiding || !this.dragState) {
       this.dragState = null;
       return;
     }
@@ -312,7 +321,6 @@ export default {
     this.dragState = null;
     if (!wasTap || !this.game.lightOn) return;
 
-    // タップ位置または光の中のホットスポットを判定
     const spots = this.game.getActiveHotspots();
     let hit = null;
     let bestD = Infinity;
@@ -379,8 +387,10 @@ export default {
 
   openMap() {
     if (this.game.phase !== 'playing') return;
+    this.game.setPaused(true);
     this.mapGridEl.innerHTML = '';
-    // grid x: -1..1, y: -1..2
+
+    const adjacent = new Set(this.game.getRoom().exits.map((ex) => ex.to));
     for (let y = -1; y <= 2; y++) {
       for (let x = -1; x <= 1; x++) {
         const room = Object.values(ROOMS).find((r) => r.grid.x === x && r.grid.y === y);
@@ -390,13 +400,31 @@ export default {
         } else {
           const isCur = room.id === this.game.roomId;
           const isVis = this.game.visited.has(room.id);
-          cell.className = 'ms-map-cell' + (isCur ? ' current' : isVis ? ' visited' : '');
-          cell.textContent = isVis ? room.name : '？？？';
+          const isAdj = adjacent.has(room.id);
+          const cleared = isVis && isRoomCleared(room.id, this.game);
+          if (isCur) {
+            cell.className = 'ms-map-cell current';
+            cell.innerHTML = `<span>${room.name}</span><span class="ms-map-tag">${cleared ? '✓' : '現在地'}</span>`;
+          } else if (isVis) {
+            cell.className = 'ms-map-cell visited' + (cleared ? ' cleared' : '');
+            cell.innerHTML = `<span>${room.name}</span><span class="ms-map-tag${cleared ? '' : ' pending'}">${cleared ? '✓ 済' : '・'}</span>`;
+          } else if (isAdj) {
+            cell.className = 'ms-map-cell unexplored';
+            cell.innerHTML = `<span>${room.name}</span><span class="ms-map-tag pending">未探索</span>`;
+          } else {
+            cell.className = 'ms-map-cell unexplored';
+            cell.textContent = '？？？';
+          }
         }
         this.mapGridEl.appendChild(cell);
       }
     }
     this.mapModal.classList.remove('hidden');
+  },
+
+  closeMap() {
+    this.mapModal.classList.add('hidden');
+    this.game.setPaused(false);
   },
 
   processEvents() {
@@ -449,17 +477,26 @@ export default {
   syncHUD() {
     const g = this.game;
     const room = g.getRoom();
-    this.roomNameEl.textContent = g.hiding ? `${room.name}（潜伏中）` : room.name;
-    this.keysEl.textContent = `🔑 ${g.keys.size}/${TOTAL_KEYS}${g.hasNameTag ? ' 🏷' : ''}`;
-    const batInt = Math.round(g.battery);
-    this.batEl.textContent = `${batInt}%`;
-    this.batEl.classList.toggle('low', batInt < 20);
+    const cleared = isRoomCleared(g.roomId, g);
+    this.roomNameEl.innerHTML = `${g.hiding ? `${room.name}（潜伏中）` : room.name}${cleared ? '<span class="ms-room-done">✓</span>' : ''}`;
+    this.keysEl.textContent = `🔑 ${g.keys.size}/${TOTAL_KEYS}${g.hasNameTag ? ' 🏷' : ''}${g.wideBeam ? ' 🔦+' : ''}`;
 
-    // 部屋遷移ボタンは部屋が変わった時だけ再生成
+    // 追跡アラートバナー（残り時間バー付き）
+    const banner = g.getStalkerBanner();
+    if (banner) {
+      this.alertEl.className = `ms-alert ${banner.level}`;
+      this.alertTextEl.textContent = banner.text;
+      this.alertFillEl.style.width = `${Math.round(banner.progress * 100)}%`;
+    } else {
+      this.alertEl.className = 'ms-alert hidden';
+    }
+
+    // 移動ボタンは方角順（↑ ← → ↓）で並べる
     if (this.lastRoomId !== g.roomId) {
       this.lastRoomId = g.roomId;
       this.exitsEl.innerHTML = '';
-      for (const ex of room.exits) {
+      const sorted = room.exits.slice().sort((a, b) => (DIR_ORDER[a.dir] ?? 9) - (DIR_ORDER[b.dir] ?? 9));
+      for (const ex of sorted) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'ms-exit-btn';
@@ -474,22 +511,33 @@ export default {
       }
     }
 
-    const disableMove = g.phase !== 'playing' || g.hiding;
+    const disableMove = g.phase !== 'playing' || g.paused || g.hiding;
     for (const b of this.exitsEl.children) b.disabled = disableMove;
 
-    this.lightBtn.disabled = g.phase !== 'playing';
-    this.lightBtn.classList.toggle('light-on', g.lightOn);
-    this.lightBtn.classList.toggle('alert', g.hiding && g.stalkerState === 'passing' && g.lightOn);
-    this.lightBtn.textContent = g.lightOn ? '🔦 ライト ON' : '🔦 ライト OFF';
+    // 行動動詞ラベル（押すと何が起きるか迷わない）
+    const urgentLightOff = g.hiding && g.stalkerState === 'passing' && g.lightOn;
+    this.lightBtn.disabled = g.phase !== 'playing' || g.paused;
+    this.lightBtn.classList.toggle('light-on', g.lightOn && !urgentLightOff);
+    this.lightBtn.classList.toggle('alert', urgentLightOff);
+    this.lightBtn.textContent = urgentLightOff
+      ? '🔦 今すぐ消す！'
+      : g.lightOn
+      ? '🔦 ライトを消す'
+      : '🔦 ライトをつける';
 
     const canHide = !!room.hideSpot;
-    this.hideBtn.disabled = g.phase !== 'playing' || (!canHide && !g.hiding);
-    this.hideBtn.classList.toggle('hiding', g.hiding);
+    const lockedInside = g.hiding && g.stalkerState === 'passing';
+    const safeToExit = g.hiding && !lockedInside;
+    this.hideBtn.disabled = g.phase !== 'playing' || g.paused || lockedInside || (!canHide && !g.hiding);
+    this.hideBtn.classList.toggle('hiding', lockedInside);
+    this.hideBtn.classList.toggle('safe-exit', safeToExit);
     this.hideBtn.classList.toggle('alert', !g.hiding && (g.stalkerState === 'near' || g.stalkerState === 'hunt') && canHide);
-    this.hideBtn.textContent = g.hiding
-      ? '🚪 外に出る'
+    this.hideBtn.textContent = lockedInside
+      ? '⏳ 通過中…待て'
+      : safeToExit
+      ? '🚪 外に出る（安全）'
       : canHide
-      ? `🚪 ${room.hideSpot.short}`
+      ? `🚪 隠れる（${room.hideSpot.short}）`
       : '🚪 隠れ場所なし';
 
     if (g.notice) {

@@ -129,13 +129,13 @@ export const ROOMS = {
         text: '「昇降口のカギ（2）」を見つけた！',
       },
       {
-        id: 'battery_infirmary',
+        id: 'bulb_infirmary',
         x: 0.24,
         y: 0.66,
         r: 0.11,
-        label: 'ベッドの下の箱',
-        kind: 'battery',
-        text: '予備の電池を拾った！ライトが100%に回復した。',
+        label: '強化電球の箱',
+        kind: 'bulb',
+        text: '高輝度電球を取り付けた！ライトの光が広がった。',
       },
     ],
   },
@@ -246,13 +246,13 @@ export const ROOMS = {
     hideSpot: { label: '階段の踊り場陰に隠れる', short: '踊り場陰' },
     hotspots: [
       {
-        id: 'battery_stairs',
+        id: 'stairs_memo',
         x: 0.54,
         y: 0.64,
         r: 0.11,
-        label: '落ちている電池',
-        kind: 'battery',
-        text: 'まだ使える電池を見つけた！ライトが100%に回復した。',
+        label: '落ちているメモ',
+        kind: 'clue',
+        text: '「職員室の書類棚に、あの子の名札が残っている…」',
       },
       {
         id: 'stairs_up',
@@ -270,3 +270,26 @@ export const ROOMS = {
 
 export const ROOM_IDS = Object.keys(ROOMS);
 export const TOTAL_KEYS = 3;
+
+const COLLECTIBLE_KINDS = new Set(['key', 'bulb', 'nametag']);
+
+/**
+ * 部屋に未取得の重要アイテム（カギ・強化電球・名札）が残っておらず、
+ * かつアイテムの無い部屋では全ての調べ物を確認済みなら true。
+ */
+export function isRoomCleared(roomId, game) {
+  const room = ROOMS[roomId];
+  if (!room) return false;
+  if (roomId === 'entrance') return game.keys.size >= TOTAL_KEYS;
+
+  const collectibles = room.hotspots.filter((h) => COLLECTIBLE_KINDS.has(h.kind));
+  if (collectibles.length > 0) {
+    return collectibles.every((h) => {
+      if (h.kind === 'key') return game.keys.has(h.itemId);
+      if (h.kind === 'bulb') return game.wideBeam;
+      if (h.kind === 'nametag') return game.hasNameTag;
+      return true;
+    });
+  }
+  return room.hotspots.every((h) => game.examined.has(h.id));
+}
