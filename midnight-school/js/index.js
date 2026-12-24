@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=3';
-import { SchoolRenderer } from './renderer.js?v=3';
+import { SchoolHorrorGame, ROOMS, TOTAL_KEYS, isRoomCleared } from './engine.js?v=4';
+import { SchoolRenderer } from './renderer.js?v=4';
 import {
   unlockSfx,
   playLightClick,
@@ -39,7 +39,6 @@ const ASSET_KEYS = [
   'entity-shadow',
   'entity-girl',
 ];
-const DIR_ORDER = { '↑': 0, '←': 1, '→': 2, '↓': 3 };
 
 // SVG ミニチュア校内図レイアウト（部屋矩形＋扉＋階段）
 const MAP_RECTS = {
@@ -108,26 +107,35 @@ function buildFloorplanSVG(game) {
     const isCur = id === game.roomId;
     const isVis = game.visited.has(id);
     const isAdj = adjacent.has(id);
+    const hasSlot = !!(game.layout && game.layout[id]);
     const cleared = isVis && isRoomCleared(id, game);
 
     let fill = '#0d121b';
     let stroke = '#334155';
     let dash = 'stroke-dasharray="4 3"';
     let textCol = '#64748b';
-    let badge = '';
+    let statusBadge = '';
 
     if (isCur) {
       fill = '#2a230f';
       stroke = '#facc15';
       dash = '';
       textCol = '#fef08a';
-      badge = cleared ? '✓' : '●';
+      if (hasSlot) statusBadge = cleared ? '✓' : '？';
     } else if (isVis) {
-      fill = cleared ? '#0b221a' : '#1b2230';
-      stroke = cleared ? '#10b981' : '#f59e0b';
-      dash = '';
-      textCol = '#f1f5f9';
-      badge = cleared ? '✓' : '？';
+      if (hasSlot) {
+        fill = cleared ? '#0b221a' : '#1b2230';
+        stroke = cleared ? '#10b981' : '#f59e0b';
+        dash = '';
+        textCol = '#f1f5f9';
+        statusBadge = cleared ? '✓' : '？';
+      } else {
+        // 廊下・昇降口は誤解を招く橙「？」を出さない
+        fill = '#151c28';
+        stroke = '#475569';
+        dash = '';
+        textCol = '#cbd5e1';
+      }
     } else if (isAdj) {
       fill = '#111827';
       stroke = '#64748b';
@@ -149,12 +157,20 @@ function buildFloorplanSVG(game) {
       extra = `<text x="${cx}" y="${r.y + r.h - 4}" text-anchor="middle" font-size="10" fill="${game.keys.size >= TOTAL_KEYS ? '#34d399' : '#94a3b8'}">${game.keys.size >= TOTAL_KEYS ? '🔓 出口' : '🔒 出口'}</text>`;
     }
 
+    const curDot = isCur
+      ? `<text x="${r.x + 9}" y="${r.y + 11}" text-anchor="middle" font-size="9" font-weight="900" fill="#facc15">●</text>`
+      : '';
+    const rightBadge = statusBadge
+      ? `<text x="${r.x + r.w - 10}" y="${r.y + 11}" text-anchor="middle" font-size="10" font-weight="900" fill="${cleared ? '#34d399' : '#fbbf24'}">${statusBadge}</text>`
+      : '';
+
     return `
       <g>
         <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2.4 : 1.5}" ${dash}/>
         ${extra}
         <text x="${cx}" y="${cy + (id === 'entrance' ? -5 : 1)}" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="700" fill="${textCol}">${label}</text>
-        ${badge ? `<text x="${r.x + r.w - 10}" y="${r.y + 11}" text-anchor="middle" font-size="10" font-weight="900" fill="${isCur ? '#facc15' : cleared ? '#34d399' : '#fbbf24'}">${badge}</text>` : ''}
+        ${curDot}
+        ${rightBadge}
       </g>
     `;
   });
@@ -165,7 +181,7 @@ function buildFloorplanSVG(game) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/school.css?v=3', import.meta.url).href),
+      loadCss(new URL('../css/school.css?v=4', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -546,7 +562,8 @@ export default {
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
 
     const room = g.getRoom();
-    const cleared = isRoomCleared(g.roomId, g);
+    const hasSlot = !!(g.layout && g.layout[g.roomId]);
+    const cleared = hasSlot && isRoomCleared(g.roomId, g);
     this.roomNameEl.innerHTML = `${g.hiding ? `${room.name}（潜伏中）` : room.name}${cleared ? '<span class="ms-room-done">✓</span>' : ''}`;
     this.keysEl.textContent = `🔑 ${g.keys.size}/${TOTAL_KEYS}${g.hasNameTag ? ' 🏷' : ''}${g.wideBeam ? ' 🔦+' : ''}`;
 
@@ -562,8 +579,8 @@ export default {
     if (this.lastRoomId !== g.roomId) {
       this.lastRoomId = g.roomId;
       this.exitsEl.innerHTML = '';
-      const sorted = room.exits.slice().sort((a, b) => (DIR_ORDER[a.dir] ?? 9) - (DIR_ORDER[b.dir] ?? 9));
-      for (const ex of sorted) {
+      const byDir = Object.fromEntries(room.exits.map((ex) => [ex.dir, ex]));
+      const makeBtn = (ex) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'ms-exit-btn';
@@ -576,22 +593,53 @@ export default {
           this.processEvents();
           this.syncHUD();
         });
-        this.exitsEl.appendChild(b);
+        return b;
+      };
+      const makeSpacer = () => {
+        const s = document.createElement('div');
+        s.className = 'ms-exit-spacer';
+        return s;
+      };
+
+      if (room.exits.length >= 2) {
+        // 地図と完全一致する十字（3列）配置
+        this.exitsEl.className = 'ms-exits compass';
+        const slots = [
+          byDir['←'] || null,
+          byDir['↑'] || null,
+          byDir['→'] || null,
+        ];
+        for (const ex of slots) this.exitsEl.appendChild(ex ? makeBtn(ex) : makeSpacer());
+        if (byDir['↓']) {
+          this.exitsEl.appendChild(makeSpacer());
+          this.exitsEl.appendChild(makeBtn(byDir['↓']));
+          this.exitsEl.appendChild(makeSpacer());
+        }
+      } else {
+        this.exitsEl.className = 'ms-exits';
+        for (const ex of room.exits) this.exitsEl.appendChild(makeBtn(ex));
       }
     }
 
     const disableMove = g.phase !== 'playing' || g.paused || g.hiding;
-    for (const b of this.exitsEl.children) b.disabled = disableMove;
+    for (const el of this.exitsEl.children) {
+      if (el.tagName === 'BUTTON') el.disabled = disableMove;
+    }
 
+    // 行動が必要な時だけライトボタンを強調発光させる（平常時はニュートラル）
     const urgentLightOff =
       g.lightOn &&
-      ((g.hiding && g.ghostType === 'patrol' && g.stalkerState === 'passing') ||
-        (g.ghostType === 'statue_girl' && g.stalkerState === 'hunt'));
-    const urgentLightOn = !g.lightOn && g.ghostType === 'shadow_glare' && g.stalkerState === 'hunt';
+      ((g.ghostType === 'patrol' && (g.stalkerState === 'near' || g.stalkerState === 'hunt' || g.stalkerState === 'passing')) ||
+        (g.ghostType === 'statue_girl' && (g.stalkerState === 'near' || g.stalkerState === 'hunt')));
+    const urgentLightOn =
+      !g.lightOn &&
+      g.ghostType === 'shadow_glare' &&
+      (g.stalkerState === 'near' || g.stalkerState === 'hunt');
 
     this.lightBtn.disabled = g.phase !== 'playing' || g.paused;
-    this.lightBtn.classList.toggle('light-on', (g.lightOn && !urgentLightOff) || urgentLightOn);
+    this.lightBtn.classList.toggle('light-on', g.lightOn && !urgentLightOff);
     this.lightBtn.classList.toggle('alert', urgentLightOff);
+    this.lightBtn.classList.toggle('light-need', urgentLightOn);
     this.lightBtn.textContent = urgentLightOff
       ? '🔦 今すぐ消す！'
       : urgentLightOn

@@ -219,3 +219,43 @@ test('setPaused freezes elapsed time and ghost timers; endings distinguish norma
   gt.inspectHotspot('exit_shutter');
   assert.equal(gt.ending, 'true');
 });
+
+test('key pickup text uses dynamic count, corridors stay cleared, and ghosts give upfront instructions', () => {
+  const g = new SchoolHorrorGame('normal', createRng(21));
+  g.start();
+  g.moveTo('hall_west');
+  assert.equal(isRoomCleared('hall_west', g), true, 'visited corridor must not look uncollected');
+  g.moveTo('hall_east');
+  assert.equal(isRoomCleared('hall_east', g), true);
+
+  // カギを3つ拾った順で 1/3, 2/3, 3/3 と表示される
+  const keyRooms = Object.entries(g.layout).filter(([, h]) => h.kind === 'key');
+  const firstRoom = keyRooms[0];
+  g.roomId = firstRoom[0];
+  g.inspectHotspot(firstRoom[1].id);
+  assert.ok(g.notice.text.includes('1/3'));
+  assert.ok(!g.notice.text.includes('（1）'));
+
+  // 部屋移動で notice と safeNoticeTimer の両方が消える
+  g.safeNoticeTimer = 2.0;
+  g.roomId = 'hall_west';
+  g.moveTo('hall_east');
+  assert.equal(g.notice, null);
+  assert.equal(g.safeNoticeTimer, 0);
+
+  // 3種とも初動(near)バナーに対処法が明示される
+  g.spawnGhost('patrol');
+  assert.ok(g.getStalkerBanner().text.includes('消灯'));
+
+  g.spawnGhost('statue_girl');
+  assert.ok(g.getStalkerBanner().text.includes('消灯'));
+  assert.ok(g.getStalkerBanner().text.includes('動くな'));
+
+  for (let s = 1; s <= 15; s++) {
+    const gs = new SchoolHorrorGame('normal', createRng(s * 97));
+    gs.start();
+    gs.spawnGhost('shadow_glare');
+    assert.ok(Math.abs(gs.ghostX - 0.5) >= 0.16, `shadow_glare ghostX=${gs.ghostX} too close to center`);
+    assert.ok(gs.getStalkerBanner().text.includes('ライト'));
+  }
+});

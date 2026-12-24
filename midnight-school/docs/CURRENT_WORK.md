@@ -1,7 +1,7 @@
 # 真夜中の校舎 — 現在の状態（CURRENT_WORK）
 
 ## 概要
-懐中電灯で暗い校舎を探索してランダム配置のカギを3つ集め、対処法の異なる3種のおばけをやり過ごして脱出する短編ホラーアドベンチャー（`v1.2.0`）。
+懐中電灯で暗い校舎を探索してランダム配置のカギを3つ集め、対処法の異なる3種のおばけをやり過ごして脱出する短編ホラーアドベンチャー（`v1.2.1`）。
 
 ## いまの機能
 - **8部屋マップ（全双方向接続・校内図モーダル付き）**: 昇降口 / 西廊下 / 2年3組 / 保健室 / 東廊下 / 職員室 / 音楽室 / 暗い階段
@@ -19,7 +19,7 @@
 - **プロシージャルホラー SE**: スイッチ音、軋むドア、足音、鼓動、鍵取得、ロッカー、息遣い、ピアノ不協和音／黒電話、ゲームオーバー／クリア（共通ミュート連動）
 
 ## ファイル構成
-- `midnight-school/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v3'`, `gameVersion: '1.2.0'`、11 WebP）
+- `midnight-school/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v4'`, `gameVersion: '1.2.1'`、11 WebP）
 - `midnight-school/assets/` — 実写背景・ロッカー視点・追跡者（WebP）
 - `midnight-school/css/school.css` — 1画面完結スタイル（iOS safe-area 対応）
 - `midnight-school/js/world.js` — 8部屋グラフ・隠れ場所・ホットスポット定義

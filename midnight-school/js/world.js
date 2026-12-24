@@ -248,9 +248,9 @@ export function buildRunLayout(rng = Math.random) {
 
   const layout = {};
   const specs = [
-    { kind: 'key', itemId: 'key_1', text: '「昇降口のカギ（1）」を見つけた！' },
-    { kind: 'key', itemId: 'key_2', text: '「昇降口のカギ（2）」を見つけた！' },
-    { kind: 'key', itemId: 'key_3', text: '「昇降口のカギ（3）」を見つけた！' },
+    { kind: 'key', itemId: 'key_1', text: '昇降口のカギを見つけた！' },
+    { kind: 'key', itemId: 'key_2', text: '昇降口のカギを見つけた！' },
+    { kind: 'key', itemId: 'key_3', text: '昇降口のカギを見つけた！' },
     { kind: 'bulb', itemId: 'bulb', text: '強化電球を取り付けた！ライトの光が広がった。' },
     { kind: 'nametag', itemId: 'nametag', text: '「古い名札」を見つけた。裏に『2年3組 忘れ物』とある。' },
   ];
@@ -288,13 +288,11 @@ export function isRoomCleared(roomId, game) {
   if (!room) return false;
   if (roomId === 'entrance') return game.keys.size >= TOTAL_KEYS;
 
+  // 配置スロットが無い部屋（西廊下・東廊下）は、一度入れば「探索済み」扱い（誤解を招く ？ を出さない）
+  if (!game.layout || !game.layout[roomId]) {
+    return game.visited.has(roomId);
+  }
+
   const active = game.getActiveHotspotsFor(roomId);
-  if (active.some((h) => COLLECTIBLE_KINDS.has(h.kind))) {
-    return false;
-  }
-  // 5部屋（配置スロットあり）は重要アイテム回収済みならクリア扱い
-  if (game.layout && game.layout[roomId]) {
-    return true;
-  }
-  return room.hotspots.every((h) => game.examined.has(h.id));
+  return !active.some((h) => COLLECTIBLE_KINDS.has(h.kind));
 }

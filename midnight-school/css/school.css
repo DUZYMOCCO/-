@@ -270,21 +270,33 @@
   gap: 5px;
 }
 
+.ms-exits.compass {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 5px;
+}
+
 .ms-exit-btn {
-  flex: 1 1 calc(50% - 4px);
-  min-width: 110px;
-  height: 40px;
+  flex: 1 1 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 6px;
   border-radius: 10px;
   border: 1px solid #334155;
   background: #131924;
   color: #e2e8f0;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 3px;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.ms-exit-spacer {
+  visibility: hidden;
 }
 
 .ms-exit-btn:active:not(:disabled) {
@@ -326,9 +338,20 @@
 }
 
 .ms-tool-btn.light-on {
-  border-color: #eab308;
-  color: #fef9c3;
-  box-shadow: 0 0 12px rgba(234, 179, 8, 0.22);
+  border-color: #475569;
+  color: #f1f5f9;
+}
+
+.ms-tool-btn.light-need {
+  border-color: #c084fc;
+  color: #f3e8ff;
+  background: #3b1757;
+  animation: msLightNeedPulse 0.65s infinite alternate;
+}
+
+@keyframes msLightNeedPulse {
+  from { box-shadow: 0 0 4px rgba(192, 132, 252, 0.3); }
+  to { box-shadow: 0 0 18px rgba(250, 204, 21, 0.72); }
 }
 
 .ms-tool-btn.hiding {

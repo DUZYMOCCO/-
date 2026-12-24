@@ -308,24 +308,16 @@ export class SchoolRenderer {
         const isExitReady = hs.kind === 'exit' && game.keys.size >= 3;
         const isDone = !isItem && !isExitReady && game.examined.has(hs.id);
 
-        const iconPrefix =
-          hs.kind === 'key'
-            ? '🔑 '
-            : hs.kind === 'bulb'
-            ? '🔦 '
-            : hs.kind === 'nametag'
-            ? '🏷 '
-            : isExitReady
-            ? '🚪 '
-            : '';
+        // 調べる前に中身（鍵・電球・名札）をアイコンでネタバレさせない
+        const iconPrefix = isExitReady ? '🚪 ' : '';
         const chipText = `${iconPrefix}${hs.label}${isDone ? ' ✓' : ''}`;
 
         ctx.save();
-        const col = isItem || isExitReady ? '253, 224, 71' : isDone ? '148, 163, 184' : '226, 232, 240';
+        const col = isExitReady ? '253, 224, 71' : isDone ? '148, 163, 184' : '226, 232, 240';
         const ringR = isDone ? 13 : 16 + pulse * 6;
-        const alphaBase = isDone ? 0.35 : 0.58 + 0.32 * pulse;
+        const alphaBase = isDone ? 0.35 : 0.56 + 0.32 * pulse;
         ctx.strokeStyle = `rgba(${col}, ${alphaBase})`;
-        ctx.lineWidth = isItem || isExitReady ? 2.4 : isDone ? 1.2 : 1.6;
+        ctx.lineWidth = isExitReady ? 2.4 : isDone ? 1.2 : 1.6;
         ctx.beginPath();
         ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
         ctx.stroke();

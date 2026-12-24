@@ -28,7 +28,7 @@ export const DIFFICULTIES = {
     nearDuration: 5.2,
     huntDuration: 4.4,
     passDuration: 3.2,
-    lightGrace: 2.6,
+    lightGrace: 3.2,
     shadowNear: 2.2,
     shadowHunt: 5.8,
     shadowBurnTime: 1.35,
@@ -42,7 +42,7 @@ export const DIFFICULTIES = {
     nearDuration: 4.0,
     huntDuration: 3.2,
     passDuration: 3.5,
-    lightGrace: 1.7,
+    lightGrace: 2.1,
     shadowNear: 1.8,
     shadowHunt: 4.5,
     shadowBurnTime: 1.55,
@@ -178,8 +178,10 @@ export class SchoolHorrorGame {
     this.stalkerState = 'near';
 
     if (valid === 'shadow_glare') {
-      this.ghostX = 0.28 + this.rng() * 0.44;
-      this.ghostY = 0.40 + this.rng() * 0.18;
+      // 中央リセット済みの懐中電灯から必ず外して、自分で振って照らす遊びにする
+      const side = this.rng() < 0.5 ? -1 : 1;
+      this.ghostX = side < 0 ? 0.18 + this.rng() * 0.14 : 0.68 + this.rng() * 0.14;
+      this.ghostY = 0.38 + this.rng() * 0.20;
       this.stalkerTimer = this.diff.shadowNear;
       this.stalkerMaxTimer = this.diff.shadowNear;
       this.events.push({ type: 'shadowWhisper' });
@@ -205,7 +207,7 @@ export class SchoolHorrorGame {
         return {
           level: 'near',
           ghost: 'shadow_glare',
-          text: '低い囁き声… 部屋に影が集まっている',
+          text: '低い囁き声… 影が集まる！ ライトをつけたまま備えろ',
           progress: clamp01(this.stalkerTimer / Math.max(0.01, this.stalkerMaxTimer)),
         };
       }
@@ -226,7 +228,7 @@ export class SchoolHorrorGame {
         return {
           level: 'near',
           ghost: 'statue_girl',
-          text: '不気味なチャイム… 何かが立ち止まった',
+          text: '不気味なチャイム… 消灯して動くな！',
           progress: clamp01(this.stalkerTimer / Math.max(0.01, this.stalkerMaxTimer)),
         };
       }
@@ -235,14 +237,14 @@ export class SchoolHorrorGame {
           return {
             level: 'light_warn',
             ghost: 'statue_girl',
-            text: '⚠ 教室の影だ！ ライトを消して動くな！',
+            text: '⚠ 教室の影だ！ 今すぐ消灯して動くな！',
             progress: clamp01(1 - this.lightWarnTimer / Math.max(0.01, this.diff.lightGrace)),
           };
         }
         return {
           level: 'passing',
           ghost: 'statue_girl',
-          text: '消灯中… そのまま部屋を出ずに待て',
+          text: '消灯中… そのまま動くな',
           progress: clamp01(1 - this.stalkerTimer / Math.max(0.01, this.stalkerMaxTimer)),
         };
       }
@@ -253,7 +255,7 @@ export class SchoolHorrorGame {
       return {
         level: 'near',
         ghost: 'patrol',
-        text: '足音が近づいている… 隠れる準備を',
+        text: '足音が近づいている… 消灯して隠れる準備を',
         progress: clamp01(this.stalkerTimer / Math.max(0.01, this.stalkerMaxTimer)),
       };
     }
@@ -261,7 +263,7 @@ export class SchoolHorrorGame {
       return {
         level: 'hunt',
         ghost: 'patrol',
-        text: '見回りが来る！ 隠れてライトを消せ！',
+        text: '見回りが来る！ 消灯して隠れろ！',
         progress: clamp01(this.stalkerTimer / Math.max(0.01, this.stalkerMaxTimer)),
       };
     }
@@ -270,7 +272,7 @@ export class SchoolHorrorGame {
         return {
           level: 'light_warn',
           ghost: 'patrol',
-          text: '⚠ ライトを消せ！！',
+          text: '⚠ 今すぐライトを消せ！！',
           progress: clamp01(1 - this.lightWarnTimer / Math.max(0.01, this.diff.lightGrace)),
         };
       }
@@ -321,6 +323,7 @@ export class SchoolHorrorGame {
     this.roomId = nextRoomId;
     this.visited.add(nextRoomId);
     this.notice = null;
+    this.safeNoticeTimer = 0;
     this.events.push({ type: 'doorCreak', roomId: nextRoomId });
 
     // 部屋移動直後の即死を防ぐ猶予バッファ
@@ -344,7 +347,7 @@ export class SchoolHorrorGame {
 
     if (nextRoomId === 'entrance' && this.keys.size >= TOTAL_KEYS) {
       this._setNotice('非常シャッターを照らして開けよう！', 'good', 2.8);
-    } else if (isRoomCleared(nextRoomId, this)) {
+    } else if (this.layout && this.layout[nextRoomId] && isRoomCleared(nextRoomId, this)) {
       this._setNotice('この部屋は探索済み（✓）', 'info', 1.8);
     }
     return true;
@@ -400,7 +403,7 @@ export class SchoolHorrorGame {
         this._setNotice(`最後のカギ（${TOTAL_KEYS}/${TOTAL_KEYS}）を入手！急いで昇降口へ！`, 'good', 3.4);
         this.threatMeter = Math.max(this.threatMeter, 88);
       } else {
-        this._setNotice(`${hs.text}（${this.keys.size}/${TOTAL_KEYS}）`, 'good', 3.0);
+        this._setNotice(`昇降口のカギを入手！（${this.keys.size}/${TOTAL_KEYS}）`, 'good', 3.0);
         if (this.stalkerState === 'calm') {
           this.threatMeter = Math.max(this.threatMeter, 78);
         }
