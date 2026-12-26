@@ -1,3 +1,4 @@
+import {farRubble,START,FAR_X} from './rubble-far-procedural.js';
 import {colossalRibs} from './rubble-colossal-remains.js';
 import {GLTFLoader} from '../03_field/vendor/GLTFLoader.js';
 import {heightAt,roadDistance,block,obstacles,isBlocked,rng,bounds} from '../03_field/world.js';
@@ -225,8 +226,8 @@ function chipGeometry(T,metal){
  }
  return geom(T,p,pal);
 }
-function farFloor(T){
- const p=[],pal=[],c=new T.Color(),xS=[478,489,510,541,581,644,722,834,957,1110,1295,1530];
+function farFloor(T,procedural=false){
+ const p=[],pal=[],c=new T.Color(),xS=procedural?FAR_X:[478,489,510,541,581,644,722,834,957,1110,1295,1530]; const rust=new T.Color(0x97745b),slate=new T.Color(0x676761),crust=new T.Color(0xc4ae8a),tmp=new T.Color();
  const zS=[];for(let z=-1234;z<=778;z+=21)zS.push(z);
  function shade(x,z){let a=.14+.25*Math.sin(z*.021+x*.012)**2+.18*Math.sin(z*.123-x*.082)**2;
   const lane=1-sm(4.8,14.1,channelDistance(x,z));
@@ -235,7 +236,9 @@ function farFloor(T){
  for(let j=1;j<zS.length;j++)for(let i=1;i<xS.length;i++){
   const a=[xS[i-1],zS[j-1]],b=[xS[i-1],zS[j]],e=[xS[i],zS[j-1]],f=[xS[i],zS[j]];
   for(const [x,z] of [a,b,e,b,f,e]){
-   const s=shade(x,z);p.push(x,bed(x,z)-.07,z);pal.push(s.r,s.g,s.b);
+      const s=shade(x,z),far=procedural?farRubble(x,z):null;
+   if(far?.fade)s.lerp(tmp.copy(slate).lerp(rust,far.oxidation).lerp(crust,far.salt*.39),far.fade*.78);
+   p.push(x,bed(x,z)-.07+(far?.height??0),z);pal.push(s.r,s.g,s.b);
   }
  }
  return geom(T,p,pal);
@@ -329,7 +332,7 @@ export function eastEntranceWeight(x,z){
  const cross=Math.abs(z-routePosition(x).z);
  return sm(294.,323.,x)*(1-sm(49.,78.,cross));
 }
-export function installRubbleSea(h,{loadWrecks=true,regional=false}={}){
+export function installRubbleSea(h,{loadWrecks=true,regional=false,proceduralFar=regional}={}){
  const {THREE:T,scene}=h;
  const rr=seededLayout();
  const root=new T.Group();root.name='瓦礫の海｜東岸 試作';scene.add(root);
@@ -393,10 +396,10 @@ export function installRubbleSea(h,{loadWrecks=true,regional=false}={}){
  let active=true;
  const tri=g=>(g.index?.count??g.attributes.position.count)/3;
  const put=(g,m,name)=>{const o=new T.Mesh(g,m);o.name=name;root.add(o);geo.push(g);bStats.push([name,tri(g)]);return o};
- const structures=ridgeGeometries(T,rr.reefs);
+ const structures=ridgeGeometries(T,proceduralFar?rr.reefs.filter(item=>item.x<START):rr.reefs);
  put(structures[0],mats[2],'砂と鋼の手前のうねり');
  put(structures[1],mats[2],'沖の崩れた防波堤');
- put(farFloor(T),mats[0],'既存地形の東端をつなぐ遠景のみ');
+ put(farFloor(T,proceduralFar),mats[0],'既存地形の東端をつなぐ遠景のみ');
  const fossilPaint=new T.MeshStandardMaterial({color:0xfffdee,vertexColors:true,side:T.DoubleSide,roughness:.95,metalness:.015,flatShading:false});
  // Dry, mineralized patches (not the rusty metal projection used for car wrecks).
  fossilPaint.onBeforeCompile=sh=>{
