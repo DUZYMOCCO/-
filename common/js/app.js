@@ -10,6 +10,7 @@ class GameStudioApp {
   constructor() {
     this.currentView = 'hub'; // 'hub' or 'game'
     this.activeGame = null;
+    this.gameCacheVersions = {};
     this.init();
   }
 
@@ -103,18 +104,28 @@ class GameStudioApp {
     this.loadGameVersions();
   }
 
-  // 各ゲームの <id>/sw-assets.js の gameVersion を読んでカードに表示する（版はゲーム側だけが持つ）。
-  // SWがネットワーク優先でキャッシュするため、オフラインでも直近の版が出る。
+  // 各ゲームの <id>/sw-assets.js の gameVersion（表示版）と version（キャッシュ版）を読む。
+  // version は起動時の動的 import の ?v= にも使い、iOS Safari が古い index.js を握り続けるのを防ぐ。
+  fetchGameCacheVersion(gameId) {
+    return fetch(`${gameId}/sw-assets.js`, { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.text() : ''))
+      .then((text) => {
+        const gv = /[\x22\x27]?gameVersion[\x22\x27]?\s*:\s*['"]([^'"]+)['"]/.exec(text);
+        const cv = /[\x22\x27]?version[\x22\x27]?\s*:\s*['"]([^'"]+)['"]/.exec(text);
+        const el = this.gamesGridEl && this.gamesGridEl.querySelector(`[data-version-for="${gameId}"]`);
+        if (gv && el) el.textContent = 'v' + gv[1];
+        if (cv) {
+          this.gameCacheVersions[gameId] = cv[1];
+          return cv[1];
+        }
+        return null;
+      })
+      .catch(() => null);
+  }
+
   loadGameVersions() {
     for (const game of games) {
-      fetch(`${game.id}/sw-assets.js`, { cache: 'no-cache' })
-        .then((res) => (res.ok ? res.text() : ''))
-        .then((text) => {
-          const m = /[\x22\x27]?gameVersion[\x22\x27]?\s*:\s*['"]([^'"]+)['"]/.exec(text);
-          const el = this.gamesGridEl.querySelector(`[data-version-for="${game.id}"]`);
-          if (m && el) el.textContent = 'v' + m[1];
-        })
-        .catch(() => {});
+      this.fetchGameCacheVersion(game.id);
     }
   }
 
@@ -161,7 +172,17 @@ class GameStudioApp {
     (async () => {
       let game = null;
       try {
-        const mod = await meta.load();
+        const ver = this.gameCacheVersions[gameId] || await this.fetchGameCacheVersion(gameId);
+        let mod;
+        if (ver) {
+          try {
+            mod = await import(`../../${gameId}/js/index.js?v=${encodeURIComponent(ver)}`);
+          } catch {
+            mod = await meta.load();
+          }
+        } else {
+          mod = await meta.load();
+        }
         game = mod.default;
         if (game.prepare) await game.prepare();
         this.currentView = 'game';

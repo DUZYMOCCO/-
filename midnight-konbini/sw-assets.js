@@ -2,8 +2,8 @@
 // このファイルはゲーム側の更新専用。バージョンを上げる＝このゲームのキャッシュだけが作り直される。
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['midnight-konbini'] = {
-  version: 'v6',
-  gameVersion: '1.2.1',
+  version: 'v7',
+  gameVersion: '1.2.2',
   files: [
     'css/konbini.css',
     'js/index.js',

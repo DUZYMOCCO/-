@@ -17,7 +17,7 @@ import {
   getUpgradeCost,
   getStoreLineup,
   buildShift,
-} from './rules.js?v=2';
+} from './rules.js?v=3';
 
 export {
   SHIFT_HOURS,

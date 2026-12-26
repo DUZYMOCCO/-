@@ -40,7 +40,7 @@ export const RULES = [
     id: 'wrong_item',
     title: '店にない品を出す客',
     short: '当店の取扱商品にない品・奇妙な品を出す客には売るな',
-    hint: '「台帳」の取扱商品と照合',
+    hint: '「商品・履歴」の取扱品と照合',
     checkMode: 'counter',
   },
   {

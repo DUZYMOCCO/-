@@ -36,6 +36,11 @@ export class KonbiniRenderer {
     this.time = 0;
     this.assets = {};
     this.grainTex = this._buildGrainTexture();
+    // 実シルエット影用のオフスクリーンバッファ（iOS Safari互換・source-in合成）
+    this.shadowCanvas = document.createElement('canvas');
+    this.shadowCanvas.width = 192;
+    this.shadowCanvas.height = 256;
+    this.shadowCtx = this.shadowCanvas.getContext('2d');
   }
 
   _buildGrainTexture() {
@@ -422,34 +427,32 @@ export class KonbiniRenderer {
     const bottomY = startBottomY + (endBottomY - startBottomY) * walk + breathe - bob;
     const topY = bottomY - fh;
 
-    // 影の有無（「影のない客」ルール用：頭上のにじみ円は使わず、床と胴体下部に接地する自然な影）
-    if (hasShadow && !isCctv && walk > 0.25) {
+    // 影の有無（「影のない客」ルール用：本人の実画像シルエットを source-in で塗りつぶした自然な影）
+    if (hasShadow && !isCctv && walk > 0.25 && this.shadowCtx) {
+      const shadowFade = clamp((walk - 0.25) / 0.55, 0, 1) * (motion.alpha ?? 1);
+      const sc = this.shadowCanvas;
+      const sg = this.shadowCtx;
+      sg.save();
+      sg.globalCompositeOperation = 'source-over';
+      sg.clearRect(0, 0, sc.width, sc.height);
+      sg.drawImage(img, 0, 0, sc.width, sc.height);
+      sg.globalCompositeOperation = 'source-in';
+      sg.fillStyle = '#030509';
+      sg.fillRect(0, 0, sc.width, sc.height);
+      sg.restore();
+
       ctx.save();
-      ctx.globalAlpha = clamp((walk - 0.25) / 0.55, 0, 1) * (motion.alpha ?? 1);
+      ctx.globalAlpha = 0.42 * shadowFade;
+      ctx.translate(cx - fw * 0.14, bottomY + 2);
+      ctx.transform(1, 0, -0.15, 0.96, 0, 0);
+      ctx.drawImage(sc, -fw * 0.5, -fh, fw, fh);
+      ctx.restore();
 
-      // 左奥へ長く落ちる床の接地影
-      const fx = cx - fw * 0.22;
-      const fy = bottomY - fh * 0.14;
-      const floorShadow = ctx.createRadialGradient(fx, fy, fw * 0.08, fx, fy, fw * 0.68);
-      floorShadow.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
-      floorShadow.addColorStop(0.55, 'rgba(0, 0, 0, 0.36)');
-      floorShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = floorShadow;
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, fw * 0.62, fh * 0.20, -0.06, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 肩〜胴体下部の柔らかなドロップシャドウ（首より下のみ）
-      const bodyX = cx - fw * 0.18;
-      const bodyY = topY + fh * 0.72;
-      const bodyGrad = ctx.createRadialGradient(bodyX, bodyY, fw * 0.06, bodyX, bodyY, fw * 0.44);
-      bodyGrad.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
-      bodyGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.28)');
-      bodyGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath();
-      ctx.ellipse(bodyX, bodyY, fw * 0.38, fh * 0.25, -0.06, 0, Math.PI * 2);
-      ctx.fill();
+      // 足元（胴体下端）の極薄い接地ライン
+      ctx.save();
+      ctx.globalAlpha = 0.24 * shadowFade;
+      ctx.fillStyle = '#020408';
+      ctx.fillRect(cx - fw * 0.44, bottomY - 4, fw * 0.88, 6);
       ctx.restore();
     }
 

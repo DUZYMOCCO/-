@@ -1,5 +1,23 @@
 # 深夜コンビニ・四番街店 — 作業報告（WORK_REPORT）
 
+## 2026-12-26 — v1.2.2 ハブのキャッシュ更新バグ修正・実シルエット影・商品ラインナップ明示
+- **やったこと**:
+  - **共有ハブ修正（`common/js/app.js` / `sw.js` `SHELL_VERSION`: `v242` → `v243` / `index.html`）**: 各ゲームの `sw-assets.js` から `version` を取得し、起動時の動的 `import` URL に `?v=<version>` を付与（`meta.load()` フォールバック付き）。これにより、iOS Safari が古い `index.js` をメモリ・HTTPキャッシュに握り続ける問題を根本解消。
+  - **実シルエット影（`renderer.js`）**: 丸い楕円グラデーション影を廃止し、オフスクリーン `shadowCanvas`＋`globalCompositeOperation = 'source-in'` で客本人そのままの頭・肩・胴体シルエット影を左後方へ傾けて描画（iOS Safari 互換、`ctx.filter` 不使用）。
+  - **商品ラインナップの見落とし解消（`rules.js` / `engine.js` / `index.js` / `konbini.css`）**:
+    - ボタン名を `📋 台帳` から **`📋 商品・履歴`** へ変更し、`wrong_item` ルール追加時のモーダルにも**全取扱商品の2列グリッド**を直接表示。
+    - 一時停止モーダル見出しを `商品・履歴（一時停止）`・`🛒 当店の取扱商品（これ以外は断る）` に整理。
+  - `sw-assets.js` を `v7` / `1.2.2`、`rules.js?v=3`、`engine.js?v=4`、`renderer.js?v=6`、`konbini.css?v=6` に更新。
+- **なぜ**:
+  - ユーザー実機が古い `v1.1.0` を掴み続けていたため「断るボタン押し出し」「商品ラインナップが見えない」が再発し、さらに「丸い影が人影に見えない」という的確な指摘を受けたため。
+- **検証結果**:
+  - `node --test midnight-konbini/tests/*.test.mjs`: **8/8 通過**（112.0ms）。
+  - `node --check`: `midnight-konbini/js/{rules,engine,renderer,sfx,index}.js` / `sw-assets.js` / `common/js/app.js` / `sw.js` すべて **エラーなし**（`CHECK_EXIT=0`）。
+- **残したこと**:
+  - スマホで一度「🔄 最新データに更新」後、タイトル **`v1.2.2`** の表示と影・商品ラインナップ・ボタン配置を確認してもらう。
+- **つまずいた点**:
+  - ハブが `?v=` なしで `index.js` を動的 import していたため、ゲーム側で `sw-assets.js` を上げても iOS Safari が旧 `index.js` を使い続ける構造になっていた（今回ハブ側で恒久対策）。
+
 ## 2026-12-26 — v1.2.1 コンビニ画面を全画面化・最小フローティングHUD＆自然な影へ刷新
 - **やったこと**:
   - 外側の枠・巨大な左右サイドパネル・黒い下部レジ帯を全廃し、**コンビニ映像（`#mk-viewport` / `#mk-canvas`）を100%フルスクリーン（`position: absolute; inset: 0;`）**に変更。
