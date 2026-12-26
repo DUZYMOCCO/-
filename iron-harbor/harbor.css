@@ -227,3 +227,19 @@ body.in-refuge #field-hud, body.in-refuge .adventure-tools, body.in-refuge .town
 .refuge-visit header{pointer-events:none}
 @media(max-height:430px){.refuge-visit .garden-step{bottom:max(8px,env(safe-area-inset-bottom));flex-direction:row-reverse}.refuge-visit .garden-info{bottom:58px}}
 @media(prefers-reduced-motion:reduce){.refuge-visit .garden-info{transition:none}}
+
+
+#district-links{margin:.4rem 0 .65rem}
+#district-links summary{font-weight:700;padding:8px 0;cursor:pointer}
+#district-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#district-map button{display:flex;align-items:center;gap:6px;min-width:0;min-height:44px;padding:3px 5px;border:1px solid #685950;border-radius:7px;background:#302a2b;color:#f5ede1;font:inherit;line-height:1.15;text-align:left;cursor:pointer}
+#district-map button:focus-visible,#district-close:focus-visible{outline:2px solid #f7bc78;outline-offset:1px}
+#district-map img{width:32px;height:31px;border-radius:4px;object-fit:cover;flex:none}
+#district-map span{font-size:.81rem;overflow-wrap:anywhere}
+#district-view{box-sizing:border-box;position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-height:none;max-width:none;margin:0;border:0;padding:0;color:#fff1dc;background:#141820;overflow:hidden}
+#district-view[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#district-view::backdrop{background:#101318}
+.district-head{display:flex;gap:12px;align-items:center;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left));border-bottom:1px solid #544438;background:#211b1d}
+#district-close{border:1px solid #b18259;border-radius:6px;min-height:36px;padding:2px 12px;background:#493126;color:#fff1dc;cursor:pointer}
+.district-scene iframe{display:block;width:100%;height:100%;border:0}
+@media(max-width:420px){#district-map{grid-template-columns:repeat(2,minmax(0,1fr))}}

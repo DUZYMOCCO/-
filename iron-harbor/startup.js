@@ -17,6 +17,8 @@ try {
     ?(await import('./03_field/dry-ruin-art.js')).installDryRuinPreview:null;
   const {installIntroRide}=await import('./03_field/ponco-intro.js');
   const host=startField({standIns:false,plugins:[...(dryRuin?[dryRuin]:[]),installAdventure,installUndergroundGallery,...(basinLink?[basinLink]:[])]});
+  const {installDistricts}=await import('./integration/districts.js');
+  host.install(installDistricts);
   const active=host.adventure;
   if(active)host.install(h=>installIntroRide(h,active.getProfile()));
   host.ready.then(({missing})=>{
