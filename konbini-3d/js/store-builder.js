@@ -2,7 +2,7 @@
  * 僕、アルバイトォォ！3D — 本格3Dコンビニ建築ビルダー（Three.js r170）
  * 全プロシージャルCanvasTexture＋InstancedMesh 3バッチ（130+商品）でモバイル60fps対応。
  */
-import { STORE_BOUNDS } from './store-layout.js';
+import { STORE_BOUNDS } from './store-layout.js?v=2';
 
 function makeCanvasTexture(THREE, w, h, drawFn, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
@@ -407,22 +407,22 @@ export function buildKonbiniScene(THREE) {
   const counterTopMat = mat('#f8fafc', 0.3, 0.08);
   const counterAccentMat = mat('#16a34a', 0.5, 0.1);
 
-  const counterBody = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.9, 0.7), counterMat);
-  counterBody.position.set(-3.2, 0.45, -2.9);
+  const counterBody = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.9, 0.65), counterMat);
+  counterBody.position.set(-3.7, 0.45, -2.88);
   root.add(counterBody);
-  const counterStripe = new THREE.Mesh(new THREE.BoxGeometry(4.02, 0.14, 0.04), counterAccentMat);
-  counterStripe.position.set(-3.2, 0.76, -2.54);
+  const counterStripe = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.14, 0.04), counterAccentMat);
+  counterStripe.position.set(-3.7, 0.76, -2.52);
   root.add(counterStripe);
-  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.06, 0.8), counterTopMat);
-  counterTop.position.set(-3.2, 0.93, -2.9);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.06, 0.75), counterTopMat);
+  counterTop.position.set(-3.7, 0.93, -2.88);
   root.add(counterTop);
 
-  // L字リターン
-  const counterSide = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, 1.8), counterMat);
-  counterSide.position.set(-1.35, 0.45, -3.45);
+  // L字リターン（奥壁との間に1.45mのスタッフ出入口を確保）
+  const counterSide = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.9, 0.8), counterMat);
+  counterSide.position.set(-1.75, 0.45, -2.95);
   root.add(counterSide);
-  const counterSideTop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 1.9), counterTopMat);
-  counterSideTop.position.set(-1.35, 0.93, -3.45);
+  const counterSideTop = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.06, 0.9), counterTopMat);
+  counterSideTop.position.set(-1.75, 0.93, -2.95);
   root.add(counterSideTop);
 
   // POSレジ端末・画面・コイントレイ

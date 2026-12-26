@@ -1,5 +1,22 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-26 — v1.0.1 レジ裏から出られない不具合の修正
+- **やったこと**:
+  - `store-layout.js`: `counter_main` を左壁寄り（`x: -5.75 .. -1.65`, `z: -3.20 .. -2.55`）に調整し、`counter_side` を `z: -3.35 .. -2.55` に短縮。奥壁（`z = -4.8`）との間に **`1.45m`** のスタッフ出入口を確保（プレイヤー直径 `0.84m` に対して十分な余白）。`SPOTS.playerStart` を `{ x: -3.1, z: -3.95, yaw: 0.32 }` に調整。
+  - `store-builder.js`: 3Dメッシュ（`counterBody` / `counterStripe` / `counterTop` / `counterSide` / `counterSideTop`）を新しい当たり判定寸法に完全一致させた。
+  - バージョン更新: `sw-assets.js`（`version: 'v2'`, `gameVersion: '1.0.1'`）、内部 `?v=2`（`store-builder.js` / `engine.js` / `scene-controller.js` / `index.js`）、タイトル表示版 `v1.0.1`。
+  - `tests/engine.test.mjs`: `SPOTS.playerStart` から `movePlayer()` でレジ裏を右（`x > -1.0`）→売場側（`z > -2.0`）へ抜けられる回帰テストを追加。
+- **なぜ**:
+  - `v1.0.0` では `counter_side` の奥端（`z = -4.35`）と奥壁（`z = -4.8`）の隙間が `0.45m` しかなく、プレイヤーの当たり判定直径 `0.84m`（半径 `0.42m`）が通れずレジ内に閉じ込められていたため。
+- **検証結果**:
+  - `node --test konbini-3d/tests/*.test.mjs`: **6/6 通過**（85.5ms。追加したレジ脱出テストを含む）。
+  - `node --check`: `konbini-3d/js/{store-layout,store-builder,engine,sfx,scene-controller,index}.js` および `konbini-3d/sw-assets.js` すべてエラーなし（`CHECK_EXIT=0`）。
+- **残したこと**:
+  - スマホ実機でのレジ出入り・操作感・3Dフレームレート確認。
+  - 次期フェーズ: 夜のライティング（`setLightingMode('night')`）を使ったホラー客・怪異イベントモード追加。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-26 — v1.0.0 新規作成（3Dコンビニ建築＆迷惑客アクション再現）
 - **やったこと**:
   - `iron-journey/vendor/` から `three.module.min.js`（r170）を `konbini-3d/vendor/` へ同梱し、完全オフライン3D構成を構築。

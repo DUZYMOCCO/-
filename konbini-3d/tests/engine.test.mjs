@@ -129,3 +129,20 @@ test('rating hitting 0 causes gameover; surviving SHIFT_DURATION reaches clear w
   assert.equal(g2.phase, 'clear');
   assert.ok(['S', 'A', 'B', 'C'].includes(g2.grade));
 });
+
+test('player can walk freely out of the checkout counter booth via movePlayer()', () => {
+  const g = new KonbiniActionGame(createRng(19));
+  g.start();
+  assert.equal(g.player.x, SPOTS.playerStart.x);
+  assert.equal(g.player.z, SPOTS.playerStart.z);
+
+  // +X方向（スタッフ出入口）へ歩いてレジの外側へ抜ける
+  g.player.yaw = Math.PI * 0.5;
+  for (let i = 0; i < 30; i++) g.movePlayer(1, 0, 0.05);
+  assert.ok(g.player.x > -1.0, `expected player to exit register booth rightwards, got x=${g.player.x}`);
+
+  // +Z方向（売場側）へ直進して店内通路へ出られることを確認
+  g.player.yaw = 0;
+  for (let i = 0; i < 30; i++) g.movePlayer(1, 0, 0.05);
+  assert.ok(g.player.z > -2.0, `expected player to walk into store floor, got z=${g.player.z}`);
+});

@@ -19,10 +19,10 @@ export const STORE_BOUNDS = {
 
 // 店内什器の AABB（3D描画と当たり判定で完全一致）
 export const COLLIDERS = [
-  // レジカウンター本体（正面）
-  { id: 'counter_main', minX: -5.2, maxX: -1.2, minZ: -3.25, maxZ: -2.55, height: 0.96 },
-  // レジカウンターL字リターン（右側）
-  { id: 'counter_side', minX: -1.55, maxX: -1.15, minZ: -4.35, maxZ: -2.55, height: 0.96 },
+  // レジカウンター本体（正面・左壁に付けて裏通路を確保）
+  { id: 'counter_main', minX: -5.75, maxX: -1.65, minZ: -3.20, maxZ: -2.55, height: 0.96 },
+  // レジカウンターL字リターン（右側・奥壁との間に1.45mのスタッフ出入口を確保）
+  { id: 'counter_side', minX: -1.95, maxX: -1.55, minZ: -3.35, maxZ: -2.55, height: 0.96 },
   // 中央ゴンドラ棚（左列）
   { id: 'gondola_left', minX: -2.05, maxX: -1.15, minZ: -0.7, maxZ: 2.9, height: 1.65 },
   // 中央ゴンドラ棚（右列）
@@ -38,7 +38,7 @@ export const COLLIDERS = [
 ];
 
 export const SPOTS = {
-  playerStart: { x: -3.1, z: -3.85, yaw: 0.25 },
+  playerStart: { x: -3.1, z: -3.95, yaw: 0.32 },
   registerWork: { x: -3.1, z: -3.75 },
   registerQueue: { x: -2.9, z: -1.95 },
   doorway: { x: 0.0, z: 5.0 },

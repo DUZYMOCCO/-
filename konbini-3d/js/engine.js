@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
-import { STORE_BOUNDS, COLLIDERS, SPOTS, resolvePlayerCollision } from './store-layout.js';
+import { STORE_BOUNDS, COLLIDERS, SPOTS, resolvePlayerCollision } from './store-layout.js?v=2';
 
 export { STORE_BOUNDS, COLLIDERS, SPOTS, resolvePlayerCollision };
 

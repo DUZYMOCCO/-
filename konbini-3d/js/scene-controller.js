@@ -2,7 +2,7 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・キャラクター・エフェクト・マーカー投影コントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js';
+import { buildKonbiniScene } from './store-builder.js?v=2';
 
 function makeFaceTexture(isNuisance, nuisanceType = null) {
   const c = document.createElement('canvas');
