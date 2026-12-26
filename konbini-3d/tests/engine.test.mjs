@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SHIFT_DURATION,
+  NUISANCE_LIST,
+  SPOTS,
+  COLLIDERS,
+  resolvePlayerCollision,
+  createRng,
+  KonbiniActionGame,
+} from '../js/engine.js';
+
+function stepFor(game, seconds, dt = 0.05) {
+  let t = 0;
+  while (t < seconds) {
+    game.step(dt);
+    t += dt;
+  }
+}
+
+test('resolvePlayerCollision keeps player inside store bounds and outside fixtures', () => {
+  const outWall = resolvePlayerCollision(-20, -20);
+  assert.ok(outWall.x >= -5.4 && outWall.z >= -4.4);
+
+  const counter = COLLIDERS.find((c) => c.id === 'counter_main');
+  const insideCounter = resolvePlayerCollision(-3.0, -2.9, 0.42);
+  const stillInside =
+    insideCounter.x > counter.minX &&
+    insideCounter.x < counter.maxX &&
+    insideCounter.z > counter.minZ &&
+    insideCounter.z < counter.maxZ;
+  assert.equal(stillInside, false, 'player must be pushed outside checkout counter');
+});
+
+test('normal customer walks through doors, queues at register, and checks out via interact()', () => {
+  const g = new KonbiniActionGame(createRng(11));
+  g.start();
+  const c = g.spawnNormalCustomer();
+  let sawDoorOpen = false;
+  for (let i = 0; i < 220; i++) {
+    g.step(0.05);
+    if (g.doorOpen > 0.3) sawDoorOpen = true;
+    if (c.state === 'waiting') break;
+  }
+  assert.equal(sawDoorOpen, true, 'automatic doors must open when customer enters');
+  assert.equal(c.state, 'waiting');
+
+  const hint = g.getContextHint();
+  assert.equal(hint.action, 'checkout');
+  assert.equal(g.interact(), true);
+  assert.equal(g.servedCount, 1);
+  assert.ok(g.sales >= c.price);
+  assert.equal(c.state, 'leaving');
+});
+
+test('all 5 nuisance types can spawn, act, and be ragdoll-launched by punch()', () => {
+  for (const def of NUISANCE_LIST) {
+    const g = new KonbiniActionGame(createRng(23));
+    g.start();
+    g.spawnTimer = 999;
+    g.nuisanceTimer = 999;
+    const n = g.spawnNuisance(def.id);
+
+    // ターゲット到着して悪さ開始まで進める
+    for (let i = 0; i < 260; i++) {
+      g.step(0.05);
+      if (n.state === 'acting') break;
+    }
+    assert.equal(n.state, 'acting', `${def.id} must reach acting state`);
+
+    if (def.id === 'fridge') {
+      g.step(0.2);
+      assert.ok(g.fridgeOpen > 0.05, 'fridge door must open for fridge diver');
+    }
+
+    // 目の前に移動して正面を向き殴る！
+    g.player.x = n.x;
+    g.player.z = n.z - 1.2;
+    g.player.yaw = 0; // +Z 正面
+    const salesBefore = g.sales;
+    assert.equal(g.punch(), true);
+    assert.equal(n.state, 'launched', `${def.id} must be launched on punch`);
+    assert.equal(g.defeatedCount, 1);
+    assert.ok(g.sales > salesBefore);
+    assert.ok(g.shoutText.length > 0);
+  }
+});
+
+test('punching a normal customer penalizes rating and resets combo; cleaning mess rewards yen', () => {
+  const g = new KonbiniActionGame(createRng(7));
+  g.start();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  const c = g.spawnNormalCustomer();
+  c.x = g.player.x;
+  c.z = g.player.z + 1.2;
+  g.player.yaw = 0;
+  g.combo = 3;
+  g.punch();
+  assert.equal(g.rating, 84);
+  assert.equal(g.combo, 0);
+
+  // 散らかったゴミを片付ける
+  g.messes.push({ id: 999, kind: 'trash', x: g.player.x + 0.5, z: g.player.z + 0.5 });
+  assert.equal(g.getContextHint().action, 'clean');
+  const sBefore = g.sales;
+  assert.equal(g.interact(), true);
+  assert.equal(g.messes.length, 0);
+  assert.equal(g.cleanedCount, 1);
+  assert.equal(g.sales, sBefore + 150);
+});
+
+test('rating hitting 0 causes gameover; surviving SHIFT_DURATION reaches clear with grade', () => {
+  const g = new KonbiniActionGame(createRng(3));
+  g.start();
+  g.rating = 10;
+  const c = g.spawnNormalCustomer();
+  c.x = g.player.x;
+  c.z = g.player.z + 1.2;
+  g.player.yaw = 0;
+  g.punch();
+  assert.equal(g.phase, 'gameover');
+
+  const g2 = new KonbiniActionGame(createRng(5));
+  g2.start();
+  g2.spawnTimer = 999;
+  g2.nuisanceTimer = 999;
+  stepFor(g2, SHIFT_DURATION + 0.5);
+  assert.equal(g2.phase, 'clear');
+  assert.ok(['S', 'A', 'B', 'C'].includes(g2.grade));
+});

@@ -72,6 +72,12 @@ export const games = [
     load: () => import('../../midnight-konbini/js/index.js'),
   },
   {
+    id: 'konbini-3d', section: 'casual', title: '僕、アルバイトォォ！3D', subtitle: '3Dコンビニ防衛＆迷惑客ブッ飛ばしバイト',
+    icon: '🥊', color: '#ea580c',
+    description: '3Dで本格建築したコンビニでワンオペバイト！普通にレジ打ちしつつ、冷蔵庫ダイバーや店内スモーカーなど迷惑客をぶん殴って吹っ飛ばせ！',
+    load: () => import('../../konbini-3d/js/index.js'),
+  },
+  {
     id: 'dada-survivor', section: 'kids', title: 'ダダサバイバーもどき', subtitle: 'ゆびで うごいて いきのこれ！',
     icon: '🐱', color: '#22c55e',
     description: 'こうげきは じどう！ 5つの ステージで ボスを たおして、たからばこの そうびで つよくなろう！',

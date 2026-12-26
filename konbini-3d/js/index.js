@@ -1,0 +1,421 @@
+/**
+ * 僕、アルバイトォォ！3D UI モジュール（v1.0.0）
+ * 全画面3Dコンビニ（Three.js r170）・左仮想スティック・右視点ドラッグ・大迫力パンチ！
+ */
+import { loadCss } from '../../common/js/load-css.js';
+import { storage } from '../../common/js/storage.js';
+import { sound } from '../../common/js/audio.js?v=151';
+import { KonbiniActionGame } from './engine.js?v=1';
+import { Konbini3DView } from './scene-controller.js?v=1';
+import {
+  unlockSfx,
+  playDoorChime,
+  playPunchWhiff,
+  playPunchHit,
+  playPunchWrong,
+  playCheckout,
+  playClean,
+  playNuisanceAlert,
+  playClear,
+  playGameOver,
+} from './sfx.js?v=1';
+
+const STATS_KEY = 'konbini_3d_stats_v1';
+
+function formatSec(sec) {
+  const s = Math.max(0, Math.ceil(sec || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export default {
+  async prepare() {
+    await loadCss(new URL('../css/konbini3d.css?v=1', import.meta.url).href);
+  },
+
+  init(container, onBackToHub) {
+    this.container = container;
+    this.onBackToHub = onBackToHub;
+    this.destroyed = false;
+    this.rafId = null;
+    this.lastTime = 0;
+
+    this.stats = { bestSales: 0, clears: 0, ...(storage.get(STATS_KEY, {}) || {}) };
+    this.game = new KonbiniActionGame();
+    this.keys = new Set();
+    this.stickVec = { x: 0, y: 0 };
+    this.stickPointerId = null;
+    this.stickOrigin = { x: 0, y: 0 };
+    this.lookPointerId = null;
+    this.lookLast = { x: 0, y: 0 };
+
+    this.buildDOM();
+    this.view = new Konbini3DView(this.canvas);
+    this.handleResize();
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(this.rootEl);
+
+    this.bindInputs();
+    this.updateSoundBtn();
+    this.updateTitleMeta();
+    this.syncHUD();
+
+    this.lastTime = performance.now();
+    this.loop = this.loop.bind(this);
+    this.rafId = requestAnimationFrame(this.loop);
+  },
+
+  buildDOM() {
+    this.container.innerHTML = `
+      <div class="k3-root is-title" id="k3-root">
+        <canvas class="k3-canvas" id="k3-canvas"></canvas>
+        <div class="k3-markers" id="k3-markers"></div>
+        <div class="k3-crosshair"></div>
+        <div class="k3-shout hidden" id="k3-shout"></div>
+        <div class="k3-notice" id="k3-notice"></div>
+
+        <!-- 左上フローティングHUD -->
+        <div class="k3-hud-tl">
+          <button type="button" class="k3-icon-btn k3-back-btn" id="k3-back" aria-label="工房にもどる">‹</button>
+          <div class="k3-pill">
+            <span class="k3-time" id="k3-time">01:30</span>
+            <span class="k3-rating" id="k3-rating">⭐100%</span>
+            <span class="k3-hits" id="k3-hits">💥0</span>
+            <span class="k3-sales" id="k3-sales">¥0</span>
+          </div>
+        </div>
+
+        <!-- 右上消音 -->
+        <div class="k3-hud-tr">
+          <button type="button" class="k3-icon-btn" id="k3-sound" aria-label="サウンド切替">🔊</button>
+        </div>
+
+        <!-- 左スティック表示 -->
+        <div class="k3-stick-base hidden" id="k3-stick-base">
+          <div class="k3-stick-knob" id="k3-stick-knob"></div>
+        </div>
+
+        <!-- 右下アクションボタン -->
+        <div class="k3-actions">
+          <button type="button" class="k3-btn-ctx" id="k3-ctx-btn" disabled>📟 レジ</button>
+          <button type="button" class="k3-btn-punch" id="k3-punch-btn">🥊 殴る！</button>
+        </div>
+
+        <!-- タイトルモーダル -->
+        <div class="k3-modal" id="k3-title-modal">
+          <div class="k3-card">
+            <div class="k3-title">僕、アルバイトォォ！3D</div>
+            <div class="k3-sub">普通の客はレジ打ち。<br>冷蔵庫侵入・喫煙・落書き・万引きの迷惑客は殴って吹っ飛ばせ！</div>
+            <div class="k3-meta" id="k3-title-meta"></div>
+            <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
+          </div>
+        </div>
+
+        <!-- クビ（ゲームオーバー）モーダル -->
+        <div class="k3-modal hidden" id="k3-over-modal">
+          <div class="k3-card">
+            <div class="k3-title danger">クビ…</div>
+            <div class="k3-sub" id="k3-over-reason"></div>
+            <div class="k3-btn-row">
+              <button type="button" class="k3-btn" id="k3-over-title">もどる</button>
+              <button type="button" class="k3-btn primary" id="k3-over-retry">やり直す</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- クリアモーダル -->
+        <div class="k3-modal hidden" id="k3-clear-modal">
+          <div class="k3-card">
+            <div class="k3-title clear" id="k3-clear-title">シフト終了！</div>
+            <div class="k3-stats">
+              <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-grade">A</div><div class="k3-stat-lbl">評価</div></div>
+              <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
+              <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-sales">¥0</div><div class="k3-stat-lbl">売上</div></div>
+            </div>
+            <div class="k3-btn-row">
+              <button type="button" class="k3-btn" id="k3-clear-title-btn">もどる</button>
+              <button type="button" class="k3-btn primary" id="k3-next-btn">次の日へ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const q = (s) => this.container.querySelector(s);
+    this.rootEl = q('#k3-root');
+    this.canvas = q('#k3-canvas');
+    this.markersEl = q('#k3-markers');
+    this.shoutEl = q('#k3-shout');
+    this.noticeEl = q('#k3-notice');
+    this.timeEl = q('#k3-time');
+    this.ratingEl = q('#k3-rating');
+    this.hitsEl = q('#k3-hits');
+    this.salesEl = q('#k3-sales');
+    this.soundBtn = q('#k3-sound');
+    this.ctxBtn = q('#k3-ctx-btn');
+    this.punchBtn = q('#k3-punch-btn');
+    this.stickBase = q('#k3-stick-base');
+    this.stickKnob = q('#k3-stick-knob');
+    this.titleModal = q('#k3-title-modal');
+    this.titleMeta = q('#k3-title-meta');
+    this.overModal = q('#k3-over-modal');
+    this.clearModal = q('#k3-clear-modal');
+  },
+
+  bindInputs() {
+    const q = (s) => this.container.querySelector(s);
+
+    q('#k3-back').addEventListener('click', () => {
+      this.destroy();
+      this.onBackToHub();
+    });
+    this.soundBtn.addEventListener('click', () => {
+      const muted = sound.toggleMute();
+      storage.setSoundMuted(muted);
+      this.updateSoundBtn();
+      if (!muted) { unlockSfx(); playCheckout(); }
+    });
+
+    q('#k3-start-btn').addEventListener('click', () => this.startRun(false));
+    q('#k3-over-retry').addEventListener('click', () => this.startRun(false));
+    q('#k3-next-btn').addEventListener('click', () => this.startRun(true));
+    q('#k3-over-title').addEventListener('click', () => this.returnToTitle());
+    q('#k3-clear-title-btn').addEventListener('click', () => this.returnToTitle());
+
+    this.punchBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      unlockSfx();
+      this.game.punch();
+      this.processEvents();
+      this.syncHUD();
+    });
+    this.ctxBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      unlockSfx();
+      this.game.interact();
+      this.processEvents();
+      this.syncHUD();
+    });
+
+    // 左画面タッチ＝仮想スティック、右画面ドラッグ＝視点回転
+    this.onPointerDown = (e) => {
+      if (this.game.phase !== 'playing') return;
+      if (e.target.closest('button, .k3-modal')) return;
+      unlockSfx();
+      const rect = this.rootEl.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      if (relX < 0.48 && this.stickPointerId === null) {
+        this.stickPointerId = e.pointerId;
+        this.stickOrigin = { x: e.clientX, y: e.clientY };
+        this.stickBase.style.left = `${e.clientX - rect.left}px`;
+        this.stickBase.style.top = `${e.clientY - rect.top}px`;
+        this.stickKnob.style.transform = 'translate(-50%, -50%)';
+        this.stickBase.classList.remove('hidden');
+      } else if (this.lookPointerId === null) {
+        this.lookPointerId = e.pointerId;
+        this.lookLast = { x: e.clientX, y: e.clientY };
+      }
+    };
+
+    this.onPointerMove = (e) => {
+      if (e.pointerId === this.stickPointerId) {
+        const dx = e.clientX - this.stickOrigin.x;
+        const dy = e.clientY - this.stickOrigin.y;
+        const maxR = 44;
+        const d = Math.hypot(dx, dy);
+        const clamped = d > maxR ? maxR / d : 1;
+        const cx = dx * clamped;
+        const cy = dy * clamped;
+        this.stickVec.x = cx / maxR;
+        this.stickVec.y = -cy / maxR;
+        this.stickKnob.style.transform = `translate(calc(-50% + ${cx}px), calc(-50% + ${cy}px))`;
+      } else if (e.pointerId === this.lookPointerId) {
+        const dx = e.clientX - this.lookLast.x;
+        const dy = e.clientY - this.lookLast.y;
+        this.lookLast = { x: e.clientX, y: e.clientY };
+        this.game.turnPlayer(-dx * 0.0058, -dy * 0.0042);
+      }
+    };
+
+    this.onPointerUp = (e) => {
+      if (e.pointerId === this.stickPointerId) {
+        this.stickPointerId = null;
+        this.stickVec.x = 0;
+        this.stickVec.y = 0;
+        this.stickBase.classList.add('hidden');
+      }
+      if (e.pointerId === this.lookPointerId) {
+        this.lookPointerId = null;
+      }
+    };
+
+    this.rootEl.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+
+    // PC キーボード操作
+    this.onKeyDown = (e) => {
+      const k = e.key.toLowerCase();
+      this.keys.add(k);
+      if (this.game.phase !== 'playing') return;
+      if (k === ' ') {
+        e.preventDefault();
+        unlockSfx();
+        this.game.punch();
+      } else if (k === 'e' || k === 'enter') {
+        e.preventDefault();
+        unlockSfx();
+        this.game.interact();
+      }
+    };
+    this.onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+  },
+
+  handleResize() {
+    const r = this.rootEl.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) this.view.resize(r.width, r.height);
+  },
+
+  updateSoundBtn() {
+    this.soundBtn.textContent = sound.isMuted ? '🔇' : '🔊';
+  },
+
+  updateTitleMeta() {
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v1.0.0`;
+  },
+
+  startRun(nextDay = false) {
+    unlockSfx();
+    this.titleModal.classList.add('hidden');
+    this.overModal.classList.add('hidden');
+    this.clearModal.classList.add('hidden');
+    this.game.start(nextDay);
+    this.syncHUD();
+  },
+
+  returnToTitle() {
+    this.overModal.classList.add('hidden');
+    this.clearModal.classList.add('hidden');
+    this.game.reset(false);
+    this.updateTitleMeta();
+    this.titleModal.classList.remove('hidden');
+    this.syncHUD();
+  },
+
+  processEvents() {
+    const events = this.game.drainEvents();
+    for (const ev of events) {
+      if (ev.type === 'doorChime') playDoorChime();
+      else if (ev.type === 'punchWhiff') playPunchWhiff();
+      else if (ev.type === 'punchHit') {
+        playPunchHit();
+        this.view.spawnHitBurst(ev.x, ev.y, ev.z, true);
+      } else if (ev.type === 'punchWrong') playPunchWrong();
+      else if (ev.type === 'checkout') playCheckout();
+      else if (ev.type === 'cleanMess') playClean();
+      else if (ev.type === 'nuisanceAlert') playNuisanceAlert();
+      else if (ev.type === 'gameover') {
+        playGameOver();
+        this.container.querySelector('#k3-over-reason').textContent = ev.reason;
+        this.overModal.classList.remove('hidden');
+      } else if (ev.type === 'clear') {
+        playClear();
+        this.stats.clears += 1;
+        if (this.game.sales > this.stats.bestSales) this.stats.bestSales = this.game.sales;
+        storage.set(STATS_KEY, this.stats);
+        storage.setHighScore('konbini-3d', this.stats.bestSales);
+        this.container.querySelector('#k3-clear-title').textContent = `${this.game.day}日目 シフト終了！`;
+        this.container.querySelector('#k3-clear-grade').textContent = this.game.grade;
+        this.container.querySelector('#k3-clear-hits').textContent = String(this.game.defeatedCount);
+        this.container.querySelector('#k3-clear-sales').textContent = `¥${this.game.sales.toLocaleString()}`;
+        this.clearModal.classList.remove('hidden');
+      }
+    }
+  },
+
+  syncHUD() {
+    const g = this.game;
+    this.rootEl.classList.toggle('is-title', g.phase === 'title');
+    this.timeEl.textContent = formatSec(g.timeLeft);
+    this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
+    this.hitsEl.textContent = `💥${g.defeatedCount}`;
+    this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
+
+    const hint = g.getContextHint();
+    this.ctxBtn.disabled = !hint.action;
+    this.ctxBtn.textContent = hint.label;
+    this.ctxBtn.classList.toggle('ready', !!hint.action);
+
+    if (g.shoutTimer > 0) {
+      this.shoutEl.textContent = g.shoutText;
+      this.shoutEl.classList.remove('hidden');
+    } else {
+      this.shoutEl.classList.add('hidden');
+    }
+
+    if (g.notice) {
+      this.noticeEl.textContent = g.notice.text;
+      this.noticeEl.className = `k3-notice show ${g.notice.tone}`;
+    } else {
+      this.noticeEl.className = 'k3-notice';
+    }
+
+    const markers = this.view.getProjectedMarkers(g);
+    this.markersEl.innerHTML = markers
+      .map(
+        (m) =>
+          `<div class="k3-marker ${m.tone}${m.offscreen ? ' edge' : ''}" style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px">${m.label}</div>`
+      )
+      .join('');
+  },
+
+  loop(now) {
+    if (this.destroyed) return;
+    const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+
+    // 移動ベクトル統合（左スティック＋キーボードWASD）
+    let fwd = this.stickVec.y;
+    let strafe = this.stickVec.x;
+    if (this.keys.has('w')) fwd += 1;
+    if (this.keys.has('s')) fwd -= 1;
+    if (this.keys.has('d')) strafe += 1;
+    if (this.keys.has('a')) strafe -= 1;
+    if (this.keys.has('arrowleft')) this.game.turnPlayer(2.2 * dt, 0);
+    if (this.keys.has('arrowright')) this.game.turnPlayer(-2.2 * dt, 0);
+
+    const moving = Math.hypot(fwd, strafe) > 0.08 && this.game.phase === 'playing';
+    if (moving) this.game.movePlayer(fwd, strafe, dt);
+
+    this.game.step(dt);
+    this.processEvents();
+    this.view.render(this.game, dt, moving);
+    this.syncHUD();
+
+    this.rafId = requestAnimationFrame(this.loop);
+  },
+
+  destroy() {
+    this.destroyed = true;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    if (this.rootEl) this.rootEl.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    if (this.view) {
+      this.view.dispose();
+      this.view = null;
+    }
+  },
+};

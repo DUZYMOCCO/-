@@ -1,0 +1,366 @@
+/* 僕、アルバイトォォ！3D スタイル（100%全画面3D・最小フローティングHUD） */
+
+.k3-root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: #1a2230;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k3-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.k3-root.is-title .k3-hud-tl,
+.k3-root.is-title .k3-hud-tr,
+.k3-root.is-title .k3-actions,
+.k3-root.is-title .k3-crosshair,
+.k3-root.is-title .k3-markers {
+  display: none;
+}
+
+/* 3D空間投影マーカー */
+.k3-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  overflow: hidden;
+}
+
+.k3-marker {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+.k3-marker.danger {
+  background: rgba(185, 28, 28, 0.92);
+  border: 1px solid #fca5a5;
+  color: #fff;
+}
+
+.k3-marker.good {
+  background: rgba(6, 95, 70, 0.9);
+  border: 1px solid #6ee7b7;
+  color: #ecfdf5;
+}
+
+.k3-marker.edge {
+  opacity: 0.85;
+  border-style: dashed;
+}
+
+/* 中央レティクル */
+.k3-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  z-index: 14;
+}
+
+/* コミック叫びカットイン */
+.k3-shout {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: #fde047;
+  color: #7f1d1d;
+  border: 3px solid #dc2626;
+  font-size: 22px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 25;
+  animation: k3Pop 0.16s ease-out;
+}
+
+.k3-shout.hidden { display: none; }
+
+@keyframes k3Pop {
+  from { transform: translateX(-50%) rotate(-9deg) scale(0.5); }
+  to { transform: translateX(-50%) rotate(-4deg) scale(1); }
+}
+
+/* 通知トースト */
+.k3-notice {
+  position: absolute;
+  top: max(50px, calc(env(safe-area-inset-top, 0px) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: rgba(10, 15, 24, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 20;
+}
+
+.k3-notice.show { opacity: 1; }
+.k3-notice.good { border-color: #34d399; color: #a7f3d0; }
+.k3-notice.danger { border-color: #f87171; color: #fecaca; background: rgba(65, 10, 16, 0.92); }
+
+/* 左上ステータスHUD */
+.k3-hud-tl {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: max(8px, env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 18;
+}
+
+.k3-hud-tr {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  z-index: 18;
+}
+
+.k3-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(10, 15, 24, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f8fafc;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.k3-back-btn { font-size: 24px; padding-bottom: 2px; }
+
+.k3-pill {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: rgba(10, 15, 24, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.k3-time { color: #38bdf8; }
+.k3-rating { color: #fde047; }
+.k3-hits { color: #fb923c; }
+.k3-sales { color: #86efac; }
+
+/* 仮想左スティック */
+.k3-stick-base {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  background: rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  z-index: 16;
+}
+
+.k3-stick-base.hidden { display: none; }
+
+.k3-stick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  transform: translate(-50%, -50%);
+}
+
+/* 右下アクションボタン */
+.k3-actions {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 18;
+}
+
+.k3-btn-ctx {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.k3-btn-ctx.ready {
+  border-color: #5eead4;
+  background: rgba(15, 118, 110, 0.92);
+  color: #ecfeff;
+  box-shadow: 0 0 16px rgba(94, 234, 212, 0.45);
+}
+
+.k3-btn-ctx:disabled { opacity: 0.45; }
+
+.k3-btn-punch {
+  width: 96px;
+  height: 76px;
+  border-radius: 20px;
+  border: 2px solid #fca5a5;
+  background: linear-gradient(180deg, #ea580c 0%, #b91c1c 100%);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.55);
+  cursor: pointer;
+}
+
+.k3-btn-punch:active { transform: scale(0.92); }
+
+/* モーダル */
+.k3-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 12, 18, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.k3-modal.hidden { display: none; }
+
+.k3-card {
+  width: 100%;
+  max-width: 340px;
+  background: #101722;
+  border: 1.5px solid #334155;
+  border-radius: 18px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+}
+
+.k3-title {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.k3-title.danger { color: #f87171; }
+.k3-title.clear { color: #5eead4; }
+
+.k3-sub {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.k3-meta {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.k3-btn {
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.k3-btn.primary {
+  background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+  border-color: #fdba74;
+  color: #fff;
+}
+
+.k3-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.k3-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.k3-stat {
+  background: #090e16;
+  border: 1px solid #263344;
+  border-radius: 10px;
+  padding: 8px 4px;
+}
+
+.k3-stat-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.k3-stat-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
