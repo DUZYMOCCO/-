@@ -69,16 +69,86 @@ test('buildShift is deterministic, obeys repeat_customer rules, and never create
   }
 });
 
+function waitUntilAtCounter(game, maxSeconds = 12, dt = 0.05, defendBackdoor = false) {
+  let t = 0;
+  while (t < maxSeconds) {
+    if (game.phase === 'hour_intro') game.dismissHourIntro();
+    if (game.phase === 'dawn' || game.phase === 'gameover') return;
+    if (defendBackdoor && game.backdoorState !== 'closed') {
+      game.setViewMode('backdoor');
+    } else if (defendBackdoor && game.viewMode === 'backdoor') {
+      game.setViewMode('counter');
+    }
+    if (game.phase === 'playing' && game.customerStage === 'at_counter' && (!defendBackdoor || game.backdoorState === 'closed')) {
+      return;
+    }
+    game.step(dt);
+    t += dt;
+  }
+  assert.fail(`timed out waiting for customerStage=at_counter (got phase=${game.phase}, stage=${game.customerStage})`);
+}
+
+test('empty store idle -> outside -> entering -> at_counter -> leaving staging and door events', () => {
+  const g = new KonbiniShiftGame(defaultSaveData(), createRng(101));
+  g.startShift();
+  assert.equal(g.phase, 'hour_intro');
+  g.dismissHourIntro();
+  assert.equal(g.phase, 'playing');
+  assert.equal(g.customerStage, 'idle');
+  assert.equal(g.currentCustomer, null);
+  assert.equal(g.canDecide(), false);
+
+  const startPatience = g.patience;
+  const seenStages = new Set([g.customerStage]);
+  const seenEvents = [];
+  let maxDoorOpen = 0;
+
+  for (let i = 0; i < 120; i++) {
+    g.step(0.05);
+    seenStages.add(g.customerStage);
+    if (g.doorOpen > maxDoorOpen) maxDoorOpen = g.doorOpen;
+    seenEvents.push(...g.drainEvents());
+    if (g.customerStage === 'at_counter') break;
+    assert.equal(g.patience, startPatience, 'patience must not drain before at_counter');
+    assert.equal(g.canDecide(), false, 'cannot decide before at_counter');
+  }
+
+  assert.ok(seenStages.has('idle'));
+  assert.ok(seenStages.has('outside'));
+  assert.ok(seenStages.has('entering'));
+  assert.equal(g.customerStage, 'at_counter');
+  assert.equal(g.canDecide(), true);
+  assert.ok(maxDoorOpen > 0.5, 'automatic door must slide open during entry');
+  assert.ok(seenEvents.some((e) => e.type === 'doorSlide' && e.opening));
+  assert.ok(seenEvents.some((e) => e.type === 'doorSlide' && !e.opening));
+  assert.ok(seenEvents.some((e) => e.type === 'doorChime'));
+  assert.ok(seenEvents.some((e) => e.type === 'footstep'), 'human customer should emit footsteps');
+
+  // 会計後は leaving に遷移し、再度ドアが開いてから次の idle へ
+  assert.equal(g.serve(), true);
+  assert.equal(g.customerStage, 'leaving');
+  assert.equal(g.canDecide(), false);
+  let sawLeaveOpen = false;
+  for (let i = 0; i < 60; i++) {
+    g.step(0.05);
+    const evs = g.drainEvents();
+    if (evs.some((e) => e.type === 'doorSlide' && e.opening)) sawLeaveOpen = true;
+    if (g.customerStage === 'idle') break;
+  }
+  assert.equal(sawLeaveOpen, true, 'automatic door must re-open when customer leaves');
+  assert.equal(g.customerStage, 'idle');
+});
+
 test('serving human earns revenue and logs history; refusing human loses lights down to gameover', () => {
   const g = new KonbiniShiftGame(defaultSaveData(), createRng(42));
   g.startShift();
   assert.equal(g.phase, 'hour_intro');
   g.dismissHourIntro();
   assert.equal(g.phase, 'playing');
+  waitUntilAtCounter(g);
 
   // 00:00 の1人目は人間
   assert.equal(g.currentCustomer.faction, 'human');
-  stepFor(g, 0.8);
   const price = g.currentCustomer.item.price;
   assert.equal(g.serve(), true);
   assert.equal(g.shiftSales, price);
@@ -90,15 +160,12 @@ test('serving human earns revenue and logs history; refusing human loses lights 
   g2.startShift();
   g2.dismissHourIntro();
   for (let i = 0; i < 3; i++) {
-    // 次の人間まで怪異なら断ってやり過ごす
-    while (g2.currentCustomer && g2.currentCustomer.faction !== 'human') {
-      stepFor(g2, 0.8);
+    waitUntilAtCounter(g2);
+    while (g2.phase === 'playing' && g2.currentCustomer && g2.currentCustomer.faction !== 'human') {
       g2.refuse();
-      if (g2.phase === 'hour_intro') g2.dismissHourIntro();
+      waitUntilAtCounter(g2);
     }
-    stepFor(g2, 0.8);
-    g2.refuse();
-    if (g2.phase === 'hour_intro') g2.dismissHourIntro();
+    if (g2.phase === 'playing') g2.refuse();
   }
   assert.equal(g2.lights, 0);
   assert.equal(g2.phase, 'gameover');
@@ -108,9 +175,9 @@ test('serving anomaly triggers instant gameover naming the rule; refusing grants
   const g = new KonbiniShiftGame(defaultSaveData(), createRng(7));
   g.startShift();
   g.dismissHourIntro();
-  stepFor(g, 0.8);
+  waitUntilAtCounter(g);
   g.serve(); // 00:00 の人間を会計
-  stepFor(g, 0.8);
+  waitUntilAtCounter(g);
   assert.equal(g.currentCustomer.faction, 'hostile_anomaly');
   const expectedTitle = g.shift.ruleSequence[0].title;
   g.serve();
@@ -120,12 +187,14 @@ test('serving anomaly triggers instant gameover naming the rule; refusing grants
   const g2 = new KonbiniShiftGame(defaultSaveData(), createRng(7));
   g2.startShift();
   g2.dismissHourIntro();
-  stepFor(g2, 0.8);
+  waitUntilAtCounter(g2);
   g2.serve();
-  stepFor(g2, 0.8);
+  waitUntilAtCounter(g2);
   assert.equal(g2.refuse(), true);
   assert.equal(g2.refusedAnomalyCount, 1);
   assert.equal(g2.hazardBonus, 300);
+  assert.equal(g2.customerStage, 'leaving');
+  stepFor(g2, 1.5);
   assert.equal(g2.phase, 'hour_intro');
   assert.equal(g2.activeRules.length, 2);
 });
@@ -134,6 +203,7 @@ test('backdoor event: staring closes door safely; ignoring costs 1 light', () =>
   const g = new KonbiniShiftGame(defaultSaveData(), createRng(15));
   g.startShift();
   g.dismissHourIntro();
+  waitUntilAtCounter(g);
   g.backdoorState = 'creaking';
   g.backdoorTimer = g.backdoorGrace;
   g.backdoorCloseProgress = 0;
@@ -153,16 +223,22 @@ test('backdoor event: staring closes door safely; ignoring costs 1 light', () =>
   assert.equal(g.lights, g.maxLights - 1);
 });
 
-test('setPaused freezes patience and backdoor timers', () => {
+test('setPaused freezes stageTimer, doorOpen, patience, and backdoor timers', () => {
   const g = new KonbiniShiftGame(defaultSaveData(), createRng(21));
   g.startShift();
   g.dismissHourIntro();
-  stepFor(g, 0.8);
+  stepFor(g, 2.5); // entering 中
   g.backdoorState = 'creaking';
   g.backdoorTimer = 4.0;
+  const stageBefore = g.customerStage;
+  const timerBefore = g.stageTimer;
+  const doorBefore = g.doorOpen;
   const pBefore = g.patience;
   g.setPaused(true);
   stepFor(g, 5.0);
+  assert.equal(g.customerStage, stageBefore);
+  assert.equal(g.stageTimer, timerBefore);
+  assert.equal(g.doorOpen, doorBefore);
   assert.equal(g.patience, pBefore);
   assert.equal(g.backdoorTimer, 4.0);
   g.setPaused(false);
@@ -173,8 +249,8 @@ test('full shift dawn report, upgrades, and nextDay progression apply real effec
   g.startShift();
   let guard = 0;
   while (g.phase !== 'dawn' && guard++ < 50) {
-    if (g.phase === 'hour_intro') g.dismissHourIntro();
-    stepFor(g, 0.8);
+    waitUntilAtCounter(g, 16, 0.05, true);
+    if (g.phase === 'dawn') break;
     if (g.currentCustomer.faction === 'human') g.serve();
     else g.refuse();
   }

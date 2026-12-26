@@ -163,3 +163,93 @@ export function playBuyUpgrade() {
   tone(c, 880, 880, 0.09, 'sine', 0.12, 0);
   tone(c, 1175, 1175, 0.18, 'sine', 0.12, 0.08);
 }
+
+export function playDoorSlide(opening = true) {
+  const c = getCtx();
+  if (!c) return;
+  const src = c.createBufferSource();
+  src.buffer = getNoiseBuf(c);
+  const flt = c.createBiquadFilter();
+  flt.type = 'bandpass';
+  flt.frequency.setValueAtTime(opening ? 380 : 620, c.currentTime);
+  flt.frequency.exponentialRampToValueAtTime(opening ? 680 : 320, c.currentTime + 0.36);
+  flt.Q.value = 1.6;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, c.currentTime);
+  g.gain.linearRampToValueAtTime(0.048, c.currentTime + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.38);
+  src.connect(flt).connect(g).connect(c.destination);
+  src.start();
+  src.stop(c.currentTime + 0.4);
+}
+
+export function playFootstep(proximity = 0.5) {
+  const c = getCtx();
+  if (!c) return;
+  const vol = 0.03 + Math.max(0, Math.min(1, proximity)) * 0.05;
+  tone(c, 125, 58, 0.085, 'triangle', vol, 0);
+  const src = c.createBufferSource();
+  src.buffer = getNoiseBuf(c);
+  const flt = c.createBiquadFilter();
+  flt.type = 'lowpass';
+  flt.frequency.value = 460;
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol * 0.65, c.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.065);
+  src.connect(flt).connect(g).connect(c.destination);
+  src.start();
+  src.stop(c.currentTime + 0.075);
+}
+
+let ambienceNodes = null;
+
+export function startAmbience() {
+  if (ambienceNodes) return;
+  const c = getCtx();
+  if (!c) return;
+
+  // ごく静かな深夜の雨音（ループノイズ）
+  const rainLen = c.sampleRate * 2;
+  const rainBuf = c.createBuffer(1, rainLen, c.sampleRate);
+  const rd = rainBuf.getChannelData(0);
+  for (let i = 0; i < rainLen; i++) rd[i] = Math.random() * 2 - 1;
+  const rainSrc = c.createBufferSource();
+  rainSrc.buffer = rainBuf;
+  rainSrc.loop = true;
+  const rainFlt = c.createBiquadFilter();
+  rainFlt.type = 'bandpass';
+  rainFlt.frequency.value = 1150;
+  rainFlt.Q.value = 0.7;
+  const rainGain = c.createGain();
+  rainGain.gain.value = 0.013;
+  rainSrc.connect(rainFlt).connect(rainGain).connect(c.destination);
+  rainSrc.start();
+
+  // かすかな蛍光灯ハム音（60Hz + 120Hz）
+  const hum1 = c.createOscillator();
+  hum1.type = 'sine';
+  hum1.frequency.value = 60;
+  const hum2 = c.createOscillator();
+  hum2.type = 'sine';
+  hum2.frequency.value = 120;
+  const humGain = c.createGain();
+  humGain.gain.value = 0.0045;
+  hum1.connect(humGain);
+  hum2.connect(humGain);
+  humGain.connect(c.destination);
+  hum1.start();
+  hum2.start();
+
+  ambienceNodes = { rainSrc, rainFlt, rainGain, hum1, hum2, humGain };
+}
+
+export function stopAmbience() {
+  if (!ambienceNodes) return;
+  const n = ambienceNodes;
+  ambienceNodes = null;
+  try { n.rainSrc.stop(); } catch {}
+  try { n.hum1.stop(); } catch {}
+  try { n.hum2.stop(); } catch {}
+  try { n.rainSrc.disconnect(); n.rainFlt.disconnect(); n.rainGain.disconnect(); } catch {}
+  try { n.hum1.disconnect(); n.hum2.disconnect(); n.humGain.disconnect(); } catch {}
+}

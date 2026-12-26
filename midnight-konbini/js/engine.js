@@ -124,8 +124,18 @@ export class KonbiniShiftGame {
     this.hour = 0;
     this.activeRules = [this.shift.ruleSequence[0]];
     this.customerIndex = -1;
+    this.pendingCustomerIndex = 0;
     this.currentCustomer = null;
+    this.customerStage = 'idle'; // 'idle' | 'outside' | 'entering' | 'at_counter' | 'leaving'
+    this.stageTimer = 0;
+    this.stageDuration = 1;
     this.approachProgress = 0;
+    this.doorOpen = 0;
+    this.doorTarget = 0;
+    this.sensorActive = false;
+    this.leavingOutcome = null;
+    this.passerby = { active: false, progress: 0, dir: 1, speed: 0.35 };
+    this.footstepIndex = 0;
     this.patience = this.maxPatience;
     this.minuteProgress = 0;
 
@@ -188,8 +198,8 @@ export class KonbiniShiftGame {
     this.phase = 'playing';
     this.hourIntroTimer = 0;
     this.phaseTime = 0;
-    if (!this.currentCustomer) {
-      this._arriveCustomer(this.customerIndex + 1);
+    if (!this.currentCustomer && this.customerStage === 'idle') {
+      this._enterIdle(this.customerIndex + 1, this.customerIndex < 0);
     }
     return true;
   }
@@ -243,12 +253,7 @@ export class KonbiniShiftGame {
     this.notice = { text, tone, timer: duration };
   }
 
-  _arriveCustomer(idx) {
-    if (idx >= this.shift.schedule.length) {
-      this._finishShift();
-      return;
-    }
-
+  _prepareCustomer(idx) {
     const template = this.shift.schedule[idx];
     const cust = {
       ...template,
@@ -272,16 +277,70 @@ export class KonbiniShiftGame {
     }
 
     this.customerIndex = idx;
-    this.currentCustomer = cust;
+    return cust;
+  }
+
+  _enterIdle(nextIdx, quick = false) {
+    if (nextIdx >= this.shift.schedule.length) {
+      this._finishShift();
+      return;
+    }
+    this.currentCustomer = null;
+    this.pendingCustomerIndex = nextIdx;
+    this.customerStage = 'idle';
     this.approachProgress = 0;
-    this.patience = this.maxPatience;
+    this.leavingOutcome = null;
+    this.doorTarget = 0;
+    this.sensorActive = false;
+    this.stageDuration = quick ? 0.9 : 1.5 + this.rng() * 1.4;
+    this.stageTimer = this.stageDuration;
     this.minuteProgress = 0;
 
-    if (this.shift.backdoorSlots.has(idx) && this.backdoorState === 'closed') {
-      this.backdoorDelay = 1.4 + this.rng() * 1.4;
+    if (nextIdx >= 1 && this.rng() < 0.45) {
+      this.passerby = {
+        active: true,
+        progress: 0,
+        dir: this.rng() < 0.5 ? 1 : -1,
+        speed: 0.34 + this.rng() * 0.16,
+      };
+    } else {
+      this.passerby.active = false;
+    }
+
+    // 無人の静かな時間にも裏口が軋むことがある
+    if (this.shift.backdoorSlots.has(nextIdx) && this.backdoorState === 'closed' && this.rng() < 0.35) {
+      this.backdoorDelay = 0.45 + this.rng() * 0.6;
     } else {
       this.backdoorDelay = -1;
     }
+  }
+
+  _enterOutside(idx) {
+    if (idx >= this.shift.schedule.length) {
+      this._finishShift();
+      return;
+    }
+    this.currentCustomer = this._prepareCustomer(idx);
+    this.customerStage = 'outside';
+    this.approachProgress = 0;
+    this.stageDuration = 1.15;
+    this.stageTimer = 1.15;
+    this.sensorActive = true;
+    this.doorTarget = 0;
+    this.passerby.active = false;
+  }
+
+  _enterEntering() {
+    const cust = this.currentCustomer;
+    if (!cust) return;
+    this.customerStage = 'entering';
+    this.stageDuration = 1.55;
+    this.stageTimer = 1.55;
+    this.approachProgress = 0;
+    this.footstepIndex = 0;
+    this.doorTarget = 1;
+    this.sensorActive = true;
+    this.events.push({ type: 'doorSlide', opening: true });
 
     const isEerie =
       cust.faction === 'hostile_anomaly' &&
@@ -289,9 +348,45 @@ export class KonbiniShiftGame {
     this.events.push({ type: 'doorChime', eerie: isEerie });
   }
 
-  _advanceAfterDecision() {
-    this.currentCustomer = null;
+  _enterAtCounter() {
+    this.customerStage = 'at_counter';
+    this.approachProgress = 1;
+    this.stageTimer = 0;
+    this.patience = this.maxPatience;
+    this.minuteProgress = 0;
+    if (this.doorTarget !== 0) {
+      this.doorTarget = 0;
+      this.events.push({ type: 'doorSlide', opening: false });
+    }
+    this.sensorActive = false;
+
+    if (
+      this.shift.backdoorSlots.has(this.customerIndex) &&
+      this.backdoorState === 'closed' &&
+      this.backdoorDelay < 0
+    ) {
+      this.backdoorDelay = 1.2 + this.rng() * 1.4;
+    }
+  }
+
+  _startLeaving(outcome) {
     this.backdoorDelay = -1;
+    this.customerStage = 'leaving';
+    this.leavingOutcome = outcome;
+    this.stageDuration = outcome === 'refused_anomaly' ? 1.25 : 1.05;
+    this.stageTimer = this.stageDuration;
+    this.sensorActive = true;
+    this.doorTarget = 0;
+  }
+
+  _finishLeaving() {
+    this.currentCustomer = null;
+    this.leavingOutcome = null;
+    if (this.doorTarget !== 0) {
+      this.doorTarget = 0;
+      this.events.push({ type: 'doorSlide', opening: false });
+    }
+    this.sensorActive = false;
     if (this.viewMode === 'cctv') {
       this.viewMode = 'counter';
     }
@@ -307,6 +402,8 @@ export class KonbiniShiftGame {
       this.hour = nextCust.hour;
       this.activeRules = this.shift.ruleSequence.slice(0, this.hour + 1);
       this.viewMode = 'counter';
+      this.customerStage = 'idle';
+      this.pendingCustomerIndex = nextIdx;
       this.backdoorState = 'closed';
       this.backdoorTimer = 0;
       this.backdoorCloseProgress = 0;
@@ -321,7 +418,7 @@ export class KonbiniShiftGame {
       return;
     }
 
-    this._arriveCustomer(nextIdx);
+    this._enterIdle(nextIdx, false);
   }
 
   _finishShift() {
@@ -329,6 +426,11 @@ export class KonbiniShiftGame {
     this.phaseTime = 0;
     this.viewMode = 'counter';
     this.currentCustomer = null;
+    this.customerStage = 'idle';
+    this.leavingOutcome = null;
+    this.doorTarget = 0;
+    this.sensorActive = false;
+    this.passerby.active = false;
     this.backdoorState = 'closed';
     this.backdoorTimer = 0;
     this.backdoorCloseProgress = 0;
@@ -388,7 +490,7 @@ export class KonbiniShiftGame {
       !this.paused &&
       this.viewMode !== 'backdoor' &&
       !!this.currentCustomer &&
-      this.approachProgress >= 0.45
+      this.customerStage === 'at_counter'
     );
   }
 
@@ -422,7 +524,7 @@ export class KonbiniShiftGame {
     });
     this.events.push({ type: 'registerSale', price: cust.item.price });
     this._setNotice(`会計完了 +¥${cust.item.price.toLocaleString()}`, 'good', 1.8);
-    this._advanceAfterDecision();
+    this._startLeaving('served');
     return true;
   }
 
@@ -435,14 +537,14 @@ export class KonbiniShiftGame {
       this.hazardBonus += 300;
       this.events.push({ type: 'refuseOk', rule: cust.violatedRule });
       this._setNotice('✓ 怪異を追い返した（危険手当 +¥300）', 'good', 2.2);
-      this._advanceAfterDecision();
+      this._startLeaving('refused_anomaly');
       return true;
     }
 
     // 人間のお客様を誤って断った
     this.events.push({ type: 'refuseWrong' });
     const alive = this._loseLight('人間のお客様を断ってしまった…');
-    if (alive) this._advanceAfterDecision();
+    if (alive) this._startLeaving('refused_human');
     return true;
   }
 
@@ -465,6 +567,7 @@ export class KonbiniShiftGame {
     if (this.phase === 'hour_intro') {
       this.phaseTime += dt;
       if (!this.paused) {
+        this.doorOpen = Math.max(0, this.doorOpen - dt * 2.6);
         this.hourIntroTimer -= dt;
         if (this.hourIntroTimer <= 0) {
           this.dismissHourIntro();
@@ -475,6 +578,7 @@ export class KonbiniShiftGame {
 
     if (this.phase !== 'playing') {
       this.phaseTime += dt;
+      this.doorOpen = Math.max(0, this.doorOpen - dt * 2.6);
       return;
     }
 
@@ -489,9 +593,20 @@ export class KonbiniShiftGame {
       if (this.notice.timer <= 0) this.notice = null;
     }
 
-    // 客の接近
-    if (this.currentCustomer && this.approachProgress < 1) {
-      this.approachProgress = Math.min(1, this.approachProgress + dt * 1.35);
+    // 自動ドアの滑らかな開閉
+    const doorStep = dt * 2.6;
+    if (this.doorOpen < this.doorTarget) {
+      this.doorOpen = Math.min(this.doorTarget, this.doorOpen + doorStep);
+    } else if (this.doorOpen > this.doorTarget) {
+      this.doorOpen = Math.max(this.doorTarget, this.doorOpen - doorStep);
+    }
+
+    // ドアの外を通り過ぎる人影
+    if (this.passerby.active) {
+      this.passerby.progress += dt * this.passerby.speed;
+      if (this.passerby.progress >= 1) {
+        this.passerby.active = false;
+      }
     }
 
     // 裏口イベントの発動・進行
@@ -533,8 +648,68 @@ export class KonbiniShiftGame {
       }
     }
 
-    // 客の待ち時間（裏口を見張っている間は 0.25倍 に減速して公平にする）
-    if (this.currentCustomer && this.approachProgress >= 0.45) {
+    // 来店ステージ進行（無人の間 → ドア外の人影 → 入店 → 接客 → 退店）
+    if (this.customerStage === 'idle') {
+      this.stageTimer -= dt;
+      if (this.stageTimer <= 0) {
+        this._enterOutside(this.pendingCustomerIndex);
+      }
+      return;
+    }
+
+    if (this.customerStage === 'outside') {
+      this.stageTimer -= dt;
+      if (this.stageTimer <= 0) {
+        this._enterEntering();
+      }
+      return;
+    }
+
+    if (this.customerStage === 'entering') {
+      this.stageTimer -= dt;
+      this.approachProgress = Math.max(0, Math.min(1, 1 - this.stageTimer / Math.max(0.01, this.stageDuration)));
+
+      // 影なし・カメラ不可視の怪異は足音も鳴らない
+      const cust = this.currentCustomer;
+      const silentGhost =
+        cust &&
+        cust.faction === 'hostile_anomaly' &&
+        (cust.violatedRule === 'no_shadow' || cust.violatedRule === 'cctv_invisible');
+      const marks = [0.2, 0.5, 0.78];
+      const prox = [0.35, 0.65, 0.95];
+      if (!silentGhost && this.footstepIndex < marks.length && this.approachProgress >= marks[this.footstepIndex]) {
+        this.events.push({ type: 'footstep', proximity: prox[this.footstepIndex] });
+        this.footstepIndex += 1;
+      }
+
+      if (this.approachProgress >= 0.55 && this.doorTarget === 1) {
+        this.doorTarget = 0;
+        this.sensorActive = false;
+        this.events.push({ type: 'doorSlide', opening: false });
+      }
+
+      if (this.stageTimer <= 0) {
+        this._enterAtCounter();
+      }
+      return;
+    }
+
+    if (this.customerStage === 'leaving') {
+      this.stageTimer -= dt;
+      const lp = Math.max(0, Math.min(1, 1 - this.stageTimer / Math.max(0.01, this.stageDuration)));
+      const openAt = this.leavingOutcome === 'refused_anomaly' ? 0.38 : 0.22;
+      if (lp >= openAt && this.doorTarget === 0) {
+        this.doorTarget = 1;
+        this.events.push({ type: 'doorSlide', opening: true });
+      }
+      if (this.stageTimer <= 0) {
+        this._finishLeaving();
+      }
+      return;
+    }
+
+    // 客の待ち時間（at_counter のみ。裏口を見張っている間は 0.25倍 に減速して公平にする）
+    if (this.customerStage === 'at_counter' && this.currentCustomer) {
       const rate = this.viewMode === 'backdoor' ? 0.25 : 1.0;
       this.patience -= dt * rate;
       this.minuteProgress = Math.max(0, Math.min(1, 1 - this.patience / Math.max(1, this.maxPatience)));
@@ -552,7 +727,7 @@ export class KonbiniShiftGame {
           return;
         }
         const alive = this._loseLight('お客様を待たせすぎた…');
-        if (alive) this._advanceAfterDecision();
+        if (alive) this._startLeaving('timeout_human');
       }
     }
   }

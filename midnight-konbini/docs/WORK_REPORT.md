@@ -1,5 +1,30 @@
 # 深夜コンビニ・四番街店 — 作業報告（WORK_REPORT）
 
+## 2026-12-26 — v1.2.0 無人の間・自動ドア開閉・外の人影・入退店演出を追加
+- **やったこと**:
+  - `engine.js` に来店ステージ機械（`idle` → `outside` → `entering` → `at_counter` → `leaving`）を導入。
+    - `idle`（無人の静かな間。2人目以降は約45%で雨のドア外を人影が通過し、時には無人の間に裏口も軋む）。
+    - `outside`（閉じたガラス扉の向こうに立つ人影＋センサーLED点灯）。
+    - `entering`（自動ドア開閉・チャイム・3段階の接近足音。※`no_shadow` / `cctv_invisible` は無音で歩いてくる）。
+    - `at_counter`（ここでのみ待ち時間が減り判断ボタンが有効化）。
+    - `leaving`（追い返した怪異は一瞬睨んで振動してから後退、ドアが再度開いて退店）。
+    - 一時停止（`setPaused(true)`）で `stageTimer` / `doorOpen` も完全停止。
+  - `renderer.js` に `_computeCoverRect` と `_renderDoorwayAndOutside` を追加し、`bg-counter.webp` の開口部座標（`ix: 0.468..0.654, iy: 0.365..0.602`）へ**雨スジ・外の人影・アルミサッシ＆すりガラス帯付きスライド自動ドア・センサーLED**をレジ＆`CAM-01`の両方で同期描画。カメラ不可視怪異は「`CAM-01` 上で無人の雨道へドアだけが開く」恐怖演出になる。
+  - `renderer.js` で客の入退店（奥のドア位置・小スケール・暗がり＋歩行上下揺れ ⇄ 手前のレジ）と、待機中トレイ表記（`待機中…`）を追加。
+  - `sfx.js` に `playDoorSlide` / `playFootstep` / `startAmbience`（極小の雨音＋蛍光灯ハム）/ `stopAmbience` を追加し、`index.js` でミュート・タイトル・ゲームオーバー・クリア・破棄と連動。
+  - `sw-assets.js` を `v5` / `1.2.0`、`engine.js?v=3`、`renderer.js?v=4`、`sfx.js?v=2` に更新。
+  - `tests/engine.test.mjs` に `waitUntilAtCounter`（裏口防衛対応）と入退店ライフサイクル・ドアイベント・一時停止テストを追加（8件）。
+- **なぜ**:
+  - ユーザーから「ドアも開けずに唐突に入ってくるから流れ作業みたい。誰もいない瞬間や、自動ドアの向こうに人影が見える演出がほしい」とのフィードバックを受け、原作らしい静寂と緊張の緩急を作るため。
+- **検証結果**:
+  - `node --test midnight-konbini/tests/*.test.mjs`: **8/8 通過**（106.1ms）。
+  - `node --check midnight-konbini/js/{rules,engine,renderer,sfx,index}.js` / `sw-assets.js`: **エラーなし**（`CHECK_EXIT=0`）。
+- **残したこと**:
+  - 実機でのテンポ・雨音音量・ドア開閉の見え方チェック。
+  - 次期フェーズ: お化けも含めたコンビニ運営シミュレーション要素（友好怪異・専用商品・仕入れ等）。
+- **つまずいた点**:
+  - なし（テスト側で無人の間に発生した裏口イベントを防衛するようにしたら、全3灯生存の朝5時クリアまで整合）。
+
 ## 2026-12-26 — v1.1.1 店舗台帳に取扱商品ラインナップを追加
 - **やったこと**:
   - `rules.js` に `getStoreLineup(upgrades)` を追加し、`buildShift` と UI が同じ単一データ源（`premium_stock` 解禁と価格倍率を反映）を参照するように統一。`wrong_item` の文言を「当店の取扱商品にない品・奇妙な品を出す客には売るな／「台帳」の取扱商品と照合」へ改善。

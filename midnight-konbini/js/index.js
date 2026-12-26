@@ -1,6 +1,6 @@
 /**
- * 深夜コンビニ・四番街店 UI モジュール（v1.1.1）
- * 人間のお客様にだけ販売し、怪異はお断り。常時表示の防犯カメラ・申し送り付箋・店舗台帳・裏口監視・設備投資。
+ * 深夜コンビニ・四番街店 UI モジュール（v1.2.0）
+ * 無人の間・雨と自動ドア開閉・外の人影・常時防犯カメラ・申し送り付箋・店舗台帳・設備投資。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
@@ -12,11 +12,15 @@ import {
   getUpgradeCost,
   formatHour,
   defaultSaveData,
-} from './engine.js?v=2';
-import { KonbiniRenderer } from './renderer.js?v=3';
+} from './engine.js?v=3';
+import { KonbiniRenderer } from './renderer.js?v=4';
 import {
   unlockSfx,
   playDoorChime,
+  playDoorSlide,
+  playFootstep,
+  startAmbience,
+  stopAmbience,
   playRegisterSale,
   playRefuse,
   playCctvSwitch,
@@ -27,7 +31,7 @@ import {
   playGameOver,
   playDawnClear,
   playBuyUpgrade,
-} from './sfx.js?v=1';
+} from './sfx.js?v=2';
 
 const SAVE_KEY = 'midnight_konbini_save_v1';
 const ASSET_VER = 'v=1';
@@ -285,7 +289,13 @@ export default {
       const muted = sound.toggleMute();
       storage.setSoundMuted(muted);
       this.updateSoundBtn();
-      if (!muted) { unlockSfx(); playCctvSwitch(); }
+      if (muted) {
+        stopAmbience();
+      } else {
+        unlockSfx();
+        playCctvSwitch();
+        if (this.game.phase === 'playing' || this.game.phase === 'hour_intro') startAmbience();
+      }
     });
 
     this.startBtn.addEventListener('click', () => this.startShift(false));
@@ -339,6 +349,7 @@ export default {
       this.dawnModal.classList.add('hidden');
       this.game.nextDay();
       this.save();
+      startAmbience();
       this.processEvents();
       this.syncHUD();
     });
@@ -359,8 +370,8 @@ export default {
     const g = this.game;
     const hasProgress = g.day > 1 || g.cash > 0 || g.totalClears > 0;
     this.titleMetaEl.textContent = hasProgress
-      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.1.1`
-      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.1.1';
+      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.2.0`
+      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.2.0';
     this.startBtn.textContent = hasProgress ? `${g.day}日目の夜勤を始める` : '夜勤を始める';
     this.resetBtn.classList.toggle('hidden', !hasProgress);
   },
@@ -381,12 +392,14 @@ export default {
     this.dawnModal.classList.add('hidden');
     this.game.startShift(resetProgress);
     if (resetProgress) this.save();
+    startAmbience();
     this.processEvents();
     this.syncHUD();
   },
 
   returnToTitle() {
     this.clearOverTimer();
+    stopAmbience();
     this.manualModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.dawnModal.classList.add('hidden');
@@ -498,6 +511,8 @@ export default {
     const events = this.game.drainEvents();
     for (const ev of events) {
       if (ev.type === 'doorChime') playDoorChime(ev.eerie);
+      else if (ev.type === 'doorSlide') playDoorSlide(ev.opening);
+      else if (ev.type === 'footstep') playFootstep(ev.proximity);
       else if (ev.type === 'registerSale') playRegisterSale();
       else if (ev.type === 'refuseOk' || ev.type === 'refuseWrong') playRefuse();
       else if (ev.type === 'cctvSwitch') playCctvSwitch();
@@ -526,6 +541,7 @@ export default {
         }
         this.introModal.classList.remove('hidden');
       } else if (ev.type === 'gameover') {
+        stopAmbience();
         playGameOver();
         this.introModal.classList.add('hidden');
         this.clearOverTimer();
@@ -536,6 +552,7 @@ export default {
           this.overModal.classList.remove('hidden');
         }, 620);
       } else if (ev.type === 'dawn') {
+        stopAmbience();
         playDawnClear();
         this.save();
         this.renderDawnShop();
@@ -560,13 +577,13 @@ export default {
       this.introModal.classList.add('hidden');
     }
 
-    // 待ち時間バー
-    if (g.phase === 'playing' && g.currentCustomer) {
+    // 待ち時間バー（接客中のみ表示）
+    if (g.phase === 'playing' && g.customerStage === 'at_counter' && g.currentCustomer) {
       const ratio = Math.max(0, Math.min(1, g.patience / Math.max(1, g.maxPatience)));
       this.patienceEl.style.width = `${Math.round(ratio * 100)}%`;
       this.patienceEl.className = `mk-patience-fill${ratio < 0.28 ? ' danger' : ratio < 0.55 ? ' warn' : ''}`;
     } else {
-      this.patienceEl.style.width = '100%';
+      this.patienceEl.style.width = '0%';
       this.patienceEl.className = 'mk-patience-fill';
     }
 
@@ -643,6 +660,7 @@ export default {
 
   destroy() {
     this.destroyed = true;
+    stopAmbience();
     this.clearOverTimer();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
