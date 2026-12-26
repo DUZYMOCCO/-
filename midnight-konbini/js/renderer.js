@@ -23,11 +23,15 @@ function wrapText(ctx, text, maxWidth) {
 }
 
 export class KonbiniRenderer {
-  constructor(canvas) {
+  constructor(canvas, cctvCanvas = null) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.width = 360;
     this.height = 480;
+    this.cctvCanvas = cctvCanvas;
+    this.cctvCtx = cctvCanvas ? cctvCanvas.getContext('2d') : null;
+    this.cctvWidth = 200;
+    this.cctvHeight = 150;
     this.dpr = 1;
     this.time = 0;
     this.assets = {};
@@ -68,6 +72,43 @@ export class KonbiniRenderer {
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  resizeCctv(width, height) {
+    if (!this.cctvCanvas || !this.cctvCtx) return;
+    const w = Math.max(1, Math.floor(width));
+    const h = Math.max(1, Math.floor(height));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cctvWidth = w;
+    this.cctvHeight = h;
+    this.cctvCanvas.width = Math.floor(w * dpr);
+    this.cctvCanvas.height = Math.floor(h * dpr);
+    this.cctvCanvas.style.width = `${w}px`;
+    this.cctvCanvas.style.height = `${h}px`;
+    this.cctvCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  renderCctvFeed(game) {
+    if (!this.cctvCtx) return;
+    const ctx = this.cctvCtx;
+    const w = this.cctvWidth;
+    const h = this.cctvHeight;
+    ctx.save();
+    ctx.clearRect(0, 0, w, h);
+    this._renderCctv(ctx, w, h, game, true);
+
+    if (game.phase === 'gameover') {
+      ctx.fillStyle = `rgba(6, 12, 8, ${Math.floor(this.time * 10) % 2 === 0 ? 0.72 : 0.45})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f87171';
+      ctx.font = '900 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NO SIGNAL', w * 0.5, h * 0.5);
+    }
+
+    this._drawVignette(ctx, w, h, true);
+    ctx.restore();
   }
 
   _getImg(key) {
@@ -138,18 +179,24 @@ export class KonbiniRenderer {
     ctx.restore();
   }
 
-  _drawCustomerSprite(ctx, w, h, img, progress, isCctv = false, hasShadow = true) {
+  _drawCustomerSprite(ctx, w, h, img, progress, isCctv = false, hasShadow = true, compact = false) {
     if (!img) return null;
     const ease = 1 - Math.pow(1 - clamp(progress, 0, 1), 3);
     const scale = 0.68 + ease * 0.32;
-    const breathe = Math.sin(this.time * 2.1) * 2.5;
-    const trayH = 60;
-    const stageH = Math.max(120, h - trayH);
-    const isWide = w >= h * 1.15;
-    const fh = (isWide ? stageH * 0.90 : Math.min(stageH * 0.80, Math.max(100, stageH - 68))) * scale;
+    const breathe = Math.sin(this.time * 2.1) * (compact ? 1.5 : 2.5);
+    let fh;
+    let bottomY;
+    if (isCctv && compact) {
+      fh = h * 0.86 * scale;
+      bottomY = h * 0.98 + breathe;
+    } else {
+      const trayH = 56;
+      const stageH = Math.max(120, h - trayH);
+      fh = stageH * 0.90 * scale;
+      bottomY = h - trayH + 8 + (1 - ease) * (-stageH * 0.08) + breathe;
+    }
     const fw = fh * (384 / 512);
     const cx = w * 0.5;
-    const bottomY = h - trayH + 6 + (1 - ease) * (-stageH * 0.08) + breathe;
     const topY = bottomY - fh;
 
     // 影の有無（「影のない客」ルールがスマホで一目でわかるよう純Canvas2Dで描写・iOS Safari互換）
@@ -205,11 +252,11 @@ export class KonbiniRenderer {
     ctx.drawImage(img, cx - fw * 0.5, topY, fw, fh);
     ctx.restore();
 
-    return { cx, topY, bottomY, fw, fh, isWide };
+    return { cx, topY, bottomY, fw, fh };
   }
 
   _drawCounterTray(ctx, w, h, cust, isCctv = false) {
-    const trayH = 60;
+    const trayH = 56;
     const trayY = h - trayH;
     ctx.save();
     ctx.fillStyle = isCctv ? 'rgba(10, 18, 16, 0.88)' : 'rgba(11, 15, 22, 0.9)';
@@ -227,8 +274,8 @@ export class KonbiniRenderer {
     }
 
     const it = cust.item;
-    const cardW = Math.min(w - 24, 300);
-    const cardH = 44;
+    const cardW = Math.min(w - 20, 300);
+    const cardH = 40;
     const cx = (w - cardW) * 0.5;
     const cy = trayY + (trayH - cardH) * 0.5;
 
@@ -258,79 +305,40 @@ export class KonbiniRenderer {
     ctx.restore();
   }
 
-  _drawSpeechBubble(ctx, w, h, text, layout = null) {
+  _drawSpeechBubble(ctx, w, h, text) {
     if (!text) return;
     ctx.save();
     ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    const lineH = 19;
-    const rightStart = layout ? layout.cx + layout.fw * 0.44 + 10 : 0;
-    const placeRight = !!(layout && layout.isWide && w - rightStart - 10 >= 120);
-
-    if (placeRight) {
-      const maxTextW = Math.max(96, Math.min(210, w - rightStart - 30));
-      const lines = wrapText(ctx, text, maxTextW);
-      const bw = Math.min(w - rightStart - 10, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 20);
-      const bh = lines.length * lineH + 14;
-      const bx = rightStart;
-      const by = clamp(layout.topY + layout.fh * 0.12, 12, Math.max(12, h - 60 - bh - 10));
-
-      ctx.fillStyle = 'rgba(245, 248, 252, 0.95)';
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.48)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, 12);
-      ctx.fill();
-      ctx.stroke();
-
-      // 左向きのしっぽ（顔の方を指す）
-      const tailY = clamp(layout.topY + layout.fh * 0.24, by + 12, by + bh - 12);
-      ctx.beginPath();
-      ctx.moveTo(bx, tailY - 6);
-      ctx.lineTo(bx - 9, tailY);
-      ctx.lineTo(bx, tailY + 6);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#0f172a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      lines.forEach((ln, i) => {
-        ctx.fillText(ln, bx + bw * 0.5, by + 7 + lineH * i + lineH * 0.5);
-      });
-      ctx.restore();
-      return;
-    }
-
-    const maxTextW = Math.min(w - 52, 268);
+    const lineH = 18;
+    const maxTextW = Math.max(120, Math.min(w - 40, 340));
     const lines = wrapText(ctx, text, maxTextW);
-    const bw = Math.min(w - 28, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24);
-    const bh = lines.length * lineH + 16;
+    const bw = Math.min(w - 24, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24);
+    const bh = lines.length * lineH + 12;
     const bx = (w - bw) * 0.5;
-    const by = layout
-      ? clamp(layout.topY - bh - 12, 10, Math.max(10, layout.topY - bh - 8))
-      : Math.max(12, h * 0.04);
+    // レジトレイ（56px）のすぐ上に固定し、どの画面比率でも絶対に顔へ被らせない
+    const by = h - 56 - bh - 8;
 
-    ctx.fillStyle = 'rgba(245, 248, 252, 0.95)';
-    ctx.strokeStyle = 'rgba(30, 41, 59, 0.48)';
-    ctx.lineWidth = 1.4;
+    ctx.fillStyle = 'rgba(10, 15, 24, 0.90)';
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, 12);
+    ctx.roundRect(bx, by, bw, bh, 11);
     ctx.fill();
     ctx.stroke();
 
-    // 下向きのしっぽ
+    // 上向きの小さなしっぽ（お客さんの方向を指す）
     ctx.beginPath();
-    ctx.moveTo(w * 0.5 - 7, by + bh);
-    ctx.lineTo(w * 0.5, by + bh + 8);
-    ctx.lineTo(w * 0.5 + 7, by + bh);
+    ctx.moveTo(w * 0.5 - 6, by);
+    ctx.lineTo(w * 0.5, by - 7);
+    ctx.lineTo(w * 0.5 + 6, by);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     lines.forEach((ln, i) => {
-      ctx.fillText(ln, w * 0.5, by + 8 + lineH * i + lineH * 0.5);
+      ctx.fillText(ln, w * 0.5, by + 6 + lineH * i + lineH * 0.5);
     });
     ctx.restore();
   }
@@ -362,22 +370,22 @@ export class KonbiniRenderer {
     const cust = game.currentCustomer;
     if (cust) {
       const img = this._getImg(cust.portrait);
-      const layout = this._drawCustomerSprite(ctx, w, h, img, game.approachProgress, false, cust.hasShadow);
+      this._drawCustomerSprite(ctx, w, h, img, game.approachProgress, false, cust.hasShadow, false);
       if (game.approachProgress >= 0.55) {
-        this._drawSpeechBubble(ctx, w, h, cust.line, layout);
+        this._drawSpeechBubble(ctx, w, h, cust.line);
       }
     }
     this._drawCounterTray(ctx, w, h, cust, false);
   }
 
-  _renderCctv(ctx, w, h, game) {
+  _renderCctv(ctx, w, h, game, compact = false) {
     const bg = this._getImg('bg-counter');
     ctx.save();
     if (bg) {
       ctx.filter = game.hasHdCctv
         ? 'grayscale(0.85) sepia(0.18) hue-rotate(85deg) contrast(1.18) brightness(0.96)'
         : 'grayscale(1) sepia(0.28) hue-rotate(85deg) contrast(1.22) brightness(0.82)';
-      this._drawCover(ctx, bg, w, h, 1.09, -12);
+      this._drawCover(ctx, bg, w, h, compact ? 1.06 : 1.09, compact ? -4 : -12);
     } else {
       ctx.fillStyle = '#07120d';
       ctx.fillRect(0, 0, w, h);
@@ -387,17 +395,17 @@ export class KonbiniRenderer {
     const cust = game.currentCustomer;
     if (cust) {
       if (cust.cctvMode === 'invisible') {
-        // カメラには一切映らない（床と商品だけ！）
+        // カメラには一切映らない（無人の店内！）
       } else if (cust.cctvMode === 'distorted') {
         const ghost = this._getImg('anom-cctv') || this._getImg('anom-smile');
-        const jitter = Math.sin(this.time * 42) * 3;
+        const jitter = Math.sin(this.time * 42) * (compact ? 2.2 : 3);
         ctx.save();
         ctx.translate(jitter, 0);
-        this._drawCustomerSprite(ctx, w, h, ghost, game.approachProgress, true, false);
+        this._drawCustomerSprite(ctx, w, h, ghost, game.approachProgress, true, false, compact);
         ctx.restore();
       } else {
         const img = this._getImg(cust.portrait);
-        this._drawCustomerSprite(ctx, w, h, img, game.approachProgress, true, false);
+        this._drawCustomerSprite(ctx, w, h, img, game.approachProgress, true, false, compact);
       }
     }
 
@@ -426,43 +434,55 @@ export class KonbiniRenderer {
     // カメラオーバーレイUI（● REC / CAM-01 / 時刻）
     ctx.save();
     ctx.strokeStyle = 'rgba(134, 239, 172, 0.55)';
-    ctx.lineWidth = 2;
-    const m = 14;
-    const cl = 18;
+    ctx.lineWidth = compact ? 1.5 : 2;
+    const m = compact ? 8 : 14;
+    const cl = compact ? 12 : 18;
+    const bot = compact ? h - m : h - 70;
     ctx.beginPath();
     ctx.moveTo(m, m + cl); ctx.lineTo(m, m); ctx.lineTo(m + cl, m);
     ctx.moveTo(w - m - cl, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + cl);
-    ctx.moveTo(m, h - 74 - cl); ctx.lineTo(m, h - 74); ctx.lineTo(m + cl, h - 74);
-    ctx.moveTo(w - m - cl, h - 74); ctx.lineTo(w - m, h - 74); ctx.lineTo(w - m, h - 74 - cl);
+    ctx.moveTo(m, bot - cl); ctx.lineTo(m, bot); ctx.lineTo(m + cl, bot);
+    ctx.moveTo(w - m - cl, bot); ctx.lineTo(w - m, bot); ctx.lineTo(w - m, bot - cl);
     ctx.stroke();
 
     const recBlink = Math.floor(this.time * 2) % 2 === 0;
+    const recY = compact ? 18 : 32;
     if (recBlink) {
       ctx.fillStyle = '#ef4444';
       ctx.beginPath();
-      ctx.arc(30, 32, 5, 0, Math.PI * 2);
+      ctx.arc(compact ? 17 : 30, recY, compact ? 3.5 : 5, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.font = '800 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = compact
+      ? '800 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+      : '800 12px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = '#dcfce7';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('REC  CAM-01', 42, 32);
+    ctx.fillText(compact ? 'REC CAM-01' : 'REC  CAM-01', compact ? 24 : 42, recY);
     ctx.textAlign = 'right';
-    ctx.fillText(game.getClockText(), w - 24, 32);
+    ctx.fillText(game.getClockText(), w - (compact ? 14 : 24), recY);
 
     if (isAnomOnCam && game.hasHdCctv) {
-      ctx.fillStyle = 'rgba(185, 28, 28, 0.85)';
+      const bw = compact ? Math.min(w - 16, 114) : 132;
+      const bh = compact ? 18 : 22;
+      const by = compact ? h - bh - 10 : 52;
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.88)';
       ctx.beginPath();
-      ctx.roundRect(w * 0.5 - 66, 52, 132, 22, 6);
+      ctx.roundRect(w * 0.5 - bw * 0.5, by, bw, bh, 5);
       ctx.fill();
       ctx.fillStyle = '#fef2f2';
       ctx.textAlign = 'center';
-      ctx.fillText('⚠ 映像ノイズ検知', w * 0.5, 63);
+      ctx.font = compact
+        ? '800 10px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif'
+        : '800 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      ctx.fillText('⚠ 映像ノイズ検知', w * 0.5, by + bh * 0.5 + 0.5);
     }
     ctx.restore();
 
-    this._drawCounterTray(ctx, w, h, cust, true);
+    if (!compact) {
+      this._drawCounterTray(ctx, w, h, cust, true);
+    }
   }
 
   _renderBackdoor(ctx, w, h, game) {

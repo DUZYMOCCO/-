@@ -1,18 +1,19 @@
 /**
- * 深夜コンビニ・四番街店 UI モジュール（v1.0.0）
- * 人間のお客様にだけ販売し、怪異はお断り。毎時間の申し送りルール＋防犯カメラ＋裏口監視＋設備投資。
+ * 深夜コンビニ・四番街店 UI モジュール（v1.1.0）
+ * 人間のお客様にだけ販売し、怪異はお断り。常時表示の防犯カメラ・申し送り付箋・裏口監視・設備投資。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import {
   KonbiniShiftGame,
+  TOTAL_CUSTOMERS,
   UPGRADES,
   getUpgradeCost,
   formatHour,
   defaultSaveData,
 } from './engine.js?v=1';
-import { KonbiniRenderer } from './renderer.js?v=2';
+import { KonbiniRenderer } from './renderer.js?v=3';
 import {
   unlockSfx,
   playDoorChime,
@@ -85,7 +86,7 @@ function yen(n) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/konbini.css?v=2', import.meta.url).href),
+      loadCss(new URL('../css/konbini.css?v=3', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -103,13 +104,14 @@ export default {
     this.game = new KonbiniShiftGame(saved);
 
     this.buildDOM();
-    this.renderer = new KonbiniRenderer(this.canvas);
+    this.renderer = new KonbiniRenderer(this.canvas, this.cctvCanvas);
     if (preloadedAssets) this.renderer.setAssets(preloadedAssets);
     else preloadAssets().then((m) => { if (!this.destroyed && this.renderer) this.renderer.setAssets(m); });
 
     this.handleResize();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.viewportEl);
+    this.resizeObserver.observe(this.cctvBoxEl);
 
     this.updateSoundBtn();
     this.updateTitleMeta();
@@ -141,6 +143,13 @@ export default {
         </header>
 
         <div class="mk-main">
+          <aside class="mk-left-col">
+            <div class="mk-cctv-box" id="mk-cctv-box">
+              <canvas class="mk-cctv-canvas" id="mk-cctv-canvas"></canvas>
+            </div>
+            <div class="mk-side-rules" id="mk-side-rules" role="button" tabindex="0" aria-label="申し送り・来店履歴を開く"></div>
+          </aside>
+
           <div class="mk-viewport" id="mk-viewport">
             <canvas class="mk-canvas" id="mk-canvas"></canvas>
 
@@ -150,10 +159,12 @@ export default {
           </div>
 
           <footer class="mk-deck">
-            <div class="mk-side-rules" id="mk-side-rules"></div>
+            <div class="mk-deck-summary" id="mk-deck-summary">
+              <div class="mk-summary-row"><span>来客</span><strong id="mk-cust-count">0/10</strong></div>
+              <div class="mk-summary-row"><span>本日売上</span><strong id="mk-shift-sales">¥0</strong></div>
+            </div>
             <div class="mk-util-row">
-              <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 規則 (1)</button>
-              <button type="button" class="mk-util-btn" id="mk-cctv-btn">📹 カメラ</button>
+              <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 履歴・規則</button>
               <button type="button" class="mk-util-btn" id="mk-backdoor-btn">🚪 背後</button>
             </div>
             <div class="mk-action-row">
@@ -234,6 +245,8 @@ export default {
 
     const q = (sel) => this.container.querySelector(sel);
     this.rootEl = q('#mk-root');
+    this.cctvBoxEl = q('#mk-cctv-box');
+    this.cctvCanvas = q('#mk-cctv-canvas');
     this.viewportEl = q('#mk-viewport');
     this.canvas = q('#mk-canvas');
     this.clockEl = q('#mk-clock');
@@ -245,9 +258,10 @@ export default {
     this.noticeEl = q('#mk-notice');
     this.soundBtn = q('#mk-sound');
 
+    this.custCountEl = q('#mk-cust-count');
+    this.shiftSalesEl = q('#mk-shift-sales');
     this.manualBtn = q('#mk-manual-btn');
     this.sideRulesEl = q('#mk-side-rules');
-    this.cctvBtn = q('#mk-cctv-btn');
     this.backdoorBtn = q('#mk-backdoor-btn');
     this.refuseBtn = q('#mk-refuse-btn');
     this.serveBtn = q('#mk-serve-btn');
@@ -283,17 +297,18 @@ export default {
     });
 
     this.manualBtn.addEventListener('click', () => this.openManual());
+    this.sideRulesEl.addEventListener('click', () => this.openManual());
+    this.sideRulesEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        this.openManual();
+      }
+    });
     q('#mk-manual-close').addEventListener('click', () => this.closeManual());
     this.manualModal.addEventListener('click', (e) => {
       if (e.target === this.manualModal) this.closeManual();
     });
 
-    this.cctvBtn.addEventListener('click', () => {
-      unlockSfx();
-      this.game.toggleCctv();
-      this.processEvents();
-      this.syncHUD();
-    });
     this.backdoorBtn.addEventListener('click', () => {
       unlockSfx();
       this.game.toggleBackdoor();
@@ -330,6 +345,8 @@ export default {
   handleResize() {
     const rect = this.viewportEl.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) this.renderer.resize(rect.width, rect.height);
+    const crect = this.cctvBoxEl.getBoundingClientRect();
+    if (crect.width > 0 && crect.height > 0) this.renderer.resizeCctv(crect.width, crect.height);
   },
 
   updateSoundBtn() {
@@ -340,8 +357,8 @@ export default {
     const g = this.game;
     const hasProgress = g.day > 1 || g.cash > 0 || g.totalClears > 0;
     this.titleMetaEl.textContent = hasProgress
-      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)}`
-      : '00:00〜05:00 の深夜シフト（1夜約2分）';
+      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.1.0`
+      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.1.0';
     this.startBtn.textContent = hasProgress ? `${g.day}日目の夜勤を始める` : '夜勤を始める';
     this.resetBtn.classList.toggle('hidden', !hasProgress);
   },
@@ -540,7 +557,7 @@ export default {
       this.noticeEl.className = 'mk-notice';
     }
 
-    // 横画面右パネルの常時表示ルールメモ（変更時のみ再描画）
+    // 常時表示ルールメモ（変更時のみ再描画）
     if (this.sideRulesEl) {
       const ruleKey = g.activeRules.map((r) => r.id).join('|');
       if (ruleKey !== this.lastSideRuleKey) {
@@ -560,12 +577,18 @@ export default {
       }
     }
 
-    // 下部ユーティリティボタン
+    // 右パネル集計
+    if (this.custCountEl) {
+      const visited = Math.min(TOTAL_CUSTOMERS, Math.max(0, g.customerIndex + 1));
+      this.custCountEl.textContent = `${visited}/${TOTAL_CUSTOMERS}`;
+    }
+    if (this.shiftSalesEl) {
+      this.shiftSalesEl.textContent = yen(g.shiftSales + g.hazardBonus);
+    }
+
+    // ユーティリティボタン
     const playing = g.phase === 'playing' && !g.paused;
-    this.manualBtn.textContent = `📋 規則 (${g.activeRules.length})`;
-    this.cctvBtn.textContent = g.viewMode === 'cctv' ? '🏪 レジへ' : '📹 カメラ';
-    this.cctvBtn.classList.toggle('active', g.viewMode === 'cctv');
-    this.cctvBtn.disabled = !playing;
+    this.manualBtn.textContent = `📋 履歴 (${g.servedHistory.length})`;
 
     this.backdoorBtn.textContent = g.viewMode === 'backdoor' ? '🏪 レジへ' : '🚪 背後';
     this.backdoorBtn.classList.toggle('active', g.viewMode === 'backdoor');
@@ -588,6 +611,7 @@ export default {
     this.processEvents();
     this.syncHUD();
     this.renderer.render(this.game, dt);
+    this.renderer.renderCctvFeed(this.game);
 
     this.rafId = requestAnimationFrame(this.loop);
   },

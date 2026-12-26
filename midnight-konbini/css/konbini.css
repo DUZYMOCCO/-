@@ -96,14 +96,94 @@
   white-space: nowrap;
 }
 
-/* メイン領域（縦は1列、横はレジ＋操作パネルの2列） */
+/* メイン領域（縦は1列、横は監視デスク3列） */
 .mk-main {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
+}
+
+.mk-root.is-title .mk-left-col,
+.mk-root.is-title .mk-deck {
+  display: none;
+}
+
+/* 常時表示の防犯カメラ＋申し送り付箋エリア（縦は上部2分割ストリップ） */
+.mk-left-col {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 6px;
+  height: 112px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.mk-cctv-box {
+  position: relative;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid #2a4236;
+  background: #040c08;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.75);
+}
+
+.mk-cctv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mk-side-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: 100%;
+  overflow-y: auto;
+  background: #0c121b;
+  border: 1px solid #243040;
+  border-radius: 10px;
+  padding: 6px 7px;
+  cursor: pointer;
+}
+
+.mk-side-rules-head {
+  font-size: 10px;
+  font-weight: 900;
+  color: #5eead4;
+  letter-spacing: 0.3px;
+  margin-bottom: 1px;
+}
+
+.mk-side-rule {
+  background: #080d14;
+  border: 1px solid #222e3d;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.mk-side-rule.is-new {
+  border-left-color: #ef4444;
+}
+
+.mk-side-rule-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fef3c7;
+  line-height: 1.2;
+}
+
+.mk-side-rule-hint {
+  font-size: 9.5px;
+  color: #94a3b8;
+  margin-top: 1px;
 }
 
 /* ビューポート */
@@ -112,9 +192,7 @@
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  max-width: 540px;
-  align-self: center;
-  margin: 6px 0 8px;
+  margin: 6px 0;
   border-radius: 14px;
   overflow: hidden;
   border: 1.5px solid #23303d;
@@ -181,19 +259,19 @@
   to { box-shadow: 0 0 18px rgba(239, 68, 68, 0.85); }
 }
 
-/* トースト通知 */
+/* トースト通知（顔やセリフに被らない上部配置） */
 .mk-notice {
   position: absolute;
-  bottom: 68px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 24px);
-  padding: 7px 14px;
+  padding: 6px 12px;
   border-radius: 10px;
   background: rgba(8, 12, 18, 0.92);
   border: 1px solid rgba(148, 163, 184, 0.45);
   color: #f1f5f9;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
   pointer-events: none;
@@ -210,26 +288,24 @@
 .mk-deck {
   flex-shrink: 0;
   width: 100%;
-  max-width: 540px;
-  align-self: center;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.mk-side-rules {
+.mk-deck-summary {
   display: none;
 }
 
 .mk-util-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
-  height: 44px;
+  height: 42px;
 }
 
 .mk-util-btn {
-  height: 44px;
+  height: 42px;
   border-radius: 10px;
   border: 1.5px solid #2b3949;
   background: #101722;
@@ -564,25 +640,26 @@
   background: #1e293b;
 }
 
-/* 横画面 2カラム対応（左右の黒帯を解消し、右に申し送りメモを常時表示） */
-@media (orientation: landscape) and (min-width: 600px) {
+/* 横画面 3カラム監視デスク対応（左＝常時CAM-01＋付箋、中＝レジ映像、右＝操作パネル） */
+@media (min-aspect-ratio: 11/10) and (min-width: 560px) {
   .mk-header {
-    height: 38px;
+    height: 36px;
   }
 
   .mk-icon-btn {
-    width: 34px;
-    height: 34px;
-    font-size: 16px;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
   }
 
   .mk-status-pill {
-    height: 32px;
+    height: 30px;
   }
 
   .mk-main {
+    max-width: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 252px;
+    grid-template-columns: clamp(172px, 25vw, 240px) minmax(0, 1fr) clamp(158px, 22vw, 210px);
     gap: 8px;
     align-items: stretch;
     margin-top: 6px;
@@ -592,88 +669,94 @@
     grid-template-columns: 1fr;
   }
 
-  .mk-root.is-title .mk-deck {
-    display: none;
+  .mk-left-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+    margin-top: 0;
+  }
+
+  .mk-cctv-box {
+    height: 48%;
+    min-height: 118px;
+    flex-shrink: 0;
+  }
+
+  .mk-side-rules {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    padding: 7px 8px;
+    gap: 4px;
+  }
+
+  .mk-side-rule-title {
+    font-size: 12px;
+  }
+
+  .mk-side-rule-hint {
+    font-size: 10px;
   }
 
   .mk-viewport {
-    max-width: none;
     margin: 0;
     height: 100%;
   }
 
   .mk-deck {
-    max-width: none;
-    width: 100%;
     height: 100%;
     justify-content: space-between;
     gap: 6px;
   }
 
-  .mk-side-rules {
+  .mk-deck-summary {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
     background: #0c121b;
     border: 1px solid #243040;
-    border-radius: 12px;
-    padding: 8px 9px;
+    border-radius: 10px;
+    padding: 8px 10px;
   }
 
-  .mk-side-rules-head {
+  .mk-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     font-size: 11px;
-    font-weight: 900;
-    color: #5eead4;
-    letter-spacing: 0.3px;
-    margin-bottom: 2px;
-  }
-
-  .mk-side-rule {
-    background: #080d14;
-    border: 1px solid #222e3d;
-    border-left: 3px solid #f59e0b;
-    border-radius: 7px;
-    padding: 5px 8px;
-  }
-
-  .mk-side-rule.is-new {
-    border-left-color: #ef4444;
-  }
-
-  .mk-side-rule-title {
-    font-size: 12px;
-    font-weight: 800;
-    color: #fef3c7;
-    line-height: 1.25;
-  }
-
-  .mk-side-rule-hint {
-    font-size: 10px;
     color: #94a3b8;
-    margin-top: 1px;
+  }
+
+  .mk-summary-row strong {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    color: #fde68a;
   }
 
   .mk-util-row {
-    height: 38px;
-    gap: 5px;
-  }
-
-  .mk-util-btn {
-    height: 38px;
-    font-size: 12px;
-  }
-
-  .mk-action-row {
-    height: 48px;
+    grid-template-columns: 1fr;
+    height: auto;
     gap: 6px;
   }
 
+  .mk-util-btn {
+    height: 40px;
+    font-size: 13px;
+  }
+
+  .mk-action-row {
+    display: flex;
+    flex-direction: column-reverse;
+    height: auto;
+    gap: 6px;
+    margin-top: auto;
+  }
+
   .mk-action-btn {
-    height: 48px;
-    font-size: 14px;
+    height: 50px;
+    font-size: 15px;
+    width: 100%;
   }
 
   .mk-card {
