@@ -395,16 +395,18 @@ export class KonbiniRenderer {
     const breathe = walk >= 0.99 ? Math.sin(this.time * 2.1) * (compact ? 1.5 : 2.5) : 0;
     const bob = motion.bobPhase ? Math.abs(Math.sin(motion.bobPhase)) * (compact ? 2.5 : 5.5) : 0;
 
+    const isWide = w >= h * 1.15;
     let endFh;
     let endBottomY;
     if (isCctv && compact) {
       endFh = h * 0.86;
       endBottomY = h * 0.98;
+    } else if (isWide) {
+      endFh = h * 0.82;
+      endBottomY = h + 8;
     } else {
-      const trayH = 56;
-      const stageH = Math.max(120, h - trayH);
-      endFh = stageH * 0.90;
-      endBottomY = h - trayH + 8;
+      endFh = h * 0.56;
+      endBottomY = h - 92;
     }
 
     const r = motion.imgRect;
@@ -420,48 +422,33 @@ export class KonbiniRenderer {
     const bottomY = startBottomY + (endBottomY - startBottomY) * walk + breathe - bob;
     const topY = bottomY - fh;
 
-    // 影の有無（「影のない客」ルールがスマホで一目でわかるよう純Canvas2Dで描写・iOS Safari互換）
+    // 影の有無（「影のない客」ルール用：頭上のにじみ円は使わず、床と胴体下部に接地する自然な影）
     if (hasShadow && !isCctv && walk > 0.25) {
       ctx.save();
       ctx.globalAlpha = clamp((walk - 0.25) / 0.55, 0, 1) * (motion.alpha ?? 1);
-      // 床に落ちる濃密な足元・胴体シルエット影
-      const floorShadow = ctx.createRadialGradient(
-        cx - fw * 0.24,
-        bottomY - fh * 0.05,
-        fw * 0.06,
-        cx - fw * 0.24,
-        bottomY - fh * 0.05,
-        fw * 0.62
-      );
-      floorShadow.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
-      floorShadow.addColorStop(0.55, 'rgba(0, 0, 0, 0.44)');
+
+      // 左奥へ長く落ちる床の接地影
+      const fx = cx - fw * 0.22;
+      const fy = bottomY - fh * 0.14;
+      const floorShadow = ctx.createRadialGradient(fx, fy, fw * 0.08, fx, fy, fw * 0.68);
+      floorShadow.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+      floorShadow.addColorStop(0.55, 'rgba(0, 0, 0, 0.36)');
       floorShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = floorShadow;
       ctx.beginPath();
-      ctx.ellipse(cx - fw * 0.22, bottomY - fh * 0.04, fw * 0.54, fh * 0.25, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(fx, fy, fw * 0.62, fh * 0.20, -0.06, 0, Math.PI * 2);
       ctx.fill();
 
-      // 背後に少しズレて落ちる濃い影（頭部＋胴体の楕円グラデーション）
-      const bodyX = cx - fw * 0.24;
-      const bodyY = topY + fh * 0.62;
-      const bodyGrad = ctx.createRadialGradient(bodyX, bodyY, fw * 0.06, bodyX, bodyY, fw * 0.42);
-      bodyGrad.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
-      bodyGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.36)');
+      // 肩〜胴体下部の柔らかなドロップシャドウ（首より下のみ）
+      const bodyX = cx - fw * 0.18;
+      const bodyY = topY + fh * 0.72;
+      const bodyGrad = ctx.createRadialGradient(bodyX, bodyY, fw * 0.06, bodyX, bodyY, fw * 0.44);
+      bodyGrad.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
+      bodyGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.28)');
       bodyGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.ellipse(bodyX, bodyY, fw * 0.34, fh * 0.38, -0.08, 0, Math.PI * 2);
-      ctx.fill();
-
-      const headX = cx - fw * 0.22;
-      const headY = topY + fh * 0.20;
-      const headGrad = ctx.createRadialGradient(headX, headY, fw * 0.02, headX, headY, fw * 0.22);
-      headGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
-      headGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.32)');
-      headGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = headGrad;
-      ctx.beginPath();
-      ctx.ellipse(headX, headY, fw * 0.17, fh * 0.16, -0.06, 0, Math.PI * 2);
+      ctx.ellipse(bodyX, bodyY, fw * 0.38, fh * 0.25, -0.06, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -483,86 +470,69 @@ export class KonbiniRenderer {
   }
 
   _drawCounterTray(ctx, w, h, cust, isCctv = false) {
-    const trayH = 56;
-    const trayY = h - trayH;
-    ctx.save();
-    ctx.fillStyle = isCctv ? 'rgba(10, 18, 16, 0.88)' : 'rgba(11, 15, 22, 0.9)';
-    ctx.fillRect(0, trayY, w, trayH);
-    ctx.strokeStyle = isCctv ? 'rgba(74, 222, 128, 0.35)' : 'rgba(148, 163, 184, 0.3)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, trayY);
-    ctx.lineTo(w, trayY);
-    ctx.stroke();
-
-    if (!cust) {
-      ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-      ctx.fillStyle = isCctv ? 'rgba(134, 239, 172, 0.4)' : 'rgba(148, 163, 184, 0.45)';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('待機中…', w * 0.5, trayY + trayH * 0.5);
-      ctx.restore();
-      return;
-    }
-
+    if (!cust) return;
+    const isWide = w >= h * 1.15;
     const it = cust.item;
-    const cardW = Math.min(w - 20, 300);
-    const cardH = 40;
+    const cardW = isWide ? Math.min(w * 0.40, 250) : Math.min(w - 28, 280);
+    const cardH = 36;
     const cx = (w - cardW) * 0.5;
-    const cy = trayY + (trayH - cardH) * 0.5;
+    const cy = isWide ? h - 46 : h - 140;
 
-    ctx.fillStyle = isCctv ? 'rgba(14, 28, 22, 0.9)' : 'rgba(20, 27, 38, 0.95)';
-    ctx.strokeStyle = isCctv ? 'rgba(74, 222, 128, 0.45)' : 'rgba(148, 163, 184, 0.4)';
+    ctx.save();
+    ctx.fillStyle = isCctv ? 'rgba(10, 24, 18, 0.88)' : 'rgba(10, 15, 24, 0.86)';
+    ctx.strokeStyle = isCctv ? 'rgba(74, 222, 128, 0.48)' : 'rgba(148, 163, 184, 0.45)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(cx, cy, cardW, cardH, 10);
     ctx.fill();
     ctx.stroke();
 
-    ctx.font = '20px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.font = '18px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f8fafc';
     ctx.fillText(it.icon, cx + 10, cy + cardH * 0.5 + 1);
 
-    ctx.font = '800 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.font = '800 12.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     ctx.fillStyle = isCctv ? '#bbf7d0' : '#f1f5f9';
-    ctx.fillText(it.name, cx + 38, cy + cardH * 0.5 + 0.5);
+    ctx.fillText(it.name, cx + 34, cy + cardH * 0.5 + 0.5);
 
     const priceText = `¥${it.price.toLocaleString()}`;
-    ctx.font = '800 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = '800 12.5px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'right';
     ctx.fillStyle = isCctv ? '#86efac' : '#fde68a';
-    ctx.fillText(priceText, cx + cardW - 12, cy + cardH * 0.5 + 0.5);
+    ctx.fillText(priceText, cx + cardW - 10, cy + cardH * 0.5 + 0.5);
     ctx.restore();
   }
 
   _drawSpeechBubble(ctx, w, h, text) {
     if (!text) return;
+    const isWide = w >= h * 1.15;
+    const itemTopY = isWide ? h - 46 : h - 140;
     ctx.save();
-    ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    const lineH = 18;
-    const maxTextW = Math.max(120, Math.min(w - 40, 340));
+    ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    const lineH = 17;
+    const maxTextW = Math.max(120, Math.min(w - 40, isWide ? 310 : 280));
     const lines = wrapText(ctx, text, maxTextW);
-    const bw = Math.min(w - 24, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24);
-    const bh = lines.length * lineH + 12;
+    const bw = Math.min(w - 28, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 22);
+    const bh = lines.length * lineH + 10;
     const bx = (w - bw) * 0.5;
-    // レジトレイ（56px）のすぐ上に固定し、どの画面比率でも絶対に顔へ被らせない
-    const by = h - 56 - bh - 8;
+    // フローティング商品ピルのすぐ上に配置し、どの画面比率でも顔へ被らせない
+    const by = itemTopY - bh - 8;
 
-    ctx.fillStyle = 'rgba(10, 15, 24, 0.90)';
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.5)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, 11);
+    ctx.roundRect(bx, by, bw, bh, 10);
     ctx.fill();
     ctx.stroke();
 
     // 上向きの小さなしっぽ（お客さんの方向を指す）
     ctx.beginPath();
-    ctx.moveTo(w * 0.5 - 6, by);
-    ctx.lineTo(w * 0.5, by - 7);
-    ctx.lineTo(w * 0.5 + 6, by);
+    ctx.moveTo(w * 0.5 - 5, by);
+    ctx.lineTo(w * 0.5, by - 6);
+    ctx.lineTo(w * 0.5 + 5, by);
     ctx.closePath();
     ctx.fill();
 
@@ -570,7 +540,7 @@ export class KonbiniRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     lines.forEach((ln, i) => {
-      ctx.fillText(ln, w * 0.5, by + 6 + lineH * i + lineH * 0.5);
+      ctx.fillText(ln, w * 0.5, by + 5 + lineH * i + lineH * 0.5);
     });
     ctx.restore();
   }

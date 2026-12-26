@@ -1,6 +1,6 @@
 /**
- * 深夜コンビニ・四番街店 UI モジュール（v1.2.0）
- * 無人の間・雨と自動ドア開閉・外の人影・常時防犯カメラ・申し送り付箋・店舗台帳・設備投資。
+ * 深夜コンビニ・四番街店 UI モジュール（v1.2.1）
+ * フルスクリーン店舗映像＋最小フローティングHUD（常時防犯カメラ・自動高さ付箋・店舗台帳・設備投資）。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
@@ -13,7 +13,7 @@ import {
   formatHour,
   defaultSaveData,
 } from './engine.js?v=3';
-import { KonbiniRenderer } from './renderer.js?v=4';
+import { KonbiniRenderer } from './renderer.js?v=5';
 import {
   unlockSfx,
   playDoorChime,
@@ -90,7 +90,7 @@ function yen(n) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/konbini.css?v=4', import.meta.url).href),
+      loadCss(new URL('../css/konbini.css?v=5', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -135,48 +135,48 @@ export default {
   buildDOM() {
     this.container.innerHTML = `
       <div class="mk-root is-title" id="mk-root">
-        <header class="mk-header">
-          <button type="button" class="mk-icon-btn mk-back-btn" id="mk-back" aria-label="工房にもどる">‹</button>
-          <div class="mk-status-pill">
-            <span class="mk-clock" id="mk-clock">00:00</span>
-            <span id="mk-day">1日目</span>
-            <span class="mk-lights" id="mk-lights">💡💡💡</span>
-            <span class="mk-cash" id="mk-cash">¥0</span>
+        <div class="mk-viewport" id="mk-viewport">
+          <canvas class="mk-canvas" id="mk-canvas"></canvas>
+        </div>
+
+        <div class="mk-patience-wrap"><div class="mk-patience-fill" id="mk-patience"></div></div>
+        <div class="mk-alert hidden" id="mk-alert">⚠ 裏口の扉が開きかけている！ すぐ「背後」で見張れ！</div>
+        <div class="mk-notice" id="mk-notice"></div>
+
+        <!-- 左上フローティング：最小ステータス＋自動高さの申し送り付箋 -->
+        <div class="mk-hud-tl">
+          <div class="mk-status-bar">
+            <button type="button" class="mk-icon-btn mk-back-btn" id="mk-back" aria-label="工房にもどる">‹</button>
+            <div class="mk-status-pill">
+              <span class="mk-clock" id="mk-clock">00:00</span>
+              <span class="mk-sep" id="mk-day">1日目</span>
+              <span class="mk-count" id="mk-cust-count">0/10</span>
+              <span class="mk-lights" id="mk-lights">💡💡💡</span>
+              <span class="mk-cash" id="mk-cash">¥0</span>
+            </div>
+          </div>
+          <div class="mk-side-rules" id="mk-side-rules" role="button" tabindex="0" aria-label="店舗台帳を開く"></div>
+        </div>
+
+        <!-- 右上フローティング：コンパクト防犯カメラCRT＋消音 -->
+        <div class="mk-hud-tr">
+          <div class="mk-cctv-box" id="mk-cctv-box">
+            <canvas class="mk-cctv-canvas" id="mk-cctv-canvas"></canvas>
           </div>
           <button type="button" class="mk-icon-btn" id="mk-sound" aria-label="サウンド切替">🔊</button>
-        </header>
-
-        <div class="mk-main">
-          <aside class="mk-left-col">
-            <div class="mk-cctv-box" id="mk-cctv-box">
-              <canvas class="mk-cctv-canvas" id="mk-cctv-canvas"></canvas>
-            </div>
-            <div class="mk-side-rules" id="mk-side-rules" role="button" tabindex="0" aria-label="店舗台帳を開く"></div>
-          </aside>
-
-          <div class="mk-viewport" id="mk-viewport">
-            <canvas class="mk-canvas" id="mk-canvas"></canvas>
-
-            <div class="mk-patience-wrap"><div class="mk-patience-fill" id="mk-patience"></div></div>
-            <div class="mk-alert hidden" id="mk-alert">⚠ 裏口の扉が開きかけている！ すぐ「背後」で見張れ！</div>
-            <div class="mk-notice" id="mk-notice"></div>
-          </div>
-
-          <footer class="mk-deck">
-            <div class="mk-deck-summary" id="mk-deck-summary">
-              <div class="mk-summary-row"><span>来客</span><strong id="mk-cust-count">0/10</strong></div>
-              <div class="mk-summary-row"><span>本日売上</span><strong id="mk-shift-sales">¥0</strong></div>
-            </div>
-            <div class="mk-util-row">
-              <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 台帳 (0)</button>
-              <button type="button" class="mk-util-btn" id="mk-backdoor-btn">🚪 背後</button>
-            </div>
-            <div class="mk-action-row">
-              <button type="button" class="mk-action-btn mk-refuse-btn" id="mk-refuse-btn">✕ 断る</button>
-              <button type="button" class="mk-action-btn mk-serve-btn" id="mk-serve-btn">✓ 売る</button>
-            </div>
-          </footer>
         </div>
+
+        <!-- 下部フローティング操作（横＝左右端に分けて中央オープン、縦＝コンパクト2段） -->
+        <footer class="mk-hud-bottom">
+          <div class="mk-bottom-left">
+            <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 台帳 (0)</button>
+            <button type="button" class="mk-util-btn" id="mk-backdoor-btn">🚪 背後</button>
+          </div>
+          <div class="mk-bottom-right">
+            <button type="button" class="mk-action-btn mk-refuse-btn" id="mk-refuse-btn">✕ 断る</button>
+            <button type="button" class="mk-action-btn mk-serve-btn" id="mk-serve-btn">✓ 売る</button>
+          </div>
+        </footer>
 
         <!-- タイトルモーダル -->
         <div class="mk-modal" id="mk-title-modal">
@@ -265,7 +265,6 @@ export default {
     this.soundBtn = q('#mk-sound');
 
     this.custCountEl = q('#mk-cust-count');
-    this.shiftSalesEl = q('#mk-shift-sales');
     this.manualBtn = q('#mk-manual-btn');
     this.sideRulesEl = q('#mk-side-rules');
     this.backdoorBtn = q('#mk-backdoor-btn');
@@ -370,8 +369,8 @@ export default {
     const g = this.game;
     const hasProgress = g.day > 1 || g.cash > 0 || g.totalClears > 0;
     this.titleMetaEl.textContent = hasProgress
-      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.2.0`
-      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.2.0';
+      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.2.1`
+      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.2.1';
     this.startBtn.textContent = hasProgress ? `${g.day}日目の夜勤を始める` : '夜勤を始める';
     this.resetBtn.classList.toggle('hidden', !hasProgress);
   },
@@ -619,13 +618,10 @@ export default {
       }
     }
 
-    // 右パネル集計
+    // 来客カウンタ
     if (this.custCountEl) {
       const visited = Math.min(TOTAL_CUSTOMERS, Math.max(0, g.customerIndex + 1));
       this.custCountEl.textContent = `${visited}/${TOTAL_CUSTOMERS}`;
-    }
-    if (this.shiftSalesEl) {
-      this.shiftSalesEl.textContent = yen(g.shiftSales + g.hazardBonus);
     }
 
     // ユーティリティボタン

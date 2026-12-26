@@ -1,4 +1,4 @@
-/* 深夜コンビニ・四番街店 スタイル（1画面完結・固定下部デッキ・iPhone片手最適化） */
+/* 深夜コンビニ・四番街店 スタイル（フルスクリーン店舗映像＋最小フローティングHUD） */
 
 .mk-root {
   position: relative;
@@ -6,14 +6,9 @@
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: #06090e;
+  background: #04070b;
   color: #f1f5f9;
-  padding-top: max(6px, env(safe-area-inset-top, 0px));
-  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
-  padding-left: max(8px, env(safe-area-inset-left, 0px));
-  padding-right: max(8px, env(safe-area-inset-right, 0px));
+  padding: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
   touch-action: manipulation;
   user-select: none;
@@ -21,30 +16,83 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.mk-root.is-title .mk-header,
-.mk-root.is-title .mk-deck {
-  visibility: hidden;
+.mk-root.is-title .mk-hud-tl,
+.mk-root.is-title .mk-hud-tr,
+.mk-root.is-title .mk-hud-bottom,
+.mk-root.is-title .mk-patience-wrap {
+  display: none;
+}
+
+/* 100% 全画面コンビニ映像 */
+.mk-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #04070b;
+}
+
+.mk-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 上端 4px 待ち時間バー */
+.mk-patience-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.mk-patience-fill {
+  height: 100%;
+  width: 0%;
+  background: #14b8a6;
+  transition: width 0.08s linear, background-color 0.2s ease;
+}
+
+.mk-patience-fill.warn { background: #f59e0b; }
+.mk-patience-fill.danger { background: #ef4444; }
+
+/* 左上フローティング：最小ステータス＋自動高さの申し送り付箋 */
+.mk-hud-tl {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: max(8px, env(safe-area-inset-left, 0px));
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 178px);
   pointer-events: none;
 }
 
-/* 上部ステータスバー */
-.mk-header {
-  flex-shrink: 0;
-  height: 46px;
+.mk-status-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  pointer-events: auto;
 }
 
 .mk-icon-btn {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
-  border: 1px solid #263042;
-  border-radius: 10px;
-  background: #101620;
-  color: #e2e8f0;
-  font-size: 17px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 9px;
+  background: rgba(8, 12, 18, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f1f5f9;
+  font-size: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -56,117 +104,80 @@
 }
 
 .mk-back-btn {
-  font-size: 24px;
+  font-size: 22px;
   padding-bottom: 2px;
 }
 
 .mk-status-pill {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: #101620;
-  border: 1px solid #263042;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 9px;
+  background: rgba(8, 12, 18, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 12px;
+  gap: 7px;
+  font-size: 11px;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .mk-clock {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
+  font-size: 12.5px;
   color: #5eead4;
-  white-space: nowrap;
+}
+
+.mk-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #cbd5e1;
 }
 
 .mk-lights {
-  font-size: 12px;
-  letter-spacing: 1px;
-  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.5px;
 }
 
 .mk-cash {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #fde68a;
-  white-space: nowrap;
 }
 
-/* メイン領域（縦は1列、横は監視デスク3列） */
-.mk-main {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  max-width: 540px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.mk-root.is-title .mk-left-col,
-.mk-root.is-title .mk-deck {
-  display: none;
-}
-
-/* 常時表示の防犯カメラ＋申し送り付箋エリア（縦は上部2分割ストリップ） */
-.mk-left-col {
-  flex-shrink: 0;
-  display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 6px;
-  height: 112px;
-  width: 100%;
-  margin-top: 4px;
-}
-
-.mk-cctv-box {
-  position: relative;
-  height: 100%;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1.5px solid #2a4236;
-  background: #040c08;
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.75);
-}
-
-.mk-cctv-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
+/* 自動高さの付箋メモ（中身がない空白ボックスを作らない） */
 .mk-side-rules {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  height: 100%;
+  height: auto;
+  max-height: 44vh;
+  width: fit-content;
+  max-width: 176px;
   overflow-y: auto;
-  background: #0c121b;
-  border: 1px solid #243040;
-  border-radius: 10px;
-  padding: 6px 7px;
+  background: rgba(10, 15, 24, 0.68);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(250, 204, 21, 0.3);
+  border-radius: 9px;
+  padding: 5px 7px;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .mk-side-rules-head {
   font-size: 10px;
   font-weight: 900;
-  color: #5eead4;
+  color: #fde047;
   letter-spacing: 0.3px;
-  margin-bottom: 1px;
 }
 
 .mk-side-rule {
-  background: #080d14;
-  border: 1px solid #222e3d;
-  border-left: 3px solid #f59e0b;
-  border-radius: 6px;
-  padding: 4px 6px;
+  background: rgba(6, 10, 16, 0.62);
+  border-left: 2.5px solid #f59e0b;
+  border-radius: 4px;
+  padding: 3px 6px;
 }
 
 .mk-side-rule.is-new {
@@ -182,93 +193,83 @@
 
 .mk-side-rule-hint {
   font-size: 9.5px;
-  color: #94a3b8;
+  color: #cbd5e1;
+  line-height: 1.2;
   margin-top: 1px;
 }
 
-/* ビューポート */
-.mk-viewport {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  margin: 6px 0;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1.5px solid #23303d;
-  background: #04070b;
+/* 右上フローティング：コンパクト防犯カメラCRT＋消音 */
+.mk-hud-tr {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  z-index: 16;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  pointer-events: none;
 }
 
-.mk-canvas {
+.mk-hud-tr .mk-icon-btn {
+  pointer-events: auto;
+}
+
+.mk-cctv-box {
+  position: relative;
+  width: 120px;
+  height: 78px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1.5px solid rgba(74, 222, 128, 0.45);
+  background: #040c08;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  pointer-events: auto;
+}
+
+.mk-cctv-canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-/* 客の待ち時間バー */
-.mk-patience-wrap {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 5px;
-  background: rgba(15, 23, 42, 0.72);
-  z-index: 10;
-}
-
-.mk-patience-fill {
-  height: 100%;
-  width: 100%;
-  background: #14b8a6;
-  transition: width 0.08s linear, background-color 0.2s ease;
-}
-
-.mk-patience-fill.warn {
-  background: #f59e0b;
-}
-
-.mk-patience-fill.danger {
-  background: #ef4444;
-}
-
 /* 裏口警告バナー */
 .mk-alert {
   position: absolute;
-  top: 12px;
-  left: 10px;
-  right: 10px;
-  padding: 7px 12px;
+  top: max(50px, calc(env(safe-area-inset-top, 0px) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 28px);
+  padding: 6px 12px;
   border-radius: 10px;
-  background: rgba(90, 12, 18, 0.94);
+  background: rgba(95, 12, 18, 0.92);
   border: 1.5px solid #f87171;
   color: #fee2e2;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   text-align: center;
+  white-space: nowrap;
   pointer-events: none;
-  z-index: 15;
+  z-index: 18;
   animation: mkAlertPulse 0.45s infinite alternate;
 }
 
-.mk-alert.hidden {
-  display: none;
-}
+.mk-alert.hidden { display: none; }
 
 @keyframes mkAlertPulse {
   from { box-shadow: 0 0 4px rgba(239, 68, 68, 0.35); }
   to { box-shadow: 0 0 18px rgba(239, 68, 68, 0.85); }
 }
 
-/* トースト通知（顔やセリフに被らない上部配置） */
+/* トースト通知 */
 .mk-notice {
   position: absolute;
-  top: 12px;
+  top: max(12px, env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% - 24px);
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: rgba(8, 12, 18, 0.92);
+  max-width: calc(100% - 28px);
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: rgba(8, 12, 18, 0.88);
   border: 1px solid rgba(148, 163, 184, 0.45);
   color: #f1f5f9;
   font-size: 12px;
@@ -277,103 +278,145 @@
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.16s ease;
-  z-index: 14;
+  z-index: 17;
 }
 
 .mk-notice.show { opacity: 1; }
 .mk-notice.good { border-color: #34d399; color: #a7f3d0; }
-.mk-notice.danger { border-color: #f87171; color: #fecaca; background: rgba(65, 10, 16, 0.94); }
+.mk-notice.danger { border-color: #f87171; color: #fecaca; background: rgba(65, 10, 16, 0.92); }
 
-/* 固定下部操作デッキ */
-.mk-deck {
-  flex-shrink: 0;
-  width: 100%;
+/* 下部フローティング操作（縦はコンパクト2段） */
+.mk-hud-bottom {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  z-index: 16;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  pointer-events: none;
 }
 
-.mk-deck-summary {
-  display: none;
-}
-
-.mk-util-row {
+.mk-bottom-left,
+.mk-bottom-right {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  height: 42px;
+  pointer-events: auto;
 }
 
 .mk-util-btn {
-  height: 42px;
-  border-radius: 10px;
-  border: 1.5px solid #2b3949;
-  background: #101722;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(10, 15, 24, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: #e2e8f0;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.mk-util-btn:active:not(:disabled) {
-  transform: scale(0.95);
-}
+.mk-util-btn:active:not(:disabled) { transform: scale(0.95); }
 
 .mk-util-btn.active {
   border-color: #34d399;
-  background: #0d2b24;
+  background: rgba(13, 43, 36, 0.85);
   color: #bbf7d0;
 }
 
 .mk-util-btn.alert {
   border-color: #f87171;
-  background: #4c0d14;
+  background: rgba(76, 13, 20, 0.9);
   color: #fee2e2;
   animation: mkAlertPulse 0.45s infinite alternate;
 }
 
-.mk-action-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  height: 56px;
-}
-
 .mk-action-btn {
-  height: 56px;
-  border-radius: 14px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
   border: 1.5px solid #334155;
-  font-size: 15px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-size: 14px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.mk-action-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.mk-action-btn:disabled {
-  opacity: 0.36;
-}
+.mk-action-btn:active:not(:disabled) { transform: scale(0.96); }
+.mk-action-btn:disabled { opacity: 0.38; }
 
 .mk-refuse-btn {
-  background: linear-gradient(180deg, #4b151d 0%, #310d13 100%);
+  background: rgba(65, 16, 24, 0.84);
   border-color: #f87171;
   color: #fee2e2;
 }
 
 .mk-serve-btn {
-  background: linear-gradient(180deg, #0f766e 0%, #0b514c 100%);
+  background: rgba(13, 102, 95, 0.86);
   border-color: #5eead4;
   color: #ecfeff;
+}
+
+/* 横画面：中央を完全に空け、四隅に最小HUDだけ浮かせる */
+@media (min-aspect-ratio: 11/10) and (min-width: 560px) {
+  .mk-hud-tl {
+    max-width: 340px;
+  }
+
+  .mk-cctv-box {
+    width: 152px;
+    height: 96px;
+  }
+
+  .mk-hud-bottom {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .mk-bottom-left {
+    display: flex;
+    gap: 6px;
+  }
+
+  .mk-bottom-right {
+    display: flex;
+    gap: 6px;
+  }
+
+  .mk-util-btn {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  .mk-action-btn {
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+
+  .mk-card {
+    max-width: 440px;
+    padding: 14px 16px;
+    gap: 8px;
+  }
 }
 
 /* モーダル */
@@ -385,18 +428,16 @@
   align-items: center;
   justify-content: center;
   padding: 14px;
-  background: rgba(4, 7, 12, 0.8);
+  background: rgba(4, 7, 12, 0.72);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
 
-.mk-modal.hidden {
-  display: none;
-}
+.mk-modal.hidden { display: none; }
 
 .mk-card {
   width: 100%;
-  max-width: 340px;
+  max-width: 360px;
   max-height: 92%;
   overflow-y: auto;
   background: #101620;
@@ -405,7 +446,7 @@
   padding: 18px 16px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
   text-align: center;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
 }
@@ -483,7 +524,7 @@
   gap: 8px;
 }
 
-/* 規則・履歴モーダル */
+/* 店舗台帳モーダル */
 .mk-section-head {
   font-size: 12px;
   font-weight: 900;
@@ -507,9 +548,7 @@
   padding: 7px 10px;
 }
 
-.mk-rule-item.is-new {
-  border-left-color: #ef4444;
-}
+.mk-rule-item.is-new { border-left-color: #ef4444; }
 
 .mk-rule-name {
   font-size: 13px;
@@ -642,10 +681,7 @@
   padding: 8px 10px;
 }
 
-.mk-shop-info {
-  min-width: 0;
-  flex: 1;
-}
+.mk-shop-info { min-width: 0; flex: 1; }
 
 .mk-shop-name {
   font-size: 13px;
@@ -675,130 +711,4 @@
   opacity: 0.35;
   border-color: #334155;
   background: #1e293b;
-}
-
-/* 横画面 3カラム監視デスク対応（左＝常時CAM-01＋付箋、中＝レジ映像、右＝操作パネル） */
-@media (min-aspect-ratio: 11/10) and (min-width: 560px) {
-  .mk-header {
-    height: 36px;
-  }
-
-  .mk-icon-btn {
-    width: 32px;
-    height: 32px;
-    font-size: 15px;
-  }
-
-  .mk-status-pill {
-    height: 30px;
-  }
-
-  .mk-main {
-    max-width: none;
-    display: grid;
-    grid-template-columns: clamp(172px, 25vw, 240px) minmax(0, 1fr) clamp(158px, 22vw, 210px);
-    gap: 8px;
-    align-items: stretch;
-    margin-top: 6px;
-  }
-
-  .mk-root.is-title .mk-main {
-    grid-template-columns: 1fr;
-  }
-
-  .mk-left-col {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    height: 100%;
-    margin-top: 0;
-  }
-
-  .mk-cctv-box {
-    height: 48%;
-    min-height: 118px;
-    flex-shrink: 0;
-  }
-
-  .mk-side-rules {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: auto;
-    padding: 7px 8px;
-    gap: 4px;
-  }
-
-  .mk-side-rule-title {
-    font-size: 12px;
-  }
-
-  .mk-side-rule-hint {
-    font-size: 10px;
-  }
-
-  .mk-viewport {
-    margin: 0;
-    height: 100%;
-  }
-
-  .mk-deck {
-    height: 100%;
-    justify-content: space-between;
-    gap: 6px;
-  }
-
-  .mk-deck-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    background: #0c121b;
-    border: 1px solid #243040;
-    border-radius: 10px;
-    padding: 8px 10px;
-  }
-
-  .mk-summary-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11px;
-    color: #94a3b8;
-  }
-
-  .mk-summary-row strong {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px;
-    color: #fde68a;
-  }
-
-  .mk-util-row {
-    grid-template-columns: 1fr;
-    height: auto;
-    gap: 6px;
-  }
-
-  .mk-util-btn {
-    height: 40px;
-    font-size: 13px;
-  }
-
-  .mk-action-row {
-    display: flex;
-    flex-direction: column-reverse;
-    height: auto;
-    gap: 6px;
-    margin-top: auto;
-  }
-
-  .mk-action-btn {
-    height: 50px;
-    font-size: 15px;
-    width: 100%;
-  }
-
-  .mk-card {
-    max-width: 440px;
-    padding: 14px 16px;
-    gap: 8px;
-  }
 }
