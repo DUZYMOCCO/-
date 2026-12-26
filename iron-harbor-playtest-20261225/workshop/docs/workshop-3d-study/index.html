@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121819">
+<title>メタルタンク｜工房・立体ライティング試作</title>
+<link rel="stylesheet" href="./workshop-3d.css">
+</head>
+<body>
+<main id="stage" data-ready="false" data-centered="true">
+  <div id="picture" aria-label="工房の立体試作（固定カメラ）">
+    <canvas id="workshop3d" width="800" height="500" aria-label="片側の吊り灯と入口の冷たい縁光で見る工房の立体試作"></canvas>
+  </div>
+  <div id="controls" role="group" aria-label="見え方の切り替え（灯りと装甲は別々の軸）">
+    <div class="axis" role="group" aria-label="灯り（A: 比較用の中立キー B: 片側の吊り灯と入口の縁光）">
+      <span class="axis-label" aria-hidden="true">灯り</span>
+      <button type="button" data-axis="lights" data-value="A" aria-pressed="false">A</button>
+      <button type="button" data-axis="lights" data-value="B" aria-pressed="true">B</button>
+    </div>
+    <div class="axis" role="group" aria-label="装甲（A: 素体 B: 甲殻装甲）">
+      <span class="axis-label" aria-hidden="true">装甲</span>
+      <button type="button" data-axis="armor" data-value="A" aria-pressed="false">A</button>
+      <button type="button" data-axis="armor" data-value="B" aria-pressed="true">B</button>
+    </div>
+    <span id="status" role="status" aria-live="polite"></span>
+  </div>
+  <noscript><p>この試作は JavaScript が必要です。</p></noscript>
+</main>
+<script type="module" src="./workshop-3d-ui.js"></script>
+</body>
+</html>
