@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121b1f">
+<title>メタルタンク｜ミナト3D＋装甲試作・非公開試作</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;max-width:100%}
+html{overflow-x:hidden}
+body{margin:0;background:#121b1f;color:#f5ebd8;font:15px/1.5 system-ui,sans-serif}
+[hidden]{display:none!important}
+main{max-width:62rem;margin:auto;padding:.7rem 1rem 2rem}
+h1{margin:.25rem 0;font-size:1.35rem}
+p{margin:.4rem 0}
+a{color:#f8ce91}
+button{font:inherit;color:inherit;background:#2f464d;border:1px solid #8ca2a4;border-radius:.35rem;min-width:44px;min-height:44px;padding:.35rem .65rem}
+button[disabled]{opacity:.45}
+button[aria-pressed="true"]{background:#46646b}
+nav{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0}
+#view{position:relative;border:1px solid #35515a;border-radius:.4rem;overflow:hidden;background:#0c1417}
+#view canvas{display:block;width:100%;height:58vh;min-height:300px;touch-action:none;cursor:grab}
+#hud{margin:.5rem 0}.stage{font-weight:700;font-size:1.08rem}.note{color:#c8d3cf;font-size:.92rem}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.35rem;margin:.45rem 0}
+dl div{background:#1d2c31;border-radius:.35rem;padding:.4rem .6rem}
+dt{font-size:.75rem;color:#9fb4b4}dd{margin:0;font-variant-numeric:tabular-nums;word-break:break-word}
+#branchControls{margin:.5rem 0;padding:.45rem .55rem;border:1px solid #35515a;border-radius:.4rem;background:#17262b}
+#collectSlot{display:none}
+#cargoSlot{position:absolute;right:8px;top:8px;width:38px;height:38px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid #51686f;border-radius:.35rem;background:rgba(18,27,31,.72);pointer-events:none;z-index:2;transition:box-shadow .15s}
+#cargoSlot[data-state="incoming"]{box-shadow:0 0 0 2px #56e6fc}
+#cargoSlot[data-state="held"]{box-shadow:0 0 0 1px #8ca2a4}
+#cargoSlot[data-state="handover"]{box-shadow:0 0 0 2px #ffda9c;animation:cargoHandover 1.5s ease-in-out infinite}
+#cargoShell{display:block;flex:none;width:26px;height:22px;background:var(--cargo-shell-color,#386491);clip-path:var(--cargo-shell-clip,none)}
+/* 積荷: 拾った殻の図に短い「鉄殻」を添える（数字は出さない）。 */
+#cargoShellName{flex:none;font-size:9.5px;line-height:11px;color:#c8d3cf;white-space:nowrap}
+/* 回収前の目印: 既存の青い殻の形・色を回収ボタンにも使う（文は増やさない）。 */
+#collectBtn{display:inline-flex;align-items:center;justify-content:center;gap:4px}
+#collectBtn::after{content:"";flex:none;width:12px;height:10px;background:var(--cargo-shell-color,#386491);clip-path:var(--cargo-shell-clip,none)}
+/* 同じ作品の別場面（流星塩湖）への入口。HUD・主操作・橙の工房扉・回収表示の
+   外側で、短い横向きでも隠れない #view の左上に置く。既存の地図ピクトだけを
+   使い、新しい絵は増やさない。44px の当たり判定と短い文字。 */
+#saltLakeEntryLink{position:absolute;left:8px;top:8px;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:44px;height:44px;min-width:44px;min-height:44px;padding:2px 1px;border:1px solid #51686f;border-radius:.4rem;background:rgba(18,27,31,.82);color:#c8d3cf;text-decoration:none;line-height:1;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#saltLakeEntryLink img{display:block;flex:none;width:28px;height:28px;pointer-events:none}
+#saltLakeEntryLink span{display:block;flex:none;max-width:100%;font-size:9px;line-height:10px;white-space:nowrap;overflow:hidden;text-overflow:clip;pointer-events:none}
+#saltLakeEntryLink:focus-visible{outline:2px solid #f8ce91;outline-offset:2px}
+main[data-workshop="open"] #saltLakeEntryLink{visibility:hidden}
+@keyframes cargoHandover{50%{box-shadow:0 0 0 2px #ffda9c,0 0 12px #ffda9c}}
+#collectSlot[data-state="ready"],#collectSlot[data-state="done"]{display:inline-grid}
+#collectSlot>*{grid-area:1/1;box-sizing:border-box}
+#collectSlot[data-state="done"] #collectBtn{display:block;visibility:hidden}
+#collectedLabel{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:.35rem .65rem;border:1px solid #51686f;border-radius:.35rem;background:#1d2c31;color:#c8d3cf}
+#msg{min-height:1.5rem;color:#f8ce91}
+.logs{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.5rem;margin:.5rem 0}
+.log{background:#17262b;border:1px solid #2d464d;border-radius:.35rem;padding:.4rem .55rem;min-height:5rem}
+.log h2{font-size:.85rem;margin:0 0 .25rem;color:#9fb4b4;font-weight:600}
+.log ol{margin:0;padding-left:1.35rem;font-size:.8rem;color:#d6e0dd;max-height:10.5rem;overflow:auto}
+.log li{white-space:pre-wrap}
+#panel{min-width:0}
+/* Landscape phone (reference 844x390): 3D keeps the full left column and the
+   controls/HUD sit in a side column. Sizes come from computeLayout() in
+   minato-loop-view.js through these variables. */
+main[data-layout="side"]{
+  max-width:none;width:100%;height:100vh;height:100dvh;margin:0;padding:8px;
+  display:grid;grid-template-columns:minmax(0,var(--scene-w)) minmax(0,1fr);
+  grid-template-rows:minmax(0,var(--panel-h));gap:8px;overflow:hidden;align-items:start;
+}
+main[data-layout="side"] #view{width:100%;max-width:var(--scene-w);min-width:0;height:var(--scene-h)}
+main[data-layout="side"] #view canvas{width:100%;height:100%;min-height:0}
+main[data-layout="side"] #panel{
+  width:100%;max-width:var(--panel-w);min-width:0;height:var(--panel-h);display:grid;grid-template-rows:auto minmax(0,1fr);
+  overflow:hidden;border:1px solid #35515a;border-radius:.4rem;background:#142227;
+}
+main[data-layout="side"] #dock{
+  min-width:0;max-width:100%;min-height:0;padding:6px 8px;display:flex;flex-direction:column;gap:4px;
+  overflow:hidden;background:#142227;border-bottom:1px solid #2d464d;
+}
+main[data-layout="side"] #more{min-width:0;min-height:0;padding:6px 8px 10px;overflow-y:auto;overflow-x:hidden}
+main[data-layout="side"] #intro,
+main[data-layout="side"] #more > nav{display:none}
+main[data-layout="side"] h1{font-size:.95rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main[data-layout="side"] #hud{margin:0;display:flex;flex-direction:column;gap:1px;min-width:0}
+main[data-layout="side"] .stage{font-size:.88rem;line-height:1.25;white-space:normal}
+main[data-layout="side"] #note{font-size:.72rem;line-height:1.22;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-height:2.5em}
+main[data-layout="side"] #mainControls,
+main[data-layout="side"] #branchControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0}
+main[data-layout="side"] #branchControls{padding:5px}
+main[data-layout="side"] button{min-width:44px;min-height:44px;padding:3px 7px;font-size:12.5px;line-height:1.25}
+main[data-layout="side"] #mainControls button,
+main[data-layout="side"] #branchControls > button{width:100%}
+main[data-layout="side"] #branchEnter{grid-column:1/-1}
+main[data-layout="side"] #collectSlot{min-width:0}
+main[data-layout="side"] #collectSlot[data-state="ready"],
+main[data-layout="side"] #collectSlot[data-state="done"]{display:grid}
+main[data-layout="side"] #collectBtn,
+main[data-layout="side"] #collectedLabel{width:100%;min-width:44px;min-height:44px;padding:3px 7px;font-size:12.5px}
+main[data-layout="side"] #branchMsg{grid-column:1/-1;font-size:.72rem;line-height:1.25}
+main[data-layout="side"] #msg{min-height:1.1rem;margin:0;font-size:.78rem;line-height:1.25}
+main[data-layout="side"] dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:.25rem 0}
+main[data-layout="side"] dl div{padding:.25rem .4rem}
+main[data-layout="side"] .logs{grid-template-columns:1fr;margin:.35rem 0}
+main[data-layout="side"] .note{font-size:.78rem;line-height:1.3}
+/* Short landscape during the actual 3D travel (568x320 / 844x320):
+   the 3D road stays on the left; the side column keeps only the stage line,
+   the actions that can be done now (short labels) and one clamped message.
+   Explanatory note, the long title and the logs are hidden here only, so the
+   portrait,tall and 844x390 layouts above keep their full order and text. */
+main[data-layout="side"][data-density="short"] #panel{grid-template-rows:minmax(0,1fr)}
+main[data-layout="side"][data-density="short"] #dock{padding:5px 6px;gap:4px;overflow:hidden;border-bottom:0}
+main[data-layout="side"][data-density="short"] #more,
+main[data-layout="side"][data-density="short"] h1,
+main[data-layout="side"][data-density="short"] #note,
+main[data-layout="side"][data-density="short"] #branchMsg{display:none}
+main[data-layout="side"][data-density="short"] #hud{gap:0}
+main[data-layout="side"][data-density="short"] .stage{font-size:.8rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main[data-layout="side"][data-density="short"] #mainControls,
+main[data-layout="side"][data-density="short"] #branchControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0;padding:0;border:0;background:none}
+main[data-layout="side"][data-density="short"] #branchEnter{grid-column:1/-1}
+/* At the fork 分岐へ is hidden and 寄り道 is shown. Keep the remaining main
+   actions in the cells they already had before the transition, so no other
+   (already settled) action slides under a press aimed at 分岐へ. The vacated
+   cell stays empty: no placeholder or disabled-looking control is added.
+   寄り道 stays in its own cell below with its normal quiet window. */
+main[data-layout="side"][data-density="short"] #dock:has(#forkGo[hidden]):has(#branchEnter:not([hidden])) #step{grid-column:2;grid-row:1}
+main[data-layout="side"][data-density="short"] #dock:has(#forkGo[hidden]):has(#branchEnter:not([hidden])) #stageBtn{grid-column:1;grid-row:2}
+main[data-layout="side"][data-density="short"] #dock:has(#forkGo[hidden]):has(#branchEnter:not([hidden])) #runBtn{grid-column:2;grid-row:2}
+main[data-layout="side"][data-density="short"] #dock:has(#forkGo[hidden]):has(#branchEnter:not([hidden])) #resetBtn{grid-column:1;grid-row:3}
+/* On the approach 本道へ is alone below the main rows. The right column leaves
+   its cell vacant after one 本道へ戻る press (the post-return fork grid has no
+   control there), so a same-coordinate second tap cannot hit 初め/別操作. */
+main[data-layout="side"][data-density="short"] #dock:has(#branchRetreat:not([hidden])):has(#stageBtn[hidden]):has(#branchEnter[hidden]):has(#runBtn:not([hidden])) #branchRetreat{grid-column:2}
+main[data-layout="side"][data-density="short"] #mainControls button,
+main[data-layout="side"][data-density="short"] #branchControls button{width:100%;min-width:44px;min-height:44px;height:44px;padding:2px 4px;font-size:0;line-height:1.2;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+main[data-layout="side"][data-density="short"] #mainControls button[data-short]::before,
+main[data-layout="side"][data-density="short"] #branchControls button[data-short]::before{content:attr(data-short);font-size:12.5px;line-height:1.2}
+main[data-layout="side"][data-density="short"] #collectSlot{min-width:0}
+main[data-layout="side"][data-density="short"] #collectSlot[data-state="ready"],
+main[data-layout="side"][data-density="short"] #collectSlot[data-state="done"]{display:grid}
+main[data-layout="side"][data-density="short"] #collectBtn{width:100%;min-width:44px;min-height:44px;height:44px;padding:2px 4px;font-size:0;line-height:1.2;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+main[data-layout="side"][data-density="short"] #collectedLabel{width:100%;min-width:44px;min-height:44px;height:44px;padding:2px 4px;font-size:0;line-height:1.2}
+main[data-layout="side"][data-density="short"] #collectedLabel[data-short]::before{content:attr(data-short);font-size:12.5px;line-height:1.2}
+/* Compact guidance: the full message stays in the element / aria-live; the
+   visible line is only compactGuide() (short new feedback, or empty when the
+   next button name already carries it). No ellipsis truncation. */
+main[data-layout="side"][data-density="short"] #msg{min-height:1.1rem;margin:0;font-size:0;line-height:1.2;white-space:nowrap;overflow:hidden}
+main[data-layout="side"][data-density="short"] #msg[data-short]::before{content:attr(data-short);font-size:.72rem;line-height:1.2}
+/* 試作：小さな独立工房ビュー（固定オーバーレイ。右パネルにも本文にも入れて
+   ページ幅を押し広げない）。位置と大きさは computeWorkshopLayout() の数値を
+   そのまま CSS 変数で受ける。 */
+#workshopOpenBtn{position:absolute;left:8px;bottom:8px;z-index:4;min-width:44px;min-height:44px;padding:6px 10px;font-size:13px;line-height:1.2;border:1px solid #51686f;border-radius:.4rem;background:rgba(18,27,31,.82);color:#c8d3cf}
+#workshopOpenBtn[data-tone="dim"]{opacity:.6}
+#workshopOpenBtn[disabled]{opacity:.38}
+#workshopOpenBtn[data-tone="bright"]{opacity:1;background:#ffda9c;color:#211910;border-color:#fff0cf;font-weight:700;box-shadow:0 0 0 2px #ffda9c,0 0 14px rgba(255,218,156,.5)}
+#armorTrial{position:fixed;left:0;top:0;right:0;bottom:0;z-index:60;margin:0;padding:var(--ws-pad,8px);
+  display:grid;grid-template-columns:var(--ws-diagram-w,344px) var(--ws-controls-w,200px);grid-template-rows:var(--ws-header-h,44px) minmax(0,1fr);
+  gap:var(--ws-gap,8px);overflow:hidden;background:rgba(8,14,17,.94);color:#f5ebd8}
+#armorTrial[hidden]{display:none!important}
+#armorTrial[data-mode="stack"]{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--ws-header-h,44px) var(--ws-diagram-h,198px) auto;overflow-y:auto;overflow-x:hidden;align-content:start}
+#trialHeader{grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:0;overflow:hidden}
+#trialHeader h2{margin:0;min-width:0;font-size:.95rem;line-height:1.2;color:#f8ce91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trialCloseBtn{flex:none;width:var(--ws-close-w,140px);min-width:44px;min-height:44px;height:44px;padding:3px 6px;font-size:12.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trialDiagram{grid-column:1;grid-row:2;position:relative;min-width:0;min-height:0;margin:0;border-radius:.4rem;overflow:hidden;border:1px solid #2d464d;background:#0c1417;display:grid;place-items:center}
+#trialDiagram svg{display:block;width:100%;height:100%;min-width:0;min-height:0}
+#trialDiagram[data-stage="staged"]{outline:2px dashed #ffda9c;outline-offset:2px}
+#trialDiagram[data-stage="confirmed"]{outline:2px solid #56e6fc;outline-offset:2px}
+#trialControls{grid-column:2;grid-row:2;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden;padding:4px;border:1px solid #35515a;border-radius:.4rem;background:#17262b}
+#trialControls button{flex:none;width:100%;min-width:44px;padding:2px 6px;font-size:12px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trialReceipt{margin:0;height:16px;line-height:16px;font-size:11px;color:#c8d3cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stageArmorBtn{height:44px;min-height:44px}
+#confirmArmorBtn{height:48px;min-height:48px;font-weight:700;border-color:#ffda9c;background:#5a4526;color:#fff4df}
+#confirmArmorBtn:disabled{border-color:#51686f;background:#2f464d;color:inherit}
+#unstageArmorBtn{height:44px;min-height:44px}
+#trialMsg{margin:0;height:16px;line-height:16px;font-size:11px;color:#f8ce91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#armorTrial[data-mode="stack"] #trialHeader{grid-column:1;grid-row:1}
+#armorTrial[data-mode="stack"] #trialDiagram{grid-column:1;grid-row:2;height:var(--ws-diagram-h,198px)}
+#armorTrial[data-mode="stack"] #trialControls{grid-column:1;grid-row:3;height:auto}
+/* 試作：工房Bの立体（暖灯・冷光・湿った床・影・固定カメラ）への別入口。
+   既存簡易の工房画面はそのまま残し、この入口だけを追加する。
+   短い横向きでは入口を1つの目立つ扉にまとめ、旧簡易の扉は回帰試験用に
+   DOM へ残したまま短横だけ非表示にする。 */
+#workshop3dOpenBtn{position:absolute;left:8px;bottom:60px;z-index:4;min-width:44px;min-height:44px;padding:6px 10px;font-size:13px;line-height:1.2;border:1px solid #51686f;border-radius:.4rem;background:rgba(18,27,31,.82);color:#c8d3cf}
+#workshop3dOpenBtn[data-tone="dim"]{opacity:.6}
+#workshop3dOpenBtn[disabled]{opacity:.38}
+#workshop3dOpenBtn[data-tone="bright"]{opacity:1;background:#ffda9c;color:#211910;border-color:#fff0cf;font-weight:700;box-shadow:0 0 0 2px #ffda9c,0 0 14px rgba(255,218,156,.5)}
+main[data-layout="side"][data-density="short"] #workshopOpenBtn{display:none}
+main[data-layout="side"][data-density="short"] #workshop3dOpenBtn{left:8px;right:8px;bottom:8px;min-height:44px;padding:8px 12px;font-size:13px;font-weight:700;border-width:2px}
+#workshop3dTrial{position:fixed;left:0;top:0;right:0;bottom:0;z-index:61;margin:0;padding:var(--ws3-pad,8px);
+  display:grid;grid-template-columns:var(--ws3-stage-w,344px) var(--ws3-controls-w,200px);grid-template-rows:var(--ws3-header-h,44px) minmax(0,1fr);
+  gap:var(--ws3-gap,8px);overflow:hidden;background:rgba(8,14,17,.96);color:#f5ebd8}
+#workshop3dTrial[hidden]{display:none!important}
+#workshop3dTrial[data-mode="stack"]{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--ws3-header-h,44px) var(--ws3-stage-h,198px) auto;overflow-y:auto;overflow-x:hidden;align-content:start}
+#ws3dHeader{grid-column:1/-1;grid-row:1;flex:none;height:var(--ws3-header-h,44px);min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;overflow:hidden}
+#ws3dHeader h2{margin:0;min-width:0;font-size:.95rem;line-height:1.2;color:#f8ce91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ws3dCloseBtn{flex:none;width:var(--ws3-close-w,140px);min-width:44px;min-height:44px;height:44px;padding:3px 6px;font-size:12.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ws3dStage{grid-column:1;grid-row:2;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden;border:1px solid #2d464d;border-radius:.4rem;background:#0b1114}
+#ws3dPicture{position:relative;flex:none;max-width:100%;max-height:100%;overflow:hidden;background:#0b1115;box-shadow:0 0 0 1px #2d3a3f}
+/* 工房のcanvasだけ別スコープ。全canvas共通の58vh/min-height:300pxは#view canvasに限定し、
+   立体工房のcanvasは実parent（#ws3dPicture）の幅高さに100%一致・min-height 0・display:block。 */
+#ws3dPicture canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;touch-action:none}
+/* 試作：固定カメラで既存の甲殻装甲メッシュそのものを投影した位置だけを使う。
+   実操作のhit面は44pxの透明なbutton。見える手掛かりは常時の小さい留め点1つだけ。
+   押下時は既存スロット内の2D canvasに、見えている実板の輪郭だけを二重線で描く。
+   大きいCSS矩形・outline・box-shadow・全面発光・文字・新規画像は使わない。 */
+.ws3d-hotspot{position:absolute;left:var(--ws3d-hint-x,47.0313%);top:var(--ws3d-hint-y,47.25%);width:44px;height:44px;min-width:44px;min-height:44px;z-index:2;display:block;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;outline:none;line-height:0;color:transparent;transform:translate(-50%,-50%);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.ws3d-hotspot:active:not(:disabled){background:none;transform:translate(-50%,-50%)}
+.ws3d-hotspot::before{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;box-sizing:border-box;border:2px solid #ffda9c;border-radius:50%;background:#0b1012;box-shadow:0 0 0 1px #0b1012;transform:translate(-50%,-50%);pointer-events:none}
+.ws3d-hotspot.is-linked::before,.ws3d-hotspot:focus-visible::before{width:12px;height:12px;border-color:#fff3d6;box-shadow:0 0 0 2px #0b1012}
+.ws3d-armor-slot{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1;display:block;pointer-events:none}
+.ws3d-armor-slot canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;min-width:0;min-height:0;max-width:100%;max-height:100%;opacity:0;pointer-events:none}
+.ws3d-armor-slot.is-linked canvas{opacity:1}
+#ws3dControls{grid-column:2;grid-row:2;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden;padding:4px;border:1px solid #35515a;border-radius:.4rem;background:#17262b}
+/* 立体Bの出所行: 拾う前・積荷と同じ青い殻の図と短い「鉄殻」を実表示する
+   （名前を aria/title だけに出さない）。受領票は別の行・別のピクトのまま残す。 */
+.ws3d-origin-line{display:flex;align-items:center;gap:4px;height:16px;min-width:0}
+#ws3dOriginPict{flex:none;display:block;width:16px;height:14px;background:var(--cargo-shell-color,#386491);clip-path:var(--cargo-shell-clip,none)}
+.ws3d-origin-tag{flex:none;font-size:9.5px;line-height:16px;color:#9fb4b4;white-space:nowrap}
+#ws3dOriginName{flex:1 1 auto;min-width:0;font-size:11px;line-height:16px;color:#c8d3cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 立体Bの受領行: 既存の受領票の小さい殻ピクト（既存の淡い青）を添える。 */
+.ws3d-receipt-line{display:flex;align-items:center;gap:4px;height:16px;min-width:0}
+.ws3d-receipt-line #ws3dReceipt{flex:1 1 auto;min-width:0}
+#ws3dReceiptPict{flex:none;display:inline-grid;place-items:center;width:14px;height:14px;color:#c7e5ff}
+#ws3dReceiptPict svg{display:block;width:100%;height:100%}
+#ws3dReceipt{margin:0;height:16px;line-height:16px;font-size:11px;color:#c8d3cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ws3dControls button{flex:none;width:100%;min-width:44px;padding:2px 6px;font-size:12px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ws3dStageArmorBtn{height:44px;min-height:44px}
+#ws3dConfirmArmorBtn{height:48px;min-height:48px;font-weight:700;border-color:#ffda9c;background:#5a4526;color:#fff4df}
+#ws3dConfirmArmorBtn:disabled{border-color:#51686f;background:#2f464d;color:inherit}
+#ws3dUnstageArmorBtn{height:44px;min-height:44px}
+#ws3dMsg{margin:0;height:16px;line-height:16px;font-size:11px;color:#f8ce91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ws3dStatus{flex:none;margin:0;height:16px;line-height:16px;max-width:100%;padding:0;font-size:11px;color:#c8d3cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#workshop3dTrial[data-mode="stack"] #ws3dStage{grid-column:1;grid-row:2;height:var(--ws3-stage-h,198px)}
+#workshop3dTrial[data-mode="stack"] #ws3dControls{grid-column:1;grid-row:3;height:auto}
+</style>
+</head>
+<body>
+<main id="app">
+<div id="view"><canvas id="scene3d" aria-label="シオからミナトへ向かう3D試作"></canvas><span id="cargoSlot" hidden aria-label="所持：鉄殻"><span id="cargoShell"></span><span id="cargoShellName">鉄殻</span></span><a id="saltLakeEntryLink" href="../salt-lake-loop/docs/salt-meteor-lookout.html" aria-label="流星塩湖へ（同じ作品の別入口・長押しで前進）" title="流星塩湖（別入口）"><img src="../../03_field/assets/tide.svg" alt="" width="28" height="28" aria-hidden="true"><span>塩湖</span></a><button type="button" id="workshopOpenBtn" data-tone="dim" aria-haspopup="dialog" aria-controls="armorTrial" disabled>工房（装甲）</button><button type="button" id="workshop3dOpenBtn" data-tone="dim" aria-haspopup="dialog" aria-controls="workshop3dTrial" disabled>工房（立体）</button></div>
+<aside id="panel">
+<div id="dock">
+<h1>シオ → ミナト（任意の敵1体・回収1回）→ 入口 → 帰路</h1>
+<div id="hud" aria-live="polite"><div class="stage" id="stage">読み込み中…</div><div class="note" id="note"></div></div>
+<nav id="mainControls">
+<button type="button" id="forkGo" data-short="分岐へ" aria-label="分岐（ミナトの寄り道）まで">分岐（ミナトの寄り道）まで</button>
+<button type="button" id="step" data-short="8m長押" aria-label="8m 進む（長押し可）">8m 進む（長押し可）</button>
+<button type="button" id="stageBtn" data-short="区切り" aria-label="次の区切りまで">次の区切りまで</button>
+<button type="button" id="runBtn" data-short="入口へ" aria-label="入口まで一気に">入口まで一気に</button>
+<button type="button" id="returnBtn" data-short="帰路へ" aria-label="入口から帰路へ（シオへ）" disabled>入口から帰路へ（シオへ）</button>
+<button type="button" id="resetBtn" data-short="初め" aria-label="最初から">最初から</button>
+</nav>
+<nav id="branchControls" hidden aria-label="ミナトの寄り道">
+<button type="button" id="branchEnter" data-short="寄り道" aria-label="ミナトの寄り道へ（任意）" hidden>ミナトの寄り道へ（任意）</button>
+<button type="button" id="branchRetreat" data-short="本道へ" aria-label="本道へ戻る" hidden>本道へ戻る</button>
+<button type="button" id="fightMain" data-short="主砲" aria-label="主砲（重い命中・長押しで連射）" hidden>主砲（重い命中・長押しで連射）</button>
+<button type="button" id="fightSecondary" data-short="副砲" aria-label="副砲（軽い命中・殻を開く）" hidden>副砲（軽い命中・殻を開く）</button>
+<span id="collectSlot" hidden><button type="button" id="collectBtn" data-short="鉄殻" aria-label="落ちた鉄殻を回収" hidden>落ちた鉄殻を回収</button><span id="collectedLabel" data-short="回収済" hidden>回収済み（再回収なし）</span></span>
+<span id="branchMsg" class="note"></span>
+</nav>
+<p id="msg" aria-live="polite"></p>
+</div>
+<div id="more">
+<nav><span>非公開試作・本編／セーブ／公開版には接続していません（既存 .110 ミナト3D試遊の複製入口）</span></nav>
+<p id="intro">本編コピーの上に置いた独立試作です。既存の潮路モデルと地形・港の見た目を再利用し、ミナトの寄り道でフタヤド1体だけと戦えます。中央の道に敵は出ません。状態はこの画面の一時メモリだけです。</p>
+<dl>
+<div><dt>現在地</dt><dd id="pos">-</dd></div>
+<div><dt>道のり</dt><dd id="dist">-</dd></div>
+<div><dt>寄り道／敵1体</dt><dd id="branchInfo">-</dd></div>
+<div><dt>アクション状態</dt><dd id="actionInfo">-</dd></div>
+<div><dt>命中の反応</dt><dd id="hitInfo">-</dd></div>
+<div><dt>回収物と破片</dt><dd id="lootInfo">-</dd></div>
+<div><dt>試作の記録</dt><dd id="protoInfo">-</dd></div>
+</dl>
+<p class="note">見た目: ドラッグで回転、ホイールで拡大縮小。現在地に追従します。主砲の長押しは既存の連射間隔、副砲は既存の殻開き／短い怯みの判定をそのまま使います。</p>
+<div class="logs">
+<section class="log" aria-label="遭遇と回収のログ"><h2>遭遇・回収ログ</h2><ol id="flowLog"></ol></section>
+<section class="log" aria-label="命中とアクションの時系列"><h2>命中・アクション時系列</h2><ol id="actionLog"></ol></section>
+</div>
+<p class="note">既存の数値（範囲・予兆・与ダメージ・被ダメージ）は変更していません。怯み／のけぞりは表示用メッシュの一時姿勢だけで、座標とコリジョンは動きません。</p>
+</div>
+</aside>
+</main>
+<section id="armorTrial" role="dialog" aria-modal="true" aria-labelledby="armorTrialTitle" aria-label="小さな独立工房ビュー（装甲の仮置きと確定）" data-mode="side" hidden>
+<header id="trialHeader"><h2 id="armorTrialTitle">工房・鉄殻の装甲</h2><button type="button" id="trialCloseBtn">元に戻る（Esc）</button></header>
+<div id="trialDiagram" data-stage="locked" aria-label="既存の工房図（装甲の仮置きと確定）"></div>
+<div id="trialControls">
+<p id="trialReceipt">受領 0 / 1・未消費 0・消費 0</p>
+<button type="button" id="stageArmorBtn">仮置き（装甲を仮に置く）</button>
+<button type="button" id="confirmArmorBtn">確定（装甲を描く）</button>
+<button type="button" id="unstageArmorBtn">仮置きを戻す</button>
+<p id="trialMsg" aria-live="polite">受領票なし</p>
+</div>
+</section>
+<section id="workshop3dTrial" role="dialog" aria-modal="true" aria-labelledby="ws3dTitle" aria-label="工房・立体（暖灯・冷光・湿った床・影・固定カメラ）" data-mode="side" hidden>
+<header id="ws3dHeader"><h2 id="ws3dTitle">工房・立体（暖灯B）</h2><button type="button" id="ws3dCloseBtn">元に戻る（Esc）</button></header>
+<div id="ws3dStage" data-ready="false"><div id="ws3dPicture" aria-label="工房の立体（固定カメラ）"><canvas id="workshop3d" width="800" height="500" aria-label="片側の吊り灯と入口の冷たい縁光で見る工房の立体"></canvas><span id="ws3dArmorSlot" class="ws3d-armor-slot" aria-hidden="true"><canvas class="ws3d-armor-plate" width="320" height="200" aria-hidden="true"></canvas></span><button type="button" id="ws3dArmorHotspot" class="ws3d-hotspot" aria-label="車の装甲位置" aria-controls="ws3dArmorSlot"></button></div></div>
+<div id="ws3dControls" aria-label="共有の受領票で装甲を仮置き・戻す・確定する比較">
+<div id="ws3dOrigin" class="ws3d-origin-line" aria-label="回収物：鉄殻"><span id="ws3dOriginPict" aria-hidden="true"></span><span id="ws3dOriginTag" class="ws3d-origin-tag">回収物</span><span id="ws3dOriginName">鉄殻</span></div>
+<div class="ws3d-receipt-line"><span id="ws3dReceiptPict" class="receipt-pict" role="img" aria-label="受領票"></span><p id="ws3dReceipt">受領 0 / 1・未消費 0・消費 0</p></div>
+<button type="button" id="ws3dStageArmorBtn" disabled>仮置き（装甲を仮に置く）</button>
+<button type="button" id="ws3dConfirmArmorBtn" disabled>確定（装甲を描く）</button>
+<button type="button" id="ws3dUnstageArmorBtn" disabled>仮置きを戻す</button>
+<p id="ws3dMsg" aria-live="polite">受領票なし</p>
+<p id="ws3dStatus" role="status" aria-live="polite"></p>
+</div>
+</section>
+<script type="importmap">{"imports":{"three":"../three-migration/r180/vendor/three/three.module.min.js","three/addons/":"../three-migration/r180/vendor/addons/","../../03_field/vendor/three.module.min.js":"../three-migration/r180/vendor/three/three.module.min.js","../../03_field/vendor/GLTFLoader.js":"../three-migration/r180/vendor/addons/loaders/GLTFLoader.js","../../03_field/vendor/BufferGeometryUtils.js":"../three-migration/r180/vendor/addons/utils/BufferGeometryUtils.js"}}</script>
+<script type="module">
+import * as T from '../../03_field/vendor/three.module.min.js';
+import {createTidewalkScene} from '../minato-loop/06_prototype/tidewalk-3d-scene.js';
+import {worldAnchorEnabled} from '../minato-loop/06_prototype/minato-world-anchor.js';
+import {anchorDistances} from '../minato-loop/06_prototype/tidewalk-model.js';
+import {ENTRY_ROUTE, RETURN_ROUTE} from '../minato-loop/06_prototype/tidewalk-data.js';
+import {createMinatoLoopFlow} from '../minato-loop/06_prototype/minato-loop-flow.js';
+import {createMinatoLoopArt} from '../minato-loop/06_prototype/minato-loop-art.js';
+import {shouldShowShioReturn} from '../minato-loop/06_prototype/minato-loop-return-mark.js';
+import {cargoBridgeEnabled, shellClipPathCss, shellCssColor} from '../minato-loop/06_prototype/minato-shell-bridge.js';
+import {heightAt} from '../../03_field/world.js';
+import {controlPlan, createMinatoInteractions} from '../minato-loop/06_prototype/minato-loop-input.js';
+import {REFERENCE_VIEWPORT, computeLayout, cameraPlan, CAMERA} from '../minato-loop/06_prototype/minato-loop-view.js';
+import {createStepHoldController} from './minato-step-hold.js';
+import {createWorkshopFocusRecovery} from './minato-workshop-focus.js';
+import {createWorkshopHotspotLink} from './minato-workshop-hotspot.js';
+import {projectArmorSilhouette, armorOccluders} from './minato-armor-silhouette.js';
+import {MATERIAL_IDENTITY, pickupMessage, displayStageNote, collectedPrompt, dropPrompt, receiptPictogramMarkup} from './minato-material-identity.js';
+import {createArmorTrial} from './minato-armor-model.js';
+import {trialSummary, renderWorkshopDiagram, TRIAL_STATUS} from './minato-armor-view.js';
+import {collectToTrial, observeShioHandover} from './minato-armor-bridge.js';
+import {computeWorkshopLayout, createWorkshopController} from './minato-workshop-view.js';
+import {shortTravelLayout, compactControlPlan, compactGuide} from './minato-travel-compact.js';
+// 短横の初回「分岐へ」がロード中の押下や初回描画直後の沈静時間で落ちないよう、
+// 初回 sync 直後だけ初期ボタンの待ち時間を経過済みにする（後から出る寄り道等は従来どおり待つ）。
+import {settleInitialControls} from './minato-first-press.js';
+// 帰着＋確定＋工房閉時だけ、既存reset枠を「装甲を付けて出発」として使う。
+import {resetActionFor} from './minato-redeparture.js';
+// 両扉は「シオに正規帰着済」＋「共有trial状態」の両方で判定する。
+import {workshopDoorState, workshopDoorVisible} from './minato-workshop-door.js';
+import {createWorkshop3dController, computeWorkshop3dLayout} from './minato-workshop-3d.js';
+import {createWorkshop3dView} from './minato-workshop-3d-view.js';
+import {createArmorFitMotion} from './minato-armor-fit-motion.js';
+import {createArmorDockPresenter} from './minato-armor-dock-presenter.js';
+import {createArtPack} from '../../05_art/art-pack.js';
+import {vehicleArmorPlan, vehiclePose} from './minato-armor-mount.js';
+// 装着後の走行画でだけ、既存の甲殻装甲メッシュの既存ベベル(lip)に既存の
+// 装甲縁材質(工房Bと同じ createArmorEdgeMaterial)を控え目に効かせる。
+// 新しい形状・画像・輪郭UI・全車発光・接地・状態・性能は足さない。
+import {createArmorEdgeMaterial} from '../workshop-3d-study/workshop-3d-scene.js';
+import {placeCurrentMarker} from '../minato-loop/06_prototype/minato-current-marker.js';
+import {encounterFramePlan, encounterEnvelopes} from './minato-encounter-frame.js';
+
+const $ = id => document.getElementById(id);
+const app = $('app');
+const canvas = $('scene3d');
+const view3d = createTidewalkScene({worldAnchor: worldAnchorEnabled(location.search)});
+const shellBridge = cargoBridgeEnabled(location.search);
+const reduceMotionQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+const art = createMinatoLoopArt(view3d.scene, {
+  shellBridge,
+  reducedMotion: Boolean(reduceMotionQuery && reduceMotionQuery.matches),
+});
+// 試作用車体: 既存の実3D車体（05_art/cart.js の甲殻装甲を内包）をそのまま置く。
+// 既存アートパックの車体は本編と同じ照明を使う（03_field/material.js と同じ値）。
+// 既存の無照明 MeshBasicMaterial には影響しない。
+const vehicleHemi = new T.HemisphereLight(0xd7e4ee, 0x897465, 1.73);
+const vehicleSun = new T.DirectionalLight(0xffddbb, 2.7);
+view3d.scene.add(vehicleHemi, vehicleSun);
+// 装甲は既定で裸（bare）。確定後だけ、同じ3Dカメラに甲殻装甲が現れる。
+const vehicleArt = createArtPack(T, {chassis: 'cart', armor: 'bare', contact: true});
+view3d.scene.add(vehicleArt.car);
+// 装着後（確定）の走行画だけ、既存の甲殻装甲メッシュの既存ベベル(lip)に、
+// 既存の装甲縁材質(createArmorEdgeMaterial)を控え目な値で効かせる比較候補。
+// 実板の縁だけが既存の走行照明(真上の太陽とヘミ天空)を薄く拾う値で、
+// 輪郭UI・新しいメッシュ/照明・全車発光・接地影・形状・状態・性能は変えない。
+// 裸・仮置きでは従来材質(mountedShellBase)のまま。実画は未検査。
+const MOUNTED_ARMOR_EDGE = Object.freeze({
+  gain: 0.18,       // 工房確定の1.0より十分小さい控え目な縁ゲイン
+  warmScale: 0.55,  // 既存の走行用太陽色 0xffddbb に掛ける控え目な係数
+  coolScale: 0.30,  // 既存の走行用ヘミ天空色 0xd7e4ee に掛ける控え目な係数
+});
+const mountedShell = vehicleArt.car.getObjectByName('甲殻装甲');
+const mountedShellBase = mountedShell.material;
+const mountedShellEdge = createArmorEdgeMaterial(mountedShellBase);
+const mountedEdgeUniforms = mountedShellEdge.userData.edgeUniforms;
+mountedEdgeUniforms.uEdgeWarmColor.value.copy(vehicleSun.color).multiplyScalar(MOUNTED_ARMOR_EDGE.warmScale);
+mountedEdgeUniforms.uEdgeCoolColor.value.copy(vehicleHemi.color).multiplyScalar(MOUNTED_ARMOR_EDGE.coolScale);
+mountedEdgeUniforms.uEdgeGain.value = 0;
+// 既存の走行照明の向き（既定の太陽・ヘミ天空とも真上）をワールドで持つ。
+const mountedEdgeUpWorld = new T.Vector3(0, 1, 0);
+// 既存の向きをビュー空間へ写し、装着済みの甲殻装甲だけ縁ゲインを有効にする。
+// カメラ・照明・接地影・形状・ゲーム状態は変えない。
+function syncMountedArmorEdge(viewCamera) {
+  viewCamera.updateMatrixWorld();
+  mountedEdgeUniforms.uEdgeWarmDir.value.copy(mountedEdgeUpWorld)
+    .transformDirection(viewCamera.matrixWorldInverse).normalize();
+  mountedEdgeUniforms.uEdgeCoolDir.value.copy(mountedEdgeUniforms.uEdgeWarmDir.value);
+  mountedEdgeUniforms.uEdgeGain.value = mountedShell.material === mountedShellEdge
+    ? MOUNTED_ARMOR_EDGE.gain : 0;
+}
+// 白い「現在地」ワールドマーカーは、実3D車体と重なる時だけ配置を調整する
+// （車体・カメラ・HUDの位置情報・スナップショットには触れない）。
+const currentPin = view3d.walker.children[0];
+const currentBase = view3d.walker.children[1];
+const cargoSlot = $('cargoSlot');
+const cargoShell = $('cargoShell');
+// 素材の短い表示語は既存定義から共有する。拾う前・積荷・立体Bの出所で
+// 同じ「鉄殻」と青い殻の形・色を使い、数字や報酬ID・3Dの形/位置は変えない。
+const material = MATERIAL_IDENTITY;
+document.documentElement.style.setProperty('--cargo-shell-color', material.shellColor);
+document.documentElement.style.setProperty('--cargo-shell-clip', material.shellClipPath);
+if (shellBridge) cargoShell.style.clipPath = material.shellClipPath;
+cargoSlot.setAttribute('aria-label', material.cargoAriaLabel);
+$('cargoShellName').textContent = material.cargoCaption;
+$('collectBtn').textContent = material.collectLabel;
+$('collectBtn').setAttribute('aria-label', material.collectLabel);
+$('collectBtn').dataset.short = material.shortLabel;
+$('collectedLabel').textContent = material.collectedLabel;
+$('collectedLabel').dataset.short = material.collectedShort;
+$('armorTrialTitle').textContent = `工房・${material.label}の装甲`;
+$('ws3dOriginTag').textContent = material.originTag;
+$('ws3dOriginName').textContent = material.originLabel;
+$('ws3dOrigin').setAttribute('aria-label', material.originAriaLabel);
+$('ws3dReceiptPict').innerHTML = receiptPictogramMarkup();
+$('ws3dReceiptPict').setAttribute('aria-label', material.receiptAriaLabel);
+$('ws3dReceipt').setAttribute('title', material.receiptAriaLabel);
+const flow = createMinatoLoopFlow();
+const trial = createArmorTrial();
+const workshop = createWorkshopController();
+const workshop3d = createWorkshop3dController();
+// Keyboard-only focus recovery inside the B dialog: a successful action
+// disables its button, so keep keyboard focus on the existing next control
+// instead of letting it fall to BODY. Pointer/touch and layout are untouched.
+const workshop3dFocus = createWorkshopFocusRecovery({
+  win: window,
+  isOpen: () => workshop3d.isOpen(),
+  resolve: id => $(id),
+  dialog: () => $('workshop3dTrial'),
+});
+const armorDock = createArmorFitMotion({
+  reducedMotion: Boolean(reduceMotionQuery && reduceMotionQuery.matches),
+});
+if (reduceMotionQuery && typeof reduceMotionQuery.addEventListener === 'function') {
+  reduceMotionQuery.addEventListener('change', event => {
+    armorDock.setReducedMotion(Boolean(event.matches));
+    art.setReducedMotion(Boolean(event.matches));
+    if (workshop3d.isOpen()) renderTrial();
+  });
+}
+const workshop3dView = createWorkshop3dView({
+  root: $('ws3dStage'), picture: $('ws3dPicture'), canvas: $('workshop3d'), status: $('ws3dStatus'),
+  dockMotion: armorDock,
+  createDockPresenter: stage => createArmorDockPresenter(stage),
+});
+const workshopHotspot = createWorkshopHotspotLink({
+  win: window,
+  hotspot: $('ws3dArmorHotspot'),
+  slot: $('ws3dArmorSlot'),
+  // 既存 stage の同じカメラ・同じ甲殻装甲メッシュから、見えている板の図心と輪郭を取る。
+  project: () => {
+    const stage = workshop3dView.getStage();
+    if (!stage || !stage.shellMesh || !stage.camera) return null;
+    return projectArmorSilhouette(stage.shellMesh, stage.camera, {
+      occluders: armorOccluders(stage),
+    });
+  },
+});
+let trialMessage = '';
+let workshop3dMessage = '';
+const trialReasonJa = {
+  'no-receipt': '受領票がまだありません。',
+  'already-consumed': '受領票は確定で消費済みです。',
+  'already-confirmed': '装甲は確定済みです。',
+  'already-staged': 'すでに仮置き中です。',
+  'not-staged': '先に仮置きしてください。',
+  'wrong-part': `この試作で描けるのは${material.label}の装甲だけです。`,
+  'no-handover': 'シオの受渡し成功がありません。',
+  'duplicate-pickup': '同じ回収IDの拾得は記録済みです。',
+  'pickup-limit': 'この試作で記録できる拾得は1回だけです。',
+  'pickup-not-recorded': '3Dの拾得記録がありません。',
+  'empty-load': '空荷では受渡しになりません。',
+  'not-at-shio': 'まだシオへ戻っていません。',
+  'no-shell-reward': `${material.label}の報酬がありません。`,
+  'already-handed-over': '同じ回収IDは受渡し済みです。',
+  'invalid-collection-id': '回収IDがありません。',
+  'handover-limit': '受渡しは1回だけです。',
+  'consumption-limit': '消費は1回だけです。',
+};
+function renderTrial() {
+  const ts = trial.snapshot();
+  const sum = trialSummary(ts);
+  const entry = workshopDoorState(flow.snapshot(), ts);
+  const openBtn = $('workshopOpenBtn');
+  openBtn.disabled = !entry.openable;
+  openBtn.dataset.tone = entry.bright ? 'bright' : 'dim';
+  openBtn.setAttribute('aria-expanded', String(workshop.isOpen()));
+  const open3dBtn = $('workshop3dOpenBtn');
+  open3dBtn.disabled = !entry.openable;
+  open3dBtn.dataset.tone = entry.bright ? 'bright' : 'dim';
+  open3dBtn.setAttribute('aria-expanded', String(workshop3d.isOpen()));
+  // 短横では実際に使える時だけ見せる（固定領域のすり替わり防止・無操作時の自走なし）。
+  const doorVisible = workshopDoorVisible(Boolean(layout.compact), entry);
+  if (open3dBtn.hidden === doorVisible) open3dBtn.hidden = !doorVisible;
+  $('trialReceipt').textContent = sum.receipt;
+  const dia = $('trialDiagram');
+  dia.dataset.stage = ts.stage;
+  if (dia.dataset.state !== sum.diagramKey) {
+    dia.dataset.state = sum.diagramKey;
+    dia.innerHTML = renderWorkshopDiagram(ts);
+  }
+  $('stageArmorBtn').disabled = !sum.buttons.stage;
+  $('confirmArmorBtn').disabled = !sum.buttons.confirm;
+  $('unstageArmorBtn').disabled = !sum.buttons.unstage;
+  $('trialMsg').textContent = trialMessage || TRIAL_STATUS[ts.stage] || TRIAL_STATUS.locked;
+  // The B viewing door compares the same single trial inside the 3D frame.
+  // Receipt counts and button availability come from the shared snapshot.
+  $('ws3dReceipt').textContent = sum.receipt;
+  $('ws3dStageArmorBtn').disabled = !sum.buttons.stage;
+  $('ws3dConfirmArmorBtn').disabled = !sum.buttons.confirm;
+  $('ws3dUnstageArmorBtn').disabled = !sum.buttons.unstage;
+  $('ws3dMsg').textContent = workshop3dMessage || TRIAL_STATUS[ts.stage] || TRIAL_STATUS.locked;
+  const overlay = $('armorTrial');
+  const wantOpen = workshop.isOpen();
+  if (overlay.hidden === wantOpen) overlay.hidden = !wantOpen;
+  if (app.inert !== wantOpen) app.inert = wantOpen;
+  const overlay3d = $('workshop3dTrial');
+  const want3d = workshop3d.isOpen();
+  if (overlay3d.hidden === want3d) overlay3d.hidden = !want3d;
+  if (want3d) workshop3dView.sync(ts);
+  // 既存装甲メッシュの姿勢が仮置き・確定で変わった時だけ、実投影の図心を取り直す。
+  if (want3d && typeof workshopHotspot !== 'undefined' && workshopHotspot) workshopHotspot.refresh();
+  const modalOpen = wantOpen || want3d;
+  if (app.inert !== modalOpen) app.inert = modalOpen;
+  if (modalOpen) app.dataset.workshop = 'open'; else delete app.dataset.workshop;
+}
+function applyWorkshopLayout() {
+  const doc = document.documentElement;
+  const w = doc.clientWidth || window.innerWidth || REFERENCE_VIEWPORT.width;
+  const h = doc.clientHeight || window.innerHeight || REFERENCE_VIEWPORT.height;
+  const l = computeWorkshopLayout(w, h);
+  const overlay = $('armorTrial');
+  overlay.dataset.mode = l.mode;
+  const st = overlay.style;
+  st.setProperty('--ws-pad', `${l.pad}px`);
+  st.setProperty('--ws-gap', `${l.gap}px`);
+  st.setProperty('--ws-header-h', `${l.header.height}px`);
+  st.setProperty('--ws-diagram-w', `${l.diagram.width}px`);
+  st.setProperty('--ws-controls-w', `${l.controls.width}px`);
+  st.setProperty('--ws-diagram-h', `${l.diagram.height}px`);
+  st.setProperty('--ws-close-w', `${l.close.width}px`);
+}
+function applyWorkshop3dLayout() {
+  const doc = document.documentElement;
+  const w = doc.clientWidth || window.innerWidth || REFERENCE_VIEWPORT.width;
+  const h = doc.clientHeight || window.innerHeight || REFERENCE_VIEWPORT.height;
+  const l = computeWorkshop3dLayout(w, h);
+  const overlay = $('workshop3dTrial');
+  overlay.dataset.mode = l.mode;
+  const st = overlay.style;
+  st.setProperty('--ws3-pad', `${l.pad}px`);
+  st.setProperty('--ws3-gap', `${l.gap}px`);
+  st.setProperty('--ws3-header-h', `${l.header.height}px`);
+  st.setProperty('--ws3-stage-w', `${l.stage.width}px`);
+  st.setProperty('--ws3-controls-w', `${l.controls.width}px`);
+  st.setProperty('--ws3-stage-h', `${l.stage.height}px`);
+  st.setProperty('--ws3-close-w', `${l.close.width}px`);
+}
+function openWorkshopView() {
+  if (typeof stepHold !== 'undefined') stepHold.cancel('workshop');
+  const door = workshopDoorState(flow.snapshot(), trial.snapshot());
+  if (!door.openable) { say('いまは工房を開けません（シオに正規帰着して受領票がある時だけ）。'); return; }
+  const r = workshop.open(trial.snapshot());
+  if (!r.ok) { say('いまは工房を開けません（シオに着いて受領票がある時だけ）。'); return; }
+  trialMessage = '';
+  applyWorkshopLayout();
+  renderTrial();
+  $('trialCloseBtn').focus({preventScroll: true});
+}
+function closeWorkshopView(refocus = true) {
+  workshop.close();
+  trialMessage = '';
+  renderTrial();
+  if (refocus) $('workshopOpenBtn').focus({preventScroll: true});
+}
+function openWorkshop3dView() {
+  if (typeof stepHold !== 'undefined') stepHold.cancel('workshop');
+  const ts = trial.snapshot();
+  const door = workshopDoorState(flow.snapshot(), ts);
+  const r = door.openable ? workshop3d.open(ts) : {ok: false, reason: door.reason};
+  if (!r.ok) { say('いまは立体工房を開けません（シオに正規帰着して受領票がある時だけ）。'); return; }
+  trialMessage = '';
+  workshop3dMessage = '';
+  applyWorkshop3dLayout();
+  renderTrial();
+  const v = workshop3dView.open(ts);
+  if (!v.ok) {
+    workshop3d.close();
+    renderTrial();
+    say('立体工房の表示を開始できませんでした。');
+    $('workshop3dOpenBtn').focus({preventScroll: true});
+    return;
+  }
+  if (typeof workshopHotspot !== 'undefined' && workshopHotspot) workshopHotspot.refresh();
+  $('ws3dCloseBtn').focus({preventScroll: true});
+}
+function closeWorkshop3dView(refocus = true) {
+  workshopHotspot.cancel();
+  workshop3dView.close();
+  workshop3d.close();
+  trialMessage = '';
+  workshop3dMessage = '';
+  renderTrial();
+  if (refocus) $('workshop3dOpenBtn').focus({preventScroll: true});
+}
+$('workshopOpenBtn').addEventListener('click', openWorkshopView);
+$('trialCloseBtn').addEventListener('click', () => closeWorkshopView());
+$('workshop3dOpenBtn').addEventListener('click', openWorkshop3dView);
+$('ws3dCloseBtn').addEventListener('click', () => closeWorkshop3dView());
+// .112 の検証済み装甲位置ホットスポット: 車の装甲位置を押しても、一瞬の
+// 実線キューだけ。購入・仮置き・確定・試着・フォーカス移動・再描画はしない。
+$('ws3dArmorHotspot').addEventListener('click', e => {
+  if (e && e.detail > 1) return;
+  workshopHotspot.flash('car');
+});
+// Shared-trial comparison inside the B viewing door. These call the same
+// single trial model as the old simple overlay; only confirm consumes the
+// one receipt, and reverting / Esc leaves the pre-confirm state intact.
+$('ws3dStageArmorBtn').addEventListener('click', e => {
+  const r = trial.stageArmor();
+  workshop3dMessage = r.ok
+    ? '仮置き中（受領票は未消費）'
+    : `仮置き不可：${trialReasonJa[r.reason] ?? r.reason}`;
+  renderTrial();
+  workshop3dFocus.afterAction('stage', r.ok, e);
+});
+$('ws3dUnstageArmorBtn').addEventListener('click', e => {
+  const r = trial.unstageArmor();
+  workshop3dMessage = r.ok
+    ? '仮置きを戻した（未消費）'
+    : `戻せない：${trialReasonJa[r.reason] ?? r.reason}`;
+  renderTrial();
+  workshop3dFocus.afterAction('unstage', r.ok, e);
+});
+$('ws3dConfirmArmorBtn').addEventListener('click', e => {
+  const r = trial.confirmArmor();
+  workshop3dMessage = r.ok
+    ? '確定：装甲×1（受領票を消費）'
+    : `確定不可：${trialReasonJa[r.reason] ?? r.reason}`;
+  renderTrial();
+  workshop3dFocus.afterAction('confirm', r.ok, e);
+});
+// Capture only workshop keys. The 3D controller keeps its existing Enter
+// shortcut unless the focused button or dialog owns this key.
+window.addEventListener('keydown', e => {
+  const open = workshop.isOpen();
+  const active = document.activeElement;
+  const door = $('workshopOpenBtn');
+  if (!open && active !== door) return;
+
+  if (e.key === 'Escape' && open) {
+    const r = workshop.handleKey('Escape');
+    if (r.closed) { e.preventDefault(); e.stopPropagation(); closeWorkshopView(); }
+    return;
+  }
+
+  const buttons = open ? [...$('armorTrial').querySelectorAll('button:not([disabled])')] : [];
+  if (e.key === 'Enter') {
+    // The native default activates this button once. Prevent the document
+    // shortcut from substituting a 3D route action for the focused control.
+    e.stopPropagation();
+    const ownButton = open ? buttons.includes(active) : active === door && !door.disabled;
+    if (!ownButton || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) e.preventDefault();
+    return;
+  }
+  if (!open || e.key !== 'Tab' || buttons.length === 0) return;
+  const index = buttons.indexOf(active);
+  if (index === -1 || (e.shiftKey ? index === 0 : index === buttons.length - 1)) {
+    e.preventDefault();
+    e.stopPropagation();
+    buttons[e.shiftKey ? buttons.length - 1 : 0].focus({preventScroll: true});
+  }
+}, true);
+const controls = {
+  forkGo: $('forkGo'), step: $('step'), stageBtn: $('stageBtn'), runBtn: $('runBtn'),
+  returnBtn: $('returnBtn'), resetBtn: $('resetBtn'), branchEnter: $('branchEnter'),
+  branchRetreat: $('branchRetreat'), fightMain: $('fightMain'), fightSecondary: $('fightSecondary'),
+  collectBtn: $('collectBtn'),
+};
+// Capture only the new 3D workshop keys. The existing simple workshop block
+// above stays byte-for-byte unchanged; when the 3D view is closed this returns
+// without consuming anything, so route shortcuts and the simple view keep
+// their previous behaviour.
+window.addEventListener('keydown', e => {
+  const open = workshop3d.isOpen();
+  const active = document.activeElement;
+  const door = $('workshop3dOpenBtn');
+  if (!open && active !== door) return;
+
+  if (e.key === 'Escape' && open) {
+    const r = workshop3d.handleKey('Escape');
+    if (r.closed) { e.preventDefault(); e.stopPropagation(); closeWorkshop3dView(); }
+    return;
+  }
+
+  const buttons = open ? [...$('workshop3dTrial').querySelectorAll('button:not([disabled])')] : [];
+  if (e.key === 'Enter') {
+    e.stopPropagation();
+    const ownButton = open ? buttons.includes(active) : active === door && !door.disabled;
+    if (!ownButton || e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) e.preventDefault();
+    return;
+  }
+  if (!open || e.key !== 'Tab' || buttons.length === 0) return;
+  const index = buttons.indexOf(active);
+  if (index === -1 || (e.shiftKey ? index === 0 : index === buttons.length - 1)) {
+    e.preventDefault();
+    e.stopPropagation();
+    buttons[e.shiftKey ? buttons.length - 1 : 0].focus({preventScroll: true});
+  }
+}, true);
+
+const renderer = new T.WebGLRenderer({canvas, antialias: true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = T.SRGBColorSpace;
+const camera = new T.PerspectiveCamera(CAMERA.fov, 16 / 10, 0.1, 700);
+let layout = computeLayout(REFERENCE_VIEWPORT.width, REFERENCE_VIEWPORT.height);
+let snap = flow.snapshot();
+const cam = {mode: null, az: CAMERA.follow.az, el: CAMERA.follow.el, dist: CAMERA.follow.dist, zoom: 1};
+const camTarget = new T.Vector3(snap.position.x, heightAt(snap.position.x, snap.position.z) + CAMERA.follow.lift, snap.position.z);
+// true after a drag / wheel on the canvas: the default-only encounter framing
+// is not re-applied while the user is steering the camera themselves.
+let camManual = false;
+let encounterFrameKey = '';
+let encounterFramePlanCache = null;
+
+let heldMain = false, mainPulseUntil = 0, secondaryUntil = 0, message = '';
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+// Full guidance always stays in #msg (aria-live). In the short landscape an
+// optional data-short prints only compactGuide(message); the next button name
+// already carries the long guidance, so nothing is added.
+function renderMessage() {
+  const el = $('msg');
+  if (el.textContent !== message) el.textContent = message;
+  if (layout && layout.compact) {
+    const short = compactGuide(message);
+    if (short) {
+      if (el.dataset.short !== short) el.dataset.short = short;
+    } else if (el.dataset.short) delete el.dataset.short;
+    if (short !== message) {
+      if (el.getAttribute('aria-label') !== message) el.setAttribute('aria-label', message);
+    } else if (el.hasAttribute('aria-label')) el.removeAttribute('aria-label');
+  } else {
+    if (el.dataset.short) delete el.dataset.short;
+    if (el.hasAttribute('aria-label')) el.removeAttribute('aria-label');
+  }
+}
+function say(text) { message = text; renderMessage(); }
+function commit() { snap = flow.snapshot(); renderNow(); }
+
+const handlers = {
+  forkGo() {
+    const s = flow.snapshot();
+    if (s.onBranch) return;
+    if (s.walkPhase !== 'outbound') { say('入口に着いています。最初からやり直してください。'); commit(); return; }
+    const fork = anchorDistances(ENTRY_ROUTE).eastBend;
+    const d = Math.max(0, fork - s.distance);
+    if (s.distance > fork + 1) { say('分岐を過ぎています。「最初から」で戻れます。'); commit(); return; }
+    flow.advance(d); say('ミナト跡の東の曲がり（寄り道の分岐）に着いた。');
+    commit();
+  },
+  step() {
+    const s = flow.snapshot();
+    if (s.onBranch) {
+      if (s.phase === 'encounter') { say('戦闘中は進めません。本道へ戻るか、倒して回収してください。'); commit(); return; }
+      flow.advance(8); say(''); commit(); return;
+    }
+    if (s.walkPhase === 'atGate' || s.walkPhase === 'done') return;
+    flow.advance(8); say(''); commit();
+  },
+  stageBtn() {
+    const s = flow.snapshot();
+    if (s.onBranch) { say('寄り道の途中では「8m 進む」か「本道へ戻る」を使います。'); commit(); return; }
+    if (s.walkPhase === 'atGate' || s.walkPhase === 'done') return;
+    const route = s.routeId === 'return' ? RETURN_ROUTE : ENTRY_ROUTE;
+    const exact = s.position.d ?? s.distance;
+    const next = Object.values(anchorDistances(route)).filter(v => v > exact + 1e-6).sort((a, b) => a - b)[0];
+    flow.advance(next === undefined ? 1e6 : next - exact);
+    commit();
+  },
+  runBtn() {
+    const s = flow.snapshot();
+    if (s.onBranch) {
+      if (s.phase === 'encounter') return;
+      flow.advance(1e6); commit(); return;
+    }
+    if (s.walkPhase === 'atGate' || s.walkPhase === 'done') return;
+    flow.advance(1e6); commit();
+  },
+  returnBtn() {
+    const r = flow.startReturn();
+    say(r?.ok ? '瓦礫の海の入口から帰路へ。シオへ戻ります。' : '入口に着く前です。');
+    commit();
+  },
+  resetBtn() {
+    heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; camManual = false;
+    const s = flow.snapshot();
+    const action = resetActionFor(s, trial.snapshot(), {
+      workshopOpen: workshop.isOpen() || workshop3d.isOpen(),
+    });
+    // Same existing reset, locally reused. The armor trial is not touched,
+    // so the confirmed armor stays and no second material/receipt is granted.
+    flow.reset();
+    say(action.mode === 'depart'
+      ? '装甲を付けて出発。シオから再出発します。'
+      : '最初から（試作の一時状態だけを初期化）。');
+    commit();
+  },
+  branchEnter() {
+    if (flow.enterBranch()) say('本道はそのまま進める。流木置き場（ミナトの寄り道・任意）へ。');
+    commit();
+  },
+  branchRetreat() {
+    heldMain = false; mainPulseUntil = 0; secondaryUntil = 0;
+    flow.leaveBranch(); say('本道へ戻った。');
+    commit();
+  },
+  fightMain() { mainPulseUntil = performance.now() + 80; },
+  fightMainStart() { heldMain = true; },
+  fightMainStop() { heldMain = false; },
+  fightSecondary() { secondaryUntil = performance.now() + 140; },
+  collectBtn() {
+    const r = collectToTrial(flow, trial);
+    if (r.collected) {
+      say(pickupMessage(r.reward.shell));
+      trialMessage = r.recorded?.ok
+        ? `3D拾得を記録（${r.collectionId}）`
+        : `拾得は試遊記録に入りません（${trialReasonJa[r.recorded?.reason] ?? r.recorded?.reason ?? '不明'}）`;
+    } else {
+      say('いまは回収できません。');
+    }
+    commit();
+  },
+};
+// 別場面（流星塩湖）へのリンクをキーボードで押した時、Enter/Space は
+// リンク自身のもの。ゲームの capture より先に止め、主操作や「8m 進む」の
+// 長押し入力へ入らない。既定のリンク遷移は消さず、一時プレイ状態も触らない。
+window.addEventListener('keydown', e => {
+  if (!e || (e.key !== 'Enter' && e.key !== ' ')) return;
+  if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+  const targetLink = e.target && typeof e.target.closest === 'function' ? e.target.closest('a[href]') : null;
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const activeLink = active && typeof active.closest === 'function' ? active.closest('a[href]') : null;
+  if (!targetLink && !activeLink) return;
+  if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+  else if (typeof e.stopPropagation === 'function') e.stopPropagation();
+}, true);
+const interactions = createMinatoInteractions({doc: document, win: window, controls, handlers});
+// Long-press motion for the existing "8m 進む" slot. The short click path
+// above stays untouched; only this controller feeds small real increments to
+// flow.advance and suppresses the held press's trailing click.
+const stepHold = createStepHoldController({
+  doc: document, win: window, controls, gate: interactions.gate,
+  advance: meters => { snap = flow.advance(meters); },
+});
+
+$('stageArmorBtn').addEventListener('click', () => {
+  const r = trial.stageArmor();
+  trialMessage = r.ok
+    ? '仮置き中（受領票は未消費）'
+    : `仮置き不可：${trialReasonJa[r.reason] ?? r.reason}`;
+  renderTrial();
+});
+$('unstageArmorBtn').addEventListener('click', () => {
+  const r = trial.unstageArmor();
+  trialMessage = r.ok
+    ? '仮置きを戻した（未消費）'
+    : `戻せない：${trialReasonJa[r.reason] ?? r.reason}`;
+  renderTrial();
+});
+$('confirmArmorBtn').addEventListener('click', () => {
+  const r = trial.confirmArmor();
+  trialMessage = r.ok
+    ? '確定：装甲×1（受領票を消費）'
+    : `確定不可：${trialReasonJa[r.reason] ?? r.reason}`;
+  renderTrial();
+});
+
+function resize() {
+  const w = canvas.clientWidth || 960, h = canvas.clientHeight || 600;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function applyLayout() {
+  const w = window.innerWidth || REFERENCE_VIEWPORT.width;
+  const h = window.innerHeight || REFERENCE_VIEWPORT.height;
+  layout = shortTravelLayout(computeLayout(w, h), w, h);
+  app.dataset.layout = layout.mode;
+  if (layout.mode === 'side') {
+    app.dataset.density = layout.compact ? 'short' : 'roomy';
+    const st = document.documentElement.style;
+    st.setProperty('--scene-w', `${layout.scene.width}px`);
+    st.setProperty('--scene-h', `${layout.scene.height}px`);
+    st.setProperty('--panel-w', `${layout.panel.width}px`);
+    st.setProperty('--panel-h', `${layout.panel.height}px`);
+  } else {
+    delete app.dataset.density;
+  }
+  applyWorkshopLayout();
+  applyWorkshop3dLayout();
+  workshop3dView.resize();
+  resize();
+}
+
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (dx === 0 && dy === 0) return;
+  camManual = true;
+  cam.az -= dx * 0.006;
+  cam.el = clamp(cam.el + dy * 0.005, 0.08, 1.35);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+function endDrag() { drag = null; canvas.style.cursor = 'grab'; }
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('wheel', e => { e.preventDefault(); camManual = true; cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.35, 4); }, {passive: false});
+window.addEventListener('blur', () => { heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; drag = null; }
+  workshop3dView.wake();
+});
+
+const routeNames = {outbound: '進入', return: '帰路'};
+function modeLabel(s) {
+  if (s.onBranch) return s.phase === 'encounter' ? 'ミナトの寄り道・遭遇' : s.phase === 'approach' ? 'ミナトの寄り道へ' : 'ミナトの寄り道から戻る';
+  if (s.walkPhase === 'outbound') return '進入';
+  if (s.walkPhase === 'atGate') return '入口到達';
+  if (s.walkPhase === 'return') return '帰路';
+  return '帰着';
+}
+
+function renderNow() {
+  if (!snap) snap = flow.snapshot();
+  const s = snap;
+  $('stage').textContent = `${s.stage.name}（${modeLabel(s)}）`;
+  $('note').textContent = displayStageNote(s.stage.note);
+  $('pos').textContent = `x ${s.position.x.toFixed(1)} / z ${s.position.z.toFixed(1)}`;
+  $('dist').textContent = `${s.distance.toFixed(1)} / ${s.length.toFixed(1)} m`;
+  const fork = s.branch.fork;
+
+  const e = s.enemy;
+  let branchText;
+  if (!s.onBranch) {
+    branchText = s.canEnterBranch
+      ? '分岐に到着。ミナトの寄り道（任意・敵1体）へ入れます。'
+      : s.walkPhase === 'outbound' && s.distance < fork
+        ? `本道（分岐まで ${(fork - s.distance).toFixed(1)}m）`
+        : '本道（遭遇なし）';
+  } else if (s.phase === 'approach') {
+    branchText = `寄り道を進む ${s.distance.toFixed(1)} / ${s.length.toFixed(1)} m`;
+  } else if (s.phase === 'encounter') {
+    branchText = e
+      ? `フタヤド1体 hp ${e.hp}/${e.maxHp}・${e.pose}${e.sealed ? '（殻閉じ）' : '（殻開き）'}・x ${e.x.toFixed(1)} / z ${e.z.toFixed(1)}`
+      : '敵なし';
+  } else branchText = '本道へ戻る途中';
+  $('branchInfo').textContent = branchText;
+
+  const a = s.action;
+  $('actionInfo').textContent = `${a.state} ／ 殻 ${a.lid.toFixed(2)} ／ 傾き ${a.bodyPitch.toFixed(2)} ／ 前後 ${a.bodyLocalZ.toFixed(2)}`;
+  $('hitInfo').textContent = a.reaction
+    ? `${a.reaction.kind === 'heavy' ? '重い命中：のけぞり' : '軽い命中：短い怯み'} ${(a.reaction.elapsed).toFixed(2)}/${a.reaction.duration.toFixed(2)}s`
+    : `なし（予兆→発生の差 ${a.lastStrikeDelta === null ? '-' : a.lastStrikeDelta.toFixed(3)}s、既存予兆 ${a.telegraph.expected.toFixed(2)}s）`;
+
+  const c = s.collectible;
+  $('lootInfo').textContent = `回収物: ${s.collected ? '回収済み（再回収なし）' : c ? `未回収（${material.label}×${c.materials.shell}）` : 'まだない'} ／ 敵色の静止破片: ${s.debris.spawned ? 'あり（回収不可）' : 'なし'}`;
+  $('protoInfo').textContent = `回収 ${s.collectedCount} 回 ／ セーブ書込 ${s.storageWrites + s.mainSaveWrites} ／ 反応 軽${a.stats.light}・重${a.stats.heavy}（無視 ${a.stats.ignoredBusy + a.stats.ignoredLockout + a.stats.ignoredStrike}）`;
+
+  // Controls: one plan drives DOM hidden/disabled, Enter and focus recovery.
+  // In the short landscape only the actions possible now stay visible; the
+  // base plan used by the portrait, tall and 844x390 views is unchanged.
+  const fullPlan = controlPlan(s);
+  const plan = layout.compact ? compactControlPlan(s) : fullPlan;
+  for (const [id, el] of Object.entries(controls)) {
+    el.hidden = !plan.buttons[id].visible;
+    el.disabled = !plan.buttons[id].enabled;
+  }
+  // Same operation slot, clearer meaning only when it really is a departure.
+  // Roomy / compact both keep short labels; while the workshop is open
+  // or before confirmation it stays the existing "初め／最初から".
+  const resetAction = resetActionFor(s, trial.snapshot(), {
+    workshopOpen: workshop.isOpen() || workshop3d.isOpen(),
+  });
+  const resetEl = controls.resetBtn;
+  if (resetEl.dataset.short !== resetAction.shortLabel) resetEl.dataset.short = resetAction.shortLabel;
+  if (resetEl.getAttribute('aria-label') !== resetAction.ariaLabel) resetEl.setAttribute('aria-label', resetAction.ariaLabel);
+  if (resetEl.textContent !== resetAction.fullLabel) resetEl.textContent = resetAction.fullLabel;
+  $('mainControls').hidden = plan.mainControls ? !plan.mainControls.visible : false;
+  $('branchControls').hidden = !plan.branchControls.visible;
+  $('collectSlot').hidden = !plan.collectSlot.visible;
+  $('collectSlot').setAttribute('data-state', plan.collectSlot.state);
+  $('collectedLabel').hidden = !plan.collectedLabel.visible;
+  $('branchMsg').textContent = layout.compact ? '' : (s.phase === 'encounter'
+    ? (s.collected ? collectedPrompt() : e && e.hp > 0 ? '任意の敵1体。主（重い）／副（軽い）は既存の判定のまま。引き返してもよい。' : c ? dropPrompt() : '')
+    : '');
+  interactions.sync(s, plan);
+  stepHold.sync(s, plan);
+
+  // Logs (flow events + action timeline).
+  const flowLines = flow.timeline().filter(x => !['main_fx', 'secondary_fx'].includes(x.type));
+  const fOl = $('flowLog');
+  if (fOl.dataset.count !== String(flowLines.length)) {
+    fOl.dataset.count = String(flowLines.length);
+    fOl.replaceChildren(...flowLines.slice(-10).map(x => {
+      const li = document.createElement('li');
+      li.textContent = `${x.t.toFixed(2)}s  ${x.type}${x.stage ? ' ' + x.stage : x.name ? ' ' + x.name : ''}${x.hp !== undefined ? ' hp=' + x.hp : ''}${x.loss !== undefined ? ' loss=' + x.loss : ''}${x.duration !== undefined ? ' ' + x.duration + 's' : ''}${x.materials ? ' ' + JSON.stringify(x.materials) : ''}`;
+      return li;
+    }));
+  }
+  const actionLines = flow.action.timeline();
+  const aOl = $('actionLog');
+  if (aOl.dataset.count !== String(actionLines.length)) {
+    aOl.dataset.count = String(actionLines.length);
+    aOl.replaceChildren(...actionLines.slice(-12).map(x => {
+      const li = document.createElement('li');
+      li.textContent = `${x.t.toFixed(2)}s  ${x.type}${x.kind ? ' ' + x.kind : ''}${x.attack ? ' ' + x.attack : ''}${x.sinceWindup !== undefined && x.sinceWindup !== null ? ' Δ' + Number(x.sinceWindup).toFixed(3) + 's' : ''}${x.hp !== undefined && x.hp !== null ? ' hp=' + x.hp : ''}${x.from ? ' ' + x.from + '→' + x.to : ''}`;
+      return li;
+    }));
+  }
+  // シオへ帰着した時点で、入口から出た時の古い帰路トーストだけを片付ける。
+  // 時間経過・深さ・回収状態は触らず、次の明示行動が出す文言はそのまま使う。
+  if (!s.onBranch && s.walkPhase === 'done' && s.returned === true
+      && message === '瓦礫の海の入口から帰路へ。シオへ戻ります。') {
+    message = '';
+  }
+  renderMessage();
+  view3d.update({position: s.position, heading: s.position.heading ?? 0}, {
+    onDetour: s.onBranch,
+    shioReturn: shouldShowShioReturn(s),
+  });
+  art.update(s, s.canEnterBranch);
+  const sb = shellBridge ? art.state()?.shellBridge : null;
+  const cargoOn = Boolean(sb && sb.cargoVisible);
+  cargoSlot.hidden = !cargoOn;
+  if (cargoOn) {
+    if (cargoSlot.dataset.state !== sb.cargoState) cargoSlot.dataset.state = sb.cargoState;
+    cargoSlot.dataset.icon = sb.icon;
+    cargoSlot.dataset.material = sb.material;
+  } else {
+    delete cargoSlot.dataset.state;
+    delete cargoSlot.dataset.icon;
+    delete cargoSlot.dataset.material;
+  }
+  const hres = observeShioHandover(flow, trial);
+  if (hres?.ok && hres.receiptGranted) {
+    trialMessage = material.handoverMessage;
+  }
+  renderTrial();
+  syncVehicle(s);
+}
+
+// ワールドの「現在地」マーカーは、実車と重ならない時だけ同じ真の地上点に
+// ごく小さい足元マーカー（コーン・床リングとも縮小）を出し、車が画面内で
+// 重なる時は横へ逃がさず非表示にする。徒歩（車なし）は従来の配置のまま。
+// HUD (#pos) と walker 本体の位置はスナップショットのまま。車・装甲メッシュは変更しない。
+function syncCurrentMarker(p, pose) {
+  const placed = placeCurrentMarker({
+    marker: {x: p.x, z: p.z},
+    car: {x: pose.x, y: pose.y, z: pose.z, rotationY: pose.rotationY},
+    camera: {
+      position: {x: camera.position.x, y: camera.position.y, z: camera.position.z},
+      target: {x: camTarget.x, y: camTarget.y, z: camTarget.z},
+      fov: camera.fov, aspect: camera.aspect,
+    },
+    groundAt: heightAt,
+  });
+  view3d.walker.visible = placed.visible;
+  currentPin.position.set(placed.pin.dx, placed.pin.y, placed.pin.dz);
+  currentPin.scale.setScalar(placed.pin.scale ?? placed.pin.scaleY);
+  currentBase.position.set(placed.base.dx, placed.base.y, placed.base.dz);
+  currentBase.scale.setScalar(placed.base.scale ?? 1);
+  return placed;
+}
+
+// Keeps the existing cart body under the same follow/combat camera. The armor
+// layer is the existing 甲殻装甲 mesh inside the cart body, so its plate seams
+// and face directions are car-local and move/rotate with the car. Only the
+// trial snapshot decides bare vs shell (confirmed only); combat, aiming,
+// vehicle performance and flow/save state are never touched here.
+function syncVehicle(s) {
+  const p = s.position;
+  const pose = vehiclePose(p, heightAt(p.x, p.z));
+  vehicleArt.car.position.set(pose.x, pose.y, pose.z);
+  vehicleArt.car.rotation.y = pose.rotationY;
+  const mount = vehicleArmorPlan(trial.snapshot());
+  vehicleArt.update({
+    chassis: 'cart',
+    armor: mount.armor,
+    time: Number.isFinite(s.action?.time) ? s.action.time : 0,
+    distance: s.distance,
+    speed: 0,
+    steering: 0,
+    light: 1,
+  });
+  // 装着（確定）後だけ既存装甲の縁材質へ。裸・仮置きは従来材質のまま。
+  mountedShell.material = mount.armorVisible ? mountedShellEdge : mountedShellBase;
+}
+
+let lastFrame = 0;
+function frame(now = performance.now()) {
+  const rawDt = lastFrame ? (now - lastFrame) / 1000 : 0;
+  lastFrame = now;
+  const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0, rawDt)) : 0;
+  // While the 3D workshop is open, the road renderer is paused so the road
+  // and the workshop never draw continuously at the same time. The workshop
+  // itself renders only on demand; closing it disposes its renderer/stage.
+  if (!workshop3d.isOpen()) {
+    interactions.gate.advance(dt * 1000);
+    if (document.hidden) stepHold.cancel('visibility');
+    // Keep the raw frame time for the hold stop test; clamping above must not
+    // turn a long/resume frame into a normal catch-up frame.
+    stepHold.tick(rawDt, snap);
+    if (!document.hidden && dt > 0) {
+      const input = {main: heldMain || now < mainPulseUntil, secondary: now < secondaryUntil};
+      snap = flow.update(dt, input);
+      renderNow();
+    }
+    const basePlan = cameraPlan(snap, {layout});
+    const frameKey = basePlan.mode === 'combat'
+      ? [layout.mode, layout.compact, layout.scene.width, layout.scene.height,
+        snap.position.x, snap.position.z, snap.position.heading ?? 0,
+        snap.enemy?.x, snap.enemy?.z, snap.enemy?.heading ?? 0,
+        basePlan.az, basePlan.el, basePlan.dist,
+        basePlan.target.x, basePlan.target.y, basePlan.target.z].join('|')
+      : '';
+    if (basePlan.mode === 'combat' && (encounterFrameKey !== frameKey || !encounterFramePlanCache)) {
+      encounterFrameKey = frameKey;
+      encounterFramePlanCache = encounterFramePlan(basePlan, {
+        layout, ...encounterEnvelopes(snap), player: snap.position, enemy: snap.enemy,
+      });
+    }
+    const plan = basePlan.mode === 'combat' && !camManual
+      ? encounterFramePlanCache
+      : basePlan;
+    if (cam.mode !== plan.mode) {
+      cam.mode = plan.mode; cam.az = plan.az; cam.el = plan.el; cam.dist = plan.dist; cam.zoom = 1;
+      camTarget.set(plan.target.x, plan.target.y, plan.target.z);
+      camManual = false;
+    }
+    if (!camManual && plan.mode === 'combat') {
+      cam.az = plan.az; cam.el = plan.el; cam.dist = plan.dist;
+    }
+    if (stepHold.isHolding()) {
+      // Long-press motion is already real logical motion: keep the follow
+      // target on the same point instead of lagging behind the cart.
+      camTarget.set(plan.target.x, plan.target.y, plan.target.z);
+    } else if (!camManual || plan.mode !== 'combat') {
+      camTarget.lerp(new T.Vector3(plan.target.x, plan.target.y, plan.target.z), 0.16);
+    }
+    const dist = Math.max(plan.minDist, Math.min(plan.maxDist, cam.dist * cam.zoom));
+    camera.position.set(
+      camTarget.x + Math.sin(cam.az) * Math.cos(cam.el) * dist,
+      camTarget.y + Math.sin(cam.el) * dist,
+      camTarget.z + Math.cos(cam.az) * Math.cos(cam.el) * dist);
+    camera.lookAt(camTarget);
+    // 装着後の実装甲だけ、既存照明の向きで既存の縁材質を控え目に更新する。
+    syncMountedArmorEdge(camera);
+    // Display-only burst reads the live camera position; it never edits the
+    // camera, target, framing, own car, enemy coordinates or shell display.
+    art.setCamera(camera);
+    syncCurrentMarker(snap.position, vehiclePose(snap.position, heightAt(snap.position.x, snap.position.z)));
+    renderer.render(view3d.scene, camera);
+  } else {
+    // B工房を開いている間も、確定時の短い収まり動作だけは同じ rAF で進める。
+    workshop3dView.tick(now);
+  }
+  requestAnimationFrame(frame);
+}
+window.addEventListener('resize', applyLayout);
+applyLayout();
+renderNow();
+settleInitialControls(interactions.gate);
+frame();
+</script>
+</body>
+</html>

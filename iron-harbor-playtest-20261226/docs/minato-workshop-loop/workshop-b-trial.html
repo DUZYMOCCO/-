@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121b1f">
+<title>メタルタンク｜工房B試遊（非公開）</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;max-width:100%;margin:0}
+body{background:#121b1f;color:#f5ebd8;font:15px/1.5 system-ui,"Yu Gothic","Hiragino Sans",sans-serif}
+[hidden]{display:none!important}
+a{color:#f8ce91}
+button{font:inherit;color:inherit;background:#2f464d;border:1px solid #8ca2a4;border-radius:.35rem;min-width:44px;min-height:44px;padding:.35rem .65rem}
+button:disabled{opacity:.45}
+#workshopBApp{width:100%;min-height:100vh;min-height:100dvh;margin:0;padding:var(--ws3-pad,8px);
+  display:grid;grid-template-columns:minmax(0,var(--ws3-stage-w,344px)) minmax(0,var(--ws3-controls-w,200px));
+  grid-template-rows:var(--ws3-header-h,44px) minmax(0,1fr);gap:var(--ws3-gap,8px);align-items:start;overflow:hidden}
+#workshopBApp[data-mode="stack"]{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--ws3-header-h,44px) var(--ws3-stage-h,198px) auto;overflow-y:auto;overflow-x:hidden;align-content:start}
+#wsBHeader{grid-column:1/-1;grid-row:1;height:var(--ws3-header-h,44px);min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;overflow:hidden}
+#wsBHeader h1{margin:0;min-width:0;font-size:.95rem;line-height:1.2;color:#f8ce91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#backToGuide{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:3px 10px;border:1px solid #51686f;border-radius:.4rem;background:rgba(18,27,31,.82);color:#c8d3cf;text-decoration:none;font-size:12.5px;line-height:1.2;white-space:nowrap}
+#backToGuide:focus-visible{outline:2px solid #f8ce91;outline-offset:2px}
+#wsBStage{grid-column:1;grid-row:2;min-width:0;min-height:0;height:var(--ws3-stage-h,300px);display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #2d464d;border-radius:.4rem;background:#0b1114}
+#wsBPicture{position:relative;flex:none;max-width:100%;max-height:100%;overflow:hidden;background:#0b1115;box-shadow:0 0 0 1px #2d3a3f}
+#wsBPicture canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;touch-action:none}
+#wsBControls{grid-column:2;grid-row:2;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden;padding:4px;border:1px solid #35515a;border-radius:.4rem;background:#17262b}
+#wsBControls button{flex:none;width:100%;padding:2px 6px;font-size:12px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wsBReceipt,#wsBMsg,#wsBStatus{margin:0;min-height:16px;line-height:16px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wsBMsg{color:#f8ce91}
+#wsBStatus{color:#c8d3cf}
+#wsBStageArmorBtn,#wsBUnstageArmorBtn{height:44px;min-height:44px}
+#wsBConfirmArmorBtn{height:48px;min-height:48px;font-weight:700;border-color:#ffda9c;background:#5a4526;color:#fff4df}
+#wsBConfirmArmorBtn:disabled{border-color:#51686f;background:#2f464d;color:inherit}
+#workshopBApp[data-mode="stack"] #wsBHeader{grid-column:1;grid-row:1}
+#workshopBApp[data-mode="stack"] #wsBStage{grid-column:1;grid-row:2;height:var(--ws3-stage-h,198px)}
+#workshopBApp[data-mode="stack"] #wsBControls{grid-column:1;grid-row:3;height:auto}
+</style>
+</head>
+<body>
+<main id="workshopBApp" data-mode="side" aria-label="非公開・独立工房B試遊">
+<header id="wsBHeader"><h1 id="wsBTitle">工房B試遊（立体）</h1><a id="backToGuide" href="../trial-guide.html">案内へ</a></header>
+<section id="wsBStage" data-ready="false" aria-label="工房Bの立体（固定カメラ）">
+<div id="wsBPicture" aria-label="工房の立体（固定カメラ）"><canvas id="workshop3d" width="800" height="500" aria-label="片側の吊り灯と入口の冷たい縁光で見る工房Bの立体"></canvas></div>
+</section>
+<section id="wsBControls" aria-label="工房Bの受領票と装甲">
+<p id="wsBReceipt">受領 1 / 1・未消費 1・消費 0</p>
+<button type="button" id="wsBStageArmorBtn">仮置き（装甲を仮に置く）</button>
+<button type="button" id="wsBConfirmArmorBtn">確定（装甲を描く）</button>
+<button type="button" id="wsBUnstageArmorBtn">仮置きを戻す</button>
+<p id="wsBMsg" aria-live="polite">受領票 1 枚・未消費</p>
+<p id="wsBStatus" role="status" aria-live="polite"></p>
+</section>
+</main>
+<script type="importmap">{"imports":{"three":"../three-migration/r180/vendor/three/three.module.min.js","three/addons/":"../three-migration/r180/vendor/addons/","../../03_field/vendor/three.module.min.js":"../three-migration/r180/vendor/three/three.module.min.js","../../03_field/vendor/GLTFLoader.js":"../three-migration/r180/vendor/addons/loaders/GLTFLoader.js","../../03_field/vendor/BufferGeometryUtils.js":"../three-migration/r180/vendor/addons/utils/BufferGeometryUtils.js"}}</script>
+<script type="module">
+import {createWorkshop3dView} from './minato-workshop-3d-view.js';
+import {createWorkshop3dController, computeWorkshop3dLayout} from './minato-workshop-3d.js';
+import {createArmorFitMotion} from './minato-armor-fit-motion.js';
+import {createArmorDockPresenter} from './minato-armor-dock-presenter.js';
+import {createArmorTrial} from './minato-armor-model.js';
+import {trialSummary, TRIAL_STATUS} from './minato-armor-view.js';
+
+const $ = id => document.getElementById(id);
+const app = $('workshopBApp');
+const reduceQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+
+// 独立試遊のための、この画面の一時メモリだけの受領票（保存・本編接続なし）。
+const trial = createArmorTrial();
+const SEED_ID = 'workshop-b-standalone-trial';
+trial.recordPickup({collectionId: SEED_ID, materials: {shell: 1}});
+trial.noteHandoverSuccess({collectionId: SEED_ID});
+
+const workshop = createWorkshop3dController();
+const motion = createArmorFitMotion({reducedMotion: Boolean(reduceQuery && reduceQuery.matches)});
+if (reduceQuery && typeof reduceQuery.addEventListener === 'function') {
+  reduceQuery.addEventListener('change', event => {
+    motion.setReducedMotion(Boolean(event.matches));
+    render();
+  });
+}
+const view = createWorkshop3dView({
+  root: $('wsBStage'),
+  picture: $('wsBPicture'),
+  canvas: $('workshop3d'),
+  status: $('wsBStatus'),
+  dockMotion: motion,
+  createDockPresenter: stage => createArmorDockPresenter(stage),
+});
+
+let message = '';
+let raf = 0;
+
+function applyLayout() {
+  const w = document.documentElement.clientWidth || window.innerWidth || 568;
+  const h = document.documentElement.clientHeight || window.innerHeight || 320;
+  const l = computeWorkshop3dLayout(w, h);
+  app.dataset.mode = l.mode;
+  const st = app.style;
+  st.setProperty('--ws3-pad', `${l.pad}px`);
+  st.setProperty('--ws3-gap', `${l.gap}px`);
+  st.setProperty('--ws3-header-h', `${l.header.height}px`);
+  st.setProperty('--ws3-stage-w', `${l.stage.width}px`);
+  st.setProperty('--ws3-controls-w', `${l.controls.width}px`);
+  st.setProperty('--ws3-stage-h', `${l.stage.height}px`);
+  st.setProperty('--ws3-close-w', `${l.close.width}px`);
+}
+
+function scheduleTick() {
+  if (raf) return;
+  const dock = view.snapshot().dock;
+  if (!view.isOpen() || !dock || dock.phase !== 'docking') return;
+  raf = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  raf = 0;
+  if (!view.isOpen()) return;
+  view.tick(now);
+  const dock = view.snapshot().dock;
+  if (dock && dock.phase === 'docking') raf = requestAnimationFrame(tick);
+}
+
+function render() {
+  const ts = trial.snapshot();
+  const sum = trialSummary(ts);
+  $('wsBReceipt').textContent = sum.receipt;
+  $('wsBStageArmorBtn').disabled = !sum.buttons.stage;
+  $('wsBConfirmArmorBtn').disabled = !sum.buttons.confirm;
+  $('wsBUnstageArmorBtn').disabled = !sum.buttons.unstage;
+  $('wsBMsg').textContent = message || TRIAL_STATUS[ts.stage] || TRIAL_STATUS.locked;
+  if (view.isOpen()) view.sync(ts);
+  scheduleTick();
+}
+
+function openWorkshop() {
+  applyLayout();
+  const ts = trial.snapshot();
+  const r = workshop.open(ts);
+  if (!r.ok) {
+    message = '受領票がないため開けません。';
+    render();
+    return;
+  }
+  const opened = view.open(ts);
+  if (!opened.ok) {
+    workshop.close();
+    message = '立体工房の表示を開始できませんでした。';
+    render();
+    return;
+  }
+  render();
+}
+
+$('wsBStageArmorBtn').addEventListener('click', () => {
+  const r = trial.stageArmor();
+  message = r.ok ? '仮置き中（受領票は未消費）' : '仮置きできません。';
+  render();
+});
+$('wsBUnstageArmorBtn').addEventListener('click', () => {
+  const r = trial.unstageArmor();
+  message = r.ok ? '仮置きを戻した（未消費）' : '戻せません。';
+  render();
+});
+$('wsBConfirmArmorBtn').addEventListener('click', () => {
+  const r = trial.confirmArmor();
+  message = r.ok ? '確定：装甲×1（受領票を消費）' : '確定できません。';
+  render();
+});
+
+window.addEventListener('resize', () => {
+  applyLayout();
+  view.resize();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) view.wake();
+});
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !view.isOpen()) return;
+  if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  view.close();
+  workshop.close();
+  message = '';
+  render();
+});
+
+openWorkshop();
+</script>
+</body>
+</html>

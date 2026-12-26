@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121b1f">
+<title>メタルタンク｜試遊案内（非公開）</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#121b1f;color:#f5ebd8;font:16px/1.4 system-ui,"Yu Gothic","Hiragino Sans",sans-serif}
+main{max-width:52rem;margin:0 auto;padding:clamp(14px,4vw,32px)}
+.guide-head{display:flex;align-items:baseline;gap:.6rem;margin:0 0 14px}
+.guide-head h1{margin:0;font-size:1.3rem;letter-spacing:.04em}
+.guide-tag{flex:none;font-size:.75rem;line-height:1.6;color:#f8ce91;border:1px solid #51686f;border-radius:999px;padding:0 8px}
+.trial-entries{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr));gap:12px}
+.entry{position:relative;display:flex;align-items:center;gap:14px;min-width:0;min-height:96px;padding:14px;border:1px solid #35515a;border-radius:14px;background:#17262b;color:inherit;text-decoration:none;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.entry:active{transform:translateY(1px)}
+.entry:focus-visible{outline:2px solid #f8ce91;outline-offset:2px}
+.entry-art{flex:none;display:grid;place-items:center;overflow:hidden;border:1px solid #2d464d;border-radius:10px;background:#0c1417}
+.entry-art img{display:block;width:100%;height:100%;object-fit:cover}
+.entry-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+.entry-body strong{font-size:1.1rem;font-weight:700;line-height:1.2;white-space:nowrap}
+.entry-note{font-size:.78rem;line-height:1.3;color:#c8d3cf;white-space:nowrap}
+.main-entry{grid-row:span 3;flex-direction:column;justify-content:center;text-align:center;gap:16px;padding:22px 18px;border-color:#f8ce91;background:radial-gradient(circle at 50% 30%,#233a41,#142227 72%)}
+.main-entry .entry-art{width:min(46vw,190px);height:min(46vw,190px)}
+.main-entry .entry-art img{object-fit:contain}
+.main-entry .entry-body{align-items:center}
+.main-entry .entry-body strong{font-size:1.65rem}
+.main-entry .entry-note{font-size:.95rem;color:#f8ce91}
+.side-entry{min-height:88px}
+.side-entry .entry-art{width:72px;height:64px}
+.side-entry .entry-body strong{font-size:1.05rem}
+.minor-entry{min-height:72px;padding:10px 12px;gap:10px;border-color:#2d464d;background:#152227}
+.minor-entry .entry-art{width:56px;height:48px}
+.minor-entry .entry-body strong{font-size:.98rem}
+.minor-entry .entry-note{font-size:.72rem;color:#f8ce91}
+@media (max-width:560px){
+  .trial-entries{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  .main-entry{grid-row:auto;flex-direction:row;justify-content:flex-start;text-align:left;gap:14px;padding:14px}
+  .main-entry .entry-art{width:96px;height:96px}
+  .main-entry .entry-body{align-items:flex-start}
+  .main-entry .entry-body strong{font-size:1.3rem}
+  .main-entry .entry-note{font-size:.8rem}
+}
+@media (orientation:landscape) and (max-height:430px){
+  main{padding:8px clamp(10px,3vw,18px)}
+  .guide-head{margin:0 0 6px}
+  .guide-head h1{font-size:1.05rem}
+  .guide-tag{font-size:.68rem}
+  .trial-entries{gap:6px}
+  .entry{min-height:0;padding:7px 9px;gap:8px;border-radius:10px}
+  .main-entry{gap:6px;padding:8px}
+  .main-entry .entry-art{width:min(24vh,88px);height:min(24vh,88px)}
+  .main-entry .entry-body strong{font-size:1.25rem}
+  .main-entry .entry-note{font-size:.78rem}
+  .side-entry{min-height:0}
+  .side-entry .entry-art{width:56px;height:48px}
+  .side-entry .entry-body strong{font-size:.98rem}
+  .entry-note{font-size:.7rem}
+  .minor-entry{padding:6px 8px;gap:6px}
+  .minor-entry .entry-art{width:44px;height:38px}
+  .minor-entry .entry-body strong{font-size:.92rem}
+}
+</style>
+</head>
+<body>
+<main id="trial-guide" aria-label="非公開の試遊案内">
+<header class="guide-head"><h1>試遊案内</h1><small>12/26 試遊 · r02</small><span class="guide-tag">非公開</span></header>
+<nav class="trial-entries" aria-label="試遊の入口">
+<a id="minatoEntry" class="entry main-entry" data-trial="minato" data-rank="primary" href="./minato-workshop-loop/index-r180.html" aria-label="ミナト（初回・一周・r180統合版）">
+<span class="entry-art"><img src="../03_field/assets/tide.svg" alt="" width="190" height="190"></span>
+<span class="entry-body"><strong>ミナト</strong><span class="entry-note">初回・一周</span></span>
+</a>
+<a id="saltEntry" class="entry side-entry" data-trial="salt" data-rank="side" href="./salt-lake-loop/docs/salt-meteor-lookout.html" aria-label="塩湖（寄り道）">
+<span class="entry-art"><img src="../03_field/assets/painted-night-sky.webp" alt="" width="72" height="64"></span>
+<span class="entry-body"><strong>塩湖</strong><span class="entry-note">寄り道</span></span>
+</a>
+<a id="workshopEntry" class="entry side-entry" data-trial="workshop" data-rank="side" href="./minato-workshop-loop/workshop-b-trial.html" aria-label="工房B（寄り道・独立試遊）">
+<span class="entry-art"><img src="../02_workshop/crew-cart-shell.webp" alt="" width="72" height="64"></span>
+<span class="entry-body"><strong>工房</strong><span class="entry-note">寄り道</span></span>
+</a>
+<a id="garageEntry" class="entry side-entry minor-entry" data-trial="garage" data-rank="minor" href="./garage-loadout-preview.html" aria-label="車庫（試作）">
+<span class="entry-art"><img src="../02_workshop/crew-cart-patch.webp" alt="" width="56" height="48"></span>
+<span class="entry-body"><strong>車庫</strong><span class="entry-note">試作</span></span>
+</a>
+</nav>
+<nav aria-label="ほかの試遊エリア" style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:.65rem"><a href="../leaves/docs/leaf-ocean-entry.html">赤と黄金の葉の海</a><a href="../rubble/private-rubble-r180/">瓦礫の海・巨獣の骨</a><a href="../../iron-harbor/">通常版</a></nav></main>
+</body>
+</html>

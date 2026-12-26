@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36">
+<path fill="#544034" d="M2 30l3-2v-8l4-3 4 3V13l3-2h1V9l2-1V6l3-1 2 3 2 1v5h2v-4q0-3 2.5-3T33 10v11l1 2v5l1 2-3 2H5z"/>
+<path fill="#9b7757" d="M5 22l4-3 4 3v6H5zM14 14l3-1 2-3 2-2 1-1 2 3 1 5 3 1v6h4v6H14zM29 12V10q0-2 1.5-2T32 10v2z"/>
+<path fill="#6f5241" d="M4 23l5-4 5 4h-2l-3-2-3 2zM25 16l3 1v6l4-1v6h-7zM7 28v-3h3v3zM16 28v-2q0-2 1.5-2t1.5 2v2m2 0v-2q0-2 1.5-2t1.5 2v2"/>
+<path fill="#82634c" d="M24 12h1v2h-2v-1zM13 22h2v1h-2zM25 26h2v1h-2z"/>
+<path fill="#bc9670" d="M14 14l4-2 3-4 1-1 1 2-3 3-4 2zM4 30l4-2h4l2 1h16l3 1-2 1H7z"/>
+<circle cx="20.5" cy="18.5" r="5.45" fill="#d8b485"/>
+<circle cx="20.5" cy="18.5" r="4.55" fill="#2d3439"/>
+<path fill="#7bc7b4" d="M20.5 15q2.1.5 0 3-2.1-2.5 0-3zM20.5 22q-2.1-.5 0-3 2.1 2.5 0 3z"/>
+<path fill="#fac56a" d="M17 18.5q.5-2.1 3 0-2.5 2.1-3 0zM24 18.5q-.5 2.1-3 0 2.5-2.1 3 0z"/>
+<path fill="#ffe2a0" d="M30 10h1v1l.5.6h-2l.5-.6z"/>
+</svg>
