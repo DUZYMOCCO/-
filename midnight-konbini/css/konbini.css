@@ -1,0 +1,551 @@
+/* 深夜コンビニ・四番街店 スタイル（1画面完結・固定下部デッキ・iPhone片手最適化） */
+
+.mk-root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #06090e;
+  color: #f1f5f9;
+  padding-top: max(6px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(8px, env(safe-area-inset-left, 0px));
+  padding-right: max(8px, env(safe-area-inset-right, 0px));
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mk-root.is-title .mk-header,
+.mk-root.is-title .mk-deck {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 上部ステータスバー */
+.mk-header {
+  flex-shrink: 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mk-icon-btn {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid #263042;
+  border-radius: 10px;
+  background: #101620;
+  color: #e2e8f0;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mk-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.mk-back-btn {
+  font-size: 24px;
+  padding-bottom: 2px;
+}
+
+.mk-status-pill {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #101620;
+  border: 1px solid #263042;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mk-clock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  color: #5eead4;
+  white-space: nowrap;
+}
+
+.mk-lights {
+  font-size: 12px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.mk-cash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+/* ビューポート */
+.mk-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 480px;
+  align-self: center;
+  margin: 6px 0 8px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid #23303d;
+  background: #04070b;
+}
+
+.mk-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 客の待ち時間バー */
+.mk-patience-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: rgba(15, 23, 42, 0.72);
+  z-index: 10;
+}
+
+.mk-patience-fill {
+  height: 100%;
+  width: 100%;
+  background: #14b8a6;
+  transition: width 0.08s linear, background-color 0.2s ease;
+}
+
+.mk-patience-fill.warn {
+  background: #f59e0b;
+}
+
+.mk-patience-fill.danger {
+  background: #ef4444;
+}
+
+/* 裏口警告バナー */
+.mk-alert {
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  right: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(90, 12, 18, 0.94);
+  border: 1.5px solid #f87171;
+  color: #fee2e2;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  pointer-events: none;
+  z-index: 15;
+  animation: mkAlertPulse 0.45s infinite alternate;
+}
+
+.mk-alert.hidden {
+  display: none;
+}
+
+@keyframes mkAlertPulse {
+  from { box-shadow: 0 0 4px rgba(239, 68, 68, 0.35); }
+  to { box-shadow: 0 0 18px rgba(239, 68, 68, 0.85); }
+}
+
+/* トースト通知 */
+.mk-notice {
+  position: absolute;
+  bottom: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: rgba(8, 12, 18, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #f1f5f9;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  z-index: 14;
+}
+
+.mk-notice.show { opacity: 1; }
+.mk-notice.good { border-color: #34d399; color: #a7f3d0; }
+.mk-notice.danger { border-color: #f87171; color: #fecaca; background: rgba(65, 10, 16, 0.94); }
+
+/* 固定下部操作デッキ */
+.mk-deck {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 480px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mk-util-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  height: 44px;
+}
+
+.mk-util-btn {
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid #2b3949;
+  background: #101722;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.mk-util-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.mk-util-btn.active {
+  border-color: #34d399;
+  background: #0d2b24;
+  color: #bbf7d0;
+}
+
+.mk-util-btn.alert {
+  border-color: #f87171;
+  background: #4c0d14;
+  color: #fee2e2;
+  animation: mkAlertPulse 0.45s infinite alternate;
+}
+
+.mk-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  height: 56px;
+}
+
+.mk-action-btn {
+  height: 56px;
+  border-radius: 14px;
+  border: 1.5px solid #334155;
+  font-size: 15px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.mk-action-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.mk-action-btn:disabled {
+  opacity: 0.36;
+}
+
+.mk-refuse-btn {
+  background: linear-gradient(180deg, #4b151d 0%, #310d13 100%);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+.mk-serve-btn {
+  background: linear-gradient(180deg, #0f766e 0%, #0b514c 100%);
+  border-color: #5eead4;
+  color: #ecfeff;
+}
+
+/* モーダル */
+.mk-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(4, 7, 12, 0.8);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.mk-modal.hidden {
+  display: none;
+}
+
+.mk-card {
+  width: 100%;
+  max-width: 340px;
+  max-height: 92%;
+  overflow-y: auto;
+  background: #101620;
+  border: 1px solid #334155;
+  border-radius: 18px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  text-align: center;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
+}
+
+.mk-title {
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.mk-title.teal { color: #5eead4; }
+.mk-title.danger { color: #f87171; }
+.mk-title.dawn { color: #fde68a; }
+
+.mk-sub {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.mk-meta {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.mk-memo-box {
+  background: #fef9c3;
+  color: #1c1917;
+  border-radius: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+.mk-memo-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #991b1b;
+  margin-bottom: 4px;
+}
+
+.mk-memo-desc {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.mk-btn {
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mk-btn.primary {
+  background: linear-gradient(180deg, #0f766e 0%, #0d5b56 100%);
+  border-color: #5eead4;
+  color: #ffffff;
+}
+
+.mk-btn.danger {
+  background: linear-gradient(180deg, #b91c1c 0%, #8f1616 100%);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.mk-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 規則・履歴モーダル */
+.mk-section-head {
+  font-size: 12px;
+  font-weight: 900;
+  color: #5eead4;
+  text-align: left;
+  letter-spacing: 0.4px;
+}
+
+.mk-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.mk-rule-item {
+  background: #0a0f17;
+  border: 1px solid #263344;
+  border-left: 3px solid #f59e0b;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.mk-rule-item.is-new {
+  border-left-color: #ef4444;
+}
+
+.mk-rule-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+
+.mk-rule-short {
+  font-size: 11px;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.mk-history-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mk-hist-card {
+  background: #0a0f17;
+  border: 1px solid #263344;
+  border-radius: 8px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.mk-hist-card img {
+  width: 48px;
+  height: 60px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 6px;
+  background: #17202e;
+}
+
+.mk-hist-lbl {
+  font-size: 10px;
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.mk-hist-time {
+  font-size: 10px;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* 営業日報 & 設備投資ショップ */
+.mk-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mk-stat {
+  background: #090e16;
+  border: 1px solid #263344;
+  border-radius: 10px;
+  padding: 7px 4px;
+}
+
+.mk-stat-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde68a;
+}
+
+.mk-stat-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.mk-shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.mk-shop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #090e16;
+  border: 1px solid #263344;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.mk-shop-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.mk-shop-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f1f5f9;
+}
+
+.mk-shop-desc {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.mk-shop-buy {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #5eead4;
+  background: #0f766e;
+  color: #ecfeff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mk-shop-buy:disabled {
+  opacity: 0.35;
+  border-color: #334155;
+  background: #1e293b;
+}

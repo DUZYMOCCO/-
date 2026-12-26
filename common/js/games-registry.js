@@ -66,6 +66,12 @@ export const games = [
     load: () => import('../../midnight-school/js/index.js'),
   },
   {
+    id: 'midnight-konbini', section: 'casual', title: '深夜コンビニ・四番街店', subtitle: '怪異を見抜く深夜レジ運営ホラー',
+    icon: '🏪', color: '#0f766e',
+    description: '人間のお客様にだけ売り、怪異はお断り。毎時間の申し送り・防犯カメラ・裏口を見張り、売上で店を強化しよう。',
+    load: () => import('../../midnight-konbini/js/index.js'),
+  },
+  {
     id: 'dada-survivor', section: 'kids', title: 'ダダサバイバーもどき', subtitle: 'ゆびで うごいて いきのこれ！',
     icon: '🐱', color: '#22c55e',
     description: 'こうげきは じどう！ 5つの ステージで ボスを たおして、たからばこの そうびで つよくなろう！',
