@@ -15,8 +15,9 @@ import {
   UPGRADES,
   UPGRADES_BY_ID,
   getUpgradeCost,
+  getStoreLineup,
   buildShift,
-} from './rules.js';
+} from './rules.js?v=2';
 
 export {
   SHIFT_HOURS,
@@ -31,6 +32,7 @@ export {
   UPGRADES,
   UPGRADES_BY_ID,
   getUpgradeCost,
+  getStoreLineup,
   buildShift,
 };
 
@@ -87,6 +89,10 @@ export class KonbiniShiftGame {
       bestDaySales: this.bestDaySales,
       upgrades: { ...this.upgrades },
     };
+  }
+
+  getStoreLineup() {
+    return getStoreLineup(this.upgrades);
   }
 
   get maxLights() {

@@ -1,6 +1,6 @@
 /**
- * 深夜コンビニ・四番街店 UI モジュール（v1.1.0）
- * 人間のお客様にだけ販売し、怪異はお断り。常時表示の防犯カメラ・申し送り付箋・裏口監視・設備投資。
+ * 深夜コンビニ・四番街店 UI モジュール（v1.1.1）
+ * 人間のお客様にだけ販売し、怪異はお断り。常時表示の防犯カメラ・申し送り付箋・店舗台帳・裏口監視・設備投資。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
@@ -12,7 +12,7 @@ import {
   getUpgradeCost,
   formatHour,
   defaultSaveData,
-} from './engine.js?v=1';
+} from './engine.js?v=2';
 import { KonbiniRenderer } from './renderer.js?v=3';
 import {
   unlockSfx,
@@ -86,7 +86,7 @@ function yen(n) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/konbini.css?v=3', import.meta.url).href),
+      loadCss(new URL('../css/konbini.css?v=4', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -147,7 +147,7 @@ export default {
             <div class="mk-cctv-box" id="mk-cctv-box">
               <canvas class="mk-cctv-canvas" id="mk-cctv-canvas"></canvas>
             </div>
-            <div class="mk-side-rules" id="mk-side-rules" role="button" tabindex="0" aria-label="申し送り・来店履歴を開く"></div>
+            <div class="mk-side-rules" id="mk-side-rules" role="button" tabindex="0" aria-label="店舗台帳を開く"></div>
           </aside>
 
           <div class="mk-viewport" id="mk-viewport">
@@ -164,7 +164,7 @@ export default {
               <div class="mk-summary-row"><span>本日売上</span><strong id="mk-shift-sales">¥0</strong></div>
             </div>
             <div class="mk-util-row">
-              <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 履歴・規則</button>
+              <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 台帳 (0)</button>
               <button type="button" class="mk-util-btn" id="mk-backdoor-btn">🚪 背後</button>
             </div>
             <div class="mk-action-row">
@@ -198,12 +198,14 @@ export default {
           </div>
         </div>
 
-        <!-- 規則＆来店履歴モーダル（一時停止） -->
+        <!-- 店舗台帳モーダル（一時停止） -->
         <div class="mk-modal hidden" id="mk-manual-modal">
           <div class="mk-card">
-            <div class="mk-title teal" style="font-size:17px;">申し送り・来店履歴（一時停止）</div>
+            <div class="mk-title teal" style="font-size:17px;">店舗台帳（一時停止）</div>
             <div class="mk-section-head">有効なルール</div>
             <div class="mk-rule-list" id="mk-rule-list"></div>
+            <div class="mk-section-head">当店の取扱商品（ラインナップ）</div>
+            <div id="mk-lineup-wrap"></div>
             <div class="mk-section-head">今夜会計したお客様</div>
             <div id="mk-history-wrap"></div>
             <button type="button" class="mk-btn" id="mk-manual-close">レジへ戻る</button>
@@ -357,8 +359,8 @@ export default {
     const g = this.game;
     const hasProgress = g.day > 1 || g.cash > 0 || g.totalClears > 0;
     this.titleMetaEl.textContent = hasProgress
-      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.1.0`
-      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.1.0';
+      ? `${g.day}日目 · 資金 ${yen(g.cash)} · 最高 ${yen(g.bestDaySales)} · v1.1.1`
+      : '00:00〜05:00 の深夜シフト（1夜約2分） · v1.1.1';
     this.startBtn.textContent = hasProgress ? `${g.day}日目の夜勤を始める` : '夜勤を始める';
     this.resetBtn.classList.toggle('hidden', !hasProgress);
   },
@@ -411,6 +413,19 @@ export default {
         `;
       })
       .join('');
+
+    const lineupWrap = this.container.querySelector('#mk-lineup-wrap');
+    const lineup = this.game.getStoreLineup();
+    lineupWrap.innerHTML = `<div class="mk-lineup-grid">${lineup
+      .map(
+        (it) => `
+          <div class="mk-lineup-chip">
+            <span class="mk-lineup-name">${it.icon} ${it.name}</span>
+            <span class="mk-lineup-price">${yen(it.price)}</span>
+          </div>
+        `
+      )
+      .join('')}</div>`;
 
     const histWrap = this.container.querySelector('#mk-history-wrap');
     if (this.game.servedHistory.length === 0) {
@@ -498,7 +513,17 @@ export default {
         q('#mk-intro-sub').textContent =
           ev.hour === 0 ? '今夜のルール（以降もずっと有効）' : `現在 ${this.game.activeRules.length} 件のルールが有効`;
         q('#mk-intro-rule-title').textContent = `✕ ${ev.rule.title}`;
-        q('#mk-intro-rule-desc').textContent = `${ev.rule.short}（${ev.rule.hint}）`;
+        if (ev.rule.id === 'wrong_item') {
+          const lineup = this.game.getStoreLineup();
+          const preview = lineup
+            .slice(0, 6)
+            .map((it) => `${it.icon}${it.name.replace(/（.*）|\s+\d+ml|\s+L/g, '')}`)
+            .join(' / ');
+          const suffix = lineup.length > 6 ? ` ほか全${lineup.length}品（詳しくは「台帳」）` : `（全${lineup.length}品）`;
+          q('#mk-intro-rule-desc').textContent = `${ev.rule.short}\n取扱品：${preview}${suffix}`;
+        } else {
+          q('#mk-intro-rule-desc').textContent = `${ev.rule.short}（${ev.rule.hint}）`;
+        }
         this.introModal.classList.remove('hidden');
       } else if (ev.type === 'gameover') {
         playGameOver();
@@ -588,7 +613,7 @@ export default {
 
     // ユーティリティボタン
     const playing = g.phase === 'playing' && !g.paused;
-    this.manualBtn.textContent = `📋 履歴 (${g.servedHistory.length})`;
+    this.manualBtn.textContent = `📋 台帳 (${g.servedHistory.length})`;
 
     this.backdoorBtn.textContent = g.viewMode === 'backdoor' ? '🏪 レジへ' : '🚪 背後';
     this.backdoorBtn.classList.toggle('active', g.viewMode === 'backdoor');

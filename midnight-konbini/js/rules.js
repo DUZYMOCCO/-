@@ -39,8 +39,8 @@ export const RULES = [
   {
     id: 'wrong_item',
     title: '店にない品を出す客',
-    short: 'おかしな品物を出す客には売るな',
-    hint: 'レジ台の商品名を確認',
+    short: '当店の取扱商品にない品・奇妙な品を出す客には売るな',
+    hint: '「台帳」の取扱商品と照合',
     checkMode: 'counter',
   },
   {
@@ -180,6 +180,17 @@ export function getUpgradeCost(id, currentLevel = 0) {
   return u.costs[currentLevel];
 }
 
+export function getStoreLineup(upgrades = {}) {
+  const stockLv = (upgrades && upgrades.premium_stock) || 0;
+  const revenueMult = stockLv === 0 ? 1 : stockLv === 1 ? 1.35 : 1.7;
+  return NORMAL_ITEMS
+    .filter((it) => !it.premium || stockLv >= 1)
+    .map((base) => ({
+      ...base,
+      price: Math.round((base.price * revenueMult) / 10) * 10,
+    }));
+}
+
 function shuffle(arr, rng) {
   const copy = arr.slice();
   for (let i = copy.length - 1; i > 0; i--) {
@@ -228,17 +239,9 @@ export function buildShift(day = 1, upgrades = {}, rng = Math.random) {
     return ch;
   };
 
-  const stockLv = upgrades.premium_stock || 0;
-  const revenueMult = stockLv === 0 ? 1 : stockLv === 1 ? 1.35 : 1.7;
-  const itemPool = NORMAL_ITEMS.filter((it) => !it.premium || stockLv >= 1);
+  const itemPool = getStoreLineup(upgrades);
 
-  const pickNormalItem = () => {
-    const base = pick(itemPool, rng);
-    return {
-      ...base,
-      price: Math.round((base.price * revenueMult) / 10) * 10,
-    };
-  };
+  const pickNormalItem = () => ({ ...pick(itemPool, rng) });
 
   const schedule = [];
   for (let h = 0; h < SHIFT_HOURS; h++) {

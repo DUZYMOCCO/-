@@ -1,5 +1,22 @@
 # 深夜コンビニ・四番街店 — 作業報告（WORK_REPORT）
 
+## 2026-12-26 — v1.1.1 店舗台帳に取扱商品ラインナップを追加
+- **やったこと**:
+  - `rules.js` に `getStoreLineup(upgrades)` を追加し、`buildShift` と UI が同じ単一データ源（`premium_stock` 解禁と価格倍率を反映）を参照するように統一。`wrong_item` の文言を「当店の取扱商品にない品・奇妙な品を出す客には売るな／「台帳」の取扱商品と照合」へ改善。
+  - `engine.js` に `getStoreLineup()` を公開・再エクスポート。
+  - `index.js` / `konbini.css` でモーダルを **「店舗台帳（一時停止）」**（ボタン `📋 台帳 (N)`）へ改め、**「当店の取扱商品（ラインナップ）」** の2列グリッド（アイコン・商品名・現在売価）を追加。`wrong_item` ルール追加時のメモ通知にも取扱品の抜粋プレビューを表示。
+  - `sw-assets.js` を `v4` / `1.1.1`、`engine.js?v=2`、`konbini.css?v=4`、`rules.js?v=2` に更新。
+  - `tests/engine.test.mjs` に `getStoreLineup` 整合性テスト（初期8品／強化12品、全人間品の一致、全 `wrong_item` 怪異品の非含有）を追加。
+- **なぜ**:
+  - ユーザーから「店にないものを出すとダメという条件が出たが、そもそも店のラインナップが分からない」という的確な指摘を受けたため。
+- **検証結果**:
+  - `node --test midnight-konbini/tests/*.test.mjs`: **7/7 通過**（102.8ms）。
+  - `node --check midnight-konbini/js/rules.js; node --check midnight-konbini/js/engine.js; node --check midnight-konbini/js/index.js; node --check midnight-konbini/sw-assets.js`: **エラーなし**（`CHECK_EXIT=0`）。
+- **残したこと**:
+  - 実機での確認・次期のお化け客込みコンビニ運営シム要素の設計。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-26 — v1.1.0 常時表示の防犯カメラモニタ・横3カラム化・セリフ下部配置
 - **やったこと**:
   - `renderer.js` をデュアルキャンバス対応（`new KonbiniRenderer(canvas, cctvCanvas)` / `resizeCctv` / `renderCctvFeed`）にし、**防犯カメラ `CAM-01` をタップ切替なしで常時ライブ表示**（コンパクト描画では下部レジトレイを省き、無人化／異形化が一目で分かる）。ゲームオーバー時は `NO SIGNAL` が点滅。

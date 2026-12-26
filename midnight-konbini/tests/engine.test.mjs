@@ -7,6 +7,7 @@ import {
   RULES,
   UPGRADES,
   getUpgradeCost,
+  getStoreLineup,
   buildShift,
   createRng,
   KonbiniShiftGame,
@@ -202,4 +203,30 @@ test('full shift dawn report, upgrades, and nextDay progression apply real effec
   assert.equal(g.lights, 4);
   assert.equal(RULES.length, 7);
   assert.equal(UPGRADES.length, 5);
+});
+
+test('getStoreLineup matches buildShift human items and excludes all wrong_item anomalies', () => {
+  const baseLineup = getStoreLineup({});
+  assert.equal(baseLineup.length, 8);
+  const upgLineup = getStoreLineup({ premium_stock: 1 });
+  assert.equal(upgLineup.length, 12);
+  assert.ok(upgLineup[0].price > baseLineup[0].price);
+
+  const baseIds = new Map(baseLineup.map((it) => [it.id, it]));
+  for (let seed = 1; seed <= 40; seed++) {
+    const shift = buildShift(1, {}, createRng(seed * 311));
+    for (const c of shift.schedule) {
+      if (c.faction === 'human') {
+        const ref = baseIds.get(c.item.id);
+        assert.ok(ref, `human item ${c.item.id} must exist in store lineup`);
+        assert.equal(c.item.name, ref.name);
+        assert.equal(c.item.price, ref.price);
+      } else if (c.violatedRule === 'wrong_item') {
+        assert.equal(baseIds.has(c.item.id), false, `wrong_item ${c.item.id} must NOT be in lineup`);
+      }
+    }
+  }
+
+  const g = new KonbiniShiftGame(defaultSaveData(), createRng(5));
+  assert.equal(g.getStoreLineup().length, 8);
 });
