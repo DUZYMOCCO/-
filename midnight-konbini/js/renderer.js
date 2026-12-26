@@ -139,14 +139,17 @@ export class KonbiniRenderer {
   }
 
   _drawCustomerSprite(ctx, w, h, img, progress, isCctv = false, hasShadow = true) {
-    if (!img) return;
+    if (!img) return null;
     const ease = 1 - Math.pow(1 - clamp(progress, 0, 1), 3);
     const scale = 0.68 + ease * 0.32;
     const breathe = Math.sin(this.time * 2.1) * 2.5;
-    const fh = h * 0.66 * scale;
+    const trayH = 60;
+    const stageH = Math.max(120, h - trayH);
+    const isWide = w >= h * 1.15;
+    const fh = (isWide ? stageH * 0.90 : Math.min(stageH * 0.80, Math.max(100, stageH - 68))) * scale;
     const fw = fh * (384 / 512);
     const cx = w * 0.5;
-    const bottomY = h * 0.80 + (1 - ease) * (-h * 0.08) + breathe;
+    const bottomY = h - trayH + 6 + (1 - ease) * (-stageH * 0.08) + breathe;
     const topY = bottomY - fh;
 
     // 影の有無（「影のない客」ルールがスマホで一目でわかるよう純Canvas2Dで描写・iOS Safari互換）
@@ -154,10 +157,10 @@ export class KonbiniRenderer {
       ctx.save();
       // 床に落ちる濃密な足元・胴体シルエット影
       const floorShadow = ctx.createRadialGradient(
-        cx - fw * 0.14,
+        cx - fw * 0.24,
         bottomY - fh * 0.05,
         fw * 0.06,
-        cx - fw * 0.14,
+        cx - fw * 0.24,
         bottomY - fh * 0.05,
         fw * 0.62
       );
@@ -166,11 +169,11 @@ export class KonbiniRenderer {
       floorShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = floorShadow;
       ctx.beginPath();
-      ctx.ellipse(cx - fw * 0.12, bottomY - fh * 0.04, fw * 0.54, fh * 0.25, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(cx - fw * 0.22, bottomY - fh * 0.04, fw * 0.54, fh * 0.25, -0.1, 0, Math.PI * 2);
       ctx.fill();
 
       // 背後に少しズレて落ちる濃い影（頭部＋胴体の楕円グラデーション）
-      const bodyX = cx - fw * 0.16;
+      const bodyX = cx - fw * 0.24;
       const bodyY = topY + fh * 0.62;
       const bodyGrad = ctx.createRadialGradient(bodyX, bodyY, fw * 0.06, bodyX, bodyY, fw * 0.42);
       bodyGrad.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
@@ -181,7 +184,7 @@ export class KonbiniRenderer {
       ctx.ellipse(bodyX, bodyY, fw * 0.34, fh * 0.38, -0.08, 0, Math.PI * 2);
       ctx.fill();
 
-      const headX = cx - fw * 0.14;
+      const headX = cx - fw * 0.22;
       const headY = topY + fh * 0.20;
       const headGrad = ctx.createRadialGradient(headX, headY, fw * 0.02, headX, headY, fw * 0.22);
       headGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
@@ -201,6 +204,8 @@ export class KonbiniRenderer {
     }
     ctx.drawImage(img, cx - fw * 0.5, topY, fw, fh);
     ctx.restore();
+
+    return { cx, topY, bottomY, fw, fh, isWide };
   }
 
   _drawCounterTray(ctx, w, h, cust, isCctv = false) {
@@ -253,27 +258,67 @@ export class KonbiniRenderer {
     ctx.restore();
   }
 
-  _drawSpeechBubble(ctx, w, h, text) {
+  _drawSpeechBubble(ctx, w, h, text, layout = null) {
     if (!text) return;
     ctx.save();
     ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    const lineH = 19;
+    const rightStart = layout ? layout.cx + layout.fw * 0.44 + 10 : 0;
+    const placeRight = !!(layout && layout.isWide && w - rightStart - 10 >= 120);
+
+    if (placeRight) {
+      const maxTextW = Math.max(96, Math.min(210, w - rightStart - 30));
+      const lines = wrapText(ctx, text, maxTextW);
+      const bw = Math.min(w - rightStart - 10, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 20);
+      const bh = lines.length * lineH + 14;
+      const bx = rightStart;
+      const by = clamp(layout.topY + layout.fh * 0.12, 12, Math.max(12, h - 60 - bh - 10));
+
+      ctx.fillStyle = 'rgba(245, 248, 252, 0.95)';
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.48)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // 左向きのしっぽ（顔の方を指す）
+      const tailY = clamp(layout.topY + layout.fh * 0.24, by + 12, by + bh - 12);
+      ctx.beginPath();
+      ctx.moveTo(bx, tailY - 6);
+      ctx.lineTo(bx - 9, tailY);
+      ctx.lineTo(bx, tailY + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      lines.forEach((ln, i) => {
+        ctx.fillText(ln, bx + bw * 0.5, by + 7 + lineH * i + lineH * 0.5);
+      });
+      ctx.restore();
+      return;
+    }
+
     const maxTextW = Math.min(w - 52, 268);
     const lines = wrapText(ctx, text, maxTextW);
-    const lineH = 19;
     const bw = Math.min(w - 28, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 24);
     const bh = lines.length * lineH + 16;
     const bx = (w - bw) * 0.5;
-    const by = Math.max(46, h * 0.085);
+    const by = layout
+      ? clamp(layout.topY - bh - 12, 10, Math.max(10, layout.topY - bh - 8))
+      : Math.max(12, h * 0.04);
 
-    ctx.fillStyle = 'rgba(245, 248, 252, 0.94)';
-    ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
+    ctx.fillStyle = 'rgba(245, 248, 252, 0.95)';
+    ctx.strokeStyle = 'rgba(30, 41, 59, 0.48)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.roundRect(bx, by, bw, bh, 12);
     ctx.fill();
     ctx.stroke();
 
-    // 吹き出しのしっぽ
+    // 下向きのしっぽ
     ctx.beginPath();
     ctx.moveTo(w * 0.5 - 7, by + bh);
     ctx.lineTo(w * 0.5, by + bh + 8);
@@ -317,9 +362,9 @@ export class KonbiniRenderer {
     const cust = game.currentCustomer;
     if (cust) {
       const img = this._getImg(cust.portrait);
-      this._drawCustomerSprite(ctx, w, h, img, game.approachProgress, false, cust.hasShadow);
+      const layout = this._drawCustomerSprite(ctx, w, h, img, game.approachProgress, false, cust.hasShadow);
       if (game.approachProgress >= 0.55) {
-        this._drawSpeechBubble(ctx, w, h, cust.line);
+        this._drawSpeechBubble(ctx, w, h, cust.line, layout);
       }
     }
     this._drawCounterTray(ctx, w, h, cust, false);

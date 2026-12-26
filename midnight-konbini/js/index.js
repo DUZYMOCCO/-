@@ -12,7 +12,7 @@ import {
   formatHour,
   defaultSaveData,
 } from './engine.js?v=1';
-import { KonbiniRenderer } from './renderer.js?v=1';
+import { KonbiniRenderer } from './renderer.js?v=2';
 import {
   unlockSfx,
   playDoorChime,
@@ -85,7 +85,7 @@ function yen(n) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/konbini.css?v=1', import.meta.url).href),
+      loadCss(new URL('../css/konbini.css?v=2', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -97,6 +97,7 @@ export default {
     this.rafId = null;
     this.overTimer = null;
     this.lastTime = 0;
+    this.lastSideRuleKey = '';
 
     const saved = storage.get(SAVE_KEY, null) || defaultSaveData();
     this.game = new KonbiniShiftGame(saved);
@@ -139,92 +140,95 @@ export default {
           <button type="button" class="mk-icon-btn" id="mk-sound" aria-label="サウンド切替">🔊</button>
         </header>
 
-        <div class="mk-viewport" id="mk-viewport">
-          <canvas class="mk-canvas" id="mk-canvas"></canvas>
+        <div class="mk-main">
+          <div class="mk-viewport" id="mk-viewport">
+            <canvas class="mk-canvas" id="mk-canvas"></canvas>
 
-          <div class="mk-patience-wrap"><div class="mk-patience-fill" id="mk-patience"></div></div>
-          <div class="mk-alert hidden" id="mk-alert">⚠ 裏口の扉が開きかけている！ すぐ「背後」で見張れ！</div>
-          <div class="mk-notice" id="mk-notice"></div>
-
-          <!-- タイトルモーダル -->
-          <div class="mk-modal" id="mk-title-modal">
-            <div class="mk-card">
-              <div class="mk-title teal">深夜コンビニ・四番街店</div>
-              <div class="mk-sub">人間のお客様にだけ売り、怪異はお断り。<br>1時間ごとに増える申し送りを見落とすな。</div>
-              <div class="mk-meta" id="mk-title-meta"></div>
-              <button type="button" class="mk-btn primary" id="mk-start-btn">夜勤を始める</button>
-              <button type="button" class="mk-btn hidden" id="mk-reset-btn">最初からやり直す</button>
-            </div>
+            <div class="mk-patience-wrap"><div class="mk-patience-fill" id="mk-patience"></div></div>
+            <div class="mk-alert hidden" id="mk-alert">⚠ 裏口の扉が開きかけている！ すぐ「背後」で見張れ！</div>
+            <div class="mk-notice" id="mk-notice"></div>
           </div>
 
-          <!-- 時間帯切り替え・新ルール通知モーダル -->
-          <div class="mk-modal hidden" id="mk-intro-modal">
-            <div class="mk-card">
-              <div class="mk-title teal" id="mk-intro-time">00:00</div>
-              <div class="mk-sub" id="mk-intro-sub">申し送りメモが追加された</div>
-              <div class="mk-memo-box">
-                <div class="mk-memo-title" id="mk-intro-rule-title"></div>
-                <div class="mk-memo-desc" id="mk-intro-rule-desc"></div>
-              </div>
-              <button type="button" class="mk-btn primary" id="mk-intro-ok">了解（始める）</button>
+          <footer class="mk-deck">
+            <div class="mk-side-rules" id="mk-side-rules"></div>
+            <div class="mk-util-row">
+              <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 規則 (1)</button>
+              <button type="button" class="mk-util-btn" id="mk-cctv-btn">📹 カメラ</button>
+              <button type="button" class="mk-util-btn" id="mk-backdoor-btn">🚪 背後</button>
             </div>
-          </div>
-
-          <!-- 規則＆来店履歴モーダル（一時停止） -->
-          <div class="mk-modal hidden" id="mk-manual-modal">
-            <div class="mk-card">
-              <div class="mk-title teal" style="font-size:17px;">申し送り・来店履歴（一時停止）</div>
-              <div class="mk-section-head">有効なルール</div>
-              <div class="mk-rule-list" id="mk-rule-list"></div>
-              <div class="mk-section-head">今夜会計したお客様</div>
-              <div id="mk-history-wrap"></div>
-              <button type="button" class="mk-btn" id="mk-manual-close">レジへ戻る</button>
+            <div class="mk-action-row">
+              <button type="button" class="mk-action-btn mk-refuse-btn" id="mk-refuse-btn">✕ 断る</button>
+              <button type="button" class="mk-action-btn mk-serve-btn" id="mk-serve-btn">✓ 売る</button>
             </div>
-          </div>
+          </footer>
+        </div>
 
-          <!-- ゲームオーバーモーダル -->
-          <div class="mk-modal hidden" id="mk-over-modal">
-            <div class="mk-card">
-              <div class="mk-title danger">営業終了…</div>
-              <div class="mk-sub" id="mk-over-reason"></div>
-              <div class="mk-btn-row">
-                <button type="button" class="mk-btn" id="mk-over-title">もどる</button>
-                <button type="button" class="mk-btn danger" id="mk-over-retry">この夜をやり直す</button>
-              </div>
+        <!-- タイトルモーダル -->
+        <div class="mk-modal" id="mk-title-modal">
+          <div class="mk-card">
+            <div class="mk-title teal">深夜コンビニ・四番街店</div>
+            <div class="mk-sub">人間のお客様にだけ売り、怪異はお断り。<br>1時間ごとに増える申し送りを見落とすな。</div>
+            <div class="mk-meta" id="mk-title-meta"></div>
+            <button type="button" class="mk-btn primary" id="mk-start-btn">夜勤を始める</button>
+            <button type="button" class="mk-btn hidden" id="mk-reset-btn">最初からやり直す</button>
+          </div>
+        </div>
+
+        <!-- 時間帯切り替え・新ルール通知モーダル -->
+        <div class="mk-modal hidden" id="mk-intro-modal">
+          <div class="mk-card">
+            <div class="mk-title teal" id="mk-intro-time">00:00</div>
+            <div class="mk-sub" id="mk-intro-sub">申し送りメモが追加された</div>
+            <div class="mk-memo-box">
+              <div class="mk-memo-title" id="mk-intro-rule-title"></div>
+              <div class="mk-memo-desc" id="mk-intro-rule-desc"></div>
             </div>
+            <button type="button" class="mk-btn primary" id="mk-intro-ok">了解（始める）</button>
           </div>
+        </div>
 
-          <!-- 朝5時クリア・営業日報＆設備投資ショップ -->
-          <div class="mk-modal hidden" id="mk-dawn-modal">
-            <div class="mk-card">
-              <div class="mk-title dawn" id="mk-dawn-title">05:00 — 営業日報</div>
-              <div class="mk-stats-grid">
-                <div class="mk-stat"><div class="mk-stat-val" id="mk-dawn-sales">¥0</div><div class="mk-stat-lbl">レジ売上</div></div>
-                <div class="mk-stat"><div class="mk-stat-val" id="mk-dawn-bonus">¥0</div><div class="mk-stat-lbl">手当・灯り</div></div>
-                <div class="mk-stat"><div class="mk-stat-val" id="mk-dawn-total">¥0</div><div class="mk-stat-lbl">手取り合計</div></div>
-              </div>
-              <div class="mk-meta" id="mk-dawn-cash"></div>
-              <div class="mk-section-head">設備投資（次の夜から有効）</div>
-              <div class="mk-shop-list" id="mk-shop-list"></div>
-              <div class="mk-btn-row">
-                <button type="button" class="mk-btn" id="mk-dawn-title-btn">タイトル</button>
-                <button type="button" class="mk-btn primary" id="mk-next-day-btn">翌日の夜勤へ</button>
-              </div>
+        <!-- 規則＆来店履歴モーダル（一時停止） -->
+        <div class="mk-modal hidden" id="mk-manual-modal">
+          <div class="mk-card">
+            <div class="mk-title teal" style="font-size:17px;">申し送り・来店履歴（一時停止）</div>
+            <div class="mk-section-head">有効なルール</div>
+            <div class="mk-rule-list" id="mk-rule-list"></div>
+            <div class="mk-section-head">今夜会計したお客様</div>
+            <div id="mk-history-wrap"></div>
+            <button type="button" class="mk-btn" id="mk-manual-close">レジへ戻る</button>
+          </div>
+        </div>
+
+        <!-- ゲームオーバーモーダル -->
+        <div class="mk-modal hidden" id="mk-over-modal">
+          <div class="mk-card">
+            <div class="mk-title danger">営業終了…</div>
+            <div class="mk-sub" id="mk-over-reason"></div>
+            <div class="mk-btn-row">
+              <button type="button" class="mk-btn" id="mk-over-title">もどる</button>
+              <button type="button" class="mk-btn danger" id="mk-over-retry">この夜をやり直す</button>
             </div>
           </div>
         </div>
 
-        <footer class="mk-deck">
-          <div class="mk-util-row">
-            <button type="button" class="mk-util-btn" id="mk-manual-btn">📋 規則 (1)</button>
-            <button type="button" class="mk-util-btn" id="mk-cctv-btn">📹 カメラ</button>
-            <button type="button" class="mk-util-btn" id="mk-backdoor-btn">🚪 背後</button>
+        <!-- 朝5時クリア・営業日報＆設備投資ショップ -->
+        <div class="mk-modal hidden" id="mk-dawn-modal">
+          <div class="mk-card">
+            <div class="mk-title dawn" id="mk-dawn-title">05:00 — 営業日報</div>
+            <div class="mk-stats-grid">
+              <div class="mk-stat"><div class="mk-stat-val" id="mk-dawn-sales">¥0</div><div class="mk-stat-lbl">レジ売上</div></div>
+              <div class="mk-stat"><div class="mk-stat-val" id="mk-dawn-bonus">¥0</div><div class="mk-stat-lbl">手当・灯り</div></div>
+              <div class="mk-stat"><div class="mk-stat-val" id="mk-dawn-total">¥0</div><div class="mk-stat-lbl">手取り合計</div></div>
+            </div>
+            <div class="mk-meta" id="mk-dawn-cash"></div>
+            <div class="mk-section-head">設備投資（次の夜から有効）</div>
+            <div class="mk-shop-list" id="mk-shop-list"></div>
+            <div class="mk-btn-row">
+              <button type="button" class="mk-btn" id="mk-dawn-title-btn">タイトル</button>
+              <button type="button" class="mk-btn primary" id="mk-next-day-btn">翌日の夜勤へ</button>
+            </div>
           </div>
-          <div class="mk-action-row">
-            <button type="button" class="mk-action-btn mk-refuse-btn" id="mk-refuse-btn">✕ 断る</button>
-            <button type="button" class="mk-action-btn mk-serve-btn" id="mk-serve-btn">✓ 売る</button>
-          </div>
-        </footer>
+        </div>
       </div>
     `;
 
@@ -242,6 +246,7 @@ export default {
     this.soundBtn = q('#mk-sound');
 
     this.manualBtn = q('#mk-manual-btn');
+    this.sideRulesEl = q('#mk-side-rules');
     this.cctvBtn = q('#mk-cctv-btn');
     this.backdoorBtn = q('#mk-backdoor-btn');
     this.refuseBtn = q('#mk-refuse-btn');
@@ -533,6 +538,26 @@ export default {
       this.noticeEl.className = `mk-notice show ${g.notice.tone}`;
     } else {
       this.noticeEl.className = 'mk-notice';
+    }
+
+    // 横画面右パネルの常時表示ルールメモ（変更時のみ再描画）
+    if (this.sideRulesEl) {
+      const ruleKey = g.activeRules.map((r) => r.id).join('|');
+      if (ruleKey !== this.lastSideRuleKey) {
+        this.lastSideRuleKey = ruleKey;
+        const rows = g.activeRules
+          .map((r, i) => {
+            const isNew = i === g.activeRules.length - 1 && g.activeRules.length > 1;
+            return `
+              <div class="mk-side-rule${isNew ? ' is-new' : ''}">
+                <div class="mk-side-rule-title">${i + 1}. ${r.title}</div>
+                <div class="mk-side-rule-hint">${r.hint}</div>
+              </div>
+            `;
+          })
+          .join('');
+        this.sideRulesEl.innerHTML = `<div class="mk-side-rules-head">📋 申し送り (${g.activeRules.length}件)</div>${rows}`;
+      }
     }
 
     // 下部ユーティリティボタン

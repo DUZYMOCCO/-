@@ -1,5 +1,23 @@
 # 深夜コンビニ・四番街店 — 作業報告（WORK_REPORT）
 
+## 2026-12-26 — v1.0.1 吹き出し位置修正＆横画面2カラム対応
+- **やったこと**:
+  - `renderer.js` の `_drawCustomerSprite` を修正し、下部レジトレイ（60px）上のステージ領域基準で客サイズ・位置を算出（横画面は `stageH * 0.90` で大きく見やすく、縦画面は上部に吹き出し余白68pxを確保）。レイアウト情報 `{ cx, topY, bottomY, fw, fh, isWide }` を返すように変更。
+  - 通常の客の背後に落ちる影のオフセットをやや左（`-fw * 0.24`）へ調整し、明るい棚・扉枠に対する視認性を向上。
+  - `_drawSpeechBubble` をレイアウト連動にし、横画面（`w >= h * 1.15` かつ右側余白あり）は**顔の右横**に左向きしっぽ付きで表示、縦画面は**頭の上**に下向きしっぽ付きで表示。
+  - `index.js` で `#mk-viewport` と `.mk-deck` を `.mk-main` で囲み、全モーダルを `#mk-root` 直下へ移動。横画面で右パネルに常時表示される **申し送り付箋（`#mk-side-rules`）** を追加。
+  - `konbini.css` に `@media (orientation: landscape) and (min-width: 600px)` の2カラムレイアウト（左＝フル高さのレジ画面、右＝`252px` 申し送り＋操作デッキ）を追加し、左右の黒い空きスペースを解消。縦画面の最大幅も `480px` → `540px` に拡張。
+  - `sw-assets.js` を `v2` / `1.0.1`、`index.js` の `renderer.js?v=2`・`konbini.css?v=2` を更新。
+- **なぜ**:
+  - ユーザー報告スクリーンショットで、横画面時に「吹き出しが顔に被って見えない」「`max-width: 480px` 固定で左右の余白が広すぎる」問題が確認されたため。
+- **検証結果**:
+  - `node --test midnight-konbini/tests/*.test.mjs`: **6/6 通過**（100.6ms）。
+  - `node --check midnight-konbini/js/renderer.js; node --check midnight-konbini/js/index.js; node --check midnight-konbini/sw-assets.js`: **エラーなし**（`CHECK_EXIT=0`）。
+- **残したこと**:
+  - 実機（縦・横画面）での見え方確認。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-26 — v1.0.0 新規作成（深夜コンビニ仕分けホラー＆運営土台）
 - **やったこと**:
   - 実写ホラー風アセット13点（背景2枚・怪異3枚・人間客8枚、計 **316.7 KB** WebP）を `midnight-konbini/assets/` に生成・加工（新規生成10枚＋クオータ到達のため残り3枚 `cust-ol` / `cust-guard` / `cust-backpack` は `elevator-50f/assets/` の実写人物をウエストアップ切り抜き＋冷蛍光色味調整）。クロマキー縁の緑かぶり除去・再検査で全カットアウトの品質を確認済み。

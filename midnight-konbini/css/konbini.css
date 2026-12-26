@@ -96,13 +96,23 @@
   white-space: nowrap;
 }
 
+/* メイン領域（縦は1列、横はレジ＋操作パネルの2列） */
+.mk-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 /* ビューポート */
 .mk-viewport {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-  max-width: 480px;
+  max-width: 540px;
   align-self: center;
   margin: 6px 0 8px;
   border-radius: 14px;
@@ -200,11 +210,15 @@
 .mk-deck {
   flex-shrink: 0;
   width: 100%;
-  max-width: 480px;
+  max-width: 540px;
   align-self: center;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.mk-side-rules {
+  display: none;
 }
 
 .mk-util-row {
@@ -548,4 +562,123 @@
   opacity: 0.35;
   border-color: #334155;
   background: #1e293b;
+}
+
+/* 横画面 2カラム対応（左右の黒帯を解消し、右に申し送りメモを常時表示） */
+@media (orientation: landscape) and (min-width: 600px) {
+  .mk-header {
+    height: 38px;
+  }
+
+  .mk-icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .mk-status-pill {
+    height: 32px;
+  }
+
+  .mk-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 252px;
+    gap: 8px;
+    align-items: stretch;
+    margin-top: 6px;
+  }
+
+  .mk-root.is-title .mk-main {
+    grid-template-columns: 1fr;
+  }
+
+  .mk-root.is-title .mk-deck {
+    display: none;
+  }
+
+  .mk-viewport {
+    max-width: none;
+    margin: 0;
+    height: 100%;
+  }
+
+  .mk-deck {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .mk-side-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    background: #0c121b;
+    border: 1px solid #243040;
+    border-radius: 12px;
+    padding: 8px 9px;
+  }
+
+  .mk-side-rules-head {
+    font-size: 11px;
+    font-weight: 900;
+    color: #5eead4;
+    letter-spacing: 0.3px;
+    margin-bottom: 2px;
+  }
+
+  .mk-side-rule {
+    background: #080d14;
+    border: 1px solid #222e3d;
+    border-left: 3px solid #f59e0b;
+    border-radius: 7px;
+    padding: 5px 8px;
+  }
+
+  .mk-side-rule.is-new {
+    border-left-color: #ef4444;
+  }
+
+  .mk-side-rule-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: #fef3c7;
+    line-height: 1.25;
+  }
+
+  .mk-side-rule-hint {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-top: 1px;
+  }
+
+  .mk-util-row {
+    height: 38px;
+    gap: 5px;
+  }
+
+  .mk-util-btn {
+    height: 38px;
+    font-size: 12px;
+  }
+
+  .mk-action-row {
+    height: 48px;
+    gap: 6px;
+  }
+
+  .mk-action-btn {
+    height: 48px;
+    font-size: 14px;
+  }
+
+  .mk-card {
+    max-width: 440px;
+    padding: 14px 16px;
+    gap: 8px;
+  }
 }
