@@ -1,5 +1,27 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v2.3.0 実録フォーリー殴打音＆レジ会計「ガチャン・チーン！」ベルへ刷新
+- **やったこと**:
+  - **Lumina SFX で全14種の効果音をオフライン制作＆試聴選定**:
+    - 殴打ヒット3種：`punch_bogo`（重厚なボゴォッ！）、`punch_baki`（硬質なバキッ！）、`punch_bashi`（鋭いバシィッ！）。倒れ方に応じて重み付けし連続同一音を回避。
+    - 空振り（`punch_whiff`）、誤殴り（`punch_wrong`）、床への脱力落下（`ragdoll_thud` ドサッ！）、POSスキャン（`scan_beep`）、商品置き（`place_item`）、入店チャイム（`door_chime`）、片付け（`clean_mess`）、迷惑客アラート（`nuisance_alert`）、シフト終了（`shift_clear`）、クビ時の重金属シャッター（`gameover`）。
+    - **レジ会計 `checkout_chime.wav`**：Lumina 実録候補3案を試聴したところいずれも電子音・短鳴りで「チーン！」の余韻が不足していたため、CC0 実録の `coin-counter-till-close`（ドロワー音）＋`coin-counter-payout-settle`（小銭音）に、非整数次倍音を持つ**物理モデル真鍮ベル（`C7 = 2093Hz`＋うなり＋打撃クリック＋小部屋初期反射）**を合成したハイブリッド版を制作し、試聴確認済み。
+  - **容量最適化**：全14ファイルを 22,050Hz / 16-bit PCM mono WAV・先頭無音トリム（3msマージン）・`-1.0 dBFS` ピーク正規化・末尾10msフェードアウトへ変換し、合計 **287.5 KB** に抑制（`konbini-3d/assets/sfx/*.wav`）。
+  - **`js/sfx.js` 刷新**：オシレーター合成を全廃し、`fetch` 先読み＋`AudioContext.decodeAudioData` キャッシュ＋`DynamicsCompressorNode` 経由の低遅延 `AudioBuffer` プレーヤーへ差し替え。`getSfxDebugState()` も追加。
+  - **`js/index.js` / `sw-assets.js` / `assets/CREDITS.md` 更新**：`sfx.js?v=6`、`playPunchHit(ev.fallStyle)`、表示版 `v2.3.0`、キャッシュ `version: 'v6'` / `gameVersion: '2.3.0'` に全14 WAVを登録、Freesound CC0-1.0 録音クレジット20件を追記。
+- **なぜ**:
+  - ユーザーからの「効果音が電子音なので、殴る音をボゴォ／バキッに、レジ会計終了をチーンのようにちゃんとした音にしてほしい」という要望に応えるため。
+- **検証結果**:
+  - 試聴確認（`read_file`）：`punch_bogo` / `punch_baki` / `punch_bashi` / `ragdoll_thud` / `scan_beep` / `checkout_chime`（ガチャン…チィィーン！＋小銭）の実音品質を確認。
+  - `node --check konbini-3d/js/sfx.js konbini-3d/js/index.js konbini-3d/sw-assets.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**12/12 通過**（97.2ms。全14 WAVの `sw-assets.js` 実在確認を含む）。
+  - ヘッドレス Chrome CDP Web Audio デコード検証：`total: 14, decoded: 14, ctxState: "running"`, 全効果音呼び出しエラー **`ERRS: []`**（WAV 404ゼロ。テストHTMLの `/favicon.ico` のみ）。
+- **残したこと**:
+  - iPhone Safari 実機での音量バランス（殴打・レジベル・スキャン音の相対音量）と初回タップ時のデコード体感確認。
+- **つまずいた点**:
+  - Lumina SFX `remix.mjs` はアンダースコアIDを拒否（ハイフン必須）→ 生成時のみハイフン化し変換時にゲーム側ファイル名へ出力して解消。
+  - Lumina 既製のベル系プリセット3種は試聴すると「電子ピピッ」「カチッ」で現金レジ特有の伸びる真鍮ベルにならなかった → 実録ドロワー＆小銭に物理モデル真鍮ベルを重ねて解消。
+
 ## 2026-12-27 — v2.2.0 リアル人体リグ・5種ラグドールダウン・外出できる都会の街・カウンター商品タップスキャン
 - **やったこと**:
   - **15関節リアル人体リグ（`js/character-rig.js` 新規）**: `CapsuleGeometry` / `SphereGeometry` / `CylinderGeometry` の共有キャッシュで軽量な人体骨格（骨盤・背骨・胸・首・頭・肩・肘・手・股関節・膝・靴）を構築。なだらかな肩ドーム、Vネック白シャツ＋ネクタイ（`salaryman`）、パーカーフード、膝丈スカート、立体ヘア（`short` / `parted` / `bob` / `ponytail` / `pompadour`）、256×256 表情テクスチャ（通常顔／KO気絶顔切替）、サングラスを実装。

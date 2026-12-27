@@ -1,166 +1,203 @@
 /**
- * 僕、アルバイトォォ！3D — プロシージャル Web Audio 効果音
+ * 僕、アルバイトォォ！3D — 実録フォーリー＆物理モデルベル 効果音プレーヤー（v2.3.0）
+ * Lumina SFX で事前レンダリングした 22.05kHz 16-bit mono WAV（計287.5KB）を
+ * Web Audio AudioBuffer としてデコード・再生し、ボゴォ/バキッ/バシィの殴打音と
+ * ガチャン…チィィーン！のレジ会計ベルを低遅延で鳴らす。
  */
 import { sound } from '../../common/js/audio.js?v=151';
 
-let ctx = null;
-let noiseBuf = null;
+const SFX_IDS = [
+  'punch_bogo',
+  'punch_baki',
+  'punch_bashi',
+  'punch_whiff',
+  'punch_wrong',
+  'ragdoll_thud',
+  'checkout_chime',
+  'scan_beep',
+  'place_item',
+  'door_chime',
+  'clean_mess',
+  'nuisance_alert',
+  'shift_clear',
+  'gameover',
+];
 
-function getCtx() {
-  if (sound.isMuted) return null;
+const rawCache = new Map();
+const bufferCache = new Map();
+const decodingIds = new Set();
+let ctx = null;
+let masterBus = null;
+let prefetchStarted = false;
+let lastPunchId = null;
+
+function getSfxUrl(id) {
+  return new URL(`../assets/sfx/${id}.wav`, import.meta.url).href;
+}
+
+function prefetchAll() {
+  if (prefetchStarted || typeof fetch !== 'function') return;
+  prefetchStarted = true;
+  for (const id of SFX_IDS) {
+    if (rawCache.has(id)) continue;
+    const p = fetch(getSfxUrl(id))
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => {
+        if (ab) {
+          rawCache.set(id, ab);
+          if (ctx) decodeOne(id);
+        }
+        return ab;
+      })
+      .catch(() => null);
+    rawCache.set(id, p);
+  }
+}
+
+function ensureCtx() {
+  if (typeof window === 'undefined') return null;
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
+    // 殴打＋落下＋レジベルが重なっても割れないよう穏やかなコンプレッサーを通す
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.14;
+    comp.connect(ctx.destination);
+    masterBus = comp;
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
   return ctx;
 }
 
-function getNoiseBuf(c) {
-  if (noiseBuf) return noiseBuf;
-  const len = Math.floor(c.sampleRate * 0.45);
-  const buf = c.createBuffer(1, len, c.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  noiseBuf = buf;
-  return buf;
+function decodeOne(id) {
+  if (!ctx || bufferCache.has(id) || decodingIds.has(id)) return;
+  const entry = rawCache.get(id);
+  if (!entry) return;
+  if (entry instanceof Promise) {
+    entry.then(() => decodeOne(id));
+    return;
+  }
+  decodingIds.add(id);
+  ctx
+    .decodeAudioData(entry.slice(0))
+    .then((decoded) => {
+      bufferCache.set(id, decoded);
+      decodingIds.delete(id);
+    })
+    .catch(() => {
+      decodingIds.delete(id);
+    });
 }
 
-function tone(c, freq, endFreq, dur, type = 'sine', vol = 0.14, delay = 0) {
-  const t = c.currentTime + delay;
-  const osc = c.createOscillator();
-  const g = c.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  if (endFreq && endFreq !== freq) {
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+function decodeAll() {
+  if (!ctx) return;
+  for (const id of SFX_IDS) decodeOne(id);
+}
+
+// モジュール読込時に先読みを開始（AudioContext解放前でも通信だけ終わらせておく）
+prefetchAll();
+
+function playSample(id, { volume = 0.85, rateMin = 0.96, rateMax = 1.04 } = {}) {
+  if (sound.isMuted) return false;
+  prefetchAll();
+  const c = ensureCtx();
+  if (!c) return false;
+  decodeAll();
+  const buf = bufferCache.get(id);
+  if (!buf) {
+    decodeOne(id);
+    return false;
   }
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.012);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(c.destination);
-  osc.start(t);
-  osc.stop(t + dur + 0.03);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const rate = rateMin === rateMax ? rateMin : rateMin + Math.random() * (rateMax - rateMin);
+  src.playbackRate.value = rate;
+  const g = c.createGain();
+  g.gain.value = volume;
+  src.connect(g).connect(masterBus || c.destination);
+  src.start();
+  return true;
 }
 
 export function unlockSfx() {
-  getCtx();
+  prefetchAll();
+  ensureCtx();
+  decodeAll();
+}
+
+export function getSfxDebugState() {
+  return {
+    total: SFX_IDS.length,
+    decoded: bufferCache.size,
+    decodedIds: Array.from(bufferCache.keys()),
+    ctxState: ctx ? ctx.state : 'none',
+  };
 }
 
 export function playDoorChime() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 784, 784, 0.14, 'sine', 0.08, 0);
-  tone(c, 659, 659, 0.16, 'sine', 0.08, 0.13);
-  tone(c, 523, 523, 0.24, 'sine', 0.07, 0.26);
+  playSample('door_chime', { volume: 0.68, rateMin: 0.99, rateMax: 1.01 });
 }
 
 export function playPunchWhiff() {
-  const c = getCtx();
-  if (!c) return;
-  const src = c.createBufferSource();
-  src.buffer = getNoiseBuf(c);
-  const flt = c.createBiquadFilter();
-  flt.type = 'bandpass';
-  flt.frequency.setValueAtTime(620, c.currentTime);
-  flt.frequency.exponentialRampToValueAtTime(220, c.currentTime + 0.14);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.09, c.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.16);
-  src.connect(flt).connect(g).connect(c.destination);
-  src.start();
-  src.stop(c.currentTime + 0.17);
+  playSample('punch_whiff', { volume: 0.72, rateMin: 0.94, rateMax: 1.08 });
 }
 
-export function playPunchHit() {
-  const c = getCtx();
-  if (!c) return;
-  // 重たいヒット＋ビンタ＋吹っ飛びコミカル音
-  tone(c, 180, 46, 0.22, 'sawtooth', 0.22, 0);
-  tone(c, 520, 1280, 0.18, 'triangle', 0.14, 0.04);
-  const src = c.createBufferSource();
-  src.buffer = getNoiseBuf(c);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.24, c.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.14);
-  src.connect(g).connect(c.destination);
-  src.start();
-  src.stop(c.currentTime + 0.15);
+export function playPunchHit(fallStyle = null) {
+  let pool = ['punch_bogo', 'punch_baki', 'punch_bashi'];
+  if (fallStyle === 'launched') {
+    pool = ['punch_baki', 'punch_bogo', 'punch_baki'];
+  } else if (fallStyle === 'crumple' || fallStyle === 'fall_back') {
+    pool = ['punch_bogo', 'punch_bashi', 'punch_bogo'];
+  }
+  // 同じ音が連続して単調にならないよう軽く回避
+  let id = pool[Math.floor(Math.random() * pool.length)];
+  if (id === lastPunchId) {
+    const alts = ['punch_bogo', 'punch_baki', 'punch_bashi'].filter((x) => x !== lastPunchId);
+    id = alts[Math.floor(Math.random() * alts.length)];
+  }
+  lastPunchId = id;
+  playSample(id, { volume: 0.95, rateMin: 0.93, rateMax: 1.07 });
 }
 
 export function playPunchWrong() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 210, 130, 0.26, 'sawtooth', 0.14, 0);
-  tone(c, 160, 95, 0.3, 'sawtooth', 0.13, 0.14);
+  playSample('punch_wrong', { volume: 0.82, rateMin: 0.97, rateMax: 1.03 });
 }
 
 export function playCheckout() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 1650, 1650, 0.07, 'square', 0.06, 0);
-  tone(c, 1980, 1980, 0.15, 'sine', 0.12, 0.08);
-  tone(c, 2480, 2480, 0.2, 'sine', 0.08, 0.15);
+  playSample('checkout_chime', { volume: 0.92, rateMin: 0.99, rateMax: 1.02 });
 }
 
 export function playClean() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 880, 1320, 0.16, 'sine', 0.1, 0);
-  tone(c, 1175, 1760, 0.18, 'sine', 0.09, 0.08);
+  playSample('clean_mess', { volume: 0.78, rateMin: 0.97, rateMax: 1.03 });
 }
 
 export function playScanBeep() {
-  const c = getCtx();
-  if (!c) return;
-  // コンビニレジの歯切れよいバーコード「ピッ！」
-  tone(c, 2450, 2420, 0.075, 'square', 0.07, 0);
+  playSample('scan_beep', { volume: 0.65, rateMin: 0.99, rateMax: 1.02 });
 }
 
 export function playPlaceItem() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 220, 140, 0.055, 'triangle', 0.06, 0);
-  tone(c, 280, 170, 0.05, 'triangle', 0.04, 0.09);
+  playSample('place_item', { volume: 0.70, rateMin: 0.95, rateMax: 1.06 });
 }
 
 export function playRagdollThud() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 115, 42, 0.16, 'sine', 0.16, 0);
-  const src = c.createBufferSource();
-  src.buffer = getNoiseBuf(c);
-  const flt = c.createBiquadFilter();
-  flt.type = 'lowpass';
-  flt.frequency.setValueAtTime(340, c.currentTime);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.11, c.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.13);
-  src.connect(flt).connect(g).connect(c.destination);
-  src.start();
-  src.stop(c.currentTime + 0.14);
+  playSample('ragdoll_thud', { volume: 0.85, rateMin: 0.92, rateMax: 1.06 });
 }
 
 export function playNuisanceAlert() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 580, 440, 0.12, 'square', 0.07, 0);
-  tone(c, 720, 520, 0.14, 'square', 0.07, 0.12);
+  playSample('nuisance_alert', { volume: 0.72, rateMin: 0.98, rateMax: 1.02 });
 }
 
 export function playClear() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 523.25, 523.25, 0.22, 'triangle', 0.11, 0);
-  tone(c, 659.25, 659.25, 0.24, 'triangle', 0.11, 0.14);
-  tone(c, 783.99, 783.99, 0.28, 'triangle', 0.12, 0.28);
-  tone(c, 1046.5, 1046.5, 0.55, 'triangle', 0.12, 0.42);
+  playSample('shift_clear', { volume: 0.88, rateMin: 0.99, rateMax: 1.01 });
 }
 
 export function playGameOver() {
-  const c = getCtx();
-  if (!c) return;
-  tone(c, 260, 110, 0.45, 'sawtooth', 0.14, 0);
-  tone(c, 180, 72, 0.6, 'sawtooth', 0.14, 0.22);
+  playSample('gameover', { volume: 0.88, rateMin: 0.96, rateMax: 1.02 });
 }

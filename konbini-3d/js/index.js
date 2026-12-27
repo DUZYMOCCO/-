@@ -21,7 +21,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=5';
+} from './sfx.js?v=6';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -347,7 +347,7 @@ export default {
   },
 
   updateTitleMeta() {
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.2.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.3.0`;
   },
 
   startRun(nextDay = false) {
@@ -374,7 +374,7 @@ export default {
       if (ev.type === 'doorChime') playDoorChime();
       else if (ev.type === 'punchWhiff') playPunchWhiff();
       else if (ev.type === 'punchHit') {
-        playPunchHit();
+        playPunchHit(ev.fallStyle);
         this.view.spawnHitBurst(ev.x, ev.y, ev.z, true);
       } else if (ev.type === 'punchWrong') playPunchWrong();
       else if (ev.type === 'checkout') playCheckout();

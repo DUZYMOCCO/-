@@ -31,3 +31,28 @@ Pre-baked offline at 512×512 WebP (`albedo`, `normal`, `rough`) from the local 
 
 ## Libraries
 - **Three.js r170** (`vendor/three.module.min.js`, `GLTFLoader.js`, `BufferGeometryUtils.js`): MIT License (`vendor/three-LICENSE.txt`).
+
+## Sound Effects (`assets/sfx/*.wav` — 14 mono 22.05 kHz WAV, 287.5 KB total)
+Rendered offline via **Lumina SFX** (`scripts/remix.mjs`; permitted for commercial project use without audio attribution; no competing library redistribution). `checkout_chime.wav` layers real cash-drawer and coin recordings with a physically modeled inharmonic cast-brass bell (`C7 = 2093 Hz` modal partials + small-room early reflections).
+
+Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
+- `Cabbage being chopped 2.wav` — MessyAcousticApocalypse666 (CC0-1.0) https://freesound.org/people/MessyAcousticApocalypse666/sounds/594781/
+- `digging into mud.wav` — Stefan21100190 (CC0-1.0) https://freesound.org/people/Stefan21100190/sounds/593113/
+- `Feet Landing On Ground` — elynch0901 (CC0-1.0) https://freesound.org/people/elynch0901/sounds/464489/
+- `Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav` — Nox_Sound (CC0-1.0) https://freesound.org/people/Nox_Sound/sounds/495390/
+- `Rustling foliage.WAV` — DDT197 (CC0-1.0) https://freesound.org/people/DDT197/sounds/445788/
+- `Wooden Object Snapping` — CheatinSloth (CC0-1.0) https://freesound.org/people/CheatinSloth/sounds/738787/
+- `Long Wet Pepper Crunch with Rip.wav` — minituffy (CC0-1.0) https://freesound.org/people/minituffy/sounds/385965/
+- `egg - crack 02.wav` — Anthousai (CC0-1.0) https://freesound.org/people/Anthousai/sounds/336612/
+- `WhooshSFX_1.wav` — scotthopkins (CC0-1.0) https://freesound.org/people/scotthopkins/sounds/351724/
+- `concrete_17a_boots_walk.wav` — sturmankin (CC0-1.0) https://freesound.org/people/sturmankin/sounds/272253/
+- `Keyboard Typing 001.wav` — ristooooo1 (CC0-1.0) https://freesound.org/people/ristooooo1/sounds/539146/
+- `Steel Drawer Open & Close` — The_Isot_is_Back (CC0-1.0) https://freesound.org/people/The_Isot_is_Back/sounds/643502/
+- `OBJCoin_coins_drop_on_table_Olympus_LS-P4.wav` — DBS_Sounds (CC0-1.0) https://freesound.org/people/DBS_Sounds/sounds/613164/
+- `mechanism.mp3` — Rhulk (CC0-1.0) https://freesound.org/people/Rhulk/sounds/245462/
+- `Light Switch ON / OFF` — FillSoko (CC0-1.0) https://freesound.org/people/FillSoko/sounds/257958/
+- `Microwave Beeps` — joe_anderson22 (CC0-1.0) https://freesound.org/people/joe_anderson22/sounds/389214/
+- `Ceramic_Mug_Cup.wav` — Jamitch2 (CC0-1.0) https://freesound.org/people/Jamitch2/sounds/344704/
+- `SWITCH BUTTON PRESSING.wav` — EricsSoundschmiede (CC0-1.0) https://freesound.org/people/EricsSoundschmiede/sounds/457411/
+- `Page Flip` — qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/442858/
+- `Door Smash 1` — qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/218890/

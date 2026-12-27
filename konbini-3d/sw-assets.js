@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v5',
-  gameVersion: '2.2.0',
+  version: 'v6',
+  gameVersion: '2.3.0',
   files: [
     'css/konbini3d.css',
     'vendor/three.module.min.js',
@@ -78,5 +78,19 @@ self.GAME_ASSETS['konbini-3d'] = {
     'assets/textures/matsynth/ms_concrete_albedo.webp',
     'assets/textures/matsynth/ms_concrete_normal.webp',
     'assets/textures/matsynth/ms_concrete_rough.webp',
+    'assets/sfx/punch_bogo.wav',
+    'assets/sfx/punch_baki.wav',
+    'assets/sfx/punch_bashi.wav',
+    'assets/sfx/punch_whiff.wav',
+    'assets/sfx/punch_wrong.wav',
+    'assets/sfx/ragdoll_thud.wav',
+    'assets/sfx/checkout_chime.wav',
+    'assets/sfx/scan_beep.wav',
+    'assets/sfx/place_item.wav',
+    'assets/sfx/door_chime.wav',
+    'assets/sfx/clean_mess.wav',
+    'assets/sfx/nuisance_alert.wav',
+    'assets/sfx/shift_clear.wav',
+    'assets/sfx/gameover.wav',
   ],
 };
