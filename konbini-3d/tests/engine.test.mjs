@@ -5,9 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SHIFT_DURATION,
+  FALL_STYLES,
   NUISANCE_LIST,
   SPOTS,
   COLLIDERS,
+  EXTERIOR_COLLIDERS,
   resolvePlayerCollision,
   createRng,
   KonbiniActionGame,
@@ -35,7 +37,7 @@ test('resolvePlayerCollision keeps player inside store bounds and outside fixtur
   assert.equal(stillInside, false, 'player must be pushed outside checkout counter');
 });
 
-test('normal customer walks through doors, queues at register, and checks out via interact()', () => {
+test('normal customer places 1-3 items on counter and scanning all completes checkout', () => {
   const g = new KonbiniActionGame(createRng(11));
   g.start();
   const c = g.spawnNormalCustomer();
@@ -47,13 +49,136 @@ test('normal customer walks through doors, queues at register, and checks out vi
   }
   assert.equal(sawDoorOpen, true, 'automatic doors must open when customer enters');
   assert.equal(c.state, 'waiting');
+  assert.ok(g.counterItems.length >= 1 && g.counterItems.length <= 3, 'customer must place 1-3 items on counter');
 
-  const hint = g.getContextHint();
-  assert.equal(hint.action, 'checkout');
-  assert.equal(g.interact(), true);
+  const count = g.counterItems.length;
+  for (let i = 0; i < count; i++) {
+    const hint = g.getContextHint();
+    assert.equal(hint.action, 'checkout');
+    assert.equal(g.interact(), true);
+  }
+  assert.equal(g.counterItems.length, 0);
   assert.equal(g.servedCount, 1);
   assert.ok(g.sales >= c.price);
   assert.equal(c.state, 'leaving');
+});
+
+test('scanCounterItem() handles direct tap-to-scan and clears items when customer is punched', () => {
+  const g = new KonbiniActionGame(createRng(17));
+  g.start();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  const c = g.spawnNormalCustomer();
+  c.basketItems = [
+    { kind: 'onigiri', name: 'ツナマヨおにぎり', price: 160 },
+    { kind: 'drink', name: '緑茶 500ml', price: 150 },
+  ];
+  c.price = 310;
+  c.x = SPOTS.registerQueue.x;
+  c.z = SPOTS.registerQueue.z;
+  c.targetX = SPOTS.registerQueue.x;
+  c.targetZ = SPOTS.registerQueue.z;
+  c.state = 'to_register';
+  g.step(0.05);
+  assert.equal(c.state, 'waiting');
+  assert.equal(g.counterItems.length, 2);
+
+  const firstId = g.counterItems[0].id;
+  assert.equal(g.scanCounterItem(firstId), true);
+  assert.equal(g.sales, 160);
+  assert.equal(c.state, 'waiting');
+  const secondId = g.counterItems[0].id;
+  assert.equal(g.scanCounterItem(secondId), true);
+  assert.equal(g.sales, 310);
+  assert.equal(c.state, 'leaving');
+  assert.equal(g.servedCount, 1);
+
+  // カウンターに商品がある客を殴ると商品が片付く
+  const c2 = g.spawnNormalCustomer();
+  c2.x = SPOTS.registerQueue.x;
+  c2.z = SPOTS.registerQueue.z;
+  c2.targetX = SPOTS.registerQueue.x;
+  c2.targetZ = SPOTS.registerQueue.z;
+  c2.state = 'to_register';
+  g.step(0.05);
+  assert.ok(g.counterItems.length > 0);
+  g.player.x = c2.x;
+  g.player.z = c2.z - 1.1;
+  g.player.yaw = 0;
+  g.punch('crumple');
+  assert.equal(g.counterItems.length, 0);
+});
+
+test('all 5 ragdoll fall styles behave cleanly with grounded thuds and bounds safety', () => {
+  for (const style of FALL_STYLES) {
+    const g = new KonbiniActionGame(createRng(29));
+    g.start();
+    g.spawnTimer = 999;
+    g.nuisanceTimer = 999;
+    const n = g.spawnNuisance('smoker');
+    n.x = 0.0;
+    n.z = 1.0;
+    n.state = 'acting';
+    const startX = n.x;
+    const startZ = n.z;
+
+    g.player.x = 0.0;
+    g.player.z = -0.2;
+    g.player.yaw = 0;
+    assert.equal(g.punch(style), true);
+    assert.equal(n.fallStyle, style);
+
+    let sawThud = false;
+    for (let i = 0; i < 20; i++) {
+      g.step(0.05);
+      for (const ev of g.drainEvents()) {
+        if (ev.type === 'ragdollThud') sawThud = true;
+      }
+    }
+
+    if (style === 'crumple') {
+      assert.equal(n.y, 0, 'crumple must settle on floor');
+      assert.ok(Math.hypot(n.x - startX, n.z - startZ) < 1.2, 'crumple must collapse near impact point');
+      assert.equal(sawThud, true, 'crumple must emit ragdollThud');
+    } else if (style !== 'launched') {
+      assert.equal(n.y, 0, `${style} must stay grounded`);
+      assert.equal(sawThud, true, `${style} must emit ragdollThud`);
+    }
+    assert.ok(Number.isFinite(n.x) && Number.isFinite(n.z));
+  }
+});
+
+test('player can walk outside through sliding doors into the urban street and respects exterior collisions', () => {
+  const g = new KonbiniActionGame(createRng(37));
+  g.start();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  g.player.x = 0.0;
+  g.player.z = 2.5;
+  g.player.yaw = 0; // +Z 正面（自動ドア方向）
+
+  let sawDoorOpen = false;
+  for (let i = 0; i < 80; i++) {
+    g.movePlayer(1, 0, 0.05);
+    g.step(0.05);
+    if (g.doorOpen > 0.3) sawDoorOpen = true;
+  }
+  assert.equal(sawDoorOpen, true, 'automatic doors must open when player walks out');
+  assert.ok(g.player.z > 15.0, `expected player to walk onto city avenue, got z=${g.player.z}`);
+
+  // 駐車セダン1へのめり込みを防止
+  const car1 = EXTERIOR_COLLIDERS.find((c) => c.id === 'ext_car_1');
+  const blocked = resolvePlayerCollision(-3.2, 10.0, 0.42);
+  const insideCar =
+    blocked.x > car1.minX &&
+    blocked.x < car1.maxX &&
+    blocked.z > car1.minZ &&
+    blocked.z < car1.maxZ;
+  assert.equal(insideCar, false, 'player must be pushed outside parked car');
+
+  // 正面ガラス壁（ドア外 x=-3.5）から店内をすり抜けられない
+  const blockedWall = resolvePlayerCollision(-3.5, 5.05, 0.42);
+  assert.ok(blockedWall.z > 5.18, `expected wall pushout on exterior glass, got z=${blockedWall.z}`);
 });
 
 test('all 5 nuisance types can spawn, act, and be ragdoll-launched by punch()', () => {

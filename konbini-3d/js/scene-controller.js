@@ -1,177 +1,174 @@
 /**
- * 僕、アルバイトォォ！3D — Three.js レンダリング・キャラクター・エフェクト・マーカー投影コントローラ
+ * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=3';
+import { buildKonbiniScene } from './store-builder.js?v=5';
+import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=5';
 
-function makeFaceTexture(isNuisance, nuisanceType = null) {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = isNuisance ? '#f2ceb0' : '#f4d3b8';
-  ctx.fillRect(0, 0, 128, 128);
-
-  if (isNuisance) {
-    // 迷惑客はグラサン・怒り眉・ニヤリ口などコミカルに悪役っぽく
-    if (nuisanceType === 'fridge' || nuisanceType === 'shoplifter') {
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(20, 42, 36, 20);
-      ctx.fillRect(72, 42, 36, 20);
-      ctx.fillRect(56, 48, 16, 6);
-    } else {
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(42, 54, 7, 0, Math.PI * 2);
-      ctx.arc(86, 54, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(24, 34); ctx.lineTo(54, 46);
-      ctx.moveTo(104, 34); ctx.lineTo(74, 46);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = '#7f1d1d';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(64, 78, 24, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(46, 84, 36, 10);
-  } else {
-    // 普通のお客さんは穏やかな顔
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.arc(42, 54, 5.5, 0, Math.PI * 2);
-    ctx.arc(86, 54, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#9a5b4a';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(64, 82, 12, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createCustomerMesh(cust) {
-  const root = new THREE.Group();
-  const isNuisance = cust.kind === 'nuisance';
-  const skinMat = new THREE.MeshStandardMaterial({ color: '#f4d3b8', roughness: 0.72 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: cust.shirt || '#3b82f6', roughness: 0.75 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: cust.pants || '#334155', roughness: 0.82 });
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: isNuisance && cust.nuisanceType === 'graffiti' ? '#eab308' : '#1e293b',
-    roughness: 0.85,
-  });
-
-  // 接地影
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.38, 16),
-    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.34, depthWrite: false })
+function createCounterItemMesh(item) {
+  const group = new THREE.Group();
+  const baseRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.085, 0.118, 18),
+    new THREE.MeshBasicMaterial({
+      color: '#34d399',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
   );
-  shadow.rotation.x = -Math.PI * 0.5;
-  shadow.position.y = 0.015;
-  root.add(shadow);
+  baseRing.rotation.x = -Math.PI * 0.5;
+  baseRing.position.y = 0.015;
+  group.add(baseRing);
 
-  const body = new THREE.Group();
-  root.add(body);
+  const model = new THREE.Group();
+  group.add(model);
 
-  // 脚
-  const legGeo = new THREE.BoxGeometry(0.18, 0.68, 0.2);
-  const legL = new THREE.Mesh(legGeo, pantsMat);
-  legL.position.set(-0.12, 0.34, 0);
-  const legR = new THREE.Mesh(legGeo, pantsMat);
-  legR.position.set(0.12, 0.34, 0);
-  body.add(legL, legR);
-
-  // 胴体
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.64, 0.28), shirtMat);
-  torso.position.y = 1.0;
-  body.add(torso);
-
-  // 腕
-  const armGeo = new THREE.BoxGeometry(0.14, 0.54, 0.14);
-  const armL = new THREE.Mesh(armGeo, shirtMat);
-  armL.position.set(-0.34, 1.02, 0);
-  const armR = new THREE.Mesh(armGeo, shirtMat);
-  armR.position.set(0.34, 1.02, 0);
-  body.add(armL, armR);
-
-  // 頭（前面に表情テクスチャ）
-  const faceTex = makeFaceTexture(isNuisance, cust.nuisanceType);
-  const headMats = [
-    skinMat,
-    skinMat,
-    hairMat,
-    skinMat,
-    new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.68 }), // +Z 正面
-    hairMat,
-  ];
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), headMats);
-  head.position.y = 1.52;
-  body.add(head);
-
-  // 髪・リーゼント・キャップ
-  if (isNuisance && cust.nuisanceType === 'graffiti') {
-    const pomp = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.42), hairMat);
-    pomp.position.set(0, 1.72, 0.08);
-    body.add(pomp);
+  if (item.kind === 'onigiri') {
+    // コンビニ風・丸みのある三角海苔おにぎり（白飯＋海苔帯＋赤シール）
+    const riceMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.72 });
+    const noriMat = new THREE.MeshStandardMaterial({ color: '#1b2b22', roughness: 0.85 });
+    const onigiriShape = new THREE.Shape();
+    onigiriShape.moveTo(0, 0.088);
+    onigiriShape.quadraticCurveTo(0.072, 0.035, 0.056, -0.012);
+    onigiriShape.quadraticCurveTo(0, -0.022, -0.056, -0.012);
+    onigiriShape.quadraticCurveTo(-0.072, 0.035, 0, 0.088);
+    const body = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(onigiriShape, { depth: 0.044, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }),
+      riceMat
+    );
+    body.position.set(0, 0.03, -0.022);
+    const nori = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.056, 0.064), noriMat);
+    nori.position.set(0, 0.042, 0);
+    const sticker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, 0.020, 0.006),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 })
+    );
+    sticker.position.set(0, 0.066, -0.034);
+    model.add(body, nori, sticker);
+  } else if (item.kind === 'bento') {
+    // 幕の内弁当（黒トレイ＋ごはん＆梅＋鮭＋卵焼き＋ブロッコリー）
+    const tray = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.034, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.5 })
+    );
+    tray.position.y = 0.022;
+    const rice = new THREE.Mesh(
+      new THREE.BoxGeometry(0.086, 0.024, 0.125),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.72 })
+    );
+    rice.position.set(0.052, 0.040, 0);
+    const ume = new THREE.Mesh(
+      new THREE.SphereGeometry(0.015, 8, 6),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4 })
+    );
+    ume.position.set(0.052, 0.054, 0);
+    const salmon = new THREE.Mesh(
+      new THREE.BoxGeometry(0.072, 0.020, 0.048),
+      new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.58 })
+    );
+    salmon.position.set(-0.046, 0.044, -0.032);
+    const tamago = new THREE.Mesh(
+      new THREE.BoxGeometry(0.044, 0.022, 0.044),
+      new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.65 })
+    );
+    tamago.position.set(-0.062, 0.042, 0.032);
+    const veg = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 8, 6),
+      new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.75 })
+    );
+    veg.position.set(-0.022, 0.044, 0.032);
+    model.add(tray, rice, ume, salmon, tamago, veg);
+  } else if (item.kind === 'ramen') {
+    // カップ麺
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.062, 0.048, 0.118, 12),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.48 })
+    );
+    cup.position.y = 0.064;
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.059, 0.054, 0.042, 12),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.42 })
+    );
+    band.position.y = 0.072;
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.064, 0.064, 0.010, 12),
+      new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.4 })
+    );
+    rim.position.y = 0.123;
+    model.add(cup, band, rim);
+  } else if (item.kind === 'drink') {
+    // 緑茶ペットボトル
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 0.145, 10),
+      new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.22, metalness: 0.08 })
+    );
+    body.position.y = 0.078;
+    const label = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0375, 0.0375, 0.065, 10),
+      new THREE.MeshStandardMaterial({ color: '#86efac', roughness: 0.35 })
+    );
+    label.position.y = 0.076;
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.034, 0.036, 10),
+      new THREE.MeshStandardMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.72, roughness: 0.15 })
+    );
+    neck.position.y = 0.168;
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.017, 0.017, 0.018, 10),
+      new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.3 })
+    );
+    cap.position.y = 0.194;
+    model.add(body, label, neck, cap);
+  } else if (item.kind === 'sandwich') {
+    // 三角サンドイッチパック
+    const s1 = new THREE.Mesh(
+      new THREE.ConeGeometry(0.064, 0.11, 3),
+      new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.72 })
+    );
+    s1.position.set(-0.022, 0.056, 0);
+    s1.scale.set(0.95, 1.0, 0.42);
+    const filling = new THREE.Mesh(
+      new THREE.BoxGeometry(0.076, 0.072, 0.018),
+      new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.65 })
+    );
+    filling.position.set(0.008, 0.045, 0);
+    const wrap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.115, 0.068),
+      new THREE.MeshStandardMaterial({ color: '#f1f5f9', transparent: true, opacity: 0.22, roughness: 0.15 })
+    );
+    wrap.position.y = 0.058;
+    model.add(s1, filling, wrap);
   } else {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.12, 0.37), hairMat);
-    cap.position.set(0, 1.68, 0);
-    body.add(cap);
+    // ホットコーヒー紙カップ
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.032, 0.125, 12),
+      new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: 0.62 })
+    );
+    cup.position.y = 0.066;
+    const sleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.039, 0.035, 0.048, 12),
+      new THREE.MeshStandardMaterial({ color: '#d6b48c', roughness: 0.85 })
+    );
+    sleeve.position.y = 0.062;
+    const lid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.016, 12),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35 })
+    );
+    lid.position.y = 0.132;
+    model.add(cup, sleeve, lid);
   }
 
-  // 小道具（買い物かご / タバコ / スプレー缶 / 盗んだ弁当）
-  if (cust.kind === 'normal') {
-    const basket = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.2, 0.24),
-      new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.5 })
-    );
-    basket.position.set(0.32, 0.72, 0.24);
-    body.add(basket);
-  } else if (cust.nuisanceType === 'smoker') {
-    const cig = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.18, 6),
-      new THREE.MeshBasicMaterial({ color: '#f8fafc' })
-    );
-    cig.rotation.x = Math.PI * 0.5;
-    cig.position.set(0.06, 1.43, 0.24);
-    body.add(cig);
-  } else if (cust.nuisanceType === 'graffiti') {
-    const can = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.05, 0.2, 8),
-      new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.3, metalness: 0.5 })
-    );
-    can.position.set(0.38, 0.96, 0.22);
-    body.add(can);
-  } else if (cust.nuisanceType === 'shoplifter') {
-    const stolen = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.12, 0.24),
-      new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5 })
-    );
-    stolen.position.set(-0.28, 0.94, 0.24);
-    body.add(stolen);
-  }
+  // タップ判定を快適にする大きめ透明ヒット球（Raycaster専用）
+  const hitMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.175, 8, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  hitMesh.position.y = 0.095;
+  hitMesh.userData.itemId = item.id;
+  group.add(hitMesh);
 
-  // 迷惑客の頭上レッド警告リング
-  let alertRing = null;
-  if (isNuisance) {
-    alertRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.42, 0.52, 20),
-      new THREE.MeshBasicMaterial({ color: '#ef4444', side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
-    );
-    alertRing.rotation.x = -Math.PI * 0.5;
-    alertRing.position.y = 0.04;
-    root.add(alertRing);
-  }
-
-  return { root, body, legL, legR, armL, armR, alertRing, shadow, faceTex };
+  return { group, model, baseRing, hitMesh };
 }
 
 export class Konbini3DView {
@@ -229,16 +226,21 @@ export class Konbini3DView {
     this.camera.add(this.weaponPivot);
 
     this.customerMeshes = new Map();
+    this.counterItemMeshes = new Map();
+    this.counterHitTargets = [];
     this.messMeshes = new Map();
     this.particles = [];
+    this.scanFlashes = [];
     this.smokePuffs = [];
     this.width = 640;
     this.height = 360;
     this.projVec = new THREE.Vector3();
+    this.raycaster = new THREE.Raycaster();
+    this.ndcVec = new THREE.Vector2();
 
     // ヒットパーティクル用共有リソース
     this.sparkGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
-    this.sparkMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
+    this.laserGeo = new THREE.BoxGeometry(0.30, 0.012, 0.012);
     this.smokeGeo = new THREE.SphereGeometry(0.12, 7, 7);
     this.smokeMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.52 });
   }
@@ -251,6 +253,47 @@ export class Konbini3DView {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  pickCounterItem(clientX, clientY) {
+    if (this.counterHitTargets.length === 0) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    this.ndcVec.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.ndcVec.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.ndcVec, this.camera);
+    const hits = this.raycaster.intersectObjects(this.counterHitTargets, false);
+    if (hits.length > 0 && hits[0].object.userData.itemId !== undefined) {
+      return hits[0].object.userData.itemId;
+    }
+    return null;
+  }
+
+  spawnScanFlash(x, y, z) {
+    const laserMat = new THREE.MeshBasicMaterial({ color: '#ff2244', transparent: true, opacity: 0.95 });
+    const laser = new THREE.Mesh(this.laserGeo, laserMat);
+    laser.position.set(x, y, z);
+    this.scene.add(laser);
+    this.scanFlashes.push({ mesh: laser, life: 0.24 });
+
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(
+        this.sparkGeo,
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? '#6ee7b7' : '#ffffff' })
+      );
+      m.position.set(x, y, z);
+      m.scale.setScalar(0.55);
+      const ang = (Math.PI * 2 * i) / 6;
+      const spd = 1.6 + Math.random() * 1.4;
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: 1.4 + Math.random() * 1.6,
+        vz: Math.sin(ang) * spd,
+        life: 0.28,
+      });
+    }
   }
 
   spawnHitBurst(x, y, z, isGood = true) {
@@ -277,11 +320,11 @@ export class Konbini3DView {
   render(game, dt = 0.016, moving = false) {
     if (this.store.update) this.store.update(dt, game.phaseTime);
 
-    // タイトル画面では夕暮れの外観と店内をゆったり見渡す
+    // タイトル画面では夕暮れの外観と都会の街並みをゆったり見渡す
     if (game.phase === 'title') {
       const t = game.phaseTime;
       this.camera.position.set(Math.sin(t * 0.20) * 2.4, 1.82, 0.8 + Math.cos(t * 0.15) * 1.4);
-      this.camera.lookAt(0, 1.25, 8.2);
+      this.camera.lookAt(0, 1.65, 16.0);
       this.weaponPivot.visible = false;
       this.store.setDoorOpen(0.5 + 0.5 * Math.sin(t * 0.65));
       this.store.setSensorActive(true);
@@ -301,6 +344,37 @@ export class Konbini3DView {
     const hasGraffiti = game.messes.some((m) => m.kind === 'graffiti')
       || game.customers.some((c) => c.nuisanceType === 'graffiti' && c.state === 'acting');
     this.store.graffitiMesh.visible = hasGraffiti;
+
+    // カウンター上の3D商品メッシュ同期
+    const activeItemIds = new Set();
+    this.counterHitTargets.length = 0;
+    for (const item of game.counterItems || []) {
+      activeItemIds.add(item.id);
+      let entry = this.counterItemMeshes.get(item.id);
+      if (!entry) {
+        entry = createCounterItemMesh(item);
+        this.scene.add(entry.group);
+        this.counterItemMeshes.set(item.id, entry);
+      }
+      const p = Math.min(1, item.placeAnim || 1);
+      const dropY = (1 - p) * (1 - p) * 0.26;
+      entry.group.position.set(item.x, item.y + dropY, item.z);
+      entry.model.rotation.y = item.rotY || 0;
+      const pulse = 0.92 + 0.16 * Math.sin(game.phaseTime * 5.2 + item.id);
+      entry.baseRing.scale.set(pulse, pulse, 1);
+      entry.baseRing.material.opacity = 0.52 + 0.25 * Math.sin(game.phaseTime * 5.2 + item.id);
+      this.counterHitTargets.push(entry.hitMesh);
+    }
+    for (const [id, entry] of this.counterItemMeshes.entries()) {
+      if (!activeItemIds.has(id)) {
+        this.scene.remove(entry.group);
+        entry.group.traverse((obj) => {
+          if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
+          if (obj.material && obj.material.dispose) obj.material.dispose();
+        });
+        this.counterItemMeshes.delete(id);
+      }
+    }
 
     // 散らかったゴミ（棚荒らし）
     const activeMessIds = new Set();
@@ -331,69 +405,45 @@ export class Konbini3DView {
       }
     }
 
-    // 顧客メッシュ同期
+    // 顧客リアル人体リグ同期＆ラグドール姿勢更新
     const activeIds = new Set();
     for (const c of game.customers) {
       activeIds.add(c.uid);
       let entry = this.customerMeshes.get(c.uid);
       if (!entry) {
-        entry = createCustomerMesh(c);
+        entry = createHumanRig(THREE, c);
         this.scene.add(entry.root);
         this.customerMeshes.set(c.uid, entry);
       }
+      updateHumanRig(entry, c);
 
-      entry.root.position.set(c.x, c.y, c.z);
-      entry.root.rotation.set(0, c.yaw, 0);
-
-      if (c.state === 'launched') {
-        entry.body.rotation.set(c.rotX, 0, c.rotZ);
-        entry.shadow.visible = false;
-        if (entry.alertRing) entry.alertRing.visible = false;
-      } else {
-        entry.body.rotation.set(0, 0, 0);
-        entry.shadow.visible = true;
-        const walking =
-          c.state === 'entering' ||
-          c.state === 'to_register' ||
-          c.state === 'leaving' ||
-          c.state === 'to_target' ||
-          c.state === 'escaping';
-        if (walking) {
-          const swing = Math.sin(c.animTime * 9.5) * 0.52;
-          entry.legL.rotation.x = swing;
-          entry.legR.rotation.x = -swing;
-          entry.armL.rotation.x = -swing * 0.7;
-          entry.armR.rotation.x = swing * 0.7;
-          entry.body.position.y = Math.abs(Math.sin(c.animTime * 9.5)) * 0.04;
-        } else {
-          entry.legL.rotation.x = 0;
-          entry.legR.rotation.x = 0;
-          entry.armL.rotation.x = c.state === 'acting' ? Math.sin(c.animTime * 11) * 0.6 : 0;
-          entry.armR.rotation.x = c.state === 'acting' ? -Math.sin(c.animTime * 11) * 0.6 : 0;
-          entry.body.position.y = 0;
-        }
-
-        if (entry.alertRing) {
-          entry.alertRing.visible = true;
-          const s = 0.92 + 0.16 * Math.sin(c.animTime * 10);
-          entry.alertRing.scale.set(s, s, 1);
-        }
-
-        // 喫煙者の煙
-        if (c.nuisanceType === 'smoker' && c.state === 'acting' && Math.random() < dt * 4.5) {
-          const puff = new THREE.Mesh(this.smokeGeo, this.smokeMat.clone());
-          puff.position.set(c.x + (Math.random() - 0.5) * 0.16, 1.55, c.z + (Math.random() - 0.5) * 0.16);
-          this.scene.add(puff);
-          this.smokePuffs.push({ mesh: puff, life: 1.1 });
-        }
+      // 喫煙者の煙
+      if (c.nuisanceType === 'smoker' && c.state === 'acting' && Math.random() < dt * 4.5) {
+        const puff = new THREE.Mesh(this.smokeGeo, this.smokeMat.clone());
+        puff.position.set(c.x + (Math.random() - 0.5) * 0.16, 1.56, c.z + (Math.random() - 0.5) * 0.16);
+        this.scene.add(puff);
+        this.smokePuffs.push({ mesh: puff, life: 1.1 });
       }
     }
 
     for (const [uid, entry] of this.customerMeshes.entries()) {
       if (!activeIds.has(uid)) {
         this.scene.remove(entry.root);
-        if (entry.faceTex) entry.faceTex.dispose();
+        disposeHumanRig(entry);
         this.customerMeshes.delete(uid);
+      }
+    }
+
+    // バーコードスキャンレーザーフラッシュ更新
+    for (let i = this.scanFlashes.length - 1; i >= 0; i--) {
+      const sf = this.scanFlashes[i];
+      sf.life -= dt;
+      sf.mesh.position.y += dt * 0.18;
+      sf.mesh.material.opacity = Math.max(0, sf.life / 0.24);
+      if (sf.life <= 0) {
+        this.scene.remove(sf.mesh);
+        sf.mesh.material.dispose();
+        this.scanFlashes.splice(i, 1);
       }
     }
 
@@ -469,7 +519,7 @@ export class Konbini3DView {
         label = `${c.icon} ${c.label}`;
         tone = 'danger';
       } else if (c.kind === 'normal' && c.state === 'waiting') {
-        label = '🟢 レジ待ち';
+        label = '🟢 タップでスキャン';
         tone = 'good';
       }
       if (!label) continue;
@@ -493,6 +543,10 @@ export class Konbini3DView {
 
   dispose() {
     if (this.store && this.store.dispose) this.store.dispose();
+    for (const entry of this.customerMeshes.values()) {
+      disposeHumanRig(entry);
+    }
+    this.customerMeshes.clear();
     this.scene.traverse((obj) => {
       if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
       if (obj.material) {

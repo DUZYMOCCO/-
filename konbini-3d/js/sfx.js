@@ -111,6 +111,37 @@ export function playClean() {
   tone(c, 1175, 1760, 0.18, 'sine', 0.09, 0.08);
 }
 
+export function playScanBeep() {
+  const c = getCtx();
+  if (!c) return;
+  // コンビニレジの歯切れよいバーコード「ピッ！」
+  tone(c, 2450, 2420, 0.075, 'square', 0.07, 0);
+}
+
+export function playPlaceItem() {
+  const c = getCtx();
+  if (!c) return;
+  tone(c, 220, 140, 0.055, 'triangle', 0.06, 0);
+  tone(c, 280, 170, 0.05, 'triangle', 0.04, 0.09);
+}
+
+export function playRagdollThud() {
+  const c = getCtx();
+  if (!c) return;
+  tone(c, 115, 42, 0.16, 'sine', 0.16, 0);
+  const src = c.createBufferSource();
+  src.buffer = getNoiseBuf(c);
+  const flt = c.createBiquadFilter();
+  flt.type = 'lowpass';
+  flt.frequency.setValueAtTime(340, c.currentTime);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.11, c.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.13);
+  src.connect(flt).connect(g).connect(c.destination);
+  src.start();
+  src.stop(c.currentTime + 0.14);
+}
+
 export function playNuisanceAlert() {
   const c = getCtx();
   if (!c) return;

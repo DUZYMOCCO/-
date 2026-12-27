@@ -1,6 +1,6 @@
 /**
- * 僕、アルバイトォォ！3D — コンビニ空間レイアウト・当たり判定・スポット定義（DOM/Three非依存）
- * store-builder.js（3D建築）と engine.js（移動・AI・当たり判定）の単一データ源。
+ * 僕、アルバイトォォ！3D — コンビニ空間レイアウト・都会の街並み当たり判定・スポット定義（DOM/Three非依存）
+ * store-builder.js / exterior-scenery.js（3D建築）と engine.js（移動・AI・当たり判定）の単一データ源。
  */
 
 export const STORE_BOUNDS = {
@@ -12,10 +12,18 @@ export const STORE_BOUNDS = {
   doorMinX: -1.35,
   doorMaxX: 1.35,
   doorZ: 5.0,
-  exteriorMinX: -10.5,
-  exteriorMaxX: 10.5,
-  exteriorMaxZ: 14.0,
+  exteriorMinX: -15.2,
+  exteriorMaxX: 15.2,
+  exteriorMinZ: 5.15,
+  exteriorMaxZ: 22.6,
 };
+
+// レジカウンター上の商品配置スロット（POS・ホットスナック間の開放天板）
+export const COUNTER_SLOTS = [
+  { x: -2.96, y: 0.96, z: -2.84 },
+  { x: -2.66, y: 0.96, z: -2.82 },
+  { x: -3.26, y: 0.96, z: -2.81 },
+];
 
 // 店内什器の AABB（3D描画と当たり判定で完全一致）
 export const COLLIDERS = [
@@ -35,6 +43,30 @@ export const COLLIDERS = [
   { id: 'magazine_rack', minX: -5.15, maxX: -2.05, minZ: 4.28, maxZ: 4.88, height: 1.25 },
   // 前右ATM・コピー機
   { id: 'atm_corner', minX: 3.15, maxX: 5.7, minZ: 3.65, maxZ: 4.85, height: 1.45 },
+];
+
+// 正面ガラス壁コライダー（自動ドア開口 x ∈ [-1.35, 1.35] を開放して内外を往来可能）
+export const FRONT_WALL_COLLIDERS = [
+  { id: 'front_wall_left', minX: -6.2, maxX: -1.35, minZ: 4.82, maxZ: 5.18 },
+  { id: 'front_wall_right', minX: 1.35, maxX: 6.2, minZ: 4.82, maxZ: 5.18 },
+];
+
+// 屋外の街並み・駐車場・建物コライダー（exterior-scenery.js と一致）
+export const EXTERIOR_COLLIDERS = [
+  { id: 'store_ext_left', minX: -6.25, maxX: -5.8, minZ: -5.2, maxZ: 5.18 },
+  { id: 'store_ext_right', minX: 5.8, maxX: 6.25, minZ: -5.2, maxZ: 5.18 },
+  { id: 'ext_vending', minX: 4.58, maxX: 5.72, minZ: 5.16, maxZ: 5.92 },
+  { id: 'ext_trash_bins', minX: -5.32, maxX: -3.98, minZ: 5.18, maxZ: 5.86 },
+  { id: 'ext_car_1', minX: -4.15, maxX: -2.25, minZ: 7.85, maxZ: 12.25 },
+  { id: 'ext_car_2', minX: 4.65, maxX: 6.55, minZ: 7.95, maxZ: 12.35 },
+  { id: 'ext_pylon_sign', minX: -7.95, maxX: -7.25, minZ: 12.25, maxZ: 12.95 },
+  { id: 'ext_hedge_left', minX: -9.8, maxX: -8.6, minZ: 6.5, maxZ: 11.1 },
+  { id: 'ext_hedge_right', minX: 8.6, maxX: 9.8, minZ: 6.5, maxZ: 11.1 },
+  { id: 'ext_pole_0', minX: -12.45, maxX: -11.95, minZ: 12.85, maxZ: 13.35 },
+  { id: 'ext_pole_1', minX: -4.45, maxX: -3.95, minZ: 12.85, maxZ: 13.35 },
+  { id: 'ext_pole_2', minX: 5.55, maxX: 6.05, minZ: 12.85, maxZ: 13.35 },
+  { id: 'ext_pole_3', minX: 13.35, maxX: 13.85, minZ: 12.85, maxZ: 13.35 },
+  { id: 'ext_bus_stop', minX: -9.1, maxX: -5.9, minZ: 21.8, maxZ: 23.0 },
 ];
 
 export const SPOTS = {
@@ -57,51 +89,64 @@ export const SPOTS = {
   shopliftSpot: { x: 2.75, z: -3.45, faceX: 2.75, faceZ: -4.5 },
 };
 
+function pushOutOfAABB(px, pz, c, radius) {
+  const closestX = Math.max(c.minX, Math.min(px, c.maxX));
+  const closestZ = Math.max(c.minZ, Math.min(pz, c.maxZ));
+  const dx = px - closestX;
+  const dz = pz - closestZ;
+  const distSq = dx * dx + dz * dz;
+
+  if (distSq < radius * radius) {
+    if (distSq > 1e-6) {
+      const dist = Math.sqrt(distSq);
+      const push = radius - dist;
+      return { x: px + (dx / dist) * push, z: pz + (dz / dist) * push };
+    }
+    const dl = Math.abs(px - c.minX);
+    const dr = Math.abs(c.maxX - px);
+    const dt = Math.abs(pz - c.minZ);
+    const db = Math.abs(c.maxZ - pz);
+    const m = Math.min(dl, dr, dt, db);
+    if (m === dl) return { x: c.minX - radius, z: pz };
+    if (m === dr) return { x: c.maxX + radius, z: pz };
+    if (m === dt) return { x: px, z: c.minZ - radius };
+    return { x: px, z: c.maxZ + radius };
+  }
+  return { x: px, z: pz };
+}
+
 /**
- * プレイヤーの円と壁・什器AABBの衝突解消（押し戻して滑らかに歩かせる）
+ * プレイヤー（およびラグドール本体）の円と壁・什器・屋外街並みAABBの衝突解消
  */
 export function resolvePlayerCollision(x, z, radius = 0.42) {
   let px = x;
   let pz = z;
 
-  // 外壁クランプ（自動ドア付近は外まで少し出られるが店外に出すぎないように制限）
-  px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
-  pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
-
-  const nearDoor = px > STORE_BOUNDS.doorMinX + radius * 0.5 && px < STORE_BOUNDS.doorMaxX - radius * 0.5;
-  if (!nearDoor && pz > STORE_BOUNDS.maxZ - radius) {
-    pz = STORE_BOUNDS.maxZ - radius;
-  } else if (nearDoor && pz > STORE_BOUNDS.doorZ + 2.8) {
-    pz = STORE_BOUNDS.doorZ + 2.8;
+  const isOutside = pz > STORE_BOUNDS.doorZ;
+  if (!isOutside) {
+    px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
+    pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
+  } else {
+    px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
+    pz = Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz);
   }
 
   for (let pass = 0; pass < 2; pass++) {
-    for (const c of COLLIDERS) {
-      const closestX = Math.max(c.minX, Math.min(px, c.maxX));
-      const closestZ = Math.max(c.minZ, Math.min(pz, c.maxZ));
-      const dx = px - closestX;
-      const dz = pz - closestZ;
-      const distSq = dx * dx + dz * dz;
-
-      if (distSq < radius * radius) {
-        if (distSq > 1e-6) {
-          const dist = Math.sqrt(distSq);
-          const push = radius - dist;
-          px += (dx / dist) * push;
-          pz += (dz / dist) * push;
-        } else {
-          // 完全に内側にめり込んだ場合は一番近い辺へ押し出す
-          const dl = Math.abs(px - c.minX);
-          const dr = Math.abs(c.maxX - px);
-          const dt = Math.abs(pz - c.minZ);
-          const db = Math.abs(c.maxZ - pz);
-          const m = Math.min(dl, dr, dt, db);
-          if (m === dl) px = c.minX - radius;
-          else if (m === dr) px = c.maxX + radius;
-          else if (m === dt) pz = c.minZ - radius;
-          else pz = c.maxZ + radius;
-        }
-      }
+    const activeList = pz <= STORE_BOUNDS.doorZ
+      ? [...COLLIDERS, ...FRONT_WALL_COLLIDERS]
+      : [...FRONT_WALL_COLLIDERS, ...EXTERIOR_COLLIDERS];
+    for (const c of activeList) {
+      const next = pushOutOfAABB(px, pz, c, radius);
+      px = next.x;
+      pz = next.z;
+    }
+    // 押し戻し後にドアを跨いでいたら再度クランプ
+    if (pz <= STORE_BOUNDS.doorZ) {
+      px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
+      pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
+    } else {
+      px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
+      pz = Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz);
     }
   }
 

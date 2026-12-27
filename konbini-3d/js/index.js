@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=4';
-import { Konbini3DView } from './scene-controller.js?v=3';
+import { KonbiniActionGame } from './engine.js?v=5';
+import { Konbini3DView } from './scene-controller.js?v=5';
 import {
   unlockSfx,
   playDoorChime,
@@ -15,10 +15,13 @@ import {
   playPunchWrong,
   playCheckout,
   playClean,
+  playScanBeep,
+  playPlaceItem,
+  playRagdollThud,
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=1';
+} from './sfx.js?v=5';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -29,7 +32,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=4', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=5', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -45,6 +48,8 @@ export default {
     this.stickVec = { x: 0, y: 0 };
     this.stickPointerId = null;
     this.stickOrigin = { x: 0, y: 0 };
+    this.stickDownTime = 0;
+    this.stickTravel = 0;
     this.lookPointerId = null;
     this.lookLast = { x: 0, y: 0 };
     this.lookDownTime = 0;
@@ -109,7 +114,7 @@ export default {
         <div class="k3-modal" id="k3-title-modal">
           <div class="k3-card">
             <div class="k3-title">僕、アルバイトォォ！3D</div>
-            <div class="k3-sub">普通の客はレジ打ち。迷惑客は殴って吹っ飛ばせ！<br>左ドラッグ移動・右ドラッグ視点・右タップ／ボタンで殴る！</div>
+            <div class="k3-sub">普通の客の商品はタップでスキャン。迷惑客は殴って撃退！<br>左ドラッグ移動・右ドラッグ視点・外にも出られる！</div>
             <div class="k3-meta" id="k3-title-meta"></div>
             <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
           </div>
@@ -216,6 +221,8 @@ export default {
       if (relX < 0.48 && this.stickPointerId === null) {
         this.stickPointerId = e.pointerId;
         this.stickOrigin = { x: e.clientX, y: e.clientY };
+        this.stickDownTime = performance.now();
+        this.stickTravel = 0;
         this.stickBase.style.left = `${e.clientX - rect.left}px`;
         this.stickBase.style.top = `${e.clientY - rect.top}px`;
         this.stickKnob.style.transform = 'translate(-50%, -50%)';
@@ -234,6 +241,7 @@ export default {
         const dy = e.clientY - this.stickOrigin.y;
         const maxR = 44;
         const d = Math.hypot(dx, dy);
+        this.stickTravel = Math.max(this.stickTravel, d);
         const clamped = d > maxR ? maxR / d : 1;
         const cx = dx * clamped;
         const cy = dy * clamped;
@@ -257,17 +265,36 @@ export default {
 
     const releasePointer = (e, allowTapPunch) => {
       if (e.pointerId === this.stickPointerId) {
+        const elapsed = performance.now() - this.stickDownTime;
+        const isQuickTap = allowTapPunch && elapsed <= 240 && this.stickTravel <= 18;
         this.stickPointerId = null;
         this.stickVec.x = 0;
         this.stickVec.y = 0;
         this.stickBase.classList.add('hidden');
+        if (isQuickTap && this.game.phase === 'playing') {
+          const hitId = this.view.pickCounterItem(e.clientX, e.clientY);
+          if (hitId !== null) {
+            unlockSfx();
+            this.game.scanCounterItem(hitId);
+            this.processEvents();
+            this.syncHUD();
+          }
+        }
       }
       if (e.pointerId === this.lookPointerId) {
         const elapsed = performance.now() - this.lookDownTime;
-        const isQuickTap = allowTapPunch && elapsed <= 230 && this.lookTravel <= 16;
+        const isQuickTap = allowTapPunch && elapsed <= 240 && this.lookTravel <= 18;
         this.lookPointerId = null;
         if (isQuickTap && this.game.phase === 'playing') {
-          this.triggerPunch();
+          const hitId = this.view.pickCounterItem(e.clientX, e.clientY);
+          if (hitId !== null) {
+            unlockSfx();
+            this.game.scanCounterItem(hitId);
+            this.processEvents();
+            this.syncHUD();
+          } else {
+            this.triggerPunch();
+          }
         }
       }
       if (e.pointerId === this.punchPointerId) {
@@ -320,7 +347,7 @@ export default {
   },
 
   updateTitleMeta() {
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.1.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.2.0`;
   },
 
   startRun(nextDay = false) {
@@ -351,6 +378,11 @@ export default {
         this.view.spawnHitBurst(ev.x, ev.y, ev.z, true);
       } else if (ev.type === 'punchWrong') playPunchWrong();
       else if (ev.type === 'checkout') playCheckout();
+      else if (ev.type === 'scanItem') {
+        playScanBeep();
+        this.view.spawnScanFlash(ev.x, ev.y, ev.z);
+      } else if (ev.type === 'placeItems') playPlaceItem();
+      else if (ev.type === 'ragdollThud') playRagdollThud();
       else if (ev.type === 'cleanMess') playClean();
       else if (ev.type === 'nuisanceAlert') playNuisanceAlert();
       else if (ev.type === 'gameover') {

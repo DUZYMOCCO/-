@@ -4,9 +4,9 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=3';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=3';
-import { buildExteriorScenery } from './exterior-scenery.js?v=3';
+import { STORE_BOUNDS } from './store-layout.js?v=5';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=5';
+import { buildExteriorScenery } from './exterior-scenery.js?v=5';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -358,33 +358,43 @@ export function buildKonbiniScene(THREE) {
   root.add(counterSideTop);
   addContactShadow(-3.7, -2.88, 4.5, 1.35);
 
-  // 飛沫ガードアクリル板
-  const splash = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 0.02), glassMat);
-  splash.position.set(-2.95, 1.24, -2.59);
+  // 飛沫ガードアクリル板（下部に商品受け渡し用の16cm開口を確保）
+  const splash = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.40, 0.02), glassMat);
+  splash.position.set(-2.96, 1.32, -2.59);
   root.add(splash);
-  batch.addBox('steel', -3.46, 1.0, -2.59, 0.04, 0.1, 0.05);
-  batch.addBox('steel', -2.44, 1.0, -2.59, 0.04, 0.1, 0.05);
+  batch.addBox('steel', -3.50, 1.04, -2.59, 0.04, 0.16, 0.05);
+  batch.addBox('steel', -2.42, 1.04, -2.59, 0.04, 0.16, 0.05);
 
-  // POSレジ端末・画面・スキャナー・コイントレイ
-  batch.addBox('mill', -3.1, 1.03, -2.95, 0.54, 0.14, 0.46);
+  // スキャン用マット（中央カウンター開放エリア x: -3.42 .. -2.50）
+  const scanMatBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.012, 0.44),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.72, metalness: 0.12 })
+  );
+  scanMatBase.position.set(-2.96, 0.966, -2.82);
+  root.add(scanMatBase);
+  batch.addBox('green', -2.96, 0.968, -2.60, 0.92, 0.010, 0.02);
+  batch.addBox('green', -2.96, 0.968, -3.04, 0.92, 0.010, 0.02);
+
+  // POSレジ端末・画面・スキャナー・コイントレイ（左へ寄せて中央のスキャン領域を開放！）
+  batch.addBox('mill', -4.02, 1.03, -2.95, 0.54, 0.14, 0.46);
   const posScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.44, 0.32),
     new THREE.MeshBasicMaterial({ map: atlases.posScreenTex })
   );
-  posScreen.position.set(-3.1, 1.24, -3.12);
+  posScreen.position.set(-4.02, 1.24, -3.12);
   posScreen.rotation.x = -0.22;
   posScreen.rotation.y = Math.PI; // 店員側（-Z側）に向ける
   root.add(posScreen);
-  batch.addBox('mill', -3.1, 1.24, -3.09, 0.48, 0.36, 0.04, 0.22, 0, 0);
+  batch.addBox('mill', -4.02, 1.24, -3.09, 0.48, 0.36, 0.04, 0.22, 0, 0);
   // 客側金額表示画面
   const posCustScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.32, 0.18),
     new THREE.MeshBasicMaterial({ map: atlases.posScreenTex })
   );
-  posCustScreen.position.set(-3.1, 1.28, -3.05);
+  posCustScreen.position.set(-4.02, 1.28, -3.05);
   root.add(posCustScreen);
-  batch.addBox('mill', -2.55, 0.975, -2.72, 0.28, 0.025, 0.22); // コイントレイ
-  batch.addBox('mill', -3.55, 1.04, -2.84, 0.09, 0.16, 0.09); // バーコードリーダー台
+  batch.addBox('mill', -3.54, 0.975, -2.68, 0.24, 0.025, 0.20); // コイントレイ
+  batch.addBox('mill', -4.58, 1.04, -2.84, 0.09, 0.16, 0.09); // バーコードリーダー台
 
   // 買い物かごスタック（レジ脇）
   for (let b = 0; b < 4; b++) {
@@ -425,11 +435,11 @@ export function buildKonbiniScene(THREE) {
     root.add(nMesh);
   }
 
-  // コーヒーマシン（MatSynth ms_brushed_steel ＋豆ホッパー）
-  batch.addBox('steel', -4.35, 1.24, -2.92, 0.44, 0.56, 0.38);
-  batch.addBox('mill', -4.35, 1.28, -2.74, 0.38, 0.24, 0.04);
-  batch.addBox('mill', -4.35, 1.58, -2.94, 0.22, 0.16, 0.22); // 豆ホッパー
-  batch.addBox('shelf', -4.75, 1.06, -2.92, 0.12, 0.20, 0.12); // 紙コップ山
+  // コーヒーマシン（左端に寄せてスキャン天板とPOSの余白を確保）
+  batch.addBox('steel', -5.18, 1.24, -2.92, 0.44, 0.56, 0.38);
+  batch.addBox('mill', -5.18, 1.28, -2.74, 0.38, 0.24, 0.04);
+  batch.addBox('mill', -5.18, 1.58, -2.94, 0.22, 0.16, 0.22); // 豆ホッパー
+  batch.addBox('shelf', -5.55, 1.06, -2.92, 0.12, 0.20, 0.12); // 紙コップ山
 
   // タバコ棚（レジ裏奥壁）
   const cigRack = new THREE.Mesh(

@@ -599,6 +599,85 @@ export function buildJapaneseAtlases(THREE, registry = []) {
       ctx.fillText(label, w * 0.5, h * 0.46);
     });
 
+  // 都会の縦型・横型ネオン看板（向かい側＆側面の雑居ビル用）
+  const makeVerticalSign = (chars, bg, fg, accent) =>
+    mk(128, 384, (ctx, w, h) => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const step = (h - 48) / Math.max(1, chars.length);
+      ctx.font = `900 ${Math.min(58, Math.floor(step * 0.85))}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
+      chars.forEach((ch, i) => ctx.fillText(ch, w * 0.5, 28 + step * (i + 0.5)));
+    });
+
+  const urbanSigns = [
+    makeVerticalSign(['ラ', '｜', 'メ', 'ン'], '#b91c1c', '#fef08a', '#fde047'),
+    makeVerticalSign(['カ', 'ラ', 'オ', 'ケ'], '#1d4ed8', '#ffffff', '#38bdf8'),
+    makeVerticalSign(['薬', 'ド', 'ラ', 'ッ', 'グ'], '#047857', '#ecfdf5', '#6ee7b7'),
+    makeVerticalSign(['C', 'A', 'F', 'E'], '#78350f', '#fef3c7', '#f59e0b'),
+    makeVerticalSign(['居', '酒', '屋'], '#4c1d95', '#fde68a', '#f472b6'),
+    makeVerticalSign(['P', '24', 'H'], '#0f172a', '#38bdf8', '#22d3ee'),
+  ];
+
+  // バス停時刻表パネル
+  const busStopTex = mk(256, 384, (ctx, w, h) => {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(8, 8, w - 16, 76);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 32px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillText('バス停', w * 0.5, 34);
+    ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillText('一撃町駅前', w * 0.5, 66);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(16, 100, w - 32, 260);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 18px ui-monospace, sans-serif';
+    ctx.textAlign = 'left';
+    ['18  05  25  45', '19  00  20  40', '20  10  30  50', '21  05  35', '22  15  45', '23  20'].forEach((row, i) => {
+      ctx.fillStyle = i % 2 === 0 ? '#e2e8f0' : '#f8fafc';
+      ctx.fillRect(20, 110 + i * 38, w - 40, 32);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(row, 30, 132 + i * 38);
+    });
+  });
+
+  // 向かい側1F店舗の暖かいショーウィンドウ
+  const storefrontTex = mk(512, 192, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0.0, '#1f2937');
+    g.addColorStop(0.28, '#451a03');
+    g.addColorStop(1.0, '#78350f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) {
+      const x = 14 + i * 124;
+      ctx.fillStyle = i === 2 ? '#1e3a5f' : '#fef3c7';
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(x, 24, 108, 146);
+      ctx.globalAlpha = 1.0;
+      ctx.fillStyle = 'rgba(20, 16, 14, 0.55)';
+      ctx.fillRect(x, 128, 108, 42);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(x + 14, 38, 80, 10);
+      // シルエット家具・ライト
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(x + 16, 98, 22, 32);
+      ctx.fillRect(x + 68, 92, 22, 38);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(x, 24, 108, 146);
+    }
+  });
+
   return {
     fasciaSignTex,
     pylonSignTex,
@@ -616,6 +695,9 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     buildingWindowsTex,
     contactShadowTex,
     graffitiTex,
+    urbanSigns,
+    busStopTex,
+    storefrontTex,
     headerCup: makeHeaderTex('カップ麺・インスタント食品', '#c81e1e'),
     headerSnack: makeHeaderTex('スナック・お菓子・パン', '#ea580c'),
     headerBento: makeHeaderTex('お弁当・おにぎり・サンドイッチ', '#0f8a4c'),
