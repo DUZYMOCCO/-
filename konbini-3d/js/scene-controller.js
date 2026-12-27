@@ -2,7 +2,7 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・キャラクター・エフェクト・マーカー投影コントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=2';
+import { buildKonbiniScene } from './store-builder.js?v=3';
 
 function makeFaceTexture(isNuisance, nuisanceType = null) {
   const c = document.createElement('canvas');
@@ -181,9 +181,9 @@ export class Konbini3DView {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 0.96;
 
-    this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.1, 55);
+    this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.1, 180);
     this.camera.rotation.order = 'YXZ';
 
     const built = buildKonbiniScene(THREE);
@@ -191,27 +191,41 @@ export class Konbini3DView {
     this.store = built;
     this.scene.add(this.camera);
 
-    // 一人称の持ち物（バール風アルミバット＋軍手）
+    // 一人称の持ち物（batGroup で一体成型・右下ローレディで視界とPOSを完全に開放）
     this.weaponPivot = new THREE.Group();
-    this.weaponPivot.position.set(0.36, -0.34, -0.52);
-    const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.12, 0.36),
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 })
+    this.weaponPivot.position.set(0.50, -0.46, -0.60);
+    this.weaponPivot.rotation.set(0.10, -0.22, -0.18);
+    const cuff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.060, 0.14, 10),
+      new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.72 })
     );
-    arm.position.set(0, -0.04, 0.08);
+    cuff.rotation.x = Math.PI * 0.5;
+    cuff.position.set(0.02, -0.02, 0.11);
+    const glove = new THREE.Mesh(
+      new THREE.BoxGeometry(0.088, 0.082, 0.095),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 })
+    );
+    glove.position.set(0.0, 0.0, 0.01);
+    const batGroup = new THREE.Group();
+    batGroup.position.set(0.0, 0.0, 0.0);
+    batGroup.rotation.set(0.28, 0, 0.16);
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.021, 0.024, 0.16, 10),
+      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.9 })
+    );
+    grip.position.set(0, 0.03, 0);
     const bat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.028, 0.042, 0.62, 10),
-      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.32, metalness: 0.55 })
+      new THREE.CylinderGeometry(0.028, 0.021, 0.34, 12),
+      new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.34, metalness: 0.52 })
     );
-    bat.position.set(-0.04, 0.22, -0.14);
-    bat.rotation.x = 0.25;
-    bat.rotation.z = 0.22;
+    bat.position.set(0, 0.27, 0);
     const tip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.09, 0.14),
-      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.25, metalness: 0.85 })
+      new THREE.CylinderGeometry(0.030, 0.029, 0.055, 12),
+      new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 })
     );
-    tip.position.set(-0.1, 0.52, -0.2);
-    this.weaponPivot.add(arm, bat, tip);
+    tip.position.set(0, 0.455, 0);
+    batGroup.add(grip, bat, tip);
+    this.weaponPivot.add(cuff, glove, batGroup);
     this.camera.add(this.weaponPivot);
 
     this.customerMeshes = new Map();
@@ -261,13 +275,15 @@ export class Konbini3DView {
   }
 
   render(game, dt = 0.016, moving = false) {
-    // タイトル画面では明るい3Dコンビニをゆったり見回す
+    if (this.store.update) this.store.update(dt, game.phaseTime);
+
+    // タイトル画面では夕暮れの外観と店内をゆったり見渡す
     if (game.phase === 'title') {
       const t = game.phaseTime;
-      this.camera.position.set(Math.sin(t * 0.22) * 2.2, 1.85, -1.2 + Math.cos(t * 0.16) * 1.4);
-      this.camera.lookAt(0, 1.15, 2.2);
+      this.camera.position.set(Math.sin(t * 0.20) * 2.4, 1.82, 0.8 + Math.cos(t * 0.15) * 1.4);
+      this.camera.lookAt(0, 1.25, 8.2);
       this.weaponPivot.visible = false;
-      this.store.setDoorOpen(0.5 + 0.5 * Math.sin(t * 0.7));
+      this.store.setDoorOpen(0.5 + 0.5 * Math.sin(t * 0.65));
       this.store.setSensorActive(true);
       this.store.setFridgeOpen(0);
       this.renderer.render(this.scene, this.camera);
@@ -427,16 +443,16 @@ export class Konbini3DView {
     this.camera.rotation.y = game.player.yaw + Math.PI;
     this.camera.rotation.x = game.player.pitch;
 
-    // 手元のバット振りモーション
+    // 手元のバット振りモーション（ローレディ基準）
     if (game.player.swingTimer > 0) {
       const p = 1 - game.player.swingTimer / 0.28;
       const swing = Math.sin(p * Math.PI);
-      this.weaponPivot.position.set(0.36 - swing * 0.44, -0.34 + swing * 0.14, -0.52 - swing * 0.12);
-      this.weaponPivot.rotation.set(-swing * 0.9, swing * 1.15, swing * 0.7);
+      this.weaponPivot.position.set(0.50 - swing * 0.56, -0.46 + swing * 0.24, -0.60 - swing * 0.12);
+      this.weaponPivot.rotation.set(0.10 - swing * 1.05, -0.22 + swing * 1.35, -0.18 + swing * 0.85);
     } else {
-      const idleBob = moving ? Math.sin(game.phaseTime * 11) * 0.018 : Math.sin(game.phaseTime * 2.5) * 0.008;
-      this.weaponPivot.position.set(0.36, -0.34 + idleBob, -0.52);
-      this.weaponPivot.rotation.set(0, 0, 0);
+      const idleBob = moving ? Math.sin(game.phaseTime * 11) * 0.015 : Math.sin(game.phaseTime * 2.4) * 0.005;
+      this.weaponPivot.position.set(0.50, -0.46 + idleBob, -0.60);
+      this.weaponPivot.rotation.set(0.10, -0.22, -0.18);
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -476,6 +492,7 @@ export class Konbini3DView {
   }
 
   dispose() {
+    if (this.store && this.store.dispose) this.store.dispose();
     this.scene.traverse((obj) => {
       if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
       if (obj.material) {

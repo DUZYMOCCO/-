@@ -1,5 +1,32 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v2.0.0 Poly Haven＋MatSynth導入でアセット・風景・外観・店内美術を全面刷新（Phase 1）
+- **やったこと**:
+  - **Poly Haven（CC0 1.0）導入**:
+    - ローカル保管アーカイブ（`asphalt_04`, `cracked_concrete`）＋公式API取得（`terrazzo_tiles`, `rectangular_facade_tiles_02`）を512×512 WebPへ変換し `assets/textures/polyhaven/` に同梱。
+    - 軽量3Dモデル5種（`WetFloorSign_01`, `wall_clock`, `utility_box_01`, `security_light`, `trashbag`）を公式APIからMD5/サイズ検証付きで取得し、内包テクスチャを512px WebP化して `assets/models/polyhaven/` に同梱。`muscle-detective` の `sedan_cc0.glb` も再利用。出典は `assets/CREDITS.md` に記録。
+    - `zombie-rogue/vendor/` の `GLTFLoader.js` / `BufferGeometryUtils.js` を `konbini-3d/vendor/` へ同梱（import先を `./three.module.min.js` に修正）。
+  - **MatSynth（MPL-2.0）事前ベイクPBR導入**:
+    - ローカルの MatSynth WGSL（`D:\制作試行\検証ログ\MetalTank_Matsynth_probe_20261227\{tools,solid}.wgsl`）を NVIDIA GPU の WebGPU でオフライン実行し、`ms_drywall`, `ms_oak`, `ms_quartz`, `ms_brushed_steel`, `ms_aluminium`, `ms_mill_steel`, `ms_concrete` の `albedo` / `normal` / `rough`（計21枚・512×512 WebP・合計 **49KB**）を事前ベイクして `assets/textures/matsynth/` へ同梱。
+  - **外観・風景・店内刷新（`pbr-textures.js`, `exterior-scenery.js`, `store-builder.js`, `scene-controller.js`）**:
+    - GLSL 夕暮れトワイライト空ドーム（半径96m・`camera.far = 180`、流れる雲・ピンポイント星・月）、2車線道路・白線・横断歩道・車止め・庇キャノピー（`1536×128` 正面専用発光看板）・軒下ダウンライト5灯・屋外自販機・3分別ゴミ箱・風揺れ `のぼり旗` 3本・大型ポール看板・電柱6本＋街灯＋電線・ガードレール・信号機・郊外ビル10棟（バッチ化で60→2ドローコール）・街路樹＆生け垣を実装。
+    - 店内床（`terrazzo_tiles`）・壁/天井（`ms_drywall`）・レジ（`ms_oak`＋`ms_quartz`）・2段棚付きホットスナックケース・コーヒーマシン・ラベル付き `InstancedMesh` 商品（スナック箱・円筒カップ麺・パウチ菓子・ペットボトル・幕の内弁当）・暗い庫内のドリンク冷蔵庫・両面正向きポスター＆売場ヘッダー・ソフト接地シャドウ・`batGroup` で一体化した右下ローレディバットを構築。
+    - `sw-assets.js` を `version: 'v3'` / `gameVersion: '2.0.0'` へ更新し全アセットを登録。`tests/engine.test.mjs` に `sw-assets.js` 実在確認＆`CREDITS.md` テストを追加。
+- **なぜ**:
+  - ユーザーからの「製作方針を確認して作り直してください。まずはアセット・風景・外観から。特に Poly Haven と MatSynth の使用」を受け、単色ブロック・白飛び・看板引き伸ばし・無地の外景を一新するため。
+- **検証結果**:
+  - `node --test konbini-3d/tests/*.test.mjs`: **7/7 通過**（103.0ms。既存6件＋`sw-assets.js`/`CREDITS.md` 実在検証）。
+  - `node --check`: JS 11ファイルすべてエラーなし（`CHECK_EXIT=0`）。
+  - ヘッドレス Chrome CDP 実画面比較（`844×390` 横4視点＋`390×844` 縦1視点）で全画面を目視確認:
+    - 初回キャプチャで発見した反転文字（ホットスナック・棚端・窓ポスター）、バット部品分離、四角い星、看板の横伸び、ホットスナック浮き見え、`v2_side_lot.png` での空ドーム遠クリップ切り欠けをすべて修正し再キャプチャ確認済み。
+    - 最終計測: `calls: 85`, `triangles: 10,314`, `geometries: 193`, `textures: 78`, `ERRS: []`。
+- **残したこと**:
+  - Phase 2: キャラクターリグ刷新（現在のブロック型顧客メッシュを滑らかな関節リグ・髪・衣服・モーションへ改善）。
+  - iPhone Safari 実機でのフレームレート・初回ロード・夜間モード確認。
+- **つまずいた点**:
+  - 当初 `camera.far = 55` に対し空ドーム半径 `52` だったため屋外側面視点で空が丸くクリップされた → `camera.far = 180`＋空ドーム半径 `96` に拡大して解消。
+  - 郊外ビル10棟をマルチマテリアル `BoxGeometry` で組んだ際にドローコールが増大 → バッチ化（`ext_ms_conc` + `ext_bldg_win`）で2ドローコールへ削減。
+
 ## 2026-12-26 — v1.0.1 レジ裏から出られない不具合の修正
 - **やったこと**:
   - `store-layout.js`: `counter_main` を左壁寄り（`x: -5.75 .. -1.65`, `z: -3.20 .. -2.55`）に調整し、`counter_side` を `z: -3.35 .. -2.55` に短縮。奥壁（`z = -4.8`）との間に **`1.45m`** のスタッフ出入口を確保（プレイヤー直径 `0.84m` に対して十分な余白）。`SPOTS.playerStart` を `{ x: -3.1, z: -3.95, yaw: 0.32 }` に調整。

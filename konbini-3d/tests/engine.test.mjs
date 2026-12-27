@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   SHIFT_DURATION,
   NUISANCE_LIST,
@@ -145,4 +148,19 @@ test('player can walk freely out of the checkout counter booth via movePlayer()'
   g.player.yaw = 0;
   for (let i = 0; i < 30; i++) g.movePlayer(1, 0, 0.05);
   assert.ok(g.player.z > -2.0, `expected player to walk into store floor, got z=${g.player.z}`);
+});
+
+test('all files declared in sw-assets.js and assets/CREDITS.md exist on disk', () => {
+  const gameDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const swText = fs.readFileSync(path.join(gameDir, 'sw-assets.js'), 'utf8');
+  const ctx = { self: {} };
+  // sw-assets.js は self.GAME_ASSETS への代入のみなので安全に評価
+  new Function('self', swText)(ctx.self);
+  const entry = ctx.self.GAME_ASSETS['konbini-3d'];
+  assert.ok(entry && Array.isArray(entry.files) && entry.files.length > 30);
+  for (const rel of entry.files) {
+    const fp = path.join(gameDir, rel);
+    assert.equal(fs.existsSync(fp), true, `missing sw-assets file: ${rel}`);
+  }
+  assert.equal(fs.existsSync(path.join(gameDir, 'assets', 'CREDITS.md')), true);
 });
