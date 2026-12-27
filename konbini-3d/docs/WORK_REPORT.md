@@ -1,5 +1,28 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v2.1.0 スマホの「移動しながら殴る」操作性を抜本改善
+- **やったこと**:
+  - `engine.js`: `getPunchTarget()` を新設し、**迷惑客優先ロックオン**（間合い `3.35m` / `dot >= 0.14` または近距離 `1.75m`）と通常客の誤殴り抑止（`2.35m` / `dot >= 0.42` または `1.15m`）を実装。迷惑客を殴る際はソフトエイム補正（`yaw` 45% 吸着）＋`0.18m` の微踏み込み（`resolvePlayerCollision` 経由で壁抜け防止）を適用。
+  - `index.js`: マルチタッチを独立ポインタID（`stickPointerId` / `lookPointerId` / `punchPointerId`）で分離し、以下3つの同時操作に対応。
+    1. 左スティック移動中に **右画面クイックタップ**（`<=230ms` & 移動 `<=16px`）で即パンチ（`pointercancel` では誤発射しない）。
+    2. `🥊 殴る！` ボタンを **押したままドラッグで視点追従＋押しっぱなし自動連打**。
+    3. 左・右・ボタンの `e.preventDefault()` で iOS Safari のジェスチャー誤奪取を防止。
+    - 迷惑客ロック中はボタンを `💥 殴れる！`（金発光）＋中央レティクルを金赤リング（`.target-lock`）へ切替。タイトル副文に操作ガイドを1行追記（プレイ中のHUD要素増加なし）。
+  - `konbini3d.css`: `.k3-btn-punch` を `106×84px` / `touch-action: none` に拡大し、`.target-lock` 発光・パルス演出を追加。
+  - `sw-assets.js` を `version: 'v4'` / `gameVersion: '2.1.0'` へ更新（CSS/engine `?v=4`）。
+  - `tests/engine.test.mjs`: 迷惑客優先ロック・遠め間合い・移動しながら殴る際のエイム補正＆衝突安全テスト2件を追加。
+- **なぜ**:
+  - スマホの両手親指操作では「左で移動＋右で視点＋右で殴るボタン押し直し」が3操作競合し、移動しながらの殴りが難しかったため。
+- **検証結果**:
+  - `node --test konbini-3d/tests/*.test.mjs`: **9/9 通過**（93.1ms）。
+  - `node --check`: `engine.js` / `index.js` / `sw-assets.js` エラーなし（`CHECK_EXIT=0`）。
+  - ヘッドレス Chrome CDP マルチタッチ検証: `{"locked":true,"lockText":"💥 殴れる！","crossLocked":true,"stickActive":true,"hitAfterTap":true,"stickReleased":true}`, `ERRS: []`。
+- **残したこと**:
+  - iPhone Safari 実機でのクイックタップ誤爆感・吸着強さ（45%）の体感チューニング。
+  - Phase 2: キャラクターリグ刷新。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-27 — v2.0.0 Poly Haven＋MatSynth導入でアセット・風景・外観・店内美術を全面刷新（Phase 1）
 - **やったこと**:
   - **Poly Haven（CC0 1.0）導入**:

@@ -5,6 +5,13 @@ import { STORE_BOUNDS, COLLIDERS, SPOTS, resolvePlayerCollision } from './store-
 
 export { STORE_BOUNDS, COLLIDERS, SPOTS, resolvePlayerCollision };
 
+function normalizeAngle(a) {
+  let out = a;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
 export const SHIFT_DURATION = 90;
 
 export const NUISANCE_TYPES = {
@@ -271,40 +278,77 @@ export class KonbiniActionGame {
     return cust;
   }
 
-  punch() {
-    if (this.phase !== 'playing' || this.player.swingCooldown > 0) return false;
-    this.player.swingTimer = 0.28;
-    this.player.swingCooldown = 0.36;
-
+  getPunchTarget() {
     const fx = Math.sin(this.player.yaw);
     const fz = Math.cos(this.player.yaw);
 
-    let best = null;
-    let bestDist = Infinity;
+    let bestNuisance = null;
+    let bestNuisanceDist = Infinity;
+    let bestNormal = null;
+    let bestNormalDist = Infinity;
+
     for (const c of this.customers) {
       if (c.state === 'launched') continue;
       const dx = c.x - this.player.x;
       const dz = c.z - this.player.z;
       const d = Math.hypot(dx, dz);
-      if (d > 2.75) continue;
       const dot = d > 1e-4 ? (dx * fx + dz * fz) / d : 1;
-      if (dot >= 0.32 || d <= 1.35) {
-        if (d < bestDist) {
-          bestDist = d;
-          best = c;
+
+      if (c.kind === 'nuisance') {
+        if (d <= 3.35 && (dot >= 0.14 || d <= 1.75)) {
+          if (d < bestNuisanceDist) {
+            bestNuisanceDist = d;
+            bestNuisance = c;
+          }
+        }
+      } else if (d <= 2.35 && (dot >= 0.42 || d <= 1.15)) {
+        if (d < bestNormalDist) {
+          bestNormalDist = d;
+          bestNormal = c;
         }
       }
     }
 
+    return bestNuisance || bestNormal || null;
+  }
+
+  punch() {
+    if (this.phase !== 'playing' || this.player.swingCooldown > 0) return false;
+    this.player.swingTimer = 0.28;
+    this.player.swingCooldown = 0.36;
+
+    const best = this.getPunchTarget();
     if (!best) {
       this.events.push({ type: 'punchWhiff' });
       return true;
     }
 
+    // スマホで移動しながらでも気持ちよく当たる近接エイム補正＆微踏み込み（迷惑客のみ）
+    let dx = best.x - this.player.x;
+    let dz = best.z - this.player.z;
+    let d = Math.hypot(dx, dz) || 1;
+    if (best.kind === 'nuisance') {
+      const targetYaw = Math.atan2(dx, dz);
+      this.player.yaw += normalizeAngle(targetYaw - this.player.yaw) * 0.45;
+      if (d > 1.0) {
+        const lunge = 0.18;
+        const resolved = resolvePlayerCollision(
+          this.player.x + (dx / d) * lunge,
+          this.player.z + (dz / d) * lunge,
+          0.42
+        );
+        this.player.x = resolved.x;
+        this.player.z = resolved.z;
+        dx = best.x - this.player.x;
+        dz = best.z - this.player.z;
+        d = Math.hypot(dx, dz) || 1;
+      }
+    }
+
+    const fx = Math.sin(this.player.yaw);
+    const fz = Math.cos(this.player.yaw);
+
     // 吹っ飛ばし方向（プレイヤーの正面方向へ強烈に射出）
-    const dx = best.x - this.player.x;
-    const dz = best.z - this.player.z;
-    const d = Math.hypot(dx, dz) || 1;
     const dirX = dx / d * 0.5 + fx * 0.5;
     const dirZ = dz / d * 0.5 + fz * 0.5;
     const dNorm = Math.hypot(dirX, dirZ) || 1;

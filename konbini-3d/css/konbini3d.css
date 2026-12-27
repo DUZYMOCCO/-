@@ -81,6 +81,14 @@
   box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   z-index: 14;
+  transition: width 0.08s ease, height 0.08s ease, background 0.08s ease, box-shadow 0.08s ease;
+}
+
+.k3-crosshair.target-lock {
+  width: 12px;
+  height: 12px;
+  background: rgba(250, 204, 21, 0.92);
+  box-shadow: 0 0 0 2px #dc2626, 0 0 14px rgba(250, 204, 21, 0.85);
 }
 
 /* コミック叫びカットイン */
@@ -220,8 +228,8 @@
 /* 右下アクションボタン */
 .k3-actions {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right, 0px));
-  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  right: max(18px, env(safe-area-inset-right, 0px));
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -240,6 +248,7 @@
   font-weight: 800;
   white-space: nowrap;
   cursor: pointer;
+  touch-action: none;
 }
 
 .k3-btn-ctx.ready {
@@ -252,8 +261,8 @@
 .k3-btn-ctx:disabled { opacity: 0.45; }
 
 .k3-btn-punch {
-  width: 96px;
-  height: 76px;
+  width: 106px;
+  height: 84px;
   border-radius: 20px;
   border: 2px solid #fca5a5;
   background: linear-gradient(180deg, #ea580c 0%, #b91c1c 100%);
@@ -262,6 +271,19 @@
   font-weight: 900;
   box-shadow: 0 8px 22px rgba(220, 38, 38, 0.55);
   cursor: pointer;
+  touch-action: none;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.08s ease;
+}
+
+.k3-btn-punch.target-lock {
+  border-color: #fde047;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.72), 0 8px 22px rgba(220, 38, 38, 0.65);
+  animation: k3LockPulse 0.48s ease-in-out infinite alternate;
+}
+
+@keyframes k3LockPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.045); }
 }
 
 .k3-btn-punch:active { transform: scale(0.92); }

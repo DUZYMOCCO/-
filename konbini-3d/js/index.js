@@ -1,11 +1,11 @@
 /**
- * 僕、アルバイトォォ！3D UI モジュール（v2.0.0）
+ * 僕、アルバイトォォ！3D UI モジュール（v2.1.0）
  * 全画面3Dコンビニ（Three.js r170）・左仮想スティック・右視点ドラッグ・大迫力パンチ！
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=3';
+import { KonbiniActionGame } from './engine.js?v=4';
 import { Konbini3DView } from './scene-controller.js?v=3';
 import {
   unlockSfx,
@@ -29,7 +29,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=1', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=4', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -47,6 +47,11 @@ export default {
     this.stickOrigin = { x: 0, y: 0 };
     this.lookPointerId = null;
     this.lookLast = { x: 0, y: 0 };
+    this.lookDownTime = 0;
+    this.lookTravel = 0;
+    this.punchPointerId = null;
+    this.punchLast = { x: 0, y: 0 };
+    this.punchHeld = false;
 
     this.buildDOM();
     this.view = new Konbini3DView(this.canvas);
@@ -69,7 +74,7 @@ export default {
       <div class="k3-root is-title" id="k3-root">
         <canvas class="k3-canvas" id="k3-canvas"></canvas>
         <div class="k3-markers" id="k3-markers"></div>
-        <div class="k3-crosshair"></div>
+        <div class="k3-crosshair" id="k3-crosshair"></div>
         <div class="k3-shout hidden" id="k3-shout"></div>
         <div class="k3-notice" id="k3-notice"></div>
 
@@ -104,7 +109,7 @@ export default {
         <div class="k3-modal" id="k3-title-modal">
           <div class="k3-card">
             <div class="k3-title">僕、アルバイトォォ！3D</div>
-            <div class="k3-sub">普通の客はレジ打ち。<br>冷蔵庫侵入・喫煙・落書き・万引きの迷惑客は殴って吹っ飛ばせ！</div>
+            <div class="k3-sub">普通の客はレジ打ち。迷惑客は殴って吹っ飛ばせ！<br>左ドラッグ移動・右ドラッグ視点・右タップ／ボタンで殴る！</div>
             <div class="k3-meta" id="k3-title-meta"></div>
             <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
           </div>
@@ -144,6 +149,7 @@ export default {
     this.rootEl = q('#k3-root');
     this.canvas = q('#k3-canvas');
     this.markersEl = q('#k3-markers');
+    this.crosshairEl = q('#k3-crosshair');
     this.shoutEl = q('#k3-shout');
     this.noticeEl = q('#k3-notice');
     this.timeEl = q('#k3-time');
@@ -183,23 +189,27 @@ export default {
 
     this.punchBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      unlockSfx();
-      this.game.punch();
-      this.processEvents();
-      this.syncHUD();
+      e.stopPropagation();
+      if (this.game.phase !== 'playing') return;
+      this.punchPointerId = e.pointerId;
+      this.punchLast = { x: e.clientX, y: e.clientY };
+      this.punchHeld = true;
+      this.triggerPunch();
     });
     this.ctxBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       unlockSfx();
       this.game.interact();
       this.processEvents();
       this.syncHUD();
     });
 
-    // 左画面タッチ＝仮想スティック、右画面ドラッグ＝視点回転
+    // 左画面タッチ＝仮想スティック、右画面ドラッグ＝視点回転、右クイックタップ＝殴る！
     this.onPointerDown = (e) => {
       if (this.game.phase !== 'playing') return;
       if (e.target.closest('button, .k3-modal')) return;
+      e.preventDefault();
       unlockSfx();
       const rect = this.rootEl.getBoundingClientRect();
       const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -213,6 +223,8 @@ export default {
       } else if (this.lookPointerId === null) {
         this.lookPointerId = e.pointerId;
         this.lookLast = { x: e.clientX, y: e.clientY };
+        this.lookDownTime = performance.now();
+        this.lookTravel = 0;
       }
     };
 
@@ -232,11 +244,18 @@ export default {
         const dx = e.clientX - this.lookLast.x;
         const dy = e.clientY - this.lookLast.y;
         this.lookLast = { x: e.clientX, y: e.clientY };
+        this.lookTravel += Math.hypot(dx, dy);
+        this.game.turnPlayer(-dx * 0.0058, -dy * 0.0042);
+      } else if (e.pointerId === this.punchPointerId) {
+        // 殴るボタンを押しっぱなしで指を滑らせても視点を追従できる
+        const dx = e.clientX - this.punchLast.x;
+        const dy = e.clientY - this.punchLast.y;
+        this.punchLast = { x: e.clientX, y: e.clientY };
         this.game.turnPlayer(-dx * 0.0058, -dy * 0.0042);
       }
     };
 
-    this.onPointerUp = (e) => {
+    const releasePointer = (e, allowTapPunch) => {
       if (e.pointerId === this.stickPointerId) {
         this.stickPointerId = null;
         this.stickVec.x = 0;
@@ -244,14 +263,25 @@ export default {
         this.stickBase.classList.add('hidden');
       }
       if (e.pointerId === this.lookPointerId) {
+        const elapsed = performance.now() - this.lookDownTime;
+        const isQuickTap = allowTapPunch && elapsed <= 230 && this.lookTravel <= 16;
         this.lookPointerId = null;
+        if (isQuickTap && this.game.phase === 'playing') {
+          this.triggerPunch();
+        }
+      }
+      if (e.pointerId === this.punchPointerId) {
+        this.punchPointerId = null;
+        this.punchHeld = false;
       }
     };
+    this.onPointerUp = (e) => releasePointer(e, true);
+    this.onPointerCancel = (e) => releasePointer(e, false);
 
     this.rootEl.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
-    window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerCancel);
 
     // PC キーボード操作
     this.onKeyDown = (e) => {
@@ -282,8 +312,15 @@ export default {
     this.soundBtn.textContent = sound.isMuted ? '🔇' : '🔊';
   },
 
+  triggerPunch() {
+    unlockSfx();
+    this.game.punch();
+    this.processEvents();
+    this.syncHUD();
+  },
+
   updateTitleMeta() {
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.0.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.1.0`;
   },
 
   startRun(nextDay = false) {
@@ -348,6 +385,12 @@ export default {
     this.ctxBtn.textContent = hint.label;
     this.ctxBtn.classList.toggle('ready', !!hint.action);
 
+    const lock = g.phase === 'playing' ? g.getPunchTarget() : null;
+    const hasNuisanceTarget = !!(lock && lock.kind === 'nuisance');
+    this.punchBtn.classList.toggle('target-lock', hasNuisanceTarget);
+    this.punchBtn.textContent = hasNuisanceTarget ? '💥 殴れる！' : '🥊 殴る！';
+    if (this.crosshairEl) this.crosshairEl.classList.toggle('target-lock', hasNuisanceTarget);
+
     if (g.shoutTimer > 0) {
       this.shoutEl.textContent = g.shoutText;
       this.shoutEl.classList.remove('hidden');
@@ -389,6 +432,10 @@ export default {
     const moving = Math.hypot(fwd, strafe) > 0.08 && this.game.phase === 'playing';
     if (moving) this.game.movePlayer(fwd, strafe, dt);
 
+    if (this.punchHeld && this.game.phase === 'playing' && this.game.player.swingCooldown <= 0) {
+      this.game.punch();
+    }
+
     this.game.step(dt);
     this.processEvents();
     this.view.render(this.game, dt, moving);
@@ -410,7 +457,7 @@ export default {
     if (this.rootEl) this.rootEl.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
-    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     if (this.view) {

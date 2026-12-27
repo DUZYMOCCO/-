@@ -164,3 +164,52 @@ test('all files declared in sw-assets.js and assets/CREDITS.md exist on disk', (
   }
   assert.equal(fs.existsSync(path.join(gameDir, 'assets', 'CREDITS.md')), true);
 });
+
+test('getPunchTarget() prioritizes nuisances over nearby normal customers and unlocks generous mobile range', () => {
+  const g = new KonbiniActionGame(createRng(41));
+  g.start();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  g.player.x = 0;
+  g.player.z = 0;
+  g.player.yaw = 0; // +Z正面
+
+  const normal = g.spawnNormalCustomer();
+  normal.x = 0.0;
+  normal.z = 1.4;
+  normal.state = 'waiting';
+
+  const nuisance = g.spawnNuisance('smoker');
+  nuisance.x = 1.6;
+  nuisance.z = 2.65; // 約3.1m・やや斜め前方
+  nuisance.state = 'acting';
+
+  const target = g.getPunchTarget();
+  assert.equal(target, nuisance, 'must prioritize nuisance over closer normal customer');
+  assert.equal(g.punch(), true);
+  assert.equal(nuisance.state, 'launched');
+  assert.equal(normal.state, 'waiting', 'normal customer must remain untouched');
+  assert.equal(g.rating, 100);
+});
+
+test('moving while punching applies subtle aim assist, micro-lunge, and respects collisions', () => {
+  const g = new KonbiniActionGame(createRng(53));
+  g.start();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  g.player.x = -0.2;
+  g.player.z = 0.5;
+  g.player.yaw = -0.35; // 少し左を向いたまま右へ移動しながら殴る
+
+  const n = g.spawnNuisance('shoplifter');
+  n.x = 0.35;
+  n.z = 2.6;
+  n.state = 'acting';
+
+  g.movePlayer(0.8, 0.4, 0.05);
+  const yawBefore = g.player.yaw;
+  assert.equal(g.punch(), true);
+  assert.equal(n.state, 'launched');
+  assert.ok(g.player.yaw > yawBefore, 'aim assist must gently turn toward nuisance');
+  assert.ok(Number.isFinite(g.player.x) && Number.isFinite(g.player.z));
+});
