@@ -1,0 +1,14 @@
+:host{color-scheme:dark;position:fixed;inset:0;z-index:90;pointer-events:none;}*{box-sizing:border-box}:host{margin:0;overflow:hidden;background:transparent;color:#f4eee0;font:600 16px/1.55 system-ui,sans-serif;overscroll-behavior:none;touch-action:none}
+[hidden]{display:none!important}button{pointer-events:auto;font:inherit;color:#fff3db;min-width:50px;min-height:55px;padding:11px 12px;border:1px solid #c0b797;background:#292c29df;border-radius:8px;touch-action:none;user-select:none}button:focus-visible{outline:3px solid #e6bf76;outline-offset:2px}button.held{background:#775b36}canvas{display:block;position:absolute;inset:0;width:100vw;height:100dvh}
+header{position:fixed;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));max-width:65vw;padding:8px 14px;border-left:3px solid #d4aa62;border-radius:5px;background:#24231fe8}header strong,header small{display:block}header strong{color:#f7d595;font-size:18px;letter-spacing:.08em}header small{color:#efe5d3;font-size:12px}
+#trip{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));max-width:27vw;padding:8px 10px;border-radius:6px;background:#202621e6;color:#f0dfbb;font-size:13px}
+.side{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:6px}.steering{left:max(12px,env(safe-area-inset-left))}.motion{right:max(12px,env(safe-area-inset-right))}
+#action{position:fixed;left:50%;bottom:max(15px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px}#dig{background:#d8b77a;color:#211913;border-color:#f1d49e}#turn{background:#324858}
+#prompt{position:fixed;left:50%;bottom:calc(max(88px,env(safe-area-inset-bottom) + 76px));width:max-content;max-width:88vw;transform:translateX(-50%);background:#24241fec;border-radius:7px;padding:5px 12px;color:#fff3da;text-align:center;font-size:13px;pointer-events:none}
+#finished,#loading{pointer-events:auto;position:fixed;inset:0;display:grid;place-items:center;background:#171c21e0}#finished>div{width:min(80vw,370px);padding:18px 20px;background:#243641;border:1px solid #75868d;border-radius:12px}h1{font-size:22px;margin:.1em 0 .4em}
+@media(max-width:430px){header strong{font-size:16px} .motion button,.steering button{min-width:48px;padding:9px;font-size:15px} #action button{font-size:13px;padding:7px}#track{font-size:11px}}
+@media(max-width:340px){#action{bottom:82px}#prompt{bottom:146px}}
+
+#basin-to-main{position:fixed;top:max(55px,env(safe-area-inset-top) + 55px);right:max(12px,env(safe-area-inset-right));min-height:44px;}
+:host([hidden]){display:none!important;}
+#basin-to-main{z-index:3}#loading{z-index:2}#finished{z-index:2}

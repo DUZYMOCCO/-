@@ -1,0 +1,1 @@
+export const VEHICLE_POINTS = {"cart": {"driver": [54.2, 46.8], "main": [52.7, 33.7], "secondary": [58.4, 40.4], "special": [29.6, 41.3], "support": [45.2, 39]}, "skiff": {"driver": [54, 49.3], "main": [52.7, 36.8], "secondary": [58.7, 42.2], "special": [29.3, 43.7], "support": [45.4, 40.8]}};

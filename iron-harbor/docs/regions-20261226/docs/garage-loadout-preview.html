@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#121819">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>ロカ｜十の車庫区画 装備スロット（試作）</title>
+<style>
+:root{--ink:#f1e7cf;--muted:#c7bda7;--gold:#efb459;--sun:#ffd98b;--line:#655641;--panel:#1b2223;--base:#121819;--grass:#a7d3aa;--warn:#ff9f7f}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  background:radial-gradient(ellipse at 24% 22%,#4b3525a8,transparent 68%),linear-gradient(104deg,#1a1c1b,#151a1b 60%,#121618) #121618;
+  color:var(--ink);font:16px/1.55 "Yu Gothic UI","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+  -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:14px}
+h1{margin:0;font-size:clamp(24px,4.2vw,36px);line-height:1.2;letter-spacing:.06em}
+.kicker{margin:0 0 4px;color:var(--gold);font-size:12px;font-weight:700;letter-spacing:.14em}
+.mock{margin:0;padding:10px 13px;border-left:3px solid #ffb35c;border-radius:0 8px 8px 0;background:#3a2a1ae6;color:#ffe6c4;font-size:13px;line-height:1.55}
+.mock b{color:#ffd27f}
+.statusbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.statusbar div{min-width:0;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.statusbar span{display:block;overflow:hidden;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.1em;white-space:nowrap;text-overflow:ellipsis}
+.statusbar b{display:block;color:var(--sun);font:800 clamp(19px,3vw,25px)/1.2 "Yu Gothic UI","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;font-variant-numeric:tabular-nums}
+.panel{display:grid;gap:11px;padding:13px;border:1px solid var(--line);border-radius:8px;background:linear-gradient(145deg,#302f2b,#212628 72%);box-shadow:0 8px 28px #0003}
+.panel-body{display:grid;gap:11px}
+.control-fold{padding:0;gap:0}
+.fold{margin:0;border:1px solid var(--line);border-radius:8px;background:#1b2223cc}
+.fold>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 11px;color:var(--sun);font-size:13px;font-weight:700;letter-spacing:.04em;cursor:pointer;touch-action:manipulation;list-style:none}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::before{content:'▸';flex:none;color:var(--gold);font-size:12px}
+.fold[open]>summary::before{content:'▾'}
+.fold-summary .fold-title{flex:1 1 auto}
+.fold-hint{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:0}
+.fold-body{display:grid;gap:8px;padding:0 11px 10px}
+.fold-note{margin:0;color:var(--muted);font-size:12px;line-height:1.55}
+.control-fold>.fold-summary{padding:9px 13px}
+.phase-help>.fold-summary{min-height:34px;padding:4px 9px;font-size:11px;font-weight:500;color:var(--muted)}
+.control-fold .panel-body{padding:0 13px 13px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{flex:1 1 auto}
+.phase-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.phase-row button{display:grid;gap:1px;padding:8px 6px;font-size:14px}
+.phase-row small{color:var(--muted);font-size:11px;font-weight:500}
+button{
+  min-width:44px;min-height:48px;padding:8px 14px;border:1px solid #7e6d54;border-radius:4px;
+  background:linear-gradient(#3d3932,#2b2a26);color:var(--ink);font:inherit;font-weight:700;
+  box-shadow:inset 0 1px #fff1;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+}
+button:active:not(:disabled){background:#754825;transform:translateY(1px)}
+button[aria-pressed="true"]{color:var(--sun);border-color:var(--gold);background:#4b3526}
+button.primary{color:#211b17;border-color:#ffcf76 #d69a43 #bf7d2d;background:linear-gradient(#facc76,#e7a546);font-weight:800;box-shadow:inset 0 2px #fff4,0 2px 0 #402c1a}
+button.primary:active:not(:disabled){background:#ffd588}
+button:disabled{opacity:.58;cursor:default}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+@media(hover:hover){button:hover:not(:disabled){filter:brightness(1.1)}}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.section-head span{color:var(--muted);font-size:12px}
+h2{margin:0;font-size:18px;letter-spacing:.05em}
+.bays{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.bay{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:112px;padding:11px;text-align:left;border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,#182729,#111a1c);color:var(--ink);font:inherit;font-weight:700;box-shadow:none;cursor:default}
+.bay[data-occupied="true"]{border-top:3px solid var(--gold);box-shadow:inset 0 0 0 1px #efb45922}
+.bay[data-occupied="true"]:not(div){cursor:pointer}
+.bay[data-occupied="false"]{border-style:dashed;background:#111719}
+button.bay[aria-pressed="true"]{border-color:#b98a4b;border-top:3px solid var(--gold);background:linear-gradient(180deg,#2a4141,#1a2f31);color:var(--sun);box-shadow:inset 0 0 0 1px #efb45944,0 2px 8px #0005}
+button.bay[aria-pressed="true"] .bay-no{color:#e6d5b2}
+button.bay[aria-pressed="true"] .bay-meta{color:#d8cdb9}
+button.bay[aria-expanded="true"]{outline:2px solid var(--gold);outline-offset:1px}
+.bay-no{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.08em}
+.bay-name{color:var(--sun);font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.bay-meta{margin-top:auto;color:var(--muted);font-size:12px}
+.vacant{margin:auto 0;color:#94a3a0;font-size:14px}
+.detail{margin-top:2px;padding:13px;border:1px solid var(--line);border-radius:8px;background:linear-gradient(180deg,#1a2527,#12191b);display:grid;gap:10px}
+.detail[hidden]{display:none}
+.detail-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.detail-heading{margin:0;font-size:17px;letter-spacing:.05em;color:var(--sun)}
+.detail-close{min-height:44px;padding:6px 16px}
+.body-map{position:relative;width:100%;max-width:720px;min-height:230px;margin:0 auto;aspect-ratio:640/360}
+.hull{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hull .hull-line,.hull .hull-wheel{fill:none;stroke:#6d6453;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.hull .hull-wheel{stroke-width:1.3}
+.hull .hull-ground{fill:none;stroke:#5a5344;stroke-width:1;stroke-dasharray:3 7;opacity:.8}
+.pin{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;min-height:44px;padding:2px 4px;border-radius:9px;border:1px solid #7e6d54;background:#263334;color:var(--ink);font:inherit;font-weight:700;box-shadow:none}
+.pin .glyph{display:block;width:22px;height:22px;flex:none}
+.pin-label{font-size:clamp(9px,2.6vw,11px);line-height:1.15;font-weight:700;letter-spacing:.02em;color:var(--muted);white-space:nowrap}
+.pin[data-state="equipped"]{border-color:var(--gold);background:#2e3f40;color:var(--sun);box-shadow:inset 0 0 0 1px #efb45955}
+.pin[data-state="equipped"] .pin-label{color:#ffe3a8}
+.pin[data-state="empty"]{background:transparent;border:1px solid #6c6555;color:#9b9484;box-shadow:none}
+.pin[data-state="empty"] .glyph{stroke-width:1}
+.pin[data-state="empty"] .pin-label{color:#a59d8b}
+.pin[aria-pressed="true"]{outline:2px solid var(--sun);outline-offset:2px}
+.pin[aria-pressed="true"] .pin-label{color:var(--ink)}
+.pin:active:not(:disabled){transform:translate(-50%,-50%);background:#405354}
+.pin[data-state="empty"]:active:not(:disabled){background:#202a2b}
+.pin:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.slot-info{margin:0;min-height:1.5em;font-size:14px;font-weight:700;letter-spacing:.03em;color:var(--sun);text-align:center}
+.footnote{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+.trial-nav{display:flex;justify-content:flex-start}
+.back-link{display:inline-flex;align-items:center;min-height:44px;padding:0 13px;border:1px solid #51686f;border-radius:999px;background:#1b2223;color:var(--sun);font-size:13px;font-weight:700;letter-spacing:.03em;text-decoration:none;touch-action:manipulation}
+.back-link:focus-visible{outline:3px solid var(--sun);outline-offset:-2px}
+.back-link:active{transform:translateY(1px)}
+@media(max-width:900px){.bays{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bay{min-height:100px}}
+@media(max-width:420px){
+  .phase-row{grid-template-columns:1fr}
+  .phase-row button{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left}
+  .statusbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+}
+@media(orientation:landscape) and (max-height:430px){
+  body{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+  .wrap{display:flex;flex-direction:column;min-height:calc(100vh - 16px);gap:6px}
+  header .kicker{font-size:10px;margin-bottom:2px}
+  h1{font-size:20px;line-height:1.15}
+  .fold>summary{min-height:34px;padding:5px 9px;font-size:12px}
+  .fold-body{padding:0 9px 8px}
+  .mock{font-size:11px;padding:6px 8px;line-height:1.45}
+  .footnote{font-size:11px;line-height:1.45}
+  .statusbar{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .statusbar div{padding:3px 6px}
+  .statusbar span{font-size:9px;letter-spacing:.04em}
+  .statusbar b{font-size:16px}
+  .control-fold>.fold-summary{min-height:34px;padding:5px 9px;font-size:12px}
+  .control-fold .panel-body{padding:0 8px 8px;gap:6px}
+  .phase-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .phase-row button{min-height:40px;padding:4px 6px;font-size:12px}
+  .row{gap:4px}
+  .row button{min-height:40px;padding:4px 8px;font-size:12px}
+  .primary{min-height:40px;padding:4px 8px;font-size:12px}
+  .bays-section{margin-top:auto}
+  .bays-section>.section-head{display:none}
+  .bays{grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
+  .bay{min-height:64px;padding:3px 1px;gap:0;justify-content:center;align-items:center;text-align:center;border-radius:6px}
+  .bay-no{font-size:9px;letter-spacing:0;line-height:1.15}
+  .bay-name{font-size:9.5px;line-height:1.1}
+  .bay-meta{display:none}
+  .vacant{margin:0;font-size:10px}
+  .detail{position:fixed;z-index:20;margin:0;padding:7px;gap:5px;max-height:calc(100vh - 16px);overflow:auto;box-shadow:0 12px 34px #000c}
+  .detail-head{gap:6px;flex-wrap:nowrap}
+  .detail-heading{font-size:14px;line-height:1.25}
+  .detail-close{min-height:36px;min-width:56px;padding:4px 12px;font-size:12px}
+  .body-map{min-height:0;height:var(--detail-map-height,140px);aspect-ratio:auto;max-width:none}
+  .pin{min-width:40px;min-height:40px;padding:1px 3px;gap:0;border-radius:8px}
+  .pin .glyph{width:18px;height:18px}
+  .pin-label{font-size:9px}
+  .slot-info{min-height:0;font-size:12px;line-height:1.25;text-align:left}
+  .back-link{min-height:40px;padding:0 10px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}.pin:active:not(:disabled){transform:translate(-50%,-50%)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="trial-nav" aria-label="試遊案内への戻り"><a id="backToGuide" class="back-link" href="./trial-guide.html">← 試遊案内へ戻る</a></nav>
+  <header>
+    <p class="kicker">ロカ・共同ガレージ ／ 装備スロット試作</p>
+    <h1>十の車庫区画</h1>
+  </header>
+  <details class="fold notice-fold" id="notice-fold">
+    <summary><span class="fold-title">非公開試作・表示について</span><span class="fold-hint">説明を開く</span></summary>
+    <div class="fold-body">
+      <p class="mock"><b>試作。</b>既存の工房セーブ（v2）は読み書きせず、この画面の中だけで表示します。空き区画は番号だけで、名前・シルエット・絵を出しません。装備は既存の表と初期状態から読み、新しい数値や絵は使っていません。</p>
+      <p class="footnote">区画は最初から10あり、発見順に詰めません。装備スロットは選んだ区画の車台について、既存データから読んだ位置と状態を線画で示します。表示はこの画面の中だけで、保存も本編への反映もありません。新しい絵はAstraに任せています。</p>
+    </div>
+  </details>
+
+  <div class="statusbar" aria-live="polite">
+    <div><span>発見済み</span><b id="stat-count">0 / 10</b></div>
+    <div><span>空き区画</span><b id="stat-empty">10</b></div>
+    <div><span>いまの状態</span><b id="stat-state">空き区画のみ</b></div>
+    <div><span>試作の保存</span><b id="stat-save">保存なし</b></div>
+  </div>
+
+  <details class="panel control-fold" id="control-fold" open>
+    <summary class="fold-summary"><span class="fold-title">発見を進める</span><span class="fold-hint">操作を開く</span></summary>
+    <div class="panel-body">
+      <div class="phase-row" id="phase-buttons" role="group" aria-label="発見の段階"></div>
+      <button class="primary" id="discover-next" type="button">次の車台を発見</button>
+      <div class="row" role="group" aria-label="確認用の状態">
+        <button id="preset-story" type="button">3体の状態にする</button>
+        <button id="preset-all" type="button">10体の状態にする</button>
+        <button id="preset-empty" type="button">0体に戻す</button>
+      </div>
+      <details class="fold phase-help" id="phase-help">
+        <summary class="fold-summary"><span class="fold-title">発見の案内</span><span class="fold-hint">説明を開く</span></summary>
+        <div class="fold-body"><p class="fold-note"><span id="phase-note"></span></p></div>
+      </details>
+    </div>
+  </details>
+
+  <section class="bays-section" aria-label="十の固定区画">
+    <div class="section-head"><h2>固定区画 1〜10</h2><span>発見済みの車台はロースター番号の区画にだけ入ります</span></div>
+    <div class="bays" id="bays"></div>
+  </section>
+
+  <section id="loadout-detail" class="detail" aria-label="装備スロット" hidden></section>
+</div>
+
+<script type="module">
+import { mountGarageLoadout } from './garage-loadout-preview-ui.js';
+mountGarageLoadout(document);
+</script>
+</body>
+</html>
