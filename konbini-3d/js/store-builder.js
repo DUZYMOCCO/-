@@ -5,9 +5,9 @@
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
 import { STORE_BOUNDS } from './store-layout.js?v=12';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=12';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=13';
 import { buildExteriorScenery } from './exterior-scenery.js?v=12';
-import { buildMiharaTown } from './mihara-town.js?v=12';
+import { buildMiharaTown } from './mihara-town.js?v=13';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**

@@ -533,18 +533,16 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     });
   });
 
-  // 周囲の住宅・雑居ビル窓（夕方〜夜に暖色/寒色ランダム点灯）
+  // 周囲の住宅・雑居ビル窓（夕方〜夜に暖色/寒色ランダム点灯・基礎帯付き）
   const buildingWindowsTex = mk(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = 'rgba(0,0,0,0)';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#2d3340';
+    ctx.fillStyle = '#333b4a';
     ctx.fillRect(0, 0, w, h);
     // 水平スラブ・バルコニー手すり
     for (let r = 0; r < 6; r++) {
       const y = r * 84;
-      ctx.fillStyle = '#3b4252';
+      ctx.fillStyle = '#444e61';
       ctx.fillRect(0, y + 66, w, 18);
-      ctx.fillStyle = 'rgba(15,23,42,0.45)';
+      ctx.fillStyle = 'rgba(15,23,42,0.42)';
       ctx.fillRect(0, y + 62, w, 5);
       for (let c = 0; c < 6; c++) {
         const x = 16 + c * 82;
@@ -563,6 +561,8 @@ export function buildJapaneseAtlases(THREE, registry = []) {
       }
     }
   });
+  buildingWindowsTex.wrapS = THREE.RepeatWrapping;
+  buildingWindowsTex.wrapT = THREE.RepeatWrapping;
 
   // 床・地面のソフト接地シャドウ（接地AOを少し引き締め）
   const contactShadowTex = mk(128, 128, (ctx, w, h) => {
@@ -769,63 +769,160 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     ctx.stroke();
   });
 
-  // 日本の小学校校舎用（横連窓＋コンクリート腰壁＋夕方の教室灯り）
+  // 日本の小学校校舎用（横連窓＋コンクリート腰壁＋夕方の教室灯り＋基礎帯＆接地AO）
   const schoolWindowsTex = mk(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#d8d3c6';
+    ctx.fillStyle = '#dcd7cb';
     ctx.fillRect(0, 0, w, h);
+    const usableH = h - 32;
     const floors = 3;
-    const fh = h / floors;
+    const fh = usableH / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
       // 庇・コンクリート梁の陰影
       ctx.fillStyle = '#bab3a3';
-      ctx.fillRect(0, y0, w, 16);
-      ctx.fillStyle = '#e5e0d4';
-      ctx.fillRect(0, y0 + 16, w, 24);
-      // 教室の横連窓（6スパン）
+      ctx.fillRect(0, y0, w, 14);
+      ctx.fillStyle = '#e7e2d7';
+      ctx.fillRect(0, y0 + 14, w, 20);
+      // 教室の横連窓（6スパン・白サッシ）
       for (let c = 0; c < 6; c++) {
         const wx = 12 + c * 83;
         const lit = ((f * 7 + c * 3) % 5 === 0) || (f === 0 && c < 3);
-        ctx.fillStyle = lit ? '#ffedc2' : '#3a4a5e';
-        ctx.fillRect(wx, y0 + 46, 70, fh - 96);
-        // サッシ格子
-        ctx.strokeStyle = '#8b949e';
+        ctx.fillStyle = lit ? '#ffedc2' : '#354558';
+        ctx.fillRect(wx, y0 + 38, 70, fh - 84);
+        ctx.strokeStyle = '#e2e8f0';
         ctx.lineWidth = 3;
-        ctx.strokeRect(wx, y0 + 46, 70, fh - 96);
+        ctx.strokeRect(wx, y0 + 38, 70, fh - 84);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(wx + 35, y0 + 46);
-        ctx.lineTo(wx + 35, y0 + fh - 50);
+        ctx.moveTo(wx + 35, y0 + 38);
+        ctx.lineTo(wx + 35, y0 + fh - 46);
         ctx.moveTo(wx, y0 + fh * 0.54);
         ctx.lineTo(wx + 70, y0 + fh * 0.54);
         ctx.stroke();
       }
       // 窓台ライン
       ctx.fillStyle = '#b4ada0';
-      ctx.fillRect(0, y0 + fh - 48, w, 8);
+      ctx.fillRect(0, y0 + fh - 44, w, 7);
     }
+    // 基礎巾木＆ソフト接地AOシャドウ帯
+    ctx.fillStyle = '#7e7970';
+    ctx.fillRect(0, h - 32, w, 32);
+    const aoG = ctx.createLinearGradient(0, h - 38, 0, h);
+    aoG.addColorStop(0.0, 'rgba(12, 16, 24, 0.0)');
+    aoG.addColorStop(1.0, 'rgba(12, 16, 24, 0.62)');
+    ctx.fillStyle = aoG;
+    ctx.fillRect(0, h - 38, w, 38);
   }, 1, 1);
+  schoolWindowsTex.wrapS = THREE.RepeatWrapping;
+  schoolWindowsTex.wrapT = THREE.RepeatWrapping;
 
-  // 日本の住宅地外壁用（控えめなサイディング＋夕方の暖かい小窓）
-  const residentialWindowsTex = mk(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#8d929c';
+  // 日本の2階建住宅外壁用（横サイディング＋引き違い小窓＋胴差＋コンクリート基礎＆接地AO）
+  const residentialWindowsTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#9aa1ad';
     ctx.fillRect(0, 0, w, h);
-    // 微妙なサイディング横目地
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
-    for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 2);
-    // 1F/2F 小窓
-    for (const row of [0, 1]) {
-      const y = row === 0 ? 44 : 158;
-      for (const col of [0, 1]) {
-        const x = col === 0 ? 36 : 154;
-        const lit = (row === 1 && col === 0) || (row === 0 && col === 1);
-        ctx.fillStyle = lit ? '#ffdfb0' : '#263142';
-        ctx.fillRect(x, y, 64, 52);
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(x, y, 64, 52);
-      }
+    // 繊細なサイディング横目地
+    for (let y = 0; y < h - 42; y += 16) {
+      ctx.fillStyle = y % 32 === 0 ? 'rgba(15, 23, 42, 0.09)' : 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(0, y, w, 2);
     }
+    // 1F/2F 境界の胴差・水切りライン
+    ctx.fillStyle = '#5c6472';
+    ctx.fillRect(0, 238, w, 10);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.fillRect(0, 248, w, 6);
+    // 軒下シャドウ帯
+    const topAo = ctx.createLinearGradient(0, 0, 0, 32);
+    topAo.addColorStop(0.0, 'rgba(10, 14, 22, 0.42)');
+    topAo.addColorStop(1.0, 'rgba(10, 14, 22, 0.0)');
+    ctx.fillStyle = topAo;
+    ctx.fillRect(0, 0, w, 32);
+
+    // リアルな比率の引き違い小窓（約35%がカーテン越しの暖色点灯）
+    const winSpecs = [
+      { x: 46,  y: 78,  w: 92, h: 72, lit: true },
+      { x: 212, y: 84,  w: 74, h: 62, lit: false },
+      { x: 374, y: 78,  w: 92, h: 72, lit: false },
+      { x: 46,  y: 298, w: 96, h: 80, lit: false },
+      { x: 210, y: 298, w: 94, h: 80, lit: true },
+      { x: 374, y: 304, w: 72, h: 68, lit: false },
+    ];
+    for (const wn of winSpecs) {
+      // 窓枠シャドウ
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.30)';
+      ctx.fillRect(wn.x - 4, wn.y + 4, wn.w + 8, wn.h + 6);
+      // ガラス面
+      ctx.fillStyle = wn.lit ? '#ffdca8' : '#243040';
+      ctx.fillRect(wn.x, wn.y, wn.w, wn.h);
+      if (wn.lit) {
+        ctx.fillStyle = 'rgba(255, 248, 230, 0.42)';
+        ctx.fillRect(wn.x + 4, wn.y + 4, wn.w * 0.42, wn.h - 8);
+      }
+      // アルミサッシ枠＆中央桟
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wn.x, wn.y, wn.w, wn.h);
+      ctx.beginPath();
+      ctx.moveTo(wn.x + wn.w * 0.5, wn.y);
+      ctx.lineTo(wn.x + wn.w * 0.5, wn.y + wn.h);
+      ctx.stroke();
+      // 雨戸・水切り下端
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(wn.x - 5, wn.y + wn.h, wn.w + 10, 6);
+    }
+
+    // 玄関ドア表現（1F右端の一部）
+    ctx.fillStyle = '#47382e';
+    ctx.fillRect(382, 418, 42, 52);
+    // コンクリート基礎＋ソフト接地AOシャドウ帯
+    ctx.fillStyle = '#5f656e';
+    ctx.fillRect(0, h - 42, w, 42);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(0, h - 42, w, 3);
+    const botAo = ctx.createLinearGradient(0, h - 48, 0, h);
+    botAo.addColorStop(0.0, 'rgba(8, 12, 18, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(8, 12, 18, 0.68)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 48, w, 48);
   }, 1, 1);
+  residentialWindowsTex.wrapS = THREE.RepeatWrapping;
+  residentialWindowsTex.wrapT = THREE.RepeatWrapping;
+
+  // 小学校 体育館用（縦リブコンクリート外壁＋上部高窓バンド＋基礎AO）
+  const gymWindowsTex = mk(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#d4d3cc';
+    ctx.fillRect(0, 0, w, h);
+    // 縦リブ陰影
+    for (let x = 0; x < w; x += 32) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+      ctx.fillRect(x, 0, 3, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(x + 3, 0, 2, h);
+    }
+    // 上部高窓バンド（夜のバスケ・バレー照明）
+    ctx.fillStyle = '#7b8494';
+    ctx.fillRect(0, 34, w, 62);
+    for (let x = 8; x < w; x += 62) {
+      ctx.fillStyle = (x % 124 === 8) ? '#ffe8b5' : '#334155';
+      ctx.fillRect(x, 40, 50, 48);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, 40, 50, 48);
+    }
+    // 中間水平ライン
+    ctx.fillStyle = '#9aa1ad';
+    ctx.fillRect(0, 152, w, 8);
+    // コンクリート基礎＋接地AO
+    ctx.fillStyle = '#6c727d';
+    ctx.fillRect(0, h - 28, w, 28);
+    const botAo = ctx.createLinearGradient(0, h - 36, 0, h);
+    botAo.addColorStop(0.0, 'rgba(8, 12, 18, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(8, 12, 18, 0.65)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 36, w, 36);
+  }, 1, 1);
+  gymWindowsTex.wrapS = THREE.RepeatWrapping;
+  gymWindowsTex.wrapT = THREE.RepeatWrapping;
 
   // 美原小学校 校門プレート＆交差点標識
   const schoolSignTex = mk(512, 128, (ctx, w, h) => {
@@ -871,6 +968,7 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     buildingWindowsTex,
     schoolWindowsTex,
     residentialWindowsTex,
+    gymWindowsTex,
     schoolSignTex,
     intersectionSignTex,
     contactShadowTex,

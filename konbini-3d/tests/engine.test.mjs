@@ -501,6 +501,10 @@ test('mihara_1km.json baked GSI dataset is valid and contains Mihara Elementary 
   assert.equal(data.dem.n, 41);
   assert.equal(data.dem.cm.length, 41 * 41);
   assert.ok(data.meta.source.includes('国土地理院'));
+  assert.ok(data.b.some((bld) => bld[0] === 5), 'expected bucket 5 (Mihara Elementary gymnasium)');
+  const orthoPath = path.join(gameDir, 'assets', 'map', 'mihara_ortho.webp');
+  assert.equal(fs.existsSync(orthoPath), true, 'mihara_ortho.webp must exist');
+  assert.ok(fs.statSync(orthoPath).size > 50000, 'mihara_ortho.webp must be non-empty');
 });
 
 test('1km exterior exploration allows 360-degree walking while blocking store back wall and town buildings', () => {

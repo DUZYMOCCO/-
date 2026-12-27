@@ -2,7 +2,7 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=12';
+import { buildKonbiniScene } from './store-builder.js?v=13';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
 import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=12';
 
@@ -822,6 +822,8 @@ export class Konbini3DView {
 
   getProjectedMarkers(game) {
     if (game.phase !== 'playing' && game.phase !== 'spectate') return [];
+    // 非番の見学中に街を散策している間（店舗から26m超）は店内マーカーを非表示にして景観に没入！
+    if (game.phase === 'spectate' && Math.hypot(game.player.x, game.player.z) > 26) return [];
     const out = [];
     const projectPoint = (uid, label, tone, px, py, pz) => {
       this.projVec.set(px, py, pz);

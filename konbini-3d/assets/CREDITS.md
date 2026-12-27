@@ -33,8 +33,9 @@ Pre-baked offline at 512×512 WebP (`albedo`, `normal`, `rough`) from the local 
 - **出典：国土地理院（Geospatial Information Authority of Japan）**
   - 最適化ベクトルタイル（`optimal_bvmap-v1`, z=16）：建物外周（`BldA`）・道路中心線（`RdCL`）・鉄道（`RailCL`）・注記（`Anno`）
   - 基盤地図情報 数値標高モデル 5mメッシュ（`dem5a`, z=15）：地形標高グリッド
+  - シームレス空中写真（`seamlessphoto`, z=17）：`assets/map/mihara_ortho.webp`（夕暮れ調色・オフライン同梱）
   - 対象範囲：埼玉県所沢市美原町・並木（ミニストップ 所沢美原町店 `35.808318, 139.461231` 〜 所沢市立美原小学校周辺 約1km四方）
-  - 焼き付けファイル：`assets/map/mihara_1km.json`（`scripts/bake_mihara_1km.py` により事前変換・オフライン同梱）
+  - 焼き付けファイル：`assets/map/mihara_1km.json` / `assets/map/mihara_ortho.webp`（`scripts/bake_mihara_1km.py` により事前変換・オフライン同梱）
   - 利用規約：国土地理院コンテンツ利用規約（政府標準利用規約第2.0版 / CC BY 4.0 互換）
 
 ## Libraries
