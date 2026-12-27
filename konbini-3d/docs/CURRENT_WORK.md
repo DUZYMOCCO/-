@@ -3,11 +3,11 @@
 ## 製作方針（アセット・質感基準）
 1. **Poly Haven（CC0 1.0）優先**: 屋外アスファルト・歩道コンクリート・店内テラゾ床・外壁タイル・店内外の小物3Dモデル（`WetFloorSign_01`, `wall_clock`, `utility_box_01`, `security_light`, `trashbag`）を公式配布物＋ローカル保管アーカイブから採用し、512px WebPへ最適化。出典・作者・ライセンスは `konbini-3d/assets/CREDITS.md` に記録。
 2. **MatSynth（MPL-2.0）事前ベイクPBR**: 端末での実行時生成を避け、ローカルNVIDIA GPUのWebGPU（`solid.wgsl` / `tools.wgsl`）で `albedo` / `normal` / `rough` の512×512 WebPマップ7種（計21枚・**49KB**）を事前ベイクして導入。
-3. **日本コンビニ固有表現のみカスタム生成**: 看板（`一撃マート 24H OPEN`）、都会の縦型ネオン看板（`ラーメン`/`カラオケ`/`薬ドラッグ`/`CAFE`/`居酒屋`/`P 24H`）、バス停時刻表、路面店ショーウィンドウ、商品パッケージ、雑誌表紙、POS/ATM画面を `pbr-textures.js` で描画。
-4. **軽量バッチ化＆接地・露出管理**: 静的パーツ・周辺建築・遠景高層タワーを `createGeoBatch` で結合、商品は `InstancedMesh` 化、人体リグのジオメトリは `WeakMap` で共有キャッシュ、全什器・車両にソフト接地シャドウを配置、`toneMappingExposure = 0.96` で白飛びゼロを維持。
+3. **日本コンビニ固有表現＆実在街並みデータ（国土地理院 GSI）**: 看板（`ミニ撃ストップ 24H OPEN 美原小学校前`）、ソフトクリーム・ハロハロ・Xポテトの窓ポスター＆のぼり旗、校舎横連窓・住宅サイディング・校門サイン・交差点標識を `pbr-textures.js` で描画。周辺1km×1kmは公式オープンデータ **国土地理院 最適化ベクトルタイル（`optimal_bvmap-v1`）＋5mメッシュ標高（`dem5a`）** をオフライン焼き付け（`assets/map/mihara_1km.json` / 188.5 KB）して使用。
+4. **軽量バッチ化＆接地・露出管理**: 静的パーツを `createGeoBatch` で結合、実在街並み2,231棟＋633本道路＋西武新宿線を `mihara-town.js` でわずか **10ドローコール** に結合、商品は `InstancedMesh` 化、人体リグのジオメトリは `WeakMap` で共有キャッシュ、全什器・車両にソフト接地シャドウを配置、`toneMappingExposure = 1.04` で白飛びゼロを維持。
 
 ## 概要
-Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と、自動ドアからそのまま歩いて出られる夕暮れの都会の街並みを一人称で移動しながら、普通の客がカウンターに置いた商品をタップでスキャンし、**店内7種（天井ぶち抜き・壁ぶち抜き含む）＋店外7種＝計14種の迷惑客**を殴って吹っ飛ばしたりグニャッと脱力ラグドールで倒したりできるアクションコメディ（**`v2.6.0`** / キャッシュ **`v11`**）。
+**ミニストップ 所沢美原町店**（埼玉県所沢市美原町1-2912-1、`35.808318, 139.461231`）をモデルにした3Dコンビニ（`ミニ撃ストップ 24H 美原小学校前`）と、**国土地理院（GSI）オープンデータからオフライン焼き付けした所沢市美原町 1km×1km の実在街並み**（目の前に**所沢市立美原小学校**、周辺に美原中学校・所沢北高校・西武新宿線・新所沢駅方面の街区）を一人称で360度自由に歩き回りながら、普通の客の商品スキャンと**店内7種＋店外7種＝計14種の迷惑客**撃退を楽しめるアクションコメディ（**`v3.0.0`** / キャッシュ **`v12`**）。
 `store-builder.js` は `setLightingMode('bright' | 'night')` で夕暮れトワイライトと深夜ホラー照明を切替可能。
 
 ## いまの機能
@@ -21,10 +21,12 @@ Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と�
   - `spin_drop`（クルッとよろめいてうつ伏せダウン）
   - `launched`（定番の豪快放物線ぶっ飛び。2コンボ以上は発生率アップ）
   - 接地型は `resolvePlayerCollision` で壁・什器抜けを防止し、`ragdollThud` 音とともに約 `2.8〜2.9秒` 床に倒れた後フェード退場。
-- **歩いて出られる都会の街並み（`store-layout.js` + `exterior-scenery.js`、v2.2.0）**:
-  - 自動ドアはプレイヤー自身の接近でも開閉し、店内から駐車場・横断歩道・向かい歩道（`x: -15.2..15.2, z: 5.15..22.6`）へ自由に往来可能。
-  - 駐車セダン・自販機・ゴミ箱・ポール看板・生け垣・電柱・バス停・正面ガラス壁に `EXTERIOR_COLLIDERS` / `FRONT_WALL_COLLIDERS` を設定。
-  - 日本語縦型ネオン看板6基（壁面固定アーム付き）、1F路面店ショーウィンドウ＆オーニング、ガラス製バス停シェルター＋時刻表、歩行者用信号機、向かい側自販機、遠景高層都市スカイライン10棟（縦リピート窓＋点滅航空障害灯）、横断歩道の暖色街路ライト。
+- **所沢市美原町 1km×1km 実在街並み＆ミニストップ所沢美原町店モデル（`scripts/bake_mihara_1km.py` + `js/mihara-town.js` + `assets/map/mihara_1km.json`、v3.0.0）**:
+  - **オフライン焼き付け（193,053 B / 188.5 KB）**: 国土地理院 `optimal_bvmap-v1` z=16（9タイル）＋ `dem5a` z=15（4タイル）を座標回転・整列し、ミニストップ敷地（1棟）を除外して店舗建物とシームレスに接続。
+  - **2,231棟の実在建物・633本の道路・西武新宿線・26ランドマーク**をわずか **10ドローコール**（`Uint16Array` 安全・最大 23,044 頂点）に結合して描画。1800×1800m のシームレスな夕暮れ地平線と `FogExp2(0.0036)`、`sky` ドーム `r=640`（カメラ追従）を適用。
+  - **所沢市立美原小学校**（`x≈109, z≈83`）：校舎横連窓＋夕方の明かり（玄関棟含む全6棟を白系校舎バケットへ統一）、砂地校庭トラック＆コート白線、正門＆フェンス、`所沢市立 美原小学校` 校門サイン、交差点標識 `美原小学校前` を配置。
+  - **ミニストップ所沢美原町店モデル**: ロイヤルブルー（`#005bac`）＋ウォームイエロー（`#facc15`）＋ブライトオレンジ（`#f97316`）のファサード＆ポール看板・店内トリム、`ソフトクリーム`/`ハロハロ`/`Xポテト`/`珈琲` 窓ポスター、`ソフトクリーム ¥270` のぼり旗。
+  - **360度歩行＆O(1)空間ハッシュ衝突判定**: `STORE_BOUNDS.exterior*` を `±480m` へ拡大し、24mセルの空間グリッド（`setTownColliders` / `clearTownColliders`）で2,231棟との衝突を軽量解消。店舗裏口壁（`store_ext_back`）を塞ぎ、自動ドア正面閾値（`z ∈ [doorZ-1.2, doorZ]`）からのみ再入店可能。店舗外16m超では移動速度 `7.5 m/s` で快適に街を散歩可能。10日目帰宅カットシーンの走行距離も美原小学校前通り `+62m` へ延長。
 - **レジカウンター商品置き＆タップでスキャン（`engine.js` + `scene-controller.js` + `index.js`、v2.2.0）**:
   - 通常客がレジに並ぶと `COUNTER_SLOTS`（POSを左・コーヒーマシンを左端へ寄せた中央開放天板＋スキャン用マット上）に1〜3点の3D商品（おにぎり・幕の内弁当・カップ麺・緑茶PET・サンドイッチ・ホットコーヒー）を配置。
   - 画面上の商品を直接タップ（`THREE.Raycaster` ヒット球 `0.24m` ＋ `54px` 画面距離フォールバック）すると `ピッ！` 音＋赤レーザーフラッシュでスキャン。**画面タップによる誤パンチは無効化済み（v2.5.1）**。殴るのは右下の `🔨 殴る！` ボタン（押しっぱなし連打＋ドラッグ視点追従）および PC `Space` キー専用。
@@ -51,26 +53,31 @@ Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と�
 - **スマホ向け「移動しながら殴る」操作（v2.1.0 継続・v2.5.1 誤パンチ防止調整）**:
   - 殴るのは `🔨 殴る！` ボタン専用（押しっぱなし連打＋ドラッグ視点追従）。画面タップは商品スキャン専用に分離し、レジ客への誤爆を防止。迷惑客優先ロックオン＋`yaw` 45% 吸着＋`0.18m` 微踏み込み。
 
-## 計測値（v2.6.0 ヘッドレス Chrome CDP 実測）
-- `shot_v260_interior`: `calls: 319`, `triangles: 45,450`, `hasEnv: true`
-- `shot_v260_exterior`: `calls: 497`, `triangles: 97,532`（GLTF全読込済み・軒下光柱＆路面光だまり＆セダン反射）
-- `shot_v260_street`: `calls: 79`, `triangles: 4,394`（街灯ビーム＆光だまり・横断歩道・高層ビル群）
-- `ERRS: []`
+## 計測値（v3.0.0 ヘッドレス Chrome CDP 実測）
+- `mihara_1km.json`: **193,053 B（188.5 KB）** / 建物 **2,231棟**（店舗除外1）/ 道路 **633本** / 鉄道 **4区間** / ランドマーク **26件** / `dem5a` 41×41
+- `mihara_town_1km`: わずか **10メッシュ / 10ドローコール**（すべて `Uint16Array`・最大 23,044 頂点）
+- `view1_ministop_front`: `calls: 416`, `triangles: 169,546`（ミニ撃ストップ外観・駐車場・背後の実在住宅街）
+- `view2_to_school`: `calls: 21`, `triangles: 45,330`（美原小学校正門・校庭・校舎・夕暮れ空）
+- `view3_birdseye_1km`: `calls: 460`, `triangles: 169,910`（1km四方鳥瞰・シームレス地平線）
+- `colliders: 2231`, `ERRORS: []`
 
 ## 次にやること
-1. **スマホ実機確認（優先度: 高）**: iPhone Safari でのフレームレート（特に `shot1`/`shot4` のドローコール負荷）、商品タップ感度、ラグドール見た目、街並み散歩の体感確認。
-2. **ドローコール最適化（任意・実機で重ければ）**: キャラクターのパーツ数統合や GLTF マテリアル最適化で店内・外観の `calls` を削減。
-3. **深夜ホラーモード展開**: `setLightingMode('night')` を活かした怪異客・停電イベントの追加。
+1. **スマホ実機確認（優先度: 高）**: iPhone Safari でのフレームレート、美原町1km散歩・商品タップ感度・ラグドール見た目の確認。
+2. **ドローコール最適化（任意・実機で重ければ）**: 店舗内装の細かい `Mesh`（152個）や GLTF マテリアル統合で `view1` の `calls` を削減。
+3. **実在街並みのさらなる作り込み**: 西武新宿線（新所沢駅）の電車走行、美原中学校・所沢北高の看板、街灯・信号機の沿道展開。
+4. **深夜ホラーモード展開**: `setLightingMode('night')` を活かした怪異客・停電イベントの追加。
 
 ## ファイル構成
-- `konbini-3d/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v11'`, `gameVersion: '2.6.0'`）
-- `konbini-3d/assets/CREDITS.md` — Poly Haven（CC0）/ MatSynth（MPL-2.0）/ `sedan_cc0.glb` / Lumina SFX（CC0録音クレジット）記録
+- `konbini-3d/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v12'`, `gameVersion: '3.0.0'`）
+- `konbini-3d/assets/CREDITS.md` — 国土地理院（GSI）/ Poly Haven（CC0）/ MatSynth（MPL-2.0）/ `sedan_cc0.glb` / Lumina SFX 記録
+- `konbini-3d/assets/map/mihara_1km.json` — 所沢市美原町 1km×1km 事前焼き付け地図データ（188.5 KB）
+- `konbini-3d/scripts/bake_mihara_1km.py` — 国土地理院タイル焼き付けスクリプト（PWAキャッシュ対象外）
 - `konbini-3d/assets/sfx/` — 21種の 22.05kHz mono WAV（約 **544 KB**）
 - `konbini-3d/assets/models/` — `sedan_cc0.glb`, `polyhaven/{WetFloorSign_01,wall_clock,utility_box_01,security_light,trashbag}/`
 - `konbini-3d/assets/textures/` — `polyhaven/`（12 WebP）, `matsynth/`（21 WebP）
 - `konbini-3d/vendor/` — Three.js r170, `GLTFLoader.js`, `BufferGeometryUtils.js`
-- `konbini-3d/js/` — `store-layout.js`, `pbr-textures.js`, `exterior-scenery.js`, `store-builder.js`, `character-rig.js`, `engine.js`, `sfx.js`, `scene-controller.js`, `index.js`
-- `konbini-3d/tests/engine.test.mjs` — `node:test` 単体テスト（17件）
+- `konbini-3d/js/` — `store-layout.js`, `pbr-textures.js`, `exterior-scenery.js`, `mihara-town.js`, `store-builder.js`, `character-rig.js`, `engine.js`, `sfx.js`, `scene-controller.js`, `index.js`
+- `konbini-3d/tests/engine.test.mjs` — `node:test` 単体テスト（19件）
 
 ## 動作確認手順
 1. 単体テスト: `node --test konbini-3d/tests/*.test.mjs`

@@ -96,91 +96,96 @@ export function loadPBRSuite(THREE) {
 export function buildJapaneseAtlases(THREE, registry = []) {
   const mk = (w, h, fn, rx = 1, ry = 1) => makeCanvasTex(THREE, w, h, fn, registry, rx, ry);
 
-  // 看板ファサード（1536x128 = 12:1 比率で実寸 12.35x1.00m と完全一致・横伸びゼロ！）
+  // 看板ファサード（1536x128 = 12:1 比率で実寸 12.35x1.00m と完全一致・ミニストップ所沢美原町店モデル）
   const fasciaSignTex = mk(1536, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, w, h);
-    // 定番3色ストライプ
-    ctx.fillStyle = '#0f8a4c';
-    ctx.fillRect(0, 0, w, 20);
-    ctx.fillStyle = '#ea580c';
-    ctx.fillRect(0, 20, w, 13);
-    ctx.fillStyle = '#c81e1e';
+    // ミニストップ風 3色ストライプ（ロイヤルブルー＋ウォームイエロー＋ブライトオレンジ）
+    ctx.fillStyle = '#005bac';
+    ctx.fillRect(0, 0, w, 24);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 24, w, 12);
+    ctx.fillStyle = '#f97316';
     ctx.fillRect(0, h - 18, w, 18);
     // パネル継ぎ目
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
     for (let x = 256; x < w; x += 256) ctx.fillRect(x - 1, 0, 2, h);
-    // ロゴアイコン
-    ctx.fillStyle = '#0f8a4c';
+    // ハウス型エンブレム（ロイヤルブルー＆イエロー）
+    ctx.fillStyle = '#005bac';
     ctx.beginPath();
-    ctx.roundRect(380, 42, 58, 58, 10);
+    ctx.roundRect(290, 42, 92, 58, 12);
     ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 38px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 28px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('撃', 409, 72);
+    ctx.fillText('ミニ撃', 336, 72);
     // メイン店名
-    ctx.fillStyle = '#111827';
-    ctx.font = '900 62px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillStyle = '#005bac';
+    ctx.font = '900 58px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('一撃マート', 456, 73);
+    ctx.fillText('ミニ撃ストップ', 398, 73);
     // 24H バッジ
-    ctx.fillStyle = '#ea580c';
+    ctx.fillStyle = '#f97316';
     ctx.beginPath();
-    ctx.roundRect(820, 43, 210, 56, 10);
+    ctx.roundRect(872, 43, 212, 56, 10);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 38px ui-monospace, SFMono-Regular, Menlo, sans-serif';
+    ctx.font = '900 36px ui-monospace, SFMono-Regular, Menlo, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('24H OPEN', 925, 72);
+    ctx.fillText('24H OPEN', 978, 72);
+    // 所沢美原町店 サブバッジ
+    ctx.fillStyle = '#005bac';
+    ctx.font = '800 26px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('美原小学校前', 1106, 73);
   });
 
-  // ロードサイド大型ポール看板
+  // ロードサイド大型ポール看板（ミニストップ風ブルー＆イエロー＆オレンジ）
   const pylonSignTex = mk(256, 512, (ctx, w, h) => {
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#0f8a4c';
-    ctx.fillRect(0, 0, w, 128);
-    ctx.fillStyle = '#ea580c';
-    ctx.fillRect(0, 128, w, 46);
-    ctx.fillStyle = '#c81e1e';
-    ctx.fillRect(0, 174, w, 24);
+    ctx.fillStyle = '#005bac';
+    ctx.fillRect(0, 0, w, 130);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 130, w, 46);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(0, 176, w, 22);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '900 44px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    ctx.fillText('一撃', w * 0.5, 48);
-    ctx.fillText('マート', w * 0.5, 96);
-    ctx.font = '900 30px ui-monospace, sans-serif';
-    ctx.fillText('24時間', w * 0.5, 152);
-    // アイコン案内行
+    ctx.fillText('ミニ撃', w * 0.5, 48);
+    ctx.fillText('ストップ', w * 0.5, 96);
+    ctx.fillStyle = '#005bac';
+    ctx.font = '900 28px ui-monospace, sans-serif';
+    ctx.fillText('24時間', w * 0.5, 154);
     const rows = [
+      { bg: '#fef9c3', fg: '#005bac', t: 'ソフトクリーム' },
+      { bg: '#ffedd5', fg: '#c2410c', t: '店内イートイン' },
       { bg: '#e0f2fe', fg: '#0369a1', t: 'ATM・銀行' },
-      { bg: '#fef3c7', fg: '#b45309', t: '酒・たばこ' },
-      { bg: '#dcfce7', fg: '#15803d', t: '挽きたて珈琲' },
       { bg: '#f1f5f9', fg: '#0f172a', t: '駐車場 P' },
     ];
     rows.forEach((r, i) => {
       const y = 216 + i * 70;
       ctx.fillStyle = r.bg;
       ctx.fillRect(14, y, w - 28, 58);
-      ctx.strokeStyle = 'rgba(15,23,42,0.18)';
+      ctx.strokeStyle = 'rgba(0,91,172,0.22)';
       ctx.lineWidth = 2;
       ctx.strokeRect(14, y, w - 28, 58);
       ctx.fillStyle = r.fg;
-      ctx.font = '900 28px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      ctx.font = '900 26px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
       ctx.fillText(r.t, w * 0.5, y + 30);
     });
   });
 
-  // 窓用プロモーションポスター（4種）
+  // 窓用プロモーションポスター（4種：ミニストップ看板商品！）
   const posterTex = mk(512, 256, (ctx, w, h) => {
     const cards = [
-      { bg: '#7c2d12', band: '#f59e0b', top: '挽きたて', mid: '珈琲', price: '¥120' },
-      { bg: '#991b1b', band: '#fde047', top: '揚げたて', mid: '唐揚棒', price: '¥180' },
-      { bg: '#065f46', band: '#34d399', top: '毎日', mid: '24H', price: '営業中' },
-      { bg: '#1e3a8a', band: '#38bdf8', top: '便利', mid: 'ATM', price: 'コピー' },
+      { bg: '#005bac', band: '#facc15', top: '名物', mid: 'ソフト', price: '¥270' },
+      { bg: '#ea580c', band: '#fef08a', top: '大人気', mid: 'ハロハロ', price: '¥410' },
+      { bg: '#b45309', band: '#fde047', top: 'サクサク', mid: 'Xポテト', price: '¥240' },
+      { bg: '#1e3a8a', band: '#38bdf8', top: '挽きたて', mid: '珈琲', price: '¥120' },
     ];
     cards.forEach((c, i) => {
       const x = i * 128;
@@ -196,7 +201,7 @@ export function buildJapaneseAtlases(THREE, registry = []) {
       ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
       ctx.fillText(c.top, x + 64, 45);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 32px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      ctx.font = '900 26px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
       ctx.fillText(c.mid, x + 64, 134);
       ctx.fillStyle = '#fde047';
       ctx.font = '900 30px ui-monospace, sans-serif';
@@ -204,23 +209,23 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     });
   });
 
-  // のぼり旗
+  // のぼり旗（ソフトクリーム ¥270）
   const noboriTex = mk(256, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = '#005bac';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#fef08a';
+    ctx.fillStyle = '#facc15';
     ctx.fillRect(14, 14, w - 28, h - 28);
-    ctx.fillStyle = '#b91c1c';
+    ctx.fillStyle = '#005bac';
     ctx.fillRect(28, 28, w - 56, h - 56);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const chars = ['挽', 'き', 'た', 'て', '珈', '琲'];
-    ctx.font = '900 54px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    chars.forEach((ch, i) => ctx.fillText(ch, w * 0.5, 86 + i * 56));
+    const chars = ['ソ', 'フ', 'ト', 'ク', 'リ', '｜', 'ム'];
+    ctx.font = '900 48px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    chars.forEach((ch, i) => ctx.fillText(ch, w * 0.5, 72 + i * 52));
     ctx.fillStyle = '#fde047';
     ctx.font = '900 44px ui-monospace, sans-serif';
-    ctx.fillText('¥120', w * 0.5, 442);
+    ctx.fillText('¥270', w * 0.5, 444);
   });
 
   // スナック・カップ麺パッケージ（単色キューブを撲滅）
@@ -764,6 +769,91 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     ctx.stroke();
   });
 
+  // 日本の小学校校舎用（横連窓＋コンクリート腰壁＋夕方の教室灯り）
+  const schoolWindowsTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#d8d3c6';
+    ctx.fillRect(0, 0, w, h);
+    const floors = 3;
+    const fh = h / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      // 庇・コンクリート梁の陰影
+      ctx.fillStyle = '#bab3a3';
+      ctx.fillRect(0, y0, w, 16);
+      ctx.fillStyle = '#e5e0d4';
+      ctx.fillRect(0, y0 + 16, w, 24);
+      // 教室の横連窓（6スパン）
+      for (let c = 0; c < 6; c++) {
+        const wx = 12 + c * 83;
+        const lit = ((f * 7 + c * 3) % 5 === 0) || (f === 0 && c < 3);
+        ctx.fillStyle = lit ? '#ffedc2' : '#3a4a5e';
+        ctx.fillRect(wx, y0 + 46, 70, fh - 96);
+        // サッシ格子
+        ctx.strokeStyle = '#8b949e';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(wx, y0 + 46, 70, fh - 96);
+        ctx.beginPath();
+        ctx.moveTo(wx + 35, y0 + 46);
+        ctx.lineTo(wx + 35, y0 + fh - 50);
+        ctx.moveTo(wx, y0 + fh * 0.54);
+        ctx.lineTo(wx + 70, y0 + fh * 0.54);
+        ctx.stroke();
+      }
+      // 窓台ライン
+      ctx.fillStyle = '#b4ada0';
+      ctx.fillRect(0, y0 + fh - 48, w, 8);
+    }
+  }, 1, 1);
+
+  // 日本の住宅地外壁用（控えめなサイディング＋夕方の暖かい小窓）
+  const residentialWindowsTex = mk(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#8d929c';
+    ctx.fillRect(0, 0, w, h);
+    // 微妙なサイディング横目地
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+    for (let y = 0; y < h; y += 16) ctx.fillRect(0, y, w, 2);
+    // 1F/2F 小窓
+    for (const row of [0, 1]) {
+      const y = row === 0 ? 44 : 158;
+      for (const col of [0, 1]) {
+        const x = col === 0 ? 36 : 154;
+        const lit = (row === 1 && col === 0) || (row === 0 && col === 1);
+        ctx.fillStyle = lit ? '#ffdfb0' : '#263142';
+        ctx.fillRect(x, y, 64, 52);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, y, 64, 52);
+      }
+    }
+  }, 1, 1);
+
+  // 美原小学校 校門プレート＆交差点標識
+  const schoolSignTex = mk(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#1e3a8a';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.fillStyle = '#1e293b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 44px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillText('所沢市立 美原小学校', w * 0.5, h * 0.52);
+  });
+
+  const intersectionSignTex = mk(512, 140, (ctx, w, h) => {
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 50px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillText('美原小学校前', w * 0.5, h * 0.52);
+  });
+
   return {
     fasciaSignTex,
     pylonSignTex,
@@ -779,6 +869,10 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     posScreenTex,
     atmScreenTex,
     buildingWindowsTex,
+    schoolWindowsTex,
+    residentialWindowsTex,
+    schoolSignTex,
+    intersectionSignTex,
     contactShadowTex,
     volumetricBeamTex,
     lightPoolTex,
@@ -787,13 +881,13 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     urbanSigns,
     busStopTex,
     storefrontTex,
-    headerCup: makeHeaderTex('カップ麺・インスタント食品', '#c81e1e'),
-    headerSnack: makeHeaderTex('スナック・お菓子・パン', '#ea580c'),
-    headerBento: makeHeaderTex('お弁当・おにぎり・サンドイッチ', '#0f8a4c'),
-    headerHotSnack: makeHeaderTex('できたてホットスナック', '#b45309'),
+    headerCup: makeHeaderTex('カップ麺・インスタント食品', '#f97316'),
+    headerSnack: makeHeaderTex('スナック・お菓子・パン', '#eab308', '#0f172a'),
+    headerBento: makeHeaderTex('お弁当・おにぎり・サンドイッチ', '#005bac'),
+    headerHotSnack: makeHeaderTex('できたてホットスナック・ソフト', '#f97316'),
     headerStaffOnly: makeHeaderTex('関係者以外 立入禁止', '#7f1d1d'),
-    headerAtm: makeHeaderTex('ATM 24H', '#0f8a4c'),
-    headerAisleL: makeHeaderTex('飲料・お弁当・冷凍', '#0284c7'),
-    headerAisleR: makeHeaderTex('菓子・カップ麺・日用品', '#ea580c'),
+    headerAtm: makeHeaderTex('ATM 24H', '#005bac'),
+    headerAisleL: makeHeaderTex('飲料・お弁当・冷凍', '#005bac'),
+    headerAisleR: makeHeaderTex('菓子・カップ麺・日用品', '#f97316'),
   };
 }

@@ -4,9 +4,10 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=9';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=11';
-import { buildExteriorScenery } from './exterior-scenery.js?v=11';
+import { STORE_BOUNDS } from './store-layout.js?v=12';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=12';
+import { buildExteriorScenery } from './exterior-scenery.js?v=12';
+import { buildMiharaTown } from './mihara-town.js?v=12';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -76,10 +77,10 @@ function createGeoBatch(THREE) {
   return { registerMaterial, addBox, build };
 }
 
-export function buildKonbiniScene(THREE) {
+export function buildKonbiniScene(THREE, opts = {}) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#1b2338');
-  scene.fog = new THREE.FogExp2('#1b2338', 0.0135);
+  scene.background = new THREE.Color('#1e273e');
+  scene.fog = new THREE.FogExp2('#1e273e', 0.0036);
 
   const root = new THREE.Group();
   scene.add(root);
@@ -136,9 +137,10 @@ export function buildKonbiniScene(THREE) {
   millSteelMat.envMapIntensity = 1.05;
 
   const shelfMetalMat = new THREE.MeshStandardMaterial({ color: '#d4d8df', roughness: 0.42, metalness: 0.25 });
-  const shelfGreenMat = new THREE.MeshStandardMaterial({ color: '#0f8a4c', roughness: 0.45, metalness: 0.1 });
-  const shelfOrangeMat = new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.45, metalness: 0.1 });
-  const shelfRedMat = new THREE.MeshStandardMaterial({ color: '#c81e1e', roughness: 0.45, metalness: 0.1 });
+  // ミニストップ所沢美原町店モデルのアクセント（ロイヤルブルー・ウォームイエロー・ブライトオレンジ）
+  const shelfGreenMat = new THREE.MeshStandardMaterial({ color: '#005bac', roughness: 0.42, metalness: 0.12 });
+  const shelfOrangeMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.42, metalness: 0.1 });
+  const shelfRedMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.42, metalness: 0.1 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#c8e4ef',
     transparent: true,
@@ -181,8 +183,11 @@ export function buildKonbiniScene(THREE) {
     root.add(m);
   };
 
-  // ---- 屋外トワイライト空・駐車場・2車線道路・街並み・CC0車両・Poly Haven屋外小物 ----
+  // ---- 屋外トワイライト空・駐車場・店舗前幹線道路・CC0車両・Poly Haven屋外小物 ----
   const exterior = buildExteriorScenery(THREE, root, pbr, atlases, texRegistry, batch);
+
+  // ---- 所沢市美原町 1km×1km 実在街並み＆所沢市立美原小学校（国土地理院 GSI データ） ----
+  const miharaTown = buildMiharaTown(THREE, root, pbr, atlases, texRegistry, opts);
 
   // ---- 店内床（Poly Haven terrazzo_tiles PBR）＆入口マット ----
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(12.0, 10.0), floorMat);
@@ -801,31 +806,41 @@ export function buildKonbiniScene(THREE) {
       if (mode === 'night') {
         scene.background.set('#060912');
         scene.fog.color.set('#060912');
-        scene.fog.density = 0.036;
+        scene.fog.density = 0.012;
         hemi.intensity = 0.22;
         mainLightL.intensity = 3.2;
         mainLightR.intensity = 2.6;
         mainLightF.intensity = 2.4;
         extDirLight.intensity = 0.1;
         exterior.setNight(1.0);
+        miharaTown.setNight(1.0);
       } else {
-        scene.background.set('#1b2338');
-        scene.fog.color.set('#1b2338');
-        scene.fog.density = 0.0135;
+        scene.background.set('#1e273e');
+        scene.fog.color.set('#1e273e');
+        scene.fog.density = 0.0036;
         hemi.intensity = 0.68;
         mainLightL.intensity = 7.8;
         mainLightR.intensity = 7.8;
         mainLightF.intensity = 6.8;
         extDirLight.intensity = 0.52;
         exterior.setNight(0.0);
+        miharaTown.setNight(0.0);
       }
     },
+    getGroundY(x, z) {
+      return miharaTown.getGroundY(x, z);
+    },
+    syncCamera(camX, camZ) {
+      exterior.setSkyCenter(camX, camZ);
+    },
+    miharaTown,
     update(dt, elapsed) {
       exterior.update(dt, elapsed);
     },
     dispose() {
       disposed = true;
       exterior.dispose();
+      miharaTown.dispose();
       for (const t of texRegistry) t.dispose();
     },
   };

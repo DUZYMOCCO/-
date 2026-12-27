@@ -8,8 +8,12 @@ import {
   FRONT_WALL_COLLIDERS,
   EXTERIOR_COLLIDERS,
   SPOTS,
+  isInsideStore,
+  setTownColliders,
+  clearTownColliders,
+  getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=9';
+} from './store-layout.js?v=12';
 
 export {
   STORE_BOUNDS,
@@ -18,6 +22,10 @@ export {
   FRONT_WALL_COLLIDERS,
   EXTERIOR_COLLIDERS,
   SPOTS,
+  isInsideStore,
+  setTownColliders,
+  clearTownColliders,
+  getTownColliderCount,
   resolvePlayerCollision,
 };
 
@@ -343,7 +351,7 @@ export class KonbiniActionGame {
       hairStyle: 'short',
       hairColor: '#1e1b18',
       heightScale: 1.0,
-      shirt: '#0f8a4c',
+      shirt: '#005bac',
       pants: '#1e293b',
       x: SPOTS.registerWork.x,
       y: 0,
@@ -398,7 +406,9 @@ export class KonbiniActionGame {
     const nf = mag > 1 ? forward / mag : forward;
     const ns = mag > 1 ? strafe / mag : strafe;
 
-    const speed = 4.3;
+    const prevInside = isInsideStore(this.player.x, this.player.z);
+    const farOut = Math.hypot(this.player.x, this.player.z) > 16;
+    const speed = farOut ? 7.5 : 4.5;
     const fx = Math.sin(this.player.yaw);
     const fz = Math.cos(this.player.yaw);
     const rx = -Math.cos(this.player.yaw);
@@ -406,7 +416,7 @@ export class KonbiniActionGame {
 
     const nx = this.player.x + (fx * nf + rx * ns) * speed * dt;
     const nz = this.player.z + (fz * nf + rz * ns) * speed * dt;
-    const resolved = resolvePlayerCollision(nx, nz, 0.42);
+    const resolved = resolvePlayerCollision(nx, nz, 0.42, prevInside);
     this.player.x = resolved.x;
     this.player.z = resolved.z;
   }

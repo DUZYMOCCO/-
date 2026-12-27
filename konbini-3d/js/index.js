@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=9';
-import { Konbini3DView } from './scene-controller.js?v=11';
+import { KonbiniActionGame } from './engine.js?v=12';
+import { Konbini3DView } from './scene-controller.js?v=12';
 import {
   unlockSfx,
   playDoorChime,
@@ -133,7 +133,7 @@ export default {
         <div class="k3-modal" id="k3-title-modal">
           <div class="k3-card">
             <div class="k3-title">僕、アルバイトォォ！3D</div>
-            <div class="k3-sub">普通の客の商品はタップでスキャン。迷惑客はハンマーで撃退！<br>10連勤ごとに車で帰宅。非番の日はオート店員を見学！</div>
+            <div class="k3-sub">舞台：所沢市美原町 1km四方（美原小学校前）<br>普通の客はタップでスキャン。迷惑客はハンマーで撃退！</div>
             <div class="k3-meta" id="k3-title-meta"></div>
             <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
             <button type="button" class="k3-btn" id="k3-spectate-btn">👀 非番で見学（オート店員）</button>

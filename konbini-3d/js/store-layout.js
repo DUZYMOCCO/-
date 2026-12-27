@@ -12,10 +12,10 @@ export const STORE_BOUNDS = {
   doorMinX: -1.35,
   doorMaxX: 1.35,
   doorZ: 5.0,
-  exteriorMinX: -15.2,
-  exteriorMaxX: 15.2,
-  exteriorMinZ: 5.15,
-  exteriorMaxZ: 22.6,
+  exteriorMinX: -480,
+  exteriorMaxX: 480,
+  exteriorMinZ: -480,
+  exteriorMaxZ: 480,
 };
 
 // レジカウンター上の商品配置スロット（POS・ホットスナック間の開放天板）
@@ -51,10 +51,11 @@ export const FRONT_WALL_COLLIDERS = [
   { id: 'front_wall_right', minX: 1.35, maxX: 6.2, minZ: 4.82, maxZ: 5.18 },
 ];
 
-// 屋外の街並み・駐車場・建物コライダー（exterior-scenery.js と一致）
+// 屋外の街並み・駐車場・店舗外壁コライダー（exterior-scenery.js と一致）
 export const EXTERIOR_COLLIDERS = [
   { id: 'store_ext_left', minX: -6.25, maxX: -5.8, minZ: -5.2, maxZ: 5.18 },
   { id: 'store_ext_right', minX: 5.8, maxX: 6.25, minZ: -5.2, maxZ: 5.18 },
+  { id: 'store_ext_back', minX: -6.25, maxX: 6.25, minZ: -5.25, maxZ: -4.82 },
   { id: 'ext_vending', minX: 4.58, maxX: 5.72, minZ: 5.16, maxZ: 5.92 },
   { id: 'ext_trash_bins', minX: -5.32, maxX: -3.98, minZ: 5.18, maxZ: 5.86 },
   { id: 'ext_car_1', minX: -4.15, maxX: -2.25, minZ: 7.85, maxZ: 12.25 },
@@ -66,8 +67,77 @@ export const EXTERIOR_COLLIDERS = [
   { id: 'ext_pole_1', minX: -4.45, maxX: -3.95, minZ: 12.85, maxZ: 13.35 },
   { id: 'ext_pole_2', minX: 5.55, maxX: 6.05, minZ: 12.85, maxZ: 13.35 },
   { id: 'ext_pole_3', minX: 13.35, maxX: 13.85, minZ: 12.85, maxZ: 13.35 },
-  { id: 'ext_bus_stop', minX: -9.1, maxX: -5.9, minZ: 21.8, maxZ: 23.0 },
 ];
+
+// 1km×1km 美原町実在建物用の軽量空間ハッシュグリッド（O(1)衝突判定）
+const GRID_CELL = 24;
+let townGrid = new Map();
+let townColliderCount = 0;
+
+export function setTownColliders(aabbs) {
+  townGrid = new Map();
+  townColliderCount = 0;
+  if (!Array.isArray(aabbs)) return;
+  for (const c of aabbs) {
+    const gx0 = Math.floor(c.minX / GRID_CELL);
+    const gx1 = Math.floor(c.maxX / GRID_CELL);
+    const gz0 = Math.floor(c.minZ / GRID_CELL);
+    const gz1 = Math.floor(c.maxZ / GRID_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = `${gx},${gz}`;
+        let list = townGrid.get(key);
+        if (!list) {
+          list = [];
+          townGrid.set(key, list);
+        }
+        list.push(c);
+      }
+    }
+    townColliderCount++;
+  }
+}
+
+export function clearTownColliders() {
+  townGrid = new Map();
+  townColliderCount = 0;
+}
+
+export function getTownColliderCount() {
+  return townColliderCount;
+}
+
+export function isInsideStore(x, z) {
+  return (
+    x >= STORE_BOUNDS.minX &&
+    x <= STORE_BOUNDS.maxX &&
+    z >= STORE_BOUNDS.minZ &&
+    z <= STORE_BOUNDS.doorZ
+  );
+}
+
+function queryTownColliders(x, z, radius) {
+  if (townGrid.size === 0) return [];
+  const gx0 = Math.floor((x - radius) / GRID_CELL);
+  const gx1 = Math.floor((x + radius) / GRID_CELL);
+  const gz0 = Math.floor((z - radius) / GRID_CELL);
+  const gz1 = Math.floor((z + radius) / GRID_CELL);
+  const seen = new Set();
+  const out = [];
+  for (let gx = gx0; gx <= gx1; gx++) {
+    for (let gz = gz0; gz <= gz1; gz++) {
+      const list = townGrid.get(`${gx},${gz}`);
+      if (!list) continue;
+      for (const c of list) {
+        if (!seen.has(c)) {
+          seen.add(c);
+          out.push(c);
+        }
+      }
+    }
+  }
+  return out;
+}
 
 export const SPOTS = {
   playerStart: { x: -3.1, z: -3.95, yaw: 0.32 },
@@ -127,38 +197,87 @@ function pushOutOfAABB(px, pz, c, radius) {
 }
 
 /**
- * プレイヤー（およびラグドール本体）の円と壁・什器・屋外街並みAABBの衝突解消
+ * プレイヤー（およびラグドール本体）の円と壁・什器・屋外街並み・美原町1km建物の衝突解消
  */
-export function resolvePlayerCollision(x, z, radius = 0.42) {
+export function resolvePlayerCollision(x, z, radius = 0.42, prevInside = null) {
   let px = x;
   let pz = z;
 
-  const isOutside = pz > STORE_BOUNDS.doorZ;
-  if (!isOutside) {
-    px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
-    pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
-  } else {
-    px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
-    pz = Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz);
+  const inside = prevInside === null ? (pz <= STORE_BOUNDS.doorZ) : prevInside;
+
+  if (inside) {
+    // 自動ドア開口から外へ抜ける動きを許可
+    const exitingDoor =
+      pz > STORE_BOUNDS.doorZ &&
+      px >= STORE_BOUNDS.doorMinX + 0.1 &&
+      px <= STORE_BOUNDS.doorMaxX - 0.1;
+
+    if (!exitingDoor) {
+      px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
+      pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
+    }
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (const c of COLLIDERS) {
+        const next = pushOutOfAABB(px, pz, c, radius);
+        px = next.x;
+        pz = next.z;
+      }
+      for (const c of FRONT_WALL_COLLIDERS) {
+        const next = pushOutOfAABB(px, pz, c, radius);
+        px = next.x;
+        pz = next.z;
+      }
+      if (!exitingDoor) {
+        px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
+        pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
+      }
+    }
+    return { x: px, z: pz };
   }
 
+  // 屋外（1km×1km 美原町）：店舗外壁・駐車場プロップ・実在建物AABBを解消
+  px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
+  pz = Math.max(STORE_BOUNDS.exteriorMinZ + radius, Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz));
+
   for (let pass = 0; pass < 2; pass++) {
-    const activeList = pz <= STORE_BOUNDS.doorZ
-      ? [...COLLIDERS, ...FRONT_WALL_COLLIDERS]
-      : [...FRONT_WALL_COLLIDERS, ...EXTERIOR_COLLIDERS];
-    for (const c of activeList) {
+    // 自動ドア開口付近（z ∈ [doorZ-1.2, doorZ]）から店舗内へ戻る動きのみ許可
+    const enteringDoor =
+      pz <= STORE_BOUNDS.doorZ &&
+      pz >= STORE_BOUNDS.doorZ - 1.2 &&
+      px >= STORE_BOUNDS.doorMinX &&
+      px <= STORE_BOUNDS.doorMaxX;
+
+    if (!enteringDoor) {
+      for (const c of EXTERIOR_COLLIDERS) {
+        const next = pushOutOfAABB(px, pz, c, radius);
+        px = next.x;
+        pz = next.z;
+      }
+    } else {
+      for (const c of COLLIDERS) {
+        const next = pushOutOfAABB(px, pz, c, radius);
+        px = next.x;
+        pz = next.z;
+      }
+    }
+    for (const c of FRONT_WALL_COLLIDERS) {
       const next = pushOutOfAABB(px, pz, c, radius);
       px = next.x;
       pz = next.z;
     }
-    // 押し戻し後にドアを跨いでいたら再度クランプ
-    if (pz <= STORE_BOUNDS.doorZ) {
-      px = Math.max(STORE_BOUNDS.minX + radius, Math.min(STORE_BOUNDS.maxX - radius, px));
-      pz = Math.max(STORE_BOUNDS.minZ + radius, pz);
-    } else {
-      px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
-      pz = Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz);
+    // 店舗周辺外の美原町実在建物
+    if (!enteringDoor && townColliderCount > 0) {
+      const nearby = queryTownColliders(px, pz, radius + 0.5);
+      for (const c of nearby) {
+        const next = pushOutOfAABB(px, pz, c, radius);
+        px = next.x;
+        pz = next.z;
+      }
     }
+
+    px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
+    pz = Math.max(STORE_BOUNDS.exteriorMinZ + radius, Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz));
   }
 
   return { x: px, z: pz };

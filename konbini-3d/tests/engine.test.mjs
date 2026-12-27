@@ -12,6 +12,8 @@ import {
   SPOTS,
   COLLIDERS,
   EXTERIOR_COLLIDERS,
+  setTownColliders,
+  clearTownColliders,
   resolvePlayerCollision,
   createRng,
   KonbiniActionGame,
@@ -486,4 +488,46 @@ test('moving while punching applies subtle aim assist, micro-lunge, and respects
   assert.equal(n.state, 'launched');
   assert.ok(g.player.yaw > yawBefore, 'aim assist must gently turn toward nuisance');
   assert.ok(Number.isFinite(g.player.x) && Number.isFinite(g.player.z));
+});
+
+test('mihara_1km.json baked GSI dataset is valid and contains Mihara Elementary & >1500 buildings', () => {
+  const gameDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const mapPath = path.join(gameDir, 'assets', 'map', 'mihara_1km.json');
+  assert.equal(fs.existsSync(mapPath), true, 'mihara_1km.json must exist');
+  const data = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+  assert.ok(Array.isArray(data.b) && data.b.length > 1500, `expected >1500 buildings, got ${data.b?.length}`);
+  assert.ok(Array.isArray(data.r) && data.r.length > 500, `expected >500 roads, got ${data.r?.length}`);
+  assert.ok(Array.isArray(data.landmarks) && data.landmarks.some((l) => l.name.includes('市立美原小学校')));
+  assert.equal(data.dem.n, 41);
+  assert.equal(data.dem.cm.length, 41 * 41);
+  assert.ok(data.meta.source.includes('国土地理院'));
+});
+
+test('1km exterior exploration allows 360-degree walking while blocking store back wall and town buildings', () => {
+  clearTownColliders();
+  setTownColliders([
+    { minX: 70, maxX: 80, minZ: 70, maxZ: 80 },
+  ]);
+
+  // 店舗周辺を360度移動できる（背面の街・美原小学校方向）
+  const north = resolvePlayerCollision(80, -120, 0.42, false);
+  assert.equal(north.x, 80);
+  assert.equal(north.z, -120);
+
+  const school = resolvePlayerCollision(110, 90, 0.42, false);
+  assert.equal(school.x, 110);
+  assert.equal(school.z, 90);
+
+  // 実在建物AABBの中へは侵入できない
+  const insideTownBld = resolvePlayerCollision(74, 74, 0.42, false);
+  const stillInBld =
+    insideTownBld.x > 70 && insideTownBld.x < 80 &&
+    insideTownBld.z > 70 && insideTownBld.z < 80;
+  assert.equal(stillInBld, false, 'player must be pushed outside town building AABB');
+
+  // 店舗裏口（z = -5.1）から壁を突き抜けて店内へ入れない
+  const backWall = resolvePlayerCollision(0, -5.1, 0.42, false);
+  assert.ok(backWall.z <= -5.25 - 0.41, `expected back wall pushout, got z=${backWall.z}`);
+
+  clearTownColliders();
 });

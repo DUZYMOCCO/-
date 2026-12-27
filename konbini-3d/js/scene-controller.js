@@ -2,9 +2,9 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=11';
+import { buildKonbiniScene } from './store-builder.js?v=12';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION } from './engine.js?v=9';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=12';
 
 /**
  * 夕暮れトワイライト＆店内蛍光灯・街ネオンを焼き込んだ軽量環境マップ（PMREM IBL）
@@ -248,10 +248,12 @@ export class Konbini3DView {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
 
-    this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.1, 180);
+    this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.12, 780);
     this.camera.rotation.order = 'YXZ';
 
-    const built = buildKonbiniScene(THREE);
+    const built = buildKonbiniScene(THREE, {
+      onCollidersReady: (aabbs) => setTownColliders(aabbs),
+    });
     this.scene = built.scene;
     this.store = built;
     this.envRT = buildTwilightEnvMap(THREE, this.renderer);
@@ -786,7 +788,9 @@ export class Konbini3DView {
       shakeY = (Math.random() - 0.5) * m;
     }
     const walkBob = moving ? Math.sin(game.phaseTime * 11) * 0.032 : 0;
-    this.camera.position.set(game.player.x + shakeX, 1.56 + walkBob + shakeY, game.player.z);
+    const groundY = this.store.getGroundY ? this.store.getGroundY(game.player.x, game.player.z) : 0;
+    this.camera.position.set(game.player.x + shakeX, groundY + 1.56 + walkBob + shakeY, game.player.z);
+    if (this.store.syncCamera) this.store.syncCamera(this.camera.position.x, this.camera.position.z);
     this.camera.rotation.y = game.player.yaw + Math.PI;
     this.camera.rotation.x = game.player.pitch;
 
@@ -857,6 +861,7 @@ export class Konbini3DView {
   }
 
   dispose() {
+    clearTownColliders();
     if (this.store && this.store.dispose) this.store.dispose();
     if (this.envRT) {
       this.scene.environment = null;

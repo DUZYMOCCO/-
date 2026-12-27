@@ -94,7 +94,7 @@ function createTwilightSky(THREE) {
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(96, 24, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(640, 24, 16), mat);
   mesh.frustumCulled = false;
   return { mesh, uniforms, mat };
 }
@@ -184,13 +184,13 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     opacity: 0.75,
   });
 
-  // ---- 駐車場・2車線道路（Poly Haven asphalt_04 PBR） ----
-  const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(96, 76), asphaltMat);
+  // ---- 駐車場・店舗前幹線道路（Poly Haven asphalt_04 PBR・1km GSI道路網へ接続） ----
+  const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(56, 22), asphaltMat);
   roadPlane.rotation.x = -Math.PI * 0.5;
-  roadPlane.position.set(0, -0.02, 21.5);
+  roadPlane.position.set(0, -0.015, 14.2);
   root.add(roadPlane);
 
-  // ---- 店舗前コンクリート歩道エプロン＆スロープ＆向かい歩道（Poly Haven cracked_concrete PBR） ----
+  // ---- 店舗前コンクリート歩道エプロン＆スロープ（Poly Haven cracked_concrete PBR） ----
   const apron = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.10, 2.35), concreteMat);
   apron.position.set(0, 0.03, 6.12);
   root.add(apron);
@@ -200,14 +200,8 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   ramp.rotation.x = 0.15;
   root.add(ramp);
 
-  // 反対側の歩道
-  const oppWalk = new THREE.Mesh(new THREE.BoxGeometry(68, 0.14, 3.0), concreteMat);
-  oppWalk.position.set(0, 0.05, 22.8);
-  root.add(oppWalk);
-
   // 縁石ブロック
   batch.addBox('ext_conc', 0, 0.08, 7.31, 15.2, 0.12, 0.14);
-  batch.addBox('ext_conc', 0, 0.11, 21.3, 68, 0.18, 0.18);
 
   // ---- 道路白線・駐車枠・横断歩道（バッチ化で1ドローコール） ----
   const lineMatKey = 'road_paint';
@@ -550,188 +544,18 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     root.add(walkLamp);
   }
 
-  // ---- 向かい側の都会バス停シェルター・2台目の自販機・ベンチ ----
-  const busGlassMat = new THREE.MeshStandardMaterial({
-    color: '#bae6fd',
-    transparent: true,
-    opacity: 0.28,
-    roughness: 0.12,
-    metalness: 0.3,
-    depthWrite: false,
-  });
-  batch.addBox('ext_steel', -7.5, 2.52, 22.35, 3.2, 0.12, 1.3);
-  batch.addBox('ext_alum', -9.02, 1.28, 22.85, 0.08, 2.5, 0.08);
-  batch.addBox('ext_alum', -5.98, 1.28, 22.85, 0.08, 2.5, 0.08);
-  batch.addBox('ext_alum', -7.5, 0.52, 22.35, 1.85, 0.08, 0.42); // ベンチ座面
-  batch.addBox('ext_steel', -8.25, 0.26, 22.35, 0.08, 0.52, 0.36);
-  batch.addBox('ext_steel', -6.75, 0.26, 22.35, 0.08, 0.52, 0.36);
-  const busGlassBack = new THREE.Mesh(new THREE.BoxGeometry(2.96, 2.25, 0.05), busGlassMat);
-  busGlassBack.position.set(-7.5, 1.34, 22.85);
-  root.add(busGlassBack);
-  const busMap = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.95, 1.42),
-    new THREE.MeshStandardMaterial({
-      map: atlases.busStopTex,
-      emissiveMap: atlases.busStopTex,
-      emissive: '#ffffff',
-      emissiveIntensity: 0.55,
-      roughness: 0.28,
-    })
-  );
-  busMap.position.set(-9.02, 1.35, 22.26);
-  busMap.rotation.y = Math.PI;
-  root.add(busMap);
-
-  // 向かい歩道の明るい自販機
-  const vend2Body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.84, 0.68), steelDarkMat);
-  vend2Body.position.set(11.2, 1.0, 23.6);
-  root.add(vend2Body);
-  const vend2Front = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.0, 1.78),
-    new THREE.MeshStandardMaterial({
-      map: atlases.vendingTex,
-      emissiveMap: atlases.vendingTex,
-      emissive: '#ffffff',
-      emissiveIntensity: 0.55,
-      roughness: 0.25,
-    })
-  );
-  vend2Front.position.set(11.2, 1.0, 23.25);
-  vend2Front.rotation.y = Math.PI;
-  root.add(vend2Front);
-
-  // 都会の横断歩道・店舗フロントを照らす暖色ライト
+  // ---- 横断歩道・店舗フロントを照らす暖色ライト（周辺の建物・道路・美原小学校は mihara-town.js が描画！） ----
   const avenueLight = new THREE.PointLight('#ffc88a', 9.0, 26, 1.5);
   avenueLight.position.set(0.5, 5.2, 19.5);
   root.add(avenueLight);
 
-  // ---- 周囲の都会雑居ビル・1F路面店・ネオン看板・遠景高層タワー群 ----
-  const bldgWinMat = new THREE.MeshStandardMaterial({
-    map: atlases.buildingWindowsTex,
-    emissiveMap: atlases.buildingWindowsTex,
-    emissive: '#ffffff',
-    emissiveIntensity: 0.48,
-    roughness: 0.72,
-  });
-  const storefrontMat = new THREE.MeshStandardMaterial({
-    map: atlases.storefrontTex,
-    emissiveMap: atlases.storefrontTex,
-    emissive: '#ffffff',
-    emissiveIntensity: 0.55,
-    roughness: 0.35,
-  });
-  batch.registerMaterial('ext_ms_conc', msConcreteMat);
-  batch.registerMaterial('ext_bldg_win', bldgWinMat);
-  const awningRedMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.75 });
-  const awningTealMat = new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.75 });
-  batch.registerMaterial('ext_awning_r', awningRedMat);
-  batch.registerMaterial('ext_awning_t', awningTealMat);
-
-  const bldgs = [
-    { x: -21.0, z: 27.5, w: 9.5, h: 16.5, d: 7.2, shop: true },
-    { x: -10.2, z: 28.2, w: 10.0, h: 14.2, d: 7.5, shop: true },
-    { x: 5.6,   z: 28.2, w: 9.2, h: 18.0, d: 7.0, shop: true },
-    { x: 16.5,  z: 27.6, w: 10.6, h: 13.5, d: 7.4, shop: true },
-    { x: 26.5,  z: 27.2, w: 8.5, h: 15.8, d: 7.2, shop: true },
-    { x: -16.8, z: 10.2, w: 7.4, h: 11.4, d: 11.0, shop: false },
-    { x: -16.8, z: -2.0, w: 7.8, h: 10.6, d: 9.2, shop: false },
-    { x: 16.8,  z: 9.5,  w: 7.2, h: 12.2, d: 10.8, shop: false },
-    { x: 16.8,  z: -2.5, w: 7.8, h: 11.8, d: 9.6, shop: false },
-    { x: 0.0,   z: -16.5, w: 28.0, h: 15.0, d: 8.5, shop: false },
-  ];
-  for (const b of bldgs) {
-    batch.addBox('ext_ms_conc', b.x, b.h * 0.5 - 0.02, b.z, b.w, b.h, b.d);
-    batch.addBox('ext_bldg_win', b.x, b.h * 0.5 - 0.02, b.z - b.d * 0.5 - 0.03, b.w * 0.96, b.h * 0.94, 0.04);
-    batch.addBox('ext_bldg_win', b.x, b.h * 0.5 - 0.02, b.z + b.d * 0.5 + 0.03, b.w * 0.96, b.h * 0.94, 0.04);
-    batch.addBox('ext_steel', b.x, b.h + 0.16, b.z, b.w + 0.25, 0.34, b.d + 0.25);
-    if (b.shop) {
-      // 1F 路面店の暖かいショーウィンドウ＆日よけオーニング
-      const sf = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 0.88, 3.0), storefrontMat);
-      sf.position.set(b.x, 1.62, b.z - b.d * 0.5 - 0.08);
-      sf.rotation.y = Math.PI;
-      root.add(sf);
-      batch.addBox(b.x < 0 ? 'ext_awning_r' : 'ext_awning_t', b.x, 3.25, b.z - b.d * 0.5 - 0.65, b.w * 0.92, 0.18, 1.35, 0.18, 0, 0);
-    }
-  }
-
-  // 日本語縦型ネオン・LED袖看板（6基：ビル壁面へしっかりボルト固定！）
-  const neonPlacements = [
-    { x: -16.2, y: 6.4, z: 23.65, texIdx: 0, rotY: 0 }, // 左端ビル壁(-21±4.75)
-    { x: -6.2,  y: 7.2, z: 24.15, texIdx: 1, rotY: 0 }, // 左ビル壁(-10.2±5.0)
-    { x: 1.9,   y: 6.6, z: 24.42, texIdx: 2, rotY: 0 }, // 右中ビル壁(5.6±4.6)
-    { x: 12.1,  y: 7.0, z: 23.62, texIdx: 3, rotY: 0 }, // 右ビル壁(16.5±5.3)
-    { x: -12.6, y: 5.8, z: 9.8,   texIdx: 4, rotY: Math.PI * 0.5 },
-    { x: 12.6,  y: 5.8, z: 8.6,   texIdx: 5, rotY: -Math.PI * 0.5 },
-  ];
-  for (const ns of neonPlacements) {
-    const tex = atlases.urbanSigns[ns.texIdx % atlases.urbanSigns.length];
-    const signMat = new THREE.MeshStandardMaterial({
-      map: tex,
-      emissiveMap: tex,
-      emissive: '#ffffff',
-      emissiveIntensity: 0.78,
-      roughness: 0.25,
-    });
-    const signBox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 3.45, 0.24),
-      [steelDarkMat, steelDarkMat, steelDarkMat, steelDarkMat, signMat, signMat]
-    );
-    signBox.position.set(ns.x, ns.y, ns.z);
-    signBox.rotation.y = ns.rotY;
-    root.add(signBox);
-    if (ns.rotY === 0) {
-      batch.addBox('ext_steel', ns.x, ns.y + 1.0, ns.z + 0.55, 0.14, 0.14, 1.15);
-      batch.addBox('ext_steel', ns.x, ns.y - 1.0, ns.z + 0.55, 0.14, 0.14, 1.15);
-    } else {
-      const sideSign = ns.x < 0 ? -1 : 1;
-      batch.addBox('ext_steel', ns.x + sideSign * 0.55, ns.y + 1.0, ns.z, 1.15, 0.14, 0.14);
-      batch.addBox('ext_steel', ns.x + sideSign * 0.55, ns.y - 1.0, ns.z, 1.15, 0.14, 0.14);
-    }
-  }
-
-  // 遠景高層都市スカイライン（縦リピート窓テクスチャで自然な階高比率・2ドローコールのみ！）
-  const skyWinTex = atlases.buildingWindowsTex.clone();
-  skyWinTex.needsUpdate = true;
-  skyWinTex.wrapS = THREE.RepeatWrapping;
-  skyWinTex.wrapT = THREE.RepeatWrapping;
-  skyWinTex.repeat.set(2, 4);
-  registry.push(skyWinTex);
-  const skyWinMat = new THREE.MeshStandardMaterial({
-    map: skyWinTex,
-    emissiveMap: skyWinTex,
-    emissive: '#ffffff',
-    emissiveIntensity: 0.40,
-    roughness: 0.72,
-  });
-  batch.registerMaterial('ext_sky_win', skyWinMat);
-  const skylineTowers = [
-    [-42, 50, 12, 34, 10], [-28, 46, 11, 44, 11], [-16, 54, 14, 38, 12],
-    [-4,  48, 10, 49, 10], [8,   52, 13, 36, 11], [20,  47, 12, 46, 12],
-    [34,  51, 14, 32, 11], [46,  48, 11, 28, 10], [-24, 58, 10, 26, 9],
-    [14,  59, 11, 29, 10],
-  ];
-  const beaconMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-  const beaconGeo = new THREE.SphereGeometry(0.32, 6, 6);
-  skylineTowers.forEach(([tx, tz, tw, th, td], idx) => {
-    batch.addBox('ext_ms_conc', tx, th * 0.5, tz, tw, th, td);
-    batch.addBox('ext_sky_win', tx, th * 0.5, tz - td * 0.5 - 0.05, tw * 0.94, th * 0.92, 0.06);
-    if (th >= 38) {
-      batch.addBox('ext_steel', tx, th + 2.2, tz, 0.25, 4.4, 0.25);
-      const beacon = new THREE.Mesh(beaconGeo, beaconMat.clone());
-      beacon.position.set(tx, th + 4.5, tz);
-      root.add(beacon);
-      state.aviationLights.push({ mesh: beacon, phase: idx * 1.4 });
-    }
-  });
-
-  // ---- 夕景の街路樹・生け垣（InstancedMesh / バッチで軽量化） ----
+  // ---- 夕景の店舗周り街路樹・生け垣 ----
   const foliageMat = new THREE.MeshStandardMaterial({ color: '#1f3b2c', roughness: 0.88 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3b2e', roughness: 0.9 });
   batch.registerMaterial('ext_foliage', foliageMat);
   batch.registerMaterial('ext_trunk', trunkMat);
   const treeSpots = [
     [-10.2, 6.2], [-10.2, 11.5], [10.2, 6.2], [10.2, 11.5],
-    [-14.5, 22.8], [-5.2, 22.8], [4.5, 22.8], [14.2, 22.8],
   ];
   for (const [tx, tz] of treeSpots) {
     batch.addBox('ext_trunk', tx, 1.15, tz, 0.22, 2.3, 0.22);
@@ -857,10 +681,10 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
         rotY = Math.PI - e * Math.PI * 0.5;
         if (cc.headMat) cc.headMat.emissiveIntensity = 1.65;
       } else {
-        // 夜の都会道路(+X方向)へ加速して帰宅！
+        // 美原小学校前の幹線道路（+X方向）へ加速して帰宅！
         const t = (k - 0.58) / 0.42;
         const e = t * (0.45 + 0.55 * t);
-        x = cc.baseX + 3.8 + e * 28.0;
+        x = cc.baseX + 3.8 + e * 62.0;
         z = 16.9;
         rotY = Math.PI * 0.5;
         if (cc.headMat) cc.headMat.emissiveIntensity = 1.65;
@@ -871,12 +695,13 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
       cc.shadow.rotation.z = rotY - cc.baseRotY;
       return { x, y: cc.baseY, z, rotY };
     },
+    setSkyCenter(x, z) {
+      sky.mesh.position.set(x, 0, z);
+    },
     setNight(night01) {
       sky.uniforms.uNight.value = night01;
       signFrontMat.emissiveIntensity = night01 > 0.5 ? 0.85 : 0.62;
       pylonBoxMat.emissiveIntensity = night01 > 0.5 ? 0.82 : 0.58;
-      bldgWinMat.emissiveIntensity = night01 > 0.5 ? 0.66 : 0.48;
-      storefrontMat.emissiveIntensity = night01 > 0.5 ? 0.72 : 0.55;
       streetLight.intensity = night01 > 0.5 ? 14.0 : 10.5;
       avenueLight.intensity = night01 > 0.5 ? 13.0 : 9.0;
       beamMat.opacity = night01 > 0.5 ? 0.22 : 0.14;
