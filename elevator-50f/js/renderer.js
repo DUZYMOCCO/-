@@ -312,29 +312,57 @@ export class ElevatorRenderer {
     const p = clamp(1 - e.z, 0, 1);
     const persp = 0.26 + Math.pow(p, 1.38) * 0.94;
     const footY = ap.y + ap.h * (0.50 + Math.pow(p, 1.24) * 0.46);
-    const heightBoost = e.style === 'tall_stretch' ? 1.08 : 1.0;
+    const heightBoost =
+      e.style === 'shadow_tall'
+        ? 1.14
+        : e.style === 'tall_stretch'
+        ? 1.08
+        : e.style === 'doll'
+        ? 0.78
+        : 1.0;
     const figH = ap.h * 0.78 * persp * heightBoost;
     const figW = figH * (384 / 512);
 
     const isThreat = e.kind === 'monster' || (e.kind === 'mimic' && e.revealed);
     const isSnap = e.kind === 'mimic' && e.revealed && e.revealTimer < 0.34;
+    const isBlink = e.entryStyle === 'blink_teleport';
+    const isCeiling = e.entryStyle === 'ceiling_crawl';
+    const isPeek = e.entryStyle === 'side_peek';
+    const isBursted = e.entryStyle === 'sprint_burst' && e.bursted;
+    const isClosePause = e.entryStyle === 'already_close' && e.pauseTimer > 0;
+
     const stride = e.stridePhase;
-    const bob = Math.abs(Math.sin(stride)) * figH * 0.026;
-    const sway = Math.sin(stride * 0.5) * 0.022;
+    const bob = isBlink || isClosePause || isPeek
+      ? 0
+      : Math.abs(Math.sin(stride)) * figH * (isBursted ? 0.042 : 0.026);
+    let sway = isBlink ? 0 : Math.sin(stride * 0.5) * 0.022;
+    if (isPeek) sway = e.peekSide * 0.06;
+    else if (isClosePause) sway = Math.sin(this.time * 18 + e.jitterSeed * 9) * 0.04;
+    else if (isCeiling) sway = Math.sin(stride * 0.9) * 0.08;
+    else if (isBursted) sway = Math.sin(stride * 0.8) * 0.065;
+
     const corridorHalfW = ap.w * (0.11 + Math.pow(p, 1.15) * 0.22);
-    const converge = 0.38 + 0.62 * clamp(e.z / 0.28, 0, 1);
-    const laneX = (e.lane || 0) * corridorHalfW * converge;
+    const converge = isPeek ? 1.0 : 0.38 + 0.62 * clamp(e.z / 0.28, 0, 1);
+    const laneX = isPeek
+      ? (e.lane || 0) * ap.w * 0.34
+      : (e.lane || 0) * corridorHalfW * converge;
+    const jitterMag = isCeiling ? 5.2 : isBursted ? 4.8 : isThreat && !isBlink ? 2.8 : 0;
     const cx =
       ap.x +
       ap.w * 0.5 +
       laneX +
-      (isThreat ? Math.sin(this.time * 42 + e.jitterSeed * 15) * 2.8 * persp : 0);
+      (jitterMag > 0 ? Math.sin(this.time * 42 + e.jitterSeed * 15) * jitterMag * persp : 0);
 
-    // 接地影
+    // 接地影（天井這いは天井側に控えめな影）
     ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.46 + p * 0.24})`;
+    ctx.fillStyle = `rgba(0, 0, 0, ${isCeiling ? 0.28 : 0.34 + p * 0.16})`;
     ctx.beginPath();
-    ctx.ellipse(cx, footY - 2, figW * 0.34, Math.max(3, figH * 0.032), 0, 0, Math.PI * 2);
+    if (isCeiling) {
+      const ceilShadowY = ap.y + ap.h * (0.28 - Math.pow(p, 1.1) * 0.20);
+      ctx.ellipse(cx, Math.max(ap.y + 4, ceilShadowY), figW * 0.30, Math.max(3, figH * 0.03), 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(cx, footY - 4, figW * 0.26, Math.max(2.5, figH * 0.022), 0, 0, Math.PI * 2);
+    }
     ctx.fill();
     ctx.restore();
 
@@ -347,19 +375,32 @@ export class ElevatorRenderer {
 
     if (img) {
       ctx.save();
-      ctx.translate(cx, footY - bob);
-      ctx.rotate(sway);
+      if (isCeiling) {
+        const ceilAnchorY = ap.y + ap.h * (0.26 - Math.pow(p, 1.1) * 0.18) + figH * 0.92;
+        ctx.translate(cx, ceilAnchorY - bob);
+        ctx.rotate(sway);
+        if (e.style !== 'crawler') {
+          ctx.translate(0, -figH);
+          ctx.scale(1, -1);
+          ctx.translate(0, 0);
+        }
+      } else {
+        ctx.translate(cx, footY - bob);
+        ctx.rotate(sway);
+        if (isPeek && e.style === 'peeker' && e.peekSide < 0) {
+          ctx.scale(-1, 1); // 左ドア枠から覗く時は顔を廊下内側へ向ける
+        }
+      }
 
-      if (isSnap) {
-        // 擬態変身の瞬間：赤い残像＋横スライスグリッチ
-        const snapP = 1 - e.revealTimer / 0.34;
+      if (isSnap || (isBlink && e.blinkFlash > 0)) {
+        // 擬態変身・瞬転の瞬間：残像＋横スライスグリッチ
+        const snapP = isSnap ? 1 - e.revealTimer / 0.34 : clamp(e.blinkFlash / 0.16, 0, 1);
         ctx.save();
         ctx.globalAlpha = 0.5 * snapP;
         ctx.drawImage(img, -figW * 0.5 - 12 * snapP, -figH, figW, figH);
         ctx.drawImage(img, -figW * 0.5 + 12 * snapP, -figH, figW, figH);
         ctx.restore();
 
-        // 横スライスズレ
         const slices = 5;
         const sh = img.naturalHeight / slices;
         const dh = figH / slices;
@@ -371,8 +412,8 @@ export class ElevatorRenderer {
             -figW * 0.5 + ox, -figH + i * dh, figW, dh
           );
         }
-        if (e.revealTimer < 0.08) {
-          ctx.fillStyle = 'rgba(3, 5, 8, 0.55)';
+        if ((isSnap && e.revealTimer < 0.08) || (isBlink && e.blinkFlash > 0.09)) {
+          ctx.fillStyle = 'rgba(3, 5, 8, 0.58)';
           ctx.fillRect(-ap.w, -ap.h, ap.w * 2, ap.h * 2);
         }
       } else {
@@ -380,7 +421,6 @@ export class ElevatorRenderer {
       }
       ctx.restore();
     } else {
-      // フォールバックシルエット
       ctx.fillStyle = isThreat ? '#20060a' : '#1f2937';
       ctx.fillRect(cx - figW * 0.25, footY - figH * 0.8, figW * 0.5, figH * 0.8);
     }

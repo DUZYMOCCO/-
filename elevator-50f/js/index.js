@@ -1,12 +1,12 @@
 /**
- * 50Fエレベーター UI モジュール（v1.1.0 実写ホラー対応）
- * 「閉」ボタン1つで人間4種だけを乗せ、異変10種（擬態8＋純怪物2）を締め出して1階を目指す。
+ * 50Fエレベーター UI モジュール（v1.2.0 実写ホラー拡充＋1階ずつモード）
+ * 「閉」ボタン1つで人間4種だけを乗せ、異変16種（擬態8＋純怪物8）を締め出して1階を目指す。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE, ANOMALY_CATALOG } from './engine.js?v=3';
-import { ElevatorRenderer } from './renderer.js?v=3';
+import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE, ANOMALY_CATALOG } from './engine.js?v=4';
+import { ElevatorRenderer } from './renderer.js?v=4';
 import {
   unlockSfx,
   playChime,
@@ -19,10 +19,11 @@ import {
   playGameOver,
   playClear,
   playBlackout,
-} from './sfx.js?v=2';
+  playBlinkStatic,
+} from './sfx.js?v=4';
 
 const STATS_KEY = 'elevator50f_stats_v1';
-const ASSET_VER = 'v=2';
+const ASSET_VER = 'v=3';
 const ASSET_FILES = [
   'bg-hallway-normal',
   'bg-hallway-red',
@@ -41,6 +42,12 @@ const ASSET_FILES = [
   'mimic-many-eyes',
   'monster-stalker',
   'monster-inverted',
+  'monster-crawler',
+  'monster-long-hair',
+  'monster-peeker',
+  'monster-doll',
+  'monster-shadow-tall',
+  'monster-nurse',
 ];
 
 let preloadedAssets = null;
@@ -74,6 +81,7 @@ function defaultStats() {
   return {
     normal: { bestRescued: 0, clears: 0 },
     hard: { bestRescued: 0, clears: 0 },
+    all_floors: { bestRescued: 0, clears: 0 },
     seenAnomalies: [],
   };
 }
@@ -81,7 +89,7 @@ function defaultStats() {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/elevator.css?v=2', import.meta.url).href),
+      loadCss(new URL('../css/elevator.css?v=4', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -156,6 +164,7 @@ export default {
               <div class="elev-diff-row">
                 <button type="button" class="elev-diff-btn active" data-diff="normal">ふつう</button>
                 <button type="button" class="elev-diff-btn" data-diff="hard">むずかしい</button>
+                <button type="button" class="elev-diff-btn" data-diff="all_floors">1階ずつ</button>
               </div>
               <div class="elev-best-line" id="elev-title-best"></div>
               <div class="elev-anomaly-count" id="elev-title-anomalies"></div>
@@ -262,7 +271,7 @@ export default {
       btn.addEventListener('click', () => {
         unlockSfx();
         playButtonClick();
-        this.selectedDiff = btn.dataset.diff === 'hard' ? 'hard' : 'normal';
+        this.selectedDiff = DIFFICULTIES[btn.dataset.diff] ? btn.dataset.diff : 'normal';
         this.diffBtns.forEach((b) => b.classList.toggle('active', b.dataset.diff === this.selectedDiff));
         this.updateBestText();
       });
@@ -366,8 +375,9 @@ export default {
       if (ev.type === 'chime') playChime();
       else if (ev.type === 'doorOpen') playDoorSlide(false);
       else if (ev.type === 'doorClose') playDoorSlide(true);
-      else if (ev.type === 'step') playFootstep(ev.z, ev.isMonster);
+      else if (ev.type === 'step') playFootstep(ev.z, ev.isMonster, ev.scuttle);
       else if (ev.type === 'reveal') playReveal();
+      else if (ev.type === 'blinkStep') playBlinkStatic();
       else if (ev.type === 'blackout') playBlackout();
       else if (ev.type === 'rescue') playRescue();
       else if (ev.type === 'doorBangMonster') playDoorBang(true);
@@ -410,7 +420,8 @@ export default {
 
     const overallBest = Math.max(
       this.stats.normal?.bestRescued || 0,
-      this.stats.hard?.bestRescued || 0
+      this.stats.hard?.bestRescued || 0,
+      this.stats.all_floors?.bestRescued || 0
     );
     storage.setHighScore('elevator-50f', overallBest);
 

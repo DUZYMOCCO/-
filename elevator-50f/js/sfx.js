@@ -81,7 +81,7 @@ export function playDoorSlide(closing) {
   } catch {}
 }
 
-export function playFootstep(z, isMonster) {
+export function playFootstep(z, isMonster, scuttle = false) {
   const ctx = getCtx();
   if (!ctx) return;
   try {
@@ -89,6 +89,19 @@ export function playFootstep(z, isMonster) {
     const prox = Math.max(0.15, Math.min(1, 1 - z));
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    if (scuttle) {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(310 + Math.random() * 140, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.032);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.075 * prox, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.042);
+      return;
+    }
     osc.type = isMonster ? 'sawtooth' : 'triangle';
     osc.frequency.setValueAtTime(isMonster ? 92 : 140, now);
     osc.frequency.exponentialRampToValueAtTime(isMonster ? 36 : 58, now + 0.08);
@@ -253,5 +266,31 @@ export function playBlackout() {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.4);
+  } catch {}
+}
+
+export function playBlinkStatic() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const dur = 0.09;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.7;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 1400;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.01);
   } catch {}
 }

@@ -7,8 +7,9 @@ export const START_FLOOR = 50;
 export const END_FLOOR = 1;
 
 export const DIFFICULTIES = {
-  normal: { id: 'normal', label: 'ふつう', stops: 15, doorCloseTime: 0.42, speedMul: 1.0 },
-  hard: { id: 'hard', label: 'むずかしい', stops: 18, doorCloseTime: 0.36, speedMul: 1.16 },
+  normal: { id: 'normal', label: 'ふつう', stops: 15, stepMode: 'skip', doorCloseTime: 0.42, speedMul: 1.0, travelTime: 1.15 },
+  hard: { id: 'hard', label: 'むずかしい', stops: 18, stepMode: 'skip', doorCloseTime: 0.36, speedMul: 1.16, travelTime: 1.05 },
+  all_floors: { id: 'all_floors', label: '1階ずつ', stops: 48, stepMode: 'every', doorCloseTime: 0.40, speedMul: 1.06, travelTime: 0.56 },
 };
 
 export const DOOR_OPEN_TIME = 0.42;
@@ -35,9 +36,15 @@ export const ANOMALY_CATALOG = [
   { id: 'twin_head', name: '肩乗り双頭型', kind: 'mimic', pairedHuman: 'guard', spriteKey: 'mimic-twin-head' },
   { id: 'vortex_face', name: '渦巻き顔型', kind: 'mimic', pairedHuman: 'student', spriteKey: 'mimic-vortex-face' },
   { id: 'many_eyes', name: '複眼型', kind: 'mimic', pairedHuman: 'student', spriteKey: 'mimic-many-eyes' },
-  // 純怪物2種
+  // 純怪物8種
   { id: 'stalker', name: '赤い追跡者', kind: 'monster', spriteKey: 'monster-stalker' },
   { id: 'inverted', name: '逆さ首', kind: 'monster', spriteKey: 'monster-inverted' },
+  { id: 'crawler', name: '天井這い', kind: 'monster', spriteKey: 'monster-crawler' },
+  { id: 'long_hair', name: '濡れ女', kind: 'monster', spriteKey: 'monster-long-hair' },
+  { id: 'peeker', name: '隙間覗き', kind: 'monster', spriteKey: 'monster-peeker' },
+  { id: 'doll', name: '市松人形', kind: 'monster', spriteKey: 'monster-doll' },
+  { id: 'shadow_tall', name: '八尺影', kind: 'monster', spriteKey: 'monster-shadow-tall' },
+  { id: 'nurse', name: '包帯の女', kind: 'monster', spriteKey: 'monster-nurse' },
 ];
 
 const MIMIC_LIST = ANOMALY_CATALOG.filter((a) => a.kind === 'mimic');
@@ -106,7 +113,12 @@ const MONSTER_LINES = [
   '………',
 ];
 
-export function buildFloorSchedule(stops, rng = Math.random) {
+export function buildFloorSchedule(stops, rng = Math.random, stepMode = 'skip') {
+  if (stepMode === 'every') {
+    const seq = [];
+    for (let f = START_FLOOR - 1; f >= END_FLOOR + 1; f--) seq.push(f);
+    return seq;
+  }
   const count = Math.max(1, Math.min(48, Math.floor(stops)));
   const pool = [];
   for (let f = 2; f <= 49; f++) pool.push(f);
@@ -143,6 +155,17 @@ function makeEntity(opts) {
     stridePhase: 0,
     lastStepPhase: 0,
     jitterSeed: opts.jitterSeed ?? 0,
+    entryStyle: opts.entryStyle ?? 'walk', // 'walk' | 'ceiling_crawl' | 'side_peek' | 'blink_teleport' | 'already_close' | 'sprint_burst'
+    peekSide: opts.peekSide ?? 0,
+    pauseTimer: opts.pauseTimer ?? 0,
+    pauseDuration: opts.pauseDuration ?? opts.pauseTimer ?? 0,
+    blinkStep: opts.blinkStep ?? 0,
+    blinkInterval: opts.blinkInterval ?? 0.56,
+    blinkTimer: opts.blinkTimer ?? 0,
+    blinkFlash: 0,
+    burstZ: opts.burstZ ?? -1,
+    burstSpeed: opts.burstSpeed ?? opts.speed,
+    bursted: false,
   };
 }
 
@@ -196,11 +219,21 @@ function makeMonsterEntity(id, rng, opts = {}) {
     anomalyName: a.name,
     spriteKey: a.spriteKey,
     revealSpriteKey: a.spriteKey,
+    z: opts.z,
     lane: opts.lane,
     speed: opts.speed,
     spawnDelay: opts.spawnDelay,
     speech: opts.speech ?? (rng() < 0.2 ? pick(rng, MONSTER_LINES) : ''),
     jitterSeed: rng(),
+    entryStyle: opts.entryStyle,
+    peekSide: opts.peekSide,
+    pauseTimer: opts.pauseTimer,
+    pauseDuration: opts.pauseDuration,
+    blinkStep: opts.blinkStep,
+    blinkInterval: opts.blinkInterval,
+    blinkTimer: opts.blinkTimer,
+    burstZ: opts.burstZ,
+    burstSpeed: opts.burstSpeed,
   });
 }
 
@@ -223,7 +256,14 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
   } else if (stopIndex === 1) {
     scenarioPool = ['obvious_monster'];
   } else if (progress < 0.25) {
-    scenarioPool = ['solo_human', 'solo_human', 'obvious_monster', 'obvious_monster'];
+    scenarioPool = [
+      'solo_human',
+      'solo_human',
+      'obvious_monster',
+      'obvious_monster',
+      'ceiling_crawl',
+      'side_peek',
+    ];
   } else if (progress < 0.6) {
     scenarioPool = [
       'solo_human',
@@ -234,6 +274,12 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       'chased_human',
       'chased_human',
       'blackout_approach',
+      'ceiling_crawl',
+      'side_peek',
+      'blink_teleport',
+      'already_close',
+      'sprint_burst',
+      'fake_empty',
     ];
   } else {
     scenarioPool = [
@@ -248,15 +294,25 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       'human_then_mimic',
       'blackout_approach',
       'blackout_approach',
+      'ceiling_crawl',
+      'side_peek',
+      'blink_teleport',
+      'already_close',
+      'sprint_burst',
+      'fake_empty',
     ];
   }
 
-  const pattern = pick(rng, scenarioPool);
+  let pattern = pick(rng, scenarioPool);
+  if (diff.stepMode === 'every' && stopIndex >= 2 && rng() < 0.12) {
+    pattern = 'empty_floor';
+  }
   const hallwayTheme = pickHallwayTheme(pattern, floorNumber, progress, rng);
   const flicker = progress < 0.18 ? 0 : Math.min(0.88, progress * 0.72 + randRange(rng, -0.06, 0.16));
   const entities = [];
   const baseId = `f${floorNumber}_s${stopIndex}`;
   let blackoutAtZ = -1;
+  let autoCloseTime = 0;
 
   if (pattern === 'solo_human') {
     entities.push(
@@ -400,6 +456,112 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
         })
       );
     }
+  } else if (pattern === 'ceiling_crawl') {
+    const anom = rng() < 0.75 ? ANOMALY_BY_ID.crawler : ANOMALY_BY_ID.inverted;
+    entities.push(
+      makeMonsterEntity(`${baseId}_cc0`, rng, {
+        anomaly: anom,
+        lane: randRange(rng, -0.22, 0.22),
+        speed: randRange(rng, 0.36, 0.48) * sm,
+        spawnDelay: randRange(rng, 0.06, 0.22),
+        speech: '',
+        entryStyle: 'ceiling_crawl',
+      })
+    );
+  } else if (pattern === 'side_peek') {
+    const side = rng() < 0.5 ? -1 : 1;
+    const pool = [ANOMALY_BY_ID.peeker, ANOMALY_BY_ID.long_hair, ANOMALY_BY_ID.faceless];
+    const anom = rng() < 0.65 ? ANOMALY_BY_ID.peeker : pick(rng, pool);
+    const pauseDur = Math.max(diff.doorCloseTime + 0.56, 0.92);
+    const maxLunge = 0.56 / (diff.doorCloseTime + 0.45);
+    entities.push(
+      makeMonsterEntity(`${baseId}_sp0`, rng, {
+        anomaly: anom,
+        z: 0.56,
+        lane: side * 0.98,
+        peekSide: side,
+        pauseTimer: pauseDur,
+        pauseDuration: pauseDur,
+        speed: Math.min(0.54 * sm, maxLunge),
+        spawnDelay: 0.30,
+        speech: '',
+        entryStyle: 'side_peek',
+      })
+    );
+  } else if (pattern === 'blink_teleport') {
+    const pool = [ANOMALY_BY_ID.long_hair, ANOMALY_BY_ID.doll, ANOMALY_BY_ID.shadow_tall];
+    const interval = randRange(rng, 0.52, 0.62);
+    entities.push(
+      makeMonsterEntity(`${baseId}_bt0`, rng, {
+        anomaly: pick(rng, pool),
+        z: 0.94,
+        lane: randRange(rng, -0.26, 0.26),
+        speed: 0.35 * sm,
+        spawnDelay: 0.06,
+        speech: '',
+        entryStyle: 'blink_teleport',
+        blinkStep: 0,
+        blinkInterval: interval,
+        blinkTimer: interval,
+      })
+    );
+  } else if (pattern === 'already_close') {
+    const pool = [ANOMALY_BY_ID.doll, ANOMALY_BY_ID.shadow_tall, ANOMALY_BY_ID.nurse, ANOMALY_BY_ID.faceless];
+    const pauseDur = Math.max(diff.doorCloseTime + 0.56, 0.96);
+    entities.push(
+      makeMonsterEntity(`${baseId}_ac0`, rng, {
+        anomaly: pick(rng, pool),
+        z: 0.46,
+        lane: randRange(rng, -0.2, 0.2),
+        pauseTimer: pauseDur,
+        pauseDuration: pauseDur,
+        speed: 0.58 * sm,
+        spawnDelay: 0.02,
+        speech: '',
+        entryStyle: 'already_close',
+      })
+    );
+  } else if (pattern === 'sprint_burst') {
+    const pool = [ANOMALY_BY_ID.stalker, ANOMALY_BY_ID.nurse, ANOMALY_BY_ID.neck_snap];
+    const burstZ = randRange(rng, 0.64, 0.72);
+    const burstSpeed = Math.min(0.76 * sm, burstZ / (minMimicWindow + 0.04));
+    entities.push(
+      makeMonsterEntity(`${baseId}_sb0`, rng, {
+        anomaly: pick(rng, pool),
+        lane: randRange(rng, -0.28, 0.28),
+        speed: randRange(rng, 0.28, 0.34) * sm,
+        burstZ,
+        burstSpeed,
+        spawnDelay: 0.08,
+        speech: '',
+        entryStyle: 'sprint_burst',
+      })
+    );
+  } else if (pattern === 'fake_empty') {
+    const delay = randRange(rng, 0.85, 1.15);
+    if (rng() < 0.45) {
+      entities.push(
+        makeHumanEntity(`${baseId}_fe_h0`, rng, {
+          lane: randRange(rng, -0.28, 0.28),
+          speed: randRange(rng, 0.58, 0.72) * sm,
+          spawnDelay: delay,
+          speech: '待って、乗せて！',
+        })
+      );
+    } else {
+      const pool = [ANOMALY_BY_ID.crawler, ANOMALY_BY_ID.peeker, ANOMALY_BY_ID.nurse];
+      entities.push(
+        makeMonsterEntity(`${baseId}_fe_m0`, rng, {
+          anomaly: pick(rng, pool),
+          lane: randRange(rng, -0.28, 0.28),
+          speed: randRange(rng, 0.38, 0.50) * sm,
+          spawnDelay: delay,
+          speech: '',
+        })
+      );
+    }
+  } else if (pattern === 'empty_floor') {
+    autoCloseTime = 1.15;
   }
 
   return {
@@ -410,6 +572,7 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     flicker: Math.max(0, Math.min(0.88, flicker)),
     blackoutAtZ,
     blackoutTriggered: false,
+    autoCloseTime,
     entities,
   };
 }
@@ -452,7 +615,7 @@ export class ElevatorGame {
     this.diff = DIFFICULTIES[this.difficultyId];
     this.rng = rng;
 
-    const schedule = buildFloorSchedule(this.diff.stops, this.rng);
+    const schedule = buildFloorSchedule(this.diff.stops, this.rng, this.diff.stepMode);
     this.floors = schedule.map((fNum, idx) =>
       buildFloorScenario(idx, schedule.length, fNum, this.diff, this.rng)
     );
@@ -539,13 +702,57 @@ export class ElevatorGame {
         if (e.spawnDelay > 0) continue;
       }
 
+      if (e.blinkFlash > 0) e.blinkFlash = Math.max(0, e.blinkFlash - dt);
+
       e.state = 'approaching';
       if (e.kind === 'monster' && e.anomalyId) {
         this.encounteredAnomalies.add(e.anomalyId);
       }
 
+      if (e.entryStyle === 'side_peek' && e.pauseTimer > 0) {
+        e.pauseTimer = Math.max(0, e.pauseTimer - dt);
+        const dur = Math.max(0.01, e.pauseDuration || 0.92);
+        const p = Math.min(1, 1 - e.pauseTimer / dur);
+        e.lane = e.peekSide * (0.98 - 0.48 * p);
+        continue;
+      }
+
+      if (e.entryStyle === 'already_close' && e.pauseTimer > 0) {
+        e.pauseTimer = Math.max(0, e.pauseTimer - dt);
+        continue;
+      }
+
+      if (e.entryStyle === 'blink_teleport') {
+        e.blinkTimer -= dt;
+        if (e.blinkTimer <= 0) {
+          e.blinkFlash = 0.16;
+          if (e.blinkStep === 0) {
+            e.z = 0.68;
+            e.blinkStep = 1;
+            e.blinkTimer = e.blinkInterval;
+          } else if (e.blinkStep === 1) {
+            e.z = 0.42;
+            e.blinkStep = 2;
+            e.blinkTimer = Math.max(e.blinkInterval, this.diff.doorCloseTime + 0.54);
+          } else {
+            e.z = 0;
+            e.blinkStep = 3;
+          }
+          this.events.push({ type: 'blinkStep', z: e.z });
+        }
+        if (e.z > 0) continue;
+      }
+
       const activeSpeed = e.kind === 'mimic' && e.revealed ? e.postRevealSpeed : e.speed;
-      e.z -= activeSpeed * dt;
+      if (e.entryStyle !== 'blink_teleport') {
+        e.z -= activeSpeed * dt;
+      }
+
+      if (e.entryStyle === 'sprint_burst' && !e.bursted && e.z <= e.burstZ) {
+        e.bursted = true;
+        e.speed = e.burstSpeed;
+        this.events.push({ type: 'reveal', entityId: e.id, anomalyId: e.anomalyId });
+      }
 
       if (e.kind === 'mimic' && e.revealed) {
         e.revealTimer += dt;
@@ -561,13 +768,15 @@ export class ElevatorGame {
         this.events.push({ type: 'blackout' });
       }
 
-      e.stridePhase += activeSpeed * dt * 5.2;
-      if (Math.floor(e.stridePhase) > Math.floor(e.lastStepPhase)) {
+      const strideMul = e.entryStyle === 'ceiling_crawl' ? 11.5 : e.bursted ? 8.2 : 5.2;
+      e.stridePhase += activeSpeed * dt * strideMul;
+      if (e.entryStyle !== 'blink_teleport' && Math.floor(e.stridePhase) > Math.floor(e.lastStepPhase)) {
         e.lastStepPhase = e.stridePhase;
         this.events.push({
           type: 'step',
           z: Math.max(0, e.z),
           isMonster: e.kind === 'monster' || (e.kind === 'mimic' && e.revealed),
+          scuttle: e.entryStyle === 'ceiling_crawl',
         });
       }
 
@@ -616,7 +825,8 @@ export class ElevatorGame {
 
     if (this.phase === 'open' && allResolved) {
       this.idleTimer += dt;
-      if (this.idleTimer >= IDLE_AUTO_CLOSE) {
+      const autoClose = this.currentFloor.autoCloseTime || IDLE_AUTO_CLOSE;
+      if (this.idleTimer >= autoClose) {
         this.phase = 'closing';
         this.phaseTime = 0;
         this.events.push({ type: 'doorClose' });
@@ -647,7 +857,8 @@ export class ElevatorGame {
     this.phaseTime += dt;
 
     if (this.phase === 'moving') {
-      const t = Math.min(1, this.phaseTime / TRAVEL_TIME);
+      const travelTime = this.diff.travelTime || TRAVEL_TIME;
+      const t = Math.min(1, this.phaseTime / travelTime);
       const eased = t * t * (3 - 2 * t);
       this.displayFloor = this.travelStartFloor + (this.travelTargetFloor - this.travelStartFloor) * eased;
       if (t >= 1) {

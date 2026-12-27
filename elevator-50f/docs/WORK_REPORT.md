@@ -1,5 +1,32 @@
 # 50Fエレベーター — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v1.2.0 怪異16種へ拡充・出方6種追加・1階ずつモード実装
+- **やったこと**:
+  - **新規実写ホラー怪異6体（`image-generator` ＋ クロマキー透過384×512 WebP化）**:
+    - `monster-crawler.webp`（天井這い・26KB） / `monster-long-hair.webp`（濡れ女・14KB） / `monster-peeker.webp`（隙間覗き・19KB） / `monster-doll.webp`（市松人形・20KB） / `monster-shadow-tall.webp`（八尺影・15KB） / `monster-nurse.webp`（包帯の女・16KB）
+    - 合計 110KB 増で全23 WebP 約397KB。緑フチ・ハローなしを確認。
+  - **異変16種化＆出方バリエーション6種＋無人階（`engine.js` / `renderer.js` / `sfx.js`）**:
+    - `ANOMALY_CATALOG` を **10 → 16種**（擬態8＋純怪物8）へ拡張。
+    - 新規出方6種（フェアネス猶予を全シード検証）: `ceiling_crawl`（天井這い＋カサカサ足音SE）、`side_peek`（左右ドア枠から内側へ覗き込み・左枠時は自動左右反転）、`blink_teleport`（無動＋ノイズ閃光で `0.94→0.68→0.42→0` 瞬転＋`playBlinkStatic`）、`already_close`（開いた瞬間に至近距離 `z=0.46`）、`sprint_burst`（途中から急加速ダッシュ）、`fake_empty`（最初無人→遅れて出現）。
+    - `1階ずつ` モード限定の静寂休憩階 `empty_floor`（`1.15s` 自動閉）を追加。
+    - 既存不変条件（`lane ∈ [-1, 1]`・中立吹き出し・赤い警告色なし）を完全維持。
+  - **1階ずつモード（`all_floors`）実装（`engine.js` / `index.js` / `elevator.css`）**:
+    - `DIFFICULTIES` に `all_floors`（`49F → 48F → … → 2F → 1F` の48階連続停車、`travelTime: 0.56s`）を追加。
+    - タイトル画面のモード選択を `ふつう` / `むずかしい` / `1階ずつ` の3ボタンへ変更し、`stats.all_floors` と `遭遇した異変 X / 16種` を永続保存。
+  - `sw-assets.js` を `version: 'v4'` / `gameVersion: '1.2.0'` に更新し新6 WebPを追加。
+  - `tests/engine.test.mjs`: 16異変・全6出方・`all_floors` 48階連続走破・`sw-assets.js` 実在確認テストを追加（全12件）。
+- **なぜ**:
+  - ユーザーからの「お化けのバリエーションと出方のバリエーションを増やして」「階層が3階ずつ下がるけど1ずつ版も入れて」の要望に応え、緊張感とリプレイ性を大幅に高めるため。
+- **検証結果**:
+  - `node --test elevator-50f/tests/*.test.mjs`: **12/12 通過**（118.6ms。初回に `side_peek` の `lane = 1.18` が `[-1, 1]` テストで検知され、`0.98`＋描画スケール補正で解消）。
+  - `node --check`: `engine.js` / `renderer.js` / `sfx.js` / `index.js` / `sw-assets.js` すべてエラーなし（`CHECK_EXIT=0`）。
+  - ヘッドレス Chrome CDP（`390×844` 縦画面）でタイトル3ボタン＋`X / 16種` および `crawler` / `peeker`（左右両方）/ `doll` / `shadow_tall` / `nurse` / `long_hair` を目視確認: `ERRS: []`。初回に左枠 `peeker` の顔が開口部外へ切れたため、`laneX` 係数調整と左枠時 `ctx.scale(-1, 1)` 反転で両側とも内側を覗く構図へ修正・再確認済み。
+- **残したこと**:
+  - iPhone Safari 実機での `1階ずつ` テンポ・新SE（`playBlinkStatic` / カサカサ音）の音量バランス確認。
+- **つまずいた点**:
+  - `side_peek` の `lane` を `1.18` に置いたため既存の `lane ∈ [-1, 1]` テストに落ちた → `engine` 側を `±0.98` に収め、`renderer` 側で覗き込み位置を計算するよう分離。
+  - `peeker` 原画が左傾斜だったため、左ドア枠出現時に頭が開口部クリップ外に切れた → 左枠時は水平反転＋内側傾きにして解消。
+
 ## 2026-12-24 — v1.1.1 歩行軸ずらし＋赤い吹き出しサイン廃止
 - **やったこと**:
   - `elevator-50f/js/engine.js` に各エンティティの横位置 `lane`（`[-1, 1]`）を追加。単独時は中央付近でわずかにゆらぎ（`-0.35〜0.35`）、複数人シナリオ（`pair_humans` / `chased_human` / `human_then_mimic`）では左右反対側に分離配置（`|lane0 - lane1| >= 0.96`）。

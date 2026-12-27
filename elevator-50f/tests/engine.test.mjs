@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   DIFFICULTIES,
   DOOR_OPEN_TIME,
@@ -20,13 +23,13 @@ function runSteps(game, seconds, dt = 0.02) {
   }
 }
 
-test('catalog defines 4 humans and 10 anomalies (8 paired mimics + 2 pure monsters)', () => {
+test('catalog defines 4 humans and 16 anomalies (8 paired mimics + 8 pure monsters)', () => {
   assert.equal(HUMAN_TYPES.length, 4);
-  assert.equal(ANOMALY_CATALOG.length, 10);
+  assert.equal(ANOMALY_CATALOG.length, 16);
   const mimics = ANOMALY_CATALOG.filter((a) => a.kind === 'mimic');
   const monsters = ANOMALY_CATALOG.filter((a) => a.kind === 'monster');
   assert.equal(mimics.length, 8);
-  assert.equal(monsters.length, 2);
+  assert.equal(monsters.length, 8);
 
   const humanIds = new Set(HUMAN_TYPES.map((h) => h.id));
   for (const m of mimics) {
@@ -34,21 +37,31 @@ test('catalog defines 4 humans and 10 anomalies (8 paired mimics + 2 pure monste
   }
 });
 
-test('buildFloorSchedule generates strictly descending floors in [2, 49]', () => {
+test('buildFloorSchedule generates strictly descending floors in [2, 49] and consecutive 1-floor sequence for all_floors', () => {
   for (const diff of Object.values(DIFFICULTIES)) {
-    const sched = buildFloorSchedule(diff.stops, createRng(123 + diff.stops));
+    const sched = buildFloorSchedule(diff.stops, createRng(123 + diff.stops), diff.stepMode);
     assert.equal(sched.length, diff.stops);
     for (let i = 0; i < sched.length; i++) {
       assert.ok(sched[i] >= 2 && sched[i] <= 49, `floor ${sched[i]} out of range`);
-      if (i > 0) assert.ok(sched[i] < sched[i - 1], 'floors must strictly descend');
+      if (i > 0) {
+        assert.ok(sched[i] < sched[i - 1], 'floors must strictly descend');
+        if (diff.stepMode === 'every') {
+          assert.equal(sched[i - 1] - sched[i], 1, 'all_floors must step 1 floor at a time');
+        }
+      }
+    }
+    if (diff.stepMode === 'every') {
+      assert.equal(sched[0], 49);
+      assert.equal(sched[sched.length - 1], 2);
     }
   }
 });
 
-test('fairness invariants, themes, paired mimics, and all 10 anomalies appear across 40 seeded runs', () => {
+test('fairness invariants, themes, paired mimics, all 16 anomalies, and all 6 new entrance styles appear', () => {
   const seenHumans = new Set();
   const seenAnomalies = new Set();
   const seenThemes = new Set();
+  const seenPatterns = new Set();
   let blackoutCount = 0;
 
   for (const diff of Object.values(DIFFICULTIES)) {
@@ -56,15 +69,20 @@ test('fairness invariants, themes, paired mimics, and all 10 anomalies appear ac
     const minChaserGap = diff.doorCloseTime + 0.38;
 
     for (let seed = 1; seed <= 40; seed++) {
-      const rng = createRng(seed * 997 + (diff.id === 'hard' ? 17 : 0));
-      const sched = buildFloorSchedule(diff.stops, rng);
+      const rng = createRng(seed * 997 + (diff.id === 'hard' ? 17 : diff.id === 'all_floors' ? 73 : 0));
+      const sched = buildFloorSchedule(diff.stops, rng, diff.stepMode);
       sched.forEach((floorNum, idx) => {
         const floor = buildFloorScenario(idx, sched.length, floorNum, diff, rng);
         seenThemes.add(floor.hallwayTheme);
+        seenPatterns.add(floor.pattern);
         assert.ok(['normal', 'ruin', 'red'].includes(floor.hallwayTheme));
         if (floor.pattern === 'blackout_approach') {
           blackoutCount++;
           assert.ok(floor.blackoutAtZ > 0.55);
+        }
+        if (floor.pattern === 'empty_floor') {
+          assert.equal(floor.entities.length, 0);
+          assert.ok(floor.autoCloseTime > 0 && floor.autoCloseTime <= 1.5);
         }
 
         for (const e of floor.entities) {
@@ -79,6 +97,12 @@ test('fairness invariants, themes, paired mimics, and all 10 anomalies appear ac
               windowSec >= minMimicWindow - 1e-9,
               `${diff.id} seed=${seed} f=${floorNum} mimic window ${windowSec.toFixed(3)}s < ${minMimicWindow.toFixed(3)}s`
             );
+          }
+          if (e.entryStyle === 'side_peek' || e.entryStyle === 'already_close') {
+            assert.ok(e.pauseTimer >= diff.doorCloseTime + 0.50 - 1e-9);
+          }
+          if (e.entryStyle === 'sprint_burst') {
+            assert.ok(e.burstZ / e.burstSpeed >= minMimicWindow - 1e-9);
           }
         }
         if (floor.pattern === 'chased_human') {
@@ -96,8 +120,11 @@ test('fairness invariants, themes, paired mimics, and all 10 anomalies appear ac
   }
 
   assert.equal(seenHumans.size, HUMAN_TYPES.length, 'all 4 humans must appear');
-  assert.equal(seenAnomalies.size, ANOMALY_CATALOG.length, 'all 10 anomalies must appear');
+  assert.equal(seenAnomalies.size, ANOMALY_CATALOG.length, 'all 16 anomalies must appear');
   assert.equal(seenThemes.size, 3, 'all 3 hallway themes must appear');
+  for (const p of ['ceiling_crawl', 'side_peek', 'blink_teleport', 'already_close', 'sprint_burst', 'fake_empty', 'empty_floor']) {
+    assert.ok(seenPatterns.has(p), `pattern ${p} must appear`);
+  }
   assert.ok(blackoutCount > 20, 'blackout_approach scenario should appear');
 });
 
@@ -283,5 +310,41 @@ test('mimics keep neutral human speech and monsters do not use giveaway threat l
         }
       }
     });
+  }
+});
+
+test('all_floors mode plays every single floor from 49F down to 2F and clears at 1F', () => {
+  const game = new ElevatorGame('all_floors', createRng(88));
+  game.start('all_floors', createRng(88));
+  assert.equal(game.floors.length, 48);
+  assert.equal(game.floors[0].floorNumber, 49);
+  assert.equal(game.floors[47].floorNumber, 2);
+
+  for (let tick = 0; tick < 20000 && game.phase !== 'clear' && game.phase !== 'gameover'; tick++) {
+    if (game.phase === 'open' || game.phase === 'opening') {
+      const threat = game.currentFloor?.entities.some(
+        (e) =>
+          e.state !== 'boarded' &&
+          e.state !== 'blocked' &&
+          e.spawnDelay <= 0 &&
+          (e.kind === 'monster' || (e.kind === 'mimic' && e.revealed))
+      );
+      if (threat) game.pressClose();
+    }
+    game.step(0.02);
+  }
+  assert.equal(game.phase, 'clear');
+  assert.equal(game.floor, 1);
+});
+
+test('every file listed in elevator-50f/sw-assets.js exists on disk', () => {
+  const gameDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const swText = fs.readFileSync(path.join(gameDir, 'sw-assets.js'), 'utf8');
+  const ctx = { self: {} };
+  new Function('self', swText)(ctx.self);
+  const entry = ctx.self.GAME_ASSETS['elevator-50f'];
+  assert.ok(entry && entry.files.length >= 25);
+  for (const rel of entry.files) {
+    assert.equal(fs.existsSync(path.join(gameDir, rel)), true, `missing asset: ${rel}`);
   }
 });

@@ -2,8 +2,8 @@
 // このファイルはゲーム側の更新専用。バージョンを上げる＝このゲームのキャッシュだけが作り直される。
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['elevator-50f'] = {
-  version: 'v3',
-  gameVersion: '1.1.1',
+  version: 'v4',
+  gameVersion: '1.2.0',
   files: [
     'css/elevator.css',
     'js/index.js',
@@ -27,5 +27,11 @@ self.GAME_ASSETS['elevator-50f'] = {
     'assets/mimic-many-eyes.webp',
     'assets/monster-stalker.webp',
     'assets/monster-inverted.webp',
+    'assets/monster-crawler.webp',
+    'assets/monster-long-hair.webp',
+    'assets/monster-peeker.webp',
+    'assets/monster-doll.webp',
+    'assets/monster-shadow-tall.webp',
+    'assets/monster-nurse.webp',
   ]
 };
