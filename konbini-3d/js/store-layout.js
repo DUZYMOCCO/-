@@ -87,6 +87,17 @@ export const SPOTS = {
   graffitiSpot: { x: -5.05, z: 1.5, faceX: -5.8, faceZ: 1.5 },
   wreckSpot: { x: -0.65, z: 0.75, faceX: -1.6, faceZ: 0.75 },
   shopliftSpot: { x: 2.75, z: -3.45, faceX: 2.75, faceZ: -4.5 },
+  // ぶち抜き乱入スポット（レジから視認できる中央通路＆左壁）
+  ceilingDropSpot: { x: 0.0, z: 0.6, faceX: -2.9, faceZ: -2.5 },
+  wallBreachSpot: { x: -4.1, z: 0.4, faceX: 0.0, faceZ: 0.4 },
+  // 屋外の迷惑客スポット（EXTERIOR_COLLIDERS 非干渉で徒歩で殴りに行ける位置）
+  fireworksSpot: { x: 0.5, z: 9.8, faceX: 0.0, faceZ: 5.0 },
+  drunkSpot: { x: -2.4, z: 6.7, faceX: 0.0, faceZ: 5.0 },
+  boomboxSpot: { x: 2.8, z: 8.6, faceX: 0.0, faceZ: 5.0 },
+  littererSpot: { x: -4.8, z: 6.8, faceX: -4.65, faceZ: 5.52 },
+  squatterSpot: { x: 2.1, z: 6.5, faceX: 0.0, faceZ: 6.5 },
+  carKickerSpot: { x: -1.65, z: 10.1, faceX: -3.2, faceZ: 10.05 },
+  jaywalkerSpot: { x: 0.0, z: 15.8, faceX: 0.0, faceZ: 21.0 },
 };
 
 function pushOutOfAABB(px, pz, c, radius) {

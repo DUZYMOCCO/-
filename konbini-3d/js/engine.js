@@ -9,7 +9,7 @@ import {
   EXTERIOR_COLLIDERS,
   SPOTS,
   resolvePlayerCollision,
-} from './store-layout.js?v=5';
+} from './store-layout.js?v=7';
 
 export {
   STORE_BOUNDS,
@@ -102,9 +102,130 @@ export const NUISANCE_TYPES = {
     spot: SPOTS.shopliftSpot,
     drainPerSec: 0,
   },
+  // 店内ぶち抜き乱入2種
+  ceiling_crasher: {
+    id: 'ceiling_crasher',
+    label: '天井ぶち抜き！',
+    icon: '💥',
+    breach: 'ceiling',
+    shirt: '#e11d48',
+    pants: '#18181b',
+    archetype: 'yankee',
+    hairStyle: 'short',
+    shout: '「上から失礼しまーすw」',
+    spot: SPOTS.ceilingDropSpot,
+    drainPerSec: 3.1,
+  },
+  wall_breacher: {
+    id: 'wall_breacher',
+    label: '壁ぶち抜き突進！',
+    icon: '🧱',
+    breach: 'wall',
+    shirt: '#b91c1c',
+    pants: '#111827',
+    archetype: 'yankee',
+    hairStyle: 'short',
+    shout: '「壁ごと入店だオラァ！！」',
+    spot: SPOTS.wallBreachSpot,
+    drainPerSec: 3.1,
+  },
+  // 屋外の迷惑客7種
+  fireworks: {
+    id: 'fireworks',
+    label: '駐車場で花火！',
+    icon: '🧨',
+    outdoor: true,
+    shirt: '#f43f5e',
+    pants: '#1e293b',
+    archetype: 'casual',
+    hairStyle: 'short',
+    shout: '「ヒャッハー！たまやー！」',
+    spot: SPOTS.fireworksSpot,
+    drainPerSec: 2.2,
+  },
+  drunk: {
+    id: 'drunk',
+    label: '泥酔で絶叫！',
+    icon: '🍺',
+    outdoor: true,
+    shirt: '#64748b',
+    pants: '#1e293b',
+    archetype: 'salaryman',
+    hairStyle: 'parted',
+    shout: '「うぇーい！もう一杯！」',
+    spot: SPOTS.drunkSpot,
+    drainPerSec: 2.0,
+  },
+  boombox: {
+    id: 'boombox',
+    label: '爆音パリピ！',
+    icon: '📻',
+    outdoor: true,
+    shirt: '#06b6d4',
+    pants: '#18181b',
+    archetype: 'hoodie',
+    hairStyle: 'short',
+    shout: '「ズンチャカ最高ォォ！」',
+    spot: SPOTS.boomboxSpot,
+    drainPerSec: 2.1,
+  },
+  litterer: {
+    id: 'litterer',
+    label: 'ゴミポイ捨て！',
+    icon: '🗑️',
+    outdoor: true,
+    shirt: '#84cc16',
+    pants: '#27272a',
+    archetype: 'casual',
+    hairStyle: 'short',
+    shout: '「その辺でいいっしょ」',
+    spot: SPOTS.littererSpot,
+    drainPerSec: 1.9,
+  },
+  squatter: {
+    id: 'squatter',
+    label: '入口ヤンキー座り！',
+    icon: '🏍️',
+    outdoor: true,
+    shirt: '#18181b',
+    pants: '#09090b',
+    archetype: 'yankee',
+    hairStyle: 'pompadour',
+    shout: '「ここ俺ん家の庭な？」',
+    spot: SPOTS.squatterSpot,
+    drainPerSec: 1.9,
+  },
+  car_kicker: {
+    id: 'car_kicker',
+    label: '車に八つ当たり！',
+    icon: '🚗',
+    outdoor: true,
+    shirt: '#dc2626',
+    pants: '#171717',
+    archetype: 'yankee',
+    hairStyle: 'short',
+    shout: '「オラァ！邪魔だコラ！」',
+    spot: SPOTS.carKickerSpot,
+    drainPerSec: 2.2,
+  },
+  jaywalker: {
+    id: 'jaywalker',
+    label: '横断歩道ダンス！',
+    icon: '🕺',
+    outdoor: true,
+    shirt: '#d946ef',
+    pants: '#1e293b',
+    archetype: 'hoodie',
+    hairStyle: 'parted',
+    shout: '「バズらせろ〜！」',
+    spot: SPOTS.jaywalkerSpot,
+    drainPerSec: 1.8,
+  },
 };
 
 export const NUISANCE_LIST = Object.values(NUISANCE_TYPES);
+export const INDOOR_NUISANCE_LIST = NUISANCE_LIST.filter((d) => !d.outdoor);
+export const OUTDOOR_NUISANCE_LIST = NUISANCE_LIST.filter((d) => d.outdoor);
 
 const NORMAL_PROFILES = [
   { archetype: 'salaryman', shirt: '#334155', pants: '#1e293b', hairStyle: 'parted', hairColor: '#1a1a22' },
@@ -179,6 +300,8 @@ export class KonbiniActionGame {
     this.customers = [];
     this.counterItems = [];
     this.messes = [];
+    this.breaches = [];
+    this.outdoorBias = false;
     this.doorOpen = 0;
     this.sensorActive = false;
     this.fridgeOpen = 0;
@@ -324,27 +447,77 @@ export class KonbiniActionGame {
   }
 
   spawnNuisance(forcedType = null) {
-    const def = forcedType && NUISANCE_TYPES[forcedType]
-      ? NUISANCE_TYPES[forcedType]
-      : NUISANCE_LIST[Math.floor(this.rng() * NUISANCE_LIST.length)];
+    let def;
+    if (forcedType && NUISANCE_TYPES[forcedType]) {
+      def = NUISANCE_TYPES[forcedType];
+    } else {
+      // 店内（ぶち抜き含む）と店外をバランスよく交互に出現させる
+      const pickOutdoor = this.outdoorBias ? this.rng() < 0.72 : this.rng() < 0.35;
+      this.outdoorBias = !this.outdoorBias;
+      const pool = pickOutdoor ? OUTDOOR_NUISANCE_LIST : INDOOR_NUISANCE_LIST;
+      def = pool[Math.floor(this.rng() * pool.length)];
+    }
+
+    const isBreachCeiling = def.breach === 'ceiling';
+    const isBreachWall = def.breach === 'wall';
+    const isOutdoor = !!def.outdoor;
+
+    let spawnX = SPOTS.spawnOutside.x + (this.rng() - 0.5) * 0.5;
+    let spawnY = 0;
+    let spawnZ = SPOTS.spawnOutside.z;
+    let spawnYaw = Math.PI;
+    let initState = 'to_target';
+    let initVx = 0;
+    let initVy = 0;
+    let heightScale = 0.98 + this.rng() * 0.08;
+
+    if (isBreachCeiling) {
+      spawnX = def.spot.x;
+      spawnY = 4.3;
+      spawnZ = def.spot.z;
+      spawnYaw = Math.atan2(def.spot.faceX - spawnX, def.spot.faceZ - spawnZ);
+      initState = 'breaching';
+      initVy = -4.2;
+    } else if (isBreachWall) {
+      spawnX = -6.85;
+      spawnY = 0;
+      spawnZ = def.spot.z;
+      spawnYaw = Math.PI * 0.5;
+      initState = 'breaching';
+      initVx = 8.2;
+      heightScale = 1.12;
+    } else if (isOutdoor) {
+      if (def.id === 'jaywalker') {
+        spawnX = (this.rng() < 0.5 ? -4.8 : 4.8);
+        spawnZ = 15.8;
+      } else {
+        spawnX = (this.rng() < 0.5 ? -4.8 : 4.8);
+        spawnZ = 13.4;
+      }
+      spawnYaw = Math.atan2(def.spot.x - spawnX, def.spot.z - spawnZ);
+    }
+
     const cust = {
       uid: this.nextUid++,
       kind: 'nuisance',
       nuisanceType: def.id,
+      outdoor: isOutdoor,
+      breachType: def.breach || null,
+      breachTriggered: false,
       archetype: def.archetype,
       hairStyle: def.hairStyle,
-      hairColor: def.id === 'graffiti' ? '#eab308' : '#1b1a1c',
-      heightScale: 0.98 + this.rng() * 0.08,
+      hairColor: def.id === 'graffiti' || def.id === 'squatter' ? '#eab308' : '#1b1a1c',
+      heightScale,
       label: def.label,
       icon: def.icon,
       shirt: def.shirt,
       pants: def.pants,
-      x: SPOTS.spawnOutside.x + (this.rng() - 0.5) * 0.5,
-      y: 0,
-      z: SPOTS.spawnOutside.z,
-      yaw: Math.PI,
-      vx: 0,
-      vy: 0,
+      x: spawnX,
+      y: spawnY,
+      z: spawnZ,
+      yaw: spawnYaw,
+      vx: initVx,
+      vy: initVy,
       vz: 0,
       rotX: 0,
       rotZ: 0,
@@ -358,20 +531,31 @@ export class KonbiniActionGame {
       fallDirZ: 1,
       thudPlayed: false,
       placeTimer: 0,
-      state: 'to_target', // 'to_target' | 'acting' | 'escaping' | 'launched'
+      fxTimer: 0.65,
+      state: initState, // 'breaching' | 'to_target' | 'acting' | 'escaping' | 'launched'
       targetX: def.spot.x,
       targetZ: def.spot.z,
       faceX: def.spot.faceX,
       faceZ: def.spot.faceZ,
-      timer: def.id === 'shoplifter' ? 1.4 : 4.2,
+      timer: def.id === 'shoplifter' ? 1.4 : def.id === 'litterer' ? 3.2 : 4.2,
       messSpawned: false,
       animTime: this.rng() * 10,
       shout: def.shout,
     };
     this.customers.push(cust);
-    this.events.push({ type: 'doorChime' });
-    this.events.push({ type: 'nuisanceAlert', nuisanceType: def.id, label: def.label });
-    this._setNotice(`${def.icon} ${def.label} 侵入！殴って追い出せ！`, 'danger', 2.4);
+    if (!isBreachCeiling && !isBreachWall && !isOutdoor) {
+      this.events.push({ type: 'doorChime' });
+    }
+    this.events.push({ type: 'nuisanceAlert', nuisanceType: def.id, label: def.label, outdoor: isOutdoor });
+    if (isBreachCeiling) {
+      this._setNotice('💥 天井ぶち抜き！上から降ってきた！', 'danger', 2.8);
+    } else if (isBreachWall) {
+      this._setNotice('🧱 壁ぶち抜き突進！左の壁が破られた！', 'danger', 2.8);
+    } else if (isOutdoor) {
+      this._setNotice(`【店外】${def.icon} ${def.label} 外へ出て撃退！`, 'danger', 2.6);
+    } else {
+      this._setNotice(`${def.icon} ${def.label} 侵入！殴って追い出せ！`, 'danger', 2.4);
+    }
     return cust;
   }
 
@@ -727,10 +911,10 @@ export class KonbiniActionGame {
     }
 
     this.nuisanceTimer -= dt;
-    const maxNuisance = Math.min(3, 1 + Math.floor(this.day / 2));
+    const maxNuisance = Math.min(3, 2 + Math.floor(this.day / 2));
     if (this.nuisanceTimer <= 0 && activeNuisance < maxNuisance) {
       this.spawnNuisance();
-      this.nuisanceTimer = Math.max(5.5, 10.5 - this.day * 0.6) + this.rng() * 2.5;
+      this.nuisanceTimer = Math.max(5.5, 9.8 - this.day * 0.5) + this.rng() * 2.5;
     }
 
     // 自動ドアセンサー（プレイヤー自身の出入りでも自動開閉！）＆冷蔵庫扉
@@ -754,6 +938,10 @@ export class KonbiniActionGame {
           c.rotZ += c.spinZ * dt;
           if (c.y < 0) {
             c.y = 0;
+            if (!c.thudPlayed) {
+              c.thudPlayed = true;
+              this.events.push({ type: 'ragdollThud', fallStyle: 'launched', intensity: 'crash' });
+            }
             c.vy = Math.abs(c.vy) * 0.45;
             c.vx *= 0.72;
             c.vz *= 0.72;
@@ -772,13 +960,14 @@ export class KonbiniActionGame {
           if (c.fallStyle === 'spin_drop') {
             c.yaw += (c.spinY || 0) * dt * Math.max(0, 1 - c.fallTime * 1.9);
           }
-          if (!c.thudPlayed && c.fallTime >= 0.28) {
+          const thudAt = c.fallStyle === 'crumple' ? 0.25 : c.fallStyle === 'spin_drop' ? 0.60 : 0.28;
+          if (!c.thudPlayed && c.fallTime >= thudAt) {
             c.thudPlayed = true;
-            this.events.push({ type: 'ragdollThud', fallStyle: c.fallStyle });
+            this.events.push({ type: 'ragdollThud', fallStyle: c.fallStyle, intensity: 'dosa' });
           }
         }
         c.timer -= dt;
-        if (c.timer <= 0 || Math.abs(c.x) > 18 || Math.abs(c.z) > 24) {
+        if (c.timer <= 0 || Math.abs(c.x) > 22 || Math.abs(c.z) > 30) {
           this.customers.splice(i, 1);
         }
         continue;
@@ -825,7 +1014,40 @@ export class KonbiniActionGame {
       } else {
         // nuisance
         const def = NUISANCE_TYPES[c.nuisanceType];
-        if (c.state === 'to_target') {
+        if (c.state === 'breaching') {
+          if (c.breachType === 'ceiling') {
+            c.y += c.vy * dt;
+            c.vy -= 18 * dt;
+            if (c.y <= 3.35 && !c.breachTriggered) {
+              c.breachTriggered = true;
+              this.breaches.push({ id: this.nextUid++, kind: 'ceiling', x: c.x, y: 3.275, z: c.z });
+              this.shakeTimer = Math.max(this.shakeTimer, 0.34);
+              this.events.push({ type: 'breachCrash', kind: 'ceiling', x: c.x, y: 3.22, z: c.z });
+            }
+            if (c.y <= 0) {
+              c.y = 0;
+              c.vy = 0;
+              c.yaw = Math.atan2(c.faceX - c.x, c.faceZ - c.z);
+              c.state = 'acting';
+              this.events.push({ type: 'ragdollThud', fallStyle: 'crumple', intensity: 'crash' });
+            }
+          } else if (c.breachType === 'wall') {
+            c.x += c.vx * dt;
+            c.vx = Math.max(2.4, c.vx * Math.exp(-2.2 * dt));
+            if (c.x >= -5.9 && !c.breachTriggered) {
+              c.breachTriggered = true;
+              this.breaches.push({ id: this.nextUid++, kind: 'wall', x: -5.77, y: 1.18, z: c.z });
+              this.shakeTimer = Math.max(this.shakeTimer, 0.36);
+              this.events.push({ type: 'breachCrash', kind: 'wall', x: -5.65, y: 1.25, z: c.z });
+            }
+            if (c.x >= c.targetX) {
+              c.x = c.targetX;
+              c.vx = 0;
+              c.yaw = Math.atan2(c.faceX - c.x, c.faceZ - c.z);
+              c.state = 'acting';
+            }
+          }
+        } else if (c.state === 'to_target') {
           if (this._moveToward(c, c.targetX, c.targetZ, c.nuisanceType === 'shoplifter' ? 2.8 : 2.35, dt)) {
             c.yaw = Math.atan2(c.faceX - c.x, c.faceZ - c.z);
             c.state = 'acting';
@@ -834,12 +1056,29 @@ export class KonbiniActionGame {
           if (c.nuisanceType === 'fridge') fridgeOccupied = true;
           this.rating = Math.max(0, this.rating - def.drainPerSec * dt);
           c.timer -= dt;
+          if (c.outdoor) {
+            c.fxTimer -= dt;
+            if (c.fxTimer <= 0) {
+              c.fxTimer = 1.4 + this.rng() * 0.9;
+              if (c.nuisanceType === 'fireworks') {
+                this.events.push({ type: 'fireworkPop', x: c.x, y: 1.5, z: c.z });
+              } else if (c.nuisanceType === 'car_kicker') {
+                this.events.push({ type: 'carAlarm', x: -3.2, y: 0.9, z: 8.2 });
+              } else if (c.nuisanceType === 'boombox' || c.nuisanceType === 'drunk') {
+                this.events.push({ type: 'streetNoise', kind: c.nuisanceType, x: c.x, z: c.z });
+              }
+            }
+          }
           if (c.nuisanceType === 'shoplifter' && c.timer <= 0) {
             c.state = 'escaping';
             c.targetX = SPOTS.doorway.x;
             c.targetZ = SPOTS.spawnOutside.z;
             this._setNotice('🏃 万引き犯が逃げてる！殴って止めろ！', 'danger', 2.2);
-          } else if (!c.messSpawned && c.timer <= 0 && (c.nuisanceType === 'graffiti' || c.nuisanceType === 'wrecker')) {
+          } else if (
+            !c.messSpawned &&
+            c.timer <= 0 &&
+            (c.nuisanceType === 'graffiti' || c.nuisanceType === 'wrecker' || c.nuisanceType === 'litterer')
+          ) {
             c.messSpawned = true;
             this.messes.push({
               id: this.nextUid++,

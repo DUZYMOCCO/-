@@ -53,6 +53,16 @@ function getSharedGeos(THREE) {
     cig: new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6),
     sprayCan: new THREE.CylinderGeometry(0.038, 0.038, 0.17, 10),
     stolenBento: new THREE.BoxGeometry(0.28, 0.09, 0.20),
+    helmetDome: new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    helmetBrim: new THREE.CylinderGeometry(0.165, 0.165, 0.018, 14),
+    headband: new THREE.TorusGeometry(0.126, 0.016, 6, 18),
+    fireworkTube: new THREE.CylinderGeometry(0.034, 0.034, 0.34, 10),
+    drunkBottle: new THREE.CylinderGeometry(0.032, 0.038, 0.26, 10),
+    boomboxBody: new THREE.BoxGeometry(0.36, 0.19, 0.14),
+    boomboxSpeaker: new THREE.CylinderGeometry(0.056, 0.056, 0.025, 12),
+    trashBagProp: new THREE.DodecahedronGeometry(0.115, 0),
+    selfieStick: new THREE.CylinderGeometry(0.008, 0.010, 0.42, 6),
+    phoneProp: new THREE.BoxGeometry(0.068, 0.115, 0.012),
   };
   geoCache.set(THREE, g);
   return g;
@@ -74,11 +84,16 @@ function makeDetailedFaceTex(THREE, cust, isKO = false) {
   ctx.fillStyle = sg;
   ctx.fillRect(0, 0, 256, 256);
 
-  // ほのかな頬の血色
-  ctx.fillStyle = isNuisance ? 'rgba(220, 90, 75, 0.16)' : 'rgba(235, 130, 120, 0.22)';
+  // ほのかな頬の血色（泥酔客は真っ赤に酔っ払い）
+  ctx.fillStyle =
+    cust.nuisanceType === 'drunk'
+      ? 'rgba(220, 45, 45, 0.52)'
+      : isNuisance
+        ? 'rgba(220, 90, 75, 0.16)'
+        : 'rgba(235, 130, 120, 0.22)';
   ctx.beginPath();
-  ctx.ellipse(68, 152, 26, 15, 0, 0, Math.PI * 2);
-  ctx.ellipse(188, 152, 26, 15, 0, 0, Math.PI * 2);
+  ctx.ellipse(68, 152, cust.nuisanceType === 'drunk' ? 36 : 26, cust.nuisanceType === 'drunk' ? 22 : 15, 0, 0, Math.PI * 2);
+  ctx.ellipse(188, 152, cust.nuisanceType === 'drunk' ? 36 : 26, cust.nuisanceType === 'drunk' ? 22 : 15, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // 目の位置
@@ -310,13 +325,13 @@ export function createHumanRig(THREE, cust) {
 
   const upperTorso = new THREE.Mesh(g.upperTorso, shirtMat);
   upperTorso.position.y = 0.125;
-  upperTorso.scale.set(1.22, 1.0, 0.72);
+  upperTorso.scale.set(cust.nuisanceType === 'wall_breacher' ? 1.38 : 1.22, 1.0, cust.nuisanceType === 'wall_breacher' ? 0.82 : 0.72);
   chest.add(upperTorso);
 
   // なだらかな肩・僧帽筋ドーム（樽のような角ばった上端を完全に解消！）
   const shoulderDome = new THREE.Mesh(g.shoulderSlope, shirtMat);
   shoulderDome.position.set(0, 0.235, 0);
-  shoulderDome.scale.set(1.24, 0.42, 0.68);
+  shoulderDome.scale.set(cust.nuisanceType === 'wall_breacher' ? 1.40 : 1.24, 0.42, 0.68);
   chest.add(shoulderDome);
 
   // 襟元・Vネック白シャツ・ネクタイ・パーカーフードでシルエット差別化
@@ -427,7 +442,12 @@ export function createHumanRig(THREE, cust) {
   }
 
   // サングラス（迷惑客の一部）
-  if (cust.nuisanceType === 'fridge' || cust.nuisanceType === 'shoplifter') {
+  if (
+    cust.nuisanceType === 'fridge' ||
+    cust.nuisanceType === 'shoplifter' ||
+    cust.nuisanceType === 'fireworks' ||
+    cust.nuisanceType === 'boombox'
+  ) {
     const shadesMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.15, metalness: 0.7 });
     const lLens = new THREE.Mesh(g.shadesLens, shadesMat);
     lLens.position.set(-0.048, 0.125, 0.118);
@@ -436,6 +456,22 @@ export function createHumanRig(THREE, cust) {
     const bridge = new THREE.Mesh(g.shadesBridge, shadesMat);
     bridge.position.set(0, 0.128, 0.124);
     head.add(lLens, rLens, bridge);
+  }
+
+  // 天井ぶち抜き：黄色い工事ヘルメット
+  if (cust.nuisanceType === 'ceiling_crasher') {
+    const helMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.28, metalness: 0.12 });
+    const dome = new THREE.Mesh(g.helmetDome, helMat);
+    dome.position.set(0, 0.14, 0);
+    const brim = new THREE.Mesh(g.helmetBrim, helMat);
+    brim.position.set(0, 0.14, 0.015);
+    head.add(dome, brim);
+  } else if (cust.nuisanceType === 'wall_breacher') {
+    // 壁ぶち抜き：赤い気合いハチマキ
+    const band = new THREE.Mesh(g.headband, new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.65 }));
+    band.rotation.x = Math.PI * 0.48;
+    band.position.set(0, 0.165, 0.004);
+    head.add(band);
   }
 
   // 左右腕（肩→肘→手：体幹へ自然に差し込む）
@@ -496,6 +532,60 @@ export function createHumanRig(THREE, cust) {
     );
     stolen.position.set(0, -0.22, 0.09);
     armL.elbow.add(stolen);
+  } else if (cust.nuisanceType === 'fireworks') {
+    const tube = new THREE.Mesh(
+      g.fireworkTube,
+      new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.42 })
+    );
+    tube.rotation.x = Math.PI * 0.12;
+    tube.position.set(0, -0.24, 0.09);
+    armR.elbow.add(tube);
+  } else if (cust.nuisanceType === 'drunk') {
+    const bottle = new THREE.Mesh(
+      g.drunkBottle,
+      new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.22, metalness: 0.1 })
+    );
+    bottle.position.set(0, -0.22, 0.08);
+    bottle.rotation.x = 0.25;
+    armR.elbow.add(bottle);
+  } else if (cust.nuisanceType === 'boombox') {
+    const bb = new THREE.Group();
+    const body = new THREE.Mesh(
+      g.boomboxBody,
+      new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.4, metalness: 0.55 })
+    );
+    const spkMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.55 });
+    for (const sx of [-0.10, 0.10]) {
+      const spk = new THREE.Mesh(g.boomboxSpeaker, spkMat);
+      spk.rotation.x = Math.PI * 0.5;
+      spk.position.set(sx, 0, 0.072);
+      bb.add(spk);
+    }
+    bb.add(body);
+    bb.position.set(0.06, -0.18, 0.14);
+    bb.rotation.x = 1.15;
+    armR.elbow.add(bb);
+  } else if (cust.nuisanceType === 'litterer') {
+    const bag = new THREE.Mesh(
+      g.trashBagProp,
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.65 })
+    );
+    bag.position.set(0, -0.32, 0.05);
+    armR.elbow.add(bag);
+  } else if (cust.nuisanceType === 'jaywalker') {
+    const stick = new THREE.Mesh(
+      g.selfieStick,
+      new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.8, roughness: 0.3 })
+    );
+    stick.rotation.x = -Math.PI * 0.35;
+    stick.position.set(0, -0.14, 0.18);
+    const phone = new THREE.Mesh(
+      g.phoneProp,
+      new THREE.MeshBasicMaterial({ color: '#7dd3fc' })
+    );
+    phone.position.set(0, -0.04, 0.36);
+    phone.rotation.x = -0.35;
+    armR.elbow.add(stick, phone);
   }
 
   return {
@@ -675,7 +765,36 @@ export function updateHumanRig(rig, cust) {
     cust.state === 'to_target' ||
     cust.state === 'escaping';
 
-  if (walking) {
+  if (cust.state === 'breaching') {
+    const ph = cust.animTime * 12;
+    rig.shadow.visible = cust.breachType === 'wall';
+    if (cust.breachType === 'ceiling') {
+      // 天井からダイブ落下中！
+      rig.hips.position.set(0, 0.90, 0);
+      rig.spine.rotation.set(-0.22, 0, Math.sin(ph) * 0.1);
+      rig.legL.hip.rotation.set(-0.55 + Math.sin(ph) * 0.2, 0, 0.18);
+      rig.legR.hip.rotation.set(-0.35 - Math.sin(ph) * 0.2, 0, -0.18);
+      rig.legL.knee.rotation.set(0.85, 0, 0);
+      rig.legR.knee.rotation.set(0.70, 0, 0);
+      rig.armL.shoulder.rotation.set(-2.35, 0, 0.45);
+      rig.armR.shoulder.rotation.set(-2.25, 0, -0.45);
+      rig.armL.elbow.rotation.set(-0.25, 0, 0);
+      rig.armR.elbow.rotation.set(-0.25, 0, 0);
+    } else {
+      // 壁ぶち抜きショルダータックル突進！
+      rig.hips.position.set(0, 0.84 + Math.abs(Math.sin(ph)) * 0.04, 0);
+      rig.spine.rotation.set(0.45, -0.22, 0);
+      rig.head.rotation.set(-0.25, 0.15, 0);
+      rig.legL.hip.rotation.set(Math.sin(ph) * 0.72, 0, 0);
+      rig.legR.hip.rotation.set(-Math.sin(ph) * 0.72, 0, 0);
+      rig.legL.knee.rotation.set(Math.max(0, -Math.sin(ph)) * 0.8, 0, 0);
+      rig.legR.knee.rotation.set(Math.max(0, Math.sin(ph)) * 0.8, 0, 0);
+      rig.armL.shoulder.rotation.set(-1.35, 0, 0.35);
+      rig.armR.shoulder.rotation.set(-0.95, 0, -0.65);
+      rig.armL.elbow.rotation.set(-1.25, 0, 0);
+      rig.armR.elbow.rotation.set(-1.45, 0, 0);
+    }
+  } else if (walking) {
     const ph = cust.animTime * 8.6;
     const legSwing = Math.sin(ph) * 0.48;
     const kneeL = Math.max(0, -Math.sin(ph - 0.5)) * 0.64;
@@ -707,6 +826,67 @@ export function updateHumanRig(rig, cust) {
       rig.armR.elbow.rotation.set(-0.45, 0, 0);
       rig.armL.shoulder.rotation.set(-0.1, 0, 0.12);
       rig.armL.elbow.rotation.set(-0.3, 0, 0);
+    } else if (cust.nuisanceType === 'squatter') {
+      // ヤンキー座り（うんこ座り）！
+      rig.hips.position.set(0, 0.44 + Math.sin(ph * 0.25) * 0.015, 0);
+      rig.spine.rotation.set(0.42, 0, Math.sin(ph * 0.22) * 0.05);
+      rig.head.rotation.set(-0.28, 0, 0);
+      rig.legL.hip.rotation.set(-1.62, 0, 0.36);
+      rig.legR.hip.rotation.set(-1.62, 0, -0.36);
+      rig.legL.knee.rotation.set(1.96, 0, 0);
+      rig.legR.knee.rotation.set(1.96, 0, 0);
+      rig.armL.shoulder.rotation.set(-0.92, 0, 0.18);
+      rig.armR.shoulder.rotation.set(-0.92, 0, -0.18);
+      rig.armL.elbow.rotation.set(-1.15, 0, 0);
+      rig.armR.elbow.rotation.set(-1.15, 0, 0);
+    } else if (cust.nuisanceType === 'drunk') {
+      const sway = Math.sin(cust.animTime * 2.5);
+      rig.hips.position.set(0, 0.88, 0);
+      rig.hips.rotation.set(0, 0, sway * 0.18);
+      rig.spine.rotation.set(0.08, sway * 0.22, Math.sin(cust.animTime * 2.5 + 0.6) * 0.22);
+      rig.head.rotation.set(0.12, -sway * 0.35, -sway * 0.16);
+      rig.armR.shoulder.rotation.set(-1.65 + Math.sin(ph * 0.5) * 0.3, 0, -0.45);
+      rig.armR.elbow.rotation.set(-0.55, 0, 0);
+      rig.armL.shoulder.rotation.set(-0.4, 0, 0.48 + sway * 0.2);
+      rig.armL.elbow.rotation.set(-0.45, 0, 0);
+    } else if (cust.nuisanceType === 'boombox') {
+      const beat = Math.abs(Math.sin(cust.animTime * 7.2));
+      rig.hips.position.set(0, 0.86 + beat * 0.08, 0);
+      rig.spine.rotation.set(beat * 0.1, Math.sin(cust.animTime * 3.6) * 0.16, 0);
+      rig.legL.knee.rotation.set(0.18 * (1 - beat), 0, 0);
+      rig.legR.knee.rotation.set(0.18 * (1 - beat), 0, 0);
+      rig.armR.shoulder.rotation.set(-1.1, 0, -0.22);
+      rig.armR.elbow.rotation.set(-1.15, 0, 0);
+      rig.armL.shoulder.rotation.set(-2.1 + beat * 0.6, 0, 0.35);
+      rig.armL.elbow.rotation.set(-0.55, 0, 0);
+    } else if (cust.nuisanceType === 'car_kicker') {
+      const kick = Math.max(0, Math.sin(cust.animTime * 5.2));
+      rig.spine.rotation.set(-0.18 * kick, 0, 0);
+      rig.legR.hip.rotation.set(-1.28 * kick, 0, -0.05);
+      rig.legR.knee.rotation.set(0.28 + 0.3 * (1 - kick), 0, 0);
+      rig.legL.hip.rotation.set(0.12 * kick, 0, 0.1);
+      rig.armL.shoulder.rotation.set(0.45 * kick, 0, 0.45);
+      rig.armR.shoulder.rotation.set(0.45 * kick, 0, -0.45);
+    } else if (cust.nuisanceType === 'jaywalker') {
+      const d = Math.sin(cust.animTime * 7.5);
+      rig.hips.position.set(0, 0.88 + Math.abs(d) * 0.07, 0);
+      rig.hips.rotation.set(0, d * 0.28, d * 0.12);
+      rig.spine.rotation.set(0.05, -d * 0.35, -d * 0.1);
+      rig.armL.shoulder.rotation.set(-1.8 + d * 0.8, 0, 0.65);
+      rig.armL.elbow.rotation.set(-0.5, 0, 0);
+      rig.armR.shoulder.rotation.set(-1.35, 0, -0.25);
+      rig.armR.elbow.rotation.set(-0.25, 0, 0);
+      rig.legL.knee.rotation.set(Math.max(0, d) * 0.45, 0, 0);
+      rig.legR.knee.rotation.set(Math.max(0, -d) * 0.45, 0, 0);
+    } else if (cust.nuisanceType === 'fireworks') {
+      rig.armR.shoulder.rotation.set(-1.9 + Math.sin(ph * 0.4) * 0.12, 0, -0.15);
+      rig.armR.elbow.rotation.set(-0.25, 0, 0);
+      rig.armL.shoulder.rotation.set(-0.35, 0, 0.22);
+      rig.armL.elbow.rotation.set(-0.5, 0, 0);
+    } else if (cust.nuisanceType === 'litterer') {
+      const toss = Math.sin(ph * 0.55);
+      rig.armR.shoulder.rotation.set(-0.85 - toss * 0.65, 0, -0.18);
+      rig.armR.elbow.rotation.set(-0.35, 0, 0);
     } else {
       rig.spine.rotation.set(0.18, Math.sin(ph * 0.5) * 0.14, 0);
       rig.armL.shoulder.rotation.set(-0.9 + Math.sin(ph) * 0.45, 0, 0.15);

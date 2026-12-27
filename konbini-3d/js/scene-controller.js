@@ -2,8 +2,8 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=5';
-import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=5';
+import { buildKonbiniScene } from './store-builder.js?v=7';
+import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=7';
 
 function createCounterItemMesh(item) {
   const group = new THREE.Group();
@@ -229,8 +229,10 @@ export class Konbini3DView {
     this.counterItemMeshes = new Map();
     this.counterHitTargets = [];
     this.messMeshes = new Map();
+    this.breachMeshes = new Map();
     this.particles = [];
     this.scanFlashes = [];
+    this.soundWaves = [];
     this.smokePuffs = [];
     this.width = 640;
     this.height = 360;
@@ -241,6 +243,7 @@ export class Konbini3DView {
     // ヒットパーティクル用共有リソース
     this.sparkGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
     this.laserGeo = new THREE.BoxGeometry(0.30, 0.012, 0.012);
+    this.waveGeo = new THREE.RingGeometry(0.28, 0.36, 24);
     this.smokeGeo = new THREE.SphereGeometry(0.12, 7, 7);
     this.smokeMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.52 });
   }
@@ -294,6 +297,86 @@ export class Konbini3DView {
         life: 0.28,
       });
     }
+  }
+
+  spawnBreachDebris(kind, x, y, z) {
+    const palette = kind === 'ceiling' ? ['#e2e8f0', '#cbd5e1', '#94a3b8', '#78350f'] : ['#d6d3cb', '#94a3b8', '#b45309', '#475569'];
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(
+        this.sparkGeo,
+        new THREE.MeshStandardMaterial({ color: palette[i % palette.length], roughness: 0.85 })
+      );
+      m.position.set(x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.5) * 0.4, z + (Math.random() - 0.5) * 0.6);
+      const sx = 0.8 + Math.random() * 1.4;
+      const sy = 0.5 + Math.random() * 0.9;
+      m.scale.set(sx, sy, 0.8 + Math.random());
+      const vx = kind === 'wall' ? 2.5 + Math.random() * 4.5 : (Math.random() - 0.5) * 3.8;
+      const vy = kind === 'wall' ? 1.2 + Math.random() * 3.2 : -1.0 + Math.random() * 1.5;
+      const vz = (Math.random() - 0.5) * 3.8;
+      this.scene.add(m);
+      this.particles.push({ mesh: m, vx, vy, vz, life: 0.85 + Math.random() * 0.45 });
+    }
+    for (let i = 0; i < 8; i++) {
+      const puff = new THREE.Mesh(this.smokeGeo, this.smokeMat.clone());
+      puff.position.set(x + (Math.random() - 0.5) * 0.7, y + (Math.random() - 0.5) * 0.5, z + (Math.random() - 0.5) * 0.7);
+      puff.scale.setScalar(1.4 + Math.random() * 1.2);
+      this.scene.add(puff);
+      this.smokePuffs.push({ mesh: puff, life: 1.25 });
+    }
+  }
+
+  spawnFireworkBurst(x, y, z) {
+    const colors = ['#ff3b30', '#fde047', '#38bdf8', '#f472b6', '#4ade80'];
+    const burstY = y + 2.2 + Math.random() * 1.4;
+    for (let i = 0; i < 18; i++) {
+      const col = colors[i % colors.length];
+      const m = new THREE.Mesh(this.sparkGeo, new THREE.MeshBasicMaterial({ color: col }));
+      m.position.set(x, burstY, z);
+      const theta = (Math.PI * 2 * i) / 18;
+      const phi = (Math.random() - 0.5) * Math.PI * 0.75;
+      const spd = 2.6 + Math.random() * 2.2;
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vx: Math.cos(theta) * Math.cos(phi) * spd,
+        vy: Math.sin(phi) * spd + 1.8,
+        vz: Math.sin(theta) * Math.cos(phi) * spd,
+        life: 0.65 + Math.random() * 0.35,
+      });
+    }
+    // 打ち上げ跡の白煙
+    const puff = new THREE.Mesh(this.smokeGeo, this.smokeMat.clone());
+    puff.position.set(x, burstY - 0.2, z);
+    puff.scale.setScalar(1.5);
+    this.scene.add(puff);
+    this.smokePuffs.push({ mesh: puff, life: 0.9 });
+  }
+
+  spawnSoundWave(x, y, z, color = '#22d3ee') {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.waveGeo, mat);
+    ring.position.set(x, y, z);
+    ring.rotation.x = -Math.PI * 0.5;
+    this.scene.add(ring);
+    this.soundWaves.push({ mesh: ring, life: 0.75, maxLife: 0.75 });
+  }
+
+  spawnCarFlash(x, y, z) {
+    this.spawnSoundWave(x, y + 0.1, z, '#fb923c');
+    const flash = new THREE.Mesh(
+      this.sparkGeo,
+      new THREE.MeshBasicMaterial({ color: '#ff9500', transparent: true, opacity: 0.9 })
+    );
+    flash.position.set(x, y, z);
+    flash.scale.set(2.2, 1.2, 1.0);
+    this.scene.add(flash);
+    this.scanFlashes.push({ mesh: flash, life: 0.22 });
   }
 
   spawnHitBurst(x, y, z, isGood = true) {
@@ -376,7 +459,69 @@ export class Konbini3DView {
       }
     }
 
-    // 散らかったゴミ（棚荒らし）
+    // 天井・壁のぶち抜き穴＆瓦礫同期
+    const activeBreachIds = new Set();
+    for (const br of game.breaches || []) {
+      activeBreachIds.add(br.id);
+      if (!this.breachMeshes.has(br.id)) {
+        const g = new THREE.Group();
+        const holeTex = this.store.breachHoleTex || null;
+        const holeMat = new THREE.MeshBasicMaterial({
+          map: holeTex,
+          color: holeTex ? '#ffffff' : '#0b0e14',
+          transparent: true,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        if (br.kind === 'ceiling') {
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 1.78), holeMat);
+          plane.rotation.x = Math.PI * 0.5;
+          plane.position.set(br.x, 3.27, br.z);
+          g.add(plane);
+          // 垂れ下がった天井ボード片4枚
+          const flapMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.85, side: THREE.DoubleSide });
+          for (let k = 0; k < 4; k++) {
+            const ang = (Math.PI * 0.5) * k;
+            const flap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.36), flapMat);
+            flap.position.set(br.x + Math.cos(ang) * 0.62, 3.10, br.z + Math.sin(ang) * 0.62);
+            flap.rotation.y = -ang + Math.PI * 0.5;
+            flap.rotation.x = 0.72;
+            g.add(flap);
+          }
+          // 床に落ちた石膏瓦礫の山
+          const rubMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.9 });
+          for (let k = 0; k < 6; k++) {
+            const r = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.22), rubMat);
+            r.position.set(br.x + (k - 2.5) * 0.28, 0.03, br.z + Math.sin(k * 2.1) * 0.45);
+            r.rotation.y = k * 0.9;
+            g.add(r);
+          }
+        } else {
+          const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 2.24), holeMat);
+          plane.rotation.y = Math.PI * 0.5;
+          plane.position.set(-5.76, 1.15, br.z);
+          g.add(plane);
+          // 壁下に散らばった瓦礫ブロック
+          const rubMat = new THREE.MeshStandardMaterial({ color: '#d6d3cb', roughness: 0.9 });
+          for (let k = 0; k < 7; k++) {
+            const r = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.24), rubMat);
+            r.position.set(-5.4 + (k % 4) * 0.26, 0.07, br.z + (Math.floor(k / 4) - 0.5) * 0.68 + Math.sin(k) * 0.15);
+            r.rotation.set(k * 0.2, k * 0.8, k * 0.15);
+            g.add(r);
+          }
+        }
+        this.scene.add(g);
+        this.breachMeshes.set(br.id, g);
+      }
+    }
+    for (const [id, mesh] of this.breachMeshes.entries()) {
+      if (!activeBreachIds.has(id)) {
+        this.scene.remove(mesh);
+        this.breachMeshes.delete(id);
+      }
+    }
+
+    // 散らかったゴミ（棚荒らし・屋外ポイ捨て）
     const activeMessIds = new Set();
     for (const ms of game.messes) {
       if (ms.kind === 'graffiti') continue;
@@ -466,6 +611,20 @@ export class Konbini3DView {
       }
     }
 
+    // 音波リング（爆音パリピ・泥酔・車アラーム）更新
+    for (let i = this.soundWaves.length - 1; i >= 0; i--) {
+      const sw = this.soundWaves[i];
+      sw.life -= dt;
+      const p = 1 - Math.max(0, sw.life / sw.maxLife);
+      sw.mesh.scale.setScalar(1 + p * 6.5);
+      sw.mesh.material.opacity = Math.max(0, (1 - p) * 0.8);
+      if (sw.life <= 0) {
+        this.scene.remove(sw.mesh);
+        sw.mesh.material.dispose();
+        this.soundWaves.splice(i, 1);
+      }
+    }
+
     // 煙更新
     for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
       const sf = this.smokePuffs[i];
@@ -516,7 +675,7 @@ export class Konbini3DView {
       let label = null;
       let tone = 'good';
       if (c.kind === 'nuisance') {
-        label = `${c.icon} ${c.label}`;
+        label = c.outdoor ? `外 ${c.icon} ${c.label}` : `${c.icon} ${c.label}`;
         tone = 'danger';
       } else if (c.kind === 'normal' && c.state === 'waiting') {
         label = '🟢 タップでスキャン';

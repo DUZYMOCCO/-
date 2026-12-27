@@ -32,7 +32,7 @@ Pre-baked offline at 512×512 WebP (`albedo`, `normal`, `rough`) from the local 
 ## Libraries
 - **Three.js r170** (`vendor/three.module.min.js`, `GLTFLoader.js`, `BufferGeometryUtils.js`): MIT License (`vendor/three-LICENSE.txt`).
 
-## Sound Effects (`assets/sfx/*.wav` — 14 mono 22.05 kHz WAV, 287.5 KB total)
+## Sound Effects (`assets/sfx/*.wav` — 19 mono 22.05 kHz WAV, ~419 KB total)
 Rendered offline via **Lumina SFX** (`scripts/remix.mjs`; permitted for commercial project use without audio attribution; no competing library redistribution). `checkout_chime.wav` layers real cash-drawer and coin recordings with a physically modeled inharmonic cast-brass bell (`C7 = 2093 Hz` modal partials + small-room early reflections).
 
 Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
@@ -56,3 +56,15 @@ Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
 - `SWITCH BUTTON PRESSING.wav` — EricsSoundschmiede (CC0-1.0) https://freesound.org/people/EricsSoundschmiede/sounds/457411/
 - `Page Flip` — qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/442858/
 - `Door Smash 1` — qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/218890/
+- `Leather` — Vendarro (CC0-1.0) https://freesound.org/people/Vendarro/sounds/399540/
+- `Hiking Boot Footsteps on Wooden Planks` — Fission9 (CC0-1.0) https://freesound.org/people/Fission9/sounds/521589/
+- `Big door creak.wav` — jemburyturner (CC0-1.0) https://freesound.org/people/jemburyturner/sounds/273466/
+- `Footsteps_Mountain_Boots_Gravel_Mono.wav` — Nox_Sound (CC0-1.0) https://freesound.org/people/Nox_Sound/sounds/556002/
+- `Jump_Landing_Wood_01.wav` — IPaddeh (CC0-1.0) https://freesound.org/people/IPaddeh/sounds/422857/
+- `Firecracker Explosion` — unfa (CC0-1.0) https://freesound.org/people/unfa/sounds/609588/
+- `Car Door Close 2` — AardsReal (CC0-1.0) https://freesound.org/people/AardsReal/sounds/842580/
+- `Factory Warning Buzzer` — qubodup (CC0-1.0) https://freesound.org/people/qubodup/sounds/832414/
+- `snd_box_smash.wav` — gristi (CC0-1.0) https://freesound.org/people/gristi/sounds/562189/
+- `Concrete Breaks Several Denoised` — loganzsound (CC0-1.0) https://freesound.org/people/loganzsound/sounds/843339/
+- `Footsteps on Sand.wav` — BrendanSound12 (CC0-1.0) https://freesound.org/people/BrendanSound12/sounds/445155/
+- `Foley_Rocks_Stones_Impacts_Mono.wav` — Nox_Sound (CC0-1.0) https://freesound.org/people/Nox_Sound/sounds/567701/

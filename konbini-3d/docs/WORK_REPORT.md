@@ -1,5 +1,33 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v2.4.0 「ドサァッ！」落下音強化・店外迷惑客7種・天井＆壁ぶち抜き乱入2種を追加
+- **やったこと**:
+  - **重量落下音＆新規効果音（Lumina SFX / 試聴選定済み）**:
+    - `ragdoll_thud.wav` を重厚な衣擦れ付き **`ドサァァッ！！`** へ差し替え。
+    - `ragdoll_crash.wav`（豪快ぶっ飛び着地の `ドゴォ・ドサッ！`）、`breach_crash.wav`（天井・壁ぶち抜きの `ドガァン・ガラガラ！`）、`firework_pop.wav`（花火破裂）、`car_alarm.wav`（車蹴りバンパー音＋クラクション）、`street_noise.wav`（爆音重低音）を追加（計 **19 WAV / 約419 KB**）。
+    - `engine.js`: `launched` は**初回床バウンド時**、`spin_drop` は**うつ伏せ接触（`t >= 0.60s`）**、`crumple` は `0.25s`、`fall_back`/`flop_side` は `0.28s` に `ragdollThud` を正確同期。
+  - **天井＆壁ぶち抜き乱入（`engine.js` + `pbr-textures.js` + `character-rig.js` + `scene-controller.js`）**:
+    - `ceiling_crasher`（黄色ヘルメット）：天井をぶち抜いて自由落下着地し、破孔デカール＋垂れ天井ボード4枚＋石膏瓦礫＋粉塵を生成。
+    - `wall_breacher`（赤ハチマキ・厚い胸板）：左壁をぶち抜いてショルダータックル突進し、壁破孔デカール＋散乱ブロック瓦礫＋粉塵を生成。
+  - **店外の迷惑客7種（`store-layout.js` + `engine.js` + `character-rig.js` + `scene-controller.js`）**:
+    - `fireworks`（駐車場で花火・打ち上げ星バースト）, `drunk`（赤ら顔＋酒瓶でふらつき絶叫・音波リング）, `boombox`（ラジカセ担ぎ・シアン音波リング）, `litterer`（ゴミ箱横でポイ捨て・屋外ゴミ発生）, `squatter`（入口横でヤンキー座り）, `car_kicker`（駐車セダンへ蹴り・オレンジ点滅＆アラーム）, `jaywalker`（横断歩道で自撮り棒ダンス）。
+    - 店内と店外が交互寄りに出現するスポーンバランスへ調整し、屋外客は `外 <icon> <label>` マーカー＆ `【店外】` 通知で案内。
+  - **`sw-assets.js`（`v7` / `2.4.0`）・`CREDITS.md`（CC0クレジット12件追記）・`tests/engine.test.mjs`（15件へ拡充）** を更新。
+- **なぜ**:
+  - ユーザーからの「倒れた時にドサァって音をつけて欲しい」「店の外側にも花火・酔っ払い・騒音など迷惑客をたくさん出して欲しい」「天井・壁をぶち抜いて入ってくる迷惑客も追加して欲しい」という3要望をまとめて実現するため。
+- **検証結果**:
+  - 試聴確認（`read_file`）：`ragdoll_thud` / `ragdoll_crash` / `breach_crash` / `firework_pop` / `car_alarm` / `street_noise` 全6本を実聴確認。
+  - `node --check konbini-3d/js/*.js konbini-3d/sw-assets.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**15/15 通過**（103.7ms。全14種迷惑客・ぶち抜き穴＆`breachCrash`・`launched`/`spin_drop` 落下音タイミング・屋外イベント＆ゴミ生成を含む）。
+  - ヘッドレス Chrome CDP 検証：
+    - `AUDIO`: **19/19 WAV デコード成功**（`ctxState: "running"`, `ERRS: []`）。
+    - `shot_breachers.png`：天井破孔＋ヘルメット男＋左壁破孔＋瓦礫・粉塵を確認（`calls: 398`）。
+    - `shot_outdoor_chaos.png`：ヤンキー座り・ラジカセ＋シアン音波リング・花火破裂・車蹴り・横断歩道ダンス・泥酔赤ら顔を確認（`calls: 334`）。
+- **残したこと**:
+  - iPhone Safari 実機での音量バランス（ぶち抜き音・花火・落下音）とフレームレート確認。
+- **つまずいた点**:
+  - 初回 `shot_outdoor_chaos.png` でラジカセのスピーカー面が肘曲げ角で下向きになっていた → `bb.rotation.x = 1.15` で正面発光スピーカーがプレイヤー側へ向くよう修正。
+
 ## 2026-12-27 — v2.3.0 実録フォーリー殴打音＆レジ会計「ガチャン・チーン！」ベルへ刷新
 - **やったこと**:
   - **Lumina SFX で全14種の効果音をオフライン制作＆試聴選定**:

@@ -678,6 +678,61 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     }
   });
 
+  // ぶち抜き穴デカール（天井・壁のギザギザ黒穴＋石膏割れ・木枠・ひび割れ）
+  const breachHoleTex = mk(256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const pts = [];
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const ang = (Math.PI * 2 * i) / n;
+      const r = 74 + ((i * 37) % 34) - 10;
+      pts.push([cx + Math.cos(ang) * r, cy + Math.sin(ang) * r]);
+    }
+    // 放射線状のひび割れ
+    ctx.strokeStyle = 'rgba(20, 20, 24, 0.85)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 8; i++) {
+      const ang = (Math.PI * 2 * i) / 8 + 0.2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 70, cy + Math.sin(ang) * 70);
+      ctx.lineTo(cx + Math.cos(ang + 0.08) * 102, cy + Math.sin(ang + 0.08) * 102);
+      ctx.lineTo(cx + Math.cos(ang - 0.05) * 124, cy + Math.sin(ang - 0.05) * 124);
+      ctx.stroke();
+    }
+    // 割れた石膏・白縁
+    ctx.fillStyle = '#d6d3cb';
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.fill();
+    // 暗い破孔内部
+    ctx.fillStyle = '#090b10';
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      const ix = cx + (px - cx) * 0.82;
+      const iy = cy + (py - cy) * 0.82;
+      if (i === 0) ctx.moveTo(ix, iy);
+      else ctx.lineTo(ix, iy);
+    });
+    ctx.closePath();
+    ctx.fill();
+    // 折れた木枠・鉄筋のディテール
+    ctx.strokeStyle = '#6b4c32';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(cx - 64, cy - 28); ctx.lineTo(cx - 22, cy - 18);
+    ctx.moveTo(cx + 68, cy + 20); ctx.lineTo(cx + 28, cy + 12);
+    ctx.stroke();
+    ctx.strokeStyle = '#52525b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 18, cy + 68); ctx.lineTo(cx - 10, cy + 32);
+    ctx.moveTo(cx + 12, cy - 70); ctx.lineTo(cx + 8, cy - 36);
+    ctx.stroke();
+  });
+
   return {
     fasciaSignTex,
     pylonSignTex,
@@ -695,6 +750,7 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     buildingWindowsTex,
     contactShadowTex,
     graffitiTex,
+    breachHoleTex,
     urbanSigns,
     busStopTex,
     storefrontTex,

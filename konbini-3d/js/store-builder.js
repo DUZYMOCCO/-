@@ -4,9 +4,9 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=5';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=5';
-import { buildExteriorScenery } from './exterior-scenery.js?v=5';
+import { STORE_BOUNDS } from './store-layout.js?v=7';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=7';
+import { buildExteriorScenery } from './exterior-scenery.js?v=7';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -759,6 +759,7 @@ export function buildKonbiniScene(THREE) {
     scene,
     root,
     graffitiMesh,
+    breachHoleTex: atlases.breachHoleTex,
     setDoorOpen(open01) {
       const o = Math.max(0, Math.min(1, open01 || 0));
       doorLeft.position.x = -0.675 - o * 1.18;

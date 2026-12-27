@@ -181,6 +181,100 @@ test('player can walk outside through sliding doors into the urban street and re
   assert.ok(blockedWall.z > 5.18, `expected wall pushout on exterior glass, got z=${blockedWall.z}`);
 });
 
+test('ceiling_crasher and wall_breacher burst in, create breach holes, and emit breachCrash', () => {
+  for (const kind of ['ceiling_crasher', 'wall_breacher']) {
+    const g = new KonbiniActionGame(createRng(71));
+    g.start();
+    g.spawnTimer = 999;
+    g.nuisanceTimer = 999;
+    const n = g.spawnNuisance(kind);
+    assert.equal(n.state, 'breaching', `${kind} must start in breaching state`);
+    let sawCrash = false;
+    let sawLandingThud = false;
+    for (let i = 0; i < 120; i++) {
+      g.step(0.05);
+      for (const ev of g.drainEvents()) {
+        if (ev.type === 'breachCrash') sawCrash = true;
+        if (ev.type === 'ragdollThud') sawLandingThud = true;
+      }
+      if (n.state === 'acting') break;
+    }
+    assert.equal(sawCrash, true, `${kind} must emit breachCrash`);
+    assert.equal(g.breaches.length, 1, `${kind} must record a breach hole`);
+    assert.equal(n.state, 'acting', `${kind} must land/arrive into acting state`);
+    if (kind === 'ceiling_crasher') {
+      assert.equal(sawLandingThud, true, 'ceiling_crasher must emit landing thud');
+    }
+  }
+});
+
+test('launched and spin_drop ragdoll styles emit timed ragdollThud events', () => {
+  const g1 = new KonbiniActionGame(createRng(83));
+  g1.start(); g1.spawnTimer = 999; g1.nuisanceTimer = 999;
+  const n1 = g1.spawnNuisance('smoker');
+  n1.x = 0; n1.z = 1.0; n1.state = 'acting';
+  g1.player.x = 0; g1.player.z = -0.2; g1.player.yaw = 0;
+  g1.punch('launched');
+  let sawCrash = false;
+  for (let i = 0; i < 30; i++) {
+    g1.step(0.05);
+    for (const ev of g1.drainEvents()) {
+      if (ev.type === 'ragdollThud' && ev.intensity === 'crash') sawCrash = true;
+    }
+  }
+  assert.equal(sawCrash, true, 'launched must emit crash ragdollThud on floor landing');
+
+  const g2 = new KonbiniActionGame(createRng(89));
+  g2.start(); g2.spawnTimer = 999; g2.nuisanceTimer = 999;
+  const n2 = g2.spawnNuisance('smoker');
+  n2.x = 0; n2.z = 1.0; n2.state = 'acting';
+  g2.player.x = 0; g2.player.z = -0.2; g2.player.yaw = 0;
+  g2.punch('spin_drop');
+  let earlyThud = false;
+  let lateThud = false;
+  for (let i = 1; i <= 18; i++) {
+    g2.step(0.05);
+    for (const ev of g2.drainEvents()) {
+      if (ev.type === 'ragdollThud') {
+        if (i * 0.05 < 0.55) earlyThud = true;
+        else lateThud = true;
+      }
+    }
+  }
+  assert.equal(earlyThud, false, 'spin_drop thud must wait until faceplant contact');
+  assert.equal(lateThud, true, 'spin_drop must emit ragdollThud at faceplant');
+});
+
+test('outdoor nuisances emit outdoor FX events and litterer drops outdoor trash', () => {
+  const checks = [
+    { id: 'fireworks', ev: 'fireworkPop' },
+    { id: 'car_kicker', ev: 'carAlarm' },
+    { id: 'boombox', ev: 'streetNoise' },
+    { id: 'drunk', ev: 'streetNoise' },
+  ];
+  for (const ch of checks) {
+    const g = new KonbiniActionGame(createRng(97));
+    g.start(); g.spawnTimer = 999; g.nuisanceTimer = 999;
+    const n = g.spawnNuisance(ch.id);
+    assert.equal(n.outdoor, true);
+    let sawEv = false;
+    for (let i = 0; i < 160; i++) {
+      g.step(0.05);
+      for (const ev of g.drainEvents()) {
+        if (ev.type === ch.ev) sawEv = true;
+      }
+    }
+    assert.equal(sawEv, true, `${ch.id} must emit ${ch.ev}`);
+  }
+
+  const gLit = new KonbiniActionGame(createRng(101));
+  gLit.start(); gLit.spawnTimer = 999; gLit.nuisanceTimer = 999;
+  const lit = gLit.spawnNuisance('litterer');
+  for (let i = 0; i < 200; i++) gLit.step(0.05);
+  assert.ok(gLit.messes.some((m) => m.kind === 'trash' && m.z > 5.0), 'litterer must drop outdoor trash');
+  assert.ok(lit.outdoor);
+});
+
 test('all 5 nuisance types can spawn, act, and be ragdoll-launched by punch()', () => {
   for (const def of NUISANCE_LIST) {
     const g = new KonbiniActionGame(createRng(23));

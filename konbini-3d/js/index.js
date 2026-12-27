@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=5';
-import { Konbini3DView } from './scene-controller.js?v=5';
+import { KonbiniActionGame } from './engine.js?v=7';
+import { Konbini3DView } from './scene-controller.js?v=7';
 import {
   unlockSfx,
   playDoorChime,
@@ -18,10 +18,14 @@ import {
   playScanBeep,
   playPlaceItem,
   playRagdollThud,
+  playFireworkPop,
+  playCarAlarm,
+  playStreetNoise,
+  playBreachCrash,
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=6';
+} from './sfx.js?v=7';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -347,7 +351,7 @@ export default {
   },
 
   updateTitleMeta() {
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.3.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.4.0`;
   },
 
   startRun(nextDay = false) {
@@ -382,8 +386,20 @@ export default {
         playScanBeep();
         this.view.spawnScanFlash(ev.x, ev.y, ev.z);
       } else if (ev.type === 'placeItems') playPlaceItem();
-      else if (ev.type === 'ragdollThud') playRagdollThud();
-      else if (ev.type === 'cleanMess') playClean();
+      else if (ev.type === 'ragdollThud') playRagdollThud(ev.intensity);
+      else if (ev.type === 'breachCrash') {
+        playBreachCrash();
+        this.view.spawnBreachDebris(ev.kind, ev.x, ev.y, ev.z);
+      } else if (ev.type === 'fireworkPop') {
+        playFireworkPop();
+        this.view.spawnFireworkBurst(ev.x, ev.y, ev.z);
+      } else if (ev.type === 'carAlarm') {
+        playCarAlarm();
+        this.view.spawnCarFlash(ev.x, ev.y, ev.z);
+      } else if (ev.type === 'streetNoise') {
+        playStreetNoise();
+        this.view.spawnSoundWave(ev.x, 1.25, ev.z, ev.kind === 'boombox' ? '#22d3ee' : '#fb923c');
+      } else if (ev.type === 'cleanMess') playClean();
       else if (ev.type === 'nuisanceAlert') playNuisanceAlert();
       else if (ev.type === 'gameover') {
         playGameOver();

@@ -13,6 +13,11 @@ const SFX_IDS = [
   'punch_whiff',
   'punch_wrong',
   'ragdoll_thud',
+  'ragdoll_crash',
+  'firework_pop',
+  'car_alarm',
+  'street_noise',
+  'breach_crash',
   'checkout_chime',
   'scan_beep',
   'place_item',
@@ -186,8 +191,28 @@ export function playPlaceItem() {
   playSample('place_item', { volume: 0.70, rateMin: 0.95, rateMax: 1.06 });
 }
 
-export function playRagdollThud() {
-  playSample('ragdoll_thud', { volume: 0.85, rateMin: 0.92, rateMax: 1.06 });
+export function playRagdollThud(intensity = 'dosa') {
+  if (intensity === 'crash') {
+    playSample('ragdoll_crash', { volume: 0.95, rateMin: 0.92, rateMax: 1.05 });
+  } else {
+    playSample('ragdoll_thud', { volume: 0.96, rateMin: 0.92, rateMax: 1.06 });
+  }
+}
+
+export function playFireworkPop() {
+  playSample('firework_pop', { volume: 0.85, rateMin: 0.90, rateMax: 1.12 });
+}
+
+export function playCarAlarm() {
+  playSample('car_alarm', { volume: 0.78, rateMin: 0.96, rateMax: 1.04 });
+}
+
+export function playStreetNoise() {
+  playSample('street_noise', { volume: 0.65, rateMin: 0.92, rateMax: 1.08 });
+}
+
+export function playBreachCrash() {
+  playSample('breach_crash', { volume: 0.98, rateMin: 0.94, rateMax: 1.04 });
 }
 
 export function playNuisanceAlert() {
