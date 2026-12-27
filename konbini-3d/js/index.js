@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=7';
-import { Konbini3DView } from './scene-controller.js?v=7';
+import { KonbiniActionGame } from './engine.js?v=9';
+import { Konbini3DView } from './scene-controller.js?v=9';
 import {
   unlockSfx,
   playDoorChime,
@@ -20,12 +20,13 @@ import {
   playRagdollThud,
   playFireworkPop,
   playCarAlarm,
+  playCarCommute,
   playStreetNoise,
   playBreachCrash,
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=8';
+} from './sfx.js?v=9';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -36,7 +37,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=5', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=9', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -46,8 +47,9 @@ export default {
     this.rafId = null;
     this.lastTime = 0;
 
-    this.stats = { bestSales: 0, clears: 0, ...(storage.get(STATS_KEY, {}) || {}) };
+    this.stats = { bestSales: 0, clears: 0, currentDay: 1, ...(storage.get(STATS_KEY, {}) || {}) };
     this.game = new KonbiniActionGame();
+    this.game.day = Math.max(1, Number(this.stats.currentDay) || 1);
     this.keys = new Set();
     this.stickVec = { x: 0, y: 0 };
     this.stickPointerId = null;
@@ -109,18 +111,46 @@ export default {
         </div>
 
         <!-- 右下アクションボタン -->
-        <div class="k3-actions">
+        <div class="k3-actions" id="k3-shift-actions">
           <button type="button" class="k3-btn-ctx" id="k3-ctx-btn" disabled>📟 レジ</button>
-          <button type="button" class="k3-btn-punch" id="k3-punch-btn">🥊 殴る！</button>
+          <button type="button" class="k3-btn-punch" id="k3-punch-btn">🔨 殴る！</button>
+        </div>
+
+        <!-- 見学モード右下ボタン -->
+        <div class="k3-actions hidden" id="k3-spectate-actions">
+          <button type="button" class="k3-btn-ctx ready" id="k3-focus-clerk">📸 店員を見る</button>
+          <button type="button" class="k3-btn-ctx ready" id="k3-work-btn">🏢 出勤する</button>
+        </div>
+
+        <!-- 10日帰宅カットシーンバナー -->
+        <div class="k3-commute-bar hidden" id="k3-commute-bar">
+          <span>🚗 10連勤おつかれさま！ 車で帰宅中…</span>
+          <button type="button" class="k3-skip-btn" id="k3-skip-commute">スキップ</button>
         </div>
 
         <!-- タイトルモーダル -->
         <div class="k3-modal" id="k3-title-modal">
           <div class="k3-card">
             <div class="k3-title">僕、アルバイトォォ！3D</div>
-            <div class="k3-sub">普通の客の商品はタップでスキャン。迷惑客は殴って撃退！<br>左ドラッグ移動・右ドラッグ視点・外にも出られる！</div>
+            <div class="k3-sub">普通の客の商品はタップでスキャン。迷惑客はハンマーで撃退！<br>10連勤ごとに車で帰宅。非番の日はオート店員を見学！</div>
             <div class="k3-meta" id="k3-title-meta"></div>
             <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
+            <button type="button" class="k3-btn" id="k3-spectate-btn">👀 非番で見学（オート店員）</button>
+          </div>
+        </div>
+
+        <!-- 10日帰宅完了モーダル -->
+        <div class="k3-modal hidden" id="k3-commute-modal">
+          <div class="k3-card">
+            <div class="k3-title clear" id="k3-commute-title">🏠 おつかれさま！</div>
+            <div class="k3-sub">10日目を終えて車で帰宅しました。<br>休日のコンビニを見学することもできます！</div>
+            <div class="k3-stats">
+              <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-grade">A</div><div class="k3-stat-lbl">評価</div></div>
+              <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
+              <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-sales">¥0</div><div class="k3-stat-lbl">売上</div></div>
+            </div>
+            <button type="button" class="k3-btn" id="k3-cm-spectate">👀 休日のコンビニを見学する</button>
+            <button type="button" class="k3-btn primary" id="k3-cm-next">🚗 次のシフトへ</button>
           </div>
         </div>
 
@@ -166,14 +196,19 @@ export default {
     this.hitsEl = q('#k3-hits');
     this.salesEl = q('#k3-sales');
     this.soundBtn = q('#k3-sound');
+    this.shiftActionsEl = q('#k3-shift-actions');
+    this.spectateActionsEl = q('#k3-spectate-actions');
+    this.commuteBarEl = q('#k3-commute-bar');
     this.ctxBtn = q('#k3-ctx-btn');
     this.punchBtn = q('#k3-punch-btn');
+    this.startBtn = q('#k3-start-btn');
     this.stickBase = q('#k3-stick-base');
     this.stickKnob = q('#k3-stick-knob');
     this.titleModal = q('#k3-title-modal');
     this.titleMeta = q('#k3-title-meta');
     this.overModal = q('#k3-over-modal');
     this.clearModal = q('#k3-clear-modal');
+    this.commuteModal = q('#k3-commute-modal');
   },
 
   bindInputs() {
@@ -191,6 +226,16 @@ export default {
     });
 
     q('#k3-start-btn').addEventListener('click', () => this.startRun(false));
+    q('#k3-spectate-btn').addEventListener('click', () => this.startSpectate());
+    q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
+    q('#k3-work-btn').addEventListener('click', () => this.startRun(false));
+    q('#k3-skip-commute').addEventListener('click', () => {
+      this.game.skipCommute();
+      this.processEvents();
+      this.syncHUD();
+    });
+    q('#k3-cm-spectate').addEventListener('click', () => this.startSpectate());
+    q('#k3-cm-next').addEventListener('click', () => this.startRun(true));
     q('#k3-over-retry').addEventListener('click', () => this.startRun(false));
     q('#k3-next-btn').addEventListener('click', () => this.startRun(true));
     q('#k3-over-title').addEventListener('click', () => this.returnToTitle());
@@ -216,7 +261,7 @@ export default {
 
     // 左画面タッチ＝仮想スティック、右画面ドラッグ＝視点回転、右クイックタップ＝殴る！
     this.onPointerDown = (e) => {
-      if (this.game.phase !== 'playing') return;
+      if (this.game.phase !== 'playing' && this.game.phase !== 'spectate') return;
       if (e.target.closest('button, .k3-modal')) return;
       e.preventDefault();
       unlockSfx();
@@ -351,7 +396,8 @@ export default {
   },
 
   updateTitleMeta() {
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.4.1`;
+    this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.5.0`;
   },
 
   startRun(nextDay = false) {
@@ -359,14 +405,30 @@ export default {
     this.titleModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
+    this.commuteModal.classList.add('hidden');
     this.game.start(nextDay);
+    this.stats.currentDay = this.game.day;
+    storage.set(STATS_KEY, this.stats);
+    this.syncHUD();
+  },
+
+  startSpectate() {
+    unlockSfx();
+    this.titleModal.classList.add('hidden');
+    this.overModal.classList.add('hidden');
+    this.clearModal.classList.add('hidden');
+    this.commuteModal.classList.add('hidden');
+    this.game.startSpectate();
     this.syncHUD();
   },
 
   returnToTitle() {
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
+    this.commuteModal.classList.add('hidden');
+    const keepDay = this.game.day;
     this.game.reset(false);
+    this.game.day = keepDay;
     this.updateTitleMeta();
     this.titleModal.classList.remove('hidden');
     this.syncHUD();
@@ -405,9 +467,24 @@ export default {
         playGameOver();
         this.container.querySelector('#k3-over-reason').textContent = ev.reason;
         this.overModal.classList.remove('hidden');
+      } else if (ev.type === 'commuteHome') {
+        playCarCommute();
+        this.stats.clears += 1;
+        this.stats.currentDay = this.game.day + 1;
+        if (this.game.sales > this.stats.bestSales) this.stats.bestSales = this.game.sales;
+        storage.set(STATS_KEY, this.stats);
+        storage.setHighScore('konbini-3d', this.stats.bestSales);
+      } else if (ev.type === 'commuteDone') {
+        this.container.querySelector('#k3-commute-title').textContent = `🏠 ${this.game.day}日目 おつかれさま！`;
+        this.container.querySelector('#k3-cm-grade').textContent = this.game.grade;
+        this.container.querySelector('#k3-cm-hits').textContent = String(this.game.defeatedCount);
+        this.container.querySelector('#k3-cm-sales').textContent = `¥${this.game.sales.toLocaleString()}`;
+        this.container.querySelector('#k3-cm-next').textContent = `🚗 次のシフトへ（${this.game.day + 1}日目）`;
+        this.commuteModal.classList.remove('hidden');
       } else if (ev.type === 'clear') {
         playClear();
         this.stats.clears += 1;
+        this.stats.currentDay = this.game.day + 1;
         if (this.game.sales > this.stats.bestSales) this.stats.bestSales = this.game.sales;
         storage.set(STATS_KEY, this.stats);
         storage.setHighScore('konbini-3d', this.stats.bestSales);
@@ -422,11 +499,18 @@ export default {
 
   syncHUD() {
     const g = this.game;
+    const isSpectate = g.phase === 'spectate';
+    const isCommute = g.phase === 'commute_home';
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
-    this.timeEl.textContent = formatSec(g.timeLeft);
+    this.timeEl.textContent = isSpectate ? '👀 見学中' : `${g.day}日 ${formatSec(g.timeLeft)}`;
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
     this.hitsEl.textContent = `💥${g.defeatedCount}`;
     this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
+
+    this.shiftActionsEl.classList.toggle('hidden', g.phase !== 'playing');
+    this.spectateActionsEl.classList.toggle('hidden', !isSpectate);
+    this.commuteBarEl.classList.toggle('hidden', !isCommute);
+    if (this.crosshairEl) this.crosshairEl.classList.toggle('hidden', g.phase !== 'playing');
 
     const hint = g.getContextHint();
     this.ctxBtn.disabled = !hint.action;
@@ -436,7 +520,7 @@ export default {
     const lock = g.phase === 'playing' ? g.getPunchTarget() : null;
     const hasNuisanceTarget = !!(lock && lock.kind === 'nuisance');
     this.punchBtn.classList.toggle('target-lock', hasNuisanceTarget);
-    this.punchBtn.textContent = hasNuisanceTarget ? '💥 殴れる！' : '🥊 殴る！';
+    this.punchBtn.textContent = hasNuisanceTarget ? '💥 殴れる！' : '🔨 殴る！';
     if (this.crosshairEl) this.crosshairEl.classList.toggle('target-lock', hasNuisanceTarget);
 
     if (g.shoutTimer > 0) {
@@ -477,7 +561,7 @@ export default {
     if (this.keys.has('arrowleft')) this.game.turnPlayer(2.2 * dt, 0);
     if (this.keys.has('arrowright')) this.game.turnPlayer(-2.2 * dt, 0);
 
-    const moving = Math.hypot(fwd, strafe) > 0.08 && this.game.phase === 'playing';
+    const moving = Math.hypot(fwd, strafe) > 0.08 && (this.game.phase === 'playing' || this.game.phase === 'spectate');
     if (moving) this.game.movePlayer(fwd, strafe, dt);
 
     if (this.punchHeld && this.game.phase === 'playing' && this.game.player.swingCooldown <= 0) {

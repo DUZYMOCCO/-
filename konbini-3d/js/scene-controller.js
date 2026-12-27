@@ -2,8 +2,9 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=7';
-import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=7';
+import { buildKonbiniScene } from './store-builder.js?v=9';
+import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
+import { COMMUTE_DURATION } from './engine.js?v=9';
 
 function createCounterItemMesh(item) {
   const group = new THREE.Group();
@@ -188,44 +189,59 @@ export class Konbini3DView {
     this.store = built;
     this.scene.add(this.camera);
 
-    // 一人称の持ち物（batGroup で一体成型・右下ローレディで視界とPOSを完全に開放）
+    // 一人称の持ち物：正位置ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
     this.weaponPivot = new THREE.Group();
-    this.weaponPivot.position.set(0.50, -0.46, -0.60);
-    this.weaponPivot.rotation.set(0.10, -0.22, -0.18);
+    this.weaponPivot.position.set(0.42, -0.34, -0.58);
+    this.weaponPivot.rotation.set(0.0, -0.14, 0.06);
     const cuff = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.052, 0.060, 0.14, 10),
+      new THREE.CylinderGeometry(0.050, 0.058, 0.14, 10),
       new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.72 })
     );
     cuff.rotation.x = Math.PI * 0.5;
-    cuff.position.set(0.02, -0.02, 0.11);
+    cuff.position.set(0.02, -0.04, 0.10);
     const glove = new THREE.Mesh(
       new THREE.BoxGeometry(0.088, 0.082, 0.095),
       new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 })
     );
-    glove.position.set(0.0, 0.0, 0.01);
-    const batGroup = new THREE.Group();
-    batGroup.position.set(0.0, 0.0, 0.0);
-    batGroup.rotation.set(0.28, 0, 0.16);
+    glove.position.set(0.0, 0.0, 0.0);
+
+    const hammerGroup = new THREE.Group();
+    hammerGroup.position.set(0.0, 0.0, 0.0);
+    hammerGroup.rotation.set(-0.20, 0.14, 0.12); // 手前から少し前方へ構える
     const grip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.021, 0.024, 0.16, 10),
+      new THREE.CylinderGeometry(0.019, 0.021, 0.14, 10),
       new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.9 })
     );
-    grip.position.set(0, 0.03, 0);
-    const bat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.028, 0.021, 0.34, 12),
-      new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.34, metalness: 0.52 })
+    grip.position.set(0, -0.01, 0);
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.019, 0.28, 10),
+      new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.58, metalness: 0.1 })
     );
-    bat.position.set(0, 0.27, 0);
-    const tip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.030, 0.029, 0.055, 12),
-      new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.88 })
+    shaft.position.set(0, 0.17, 0);
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.020, 0.045, 10),
+      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.3, metalness: 0.82 })
     );
-    tip.position.set(0, 0.455, 0);
-    batGroup.add(grip, bat, tip);
-    this.weaponPivot.add(cuff, glove, batGroup);
+    collar.position.set(0, 0.295, 0);
+    const hammerDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.20, 14),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.32, metalness: 0.35 })
+    );
+    hammerDrum.rotation.x = Math.PI * 0.5;
+    hammerDrum.position.set(0, 0.34, 0);
+    const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.26, metalness: 0.58 });
+    const capF = new THREE.Mesh(new THREE.CylinderGeometry(0.059, 0.059, 0.028, 14), capMat);
+    capF.rotation.x = Math.PI * 0.5;
+    capF.position.set(0, 0.34, -0.108);
+    const capB = new THREE.Mesh(new THREE.CylinderGeometry(0.059, 0.059, 0.028, 14), capMat);
+    capB.rotation.x = Math.PI * 0.5;
+    capB.position.set(0, 0.34, 0.108);
+    hammerGroup.add(grip, shaft, collar, hammerDrum, capF, capB);
+    this.weaponPivot.add(cuff, glove, hammerGroup);
     this.camera.add(this.weaponPivot);
 
     this.customerMeshes = new Map();
+    this.clerkRig = null;
     this.counterItemMeshes = new Map();
     this.counterHitTargets = [];
     this.messMeshes = new Map();
@@ -416,7 +432,30 @@ export class Konbini3DView {
       return;
     }
 
-    this.weaponPivot.visible = true;
+    // 10日目：車で帰宅するカットシーン！
+    if (game.phase === 'commute_home' || game.phase === 'commute_done') {
+      const p = Math.min(1, (game.commuteTimer || 0) / COMMUTE_DURATION);
+      this.weaponPivot.visible = false;
+      this.store.setDoorOpen(game.doorOpen);
+      const carPos = this.store.setCommuteCarProgress ? this.store.setCommuteCarProgress(p) : null;
+      const cx = carPos ? carPos.x : -3.2;
+      const cz = carPos ? carPos.z : 10.05;
+      if (p < 0.30) {
+        const t = p / 0.30;
+        const e = t * t * (3 - 2 * t);
+        this.camera.position.set(e * -1.8, 1.56, 3.6 + e * 4.9);
+        this.camera.lookAt(cx, 0.95, cz);
+      } else {
+        const t = (p - 0.30) / 0.70;
+        this.camera.position.set(cx - 5.2 - t * 1.4, 2.25 + t * 0.4, cz - 4.2 + t * 1.2);
+        this.camera.lookAt(cx + 1.5, 0.9, cz);
+      }
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.store.setCommuteCarProgress) this.store.setCommuteCarProgress(null);
+    this.weaponPivot.visible = game.phase === 'playing';
 
     // 店舗ドア・冷蔵庫更新
     this.store.setDoorOpen(game.doorOpen);
@@ -550,6 +589,19 @@ export class Konbini3DView {
       }
     }
 
+    // AI店員リグ同期（見学モード用）
+    if (game.aiClerk) {
+      if (!this.clerkRig) {
+        this.clerkRig = createHumanRig(THREE, game.aiClerk);
+        this.scene.add(this.clerkRig.root);
+      }
+      updateHumanRig(this.clerkRig, game.aiClerk);
+    } else if (this.clerkRig) {
+      this.scene.remove(this.clerkRig.root);
+      disposeHumanRig(this.clerkRig);
+      this.clerkRig = null;
+    }
+
     // 顧客リアル人体リグ同期＆ラグドール姿勢更新
     const activeIds = new Set();
     for (const c of game.customers) {
@@ -652,38 +704,37 @@ export class Konbini3DView {
     this.camera.rotation.y = game.player.yaw + Math.PI;
     this.camera.rotation.x = game.player.pitch;
 
-    // 手元のバット振りモーション（ローレディ基準）
+    // 手元のハンマー振り下ろしモーション（構え→振り上げ→豪快に前へ叩き下ろす）
     if (game.player.swingTimer > 0) {
       const p = 1 - game.player.swingTimer / 0.28;
-      const swing = Math.sin(p * Math.PI);
-      this.weaponPivot.position.set(0.50 - swing * 0.56, -0.46 + swing * 0.24, -0.60 - swing * 0.12);
-      this.weaponPivot.rotation.set(0.10 - swing * 1.05, -0.22 + swing * 1.35, -0.18 + swing * 0.85);
+      if (p < 0.24) {
+        const k = p / 0.24;
+        this.weaponPivot.position.set(0.42 + k * 0.04, -0.34 + k * 0.14, -0.58 + k * 0.06);
+        this.weaponPivot.rotation.set(k * 0.45, -0.14, 0.06 + k * 0.12);
+      } else if (p < 0.62) {
+        const k = (p - 0.24) / 0.38;
+        const s = Math.sin(k * Math.PI * 0.5);
+        this.weaponPivot.position.set(0.46 - s * 0.22, -0.20 - s * 0.14, -0.52 - s * 0.14);
+        this.weaponPivot.rotation.set(0.45 - s * 1.65, -0.14 + s * 0.32, 0.18 - s * 0.26);
+      } else {
+        const k = (p - 0.62) / 0.38;
+        this.weaponPivot.position.set(0.24 + k * 0.18, -0.34, -0.66 + k * 0.08);
+        this.weaponPivot.rotation.set(-1.20 + k * 1.20, 0.18 - k * 0.32, -0.08 + k * 0.14);
+      }
     } else {
       const idleBob = moving ? Math.sin(game.phaseTime * 11) * 0.015 : Math.sin(game.phaseTime * 2.4) * 0.005;
-      this.weaponPivot.position.set(0.50, -0.46 + idleBob, -0.60);
-      this.weaponPivot.rotation.set(0.10, -0.22, -0.18);
+      this.weaponPivot.position.set(0.42, -0.34 + idleBob, -0.58);
+      this.weaponPivot.rotation.set(0.0, -0.14, 0.06);
     }
 
     this.renderer.render(this.scene, this.camera);
   }
 
   getProjectedMarkers(game) {
-    if (game.phase !== 'playing') return [];
+    if (game.phase !== 'playing' && game.phase !== 'spectate') return [];
     const out = [];
-    for (const c of game.customers) {
-      if (c.state === 'launched') continue;
-      let label = null;
-      let tone = 'good';
-      if (c.kind === 'nuisance') {
-        label = c.outdoor ? `外 ${c.icon} ${c.label}` : `${c.icon} ${c.label}`;
-        tone = 'danger';
-      } else if (c.kind === 'normal' && c.state === 'waiting') {
-        label = '🟢 タップでスキャン';
-        tone = 'good';
-      }
-      if (!label) continue;
-
-      this.projVec.set(c.x, 2.08, c.z);
+    const projectPoint = (uid, label, tone, px, py, pz) => {
+      this.projVec.set(px, py, pz);
       this.projVec.project(this.camera);
       const behind = this.projVec.z > 1;
       let nx = this.projVec.x;
@@ -695,13 +746,36 @@ export class Konbini3DView {
       const x = Math.max(46, Math.min(this.width - 46, (nx * 0.5 + 0.5) * this.width));
       const y = Math.max(54, Math.min(this.height - 86, (-ny * 0.5 + 0.5) * this.height));
       const offscreen = behind || Math.abs(this.projVec.x) > 0.95 || Math.abs(this.projVec.y) > 0.95;
-      out.push({ uid: c.uid, label, tone, x, y, offscreen });
+      out.push({ uid, label, tone, x, y, offscreen });
+    };
+
+    if (game.aiClerk) {
+      projectPoint(game.aiClerk.uid, '👷 店員（オート）', 'good', game.aiClerk.x, 2.08, game.aiClerk.z);
+    }
+
+    for (const c of game.customers) {
+      if (c.state === 'launched') continue;
+      let label = null;
+      let tone = 'good';
+      if (c.kind === 'nuisance') {
+        label = c.outdoor ? `外 ${c.icon} ${c.label}` : `${c.icon} ${c.label}`;
+        tone = 'danger';
+      } else if (c.kind === 'normal' && c.state === 'waiting') {
+        label = game.phase === 'spectate' ? '🟢 会計待ち' : '🟢 タップでスキャン';
+        tone = 'good';
+      }
+      if (!label) continue;
+      projectPoint(c.uid, label, tone, c.x, 2.08, c.z);
     }
     return out;
   }
 
   dispose() {
     if (this.store && this.store.dispose) this.store.dispose();
+    if (this.clerkRig) {
+      disposeHumanRig(this.clerkRig);
+      this.clerkRig = null;
+    }
     for (const entry of this.customerMeshes.values()) {
       disposeHumanRig(entry);
     }

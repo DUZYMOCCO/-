@@ -164,6 +164,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     loadedRoots: [],
     noboriFlags: [],
     aviationLights: [],
+    commuteCar: null,
   };
   const gltfLoader = new GLTFLoader();
 
@@ -691,8 +692,9 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     carUrl,
     (gltf) => {
       if (state.disposed) return;
-      for (const spec of carSpecs) {
+      carSpecs.forEach((spec, idx) => {
         const car = gltf.scene.clone(true);
+        let headMat = null;
         car.rotation.y = spec.rotY;
         car.traverse((child) => {
           if (!child.isMesh || !child.material) return;
@@ -711,12 +713,14 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
           } else if (m.name === 'Headlights') {
             m.emissive.set('#fef3c7');
             m.emissiveIntensity = 0.22;
+            headMat = m;
           }
           child.material = m;
         });
         car.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(car);
-        car.position.set(spec.x, -0.02 - box.min.y, spec.z);
+        const baseY = -0.02 - box.min.y;
+        car.position.set(spec.x, baseY, spec.z);
         root.add(car);
         state.loadedRoots.push(car);
 
@@ -724,7 +728,19 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
         cShad.rotation.x = -Math.PI * 0.5;
         cShad.position.set(spec.x, -0.012, spec.z);
         root.add(cShad);
-      }
+
+        if (idx === 0) {
+          state.commuteCar = {
+            car,
+            shadow: cShad,
+            headMat,
+            baseX: spec.x,
+            baseY,
+            baseZ: spec.z,
+            baseRotY: spec.rotY,
+          };
+        }
+      });
     },
     undefined,
     () => {}
@@ -737,6 +753,47 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   batch.registerMaterial('ext_tile', facadeTileMat);
 
   return {
+    setCommuteCarProgress(p) {
+      const cc = state.commuteCar;
+      if (!cc) return null;
+      if (p === null || p === undefined) {
+        cc.car.position.set(cc.baseX, cc.baseY, cc.baseZ);
+        cc.car.rotation.y = cc.baseRotY;
+        cc.shadow.position.set(cc.baseX, -0.012, cc.baseZ);
+        cc.shadow.rotation.z = 0;
+        if (cc.headMat) cc.headMat.emissiveIntensity = 0.22;
+        return { x: cc.baseX, y: cc.baseY, z: cc.baseZ, rotY: cc.baseRotY };
+      }
+      const k = Math.max(0, Math.min(1, p));
+      let x = cc.baseX;
+      let z = cc.baseZ;
+      let rotY = cc.baseRotY;
+      if (k < 0.28) {
+        // 停車中でヘッドライト点灯・暖機
+        if (cc.headMat) cc.headMat.emissiveIntensity = k < 0.08 ? 0.22 : 1.6;
+      } else if (k < 0.58) {
+        // 駐車場からバックで道路(z=16.9)へ出て右折体勢
+        const t = (k - 0.28) / 0.30;
+        const e = t * t * (3 - 2 * t);
+        x = cc.baseX + e * 3.8;
+        z = cc.baseZ + e * 6.85;
+        rotY = Math.PI - e * Math.PI * 0.5;
+        if (cc.headMat) cc.headMat.emissiveIntensity = 1.65;
+      } else {
+        // 夜の都会道路(+X方向)へ加速して帰宅！
+        const t = (k - 0.58) / 0.42;
+        const e = t * (0.45 + 0.55 * t);
+        x = cc.baseX + 3.8 + e * 28.0;
+        z = 16.9;
+        rotY = Math.PI * 0.5;
+        if (cc.headMat) cc.headMat.emissiveIntensity = 1.65;
+      }
+      cc.car.position.set(x, cc.baseY, z);
+      cc.car.rotation.y = rotY;
+      cc.shadow.position.set(x, -0.012, z);
+      cc.shadow.rotation.z = rotY - cc.baseRotY;
+      return { x, y: cc.baseY, z, rotY };
+    },
     setNight(night01) {
       sky.uniforms.uNight.value = night01;
       signFrontMat.emissiveIntensity = night01 > 0.5 ? 0.85 : 0.62;

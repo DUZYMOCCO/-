@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SHIFT_DURATION,
+  COMMUTE_DAY_INTERVAL,
+  COMMUTE_DURATION,
   FALL_STYLES,
   NUISANCE_LIST,
   SPOTS,
@@ -273,6 +275,59 @@ test('outdoor nuisances emit outdoor FX events and litterer drops outdoor trash'
   for (let i = 0; i < 200; i++) gLit.step(0.05);
   assert.ok(gLit.messes.some((m) => m.kind === 'trash' && m.z > 5.0), 'litterer must drop outdoor trash');
   assert.ok(lit.outdoor);
+});
+
+test('day 10 completion triggers commute_home cutscene, skipCommute() and commute_done', () => {
+  const g = new KonbiniActionGame(createRng(109));
+  g.day = COMMUTE_DAY_INTERVAL;
+  g.start(false);
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  stepFor(g, SHIFT_DURATION + 0.2);
+  assert.equal(g.phase, 'commute_home', 'day 10 must trigger commute_home cutscene');
+  assert.ok(g.drainEvents().some((e) => e.type === 'commuteHome'));
+
+  stepFor(g, COMMUTE_DURATION + 0.3);
+  assert.equal(g.phase, 'commute_done', 'commute_home must advance to commute_done');
+  assert.ok(g.drainEvents().some((e) => e.type === 'commuteDone'));
+
+  // skipCommute() 即完了
+  g.day = COMMUTE_DAY_INTERVAL * 2;
+  g.start(false);
+  g.spawnTimer = 999; g.nuisanceTimer = 999;
+  stepFor(g, SHIFT_DURATION + 0.2);
+  assert.equal(g.phase, 'commute_home');
+  assert.equal(g.skipCommute(), true);
+  assert.equal(g.phase, 'commute_done');
+});
+
+test('spectate mode spawns autonomous AI clerk who defeats indoor & outdoor nuisances and scans items', () => {
+  const g = new KonbiniActionGame(createRng(113));
+  g.startSpectate();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
+  assert.equal(g.phase, 'spectate');
+  assert.ok(g.aiClerk, 'aiClerk must exist in spectate mode');
+
+  // 店内迷惑客を自動撃退
+  const nIn = g.spawnNuisance('smoker');
+  nIn.x = 0.0; nIn.z = 1.2; nIn.state = 'acting';
+  for (let i = 0; i < 180; i++) {
+    g.step(0.05);
+    if (nIn.state === 'launched') break;
+  }
+  assert.equal(nIn.state, 'launched', 'AI clerk must chase and knock out indoor nuisance');
+  assert.ok(g.defeatedCount >= 1);
+
+  // 店外迷惑客も自動ドアを出て自動撃退！
+  const nOut = g.spawnNuisance('fireworks');
+  nOut.x = 0.5; nOut.z = 9.8; nOut.state = 'acting';
+  for (let i = 0; i < 240; i++) {
+    g.step(0.05);
+    if (nOut.state === 'launched') break;
+  }
+  assert.equal(nOut.state, 'launched', 'AI clerk must exit through automatic doors and knock out outdoor nuisance');
+  assert.ok(g.defeatedCount >= 2);
 });
 
 test('all 5 nuisance types can spawn, act, and be ragdoll-launched by punch()', () => {

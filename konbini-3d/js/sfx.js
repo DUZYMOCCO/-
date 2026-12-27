@@ -17,6 +17,7 @@ const SFX_IDS = [
   'ragdoll_crash',
   'firework_pop',
   'car_alarm',
+  'car_commute',
   'street_noise',
   'breach_crash',
   'checkout_chime',
@@ -208,6 +209,10 @@ export function playFireworkPop() {
 
 export function playCarAlarm() {
   playSample('car_alarm', { volume: 0.78, rateMin: 0.96, rateMax: 1.04 });
+}
+
+export function playCarCommute() {
+  playSample('car_commute', { volume: 0.88, rateMin: 0.98, rateMax: 1.02 });
 }
 
 export function playStreetNoise() {

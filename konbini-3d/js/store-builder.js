@@ -4,9 +4,9 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=7';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=7';
-import { buildExteriorScenery } from './exterior-scenery.js?v=7';
+import { STORE_BOUNDS } from './store-layout.js?v=9';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=9';
+import { buildExteriorScenery } from './exterior-scenery.js?v=9';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -764,6 +764,9 @@ export function buildKonbiniScene(THREE) {
       const o = Math.max(0, Math.min(1, open01 || 0));
       doorLeft.position.x = -0.675 - o * 1.18;
       doorRight.position.x = 0.675 + o * 1.18;
+    },
+    setCommuteCarProgress(p) {
+      return exterior.setCommuteCarProgress ? exterior.setCommuteCarProgress(p) : null;
     },
     setSensorActive(flag) {
       sensorLedMat.color.set(flag ? '#4ade80' : '#334155');

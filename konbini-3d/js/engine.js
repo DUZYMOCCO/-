@@ -9,7 +9,7 @@ import {
   EXTERIOR_COLLIDERS,
   SPOTS,
   resolvePlayerCollision,
-} from './store-layout.js?v=7';
+} from './store-layout.js?v=9';
 
 export {
   STORE_BOUNDS,
@@ -29,6 +29,8 @@ function normalizeAngle(a) {
 }
 
 export const SHIFT_DURATION = 90;
+export const COMMUTE_DAY_INTERVAL = 10;
+export const COMMUTE_DURATION = 7.2;
 
 export const FALL_STYLES = ['crumple', 'fall_back', 'flop_side', 'spin_drop', 'launched'];
 
@@ -301,6 +303,9 @@ export class KonbiniActionGame {
     this.counterItems = [];
     this.messes = [];
     this.breaches = [];
+    this.mode = 'shift';
+    this.commuteTimer = 0;
+    this.aiClerk = null;
     this.outdoorBias = false;
     this.doorOpen = 0;
     this.sensorActive = false;
@@ -322,6 +327,59 @@ export class KonbiniActionGame {
     this._initShift();
   }
 
+  startSpectate() {
+    this._initShift();
+    this.mode = 'spectate';
+    this.phase = 'spectate';
+    this.timeLeft = 0;
+    this.player.x = 0.0;
+    this.player.z = 7.4;
+    this.player.yaw = Math.PI; // 店内のレジ・売場を見学
+    this.player.pitch = -0.04;
+    this.aiClerk = {
+      uid: this.nextUid++,
+      kind: 'clerk',
+      archetype: 'clerk',
+      hairStyle: 'short',
+      hairColor: '#1e1b18',
+      heightScale: 1.0,
+      shirt: '#0f8a4c',
+      pants: '#1e293b',
+      x: SPOTS.registerWork.x,
+      y: 0,
+      z: SPOTS.registerWork.z,
+      yaw: 0.2,
+      state: 'idle_register',
+      swingTimer: 0,
+      swingCooldown: 0,
+      scanCooldown: 0,
+      animTime: 0,
+      targetUid: null,
+    };
+    this.spawnTimer = 1.0;
+    this.nuisanceTimer = 1.6;
+    this._setNotice('👀 非番で見学中：オート店員の活躍を眺めよう！', 'info', 2.8);
+  }
+
+  skipCommute() {
+    if (this.phase !== 'commute_home') return false;
+    this.phase = 'commute_done';
+    this.phaseTime = 0;
+    this.events.push({ type: 'commuteDone', day: this.day, grade: this.grade, sales: this.sales });
+    return true;
+  }
+
+  focusCameraOnClerk() {
+    if (!this.aiClerk) return false;
+    const dx = this.aiClerk.x - this.player.x;
+    const dz = this.aiClerk.z - this.player.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.player.yaw = Math.atan2(dx, dz);
+      this.player.pitch = -0.06;
+    }
+    return true;
+  }
+
   drainEvents() {
     if (this.events.length === 0) return [];
     const out = this.events;
@@ -334,7 +392,7 @@ export class KonbiniActionGame {
   }
 
   movePlayer(forward, strafe, dt) {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' && this.phase !== 'spectate') return;
     const mag = Math.hypot(forward, strafe);
     if (mag < 1e-3) return;
     const nf = mag > 1 ? forward / mag : forward;
@@ -354,7 +412,7 @@ export class KonbiniActionGame {
   }
 
   turnPlayer(dYaw, dPitch = 0) {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' && this.phase !== 'spectate') return;
     this.player.yaw += dYaw;
     this.player.pitch = clamp(this.player.pitch + dPitch, -0.75, 0.65);
   }
@@ -641,8 +699,17 @@ export class KonbiniActionGame {
 
     const fx = Math.sin(this.player.yaw);
     const fz = Math.cos(this.player.yaw);
+    return this._knockoutCustomer(best, this.player.x, this.player.z, Math.atan2(fx, fz), false, forcedFallStyle);
+  }
 
-    // 打撃方向（プレイヤーの正面寄り）
+  _knockoutCustomer(best, attackerX, attackerZ, attackerYaw, isClerk = false, forcedFallStyle = null) {
+    const dx = best.x - attackerX;
+    const dz = best.z - attackerZ;
+    const d = Math.hypot(dx, dz) || 1;
+    const fx = Math.sin(attackerYaw);
+    const fz = Math.cos(attackerYaw);
+
+    // 打撃方向（攻撃者の正面寄り）
     const dirX = (dx / d) * 0.5 + fx * 0.5;
     const dirZ = (dz / d) * 0.5 + fz * 0.5;
     const dNorm = Math.hypot(dirX, dirZ) || 1;
@@ -708,8 +775,12 @@ export class KonbiniActionGame {
       const bonus = 500 + this.combo * 50;
       this.sales += bonus;
       this.rating = Math.min(100, this.rating + 6);
-      this.hitstopTimer = 0.06;
-      this.shakeTimer = fallStyle === 'launched' ? 0.26 : 0.19;
+      if (!isClerk) {
+        this.hitstopTimer = 0.06;
+        this.shakeTimer = fallStyle === 'launched' ? 0.26 : 0.19;
+      } else {
+        this.shakeTimer = 0.10;
+      }
       this.shoutText = PUNCH_SHOUTS[Math.floor(this.rng() * PUNCH_SHOUTS.length)];
       this.shoutTimer = 1.05;
       this.events.push({
@@ -717,11 +788,16 @@ export class KonbiniActionGame {
         nuisanceType: best.nuisanceType,
         fallStyle,
         combo: this.combo,
+        byClerk: isClerk,
         x: best.x,
         y: 1.25,
         z: best.z,
       });
-      this._setNotice(`💥 撃退！ +¥${bonus}（${this.combo}連続）`, 'good', 1.8);
+      this._setNotice(
+        isClerk ? `👷 店員が撃退！ +¥${bonus}` : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
+        'good',
+        1.8
+      );
     } else {
       this._clearCustomerCounterItems(best.uid);
       this.combo = 0;
@@ -729,25 +805,17 @@ export class KonbiniActionGame {
       this.shakeTimer = 0.16;
       this.events.push({ type: 'punchWrong', fallStyle });
       this._setNotice('⚠ 普通のお客さんを殴ってしまった！ (-16%)', 'danger', 2.2);
-      if (this.rating <= 0) {
+      if (this.rating <= 0 && this.phase === 'playing') {
         this._triggerGameOver('暴力店員としてクビになった…');
       }
     }
     return true;
   }
 
-  scanCounterItem(itemId) {
-    if (this.phase !== 'playing') return false;
+  _scanItemCore(itemId) {
     const idx = this.counterItems.findIndex((it) => it.id === itemId);
     if (idx < 0) return false;
     const item = this.counterItems[idx];
-
-    const dWork = dist2D(this.player.x, this.player.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
-    const dItem = dist2D(this.player.x, this.player.z, item.x, item.z);
-    if (dWork > 3.6 && dItem > 3.2) {
-      this._setNotice('レジに近づいてスキャン！', 'info', 1.4);
-      return false;
-    }
 
     this.counterItems.splice(idx, 1);
     this.sales += item.price;
@@ -779,6 +847,20 @@ export class KonbiniActionGame {
       this._setNotice(`ピッ！${item.name} ¥${item.price}（残り${remaining}点）`, 'good', 1.3);
     }
     return true;
+  }
+
+  scanCounterItem(itemId) {
+    if (this.phase !== 'playing') return false;
+    const item = this.counterItems.find((it) => it.id === itemId);
+    if (!item) return false;
+
+    const dWork = dist2D(this.player.x, this.player.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
+    const dItem = dist2D(this.player.x, this.player.z, item.x, item.z);
+    if (dWork > 3.6 && dItem > 3.2) {
+      this._setNotice('レジに近づいてスキャン！', 'info', 1.4);
+      return false;
+    }
+    return this._scanItemCore(itemId);
   }
 
   scanNextCounterItem() {
@@ -845,13 +927,129 @@ export class KonbiniActionGame {
   }
 
   _finishShift() {
-    this.phase = 'clear';
     this.phaseTime = 0;
     if (this.rating >= 85 && this.defeatedCount >= 4) this.grade = 'S';
     else if (this.rating >= 65 && this.defeatedCount >= 2) this.grade = 'A';
     else if (this.rating >= 40) this.grade = 'B';
     else this.grade = 'C';
+
+    // 10日経過ごとに車で帰宅する演出へ！
+    if (this.day > 0 && this.day % COMMUTE_DAY_INTERVAL === 0) {
+      this.phase = 'commute_home';
+      this.commuteTimer = 0;
+      this.customers = [];
+      this.counterItems = [];
+      this.events.push({ type: 'commuteHome', day: this.day, grade: this.grade, sales: this.sales });
+      return;
+    }
+
+    this.phase = 'clear';
     this.events.push({ type: 'clear', grade: this.grade, sales: this.sales });
+  }
+
+  _steerClerkToward(clerk, tx, tz, speed, dt) {
+    let wx = tx;
+    let wz = tz;
+    const clerkInBooth = clerk.z < -3.15 && clerk.x < -1.55;
+    const targetInBooth = tz < -3.15 && tx < -1.55;
+    const clerkOut = clerk.z > 5.05;
+    const targetOut = tz > 5.05;
+
+    if (clerkInBooth && !targetInBooth) {
+      wx = -1.0;
+      wz = -3.95;
+    } else if (!clerkInBooth && targetInBooth) {
+      wx = -1.0;
+      wz = -3.95;
+    } else if (clerkOut !== targetOut) {
+      if (Math.abs(clerk.x) > 0.75 || Math.abs(clerk.z - 5.0) > 0.65) {
+        wx = SPOTS.doorway.x;
+        wz = SPOTS.doorway.z;
+      }
+    }
+    this._moveToward(clerk, wx, wz, speed, dt);
+  }
+
+  _stepAiClerk(dt) {
+    const clerk = this.aiClerk;
+    if (!clerk) return;
+    clerk.animTime += dt;
+    if (clerk.swingTimer > 0) clerk.swingTimer = Math.max(0, clerk.swingTimer - dt);
+    if (clerk.swingCooldown > 0) clerk.swingCooldown = Math.max(0, clerk.swingCooldown - dt);
+    if (clerk.scanCooldown > 0) clerk.scanCooldown = Math.max(0, clerk.scanCooldown - dt);
+
+    // 1. 最優先：迷惑客を追いかけてハンマーで撃退！
+    let bestNuis = null;
+    let bestDist = Infinity;
+    for (const c of this.customers) {
+      if (c.kind !== 'nuisance' || c.state === 'launched') continue;
+      if (c.state === 'breaching' && c.y > 2.2) continue;
+      const d = dist2D(clerk.x, clerk.z, c.x, c.z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestNuis = c;
+      }
+    }
+
+    if (bestNuis) {
+      clerk.state = 'chase_nuisance';
+      clerk.targetUid = bestNuis.uid;
+      if (bestDist <= 1.65) {
+        clerk.yaw = Math.atan2(bestNuis.x - clerk.x, bestNuis.z - clerk.z);
+        if (clerk.swingCooldown <= 0) {
+          clerk.swingTimer = 0.30;
+          clerk.swingCooldown = 0.55;
+          this._knockoutCustomer(bestNuis, clerk.x, clerk.z, clerk.yaw, true);
+        }
+      } else {
+        this._steerClerkToward(clerk, bestNuis.x, bestNuis.z, 4.2, dt);
+      }
+      return;
+    }
+
+    // 2. カウンター上の商品を自動スキャン
+    if (this.counterItems.length > 0) {
+      const dReg = dist2D(clerk.x, clerk.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
+      if (dReg <= 0.85) {
+        clerk.state = 'idle_register';
+        clerk.yaw = 0.0;
+        if (clerk.scanCooldown <= 0) {
+          this._scanItemCore(this.counterItems[0].id);
+          clerk.scanCooldown = 0.55;
+        }
+      } else {
+        clerk.state = 'to_register';
+        this._steerClerkToward(clerk, SPOTS.registerWork.x, SPOTS.registerWork.z, 3.4, dt);
+      }
+      return;
+    }
+
+    // 3. 散らかったゴミを掃除
+    if (this.messes.length > 0) {
+      const m = this.messes[0];
+      const dm = dist2D(clerk.x, clerk.z, m.x, m.z);
+      if (dm <= 1.2) {
+        this.messes.splice(0, 1);
+        this.cleanedCount += 1;
+        this.sales += 150;
+        this.events.push({ type: 'cleanMess' });
+        this._setNotice('👷 店員が片付けた！', 'good', 1.2);
+      } else {
+        clerk.state = 'to_mess';
+        this._steerClerkToward(clerk, m.x, m.z, 3.2, dt);
+      }
+      return;
+    }
+
+    // 4. レジで待機
+    const dReg = dist2D(clerk.x, clerk.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
+    if (dReg > 0.3) {
+      clerk.state = 'to_register';
+      this._steerClerkToward(clerk, SPOTS.registerWork.x, SPOTS.registerWork.z, 3.0, dt);
+    } else {
+      clerk.state = 'idle_register';
+      clerk.yaw = 0.2;
+    }
   }
 
   _moveToward(c, tx, tz, speed, dt) {
@@ -869,11 +1067,25 @@ export class KonbiniActionGame {
   step(rawDt) {
     const dt = Math.max(0, Math.min(0.05, rawDt || 0));
 
-    if (this.phase !== 'playing') {
+    if (this.phase === 'commute_home') {
+      this.phaseTime += dt;
+      this.commuteTimer += dt;
+      const targetDoor = this.commuteTimer < 2.2 ? 1 : 0;
+      this.doorOpen += (targetDoor - this.doorOpen) * Math.min(1, dt * 4);
+      if (this.commuteTimer >= COMMUTE_DURATION) {
+        this.phase = 'commute_done';
+        this.phaseTime = 0;
+        this.events.push({ type: 'commuteDone', day: this.day, grade: this.grade, sales: this.sales });
+      }
+      return;
+    }
+
+    if (this.phase !== 'playing' && this.phase !== 'spectate') {
       this.phaseTime += dt;
       return;
     }
 
+    const isSpectate = this.phase === 'spectate';
     this.phaseTime += dt;
     if (this.player.swingTimer > 0) this.player.swingTimer = Math.max(0, this.player.swingTimer - dt);
     if (this.player.swingCooldown > 0) this.player.swingCooldown = Math.max(0, this.player.swingCooldown - dt);
@@ -894,10 +1106,12 @@ export class KonbiniActionGame {
       return;
     }
 
-    this.timeLeft = Math.max(0, this.timeLeft - dt);
-    if (this.timeLeft <= 0) {
-      this._finishShift();
-      return;
+    if (!isSpectate) {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (this.timeLeft <= 0) {
+        this._finishShift();
+        return;
+      }
     }
 
     // スポーン管理（通常客＆迷惑客）
@@ -917,9 +1131,10 @@ export class KonbiniActionGame {
       this.nuisanceTimer = Math.max(5.5, 9.8 - this.day * 0.5) + this.rng() * 2.5;
     }
 
-    // 自動ドアセンサー（プレイヤー自身の出入りでも自動開閉！）＆冷蔵庫扉
+    // 自動ドアセンサー（プレイヤー＆AI店員の出入りでも自動開閉！）＆冷蔵庫扉
     let anyoneAtDoor =
-      Math.abs(this.player.x) < 1.95 && this.player.z > 3.1 && this.player.z < 7.0;
+      (Math.abs(this.player.x) < 1.95 && this.player.z > 3.1 && this.player.z < 7.0) ||
+      (this.aiClerk && Math.abs(this.aiClerk.x) < 1.95 && this.aiClerk.z > 3.1 && this.aiClerk.z < 7.0);
     let fridgeOccupied = false;
 
     for (let i = this.customers.length - 1; i >= 0; i--) {
@@ -1104,7 +1319,10 @@ export class KonbiniActionGame {
     const targetFridge = fridgeOccupied ? 1 : 0;
     this.fridgeOpen += (targetFridge - this.fridgeOpen) * Math.min(1, dt * 5);
 
-    if (this.rating <= 0) {
+    if (isSpectate) {
+      this._stepAiClerk(dt);
+      this.rating = Math.max(10, this.rating);
+    } else if (this.rating <= 0) {
       this._triggerGameOver('店の評判が地に落ちた…');
     }
   }

@@ -63,6 +63,10 @@ function getSharedGeos(THREE) {
     trashBagProp: new THREE.DodecahedronGeometry(0.115, 0),
     selfieStick: new THREE.CylinderGeometry(0.008, 0.010, 0.42, 6),
     phoneProp: new THREE.BoxGeometry(0.068, 0.115, 0.012),
+    clerkVestStripe: new THREE.BoxGeometry(0.32, 0.036, 0.24),
+    clerkHammerShaft: new THREE.CylinderGeometry(0.016, 0.018, 0.36, 8),
+    clerkHammerHead: new THREE.CylinderGeometry(0.048, 0.048, 0.17, 10),
+    clerkHammerCap: new THREE.CylinderGeometry(0.052, 0.052, 0.022, 10),
   };
   geoCache.set(THREE, g);
   return g;
@@ -358,6 +362,23 @@ export function createHumanRig(THREE, cust) {
     hood.position.set(0, 0.26, -0.095);
     hood.scale.set(1.05, 0.72, 0.65);
     chest.add(hood);
+  } else if (cust.archetype === 'clerk') {
+    // コンビニ店員ベスト（白襟＋緑ベスト＋オレンジ／赤ライン）
+    const collarMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
+    const collar = new THREE.Mesh(g.collar, collarMat);
+    collar.position.set(0, 0.275, 0.008);
+    chest.add(collar);
+    const orangeStripe = new THREE.Mesh(
+      g.clerkVestStripe,
+      new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.55 })
+    );
+    orangeStripe.position.set(0, 0.18, 0.01);
+    const redStripe = new THREE.Mesh(
+      g.clerkVestStripe,
+      new THREE.MeshStandardMaterial({ color: '#c81e1e', roughness: 0.55 })
+    );
+    redStripe.position.set(0, 0.13, 0.01);
+    chest.add(orangeStripe, redStripe);
   }
 
   // 首
@@ -466,6 +487,15 @@ export function createHumanRig(THREE, cust) {
     const brim = new THREE.Mesh(g.helmetBrim, helMat);
     brim.position.set(0, 0.14, 0.015);
     head.add(dome, brim);
+  } else if (cust.archetype === 'clerk') {
+    const capMat = new THREE.MeshStandardMaterial({ color: '#0f8a4c', roughness: 0.55 });
+    const dome = new THREE.Mesh(g.helmetDome, capMat);
+    dome.position.set(0, 0.14, 0);
+    const visor = new THREE.Mesh(g.shadesLens, capMat);
+    visor.position.set(0, 0.17, 0.145);
+    visor.scale.set(2.0, 0.55, 2.8);
+    visor.rotation.x = 0.22;
+    head.add(dome, visor);
   } else if (cust.nuisanceType === 'wall_breacher') {
     // 壁ぶち抜き：赤い気合いハチマキ
     const band = new THREE.Mesh(g.headband, new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.65 }));
@@ -572,6 +602,31 @@ export function createHumanRig(THREE, cust) {
     );
     bag.position.set(0, -0.32, 0.05);
     armR.elbow.add(bag);
+  } else if (cust.kind === 'clerk') {
+    // 店員の正位置ピコハン風ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
+    const hGrp = new THREE.Group();
+    const shaft = new THREE.Mesh(
+      g.clerkHammerShaft,
+      new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.58 })
+    );
+    shaft.position.y = 0.16;
+    const headDrum = new THREE.Mesh(
+      g.clerkHammerHead,
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.34, metalness: 0.35 })
+    );
+    headDrum.rotation.x = Math.PI * 0.5;
+    headDrum.position.set(0, 0.33, 0);
+    const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.28, metalness: 0.55 });
+    const capF = new THREE.Mesh(g.clerkHammerCap, capMat);
+    capF.rotation.x = Math.PI * 0.5;
+    capF.position.set(0, 0.33, 0.09);
+    const capB = new THREE.Mesh(g.clerkHammerCap, capMat);
+    capB.rotation.x = Math.PI * 0.5;
+    capB.position.set(0, 0.33, -0.09);
+    hGrp.add(shaft, headDrum, capF, capB);
+    hGrp.position.set(0, -0.24, 0.05);
+    hGrp.rotation.x = Math.PI * 0.42; // 肘が下に垂れていても前上にしっかり構える
+    armR.elbow.add(hGrp);
   } else if (cust.nuisanceType === 'jaywalker') {
     const stick = new THREE.Mesh(
       g.selfieStick,
@@ -763,7 +818,9 @@ export function updateHumanRig(rig, cust) {
     cust.state === 'to_register' ||
     cust.state === 'leaving' ||
     cust.state === 'to_target' ||
-    cust.state === 'escaping';
+    cust.state === 'escaping' ||
+    cust.state === 'chase_nuisance' ||
+    cust.state === 'to_mess';
 
   if (cust.state === 'breaching') {
     const ph = cust.animTime * 12;
@@ -867,7 +924,32 @@ export function updateHumanRig(rig, cust) {
       rig.legL.hip.rotation.set(0.12 * kick, 0, 0.1);
       rig.armL.shoulder.rotation.set(0.45 * kick, 0, 0.45);
       rig.armR.shoulder.rotation.set(0.45 * kick, 0, -0.45);
-    } else if (cust.nuisanceType === 'jaywalker') {
+    } else if (cust.kind === 'clerk') {
+    // 店員の正位置ピコハン風ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
+    const hGrp = new THREE.Group();
+    const shaft = new THREE.Mesh(
+      g.clerkHammerShaft,
+      new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.58 })
+    );
+    shaft.position.y = 0.16;
+    const headDrum = new THREE.Mesh(
+      g.clerkHammerHead,
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.34, metalness: 0.35 })
+    );
+    headDrum.rotation.x = Math.PI * 0.5;
+    headDrum.position.set(0, 0.33, 0);
+    const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.28, metalness: 0.55 });
+    const capF = new THREE.Mesh(g.clerkHammerCap, capMat);
+    capF.rotation.x = Math.PI * 0.5;
+    capF.position.set(0, 0.33, 0.09);
+    const capB = new THREE.Mesh(g.clerkHammerCap, capMat);
+    capB.rotation.x = Math.PI * 0.5;
+    capB.position.set(0, 0.33, -0.09);
+    hGrp.add(shaft, headDrum, capF, capB);
+    hGrp.position.set(0, -0.24, 0.05);
+    hGrp.rotation.x = Math.PI * 0.42; // 肘が下に垂れていても前上にしっかり構える
+    armR.elbow.add(hGrp);
+  } else if (cust.nuisanceType === 'jaywalker') {
       const d = Math.sin(cust.animTime * 7.5);
       rig.hips.position.set(0, 0.88 + Math.abs(d) * 0.07, 0);
       rig.hips.rotation.set(0, d * 0.28, d * 0.12);
@@ -916,6 +998,15 @@ export function updateHumanRig(rig, cust) {
       rig.armL.elbow.rotation.set(-0.18, 0, 0);
       rig.armR.elbow.rotation.set(-0.24, 0, 0);
     }
+  }
+
+  // AI店員のハンマー豪快振り下ろしオーバーライド
+  if (cust.kind === 'clerk' && cust.swingTimer > 0) {
+    const p = 1 - Math.min(1, cust.swingTimer / 0.30);
+    const swing = p < 0.28 ? -p / 0.28 : Math.sin(((p - 0.28) / 0.72) * Math.PI);
+    rig.spine.rotation.x = 0.22 * swing;
+    rig.armR.shoulder.rotation.set(-1.9 + swing * 1.45, 0, -0.12);
+    rig.armR.elbow.rotation.set(-0.35 + swing * 0.2, 0, 0);
   }
 }
 
