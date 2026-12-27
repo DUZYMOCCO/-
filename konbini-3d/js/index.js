@@ -25,7 +25,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=7';
+} from './sfx.js?v=8';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -351,7 +351,7 @@ export default {
   },
 
   updateTitleMeta() {
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.4.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.4.1`;
   },
 
   startRun(nextDay = false) {

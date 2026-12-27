@@ -1,5 +1,23 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v2.4.1 殴打音に「グキッ！」（`punch_guki.wav`）を追加
+- **やったこと**:
+  - Lumina SFX で乾いた近接関節・骨クラック系の2候補（Take A / Take B）をレンダリングして試聴比較し、厚みと歯切れのある **Take A** を採用。
+  - `konbini-3d/assets/sfx/punch_guki.wav`（`0.360s`, `15,902 B`, 22.05kHz 16-bit mono）として最適化（全 **20 WAV / 434.7 KB**）。
+  - `js/sfx.js`: `SFX_IDS` に `punch_guki` を追加し、`playPunchHit(fallStyle)` を4種ローテーション化（`crumple` / `flop_side` / `spin_drop` の脱力ダウン時は特に `punch_guki` の重みを高めた）。
+  - `js/index.js`（`sfx.js?v=8`, 表示版 `v2.4.1`）、`sw-assets.js`（`version: 'v8'`, `gameVersion: '2.4.1'`）、`assets/CREDITS.md`（CC0録音クレジット1件追記）を更新。
+- **なぜ**:
+  - ユーザーからの「ヒカキンの動画でよく出てくるグキッみたいな効果音も殴った時の音に入れて」という要望に応えるため。
+- **検証結果**:
+  - 試聴確認（`read_file`）：Take A が最も鮮明な **`グキィッ！`** 感であることを確認。
+  - `node --check konbini-3d/js/sfx.js konbini-3d/js/index.js konbini-3d/sw-assets.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**15/15 通過**（104.3ms）。
+  - ヘッドレス Chrome CDP Web Audio 検証：`total: 20, decoded: 20, ctxState: "running"`, `ERRS: []`。
+- **残したこと**:
+  - なし（スマホ実機での `punch_guki` 出現頻度・音量好みがあれば調整可能）。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-27 — v2.4.0 「ドサァッ！」落下音強化・店外迷惑客7種・天井＆壁ぶち抜き乱入2種を追加
 - **やったこと**:
   - **重量落下音＆新規効果音（Lumina SFX / 試聴選定済み）**:

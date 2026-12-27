@@ -32,7 +32,7 @@ Pre-baked offline at 512×512 WebP (`albedo`, `normal`, `rough`) from the local 
 ## Libraries
 - **Three.js r170** (`vendor/three.module.min.js`, `GLTFLoader.js`, `BufferGeometryUtils.js`): MIT License (`vendor/three-LICENSE.txt`).
 
-## Sound Effects (`assets/sfx/*.wav` — 19 mono 22.05 kHz WAV, ~419 KB total)
+## Sound Effects (`assets/sfx/*.wav` — 20 mono 22.05 kHz WAV, ~430 KB total)
 Rendered offline via **Lumina SFX** (`scripts/remix.mjs`; permitted for commercial project use without audio attribution; no competing library redistribution). `checkout_chime.wav` layers real cash-drawer and coin recordings with a physically modeled inharmonic cast-brass bell (`C7 = 2093 Hz` modal partials + small-room early reflections).
 
 Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
@@ -68,3 +68,4 @@ Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
 - `Concrete Breaks Several Denoised` — loganzsound (CC0-1.0) https://freesound.org/people/loganzsound/sounds/843339/
 - `Footsteps on Sand.wav` — BrendanSound12 (CC0-1.0) https://freesound.org/people/BrendanSound12/sounds/445155/
 - `Foley_Rocks_Stones_Impacts_Mono.wav` — Nox_Sound (CC0-1.0) https://freesound.org/people/Nox_Sound/sounds/567701/
+- `Lettuce Ripping - Senn K6 SD 788T.WAV` — lunchmoney (CC0-1.0) https://freesound.org/people/lunchmoney/sounds/382042/

@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v7',
-  gameVersion: '2.4.0',
+  version: 'v8',
+  gameVersion: '2.4.1',
   files: [
     'css/konbini3d.css',
     'vendor/three.module.min.js',
@@ -81,6 +81,7 @@ self.GAME_ASSETS['konbini-3d'] = {
     'assets/sfx/punch_bogo.wav',
     'assets/sfx/punch_baki.wav',
     'assets/sfx/punch_bashi.wav',
+    'assets/sfx/punch_guki.wav',
     'assets/sfx/punch_whiff.wav',
     'assets/sfx/punch_wrong.wav',
     'assets/sfx/ragdoll_thud.wav',

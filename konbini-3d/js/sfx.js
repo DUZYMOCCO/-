@@ -10,6 +10,7 @@ const SFX_IDS = [
   'punch_bogo',
   'punch_baki',
   'punch_bashi',
+  'punch_guki',
   'punch_whiff',
   'punch_wrong',
   'ragdoll_thud',
@@ -155,16 +156,18 @@ export function playPunchWhiff() {
 }
 
 export function playPunchHit(fallStyle = null) {
-  let pool = ['punch_bogo', 'punch_baki', 'punch_bashi'];
+  let pool = ['punch_bogo', 'punch_baki', 'punch_bashi', 'punch_guki'];
   if (fallStyle === 'launched') {
-    pool = ['punch_baki', 'punch_bogo', 'punch_baki'];
-  } else if (fallStyle === 'crumple' || fallStyle === 'fall_back') {
-    pool = ['punch_bogo', 'punch_bashi', 'punch_bogo'];
+    pool = ['punch_baki', 'punch_bogo', 'punch_baki', 'punch_guki'];
+  } else if (fallStyle === 'crumple' || fallStyle === 'flop_side' || fallStyle === 'spin_drop') {
+    pool = ['punch_guki', 'punch_guki', 'punch_bogo', 'punch_bashi'];
+  } else if (fallStyle === 'fall_back') {
+    pool = ['punch_bogo', 'punch_bashi', 'punch_guki', 'punch_baki'];
   }
   // 同じ音が連続して単調にならないよう軽く回避
   let id = pool[Math.floor(Math.random() * pool.length)];
   if (id === lastPunchId) {
-    const alts = ['punch_bogo', 'punch_baki', 'punch_bashi'].filter((x) => x !== lastPunchId);
+    const alts = ['punch_bogo', 'punch_baki', 'punch_bashi', 'punch_guki'].filter((x) => x !== lastPunchId);
     id = alts[Math.floor(Math.random() * alts.length)];
   }
   lastPunchId = id;
