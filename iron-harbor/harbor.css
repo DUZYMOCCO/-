@@ -6,7 +6,7 @@ body{touch-action:auto}
 #field-hint:not([hidden]){display:block;left:50%;right:auto;transform:translateX(-50%);top:calc(var(--top) + 76px);bottom:auto;width:max-content;white-space:normal;line-height:1.45;max-width:calc(100vw - var(--left) - var(--right) - 4px);padding:7px 14px;color:#fff3db;background:linear-gradient(90deg,#142238d4,#173458df,#142238d4);border-bottom:1px solid #f1c78791;border-radius:6px;text-shadow:0 1px 3px #0009;font-size:14px}
 #field-message:not([hidden])~#field-hint{display:none}
 #field-message{background:linear-gradient(90deg,#211811a0,#211811df 13%,#211811df 87%,#211811a0);border-radius:6px; min-width:0}
-#field-action,#field-turn,#drive-forward,#drive-back,.adventure-buttons button{min-height:44px}
+#field-action,#field-action-secondary,#field-turn,#drive-forward,#drive-back,.adventure-buttons button{min-height:44px}
 #field-turn.ready{color:#ffdf9b;background:#25364bed;border-color:#ffd398;box-shadow:0 0 0 2px #e8bb7d40}
 .adventure-tools{right:var(--right)}
 .adventure-buttons button{min-width:44px;font-size:14px;border-radius:8px;background:#14253ce0;border:1px solid #d9c6a0b0}
@@ -43,6 +43,7 @@ body{touch-action:auto}
 #map-heading span{white-space:nowrap}
 #field-features{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 #field-features small{font-size:11px;letter-spacing:.035em;color:#654327}
+#field-build{font-size:11px;letter-spacing:.035em;color:#654327}
 #field-features small[role=alert]{color:#8c2019}
 #field-menu .notes p.instructions{margin-bottom:10px}
 .adventure-workbench{isolation:isolate;background:#142337}
@@ -50,7 +51,7 @@ body{touch-action:auto}
   #field-hint:not([hidden]),#field-message{top:calc(var(--top) + 60px);font-size:13px}
   #field-instruments{font-size:12px;background:#181a1b90;border-radius:5px;padding:5px 7px;align-items:baseline;left:var(--left)}
   #field-ground{max-width:88px;font-size:12px;line-height:1.35}
-  .map-button{width:48px}
+  .map-button{width:auto;min-width:48px}
   .adventure-tools{bottom:calc(var(--bot) + 157px)}
   .adventure-buttons{gap:6px}
   .adventure-buttons button{min-width:44px}
@@ -232,14 +233,139 @@ body.in-refuge #field-hud, body.in-refuge .adventure-tools, body.in-refuge .town
 #district-links{margin:.4rem 0 .65rem}
 #district-links summary{font-weight:700;padding:8px 0;cursor:pointer}
 #district-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#district-map button{display:flex;align-items:center;gap:6px;min-width:0;min-height:44px;padding:3px 5px;border:1px solid #685950;border-radius:7px;background:#302a2b;color:#f5ede1;font:inherit;line-height:1.15;text-align:left;cursor:pointer}
+#district-map button{display:flex;align-items:center;gap:6px;min-width:0;min-height:44px;padding:3px 5px;border:1px solid #685950;border-radius:7px;background:#302a2b;color:#f5ede1;font:inherit;line-height:1.15;white-space:normal;text-align:left;cursor:pointer}
 #district-map button:focus-visible,#district-close:focus-visible{outline:2px solid #f7bc78;outline-offset:1px}
 #district-map img{width:32px;height:31px;border-radius:4px;object-fit:cover;flex:none}
-#district-map span{font-size:.81rem;overflow-wrap:anywhere}
+#district-map span{min-width:0;font-size:.81rem;overflow-wrap:anywhere;white-space:normal}
 #district-view{box-sizing:border-box;position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-height:none;max-width:none;margin:0;border:0;padding:0;color:#fff1dc;background:#141820;overflow:hidden}
 #district-view[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 #district-view::backdrop{background:#101318}
 .district-head{display:flex;gap:12px;align-items:center;padding:4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left));border-bottom:1px solid #544438;background:#211b1d}
 #district-close{border:1px solid #b18259;border-radius:6px;min-height:36px;padding:2px 12px;background:#493126;color:#fff1dc;cursor:pointer}
+.district-scene{position:relative;min-height:0;overflow:hidden;background:#07090c}
 .district-scene iframe{display:block;width:100%;height:100%;border:0}
+.district-curtain{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;background:#07090c;color:#f5ede1;text-align:center}
+.district-curtain[data-phase="open"],.district-curtain[data-phase="timeout"]{display:none}
+.district-curtain-name{font:700 clamp(1.2rem,4.2vw,1.9rem)/1.3 "Yu Mincho","Hiragino Mincho ProN",serif;letter-spacing:.1em}
+.district-curtain-status{font-size:.9rem;font-weight:600;letter-spacing:.12em;color:#d9c9b3}
+/* Minato first load reuses the curtain markup as a quiet, delayed note.
+   It stays inside the scene box (never over the field sight) and is removed
+   for good on the first real painted frame. */
+.district-curtain[hidden]{display:none}
+.district-curtain.district-veil{box-sizing:border-box;inset:auto auto 12px 50%;transform:translateX(-50%);flex-direction:row;align-items:baseline;justify-content:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:5px 12px;border:1px solid #6b5a4a99;border-radius:999px;background:#14100de0;color:#f5ede1;text-align:center;font-size:11px;line-height:1.35;pointer-events:none;box-shadow:0 1px 6px #00000059}
+.district-curtain.district-veil .district-curtain-name{font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.06em;white-space:nowrap}
+.district-curtain.district-veil .district-curtain-status{min-width:0;font-size:11px;font-weight:600;letter-spacing:.03em;color:#d9c9b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.district-curtain.district-veil[data-phase="slow"],.district-curtain.district-veil[data-phase="failed"]{border-color:#8a6a45cc;background:#231913e6}
+.district-curtain.district-veil[data-phase="failed"]{border-color:#b18259;color:#ffe6cf}
+.district-curtain.district-veil[data-phase="failed"] .district-curtain-status{color:#ffd7b0}
+#district-detail{display:grid;gap:5px;margin-top:7px;padding:7px 8px;border:1px solid #5a4a41;border-radius:7px;background:#27222380}
+#district-detail strong{font-size:.9rem;overflow-wrap:anywhere}
+#district-detail p{margin:0;font-size:.78rem;line-height:1.5;color:#e3d4c2}
+#district-map .district-pick[aria-pressed="true"]{border-color:#f7bc78;background:#4a3928;color:#fff3db}
+#district-enter{justify-self:start;min-height:40px;padding:4px 18px;border:1px solid #b18259;border-radius:6px;background:#493126;color:#fff1dc;font:inherit;cursor:pointer}
+#district-enter:disabled{opacity:.45;cursor:default}
+#district-enter:focus-visible{outline:2px solid #f7bc78;outline-offset:1px}
+#district-detail #district-status{min-height:1.2em;color:#f7bc78}
 @media(max-width:420px){#district-map{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Dialogue and plain notices never cross the centre of an active sight. */
+body.seat-aiming #field-message,
+body.seat-aiming .road-dialogue{
+  left:var(--left);right:auto;top:calc(var(--top) + 63px);bottom:auto;transform:none;
+  min-width:0;max-width:min(300px,calc(50vw - var(--left) - 32px));
+  padding:0;text-align:left;overflow-wrap:anywhere;font-size:clamp(12px,1.7vw,14px);
+}
+body.seat-aiming #field-message:not(:has(>.pickup-ribbon,>.ponco-note)){
+  color:#fff5e1e8;background:none;border:0;box-shadow:none;text-shadow:0 1px 2px #111820,0 1px 5px #111820;
+}
+@media(max-height:360px){
+  body.seat-aiming #field-message,body.seat-aiming .road-dialogue{top:calc(var(--top) + 53px)}
+}
+
+body.seat-aiming #ponco-intro-note, body.seat-aiming .turret-frame span{display:none!important}
+/* First motion: use the existing real pedal, not an overlay or a second action. */
+.forward-arrow,.first-drive-cue{display:none}
+@media(pointer:coarse),(max-width:700px){
+  #drive-forward{display:grid;place-items:center;padding:0}
+  #drive-forward>i,.forward-word{display:none}
+  #drive-forward>.forward-arrow{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  .first-manual-drive #field-hint:not([hidden]).yard-guide,.first-manual-drive #ponco-intro-note{display:none}
+  .first-manual-drive #drive-forward{color:#ffefc4;border:2px solid #ffcf7d;box-shadow:0 0 0 2px #201811,0 0 16px #ffbe6755}
+  #drive-forward>.first-drive-cue:not([hidden]){display:block;position:absolute;right:-6px;top:calc(50% + 5px);width:39px;height:35px;pointer-events:none;overflow:visible;filter:drop-shadow(0 2px 2px #171311);fill:none;stroke:#fff2d2;stroke-width:1.6}
+  #drive-forward .tap-hand{fill:#4f3223;stroke-linejoin:round}
+  .first-manual-drive #drive-forward.held{box-shadow:0 0 0 2px #fff1ca,0 0 18px #ffb056aa}
+  #drive-forward.held>.first-drive-cue{visibility:hidden}
+}
+@media(prefers-reduced-motion:no-preference){
+  #drive-forward>.first-drive-cue:not([hidden]){animation:first-drive-tap 1.25s ease-in-out 2}
+  @keyframes first-drive-tap{0%,100%{transform:translateY(5px)}45%,78%{transform:translateY(0)}}
+}
+/* While the pedal is introduced, optional actions stay legible and usable,
+   but no longer compete in bright orange/blue with the only moving cue. */
+@media(pointer:coarse),(max-width:700px){
+  #field-hud.first-manual-drive #field-action,
+  #field-hud.first-manual-drive #ponco-intro-drive,
+  body:has(#field-hud.first-manual-drive) [data-town-seat],
+  body:has(#field-hud.first-manual-drive) [data-crew-view]{
+    background:#252921ed;color:#fff1d6;border-color:#bea37a;box-shadow:none
+  }
+}
+
+@media(pointer:coarse),(max-width:700px){
+ body:has(#field-hud.first-manual-drive) :is(#ponco-intro-drive,[data-ponco-combat]){
+   background:#282b27!important;color:#f3e8ce!important;border-color:#ad9e82!important
+ }
+ .first-manual-drive #drive-forward{background:linear-gradient(#fbd98a,#daa34e);color:#382511}
+ #drive-forward.held>.first-drive-cue:not([hidden]){visibility:visible;animation:none;transform:none}
+ #drive-forward .hold-arc{fill:none;stroke:#fff7d1;stroke-width:3;stroke-dasharray:50.27;stroke-linecap:round}
+}
+@media(prefers-reduced-motion:no-preference){
+ #drive-forward>.first-drive-cue:not([hidden]){animation:first-drive-press 2.3s ease-in-out 2}
+ #drive-forward>.first-drive-cue .hold-arc{animation:first-hold-duration 2.3s linear 2}
+ @keyframes first-drive-press{0%,100%{transform:translateY(4px)}16%,88%{transform:translateY(0)}}
+ @keyframes first-hold-duration{0%,16%{stroke-dashoffset:50.27}80%,100%{stroke-dashoffset:0}}
+ #drive-forward.held>.first-drive-cue .hold-arc{animation:none}
+}
+
+/* Town defenses are a separate station, never a hull control. Keep its
+   native accessible button, but move its panel clear of the vehicle. */
+body:not(.at-town-post) .town-watch-ui{left:var(--left);right:auto;top:auto;bottom:calc(var(--bot) + 105px);transform:none}
+body:not(.at-town-post) .town-watch-ui button{min-width:44px;min-height:44px}
+
+.hull-seat-mark{position:fixed;z-index:5;display:block;width:16px;height:16px;transform:translate(-50%,-50%);border:2px solid #ffffe1;border-radius:50%;background:#10171122;box-shadow:0 0 0 1px #221b11,0 0 4px #130f0b;pointer-events:none}
+.hull-seat-mark[data-part="hatch"]{border-radius:3px}
+.hull-seat-mark[hidden]{display:none}
+
+/* A nearby stair is an option, not the game's assigned next step. */
+#field-hud #field-action.local-stairs:not([hidden]){
+  display:grid;place-items:center;width:46px;min-width:46px;height:44px;padding:0;
+  background:#252921ed;color:#fff1d6;border:1px solid #bea37a;box-shadow:none;
+}
+#field-action.local-stairs svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#field-action.local-stairs:focus-visible{outline:3px solid #fff4bf;outline-offset:3px}
+
+.adventure-seat-tools [data-ponco-combat]:not([hidden]){
+  display:flex;align-items:center;gap:5px;min-width:44px;min-height:44px;
+  padding:0 7px;background:#252921ed;border-color:#bea37a;color:#fff1d6;
+}
+.adventure-seat-tools [data-ponco-combat][aria-pressed=true]{background:#254139;border-color:#c9e4d7}
+[data-ponco-combat] svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[data-ponco-combat] [data-ponco-hand],[data-ponco-combat][aria-pressed=true] [data-ponco-face]{display:none}
+[data-ponco-combat][aria-pressed=true] [data-ponco-hand]{display:initial}
+[data-ponco-combat]:focus-visible{outline:3px solid #fff4bf;outline-offset:2px}
+
+/* Existing district art is on the first folio spread, not behind a summary. */
+#district-links{margin:0 0 7px}
+#district-detail:has(#district-enter:disabled):not(:has(#district-status:not(:empty))){display:none}
+#district-map{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#district-map .district-pick{position:relative;height:62px;min-height:44px;display:block;padding:0;overflow:hidden;border:1px solid #63523e;border-radius:6px}
+#district-map img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;object-fit:cover}
+#district-map span{position:absolute;bottom:0;left:0;right:0;padding:2px 4px;background:#211911df;color:#fff4dd;font-size:11px;text-align:center}
+#district-map .district-pick[aria-pressed=true]{outline:2px solid #f7bc78;outline-offset:-2px}
+#district-map .district-pick:focus-visible{outline:3px solid #fff4bf;outline-offset:-3px}
+#district-map .district-pick:is([aria-pressed=true],:focus-visible)::after{content:"";position:absolute;inset:1px;border:2px solid #ffe6a9;border-radius:4px;pointer-events:none}
+@media(orientation:landscape) and (max-height:430px){
+  #field-menu .notes{padding-block-start:0}
+  #district-map .district-pick{height:49px}
+  #district-links .district-detail{margin-block:3px}
+}

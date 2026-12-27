@@ -6,15 +6,23 @@ import {MATERIALS} from '../02_workshop/workshop.js';
 import {fastTravelNote,displayedSpeedKmh} from './fast-travel-note.js';
 import {excavationNote} from './excavation-note.js';
 import {fastTravelShort,mapDestinationId,mapRouteHeading,mapSelectionState,mapFollowState,
-  mapLabelOffset,mapAnchorGuide,mapFreeOffset,mapHereTagSide,isMapPinMarker,estimatedPinSize,mapPinArt,mapRect} from './map-surface.js';
+  mapAnchorGuide,mapHereTagSide,isMapPinMarker,estimatedPinSize,mapPinArt,mapRect,mapPlaceName,
+  mapPinNameSide,mapPinNameSize,mapPinPlacements} from './map-surface.js';
 const q=s=>document.querySelector(s);
 const routeStopped=s=>Math.abs(s.speed)<.055&&s.turnTarget===null;
+// Read-only display source for the existing PONCO material round-trip leg.
+// An explicit player destination always wins; this never writes state.
+export function fieldAutoMarker(s,autoGoal,byId){
+  if(s.destination||!autoGoal)return null;
+  if(autoGoal!=='salvage'&&autoGoal!=='workshop'&&autoGoal!=='home')return null;
+  return byId[autoGoal]??null;
+}
 // HUD only: a workshop arrival needs the real home state and a stopped vehicle.
 // The travel tick keeps owning atHome/departure; while still moving, keep the
 // ordinary distance and direction arrow instead of claiming an early arrival.
-export function fieldRouteHud(s,marker,d,here=null){
+export function fieldRouteHud(s,marker,d,here=null,auto=false){
   // Free exploration without a map-selected destination has no route to draw.
-  if(!here&&s.stage==='outbound'&&!s.destination&&s.evacuationMode!=='foot'&&s.evacuationMode!=='down')
+  if(!here&&!auto&&s.stage==='outbound'&&!s.destination&&s.evacuationMode!=='foot'&&s.evacuationMode!=='down')
     return {arrived:false,goal:'目的地なし',meters:'',unit:false};
   const near=d<=marker.r;
   // byId.home is the town alias at the same point/radius as byId.workshop.
@@ -25,17 +33,19 @@ export function fieldRouteHud(s,marker,d,here=null){
     :homeArrived?'工房に帰着'
     :near&&!homeMarker?'目的地に到着'
     :homeMarker?'工房に戻る'
-    :marker.id==='salvage'?'積み場へ'
-    :marker.name+'へ';
+    :mapPlaceName(marker)+'へ';
   return {arrived,goal,meters:homeArrived?'到着':String(Math.round(d)),unit:!homeArrived};
 }
 // HUD navigation is shown for the player's explicit map destination, arrivals,
-// or the existing progression legs (salvage/return/evacuation). Free outbound
-// exploration stays neutral instead of promoting the story overlook as a goal.
-export function fieldNavigation(s,here=null){
+// a running existing PONCO round-trip (read-only leg goal), or the existing
+// progression legs (salvage/return/evacuation). Free outbound exploration
+// stays neutral instead of promoting the story overlook as a goal.
+export function fieldNavigation(s,here=null,autoGoal=null){
   if(here)return {active:true,explicit:false,marker:here};
   if(s.destination&&byId[s.destination])
     return {active:true,explicit:true,marker:byId[s.destination]};
+  const auto=fieldAutoMarker(s,autoGoal,byId);
+  if(auto)return {active:true,explicit:false,auto:true,marker:auto};
   if(s.evacuationMode==='foot'||s.evacuationMode==='down')
     return {active:true,explicit:false,marker:objective(s)};
   // Only a real workshop delivery (transient homeArrival set by the travel
@@ -48,18 +58,26 @@ export function fieldNavigation(s,here=null){
     return {active:true,explicit:false,marker:objective(s)};
   return {active:false,explicit:false,marker:null};
 }
-export function fieldRouteDisplay(s,here=null){
-  const nav=fieldNavigation(s,here);
+export function fieldRouteDisplay(s,here=null,autoGoal=null){
+  const nav=fieldNavigation(s,here,autoGoal);
   if(!nav.active)
     return {active:false,marker:null,arrived:false,goal:'目的地なし',meters:'',unit:false};
   const d=distance(nav.marker,s);
-  return {active:true,marker:nav.marker,...fieldRouteHud(s,nav.marker,d,here)};
+  return {active:true,marker:nav.marker,...fieldRouteHud(s,nav.marker,d,here,nav.auto===true)};
 }
 // The orange next-action button already names its action. If a hint repeats
 // that same label, hide the redundant hint instead of competing with it.
 export function fieldHintVisible(next,actionNow){
   if(!next)return false;
   return !(actionNow?.label&&next.includes(actionNow.label));
+}
+// One orange button, one natural action: whatever can be done right now
+// (workshop stairs, pickup, loading, and so on). Choosing a map destination is
+// an optional player decision, so it is never promoted as a standing next step
+// and no secondary map/staff button is offered beside it. Picking a pin and
+// confirming with ここへ remain the only path that starts navigation.
+export function fieldPrimaryAction(s,actionNow){
+  return actionNow?{...actionNow,secondary:null}:null;
 }
 const headingError=(state,waypoint)=>angle(Math.atan2(waypoint.x-state.x,state.z-waypoint.z)-state.heading);
 const facingRoute=error=>Math.abs(error)<.33;
@@ -70,6 +88,8 @@ export function fieldHint(s,{touched=false,arrow=0,actionNow=null,autoDriving=fa
   const forward=touched?'前進を長押し':'W を長押し';
   const straight=facingRoute(arrow),stoppedByObstacle=s.blockageTime>.36;
   const atBase=s.atHome&&actionNow?.type==='workshop';
+  const stairsHint=actionNow?actionNow.label+(touched?'':'（E）'):'';
+  const noGearDeparture=forward+'で出発。鉄片を2枚拾おう';
   const waiting=s.stage==='return'&&!s.destination&&!straight&&s.turnTarget===null&&!s.disabled;
   const navigating=!!(s.destination&&byId[s.destination]||s.stage==='return'||s.stage==='salvage'||s.evacuationMode==='foot'||s.evacuationMode==='down');
   if(s.evacuationMode==='down')next='動けない。「工房へ救援」で撤退';
@@ -81,7 +101,8 @@ export function fieldHint(s,{touched=false,arrow=0,actionNow=null,autoDriving=fa
     if(actionNow?.type==='cache')next='黄旗の詰所｜拾うか、通り過ぎるか';
     else if(s.stage==='home'&&atBase&&!s.delivered['鉄片']&&!s.hasGear)
       next=actionNow.label+(autoDriving?'か、鉄片を集めよう':'か、出発して鉄片を集めよう');
-    else if(s.stage==='home'&&atBase)next=autoDriving?'PONCOが道へ向きを戻しています':s.hasGear?actionNow.label+'か、地図で目的地を選ぼう':actionNow.label+' → 製作 → 装備する';
+    else if(s.stage==='home'&&atBase)next=autoDriving?'PONCOが道へ向きを戻しています'
+      :s.hasGear?stairsHint:actionNow.label+' → 製作 → 装備する';
     else if(waiting)next=autoDriving?'PONCOが工房へ向きを戻しています':turnKey+'で工房の方へ';
     // PONCO's own return turn is not manual driving: keep the W guide for the
     // player's own turn only, and name what PONCO is doing while it turns.
@@ -91,7 +112,7 @@ export function fieldHint(s,{touched=false,arrow=0,actionNow=null,autoDriving=fa
       next=autoDriving?'PONCOが工房へ運びます':s.hold==='salvage'?pressForwardAgain:forward+'で工房へ戻ろう';
     else if(s.stage==='outbound'&&atBase&&Math.cos(s.heading)<0&&s.turnTarget===null)next=turnKey+'で道の方へ';
     else if(s.stage==='outbound'&&atBase)
-      next=s.hasGear?'装甲を装備中。地図で目的地を選ぼう':(autoDriving?'鉄片を2枚拾おう':forward+'で出発。鉄片を2枚拾おう');
+      next=autoDriving?'鉄片を2枚拾おう':s.hasGear?stairsHint:noGearDeparture;
     else if(s.stage==='salvage'&&Math.abs(s.speed)<1&&actionNow?.type==='salvage')next='鉄片を回収して工房へ戻ろう';
     else if(Math.abs(s.speed)<1&&Math.abs(s.x)<18&&s.z<0&&s.z>=-230)
       next=navigating?(straight?forward+'で先へ':'左の矢印に合わせて進もう'):'';
@@ -129,12 +150,25 @@ export function mapHereInfo(s){
 // HUD location label: towns use the shared settlement boundary, other named
 // field sites keep their 21 m label range.
 export const fieldLocationContext=s=>settlementAt(s)??
-  markers.find(a=>!['giant','workshop','town'].includes(a.type)&&distance(a,s)<21)??null;
+  [...markers,...SEA_ROUTE_MARKERS].find(a=>!['giant','workshop','town'].includes(a.type)&&distance(a,s)<21)??null;
+// One place-name rule for the HUD and for the return notice after a district.
+export function fieldPlaceName(s){
+  if(!s||!Number.isFinite(s.x)||!Number.isFinite(s.z))return '';
+  return fieldLocationContext(s)?.name||(s.z>-92?'ロカ街道':s.z>-215?'干海盆・南縁':'干海盆');
+}
+// Version label for the normal map panel, derived from the existing build
+// meta tag instead of a second hard-coded version string.
+export function fieldBuildText(build){
+  return build?'版 '+build:'';
+}
+// Normal-screen version label: read the existing build meta tag once.
 export function fieldControls(host,callbacks){
   const s=host.state;
   const keys=new Set(),pedals=new Map(),stick={id:null,x:0,y:0};
-  const menu=q('#field-menu'),action=q('#field-action'),turn=q('#field-turn'),hint=q('#field-hint');
+  const menu=q('#field-menu'),action=q('#field-action'),secondaryAction=q('#field-action-secondary'),turn=q('#field-turn'),hint=q('#field-hint');
   const pad=q('#drive-pad'),thumb=q('#drive-stick'),msg=q('#field-message'),meterUnit=q('#field-meter-unit');
+  const buildLabel=q('#field-build'),buildMeta=document.querySelector('meta[name="iron-harbor-build"]');
+  if(buildLabel&&buildMeta?.getAttribute)buildLabel.textContent=fieldBuildText(buildMeta.getAttribute('content'));
   let timeout=null,dismissOnTurn=false,open=false,selected=null;
   // Presentation only: don't show the automatic stockyard guide as an active
   // route just after an empty fast trip to a named town.
@@ -215,7 +249,11 @@ export function fieldControls(host,callbacks){
     if(host.paused||e.isPrimary||e.pointerType!=='touch'||actionFor(s)?.type!=='cache')return;
     e.preventDefault();host.interact();
   });
-  action.onclick=()=>{if(!host.paused)host.interact()};
+  action.onclick=()=>{
+    if(host.paused)return;
+    host.interact();
+  };
+  secondaryAction.hidden=true;
   function turnFromInput(){
     const wasIdle=s.turnTarget===null;
     host.turnAround();
@@ -242,13 +280,14 @@ export function fieldControls(host,callbacks){
     fastDetail.textContent=fastTravelNote(reason,s.driveProfile,s);
   }
   function syncMapActions(){
-    const view=mapSelectionState(s,selected,byId),follow=mapFollowState(s,arrivalHere(),byId);
+    const auto=host.autoGoal??null;
+    const view=mapSelectionState(s,selected,byId,auto),follow=mapFollowState(s,arrivalHere(),byId,auto);
     pinButton.disabled=view.pinDisabled;pinButton.textContent=view.pinLabel;
     followButton.disabled=follow.disabled;followButton.textContent=follow.text;
   }
   function choose(id){
     selected=isMapPinMarker(byId[id])?id:null;
-    const view=mapSelectionState(s,selected,byId);
+    const view=mapSelectionState(s,selected,byId,host.autoGoal??null);
     q('#map-title').textContent=view.title;
     const detail=q('#map-supply');
     if(!selected){
@@ -329,49 +368,47 @@ export function fieldControls(host,callbacks){
         bottom:Math.max(...parts.map(rect=>rect.bottom))-box.top+pad,
       });
     }
-    if(!hereBlocked.length)return;
-    const boxes=pins.map(button=>{
-      const marker=byId[button.dataset.id];
-      const fallback=estimatedPinSize(marker,{subtitle:!!button.querySelector('.route-marker-info')});
-      const size={w:button.offsetWidth||fallback.w,h:button.offsetHeight||fallback.h};
-      return {button,marker,size,rect:mapRect({x:button.offsetLeft,y:button.offsetTop},size)};
-    });
     const chartBox={w:box.width,h:box.height};
-    const movePin=(item,blocked,fallback)=>{
-      const {button,size}=item;
+    const items=pins.map(button=>{
+      const marker=byId[button.dataset.id];
+      const art=mapPinArt(marker);
+      const fallback=estimatedPinSize(marker);
+      const icon={w:button.offsetWidth||fallback.w,h:button.offsetHeight||fallback.h};
+      const anchor={x:button.offsetLeft,y:button.offsetTop};
+      let label=null,side=null;
+      const name=button.querySelector('.map-pin-name');
+      if(art&&name){
+        const estimate=mapPinNameSize(name.textContent);
+        label={w:name.offsetWidth||estimate.w,h:name.offsetHeight||estimate.h};
+        side=mapPinNameSide(anchor,icon,label,chartBox);
+        button.classList.toggle('name-above',side==='above');
+        button.classList.toggle('name-below',side==='below');
+      }
       const prefer=button.classList.contains('label-above')?'above':
         button.classList.contains('label-below')?'below':null;
-      let move=mapLabelOffset({anchor:{x:button.offsetLeft,y:button.offsetTop},size,blocked,
-        chart:chartBox,prefer,nearest:true});
-      if(!move&&fallback)move=mapFreeOffset({anchor:{x:button.offsetLeft,y:button.offsetTop},size,blocked,chart:chartBox});
-      if(!move)return null;
+      return {button,marker,anchor,art:!!art,icon,label,side,prefer};
+    });
+    // All pins (illustrated + text) share one footprint de-overlap pass: the
+    // name tag is part of the footprint, so names never stack on each other or
+    // on the current-location marker. True anchors and hit boxes stay put.
+    const moves=mapPinPlacements(items,{hereBlocked,chart:chartBox});
+    moves.forEach((placement,index)=>{
+      const item=items[index],button=item.button;
+      if(placement.hideName)button.classList.add('name-hidden');
+      const move=placement.move;
+      if(!move)return;
       button.classList.add('label-clear');
       button.style.setProperty('--label-dx',move.dx.toFixed(2)+'px');
       button.style.setProperty('--label-dy',move.dy.toFixed(2)+'px');
       button.dataset.labelSide=move.side;
-      return move;
-    };
-    // Illustrated pins choose first: they avoid the here marker and every
-    // other pin's measured box. Text pins then stay clear of the here marker
-    // and the final illustrated boxes, so neither kind shares a click area.
-    const ordered=[...boxes.filter(item=>mapPinArt(item.marker)),
-      ...boxes.filter(item=>!mapPinArt(item.marker))];
-    for(const item of ordered){
-      const art=mapPinArt(item.marker);
-      const blocked=art
-        ?hereBlocked.concat(boxes.filter(other=>other!==item).map(other=>other.rect))
-        :hereBlocked.concat(boxes.filter(other=>other!==item&&mapPinArt(other.marker)).map(other=>other.rect));
-      const move=movePin(item,blocked,!!art);
-      if(!move)continue;
-      item.rect=mapRect({x:item.button.offsetLeft+move.dx,y:item.button.offsetTop+move.dy},item.size);
-      if(art) placePinGuide(chart,{x:item.button.offsetLeft,y:item.button.offsetTop},item.size,move,item.marker.id);
-    }
+      if(item.art)placePinGuide(chart,item.anchor,item.icon,move,item.marker.id);
+    });
   }
   function drawMap(){
     // Map uses north-up. Keep the live route distinct from the pin being browsed.
     const sector=Math.floor(s.heading/(Math.PI/4)+.5);
     const here=arrivalHere();
-    q('#map-active-route').textContent=mapRouteHeading(s,here,byId);
+    q('#map-active-route').textContent=mapRouteHeading(s,here,byId,host.autoGoal??null);
     q('#map-vehicle-bearing').textContent='車の向き：'+mapBearings[(sector%8+8)%8];
     const el=q('#chart'),px=x=>mapPoint(x,0).x,pz=z=>mapPoint(0,z).z;
     const point=([x,z])=>px(x)+','+pz(z);
@@ -387,16 +424,21 @@ export function fieldControls(host,callbacks){
       const knownRoute=s.survey&&ROUTES[m.id];
       const art=mapPinArt(m);
       if(art){
-        // Known illustrated pins use their Astra asset. The short place name
-        // stays in the selection text and the button's accessible label.
+        // Known illustrated pins use their Astra asset paired with the short
+        // katakana place name. The tag is decorative; the button's aria-label
+        // and the selection card carry the readable name and survey details.
         button.classList.add('map-pin-art');
-        button.setAttribute('aria-label',info.label.replace(/^[^\p{L}\p{N}]+/u,''));
+        button.setAttribute('aria-label',m.name);
         const icon=document.createElement('img');
         icon.className='map-pin-icon';
         icon.src=art.src;
         icon.width=art.size;icon.height=art.size;
         icon.alt='';icon.setAttribute('aria-hidden','true');
-        button.append(icon);
+        const name=document.createElement('span');
+        name.className='map-pin-name';
+        name.setAttribute('aria-hidden','true');
+        name.textContent=m.name;
+        button.append(icon,name);
       }else{
         button.textContent=info.label;
       }
@@ -491,7 +533,10 @@ export function fieldControls(host,callbacks){
   addSecondTouch(mapToggle,()=>!host.paused&&!open);
   addSecondTouch(mapClose,()=>open);
   addSecondTouch(fastButton,()=>open);
-  addSecondTouch(action,()=>!host.paused&&actionFor(s)?.type==='workshop');
+  addSecondTouch(action,()=>{
+    if(host.paused)return false;
+    return fieldPrimaryAction(s,actionFor(s))?.type==='workshop';
+  });
   // At the first pickup the player still holds the forward pedal as instructed.
   // The highlighted turn must accept the other thumb without releasing it.
   addSecondTouch(turn,()=>!host.paused&&s.hold==='salvage'&&s.turnTarget===null&&turn.classList.contains('ready'));
@@ -565,10 +610,12 @@ export function fieldControls(host,callbacks){
   let prev=-1,waypoint=null,lastKey='';
   function update(){
     const here=arrivalHere();
-    const nav=fieldNavigation(s,here);
-    const route=fieldRouteDisplay(s,here);
+    const auto=host.autoGoal??null;
+    const nav=fieldNavigation(s,here,auto);
+    const route=fieldRouteDisplay(s,here,auto);
     const m=nav.marker;
-    const actionNow=actionFor(s);
+    const interactNow=actionFor(s);
+    const actionNow=fieldPrimaryAction(s,interactNow);
     const newKey=nav.active?nav.marker.id+':'+s.stage+':'+s.destination:'none:'+s.stage;
     if(newKey!==lastKey||prev+1/9<s.time||prev>s.time){
       prev=s.time;lastKey=newKey;
@@ -581,8 +628,7 @@ export function fieldControls(host,callbacks){
     const dial=q('#field-route .dial'),metric=q('#field-route .metric');
     if(dial)dial.hidden=!nav.active;
     if(metric)metric.hidden=!nav.active;
-    const ctx=fieldLocationContext(s);
-    const loc=ctx?.name||(s.z>-92?'ロカ街道':s.z>-215?'干海盆・南縁':'干海盆');
+    const loc=fieldPlaceName(s);
     const time=Math.floor(s.hour*60);
     const txt=String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
     setText(q('#field-location'),loc+'　'+txt);
@@ -591,12 +637,27 @@ export function fieldControls(host,callbacks){
     meterUnit.hidden=!route.unit;
     setText(q('#speed-number'),String(displayedSpeedKmh(s.speed)));
     setText(q('#field-ground'),surfaces[s.surface]?.name+(s.thermal?'　赤外線':''));
-    action.hidden=!actionNow;if(actionNow)setText(action,touched?actionNow.label:actionNow.label+'　E');
-    const hintState=fieldHint(s,{touched,arrow,actionNow,autoDriving:!!host.autoDriving,pressForwardAgain});
+    action.hidden=!actionNow;
+    const smallStairs=actionNow?.type==='workshop'&&interactNow?.marker?.id==='workshop'&&
+      !s.fastTravelDockPending&&!s.disabled&&!s.tier&&(s.evacuationMode??'vehicle')==='vehicle';
+    if(action.classList.toggle('local-stairs',!!smallStairs)){
+      if(!action.querySelector('svg'))action.innerHTML='<svg aria-hidden="true" viewBox="0 0 32 32"><path d="M4 7h8v7h7v7h8v5H5M25 8v8m-4-4 4 4 4-4"/></svg>';
+      action.setAttribute('aria-label',actionNow.label);
+      action.title=actionNow.label+(touched?'':' (E)');
+    }else{
+      action.removeAttribute('aria-label');action.removeAttribute('title');
+      if(actionNow)setText(action,touched?actionNow.label:actionNow.label+'　E');
+    }
+    secondaryAction.hidden=true;
+    const hintState=fieldHint(s,{touched,arrow,actionNow:interactNow,autoDriving:!!host.autoDriving,pressForwardAgain});
     const {next,atBase,waiting,stoppedByObstacle}=hintState;
     hint.classList.toggle('yard-guide',atBase&&!s.destination&&!s.tier&&!s.disabled);
     turn.classList.toggle('ready',waiting&&!stoppedByObstacle);
-    const showHint=fieldHintVisible(next,actionNow);
+    const quietYard=atBase&&s.stage==='outbound'&&!s.destination&&!s.tier&&!s.disabled&&
+      !s.fastTravelDockPending&&!stoppedByObstacle&&!waiting&&!host.autoDriving&&
+      (s.evacuationMode??'vehicle')==='vehicle'&&(!interactNow||smallStairs)&&
+      (touched||!document.querySelector('.first-manual-drive'));
+    const showHint=!quietYard&&fieldHintVisible(next,actionNow);
     hint.hidden=!showHint;if(showHint)setText(hint,next);
     q('#field-scope').hidden=!s.tier;
     if(s.tier)setText(q('#field-optic'),(s.scenic?'峠の巨影　':'')+(s.tier===1?'望遠':'精密')+(s.thermal?' / IR':''));

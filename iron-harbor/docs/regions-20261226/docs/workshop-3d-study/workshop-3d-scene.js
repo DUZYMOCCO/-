@@ -543,13 +543,14 @@ export function createWorkshopStage() {
       thermal: false,
     });
 
-    // 装甲の縁の光。灯りの軸が色と向き、装甲の軸が強さ（素体では 0）を持つ。
+    // 装甲の縁の光。灯りの軸が色と強さの基準、装甲の軸が強さ（素体では 0）を持つ。
+    // C は同じ向き・同じ暖冷色のまま、既存の縁の強さだけを小幅に上げる。
     const eu = edgeMaterial.userData.edgeUniforms;
-    if (next.lights === 'B') {
+    if (next.warmOn && next.coolOn && next.warm && next.cool) {
       eu.uEdgeWarmDir.value.copy(viewDirs.warm);
       eu.uEdgeCoolDir.value.copy(viewDirs.cool);
-      eu.uEdgeWarmColor.value.setHex(STAGE.hall.warm.color).multiplyScalar(STAGE.edge.warmGain);
-      eu.uEdgeCoolColor.value.setHex(STAGE.hall.cool.color).multiplyScalar(STAGE.edge.coolGain);
+      eu.uEdgeWarmColor.value.setHex(next.warm.color).multiplyScalar(next.edgeWarmGain);
+      eu.uEdgeCoolColor.value.setHex(next.cool.color).multiplyScalar(next.edgeCoolGain);
     } else {
       eu.uEdgeWarmDir.value.copy(viewDirs.key);
       eu.uEdgeCoolDir.value.copy(viewDirs.key);

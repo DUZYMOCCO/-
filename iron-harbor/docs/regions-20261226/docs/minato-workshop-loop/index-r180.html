@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#121b1f">
-<title>メタルタンク｜ミナト3D＋装甲試作・非公開試作</title>
+<title>メタルタンク｜ミナト3D・装甲</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -13,6 +13,8 @@ html,body{height:100%;max-width:100%}
 html{overflow-x:hidden}
 body{margin:0;background:#121b1f;color:#f5ebd8;font:15px/1.5 system-ui,sans-serif}
 [hidden]{display:none!important}
+/* 公式の親（地図）に埋め込まれている時だけ、子の試作用の詳細欄を見せない。 */
+body[data-official-parent] #more{display:none!important}
 main{max-width:62rem;margin:auto;padding:.7rem 1rem 2rem}
 h1{margin:.25rem 0;font-size:1.35rem}
 p{margin:.4rem 0}
@@ -23,6 +25,21 @@ button[aria-pressed="true"]{background:#46646b}
 nav{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0}
 #view{position:relative;border:1px solid #35515a;border-radius:.4rem;overflow:hidden;background:#0c1417}
 #view canvas{display:block;width:100%;height:58vh;min-height:300px;touch-action:none;cursor:grab}
+/* 初回読み込みの小さな表示。実描画が350ms以内なら無表示、遅れた時だけ出し、
+   2.6秒を過ぎたら遅延の文言へ、失敗は別の文言にする（絵は増やさない）。 */
+.minato-boot-note{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:1;display:grid;place-items:center;max-width:calc(100% - 24px);height:26px;padding:0 12px;border:1px solid #51686f99;border-radius:999px;background:#121b1fe6;color:#c8d3cf;font-size:11px;line-height:1;white-space:nowrap;pointer-events:none;opacity:0;animation:minatoBootBox 1ms linear 350ms forwards}
+.minato-boot-note>span{grid-area:1/1;opacity:0}
+.minato-boot-loading{animation:minatoBootReveal 1ms linear 350ms forwards,minatoBootHide 1ms linear 2600ms forwards}
+.minato-boot-slow{animation:minatoBootReveal 1ms linear 2600ms forwards}
+.minato-boot-failed{display:none}
+#scene3d[data-minato-load="painted"]~.minato-boot-note{display:none}
+#scene3d[data-minato-load="failed"]~.minato-boot-note{animation:none;opacity:1;border-color:#b18259;background:#2a1b17e6;color:#ffe6cf}
+#scene3d[data-minato-load="failed"]~.minato-boot-note>span{animation:none;opacity:0}
+#scene3d[data-minato-load="failed"]~.minato-boot-note>.minato-boot-failed{display:block;opacity:1}
+body[data-minato-embedded] .minato-boot-note{display:none}
+@keyframes minatoBootBox{to{opacity:1}}
+@keyframes minatoBootReveal{to{opacity:1}}
+@keyframes minatoBootHide{to{opacity:0}}
 #hud{margin:.5rem 0}.stage{font-weight:700;font-size:1.08rem}.note{color:#c8d3cf;font-size:.92rem}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.35rem;margin:.45rem 0}
 dl div{background:#1d2c31;border-radius:.35rem;padding:.4rem .6rem}
@@ -53,6 +70,10 @@ main[data-workshop="open"] #saltLakeEntryLink{visibility:hidden}
 #collectSlot[data-state="done"] #collectBtn{display:block;visibility:hidden}
 #collectedLabel{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:.35rem .65rem;border:1px solid #51686f;border-radius:.35rem;background:#1d2c31;color:#c8d3cf}
 #msg{min-height:1.5rem;color:#f8ce91}
+/* 現在地の色だけを既存の地面ルート（帰路の橙 0xf0a05a）と橙の工房扉
+   （#ffda9c）に合わせる。新しい色・絵・文字は増やさない。 */
+#stage[data-guide="return"]{color:#f0a05a}
+#stage[data-guide="workshop"]{color:#ffda9c}
 .logs{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.5rem;margin:.5rem 0}
 .log{background:#17262b;border:1px solid #2d464d;border-radius:.35rem;padding:.4rem .55rem;min-height:5rem}
 .log h2{font-size:.85rem;margin:0 0 .25rem;color:#9fb4b4;font-weight:600}
@@ -236,18 +257,18 @@ main[data-layout="side"][data-density="short"] #workshop3dOpenBtn{left:8px;right
 </head>
 <body>
 <main id="app">
-<div id="view"><canvas id="scene3d" aria-label="シオからミナトへ向かう3D試作"></canvas><span id="cargoSlot" hidden aria-label="所持：鉄殻"><span id="cargoShell"></span><span id="cargoShellName">鉄殻</span></span><a id="saltLakeEntryLink" href="../salt-lake-loop/docs/salt-meteor-lookout.html" aria-label="流星塩湖へ（同じ作品の別入口・長押しで前進）" title="流星塩湖（別入口）"><img src="../../03_field/assets/tide.svg" alt="" width="28" height="28" aria-hidden="true"><span>塩湖</span></a><button type="button" id="workshopOpenBtn" data-tone="dim" aria-haspopup="dialog" aria-controls="armorTrial" disabled>工房（装甲）</button><button type="button" id="workshop3dOpenBtn" data-tone="dim" aria-haspopup="dialog" aria-controls="workshop3dTrial" disabled>工房（立体）</button></div>
+<div id="view"><canvas id="scene3d" data-minato-load="loading" aria-label="シオからミナトへ向かう3D走行"></canvas><span id="minatoBootNote" class="minato-boot-note" aria-hidden="true"><span class="minato-boot-loading">読み込み中…</span><span class="minato-boot-slow">準備に時間がかかっています</span><span class="minato-boot-failed">開けませんでした</span></span><span id="cargoSlot" hidden aria-label="所持：鉄殻"><span id="cargoShell"></span><span id="cargoShellName">鉄殻</span></span><a id="saltLakeEntryLink" href="../salt-lake-loop/docs/salt-meteor-lookout.html" aria-label="流星の塩湖へ（長押しで前進）" title="流星の塩湖"><img src="../../03_field/assets/tide.svg" alt="" width="28" height="28" aria-hidden="true"><span>塩湖</span></a><button type="button" id="workshopOpenBtn" data-tone="dim" aria-haspopup="dialog" aria-controls="armorTrial" disabled>工房（装甲）</button><button type="button" id="workshop3dOpenBtn" data-tone="dim" aria-haspopup="dialog" aria-controls="workshop3dTrial" disabled>工房（立体）</button></div>
 <aside id="panel">
 <div id="dock">
 <h1>シオ → ミナト（任意の敵1体・回収1回）→ 入口 → 帰路</h1>
 <div id="hud" aria-live="polite"><div class="stage" id="stage">読み込み中…</div><div class="note" id="note"></div></div>
 <nav id="mainControls">
-<button type="button" id="forkGo" data-short="分岐へ" aria-label="分岐（ミナトの寄り道）まで">分岐（ミナトの寄り道）まで</button>
-<button type="button" id="step" data-short="8m長押" aria-label="8m 進む（長押し可）">8m 進む（長押し可）</button>
-<button type="button" id="stageBtn" data-short="区切り" aria-label="次の区切りまで">次の区切りまで</button>
-<button type="button" id="runBtn" data-short="入口へ" aria-label="入口まで一気に">入口まで一気に</button>
-<button type="button" id="returnBtn" data-short="帰路へ" aria-label="入口から帰路へ（シオへ）" disabled>入口から帰路へ（シオへ）</button>
-<button type="button" id="resetBtn" data-short="初め" aria-label="最初から">最初から</button>
+<button type="button" id="forkGo" data-short="分岐へ" aria-label="分岐（ミナトの寄り道）まで" disabled hidden>分岐（ミナトの寄り道）まで</button>
+<button type="button" id="step" data-short="8m長押" aria-label="8m 進む（長押し可）" disabled hidden>8m 進む（長押し可）</button>
+<button type="button" id="stageBtn" data-short="区切り" aria-label="次の区切りまで" disabled hidden>次の区切りまで</button>
+<button type="button" id="runBtn" data-short="入口へ" aria-label="入口まで一気に" disabled hidden>入口まで一気に</button>
+<button type="button" id="returnBtn" data-short="帰路へ" aria-label="入口から帰路へ（シオへ）" disabled hidden>入口から帰路へ（シオへ）</button>
+<button type="button" id="resetBtn" data-short="初め" aria-label="最初から" disabled hidden>最初から</button>
 </nav>
 <nav id="branchControls" hidden aria-label="ミナトの寄り道">
 <button type="button" id="branchEnter" data-short="寄り道" aria-label="ミナトの寄り道へ（任意）" hidden>ミナトの寄り道へ（任意）</button>
@@ -260,8 +281,7 @@ main[data-layout="side"][data-density="short"] #workshop3dOpenBtn{left:8px;right
 <p id="msg" aria-live="polite"></p>
 </div>
 <div id="more">
-<nav><span>非公開試作・本編／セーブ／公開版には接続していません（既存 .110 ミナト3D試遊の複製入口）</span></nav>
-<p id="intro">本編コピーの上に置いた独立試作です。既存の潮路モデルと地形・港の見た目を再利用し、ミナトの寄り道でフタヤド1体だけと戦えます。中央の道に敵は出ません。状態はこの画面の一時メモリだけです。</p>
+<p id="intro">ミナトの寄り道でフタヤド1体と戦えます。中央の道に敵は出ません。</p>
 <dl>
 <div><dt>現在地</dt><dd id="pos">-</dd></div>
 <div><dt>道のり</dt><dd id="dist">-</dd></div>
@@ -269,7 +289,7 @@ main[data-layout="side"][data-density="short"] #workshop3dOpenBtn{left:8px;right
 <div><dt>アクション状態</dt><dd id="actionInfo">-</dd></div>
 <div><dt>命中の反応</dt><dd id="hitInfo">-</dd></div>
 <div><dt>回収物と破片</dt><dd id="lootInfo">-</dd></div>
-<div><dt>試作の記録</dt><dd id="protoInfo">-</dd></div>
+<div><dt>記録</dt><dd id="protoInfo">-</dd></div>
 </dl>
 <p class="note">見た目: ドラッグで回転、ホイールで拡大縮小。現在地に追従します。主砲の長押しは既存の連射間隔、副砲は既存の殻開き／短い怯みの判定をそのまま使います。</p>
 <div class="logs">
@@ -280,34 +300,54 @@ main[data-layout="side"][data-density="short"] #workshop3dOpenBtn{left:8px;right
 </div>
 </aside>
 </main>
-<section id="armorTrial" role="dialog" aria-modal="true" aria-labelledby="armorTrialTitle" aria-label="小さな独立工房ビュー（装甲の仮置きと確定）" data-mode="side" hidden>
+<a id="backToGuide" href="../trial-guide.html" hidden>地図へ戻る</a>
+<section id="armorTrial" role="dialog" aria-modal="true" aria-labelledby="armorTrialTitle" aria-label="工房（装甲の仮置きと装着）" data-mode="side" hidden>
 <header id="trialHeader"><h2 id="armorTrialTitle">工房・鉄殻の装甲</h2><button type="button" id="trialCloseBtn">元に戻る（Esc）</button></header>
-<div id="trialDiagram" data-stage="locked" aria-label="既存の工房図（装甲の仮置きと確定）"></div>
+<div id="trialDiagram" data-stage="locked" aria-label="工房図（装甲の仮置きと装着）"></div>
 <div id="trialControls">
-<p id="trialReceipt">受領 0 / 1・未消費 0・消費 0</p>
+<p id="trialReceipt">装甲用の鉄殻 0 / 1・未消費 0・消費 0</p>
 <button type="button" id="stageArmorBtn">仮置き（装甲を仮に置く）</button>
-<button type="button" id="confirmArmorBtn">確定（装甲を描く）</button>
+<button type="button" id="confirmArmorBtn">装甲を装着</button>
 <button type="button" id="unstageArmorBtn">仮置きを戻す</button>
-<p id="trialMsg" aria-live="polite">受領票なし</p>
+<p id="trialMsg" aria-live="polite">装甲用の鉄殻なし</p>
 </div>
 </section>
 <section id="workshop3dTrial" role="dialog" aria-modal="true" aria-labelledby="ws3dTitle" aria-label="工房・立体（暖灯・冷光・湿った床・影・固定カメラ）" data-mode="side" hidden>
-<header id="ws3dHeader"><h2 id="ws3dTitle">工房・立体（暖灯B）</h2><button type="button" id="ws3dCloseBtn">元に戻る（Esc）</button></header>
+<header id="ws3dHeader"><h2 id="ws3dTitle">工房・立体（暖灯）</h2><button type="button" id="ws3dCloseBtn">元に戻る（Esc）</button></header>
 <div id="ws3dStage" data-ready="false"><div id="ws3dPicture" aria-label="工房の立体（固定カメラ）"><canvas id="workshop3d" width="800" height="500" aria-label="片側の吊り灯と入口の冷たい縁光で見る工房の立体"></canvas><span id="ws3dArmorSlot" class="ws3d-armor-slot" aria-hidden="true"><canvas class="ws3d-armor-plate" width="320" height="200" aria-hidden="true"></canvas></span><button type="button" id="ws3dArmorHotspot" class="ws3d-hotspot" aria-label="車の装甲位置" aria-controls="ws3dArmorSlot"></button></div></div>
-<div id="ws3dControls" aria-label="共有の受領票で装甲を仮置き・戻す・確定する比較">
+<div id="ws3dControls" aria-label="装甲用の鉄殻で装甲を仮置き・戻す・装着する">
 <div id="ws3dOrigin" class="ws3d-origin-line" aria-label="回収物：鉄殻"><span id="ws3dOriginPict" aria-hidden="true"></span><span id="ws3dOriginTag" class="ws3d-origin-tag">回収物</span><span id="ws3dOriginName">鉄殻</span></div>
-<div class="ws3d-receipt-line"><span id="ws3dReceiptPict" class="receipt-pict" role="img" aria-label="受領票"></span><p id="ws3dReceipt">受領 0 / 1・未消費 0・消費 0</p></div>
+<div class="ws3d-receipt-line"><span id="ws3dReceiptPict" class="receipt-pict" role="img" aria-label="装甲用の鉄殻"></span><p id="ws3dReceipt">装甲用の鉄殻 0 / 1・未消費 0・消費 0</p></div>
 <button type="button" id="ws3dStageArmorBtn" disabled>仮置き（装甲を仮に置く）</button>
-<button type="button" id="ws3dConfirmArmorBtn" disabled>確定（装甲を描く）</button>
+<button type="button" id="ws3dConfirmArmorBtn" disabled>装甲を装着</button>
 <button type="button" id="ws3dUnstageArmorBtn" disabled>仮置きを戻す</button>
-<p id="ws3dMsg" aria-live="polite">受領票なし</p>
+<p id="ws3dMsg" aria-live="polite">装甲用の鉄殻なし</p>
 <p id="ws3dStatus" role="status" aria-live="polite"></p>
 </div>
 </section>
 <script type="importmap">{"imports":{"three":"../three-migration/r180/vendor/three/three.module.min.js","three/addons/":"../three-migration/r180/vendor/addons/","../../03_field/vendor/three.module.min.js":"../three-migration/r180/vendor/three/three.module.min.js","../../03_field/vendor/GLTFLoader.js":"../three-migration/r180/vendor/addons/loaders/GLTFLoader.js","../../03_field/vendor/BufferGeometryUtils.js":"../three-migration/r180/vendor/addons/utils/BufferGeometryUtils.js"}}</script>
+<script>
+// 初回読み込み中だけの失敗検出。実描画が始まる前の例外／拒否だけを失敗とし、
+// 描画完了後のエラーはゲーム側の既存処理に任せる。
+(function(){
+  // 公式親のiframe内では親側の小さな表示に任せ、子側は重ねて出さない。
+  if(window.parent!==window&&document.body)document.body.dataset.minatoEmbedded='true';
+  var c=document.getElementById('scene3d');
+  function fail(e){
+    if(e&&/ResizeObserver loop/i.test(String(e.message||'')))return;
+    if(!c||c.dataset.minatoLoad!=='loading')return;
+    c.dataset.minatoLoad='failed';
+    var s=document.getElementById('stage');
+    if(s)s.textContent='開けませんでした';
+  }
+  window.addEventListener('error',fail);
+  window.addEventListener('unhandledrejection',fail);
+})();
+</script>
 <script type="module">
 import * as T from '../../03_field/vendor/three.module.min.js';
 import {createTidewalkScene} from '../minato-loop/06_prototype/tidewalk-3d-scene.js';
+import {createTidewalkGroundSwitch, groundCandidateRequestedInFrame} from '../minato-loop/06_prototype/tidewalk-ground-switch.js';
 import {worldAnchorEnabled} from '../minato-loop/06_prototype/minato-world-anchor.js';
 import {anchorDistances} from '../minato-loop/06_prototype/tidewalk-model.js';
 import {ENTRY_ROUTE, RETURN_ROUTE} from '../minato-loop/06_prototype/tidewalk-data.js';
@@ -322,15 +362,18 @@ import {createStepHoldController} from './minato-step-hold.js';
 import {createWorkshopFocusRecovery} from './minato-workshop-focus.js';
 import {createWorkshopHotspotLink} from './minato-workshop-hotspot.js';
 import {projectArmorSilhouette, armorOccluders} from './minato-armor-silhouette.js';
-import {MATERIAL_IDENTITY, pickupMessage, displayStageNote, collectedPrompt, dropPrompt, receiptPictogramMarkup} from './minato-material-identity.js';
+import {MATERIAL_IDENTITY, pickupMessage, collectedPrompt, dropPrompt, receiptPictogramMarkup} from './minato-material-identity.js';
 import {createArmorTrial} from './minato-armor-model.js';
+import {minatoEvidenceFromTrialSnapshot} from '../../../../integration/minato-ledger.js';
+import {createMinatoChildBridge} from '../../../../integration/minato-frame-bridge.js';
 import {trialSummary, renderWorkshopDiagram, TRIAL_STATUS} from './minato-armor-view.js';
 import {collectToTrial, observeShioHandover} from './minato-armor-bridge.js';
 import {computeWorkshopLayout, createWorkshopController} from './minato-workshop-view.js';
 import {shortTravelLayout, compactControlPlan, compactGuide} from './minato-travel-compact.js';
+import {returnGuide, isHandoverMessage} from './minato-return-guide.js';
 // 短横の初回「分岐へ」がロード中の押下や初回描画直後の沈静時間で落ちないよう、
 // 初回 sync 直後だけ初期ボタンの待ち時間を経過済みにする（後から出る寄り道等は従来どおり待つ）。
-import {settleInitialControls} from './minato-first-press.js';
+import {settleInitialControls, actionsReady, readyControlPlan} from './minato-first-press.js';
 // 帰着＋確定＋工房閉時だけ、既存reset枠を「装甲を付けて出発」として使う。
 import {resetActionFor} from './minato-redeparture.js';
 // 両扉は「シオに正規帰着済」＋「共有trial状態」の両方で判定する。
@@ -466,17 +509,78 @@ const workshopHotspot = createWorkshopHotspotLink({
   },
 });
 let trialMessage = '';
+// 同一オリジンの本編地図ダイアログ（親）へ、受渡し成立時だけ鉄殻の受け取りを渡す。
+// 単独で開いた時は bridge が null になり、従来どおりこの画面内で完結する。
+let minatoHandedOff = false;
+let minatoAlreadyReceived = false;
+let minatoSentCollection = null;
+let minatoParentBridge = null;
+function minatoInOfficialParent() {
+  return Boolean(minatoParentBridge && minatoParentBridge.connected);
+}
+function minatoHandedToMain() {
+  return Boolean(minatoHandedOff && minatoInOfficialParent());
+}
+function markOfficialParent() {
+  if (document.body) document.body.dataset.officialParent = 'true';
+}
+function publishMinatoEvidence() {
+  if (!minatoParentBridge || !minatoParentBridge.connected) return false;
+  const result = minatoEvidenceFromTrialSnapshot(trial.snapshot());
+  if (!result.ok) return false;
+  if (minatoSentCollection === result.evidence.collectionId) return false;
+  if (!minatoParentBridge.send(result.evidence)) return false;
+  minatoSentCollection = result.evidence.collectionId;
+  // 本編へ届けた時点で、こちら側の装甲仕上げを止める。本編が受け取れなかった時だけ戻す。
+  minatoHandedOff = true;
+  trialMessage = '装甲用の鉄殻は町の工房に届いています。工房で受け取って装甲を仕上げましょう。';
+  say('シオへ帰着。装甲用の鉄殻は町の工房に届いた。地図へ戻り、工房で受け取って装甲を仕上げよう。');
+  return true;
+}
+function minatoLockedForWorkshop() {
+  if (!minatoHandedOff) return false;
+  trialMessage = minatoAlreadyReceived
+    ? 'この鉄殻は受け取り済み。装甲はいつもどおり製作して装着しよう。'
+    : '装甲用の鉄殻は町の工房に届きました。工房で受け取って装甲を仕上げましょう。';
+  renderTrial();
+  return true;
+}
+minatoParentBridge = createMinatoChildBridge({
+  win: window,
+  origin: location.origin,
+  onOpen: () => { markOfficialParent(); publishMinatoEvidence(); },
+  onResult: result => {
+    if (!result.ok) {
+      minatoHandedOff = false;
+      minatoAlreadyReceived = false;
+      minatoSentCollection = null;
+      trialMessage = '装甲用の鉄殻を工房へ届けられませんでした。シオへ帰り直してください。';
+      say('シオへ帰着。装甲用の鉄殻を工房へ届けられなかった。帰路をもう一度たどろう。');
+    } else if (result.paid) {
+      minatoHandedOff = true;
+      minatoAlreadyReceived = true;
+      trialMessage = 'この鉄殻は受け取り済み。装甲はいつもどおり製作して装着しよう。';
+      say('この鉄殻は受け取り済み。装甲はいつもどおり製作して装着しよう。');
+    } else {
+      minatoHandedOff = true;
+      minatoAlreadyReceived = false;
+      trialMessage = '装甲用の鉄殻は町の工房に届いています。工房で受け取って装甲を仕上げましょう。';
+      say('シオへ帰着。装甲用の鉄殻は町の工房に届いた。地図へ戻り、工房で受け取って装甲を仕上げよう。');
+    }
+    renderTrial();
+  },
+});
 let workshop3dMessage = '';
 const trialReasonJa = {
-  'no-receipt': '受領票がまだありません。',
-  'already-consumed': '受領票は確定で消費済みです。',
-  'already-confirmed': '装甲は確定済みです。',
+  'no-receipt': '装甲用の鉄殻がまだありません。',
+  'already-consumed': '装甲用の鉄殻は装着で消費済みです。',
+  'already-confirmed': '装甲は装着済みです。',
   'already-staged': 'すでに仮置き中です。',
   'not-staged': '先に仮置きしてください。',
-  'wrong-part': `この試作で描けるのは${material.label}の装甲だけです。`,
+  'wrong-part': `この画面で描けるのは${material.label}の装甲だけです。`,
   'no-handover': 'シオの受渡し成功がありません。',
   'duplicate-pickup': '同じ回収IDの拾得は記録済みです。',
-  'pickup-limit': 'この試作で記録できる拾得は1回だけです。',
+  'pickup-limit': 'この画面で記録できる拾得は1回だけです。',
   'pickup-not-recorded': '3Dの拾得記録がありません。',
   'empty-load': '空荷では受渡しになりません。',
   'not-at-shio': 'まだシオへ戻っていません。',
@@ -490,34 +594,42 @@ function renderTrial() {
   const ts = trial.snapshot();
   const sum = trialSummary(ts);
   const entry = workshopDoorState(flow.snapshot(), ts);
+  // 本編へ受渡し済みの時は、こちらの見本工房ではなく地図側のロカ工房へ戻す。
+  const handedToMain = minatoHandedToMain();
   const openBtn = $('workshopOpenBtn');
-  openBtn.disabled = !entry.openable;
-  openBtn.dataset.tone = entry.bright ? 'bright' : 'dim';
+  openBtn.disabled = handedToMain || !entry.openable;
+  openBtn.dataset.tone = !handedToMain && entry.bright ? 'bright' : 'dim';
+  openBtn.hidden = handedToMain;
   openBtn.setAttribute('aria-expanded', String(workshop.isOpen()));
   const open3dBtn = $('workshop3dOpenBtn');
-  open3dBtn.disabled = !entry.openable;
-  open3dBtn.dataset.tone = entry.bright ? 'bright' : 'dim';
+  open3dBtn.disabled = handedToMain || !entry.openable;
+  open3dBtn.dataset.tone = !handedToMain && entry.bright ? 'bright' : 'dim';
   open3dBtn.setAttribute('aria-expanded', String(workshop3d.isOpen()));
   // 短横では実際に使える時だけ見せる（固定領域のすり替わり防止・無操作時の自走なし）。
   const doorVisible = workshopDoorVisible(Boolean(layout.compact), entry);
-  if (open3dBtn.hidden === doorVisible) open3dBtn.hidden = !doorVisible;
-  $('trialReceipt').textContent = sum.receipt;
+  if (handedToMain) open3dBtn.hidden = true;
+  else if (open3dBtn.hidden === doorVisible) open3dBtn.hidden = !doorVisible;
+  // 本編へ受渡し済みの時は、同じ未受取を2か所に見せない（地図側の工房が受け取る）。
+  const receiptText = handedToMain
+    ? (minatoAlreadyReceived ? 'この鉄殻は受け取り済み。' : '装甲用の鉄殻は町の工房に届いた。')
+    : sum.receipt;
+  $('trialReceipt').textContent = receiptText;
   const dia = $('trialDiagram');
   dia.dataset.stage = ts.stage;
   if (dia.dataset.state !== sum.diagramKey) {
     dia.dataset.state = sum.diagramKey;
     dia.innerHTML = renderWorkshopDiagram(ts);
   }
-  $('stageArmorBtn').disabled = !sum.buttons.stage;
-  $('confirmArmorBtn').disabled = !sum.buttons.confirm;
-  $('unstageArmorBtn').disabled = !sum.buttons.unstage;
+  $('stageArmorBtn').disabled = minatoHandedOff || !sum.buttons.stage;
+  $('confirmArmorBtn').disabled = minatoHandedOff || !sum.buttons.confirm;
+  $('unstageArmorBtn').disabled = minatoHandedOff || !sum.buttons.unstage;
   $('trialMsg').textContent = trialMessage || TRIAL_STATUS[ts.stage] || TRIAL_STATUS.locked;
   // The B viewing door compares the same single trial inside the 3D frame.
   // Receipt counts and button availability come from the shared snapshot.
-  $('ws3dReceipt').textContent = sum.receipt;
-  $('ws3dStageArmorBtn').disabled = !sum.buttons.stage;
-  $('ws3dConfirmArmorBtn').disabled = !sum.buttons.confirm;
-  $('ws3dUnstageArmorBtn').disabled = !sum.buttons.unstage;
+  $('ws3dReceipt').textContent = receiptText;
+  $('ws3dStageArmorBtn').disabled = minatoHandedOff || !sum.buttons.stage;
+  $('ws3dConfirmArmorBtn').disabled = minatoHandedOff || !sum.buttons.confirm;
+  $('ws3dUnstageArmorBtn').disabled = minatoHandedOff || !sum.buttons.unstage;
   $('ws3dMsg').textContent = workshop3dMessage || TRIAL_STATUS[ts.stage] || TRIAL_STATUS.locked;
   const overlay = $('armorTrial');
   const wantOpen = workshop.isOpen();
@@ -567,10 +679,11 @@ function applyWorkshop3dLayout() {
 }
 function openWorkshopView() {
   if (typeof stepHold !== 'undefined') stepHold.cancel('workshop');
+  if (minatoHandedToMain()) { minatoLockedForWorkshop(); return; }
   const door = workshopDoorState(flow.snapshot(), trial.snapshot());
-  if (!door.openable) { say('いまは工房を開けません（シオに正規帰着して受領票がある時だけ）。'); return; }
+  if (!door.openable) { say('いまは工房を開けません（シオに正規帰着して装甲用の鉄殻がある時だけ）。'); return; }
   const r = workshop.open(trial.snapshot());
-  if (!r.ok) { say('いまは工房を開けません（シオに着いて受領票がある時だけ）。'); return; }
+  if (!r.ok) { say('いまは工房を開けません（シオに着いて装甲用の鉄殻がある時だけ）。'); return; }
   trialMessage = '';
   applyWorkshopLayout();
   renderTrial();
@@ -584,10 +697,11 @@ function closeWorkshopView(refocus = true) {
 }
 function openWorkshop3dView() {
   if (typeof stepHold !== 'undefined') stepHold.cancel('workshop');
+  if (minatoHandedToMain()) { minatoLockedForWorkshop(); return; }
   const ts = trial.snapshot();
   const door = workshopDoorState(flow.snapshot(), ts);
   const r = door.openable ? workshop3d.open(ts) : {ok: false, reason: door.reason};
-  if (!r.ok) { say('いまは立体工房を開けません（シオに正規帰着して受領票がある時だけ）。'); return; }
+  if (!r.ok) { say('いまは立体工房を開けません（シオに正規帰着して装甲用の鉄殻がある時だけ）。'); return; }
   trialMessage = '';
   workshop3dMessage = '';
   applyWorkshop3dLayout();
@@ -626,14 +740,16 @@ $('ws3dArmorHotspot').addEventListener('click', e => {
 // single trial model as the old simple overlay; only confirm consumes the
 // one receipt, and reverting / Esc leaves the pre-confirm state intact.
 $('ws3dStageArmorBtn').addEventListener('click', e => {
+  if (minatoLockedForWorkshop()) return;
   const r = trial.stageArmor();
   workshop3dMessage = r.ok
-    ? '仮置き中（受領票は未消費）'
+    ? '仮置き中（装甲用の鉄殻は未消費）'
     : `仮置き不可：${trialReasonJa[r.reason] ?? r.reason}`;
   renderTrial();
   workshop3dFocus.afterAction('stage', r.ok, e);
 });
 $('ws3dUnstageArmorBtn').addEventListener('click', e => {
+  if (minatoLockedForWorkshop()) return;
   const r = trial.unstageArmor();
   workshop3dMessage = r.ok
     ? '仮置きを戻した（未消費）'
@@ -642,10 +758,11 @@ $('ws3dUnstageArmorBtn').addEventListener('click', e => {
   workshop3dFocus.afterAction('unstage', r.ok, e);
 });
 $('ws3dConfirmArmorBtn').addEventListener('click', e => {
+  if (minatoLockedForWorkshop()) return;
   const r = trial.confirmArmor();
   workshop3dMessage = r.ok
-    ? '確定：装甲×1（受領票を消費）'
-    : `確定不可：${trialReasonJa[r.reason] ?? r.reason}`;
+    ? '装甲を装着：装甲×1（装甲用の鉄殻を消費）'
+    : `装着できません：${trialReasonJa[r.reason] ?? r.reason}`;
   renderTrial();
   workshop3dFocus.afterAction('confirm', r.ok, e);
 });
@@ -722,6 +839,29 @@ const renderer = new T.WebGLRenderer({canvas, antialias: true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = T.SRGBColorSpace;
 const camera = new T.PerspectiveCamera(CAMERA.fov, 16 / 10, 0.1, 700);
+// 地面表示B（白板を減らした既存候補）: 通常入口の ?minato-ground=b（または
+// ?ground=b）を親フレームから、直接開いた時は自分の ground=b を明示した時だけ
+// 既存の地面シェーダー・照明・空・霞を同じ地形メッシュへ接続する。既定は A の床。
+// 操作・カメラ・荷物・判定・流れ・敵・工房・帰着のコードには触れない。
+// GPUシェーダー失敗・WebGLコンテキスト喪失・描画例外時は A の床へ戻す。
+// 親 search は同一オリジンの埋込み時だけ読み、読めなければ空（A）にする。
+function parentGroundSearch() {
+  try {
+    return window.parent && window.parent !== window ? window.parent.location.search : '';
+  } catch {
+    return '';
+  }
+}
+const groundSwitch = createTidewalkGroundSwitch({
+  scene: view3d.scene,
+  enabled: groundCandidateRequestedInFrame(location.search, parentGroundSearch()),
+});
+renderer.debug.onShaderError = () => {
+  groundSwitch.handleGpuFailure('gpu-shader-error');
+};
+canvas.addEventListener('webglcontextlost', () => {
+  groundSwitch.handleGpuFailure('webgl-context-lost');
+}, false);
 let layout = computeLayout(REFERENCE_VIEWPORT.width, REFERENCE_VIEWPORT.height);
 let snap = flow.snapshot();
 const cam = {mode: null, az: CAMERA.follow.az, el: CAMERA.follow.el, dist: CAMERA.follow.dist, zoom: 1};
@@ -802,16 +942,29 @@ const handlers = {
   },
   resetBtn() {
     heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; camManual = false;
+    // リセットは既存の追従カメラへ戻す。ドラッグ・ズームの状態を残すと、
+    // シオ側の帰還位置で地形舞台の外（背景の虚空）を見せることがあるため、
+    // 既存の追従既定値 (CAMERA.follow) をそのまま使う。車両・装甲・進行は変えない。
+    cam.mode = 'follow';
+    cam.az = CAMERA.follow.az; cam.el = CAMERA.follow.el; cam.dist = CAMERA.follow.dist; cam.zoom = 1;
     const s = flow.snapshot();
     const action = resetActionFor(s, trial.snapshot(), {
       workshopOpen: workshop.isOpen() || workshop3d.isOpen(),
+      handedOff: minatoHandedToMain(),
     });
+    if (action.mode === 'map') {
+      say('地図へ戻る。ロカ工房で受け取ろう。');
+      commit();
+      const back = $('backToGuide');
+      if (back && typeof back.click === 'function') back.click();
+      return;
+    }
     // Same existing reset, locally reused. The armor trial is not touched,
     // so the confirmed armor stays and no second material/receipt is granted.
     flow.reset();
     say(action.mode === 'depart'
       ? '装甲を付けて出発。シオから再出発します。'
-      : '最初から（試作の一時状態だけを初期化）。');
+      : '最初から（この画面の状態だけを初期化）。');
     commit();
   },
   branchEnter() {
@@ -832,8 +985,8 @@ const handlers = {
     if (r.collected) {
       say(pickupMessage(r.reward.shell));
       trialMessage = r.recorded?.ok
-        ? `3D拾得を記録（${r.collectionId}）`
-        : `拾得は試遊記録に入りません（${trialReasonJa[r.recorded?.reason] ?? r.recorded?.reason ?? '不明'}）`;
+        ? (minatoInOfficialParent() ? '装甲用の鉄殻を拾った。' : `3D拾得を記録（${r.collectionId}）`)
+        : (minatoInOfficialParent() ? '' : `拾得は記録に入りません（${trialReasonJa[r.recorded?.reason] ?? r.recorded?.reason ?? '不明'}）`);
     } else {
       say('いまは回収できません。');
     }
@@ -863,13 +1016,15 @@ const stepHold = createStepHoldController({
 });
 
 $('stageArmorBtn').addEventListener('click', () => {
+  if (minatoLockedForWorkshop()) return;
   const r = trial.stageArmor();
   trialMessage = r.ok
-    ? '仮置き中（受領票は未消費）'
+    ? '仮置き中（装甲用の鉄殻は未消費）'
     : `仮置き不可：${trialReasonJa[r.reason] ?? r.reason}`;
   renderTrial();
 });
 $('unstageArmorBtn').addEventListener('click', () => {
+  if (minatoLockedForWorkshop()) return;
   const r = trial.unstageArmor();
   trialMessage = r.ok
     ? '仮置きを戻した（未消費）'
@@ -877,10 +1032,11 @@ $('unstageArmorBtn').addEventListener('click', () => {
   renderTrial();
 });
 $('confirmArmorBtn').addEventListener('click', () => {
+  if (minatoLockedForWorkshop()) return;
   const r = trial.confirmArmor();
   trialMessage = r.ok
-    ? '確定：装甲×1（受領票を消費）'
-    : `確定不可：${trialReasonJa[r.reason] ?? r.reason}`;
+    ? '装甲を装着：装甲×1（装甲用の鉄殻を消費）'
+    : `装着できません：${trialReasonJa[r.reason] ?? r.reason}`;
   renderTrial();
 });
 
@@ -913,9 +1069,14 @@ function applyLayout() {
 }
 
 let drag = null;
-canvas.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY}; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+canvas.addEventListener('pointerdown', e => {
+  if (drag || e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = {id: e.pointerId, x: e.clientX, y: e.clientY};
+  canvas.style.cursor = 'grabbing';
+});
 canvas.addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (e.pointerId !== drag?.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (dx === 0 && dy === 0) return;
   camManual = true;
@@ -923,30 +1084,38 @@ canvas.addEventListener('pointermove', e => {
   cam.el = clamp(cam.el + dy * 0.005, 0.08, 1.35);
   drag.x = e.clientX; drag.y = e.clientY;
 });
-function endDrag() { drag = null; canvas.style.cursor = 'grab'; }
+function endDrag(e) {
+  if (e && e.pointerId !== drag?.id) return;
+  drag = null; canvas.style.cursor = 'grab';
+}
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('lostpointercapture', endDrag);
 canvas.addEventListener('wheel', e => { e.preventDefault(); camManual = true; cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.35, 4); }, {passive: false});
-window.addEventListener('blur', () => { heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; });
+window.addEventListener('blur', () => { heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; endDrag(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; drag = null; }
+  if (document.hidden) { heldMain = false; mainPulseUntil = 0; secondaryUntil = 0; endDrag(); }
   workshop3dView.wake();
 });
-
-const routeNames = {outbound: '進入', return: '帰路'};
-function modeLabel(s) {
-  if (s.onBranch) return s.phase === 'encounter' ? 'ミナトの寄り道・遭遇' : s.phase === 'approach' ? 'ミナトの寄り道へ' : 'ミナトの寄り道から戻る';
-  if (s.walkPhase === 'outbound') return '進入';
-  if (s.walkPhase === 'atGate') return '入口到達';
-  if (s.walkPhase === 'return') return '帰路';
-  return '帰着';
-}
 
 function renderNow() {
   if (!snap) snap = flow.snapshot();
   const s = snap;
-  $('stage').textContent = `${s.stage.name}（${modeLabel(s)}）`;
-  $('note').textContent = displayStageNote(s.stage.note);
+  // 現在地・次の操作: 鉄殻を拾った後の帰路だけ、既存の地面ルート（橙の帰路帯）
+  // と橙の工房扉に表示を合わせる。文言・進行・経路・戦闘は変えない。
+  const guide = returnGuide(s, trial.snapshot());
+  const handedToMain = minatoHandedToMain();
+  const handedGuide = handedToMain
+    ? returnGuide(s, trial.snapshot(), {handedOff: true, received: minatoAlreadyReceived}) : guide;
+  $('stage').textContent = guide.stageLabel;
+  $('note').textContent = guide.note;
+  if (handedGuide !== guide) {
+    $('stage').textContent = handedGuide.stageLabel;
+    $('note').textContent = handedGuide.note;
+  }
+  if (handedGuide.tone) {
+    if ($('stage').dataset.guide !== handedGuide.tone) $('stage').dataset.guide = handedGuide.tone;
+  } else if ($('stage').dataset.guide) delete $('stage').dataset.guide;
   $('pos').textContent = `x ${s.position.x.toFixed(1)} / z ${s.position.z.toFixed(1)}`;
   $('dist').textContent = `${s.distance.toFixed(1)} / ${s.length.toFixed(1)} m`;
   const fork = s.branch.fork;
@@ -954,11 +1123,11 @@ function renderNow() {
   const e = s.enemy;
   let branchText;
   if (!s.onBranch) {
-    branchText = s.canEnterBranch
+    branchText = handedGuide.branchText ?? guide.branchText ?? (s.canEnterBranch
       ? '分岐に到着。ミナトの寄り道（任意・敵1体）へ入れます。'
       : s.walkPhase === 'outbound' && s.distance < fork
         ? `本道（分岐まで ${(fork - s.distance).toFixed(1)}m）`
-        : '本道（遭遇なし）';
+        : '本道（遭遇なし）');
   } else if (s.phase === 'approach') {
     branchText = `寄り道を進む ${s.distance.toFixed(1)} / ${s.length.toFixed(1)} m`;
   } else if (s.phase === 'encounter') {
@@ -982,9 +1151,11 @@ function renderNow() {
   // In the short landscape only the actions possible now stay visible; the
   // base plan used by the portrait, tall and 844x390 views is unchanged.
   const fullPlan = controlPlan(s);
-  const plan = layout.compact ? compactControlPlan(s) : fullPlan;
+  const shownPlan = layout.compact ? compactControlPlan(s) : fullPlan;
+  const ready = actionsReady(canvas.dataset.minatoLoad);
+  const plan = readyControlPlan(shownPlan, ready);
   for (const [id, el] of Object.entries(controls)) {
-    el.hidden = !plan.buttons[id].visible;
+    el.hidden = !ready || !shownPlan.buttons[id].visible;
     el.disabled = !plan.buttons[id].enabled;
   }
   // Same operation slot, clearer meaning only when it really is a departure.
@@ -992,11 +1163,20 @@ function renderNow() {
   // or before confirmation it stays the existing "初め／最初から".
   const resetAction = resetActionFor(s, trial.snapshot(), {
     workshopOpen: workshop.isOpen() || workshop3d.isOpen(),
+    handedOff: handedToMain,
   });
   const resetEl = controls.resetBtn;
   if (resetEl.dataset.short !== resetAction.shortLabel) resetEl.dataset.short = resetAction.shortLabel;
   if (resetEl.getAttribute('aria-label') !== resetAction.ariaLabel) resetEl.setAttribute('aria-label', resetAction.ariaLabel);
   if (resetEl.textContent !== resetAction.fullLabel) resetEl.textContent = resetAction.fullLabel;
+  // 帰路では既存の「入口まで一気に」を「シオまで一気に」と表示するだけ
+  // （同じ runBtn ハンドラ・同じ経路の終点。ワープや経路変更はない）。
+  const runLabels = guide.runLabel;
+  const shownRunLabels = handedGuide.runLabel ?? runLabels;
+  const runEl = controls.runBtn;
+  if (runEl.dataset.short !== shownRunLabels.short) runEl.dataset.short = shownRunLabels.short;
+  if (runEl.getAttribute('aria-label') !== shownRunLabels.aria) runEl.setAttribute('aria-label', shownRunLabels.aria);
+  if (runEl.textContent !== shownRunLabels.full) runEl.textContent = shownRunLabels.full;
   $('mainControls').hidden = plan.mainControls ? !plan.mainControls.visible : false;
   $('branchControls').hidden = !plan.branchControls.visible;
   $('collectSlot').hidden = !plan.collectSlot.visible;
@@ -1035,6 +1215,11 @@ function renderNow() {
       && message === '瓦礫の海の入口から帰路へ。シオへ戻ります。') {
     message = '';
   }
+  // 装甲を装着した後は、既存の「装甲で出発」ボタンと guide.note が次の操作を
+  // 示すため、古い受渡しトーストだけを片付ける。
+  if (guide.next !== 'workshop' && isHandoverMessage(message)) message = '';
+  if (guide.next === 'depart' && isHandoverMessage(message)) message = '';
+  if (handedToMain && isHandoverMessage(message)) message = '';
   renderMessage();
   view3d.update({position: s.position, heading: s.position.heading ?? 0}, {
     onDetour: s.onBranch,
@@ -1056,6 +1241,10 @@ function renderNow() {
   const hres = observeShioHandover(flow, trial);
   if (hres?.ok && hres.receiptGranted) {
     trialMessage = material.handoverMessage;
+    publishMinatoEvidence();
+    if (!(minatoParentBridge && minatoParentBridge.connected)) {
+      say('シオへ帰着。装甲用の鉄殻を拾った。工房の扉から装甲を仕上げよう。');
+    }
   }
   renderTrial();
   syncVehicle(s);
@@ -1171,7 +1360,21 @@ function frame(now = performance.now()) {
     // camera, target, framing, own car, enemy coordinates or shell display.
     art.setCamera(camera);
     syncCurrentMarker(snap.position, vehiclePose(snap.position, heightAt(snap.position.x, snap.position.z)));
-    renderer.render(view3d.scene, camera);
+    groundSwitch.update(camera, view3d.state());
+    let firstPaint = false;
+    try {
+      renderer.render(view3d.scene, camera);
+      // 実描画がここで通った時だけ、親と小さな表示に「描画済み」を渡す。
+      firstPaint = canvas.dataset.minatoLoad === 'loading';
+      if (canvas.dataset.minatoLoad === 'loading') canvas.dataset.minatoLoad = 'painted';
+    } catch (error) {
+      if (!groundSwitch.handleGpuFailure(error && error.message ? 'render-failed: ' + error.message : 'render-failed')) throw error;
+    }
+    if (firstPaint) {
+      snap = flow.snapshot();
+      renderNow();
+      settleInitialControls(interactions.gate);
+    }
   } else {
     // B工房を開いている間も、確定時の短い収まり動作だけは同じ rAF で進める。
     workshop3dView.tick(now);

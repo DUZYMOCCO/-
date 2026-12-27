@@ -1,11 +1,11 @@
 import {crewMenu} from './crew-menu.js'
-import {assignCrew,crewFor,CREW_ROSTER,CREW_SEATS} from './crew.js'
+import {assignCrew,crewFor,CREW_ROSTER,CREW_SEATS,CREW_SEAT_LABEL} from './crew.js'
 import {createWorkshop, validWorkshop, rideProfile, planCraft, heatPosition, heatDirection, hitPoints, heatingScore,
   forge, equip, switchChassis, switchEngine, switchFrontKit, FRONT_KITS, loadoutStatus, ENGINE_TYPES, tieRibbon, CHASSIS, RECIPES, MATERIALS, TRAITS} from './workshop.js'
 import {garageArt,armorStamp} from './garage-art.js'
 import {renderReturnSummary} from './return-summary.js'
 
-const styleURL=new URL('./workbench.css',import.meta.url).href
+const styleURL=new URL('./workbench.css?v=598b24061175',import.meta.url).href
 const pad=n=>String(n).padStart(2,'0')
 const pct=n=>Math.round(n*100+1e-9)
 const gradeName=['','並','良','上']
@@ -18,8 +18,11 @@ const glyphs={
  weight:'<path d="M5 8.5h14l2 11H3l2-11Z"/><path d="M9 8.5v-2a3 3 0 0 1 6 0v2m-5 4.5h4"/>',
  forge:'<path d="M3 20l2 1 10-11-3-3L2 18zM8 6l6-4 8 8-4 4z"/>',
  chassis:'<path d="M4 16H2v-6h4l3-5h7l3 5h3v6h-2m-6 0h-4M7 10h12M13 5v5"/><circle cx="7" cy="16" r="3"/><circle cx="17" cy="16" r="3"/>',
- home:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1ZM15 4a3.5 3.5 0 0 1 0 7m2 2q5 1 5 7h-3"/>'
-}
+ home:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1a7 6 0 0 1 14 0v1ZM15 4a3.5 3.5 0 0 1 0 7m2 2q5 1 5 7h-3"/>',
+ scrap:'<path d="m3 15 5-9 10-2 3 6-4 10H7zM4 15l7-2 6 7m-6-7 7-9"/>',
+ shell:'<path d="M9 3h6v3l3 3v9H6V9l3-3zm-3 15v3h12v-3M8 10h8M9 14h6"/>',
+ coil:'<ellipse cx="12" cy="11" rx="9" ry="7"/><ellipse cx="12" cy="11" rx="6" ry="4"/><ellipse cx="12" cy="11" rx="3" ry="1.7"/><path d="m20 14-4 6h5"/>'
+ }
 glyphs.crew='<circle cx="12" cy="7" r="3"/><path d="M5 20v-3a7 7 0 0 1 14 0v3ZM3 11v6m18-6v6"/>'
 const icon=id=>`<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${glyphs[id==='gear'?'armor':id]}</svg>`
 // Same-terrain comparison with a bare standard cart. The shared base
@@ -57,9 +60,118 @@ export function payloadSummary(base,p) {
 const tabs={forge:'製作',gear:'装備',chassis:'車台',crew:'乗員',home:'みんな'}
 const people={boy:'ぼく',grandpa:'じいちゃん',sister:'妹',friend:'幼なじみ',bot:'相棒'}
 const nameOf=(p,compact=false)=>p?(compact?RECIPES[p.recipe].label.replace('の装甲',''):RECIPES[p.recipe].label)+' #'+pad(p.serial):'装甲なし'
+// 立体表示候補は、工房の実装備（または装甲タブで試着中の選択）だけを写す。
+// 既存 05_art の buildCart が持つ装甲メッシュは素体・継ぎ板・鉄殻の3種。
+// 知らないIDや欠損は素体へ倒し、別車体や飾り絵を捏造しない。
+export function workshop3dArmorFor(state,{chosen=null,preview=false}={}){
+  const armorId=preview&&typeof chosen==='string'?chosen:state?.equipped?.armor
+  if(!armorId||armorId==='bare')return 'bare'
+  const part=Array.isArray(state?.parts)?state.parts.find(p=>p.id===armorId):null
+  if(!part||!Object.hasOwn(RECIPES,part.recipe))return 'bare'
+  return part.recipe==='shell'?'shell':'patch'
+}
+// 既存の立体研究は初号車（cart）だけを組み立てる。渡り車は別車体を
+// 見せず、既存SVGのままにするための可否判定。
+export function workshop3dEligibleForChassis(chassis){
+  return chassis==='cart'
+}
+export function workshop3dSummary(state,{chosen=null,preview=false,lights='B'}={}){
+  const armor=workshop3dArmorFor(state,{chosen,preview})
+  const part=armor==='bare'?null:RECIPES[armor]
+  const engine=Object.hasOwn(ENGINE_TYPES,state?.equipped?.engine)?state.equipped.engine:'stock'
+  const armorLabel=armor==='bare'?'装甲なし':(part?.label||'装甲')+(preview?'（試着）':'')
+  const lightLabel=lights==='A'?'A':lights==='C'?'C':'B'
+  return `立体表示（灯り${lightLabel}・${armorLabel}・${ENGINE_TYPES[engine].label}）`
+}
+// What is really fitted right now. This reads state.equipped only (never the
+// armour or engine being tried on), and lists only slots the workshop state
+// actually has: chassis, armour, engine, front kit, plus the main/secondary
+// gun seats that exist on that chassis. Weapon equipment has no workshop data,
+// so no weapon slot is invented here.
+export function equippedSlots(state){
+  const eq=state?.equipped??{}
+  const chassis=Object.hasOwn(CHASSIS,eq.chassis)?eq.chassis:'cart'
+  const armorId=typeof eq.armor==='string'?eq.armor:'bare'
+  const part=state?.parts?.find(p=>p.id===armorId)
+  const engine=Object.hasOwn(ENGINE_TYPES,eq.engine)?eq.engine:'stock'
+  const front=Object.hasOwn(FRONT_KITS,eq.front)?eq.front:'none'
+  const equipment=[
+    {id:'chassis',kind:'equipment',label:'車台',glyph:'chassis',
+      name:CHASSIS[chassis].label,equipped:true,status:'使用中'},
+    {id:'armor',kind:'equipment',label:'装甲',glyph:'armor',
+      name:part?nameOf(part,true):'なし',equipped:!!part,status:part?'装備中':'未装備'},
+    {id:'engine',kind:'equipment',label:'エンジン',glyph:'engine',
+      name:ENGINE_TYPES[engine].label,equipped:true,status:'装備中'},
+    {id:'front',kind:'equipment',label:'前面装備',glyph:null,
+      name:FRONT_KITS[front].label,equipped:front!=='none',status:front==='none'?'未装備':'装備中'}
+  ]
+  const crew=crewFor(state,chassis)
+  const seats=(CREW_SEATS[chassis]??[]).filter(seat=>seat==='main'||seat==='secondary').map(seat=>{
+    const id=crew[seat], assigned=id&&CREW_ROSTER[id]?CREW_ROSTER[id].name:null, main=seat==='main'
+    return {id:'seat-'+seat,kind:'seat',label:CREW_SEAT_LABEL[seat],glyph:'crew',
+      name:assigned??(main?'少年':'なし'),equipped:!!assigned||main,status:assigned||main?'搭乗中':'空席'}
+  })
+  return {equipment,seats}
+}
+// Read-only summary. It deliberately has no button, select or focus target:
+// updating what is fitted must never move the menu focus away from the slot
+// the player is working on.
+const equipChip=(slot,viewing=false)=>`<div class="equip-chip" data-slot="${slot.id}" data-equipped="${slot.equipped}" data-viewing="${viewing}"${viewing?' aria-current="true"':''}>`+
+  `<span class="equip-key">${slot.glyph?icon(slot.glyph):''}${slot.label}</span>`+
+  `<em class="equip-state">${slot.status}</em>`+
+  `<b class="equip-value">${slot.name}</b></div>`
+// 装備カテゴリ（装備＝装甲、車台＝車台/エンジン比較）で今見ているスロット。
+// 装着済みの data-equipped とは別の「表示中」の印で、装着状態を書き換えない。
+export function viewedEquipmentSlot(tab,{phase='menu',engineTrial=null}={}){
+  if(phase==='result'||tab==='gear')return 'armor'
+  if(tab==='chassis')return engineTrial?'engine':'chassis'
+  return null
+}
+const equipSeatLine=seats=>seats.length?`<div class="equip-seats" role="group" aria-label="砲席">${seats.map(slot=>
+  `<span class="equip-seat" data-slot="${slot.id}" data-equipped="${slot.equipped}">`+
+  `${icon(slot.glyph)}${slot.label}<b>${slot.name}</b><em>${slot.status}</em></span>`).join('')}</div>`:''
+export function equippedStripMarkup(state,{preview=false,viewing=null}={}){
+  const {equipment,seats}=equippedSlots(state)
+  return `<div class="equipped" role="group" aria-label="今の装備">`+
+    `<div class="equip-head"><b>今の装備</b><span>${preview?'試着中は上に表示':'いま付いているもの'}</span></div>`+
+    `<div class="equip-list">${equipment.map(slot=>equipChip(slot,slot.id===viewing)).join('')}</div>${equipSeatLine(seats)}</div>`
+}
+// The same read-only slot names and status badges, one level down inside the
+// existing details region. Short landscape strips show pictograms only.
+export function equippedDetailsMarkup(state){
+  const {equipment,seats}=equippedSlots(state)
+  return `<div class="detail-group equip-detail-group">`+
+    `<h3>今の装備の内訳</h3>`+
+    `<div class="equip-list">${equipment.map(slot=>equipChip(slot,false)).join('')}</div>${equipSeatLine(seats)}</div>`
+}
+const equippedStripBase=equippedStripMarkup
 const button=(action,label,{id='',cls='',selected,disabled=false,extra=''}={})=>
   `<button type="button" data-action="${action}" ${id?'data-id="'+id+'"':''} class="${cls}"
     ${disabled?'disabled':''} ${selected===undefined?'':'aria-pressed="'+selected+'"'} ${extra}>${label}</button>`
+// ミナトから本編の工房へ届いた鉄殻（未受取）だけを工房に表示する。
+// 固定形（collectionId は既存ID規則、shell は1）だけを描き、
+// 受け取りは本人がこのボタンを押した時だけ minatoConfirm へ渡す。
+const MINATO_COLLECTION_ID=/^[0-9A-Za-z][0-9A-Za-z:._-]{0,79}$/;
+export function minatoReceiptNotice(claims,{disabled=false,receipts=[]}={}){
+  const received=new Set(Array.isArray(receipts)?receipts:[]);
+  const seen=new Set();
+  const rows=(Array.isArray(claims)?claims:[]).filter(c=>{
+    if(!c||typeof c.collectionId!=='string'||c.collectionId.length>80||
+      !MINATO_COLLECTION_ID.test(c.collectionId)||c.shell!==1)return false;
+    if(seen.has(c.collectionId)||received.has(c.collectionId)||
+      received.has('minato:'+c.collectionId))return false;
+    seen.add(c.collectionId);
+    return true;
+  });
+  if(!rows.length)return '';
+  return `<div class="minato-offers" role="group" aria-label="ミナトから届いた鉄殻">${rows.map(c=>
+    `<div class="minato-offer" data-minato-receipt="${c.collectionId}" data-minato-state="pending">`+
+    `<span class="minato-offer-icon" aria-hidden="true">${icon('shell')}</span>`+
+    `<span class="minato-offer-copy"><b>ミナトから届いた鉄殻</b>`+
+    `<span class="minato-offer-count"><strong>鉄殻 ×1</strong><em>未受取</em></span>`+
+    `<small>在庫にはまだ入っていません。受け取ると在庫に1つ入ります。</small></span>`+
+    `${button('minato-confirm','鉄殻を受け取る',{id:c.collectionId,cls:'primary minato-receive',disabled})}</div>`).join('')}</div>`;
+}
 const note=(label,text)=>`<div class="note"><b>${label}</b><span>${text}</span></div>`
 const title=(s,n='')=>`<div class="subhead"><h2>${s}</h2>${n?'<small>'+n+'</small>':''}</div>`
 const costLabel=cost=>ids.filter(k=>cost[k]).map(k=>MATERIALS[k]+' ×'+cost[k]).join(' · ')
@@ -139,7 +251,7 @@ export function workshopExitLabel({returnToHall=false,shelfExit=false,previewExi
 export function workshopInlineExitLabel(surfaceLabel,returnToHall=false){
   return returnToHall?'灯の広間へ戻る':surfaceLabel
 }
-export function mountWorkshop(container,{state=createWorkshop(),returnToHall=false,newChassis=null,returnSummary=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false}}={}) {
+export function mountWorkshop(container,{state=createWorkshop(),returnToHall=false,newChassis=null,returnSummary=null,onChange=()=>{},onLeave=()=>{},onBeat=()=>{},storageWarning=false,backupWarning=()=>"",getStorageConflict=()=>'',fieldArmor=()=>false,fieldFit=()=>({ok:true}),clearFieldArmor=()=>true,fieldPacked=()=>false,fieldPackedActive=()=>false,packField=()=>{return false},minatoPending=()=>[],minatoConfirm=null,loadWorkshop3d=null,prefersReducedMotion=null,create3dCanvas=null,create3dRenderer=null,create3dStage=null}={}) {
   if (!validWorkshop(state)) throw TypeError('Invalid workshop state')
   const doc=container.ownerDocument,win=doc.defaultView
   const shadow=container.shadowRoot||container.attachShadow({mode:'open'})
@@ -161,10 +273,27 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
   const crewChassisNames=Object.fromEntries(Object.entries(CHASSIS).map(([k,v])=>[k,v.label]))
   let chosen=state.equipped.armor, chassis=state.equipped.chassis, engineTrial=null
   let preview=null,mode='manual',hits=[],feedback=[],started=0,held=null,notice='',problem=storageWarning,conflict=getStorageConflict()
+  let detailsOpen=false
+  let render3dWanted=false,render3dReady=false,render3dOpening=null,render3dModule=null
+  let render3dView=null,render3dCanvas=null,render3dNotice='',render3dLights='B',render3dLost=null
   let fresh=newChassis==='skiff'&&state.equipped.chassis!=='skiff'&&state.garage.includes('skiff')
+  // 工房の装備カテゴリに合わせて、4枠のうち今見ているスロットだけに印を付ける。
+  const equippedStripMarkup=(s,options={})=>equippedStripBase(s,{
+    ...options,viewing:viewedEquipmentSlot(tab,{phase,engineTrial})
+  })
   const events=new win.AbortController()
   const options=()=>({recipe,quality:level,coil})
   const selectedPart=()=>state.parts.find(p=>p.id===chosen)
+  const pendingMinato=()=>{try{
+    const rows=minatoPending();if(!Array.isArray(rows))return []
+    const received=new Set(Array.isArray(state.receipts)?state.receipts:[])
+    const seen=new Set()
+    return rows.filter(c=>{
+      if(!c||typeof c.collectionId!=='string'||seen.has(c.collectionId))return false
+      if(received.has(c.collectionId)||received.has(c.id??'')||received.has('minato:'+c.collectionId))return false
+      seen.add(c.collectionId);return true
+    })
+  }catch{return []}}
   const now=()=>win.performance.now()
   const pointerAt=t=>hits.length%2?1-heatPosition(t-started):heatPosition(t-started)
   // Score the mark the player actually saw. Do not move it between pressing
@@ -187,7 +316,12 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     render('[data-action="hit"]')
   }
   const signal={signal:events.signal}
-  doc.addEventListener('visibilitychange',()=>doc.hidden?pauseHeat():resumeHeat(),signal)
+  doc.addEventListener('visibilitychange',()=>{
+    if(doc.hidden){pauseHeat();return}
+    resumeHeat()
+    // 非表示中に保留した立体の需要描画を、再表示の同じ1回で拾う。
+    render3dView?.tick?.()
+  },signal)
   win.addEventListener('blur',pauseHeat,signal)
   win.addEventListener('focus',resumeHeat,signal)
   win.addEventListener('pagehide',pauseHeat,signal)
@@ -221,8 +355,184 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     const trial=tab==='gear'?{armor:chosen}:tab==='chassis'?(engineTrial?{engine:engineTrial}:{chassis}):{}
     return rideProfile({...state,equipped:{...state.equipped,...trial}})
   }
+  const isArmorPreview=()=>tab==='gear'&&(phase==='menu'||phase==='result')&&chosen!==state.equipped.armor
+  const armorMesh3d=()=>workshop3dArmorFor(state,{chosen,preview:isArmorPreview()})
+  const chassis3d=()=>tab==='chassis'?chassis:state.equipped.chassis
+  const eligible3d=()=>workshop3dEligibleForChassis(chassis3d())
+  const reduced3d=()=>{
+    if(typeof prefersReducedMotion==='function')return Boolean(prefersReducedMotion())
+    try{
+      return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)').matches||
+        win.matchMedia?.('(prefers-reduced-data: reduce)').matches)
+    }catch{return false}
+  }
+  const artBox=()=>{
+    const el=panel.querySelector('.art')
+    const r=el?.getBoundingClientRect?.()
+    if(r&&r.width>0&&r.height>0)return {width:r.width,height:r.height}
+    return {width:el?.clientWidth||0,height:el?.clientHeight||0}
+  }
+  function close3d(){
+    render3dOpening=null
+    if(render3dCanvas&&render3dLost&&typeof render3dCanvas.removeEventListener==='function'){
+      try{render3dCanvas.removeEventListener('webglcontextlost',render3dLost)}catch{/* already detached */}
+    }
+    render3dLost=null
+    if(render3dView){try{render3dView.close?.()}catch{/* keep fallback safe */}render3dView=null}
+    if(render3dCanvas){try{render3dCanvas.remove?.()}catch{/* already detached */}render3dCanvas=null}
+    render3dReady=false
+  }
+  function stop3d(){close3d();render3dWanted=false}
+  function activeFocusSelector(){
+    let active=null
+    try{active=shadow.activeElement||doc.activeElement}catch{return null}
+    if(!active||active===panel||active===doc.body)return null
+    try{if(typeof panel.contains==='function'&&!panel.contains(active))return null}catch{return null}
+    if(active.tagName==='SELECT'||active.tag==='select')return 'select'
+    const action=active.dataset?.action
+    if(!action)return null
+    const id=active.dataset?.id
+    return '[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':'')
+  }
+  function handle3dFailure(view,reason){
+    if(dead||render3dOpening)return false
+    if(view&&render3dView!==view)return false
+    if(!render3dReady&&!render3dView&&!render3dCanvas)return false
+    const keep=activeFocusSelector()
+    stop3d()
+    render3dNotice=reason==='context-lost'||reason==='draw'
+      ?'立体表示を続けられませんでした。平面図のままです。'
+      :'立体表示を開始できませんでした。平面図のままです。'
+    live.textContent=render3dNotice
+    const focus=keep||'[data-action="render3d"]'
+    render(focus)
+    if(focus!=='[data-action="render3d"]'){
+      let active=null
+      try{active=shadow.activeElement||doc.activeElement}catch{}
+      let inside=false
+      try{inside=Boolean(active&&panel.contains?.(active))}catch{}
+      if(!active||active===doc.body||active===panel||!inside){
+        panel.querySelector('[data-action="render3d"]')?.focus({preventScroll:true})
+      }
+    }
+    return true
+  }
+  function watch3dCanvas(canvas,view){
+    if(!canvas||typeof canvas.addEventListener!=='function')return null
+    const onLost=event=>{
+      if(!dead&&render3dView===view)handle3dFailure(view,'context-lost')
+    }
+    try{canvas.addEventListener('webglcontextlost',onLost)}catch{return null}
+    return onLost
+  }
+  function start3d(){
+    if(reduced3d()){
+      render3dWanted=false
+      render3dNotice='省表示のため、立体表示は使いません。平面図のままです。'
+      live.textContent=render3dNotice
+      return
+    }
+    if(!eligible3d()){
+      render3dWanted=false
+      render3dNotice='この車体は立体表示の対象外です。平面図のままです。'
+      live.textContent=render3dNotice
+      return
+    }
+    render3dWanted=true
+    render3dNotice=''
+    const token={}
+    render3dOpening=token
+    live.textContent='立体表示を準備しています。'
+    void open3d(token)
+  }
+  async function open3d(token){
+    let openedView=null,openedCanvas=null
+    try{
+      const loaded=render3dModule||await (typeof loadWorkshop3d==='function'
+        ?loadWorkshop3d()
+        :import('../docs/regions-20261226/docs/workshop-3d-study/roka-workshop-3d.js'))
+      if(dead||render3dOpening!==token||!render3dWanted)return
+      const factory=loaded?.createWorkshop3dView??loaded?.createRokaWorkshop3dView
+      if(typeof factory!=='function')throw new TypeError('立体表示モジュールがありません')
+      render3dModule=loaded
+      if(!eligible3d()||reduced3d())throw new Error('立体表示の条件を満たしません')
+      const canvas=typeof create3dCanvas==='function'?create3dCanvas(doc):doc.createElement('canvas')
+      if(!canvas)throw new TypeError('立体表示のcanvasを作れません')
+      openedCanvas=canvas
+      canvas.width=640;canvas.height=400;canvas.className='workshop-3d-canvas'
+      canvas.tabIndex=-1
+      canvas.setAttribute?.('role','img')
+      canvas.setAttribute?.('aria-label','実装備の照明付き立体車体。固定カメラ。')
+      const host=panel.querySelector('[data-workshop3d-host]')
+      if(host&&typeof host.append==='function')host.append(canvas)
+      let openedFailure=null
+      const view=factory({
+        canvas,host,
+        createRenderer:create3dRenderer||undefined,
+        createStage:create3dStage||undefined,
+        onFailure:info=>{
+          const reason=info&&info.reason?info.reason:'draw'
+          if(view&&render3dView===view)handle3dFailure(view,reason)
+          else openedFailure=reason
+        },
+        requestFrame:cb=>win.requestAnimationFrame(cb),
+        cancelFrame:id=>win.cancelAnimationFrame(id),
+        isHidden:()=>Boolean(doc.hidden||panel.hidden),
+        getSize:artBox,
+      })
+      openedView=view
+      const opened=await Promise.resolve(view.open({armorMesh:armorMesh3d(),lights:render3dLights}))
+      if(opened&&opened.ok===false)throw new Error('立体表示を開けませんでした')
+      if(openedFailure)throw new Error('立体表示を描けませんでした')
+      if(dead||render3dOpening!==token||!render3dWanted||!eligible3d()||reduced3d()){
+        try{openedView.close?.()}catch{/* keep fallback safe */}
+        try{openedCanvas.remove?.()}catch{/* already detached */}
+        if(render3dOpening===token){
+          render3dOpening=null;render3dWanted=false;render3dReady=false
+          if(reduced3d())render3dNotice='省表示のため、立体表示は使いません。平面図のままです。'
+          if(!dead)render('[data-action="render3d"]')
+        }
+        return
+      }
+      render3dOpening=null;render3dView=openedView;render3dCanvas=openedCanvas;render3dReady=true
+      render3dLost=watch3dCanvas(openedCanvas,openedView)
+      render3dNotice=''
+      live.textContent=workshop3dSummary(state,{chosen,preview:isArmorPreview(),lights:render3dLights})
+      if(!dead)render('[data-action="render3d"]')
+    }catch{
+      if(render3dOpening!==token){
+        try{openedView?.close?.()}catch{/* keep fallback safe */}
+        try{openedCanvas?.remove?.()}catch{/* already detached */}
+        return
+      }
+      render3dOpening=null;render3dWanted=false;render3dReady=false
+      try{openedView?.close?.()}catch{/* keep fallback safe */}
+      try{openedCanvas?.remove?.()}catch{/* already detached */}
+      if(render3dView){try{render3dView.close?.()}catch{/* keep fallback safe */}render3dView=null}
+      if(render3dCanvas){try{render3dCanvas.remove?.()}catch{/* already detached */}render3dCanvas=null}
+      render3dNotice='立体表示を開始できませんでした。平面図のままです。'
+      live.textContent=render3dNotice
+      if(!dead)render('[data-action="render3d"]')
+    }
+  }
+  function mount3d(){
+    if(!render3dReady||!render3dView||!render3dCanvas)return false
+    const host=panel.querySelector('[data-workshop3d-host]')
+    if(!host)return false
+    if(typeof render3dView.setHost==='function')render3dView.setHost(host)
+    if(typeof host.append==='function'&&render3dCanvas.parentNode!==host){
+      try{host.append(render3dCanvas)}catch{/* detached fallback */}
+    }
+    render3dView.resize?.()
+    render3dView.sync?.({armorMesh:armorMesh3d(),lights:render3dLights})
+    // 仮置き・取消・装着のどれでも、読み上げと実表示（装甲メッシュ）を同じ状態へ揃える。
+    const summary=workshop3dSummary(state,{chosen,preview:isArmorPreview(),lights:render3dLights})
+    try{render3dCanvas.setAttribute?.('aria-label',summary+'。固定カメラ。')}catch{/* keep fallback safe */}
+    if(!notice&&live.textContent!==summary)live.textContent=summary
+    return true
+  }
   function inventory() {
-    return `<div class="stores">${ids.map(k=>`<div data-stock="${k}"><span>${MATERIALS[k]}</span><b>${state.inventory[k]}</b></div>`).join('')}</div>`
+    return `<div class="stores" role="group" aria-label="工房の在庫">${ids.map(k=>`<div data-stock="${k}"><span>${icon(k)}${MATERIALS[k]}</span><b>${state.inventory[k]}</b></div>`).join('')}</div>`
   }
   function stats(base,p,isPreview) {
     const pairs=[['耐久',base.maxHp,p.maxHp]]
@@ -258,23 +568,32 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
   }
   function forgeMenu() {
     const plan=planCraft(state,options())
-    // The added coil is also one of the materials averaged into the armor.
-    const gradeDelta=coil&&plan.ok?plan.grade-planCraft(state,{...options(),coil:false}).grade:0
-    const gradeHint=gradeDelta?'<wbr><span style="white-space:nowrap">・素材品質 '+(gradeDelta>0?'↑':'↓')+'</span>':''
-    const mixed=ids.some(k=>plan.cost?.[k] && state.grades[k].filter(Boolean).length>1)
-    return `${inventory()}
-      <div class="recipes">${Object.entries(RECIPES).map(([id,r])=>button('recipe',
-        `<b>${r.label}</b><span>${recipe===id?costLabel(r.cost):recipeCaption(r.cost,state.inventory)}</span>`,{id,selected:recipe===id})).join('')}</div>
-      ${recipeNote()}
-      ${plan.ok&&(mixed||state.inventory.coil)?`<div class="inline">
-       ${mixed?button('quality',level==='high'?'上物から使う ⇄':'並から使う ⇄',{cls:'soft'}):''}
-       ${state.inventory.coil?button('coil',coil?'✓ 導線束で旋回補助':'＋ 導線束で旋回補助',{selected:coil,cls:'soft'}):''}
-      </div>`:''}
-      ${plan.ok ? `<div class="source"><b>使用</b> ${usedGrades(plan.source)}${coil?'　旋回 +8%'+gradeHint:''}</div>
-        <div class="actions">${button('start','熱合わせを始める',{cls:'primary'})}${button('auto','おまかせ 70点')}</div>`:
+    return `<div class="recipes">${Object.entries(RECIPES).map(([id,r])=>
+      button('recipe',`<b>${r.label}</b>`,{id,selected:recipe===id})).join('')}</div>
+      ${plan.ok ? `<div class="actions">${button('start','熱合わせを始める',{cls:'primary'})}${button('auto','おまかせ 70点')}</div>`:
         `${supplyHint(plan,state.inventory)}
         ${!canBuild(state)?button('leave',workshopInlineExitLabel('拾いに出る　→',returnToHall),{cls:'primary full'}):button('available','手持ちで作れる装甲へ',{cls:'full'})}`}
     `
+  }
+  // Lower hierarchy: material list, costs, used stock and craft notes only
+  // appear after the player opens the details disclosure.
+  function forgeDetails() {
+    const plan=planCraft(state,options())
+    const gradeDelta=coil&&plan.ok?plan.grade-planCraft(state,{...options(),coil:false}).grade:0
+    const gradeHint=gradeDelta?'<wbr><span style="white-space:nowrap">・素材品質 '+(gradeDelta>0?'↑':'↓')+'</span>':''
+    const mixed=ids.some(k=>plan.cost?.[k] && state.grades[k].filter(Boolean).length>1)
+    return `<div class="detail-group">
+      <h3>素材一覧と使用素材</h3>
+      ${inventory()}
+      <div class="recipe-costs">${Object.entries(RECIPES).map(([id,r])=>
+        `<p><b>${r.label}</b> ${recipeCaption(r.cost,state.inventory)}</p>`).join('')}</div>
+      ${recipeNote()}
+      ${plan.ok?`<div class="source"><b>使用</b> ${usedGrades(plan.source)}${coil?'　旋回 +8%'+gradeHint:''}</div>`:''}
+      ${plan.ok&&(mixed||state.inventory.coil)?`<div class="inline">
+        ${mixed?button('quality',level==='high'?'上物から使う ⇄':'並から使う ⇄',{cls:'soft'}):''}
+        ${state.inventory.coil?button('coil',coil?'✓ 導線束で旋回補助':'＋ 導線束で旋回補助',{selected:coil,cls:'soft'}):''}
+      </div>`:''}
+    </div>`
   }
   function heatGame() {
     const points=hits.map(hitPoints)
@@ -309,31 +628,44 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     const status=part&&fieldPacked(part.id)?'車載予備 ':current?'装備中 ':'';
     if(!part)return current&&state.parts.length===1?'装甲なし':status+'装甲なし';
     const family=part.recipe==='patch'?'継ぎ板':'鉄殻';
-    // Native select values can clip. Reserve its leading space for the
-    // equipped state and the number that matches the plate on the model.
-    return status+'#'+pad(part.serial)+' 耐久+'+part.hp+' '+family+' · '+TRAITS[part.trait].label;
+    // Native select values can clip. Keep the option to the slot identity;
+    // durability, trait and material breakdown live in the details row.
+    return status+'#'+pad(part.serial)+' '+family;
   }
   function gearMenu() {
     const part=selectedPart(),done=phase==='result',current=state.equipped.armor===chosen&&!fieldArmor(),fit=loadoutStatus(state,{armor:chosen})
     const canResume=!done&&current&&chosen==='bare'&&state.parts.length===1&&!fieldPacked(state.parts[0].id)
-    const packed=part&&fieldPacked(part.id),canPack=!done&&part&&state.equipped.armor!==chosen
+    const packed=part&&fieldPacked(part.id)
     if (!state.parts.length&&!fieldArmor()) return `${title('装甲の棚')+note('空き','まだ装甲がない。新しく作ったものは、ここに残る。')}${button('tab','製作へ',{id:'forge',cls:'full'})}`
+    // Keep only the selection and its primary action at this level. Explain
+    // only a real block right where the button is (overweight / packed).
+    const blocked=!fit.ok?note('装備不可',`積載が上限を超える（${fit.load??'—'}／${fit.limit??'—'}）。装甲かエンジンを軽くして。`):
+      packed?note('車載予備','車に積んでいる装甲は、ここでは付け外しできない。'):''
     return `${done?title('装甲ができた！','棚に保管済み'):`<label class="picker">装甲<select aria-label="試着する装甲">${[...state.parts].reverse().concat(null).map(p=>`<option value="${p?.id||'bare'}" ${(p?.id||'bare')===chosen?'selected':''}>${shelfLabel(p)}</option>`).join('')}</select></label>`}
-      ${part?`<div class="part">
-        ${makerPlate(part)}\n        <div class="spec"><b>単体耐久 +${part.hp}</b><span>重さ ${part.mass}</span><span>出来 ${part.score}点</span></div>
-        ${note(TRAITS[part.trait].label,TRAITS[part.trait].bonus+(part.coil?'・導線束で旋回 +8%':''))}
-        </div>`:
-        note('身軽','装甲を外すと、初めの軽さに戻る。外した装甲は棚に残る。')}
+      ${blocked}
       <div class="actions">
       ${button('equip',packed?'車載予備':canResume?'未装備':current?'装備中':part?'装備する':'装甲を外す',{cls:'primary',disabled:!!packed||current||!fit.ok})}
 
-      ${done?button('store','装備せず保管'):canResume?button('resume-fit','作った装甲を試着'):current?button('leave',workshopInlineExitLabel('出発する　→',returnToHall)):button('revert','変更せず戻る')}</div>
+      ${done?button('store','装備せず保管'):canResume?button('resume-fit','作った装甲を試着'):current?button('leave',workshopInlineExitLabel('出発する　→',returnToHall)):button('revert','変更せず戻る')}</div>`
+  }
+  // 現装備の詳細・性能内訳・素材一覧・補足: opened only from the details row.
+  function gearDetails() {
+    const part=selectedPart(),done=phase==='result',packed=part&&fieldPacked(part.id)
+    const canPack=!done&&part&&state.equipped.armor!==chosen
+    return `<div class="detail-group">
+      <h3>選んだ装甲の詳細</h3>
+      ${part?`<div class="part">
+        ${makerPlate(part)}
+        <div class="spec"><b>単体耐久 +${part.hp}</b><span>重さ ${part.mass}</span><span>出来 ${part.score}点</span></div>
+        ${note(TRAITS[part.trait].label,TRAITS[part.trait].bonus+(part.coil?'・導線束で旋回 +8%':''))}
+      </div>`:note('身軽','装甲を外すと、初めの軽さに戻る。外した装甲は棚に残る。')}
       ${canPack?button('field-pack',packed?(fieldPackedActive(chosen)?'現地装備を外してから戻す':'車から棚に戻す'):'車に積む',{disabled:packed&&fieldPackedActive(chosen)}):''}
-      ${part?`<details class="breakdown"><summary>素材と性能の内訳</summary>
+      ${part?`<div class="breakdown">
         <p>${usedGrades(part.source)}</p><p>素材 ×${part.factors.material}　出来 ×${part.factors.workmanship}　特性 ×${part.factors.luck}</p>
         <p>工房の型式は古い設計を参考にした印。帯と銘板は工房で確認できる。追加の性能補正はない。</p>
         <p>積載は装甲とエンジンの合計。回収した素材は別枠。</p>
-        <p>加速・旋回・轍速度・浅瀬は装甲なしの標準初号車が100。速度は同じ地形での最高速比。</p></details>`:''}`
+        <p>加速・旋回・轍速度・浅瀬は装甲なしの標準初号車が100。速度は同じ地形での最高速比。</p></div>`:''}
+    </div>`
   }
 
   const baseEngine=()=>state.equipped.engine??'stock';
@@ -345,33 +677,50 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
         ${button('engine-confirm','装着する',{cls:'primary',disabled:true,extra:fit.ok?'data-can-fit':''})}</div>`
     }
     const found=state.garage.includes('skiff'),current=chassis===state.equipped.chassis
-    const c=CHASSIS[chassis], p=profileForPreview(),fit=shopFit({chassis})
-    const engines=Object.entries(ENGINE_TYPES).map(([id,e])=>{
-      const offer=shopFit({engine:id});
-      return button('engine',`<b>${e.label}</b><span>出力 ${e.power}　積載 ${offer.load}/${offer.limit}${offer.ok?'':' 上限超過'}</span>`,
-        {id,selected:baseEngine()===id,disabled:!offer.ok});
-    }).join('');
+    const fit=shopFit({chassis})
+    // Pressable choices stay here; numbers, blurbs and notes are one level down.
     const candidates=Object.entries(CHASSIS).map(([id,v])=>{
       const locked=!state.garage.includes(id);
-      const trial=rideProfile({...state,equipped:{...state.equipped,chassis:id}});
-      const shallow=surfaceSpeedPct(trial,'shallow'),forest=surfaceSpeedPct(trial,'forest');
-      const titleText=locked?'':` title="積載上限 ${trial.payloadLimit}。同じ地形での最高速を装甲なしの標準初号車と比較：浅瀬 ${shallow}%、森 ${forest}%。"`;
-      const line=locked?'未発掘':`${v.wheels}輪 · 積載上限${trial.payloadLimit}<br>浅瀬${shallow}%・森${forest}%`;
-      return button('chassis',`<b>${v.label}</b><span>${line}</span>`,
-        {id,selected:id===chassis,disabled:locked,extra:titleText});
+      return button('chassis',`<b>${v.label}</b>${locked?'<span>未発掘</span>':''}`,
+        {id,selected:id===chassis,disabled:locked});
     }).join('');
-    return `<div class="recipes">${candidates}</div>
-      <p>${c.blurb}</p>
+    const engines=Object.entries(ENGINE_TYPES).map(([id,e])=>{
+      const offer=shopFit({engine:id});
+      return button('engine',`<b>${e.label}</b>${offer.ok?'':'<span>上限超過</span>'}`,
+        {id,selected:baseEngine()===id,disabled:!offer.ok});
+    }).join('');
+    return `${title('車台')}<div class="recipes">${candidates}</div>
       ${!fit.ok?note('載せ替え不可','先に装甲またはエンジンを軽くして。 負荷 '+fit.load+'／'+fit.limit):''}
       ${found?button('switch',current?'使用中':'この車台に乗り換える',{disabled:current||!fit.ok,cls:'primary full'}):button('leave',workshopInlineExitLabel('探しに出る　→',returnToHall),{cls:'primary full'})}
-      ${title(icon('engine')+'エンジン','選ぶと性能を比較')}
+      ${title(icon('engine')+'エンジン')}
       <div class="recipes">${engines}</div>
-      ${note('やりくり','出力は走行用。軽量機は積載枠＋1。重トルク機は重さ＋2、浅瀬や雪に強い。速度計は装甲なしの標準初号車と同じ地形での最高速比。')}
-      <div class="road">舗装 ${pct(p.speed)}　砂 ${pct(p.speed*p.terrain.sand)}　雪 ${pct(p.speed*p.terrain.snow)}　森 ${pct(p.speed*p.terrain.forest)}</div>
-      ${title('前面装備','小型モンスターへの体当たり')}
-      <div class="recipes">${Object.entries(FRONT_KITS).map(([id,f])=>button('front-kit',`<b>${f.label}</b><span>${f.detail}</span>`,{id,selected:id===(state.equipped.front??'none'),disabled:id===(state.equipped.front??'none')})).join('')}</div>
-      ${found?note('保管','今の装甲を載せ替える。元の車台もここに残る。'):note('手がかり','クレーンで古い車台を発掘して、工房へ持ち帰ろう。')}
+      ${title('前面装備')}
+      <div class="recipes">${Object.entries(FRONT_KITS).map(([id,f])=>button('front-kit',`<b>${f.label}</b>`,{id,selected:id===(state.equipped.front??'none')})).join('')}</div>
     `
+  }
+  function chassisDetails(p) {
+    const chassisRows=Object.entries(CHASSIS).filter(([id])=>state.garage.includes(id)).map(([id,v])=>{
+      const trial=rideProfile({...state,equipped:{...state.equipped,chassis:id}});
+      return `<p><b>${v.label}</b> ${v.wheels}輪 · 積載上限${trial.payloadLimit} · 浅瀬${surfaceSpeedPct(trial,'shallow')}% · 森${surfaceSpeedPct(trial,'forest')}%</p>`;
+    }).join('');
+    const engines=Object.entries(ENGINE_TYPES).map(([id,e])=>{
+      const offer=shopFit({engine:id});
+      return `<p><b>${e.label}</b> 出力 ${e.power}　積載 ${offer.ok?offer.load+'/'+offer.limit:offer.load+'/'+offer.limit+'（上限超過）'}</p>`;
+    }).join('');
+    const fronts=Object.entries(FRONT_KITS).map(([id,f])=>`<p><b>${f.label}</b> ${f.detail}</p>`).join('');
+    const found=state.garage.includes('skiff');
+    return `<div class="detail-group">
+      <h3>車台</h3>
+      <p>${CHASSIS[chassis].blurb}</p>
+      ${chassisRows}
+      <div class="road">舗装 ${pct(p.speed)}　砂 ${pct(p.speed*p.terrain.sand)}　雪 ${pct(p.speed*p.terrain.snow)}　森 ${pct(p.speed*p.terrain.forest)}</div>
+      <h3>エンジン</h3>
+      ${engines}
+      ${note('やりくり','出力は走行用。軽量機は積載枠＋1。重トルク機は重さ＋2、浅瀬や雪に強い。速度計は装甲なしの標準初号車と同じ地形での最高速比。')}
+      <h3>前面装備</h3>
+      ${fronts}
+      ${found?note('保管','今の装甲を載せ替える。元の車台もここに残る。'):note('手がかり','クレーンで古い車台を発掘して、工房へ持ち帰ろう。')}
+    </div>`
   }
   function homeMenu(){
     return `<div class="people">${Object.entries(people).map(([id,label])=>button('talk',label,{id,selected:id===who})).join('')}</div>
@@ -382,6 +731,20 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       ${who==='friend'?button('tab','車台を調べる',{id:'chassis',cls:'primary'}):''}
       ${who==='bot'?button('tab','工房の在庫を見る',{id:'forge',cls:'primary'}):''}
       ${who==='boy'?button('leave',workshopInlineExitLabel('出発する　→',returnToHall),{cls:'primary'}):''}</div>`
+  }
+  function detailsToggle(open) {
+    return button('details',open?'詳細を閉じる':'詳細を開く',{cls:'soft details-toggle',
+      extra:`aria-expanded="${open}" aria-controls="equip-details"`})
+  }
+  // Everything below the summary row: proposed vs fitted performance,
+  // weight, the current tab's equipment details, material list and notes.
+  function detailsBody(base,p,isPreview,previousFit,supplement) {
+    const partBody=tab==='forge'?forgeDetails():tab==='gear'?gearDetails():tab==='chassis'?chassisDetails(p):''
+    return `${equippedDetailsMarkup(state)}
+      ${stats(previousFit??base,p,isPreview||!!previousFit)}
+      ${payload(base,p)}
+      ${partBody}
+      ${supplement?`<div class="detail-group detail-supplement"><h3>補足</h3>${supplement}</div>`:''}`
   }
   function render(focus,previousFit=null) {
     if (dead) return
@@ -398,52 +761,75 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     const fittingEngine=overLimit&&tab==='gear'&&Object.keys(ENGINE_TYPES).find(engine=>
       engine!==base.engine&&loadoutStatus(state,{engine}).ok&&loadoutStatus(state,{engine,armor:p.armorId}).ok)
     const suggestedLoad=fittingEngine&&loadoutStatus(state,{engine:fittingEngine,armor:p.armorId})
-    const hint=overLimit?(suggestedLoad
+    // Only real state changes speak at the top level: the fit being tried
+    // (and why it cannot be kept yet), saved-action feedback, or warnings.
+    const trialHint=overLimit?(suggestedLoad
       ?`試着のみ。「車台」で${ENGINE_TYPES[fittingEngine].label}に替えると装備可（${suggestedLoad.load}/${suggestedLoad.limit}）。`
       :'積載上限を超えるため、試着のみ。装甲かエンジンを軽くしよう。'):
       enginePreview?`${ENGINE_TYPES[base.engine].label} → ${ENGINE_TYPES[p.engine].label}（まだ未装着）`:
-      isPreview?(tab==='chassis'?`${previous}　${CHASSIS[base.chassis].wheels}輪 → ${CHASSIS[p.chassis].wheels}輪　${p.chassis==='skiff'?'幅広':'小回り'}`:'現在：'+previous+'　→　'+nameOf(state.parts.find(x=>x.id===p.armorId),true)):(notice||(tab==='forge'&&phase==='menu'&&!planCraft(state,options()).ok?
+      isPreview?(tab==='chassis'?`${previous}　${CHASSIS[base.chassis].wheels}輪 → ${CHASSIS[p.chassis].wheels}輪　${p.chassis==='skiff'?'幅広':'小回り'}`:'現在：'+previous+'　→　'+nameOf(state.parts.find(x=>x.id===p.armorId),true)):''
+    // Fatherly guidance and loadout tips are supplementary. They live one
+    // level down, never in the always-visible row.
+    const fallbackHint=tab==='forge'&&phase==='menu'&&!planCraft(state,options()).ok?
       (canBuild(state)?'じいちゃん「今ある材料で作れる装甲もあるぞ」':
        !state.returns?'じいちゃん「前進長押しで自動回収。帰りは切り返し」':'じいちゃん「拾った物は工房に持ち帰ってくれよ」'):
       !state.returns?'じいちゃん「前進を押したまま、積み場の鉄片を拾いに行きな」':
       !state.parts.length&&tab==='forge'&&canBuild(state)?'3回叩くか「おまかせ」。仕上げたら装備しよう。':
       d?.chassis&&base.chassis==='cart'&&tab!=='chassis'?'渡り車は登録済み。「車台」でいつでも選べる。':
       tab==='home'?'みんなが帰りを待っていた。':
-
       p.overload?'車台の目安を超えている。加速と旋回が鈍る。':
-      '工房では、前の装甲を残したまま何度でも載せ替えられる。'))
+      '工房では、前の装甲を残したまま何度でも載せ替えられる。'
     // This replaces one hint only for a confirmed fit. Never overwrite
     // storage warnings, a pending trial, the intro, or a recipe prompt.
     const ready=phase==='menu'&&!isPreview&&!problem&&state.returns>0&&
       (tab==='chassis'||(tab==='gear'&&state.parts.length>0))&&
       (!notice||fitted)
     const backupMessage=backupWarning();
-    const contents=(phase==='heat'||phase==='review')?heatGame():
+    const eligibleView3d=eligible3d()
+    if((render3dReady||render3dWanted)&&(!eligibleView3d||reduced3d())){
+      const reason=reduced3d()
+        ?'省表示のため、立体表示は使いません。平面図のままです。'
+        :'この車体は立体表示の対象外です。平面図のままです。'
+      stop3d();render3dNotice=reason
+    }
+    const show3d=render3dReady&&eligibleView3d&&!reduced3d()
+    const render3dMode=show3d?'3d':render3dWanted?'pending':'svg'
+    const stageNotice=render3dNotice||conflict||(problem?'端末に保存できません。再読み込みすると未保存の変更が失われます。':
+      backupMessage||(fieldArmor()&&!isPreview?'現地装備中。上は町で登録した装備。':trialHint||notice))
+    const detailsTab=tab!=='crew'&&(phase==='menu'||phase==='result')
+    const supplement=phase==='menu'&&!conflict&&!problem&&!backupMessage
+      ?(ready?departure(base):(trialHint?'':fallbackHint)):''
+    const contentCore=(phase==='heat'||phase==='review')?heatGame():
       (phase==='result'||tab==='gear')?gearMenu():tab==='forge'?forgeMenu():tab==='chassis'?chassisMenu():tab==='crew'?crewMenu(state,{chassis:crewChassis,seat:crewSeat,selected:crewSelected,button,chassisNames:crewChassisNames,armor:p.armor}):homeMenu()
+    const contents=contentCore+(detailsTab?`${detailsToggle(detailsOpen)}
+      <div class="equip-details" id="equip-details" role="region" aria-label="装備と性能の詳細"${detailsOpen?'':' hidden'}>${detailsOpen?detailsBody(base,p,isPreview,previousFit,supplement):''}</div>`:'')
     if(phase!=='heat'&&tab!=='crew')panel.scrollTop=0
     const oldY=panel.querySelector('.controls')?.scrollTop||0
-    panel.dataset.phase=phase;panel.dataset.preview=String(isPreview);panel.dataset.tab=tab;panel.toggleAttribute('data-engine-trial',enginePreview)
+    panel.dataset.phase=phase;panel.dataset.preview=String(isPreview);panel.dataset.tab=tab;panel.dataset.details=String(detailsOpen);panel.dataset.render3d=render3dMode;panel.toggleAttribute('data-engine-trial',enginePreview)
+    const render3dLabel=render3dWanted?(render3dReady?'平面図に戻る':'準備中…'):'立体表示'
+    const render3dAria=render3dWanted?'立体表示をやめて既存の平面図に戻す':'実装備の立体表示に切り替える（固定カメラ）'
+    const light3dLabel=render3dLights==='C'?'灯りA/B':`灯り${render3dLights}`
     panel.innerHTML=`<div class="board">
       <header><div class="sign"><i></i><div><small>メタルタンク　／　帰還 ${pad(state.returns)}</small><h1>隠れ町の工房</h1></div></div>
         ${button('leave',workshopExitLabel({returnToHall,shelfExit,previewExit}),{cls:(shelfExit||previewExit)?'exit preview-exit':'exit'})}</header>
       <div class="split">
         <div class="stage">
-          <div class="art">${garageArt(p,{stamp:armorStamp(state.parts.find(a=>a.id===p.armorId)),active:tab==='home'||phase==='result'})}</div>
+          <div class="art">${garageArt(p,{stamp:armorStamp(state.parts.find(a=>a.id===p.armorId)),active:tab==='home'||phase==='result',fitFocus:tab==='gear'&&phase==='menu',fitPreview:isArmorPreview()})}<div class="workshop-3d-host" data-workshop3d-host${show3d?'':' hidden'} aria-hidden="${show3d?'false':'true'}"></div>${button('render3d',render3dLabel,{cls:'render3d-toggle',selected:render3dWanted,disabled:!eligibleView3d,extra:`aria-label="${render3dAria}" title="${render3dAria}"`})}${show3d?button('light3d',light3dLabel,{cls:'render3d-light',extra:`aria-label="同じカメラで灯りを切り替える（今は灯り${render3dLights}）" title="同じカメラのまま灯りA/Bを切り替える"`}):''}${show3d?button('warm3d','暖色C',{cls:'render3d-warm',selected:render3dLights==='C',extra:`aria-label="同じカメラで任意の暖色案Cを切り替える（今は灯り${render3dLights}）" title="同じカメラのまま暖色案Cを表示（任意・既定は灯りB）"`}):''}</div>
           <div class="label"><span>${enginePreview?'比較中':isPreview?'試着':'使用中'}</span>
             <b>${CHASSIS[p.chassis].label}</b><em>${nameOf(state.parts.find(a=>a.id===p.armorId))}</em></div>
-          ${stats(previousFit??base,p,isPreview||!!previousFit)}
-          ${payload(base,p)}
-          ${tab==='forge'&&phase==='menu'?recipeNote():''}
-          <div class="notice ${problem||conflict||backupMessage?'warning':''}"${conflict||backupMessage?' role="alert"':''}>${conflict|| (problem?'端末に保存できません。再読み込みすると未保存の変更が失われます。':backupMessage||(fieldArmor()&&!isPreview?'現地装備中。上は町で登録した装備。':ready?departure(base):hint))}</div>
+          ${phase==='menu'||phase==='result'?equippedStripMarkup(state,{preview:isPreview}):''}
+          ${stageNotice?`<div class="notice ${problem||conflict||backupMessage||render3dNotice?'warning':''}"${conflict||backupMessage?' role="alert"':''}>${stageNotice}</div>`:''}
         </div>
         <div class="desk">
           <nav aria-label="工房メニュー">${Object.entries(tabs).map(([id,label])=>button('tab',icon(id)+label+
               (id==='chassis'&&fresh?'<small class="new-chassis-tag">新：渡り車</small>':''),
               {id,selected:phase==='result'?id==='gear':id===tab})).join('')}</nav>
+          ${phase==='menu'&&minatoConfirm?minatoReceiptNotice(pendingMinato(),{disabled:!!conflict||!!problem}):''}
           <div class="controls" tabindex="-1">${contents}</div>
         </div>
       </div>
     </div>`
+    if(show3d)mount3d()
     if(tab==='crew'){const controls=panel.querySelector('.controls');if(controls)controls.scrollTop=oldY}
     if (phase==='heat') {
       const needle=panel.querySelector('.sweep')
@@ -480,7 +866,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     if(focus){
       const el=panel.querySelector(focus)
       el?.focus({preventScroll:true})
-      if(el && ['hit','equip','finish','engine-','data-action="engine"'].some(k=>focus.includes(k))) {
+      if(el && ['hit','equip','finish','engine-','data-action="engine"','data-action="details"'].some(k=>focus.includes(k))) {
         const box=panel.querySelector('.controls')
         const r=el.getBoundingClientRect(),view=box.getBoundingClientRect()
         if(r.bottom>view.bottom) box.scrollTop+=r.bottom-view.bottom+8
@@ -491,6 +877,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
   function chooseTab(id) {
     reset()
     if(!Object.hasOwn(tabs,id))return
+    detailsOpen=false
     tab=id;notice=''
     if(id==='crew'){crewChassis=state.equipped.chassis;crewSeat=null;crewSelected=null}
     chosen=state.equipped.armor
@@ -501,11 +888,13 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     const plan=planCraft(state,options())
     if(!plan.ok){notice=plan.reason;return}
     if(!auto) cue('start')
+    detailsOpen=false
     paused=false;preview=plan;mode=auto?'auto':'manual';hits=[];feedback=[];held=null
     started=now();phase=auto?'review':'heat'; notice='仕上げるまでは、素材を消費しない。'
   }
   function act(action,id,el) {
     if(dead) return
+    if(action!=='render3d'&&action!=='light3d'&&action!=='warm3d')render3dNotice=''
     if(action!=='leave'){
       setStorageConflict(getStorageConflict())
       if(conflict)return
@@ -514,11 +903,39 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     let focus,previousFit
     if(action==='leave') {
       reset()
+      detailsOpen=false
       onLeave(state,rideProfile(state))
       if(!dead)render()
       return
     }
     switch(action) {
+      case 'minato-confirm': {
+        if(phase!=='menu'||!minatoConfirm)return
+        const result=minatoConfirm(id)
+        if(!result||!result.ok){
+          notice=({'save-failed':'保存できませんでした。もう一度お試しください。',
+            'storage-conflict':'別の画面で保存が変わったため受け取れません。読み込み直してください。',
+            'storage-unavailable':'この端末では保存できないため受け取れません。'})[result?.reason]
+            ??'鉄殻を受け取れませんでした。'
+          focus='.controls';break
+        }
+        if(result.workshop&&result.workshop!==state){
+          const stock=result.workshop.inventory?.shell;
+          commit(result.workshop,result.duplicate
+            ?'この鉄殻は受け取り済み。'
+            :`ミナトの鉄殻を受け取った（在庫 鉄殻 ×${Number.isFinite(stock)?stock:1}）。装甲はいつもどおり製作して装着しよう。`)
+          // 受け取った鉄殻で作れるようになった装甲を製作の先頭に出す。
+          // 装備はまだ変えず、装甲タブの試着も確定させない。
+          if(!result.duplicate){
+            if(phase==='menu'&&planCraft(state,{recipe:'shell'}).ok){
+              tab='forge';recipe='shell';coil=false
+            }else if(tab==='forge'&&!planCraft(state,options()).ok){
+              recipe=defaultRecipe(state);coil=false
+            }
+          }
+        } else notice='この鉄殻は受け取り済み。'
+        focus='.controls';break
+      }
       case 'tab':
         // The already selected tab is not an implicit restart or rejection of a score.
         if(id===tab&&(phase==='heat'||phase==='review')) return
@@ -589,7 +1006,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
         // fitting. No timer or save data: the next selection compares anew.
         previousFit=rideProfile(state)
         commit(equip(state,chosen),chosen==='bare'?'装甲を外した。いつでも棚から戻せる。':'装備した。次は地図を開いて、好きな町へ。')
-        reset();tab='gear';focus='[data-action="leave"]'; break
+        reset();tab='gear';focus='select'; break
       case 'store': reset();tab='gear';chosen=state.equipped.armor;notice='装備はそのまま。新しい装甲は棚にしまった。';focus='select';break
       case 'field-pack':
         if(!selectedPart()||chosen===state.equipped.armor||fieldPackedActive(chosen))return
@@ -601,17 +1018,22 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
         // Repeated Enter must never commit a preview.
         focus='[data-action="revert"]';break
       case 'revert': chosen=state.equipped.armor; notice=''; focus='select'; break
-      case 'chassis': chassis=id; notice='';break
+      case 'chassis': chassis=id; notice='';focus='[data-action="chassis"][data-id="'+id+'"]';break
       case 'engine':
         if(id===baseEngine()||!Object.hasOwn(ENGINE_TYPES,id)||!shopFit({engine:id}).ok) return
         reset()
+        detailsOpen=false
         chassis=state.equipped.chassis;engineTrial=id;notice=''
         focus='[data-action="engine-cancel"]'
         break
-      case 'engine-cancel':
+      case 'engine-cancel': {
+        // 比較をやめたら、選んで試した候補へフォーカスを返す。選択状態
+        // （aria-pressed）は実際に装備中のエンジンのまま（reset() が試した id を消す）。
+        const tried=engineTrial
         reset();notice=''
-        focus='[data-action="engine"][data-id="'+baseEngine()+'"]'
+        focus='[data-action="engine"][data-id="'+(tried??baseEngine())+'"]'
         break
+      }
       case 'engine-confirm': {
         if(!engineTrial||!shopFit({engine:engineTrial}).ok) return
         previousFit=rideProfile(state)
@@ -625,18 +1047,47 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
       case 'front-kit': {
         const next=switchFrontKit(state,id);if(next===state)return;
         commit(next,FRONT_KITS[id].label+'に切り替えた。');
-        focus='[data-action="front-kit"]:not([disabled])';break;
+        focus='[data-action="front-kit"][data-id="'+id+'"]';break;
       }
       case 'switch':
         if(!shopFit({chassis}).ok)return
         commit(switchChassis(state,chassis),'乗り換えた。前の車台も車庫に残っている。')
-        focus='[data-action="leave"]'; break
+        focus='[data-action="chassis"][data-id="'+chassis+'"]'; break
       case 'talk': who=id; extra=false;notice=''; break
       case 'next': extra=!extra;break
       case 'ribbon': commit(tieRibbon(state,!state.ribbon),state.ribbon?'赤いリボンは妹に預けた。':'工房の目印。赤いリボンを結んだ。');extra=false;break
+      case 'details':
+        // Toggle the lower hierarchy only between renders of the same row:
+        // the newly rendered toggle receives focus back, never body.
+        if(phase!=='menu'&&phase!=='result') return
+        detailsOpen=!detailsOpen
+        focus='[data-action="details"]'
+        break
+      case 'render3d':
+        if(render3dWanted){
+          stop3d();render3dNotice=''
+          live.textContent='立体表示をやめました。平面図のままです。'
+        }else{
+          start3d()
+        }
+        focus='[data-action="render3d"]'
+        break
+      case 'light3d':
+        if(!render3dReady)return
+        render3dLights=render3dLights==='A'?'B':'A'
+        live.textContent=workshop3dSummary(state,{chosen,preview:isArmorPreview(),lights:render3dLights})
+        focus='[data-action="light3d"]'
+        break
+      case 'warm3d':
+        if(!render3dReady)return
+        render3dLights=render3dLights==='C'?'B':'C'
+        live.textContent=workshop3dSummary(state,{chosen,preview:isArmorPreview(),lights:render3dLights})
+        focus='[data-action="warm3d"]'
+        break
       default:return
     }
-    if(!focus && el?.matches(':focus-visible')) focus='[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':'')
+    // Keep the keyboard focus on the same menu control that was worked on.
+    if(!focus && el) focus='[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':'');
     render(focus,fitted?previousFit:null)
   }
   // Open details can initially expand below the viewport. Reveal only the
@@ -761,7 +1212,8 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     }
     if(e.key==='Escape'){
       e.preventDefault()
-      if(!e.repeat)act((phase==='review'||phase==='heat')?'back':phase==='result'?'store':'leave')
+      if(!e.repeat)act(detailsOpen&&(phase==='menu'||phase==='result')?'details':
+        (phase==='review'||phase==='heat')?'back':phase==='result'?'store':'leave')
     }
     if(e.key==='Tab'){
       const controls=Array.from(panel.querySelectorAll('button:not(:disabled),select,summary'))
@@ -798,15 +1250,21 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
   return {
     getState:()=>state,
     setStorageConflict,
+    getRender3d:()=>Object.freeze({
+      wanted:render3dWanted,ready:render3dReady,opening:Boolean(render3dOpening),
+      render:panel.dataset.render3d??'svg',lights:render3dLights,armor:armorMesh3d(),
+      notice:render3dNotice,view:render3dView?.snapshot?.()??null,
+    }),
     replaceState(next){
       if(dead) return
       if(!validWorkshop(next)) throw TypeError('Invalid replacement workshop state')
       state=next;reset();tab=shelf(state);recipe=defaultRecipe(state);coil=false
-      chosen=state.equipped.armor;chassis=state.equipped.chassis;notice='';render()
+      detailsOpen=false
+      chosen=state.equipped.armor;chassis=state.equipped.chassis;notice='';render3dNotice='';render()
     },
     destroy(){
       if(dead) return
-      dead=true;resultScreen?.remove();reset();events.abort();link.remove();panel.remove();live.remove()
+      dead=true;resultScreen?.remove();stop3d();reset();events.abort();link.remove();panel.remove();live.remove()
       if(oldFocus?.isConnected) oldFocus.focus?.({preventScroll:true})
     }
   }

@@ -1,3 +1,5 @@
+import {leafArmorFromSearch} from './leaf-armor.js';
+import {attachLeafForward} from './leaf-forward.js';
 // 非公開・独立試作「紅葉の道・風が渡る並木」。
 // このコピーだけの独立した実 3D 運転試遊の入口。既存の初号車「鴎」（docs/salt-lookout.js の
 // createSaltLookoutCar を読み取り専用で呼ぶ）に乗り、緩いカーブの道を両脇の紅葉した楓の並木と
@@ -602,11 +604,12 @@ export function startScarletMapleDrive(canvas, options = {}) {
   const carArt = createSaltLookoutCar();
   scene.add(carArt.car);
   carArt.env.uDay.value = 1; // 既存車両の昼の値。絵は変えない。
-  const carState = {time: 0, distance: 0, speed: 0, steering: 0, light: 1, armor: 'bare', chassis: 'cart', front: '', alert: false, thermal: false};
+  const carState = {time: 0, distance: 0, speed: 0, steering: 0, light: 1, armor: leafArmorFromSearch(), chassis: 'cart', front: '', alert: false, thermal: false};
 
   let drive = createDriveState();
   let wind = createWindState();
   const keys = new Set();
+  let leafForward;
   let stick = null, reduced = false, disposed = false;
   let hidden = !!globalThis.document?.hidden, intersecting = true;
   let frames = 0, last = null, dirty = true, sizeKey = '';
@@ -668,6 +671,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
 
   function currentInput() {
     const fromKeys = mapleInputFromKeys(keys);
+    if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
     if (!stick) return fromKeys;
     const fromStick = mapleInputFromStick(stick.dx, stick.dy);
     return {
@@ -677,6 +681,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   }
 
   function draw() {
+    if(Math.abs(drive.speed)>.35)leafForward?.used();
     const pose = mapleCameraPose(drive, camera.aspect);
     camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
     camTarget.set(pose.target[0], pose.target[1], pose.target[2]);
@@ -784,6 +789,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   const onContextMenu = event => event.preventDefault();
 
   globalThis.addEventListener('resize', onResize);
+  leafForward=attachLeafForward(options.forwardButton,requestDraw);
   globalThis.addEventListener('keydown', onKeyDown);
   globalThis.addEventListener('keyup', onKeyUp);
   document.addEventListener('visibilitychange', onVisibility);
@@ -810,6 +816,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
       pump.dispose();
       observer?.disconnect();
       globalThis.removeEventListener('resize', onResize);
+      leafForward.dispose();
       globalThis.removeEventListener('keydown', onKeyDown);
       globalThis.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('visibilitychange', onVisibility);

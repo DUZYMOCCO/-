@@ -1,4 +1,5 @@
 import {RELAY} from './linebox.js';
+import {mapPlaceName} from './map-surface.js';
 // Route notes and workshop deliveries, shared by the field menu and adventure.
 export const SURVEY_KEY='iron-harbor:survey:v1';
 export const ROUTES=Object.freeze({
@@ -13,7 +14,7 @@ export function surveyMarkerInfo(marker,stamp=0){
   const rank=[0,1,2].includes(stamp)?stamp:0;
   const known=Object.hasOwn(ROUTES,marker.id);
   const glyph=rank===2?'✓ ':rank===1?'◎ ':marker.type==='ruin'?'◇ ':marker.type==='town'?'● ':'';
-  const name=marker.type==='salvage'?'積み場':marker.name;
+  const name=mapPlaceName(marker);
   return {
     label:glyph+name,
     status:SURVEY_STATUS[rank],

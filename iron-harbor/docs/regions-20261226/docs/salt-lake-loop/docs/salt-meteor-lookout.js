@@ -31,7 +31,14 @@ import {
   meteorPointerOutside, createForwardHold,
   createDriveState, createLookState, canLook, lookoutCameraPose, lookoutInputFromKeys,
   lookoutInputFromStick, stepLook, toggleLook, cancelLook, createFramePump,
+  saltDriveVehicleFromSearch, preserveSaltDriveSkyLinks,
 } from './salt-meteor-lookout-core.js';
+import {
+  SALT_WIDE_BIOME, isSaltWideGroundChildOptIn, createSaltWideWorld, preserveSaltWideSkyLinks,
+} from './salt-wide-biome.js';
+import {
+  SALT_HORIZON, resolveSaltHorizon, applySaltHorizonToMirror, preserveSaltHorizonSkyLinks,
+} from './salt-horizon.js';
 
 export {SALT_METEOR_LOOKOUT, SALT_LOOKOUT_DRIVE_KEYS, SALT_LOOKOUT_GROUND};
 // 車の接地高さは .126 と同じ（既存の heightAt + 水鏡メッシュの持ち上げ分）。
@@ -76,6 +83,18 @@ export function buildSaltMeteorLookoutScene(scene, materials, plan) {
   return {...built, night: null, nightVariant: null};
 }
 
+// 子画面の既存 carState（初号車「鴎」の見た目）へ、salt-branch ブリッジが URL に載せた
+// armor / chassis / front を重ねる。salt-drive=1 が無い既定・旧 URL では従来の
+// bare / cart / 空のまま。保存・セーブ・通信・反射美術には触れない。
+export function saltMeteorCarState(search = '') {
+  const vehicle = saltDriveVehicleFromSearch(search);
+  return {
+    time: 0, distance: 0, speed: 0, steering: 0, light: 1,
+    armor: vehicle.armor, chassis: vehicle.chassis, front: vehicle.front,
+    alert: false, thermal: false,
+  };
+}
+
 const DRIVE_KEY_SET = new Set(SALT_LOOKOUT_DRIVE_KEYS);
 const LOOK_KEYS = new Set(['Space', 'KeyL']);
 
@@ -89,16 +108,37 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   const note = options.note ?? document.querySelector('#salt-meteor-note');
   const search = globalThis.location?.search ?? '';
   const plan = saltMeteorLookoutPlan(search, options);
+  // 地上の入口ブリッジが開いた子画面だけ（salt-wide=1 かつ salt-from=ground）を
+  // 4500m 四方のバイオームにする。直接 URL・地図の遠征先では false（既存のまま）。
+  const wide = isSaltWideGroundChildOptIn(search);
+  // ?salt-horizon=1 は B（wide）の夜だけ。スイッチなし・B 以外・昼・night=before は無効。
+  const horizonGate = resolveSaltHorizon(search, wide, plan);
+  const groundY = wide ? SALT_WIDE_BIOME.groundY : SALT_LOOKOUT_GROUND;
+  const area = wide ? SALT_WIDE_BIOME.area : undefined;
+  if (wide) preserveSaltWideSkyLinks(skyNav);
+  if (horizonGate.requested) preserveSaltHorizonSkyLinks(skyNav);
+  // 本編と同じ車・装甲で開いたときだけ、空の切替リンクにも同じ 3 値を保たせる。
+  const driveVehicle = saltDriveVehicleFromSearch(search);
+  preserveSaltDriveSkyLinks(skyNav, driveVehicle);
 
   const renderer = new T.WebGLRenderer({
     canvas, antialias: SALT_OPEN_PANORAMA.render.antialias, powerPreference: 'high-performance', alpha: false,
   });
   renderer.outputColorSpace = T.SRGBColorSpace;
   const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(SALT_LOOKOUT.look.fov, 16 / 9, 0.2, SALT_OPEN_PANORAMA.render.far);
+  const camera = new T.PerspectiveCamera(SALT_LOOKOUT.look.fov, 16 / 9,
+    wide ? SALT_WIDE_BIOME.render.cameraNear : 0.2,
+    wide ? SALT_WIDE_BIOME.render.cameraFar : SALT_OPEN_PANORAMA.render.far);
   const materials = makeMaterials(scene);
-  const updateEarth = earth(scene, materials.land);
+  // 広域 opt-in では既存の地形メッシュ（中心の旧ワールドだけ）を置かず、
+  // 4500m 四方の平らな水鏡を地面として使う。既存版は従来どおり earth() をそのまま使う。
+  const updateEarth = wide ? null : earth(scene, materials.land);
   const built = buildSaltMeteorLookoutScene(scene, materials, plan);
+  // 近景は既存 mirror メッシュを追従させ、遠景は同じマテリアルの 4 頂点平面。
+  const wideWorld = wide ? createSaltWideWorld(built.mirror, {scene}) : null;
+  // B の夜（静かな帯・流星の夜）だけ、既存 mirror.material.fragmentShader に
+  // 水平線の手がかりを 1 関数・1 呼び出し足す。空・星・流星・車体・走行はそのまま。
+  const horizon = horizonGate.active ? applySaltHorizonToMirror(built.mirror, {variant: plan.nightVariant}) : null;
   const carArt = createSaltLookoutCar();
   scene.add(carArt.car);
   // 既存の初号車アートが持つ昼夜の値（uDay）を、夜は 0・昼は 1 に合わせるだけ。絵は変えない。
@@ -106,9 +146,9 @@ export function startSaltMeteorLookout(canvas, options = {}) {
 
   const field = plan.kind === 'night' ? saltMeteorFieldState(plan.seconds) : saltOpenTimeFieldState(plan.lookout.phase);
   const shaderState = {...field, time: plan.kind === 'night' ? plan.seconds : 0, thermal: false, crushedRails: new Set(), crushedProps: new Set()};
-  const carState = {time: 0, distance: 0, speed: 0, steering: 0, light: 1, armor: 'bare', chassis: 'cart', front: '', alert: false, thermal: false};
+  const carState = saltMeteorCarState(search);
 
-  let drive = createDriveState({...SALT_LOOKOUT.start, groundY: SALT_LOOKOUT_GROUND});
+  let drive = createDriveState({...SALT_LOOKOUT.start, groundY});
   let look = createLookState();
   let meteor = {time: plan.kind === 'night' ? plan.seconds : 0};
   const keys = new Set();
@@ -116,7 +156,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   let stick = null, reduced = false, disposed = false;
   // 画面下中央の前進ボタンは、押している間だけ前進する。離す・取り消す・画面外・画面が隠れる・
   // 再表示・地図やメニューへ移るで必ず解除し、click では状態を持たない（誤発車させない）。
-  // 初回の1行は車が実際に進んだら消す。
+  // 初回の案内は車が実際に進んだら既存語の「前進」へ切り替え、以後は離しても表示を保つ。
   let hintUsed = false;
   const hintOrigin = {x: drive.x, z: drive.z};
   let live = false;
@@ -176,8 +216,10 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     const {x, z, y, heading, speed, odometer} = drive;
     const fx = Math.sin(heading), fz = -Math.cos(heading);
     carArt.car.position.set(x, y, z);
-    const roll = Math.atan2(heightAt(x - fz * 1.22, z + fx * 1.22) - heightAt(x + fz * 1.22, z - fx * 1.22), 2.44);
-    const pitch = Math.atan2(heightAt(x + fx * 1.7, z + fz * 1.7) - heightAt(x - fx * 1.7, z - fz * 1.7), 3.4);
+    // 広域 opt-in は平らな水鏡なので傾き 0。既存版は従来の heightAt のまま。
+    const tilt = wide ? SALT_WIDE_BIOME.groundY : heightAt;
+    const roll = Math.atan2(tilt(x - fz * 1.22, z + fx * 1.22) - tilt(x + fz * 1.22, z - fx * 1.22), 2.44);
+    const pitch = Math.atan2(tilt(x + fx * 1.7, z + fz * 1.7) - tilt(x - fx * 1.7, z - fz * 1.7), 3.4);
     carArt.car.rotation.set(pitch, -heading, roll, 'YXZ');
     carState.distance = odometer;
     carState.speed = speed;
@@ -204,6 +246,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     camera.lookAt(camTarget);
     camera.updateMatrixWorld();
     syncCar();
+    wideWorld?.follow(drive.x, drive.z);
     shaderState.x = drive.x;
     shaderState.z = drive.z;
     shaderState.heading = drive.heading;
@@ -211,7 +254,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     shaderState.steering = drive.steer;
     if (plan.kind === 'night') shaderState.time = meteor.time;
     materials.update(shaderState, camera);
-    updateEarth(camera);
+    if (updateEarth) updateEarth(camera);
     renderer.render(scene, camera);
     frames++;
     const showButton = canLook(drive);
@@ -229,6 +272,9 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     }
     options.onRender?.({
       frames, drive: {...drive}, look: {...look}, meteor: {...meteor}, stopped: showButton, reduced, live, time: meteor.time,
+      wide: wideWorld ? wideWorld.stats() : null,
+      horizon: {gate: horizonGate, applied: horizon ? horizon.applied : false},
+      drawCalls: renderer.info.render.calls, drawTriangles: renderer.info.render.triangles,
     });
   }
 
@@ -242,12 +288,12 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     last = stamp;
     const resized = resizeIfNeeded();
     const input = currentInput();
-    const result = stepMeteorLookout({drive, look, meteor}, input, dt, {reduced, groundY: SALT_LOOKOUT_GROUND, live});
+    const result = stepMeteorLookout({drive, look, meteor}, input, dt, {reduced, groundY, live, area});
     drive = result.drive;
     look = result.look;
     meteor = result.meteor;
-    // 初回の1行は、開始位置から車が実際に動いたと確認できた一度だけ消す。
-    // 入力を受けただけ（タップ・見上げ・Esc・blur・減モーションの未発車）では消さない。
+    // 初回の案内は、開始位置から車が実際に動いたと確認できた一度だけ「前進」へ切り替える。
+    // 入力を受けただけ（タップ・見上げ・Esc・blur・減モーションの未発車）では切り替えない。
     if (!hintUsed && meteorDriveHintMoved(hintOrigin, drive)) useDriveHint();
     if (!paintReady && materials.uniforms.nightPaintReady.value > 0.5) {
       paintReady = true;
@@ -286,7 +332,8 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     stick = null;
     releaseForward();
   }
-  // 初回だけの短い1行。車が実際に進んだことを一度確認できたら文字を消し、以後は出さない。
+  // 初回だけの短い案内。車が実際に進んだことを一度確認できたら、既存語の「前進」へ
+  // 切り替えて以後は出し直さない。表示は押下・離す・フォーカス喪失では消さない。
   function useDriveHint() {
     if (hintUsed) return;
     hintUsed = true;
@@ -519,6 +566,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
         if (typeof motion.removeEventListener === 'function') motion.removeEventListener('change', onMotionChange);
         else if (typeof motion.removeListener === 'function') motion.removeListener(onMotionChange);
       }
+      wideWorld?.dispose();
       carArt.dispose();
       renderer.dispose();
     },
@@ -532,11 +580,20 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     get stopped() { return canLook(drive); },
     get forwardHeld() { return forward.held; },
     get hintUsed() { return hintUsed; },
+    get wide() { return wideWorld; },
+    get vehicle() { return {...driveVehicle}; },
+    get biome() { return wide ? SALT_WIDE_BIOME : null; },
+    get horizon() { return horizon; },
+    get horizonGate() { return horizonGate; },
     snapshot() {
       return {
         frames, pending: pump.pending, stopped: canLook(drive), reduced, live, time: meteor.time,
         nightVariant: plan.nightVariant, kind: plan.kind, paintReady, drive: {...drive}, look: {...look}, plan,
-        forwardHeld: forward.held, hintUsed,
+        forwardHeld: forward.held, hintUsed, vehicle: {...driveVehicle},
+        biome: wide ? SALT_WIDE_BIOME : null,
+        wide: wideWorld ? wideWorld.stats() : null,
+        horizon: {meta: SALT_HORIZON, gate: horizonGate, applied: horizon ? {...horizon} : null},
+        draw: {calls: renderer.info.render.calls, triangles: renderer.info.render.triangles},
       };
     },
   };

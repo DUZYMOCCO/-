@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>赤と金の落ち葉の海・試遊入口</title>
+<title>赤と金の落ち葉の海</title>
 <link rel="icon" href="data:,">
 <style>
   html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#14242c;color:#fff7e8;font-family:system-ui,"Yu Gothic","Hiragino Sans",sans-serif}
   #leaf-ocean-stage{position:fixed;inset:0;background:#14242c}
   .leaf-ocean-frame{display:block;width:100%;height:100%;border:0;background:#14242c}
   #leaf-ocean-switch{position:fixed;left:calc(env(safe-area-inset-left,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:2;display:flex;gap:4px;padding:4px;border:1px solid rgba(255,247,232,.38);border-radius:999px;background:rgba(18,32,40,.78);box-shadow:0 2px 10px rgba(8,18,24,.34);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-  #leaf-ocean-switch button{appearance:none;border:0;border-radius:999px;padding:8px 12px;min-height:38px;background:transparent;color:#fff7e8;font:600 12px/1.1 system-ui,"Yu Gothic","Hiragino Sans",sans-serif;letter-spacing:.04em;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;white-space:nowrap}
+  #leaf-ocean-switch button{appearance:none;border:0;border-radius:999px;padding:8px 12px;min-height:44px;background:transparent;color:#fff7e8;font:600 12px/1.1 system-ui,"Yu Gothic","Hiragino Sans",sans-serif;letter-spacing:.04em;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;white-space:nowrap}
   #leaf-ocean-switch button[aria-pressed="true"]{background:#fff7e8;color:#22323a}
   #leaf-ocean-switch button[data-leaf-route="maple"][aria-pressed="true"]{background:#e64a2a;color:#fff7e8}
   #leaf-ocean-switch button[data-leaf-route="ginkgo"][aria-pressed="true"]{background:#f3c334;color:#3a2a08}
@@ -23,7 +23,7 @@
 </style>
 </head>
 <body>
-<main id="leaf-ocean-stage" aria-label="赤と金の落ち葉の海の試遊"></main>
+<main id="leaf-ocean-stage" aria-label="赤と金の落ち葉の海"></main>
 <nav id="leaf-ocean-switch" aria-label="落ち葉の海の選択">
   <button type="button" data-leaf-route="maple" aria-pressed="false">朱の落ち葉の海</button>
   <button type="button" data-leaf-route="ginkgo" aria-pressed="false">黄金の落ち葉の海</button>
@@ -42,6 +42,6 @@ try {
   console.error('落ち葉の海の試遊入口：起動できませんでした', error);
 }
 </script>
-<noscript>この試作には JavaScript と WebGL 2 が必要です。</noscript>
+<noscript>この画面には JavaScript と WebGL 2 が必要です。</noscript>
 </body>
 </html>

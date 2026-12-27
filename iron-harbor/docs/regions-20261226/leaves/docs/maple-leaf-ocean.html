@@ -9,10 +9,6 @@
 <style>
   html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9feaf5;color:#fff7e8;font-family:system-ui,"Yu Gothic","Hiragino Sans",sans-serif}
   #maple-view{display:block;width:100vw;height:100vh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-  #maple-guide{position:fixed;left:calc(env(safe-area-inset-left,0px) + var(--maple-margin,12px));top:calc(env(safe-area-inset-top,0px) + var(--maple-margin,12px));display:flex;flex-direction:column;gap:1px;max-width:var(--maple-guide-max,260px);pointer-events:none;line-height:1.25;text-shadow:0 1px 3px rgba(14,42,58,.70)}
-  #maple-guide strong{font-size:14px;font-weight:700;letter-spacing:.14em;color:#fff7e8}
-  #maple-guide span{font-size:11px;color:#eaf8ff}
-  #maple-guide small{font-size:10px;color:#d3eff9;letter-spacing:.02em}
   #maple-wind{position:fixed;right:calc(env(safe-area-inset-right,0px) + var(--maple-margin,12px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--maple-margin,12px));width:var(--maple-wind-size,48px);height:var(--maple-wind-size,48px);padding:0;border:1px solid rgba(255,236,205,.80);border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(226,44,25,.96),rgba(112,26,30,.95) 68%,rgba(50,14,24,.97));box-shadow:0 2px 10px rgba(12,34,48,.34);color:#ffe1b7;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:opacity .15s ease}
   #maple-wind svg{width:62%;height:62%;display:block;pointer-events:none}
   #maple-wind[aria-pressed="false"]{opacity:.66;filter:saturate(.55)}
@@ -20,26 +16,39 @@
   @media (prefers-reduced-motion: reduce){#maple-wind{transition:none}}
   #maple-note{position:fixed;inset:50% 16px auto;transform:translateY(-50%);text-align:center;font-size:15px;color:#fff7e8;pointer-events:none;text-shadow:0 1px 3px rgba(14,42,58,.70)}
   #maple-note[hidden]{display:none}
+#leaf-forward{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:58px;height:48px;padding:0;display:grid;place-items:center;border:1px solid #b89461;border-radius:9px;color:#fff1d6;background:#282921e8;touch-action:none;cursor:pointer}
+#leaf-forward:focus-visible{outline:3px solid #fff0bd;outline-offset:2px}
+#leaf-forward.held{box-shadow:inset 0 2px 5px #14110c}
+  #leaf-forward:not(.used){color:#352414;background:linear-gradient(#ffdf94,#d6a156);border-color:#ffe4a8;box-shadow:0 0 0 2px #201811}
+  #leaf-forward .leaf-forward-arrow{width:21px;height:21px;flex:none;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  #leaf-forward .leaf-forward-hint{position:absolute;z-index:1;bottom:-6px;right:-4px;width:34px;height:30px;pointer-events:none;fill:none;stroke:#fff2d2;stroke-width:1.6;filter:drop-shadow(0 2px 2px #16130f)}
+  #leaf-forward .tap-hand{fill:#4f3223;stroke-linejoin:round}
+  #leaf-forward .hold-arc{stroke-width:3;stroke-dasharray:50.27;stroke-linecap:round}
+  #leaf-forward.used .leaf-forward-hint{display:none}
+  @media(prefers-reduced-motion:no-preference){
+    #leaf-forward .leaf-forward-hint{animation:salt-hold-press 2.3s ease-in-out 2}
+    #leaf-forward .hold-arc{animation:salt-hold-ring 2.3s linear 2}
+    @keyframes salt-hold-press{0%,100%{transform:translateY(4px)}16%,88%{transform:translateY(0)}}
+    @keyframes salt-hold-ring{0%,16%{stroke-dashoffset:50.27}80%,100%{stroke-dashoffset:0}}
+    #leaf-forward.held .leaf-forward-hint,#leaf-forward.held .hold-arc{animation:none}
+  }
 </style>
 </head>
 <body>
 <canvas id="maple-view" aria-label="朱と青空の紅葉の道に実物の楓のGLBを置き、運転目線で走る非公開の独立試作"></canvas>
-<header id="maple-guide" aria-label="操作の案内">
-  <strong>朱の落ち葉の海</strong>
-  <span>WASD／矢印・ドラッグ</span>
-  <small>止まっても風は流れる</small>
-</header>
+
 <button id="maple-wind" type="button" aria-label="風の流れを止める／再開" aria-pressed="true" title="風の流れを止める／再開">
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M12 2.6 13.5 8 18.6 6 16.3 10.6 21.4 12 16.2 13.6 17.8 18.2 13.4 16.2 12 21.4 10.6 16.2 6.2 18.2 7.8 13.6 2.6 12 7.7 10.6 5.4 6 10.5 8Z" fill="currentColor"/>
   </svg>
 </button>
+<button id="leaf-forward" type="button" aria-label="前進（押している間）"><svg class="leaf-forward-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg><svg class="leaf-forward-hint" aria-hidden="true" viewBox="0 0 48 43"><circle cx="17" cy="13" r="8"/><circle class="hold-arc" cx="17" cy="13" r="8" transform="rotate(-90 17 13)"/><path class="tap-hand" d="M21 35l-6-8c-2-3 1-5 3-3l2 2-3-12c-1-4 3-5 4-1l3 8 2-1 4 1 3 3 3 2 1 6-2 7-10 2z"/></svg></button>
 <p id="maple-note" role="status" hidden></p>
 <script type="module">
 const note = document.querySelector('#maple-note');
 try {
   const view = document.querySelector('#maple-view');
-  const options = {note};
+  const options = {forwardButton: document.querySelector("#leaf-forward"), note};
   // ?baseline=1 allows a camera-matched check using the unmodified prior route.
   if (new URLSearchParams(location.search).get('baseline') === '1') {
     const { startAstraMapleDrive } = await import('./astra-trees-drive.js');

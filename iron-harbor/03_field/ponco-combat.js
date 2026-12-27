@@ -44,10 +44,10 @@ function clear(s,points,near){
 // A reversible co-driver on authored roads; no off-road pursuit or action input.
 export function combatRide(state,{network=roads,roadGap=roadDistance,blockers=obstacles,topDrive=.45}={}){
   let route=null;
-  function start(){
-    if(route||state.disabled||state.destination||state.turnTarget!==null||state.hold||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle'||
-      roadGap(state.x,state.z)>4.3)return false;
-    let best=Infinity;
+  function findRoute(){
+    if(state.disabled||state.destination||state.turnTarget!==null||state.hold||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle'||
+      roadGap(state.x,state.z)>4.3)return null;
+    let best=Infinity,found=null;
     for(const road of network)for(let i=0;i<road.length-1;i++){
       const [x,z]=road[i],[xx,zz]=road[i+1],dx=xx-x,dz=zz-z,n=Math.hypot(dx,dz);
       if(!n)continue;
@@ -56,14 +56,23 @@ export function combatRide(state,{network=roads,roadGap=roadDistance,blockers=ob
       if(d>4.3)continue;
       for(const dir of [1,-1]){
         const err=Math.abs(angle(Math.atan2(dir*dx,-dir*dz)-state.heading)),k=d+err*4;
-        if(err<1.12&&k<best){best=k;route=lane(road,dir,i)}
+        if(err<1.12&&k<best){best=k;found=lane(road,dir,i)}
       }
     }
-    return !!route;
+    return found;
   }
-  const stop=()=>{route=null;};
+  function start(){
+    if(route)return false;
+    const found=findRoute();
+    if(!found)return false;
+    route=found;
+    return true;
+  }
+  const stop=()=>{route=null;}
   return {
-    get active(){return !!route},start,stop,
+    get active(){return !!route},
+    canStart(){return !route&&!!findRoute()},
+    start,stop,
     input(user){
       if(!route)return user;
       if(user.drive||user.steer||user.brake){stop();return user}

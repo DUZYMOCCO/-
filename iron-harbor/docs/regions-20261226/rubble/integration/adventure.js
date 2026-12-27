@@ -56,10 +56,12 @@ import {createSalvageSound} from './scavenge-sound.js';
 const townCargoNames=Object.values(ROUTES).map(row=>row.good);
 const conflictNote='別のタブで記録が更新されました。このタブの保存を止めました。古いタブを閉じるか、再読み込みしてください。';
 
-export function installAdventure(host) {
+export function installAdventure(host, options={}) {
   const {THREE,scene,state}=host;
   let storage=null;
-  try {storage=globalThis.localStorage;} catch {}
+  // options.persist===false is the explicit road-arrival local argument: do not
+  // even read globalThis.localStorage, and use the existing storage-less path.
+  if(options?.persist!==false) try {storage=globalThis.localStorage;} catch {}
   const sourceStorage=storage;
   const guard=storage?garage.guardWorkshopStorage(storage):null;
   storage=guard?.storage??null;

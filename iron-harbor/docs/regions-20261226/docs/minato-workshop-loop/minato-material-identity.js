@@ -44,9 +44,9 @@ export const MATERIAL_IDENTITY = Object.freeze({
   originTag: '回収物',
   originLabel: OFFICIAL_MATERIAL_LABEL,
   originAriaLabel: `回収物：${OFFICIAL_MATERIAL_LABEL}`,
-  handoverMessage: `シオ受渡し成功：${OFFICIAL_MATERIAL_LABEL}・受領票 1 枚`,
+  handoverMessage: `シオ受渡し成功：装甲用の鉄殻 1`,
   // 受領票の小ピクトは「受領票」だけを名乗る（出所の鉄殻と見分ける）。
-  receiptAriaLabel: '受領票',
+  receiptAriaLabel: '装甲用の鉄殻',
   shellColor: shellCssColor(),
   shellClipPath: shellClipPathCss(),
   pictogram: RECEIPT_SHELL_PICTOGRAM,
@@ -56,7 +56,7 @@ export const MATERIAL_IDENTITY = Object.freeze({
 export function pickupMessage(shellAmount) {
   const amount = Number(shellAmount);
   const shown = Number.isFinite(amount) ? amount : 0;
-  return `${OFFICIAL_MATERIAL_LABEL}×${shown}を回収（試作内の一時記録）。シオへ地上で戻ると受渡し。`;
+  return `${OFFICIAL_MATERIAL_LABEL}×${shown}を回収。シオへ地上で戻ると受渡し。`;
 }
 
 // 既存フローの場所メモは変えず、この試遊の表示だけ漂着箱→共有素材名にする。

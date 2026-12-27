@@ -65,6 +65,37 @@ header {padding:6px 0 18px;border-top:1px solid #967149}
 .label {justify-content:flex-start; padding:15px 2px 12px;font-size:18px;border-bottom:1px solid var(--line)}
 .label span {padding:2px 6px; font-size:12px;font-weight:800;background:#bc8751;color:var(--ink)}
 .label em {font-size:15px; font-style:normal;color:var(--muted);font-weight:600}
+/* What is fitted right now. Read-only: no buttons, selects or focus targets. */
+.equipped {display:grid;gap:4px;padding:7px 0 8px;border-bottom:1px solid var(--line);min-width:0;font-size:12px}
+.equip-head {display:flex;align-items:baseline;justify-content:space-between;gap:8px;line-height:1.25}
+.equip-head b {font-size:12px;font-weight:800;letter-spacing:.08em;color:#d5e5ff}
+.equip-head span {font-size:11px;font-weight:600;color:#a9c2ef}
+.equip-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;min-width:0}
+.equip-chip {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 5px;min-width:0;
+  padding:3px 6px;border:1px solid #9dbdff66;border-left:2px solid #c2deff;border-radius:4px;background:#0b1a5a80}
+.equip-key {display:inline-flex;align-items:center;gap:3px;min-width:0;font-size:11px;font-weight:700;color:#bcd3ff;white-space:nowrap}
+.equip-key .glyph {width:1.08em;height:1.08em;margin:0}
+.equip-value {grid-column:1/-1;min-width:0;font-size:13px;line-height:1.25;font-weight:800;color:var(--paper);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.equip-state {justify-self:end;flex:none;font-style:normal;font-size:10px;font-weight:800;line-height:1.4;padding:1px 5px;
+  border-radius:3px;background:#c2deff;color:#102354;white-space:nowrap}
+.equip-chip[data-equipped=false] {border-style:dashed;border-left-style:dashed;border-color:#7c95d0aa;background:#07124766}
+.equip-chip[data-equipped=false] .equip-key {color:#9fb6de}
+.equip-chip[data-equipped=false] .equip-value {color:#9fb6de;font-weight:700}
+.equip-chip[data-equipped=false] .equip-state {background:#1b2f7a;color:#a9c2ef;border:1px solid #6f8fd0}
+/* 現在見ている装備スロット: 装着済み（実線・明るい）と空き（破線・暗い）の
+   見分けは変えず、既存の線色と淡い明暗の内側リングだけを重ねる。 */
+.equip-chip[data-viewing=true] {
+  box-shadow:inset 0 0 0 1px #c2deff,inset 0 0 11px #c2deff2e;
+  background-image:linear-gradient(#c2deff1c,#c2deff08);
+}
+.equip-seats {display:flex;flex-wrap:wrap;gap:2px 12px;min-width:0;font-size:12px;line-height:1.35}
+.equip-seat {display:inline-flex;align-items:center;gap:3px;min-width:0;color:#bcd3ff;font-weight:600;white-space:nowrap}
+.equip-seat .glyph {width:1.08em;height:1.08em;margin:0}
+.equip-seat b {font-size:12.5px;font-weight:800;color:var(--paper);overflow:hidden;text-overflow:ellipsis}
+.equip-seat em {font-style:normal;font-size:10px;font-weight:700;color:#a9c2ef}
+.equip-seat[data-equipped=false] {color:#8ea6d6}
+.equip-seat[data-equipped=false] b {color:#9fb6de;font-weight:700}
 .stats,.stores,.beats {display:grid; grid-template-columns:repeat(4,1fr);gap:4px;padding:13px 0}
 .stats div,.stores div {display:flex;flex-direction:column;gap:2px;padding-left:14px;border-left:1px solid #67594b}
 .stats div:first-child,.stores div:first-child {padding:0;border:none}
@@ -660,4 +691,248 @@ button.crew-pin[aria-pressed=true]{background:#294c7b;color:#fff0ca;border-color
  .crew-map-side>p:not(.crew-chassis-label){display:none}
  .crew-vehicle{width:min(100%,calc((100dvh - 189px)*1.5));margin-inline:auto}
  .crew-map-side:has(.crew-chassis-picker) .crew-vehicle{width:min(100%,calc((100dvh - 220px)*1.5))}
+}
+/* ミナトから届いた鉄殻: 未受取（在庫とは別）をアイコン・個数・一つの行動で示す。 */
+.minato-offers{display:grid;gap:5px;padding:6px 10px 0;min-width:0}
+.minato-offer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;
+  padding:7px 9px;border:1px solid #ffd98b;border-left-width:4px;border-radius:6px;
+  background:linear-gradient(100deg,#0a1f66,#123688 62%,#173f9c);color:#f2f8ff;
+  box-shadow:inset 0 0 0 1px #ffffff1f}
+.minato-offer-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;
+  border:1px solid #9ec6ff;background:#0a1b5c;color:#c7e5ff}
+.minato-offer-icon .glyph{width:22px;height:22px;margin:0}
+.minato-offer-copy{display:grid;gap:1px;min-width:0;line-height:1.25}
+.minato-offer-copy b{font-size:12px;color:#dbe9ff;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.minato-offer-count{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+.minato-offer-count strong{font:800 16px/1.2 var(--mono);color:#fff3cf;font-variant-numeric:tabular-nums}
+.minato-offer-count em{font-style:normal;font-size:11px;font-weight:800;line-height:1.4;padding:1px 5px;border-radius:3px;
+  background:#ffdc83;color:#102354}
+.minato-offer-copy small{font-size:11px;color:#c9dbff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.minato-receive{flex:none;min-height:44px;padding:6px 10px;font-size:13px;line-height:1.15;white-space:nowrap}
+.stores span{display:inline-flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
+.stores .glyph{width:1.1em;height:1.1em;margin:0;flex:none;color:#c7e5ff;vertical-align:0}
+@media(max-width:540px){
+  .minato-offer-copy small{display:none}
+}
+@media(orientation:landscape) and (max-height:540px){
+  .minato-offers{padding:4px 6px 0;gap:4px}
+  .minato-offer{gap:6px;padding:4px 6px}
+  .minato-offer-icon{width:30px;height:30px}
+  .minato-offer-icon .glyph{width:19px;height:19px}
+  .minato-offer-copy b{font-size:11px}
+  .minato-offer-count strong{font-size:14px}
+  .minato-offer-copy small{display:none}
+  .minato-receive{padding:4px 7px;font-size:12px}
+}
+/* 今の装備: wide screens fit four slots in one row; phones keep two columns. */
+@media(min-width:1024px){
+  .equip-list{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:940px){
+  .equipped{gap:3px;padding:5px 0 6px}
+  .equip-list{gap:3px 5px}
+  .equip-chip{padding:2px 5px}
+  .equip-key{font-size:10.5px}
+  .equip-value{font-size:12.5px}
+  .equip-head b{font-size:11px}
+  .equip-head span{font-size:10.5px}
+  .equip-seats{font-size:11px;gap:1px 9px}
+  .equip-seat b{font-size:11.5px}
+}
+@media(orientation:portrait) and (max-width:540px) and (max-height:760px){
+  .equipped{padding:4px 0 5px}
+  .equip-chip{padding:2px 4px}
+  .equip-key{font-size:10px}
+  .equip-value{font-size:11.5px}
+  .equip-state{font-size:9.5px;padding:0 4px}
+}
+@media(max-width:359px){
+  .equip-chip{gap:0 3px;padding:2px 3px}
+  .equip-value{font-size:11px}
+  .equip-seat b{font-size:11px}
+}
+@media(orientation:landscape) and (max-height:540px){
+  .equipped{gap:2px;padding:3px 0 6px}
+  .equip-head b{font-size:10.5px}
+  .equip-head span{display:none}
+  .equip-list{gap:2px 4px}
+  .equip-chip{padding:1px 4px;gap:0 3px;border-radius:3px}
+  .equip-key{font-size:9.5px;gap:2px}
+  .equip-value{font-size:11px;line-height:1.2;font-weight:700}
+  .equip-state{font-size:9px;line-height:1.3;padding:0 3px}
+  .equip-seats{font-size:10px;gap:1px 7px}
+  .equip-seat{gap:2px}
+  .equip-seat b{font-size:10.5px}
+  .equip-seat em{font-size:9px}
+}
+/* 横844x390（横・低高さ・広幅）: 車体プレビューを左列いっぱいに戻し、
+   装備スロットと操作列を右へ移す。詳細は右列の操作内で開く一段下。
+   568x320 や縦画面はこの分岐の外（min-width:700px かつ max-height:430px のみ）。 */
+@media (orientation:landscape) and (min-width:700px) and (max-height:430px) {
+  .workshop[data-tab]:not([data-tab=crew]) {padding:4px 8px}
+  .workshop[data-tab]:not([data-tab=crew]) header {padding:1px 0 4px}
+  .workshop[data-tab]:not([data-tab=crew]) .split {
+    grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+    grid-template-rows:auto auto auto minmax(0,1fr) auto;
+    gap:0 14px;
+    background:var(--plate);border:2px solid var(--edge);border-radius:9px;overflow:hidden;
+    box-shadow:inset 0 0 0 1px #ffffff35,0 3px 11px #05092f63;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .stage,
+  .workshop[data-tab]:not([data-tab=crew]) .desk {display:contents}
+  .workshop[data-tab]:not([data-tab=crew]) .art {
+    grid-column:1;grid-row:1 / -1;min-height:0;margin:0;border:0;
+    display:flex;align-items:center;justify-content:center;box-shadow:none;overflow:hidden;
+    background:linear-gradient(#1c292b,#433327 72%,#191d1f);
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .art svg {width:100%;height:auto;max-width:100%;max-height:100%}
+  .workshop[data-tab]:not([data-tab=crew]) .label {
+    grid-column:1;grid-row:1 / -1;align-self:end;justify-self:stretch;z-index:1;
+    margin:0 12px 3px;padding:2px 0;gap:5px;font-size:12px;pointer-events:none;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .label em {font-size:11px}
+  .workshop[data-tab]:not([data-tab=crew]) .desk nav {grid-column:2;grid-row:1}
+  .workshop[data-tab]:not([data-tab=crew]) .minato-offers {grid-column:2;grid-row:2;padding:3px 12px 0}
+  .workshop[data-tab]:not([data-tab=crew]) .equipped {
+    grid-column:2;grid-row:3;grid-template-columns:auto minmax(0,1fr);align-items:center;
+    gap:1px 10px;padding:2px 12px 4px;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equip-head {grid-column:1;grid-row:1}
+  .workshop[data-tab]:not([data-tab=crew]) .equip-head b {font-size:10.5px;line-height:1.15}
+  .workshop[data-tab]:not([data-tab=crew]) .equip-seats {
+    grid-column:2;grid-row:1;justify-content:flex-end;flex-wrap:wrap;
+    font-size:10px;gap:1px 7px;line-height:1.2;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equip-list {grid-column:1 / -1;grid-row:2;gap:2px 3px}
+  .workshop[data-tab]:not([data-tab=crew]) .equip-chip {padding:1px 3px;gap:0 3px;border-radius:3px}
+  .workshop[data-tab]:not([data-tab=crew]) .equip-chip[data-viewing=true] {
+    box-shadow:inset 0 0 0 1px #c2deff,inset 0 0 9px #c2deff2e;
+    background-image:linear-gradient(#c2deff1c,#c2deff08);
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equip-key {font-size:9px;line-height:1.3;gap:2px}
+  .workshop[data-tab]:not([data-tab=crew]) .equip-value {font-size:10.5px;line-height:1.1}
+  .workshop[data-tab]:not([data-tab=crew]) .equip-state {font-size:9px;line-height:1.2;padding:0 3px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls {grid-column:2;grid-row:4;min-height:0;overflow:auto;padding:8px 12px;gap:7px}
+  .workshop[data-tab]:not([data-tab=crew]) .notice {grid-column:2;grid-row:5;margin:0 12px;padding-top:2px;font-size:11px;line-height:1.2}
+}
+/* 568x320など狭い横・低高さ（541〜699px）: 車体の絵を隠さず、
+   絵の下に読取専用の「今の装備」を4つの絵記号タイルで並べる。名前・状態の
+   バッジ・砲席は右列の既存詳細へ移し、左列は 絵 / ラベル / 装着箇所 / 注意 の順。 */
+@media (orientation:landscape) and (min-width:541px) and (max-width:699px) and (max-height:540px) {
+  .workshop[data-tab]:not([data-tab=crew]) .stage {display:flex;flex-direction:column;justify-content:center}
+  .workshop[data-tab]:not([data-tab=crew]) .art {
+    flex:0 1 auto;min-height:0;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .art svg {
+    width:100%;height:auto;max-width:100%;max-height:100%;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .label {
+    flex:none;position:relative;z-index:1;
+    margin:-20px 6px 0;padding:2px 0;gap:5px;font-size:12px;pointer-events:none;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .label em {font-size:11px}
+  .workshop[data-tab]:not([data-tab=crew]) .equipped {
+    display:grid;flex:none;gap:2px;padding:2px 2px 3px;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equip-head {display:none}
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-list {
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-chip {
+    grid-template-columns:minmax(0,1fr);justify-items:center;gap:0;padding:3px 2px 2px;border-radius:3px;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-chip[data-viewing=true] {
+    box-shadow:inset 0 0 0 1px #c2deff,inset 0 0 9px #c2deff2e;
+    background-image:linear-gradient(#c2deff1c,#c2deff08);
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-key {
+    flex-direction:column;justify-content:center;gap:2px;font-size:10px;line-height:1.15;text-align:center;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-key .glyph {width:24px;height:24px}
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-value,
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-state,
+  .workshop[data-tab]:not([data-tab=crew]) .equipped .equip-seats {display:none}
+  .workshop[data-tab]:not([data-tab=crew]) .notice {flex:none}
+}
+/* 568x320の右列: 装甲の選択・装着/取消ボタンをスクロール前に見せる。
+   詳細は閉じた状態では隠れ、開いた時だけ同じ列をスクロールして読む。
+   ボタンの最小高さ（44px以上）とタップ領域は変えず、内訳と銘板だけを詰める。 */
+@media (orientation:landscape) and (min-width:541px) and (max-width:699px) and (max-height:540px) {
+  .workshop[data-tab]:not([data-tab=crew]) .controls .part {gap:2px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .make-stamp {gap:5px;padding-block:2px;line-height:1.15}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .make-stamp svg {width:26px;height:26px;padding:2px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .make-stamp b {font-size:12px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .make-stamp span,
+  .workshop[data-tab]:not([data-tab=crew]) .controls .make-stamp code {font-size:10.5px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .spec {gap:3px 7px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .spec b {font-size:14px;line-height:1.15}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .spec span {font-size:11px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .part .note {
+    padding:3px 7px;gap:6px;font-size:11px;line-height:1.35;
+  }
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details {gap:6px;padding-top:5px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .stats {padding:2px 0}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .payload {padding:3px 0;font-size:11px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .detail-group {gap:4px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .detail-group h3 {font-size:12px}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .detail-group p {font-size:11px;line-height:1.4}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .breakdown {font-size:11px;line-height:1.45}
+  .workshop[data-tab]:not([data-tab=crew]) .controls .equip-details .breakdown p+p {margin-top:3px}
+}
+
+/* 表示の階層: 普段の面は 車体・絵で分かる装着スロット・今の操作だけ。
+   現装備の詳細 / 性能内訳 / 素材一覧 / 補足は「詳細を開く」の一段下に置く。 */
+.details-toggle {width:100%;font-size:13px}
+.equip-details {display:grid;gap:9px;min-width:0;border-top:1px solid var(--line);padding-top:8px}
+.equip-details[hidden] {display:none}
+.equip-details .stats {padding:4px 0}
+.equip-details .payload {padding:5px 0}
+.equip-details .detail-group {display:grid;gap:7px;min-width:0}
+.equip-details .detail-group h3 {font-size:14px;letter-spacing:.04em;color:#ffe6aa}
+.equip-details .detail-group p {font-size:13px;line-height:1.5;color:var(--muted)}
+.equip-details .detail-group p b {color:var(--paper)}
+.equip-details .equip-detail-group .equip-list {gap:4px 6px}
+.equip-details .equip-detail-group .equip-chip {padding:2px 5px;gap:0 5px;border-radius:3px}
+.equip-details .equip-detail-group .equip-key {font-size:11px;line-height:1.3;gap:2px}
+.equip-details .equip-detail-group .equip-value {font-size:12.5px;line-height:1.2}
+.equip-details .equip-detail-group .equip-state {font-size:10px;line-height:1.3;padding:0 4px}
+.equip-details .equip-detail-group .equip-seats {font-size:11px;gap:1px 8px;line-height:1.3}
+.equip-details .equip-detail-group .equip-seat b {font-size:11.5px}
+.equip-details .equip-detail-group .equip-seat em {font-size:10px}
+.equip-details .recipe-costs {display:grid;gap:2px}
+.equip-details .breakdown {border-top:0;padding-top:0}
+.equip-details .part .note {font-size:12.5px}
+@media (orientation:landscape) and (max-height:540px) {
+  .details-toggle {min-height:44px}
+  .equip-details {gap:6px;padding-top:6px}
+  .equip-details .detail-group {gap:5px}
+  .equip-details .detail-group h3 {font-size:13px}
+  .equip-details .detail-group p {font-size:12px;line-height:1.4}
+}
+
+/* 任意の立体表示候補: 普段は既存SVGのまま。選んだ時だけ同じ絵の箱に重ねる。
+   箱は絶対配置なので、短い横画面でも車体の面積・スロット・操作列を縮めない。 */
+.workshop-3d-host {position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden;background:#0b1115;pointer-events:none}
+.workshop-3d-host[hidden] {display:none}
+.workshop-3d-host canvas {display:block;max-width:100%;max-height:100%;min-width:0;min-height:0;background:#0b1115;touch-action:none}
+.workshop[data-render3d="3d"] .art > svg {visibility:hidden}
+.workshop .art .render3d-toggle,
+.workshop .art .render3d-light,
+.workshop .art .render3d-warm {position:absolute;z-index:3;width:auto;min-width:44px;min-height:44px;padding:3px 7px;font-size:11px;line-height:1.15;white-space:nowrap}
+.workshop .art .render3d-toggle {top:4px;right:4px}
+.workshop .art .render3d-toggle[aria-pressed="true"] {color:var(--sun);border-color:var(--gold);background:#4b3526}
+.workshop .art .render3d-light {top:4px;left:4px}
+.workshop .art .render3d-warm {top:52px;left:4px}
+.workshop .art .render3d-warm[aria-pressed="true"] {color:var(--sun);border-color:var(--gold);background:#4b3526}
+@media (prefers-reduced-motion: reduce) {
+  .workshop-3d-host {display:none !important}
+  .workshop[data-render3d="3d"] .art > svg {visibility:visible}
+}
+
+/* The existing fitted side panel, not a new image or selectable control. */
+.workshop[data-tab=gear] .art svg .fitting-plate{filter:drop-shadow(0 1px 2px #20160e) drop-shadow(0 0 2px #ffdf9c)}
+@media(prefers-reduced-motion:no-preference){
+  .workshop[data-tab=gear] .art svg .fitting-plate{animation:fit-side-plate 380ms cubic-bezier(.2,.72,.3,1) both}
+  @keyframes fit-side-plate{from{transform:translate(-13px,13px);opacity:.72}to{transform:none;opacity:1}}
 }

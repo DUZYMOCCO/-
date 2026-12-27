@@ -43,7 +43,7 @@ export function startField(options={}){
   let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
   state.crewView="drive";
   const passengerView=createPassengerViewOwnership();
-  let parked=null,introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0,autoDriving=false;
+  let parked=null,introInput=null,previousSeat=null,seatCamYaw=0,seatCamPitch=0,autoDriving=false,autoGoal=null;
   function on(key,fn){
     if(!listeners.has(key))listeners.set(key,new Set());
     const set=listeners.get(key);set.add(fn);return ()=>set.delete(fn);
@@ -78,8 +78,11 @@ export function startField(options={}){
     setPaused(v){paused=!!v;controls.release();carry=0},
     setHour(h){setHour(state,h)},
     setIntroInput(fn){introInput=fn},
-    setAutoDriving(v){autoDriving=!!v},
+    setAutoDriving(v,goal=null){autoDriving=!!v;autoGoal=autoDriving&&typeof goal==='string'&&byId[goal]?goal:null},
     get autoDriving(){return autoDriving},
+    // Read-only display source for the running round-trip leg. It is never
+    // written into state.destination or any save.
+    get autoGoal(){return autoGoal},
     preferPassengerView(){
       if(state.crewView!=='drive')return false;
       const from=state.crewView;
@@ -103,10 +106,13 @@ export function startField(options={}){
       previousSeat=null;state.seatFocus=null;controls.release();emit('town-seat',{mounted:state.townSeat});return true;
     },
     cycleCrewView(){
-      passengerView.cancel();
-      if(host.paused||state.townSeat||state.tier||state.evacuationMode&&state.evacuationMode!=='vehicle')return state.crewView;
       const list=['drive','main','secondary','turret'];
-      state.crewView=list[(list.indexOf(state.crewView)+1)%list.length];state.seatYaw=state.seatPitch=0;state.seatManual=false;state.seatFocus=null;return state.crewView;
+      return host.setCrewView(list[(list.indexOf(state.crewView)+1)%list.length]);
+    },
+    setCrewView(view){
+      if(host.paused||state.townSeat||state.tier||(state.evacuationMode&&state.evacuationMode!=='vehicle')||!['drive','main','secondary','turret'].includes(view))return state.crewView;
+      passengerView.cancel();
+      state.crewView=view;state.seatYaw=state.seatPitch=0;state.seatManual=false;state.seatFocus=null;return state.crewView;
     },
     setLens(n){if(state.townSeat)return;state.tier=clamp(Math.round(Number(n)||0),0,2)},
     setDestination(id){return navigate(state,id)},

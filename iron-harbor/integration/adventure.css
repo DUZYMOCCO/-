@@ -93,6 +93,6 @@
 }
 
 /* First salvage-yard conversation is caption only. It never grabs controls. */
-.road-dialogue{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom,12px) + 78px);padding:5px 13px 7px;width:max-content;max-width:min(74%,410px);box-sizing:border-box;pointer-events:none;color:#fff5e1;text-align:center;font-size:clamp(13px,2vw,16px);line-height:1.4;background:#131c24e8;border-radius:7px;border-bottom:1px solid #b99563}
-.road-dialogue strong{display:block;color:#ffd599;font-size:.76em;margin-bottom:2px}
+.road-dialogue{position:absolute;left:var(--left);bottom:calc(var(--bot) + 84px);width:max-content;max-width:min(410px,calc(100vw - var(--left) - var(--right)));pointer-events:none;color:#fff5e1e8;text-align:left;font-size:clamp(12px,1.7vw,14px);line-height:1.4;text-shadow:0 1px 2px #111820,0 1px 5px #111820}
+.road-dialogue strong{display:inline;color:#ffd599d6;font-size:.85em;margin-inline-end:.65em}
 .road-dialogue[hidden]{display:none}

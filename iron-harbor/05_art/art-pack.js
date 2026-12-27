@@ -10,7 +10,7 @@ import {buildLimpet} from './limpet.js';
 export function createArtPack(T,options={}){
   const kit=forge(T);
   const env={uNoise:{value:noiseAtlas(T)},uDay:{value:1},uThermal:{value:0}};
-  const carKit=buildCart(kit,surface(T,env,.27,.59),{passenger:!!options.onboardCompanion}),giantKit=buildTideback(kit,surface(T,env,.96,.049));
+  const carKit=buildCart(kit,surface(T,env,.27,.59),{passenger:!!options.onboardCompanion,rearDurabilityGauge:options.rearDurabilityGauge===true}),giantKit=buildTideback(kit,surface(T,env,.96,.049));
   const bugs=surface(T,env,.92,1.08),small=buildInsect(kit,bugs),spring=buildSpringback(kit,bugs);
   const bot=buildFriend(kit,surface(T,env,.58,1.23)),limpet=buildLimpet(kit,bugs);
   // The outlaw band reuses the guild walker silhouette under a stripped, red-flagged shell.
@@ -33,12 +33,12 @@ export function createArtPack(T,options={}){
       shade.rotation.x=-Math.PI/2;shade.name='接地影';shade.renderOrder=1;o.add(shade);
     }
   }
-  const state={time:0,distance:0,speed:0,steering:0,light:1,armor:'bare',chassis:'cart',alert:false,thermal:false,companionTravel:null,companionSeated:!!carKit.seatSocket};
+  const state={time:0,distance:0,speed:0,steering:0,light:1,armor:'bare',chassis:'cart',alert:false,thermal:false,companionTravel:null,companionSeated:!!carKit.seatSocket,hp:100,maxHp:100};
   let dead=false;
   function update(input={}){
     if(dead)return;
-    for(const key of ['time','distance','speed','steering','light','companionTravel'])if(Number.isFinite(input[key]))state[key]=input[key];
-    for(const key of ['armor','chassis','alert','thermal','companionSeated'])if(input[key]!==undefined)state[key]=input[key];
+    for(const key of ['time','distance','speed','steering','light','companionTravel','hp','maxHp'])if(Number.isFinite(input[key]))state[key]=input[key];
+    for(const key of ['armor','chassis','alert','thermal','companionSeated','rearGaugeVisible'])if(input[key]!==undefined)state[key]=input[key];
     env.uDay.value=clamp(state.light);env.uThermal.value=state.thermal?1:0;
     for(const system of systems)system.update(state);
   }

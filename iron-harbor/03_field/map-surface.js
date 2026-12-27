@@ -9,6 +9,13 @@ export function isMapPinMarker(marker) {
   return Boolean(marker) && MAP_PIN_TYPES.includes(marker.type);
 }
 
+// One displayed place-name source for the map pin, route heading and field
+// HUD. The stockyard keeps its short role name while the proper name stays in
+// selection text and dialogue.
+export function mapPlaceName(marker) {
+  return marker?.type === 'salvage' ? '積み場' : (marker?.name ?? '');
+}
+
 // A destination is shown only when the player (or an existing save) really set
 // one to a marker that this map can offer. No objective/story fallback is used.
 export function mapDestinationId(state, byId) {
@@ -18,10 +25,19 @@ export function mapDestinationId(state, byId) {
   return isMapPinMarker(byId?.[id]) ? id : null;
 }
 
-export function mapRouteHeading(state, arrival, byId) {
+// Read-only map pin for an auto-driven existing round-trip leg. It never
+// replaces the player's own destination; an explicit destination always wins.
+export function mapAutoId(state, autoGoal, byId) {
+  if (state?.destination) return null;
+  if (typeof autoGoal !== 'string' || !autoGoal) return null;
+  if (!byId?.[autoGoal]) return null;
+  return mapDestinationId({ destination: autoGoal }, byId);
+}
+
+export function mapRouteHeading(state, arrival, byId, autoGoal = null) {
   if (arrival?.name) return '到着：' + arrival.name;
-  const id = mapDestinationId(state, byId);
-  return id ? '案内中：' + byId[id].name : '行き先：未設定';
+  const id = mapDestinationId(state, byId) ?? mapAutoId(state, autoGoal, byId);
+  return id ? '案内中：' + mapPlaceName(byId[id]) : '行き先：未設定';
 }
 
 export const MAP_NO_SELECTION = Object.freeze({
@@ -31,8 +47,8 @@ export const MAP_NO_SELECTION = Object.freeze({
 });
 
 // Selection is only a candidate. It never mutates state.destination.
-export function mapSelectionState(state, selectedId, byId) {
-  const activeId = mapDestinationId(state, byId);
+export function mapSelectionState(state, selectedId, byId, autoGoal = null) {
+  const activeId = mapDestinationId(state, byId) ?? mapAutoId(state, autoGoal, byId);
   const marker = typeof selectedId === 'string' ? byId?.[selectedId] : null;
   if (!isMapPinMarker(marker)) {
     return { id: null, activeId, ...MAP_NO_SELECTION, pinDisabled: true, sameAsDestination: false };
@@ -43,18 +59,22 @@ export function mapSelectionState(state, selectedId, byId) {
     activeId,
     title: marker.name + '　' + Math.round(Math.hypot(marker.x - state.x, marker.z - state.z)) + ' m',
     text: marker.trade,
-    pinLabel: sameAsDestination ? '案内中' : 'ここへ向かう',
+    pinLabel: sameAsDestination ? '案内中' : 'ここへ',
     pinDisabled: sameAsDestination,
     sameAsDestination,
   };
 }
 
-export function mapFollowState(state, arrival, byId) {
+export function mapFollowState(state, arrival, byId, autoGoal = null) {
   const activeId = mapDestinationId(state, byId);
+  const autoId = activeId || arrival ? null : mapAutoId(state, autoGoal, byId);
+  const roundTrip = autoId ? (autoGoal === 'workshop' ? '工房' : mapPlaceName(byId[autoId])) : null;
   return {
     activeId,
+    autoId,
     disabled: !activeId && !arrival,
-    text: activeId ? '目的地を解除' : arrival ? '到着表示を消す' : '目的地なし',
+    text: activeId ? '目的地を解除' : arrival ? '到着表示を消す'
+      : autoId ? 'PONCO：' + roundTrip + 'へ往復中' : '目的地なし',
   };
 }
 
@@ -277,4 +297,188 @@ export function mapFreeOffset({ anchor, size, blocked, chart,
     }
   }
   return best ? { side: best.side, dx: best.dx, dy: best.dy } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Short place-name tags paired with illustrated landmark pins. The tag sits
+// just outside the picture button so the 36px click area stays unchanged.
+// Geometry is shared by the browser layout and Node checks.
+export const MAP_PIN_NAME = Object.freeze({
+  gap: 2,
+  height: 16,
+  fontPx: 10,
+  padX: 8,
+  border: 2,
+});
+export const MAP_PIN_NAME_COMPACT = Object.freeze({
+  gap: 2,
+  height: 14,
+  fontPx: 9,
+  padX: 4,
+  border: 2,
+});
+export const MAP_PIN_NAME_TINY = Object.freeze({
+  gap: 2,
+  height: 12,
+  fontPx: 8,
+  padX: 4,
+  border: 2,
+});
+
+export function mapPinNameSize(name, { compact = false, tiny = false } = {}) {
+  const chars = Math.max(1, [...String(name ?? '')].length);
+  const spec = tiny ? MAP_PIN_NAME_TINY : compact ? MAP_PIN_NAME_COMPACT : MAP_PIN_NAME;
+  return { w: chars * spec.fontPx + spec.padX + spec.border, h: spec.height };
+}
+
+// Keep the name tag below its picture unless that would leave the chart.
+export function mapPinNameSide(anchor, icon, label, chart, edge = MAP_LABEL_EDGE) {
+  if (!anchor || !icon || !label || !chart) return 'below';
+  return anchor.y + icon.h / 2 + MAP_PIN_NAME.gap + label.h > chart.h - edge ? 'above' : 'below';
+}
+
+// Bounding box of the picture + optional name tag. The picture keeps its true
+// anchor at the centre; the tag is centred under (or above) it.
+export function mapPinFootprint(anchor, icon, label = null, side = 'below', gap = MAP_PIN_NAME.gap) {
+  if (!anchor || !icon) return null;
+  if (!label) return mapRect(anchor, icon);
+  const width = Math.max(icon.w, label.w);
+  const top = side === 'above'
+    ? anchor.y - icon.h / 2 - gap - label.h
+    : anchor.y - icon.h / 2;
+  const bottom = side === 'above'
+    ? anchor.y + icon.h / 2
+    : anchor.y + icon.h / 2 + gap + label.h;
+  return { left: anchor.x - width / 2, right: anchor.x + width / 2, top, bottom };
+}
+
+// Place every pin footprint without sharing space with the current-location
+// marker or another pin. Illustrated pins go first, then text pins; each pin
+// only avoids already-placed footprints, which leaves narrow charts room to
+// breathe. When no room exists for a name tag, hideName drops only that tag
+// and retries with the bare picture box. A few deterministic orderings are
+// tried and the one with the fewest conflicts / hidden tags wins.
+export function mapPinPlacements(items, {
+  hereBlocked = [], chart, gap = MAP_LABEL_GAP, edge = MAP_LABEL_EDGE,
+} = {}) {
+  if (!Array.isArray(items) || !items.length || !chart) return [];
+  const here = (Array.isArray(hereBlocked) ? hereBlocked : hereBlocked ? [hereBlocked] : [])
+    .filter(Boolean);
+  const work = items.map((item, index) => {
+    const icon = item.icon;
+    const label = item.label || null;
+    const side = item.side === 'above' ? 'above' : 'below';
+    const full = mapPinFootprint(item.anchor, icon, label, side, gap);
+    return {
+      index, id: item.id ?? null, art: !!item.art, anchor: item.anchor,
+      icon, label, side, prefer: item.prefer || null,
+      full, bare: mapRect(item.anchor, icon), rect: full, move: null, hideName: false,
+    };
+  });
+  const artFirst = list => [...list.filter(w => w.art), ...list.filter(w => !w.art)];
+  const orderings = [
+    (list, blocks) => [
+      ...list.filter(w => w.art && blocks.some(box => rectsOverlap(w.full, box))),
+      ...list.filter(w => w.art && !blocks.some(box => rectsOverlap(w.full, box))),
+      ...list.filter(w => !w.art),
+    ],
+    (list, blocks) => {
+      const weight = w => blocks.filter(box => rectsOverlap(w.full, box)).length * 3
+        + list.filter(other => other !== w && rectsOverlap(w.full, other.full)).length;
+      return [...list.filter(w => w.art)].sort((a, b) => weight(b) - weight(a))
+        .concat(list.filter(w => !w.art));
+    },
+    list => [...list.filter(w => w.art)].sort((a, b) => a.full.top - b.full.top)
+      .concat(list.filter(w => !w.art)),
+    artFirst,
+    (list, blocks) => [
+      ...list.filter(w => w.art && !blocks.some(box => rectsOverlap(w.full, box))),
+      ...list.filter(w => w.art && blocks.some(box => rectsOverlap(w.full, box))),
+      ...list.filter(w => !w.art),
+    ],
+  ];
+  const shiftRect = (rect, move) => ({
+    left: rect.left + move.dx, right: rect.right + move.dx,
+    top: rect.top + move.dy, bottom: rect.bottom + move.dy,
+  });
+  const run = order => {
+    const placed = [];
+    const state = new Map();
+    const seek = (rect, prefer) => {
+      const blocked = here.concat(placed);
+      if (!blocked.some(box => rectsOverlap(rect, box)))
+        return { clear: true, dx: 0, dy: 0, side: null };
+      const anchor = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
+      const size = { w: rect.right - rect.left, h: rect.bottom - rect.top };
+      let move = mapLabelOffset({ anchor, size, blocked, chart, prefer, nearest: true, gap, edge });
+      if (!move) move = mapFreeOffset({ anchor, size, blocked, chart, edge, gap: 2 });
+      return move || null;
+    };
+    for (const w of order) {
+      let rect = w.full;
+      let move = null;
+      let hideName = false;
+      let res = seek(rect, w.prefer);
+      if (!res && w.label) {
+        hideName = true;
+        rect = w.bare;
+        res = seek(rect, null);
+        if (!res) {
+          hideName = false;
+          rect = w.full;
+          res = { clear: true, dx: 0, dy: 0, side: null };
+        }
+      } else if (!res) {
+        res = { clear: true, dx: 0, dy: 0, side: null };
+      }
+      if (res && !res.clear) {
+        move = { side: res.side, dx: res.dx, dy: res.dy };
+        rect = shiftRect(rect, res);
+      }
+      state.set(w.index, { rect, move, hideName });
+      placed.push(rect);
+    }
+    let artBad = 0, textBad = 0, hidden = 0, cost = 0;
+    const values = [...state.entries()].map(([index, value]) => ({ ...value, w: work[index] }));
+    for (const a of values) {
+      if (a.hideName) hidden++;
+      const outside = a.rect.left < edge - 0.01 || a.rect.right > chart.w - edge + 0.01 ||
+        a.rect.top < edge - 0.01 || a.rect.bottom > chart.h - edge + 0.01;
+      if (outside) { if (a.w.art) artBad++; else textBad++; }
+      if (here.some(box => rectsOverlap(a.rect, box))) { if (a.w.art) artBad++; else textBad++; }
+      if (a.move) cost += Math.abs(a.move.dx) + Math.abs(a.move.dy);
+    }
+    for (let i = 0; i < values.length; i++) {
+      for (let j = i + 1; j < values.length; j++) {
+        if (!rectsOverlap(values[i].rect, values[j].rect)) continue;
+        if (values[i].w.art && values[j].w.art) artBad++;
+        else textBad++;
+      }
+    }
+    return { state, artBad, textBad, hidden, cost };
+  };
+  const better = (a, b) => !b || a.artBad < b.artBad ||
+    (a.artBad === b.artBad && (a.textBad < b.textBad ||
+      (a.textBad === b.textBad && (a.hidden < b.hidden ||
+        (a.hidden === b.hidden && a.cost < b.cost)))));
+  let best = null;
+  for (const order of orderings) {
+    const result = run(order(work, here));
+    if (better(result, best)) best = result;
+    if (best.artBad === 0 && best.textBad === 0 && best.hidden === 0) break;
+  }
+  return work.map(w => {
+    const placed = best.state.get(w.index);
+    return {
+      id: w.id,
+      index: w.index,
+      art: w.art,
+      rect: placed.rect,
+      hideName: placed.hideName,
+      move: placed.move,
+      side: placed.move?.side ?? null,
+      dx: placed.move?.dx ?? 0,
+      dy: placed.move?.dy ?? 0,
+    };
+  });
 }

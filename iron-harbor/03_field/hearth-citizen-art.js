@@ -17,7 +17,7 @@ function loft(g,rings,tint,radial=12){
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(faces);geo.computeVertexNormals();
  g.primitive(geo,tint,0,0,0,1,1,1);geo.dispose();
 }
-export function renderCitizen(b,p){
+export function renderCitizen(b,p,gait=null){
  const {face,hair,pose,skin,coat,under,pants,w,trim}=p, hc=p.hairColor, a=STANCE[pose];
  const hx=face==='round'?.108:face==='square'?.106:face==='narrow'?.087:.096;
  const jaw={heart:.74,square:.88,narrow:.78,round:.86,long:.73,oval:.79}[face];
@@ -29,12 +29,15 @@ export function renderCitizen(b,p){
  const rect=(...a)=>b.box(...a);
  function tube(c,p,q,r1,r2){line(c,p,q,(r1+r2)*.50);egg(c,...p,r1,r1*.89,r1,0,0,0,true);egg(c,...q,r2,r2*.88,r2,0,0,0,true);}
  for(const s of [-1,1]){
-  const x=s*.109*w,kx=x+s*.009,z=s<0?a[0]:a[1];
-  tube(pants,[s*.09*w,.863,.024],[kx,.500,z+.02],.104*w,.077*w);
-  tube(mix(pants,0x252926,.12),[kx,.501,z+.019],[x,.156,z],.078*w,.058*w);
-  egg(boot,x,.074,z+.033,.064*w,.074,.115,0,s*.072,0);
-  rect(mix(boot,0x191c19,.35),x,.023,z+.032,.124*w,.035,.183,0,s*.072);
-  line(mix(pants,0x141d20,.28),[x+s*.065,.185,z+.015],[kx+s*.077,.506,z+.056],.006,0);
+  const x=s*.109*w,kx=x+s*.009;
+  const foot=gait?.[s===-1?0:1];
+  const z=foot?.z??(s<0?a[0]:a[1]),lift=foot?.lift??0,kz=z*.57+.017;
+  const bend=gait?kz:z+.02;
+  tube(pants,[s*.09*w,.863,.024],[kx,.500+lift*.32,bend],.104*w,.077*w);
+  tube(mix(pants,0x252926,.12),[kx,.501+lift*.32,bend-.001],[x,.156+lift,z],.078*w,.058*w);
+  egg(boot,x,.074+lift,z+.033,.064*w,.074,.115,0,s*.072,0);
+  rect(mix(boot,0x191c19,.35),x,.023+lift,z+.032,.124*w,.035,.183,0,s*.072);
+  line(mix(pants,0x141d20,.28),[x+s*.065,.185+lift,z+.015],[kx+s*.077,.506+lift*.32,bend+.036],.006,0);
  }
  loft(b,[[.79,.133*w,.101,.014],[.826,.180*w,.125,.006],[.967,.174*w,.129,.001],[1.08,.181*w,.135,0],[1.235,.205*w,.122,0],[1.323,.205*w,.103,0],[1.384,.125*w,.075,0],[1.403,.069,.064,0]],coat);
  egg(skin,0,1.413,.006,.065,.096,.065);

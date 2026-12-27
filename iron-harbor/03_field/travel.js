@@ -5,6 +5,7 @@ import {dryRuinAction} from './dry-ruin.js';
 import {RESCUE_PER_TRIP} from './hearth-arrivals.js';
 import {markers,byId,fieldGarage,roads,angle,distance,clamp,lerp,heightAt,terrainAt,isBlocked,guardrailHits,eachCrushedProp,isRollOver,trackBumpAt,obstacles,bounds} from './world.js';
 import {lightingAt} from './observation.js';
+import {clockRunning,CLOCK_DAY_SECONDS} from './clock-pause.js';
 
 export const surfaces=Object.freeze({
   road:{name:'轍',speed:1,turn:1,traction:1},
@@ -327,7 +328,11 @@ function tankContact(x,z,dx,dz,allowSlide){
 export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
   if(!(dt>0))return;
   s.railJolt=Math.max(0,(s.railJolt??0)-dt);
-  s.time+=dt;s.hour=s.fixedHour??((s.hour+dt*24/900)%24);s.day=lightingAt(s.hour).day;
+  // Simulation time always advances; only the displayed hour pauses at rest.
+  s.time+=dt;
+  if(s.fixedHour!=null)s.hour=s.fixedHour;
+  else if(clockRunning(s,input))s.hour=(s.hour+dt*24/CLOCK_DAY_SECONDS)%24;
+  s.day=lightingAt(s.hour).day;
   if(input.drive||input.steer)s.homeArrival=false;
   if(s.evacuationMode==='down'){s.speed=s.drift=0;journey(s,emit);return;}
   const foot=s.evacuationMode==='foot';

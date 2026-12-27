@@ -64,8 +64,9 @@ export function driveInputActive(input) {
 
 // 走行の1ステップ。入力がなければ惰性で減速して 0 で止まる（自動発車はしない）。
 // 面積の外へは出ない。境界に当たったステップはその場で停止する。目的地は持たない。
-export function stepDrive(state, input = {}, dt = 0, groundY = null) {
-  const D = SALT_LOOKOUT.drive, A = SALT_LOOKOUT.area;
+// area は省略時に既存の SALT_LOOKOUT.area。広域 opt-in だけが 4500m 四方を渡す。
+export function stepDrive(state, input = {}, dt = 0, groundY = null, area = SALT_LOOKOUT.area) {
+  const D = SALT_LOOKOUT.drive, A = area ?? SALT_LOOKOUT.area;
   const step = Math.max(0, num(dt));
   const throttle = clamp(num(input?.throttle), -1, 1);
   const steer = clamp(num(input?.steer), -1, 1);
@@ -143,9 +144,9 @@ export function stepLook(look, drive, dt = 0, {reduced = false, cancel = false} 
 const same = (a, b) => a === b || Math.abs(a - b) < 1e-12;
 
 // 1フレーム分の状態遷移。run=false の間（変化なし）は次を要求しない根拠を busy で返す。
-export function stepLookout(status, input = {}, dt = 0, {reduced = false, groundY = null} = {}) {
+export function stepLookout(status, input = {}, dt = 0, {reduced = false, groundY = null, area = SALT_LOOKOUT.area} = {}) {
   const beforeDrive = status.drive, beforeLook = status.look;
-  const drive = stepDrive(beforeDrive, input, dt, groundY);
+  const drive = stepDrive(beforeDrive, input, dt, groundY, area);
   const look = stepLook(beforeLook, drive, dt, {reduced, cancel: driveInputActive(input)});
   const driveChanged = !same(drive.x, beforeDrive.x) || !same(drive.z, beforeDrive.z)
     || !same(drive.y, beforeDrive.y) || !same(drive.heading, beforeDrive.heading)

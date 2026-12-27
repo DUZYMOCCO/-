@@ -1,4 +1,5 @@
-import {seatTap,mainShotNote,currentShot,seatWeapon} from './seat-controls.js';
+import {REAR_GAUGE,rearGaugeCameraView,rearGaugeVisibility} from '../05_art/cart.js';
+import {seatTap,mainShotNote,currentShot,seatWeapon,hullPickCandidate} from './seat-controls.js';
 import {POST,canBoard} from '../04_encounters/town-watch.js';
 import {createDefense as createRaidDefense,readDefense,restoreDefense,writeDefense,claimDefenseReward,devDefenseSeed,defenseOutcome,defenseHud,setRaidContext} from '../04_encounters/town-defense.js';
 import {RAID_CUE_TEXT,devRaidOrdinal,devRaidStory,raidStoryEligible} from '../04_encounters/raid-progression.js';
@@ -7,12 +8,13 @@ import {createTownRepairs,stepTownRepairs,beginRepairRaid,readRepairs,writeRepai
 import {attachOutlawRaid,OUTLAW_ICON,OUTLAW_RADIO} from '../04_encounters/outlaw-raids.js';
 import {moveOutlawHunter} from '../05_art/outlaw-chassis.js';
 import {claimReward,inspectWreck,openClaim,readClaims,returnClaims,wreckLabel} from './outlaw-salvage.js';
+import * as minato from './minato-ledger.js';
 import {createSalvagePanel} from './salvage-panel.js';
 import {mountGuildBoard} from './guild-board.js';
 import {recordOutlawRout} from '../04_encounters/guild-encounter.js';
 import {createHearthRepairArt} from '../03_field/hearth-repair-art.js';
 import {watchArt} from './town-watch-art.js';
-import {seatView,mainSeat,turretSeat,seatDragYaw} from '../04_encounters/seat-aim.js';
+import {seatView,mainSeat,turretSeat,seatDragAngles} from '../04_encounters/seat-aim.js';
 import {createShotArt} from './shot-art.js';
 import {createCannonInk} from './cannon-ink.js';
 import * as hunt from '../04_encounters/encounters.js';
@@ -179,7 +181,8 @@ export function installAdventure(host) {
   state.hasGear=current.armorId!=='bare';
   let latest=null,events=[],stepCount=0;
   state.driveProfile=current;
-  const art=createArtPack(THREE,{onboardCompanion:true});
+  const art=createArtPack(THREE,{onboardCompanion:true,rearDurabilityGauge:true});
+  const rearGauge=art.car?.getObjectByName(REAR_GAUGE.name)??null;
   if(host.carRoot&&art.car){host.carRoot.clear();host.carRoot.add(art.car);}
   if(host.giantRoot&&art.giant){host.giantRoot.clear();host.giantRoot.add(art.giant);}
   // サビバの遺棄車体を実シーンにも置く（近づいた時だけ回収票が出る）。
@@ -297,7 +300,6 @@ export function installAdventure(host) {
   seatTap(watchButton,()=>{if(host.toggleTownSeat())hold.reset();});
   let drag=null;
   const seatedAim=()=>state.crewView!=='drive'&&!state.tier&&(!state.disabled||state.townSeat)&&!host.paused;
-  const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
   const startAim=e=>{
     if(!seatedAim()||drag||e.button!==0)return;
     e.preventDefault();
@@ -317,8 +319,8 @@ export function installAdventure(host) {
       drag.pitch+=Math.atan2(focus.y-base.origin.y,Math.hypot(dx,dz))-base.pitch;
     }
     drag.moved=true;state.seatManual=true;
-    state.seatYaw=seatDragYaw(drag.yaw-x*.006,state.crewView);
-    state.seatPitch=limit(drag.pitch+y*.006,-.60,1.45);
+    const {yaw,pitch}=seatDragAngles(drag.yaw,drag.pitch,x,y,state.crewView);
+    state.seatYaw=yaw;state.seatPitch=pitch;
   };
   const endAim=e=>{if(e.pointerId===drag?.id)drag=null;};
   canvas.addEventListener('pointerdown',startAim);canvas.addEventListener('pointermove',moveAim);
@@ -351,6 +353,87 @@ export function installAdventure(host) {
     lastShotSeat=state.crewView;
     if(turretSeat(view))host.toast('旋回席：画面をなぞって360°見回せます。',2100);
     if(view!=='drive'&&!aimTip&&!host.paused){aimTip=true;host.toast('画面をなぞって照準。発射は「撃つ」。',2600);}
+  });
+  const hullRay=new THREE.Raycaster(),hullNdc=new THREE.Vector2();
+  let hullTap=null;
+  const hullPickReady=()=>state.crewView==='drive'&&!state.townSeat&&!state.tier&&
+    !host.paused&&!host.autoDriving&&!state.disabled&&!bench&&!salvagePanel.isOpen()&&!document.hidden&&
+    !(state.evacuationMode!=null&&state.evacuationMode!=='vehicle')&&!!art.car;
+  const hullPickAt=(clientX,clientY)=>{
+    if(!hullPickReady()||typeof canvas.getBoundingClientRect!=='function')return null;
+    const rect=canvas.getBoundingClientRect();
+    if(!(rect.width>0&&rect.height>0))return null;
+    const x=((clientX-rect.left)/rect.width)*2-1,y=-((clientY-rect.top)/rect.height)*2+1;
+    if(x<-1||x>1||y<-1||y>1)return null;
+    hullNdc.set(x,y);hullRay.setFromCamera(hullNdc,host.camera);
+    return hullPickCandidate(hullRay.intersectObject(art.car,true))?.part??null;
+  };
+  const hullAnyDown=e=>{if(hullTap&&e.pointerId!==hullTap.id)hullTap=null;};
+  const hullDown=e=>{
+    if(!e||e.button!==0||!hullPickReady())return;
+    if(e.pointerType==='touch'&&!e.isPrimary){hullTap=null;return;}
+    if(hullTap){hullTap=null;return;}
+    const part=hullPickAt(e.clientX,e.clientY);
+    if(part)hullTap={id:e.pointerId,x:e.clientX,y:e.clientY,part};
+  };
+  const hullMove=e=>{
+    if(!hullTap||e.pointerId!==hullTap.id)return;
+    if(Math.hypot(e.clientX-hullTap.x,e.clientY-hullTap.y)>14)hullTap=null;
+  };
+  const hullUp=e=>{
+    if(!hullTap||e.pointerId!==hullTap.id)return;
+    const tap=hullTap;hullTap=null;
+    if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14||!hullPickReady())return;
+    if(hullPickAt(e.clientX,e.clientY)!==tap.part)return;
+    drag=null;hold.reset();host.setCrewView(tap.part==='turret'?'main':'secondary');showView();lastShotSeat=state.crewView;
+  };
+  const hullCancel=e=>{if(e.pointerId===hullTap?.id)hullTap=null;};
+  const resetHullTap=()=>{hullTap=null;};
+  document.addEventListener('pointerdown',hullAnyDown,{capture:true});
+  canvas.addEventListener('pointerdown',hullDown);
+  canvas.addEventListener('pointermove',hullMove);
+  canvas.addEventListener('pointerup',hullUp);
+  canvas.addEventListener('pointercancel',hullCancel);
+  canvas.addEventListener('lostpointercapture',hullCancel);
+  window.addEventListener('pointerup',hullCancel);
+  window.addEventListener('pointercancel',hullCancel);
+  window.addEventListener('blur',resetHullTap);
+  // A brief annotation attached to the real pickable surface. It is never
+  // interactive and never substitutes for a seat target or the accessible fallback.
+  const seatMarks=Object.fromEntries(['turret','hatch'].map(part=>{
+    const mark=document.createElement('span');
+    mark.className='hull-seat-mark';mark.dataset.part=part;mark.setAttribute('aria-hidden','true');
+    mark.hidden=true;document.body.append(mark);return [part,mark];
+  }));
+  const markTargets={turret:art.car?.getObjectByName('arcade-cannon-mount'),
+    hatch:art.car?.getObjectByName('PONCO・車載座席')};
+  // Resolve the hatch using the model's named socket rather than a viewport guess.
+  const markerVec=new THREE.Vector3(), markerBox=new THREE.Box3();
+  let stationarySince=null,lastMark=0;
+  const hideMarks=()=>{for(const mark of Object.values(seatMarks))mark.hidden=true;};
+  host.on('render',()=>{
+    const now=performance.now();
+    if(!hullPickReady()||Math.abs(state.speed)>.06||hullTap||document.querySelector('.first-manual-drive')){
+      stationarySince=null;hideMarks();return;
+    }
+    stationarySince??=now;
+    const elapsed=now-stationarySince;
+    if(elapsed<370||elapsed>3600){hideMarks();return;}
+    if(now-lastMark<125)return;
+    lastMark=now;
+    const rect=canvas.getBoundingClientRect();
+    for(const [part,mark] of Object.entries(seatMarks)){
+      const target=markTargets[part];
+      if(!target){mark.hidden=true;continue;}
+      markerBox.setFromObject(target);
+      if(markerBox.isEmpty())target.getWorldPosition(markerVec);else markerBox.getCenter(markerVec);
+      markerVec.project(host.camera);
+      const x=rect.left+(markerVec.x+1)*rect.width/2,y=rect.top+(1-markerVec.y)*rect.height/2;
+      const offsets=[[0,0],[0,4],[4,0],[-4,0],[0,-4],[4,4],[-4,4],[0,-8],[8,0],[-8,0]];
+      const found=offsets.find(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===canvas&&hullPickAt(x+dx,y+dy)===part);
+      mark.hidden=!found;
+      if(found){mark.style.left=(x+found[0])+'px';mark.style.top=(y+found[1])+'px';}
+    }
   });
   const cameraTouches=new Map();
   cameraButton.addEventListener('pointerdown',e=>{
@@ -612,6 +695,33 @@ export function installAdventure(host) {
       +(chassis?'　車台 '+((garage.CHASSIS[chassis]?.label)??chassis):''),4200);
     push('outlaw_salvage_paid',{materials:totals,chassis});
   }
+  // ── ミナト回収の試作入口（非公開） ──
+  // 受信は本編所有の専用台帳へ検証ずみの受領票を1件置くだけ。本編セーブは書かない。
+  // 確定時だけ公式保存 saveProfile と公式 receiveLoot を使い、鉄殻1個を納品する。
+  // 装甲の製作・装着は workbench の正規経路（forge/equip）に任せ、ここでは作らない。
+  function minatoLedger(){return minato.readMinatoIntake(storage);}
+  function offerMinatoEvidence(evidence){
+    if(!storage||conflictNow())return {ok:false,reason:'storage-unavailable',accepted:false,paid:false,duplicate:false};
+    return minato.acceptMinatoEvidence(storage,profileSave,evidence,{check:()=>!conflictNow()});
+  }
+  function pendingMinatoClaims(){
+    return minato.minatoPendingClaims(minatoLedger(),profileSave);
+  }
+  function confirmMinatoReceipt(collectionId){
+    if(!storage||conflictNow())return {ok:false,reason:'storage-unavailable',duplicate:false};
+    const planned=minato.planMinatoConfirm(profileSave,minatoLedger(),{collectionId,confirmed:true});
+    if(!planned.ok)return planned;
+    if(planned.duplicate){
+      minato.writeMinatoIntake(storage,planned.ledger);
+      return planned;
+    }
+    if(!saveProfile(planned.workshop))return {ok:false,reason:'save-failed',workshop:profileSave,duplicate:false};
+    profileSave=planned.workshop;refreshRide();saveStatus(true);
+    minato.writeMinatoIntake(storage,planned.ledger);
+    tell('ミナトの回収票を受け取った：'+materialLine(planned.packet.materials)+'。装甲にするには工房で仕上げて装着する。',4200);
+    push('minato_receipt_received',{id:planned.receiptId,materials:planned.packet.materials});
+    return {...planned,saved:true};
+  }
   wreckButton.addEventListener('click',()=>{if(!bench&&!host.paused)writeWreckClaim();});
   function conflictNow(){guard?.check();return !!guard?.conflict;}
   function showConflict(){
@@ -720,6 +830,7 @@ export function installAdventure(host) {
     pendingReturnSummary=null; // One garage visit per new, saved unload; reload never revives it.
     bench=mountWorkshop(holder,{state:profileSave,returnToHall:refuge.active,newChassis:freshChassis,returnSummary,onBeat:salvageSound.beat,storageWarning:!lastSaveOK,backupWarning:()=>backupStale?backupMessage:"",
       getStorageConflict:()=>conflictNow()?conflictNote:'',
+      minatoPending:()=>pendingMinatoClaims(),minatoConfirm:id=>confirmMinatoReceipt(id),
       fieldArmor:()=>fieldKit.fieldActiveId(kit)!=='bare',
       fieldPacked:id=>fieldKit.isPacked(kit,id),
       fieldPackedActive:id=>fieldKit.isPackedActive(kit,id),
@@ -1337,7 +1448,13 @@ export function installAdventure(host) {
     const target=latest?.focus;
     const active=seatedAim(),label=state.seatManual?'補助に戻す':'照準：補助';
     const turret=active&&turretSeat(state.crewView);
-    seatTools.hidden=!active;turretFrame.hidden=!turret;reticle.hidden=!active||(!state.seatManual&&!turret);
+    if(assist.hidden!==!active)assist.hidden=!active;
+    // The PONCO control can be used from the driver's seat too, so keep the
+    // shared tool row visible while its own button is offered there.
+    const poncoControl=seatTools.querySelector('[data-ponco-combat]');
+    seatTools.hidden=!(active||(poncoControl&&!poncoControl.hidden));
+    turretFrame.hidden=!turret;reticle.hidden=!active||(!state.seatManual&&!turret);
+    document.body.classList.toggle('seat-aiming',active);
     if(!active)drag=null;
     if(assist.textContent!==label)assist.textContent=label;
     focusMark.visible=Boolean(gunView&&target);
@@ -1356,17 +1473,29 @@ export function installAdventure(host) {
       impactMark.scale.setScalar(.43+t*1.72);
     }
     evacArt.update(evac,state);
+    const gaugeView=rearGauge&&host.camera?rearGaugeCameraView(rearGauge,host.camera):null;
+    const gaugeVisible=rearGaugeVisibility({
+      gauge:!!rearGauge,crewView:state.crewView,townSeat:!!state.townSeat,tier:state.tier??0,
+      paused:!!host.paused,bench:!!bench,panelOpen:salvagePanel.isOpen(),
+      documentHidden:!!document.hidden,evacuationMode:state.evacuationMode??null,
+      thermal:!!state.thermal,facing:!!gaugeView?.facing,onScreen:!!gaugeView?.onScreen,
+      occluded:!!gaugeView&&!!host.camera&&typeof host.canSee==='function'
+        &&!host.canSee(host.camera.position.x,host.camera.position.y,host.camera.position.z,
+          gaugeView.world.x,gaugeView.world.y,gaugeView.world.z)
+    });
     art.update?.({
       time:state.time??0,distance:state.distance??0,steering:state.steering??0,speed:state.speed??0,
       light:state.day??1,armor:current.armor,chassis:current.chassis,front:current.front,
       alert:state.stage==='overlook',thermal:!!state.thermal,
-      companionSeated:evac.robot.status==='seated'
+      companionSeated:evac.robot.status==='seated',hp:battle.hp,maxHp:battle.maxHp,rearGaugeVisible:gaugeVisible
     });
   });
   // Restore before the field loading cover drops; a road trip always wins.
   settleDefenseReward();
   refuge.resume();
-  return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);for(const kind of ['pointerdown','click'])document.removeEventListener(kind,releasePoncoInput,true);outlaws.dispose();guildBoard.dispose();salvagePanel.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
+  return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,
+    // 非公開の試作入口：検証ずみ受領票の受信・待機一覧・本編工房での明示確定だけ。
+    minato:{offer:offerMinatoEvidence,pending:pendingMinatoClaims,confirm:confirmMinatoReceipt},dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);for(const kind of ['pointerdown','click'])document.removeEventListener(kind,releasePoncoInput,true);outlaws.dispose();guildBoard.dispose();salvagePanel.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post','seat-aiming');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
   canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
   window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);

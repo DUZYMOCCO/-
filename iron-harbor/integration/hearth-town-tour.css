@@ -37,3 +37,15 @@
  .sector-map p{margin-top:4px}
 }
 .sector-tour[data-transit-origin] header{visibility:hidden}
+
+/* One transparent line, same typography as before. JS measures the two
+   off-centre local slots below and keeps the first that clears the walk
+   buttons, doorway prompt, map toggle/panel, header, guild board and hint.
+   Slots only move the same node; the line never sits in the screen centre. */
+.town-ambient-line{position:absolute;z-index:2;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(255,246,225,.83);font:500 13px/1.45 system-ui,sans-serif;text-shadow:0 1px 3px #111,0 0 7px #27211c;pointer-events:none;background:none}
+.town-ambient-line:empty{display:none}
+/* Raised version of the original bottom-left spot: above the walk buttons and hint. */
+.town-ambient-line[data-slot=above-walk]{left:max(16px,env(safe-area-inset-left));right:auto;top:auto;bottom:max(104px,calc(env(safe-area-inset-bottom) + 100px));max-width:min(60%,320px);transform:none;text-align:left}
+.town-ambient-line[data-slot=top-right]{left:auto;right:var(--right);top:max(12px,env(safe-area-inset-top));bottom:auto;max-width:min(46%,320px);transform:none;text-align:right}
+.town-ambient-line[data-slot=hidden]{display:none}
+@media(max-width:395px){.town-ambient-line{font-size:12px}}

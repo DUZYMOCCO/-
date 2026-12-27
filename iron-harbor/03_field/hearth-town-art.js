@@ -13,9 +13,66 @@ import {makeHearthUtilityDressing} from './hearth-utility-dressing.js';
 import {makeGuildWantedBill} from './guild-wanted-bill.js';
 import {thresholds,nearestThreshold,thresholdArrival} from './hearth-thresholds.js';
 import {DOCKS} from './hearth-lake-drive.js';
+import {makeTownNeighbor,makeGarageErrand,GARAGE_ERRAND_OWNER} from './hearth-town-neighbor.js';
 const masonry=[0x686052,0x4a4842,0x6a6657,0x56534b,0x777062,0x5e574c],stone=0x6b6355,iron=0x373c3c,wood=0x805c3e,aged=0x486b68,brass=0xb29059,black=0x252b2e;
 const walls={garage:[10,17,4.4],guild:[10,17,4.4],homes:[6.5,13,3.3],annex:[5.6,13,2.3],power:[6.4,12,3.1],core:[6,12,3],lake:[10,16,3],crossing:[5,12,3],ramp:[6,14,4]};
-export function makeTownRoom(id,{rescued=0}={}){
+// Numeric clearances for Ren's existing third-person view. The heights and spans
+// below mirror the terrain already built in this file and in hearth-garage-stage.js;
+// no new geometry or coordinates are introduced.
+const clampN=(n,a,b)=>Math.max(a,Math.min(b,n));
+export const TOWN_CLEARANCE=Object.freeze({
+ // hearth-garage-stage.js: floor(0x806e57,0,4.742,-14.74,18.45,3.76) -> top 4.76.
+ // Back window face at z=-16.605; mezzanine edge/rail at z=-12.87 (floor ends -12.86).
+ guild:Object.freeze({floorTop:4.76,floorX:[-9.225,9.225],floorZ:[-16.62,-12.86],wallFaceZ:-16.605,railZ:-12.87,cameraX:[-9.005,9.005],cameraZ:[-16.385,-13.08]}),
+ // shell() floor: center -.28, height .55 -> top -.005.
+ shellFloorTop:-.005,
+ // freight(): 12 planks, z=-13+j*1.95, center y=(12-j)*.16, h=.20, d=1.98, rx=.08.
+ rampDeck:Object.freeze({firstZ:-13,stepZ:1.95,count:12,rise:.16,plankHeight:.20,plankDepth:1.98,tilt:.08}),
+ // lake(): planks at y=.08, h=.15 (top .155), width 2.25, z centers 13-j*.48 (j=0..38).
+ lake:Object.freeze({floorTop:.155,halfWidth:1.125,floorZ:[-5.47,13.23],cameraX:[-1.005,1.005],cameraZ:[-5.35,13.11]})
+});
+// Top of the real freight ramp plank at z, or null when z is off the deck.
+export function rampDeckTop(z){
+ const {firstZ,stepZ,count,rise,plankHeight,plankDepth,tilt}=TOWN_CLEARANCE.rampDeck;
+ const c=Math.cos(tilt),s=Math.sin(tilt),halfH=plankHeight/2,halfD=plankDepth/2;
+ let top=null;
+ for(let j=0;j<count;j++){
+  const zc=firstZ+j*stepZ,yc=(count-j)*rise;
+  const lz=((z-zc)-halfH*s)/c;
+  if(Math.abs(lz)<=halfD+1e-9){const y=yc+halfH*c-lz*s;top=top===null?y:Math.max(top,y);}
+ }
+ return top;
+}
+export function rampFootHeight(z){
+ const deck=rampDeckTop(z);
+ return deck===null?TOWN_CLEARANCE.shellFloorTop:deck;
+}
+// Feet sit on the actual top surface of each described room's existing terrain.
+// Every other room (including Roka's tenement) keeps the prior zero floor.
+export function townFootHeight(id,x,z,poseY=0){
+ if(id==='guild')return TOWN_CLEARANCE.guild.floorTop;
+ if(id==='ramp')return rampFootHeight(z);
+ if(id==='lake')return TOWN_CLEARANCE.lake.floorTop;
+ return 0;
+}
+// Existing Ren follow framing, with the boom kept over the real floor and in front
+// of the existing walls in the guild and on the lake pier.
+export function townFollowCamera(id,pose,aspect,clamp){
+ const sin=Math.sin(pose.yaw),cos=Math.cos(pose.yaw),d=aspect<.8?2.25:1.95,floor=townFootHeight(id,pose.x,pose.z,pose.y);
+ const rawX=pose.x+sin*d,rawZ=pose.z+cos*d;
+ const [bx,bz]=clamp(rawX,rawZ);
+ let cx=bx+clampN(rawX-bx,-.34,.34);
+ let cz=bz+clampN(rawZ-bz,-.9,.9);
+ let cy=floor+1.87+pose.pitch*.42;
+ const clear=TOWN_CLEARANCE[id];
+ if(clear?.cameraX)cx=clampN(cx,clear.cameraX[0],clear.cameraX[1]);
+ if(clear?.cameraZ)cz=clampN(cz,clear.cameraZ[0],clear.cameraZ[1]);
+ if(id==='ramp')cy=Math.max(cy,rampFootHeight(cz)+.55);
+ else if(id==='guild')cy=Math.max(cy,TOWN_CLEARANCE.guild.floorTop+1.0);
+ else if(id==='lake')cy=Math.max(cy,TOWN_CLEARANCE.lake.floorTop+.9);
+ return {x:cx,y:cy,z:cz,lookX:pose.x-sin*.56,lookY:floor+1.05+pose.pitch*.8,lookZ:pose.z-cos*.56};
+}
+export function makeTownRoom(id,{rescued=0,living=false}={}){
  const [W,D,spring]=walls[id]; const scene=new T.Scene(), camera=new T.PerspectiveCamera(64,1,.08,100);
  const rich=id==='garage'||id==='guild',cavern=id==='lake',bg=cavern?0x0b1b27:rich?0x212825:0x252b30;
  scene.background=new T.Color(bg);scene.fog=new T.FogExp2(bg,cavern?.033:rich?.016:.021);
@@ -241,14 +298,19 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
  }
  function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));scene.add(obj);extras.push(mat,obj.geometry);}
  add(mesh,false);add(glow,true);
- const locals=makeCitizenGroup(scene,occupants(id,annexStage(rescued)));
+ const neighbor=living&&id==='homes'?makeTownNeighbor(scene):null;
+ // Candidate: the shared garage's own mechanic walks a short errand instead of
+ // standing at his post. He is dropped from the static crowd so no double NPC.
+ const errand=living&&id==='garage'?makeGarageErrand(scene):null;
+ const locals=makeCitizenGroup(scene,occupants(id,annexStage(rescued)).filter(p=>!(neighbor&&p.id==='neighbor')&&!(errand&&p.id===GARAGE_ERRAND_OWNER)));
  const habitation=id==='homes'||id==='annex'?makeHearthHabitation(scene,id,annexStage(rescued)):null;
  const dressing=cavern?makeHearthLakeDressing(scene):id==='power'||id==='core'?makeHearthUtilityDressing(scene,id):null;
  const start=id==='guild'?[3.5,6.42,-D+2.9,2.85,-.17]:id==='lake'?[0,1.72,8,-.15,-.08]:id==='garage'?[.6,1.74,9,.07,.045]:id==='ramp'?[0,1.82,8,0,.04]:[0,1.73,7,0,.02];
  function clamp(x,z){if(id==='guild')return [T.MathUtils.clamp(x,-8.2,7.6),T.MathUtils.clamp(z,-D+1,-D+3.6),6.42];
   const range=cavern?.82:id==='garage'?2.05:id==='crossing'?4.02:1.60;
   return [T.MathUtils.clamp(x,-range,range),T.MathUtils.clamp(z,cavern?-4.9:-D+4-(id==='crossing'?3:0),cavern?11:D-2),id==='ramp'?1.83+(D-z)*.081:1.74];}
- return {scene,camera,start,nearest(p){
+ const walkFloor=p=>townFootHeight(id,p.x,p.z,p.y);
+ return {scene,camera,start,walkFloor,neighbor,errand,nearest(p){
    const near=nearestThreshold(stops,p);
    // The vehicle landing competes with the footway stops by distance, so no room
    // gains a second, ambiguous prompt.
@@ -259,9 +321,16 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    }
    return near?.dest||null;
   },arrival(from){return thresholdArrival(stops,from,clamp);},
-  gateArrival(){if(!dock)return null;const [x,z,y]=clamp(gx,gz);return {x,y,z,yaw:dock.town.yaw,pitch:.015};},draw(renderer,aspect,pose,t){
+  gateArrival(){if(!dock)return null;const [x,z,y]=clamp(gx,gz);return {x,y,z,yaw:dock.town.yaw,pitch:.015};},draw(renderer,aspect,pose,t,follow=false){
    if(waterMat){waterMat.uniforms.time.value=t;springArt?.update(t); }camera.aspect=aspect;camera.fov=aspect<.75?72:62;camera.updateProjectionMatrix();
-   camera.position.set(pose.x,pose.y,pose.z);camera.rotation.order='YXZ';camera.rotation.set(pose.pitch,pose.yaw,0,'YXZ');renderer.render(scene,camera);
+   if(follow){
+    const v=townFollowCamera(id,pose,aspect,clamp);
+    camera.position.set(v.x,v.y,v.z);
+    camera.lookAt(v.lookX,v.lookY,v.lookZ);
+   }else{
+    camera.position.set(pose.x,pose.y,pose.z);camera.rotation.order='YXZ';camera.rotation.set(pose.pitch,pose.yaw,0,'YXZ');
+   }
+   renderer.render(scene,camera);
  },clamp,
- dispose(){springArt?.dispose();guildBill?.dispose();enhanced?.dispose();habitation?.dispose();dressing?.dispose();locals.dispose();for(const o of [...extras,...labels])o.dispose();scene.clear();}};
+ dispose(){neighbor?.dispose();errand?.dispose();springArt?.dispose();guildBill?.dispose();enhanced?.dispose();habitation?.dispose();dressing?.dispose();locals.dispose();for(const o of [...extras,...labels])o.dispose();scene.clear();}};
 }

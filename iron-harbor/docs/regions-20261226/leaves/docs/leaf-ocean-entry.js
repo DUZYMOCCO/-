@@ -32,7 +32,11 @@ export function leafOceanInitialKey(search = '') {
 export function leafOceanFrameSrc(key, search = '') {
   const route = leafOceanRoute(key);
   const params = new URLSearchParams(search || '');
-  return params.get('baseline') === '1' ? route.src + '?baseline=1' : route.src;
+  const query=new URLSearchParams();
+  if(params.get('baseline')==='1')query.set('baseline','1');
+  const armor=params.get('leaf-armor');
+  if(armor==='shell'||armor==='patch')query.set('leaf-armor',armor);
+  return query.size?route.src+'?'+query.toString():route.src;
 }
 
 export function createLeafOceanSwitcher(options = {}) {

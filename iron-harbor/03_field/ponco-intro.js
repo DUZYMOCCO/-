@@ -1,24 +1,58 @@
 import {seatTap} from '../integration/seat-controls.js';
 import {combatRide} from './ponco-combat.js';
 import {byId} from './world.js';
+import {fieldNavigation} from './controls.js';
+import {mapPlaceName} from './map-surface.js';
 import {createTripNarrator,tripCargo,tripDelivered} from './ponco-trip.js';
+
+const SALVAGE_NAME=mapPlaceName(byId.salvage);
+const NO_DRIVE_LABEL='PONCO：今は走りません';
+
+// Driver-seat PONCO choice, derived from the existing material round-trip and
+// the existing road co-driver only. It never writes state.destination and never
+// turns a player-chosen destination into a new auto-drive. The destination and
+// its execution are one visible choice only while the official round-trip can
+// really start; otherwise the seat shows up-front "will not drive" guidance
+// instead of an action that refuses in text after a press.
+export function poncoDriverChoice(state,{
+  rideRunning=false,rideCanStart=false,combatActive=false,combatCanStart=false,destinationActive=false,
+}={}){
+  if(rideRunning||combatActive)
+    return {mode:'manual',action:'manual',label:'手動に戻す',detail:''};
+  if(rideCanStart)
+    return {mode:'round-trip',action:'round-trip',destination:'salvage',
+      label:'PONCO：'+SALVAGE_NAME+'へ往復',detail:'PONCOで'+SALVAGE_NAME+'へ往復'};
+  if(state?.destination)
+    return {mode:'guide',action:null,label:NO_DRIVE_LABEL,detail:combatRideRefusal(state)};
+  if(!destinationActive)
+    return {mode:'guide',action:null,label:NO_DRIVE_LABEL,detail:'PONCO：行き先がないため走りません。'};
+  if(combatCanStart)
+    return {mode:'combat',action:'combat',label:'PONCO運転',detail:''};
+  return {mode:'guide',action:null,label:NO_DRIVE_LABEL,detail:combatRideRefusal(state)};
+}
+
 // Intro ride is limited to the existing straight tutorial road. It never starts on load.
 export function introRide(state,{turn=()=>{},notify=()=>{}}={}){
  let mode='ready',returning=false,ownTurn=false,initialReturns=0,delivered={},returned=false;
  const road=combatRide(state,{network:[[[0,14],[0,-237]]],topDrive:.60});
  const parkedAtBase=()=>state.atHome&&!state.departed;
+ const firstPossible=()=>mode==='ready'&&!state.trip&&parkedAtBase()&&Math.abs(state.x)<2&&Math.abs(state.z)<2&&!state.destination;
+ const againPossible=()=>mode==='off'&&returned&&parkedAtBase()&&!state.destination&&!state.tier&&!state.disabled&&!(state.evacuationMode&&state.evacuationMode!=='vehicle');
  const stop=(why)=>{road.stop();if(ownTurn)state.turnTarget=null;ownTurn=false;mode='off';if(why)notify(why);};
  const begin=()=>{mode='running';returning=false;ownTurn=false;returned=false;initialReturns=state.returns||0;delivered={...(state.delivered||{})}};
  const deliveredSince=()=>tripDelivered(delivered,state.delivered);
  return {
    get mode(){return mode},
+   // The existing material round-trip's real leg goal, for read-only display.
+   // The return leg starts as soon as the pickup switches the state to return.
+   get goal(){return mode!=='running'?null:(returning||state.stage==='return')?'workshop':'salvage'},
    // 工房へ帰着して止まった直後だけ、同じボタンから再出発できる。
-   get restartable(){return mode==='off'&&returned&&parkedAtBase()&&!state.destination&&!state.tier&&!state.disabled&&!(state.evacuationMode&&state.evacuationMode!=='vehicle')},
+   get restartable(){return againPossible()},
+   // Read-only: true only while the existing round-trip can really start.
+   get canStart(){return firstPossible()||againPossible()},
    start(){
-     const first=mode==='ready'&&!state.trip&&parkedAtBase()&&Math.abs(state.x)<2&&Math.abs(state.z)<2;
-     const again=mode==='off'&&returned&&parkedAtBase();
-     if(!(first||again))return false;
-     if(again&&(state.destination||state.tier||state.disabled||(state.evacuationMode&&state.evacuationMode!=='vehicle')))return false;
+     const again=againPossible();
+     if(!(firstPossible()||again))return false;
      // 再出発は既存の turn で道の方へ向き直す。向きを変える操作は増やさない。
      begin();
      if(again){turn();ownTurn=true;}
@@ -88,7 +122,9 @@ export function installIntroRide(host,profile){
  const eligible=introEligible(profile,s);
  const combat=combatRide(s);
  const ride=introRide(s,{turn:()=>host.turnAround(),notify:(t)=>host.toast(t,2200)});
- const trip=createTripNarrator(s,{say:(t,ms)=>host.toast(t,ms)});
+ // The existing round-trip has a real leg goal; narration reads it instead of
+ // promoting the story overlook while PONCO is still on the outward road.
+ const trip=createTripNarrator(s,{say:(t,ms)=>host.toast(t,ms),goal:()=>ride.goal});
  let narrating=false,combatWasActive=false;
  const b=document.createElement('button');
  b.id='ponco-intro-drive';b.className='press';b.type='button';
@@ -97,10 +133,36 @@ export function installIntroRide(host,profile){
  const note=document.createElement('p');note.id='ponco-intro-note';note.className='ponco-intro-note';note.textContent=INTRO_GUIDE;
  note.style.cssText='position:absolute;left:calc(var(--left) + 104px);top:calc(var(--top) + 130px);margin:0;max-width:min(190px,calc(100vw - var(--left) - 104px - var(--right)));padding:3px 7px;border-left:2px solid #75a9d6;border-radius:0 5px 5px 0;background:#12161fcc;color:#f3e6cc;font-size:12px;font-weight:600;line-height:1.4;letter-spacing:.02em;text-shadow:0 1px 2px #000;pointer-events:none';
  const combatButton=document.createElement('button');
- combatButton.type='button';combatButton.dataset.poncoCombat='';combatButton.textContent='PONCO運転';
+ combatButton.type='button';combatButton.dataset.poncoCombat='';combatButton.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><g data-ponco-face><path d="M12 6V3m-6 4h12l2 3v7l-2 3H6l-2-3v-7zM8 13h1m6 0h1m-6 4h4"/></g><g data-ponco-hand><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M5 9l5 2m9-2-5 2m-2 3v6"/></g></svg><span aria-hidden="true"></span>';
  document.querySelector('.adventure-seat-tools').append(combatButton);
+ const driverChoice=()=>poncoDriverChoice(s,{
+   rideRunning:ride.mode==='running',
+   rideCanStart:ride.canStart,
+   combatActive:combat.active,
+   combatCanStart:combat.canStart(),
+   destinationActive:fieldNavigation(s,null,ride.goal).active,
+ });
  seatTap(combatButton,()=>{
    if(host.paused)return;
+   if(s.crewView==='drive'){
+     const choice=driverChoice();
+     if(choice.action==='manual'){
+       if(ride.mode==='running'){ride.stop();return}
+       if(combat.active){combat.stop();host.releasePassengerView?.();return}
+       return;
+     }
+     if(choice.action==='round-trip'){
+       startIntroRide(ride,(t,ms)=>host.toast(t,ms));
+       return;
+     }
+     if(choice.action==='combat'){
+       if(combat.start()){host.preferPassengerView();host.toast('PONCO運転中。照準と発射はあなたが操作。',2200);}
+       return;
+     }
+     // A formerly available control may have been pressed exactly as eligibility changed.
+     host.toast(choice.detail||combatRideRefusal(s),2800);
+     return;
+   }
    if(ride.mode==='running'){ride.stop();return}
    if(combat.active){combat.stop();host.releasePassengerView?.();return}
    if(combat.start()){host.preferPassengerView();host.toast('PONCO運転中。照準と発射はあなたが操作。',2200);}
@@ -128,17 +190,35 @@ export function installIntroRide(host,profile){
      if(!narrating){trip.begin();narrating=true}
      trip.update();
    }else narrating=false;
-   b.hidden=s.townSeat||host.paused||(ride.mode==='off'&&!ride.restartable);
-   const driveLabel=ride.mode==='running'?'手動運転に戻す':(ride.mode==='off'&&ride.restartable?'PONCOで再出発':'PONCOで出発');
-   if(b.textContent!==driveLabel)b.textContent=driveLabel;
-   note.hidden=!introGuideVisible(eligible,ride.mode,b.hidden);
+   // The PONCO control stays available in every seat. In the driver seat it
+   // never offers arbitrary-destination auto-drive: only the existing official
+   // round-trip is one visible destination+action choice while it can start,
+   // and otherwise it shows up-front "won't drive" guidance instead of
+   // refusing in text after a press.
    const active=combat.active||ride.mode==='running';
-   host.setAutoDriving?.(active);
-   const label=active?'手動に戻す':'PONCO運転';
-   if(combatButton.textContent!==label){
-     combatButton.textContent=label;combatButton.setAttribute('aria-pressed',String(active));
+   const driverSeat=s.crewView==='drive';
+   const choice=driverSeat?driverChoice():null;
+   // In the driver seat the seat control is the one PONCO entry: it carries
+   // the destination+action while the official round-trip can start, shows
+   // no-drive guidance otherwise, and keeps "手動運転に戻す" while running.
+   // One control for the actual action, never a persistent disabled card.
+   b.hidden=true;
+   note.hidden=true;
+   host.setAutoDriving?.(active,ride.goal);
+   const canStart=driverSeat?!!choice.action:!s.destination&&combat.canStart();
+   const hidden=!!(s.townSeat||host.paused||s.tier||s.disabled||(!active&&!canStart));
+   if(hidden&&!combatButton.hidden&&document.activeElement===combatButton&&!host.paused){
+     const fallback=document.querySelector('[data-crew-view]:not([hidden]), #field-map-toggle');
+     fallback?.focus({preventScroll:true});
    }
-   combatButton.hidden=s.townSeat||host.paused||!!s.tier||!!s.disabled||(!active&&s.crewView==='drive');
+   combatButton.hidden=hidden;
+   const label=driverSeat?(choice.detail||choice.label):(active?'手動に戻る':'PONCO運転');
+   if(combatButton.getAttribute('aria-pressed')!==String(active))combatButton.setAttribute('aria-pressed',String(active));
+   if(combatButton.getAttribute('aria-label')!==label)combatButton.setAttribute('aria-label',label);
+   if(combatButton.title!==label)combatButton.title=label;
+   const caption=active?'手動':(driverSeat&&choice.mode==='round-trip'?SALVAGE_NAME:'PONCO');
+   const word=combatButton.querySelector('span');
+   if(word.textContent!==caption)word.textContent=caption;
  });
  const manual=document.querySelector('#field-turn');
  const cancelTurn=()=>{ride.stop();combat.stop();host.releasePassengerView?.();};
