@@ -21,6 +21,16 @@
   width: 100%;
   height: 100%;
   display: block;
+  filter: contrast(1.04) saturate(1.08);
+}
+
+/* 軽量フィルム調カラーグレード＆周辺減光ビネット */
+.k3-grade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(6, 10, 22, 0.34) 100%);
 }
 
 .k3-root.is-title .k3-hud-tl,

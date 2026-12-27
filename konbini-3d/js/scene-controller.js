@@ -2,9 +2,76 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=9';
+import { buildKonbiniScene } from './store-builder.js?v=11';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
 import { COMMUTE_DURATION } from './engine.js?v=9';
+
+/**
+ * 夕暮れトワイライト＆店内蛍光灯・街ネオンを焼き込んだ軽量環境マップ（PMREM IBL）
+ * 1回だけ生成して車・ガラス・金属ハンマー・床の映り込みを劇的に向上させる。
+ */
+function buildTwilightEnvMap(THREE, renderer) {
+  const envScene = new THREE.Scene();
+  const skyGeo = new THREE.SphereGeometry(20, 20, 12);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: /* glsl */ `
+      varying vec3 vD;
+      void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vD;
+      void main() {
+        float h = vD.y;
+        vec3 col;
+        if (h >= 0.0) {
+          col = mix(vec3(0.95, 0.56, 0.32), vec3(0.32, 0.24, 0.38), smoothstep(0.0, 0.26, h));
+          col = mix(col, vec3(0.08, 0.13, 0.26), smoothstep(0.22, 0.85, h));
+        } else {
+          col = mix(vec3(0.16, 0.14, 0.18), vec3(0.06, 0.08, 0.12), smoothstep(0.0, -0.6, h));
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  envScene.add(new THREE.Mesh(skyGeo, skyMat));
+
+  // 天井蛍光灯ストリップ（金属・床・車のハイライト用）
+  const stripGeo = new THREE.PlaneGeometry(14, 1.8);
+  const stripMat = new THREE.MeshBasicMaterial({ color: '#fff7e6', side: THREE.DoubleSide });
+  for (const z of [-4, 4]) {
+    const m = new THREE.Mesh(stripGeo, stripMat);
+    m.rotation.x = Math.PI * 0.5;
+    m.position.set(0, 9, z);
+    envScene.add(m);
+  }
+  // 都会のネオン色アクセント反射パネル
+  const neonGeo = new THREE.PlaneGeometry(6, 3);
+  const neons = [
+    { pos: [-10, 2.5, 9], ry: Math.PI * 0.35, col: '#38bdf8' },
+    { pos: [10, 2.5, 9], ry: -Math.PI * 0.35, col: '#f59e0b' },
+    { pos: [0, 3.0, -12], ry: 0, col: '#34d399' },
+  ];
+  const neonMats = [];
+  for (const n of neons) {
+    const nm = new THREE.MeshBasicMaterial({ color: n.col, side: THREE.DoubleSide });
+    neonMats.push(nm);
+    const mesh = new THREE.Mesh(neonGeo, nm);
+    mesh.position.set(n.pos[0], n.pos[1], n.pos[2]);
+    mesh.rotation.y = n.ry;
+    envScene.add(mesh);
+  }
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const rt = pmrem.fromScene(envScene, 0.035);
+  pmrem.dispose();
+
+  skyGeo.dispose(); skyMat.dispose();
+  stripGeo.dispose(); stripMat.dispose();
+  neonGeo.dispose(); neonMats.forEach((m) => m.dispose());
+  return rt;
+}
 
 function createCounterItemMesh(item) {
   const group = new THREE.Group();
@@ -179,7 +246,7 @@ export class Konbini3DView {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 1.04;
 
     this.camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.1, 180);
     this.camera.rotation.order = 'YXZ';
@@ -187,6 +254,8 @@ export class Konbini3DView {
     const built = buildKonbiniScene(THREE);
     this.scene = built.scene;
     this.store = built;
+    this.envRT = buildTwilightEnvMap(THREE, this.renderer);
+    this.scene.environment = this.envRT.texture;
     this.scene.add(this.camera);
 
     // 一人称の持ち物：正位置ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
@@ -220,16 +289,16 @@ export class Konbini3DView {
     shaft.position.set(0, 0.17, 0);
     const collar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.024, 0.020, 0.045, 10),
-      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.3, metalness: 0.82 })
+      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.25, metalness: 0.85, envMapIntensity: 1.25 })
     );
     collar.position.set(0, 0.295, 0);
     const hammerDrum = new THREE.Mesh(
       new THREE.CylinderGeometry(0.055, 0.055, 0.20, 14),
-      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.32, metalness: 0.35 })
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.28, metalness: 0.40, envMapIntensity: 1.15 })
     );
     hammerDrum.rotation.x = Math.PI * 0.5;
     hammerDrum.position.set(0, 0.34, 0);
-    const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.26, metalness: 0.58 });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.22, metalness: 0.65, envMapIntensity: 1.25 });
     const capF = new THREE.Mesh(new THREE.CylinderGeometry(0.059, 0.059, 0.028, 14), capMat);
     capF.rotation.x = Math.PI * 0.5;
     capF.position.set(0, 0.34, -0.108);
@@ -789,6 +858,11 @@ export class Konbini3DView {
 
   dispose() {
     if (this.store && this.store.dispose) this.store.dispose();
+    if (this.envRT) {
+      this.scene.environment = null;
+      this.envRT.dispose();
+      this.envRT = null;
+    }
     if (this.clerkRig) {
       disposeHumanRig(this.clerkRig);
       this.clerkRig = null;

@@ -169,7 +169,8 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   const gltfLoader = new GLTFLoader();
 
   // ---- PBR マテリアル ----
-  const asphaltMat = pbr.makeMat('asphalt', { color: '#b4b8c0', normalScale: 0.72, metalness: 0.0 });
+  const asphaltMat = pbr.makeMat('asphalt', { color: '#b4b8c0', normalScale: 0.72, metalness: 0.0, roughness: 0.76 });
+  asphaltMat.envMapIntensity = 0.55;
   const concreteMat = pbr.makeMat('concrete', { color: '#c4c0b8', normalScale: 0.62, metalness: 0.0 });
   const facadeTileMat = pbr.makeMat('facade_tiles', { color: '#d0cdc4', normalScale: 0.6, metalness: 0.05 });
   const alumMat = pbr.makeMat('ms_aluminium', { color: '#b0b8c4', normalScale: 0.45, metalness: 0.68 });
@@ -446,6 +447,80 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   streetLight.position.set(-4.2, 5.4, 12.2);
   root.add(streetLight);
 
+  // ---- 軽量な偽ボリューメトリック光柱（InstancedMesh 1ドローコール：街灯6＋軒下5） ----
+  const beamMat = new THREE.MeshBasicMaterial({
+    map: atlases.volumetricBeamTex,
+    transparent: true,
+    opacity: 0.14,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const beamConeGeo = new THREE.CylinderGeometry(0.18, 1.85, 1.0, 12, 1, true);
+  const beamCount = poleCoords.length + 5;
+  const beamMesh = new THREE.InstancedMesh(beamConeGeo, beamMat, beamCount);
+  const bColor = new THREE.Color();
+  const bd = new THREE.Object3D();
+  let bIdx = 0;
+  for (const [px, pz] of poleCoords) {
+    const towardRoad = pz < 16 ? 1 : -1;
+    bd.position.set(px, 2.82, pz + towardRoad * 0.96);
+    bd.rotation.set(0, 0, 0);
+    bd.scale.set(1.0, 5.45, 1.0);
+    bd.updateMatrix();
+    beamMesh.setMatrixAt(bIdx, bd.matrix);
+    bColor.set('#ffcf86');
+    beamMesh.setColorAt(bIdx, bColor);
+    bIdx++;
+  }
+  for (const dx of [-4.6, -2.3, 0.0, 2.3, 4.6]) {
+    bd.position.set(dx, 1.60, 5.82);
+    bd.rotation.set(0, 0, 0);
+    bd.scale.set(0.56, 3.05, 0.56);
+    bd.updateMatrix();
+    beamMesh.setMatrixAt(bIdx, bd.matrix);
+    bColor.set('#fff3d6');
+    beamMesh.setColorAt(bIdx, bColor);
+    bIdx++;
+  }
+  beamMesh.instanceMatrix.needsUpdate = true;
+  if (beamMesh.instanceColor) beamMesh.instanceColor.needsUpdate = true;
+  root.add(beamMesh);
+
+  // ---- 路面の光だまり（InstancedMesh 1ドローコール：街灯6＋店舗入口1） ----
+  const poolMat = new THREE.MeshBasicMaterial({
+    map: atlases.lightPoolTex,
+    transparent: true,
+    opacity: 0.24,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const poolGeo = new THREE.PlaneGeometry(1, 1);
+  const poolMesh = new THREE.InstancedMesh(poolGeo, poolMat, poleCoords.length + 1);
+  let pIdx = 0;
+  for (const [px, pz] of poleCoords) {
+    const towardRoad = pz < 16 ? 1 : -1;
+    bd.position.set(px, 0.004, pz + towardRoad * 0.96);
+    bd.rotation.set(-Math.PI * 0.5, 0, 0);
+    bd.scale.set(5.2, 5.2, 1);
+    bd.updateMatrix();
+    poolMesh.setMatrixAt(pIdx, bd.matrix);
+    bColor.set('#ffcf86');
+    poolMesh.setColorAt(pIdx, bColor);
+    pIdx++;
+  }
+  // 自動ドア前の暖かい漏れ光
+  bd.position.set(0, 0.089, 6.2);
+  bd.rotation.set(-Math.PI * 0.5, 0, 0);
+  bd.scale.set(5.6, 3.0, 1);
+  bd.updateMatrix();
+  poolMesh.setMatrixAt(pIdx, bd.matrix);
+  bColor.set('#fff5de');
+  poolMesh.setColorAt(pIdx, bColor);
+  poolMesh.instanceMatrix.needsUpdate = true;
+  if (poolMesh.instanceColor) poolMesh.instanceColor.needsUpdate = true;
+  root.add(poolMesh);
+
   // ---- 向かい側のガードレール・信号機 ----
   for (let gx = -18; gx <= 18; gx += 4.5) {
     if (Math.abs(gx) < 2.2) continue;
@@ -701,12 +776,14 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
           const m = child.material.clone();
           if (m.name === 'Blue') {
             m.color.set(spec.color);
-            m.roughness = 0.28;
-            m.metalness = 0.55;
+            m.roughness = 0.18;
+            m.metalness = 0.64;
+            m.envMapIntensity = 1.45;
           } else if (m.name === 'Windows') {
             m.color.set('#142233');
-            m.roughness = 0.1;
-            m.metalness = 0.85;
+            m.roughness = 0.06;
+            m.metalness = 0.90;
+            m.envMapIntensity = 1.55;
           } else if (m.name === 'TailLights') {
             m.emissive.set('#ef4444');
             m.emissiveIntensity = 0.42;
@@ -802,6 +879,8 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
       storefrontMat.emissiveIntensity = night01 > 0.5 ? 0.72 : 0.55;
       streetLight.intensity = night01 > 0.5 ? 14.0 : 10.5;
       avenueLight.intensity = night01 > 0.5 ? 13.0 : 9.0;
+      beamMat.opacity = night01 > 0.5 ? 0.22 : 0.14;
+      poolMat.opacity = night01 > 0.5 ? 0.34 : 0.24;
     },
     update(dt, elapsed) {
       sky.uniforms.uTime.value = elapsed || 0;

@@ -559,12 +559,43 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     }
   });
 
-  // 床・地面のソフト接地シャドウ
+  // 床・地面のソフト接地シャドウ（接地AOを少し引き締め）
   const contactShadowTex = mk(128, 128, (ctx, w, h) => {
-    const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, w * 0.5);
-    g.addColorStop(0.0, 'rgba(8, 10, 14, 0.52)');
-    g.addColorStop(0.65, 'rgba(8, 10, 14, 0.24)');
-    g.addColorStop(1.0, 'rgba(8, 10, 14, 0.0)');
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 8, w * 0.5, h * 0.5, w * 0.5);
+    g.addColorStop(0.0, 'rgba(6, 8, 14, 0.66)');
+    g.addColorStop(0.58, 'rgba(6, 8, 14, 0.28)');
+    g.addColorStop(1.0, 'rgba(6, 8, 14, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+
+  // 軽量な偽ボリューメトリック光柱テクスチャ（上端から下へ滑らかに減衰）
+  const volumetricBeamTex = mk(128, 256, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      // 上端付近でふわっと立ち上がり、下に向かって指数的に消える
+      const vert = Math.pow(1.0 - v, 1.85) * Math.min(1.0, v * 12.0);
+      for (let x = 0; x < w; x++) {
+        const u = x / (w - 1);
+        const horiz = Math.sin(u * Math.PI);
+        const a = Math.max(0, Math.min(255, Math.round(vert * (0.45 + 0.55 * horiz) * 230)));
+        const idx = (y * w + x) * 4;
+        img.data[idx] = 255;
+        img.data[idx + 1] = 255;
+        img.data[idx + 2] = 255;
+        img.data[idx + 3] = a;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+
+  // 街灯・入口の路面光だまりテクスチャ
+  const lightPoolTex = mk(128, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 4, w * 0.5, h * 0.5, w * 0.5);
+    g.addColorStop(0.0, 'rgba(255, 240, 200, 0.92)');
+    g.addColorStop(0.45, 'rgba(255, 210, 140, 0.36)');
+    g.addColorStop(1.0, 'rgba(255, 190, 100, 0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   });
@@ -749,6 +780,8 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     atmScreenTex,
     buildingWindowsTex,
     contactShadowTex,
+    volumetricBeamTex,
+    lightPoolTex,
     graffitiTex,
     breachHoleTex,
     urbanSigns,

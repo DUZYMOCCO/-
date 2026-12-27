@@ -5,8 +5,8 @@
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
 import { STORE_BOUNDS } from './store-layout.js?v=9';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=9';
-import { buildExteriorScenery } from './exterior-scenery.js?v=9';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=11';
+import { buildExteriorScenery } from './exterior-scenery.js?v=11';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -78,8 +78,8 @@ function createGeoBatch(THREE) {
 
 export function buildKonbiniScene(THREE) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#242b3f');
-  scene.fog = new THREE.FogExp2('#242b3f', 0.014);
+  scene.background = new THREE.Color('#1b2338');
+  scene.fog = new THREE.FogExp2('#1b2338', 0.0135);
 
   const root = new THREE.Group();
   scene.add(root);
@@ -90,8 +90,8 @@ export function buildKonbiniScene(THREE) {
   const atlases = buildJapaneseAtlases(THREE, texRegistry);
   const batch = createGeoBatch(THREE);
 
-  // ---- ライティング（白飛びゼロ＆夕暮れ外景とのコントラスト調整） ----
-  const hemi = new THREE.HemisphereLight('#dce8ff', '#6c6258', 0.72);
+  // ---- ライティング（夕暮れの青さと店内の暖色のコントラスト強化） ----
+  const hemi = new THREE.HemisphereLight('#9ec4ff', '#584b40', 0.68);
   scene.add(hemi);
 
   const mainLightL = new THREE.PointLight('#fff6e9', 7.8, 13.0, 1.65);
@@ -114,21 +114,26 @@ export function buildKonbiniScene(THREE) {
   warmerLight.position.set(-2.05, 1.32, -2.85);
   scene.add(warmerLight);
 
-  const extDirLight = new THREE.DirectionalLight('#a8bfe8', 0.48);
+  const extDirLight = new THREE.DirectionalLight('#9ab8eb', 0.52);
   extDirLight.position.set(4, 9, 16);
   scene.add(extDirLight);
 
-  // ---- Poly Haven & MatSynth PBR マテリアル ----
-  const floorMat = pbr.makeMat('terrazzo', { color: '#f4f0e8', normalScale: 0.35, metalness: 0.05 });
+  // ---- Poly Haven & MatSynth PBR マテリアル（PMREM環境反射に最適化） ----
+  const floorMat = pbr.makeMat('terrazzo', { color: '#f4f0e8', normalScale: 0.35, metalness: 0.08, roughness: 0.68 });
+  floorMat.envMapIntensity = 0.72;
   floorMat.emissive.set('#22211e');
-  floorMat.emissiveIntensity = 0.28;
+  floorMat.emissiveIntensity = 0.24;
   const wallMat = pbr.makeMat('ms_drywall', { color: '#e6e1d7', normalScale: 0.42, metalness: 0.0 });
   const ceilMat = pbr.makeMat('ms_drywall', { color: '#d8d5ce', normalScale: 0.35, metalness: 0.0 });
   const oakMat = pbr.makeMat('ms_oak', { color: '#d8c2a6', normalScale: 0.65, metalness: 0.0 });
-  const quartzMat = pbr.makeMat('ms_quartz', { color: '#e4dfd6', normalScale: 0.32, metalness: 0.05 });
+  const quartzMat = pbr.makeMat('ms_quartz', { color: '#e4dfd6', normalScale: 0.32, metalness: 0.06, roughness: 0.72 });
+  quartzMat.envMapIntensity = 0.78;
   const brushedSteelMat = pbr.makeMat('ms_brushed_steel', { color: '#cfd6de', normalScale: 0.48, metalness: 0.72 });
+  brushedSteelMat.envMapIntensity = 1.08;
   const alumMat = pbr.makeMat('ms_aluminium', { color: '#a5b0bd', normalScale: 0.42, metalness: 0.68 });
+  alumMat.envMapIntensity = 1.08;
   const millSteelMat = pbr.makeMat('ms_mill_steel', { color: '#8f98a6', normalScale: 0.48, metalness: 0.56 });
+  millSteelMat.envMapIntensity = 1.05;
 
   const shelfMetalMat = new THREE.MeshStandardMaterial({ color: '#d4d8df', roughness: 0.42, metalness: 0.25 });
   const shelfGreenMat = new THREE.MeshStandardMaterial({ color: '#0f8a4c', roughness: 0.45, metalness: 0.1 });
@@ -137,16 +142,17 @@ export function buildKonbiniScene(THREE) {
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#c8e4ef',
     transparent: true,
-    opacity: 0.22,
-    roughness: 0.10,
-    metalness: 0.25,
+    opacity: 0.20,
+    roughness: 0.06,
+    metalness: 0.35,
+    envMapIntensity: 1.35,
     depthWrite: false,
   });
   const shadowMat = new THREE.MeshBasicMaterial({
     map: atlases.contactShadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.68,
+    opacity: 0.72,
   });
   const trofferGlowMat = new THREE.MeshBasicMaterial({ color: '#fffbf0' });
   const coolLedMat = new THREE.MeshBasicMaterial({ color: '#e0f7ff' });
@@ -579,6 +585,22 @@ export function buildKonbiniScene(THREE) {
   for (const lz of [-3.3, -2.15, -1.0, 0.14, 1.28, 2.42]) {
     batch.addBox('cool_led', 4.92, 1.12, lz, 0.028, 1.82, 0.028);
   }
+  // 冷蔵ケースからほんのり漏れ出す冷気ブルーの軽量偽ボリューメトリック光幕
+  const coolerVeil = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 1.85),
+    new THREE.MeshBasicMaterial({
+      map: atlases.volumetricBeamTex,
+      color: '#7dd3fc',
+      transparent: true,
+      opacity: 0.08,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  coolerVeil.rotation.y = -Math.PI * 0.5;
+  coolerVeil.position.set(4.66, 1.12, -0.5);
+  root.add(coolerVeil);
 
   // 開閉できる中央扉（冷蔵庫ダイバー用！）
   const fridgePivot = new THREE.Group();
@@ -787,14 +809,14 @@ export function buildKonbiniScene(THREE) {
         extDirLight.intensity = 0.1;
         exterior.setNight(1.0);
       } else {
-        scene.background.set('#242b3f');
-        scene.fog.color.set('#242b3f');
-        scene.fog.density = 0.014;
-        hemi.intensity = 0.72;
+        scene.background.set('#1b2338');
+        scene.fog.color.set('#1b2338');
+        scene.fog.density = 0.0135;
+        hemi.intensity = 0.68;
         mainLightL.intensity = 7.8;
         mainLightR.intensity = 7.8;
         mainLightF.intensity = 6.8;
-        extDirLight.intensity = 0.48;
+        extDirLight.intensity = 0.52;
         exterior.setNight(0.0);
       }
     },

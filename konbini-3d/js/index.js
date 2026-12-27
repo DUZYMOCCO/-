@@ -6,7 +6,7 @@ import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { KonbiniActionGame } from './engine.js?v=9';
-import { Konbini3DView } from './scene-controller.js?v=10';
+import { Konbini3DView } from './scene-controller.js?v=11';
 import {
   unlockSfx,
   playDoorChime,
@@ -37,7 +37,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=9', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=11', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -84,6 +84,7 @@ export default {
     this.container.innerHTML = `
       <div class="k3-root is-title" id="k3-root">
         <canvas class="k3-canvas" id="k3-canvas"></canvas>
+        <div class="k3-grade"></div>
         <div class="k3-markers" id="k3-markers"></div>
         <div class="k3-crosshair" id="k3-crosshair"></div>
         <div class="k3-shout hidden" id="k3-shout"></div>
@@ -395,7 +396,7 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.5.1`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.6.0`;
   },
 
   startRun(nextDay = false) {

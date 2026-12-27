@@ -1,5 +1,30 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-28 — v2.6.0 環境マップ（PMREM IBL）・軽量偽ボリューメトリック光・色調補正＆接地AO引き締め
+- **やったこと**:
+  - **1. PMREM 環境マップ反射（`scene-controller.js` + `store-builder.js` + `exterior-scenery.js`）**:
+    - 夕暮れ空グラデーション＋蛍光灯ストリップ2本＋都会ネオン反射板3枚を描いた軽量仮シーンから、起動時に1回だけ `PMREMGenerator.fromScene()` で `scene.environment` をベイク。
+    - 駐車セダン塗装・ガラス・店内テラゾ床・ハンマー金具・ステンレス什器に `envMapIntensity` / `roughness` を最適化（`toneMappingExposure = 1.04`）。`dispose()` 時に `envRT` も解放。
+  - **2. 軽量な偽ボリューメトリック光＆路面光だまり（`pbr-textures.js` + `exterior-scenery.js` + `store-builder.js`）**:
+    - 縦減衰＋横サイン減衰で端が硬くならない `volumetricBeamTex` と放射状 `lightPoolTex` を追加。
+    - 街灯6灯＋軒下ダウンライト5灯の半透明光柱コーン（`InstancedMesh` 1コール）、街灯6＋入口漏れ光1の路面光だまり（`InstancedMesh` 1コール）、ドリンク冷蔵庫前の淡いシアン冷気光幕を配置。夜間モード時は不透明度を自動強化。
+  - **3. 色調補正（Color Grade）＆接地AO引き締め（`konbini3d.css` + `index.js` + `pbr-textures.js`）**:
+    - `.k3-canvas` に `contrast(1.04) saturate(1.08)`、周辺減光ビネット `.k3-grade` を追加。夕暮れの環境色・フォグを `#1b2338` に引き締め、`contactShadowTex` の芯を濃くして接地感を強化。
+  - `sw-assets.js` を `version: 'v11'` / `gameVersion: '2.6.0'` に更新し内部 `?v=11` を反映。
+- **なぜ**:
+  - ユーザーと整理した3D品質向上項目のうち、スマホWebGLで軽く体感差が大きい①環境マップ反射 ②偽ボリューメトリック光 ③色調＆接地AOの3点を導入するため。
+- **検証結果**:
+  - `node --check konbini-3d/js/*.js konbini-3d/sw-assets.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**17/17 通過**（127.1ms）。
+  - ヘッドレス Chrome CDP 実画面確認（3視点目視、`ERRS: []`）：
+    - `shot_v260_interior.png`：`calls: 319`, `triangles: 45,450`, `hasEnv: true`（テラゾ床・ハンマー金具のツヤ、クーラー光幕、締まった色調を確認）。
+    - `shot_v260_exterior.png`：`calls: 497`, `triangles: 97,532`（軒下5灯の柔らかい光柱コーン、入口漏れ光、セダンボディの環境反射を確認）。
+    - `shot_v260_street.png`：`calls: 79`, `triangles: 4,394`（街灯ビームの柔らかい落ち方とネオン街並みを確認）。
+- **残したこと**:
+  - iPhone Safari 実機でのフレームレート確認（特に外観全景 `calls: 497` 時の滑らかさ）。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-27 — v2.5.1 右画面タップ誤パンチを廃止＆商品タップスキャン判定を拡大
 - **やったこと**:
   - `js/index.js`: `lookPointerId` のクイックタップ時に `pickCounterItem()` が外れた場合の `this.triggerPunch()` フォールバックを削除。画面タップは商品スキャン専用にし、殴打は右下の `🔨 殴る！` ボタン（押しっぱなし連打＋ドラッグ視点追従）および PC `Space` キー専用に分離。
