@@ -7,7 +7,7 @@
 4. **軽量バッチ化＆接地・露出管理**: 静的パーツ・周辺建築・遠景高層タワーを `createGeoBatch` で結合、商品は `InstancedMesh` 化、人体リグのジオメトリは `WeakMap` で共有キャッシュ、全什器・車両にソフト接地シャドウを配置、`toneMappingExposure = 0.96` で白飛びゼロを維持。
 
 ## 概要
-Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と、自動ドアからそのまま歩いて出られる夕暮れの都会の街並みを一人称で移動しながら、普通の客がカウンターに置いた商品をタップでスキャンし、**店内7種（天井ぶち抜き・壁ぶち抜き含む）＋店外7種＝計14種の迷惑客**を殴って吹っ飛ばしたりグニャッと脱力ラグドールで倒したりできるアクションコメディ（**`v2.5.0`** / キャッシュ **`v9`**）。
+Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と、自動ドアからそのまま歩いて出られる夕暮れの都会の街並みを一人称で移動しながら、普通の客がカウンターに置いた商品をタップでスキャンし、**店内7種（天井ぶち抜き・壁ぶち抜き含む）＋店外7種＝計14種の迷惑客**を殴って吹っ飛ばしたりグニャッと脱力ラグドールで倒したりできるアクションコメディ（**`v2.5.1`** / キャッシュ **`v10`**）。
 `store-builder.js` は `setLightingMode('bright' | 'night')` で夕暮れトワイライトと深夜ホラー照明を切替可能。
 
 ## いまの機能
@@ -27,7 +27,7 @@ Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と�
   - 日本語縦型ネオン看板6基（壁面固定アーム付き）、1F路面店ショーウィンドウ＆オーニング、ガラス製バス停シェルター＋時刻表、歩行者用信号機、向かい側自販機、遠景高層都市スカイライン10棟（縦リピート窓＋点滅航空障害灯）、横断歩道の暖色街路ライト。
 - **レジカウンター商品置き＆タップでスキャン（`engine.js` + `scene-controller.js` + `index.js`、v2.2.0）**:
   - 通常客がレジに並ぶと `COUNTER_SLOTS`（POSを左・コーヒーマシンを左端へ寄せた中央開放天板＋スキャン用マット上）に1〜3点の3D商品（おにぎり・幕の内弁当・カップ麺・緑茶PET・サンドイッチ・ホットコーヒー）を配置。
-  - 画面上の商品を直接タップ（`THREE.Raycaster` + 大きめ透明ヒット球）すると `ピッ！` 音＋赤レーザーフラッシュでスキャン（誤パンチ防止）。`📟 スキャン (残N)` ボタン／`E`／`Enter` でも順次スキャン可能。全点スキャン完了で会計成立。
+  - 画面上の商品を直接タップ（`THREE.Raycaster` ヒット球 `0.24m` ＋ `54px` 画面距離フォールバック）すると `ピッ！` 音＋赤レーザーフラッシュでスキャン。**画面タップによる誤パンチは無効化済み（v2.5.1）**。殴るのは右下の `🔨 殴る！` ボタン（押しっぱなし連打＋ドラッグ視点追従）および PC `Space` キー専用。
 - **店内建築＆什器（`store-builder.js`）**:
   - Poly Haven `terrazzo_tiles` 床、`rectangular_facade_tiles_02` 外壁タイル、`WetFloorSign_01`、`wall_clock`
   - MatSynth `ms_drywall` / `ms_oak` / `ms_quartz` / `ms_brushed_steel` / `ms_aluminium` / `ms_mill_steel`
@@ -44,8 +44,8 @@ Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と�
 - **実録フォーリー＆物理モデルベル効果音（`js/sfx.js` + `assets/sfx/*.wav`、v2.5.0）**:
   - 従来の電子オシレーター音を全廃し、**Lumina SFX** で事前レンダリングした CC0 実録フォーリー＋物理モデルベル（22.05kHz 16-bit mono WAV、全**21本**・約**544 KB**）を Web Audio `AudioBuffer` で先読み・低遅延再生（`DynamicsCompressorNode` 通過）。
   - 殴打音4種ランダム（`punch_bogo` / `punch_baki` / `punch_bashi` / **`punch_guki` グキィッ！**。脱力ラグドール系では `punch_guki` 発生率アップ）、**全5倒れ方対応の重量落下音**（`ragdoll_thud` ドサァァッ！／`launched` 着地時 `ragdoll_crash` ドゴォ・ドサッ！）、ぶち抜き破壊音（`breach_crash` ドガァン・ガラガラ）、花火（`firework_pop`）、車アラーム（`car_alarm`）、爆音重低音（`street_noise`）、レジ会計（`checkout_chime` 実録ドロワー＋コイン＋真鍮ベル `ガチャン…チィィーン！`）、POSスキャン（`scan_beep`）、商品置き（`place_item`）、入店チャイム（`door_chime`）、クビ時シャッター音（`gameover`）。
-- **スマホ向け「移動しながら殴る」操作（v2.1.0 継続）**:
-  - 左仮想スティック移動中に右画面クイックタップで即パンチ（カウンター上の商品タップを最優先）、`🥊 殴る！` 押しっぱなし連打＋ドラッグ視点追従、迷惑客優先ロックオン＋`yaw` 45% 吸着＋`0.18m` 微踏み込み。
+- **スマホ向け「移動しながら殴る」操作（v2.1.0 継続・v2.5.1 誤パンチ防止調整）**:
+  - 殴るのは `🔨 殴る！` ボタン専用（押しっぱなし連打＋ドラッグ視点追従）。画面タップは商品スキャン専用に分離し、レジ客への誤爆を防止。迷惑客優先ロックオン＋`yaw` 45% 吸着＋`0.18m` 微踏み込み。
 
 ## 計測値（v2.2.0 ヘッドレス Chrome CDP 実測）
 - `shot1_counter_items`: `calls: 312`, `triangles: 44,872`, `picked: 2 === expected: 2`
@@ -60,7 +60,7 @@ Three.js r170 で本格建築した3Dコンビニ（`一撃マート 24H`）と�
 3. **深夜ホラーモード展開**: `setLightingMode('night')` を活かした怪異客・停電イベントの追加。
 
 ## ファイル構成
-- `konbini-3d/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v9'`, `gameVersion: '2.5.0'`）
+- `konbini-3d/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v10'`, `gameVersion: '2.5.1'`）
 - `konbini-3d/assets/CREDITS.md` — Poly Haven（CC0）/ MatSynth（MPL-2.0）/ `sedan_cc0.glb` / Lumina SFX（CC0録音クレジット）記録
 - `konbini-3d/assets/sfx/` — 21種の 22.05kHz mono WAV（約 **544 KB**）
 - `konbini-3d/assets/models/` — `sedan_cc0.glb`, `polyhaven/{WetFloorSign_01,wall_clock,utility_box_01,security_light,trashbag}/`

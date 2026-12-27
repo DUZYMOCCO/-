@@ -1,5 +1,21 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-27 — v2.5.1 右画面タップ誤パンチを廃止＆商品タップスキャン判定を拡大
+- **やったこと**:
+  - `js/index.js`: `lookPointerId` のクイックタップ時に `pickCounterItem()` が外れた場合の `this.triggerPunch()` フォールバックを削除。画面タップは商品スキャン専用にし、殴打は右下の `🔨 殴る！` ボタン（押しっぱなし連打＋ドラッグ視点追従）および PC `Space` キー専用に分離。
+  - `js/scene-controller.js`: カウンター商品の `hitMesh` 半径を `0.175m` → `0.24m` へ拡大し、`pickCounterItem()` に `Raycaster` がわずかに外れても最寄りの画面上商品（`54px` 以内）を拾うフォールバックを追加。
+  - `sw-assets.js`（`v10` / `2.5.1`）および `index.js`（`scene-controller.js?v=10`, 表示版 `v2.5.1`）を更新。
+- **なぜ**:
+  - ユーザーからの「殴るボタン以外に画面の真ん中右寄りをタップすると殴ってしまい、レジの商品をタップしようとしたら客を殴ってしまう」という操作誤爆を完全に解消するため。
+- **検証結果**:
+  - `node --check konbini-3d/js/index.js konbini-3d/js/scene-controller.js konbini-3d/sw-assets.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**17/17 通過**。
+  - ヘッドレス Chrome CDP 実操作検証：レジ待ち客の目の前で右中央の空きスペースをタップしても殴打が発生せず（`rating: 100`, 客は `waiting` 継続）、商品付近の少しずれた位置をタップしても確実にスキャンでき、`#k3-punch-btn` 押下時のみ殴れることを確認（`ERRS: []`）。
+- **残したこと**:
+  - なし。
+- **つまずいた点**:
+  - なし。
+
 ## 2026-12-27 — v2.5.0 ハンマー上下修正・10日帰宅カットシーン・非番見学モード（オート店員VS迷惑客）
 - **やったこと**:
   - **一人称＆店員ハンマーを正位置へ修正（`scene-controller.js` + `character-rig.js`）**:

@@ -162,7 +162,7 @@ function createCounterItemMesh(item) {
 
   // タップ判定を快適にする大きめ透明ヒット球（Raycaster専用）
   const hitMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.175, 8, 8),
+    new THREE.SphereGeometry(0.24, 8, 8),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
   hitMesh.position.y = 0.095;
@@ -285,7 +285,24 @@ export class Konbini3DView {
     if (hits.length > 0 && hits[0].object.userData.itemId !== undefined) {
       return hits[0].object.userData.itemId;
     }
-    return null;
+    // 指先のわずかなズレを吸収する画面距離フォールバック（54px以内）
+    const tapX = clientX - rect.left;
+    const tapY = clientY - rect.top;
+    let bestId = null;
+    let bestDist = 54;
+    for (const target of this.counterHitTargets) {
+      target.getWorldPosition(this.projVec);
+      this.projVec.project(this.camera);
+      if (this.projVec.z > 1) continue;
+      const sx = (this.projVec.x * 0.5 + 0.5) * rect.width;
+      const sy = (-this.projVec.y * 0.5 + 0.5) * rect.height;
+      const d = Math.hypot(tapX - sx, tapY - sy);
+      if (d <= bestDist) {
+        bestDist = d;
+        bestId = target.userData.itemId;
+      }
+    }
+    return bestId;
   }
 
   spawnScanFlash(x, y, z) {
