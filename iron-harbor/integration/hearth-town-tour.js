@@ -2,6 +2,8 @@ import * as T from '../03_field/vendor/three.module.min.js';
 import {ROOMS,passage,annexStage} from '../03_field/hearth-town-routes.js';
 import {townLandings,townTransit} from '../03_field/hearth-town-transit.js';
 import {makeTownRoom} from '../03_field/hearth-town-art.js';
+import {loadTownRen,REN_WALK_SPEED} from '../03_field/hearth-town-ren.js';
+import {TOWN_LINE_SLOTS,pickTownLineSlot} from '../03_field/hearth-town-line-slot.js';
 // Optional overlay, owns its renderer or borrows an existing renderer via draw().
 // No inventory or quest writes. Actual garden and actual workbench are host callbacks.
 export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuild,progress=()=>({}),onLocation=()=>{},externalDraw=false}={}){
@@ -14,12 +16,28 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
  const guildBtn=document.createElement('button');guildBtn.type='button';guildBtn.className='sector-guild';guildBtn.hidden=true;
  guildBtn.textContent='賞金掲示板';guildBtn.setAttribute('aria-label','ハンターギルドの賞金掲示板を開く');wrap.append(guildBtn);
  guildBtn.style.cssText='position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 74px);left:var(--left);background:#203d43e8;font-size:12px;min-height:42px';
- let id='garage',room=null,ren=null,pose=null,handle=0,old=0,axis=0,last=0,t=0,drag=null,walkFinger=null,w=0,h=0,dropped=false,stageHint=false;const keys=new Set();
+ let id='garage',room=null,ren=null,pose=null,handle=0,old=0,axis=0,last=0,t=0,drag=null,walkFinger=null,walkButton=null,w=0,h=0,dropped=false,stageHint=false;const keys=new Set();
  const listeners=[];const on=(e,k,f,opt)=>{e.addEventListener(k,f,opt);listeners.push(()=>e.removeEventListener(k,f,opt));};
  const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./hearth-town-tour.css',import.meta.url).href;
  document.head.append(style);
+ const renOn=(location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSearchParams(location.search).get('ren-town')==='1';
+ let model=null,modelRequest=null;
+ const ambient=document.createElement('div');ambient.className='town-ambient-line';ambient.dataset.slot=TOWN_LINE_SLOTS[0];
+ ambient.setAttribute('role','status');ambient.setAttribute('aria-live','polite');wrap.append(ambient);
+ function warmRen(){
+  if(!renOn||modelRequest)return;
+  wrap.dataset.renTown='loading';
+  modelRequest=loadTownRen().then(actor=>{
+    model=actor;wrap.dataset.renTown='ready';
+  }).catch(err=>{wrap.dataset.renTown='fallback';console.warn('Ren town asset unavailable',err);});
+ }
  let menuOrigin=null,landscape=matchMedia('(orientation: landscape)').matches;
- function stopMotion(){axis=0;walkFinger=null;drag=null;keys.clear();}
+ function stopMotion(){const heldFinger=walkFinger,heldButton=walkButton,dragFinger=drag?.id;axis=0;walkFinger=null;walkButton=null;drag=null;keys.clear();
+  // A finger held across a menu open/close must not keep pointer capture on
+  // the hidden control; the next walk or look needs a fresh press.
+  if(heldFinger!==null&&heldButton?.hasPointerCapture?.(heldFinger)){try{heldButton.releasePointerCapture(heldFinger);}catch{}}
+  if(dragFinger!==undefined&&cv.hasPointerCapture?.(dragFinger)){try{cv.releasePointerCapture(dragFinger);}catch{}}
+ }
  // While the vehicle draws through the same renderer, keep this room and pose
  // for the return but do not paint or expose a second set of controls.
  function setVehicleCover(covered){
@@ -76,10 +94,28 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
   else revealCurrent();
  });
  function hint(s){msg.textContent=s;last=t+4;}
+// The ambient line is the only subtitle node and reuses itself in the two
+// off-centre local CSS slots. Measure each slot against the visible walk
+// buttons, doorway prompt, map, header, guild board and hint; keep the first
+// clear slot. With no clear slot the line is hidden, never centred or overlapped.
+let lineLayoutKey='';
+function ambientRect(el){const base=wrap.getBoundingClientRect(),r=el.getBoundingClientRect();return {left:r.left-base.left,top:r.top-base.top,right:r.right-base.left,bottom:r.bottom-base.top};}
+function ambientBlockers(){
+ const els=[wrap.querySelector('.sector-walk'),toggle,door,map,wrap.querySelector('header'),guildBtn];
+ if(msg.textContent&&msg.style.opacity!=='0')els.push(msg);
+ return els.filter(el=>el&&!el.hidden&&el.getClientRects().length).map(el=>ambientRect(el)).filter(r=>r.right>r.left&&r.bottom>r.top);
+}
+function placeAmbient(){
+ if(!ambient.textContent)return;
+ const viewport={width:wrap.clientWidth,height:wrap.clientHeight};
+ const candidates=TOWN_LINE_SLOTS.map(slot=>{ambient.dataset.slot=slot;return {slot,rect:ambientRect(ambient)};});
+ const chosen=pickTownLineSlot(candidates,ambientBlockers(),viewport);
+ ambient.dataset.slot=chosen?chosen.slot:'hidden';
+}
  function enter(key='garage',remember=true){if(!ROOMS[key]||ROOMS[key].external)return false;dropped=false;wrap.hidden=false;
   if(!ren&&!externalDraw){try{ren=new T.WebGLRenderer({canvas:cv,alpha:false,antialias:true,powerPreference:'low-power'});ren.setPixelRatio(Math.min(1.65,devicePixelRatio||1));ren.outputColorSpace=T.SRGBColorSpace;}catch(e){wrap.hidden=true;throw e;}}
-  change(key,false,remember);if(!externalDraw&&!handle){old=0;handle=requestAnimationFrame(loop);}return true;}
- function change(next,throughDoor=false,remember=true){const from=id;room?.dispose();id=next;room=makeTownRoom(id,{rescued:progress()?.rescued??0});const [x,y,z,yaw,pitch]=room.start;pose=(throughDoor&&room.arrival(from))||{x,y,z,yaw,pitch};nextDoor=null;door.hidden=true;
+  warmRen();change(key,false,remember);if(!externalDraw&&!handle){old=0;handle=requestAnimationFrame(loop);}return true;}
+ function change(next,throughDoor=false,remember=true){const from=id;model?.reset();room?.dispose();id=next;ambient.textContent='';lineLayoutKey='';room=makeTownRoom(id,{rescued:progress()?.rescued??0,living:renOn});const [x,y,z,yaw,pitch]=room.start;pose=(throughDoor&&room.arrival(from))||{x,y,z,yaw,pitch};nextDoor=null;door.hidden=true;
   wrap.dataset.sector=id;wrap.querySelector('header small').textContent='ロカ ／ '+ROOMS[id].sub;wrap.querySelector('header strong').textContent=ROOMS[id].name;
   closeMap();
   // The annex names its own stage. Remember that so a fast-travel arrival cannot
@@ -127,16 +163,27 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
  function draw(renderer,aspect,dt){if(wrap.hidden||!room)return;dt=Math.max(0,Math.min(.07,dt||0));t+=dt;if(t>last)msg.textContent='';
    // The scene still renders, but opening the map must leave the player where
    // they are. A finger or key held across closing needs a fresh press.
+   const ox=pose.x,oz=pose.z,oy=pose.yaw;
    if(map.hidden){
     const a=axis+Number(keys.has('s')||keys.has('ArrowDown'))-Number(keys.has('w')||keys.has('ArrowUp'));
     const s=Number(keys.has('d'))-Number(keys.has('a'));pose.yaw+=(Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')))*dt*1.4;
-    const x=pose.x+(a*Math.sin(pose.yaw)+s*Math.cos(pose.yaw))*dt*3.85,z=pose.z+(a*Math.cos(pose.yaw)-s*Math.sin(pose.yaw))*dt*3.85;
+    const speed=model?REN_WALK_SPEED:3.85, norm=Math.max(1,Math.hypot(a,s));
+    const x=pose.x+(a*Math.sin(pose.yaw)+s*Math.cos(pose.yaw))*dt*speed/norm,z=pose.z+(a*Math.cos(pose.yaw)-s*Math.sin(pose.yaw))*dt*speed/norm;
     [pose.x,pose.z,pose.y]=room.clamp(x,z);
    }
    const nearby=room.nearest(pose);if(nearby!==nextDoor){nextDoor=nearby;
    if(nearby)door.textContent=nearby.startsWith('vehicle:')?'車両路 › 乗り込む':'通路 › '+ROOMS[nearby].name;}
    door.hidden=!nearby||!map.hidden;guildBtn.hidden=id!=='guild'||!onGuild||!map.hidden;msg.style.opacity=nearby&&map.hidden&&msg.textContent.startsWith('ドラッグ')?'0':'1';
-   room.draw(renderer,aspect,pose,t);}
+   if(model){
+    if(model.object.parent!==room.scene)room.scene.add(model.object);
+    model.update(dt,pose,room.walkFloor(pose),pose.x-ox,pose.z-oz,oy!==pose.yaw);
+   }
+   const line=room.neighbor?.update(dt,pose,map.hidden&&!nearby)||'';
+   if(ambient.textContent!==line)ambient.textContent=line;
+   const layoutKey=line?[line,wrap.clientWidth,wrap.clientHeight,map.hidden?1:0,nextDoor||'',guildBtn.hidden?1:0,msg.textContent,msg.style.opacity].join('|'):'';
+   if(layoutKey!==lineLayoutKey){lineLayoutKey=layoutKey;if(layoutKey)placeAmbient();}
+   room.errand?.update(dt);
+   room.draw(renderer,aspect,pose,t,Boolean(model));}
  function loop(now){if(wrap.hidden||dropped){handle=0;return;}let nw=cv.clientWidth,nh=cv.clientHeight;if(nw!==w||nh!==h){w=nw;h=nh;ren.setSize(w,h,false);}draw(ren,w/Math.max(1,h),old?(now-old)/1000:0);old=now;handle=requestAnimationFrame(loop);}
  function close(){wrap.hidden=true;closeMap();if(handle){cancelAnimationFrame(handle);handle=0;}room?.dispose();room=null;}
  // The field suppresses a synthetic click immediately after a touch drag.
@@ -148,19 +195,20 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
      const landing=nextDoor.slice(8);
      if(onDrive){closeMap();onDrive(landing);}else hint('車両路はまだこの区画に通じていない。');
    }else if(nextDoor)go(nextDoor,true);}else if(b===guildBtn){if(onGuild)onGuild();}else if(b.dataset.townRoute)go(b.dataset.townRoute,false,true);}
- let tap=null,consumedTouch=null;
+ let consumedTouch=null;
+ const routeTaps=new Map();
  // When travel reveals another overlay, a compatibility click at the same
  // position must not press an underlying town/field control.
- on(window,'pointerdown',()=>{consumedTouch=null;},true);
+ on(window,'pointerdown',e=>{consumedTouch=null;routeTaps.delete(e.pointerId);},true);
  on(window,'click',e=>{const c=consumedTouch;if(!c||!e.detail||performance.now()-c.time>600||Math.hypot(e.clientX-c.x,e.clientY-c.y)>12)return;
   consumedTouch=null;e.preventDefault();e.stopImmediatePropagation();},true);
- on(wrap,'pointerdown',e=>{const b=routeButton(e);if(b&&e.pointerType==='touch')tap={b,id:e.pointerId,x:e.clientX,y:e.clientY};});
- on(wrap,'pointerup',e=>{const b=routeButton(e),p=tap;tap=null;if(!b||p?.b!==b||p.id!==e.pointerId||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12)return;
+ on(wrap,'pointerdown',e=>{const b=routeButton(e);if(b&&e.pointerType==='touch')routeTaps.set(e.pointerId,{b,x:e.clientX,y:e.clientY});});
+ on(wrap,'pointerup',e=>{const b=routeButton(e),p=routeTaps.get(e.pointerId);routeTaps.delete(e.pointerId);if(!b||!p||p.b!==b||Math.hypot(e.clientX-p.x,e.clientY-p.y)>12)return;
    consumedTouch={time:performance.now(),x:e.clientX,y:e.clientY};e.preventDefault();act(b);});
- on(wrap,'pointercancel',()=>{tap=null;});on(wrap,'click',e=>{const b=routeButton(e);if(b)act(b,e.detail===0);});
+ on(wrap,'pointercancel',e=>{routeTaps.delete(e.pointerId);});on(wrap,'click',e=>{const b=routeButton(e);if(b)act(b,e.detail===0);});
  for(const b of wrap.querySelectorAll('[data-sector-step]')){
-   on(b,'pointerdown',e=>{if(wrap.hidden||!map.hidden||walkFinger!==null)return;e.preventDefault();walkFinger=e.pointerId;axis=Number(b.dataset.sectorStep);b.setPointerCapture(e.pointerId);});
-   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(b,ev,e=>{if(e.pointerId===walkFinger){walkFinger=null;axis=0;}});
+   on(b,'pointerdown',e=>{if(wrap.hidden||!map.hidden||walkFinger!==null)return;e.preventDefault();walkFinger=e.pointerId;walkButton=b;axis=Number(b.dataset.sectorStep);b.setPointerCapture(e.pointerId);});
+   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(b,ev,e=>{if(e.pointerId===walkFinger){walkFinger=null;walkButton=null;axis=0;}});
  }
  on(cv,'pointerdown',e=>{if(wrap.hidden||!map.hidden||drag)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
  on(cv,'pointermove',e=>{if(!map.hidden||drag?.id!==e.pointerId||!pose)return;pose.yaw-=(e.clientX-drag.x)*.005;pose.pitch=Math.max(-.78,Math.min(.64,pose.pitch-(e.clientY-drag.y)*.005));drag.x=e.clientX;drag.y=e.clientY;});

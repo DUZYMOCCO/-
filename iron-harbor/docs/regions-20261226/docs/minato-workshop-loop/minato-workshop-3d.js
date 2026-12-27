@@ -197,9 +197,9 @@ export function workshop3dStatusText(trialSnapshot) {
     s.stage === 'confirmed' ||
     (Number(s.armorCount) || 0) > 0);
   const armorLabel = armor === 'shell'
-    ? (confirmed ? '確定（甲殻装甲）' : '仮置き（甲殻装甲）')
+    ? (confirmed ? '装着（甲殻装甲）' : '仮置き（甲殻装甲）')
     : '素体';
-  return `受領 ${granted} / 1・未消費 ${outstanding}・消費 ${consumed} ／ 灯りB・装甲${armorLabel}`;
+  return `装甲用の鉄殻 ${granted} / 1・未消費 ${outstanding}・消費 ${consumed} ／ 灯り・装甲${armorLabel}`;
 }
 
 // Independent open/close controller for the 3D workshop. It reuses the same

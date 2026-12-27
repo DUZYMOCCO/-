@@ -44,6 +44,10 @@ export function createPassengerViewOwnership(){
   };
 }
 export function seatDragYaw(value,mode){return turretSeat(mode)?angle(value):clamp(value,-1.14,1.14);}
+// Positive yaw looks right; positive pitch looks up. Screen Y grows down.
+export function seatDragAngles(yaw,pitch,dx,dy,mode){
+  return {yaw:seatDragYaw(yaw+dx*.006,mode),pitch:clamp(pitch-dy*.006,-.60,1.45)};
+}
 export function seatView(p,main,heightAt){
   if(p.townSeat)return mountView(p,heightAt);
   const turret=turretSeat(p.crewView);

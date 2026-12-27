@@ -110,7 +110,7 @@ export function mountLakeDrive(T,parent,{onReturn,onDock,inputCanvas=null}) {
    title.textContent=stage.label;bar.value=Math.min(165,Math.max(0,p.z));
    const canPivot=['apron','garage','surface'].includes(stage.id)&&Math.abs(p.v)<.12;
    pivot.disabled=!canPivot;
-   const goal=landing?landing.label+'の前で停車中。降りれば町の同じ扉に出る。':p.arrived?'往復完了。旧搬入口から戻れます。':p.z>wetGate-8?'水没洞は未開通。後退して転回場へ。':p.bump?'余裕のある方向へ切り返そう。':stage.id==='apron'?'転回場。停止して ↻ を長押しで切り返し。':stage.id==='surface'&&stamp<12?'前進を長押し ／ 左右で運転（PC: WASD・R）':'';
+   const goal=landing?landing.label+'の前で停車中。降りれば町の同じ扉に出る。':p.arrived?'往復完了。旧搬入口から戻れます。':p.z>wetGate-8?'水没洞は未開通。後退して転回場へ。':p.bump&&p.v===0?'余裕のある方向へ切り返そう。':stage.id==='apron'?'転回場。停止して ↻ を長押しで切り返し。':stage.id==='surface'&&stamp<12?'前進を長押し ／ 左右で運転（PC: WASD・R）':'';
    out.textContent=goal;out.hidden=!goal;
    const n=p.arrived?'旧搬入口に戻る':'試走をやめる';if(leaveName!==n)leave.textContent=leaveName=n;
    scene.draw(renderer,p,aspect,dt);

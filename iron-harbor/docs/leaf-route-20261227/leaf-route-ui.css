@@ -1,0 +1,440 @@
+/* 葉の海ルート隔離候補の表示。既存の色（--ink/--gold/--sun/--base）を踏襲。 */
+/* 短横（低い横画面）でも上段の地上HUD（#field-hud の #field-route と .map-button）に
+   重ねない。パネルは上段HUDの高さ（最大 62px）と --top(14px) の下へ置く。
+   top の +64px は 14+64=78 > 14+62=76 の一点だけを見る。 */
+#leaf-route-panel {
+  position: fixed;
+  top: calc(var(--top, max(14px, env(safe-area-inset-top, 0px))) + 64px);
+  right: calc(var(--right, max(12px, env(safe-area-inset-right, 0px))) + 0px);
+  z-index: 40;
+  box-sizing: border-box;
+  width: min(270px, calc(100vw - 16px));
+  --leaf-route-base: #121819;
+  padding: 9px 11px;
+  border: 1px solid rgba(241, 231, 207, .52);
+  border-radius: 10px;
+  background: rgba(18, 24, 25, .9);
+  color: #f1e7cf;
+  font: 12px/1.45 system-ui, "Yu Gothic", "Hiragino Sans", sans-serif;
+  box-shadow: 0 3px 14px rgba(6, 12, 14, .38);
+}
+
+#leaf-route-panel[hidden] {
+  display: none;
+}
+
+/* 規模や検証の説明はプレイヤー向けではないので、hidden の時は表示しない。
+   値は data 属性・snapshot・定数として残す（互換のため）。 */
+#leaf-route-scale[hidden],
+#leaf-route-scale-note[hidden] {
+  display: none;
+}
+
+/* 地点の目印（既存の地図ピンと同じ雫形。新規の画像は足さない）。 */
+.leaf-route-pin {
+  flex: none;
+  position: relative;
+  width: 11px;
+  height: 11px;
+  margin: 1px 0 0 1px;
+  background: #efb459;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: 0 0 0 1px rgba(18, 24, 25, .65);
+}
+
+.leaf-route-pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 50%;
+  background: #121819;
+}
+
+.leaf-route-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+#leaf-route-panel h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: #ffd98b;
+}
+
+/* 現在の規模は入口検証（4〜5km化は塩湖検証の後）。常に同じ位置に出す。 */
+#leaf-route-scale {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid rgba(239, 180, 89, .8);
+  border-radius: 999px;
+  background: rgba(239, 180, 89, .14);
+  color: #ffd98b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+#leaf-route-mode {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #efb459;
+}
+
+#leaf-route-status {
+  margin: 0 0 4px;
+}
+
+#leaf-route-scale-note {
+  margin: 0 0 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #efb459;
+  font-weight: 700;
+}
+
+#leaf-route-note {
+  margin: 0 0 7px;
+  font-size: 11px;
+  color: #cfc6b2;
+}
+
+.leaf-route-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 開く／戻るで共通の最小高さ（タッチ 40px 以上）。 */
+.leaf-route-open,
+.leaf-route-scenery-close {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 40px;
+  border: 1px solid rgba(241, 231, 207, .62);
+  border-radius: 8px;
+  color: #f1e7cf;
+  font: 600 12px/1.2 system-ui, "Yu Gothic", "Hiragino Sans", sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* 開くボタン: 既存の地点サムネイル + 丸い「▶」バッジ。押せる時は既存の葉の色で塗る。 */
+.leaf-route-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 112px;
+  min-width: 0;
+  padding: 4px 6px 4px 4px;
+  border-radius: 10px;
+  background: rgba(241, 231, 207, .12);
+}
+
+.leaf-route-thumb {
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 40px;
+  object-fit: cover;
+  object-position: 50% 50%;
+  border: 1px solid rgba(18, 24, 25, .6);
+  border-radius: 7px;
+  background: var(--leaf-route-base);
+}
+
+.leaf-route-open-label {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: left;
+}
+
+/* 開く = 丸い地色に三角「▶」。 */
+.leaf-route-open-icon {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(18, 24, 25, .92);
+  color: #ffd98b;
+  font: 700 9px/1 system-ui, sans-serif;
+  box-shadow: 0 0 0 1px rgba(255, 217, 139, .8);
+}
+
+.leaf-route-open[data-leaf-route-kind="maple"]:not(:disabled) {
+  background: #b5341c;
+  border-color: #ffd9b8;
+  color: #fff7e8;
+}
+
+.leaf-route-open[data-leaf-route-kind="ginkgo"]:not(:disabled) {
+  background: #d9a520;
+  border-color: #ffe9a8;
+  color: #2f2206;
+}
+
+.leaf-route-open:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.leaf-route-open:disabled .leaf-route-thumb {
+  filter: saturate(.55) brightness(.82);
+}
+
+.leaf-route-open:focus-visible,
+.leaf-route-scenery-close:focus-visible {
+  outline: 2px solid #ffd98b;
+  outline-offset: 2px;
+}
+
+#leaf-route-scenery {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #14242c;
+}
+
+#leaf-route-scenery[hidden] {
+  display: none;
+}
+
+#leaf-route-scenery-head {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: calc(env(safe-area-inset-left, 0px) + 8px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.leaf-route-scenery-titles {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  max-width: calc(100% - 128px);
+}
+
+.leaf-route-scenery-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 開いた場面でも同じ既存地点サムネイルを出す（何が見える場所かを絵で示す）。 */
+.leaf-route-scenery-thumb {
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 32px;
+  object-fit: cover;
+  object-position: 50% 50%;
+  border: 1px solid rgba(241, 231, 207, .62);
+  border-radius: 6px;
+  background: #121819;
+}
+
+#leaf-route-scenery-label {
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(18, 24, 25, .82);
+  color: #fff7e8;
+  font: 700 12px/1.25 system-ui, "Yu Gothic", "Hiragino Sans", sans-serif;
+  text-shadow: 0 1px 3px rgba(8, 16, 20, .65);
+}
+
+/* 子シーンの車は本編の自車ではない、という親側の常時表示。子の美術・操作には触れない。 */
+.leaf-route-vehicle-note {
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(18, 24, 25, .86);
+  color: #ffd98b;
+  font: 600 11px/1.3 system-ui, "Yu Gothic", "Hiragino Sans", sans-serif;
+  text-shadow: 0 1px 3px rgba(8, 16, 20, .65);
+}
+
+/* 戻るボタン: 四角い枠の「↩」+ ラベル。開くの丸い「▶」・葉の色とは形も色も別。
+   画面右上（開くボタンとは別の位置）に置く。 */
+#leaf-route-scenery-close {
+  flex: none;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 7px;
+  border: 2px solid #f1e7cf;
+  border-radius: 8px;
+  background: rgba(18, 24, 25, .95);
+  color: #f1e7cf;
+  font: 700 12px/1.2 system-ui, "Yu Gothic", "Hiragino Sans", sans-serif;
+}
+
+/* 戻る = 四角い枠に「↩」。 */
+.leaf-route-back-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #f1e7cf;
+  border-radius: 4px;
+  background: transparent;
+  color: #f1e7cf;
+  font: 700 14px/1 system-ui, sans-serif;
+}
+
+#leaf-route-scenery-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.leaf-route-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #14242c;
+}
+
+@media (max-width: 430px) {
+  #leaf-route-panel {
+    width: min(232px, calc(100vw - 16px));
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+}
+
+/* 短横（低い横画面: 320〜495px 高）。上段HUDの下に置いたまま高さを詰め、
+   下端の操作（ドライブパッド・ペダル等）にも重ねない。長い注記は畳むが、
+   「入口検証」の規模表示と地面の葉の海サムネイル・▶／↩ の図は残す。 */
+@media (orientation: landscape) and (max-height: 495px) {
+  #leaf-route-panel {
+    top: calc(var(--top, max(14px, env(safe-area-inset-top, 0px))) + 64px);
+    right: calc(var(--right, max(12px, env(safe-area-inset-right, 0px))) + 0px);
+    width: min(176px, calc(100vw - 24px));
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  .leaf-route-head {
+    justify-content: space-between;
+    gap: 3px;
+    margin-bottom: 1px;
+  }
+
+  .leaf-route-pin {
+    width: 9px;
+    height: 9px;
+  }
+
+  /* 短横では題字を畳み、地点ピンと「入口検証」の規模表示だけを上段に残す。
+     パネル名は aria-label に残る。 */
+  #leaf-route-panel h2 {
+    display: none;
+  }
+
+  #leaf-route-scale {
+    margin-left: 0;
+    padding: 0 4px;
+    font-size: 9px;
+  }
+
+  #leaf-route-mode {
+    display: none;
+  }
+
+  #leaf-route-status {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-height: 2.3em;
+    overflow: hidden;
+    margin: 1px 0 2px;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  #leaf-route-scale-note {
+    margin: 0 0 2px;
+    overflow: hidden;
+    font-size: 9px;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #leaf-route-note {
+    display: none;
+  }
+
+  .leaf-route-actions {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .leaf-route-open {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 2px;
+  }
+
+  .leaf-route-open .leaf-route-thumb {
+    width: 100%;
+    height: 20px;
+    border-radius: 5px;
+  }
+
+  .leaf-route-open-label {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 9px;
+    line-height: 1.1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .leaf-route-open-icon {
+    top: 2px;
+    right: 2px;
+    width: 14px;
+    height: 14px;
+    font-size: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaf-route-open,
+  .leaf-route-scenery-close {
+    transition: none;
+  }
+}

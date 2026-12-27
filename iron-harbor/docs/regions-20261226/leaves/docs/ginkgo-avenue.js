@@ -1,3 +1,5 @@
+import {leafArmorFromSearch} from './leaf-armor.js';
+import {attachLeafForward} from './leaf-forward.js';
 // 非公開・独立試作「黄金のイチョウ並木」の本体。docs/ginkgo-avenue.html からの独立入口だけが読む。
 // 既存本編・既存の空・湖・地図・セーブ・固定敵・設定・音・公開データには接続しない。
 // 新規の美術素材（画像・音・フォント）は持たず、空のグラデーション・並木・扇形の葉・
@@ -779,12 +781,13 @@ export function startGinkgoAvenue(canvas, options = {}) {
   const {scene, sky, parts, trees, leaves} = built;
   const carArt = createSaltLookoutCar();
   scene.add(carArt.car);
-  const carState = {time: 0, distance: 0, speed: 0, steering: 0, light: 1, armor: 'bare', chassis: 'cart', front: '', alert: false, thermal: false};
+  const carState = {time: 0, distance: 0, speed: 0, steering: 0, light: 1, armor: leafArmorFromSearch(), chassis: 'cart', front: '', alert: false, thermal: false};
 
   const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
   let reduced = !!motion?.matches || options.reduced === true;
   let sizeKey = '', disposed = false, buttonHidden = true;
   const keys = new Set();
+  let leafForward;
   let stick = null;
   const camTarget = new T.Vector3();
 
@@ -817,6 +820,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   // ---- 1 枚描く -------------------------------------------------------------------
   function draw(state) {
     if (resizeIfNeeded()) state = loop.snapshot();
+    if(Math.abs(state.drive.speed)>.35)leafForward?.used();
     const pose = ginkgoCameraPose(state.drive, camera.aspect);
     camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
     camTarget.set(pose.target[0], pose.target[1], pose.target[2]);
@@ -851,6 +855,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   // ---- 入力 -----------------------------------------------------------------------
   function syncInput() {
     const fromKeys = lookoutInputFromKeys(keys);
+    if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
     if (!stick) { loop.setInput(fromKeys); return; }
     const fromStick = lookoutInputFromStick(stick.dx, stick.dy);
     loop.setInput({
@@ -917,6 +922,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   const onContextMenu = event => event.preventDefault();
 
   globalThis.addEventListener('resize', onResize);
+  leafForward=attachLeafForward(options.forwardButton,syncInput);
   globalThis.addEventListener('keydown', onKeyDown);
   globalThis.addEventListener('keyup', onKeyUp);
   document.addEventListener('visibilitychange', onVisibility);
@@ -945,6 +951,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
       disposed = true;
       loop.dispose();
       globalThis.removeEventListener('resize', onResize);
+      leafForward.dispose();
       globalThis.removeEventListener('keydown', onKeyDown);
       globalThis.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('visibilitychange', onVisibility);

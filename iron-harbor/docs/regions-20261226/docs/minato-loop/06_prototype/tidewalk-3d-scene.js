@@ -16,7 +16,11 @@ import {buildHarbor3D} from './tidewalk-3d-art.js';
 import {buildWorldAnchor} from './minato-world-anchor.js';
 
 // Same map window the 2D preview draws (シオの東の約160m×115m).
-export const SCENE_GRID = Object.freeze({x0:298, x1:464, z0:-350, z1:-226, step:2, lift:.14});
+// 西端だけは既存の地形関数 (heightAt/terrainAt) が返す実地形の範囲で 280 まで
+// 広げ、シオ側の帰還・リセット位置 [325,-315] と追従カメラが既存の地形舞台の
+// 外（背景の虚空）へ出ないようにする。新しい地形・高さ・画像は作らず、既存の
+// 地形データをそのまま読む（実地形の根拠が無い場所は広げない）。
+export const SCENE_GRID = Object.freeze({x0:280, x1:464, z0:-350, z1:-226, step:2, lift:.14});
 
 const SUN = new T.Vector3(-.38, .82, .42).normalize();
 const COLORS = {

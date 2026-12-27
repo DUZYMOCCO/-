@@ -98,15 +98,31 @@ export const STAGE = deepFreeze({
       contact: 1,
       bulbEmissive: 6.5,
     },
+    // 任意の暖色案 C（既定にはしない）。B の同じ灯り・同じ素材・同じ露出のまま、
+    // 床へ届く暖色、車体と背景の分離、装甲の縁の分離だけを小幅に強める。
+    // 光源・材質・発光量は増やさず、白飛びを避けるため bulbEmissive は B と同値。
+    C: {
+      hemisphere: { sky: 0x2e3d48, ground: 0x3a2a1d, intensity: 0.46 },
+      key: null,
+      warmOn: true,
+      coolOn: true,
+      warm: { intensity: 190, angle: 1.2 },
+      cool: { intensity: 1.95 },
+      edge: { warmGain: 1.5, coolGain: 1.45 },
+      wet: 1,
+      contact: 1,
+      bulbEmissive: 6.5,
+    },
   },
   armor: { A: 'bare', B: 'shell' },
   defaults: { lights: 'B', armor: 'B' },
 });
 
 // A/B は 2 本の独立した軸。灯り差と装甲差を混ぜない。
+// 灯りだけは比較用に A/B へ任意の暖色案 C を加える（既定は B のまま）。
 export const AXES = Object.freeze(['lights', 'armor']);
 export const AXIS_VALUES = Object.freeze({
-  lights: Object.freeze(['A', 'B']),
+  lights: Object.freeze(['A', 'B', 'C']),
   armor: Object.freeze(['A', 'B']),
 });
 
@@ -144,6 +160,14 @@ export function resolveLook(state) {
   const s = state && AXIS_VALUES.lights.includes(state.lights) && AXIS_VALUES.armor.includes(state.armor)
     ? state : createState();
   const light = STAGE.lights[s.lights];
+  const warm = light.warmOn
+    ? (light.warm ? Object.freeze({ ...STAGE.hall.warm, ...light.warm }) : STAGE.hall.warm)
+    : null;
+  const cool = light.coolOn
+    ? (light.cool ? Object.freeze({ ...STAGE.hall.cool, ...light.cool }) : STAGE.hall.cool)
+    : null;
+  const edgeWarmGain = light.edge ? light.edge.warmGain : STAGE.edge.warmGain;
+  const edgeCoolGain = light.edge ? light.edge.coolGain : STAGE.edge.coolGain;
   return Object.freeze({
     signature: `lights=${s.lights}|armor=${s.armor}`,
     lights: s.lights,
@@ -154,8 +178,10 @@ export function resolveLook(state) {
     key: light.key,
     warmOn: light.warmOn,
     coolOn: light.coolOn,
-    warm: light.warmOn ? STAGE.hall.warm : null,
-    cool: light.coolOn ? STAGE.hall.cool : null,
+    warm,
+    cool,
+    edgeWarmGain,
+    edgeCoolGain,
     wet: light.wet,
     contact: light.contact,
     bulbEmissive: light.bulbEmissive,

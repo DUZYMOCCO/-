@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#121819">
+<title>シオ道路→干海盆の入口：約57mの見える支道（隔離候補）｜非公開試作</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./approach.css">
+</head>
+<body>
+<main id="approach-app">
+  <header>
+    <p class="tag">非公開・独立試作／既定無効の隔離候補</p>
+    <h1>シオ道路→干海盆の入口：約57mの見える支道</h1>
+    <p class="lead">既存のシオ道路終点からフィールド境界手前の干海盆の入口まで、既存地形の高さに沿う見える支道を読み取り専用の実判定で確認します。干海盆の入口はフィールド上の入口で、塩湖子シーンの行先とは別です。停車・明示選択・戻った場所は、既存の遠征の仕組みで検証できる範囲だけを扱います。</p>
+  </header>
+
+  <section id="approach-status" aria-labelledby="approach-status-title" data-state="checking">
+    <h2 id="approach-status-title">実判定の結果</h2>
+    <p id="approach-summary" role="status" aria-live="polite">既存の地形・道路・障害物・塩湖シーン定義を確認しています。</p>
+    <ul id="approach-checks" aria-label="支道と既存遠征の確認"></ul>
+
+    <div class="cards">
+      <article id="approach-branch-card" class="candidate-card" data-state="checking">
+        <h3>見える支道（既存地形に沿う・約57m）</h3>
+        <p id="approach-branch-detail">支道候補を確認しています。</p>
+      </article>
+      <article id="approach-expedition-card" class="candidate-card" data-state="checking">
+        <h3>既存遠征の仕組みで検証できる範囲</h3>
+        <p id="approach-expedition-detail">停車・明示選択・戻った場所を確認しています。</p>
+      </article>
+    </div>
+
+    <div class="actions">
+      <button id="approach-enter" type="button" disabled>停車して干海盆の入口へ入る（検証）</button>
+      <button id="approach-exit" type="button" disabled>干海盆へ戻る（検証）</button>
+    </div>
+    <p id="approach-enter-reason" class="small-note">進入の検証は確認中です。</p>
+    <p id="approach-exit-reason" class="small-note">戻りの検証は確認中です。</p>
+    <p id="approach-result" role="status" aria-live="polite"></p>
+    <p id="approach-note">既存の定義を確認しています。</p>
+  </section>
+
+  <section id="approach-design" aria-labelledby="approach-design-title">
+    <h2 id="approach-design-title">設計の分離と今回の範囲</h2>
+    <ul class="design-list">
+      <li>支道は既存のシオ東道路の終点 (414, -312) から干海盆の入口 (470, -304) までの直線 56.57m（約57m）。既存 heightAt に高さを合わせた帯を、既存の路床色と既存 paint マテリアルだけで描く想定です。新しい画像・テクスチャ・シェーダは作りません。</li>
+      <li>干海盆の入口は境界 x1=478 の手前 8m にあるフィールド上の点です。塩湖子シーンの行先（既存の開始地点 515, -250）は境界の外の別点で、地上の支道にも支道の頂点にも含めません。</li>
+      <li>子シーンへの進入はワープで、地上の見える支道とは別扱いです。停車は既存 salt-lookout-core の canLook、明示選択と決定はこの候補の判定、遠征の開始は既存 integration/districts.js のセッション、戻った場所は既存 fieldPlaceName と returnNotice で確認します。</li>
+      <li>既存の道路、地図入口（6地域）、塩湖シーンの空と水鏡、既存固定敵、ワールド境界、セーブには触れません。この候補は既定で無効で、既存ページからも import しません。</li>
+      <li>体感走行（実際に走った見え方・当たり・カメラ）は Node では未確認です。画面の見栄えや新規美術が必要な部分は Astra に任せます。</li>
+    </ul>
+  </section>
+
+  <footer>非公開・本編／セーブ／公開版には接続していません。ブラウザ確認は行っていません。</footer>
+</main>
+<script type="module" src="./approach-ui.js"></script>
+<noscript>この確認画面には JavaScript が必要です。接続や移動は行いません。</noscript>
+</body>
+</html>

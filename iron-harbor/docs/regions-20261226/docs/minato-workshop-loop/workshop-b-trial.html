@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#121b1f">
-<title>メタルタンク｜工房B試遊（非公開）</title>
+<title>メタルタンク｜工房（立体）</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -40,17 +40,17 @@ button:disabled{opacity:.45}
 </style>
 </head>
 <body>
-<main id="workshopBApp" data-mode="side" aria-label="非公開・独立工房B試遊">
-<header id="wsBHeader"><h1 id="wsBTitle">工房B試遊（立体）</h1><a id="backToGuide" href="../trial-guide.html">案内へ</a></header>
-<section id="wsBStage" data-ready="false" aria-label="工房Bの立体（固定カメラ）">
-<div id="wsBPicture" aria-label="工房の立体（固定カメラ）"><canvas id="workshop3d" width="800" height="500" aria-label="片側の吊り灯と入口の冷たい縁光で見る工房Bの立体"></canvas></div>
+<main id="workshopBApp" data-mode="side" aria-label="工房の立体（装甲の仮置きと装着）">
+<header id="wsBHeader"><h1 id="wsBTitle">工房（立体）</h1><a id="backToGuide" href="../trial-guide.html">地図へ戻る</a></header>
+<section id="wsBStage" data-ready="false" aria-label="工房の立体（固定カメラ）">
+<div id="wsBPicture" aria-label="工房の立体（固定カメラ）"><canvas id="workshop3d" width="800" height="500" aria-label="片側の吊り灯と入口の冷たい縁光で見る工房の立体"></canvas></div>
 </section>
-<section id="wsBControls" aria-label="工房Bの受領票と装甲">
-<p id="wsBReceipt">受領 1 / 1・未消費 1・消費 0</p>
+<section id="wsBControls" aria-label="工房の装甲用の鉄殻と装甲">
+<p id="wsBReceipt">装甲用の鉄殻 1 / 1・未消費 1・消費 0</p>
 <button type="button" id="wsBStageArmorBtn">仮置き（装甲を仮に置く）</button>
-<button type="button" id="wsBConfirmArmorBtn">確定（装甲を描く）</button>
+<button type="button" id="wsBConfirmArmorBtn">装甲を装着</button>
 <button type="button" id="wsBUnstageArmorBtn">仮置きを戻す</button>
-<p id="wsBMsg" aria-live="polite">受領票 1 枚・未消費</p>
+<p id="wsBMsg" aria-live="polite">装甲用の鉄殻 1・未消費</p>
 <p id="wsBStatus" role="status" aria-live="polite"></p>
 </section>
 </main>
@@ -142,7 +142,7 @@ function openWorkshop() {
   const ts = trial.snapshot();
   const r = workshop.open(ts);
   if (!r.ok) {
-    message = '受領票がないため開けません。';
+    message = '装甲用の鉄殻がないため開けません。';
     render();
     return;
   }
@@ -158,7 +158,7 @@ function openWorkshop() {
 
 $('wsBStageArmorBtn').addEventListener('click', () => {
   const r = trial.stageArmor();
-  message = r.ok ? '仮置き中（受領票は未消費）' : '仮置きできません。';
+  message = r.ok ? '仮置き中（装甲用の鉄殻は未消費）' : '仮置きできません。';
   render();
 });
 $('wsBUnstageArmorBtn').addEventListener('click', () => {
@@ -168,7 +168,7 @@ $('wsBUnstageArmorBtn').addEventListener('click', () => {
 });
 $('wsBConfirmArmorBtn').addEventListener('click', () => {
   const r = trial.confirmArmor();
-  message = r.ok ? '確定：装甲×1（受領票を消費）' : '確定できません。';
+  message = r.ok ? '装甲を装着：装甲×1（装甲用の鉄殻を消費）' : '装着できません。';
   render();
 });
 

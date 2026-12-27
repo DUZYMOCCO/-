@@ -136,9 +136,29 @@ export function drive(p,{gas=0,steer=0,pivot=0}={},dt,hull=MODEL_BOUND) {
  // Turning in place is the low-speed assist in the open garage/apron only.
  // It cannot snap/warp through geometry.
  const turnIt=pivot&&(s.id==='apron'||s.id==='garage'||s.id==='surface')&&Math.abs(v)<.12;
- const heading=p.a+(turnIt?pivot*1.3:steer*v/(hull[1]*1.2))*dt;
+ // The chase camera looking along +Z sees -X on the right.
+ const heading=p.a+(turnIt?pivot*1.3:-steer*v/(hull[1]*1.2))*dt;
  const n={...p,a:heading,x:p.x+Math.sin(heading)*v*dt,z:p.z+Math.cos(heading)*v*dt,v,bump:false};
- if(!clearance(n,hull)){const q={...p,a:heading};return {...(clearance(q,hull)?q:p),v:0,bump:true};}
- n.odo+=Math.abs(v)*dt;n.visited=p.visited||n.z>=VISITED_Z;n.arrived=n.visited&&n.z<3;
+ if(!clearance(n,hull)){
+  // A wall clips only the blocked component. Test the whole hull against
+  // both axis candidates, including narrowed sections and the water gate.
+  const orientations=heading===p.a?[heading]:[heading,p.a];
+  let safe=null;
+  for(const a of orientations){
+   const candidates=[{...n,a,x:p.x},{...n,a,z:p.z}];
+   for(const q of candidates){
+    const dist=Math.hypot(q.x-p.x,q.z-p.z);
+    if(dist>1e-5&&(!safe||dist>safe.dist)&&clearance(q,hull)) safe={q,dist};
+   }
+   if(safe)break;
+  }
+  if(safe){
+   Object.assign(n,safe.q,{v:Math.sign(v)*safe.dist/dt,bump:true});
+  }else{
+   const q={...p,a:heading};
+   return {...(clearance(q,hull)?q:p),v:0,bump:true};
+  }
+ }
+ n.odo+=Math.hypot(n.x-p.x,n.z-p.z);n.visited=p.visited||n.z>=VISITED_Z;n.arrived=n.visited&&n.z<3;
  return n;
 }

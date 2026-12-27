@@ -147,7 +147,7 @@ function enamel(stamp,wide){
     <text x="73" y="26" font-family="monospace" text-anchor="middle" font-weight="bold" fill="#fff1c8" font-size="${Math.min(25,Math.floor(74/serial.length))}">${serial}</text>
   </g>`
 }
-function car({chassis,armor,ribbon,coil},stamp) {
+function car({chassis,armor,ribbon,coil},stamp,fitPreview) {
   const wide=chassis==='skiff'
   const wheels=wide?[260,477,683]:[294,666]
   return `<g class="vehicle">
@@ -196,7 +196,7 @@ function car({chassis,armor,ribbon,coil},stamp) {
   <path fill="#d39b50" d="M190 344h18v21h-18z"/>
   <path fill="#61311f" d="M725 312h28l4 38h-32z"/>
   ${bolts([[249,315],[340,316],[250,352],[342,350],[383,304],[508,304],[386,379],[514,375],[568,317],[698,319],[186,391],[768,391]])}
-  ${armorSkin(armor)}
+  <g${fitPreview&&armor!=='bare'?' class="fitting-plate"':''}>${armorSkin(armor)}</g>
   ${stamp?`<g fill="${stamp.color}" stroke="#262626" stroke-width="2" opacity=".93">
     <path d="M233 310l50-6-16 32-49 6zM293 304l14-2-16 32-14 2z"/>
     <path d="M630 305l61-4-18 36-61 3zM701 301l14 1-16 34-15 1z"/>
@@ -251,7 +251,7 @@ function friend(active) {
   </g></g>`
 }
 export function garageArt(profile,opts={}) {
-  return local(`<svg aria-hidden="true" focusable="false" viewBox="0 0 960 552" xmlns="http://www.w3.org/2000/svg">${defs()}${harbor()}${structure()}${car(profile,opts.stamp)}${friend(opts.active)}
+  return local(`<svg aria-hidden="true" focusable="false" viewBox="${opts.fitFocus?'106 166 748 309':'0 0 960 552'}" xmlns="http://www.w3.org/2000/svg">${defs()}${harbor()}${structure()}${car(profile,opts.stamp,opts.fitPreview)}${friend(opts.active)}
     <path fill="#171c1e" d="m0 477 54 6 20 17 41 4 27 48H0zm960-15-74 18-23 32-30 4-12 36h139z"/>
     <path stroke="#63503e" fill="none" stroke-width="6" d="M0 491q78 12 69 54M920 487q-43 11-48 66"/>
     <path fill="#efb45e" opacity=".36" d="m203 478 63-4-27 5zm163 11 62-3-51 5zm200-12 76-5-41 5zm-99 33 51-4-17 4zm192-23 41-3-9 5z"/>

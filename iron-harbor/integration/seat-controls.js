@@ -39,3 +39,38 @@ export function seatTap(button,fn){
     if(e.detail===0||performance.now()-lastTouch>550)fn();
   });
 }
+// The real cart/hull model names its gun mount and crew/seat hatch. Both
+// picks use the existing seat switch; no DOM/CSS hotspot is placed on screen.
+// Names are aliases so a later Astra model can keep the same local contracts.
+export const HULL_PICK_PARTS=Object.freeze({
+  turret:Object.freeze({key:'turret',label:'砲座',names:Object.freeze(['arcade-cannon-mount','arcade-muzzle-socket','turret','砲座'])}),
+  hatch:Object.freeze({key:'hatch',label:'ハッチ',names:Object.freeze(['PONCO・車載座席','hatch','ハッチ'])}),
+});
+export const HULL_PICK_IGNORE=Object.freeze(['接地影']);
+function objectVisible(o){
+  for(let cur=o;cur;cur=cur.parent)if(cur.visible===false)return false;
+  return true;
+}
+// Classify a raycast hit by walking the actual model's ancestor names. The
+// nearest named ancestor wins: the cannon sleeve is under its mount, the
+// seat/hatch is under its socket, and the unpainted hull falls back to 車枠.
+export function hullPickPart(object){
+  for(let cur=object;cur;cur=cur.parent){
+    const name=cur.name??'';
+    if(!name)continue;
+    for(const part of Object.values(HULL_PICK_PARTS))
+      if(part.names.some(alias=>name===alias||name.includes(alias)))return part.key;
+  }
+  return null;
+}
+// Pick the first visible, non-ground-shadow mesh that belongs to a known part.
+export function hullPickCandidate(hits){
+  for(const hit of hits??[]){
+    const object=hit?.object;
+    if(!object||!objectVisible(object))continue;
+    if(HULL_PICK_IGNORE.some(name=>object.name===name))continue;
+    const part=hullPickPart(object);
+    return part?{part,hit}:null;
+  }
+  return null;
+}

@@ -214,7 +214,7 @@ export const DEFAULT_SELECTED_SLOT = 'chassis';
 export const PHASE_IDS = Object.freeze(['story', 'exploration', 'finale']);
 export const PHASE_HINT = deepFreeze({
   story: '物語を進めると、第1番から決まった順に1体ずつ見つかる。',
-  exploration: '中盤以降は第4〜9番を任意の順で見つけられる。試作ではボタンで次の1体を見つける。',
+  exploration: '中盤以降は第4〜9番を任意の順で見つけられる。ボタンで次の1体を見つける。',
   finale: '終盤は第1〜3番が見つかった後、第10番を任意で見つけられる。残っている探索の車台もここで見つけられる。'
 });
 export const STATE_JA = deepFreeze({ empty: '空き区画のみ', story3: '序盤3体', all10: '全10体', custom: '途中まで' });

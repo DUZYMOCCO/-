@@ -18,13 +18,66 @@ import {propCrushCheckpoint} from './prop-crush-checkpoint.js';
 import {createRailCrushArt} from './rail-crush-art.js';
 import {putSaltCache} from './salt-cache-art.js';
 
+// Run the expensive first GPU frame only after the loading cover has been
+// painted hidden, and after startField has returned so existing host.ready
+// handlers can settle without waiting behind shader compilation. The caller
+// reaches this only after all synchronous world/plugin initialization succeeded
+// (an init failure never hides the cover). A first-frame failure restores the
+// cover and reports through onError so startup.js shows its existing retry card.
+export function startFirstFrameAfterPaint({
+  cover,draw,start,
+  requestFrame=(typeof globalThis.requestAnimationFrame==='function'
+    ?cb=>globalThis.requestAnimationFrame(cb):null),
+  later=(typeof globalThis.setTimeout==='function'
+    ?(cb,ms)=>globalThis.setTimeout(cb,ms):null),
+  onError=null,
+}={}){
+  if(!cover||typeof draw!=='function'||typeof start!=='function')
+    throw new TypeError('startFirstFrameAfterPaint needs cover, draw and start');
+  cover.hidden=true;
+  const run=()=>{
+    try{draw();}
+    catch(error){
+      cover.hidden=false;
+      onError?.(error);
+      return;
+    }
+    start();
+  };
+  const schedule=cb=>{
+    if(typeof requestFrame==='function')requestFrame(()=>{
+      if(typeof later==='function')later(cb,0);else cb();
+    });
+    else if(typeof later==='function')later(cb,0);
+    else cb();
+  };
+  try{schedule(run);}
+  catch(error){
+    cover.hidden=false;
+    onError?.(error);
+  }
+}
+
 export function startField(options={}){
   const canvas=document.querySelector('#field-view');
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   renderer.outputColorSpace=T.SRGBColorSpace;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(51,1,.2,1600);
   const state=makeState(),materials=makeMaterials(scene);
-  const smashed=propCrushCheckpoint(crushProps);
+  // Fixed local arrival arguments only from an explicit caller (the road
+  // entrance). Without options.arrival the start pose stays makeState() ロカ.
+  const arrival=options.arrival;
+  if(arrival&&Number.isFinite(arrival.x)&&Number.isFinite(arrival.z)&&Number.isFinite(arrival.heading)){
+    Object.assign(state,{
+      x:arrival.x,z:arrival.z,heading:arrival.heading,
+      y:heightAt(arrival.x,arrival.z),speed:0,steering:0,drift:0,
+      surface:terrainAt(arrival.x,arrival.z).type,
+      atHome:false,departed:true,
+    });
+  }
+  // options.persist===false (road entrance only) keeps prop-crush checkpoint
+  // out of user storage: propCrushCheckpoint(null) reads and writes nothing.
+  const smashed=propCrushCheckpoint(crushProps,options.persist===false?null:undefined);
   for(const id of smashed.restore())state.crushedProps.add(id);
   const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint);
   const town=buildSettlements(scene,materials.paint),props=glbAssets(scene);
@@ -39,7 +92,7 @@ export function startField(options={}){
   giantRoot.position.set(giant.x,heightAt(giant.x,giant.z),giant.z);
 
   const listeners=new Map(),plugins=[],events=[],direction=new T.Vector3();
-  let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=0,wasStopped=null;
+  let paused=false,menu=false,lost=false,disposed=false,raf=null,previous=0,carry=0,heading=state.heading,wasStopped=null;
   let w=0,h=0,counter=0,boom=1,roadCargoGate=null;
   state.crewView="drive";
   const passengerView=createPassengerViewOwnership();
@@ -323,8 +376,15 @@ export function startField(options={}){
     o.material.alphaToCoverage=stableFade;
     horizonPaint.add(o.material);
   });
-  render(0);document.querySelector('#field-loading').hidden=true;
-  raf=requestAnimationFrame(run);
+  // All synchronous initialization (including plugins) succeeded. Reveal the
+  // scene through the painted cover step, then schedule the frame loop. Do not
+  // hide the cover at startup top-level or from an init failure path.
+  startFirstFrameAfterPaint({
+    cover:document.querySelector('#field-loading'),
+    draw:()=>{if(!disposed)render(0);},
+    start:()=>{if(!disposed)raf=requestAnimationFrame(run);},
+    onError:options.onFirstFrameError,
+  });
   return host;
 }
 

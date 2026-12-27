@@ -34,8 +34,8 @@ export const SALT_METEOR_LOOKOUT = Object.freeze({
   paintWaitMs: 4000,              // 既存 nightPaint の到着待ちの上限（起動時だけ）。
   // 画面下の空きに足す、押している間だけ前進する小ボタン。下向きの矢印と台座の輪郭で
   // 押し込みを示し、初回だけ中に短い「長押し」を出す。車が実際に進んだ（開始位置から
-  // 元 .161 と同じ 0.25m 以上動いた）一度だけ文字を消し、矢印と輪郭は残す。
-  // タップ・見上げ・Esc・blur・減モーション中の未発車では消さない（ボタンの位置・大きさ・当たり判定は変えない）。
+  // 元 .161 と同じ 0.25m 以上動いた）一度だけ、既存語の「前進」へ切り替えて以後も表示を保つ。
+  // タップ・見上げ・Esc・blur・減モーション中の未発車では切り替えない（ボタンの位置・大きさ・当たり判定は変えない）。
   driveLabel: '長押し',
   driveLabelMove: 0.25,           // 初回の1行を消す位置変化のしきい値（メートル、元 .161 から維持）。
   driveWidth: 96,                 // 横568/844での幅。狭い画面では空きに合わせて縮める（最小44）。
@@ -50,6 +50,113 @@ export const SALT_METEOR_LOOKOUT = Object.freeze({
     Object.freeze({key: 'day', href: '?sky=day', label: '昼の空'}),
   ]),
 });
+
+// ---- 本編 driveProfile の非保存受け渡し（既存の葉の海 route と同じ契約） ------------------
+// 地上の salt-branch ブリッジが子画面の URL にだけ salt-drive=1 と armor / chassis / front を
+// 付ける。子画面はそれを読んで、メモリ上の車の見た目（車体シルエット・装甲・前面）だけを
+// 合わせる。保存・通信・既定 URL の車（初号車「鴎」の bare/cart/none）は変えない。
+// 値の正規化は docs/leaf-route-20261227/leaf-short-drive.js の normalizeVehicle と同じ。
+export const SALT_DRIVE_FLAG = 'salt-drive';
+export const SALT_DRIVE_ON_VALUE = '1';
+export const SALT_DRIVE_PARAMS = Object.freeze(['armor', 'chassis', 'front']);
+export const SALT_ARMOR_IDS = Object.freeze(['bare', 'patch', 'shell']);
+export const SALT_CHASSIS_IDS = Object.freeze(['cart', 'skiff']);
+export const SALT_FRONT_IDS = Object.freeze(['none', 'ram', 'bumper']);
+// 既存の塩湖子画面の carState と同じ既定値（前面なしは空文字）。
+export const SALT_VEHICLE_DEFAULT = Object.freeze({armor: 'bare', chassis: 'cart', front: ''});
+
+function saltOneOf(value, allowed) {
+  return typeof value === 'string' && allowed.includes(value) ? value : null;
+}
+
+export function normalizeSaltVehicle(profile) {
+  let armor = profile?.armor;
+  if (armor === true) armor = 'patch';
+  const chassis = profile?.chassis === 'skiff' ? 'skiff' : 'cart';
+  const frontRaw = profile?.front === '' ? 'none' : profile?.front;
+  const front = saltOneOf(frontRaw, SALT_FRONT_IDS) ?? 'none';
+  return Object.freeze({
+    armor: saltOneOf(armor, SALT_ARMOR_IDS) ?? 'bare',
+    chassis,
+    front,
+  });
+}
+
+// ?salt-drive=1 のときだけ有効。既定・旧 URL・直接 URL では false のまま。
+export function isSaltDriveEnabled(search = '') {
+  if (typeof search !== 'string') return false;
+  try {
+    return new URLSearchParams(search).get(SALT_DRIVE_FLAG) === SALT_DRIVE_ON_VALUE;
+  } catch {
+    return false;
+  }
+}
+
+// URL の armor / chassis / front を、子画面の carState がそのまま読める 3 値へ。
+// salt-drive=1 が無い URL では既定値（bare/cart/空）を返し、既存の見た目を変えない。
+export function saltDriveVehicleFromSearch(search = '') {
+  if (!isSaltDriveEnabled(search)) return SALT_VEHICLE_DEFAULT;
+  let params;
+  try {
+    params = new URLSearchParams(search || '');
+  } catch {
+    return SALT_VEHICLE_DEFAULT;
+  }
+  const vehicle = normalizeSaltVehicle({
+    armor: params.get('armor'),
+    chassis: params.get('chassis'),
+    front: params.get('front'),
+  });
+  return Object.freeze({
+    armor: vehicle.armor,
+    chassis: vehicle.chassis,
+    front: vehicle.front === 'none' ? '' : vehicle.front,
+  });
+}
+
+function hasQueryParam(base, key, value) {
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[?&])${escape(key)}=${escape(value)}(?:&|$)`).test(base);
+}
+
+// 子画面内の空切替リンクに、salt-drive=1 と車両の 3 値を保ったまま移動できるよう足す。
+// 既に同じ値があるものは重ねない。車両が既定なら何も変えない。
+export function withSaltDriveChildParams(href, vehicle) {
+  if (typeof href !== 'string' || href === '') return href;
+  const normalized = normalizeSaltVehicle(vehicle);
+  if (normalized.armor === 'bare' && normalized.chassis === 'cart' && normalized.front === 'none') return href;
+  const hashAt = href.indexOf('#');
+  const base = hashAt >= 0 ? href.slice(0, hashAt) : href;
+  const hash = hashAt >= 0 ? href.slice(hashAt) : '';
+  const additions = [];
+  if (!new RegExp(`(?:^|[?&])${SALT_DRIVE_FLAG}=${SALT_DRIVE_ON_VALUE}(?:&|$)`).test(base)) {
+    additions.push(`${SALT_DRIVE_FLAG}=${SALT_DRIVE_ON_VALUE}`);
+  }
+  for (const key of SALT_DRIVE_PARAMS) {
+    if (!hasQueryParam(base, key, normalized[key])) additions.push(`${key}=${normalized[key]}`);
+  }
+  if (additions.length === 0) return href;
+  return `${base}${base.includes('?') ? '&' : '?'}${additions.join('&')}${hash}`;
+}
+
+// 既存の空切替ナビ（#salt-meteor-skies）のリンクだけを書き換える。行き先・data-sky・
+// 既存のクエリは変えない。車両が既定（salt-drive 無効）なら 0 を返して何もしない。
+export function preserveSaltDriveSkyLinks(root, vehicle) {
+  if (!root || typeof root.querySelectorAll !== 'function') return 0;
+  const normalized = normalizeSaltVehicle(vehicle);
+  if (normalized.armor === 'bare' && normalized.chassis === 'cart' && normalized.front === 'none') return 0;
+  let changed = 0;
+  for (const link of root.querySelectorAll('a[data-sky]')) {
+    const href = link?.getAttribute?.('href');
+    if (!href) continue;
+    const next = withSaltDriveChildParams(href, normalized);
+    if (next !== href) {
+      link.setAttribute('href', next);
+      changed++;
+    }
+  }
+  return changed;
+}
 
 const NIGHT_VALUE_RE = /(?:^|[?&])night=([^&]*)/i;
 const PARAM_RE = key => new RegExp(`(?:^|[?&])${key}=([^&]*)`, 'i');
@@ -146,9 +253,9 @@ export function meteorPaintPending(night, ready, waitedMs, limitMs = SALT_METEOR
 
 // 1フレーム分。.126 の stepLookout（走行・見上げ・停止判定）に、流星の時計を足す。
 // busy が false のフレームでフレームポンプは止まる（Idle では rAF を予約しない）。
-export function stepMeteorLookout(status, input = {}, dt = 0, {reduced = false, groundY = null, live = false} = {}) {
+export function stepMeteorLookout(status, input = {}, dt = 0, {reduced = false, groundY = null, live = false, area = SALT_LOOKOUT.area} = {}) {
   const before = Number(status?.meteor?.time) || 0;
-  const result = stepLookout({drive: status.drive, look: status.look}, input, dt, {reduced, groundY});
+  const result = stepLookout({drive: status.drive, look: status.look}, input, dt, {reduced, groundY, area});
   const meteor = {time: before};
   const active = meteorAdvanceAllowed(live, result);
   const skyStep = advanceMeteorClock(meteor, dt, active);
@@ -188,9 +295,10 @@ export function meteorLookoutLayout(width, height) {
   return {...base, skyNav, driveButton};
 }
 
-// 初回だけ出す前進ボタンの短い1行。車が実際に進んだ（開始位置から小さなしきい値以上動いた）一度だけ消す。
+// 初回だけ出す前進ボタンの短い1行。車が実際に進んだ（開始位置から小さなしきい値以上動いた）一度だけ
+// 「長押し」から既存語の「前進」へ切り替え、以後は保持中も離した後も同じ最小表示を保つ。
 export function meteorDriveLabel(used) {
-  return used ? '' : SALT_METEOR_LOOKOUT.driveLabel;
+  return used ? '前進' : SALT_METEOR_LOOKOUT.driveLabel;
 }
 
 // 初回の1行を消してよいか。走行入力の有無ではなく、車が開始位置からしきい値以上動いたかだけを見る。

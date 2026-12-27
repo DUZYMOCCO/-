@@ -1,7 +1,105 @@
 import {P,PI,TAU,clamp} from './foundry.js';
+// 後方バンパーに載せる実耐久ゲージ。平面HUDとも既存尾灯とも別の、面発光の目盛り板。
+// 長さは常に maxHp を全長に比例させ、8区切りの刻みは固定。昼は落ち着いた青緑、
+// 夜は同じ色相を少し明るくして、照明に左右されず読めるようにする。
+// 11部品は同じ箱形状の1 InstancedMesh にまとめ、見た目を変えず描画を1回にする。
+export const REAR_GAUGE=Object.freeze({
+  name:'後方バンパー耐久ゲージ',
+  segments:8,
+  length:1.68,
+  height:.17,
+  frame:.018,
+  center:Object.freeze([0,.653,2.796]),
+  depth:.018,
+  insetY:.012,
+  tickWidth:.016,
+  tickDepth:.004,
+  markerWidth:.014
+});
+export const REAR_GAUGE_PALETTE=Object.freeze({
+  day:Object.freeze({frame:0x59665f,empty:0x101718,fill:0xa8dfc2,tick:0x1a2423}),
+  night:Object.freeze({frame:0x83928a,empty:0x070c0d,fill:0xcbffe2,tick:0x101718})
+});
+const mixHex=(a,b,k)=>{
+  const channel=(shift)=>{
+    const x=(a>>shift)&255,y=(b>>shift)&255;
+    return Math.round(x+(y-x)*k)<<shift;
+  };
+  return channel(16)|channel(8)|channel(0);
+};
+export function rearGaugePalette(light=1){
+  const k=1-clamp(Number.isFinite(light)?light:1,0,1);
+  if(k===0)return REAR_GAUGE_PALETTE.day;
+  if(k===1)return REAR_GAUGE_PALETTE.night;
+  const day=REAR_GAUGE_PALETTE.day,night=REAR_GAUGE_PALETTE.night;
+  return {
+    frame:mixHex(day.frame,night.frame,k),empty:mixHex(day.empty,night.empty,k),
+    fill:mixHex(day.fill,night.fill,k),tick:mixHex(day.tick,night.tick,k)
+  };
+}
+export function rearDurabilityReading(hp,maxHp){
+  const max=Number.isFinite(maxHp)&&maxHp>0?maxHp:100;
+  const value=Number.isFinite(hp)?clamp(hp,0,max):max;
+  const ratio=value/max;
+  return {hp:value,max,ratio,length:REAR_GAUGE.length*ratio,segments:REAR_GAUGE.segments};
+}
+// 11 parts in fixed instance order: housing, track, fill, 7 ticks, marker.
+// Values are identical to the former separate meshes so the 8-segment face
+// keeps its exact size, gaps and depth layering.
+export function rearGaugeParts(hp,maxHp){
+  const read=rearDurabilityReading(hp,maxHp),L=REAR_GAUGE.length,H=REAR_GAUGE.height;
+  const width=read.length,left=-L/2;
+  const part=(name,material,position,scale,visible=true)=>({name,material,position,scale,visible});
+  const parts=[
+    part('rear-gauge-housing','frame',[0,0,0],[L+REAR_GAUGE.frame*2,H+REAR_GAUGE.frame*2,REAR_GAUGE.depth]),
+    part('rear-gauge-track','empty',[0,0,.010],[L,H,.006]),
+    part('rear-gauge-fill','fill',[left+width/2,0,.015],[width,H-REAR_GAUGE.insetY*2,.006],width>1e-6)
+  ];
+  for(let i=1;i<REAR_GAUGE.segments;i++)parts.push(part('rear-gauge-tick-'+i,'tick',
+    [-L/2+i*L/REAR_GAUGE.segments,0,.019],[REAR_GAUGE.tickWidth,H+.018,REAR_GAUGE.tickDepth]));
+  parts.push(part('rear-gauge-marker','frame',[left+width,0,.021],[REAR_GAUGE.markerWidth,H+.014,.004],width>1e-6));
+  return parts;
+}
+// 真後ろが見えない席・望遠・遮蔽・不可視では世界内ゲージを隠す。
+// 既存の平面HUD（耐久 hp / maxHp）は消さず退避表示として残す。
+export function rearGaugeVisibility(input={}){
+  const {gauge=true,crewView='drive',townSeat=false,tier=0,paused=false,
+    bench=false,panelOpen=false,documentHidden=false,evacuationMode=null,
+    thermal=false,facing=true,onScreen=true,occluded=false}=input||{};
+  return !!gauge&&crewView==='drive'&&!townSeat&&!tier&&!paused&&
+    !bench&&!panelOpen&&!documentHidden&&!thermal&&
+    (evacuationMode==null||evacuationMode==='vehicle')&&
+    facing!==false&&onScreen!==false&&occluded!==true;
+}
+export function rearGaugeWorld(gauge){
+  if(!gauge||typeof gauge.updateWorldMatrix!=='function'||!gauge.matrixWorld)return null;
+  gauge.updateWorldMatrix(true,false);
+  const e=gauge.matrixWorld.elements,len=Math.hypot(e[8],e[9],e[10])||1;
+  return {x:e[12],y:e[13],z:e[14],nx:e[8]/len,ny:e[9]/len,nz:e[10]/len};
+}
+function rearGaugeCameraMath(gauge,camera){
+  const world=rearGaugeWorld(gauge),cw=camera?.matrixWorld?.elements;
+  const facing=!!world&&!!cw&&world.nx*(cw[12]-world.x)+world.ny*(cw[13]-world.y)+world.nz*(cw[14]-world.z)>1e-6;
+  const inv=camera?.matrixWorldInverse?.elements,proj=camera?.projectionMatrix?.elements;
+  let onScreen=false;
+  if(world&&inv&&proj){
+    const {x,y,z}=world;
+    const vx=inv[0]*x+inv[4]*y+inv[8]*z+inv[12],vy=inv[1]*x+inv[5]*y+inv[9]*z+inv[13],vz=inv[2]*x+inv[6]*y+inv[10]*z+inv[14];
+    const cx=proj[0]*vx+proj[4]*vy+proj[8]*vz+proj[12],cy=proj[1]*vx+proj[5]*vy+proj[9]*vz+proj[13],
+      cz=proj[2]*vx+proj[6]*vy+proj[10]*vz+proj[14],cw=proj[3]*vx+proj[7]*vy+proj[11]*vz+proj[15];
+    if(cw>1e-6){
+      const nx=cx/cw,ny=cy/cw,nz=cz/cw;
+      onScreen=nx>=-1.015&&nx<=1.015&&ny>=-1.015&&ny<=1.015&&nz>=-1&&nz<=1;
+    }
+  }
+  return {world,facing,onScreen};
+}
+export function rearGaugeFacingCamera(gauge,camera){return rearGaugeCameraMath(gauge,camera).facing;}
+export function rearGaugeInView(gauge,camera){return rearGaugeCameraMath(gauge,camera).onScreen;}
+export function rearGaugeCameraView(gauge,camera){return rearGaugeCameraMath(gauge,camera);}
 // 初号車「鴎」- a patched cab, a slatted bed, a single flag and very little symmetry.
 // Origin is the midpoint between axles, front is -Z. No driving or collision state.
-export function buildCart(K,material,{passenger=false}={}){
+export function buildCart(K,material,{passenger=false,rearDurabilityGauge=false}={}){
   const {Batch,group,xaxis,zaxis}=K;
   const car=group('鴎 / ground -Z'),body=group('車枠',car);
   const seatSocket=passenger?group('PONCO・車載座席',body,[-.56,1.432,.91]):null;
@@ -252,6 +350,60 @@ export function buildCart(K,material,{passenger=false}={}){
   bumperBatch.box(P.dark,[0,.70,-3.00],[2.60,.31,.35],null,.08);
   const ram=ramBatch.finish(material,'ラム',body),bumper=bumperBatch.finish(material,'補強バンパー',body);
   ram.visible=bumper.visible=false;
+  // Opt-in only: scenes without durability (lake drive, basin cutscene) keep no gauge.
+  let gauge=null,applyGaugeColors=null,applyGaugeMatrices=null;
+  if(rearDurabilityGauge){
+    const root=group(REAR_GAUGE.name,body,REAR_GAUGE.center),T=K.T,unit=new T.BoxGeometry(1,1,1);
+    // White vertex color + per-instance color lets all 4 palette roles share one
+    // MeshBasicMaterial and one draw call; the old 4 materials become 1.
+    const white=new Float32Array(unit.attributes.position.count*3).fill(1);
+    unit.setAttribute('color',new T.Float32BufferAttribute(white,3));
+    const gaugeMat=new T.MeshBasicMaterial({color:0xffffff,vertexColors:true,fog:false,toneMapped:false});
+    const count=REAR_GAUGE.segments+3;
+    const mesh=new T.InstancedMesh(unit,gaugeMat,count);
+    mesh.name='rear-gauge-instanced';mesh.castShadow=mesh.receiveShadow=false;
+    root.add(mesh);
+    const matrix=new T.Matrix4(),color=new T.Color(),slots={};
+    applyGaugeColors=(parts,palette)=>{
+      const byRole={frame:palette.frame,empty:palette.empty,fill:palette.fill,tick:palette.tick};
+      for(let i=0;i<parts.length;i++){
+        color.setHex(byRole[parts[i].material]);
+        mesh.setColorAt(i,color);
+      }
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    };
+    applyGaugeMatrices=(parts)=>{
+      for(let i=0;i<parts.length;i++){
+        const part=parts[i],s=part.visible===false?[0,0,0]:part.scale;
+        matrix.makeScale(s[0],s[1],s[2]).setPosition(part.position[0],part.position[1],part.position[2]);
+        mesh.setMatrixAt(i,matrix);
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+    };
+    const initialParts=rearGaugeParts();
+    for(let i=0;i<initialParts.length;i++)slots[initialParts[i].name]=i;
+    applyGaugeColors(initialParts,REAR_GAUGE_PALETTE.day);
+    applyGaugeMatrices(initialParts);
+    mesh.computeBoundingBox();mesh.computeBoundingSphere();
+    gauge={root,mesh,material:gaugeMat,slots:Object.freeze(slots),count,parts:initialParts};
+  }
+  let colorKey='',partsKey='';
+  function updateGauge(s){
+    if(!gauge)return;
+    const visible=s.rearGaugeVisible===undefined?rearGaugeVisibility(s):!!s.rearGaugeVisible;
+    if(gauge.root.visible!==visible)gauge.root.visible=visible;
+    if(!visible)return;
+    const palette=rearGaugePalette(s.light),reading=rearDurabilityReading(s.hp,s.maxHp);
+    const nextPartsKey=String(reading.ratio);
+    if(partsKey!==nextPartsKey){
+      partsKey=nextPartsKey;gauge.parts=rearGaugeParts(s.hp,s.maxHp);applyGaugeMatrices(gauge.parts);
+    }
+    const parts=gauge.parts;
+    const key=palette.frame+','+palette.empty+','+palette.fill+','+palette.tick;
+    if(key!==colorKey){colorKey=key;applyGaugeColors(parts,palette);}
+    gauge.reading=reading;
+  }
+  if(gauge)updateGauge({});
   let prevOdometer=0,travelSigned=0;
   function update(s){
     const delta=s.distance-prevOdometer;
@@ -270,7 +422,7 @@ export function buildCart(K,material,{passenger=false}={}){
       o.rotation.y=z<0?-clamp(s.steering,-1,1)*.39:0;
       wheel.rotation.x=-(travelSigned/(.612*k))%TAU;
     }
+    updateGauge(s);
   }
-  return {car,update,structure,seatSocket};
+  return {car,update,structure,seatSocket,rearGauge:gauge};
 }
-

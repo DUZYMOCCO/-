@@ -8,6 +8,10 @@ function problem(message) {
   card.append(note,button);cover.replaceChildren(card);cover.hidden=false;
 }
 try {
+  // この統合候補だけのまとめて有効化。?muse=1 の完全一致で三入口と塩湖の広域反射を開く。
+  // 個別フラグ（三入口と塩湖の広域・水平線の各 opt-in）と
+  // 既定無効はそのまま。保存・設定・既存の入口座標は変えない。
+  const musePreflight=new URLSearchParams(location.search).get('muse')==='1';
   const [{startField},{installAdventure},{installUndergroundGallery}]=await Promise.all([
     import('./03_field/field.js'),import('./integration/adventure.js'),import('./03_field/underground-gallery.js')
   ]);
@@ -15,12 +19,42 @@ try {
     ?(await import('./03_field/open-basin-link.js')).installOpenBasinLink:null;
   const dryRuin=new URLSearchParams(location.search).get('ruin-find')==='1'
     ?(await import('./03_field/dry-ruin-art.js')).installDryRuinPreview:null;
+  // 通常 index.html の実フィールドへ、既定無効の狭い opt-in だけを足す。
+  // salt-branch=1 のときだけ既存の支道・看板・同座標復帰ブリッジを読み込む。
+  const saltBranchModule=new URLSearchParams(location.search).get('salt-branch')==='1'||musePreflight
+    ?await import('./docs/salt-shio-approach/field-bridge.js'):null;
+  const saltBranch=saltBranchModule&&(saltBranchModule.isSaltBranchOptIn(location.search)||musePreflight)
+    ?saltBranchModule.createSaltEntrancePlugin({enabled:true,doc:document,...(musePreflight?{wide:true,horizon:true}:{})}):null;
+  if(saltBranch){
+    const saltBranchStyle=document.createElement('link');
+    saltBranchStyle.rel='stylesheet';
+    saltBranchStyle.href='./docs/salt-shio-approach/field-optin.css';
+    document.head.append(saltBranchStyle);
+  }
+  // 瓦礫の海の路上入口も既定無効。rubble-road=1 のときだけ読み込む。
+  const rubbleRoad=new URLSearchParams(location.search).get('rubble-road')==='1'||musePreflight
+    ?(await import('./03_field/rubble-road-entry.js')).installRubbleRoadEntry:null;
+  // 葉の海ルート候補も既定無効。狭いローカル統合として ?leaf-route=1 の時だけ読み込む。
+  const leafRouteOptIn=new URLSearchParams(location.search).get('leaf-route')==='1'||musePreflight;
   const {installIntroRide}=await import('./03_field/ponco-intro.js');
-  const host=startField({standIns:false,plugins:[...(dryRuin?[dryRuin]:[]),installAdventure,installUndergroundGallery,...(basinLink?[basinLink]:[])]});
+  const host=startField({standIns:false,plugins:[...(dryRuin?[dryRuin]:[]),installAdventure,installUndergroundGallery,...(basinLink?[basinLink]:[]),...(saltBranch?[saltBranch]:[]),...(rubbleRoad?[rubbleRoad]:[])]});
   const {installDistricts}=await import('./integration/districts.js');
   host.install(installDistricts);
   const active=host.adventure;
-  if(active)host.install(h=>installIntroRide(h,active.getProfile()));
+  if(active){
+    host.install(h=>installIntroRide(h,active.getProfile()));
+    const {installFirstDriveCue}=await import('./03_field/first-drive-cue.js');
+    host.install(h=>installFirstDriveCue(h,active.getProfile()));
+  }
+  if(leafRouteOptIn){
+    const {installLeafRoute}=await import('./docs/leaf-route-20261227/leaf-route-plugin.js');
+    const style=document.createElement('link');
+    style.rel='stylesheet';style.href=new URL('./docs/leaf-route-20261227/leaf-route-ui.css',import.meta.url).href;
+    style.setAttribute('data-leaf-route-style','');
+    document.head.append(style);
+    const leafRoute=host.install(musePreflight?(h=>installLeafRoute(h,{drive:true})):installLeafRoute);
+    globalThis.__leafRouteCandidate=leafRoute;
+  }
   host.ready.then(({missing})=>{
     if(missing.length)host.toast('背景の一部を読み込めませんでした。再読込で戻ります。',5500);
   });

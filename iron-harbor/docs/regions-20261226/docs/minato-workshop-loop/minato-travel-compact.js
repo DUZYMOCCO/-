@@ -4,6 +4,7 @@
 // No DOM, clock, random, storage, network or new art.
 
 import {BUTTON_IDS, controlPlan} from '../minato-loop/06_prototype/minato-loop-input.js';
+import {HANDOVER_MESSAGES, RETURN_GUIDE_TEXT, compactReturnGuide} from './minato-return-guide.js';
 
 export const SHORT_TRAVEL = Object.freeze({
   // The two widths QA compares in the short landscape (568 and 844).
@@ -121,18 +122,26 @@ export const COMPACT_SILENT_GUIDES = Object.freeze([
   '寄り道の途中では「8m 進む」か「本道へ戻る」を使います。',
   '瓦礫の海の入口から帰路へ。シオへ戻ります。',
   '装甲を付けて出発。シオから再出発します。',
-  '最初から（試作の一時状態だけを初期化）。',
+  '最初から（この画面の状態だけを初期化）。',
   '本道はそのまま進める。流木置き場（ミナトの寄り道・任意）へ。',
 ]);
+
+// Collected return / Shio handover guidance keeps the full sentence in #msg
+// and aria-live; the compact line shows only the existing 工房の扉 wording
+// (or 地図へ戻り...) so the next operation fits the 180px dock budget.
+export const COMPACT_WORKSHOP_GUIDES = Object.freeze({
+  [HANDOVER_MESSAGES[0]]: RETURN_GUIDE_TEXT.compactWorkshop,
+  [HANDOVER_MESSAGES[1]]: RETURN_GUIDE_TEXT.compactMapWorkshop,
+});
 
 // Failure / stopped-reason messages (workshop cannot open, 3D workshop cannot
 // start, combat blocks progress). The compact screen never hides these: each
 // shows a short fixed line that fits the 180px dock budget, while #msg keeps
 // the full text and aria-live / aria-label carries the full meaning.
 export const COMPACT_ALERT_GUIDES = Object.freeze({
-  'いまは工房を開けません（シオに正規帰着して受領票がある時だけ）。': 'いまは工房を開けません',
-  'いまは工房を開けません（シオに着いて受領票がある時だけ）。': 'いまは工房を開けません',
-  'いまは立体工房を開けません（シオに正規帰着して受領票がある時だけ）。': 'いまは立体工房を開けません',
+  'いまは工房を開けません（シオに正規帰着して装甲用の鉄殻がある時だけ）。': 'いまは工房を開けません',
+  'いまは工房を開けません（シオに着いて装甲用の鉄殻がある時だけ）。': 'いまは工房を開けません',
+  'いまは立体工房を開けません（シオに正規帰着して装甲用の鉄殻がある時だけ）。': 'いまは立体工房を開けません',
   '立体工房の表示を開始できませんでした。': '立体工房を開始できません',
   '戦闘中は進めません。本道へ戻るか、倒して回収してください。': '戦闘中は進めません',
 });
@@ -161,6 +170,8 @@ export function compactGuide(message) {
   if (!text) return '';
   const alert = COMPACT_ALERT_GUIDES[text];
   if (alert) return alert;
+  const workshop = compactReturnGuide(text);
+  if (workshop) return workshop;
   // Pickup feedback keeps only the existing material name and amount:
   // "鉄殻×2を回収（…）。シオへ…" -> "鉄殻×2".
   const pickup = text.match(/^(.+?×\d+)を回収/);
