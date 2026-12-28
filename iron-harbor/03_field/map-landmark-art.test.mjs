@@ -137,7 +137,7 @@ test('place name, distance and ここへ向かう appear only after selection; o
   const pin=controls.slice(controls.indexOf('pinButton.onclick='),controls.indexOf('fastButton.onclick='));
   assert.ok(pin.includes('if(!open||!selected||pinButton.disabled)return;'));
   assert.ok(pin.includes('if(!isMapPinMarker(marker)||!navigate(s,selected))return;'));
-  assert.ok(pin.includes("toast(marker.name+'へ向かう');"));
+  assert.doesNotMatch(pin, /toast\(/, 'the route HUD already shows the destination');
   assert.ok(controls.includes('setSecondary(false)'));
   assert.match(html,/<button id="field-pin" type="button" disabled>地点を選ぶ<\/button>/);
   assert.ok(Object.keys(ROUTES).every(id=>LANDMARKS.includes(id)),'survey routes stay on the same three towns');

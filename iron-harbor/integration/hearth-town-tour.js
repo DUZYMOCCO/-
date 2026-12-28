@@ -16,7 +16,7 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
  const guildBtn=document.createElement('button');guildBtn.type='button';guildBtn.className='sector-guild';guildBtn.hidden=true;
  guildBtn.textContent='賞金掲示板';guildBtn.setAttribute('aria-label','ハンターギルドの賞金掲示板を開く');wrap.append(guildBtn);
  guildBtn.style.cssText='position:absolute;top:calc(max(12px,env(safe-area-inset-top)) + 74px);left:var(--left);background:#203d43e8;font-size:12px;min-height:42px';
- let id='garage',room=null,ren=null,pose=null,handle=0,old=0,axis=0,last=0,t=0,drag=null,walkFinger=null,walkButton=null,w=0,h=0,dropped=false,stageHint=false;const keys=new Set();
+ let id='garage',room=null,ren=null,pose=null,handle=0,old=0,axis=0,last=0,t=0,drag=null,walkFinger=null,walkButton=null,w=0,h=0,dropped=false,stageHint=false,walkHintSeen=false;const keys=new Set();
  const listeners=[];const on=(e,k,f,opt)=>{e.addEventListener(k,f,opt);listeners.push(()=>e.removeEventListener(k,f,opt));};
  const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./hearth-town-tour.css',import.meta.url).href;
  document.head.append(style);
@@ -122,7 +122,9 @@ function placeAmbient(){
   // replace the one line that tells a new player empty space from taken beds.
   stageHint=id==='annex';
   if(remember)onLocation(id);
-  hint(stageHint?['まだ灯りのない、受け入れのための区画。','最初の寝床に灯りがともった。','暮らしの灯りが坑道の奥へ続く。'][annexStage(progress()?.rescued??0)]:'ドラッグで見回し ／ 長押しで歩く');
+  if(stageHint)hint(['まだ灯りのない、受け入れのための区画。','最初の寝床に灯りがともった。','暮らしの灯りが坑道の奥へ続く。'][annexStage(progress()?.rescued??0)]);
+  else if(!walkHintSeen){walkHintSeen=true;hint('ドラッグで見回し ／ 長押しで歩く');}
+  else hint('');
  }
  function renderMenu(current){
   const stops=townLandings(current);
@@ -150,7 +152,7 @@ function placeAmbient(){
  function dismissMap(){const cb=menuOrigin==='garden'?onGarden:menuOrigin==='hall'?onHall:null;if(cb){close();cb();}else closeMap();}
  function go(dest,throughDoor=false,fast=false){const edge=fast?townTransit(menuOrigin??id,dest):passage(id,dest,progress());if(!edge.ok){closeMap();hint(edge.reason);return false;}
  if(edge.external){const cb=({garden:onGarden,hall:onHall,bench:onWorkshop})[dest];if(!cb){closeMap();hint(ROOMS[dest].name+'への接続口。');return false;}close();cb();return true;}
- change(dest,throughDoor);if(fast&&!stageHint)hint(ROOMS[dest].name+'に移動した。');return true;}
+ change(dest,throughDoor);return true;}
  // Returning from the vehicle floor lands on the same doorway, not at the room mouth.
  function enterAtGate(key){
   if(!ROOMS[key]||ROOMS[key].external)return false;
@@ -158,7 +160,7 @@ function placeAmbient(){
   const spot=room?.gateArrival?.();
   if(!spot)return true;
   pose={...spot};stopMotion();nextDoor=null;door.hidden=true;
-  hint('車両路から降りた。');return true;
+  return true;
  }
  function draw(renderer,aspect,dt){if(wrap.hidden||!room)return;dt=Math.max(0,Math.min(.07,dt||0));t+=dt;if(t>last)msg.textContent='';
    // The scene still renders, but opening the map must leave the player where

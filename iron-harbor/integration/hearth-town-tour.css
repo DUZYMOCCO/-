@@ -49,3 +49,6 @@
 .town-ambient-line[data-slot=top-right]{left:auto;right:var(--right);top:max(12px,env(safe-area-inset-top));bottom:auto;max-width:min(46%,320px);transform:none;text-align:right}
 .town-ambient-line[data-slot=hidden]{display:none}
 @media(max-width:395px){.town-ambient-line{font-size:12px}}
+
+/* Status belongs beside the walk controls, never across the playfield. */
+.sector-tour .sector-hint{left:var(--left);transform:none;text-align:left;max-width:min(300px,max(0px,calc(50vw - var(--left) - 36px)));overflow-wrap:anywhere}

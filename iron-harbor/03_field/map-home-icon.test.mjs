@@ -111,7 +111,7 @@ test('all seven landmark pins use 30px img buttons from the table and other pins
   const pin=controls.slice(controls.indexOf('pinButton.onclick='),controls.indexOf('fastButton.onclick='));
   assert.ok(pin.includes('if(!open||!selected||pinButton.disabled)return;'));
   assert.ok(pin.includes('if(!isMapPinMarker(marker)||!navigate(s,selected))return;'));
-  assert.ok(pin.includes("toast(marker.name+'へ向かう');"));
+  assert.doesNotMatch(pin, /toast\(/, 'the route HUD already shows the destination');
   assert.ok(controls.includes("if(open&&k==='Tab')"),'keyboard tab order stays inside the map');
   assert.match(controls,/menu\.querySelectorAll\('button:not\(:disabled\),a\[href\],input:not\(:disabled\),select:not\(:disabled\),\[tabindex\]'\)/);
   assert.ok(controls.includes("k==='Enter'&&e.target?.matches('button:focus-visible')"),'Enter activates the focused pin natively');

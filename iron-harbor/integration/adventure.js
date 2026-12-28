@@ -351,7 +351,6 @@ export function installAdventure(host) {
   cameraButton.addEventListener('click',()=>{
     drag=null;hold.reset();const view=host.cycleCrewView();showView();
     lastShotSeat=state.crewView;
-    if(turretSeat(view))host.toast('旋回席：画面をなぞって360°見回せます。',2100);
     if(view!=='drive'&&!aimTip&&!host.paused){aimTip=true;host.toast('画面をなぞって照準。発射は「撃つ」。',2600);}
   });
   const hullRay=new THREE.Raycaster(),hullNdc=new THREE.Vector2();
@@ -1329,7 +1328,6 @@ export function installAdventure(host) {
         state.speed*=e.retain;
         state.railJolt=Math.max(state.railJolt??0,e.crushed?.19:.11);
         salvageSound.crunch('monster');
-        if(e.crushed)tell('小型モンスターを踏み潰した',1200);
       }
       if(e.type==='drop'||e.type==='ram_shatter'){
         const m=battle.enemies.find(o=>o.id===e.enemyId);

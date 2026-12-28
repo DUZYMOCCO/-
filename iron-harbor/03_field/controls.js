@@ -545,7 +545,6 @@ export function fieldControls(host,callbacks){
     const marker=byId[selected];
     if(!isMapPinMarker(marker)||!navigate(s,selected))return;
     showMenu(false);
-    toast(marker.name+'へ向かう');
   };
   fastButton.onclick=()=>{
     if(!open||!selected)return;
@@ -663,6 +662,6 @@ export function fieldControls(host,callbacks){
     if(s.tier)setText(q('#field-optic'),(s.scenic?'峠の巨影　':'')+(s.tier===1?'望遠':'精密')+(s.thermal?' / IR':''));
     turn.style.opacity=s.turnTarget===null?'1':'.59';
   }
-  return {toast,salvageReceipt,release,input,update,showMenu};
+  return {toast,clearToast(expected){if(msg.textContent===expected)toast('');},salvageReceipt,release,input,update,showMenu};
 }
 
