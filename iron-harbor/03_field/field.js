@@ -60,8 +60,7 @@ export function startField(options={}){
     if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
     if(e.type==='propCrush'){propArt.burst(e);smashed.remember(state.crushedProps);}
-    if(e.type==='railCrush'){railArt.burst(e);controls.toast('ガードレールを踏破',820);}
-    if(e.type==='obstacleScrape')controls.toast('障害物に沿って走行',820);
+    if(e.type==='railCrush')railArt.burst(e);
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
     if(e.type==='discover'&&e.marker.type!=='salvage')controls.toast(e.marker.name+'　｜　'+e.marker.trade);
     if(e.type==='workshop'&&!listeners.get('event')?.size)
