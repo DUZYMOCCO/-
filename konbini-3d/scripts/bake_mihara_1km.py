@@ -406,8 +406,9 @@ def main():
     # 2. Process buildings with store exclusion, simplification, dedup, classification
     buildings = []
     seen_bld = set()
-    bucket_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+    bucket_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
     excluded_store = 0
+    excluded_hospital = 0
 
     for pts, code in raw_buildings:
         ring = simplify_ring(pts, min_dist=0.5)
@@ -426,6 +427,11 @@ def main():
         # Store & parking lot exclusion zone (Ministop 所沢美原町店 occupies real lot cleanly)
         if -11.0 <= cx_b <= 11.0 and -11.0 <= cz_b <= 14.0:
             excluded_store += 1
+            continue
+
+        # Exclude demolished pre-2023 buildings inside the new 所沢美原総合病院 parcel
+        if 260.0 <= cx_b <= 320.0 and -66.0 <= cz_b <= -2.0:
+            excluded_hospital += 1
             continue
 
         # Deduplicate across tile seams
@@ -447,18 +453,23 @@ def main():
 
         h = stable_hash(cx_b, cz_b, area)
 
-        # Classify into 6 architectural buckets:
+        # Classify into 7 architectural buckets:
         # 0: school (美原小学校 校舎・玄関棟 / 美原中学校)
         # 1: house_light
         # 2: house_warm
         # 3: apartment / mid-rise concrete
         # 4: commercial_near (along main avenue z in [24, 52], |x| < 180)
         # 5: school_gym (美原小学校 体育館 — arched barrel-vault roof)
+        # 6: hero_condo (オハナ 新所沢 — 10-story condominium directly north of hospital)
+        is_hero_condo = (320.0 <= cx_b <= 354.0 and -115.0 <= cz_b <= 12.0 and area >= 1200.0)
         is_mihara_gym = (12.0 <= cx_b <= 56.0 and 28.0 <= cz_b <= 58.0 and area >= 400.0)
         is_mihara_elem = (52.0 <= cx_b <= 165.0 and 35.0 <= cz_b <= 145.0 and area >= 55.0)
         is_mihara_jhs = (90.0 <= cx_b <= 220.0 and 155.0 <= cz_b <= 250.0 and area >= 220.0)
 
-        if is_mihara_gym:
+        if is_hero_condo:
+            bucket = 6
+            height = 31.5
+        elif is_mihara_gym:
             bucket = 5
             height = 10.0
         elif is_mihara_elem or is_mihara_jhs:
@@ -610,81 +621,82 @@ def main():
         if any(k in lm['name'] for k in ('美原小学校', '美原中学校', '新所沢駅', '所沢北', '美原郵便局', 'リハビリ')):
             print(f"  Landmark: {lm['name']} @ (x={lm['x']:.1f}, z={lm['z']:.1f}) code={lm['code']}")
 
-    # 7b. Bake twilight-graded GSI seamlessphoto orthophoto (1:1 aligned with local x,z in [-500..+500])
-    print("\nBaking GSI seamlessphoto orthophoto ...")
-    def local_to_tile_f(lx, lz, z):
-        east, north = local_to_en(lx, lz)
-        lat = LAT0 + north / M_PER_LAT
-        lon = LON0 + east / M_PER_LON
-        n = 2 ** z
-        fx = (lon + 180.0) / 360.0 * n
-        fy = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
-        return fx, fy
+    # 7b. Bake twilight-graded GSI seamlessphoto orthophoto (skip if already baked & >100KB unless --force-ortho)
+    force_ortho = '--force-ortho' in sys.argv
+    if os.path.exists(ORTHO_OUT_PATH) and os.path.getsize(ORTHO_OUT_PATH) > 100 * 1024 and not force_ortho:
+        print(f"\nReusing existing orthophoto: {ORTHO_OUT_PATH} ({os.path.getsize(ORTHO_OUT_PATH):,} bytes)")
+    else:
+        print("\nBaking GSI seamlessphoto orthophoto ...")
+        def local_to_tile_f(lx, lz, z):
+            east, north = local_to_en(lx, lz)
+            lat = LAT0 + north / M_PER_LAT
+            lon = LON0 + east / M_PER_LON
+            n = 2 ** z
+            fx = (lon + 180.0) / 360.0 * n
+            fy = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
+            return fx, fy
 
-    corners = [(-520.0, -520.0), (520.0, -520.0), (520.0, 520.0), (-520.0, 520.0)]
-    c_tiles = [local_to_tile_f(x, z, ORTHO_ZOOM) for x, z in corners]
-    ox_min = int(math.floor(min(t[0] for t in c_tiles)))
-    ox_max = int(math.floor(max(t[0] for t in c_tiles)))
-    oy_min = int(math.floor(min(t[1] for t in c_tiles)))
-    oy_max = int(math.floor(max(t[1] for t in c_tiles)))
-    mw = (ox_max - ox_min + 1) * 256
-    mh = (oy_max - oy_min + 1) * 256
-    print(f"  Ortho z={ORTHO_ZOOM} tiles: x={ox_min}..{ox_max}, y={oy_min}..{oy_max} ({mw}x{mh} mosaic)")
-    mosaic = Image.new('RGB', (mw, mh), (40, 48, 56))
-    fetched = 0
-    for tx in range(ox_min, ox_max + 1):
-        for ty in range(oy_min, oy_max + 1):
-            url = f"https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{ORTHO_ZOOM}/{tx}/{ty}.jpg"
-            try:
-                raw = fetch_bytes(url)
-                tile_im = Image.open(io.BytesIO(raw)).convert('RGB')
-                mosaic.paste(tile_im, ((tx - ox_min) * 256, (ty - oy_min) * 256))
-                fetched += 1
-            except Exception as e:
-                print(f"  Ortho {ORTHO_ZOOM}/{tx}/{ty} err: {e}")
-    print(f"  Fetched {fetched} orthophoto tiles")
+        corners = [(-520.0, -520.0), (520.0, -520.0), (520.0, 520.0), (-520.0, 520.0)]
+        c_tiles = [local_to_tile_f(x, z, ORTHO_ZOOM) for x, z in corners]
+        ox_min = int(math.floor(min(t[0] for t in c_tiles)))
+        ox_max = int(math.floor(max(t[0] for t in c_tiles)))
+        oy_min = int(math.floor(min(t[1] for t in c_tiles)))
+        oy_max = int(math.floor(max(t[1] for t in c_tiles)))
+        mw = (ox_max - ox_min + 1) * 256
+        mh = (oy_max - oy_min + 1) * 256
+        print(f"  Ortho z={ORTHO_ZOOM} tiles: x={ox_min}..{ox_max}, y={oy_min}..{oy_max} ({mw}x{mh} mosaic)")
+        mosaic = Image.new('RGB', (mw, mh), (40, 48, 56))
+        fetched = 0
+        for tx in range(ox_min, ox_max + 1):
+            for ty in range(oy_min, oy_max + 1):
+                url = f"https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{ORTHO_ZOOM}/{tx}/{ty}.jpg"
+                try:
+                    raw = fetch_bytes(url)
+                    tile_im = Image.open(io.BytesIO(raw)).convert('RGB')
+                    mosaic.paste(tile_im, ((tx - ox_min) * 256, (ty - oy_min) * 256))
+                    fetched += 1
+                except Exception as e:
+                    print(f"  Ortho {ORTHO_ZOOM}/{tx}/{ty} err: {e}")
+        print(f"  Fetched {fetched} orthophoto tiles")
 
-    def local_to_mosaic_px(lx, lz):
-        fx, fy = local_to_tile_f(lx, lz, ORTHO_ZOOM)
-        return (fx - ox_min) * 256.0, (fy - oy_min) * 256.0
+        def local_to_mosaic_px(lx, lz):
+            fx, fy = local_to_tile_f(lx, lz, ORTHO_ZOOM)
+            return (fx - ox_min) * 256.0, (fy - oy_min) * 256.0
 
-    # Three.js PlaneGeometry(1000,1000) rotated -PI/2 maps image (u=0,v=0/top) -> (-500,-500) and (u=1,v=1/bottom) -> (+500,+500)
-    sx0, sy0 = local_to_mosaic_px(-HALF_SIZE, -HALF_SIZE)
-    sx1, sy1 = local_to_mosaic_px(HALF_SIZE, -HALF_SIZE)
-    sx2, sy2 = local_to_mosaic_px(-HALF_SIZE, HALF_SIZE)
-    span = float(ORTHO_SIZE - 1)
-    aff = (
-        (sx1 - sx0) / span, (sx2 - sx0) / span, sx0,
-        (sy1 - sy0) / span, (sy2 - sy0) / span, sy0,
-    )
-    warped = mosaic.transform(
-        (ORTHO_SIZE, ORTHO_SIZE),
-        Image.Transform.AFFINE,
-        aff,
-        resample=Image.Resampling.BILINEAR,
-    )
+        sx0, sy0 = local_to_mosaic_px(-HALF_SIZE, -HALF_SIZE)
+        sx1, sy1 = local_to_mosaic_px(HALF_SIZE, -HALF_SIZE)
+        sx2, sy2 = local_to_mosaic_px(-HALF_SIZE, HALF_SIZE)
+        span = float(ORTHO_SIZE - 1)
+        aff = (
+            (sx1 - sx0) / span, (sx2 - sx0) / span, sx0,
+            (sy1 - sy0) / span, (sy2 - sy0) / span, sy0,
+        )
+        warped = mosaic.transform(
+            (ORTHO_SIZE, ORTHO_SIZE),
+            Image.Transform.AFFINE,
+            aff,
+            resample=Image.Resampling.BILINEAR,
+        )
 
-    # Verify Ministop pin (-2.8, -3.6) maps right near center (1018, 1016)
-    m_px = int(round(((-2.8 + HALF_SIZE) / (2.0 * HALF_SIZE)) * span))
-    m_py = int(round(((-3.6 + HALF_SIZE) / (2.0 * HALF_SIZE)) * span))
-    print(f"  Ministop pin (-2.8, -3.6) -> ortho pixel ({m_px}, {m_py})")
+        m_px = int(round(((-2.8 + HALF_SIZE) / (2.0 * HALF_SIZE)) * span))
+        m_py = int(round(((-3.6 + HALF_SIZE) / (2.0 * HALF_SIZE)) * span))
+        print(f"  Ministop pin (-2.8, -3.6) -> ortho pixel ({m_px}, {m_py})")
 
-    # Twilight evening color grading: harmonize daytime aerial photo with sunset/dusk scene
-    r, g, b = warped.split()
-    r = r.point(lambda v: min(255, int(v * 0.41)))
-    g = g.point(lambda v: min(255, int(v * 0.44)))
-    b = b.point(lambda v: min(255, int(v * 0.52)))
-    graded = Image.merge('RGB', (r, g, b))
-    graded = ImageEnhance.Contrast(graded).enhance(1.12)
-    os.makedirs(os.path.dirname(ORTHO_OUT_PATH), exist_ok=True)
-    graded.save(ORTHO_OUT_PATH, 'WEBP', quality=80, method=4)
-    ortho_bytes = os.path.getsize(ORTHO_OUT_PATH)
-    print(f"  Saved {ORTHO_OUT_PATH}: {ortho_bytes:,} bytes ({ortho_bytes / 1024:.1f} KB)")
-    if ortho_bytes > 820 * 1024:
-        print("  Re-saving at quality=72 to stay compact ...")
-        graded.save(ORTHO_OUT_PATH, 'WEBP', quality=72, method=4)
+        r, g, b = warped.split()
+        r = r.point(lambda v: min(255, int(v * 0.41)))
+        g = g.point(lambda v: min(255, int(v * 0.44)))
+        b = b.point(lambda v: min(255, int(v * 0.52)))
+        graded = Image.merge('RGB', (r, g, b))
+        graded = ImageEnhance.Contrast(graded).enhance(1.12)
+        os.makedirs(os.path.dirname(ORTHO_OUT_PATH), exist_ok=True)
+        graded.save(ORTHO_OUT_PATH, 'WEBP', quality=80, method=4)
         ortho_bytes = os.path.getsize(ORTHO_OUT_PATH)
-        print(f"  Re-saved: {ortho_bytes:,} bytes ({ortho_bytes / 1024:.1f} KB)")
+        print(f"  Saved {ORTHO_OUT_PATH}: {ortho_bytes:,} bytes ({ortho_bytes / 1024:.1f} KB)")
+        if ortho_bytes > 820 * 1024:
+            print("  Re-saving at quality=72 to stay compact ...")
+            graded.save(ORTHO_OUT_PATH, 'WEBP', quality=72, method=4)
+            ortho_bytes = os.path.getsize(ORTHO_OUT_PATH)
+            print(f"  Re-saved: {ortho_bytes:,} bytes ({ortho_bytes / 1024:.1f} KB)")
 
     # 8. Write compact JSON
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
@@ -699,6 +711,23 @@ def main():
             'ortho': {
                 'halfSize': int(HALF_SIZE),
                 'size': ORTHO_SIZE,
+            },
+            'hospitalLot': {
+                'name': '所沢美原総合病院',
+                'cx': 290.0,
+                'cz': -32.0,
+                'minX': 266.0,
+                'maxX': 314.0,
+                'minZ': -56.0,
+                'maxZ': -8.0,
+                'h': 28.0,
+            },
+            'overpass': {
+                'name': '弥生町歩道橋',
+                'A': [-137.0, -28.9],
+                'B': [-144.7, -9.6],
+                'C': [-163.4, 7.4],
+                'D': [-176.7, -17.9],
             },
             'source': '国土地理院 最適化ベクトルタイル(optimal_bvmap-v1) / 基盤地図情報5mメッシュ標高(dem5a) / シームレス空中写真(seamlessphoto)',
         },
@@ -720,7 +749,7 @@ def main():
     size_bytes = os.path.getsize(OUT_PATH)
     print(f"\nBaked: {OUT_PATH}")
     print(f"  Size: {size_bytes:,} bytes ({size_bytes / 1024:.1f} KB)")
-    print(f"  Buildings: {len(buildings)} (excluded store={excluded_store}, buckets={bucket_counts})")
+    print(f"  Buildings: {len(buildings)} (excluded store={excluded_store}, hospital_old={excluded_hospital}, buckets={bucket_counts})")
     print(f"  Roads: {len(roads)}, Railways: {len(rails)}, Landmarks: {len(landmarks)}")
     if len(buildings) < 500:
         print("ERROR: fewer than 500 buildings baked!", file=sys.stderr)

@@ -502,6 +502,9 @@ test('mihara_1km.json baked GSI dataset is valid and contains Mihara Elementary 
   assert.equal(data.dem.cm.length, 41 * 41);
   assert.ok(data.meta.source.includes('国土地理院'));
   assert.ok(data.b.some((bld) => bld[0] === 5), 'expected bucket 5 (Mihara Elementary gymnasium)');
+  assert.equal(data.b.filter((bld) => bld[0] === 6).length, 1, 'expected exactly 1 bucket 6 (10-story hero condo)');
+  assert.ok(data.meta.hospitalLot && data.meta.hospitalLot.h === 28.0, 'expected hospitalLot metadata');
+  assert.ok(data.meta.overpass && Array.isArray(data.meta.overpass.A), 'expected overpass metadata');
   const orthoPath = path.join(gameDir, 'assets', 'map', 'mihara_ortho.webp');
   assert.equal(fs.existsSync(orthoPath), true, 'mihara_ortho.webp must exist');
   assert.ok(fs.statSync(orthoPath).size > 50000, 'mihara_ortho.webp must be non-empty');

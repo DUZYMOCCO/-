@@ -184,10 +184,10 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     opacity: 0.75,
   });
 
-  // ---- 駐車場・店舗前幹線道路（Poly Haven asphalt_04 PBR・1km GSI道路網へ接続） ----
-  const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(56, 22), asphaltMat);
+  // ---- 駐車場・店舗前アプローチ（Poly Haven asphalt_04 PBR・連続並木歩道と干渉しない幅26m！） ----
+  const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(25.6, 10.6), asphaltMat);
   roadPlane.rotation.x = -Math.PI * 0.5;
-  roadPlane.position.set(0, -0.015, 14.2);
+  roadPlane.position.set(0, -0.015, 10.4);
   root.add(roadPlane);
 
   // ---- 店舗前コンクリート歩道エプロン＆スロープ（Poly Haven cracked_concrete PBR） ----

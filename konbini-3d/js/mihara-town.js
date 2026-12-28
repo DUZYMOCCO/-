@@ -1,8 +1,8 @@
 /**
- * 僕、アルバイトォォ！3D — 所沢市美原町 1km×1km 実在街並みレンダラー（v3.1.0）
- * 国土地理院（GSI）最適化ベクトルタイル＋5mメッシュ標高＋シームレス空中写真を統合し、
- * 2,231棟（切妻屋根住宅・校舎・かまぼこ屋根体育館）・633本道路（舗装・白線・立体歩道＆縁石）・
- * 実在の並木ベルト＆街灯・プール・西武新宿線をわずか ~18 ドローコールで描画する。
+ * 僕、アルバイトォォ！3D — 所沢市美原町 1km×1km 実在街並みレンダラー（v3.2.0）
+ * 道路 → 並木（植樹帯＋街路樹） → 広い歩道の3層断面、弥生町歩道橋、
+ * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
+ * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
 
 export function sampleTownGroundY(townData, x, z) {
@@ -119,19 +119,55 @@ function appendOrientedTri(bucket, a, b, c, wantDir, uvA = [0.2, 0.72], uvB = [0
   bucket.idx.push(base, base + 1, base + 2);
 }
 
+function appendBox(bk, cx, cy, cz, w, h, d, uvU = 1, uvV = 1) {
+  const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+  appendQuad(bk, [cx - hw, cy - hh, cz + hd], [cx + hw, cy - hh, cz + hd], [cx + hw, cy + hh, cz + hd], [cx - hw, cy + hh, cz + hd], 0, 0, 1, 0, 0, uvU, uvV);
+  appendQuad(bk, [cx + hw, cy - hh, cz - hd], [cx - hw, cy - hh, cz - hd], [cx - hw, cy + hh, cz - hd], [cx + hw, cy + hh, cz - hd], 0, 0, -1, 0, 0, uvU, uvV);
+  appendQuad(bk, [cx - hw, cy - hh, cz - hd], [cx - hw, cy - hh, cz + hd], [cx - hw, cy + hh, cz + hd], [cx - hw, cy + hh, cz - hd], -1, 0, 0, 0, 0, uvU, uvV);
+  appendQuad(bk, [cx + hw, cy - hh, cz + hd], [cx + hw, cy - hh, cz - hd], [cx + hw, cy + hh, cz - hd], [cx + hw, cy + hh, cz + hd], 1, 0, 0, 0, 0, uvU, uvV);
+  appendQuad(bk, [cx - hw, cy + hh, cz + hd], [cx + hw, cy + hh, cz + hd], [cx + hw, cy + hh, cz - hd], [cx - hw, cy + hh, cz - hd], 0, 1, 0, 0, 0, uvU, uvV);
+}
+
+function appendBeamBetween(bk, ax, ay, az, bx, by, bz, width, height) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const hLen = Math.hypot(dx, dz) || 1;
+  const nx = (-dz / hLen) * (width * 0.5);
+  const nz = (dx / hLen) * (width * 0.5);
+  const hh = height * 0.5;
+  const aTL = [ax - nx, ay + hh, az - nz];
+  const aTR = [ax + nx, ay + hh, az + nz];
+  const bTR = [bx + nx, by + hh, bz + nz];
+  const bTL = [bx - nx, by + hh, bz - nz];
+  const aBL = [ax - nx, ay - hh, az - nz];
+  const aBR = [ax + nx, ay - hh, az + nz];
+  const bBR = [bx + nx, by - hh, bz + nz];
+  const bBL = [bx - nx, by - hh, bz - nz];
+  appendOrientedQuad(bk, aTL, aTR, bTR, bTL, 0, 0, 1, 1, [0, 1, 0]);
+  appendOrientedQuad(bk, aBL, bBL, bBR, aBR, 0, 0, 1, 1, [0, -1, 0]);
+  appendOrientedQuad(bk, aBL, aTL, bTL, bBL, 0, 0, 1, 1, [-nx, 0, -nz]);
+  appendOrientedQuad(bk, aBR, bBR, bTR, aTR, 0, 0, 1, 1, [nx, 0, nz]);
+  appendOrientedQuad(bk, aBL, aBR, aTR, aTL, 0, 0, 1, 1, [-dx, -dy, -dz]);
+  appendOrientedQuad(bk, bBL, bTL, bTR, bBR, 0, 0, 1, 1, [dx, dy, dz]);
+}
+
 /**
- * 道路ポリラインを maxSegLen=10m ごとに細分割し、DEM凹凸に沿わせた
- * 舗装面・路側帯白線・中央破線・立体歩道＆縁石を生成する（地形突き抜けゼロ！）
+ * 道路ポリラインを maxSegLen=10m ごとに細分割し、
+ * 「車道 → 縁石＆植樹帯（並木） → 広い歩道」のリアル3層断面を生成する！
  */
-function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, cls, townData) {
+function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, plantingBucket, treeSpots, pts, halfW, cls, townData) {
   const n = pts.length;
   if (n < 2) return;
   const maxSegLen = 10.0;
-  const yOff = cls >= 1 ? 0.045 : 0.025;
-  const lineYOff = 0.072;
-  const swWidth = 1.7;
-  const swTopOff = 0.17;
-  const swBotOff = -0.02;
+  const yOff = cls >= 1 ? 0.006 : 0.002;
+  const lineYOff = 0.026;
+  const plantW = 1.55;
+  const swWidth = 2.60;
+  const curbTop = 0.19;
+  const swTop = 0.15;
+  const bedTop = 0.16;
+  const botOff = -0.03;
+
+  let treeDistAcc = 4.0;
 
   for (let i = 0; i < n - 1; i++) {
     const ax0 = pts[i][0];
@@ -143,7 +179,6 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
 
     const ux = (ax1 - ax0) / totalLen;
     const uz = (az1 - az0) / totalLen;
-    // 左/右法線
     const nx = -uz;
     const nz = ux;
     const rx = nx * halfW;
@@ -163,8 +198,8 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
       const mx = (sx0 + sx1) * 0.5;
       const mz = (sz0 + sz1) * 0.5;
 
-      // 店舗敷地エプロン・駐車場内はスキップ
-      if (Math.abs(mx) < 12.5 && mz > -8.5 && mz < 13.4) continue;
+      // 店舗駐車場敷地内の短いセグメントのみスキップ
+      if (Math.abs(mx) < 12.2 && mz > -8.5 && mz < 13.4) continue;
 
       if (s === 0) { sx0 -= ux * ext; sz0 -= uz * ext; }
       if (s === steps - 1) { sx1 += ux * ext; sz1 += uz * ext; }
@@ -174,6 +209,7 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
       const uLen = (segLen + (s === 0 || s === steps - 1 ? ext : 0)) / 6.0;
       const vW = (halfW * 2.0) / 6.0;
 
+      // 1. 車道アスファルト面
       appendOrientedQuad(
         roadBucket,
         [sx0 - rx, y0, sz0 - rz],
@@ -184,15 +220,18 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
         [0, 1, 0]
       );
 
-      // 店舗正面のローカル横断歩道エリアは白線・歩道上書きを回避
-      const inLocalStoreFront = Math.abs(mx) < 27.0 && mz > 9.0 && mz < 23.8;
-
-      if (!inLocalStoreFront && dashBucket) {
+      // 路側帯白線（店舗駐車場開口 -Z側 |mx|<12.8 のみ切る）
+      if (dashBucket) {
         const ly0 = sampleTownGroundY(townData, sx0, sz0) + lineYOff;
         const ly1 = sampleTownGroundY(townData, sx1, sz1) + lineYOff;
         const edgeInset = Math.max(0.2, halfW - 0.14);
         const edgeW = 0.07;
         for (const side of [-1, 1]) {
+          const emx = mx + nx * edgeInset * side;
+          const emz = mz + nz * edgeInset * side;
+          const isMinistopDriveway = emz < 15.8 && Math.abs(emx) < 12.8 && emz > 9.0;
+          const isCrosswalkMouth = Math.abs(emx) < 2.2 && emz > 14.0 && emz < 23.0;
+          if (isMinistopDriveway || isCrosswalkMouth) continue;
           const e0x = sx0 + nx * edgeInset * side;
           const e0z = sz0 + nz * edgeInset * side;
           const e1x = sx1 + nx * edgeInset * side;
@@ -209,35 +248,82 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
         }
       }
 
-      // 幹線道路（cls >= 1）の立体コンクリート歩道＆縁石
-      if (sidewalkBucket && cls >= 1 && !inLocalStoreFront) {
+      // 2. 植樹帯（並木）＆ 3. 広いコンクリート歩道（幹線道路 cls >= 1 の両側！）
+      if (sidewalkBucket && plantingBucket && cls >= 1) {
         const g0 = sampleTownGroundY(townData, sx0, sz0);
         const g1 = sampleTownGroundY(townData, sx1, sz1);
-        const top0 = g0 + swTopOff;
-        const top1 = g1 + swTopOff;
-        const bot0 = g0 + swBotOff;
-        const bot1 = g1 + swBotOff;
         const swUVu = segLen / 4.0;
+        const plantUVu = segLen / 3.0;
 
         for (const side of [-1, 1]) {
-          const inOffX = nx * halfW * side;
-          const inOffZ = nz * halfW * side;
-          const outOffX = nx * (halfW + swWidth) * side;
-          const outOffZ = nz * (halfW + swWidth) * side;
+          const midBandX = mx + nx * (halfW + plantW * 0.5) * side;
+          const midBandZ = mz + nz * (halfW + plantW * 0.5) * side;
 
-          const p0InT = [sx0 + inOffX, top0, sz0 + inOffZ];
-          const p1InT = [sx1 + inOffX, top1, sz1 + inOffZ];
-          const p0OutT = [sx0 + outOffX, top0, sz0 + outOffZ];
-          const p1OutT = [sx1 + outOffX, top1, sz1 + outOffZ];
-          const p0InB = [sx0 + inOffX, bot0, sz0 + inOffZ];
-          const p1InB = [sx1 + inOffX, bot1, sz1 + inOffZ];
+          // ミニストップの駐車場出入口（-Z側 |x|<12.8）と横断歩道口（+Z側 |x|<2.2）のみ開口！
+          const isMinistopCut = Math.abs(midBandX) < 12.8 && midBandZ < 16.2 && midBandZ > 8.5;
+          const isSchoolCrosswalkCut = Math.abs(midBandX) < 2.3 && midBandZ > 18.0 && midBandZ < 26.0;
+          // 大きな交差点を塞がないよう南歩道橋交差点中心を軽く回避
+          const nearOverpassCore = Math.hypot(midBandX + 155, midBandZ + 12) < 9.0;
+          if (isMinistopCut || isSchoolCrosswalkCut || nearOverpassCore) continue;
 
-          // 歩道天面（+Y上向き）
-          appendOrientedQuad(sidewalkBucket, p0InT, p0OutT, p1OutT, p1InT, 0, 0, swUVu, 1, [0, 1, 0]);
-          // 道路側へ垂直に落ちる縁石面（道路中心向き）
-          appendOrientedQuad(sidewalkBucket, p0InB, p0InT, p1InT, p1InB, 0, 0, swUVu, 0.2, [-nx * side, 0, -nz * side]);
+          const pIn = halfW;
+          const pOut = halfW + plantW;
+          const sOut = halfW + plantW + swWidth;
+
+          // 道路側縁石（幅0.16m・高さ+0.19m）
+          const c0In = [sx0 + nx * pIn * side, g0 + curbTop, sz0 + nz * pIn * side];
+          const c1In = [sx1 + nx * pIn * side, g1 + curbTop, sz1 + nz * pIn * side];
+          const c0InB = [sx0 + nx * pIn * side, g0 + botOff, sz0 + nz * pIn * side];
+          const c1InB = [sx1 + nx * pIn * side, g1 + botOff, sz1 + nz * pIn * side];
+          const c0Rim = [sx0 + nx * (pIn + 0.16) * side, g0 + curbTop, sz0 + nz * (pIn + 0.16) * side];
+          const c1Rim = [sx1 + nx * (pIn + 0.16) * side, g1 + curbTop, sz1 + nz * (pIn + 0.16) * side];
+          // 縁石の垂直立ち上がり（道路向き）＋天端
+          appendOrientedQuad(sidewalkBucket, c0InB, c0In, c1In, c1InB, 0, 0, swUVu, 0.25, [-nx * side, 0, -nz * side]);
+          appendOrientedQuad(sidewalkBucket, c0In, c0Rim, c1Rim, c1In, 0, 0, swUVu, 0.2, [0, 1, 0]);
+
+          // 植樹帯の緑地＆刈込低木ベッド
+          const p0In = [sx0 + nx * (pIn + 0.16) * side, g0 + bedTop, sz0 + nz * (pIn + 0.16) * side];
+          const p1In = [sx1 + nx * (pIn + 0.16) * side, g1 + bedTop, sz1 + nz * (pIn + 0.16) * side];
+          const p0Out = [sx0 + nx * (pOut - 0.12) * side, g0 + bedTop, sz0 + nz * (pOut - 0.12) * side];
+          const p1Out = [sx1 + nx * (pOut - 0.12) * side, g1 + bedTop, sz1 + nz * (pOut - 0.12) * side];
+          appendOrientedQuad(plantingBucket, p0In, p0Out, p1Out, p1In, 0, 0, plantUVu, 1, [0, 1, 0]);
+
+          // 植樹帯と歩道の境の縁石＋広い歩道天面（+0.15m）＋敷地側縁石
+          const sw0In = [sx0 + nx * (pOut - 0.12) * side, g0 + swTop, sz0 + nz * (pOut - 0.12) * side];
+          const sw1In = [sx1 + nx * (pOut - 0.12) * side, g1 + swTop, sz1 + nz * (pOut - 0.12) * side];
+          const sw0Out = [sx0 + nx * sOut * side, g0 + swTop, sz0 + nz * sOut * side];
+          const sw1Out = [sx1 + nx * sOut * side, g1 + swTop, sz1 + nz * sOut * side];
+          const sw0OutB = [sx0 + nx * sOut * side, g0 + botOff, sz0 + nz * sOut * side];
+          const sw1OutB = [sx1 + nx * sOut * side, g1 + botOff, sz1 + nz * sOut * side];
+          appendOrientedQuad(sidewalkBucket, sw0In, sw0Out, sw1Out, sw1In, 0, 0, swUVu, 1, [0, 1, 0]);
+          appendOrientedQuad(sidewalkBucket, sw0Out, sw0OutB, sw1OutB, sw1Out, 0, 0, swUVu, 0.2, [nx * side, 0, nz * side]);
         }
       }
+    }
+
+    // 幹線道路の植樹帯内に沿道街路樹を自動配置（道路形状に沿ってカーブも完璧に追従！）
+    if (treeSpots && cls >= 1) {
+      let d = treeDistAcc;
+      while (d < totalLen) {
+        const px = ax0 + ux * d;
+        const pz = az0 + uz * d;
+        if (px > -240 && px < 430 && pz > -240 && pz < 260) {
+          for (const side of [-1, 1]) {
+            const tx = px + nx * (halfW + plantW * 0.52) * side;
+            const tz = pz + nz * (halfW + plantW * 0.52) * side;
+            // ミニストップ正面駐車場出入口(-Z側 |x|<15.5)と主要交差点中心を回避
+            const inMinistopLot = Math.abs(tx) < 15.5 && tz < 16.5 && tz > 7.5;
+            const inCrosswalk = Math.abs(tx) < 4.0 && tz > 17.0 && tz < 25.5;
+            const inOverpass = Math.hypot(tx + 155, tz + 12) < 15.0;
+            const inJunction = (Math.abs(tx - 205) < 10 && Math.abs(tz - 18) < 12) || (Math.abs(tx - 318) < 10 && Math.abs(tz - 16) < 12);
+            if (!inMinistopLot && !inCrosswalk && !inOverpass && !inJunction) {
+              treeSpots.push([tx, tz, 0.92 + ((Math.abs(Math.round(tx + tz)) % 3) * 0.14)]);
+            }
+          }
+        }
+        d += 14.5;
+      }
+      treeDistAcc = d - totalLen;
     }
 
     // 幹線道路の中央破線
@@ -254,7 +340,7 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
         const pz1 = az0 + uz * (d + dashLen);
         const cmx = (px0 + px1) * 0.5;
         const cmz = (pz0 + pz1) * 0.5;
-        if (Math.abs(cmx) < 27.0 && cmz > 9.0 && cmz < 23.8) continue;
+        if (Math.abs(cmx) < 2.6 && cmz > 14.0 && cmz < 22.0) continue;
         const ay = sampleTownGroundY(townData, px0, pz0) + lineYOff;
         const by = sampleTownGroundY(townData, px1, pz1) + lineYOff;
         appendOrientedQuad(
@@ -272,14 +358,30 @@ function appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, c
 }
 
 /**
- * 4頂点住宅向けの切妻屋根（＋三角形の妻壁）を追加する
+ * 交差点に横断歩道（白いゼブラ帯）を追加
+ */
+function appendCrosswalk(dashBucket, cx, cz, width, alongZ, townData) {
+  const gy = sampleTownGroundY(townData, cx, cz) + 0.028;
+  const stripeW = 0.42;
+  const stripeL = 3.6;
+  const step = 0.88;
+  for (let o = -width * 0.46; o <= width * 0.46; o += step) {
+    if (alongZ) {
+      appendBox(dashBucket, cx + o, gy, cz, stripeW, 0.015, stripeL);
+    } else {
+      appendBox(dashBucket, cx, gy, cz + o, stripeL, 0.015, stripeW);
+    }
+  }
+}
+
+/**
+ * 4頂点住宅向けの切妻屋根（＋三角形の妻壁）
  */
 function appendGabledRoof(roofBucket, wallBucket, pts, yTop, ridgeH) {
   const d01 = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
   const d12 = Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1]);
   let a, b, c, d;
   if (d01 >= d12) {
-    // 棟は p0-p1 / p2-p3 に平行
     a = pts[0]; b = pts[1]; c = pts[2]; d = pts[3];
   } else {
     a = pts[1]; b = pts[2]; c = pts[3]; d = pts[0];
@@ -294,11 +396,8 @@ function appendGabledRoof(roofBucket, wallBucket, pts, yTop, ridgeH) {
   const eC = [c[0], yTop, c[1]];
   const eD = [d[0], yTop, d[1]];
 
-  // 2面の勾配屋根（必ず +Y 上向き）
   appendOrientedQuad(roofBucket, eA, eB, mB, mA, 0, 0, 1, 1, [0, 1, 0]);
   appendOrientedQuad(roofBucket, eC, eD, mA, mB, 0, 0, 1, 1, [0, 1, 0]);
-
-  // 2面の三角妻壁（建物の外向き）
   appendOrientedTri(wallBucket, eD, eA, mA, [mA[0] - centerX, 0, mA[2] - centerZ]);
   appendOrientedTri(wallBucket, eB, eC, mB, [mB[0] - centerX, 0, mB[2] - centerZ]);
 }
@@ -319,9 +418,9 @@ function appendGymBarrelRoof(roofBucket, wallBucket, pts, yTop, archRise = 3.2) 
   const segs = 8;
   const zMid = (minZ + maxZ) * 0.5;
   const xMid = (minX + maxX) * 0.5;
+  const gUv = [0.06, 0.52];
 
   if (spanX >= spanZ) {
-    // 棟は X 方向、Z 方向へアーチをかける（美原小体育館の実形状！）
     const halfSpan = spanZ * 0.5;
     for (let s = 0; s < segs; s++) {
       const a0 = Math.PI * (s / segs);
@@ -339,8 +438,6 @@ function appendGymBarrelRoof(roofBucket, wallBucket, pts, yTop, archRise = 3.2) 
         0, s / segs, 1, (s + 1) / segs,
         [0, 1, 0]
       );
-      // 両端妻アーチ壁（無地コンクリート面のUVを使用して窓の写り込みを防止！）
-      const gUv = [0.06, 0.52];
       appendOrientedTri(wallBucket, [minX, yTop, z0], [minX, yTop, z1], [minX, y1, z1], [-1, 0, 0], gUv, gUv, gUv);
       if (y0 > yTop + 0.05) {
         appendOrientedTri(wallBucket, [minX, yTop, z0], [minX, y1, z1], [minX, y0, z0], [-1, 0, 0], gUv, gUv, gUv);
@@ -372,16 +469,182 @@ function appendGymBarrelRoof(roofBucket, wallBucket, pts, yTop, archRise = 3.2) 
   }
 }
 
-function appendBox(bk, cx, cy, cz, w, h, d) {
-  const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
-  appendQuad(bk, [cx - hw, cy - hh, cz + hd], [cx + hw, cy - hh, cz + hd], [cx + hw, cy + hh, cz + hd], [cx - hw, cy + hh, cz + hd], 0, 0, 1, 0, 0, 1, 1);
-  appendQuad(bk, [cx + hw, cy - hh, cz - hd], [cx - hw, cy - hh, cz - hd], [cx - hw, cy + hh, cz - hd], [cx + hw, cy + hh, cz - hd], 0, 0, -1, 0, 0, 1, 1);
-  appendQuad(bk, [cx - hw, cy - hh, cz - hd], [cx - hw, cy - hh, cz + hd], [cx - hw, cy + hh, cz + hd], [cx - hw, cy + hh, cz - hd], -1, 0, 0, 0, 0, 1, 1);
-  appendQuad(bk, [cx + hw, cy - hh, cz + hd], [cx + hw, cy - hh, cz - hd], [cx + hw, cy + hh, cz - hd], [cx + hw, cy + hh, cz + hd], 1, 0, 0, 0, 0, 1, 1);
-  appendQuad(bk, [cx - hw, cy + hh, cz + hd], [cx + hw, cy + hh, cz + hd], [cx + hw, cy + hh, cz - hd], [cx - hw, cy + hh, cz - hd], 0, 1, 0, 0, 0, 1, 1);
+/**
+ * 弥生町歩道橋（3スパン立体鋼製歩道橋・支柱・転落防止柵・階段付き！2ドローコール）
+ */
+function buildPedestrianOverpass(THREE, townGroup, townData, newColliders) {
+  const op = townData?.meta?.overpass || {
+    A: [-137.0, -28.9],
+    B: [-144.7, -9.6],
+    C: [-163.4, 7.4],
+    D: [-176.7, -17.9],
+  };
+  const steelBucket = createGeoBucket();
+  const deckBucket = createGeoBucket();
+  const deckW = 2.4;
+  const deckH = 5.2;
+
+  const nodes = [op.A, op.B, op.C, op.D];
+  const nodeY = nodes.map(([nx, nz]) => sampleTownGroundY(townData, nx, nz) + deckH);
+
+  // 支柱＋基礎＋コライダー
+  for (let i = 0; i < nodes.length; i++) {
+    const [px, pz] = nodes[i];
+    const gy = sampleTownGroundY(townData, px, pz);
+    appendBox(steelBucket, px, (gy - 0.5 + nodeY[i]) * 0.5, pz, 0.72, nodeY[i] - gy + 0.5, 0.72);
+    // 踊り場デッキ
+    appendBox(steelBucket, px, nodeY[i] - 0.25, pz, 2.8, 0.52, 2.8);
+    appendBox(deckBucket, px, nodeY[i] + 0.03, pz, 2.6, 0.06, 2.6);
+    newColliders.push({ minX: px - 0.55, maxX: px + 0.55, minZ: pz - 0.55, maxZ: pz + 0.55 });
+  }
+
+  // 3スパン桁（A→B, B→C, C→D）＋両側安全柵（2段横レール＋縦柱）
+  const spans = [[0, 1], [1, 2], [2, 3]];
+  for (const [i0, i1] of spans) {
+    const [ax, az] = nodes[i0];
+    const [bx, bz] = nodes[i1];
+    const ay = nodeY[i0];
+    const by = nodeY[i1];
+    const len = Math.hypot(bx - ax, bz - az);
+    const nx = -(bz - az) / len;
+    const nz = (bx - ax) / len;
+
+    // 鋼製主桁＆床版
+    appendBeamBetween(steelBucket, ax, ay - 0.28, az, bx, by - 0.28, bz, deckW, 0.55);
+    appendBeamBetween(deckBucket, ax, ay + 0.03, az, bx, by + 0.03, bz, deckW - 0.22, 0.06);
+
+    // 両側の転落防止柵（高さ 0.55m & 1.15m）
+    for (const side of [-1, 1]) {
+      const ox = nx * (deckW * 0.5 - 0.08) * side;
+      const oz = nz * (deckW * 0.5 - 0.08) * side;
+      appendBeamBetween(steelBucket, ax + ox, ay + 1.15, az + oz, bx + ox, by + 1.15, bz + oz, 0.09, 0.09);
+      appendBeamBetween(steelBucket, ax + ox, ay + 0.58, az + oz, bx + ox, by + 0.58, bz + oz, 0.07, 0.07);
+      const posts = Math.max(3, Math.floor(len / 2.6));
+      for (let p = 0; p <= posts; p++) {
+        const t = p / posts;
+        const px = ax + (bx - ax) * t + ox;
+        const pz = az + (bz - az) * t + oz;
+        const py = ay + (by - ay) * t;
+        appendBox(steelBucket, px, py + 0.58, pz, 0.09, 1.18, 0.09);
+      }
+    }
+  }
+
+  // 歩道側へ降りる3本の階段フライト（A北向き, B北東向き, D南向き）
+  const stairs = [
+    { top: op.A, topY: nodeY[0], dx: 0.72, dz: -0.69 },
+    { top: op.B, topY: nodeY[1], dx: 0.75, dz: 0.66 },
+    { top: op.D, topY: nodeY[3], dx: -0.65, dz: -0.76 },
+  ];
+  for (const st of stairs) {
+    const stairLen = 11.2;
+    const stairW = 1.65;
+    const ex = st.top[0] + st.dx * stairLen;
+    const ez = st.top[1] + st.dz * stairLen;
+    const ey = sampleTownGroundY(townData, ex, ez) + 0.14;
+    const sNx = -st.dz;
+    const sNz = st.dx;
+    appendBeamBetween(steelBucket, st.top[0], st.topY - 0.15, st.top[1], ex, ey, ez, stairW, 0.36);
+    appendBeamBetween(deckBucket, st.top[0], st.topY + 0.02, st.top[1], ex, ey + 0.08, ez, stairW - 0.24, 0.08);
+    for (const side of [-1, 1]) {
+      const ox = sNx * (stairW * 0.5 - 0.06) * side;
+      const oz = sNz * (stairW * 0.5 - 0.06) * side;
+      appendBeamBetween(steelBucket, st.top[0] + ox, st.topY + 0.98, st.top[1] + oz, ex + ox, ey + 0.98, ez + oz, 0.08, 0.08);
+    }
+    // 接地台
+    appendBox(steelBucket, ex, ey - 0.12, ez, 2.0, 0.45, 2.0);
+  }
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: '#9eb4c9',
+    emissive: '#223142',
+    emissiveIntensity: 0.35,
+    roughness: 0.42,
+    metalness: 0.52,
+  });
+  const deckMat = new THREE.MeshStandardMaterial({
+    color: '#3c434f',
+    roughness: 0.92,
+    metalness: 0.05,
+  });
+  finalizeBucket(THREE, steelBucket, steelMat, townGroup, 'mihara_overpass_steel');
+  finalizeBucket(THREE, deckBucket, deckMat, townGroup, 'mihara_overpass_deck');
 }
 
-function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases) {
+/**
+ * 2023年新築・地上8階建「所沢美原総合病院」（メイン病棟・玄関棟・車寄せキャノピー・屋上看板）
+ */
+function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders) {
+  const lot = townData?.meta?.hospitalLot || { cx: 290.0, cz: -32.0, minX: 266.0, maxX: 314.0, minZ: -56.0, maxZ: -8.0, h: 28.0 };
+  const gy = sampleTownGroundY(townData, lot.cx, lot.cz);
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: '#f2efe7',
+    map: atlases.hospitalFacadeTex || atlases.schoolWindowsTex,
+    emissiveMap: atlases.hospitalFacadeTex || atlases.schoolWindowsTex,
+    emissive: '#fff4dc',
+    emissiveIntensity: 0.56,
+    roughness: 0.68,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: '#6e7784',
+    emissive: '#252b34',
+    emissiveIntensity: 0.42,
+    roughness: 0.8,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#d8e0dc',
+    emissive: '#26302d',
+    emissiveIntensity: 0.32,
+    roughness: 0.55,
+  });
+
+  const bodyBucket = createGeoBucket();
+  // メイン8階建病棟（42×34×28m）
+  appendBox(bodyBucket, lot.cx, gy + lot.h * 0.5 - 1.0, lot.cz - 2.0, 42.0, lot.h + 2.0, 34.0, 2.0, 1.0);
+  // 通り寄り低層外来ウィング（34×12×11.5m）
+  appendBox(bodyBucket, lot.cx, gy + 5.75 - 1.0, lot.cz + 18.0, 34.0, 13.5, 12.0, 1.8, 0.42);
+  finalizeBucket(THREE, bodyBucket, wallMat, townGroup, 'mihara_hospital_walls');
+
+  const detailBucket = createGeoBucket();
+  // 屋上ペントハウス機械室＆パラペット
+  appendBox(detailBucket, lot.cx, gy + lot.h + 2.0, lot.cz - 4.0, 18.0, 4.0, 12.0);
+  appendBox(detailBucket, lot.cx, gy + lot.h + 0.35, lot.cz - 2.0, 43.0, 0.7, 35.0);
+  // 1F 車寄せ（Porte-Cochère）キャノピー＋柱
+  appendBox(detailBucket, lot.cx, gy + 4.8, lot.cz + 26.2, 16.0, 0.65, 5.6);
+  appendBox(detailBucket, lot.cx - 6.8, gy + 2.4, lot.cz + 28.4, 0.6, 4.8, 0.6);
+  appendBox(detailBucket, lot.cx + 6.8, gy + 2.4, lot.cz + 28.4, 0.6, 4.8, 0.6);
+  finalizeBucket(THREE, detailBucket, trimMat, townGroup, 'mihara_hospital_trim');
+
+  // 病院屋上看板「✚ 所沢美原総合病院」（-X ミニストップ側 ＆ +Z 通り側の2面発光！）
+  if (atlases.hospitalSignTex) {
+    const signMat = new THREE.MeshStandardMaterial({
+      map: atlases.hospitalSignTex,
+      emissiveMap: atlases.hospitalSignTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+    });
+    const signW = 16.0;
+    const signH = 4.0;
+    // -X側（ミニストップ・歩道橋方向から正面！）
+    const signWest = new THREE.Mesh(new THREE.BoxGeometry(0.45, signH, signW), [
+      signMat, signMat, roofMat, roofMat, roofMat, roofMat,
+    ]);
+    signWest.position.set(lot.cx - 21.1, gy + lot.h - 2.2, lot.cz - 2.0);
+    townGroup.add(signWest);
+    // +Z側（美原小学校前通り・市民体育館側から正面！）
+    const signAve = new THREE.Mesh(new THREE.BoxGeometry(signW, signH, 0.45), [
+      roofMat, roofMat, roofMat, roofMat, signMat, signMat,
+    ]);
+    signAve.position.set(lot.cx, gy + lot.h - 2.2, lot.cz + 15.2);
+    townGroup.add(signAve);
+  }
+
+  newColliders.push({ minX: lot.cx - 21.5, maxX: lot.cx + 21.5, minZ: lot.cz - 19.5, maxZ: lot.cz + 24.5 });
+}
+
+function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenueTreeSpots) {
   const lm = (townData.landmarks || []).find((l) => l.name && l.name.includes('美原小学校'));
   const baseSchoolX = lm ? lm.x : 109.0;
   const baseSchoolZ = lm ? lm.z : 83.4;
@@ -402,20 +665,19 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases) {
   poolWater.position.set(161.8, poolY, 127.1);
   townGroup.add(poolWater);
 
-  // 校庭道路沿いコンクリート塀基礎＋フェンス支柱（x∈[54..138], z=25.5）
+  // 校庭道路沿いコンクリート塀基礎＋フェンス支柱（歩道外側 z=26.6 に整列！）
   const baseWallBucket = createGeoBucket();
   const fenceBucket = createGeoBucket();
-  const fy = sampleTownGroundY(townData, 95, 25.5);
-  // 正門開口 x∈[61..67]
-  appendBox(baseWallBucket, 57.5, fy + 0.45, 25.5, 7.0, 0.9, 0.35);
-  appendBox(baseWallBucket, 102.5, fy + 0.45, 25.5, 71.0, 0.9, 0.35);
-  appendBox(baseWallBucket, 61.2, fy + 1.08, 25.5, 0.68, 2.16, 0.68);
-  appendBox(baseWallBucket, 67.4, fy + 1.08, 25.5, 0.68, 2.16, 0.68);
+  const fy = sampleTownGroundY(townData, 95, 26.6);
+  appendBox(baseWallBucket, 57.5, fy + 0.45, 26.6, 7.0, 0.9, 0.35);
+  appendBox(baseWallBucket, 102.5, fy + 0.45, 26.6, 71.0, 0.9, 0.35);
+  appendBox(baseWallBucket, 61.2, fy + 1.08, 26.6, 0.68, 2.16, 0.68);
+  appendBox(baseWallBucket, 67.4, fy + 1.08, 26.6, 0.68, 2.16, 0.68);
   for (let fx = 68.5; fx <= 137.5; fx += 4.5) {
-    appendBox(fenceBucket, fx, fy + 1.48, 25.5, 0.08, 1.35, 0.08);
+    appendBox(fenceBucket, fx, fy + 1.48, 26.6, 0.08, 1.35, 0.08);
   }
-  appendBox(fenceBucket, 103.0, fy + 2.14, 25.5, 70.0, 0.08, 0.08);
-  appendBox(fenceBucket, 103.0, fy + 1.50, 25.5, 70.0, 0.06, 0.06);
+  appendBox(fenceBucket, 103.0, fy + 2.14, 26.6, 70.0, 0.08, 0.08);
+  appendBox(fenceBucket, 103.0, fy + 1.50, 26.6, 70.0, 0.06, 0.06);
 
   const concreteFenceMat = new THREE.MeshStandardMaterial({ color: '#c4beb2', roughness: 0.88 });
   const steelFenceMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.52, metalness: 0.62 });
@@ -434,7 +696,7 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases) {
     const gateSign = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.85, 0.14), [
       concreteFenceMat, concreteFenceMat, concreteFenceMat, concreteFenceMat, signMat, signMat,
     ]);
-    gateSign.position.set(64.3, fy + 2.48, 25.5);
+    gateSign.position.set(64.3, fy + 2.48, 26.6);
     townGroup.add(gateSign);
   }
 
@@ -466,13 +728,8 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases) {
   schoolClock.position.set(baseSchoolX - 24, sampleTownGroundY(townData, baseSchoolX, baseSchoolZ) + 13.4, baseSchoolZ - 32);
   townGroup.add(schoolClock);
 
-  // ---- 実在の並木ベルト（航空写真から抽出：InstancedMesh 2ドローコール！） ----
-  const treeCoords = [];
-  // 美原小学校 西側（通り沿い）
-  for (let x = 52; x <= 136; x += 6.5) {
-    if (x >= 59 && x <= 69) continue; // 正門を開ける
-    treeCoords.push([x, 28.4 + ((x * 7) % 3) * 0.7, 1.0 + ((x * 3) % 3) * 0.18]);
-  }
+  // ---- 実在の並木ベルト（植樹帯の中＋美原小外周＋並木四丁目：InstancedMesh 2コール！） ----
+  const treeCoords = [...avenueTreeSpots];
   // 美原小学校 南側校庭外周
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
@@ -484,46 +741,48 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases) {
     treeCoords.push([-30 - t * 80, 34 - t * 12, 1.05 + (i % 3) * 0.18]);
   }
   // 体育館わき＆校舎裏の植栽
-  for (let x = 18; x <= 50; x += 8) treeCoords.push([x, 26.8, 0.92]);
   for (let z = 62; z <= 132; z += 11) treeCoords.push([142, z, 1.05]);
 
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#45382c', roughness: 0.92 });
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: '#2d503a',
-    emissive: '#0e1d14',
-    emissiveIntensity: 0.42,
-    roughness: 0.88,
-  });
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.26, 3.2, 6), trunkMat, treeCoords.length);
-  const leaves = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(2.35, 1), leafMat, treeCoords.length);
-  const dm = new THREE.Object3D();
-  treeCoords.forEach(([tx, tz, sc], i) => {
-    const gy = sampleTownGroundY(townData, tx, tz);
-    dm.position.set(tx, gy + 1.5 * sc, tz);
-    dm.rotation.set(0, i * 0.9, 0);
-    dm.scale.set(sc, sc, sc);
-    dm.updateMatrix();
-    trunks.setMatrixAt(i, dm.matrix);
+  if (treeCoords.length > 0) {
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#45382c', roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: '#2d523a',
+      emissive: '#0e1d14',
+      emissiveIntensity: 0.44,
+      roughness: 0.88,
+    });
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.23, 3.0, 6), trunkMat, treeCoords.length);
+    const leaves = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(2.15, 1), leafMat, treeCoords.length);
+    const dm = new THREE.Object3D();
+    treeCoords.forEach(([tx, tz, sc], i) => {
+      const gy = sampleTownGroundY(townData, tx, tz);
+      dm.position.set(tx, gy + 1.45 * sc, tz);
+      dm.rotation.set(0, i * 0.9, 0);
+      dm.scale.set(sc, sc, sc);
+      dm.updateMatrix();
+      trunks.setMatrixAt(i, dm.matrix);
 
-    dm.position.set(tx, gy + 4.0 * sc, tz);
-    dm.scale.set(sc * 1.05, sc * 0.92, sc * 1.05);
-    dm.updateMatrix();
-    leaves.setMatrixAt(i, dm.matrix);
-  });
-  trunks.instanceMatrix.needsUpdate = true;
-  leaves.instanceMatrix.needsUpdate = true;
-  trunks.name = 'mihara_tree_trunks';
-  leaves.name = 'mihara_tree_canopies';
-  townGroup.add(trunks, leaves);
+      dm.position.set(tx, gy + 3.85 * sc, tz);
+      dm.scale.set(sc * 1.05, sc * 0.92, sc * 1.05);
+      dm.updateMatrix();
+      leaves.setMatrixAt(i, dm.matrix);
+    });
+    trunks.instanceMatrix.needsUpdate = true;
+    leaves.instanceMatrix.needsUpdate = true;
+    trunks.name = 'mihara_tree_trunks';
+    leaves.name = 'mihara_tree_canopies';
+    townGroup.add(trunks, leaves);
+  }
 
-  // ---- 美原小学校前通りの電柱＆街灯（InstancedMesh 2ドローコール！） ----
+  // ---- 美原小学校前〜病院通りの沿道街灯（InstancedMesh 2コール！） ----
   const poleSpots = [];
-  for (let px = -160; px <= 240; px += 30) {
+  for (let px = -140; px <= 380; px += 28) {
     if (Math.abs(px) < 18) continue;
     poleSpots.push([px, 23.6]);
   }
   const poleMat = new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.8 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe8b5' });
+  const dm = new THREE.Object3D();
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 6), poleMat, poleSpots.length);
   const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.14, 0.85), bulbMat, poleSpots.length);
   poleSpots.forEach(([px, pz], i) => {
@@ -597,7 +856,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (disposed) return;
       townData = data;
 
-      // 1a. 外側地平線スカート（シームレス夕暮れ地平線）
+      // 1a. 外側地平線スカート
       const skirtGeo = new THREE.PlaneGeometry(2200, 2200);
       skirtGeo.rotateX(-Math.PI * 0.5);
       const skirtMat = new THREE.MeshStandardMaterial({
@@ -611,7 +870,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       skirtMesh.name = 'mihara_horizon_skirt';
       townGroup.add(skirtMesh);
 
-      // 1b. 1km×1km 航空写真ドレープ地形（80×80 DEM5A・1ドローコール）
+      // 1b. 1km×1km 航空写真ドレープ地形（道路より確実に下の gy-0.06）
       const terrainGeo = new THREE.PlaneGeometry(1000, 1000, 80, 80);
       terrainGeo.rotateX(-Math.PI * 0.5);
       const tPos = terrainGeo.attributes.position;
@@ -619,8 +878,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const vx = tPos.getX(i);
         const vz = tPos.getZ(i);
         const gy = sampleTownGroundY(data, vx, vz);
-        const underLocal = Math.abs(vx) < 29 && vz > -6 && vz < 24.5;
-        tPos.setY(i, gy - (underLocal ? 0.08 : 0.04));
+        const underLocal = Math.abs(vx) < 32 && vz > -8 && vz < 25;
+        tPos.setY(i, gy - (underLocal ? 0.09 : 0.06));
       }
       terrainGeo.computeVertexNormals();
       const orthoTex = texLoader.load(orthoUrl);
@@ -641,10 +900,13 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       terrainMesh.name = 'mihara_terrain_ortho';
       townGroup.add(terrainMesh);
 
-      // 2. 細分割道路ネットワーク＋白線＋立体歩道＆縁石（3ドローコール）
+      // 2. 細分割道路ネットワーク＋白線＋植樹帯＋広い立体歩道（4ドローコール）
       const roadBucket = createGeoBucket();
       const dashBucket = createGeoBucket();
       const sidewalkBucket = createGeoBucket();
+      const plantingBucket = createGeoBucket();
+      const avenueTreeSpots = [];
+
       for (const rd of data.r || []) {
         const halfW = (rd[0] * 0.1) * 0.5;
         const cls = rd[1];
@@ -652,8 +914,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         for (let i = 2; i < rd.length; i += 2) {
           pts.push([rd[i] * 0.1, rd[i + 1] * 0.1]);
         }
-        appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, pts, halfW, cls, data);
+        appendRoadNetwork(roadBucket, dashBucket, sidewalkBucket, plantingBucket, avenueTreeSpots, pts, halfW, cls, data);
       }
+
+      // 主要交差点の横断歩道
+      appendCrosswalk(dashBucket, 204.5, 18.2, 7.6, true, data);
+      appendCrosswalk(dashBucket, 318.0, 16.5, 7.6, true, data);
 
       const roadAsphaltTex = pbr?.sets?.asphalt?.map || null;
       const roadMat = new THREE.MeshStandardMaterial({
@@ -663,20 +929,31 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveIntensity: 0.30,
         roughness: 0.86,
         metalness: 0.04,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       });
       const dashMat = new THREE.MeshBasicMaterial({ color: '#dde3ec' });
       const swTex = pbr?.sets?.concrete?.map || null;
       const sidewalkMat = new THREE.MeshStandardMaterial({
-        color: swTex ? '#b8b4ac' : '#96928a',
+        color: swTex ? '#d4cfc6' : '#bcb8b0',
         map: swTex,
-        emissive: '#18191c',
-        emissiveIntensity: 0.28,
-        roughness: 0.88,
+        emissive: '#34363d',
+        emissiveIntensity: 0.44,
+        roughness: 0.86,
+        metalness: 0.0,
+      });
+      const plantingMat = new THREE.MeshStandardMaterial({
+        color: '#2e5236',
+        emissive: '#18301e',
+        emissiveIntensity: 0.50,
+        roughness: 0.94,
         metalness: 0.0,
       });
       finalizeBucket(THREE, roadBucket, roadMat, townGroup, 'mihara_roads');
       finalizeBucket(THREE, dashBucket, dashMat, townGroup, 'mihara_road_lines');
       finalizeBucket(THREE, sidewalkBucket, sidewalkMat, townGroup, 'mihara_sidewalks');
+      finalizeBucket(THREE, plantingBucket, plantingMat, townGroup, 'mihara_planting_strips');
 
       // 3. 西武新宿線（軌道＋バラスト）
       const railBucket = createGeoBucket();
@@ -695,7 +972,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       }
       finalizeBucket(THREE, railBucket, new THREE.MeshStandardMaterial({ color: '#4c5868', roughness: 0.65, metalness: 0.42 }), townGroup, 'mihara_railway');
 
-      // 4. 結合建物群（2,231棟 → 6材質壁＋平屋根＋切妻屋根2色＋体育館かまぼこ屋根！）
+      // 4. 結合建物群（2,225棟 → 7材質壁＋平屋根＋切妻2色＋体育館かまぼこ屋根！）
       const wallBuckets = [
         createGeoBucket(), // 0: school
         createGeoBucket(), // 1: house_light
@@ -703,6 +980,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         createGeoBucket(), // 3: apartment
         createGeoBucket(), // 4: commercial_near
         createGeoBucket(), // 5: school_gym
+        createGeoBucket(), // 6: hero_condo (10階建オハナ新所沢モデル)
       ];
       const flatRoofBucket = createGeoBucket();
       const slateRoofBucket = createGeoBucket();
@@ -711,7 +989,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const newColliders = [];
 
       data.b.forEach((b, bIdx) => {
-        const bk = Math.max(0, Math.min(5, b[0]));
+        const bk = Math.max(0, Math.min(6, b[0]));
         const h = b[1] * 0.1;
         const pts = [];
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -736,10 +1014,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const yTop = gy + h;
         const targetWall = wallBuckets[bk];
         const isRes = bk === 1 || bk === 2;
-        const vTop = bk === 0 ? (h / 12.0) : (bk === 5 ? 1.0 : (isRes ? Math.max(0.85, h / 6.8) : (h / 12.0)));
-        const uScale = bk === 0 ? 16.0 : (bk === 5 ? 14.0 : (isRes ? 11.0 : 10.0));
+        const vTop = bk === 0 ? (h / 12.0) : (bk === 5 || bk === 6 ? 1.0 : (isRes ? Math.max(0.85, h / 6.8) : (h / 12.0)));
+        const uScale = bk === 0 ? 16.0 : (bk === 5 ? 14.0 : (bk === 6 ? 18.0 : (isRes ? 11.0 : 10.0)));
 
-        // 外壁
         const pn = pts.length;
         for (let i = 0; i < pn; i++) {
           const p0 = pts[i];
@@ -762,7 +1039,6 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           );
         }
 
-        // 屋根の作り分け：体育館＝かまぼこアーチ／4頂点住宅＝切妻屋根／その他＝陸屋根
         if (bk === 5) {
           appendGymBarrelRoof(gymRoofBucket, targetWall, pts, yTop, 3.2);
         } else if (isRes && pts.length === 4 && h >= 4.5) {
@@ -785,6 +1061,22 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             if (ny >= 0) flatRoofBucket.idx.push(rBase + i0, rBase + i1, rBase + i2);
             else flatRoofBucket.idx.push(rBase + i0, rBase + i2, rBase + i1);
           }
+        }
+
+        // 10階建大規模マンションの白いパラペット飾り＆玄関キャノピー
+        if (bk === 6) {
+          const parapet = new THREE.Mesh(
+            new THREE.BoxGeometry((maxX - minX) + 0.6, 0.9, (maxZ - minZ) + 0.6),
+            new THREE.MeshStandardMaterial({ color: '#e5dfd5', emissive: '#22201d', emissiveIntensity: 0.35, roughness: 0.62 })
+          );
+          parapet.position.set(cx, yTop + 0.45, cz);
+          townGroup.add(parapet);
+          const canopy = new THREE.Mesh(
+            new THREE.BoxGeometry(11.0, 0.5, 4.2),
+            new THREE.MeshStandardMaterial({ color: '#e5dfd5', roughness: 0.6 })
+          );
+          canopy.position.set(cx, gy + 3.6, maxZ + 1.8);
+          townGroup.add(canopy);
         }
       });
 
@@ -836,6 +1128,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveIntensity: 0.48,
         roughness: 0.76,
       });
+      const condoWallMat = new THREE.MeshStandardMaterial({
+        color: '#e8dfd4',
+        map: atlases.condoFacadeTex || atlases.buildingWindowsTex,
+        emissiveMap: atlases.condoFacadeTex || atlases.buildingWindowsTex,
+        emissive: '#ffe6bd',
+        emissiveIntensity: 0.58,
+        roughness: 0.68,
+      });
       const flatRoofMat = new THREE.MeshStandardMaterial({
         color: '#5a667a',
         emissive: '#202938',
@@ -872,6 +1172,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         { mat: aptMat, eve: 0.50, night: 0.72 },
         { mat: commMat, eve: 0.58, night: 0.80 },
         { mat: gymWallMat, eve: 0.48, night: 0.65 },
+        { mat: condoWallMat, eve: 0.58, night: 0.76 },
         { mat: flatRoofMat, eve: 0.48, night: 0.25 },
         { mat: slateRoofMat, eve: 0.45, night: 0.22 },
         { mat: terraRoofMat, eve: 0.44, night: 0.22 },
@@ -884,13 +1185,18 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       finalizeBucket(THREE, wallBuckets[3], aptMat, townGroup, 'mihara_apartments');
       finalizeBucket(THREE, wallBuckets[4], commMat, townGroup, 'mihara_commercial');
       finalizeBucket(THREE, wallBuckets[5], gymWallMat, townGroup, 'mihara_gym_walls');
+      finalizeBucket(THREE, wallBuckets[6], condoWallMat, townGroup, 'mihara_hero_condo');
       finalizeBucket(THREE, flatRoofBucket, flatRoofMat, townGroup, 'mihara_roofs_flat');
       finalizeBucket(THREE, slateRoofBucket, slateRoofMat, townGroup, 'mihara_roofs_slate');
       finalizeBucket(THREE, terraRoofBucket, terraRoofMat, townGroup, 'mihara_roofs_terra');
       finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof');
 
-      // 5. 美原小学校プール・校門フェンス・標識・実在並木ベルト・沿道街灯
-      buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases);
+      // 5. 弥生町歩道橋 & 所沢美原総合病院
+      buildPedestrianOverpass(THREE, townGroup, data, newColliders);
+      buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders);
+
+      // 6. 美原小学校プール・校門フェンス・標識・実在並木ベルト（植樹帯の中！）・沿道街灯
+      buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots);
 
       colliders = newColliders;
       ready = true;

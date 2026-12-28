@@ -6,7 +6,7 @@ import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { KonbiniActionGame } from './engine.js?v=12';
-import { Konbini3DView } from './scene-controller.js?v=13';
+import { Konbini3DView } from './scene-controller.js?v=14';
 import {
   unlockSfx,
   playDoorChime,

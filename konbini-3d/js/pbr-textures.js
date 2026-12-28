@@ -87,6 +87,7 @@ export function loadPBRSuite(THREE) {
     });
   }
 
+
   return { sets, textures, makeMat };
 }
 
@@ -951,6 +952,116 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     ctx.fillText('美原小学校前', w * 0.5, h * 0.52);
   });
 
+  // 所沢美原総合病院（8階建・温かみのあるアイボリー＆セージPC板＋水平病棟窓）
+  const hospitalFacadeTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#e7e4dc';
+    ctx.fillRect(0, 0, w, h);
+    const floors = 8;
+    const fh = (h - 26) / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      // 階間の淡いセージ・アイボリー水平バンド
+      ctx.fillStyle = f % 2 === 0 ? '#dcdcd2' : '#cfd7d1';
+      ctx.fillRect(0, y0, w, 12);
+      ctx.fillStyle = '#f2efe7';
+      ctx.fillRect(0, y0 + 12, w, 10);
+      // 病棟の水平連続窓（8スパン）
+      for (let c = 0; c < 8; c++) {
+        const wx = 6 + c * 63;
+        const lit = ((f * 5 + c * 7) % 3 !== 0) || f >= 6;
+        ctx.fillStyle = lit ? (f >= 6 ? '#e2f1ff' : '#fff0cf') : '#384c60';
+        ctx.fillRect(wx, y0 + 24, 54, fh - 30);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx, y0 + 24, 54, fh - 30);
+        ctx.beginPath();
+        ctx.moveTo(wx + 27, y0 + 24);
+        ctx.lineTo(wx + 27, y0 + fh - 6);
+        ctx.stroke();
+      }
+      // 縦マリオンのアクセント
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+      for (let c = 0; c <= 8; c += 2) {
+        ctx.fillRect(c * 63, y0, 4, fh);
+      }
+    }
+    // 1F基壇＆ソフト接地AO
+    ctx.fillStyle = '#6c747e';
+    ctx.fillRect(0, h - 26, w, 26);
+    const botAo = ctx.createLinearGradient(0, h - 34, 0, h);
+    botAo.addColorStop(0.0, 'rgba(8, 12, 18, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(8, 12, 18, 0.62)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 34, w, 34);
+  }, 1, 1);
+  hospitalFacadeTex.wrapS = THREE.RepeatWrapping;
+  hospitalFacadeTex.wrapT = THREE.RepeatWrapping;
+
+  // 所沢美原総合病院 屋上＆入口看板（緑十字＋紺ティール文字）
+  const hospitalSignTex = mk(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(0, 0, w, 10);
+    ctx.fillRect(0, h - 10, w, 10);
+    // 緑十字マーク
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(38, 30, 20, 68);
+    ctx.fillRect(14, 54, 68, 20);
+    // 病院名
+    ctx.fillStyle = '#0f3d4a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 44px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+    ctx.fillText('所沢美原総合病院', 100, h * 0.52);
+  });
+
+  // 10階建アースカラー大規模マンション（オハナ新所沢モデル：タイル柱＋白水平スラブ＋ガラス手すり）
+  const condoFacadeTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#c5b8a7'; // アースカラーベージュタイル
+    ctx.fillRect(0, 0, w, h);
+    const floors = 10;
+    const fh = (h - 24) / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      // 奥まった室内の掃き出し窓（約45%が暖かい夕方の団らん灯り！）
+      for (let c = 0; c < 6; c++) {
+        const wx = 10 + c * 83;
+        const lit = ((f * 11 + c * 17) % 11) < 5;
+        ctx.fillStyle = lit ? '#ffdca4' : '#2a3646';
+        ctx.fillRect(wx + 2, y0 + 6, 70, fh - 22);
+        if (lit) {
+          ctx.fillStyle = 'rgba(255, 248, 232, 0.45)';
+          ctx.fillRect(wx + 6, y0 + 8, 28, fh - 26);
+        }
+        // フロストガラスバルコニー手すり
+        ctx.fillStyle = 'rgba(148, 168, 190, 0.58)';
+        ctx.fillRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
+        // 戸境縦タイル柱
+        ctx.fillStyle = '#b4a38f';
+        ctx.fillRect(wx - 8, y0, 8, fh);
+      }
+      // 白い水平バルコニースラブ
+      ctx.fillStyle = '#ebe6dc';
+      ctx.fillRect(0, y0 + fh - 10, w, 10);
+      ctx.fillStyle = 'rgba(20, 24, 30, 0.25)';
+      ctx.fillRect(0, y0 + fh - 12, w, 2);
+    }
+    // 1F 石貼り基壇＆接地AO
+    ctx.fillStyle = '#6c6258';
+    ctx.fillRect(0, h - 24, w, 24);
+    const botAo = ctx.createLinearGradient(0, h - 32, 0, h);
+    botAo.addColorStop(0.0, 'rgba(8, 12, 18, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(8, 12, 18, 0.65)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 32, w, 32);
+  }, 1, 1);
+  condoFacadeTex.wrapS = THREE.RepeatWrapping;
+  condoFacadeTex.wrapT = THREE.RepeatWrapping;
+
   return {
     fasciaSignTex,
     pylonSignTex,
@@ -969,6 +1080,9 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     schoolWindowsTex,
     residentialWindowsTex,
     gymWindowsTex,
+    hospitalFacadeTex,
+    hospitalSignTex,
+    condoFacadeTex,
     schoolSignTex,
     intersectionSignTex,
     contactShadowTex,

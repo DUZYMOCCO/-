@@ -2,7 +2,7 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=13';
+import { buildKonbiniScene } from './store-builder.js?v=14';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
 import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=12';
 
