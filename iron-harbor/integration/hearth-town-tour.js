@@ -20,12 +20,12 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
  const listeners=[];const on=(e,k,f,opt)=>{e.addEventListener(k,f,opt);listeners.push(()=>e.removeEventListener(k,f,opt));};
  const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./hearth-town-tour.css',import.meta.url).href;
  document.head.append(style);
- const renOn=(location.hostname==='127.0.0.1'||location.hostname==='localhost')&&new URLSearchParams(location.search).get('ren-town')==='1';
+ const releasedRoom=key=>key==='crossing'||key==='homes';
  let model=null,modelRequest=null;
  const ambient=document.createElement('div');ambient.className='town-ambient-line';ambient.dataset.slot=TOWN_LINE_SLOTS[0];
  ambient.setAttribute('role','status');ambient.setAttribute('aria-live','polite');wrap.append(ambient);
  function warmRen(){
-  if(!renOn||modelRequest)return;
+  if(modelRequest)return;
   wrap.dataset.renTown='loading';
   modelRequest=loadTownRen().then(actor=>{
     model=actor;wrap.dataset.renTown='ready';
@@ -114,8 +114,8 @@ function placeAmbient(){
 }
  function enter(key='garage',remember=true){if(!ROOMS[key]||ROOMS[key].external)return false;dropped=false;wrap.hidden=false;
   if(!ren&&!externalDraw){try{ren=new T.WebGLRenderer({canvas:cv,alpha:false,antialias:true,powerPreference:'low-power'});ren.setPixelRatio(Math.min(1.65,devicePixelRatio||1));ren.outputColorSpace=T.SRGBColorSpace;}catch(e){wrap.hidden=true;throw e;}}
-  warmRen();change(key,false,remember);if(!externalDraw&&!handle){old=0;handle=requestAnimationFrame(loop);}return true;}
- function change(next,throughDoor=false,remember=true){const from=id;model?.reset();room?.dispose();id=next;ambient.textContent='';lineLayoutKey='';room=makeTownRoom(id,{rescued:progress()?.rescued??0,living:renOn});const [x,y,z,yaw,pitch]=room.start;pose=(throughDoor&&room.arrival(from))||{x,y,z,yaw,pitch};nextDoor=null;door.hidden=true;
+  change(key,false,remember);if(!externalDraw&&!handle){old=0;handle=requestAnimationFrame(loop);}return true;}
+ function change(next,throughDoor=false,remember=true){const from=id;model?.reset();room?.dispose();id=next;if(releasedRoom(id))warmRen();ambient.textContent='';lineLayoutKey='';room=makeTownRoom(id,{rescued:progress()?.rescued??0,living:releasedRoom(id)});const [x,y,z,yaw,pitch]=room.start;pose=(throughDoor&&room.arrival(from))||{x,y,z,yaw,pitch};nextDoor=null;door.hidden=true;
   wrap.dataset.sector=id;wrap.querySelector('header small').textContent='ロカ ／ '+ROOMS[id].sub;wrap.querySelector('header strong').textContent=ROOMS[id].name;
   closeMap();
   // The annex names its own stage. Remember that so a fast-travel arrival cannot
@@ -167,23 +167,24 @@ function placeAmbient(){
    if(map.hidden){
     const a=axis+Number(keys.has('s')||keys.has('ArrowDown'))-Number(keys.has('w')||keys.has('ArrowUp'));
     const s=Number(keys.has('d'))-Number(keys.has('a'));pose.yaw+=(Number(keys.has('ArrowLeft'))-Number(keys.has('ArrowRight')))*dt*1.4;
-    const speed=model?REN_WALK_SPEED:3.85, norm=Math.max(1,Math.hypot(a,s));
+    const speed=model&&releasedRoom(id)?REN_WALK_SPEED:3.85, norm=Math.max(1,Math.hypot(a,s));
     const x=pose.x+(a*Math.sin(pose.yaw)+s*Math.cos(pose.yaw))*dt*speed/norm,z=pose.z+(a*Math.cos(pose.yaw)-s*Math.sin(pose.yaw))*dt*speed/norm;
-    [pose.x,pose.z,pose.y]=room.clamp(x,z);
+    const allowed=room.street?room.street.step(x,z,ox,oz):[x,z];
+    [pose.x,pose.z,pose.y]=room.clamp(...allowed);
    }
    const nearby=room.nearest(pose);if(nearby!==nextDoor){nextDoor=nearby;
    if(nearby)door.textContent=nearby.startsWith('vehicle:')?'車両路 › 乗り込む':'通路 › '+ROOMS[nearby].name;}
    door.hidden=!nearby||!map.hidden;guildBtn.hidden=id!=='guild'||!onGuild||!map.hidden;msg.style.opacity=nearby&&map.hidden&&msg.textContent.startsWith('ドラッグ')?'0':'1';
-   if(model){
+   if(model&&releasedRoom(id)){
     if(model.object.parent!==room.scene)room.scene.add(model.object);
     model.update(dt,pose,room.walkFloor(pose),pose.x-ox,pose.z-oz,oy!==pose.yaw);
    }
-   const line=room.neighbor?.update(dt,pose,map.hidden&&!nearby)||'';
+   const line=room.street?.update(dt,pose,map.hidden&&!nearby)||'';
    if(ambient.textContent!==line)ambient.textContent=line;
    const layoutKey=line?[line,wrap.clientWidth,wrap.clientHeight,map.hidden?1:0,nextDoor||'',guildBtn.hidden?1:0,msg.textContent,msg.style.opacity].join('|'):'';
    if(layoutKey!==lineLayoutKey){lineLayoutKey=layoutKey;if(layoutKey)placeAmbient();}
    room.errand?.update(dt);
-   room.draw(renderer,aspect,pose,t,Boolean(model));}
+   room.draw(renderer,aspect,pose,t,Boolean(model&&releasedRoom(id)));}
  function loop(now){if(wrap.hidden||dropped){handle=0;return;}let nw=cv.clientWidth,nh=cv.clientHeight;if(nw!==w||nh!==h){w=nw;h=nh;ren.setSize(w,h,false);}draw(ren,w/Math.max(1,h),old?(now-old)/1000:0);old=now;handle=requestAnimationFrame(loop);}
  function close(){wrap.hidden=true;closeMap();if(handle){cancelAnimationFrame(handle);handle=0;}room?.dispose();room=null;}
  // The field suppresses a synthetic click immediately after a touch drag.
