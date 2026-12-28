@@ -94,7 +94,8 @@ function createTwilightSky(THREE) {
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(640, 24, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat);
+  mesh.scale.setScalar(765);
   mesh.frustumCulled = false;
   return { mesh, uniforms, mat };
 }
@@ -695,8 +696,9 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
       cc.shadow.rotation.z = rotY - cc.baseRotY;
       return { x, y: cc.baseY, z, rotY };
     },
-    setSkyCenter(x, z) {
+    setSkyCenter(x, z, radius) {
       sky.mesh.position.set(x, 0, z);
+      if (radius && radius > 0) sky.mesh.scale.setScalar(radius);
     },
     setNight(night01) {
       sky.uniforms.uNight.value = night01;

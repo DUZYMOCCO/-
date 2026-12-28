@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v14',
-  gameVersion: '3.2.0',
+  version: 'v15',
+  gameVersion: '3.3.0',
   files: [
     'css/konbini3d.css',
     'vendor/three.module.min.js',
@@ -21,6 +21,8 @@ self.GAME_ASSETS['konbini-3d'] = {
     'assets/CREDITS.md',
     'assets/map/mihara_1km.json',
     'assets/map/mihara_ortho.webp',
+    'assets/map/mihara_4km_roads.json',
+    'assets/map/mihara_ortho_4km.webp',
     'assets/models/sedan_cc0.glb',
     'assets/models/polyhaven/WetFloorSign_01/WetFloorSign_01_1k.gltf',
     'assets/models/polyhaven/WetFloorSign_01/WetFloorSign_01.bin',

@@ -3,6 +3,7 @@
  */
 import {
   STORE_BOUNDS,
+  WORLD_BOUNDS,
   COLLIDERS,
   COUNTER_SLOTS,
   FRONT_WALL_COLLIDERS,
@@ -13,10 +14,11 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=12';
+} from './store-layout.js?v=15';
 
 export {
   STORE_BOUNDS,
+  WORLD_BOUNDS,
   COLLIDERS,
   COUNTER_SLOTS,
   FRONT_WALL_COLLIDERS,
@@ -305,6 +307,15 @@ export class KonbiniActionGame {
       pitch: -0.05,
       swingTimer: 0,
       swingCooldown: 0,
+      travelMode: 'walk', // 'walk' | 'drive' | 'fly'
+      alt: 0,
+      carSpeed: 0,
+      carSteer: 0,
+      carYaw: Math.PI * 0.5,
+      braking: false,
+      flyInputY: 0,
+      lastDriveInput: false,
+      looking: false,
     };
 
     this.customers = [];
@@ -377,8 +388,78 @@ export class KonbiniActionGame {
     return true;
   }
 
+  setTravelMode(mode) {
+    if (this.phase !== 'spectate') return false;
+    const m = (mode === 'drive' || mode === 'fly') ? mode : 'walk';
+    this.player.travelMode = m;
+    this.player.flyInputY = 0;
+    this.player.braking = false;
+    this.player.lastDriveInput = false;
+
+    if (m === 'drive') {
+      const nearStoreFront = Math.abs(this.player.x) < 12 && this.player.z < 14.8 && this.player.z > -8;
+      if (isInsideStore(this.player.x, this.player.z) || nearStoreFront) {
+        this.player.x = 0.0;
+        this.player.z = 16.8;
+        this.player.yaw = Math.PI * 0.5;
+        this.player.carYaw = Math.PI * 0.5;
+      } else {
+        this.player.carYaw = this.player.yaw;
+      }
+      this.player.alt = 0;
+      this.player.carSpeed = 0;
+      this.player.pitch = -0.14;
+      this._setNotice('🚗 ドライブ：左スティックで運転！', 'good', 2.4);
+    } else if (m === 'fly') {
+      this.player.alt = Math.max(this.player.alt, 58);
+      this.player.carSpeed = 0;
+      this.player.pitch = -0.48;
+      this._setNotice('✈️ 空から見る：左スティック＆上昇/下降！', 'good', 2.4);
+    } else {
+      this.player.alt = 0;
+      this.player.carSpeed = 0;
+      this.player.pitch = clamp(this.player.pitch, -0.55, 0.45);
+      this._setNotice('🚶 徒歩見学モード', 'info', 1.6);
+    }
+    return true;
+  }
+
+  setFlyVertical(v) {
+    this.player.flyInputY = clamp(Number(v) || 0, -1, 1);
+  }
+
+  warpToStore() {
+    if (this.phase !== 'spectate') return false;
+    this.player.carSpeed = 0;
+    this.player.flyInputY = 0;
+    if (this.player.travelMode === 'drive') {
+      this.player.x = 0.0;
+      this.player.z = 16.8;
+      this.player.yaw = Math.PI * 0.5;
+      this.player.carYaw = Math.PI * 0.5;
+      this.player.alt = 0;
+    } else if (this.player.travelMode === 'fly') {
+      this.player.x = -24.0;
+      this.player.z = 18.0;
+      this.player.alt = 52;
+      this.player.yaw = Math.PI * 0.42;
+      this.player.pitch = -0.48;
+    } else {
+      this.player.x = 0.0;
+      this.player.z = 14.5;
+      this.player.yaw = Math.PI;
+      this.player.pitch = -0.04;
+      this.player.alt = 0;
+    }
+    this._setNotice('🏪 ミニ撃ストップ前へ戻りました', 'info', 1.8);
+    return true;
+  }
+
   focusCameraOnClerk() {
     if (!this.aiClerk) return false;
+    this.player.travelMode = 'walk';
+    this.player.alt = 0;
+    this.player.carSpeed = 0;
     const dx = this.aiClerk.x - this.player.x;
     const dz = this.aiClerk.z - this.player.z;
     if (Math.hypot(dx, dz) > 0.05) {
@@ -401,30 +482,75 @@ export class KonbiniActionGame {
 
   movePlayer(forward, strafe, dt) {
     if (this.phase !== 'playing' && this.phase !== 'spectate') return;
+    const p = this.player;
+    const wLimit = this.phase === 'spectate' ? WORLD_BOUNDS.maxX : null;
+
+    if (this.phase === 'spectate' && p.travelMode === 'drive') {
+      const f = clamp(forward, -1, 1);
+      const s = clamp(strafe, -1, 1);
+      p.lastDriveInput = Math.abs(f) > 0.05;
+      p.carSteer = s;
+      p.braking = f < -0.1 && p.carSpeed > 0.5;
+      if (f > 0.05) {
+        p.carSpeed = Math.min(25.0, p.carSpeed + f * 15.0 * dt);
+      } else if (f < -0.05) {
+        const decel = p.carSpeed > 0 ? 26.0 : 10.0;
+        p.carSpeed = Math.max(-8.0, p.carSpeed + f * decel * dt);
+      }
+      if (Math.abs(s) > 0.04) {
+        const dirSign = p.carSpeed >= -0.2 ? 1 : -1;
+        const speedFactor = Math.min(1.0, Math.abs(p.carSpeed) / 3.5 + 0.25);
+        p.carYaw -= s * 2.0 * speedFactor * dirSign * dt;
+      }
+      return;
+    }
+
+    if (this.phase === 'spectate' && p.travelMode === 'fly') {
+      const mag = Math.hypot(forward, strafe);
+      if (mag < 1e-3) return;
+      const nf = mag > 1 ? forward / mag : forward;
+      const ns = mag > 1 ? strafe / mag : strafe;
+      const speed = 20.0 + Math.min(85.0, p.alt * 0.42);
+      const fx = Math.sin(p.yaw);
+      const fz = Math.cos(p.yaw);
+      const rx = -Math.cos(p.yaw);
+      const rz = Math.sin(p.yaw);
+      p.x = clamp(p.x + (fx * nf + rx * ns) * speed * dt, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+      p.z = clamp(p.z + (fz * nf + rz * ns) * speed * dt, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+      return;
+    }
+
     const mag = Math.hypot(forward, strafe);
     if (mag < 1e-3) return;
     const nf = mag > 1 ? forward / mag : forward;
     const ns = mag > 1 ? strafe / mag : strafe;
 
-    const prevInside = isInsideStore(this.player.x, this.player.z);
-    const farOut = Math.hypot(this.player.x, this.player.z) > 16;
+    const prevInside = isInsideStore(p.x, p.z);
+    const farOut = Math.hypot(p.x, p.z) > 16;
     const speed = farOut ? 7.5 : 4.5;
-    const fx = Math.sin(this.player.yaw);
-    const fz = Math.cos(this.player.yaw);
-    const rx = -Math.cos(this.player.yaw);
-    const rz = Math.sin(this.player.yaw);
+    const fx = Math.sin(p.yaw);
+    const fz = Math.cos(p.yaw);
+    const rx = -Math.cos(p.yaw);
+    const rz = Math.sin(p.yaw);
 
-    const nx = this.player.x + (fx * nf + rx * ns) * speed * dt;
-    const nz = this.player.z + (fz * nf + rz * ns) * speed * dt;
-    const resolved = resolvePlayerCollision(nx, nz, 0.42, prevInside);
-    this.player.x = resolved.x;
-    this.player.z = resolved.z;
+    const nx = p.x + (fx * nf + rx * ns) * speed * dt;
+    const nz = p.z + (fz * nf + rz * ns) * speed * dt;
+    const resolved = resolvePlayerCollision(nx, nz, 0.42, prevInside, wLimit);
+    p.x = resolved.x;
+    p.z = resolved.z;
   }
 
   turnPlayer(dYaw, dPitch = 0) {
     if (this.phase !== 'playing' && this.phase !== 'spectate') return;
     this.player.yaw += dYaw;
-    this.player.pitch = clamp(this.player.pitch + dPitch, -0.75, 0.65);
+    const mode = this.phase === 'spectate' ? this.player.travelMode : 'walk';
+    if (mode === 'fly') {
+      this.player.pitch = clamp(this.player.pitch + dPitch, -1.42, 0.72);
+    } else if (mode === 'drive') {
+      this.player.pitch = clamp(this.player.pitch + dPitch, -0.58, 0.32);
+    } else {
+      this.player.pitch = clamp(this.player.pitch + dPitch, -0.75, 0.65);
+    }
   }
 
   _clearCustomerCounterItems(customerUid) {
@@ -1121,6 +1247,38 @@ export class KonbiniActionGame {
       if (this.timeLeft <= 0) {
         this._finishShift();
         return;
+      }
+    }
+
+    // 見学モード中のドライブ慣性＆空飛行の上昇・下降を毎フレーム更新
+    if (this.phase === 'spectate') {
+      const p = this.player;
+      if (p.travelMode === 'drive') {
+        if (!p.lastDriveInput) {
+          const drag = 6.5 * dt;
+          if (Math.abs(p.carSpeed) <= drag) p.carSpeed = 0;
+          else p.carSpeed -= Math.sign(p.carSpeed) * drag;
+        }
+        p.lastDriveInput = false;
+        if (Math.abs(p.carSpeed) > 0.02) {
+          const nx = p.x + Math.sin(p.carYaw) * p.carSpeed * dt;
+          const nz = p.z + Math.cos(p.carYaw) * p.carSpeed * dt;
+          const res = resolvePlayerCollision(nx, nz, 1.35, false, WORLD_BOUNDS.maxX);
+          if (Math.hypot(res.x - nx, res.z - nz) > 0.15) {
+            p.carSpeed *= 0.45;
+          }
+          p.x = res.x;
+          p.z = res.z;
+        }
+        if (!p.looking && Math.abs(p.carSpeed) > 0.6) {
+          const diff = normalizeAngle(p.carYaw - p.yaw);
+          p.yaw += diff * Math.min(1, dt * 4.5);
+        }
+      } else if (p.travelMode === 'fly') {
+        if (Math.abs(p.flyInputY) > 0.01) {
+          const climbSpeed = 28.0 + p.alt * 0.35;
+          p.alt = clamp(p.alt + p.flyInputY * climbSpeed * dt, 4.0, 320.0);
+        }
       }
     }
 

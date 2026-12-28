@@ -538,3 +538,91 @@ test('1km exterior exploration allows 360-degree walking while blocking store ba
 
   clearTownColliders();
 });
+
+test('mihara_4km_roads.json & mihara_ortho_4km.webp baked GSI 4km expansion is valid', () => {
+  const gameDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const mapPath = path.join(gameDir, 'assets', 'map', 'mihara_4km_roads.json');
+  assert.equal(fs.existsSync(mapPath), true, 'mihara_4km_roads.json must exist');
+  const data = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+  assert.ok(Array.isArray(data.r) && data.r.length > 800, `expected >800 outer roads, got ${data.r?.length}`);
+  assert.ok(Array.isArray(data.rail) && data.rail.length > 0, 'expected railway segments');
+  assert.equal(data.dem.n, 41);
+  assert.equal(data.dem.cm.length, 41 * 41);
+  assert.ok(
+    Array.isArray(data.landmarks) &&
+      data.landmarks.some((l) => l.name.includes('所沢航空記念公園')) &&
+      data.landmarks.some((l) => l.name.includes('航空公園駅')),
+    'expected Tokorozawa Aviation Park and station landmarks'
+  );
+  const orthoPath = path.join(gameDir, 'assets', 'map', 'mihara_ortho_4km.webp');
+  assert.equal(fs.existsSync(orthoPath), true, 'mihara_ortho_4km.webp must exist');
+  assert.ok(fs.statSync(orthoPath).size > 50000, 'mihara_ortho_4km.webp must be non-empty');
+});
+
+test('spectate travel modes: drive sedan, sky flight altitude scaling, and warpToStore()', () => {
+  const g = new KonbiniActionGame(createRng(131));
+  g.startSpectate();
+  assert.equal(g.player.travelMode, 'walk');
+
+  // Drive mode: accelerates, steers, moves forward, and clamps to WORLD_BOUNDS
+  g.setTravelMode('drive');
+  assert.equal(g.player.travelMode, 'drive');
+  const startX = g.player.x;
+  const startZ = g.player.z;
+  for (let i = 0; i < 40; i++) {
+    g.movePlayer(1, 0, 0.05);
+    g.step(0.05);
+  }
+  assert.ok(g.player.carSpeed > 10, `expected car to accelerate >10 m/s, got ${g.player.carSpeed}`);
+  assert.ok(Math.hypot(g.player.x - startX, g.player.z - startZ) > 10, 'expected car to travel down the avenue');
+  const yawBefore = g.player.carYaw;
+  g.movePlayer(1, 0.8, 0.05);
+  assert.ok(g.player.carYaw < yawBefore, 'expected steering right to decrease carYaw');
+
+  // Clamp check near ±1960m
+  g.player.x = 1958;
+  g.player.z = 0;
+  g.player.carYaw = Math.PI * 0.5;
+  g.player.carSpeed = 25;
+  g.step(0.5);
+  assert.ok(g.player.x <= 1960, `expected car x clamped <= 1960, got ${g.player.x}`);
+
+  // Fly mode: rises, descends, and cruises faster at high altitude
+  g.player.x = 0;
+  g.player.z = 0;
+  g.setTravelMode('fly');
+  assert.equal(g.player.travelMode, 'fly');
+  assert.ok(g.player.alt >= 20, 'entering fly mode should lift player into the air');
+  g.player.alt = 10;
+  const lowX = g.player.x;
+  g.player.yaw = Math.PI * 0.5;
+  g.movePlayer(1, 0, 0.2);
+  const lowDist = g.player.x - lowX;
+
+  g.setFlyVertical(1);
+  stepFor(g, 3.0);
+  g.setFlyVertical(0);
+  assert.ok(g.player.alt > 80, `expected fly climb >80m, got ${g.player.alt}`);
+  const highX = g.player.x;
+  g.movePlayer(1, 0, 0.2);
+  const highDist = g.player.x - highX;
+  assert.ok(highDist > lowDist * 1.5, 'expected higher cruise speed at higher altitude');
+
+  g.setFlyVertical(-1);
+  stepFor(g, 20.0);
+  assert.ok(g.player.alt >= 4, 'expected minimum altitude clamp >= 4m');
+  g.setFlyVertical(0);
+
+  // Warp back to store (preserves current travelMode: hovering above store in fly mode)
+  g.warpToStore();
+  assert.equal(g.player.travelMode, 'fly');
+  assert.equal(g.player.alt, 52);
+  assert.ok(Math.hypot(g.player.x, g.player.z) < 35);
+
+  // Switch back to walk mode
+  g.setTravelMode('walk');
+  assert.equal(g.player.travelMode, 'walk');
+  assert.equal(g.player.alt, 0);
+  g.warpToStore();
+  assert.ok(Math.hypot(g.player.x, g.player.z) < 20);
+});

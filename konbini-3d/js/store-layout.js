@@ -196,13 +196,21 @@ function pushOutOfAABB(px, pz, c, radius) {
   return { x: px, z: pz };
 }
 
+export const WORLD_BOUNDS = {
+  minX: -1960,
+  maxX: 1960,
+  minZ: -1960,
+  maxZ: 1960,
+};
+
 /**
  * プレイヤー（およびラグドール本体）の円と壁・什器・屋外街並み・美原町1km建物の衝突解消
  */
-export function resolvePlayerCollision(x, z, radius = 0.42, prevInside = null) {
+export function resolvePlayerCollision(x, z, radius = 0.42, prevInside = null, worldLimit = null) {
   let px = x;
   let pz = z;
 
+  const lim = worldLimit !== null && worldLimit > 0 ? worldLimit : STORE_BOUNDS.exteriorMaxX;
   const inside = prevInside === null ? (pz <= STORE_BOUNDS.doorZ) : prevInside;
 
   if (inside) {
@@ -236,9 +244,9 @@ export function resolvePlayerCollision(x, z, radius = 0.42, prevInside = null) {
     return { x: px, z: pz };
   }
 
-  // 屋外（1km×1km 美原町）：店舗外壁・駐車場プロップ・実在建物AABBを解消
-  px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
-  pz = Math.max(STORE_BOUNDS.exteriorMinZ + radius, Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz));
+  // 屋外（1km〜4km 美原町）：店舗外壁・駐車場プロップ・実在建物AABBを解消
+  px = Math.max(-lim + radius, Math.min(lim - radius, px));
+  pz = Math.max(-lim + radius, Math.min(lim - radius, pz));
 
   for (let pass = 0; pass < 2; pass++) {
     // 自動ドア開口付近（z ∈ [doorZ-1.2, doorZ]）から店舗内へ戻る動きのみ許可
@@ -276,8 +284,8 @@ export function resolvePlayerCollision(x, z, radius = 0.42, prevInside = null) {
       }
     }
 
-    px = Math.max(STORE_BOUNDS.exteriorMinX + radius, Math.min(STORE_BOUNDS.exteriorMaxX - radius, px));
-    pz = Math.max(STORE_BOUNDS.exteriorMinZ + radius, Math.min(STORE_BOUNDS.exteriorMaxZ - radius, pz));
+    px = Math.max(-lim + radius, Math.min(lim - radius, px));
+    pz = Math.max(-lim + radius, Math.min(lim - radius, pz));
   }
 
   return { x: px, z: pz };

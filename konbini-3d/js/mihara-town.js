@@ -804,8 +804,29 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   townGroup.add(poles, bulbs);
 }
 
+function sampleOuterGroundY(outerData, x, z) {
+  if (!outerData || !outerData.dem || !outerData.dem.cm) return 0;
+  const r = Math.hypot(x, z);
+  if (r <= 24) return 0;
+  const { n, step, cm } = outerData.dem;
+  const half = ((n - 1) * step) * 0.5;
+  const fx = (x + half) / step;
+  const fz = (z + half) / step;
+  const ix = Math.max(0, Math.min(n - 2, Math.floor(fx)));
+  const iz = Math.max(0, Math.min(n - 2, Math.floor(fz)));
+  const tx = Math.max(0, Math.min(1, fx - ix));
+  const tz = Math.max(0, Math.min(1, fz - iz));
+  const h00 = cm[iz * n + ix];
+  const h10 = cm[iz * n + ix + 1];
+  const h01 = cm[(iz + 1) * n + ix];
+  const h11 = cm[(iz + 1) * n + ix + 1];
+  const hx0 = h00 + (h10 - h00) * tx;
+  const hx1 = h01 + (h11 - h01) * tx;
+  return (hx0 + (hx1 - hx0) * tz) * 0.01;
+}
+
 /**
- * 国土地理院1km×1km町並みローダー＆低ドローコール結合ビルダー
+ * 国土地理院1km×1km詳細街並み＋4km×4km広域道路網ローダー
  */
 export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) {
   const townGroup = new THREE.Group();
@@ -814,15 +835,26 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
   let disposed = false;
   let ready = false;
+  let outerReady = false;
   let townData = null;
+  let outerData = null;
   let colliders = [];
 
   const emissiveMats = [];
 
+  const getUnifiedGroundY = (x, z) => {
+    const m = Math.max(Math.abs(x), Math.abs(z));
+    if (m <= 480 && townData) return sampleTownGroundY(townData, x, z);
+    if (outerData) return sampleOuterGroundY(outerData, x, z);
+    return sampleTownGroundY(townData, x, z);
+  };
+
   const controller = {
     isReady: () => ready,
-    getGroundY: (x, z) => sampleTownGroundY(townData, x, z),
+    isOuterReady: () => outerReady,
+    getGroundY: getUnifiedGroundY,
     getColliders: () => colliders,
+    getOuterLandmarks: () => (outerData?.landmarks || []),
     setNight(night01) {
       const k = night01 > 0.5;
       for (const item of emissiveMats) {
@@ -845,7 +877,165 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
   const url = new URL('../assets/map/mihara_1km.json', import.meta.url).href;
   const orthoUrl = new URL('../assets/map/mihara_ortho.webp', import.meta.url).href;
+  const outerUrl = new URL('../assets/map/mihara_4km_roads.json', import.meta.url).href;
+  const outerOrthoUrl = new URL('../assets/map/mihara_ortho_4km.webp', import.meta.url).href;
   const texLoader = new THREE.TextureLoader();
+
+  // ---- 4km×4km 広域道路網・鉄道路線・空中写真地形（ドライブ＆空飛行用・5メッシュのみ！） ----
+  fetch(outerUrl)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((odata) => {
+      if (disposed) return;
+      outerData = odata;
+
+      // 1. 4km×4km 航空写真ドレープ地形（内側±515mは1km詳細地形の下へ沈めてシームレス接続）
+      const oTerrainGeo = new THREE.PlaneGeometry(4000, 4000, 64, 64);
+      oTerrainGeo.rotateX(-Math.PI * 0.5);
+      const oPos = oTerrainGeo.attributes.position;
+      for (let i = 0; i < oPos.count; i++) {
+        const vx = oPos.getX(i);
+        const vz = oPos.getZ(i);
+        const gy = sampleOuterGroundY(odata, vx, vz);
+        const insideCore = Math.max(Math.abs(vx), Math.abs(vz)) < 515;
+        oPos.setY(i, gy - (insideCore ? 0.35 : 0.08));
+      }
+      oTerrainGeo.computeVertexNormals();
+      const oOrthoTex = texLoader.load(outerOrthoUrl);
+      oOrthoTex.colorSpace = THREE.SRGBColorSpace;
+      oOrthoTex.anisotropy = 4;
+      registry.push(oOrthoTex);
+      const oTerrainMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map: oOrthoTex,
+        emissiveMap: oOrthoTex,
+        emissive: '#a8bdd8',
+        emissiveIntensity: 0.34,
+        roughness: 0.95,
+        metalness: 0.0,
+      });
+      emissiveMats.push({ mat: oTerrainMat, eve: 0.34, night: 0.14 });
+      const oTerrainMesh = new THREE.Mesh(oTerrainGeo, oTerrainMat);
+      oTerrainMesh.name = 'mihara_outer_ortho_terrain';
+      townGroup.add(oTerrainMesh);
+
+      // 2. 4km×4km 外側道路リボン＆幹線中央破線（2ドローコール）
+      const oRoadBucket = createGeoBucket();
+      const oDashBucket = createGeoBucket();
+      for (const rd of odata.r || []) {
+        const halfW = rd[0] * 0.5;
+        const cls = rd[1];
+        const pts = [];
+        for (let i = 2; i < rd.length; i += 2) pts.push([rd[i], rd[i + 1]]);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const ax0 = pts[i][0], az0 = pts[i][1];
+          const ax1 = pts[i + 1][0], az1 = pts[i + 1][1];
+          const tLen = Math.hypot(ax1 - ax0, az1 - az0);
+          if (tLen < 0.8) continue;
+          const ux = (ax1 - ax0) / tLen, uz = (az1 - az0) / tLen;
+          const rx = -uz * halfW, rz = ux * halfW;
+          const steps = Math.max(1, Math.ceil(tLen / 28.0));
+          for (let s = 0; s < steps; s++) {
+            const k0 = s / steps, k1 = (s + 1) / steps;
+            const sx0 = ax0 + (ax1 - ax0) * k0, sz0 = az0 + (az1 - az0) * k0;
+            const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
+            const mx = (sx0 + sx1) * 0.5, mz = (sz0 + sz1) * 0.5;
+            if (Math.abs(mx) < 495 && Math.abs(mz) < 495) continue;
+            const y0 = sampleOuterGroundY(odata, sx0, sz0) + (cls >= 1 ? 0.05 : 0.02);
+            const y1 = sampleOuterGroundY(odata, sx1, sz1) + (cls >= 1 ? 0.05 : 0.02);
+            appendOrientedQuad(
+              oRoadBucket,
+              [sx0 - rx, y0, sz0 - rz],
+              [sx0 + rx, y0, sz0 + rz],
+              [sx1 + rx, y1, sz1 + rz],
+              [sx1 - rx, y1, sz1 - rz],
+              0, 0, Math.hypot(sx1 - sx0, sz1 - sz0) / 10, halfW / 5,
+              [0, 1, 0]
+            );
+          }
+          if (cls >= 1 && tLen >= 8.0) {
+            const nx = -uz * 0.14, nz = ux * 0.14;
+            for (let d = 2.5; d + 4.5 < tLen; d += 10.0) {
+              const px0 = ax0 + ux * d, pz0 = az0 + uz * d;
+              const px1 = ax0 + ux * (d + 4.5), pz1 = az0 + uz * (d + 4.5);
+              if (Math.abs(px0) < 495 && Math.abs(pz0) < 495) continue;
+              const ay = sampleOuterGroundY(odata, px0, pz0) + 0.09;
+              const by = sampleOuterGroundY(odata, px1, pz1) + 0.09;
+              appendOrientedQuad(
+                oDashBucket,
+                [px0 - nx, ay, pz0 - nz],
+                [px0 + nx, ay, pz0 + nz],
+                [px1 + nx, by, pz1 + nz],
+                [px1 - nx, by, pz1 - nz],
+                0, 0, 1, 1,
+                [0, 1, 0]
+              );
+            }
+          }
+        }
+      }
+      const oRoadMat = new THREE.MeshStandardMaterial({
+        color: '#465264',
+        emissive: '#141a24',
+        emissiveIntensity: 0.34,
+        roughness: 0.88,
+        metalness: 0.04,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      finalizeBucket(THREE, oRoadBucket, oRoadMat, townGroup, 'mihara_outer_roads');
+      finalizeBucket(THREE, oDashBucket, new THREE.MeshBasicMaterial({ color: '#cfd8e3' }), townGroup, 'mihara_outer_road_lines');
+
+      // 3. 4km×4km 鉄道路線（西武新宿線・西武池袋線）
+      const oRailBucket = createGeoBucket();
+      for (const line of odata.rail || []) {
+        const pts = [];
+        for (let i = 0; i < line.length; i += 2) pts.push([line[i], line[i + 1]]);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const x0 = pts[i][0], z0 = pts[i][1], x1 = pts[i + 1][0], z1 = pts[i + 1][1];
+          const len = Math.hypot(x1 - x0, z1 - z0);
+          if (len < 1.0) continue;
+          const rx = (-(z1 - z0) / len) * 4.8, rz = ((x1 - x0) / len) * 4.8;
+          const y0 = sampleOuterGroundY(odata, x0, z0) + 0.14;
+          const y1 = sampleOuterGroundY(odata, x1, z1) + 0.14;
+          appendOrientedQuad(oRailBucket, [x0 - rx, y0, z0 - rz], [x0 + rx, y0, z0 + rz], [x1 + rx, y1, z1 + rz], [x1 - rx, y1, z1 - rz], 0, 0, len / 10, 1, [0, 1, 0]);
+        }
+      }
+      finalizeBucket(THREE, oRailBucket, new THREE.MeshStandardMaterial({ color: '#64748b', emissive: '#1e293b', emissiveIntensity: 0.35, roughness: 0.6, metalness: 0.5 }), townGroup, 'mihara_outer_railways');
+
+      // 4. 空飛行用ランドマーク光の輪＆ビーコン（新所沢駅・航空公園駅・所沢航空記念公園・小手指駅）
+      const beaconSpots = (odata.landmarks || []).filter((l) =>
+        ['新所沢駅', '航空公園駅', '所沢航空記念公園', '小手指駅'].some((k) => l.name.includes(k))
+      );
+      if (beaconSpots.length > 0) {
+        const ringGeo = new THREE.RingGeometry(18, 25, 24);
+        ringGeo.rotateX(-Math.PI * 0.5);
+        const pillarGeo = new THREE.CylinderGeometry(1.4, 1.4, 42, 8);
+        const ringMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false });
+        const pillarMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.24, depthWrite: false });
+        const bGroup = new THREE.Group();
+        bGroup.name = 'mihara_outer_beacons';
+        for (const lm of beaconSpots) {
+          const gy = sampleOuterGroundY(odata, lm.x, lm.z);
+          const rm = new THREE.Mesh(ringGeo, ringMat);
+          rm.position.set(lm.x, gy + 0.6, lm.z);
+          const pm = new THREE.Mesh(pillarGeo, pillarMat);
+          pm.position.set(lm.x, gy + 21, lm.z);
+          bGroup.add(rm, pm);
+        }
+        townGroup.add(bGroup);
+      }
+
+      outerReady = true;
+    })
+    .catch((err) => {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[mihara-town] outer 4km load skipped:', err?.message || err);
+      }
+    });
 
   fetch(url)
     .then((res) => {
@@ -856,8 +1046,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (disposed) return;
       townData = data;
 
-      // 1a. 外側地平線スカート
-      const skirtGeo = new THREE.PlaneGeometry(2200, 2200);
+      // 1a. 外側地平線スカート（4km×4kmの外までシームレスに繋ぐ9kmスカート）
+      const skirtGeo = new THREE.PlaneGeometry(9000, 9000);
       skirtGeo.rotateX(-Math.PI * 0.5);
       const skirtMat = new THREE.MeshStandardMaterial({
         color: '#25302e',
@@ -866,7 +1056,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         roughness: 0.98,
       });
       const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
-      skirtMesh.position.y = -1.8;
+      skirtMesh.position.y = -3.5;
       skirtMesh.name = 'mihara_horizon_skirt';
       townGroup.add(skirtMesh);
 

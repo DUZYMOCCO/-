@@ -44,6 +44,12 @@ ORTHO_OUT_PATH = os.path.abspath(os.path.join(SCRIPT_DIR, '..', 'assets', 'map',
 ORTHO_SIZE = 2048
 ORTHO_ZOOM = 17
 
+OUTER_HALF = 2000.0
+OUTER_ROAD_CLIP = 2040.0
+OUTER_OUT_PATH = os.path.abspath(os.path.join(SCRIPT_DIR, '..', 'assets', 'map', 'mihara_4km_roads.json'))
+OUTER_ORTHO_PATH = os.path.abspath(os.path.join(SCRIPT_DIR, '..', 'assets', 'map', 'mihara_ortho_4km.webp'))
+OUTER_ORTHO_ZOOM = 15
+
 
 def latlon_to_tile(lat, lon, z):
     n = 2 ** z
@@ -756,5 +762,250 @@ def main():
         sys.exit(2)
 
 
+def local_to_tile_f(lx, lz, z):
+    east, north = local_to_en(lx, lz)
+    lat = LAT0 + north / M_PER_LAT
+    lon = LON0 + east / M_PER_LON
+    n = 2 ** z
+    fx = (lon + 180.0) / 360.0 * n
+    fy = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
+    return fx, fy
+
+
+def tile_xy_to_local_z(tx, ty, px, py, ext, z):
+    lat, lon = tile_to_latlon(tx + px / ext, ty + py / ext, z)
+    east = (lon - LON0) * M_PER_LON
+    north = (lat - LAT0) * M_PER_LAT
+    return en_to_local(east, north)
+
+
+def bake_4km_expansion(origin_h0=71.58):
+    print("\n=== Baking 4km x 4km outer Tokorozawa road network ===")
+    dlat = 2100.0 / M_PER_LAT
+    dlon = 2100.0 / M_PER_LON
+    x0, y1 = latlon_to_tile(LAT0 - dlat, LON0 - dlon, 14)
+    x1, y0 = latlon_to_tile(LAT0 + dlat, LON0 + dlon, 14)
+    print(f"Fetching optimal_bvmap-v1 z=14: x={x0}..{x1}, y={y0}..{y1} ({(x1-x0+1)*(y1-y0+1)} tiles)")
+
+    width_map = {
+        '19.5m以上': (15, 2),
+        '13m-19.5m未満': (12, 2),
+        '5.5m-13m未満': (8, 1),
+        '3m-5.5m未満': (5, 0),
+    }
+    outer_roads = []
+    seen_rd = set()
+    outer_rails = []
+    seen_rl = set()
+    outer_landmarks = []
+    seen_lm = set()
+
+    for tx in range(x0, x1 + 1):
+        for ty in range(y0, y1 + 1):
+            url = f"https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/14/{tx}/{ty}.pbf"
+            raw = fetch_bytes(url)
+            layers = decode_mvt(raw)
+
+            if 'RdCL' in layers:
+                ext, feats = layers['RdCL']
+                for gt, parts, props in feats:
+                    rnk = props.get('vt_rnkwidth', '')
+                    if rnk not in width_map:
+                        continue  # Skip narrow <3m alleys outside 1km core
+                    w_m, cls = width_map[rnk]
+                    for part in parts:
+                        if len(part) < 2:
+                            continue
+                        pts = [tile_xy_to_local_z(tx, ty, px, py, ext, 14) for px, py in part]
+                        if not any(abs(p[0]) <= OUTER_ROAD_CLIP and abs(p[1]) <= OUTER_ROAD_CLIP for p in pts):
+                            continue
+                        # Keep only polylines extending outside the inner ±485m core
+                        if all(abs(p[0]) < 485.0 and abs(p[1]) < 485.0 for p in pts):
+                            continue
+                        simp = simplify_line(pts, min_dist=4.5)
+                        if len(simp) < 2:
+                            continue
+                        clamped = [
+                            (int(round(max(-OUTER_ROAD_CLIP, min(OUTER_ROAD_CLIP, p[0])))),
+                             int(round(max(-OUTER_ROAD_CLIP, min(OUTER_ROAD_CLIP, p[1])))))
+                            for p in simp
+                        ]
+                        if clamped[0] == clamped[-1] and len(clamped) == 2:
+                            continue
+                        sig = (cls, clamped[0][0], clamped[0][1], clamped[-1][0], clamped[-1][1])
+                        rev = (cls, clamped[-1][0], clamped[-1][1], clamped[0][0], clamped[0][1])
+                        if sig in seen_rd or rev in seen_rd:
+                            continue
+                        seen_rd.add(sig)
+                        rec = [w_m, cls]
+                        for px, pz in clamped:
+                            rec.append(px)
+                            rec.append(pz)
+                        outer_roads.append(rec)
+
+            if 'RailCL' in layers:
+                ext, feats = layers['RailCL']
+                for gt, parts, props in feats:
+                    for part in parts:
+                        if len(part) < 2:
+                            continue
+                        pts = [tile_xy_to_local_z(tx, ty, px, py, ext, 14) for px, py in part]
+                        if not any(abs(p[0]) <= OUTER_ROAD_CLIP and abs(p[1]) <= OUTER_ROAD_CLIP for p in pts):
+                            continue
+                        simp = simplify_line(pts, min_dist=8.0)
+                        if len(simp) < 2:
+                            continue
+                        clamped = [
+                            (int(round(max(-OUTER_ROAD_CLIP, min(OUTER_ROAD_CLIP, p[0])))),
+                             int(round(max(-OUTER_ROAD_CLIP, min(OUTER_ROAD_CLIP, p[1])))))
+                            for p in simp
+                        ]
+                        sig = (clamped[0][0] // 8, clamped[0][1] // 8, clamped[-1][0] // 8, clamped[-1][1] // 8)
+                        rev = (clamped[-1][0] // 8, clamped[-1][1] // 8, clamped[0][0] // 8, clamped[0][1] // 8)
+                        if sig in seen_rl or rev in seen_rl:
+                            continue
+                        seen_rl.add(sig)
+                        rec = []
+                        for px, pz in clamped:
+                            rec.append(px)
+                            rec.append(pz)
+                        outer_rails.append(rec)
+
+            if 'Anno' in layers:
+                ext, feats = layers['Anno']
+                for gt, parts, props in feats:
+                    txt = str(props.get('vt_text') or '')
+                    if not txt or not parts or not parts[0]:
+                        continue
+                    if not any(k in txt for k in ('駅', '公園', '市役所', '高校', '病院', '航空', '体育館', '小学校', '中学校')):
+                        continue
+                    lx, lz = tile_xy_to_local_z(tx, ty, parts[0][0][0], parts[0][0][1], ext, 14)
+                    if abs(lx) > OUTER_HALF or abs(lz) > OUTER_HALF:
+                        continue
+                    k = (txt, round(lx / 40), round(lz / 40))
+                    if k in seen_lm:
+                        continue
+                    seen_lm.add(k)
+                    outer_landmarks.append({'name': txt, 'x': int(round(lx)), 'z': int(round(lz))})
+
+    # Load DEM z=14 TXT tiles covering ±2,150m
+    print(f"Fetching DEM z=14 tiles ...")
+    dem14 = {}
+    dx0, dy1 = latlon_to_tile(LAT0 - 2200.0 / M_PER_LAT, LON0 - 2200.0 / M_PER_LON, 14)
+    dx1, dy0 = latlon_to_tile(LAT0 + 2200.0 / M_PER_LAT, LON0 + 2200.0 / M_PER_LON, 14)
+    for tx in range(dx0, dx1 + 1):
+        for ty in range(dy0, dy1 + 1):
+            url = f"https://cyberjapandata.gsi.go.jp/xyz/dem/14/{tx}/{ty}.txt"
+            try:
+                raw = fetch_bytes(url).decode('utf-8')
+                rows = [[None if (v == 'e' or not v.strip()) else float(v) for v in ln.split(',')] for ln in raw.splitlines() if ln.strip()]
+                if len(rows) == 256:
+                    dem14[(tx, ty)] = rows
+                    print(f"  DEM14 {tx}/{ty}: loaded")
+            except Exception as e:
+                print(f"  DEM14 {tx}/{ty} skipped: {e}")
+
+    def sample_dem14_local(lx, lz):
+        fx, fy = local_to_tile_f(lx, lz, 14)
+        tx, ty = int(fx), int(fy)
+        rows = dem14.get((tx, ty))
+        if rows is None:
+            return origin_h0
+        px = max(0, min(255, int((fx - tx) * 256)))
+        py = max(0, min(255, int((fy - ty) * 256)))
+        val = rows[py][px]
+        return val if val is not None else origin_h0
+
+    gn = 41
+    gstep = (OUTER_HALF * 2.0) / (gn - 1)  # 100.0m
+    outer_dem_cm = []
+    for gz in range(gn):
+        z = -OUTER_HALF + gz * gstep
+        for gx in range(gn):
+            x = -OUTER_HALF + gx * gstep
+            hv = sample_dem14_local(x, z)
+            dy = (hv - origin_h0) * smoothstep(26.0, 90.0, math.hypot(x, z))
+            outer_dem_cm.append(int(round(dy * 100)))
+
+    payload = {
+        'meta': {
+            'halfSize': int(OUTER_HALF),
+            'originM': round(origin_h0, 2),
+            'source': '国土地理院 最適化ベクトルタイル(optimal_bvmap-v1 z=14) / 基盤地図情報10m標高(dem z=14) / シームレス空中写真(seamlessphoto z=15)',
+        },
+        'r': outer_roads,
+        'rail': outer_rails,
+        'landmarks': outer_landmarks,
+        'dem': {
+            'n': gn,
+            'step': gstep,
+            'cm': outer_dem_cm,
+        },
+    }
+    os.makedirs(os.path.dirname(OUTER_OUT_PATH), exist_ok=True)
+    with open(OUTER_OUT_PATH, 'w', encoding='utf-8') as f:
+        f.write(json.dumps(payload, ensure_ascii=False, separators=(',', ':')))
+    sz = os.path.getsize(OUTER_OUT_PATH)
+    print(f"Baked 4km roads: {OUTER_OUT_PATH} ({sz:,} bytes / {sz / 1024:.1f} KB)")
+    print(f"  Outer roads: {len(outer_roads)}, rails: {len(outer_rails)}, landmarks: {len(outer_landmarks)}")
+    for lm in outer_landmarks:
+        print(f"    Landmark: {lm['name']} @ ({lm['x']}, {lm['z']})")
+
+    # Bake 4km twilight-graded orthophoto (z=15 seamlessphoto -> 2048x2048 WebP)
+    force_ortho = '--force-ortho' in sys.argv
+    if os.path.exists(OUTER_ORTHO_PATH) and os.path.getsize(OUTER_ORTHO_PATH) > 100 * 1024 and not force_ortho:
+        print(f"Reusing existing 4km orthophoto: {OUTER_ORTHO_PATH} ({os.path.getsize(OUTER_ORTHO_PATH):,} bytes)")
+        return
+
+    corners = [(-2100.0, -2100.0), (2100.0, -2100.0), (2100.0, 2100.0), (-2100.0, 2100.0)]
+    c_tiles = [local_to_tile_f(x, z, OUTER_ORTHO_ZOOM) for x, z in corners]
+    ox_min = int(math.floor(min(t[0] for t in c_tiles)))
+    ox_max = int(math.floor(max(t[0] for t in c_tiles)))
+    oy_min = int(math.floor(min(t[1] for t in c_tiles)))
+    oy_max = int(math.floor(max(t[1] for t in c_tiles)))
+    mw = (ox_max - ox_min + 1) * 256
+    mh = (oy_max - oy_min + 1) * 256
+    print(f"Baking 4km ortho z={OUTER_ORTHO_ZOOM}: x={ox_min}..{ox_max}, y={oy_min}..{oy_max} ({mw}x{mh} mosaic)")
+    mosaic = Image.new('RGB', (mw, mh), (40, 48, 56))
+    ok = 0
+    for tx in range(ox_min, ox_max + 1):
+        for ty in range(oy_min, oy_max + 1):
+            url = f"https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{OUTER_ORTHO_ZOOM}/{tx}/{ty}.jpg"
+            try:
+                tile_im = Image.open(io.BytesIO(fetch_bytes(url))).convert('RGB')
+                mosaic.paste(tile_im, ((tx - ox_min) * 256, (ty - oy_min) * 256))
+                ok += 1
+            except Exception as e:
+                print(f"  4km ortho {tx}/{ty} err: {e}")
+    print(f"  Fetched {ok} tiles")
+
+    def l2m(lx, lz):
+        fx, fy = local_to_tile_f(lx, lz, OUTER_ORTHO_ZOOM)
+        return (fx - ox_min) * 256.0, (fy - oy_min) * 256.0
+
+    sx0, sy0 = l2m(-OUTER_HALF, -OUTER_HALF)
+    sx1, sy1 = l2m(OUTER_HALF, -OUTER_HALF)
+    sx2, sy2 = l2m(-OUTER_HALF, OUTER_HALF)
+    span = float(ORTHO_SIZE - 1)
+    aff = ((sx1 - sx0) / span, (sx2 - sx0) / span, sx0, (sy1 - sy0) / span, (sy2 - sy0) / span, sy0)
+    warped = mosaic.transform((ORTHO_SIZE, ORTHO_SIZE), Image.Transform.AFFINE, aff, resample=Image.Resampling.BILINEAR)
+    r, g, b = warped.split()
+    r = r.point(lambda v: min(255, int(v * 0.41)))
+    g = g.point(lambda v: min(255, int(v * 0.44)))
+    b = b.point(lambda v: min(255, int(v * 0.52)))
+    graded = ImageEnhance.Contrast(Image.merge('RGB', (r, g, b))).enhance(1.12)
+    graded.save(OUTER_ORTHO_PATH, 'WEBP', quality=76, method=4)
+    osz = os.path.getsize(OUTER_ORTHO_PATH)
+    if osz > 480 * 1024:
+        graded.save(OUTER_ORTHO_PATH, 'WEBP', quality=66, method=4)
+        osz = os.path.getsize(OUTER_ORTHO_PATH)
+    print(f"Saved 4km orthophoto: {OUTER_ORTHO_PATH} ({osz:,} bytes / {osz / 1024:.1f} KB)")
+
+
 if __name__ == '__main__':
-    main()
+    if '--only-4km' in sys.argv:
+        bake_4km_expansion(71.58)
+    else:
+        main()
+        if '--skip-4km' not in sys.argv:
+            bake_4km_expansion(71.58)

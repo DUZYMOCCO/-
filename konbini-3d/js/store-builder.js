@@ -6,8 +6,8 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=12';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=14';
-import { buildExteriorScenery } from './exterior-scenery.js?v=14';
-import { buildMiharaTown } from './mihara-town.js?v=14';
+import { buildExteriorScenery } from './exterior-scenery.js?v=15';
+import { buildMiharaTown } from './mihara-town.js?v=15';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -830,8 +830,8 @@ export function buildKonbiniScene(THREE, opts = {}) {
     getGroundY(x, z) {
       return miharaTown.getGroundY(x, z);
     },
-    syncCamera(camX, camZ) {
-      exterior.setSkyCenter(camX, camZ);
+    syncCamera(camX, camZ, skyRadius) {
+      exterior.setSkyCenter(camX, camZ, skyRadius);
     },
     miharaTown,
     update(dt, elapsed) {

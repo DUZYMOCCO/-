@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=12';
-import { Konbini3DView } from './scene-controller.js?v=14';
+import { KonbiniActionGame } from './engine.js?v=15';
+import { Konbini3DView } from './scene-controller.js?v=15';
 import {
   unlockSfx,
   playDoorChime,
@@ -37,7 +37,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=11', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=15', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -117,10 +117,22 @@ export default {
           <button type="button" class="k3-btn-punch" id="k3-punch-btn">🔨 殴る！</button>
         </div>
 
-        <!-- 見学モード右下ボタン -->
+        <!-- 見学・ドライブ・空飛行モード右下ボタン -->
         <div class="k3-actions hidden" id="k3-spectate-actions">
-          <button type="button" class="k3-btn-ctx ready" id="k3-focus-clerk">📸 店員を見る</button>
-          <button type="button" class="k3-btn-ctx ready" id="k3-work-btn">🏢 出勤する</button>
+          <div class="k3-mode-row">
+            <button type="button" class="k3-mode-pill active" id="k3-mode-walk">🚶 徒歩</button>
+            <button type="button" class="k3-mode-pill" id="k3-mode-drive">🚗 車</button>
+            <button type="button" class="k3-mode-pill" id="k3-mode-fly">✈️ 空</button>
+          </div>
+          <div class="k3-mode-row hidden" id="k3-fly-alt-row">
+            <button type="button" class="k3-btn-ctx ready" id="k3-fly-up">⬆️ 上昇</button>
+            <button type="button" class="k3-btn-ctx ready" id="k3-fly-down">⬇️ 下降</button>
+          </div>
+          <div class="k3-mode-row">
+            <button type="button" class="k3-btn-ctx ready" id="k3-focus-clerk">📸 店員</button>
+            <button type="button" class="k3-btn-ctx ready hidden" id="k3-warp-store">🏪 店へ</button>
+            <button type="button" class="k3-btn-ctx ready" id="k3-work-btn">🏢 出勤</button>
+          </div>
         </div>
 
         <!-- 10日帰宅カットシーンバナー -->
@@ -136,7 +148,7 @@ export default {
             <div class="k3-sub">舞台：所沢市美原町 1km四方（美原小学校前）<br>普通の客はタップでスキャン。迷惑客はハンマーで撃退！</div>
             <div class="k3-meta" id="k3-title-meta"></div>
             <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
-            <button type="button" class="k3-btn" id="k3-spectate-btn">👀 非番で見学（オート店員）</button>
+            <button type="button" class="k3-btn" id="k3-spectate-btn">✈️ 街を見学・ドライブ・空から見る</button>
           </div>
         </div>
 
@@ -199,6 +211,12 @@ export default {
     this.soundBtn = q('#k3-sound');
     this.shiftActionsEl = q('#k3-shift-actions');
     this.spectateActionsEl = q('#k3-spectate-actions');
+    this.modeWalkBtn = q('#k3-mode-walk');
+    this.modeDriveBtn = q('#k3-mode-drive');
+    this.modeFlyBtn = q('#k3-mode-fly');
+    this.flyAltRow = q('#k3-fly-alt-row');
+    this.focusClerkBtn = q('#k3-focus-clerk');
+    this.warpStoreBtn = q('#k3-warp-store');
     this.commuteBarEl = q('#k3-commute-bar');
     this.ctxBtn = q('#k3-ctx-btn');
     this.punchBtn = q('#k3-punch-btn');
@@ -229,6 +247,21 @@ export default {
     q('#k3-start-btn').addEventListener('click', () => this.startRun(false));
     q('#k3-spectate-btn').addEventListener('click', () => this.startSpectate());
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
+    q('#k3-warp-store').addEventListener('click', () => { this.game.warpToStore(); this.syncHUD(); });
+    q('#k3-mode-walk').addEventListener('click', () => { this.game.setTravelMode('walk'); this.syncHUD(); });
+    q('#k3-mode-drive').addEventListener('click', () => { this.game.setTravelMode('drive'); this.syncHUD(); });
+    q('#k3-mode-fly').addEventListener('click', () => { this.game.setTravelMode('fly'); this.syncHUD(); });
+    const bindHoldAlt = (id, dir) => {
+      const btn = q(id);
+      const start = (e) => { e.preventDefault(); e.stopPropagation(); this.game.setFlyVertical(dir); };
+      const stop = () => { if (this.game.player.flyInputY === dir) this.game.setFlyVertical(0); };
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointercancel', stop);
+      btn.addEventListener('pointerleave', stop);
+    };
+    bindHoldAlt('#k3-fly-up', 1);
+    bindHoldAlt('#k3-fly-down', -1);
     q('#k3-work-btn').addEventListener('click', () => this.startRun(false));
     q('#k3-skip-commute').addEventListener('click', () => {
       this.game.skipCommute();
@@ -282,6 +315,7 @@ export default {
         this.lookLast = { x: e.clientX, y: e.clientY };
         this.lookDownTime = performance.now();
         this.lookTravel = 0;
+        this.game.player.looking = true;
       }
     };
 
@@ -335,6 +369,7 @@ export default {
         const elapsed = performance.now() - this.lookDownTime;
         const isQuickTap = allowTapPunch && elapsed <= 240 && this.lookTravel <= 18;
         this.lookPointerId = null;
+        this.game.player.looking = false;
         if (isQuickTap && this.game.phase === 'playing') {
           const hitId = this.view.pickCounterItem(e.clientX, e.clientY);
           if (hitId !== null) {
@@ -362,6 +397,13 @@ export default {
     this.onKeyDown = (e) => {
       const k = e.key.toLowerCase();
       this.keys.add(k);
+      if (this.game.phase === 'spectate') {
+        if (k === '1') { this.game.setTravelMode('walk'); this.syncHUD(); }
+        else if (k === '2') { this.game.setTravelMode('drive'); this.syncHUD(); }
+        else if (k === '3') { this.game.setTravelMode('fly'); this.syncHUD(); }
+        else if (k === 'r') { this.game.warpToStore(); this.syncHUD(); }
+        return;
+      }
       if (this.game.phase !== 'playing') return;
       if (k === ' ') {
         e.preventDefault();
@@ -373,7 +415,17 @@ export default {
         this.game.interact();
       }
     };
-    this.onKeyUp = (e) => this.keys.delete(e.key.toLowerCase());
+    this.onKeyUp = (e) => {
+      const k = e.key.toLowerCase();
+      this.keys.delete(k);
+      if (this.game.phase === 'spectate' && this.game.player.travelMode === 'fly') {
+        if (k === ' ' || k === 'e' || k === 'shift' || k === 'q') {
+          if (this.keys.has(' ') || this.keys.has('e')) this.game.setFlyVertical(1);
+          else if (this.keys.has('shift') || this.keys.has('q')) this.game.setFlyVertical(-1);
+          else this.game.setFlyVertical(0);
+        }
+      }
+    };
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
   },
@@ -396,7 +448,7 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v2.6.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v3.3.0`;
   },
 
   startRun(nextDay = false) {
@@ -500,8 +552,25 @@ export default {
     const g = this.game;
     const isSpectate = g.phase === 'spectate';
     const isCommute = g.phase === 'commute_home';
+    const mode = isSpectate ? (g.player.travelMode || 'walk') : 'walk';
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
-    this.timeEl.textContent = isSpectate ? '👀 見学中' : `${g.day}日 ${formatSec(g.timeLeft)}`;
+    if (isSpectate) {
+      if (mode === 'drive') {
+        this.timeEl.textContent = `🚗 ${Math.round(Math.abs(g.player.carSpeed || 0) * 3.6)} km/h`;
+      } else if (mode === 'fly') {
+        this.timeEl.textContent = `✈️ 高度 ${Math.round(g.player.alt || 0)}m`;
+      } else {
+        this.timeEl.textContent = '👀 見学中';
+      }
+      this.modeWalkBtn.classList.toggle('active', mode === 'walk');
+      this.modeDriveBtn.classList.toggle('active', mode === 'drive');
+      this.modeFlyBtn.classList.toggle('active', mode === 'fly');
+      this.flyAltRow.classList.toggle('hidden', mode !== 'fly');
+      this.focusClerkBtn.classList.toggle('hidden', mode !== 'walk');
+      this.warpStoreBtn.classList.toggle('hidden', mode === 'walk' && Math.hypot(g.player.x, g.player.z) < 28);
+    } else {
+      this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
+    }
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
     this.hitsEl.textContent = `💥${g.defeatedCount}`;
     this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
@@ -559,6 +628,10 @@ export default {
     if (this.keys.has('a')) strafe -= 1;
     if (this.keys.has('arrowleft')) this.game.turnPlayer(2.2 * dt, 0);
     if (this.keys.has('arrowright')) this.game.turnPlayer(-2.2 * dt, 0);
+    if (this.game.phase === 'spectate' && this.game.player.travelMode === 'fly') {
+      if (this.keys.has(' ') || this.keys.has('e')) this.game.setFlyVertical(1);
+      else if (this.keys.has('shift') || this.keys.has('q')) this.game.setFlyVertical(-1);
+    }
 
     const moving = Math.hypot(fwd, strafe) > 0.08 && (this.game.phase === 'playing' || this.game.phase === 'spectate');
     if (moving) this.game.movePlayer(fwd, strafe, dt);

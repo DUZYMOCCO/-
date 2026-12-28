@@ -2,9 +2,19 @@
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=14';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { buildKonbiniScene } from './store-builder.js?v=15';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=12';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=15';
+
+const SKY_LANDMARKS = [
+  { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
+  { id: 'lm_elem', label: '🏫 美原小学校', x: 109, y: 20, z: 83 },
+  { id: 'lm_hosp', label: '🏥 所沢美原総合病院', x: 290, y: 34, z: -32 },
+  { id: 'lm_shin', label: '🚃 新所沢駅', x: -225, y: 28, z: -439 },
+  { id: 'lm_koku_st', label: '🚃 航空公園駅', x: -1059, y: 28, z: 505 },
+  { id: 'lm_koku_pk', label: '✈️ 所沢航空記念公園', x: -1093, y: 28, z: 1309 },
+];
 
 /**
  * 夕暮れトワイライト＆店内蛍光灯・街ネオンを焼き込んだ軽量環境マップ（PMREM IBL）
@@ -333,6 +343,54 @@ export class Konbini3DView {
     this.waveGeo = new THREE.RingGeometry(0.28, 0.36, 24);
     this.smokeGeo = new THREE.SphereGeometry(0.12, 7, 7);
     this.smokeMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.52 });
+
+    // ドライブモード用の自車セダン（assets/models/sedan_cc0.glb）
+    this.playerCar = null;
+    this.playerCarBaseY = 0;
+    this.playerCarTailMat = null;
+    this.playerCarHeadMat = null;
+    this._carDisposed = false;
+    const carLoader = new GLTFLoader();
+    const carUrl = new URL('../assets/models/sedan_cc0.glb', import.meta.url).href;
+    carLoader.load(
+      carUrl,
+      (gltf) => {
+        if (this._carDisposed) return;
+        const car = gltf.scene;
+        car.traverse((child) => {
+          if (!child.isMesh || !child.material) return;
+          const m = child.material.clone();
+          if (m.name === 'Blue') {
+            m.color.set('#f1f5f9');
+            m.roughness = 0.18;
+            m.metalness = 0.62;
+            m.envMapIntensity = 1.45;
+          } else if (m.name === 'Windows') {
+            m.color.set('#142233');
+            m.roughness = 0.06;
+            m.metalness = 0.90;
+            m.envMapIntensity = 1.55;
+          } else if (m.name === 'TailLights') {
+            m.emissive.set('#ef4444');
+            m.emissiveIntensity = 0.75;
+            this.playerCarTailMat = m;
+          } else if (m.name === 'Headlights') {
+            m.emissive.set('#fef3c7');
+            m.emissiveIntensity = 1.45;
+            this.playerCarHeadMat = m;
+          }
+          child.material = m;
+        });
+        car.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(car);
+        this.playerCarBaseY = -box.min.y;
+        car.visible = false;
+        this.scene.add(car);
+        this.playerCar = car;
+      },
+      undefined,
+      () => {}
+    );
   }
 
   resize(width, height) {
@@ -779,7 +837,7 @@ export class Konbini3DView {
       }
     }
 
-    // カメラ位置＋シェイク＋歩行揺れ
+    // カメラ位置・シェイク・移動モード（徒歩 / 車ドライブ / 天翔スタイル空飛行）
     let shakeX = 0;
     let shakeY = 0;
     if (game.shakeTimer > 0) {
@@ -787,12 +845,66 @@ export class Konbini3DView {
       shakeX = (Math.random() - 0.5) * m;
       shakeY = (Math.random() - 0.5) * m;
     }
-    const walkBob = moving ? Math.sin(game.phaseTime * 11) * 0.032 : 0;
+    const mode = game.phase === 'spectate' ? (game.player.travelMode || 'walk') : 'walk';
     const groundY = this.store.getGroundY ? this.store.getGroundY(game.player.x, game.player.z) : 0;
-    this.camera.position.set(game.player.x + shakeX, groundY + 1.56 + walkBob + shakeY, game.player.z);
-    if (this.store.syncCamera) this.store.syncCamera(this.camera.position.x, this.camera.position.z);
-    this.camera.rotation.y = game.player.yaw + Math.PI;
-    this.camera.rotation.x = game.player.pitch;
+
+    // 見学・ドライブ・空飛行中は一人称ハンマーを非表示に
+    this.weaponPivot.visible = (game.phase === 'playing');
+
+    if (this.playerCar) {
+      const showCar = (mode === 'drive');
+      this.playerCar.visible = showCar;
+      if (showCar) {
+        this.playerCar.position.set(game.player.x, groundY + this.playerCarBaseY, game.player.z);
+        this.playerCar.rotation.y = game.player.carYaw;
+        if (this.playerCarTailMat) {
+          this.playerCarTailMat.emissiveIntensity = game.player.braking ? 2.4 : 0.72;
+        }
+      }
+    }
+
+    if (mode === 'drive') {
+      const chaseDist = 6.2;
+      const chaseH = 2.55;
+      const cx = game.player.x - Math.sin(game.player.yaw) * chaseDist;
+      const cz = game.player.z - Math.cos(game.player.yaw) * chaseDist;
+      const camGroundY = this.store.getGroundY ? this.store.getGroundY(cx, cz) : groundY;
+      this.camera.position.set(cx, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
+      this.camera.lookAt(
+        game.player.x + Math.sin(game.player.yaw) * 6.0,
+        groundY + 1.35 + Math.sin(game.player.pitch) * 3.0,
+        game.player.z + Math.cos(game.player.yaw) * 6.0
+      );
+      if (this.camera.far !== 1800) {
+        this.camera.far = 1800;
+        this.camera.updateProjectionMatrix();
+      }
+      if (this.scene.fog) this.scene.fog.density = 0.0016;
+    } else if (mode === 'fly') {
+      const alt = Math.max(4, game.player.alt || 52);
+      this.camera.position.set(game.player.x, groundY + alt, game.player.z);
+      this.camera.rotation.y = game.player.yaw + Math.PI;
+      this.camera.rotation.x = game.player.pitch;
+      if (this.camera.far !== 3800) {
+        this.camera.far = 3800;
+        this.camera.updateProjectionMatrix();
+      }
+      if (this.scene.fog) {
+        const t = Math.min(1, alt / 160);
+        this.scene.fog.density = 0.0032 * (1 - t) + 0.00046 * t;
+      }
+    } else {
+      const walkBob = moving ? Math.sin(game.phaseTime * 11) * 0.032 : 0;
+      this.camera.position.set(game.player.x + shakeX, groundY + 1.56 + walkBob + shakeY, game.player.z);
+      this.camera.rotation.y = game.player.yaw + Math.PI;
+      this.camera.rotation.x = game.player.pitch;
+      if (this.camera.far !== 900) {
+        this.camera.far = 900;
+        this.camera.updateProjectionMatrix();
+      }
+      if (this.scene.fog) this.scene.fog.density = 0.0034;
+    }
+    if (this.store.syncCamera) this.store.syncCamera(this.camera.position.x, this.camera.position.z, this.camera.far * 0.85);
 
     // 手元のハンマー振り下ろしモーション（構え→振り上げ→豪快に前へ叩き下ろす）
     if (game.player.swingTimer > 0) {
@@ -822,8 +934,25 @@ export class Konbini3DView {
 
   getProjectedMarkers(game) {
     if (game.phase !== 'playing' && game.phase !== 'spectate') return [];
-    // 非番の見学中に街を散策している間（店舗から26m超）は店内マーカーを非表示にして景観に没入！
-    if (game.phase === 'spectate' && Math.hypot(game.player.x, game.player.z) > 26) return [];
+    const mode = game.phase === 'spectate' ? (game.player.travelMode || 'walk') : 'walk';
+
+    // 空飛行モード（alt > 25m）では所沢の主要ランドマークを表示して上空からすぐ場所が分かるように！
+    if (game.phase === 'spectate' && mode === 'fly' && game.player.alt > 25) {
+      const out = [];
+      for (const lm of SKY_LANDMARKS) {
+        this.projVec.set(lm.x, lm.y, lm.z);
+        this.projVec.project(this.camera);
+        if (this.projVec.z > 1) continue;
+        if (Math.abs(this.projVec.x) > 0.98 || Math.abs(this.projVec.y) > 0.98) continue;
+        const x = (this.projVec.x * 0.5 + 0.5) * this.width;
+        const y = (-this.projVec.y * 0.5 + 0.5) * this.height;
+        out.push({ uid: lm.id, label: lm.label, tone: 'landmark', x, y, offscreen: false });
+      }
+      return out;
+    }
+
+    // 見学モードのドライブ中や店舗から26m超離れた散歩中は店内マーカーを非表示に
+    if (game.phase === 'spectate' && (mode === 'drive' || Math.hypot(game.player.x, game.player.z) > 26)) return [];
     const out = [];
     const projectPoint = (uid, label, tone, px, py, pz) => {
       this.projVec.set(px, py, pz);
@@ -863,6 +992,7 @@ export class Konbini3DView {
   }
 
   dispose() {
+    this._carDisposed = true;
     clearTownColliders();
     if (this.store && this.store.dispose) this.store.dispose();
     if (this.envRT) {
