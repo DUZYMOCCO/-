@@ -7,7 +7,7 @@
 import { STORE_BOUNDS } from './store-layout.js?v=12';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=14';
 import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=17';
-import { buildMiharaTown } from './mihara-town.js?v=17';
+import { buildMiharaTown } from './mihara-town.js?v=18';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -835,6 +835,18 @@ export function buildKonbiniScene(THREE, opts = {}) {
       exterior.setSkyCenter(camX, camZ, skyRadius);
     },
     miharaTown,
+    detonateAt(x, y, z, radius, power, beamFromY = null) {
+      return miharaTown.detonateAt(x, y, z, radius, power, beamFromY);
+    },
+    pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist) {
+      return miharaTown.pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist);
+    },
+    restoreAllBuildings() {
+      return miharaTown.restoreAllBuildings();
+    },
+    getDestructionStats() {
+      return miharaTown.getDestructionStats();
+    },
     update(dt, elapsed, playerInfo) {
       exterior.update(dt, elapsed);
       miharaTown.update(dt, elapsed, playerInfo);

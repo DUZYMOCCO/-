@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=17';
-import { Konbini3DView } from './scene-controller.js?v=17';
+import { KonbiniActionGame } from './engine.js?v=18';
+import { Konbini3DView } from './scene-controller.js?v=18';
 import {
   unlockSfx,
   playDoorChime,
@@ -37,7 +37,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=17', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=18', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -130,6 +130,10 @@ export default {
             <button type="button" class="k3-btn-ctx ready" id="k3-fly-down">⬇️ 下降</button>
           </div>
           <div class="k3-mode-row">
+            <button type="button" class="k3-btn-ctx ready hidden" id="k3-restore-btn">🔄 復元</button>
+            <button type="button" class="k3-btn-blast" id="k3-blast-btn">💥 ぶっ壊す</button>
+          </div>
+          <div class="k3-mode-row">
             <button type="button" class="k3-btn-ctx ready" id="k3-focus-clerk">📸 店員</button>
             <button type="button" class="k3-btn-ctx ready hidden" id="k3-warp-store">🏪 店へ</button>
             <button type="button" class="k3-btn-ctx ready" id="k3-work-btn">🏢 出勤</button>
@@ -219,6 +223,8 @@ export default {
     this.flyAltRow = q('#k3-fly-alt-row');
     this.focusClerkBtn = q('#k3-focus-clerk');
     this.warpStoreBtn = q('#k3-warp-store');
+    this.blastBtn = q('#k3-blast-btn');
+    this.restoreBtn = q('#k3-restore-btn');
     this.commuteBarEl = q('#k3-commute-bar');
     this.ctxBtn = q('#k3-ctx-btn');
     this.punchBtn = q('#k3-punch-btn');
@@ -253,7 +259,13 @@ export default {
     q('#k3-start-btn').addEventListener('click', () => this.startRun(false));
     q('#k3-spectate-btn').addEventListener('click', () => this.startSpectate());
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
-    q('#k3-warp-store').addEventListener('click', () => { this.game.warpToStore(); this.syncHUD(); });
+    this.warpStoreBtn.addEventListener('click', () => { this.game.warpToStore(); this.syncHUD(); });
+    this.blastBtn.addEventListener('click', (e) => { e.stopPropagation(); this.triggerBlast(); });
+    this.restoreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.view.restoreTown(this.game);
+      this.syncHUD();
+    });
     q('#k3-mode-walk').addEventListener('click', () => { this.game.setTravelMode('walk'); this.syncHUD(); });
     q('#k3-mode-drive').addEventListener('click', () => { this.game.setTravelMode('drive'); this.syncHUD(); });
     q('#k3-mode-fly').addEventListener('click', () => { this.game.setTravelMode('fly'); this.syncHUD(); });
@@ -409,6 +421,11 @@ export default {
         else if (k === '3') { this.game.setTravelMode('fly'); this.syncHUD(); }
         else if (k === 'r') { this.game.warpToStore(); this.syncHUD(); }
         else if (k === 't') { this.game.cycleTimeOfDay(); this.syncHUD(); }
+        else if (k === 'f') { this.triggerBlast(); }
+        else if (k === ' ' && this.game.player.travelMode !== 'fly') {
+          e.preventDefault();
+          this.triggerBlast();
+        }
         return;
       }
       if (k === 't') { this.game.cycleTimeOfDay(); this.syncHUD(); return; }
@@ -447,6 +464,13 @@ export default {
     this.soundBtn.textContent = sound.isMuted ? '🔇' : '🔊';
   },
 
+  triggerBlast() {
+    unlockSfx();
+    this.view.triggerSpectateDestruction(this.game);
+    this.processEvents();
+    this.syncHUD();
+  },
+
   triggerPunch() {
     unlockSfx();
     this.game.punch();
@@ -456,7 +480,7 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v3.5.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v4.0.0`;
   },
 
   startRun(nextDay = false) {
@@ -508,9 +532,12 @@ export default {
         this.view.spawnScanFlash(ev.x, ev.y, ev.z);
       } else if (ev.type === 'placeItems') playPlaceItem();
       else if (ev.type === 'ragdollThud') playRagdollThud(ev.intensity);
-      else if (ev.type === 'breachCrash') {
+      else if (ev.type === 'carRamImpact') {
+        this.view.detonateCarRam(this.game, ev.x, ev.z);
         playBreachCrash();
-        this.view.spawnBreachDebris(ev.kind, ev.x, ev.y, ev.z);
+      } else if (ev.type === 'breachCrash') {
+        playBreachCrash();
+        if (ev.kind !== 'building') this.view.spawnBreachDebris(ev.kind, ev.x, ev.y, ev.z);
       } else if (ev.type === 'fireworkPop') {
         playFireworkPop();
         this.view.spawnFireworkBurst(ev.x, ev.y, ev.z);
@@ -580,7 +607,10 @@ export default {
       this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
     }
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
-    this.hitsEl.textContent = `💥${g.defeatedCount}`;
+    this.hitsEl.textContent = (isSpectate && g.destroyedBuildings > 0)
+      ? `💥${g.destroyedBuildings}`
+      : `💥${g.defeatedCount}`;
+    if (this.restoreBtn) this.restoreBtn.classList.toggle('hidden', !isSpectate || g.destroyedBuildings <= 0);
     this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
     if (this.todBtn) {
       const todIcons = { morning: '🌅', noon: '☀️', evening: '🌇', night: '🌙' };

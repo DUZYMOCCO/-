@@ -25,6 +25,7 @@ import {
   buildPolylineTable,
   samplePolyline,
 } from '../js/town-life.js';
+import { DestructionSim, computeBobHalfY } from '../js/destruction-engine.js';
 
 function stepFor(game, seconds, dt = 0.05) {
   let t = 0;
@@ -703,4 +704,59 @@ test('time-of-day cycling (morning/noon/evening/night) and above-cloud fly ceili
   stepFor(g, 12.0);
   g.setFlyVertical(0);
   assert.ok(g.player.alt > 320 && g.player.alt <= 420, `expected fly alt in (320, 420], got ${g.player.alt}`);
+});
+
+test('DestructionSim: raycast pick, collapse callback, BOB rubble stacking, wake-up, and reset', () => {
+  const sim = new DestructionSim({ getGroundY: () => 0, maxChunks: 200, cellSize: 2.5 });
+  let collapsedFlag = false;
+  sim.registerBuilding({
+    id: 'test_tower',
+    name: 'テストビル',
+    cx: 0, cz: 20,
+    minX: -6, maxX: 6,
+    minZ: 14, maxZ: 26,
+    gy: 0, h: 24,
+    hp: 2,
+    onCollapse: () => { collapsedFlag = true; },
+  });
+
+  // Oriented box vertical half-height sanity check
+  const flatHalf = computeBobHalfY(0, 0, 0, 2, 1, 3);
+  const rotatedHalf = computeBobHalfY(Math.PI * 0.5, 0, 0, 2, 1, 3);
+  assert.ok(Math.abs(flatHalf - 1) < 1e-6);
+  assert.ok(Math.abs(rotatedHalf - 3) < 1e-5, `expected rotated half-Y 3, got ${rotatedHalf}`);
+
+  // Raycast hits intact building
+  const hit = sim.pickTarget(0, 6, 0, 0, 0, 1, 100);
+  assert.ok(hit.building && hit.building.id === 'test_tower');
+
+  // Detonate collapses building & spawns finite BOB chunks
+  const res = sim.detonate(hit.x, hit.y, hit.z, 18, 26);
+  assert.equal(res.collapsed.length, 1);
+  assert.equal(collapsedFlag, true);
+  assert.ok(res.spawnedChunks >= 16);
+  assert.ok(sim.chunks.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z)));
+
+  // Subsequent raycast skips collapsed building and falls through to ground
+  const hitAfter = sim.pickTarget(0, 6, 0, 0, 0, 1, 100);
+  assert.equal(hitAfter.building, null);
+
+  // Step 5s -> chunks fall, settle, and genuinely stack into a rubble mound
+  for (let i = 0; i < 100; i++) sim.step(0.05);
+  const settled = sim.getStats();
+  assert.ok(settled.sleepingChunks > 0, `expected settled rubble chunks, got ${settled.sleepingChunks}`);
+  assert.ok(settled.maxPileHeight > 0.5, `expected stacked pile height > 0.5m, got ${settled.maxPileHeight}`);
+
+  // Secondary blast wakes up sleeping rubble chunks
+  sim.detonate(0, 1, 20, 22, 24);
+  const woken = sim.getStats();
+  assert.ok(woken.activeChunks > 0, 'secondary blast must wake sleeping rubble');
+
+  // Reset restores building and clears rubble/pileGrid
+  sim.reset();
+  const clean = sim.getStats();
+  assert.equal(clean.destroyedBuildings, 0);
+  assert.equal(clean.activeChunks, 0);
+  assert.equal(clean.sleepingChunks, 0);
+  assert.equal(clean.maxPileHeight, 0);
 });

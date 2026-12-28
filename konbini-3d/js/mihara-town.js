@@ -6,6 +6,7 @@
  */
 import { createTownLife } from './town-life.js?v=16';
 import { TIME_PRESETS } from './exterior-scenery.js?v=17';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=18';
 
 export function sampleTownGroundY(townData, x, z) {
   if (!townData || !townData.dem || !townData.dem.cm) return 0;
@@ -471,6 +472,48 @@ function appendGymBarrelRoof(roofBucket, wallBucket, pts, yTop, archRise = 3.2) 
   }
 }
 
+function collapseVertexSlices(slices, extraMeshes, cx, gy, cz, backupStore) {
+  for (const s of slices) {
+    if (!s.mesh || !s.mesh.geometry) continue;
+    const pos = s.mesh.geometry.attributes.position;
+    if (!pos) continue;
+    const arr = pos.array;
+    const i0 = s.vStart * 3;
+    const i1 = (s.vStart + s.vCount) * 3;
+    if (!backupStore.has(s)) {
+      backupStore.set(s, arr.slice(i0, i1));
+    }
+    for (let i = s.vStart; i < s.vStart + s.vCount; i++) {
+      const o = i * 3;
+      arr[o] = cx;
+      arr[o + 1] = gy - 60;
+      arr[o + 2] = cz;
+    }
+    pos.needsUpdate = true;
+  }
+  for (const m of extraMeshes || []) {
+    if (m) m.visible = false;
+  }
+}
+
+function restoreAllSlices(backupStore, extraMeshSets) {
+  const touched = new Set();
+  for (const [s, orig] of backupStore.entries()) {
+    if (!s.mesh || !s.mesh.geometry) continue;
+    const pos = s.mesh.geometry.attributes.position;
+    if (!pos) continue;
+    pos.array.set(orig, s.vStart * 3);
+    touched.add(pos);
+  }
+  for (const pos of touched) pos.needsUpdate = true;
+  backupStore.clear();
+  for (const arr of extraMeshSets) {
+    for (const m of arr) {
+      if (m) m.visible = true;
+    }
+  }
+}
+
 /**
  * 弥生町歩道橋（3スパン立体鋼製歩道橋・支柱・転落防止柵・階段付き！2ドローコール）
  */
@@ -497,7 +540,7 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
     // 踊り場デッキ
     appendBox(steelBucket, px, nodeY[i] - 0.25, pz, 2.8, 0.52, 2.8);
     appendBox(deckBucket, px, nodeY[i] + 0.03, pz, 2.6, 0.06, 2.6);
-    newColliders.push({ minX: px - 0.55, maxX: px + 0.55, minZ: pz - 0.55, maxZ: pz + 0.55 });
+    newColliders.push({ minX: px - 0.55, maxX: px + 0.55, minZ: pz - 0.55, maxZ: pz + 0.55, bldId: 'overpass' });
   }
 
   // 3スパン桁（A→B, B→C, C→D）＋両側安全柵（2段横レール＋縦柱）
@@ -580,8 +623,31 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
     roughness: 0.90,
     metalness: 0.05,
   });
-  finalizeBucket(THREE, steelBucket, steelMat, townGroup, 'mihara_overpass_steel');
-  finalizeBucket(THREE, deckBucket, deckMat, townGroup, 'mihara_overpass_deck');
+  const steelMesh = finalizeBucket(THREE, steelBucket, steelMat, townGroup, 'mihara_overpass_steel');
+  const deckMesh = finalizeBucket(THREE, deckBucket, deckMat, townGroup, 'mihara_overpass_deck');
+  const xs = nodes.map((n) => n[0]);
+  const zs = nodes.map((n) => n[1]);
+  const minX = Math.min(...xs) - 8;
+  const maxX = Math.max(...xs) + 8;
+  const minZ = Math.min(...zs) - 8;
+  const maxZ = Math.max(...zs) + 8;
+  return {
+    id: 'overpass',
+    name: '弥生町歩道橋',
+    cx: (minX + maxX) * 0.5,
+    cz: (minZ + maxZ) * 0.5,
+    minX, maxX, minZ, maxZ,
+    gy: sampleTownGroundY(townData, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5),
+    h: 6.8,
+    color: '#8aa4bc',
+    roofColor: '#4f5763',
+    hp: 2,
+    slices: [
+      ...(steelMesh ? [{ mesh: steelMesh, vStart: 0, vCount: steelMesh.geometry.attributes.position.count }] : []),
+      ...(deckMesh ? [{ mesh: deckMesh, vStart: 0, vCount: deckMesh.geometry.attributes.position.count }] : []),
+    ],
+    extraMeshes: [],
+  };
 }
 
 /**
@@ -636,7 +702,7 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
   appendBox(bodyBucket, lot.cx, gy + lot.h * 0.5 - 1.0, lot.cz - 2.0, 42.0, lot.h + 2.0, 34.0, 2.0, 1.0);
   // 通り寄り低層外来ウィング（34×12×11.5m）
   appendBox(bodyBucket, lot.cx, gy + 5.75 - 1.0, lot.cz + 18.0, 34.0, 13.5, 12.0, 1.8, 0.42);
-  finalizeBucket(THREE, bodyBucket, wallMat, townGroup, 'mihara_hospital_walls');
+  const hospWallMesh = finalizeBucket(THREE, bodyBucket, wallMat, townGroup, 'mihara_hospital_walls');
 
   const detailBucket = createGeoBucket();
   // 屋上ペントハウス機械室＆パラペット
@@ -646,9 +712,10 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
   appendBox(detailBucket, lot.cx, gy + 4.8, lot.cz + 26.2, 16.0, 0.65, 5.6);
   appendBox(detailBucket, lot.cx - 6.8, gy + 2.4, lot.cz + 28.4, 0.6, 4.8, 0.6);
   appendBox(detailBucket, lot.cx + 6.8, gy + 2.4, lot.cz + 28.4, 0.6, 4.8, 0.6);
-  finalizeBucket(THREE, detailBucket, trimMat, townGroup, 'mihara_hospital_trim');
+  const hospTrimMesh = finalizeBucket(THREE, detailBucket, trimMat, townGroup, 'mihara_hospital_trim');
 
   // 病院屋上看板「✚ 所沢美原総合病院」（-X ミニストップ側 ＆ +Z 通り側の2面発光！）
+  const extraMeshes = [];
   if (atlases.hospitalSignTex) {
     const signMat = new THREE.MeshStandardMaterial({
       map: atlases.hospitalSignTex,
@@ -671,9 +738,30 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
     ]);
     signAve.position.set(lot.cx, gy + lot.h - 2.2, lot.cz + 15.2);
     townGroup.add(signAve);
+    extraMeshes.push(signWest, signAve);
   }
 
-  newColliders.push({ minX: lot.cx - 21.5, maxX: lot.cx + 21.5, minZ: lot.cz - 19.5, maxZ: lot.cz + 24.5 });
+  newColliders.push({ minX: lot.cx - 21.5, maxX: lot.cx + 21.5, minZ: lot.cz - 19.5, maxZ: lot.cz + 24.5, bldId: 'hospital' });
+  return {
+    id: 'hospital',
+    name: '所沢美原総合病院',
+    cx: lot.cx,
+    cz: lot.cz,
+    minX: lot.cx - 21.5,
+    maxX: lot.cx + 21.5,
+    minZ: lot.cz - 19.5,
+    maxZ: lot.cz + 24.5,
+    gy,
+    h: lot.h + 4.0,
+    color: '#e8e3d8',
+    roofColor: '#6e7784',
+    hp: 2,
+    slices: [
+      ...(hospWallMesh ? [{ mesh: hospWallMesh, vStart: 0, vCount: hospWallMesh.geometry.attributes.position.count }] : []),
+      ...(hospTrimMesh ? [{ mesh: hospTrimMesh, vStart: 0, vCount: hospTrimMesh.geometry.attributes.position.count }] : []),
+    ],
+    extraMeshes,
+  };
 }
 
 function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenueTreeSpots, pbr, lampRefs) {
@@ -924,6 +1012,19 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   };
 
   const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY);
+  const destructionSim = new DestructionSim({ getGroundY: getUnifiedGroundY });
+  const destructionView = createDestructionView(THREE, townGroup, pbr, destructionSim);
+  const sliceBackup = new Map();
+  const extraMeshSets = [];
+  const destroyedIds = new Set();
+  let allColliderRecords = [];
+
+  const syncActiveColliders = () => {
+    colliders = destroyedIds.size === 0
+      ? allColliderRecords
+      : allColliderRecords.filter((c) => !c.bldId || !destroyedIds.has(c.bldId));
+    if (opts.onCollidersReady) opts.onCollidersReady(colliders);
+  };
 
   const controller = {
     isReady: () => ready,
@@ -932,8 +1033,25 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     getColliders: () => colliders,
     getOuterLandmarks: () => (outerData?.landmarks || []),
     getLifeStats: () => townLife.getStats(),
+    getDestructionStats: () => destructionSim.getStats(),
+    pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist = 650) {
+      return destructionSim.pickTarget(ox, oy, oz, dx, dy, dz, maxDist);
+    },
+    detonateAt(x, y, z, radius = 18, power = 24, beamFromY = null) {
+      if (beamFromY != null) destructionView.triggerBeam(x, y, z, beamFromY);
+      const res = destructionSim.detonate(x, y, z, radius, power);
+      if (res.collapsed.length > 0) syncActiveColliders();
+      return res;
+    },
+    restoreAllBuildings() {
+      restoreAllSlices(sliceBackup, extraMeshSets);
+      destroyedIds.clear();
+      destructionSim.reset();
+      syncActiveColliders();
+    },
     update(dt, elapsed, playerInfo) {
       townLife.update(dt, elapsed, playerInfo);
+      destructionView.sync(dt);
     },
     setTimeOfDay(presetId) {
       currentTimeOfDay = TIME_PRESETS[presetId] ? presetId : 'evening';
@@ -945,6 +1063,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     dispose() {
       disposed = true;
       townLife.dispose();
+      destructionView.dispose();
       townGroup.traverse((obj) => {
         if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
         if (obj.material) {
@@ -1272,6 +1391,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const terraRoofBucket = createGeoBucket();
       const gymRoofBucket = createGeoBucket();
       const newColliders = [];
+      const bldSpecs = [];
+      const BUCKET_COLORS = ['#e8e2d5', '#c5cad2', '#d4c3af', '#9aa4b4', '#c2cbd8', '#e0dfd8', '#e5dcd0'];
+      const BUCKET_NAMES = ['美原小学校', '住宅', '住宅', 'マンション', '商業ビル', '美原小学校 体育館', '10階建マンション'];
 
       data.b.forEach((b, bIdx) => {
         const bk = Math.max(0, Math.min(6, b[0]));
@@ -1288,7 +1410,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           if (pz > maxZ) maxZ = pz;
         }
         if (pts.length < 3) return;
-        newColliders.push({ minX, maxX, minZ, maxZ });
+        const bldId = `bld_${bIdx}`;
+        newColliders.push({ minX, maxX, minZ, maxZ, bldId });
 
         if (signedAreaXZ(pts) > 0) pts.reverse();
 
@@ -1302,6 +1425,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const vTop = bk === 0 ? (h / 12.0) : (bk === 5 || bk === 6 ? 1.0 : (isRes ? Math.max(0.85, h / 6.8) : (h / 12.0)));
         const uScale = bk === 0 ? 16.0 : (bk === 5 ? 14.0 : (bk === 6 ? 18.0 : (isRes ? 11.0 : 10.0)));
 
+        const wallVStart = targetWall.pos.length / 3;
         const pn = pts.length;
         for (let i = 0; i < pn; i++) {
           const p0 = pts[i];
@@ -1324,13 +1448,30 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           );
         }
 
+        let roofKey = 'flat';
+        let roofBucket = flatRoofBucket;
+        let roofColor = '#6b778a';
+        let roofVStart = 0;
+        let roofVCount = 0;
+
         if (bk === 5) {
+          roofKey = 'gym';
+          roofBucket = gymRoofBucket;
+          roofColor = '#8f9aac';
+          roofVStart = roofBucket.pos.length / 3;
           appendGymBarrelRoof(gymRoofBucket, targetWall, pts, yTop, 3.2);
+          roofVCount = roofBucket.pos.length / 3 - roofVStart;
         } else if (isRes && pts.length === 4 && h >= 4.5) {
           const ridgeH = 1.35 + (bIdx % 6) * 0.1;
-          const rBucket = (bIdx % 3 === 0) ? terraRoofBucket : slateRoofBucket;
-          appendGabledRoof(rBucket, targetWall, pts, yTop, ridgeH);
+          const isTerra = (bIdx % 3 === 0);
+          roofKey = isTerra ? 'terra' : 'slate';
+          roofBucket = isTerra ? terraRoofBucket : slateRoofBucket;
+          roofColor = isTerra ? '#6e4e42' : '#3f4b60';
+          roofVStart = roofBucket.pos.length / 3;
+          appendGabledRoof(roofBucket, targetWall, pts, yTop, ridgeH);
+          roofVCount = roofBucket.pos.length / 3 - roofVStart;
         } else {
+          roofVStart = roofBucket.pos.length / 3;
           const contour2D = pts.map((p) => new THREE.Vector2(p[0], -p[1]));
           const tris = THREE.ShapeUtils.triangulateShape(contour2D, []);
           const rBase = flatRoofBucket.pos.length / 3;
@@ -1346,9 +1487,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             if (ny >= 0) flatRoofBucket.idx.push(rBase + i0, rBase + i1, rBase + i2);
             else flatRoofBucket.idx.push(rBase + i0, rBase + i2, rBase + i1);
           }
+          roofVCount = roofBucket.pos.length / 3 - roofVStart;
         }
+        const wallVCount = targetWall.pos.length / 3 - wallVStart;
 
         // 10階建大規模マンションの白いパラペット飾り＆玄関キャノピー
+        const extraMeshes = [];
         if (bk === 6) {
           const parapet = new THREE.Mesh(
             new THREE.BoxGeometry((maxX - minX) + 0.6, 0.9, (maxZ - minZ) + 0.6),
@@ -1362,7 +1506,25 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           );
           canopy.position.set(cx, gy + 3.6, maxZ + 1.8);
           townGroup.add(canopy);
+          extraMeshes.push(parapet, canopy);
+          extraMeshSets.push(extraMeshes);
         }
+
+        bldSpecs.push({
+          id: bldId,
+          name: BUCKET_NAMES[bk] || '建物',
+          bk,
+          roofKey,
+          wallVStart,
+          wallVCount,
+          roofVStart,
+          roofVCount,
+          extraMeshes,
+          cx, cz, minX, maxX, minZ, maxZ, gy, h,
+          color: BUCKET_COLORS[bk] || '#cbd5e1',
+          roofColor,
+          hp: isRes ? 1 : 2,
+        });
       });
 
       const msConc = pbr?.sets?.ms_concrete || null;
@@ -1503,28 +1665,78 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         { mat: gymRoofMat, eve: 0.42, kind: 'steel' }
       );
 
-      finalizeBucket(THREE, wallBuckets[0], schoolWallMat, townGroup, 'mihara_school_walls');
-      finalizeBucket(THREE, wallBuckets[1], houseLightMat, townGroup, 'mihara_houses_light');
-      finalizeBucket(THREE, wallBuckets[2], houseWarmMat, townGroup, 'mihara_houses_warm');
-      finalizeBucket(THREE, wallBuckets[3], aptMat, townGroup, 'mihara_apartments');
-      finalizeBucket(THREE, wallBuckets[4], commMat, townGroup, 'mihara_commercial');
-      finalizeBucket(THREE, wallBuckets[5], gymWallMat, townGroup, 'mihara_gym_walls');
-      finalizeBucket(THREE, wallBuckets[6], condoWallMat, townGroup, 'mihara_hero_condo');
-      finalizeBucket(THREE, flatRoofBucket, flatRoofMat, townGroup, 'mihara_roofs_flat');
-      finalizeBucket(THREE, slateRoofBucket, slateRoofMat, townGroup, 'mihara_roofs_slate');
-      finalizeBucket(THREE, terraRoofBucket, terraRoofMat, townGroup, 'mihara_roofs_terra');
-      finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof');
+      const wallMeshes = [
+        finalizeBucket(THREE, wallBuckets[0], schoolWallMat, townGroup, 'mihara_school_walls'),
+        finalizeBucket(THREE, wallBuckets[1], houseLightMat, townGroup, 'mihara_houses_light'),
+        finalizeBucket(THREE, wallBuckets[2], houseWarmMat, townGroup, 'mihara_houses_warm'),
+        finalizeBucket(THREE, wallBuckets[3], aptMat, townGroup, 'mihara_apartments'),
+        finalizeBucket(THREE, wallBuckets[4], commMat, townGroup, 'mihara_commercial'),
+        finalizeBucket(THREE, wallBuckets[5], gymWallMat, townGroup, 'mihara_gym_walls'),
+        finalizeBucket(THREE, wallBuckets[6], condoWallMat, townGroup, 'mihara_hero_condo'),
+      ];
+      const roofMeshes = {
+        flat: finalizeBucket(THREE, flatRoofBucket, flatRoofMat, townGroup, 'mihara_roofs_flat'),
+        slate: finalizeBucket(THREE, slateRoofBucket, slateRoofMat, townGroup, 'mihara_roofs_slate'),
+        terra: finalizeBucket(THREE, terraRoofBucket, terraRoofMat, townGroup, 'mihara_roofs_terra'),
+        gym: finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof'),
+      };
 
-      // 5. 弥生町歩道橋 & 所沢美原総合病院
-      buildPedestrianOverpass(THREE, townGroup, data, newColliders, pbr);
-      buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats);
+      // 全2,225棟を BOB 破壊シミュレーターへ登録（追加ドローコール 0！）
+      for (const spec of bldSpecs) {
+        const slices = [];
+        if (wallMeshes[spec.bk] && spec.wallVCount > 0) {
+          slices.push({ mesh: wallMeshes[spec.bk], vStart: spec.wallVStart, vCount: spec.wallVCount });
+        }
+        const rm = roofMeshes[spec.roofKey];
+        if (rm && spec.roofVCount > 0) {
+          slices.push({ mesh: rm, vStart: spec.roofVStart, vCount: spec.roofVCount });
+        }
+        destructionSim.registerBuilding({
+          id: spec.id,
+          name: spec.name,
+          cx: spec.cx, cz: spec.cz,
+          minX: spec.minX, maxX: spec.maxX,
+          minZ: spec.minZ, maxZ: spec.maxZ,
+          gy: spec.gy, h: spec.h,
+          color: spec.color, roofColor: spec.roofColor,
+          hp: spec.hp,
+          onCollapse: () => {
+            destroyedIds.add(spec.id);
+            collapseVertexSlices(slices, spec.extraMeshes, spec.cx, spec.gy, spec.cz, sliceBackup);
+          },
+        });
+      }
+
+      // 5. 弥生町歩道橋 & 所沢美原総合病院（同じく破壊・復元可能！）
+      const overpassInfo = buildPedestrianOverpass(THREE, townGroup, data, newColliders, pbr);
+      if (overpassInfo) {
+        destructionSim.registerBuilding({
+          ...overpassInfo,
+          onCollapse: () => {
+            destroyedIds.add(overpassInfo.id);
+            collapseVertexSlices(overpassInfo.slices, overpassInfo.extraMeshes, overpassInfo.cx, overpassInfo.gy, overpassInfo.cz, sliceBackup);
+          },
+        });
+      }
+      const hospitalInfo = buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats);
+      if (hospitalInfo) {
+        extraMeshSets.push(hospitalInfo.extraMeshes);
+        destructionSim.registerBuilding({
+          ...hospitalInfo,
+          onCollapse: () => {
+            destroyedIds.add(hospitalInfo.id);
+            collapseVertexSlices(hospitalInfo.slices, hospitalInfo.extraMeshes, hospitalInfo.cx, hospitalInfo.gy, hospitalInfo.cz, sliceBackup);
+          },
+        });
+      }
 
       // 6. 美原小学校プール・校門フェンス・標識・実在並木ベルト（植樹帯の中！）・沿道街灯
       buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots, pbr, lampRefs);
 
       townLife.initInner(data);
       applyPresetToRefs(currentTimeOfDay);
-      colliders = newColliders;
+      allColliderRecords = newColliders;
+      colliders = allColliderRecords;
       ready = true;
       if (opts.onCollidersReady) opts.onCollidersReady(colliders);
     })

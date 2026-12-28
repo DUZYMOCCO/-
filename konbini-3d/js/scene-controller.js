@@ -3,9 +3,9 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=17';
+import { buildKonbiniScene } from './store-builder.js?v=18';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=17';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=18';
 import { TIME_PRESETS } from './exterior-scenery.js?v=17';
 
 const SKY_LANDMARKS = [
@@ -1021,6 +1021,48 @@ export class Konbini3DView {
       projectPoint(c.uid, label, tone, c.x, 2.08, c.z);
     }
     return out;
+  }
+
+  triggerSpectateDestruction(game) {
+    if (!this.store.pickDestructibleTarget || !this.store.detonateAt) return null;
+    const mode = game.player.travelMode || 'walk';
+    const ox = this.camera.position.x;
+    const oy = this.camera.position.y;
+    const oz = this.camera.position.z;
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+
+    let maxDist = 42;
+    let radius = 15;
+    let power = 24;
+    let beamFromY = null;
+    if (mode === 'drive') {
+      maxDist = 55;
+      radius = 18;
+      power = 26;
+    } else if (mode === 'fly') {
+      maxDist = 680;
+      radius = 28;
+      power = 30;
+      beamFromY = oy - 4;
+    }
+    const hit = this.store.pickDestructibleTarget(ox, oy, oz, dir.x, dir.y, dir.z, maxDist);
+    const res = this.store.detonateAt(hit.x, hit.y, hit.z, radius, power, beamFromY);
+    game.recordDestruction(res.collapsed, hit);
+    return { hit, ...res };
+  }
+
+  detonateCarRam(game, x, z) {
+    if (!this.store.detonateAt) return null;
+    const gy = this.store.getGroundY ? this.store.getGroundY(x, z) : 0;
+    const res = this.store.detonateAt(x, gy + 1.5, z, 11, 24, null);
+    game.recordDestruction(res.collapsed, { x, y: gy + 1.5, z });
+    return res;
+  }
+
+  restoreTown(game) {
+    if (this.store.restoreAllBuildings) this.store.restoreAllBuildings();
+    game.resetDestructionCount();
   }
 
   dispose() {

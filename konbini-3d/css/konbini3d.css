@@ -112,6 +112,24 @@
   box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
 }
 
+.k3-btn-blast {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 2px solid #fde047;
+  background: linear-gradient(135deg, #dc2626 0%, #ea580c 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(234, 88, 12, 0.55);
+}
+
+.k3-btn-blast:active {
+  transform: scale(0.95);
+}
+
 .k3-marker.edge {
   opacity: 0.85;
   border-style: dashed;

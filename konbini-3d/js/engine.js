@@ -315,6 +315,7 @@ export class KonbiniActionGame {
     this.rating = 100;
     this.sales = 0;
     this.defeatedCount = 0;
+    this.destroyedBuildings = 0;
     this.servedCount = 0;
     this.cleanedCount = 0;
     this.combo = 0;
@@ -474,6 +475,36 @@ export class KonbiniActionGame {
     }
     this._setNotice('🏪 ミニ撃ストップ前へ戻りました', 'info', 1.8);
     return true;
+  }
+
+  resetDestructionCount() {
+    this.destroyedBuildings = 0;
+    this._setNotice('🔄 美原町を復元しました', 'info', 1.8);
+  }
+
+  recordDestruction(collapsedList, hitPos) {
+    const n = Array.isArray(collapsedList) ? collapsedList.length : 0;
+    this.destroyedBuildings += n;
+    this.shakeTimer = Math.max(this.shakeTimer, n > 0 ? 0.36 : 0.22);
+    this.events.push({
+      type: 'breachCrash',
+      kind: 'building',
+      x: hitPos?.x ?? this.player.x,
+      y: hitPos?.y ?? 0,
+      z: hitPos?.z ?? this.player.z,
+    });
+    if (n === 1) {
+      this._setNotice(`💥 ${collapsedList[0].name} が崩壊！`, 'danger', 2.2);
+    } else if (n > 1) {
+      const hero = collapsedList.find((b) =>
+        ['所沢美原総合病院', '弥生町歩道橋', '10階建マンション', '美原小学校'].includes(b.name)
+      );
+      this._setNotice(
+        hero ? `💥 ${hero.name} など ${n}棟を粉砕！` : `💥 建物 ${n}棟を粉砕！`,
+        'danger',
+        2.2
+      );
+    }
   }
 
   focusCameraOnClerk() {
@@ -1286,6 +1317,9 @@ export class KonbiniActionGame {
           const nz = p.z + Math.cos(p.carYaw) * p.carSpeed * dt;
           const res = resolvePlayerCollision(nx, nz, 1.35, false, WORLD_BOUNDS.maxX);
           if (Math.hypot(res.x - nx, res.z - nz) > 0.15) {
+            if (Math.abs(p.carSpeed) > 14.5) {
+              this.events.push({ type: 'carRamImpact', x: nx, z: nz, speed: p.carSpeed });
+            }
             p.carSpeed *= 0.45;
           }
           p.x = res.x;

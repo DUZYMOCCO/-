@@ -1,5 +1,36 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-28 — v4.0.0 第3弾：街の破壊アーキテクチャ（BOB 瓦礫物理・破片の飛散＆積み上げ・全2,227構造物崩壊＆復元）
+- **やったこと**:
+  - **1. BOB 瓦礫物理＆スタッキングエンジン新設（`js/destruction-engine.js`）**:
+    - 純粋 JS シミュレーター `DestructionSim` と、`computeBobHalfY(rx, ry, rz, hx, hy, hz)`（Three.js `Matrix4` との最大誤差 **`2.22e-16`** 検証済み）を実装。
+    - **全2,227構造物**（GSI 2,225棟＋**弥生町歩道橋**＋**所沢美原総合病院**）を AABB レイキャスト＆爆風ダメージに対応登録。
+    - 建物崩壊時に 16〜52 個の MatSynth コンクリート破片（スラブ／ブロック混合・最大900個リングバッファ）が爆心から吹き飛び、**空間高さ場 `pileGrid`（`2.5m` セル＋3×3スムージング）** と勾配カスケードにより地面・既存瓦礫の山へ積み上がる。
+    - **二次爆風ウェイクアップ**：既に落ち着いた瓦礫をもう一度爆破すると、山から吹き飛んで再飛散する。
+    - レンダリングは **わずか4メッシュ**（`destruct_rubble_bob` / `destruct_dust_puffs` / `destruct_shock_ring` / `destruct_sky_beam`）。
+  - **2. 追加ドローコール 0 の頂点スライス崩壊＆復元（`mihara-town.js`）**:
+    - 2,225棟＋病院＋歩道橋の壁・屋根頂点範囲（`vStart` / `vCount`）と装飾メッシュ（看板・パラペット・キャノピー）を記録。崩壊時は該当頂点だけを地下退避＆バックアップ保持し、コライダーを再構築して**瓦礫跡を徒歩・車で通過可能**に。
+    - **`🔄 復元` ボタン**で全建物・コライダー・瓦礫山を瞬時に元通り復元。
+  - **3. 破壊UI・操作統合（`engine.js`, `store-builder.js`, `scene-controller.js`, `index.js`, `konbini3d.css`, `sw-assets.js`）**:
+    - 見学／ドライブ／空飛行モードに **`💥 ぶっ壊す`** ボタン（PC: `F`、徒歩・車では `Space` も可）と **`🔄 復元`** ボタンを追加。
+    - 空飛行中の爆破は **上空メテオビーム**（`radius=28m`）が照準先へ直撃。
+    - ドライブ中に **時速約52km/h超（`>14.5 m/s`）** で建物へ突っ込むと体当たり粉砕（`carRamImpact`）が発生。
+    - `sw-assets.js` を **`v18` / `4.0.0`** へ更新し `'js/destruction-engine.js'` を登録。
+- **なぜ**:
+  - ユーザーからの「天翔の投稿コメントにもあったけど、街をぶっ壊して破片が飛んで積み上がる様を見られるようにしたい（BOB活用）」という要望に応えるため。
+- **検証結果**:
+  - `node --check konbini-3d/js/*.js`：エラーなし。
+  - `computeBobHalfY` 精度検証：Three.js `Matrix4` との最大誤差 **`2.22e-16`**。
+  - `node --test konbini-3d/tests/*.test.mjs`：**24/24 通過**（136.3ms）。
+  - ヘッドレス Chrome CDP 実画面確認（3視点、`ERRORS: []`、`totalBuildings: 2227`）：
+    - `v40_blast_hospital_midair.png`：`calls: 67`, `collapsed: ["マンション", "所沢美原総合病院"]`, `activeChunks: 103`（爆破瞬間、背後の10階建マンションが露出し MatSynth コンクリート破片＆砂煙が舞う様子を確認）。
+    - `v40_rubble_pile_stacked.png`：`calls: 66`, `sleepingChunks: 97`, `maxPileHeight: 0.82m`（角度スナップ後の接地高さ再計算修正済みで瓦礫の山が接地堆積）。
+    - `v40_sky_strike_mihara.png`：`calls: 644`, `collapsedCount: 5`, `activeChunks: 187`（上空からの金色メテオビーム直撃・砂煙・5棟同時崩壊を確認）。
+- **残したこと**:
+  - iPhone実機での破壊＆復元・ドライブ体当たり・上空メテオの手触り確認、および必要に応じた破片数上限の端末負荷チューニング。
+- **つまずいた点**:
+  - 初回 `v40_rubble_pile_stacked.png` で着地時の角度スナップ（`rx`/`rz`）後に `y` を再計算しておらず、一部ブロックがわずかに浮いた → `restBot = computeBobHalfY(...)` を再計算して `y` を接地修正し、再撮影＆単体テストで確認済み。
+
 ## 2026-12-28 — v3.5.0 第2弾：朝・昼・夕・夜の時間帯切替＋立体3D雲海＋街並み全面 MatSynth / Poly Haven PBR
 - **やったこと**:
   - **1. 4時間帯ダイナミック空＆立体3D雲海（`exterior-scenery.js`）**:
