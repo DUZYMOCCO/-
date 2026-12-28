@@ -116,7 +116,7 @@ export function isInsideStore(x, z) {
   );
 }
 
-function queryTownColliders(x, z, radius) {
+export function queryTownColliders(x, z, radius) {
   if (townGrid.size === 0) return [];
   const gx0 = Math.floor((x - radius) / GRID_CELL);
   const gx1 = Math.floor((x + radius) / GRID_CELL);

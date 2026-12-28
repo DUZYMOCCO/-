@@ -1,5 +1,9 @@
 # Credits & Licenses — 僕、アルバイトォォ！3D (`konbini-3d`)
 
+## 車両接触時のラグドール物理（v4.6.0）
+
+[cannon-es 0.20.0](https://github.com/pmndrs/cannon-es) を [npm 配布物](https://registry.npmjs.org/cannon-es/-/cannon-es-0.20.0.tgz) から取得し、レジストリの SHA-512 と照合。ES モジュール dist/cannon-es.js を vendor/cannon-es-0.20.0.js として同梱。ライセンスは [MIT](../vendor/cannon-es-LICENSE.txt)。人体の寸法・関節設定・姿勢変換・復帰処理は工房側で作成。人体モデルと着地音にはゲーム既存の素材を使用。
+
 ## Poly Haven Assets (CC0 1.0 Public Domain)
 License: https://polyhaven.com/license
 
@@ -40,9 +44,6 @@ Pre-baked offline at 512×512 WebP (`albedo`, `normal`, `rough`) from the local 
   - 焼き付けファイル：`assets/map/mihara_1km.json` / `assets/map/mihara_ortho.webp` / `assets/map/mihara_4km_roads.json` / `assets/map/mihara_ortho_4km.webp`（`scripts/bake_mihara_1km.py` により事前変換・オフライン同梱）
   - 利用規約：国土地理院コンテンツ利用規約（政府標準利用規約第2.0版 / CC BY 4.0 互換）
 
-## Libraries
-- **Three.js r170** (`vendor/three.module.min.js`, `GLTFLoader.js`, `BufferGeometryUtils.js`): MIT License (`vendor/three-LICENSE.txt`).
-
 ## Sound Effects (`assets/sfx/*.wav` — 21 mono 22.05 kHz WAV, ~544 KB total)
 Rendered offline via **Lumina SFX** (`scripts/remix.mjs`; permitted for commercial project use without audio attribution; no competing library redistribution). `checkout_chime.wav` layers real cash-drawer and coin recordings with a physically modeled inharmonic cast-brass bell (`C7 = 2093 Hz` modal partials + small-room early reflections).
 
@@ -82,3 +83,15 @@ Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
 - `Lettuce Ripping - Senn K6 SD 788T.WAV` — lunchmoney (CC0-1.0) https://freesound.org/people/lunchmoney/sounds/382042/
 - `Car Starting and Accelerating` — jackthemurray (CC0-1.0) https://freesound.org/people/jackthemurray/sounds/433584/
 - `Car Go Fast!` — Beetlemuse (CC0-1.0) https://freesound.org/people/Beetlemuse/sounds/678961/
+
+## Three.js r188 (MIT)
+three@0.188.0 from https://www.npmjs.com/package/three/v/0.188.0 . WebGL ES module bundled with esbuild 0.27.4 --bundle --minify --format=esm. GLTFLoader, SkeletonUtils and BufferGeometryUtils from the same examples/jsm distribution with local imports. See vendor/three-LICENSE.txt.
+
+## 美原町の沿道追加分（v4.4.0 / 2026-12-28）
+
+- 出典：国土地理院。上記の最適化ベクトルタイル、標高、シームレス空中写真を引き続き使用。工房の既存加工データを再加工した。1 km 内の重複道路を整理し、4 km の道路・鉄道・標高を「assets/avenue/arteries.json」と「cells/r*.json」に分割した。道路幅7.8 mは既存データ値。沿道の区画「cells/a0.json」〜「a5.json」は中心線を基準にした推定配置。樹種、本数、位置、樹形、剪定、生垣、草、歩道の細かな形、信号や柵は現地調査によるものではない。試験展示棟は架空。私的な標識や個人情報を追加していない。
+- 樹木は本作独自のモデル。Windows BOB 1.3.3（https://github.com/Bndrwe/bob ）の tube / join / sheet / smooth と GLB 出力を使用。scripts/bake_avenue.py が同じ作業場所の一時ディレクトリに Pipe 入力、BOB 出力を作成し、根・幹・枝の木質部 wood、折り目のある樹冠 crown、簡略表示 mid / far を別ノードにした。葉の厚みを省き、両面描画用に UV、頂点色、法線を加工。最終モデルは spreading.glb / upright.glb。葉の小枝と葉脈のマスク spray.webp も本作で描画。風アニメーションなし。樹木名は形状の記述で、樹種の特定ではない。
+- Poly Haven 公式 CC0 1.0（https://polyhaven.com/license ）の配布物を2026-12-28取得。Bark Willow 02（https://polyhaven.com/a/bark_willow_02 、bark_willow_02_diff_1k.jpg）を樹皮表現に使用。Gravelly Sand（https://polyhaven.com/a/gravelly_sand 、gravelly_sand_diff_1k.jpg）を土・砂利に使用。元スキャンの樹種や土壌は現地と同定していない。512 pxに縮小して明度と彩度を調整し、下記のベイクに使用した。道路と歩道、小物は既存の工房保管素材を継続使用。
+- MatSynth の素材は v4.3.0（622224ff）に同梱された MPL-2.0 表記の既存ベイク ms_oak_albedo / ms_concrete_albedo / ms_concrete_rough を使用。元ツールの版番号は既存資料にない。材質の輝度・粗さの分布をオフラインで再合成し、bark / loam / grit / curb.webp に樹皮の色むら、土・砂利の粒、縁石の汚れを焼き付けた。全て512×512。新しい WGSL 実行や端末上での合成なし。上記 Python スクリプトで再生成可能。
+- glass_fall.wav と panel_land.wav は本作のために scripts/bake_impacts.py で合成した22.05 kHz モノラルPCM。ガラスには減衰の速い高音の重なり、壁には低い衝撃音と減衰雑音を使用。外部録音や生成サービスは使用していない。
+- 比較画像と動画は本作の WebGL 画面を収録。地図・写真は上記の国土地理院データを加工。「天翔」のコード・素材は使用していない。

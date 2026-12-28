@@ -4,11 +4,11 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=12';
+import { STORE_BOUNDS } from './store-layout.js?v=24';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=20';
-import { buildMiharaTown } from './mihara-town.js?v=21';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=25';
+import { buildMiharaTown } from './mihara-town.js?v=25';
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
  * 静的トリム・枠・什器パーツを材質ごとにindexed BufferGeometryへ結合するバッチビルダー
@@ -67,6 +67,7 @@ function createGeoBatch(THREE) {
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
       geo.setIndex(b.idx);
       const mesh = new THREE.Mesh(geo, mat);
+      if (/asphalt|concrete|sidewalk|parking/.test(key)) mesh.receiveShadow = true;
       parent.add(mesh);
       meshes.push(mesh);
     }
@@ -117,7 +118,14 @@ export function buildKonbiniScene(THREE, opts = {}) {
 
   const extDirLight = new THREE.DirectionalLight('#9ab8eb', 0.52);
   extDirLight.position.set(4, 9, 16);
-  scene.add(extDirLight);
+  const shadowCamera=extDirLight.shadow.camera;
+  Object.assign(shadowCamera,{left:-33,right:33,bottom:-33,top:33,near:1,far:520});
+  shadowCamera.updateProjectionMatrix();
+  extDirLight.shadow.mapSize.set(1536,1536);
+  extDirLight.shadow.normalBias=.035;
+  extDirLight.shadow.bias=-.00012;
+  extDirLight.castShadow=true;
+  scene.add(extDirLight,extDirLight.target);
 
   // ---- Poly Haven & MatSynth PBR マテリアル（PMREM環境反射に最適化） ----
   const floorMat = pbr.makeMat('terrazzo', { color: '#f2eee6', normalScale: 0.28, metalness: 0.04, roughness: 0.80 });
@@ -815,7 +823,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       hemi.intensity = p.hemiInt;
       extDirLight.color.set(p.dirColor);
       extDirLight.intensity = p.dirInt;
-      extDirLight.position.set(...p.dirPos);
+      extDirLight.position.set(...p.dirPos).add(extDirLight.target.position);
       if (p.id === 'night') {
         mainLightL.intensity = 3.2;
         mainLightR.intensity = 2.6;
@@ -836,9 +844,20 @@ export function buildKonbiniScene(THREE, opts = {}) {
       return miharaTown.getGroundY(x, z);
     },
     syncCamera(camX, camZ, skyRadius) {
+      const target=extDirLight.target;
+      const x=Math.round(camX/4)*4, z=Math.round(camZ/4)*4;
+      extDirLight.position.sub(target.position);
+      target.position.set(x,miharaTown.getGroundY(x,z),z);
+      extDirLight.position.add(target.position);
       exterior.setSkyCenter(camX, camZ, skyRadius);
     },
     miharaTown,
+    roadBodies(x,z){
+      const out=[];
+      for(const list of [miharaTown.fixtures,exterior.fixtures,miharaTown.traffic])
+        for(const obj of list)if(Math.abs(obj.x-x)<12+obj.w && Math.abs(obj.z-z)<12+obj.l)out.push(obj);
+      return out;
+    },
     detonateAt(x, y, z, radius, power, beamFromY = null) {
       return miharaTown.detonateAt(x, y, z, radius, power, beamFromY);
     },
@@ -848,13 +867,14 @@ export function buildKonbiniScene(THREE, opts = {}) {
     countTargetsInRadius(x, z, radius) {
       return miharaTown.countTargetsInRadius(x, z, radius);
     },
-    setBlastPreview(x, y, z, radius, hitCount, visible) {
-      return miharaTown.setBlastPreview(x, y, z, radius, hitCount, visible);
+    setBlastPreview(x, y, z, radius, hitCount, visible, driving=false) {
+      return miharaTown.setBlastPreview(x, y, z, radius, hitCount, visible, driving);
     },
     drainChainCollapsed() {
       return miharaTown.drainChainCollapsed();
     },
     restoreAllBuildings() {
+      for(const f of exterior.fixtures)f.reset();
       return miharaTown.restoreAllBuildings();
     },
     getDestructionStats() {
@@ -866,6 +886,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
     },
     dispose() {
       disposed = true;
+      extDirLight.shadow.dispose();
       exterior.dispose();
       miharaTown.dispose();
       for (const t of texRegistry) t.dispose();

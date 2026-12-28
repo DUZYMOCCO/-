@@ -51,6 +51,7 @@ function intersectRayAABB(ox, oy, oz, dx, dy, dz, minX, minY, minZ, maxX, maxY, 
 }
 
 function pointToAABBDistXZ(x, z, b) {
+  if (b.bounds) return Math.min(...b.bounds.map(c=>pointToAABBDistXZ(x,z,c)));
   const dx = Math.max(b.minX - x, 0, x - b.maxX);
   const dz = Math.max(b.minZ - z, 0, z - b.maxZ);
   return Math.hypot(dx, dz);
@@ -86,6 +87,9 @@ export class DestructionSim {
     this.pendingChainCollapsed = [];
     this.fx = [];
     this.pileGrid = new Map();
+    this.panelRevision=0;
+    this.panelSoundDelay=0;
+    this.panelContact=null;
     this._writePtr = 0;
     this._dustPtr = 0;
     this._glassPtr = 0;
@@ -127,8 +131,10 @@ export class DestructionSim {
   _addPileDeposit(chunk, sign = 1) {
     const ix = this._toCell(chunk.x);
     const iz = this._toCell(chunk.z);
-    const cAdd = chunk.hy * 0.42 * sign;
-    const nAdd = chunk.hy * 0.14 * sign;
+    if(chunk.panel)this.panelRevision++;
+    const thickness=chunk.panel?.thickness??chunk.hy;
+    const cAdd = thickness * 0.42 * sign;
+    const nAdd = thickness * 0.14 * sign;
     const apply = (cx, cz, delta) => {
       const k = this._cellKey(cx, cz);
       const next = clamp((this.pileGrid.get(k) || 0) + delta, 0, 12.0);
@@ -167,6 +173,8 @@ export class DestructionSim {
       hp: maxHp,
       maxHp,
       destroyed: false,
+      bounds: meta.bounds?.length>1 ? meta.bounds : null,
+      staged: !!meta.staged,
       onCollapse: meta.onCollapse || null,
     };
     this.buildings.push(rec);
@@ -185,12 +193,17 @@ export class DestructionSim {
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
       if (b.destroyed) continue;
-      const t = intersectRayAABB(
+      let t = intersectRayAABB(
         ox, oy, oz, ndx, ndy, ndz,
         b.minX, b.gy - 0.5, b.minZ,
         b.maxX, b.gy + b.h, b.maxZ,
         bestDist
       );
+      if (b.bounds && t<bestDist) {
+        t=Infinity;
+        for (const c of b.bounds) t=Math.min(t,intersectRayAABB(
+          ox,oy,oz,ndx,ndy,ndz,c.minX,b.gy-.5,c.minZ,c.maxX,b.gy+b.h,c.maxZ,bestDist));
+      }
       if (t < bestDist) {
         bestDist = t;
         bestBld = b;
@@ -267,7 +280,36 @@ export class DestructionSim {
     return spec;
   }
 
+  // A direct hit in the demonstration lot plays only the modular set piece.
+  _demoHit(x,z) {
+    return this.buildings.find(b=>b.staged && !b.destroyed && pointToAABBDistXZ(x,z,b)<.001);
+  }
+
+  scatterFacade(x,y,z) {
+    for(let i=0;i<54;i++) {
+      const r=()=>this._rand()-.5;
+      this._allocGlass({x:x+r()*9,y:y+1.2+this._rand()*2,z,
+        vx:r()*6,vy:1+this._rand()*4,vz:this._rand()*5,
+        rx:r(),ry:r(),rz:r(),wx:r()*29,wy:r()*25,wz:r()*30,
+        sx:.08+this._rand()*.28,sy:.028,sz:.12+this._rand()*.3,color:'#cff5ff',
+        age:0,life:1.15+this._rand()*1.16});
+    }
+  }
+
+  landPanel(x,y,z,contact=false) {
+    for (let i=0;i<10;i++) {
+      const a=i*2.4;
+      this._allocDust({x:x+Math.cos(a),y:y+.55,z:z+Math.sin(a)*2,
+        vx:Math.cos(a)*2.3,vy:.65+this._rand(),vz:Math.sin(a)*3.1,
+        scale:(contact?.45:1)*(.74+this._rand()*.9),color:'#b5a794',age:0,life:1.25+this._rand()*.96});
+      this._allocChunk({x,y:y+.81,z,vx:Math.cos(a)*3.45,vy:1+this._rand()*4,vz:Math.sin(a)*3.62,
+        rx:a,ry:0,rz:-a,wx:4,wy:3,wz:2,hx:.16+this._rand()*.3,hy:.12,hz:.24,
+        color:i%3?'#b4a69a':'#a25438',asleep:false,deposited:false});
+    }
+  }
+
   countInRadius(bx, bz, radius = 14) {
+    if(this._demoHit(bx,bz))return 1;
     let count = 0;
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
@@ -287,6 +329,7 @@ export class DestructionSim {
   _collapseBuilding(b, bx, bz, power, chainDepth = 0) {
     b.destroyed = true;
     if (b.onCollapse) b.onCollapse(b);
+    if (b.staged) return 0;
 
     const bw = Math.max(2, b.maxX - b.minX);
     const bd = Math.max(2, b.maxZ - b.minZ);
@@ -468,7 +511,56 @@ export class DestructionSim {
     return spawnedChunks;
   }
 
+  // Drive contacts address one collision ID. Blast tools retain their own radius and chain rules.
+  ram({id,x,z,speed,nx,nz}) {
+    const b=this.buildings.find(v=>v.id===id && !v.destroyed);
+    if(!b || speed<6)return null;
+    const y=this.getGroundY(x,z);
+    for(let i=0;i<22;i++) {
+      const u=this._rand()-.5;
+      this._allocGlass({x:x+nz*u*2,y:y+.8+this._rand()*1.6,z:z-nx*u*2,
+        vx:nx*3+u*5,vy:this._rand()*4,vz:nz*3-u*4,rx:0,ry:u,rz:0,
+        wx:u*18,wy:8,wz:16,sx:.13,sy:.018,sz:.19,color:'#bcd8df',age:0,life:1.5});
+    }
+    this.landPanel(x,y,z,true);
+    if(speed<=14.5)return null;
+    if(b.staged){this._collapseBuilding(b,x,z,24);return b;}
+    b.destroyed=true;
+    b.onCollapse?.(b);
+    // Replace the static batch with small generic panels. Release the hit bay first,
+    // then the other bays by distance and height. No upward blast or secondary hits.
+    const wall=(x0,z0,dx,dz)=>{
+      const count=Math.min(14,Math.ceil(Math.hypot(dx,dz)/1.65));
+      const rows=Math.min(6,Math.ceil(b.h/1.65));
+      for(let j=0;j<rows;j++)for(let i=0;i<count;i++){
+        const u=(i+.5)/count,a=x0+dx*u,c=z0+dz*u;
+        const height=(j+.5)*b.h/rows,dist=Math.hypot(a-x,c-z);
+        if(dist<1.55 && height<2.4)continue;
+        const r=this._rand()-.5;
+        const lateral=(a-x)*nz-(c-z)*nx;
+        const side=lateral<0?-1:1;
+        const outward=side*Math.max(0,2.35-Math.abs(lateral));
+        this._allocChunk({x:a,y:b.gy+height,z:c,
+          panel:{flatX:!!dx,thickness:.12,side,ox:x,oz:z,nx,nz},
+          delay:Math.min(.76,dist*.055)+.08*j,
+          vx:clamp((b.cx-a)*.26,-1.4,1.4)+r+nz*outward*1.8,vy:-.4,vz:clamp((b.cz-c)*.26,-1.4,1.4)-r-nx*outward*1.8,
+          rx:0,ry:0,rz:0,wx:dx?2+r:0,wy:r*2,wz:dz?2+r:0,
+          hx:dx?Math.min(.95,Math.abs(dx)/count*.495):.12,
+          hy:Math.min(1.1,b.h/rows*.49),hz:dz?Math.min(.95,Math.abs(dz)/count*.495):.12,
+          color:j===rows-1?b.roofColor:b.color,asleep:false,deposited:false});
+      }
+    };
+    for(const a of [b.minX,b.maxX])wall(a,b.minZ,0,b.maxZ-b.minZ);
+    for(const c of [b.minZ,b.maxZ])wall(b.minX,c,b.maxX-b.minX,0);
+    return b;
+  }
+
   detonate(bx, by, bz, radius = 18, power = 20) {
+    const demo=this._demoHit(bx,bz);
+    if(demo) {
+      this._collapseBuilding(demo,bx,bz,power);
+      return {collapsed:[demo],hitCount:1,spawnedChunks:0};
+    }
     const collapsed = [];
     let hitCount = 0;
     let spawnedChunks = 0;
@@ -540,6 +632,7 @@ export class DestructionSim {
     const d = clamp(dt || 0, 0, 0.06);
     if (d <= 0) return;
 
+    this.panelSoundDelay=Math.max(0,this.panelSoundDelay-d);
     const gravity = 19.6;
     const cs = this.cellSize;
 
@@ -652,6 +745,7 @@ export class DestructionSim {
     for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i];
       if (c.asleep) continue;
+      if(c.delay>0){c.delay-=d;continue;}
 
       c.vy -= gravity * d;
       c.x += c.vx * d;
@@ -667,6 +761,12 @@ export class DestructionSim {
 
       if (c.y <= supportY) {
         c.y = supportY;
+        if(c.panel && c.vy < -5 && !this.panelSoundDelay){
+          this.panelSoundDelay=.39;
+          this.panelContact={x:c.x,z:c.z};
+          this._allocDust({x:c.x,y:c.y,z:c.z,vx:0,vy:.61,vz:0,scale:.64,
+            age:0,life:.86,color:'#958c80'});
+        }
         c.vy = -c.vy * 0.24;
         c.vx *= 0.58;
         c.vz *= 0.58;
@@ -696,8 +796,17 @@ export class DestructionSim {
           // 落ち着いた角度を水平寄りにスナップし、その角度で厳密に接地高さ(y)を再計算！
           c.rx = Math.round(c.rx / (Math.PI * 0.5)) * (Math.PI * 0.5) * 0.65 + (c.rx % 0.25);
           c.rz = Math.round(c.rz / (Math.PI * 0.5)) * (Math.PI * 0.5) * 0.65 + (c.rz % 0.25);
+          if(c.panel){
+            const {flatX,side,ox,oz,nx,nz}=c.panel;
+            const lean=.21*Math.sin(c.x*8+c.z);
+            c.rx=flatX?Math.PI*.5+lean:lean;
+            c.rz=flatX?lean:Math.PI*.5+lean;
+            const lateral=(c.x-ox)*nz-(c.z-oz)*nx;
+            const shift=side*Math.max(0,2.1-side*lateral);
+            c.x+=nz*shift;c.z-=nx*shift;
+          }
           const restBot = computeBobHalfY(c.rx, c.ry, c.rz, c.hx, c.hy, c.hz);
-          c.y = this.getGroundY(c.x, c.z) + pileH + restBot - 0.08;
+          c.y = this.getGroundY(c.x, c.z) + (c.panel?this.getPileHeight(c.x,c.z):pileH) + restBot - 0.08;
           c.asleep = true;
           this._addPileDeposit(c, 1);
         }
@@ -737,11 +846,31 @@ export class DestructionSim {
     this.scorchMarks.length = 0;
     this.pendingChainCollapsed.length = 0;
     this.fx.length = 0;
+    this.panelRevision++;
+    this.panelContact=null;
+    this.panelSoundDelay=0;
     this.pileGrid.clear();
     this._writePtr = 0;
     this._dustPtr = 0;
     this._glassPtr = 0;
     this._scorchPtr = 0;
+  }
+
+  // Only settled, stacked pieces block the lane. Nearby piles share one collider per metre.
+  rubbleBounds() {
+    const piles=new Map();
+    for(const c of this.chunks){
+      if(!c.panel || !c.asleep)continue;
+      const key=Math.round(c.x)+','+Math.round(c.z);
+      const pile=piles.get(key);
+      if(!pile || pile.y<c.y)piles.set(key,c);
+    }
+    const boxes=[];
+    for(const c of piles.values()){
+      if(c.y-this.getGroundY(c.x,c.z)<.39)continue;
+      boxes.push({kind:'rubble',low:true,minX:c.x-.47,maxX:c.x+.47,minZ:c.z-.47,maxZ:c.z+.47});
+    }
+    return boxes;
   }
 
   getStats() {
@@ -765,6 +894,7 @@ export class DestructionSim {
       activeChunks,
       sleepingChunks,
       fallingParts: this.fallingParts.length,
+      dust: this.dusts.length, effects: this.fx.length,
       glassShards: this.glassShards.length,
       scorchMarks: this.scorchMarks.length,
       maxPileHeight,
@@ -897,9 +1027,14 @@ export function createDestructionView(THREE, parent, pbr, sim) {
     roughness: 1.0,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.26,
     depthWrite: false,
   });
+  // Fade the edges even at close range instead of drawing hard polygon silhouettes.
+  dustMat.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+      'diffuseColor.a *= smoothstep(0.04, 0.88, abs(dot(normal, normalize(vViewPosition))));\n#include <opaque_fragment>');
+  };
   const dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, sim.maxDust);
   dustMesh.name = 'destruct_dust_puffs';
   dustMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -979,7 +1114,7 @@ export function createDestructionView(THREE, parent, pbr, sim) {
       beamLife = 0.42;
       beamMat.opacity = 0.85;
     },
-    setBlastPreview(tx, ty, tz, radius, hitCount, visible) {
+    setBlastPreview(tx, ty, tz, radius, hitCount, visible, driving=false) {
       previewGroup.visible = !!visible;
       if (!visible) return;
       const gY = sim.getGroundY ? sim.getGroundY(tx, tz) : 0;
@@ -987,6 +1122,8 @@ export function createDestructionView(THREE, parent, pbr, sim) {
       const pulse = 1.0 + Math.sin(previewPhase * 6.5) * 0.035;
       previewGroup.position.set(tx, py, tz);
       previewGroup.scale.set(radius * pulse, 1, radius * pulse);
+      pvOuterMat.opacity=driving?.21:.90;
+      pvFill.visible=!driving;
       if (hitCount > 0) {
         pvOuterMat.color.set('#ef4444');
         pvFillMat.color.set('#f97316');
@@ -997,22 +1134,29 @@ export function createDestructionView(THREE, parent, pbr, sim) {
         pvFillMat.opacity = 0.12;
       }
     },
-    sync(dt) {
+    reset(){
+      beamLife=previewPhase=0;
+      skyBeam.visible=shockRing.visible=previewGroup.visible=false;
+      this.sync(0);
+    },
+    sync(dt, viewer) {
       previewPhase += Math.max(0, Math.min(0.1, dt || 0));
       sim.step(dt);
 
       const chunks = sim.chunks;
-      rubbleMesh.count = chunks.length;
+      rubbleMesh.count = 0;
       if (chunks.length > 0) {
         for (let i = 0; i < chunks.length; i++) {
           const c = chunks[i];
+          if(viewer&&c.asleep&&Math.hypot(viewer.x-c.x,viewer.z-c.z)>100&&i%6)continue;
+          const slot=rubbleMesh.count++;
           dummy.position.set(c.x, c.y, c.z);
           dummy.rotation.set(c.rx, c.ry, c.rz);
           dummy.scale.set(c.hx * 2, c.hy * 2, c.hz * 2);
           dummy.updateMatrix();
-          rubbleMesh.setMatrixAt(i, dummy.matrix);
+          rubbleMesh.setMatrixAt(slot, dummy.matrix);
           colorTmp.set(c.color);
-          rubbleMesh.setColorAt(i, colorTmp);
+          rubbleMesh.setColorAt(slot, colorTmp);
         }
         rubbleMesh.instanceMatrix.needsUpdate = true;
         if (rubbleMesh.instanceColor) rubbleMesh.instanceColor.needsUpdate = true;

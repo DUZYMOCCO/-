@@ -1,12 +1,16 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
-import * as THREE from '../vendor/three.module.min.js';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=21';
-import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=21';
-import { TIME_PRESETS } from './exterior-scenery.js?v=20';
+import {Ragdolls} from './ragdoll.js?v=25';
+import {streetZ} from './avenue.js?v=25';
+import {chaseDistance,pedestrianStep} from './drive.js?v=25';
+import {createCrashView} from './crash-view.js?v=24';
+import * as THREE from '../vendor/r188/three.module.min.js';
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { buildKonbiniScene } from './store-builder.js?v=25';
+import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=25';
+import { TIME_PRESETS } from './exterior-scenery.js?v=25';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -265,6 +269,8 @@ export class Konbini3DView {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
@@ -277,6 +283,12 @@ export class Konbini3DView {
     });
     this.scene = built.scene;
     this.store = built;
+    this.ragdolls=new Ragdolls((x,z)=>{
+      const verge=Math.abs(z-streetZ(x));
+      const pavement=x>=0 && x<384 && verge>4 && verge<8;
+      const apron=Math.abs(x)<7.6 && z>=5 && z<=7.3;
+      return built.getGroundY(x,z)+(apron ? .08 : pavement ? .16 : .018);
+    },built.roadBodies);
     this.envCache = new Map();
     const initEnv = buildTimeEnvMap(THREE, this.renderer, TIME_PRESETS.evening);
     this.envCache.set('evening', initEnv);
@@ -446,6 +458,7 @@ export class Konbini3DView {
         car.visible = false;
         this.scene.add(car);
         this.playerCar = car;
+        this.crashView=createCrashView(THREE,this.scene,car);
       },
       undefined,
       () => {}
@@ -633,11 +646,25 @@ export class Konbini3DView {
       this.scene.environment = this.envCache.get(preset.id).texture;
     }
 
+    const driving=game.phase==='spectate'&&game.player.travelMode==='drive';
+    if(this.ragdolls.active.size){
+      if(game.phase!=='spectate'||this.ragdollOwner!==game.player)this.ragdolls.reset();
+      for(const [actor,d] of this.ragdolls.active){
+        if(d.shop && (actor.state==='launched'||!game.customers.includes(actor)))this.ragdolls.remove(actor);
+      }
+      this.ragdolls.step(dt,driving?game.player:null);
+      if(this.ragdolls.thud){
+        this.ragdolls.thud=false;
+        game.events.push({type:'ragdollThud',intensity:'dosa',driveContact:true});
+      }
+    }
+    this.ragdollOwner=game.player;
     if (this.store.update) {
       this.store.update(dt, game.phaseTime, {
         x: game.player.x,
         z: game.player.z,
-        drive: game.phase === 'spectate' && game.player.travelMode === 'drive',
+        drive:driving,car:game.player,ragdolls:this.ragdolls,
+        horn:()=>game.events.push({type:'trafficHorn'}),
       });
     }
     if (this.store.drainChainCollapsed) {
@@ -841,6 +868,17 @@ export class Konbini3DView {
         this.customerMeshes.set(c.uid, entry);
       }
       updateHumanRig(entry, c);
+      if(game.phase==='spectate' && c.z>5.18 && c.state!=='launched' && (driving||c.reaction)){
+        const r=pedestrianStep(c,c.x,c.z,driving?game.player:null,dt,this.ragdolls,true,c.yaw,entry.ragdollNodes);
+        const d=this.ragdolls.active.get(c);
+        if(d){
+          const {x,z}=d.parts.hips.origin;
+          applyPhysicalPose(entry,d,this.ragdolls.ground(x,z));
+        }else{
+          entry.root.position.set(c.x+r.x,c.y,c.z+r.z);
+          if(r.alert)entry.root.rotation.y=r.yaw;
+        }
+      }
 
       // 喫煙者の煙
       if (c.nuisanceType === 'smoker' && c.state === 'acting' && Math.random() < dt * 4.5) {
@@ -851,6 +889,7 @@ export class Konbini3DView {
       }
     }
 
+    game.hasRagdoll=this.ragdolls.active.size>0;
     for (const [uid, entry] of this.customerMeshes.entries()) {
       if (!activeIds.has(uid)) {
         this.scene.remove(entry.root);
@@ -950,15 +989,17 @@ export class Konbini3DView {
           this.playerCarTailMat.emissiveIntensity = game.player.braking ? 2.4 : 0.72;
         }
       }
+      this.crashView(game.player,dt,this.store.getGroundY);
     }
 
     if (mode === 'drive') {
-      const chaseDist = 6.2;
-      const chaseH = 2.55;
+      const clear=chaseDistance(game.player,game.roadBodies);
+      const chaseDist=this.chaseDist=Math.min(clear,(this.chaseDist??clear)+dt*6);
+      const chaseH = 2.55+shakeY+.16*(6.2-chaseDist);
       const cx = game.player.x - Math.sin(game.player.yaw) * chaseDist;
       const cz = game.player.z - Math.cos(game.player.yaw) * chaseDist;
       const camGroundY = this.store.getGroundY ? this.store.getGroundY(cx, cz) : groundY;
-      this.camera.position.set(cx, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
+      this.camera.position.set(cx+shakeX, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
       this.camera.lookAt(
         game.player.x + Math.sin(game.player.yaw) * 6.0,
         groundY + 1.35 + Math.sin(game.player.pitch) * 3.0,
@@ -1025,7 +1066,7 @@ export class Konbini3DView {
         const hitCount = this.store.countTargetsInRadius
           ? this.store.countTargetsInRadius(hit.x, hit.z, spec.radius)
           : 0;
-        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, true);
+        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, !driving || Math.abs(game.player.carSpeed)<.5, driving);
         this.lastBlastPreview = { hit, hitCount, spec };
       } else {
         this.store.setBlastPreview(0, 0, 0, 1, 0, false);
@@ -1136,23 +1177,28 @@ export class Konbini3DView {
     return { hit, ...res };
   }
 
-  detonateCarRam(game, x, z) {
-    if (!this.store.detonateAt) return null;
-    const gy = this.store.getGroundY ? this.store.getGroundY(x, z) : 0;
-    const res = this.store.detonateAt(x, gy + 1.5, z, 11, 24, null);
-    game.recordDestruction(res.collapsed, { x, y: gy + 1.5, z }, false);
-    return res;
+  carContact(game,event) {
+    if(event.kind!=='wall')return;
+    const hit=this.store.miharaTown.ram(event);
+    if(!hit)return;
+    game.recordDestruction([hit],event);
+    // Keep some forward momentum only once the contacted collider is actually removed.
+    if(!hit.staged)game.player.carSpeed=event.approach*.29;
   }
 
   restoreTown(game) {
     if (game.consumeRestore && !game.consumeRestore()) return false;
+    this.ragdolls.reset();
+    game.events=game.events.filter(e=>e.type!=='ragdollThud'||!e.driveContact);
     if (this.store.restoreAllBuildings) this.store.restoreAllBuildings();
+    for(const c of game.customers)delete c.reaction;
     this.lastBlastPreview = null;
     if (this.store.setBlastPreview) this.store.setBlastPreview(0, 0, 0, 1, 0, false);
     return true;
   }
 
   dispose() {
+    this.ragdolls.reset();
     this._carDisposed = true;
     clearTownColliders();
     if (this.store && this.store.dispose) this.store.dispose();

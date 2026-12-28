@@ -1,14 +1,16 @@
 /**
  * 僕、アルバイトォォ！3D UI モジュール（v2.1.0）
- * 全画面3Dコンビニ（Three.js r170）・左仮想スティック・右視点ドラッグ・大迫力パンチ！
+ * 全画面3Dコンビニ（Three.js r188）・左仮想スティック・右視点ドラッグ・大迫力パンチ！
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=21';
-import { Konbini3DView } from './scene-controller.js?v=21';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=25';
+import { Konbini3DView } from './scene-controller.js?v=25';
 import {
   unlockSfx,
+  playMaterialImpact,
+  playRoadSound,
   playDoorChime,
   playPunchWhiff,
   playPunchHit,
@@ -26,7 +28,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=9';
+} from './sfx.js?v=24';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -532,11 +534,12 @@ export default {
         this.view.spawnScanFlash(ev.x, ev.y, ev.z);
       } else if (ev.type === 'placeItems') playPlaceItem();
       else if (ev.type === 'ragdollThud') playRagdollThud(ev.intensity);
-      else if (ev.type === 'carRamImpact') {
-        this.view.detonateCarRam(this.game, ev.x, ev.z);
-        playBreachCrash();
+      else if (ev.type === 'trafficHorn') playRoadSound('horn');
+      else if (ev.type === 'carRamImpact'|| ev.type === 'carImpact') {
+        this.view.carContact(this.game,ev);
+        playRoadSound(ev.kind,ev.strength);
       } else if (ev.type === 'breachCrash') {
-        playBreachCrash();
+        if (!ev.ram && (ev.kind !== 'building' || this.view.store.miharaTown.getPavilion()?.phase !== 'chipped')) playBreachCrash();
         if (ev.kind !== 'building') this.view.spawnBreachDebris(ev.kind, ev.x, ev.y, ev.z);
       } else if (ev.type === 'fireworkPop') {
         playFireworkPop();
@@ -611,7 +614,7 @@ export default {
       ? `🏚️${g.destroyedBuildings}`
       : `💥${g.defeatedCount}`;
     if (this.restoreBtn) {
-      this.restoreBtn.classList.toggle('hidden', !isSpectate || g.destroyedBuildings <= 0);
+      this.restoreBtn.classList.toggle('hidden', !isSpectate || (g.destroyedBuildings <= 0 && !g.player.damage.serial && !g.hasRagdoll));
       const rCd = g.restoreCooldown > 0;
       this.restoreBtn.disabled = rCd;
       this.restoreBtn.textContent = rCd ? `⏳ ${g.restoreCooldown.toFixed(1)}s` : '🔄 復元';
@@ -708,9 +711,14 @@ export default {
       this.game.punch();
     }
 
+    if(this.game.phase==='spectate' && this.game.player.travelMode==='drive'){
+      const p=this.game.player;
+      this.game.roadBodies=this.view.store.roadBodies(p.x,p.z);
+    }
     this.game.step(dt);
     this.processEvents();
     this.view.render(this.game, dt, moving);
+    for (const kind of this.view.store.miharaTown.drainImpacts()) playMaterialImpact(kind);
     this.syncHUD();
 
     this.rafId = requestAnimationFrame(this.loop);

@@ -1,6 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
+import { driveStep, newDamage } from './drive.js?v=25';
 import {
   STORE_BOUNDS,
   WORLD_BOUNDS,
@@ -14,7 +15,7 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=15';
+} from './store-layout.js?v=24';
 
 export {
   STORE_BOUNDS,
@@ -38,7 +39,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.3.0';
+export const GAME_VERSION = '4.6.0';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -324,6 +325,7 @@ export class KonbiniActionGame {
     this.rating = 100;
     this.sales = 0;
     this.defeatedCount = 0;
+    this.hasRagdoll = false;
     this.destroyedBuildings = 0;
     this.blastCooldown = 0;
     this.restoreCooldown = 0;
@@ -342,7 +344,7 @@ export class KonbiniActionGame {
       swingCooldown: 0,
       travelMode: 'walk', // 'walk' | 'drive' | 'fly'
       alt: 0,
-      carSpeed: 0,
+      carSpeed: 0, slip: 0, damage: newDamage(),
       carSteer: 0,
       carYaw: Math.PI * 0.5,
       braking: false,
@@ -425,6 +427,7 @@ export class KonbiniActionGame {
   setTravelMode(mode) {
     if (this.phase !== 'spectate') return false;
     const m = (mode === 'drive' || mode === 'fly') ? mode : 'walk';
+    this.player.slip = 0;
     this.player.travelMode = m;
     this.player.flyInputY = 0;
     this.player.braking = false;
@@ -464,6 +467,7 @@ export class KonbiniActionGame {
 
   warpToStore() {
     if (this.phase !== 'spectate') return false;
+    this.player.slip = 0;
     this.player.carSpeed = 0;
     this.player.flyInputY = 0;
     if (this.player.travelMode === 'drive') {
@@ -519,12 +523,17 @@ export class KonbiniActionGame {
   }
 
   canRestore() {
-    return this.phase === 'spectate' && this.destroyedBuildings > 0 && this.restoreCooldown <= 0;
+    return this.phase === 'spectate' && (this.destroyedBuildings > 0 || this.player.damage.serial > 0 || this.hasRagdoll) && this.restoreCooldown <= 0;
   }
 
   consumeRestore() {
     if (!this.canRestore()) return false;
     this.restoreCooldown = RESTORE_COOLDOWN;
+    this.player.damage = newDamage();
+    this.events=this.events.filter(e=>!['carImpact','carRamImpact','trafficHorn'].includes(e.type));
+    this.player.slip = 0;
+    this.player.carSpeed = 0;
+    this.hasRagdoll = false;
     this.destroyedBuildings = 0;
     if (this.sales < 2000) {
       this.sales = 3000;
@@ -547,6 +556,7 @@ export class KonbiniActionGame {
     this.events.push({
       type: 'breachCrash',
       kind: 'building',
+      ram:hitPos?.type==='carRamImpact',
       isChain,
       x: hitPos?.x ?? this.player.x,
       y: hitPos?.y ?? 0,
@@ -1385,19 +1395,7 @@ export class KonbiniActionGame {
           else p.carSpeed -= Math.sign(p.carSpeed) * drag;
         }
         p.lastDriveInput = false;
-        if (Math.abs(p.carSpeed) > 0.02) {
-          const nx = p.x + Math.sin(p.carYaw) * p.carSpeed * dt;
-          const nz = p.z + Math.cos(p.carYaw) * p.carSpeed * dt;
-          const res = resolvePlayerCollision(nx, nz, 1.35, false, WORLD_BOUNDS.maxX);
-          if (Math.hypot(res.x - nx, res.z - nz) > 0.15) {
-            if (Math.abs(p.carSpeed) > 14.5) {
-              this.events.push({ type: 'carRamImpact', x: nx, z: nz, speed: p.carSpeed });
-            }
-            p.carSpeed *= 0.45;
-          }
-          p.x = res.x;
-          p.z = res.z;
-        }
+        driveStep(this,dt);
         if (!p.looking && Math.abs(p.carSpeed) > 0.6) {
           const diff = normalizeAngle(p.carYaw - p.yaw);
           p.yaw += diff * Math.min(1, dt * 4.5);
@@ -1435,6 +1433,8 @@ export class KonbiniActionGame {
 
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const c = this.customers[i];
+      // Only outside in spectate mode. Keep the customer on the pavement until upright.
+      if(isSpectate && c.z>5.18 && c.reaction?.active && c.state!=='launched')continue;
       c.animTime += dt;
       if (c.placeTimer > 0) c.placeTimer = Math.max(0, c.placeTimer - dt);
 
@@ -1490,7 +1490,10 @@ export class KonbiniActionGame {
 
       if (c.kind === 'normal') {
         if (c.state === 'entering') {
-          if (this._moveToward(c, c.targetX, c.targetZ, 2.15, dt)) {
+          if(isSpectate && c.reaction?.resumeDoor){
+            // A displaced customer must approach the entrance before resuming the aisle route.
+            if(this._moveToward(c, SPOTS.doorway.x, SPOTS.doorway.z, 2.15, dt))delete c.reaction.resumeDoor;
+          } else if (this._moveToward(c, c.targetX, c.targetZ, 2.15, dt)) {
             c.yaw = Math.atan2(c.faceX - c.x, c.faceZ - c.z);
             c.state = 'browsing';
           }
