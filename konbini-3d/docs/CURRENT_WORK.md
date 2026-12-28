@@ -1,4 +1,29 @@
-# 僕、アルバイトォォ！3D — 現在の状態（CURRENT_WORK）
+# 僕、アルバイトォォ！3D — v4.4.0 / v23
+
+[比較ビューア](review/index.html) ・ [PC実測と限界](review/REPORT.md) ・ [計測CSV](review/measurements.csv) ・ [由来と加工](../assets/CREDITS.md)
+
+## 美原町の現在地　2026-12-28
+
+- 分離先 D:/Konbini_Astra_430/konbini-3d。基点 622224ff。WebGL の Three.js r188 移行は 1604dc0c（4.3.1 / v22）で独立。ローカル検証版で、公開・pushなし。元のゲームやハブのコード、店内進行・操作は変更していない。
+- 詳細1 kmの外形と衝突、広域4 kmの地形・幹線・鉄道を常駐。js/avenue.js が店前から東へ64 m×6区画の植え込み・路肩と、広域500 m単位の細街路62区画を管理。距離76/105 mで沿道を先読み・解放し、広域はその3倍。通信は同時2本まで。初期はa0とa1。区画はSW事前取得から外し、取得済み分のみオフライン利用可能。道路・歩道の連続面は解放しない。幹線の二重部分と斜め交差点を修正し、長い斜めの建物は3 m単位の衝突・照準判定にした。
+- assets/avenue/ の BOB 1.3.3 製GLBは横型・縦型の2種類。wood、crown、mid、far が別ノード。固定種の樹高・方位・色差と、個体別距離差と復帰側の余裕を設けた3段階の表示。木は静止。昼はPCF影をプレイヤーの周辺に限定。樹皮と地面はPoly Havenと既存MatSynthベイクを再加工した512 px。樹種や植栽、交通設備の細部は推定。
+- js/pavilion.js は (99,3) の架空の試験展示棟。校門の向かい側の通りを東へ進み、赤茶の帯と三本線を正面から狙う。見学でF、画面の復元ボタン。直撃時はこの棟のみ。ガラス→壁・屋根→粉塵→左右の残骸。破壊状態は区画の外で保持し、遠方は6部品に簡略化。建物の復元は衝突グリッド・音の発行待ち・ビーム・粉塵・瓦礫と高さ場を同時に初期化する。セッションを超えた保存なし。
+- 再生成は scripts/bake_avenue.py と scripts/bake_impacts.py。元の地理院データを更新した場合は派生区画も更新すること。ゲーム内のロード先は assets/avenue/arteries.json。4 km元データの mihara_4km_roads.json はベイク用に保持。
+- 全31件合格（従来27＋追加4）。PCの最終比較は初回5.513秒、HTTP再読込2.560秒、車320フレームでp95 16.8 ms、50 ms超0回。実際の見学開始点から徒歩約378 mまで連続通過。破壊後の区画再訪・復元と途中復元を確認。操作中の音源デコードとイベント発行を確認。
+
+## 次の確認
+
+1. iPhone実機で初回起動、影、草木の半透明境界、長時間走行、音、復元を確認。実機の性能と発熱は未検証。
+2. 現地に詳しい方による目視。信号・歩道・植栽は推定を含む。窓の反復、遠い住宅の外壁、夕景の葉の暗さに改善余地。
+3. 昼の店前で592描画、約130万三角形。詳細1 kmの常駐コスト、店内が見える角度の負荷を優先して調べる。起動時転送は旧版比+815,577 B。
+
+## 操作と検証
+
+「美原町を遊ぶ.cmd」でローカル起動。通常の見学から1/2/3で徒歩・車・上空、Tで時刻、左右キーで旋回、WASDで移動。終了時は開いたサーバーのウィンドウを閉じる。手順・計測範囲・データ再生成は [評価記録](review/REPORT.md) を参照。
+
+## 継続している店内仕様と過去の更新経緯
+
+以下は導入時点の記録。版・表示負荷・街路・樹木・地図の読み込みは上の現在地を優先する。
 
 ## 製作方針（アセット・質感基準）
 1. **Poly Haven（CC0 1.0）優先**: 屋外アスファルト・歩道コンクリート・店内テラゾ床・外壁タイル・店内外の小物3Dモデル（`WetFloorSign_01`, `wall_clock`, `utility_box_01`, `security_light`, `trashbag`）を公式配布物＋ローカル保管アーカイブから採用し、512px WebPへ最適化。出典・作者・ライセンスは `konbini-3d/assets/CREDITS.md` に記録。
@@ -76,21 +101,8 @@
 - **スマホ向け「移動しながら殴る」操作（v2.1.0 継続・v2.5.1 誤パンチ防止調整）**:
   - 殴るのは `🔨 殴る！` ボタン専用（押しっぱなし連打＋ドラッグ視点追従）。画面タップは商品スキャン専用に分離し、レジ客への誤爆を防止。迷惑客優先ロックオン＋`yaw` 45% 吸着＋`0.18m` 微踏み込み。
 
-## 計測値（v4.3.0 ヘッドレス Chrome CDP 実測）
-- `v43_blast_preview.png`: `calls: 82`（赤橙 3D 範囲プレビューリング・十字照準・`☄️ メテオ ¥1200 (2棟)`）
-- `v43_collapse_midair.png`: `calls: 78`（`fallingParts: 8`, `glassShards: 34`, `scorchMarks: 2`, 残高 `¥3800`, `cd=4.2s`）
-- `v43_rubble_scorch_chain.png`: `calls: 74`（`fallingParts: 0` 着地砕け散り完了, `sleepingChunks: 84`, `maxPileHeight: 0.81m`, 焦げ跡＆薄い横拡散粉塵）
-- `RESTORE`: `destroyedBuildings: 0`, `activeChunks: 0`, `sleepingChunks: 0`, `fallingParts: 0`, `glassShards: 0`, `scorchMarks: 0`
-- `v43_hammer_lockon.png`: `calls: 389`（迷惑客ロックオン・赤×金クロスヘア・足元 3D 赤色リング `ringVisible: true`）
-- `tests`: **27/27 pass**（232.9ms）, `ERRORS: []`
-
-## 次にやること
-1. **muse 再チェック＆お子さまとiPhone実機確認（優先度: 高）**: `v4.3.0` の破壊手応え・範囲プレビュー・費用＆CD・ハンマー照準を確認。
-2. **上空俯瞰のドローコール削減（優先度: 中）**: 大規模マンション（`bk === 6`）の個別パラペット／キャノピーをバッチ化し、上空 `calls: 656` を大幅低減。
-3. **破壊のさらなる拡張（優先度: 低）**: 店内棚・商品の近接破壊ギミック、街灯・電柱・街路樹の吹き飛ばし連携、地形変形。
-
 ## ファイル構成
-- `konbini-3d/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v21'`, `gameVersion: '4.3.0'`）
+- `konbini-3d/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v23'`, `gameVersion: '4.4.0'`）
 - `konbini-3d/js/destruction-engine.js` — BOB 瓦礫物理・高さ場スタッキング・衝撃波＆上空ビーム描画モジュール
 - `konbini-3d/js/town-life.js` — 通行人・一般車・西武新宿線6両電車の `InstancedMesh` 管理＆ポリライン純粋関数
 - `konbini-3d/assets/CREDITS.md` — 国土地理院（GSI 1km+4km）/ Poly Haven（CC0）/ MatSynth（MPL-2.0）/ `sedan_cc0.glb` / Lumina SFX 記録
@@ -99,14 +111,9 @@
 - `konbini-3d/assets/map/mihara_4km_roads.json` — 広域4km×4km 道路網・鉄道・標高・ランドマークデータ（180.6 KB）
 - `konbini-3d/assets/map/mihara_ortho_4km.webp` — 夕暮れ調色・広域4kmシームレス空中写真 z=15（2048×2048 / 239.0 KB）
 - `konbini-3d/scripts/bake_mihara_1km.py` — 国土地理院タイル＋航空写真焼き付けスクリプト（`--only-4km` 対応、PWAキャッシュ対象外）
-- `konbini-3d/assets/sfx/` — 21種の 22.05kHz mono WAV（約 **544 KB**）
+- `konbini-3d/assets/sfx/` — 23種の 22.05kHz mono WAV（635,882 B）
 - `konbini-3d/assets/models/` — `sedan_cc0.glb`, `polyhaven/{WetFloorSign_01,wall_clock,utility_box_01,security_light,trashbag}/`
 - `konbini-3d/assets/textures/` — `polyhaven/`（12 WebP）, `matsynth/`（21 WebP）
-- `konbini-3d/vendor/` — Three.js r170, `GLTFLoader.js`, `BufferGeometryUtils.js`
+- `konbini-3d/vendor/` — Three.js r188, `GLTFLoader.js`, `BufferGeometryUtils.js`, `SkeletonUtils.js`
 - `konbini-3d/js/` — `store-layout.js`, `pbr-textures.js`, `exterior-scenery.js`, `mihara-town.js`, `store-builder.js`, `character-rig.js`, `engine.js`, `sfx.js`, `scene-controller.js`, `index.js`
-- `konbini-3d/tests/engine.test.mjs` — `node:test` 単体テスト（19件）
-
-## 動作確認手順
-1. 単体テスト: `node --test konbini-3d/tests/*.test.mjs`
-2. 構文チェック: `Get-ChildItem konbini-3d\js\*.js | ForEach-Object { node --check $_.FullName }`
-3. 実機確認: ハブの「カジュアル・パズル」→「僕、アルバイトォォ！3D」を起動し、レジに置かれた商品のタップスキャン、5種のラグドールダウン、自動ドアから外へ出た都会の街並みを確認する。
+- `konbini-3d/tests/engine.test.mjs` — `node:test` 単体テスト（27件）＋ avenue.test.mjs（4件）

@@ -5,10 +5,11 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=22';
-import { Konbini3DView } from './scene-controller.js?v=22';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=23';
+import { Konbini3DView } from './scene-controller.js?v=23';
 import {
   unlockSfx,
+  playMaterialImpact,
   playDoorChime,
   playPunchWhiff,
   playPunchHit,
@@ -26,7 +27,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=9';
+} from './sfx.js?v=23';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -536,7 +537,7 @@ export default {
         this.view.detonateCarRam(this.game, ev.x, ev.z);
         playBreachCrash();
       } else if (ev.type === 'breachCrash') {
-        playBreachCrash();
+        if (ev.kind !== 'building' || this.view.store.miharaTown.getPavilion()?.phase !== 'chipped') playBreachCrash();
         if (ev.kind !== 'building') this.view.spawnBreachDebris(ev.kind, ev.x, ev.y, ev.z);
       } else if (ev.type === 'fireworkPop') {
         playFireworkPop();
@@ -711,6 +712,7 @@ export default {
     this.game.step(dt);
     this.processEvents();
     this.view.render(this.game, dt, moving);
+    for (const kind of this.view.store.miharaTown.drainImpacts()) playMaterialImpact(kind);
     this.syncHUD();
 
     this.rafId = requestAnimationFrame(this.loop);

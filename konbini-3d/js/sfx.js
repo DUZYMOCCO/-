@@ -23,6 +23,8 @@ const SFX_IDS = [
   'checkout_chime',
   'scan_beep',
   'place_item',
+  'glass_fall',
+  'panel_land',
   'door_chime',
   'clean_mess',
   'nuisance_alert',
@@ -146,6 +148,10 @@ export function getSfxDebugState() {
     decodedIds: Array.from(bufferCache.keys()),
     ctxState: ctx ? ctx.state : 'none',
   };
+}
+
+export function playMaterialImpact(kind) {
+  playSample(kind==='glass'?'glass_fall':'panel_land',{volume:.91,rateMin:.98,rateMax:1.02});
 }
 
 export function playDoorChime() {

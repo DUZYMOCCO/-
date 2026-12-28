@@ -3,10 +3,10 @@
  */
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=22';
+import { buildKonbiniScene } from './store-builder.js?v=23';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=22';
-import { TIME_PRESETS } from './exterior-scenery.js?v=22';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=23';
+import { TIME_PRESETS } from './exterior-scenery.js?v=23';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -265,6 +265,8 @@ export class Konbini3DView {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;

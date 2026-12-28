@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>美原町を歩く ｜ 僕、アルバイトォォ！3D</title>
+<style>
+:root{color-scheme:dark;--line:#384741;--sub:#bacac1;--accent:#c5ef86}
+*{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:clamp(14px,3.4vw,55px);background:#101a18;color:#f1f5ef;font:15px/1.75 system-ui,"Yu Gothic",sans-serif}
+header,nav,.row{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}header b,small{color:var(--accent);letter-spacing:.08em}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,4.2vw,49px);line-height:1.35;letter-spacing:.01em}h2{font-size:23px;margin:36px 0 12px}
+nav{padding:20px 0 12px}button,a{color:inherit;font:inherit}button{background:none;border:1px solid var(--line);border-radius:6px;cursor:pointer;padding:6px 14px;margin:2px}
+button[aria-pressed=true]{color:#132019;background:var(--accent);border-color:var(--accent);font-weight:700}
+a{color:var(--accent);text-underline-offset:4px}p{color:var(--sub);max-width:85ch}
+figure{margin:0}figcaption{font-weight:600;margin:5px 0 8px}
+img,video{width:100%;display:block;aspect-ratio:16/9;background:#172522;border-radius:6px}img{cursor:zoom-in}
+.duo,.gallery{display:grid;gap:14px;grid-template-columns:1fr 1fr;margin:10px 0 12px}
+.gallery{grid-template-columns:repeat(3,1fr)}.gallery figcaption{color:var(--sub);font-size:14px}section{overflow:auto}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;text-align:right;white-space:nowrap;margin:12px 0}
+td,th{padding:9px 14px;border-bottom:1px solid var(--line)}th{color:var(--sub);font-weight:500}td:first-child,th:first-child{text-align:left}
+tbody tr:last-child{color:var(--accent)}footer{margin:35px 0;padding-top:16px;border-top:1px solid var(--line)}
+@media(max-width:760px){.duo{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,1fr)}button{padding:6px 10px}body{font-size:14px}}
+</style>
+<header><div><small>僕、アルバイトォォ！3D　/　4.4.0</small><h1>美原町を歩く</h1></div><div><a href="#film">動画 2本</a>　<a href="#metrics">計測表</a>　<a href="measurements.csv">CSV</a></div></header>
+<nav>
+<div id="place"><button value="store">店前</button><button value="gate">並木の下</button><button value="junction">交差点</button></div>
+<div id="time"><button value="noon">昼</button><button value="evening">夕方</button></div>
+<div id="pair"><button value="0">現行と新版</button><button value="1">移行のみ</button><button value="2">街の変更のみ</button></div>
+</nav>
+<div class="duo" id="compare"></div><p id="caption" aria-live="polite"></p>
+<div class="gallery" id="walk"></div>
+<p>国土地理院の道路中心線、建物外周、標高、空中写真を加工。樹種・剪定・植栽位置、縁石の細部と信号・柵の配置は推定です。試験展示棟はゲーム用の架空の建物です。</p>
+<h2 id="film">街路と試験展示棟</h2>
+<div class="duo"><figure><figcaption>01　店前から校門、隣の街区へ　21秒</figcaption><video controls playsinline preload="none" poster="v23-noon-gate.jpg" src="street.mp4"></video></figure>
+<figure><figcaption>02　破壊、区画を離れて再訪、復元　17秒</figcaption><video controls playsinline preload="none" poster="lab-fall.jpg" src="restore.mp4"></video></figure></div>
+<p>実際のWebGL描画を24fpsで収録。撮影用に視点移動を自動化し、照準を隠しました。前半の徒歩部分は早送りです。移動編は無音、破壊編はゲームの発音時刻にガラスと壁の効果音を重ねています。</p>
+<div class="gallery" id="lab"></div>
+<p>約236m離れて沿道区画を解放。戻っても残骸は残り、復元後は正面の衝突位置が元の座標に戻りました。<a href="lab.json">衝突・残骸の記録</a>　<a href="walk.json">連続歩行の記録</a></p>
+<h2 id="metrics">PCでの実測</h2>
+<p>Windows / RTX 2070 SUPER / Chromium 156 / WebGL 2 / 960 × 540。各版1回ずつ。iPhone実機は未検証です。</p>
+<section><table><thead><tr><th>版</th><th>初回</th><th>再読込</th><th>初回の転送量</th><th>走行 p95</th><th>走行 最大</th><th>描画回数</th><th>三角形</th></tr></thead>
+<tbody>
+<tr><td>4.3.0　r170</td><td>5.371秒</td><td>2.642秒</td><td>3,808,639 B</td><td>16.8ms</td><td>16.9ms</td><td>95</td><td>658,520</td></tr>
+<tr><td>4.3.1　r188</td><td>5.755秒</td><td>2.776秒</td><td>3,899,862 B</td><td>16.8ms</td><td>16.9ms</td><td>95</td><td>594,008</td></tr>
+<tr><td>4.4.0　街区拡張</td><td>5.513秒</td><td>2.560秒</td><td>4,624,216 B</td><td>16.8ms</td><td>16.9ms</td><td>122</td><td>601,826</td></tr>
+</tbody></table></section>
+<p>計測用ページを開いてから見学操作が反映された最初の描画までを測定。転送量は初期安定後のResource Timing合計。車で約380m走った320フレーム中、50ms超は全版0回。描画回数と三角形は走行中央値です。</p>
+<footer><a href="REPORT.md">条件と残課題</a>　<a href="v21.json">r170</a>　<a href="v22.json">r188</a>　<a href="v23.json">新版</a>　<a href="ui.json">通常操作</a>　<a href="../../assets/CREDITS.md">出典</a></footer>
+<script>
+const $=id=>document.getElementById(id),state={place:'gate',time:'noon',pair:'0'};
+const labels=['4.3.0　現行 / r170','4.3.1　移行後 / r188','4.4.0　街区拡張 / r188'];
+const image=(file,name)=>'<figure><figcaption>'+name+'</figcaption><a target="_blank" href="'+file+'.jpg"><img alt="'+name+'" src="'+file+'.jpg"></a></figure>';
+function update(){
+ for(const k in state)for(const b of $(k).children){
+   b.setAttribute('aria-pressed',b.value===state[k]);
+   b.onclick=()=>{state[k]=b.value;update()};
+ }
+ $('compare').innerHTML=[[0,2],[0,1],[1,2]][state.pair].map(i=>image('v'+(21+i)+'-'+state.time+'-'+state.place,labels[i])).join('');
+ $('caption').textContent=({store:'店前の電柱と看板、入口のガラス、駐車場両端の緑。',gate:'根張り、葉の隙間、歩道の木陰と校庭側のフェンス。',junction:'車道に張り出していた歩道を切り下げ、横断歩道と接続。'})[state.place]+'　同じ徒歩カメラで撮影。画像を選ぶと原寸で開きます。';
+}
+update();
+$('walk').innerHTML=['school','leaves','east'].map((k,i)=>image('walk-'+k,['校門前','樹冠を見上げる','交差点の先'][i])).join('');
+$('lab').innerHTML=['before','chips','fall','settled','away','return','restored'].map((k,i)=>image('lab-'+k,['破壊前','ガラスと外装','壁と屋根','粉塵が引いた後','区画離脱','再訪','復元'][i])).join('');
+</script></html>

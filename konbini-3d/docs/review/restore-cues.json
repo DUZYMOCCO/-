@@ -1,0 +1,270 @@
+[
+ {
+  "frame": 0,
+  "sounds": [],
+  "phase": "whole",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 24,
+  "sounds": [],
+  "phase": "whole",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 36,
+  "sounds": [
+   "glass"
+  ],
+  "phase": "chipped",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 48,
+  "sounds": [],
+  "phase": "falling",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 55,
+  "sounds": [
+   "wall"
+  ],
+  "phase": "falling",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 70,
+  "sounds": [
+   "wall"
+  ],
+  "phase": "falling",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 72,
+  "sounds": [],
+  "phase": "falling",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 82,
+  "sounds": [
+   "wall"
+  ],
+  "phase": "falling",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 96,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 120,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 144,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 168,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a1",
+   "a2",
+   "a0"
+  ],
+  "x": 140.62584522915105
+ },
+ {
+  "frame": 192,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a2",
+   "a4"
+  ],
+  "x": 238.71082728107527
+ },
+ {
+  "frame": 216,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a4",
+   "a5",
+   "r0_-1",
+   "r1_0",
+   "r1_-1"
+  ],
+  "x": 317.7625010434928
+ },
+ {
+  "frame": 240,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a4",
+   "a5",
+   "r0_-1",
+   "r1_0",
+   "r1_-1"
+  ],
+  "x": 327
+ },
+ {
+  "frame": 264,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a4",
+   "a5",
+   "r0_-1",
+   "r1_0",
+   "r1_-1"
+  ],
+  "x": 289.4123883462727
+ },
+ {
+  "frame": 288,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a4",
+   "r0_-1",
+   "r1_0",
+   "r1_-1",
+   "a2",
+   "a1"
+  ],
+  "x": 192.37423825027133
+ },
+ {
+  "frame": 312,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a2",
+   "a1",
+   "a0"
+  ],
+  "x": 110.56273478587529
+ },
+ {
+  "frame": 336,
+  "sounds": [],
+  "phase": "settled",
+  "cells": [
+   "a3",
+   "a2",
+   "a1",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 360,
+  "sounds": [],
+  "phase": "whole",
+  "cells": [
+   "a3",
+   "a2",
+   "a1",
+   "a0"
+  ],
+  "x": 99
+ },
+ {
+  "frame": 384,
+  "sounds": [],
+  "phase": "whole",
+  "cells": [
+   "a3",
+   "a2",
+   "a1",
+   "a0"
+  ],
+  "x": 99
+ }
+]

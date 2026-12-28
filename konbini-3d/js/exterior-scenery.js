@@ -48,7 +48,7 @@ export const TIME_PRESETS = {
     zenith: '#2170cb',
     mid: '#67aee9',
     horizon: '#d8ecfc',
-    sunDir: [0.22, 0.84, 0.49],
+    sunDir: [0.22, 0.84, -0.40],
     sunColor: '#fffde8',
     sunPower: 1.00,
     starAlpha: 0.0,
@@ -58,7 +58,7 @@ export const TIME_PRESETS = {
     hemiInt: 1.48,
     dirColor: '#fffdf5',
     dirInt: 1.65,
-    dirPos: [45, 190, 90],
+    dirPos: [45, 190, -90],
     lampScale: 0.0,
     winScale: 0.0,
     orthoColor: '#a6a092',
@@ -594,11 +594,13 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(25.6, 10.6), asphaltMat);
   roadPlane.rotation.x = -Math.PI * 0.5;
   roadPlane.position.set(0, -0.015, 10.4);
+  roadPlane.receiveShadow=true;
   root.add(roadPlane);
 
   // ---- 店舗前コンクリート歩道エプロン＆スロープ（Poly Haven cracked_concrete PBR） ----
   const apron = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.10, 2.35), concreteMat);
   apron.position.set(0, 0.03, 6.12);
+  apron.receiveShadow=true;
   root.add(apron);
 
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.55), concreteMat);
@@ -618,18 +620,19 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   }
   batch.addBox(lineMatKey, -4.4, -0.008, 12.15, 4.9, 0.01, 0.12);
   batch.addBox(lineMatKey, 4.4, -0.008, 12.15, 4.9, 0.01, 0.12);
-  // 道路中央破線（z = 16.9・横断歩道 |x| < 3.6 を避けて描画）
-  for (let rx = -24; rx <= 24; rx += 4.2) {
-    if (Math.abs(rx) < 3.6) continue;
-    batch.addBox(lineMatKey, rx, -0.008, 16.9, 2.2, 0.01, 0.14);
+  // The road builder owns the lane lines. Markings must sit above its +6 mm surface.
+  for(let j=-4;j<=4;j++) {
+    batch.addBox(lineMatKey,0,.034,17.68+j*.81,3.55,.012,.41);
   }
-  // 道路路側帯
-  batch.addBox(lineMatKey, 0, -0.008, 13.7, 56, 0.01, 0.14);
-  batch.addBox(lineMatKey, 0, -0.008, 20.4, 56, 0.01, 0.14);
-  // 横断歩道（正面から真っすぐ見える）
-  for (let zx = -1.6; zx <= 1.61; zx += 0.64) {
-    batch.addBox(lineMatKey, zx, -0.007, 17.0, 0.36, 0.01, 5.4);
+  batch.registerMaterial('tactile',new THREE.MeshStandardMaterial({color:'#e6b53b',roughness:.84}));
+  for(const z of [13.46,22.02]) {
+    for(let i=-5;i<=5;i++) batch.addBox('tactile',i*.30,z<16 ? .004 : .048,z,.292,.018,.45);
   }
+  const landing=new THREE.Mesh(new THREE.BoxGeometry(4.98,.15,4.36),concreteMat);
+  landing.position.set(.04,.007,23.75);
+  landing.rotation.x=-.032;
+  landing.receiveShadow=true;
+  root.add(landing);
 
   // 車止め（InstancedMesh 1ドローコール）
   const stopPositions = [
@@ -795,7 +798,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
 
   const poleCoords = [
     [-12.2, 13.1],
-    [-4.2, 13.1],
+    [-8.8, 13.1],
     [5.8, 13.1],
     [13.6, 13.1],
     [-8.5, 21.6],
@@ -844,7 +847,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
 
   // 駐車場を柔らかく照らす街灯ポイントライト（1灯のみ）
   const streetLight = new THREE.PointLight('#ffd294', 12.0, 22, 1.55);
-  streetLight.position.set(-4.2, 5.4, 12.2);
+  streetLight.position.set(-8.8, 5.4, 12.2);
   root.add(streetLight);
 
   const bColor = new THREE.Color();
@@ -887,9 +890,9 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   // ---- 向かい側のガードレール・信号機 ----
   for (let gx = -18; gx <= 18; gx += 4.5) {
     if (Math.abs(gx) < 2.2) continue;
-    batch.addBox('ext_alum', gx, 0.62, 21.1, 3.8, 0.24, 0.06);
-    batch.addBox('ext_alum', gx - 1.5, 0.36, 21.1, 0.08, 0.72, 0.08);
-    batch.addBox('ext_alum', gx + 1.5, 0.36, 21.1, 0.08, 0.72, 0.08);
+    batch.addBox('ext_alum', gx, 0.72, 22.45, 3.8, 0.24, 0.06);
+    batch.addBox('ext_alum', gx - 1.5, 0.46, 22.45, 0.08, 0.72, 0.08);
+    batch.addBox('ext_alum', gx + 1.5, 0.46, 22.45, 0.08, 0.72, 0.08);
   }
   // 信号機（右奥交差点）
   batch.addBox('ext_steel', 9.2, 2.7, 20.9, 0.16, 5.4, 0.16);
@@ -920,65 +923,13 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
 
   // ---- 店舗周りの街路樹（美原町と完全統一した有機的ケヤキ＆縦長型＋頂点カラー陰影＋接地影！）＆生け垣 ----
   const foliageMat = new THREE.MeshStandardMaterial({ color: '#3b6442', roughness: 0.88 });
-  const treeLeafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, vertexColors: true });
-  const treeTrunkMat = new THREE.MeshStandardMaterial({ color: '#5d4938', roughness: 0.92, vertexColors: true });
   batch.registerMaterial('ext_foliage', foliageMat);
-  batch.registerMaterial('ext_trunk', new THREE.MeshStandardMaterial({ color: '#594636', roughness: 0.92 }));
-  const treeSpots = [
-    [-10.2, 6.2, 0.94, false], [-10.2, 11.5, 1.06, true], [10.2, 6.2, 0.98, true], [10.2, 11.5, 0.88, false],
-  ];
-  const { trunkGeo: extTrunkGeo, canopyGeo: extCanopyGeo, canopyGeoTall: extCanopyTallGeo } = createOrganicTreeGeos(THREE);
-  const extWideSpots = treeSpots.filter((s) => !s[3]);
-  const extTallSpots = treeSpots.filter((s) => s[3]);
-  const extTrunks = new THREE.InstancedMesh(extTrunkGeo, treeTrunkMat, treeSpots.length);
-  const extCanopies = new THREE.InstancedMesh(extCanopyGeo, treeLeafMat, extWideSpots.length);
-  const extCanopiesTall = new THREE.InstancedMesh(extCanopyTallGeo, treeLeafMat, extTallSpots.length);
-  const extTreeShad = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, treeSpots.length);
-  extTrunks.name = 'ext_tree_trunks';
-  extCanopies.name = 'ext_tree_canopies';
-  extCanopiesTall.name = 'ext_tree_canopies_tall';
-  extTreeShad.name = 'ext_tree_shadows';
-  const tDummy = new THREE.Object3D();
-  const tCol = new THREE.Color();
-  const extLeafCols = ['#3a6340', '#477248', '#315438', '#527c4d'];
-  let wIdx = 0;
-  let tlIdx = 0;
-  treeSpots.forEach(([tx, tz, sc, isTall], i) => {
-    tDummy.position.set(tx, 0.0, tz);
-    tDummy.rotation.set(0, i * 1.45, 0);
-    tDummy.scale.set(sc, sc, sc);
-    tDummy.updateMatrix();
-    extTrunks.setMatrixAt(i, tDummy.matrix);
-    tCol.set(extLeafCols[i % extLeafCols.length]);
-    if (isTall) {
-      extCanopiesTall.setMatrixAt(tlIdx, tDummy.matrix);
-      extCanopiesTall.setColorAt(tlIdx, tCol);
-      tlIdx++;
-    } else {
-      extCanopies.setMatrixAt(wIdx, tDummy.matrix);
-      extCanopies.setColorAt(wIdx, tCol);
-      wIdx++;
-    }
-
-    tDummy.position.set(tx, 0.012, tz);
-    tDummy.rotation.set(-Math.PI * 0.5, 0, 0);
-    tDummy.scale.set(4.1 * sc, 4.1 * sc, 1);
-    tDummy.updateMatrix();
-    extTreeShad.setMatrixAt(i, tDummy.matrix);
-  });
-  extTrunks.instanceMatrix.needsUpdate = true;
-  extCanopies.instanceMatrix.needsUpdate = true;
-  extCanopiesTall.instanceMatrix.needsUpdate = true;
-  if (extCanopies.instanceColor) extCanopies.instanceColor.needsUpdate = true;
-  if (extCanopiesTall.instanceColor) extCanopiesTall.instanceColor.needsUpdate = true;
-  extTreeShad.instanceMatrix.needsUpdate = true;
-  root.add(extTrunks, extCanopies, extCanopiesTall, extTreeShad);
   // 駐車場端の低い生け垣
   for (const [hx, hz, hw, hd] of [
     [-9.2, 8.8, 1.1, 4.6],
     [9.2, 8.8, 1.1, 4.6],
   ]) {
-    batch.addBox('ext_foliage', hx, 0.42, hz, hw, 0.85, hd);
+    batch.addBox('ext_foliage', hx, 0.28, hz, hw*.78, 0.56, hd);
   }
 
   // ---- 非同期 Poly Haven GLTF 屋外プロップ ----

@@ -1,0 +1,36 @@
+{
+  "phase": "spectate",
+  "mode": "walk",
+  "budget": 4700,
+  "destroyed": 0,
+  "decoded": [
+    "panel_land",
+    "glass_fall"
+  ],
+  "audioContext": "running",
+  "stream": {
+    "resident": [
+      "a0",
+      "a1",
+      "a2"
+    ],
+    "loaded": 3,
+    "evicted": 0,
+    "treesReady": 2,
+    "limit": 384,
+    "failed": 0,
+    "treeLOD": [
+      [
+        6,
+        14,
+        138
+      ],
+      [
+        3,
+        12,
+        90
+      ]
+    ]
+  },
+  "errors": []
+}

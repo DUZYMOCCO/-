@@ -1,0 +1,423 @@
+{
+  "before": {
+    "phase": "whole",
+    "far": false,
+    "wallParts": 57,
+    "proxyParts": 0,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 0,
+    "activeChunks": 0,
+    "sleepingChunks": 0,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 0,
+    "scorchMarks": 0,
+    "maxPileHeight": 0,
+    "stream": {
+      "resident": [
+        "a0",
+        "a1",
+        "a2"
+      ],
+      "loaded": 3,
+      "evicted": 0,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          6,
+          14,
+          138
+        ],
+        [
+          3,
+          12,
+          90
+        ]
+      ]
+    },
+    "hit": "pavilion",
+    "blocks": [
+      {
+        "minX": 94,
+        "maxX": 104,
+        "minZ": -1,
+        "maxZ": 7,
+        "bldId": "pavilion"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.42
+    },
+    "sounds": []
+  },
+  "chips": {
+    "phase": "chipped",
+    "far": false,
+    "wallParts": 57,
+    "proxyParts": 0,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 1,
+    "activeChunks": 0,
+    "sleepingChunks": 0,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 54,
+    "scorchMarks": 0,
+    "maxPileHeight": 0,
+    "stream": {
+      "resident": [
+        "a0",
+        "a1",
+        "a2"
+      ],
+      "loaded": 3,
+      "evicted": 0,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          6,
+          14,
+          138
+        ],
+        [
+          3,
+          12,
+          90
+        ]
+      ]
+    },
+    "hit": null,
+    "blocks": [
+      {
+        "minX": 94,
+        "maxX": 104,
+        "minZ": -1,
+        "maxZ": 7,
+        "bldId": "pavilion"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.42
+    },
+    "sounds": [
+      "glass"
+    ]
+  },
+  "fall": {
+    "phase": "falling",
+    "far": false,
+    "wallParts": 63,
+    "proxyParts": 0,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 1,
+    "activeChunks": 6,
+    "sleepingChunks": 4,
+    "fallingParts": 0,
+    "dust": 10,
+    "effects": 0,
+    "glassShards": 49,
+    "scorchMarks": 0,
+    "maxPileHeight": 0.1344,
+    "stream": {
+      "resident": [
+        "a0",
+        "a1",
+        "a2"
+      ],
+      "loaded": 3,
+      "evicted": 0,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          6,
+          14,
+          138
+        ],
+        [
+          3,
+          12,
+          90
+        ]
+      ]
+    },
+    "hit": null,
+    "blocks": [
+      {
+        "minX": 94.2,
+        "maxX": 97.6,
+        "minZ": 2.1,
+        "maxZ": 5.9,
+        "bldId": "pavilion-rubble"
+      },
+      {
+        "minX": 100.4,
+        "maxX": 103.8,
+        "minZ": 0.3999999999999999,
+        "maxZ": 5.6,
+        "bldId": "pavilion-rubble"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.1
+    },
+    "sounds": [
+      "wall"
+    ]
+  },
+  "settled": {
+    "phase": "settled",
+    "far": false,
+    "wallParts": 63,
+    "proxyParts": 0,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 1,
+    "activeChunks": 0,
+    "sleepingChunks": 30,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 0,
+    "scorchMarks": 0,
+    "maxPileHeight": 0.588,
+    "stream": {
+      "resident": [
+        "a0",
+        "a1",
+        "a2"
+      ],
+      "loaded": 3,
+      "evicted": 0,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          6,
+          14,
+          138
+        ],
+        [
+          3,
+          12,
+          90
+        ]
+      ]
+    },
+    "hit": null,
+    "blocks": [
+      {
+        "minX": 94.2,
+        "maxX": 97.6,
+        "minZ": 2.1,
+        "maxZ": 5.9,
+        "bldId": "pavilion-rubble"
+      },
+      {
+        "minX": 100.4,
+        "maxX": 103.8,
+        "minZ": 0.3999999999999999,
+        "maxZ": 5.6,
+        "bldId": "pavilion-rubble"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.1
+    },
+    "sounds": [
+      "wall",
+      "wall"
+    ]
+  },
+  "away": {
+    "phase": "settled",
+    "far": true,
+    "wallParts": 0,
+    "proxyParts": 6,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 1,
+    "activeChunks": 0,
+    "sleepingChunks": 30,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 0,
+    "scorchMarks": 0,
+    "maxPileHeight": 0.588,
+    "stream": {
+      "resident": [
+        "a5",
+        "a4",
+        "r0_-1",
+        "r1_0"
+      ],
+      "loaded": 7,
+      "evicted": 3,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          5,
+          12,
+          141
+        ],
+        [
+          3,
+          7,
+          95
+        ]
+      ]
+    },
+    "hit": null,
+    "blocks": [
+      {
+        "minX": 94.2,
+        "maxX": 97.6,
+        "minZ": 2.1,
+        "maxZ": 5.9,
+        "bldId": "pavilion-rubble"
+      },
+      {
+        "minX": 100.4,
+        "maxX": 103.8,
+        "minZ": 0.3999999999999999,
+        "maxZ": 5.6,
+        "bldId": "pavilion-rubble"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.1
+    },
+    "sounds": []
+  },
+  "return": {
+    "phase": "settled",
+    "far": false,
+    "wallParts": 63,
+    "proxyParts": 0,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 1,
+    "activeChunks": 0,
+    "sleepingChunks": 30,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 0,
+    "scorchMarks": 0,
+    "maxPileHeight": 0.588,
+    "stream": {
+      "resident": [
+        "a1",
+        "a2",
+        "a0"
+      ],
+      "loaded": 11,
+      "evicted": 8,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          6,
+          12,
+          140
+        ],
+        [
+          3,
+          11,
+          91
+        ]
+      ]
+    },
+    "hit": null,
+    "blocks": [
+      {
+        "minX": 94.2,
+        "maxX": 97.6,
+        "minZ": 2.1,
+        "maxZ": 5.9,
+        "bldId": "pavilion-rubble"
+      },
+      {
+        "minX": 100.4,
+        "maxX": 103.8,
+        "minZ": 0.3999999999999999,
+        "maxZ": 5.6,
+        "bldId": "pavilion-rubble"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.1
+    },
+    "sounds": []
+  },
+  "restored": {
+    "phase": "whole",
+    "far": false,
+    "wallParts": 57,
+    "proxyParts": 0,
+    "totalBuildings": 2228,
+    "destroyedBuildings": 0,
+    "activeChunks": 0,
+    "sleepingChunks": 0,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 0,
+    "scorchMarks": 0,
+    "maxPileHeight": 0,
+    "stream": {
+      "resident": [
+        "a1",
+        "a2",
+        "a0"
+      ],
+      "loaded": 11,
+      "evicted": 8,
+      "treesReady": 2,
+      "limit": 384,
+      "failed": 0,
+      "treeLOD": [
+        [
+          6,
+          12,
+          140
+        ],
+        [
+          3,
+          11,
+          91
+        ]
+      ]
+    },
+    "hit": "pavilion",
+    "blocks": [
+      {
+        "minX": 94,
+        "maxX": 104,
+        "minZ": -1,
+        "maxZ": 7,
+        "bldId": "pavilion"
+      }
+    ],
+    "collision": {
+      "x": 99,
+      "z": 7.42
+    },
+    "sounds": []
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>僕、アルバイトォォ！3D ｜ 美原町</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14202a;color:white;font:16px system-ui}button{font:inherit;cursor:pointer}
+main>p{padding:2rem}a{color:#b6edff}
+</style>
+<main><p>美原町を読み込んでいます…</p></main>
+<script type="module">
+import game from './js/index.js';
+const root=document.querySelector('main');
+await game.prepare();
+game.init(root,()=>{
+  root.innerHTML='<p><a href="preview.html">もう一度遊ぶ</a>　<a href="docs/review/index.html">街の比較を見る</a></p>';
+});
+</script>
+</html>

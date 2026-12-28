@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v22',
-  gameVersion: '4.3.1',
+  version: 'v23',
+  gameVersion: '4.4.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -26,7 +26,19 @@ self.GAME_ASSETS['konbini-3d'] = {
     'assets/CREDITS.md',
     'assets/map/mihara_1km.json',
     'assets/map/mihara_ortho.webp',
-    'assets/map/mihara_4km_roads.json',
+    // Side streets and avenue cells are fetched on demand and cached by sw.js.
+    'js/avenue.js',
+    'js/pavilion.js',
+    'assets/sfx/glass_fall.wav',
+    'assets/sfx/panel_land.wav',
+    'assets/avenue/arteries.json',
+    'assets/avenue/bark.webp',
+    'assets/avenue/curb.webp',
+    'assets/avenue/grit.webp',
+    'assets/avenue/loam.webp',
+    'assets/avenue/spray.webp',
+    'assets/avenue/spreading.glb',
+    'assets/avenue/upright.glb',
     'assets/map/mihara_ortho_4km.webp',
     'assets/models/sedan_cc0.glb',
     'assets/models/polyhaven/WetFloorSign_01/WetFloorSign_01_1k.gltf',

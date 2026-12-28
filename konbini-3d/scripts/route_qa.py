@@ -89,6 +89,12 @@ def main(task):
     return check(p,url,out,ver)
    data={'browser':b.version,'errors':errors,'first':boot(p,url)}
    print(data,flush=True)
+   if task=='walk':
+    from walk_qa import check
+    return check(p,out)
+   if task=='lab':
+    from pavilion_qa import check
+    return check(p,out)
    if task=='movies':
     from movies import record
     return record(p,out)
