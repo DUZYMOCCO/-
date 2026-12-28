@@ -4,10 +4,10 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=12';
+import { STORE_BOUNDS } from './store-layout.js?v=24';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=23';
-import { buildMiharaTown } from './mihara-town.js?v=23';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=24';
+import { buildMiharaTown } from './mihara-town.js?v=24';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -852,6 +852,12 @@ export function buildKonbiniScene(THREE, opts = {}) {
       exterior.setSkyCenter(camX, camZ, skyRadius);
     },
     miharaTown,
+    roadBodies(x,z){
+      const out=[];
+      for(const list of [miharaTown.fixtures,exterior.fixtures,miharaTown.traffic])
+        for(const obj of list)if(Math.abs(obj.x-x)<12 && Math.abs(obj.z-z)<12)out.push(obj);
+      return out;
+    },
     detonateAt(x, y, z, radius, power, beamFromY = null) {
       return miharaTown.detonateAt(x, y, z, radius, power, beamFromY);
     },
@@ -861,13 +867,14 @@ export function buildKonbiniScene(THREE, opts = {}) {
     countTargetsInRadius(x, z, radius) {
       return miharaTown.countTargetsInRadius(x, z, radius);
     },
-    setBlastPreview(x, y, z, radius, hitCount, visible) {
-      return miharaTown.setBlastPreview(x, y, z, radius, hitCount, visible);
+    setBlastPreview(x, y, z, radius, hitCount, visible, driving=false) {
+      return miharaTown.setBlastPreview(x, y, z, radius, hitCount, visible, driving);
     },
     drainChainCollapsed() {
       return miharaTown.drainChainCollapsed();
     },
     restoreAllBuildings() {
+      for(const f of exterior.fixtures)f.reset();
       return miharaTown.restoreAllBuildings();
     },
     getDestructionStats() {

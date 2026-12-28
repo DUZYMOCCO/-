@@ -1,0 +1,1218 @@
+{
+ "approach": {
+  "deformation": {
+   "fore": 0,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 7.848897407602098e-17,
+  "z": 12.859088888888877,
+  "speed": 19.227333333333327,
+  "damage": {
+   "front": 0,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0,
+   "roll": 0,
+   "lock": 0,
+   "serial": 0,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": null,
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -188.8609914199125,
+     "z": -488.7935184577511
+    },
+    {
+     "x": -893.1449769141243,
+     "z": 304.93128205065045
+    }
+   ]
+  },
+  "plate": false
+ },
+ "stop": {
+  "deformation": {
+   "fore": 0.51555726066608,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 1.0456769436164851e-15,
+  "z": 7.798790666666689,
+  "speed": -1.987586666666633,
+  "damage": {
+   "front": 0.8242456140350845,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.21726878496408297,
+   "roll": 3.1433345131613235e-17,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "solid",
+   "id": "shop",
+   "speed": 17.060666666666606,
+   "x": 7.580563686722113e-16,
+   "z": 5.18,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8242456140350845,
+   "approach": 17.060666666666606
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -191.48288285946742,
+     "z": -485.7726435382639
+    },
+    {
+     "x": -885.8931824105922,
+     "z": 296.6601590024452
+    }
+   ]
+  },
+  "plate": true
+ },
+ "bonnet": {
+  "deformation": {
+   "fore": 0.51555726066608,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 1.1241680938474423e-15,
+  "z": 7.954216000000022,
+  "speed": -1.3375866666666214,
+  "damage": {
+   "front": 0.8242456140350845,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.09762515808291738,
+   "roll": 1.5609337241362185e-17,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 4.633545677484031,
+  "hit": {
+   "type": "carImpact",
+   "kind": "solid",
+   "id": "shop",
+   "speed": 17.060666666666606,
+   "x": 7.580563686722113e-16,
+   "z": 5.18,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8242456140350845,
+   "approach": 17.060666666666606
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -192.00726114737841,
+     "z": -485.1684685543665
+    },
+    {
+     "x": -884.4428235098857,
+     "z": 295.005934392804
+    }
+   ]
+  },
+  "plate": true
+ },
+ "reset": {
+  "deformation": {
+   "fore": 0,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 1.1241680938474423e-15,
+  "z": 7.954216000000022,
+  "speed": 0,
+  "damage": {
+   "front": 0,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0,
+   "roll": 0,
+   "lock": 0,
+   "serial": 0,
+   "last": null
+  },
+  "camera": 4.633545677484031,
+  "hit": {
+   "type": "carImpact",
+   "kind": "solid",
+   "id": "shop",
+   "speed": 17.060666666666606,
+   "x": 7.580563686722113e-16,
+   "z": 5.18,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8242456140350845,
+   "approach": 17.060666666666606
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -192.1820539100154,
+     "z": -484.9670768930673
+    },
+    {
+     "x": -883.9593705429837,
+     "z": 294.4545261895905
+    }
+   ]
+  },
+  "plate": false
+ },
+ "impact": {
+  "deformation": {
+   "fore": 0.5510894283901555,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 1,
+   "activeChunks": 96,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 10,
+   "effects": 0,
+   "glassShards": 22,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 123.5,
+  "z": 10.765808888888898,
+  "speed": 5.04393333333332,
+  "damage": {
+   "front": 0.8810526315789458,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.6748231781170597,
+   "roll": 8.544316463090934e-17,
+   "lock": 0.12666666666666607,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carRamImpact",
+   "kind": "wall",
+   "id": "bld_1698",
+   "speed": 18.13999999999997,
+   "x": 123.5,
+   "z": 8.700000000000001,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8810526315789458,
+   "approach": 18.13999999999997
+  },
+  "count": 1,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -193.40560324847436,
+     "z": -483.5573352639733
+    },
+    {
+     "x": -880.5751997746687,
+     "z": 290.5946687670947
+    }
+   ]
+  },
+  "plate": true
+ },
+ "collapse": {
+  "deformation": {
+   "fore": 0.5510894283901555,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 1,
+   "activeChunks": 65,
+   "sleepingChunks": 31,
+   "fallingParts": 0,
+   "dust": 11,
+   "effects": 0,
+   "glassShards": 22,
+   "scorchMarks": 0,
+   "maxPileHeight": 0.3528
+  },
+  "x": 123.5,
+  "z": 8.974448888888897,
+  "speed": 1.1439333333332486,
+  "damage": {
+   "front": 0.8810526315789458,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.005553624058718711,
+   "roll": 1.2812695390074272e-18,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carRamImpact",
+   "kind": "wall",
+   "id": "bld_1698",
+   "speed": 18.13999999999997,
+   "x": 123.5,
+   "z": 8.700000000000001,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8810526315789458,
+   "approach": 18.13999999999997
+  },
+  "count": 1,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -196.55187297594028,
+     "z": -479.93228536058865
+    },
+    {
+     "x": -871.8730463704306,
+     "z": 280.6693211092489
+    }
+   ]
+  },
+  "plate": true
+ },
+ "rubble": {
+  "deformation": {
+   "fore": 0.5510894283901555,
+   "aft": 0
+  },
+  "rubble": 26,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 1,
+   "activeChunks": 0,
+   "sleepingChunks": 96,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0.9240000000000003
+  },
+  "x": 123.5,
+  "z": 8.89212666666669,
+  "speed": 0,
+  "damage": {
+   "front": 0.8810526315789458,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 1.5332292976713008e-08,
+   "roll": 1.7520330889368656e-23,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carRamImpact",
+   "kind": "wall",
+   "id": "bld_1698",
+   "speed": 18.13999999999997,
+   "x": 123.5,
+   "z": 8.700000000000001,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8810526315789458,
+   "approach": 18.13999999999997
+  },
+  "count": 1,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -204.94192558251606,
+     "z": -470.2654856182296
+    },
+    {
+     "x": -848.6673039591286,
+     "z": 254.20172735499264
+    }
+   ]
+  },
+  "plate": true
+ },
+ "rebuilt": {
+  "deformation": {
+   "fore": 0,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 123.5,
+  "z": 10.832,
+  "speed": 0,
+  "damage": {
+   "front": 0,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0,
+   "roll": 0,
+   "lock": 0,
+   "serial": 0,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carRamImpact",
+   "kind": "wall",
+   "id": "bld_1698",
+   "speed": 18.13999999999997,
+   "x": 123.5,
+   "z": 8.700000000000001,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.8810526315789458,
+   "approach": 18.13999999999997
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -205.11671834515303,
+     "z": -470.0640939569305
+    },
+    {
+     "x": -848.1838509922263,
+     "z": 253.65031915177883
+    }
+   ]
+  },
+  "plate": false
+ },
+ "tree": {
+  "deformation": {
+   "fore": 0.5724878082717811,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 80.51117597249328,
+  "z": 20.44283146147323,
+  "speed": -1.432199999999961,
+  "damage": {
+   "front": 0.9152631578947361,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.08303080040541126,
+   "roll": -0.0,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "wood",
+   "id": null,
+   "speed": 18.789999999999985,
+   "x": 80.51117597249328,
+   "z": 23.30681562345305,
+   "nx": -0.0,
+   "nz": -1,
+   "zone": "front",
+   "strength": 0.9152631578947361,
+   "approach": 18.789999999999985
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 1,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -207.214231496797,
+     "z": -467.64739402134074
+    },
+    {
+     "x": -842.3824153894008,
+     "z": 247.03342071321475
+    }
+   ]
+  },
+  "plate": true
+ },
+ "rail": {
+  "deformation": {
+   "fore": 0.5724878082717811,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 4.5,
+  "z": 19.548920000000024,
+  "speed": -1.4322000000000754,
+  "damage": {
+   "front": 0.9152631578947383,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.0830308004054223,
+   "roll": -0.0,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "rail",
+   "id": null,
+   "speed": 18.790000000000028,
+   "x": 4.5,
+   "z": 22.392999999999997,
+   "nx": -0.0,
+   "nz": -1,
+   "zone": "front",
+   "strength": 0.9152631578947383,
+   "approach": 18.790000000000028
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -217.87659001765368,
+     "z": -455.3625026820928
+    },
+    {
+     "x": -812.8917844083708,
+     "z": 213.39752031718058
+    }
+   ]
+  },
+  "plate": true
+ },
+ "pole": {
+  "deformation": {
+   "fore": 0.5653550112050265,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 5.8,
+  "z": 16.133279999999974,
+  "speed": -1.6098666666667363,
+  "damage": {
+   "front": 0.903859649122809,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.10705479001388868,
+   "roll": 1.7117045989422902e-17,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "pole",
+   "id": null,
+   "speed": 18.57333333333337,
+   "x": 5.8,
+   "z": 13.262,
+   "nx": 0,
+   "nz": 1,
+   "zone": "front",
+   "strength": 0.903859649122809,
+   "approach": 18.57333333333337
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -228.71374130114737,
+     "z": -442.8762196815457
+    },
+    {
+     "x": -782.9177004604392,
+     "z": 179.21021171793328
+    }
+   ]
+  },
+  "plate": true
+ },
+ "vending": {
+  "deformation": {
+   "fore": 0.5582222141382721,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 1.8701422222222541,
+  "z": 6.43,
+  "speed": -1.7875333333333971,
+  "damage": {
+   "front": 0.8924561403508796,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.13800786873019558,
+   "roll": 1.0671367693314341e-17,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 4.806304027199956,
+  "hit": {
+   "type": "carImpact",
+   "kind": "vending",
+   "id": null,
+   "speed": 18.35666666666671,
+   "x": 4.598000000000001,
+   "z": 6.43,
+   "nx": -1,
+   "nz": 0,
+   "zone": "front",
+   "strength": 0.8924561403508796,
+   "approach": 18.35666666666671
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -239.55089258464105,
+     "z": -430.38993668099863
+    },
+    {
+     "x": -752.943616512507,
+     "z": 145.02290311868526
+    }
+   ]
+  },
+  "plate": true
+ },
+ "cars": {
+  "deformation": {
+   "fore": 0.6254897763281494,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 232.37098678823997,
+  "z": 16.096781206231537,
+  "speed": 1.113814111802016,
+  "damage": {
+   "front": 1,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0.20189651799466715,
+   "roll": 8.512773094837245e-17,
+   "lock": 0,
+   "serial": 1,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "traffic",
+   "id": "traffic_2",
+   "speed": 26.84620637409518,
+   "x": 230.5798173958625,
+   "z": 16.120423885645177,
+   "nx": 0.9999128969571444,
+   "nz": -0.013198427890141744,
+   "zone": "front",
+   "strength": 1,
+   "approach": 18.790000000000028
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": true,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 0,
+   "damaged": 1,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -249.86366558022377,
+     "z": -418.507828664349
+    },
+    {
+     "x": -724.4198914652816,
+     "z": 112.4898191290788
+    }
+   ]
+  },
+  "plate": true
+ },
+ "fall": {
+  "deformation": {
+   "fore": 0,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 50.81841336108441,
+  "z": 23.837439524332652,
+  "speed": 0,
+  "damage": {
+   "front": 0,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0,
+   "roll": 0,
+   "lock": 0,
+   "serial": 0,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "traffic",
+   "id": "traffic_2",
+   "speed": 26.84620637409518,
+   "x": 230.5798173958625,
+   "z": 16.120423885645177,
+   "nx": 0.9999128969571444,
+   "nz": -0.013198427890141744,
+   "zone": "front",
+   "strength": 1,
+   "approach": 18.790000000000028
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 1,
+   "alert": 1,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -261.3999879142654,
+     "z": -405.2159790186053
+    },
+    {
+     "x": -692.5119956497412,
+     "z": 76.09687771697645
+    }
+   ]
+  },
+  "plate": false
+ },
+ "stand": {
+  "deformation": {
+   "fore": 0,
+   "aft": 0
+  },
+  "rubble": 0,
+  "destruction": {
+   "totalBuildings": 2228,
+   "destroyedBuildings": 0,
+   "activeChunks": 0,
+   "sleepingChunks": 0,
+   "fallingParts": 0,
+   "dust": 0,
+   "effects": 0,
+   "glassShards": 0,
+   "scorchMarks": 0,
+   "maxPileHeight": 0
+  },
+  "x": 50.81841336108441,
+  "z": 23.837439524332652,
+  "speed": 0,
+  "damage": {
+   "front": 0,
+   "rear": 0,
+   "left": 0,
+   "right": 0,
+   "kick": 0,
+   "roll": 0,
+   "lock": 0,
+   "serial": 0,
+   "last": null
+  },
+  "camera": 6.2,
+  "hit": {
+   "type": "carImpact",
+   "kind": "traffic",
+   "id": "traffic_2",
+   "speed": 26.84620637409518,
+   "x": 230.5798173958625,
+   "z": 16.120423885645177,
+   "nx": 0.9999128969571444,
+   "nz": -0.013198427890141744,
+   "zone": "front",
+   "strength": 1,
+   "approach": 18.790000000000028
+  },
+  "count": 0,
+  "building": {
+   "phase": "whole",
+   "far": false,
+   "wallParts": 57,
+   "proxyParts": 0
+  },
+  "life": {
+   "fallen": 0,
+   "alert": 1,
+   "damaged": 0,
+   "pedestrians": 96,
+   "cars": 28,
+   "trainCars": 12,
+   "trainHeads": [
+    {
+     "x": -274.85903063731405,
+     "z": -389.70882109857104
+    },
+    {
+     "x": -655.2861171982775,
+     "z": 33.63844606952387
+    }
+   ]
+  },
+  "plate": false
+ },
+ "errors": [],
+ "video": {
+  "log": [
+   {
+    "type": "carImpact",
+    "kind": "solid",
+    "id": "shop",
+    "speed": 16.953100000000017,
+    "x": 8.192887086295793e-16,
+    "z": 5.18,
+    "nx": 0,
+    "nz": 1,
+    "zone": "front",
+    "strength": 0.8185842105263167,
+    "approach": 16.953100000000017
+   },
+   {
+    "type": "trafficHorn"
+   },
+   {
+    "type": "carImpact",
+    "kind": "traffic",
+    "id": "traffic_0",
+    "speed": 21.582482552654575,
+    "x": 133.7983271238595,
+    "z": 16.987358100562172,
+    "nx": 0.999970140536544,
+    "nz": -0.0077277445172838554,
+    "zone": "front",
+    "strength": 1,
+    "approach": 17.710999999999988
+   },
+   {
+    "type": "carImpact",
+    "kind": "traffic",
+    "id": "traffic_0",
+    "speed": 2.979005136261137,
+    "x": 132.8382953093029,
+    "z": 16.99477720268394,
+    "nx": 0.999970140536544,
+    "nz": -0.007727744517283733,
+    "zone": "front",
+    "strength": 0.08310553348742826,
+    "approach": 2.8121356428806927
+   },
+   {
+    "type": "carRamImpact",
+    "kind": "wall",
+    "id": "bld_1698",
+    "speed": 17.16955000000001,
+    "x": 123.5,
+    "z": 8.700000000000001,
+    "nx": 0,
+    "nz": 1,
+    "zone": "front",
+    "strength": 0.8299763157894743,
+    "approach": 17.16955000000001
+   }
+  ],
+  "final": {
+   "deformation": {
+    "fore": 0,
+    "aft": 0
+   },
+   "rubble": 0,
+   "destruction": {
+    "totalBuildings": 2228,
+    "destroyedBuildings": 0,
+    "activeChunks": 0,
+    "sleepingChunks": 0,
+    "fallingParts": 0,
+    "dust": 0,
+    "effects": 0,
+    "glassShards": 0,
+    "scorchMarks": 0,
+    "maxPileHeight": 0
+   },
+   "x": 123.5,
+   "z": 10.832,
+   "speed": 0,
+   "damage": {
+    "front": 0,
+    "rear": 0,
+    "left": 0,
+    "right": 0,
+    "kick": 0,
+    "roll": 0,
+    "lock": 0,
+    "serial": 0,
+    "last": null
+   },
+   "camera": 6.2,
+   "hit": {
+    "type": "carRamImpact",
+    "kind": "wall",
+    "id": "bld_1698",
+    "speed": 17.16955000000001,
+    "x": 123.5,
+    "z": 8.700000000000001,
+    "nx": 0,
+    "nz": 1,
+    "zone": "front",
+    "strength": 0.8299763157894743,
+    "approach": 17.16955000000001
+   },
+   "count": 0,
+   "building": {
+    "phase": "whole",
+    "far": false,
+    "wallParts": 57,
+    "proxyParts": 0
+   },
+   "life": {
+    "fallen": 0,
+    "alert": 0,
+    "damaged": 0,
+    "pedestrians": 96,
+    "cars": 28,
+    "trainCars": 12,
+    "trainHeads": [
+     {
+      "x": -459.93316313707294,
+      "z": -178.7360023885744
+     },
+     {
+      "x": -444.920237964883,
+      "z": -201.6779569052907
+     }
+    ]
+   },
+   "plate": false
+  }
+ }
+}

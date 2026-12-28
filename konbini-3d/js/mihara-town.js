@@ -4,11 +4,12 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
+import {fixture} from './drive.js?v=24';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=23';
-import { createTownLife } from './town-life.js?v=22';
-import { TIME_PRESETS } from './exterior-scenery.js?v=23';
-import { DestructionSim, createDestructionView } from './destruction-engine.js?v=23';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=24';
+import { createTownLife } from './town-life.js?v=24';
+import { TIME_PRESETS } from './exterior-scenery.js?v=24';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=24';
 
 export function sampleTownGroundY(townData, x, z) {
   if (!townData || !townData.dem || !townData.dem.cm) return 0;
@@ -933,6 +934,14 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
     dm.scale.set(11.5, 11.5, 1);
     dm.updateMatrix();
     avePools.setMatrixAt(i, dm.matrix);
+    avenue.fixtures.push(fixture('pole',px,pz,.16,.16,(x,z)=>{
+      dm.rotation.set(z*.42,0,-x*.42);dm.scale.set(1,1,1);
+      for(const [m,h,off] of [[poles,3.78,0],[bulbs,5.75,-.85]]){
+        dm.position.set(0,h,off).applyQuaternion(dm.quaternion);
+        dm.position.add(new THREE.Vector3(px,gy,pz));
+        dm.updateMatrix();m.setMatrixAt(i,dm.matrix);m.instanceMatrix.needsUpdate=true;
+      }
+    }));
   });
   poles.instanceMatrix.needsUpdate = true;
   bulbs.instanceMatrix.needsUpdate = true;
@@ -1060,19 +1069,24 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const pendingChainForGame = [];
   let pavilion;
   let allColliderRecords = [];
+  let revision=0, nextSync=0;
+  const impactSounds=[];
 
   const syncActiveColliders = () => {
     colliders = destroyedIds.size === 0
       ? allColliderRecords
       : allColliderRecords.filter((c) => !c.bldId || !destroyedIds.has(c.bldId));
     if(pavilion)colliders=colliders.concat(pavilion.colliders());
+    revision=destructionSim.panelRevision;
+    colliders=colliders.concat(destructionSim.rubbleBounds());
     if (opts.onCollidersReady) opts.onCollidersReady(colliders);
   };
 
   const controller = {
+    fixtures:avenue.fixtures, traffic:townLife.traffic,
     getStreamStats: avenue.stats,
     getPavilion: ()=>pavilion?.status(),
-    drainImpacts: ()=>pavilion?.drainSounds()||[],
+    drainImpacts: ()=>impactSounds.splice(0).concat(pavilion?.drainSounds()||[]),
     isReady: () => ready,
     isOuterReady: () => outerReady,
     getGroundY: getUnifiedGroundY,
@@ -1083,8 +1097,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     countTargetsInRadius(x, z, radius = 14) {
       return destructionSim.countInRadius(x, z, radius);
     },
-    setBlastPreview(x, y, z, radius, hitCount, visible) {
-      destructionView.setBlastPreview(x, y, z, radius, hitCount, visible);
+    setBlastPreview(x, y, z, radius, hitCount, visible, driving=false) {
+      destructionView.setBlastPreview(x, y, z, radius, hitCount, visible, driving);
     },
     drainChainCollapsed() {
       if (pendingChainForGame.length === 0) return [];
@@ -1092,6 +1106,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     },
     pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist = 650) {
       return destructionSim.pickTarget(ox, oy, oz, dx, dy, dz, maxDist);
+    },
+    ram(event) {
+      const hit=destructionSim.ram(event);
+      if(hit)syncActiveColliders();
+      return hit;
     },
     detonateAt(x, y, z, radius = 18, power = 24, beamFromY = null) {
       if (beamFromY != null) destructionView.triggerBeam(x, y, z, beamFromY);
@@ -1103,6 +1122,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       restoreAllSlices(sliceBackup, extraMeshSets);
       destroyedIds.clear();
       pendingChainForGame.length = 0;
+      for(const item of avenue.fixtures)item.reset();
+      townLife.restore();
+      impactSounds.length=0;nextSync=0;
       destructionSim.reset();
       destructionView.reset();
       pavilion?.reset();
@@ -1113,6 +1135,15 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       townLife.update(dt, elapsed, playerInfo);
       pavilion?.update(dt,playerInfo);
       destructionView.sync(dt,playerInfo);
+      const contact=destructionSim.panelContact;
+      if(contact){
+        if(playerInfo && Math.hypot(contact.x-playerInfo.x,contact.z-playerInfo.z)<50)impactSounds.push('panel');
+        destructionSim.panelContact=null;
+      }
+      nextSync-=dt;
+      if(revision!==destructionSim.panelRevision && nextSync<=0){
+        syncActiveColliders();nextSync=.35;
+      }
       const chains = destructionSim.drainChainCollapsed();
       if (chains.length > 0) {
         syncActiveColliders();

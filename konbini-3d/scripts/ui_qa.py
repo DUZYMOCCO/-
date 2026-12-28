@@ -31,7 +31,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Preview) as server,sync_playwright() as
   p.locator('#k3-restore-btn').click()
   p.wait_for_function("ui.view.store.miharaTown.getPavilion().phase==='whole'")
   result=p.evaluate("""async()=>{
-    const s=(await import('./js/sfx.js?v=23')).getSfxDebugState();
+    const s=(await import('./js/sfx.js?v=24')).getSfxDebugState();
     return {phase:ui.game.phase,mode:ui.game.player.travelMode,budget:ui.game.sales,destroyed:ui.game.destroyedBuildings,decoded:s.decodedIds.filter(k=>['glass_fall','panel_land'].includes(k)),audioContext:s.ctxState,stream:ui.view.store.miharaTown.getStreamStats()};
   }""")
   result['errors']=errors

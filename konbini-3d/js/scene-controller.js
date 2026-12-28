@@ -1,12 +1,14 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
+import {chaseDistance,pedestrianStep} from './drive.js?v=24';
+import {createCrashView} from './crash-view.js?v=24';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=23';
+import { buildKonbiniScene } from './store-builder.js?v=24';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=23';
-import { TIME_PRESETS } from './exterior-scenery.js?v=23';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=24';
+import { TIME_PRESETS } from './exterior-scenery.js?v=24';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -448,6 +450,7 @@ export class Konbini3DView {
         car.visible = false;
         this.scene.add(car);
         this.playerCar = car;
+        this.crashView=createCrashView(THREE,this.scene,car);
       },
       undefined,
       () => {}
@@ -635,11 +638,13 @@ export class Konbini3DView {
       this.scene.environment = this.envCache.get(preset.id).texture;
     }
 
+    const driving=game.phase==='spectate'&&game.player.travelMode==='drive';
     if (this.store.update) {
       this.store.update(dt, game.phaseTime, {
         x: game.player.x,
         z: game.player.z,
-        drive: game.phase === 'spectate' && game.player.travelMode === 'drive',
+        drive:driving,car:game.player,
+        horn:()=>game.events.push({type:'trafficHorn'}),
       });
     }
     if (this.store.drainChainCollapsed) {
@@ -843,6 +848,11 @@ export class Konbini3DView {
         this.customerMeshes.set(c.uid, entry);
       }
       updateHumanRig(entry, c);
+      if(game.phase==='spectate' && c.z>5.18 && c.state!=='launched' && (driving||c.reaction)){
+        const r=pedestrianStep(c,c.x,c.z,driving?game.player:null,dt);
+        entry.root.position.set(c.x+r.x,c.y+r.lift+.16*Math.abs(Math.sin(r.tilt)),c.z+r.z);
+        if(r.alert||r.fall)entry.root.rotation.set(0,r.yaw,-r.tilt,'YXZ');
+      }
 
       // 喫煙者の煙
       if (c.nuisanceType === 'smoker' && c.state === 'acting' && Math.random() < dt * 4.5) {
@@ -952,15 +962,17 @@ export class Konbini3DView {
           this.playerCarTailMat.emissiveIntensity = game.player.braking ? 2.4 : 0.72;
         }
       }
+      this.crashView(game.player,dt,this.store.getGroundY);
     }
 
     if (mode === 'drive') {
-      const chaseDist = 6.2;
-      const chaseH = 2.55;
+      const clear=chaseDistance(game.player,game.roadBodies);
+      const chaseDist=this.chaseDist=Math.min(clear,(this.chaseDist??clear)+dt*6);
+      const chaseH = 2.55+shakeY+.16*(6.2-chaseDist);
       const cx = game.player.x - Math.sin(game.player.yaw) * chaseDist;
       const cz = game.player.z - Math.cos(game.player.yaw) * chaseDist;
       const camGroundY = this.store.getGroundY ? this.store.getGroundY(cx, cz) : groundY;
-      this.camera.position.set(cx, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
+      this.camera.position.set(cx+shakeX, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
       this.camera.lookAt(
         game.player.x + Math.sin(game.player.yaw) * 6.0,
         groundY + 1.35 + Math.sin(game.player.pitch) * 3.0,
@@ -1027,7 +1039,7 @@ export class Konbini3DView {
         const hitCount = this.store.countTargetsInRadius
           ? this.store.countTargetsInRadius(hit.x, hit.z, spec.radius)
           : 0;
-        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, true);
+        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, !driving || Math.abs(game.player.carSpeed)<.5, driving);
         this.lastBlastPreview = { hit, hitCount, spec };
       } else {
         this.store.setBlastPreview(0, 0, 0, 1, 0, false);
@@ -1138,17 +1150,19 @@ export class Konbini3DView {
     return { hit, ...res };
   }
 
-  detonateCarRam(game, x, z) {
-    if (!this.store.detonateAt) return null;
-    const gy = this.store.getGroundY ? this.store.getGroundY(x, z) : 0;
-    const res = this.store.detonateAt(x, gy + 1.5, z, 11, 24, null);
-    game.recordDestruction(res.collapsed, { x, y: gy + 1.5, z }, false);
-    return res;
+  carContact(game,event) {
+    if(event.kind!=='wall')return;
+    const hit=this.store.miharaTown.ram(event);
+    if(!hit)return;
+    game.recordDestruction([hit],event);
+    // Keep some forward momentum only once the contacted collider is actually removed.
+    if(!hit.staged)game.player.carSpeed=event.approach*.29;
   }
 
   restoreTown(game) {
     if (game.consumeRestore && !game.consumeRestore()) return false;
     if (this.store.restoreAllBuildings) this.store.restoreAllBuildings();
+    for(const c of game.customers)delete c.reaction;
     this.lastBlastPreview = null;
     if (this.store.setBlastPreview) this.store.setBlastPreview(0, 0, 0, 1, 0, false);
     return true;

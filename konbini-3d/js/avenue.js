@@ -1,5 +1,6 @@
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { HERO_AVENUE_ROUTE } from './town-life.js?v=22';
+import {fixture} from './drive.js?v=24';
+import { HERO_AVENUE_ROUTE } from './town-life.js?v=24';
 
 export function streetZ(x) {
   for (let i = 1; i < HERO_AVENUE_ROUTE.length; i++) {
@@ -83,6 +84,7 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
     mesh.count++;
   }
   let planting=[];
+  const fixtures=[],tilt=new T.Matrix4(),axis=new T.Vector3();
   function initTrees(spots) {
     const all = planting = avenueSpots(spots,limit);
     const border=batch(parent,'shop_hedge',plane,hedge,260,true);
@@ -107,11 +109,17 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
         stem.translate(0,2.225,0);
         const meshes = [geo.wood,stem,geo.crown,geo.mid,geo.far].map((g,i)=>
           batch(parent,file+'_'+i,g,i<2?bark:foliage,members.length,i===0||i===2));
-        treeSets.push({meshes, members:members.map(([x,z,s,lot],i)=>({
+        const trees=members.map(([x,z,s,lot],i)=>({
           x,z,s,base:heightAt(x,z)+(lot ? .015:.16),rot:i*2.39996+k,
           hue:['#dbedb9','#b5daac','#deed92','#e9edc9','#badc92'][i%5],lod:-1,
           offset:5*Math.sin(i*3.422+x)
-        }))});
+        }));
+        for(const t of trees){
+          fixtures.push(fixture('wood',t.x,t.z,.19*t.s,.19*t.s,(x,z)=>{
+            t.dx=x;t.dz=z;t.lod=-1;lastX=Infinity;
+          }));
+        }
+        treeSets.push({meshes,members:trees});
         treesReady++; lastX=Infinity;
         updateTrees();
       },undefined,err=>console.warn('avenue GLB',file,err));
@@ -129,10 +137,15 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       }
       if (!dirty) continue;
       for (const m of meshes) m.count=0;
-      for (const {x,z,s,base,rot,hue,lod} of members) {
+      for (const {x,z,s,base,rot,hue,lod,dx,dz} of members) {
         const w=s*(1+.1*Math.cos(rot)), h=s*(1+.07*Math.sin(rot));
         place(meshes[lod===0?0:1],x,base,z,w,h,w,null,0,rot);
         place(meshes[2+lod],x,base,z,w,h,w,hue,0,rot);
+        if(dx||dz) {
+          tilt.makeRotationAxis(axis.set(dz,0,-dx).normalize(),Math.hypot(dx,dz)*.88);
+          point.matrix.premultiply(tilt).setPosition(x,base,z);
+          for(const m of [meshes[lod===0?0:1],meshes[2+lod]])m.setMatrixAt(m.count-1,point.matrix);
+        }
       }
       for (const m of meshes) {
         m.instanceMatrix.needsUpdate=true;
@@ -247,7 +260,7 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       if (!abort.signal.aborted) {failed.set(key,performance.now()+15000);console.warn('cell',key,e);}
     }).finally(()=>loading.delete(key));
   }
-  return {soil,initTrees,update,
+  return {soil,initTrees,update,fixtures,
     setRoads(pages,factory){roads=pages;roadFactory=factory;},
     stats:()=>({resident:[...current.keys()],loaded,evicted,treesReady,limit,failed:failed.size,
       treeLOD:treeSets.map(s=>s.meshes.slice(2).map(m=>m.count))}),

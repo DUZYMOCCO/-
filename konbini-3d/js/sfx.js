@@ -151,7 +151,34 @@ export function getSfxDebugState() {
 }
 
 export function playMaterialImpact(kind) {
-  playSample(kind==='glass'?'glass_fall':'panel_land',{volume:.91,rateMin:.98,rateMax:1.02});
+  if(kind==='panel')playSample('panel_land',{volume:.58,rateMin:.66,rateMax:.91});
+  else playSample(kind==='glass'?'glass_fall':'panel_land',{volume:.91,rateMin:.98,rateMax:1.02});
+}
+
+export function playRoadSound(kind,strength=1) {
+  if(sound.isMuted)return;
+  const c=ensureCtx();
+  if(!c)return;
+  const horn=kind==='horn';
+  const metal=['rail','traffic','vending','metal'].includes(kind);
+  const volume=.15+.48*strength;
+  if(!horn){
+    const sample=kind==='wood'?'punch_baki':metal?'ragdoll_crash':'panel_land';
+    playSample(sample,{volume,rateMin:.78,rateMax:.92});
+    if((kind==='wall'||kind==='vending')&&strength>.28)playSample('glass_fall',{volume:.54});
+  }
+  const tones=horn?[392,493]:metal?[161,510,1050]:kind==='wood'?[120,212]:[68,93];
+  for(const hz of tones){
+    const osc=c.createOscillator(),gain=c.createGain(),t=c.currentTime;
+    const span=horn?.27:metal?.38:.16;
+    osc.type=horn?'triangle':'sine';osc.frequency.value=hz;
+    if(!horn)osc.frequency.exponentialRampToValueAtTime(hz*(metal?.91:.55),t+span);
+    gain.gain.setValueAtTime(.001,t);
+    gain.gain.linearRampToValueAtTime(.13*volume,t+.008);
+    if(horn)gain.gain.setValueAtTime(.11,t+.22);
+    gain.gain.exponentialRampToValueAtTime(.001,t+span);
+    osc.connect(gain).connect(masterBus);osc.start(t);osc.stop(t+span+.01);
+  }
 }
 
 export function playDoorChime() {

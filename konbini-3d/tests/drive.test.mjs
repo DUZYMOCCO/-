@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {KonbiniActionGame,setTownColliders,clearTownColliders} from '../js/engine.js';
+import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=24';
+import {DestructionSim} from '../js/destruction-engine.js';
+import * as THREE from '../vendor/r188/three.module.min.js';
+import {createTownLife} from '../js/town-life.js';
+
+const wall={minX:70,maxX:100,minZ:85,maxZ:90,bldId:'first'};
+function drive(x,z,yaw,kmh) {
+  const g=new KonbiniActionGame();
+  g.startSpectate();g.setTravelMode('drive');g.drainEvents();
+  Object.assign(g.player,{x,z,yaw,carYaw:yaw,carSpeed:kmh/3.6});
+  return g;
+}
+function run(g,hz) {
+  for(let i=0;i<Math.ceil(hz*.12);i++){g.player.lastDriveInput=true;g.step(1/hz);}
+  return g.drainEvents().filter(e=>e.type==='carRamImpact'||e.type==='carImpact');
+}
+test('front, grazing and rear impacts use normal speed at 30, 60 and 144 Hz',t=>{
+  setTownColliders([wall]);t.after(clearTownColliders);
+  for(const hz of [30,60,144]){
+    for(const kmh of [0,15,50,70]){
+      const g=drive(80,82.85,0,kmh),hits=run(g,hz);
+      assert.equal(hits.length,kmh?1:0);
+      assert.equal(hits[0]?.type==='carRamImpact',kmh===70);
+      assert.ok(g.player.z+sedan.l<=85);
+      if(kmh)assert.ok(g.player.carSpeed<0);
+    }
+    const graze=drive(80,83.46,75*Math.PI/180,70);
+    const hits=run(graze,hz);
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].type,'carImpact');
+    assert.ok(Math.abs(hits[0].speed-5.033)<.001);
+    assert.ok(graze.player.carSpeed>16);
+    const rear=drive(80,82.8,Math.PI,-24);
+    assert.equal(run(rear,hz)[0].zone,'rear');
+  }
+});
+test('door blocks a sedan, chase retracts before the wall, repair works without a collapse',()=>{
+  const g=drive(0,7.9,Math.PI,70);
+  assert.equal(run(g,60)[0].id,'shop');
+  assert.ok(g.player.z>=5.18+sedan.l);
+  g.player.yaw=0;
+  const d=chaseDistance(g.player);
+  assert.ok(d<3 && g.player.z-d>5.18);
+  assert.equal(g.destroyedBuildings,0);
+  assert.ok(g.canRestore());assert.ok(g.consumeRestore());
+  assert.equal(g.player.damage.front,0);assert.equal(g.player.carSpeed,0);
+});
+test('thin fixtures cannot tunnel and restore resets their bend',()=>{
+  let bend=0;
+  const rail=fixture('rail',110,80,1.9,.04,(x,z)=>{bend=z});
+  const g=drive(110,77.5,0,70);
+  g.roadBodies=[rail];
+  assert.equal(run(g,20)[0].kind,'rail');
+  assert.ok(bend>.8);rail.reset();assert.equal(bend,0);
+  assert.ok(sweepBox({x:110,z:70,yaw:0,...sedan},rail,0,20));
+});
+test('ram chips then breaks only its target and clears delayed fragments on restore',()=>{
+  const sim=new DestructionSim();
+  const a=sim.registerBuilding({...wall,id:'first',cx:85,cz:87,h:6});
+  const b=sim.registerBuilding({...wall,id:'next',cx:85,cz:89,h:6});
+  const event={id:a.id,x:84,z:85,nx:0,nz:-1,speed:10};
+  assert.equal(sim.ram(event),null);assert.ok(sim.glassShards.length);
+  assert.equal(sim.ram({...event,speed:19}),a);
+  assert.ok(a.destroyed&&!b.destroyed);
+  assert.ok(sim.chunks.some(c=>c.delay>.5));assert.equal(sim.fallingParts.length,0);
+  for(let i=0;i<150;i++)sim.step(1/30);
+  assert.ok(sim.chunks.filter(c=>c.panel&&c.asleep).length>10);
+  assert.ok(sim.chunks.filter(c=>c.panel&&c.asleep).every(c=>Math.abs(c.x-84)>=2.09));
+  assert.ok(sim.panelContact);
+  assert.ok(sim.rubbleBounds().length>0);
+  assert.ok(!b.destroyed);sim.reset();
+  assert.equal(sim.rubbleBounds().length,0);
+  assert.equal(sim.panelContact,null);
+  assert.ok(!a.destroyed&&!sim.chunks.length&&!sim.glassShards.length&&!sim.pileGrid.size);
+});
+test('pedestrians see approaching cars, step clear, fall and stand after contact',()=>{
+  const p={},car=drive(90,60,0,65).player;
+  const alert=pedestrianStep(p,90.2,68,car,.05);
+  assert.ok(alert.alert>0&&alert.x>0);
+  const r=pedestrianStep(p,90,62,car,.05);
+  assert.ok(r.fall>0&&Math.abs(r.x)>1.3);
+  for(let i=0;i<10;i++)pedestrianStep(p,90,62,null,.05);
+  assert.ok(Math.abs(r.tilt)>1.3);
+  for(let i=0;i<50;i++)pedestrianStep(p,90,62,null,.05);
+  assert.equal(r.fall,0);assert.equal(Math.abs(r.tilt),0);
+});
+test('traffic brakes and honks, reacts to impact and resets damage',()=>{
+  const life=createTownLife(THREE,new THREE.Group(),()=>0);
+  const b=life.traffic[2],speed=Math.hypot(b.vx,b.vz);
+  let horns=0;
+  const info={x:b.x+Math.sin(b.yaw)*8,z:b.z+Math.cos(b.yaw)*8,drive:true,car:{carYaw:0,carSpeed:0},horn:()=>horns++};
+  Object.assign(info.car,{x:info.x,z:info.z});
+  life.update(.05,0,info);
+  assert.ok(Math.hypot(b.vx,b.vz)<speed && horns===1);
+  b.strike({strength:.9,nx:1,nz:0,speed:19});
+  assert.ok(b.shiftX<0 && b.spin!==0 && b.dent>0);
+  life.restore();assert.equal(life.getStats().damaged,0);
+  life.dispose();
+});

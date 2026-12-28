@@ -6,6 +6,8 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
+import {pedestrianStep, sweepBox, sedan} from './drive.js?v=24';
+
 // r188 puts the middle of the capsule UV island on +X.
 export function createPedTorso(THREE) {
   return new THREE.CapsuleGeometry(0.165, 0.36, 4, 10).rotateY(-Math.PI / 2);
@@ -652,10 +654,11 @@ export function createTownLife(THREE, parent, getGroundY) {
   ];
 
   // ---------------- 更新処理 ----------------
-  const updatePeds = (dt) => {
+  const pivot=new THREE.Matrix4(), offset=new THREE.Matrix4(), part=new THREE.Matrix4();
+  const updatePeds = (dt,car) => {
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      p.dist += p.dir * p.speed * dt;
+      if(!p.reaction?.fall && !p.reaction?.alert)p.dist += p.dir * p.speed * dt;
       if (p.dist >= p.route.totalLen - 3) {
         p.dist = p.route.totalLen - 3;
         p.dir = -1;
@@ -666,17 +669,19 @@ export function createTownLife(THREE, parent, getGroundY) {
       p.phase += p.speed * dt * 4.2;
 
       const s = samplePolyline(p.route, p.dist, p.dir < 0);
-      const px = s.x + s.lx * p.latOffset;
-      const pz = s.z + s.lz * p.latOffset;
+      let px = s.x + s.lx * p.latOffset;
+      let pz = s.z + s.lz * p.latOffset;
+      const r=pedestrianStep(p,px,pz,car,dt);
+      px+=r.x;pz+=r.z;
       const gy = (getGroundY ? getGroundY(px, pz) : 0) + 0.16;
-      const yaw = Math.atan2(s.ux, s.uz);
+      const yaw = r.fall||r.alert?r.yaw:Math.atan2(s.ux, s.uz);
       const hs = p.heightScale;
-      const swing = Math.sin(p.phase) * 0.26;
+      const swing = r.fall?.5*Math.sin(6*r.fall):Math.sin(p.phase)*.26;
       const bob = Math.abs(Math.sin(p.phase)) * 0.020;
       const torsoRoll = Math.sin(p.phase) * 0.025;
       const torsoYaw = yaw + Math.sin(p.phase) * 0.04;
-      const rx = -s.uz;
-      const rz = s.ux;
+      const rx = -Math.cos(yaw);
+      const rz = Math.sin(yaw);
 
       // 胴体（腰・首にしっかり重なって隙間ゼロ＋微かな左右ロール＆捻り）
       dummy.position.set(px, gy + (0.94 + bob) * hs, pz);
@@ -720,6 +725,16 @@ export function createTownLife(THREE, parent, getGroundY) {
       pedMeshes.armR.setMatrixAt(i, dummy.matrix);
       pedMeshes.handR.setMatrixAt(i, dummy.matrix);
 
+      if(r.fall) {
+        // Rotate all limb matrices around the same foot contact, never the world origin.
+        pivot.makeTranslation(px,gy+r.lift+.14*Math.abs(Math.sin(r.tilt)),pz)
+          .multiply(offset.makeRotationY(yaw)).multiply(offset.makeRotationZ(-r.tilt))
+          .multiply(offset.makeRotationY(-yaw)).multiply(offset.makeTranslation(-px,-gy,-pz));
+        for(const mesh of Object.values(pedMeshes)){
+          if(mesh===pedMeshes.shadow)continue;
+          mesh.getMatrixAt(i,part);mesh.setMatrixAt(i,part.premultiply(pivot));
+        }
+      }
       // 足元ソフトコンタクトシャドウ
       dummy.position.set(px, gy + 0.014, pz);
       dummy.rotation.set(0, 0, 0);
@@ -733,18 +748,37 @@ export function createTownLife(THREE, parent, getGroundY) {
     }
   };
 
+  const traffic=[];
+  let hornCooldown=0;
   const updateCars = (dt, playerInfo) => {
+    traffic.length=0;
+    hornCooldown=Math.max(0,hornCooldown-dt);
     const pDrive = !!(playerInfo && playerInfo.drive);
     const ppx = playerInfo?.x ?? 0;
     const ppz = playerInfo?.z ?? 0;
 
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
+      const body=c.body ??= {
+        kind:'traffic',id:'traffic_'+i,w:.94,l:2.2,shiftX:0,shiftZ:0,spin:0,dent:0,hold:0,
+        strike(e){
+          this.hold=1.4;
+          this.dent=Math.min(.2,this.dent+e.strength*.19);
+          this.spin=Math.max(-.78,Math.min(.78,this.spin+(.36+e.nx*Math.cos(this.yaw)-e.nz*Math.sin(this.yaw))*e.strength));
+          this.shiftX-=e.nx*Math.min(1.2,e.speed*.055);
+          this.shiftZ-=e.nz*Math.min(1.2,e.speed*.055);
+          c.curSpeed*=.15;
+        }
+      };
+      body.hold=Math.max(0,body.hold-dt);
+      const recover=body.hold?1:Math.exp(-1.45*dt);
+      body.shiftX*=recover;body.shiftZ*=recover;body.spin*=recover;
       const sNow = samplePolyline(c.route, c.dist, c.reverse);
       const cx0 = sNow.x + sNow.lx * c.laneOffset;
       const cz0 = sNow.z + sNow.lz * c.laneOffset;
 
-      let targetSpeed = c.speed;
+      let targetSpeed = body.hold?0:c.speed;
+      let braking=!!body.hold;
       if (pDrive) {
         const dx = ppx - cx0;
         const dz = ppz - cz0;
@@ -753,6 +787,15 @@ export function createTownLife(THREE, parent, getGroundY) {
         const lat = Math.abs(dx * sNow.lx + dz * sNow.lz);
         if (d < 7.5 || (ahead > 0 && ahead < 14.0 && lat < 3.6)) {
           targetSpeed = 0.0;
+          braking=true;
+          if(ahead>0&&lat<2.55&&d<11&&hornCooldown<=0&&c.curSpeed>3){
+            playerInfo.horn?.();hornCooldown=2.1;
+          }
+          if(ahead>3 && ahead<12 && lat<2.5 && !body.hold){
+            const sign=(dx*sNow.lx+dz*sNow.lz)>0?-1:1;
+            body.shiftX+=sign*sNow.lx*.94*dt;
+            body.shiftZ+=sign*sNow.lz*.94*dt;
+          }
         }
       }
       c.curSpeed += (targetSpeed - c.curSpeed) * Math.min(1, dt * 4.5);
@@ -762,14 +805,36 @@ export function createTownLife(THREE, parent, getGroundY) {
       if (c.dist < 0) c.dist += c.route.totalLen;
 
       const s = samplePolyline(c.route, c.dist, c.reverse);
-      const px = s.x + s.lx * c.laneOffset;
-      const pz = s.z + s.lz * c.laneOffset;
+      let px = s.x + s.lx * c.laneOffset+body.shiftX;
+      let pz = s.z + s.lz * c.laneOffset+body.shiftZ;
+      body.x=px;body.z=pz;body.yaw=Math.atan2(s.ux,s.uz)+body.spin;
+      if(pDrive && Math.abs(px-ppx)<10 && Math.abs(pz-ppz)<10){
+        const h=sweepBox(body,{x:ppx,z:ppz,yaw:playerInfo.car?.carYaw??0,...sedan},0,0);
+        if(h?.depth){
+          body.shiftX+=h.nx*h.depth;body.shiftZ+=h.nz*h.depth;
+          px=body.x+=h.nx*h.depth;pz=body.z+=h.nz*h.depth;
+          c.curSpeed=0;
+        }
+      }
+      // Yield behind an earlier car at a merge. Use the same oriented hull as the player contact.
+      if(pDrive && Math.abs(px-ppx)<55 && Math.abs(pz-ppz)<55){
+        for(const other of traffic){
+          if(Math.abs(other.x-px)>7||Math.abs(other.z-pz)>7)continue;
+          const overlap=sweepBox(body,other,0,0);
+          if(!overlap?.depth)continue;
+          body.shiftX+=overlap.nx*overlap.depth;body.shiftZ+=overlap.nz*overlap.depth;
+          px=body.x+=overlap.nx*overlap.depth;pz=body.z+=overlap.nz*overlap.depth;
+          c.curSpeed=0;braking=true;
+        }
+      }
+      body.vx=s.ux*c.curSpeed;body.vz=s.uz*c.curSpeed;
+      traffic.push(body);
       const gy = getGroundY ? getGroundY(px, pz) : 0;
-      const yaw = Math.atan2(s.ux, s.uz);
-
+      const yaw = body.yaw;
+      carMeshes.tail.setColorAt(i,colorTmp.set(braking?'#ffffff':'#883333'));
       dummy.position.set(px, gy + 0.03, pz);
       dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1, 1-body.dent);
       dummy.updateMatrix();
       carMeshes.body.setMatrixAt(i, dummy.matrix);
       carMeshes.cabin.setMatrixAt(i, dummy.matrix);
@@ -781,6 +846,7 @@ export function createTownLife(THREE, parent, getGroundY) {
       carMeshes.shadow.setMatrixAt(i, dummy.matrix);
     }
 
+    carMeshes.tail.instanceColor.needsUpdate=true;
     for (const key of Object.keys(carMeshes)) {
       carMeshes[key].instanceMatrix.needsUpdate = true;
     }
@@ -850,6 +916,12 @@ export function createTownLife(THREE, parent, getGroundY) {
   updateTrains(0);
 
   return {
+    traffic,
+    restore(){
+      for(const p of peds)delete p.reaction;
+      for(const c of cars)delete c.body;
+      hornCooldown=0;updateCars(0,null);
+    },
     initInner(innerData) {
       if (!innerData || !Array.isArray(innerData.r)) return;
       const mainPolys = [];
@@ -889,12 +961,15 @@ export function createTownLife(THREE, parent, getGroundY) {
     },
     update(dt, _elapsed, playerInfo) {
       const clampedDt = Math.max(0, Math.min(0.15, dt || 0));
-      updatePeds(clampedDt);
+      updatePeds(clampedDt,playerInfo?.drive?playerInfo.car:null);
       updateCars(clampedDt, playerInfo);
       updateTrains(clampedDt);
     },
     getStats() {
       return {
+        fallen:peds.filter(p=>p.reaction?.fall).length,
+        alert:peds.filter(p=>p.reaction?.alert).length,
+        damaged:traffic.filter(c=>c.dent>0).length,
         pedestrians: PED_COUNT,
         cars: CAR_COUNT,
         trainCars: TRAIN_CAR_COUNT,

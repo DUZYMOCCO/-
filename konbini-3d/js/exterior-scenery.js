@@ -5,6 +5,8 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 
+import {fixture} from './drive.js?v=24';
+
 export const TIME_PRESETS = {
   morning: {
     id: 'morning',
@@ -717,6 +719,13 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   );
   vendFront.position.set(5.15, 1.0, 5.87);
   root.add(vendFront);
+  const fixtures=[fixture('vending',5.15,5.52,.55,.38,(x,z)=>{
+    for(const m of [vendBody,vendFront]){
+      m.rotation.set(z*.22,0,-x*.36);
+      m.position.set(0,1,m===vendFront?.35:0).applyQuaternion(m.quaternion);
+      m.position.x+=5.15;m.position.z+=5.52;
+    }
+  })];
 
   const binBody = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.94, 0.56), steelDarkMat);
   binBody.position.set(-4.65, 0.55, 5.52);
@@ -805,9 +814,19 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     [8.5, 21.6],
   ];
   for (const [px, pz] of poleCoords) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8), msConcreteMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8, 8), msConcreteMat);
     pole.position.set(px, 3.78, pz);
     root.add(pole);
+    // Keep the wired crossbar fixed. Deform the lower rings around the contact.
+    const attr=pole.geometry.attributes.position,orig=attr.array.slice();
+    fixtures.push(fixture('pole',px,pz,.16,.16,(x,z)=>{
+      for(let j=0;j<attr.count;j++){
+        const h=orig[3*j+1]+3.8;
+        const bend=.42*Math.max(0,1-Math.abs(h-1.1)/1.6)*Math.min(1,h);
+        attr.setXYZ(j,orig[3*j]+bend*x,orig[3*j+1],orig[3*j+2]+bend*z);
+      }
+      attr.needsUpdate=true;pole.geometry.computeVertexNormals();
+    }));
     // 腕金
     batch.addBox('ext_steel', px, 6.85, pz, 1.55, 0.08, 0.08);
     // トランス（一部電柱のみ）
@@ -890,7 +909,16 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   // ---- 向かい側のガードレール・信号機 ----
   for (let gx = -18; gx <= 18; gx += 4.5) {
     if (Math.abs(gx) < 2.2) continue;
-    batch.addBox('ext_alum', gx, 0.72, 22.45, 3.8, 0.24, 0.06);
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(3.8,.24,.06,12),alumMat);
+    beam.position.set(gx,.72,22.45);root.add(beam);
+    const attr=beam.geometry.attributes.position,base=attr.array.slice();
+    fixtures.push(fixture('rail',gx,22.45,1.9,.055,(x,z)=>{
+      for(let j=0;j<attr.count;j++){
+        const bend=Math.max(0,1-Math.abs(base[3*j])/1.5);
+        attr.setXYZ(j,base[3*j]+x*.22*bend,base[3*j+1]-.24*Math.hypot(x,z)*bend,base[3*j+2]+z*.65*bend);
+      }
+      attr.needsUpdate=true;beam.geometry.computeVertexNormals();
+    }));
     batch.addBox('ext_alum', gx - 1.5, 0.46, 22.45, 0.08, 0.72, 0.08);
     batch.addBox('ext_alum', gx + 1.5, 0.46, 22.45, 0.08, 0.72, 0.08);
   }
@@ -1016,6 +1044,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   batch.registerMaterial('ext_tile', facadeTileMat);
 
   return {
+    fixtures,
     setCommuteCarProgress(p) {
       const cc = state.commuteCar;
       if (!cc) return null;

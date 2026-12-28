@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ドライブ衝突検証 ｜ 美原町 v4.5.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#edf3f5;background:#101820;font:16px/1.75 system-ui,sans-serif}
+main{width:min(1060px,93vw);margin:3rem auto}h1,h2{line-height:1.4;margin:.4em 0}h1{font-size:clamp(1.8rem,5vw,3.3rem)}
+h2{margin-top:2.2em;font-size:1.45rem}p,figcaption{color:#bdd0db}header,a,strong{color:#8ee8cc}
+header{letter-spacing:.12em;font-weight:bold}video,img{display:block;width:100%;border-radius:8px}
+video{background:#000}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem}figure{margin:0}
+figcaption{margin-top:.4rem;font-size:.91rem}button{font:inherit;border:1px solid #80d6bb;border-radius:5px;color:inherit;background:#1b3638;padding:.4rem .9rem;cursor:pointer}
+table{border-collapse:collapse;width:100%;margin:1rem 0;text-align:left}td,th{padding:.6rem .3rem;border-bottom:1px solid #354653}
+@media(max-width:620px){section{grid-template-columns:1fr}main{margin:1.5rem auto}table{font-size:.86rem}}
+</style>
+<main>
+<header>美原町　/　4.5.0　/　PC・Chromium</header>
+<h1>ドライブの衝突と復元</h1>
+<p>店の入口、対向車、街区の建物の順に収録。各場面の開始位置と初速は検証用に指定し、ゲーム本体の更新処理で走行しています。音声はゲームの出力です。</p>
+<video controls playsinline preload="metadata" poster="approach.jpg" src="drive.mp4"></video>
+<h2>同じ車を同じ角度で比較</h2>
+<p>店前での衝突で、車体前半の頂点が最大約52 cm移動。後半の変位はゼロでした。復元後は全頂点が元の座標に戻りました。</p>
+<figure><img id="compare" src="bonnet.jpg" alt="衝突後の前部"><figcaption><button id="swap">復元後を見る</button>　<span id="caption">衝突後</span></figcaption></figure>
+<script>
+const button=document.querySelector('#swap'),view=document.querySelector('#compare');
+let restored=false;
+button.onclick=()=>{
+ restored=!restored;
+ view.src=restored?'reset.jpg':'bonnet.jpg';
+ view.alt=document.querySelector('#caption').textContent=restored?'復元後':'衝突後';
+ button.textContent=restored?'衝突後を見る':'復元後を見る';
+};
+</script>
+<h2>70 km/hでの固定壁テスト</h2>
+<table><tr><th>入射角</th><th>30 fps</th><th>60 fps</th><th>144 fps</th></tr>
+<tr><td>正面</td><td>破壊判定</td><td>破壊判定</td><td>破壊判定</td></tr>
+<tr><td>正面から75度</td><td>擦過</td><td>擦過</td><td>擦過</td></tr></table>
+<p>エンジンの計算間隔を変えた試験です。実機の描画性能は測っていません。壁に垂直な速度が14.5 m/sを超えると対象棟の破壊を試みます。店の入口は車両の侵入を防ぎます。</p>
+<h2>接触した1棟の変化</h2>
+<section>
+<figure><img src="impact.jpg" alt="衝突直後"><figcaption>接触位置からガラスと外装が飛散</figcaption></figure>
+<figure><img src="collapse.jpg" alt="壁の崩落"><figcaption>距離と高さに応じて壁が崩落</figcaption></figure>
+<figure><img src="rubble.jpg" alt="左右の瓦礫"><figcaption>左右に残る瓦礫と中央の通路</figcaption></figure>
+<figure><img src="rebuilt.jpg" alt="復元された建物"><figcaption>復元後。建物の当たり判定が戻り、瓦礫の判定は26個からゼロに</figcaption></figure>
+</section>
+<h2>通行人と交通</h2>
+<section>
+<figure><img src="fall.jpg" alt="車の左の歩道で転倒"><figcaption>車の左側で歩行者が転倒</figcaption></figure>
+<figure><img src="stand.jpg" alt="起き上がり"><figcaption>同じ歩行者が起き上がって歩行を再開</figcaption></figure>
+<figure><img src="cars.jpg" alt="車同士の接触"><figcaption>対向車が押し出され、向きが変わる</figcaption></figure>
+<figure><img src="hud.jpg" alt="店前の運転画面"><figcaption>車だけが損傷した場合も右下の「復元」を利用可能</figcaption></figure>
+</section>
+<h2>街路設備の反応</h2>
+<section>
+<figure><img src="tree.jpg" alt="街路樹"><figcaption>樹幹と樹冠が一緒に傾く</figcaption></figure>
+<figure><img src="rail.jpg" alt="ガードレール"><figcaption>ガードレールの中央が曲がる</figcaption></figure>
+<figure><img src="pole.jpg" alt="店前の電柱"><figcaption>店前の電柱は電線を支えたまま下部が変形</figcaption></figure>
+<figure><img src="vending.jpg" alt="自販機"><figcaption>自販機が接触方向に傾く</figcaption></figure>
+</section>
+<p>歩行者は姿勢アニメーション、交通車は簡易変形、設備は基部を固定した表現です。駐車車両は固定。iPhone実機は未検証です。</p>
+<p><a href="drive.json">計測とイベント記録</a>　<a href="../index.html">v4.4.0までの街並み比較</a></p>
+</main></html>
