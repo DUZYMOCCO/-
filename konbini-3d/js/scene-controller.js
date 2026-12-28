@@ -3,7 +3,7 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=15';
+import { buildKonbiniScene } from './store-builder.js?v=16';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
 import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=15';
 
@@ -563,7 +563,13 @@ export class Konbini3DView {
   }
 
   render(game, dt = 0.016, moving = false) {
-    if (this.store.update) this.store.update(dt, game.phaseTime);
+    if (this.store.update) {
+      this.store.update(dt, game.phaseTime, {
+        x: game.player.x,
+        z: game.player.z,
+        drive: game.phase === 'spectate' && game.player.travelMode === 'drive',
+      });
+    }
 
     // タイトル画面では夕暮れの外観と都会の街並みをゆったり見渡す
     if (game.phase === 'title') {

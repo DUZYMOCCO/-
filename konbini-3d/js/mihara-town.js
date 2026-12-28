@@ -4,6 +4,7 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
+import { createTownLife } from './town-life.js?v=16';
 
 export function sampleTownGroundY(townData, x, z) {
   if (!townData || !townData.dem || !townData.dem.cm) return 0;
@@ -849,12 +850,18 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     return sampleTownGroundY(townData, x, z);
   };
 
+  const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY);
+
   const controller = {
     isReady: () => ready,
     isOuterReady: () => outerReady,
     getGroundY: getUnifiedGroundY,
     getColliders: () => colliders,
     getOuterLandmarks: () => (outerData?.landmarks || []),
+    getLifeStats: () => townLife.getStats(),
+    update(dt, elapsed, playerInfo) {
+      townLife.update(dt, elapsed, playerInfo);
+    },
     setNight(night01) {
       const k = night01 > 0.5;
       for (const item of emissiveMats) {
@@ -863,6 +870,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     },
     dispose() {
       disposed = true;
+      townLife.dispose();
       townGroup.traverse((obj) => {
         if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
         if (obj.material) {
@@ -1029,6 +1037,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         townGroup.add(bGroup);
       }
 
+      townLife.initOuter(odata);
       outerReady = true;
     })
     .catch((err) => {
@@ -1388,6 +1397,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       // 6. 美原小学校プール・校門フェンス・標識・実在並木ベルト（植樹帯の中！）・沿道街灯
       buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots);
 
+      townLife.initInner(data);
       colliders = newColliders;
       ready = true;
       if (opts.onCollidersReady) opts.onCollidersReady(colliders);

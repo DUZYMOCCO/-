@@ -18,6 +18,13 @@ import {
   createRng,
   KonbiniActionGame,
 } from '../js/engine.js';
+import {
+  HERO_AVENUE_ROUTE,
+  SEIBU_SHINJUKU_ROUTE,
+  chainPolylines,
+  buildPolylineTable,
+  samplePolyline,
+} from '../js/town-life.js';
 
 function stepFor(game, seconds, dt = 0.05) {
   let t = 0;
@@ -625,4 +632,48 @@ test('spectate travel modes: drive sedan, sky flight altitude scaling, and warpT
   assert.equal(g.player.alt, 0);
   g.warpToStore();
   assert.ok(Math.hypot(g.player.x, g.player.z) < 20);
+});
+
+test('town-life routes: hero avenue, Seibu Shinjuku line, left-hand traffic normal & polyline chaining', () => {
+  const hero = buildPolylineTable(HERO_AVENUE_ROUTE);
+  assert.ok(hero.totalLen > 600, `expected HERO_AVENUE_ROUTE > 600m, got ${hero.totalLen}`);
+  let minMinistop = Infinity;
+  for (let d = 0; d <= hero.totalLen; d += 5) {
+    const s = samplePolyline(hero, d);
+    minMinistop = Math.min(minMinistop, Math.hypot(s.x - 0, s.z - 18));
+  }
+  assert.ok(minMinistop < 6, `expected hero avenue near Ministop (0,18), got min dist ${minMinistop}`);
+
+  const rail = buildPolylineTable(SEIBU_SHINJUKU_ROUTE);
+  assert.ok(rail.totalLen > 3800, `expected SEIBU_SHINJUKU_ROUTE > 3800m, got ${rail.totalLen}`);
+  let minShin = Infinity;
+  let minKoku = Infinity;
+  for (let d = 0; d <= rail.totalLen; d += 10) {
+    const s = samplePolyline(rail, d);
+    minShin = Math.min(minShin, Math.hypot(s.x + 225, s.z + 439));
+    minKoku = Math.min(minKoku, Math.hypot(s.x + 1059, s.z - 505));
+  }
+  assert.ok(minShin < 30, `expected rail within 30m of 新所沢駅, got ${minShin}`);
+  assert.ok(minKoku < 30, `expected rail within 30m of 航空公園駅, got ${minKoku}`);
+
+  // Left-hand traffic check: traveling +X (ux=1, uz=0) => left normal is -Z (lx=0, lz=-1)
+  const testLine = buildPolylineTable([[0, 0], [100, 0]]);
+  const fwd = samplePolyline(testLine, 25, false);
+  assert.ok(Math.abs(fwd.ux - 1) < 1e-6 && Math.abs(fwd.uz) < 1e-6);
+  assert.ok(Math.abs(fwd.lx) < 1e-6 && Math.abs(fwd.lz - (-1)) < 1e-6, 'Japanese left-hand normal for +X must be -Z');
+
+  // Reverse check: traveling -X => left normal is +Z
+  const rev = samplePolyline(testLine, 25, true);
+  assert.ok(Math.abs(rev.ux - (-1)) < 1e-6 && Math.abs(rev.uz) < 1e-6);
+  assert.ok(Math.abs(rev.lx) < 1e-6 && Math.abs(rev.lz - 1) < 1e-6, 'Japanese left-hand normal for -X must be +Z');
+
+  // Chaining check
+  const chained = chainPolylines([
+    [[0, 0], [10, 0]],
+    [[20, 0], [12, 0]],
+    [[50, 50], [60, 50]],
+  ], 3.0);
+  assert.equal(chained.length, 2);
+  assert.equal(Math.round(chained[0].len), 20);
+  assert.equal(chained[0].pts.length, 3);
 });
