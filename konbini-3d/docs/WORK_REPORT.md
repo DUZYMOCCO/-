@@ -1,5 +1,38 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-28 — v3.5.0 第2弾：朝・昼・夕・夜の時間帯切替＋立体3D雲海＋街並み全面 MatSynth / Poly Haven PBR
+- **やったこと**:
+  - **1. 4時間帯ダイナミック空＆立体3D雲海（`exterior-scenery.js`）**:
+    - `TIME_ORDER` / `TIME_PRESETS`（`morning` 朝 / `noon` 昼 / `evening` 夕暮れ / `night` 夜）を新設。空グラデーション・太陽ディスク＆ミー散乱ハロー・星・月・環境光・太陽指向光・フォグ濃度・窓明かり・街灯＆光柱・オルソ地形色調・スカート色を連動切替。
+    - **`buildCloudSea()`（`InstancedMesh` 1コール・68雲塊）**：7つの丸みを帯びた積雲パフ（`IcosahedronGeometry(1, 2)`、平らな雲底）を結合した不透明3D雲海（高度 `188..240m`・中央260mは低空視界確保で退避）。`+X` 方向へゆっくり漂流。飛行上限高度を `320m → 420m` へ拡張し、雲の上まで抜けられるように対応。
+  - **2. 街並み全面 MatSynth / Poly Haven PBR 適用（`mihara-town.js`）**:
+    - 既存読み込み済み `pbr.sets` をゼロ追加ロードで全街並みへ接続：
+      - 道路・外周道路：Poly Haven `asphalt`（`normalMap` / `roughnessMap`）
+      - 広い歩道：Poly Haven `concrete`（`normalMap` / `roughnessMap`）
+      - 弥生町歩道橋：MatSynth `ms_mill_steel`（鉄骨）＆ `ms_concrete`（床版）
+      - 学校塀・病院トリム＆屋根・平屋根：MatSynth `ms_concrete`
+      - 住宅・アパート・マンション・商業・学校・病院・体育館外壁：MatSynth `ms_concrete`（`normalMap` / `roughnessMap`）
+      - 体育館かまぼこ屋根：MatSynth `ms_brushed_steel`（`normalMap` / `roughnessMap`）
+    - `setTimeOfDay()` を実装し、非同期読み込み完了時にも現在選択中の時間帯を即反映。
+  - **3. 時間帯切替UI・PMREM環境マップキャッシュ（`engine.js`, `store-builder.js`, `scene-controller.js`, `index.js`, `konbini3d.css`, `sw-assets.js`）**:
+    - 右上HUDに `🌅`/`☀️`/`🌇`/`🌙` 時間帯切替ボタン（PCキー: `T`）を追加。
+    - 時間帯別 PMREM 環境マップを `envCache` で遅延生成＆キャッシュ（`dispose()` で一括解放）。
+    - `sw-assets.js` を **`v17` / `3.5.0`** へ更新。`tests/engine.test.mjs` へ時間帯サイクル・無効値ガード・`420m` 雲上飛行テストを追加（計 **23件**）。
+- **なぜ**:
+  - 天翔のような「朝・昼・夕・夜の空」「雲の上まで抜ける気持ちよさ」を実現しつつ、街並み全体へ MatSynth / Poly Haven の凹凸・粗さ質感を広げて第3弾（破壊アーキテクチャ）の土台を仕上げるため。
+- **検証結果**:
+  - `node --check konbini-3d/js/*.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**23/23 通過**（130.0ms）。
+  - ヘッドレス Chrome CDP 実画面確認（4視点、`ERRORS: []`, `cloudMesh: 68`, `envCacheSize: 4`）：
+    - `v35_noon_drive_matsynth.png`：`calls: 77`, `triangles: 283,070`, `fogDensity: 0.00093`（青空＆立体雲・左歩道の通行人・左側通行車・所沢美原総合病院を確認）。
+    - `v35_morning_overpass.png`：`calls: 54`, `triangles: 280,196`（朝焼けの空・Poly Haven ひび割れ歩道・MatSynth 鉄骨の弥生町歩道橋・立体雲を確認）。
+    - `v35_noon_above_clouds.png`：`calls: 638`, `triangles: 651,640`, `alt: 285`（地平線突き抜けゼロ、立体3D雲海、航空公園・美原小・病院のランドマークピルを確認）。
+    - `v35_night_sky_train.png`：`calls: 55`, `triangles: 279,676`（深夜星空・新所沢駅・光る西武新宿線の黄色い6両電車を確認）。
+- **残したこと**:
+  - **第3弾**：BOB（破壊用構造設計）を活かした「建物・車・歩道橋をぶっ壊し、破片が飛び散って積み上がる」破壊アーキテクチャ＆物理シミュレーション。
+- **つまずいた点**:
+  - 初回 `v35_noon_above_clouds.png` で `mihara_horizon_skirt`（`y=-3.5`）が外周の低地を突き抜けていた → `y=-28.0` へ下げて完全解消。あわせて昼・朝の環境光と立体雲の厚み（パフ7個・`IcosahedronGeometry(1,2)`）を強化して再撮影で確認。
+
 ## 2026-12-28 — v3.4.0 第1弾「生きた街」：歩道の通行人・幹線道路の一般車・西武新宿線の黄色い6両電車
 - **やったこと**:
   - **1. 「生きた街」モジュール新設（`js/town-life.js`）**:

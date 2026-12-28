@@ -41,6 +41,13 @@ function normalizeAngle(a) {
 export const SHIFT_DURATION = 90;
 export const COMMUTE_DAY_INTERVAL = 10;
 export const COMMUTE_DURATION = 7.2;
+export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
+const TIME_LABELS = {
+  morning: '🌅 朝の所沢',
+  noon: '☀️ 昼の所沢',
+  evening: '🌇 夕暮れの所沢',
+  night: '🌙 夜の所沢',
+};
 
 export const FALL_STYLES = ['crumple', 'fall_back', 'flop_side', 'spin_drop', 'launched'];
 
@@ -284,8 +291,22 @@ export class KonbiniActionGame {
   reset(nextDay = false) {
     if (nextDay) this.day += 1;
     else this.day = 1;
+    this.timeOfDay = 'evening';
     this._initShift();
     this.phase = 'title';
+  }
+
+  setTimeOfDay(id) {
+    if (!TIME_ORDER.includes(id)) return false;
+    this.timeOfDay = id;
+    this._setNotice(TIME_LABELS[id], 'info', 1.6);
+    return true;
+  }
+
+  cycleTimeOfDay() {
+    const idx = TIME_ORDER.indexOf(this.timeOfDay);
+    const next = TIME_ORDER[(idx + 1) % TIME_ORDER.length];
+    return this.setTimeOfDay(next);
   }
 
   _initShift() {
@@ -1277,7 +1298,7 @@ export class KonbiniActionGame {
       } else if (p.travelMode === 'fly') {
         if (Math.abs(p.flyInputY) > 0.01) {
           const climbSpeed = 28.0 + p.alt * 0.35;
-          p.alt = clamp(p.alt + p.flyInputY * climbSpeed * dt, 4.0, 320.0);
+          p.alt = clamp(p.alt + p.flyInputY * climbSpeed * dt, 4.0, 420.0);
         }
       }
     }

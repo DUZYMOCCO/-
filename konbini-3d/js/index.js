@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=15';
-import { Konbini3DView } from './scene-controller.js?v=16';
+import { KonbiniActionGame } from './engine.js?v=17';
+import { Konbini3DView } from './scene-controller.js?v=17';
 import {
   unlockSfx,
   playDoorChime,
@@ -37,7 +37,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=15', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=17', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -101,8 +101,9 @@ export default {
           </div>
         </div>
 
-        <!-- 右上消音 -->
+        <!-- 右上時間帯・消音 -->
         <div class="k3-hud-tr">
+          <button type="button" class="k3-icon-btn" id="k3-tod-btn" aria-label="時間帯切替">🌇</button>
           <button type="button" class="k3-icon-btn" id="k3-sound" aria-label="サウンド切替">🔊</button>
         </div>
 
@@ -208,6 +209,7 @@ export default {
     this.ratingEl = q('#k3-rating');
     this.hitsEl = q('#k3-hits');
     this.salesEl = q('#k3-sales');
+    this.todBtn = q('#k3-tod-btn');
     this.soundBtn = q('#k3-sound');
     this.shiftActionsEl = q('#k3-shift-actions');
     this.spectateActionsEl = q('#k3-spectate-actions');
@@ -236,6 +238,10 @@ export default {
     q('#k3-back').addEventListener('click', () => {
       this.destroy();
       this.onBackToHub();
+    });
+    this.todBtn.addEventListener('click', () => {
+      this.game.cycleTimeOfDay();
+      this.syncHUD();
     });
     this.soundBtn.addEventListener('click', () => {
       const muted = sound.toggleMute();
@@ -402,8 +408,10 @@ export default {
         else if (k === '2') { this.game.setTravelMode('drive'); this.syncHUD(); }
         else if (k === '3') { this.game.setTravelMode('fly'); this.syncHUD(); }
         else if (k === 'r') { this.game.warpToStore(); this.syncHUD(); }
+        else if (k === 't') { this.game.cycleTimeOfDay(); this.syncHUD(); }
         return;
       }
+      if (k === 't') { this.game.cycleTimeOfDay(); this.syncHUD(); return; }
       if (this.game.phase !== 'playing') return;
       if (k === ' ') {
         e.preventDefault();
@@ -448,7 +456,7 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v3.4.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v3.5.0`;
   },
 
   startRun(nextDay = false) {
@@ -574,6 +582,10 @@ export default {
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
     this.hitsEl.textContent = `💥${g.defeatedCount}`;
     this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
+    if (this.todBtn) {
+      const todIcons = { morning: '🌅', noon: '☀️', evening: '🌇', night: '🌙' };
+      this.todBtn.textContent = todIcons[g.timeOfDay] || '🌇';
+    }
 
     this.shiftActionsEl.classList.toggle('hidden', g.phase !== 'playing');
     this.spectateActionsEl.classList.toggle('hidden', !isSpectate);

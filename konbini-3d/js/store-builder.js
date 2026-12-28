@@ -6,8 +6,8 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=12';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=14';
-import { buildExteriorScenery } from './exterior-scenery.js?v=15';
-import { buildMiharaTown } from './mihara-town.js?v=16';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=17';
+import { buildMiharaTown } from './mihara-town.js?v=17';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -802,30 +802,31 @@ export function buildKonbiniScene(THREE, opts = {}) {
       const o = Math.max(0, Math.min(1, open01 || 0));
       fridgePivot.rotation.y = -o * Math.PI * 0.58;
     },
-    setLightingMode(mode = 'bright') {
-      if (mode === 'night') {
-        scene.background.set('#060912');
-        scene.fog.color.set('#060912');
-        scene.fog.density = 0.012;
-        hemi.intensity = 0.22;
+    setTimeOfDay(presetId) {
+      const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
+      scene.background.set(p.bg);
+      scene.fog.color.set(p.bg);
+      hemi.color.set(p.hemiSky);
+      hemi.groundColor.set(p.hemiGround);
+      hemi.intensity = p.hemiInt;
+      extDirLight.color.set(p.dirColor);
+      extDirLight.intensity = p.dirInt;
+      extDirLight.position.set(...p.dirPos);
+      if (p.id === 'night') {
         mainLightL.intensity = 3.2;
         mainLightR.intensity = 2.6;
         mainLightF.intensity = 2.4;
-        extDirLight.intensity = 0.1;
-        exterior.setNight(1.0);
-        miharaTown.setNight(1.0);
       } else {
-        scene.background.set('#1e273e');
-        scene.fog.color.set('#1e273e');
-        scene.fog.density = 0.0036;
-        hemi.intensity = 0.68;
         mainLightL.intensity = 7.8;
         mainLightR.intensity = 7.8;
         mainLightF.intensity = 6.8;
-        extDirLight.intensity = 0.52;
-        exterior.setNight(0.0);
-        miharaTown.setNight(0.0);
       }
+      exterior.setTimeOfDay(p.id);
+      miharaTown.setTimeOfDay(p.id);
+      return p;
+    },
+    setLightingMode(mode = 'bright') {
+      return this.setTimeOfDay(mode === 'night' ? 'night' : 'evening');
     },
     getGroundY(x, z) {
       return miharaTown.getGroundY(x, z);

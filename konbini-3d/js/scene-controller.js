@@ -3,9 +3,10 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=16';
+import { buildKonbiniScene } from './store-builder.js?v=17';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=15';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=17';
+import { TIME_PRESETS } from './exterior-scenery.js?v=17';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -20,25 +21,35 @@ const SKY_LANDMARKS = [
  * 夕暮れトワイライト＆店内蛍光灯・街ネオンを焼き込んだ軽量環境マップ（PMREM IBL）
  * 1回だけ生成して車・ガラス・金属ハンマー・床の映り込みを劇的に向上させる。
  */
-function buildTwilightEnvMap(THREE, renderer) {
+function buildTimeEnvMap(THREE, renderer, preset = TIME_PRESETS.evening) {
   const envScene = new THREE.Scene();
   const skyGeo = new THREE.SphereGeometry(20, 20, 12);
   const skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uH: { value: new THREE.Color(preset.horizon) },
+      uM: { value: new THREE.Color(preset.mid) },
+      uZ: { value: new THREE.Color(preset.zenith) },
+      uG: { value: new THREE.Color(preset.hemiGround) },
+    },
     side: THREE.BackSide,
     vertexShader: /* glsl */ `
       varying vec3 vD;
       void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: /* glsl */ `
+      uniform vec3 uH;
+      uniform vec3 uM;
+      uniform vec3 uZ;
+      uniform vec3 uG;
       varying vec3 vD;
       void main() {
         float h = vD.y;
         vec3 col;
         if (h >= 0.0) {
-          col = mix(vec3(0.95, 0.56, 0.32), vec3(0.32, 0.24, 0.38), smoothstep(0.0, 0.26, h));
-          col = mix(col, vec3(0.08, 0.13, 0.26), smoothstep(0.22, 0.85, h));
+          col = mix(uH, uM, smoothstep(0.0, 0.26, h));
+          col = mix(col, uZ, smoothstep(0.22, 0.85, h));
         } else {
-          col = mix(vec3(0.16, 0.14, 0.18), vec3(0.06, 0.08, 0.12), smoothstep(0.0, -0.6, h));
+          col = mix(uG * 0.65, uG * 0.28, smoothstep(0.0, -0.6, h));
         }
         gl_FragColor = vec4(col, 1.0);
       }
@@ -266,8 +277,12 @@ export class Konbini3DView {
     });
     this.scene = built.scene;
     this.store = built;
-    this.envRT = buildTwilightEnvMap(THREE, this.renderer);
-    this.scene.environment = this.envRT.texture;
+    this.envCache = new Map();
+    const initEnv = buildTimeEnvMap(THREE, this.renderer, TIME_PRESETS.evening);
+    this.envCache.set('evening', initEnv);
+    this.scene.environment = initEnv.texture;
+    this.activeTimeOfDay = 'evening';
+    this.fogScale = TIME_PRESETS.evening.fogScale;
     this.scene.add(this.camera);
 
     // 一人称の持ち物：正位置ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
@@ -563,6 +578,17 @@ export class Konbini3DView {
   }
 
   render(game, dt = 0.016, moving = false) {
+    const tod = game.timeOfDay || 'evening';
+    if (tod !== this.activeTimeOfDay) {
+      const preset = this.store.setTimeOfDay ? this.store.setTimeOfDay(tod) : (TIME_PRESETS[tod] || TIME_PRESETS.evening);
+      this.activeTimeOfDay = preset.id;
+      this.fogScale = preset.fogScale;
+      if (!this.envCache.has(preset.id)) {
+        this.envCache.set(preset.id, buildTimeEnvMap(THREE, this.renderer, preset));
+      }
+      this.scene.environment = this.envCache.get(preset.id).texture;
+    }
+
     if (this.store.update) {
       this.store.update(dt, game.phaseTime, {
         x: game.player.x,
@@ -885,7 +911,7 @@ export class Konbini3DView {
         this.camera.far = 1800;
         this.camera.updateProjectionMatrix();
       }
-      if (this.scene.fog) this.scene.fog.density = 0.0016;
+      if (this.scene.fog) this.scene.fog.density = 0.0016 * this.fogScale;
     } else if (mode === 'fly') {
       const alt = Math.max(4, game.player.alt || 52);
       this.camera.position.set(game.player.x, groundY + alt, game.player.z);
@@ -897,7 +923,7 @@ export class Konbini3DView {
       }
       if (this.scene.fog) {
         const t = Math.min(1, alt / 160);
-        this.scene.fog.density = 0.0032 * (1 - t) + 0.00046 * t;
+        this.scene.fog.density = (0.0032 * (1 - t) + 0.00046 * t) * this.fogScale;
       }
     } else {
       const walkBob = moving ? Math.sin(game.phaseTime * 11) * 0.032 : 0;
@@ -908,7 +934,7 @@ export class Konbini3DView {
         this.camera.far = 900;
         this.camera.updateProjectionMatrix();
       }
-      if (this.scene.fog) this.scene.fog.density = 0.0034;
+      if (this.scene.fog) this.scene.fog.density = 0.0034 * this.fogScale;
     }
     if (this.store.syncCamera) this.store.syncCamera(this.camera.position.x, this.camera.position.z, this.camera.far * 0.85);
 
@@ -1001,10 +1027,10 @@ export class Konbini3DView {
     this._carDisposed = true;
     clearTownColliders();
     if (this.store && this.store.dispose) this.store.dispose();
-    if (this.envRT) {
+    if (this.envCache) {
       this.scene.environment = null;
-      this.envRT.dispose();
-      this.envRT = null;
+      for (const rt of this.envCache.values()) rt.dispose();
+      this.envCache.clear();
     }
     if (this.clerkRig) {
       disposeHumanRig(this.clerkRig);

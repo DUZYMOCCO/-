@@ -677,3 +677,30 @@ test('town-life routes: hero avenue, Seibu Shinjuku line, left-hand traffic norm
   assert.equal(Math.round(chained[0].len), 20);
   assert.equal(chained[0].pts.length, 3);
 });
+
+test('time-of-day cycling (morning/noon/evening/night) and above-cloud fly ceiling (420m)', () => {
+  const g = new KonbiniActionGame(createRng(151));
+  g.startSpectate();
+  assert.equal(g.timeOfDay, 'evening');
+
+  assert.equal(g.cycleTimeOfDay(), true);
+  assert.equal(g.timeOfDay, 'night');
+  assert.equal(g.cycleTimeOfDay(), true);
+  assert.equal(g.timeOfDay, 'morning');
+  assert.equal(g.cycleTimeOfDay(), true);
+  assert.equal(g.timeOfDay, 'noon');
+  assert.equal(g.cycleTimeOfDay(), true);
+  assert.equal(g.timeOfDay, 'evening');
+
+  assert.equal(g.setTimeOfDay('noon'), true);
+  assert.equal(g.timeOfDay, 'noon');
+  assert.equal(g.setTimeOfDay('invalid_tod'), false);
+  assert.equal(g.timeOfDay, 'noon');
+
+  // Fly past the old 320m cap up to 420m cloud-sea ceiling
+  g.setTravelMode('fly');
+  g.setFlyVertical(1);
+  stepFor(g, 12.0);
+  g.setFlyVertical(0);
+  assert.ok(g.player.alt > 320 && g.player.alt <= 420, `expected fly alt in (320, 420], got ${g.player.alt}`);
+});

@@ -205,6 +205,9 @@
   position: absolute;
   top: max(8px, env(safe-area-inset-top, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
   z-index: 18;
 }
 

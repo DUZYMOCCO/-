@@ -5,6 +5,7 @@
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
 import { createTownLife } from './town-life.js?v=16';
+import { TIME_PRESETS } from './exterior-scenery.js?v=17';
 
 export function sampleTownGroundY(townData, x, z) {
   if (!townData || !townData.dem || !townData.dem.cm) return 0;
@@ -473,7 +474,7 @@ function appendGymBarrelRoof(roofBucket, wallBucket, pts, yTop, archRise = 3.2) 
 /**
  * 弥生町歩道橋（3スパン立体鋼製歩道橋・支柱・転落防止柵・階段付き！2ドローコール）
  */
-function buildPedestrianOverpass(THREE, townGroup, townData, newColliders) {
+function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) {
   const op = townData?.meta?.overpass || {
     A: [-137.0, -28.9],
     B: [-144.7, -9.6],
@@ -556,16 +557,27 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders) {
     appendBox(steelBucket, ex, ey - 0.12, ez, 2.0, 0.45, 2.0);
   }
 
+  const msMill = pbr?.sets?.ms_mill_steel || null;
+  const msConc = pbr?.sets?.ms_concrete || null;
   const steelMat = new THREE.MeshStandardMaterial({
     color: '#9eb4c9',
+    map: msMill?.map || null,
+    normalMap: msMill?.normalMap || null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: msMill?.roughnessMap || null,
     emissive: '#223142',
     emissiveIntensity: 0.35,
-    roughness: 0.42,
-    metalness: 0.52,
+    roughness: 0.52,
+    metalness: 0.56,
+    envMapIntensity: 1.15,
   });
   const deckMat = new THREE.MeshStandardMaterial({
-    color: '#3c434f',
-    roughness: 0.92,
+    color: '#4f5763',
+    map: msConc?.map || null,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughnessMap: msConc?.roughnessMap || null,
+    roughness: 0.90,
     metalness: 0.05,
   });
   finalizeBucket(THREE, steelBucket, steelMat, townGroup, 'mihara_overpass_steel');
@@ -575,30 +587,49 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders) {
 /**
  * 2023年新築・地上8階建「所沢美原総合病院」（メイン病棟・玄関棟・車寄せキャノピー・屋上看板）
  */
-function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders) {
+function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders, pbr, emissiveMats) {
   const lot = townData?.meta?.hospitalLot || { cx: 290.0, cz: -32.0, minX: 266.0, maxX: 314.0, minZ: -56.0, maxZ: -8.0, h: 28.0 };
   const gy = sampleTownGroundY(townData, lot.cx, lot.cz);
+  const msConc = pbr?.sets?.ms_concrete || null;
 
   const wallMat = new THREE.MeshStandardMaterial({
     color: '#f2efe7',
     map: atlases.hospitalFacadeTex || atlases.schoolWindowsTex,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: msConc?.roughnessMap || null,
     emissiveMap: atlases.hospitalFacadeTex || atlases.schoolWindowsTex,
     emissive: '#fff4dc',
     emissiveIntensity: 0.56,
-    roughness: 0.68,
+    roughness: 0.85,
   });
   const roofMat = new THREE.MeshStandardMaterial({
     color: '#6e7784',
+    map: msConc?.map || null,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: msConc?.roughnessMap || null,
     emissive: '#252b34',
     emissiveIntensity: 0.42,
-    roughness: 0.8,
+    roughness: 0.85,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: '#d8e0dc',
+    map: msConc?.map || null,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughnessMap: msConc?.roughnessMap || null,
     emissive: '#26302d',
     emissiveIntensity: 0.32,
-    roughness: 0.55,
+    roughness: 0.72,
   });
+  if (emissiveMats) {
+    emissiveMats.push(
+      { mat: wallMat, eve: 0.56, kind: 'win' },
+      { mat: roofMat, eve: 0.42, kind: 'roof' },
+      { mat: trimMat, eve: 0.32, kind: 'roof' }
+    );
+  }
 
   const bodyBucket = createGeoBucket();
   // メイン8階建病棟（42×34×28m）
@@ -645,7 +676,7 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
   newColliders.push({ minX: lot.cx - 21.5, maxX: lot.cx + 21.5, minZ: lot.cz - 19.5, maxZ: lot.cz + 24.5 });
 }
 
-function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenueTreeSpots) {
+function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenueTreeSpots, pbr, lampRefs) {
   const lm = (townData.landmarks || []).find((l) => l.name && l.name.includes('美原小学校'));
   const baseSchoolX = lm ? lm.x : 109.0;
   const baseSchoolZ = lm ? lm.z : 83.4;
@@ -680,7 +711,15 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   appendBox(fenceBucket, 103.0, fy + 2.14, 26.6, 70.0, 0.08, 0.08);
   appendBox(fenceBucket, 103.0, fy + 1.50, 26.6, 70.0, 0.06, 0.06);
 
-  const concreteFenceMat = new THREE.MeshStandardMaterial({ color: '#c4beb2', roughness: 0.88 });
+  const msConc = pbr?.sets?.ms_concrete || null;
+  const concreteFenceMat = new THREE.MeshStandardMaterial({
+    color: '#c4beb2',
+    map: msConc?.map || null,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughnessMap: msConc?.roughnessMap || null,
+    roughness: 0.88,
+  });
   const steelFenceMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.52, metalness: 0.62 });
   finalizeBucket(THREE, baseWallBucket, concreteFenceMat, townGroup, 'school_wall');
   finalizeBucket(THREE, fenceBucket, steelFenceMat, townGroup, 'school_fence');
@@ -783,6 +822,7 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   }
   const poleMat = new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.8 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe8b5' });
+  if (lampRefs) lampRefs.push(bulbMat);
   const dm = new THREE.Object3D();
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 6), poleMat, poleSpots.length);
   const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.14, 0.85), bulbMat, poleSpots.length);
@@ -842,6 +882,39 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   let colliders = [];
 
   const emissiveMats = [];
+  const orthoRefs = [];
+  const skirtRefs = [];
+  const lampRefs = [];
+  let currentTimeOfDay = 'evening';
+
+  const applyPresetToRefs = (presetId) => {
+    const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
+    for (const item of emissiveMats) {
+      if (item.kind === 'win') {
+        item.mat.emissiveIntensity = item.eve * p.winScale;
+      } else if (item.kind === 'roof') {
+        item.mat.emissiveIntensity = item.eve * (0.45 + 0.55 * Math.min(1.2, p.hemiInt));
+      } else if (item.kind === 'steel') {
+        item.mat.emissiveIntensity = item.eve * (p.id === 'night' ? 0.65 : p.id === 'evening' ? 1.0 : 0.35);
+      } else {
+        item.mat.emissiveIntensity = p.id === 'night' ? (item.night ?? item.eve) : item.eve;
+      }
+    }
+    for (const om of orthoRefs) {
+      om.color.set(p.orthoColor);
+      om.emissive.set(p.orthoEmissive);
+      om.emissiveIntensity = p.orthoEmissiveInt;
+    }
+    for (const sm of skirtRefs) {
+      sm.color.set(p.skirtColor);
+      sm.emissive.set(p.skirtEmissive);
+    }
+    for (const lm of lampRefs) {
+      if (p.lampScale <= 0.05) lm.color.set('#cbd5e1');
+      else if (p.lampScale <= 0.25) lm.color.set('#fde68a');
+      else lm.color.set('#ffe8b5');
+    }
+  };
 
   const getUnifiedGroundY = (x, z) => {
     const m = Math.max(Math.abs(x), Math.abs(z));
@@ -862,11 +935,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     update(dt, elapsed, playerInfo) {
       townLife.update(dt, elapsed, playerInfo);
     },
+    setTimeOfDay(presetId) {
+      currentTimeOfDay = TIME_PRESETS[presetId] ? presetId : 'evening';
+      applyPresetToRefs(currentTimeOfDay);
+    },
     setNight(night01) {
-      const k = night01 > 0.5;
-      for (const item of emissiveMats) {
-        item.mat.emissiveIntensity = k ? item.night : item.eve;
-      }
+      this.setTimeOfDay(night01 > 0.5 ? 'night' : 'evening');
     },
     dispose() {
       disposed = true;
@@ -924,7 +998,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         roughness: 0.95,
         metalness: 0.0,
       });
-      emissiveMats.push({ mat: oTerrainMat, eve: 0.34, night: 0.14 });
+      orthoRefs.push(oTerrainMat);
       const oTerrainMesh = new THREE.Mesh(oTerrainGeo, oTerrainMat);
       oTerrainMesh.name = 'mihara_outer_ortho_terrain';
       townGroup.add(oTerrainMesh);
@@ -984,8 +1058,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           }
         }
       }
+      const oRoadAsph = pbr?.sets?.asphalt || null;
       const oRoadMat = new THREE.MeshStandardMaterial({
         color: '#465264',
+        normalMap: oRoadAsph?.normalMap || null,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: oRoadAsph?.roughnessMap || null,
         emissive: '#141a24',
         emissiveIntensity: 0.34,
         roughness: 0.88,
@@ -1038,6 +1116,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       }
 
       townLife.initOuter(odata);
+      applyPresetToRefs(currentTimeOfDay);
       outerReady = true;
     })
     .catch((err) => {
@@ -1064,8 +1143,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveIntensity: 0.45,
         roughness: 0.98,
       });
+      skirtRefs.push(skirtMat);
       const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
-      skirtMesh.position.y = -3.5;
+      skirtMesh.position.y = -28.0;
       skirtMesh.name = 'mihara_horizon_skirt';
       townGroup.add(skirtMesh);
 
@@ -1094,7 +1174,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         roughness: 0.94,
         metalness: 0.0,
       });
-      emissiveMats.push({ mat: terrainMat, eve: 0.36, night: 0.14 });
+      orthoRefs.push(terrainMat);
       const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
       terrainMesh.name = 'mihara_terrain_ortho';
       townGroup.add(terrainMesh);
@@ -1120,10 +1200,13 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       appendCrosswalk(dashBucket, 204.5, 18.2, 7.6, true, data);
       appendCrosswalk(dashBucket, 318.0, 16.5, 7.6, true, data);
 
-      const roadAsphaltTex = pbr?.sets?.asphalt?.map || null;
+      const roadAsph = pbr?.sets?.asphalt || null;
       const roadMat = new THREE.MeshStandardMaterial({
-        color: roadAsphaltTex ? '#98a0ad' : '#525e70',
-        map: roadAsphaltTex,
+        color: roadAsph?.map ? '#98a0ad' : '#525e70',
+        map: roadAsph?.map || null,
+        normalMap: roadAsph?.normalMap || null,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughnessMap: roadAsph?.roughnessMap || null,
         emissive: '#141b26',
         emissiveIntensity: 0.30,
         roughness: 0.86,
@@ -1133,10 +1216,13 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         polygonOffsetUnits: -1,
       });
       const dashMat = new THREE.MeshBasicMaterial({ color: '#dde3ec' });
-      const swTex = pbr?.sets?.concrete?.map || null;
+      const swConc = pbr?.sets?.concrete || null;
       const sidewalkMat = new THREE.MeshStandardMaterial({
-        color: swTex ? '#d4cfc6' : '#bcb8b0',
-        map: swTex,
+        color: swConc?.map ? '#d4cfc6' : '#bcb8b0',
+        map: swConc?.map || null,
+        normalMap: swConc?.normalMap || null,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: swConc?.roughnessMap || null,
         emissive: '#34363d',
         emissiveIntensity: 0.44,
         roughness: 0.86,
@@ -1279,103 +1365,142 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         }
       });
 
+      const msConc = pbr?.sets?.ms_concrete || null;
+      const msBrush = pbr?.sets?.ms_brushed_steel || null;
+      const wallNormScale = new THREE.Vector2(0.32, 0.32);
+
       const schoolWallMat = new THREE.MeshStandardMaterial({
         color: '#e8e2d5',
         map: atlases.schoolWindowsTex || atlases.buildingWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.schoolWindowsTex || atlases.buildingWindowsTex,
         emissive: '#fff4dc',
         emissiveIntensity: 0.50,
-        roughness: 0.78,
+        roughness: 0.88,
       });
       const houseLightMat = new THREE.MeshStandardMaterial({
         color: '#aeb6c4',
         map: atlases.residentialWindowsTex || atlases.buildingWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.residentialWindowsTex || atlases.buildingWindowsTex,
         emissive: '#f5dfc4',
         emissiveIntensity: 0.44,
-        roughness: 0.84,
+        roughness: 0.92,
       });
       const houseWarmMat = new THREE.MeshStandardMaterial({
         color: '#c4b4a2',
         map: atlases.residentialWindowsTex || atlases.buildingWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.residentialWindowsTex || atlases.buildingWindowsTex,
         emissive: '#ffd5a2',
         emissiveIntensity: 0.44,
-        roughness: 0.84,
+        roughness: 0.92,
       });
       const aptMat = new THREE.MeshStandardMaterial({
         color: '#9aa4b4',
         map: atlases.buildingWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.buildingWindowsTex,
         emissive: '#ffe7be',
         emissiveIntensity: 0.50,
-        roughness: 0.74,
+        roughness: 0.88,
       });
       const commMat = new THREE.MeshStandardMaterial({
         color: '#c2cbd8',
         map: atlases.buildingWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.buildingWindowsTex,
         emissive: '#fff1cc',
         emissiveIntensity: 0.58,
-        roughness: 0.66,
+        roughness: 0.86,
       });
       const gymWallMat = new THREE.MeshStandardMaterial({
         color: '#e0dfd8',
         map: atlases.gymWindowsTex || atlases.schoolWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.gymWindowsTex || atlases.schoolWindowsTex,
         emissive: '#ffecc4',
         emissiveIntensity: 0.48,
-        roughness: 0.76,
+        roughness: 0.88,
       });
       const condoWallMat = new THREE.MeshStandardMaterial({
         color: '#e8dfd4',
         map: atlases.condoFacadeTex || atlases.buildingWindowsTex,
+        normalMap: msConc?.normalMap || null,
+        normalScale: wallNormScale,
+        roughnessMap: msConc?.roughnessMap || null,
         emissiveMap: atlases.condoFacadeTex || atlases.buildingWindowsTex,
         emissive: '#ffe6bd',
         emissiveIntensity: 0.58,
-        roughness: 0.68,
+        roughness: 0.86,
       });
       const flatRoofMat = new THREE.MeshStandardMaterial({
-        color: '#5a667a',
+        color: '#6b778a',
+        map: msConc?.map || null,
+        normalMap: msConc?.normalMap || null,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: msConc?.roughnessMap || null,
         emissive: '#202938',
         emissiveIntensity: 0.48,
-        roughness: 0.82,
+        roughness: 0.86,
         metalness: 0.06,
       });
       const slateRoofMat = new THREE.MeshStandardMaterial({
         color: '#3f4b60',
+        normalMap: msConc?.normalMap || null,
+        normalScale: new THREE.Vector2(0.36, 0.36),
+        roughnessMap: msConc?.roughnessMap || null,
         emissive: '#171e2b',
         emissiveIntensity: 0.45,
-        roughness: 0.78,
+        roughness: 0.82,
         metalness: 0.08,
       });
       const terraRoofMat = new THREE.MeshStandardMaterial({
         color: '#6e4e42',
+        normalMap: msConc?.normalMap || null,
+        normalScale: new THREE.Vector2(0.36, 0.36),
+        roughnessMap: msConc?.roughnessMap || null,
         emissive: '#241815',
         emissiveIntensity: 0.44,
-        roughness: 0.82,
+        roughness: 0.86,
         metalness: 0.04,
       });
       const gymRoofMat = new THREE.MeshStandardMaterial({
         color: '#8f9aac',
+        normalMap: msBrush?.normalMap || null,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: msBrush?.roughnessMap || null,
         emissive: '#27303e',
         emissiveIntensity: 0.42,
-        roughness: 0.45,
-        metalness: 0.35,
+        roughness: 0.48,
+        metalness: 0.44,
+        envMapIntensity: 1.15,
       });
 
       emissiveMats.push(
-        { mat: schoolWallMat, eve: 0.50, night: 0.68 },
-        { mat: houseLightMat, eve: 0.44, night: 0.62 },
-        { mat: houseWarmMat, eve: 0.44, night: 0.62 },
-        { mat: aptMat, eve: 0.50, night: 0.72 },
-        { mat: commMat, eve: 0.58, night: 0.80 },
-        { mat: gymWallMat, eve: 0.48, night: 0.65 },
-        { mat: condoWallMat, eve: 0.58, night: 0.76 },
-        { mat: flatRoofMat, eve: 0.48, night: 0.25 },
-        { mat: slateRoofMat, eve: 0.45, night: 0.22 },
-        { mat: terraRoofMat, eve: 0.44, night: 0.22 },
-        { mat: gymRoofMat, eve: 0.42, night: 0.22 }
+        { mat: schoolWallMat, eve: 0.50, kind: 'win' },
+        { mat: houseLightMat, eve: 0.44, kind: 'win' },
+        { mat: houseWarmMat, eve: 0.44, kind: 'win' },
+        { mat: aptMat, eve: 0.50, kind: 'win' },
+        { mat: commMat, eve: 0.58, kind: 'win' },
+        { mat: gymWallMat, eve: 0.48, kind: 'win' },
+        { mat: condoWallMat, eve: 0.58, kind: 'win' },
+        { mat: flatRoofMat, eve: 0.48, kind: 'roof' },
+        { mat: slateRoofMat, eve: 0.45, kind: 'roof' },
+        { mat: terraRoofMat, eve: 0.44, kind: 'roof' },
+        { mat: gymRoofMat, eve: 0.42, kind: 'steel' }
       );
 
       finalizeBucket(THREE, wallBuckets[0], schoolWallMat, townGroup, 'mihara_school_walls');
@@ -1391,13 +1516,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof');
 
       // 5. 弥生町歩道橋 & 所沢美原総合病院
-      buildPedestrianOverpass(THREE, townGroup, data, newColliders);
-      buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders);
+      buildPedestrianOverpass(THREE, townGroup, data, newColliders, pbr);
+      buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats);
 
       // 6. 美原小学校プール・校門フェンス・標識・実在並木ベルト（植樹帯の中！）・沿道街灯
-      buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots);
+      buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots, pbr, lampRefs);
 
       townLife.initInner(data);
+      applyPresetToRefs(currentTimeOfDay);
       colliders = newColliders;
       ready = true;
       if (opts.onCollidersReady) opts.onCollidersReady(colliders);
