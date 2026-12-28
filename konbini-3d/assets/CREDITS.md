@@ -41,7 +41,6 @@ Pre-baked offline at 512×512 WebP (`albedo`, `normal`, `rough`) from the local 
   - 利用規約：国土地理院コンテンツ利用規約（政府標準利用規約第2.0版 / CC BY 4.0 互換）
 
 ## Libraries
-- **Three.js r170** (`vendor/three.module.min.js`, `GLTFLoader.js`, `BufferGeometryUtils.js`): MIT License (`vendor/three-LICENSE.txt`).
 
 ## Sound Effects (`assets/sfx/*.wav` — 21 mono 22.05 kHz WAV, ~544 KB total)
 Rendered offline via **Lumina SFX** (`scripts/remix.mjs`; permitted for commercial project use without audio attribution; no competing library redistribution). `checkout_chime.wav` layers real cash-drawer and coin recordings with a physically modeled inharmonic cast-brass bell (`C7 = 2093 Hz` modal partials + small-room early reflections).
@@ -82,3 +81,6 @@ Underlying Freesound CC0-1.0 source recordings referenced by Lumina SFX:
 - `Lettuce Ripping - Senn K6 SD 788T.WAV` — lunchmoney (CC0-1.0) https://freesound.org/people/lunchmoney/sounds/382042/
 - `Car Starting and Accelerating` — jackthemurray (CC0-1.0) https://freesound.org/people/jackthemurray/sounds/433584/
 - `Car Go Fast!` — Beetlemuse (CC0-1.0) https://freesound.org/people/Beetlemuse/sounds/678961/
+
+## Three.js r188 (MIT)
+three@0.188.0 from https://www.npmjs.com/package/three/v/0.188.0 . WebGL ES module bundled with esbuild 0.27.4 --bundle --minify --format=esm. GLTFLoader, SkeletonUtils and BufferGeometryUtils from the same examples/jsm distribution with local imports. See vendor/three-LICENSE.txt.

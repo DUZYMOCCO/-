@@ -1,12 +1,12 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
-import * as THREE from '../vendor/three.module.min.js';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=21';
+import * as THREE from '../vendor/r188/three.module.min.js';
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { buildKonbiniScene } from './store-builder.js?v=22';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=21';
-import { TIME_PRESETS } from './exterior-scenery.js?v=20';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=22';
+import { TIME_PRESETS } from './exterior-scenery.js?v=22';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },

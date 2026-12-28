@@ -6,6 +6,11 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
+// r188 puts the middle of the capsule UV island on +X.
+export function createPedTorso(THREE) {
+  return new THREE.CapsuleGeometry(0.165, 0.36, 4, 10).rotateY(-Math.PI / 2);
+}
+
 export const PED_COUNT = 96;
 
 // 実在 GSI 美原小学校前通り（弥生町歩道橋東 〜 ミニストップ前 〜 美原小学校 〜 病院 〜 マンション東）
@@ -367,9 +372,7 @@ export function createTownLife(THREE, parent, getGroundY) {
   const pedJacketTex = createPedJacketTex(THREE);
   const pedShadowTex = createPedShadowTex(THREE);
 
-  // CapsuleGeometry(Latheベース)は u=0.5 が -Z のため rotateY(PI) で厳密に +Z 正面へ向ける
-  const pedGeoTorso = new THREE.CapsuleGeometry(0.165, 0.36, 4, 10);
-  pedGeoTorso.rotateY(Math.PI);
+  const pedGeoTorso = createPedTorso(THREE);
   pedGeoTorso.scale(1.22, 1.0, 0.72);
   const pedGeoHead = new THREE.SphereGeometry(0.148, 12, 10);
   pedGeoHead.rotateY(-Math.PI * 0.5);

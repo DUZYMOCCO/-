@@ -815,9 +815,9 @@ test('v4.2.0 remaster: pedestrian density, face UV orientation, zero day ortho e
   assert.ok(bestZ > 0.9 * r, `expected u=0.5,v=0.5 to face +Z (> ${0.9 * r}), got z=${bestZ}`);
   sphere.dispose();
 
-  // CapsuleGeometry rotated by PI around Y must map UV (u≈0.5, v≈0.5) to +Z
-  const cap = new THREE.CapsuleGeometry(0.165, 0.36, 4, 10);
-  cap.rotateY(Math.PI);
+  // Exercise the game geometry with the same +Z invariant across revisions.
+  const { createPedTorso } = await import('../js/town-life.js');
+  const cap = createPedTorso(THREE);
   const cUv = cap.attributes.uv;
   const cPos = cap.attributes.position;
   let cBestD = Infinity;

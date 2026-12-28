@@ -1,12 +1,12 @@
 /**
  * 僕、アルバイトォォ！3D UI モジュール（v2.1.0）
- * 全画面3Dコンビニ（Three.js r170）・左仮想スティック・右視点ドラッグ・大迫力パンチ！
+ * 全画面3Dコンビニ（Three.js r188）・左仮想スティック・右視点ドラッグ・大迫力パンチ！
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=21';
-import { Konbini3DView } from './scene-controller.js?v=21';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=22';
+import { Konbini3DView } from './scene-controller.js?v=22';
 import {
   unlockSfx,
   playDoorChime,

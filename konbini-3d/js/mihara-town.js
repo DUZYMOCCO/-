@@ -4,8 +4,8 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import { createTownLife } from './town-life.js?v=20';
-import { TIME_PRESETS, createOrganicTreeGeos } from './exterior-scenery.js?v=20';
+import { createTownLife } from './town-life.js?v=22';
+import { TIME_PRESETS, createOrganicTreeGeos } from './exterior-scenery.js?v=22';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=21';
 
 export function sampleTownGroundY(townData, x, z) {

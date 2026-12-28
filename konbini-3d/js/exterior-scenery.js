@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 屋外ダイナミック空（朝・昼・夕・夜）・3D雲海・街並み・駐車場・外観プロップ
  */
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 

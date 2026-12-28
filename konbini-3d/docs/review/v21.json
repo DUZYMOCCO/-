@@ -1,0 +1,167 @@
+{
+  "browser": "156.0.8078.4",
+  "errors": [],
+  "first": {
+    "ms": 5371.300000011921,
+    "version": "4.3.0",
+    "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2070 SUPER (0x00001E84) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "moved": 0.11999996195182015,
+    "outer": true,
+    "bytes": 3808639,
+    "coldBody": 3884957,
+    "resources": 81,
+    "tiles": []
+  },
+  "cached": {
+    "ms": 2641.699999988079,
+    "version": "4.3.0",
+    "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2070 SUPER (0x00001E84) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "moved": 0.11999996195182015,
+    "outer": true,
+    "bytes": 0,
+    "coldBody": 3884957,
+    "resources": 81,
+    "tiles": []
+  },
+  "points": {
+    "noon-store": {
+      "frame": 116,
+      "calls": 568,
+      "triangles": 1404648,
+      "points": 0,
+      "lines": 24,
+      "pos": [
+        -5.5,
+        1.56,
+        14.1
+      ]
+    },
+    "noon-gate": {
+      "frame": 132,
+      "calls": 83,
+      "triangles": 655566,
+      "points": 0,
+      "lines": 0,
+      "pos": [
+        76,
+        1.1805304000000005,
+        25.55
+      ]
+    },
+    "noon-junction": {
+      "frame": 148,
+      "calls": 82,
+      "triangles": 655564,
+      "points": 0,
+      "lines": 0,
+      "pos": [
+        197.5,
+        0.7679439999999992,
+        24.2
+      ]
+    },
+    "evening-store": {
+      "frame": 164,
+      "calls": 568,
+      "triangles": 1404648,
+      "points": 0,
+      "lines": 24,
+      "pos": [
+        -5.5,
+        1.56,
+        14.1
+      ]
+    },
+    "evening-gate": {
+      "frame": 180,
+      "calls": 83,
+      "triangles": 655566,
+      "points": 0,
+      "lines": 0,
+      "pos": [
+        76,
+        1.1805304000000005,
+        25.55
+      ]
+    },
+    "evening-junction": {
+      "frame": 196,
+      "calls": 82,
+      "triangles": 655564,
+      "points": 0,
+      "lines": 0,
+      "pos": [
+        197.5,
+        0.7679439999999992,
+        24.2
+      ]
+    }
+  },
+  "walk": {
+    "x": 239.99759881527893,
+    "z": 24.98,
+    "stuck": 0,
+    "p50": 16.69999998807907,
+    "p95": 16.80000001192093,
+    "peak": 16.899999976158142,
+    "over50": 0,
+    "frames": 214,
+    "calls": 82,
+    "triangles": 655564,
+    "stream": null
+  },
+  "drive": {
+    "x": 379.7875,
+    "z": 16.8,
+    "stuck": 0,
+    "p50": 16.69999998807907,
+    "p95": 16.80000001192093,
+    "peak": 16.900000035762787,
+    "over50": 0,
+    "frames": 320,
+    "calls": 95,
+    "triangles": 658520,
+    "stream": null
+  },
+  "fly": {
+    "x": 155.26000000000002,
+    "z": 16.8,
+    "stuck": 0,
+    "p50": 16.69999998807907,
+    "p95": 16.80000001192093,
+    "peak": 16.80000001192093,
+    "over50": 0,
+    "frames": 70,
+    "calls": 83,
+    "triangles": 655566,
+    "stream": null
+  },
+  "restore": {
+    "before": 2230,
+    "after": 2224,
+    "end": 2230,
+    "broken": {
+      "totalBuildings": 2227,
+      "destroyedBuildings": 6,
+      "activeChunks": 1,
+      "sleepingChunks": 325,
+      "fallingParts": 0,
+      "glassShards": 0,
+      "scorchMarks": 6,
+      "maxPileHeight": 1.0818287583778612
+    },
+    "restored": {
+      "totalBuildings": 2227,
+      "destroyedBuildings": 0,
+      "activeChunks": 0,
+      "sleepingChunks": 0,
+      "fallingParts": 0,
+      "glassShards": 0,
+      "scorchMarks": 0,
+      "maxPileHeight": 0
+    }
+  },
+  "routeBody": 3884957
+}

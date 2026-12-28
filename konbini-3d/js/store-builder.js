@@ -6,9 +6,9 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=12';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=20';
-import { buildMiharaTown } from './mihara-town.js?v=21';
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=22';
+import { buildMiharaTown } from './mihara-town.js?v=22';
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
  * 静的トリム・枠・什器パーツを材質ごとにindexed BufferGeometryへ結合するバッチビルダー
