@@ -47,8 +47,13 @@ def run(p):
        Object.assign(car,{x:0,z:13.3,carYaw:Math.PI,yaw:Math.PI,carSpeed:11.8});
      }else{
        const a=v.scene.getObjectByName('life_ped_torso').instanceMatrix.array;
+       // Check the tested car's entire approach against props including the new gate reflectors.
+       // During the reset pass the pedestrians have walked on since the first take.
        const p=Array.from({length:56},(_,i)=>[a[16*i+12],a[16*i+14]])
-         .find(([x,z])=>x>40 && x<170 && z>23.7 && !t.fixtures.some(b=>Math.abs(b.x-x)<3 && b.z>22 && b.z<26));
+         .filter(([x,z])=>x>28 && x<365 && z>23.7 && z<26.4 &&
+            !t.fixtures.some(b=>b.x+b.w>x-5.8 && b.x-b.w<x+1.5 && Math.abs(b.z-z+.29)<b.l+.96))
+         .sort(([x],[u])=>Math.abs(x-80)-Math.abs(u-80))[0];
+       if(!p)throw Error('No pedestrian with a clear approach');
        [window.x,window.z]=p;
        Object.assign(car,{x:x-3.55,z:z-.29,carYaw:Math.PI/2,yaw:Math.PI/2,carSpeed:11.5});
      }

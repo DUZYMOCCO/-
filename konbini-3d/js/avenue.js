@@ -43,7 +43,7 @@ export function avenueSpots(spots, limit) {
       list.push([x,streetZ(x)+sign*4.68,1.02+.12*Math.cos(i*3.63+sign)]);
     }
   }
-  for (const x of [-10.2,10.2]) list.push([x,6.2,.84,true],[x,11.5,.85,true]);
+  for (const x of [-10.2,9.02]) list.push([x,6.2,.84,true],[x,11.5,.85,true]);
   return list;
 }
 
@@ -83,10 +83,13 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
     if (color) mesh.setColorAt(mesh.count,tint.set(color));
     mesh.count++;
   }
-  let planting=[];
+  let planting=[],roadNetwork=null;
   const fixtures=[],tilt=new T.Matrix4(),axis=new T.Vector3();
-  function initTrees(spots) {
-    const all = planting = avenueSpots(spots,limit);
+  function initTrees(spots,network) {
+    roadNetwork=network;
+    const all=planting=avenueSpots(spots,limit).filter(([x,z,s,lot])=>
+      lot || (!network?.covers(x,z,.39) && Math.hypot(x-190,z-13.32)>7 &&
+        Math.hypot(x-384,z-10.92)>7 && Math.hypot(x-114.7,z-23.5)>5));
     const border=batch(parent,'shop_hedge',plane,hedge,260,true);
     for (const side of [-1,1]) for(let i=0;i<130;i++) {
       place(border,9.2*side+.41*Math.sin(i*4.1),.43,6.48+i*.036,.72,.91+.1*Math.cos(i*3),1,'#95bb88',.24,i*1.717);
@@ -190,7 +193,7 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
     const stone=batch(root,'kerb',box,masonry,data.fixtures.length*21+24,true);
     const bed=batch(root,'soil_edges',box,gravel,data.fixtures.length*2);
     for (const [x,z,side,h,seed] of data.hedge) {
-      if(side<0 && x>=94 && x<113)continue;
+      if((side<0 && x>=94 && x<113) || roadNetwork?.branch(x,z+side*4.68,1,0,1.4))continue;
       const tz=z+side*4.68, y=heightAt(x,z)+.164;
       const nearTree=planting.some(([a,b])=>Math.abs(a-x)<1.12 && Math.abs(b-tz)<1);
       for (let i=0;i<12;i++) {
@@ -202,7 +205,8 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       }
     }
     for (const [x,z,s] of data.fixtures) {
-      if(gap(x-2)||gap(x+2)||(s<0 && x>=95 && x<=110))continue;
+      if(gap(x-2)||gap(x+2)||(s<0 && x>=95 && x<=110) ||
+        roadNetwork?.branch(x,z+s*4.68,1,0,3.2))continue;
       const y=heightAt(x,z);
       const yaw=-Math.atan((streetZ(x+1)-streetZ(x-1))*.5);
       // individual kerb blocks, gravel margins, drain slots, and a sidewalk seam
@@ -218,6 +222,7 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
     }
   }
   function release(root) {
+    root.userData.onRoadRelease?.();
     root.removeFromParent();
     root.traverse(m=>{
       if (m.isInstancedMesh) m.dispose();

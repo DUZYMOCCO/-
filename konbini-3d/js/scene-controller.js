@@ -1,15 +1,16 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
+import {roadAttitude} from './road-network.js?v=26';
 import {Ragdolls} from './ragdoll.js?v=25';
-import {streetZ} from './avenue.js?v=25';
+import {streetZ} from './avenue.js?v=26';
 import {chaseDistance,pedestrianStep} from './drive.js?v=25';
 import {createCrashView} from './crash-view.js?v=24';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=25';
+import { buildKonbiniScene } from './store-builder.js?v=26';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=25';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=26';
 import { TIME_PRESETS } from './exterior-scenery.js?v=25';
 
 const SKY_LANDMARKS = [
@@ -285,7 +286,8 @@ export class Konbini3DView {
     this.store = built;
     this.ragdolls=new Ragdolls((x,z)=>{
       const verge=Math.abs(z-streetZ(x));
-      const pavement=x>=0 && x<384 && verge>4 && verge<8;
+      const pavement=x>=0 && x<384 && verge>4 && verge<8 &&
+        !built.miharaTown.getRoadNetwork()?.covers(x,z,.05);
       const apron=Math.abs(x)<7.6 && z>=5 && z<=7.3;
       return built.getGroundY(x,z)+(apron ? .08 : pavement ? .16 : .018);
     },built.roadBodies);
@@ -990,6 +992,18 @@ export class Konbini3DView {
         }
       }
       this.crashView(game.player,dt,this.store.getGroundY);
+      if(showCar){
+        const {x,z,carYaw}=game.player;
+        const grade=roadAttitude(x,z,carYaw,this.store.getGroundY);
+        this.playerCar.rotation.x+=grade.pitch;
+        this.playerCar.rotation.z+=grade.roll;
+        this.playerCar.position.y=grade.y+this.playerCarBaseY+.025;
+        if(this.playerCarShadow){
+          this.playerCarShadow.position.y=grade.y+.05;
+          this.playerCarShadow.rotation.set(grade.pitch,carYaw,grade.roll,'YXZ');
+          this.playerCarShadow.rotateX(-Math.PI/2);
+        }
+      }
     }
 
     if (mode === 'drive') {

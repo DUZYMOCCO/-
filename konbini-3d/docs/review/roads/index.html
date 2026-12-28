@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>美原町を一周する｜僕、アルバイトォォ！3D</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark}
+body{background:#101d28;color:#eff6fa;font:15px/1.7 system-ui,"Yu Gothic UI",sans-serif;margin:0}
+main{max-width:1070px;margin:24px auto 56px;padding:0 16px}
+h1{font-size:clamp(24px,4vw,38px);margin:0;line-height:1.4}
+h2{font-size:21px;margin:30px 0 8px}
+header,nav,footer,.speed{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+header{justify-content:space-between}header span,a{color:#80e7d2}
+p{color:#c4d5df;margin:8px 0 16px}small{font-size:13px;color:#adc2d1}
+video,img{width:100%;display:block;height:auto}
+video{aspect-ratio:16/9;background:#081018}
+nav{margin-top:10px}
+button{font:inherit;cursor:pointer;color:inherit;border:1px solid #496071;background:#203546;padding:5px 11px;border-radius:6px}
+button[aria-pressed=true],button:hover{background:#86edd8;color:#103630;border-color:transparent}
+.speed{margin-left:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:9px 4px;border-bottom:1px solid #364958}
+td:first-child,th:first-child{text-align:left}
+th{font-size:13px;color:#a8c8d8;font-weight:500}
+#compare{position:relative;margin-top:12px;overflow:hidden}
+#compare img{aspect-ratio:16/9}
+#before{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+#cut{position:absolute;inset:0 auto 0 50%;background:#fff;width:2px;pointer-events:none}
+.tag{position:absolute;top:10px;padding:3px 11px;background:#0c1728dc;border-radius:3px}
+#slider{display:block;width:100%;margin:12px 0;accent-color:#71f1d7;cursor:ew-resize}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+footer{border-top:1px solid #364958;padding-top:16px;margin-top:26px;gap:20px}
+@media(max-width:600px){body{font-size:14px}button{padding:4px 8px}.speed{margin-left:0}.pair{grid-template-columns:1fr}td,th{font-size:12px}}
+</style>
+<main>
+<header><h1>美原町を一周する</h1><span>僕、アルバイトォォ！3D　v4.7.0</span></header>
+<p>店前から美原小学校の並木を通り、病院の先で左折。住宅街を抜けて店脇の道から戻ります。</p>
+<video id="film" preload="metadata" controls playsinline muted poster="hud-near.jpg" src="circuit.mp4"></video>
+<nav aria-label="映像の区間">
+<button data-t="0">店前</button><button data-t="3">学校前</button><button data-t="9.9">左折</button>
+<button data-t="15">住宅街</button><button data-t="23.5">店へ戻る</button>
+<div class="speed"><button data-v=".25">等速</button><button data-v=".5">2倍</button><button data-v="1" aria-pressed="true">4倍</button></div>
+</nav>
+<p>PC版のゲームにテスト用の運転入力を与えて収録しました。映像は無音で、左上にゲームの地図を重ねています。初期の再生速度は4倍です。</p>
+<table>
+<tr><th>コース</th><th>走行距離</th><th>ゲーム内時間</th><th>車の衝突</th><th>区画読込失敗</th></tr>
+<tr><td>二丁目で左折</td><td>650 m</td><td>73.10 秒</td><td>0</td><td>0</td></tr>
+<tr><td>三丁目で左折</td><td>1,027 m</td><td>111.95 秒</td><td>0</td><td>0</td></tr>
+</table>
+<p>距離には店前からの発進と、合流後に進んだ区間を含みます。両コースとも最高約39 km/h。走行中に車の座標や角度を直接書き換える処理はありません。</p>
+<h2>同じ場所から比較</h2>
+<nav id="locations"><button data-location="return" aria-pressed="true">店脇の接続</button><button data-location="school">学校前</button><button data-location="turn">三丁目の分岐</button><button data-location="residential">住宅街</button></nav>
+<div id="compare"><img id="after" src="v47-return.jpg" alt="改修後"><img id="before" src="v46-return.jpg" alt="改修前"><div id="cut"></div><span class="tag" style="left:10px">v4.6.0</span><span class="tag" style="right:10px">v4.7.0</span></div>
+<input type="range" min="0" max="100" value="50" id="slider" aria-label="改修前を表示する割合">
+<small>スライダーで左右の境を動かせます。昼、同じ車の位置と向き、同じ追従カメラで停止中の画面です。人や交通車の位置は変わります。</small>
+<h2>道路上の建物判定</h2>
+<p>店から各軸±480 mの範囲で、道の区間ごとに始点の1 m先から2 mおきに自車の長方形を中心線に置きました。表は建物の当たり判定と重なった地点数です。歩行者、車、設備、曲がり方の影響は含みません。</p>
+<table><tr><th>代表幅</th><th>検査点</th><th>旧判定</th><th>新判定</th></tr>
+<tr><td>2.8 m</td><td>3,538</td><td>1,627</td><td>9</td></tr>
+<tr><td>4.6 m</td><td>6,573</td><td>2,800</td><td>2</td></tr>
+<tr><td>7.8 m</td><td>2,056</td><td>274</td><td>0</td></tr>
+<tr><td>15 m</td><td>211</td><td>0</td><td>0</td></tr>
+<tr><td>合計</td><td>12,378</td><td>4,701</td><td>11</td></tr></table>
+<h2>地図と街の境目</h2>
+<div class="pair"><a href="hud-whole.jpg"><img src="hud-whole.jpg" alt="2コースを示すミニマップ"></a><a href="edge.jpg"><img src="edge.jpg" alt="広域道路への接続部"></a></div>
+<p>ゲーム画面左上の地図を押すと、周辺地図、周回全体、最小表示の順に切り替わります。北を上に固定しています。学校前から北寄りの幹線を直進すると、約500 mで広域道路に入ります。この先は道路と地形が中心で、建物や歩道の再現は途上です。</p>
+<p>地理院の道路中心線、建物外形、標高、地名、空中写真を加工。道幅は幅員階級に応じた代表値です。看板の設置場所、路面標示、沿道の植栽と塀はゲーム用に構成しました。実際の交通案内には使えません。</p>
+<footer><a href="circuit.mp4">MP4</a><a href="hud-portrait.jpg">縦画面</a><a href="laps.json">走行記録</a><a href="edge.json">境界の記録</a><a href="timing.json">PC描画・入力</a><a href="../../../assets/CREDITS.md">出典と加工</a><a href="../ragdoll/index.html">転倒と復帰</a></footer>
+</main>
+<script>
+const film=document.querySelector('#film');
+for(const b of document.querySelectorAll('[data-t]'))b.onclick=()=>{film.currentTime=Number(b.dataset.t);film.play()};
+const speeds=document.querySelectorAll('[data-v]');
+for(const b of speeds)b.onclick=()=>{film.playbackRate=Number(b.dataset.v)};
+film.onratechange=()=>{for(const b of speeds)b.setAttribute('aria-pressed',Number(b.dataset.v)===film.playbackRate)};
+const slider=document.querySelector('#slider');
+function move(){
+  document.querySelector('#before').style.clipPath='inset(0 '+(100-slider.value)+'% 0 0)';
+  document.querySelector('#cut').style.left=slider.value+'%';
+}
+slider.oninput=move;
+const locations=document.querySelectorAll('[data-location]');
+for(const b of locations)b.onclick=()=>{
+  for(const a of locations)a.setAttribute('aria-pressed',a===b);
+  document.querySelector('#after').src='v47-'+b.dataset.location+'.jpg';
+  document.querySelector('#before').src='v46-'+b.dataset.location+'.jpg';
+  slider.value=50;move();
+};
+</script>
+</html>

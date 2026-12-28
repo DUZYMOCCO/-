@@ -5,8 +5,9 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=25';
-import { Konbini3DView } from './scene-controller.js?v=25';
+import { createRoadMap } from './road-map.js?v=26';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=26';
+import { Konbini3DView } from './scene-controller.js?v=26';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -67,6 +68,7 @@ export default {
     this.punchHeld = false;
 
     this.buildDOM();
+    this.roadMap=createRoadMap(this.rootEl);
     this.view = new Konbini3DView(this.canvas);
     this.handleResize();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -592,6 +594,7 @@ export default {
     const isCommute = g.phase === 'commute_home';
     const mode = isSpectate ? (g.player.travelMode || 'walk') : 'walk';
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
+    this.roadMap.update(mode==='drive'?g.player:null,this.view.store.miharaTown.getRoadMap());
     if (isSpectate) {
       if (mode === 'drive') {
         this.timeEl.textContent = `🚗 ${Math.round(Math.abs(g.player.carSpeed || 0) * 3.6)} km/h`;
@@ -726,6 +729,7 @@ export default {
 
   destroy() {
     this.destroyed = true;
+    this.roadMap?.dispose();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

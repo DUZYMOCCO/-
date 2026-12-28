@@ -1,0 +1,10 @@
+{
+  "revision": "188",
+  "loader": true,
+  "init": "function",
+  "files": 126,
+  "keys": [
+    "studio-shell-v244",
+    "game-konbini-3d-v26"
+  ]
+}

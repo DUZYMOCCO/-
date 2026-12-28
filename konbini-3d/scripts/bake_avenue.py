@@ -20,7 +20,9 @@ def maps():
    for k in range(n):
     a,b=x+(ex-x)*k/n,z+(ez-z)*k/n
     c,d=x+(ex-x)*(k+1)/n,z+(ez-z)*(k+1)/n
-    if max(abs(a+c),abs(b+d))<990:continue
+    # A segment can begin inside the core and end up to 48 m outside it.
+    # Keep its original endpoint in the adjacent page to avoid a missing link.
+    if max(abs(a),abs(b),abs(c),abs(d))<495:continue
     key=(max(-4,min(3,math.floor((a+c)/1000))),max(-4,min(3,math.floor((b+d)/1000))))
     small.setdefault(key,[]).append([road[0],*[round(q,2) for q in (a,b,c,d)]])
  outer['r']=[r for r in outer['r'] if r[1]]
