@@ -23,6 +23,36 @@ export const STREET_LIFE={
   person('grower',-2.44,-2.73,-1.43,'talk','あの窓、また人が戻ったのね。'),
   person('carrier',-1.69,5.37,-3.14,'walk','汁が冷めないうちに。',{to:.31,speed:.64,rest:2.9}),
   person('clerk',.80,-6.84,.03,'walk','空いた椀、まとめておくよ。',{to:1.90,speed:.49,rest:4.4})
+ ],
+ // Side decks and inspection bays: the service road and the main foot lane
+ // stay empty. These coordinates refer to the actual artwork, not map pins.
+ power:[
+  person('mechanic',2.76,-3.16,Math.PI,'work','音、少し落ち着いたな。'),
+  person('clerk',2.32,1.06,Math.PI,'walk','夜までに目盛りを見てくる。',{to:-1.64,speed:.52,rest:4.6})
+ ],
+ core:[
+  person('clerk',3.02,-.09,Math.PI,'work','水門はあの印の少し下。'),
+  person('grower',-1.99,2.68,Math.PI,'walk','庭園にも水が戻ってる。',{to:-.58,speed:.50,rest:5.2})
+ ],
+ garage:[
+  // A separate bayside station; the existing mechanic's bench errand remains.
+  person('carrier',-3.09,-3.18,-1.20,'work','夕方の便で、もうひと箱だ。')
+ ],
+ guild:[
+  person('clerk',2.38,-13.62,2.10,'work','戻ったら、札だけ返して。',{y:4.76}),
+  person('carrier',-2.15,-15.48,0,'walk','橋の先の話、聞いたかい。',{y:4.76,to:-13.95,speed:.48,rest:4.7})
+ ],
+ ramp:[
+  person('mechanic',2.62,.86,-.42,'work','この板、きしむうちは持つ。')
+ ],
+ lake:[
+  // The side deck is independent of the main pier. Keep the turning landing
+  // (x=0,z=10.2), main pier rails and the pump gauge unobstructed.
+  person('grower',-2.75,3.52,1.0,'work','今朝は水が澄んでるね。',{y:.155})
+ ],
+ annex:[
+  person('neighbor',-2.08,-1.74,-1.47,'work','ここにもやっと灯りがついた。',{stage:1}),
+  person('carrier',2.14,-4.95,-.06,'walk','声がするだけで、違うな。',{stage:2,to:-2.09,speed:.47,rest:4.8})
  ]
 };
 const tau=2*Math.PI;
@@ -51,12 +81,13 @@ function body(spec,mat){
  }
  m.updateMorphTargets();return m;
 }
-export function makeStreetLife(scene,id){
- const specs=STREET_LIFE[id];if(!specs)return null;
+export function makeStreetLife(scene,id,{stage=0,footHeight}={}){
+ const specs=STREET_LIFE[id]?.filter(s=>!s.stage||stage>=s.stage);if(!specs?.length)return null;
+ const floor=(s,x,z)=>s.y??(id==='ramp'&&footHeight?footHeight(x,z):.003);
  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),shadeMat=new T.MeshBasicMaterial({color:0x241b15,opacity:.21,transparent:true,depthWrite:false});
  const shade=new T.InstancedMesh(new T.CircleGeometry(1,12),shadeMat,specs.length);
  const dummy=new T.Object3D();dummy.rotation.x=-Math.PI/2;dummy.scale.set(.29,.17,1);shade.frustumCulled=false;scene.add(shade);
- const residents=specs.map((s,i)=>{const m=body(s,mat);scene.add(m);m.rotation.y=s.yaw;m.position.set(s.x,s.y??.003,s.z);return {s,m,goal:s.to,rest:s.job==='walk'?.3+(i%2)*1.17:0,phase:.15+i*.29,last:-100};});
+ const residents=specs.map((s,i)=>{const m=body(s,mat);scene.add(m);m.rotation.y=s.yaw;m.position.set(s.x,floor(s,s.x,s.z),s.z);return {s,m,goal:s.to,rest:s.job==='walk'?.3+(i%2)*1.17:0,phase:.15+i*.29,last:-100};});
  let clock=0,nextLine=2.4,speaking=null,until=0;
  function update(dt,player,mayTalk){
   clock+=dt;
@@ -70,7 +101,7 @@ export function makeStreetLife(scene,id){
     else if(clear){
      const desired=sign<0?Math.PI:0,turn=Math.atan2(Math.sin(desired-m.rotation.y),Math.cos(desired-m.rotation.y));
      m.rotation.y+=Math.sign(turn)*Math.min(Math.abs(turn),dt*3);
-     if(Math.abs(turn)<.4){step=Math.min(Math.abs(dz),pace);p.z+=step*sign;}
+     if(Math.abs(turn)<.4){step=Math.min(Math.abs(dz),pace);p.z+=step*sign;p.y=floor(s,p.x,p.z);}
      if(Math.abs(dz)<.005){r.goal=r.goal===s.to?s.z:s.to;r.rest=s.rest;}
     }
     r.phase=(r.phase+step/.78)%1;

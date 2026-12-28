@@ -20,7 +20,7 @@ export function createTownTour(parent,{onGarden,onHall,onWorkshop,onDrive,onGuil
  const listeners=[];const on=(e,k,f,opt)=>{e.addEventListener(k,f,opt);listeners.push(()=>e.removeEventListener(k,f,opt));};
  const style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./hearth-town-tour.css',import.meta.url).href;
  document.head.append(style);
- const releasedRoom=key=>key==='crossing'||key==='homes';
+ const releasedRoom=key=>Boolean(ROOMS[key]&&!ROOMS[key].external);
  let model=null,modelRequest=null;
  const ambient=document.createElement('div');ambient.className='town-ambient-line';ambient.dataset.slot=TOWN_LINE_SLOTS[0];
  ambient.setAttribute('role','status');ambient.setAttribute('aria-live','polite');wrap.append(ambient);

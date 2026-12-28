@@ -213,7 +213,19 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
   for(const s of [-1,1]){for(let j=0;j<3;j++){const z=-8+j*6;box(stone,s*3.5,1.48,z,.73,2.96,.73);beam(stone,[s*3.5,2.97,z],[s*2.13,3.92,z],.59,.68);lamp(s*3.1,2.73,z,j===1?34:0);}}
   sign('旧水路通廊',0,2.68,-D+.2);for(let j=0;j<6;j++)box(0x4f6f69,-3.4,.039,-9+j*3,1.36,.025,2.94);crate(2.8,0,-3);crate(3.2,0,-5);
  }
- function freight(){for(let j=0;j<12;j++){let z=-D+1+j*1.95;box(0x6b685a,0,(12-j)*.16,z,7,.20,1.98,.08);if(j%3===0)lamp(4.25,3.4,z,j===6?51:0);}
+ function freight(){for(let j=0;j<12;j++){let z=-D+1+j*1.95;box(living?[0x6b685a,0x686758,0x6e695b,0x6b695c][j%4]:0x6b685a,0,(12-j)*.16,z,7,.20,1.98,.08);
+    if(living){
+     // Narrow flush joints and worn check marks on the board edges, not physical
+     // bumps. The plank shape in rampDeckTop and the drive scene stay unchanged.
+     const seamZ=z+.844,y=rampDeckTop(seamZ);
+     box(0x545348,0,y+.006,seamZ,6.92,.007,.023,.08);
+     for(const side of [-1,1]){
+      const zz=z+.19,yy=rampDeckTop(zz),xx=side*2.94;
+      box(0x82785d,xx,yy+.007,zz,.047,.009,.88,.08);
+      box(0x797057,xx-side*.077,yy+.006,zz,.045,.007,.45,.08);
+     }
+    }
+    if(j%3===0)lamp(4.25,3.4,z,j===6?51:0);}
   for(const s of [-1,1]){
     rail(s*3.8,-D+.5,s*3.8,D-1);for(let j=0;j<4;j++)crate(s*4.7,0,-8+j*4,.85,.85);
     pole(0x737469,[s*1.46,2.01,-13.2],[s*1.46,.15,8.9],.044);
@@ -316,12 +328,13 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
  }
  function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));scene.add(obj);extras.push(mat,obj.geometry);}
  add(mesh,false);add(glow,true);
- const street=living?makeStreetLife(scene,id):null;
+ const stage=annexStage(rescued);
+ const street=living?makeStreetLife(scene,id,{stage,footHeight:(x,z)=>townFootHeight(id,x,z)}):null;
  // Candidate: the shared garage's own mechanic walks a short errand instead of
  // standing at his post. He is dropped from the static crowd so no double NPC.
  const errand=living&&id==='garage'?makeGarageErrand(scene):null;
- const locals=makeCitizenGroup(scene,(street?[]:occupants(id,annexStage(rescued))).filter(p=>!(errand&&p.id===GARAGE_ERRAND_OWNER)));
- const habitation=id==='homes'||id==='annex'?makeHearthHabitation(scene,id,annexStage(rescued)):null;
+ const locals=makeCitizenGroup(scene,(street?[]:occupants(id,stage)).filter(p=>!(errand&&p.id===GARAGE_ERRAND_OWNER)));
+ const habitation=id==='homes'||id==='annex'?makeHearthHabitation(scene,id,stage):null;
  const dressing=cavern?makeHearthLakeDressing(scene):id==='power'||id==='core'?makeHearthUtilityDressing(scene,id):null;
  const start=id==='guild'?[3.5,6.42,-D+2.9,2.85,-.17]:id==='lake'?[0,1.72,8,-.15,-.08]:id==='garage'?[.6,1.74,9,.07,.045]:id==='ramp'?[0,1.82,8,0,.04]:[0,1.73,7,0,.02];
  function clamp(x,z){if(id==='guild')return [T.MathUtils.clamp(x,-8.2,7.6),T.MathUtils.clamp(z,-D+1,-D+3.6),6.42];
