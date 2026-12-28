@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
-import { driveStep, newDamage } from './drive.js?v=25';
+import { driveStep, newDamage } from './drive.js?v=26';
 import {
   STORE_BOUNDS,
   WORLD_BOUNDS,
@@ -39,7 +39,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.6.0';
+export const GAME_VERSION = '4.6.1';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -327,6 +327,7 @@ export class KonbiniActionGame {
     this.defeatedCount = 0;
     this.hasRagdoll = false;
     this.destroyedBuildings = 0;
+    this.hasTownDamage = false;
     this.blastCooldown = 0;
     this.restoreCooldown = 0;
     this.servedCount = 0;
@@ -359,6 +360,7 @@ export class KonbiniActionGame {
     this.breaches = [];
     this.mode = 'shift';
     this.commuteTimer = 0;
+    this.commuteEarly = false;
     this.aiClerk = null;
     this.outdoorBias = false;
     this.doorOpen = 0;
@@ -414,6 +416,39 @@ export class KonbiniActionGame {
     this.nuisanceTimer = 1.6;
     this.sales = Math.max(this.sales, SPECTATE_INIT_BUDGET);
     this._setNotice(`👀 非番で見学中：解体資金 ¥${this.sales.toLocaleString()} を支給！`, 'info', 2.8);
+  }
+
+  canEndShiftAtExit() {
+    return this.phase === 'playing' && Math.hypot(this.player.x - SPOTS.doorway.x, this.player.z - SPOTS.doorway.z) <= 3.5;
+  }
+
+  goHome() {
+    if (this.phase === 'clear') return this._beginCommute(false, false);
+    if (!this.canEndShiftAtExit()) return false;
+    return this._beginCommute(true, false);
+  }
+
+  _beginCommute(early, creditClear) {
+    this.phase = 'commute_home';
+    this.phaseTime = 0;
+    this.commuteTimer = 0;
+    this.commuteEarly = early;
+    if (early) this.grade = '—';
+    this.notice = null;
+    this.shoutTimer = 0;
+    this.customers = [];
+    this.counterItems = [];
+    this.events.push({ type: 'commuteHome', day: this.day, grade: this.grade, sales: this.sales, creditClear });
+    return true;
+  }
+
+  isNearStoreForHUD() {
+    return Math.hypot(this.player.x, this.player.z, this.player.travelMode === 'fly' ? this.player.alt || 0 : 0) <= 26;
+  }
+
+  getHUDNotice() {
+    if (this.phase !== 'playing' && this.phase !== 'spectate') return null;
+    return this.isNearStoreForHUD() || this.notice?.essential ? this.notice : null;
   }
 
   skipCommute() {
@@ -514,7 +549,7 @@ export class KonbiniActionGame {
       return { ok: false, reason: 'cooldown', spec };
     }
     if (this.sales < spec.cost) {
-      this._setNotice(`💸 資金不足！（必要 ¥${spec.cost.toLocaleString()} / 復元で補給可）`, 'danger', 1.8);
+      this._setNotice(`💸 資金不足！（必要 ¥${spec.cost.toLocaleString()} / 復元で補給可）`, 'danger', 1.8, true);
       return { ok: false, reason: 'funds', spec };
     }
     this.sales -= spec.cost;
@@ -522,17 +557,30 @@ export class KonbiniActionGame {
     return { ok: true, spec };
   }
 
+  hasRestorableTown() {
+    return this.destroyedBuildings > 0 || this.hasTownDamage || this.hasRagdoll;
+  }
+
   canRestore() {
-    return this.phase === 'spectate' && (this.destroyedBuildings > 0 || this.player.damage.serial > 0 || this.hasRagdoll) && this.restoreCooldown <= 0;
+    return this.phase === 'spectate' && this.hasRestorableTown() && this.restoreCooldown <= 0;
+  }
+
+  canRepairCar() {
+    return this.phase === 'spectate' && this.player.damage.serial > 0;
+  }
+
+  repairCar() {
+    if (!this.canRepairCar()) return false;
+    this.player.damage = newDamage();
+    this.player.slip = 0;
+    this.player.carSpeed = 0;
+    return true;
   }
 
   consumeRestore() {
     if (!this.canRestore()) return false;
     this.restoreCooldown = RESTORE_COOLDOWN;
-    this.player.damage = newDamage();
-    this.events=this.events.filter(e=>!['carImpact','carRamImpact','trafficHorn'].includes(e.type));
-    this.player.slip = 0;
-    this.player.carSpeed = 0;
+    this.hasTownDamage = false;
     this.hasRagdoll = false;
     this.destroyedBuildings = 0;
     if (this.sales < 2000) {
@@ -606,8 +654,9 @@ export class KonbiniActionGame {
     return out;
   }
 
-  _setNotice(text, tone = 'info', duration = 2.0) {
-    this.notice = { text, tone, timer: duration };
+  _setNotice(text, tone = 'info', duration = 2.0, essential = false) {
+    if (!essential && !this.isNearStoreForHUD()) return;
+    this.notice = { text, tone, timer: duration, essential };
   }
 
   movePlayer(forward, strafe, dt) {
@@ -1204,11 +1253,7 @@ export class KonbiniActionGame {
 
     // 10日経過ごとに車で帰宅する演出へ！
     if (this.day > 0 && this.day % COMMUTE_DAY_INTERVAL === 0) {
-      this.phase = 'commute_home';
-      this.commuteTimer = 0;
-      this.customers = [];
-      this.counterItems = [];
-      this.events.push({ type: 'commuteHome', day: this.day, grade: this.grade, sales: this.sales });
+      this._beginCommute(false, true);
       return;
     }
 
@@ -1362,6 +1407,7 @@ export class KonbiniActionGame {
     if (this.restoreCooldown > 0) this.restoreCooldown = Math.max(0, this.restoreCooldown - dt);
     if (this.shoutTimer > 0) this.shoutTimer = Math.max(0, this.shoutTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+    if (this.notice && !this.notice.essential && !this.isNearStoreForHUD()) this.notice = null;
     if (this.notice) {
       this.notice.timer -= dt;
       if (this.notice.timer <= 0) this.notice = null;

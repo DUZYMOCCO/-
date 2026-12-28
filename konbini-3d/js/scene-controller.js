@@ -9,7 +9,7 @@ import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=25';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=25';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=26';
 import { TIME_PRESETS } from './exterior-scenery.js?v=25';
 
 const SKY_LANDMARKS = [
@@ -1119,8 +1119,8 @@ export class Konbini3DView {
       return out;
     }
 
-    // 見学モードのドライブ中や店舗から26m超離れた散歩中は店内マーカーを非表示に
-    if (game.phase === 'spectate' && (mode === 'drive' || Math.hypot(game.player.x, game.player.z) > 26)) return [];
+    // 上空はランドマークのみ。店から離れたら店員・客の表示は出さない。
+    if (!game.isNearStoreForHUD() || mode === 'drive') return [];
     const out = [];
     const projectPoint = (uid, label, tone, px, py, pz) => {
       this.projVec.set(px, py, pz);

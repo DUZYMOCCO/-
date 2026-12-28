@@ -46,7 +46,7 @@ test('door blocks a sedan, chase retracts before the wall, repair works without 
   const d=chaseDistance(g.player);
   assert.ok(d<3 && g.player.z-d>5.18);
   assert.equal(g.destroyedBuildings,0);
-  assert.ok(g.canRestore());assert.ok(g.consumeRestore());
+  assert.equal(g.canRestore(),false);assert.ok(g.repairCar());
   assert.equal(g.player.damage.front,0);assert.equal(g.player.carSpeed,0);
 });
 test('thin fixtures cannot tunnel and restore resets their bend',()=>{
@@ -55,7 +55,7 @@ test('thin fixtures cannot tunnel and restore resets their bend',()=>{
   const g=drive(110,77.5,0,70);
   g.roadBodies=[rail];
   assert.equal(run(g,20)[0].kind,'rail');
-  assert.ok(bend>.8);rail.reset();assert.equal(bend,0);
+  assert.ok(bend>.8);assert.ok(g.canRestore());rail.reset();assert.equal(bend,0);
   assert.ok(sweepBox({x:110,z:70,yaw:0,...sedan},rail,0,20));
 });
 test('ram chips then breaks only its target and clears delayed fragments on restore',()=>{
