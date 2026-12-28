@@ -7,7 +7,7 @@
 import { STORE_BOUNDS } from './store-layout.js?v=12';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
 import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=20';
-import { buildMiharaTown } from './mihara-town.js?v=20';
+import { buildMiharaTown } from './mihara-town.js?v=21';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -844,6 +844,15 @@ export function buildKonbiniScene(THREE, opts = {}) {
     },
     pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist) {
       return miharaTown.pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist);
+    },
+    countTargetsInRadius(x, z, radius) {
+      return miharaTown.countTargetsInRadius(x, z, radius);
+    },
+    setBlastPreview(x, y, z, radius, hitCount, visible) {
+      return miharaTown.setBlastPreview(x, y, z, radius, hitCount, visible);
+    },
+    drainChainCollapsed() {
+      return miharaTown.drainChainCollapsed();
     },
     restoreAllBuildings() {
       return miharaTown.restoreAllBuildings();

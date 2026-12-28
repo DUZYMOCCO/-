@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame } from './engine.js?v=18';
-import { Konbini3DView } from './scene-controller.js?v=20';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=21';
+import { Konbini3DView } from './scene-controller.js?v=21';
 import {
   unlockSfx,
   playDoorChime,
@@ -37,7 +37,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=18', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=21', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -480,7 +480,7 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v4.1.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v${GAME_VERSION}`;
   },
 
   startRun(nextDay = false) {
@@ -607,10 +607,29 @@ export default {
       this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
     }
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
-    this.hitsEl.textContent = (isSpectate && g.destroyedBuildings > 0)
-      ? `💥${g.destroyedBuildings}`
+    this.hitsEl.textContent = isSpectate
+      ? `🏚️${g.destroyedBuildings}`
       : `💥${g.defeatedCount}`;
-    if (this.restoreBtn) this.restoreBtn.classList.toggle('hidden', !isSpectate || g.destroyedBuildings <= 0);
+    if (this.restoreBtn) {
+      this.restoreBtn.classList.toggle('hidden', !isSpectate || g.destroyedBuildings <= 0);
+      const rCd = g.restoreCooldown > 0;
+      this.restoreBtn.disabled = rCd;
+      this.restoreBtn.textContent = rCd ? `⏳ ${g.restoreCooldown.toFixed(1)}s` : '🔄 復元';
+    }
+    if (this.blastBtn && isSpectate) {
+      const spec = g.getBlastSpec();
+      const preview = this.view ? this.view.lastBlastPreview : null;
+      const hitSuffix = (preview && preview.hitCount > 0) ? ` (${preview.hitCount}棟)` : '';
+      const onCd = g.blastCooldown > 0;
+      const noFunds = g.sales < spec.cost;
+      this.blastBtn.disabled = onCd || noFunds;
+      this.blastBtn.classList.toggle('insufficient', !onCd && noFunds);
+      if (onCd) {
+        this.blastBtn.textContent = `⏳ ${g.blastCooldown.toFixed(1)}s`;
+      } else {
+        this.blastBtn.textContent = `${spec.label} ¥${spec.cost.toLocaleString()}${hitSuffix}`;
+      }
+    }
     this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
     if (this.todBtn) {
       const todIcons = { morning: '🌅', noon: '☀️', evening: '🌇', night: '🌙' };
@@ -620,7 +639,9 @@ export default {
     this.shiftActionsEl.classList.toggle('hidden', g.phase !== 'playing');
     this.spectateActionsEl.classList.toggle('hidden', !isSpectate);
     this.commuteBarEl.classList.toggle('hidden', !isCommute);
-    if (this.crosshairEl) this.crosshairEl.classList.toggle('hidden', g.phase !== 'playing');
+    if (this.crosshairEl) {
+      this.crosshairEl.classList.toggle('hidden', g.phase !== 'playing' && !isSpectate);
+    }
 
     const hint = g.getContextHint();
     this.ctxBtn.disabled = !hint.action;
@@ -629,9 +650,14 @@ export default {
 
     const lock = g.phase === 'playing' ? g.getPunchTarget() : null;
     const hasNuisanceTarget = !!(lock && lock.kind === 'nuisance');
+    const hasNormalTarget = !!(lock && lock.kind === 'normal');
+    const blastPreviewHit = isSpectate && this.view?.lastBlastPreview?.hitCount > 0;
     this.punchBtn.classList.toggle('target-lock', hasNuisanceTarget);
-    this.punchBtn.textContent = hasNuisanceTarget ? '💥 殴れる！' : '🔨 殴る！';
-    if (this.crosshairEl) this.crosshairEl.classList.toggle('target-lock', hasNuisanceTarget);
+    this.punchBtn.textContent = hasNuisanceTarget ? '💥 殴れる！' : (hasNormalTarget ? '⚠ 客に注意' : '🔨 殴る！');
+    if (this.crosshairEl) {
+      this.crosshairEl.classList.toggle('target-lock', hasNuisanceTarget || blastPreviewHit);
+      this.crosshairEl.classList.toggle('target-warn', hasNormalTarget && !hasNuisanceTarget);
+    }
 
     if (g.shoutTimer > 0) {
       this.shoutEl.textContent = g.shoutText;

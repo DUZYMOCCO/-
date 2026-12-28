@@ -6,7 +6,7 @@
  */
 import { createTownLife } from './town-life.js?v=20';
 import { TIME_PRESETS, createOrganicTreeGeos } from './exterior-scenery.js?v=20';
-import { DestructionSim, createDestructionView } from './destruction-engine.js?v=18';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=21';
 
 export function sampleTownGroundY(townData, x, z) {
   if (!townData || !townData.dem || !townData.dem.cm) return 0;
@@ -1116,6 +1116,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const sliceBackup = new Map();
   const extraMeshSets = [];
   const destroyedIds = new Set();
+  const pendingChainForGame = [];
   let allColliderRecords = [];
 
   const syncActiveColliders = () => {
@@ -1133,6 +1134,16 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     getOuterLandmarks: () => (outerData?.landmarks || []),
     getLifeStats: () => townLife.getStats(),
     getDestructionStats: () => destructionSim.getStats(),
+    countTargetsInRadius(x, z, radius = 14) {
+      return destructionSim.countInRadius(x, z, radius);
+    },
+    setBlastPreview(x, y, z, radius, hitCount, visible) {
+      destructionView.setBlastPreview(x, y, z, radius, hitCount, visible);
+    },
+    drainChainCollapsed() {
+      if (pendingChainForGame.length === 0) return [];
+      return pendingChainForGame.splice(0, pendingChainForGame.length);
+    },
     pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist = 650) {
       return destructionSim.pickTarget(ox, oy, oz, dx, dy, dz, maxDist);
     },
@@ -1145,12 +1156,18 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     restoreAllBuildings() {
       restoreAllSlices(sliceBackup, extraMeshSets);
       destroyedIds.clear();
+      pendingChainForGame.length = 0;
       destructionSim.reset();
       syncActiveColliders();
     },
     update(dt, elapsed, playerInfo) {
       townLife.update(dt, elapsed, playerInfo);
       destructionView.sync(dt);
+      const chains = destructionSim.drainChainCollapsed();
+      if (chains.length > 0) {
+        syncActiveColliders();
+        for (const nb of chains) pendingChainForGame.push(nb);
+      }
     },
     setTimeOfDay(presetId) {
       currentTimeOfDay = TIME_PRESETS[presetId] ? presetId : 'evening';

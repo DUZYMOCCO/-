@@ -38,6 +38,15 @@ function normalizeAngle(a) {
   return out;
 }
 
+export const GAME_VERSION = '4.3.0';
+export const BLAST_SPECS = {
+  walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
+  drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
+  fly:   { cost: 1200, cooldown: 4.5, radius: 24, maxDist: 680, power: 30, label: '☄️ メテオ' },
+};
+export const RESTORE_COOLDOWN = 2.0;
+export const SPECTATE_INIT_BUDGET = 5000;
+
 export const SHIFT_DURATION = 90;
 export const COMMUTE_DAY_INTERVAL = 10;
 export const COMMUTE_DURATION = 7.2;
@@ -316,6 +325,8 @@ export class KonbiniActionGame {
     this.sales = 0;
     this.defeatedCount = 0;
     this.destroyedBuildings = 0;
+    this.blastCooldown = 0;
+    this.restoreCooldown = 0;
     this.servedCount = 0;
     this.cleanedCount = 0;
     this.combo = 0;
@@ -399,7 +410,8 @@ export class KonbiniActionGame {
     };
     this.spawnTimer = 1.0;
     this.nuisanceTimer = 1.6;
-    this._setNotice('👀 非番で見学中：オート店員の活躍を眺めよう！', 'info', 2.8);
+    this.sales = Math.max(this.sales, SPECTATE_INIT_BUDGET);
+    this._setNotice(`👀 非番で見学中：解体資金 ¥${this.sales.toLocaleString()} を支給！`, 'info', 2.8);
   }
 
   skipCommute() {
@@ -477,23 +489,79 @@ export class KonbiniActionGame {
     return true;
   }
 
+  getBlastSpec() {
+    const mode = this.phase === 'spectate' ? (this.player.travelMode || 'walk') : 'walk';
+    return BLAST_SPECS[mode] || BLAST_SPECS.walk;
+  }
+
+  canBlast() {
+    if (this.phase !== 'spectate') return false;
+    const spec = this.getBlastSpec();
+    return this.blastCooldown <= 0 && this.sales >= spec.cost;
+  }
+
+  consumeBlast() {
+    const spec = this.getBlastSpec();
+    if (this.phase !== 'spectate') {
+      return { ok: false, reason: 'mode', spec };
+    }
+    if (this.blastCooldown > 0) {
+      this._setNotice(`⏳ リチャージ中… (${this.blastCooldown.toFixed(1)}秒)`, 'info', 1.2);
+      return { ok: false, reason: 'cooldown', spec };
+    }
+    if (this.sales < spec.cost) {
+      this._setNotice(`💸 資金不足！（必要 ¥${spec.cost.toLocaleString()} / 復元で補給可）`, 'danger', 1.8);
+      return { ok: false, reason: 'funds', spec };
+    }
+    this.sales -= spec.cost;
+    this.blastCooldown = spec.cooldown;
+    return { ok: true, spec };
+  }
+
+  canRestore() {
+    return this.phase === 'spectate' && this.destroyedBuildings > 0 && this.restoreCooldown <= 0;
+  }
+
+  consumeRestore() {
+    if (!this.canRestore()) return false;
+    this.restoreCooldown = RESTORE_COOLDOWN;
+    this.destroyedBuildings = 0;
+    if (this.sales < 2000) {
+      this.sales = 3000;
+      this._setNotice('🔄 美原町を復元！解体資金を ¥3,000 に補充しました', 'info', 2.2);
+    } else {
+      this._setNotice('🔄 美原町を復元しました', 'info', 1.8);
+    }
+    return true;
+  }
+
   resetDestructionCount() {
     this.destroyedBuildings = 0;
     this._setNotice('🔄 美原町を復元しました', 'info', 1.8);
   }
 
-  recordDestruction(collapsedList, hitPos) {
+  recordDestruction(collapsedList, hitPos, isChain = false) {
     const n = Array.isArray(collapsedList) ? collapsedList.length : 0;
     this.destroyedBuildings += n;
-    this.shakeTimer = Math.max(this.shakeTimer, n > 0 ? 0.36 : 0.22);
+    this.shakeTimer = Math.max(this.shakeTimer, isChain ? 0.24 : (n > 0 ? 0.36 : 0.22));
     this.events.push({
       type: 'breachCrash',
       kind: 'building',
+      isChain,
       x: hitPos?.x ?? this.player.x,
       y: hitPos?.y ?? 0,
       z: hitPos?.z ?? this.player.z,
     });
-    if (n === 1) {
+    if (isChain && n > 0) {
+      const hero = collapsedList.find((b) =>
+        ['所沢美原総合病院', '弥生町歩道橋', '10階建マンション', '美原小学校'].includes(b.name)
+      );
+      this._setNotice(
+        hero ? `⛓️ 連鎖崩壊！ ${hero.name} など +${n}棟！` : `⛓️ 連鎖崩壊！ +${n}棟が巻き込まれた！`,
+        'danger',
+        2.4
+      );
+    } else if (n === 1) {
       this._setNotice(`💥 ${collapsedList[0].name} が崩壊！`, 'danger', 2.2);
     } else if (n > 1) {
       const hero = collapsedList.find((b) =>
@@ -963,29 +1031,32 @@ export class KonbiniActionGame {
       const bonus = 500 + this.combo * 50;
       this.sales += bonus;
       this.rating = Math.min(100, this.rating + 6);
+      const watchingClerk = !isClerk || Math.hypot(this.player.x, this.player.z) <= 22;
       if (!isClerk) {
         this.hitstopTimer = 0.06;
         this.shakeTimer = fallStyle === 'launched' ? 0.26 : 0.19;
-      } else {
+      } else if (watchingClerk) {
         this.shakeTimer = 0.10;
       }
-      this.shoutText = PUNCH_SHOUTS[Math.floor(this.rng() * PUNCH_SHOUTS.length)];
-      this.shoutTimer = 1.05;
-      this.events.push({
-        type: 'punchHit',
-        nuisanceType: best.nuisanceType,
-        fallStyle,
-        combo: this.combo,
-        byClerk: isClerk,
-        x: best.x,
-        y: 1.25,
-        z: best.z,
-      });
-      this._setNotice(
-        isClerk ? `👷 店員が撃退！ +¥${bonus}` : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
-        'good',
-        1.8
-      );
+      if (watchingClerk) {
+        this.shoutText = PUNCH_SHOUTS[Math.floor(this.rng() * PUNCH_SHOUTS.length)];
+        this.shoutTimer = 1.05;
+        this.events.push({
+          type: 'punchHit',
+          nuisanceType: best.nuisanceType,
+          fallStyle,
+          combo: this.combo,
+          byClerk: isClerk,
+          x: best.x,
+          y: 1.25,
+          z: best.z,
+        });
+        this._setNotice(
+          isClerk ? `👷 店員が撃退！ +¥${bonus}` : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
+          'good',
+          1.8
+        );
+      }
     } else {
       this._clearCustomerCounterItems(best.uid);
       this.combo = 0;
@@ -1277,6 +1348,8 @@ export class KonbiniActionGame {
     this.phaseTime += dt;
     if (this.player.swingTimer > 0) this.player.swingTimer = Math.max(0, this.player.swingTimer - dt);
     if (this.player.swingCooldown > 0) this.player.swingCooldown = Math.max(0, this.player.swingCooldown - dt);
+    if (this.blastCooldown > 0) this.blastCooldown = Math.max(0, this.blastCooldown - dt);
+    if (this.restoreCooldown > 0) this.restoreCooldown = Math.max(0, this.restoreCooldown - dt);
     if (this.shoutTimer > 0) this.shoutTimer = Math.max(0, this.shoutTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.notice) {

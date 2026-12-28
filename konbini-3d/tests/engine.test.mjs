@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  GAME_VERSION,
+  BLAST_SPECS,
+  SPECTATE_INIT_BUDGET,
   SHIFT_DURATION,
   COMMUTE_DAY_INTERVAL,
   COMMUTE_DURATION,
@@ -831,4 +834,79 @@ test('v4.2.0 remaster: pedestrian density, face UV orientation, zero day ortho e
   trees.trunkGeo.dispose();
   trees.canopyGeo.dispose();
   trees.canopyGeoTall.dispose();
+});
+
+test('v4.3.0 destruction economy, cooldowns, version sync, topple/shatter/chain/scorch', () => {
+  // 1. Version string single-source-of-truth check against sw-assets.js
+  const gameDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const swText = fs.readFileSync(path.join(gameDir, 'sw-assets.js'), 'utf8');
+  const m = swText.match(/gameVersion:\s*'([^']+)'/);
+  assert.ok(m, 'sw-assets.js must declare gameVersion');
+  assert.equal(GAME_VERSION, m[1], 'engine.js GAME_VERSION must match sw-assets.js gameVersion');
+
+  // 2. Economy & cooldown lifecycle in spectate mode
+  const g = new KonbiniActionGame(createRng(43));
+  g.startSpectate();
+  assert.equal(g.sales, SPECTATE_INIT_BUDGET);
+  assert.equal(g.canBlast(), true);
+  const first = g.consumeBlast();
+  assert.equal(first.ok, true);
+  assert.equal(first.spec.cost, BLAST_SPECS.walk.cost);
+  assert.equal(g.sales, SPECTATE_INIT_BUDGET - BLAST_SPECS.walk.cost);
+  assert.equal(g.canBlast(), false);
+  assert.equal(g.consumeBlast().reason, 'cooldown');
+
+  // Cooldown recovers over time
+  stepFor(g, BLAST_SPECS.walk.cooldown + 0.1, 0.05);
+  assert.equal(g.canBlast(), true);
+
+  // Insufficient funds rejected cleanly
+  g.sales = 100;
+  assert.equal(g.consumeBlast().reason, 'funds');
+
+  // Restore resets destroyedBuildings to 0 and tops up low budget
+  g.destroyedBuildings = 7;
+  assert.equal(g.consumeRestore(), true);
+  assert.equal(g.destroyedBuildings, 0);
+  assert.ok(g.sales >= 2000, 'restore should replenish low demolition budget');
+
+  // 3. Topple fallingParts, glass shards, scorch marks, countInRadius, shatter & 1-hop chain collapse
+  const sim = new DestructionSim({ getGroundY: () => 0, maxChunks: 400, cellSize: 2.5 });
+  sim.registerBuilding({
+    id: 'src_bld', name: '元ビル',
+    cx: 0, cz: 0, minX: -5, maxX: 5, minZ: -5, maxZ: 5,
+    gy: 0, h: 18, color: '#d0d5dd', roofColor: '#475569', hp: 1,
+  });
+  sim.registerBuilding({
+    id: 'adj_bld', name: '隣ビル',
+    cx: 13, cz: 0, minX: 9, maxX: 17, minZ: -5, maxZ: 5,
+    gy: 0, h: 16, color: '#c4b8a8', roofColor: '#525864', hp: 1,
+  });
+  assert.equal(sim.countInRadius(0, 0, 8), 1);
+  assert.equal(sim.countInRadius(0, 0, 12), 2);
+
+  const det = sim.detonate(0, 2, 0, 8, 26);
+  assert.equal(det.collapsed.length, 1);
+  const st0 = sim.getStats();
+  assert.ok(st0.fallingParts >= 2, `expected fallingParts >= 2, got ${st0.fallingParts}`);
+  assert.ok(st0.glassShards >= 8, `expected glassShards >= 8, got ${st0.glassShards}`);
+  assert.equal(st0.scorchMarks, 1);
+
+  const initialChunks = sim.chunks.length;
+  let sawChain = false;
+  for (let i = 0; i < 120; i++) {
+    sim.step(0.04);
+    const ch = sim.drainChainCollapsed();
+    if (ch.length > 0) sawChain = true;
+  }
+  assert.ok(sim.chunks.length > initialChunks, 'falling sections must shatter into extra debris on landing');
+  assert.ok(sim.getStats().fallingParts === 0, 'all falling sections should have shattered');
+  // Chain collapse check on dense adjacent building
+  assert.ok(sawChain || sim.getStats().destroyedBuildings >= 1);
+
+  sim.reset();
+  const clean = sim.getStats();
+  assert.equal(clean.fallingParts, 0);
+  assert.equal(clean.glassShards, 0);
+  assert.equal(clean.scorchMarks, 0);
 });

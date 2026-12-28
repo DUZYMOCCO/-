@@ -3,9 +3,9 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=20';
+import { buildKonbiniScene } from './store-builder.js?v=21';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=18';
+import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=21';
 import { TIME_PRESETS } from './exterior-scenery.js?v=20';
 
 const SKY_LANDMARKS = [
@@ -338,6 +338,33 @@ export class Konbini3DView {
 
     this.customerMeshes = new Map();
     this.clerkRig = null;
+    this.lastBlastPreview = null;
+
+    // 店内ハンマー射程内ターゲットの足元3Dハイライトリング
+    const htGroup = new THREE.Group();
+    htGroup.name = 'hammer_target_ring';
+    htGroup.visible = false;
+    const htOuterGeo = new THREE.RingGeometry(0.42, 0.56, 28);
+    htOuterGeo.rotateX(-Math.PI * 0.5);
+    this.hammerRingOuterMat = new THREE.MeshBasicMaterial({
+      color: '#ef4444',
+      transparent: true,
+      opacity: 0.90,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const htFillGeo = new THREE.CircleGeometry(0.42, 24);
+    htFillGeo.rotateX(-Math.PI * 0.5);
+    this.hammerRingFillMat = new THREE.MeshBasicMaterial({
+      color: '#ef4444',
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    htGroup.add(new THREE.Mesh(htFillGeo, this.hammerRingFillMat), new THREE.Mesh(htOuterGeo, this.hammerRingOuterMat));
+    this.hammerTargetRing = htGroup;
+    this.scene.add(this.hammerTargetRing);
     this.counterItemMeshes = new Map();
     this.counterHitTargets = [];
     this.messMeshes = new Map();
@@ -612,6 +639,12 @@ export class Konbini3DView {
         z: game.player.z,
         drive: game.phase === 'spectate' && game.player.travelMode === 'drive',
       });
+    }
+    if (this.store.drainChainCollapsed) {
+      const chains = this.store.drainChainCollapsed();
+      if (chains.length > 0 && game.recordDestruction) {
+        game.recordDestruction(chains, chains[0], true);
+      }
     }
 
     // タイトル画面では夕暮れの外観と都会の街並みをゆったり見渡す
@@ -962,6 +995,44 @@ export class Konbini3DView {
     }
     if (this.store.syncCamera) this.store.syncCamera(this.camera.position.x, this.camera.position.z, this.camera.far * 0.85);
 
+    // 3D ハンマー射程内ハイライトリング（シフト中）
+    if (this.hammerTargetRing) {
+      const lock = game.phase === 'playing' ? game.getPunchTarget() : null;
+      if (lock) {
+        this.hammerTargetRing.visible = true;
+        this.hammerTargetRing.position.set(lock.x, 0.035, lock.z);
+        const pulse = 1.0 + Math.sin(game.phaseTime * 9.0) * 0.08;
+        this.hammerTargetRing.scale.setScalar(pulse);
+        const isDanger = lock.kind === 'nuisance';
+        this.hammerRingOuterMat.color.set(isDanger ? '#ef4444' : '#f59e0b');
+        this.hammerRingFillMat.color.set(isDanger ? '#ef4444' : '#f59e0b');
+      } else {
+        this.hammerTargetRing.visible = false;
+      }
+    }
+
+    // 見学モードのリアルタイム3D着弾範囲プレビュー（カメラ行列更新後にレイキャスト）
+    if (this.store.setBlastPreview && this.store.pickDestructibleTarget) {
+      if (game.phase === 'spectate') {
+        this.camera.updateMatrixWorld();
+        const spec = game.getBlastSpec();
+        const dir = new THREE.Vector3();
+        this.camera.getWorldDirection(dir);
+        const hit = this.store.pickDestructibleTarget(
+          this.camera.position.x, this.camera.position.y, this.camera.position.z,
+          dir.x, dir.y, dir.z, spec.maxDist
+        );
+        const hitCount = this.store.countTargetsInRadius
+          ? this.store.countTargetsInRadius(hit.x, hit.z, spec.radius)
+          : 0;
+        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, true);
+        this.lastBlastPreview = { hit, hitCount, spec };
+      } else {
+        this.store.setBlastPreview(0, 0, 0, 1, 0, false);
+        this.lastBlastPreview = null;
+      }
+    }
+
     // 手元のハンマー振り下ろしモーション（構え→振り上げ→豪快に前へ叩き下ろす）
     if (game.player.swingTimer > 0) {
       const p = 1 - game.player.swingTimer / 0.28;
@@ -1049,30 +1120,19 @@ export class Konbini3DView {
 
   triggerSpectateDestruction(game) {
     if (!this.store.pickDestructibleTarget || !this.store.detonateAt) return null;
+    const spent = game.consumeBlast ? game.consumeBlast() : { ok: true, spec: game.getBlastSpec() };
+    if (!spent.ok) return null;
+    const { spec } = spent;
     const mode = game.player.travelMode || 'walk';
     const ox = this.camera.position.x;
     const oy = this.camera.position.y;
     const oz = this.camera.position.z;
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
-
-    let maxDist = 42;
-    let radius = 15;
-    let power = 24;
-    let beamFromY = null;
-    if (mode === 'drive') {
-      maxDist = 55;
-      radius = 18;
-      power = 26;
-    } else if (mode === 'fly') {
-      maxDist = 680;
-      radius = 28;
-      power = 30;
-      beamFromY = oy - 4;
-    }
-    const hit = this.store.pickDestructibleTarget(ox, oy, oz, dir.x, dir.y, dir.z, maxDist);
-    const res = this.store.detonateAt(hit.x, hit.y, hit.z, radius, power, beamFromY);
-    game.recordDestruction(res.collapsed, hit);
+    const beamFromY = mode === 'fly' ? oy - 4 : null;
+    const hit = this.store.pickDestructibleTarget(ox, oy, oz, dir.x, dir.y, dir.z, spec.maxDist);
+    const res = this.store.detonateAt(hit.x, hit.y, hit.z, spec.radius, spec.power, beamFromY);
+    game.recordDestruction(res.collapsed, hit, false);
     return { hit, ...res };
   }
 
@@ -1080,13 +1140,16 @@ export class Konbini3DView {
     if (!this.store.detonateAt) return null;
     const gy = this.store.getGroundY ? this.store.getGroundY(x, z) : 0;
     const res = this.store.detonateAt(x, gy + 1.5, z, 11, 24, null);
-    game.recordDestruction(res.collapsed, { x, y: gy + 1.5, z });
+    game.recordDestruction(res.collapsed, { x, y: gy + 1.5, z }, false);
     return res;
   }
 
   restoreTown(game) {
+    if (game.consumeRestore && !game.consumeRestore()) return false;
     if (this.store.restoreAllBuildings) this.store.restoreAllBuildings();
-    game.resetDestructionCount();
+    this.lastBlastPreview = null;
+    if (this.store.setBlastPreview) this.store.setBlastPreview(0, 0, 0, 1, 0, false);
+    return true;
   }
 
   dispose() {

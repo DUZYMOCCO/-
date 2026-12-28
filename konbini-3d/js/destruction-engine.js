@@ -1,7 +1,7 @@
 /**
- * 僕、アルバイトォォ！3D — 街の破壊アーキテクチャ（BOB 瓦礫物理・破片飛散・積み上げ高さ場）
- * v4.0.0: 2,225棟の建物・所沢美原総合病院・弥生町歩道橋をリアルタイム崩壊させ、
- * 回転した直方体（BOB: Bounding Oriented Box）の底面高さを厳密計算して地面・既存瓦礫の山へ積み上げる。
+ * 僕、アルバイトォォ！3D — 街の破壊アーキテクチャ（BOB 瓦礫物理・割れ傾倒・連鎖崩壊・着弾プレビュー）
+ * v4.3.0: 建物崩壊を「割れ・傾倒する大型壁/屋根セクション → 隣棟衝突での時間差連鎖崩壊 →
+ * 着地砕け散り（部位別スラブ・鉄骨・コンクリート塊・窓ガラス片）→ 焦げ跡＆瓦礫山」へ刷新。
  * DestructionSim は DOM / Three.js 非依存で単体テスト可能。
  */
 
@@ -60,19 +60,36 @@ function pointToAABBDistXZ(x, z, b) {
  * 純粋 JS 破壊＆BOB 瓦礫スタッキング物理シミュレーター
  */
 export class DestructionSim {
-  constructor({ getGroundY = () => 0, maxChunks = 900, maxDust = 140, cellSize = 2.5 } = {}) {
+  constructor({
+    getGroundY = () => 0,
+    maxChunks = 900,
+    maxDust = 140,
+    maxFalling = 90,
+    maxGlass = 260,
+    maxScorch = 160,
+    cellSize = 2.5,
+  } = {}) {
     this.getGroundY = getGroundY;
     this.maxChunks = maxChunks;
     this.maxDust = maxDust;
+    this.maxFalling = maxFalling;
+    this.maxGlass = maxGlass;
+    this.maxScorch = maxScorch;
     this.cellSize = cellSize;
 
     this.buildings = [];
     this.chunks = [];
     this.dusts = [];
+    this.fallingParts = [];
+    this.glassShards = [];
+    this.scorchMarks = [];
+    this.pendingChainCollapsed = [];
     this.fx = [];
     this.pileGrid = new Map();
     this._writePtr = 0;
     this._dustPtr = 0;
+    this._glassPtr = 0;
+    this._scorchPtr = 0;
     this._seed = 13379001;
   }
 
@@ -230,6 +247,227 @@ export class DestructionSim {
     return spec;
   }
 
+  _allocGlass(spec) {
+    if (this.glassShards.length < this.maxGlass) {
+      this.glassShards.push(spec);
+      return spec;
+    }
+    this.glassShards[this._glassPtr] = spec;
+    this._glassPtr = (this._glassPtr + 1) % this.maxGlass;
+    return spec;
+  }
+
+  _allocScorch(spec) {
+    if (this.scorchMarks.length < this.maxScorch) {
+      this.scorchMarks.push(spec);
+      return spec;
+    }
+    this.scorchMarks[this._scorchPtr] = spec;
+    this._scorchPtr = (this._scorchPtr + 1) % this.maxScorch;
+    return spec;
+  }
+
+  countInRadius(bx, bz, radius = 14) {
+    let count = 0;
+    for (let i = 0; i < this.buildings.length; i++) {
+      const b = this.buildings[i];
+      if (b.destroyed) continue;
+      if (pointToAABBDistXZ(bx, bz, b) <= radius) count++;
+    }
+    return count;
+  }
+
+  drainChainCollapsed() {
+    if (this.pendingChainCollapsed.length === 0) return [];
+    const out = this.pendingChainCollapsed;
+    this.pendingChainCollapsed = [];
+    return out;
+  }
+
+  _collapseBuilding(b, bx, bz, power, chainDepth = 0) {
+    b.destroyed = true;
+    if (b.onCollapse) b.onCollapse(b);
+
+    const bw = Math.max(2, b.maxX - b.minX);
+    const bd = Math.max(2, b.maxZ - b.minZ);
+    const area = bw * bd;
+    const dustPalette = ['#8f8578', '#787066', '#a39889'];
+
+    // 1. 跡地に焦げ・亀裂クレーターデカールを配置（ただの更地感を解消！）
+    this._allocScorch({
+      x: b.cx,
+      y: b.gy + 0.055,
+      z: b.cz,
+      w: Math.min(54, bw * 1.18 + 2.0),
+      d: Math.min(54, bd * 1.18 + 2.0),
+      rotY: this._rand() * Math.PI * 2,
+    });
+
+    // 2. 割れ・傾倒する大型建物セクション（2〜4塊：上階壁・屋根板・側壁スラブ）
+    const dirX0 = b.cx - bx;
+    const dirZ0 = b.cz - bz;
+    const dirD0 = Math.hypot(dirX0, dirZ0) || 1;
+    const pushX = dirX0 / dirD0;
+    const pushZ = dirZ0 / dirD0;
+    const fallCount = b.h >= 12 ? 4 : (bw * bd >= 140 ? 3 : 2);
+    for (let s = 0; s < fallCount && this.fallingParts.length < this.maxFalling; s++) {
+      const isRoof = s === 0;
+      const sideSign = s % 2 === 0 ? -1 : 1;
+      const spreadX = (s === 0 ? 0 : sideSign * bw * 0.22);
+      const spreadZ = (s === 0 ? 0 : -sideSign * bd * 0.18);
+      const hx = isRoof ? clamp(bw * 0.44, 1.8, 7.5) : clamp(bw * 0.30, 1.3, 5.2);
+      const hy = isRoof ? clamp(0.45 + b.h * 0.04, 0.45, 1.3) : clamp(b.h * (0.24 + this._rand() * 0.12), 1.4, 6.2);
+      const hz = isRoof ? clamp(bd * 0.44, 1.8, 7.5) : clamp(bd * 0.28, 1.3, 4.8);
+      const sy = isRoof
+        ? b.gy + b.h * 0.88
+        : b.gy + b.h * (0.38 + this._rand() * 0.26);
+      const sideAng = this._rand() * Math.PI * 2;
+      const lateral = 3.2 + this._rand() * 5.0 + (chainDepth === 0 ? 2.0 : 0.4);
+      const fx = pushX * lateral + Math.cos(sideAng) * 2.2;
+      const fz = pushZ * lateral + Math.sin(sideAng) * 2.2;
+      this.fallingParts.push({
+        sourceId: b.id,
+        chainDepth,
+        x: b.cx + spreadX,
+        y: sy,
+        z: b.cz + spreadZ,
+        vx: fx,
+        vy: (isRoof ? 3.8 : 1.6) + this._rand() * 2.8,
+        vz: fz,
+        rx: (this._rand() - 0.5) * 0.25,
+        ry: this._rand() * 0.4,
+        rz: (this._rand() - 0.5) * 0.25,
+        // 爆心から離れる方向へ倒れ込むトルク！
+        wx: fz * 0.28 + (this._rand() - 0.5) * 0.6,
+        wy: (this._rand() - 0.5) * 0.5,
+        wz: -fx * 0.28 + (this._rand() - 0.5) * 0.6,
+        hx,
+        hy,
+        hz,
+        color: isRoof ? b.roofColor : (this._rand() < 0.28 ? '#94a3b8' : b.color),
+        roofColor: b.roofColor,
+        wallColor: b.color,
+        shattered: false,
+      });
+    }
+
+    // 3. 部位別の初期飛散破片（外壁スラブ・屋根板・細長い鉄骨・コンクリート塊）
+    const count = clamp(Math.round(14 + Math.sqrt(area) * 1.15 + b.h * 0.55), 16, 52);
+    let spawnedChunks = 0;
+    for (let k = 0; k < count; k++) {
+      const sx = b.minX + this._rand() * bw;
+      const sz = b.minZ + this._rand() * bd;
+      const sy = b.gy + 0.8 + this._rand() * b.h;
+      const ox = sx - bx;
+      const oz = sz - bz;
+      const od = Math.hypot(ox, oz) || 1;
+      const speed = (6.2 + this._rand() * 11.2) * (0.6 + 0.4 * clamp(power / 24, 0.5, 1.6));
+
+      const kindRoll = this._rand();
+      let hx, hy, hz, colorPick;
+      if (kindRoll < 0.22) {
+        // 細長い鉄骨・柱梁（beam_rebar）
+        hx = 0.12 + this._rand() * 0.08;
+        hy = 0.12 + this._rand() * 0.08;
+        hz = 1.05 + this._rand() * 0.85;
+        colorPick = this._rand() < 0.5 ? '#364152' : '#4b5563';
+      } else if (kindRoll < 0.50) {
+        // 外壁スラブ（wall_slab）
+        hx = 0.92 + this._rand() * 1.18;
+        hy = 0.22 + this._rand() * 0.24;
+        hz = 0.78 + this._rand() * 1.05;
+        colorPick = b.color;
+      } else if (kindRoll < 0.68) {
+        // 屋根板（roof_plate）
+        hx = 0.95 + this._rand() * 1.15;
+        hy = 0.20 + this._rand() * 0.22;
+        hz = 0.85 + this._rand() * 1.05;
+        colorPick = b.roofColor;
+      } else {
+        // 無骨なコンクリート塊（concrete_chunk）
+        hx = 0.42 + this._rand() * 0.68;
+        hy = 0.38 + this._rand() * 0.62;
+        hz = 0.42 + this._rand() * 0.68;
+        colorPick = this._rand() < 0.5 ? '#7c828a' : '#5e646c';
+      }
+
+      this._allocChunk({
+        x: sx,
+        y: sy,
+        z: sz,
+        vx: (ox / od) * speed + (this._rand() - 0.5) * 4.5,
+        vy: 4.5 + this._rand() * 12.2 + (sy - b.gy) * 0.22,
+        vz: (oz / od) * speed + (this._rand() - 0.5) * 4.5,
+        rx: this._rand() * Math.PI * 2,
+        ry: this._rand() * Math.PI * 2,
+        rz: this._rand() * Math.PI * 2,
+        wx: (this._rand() - 0.5) * 9.5,
+        wy: (this._rand() - 0.5) * 8.5,
+        wz: (this._rand() - 0.5) * 9.5,
+        hx,
+        hy,
+        hz,
+        color: colorPick,
+        asleep: false,
+        deposited: false,
+      });
+      spawnedChunks++;
+    }
+
+    // 4. キラキラ舞う窓ガラス片（8〜18片）
+    const glassCount = clamp(Math.round(8 + b.h * 0.45), 8, 18);
+    for (let g = 0; g < glassCount; g++) {
+      const sx = b.minX + this._rand() * bw;
+      const sz = b.minZ + this._rand() * bd;
+      const sy = b.gy + 1.5 + this._rand() * b.h * 0.85;
+      const ox = sx - bx;
+      const oz = sz - bz;
+      const od = Math.hypot(ox, oz) || 1;
+      const spd = 7.5 + this._rand() * 11.5;
+      this._allocGlass({
+        x: sx,
+        y: sy,
+        z: sz,
+        vx: (ox / od) * spd + (this._rand() - 0.5) * 5.0,
+        vy: 3.0 + this._rand() * 8.0,
+        vz: (oz / od) * spd + (this._rand() - 0.5) * 5.0,
+        rx: this._rand() * Math.PI * 2,
+        ry: this._rand() * Math.PI * 2,
+        rz: this._rand() * Math.PI * 2,
+        wx: (this._rand() - 0.5) * 18.0,
+        wy: (this._rand() - 0.5) * 18.0,
+        wz: (this._rand() - 0.5) * 18.0,
+        sx: 0.36 + this._rand() * 0.48,
+        sy: 0.04 + this._rand() * 0.03,
+        sz: 0.32 + this._rand() * 0.45,
+        color: this._rand() < 0.5 ? '#b9e2fb' : '#dff3ff',
+        age: 0,
+        life: 1.9 + this._rand() * 1.4,
+      });
+    }
+
+    // 5. 低く横に広がるコンクリート粉塵（白い玉ではなく薄茶粉塵サージ）
+    const dCount = 4;
+    for (let i = 0; i < dCount; i++) {
+      const ang = this._rand() * Math.PI * 2;
+      const r = this._rand() * Math.max(bw, bd) * 0.45;
+      this._allocDust({
+        x: b.cx + Math.cos(ang) * r,
+        y: b.gy + 0.9 + this._rand() * 1.8,
+        z: b.cz + Math.sin(ang) * r,
+        vx: Math.cos(ang) * (3.2 + this._rand() * 4.4),
+        vy: 0.8 + this._rand() * 2.0,
+        vz: Math.sin(ang) * (3.2 + this._rand() * 4.4),
+        scale: 1.7 + this._rand() * 2.0,
+        color: dustPalette[i % dustPalette.length],
+        age: 0,
+        life: 1.9 + this._rand() * 1.2,
+      });
+    }
+
+    return spawnedChunks;
+  }
+
   detonate(bx, by, bz, radius = 18, power = 20) {
     const collapsed = [];
     let hitCount = 0;
@@ -245,54 +483,8 @@ export class DestructionSim {
       const dmg = power >= 22 ? 99 : (dist < radius * 0.55 ? 2 : 1);
       b.hp -= dmg;
       if (b.hp <= 0) {
-        b.destroyed = true;
         collapsed.push(b);
-        if (b.onCollapse) b.onCollapse(b);
-
-        // 建物サイズに応じて 16..52 個の BOB 瓦礫を立体配置から吹き飛ばす！
-        const bw = Math.max(2, b.maxX - b.minX);
-        const bd = Math.max(2, b.maxZ - b.minZ);
-        const area = bw * bd;
-        const count = clamp(Math.round(14 + Math.sqrt(area) * 1.15 + b.h * 0.55), 16, 52);
-
-        for (let k = 0; k < count; k++) {
-          const sx = b.minX + this._rand() * bw;
-          const sz = b.minZ + this._rand() * bd;
-          const sy = b.gy + 0.8 + this._rand() * b.h;
-          const ox = sx - bx;
-          const oz = sz - bz;
-          const od = Math.hypot(ox, oz) || 1;
-          const speed = (6.5 + this._rand() * 11.5) * (0.6 + 0.4 * clamp(power / 24, 0.5, 1.6));
-          const slab = this._rand() < 0.35;
-          const hx = slab ? (0.85 + this._rand() * 1.15) : (0.45 + this._rand() * 0.72);
-          const hy = slab ? (0.28 + this._rand() * 0.32) : (0.42 + this._rand() * 0.65);
-          const hz = slab ? (0.75 + this._rand() * 1.05) : (0.45 + this._rand() * 0.72);
-          const colorPick = sy > b.gy + b.h * 0.82
-            ? b.roofColor
-            : (this._rand() < 0.22 ? '#64748b' : (this._rand() < 0.16 ? '#334155' : b.color));
-
-          this._allocChunk({
-            x: sx,
-            y: sy,
-            z: sz,
-            vx: (ox / od) * speed + (this._rand() - 0.5) * 4.5,
-            vy: 4.5 + this._rand() * 12.5 + (sy - b.gy) * 0.22,
-            vz: (oz / od) * speed + (this._rand() - 0.5) * 4.5,
-            rx: this._rand() * Math.PI * 2,
-            ry: this._rand() * Math.PI * 2,
-            rz: this._rand() * Math.PI * 2,
-            wx: (this._rand() - 0.5) * 9.5,
-            wy: (this._rand() - 0.5) * 8.5,
-            wz: (this._rand() - 0.5) * 9.5,
-            hx,
-            hy,
-            hz,
-            color: colorPick,
-            asleep: false,
-            deposited: false,
-          });
-          spawnedChunks++;
-        }
+        spawnedChunks += this._collapseBuilding(b, bx, bz, power, 0);
       }
     }
 
@@ -318,22 +510,24 @@ export class DestructionSim {
       c.wz = (this._rand() - 0.5) * 9.0;
     }
 
-    // 砂煙クラウド（爆心＋崩壊建物の足元）
-    const dustCount = collapsed.length > 0 ? clamp(8 + collapsed.length * 4, 10, 22) : 8;
+    // 爆心の粉塵クラウド（薄茶コンクリート粉塵・横拡散）
+    const dustPalette = ['#8f8578', '#787066', '#a39889'];
+    const dustCount = collapsed.length > 0 ? clamp(6 + collapsed.length * 2, 8, 16) : 6;
     const baseY = this.getGroundY(bx, bz);
     for (let i = 0; i < dustCount; i++) {
       const ang = this._rand() * Math.PI * 2;
-      const r = this._rand() * Math.min(radius * 0.72, 16);
+      const r = this._rand() * Math.min(radius * 0.65, 14);
       this._allocDust({
         x: bx + Math.cos(ang) * r,
-        y: Math.max(baseY, by) + 1.0 + this._rand() * 3.2,
+        y: Math.max(baseY, by) + 0.8 + this._rand() * 1.9,
         z: bz + Math.sin(ang) * r,
-        vx: Math.cos(ang) * (1.8 + this._rand() * 3.6),
-        vy: 1.6 + this._rand() * 3.8,
-        vz: Math.sin(ang) * (1.8 + this._rand() * 3.6),
-        scale: 1.6 + this._rand() * 2.2,
+        vx: Math.cos(ang) * (3.0 + this._rand() * 4.5),
+        vy: 0.9 + this._rand() * 2.1,
+        vz: Math.sin(ang) * (3.0 + this._rand() * 4.5),
+        scale: 1.8 + this._rand() * 2.2,
+        color: dustPalette[i % dustPalette.length],
         age: 0,
-        life: 1.8 + this._rand() * 1.4,
+        life: 1.7 + this._rand() * 1.2,
       });
     }
 
@@ -348,6 +542,112 @@ export class DestructionSim {
 
     const gravity = 19.6;
     const cs = this.cellSize;
+
+    // 1. 割れ・傾倒中の大型建物セクション（隣棟へ衝突→連鎖崩壊、着地→砕け散り！）
+    for (let i = this.fallingParts.length - 1; i >= 0; i--) {
+      const fp = this.fallingParts[i];
+      fp.vy -= gravity * d;
+      fp.x += fp.vx * d;
+      fp.y += fp.vy * d;
+      fp.z += fp.vz * d;
+      fp.rx += fp.wx * d;
+      fp.ry += fp.wy * d;
+      fp.rz += fp.wz * d;
+
+      // 隣棟への連鎖崩壊判定（無限ドミノ防止のため chainDepth < 1 のみ1段階まで！）
+      if (fp.chainDepth < 1) {
+        const hitPad = Math.max(fp.hx, fp.hz) + 1.2;
+        for (let bi = 0; bi < this.buildings.length; bi++) {
+          const nb = this.buildings[bi];
+          if (nb.destroyed || nb.id === fp.sourceId) continue;
+          if (fp.y > nb.gy + nb.h) continue;
+          if (pointToAABBDistXZ(fp.x, fp.z, nb) <= hitPad) {
+            nb.hp -= 2;
+            if (nb.hp <= 0) {
+              this._collapseBuilding(nb, fp.x, fp.z, 18, fp.chainDepth + 1);
+              this.pendingChainCollapsed.push(nb);
+            }
+            fp.vx *= 0.4;
+            fp.vz *= 0.4;
+            break;
+          }
+        }
+      }
+
+      const botHalf = computeBobHalfY(fp.rx, fp.ry, fp.rz, fp.hx, fp.hy, fp.hz);
+      const pileH = this.getPileHeight(fp.x, fp.z);
+      const supportY = this.getGroundY(fp.x, fp.z) + pileH + botHalf * 0.72;
+      if (fp.y <= supportY) {
+        // 大型セクションが地面へ激突して砕け散る！
+        const shatterCount = 6 + Math.floor(this._rand() * 4);
+        for (let k = 0; k < shatterCount; k++) {
+          const ang = this._rand() * Math.PI * 2;
+          const spd = 2.6 + this._rand() * 5.8;
+          const isBeam = this._rand() < 0.25;
+          this._allocChunk({
+            x: fp.x + (this._rand() - 0.5) * fp.hx,
+            y: Math.max(this.getGroundY(fp.x, fp.z) + 0.5, fp.y),
+            z: fp.z + (this._rand() - 0.5) * fp.hz,
+            vx: Math.cos(ang) * spd + fp.vx * 0.3,
+            vy: 2.8 + this._rand() * 5.5,
+            vz: Math.sin(ang) * spd + fp.vz * 0.3,
+            rx: fp.rx + (this._rand() - 0.5),
+            ry: fp.ry + (this._rand() - 0.5),
+            rz: fp.rz + (this._rand() - 0.5),
+            wx: (this._rand() - 0.5) * 9.0,
+            wy: (this._rand() - 0.5) * 8.0,
+            wz: (this._rand() - 0.5) * 9.0,
+            hx: isBeam ? 0.14 : (0.55 + this._rand() * 0.75),
+            hy: isBeam ? 0.14 : (0.24 + this._rand() * 0.42),
+            hz: isBeam ? (1.1 + this._rand() * 0.7) : (0.52 + this._rand() * 0.72),
+            color: isBeam ? '#3b4452' : (this._rand() < 0.5 ? fp.color : '#6f757e'),
+            asleep: false,
+            deposited: false,
+          });
+        }
+        // 着地衝撃で横に広がる粉塵
+        for (let j = 0; j < 2; j++) {
+          const ang = this._rand() * Math.PI * 2;
+          this._allocDust({
+            x: fp.x + Math.cos(ang) * 1.4,
+            y: this.getGroundY(fp.x, fp.z) + 0.75,
+            z: fp.z + Math.sin(ang) * 1.4,
+            vx: Math.cos(ang) * (4.0 + this._rand() * 3.0),
+            vy: 0.7 + this._rand() * 1.2,
+            vz: Math.sin(ang) * (4.0 + this._rand() * 3.0),
+            scale: 1.9 + this._rand() * 1.8,
+            color: '#8e8477',
+            age: 0,
+            life: 1.6 + this._rand() * 0.9,
+          });
+        }
+        this.fallingParts.splice(i, 1);
+      }
+    }
+
+    // 2. 窓ガラス片の落下・跳ね返り
+    for (let i = this.glassShards.length - 1; i >= 0; i--) {
+      const gs = this.glassShards[i];
+      gs.age += d;
+      if (gs.age >= gs.life) {
+        this.glassShards.splice(i, 1);
+        continue;
+      }
+      gs.vy -= gravity * 0.85 * d;
+      gs.x += gs.vx * d;
+      gs.y += gs.vy * d;
+      gs.z += gs.vz * d;
+      gs.rx += gs.wx * d;
+      gs.ry += gs.wy * d;
+      gs.rz += gs.wz * d;
+      const gY = this.getGroundY(gs.x, gs.z) + 0.08;
+      if (gs.y < gY) {
+        gs.y = gY;
+        gs.vy = -gs.vy * 0.30;
+        gs.vx *= 0.65;
+        gs.vz *= 0.65;
+      }
+    }
 
     for (let i = 0; i < this.chunks.length; i++) {
       const c = this.chunks[i];
@@ -432,10 +732,16 @@ export class DestructionSim {
     }
     this.chunks.length = 0;
     this.dusts.length = 0;
+    this.fallingParts.length = 0;
+    this.glassShards.length = 0;
+    this.scorchMarks.length = 0;
+    this.pendingChainCollapsed.length = 0;
     this.fx.length = 0;
     this.pileGrid.clear();
     this._writePtr = 0;
     this._dustPtr = 0;
+    this._glassPtr = 0;
+    this._scorchPtr = 0;
   }
 
   getStats() {
@@ -458,13 +764,65 @@ export class DestructionSim {
       destroyedBuildings,
       activeChunks,
       sleepingChunks,
+      fallingParts: this.fallingParts.length,
+      glassShards: this.glassShards.length,
+      scorchMarks: this.scorchMarks.length,
       maxPileHeight,
     };
   }
 }
 
+function createScorchTex(THREE) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  // 柔らかいコンクリート粉塵＋焦げ跡ベース（放射状の蜘蛛の脚に見える直線ひび割れを廃止！）
+  const g = ctx.createRadialGradient(64, 64, 10, 64, 64, 60);
+  g.addColorStop(0.0, 'rgba(32, 29, 26, 0.84)');
+  g.addColorStop(0.45, 'rgba(54, 49, 43, 0.62)');
+  g.addColorStop(0.75, 'rgba(98, 90, 78, 0.28)');
+  g.addColorStop(1.0, 'rgba(98, 90, 78, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // 建物の基礎跡っぽい不揃いな焦げ斑点＆コンクリート瓦礫の粒
+  let s = 48271;
+  const rnd = () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 28; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = rnd() * 38;
+    const px = 64 + Math.cos(a) * r;
+    const py = 64 + Math.sin(a) * r;
+    const rad = 4 + rnd() * 11;
+    ctx.fillStyle = rnd() < 0.55
+      ? `rgba(22, 20, 18, ${0.18 + rnd() * 0.28})`
+      : `rgba(116, 108, 96, ${0.16 + rnd() * 0.22})`;
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 内側だけの短い有機的亀裂（外縁まで飛び出さない）
+  ctx.strokeStyle = 'rgba(14, 12, 11, 0.52)';
+  for (let i = 0; i < 7; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r0 = 6 + rnd() * 10;
+    const r1 = r0 + 8 + rnd() * 10;
+    const r2 = r1 + 6 + rnd() * 10;
+    ctx.lineWidth = 1.1 + rnd() * 1.1;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * r0, 64 + Math.sin(a) * r0);
+    ctx.lineTo(64 + Math.cos(a + (rnd() - 0.5) * 0.35) * r1, 64 + Math.sin(a + (rnd() - 0.5) * 0.35) * r1);
+    ctx.lineTo(64 + Math.cos(a + (rnd() - 0.5) * 0.45) * r2, 64 + Math.sin(a + (rnd() - 0.5) * 0.45) * r2);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
- * Three.js レンダリング層（わずか3〜4メッシュ：瓦礫InstancedMesh・砂煙InstancedMesh・衝撃波＆上空ビーム）
+ * Three.js レンダリング層（瓦礫・大型倒壊セクション・ガラス片・焦げ跡・粉塵・衝撃波＆上空ビーム・着弾プレビュー）
  */
 export function createDestructionView(THREE, parent, pbr, sim) {
   const group = new THREE.Group();
@@ -489,15 +847,57 @@ export function createDestructionView(THREE, parent, pbr, sim) {
   rubbleMesh.count = 0;
   group.add(rubbleMesh);
 
+  // 割れ・傾倒中の大型壁/屋根セクション
+  const fallingMesh = new THREE.InstancedMesh(rubbleGeo, rubbleMat, sim.maxFalling);
+  fallingMesh.name = 'destruct_falling_slabs';
+  fallingMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  fallingMesh.frustumCulled = false;
+  fallingMesh.count = 0;
+  group.add(fallingMesh);
+
+  // キラキラ舞う窓ガラス片
+  const glassGeo = new THREE.BoxGeometry(1, 1, 1);
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#d8f0ff',
+    roughness: 0.12,
+    metalness: 0.78,
+    envMapIntensity: 1.6,
+  });
+  const glassMesh = new THREE.InstancedMesh(glassGeo, glassMat, sim.maxGlass);
+  glassMesh.name = 'destruct_glass_shards';
+  glassMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  glassMesh.frustumCulled = false;
+  glassMesh.count = 0;
+  group.add(glassMesh);
+
+  // 崩壊跡地の焦げ・亀裂デカール
+  const scorchTex = createScorchTex(THREE);
+  const scorchGeo = new THREE.PlaneGeometry(1, 1);
+  scorchGeo.rotateX(-Math.PI * 0.5);
+  const scorchMat = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    map: scorchTex,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const scorchMesh = new THREE.InstancedMesh(scorchGeo, scorchMat, sim.maxScorch);
+  scorchMesh.name = 'destruct_scorch_marks';
+  scorchMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scorchMesh.frustumCulled = false;
+  scorchMesh.count = 0;
+  group.add(scorchMesh);
+
+  // 落ち着いたコンクリート粉塵クラウド（薄く横へ広がる砂煙・白い玉＆濃い気泡感を廃止！）
   const dustGeo = new THREE.IcosahedronGeometry(1, 1);
   const dustMat = new THREE.MeshStandardMaterial({
-    color: '#c9bfb0',
-    emissive: '#595044',
-    emissiveIntensity: 0.35,
+    color: '#a89e90',
+    emissive: '#474139',
+    emissiveIntensity: 0.24,
     roughness: 1.0,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.34,
     depthWrite: false,
   });
   const dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, sim.maxDust);
@@ -533,7 +933,39 @@ export function createDestructionView(THREE, parent, pbr, sim) {
   skyBeam.visible = false;
   group.add(skyBeam);
 
+  // 3D リアルタイム着弾範囲プレビュー（外周リング＋内側塗り円＋中心十字）
+  const previewGroup = new THREE.Group();
+  previewGroup.name = 'destruct_preview_group';
+  previewGroup.visible = false;
+  const pvOuterGeo = new THREE.RingGeometry(0.92, 1.0, 40);
+  pvOuterGeo.rotateX(-Math.PI * 0.5);
+  const pvOuterMat = new THREE.MeshBasicMaterial({
+    color: '#ef4444',
+    transparent: true,
+    opacity: 0.90,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const pvOuter = new THREE.Mesh(pvOuterGeo, pvOuterMat);
+  const pvFillGeo = new THREE.CircleGeometry(0.92, 32);
+  pvFillGeo.rotateX(-Math.PI * 0.5);
+  const pvFillMat = new THREE.MeshBasicMaterial({
+    color: '#f97316',
+    transparent: true,
+    opacity: 0.20,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const pvFill = new THREE.Mesh(pvFillGeo, pvFillMat);
+  const pvCrossGeo = new THREE.BoxGeometry(0.28, 0.02, 0.04);
+  const pvCrossA = new THREE.Mesh(pvCrossGeo, pvOuterMat);
+  const pvCrossB = new THREE.Mesh(pvCrossGeo, pvOuterMat);
+  pvCrossB.rotation.y = Math.PI * 0.5;
+  previewGroup.add(pvFill, pvOuter, pvCrossA, pvCrossB);
+  group.add(previewGroup);
+
   let beamLife = 0;
+  let previewPhase = 0;
   const dummy = new THREE.Object3D();
   const colorTmp = new THREE.Color();
 
@@ -547,7 +979,26 @@ export function createDestructionView(THREE, parent, pbr, sim) {
       beamLife = 0.42;
       beamMat.opacity = 0.85;
     },
+    setBlastPreview(tx, ty, tz, radius, hitCount, visible) {
+      previewGroup.visible = !!visible;
+      if (!visible) return;
+      const gY = sim.getGroundY ? sim.getGroundY(tx, tz) : 0;
+      const py = Math.max(ty, gY) + 0.14;
+      const pulse = 1.0 + Math.sin(previewPhase * 6.5) * 0.035;
+      previewGroup.position.set(tx, py, tz);
+      previewGroup.scale.set(radius * pulse, 1, radius * pulse);
+      if (hitCount > 0) {
+        pvOuterMat.color.set('#ef4444');
+        pvFillMat.color.set('#f97316');
+        pvFillMat.opacity = 0.22;
+      } else {
+        pvOuterMat.color.set('#38bdf8');
+        pvFillMat.color.set('#38bdf8');
+        pvFillMat.opacity = 0.12;
+      }
+    },
     sync(dt) {
+      previewPhase += Math.max(0, Math.min(0.1, dt || 0));
       sim.step(dt);
 
       const chunks = sim.chunks;
@@ -567,20 +1018,72 @@ export function createDestructionView(THREE, parent, pbr, sim) {
         if (rubbleMesh.instanceColor) rubbleMesh.instanceColor.needsUpdate = true;
       }
 
+      const fps = sim.fallingParts;
+      fallingMesh.count = fps.length;
+      if (fps.length > 0) {
+        for (let i = 0; i < fps.length; i++) {
+          const fp = fps[i];
+          dummy.position.set(fp.x, fp.y, fp.z);
+          dummy.rotation.set(fp.rx, fp.ry, fp.rz);
+          dummy.scale.set(fp.hx * 2, fp.hy * 2, fp.hz * 2);
+          dummy.updateMatrix();
+          fallingMesh.setMatrixAt(i, dummy.matrix);
+          colorTmp.set(fp.color);
+          fallingMesh.setColorAt(i, colorTmp);
+        }
+        fallingMesh.instanceMatrix.needsUpdate = true;
+        if (fallingMesh.instanceColor) fallingMesh.instanceColor.needsUpdate = true;
+      }
+
+      const gss = sim.glassShards;
+      glassMesh.count = gss.length;
+      if (gss.length > 0) {
+        for (let i = 0; i < gss.length; i++) {
+          const gs = gss[i];
+          const fade = gs.age > gs.life * 0.7 ? Math.max(0.05, (1 - gs.age / gs.life) / 0.3) : 1.0;
+          dummy.position.set(gs.x, gs.y, gs.z);
+          dummy.rotation.set(gs.rx, gs.ry, gs.rz);
+          dummy.scale.set(gs.sx * fade, gs.sy * fade, gs.sz * fade);
+          dummy.updateMatrix();
+          glassMesh.setMatrixAt(i, dummy.matrix);
+          colorTmp.set(gs.color);
+          glassMesh.setColorAt(i, colorTmp);
+        }
+        glassMesh.instanceMatrix.needsUpdate = true;
+        if (glassMesh.instanceColor) glassMesh.instanceColor.needsUpdate = true;
+      }
+
+      const sms = sim.scorchMarks;
+      scorchMesh.count = sms.length;
+      if (sms.length > 0) {
+        for (let i = 0; i < sms.length; i++) {
+          const sm = sms[i];
+          dummy.position.set(sm.x, sm.y, sm.z);
+          dummy.rotation.set(0, sm.rotY, 0);
+          dummy.scale.set(sm.w, 1, sm.d);
+          dummy.updateMatrix();
+          scorchMesh.setMatrixAt(i, dummy.matrix);
+        }
+        scorchMesh.instanceMatrix.needsUpdate = true;
+      }
+
       const dusts = sim.dusts;
       dustMesh.count = dusts.length;
       if (dusts.length > 0) {
         for (let i = 0; i < dusts.length; i++) {
           const p = dusts[i];
           const t = p.age / p.life;
-          const s = p.scale * (0.65 + t * 1.95) * (t > 0.7 ? Math.max(0.05, (1 - t) / 0.3) : 1.0);
+          const s = p.scale * (0.65 + t * 2.1) * (t > 0.7 ? Math.max(0.05, (1 - t) / 0.3) : 1.0);
           dummy.position.set(p.x, p.y, p.z);
-          dummy.rotation.set(0, p.age * 0.6, 0);
-          dummy.scale.set(s, s * 0.78, s);
+          dummy.rotation.set(0, p.age * 0.5, 0);
+          dummy.scale.set(s * 1.45, s * 0.52, s * 1.45);
           dummy.updateMatrix();
           dustMesh.setMatrixAt(i, dummy.matrix);
+          colorTmp.set(p.color || '#8e8477');
+          dustMesh.setColorAt(i, colorTmp);
         }
         dustMesh.instanceMatrix.needsUpdate = true;
+        if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
       }
 
       if (sim.fx.length > 0) {
@@ -606,12 +1109,22 @@ export function createDestructionView(THREE, parent, pbr, sim) {
     dispose() {
       rubbleGeo.dispose();
       rubbleMat.dispose();
+      glassGeo.dispose();
+      glassMat.dispose();
+      scorchGeo.dispose();
+      scorchMat.dispose();
+      if (scorchTex) scorchTex.dispose();
       dustGeo.dispose();
       dustMat.dispose();
       ringGeo.dispose();
       ringMat.dispose();
       beamGeo.dispose();
       beamMat.dispose();
+      pvOuterGeo.dispose();
+      pvOuterMat.dispose();
+      pvFillGeo.dispose();
+      pvFillMat.dispose();
+      pvCrossGeo.dispose();
     },
   };
 }
