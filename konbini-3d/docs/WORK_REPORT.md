@@ -1,5 +1,37 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-28 — v4.1.0 景観リマスター（muse景観レポート全面対応：昼地面＆昼窓消灯・有機的樹木統一・接地影・街灯コーン撤去・屋上設備）
+- **やったこと**:
+  - **1. 自然な昼光オルソ写真への再焼き付け（`scripts/bake_mihara_1km.py --only-ortho`）**:
+    - 従来の青い夕暮れ調色（`r*0.41, g*0.44, b*0.52`）を廃止し、ニュートラルな自然昼光（`r*0.94, g*0.95, b*0.90`）で **1km・4km 両方** を再焼き付け。昼・朝・上空俯瞰での「氷・水面に見える青い地面」を完全解消。
+    - `mihara_ortho.webp`: **362.7 KB** / `mihara_ortho_4km.webp`: **402.8 KB**。
+  - **2. 昼専用・消灯外壁テクスチャ6種新設＆時間帯自動切替（`pbr-textures.js`, `mihara-town.js`）**:
+    - 昼・朝（`isDay: true`）は暖色点灯窓ゼロ・空反射ブルーグレーガラス・明るい外壁・強化基礎AOの6種（`buildingWindowsDayTex` / `residentialWindowsDayTex` / `schoolWindowsDayTex` / `gymWindowsDayTex` / `hospitalFacadeDayTex` / `condoFacadeDayTex`）へ自動切替。夕方・夜は従来の点灯テクスチャを維持。
+  - **3. 有機的ケヤキ造形統一・接地影強化・街灯コーン撤去（`exterior-scenery.js`, `mihara-town.js`, `town-life.js`, `scene-controller.js`）**:
+    - `createOrganicTreeGeos()`（根張り幹＋3本分岐枝＋6塊非対称樹冠）を新設し、店舗周りの箱型木4本と美原町の球体木258本を完全統一＋全木に **`contactShadowTex` 接地影** を配置。
+    - 夜の街灯の**半透明円錐コーン（`beamMesh`）を撤去**し、店舗＋美原小学校前通り（`mihara_ave_pools` 18基）に自然な路面光だまりを配置。
+    - 走る一般車28台に **サイドミラー・ドアハンドル・フロントグリル・前後ナンバープレート・接地影（`life_car_shadows`）** を追加、自車白セダンにも放射状ソフト接地影を追加。
+  - **4. 屋上設備・朝夕分離・地平線シームレス化・店内シェルフ改善（`mihara-town.js`, `exterior-scenery.js`, `store-builder.js`）**:
+    - 高さ9m以上のフラット屋根ビルに **`mihara_rooftop_units`（320基・`InstancedMesh` 1コール）** を追加し、建物崩壊・復元とも完全連動。
+    - `morning` を涼やかな朝7時の青空へ変更して `evening` と明確分離。スカイシェーダーに `uBg` 地平線ブレンドを追加し、立体雲をさらにふっくら化。
+    - 店内のゴンドラ棚に両端・中間の**垂直支柱**を追加（棚板の浮き解消）、床の過度な光沢斑点を抑え（`roughness: 0.80`, `envMapIntensity: 0.42`）、入口マットを適正サイズ（`1.85×0.95`）＆棚トリムを落ち着いた色調へ整理。
+    - **`sw-assets.js`（`v19` / `4.1.0`）・`tests/engine.test.mjs`（25件）** を更新。
+- **なぜ**:
+  - muse の景観テストプレイレポート（総合 6.5/10：昼の青い地面・昼点灯窓・球体木と箱型木の併存・接地影欠如・夜の街灯円錐コーン・平たい屋根・店内棚の浮き）の上位課題をまとめて根本解消するため。
+- **検証結果**:
+  - `node --check konbini-3d/js/*.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**25/25 通過**（179.4ms）。
+  - ヘッドレス Chrome CDP 5視点確認（`ERRORS: []`）：
+    - `v41_noon_drive.png`（`calls: 82`）：消灯昼窓の病院＆マンション・自然地面・有機的ケヤキ並木＆接地影・左側通行車を確認。
+    - `v41_noon_sky_overview.png`（`calls: 644`）：青い氷感ゼロの自然街並み・屋上設備320基・滑らかな地平線霧・ふっくら3D雲を確認。
+    - `v41_morning_store_front.png`（`calls: 583`）：夕焼けと明確分離した爽やかな朝・店舗前と街路の統一樹木・接地影付き駐車車両を確認。
+    - `v41_night_avenue_lamps.png`（`calls: 280`）：街灯コーン完全撤去・歩道＆車道への自然な暖色光だまり・点灯夜景を確認。
+    - `v41_store_interior.png`（`calls: 395`）：棚板を支える垂直支柱・落ち着いた床光沢・整った店内を確認。
+- **残したこと**:
+  - iPhone実機での最終見え方＆操作感確認、1km端部の景観微調整、店内奥のさらなる商品バリエーション強化。
+- **つまずいた点**:
+  - 自車 `playerCarShadow` の回転符号を当初 `-carYaw` としていたため、Euler `'XYZ'` 順での正しい `+carYaw` へ修正し、放射状グラデーション影テクスチャを適用。
+
 ## 2026-12-28 — v4.0.0 第3弾：街の破壊アーキテクチャ（BOB 瓦礫物理・破片の飛散＆積み上げ・全2,227構造物崩壊＆復元）
 - **やったこと**:
   - **1. BOB 瓦礫物理＆スタッキングエンジン新設（`js/destruction-engine.js`）**:

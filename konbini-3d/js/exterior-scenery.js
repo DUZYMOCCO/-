@@ -10,69 +10,72 @@ export const TIME_PRESETS = {
     id: 'morning',
     icon: '🌅',
     label: '朝の所沢',
-    bg: '#8cb8de',
-    fogScale: 0.72,
-    zenith: '#2563a8',
-    mid: '#6ba4d9',
-    horizon: '#fbd2b0',
-    sunDir: [0.68, 0.24, 0.69],
-    sunColor: '#ffe1b5',
-    sunPower: 0.90,
+    isDay: true,
+    bg: '#b9d6ea',
+    fogScale: 0.80,
+    zenith: '#3b82c4',
+    mid: '#87bfe8',
+    horizon: '#e6edf4',
+    sunDir: [0.76, 0.28, -0.58],
+    sunColor: '#fff0d6',
+    sunPower: 0.78,
     starAlpha: 0.0,
     moonAlpha: 0.0,
-    hemiSky: '#cfe7ff',
-    hemiGround: '#8d8272',
-    hemiInt: 1.28,
-    dirColor: '#fff0d1',
-    dirInt: 1.32,
-    dirPos: [140, 62, 120],
-    lampScale: 0.12,
-    winScale: 0.20,
-    orthoColor: '#f8f3eb',
-    orthoEmissive: '#c4d2e0',
-    orthoEmissiveInt: 0.50,
-    skirtColor: '#6b8278',
-    skirtEmissive: '#415556',
-    cloudColor: '#fff3e8',
-    cloudEmissive: '#9cb1cc',
-    cloudEmissiveInt: 0.34,
+    hemiSky: '#dceeff',
+    hemiGround: '#9e9b94',
+    hemiInt: 1.25,
+    dirColor: '#fff4e0',
+    dirInt: 1.35,
+    dirPos: [140, 62, -120],
+    lampScale: 0.0,
+    winScale: 0.0,
+    orthoColor: '#e8e7e2',
+    orthoEmissive: '#384048',
+    orthoEmissiveInt: 0.14,
+    skirtColor: '#9fb4a8',
+    skirtEmissive: '#586c68',
+    cloudColor: '#fff8f0',
+    cloudEmissive: '#a8bed4',
+    cloudEmissiveInt: 0.28,
   },
   noon: {
     id: 'noon',
     icon: '☀️',
     label: '昼の所沢',
-    bg: '#7fb7ea',
-    fogScale: 0.58,
-    zenith: '#1e69c4',
-    mid: '#5ca4e6',
-    horizon: '#cfe8ff',
+    isDay: true,
+    bg: '#b9daf4',
+    fogScale: 0.56,
+    zenith: '#2170cb',
+    mid: '#67aee9',
+    horizon: '#d8ecfc',
     sunDir: [0.22, 0.84, 0.49],
-    sunColor: '#fffbe6',
+    sunColor: '#fffde8',
     sunPower: 1.00,
     starAlpha: 0.0,
     moonAlpha: 0.0,
-    hemiSky: '#e8f4ff',
-    hemiGround: '#999282',
-    hemiInt: 1.65,
-    dirColor: '#fffdf2',
-    dirInt: 1.58,
+    hemiSky: '#ebf5ff',
+    hemiGround: '#a8a296',
+    hemiInt: 1.48,
+    dirColor: '#fffdf5',
+    dirInt: 1.65,
     dirPos: [45, 190, 90],
     lampScale: 0.0,
-    winScale: 0.16,
-    orthoColor: '#ffffff',
-    orthoEmissive: '#d8e0e8',
-    orthoEmissiveInt: 0.62,
-    skirtColor: '#768f80',
-    skirtEmissive: '#516a64',
+    winScale: 0.0,
+    orthoColor: '#eceae4',
+    orthoEmissive: '#32363a',
+    orthoEmissiveInt: 0.12,
+    skirtColor: '#98ae9d',
+    skirtEmissive: '#52685b',
     cloudColor: '#ffffff',
     cloudEmissive: '#b8cde6',
-    cloudEmissiveInt: 0.40,
+    cloudEmissiveInt: 0.34,
   },
   evening: {
     id: 'evening',
     icon: '🌇',
     label: '夕暮れの所沢',
-    bg: '#1e273e',
+    isDay: false,
+    bg: '#232c44',
     fogScale: 1.0,
     zenith: '#0f1c40',
     mid: '#2e457a',
@@ -90,9 +93,9 @@ export const TIME_PRESETS = {
     dirPos: [4, 9, 16],
     lampScale: 1.0,
     winScale: 1.0,
-    orthoColor: '#ffffff',
-    orthoEmissive: '#a8bdd8',
-    orthoEmissiveInt: 0.36,
+    orthoColor: '#5c6684',
+    orthoEmissive: '#283654',
+    orthoEmissiveInt: 0.22,
     skirtColor: '#25302e',
     skirtEmissive: '#0c1215',
     cloudColor: '#b7adc4',
@@ -103,6 +106,7 @@ export const TIME_PRESETS = {
     id: 'night',
     icon: '🌙',
     label: '夜の所沢',
+    isDay: false,
     bg: '#060a14',
     fogScale: 1.35,
     zenith: '#02040a',
@@ -121,9 +125,9 @@ export const TIME_PRESETS = {
     dirPos: [45, 70, 85],
     lampScale: 1.25,
     winScale: 1.38,
-    orthoColor: '#98aac4',
-    orthoEmissive: '#273854',
-    orthoEmissiveInt: 0.18,
+    orthoColor: '#242e44',
+    orthoEmissive: '#0d1424',
+    orthoEmissiveInt: 0.16,
     skirtColor: '#0e151d',
     skirtEmissive: '#05080d',
     cloudColor: '#1e283b',
@@ -132,9 +136,76 @@ export const TIME_PRESETS = {
   },
 };
 
+/**
+ * 店舗周り＆美原町共通の有機的ケヤキ・街路樹ジオメトリ（幹＋3分岐枝 / 6塊重なり樹冠）
+ * 球体や箱型を排除し、街全体で統一された自然シルエットを 2 InstancedMesh で描画する。
+ */
+export function createOrganicTreeGeos(THREE) {
+  const mergeGeo = (parts) => {
+    const pos = [];
+    const nor = [];
+    const idx = [];
+    for (const part of parts) {
+      const start = pos.length / 3;
+      const pA = part.attributes.position;
+      const nA = part.attributes.normal;
+      for (let i = 0; i < pA.count; i++) {
+        pos.push(pA.getX(i), pA.getY(i), pA.getZ(i));
+        nor.push(nA.getX(i), nA.getY(i), nA.getZ(i));
+      }
+      if (part.index) {
+        for (let i = 0; i < part.index.count; i++) idx.push(start + part.index.getX(i));
+      } else {
+        for (let i = 0; i < pA.count; i++) idx.push(start + i);
+      }
+      part.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    out.setIndex(idx);
+    return out;
+  };
+
+  // 根張りのある幹＋上部の3本分岐枝
+  const trunk = new THREE.CylinderGeometry(0.14, 0.24, 2.75, 7);
+  trunk.translate(0, 1.375, 0);
+  const br1 = new THREE.CylinderGeometry(0.06, 0.11, 1.45, 5);
+  br1.rotateZ(0.55); br1.rotateY(0.2); br1.translate(-0.34, 2.95, 0.08);
+  const br2 = new THREE.CylinderGeometry(0.06, 0.11, 1.42, 5);
+  br2.rotateZ(-0.52); br2.rotateY(2.2); br2.translate(0.32, 2.92, -0.14);
+  const br3 = new THREE.CylinderGeometry(0.05, 0.10, 1.38, 5);
+  br3.rotateX(0.48); br3.translate(0.04, 2.90, 0.36);
+  const trunkGeo = mergeGeo([trunk, br1, br2, br3]);
+
+  // 6塊の非対称・重なり樹冠（下広がり＋頂部の自然な凹凸）
+  const lobes = [
+    { x: 0.0, y: 3.95, z: 0.0, sx: 1.55, sy: 1.15, sz: 1.45 },
+    { x: -1.12, y: 3.55, z: 0.42, sx: 1.12, sy: 0.88, sz: 1.05 },
+    { x: 1.16, y: 3.62, z: -0.32, sx: 1.08, sy: 0.86, sz: 1.02 },
+    { x: -0.18, y: 3.52, z: -1.04, sx: 1.05, sy: 0.84, sz: 1.08 },
+    { x: 0.26, y: 3.58, z: 1.02, sx: 1.00, sy: 0.82, sz: 0.96 },
+    { x: 0.10, y: 4.85, z: 0.08, sx: 1.14, sy: 0.94, sz: 1.08 },
+  ];
+  const canopyParts = lobes.map((lb, li) => {
+    const g = new THREE.IcosahedronGeometry(1, 1);
+    const pA = g.attributes.position;
+    for (let i = 0; i < pA.count; i++) {
+      const vx = pA.getX(i), vy = pA.getY(i), vz = pA.getZ(i);
+      const bump = 0.88 + 0.20 * Math.abs(Math.sin(vx * 3.1 + vz * 2.7 + li * 1.4));
+      pA.setXYZ(i, vx * lb.sx * bump + lb.x, vy * lb.sy * bump + lb.y, vz * lb.sz * bump + lb.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  const canopyGeo = mergeGeo(canopyParts);
+  return { trunkGeo, canopyGeo };
+}
+
 function createTwilightSky(THREE) {
   const initP = TIME_PRESETS.evening;
   const uniforms = {
+    uBg: { value: new THREE.Color(initP.bg) },
     uZenith: { value: new THREE.Color(initP.zenith) },
     uMid: { value: new THREE.Color(initP.mid) },
     uHorizon: { value: new THREE.Color(initP.horizon) },
@@ -160,6 +231,7 @@ function createTwilightSky(THREE) {
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform vec3 uBg;
       uniform vec3 uZenith;
       uniform vec3 uMid;
       uniform vec3 uHorizon;
@@ -235,6 +307,8 @@ function createTwilightSky(THREE) {
           col += vec3(0.92, 0.95, 1.0) * (moonHalo + moonDisc * 0.95) * uMoonAlpha;
         }
 
+        // 地平線フォグ色（uBg）へ滑らかに溶け込ませて硬い色帯境界を解消
+        col = mix(uBg, col, smoothstep(-0.02, 0.11, h));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -317,7 +391,7 @@ function buildCloudSea(THREE, root) {
     }
     const y = 188 + rnd() * 52;
     const sx = 46 + rnd() * 52;
-    const sy = 26 + rnd() * 16;
+    const sy = 34 + rnd() * 20;
     const sz = 40 + rnd() * 44;
     const rotY = rnd() * Math.PI * 2;
     const speed = 2.6 + rnd() * 2.2;
@@ -700,55 +774,18 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   addWire(-8.5, 6.86, 21.6, 8.5, 6.86, 21.6, 0.65);
 
   // 駐車場を柔らかく照らす街灯ポイントライト（1灯のみ）
-  const streetLight = new THREE.PointLight('#ffd294', 10.5, 22, 1.55);
+  const streetLight = new THREE.PointLight('#ffd294', 12.0, 22, 1.55);
   streetLight.position.set(-4.2, 5.4, 12.2);
   root.add(streetLight);
 
-  // ---- 軽量な偽ボリューメトリック光柱（InstancedMesh 1ドローコール：街灯6＋軒下5） ----
-  const beamMat = new THREE.MeshBasicMaterial({
-    map: atlases.volumetricBeamTex,
-    transparent: true,
-    opacity: 0.14,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const beamConeGeo = new THREE.CylinderGeometry(0.18, 1.85, 1.0, 12, 1, true);
-  const beamCount = poleCoords.length + 5;
-  const beamMesh = new THREE.InstancedMesh(beamConeGeo, beamMat, beamCount);
   const bColor = new THREE.Color();
   const bd = new THREE.Object3D();
-  let bIdx = 0;
-  for (const [px, pz] of poleCoords) {
-    const towardRoad = pz < 16 ? 1 : -1;
-    bd.position.set(px, 2.82, pz + towardRoad * 0.96);
-    bd.rotation.set(0, 0, 0);
-    bd.scale.set(1.0, 5.45, 1.0);
-    bd.updateMatrix();
-    beamMesh.setMatrixAt(bIdx, bd.matrix);
-    bColor.set('#ffcf86');
-    beamMesh.setColorAt(bIdx, bColor);
-    bIdx++;
-  }
-  for (const dx of [-4.6, -2.3, 0.0, 2.3, 4.6]) {
-    bd.position.set(dx, 1.60, 5.82);
-    bd.rotation.set(0, 0, 0);
-    bd.scale.set(0.56, 3.05, 0.56);
-    bd.updateMatrix();
-    beamMesh.setMatrixAt(bIdx, bd.matrix);
-    bColor.set('#fff3d6');
-    beamMesh.setColorAt(bIdx, bColor);
-    bIdx++;
-  }
-  beamMesh.instanceMatrix.needsUpdate = true;
-  if (beamMesh.instanceColor) beamMesh.instanceColor.needsUpdate = true;
-  root.add(beamMesh);
 
-  // ---- 路面の光だまり（InstancedMesh 1ドローコール：街灯6＋店舗入口1） ----
+  // ---- 路面の光だまり（半透明コーンを廃止し、自然な暖かい路面反射光のみを描画！） ----
   const poolMat = new THREE.MeshBasicMaterial({
     map: atlases.lightPoolTex,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.44,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -757,9 +794,9 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   let pIdx = 0;
   for (const [px, pz] of poleCoords) {
     const towardRoad = pz < 16 ? 1 : -1;
-    bd.position.set(px, 0.004, pz + towardRoad * 0.96);
+    bd.position.set(px, 0.008, pz + towardRoad * 0.96);
     bd.rotation.set(-Math.PI * 0.5, 0, 0);
-    bd.scale.set(5.2, 5.2, 1);
+    bd.scale.set(6.8, 6.8, 1);
     bd.updateMatrix();
     poolMesh.setMatrixAt(pIdx, bd.matrix);
     bColor.set('#ffcf86');
@@ -812,19 +849,45 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   avenueLight.position.set(0.5, 5.2, 19.5);
   root.add(avenueLight);
 
-  // ---- 夕景の店舗周り街路樹・生け垣 ----
-  const foliageMat = new THREE.MeshStandardMaterial({ color: '#1f3b2c', roughness: 0.88 });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3b2e', roughness: 0.9 });
+  // ---- 店舗周りの街路樹（美原町と完全統一した有機的ケヤキ造形＋接地影！）＆生け垣 ----
+  const foliageMat = new THREE.MeshStandardMaterial({ color: '#3b6442', roughness: 0.88 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#594636', roughness: 0.92 });
   batch.registerMaterial('ext_foliage', foliageMat);
   batch.registerMaterial('ext_trunk', trunkMat);
   const treeSpots = [
-    [-10.2, 6.2], [-10.2, 11.5], [10.2, 6.2], [10.2, 11.5],
+    [-10.2, 6.2, 0.94], [-10.2, 11.5, 1.06], [10.2, 6.2, 0.98], [10.2, 11.5, 0.88],
   ];
-  for (const [tx, tz] of treeSpots) {
-    batch.addBox('ext_trunk', tx, 1.15, tz, 0.22, 2.3, 0.22);
-    batch.addBox('ext_foliage', tx, 2.85, tz, 1.65, 1.45, 1.65);
-    batch.addBox('ext_foliage', tx, 3.65, tz, 1.15, 0.95, 1.15);
-  }
+  const { trunkGeo: extTrunkGeo, canopyGeo: extCanopyGeo } = createOrganicTreeGeos(THREE);
+  const extTrunks = new THREE.InstancedMesh(extTrunkGeo, trunkMat, treeSpots.length);
+  const extCanopies = new THREE.InstancedMesh(extCanopyGeo, foliageMat, treeSpots.length);
+  const extTreeShad = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, treeSpots.length);
+  extTrunks.name = 'ext_tree_trunks';
+  extCanopies.name = 'ext_tree_canopies';
+  extTreeShad.name = 'ext_tree_shadows';
+  const tDummy = new THREE.Object3D();
+  const tCol = new THREE.Color();
+  const extLeafCols = ['#365e3d', '#426e45', '#2f5237', '#4a7347'];
+  treeSpots.forEach(([tx, tz, sc], i) => {
+    tDummy.position.set(tx, 0.0, tz);
+    tDummy.rotation.set(0, i * 1.45, 0);
+    tDummy.scale.set(sc, sc, sc);
+    tDummy.updateMatrix();
+    extTrunks.setMatrixAt(i, tDummy.matrix);
+    extCanopies.setMatrixAt(i, tDummy.matrix);
+    tCol.set(extLeafCols[i % extLeafCols.length]);
+    extCanopies.setColorAt(i, tCol);
+
+    tDummy.position.set(tx, 0.012, tz);
+    tDummy.rotation.set(-Math.PI * 0.5, 0, 0);
+    tDummy.scale.set(4.1 * sc, 4.1 * sc, 1);
+    tDummy.updateMatrix();
+    extTreeShad.setMatrixAt(i, tDummy.matrix);
+  });
+  extTrunks.instanceMatrix.needsUpdate = true;
+  extCanopies.instanceMatrix.needsUpdate = true;
+  if (extCanopies.instanceColor) extCanopies.instanceColor.needsUpdate = true;
+  extTreeShad.instanceMatrix.needsUpdate = true;
+  root.add(extTrunks, extCanopies, extTreeShad);
   // 駐車場端の低い生け垣
   for (const [hx, hz, hw, hd] of [
     [-9.2, 8.8, 1.1, 4.6],
@@ -964,6 +1027,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     },
     setTimeOfDay(presetId) {
       const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
+      sky.uniforms.uBg.value.set(p.bg);
       sky.uniforms.uZenith.value.set(p.zenith);
       sky.uniforms.uMid.value.set(p.mid);
       sky.uniforms.uHorizon.value.set(p.horizon);
@@ -977,13 +1041,12 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
       cloudSea.setPreset(p);
 
       const ls = p.lampScale;
-      signFrontMat.emissiveIntensity = 0.20 + 0.56 * ls;
-      pylonBoxMat.emissiveIntensity = 0.18 + 0.54 * ls;
-      streetLight.intensity = 10.5 * ls;
-      avenueLight.intensity = 9.0 * ls;
-      beamMat.opacity = 0.14 * ls;
-      poolMat.opacity = 0.24 * ls;
-      lampHaloMat.opacity = 0.72 * ls;
+      signFrontMat.emissiveIntensity = 0.14 + 0.60 * ls;
+      pylonBoxMat.emissiveIntensity = 0.12 + 0.58 * ls;
+      streetLight.intensity = 12.0 * ls;
+      avenueLight.intensity = 11.0 * ls;
+      poolMat.opacity = 0.44 * ls;
+      lampHaloMat.opacity = 0.62 * ls;
       return p;
     },
     setNight(night01) {

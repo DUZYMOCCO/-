@@ -1062,6 +1062,238 @@ export function buildJapaneseAtlases(THREE, registry = []) {
   condoFacadeTex.wrapS = THREE.RepeatWrapping;
   condoFacadeTex.wrapT = THREE.RepeatWrapping;
 
+  // ---- 昼間専用外壁テクスチャ（消灯・空反射ガラス・明るい外壁・基礎接地AO帯） ----
+  const buildingWindowsDayTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#c8cbd0';
+    ctx.fillRect(0, 0, w, h);
+    for (let r = 0; r < 6; r++) {
+      const y = r * 84;
+      ctx.fillStyle = '#dedcd5';
+      ctx.fillRect(0, y + 66, w, 18);
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.16)';
+      ctx.fillRect(0, y + 64, w, 3);
+      for (let c = 0; c < 6; c++) {
+        const x = 16 + c * 82;
+        ctx.fillStyle = ((r + c) % 3 === 0) ? '#5a7896' : '#4a6680';
+        ctx.fillRect(x, y + 14, 54, 46);
+        ctx.fillStyle = 'rgba(215, 236, 255, 0.28)';
+        ctx.fillRect(x + 3, y + 17, 18, 40);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y + 14, 54, 46);
+        ctx.beginPath();
+        ctx.moveTo(x + 27, y + 14);
+        ctx.lineTo(x + 27, y + 60);
+        ctx.stroke();
+      }
+    }
+    const botAo = ctx.createLinearGradient(0, h - 42, 0, h);
+    botAo.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(14, 18, 24, 0.56)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 42, w, 42);
+  }, 1, 1);
+  buildingWindowsDayTex.wrapS = THREE.RepeatWrapping;
+  buildingWindowsDayTex.wrapT = THREE.RepeatWrapping;
+
+  const residentialWindowsDayTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#dad7cf';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h - 42; y += 16) {
+      ctx.fillStyle = y % 32 === 0 ? 'rgba(20, 26, 36, 0.08)' : 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(0, y, w, 2);
+    }
+    ctx.fillStyle = '#8b9098';
+    ctx.fillRect(0, 238, w, 10);
+    const topAo = ctx.createLinearGradient(0, 0, 0, 28);
+    topAo.addColorStop(0.0, 'rgba(16, 20, 28, 0.30)');
+    topAo.addColorStop(1.0, 'rgba(16, 20, 28, 0.0)');
+    ctx.fillStyle = topAo;
+    ctx.fillRect(0, 0, w, 28);
+    const winSpecs = [
+      { x: 46, y: 78, w: 92, h: 72 }, { x: 212, y: 84, w: 74, h: 62 }, { x: 374, y: 78, w: 92, h: 72 },
+      { x: 46, y: 298, w: 96, h: 80 }, { x: 210, y: 298, w: 94, h: 80 }, { x: 374, y: 304, w: 72, h: 68 },
+    ];
+    for (const wn of winSpecs) {
+      ctx.fillStyle = 'rgba(15, 20, 28, 0.22)';
+      ctx.fillRect(wn.x - 4, wn.y + 4, wn.w + 8, wn.h + 6);
+      ctx.fillStyle = '#4e6a82';
+      ctx.fillRect(wn.x, wn.y, wn.w, wn.h);
+      ctx.fillStyle = 'rgba(220, 238, 255, 0.26)';
+      ctx.fillRect(wn.x + 4, wn.y + 4, wn.w * 0.36, wn.h - 8);
+      ctx.strokeStyle = '#d8dee6';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wn.x, wn.y, wn.w, wn.h);
+      ctx.beginPath();
+      ctx.moveTo(wn.x + wn.w * 0.5, wn.y);
+      ctx.lineTo(wn.x + wn.w * 0.5, wn.y + wn.h);
+      ctx.stroke();
+      ctx.fillStyle = '#647080';
+      ctx.fillRect(wn.x - 5, wn.y + wn.h, wn.w + 10, 6);
+    }
+    ctx.fillStyle = '#6c5a4c';
+    ctx.fillRect(382, 418, 42, 52);
+    ctx.fillStyle = '#8b8f94';
+    ctx.fillRect(0, h - 42, w, 42);
+    const botAo = ctx.createLinearGradient(0, h - 48, 0, h);
+    botAo.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(14, 18, 24, 0.58)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 48, w, 48);
+  }, 1, 1);
+  residentialWindowsDayTex.wrapS = THREE.RepeatWrapping;
+  residentialWindowsDayTex.wrapT = THREE.RepeatWrapping;
+
+  const schoolWindowsDayTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#e8e3d6';
+    ctx.fillRect(0, 0, w, h);
+    const usableH = h - 32;
+    const fh = usableH / 3;
+    for (let f = 0; f < 3; f++) {
+      const y0 = f * fh;
+      ctx.fillStyle = '#c8c0b0';
+      ctx.fillRect(0, y0, w, 14);
+      ctx.fillStyle = '#f2eee4';
+      ctx.fillRect(0, y0 + 14, w, 20);
+      for (let c = 0; c < 6; c++) {
+        const wx = 12 + c * 83;
+        ctx.fillStyle = '#4d6d8a';
+        ctx.fillRect(wx, y0 + 38, 70, fh - 84);
+        ctx.fillStyle = 'rgba(220, 238, 255, 0.25)';
+        ctx.fillRect(wx + 4, y0 + 42, 22, fh - 92);
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(wx, y0 + 38, 70, fh - 84);
+        ctx.beginPath();
+        ctx.moveTo(wx + 35, y0 + 38);
+        ctx.lineTo(wx + 35, y0 + fh - 46);
+        ctx.moveTo(wx, y0 + fh * 0.54);
+        ctx.lineTo(wx + 70, y0 + fh * 0.54);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#c4bcb0';
+      ctx.fillRect(0, y0 + fh - 44, w, 7);
+    }
+    ctx.fillStyle = '#928c82';
+    ctx.fillRect(0, h - 32, w, 32);
+    const aoG = ctx.createLinearGradient(0, h - 38, 0, h);
+    aoG.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
+    aoG.addColorStop(1.0, 'rgba(14, 18, 24, 0.54)');
+    ctx.fillStyle = aoG;
+    ctx.fillRect(0, h - 38, w, 38);
+  }, 1, 1);
+  schoolWindowsDayTex.wrapS = THREE.RepeatWrapping;
+  schoolWindowsDayTex.wrapT = THREE.RepeatWrapping;
+
+  const gymWindowsDayTex = mk(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#dedcd4';
+    ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) {
+      ctx.fillStyle = 'rgba(20, 28, 38, 0.08)';
+      ctx.fillRect(x, 0, 3, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(x + 3, 0, 2, h);
+    }
+    ctx.fillStyle = '#a2aab4';
+    ctx.fillRect(0, 34, w, 62);
+    for (let x = 8; x < w; x += 62) {
+      ctx.fillStyle = '#55718a';
+      ctx.fillRect(x, 40, 50, 48);
+      ctx.fillStyle = 'rgba(220, 238, 255, 0.28)';
+      ctx.fillRect(x + 3, 43, 18, 42);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, 40, 50, 48);
+    }
+    ctx.fillStyle = '#aeb5be';
+    ctx.fillRect(0, 152, w, 8);
+    ctx.fillStyle = '#8b9098';
+    ctx.fillRect(0, h - 28, w, 28);
+    const botAo = ctx.createLinearGradient(0, h - 36, 0, h);
+    botAo.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(14, 18, 24, 0.56)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 36, w, 36);
+  }, 1, 1);
+  gymWindowsDayTex.wrapS = THREE.RepeatWrapping;
+  gymWindowsDayTex.wrapT = THREE.RepeatWrapping;
+
+  const hospitalFacadeDayTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#f0ede6';
+    ctx.fillRect(0, 0, w, h);
+    const floors = 8;
+    const fh = (h - 26) / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      ctx.fillStyle = f % 2 === 0 ? '#e3e2da' : '#d6e0d9';
+      ctx.fillRect(0, y0, w, 12);
+      ctx.fillStyle = '#f6f4ee';
+      ctx.fillRect(0, y0 + 12, w, 10);
+      for (let c = 0; c < 8; c++) {
+        const wx = 6 + c * 63;
+        ctx.fillStyle = '#547796';
+        ctx.fillRect(wx, y0 + 24, 54, fh - 30);
+        ctx.fillStyle = 'rgba(225, 242, 255, 0.30)';
+        ctx.fillRect(wx + 3, y0 + 26, 20, fh - 34);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx, y0 + 24, 54, fh - 30);
+        ctx.beginPath();
+        ctx.moveTo(wx + 27, y0 + 24);
+        ctx.lineTo(wx + 27, y0 + fh - 6);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+      for (let c = 0; c <= 8; c += 2) ctx.fillRect(c * 63, y0, 4, fh);
+    }
+    ctx.fillStyle = '#8b929a';
+    ctx.fillRect(0, h - 26, w, 26);
+    const botAo = ctx.createLinearGradient(0, h - 34, 0, h);
+    botAo.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(14, 18, 24, 0.54)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 34, w, 34);
+  }, 1, 1);
+  hospitalFacadeDayTex.wrapS = THREE.RepeatWrapping;
+  hospitalFacadeDayTex.wrapT = THREE.RepeatWrapping;
+
+  const condoFacadeDayTex = mk(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#d8ccbc';
+    ctx.fillRect(0, 0, w, h);
+    const floors = 10;
+    const fh = (h - 24) / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      for (let c = 0; c < 6; c++) {
+        const wx = 10 + c * 83;
+        ctx.fillStyle = '#4a647c';
+        ctx.fillRect(wx + 2, y0 + 6, 70, fh - 22);
+        ctx.fillStyle = 'rgba(218, 236, 255, 0.25)';
+        ctx.fillRect(wx + 6, y0 + 8, 22, fh - 26);
+        ctx.fillStyle = 'rgba(166, 198, 222, 0.64)';
+        ctx.fillRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
+        ctx.fillStyle = '#c6b6a2';
+        ctx.fillRect(wx - 8, y0, 8, fh);
+      }
+      ctx.fillStyle = '#f4f1ea';
+      ctx.fillRect(0, y0 + fh - 10, w, 10);
+      ctx.fillStyle = 'rgba(30, 34, 42, 0.16)';
+      ctx.fillRect(0, y0 + fh - 12, w, 2);
+    }
+    ctx.fillStyle = '#8b8075';
+    ctx.fillRect(0, h - 24, w, 24);
+    const botAo = ctx.createLinearGradient(0, h - 32, 0, h);
+    botAo.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
+    botAo.addColorStop(1.0, 'rgba(14, 18, 24, 0.56)');
+    ctx.fillStyle = botAo;
+    ctx.fillRect(0, h - 32, w, 32);
+  }, 1, 1);
+  condoFacadeDayTex.wrapS = THREE.RepeatWrapping;
+  condoFacadeDayTex.wrapT = THREE.RepeatWrapping;
+
   return {
     fasciaSignTex,
     pylonSignTex,
@@ -1077,12 +1309,18 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     posScreenTex,
     atmScreenTex,
     buildingWindowsTex,
+    buildingWindowsDayTex,
     schoolWindowsTex,
+    schoolWindowsDayTex,
     residentialWindowsTex,
+    residentialWindowsDayTex,
     gymWindowsTex,
+    gymWindowsDayTex,
     hospitalFacadeTex,
+    hospitalFacadeDayTex,
     hospitalSignTex,
     condoFacadeTex,
+    condoFacadeDayTex,
     schoolSignTex,
     intersectionSignTex,
     contactShadowTex,

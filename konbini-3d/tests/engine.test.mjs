@@ -760,3 +760,19 @@ test('DestructionSim: raycast pick, collapse callback, BOB rubble stacking, wake
   assert.equal(clean.sleepingChunks, 0);
   assert.equal(clean.maxPileHeight, 0);
 });
+
+test('v4.1.0 landscape remaster: natural daylight orthos, day/night flags, organic tree builder', async () => {
+  const gameDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const o1 = path.join(gameDir, 'assets', 'map', 'mihara_ortho.webp');
+  const o4 = path.join(gameDir, 'assets', 'map', 'mihara_ortho_4km.webp');
+  assert.ok(fs.existsSync(o1) && fs.statSync(o1).size > 100000 && fs.statSync(o1).size < 600000);
+  assert.ok(fs.existsSync(o4) && fs.statSync(o4).size > 100000 && fs.statSync(o4).size < 600000);
+
+  const extMod = await import('../js/exterior-scenery.js');
+  assert.equal(extMod.TIME_PRESETS.morning.isDay, true);
+  assert.equal(extMod.TIME_PRESETS.noon.isDay, true);
+  assert.equal(extMod.TIME_PRESETS.evening.isDay, false);
+  assert.equal(extMod.TIME_PRESETS.night.isDay, false);
+  assert.equal(typeof extMod.createOrganicTreeGeos, 'function');
+  assert.ok(extMod.TIME_PRESETS.morning.bg !== extMod.TIME_PRESETS.evening.bg);
+});

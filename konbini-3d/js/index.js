@@ -6,7 +6,7 @@ import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { KonbiniActionGame } from './engine.js?v=18';
-import { Konbini3DView } from './scene-controller.js?v=18';
+import { Konbini3DView } from './scene-controller.js?v=19';
 import {
   unlockSfx,
   playDoorChime,
@@ -480,7 +480,7 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
-    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v4.0.0`;
+    this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v4.1.0`;
   },
 
   startRun(nextDay = false) {

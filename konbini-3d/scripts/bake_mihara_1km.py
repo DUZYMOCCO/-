@@ -689,18 +689,19 @@ def main():
         print(f"  Ministop pin (-2.8, -3.6) -> ortho pixel ({m_px}, {m_py})")
 
         r, g, b = warped.split()
-        r = r.point(lambda v: min(255, int(v * 0.41)))
-        g = g.point(lambda v: min(255, int(v * 0.44)))
-        b = b.point(lambda v: min(255, int(v * 0.52)))
+        r = r.point(lambda v: min(255, int(v * 0.94)))
+        g = g.point(lambda v: min(255, int(v * 0.95)))
+        b = b.point(lambda v: min(255, int(v * 0.90)))
         graded = Image.merge('RGB', (r, g, b))
-        graded = ImageEnhance.Contrast(graded).enhance(1.12)
+        graded = ImageEnhance.Contrast(graded).enhance(1.06)
+        graded = ImageEnhance.Color(graded).enhance(0.96)
         os.makedirs(os.path.dirname(ORTHO_OUT_PATH), exist_ok=True)
-        graded.save(ORTHO_OUT_PATH, 'WEBP', quality=80, method=4)
+        graded.save(ORTHO_OUT_PATH, 'WEBP', quality=78, method=4)
         ortho_bytes = os.path.getsize(ORTHO_OUT_PATH)
         print(f"  Saved {ORTHO_OUT_PATH}: {ortho_bytes:,} bytes ({ortho_bytes / 1024:.1f} KB)")
-        if ortho_bytes > 820 * 1024:
-            print("  Re-saving at quality=72 to stay compact ...")
-            graded.save(ORTHO_OUT_PATH, 'WEBP', quality=72, method=4)
+        if ortho_bytes > 520 * 1024:
+            print("  Re-saving at quality=70 to stay compact ...")
+            graded.save(ORTHO_OUT_PATH, 'WEBP', quality=70, method=4)
             ortho_bytes = os.path.getsize(ORTHO_OUT_PATH)
             print(f"  Re-saved: {ortho_bytes:,} bytes ({ortho_bytes / 1024:.1f} KB)")
 
@@ -990,20 +991,83 @@ def bake_4km_expansion(origin_h0=71.58):
     aff = ((sx1 - sx0) / span, (sx2 - sx0) / span, sx0, (sy1 - sy0) / span, (sy2 - sy0) / span, sy0)
     warped = mosaic.transform((ORTHO_SIZE, ORTHO_SIZE), Image.Transform.AFFINE, aff, resample=Image.Resampling.BILINEAR)
     r, g, b = warped.split()
-    r = r.point(lambda v: min(255, int(v * 0.41)))
-    g = g.point(lambda v: min(255, int(v * 0.44)))
-    b = b.point(lambda v: min(255, int(v * 0.52)))
-    graded = ImageEnhance.Contrast(Image.merge('RGB', (r, g, b))).enhance(1.12)
+    r = r.point(lambda v: min(255, int(v * 0.94)))
+    g = g.point(lambda v: min(255, int(v * 0.95)))
+    b = b.point(lambda v: min(255, int(v * 0.90)))
+    graded = ImageEnhance.Color(ImageEnhance.Contrast(Image.merge('RGB', (r, g, b))).enhance(1.06)).enhance(0.96)
     graded.save(OUTER_ORTHO_PATH, 'WEBP', quality=76, method=4)
     osz = os.path.getsize(OUTER_ORTHO_PATH)
-    if osz > 480 * 1024:
+    if osz > 520 * 1024:
         graded.save(OUTER_ORTHO_PATH, 'WEBP', quality=66, method=4)
         osz = os.path.getsize(OUTER_ORTHO_PATH)
-    print(f"Saved 4km orthophoto: {OUTER_ORTHO_PATH} ({osz:,} bytes / {osz / 1024:.1f} KB)")
+    print(f"Saved 4km orthophoto: {OUTER_OUT_PATH} ({osz:,} bytes / {osz / 1024:.1f} KB)")
+
+
+def bake_only_orthos():
+    def local_to_tile_f_inner(lx, lz, z):
+        east, north = local_to_en(lx, lz)
+        lat = LAT0 + north / M_PER_LAT
+        lon = LON0 + east / M_PER_LON
+        n = 2 ** z
+        fx = (lon + 180.0) / 360.0 * n
+        fy = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
+        return fx, fy
+
+    for label, half_sz, z, out_fp, q_hi, q_lo in [
+        ('1km', HALF_SIZE, ORTHO_ZOOM, ORTHO_OUT_PATH, 78, 70),
+        ('4km', OUTER_HALF, OUTER_ORTHO_ZOOM, OUTER_OUT_PATH.replace('mihara_4km_roads.json', 'mihara_ortho_4km.webp'), 74, 64),
+    ]:
+        pad = half_sz + 60.0
+        corners = [(-pad, -pad), (pad, -pad), (pad, pad), (-pad, pad)]
+        c_tiles = [local_to_tile_f_inner(x, zc, z) for x, zc in corners]
+        ox_min = int(math.floor(min(t[0] for t in c_tiles)))
+        ox_max = int(math.floor(max(t[0] for t in c_tiles)))
+        oy_min = int(math.floor(min(t[1] for t in c_tiles)))
+        oy_max = int(math.floor(max(t[1] for t in c_tiles)))
+        mw = (ox_max - ox_min + 1) * 256
+        mh = (oy_max - oy_min + 1) * 256
+        print(f"Baking natural-daylight {label} ortho z={z}: x={ox_min}..{ox_max}, y={oy_min}..{oy_max} ({mw}x{mh})")
+        mosaic = Image.new('RGB', (mw, mh), (120, 124, 118))
+        ok = 0
+        for tx in range(ox_min, ox_max + 1):
+            for ty in range(oy_min, oy_max + 1):
+                url = f"https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{tx}/{ty}.jpg"
+                try:
+                    tile_im = Image.open(io.BytesIO(fetch_bytes(url))).convert('RGB')
+                    mosaic.paste(tile_im, ((tx - ox_min) * 256, (ty - oy_min) * 256))
+                    ok += 1
+                except Exception as e:
+                    print(f"  {label} ortho {tx}/{ty} err: {e}")
+        print(f"  Fetched {ok} tiles")
+
+        def l2m(lx, lz):
+            fx, fy = local_to_tile_f_inner(lx, lz, z)
+            return (fx - ox_min) * 256.0, (fy - oy_min) * 256.0
+
+        sx0, sy0 = l2m(-half_sz, -half_sz)
+        sx1, sy1 = l2m(half_sz, -half_sz)
+        sx2, sy2 = l2m(-half_sz, half_sz)
+        span = float(ORTHO_SIZE - 1)
+        aff = ((sx1 - sx0) / span, (sx2 - sx0) / span, sx0, (sy1 - sy0) / span, (sy2 - sy0) / span, sy0)
+        warped = mosaic.transform((ORTHO_SIZE, ORTHO_SIZE), Image.Transform.AFFINE, aff, resample=Image.Resampling.BILINEAR)
+        r, g, b = warped.split()
+        r = r.point(lambda v: min(255, int(v * 0.94)))
+        g = g.point(lambda v: min(255, int(v * 0.95)))
+        b = b.point(lambda v: min(255, int(v * 0.90)))
+        graded = ImageEnhance.Color(ImageEnhance.Contrast(Image.merge('RGB', (r, g, b))).enhance(1.06)).enhance(0.96)
+        os.makedirs(os.path.dirname(out_fp), exist_ok=True)
+        graded.save(out_fp, 'WEBP', quality=q_hi, method=4)
+        sz = os.path.getsize(out_fp)
+        if sz > 520 * 1024:
+            graded.save(out_fp, 'WEBP', quality=q_lo, method=4)
+            sz = os.path.getsize(out_fp)
+        print(f"  Saved {out_fp}: {sz:,} bytes ({sz / 1024:.1f} KB)")
 
 
 if __name__ == '__main__':
-    if '--only-4km' in sys.argv:
+    if '--only-ortho' in sys.argv:
+        bake_only_orthos()
+    elif '--only-4km' in sys.argv:
         bake_4km_expansion(71.58)
     else:
         main()

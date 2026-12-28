@@ -288,16 +288,26 @@ export function createTownLife(THREE, parent, getGroundY) {
   };
   spawnPedsOnRoutes([]);
 
-  // ---------------- B. 一般車（28台 / 5 InstancedMesh） ----------------
+  // ---------------- B. 一般車（28台 / 6 InstancedMesh：ミラー・グリル・ナンバープレート・接地影付き！） ----------------
   const CAR_COUNT = 28;
   const carBodyGeo = mergeBoxes(THREE, [
     { x: 0, y: 0.56, z: 0.0, w: 1.72, h: 0.62, d: 4.20 },
     { x: 0, y: 0.64, z: 1.38, w: 1.62, h: 0.46, d: 1.18 },
     { x: 0, y: 0.38, z: 2.12, w: 1.66, h: 0.24, d: 0.14 },
     { x: 0, y: 0.38, z: -2.12, w: 1.66, h: 0.24, d: 0.14 },
+    // サイドミラー（左右）
+    { x: -0.96, y: 0.94, z: 0.58, w: 0.20, h: 0.12, d: 0.16 },
+    { x: 0.96, y: 0.94, z: 0.58, w: 0.20, h: 0.12, d: 0.16 },
+    // ドアハンドル（左右前後）
+    { x: -0.875, y: 0.78, z: 0.05, w: 0.03, h: 0.05, d: 0.18 },
+    { x: 0.875, y: 0.78, z: 0.05, w: 0.03, h: 0.05, d: 0.18 },
+    { x: -0.875, y: 0.78, z: -0.78, w: 0.03, h: 0.05, d: 0.18 },
+    { x: 0.875, y: 0.78, z: -0.78, w: 0.03, h: 0.05, d: 0.18 },
   ]);
   const carCabinGeo = mergeBoxes(THREE, [
     { x: 0, y: 1.12, z: -0.22, w: 1.48, h: 0.56, d: 2.15 },
+    // フロントグリル
+    { x: 0, y: 0.52, z: 2.15, w: 0.86, h: 0.18, d: 0.06 },
   ]);
   const carWheelsGeo = mergeBoxes(THREE, [
     { x: -0.82, y: 0.31, z: 1.24, w: 0.22, h: 0.62, d: 0.62 },
@@ -308,11 +318,16 @@ export function createTownLife(THREE, parent, getGroundY) {
   const carHeadGeo = mergeBoxes(THREE, [
     { x: -0.60, y: 0.58, z: 2.13, w: 0.34, h: 0.16, d: 0.08 },
     { x: 0.60, y: 0.58, z: 2.13, w: 0.34, h: 0.16, d: 0.08 },
+    // 前後ナンバープレート（白板）
+    { x: 0, y: 0.34, z: 2.20, w: 0.36, h: 0.16, d: 0.03 },
+    { x: 0, y: 0.36, z: -2.20, w: 0.36, h: 0.16, d: 0.03 },
   ]);
   const carTailGeo = mergeBoxes(THREE, [
     { x: -0.62, y: 0.62, z: -2.13, w: 0.36, h: 0.16, d: 0.08 },
     { x: 0.62, y: 0.62, z: -2.13, w: 0.36, h: 0.16, d: 0.08 },
   ]);
+  const carShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
+  carShadowGeo.rotateX(-Math.PI * 0.5);
 
   const carBodyMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
@@ -329,6 +344,7 @@ export function createTownLife(THREE, parent, getGroundY) {
   const carWheelMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.88, metalness: 0.1 });
   const carHeadMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
   const carTailMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+  const carShadowMat = new THREE.MeshBasicMaterial({ color: '#05080f', transparent: true, opacity: 0.42, depthWrite: false });
 
   const carMeshes = {
     body: makeInstanced(THREE, carBodyGeo, carBodyMat, CAR_COUNT, 'life_car_body', group),
@@ -336,6 +352,7 @@ export function createTownLife(THREE, parent, getGroundY) {
     wheels: makeInstanced(THREE, carWheelsGeo, carWheelMat, CAR_COUNT, 'life_car_wheels', group),
     head: makeInstanced(THREE, carHeadGeo, carHeadMat, CAR_COUNT, 'life_car_headlights', group),
     tail: makeInstanced(THREE, carTailGeo, carTailMat, CAR_COUNT, 'life_car_taillights', group),
+    shadow: makeInstanced(THREE, carShadowGeo, carShadowMat, CAR_COUNT, 'life_car_shadows', group),
   };
 
   for (let i = 0; i < CAR_COUNT; i++) {
@@ -569,6 +586,9 @@ export function createTownLife(THREE, parent, getGroundY) {
       carMeshes.wheels.setMatrixAt(i, dummy.matrix);
       carMeshes.head.setMatrixAt(i, dummy.matrix);
       carMeshes.tail.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(px, gy + 0.045, pz);
+      dummy.updateMatrix();
+      carMeshes.shadow.setMatrixAt(i, dummy.matrix);
     }
 
     for (const key of Object.keys(carMeshes)) {

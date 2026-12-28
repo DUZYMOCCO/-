@@ -5,9 +5,9 @@
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
 import { STORE_BOUNDS } from './store-layout.js?v=12';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=14';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=17';
-import { buildMiharaTown } from './mihara-town.js?v=18';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=19';
+import { buildMiharaTown } from './mihara-town.js?v=19';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**
@@ -120,10 +120,10 @@ export function buildKonbiniScene(THREE, opts = {}) {
   scene.add(extDirLight);
 
   // ---- Poly Haven & MatSynth PBR マテリアル（PMREM環境反射に最適化） ----
-  const floorMat = pbr.makeMat('terrazzo', { color: '#f4f0e8', normalScale: 0.35, metalness: 0.08, roughness: 0.68 });
-  floorMat.envMapIntensity = 0.72;
-  floorMat.emissive.set('#22211e');
-  floorMat.emissiveIntensity = 0.24;
+  const floorMat = pbr.makeMat('terrazzo', { color: '#f2eee6', normalScale: 0.28, metalness: 0.04, roughness: 0.80 });
+  floorMat.envMapIntensity = 0.42;
+  floorMat.emissive.set('#201f1c');
+  floorMat.emissiveIntensity = 0.22;
   const wallMat = pbr.makeMat('ms_drywall', { color: '#e6e1d7', normalScale: 0.42, metalness: 0.0 });
   const ceilMat = pbr.makeMat('ms_drywall', { color: '#d8d5ce', normalScale: 0.35, metalness: 0.0 });
   const oakMat = pbr.makeMat('ms_oak', { color: '#d8c2a6', normalScale: 0.65, metalness: 0.0 });
@@ -138,9 +138,9 @@ export function buildKonbiniScene(THREE, opts = {}) {
 
   const shelfMetalMat = new THREE.MeshStandardMaterial({ color: '#d4d8df', roughness: 0.42, metalness: 0.25 });
   // ミニストップ所沢美原町店モデルのアクセント（ロイヤルブルー・ウォームイエロー・ブライトオレンジ）
-  const shelfGreenMat = new THREE.MeshStandardMaterial({ color: '#005bac', roughness: 0.42, metalness: 0.12 });
-  const shelfOrangeMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.42, metalness: 0.1 });
-  const shelfRedMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.42, metalness: 0.1 });
+  const shelfGreenMat = new THREE.MeshStandardMaterial({ color: '#3b4f6b', roughness: 0.48, metalness: 0.14 });
+  const shelfOrangeMat = new THREE.MeshStandardMaterial({ color: '#c9883a', roughness: 0.48, metalness: 0.10 });
+  const shelfRedMat = new THREE.MeshStandardMaterial({ color: '#d47936', roughness: 0.48, metalness: 0.10 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#c8e4ef',
     transparent: true,
@@ -196,8 +196,8 @@ export function buildKonbiniScene(THREE, opts = {}) {
   root.add(floor);
 
   const welcomeMat = new THREE.Mesh(
-    new THREE.BoxGeometry(2.65, 0.018, 1.35),
-    new THREE.MeshStandardMaterial({ color: '#1e262c', roughness: 0.96, metalness: 0.0 })
+    new THREE.BoxGeometry(1.85, 0.016, 0.95),
+    new THREE.MeshStandardMaterial({ color: '#2d333b', roughness: 0.96, metalness: 0.0 })
   );
   welcomeMat.position.set(0, 0.009, 4.1);
   root.add(welcomeMat);
@@ -469,6 +469,10 @@ export function buildKonbiniScene(THREE, opts = {}) {
     addContactShadow(gx, 1.1, 1.35, 4.15, 0.62);
     batch.addBox('mill', gx, 0.06, 1.1, 0.84, 0.12, 3.52); // 蹴込
     batch.addBox('shelf', gx, 0.84, 1.1, 0.10, 1.56, 3.54); // 中央バックボード
+    // 両端・中間の垂直支柱（棚板の浮きを解消！）
+    for (const pz of [-0.67, 1.1, 2.87]) {
+      batch.addBox('mill', gx, 0.84, pz, 0.90, 1.62, 0.06);
+    }
     batch.addBox(idx === 0 ? 'red' : 'orange', gx, 1.63, 1.1, 0.90, 0.06, 3.60); // 天端トリム
     for (const sy of [0.14, 0.54, 0.94, 1.32]) {
       batch.addBox('shelf', gx, sy, 1.1, 0.90, 0.04, 3.58);

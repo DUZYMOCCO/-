@@ -3,10 +3,10 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=18';
+import { buildKonbiniScene } from './store-builder.js?v=19';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
 import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=18';
-import { TIME_PRESETS } from './exterior-scenery.js?v=17';
+import { TIME_PRESETS } from './exterior-scenery.js?v=19';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -359,8 +359,25 @@ export class Konbini3DView {
     this.smokeGeo = new THREE.SphereGeometry(0.12, 7, 7);
     this.smokeMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.52 });
 
-    // ドライブモード用の自車セダン（assets/models/sedan_cc0.glb）
+    // ドライブモード用の自車セダン（assets/models/sedan_cc0.glb）＋ソフト放射状接地シャドウ
     this.playerCar = null;
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = 64; shCanvas.height = 128;
+    const shCtx = shCanvas.getContext('2d');
+    const shGrad = shCtx.createRadialGradient(32, 64, 6, 32, 64, 32);
+    shGrad.addColorStop(0.0, 'rgba(6, 8, 14, 0.72)');
+    shGrad.addColorStop(0.65, 'rgba(6, 8, 14, 0.36)');
+    shGrad.addColorStop(1.0, 'rgba(6, 8, 14, 0.0)');
+    shCtx.fillStyle = shGrad;
+    shCtx.save(); shCtx.translate(32, 64); shCtx.scale(1, 2); shCtx.beginPath(); shCtx.arc(0, 0, 32, 0, Math.PI * 2); shCtx.fill(); shCtx.restore();
+    const shTex = new THREE.CanvasTexture(shCanvas);
+    this.playerCarShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.65, 5.25),
+      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: 0.9 })
+    );
+    this.playerCarShadow.rotation.x = -Math.PI * 0.5;
+    this.playerCarShadow.visible = false;
+    this.scene.add(this.playerCarShadow);
     this.playerCarBaseY = 0;
     this.playerCarTailMat = null;
     this.playerCarHeadMat = null;
@@ -886,6 +903,13 @@ export class Konbini3DView {
     if (this.playerCar) {
       const showCar = (mode === 'drive');
       this.playerCar.visible = showCar;
+      if (this.playerCarShadow) {
+        this.playerCarShadow.visible = showCar;
+        if (showCar) {
+          this.playerCarShadow.position.set(game.player.x, groundY + 0.04, game.player.z);
+          this.playerCarShadow.rotation.z = game.player.carYaw;
+        }
+      }
       if (showCar) {
         this.playerCar.position.set(game.player.x, groundY + this.playerCarBaseY, game.player.z);
         this.playerCar.rotation.y = game.player.carYaw;
