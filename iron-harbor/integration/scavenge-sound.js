@@ -46,7 +46,7 @@ export function createSalvageSound(){
     if(!canPlay())return;
     let buf=impact?contactNoise:shotNoise;
     if(!buf){
-      const seconds=impact?.38:.44;
+      const seconds=impact?.59:.44;
       buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*seconds),ctx.sampleRate);
       const a=buf.getChannelData(0);let seed=impact?36161:12037,slow=0;
       for(let i=0;i<a.length;i++){
@@ -54,7 +54,9 @@ export function createSalvageSound(){
         slow=.865*slow+.135*n;
         const pop=(t<.007?1-t/.007:0)*.8+.57*Math.exp(-t*(impact?35:61));
         const rumble=(1-Math.exp(-t*60))*Math.exp(-t*(impact?9.2:8))*(.77+.23*Math.sin(t*48));
-        a[i]=n*pop+slow*2.4*rumble;
+        // A second pressure pulse and a short scattering tail after contact.
+        const scatter=impact?.19*Math.exp(-Math.abs(t-.069)*47)+.08*Math.exp(-Math.abs(t-.161)*36):0;
+        a[i]=n*(pop+scatter)+slow*2.4*rumble;
       }
       if(impact)contactNoise=buf;else shotNoise=buf;
     }
@@ -75,7 +77,10 @@ export function createSalvageSound(){
     voice('triangle',245,96,.135,.085,.014);
   }
   function impact(enemy){
-    noiseVoice(true,enemy?.33:.24);voice('sine',118,52,.20,enemy?.12:.08);
+    noiseVoice(true,enemy?.42:.32);
+    voice('sine',151,41,.39,enemy?.19:.14);
+    voice('triangle',94,48,.32,.071,.062);
+    if(enemy)voice('triangle',1380,375,.13,.027,.036);
   }
   let crushNoise=null,lastCrush=-1;
   function crunch(kind='rail'){

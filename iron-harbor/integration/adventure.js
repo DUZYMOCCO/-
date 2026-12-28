@@ -15,7 +15,7 @@ import {recordOutlawRout} from '../04_encounters/guild-encounter.js';
 import {createHearthRepairArt} from '../03_field/hearth-repair-art.js';
 import {watchArt} from './town-watch-art.js';
 import {seatView,mainSeat,turretSeat,seatDragAngles} from '../04_encounters/seat-aim.js';
-import {createShotArt} from './shot-art.js';
+import {createShotArt,resolveCannonEnd} from './shot-art.js';
 import {createCannonInk} from './cannon-ink.js';
 import * as hunt from '../04_encounters/encounters.js';
 import {canRecoverPartner,recoverPartner,restoreStranded,saveStranded,evacuationLanding,FOOT_HP} from '../04_encounters/evacuation.js';
@@ -220,13 +220,11 @@ export function installAdventure(host) {
   groundRing.frustumCulled=false;groundRing.visible=false;scene.add(groundRing);
   const cueMaterial=new THREE.MeshBasicMaterial({color:0xffc087,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false});
   const cue=new THREE.Mesh(ringShape,cueMaterial);cue.rotation.x=-Math.PI/2;cue.visible=false;scene.add(cue);
-  let cueLife=0,cueSize=1,cueImpact=false;
+  let cueLife=0,cueSize=1;
   const arrivingShots=new Map(),linger=new Set();
   const focusMat=new THREE.MeshBasicMaterial({color:0xffd688,transparent:true,opacity:.91,depthWrite:false,side:THREE.DoubleSide});
   const focusMark=new THREE.Mesh(new THREE.RingGeometry(.90,1,24),focusMat);
   focusMark.name='crew-focus';focusMark.visible=false;scene.add(focusMark);
-  const impactMark=new THREE.Mesh(new THREE.RingGeometry(.76,1,24),new THREE.MeshBasicMaterial({color:0xffbc73,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
-  impactMark.name='shot-impact';impactMark.visible=false;scene.add(impactMark);
   const nav=document.createElement('aside');nav.className='adventure-tools';
   nav.setAttribute('aria-label','探索と回収');
   nav.innerHTML='<div class="adventure-status" aria-live="off"></div><div class="adventure-buttons"><span class="adventure-seat-name" data-seat-name aria-live="polite">現在：運転</span><button type="button" data-crew-view aria-label="席を替える">席を替える</button><button type="button" data-fire aria-label="撃つ" hidden>撃つ</button><button type="button" data-rescue hidden>工房へ救援</button></div>';
@@ -1174,7 +1172,7 @@ export function installAdventure(host) {
       const driveView=state.crewView==='drive';
       const gunView=!driveView&&!state.tier;
       ring.visible=driveView?false:!gunView&&!data.atHome&&!data.disabled&&(data.focus!=null||hold.peek('main'));
-      groundRing.visible=gunView&&!data.atHome&&!data.disabled;
+      groundRing.visible=gunView&&state.crewView==='secondary'&&!data.atHome&&!data.disabled;
       if(groundRing.visible){
         for(let i=0;i<72;i++){
           const a=i/72*Math.PI*2,qx=x+Math.cos(a)*r,qz=z+Math.sin(a)*r,k=i*3;
@@ -1291,7 +1289,6 @@ export function installAdventure(host) {
       if(e.type==='main_fx'){
         const t=e.target;
         const {origin,yaw,pitch}=e.aim??{origin:{x:px,y:state.y+2.3,z:pz},yaw:state.heading,pitch:0};
-        const hx=Math.sin(yaw)*Math.cos(pitch),hz=-Math.cos(yaw)*Math.cos(pitch),hy=Math.sin(pitch);
         const to=t?{x:t.x,y:host.heightAt(t.x,t.z)+t.lift+t.eye,z:t.z}:null;
         const startYaw=t?Math.atan2(t.x-origin.x,origin.z-t.z):yaw;
         const startPitch=t?Math.atan2(to.y-origin.y,Math.hypot(t.x-origin.x,t.z-origin.z)):pitch;
@@ -1299,17 +1296,9 @@ export function installAdventure(host) {
         const from={x:origin.x+Math.sin(startYaw)*Math.cos(startPitch)*offset,
           y:origin.y+Math.sin(startPitch)*offset-(e.aim ? .32 : 0),z:origin.z-Math.cos(startYaw)*Math.cos(startPitch)*offset};
         // Use the authored visual socket when following the cart. Seat view has
-        // its own projected barrel silhouette; neither path is used for hit tests.
+        // a close-up of the same barrel mesh. Neither socket is used for hit tests.
         if(!e.aim&&muzzle){muzzle.getWorldPosition(muzzlePoint);Object.assign(from,{x:muzzlePoint.x,y:muzzlePoint.y,z:muzzlePoint.z});}
-        let end=to,landed=!!t;
-        if(!end){
-          for(let n=3;n<=24;n++){
-            const x=origin.x+hx*n,y=origin.y+hy*n,z=origin.z+hz*n,floor=host.heightAt(x,z)+.14;
-            end={x,y:Math.max(y,floor),z};
-            if(y<=floor){landed=true;break}
-            if(host.isBlocked?.(x,z,.1)&&y<floor+2.0){landed=true;break}
-          }
-        }
+        const {end,landed}=resolveCannonEnd({origin,yaw,pitch},to,host);
         salvageSound.fire();
         const track=t?()=>{const m=battle.enemies.find(v=>v.id===t.id&&v.hp>0);
           return m?{x:m.x,y:host.heightAt(m.x,m.z)+m.lift+t.eye,z:m.z}:null;}:null;
@@ -1319,7 +1308,6 @@ export function installAdventure(host) {
         if(t)arrivingShots.set(t.id,arrival);
         shotArt.fire({from,to:end,duration,track,impact:landed?at=>{
           ink.hit(at,!!t);salvageSound.impact(!!t);
-          impactMark.position.set(at.x,at.y,at.z);cueLife=.39;cueImpact=true;
           if(t&&arrivingShots.get(t.id)===arrival)arrivingShots.delete(t.id);
           arrival.effect?.();
         }:null});
@@ -1345,11 +1333,10 @@ export function installAdventure(host) {
       }
       if(['dazed','special'].includes(e.type)&&latest.circle){
         const {x,z,r}=latest.circle;
-        cueLife=.34;cueImpact=e.type==='pulse';
+        cueLife=.34;
         cueSize=r*(e.type==='special'?1.22:.69);
-        if(cueImpact)impactMark.position.set(e.x,host.heightAt(e.x,e.z)+e.lift+e.eye,e.z);
-        else cue.position.set(x,host.heightAt(x,z)+.24,z);
-        cueMaterial.color.set(e.type==='pulse'?0xffbb71:e.type==='special'?0x9dd1dc:0xb8a8e6);
+        cue.position.set(x,host.heightAt(x,z)+.24,z);
+        cueMaterial.color.set(e.type==='special'?0x9dd1dc:0xb8a8e6);
       }
       if(e.type==='claimed'){
         if(salvage.claim(e.id)){salvageSound.pull();push('salvage_pulled',{id:e.id});}
@@ -1381,7 +1368,13 @@ export function installAdventure(host) {
       feet=art.alignGiant((x,z)=>host.heightAt(x,z));
     const detailed=(hooks.tier>=2)||Math.hypot((host.giantRoot?.position.x??67)-state.x,(host.giantRoot?.position.z??-755)-state.z)<255;
     if(detailed!==wideDetail){for(const o of fine)o.visible=detailed;wideDetail=detailed;}
-    if(!host.paused){shotArt.update(dt);ink.update(dt);debris.update(dt);salvage.update(dt,state);}
+    if(!host.paused){
+      shotArt.update(dt);
+      const guide=shotNow()==='main'
+        ?resolveCannonEnd(seatView(state,true,host.heightAt),state.seatFocus,host):null;
+      ink.update(dt,guide);
+      debris.update(dt);salvage.update(dt,state);
+    }
     releaseShotIfStale();
     showView();
     const insidePost=!!state.townSeat,local=Math.hypot(state.x,state.z)<43;
@@ -1451,24 +1444,20 @@ export function installAdventure(host) {
     // shared tool row visible while its own button is offered there.
     const poncoControl=seatTools.querySelector('[data-ponco-combat]');
     seatTools.hidden=!(active||(poncoControl&&!poncoControl.hidden));
-    turretFrame.hidden=!turret;reticle.hidden=!active||(!state.seatManual&&!turret);
+    turretFrame.hidden=!turret;reticle.hidden=!active||mainSeat(state.crewView)||!state.seatManual;
     document.body.classList.toggle('seat-aiming',active);
     if(!active)drag=null;
     if(assist.textContent!==label)assist.textContent=label;
-    focusMark.visible=Boolean(gunView&&target);
+    focusMark.visible=Boolean(gunView&&target&&!mainSeat(state.crewView));
     if(focusMark.visible){
       focusMark.position.set(target.x,host.heightAt(target.x,target.z)+target.lift+hunt.CATALOG[target.kind].eye,target.z);
       focusMark.quaternion.copy(host.camera.quaternion);
       focusMark.scale.setScalar(target.size==='small'?.83:target.size==='medium'?1.5:2.6);
     }
     if(cueLife>0){
-      cueLife=Math.max(0,cueLife-dt);const t=1-Math.min(1,cueLife/(cueImpact ? .39 : .34));
-      cue.visible=!cueImpact&&cueLife>0;cueMaterial.opacity=(1-t)*.59;
+      cueLife=Math.max(0,cueLife-dt);const t=1-Math.min(1,cueLife/.34);
+      cue.visible=cueLife>0;cueMaterial.opacity=(1-t)*.59;
       cue.scale.setScalar(cueSize*(.55+t*.82));
-      impactMark.visible=cueImpact&&cueLife>0;
-      impactMark.quaternion.copy(host.camera.quaternion);
-      impactMark.material.opacity=(1-t)*.94;
-      impactMark.scale.setScalar(.43+t*1.72);
     }
     evacArt.update(evac,state);
     const gaugeView=rearGauge&&host.camera?rearGaugeCameraView(rearGauge,host.camera):null;
@@ -1497,5 +1486,5 @@ export function installAdventure(host) {
   canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
   window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);
-  debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();repairArt.dispose();scene.remove(focusMark,impactMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();impactMark.geometry.dispose();impactMark.material.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
+  debris.dispose();salvage.dispose();salvageSound.dispose();evacArt.dispose();repairArt.dispose();scene.remove(focusMark,groundRing);groundRingGeometry.dispose();groundRingPaint.dispose();focusMark.geometry.dispose();focusMat.dispose();for(const k of ['pointerdown','pointerup','keydown'])document.removeEventListener(k,unlockAudio,{capture:true});}};
 }
