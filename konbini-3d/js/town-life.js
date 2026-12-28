@@ -6,7 +6,7 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
-import {pedestrianStep, sweepBox, sedan} from './drive.js?v=24';
+import {pedestrianStep, sweepBox, sedan} from './drive.js?v=25';
 
 // r188 puts the middle of the capsule UV island on +X.
 export function createPedTorso(THREE) {
@@ -418,15 +418,15 @@ export function createTownLife(THREE, parent, getGroundY) {
   });
 
   const pedMeshes = {
-    torso: makeInstanced(THREE, pedGeoTorso, pedTorsoMat, PED_COUNT, 'life_ped_torso', group),
+    torso: makeInstanced(THREE, pedGeoTorso, pedTorsoMat, PED_COUNT*3, 'life_ped_torso', group),
     head: makeInstanced(THREE, pedGeoHead, pedHeadMat, PED_COUNT, 'life_ped_head', group),
     hair: makeInstanced(THREE, pedGeoHair, pedHairMat, PED_COUNT, 'life_ped_hair', group),
-    legL: makeInstanced(THREE, pedGeoLeg, pedPantsMat, PED_COUNT, 'life_ped_leg_l', group),
-    legR: makeInstanced(THREE, pedGeoLeg, pedPantsMat, PED_COUNT, 'life_ped_leg_r', group),
+    legL: makeInstanced(THREE, pedGeoLeg, pedPantsMat, PED_COUNT*2, 'life_ped_leg_l', group),
+    legR: makeInstanced(THREE, pedGeoLeg, pedPantsMat, PED_COUNT*2, 'life_ped_leg_r', group),
     shoeL: makeInstanced(THREE, pedGeoShoe, pedShoeMat, PED_COUNT, 'life_ped_shoe_l', group),
     shoeR: makeInstanced(THREE, pedGeoShoe, pedShoeMat, PED_COUNT, 'life_ped_shoe_r', group),
-    armL: makeInstanced(THREE, pedGeoArm, pedArmMat, PED_COUNT, 'life_ped_arm_l', group),
-    armR: makeInstanced(THREE, pedGeoArm, pedArmMat, PED_COUNT, 'life_ped_arm_r', group),
+    armL: makeInstanced(THREE, pedGeoArm, pedArmMat, PED_COUNT*2, 'life_ped_arm_l', group),
+    armR: makeInstanced(THREE, pedGeoArm, pedArmMat, PED_COUNT*2, 'life_ped_arm_r', group),
     handL: makeInstanced(THREE, pedGeoHand, pedSkinMat, PED_COUNT, 'life_ped_hand_l', group),
     handR: makeInstanced(THREE, pedGeoHand, pedSkinMat, PED_COUNT, 'life_ped_hand_r', group),
     shadow: makeInstanced(THREE, pedGeoShadow, pedShadowMat, PED_COUNT, 'life_ped_shadow', group),
@@ -654,11 +654,47 @@ export function createTownLife(THREE, parent, getGroundY) {
   ];
 
   // ---------------- 更新処理 ----------------
-  const pivot=new THREE.Matrix4(), offset=new THREE.Matrix4(), part=new THREE.Matrix4();
-  const updatePeds = (dt,car) => {
+  // Reserve extra slots only for articulated people. Walking crowds keep their
+  // original matrices, meshes, clothing colours and draw call count.
+  const articulated=['torso','armL','armR','legL','legR'];
+  function drawPhysicalPed(i,d) {
+    const hs=d.scale;
+    function place(key,partName,offsetY,sy=1,sx=1,extra=false,offsetZ=0){
+      const m=pedMeshes[key],p=d.parts[partName];
+      dummy.position.set(0,offsetY*hs,offsetZ*hs).applyQuaternion(p.q).add(p.origin);
+      dummy.quaternion.copy(p.q);
+      dummy.scale.set(hs*sx,hs*sy,hs*sx);
+      dummy.updateMatrix();
+      if(extra){
+        m.getColorAt(i,colorTmp);m.setColorAt(m.count,colorTmp);
+        m.instanceColor.needsUpdate=true;
+      }
+      m.setMatrixAt(extra?m.count++:i,dummy.matrix);
+    }
+    place('torso','chest',.13,.55);
+    place('torso','spine',.10,.43,.92,true);
+    place('torso','hips',.016,.34,.86,true);
+    place('head','head',.145);
+    place('hair','head',.155);
+    for(const side of ['L','R']){
+      place('leg'+side,'leg'+side,0,.57);
+      place('leg'+side,'shin'+side,0,.53,.94,true);
+      place('shoe'+side,'shoe'+side,.59,1,1,false,-.045);
+      place('arm'+side,'arm'+side,.01,.59);
+      place('arm'+side,'fore'+side,.01,.53,.94,true);
+      place('hand'+side,'hand'+side,.44);
+    }
+    const {x,z}=d.parts.hips.origin;
+    dummy.position.set(x,(getGroundY?.(x,z)??0)+.174,z);
+    dummy.rotation.set(0,0,0);
+    dummy.scale.set(hs,hs,hs);dummy.updateMatrix();
+    pedMeshes.shadow.setMatrixAt(i,dummy.matrix);
+  }
+  const updatePeds = (dt,car,ragdolls) => {
+    for(const key of articulated)pedMeshes[key].count=PED_COUNT;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if(!p.reaction?.fall && !p.reaction?.alert)p.dist += p.dir * p.speed * dt;
+      if(!p.reaction?.active && !p.reaction?.alert && !p.reaction?.returning)p.dist += p.dir * p.speed * dt;
       if (p.dist >= p.route.totalLen - 3) {
         p.dist = p.route.totalLen - 3;
         p.dir = -1;
@@ -671,12 +707,14 @@ export function createTownLife(THREE, parent, getGroundY) {
       const s = samplePolyline(p.route, p.dist, p.dir < 0);
       let px = s.x + s.lx * p.latOffset;
       let pz = s.z + s.lz * p.latOffset;
-      const r=pedestrianStep(p,px,pz,car,dt);
+      const r=pedestrianStep(p,px,pz,car,dt,ragdolls,false,Math.atan2(s.ux,s.uz));
+      const d=ragdolls?.active.get(p);
+      if(d){drawPhysicalPed(i,d);continue;}
       px+=r.x;pz+=r.z;
       const gy = (getGroundY ? getGroundY(px, pz) : 0) + 0.16;
-      const yaw = r.fall||r.alert?r.yaw:Math.atan2(s.ux, s.uz);
+      const yaw = r.alert||r.returning?r.yaw:Math.atan2(s.ux, s.uz);
       const hs = p.heightScale;
-      const swing = r.fall?.5*Math.sin(6*r.fall):Math.sin(p.phase)*.26;
+      const swing = Math.sin(p.phase)*.26;
       const bob = Math.abs(Math.sin(p.phase)) * 0.020;
       const torsoRoll = Math.sin(p.phase) * 0.025;
       const torsoYaw = yaw + Math.sin(p.phase) * 0.04;
@@ -725,16 +763,6 @@ export function createTownLife(THREE, parent, getGroundY) {
       pedMeshes.armR.setMatrixAt(i, dummy.matrix);
       pedMeshes.handR.setMatrixAt(i, dummy.matrix);
 
-      if(r.fall) {
-        // Rotate all limb matrices around the same foot contact, never the world origin.
-        pivot.makeTranslation(px,gy+r.lift+.14*Math.abs(Math.sin(r.tilt)),pz)
-          .multiply(offset.makeRotationY(yaw)).multiply(offset.makeRotationZ(-r.tilt))
-          .multiply(offset.makeRotationY(-yaw)).multiply(offset.makeTranslation(-px,-gy,-pz));
-        for(const mesh of Object.values(pedMeshes)){
-          if(mesh===pedMeshes.shadow)continue;
-          mesh.getMatrixAt(i,part);mesh.setMatrixAt(i,part.premultiply(pivot));
-        }
-      }
       // 足元ソフトコンタクトシャドウ
       dummy.position.set(px, gy + 0.014, pz);
       dummy.rotation.set(0, 0, 0);
@@ -961,13 +989,13 @@ export function createTownLife(THREE, parent, getGroundY) {
     },
     update(dt, _elapsed, playerInfo) {
       const clampedDt = Math.max(0, Math.min(0.15, dt || 0));
-      updatePeds(clampedDt,playerInfo?.drive?playerInfo.car:null);
+      updatePeds(clampedDt,playerInfo?.drive?playerInfo.car:null,playerInfo?.ragdolls);
       updateCars(clampedDt, playerInfo);
       updateTrains(clampedDt);
     },
     getStats() {
       return {
-        fallen:peds.filter(p=>p.reaction?.fall).length,
+        fallen:peds.filter(p=>p.reaction?.active).length,
         alert:peds.filter(p=>p.reaction?.alert).length,
         damaged:traffic.filter(c=>c.dent>0).length,
         pedestrians: PED_COUNT,

@@ -6,8 +6,8 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=24';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=24';
-import { buildMiharaTown } from './mihara-town.js?v=24';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=25';
+import { buildMiharaTown } from './mihara-town.js?v=25';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -855,7 +855,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
     roadBodies(x,z){
       const out=[];
       for(const list of [miharaTown.fixtures,exterior.fixtures,miharaTown.traffic])
-        for(const obj of list)if(Math.abs(obj.x-x)<12 && Math.abs(obj.z-z)<12)out.push(obj);
+        for(const obj of list)if(Math.abs(obj.x-x)<12+obj.w && Math.abs(obj.z-z)<12+obj.l)out.push(obj);
       return out;
     },
     detonateAt(x, y, z, radius, power, beamFromY = null) {

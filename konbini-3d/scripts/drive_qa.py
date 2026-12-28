@@ -3,11 +3,12 @@ from preview import Preview
 from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-import base64, threading, json, subprocess
+import base64, threading, json, subprocess, sys
 from imageio_ffmpeg import get_ffmpeg_exe
 
 out=Path('docs/review/drive')
-out.mkdir(exist_ok=True)
+check_only='--check' in sys.argv
+if not check_only:out.mkdir(exist_ok=True)
 def run(p):
  errors=[]
  report={}
@@ -64,11 +65,11 @@ def run(p):
   result=p.evaluate("()=>{"+cmd+";return [stats(),snap()]}")
   print(name,(result[0]['hit'] or {}).get('kind'),result[0]['life']['fallen'],flush=True)
   report[name]=result[0]
-  if name!='stop':(out/(name+'.jpg')).write_bytes(base64.b64decode(result[1]))
+  if not check_only and name!='stop':(out/(name+'.jpg')).write_bytes(base64.b64decode(result[1]))
   return result[0]
  shot('approach','pose(0,13.5,Math.PI,19.444);advance(1)')
  assert shot('stop','advance(15)')['plate']
- p.screenshot(path=out/'hud.jpg',quality=90)
+ if not check_only:p.screenshot(path=out/'hud.jpg',quality=90)
  shot('bonnet','player.yaw=-1.17;player.looking=true;advance(3)')
  p.locator('#k3-restore-btn').click()
  assert not shot('reset','advance(1)')['plate']
@@ -94,18 +95,19 @@ def run(p):
  p.evaluate('''()=>{reset();const [x,z]=people().find(([x,z])=>x>38&&x<175&&z>23);
    pose(x,z-2.55,0,14);advance(2)}''')
  shot('fall','player.carSpeed=0;advance(11)')
- shot('stand','advance(77)')
+ shot('stand','for(let i=0;i<200 && t.getLifeStats().fallen;i++)advance(1);advance(3)')
  assert report['fall']['life']['fallen']>0 and report['stand']['life']['fallen']==0
  p.evaluate('''()=>{pose(99,13,Math.PI,19.4);advance(8)}''')
  assert p.evaluate("t.getPavilion().phase!=='whole'")
  p.evaluate("()=>{advance(66);reset()}")
  assert p.evaluate("t.getPavilion().phase==='whole'&&t.getLifeStats().damaged===0")
  report['errors']=errors
- p.wait_for_timeout(850)
- report['video']=movie(p)
- assert any(e.get('kind')=='traffic' for e in report['video']['log'])
- assert any(e.get('type')=='carRamImpact' for e in report['video']['log'])
- (out/'drive.json').write_text(json.dumps(report,indent=1,ensure_ascii=False),'utf8')
+ if not check_only:
+  p.wait_for_timeout(850)
+  report['video']=movie(p)
+  assert any(e.get('kind')=='traffic' for e in report['video']['log'])
+  assert any(e.get('type')=='carRamImpact' for e in report['video']['log'])
+  (out/'drive.json').write_text(json.dumps(report,indent=1,ensure_ascii=False),'utf8')
  assert not errors,errors
  p.locator('#k3-back').click()
  p.wait_for_function('ui.destroyed')

@@ -1,6 +1,6 @@
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import {fixture} from './drive.js?v=24';
-import { HERO_AVENUE_ROUTE } from './town-life.js?v=24';
+import {fixture} from './drive.js?v=25';
+import { HERO_AVENUE_ROUTE } from './town-life.js?v=25';
 
 export function streetZ(x) {
   for (let i = 1; i < HERO_AVENUE_ROUTE.length; i++) {

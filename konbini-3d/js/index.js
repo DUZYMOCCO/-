@@ -5,8 +5,8 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=24';
-import { Konbini3DView } from './scene-controller.js?v=24';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=25';
+import { Konbini3DView } from './scene-controller.js?v=25';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -614,7 +614,7 @@ export default {
       ? `🏚️${g.destroyedBuildings}`
       : `💥${g.defeatedCount}`;
     if (this.restoreBtn) {
-      this.restoreBtn.classList.toggle('hidden', !isSpectate || (g.destroyedBuildings <= 0 && !g.player.damage.serial));
+      this.restoreBtn.classList.toggle('hidden', !isSpectate || (g.destroyedBuildings <= 0 && !g.player.damage.serial && !g.hasRagdoll));
       const rCd = g.restoreCooldown > 0;
       this.restoreBtn.disabled = rCd;
       this.restoreBtn.textContent = rCd ? `⏳ ${g.restoreCooldown.toFixed(1)}s` : '🔄 復元';

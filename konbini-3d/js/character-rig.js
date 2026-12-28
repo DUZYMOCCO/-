@@ -308,7 +308,7 @@ export function createHumanRig(THREE, cust) {
     shoe.add(sBase, sToe);
     knee.add(shoe);
 
-    return { hip, knee };
+    return { hip, knee, shoe };
   };
   const legL = buildLeg(-1);
   const legR = buildLeg(1);
@@ -661,11 +661,41 @@ export function createHumanRig(THREE, cust) {
     faceMat,
     faceTex,
     koFaceTex,
+    // Read this pose at impact and drive the same nodes from the simulation.
+    ragdollNodes:{
+      hips,spine,chest,head:neck,
+      armL:armL.shoulder,foreL:armL.elbow,handL:armL.hand,
+      armR:armR.shoulder,foreR:armR.elbow,handR:armR.hand,
+      legL:legL.hip,shinL:legL.knee,shoeL:legL.shoe,
+      legR:legR.hip,shinR:legR.knee,shoeR:legR.shoe,
+    },
     disposables: [skinMat, shirtMat, pantsMat, shoeMat, hairMat, shadowMat, faceMat, faceTex, koFaceTex],
   };
 }
 
+// Physical rotations are local to their parent joints. The original shoes,
+// clothing, hair and face remain attached to the same model during the fall.
+export function applyPhysicalPose(rig,d,ground) {
+  const p=d.parts,hip=p.hips.origin;
+  rig.root.position.set(hip.x,ground,hip.z);
+  rig.root.rotation.set(0,0,0);
+  rig.hips.position.set(0,(hip.y-ground)/d.scale,0);
+  rig.head.quaternion.identity();
+  for(const name in rig.ragdollNodes)rig.ragdollNodes[name].quaternion.copy(p[name].local);
+  if(rig.basketProp)rig.basketProp.visible=false;
+  if(rig.alertRing)rig.alertRing.visible=false;
+  rig.physical=true;
+}
+
 export function updateHumanRig(rig, cust) {
+  if(rig.physical){
+    rig.neck.quaternion.identity();
+    for(const side of ['L','R']){
+      rig['leg'+side].shoe.quaternion.identity();
+      rig['arm'+side].hand.quaternion.identity();
+    }
+    rig.physical=false;
+  }
   rig.root.position.set(cust.x, cust.y, cust.z);
   rig.root.rotation.set(0, cust.yaw, 0);
 

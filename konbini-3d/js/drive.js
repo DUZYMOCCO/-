@@ -53,7 +53,7 @@ export function sweepBox(a, b, dx, dz) {
   return {t:enter,nx,nz,depth:0,body:b};
 }
 
-function nearby(p,extra) {
+export function nearby(p,extra) {
   return fixed.concat(queryTownColliders(p.x,p.z,9),extra||[]);
 }
 
@@ -129,38 +129,42 @@ export function driveStep(game,dt) {
   p.slip=vx*c-vz*s;
 }
 
-// Shared by the street crowd and outdoor customers. Store AI keeps its own route.
-export function pedestrianStep(actor,x,z,car,dt) {
-  const r=actor.reaction ??= {x:0,z:0,fall:0,alert:0};
-  r.alert=Math.max(0,r.alert-dt); r.fall=Math.max(0,r.fall-dt);
-  if(!r.alert&&!r.fall){r.x*=Math.exp(-2.5*dt);r.z*=Math.exp(-2.5*dt);}
-  if(car) {
-    const s=Math.sin(car.carYaw),c=Math.cos(car.carYaw);
-    const dx=x+r.x-car.x,dz=z+r.z-car.z;
-    const along=dx*s+dz*c,side=dx*c-dz*s;
-    const ahead=along*(car.carSpeed<0?-1:1),speed=Math.abs(car.carSpeed);
-    const dir=side<0?-1:1;
-    if(!r.fall && ahead>2 && ahead<3+speed*.65 && speed>2 && Math.abs(side)<2.05) {
-      r.alert=.55;r.yaw=Math.atan2(-dx,-dz);
-      r.x+=dir*c*dt*2.9;r.z-=dir*s*dt*2.9;
-    }
-    if(Math.abs(along)<2.49 && Math.abs(side)<1.3) {
-      r.alert=.5;if(!r.fall)r.yaw=Math.atan2(-dx,-dz);
-      if(speed>3.3 && !r.fall){
-        r.fall=2.35;r.dir=dir;r.yaw=car.carYaw;
-        // Leave space around a parked car or storefront before choosing a landing side.
-        const clear=sign=>{
-          const a={x:x+r.x+c*(sign*2.35-side),z:z+r.z-s*(sign*2.35-side),yaw:car.carYaw,w:1.1,l:.32};
-          return !nearby(a).some(b=>sweepBox(a,b,0,0));
-        };
-        if(!clear(dir)&&clear(-dir))r.dir=-dir;
-      }
-      const push=(r.fall?r.dir*1.62:dir*1.36)-side;
-      r.x+=push*c;r.z-=push*s;
+// Avoidance remains on the navigation layer. A real impact hands off to the rigid-body world.
+export function pedestrianStep(actor,x,z,car,dt,sim,shop=false,yaw=0,nodes=null) {
+  const r=actor.reaction ??= {x:0,z:0,active:false,alert:0};
+  if(r.active)return r;
+  r.alert=Math.max(0,r.alert-dt);
+  if(!r.alert){
+    // Walk back from the actual landing point, even when the collision moved us several metres.
+    const distance=Math.hypot(r.x,r.z);
+    const k=distance>0?Math.max(0,1-dt*1.55/distance):0;
+    r.x*=k;r.z*=k;
+    if(r.returning){
+      if(k)r.yaw=Math.atan2(-r.x,-r.z);
+      else r.returning=false;
     }
   }
-  const t=2.35-r.fall;
-  r.tilt=(r.dir||1)*1.48*Math.min(1,t/.32,r.fall/.72);
-  r.lift=t<.42?Math.sin(t*Math.PI/.42)*.32:0;
+  if(!car)return r;
+  const s=Math.sin(car.carYaw),c=Math.cos(car.carYaw);
+  const dx=x+r.x-car.x,dz=z+r.z-car.z;
+  const along=dx*s+dz*c,side=dx*c-dz*s;
+  const speed=Math.abs(car.carSpeed),sign=car.carSpeed<0?-1:1;
+  const ahead=along*sign,dir=side<0?-1:1;
+  if(Math.abs(along)<2.45 && Math.abs(side)<1.21) {
+    if(sim && speed>3.3 && ahead>-.15){
+      const impact={car,speed,dx:s*sign,dz:c*sign,side:dir*sign,nodes,stride:Math.sin(actor.phase??actor.animTime??0)*.26};
+      sim.start(actor,shop,x+r.x,z+r.z,r.alert?r.yaw:yaw,impact);
+      car.carSpeed*=.93;
+    }else{
+      r.alert=.5;r.yaw=Math.atan2(-dx,-dz);
+      const push=dir*1.34-side;
+      r.x+=push*c;r.z-=push*s;
+    }
+  }else if(ahead>2 && ahead<3+speed*.65 && speed>2 && Math.abs(side)<2.05){
+    r.notice=r.alert?(r.notice||0)+dt:dt;
+    r.alert=.55;r.yaw=Math.atan2(-dx,-dz);
+    const step=r.notice<.32 ? .45:2.7;
+    r.x+=dir*c*dt*step;r.z-=dir*s*dt*step;
+  }
   return r;
 }

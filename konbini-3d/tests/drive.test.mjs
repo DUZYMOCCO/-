@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {KonbiniActionGame,setTownColliders,clearTownColliders} from '../js/engine.js';
-import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=24';
+import {Ragdolls} from '../js/ragdoll.js';
+import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=25';
 import {DestructionSim} from '../js/destruction-engine.js';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import {createTownLife} from '../js/town-life.js';
@@ -80,12 +81,16 @@ test('pedestrians see approaching cars, step clear, fall and stand after contact
   const p={},car=drive(90,60,0,65).player;
   const alert=pedestrianStep(p,90.2,68,car,.05);
   assert.ok(alert.alert>0&&alert.x>0);
-  const r=pedestrianStep(p,90,62,car,.05);
-  assert.ok(r.fall>0&&Math.abs(r.x)>1.3);
-  for(let i=0;i<10;i++)pedestrianStep(p,90,62,null,.05);
-  assert.ok(Math.abs(r.tilt)>1.3);
-  for(let i=0;i<50;i++)pedestrianStep(p,90,62,null,.05);
-  assert.equal(r.fall,0);assert.equal(Math.abs(r.tilt),0);
+  const sim=new Ragdolls();
+  const r=pedestrianStep(p,90,62,car,.05,sim);
+  assert.ok(r.active);
+  for(let i=0;i<10;i++)sim.step(.05,null);
+  const d=sim.active.get(p);
+  assert.ok(d.parts.hips.origin.z>62);
+  assert.ok(d.parts.armL.q.angleTo(d.parts.chest.q)>.1);
+  for(let i=0;i<120 && sim.active.size;i++)sim.step(.05,null);
+  assert.ok(!p.reaction.active);
+  assert.equal(sim.stats().bodies,0);
 });
 test('traffic brakes and honks, reacts to impact and resets damage',()=>{
   const life=createTownLife(THREE,new THREE.Group(),()=>0);

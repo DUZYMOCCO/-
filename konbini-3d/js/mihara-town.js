@@ -4,11 +4,11 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {fixture} from './drive.js?v=24';
+import {fixture} from './drive.js?v=25';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=24';
-import { createTownLife } from './town-life.js?v=24';
-import { TIME_PRESETS } from './exterior-scenery.js?v=24';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=25';
+import { createTownLife } from './town-life.js?v=25';
+import { TIME_PRESETS } from './exterior-scenery.js?v=25';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=24';
 
 export function sampleTownGroundY(townData, x, z) {
@@ -808,6 +808,12 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   const baseWallBucket = createGeoBucket();
   const fenceBucket = createGeoBucket();
   const fy = sampleTownGroundY(townData, 95, 26.6);
+  // The wall stops at the open gate. Keep the same spans for the physics proxies.
+  avenue.fixtures.push(
+    {kind:'fence',x:57.5,z:26.6,w:3.5,l:.175,height:.90},
+    {kind:'fence',x:102.5,z:26.6,w:35.5,l:.175,height:2.16},
+    ...[61.2,67.4].map(x=>({kind:'fence',x,z:26.6,w:.34,l:.34,height:2.16}))
+  );
   appendBox(baseWallBucket, 57.5, fy + 0.45, 26.6, 7.0, 0.9, 0.35);
   appendBox(baseWallBucket, 102.5, fy + 0.45, 26.6, 71.0, 0.9, 0.35);
   appendBox(baseWallBucket, 61.2, fy + 1.08, 26.6, 0.68, 2.16, 0.68);
@@ -1122,7 +1128,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       restoreAllSlices(sliceBackup, extraMeshSets);
       destroyedIds.clear();
       pendingChainForGame.length = 0;
-      for(const item of avenue.fixtures)item.reset();
+      for(const item of avenue.fixtures)item.reset?.();
       townLife.restore();
       impactSounds.length=0;nextSync=0;
       destructionSim.reset();

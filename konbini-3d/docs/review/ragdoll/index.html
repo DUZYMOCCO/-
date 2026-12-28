@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>歩行者の転倒と復帰｜僕、アルバイトォォ！3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111919;color:#edf3ef;font:15px/1.7 system-ui,"Yu Gothic UI",sans-serif}
+main{width:min(1040px,95%);margin:24px auto 62px}
+header,.bar,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{border-bottom:1px solid #384844;padding:0 0 12px;margin:0 0 20px}
+h1{font-size:clamp(22px,3vw,35px);margin:0;letter-spacing:.03em}h2{font-size:18px;margin:0}
+a{color:#94e8c4}video{width:100%;display:block;background:#070b0b;aspect-ratio:16/9}
+.bar{background:#1c2a29;padding:10px 12px}
+button{font:inherit;cursor:pointer;padding:5px 12px;border:1px solid #4b635e;background:#203431;color:inherit;border-radius:5px}
+button:hover,button[aria-pressed=true]{background:#a5ecd0;color:#0b2821;border-color:#a5ecd0}
+output{font-size:14px;font-variant-numeric:tabular-nums;color:#adf1d6}
+section{margin-top:25px}
+.shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.shots button{padding:0 0 4px;border-radius:2px;overflow:hidden;font-size:14px}
+img{display:block;width:100%;margin-bottom:4px}
+p{margin:6px 0;color:#b9cbc7}
+footer{margin-top:28px;border-top:1px solid #384844;padding-top:10px;font-size:14px}
+@media(max-width:620px){.bar{justify-content:center}body{font-size:14px}button{padding:6px 9px}.shots{gap:4px}}
+</style>
+<main>
+<header><h1>歩行者の転倒と復帰</h1><span>僕、アルバイトォォ！3D　v4.6.0</span></header>
+<video id="film" controls playsinline muted preload="auto" poster="street-impact.jpg" src="ragdoll.mp4"></video>
+<div class="bar">
+<nav aria-label="コマ送り"><button id="back">前のコマ</button><button id="next">次のコマ</button></nav>
+<output id="state"></output>
+<nav aria-label="再生速度"><button data-rate=".25">¼倍</button><button data-rate=".5">½倍</button><button data-rate="1" aria-pressed="true">等速</button></nav>
+</div>
+<p>画像を押すとそのコマで止まります。動画の再生ボタンで続きが見られます。</p>
+<div id="scenes"></div>
+<footer>
+<p>PC の Chromium で初速と視点を指定し、ゲーム画面を毎秒30コマで記録しました。映像は無音です。物理計算は毎秒120回。転倒時は1人につき16剛体と15関節が動き、静止後は着地姿勢から約1.1秒かけて立ち上がります。</p>
+<p>腰の移動距離は接触から起き上がり開始までの水平距離です。両場面で復元ボタンも別途検証し、人物の剛体、関節、地面と障害物の判定がすべて解放されました。</p>
+<a href="record.json">フレームごとの記録</a>　<a href="ragdoll.mp4">動画だけ開く</a>　<a href="../drive/index.html">前版のドライブ検証</a>
+</footer>
+</main>
+<script src="timing.js"></script>
+<script>
+const film=document.querySelector('#film');
+const {scenes,frames:total}=take;
+const current=()=>Math.max(0,Math.min(total-1,Math.floor(film.currentTime*30+.001)));
+function show(){
+  const frame=current(),scene=scenes[+(frame>=scenes[1].start)],i=frame-scene.start;
+  const phase=i<scene.hit?'接近':i<scene.rest?'転倒中':i<scene.walk?'起き上がり':'歩行再開';
+  document.querySelector('#state').textContent=scene.name+'　'+phase+'　'+String(frame+1).padStart(3,'0')+' / '+total;
+}
+function seek(frame){
+  film.pause();
+  film.currentTime=(Math.min(total-1,Math.max(0,frame))+.1)/30;
+  show();
+}
+for(const s of scenes){
+  const section=document.createElement('section');
+  section.innerHTML='<h2>'+s.name+'</h2><p>初速 '+s.speed+' km/h　腰の移動 '+s.travel+' m　接触から歩行再開まで '+((s.walk-s.hit)/30).toFixed(1)+' 秒</p><div class="shots"></div>';
+  for(const [key,caption,i] of [['impact','衝突直後',12],['rest','接地後の姿勢',s.rest],['return','歩行再開',s.walk]]){
+    const button=document.createElement('button');
+    button.innerHTML='<img alt="" src="'+s.key+'-'+key+'.jpg">'+caption;
+    button.onclick=()=>{seek(s.start+i);film.scrollIntoView({block:'nearest'})};
+    section.querySelector('.shots').append(button);
+  }
+  document.querySelector('#scenes').append(section);
+}
+document.querySelector('#back').onclick=()=>seek(current()-1);
+document.querySelector('#next').onclick=()=>seek(current()+1);
+const rates=document.querySelectorAll('[data-rate]');
+for(const b of rates)b.onclick=()=>{film.playbackRate=Number(b.dataset.rate)};
+film.onratechange=()=>{for(const b of rates)b.setAttribute('aria-pressed',Number(b.dataset.rate)===film.playbackRate)};
+film.ontimeupdate=show;
+film.onseeked=show;
+if(film.requestVideoFrameCallback){
+  const update=()=>{show();film.requestVideoFrameCallback(update)};
+  film.requestVideoFrameCallback(update);
+}
+show();
+</script>
+</html>

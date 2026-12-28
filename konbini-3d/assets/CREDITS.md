@@ -1,5 +1,9 @@
 # Credits & Licenses — 僕、アルバイトォォ！3D (`konbini-3d`)
 
+## 車両接触時のラグドール物理（v4.6.0）
+
+[cannon-es 0.20.0](https://github.com/pmndrs/cannon-es) を [npm 配布物](https://registry.npmjs.org/cannon-es/-/cannon-es-0.20.0.tgz) から取得し、レジストリの SHA-512 と照合。ES モジュール dist/cannon-es.js を vendor/cannon-es-0.20.0.js として同梱。ライセンスは [MIT](../vendor/cannon-es-LICENSE.txt)。人体の寸法・関節設定・姿勢変換・復帰処理は工房側で作成。人体モデルと着地音にはゲーム既存の素材を使用。
+
 ## Poly Haven Assets (CC0 1.0 Public Domain)
 License: https://polyhaven.com/license
 

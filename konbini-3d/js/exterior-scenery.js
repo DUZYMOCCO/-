@@ -5,7 +5,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 
-import {fixture} from './drive.js?v=24';
+import {fixture} from './drive.js?v=25';
 
 export const TIME_PRESETS = {
   morning: {
