@@ -3,10 +3,10 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=19';
+import { buildKonbiniScene } from './store-builder.js?v=20';
 import { createHumanRig, updateHumanRig, disposeHumanRig } from './character-rig.js?v=9';
 import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=18';
-import { TIME_PRESETS } from './exterior-scenery.js?v=19';
+import { TIME_PRESETS } from './exterior-scenery.js?v=20';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },

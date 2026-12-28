@@ -1,9 +1,12 @@
 /**
- * 僕、アルバイトォォ！3D — 「生きた街」交通・通行人・西武新宿線モジュール（v3.4.0）
- * 歩道を歩く通行人（44人）・幹線道路を左側通行する一般車（28台）・
- * 西武新宿線の黄色い6両電車（2編成=12両）を、わずか17個の InstancedMesh で描画する。
+ * 僕、アルバイトォォ！3D — 「生きた街」交通・通行人・西武新宿線モジュール（v4.2.0）
+ * 歩道を歩く通行人（96人・店内人物と統一された顔/襟/袖/手/靴/接地影付き）・
+ * 幹線道路を左側通行する一般車（28台）・西武新宿線の黄色い6両電車（2編成=12両）を
+ * わずか22個の InstancedMesh で描画する。
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
+
+export const PED_COUNT = 96;
 
 // 実在 GSI 美原小学校前通り（弥生町歩道橋東 〜 ミニストップ前 〜 美原小学校 〜 病院 〜 マンション東）
 export const HERO_AVENUE_ROUTE = [
@@ -29,14 +32,150 @@ const SEIBU_STATIONS = [
 ];
 
 const PED_JACKET_COLORS = [
-  '#1e3a5f', '#475569', '#78716c', '#7f1d1d',
-  '#365314', '#cbd5e1', '#312e81', '#92400e',
+  '#1e3a5f', '#475569', '#a89f91', '#7f1d1d',
+  '#365314', '#d6dae0', '#312e81', '#92400e',
+  '#27272a', '#4e677a', '#9a7b2c', '#4a3728',
 ];
+const PED_PANTS_COLORS = ['#1e293b', '#334155', '#3f3f46', '#4a443c', '#292524'];
+const PED_SHOE_COLORS = ['#18181b', '#27272a', '#3b2c26', '#475569'];
 const PED_HAIR_COLORS = ['#18181b', '#27272a', '#3b261c', '#52525b'];
 const CAR_COLORS = [
   '#f1f5f9', '#cbd5e1', '#1e293b', '#334155',
   '#991b1b', '#1e3a5f', '#d6d3d1', '#3f6212',
 ];
+
+function createPedFaceTex(THREE) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  // ベース肌色（u=0.5 が +Z 正面中央）
+  const base = ctx.createLinearGradient(0, 0, 0, 128);
+  base.addColorStop(0, '#f5d2b3');
+  base.addColorStop(0.65, '#ecc19c');
+  base.addColorStop(1, '#d6a27c');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // 左右頬と顎の柔らかな立体陰影
+  const jaw = ctx.createRadialGradient(64, 70, 16, 64, 72, 46);
+  jaw.addColorStop(0, 'rgba(255, 240, 224, 0.25)');
+  jaw.addColorStop(0.75, 'rgba(180, 118, 82, 0.08)');
+  jaw.addColorStop(1, 'rgba(148, 92, 62, 0.28)');
+  ctx.fillStyle = jaw;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // 頬の自然な血色
+  ctx.fillStyle = 'rgba(218, 132, 112, 0.22)';
+  ctx.beginPath(); ctx.ellipse(47, 74, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(81, 74, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 耳陰影（左右 u=0.25, 0.75 付近）
+  ctx.fillStyle = 'rgba(170, 112, 78, 0.35)';
+  ctx.beginPath(); ctx.ellipse(30, 68, 4, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(98, 68, 4, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 眉
+  ctx.strokeStyle = '#2d201a';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(46, 54); ctx.quadraticCurveTo(52, 51, 57, 54); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(71, 54); ctx.quadraticCurveTo(76, 51, 82, 54); ctx.stroke();
+
+  // 白目＋黒目＋ハイライト
+  for (const ex of [52, 76]) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath(); ctx.ellipse(ex, 63, 5.2, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1f1918';
+    ctx.beginPath(); ctx.ellipse(ex, 63, 3.1, 3.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex - 1.1, 61.9, 1.0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 鼻筋の陰影
+  ctx.fillStyle = 'rgba(155, 98, 66, 0.42)';
+  ctx.beginPath(); ctx.ellipse(64, 73, 2.2, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 穏やかな口元
+  ctx.strokeStyle = '#8b4e3f';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(57, 83); ctx.quadraticCurveTo(64, 86, 71, 83); ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPedJacketTex(THREE) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  // ベース白（instanceColorで乗算着色）
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 128, 128);
+
+  // 上下の自然な布陰影
+  const shade = ctx.createLinearGradient(0, 0, 0, 128);
+  shade.addColorStop(0, 'rgba(255,255,255,0.08)');
+  shade.addColorStop(0.55, 'rgba(0,0,0,0.0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // 正面（u=0.5）のインナー白シャツ Vネック（Capsuleの円筒正面 y=26..72 に描いて見えるようにする！）
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.moveTo(54, 20);
+  ctx.lineTo(74, 20);
+  ctx.lineTo(64, 62);
+  ctx.closePath();
+  ctx.fill();
+
+  // 襟（左右の濃い折り返しラペル）
+  ctx.strokeStyle = 'rgba(0,0,0,0.48)';
+  ctx.lineWidth = 3.6;
+  ctx.beginPath();
+  ctx.moveTo(48, 22); ctx.lineTo(63, 64);
+  ctx.moveTo(80, 22); ctx.lineTo(65, 64);
+  ctx.stroke();
+
+  // フロントの合わせ目・ボタン
+  ctx.strokeStyle = 'rgba(0,0,0,0.34)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(64, 62); ctx.lineTo(64, 128); ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  for (const by of [70, 84, 98]) {
+    ctx.beginPath(); ctx.arc(64, by, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 裾の陰影とベルト帯
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(0, 108, 128, 20);
+
+  // 脇と背中の控えめな陰影
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.fillRect(26, 0, 7, 128);
+  ctx.fillRect(95, 0, 7, 128);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPedShadowTex(THREE) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(6, 10, 18, 0.72)');
+  g.addColorStop(0.55, 'rgba(6, 10, 18, 0.30)');
+  g.addColorStop(1.0, 'rgba(6, 10, 18, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
 
 /**
  * 端点が近いポリライン同士を貪欲に連結し、長い順に返す。
@@ -223,32 +362,68 @@ export function createTownLife(THREE, parent, getGroundY) {
   const dummy = new THREE.Object3D();
   const colorTmp = new THREE.Color();
 
-  // ---------------- A. 通行人（44人 / 8 InstancedMesh） ----------------
-  const PED_COUNT = 44;
-  const pedGeoTorso = new THREE.BoxGeometry(0.42, 0.58, 0.24);
-  const pedGeoHead = new THREE.SphereGeometry(0.145, 8, 7);
-  const pedGeoHair = new THREE.SphereGeometry(0.155, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.58);
-  const pedGeoLeg = new THREE.BoxGeometry(0.13, 0.72, 0.14);
-  pedGeoLeg.translate(0, -0.36, 0);
-  const pedGeoArm = new THREE.BoxGeometry(0.11, 0.56, 0.12);
-  pedGeoArm.translate(0, -0.28, 0);
-  const pedGeoShadow = new THREE.CircleGeometry(0.32, 10);
+  // ---------------- A. 通行人（96人 / 12 InstancedMesh：店内人物の軽量兄弟版！） ----------------
+  const pedFaceTex = createPedFaceTex(THREE);
+  const pedJacketTex = createPedJacketTex(THREE);
+  const pedShadowTex = createPedShadowTex(THREE);
+
+  // CapsuleGeometry(Latheベース)は u=0.5 が -Z のため rotateY(PI) で厳密に +Z 正面へ向ける
+  const pedGeoTorso = new THREE.CapsuleGeometry(0.165, 0.36, 4, 10);
+  pedGeoTorso.rotateY(Math.PI);
+  pedGeoTorso.scale(1.22, 1.0, 0.72);
+  const pedGeoHead = new THREE.SphereGeometry(0.148, 12, 10);
+  pedGeoHead.rotateY(-Math.PI * 0.5);
+  // 額・目・眉をしっかり見せつつ後頭部の襟足を包む自然な髪シルエット
+  const pedGeoHair = new THREE.SphereGeometry(0.160, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.54);
+  pedGeoHair.rotateX(-0.52);
+  const pedGeoLeg = new THREE.CapsuleGeometry(0.070, 0.50, 4, 8);
+  pedGeoLeg.translate(0, -0.27, 0);
+  const pedGeoShoe = new THREE.BoxGeometry(0.115, 0.085, 0.215);
+  pedGeoShoe.translate(0, -0.59, 0.045);
+  const pedGeoArm = new THREE.CapsuleGeometry(0.055, 0.34, 4, 8);
+  pedGeoArm.translate(0, -0.23, 0);
+  const pedGeoHand = new THREE.SphereGeometry(0.048, 7, 6);
+  pedGeoHand.translate(0, -0.44, 0);
+  const pedGeoShadow = new THREE.PlaneGeometry(0.84, 0.84);
   pedGeoShadow.rotateX(-Math.PI * 0.5);
 
-  const pedTorsoMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82, metalness: 0.0 });
-  const pedSkinMat = new THREE.MeshStandardMaterial({ color: '#f1c7a6', roughness: 0.78, metalness: 0.0 });
-  const pedHairMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88, metalness: 0.0 });
-  const pedPantsMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.88, metalness: 0.0 });
-  const pedShadowMat = new THREE.MeshBasicMaterial({ color: '#05080f', transparent: true, opacity: 0.34, depthWrite: false });
+  const pedTorsoMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: pedJacketTex,
+    roughness: 0.78,
+    metalness: 0.0,
+  });
+  const pedArmMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.80, metalness: 0.0 });
+  const pedHeadMat = new THREE.MeshStandardMaterial({
+    color: pedFaceTex ? '#ffffff' : '#f1c7a6',
+    map: pedFaceTex,
+    roughness: 0.72,
+    metalness: 0.0,
+  });
+  const pedSkinMat = new THREE.MeshStandardMaterial({ color: '#ecc19c', roughness: 0.74, metalness: 0.0 });
+  const pedHairMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, metalness: 0.0 });
+  const pedPantsMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, metalness: 0.0 });
+  const pedShoeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72, metalness: 0.06 });
+  const pedShadowMat = new THREE.MeshBasicMaterial({
+    color: '#05080f',
+    map: pedShadowTex,
+    transparent: true,
+    opacity: 0.58,
+    depthWrite: false,
+  });
 
   const pedMeshes = {
     torso: makeInstanced(THREE, pedGeoTorso, pedTorsoMat, PED_COUNT, 'life_ped_torso', group),
-    head: makeInstanced(THREE, pedGeoHead, pedSkinMat, PED_COUNT, 'life_ped_head', group),
+    head: makeInstanced(THREE, pedGeoHead, pedHeadMat, PED_COUNT, 'life_ped_head', group),
     hair: makeInstanced(THREE, pedGeoHair, pedHairMat, PED_COUNT, 'life_ped_hair', group),
     legL: makeInstanced(THREE, pedGeoLeg, pedPantsMat, PED_COUNT, 'life_ped_leg_l', group),
     legR: makeInstanced(THREE, pedGeoLeg, pedPantsMat, PED_COUNT, 'life_ped_leg_r', group),
-    armL: makeInstanced(THREE, pedGeoArm, pedTorsoMat, PED_COUNT, 'life_ped_arm_l', group),
-    armR: makeInstanced(THREE, pedGeoArm, pedTorsoMat, PED_COUNT, 'life_ped_arm_r', group),
+    shoeL: makeInstanced(THREE, pedGeoShoe, pedShoeMat, PED_COUNT, 'life_ped_shoe_l', group),
+    shoeR: makeInstanced(THREE, pedGeoShoe, pedShoeMat, PED_COUNT, 'life_ped_shoe_r', group),
+    armL: makeInstanced(THREE, pedGeoArm, pedArmMat, PED_COUNT, 'life_ped_arm_l', group),
+    armR: makeInstanced(THREE, pedGeoArm, pedArmMat, PED_COUNT, 'life_ped_arm_r', group),
+    handL: makeInstanced(THREE, pedGeoHand, pedSkinMat, PED_COUNT, 'life_ped_hand_l', group),
+    handR: makeInstanced(THREE, pedGeoHand, pedSkinMat, PED_COUNT, 'life_ped_hand_r', group),
     shadow: makeInstanced(THREE, pedGeoShadow, pedShadowMat, PED_COUNT, 'life_ped_shadow', group),
   };
 
@@ -259,28 +434,33 @@ export function createTownLife(THREE, parent, getGroundY) {
     pedMeshes.armR.setColorAt(i, colorTmp);
     colorTmp.set(PED_HAIR_COLORS[Math.floor(rand() * PED_HAIR_COLORS.length)]);
     pedMeshes.hair.setColorAt(i, colorTmp);
+    colorTmp.set(PED_PANTS_COLORS[Math.floor(rand() * PED_PANTS_COLORS.length)]);
+    pedMeshes.legL.setColorAt(i, colorTmp);
+    pedMeshes.legR.setColorAt(i, colorTmp);
+    colorTmp.set(PED_SHOE_COLORS[Math.floor(rand() * PED_SHOE_COLORS.length)]);
+    pedMeshes.shoeL.setColorAt(i, colorTmp);
+    pedMeshes.shoeR.setColorAt(i, colorTmp);
   }
-  if (pedMeshes.torso.instanceColor) pedMeshes.torso.instanceColor.needsUpdate = true;
-  if (pedMeshes.armL.instanceColor) pedMeshes.armL.instanceColor.needsUpdate = true;
-  if (pedMeshes.armR.instanceColor) pedMeshes.armR.instanceColor.needsUpdate = true;
-  if (pedMeshes.hair.instanceColor) pedMeshes.hair.instanceColor.needsUpdate = true;
+  for (const key of ['torso', 'armL', 'armR', 'hair', 'legL', 'legR', 'shoeL', 'shoeR']) {
+    if (pedMeshes[key].instanceColor) pedMeshes[key].instanceColor.needsUpdate = true;
+  }
 
   const peds = [];
   const spawnPedsOnRoutes = (routes) => {
     peds.length = 0;
-    const heroCount = 24;
+    const heroCount = 56;
     for (let i = 0; i < PED_COUNT; i++) {
       const useHero = i < heroCount || routes.length === 0;
       const route = useHero ? heroTable : routes[(i - heroCount) % routes.length];
-      const frac = useHero ? ((i + 0.35) / heroCount) : rand();
+      const frac = useHero ? ((i + 0.25 + rand() * 0.5) / heroCount) : rand();
       const side = (i % 2 === 0) ? 1 : -1;
-      const jitter = (rand() - 0.5) * 0.8; // [-0.4, +0.4]
+      const jitter = (rand() - 0.5) * 1.35; // 歩道幅いっぱいに散らして一列行進を防止
       peds.push({
         route,
         dist: Math.max(4, Math.min(route.totalLen - 4, frac * route.totalLen)),
         dir: rand() < 0.5 ? 1 : -1,
-        speed: 1.1 + rand() * 0.45,
-        latOffset: side * (6.75 + jitter),
+        speed: 1.05 + rand() * 0.50,
+        latOffset: side * (6.25 + jitter),
         heightScale: 0.88 + rand() * 0.20,
         phase: rand() * Math.PI * 2,
       });
@@ -488,50 +668,57 @@ export function createTownLife(THREE, parent, getGroundY) {
       const gy = (getGroundY ? getGroundY(px, pz) : 0) + 0.16;
       const yaw = Math.atan2(s.ux, s.uz);
       const hs = p.heightScale;
-      const swing = Math.sin(p.phase) * 0.45;
-      const bob = Math.abs(Math.sin(p.phase)) * 0.032;
+      const swing = Math.sin(p.phase) * 0.26;
+      const bob = Math.abs(Math.sin(p.phase)) * 0.020;
+      const torsoRoll = Math.sin(p.phase) * 0.025;
+      const torsoYaw = yaw + Math.sin(p.phase) * 0.04;
       const rx = -s.uz;
       const rz = s.ux;
 
-      // 胴体
-      dummy.position.set(px, gy + (1.02 + bob) * hs, pz);
-      dummy.rotation.set(0, yaw, 0);
+      // 胴体（腰・首にしっかり重なって隙間ゼロ＋微かな左右ロール＆捻り）
+      dummy.position.set(px, gy + (0.94 + bob) * hs, pz);
+      dummy.rotation.set(0, torsoYaw, torsoRoll, 'YXZ');
       dummy.scale.set(hs, hs, hs);
       dummy.updateMatrix();
       pedMeshes.torso.setMatrixAt(i, dummy.matrix);
 
-      // 頭＆髪
-      dummy.position.set(px, gy + (1.48 + bob) * hs, pz);
+      // 頭＆髪（髪は後ろへ傾けて目・眉・頬をしっかり見せる）
+      dummy.position.set(px, gy + (1.37 + bob) * hs, pz);
+      dummy.rotation.set(0, yaw, torsoRoll * 0.4, 'YXZ');
       dummy.updateMatrix();
       pedMeshes.head.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(px, gy + (1.50 + bob) * hs, pz);
+      dummy.position.set(px, gy + (1.38 + bob) * hs, pz);
       dummy.updateMatrix();
       pedMeshes.hair.setMatrixAt(i, dummy.matrix);
 
-      // 脚（左右スイング）
-      dummy.position.set(px + rx * 0.11 * hs, gy + (0.74 + bob) * hs, pz + rz * 0.11 * hs);
+      // 脚＆靴（股関節〜胴体を隙間なく接続＆靴底がちょうど gy + bob*hs に接地！）
+      dummy.position.set(px + rx * 0.10 * hs, gy + (0.632 + bob) * hs, pz + rz * 0.10 * hs);
       dummy.rotation.set(swing, yaw, 0, 'YXZ');
       dummy.updateMatrix();
       pedMeshes.legL.setMatrixAt(i, dummy.matrix);
+      pedMeshes.shoeL.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(px - rx * 0.11 * hs, gy + (0.74 + bob) * hs, pz - rz * 0.11 * hs);
+      dummy.position.set(px - rx * 0.10 * hs, gy + (0.632 + bob) * hs, pz - rz * 0.10 * hs);
       dummy.rotation.set(-swing, yaw, 0, 'YXZ');
       dummy.updateMatrix();
       pedMeshes.legR.setMatrixAt(i, dummy.matrix);
+      pedMeshes.shoeR.setMatrixAt(i, dummy.matrix);
 
-      // 腕（脚と逆位相）
-      dummy.position.set(px + rx * 0.27 * hs, gy + (1.28 + bob) * hs, pz + rz * 0.27 * hs);
-      dummy.rotation.set(-swing * 0.85, yaw, 0, 'YXZ');
+      // 腕＆手（肩に自然に収まる位置・脚と逆位相・袖＋肌色の球状ハンド）
+      dummy.position.set(px + rx * 0.205 * hs, gy + (1.16 + bob) * hs, pz + rz * 0.205 * hs);
+      dummy.rotation.set(-swing * 0.78, yaw, 0.05, 'YXZ');
       dummy.updateMatrix();
       pedMeshes.armL.setMatrixAt(i, dummy.matrix);
+      pedMeshes.handL.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(px - rx * 0.27 * hs, gy + (1.28 + bob) * hs, pz - rz * 0.27 * hs);
-      dummy.rotation.set(swing * 0.85, yaw, 0, 'YXZ');
+      dummy.position.set(px - rx * 0.205 * hs, gy + (1.16 + bob) * hs, pz - rz * 0.205 * hs);
+      dummy.rotation.set(swing * 0.78, yaw, -0.05, 'YXZ');
       dummy.updateMatrix();
       pedMeshes.armR.setMatrixAt(i, dummy.matrix);
+      pedMeshes.handR.setMatrixAt(i, dummy.matrix);
 
-      // 足元コンタクトシャドウ
-      dummy.position.set(px, gy + 0.008, pz);
+      // 足元ソフトコンタクトシャドウ
+      dummy.position.set(px, gy + 0.014, pz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(hs, hs, hs);
       dummy.updateMatrix();

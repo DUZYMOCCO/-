@@ -6,8 +6,8 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=12';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=19';
-import { buildMiharaTown } from './mihara-town.js?v=19';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=20';
+import { buildMiharaTown } from './mihara-town.js?v=20';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 /**

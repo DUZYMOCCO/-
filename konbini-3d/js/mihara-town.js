@@ -4,8 +4,8 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import { createTownLife } from './town-life.js?v=16';
-import { TIME_PRESETS, createOrganicTreeGeos } from './exterior-scenery.js?v=19';
+import { createTownLife } from './town-life.js?v=20';
+import { TIME_PRESETS, createOrganicTreeGeos } from './exterior-scenery.js?v=20';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=18';
 
 export function sampleTownGroundY(townData, x, z) {
@@ -881,14 +881,24 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   for (let z = 62; z <= 132; z += 11) treeCoords.push([142, z, 1.05]);
 
   if (treeCoords.length > 0) {
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#594636', roughness: 0.92 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5d4938', roughness: 0.92, vertexColors: true });
     const leafMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.88,
+      roughness: 0.86,
+      vertexColors: true,
     });
-    const { trunkGeo, canopyGeo } = createOrganicTreeGeos(THREE);
+    const { trunkGeo, canopyGeo, canopyGeoTall } = createOrganicTreeGeos(THREE);
+    const wideList = [];
+    const tallList = [];
+    treeCoords.forEach((tc, i) => {
+      const pickTall = (((i * 7 + 3) % 5) < 2); // 約40%を縦長カシ/イチョウ型に振り分け
+      if (pickTall) tallList.push({ tc, i });
+      else wideList.push({ tc, i });
+    });
+
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
-    const leaves = new THREE.InstancedMesh(canopyGeo, leafMat, treeCoords.length);
+    const leaves = new THREE.InstancedMesh(canopyGeo, leafMat, Math.max(1, wideList.length));
+    const leavesTall = new THREE.InstancedMesh(canopyGeoTall, leafMat, Math.max(1, tallList.length));
     const shadMat = new THREE.MeshBasicMaterial({
       map: atlases.contactShadowTex,
       transparent: true,
@@ -898,33 +908,50 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
     const treeShadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadMat, treeCoords.length);
     const dm = new THREE.Object3D();
     const lc = new THREE.Color();
-    const leafPalette = ['#365e3d', '#426e45', '#2f5237', '#4a7347'];
+    const leafPalette = ['#3a6340', '#477248', '#315438', '#527c4d', '#3e6a4a', '#5b7e49'];
+    let wCount = 0;
+    let tCount = 0;
     treeCoords.forEach(([tx, tz, sc], i) => {
       const gy = sampleTownGroundY(townData, tx, tz);
-      const varSc = sc * (0.86 + ((i * 37) % 10) * 0.042);
+      const varW = sc * (0.80 + ((i * 37) % 11) * 0.044);
+      const varH = sc * (0.84 + ((i * 19) % 9) * 0.055);
+      const pickTall = (((i * 7 + 3) % 5) < 2);
       dm.position.set(tx, gy, tz);
-      dm.rotation.set(0, i * 1.37, 0);
-      dm.scale.set(varSc, varSc * (0.92 + ((i * 19) % 5) * 0.05), varSc);
+      dm.rotation.set(0, (i * 2.39996) % (Math.PI * 2), 0);
+      dm.scale.set(varW, varH, varW * (0.94 + (i % 3) * 0.06));
       dm.updateMatrix();
       trunks.setMatrixAt(i, dm.matrix);
-      leaves.setMatrixAt(i, dm.matrix);
-      lc.set(leafPalette[i % leafPalette.length]);
-      leaves.setColorAt(i, lc);
+      lc.set(leafPalette[(i * 5 + (i % 3)) % leafPalette.length]);
+      if (pickTall) {
+        leavesTall.setMatrixAt(tCount, dm.matrix);
+        leavesTall.setColorAt(tCount, lc);
+        tCount++;
+      } else {
+        leaves.setMatrixAt(wCount, dm.matrix);
+        leaves.setColorAt(wCount, lc);
+        wCount++;
+      }
 
       dm.position.set(tx, gy + 0.045, tz);
       dm.rotation.set(-Math.PI * 0.5, 0, 0);
-      dm.scale.set(4.5 * varSc, 4.5 * varSc, 1);
+      const shS = (pickTall ? 3.8 : 4.7) * varW;
+      dm.scale.set(shS, shS, 1);
       dm.updateMatrix();
       treeShadows.setMatrixAt(i, dm.matrix);
     });
+    leaves.count = wCount;
+    leavesTall.count = tCount;
     trunks.instanceMatrix.needsUpdate = true;
     leaves.instanceMatrix.needsUpdate = true;
+    leavesTall.instanceMatrix.needsUpdate = true;
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+    if (leavesTall.instanceColor) leavesTall.instanceColor.needsUpdate = true;
     treeShadows.instanceMatrix.needsUpdate = true;
     trunks.name = 'mihara_tree_trunks';
     leaves.name = 'mihara_tree_canopies';
+    leavesTall.name = 'mihara_tree_canopies_tall';
     treeShadows.name = 'mihara_tree_shadows';
-    townGroup.add(trunks, leaves, treeShadows);
+    townGroup.add(trunks, leaves, leavesTall, treeShadows);
   }
 
   // ---- 美原小学校前〜病院通りの沿道街灯（InstancedMesh 2コール！） ----
@@ -940,9 +967,10 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 6), poleMat, poleSpots.length);
   const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.14, 0.85), bulbMat, poleSpots.length);
   const avePoolMat = new THREE.MeshBasicMaterial({
+    color: '#ffd89b',
     map: atlases.lightPoolTex,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.62,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -960,9 +988,9 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
     dm.updateMatrix();
     bulbs.setMatrixAt(i, dm.matrix);
 
-    dm.position.set(px, gy + 0.04, pz - 2.6);
+    dm.position.set(px, gy + 0.04, pz - 3.0);
     dm.rotation.set(-Math.PI * 0.5, 0, 0);
-    dm.scale.set(8.2, 8.2, 1);
+    dm.scale.set(11.5, 11.5, 1);
     dm.updateMatrix();
     avePools.setMatrixAt(i, dm.matrix);
   });
@@ -1071,7 +1099,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       else lm.color.set('#ffe8b5');
     }
     for (const pm of poolRefs) {
-      pm.opacity = 0.36 * p.lampScale;
+      pm.opacity = 0.62 * p.lampScale;
     }
   };
 
@@ -1185,8 +1213,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: oOrthoTex,
         emissive: '#a8bdd8',
         emissiveIntensity: 0.34,
-        roughness: 0.95,
+        roughness: 0.98,
         metalness: 0.0,
+        envMapIntensity: 0.10,
       });
       orthoRefs.push(oTerrainMat);
       const oTerrainMesh = new THREE.Mesh(oTerrainGeo, oTerrainMat);
@@ -1262,6 +1291,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
+      surfaceMats.push({ mat: oRoadMat, dayColor: '#7a7e84', nightColor: '#465264', nightEmissive: 0.34 });
       finalizeBucket(THREE, oRoadBucket, oRoadMat, townGroup, 'mihara_outer_roads');
       finalizeBucket(THREE, oDashBucket, new THREE.MeshBasicMaterial({ color: '#cfd8e3' }), townGroup, 'mihara_outer_road_lines');
 
@@ -1361,8 +1391,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: orthoTex,
         emissive: '#a8bdd8',
         emissiveIntensity: 0.36,
-        roughness: 0.94,
+        roughness: 0.98,
         metalness: 0.0,
+        envMapIntensity: 0.10,
       });
       orthoRefs.push(terrainMat);
       const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
@@ -1756,39 +1787,89 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         gym: finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof'),
       };
 
-      // 屋上ペントハウス・室外機ユニット（フラット屋根かつ高さ9m以上のビルに自動配置：InstancedMesh 1コール！）
-      const roofUnitSpecs = bldSpecs.filter((sp) => sp.roofKey === 'flat' && sp.h >= 9.0 && (sp.maxX - sp.minX) > 7 && (sp.maxZ - sp.minZ) > 7).slice(0, 320);
+      // 屋上ペントハウス・連装空調室外機・受水槽（フラット屋根 h>=7.0m に1〜3基自動配置・最大780基：InstancedMesh 1コール！）
+      const roofUnitEntries = [];
+      const MAX_ROOF_UNITS = 780;
+      const ruCols = ['#cbc9c4', '#b4b9c0', '#d6d2c9', '#9ea6af', '#dfd9cd'];
+      const roofCandidates = bldSpecs.filter(
+        (sp) => sp.roofKey === 'flat' && sp.h >= 7.0 && (sp.maxX - sp.minX) > 5.5 && (sp.maxZ - sp.minZ) > 5.5
+      );
+      for (let bi = 0; bi < roofCandidates.length && roofUnitEntries.length < MAX_ROOF_UNITS; bi++) {
+        const sp = roofCandidates[bi];
+        const bw = sp.maxX - sp.minX;
+        const bd = sp.maxZ - sp.minZ;
+        const area = bw * bd;
+        const count = area >= 360 ? 3 : area >= 140 ? 2 : 1;
+        // 1. ペントハウス機械室
+        const phW = Math.min(9.5, Math.max(2.4, bw * (0.24 + (bi % 3) * 0.04)));
+        const phD = Math.min(8.0, Math.max(2.2, bd * (0.24 + ((bi * 3) % 3) * 0.03)));
+        const phH = 1.65 + (bi % 4) * 0.52;
+        const sx = (bi % 2 === 0) ? -1 : 1;
+        const sz = (bi % 3 === 0) ? -1 : 1;
+        roofUnitEntries.push({
+          bldId: sp.id,
+          x: sp.cx + sx * Math.min(bw * 0.22, bw * 0.5 - phW * 0.55),
+          y: sp.gy + sp.h + phH * 0.5,
+          z: sp.cz + sz * Math.min(bd * 0.20, bd * 0.5 - phD * 0.55),
+          w: phW, h: phH, d: phD,
+          col: ruCols[bi % ruCols.length],
+        });
+        // 2. 連装エアコン室外機ユニット
+        if (count >= 2 && roofUnitEntries.length < MAX_ROOF_UNITS) {
+          const acW = Math.min(5.2, Math.max(1.8, bw * 0.19));
+          const acD = Math.min(3.4, Math.max(1.3, bd * 0.14));
+          const acH = 0.95 + (bi % 2) * 0.4;
+          roofUnitEntries.push({
+            bldId: sp.id,
+            x: sp.cx - sx * Math.min(bw * 0.24, bw * 0.5 - acW * 0.55),
+            y: sp.gy + sp.h + acH * 0.5,
+            z: sp.cz - sz * Math.min(bd * 0.18, bd * 0.5 - acD * 0.55),
+            w: acW, h: acH, d: acD,
+            col: ruCols[(bi + 2) % ruCols.length],
+          });
+        }
+        // 3. 大面積屋上用の受水槽／トップライト箱
+        if (count >= 3 && roofUnitEntries.length < MAX_ROOF_UNITS) {
+          const tkW = Math.min(4.8, Math.max(2.0, bw * 0.14));
+          const tkD = Math.min(4.2, Math.max(1.8, bd * 0.13));
+          const tkH = 1.9 + (bi % 3) * 0.45;
+          roofUnitEntries.push({
+            bldId: sp.id,
+            x: sp.cx + sx * Math.min(bw * 0.16, bw * 0.5 - tkW * 0.55),
+            y: sp.gy + sp.h + tkH * 0.5,
+            z: sp.cz - sz * Math.min(bd * 0.24, bd * 0.5 - tkD * 0.55),
+            w: tkW, h: tkH, d: tkD,
+            col: ruCols[(bi + 4) % ruCols.length],
+          });
+        }
+      }
+
       const roofUnitInst = new Map();
       let roofUnitMesh = null;
-      if (roofUnitSpecs.length > 0) {
+      if (roofUnitEntries.length > 0) {
         const ruGeo = new THREE.BoxGeometry(1, 1, 1);
         const ruMat = new THREE.MeshStandardMaterial({
           color: '#ffffff',
           map: msConc?.map || null,
           normalMap: msConc?.normalMap || null,
-          normalScale: new THREE.Vector2(0.4, 0.4),
-          roughness: 0.85,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          roughness: 0.84,
           metalness: 0.14,
         });
-        roofUnitMesh = new THREE.InstancedMesh(ruGeo, ruMat, roofUnitSpecs.length);
+        roofUnitMesh = new THREE.InstancedMesh(ruGeo, ruMat, roofUnitEntries.length);
         roofUnitMesh.name = 'mihara_rooftop_units';
         const ruDummy = new THREE.Object3D();
         const ruCol = new THREE.Color();
-        const ruCols = ['#c8ccd0', '#b4bac2', '#d2cfc8'];
-        roofUnitSpecs.forEach((sp, i) => {
-          const rw = Math.min(8.5, Math.max(2.6, (sp.maxX - sp.minX) * 0.28));
-          const rd = Math.min(7.5, Math.max(2.4, (sp.maxZ - sp.minZ) * 0.26));
-          const rh = 1.6 + (i % 3) * 0.65;
-          const ox = ((i % 2 === 0) ? -1 : 1) * (sp.maxX - sp.minX) * 0.12;
-          const oz = ((i % 3 === 0) ? -1 : 1) * (sp.maxZ - sp.minZ) * 0.10;
-          ruDummy.position.set(sp.cx + ox, sp.gy + sp.h + rh * 0.5, sp.cz + oz);
+        roofUnitEntries.forEach((u, i) => {
+          ruDummy.position.set(u.x, u.y, u.z);
           ruDummy.rotation.set(0, 0, 0);
-          ruDummy.scale.set(rw, rh, rd);
+          ruDummy.scale.set(u.w, u.h, u.d);
           ruDummy.updateMatrix();
           roofUnitMesh.setMatrixAt(i, ruDummy.matrix);
-          ruCol.set(ruCols[i % ruCols.length]);
+          ruCol.set(u.col);
           roofUnitMesh.setColorAt(i, ruCol);
-          roofUnitInst.set(sp.id, { idx: i, mat: ruDummy.matrix.clone() });
+          if (!roofUnitInst.has(u.bldId)) roofUnitInst.set(u.bldId, []);
+          roofUnitInst.get(u.bldId).push({ idx: i, mat: ruDummy.matrix.clone() });
         });
         roofUnitMesh.instanceMatrix.needsUpdate = true;
         if (roofUnitMesh.instanceColor) roofUnitMesh.instanceColor.needsUpdate = true;
@@ -1798,7 +1879,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const origRestore = controller.restoreAllBuildings;
       controller.restoreAllBuildings = () => {
         if (roofUnitMesh) {
-          for (const ru of roofUnitInst.values()) roofUnitMesh.setMatrixAt(ru.idx, ru.mat);
+          for (const list of roofUnitInst.values()) {
+            for (const ru of list) roofUnitMesh.setMatrixAt(ru.idx, ru.mat);
+          }
           roofUnitMesh.instanceMatrix.needsUpdate = true;
         }
         origRestore();
@@ -1827,7 +1910,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             destroyedIds.add(spec.id);
             collapseVertexSlices(slices, spec.extraMeshes, spec.cx, spec.gy, spec.cz, sliceBackup);
             if (roofUnitMesh && roofUnitInst.has(spec.id)) {
-              roofUnitMesh.setMatrixAt(roofUnitInst.get(spec.id).idx, zeroScaleMat);
+              for (const ru of roofUnitInst.get(spec.id)) {
+                roofUnitMesh.setMatrixAt(ru.idx, zeroScaleMat);
+              }
               roofUnitMesh.instanceMatrix.needsUpdate = true;
             }
           },

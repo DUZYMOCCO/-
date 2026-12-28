@@ -29,14 +29,14 @@ export const TIME_PRESETS = {
     dirPos: [140, 62, -120],
     lampScale: 0.0,
     winScale: 0.0,
-    orthoColor: '#e8e7e2',
-    orthoEmissive: '#384048',
-    orthoEmissiveInt: 0.14,
-    skirtColor: '#9fb4a8',
-    skirtEmissive: '#586c68',
+    orthoColor: '#aba598',
+    orthoEmissive: '#000000',
+    orthoEmissiveInt: 0.0,
+    skirtColor: '#8ea08d',
+    skirtEmissive: '#3e4c3f',
     cloudColor: '#fff8f0',
     cloudEmissive: '#a8bed4',
-    cloudEmissiveInt: 0.28,
+    cloudEmissiveInt: 0.14,
   },
   noon: {
     id: 'noon',
@@ -61,14 +61,14 @@ export const TIME_PRESETS = {
     dirPos: [45, 190, 90],
     lampScale: 0.0,
     winScale: 0.0,
-    orthoColor: '#eceae4',
-    orthoEmissive: '#32363a',
-    orthoEmissiveInt: 0.12,
-    skirtColor: '#98ae9d',
-    skirtEmissive: '#52685b',
+    orthoColor: '#a6a092',
+    orthoEmissive: '#000000',
+    orthoEmissiveInt: 0.0,
+    skirtColor: '#8da28a',
+    skirtEmissive: '#3a4a3c',
     cloudColor: '#ffffff',
     cloudEmissive: '#b8cde6',
-    cloudEmissiveInt: 0.34,
+    cloudEmissiveInt: 0.16,
   },
   evening: {
     id: 'evening',
@@ -137,21 +137,25 @@ export const TIME_PRESETS = {
 };
 
 /**
- * 店舗周り＆美原町共通の有機的ケヤキ・街路樹ジオメトリ（幹＋3分岐枝 / 6塊重なり樹冠）
- * 球体や箱型を排除し、街全体で統一された自然シルエットを 2 InstancedMesh で描画する。
+ * 店舗周り＆美原町共通の有機的ケヤキ・縦長カシ/イチョウ街路樹ジオメトリ（頂点カラー陰影付き）
+ * 球体や箱型を排除し、街全体で統一された2種の自然シルエットを InstancedMesh で描画する。
  */
 export function createOrganicTreeGeos(THREE) {
-  const mergeGeo = (parts) => {
+  const mergeGeo = (parts, withColor = true) => {
     const pos = [];
     const nor = [];
+    const col = [];
     const idx = [];
     for (const part of parts) {
       const start = pos.length / 3;
       const pA = part.attributes.position;
       const nA = part.attributes.normal;
+      const cA = part.attributes.color;
       for (let i = 0; i < pA.count; i++) {
         pos.push(pA.getX(i), pA.getY(i), pA.getZ(i));
         nor.push(nA.getX(i), nA.getY(i), nA.getZ(i));
+        if (withColor && cA) col.push(cA.getX(i), cA.getY(i), cA.getZ(i));
+        else if (withColor) col.push(1, 1, 1);
       }
       if (part.index) {
         for (let i = 0; i < part.index.count; i++) idx.push(start + part.index.getX(i));
@@ -163,12 +167,28 @@ export function createOrganicTreeGeos(THREE) {
     const out = new THREE.BufferGeometry();
     out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    if (withColor) out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     out.setIndex(idx);
     return out;
   };
 
+  const applyTrunkAO = (g) => {
+    const pA = g.attributes.position;
+    const cols = new Float32Array(pA.count * 3);
+    for (let i = 0; i < pA.count; i++) {
+      const vy = pA.getY(i);
+      const t = Math.max(0, Math.min(1, vy / 3.2));
+      const shade = 0.62 + 0.38 * t;
+      cols[i * 3] = shade;
+      cols[i * 3 + 1] = shade * 0.96;
+      cols[i * 3 + 2] = shade * 0.90;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return g;
+  };
+
   // 根張りのある幹＋上部の3本分岐枝
-  const trunk = new THREE.CylinderGeometry(0.14, 0.24, 2.75, 7);
+  const trunk = new THREE.CylinderGeometry(0.14, 0.25, 2.75, 7);
   trunk.translate(0, 1.375, 0);
   const br1 = new THREE.CylinderGeometry(0.06, 0.11, 1.45, 5);
   br1.rotateZ(0.55); br1.rotateY(0.2); br1.translate(-0.34, 2.95, 0.08);
@@ -176,30 +196,62 @@ export function createOrganicTreeGeos(THREE) {
   br2.rotateZ(-0.52); br2.rotateY(2.2); br2.translate(0.32, 2.92, -0.14);
   const br3 = new THREE.CylinderGeometry(0.05, 0.10, 1.38, 5);
   br3.rotateX(0.48); br3.translate(0.04, 2.90, 0.36);
-  const trunkGeo = mergeGeo([trunk, br1, br2, br3]);
+  const trunkGeo = mergeGeo([applyTrunkAO(trunk), applyTrunkAO(br1), applyTrunkAO(br2), applyTrunkAO(br3)], true);
 
-  // 6塊の非対称・重なり樹冠（下広がり＋頂部の自然な凹凸）
-  const lobes = [
-    { x: 0.0, y: 3.95, z: 0.0, sx: 1.55, sy: 1.15, sz: 1.45 },
-    { x: -1.12, y: 3.55, z: 0.42, sx: 1.12, sy: 0.88, sz: 1.05 },
-    { x: 1.16, y: 3.62, z: -0.32, sx: 1.08, sy: 0.86, sz: 1.02 },
-    { x: -0.18, y: 3.52, z: -1.04, sx: 1.05, sy: 0.84, sz: 1.08 },
-    { x: 0.26, y: 3.58, z: 1.02, sx: 1.00, sy: 0.82, sz: 0.96 },
-    { x: 0.10, y: 4.85, z: 0.08, sx: 1.14, sy: 0.94, sz: 1.08 },
+  const buildCanopy = (lobes, minY, maxY, seedOff) => {
+    const parts = lobes.map((lb, li) => {
+      const g = new THREE.IcosahedronGeometry(1, 1);
+      const pA = g.attributes.position;
+      const cols = new Float32Array(pA.count * 3);
+      for (let i = 0; i < pA.count; i++) {
+        const vx = pA.getX(i), vy = pA.getY(i), vz = pA.getZ(i);
+        const bump = 0.85 + 0.24 * Math.abs(Math.sin(vx * 3.3 + vz * 2.9 + (li + seedOff) * 1.47));
+        const px = vx * lb.sx * bump + lb.x;
+        const py = vy * lb.sy * bump + lb.y;
+        const pz = vz * lb.sz * bump + lb.z;
+        pA.setXYZ(i, px, py, pz);
+        // 太陽が当たる上部を明るく、内側・下側を暗く陰影付け（ローポリ塊感を解消）
+        const hT = Math.max(0, Math.min(1, (py - minY) / Math.max(0.1, maxY - minY)));
+        const rOut = Math.min(1, Math.hypot(px, pz) / 2.2);
+        const lobeTop = Math.max(0, Math.min(1, (vy + 0.7) * 0.65));
+        const shade = 0.58 + 0.34 * hT + 0.14 * lobeTop + 0.06 * rOut;
+        cols[i * 3] = Math.min(1.14, shade * (0.97 + 0.05 * hT));
+        cols[i * 3 + 1] = Math.min(1.14, shade * (1.00 + 0.03 * hT));
+        cols[i * 3 + 2] = Math.min(1.06, shade * (0.92 - 0.03 * hT));
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      g.computeVertexNormals();
+      return g;
+    });
+    return mergeGeo(parts, true);
+  };
+
+  // バリアント1: 広がりのあるケヤキ樹冠（8塊非対称ローブ）
+  const wideLobes = [
+    { x: 0.0, y: 3.95, z: 0.0, sx: 1.48, sy: 1.12, sz: 1.38 },
+    { x: -1.16, y: 3.55, z: 0.42, sx: 1.08, sy: 0.86, sz: 1.02 },
+    { x: 1.18, y: 3.62, z: -0.34, sx: 1.05, sy: 0.84, sz: 0.98 },
+    { x: -0.22, y: 3.52, z: -1.08, sx: 1.02, sy: 0.82, sz: 1.04 },
+    { x: 0.28, y: 3.58, z: 1.06, sx: 0.98, sy: 0.80, sz: 0.94 },
+    { x: -0.46, y: 4.58, z: -0.38, sx: 0.96, sy: 0.84, sz: 0.94 },
+    { x: 0.56, y: 4.48, z: 0.44, sx: 0.92, sy: 0.80, sz: 0.88 },
+    { x: 0.08, y: 5.02, z: 0.06, sx: 1.02, sy: 0.86, sz: 0.96 },
   ];
-  const canopyParts = lobes.map((lb, li) => {
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    const pA = g.attributes.position;
-    for (let i = 0; i < pA.count; i++) {
-      const vx = pA.getX(i), vy = pA.getY(i), vz = pA.getZ(i);
-      const bump = 0.88 + 0.20 * Math.abs(Math.sin(vx * 3.1 + vz * 2.7 + li * 1.4));
-      pA.setXYZ(i, vx * lb.sx * bump + lb.x, vy * lb.sy * bump + lb.y, vz * lb.sz * bump + lb.z);
-    }
-    g.computeVertexNormals();
-    return g;
-  });
-  const canopyGeo = mergeGeo(canopyParts);
-  return { trunkGeo, canopyGeo };
+  const canopyGeo = buildCanopy(wideLobes, 2.7, 5.9, 0.0);
+
+  // バリアント2: 縦長で端正なカシ・イチョウ樹冠（7塊上向きシルエット）
+  const tallLobes = [
+    { x: 0.0, y: 3.65, z: 0.0, sx: 1.16, sy: 1.05, sz: 1.12 },
+    { x: -0.68, y: 3.85, z: 0.34, sx: 0.86, sy: 0.92, sz: 0.82 },
+    { x: 0.66, y: 3.92, z: -0.30, sx: 0.84, sy: 0.90, sz: 0.82 },
+    { x: -0.18, y: 4.65, z: -0.42, sx: 0.90, sy: 0.96, sz: 0.88 },
+    { x: 0.22, y: 4.78, z: 0.38, sx: 0.86, sy: 0.94, sz: 0.84 },
+    { x: 0.04, y: 5.55, z: -0.05, sx: 0.82, sy: 0.98, sz: 0.80 },
+    { x: -0.04, y: 6.28, z: 0.04, sx: 0.56, sy: 0.72, sz: 0.54 },
+  ];
+  const canopyGeoTall = buildCanopy(tallLobes, 2.8, 7.0, 5.3);
+
+  return { trunkGeo, canopyGeo, canopyGeoTall };
 }
 
 function createTwilightSky(THREE) {
@@ -323,19 +375,28 @@ function createTwilightSky(THREE) {
  * 雲の上まで抜けられる3D立体雲海（InstancedMesh 1コール・不透明でチラつきゼロ！）
  */
 function buildCloudSea(THREE, root) {
+  // 多層の積雲タワー（広い平坦ベース＋盛り上がる上段ドーム、計11塊・頂点カラー陰影付き）
   const puffs = [
-    { x: 0.0, y: 0.22, z: 0.0, sx: 1.02, sy: 0.78, sz: 0.86 },
-    { x: -0.68, y: 0.06, z: 0.18, sx: 0.74, sy: 0.56, sz: 0.68 },
-    { x: 0.72, y: 0.08, z: -0.14, sx: 0.76, sy: 0.58, sz: 0.70 },
-    { x: -0.24, y: 0.02, z: -0.45, sx: 0.64, sy: 0.48, sz: 0.58 },
-    { x: 0.28, y: 0.04, z: 0.42, sx: 0.62, sy: 0.48, sz: 0.56 },
-    { x: -0.26, y: 0.42, z: 0.08, sx: 0.54, sy: 0.52, sz: 0.52 },
-    { x: 0.30, y: 0.36, z: -0.10, sx: 0.48, sy: 0.44, sz: 0.46 },
+    // ベース層
+    { x: 0.0, y: 0.06, z: 0.0, sx: 0.96, sy: 0.48, sz: 0.82 },
+    { x: -0.78, y: 0.02, z: 0.16, sx: 0.72, sy: 0.42, sz: 0.64 },
+    { x: 0.80, y: 0.04, z: -0.14, sx: 0.74, sy: 0.44, sz: 0.66 },
+    { x: -0.26, y: 0.0, z: -0.52, sx: 0.66, sy: 0.40, sz: 0.56 },
+    { x: 0.30, y: 0.02, z: 0.48, sx: 0.64, sy: 0.40, sz: 0.54 },
+    // 中段のもくもく層
+    { x: -0.38, y: 0.34, z: 0.10, sx: 0.60, sy: 0.52, sz: 0.56 },
+    { x: 0.40, y: 0.30, z: -0.12, sx: 0.58, sy: 0.48, sz: 0.52 },
+    { x: 0.04, y: 0.42, z: -0.20, sx: 0.54, sy: 0.50, sz: 0.50 },
+    // 積雲タワー頂部
+    { x: -0.14, y: 0.64, z: 0.04, sx: 0.46, sy: 0.48, sz: 0.44 },
+    { x: 0.22, y: 0.58, z: 0.08, sx: 0.38, sy: 0.42, sz: 0.36 },
+    { x: -0.02, y: 0.86, z: -0.02, sx: 0.32, sy: 0.38, sz: 0.32 },
   ];
   const baseGeo = new THREE.IcosahedronGeometry(1, 2);
   const bPos = baseGeo.attributes.position;
   const bIdx = baseGeo.index;
   const pos = [];
+  const col = [];
   const idx = [];
   for (const p of puffs) {
     const start = pos.length / 3;
@@ -343,8 +404,14 @@ function buildCloudSea(THREE, root) {
       let vx = bPos.getX(i) * p.sx + p.x;
       let vy = bPos.getY(i) * p.sy + p.y;
       let vz = bPos.getZ(i) * p.sz + p.z;
-      if (vy < -0.18) vy = -0.18 + (vy + 0.18) * 0.22;
+      if (vy < -0.14) vy = -0.14 + (vy + 0.14) * 0.18;
       pos.push(vx, vy, vz);
+      // 太陽光の当たる頂部は純白、雲底はクールなブルーグレー影
+      const t = Math.max(0, Math.min(1, (vy + 0.14) / 1.05));
+      const cR = 0.66 + 0.34 * t;
+      const cG = 0.74 + 0.26 * t;
+      const cB = 0.85 + 0.15 * t;
+      col.push(cR, cG, cB);
     }
     if (bIdx) {
       for (let i = 0; i < bIdx.count; i++) idx.push(start + bIdx.getX(i));
@@ -356,6 +423,7 @@ function buildCloudSea(THREE, root) {
 
   const cloudGeo = new THREE.BufferGeometry();
   cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  cloudGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   cloudGeo.setIndex(idx);
   cloudGeo.computeVertexNormals();
 
@@ -366,6 +434,7 @@ function buildCloudSea(THREE, root) {
     emissiveIntensity: initP.cloudEmissiveInt,
     roughness: 0.96,
     metalness: 0.0,
+    vertexColors: true,
   });
 
   const CLOUD_COUNT = 68;
@@ -389,10 +458,10 @@ function buildCloudSea(THREE, root) {
       x = Math.cos(ang) * (270 + rnd() * 240);
       z = Math.sin(ang) * (270 + rnd() * 240);
     }
-    const y = 188 + rnd() * 52;
-    const sx = 46 + rnd() * 52;
-    const sy = 34 + rnd() * 20;
-    const sz = 40 + rnd() * 44;
+    const y = 182 + rnd() * 54;
+    const sx = 52 + rnd() * 56;
+    const sy = 54 + rnd() * 34;
+    const sz = 44 + rnd() * 48;
     const rotY = rnd() * Math.PI * 2;
     const speed = 2.6 + rnd() * 2.2;
     clouds.push({ x, y, z, sx, sy, sz, rotY, speed });
@@ -785,7 +854,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   const poolMat = new THREE.MeshBasicMaterial({
     map: atlases.lightPoolTex,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.66,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -794,12 +863,12 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   let pIdx = 0;
   for (const [px, pz] of poleCoords) {
     const towardRoad = pz < 16 ? 1 : -1;
-    bd.position.set(px, 0.008, pz + towardRoad * 0.96);
+    bd.position.set(px, 0.008, pz + towardRoad * 1.15);
     bd.rotation.set(-Math.PI * 0.5, 0, 0);
-    bd.scale.set(6.8, 6.8, 1);
+    bd.scale.set(8.8, 8.8, 1);
     bd.updateMatrix();
     poolMesh.setMatrixAt(pIdx, bd.matrix);
-    bColor.set('#ffcf86');
+    bColor.set('#ffd28e');
     poolMesh.setColorAt(pIdx, bColor);
     pIdx++;
   }
@@ -849,33 +918,47 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   avenueLight.position.set(0.5, 5.2, 19.5);
   root.add(avenueLight);
 
-  // ---- 店舗周りの街路樹（美原町と完全統一した有機的ケヤキ造形＋接地影！）＆生け垣 ----
+  // ---- 店舗周りの街路樹（美原町と完全統一した有機的ケヤキ＆縦長型＋頂点カラー陰影＋接地影！）＆生け垣 ----
   const foliageMat = new THREE.MeshStandardMaterial({ color: '#3b6442', roughness: 0.88 });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#594636', roughness: 0.92 });
+  const treeLeafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, vertexColors: true });
+  const treeTrunkMat = new THREE.MeshStandardMaterial({ color: '#5d4938', roughness: 0.92, vertexColors: true });
   batch.registerMaterial('ext_foliage', foliageMat);
-  batch.registerMaterial('ext_trunk', trunkMat);
+  batch.registerMaterial('ext_trunk', new THREE.MeshStandardMaterial({ color: '#594636', roughness: 0.92 }));
   const treeSpots = [
-    [-10.2, 6.2, 0.94], [-10.2, 11.5, 1.06], [10.2, 6.2, 0.98], [10.2, 11.5, 0.88],
+    [-10.2, 6.2, 0.94, false], [-10.2, 11.5, 1.06, true], [10.2, 6.2, 0.98, true], [10.2, 11.5, 0.88, false],
   ];
-  const { trunkGeo: extTrunkGeo, canopyGeo: extCanopyGeo } = createOrganicTreeGeos(THREE);
-  const extTrunks = new THREE.InstancedMesh(extTrunkGeo, trunkMat, treeSpots.length);
-  const extCanopies = new THREE.InstancedMesh(extCanopyGeo, foliageMat, treeSpots.length);
+  const { trunkGeo: extTrunkGeo, canopyGeo: extCanopyGeo, canopyGeoTall: extCanopyTallGeo } = createOrganicTreeGeos(THREE);
+  const extWideSpots = treeSpots.filter((s) => !s[3]);
+  const extTallSpots = treeSpots.filter((s) => s[3]);
+  const extTrunks = new THREE.InstancedMesh(extTrunkGeo, treeTrunkMat, treeSpots.length);
+  const extCanopies = new THREE.InstancedMesh(extCanopyGeo, treeLeafMat, extWideSpots.length);
+  const extCanopiesTall = new THREE.InstancedMesh(extCanopyTallGeo, treeLeafMat, extTallSpots.length);
   const extTreeShad = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, treeSpots.length);
   extTrunks.name = 'ext_tree_trunks';
   extCanopies.name = 'ext_tree_canopies';
+  extCanopiesTall.name = 'ext_tree_canopies_tall';
   extTreeShad.name = 'ext_tree_shadows';
   const tDummy = new THREE.Object3D();
   const tCol = new THREE.Color();
-  const extLeafCols = ['#365e3d', '#426e45', '#2f5237', '#4a7347'];
-  treeSpots.forEach(([tx, tz, sc], i) => {
+  const extLeafCols = ['#3a6340', '#477248', '#315438', '#527c4d'];
+  let wIdx = 0;
+  let tlIdx = 0;
+  treeSpots.forEach(([tx, tz, sc, isTall], i) => {
     tDummy.position.set(tx, 0.0, tz);
     tDummy.rotation.set(0, i * 1.45, 0);
     tDummy.scale.set(sc, sc, sc);
     tDummy.updateMatrix();
     extTrunks.setMatrixAt(i, tDummy.matrix);
-    extCanopies.setMatrixAt(i, tDummy.matrix);
     tCol.set(extLeafCols[i % extLeafCols.length]);
-    extCanopies.setColorAt(i, tCol);
+    if (isTall) {
+      extCanopiesTall.setMatrixAt(tlIdx, tDummy.matrix);
+      extCanopiesTall.setColorAt(tlIdx, tCol);
+      tlIdx++;
+    } else {
+      extCanopies.setMatrixAt(wIdx, tDummy.matrix);
+      extCanopies.setColorAt(wIdx, tCol);
+      wIdx++;
+    }
 
     tDummy.position.set(tx, 0.012, tz);
     tDummy.rotation.set(-Math.PI * 0.5, 0, 0);
@@ -885,9 +968,11 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   });
   extTrunks.instanceMatrix.needsUpdate = true;
   extCanopies.instanceMatrix.needsUpdate = true;
+  extCanopiesTall.instanceMatrix.needsUpdate = true;
   if (extCanopies.instanceColor) extCanopies.instanceColor.needsUpdate = true;
+  if (extCanopiesTall.instanceColor) extCanopiesTall.instanceColor.needsUpdate = true;
   extTreeShad.instanceMatrix.needsUpdate = true;
-  root.add(extTrunks, extCanopies, extTreeShad);
+  root.add(extTrunks, extCanopies, extCanopiesTall, extTreeShad);
   // 駐車場端の低い生け垣
   for (const [hx, hz, hw, hd] of [
     [-9.2, 8.8, 1.1, 4.6],
@@ -1045,7 +1130,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
       pylonBoxMat.emissiveIntensity = 0.12 + 0.58 * ls;
       streetLight.intensity = 12.0 * ls;
       avenueLight.intensity = 11.0 * ls;
-      poolMat.opacity = 0.44 * ls;
+      poolMat.opacity = 0.66 * ls;
       lampHaloMat.opacity = 0.62 * ls;
       return p;
     },

@@ -19,6 +19,7 @@ import {
   KonbiniActionGame,
 } from '../js/engine.js';
 import {
+  PED_COUNT,
   HERO_AVENUE_ROUTE,
   SEIBU_SHINJUKU_ROUTE,
   chainPolylines,
@@ -775,4 +776,59 @@ test('v4.1.0 landscape remaster: natural daylight orthos, day/night flags, organ
   assert.equal(extMod.TIME_PRESETS.night.isDay, false);
   assert.equal(typeof extMod.createOrganicTreeGeos, 'function');
   assert.ok(extMod.TIME_PRESETS.morning.bg !== extMod.TIME_PRESETS.evening.bg);
+});
+
+test('v4.2.0 remaster: pedestrian density, face UV orientation, zero day ortho emissive, dual vertex-colored trees', async () => {
+  assert.ok(PED_COUNT >= 90, `expected PED_COUNT >= 90, got ${PED_COUNT}`);
+
+  const THREE = await import('../vendor/three.module.min.js');
+  const extMod = await import('../js/exterior-scenery.js');
+
+  assert.equal(extMod.TIME_PRESETS.noon.orthoEmissiveInt, 0);
+  assert.equal(extMod.TIME_PRESETS.morning.orthoEmissiveInt, 0);
+
+  const trees = extMod.createOrganicTreeGeos(THREE);
+  assert.ok(trees.trunkGeo && trees.trunkGeo.attributes.color, 'trunkGeo must have vertex color');
+  assert.ok(trees.canopyGeo && trees.canopyGeo.attributes.color, 'canopyGeo must have vertex color');
+  assert.ok(trees.canopyGeoTall && trees.canopyGeoTall.attributes.color, 'canopyGeoTall must have vertex color');
+
+  // SphereGeometry rotated by -PI/2 around Y must map UV (u≈0.5, v≈0.5) to +Z
+  const r = 0.148;
+  const sphere = new THREE.SphereGeometry(r, 12, 10);
+  sphere.rotateY(-Math.PI * 0.5);
+  const uv = sphere.attributes.uv;
+  const pos = sphere.attributes.position;
+  let bestDist = Infinity;
+  let bestZ = -Infinity;
+  for (let i = 0; i < uv.count; i++) {
+    const du = uv.getX(i) - 0.5;
+    const dv = uv.getY(i) - 0.5;
+    const d = Math.hypot(du, dv);
+    if (d < bestDist) {
+      bestDist = d;
+      bestZ = pos.getZ(i);
+    }
+  }
+  assert.ok(bestZ > 0.9 * r, `expected u=0.5,v=0.5 to face +Z (> ${0.9 * r}), got z=${bestZ}`);
+  sphere.dispose();
+
+  // CapsuleGeometry rotated by PI around Y must map UV (u≈0.5, v≈0.5) to +Z
+  const cap = new THREE.CapsuleGeometry(0.165, 0.36, 4, 10);
+  cap.rotateY(Math.PI);
+  const cUv = cap.attributes.uv;
+  const cPos = cap.attributes.position;
+  let cBestD = Infinity;
+  let cBestZ = -Infinity;
+  for (let i = 0; i < cUv.count; i++) {
+    const d = Math.hypot(cUv.getX(i) - 0.5, cUv.getY(i) - 0.5);
+    if (d < cBestD) {
+      cBestD = d;
+      cBestZ = cPos.getZ(i);
+    }
+  }
+  assert.ok(cBestZ > 0.14, `expected CapsuleGeometry u=0.5 to face +Z (> 0.14), got z=${cBestZ}`);
+  cap.dispose();
+  trees.trunkGeo.dispose();
+  trees.canopyGeo.dispose();
+  trees.canopyGeoTall.dispose();
 });

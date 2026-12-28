@@ -1,5 +1,36 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-28 — v4.2.0 景観＆通行人リマスター（muse v4.1.0 再評価対応：昼空オルソ脱雪原・通行人刷新＆密度2.2倍・積雲タワー・屋上780基・樹木2種・夜街灯強化）
+- **やったこと**:
+  - **1. 昼の空「雪原／水面に見えるオルソ地面」を完全解消（`scripts/bake_mihara_1km.py`, `exterior-scenery.js`, `mihara-town.js`）**:
+    - 1km／4km オルソのカラーグレーディングを霞・青影抑制レンジ（`r=14+v*0.78`, `g=15+v*0.77`, `b=10+v*0.68`, `Contrast 1.12`, `Color 1.06`）で再焼き付け（`mihara_ortho.webp`: **326.5 KB** / `mihara_ortho_4km.webp`: **363.4 KB**）。
+    - `TIME_PRESETS` の `morning` / `noon` を暖色ニュートラル `orthoColor`＋**`orthoEmissiveInt: 0.0`** へ変更し、両オルソ材質へ **`envMapIntensity: 0.10`** を設定して昼の青い空 IBL の映り込みを遮断。
+    - 4km 外周道路 `oRoadMat` を `surfaceMats` に登録し、昼は自然な灰色アスファルト `#7a7e84` へ切替。
+  - **2. 通行人を店内人物の軽量兄弟版へ統一＆密度 2.18 倍（`js/town-life.js`）**:
+    - `PED_COUNT` を `44` → **`96`**（`HERO_AVENUE_ROUTE` に 56 人＋その他 1km 幹線 40 人）へ増員し、歩道幅いっぱいに自然分散。
+    - 箱型胴体・棒状手足を廃止し、**`CapsuleGeometry` 胴体（Vネック襟・ラペル・ボタン・裾陰影 `CanvasTexture`）＋ `SphereGeometry` 顔（目・眉・頬・鼻・口 `CanvasTexture`）＋後傾ヘア＋袖＆肌色球状ハンド＋個体別ズボン＆靴＋放射状コンタクトシャドウ** の 12 `InstancedMesh` 構成へ刷新。
+    - 歩行スイングを `0.45` → **`0.26 rad`** に抑制し、胴体ロール＆捻り・腰〜股関節〜肩のオーバーラップ接続で隙間と不自然な大股を解消。
+  - **3. 多層3D積雲タワー・樹木2種＆頂点カラー陰影・屋上780基・夜街灯光だまり強化（`exterior-scenery.js`, `mihara-town.js`）**:
+    - 3D雲海 `sky_clouds_main` を **11 塊の多層積雲タワー**（`sy = 54..88`・頂部白〜雲底ブルーグレー影の `vertexColors` 付き）へ刷新（**1 ドローコール維持**）。
+    - `createOrganicTreeGeos()` に縦長カシ/イチョウ型 **`canopyGeoTall`** と上下陰影頂点カラーを追加し、並木 258 本（ケヤキ 155 本＋縦長 103 本）＆店舗 4 本（各 2 本）で 6 色の樹葉パレット＆非均一スケールを展開（生け垣用 `foliageMat` と樹冠用 `treeLeafMat` を分離）。
+    - `mihara_rooftop_units` を `320` → **`780` 基**（フラット屋根 `h >= 7.0m` に面積別 1〜3 基のペントハウス＋空調＋受水槽、**1 ドローコール維持**）へ大幅拡充し、破壊・復元配列マップに完全連動。
+    - 街灯路面光だまりを強化（`mihara_ave_pools`: `11.5×11.5`, `opacity: 0.62*lampScale` / 店舗 `poolMat`: `8.8×8.8`, `opacity: 0.66*ls`）。
+    - `sw-assets.js`（`v20` / `4.2.0`）・内部 `?v=20`・`tests/engine.test.mjs`（**26件**）を更新。
+- **なぜ**:
+  - muse `v4.1.0` 再評価（総合 6.8、昼ドライブ 7.0 に対し、昼の空オルソ 5.8・通行人 4.5 vs 店内人物 6.5・平たい雲・屋上密度・街灯光だまり・樹木反復が課題）を全面解消するため。
+- **検証結果**:
+  - `node --check konbini-3d/js/*.js`：エラーなし。
+  - `node --test konbini-3d/tests/*.test.mjs`：**26/26 通過**（200.3ms）。`SphereGeometry`/`CapsuleGeometry` の UV 正面向き（`+Z`）・`orthoEmissiveInt === 0`・頂点カラー付き2種樹木・`PED_COUNT >= 90` を検証済み。
+  - ヘッドレス Chrome CDP 4視点確認（`ERRORS: []`）：
+    - `v42_noon_sky_ground.png`（`calls: 656`）：昼空オルソの雪原／水色まだらが完全消失し自然な土・緑・舗装に。多層3D積雲タワーと屋上780基の密度を確認。
+    - `v42_pedestrians_closeup.png`（`calls: 74`）：目・眉・頬・口・後傾ヘア・正面Vネック襟とボタン・袖＆手・ズボン＆靴・接地・隙間ゼロ・2種樹木＆陰影・複数通行人の遠近密度を確認。
+    - `v42_night_pools.png`（`calls: 286`）：偽コーンゼロで街灯直下の暖色路面光だまりがくっきり自然に照らす夜景を確認。
+    - `v42_noon_drive.png`（`calls: 87`）：昼ドライブ視点で複数通行人・2種樹木・自然地面・病院＆マンションの一体感を確認。
+- **残したこと**:
+  - 上空俯瞰時の `calls: 656` は既存大規模マンション（`bk === 6`）の個別パラペット＆キャノピー由来の既存構造。将来的にバッチ化すれば上空描画がさらに軽量化可能。iPhone実機での最終見え方＆操作感確認は未実施。
+- **つまずいた点**:
+  - 1回目の撮影で① `pedGeoHair` の `phiLength=0.64π, rotateX(-0.28)` が目に被っていたこと、②胴体〜脚の隙間、③ `CapsuleGeometry`（`Lathe` ベース）は `u=0.5` が `-Z` のため `rotateY(-Math.PI/2)` では横を向き側面の影帯が正面に出ていたことを実視確認で発見。`phiLength=0.54π, rotateX(-0.52)`・各関節オーバーラップ調整・`rotateY(Math.PI)`（Node 数値検証＆単体テスト追加）で完全解決。
+
 ## 2026-12-28 — v4.1.0 景観リマスター（muse景観レポート全面対応：昼地面＆昼窓消灯・有機的樹木統一・接地影・街灯コーン撤去・屋上設備）
 - **やったこと**:
   - **1. 自然な昼光オルソ写真への再焼き付け（`scripts/bake_mihara_1km.py --only-ortho`）**:
