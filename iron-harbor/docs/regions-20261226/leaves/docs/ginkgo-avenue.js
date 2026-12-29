@@ -26,8 +26,9 @@ import * as T from '../03_field/vendor/three.module.min.js';
 import {
   GINKGO_AVENUE, GINKGO_ART, ginkgoRandom, ginkgoMixSeed, ginkgoTrees, ginkgoClusters, ginkgoFanBudget, ginkgoFanOutline,
   ginkgoBranchSpecs, ginkgoBranchGrains, ginkgoGroundHeight, ginkgoPickLeafColor, ginkgoPickTone, ginkgoLeafFall, ginkgoLeafPose,
-  ginkgoLayout, ginkgoCameraPose, ginkgoQueryPlan, createGinkgoLoop, lookoutInputFromKeys, lookoutInputFromStick,
+  ginkgoLayout, ginkgoCameraPose, ginkgoQueryPlan, GINKGO_WIDE_LANE, createGinkgoLoop, lookoutInputFromKeys, lookoutInputFromStick,
 } from './ginkgo-avenue-core.js';
+import {makeTreeProxy} from './ginkgo-tree-proxy.js';
 import {SALT_LOOKOUT, SALT_LOOKOUT_DRIVE_KEYS} from './salt-lookout-core.js';
 import {createSaltLookoutCar} from './salt-lookout.js';
 
@@ -449,6 +450,7 @@ export function buildGinkgoAvenueScene(options = {}) {
     euler.set((rand() - 0.5) * 0.032, tree.yaw, (rand() - 0.5) * 0.032, 'YXZ');
     quat.setFromEuler(euler);
     pos.set(tree.x, 0, tree.z); scl.set(g, trunkH, g);
+    if(options.treeProxyTexture&&tree.lod!=='near')scl.setScalar(0);
     trunks.setMatrixAt(i, matrix.compose(pos, quat, scl));
     col.setHex(GINKGO_ART.trunk[Math.floor(rand() * GINKGO_ART.trunk.length) % GINKGO_ART.trunk.length]);
     trunks.setColorAt(i, col);
@@ -641,6 +643,13 @@ export function buildGinkgoAvenueScene(options = {}) {
 
   // ---- 中景・遠景の樹冠（LOD）：低ポリの塊を InstancedMesh で束ねる -----------------
   function crownLodMesh(list, level, name, haze) {
+    if(options.treeProxyTexture){
+      const proxy=makeTreeProxy(options.treeProxyTexture,Math.max(1,list.length));
+      proxy.mesh.name='イチョウ遠景・実物樹冠';
+      list.forEach((tree,i)=>proxy.setAt(i,tree.x,tree.z,Math.min(.95,Math.max(.78,(tree.crownBase+tree.crownHeight)/13.92)),level==='far'?.94:.985));
+      proxy.commit(list.length);
+      return proxy.mesh;
+    }
     const geo = ginkgoBlobGeometry(level);
     const mesh = new T.InstancedMesh(geo, new T.MeshLambertMaterial({vertexColors: true}), Math.max(1, list.length));
     mesh.name = name;
@@ -777,7 +786,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   renderer.outputColorSpace = T.SRGBColorSpace;
   const camera = new T.PerspectiveCamera(SALT_LOOKOUT.look.fov, 16 / 9, 0.2, GINKGO_AVENUE.render.far);
 
-  const built = buildGinkgoAvenueScene({seed: options.seed ?? GINKGO_AVENUE.seed});
+  const built = buildGinkgoAvenueScene({seed: options.seed ?? GINKGO_AVENUE.seed,treeProxyTexture:options.treeProxyTexture});
   const {scene, sky, parts, trees, leaves} = built;
   const carArt = createSaltLookoutCar();
   scene.add(carArt.car);
@@ -846,7 +855,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   }
 
   const loop = createGinkgoLoop({
-    plan, reduced, visible: !globalThis.document?.hidden,
+    plan, reduced, lane:options.wideRoute?GINKGO_WIDE_LANE:GINKGO_AVENUE.lane, visible: !globalThis.document?.hidden,
     requestFrame: fn => requestAnimationFrame(fn),
     cancelFrame: fn => cancelAnimationFrame(fn),
     onRender: state => { draw(state); },
@@ -969,7 +978,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
         else if (typeof motion.removeListener === 'function') motion.removeListener(onMotionChange);
       }
       const geos = new Set(), mats = new Set();
-      scene.traverse(o => { if (o.geometry) geos.add(o.geometry); if (o.material) mats.add(o.material); });
+      scene.traverse(o => { if(o.isInstancedMesh)o.dispose(); if (o.geometry) geos.add(o.geometry); if (o.material) mats.add(o.material); });
       for (const g of geos) g.dispose?.();
       for (const m of mats) m.dispose?.();
       carArt.dispose();

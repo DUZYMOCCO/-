@@ -1,4 +1,5 @@
 import * as T from '../03_field/vendor/three.module.min.js';
+import {attachGinkgoWideRoute,attachWideLeafHorizon} from './wide-leaf-horizon.js';
 import {startAstraMapleDrive, startAstraGinkgoAvenue} from './astra-trees-drive.js';
 import {mapleTerrainTriangleY, buildLeafSeaLeafGeometry} from './astra-leafsea.js';
 import {SCARLET_MAPLE_DRIVE, roadCenterY, roadFrame} from './scarlet-maple-core.js';
@@ -117,7 +118,7 @@ function roadRenderedHeight(kind,t,u) {
   return Math.abs(u)<=GINKGO_AVENUE.road.halfWidth && z>=-60 ? Math.max(g,GINKGO_AVENUE.road.top) : g;
 }
 
-function createRelief(field, kind, tex) {
+function createRelief(field, kind, tex, wideRoute=false) {
   const geo=buildLeafSeaLeafGeometry(field.preset);
   const p=geo.attributes.position;
   // Very low curls give actual overlapping silhouettes at wheel distance.
@@ -145,7 +146,7 @@ function createRelief(field, kind, tex) {
     const region={t:ci*cell,u:cj*cell};
     active=0;
     for(let j=ci-rows/2;j<ci+rows/2;j++) for(let k=cj-cols/2;k<cj+cols/2;k++) {
-      const point=leafReliefPoint(j,k,field.seed,region,road.halfWidth,-29,kind==='maple'?419:1359);
+      const point=leafReliefPoint(j,k,field.seed,region,road.halfWidth,-29,kind==='maple'?419:wideRoute?4459:1359);
       if(!point) continue;
       let g=memo.get(j+'/'+k);
       if(!g) {
@@ -154,7 +155,9 @@ function createRelief(field, kind, tex) {
           const q=clamp(point.t,0,SCARLET_MAPLE_DRIVE.road.length);
           if(q!==point.t) {const f=roadFrame(q);world[0]+=f.fx*(point.t-q);world[2]+=f.fz*(point.t-q);}
         }
-        g=[world[0],roadRenderedHeight(kind,point.t,point.u),world[2]];
+        const y=kind==='ginkgo'&&wideRoute&&point.t>1260
+          ? (Math.abs(point.u)<=road.halfWidth?.019:-.15) : roadRenderedHeight(kind,point.t,point.u);
+        g=[world[0],y,world[2]];
         if(memo.size>8900)memo.clear();
         memo.set(j+'/'+k,g);
       }
@@ -175,7 +178,7 @@ function createRelief(field, kind, tex) {
     get stats(){return {count:active,updates,triangles:active*p.count/3};}};
 }
 
-export function attachHorizonLeafOcean(host,kind,texture) {
+export function attachHorizonLeafOcean(host,kind,texture,{wide=false,wideRoute=false,proxyTexture=null}={}) {
   if (!host?.leafSea || !host?.draw) throw new TypeError('Host missing baseline leaf scene');
   const field=host.leafSea;
   oldVisuals(host, kind);
@@ -183,17 +186,20 @@ export function attachHorizonLeafOcean(host,kind,texture) {
   const road=kind==='maple'?host.built.road:host.parts.road;
   const extent=textureLeafSurface(ground,texture,kind,false);
   textureLeafSurface(road,texture,kind,true);
-  const relief=createRelief(field,kind,texture);
+  const distant=wide?attachWideLeafHorizon(host.scene,host.camera,ground,texture,kind):null;
+  const route=wide&&wideRoute&&kind==='ginkgo'?attachGinkgoWideRoute(host,texture,proxyTexture):null;
+  const relief=createRelief(field,kind,texture,wideRoute);
   const prevUpdate=field.update;
   field.update=(drive,dt,flags)=>{
     relief.update(drive);
+    route?.update(drive.t-60);
     return prevUpdate(drive,dt,flags);
   };
   // Escape from the same base: route-specific motion, texture and relief only, no second loop.
   const prev=host.dispose.bind(host);
-  host.dispose=()=>{relief.dispose();texture.dispose();prev();};
+  host.dispose=()=>{route?.dispose();proxyTexture?.dispose();distant?.dispose();relief.dispose();texture.dispose();prev();};
   const stats=()=>({kind,mode:'horizon',depth:[extent.after.min.z,extent.after.max.z],
-    width:extent.after.max.x-extent.after.min.x, relief:relief.stats, budget:HORIZON_LEAF_BUDGET,
+    width:extent.after.max.x-extent.after.min.x, distant:distant?.stats??null, route:route?.stats()??null, relief:relief.stats, budget:HORIZON_LEAF_BUDGET,
     wakes:field.counts(), shaderLayers:2, rendered:host.renderer?.info?.render});
   host.horizonLeaves={stats};
   host.draw();
@@ -205,6 +211,14 @@ export async function startHorizonLeafOcean(canvas, kind='maple',options={}) {
   const open=kind==='maple'?startAstraMapleDrive:startAstraGinkgoAvenue;
   const tx=await new T.TextureLoader().loadAsync(new URL('./leaf-ocean-material/'+kind+'-bed.webp',import.meta.url).href);
   tx.colorSpace=T.SRGBColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4;
-  try {return attachHorizonLeafOcean(open(canvas,options),kind,tx);}
-  catch(err) {tx.dispose();throw err;}
+  let proxyTexture=null;
+  if(kind==='ginkgo'&&options.wide&&options.wideRoute&&options.treeProxy!==false){
+    try{
+      proxyTexture=await new T.TextureLoader().loadAsync(new URL('./assets/astra-trees/Ginkgo.mid.proxy.webp',import.meta.url).href);
+      proxyTexture.colorSpace=T.SRGBColorSpace;proxyTexture.anisotropy=2;
+    }catch{/* The prior procedural silhouette remains available. */}
+  }
+  let host;
+  try {host=open(canvas,{...options,treeProxyTexture:proxyTexture});return attachHorizonLeafOcean(host,kind,tx,{...options,proxyTexture});}
+  catch(err) {host?.dispose?.();proxyTexture?.dispose();tx.dispose();throw err;}
 }

@@ -381,6 +381,7 @@ export function installDistricts(host,options={}){
    }
   }
   if(key==='leaves'){
+   src.searchParams.set('gold-route','1');
    const armor=host.state?.driveProfile?.armor;
    if(armor==='patch'||armor==='shell')src.searchParams.set('leaf-armor',armor);
   }
