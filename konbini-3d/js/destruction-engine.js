@@ -51,7 +51,11 @@ function intersectRayAABB(ox, oy, oz, dx, dy, dz, minX, minY, minZ, maxX, maxY, 
 }
 
 function pointToAABBDistXZ(x, z, b) {
-  if (b.bounds) return Math.min(...b.bounds.map(c=>pointToAABBDistXZ(x,z,c)));
+  if (b.bounds) {
+    let distance=Infinity;
+    for(const c of b.bounds)distance=Math.min(distance,pointToAABBDistXZ(x,z,c));
+    return distance;
+  }
   const dx = Math.max(b.minX - x, 0, x - b.maxX);
   const dz = Math.max(b.minZ - z, 0, z - b.maxZ);
   return Math.hypot(dx, dz);
@@ -314,6 +318,7 @@ export class DestructionSim {
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
       if (b.destroyed) continue;
+      if(bx<b.minX-radius || bx>b.maxX+radius || bz<b.minZ-radius || bz>b.maxZ+radius)continue;
       if (pointToAABBDistXZ(bx, bz, b) <= radius) count++;
     }
     return count;

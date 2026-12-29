@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
-import { driveStep, newDamage } from './drive.js?v=26';
+import { driveStep, newDamage } from './drive.js?v=27';
 import {
   STORE_BOUNDS,
   WORLD_BOUNDS,
@@ -15,7 +15,7 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=24';
+} from './store-layout.js?v=27';
 
 export {
   STORE_BOUNDS,
@@ -39,7 +39,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.6.1';
+export const GAME_VERSION = '4.7.1';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -678,8 +678,11 @@ export class KonbiniActionGame {
       }
       if (Math.abs(s) > 0.04) {
         const dirSign = p.carSpeed >= -0.2 ? 1 : -1;
-        const speedFactor = Math.min(1.0, Math.abs(p.carSpeed) / 3.5 + 0.25);
-        p.carYaw -= s * 2.0 * speedFactor * dirSign * dt;
+        // Keep fine course corrections controllable at speed. Retain a tight
+        // turning circle for residential intersections and reversing.
+        const speed=Math.abs(p.carSpeed);
+        const rate=Math.min(2, .19+speed/4.3, 22/Math.max(1,speed));
+        p.carYaw-=s*rate*dirSign*dt;
       }
       return;
     }
