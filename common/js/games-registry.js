@@ -15,7 +15,7 @@ export const games = [
     id: 'iron-harbor', section: 'sandbox', title: 'メタルタンク', subtitle: '戦車で探索するオープンワールド（3D試作）',
     icon: '⚙️', color: '#bc884c',
     description: '戦車で荒野を巡り、集めた素材を持ち帰ろう。廃墟の地下に隠れた町、ロカへ。',
-    launchUrl: './iron-harbor/?v=20261224.13',
+    launchUrl: './iron-harbor/?v=20261229.03',
   },
   {
     id: 'iron-journey', section: 'main', title: 'IRON SQUAD 3D', subtitle: '遠い旅路',

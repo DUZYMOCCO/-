@@ -369,3 +369,19 @@ body:not(.at-town-post) .town-watch-ui button{min-width:44px;min-height:44px}
   #district-map .district-pick{height:49px}
   #district-links .district-detail{margin-block:3px}
 }
+
+/* Play notices and speech keep a permanent clear zone around the sight,
+   including pickup and PONCO variants. */
+#field-hud #field-message,#field-hud #field-hint:not([hidden]),#field-hud .road-dialogue{
+  left:var(--left);right:auto;transform:none;min-width:0;width:max-content;
+  max-width:min(300px,max(0px,calc(50vw - var(--left) - 38px)));
+  text-align:left;overflow-wrap:anywhere;box-sizing:border-box;pointer-events:none;
+}
+#field-hud #field-message,#field-hud #field-hint:not([hidden]){top:calc(var(--top) + 74px);bottom:auto}
+#field-hud #field-message .pickup-ribbon{justify-content:flex-start}
+#field-hud #field-message .ponco-copy{min-width:0}
+#field-hud .road-dialogue{top:auto;bottom:calc(var(--bot) + 84px)}
+@media(max-height:495px){
+  #field-hud #field-message,#field-hud #field-hint:not([hidden]){top:calc(var(--top) + 57px)}
+}
+body.seat-aiming #field-hud #field-hint{display:none}

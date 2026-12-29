@@ -369,6 +369,7 @@ export function installDistricts(host,options={}){
   if(!data||dialog.open)return;
   const src=new URL(data.src,root),pageOrigin=globalThis.location?.origin;
   if(pageOrigin&&src.origin!==pageOrigin)return;
+   if(key==='minato'&&!src.searchParams.has('groundDefault'))src.searchParams.set('groundDefault','b');
   // The explicit map entrance starts at the same wreck-sea lane as the road portal.
   // Merely selecting the district never opens a frame or moves the parent vehicle.
   if(key==='rubble')src.searchParams.set(RUBBLE_ROAD_ARRIVAL_SWITCH,RUBBLE_ROAD_ARRIVAL_VALUE);
@@ -380,6 +381,8 @@ export function installDistricts(host,options={}){
    }
   }
   if(key==='leaves'){
+   src.searchParams.set('gold-route','1');
+   src.searchParams.set('maple-route','1');
    const armor=host.state?.driveProfile?.armor;
    if(armor==='patch'||armor==='shell')src.searchParams.set('leaf-armor',armor);
   }

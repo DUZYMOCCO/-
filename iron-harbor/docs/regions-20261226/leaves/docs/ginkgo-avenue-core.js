@@ -420,8 +420,9 @@ export function ginkgoAutoRequest(state, {reduced = false} = {}) {
   return {...state, auto: true, autoLeft: GINKGO_AVENUE.drive.autoDistance};
 }
 
-export function stepGinkgoDrive(state, input = {}, dt = 0) {
-  const D = GINKGO_AVENUE.drive, A = GINKGO_AVENUE.lane, S = GINKGO_AVENUE.start;
+export const GINKGO_WIDE_LANE=Object.freeze({...GINKGO_AVENUE.lane,z1:4400});
+export function stepGinkgoDrive(state, input = {}, dt = 0, lane = GINKGO_AVENUE.lane) {
+  const D = GINKGO_AVENUE.drive, A = lane, S = GINKGO_AVENUE.start;
   const step = Math.max(0, num(dt));
   const manual = clamp(num(input?.throttle), -1, 1);
   const steer = clamp(num(input?.steer), -1, 1);
@@ -472,10 +473,10 @@ export function stepGinkgoDrive(state, input = {}, dt = 0) {
 const same = (a, b) => a === b || Math.abs(a - b) < 1e-12;
 
 // 1フレーム分の状態遷移（純関数）。葉の時刻は「live かつ減モーションでない」ときだけ進む。
-export function stepGinkgoAvenue(state, input = {}, dt = 0, {plan = null, reduced = false, visible = true} = {}) {
+export function stepGinkgoAvenue(state, input = {}, dt = 0, {plan = null, reduced = false, visible = true, lane = GINKGO_AVENUE.lane} = {}) {
   const p = plan ?? ginkgoQueryPlan('');
   const beforeDrive = state.drive;
-  const drive = stepGinkgoDrive(beforeDrive, input, dt);
+  const drive = stepGinkgoDrive(beforeDrive, input, dt, lane);
   const frozen = reduced || !p.live;
   const frozenTime = p.seconds ?? GINKGO_AVENUE.stillTime;
   const step = Math.max(0, num(dt));
@@ -499,7 +500,7 @@ export function stepGinkgoAvenue(state, input = {}, dt = 0, {plan = null, reduce
 // ---------------------------------------------------------------------------
 export function createGinkgoLoop({
   plan = ginkgoQueryPlan(''), reduced = false, visible = true,
-  requestFrame, cancelFrame = () => {}, onRender, runAtStart = null,
+  requestFrame, cancelFrame = () => {}, onRender, runAtStart = null, lane = GINKGO_AVENUE.lane,
 } = {}) {
   if (typeof requestFrame !== 'function' || typeof onRender !== 'function') {
     throw new TypeError('requestFrame と onRender が必要です');
@@ -530,7 +531,7 @@ export function createGinkgoLoop({
     const stamp = Number.isFinite(now) ? now : 0;
     const dt = last === null ? 0 : Math.min(GINKGO_AVENUE.maxStep, Math.max(0, (stamp - last) / 1000));
     last = stamp;
-    const r = stepGinkgoAvenue({drive, time}, input, dt, {plan, reduced: isReduced, visible: isVisible});
+    const r = stepGinkgoAvenue({drive, time}, input, dt, {plan, reduced: isReduced, visible: isVisible, lane});
     drive = r.drive; time = r.time;
     frames++;
     if (dirty || r.driveChanged || r.timeChanged) {

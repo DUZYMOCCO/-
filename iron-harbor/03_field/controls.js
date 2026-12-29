@@ -135,16 +135,18 @@ export function mapLabelSide(here,marker){
 export function mapHereInfo(s){
   const mode=s.evacuationMode??'vehicle',onFoot=mode==='foot'||mode==='down';
   const at=(x,z,cls,label,aria,glyph)=>{
+    if(!Number.isFinite(x)||!Number.isFinite(z))return null;
     const p=mapPoint(x,z);
     return p.x>=0&&p.x<=100&&p.z>=0&&p.z<=100?{...p,cls,label,aria,glyph}:null;
   };
   const here=at(s.x,s.z,'is-here','現在地',
     mode==='down'?'現在地（倒れて動けない）':onFoot?'現在地（徒歩・車体は大破）':'現在地（車両）','▲');
+  const hasPos=Number.isFinite(s.x)&&Number.isFinite(s.z);
   const wreck=onFoot?s.evacuationSnapshot?.wreck:null;
   return {
     here,
-    wreck:wreck&&Math.hypot(wreck.x-s.x,wreck.z-s.z)>1.5?at(wreck.x,wreck.z,'is-wreck','大破車体','大破した車体','車'):null,
-    offRange:!here,
+    wreck:wreck&&(!hasPos||Math.hypot(wreck.x-s.x,wreck.z-s.z)>1.5)?at(wreck.x,wreck.z,'is-wreck','大破車体','大破した車体','車'):null,
+    offRange:hasPos&&!here,
   };
 }
 // HUD location label: towns use the shared settlement boundary, other named
@@ -545,7 +547,6 @@ export function fieldControls(host,callbacks){
     const marker=byId[selected];
     if(!isMapPinMarker(marker)||!navigate(s,selected))return;
     showMenu(false);
-    toast(marker.name+'へ向かう');
   };
   fastButton.onclick=()=>{
     if(!open||!selected)return;
@@ -663,6 +664,6 @@ export function fieldControls(host,callbacks){
     if(s.tier)setText(q('#field-optic'),(s.scenic?'峠の巨影　':'')+(s.tier===1?'望遠':'精密')+(s.thermal?' / IR':''));
     turn.style.opacity=s.turnTarget===null?'1':'.59';
   }
-  return {toast,salvageReceipt,release,input,update,showMenu};
+  return {toast,clearToast(expected){if(msg.textContent===expected)toast('');},salvageReceipt,release,input,update,showMenu};
 }
 

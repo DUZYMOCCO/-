@@ -34,6 +34,8 @@ export function leafOceanFrameSrc(key, search = '') {
   const params = new URLSearchParams(search || '');
   const query=new URLSearchParams();
   if(params.get('baseline')==='1')query.set('baseline','1');
+  if(key==='ginkgo'&&params.get('gold-route')==='1')query.set('wide','1');
+  if(key==='maple'&&params.get('maple-route')==='1')query.set('wide','1');
   const armor=params.get('leaf-armor');
   if(armor==='shell'||armor==='patch')query.set('leaf-armor',armor);
   return query.size?route.src+'?'+query.toString():route.src;

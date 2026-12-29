@@ -709,7 +709,8 @@ export function attachMapleLeafSea(host, options = {}) {
     throw new TypeError('紅葉の道の host（scene / built.updateWind）が必要です');
   }
   const field = createLeafSeaField(host.scene, {
-    preset: options.preset ?? MAPLE_LEAF_SEA_PRESET, road: 'maple', seed: options.seed,
+    preset: options.preset ?? MAPLE_LEAF_SEA_PRESET,
+    road: options.wideRoute ? {...LEAF_SEA_ROADS.maple,length:4400} : 'maple', seed: options.seed,
   });
   const nextDt = makeDeltaClock(options.now);
   const built = host.built;
@@ -738,7 +739,9 @@ export function attachGinkgoLeafSea(host, options = {}) {
     throw new TypeError('イチョウ並木の host（scene / renderer.render）が必要です');
   }
   const field = createLeafSeaField(host.scene, {
-    preset: options.preset ?? GINKGO_LEAF_SEA_PRESET, road: 'ginkgo', seed: options.seed,
+    preset: options.preset ?? GINKGO_LEAF_SEA_PRESET, seed: options.seed,
+    road: options.wideRoute ? {...LEAF_SEA_ROADS.ginkgo,length:4460,
+      groundOffset:(t,u)=>t<=1260?LEAF_SEA_ROADS.ginkgo.groundOffset(t,u):0} : 'ginkgo',
   });
   const nextDt = makeDeltaClock(options.now);
   const renderer = host.renderer;

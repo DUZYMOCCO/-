@@ -13,7 +13,8 @@ import {makeHearthUtilityDressing} from './hearth-utility-dressing.js';
 import {makeGuildWantedBill} from './guild-wanted-bill.js';
 import {thresholds,nearestThreshold,thresholdArrival} from './hearth-thresholds.js';
 import {DOCKS} from './hearth-lake-drive.js';
-import {makeTownNeighbor,makeGarageErrand,GARAGE_ERRAND_OWNER} from './hearth-town-neighbor.js';
+import {makeStreetLife} from './hearth-town-street-life.js';
+import {makeGarageErrand,GARAGE_ERRAND_OWNER} from './hearth-town-neighbor.js';
 const masonry=[0x686052,0x4a4842,0x6a6657,0x56534b,0x777062,0x5e574c],stone=0x6b6355,iron=0x373c3c,wood=0x805c3e,aged=0x486b68,brass=0xb29059,black=0x252b2e;
 const walls={garage:[10,17,4.4],guild:[10,17,4.4],homes:[6.5,13,3.3],annex:[5.6,13,2.3],power:[6.4,12,3.1],core:[6,12,3],lake:[10,16,3],crossing:[5,12,3],ramp:[6,14,4]};
 // Numeric clearances for Ren's existing third-person view. The heights and spans
@@ -149,7 +150,24 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
   stair(-4.4,-D+6.9,1.55,2.78,4.5,14);
   for(let k=0;k<3;k++){const z=-4.4+k*4.0;box(wood,3.1,.85,z,3.2,.15,1.18);for(const x of [2,4.2])box(iron,x,.40,z,.14,.8,.65);
    for(const f of [-1,1])box(0x835f3f,3,.46,z+.82*f,2.85,.12,.29);for(let a=0;a<3;a++)cyl(0xa29471,2.0+a*.78,.96,z,.19,.07,10);
-   lamp(3.15,3.45,z,k===1?42:0);
+   if(living){
+     // Four feet tie each bench to the floor. Scuffed board joints, individually
+     // glazed bowls and a folded tea towel tell a different meal at each table.
+     for(const f of [-1,1])for(const px of [1.92,4.06])box(0x574935,px,.208,z+.82*f,.11,.414,.18);
+     for(const dd of [-.337,-.075,.179,.394])box(0x705236,3.1,.926,z+dd,3.16,.004,.008);
+     for(let seat=0;seat<3;seat++){
+      const x=2+.78*seat, zz=z+.025*Math.sin(seat*2+k), glaze=[0x577973,0x977758,0x576774][(seat+k)%3];
+      cyl(glaze,x,1.004,zz,.134,.058,14);cyl(glaze,x,1.050,zz,.158,.040,14);
+      cyl(0x493b26,x,1.071,zz,.142,.009,14);cyl(0x96734a,x,1.077,zz,.128,.004,14);
+      if((seat+k)%3!==0){cyl(0x6f8753,x+.024,1.082,zz-.023,.028,.008,8);cyl(0x9d7144,x-.045,1.083,zz+.037,.031,.007,8);}
+      for(const n of [-1,1])pole(0x5e4a35,[x+.203,0.932,z-.166+n*.012],[x+.275,.934,z+.117+n*.012],.009);
+     }
+     const xx=4.22,zz=z+.14;
+     box(k===1?0x7f8776:0x9e8b70,xx,.934,zz,.50,.022,.41,0,.055,0);
+     for(const n of [-1,1])box(0x746955,xx+.008,.948,zz+n*.12,.47,.006,.014);
+     cyl(0x69746e,xx-.06,1.016,zz,.080,.139,14);cyl(0xb7b39d,xx-.06,1.090,zz,.082,.012,14);cyl(0x383e39,xx-.06,1.098,zz,.069,.006,14);
+    }
+    lamp(3.15,3.45,z,k===1?42:0);
   }
   for(let i=0;i<4;i++){const x=-5.6+i*.57,z=-6.6;mesh.face(pick([0xa99b77,0x8b6150,0x7a877c]),1,[x,2.23,z],[x+.43,2.30,z],[x+.45,1.71,z+.1],[x+.05,1.64,z+.12]);}
   pole(iron,[-5.9,2.3,-6.6],[-2.9,2.3,-6.6],.018);
@@ -195,7 +213,19 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
   for(const s of [-1,1]){for(let j=0;j<3;j++){const z=-8+j*6;box(stone,s*3.5,1.48,z,.73,2.96,.73);beam(stone,[s*3.5,2.97,z],[s*2.13,3.92,z],.59,.68);lamp(s*3.1,2.73,z,j===1?34:0);}}
   sign('旧水路通廊',0,2.68,-D+.2);for(let j=0;j<6;j++)box(0x4f6f69,-3.4,.039,-9+j*3,1.36,.025,2.94);crate(2.8,0,-3);crate(3.2,0,-5);
  }
- function freight(){for(let j=0;j<12;j++){let z=-D+1+j*1.95;box(0x6b685a,0,(12-j)*.16,z,7,.20,1.98,.08);if(j%3===0)lamp(4.25,3.4,z,j===6?51:0);}
+ function freight(){for(let j=0;j<12;j++){let z=-D+1+j*1.95;box(living?[0x6b685a,0x686758,0x6e695b,0x6b695c][j%4]:0x6b685a,0,(12-j)*.16,z,7,.20,1.98,.08);
+    if(living){
+     // Narrow flush joints and worn check marks on the board edges, not physical
+     // bumps. The plank shape in rampDeckTop and the drive scene stay unchanged.
+     const seamZ=z+.844,y=rampDeckTop(seamZ);
+     box(0x545348,0,y+.006,seamZ,6.92,.007,.023,.08);
+     for(const side of [-1,1]){
+      const zz=z+.19,yy=rampDeckTop(zz),xx=side*2.94;
+      box(0x82785d,xx,yy+.007,zz,.047,.009,.88,.08);
+      box(0x797057,xx-side*.077,yy+.006,zz,.045,.007,.45,.08);
+     }
+    }
+    if(j%3===0)lamp(4.25,3.4,z,j===6?51:0);}
   for(const s of [-1,1]){
     rail(s*3.8,-D+.5,s*3.8,D-1);for(let j=0;j<4;j++)crate(s*4.7,0,-8+j*4,.85,.85);
     pole(0x737469,[s*1.46,2.01,-13.2],[s*1.46,.15,8.9],.044);
@@ -298,19 +328,20 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
  }
  function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));scene.add(obj);extras.push(mat,obj.geometry);}
  add(mesh,false);add(glow,true);
- const neighbor=living&&id==='homes'?makeTownNeighbor(scene):null;
+ const stage=annexStage(rescued);
+ const street=living?makeStreetLife(scene,id,{stage,footHeight:(x,z)=>townFootHeight(id,x,z)}):null;
  // Candidate: the shared garage's own mechanic walks a short errand instead of
  // standing at his post. He is dropped from the static crowd so no double NPC.
  const errand=living&&id==='garage'?makeGarageErrand(scene):null;
- const locals=makeCitizenGroup(scene,occupants(id,annexStage(rescued)).filter(p=>!(neighbor&&p.id==='neighbor')&&!(errand&&p.id===GARAGE_ERRAND_OWNER)));
- const habitation=id==='homes'||id==='annex'?makeHearthHabitation(scene,id,annexStage(rescued)):null;
+ const locals=makeCitizenGroup(scene,(street?[]:occupants(id,stage)).filter(p=>!(errand&&p.id===GARAGE_ERRAND_OWNER)));
+ const habitation=id==='homes'||id==='annex'?makeHearthHabitation(scene,id,stage):null;
  const dressing=cavern?makeHearthLakeDressing(scene):id==='power'||id==='core'?makeHearthUtilityDressing(scene,id):null;
  const start=id==='guild'?[3.5,6.42,-D+2.9,2.85,-.17]:id==='lake'?[0,1.72,8,-.15,-.08]:id==='garage'?[.6,1.74,9,.07,.045]:id==='ramp'?[0,1.82,8,0,.04]:[0,1.73,7,0,.02];
  function clamp(x,z){if(id==='guild')return [T.MathUtils.clamp(x,-8.2,7.6),T.MathUtils.clamp(z,-D+1,-D+3.6),6.42];
   const range=cavern?.82:id==='garage'?2.05:id==='crossing'?4.02:1.60;
   return [T.MathUtils.clamp(x,-range,range),T.MathUtils.clamp(z,cavern?-4.9:-D+4-(id==='crossing'?3:0),cavern?11:D-2),id==='ramp'?1.83+(D-z)*.081:1.74];}
  const walkFloor=p=>townFootHeight(id,p.x,p.z,p.y);
- return {scene,camera,start,walkFloor,neighbor,errand,nearest(p){
+ return {scene,camera,start,walkFloor,street,errand,nearest(p){
    const near=nearestThreshold(stops,p);
    // The vehicle landing competes with the footway stops by distance, so no room
    // gains a second, ambiguous prompt.
@@ -332,5 +363,5 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    }
    renderer.render(scene,camera);
  },clamp,
- dispose(){neighbor?.dispose();errand?.dispose();springArt?.dispose();guildBill?.dispose();enhanced?.dispose();habitation?.dispose();dressing?.dispose();locals.dispose();for(const o of [...extras,...labels])o.dispose();scene.clear();}};
+ dispose(){street?.dispose();errand?.dispose();springArt?.dispose();guildBill?.dispose();enhanced?.dispose();habitation?.dispose();dressing?.dispose();locals.dispose();for(const o of [...extras,...labels])o.dispose();scene.clear();}};
 }

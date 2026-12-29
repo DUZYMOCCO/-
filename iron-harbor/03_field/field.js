@@ -52,16 +52,11 @@ export function startField(options={}){
   function event(e){
     events.push({type:e.type,id:e.id??e.marker?.id??null,at:+state.time.toFixed(2)});
     if(events.length>32)events.shift();
-    // The default route teaches the stockyard; a pinned trip already has its own guide.
-    if(e.type==='overlook'&&(!state.destination||state.destination==='salvage'))
-      controls.toast('峠を越えた。そのまま前進で積み場へ',2300);
     if(e.type==='cache')controls.toast('銅巻を積んだ。帰着で導線束 ×1',1750);
     if(e.type==='salvage')controls.salvageReceipt();
-    if(e.type==='return')controls.toast('帰着。工房で装甲を作ろう',1700);
     if(e.type==='ruin'||e.type==='town')controls.toast(e.marker.good+'を積んだ。工房へ戻ろう');
     if(e.type==='propCrush'){propArt.burst(e);smashed.remember(state.crushedProps);}
-    if(e.type==='railCrush'){railArt.burst(e);controls.toast('ガードレールを踏破',820);}
-    if(e.type==='obstacleScrape')controls.toast('障害物に沿って走行',820);
+    if(e.type==='railCrush')railArt.burst(e);
     if(e.type==='impact')controls.toast(e.edge?'この先は調査範囲の外。切り返そう':'後退して向きを変えよう',1350);
     if(e.type==='discover'&&e.marker.type!=='salvage')controls.toast(e.marker.name+'　｜　'+e.marker.trade);
     if(e.type==='workshop'&&!listeners.get('event')?.size)
@@ -167,7 +162,7 @@ export function startField(options={}){
   }
   resize();addEventListener('resize',resize);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;controls.release();controls.toast('描画を待っています',12000)});
-  canvas.addEventListener('webglcontextrestored',()=>{lost=false;previous=0;resize();controls.toast('描画を再開しました')});
+  canvas.addEventListener('webglcontextrestored',()=>{lost=false;previous=0;resize();controls.clearToast('描画を待っています')});
   document.addEventListener('visibilitychange',()=>{previous=0;carry=0});
   function pose(dt){
     const {x,y,z,heading:a}=state,fx=Math.sin(a),fz=-Math.cos(a);

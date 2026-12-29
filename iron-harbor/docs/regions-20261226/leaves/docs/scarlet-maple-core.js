@@ -97,19 +97,22 @@ export function mulberry32(seed) {
 
 // ---- 道（緩いカーブと小さな起伏）-------------------------------------------------------
 const ROAD = SCARLET_MAPLE_DRIVE.road;
+export const MAPLE_WIDE_LIMIT = 4400;
 const roadT = t => clamp(num(t), 0, ROAD.length);
 
 export function roadCenterX(t) {
   const s = roadT(t);
   let x = 0;
   for (const w of ROAD.curve) x += w.amp * Math.sin(w.freq * s + w.phase);
-  return x;
+  const beyond = Math.max(0, num(t) - ROAD.length);
+  return x + roadSlopeX(s) * 38 * (1 - Math.exp(-beyond / 38));
 }
 export function roadCenterY(t) {
   const s = roadT(t);
   let y = 0;
   for (const w of ROAD.rise) y += w.amp * Math.sin(w.freq * s + w.phase);
-  return y;
+  const beyond = Math.max(0, num(t) - ROAD.length);
+  return y + roadSlopeY(s) * 22 * (1 - Math.exp(-beyond / 22));
 }
 export function roadSlopeX(t) {
   const s = roadT(t);
@@ -125,11 +128,12 @@ export function roadSlopeY(t) {
 }
 // 道の座標 t（m、前方へ増える）と横 u（m、右が +）。世界 z = -t。
 export function roadFrame(t) {
-  const s = roadT(t), dx = roadSlopeX(s), len = Math.hypot(dx, 1);
+  const s = Math.max(0,num(t)), beyond=Math.max(0,s-ROAD.length);
+  const dx = roadSlopeX(s)*Math.exp(-beyond/38), len = Math.hypot(dx, 1);
   const fx = dx / len, fz = -1 / len;
   return {
     t: s, x: roadCenterX(s), y: roadCenterY(s), z: -s,
-    fx, fz, rx: -fz, rz: fx, slopeY: roadSlopeY(s),
+    fx, fz, rx: -fz, rz: fx, slopeY: roadSlopeY(s)*Math.exp(-beyond/22),
   };
 }
 export function roadPoint(t, u = 0) {
@@ -144,7 +148,7 @@ export function roadYaw(t) {
 export function terrainHeightAt(t, u = 0) {
   const s = roadT(t), d = Math.max(0, Math.abs(u) - ROAD.halfWidth - 0.35);
   const rise = d > 0 ? Math.min(7, Math.pow(d, 1.12) * 0.17) + 0.32 * Math.sin(s * 0.05 + u * 0.31) * Math.min(1, d) : 0;
-  return roadCenterY(s) - 0.16 + rise;
+  return roadCenterY(t) - 0.16 + rise;
 }
 
 // ---- 走行 ------------------------------------------------------------------------------
@@ -164,7 +168,7 @@ export function carYaw(drive) {
 }
 // 1ステップ。入力が無ければ惰性で 0 まで減速し、自動発車はしない。
 // 道の終わり（tMax / tMin）と横の余白（±lateralLimit）を越えない。
-export function stepDrive(state, input = {}, dt = 0) {
+export function stepDrive(state, input = {}, dt = 0, limit=ROAD.tMax) {
   const step = clamp(num(dt), 0, SCARLET_MAPLE_DRIVE.maxStep);
   const throttle = clamp(num(input?.throttle), -1, 1);
   const steer = clamp(num(input?.steer), -1, 1);
@@ -187,8 +191,8 @@ export function stepDrive(state, input = {}, dt = 0) {
     const grip = clamp01(Math.abs(nextSpeed) / DRIVE.gripSpeed);
     let nextT = t + nextSpeed * Math.cos(steer * DRIVE.steerYaw) * step;
     let nextU = u + steer * DRIVE.lateralRate * grip * (nextSpeed < 0 ? -1 : 1) * step;
-    if (nextT < ROAD.tMin || nextT > ROAD.tMax) {
-      nextT = clamp(nextT, ROAD.tMin, ROAD.tMax);
+    if (nextT < ROAD.tMin || nextT > limit) {
+      nextT = clamp(nextT, ROAD.tMin, limit);
       nextSpeed = 0;
     }
     nextU = clamp(nextU, -ROAD.lateralLimit, ROAD.lateralLimit);
@@ -234,7 +238,7 @@ export function mapleCameraPose(drive, aspect = 16 / 9) {
   const distance = CAM.distance + CAM.stretch * speedK;
   const height = CAM.height + CAM.stretchHeight * speedK;
   const base = roadPoint(drive?.t, drive?.u);
-  const camT = clamp(num(drive?.t) - Math.cos(yaw) * distance, 0, ROAD.length);
+  const camT = Math.max(0,num(drive?.t) - Math.cos(yaw) * distance);
   const position = [base[0] - fx * distance, roadCenterY(camT) + height, base[2] - fz * distance];
   const target = [base[0] + fx * CAM.lookAhead, base[1] + CAM.lookHeight, base[2] + fz * CAM.lookAhead];
   return {
@@ -450,7 +454,7 @@ const same = (a, b) => a === b || Math.abs(a - b) < 1e-12;
 // 1フレーム分の状態遷移。busy が false のフレームでフレームポンプは止まる。
 export function stepMaple(status, input = {}, dt = 0, flags = {}) {
   const beforeDrive = status.drive, beforeWind = status.wind;
-  const drive = stepDrive(beforeDrive, input, dt);
+  const drive = stepDrive(beforeDrive, input, dt, flags.roadLimit);
   const windStep = stepWind(beforeWind, dt, flags);
   const nextWind = {...beforeWind, time: windStep.time};
   const driveChanged = !same(drive.t, beforeDrive.t) || !same(drive.u, beforeDrive.u)

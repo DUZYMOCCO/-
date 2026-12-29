@@ -263,17 +263,67 @@ export function buildCart(K,material,{passenger=false,rearDurabilityGauge=false}
   h.box(P.oxide,[-.764,2.697,2.592],[.185,.187,.031],[-.077,.44,-.217],.012);
   h.box(P.red,[-.648,2.673,2.529],[.116,.167,.031],[.081,.379,-.199],.008);
   h.box(P.enamel,[-.971,2.741,2.58],[.059,.202,.022],[.148,-.182,-.17],0);
-  const mount=group('arcade-cannon-mount',body,[.54,2.64,-.48]);
-  h.cyl(P.dark,[.54,2.57,-.48],.40,.18,null,12);
-  const trim=new Batch();
-  trim.box(P.teal,[0,0,-.16],[.46,.38,.85],[0,0,.035],.06);
-  trim.cyl(P.iron,[0,.03,-.92],.20,1.26,zaxis,10);
-  trim.cyl(P.ochre,[0,.03,-.64],.216,.16,zaxis,10);
-  trim.cyl(P.brass,[0,.03,-1.29],.23,.14,zaxis,10);
-  trim.cyl(P.steel,[0,.03,-1.53],.275,.36,zaxis,10);
-  trim.cyl(P.void,[0,.03,-1.718],.205,.024,zaxis,10);
-  const sleeve=trim.finish(material,'arcade-cannon-sleeve',mount);
-  const lip=group('arcade-muzzle-socket',sleeve,[0,.03,-1.75]);
+  // Roof ring, armoured breech and rangefinder stay put as the tube recoils.
+  const mount=group('arcade-cannon-mount',body,[.25,3.03,-.58]);
+  // Park slightly to port so the tube clears the roof hatch in the rear view.
+  mount.rotation.y=.38;
+  const turret=new Batch();
+  turret.cyl(P.dark,[0,-.46,0],.78,.17,null,16);
+  turret.cyl(P.brass,[0,-.37,0],.75,.07,null,16);
+  turret.cyl(P.hull,[0,-.29,0],.82,.13,null,16,.76);
+  turret.box(P.teal,[0,.01,.035],[1.52,.79,1.55],null,.19);
+  turret.box(P.hull,[0,.04,-.7],[1.1,.79,.52],[.08,0,0],.14);
+  turret.cyl(P.iron,[0,.02,-.93],.405,.29,zaxis,12);
+  turret.box(P.dark,[0,.015,.805],[1.04,.37,.15],null,.056);
+  for(let k=-2;k<=2;k++)turret.box(P.steel,[k*.18,.025,.887],[.115,.26,.058],[0,0,-.21],.014);
+  for(const side of [-1,1]){
+    const x=side*.76;
+    turret.box(P.hull,[x,.015,-.04],[.21,.65,1.23],null,.09);
+    turret.box(P.ochre,[x,.012,.35],[.224,.66,.17],null,.04);
+    turret.cyl(P.iron,[x,.02,-.42],.286,.29,xaxis,12);
+    turret.cyl(P.nickel,[side*.92,.02,-.42],.154,.06,xaxis,8);
+    turret.box(P.ochre,[side*.589,.041,.76],[.103,.405,.094],null,.027);
+    for(const y of [-.113,.181])turret.cyl(P.nickel,[side*.59,y,.815],.032,.042,zaxis,6);
+  }
+  turret.cyl(P.dark,[-.22,.414,.08],.399,.07,null,12);
+  turret.cyl(P.teal,[-.22,.468,.08],.37,.067,null,12);
+  turret.box(P.hull,[.435,.477,-.135],[.39,.29,.54],null,.063);
+  turret.box(P.glow,[.435,.492,-.41],[.25,.084,.031],null,.012);
+  turret.box(P.amber,[.435,.487,.142],[.18,.047,.02]);
+  turret.finish(material,'砲塔・防盾と測距器',mount);
+
+  // One shared mesh for the field and gunner views. The bore points down -Z.
+  const tube=new Batch();
+  const band=(metal,z,r,d)=>tube.cyl(metal,[0,.02,-z],r,d,zaxis,16);
+  band(P.dark,2.14,.209,2.6);
+  band(P.teal,1.38,.31,.89);
+  band(P.brass,1.75,.325,.14);
+  band(P.iron,1.86,.292,.09);
+  band(P.steel,2.42,.218,1.02);
+  band(P.hull,2.16,.253,.37);
+  band(P.nickel,2.36,.252,.052);
+  for(const z of [2.66,2.79])band(P.ochre,z,.227,.078);
+  band(P.dark,3.16,.299,.69);
+  band(P.edge,3.49,.327,.11);
+  band(P.void,3.55,.235,.018);
+  tube.ring(P.iron,[0,.02,-3.555],.258,.031,null,16,5);
+  for(const side of [-1,1]){
+    tube.box(P.hull,[side*.267,.045,-1.36],[.185,.427,.81],null,.066);
+    tube.pipe(P.nickel,[side*.259,.128,-1.6],[side*.259,.128,-2.21],.055);
+    tube.box(P.teal,[side*.237,.032,-3.16],[.246,.489,.63],null,.074);
+    for(const z of [2.99,3.16,3.33]){
+      tube.box(P.void,[side*.357,.036,-z],[.02,.33,.088],[.19,0,0],.009);
+      tube.box(P.void,[side*.19,.276,-z],[.179,.03,.085],[0,0,-side*.23],.01);
+    }
+    for(const z of [1.12,1.49])tube.cyl(P.nickel,[side*.19,.276,-z],.043,.055,null,6);
+  }
+  tube.box(P.hull,[0,.322,-1.315],[.22,.109,.69],null,.034);
+  tube.box(P.ochre,[0,.38,-1.315],[.072,.015,.43]);
+  tube.box(P.iron,[0,.334,-3.27],[.091,.114,.23],null,.019);
+  tube.box(P.ivory,[0,.357,-3.15],[.051,.057,.018]);
+  const sleeve=tube.finish(material,'arcade-cannon-sleeve',mount);
+  sleeve.rotation.x=.092;
+  group('arcade-muzzle-socket',sleeve,[0,.02,-3.59]);
   const structure=h.finish(material,'組継ぎキャブ・板荷台',body);
   for(const side of [-1,1]){
     const s=x=>x*side;

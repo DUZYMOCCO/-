@@ -31,3 +31,49 @@ test('position outside the map is reported instead of drawn at a false point',()
   assert.equal(far.wreck,null);
   assert.equal(far.offRange,true);
 });
+
+test('mapHereInfo handles invalid coordinates for offRange and foot wreck', () => {
+  const wreck = { x: 0, z: 0 };
+  for (const bad of [
+    { x: null, z: 0 },
+    { x: 0, z: null },
+    { x: '0', z: 0 },
+    { x: 0, z: '10' },
+  ]) {
+    const info = mapHereInfo({
+      ...bad,
+      evacuationMode: 'foot',
+      evacuationSnapshot: { wreck },
+    });
+    assert.equal(info.here, null);
+    assert.equal(info.offRange, false);
+    assert.equal(info.wreck?.x, 50);
+    assert.equal(info.wreck?.z, 87);
+  }
+  const badWreck = mapHereInfo({
+    x: null, z: 0, evacuationMode: 'foot',
+    evacuationSnapshot: { wreck: { x: '0', z: 0 } },
+  });
+  assert.equal(badWreck.wreck, null);
+
+  const notFoot = mapHereInfo({
+    x: null, z: 0, evacuationMode: 'vehicle', evacuationSnapshot: { wreck },
+  });
+  assert.equal(notFoot.wreck, null);
+
+  const overlap = mapHereInfo({
+    x: 0, z: 0, evacuationMode: 'foot', evacuationSnapshot: { wreck },
+  });
+  assert.equal(overlap.here?.x, 50);
+  assert.equal(overlap.here?.z, 87);
+  assert.equal(overlap.offRange, false);
+  assert.equal(overlap.wreck, null);
+
+  const out = mapHereInfo({
+    x: 1000, z: 0, evacuationMode: 'foot', evacuationSnapshot: { wreck },
+  });
+  assert.equal(out.here, null);
+  assert.equal(out.offRange, true);
+  assert.equal(out.wreck?.x, 50);
+  assert.equal(out.wreck?.z, 87);
+});

@@ -159,10 +159,19 @@ export function nextClaims(ledger,wreck){
 
 // Explicit player action. Nothing is salvaged until this is called, and a failed
 // ledger write reports failure so the caller can leave the wreck untouched.
+// A paid receipt remains authoritative even after the field ledger is pruned.
+function hasReceipt(workshop,id){
+  return !!id&&Array.isArray(workshop?.receipts)&&workshop.receipts.includes(id);
+}
+export function isWreckClaimed(wreckId,workshop,ledger){
+  const id=claimId(wreckId);
+  return !!id&&(hasReceipt(workshop,id)||has(ledger?.claims??{},id));
+}
+
 export function openClaim(storage,wreck,workshop=null){
   const ledger=readClaims(storage);
   const id=claimId(wreck?.id);
-  const paid=!!id&&Array.isArray(workshop?.receipts)&&workshop.receipts.includes(id);
+  const paid=hasReceipt(workshop,id);
   if(paid)return {ok:true,claim:null,paid:true,ledger,stored:false};
   if(id&&has(ledger.claims,id))return {ok:true,claim:ledger.claims[id],paid:false,ledger,stored:false};
   const next=nextClaims(ledger,wreck);
