@@ -5,10 +5,10 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { createCityPlan } from './city-plan.js?v=31';
-import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=35';
-import { Konbini3DView } from './scene-controller.js?v=35';
+import { createCityPlan } from './city-plan.js?v=36';
+import { createRoadMap } from './road-map.js?v=36';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=36';
+import { Konbini3DView } from './scene-controller.js?v=36';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -41,7 +41,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=34', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=36', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -68,6 +68,8 @@ export default {
     this.punchLast = { x: 0, y: 0 };
     this.punchHeld = false;
 
+    this.menuOpen = false;
+
     this.buildDOM();
     this.roadMap=createRoadMap(this.rootEl);
     this.view = new Konbini3DView(this.canvas);
@@ -75,6 +77,7 @@ export default {
     this.game.setTimeOfDay?.('noon');
     this.view.setTimeOfDay?.('noon');
     this.cityPlan=createCityPlan(this.rootEl,this.view,this.game,()=>{
+      this.setMenuOpen(false);
       this.keys.clear();
       this.stickPointerId=this.lookPointerId=null;
       this.stickVec.x=this.stickVec.y=0;
@@ -106,9 +109,8 @@ export default {
         <div class="k3-shout hidden" id="k3-shout"></div>
         <div class="k3-notice" id="k3-notice"></div>
 
-        <!-- 左上フローティングHUD -->
+        <!-- 左上フローティングHUD（ドライブ中は左下に極小透かし数値のみ） -->
         <div class="k3-hud-tl">
-          <button type="button" class="k3-icon-btn k3-back-btn" id="k3-back" aria-label="工房にもどる">‹</button>
           <div class="k3-pill">
             <span class="k3-time" id="k3-time">01:30</span>
             <span class="k3-rating" id="k3-rating">⭐100%</span>
@@ -117,10 +119,35 @@ export default {
           </div>
         </div>
 
-        <!-- 右上時間帯・消音 -->
+        <!-- 右上コンパクトメニュー -->
         <div class="k3-hud-tr">
-          <button type="button" class="k3-icon-btn" id="k3-tod-btn" aria-label="時間帯切替">🌇</button>
-          <button type="button" class="k3-icon-btn" id="k3-sound" aria-label="サウンド切替">🔊</button>
+          <button type="button" class="k3-menu-btn" id="k3-menu-btn" aria-label="メニュー" aria-expanded="false">☰</button>
+          <div class="k3-menu-panel hidden" id="k3-menu-panel">
+            <div class="k3-menu-seg" id="k3-spectate-modes">
+              <button type="button" class="k3-mode-pill active" id="k3-mode-walk">🚶 徒歩</button>
+              <button type="button" class="k3-mode-pill" id="k3-mode-drive">🚗 車</button>
+              <button type="button" class="k3-mode-pill" id="k3-mode-fly">✈️ 空</button>
+            </div>
+            <div class="k3-menu-grid" id="k3-spectate-nav">
+              <div class="k3-menu-plan-slot" id="k3-menu-plan-slot"></div>
+              <button type="button" class="k3-menu-item" id="k3-warp-kyujo">⛰️ 球場前の坂</button>
+              <button type="button" class="k3-menu-item" id="k3-warp-store">🏪 美原町</button>
+            </div>
+            <div class="k3-menu-stack" id="k3-spectate-tools">
+              <button type="button" class="k3-btn-blast" id="k3-blast-btn">💥 爆破</button>
+              <div class="k3-menu-subrow">
+                <button type="button" class="k3-menu-item hidden" id="k3-restore-btn">↺ 復元</button>
+                <button type="button" class="k3-menu-item hidden" id="k3-repair-car">🔧 修理</button>
+              </div>
+              <button type="button" class="k3-menu-item hidden" id="k3-focus-clerk">📸 店員</button>
+              <button type="button" class="k3-menu-item hidden" id="k3-work-btn">🏢 出勤</button>
+            </div>
+            <div class="k3-menu-foot">
+              <button type="button" class="k3-icon-btn" id="k3-tod-btn" aria-label="時間帯切替">☀️</button>
+              <button type="button" class="k3-icon-btn" id="k3-sound" aria-label="サウンド切替">🔊</button>
+              <button type="button" class="k3-icon-btn k3-back-btn" id="k3-back" aria-label="工房にもどる">‹</button>
+            </div>
+          </div>
         </div>
 
         <!-- 左スティック表示 -->
@@ -128,35 +155,17 @@ export default {
           <div class="k3-stick-knob" id="k3-stick-knob"></div>
         </div>
 
-        <!-- 右下アクションボタン -->
+        <!-- 右下アクションボタン（シフトモード用） -->
         <div class="k3-actions" id="k3-shift-actions">
           <button type="button" class="k3-btn-ctx" id="k3-ctx-btn" disabled>📟 レジ</button>
           <button type="button" class="k3-btn-ctx ready hidden" id="k3-end-shift">🏠 バイトを終えて帰る</button>
           <button type="button" class="k3-btn-punch" id="k3-punch-btn">🔨 殴る！</button>
         </div>
 
-        <!-- 見学・ドライブ・空飛行モード右下ボタン -->
-        <div class="k3-actions hidden" id="k3-spectate-actions">
-          <div class="k3-mode-row">
-            <button type="button" class="k3-mode-pill active" id="k3-mode-walk">🚶 徒歩</button>
-            <button type="button" class="k3-mode-pill" id="k3-mode-drive">🚗 車</button>
-            <button type="button" class="k3-mode-pill" id="k3-mode-fly">✈️ 空</button>
-          </div>
-          <div class="k3-mode-row hidden" id="k3-fly-alt-row">
-            <button type="button" class="k3-btn-ctx ready" id="k3-fly-up">⬆️ 上昇</button>
-            <button type="button" class="k3-btn-ctx ready" id="k3-fly-down">⬇️ 下降</button>
-          </div>
-          <div class="k3-mode-row">
-            <button type="button" class="k3-btn-ctx ready hidden" id="k3-restore-btn">町を復元</button>
-            <button type="button" class="k3-btn-ctx ready hidden" id="k3-repair-car">車を修理</button>
-            <button type="button" class="k3-btn-blast" id="k3-blast-btn">💥 ぶっ壊す</button>
-          </div>
-          <div class="k3-mode-row">
-            <button type="button" class="k3-btn-ctx ready hidden" id="k3-focus-clerk">📸 店員</button>
-            <button type="button" class="k3-btn-ctx ready" id="k3-warp-kyujo">⛰️ 球場前の坂</button>
-            <button type="button" class="k3-btn-ctx ready hidden" id="k3-warp-store">🏪 店へ</button>
-            <button type="button" class="k3-btn-ctx ready hidden" id="k3-work-btn">🏢 出勤</button>
-          </div>
+        <!-- 空飛行モード高度ボタン（極小アイコンのみ） -->
+        <div class="k3-fly-alt hidden" id="k3-fly-alt-row">
+          <button type="button" class="k3-fly-btn" id="k3-fly-up" aria-label="上昇">▲</button>
+          <button type="button" class="k3-fly-btn" id="k3-fly-down" aria-label="下降">▼</button>
         </div>
 
         <!-- 帰宅カットシーンバナー -->
@@ -168,12 +177,11 @@ export default {
         <!-- タイトルモーダル -->
         <div class="k3-modal" id="k3-title-modal">
           <div class="k3-card">
-            <div class="k3-title">所沢ドライブシミュレータ 3D</div>
-            <div class="k3-sub">国土地理院 5m実地形（PNG標高タイル）<br>坂道・起伏・鉄道・所沢市全域ドライブ＆空散歩</div>
+            <div class="k3-title">所沢ドライブ 3D</div>
             <div class="k3-meta" id="k3-title-meta"></div>
-            <button type="button" class="k3-btn primary" id="k3-start-btn">🚗 美原町からドライブ開始</button>
-            <button type="button" class="k3-btn" id="k3-kyujo-btn">⛰️ 西武球場前の急坂を走る（5m実地形）</button>
-            <button type="button" class="k3-btn" id="k3-spectate-btn">✈️ 空から所沢を見る</button>
+            <button type="button" class="k3-btn primary" id="k3-start-btn">🚗 美原町を走る</button>
+            <button type="button" class="k3-btn" id="k3-kyujo-btn">⛰️ 西武球場前の坂を走る</button>
+            <button type="button" class="k3-btn" id="k3-spectate-btn">✈️ 空から見る</button>
           </div>
         </div>
 
@@ -236,8 +244,12 @@ export default {
     this.salesEl = q('#k3-sales');
     this.todBtn = q('#k3-tod-btn');
     this.soundBtn = q('#k3-sound');
+    this.menuBtn = q('#k3-menu-btn');
+    this.menuPanel = q('#k3-menu-panel');
+    this.spectateModesEl = q('#k3-spectate-modes');
+    this.spectateNavEl = q('#k3-spectate-nav');
+    this.spectateToolsEl = q('#k3-spectate-tools');
     this.shiftActionsEl = q('#k3-shift-actions');
-    this.spectateActionsEl = q('#k3-spectate-actions');
     this.modeWalkBtn = q('#k3-mode-walk');
     this.modeDriveBtn = q('#k3-mode-drive');
     this.modeFlyBtn = q('#k3-mode-fly');
@@ -269,11 +281,18 @@ export default {
       this.destroy();
       this.onBackToHub();
     });
-    this.todBtn.addEventListener('click', () => {
+    this.menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setMenuOpen(!this.menuOpen);
+      this.syncHUD();
+    });
+    this.todBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.game.cycleTimeOfDay();
       this.syncHUD();
     });
-    this.soundBtn.addEventListener('click', () => {
+    this.soundBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const muted = sound.toggleMute();
       storage.setSoundMuted(muted);
       this.updateSoundBtn();
@@ -286,19 +305,28 @@ export default {
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
     this.warpKyujoBtn.addEventListener('click', () => {
       this.game.warpToSeibuKyujo();
+      this.setMenuOpen(false);
       this.syncHUD();
     });
-    this.warpStoreBtn.addEventListener('click', () => { this.game.warpToStore(); this.syncHUD(); });
+    this.warpStoreBtn.addEventListener('click', () => {
+      this.game.warpToStore();
+      this.setMenuOpen(false);
+      this.syncHUD();
+    });
     this.blastBtn.addEventListener('click', (e) => { e.stopPropagation(); this.triggerBlast(); });
     this.restoreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.view.restoreTown(this.game);
       this.syncHUD();
     });
-    this.repairCarBtn.addEventListener('click', () => { this.game.repairCar(); this.syncHUD(); });
-    q('#k3-mode-walk').addEventListener('click', () => { this.game.setTravelMode('walk'); this.syncHUD(); });
-    q('#k3-mode-drive').addEventListener('click', () => { this.game.setTravelMode('drive'); this.syncHUD(); });
-    q('#k3-mode-fly').addEventListener('click', () => { this.game.setTravelMode('fly'); this.syncHUD(); });
+    this.repairCarBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.repairCar();
+      this.syncHUD();
+    });
+    q('#k3-mode-walk').addEventListener('click', () => { this.game.setTravelMode('walk'); this.setMenuOpen(false); this.syncHUD(); });
+    q('#k3-mode-drive').addEventListener('click', () => { this.game.setTravelMode('drive'); this.setMenuOpen(false); this.syncHUD(); });
+    q('#k3-mode-fly').addEventListener('click', () => { this.game.setTravelMode('fly'); this.setMenuOpen(false); this.syncHUD(); });
     const bindHoldAlt = (id, dir) => {
       const btn = q(id);
       const start = (e) => { e.preventDefault(); e.stopPropagation(); this.game.setFlyVertical(dir); };
@@ -347,7 +375,12 @@ export default {
     // 左画面タッチ＝仮想スティック、右画面ドラッグ＝視点回転、右クイックタップ＝殴る！
     this.onPointerDown = (e) => {
       if (this.game.phase !== 'playing' && this.game.phase !== 'spectate') return;
-      if (this.cityPlan.open || e.target.closest('button, .k3-modal')) return;
+      if (this.cityPlan.open || e.target.closest('button, .k3-modal, .k3-menu-panel')) return;
+      if (this.menuOpen) {
+        this.setMenuOpen(false);
+        this.syncHUD();
+        return;
+      }
       e.preventDefault();
       unlockSfx();
       const rect = this.rootEl.getBoundingClientRect();
@@ -448,6 +481,11 @@ export default {
     this.onKeyDown = (e) => {
       if(this.cityPlan.keydown(e))return;
       const k = e.key.toLowerCase();
+      if (k === 'escape' && this.menuOpen) {
+        this.setMenuOpen(false);
+        this.syncHUD();
+        return;
+      }
       this.keys.add(k);
       if (this.game.phase === 'spectate') {
         if (k === '1') { this.game.setTravelMode('walk'); this.syncHUD(); }
@@ -496,6 +534,16 @@ export default {
     if (r.width > 0 && r.height > 0) this.view.resize(r.width, r.height);
   },
 
+  setMenuOpen(open) {
+    this.menuOpen = Boolean(open);
+    if (this.menuPanel) this.menuPanel.classList.toggle('hidden', !this.menuOpen);
+    if (this.menuBtn) {
+      this.menuBtn.classList.toggle('open', this.menuOpen);
+      this.menuBtn.textContent = this.menuOpen ? '✕' : '☰';
+      this.menuBtn.setAttribute('aria-expanded', String(this.menuOpen));
+    }
+  },
+
   updateSoundBtn() {
     this.soundBtn.textContent = sound.isMuted ? '🔇' : '🔊';
   },
@@ -515,12 +563,13 @@ export default {
   },
 
   updateTitleMeta() {
-    this.startBtn.textContent = '🚗 美原町からドライブ開始';
-    this.titleMeta.textContent = `国土地理院 DEM5A PNG 16セル（5mメッシュ） · v${GAME_VERSION}`;
+    this.startBtn.textContent = '🚗 美原町を走る';
+    this.titleMeta.textContent = `v${GAME_VERSION}`;
   },
 
   startDrive(preset = 'mihara') {
     unlockSfx();
+    this.setMenuOpen(false);
     this.titleModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
@@ -538,6 +587,7 @@ export default {
 
   startRun(nextDay = false) {
     unlockSfx();
+    this.setMenuOpen(false);
     this.titleModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
@@ -550,6 +600,7 @@ export default {
 
   startSpectate(atHome=false) {
     unlockSfx();
+    this.setMenuOpen(false);
     this.titleModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
@@ -567,6 +618,7 @@ export default {
   },
 
   returnToTitle() {
+    this.setMenuOpen(false);
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
     this.commuteModal.classList.add('hidden');
@@ -667,6 +719,7 @@ export default {
     const isCommute = g.phase === 'commute_home';
     const mode = isSpectate ? (g.player.travelMode || 'walk') : 'walk';
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
+    this.rootEl.classList.toggle('is-spectate', isSpectate);
     this.roadMap.update(mode==='drive'?g.player:null,this.view.store.miharaTown.getRoadMap());
     if (isSpectate) {
       if (mode === 'drive') {
@@ -674,30 +727,32 @@ export default {
         const absElev = (71.58 + (g.player.elevationM || 0)).toFixed(1);
         const grade = g.player.gradePct || 0;
         const gSign = grade >= 0.05 ? '+' : (grade <= -0.05 ? '' : '±');
-        this.timeEl.textContent = `🚗 ${kmh}km/h · ${absElev}m (${gSign}${Math.abs(grade) < 0.05 ? '0.0' : grade.toFixed(1)}%)`;
+        this.timeEl.textContent = `${kmh} km/h  ${absElev}m  ${gSign}${Math.abs(grade) < 0.05 ? '0.0' : grade.toFixed(1)}%`;
       } else if (mode === 'fly') {
-        this.timeEl.textContent = `✈️ 高度 ${Math.round(g.player.alt || 0)}m`;
+        this.timeEl.textContent = `${Math.round(g.player.alt || 0)}m`;
       } else {
-        this.timeEl.textContent = '👀 見学中';
+        this.timeEl.textContent = '';
       }
       this.modeWalkBtn.classList.toggle('active', mode === 'walk');
       this.modeDriveBtn.classList.toggle('active', mode === 'drive');
       this.modeFlyBtn.classList.toggle('active', mode === 'fly');
       this.flyAltRow.classList.toggle('hidden', mode !== 'fly');
       this.focusClerkBtn.classList.add('hidden');
-      this.warpStoreBtn.classList.toggle('hidden', Math.hypot(g.player.x, g.player.z) < 28);
+      this.warpStoreBtn.classList.remove('hidden');
     } else {
       this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
+      this.flyAltRow.classList.add('hidden');
     }
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
     this.ratingEl.classList.toggle('hidden', isSpectate);
     this.hitsEl.textContent = isSpectate
       ? `🏚️${g.destroyedBuildings}`
       : `💥${g.defeatedCount}`;
+    this.hitsEl.classList.toggle('hidden', isSpectate);
     if (this.restoreBtn) {
       this.restoreBtn.classList.toggle('hidden', !isSpectate || !g.hasRestorableTown());
       this.restoreBtn.disabled = false;
-      this.restoreBtn.textContent = '町を復元';
+      this.restoreBtn.textContent = `↺ 復元 (${g.destroyedBuildings})`;
     }
     this.repairCarBtn.classList.toggle('hidden', !g.canRepairCar());
     if (this.blastBtn && isSpectate) {
@@ -717,12 +772,14 @@ export default {
 
     this.shiftActionsEl.classList.toggle('hidden', g.phase !== 'playing');
     this.endShiftBtn.classList.toggle('hidden', !g.canEndShiftAtExit());
-    this.spectateActionsEl.classList.toggle('hidden', !isSpectate);
+    this.spectateModesEl.classList.toggle('hidden', !isSpectate);
+    this.spectateNavEl.classList.toggle('hidden', !isSpectate);
+    this.spectateToolsEl.classList.toggle('hidden', !isSpectate);
     this.commuteBarEl.classList.toggle('hidden', !isCommute);
     this.rootEl.classList.toggle('is-returning',isCommute||g.phase==='commute_done');
     if(isCommute)this.tripLabel.textContent=this.view.commuteLabel||'帰宅中';
     if (this.crosshairEl) {
-      this.crosshairEl.classList.toggle('hidden', g.phase !== 'playing' && !isSpectate);
+      this.crosshairEl.classList.toggle('hidden', !(g.phase === 'playing' || (isSpectate && this.menuOpen)));
     }
 
     const hint = g.getContextHint();
@@ -749,8 +806,7 @@ export default {
     }
 
     const notice = g.getHUDNotice();
-    const suppressStoreNotice = isSpectate && notice && /非番|解体資金|店員|撃退|侵入|喫煙|落書き|棚荒らし|花火|酔っ払い|ぶち抜き|会計|ピッ！|レジ|片付け|万引き|待たせ|殴っ|店外/.test(notice.text);
-    if (notice && !suppressStoreNotice) {
+    if (!isSpectate && notice) {
       this.noticeEl.textContent = notice.text;
       this.noticeEl.className = `k3-notice show ${notice.tone}`;
     } else {
@@ -804,7 +860,7 @@ export default {
     this.game.step(dt);
     this.processEvents();
     this.cityPlan.update();
-    this.view.render(this.game, dt, moving);
+    this.view.render(this.game, dt, moving, this.menuOpen);
     for (const kind of this.view.store.miharaTown.drainImpacts()) playMaterialImpact(kind);
     this.syncHUD();
 

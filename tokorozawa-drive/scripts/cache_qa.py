@@ -18,7 +18,7 @@ def check(p, url, out, ver):
       const cache = await caches.open('game-tokorozawa-drive-' + ver);
       const entry = await import(prefix + 'js/index.js');
       const three = await import(prefix + 'vendor/r188/three.module.min.js');
-      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=35');
+      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=36');
       const t5 = await (await fetch(prefix + 'assets/map/terrain-5m/index.json?v=1')).json();
       const cityRoads = await (await fetch(prefix + 'assets/map/city-roads/index.json?v=31')).json();
       const lazyBin = !(await cache.match(prefix + 'assets/map/terrain-5m/t-5_-4.bin', { ignoreSearch: true }));
@@ -32,7 +32,7 @@ def check(p, url, out, ver):
         files: (await cache.keys()).length,
       };
     }""", ver)
-    assert result['gameVersion'] == '1.1.0', result
+    assert result['gameVersion'] == '1.2.0', result
     assert result['revision'] == '188' and result['init'] == 'function', result
     assert result['terrainCells'] == 16 and result['cityMajor'] > 1000 and result['lazyBin'], result
     assert 'game-tokorozawa-drive-v1' not in keys, keys

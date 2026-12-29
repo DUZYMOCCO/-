@@ -1,8 +1,9 @@
-"""Real-browser QA for tokorozawa-drive v1.1.0:
+"""Real-browser QA for tokorozawa-drive v1.2.0:
 1. Verify Studio Hub shows the new standalone card '所沢ドライブシミュレータ 3D'
-2. Launch into 西武球場前の急坂 (5m real terrain), drive forward, capture screenshot & telemetry
-3. Switch to 美原町 drive mode, capture screenshot & verify free unlimited blast button (no ¥ cost)
-4. Reuse active tab to verify outer 4km zone (x≈580, z≈12 inside cell (0,0) — user screenshot spot!)
+2. Launch into 西武球場前の急坂 (5m real terrain), drive forward, verify clean HUD (menu/crosshair/notice hidden), capture 02_seibu_kyujo_hill_day.png
+3. Open compact menu, verify free unlimited blast button & menu panel layout, capture 05_compact_menu_open.png
+4. Warp to 美原町 via menu (verify menu auto-closes), drive forward, capture 03_mihara_drive_day.png and mobile portrait 06_mobile_portrait_clean.png
+5. Reuse active tab to verify outer 4km zone (x≈580, z≈12 inside cell (0,0))
    road/terrain vertices deformed to live 5m DEM and capture 04_outer_4km_5m_seam.png
 Run from D:\\Konbini_Astra_430\\tokorozawa-drive:
   python -B -X utf8 scripts/terrain_5m_qa.py
@@ -86,14 +87,44 @@ def main():
                 samples.append(page.evaluate("() => document.getElementById('k3-time')?.textContent || ''"))
             page.keyboard.up('w')
             page.wait_for_timeout(400)
-            page.screenshot(path=str(OUT / '02_seibu_kyujo_hill_day.png'))
-            print('[QA] 02_seibu_kyujo_hill_day.png saved | HUD samples:', samples[-3:], flush=True)
-
-            # 3. Warp back to 美原町 store & drive a moment
-            page.evaluate("""() => {
-                const btn = document.getElementById('k3-warp-store');
-                if (btn) btn.click();
+            kyujo_clean = page.evaluate("""() => {
+              const menu = document.getElementById('k3-menu-panel');
+              const cross = document.getElementById('k3-crosshair');
+              const notice = document.getElementById('k3-notice');
+              const hits = document.getElementById('k3-hits');
+              return {
+                menuHidden: !!menu && menu.classList.contains('hidden'),
+                crossHidden: !!cross && cross.classList.contains('hidden'),
+                noticeHidden: !notice || !notice.classList.contains('show'),
+                hitsHidden: !!hits && hits.classList.contains('hidden'),
+              };
             }""")
+            assert all(kyujo_clean.values()), f'drive screen still cluttered: {kyujo_clean}'
+            page.screenshot(path=str(OUT / '02_seibu_kyujo_hill_day.png'))
+            print('[QA] 02_seibu_kyujo_hill_day.png saved | HUD samples:', samples[-3:], '| clean:', kyujo_clean, flush=True)
+
+            # 3. Open compact menu, verify free unlimited blast button, then warp back to 美原町
+            page.click('#k3-menu-btn')
+            page.wait_for_timeout(300)
+            blast_info = page.evaluate("""() => {
+              const panel = document.getElementById('k3-menu-panel');
+              const btn = document.getElementById('k3-blast-btn');
+              const plan = document.getElementById('k3-plan-btn');
+              const r = panel?.getBoundingClientRect();
+              return {
+                menuVisible: !!panel && !panel.classList.contains('hidden'),
+                text: btn?.textContent || '',
+                disabled: !!btn?.disabled,
+                planInMenu: !!panel && !!plan && panel.contains(plan),
+                panelRect: r ? { w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), bottom: Math.round(r.bottom) } : null,
+              };
+            }""")
+            assert blast_info['menuVisible'] and blast_info['planInMenu'], f'menu check failed: {blast_info}'
+            assert '¥' not in blast_info['text'] and not blast_info['disabled'], f'blast button still restricted: {blast_info}'
+            page.screenshot(path=str(OUT / '05_compact_menu_open.png'))
+            print('[QA] 05_compact_menu_open.png saved | blast:', blast_info, flush=True)
+
+            page.click('#k3-warp-store')
             page.wait_for_timeout(2500)
             page.keyboard.down('w')
             page.wait_for_timeout(900)
@@ -101,28 +132,49 @@ def main():
             page.wait_for_timeout(400)
             page.screenshot(path=str(OUT / '03_mihara_drive_day.png'))
             hud_mihara = page.evaluate("() => document.getElementById('k3-time')?.textContent || ''")
-            blast_info = page.evaluate("""() => {
-              const btn = document.getElementById('k3-blast-btn');
-              return { text: btn?.textContent || '', disabled: !!btn?.disabled };
-            }""")
-            assert '¥' not in blast_info['text'] and not blast_info['disabled'], f'blast button still restricted: {blast_info}'
             hud_clean = page.evaluate("""() => {
+              const menu = document.getElementById('k3-menu-panel');
+              const cross = document.getElementById('k3-crosshair');
               const shout = document.getElementById('k3-shout');
               const notice = document.getElementById('k3-notice');
               const rating = document.getElementById('k3-rating');
               const sales = document.getElementById('k3-sales');
+              const hits = document.getElementById('k3-hits');
               return {
+                menuHidden: !!menu && menu.classList.contains('hidden'),
+                crossHidden: !!cross && cross.classList.contains('hidden'),
                 shoutHidden: !shout || shout.classList.contains('hidden'),
                 noticeText: notice?.textContent || '',
                 ratingHidden: !rating || rating.classList.contains('hidden'),
                 salesHidden: !sales || sales.classList.contains('hidden'),
+                hitsHidden: !hits || hits.classList.contains('hidden'),
               };
             }""")
+            assert hud_clean['menuHidden'], f'menu did not auto-close after warp: {hud_clean}'
+            assert hud_clean['crossHidden'], f'crosshair visible when menu closed: {hud_clean}'
             assert hud_clean['shoutHidden'], f'shout telop visible in drive mode: {hud_clean}'
-            for bad in ('店員', '撃退', '侵入', '会計', 'お客様'):
-                assert bad not in hud_clean['noticeText'], f'leftover store notice visible: {hud_clean}'
-            assert hud_clean['ratingHidden'] and hud_clean['salesHidden'], f'store HUD pills still visible: {hud_clean}'
-            print('[QA] 03_mihara_drive_day.png saved | HUD:', hud_mihara, '| blast:', blast_info, '| clean:', hud_clean, flush=True)
+            assert hud_clean['noticeText'] == '', f'notice toast visible in drive mode: {hud_clean}'
+            assert hud_clean['ratingHidden'] and hud_clean['salesHidden'] and hud_clean['hitsHidden'], f'store/hits HUD pills still visible: {hud_clean}'
+            print('[QA] 03_mihara_drive_day.png saved | HUD:', hud_mihara, '| clean:', hud_clean, flush=True)
+
+            # Mobile portrait layout check (390x844)
+            page.set_viewport_size({'width': 390, 'height': 844})
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT / '06_mobile_portrait_clean.png'))
+            mobile_check = page.evaluate("""() => {
+              const map = document.getElementById('k3-road-map')?.getBoundingClientRect();
+              const menuBtn = document.getElementById('k3-menu-btn')?.getBoundingClientRect();
+              const tel = document.getElementById('k3-time')?.getBoundingClientRect();
+              return {
+                map: map ? { l: Math.round(map.left), t: Math.round(map.top), r: Math.round(map.right), b: Math.round(map.bottom) } : null,
+                menuBtn: menuBtn ? { l: Math.round(menuBtn.left), t: Math.round(menuBtn.top), r: Math.round(menuBtn.right), b: Math.round(menuBtn.bottom) } : null,
+                tel: tel ? { l: Math.round(tel.left), t: Math.round(tel.top), r: Math.round(tel.right), b: Math.round(tel.bottom) } : null,
+              };
+            }""")
+            assert mobile_check['map'] and mobile_check['menuBtn'] and mobile_check['map']['r'] < mobile_check['menuBtn']['l'], f'map overlaps menu button on mobile: {mobile_check}'
+            print('[QA] 06_mobile_portrait_clean.png saved | mobile:', mobile_check, flush=True)
+            page.set_viewport_size({'width': 1280, 'height': 720})
+            page.wait_for_timeout(200)
 
             # 4. Reuse active page (avoids background-tab rAF throttling!) to verify outer 4km road/terrain deformation
             # directly at the user's screenshot spot (x≈580, z≈12 inside cell (0,0)).
@@ -130,8 +182,8 @@ def main():
             page.set_content('<!doctype html><body style="margin:0;overflow:hidden"><canvas id="c" style="width:100vw;height:100vh;display:block"></canvas></body>')
             seam_check = page.evaluate("""async () => {
               const [{ Konbini3DView }, { KonbiniActionGame }] = await Promise.all([
-                import('/tokorozawa-drive/js/scene-controller.js?v=35'),
-                import('/tokorozawa-drive/js/engine.js?v=35'),
+                import('/tokorozawa-drive/js/scene-controller.js?v=36'),
+                import('/tokorozawa-drive/js/engine.js?v=36'),
               ]);
               const g = new KonbiniActionGame();
               g.startSpectate(false);
@@ -210,6 +262,9 @@ def main():
                 'consoleErrors': console_errors,
                 'kyujoSamples': samples,
                 'miharaHud': hud_mihara,
+                'kyujoClean': kyujo_clean,
+                'miharaClean': hud_clean,
+                'mobileCheck': mobile_check,
                 'blastInfo': blast_info,
                 'outerSeamCheck': seam_check,
             }

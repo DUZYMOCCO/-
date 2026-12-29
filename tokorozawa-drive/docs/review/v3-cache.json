@@ -1,0 +1,14 @@
+{
+  "gameVersion": "1.2.0",
+  "revision": "188",
+  "init": "function",
+  "terrainCells": 16,
+  "cityMajor": 5112,
+  "lazyBin": true,
+  "files": 159,
+  "keys": [
+    "studio-shell-v245",
+    "game-konbini-3d-v34",
+    "game-tokorozawa-drive-v3"
+  ]
+}

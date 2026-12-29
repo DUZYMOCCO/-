@@ -11,7 +11,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=35';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=35';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=36';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 
 const SKY_LANDMARKS = [
@@ -663,7 +663,7 @@ export class Konbini3DView {
     }
   }
 
-  render(game, dt = 0.016, moving = false) {
+  render(game, dt = 0.016, moving = false, showBlastPreview = false) {
     if(!this.townQueued && this.store.miharaTown.isReady()){
       this.townQueued=true;
       this.store.miharaTown.warmupDestruction?.(this.renderer, this.camera, this.scene);
@@ -1121,7 +1121,7 @@ export class Konbini3DView {
         const hitCount = this.store.countTargetsInRadius
           ? this.store.countTargetsInRadius(hit.x, hit.z, spec.radius)
           : 0;
-        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, !driving || Math.abs(game.player.carSpeed)<.5, driving);
+        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, Boolean(showBlastPreview) && (!driving || Math.abs(game.player.carSpeed)<.5), driving);
         this.lastBlastPreview = { hit, hitCount, spec };
       } else {
         this.store.setBlastPreview(0, 0, 0, 1, 0, false);

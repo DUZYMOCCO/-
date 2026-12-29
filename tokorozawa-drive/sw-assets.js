@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v2',
-  gameVersion: '1.1.0',
+  version: 'v3',
+  gameVersion: '1.2.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',

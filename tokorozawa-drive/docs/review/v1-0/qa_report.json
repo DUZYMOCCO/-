@@ -18,21 +18,64 @@
     "Failed to load resource: the server responded with a status of 404 (File not found)"
   ],
   "kyujoSamples": [
-    "🚗 1km/h · 113.3m (-5.7%)",
-    "🚗 1km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 4km/h · 113.3m (-5.7%)",
-    "🚗 10km/h · 113.3m (-5.8%)"
+    "3 km/h  113.3m  -5.7%",
+    "6 km/h  113.3m  -5.7%",
+    "6 km/h  113.3m  -5.7%",
+    "6 km/h  113.3m  -5.7%",
+    "9 km/h  113.3m  -5.8%",
+    "9 km/h  113.3m  -5.8%",
+    "9 km/h  113.3m  -5.8%",
+    "9 km/h  113.3m  -5.8%",
+    "9 km/h  113.3m  -5.8%",
+    "9 km/h  113.3m  -5.8%"
   ],
-  "miharaHud": "🚗 0km/h · 71.6m (±0.0%)",
+  "miharaHud": "0 km/h  71.6m  ±0.0%",
+  "kyujoClean": {
+    "menuHidden": true,
+    "crossHidden": true,
+    "noticeHidden": true,
+    "hitsHidden": true
+  },
+  "miharaClean": {
+    "menuHidden": true,
+    "crossHidden": true,
+    "shoutHidden": true,
+    "noticeText": "",
+    "ratingHidden": true,
+    "salesHidden": true,
+    "hitsHidden": true
+  },
+  "mobileCheck": {
+    "map": {
+      "l": 10,
+      "t": 10,
+      "r": 149,
+      "b": 124
+    },
+    "menuBtn": {
+      "l": 342,
+      "t": 10,
+      "r": 380,
+      "b": 48
+    },
+    "tel": {
+      "l": 12,
+      "t": 821,
+      "r": 162,
+      "b": 832
+    }
+  },
   "blastInfo": {
-    "text": "💥 爆破 (4棟)",
-    "disabled": false
+    "menuVisible": true,
+    "text": "💥 爆破",
+    "disabled": false,
+    "planInMenu": true,
+    "panelRect": {
+      "w": 214,
+      "h": 265,
+      "right": 1270,
+      "bottom": 319
+    }
   },
   "outerSeamCheck": {
     "tx": 584.9,

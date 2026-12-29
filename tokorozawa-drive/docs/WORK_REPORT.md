@@ -1,5 +1,36 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-29 · v1.2.0（SW `v3`）
+
+### やったこと
+- **景観重視のミニマルUI化＆右上の小さいメニューへの統合**
+  - 通常ドライブ画面（メニュー閉じ時）に表示する要素を「3D景観・左上ミニマップ・右上 `☰` ボタン（38×38px）・左下極小透かし数値（`km/h  m  %`）」のみに絞り込み。空飛行モード時のみ右下に極小の `▲`/`▼` アイコンボタンを表示。
+  - 徒歩/車/空・区画図・球場前の坂・美原町・爆破・復元/修理・時間帯・消音・工房へ戻るをすべて右上の `#k3-menu-panel`（幅 `214px`）へ集約。
+  - `js/road-map.js`：左上隅（`top: max(10px, ...)`）へ配置を詰め、余白を解消。
+  - `js/city-plan.js`：区画図ボタンの差し込み先を `#k3-menu-plan-slot` へ変更し、モーダル終了時のフォーカス戻り先を `#k3-menu-btn` に変更。
+  - `js/scene-controller.js`：`render()` に第4引数 `showBlastPreview = false` を追加し、メニューを開いている時だけ3D着弾リングを表示（計算自体は維持）。
+  - `js/index.js`：`setMenuOpen()`・メニュー外タップ/ESC/移動操作での自動クローズを追加。`spectate` のメニュー閉じ時はクロスヘア・通知トースト・破壊棟数ピルを非表示化。タイトル画面もサブ説明文を省いて簡潔化（`所沢ドライブ 3D`）。
+  - `css/konbini3d.css`：ミニマルHUD・コンパクトメニュー・極小空ボタン・半透明タイトルカードのスタイルを追加し、狭幅時の `#k3-plan-btn` 絶対配置を上書き削除。
+- **バージョン・キャッシュ更新**
+  - `sw-assets.js` を `v3` / `1.2.0`、`js/engine.js` の `GAME_VERSION` を `'1.2.0'`、`index.js` / `scene-controller.js` の関連 `?v=` を `36` へ統一。
+  - `tests/terrain-5m.test.mjs`・`scripts/terrain_5m_qa.py`・`scripts/cache_qa.py` を `v1.2.0` / `?v=36` へ同期。
+
+### 検証結果
+- 単体テスト：`node --test --test-concurrency=1 tests\*.test.mjs` → **98/98 PASS**
+- 実ブラウザQA（PC Chromium、`scripts/terrain_5m_qa.py`）：
+  - `01_hub_new_card.png`：工房ハブに `v1.2.0` 表示を確認
+  - `02_seibu_kyujo_hill_day.png`：`9 km/h  113.3m  -5.8%`、`menuHidden / crossHidden / noticeHidden / hitsHidden` すべて `true`
+  - `05_compact_menu_open.png`：パネル `214×265px`、区画図内包、爆破ボタン無料・有効を確認
+  - `03_mihara_drive_day.png`：ワープ後のメニュー自動クローズ・全不要要素非表示を確認
+  - `06_mobile_portrait_clean.png`：`390×844` 模擬画面でマップ・`☰`・左下数値に重なりなしを確認
+  - `04_outer_4km_5m_seam.png`：`roadMinusGround: +0.065m`, `roadMinusTerr: +0.36m`, `greenDup: false`
+- SWキャッシュ検証（`scripts/route_qa.py cache`）：`game-tokorozawa-drive-v3`（`1.2.0`, `159` files, `lazyBin: true`）で旧 `v1` 自動パージを確認
+- **未確認**：iPhone実機での表示・操作・ストリーミング・走行FPS
+
+### つまずいた点・解決
+- `css/konbini3d.css` が CRLF と LF 混在ファイルだったため、Python で元改行を保ったままピンポイント置換して適用。
+- `scripts/cache_qa.py` に `gameVersion == '1.1.0'` と `engine.js?v=35` が直書きされていたため `1.2.0` / `v=36` に更新して再検証した。
+
 ## 2026-12-29 · v1.1.0（SW `v2`）
 
 ### やったこと

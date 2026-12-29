@@ -51,11 +51,11 @@ const districtNames=['美原町','緑町','並木','小手指町','東所沢','�
 const sum=values=>values.reduce((a,b)=>a+b,0);
 
 export function createCityPlan(root,view,game,resetInputs){
-  const hud=root.querySelector('.k3-hud-tr');
+  const slot=root.querySelector('#k3-menu-plan-slot')||root.querySelector('.k3-hud-tr');
   const toggle=document.createElement('button');
   toggle.type='button';toggle.id='k3-plan-btn';toggle.hidden=true;
-  toggle.title='所沢市の区画図（M）';toggle.textContent='区画図';
-  hud.prepend(toggle);
+  toggle.title='所沢市の区画図（M）';toggle.textContent='🗺️ 区画図';
+  slot.prepend(toggle);
   const panel=document.createElement('dialog');panel.className='k3-plan';panel.setAttribute('aria-label','所沢市の街区計画');
   panel.innerHTML=`
     <div class="kp-top">
@@ -312,7 +312,9 @@ export function createCityPlan(root,view,game,resetInputs){
   }
   function close(){
     if(!panel.open)return;
-    pointers.clear();panel.close();toggle.focus({preventScroll:true});
+    pointers.clear();panel.close();
+    const focusTarget=root.querySelector('#k3-menu-btn')||toggle;
+    focusTarget.focus({preventScroll:true});
   }
   function keydown(ev){
     if(game.phase!=='spectate')return false;

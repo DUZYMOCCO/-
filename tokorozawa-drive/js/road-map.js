@@ -111,7 +111,7 @@ export function createRoadMap(parentElement) {
   const button=doc.createElement('button'),canvas=doc.createElement('canvas'),layer=doc.createElement('canvas');
   const ctx=canvas.getContext('2d');
   button.id='k3-road-map'; button.type='button';
-  button.style.cssText='display:none;position:absolute;left:max(8px,env(safe-area-inset-left,0px));top:calc(max(8px,env(safe-area-inset-top,0px)) + 44px);z-index:17;background:rgba(12,24,40,.91);border:1px solid #96b5d573;border-radius:12px;box-shadow:0 3px 10px #0004;overflow:hidden;cursor:pointer;padding:0;touch-action:manipulation;';
+  button.style.cssText='display:none;position:absolute;left:max(10px,env(safe-area-inset-left,0px));top:max(10px,env(safe-area-inset-top,0px));z-index:17;background:rgba(12,24,40,.91);border:1px solid #96b5d573;border-radius:12px;box-shadow:0 3px 10px #0004;overflow:hidden;cursor:pointer;padding:0;touch-action:manipulation;';
   canvas.style.cssText='display:block;pointer-events:none';
   button.append(canvas); parentElement.append(button);
   let data=null,plan=null,mode=0,dirty=true,visible=false,cache=null,last=null,disposed=false;
