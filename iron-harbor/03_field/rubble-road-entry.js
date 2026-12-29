@@ -2,7 +2,8 @@
 // along the existing east road and open the same district scene used by the map.
 // The player stops on the existing road (the derived approach point), not in
 // the shallows; closing the scene returns to that same road position.
-// No new coordinates, colliders, fast travel, save keys or PONCO movement.
+// The drive-through option instead lets the vehicle cross the short, existing
+// rough shallows to the portal. Neither option moves the parent or changes saves.
 import {SEA_ROUTES,SEA_ROUTE_MARKERS} from './sea-routes.js';
 import {roads,isBlocked,terrainAt} from './world.js';
 import {DISTRICTS} from '../integration/districts.js';
@@ -98,6 +99,65 @@ export const RUBBLE_ROAD_APPROACH=resolveRubbleApproach();
 
 const marker=SEA_ROUTE_MARKERS.find(m=>m.id===RUBBLE_ROUTE_ID)??null;
 
+// The actual drive-through reuses the road end and the shallow portal. The
+// smaller gate prevents triggering from a glancing pass along the old road.
+export const RUBBLE_ROUGH_GATE_RADIUS=2.8;
+const ROUGH_ARM_DISTANCE=3.4, ROUGH_HALF_WIDTH=3.8;
+export function createRubbleDriveWatch(){
+  return {last:null,armed:false,entered:false,ready:false,position:null};
+}
+function roughProjection(point,approach){
+  const from=approach.road,to=approach.portal;
+  const dx=to.x-from.x,dz=to.z-from.z,length=Math.hypot(dx,dz);
+  if(!(length>ROUGH_ARM_DISTANCE+RUBBLE_ROUGH_GATE_RADIUS)||
+     !Number.isFinite(point?.x)||!Number.isFinite(point?.z))return null;
+  const rx=point.x-from.x,rz=point.z-from.z;
+  return {
+    along:(rx*dx+rz*dz)/length,cross:Math.abs(rx*dz-rz*dx)/length,length,
+    roadDistance:Math.hypot(rx,rz),gateDistance:Math.hypot(point.x-to.x,point.z-to.z),
+  };
+}
+
+// Observe actual step positions, never predicted coordinates. After entering,
+// require driving back to the road-side start before this route can open again.
+export function observeRubbleDrive(watch,state,dt,{approach=RUBBLE_ROAD_APPROACH}={}){
+  if(!watch)return false;
+  watch.ready=false;
+  const p=approach&&roughProjection(state,approach);
+  if(!p){watch.last=null;watch.armed=false;return false;}
+  const prev=watch.last;
+  watch.last={x:state.x,z:state.z,along:p.along};
+  watch.position=p;
+  if(prev&&Math.hypot(state.x-prev.x,state.z-prev.z)>Math.max(.65,22*(Number.isFinite(dt)&&dt>0?dt:1/60)*1.25+.05)){
+    watch.armed=false;return false;
+  }
+  const onLane=p.cross<=ROUGH_HALF_WIDTH&&p.along>=-ROUGH_ARM_DISTANCE&&
+    p.along<=p.length+RUBBLE_ROUGH_GATE_RADIUS;
+  if(!onLane){watch.armed=false;return false;}
+  if(p.roadDistance<=ROUGH_ARM_DISTANCE){
+    watch.armed=true;watch.entered=false;
+  }
+  watch.ready=!!(watch.armed&&!watch.entered&&prev&&p.along-prev.along>.002&&state.speed>0
+    &&p.gateDistance<=RUBBLE_ROUGH_GATE_RADIUS);
+  return watch.ready;
+}
+
+export function rubbleDriveThroughEntry(state,watch,{
+  approach=RUBBLE_ROAD_APPROACH,blocked=isBlocked,paused=false,opening=false,autoDriving=false,
+}={}){
+  if(!approach||!watch?.ready||!state||paused||opening||autoDriving||!marker)return null;
+  if(state.disabled||state.townSeat||state.tier||state.thermal||state.turnTarget!=null||
+    (state.evacuationMode&&state.evacuationMode!=='vehicle'))return null;
+  const p=roughProjection(state,approach);
+  if(!p||p.gateDistance>RUBBLE_ROUGH_GATE_RADIUS||
+    terrainAt(state.x,state.z).type==='road'||blocked(state.x,state.z,RUBBLE_TANK_RADIUS,{treads:true})||
+    !corridorClear(approach.road,approach.portal,{blocked}))return null;
+  return Object.freeze({type:'rubble-road-drive-through',label:RUBBLE_ENTRY_LABEL,
+    returnLabel:RUBBLE_RETURN_LABEL,districtId:RUBBLE_DISTRICT_ID,scene:RUBBLE_DISTRICT.src,
+    marker,portal:approach.portal,road:approach.road});
+}
+
+
 // Eligibility is limited to the existing road approach point: the player
 // must have driven along the existing road, stopped on its surface, stayed
 // drivable and kept clear of existing walls, and the existing portal must
@@ -164,9 +224,12 @@ function sceneDocumentReady(child){
   try{return Boolean(child.querySelector('#field-view')||child.querySelector('#backToGuide'));}catch{return false;}
 }
 
-export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,window:win=globalThis}={}){
+export function mountRubbleRoadEntry(host,{
+  document:doc=globalThis.document,window:win=globalThis,driveThrough=false,
+}={}){
   if(!doc||!host||!RUBBLE_DISTRICT?.src||!RUBBLE_SCENE_URL)return ()=>{};
   let live=null,opening=false,closeLabel=null;
+  const driveWatch=driveThrough?createRubbleDriveWatch():null;
   const dialog=doc.querySelector('#district-view');
   const heading=doc.querySelector('#district-title');
   const slot=dialog?.querySelector('.district-scene');
@@ -190,11 +253,21 @@ export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,wind
     occluded=null;
   }
 
-  const style=doc.createElement('style');style.textContent=STYLE;doc.head.append(style);
-  const act=doc.createElement('button');
-  act.id='rubble-road-ground';act.type='button';act.hidden=true;act.textContent=RUBBLE_ENTRY_LABEL;
-  act.setAttribute?.('aria-label',RUBBLE_ENTRY_LABEL);
-  doc.body.append(act);
+  const style=driveThrough?null:doc.createElement('style');
+  const act=driveThrough?null:doc.createElement('button');
+  if(act){
+    style.textContent=STYLE;doc.head.append(style);
+    act.id='rubble-road-ground';act.type='button';act.hidden=true;act.textContent=RUBBLE_ENTRY_LABEL;
+    act.setAttribute?.('aria-label',RUBBLE_ENTRY_LABEL);
+    doc.body.append(act);
+  }
+
+  function focusField(){
+    const field=doc.querySelector('#field-view');
+    if(!field)return;
+    if(field.getAttribute?.('tabindex')===null)field.setAttribute?.('tabindex','-1');
+    field.focus?.({preventScroll:true});
+  }
 
   function restoreCloseLabel(){
     if(close&&closeLabel!==null&&close.textContent!==closeLabel)close.textContent=closeLabel;
@@ -216,9 +289,15 @@ export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,wind
     // spot, the state left the stop point, or the button was removed), do not
     // fall back to a previous focus target such as the nearby leaf-route
     // button, the map button or document.body.
-    const entry=canEnter();
-    act.hidden=!entry;
-    if(!act.hidden&&act.isConnected)act.focus?.({preventScroll:true});
+    if(driveThrough){
+      driveWatch.ready=false;
+      publishGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID,{eligible:false});
+      if(!dialog?.open)focusField();
+    }else{
+      const entry=canEnter();
+      act.hidden=!entry;
+      if(!act.hidden&&act.isConnected)act.focus?.({preventScroll:true});
+    }
   }
 
   // An unreadable scene must leave the player on the original road exactly as
@@ -228,20 +307,22 @@ export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,wind
     if(!live)return;
     finish();
     if(dialog?.open)dialog.close();
-    host.toast?.('瓦礫の海を読み込めませんでした。道路のままです。',3200);
+    if(driveThrough)focusField();
+    host.toast?.('瓦礫の海を読み込めませんでした。現在地はそのままです。',3200);
   }
 
   function canEnter(){
-    const entry=rubbleRoadEntry(host.state,{
-      paused:!!host.paused,
-      opening:!!live||opening,
-      blocked:host.isBlocked??isBlocked,
-    });
+    const conditions={paused:!!host.paused,opening:!!live||opening||!!dialog?.open,
+      blocked:host.isBlocked??isBlocked,autoDriving:!!host.autoDriving};
+    const entry=driveThrough
+      ?rubbleDriveThroughEntry(host.state,driveWatch,conditions)
+      :rubbleRoadEntry(host.state,conditions);
     // Share the real road-stop footprint derived from the existing approach
     // (nearest point on the existing road and portal.r/2) with the other
     // ground entrances. No new coordinate is created here.
     const approach=RUBBLE_ROAD_APPROACH;
-    const road=approach?.road,stopRadius=approach?.stopRadius;
+    const road=driveThrough?approach?.portal:approach?.road;
+    const stopRadius=driveThrough?RUBBLE_ROUGH_GATE_RADIUS:approach?.stopRadius;
     const spot=road&&Number.isFinite(road.x)&&Number.isFinite(road.z)&&stopRadius>0
       ?{x:road.x,z:road.z,r:stopRadius}
       :null;
@@ -255,7 +336,9 @@ export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,wind
     const entry=canEnter();
     if(!entry)return false;
     if(!claimGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID))return false;
-    opening=true;act.hidden=true;
+    opening=true;
+    if(driveThrough){driveWatch.entered=true;driveWatch.ready=false;}
+    else act.hidden=true;
     closeLabel=close?close.textContent:null;
     if(close)close.textContent=RUBBLE_RETURN_LABEL;
     heading.textContent=RUBBLE_DISTRICT.name;
@@ -275,6 +358,7 @@ export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,wind
           back.textContent=RUBBLE_RETURN_LABEL;
           back.addEventListener('click',e=>{e.preventDefault();if(dialog.open)dialog.close();});
         }
+        if(driveThrough)frame.contentWindow?.focus?.();
         child.addEventListener('keydown',e=>{
           if(e.key==='Escape'&&(e.shiftKey||e.ctrlKey)){e.preventDefault();if(dialog.open)dialog.close();}
         });
@@ -305,30 +389,35 @@ export function mountRubbleRoadEntry(host,{document:doc=globalThis.document,wind
     begin();
   };
   const onCloseClick=()=>{if(live&&dialog?.open)dialog.close();};
-  const offRender=host.on?.('render',()=>{
+  const offRender=driveThrough?null:host.on?.('render',()=>{
     const entry=canEnter();
     act.hidden=!entry;
     if(entry&&act.textContent!==entry.label)act.textContent=entry.label;
   });
-  act.addEventListener('click',openFromGround);
+  const offStep=driveThrough?host.on?.('step',({state,dt}={})=>{
+    if(live||opening)return;
+    if(observeRubbleDrive(driveWatch,state,dt)&&begin())return;
+    publishGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID,{eligible:false});
+  }):null;
+  act?.addEventListener('click',openFromGround);
   close?.addEventListener('click',onCloseClick);
   dialog?.addEventListener('close',finish);
-  win.addEventListener('keydown',onKey,true);
+  if(!driveThrough)win.addEventListener('keydown',onKey,true);
 
   return ()=>{
-    offRender?.();
-    win.removeEventListener('keydown',onKey,true);
-    act.removeEventListener('click',openFromGround);
+    offRender?.();offStep?.();
+    if(!driveThrough)win.removeEventListener('keydown',onKey,true);
+    act?.removeEventListener('click',openFromGround);
     close?.removeEventListener('click',onCloseClick);
     dialog?.removeEventListener('close',finish);
     if(live){const frame=live.frame;live=null;opening=false;releaseGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID);frame.remove?.();if(dialog?.open)dialog.close();unocclude();host.setPaused(false);}
     else releaseGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID);
     publishGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID,{eligible:false});
     restoreCloseLabel();
-    act.remove?.();style.remove?.();
+    act?.remove?.();style?.remove?.();
   };
 }
 
-export function installRubbleRoadEntry(host){
-  return mountRubbleRoadEntry(host);
+export function installRubbleRoadEntry(host,options){
+  return mountRubbleRoadEntry(host,options);
 }
