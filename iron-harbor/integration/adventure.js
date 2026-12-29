@@ -7,7 +7,7 @@ import {createDefense as createCitizenDefense,setPhase as setCitizenPhase,stepDe
 import {createTownRepairs,stepTownRepairs,beginRepairRaid,readRepairs,writeRepairs,restoreRepairs,repairView} from '../04_encounters/town-repairs.js';
 import {attachOutlawRaid,OUTLAW_ICON,OUTLAW_RADIO} from '../04_encounters/outlaw-raids.js';
 import {moveOutlawHunter} from '../05_art/outlaw-chassis.js';
-import {claimReward,inspectWreck,openClaim,readClaims,returnClaims,wreckLabel} from './outlaw-salvage.js';
+import {claimReward,inspectWreck,isWreckClaimed,openClaim,readClaims,returnClaims,wreckLabel} from './outlaw-salvage.js';
 import * as minato from './minato-ledger.js';
 import {createSalvagePanel} from './salvage-panel.js';
 import {mountGuildBoard} from './guild-board.js';
@@ -637,37 +637,28 @@ export function installAdventure(host) {
     if(salvageClosedFor&&salvageClosedFor!==wreckNear.id)salvageClosedFor=null;
     // 一度閉じた車体は、離れるまで再表示しない。進行や保存は変えない。
     if(salvageClosedFor===wreckNear.id){salvagePanel.close();return;}
+    if(isWreckClaimed(wreckNear.id,profileSave,readClaims(storage))){
+      wreckNear=null;salvagePanel.close();return;
+    }
     const preview=inspectWreck({id:wreckNear.id,condition:wreckNear.condition,
       cargo:splitCargo(wreckNear.cargo),parts:wreckNear.parts});
     if(!preview.ok){salvagePanel.close();return;}
-    const claim=readClaims(storage).claims[preview.id]??null;
     const recovered=preview.outcome==='recover';
     const name=wreckLabel(wreckNear);
     const rewardText=materialLine(preview.materials)+(preview.chassis?'　車台 '+((garage.CHASSIS[preview.chassis]?.label)??preview.chassis):'');
-    if(claim){
-      const status=claimStatusText(claim);
-      wreckHint=name+'　'+(status==='paid'?'工房に届いている。':'回収票は工房にある。');
-      wreckButton.textContent='回収票は工房で受け取る';
-      wreckButton.disabled=true;
-      wreckPreview.textContent=rewardText;
-    }else{
-      wreckHint=name+'　'+(recovered?'回収できる車台がある。':'車台は無理だ。鉄片として剥がす。');
-      wreckButton.textContent=recovered?'回収票を書く（車台と積荷）':'剥がして鉄片にする';
-      wreckButton.disabled=false;
-      wreckPreview.textContent='工房で受け取る：'+rewardText;
-    }
+    wreckHint=name+'　'+(recovered?'回収できる車台がある。':'車台は無理だ。鉄片として剥がす。');
+    wreckButton.textContent=recovered?'回収票を書く（車台と積荷）':'剥がして鉄片にする';
+    wreckPreview.textContent='工房で受け取る：'+rewardText;
     if(wreckRead.textContent!==wreckHint)wreckRead.textContent=wreckHint;
     salvagePanel.show();
-  }
-  function claimStatusText(claim){
-    return profileSave.receipts?.includes(claim.id)?'paid':'pending';
   }
   function writeWreckClaim(){
     if(!wreckNear)return;
     const opened=openClaim(storage,{id:wreckNear.id,condition:wreckNear.condition,
       cargo:splitCargo(wreckNear.cargo),parts:wreckNear.parts},profileSave);
     if(!opened.ok){tell(opened.reason??'回収票を保存できない。',3200);return;}
-    if(opened.paid){tell('この車体はもう工房に届いている。',3000);return;}
+    // またいで保存された古い表示や連打でも、同じ票の案内は繰り返さない。
+    if(opened.paid||!opened.stored){salvageView();return;}
     const reward=claimReward(opened.claim);
     tell('回収票を書いた。工房で受け取る：'+materialLine(reward?.materials)
       +(reward?.chassis?'　車台 '+((garage.CHASSIS[reward.chassis]?.label)??reward.chassis):''),3600);

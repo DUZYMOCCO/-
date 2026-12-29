@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WRECK_TYPE_NAME,wreckLabel,claimId,inspectWreck} from './outlaw-salvage.js';
+import {WRECK_TYPE_NAME,wreckLabel,claimId,inspectWreck,isWreckClaimed,emptyLedger,nextClaims,openClaim} from './outlaw-salvage.js';
 
 // The salvage panel replaced the raw wreck id with a player-facing name.
 test('wreck label never exposes the internal wreck id',()=>{
@@ -41,4 +41,18 @@ test('salvage panel no longer interpolates the raw wreck id',()=>{
   const source=readFileSync(new URL('./adventure.js',import.meta.url),'utf8');
   assert.ok(source.includes('const name=wreckLabel(wreckNear);'));
   assert.ok(!source.includes("'+preview.wreck+'"));
+});
+
+test('field panel is only for an unclaimed wreck, even after the receipt ledger is pruned',()=>{
+  const wreck={id:'outlaw-north-01',condition:'disabled'};
+  const other='outlaw-north-02';
+  const id=claimId(wreck.id);
+  const pending=nextClaims(emptyLedger(),wreck);
+  const delivered={receipts:[id]};
+  assert.equal(isWreckClaimed(wreck.id,{receipts:[]},emptyLedger()),false);
+  assert.equal(isWreckClaimed(wreck.id,{receipts:[]},pending),true);
+  assert.equal(isWreckClaimed(wreck.id,delivered,pending),true);
+  assert.equal(isWreckClaimed(wreck.id,delivered,emptyLedger()),true);
+  assert.equal(isWreckClaimed(other,delivered,pending),false);
+  assert.equal(openClaim(null,wreck,delivered).paid,true);
 });
