@@ -286,6 +286,321 @@ function softSpots(spots, glow, flat = !glow) {
   return mesh;
 }
 
+export function createFestivalSharedAssets() {
+  const atlas = makeAtlas();
+  const makeSpotTex = (glow) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(.42, glow ? '#ffffff52' : '#ffffffbb');
+    grad.addColorStop(1, '#ffffff00');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 64);
+    return new T.CanvasTexture(canvas);
+  };
+  const glowTex = makeSpotTex(true);
+  const shadeTex = makeSpotTex(false);
+  return {
+    atlas, glowTex, shadeTex,
+    dispose() { atlas.dispose(); glowTex.dispose(); shadeTex.dispose(); },
+  };
+}
+
+function softSpotsWithTex(spots, map, glow, flat = !glow) {
+  const mat = new T.MeshBasicMaterial({ map,
+    transparent: true, depthWrite: false, opacity: glow ? .52 : .46,
+    blending: glow ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
+  const mesh = new T.InstancedMesh(new T.PlaneGeometry(), mat, spots.length);
+  const obj = new T.Object3D();
+  obj.rotation.set(flat ? -Math.PI / 2 : 0, flat ? 0 : Math.PI / 2, 0);
+  spots.forEach(([x, y, z, size, color], i) => {
+    obj.position.set(x, y, z);
+    obj.scale.set(size, glow ? size : size * .73, 1);
+    obj.updateMatrix();
+    mesh.setMatrixAt(i, obj.matrix);
+    mesh.setColorAt(i, new T.Color(color));
+  });
+  return mesh;
+}
+
+/**
+ * 任意の幹線道路（幅 8m / 15m）にローカル座標 (s, t) で祝祭区間を展開する。
+ * shared テクスチャを共有し、dispose() では共有アセットを破棄しない。
+ */
+export function createCorridorFestival(parent, ground, spec, shared) {
+  const len = spec.length || 88;
+  const halfLen = len * 0.5;
+  const halfW = spec.halfW || 4.0;
+  const postOff = halfW + 0.48;
+  const flowerOff = halfW + 0.78;
+  const railOff = halfW + 1.55;
+  const rowBase = halfW + 1.88;
+  const sinY = Math.sin(spec.yaw), cosY = Math.cos(spec.yaw);
+  const localY = (s, t) => ground(spec.x + s * sinY - t * cosY, spec.z + s * cosY + t * sinY);
+
+  const stands = [[-halfLen, -14], [-6, 14], [22, halfLen]];
+  const gates = [-halfLen + 3.0, halfLen - 14.0];
+  const strings = [-20, 4, 24];
+  const flags = [];
+  for (let s = -halfLen + 8; s <= halfLen - 6; s += 9.5) flags.push(s);
+  const salutes = [-halfLen + 3.0, 4, halfLen - 14.0];
+
+  const group = new T.Group();
+  group.name = `festival_${spec.id}`;
+  group.position.set(spec.x, 0, spec.z);
+  group.rotation.y = spec.yaw - Math.PI * 0.5;
+
+  const time = { value: 0 };
+  const decor = festivalMaterial(time);
+  const art = festivalMaterial(time, shared.atlas);
+  const fans = festivalMaterial(time);
+  const solids = makeBatch(), prints = makeBatch(), lights = [];
+  const rand = sequence(spec.seed || 29121);
+
+  const post = (s, t, top, r, color, from = localY(s, t) + .12) => {
+    solids.rings([[s, from, t, r, r, .66], [s, top, t, r, r, 1.1]], color, 8);
+  };
+  const bulb = (s, y, t, r, tint) => {
+    solids.ball(s, y, t, r, r, r, tint);
+    lights.push([s, y, t, r * 6.5, tint]);
+  };
+
+  for (const s of gates) {
+    const y = localY(s, 0);
+    const crownH = 5.15 + Math.max(0, halfW - 4.0) * 0.22;
+    const crown = u => y + crownH + .48 * (1 - u * u);
+    for (const side of sides) {
+      const pz = side * postOff;
+      post(s, pz, y + crownH + 1.45, .30, navy);
+      post(s, pz, y + 1.28, .37, coral);
+      for (const bottom of [1.24, 1.50, crownH - 0.30, crownH + 1.38]) {
+        post(s, pz, y + bottom + .12, .32, gold, y + bottom);
+      }
+      for (let j = 0; j < 8; j++) bulb(s, y + 1.85 + j * .34, pz - side * .28, .082, cream);
+      bulb(s, y + crownH + 1.72, pz, .25, gold);
+      const p = (u, high) => [s - side * .16, crown(u) + high * 1.48, side * u * postOff];
+      for (let j = 0; j < 24; j++) {
+        const u = j / 12 - 1, v = (j + 1) / 12 - 1;
+        prints.quad(p(u, 1), p(v, 1), p(v, 0), p(u, 0), '#ffffff', 0, [j * 64, 2, (j + 1) * 64, 254]);
+        for (const top of [0, 1.48]) {
+          const a = p(u, 0), b = p(v, 0);
+          a[1] += top; b[1] += top;
+          solids.quad(a, b, [s, b[1], b[2]], [s, a[1], a[2]], gold);
+        }
+      }
+    }
+    for (let i = -11; i <= 11; i++) {
+      const u = i / 12;
+      bulb(s, crown(u) - .066, u * postOff, .072, i % 2 ? cream : gold);
+    }
+  }
+
+  for (const s of strings) {
+    const y = localY(s, 0);
+    const strTop = 6.2 + Math.max(0, halfW - 4.0) * 0.25;
+    const pos = (t, down = 0) => [s, y + strTop - 0.9 * (1 - t * t) - down, t * postOff];
+    for (const side of sides) post(s, pos(side)[2], y + strTop + 0.08, .065, navy);
+    for (let j = 0; j < 18; j++) {
+      const a = j / 9 - 1, b = (j + 1) / 9 - 1, t = (a + b) / 2;
+      solids.quad(pos(a), pos(b), pos(b, .03), pos(a, .03), cream);
+      if (j % 4 === 0 || j === 17) {
+        const [px, py, pz] = pos(t, .30);
+        const r = j % 8 ? .18 : .22;
+        const tone = j % 8 ? cream : coral;
+        solids.ball(px, py, pz, r, .27, r, tone, 0, 10);
+        for (const k of sides) {
+          const yy = py + k * .245;
+          post(px, pz, yy + .039, .091, navy, yy - .039);
+        }
+        lights.push([px, py, pz, 1.38, tone]);
+      } else {
+        solids.quad(pos(a + .006), pos(b - .006), pos(t + .002, .59), pos(t - .002, .59),
+          colors[(j + Math.round(Math.abs(s))) % colors.length], -.18);
+        bulb(...pos(a, .03), .058, cream);
+      }
+    }
+  }
+
+  for (const [i, s] of flags.entries()) for (const side of sides) {
+    const t = side * postOff, y = localY(s, t);
+    post(s, t, y + 4.35, .045, navy);
+    solids.ball(s, y + 4.38, t, .08, .08, .08, gold);
+    const left = (i % 4) * 192;
+    const flag = (u, edge) => {
+      const width = .94 * (1 - .36 * u ** 7) * edge;
+      return [s + width * .68 + .025 * u ** 2, y + 1.62 + u * 2.62, t + side * width * .85];
+    };
+    for (let j = 0; j < 8; j++) {
+      const a = j / 8, b = (j + 1) / 8;
+      prints.quad(flag(b, 0), flag(b, 1), flag(a, 1), flag(a, 0), '#ffffff', -.067 * a,
+        [left + 2, 766 - b * 508, left + 190, 766 - a * 508], -.067 * b);
+    }
+  }
+
+  for (const [start, end] of stands) for (const side of sides) {
+    const count = Math.round((end - start) / 2.25);
+    const point = (s, h) => {
+      const t = side * railOff;
+      return [s, localY(s, t) + h, t];
+    };
+    for (let i = 0; i <= count; i++) {
+      const s = start + i * (end - start) / count;
+      const [, top, t] = point(s, .96);
+      post(s, t, top, .036, navy);
+      if (i === count) break;
+      const ns = start + (i + 1) * (end - start) / count;
+      const row = 256 + (i % 2) * 256;
+      prints.quad(point(s, .92), point(ns, .92), point(ns, .22), point(s, .22),
+        '#ffffff', 0, [770, row + 2, 1534, row + 254]);
+    }
+    // Roadside flowers nestled along shoulder edge
+    const fSteps = Math.ceil((end - start) / .55);
+    for (let i = 0; i <= fSteps; i++) {
+      const s = start + i * (end - start) / fSteps;
+      const t = side * flowerOff, y = localY(s, t);
+      const tint = [coral, gold, cream, '#ff658d'][Math.floor((s - start) / 1.8) % 4];
+      for (let j = 0; j < 2; j++) {
+        const px = s + .32 * (rand() - .5), pz = t + .50 * (rand() - .5);
+        const py = y + .34 + rand() * .11;
+        const w = .052 + rand() * .036;
+        solids.quad([px - .14, py - .04, pz], [px, py + .02, pz + .14],
+          [px + .14, py - .08, pz], [px, y + .12, pz - .08], j ? '#327836' : '#5e963c');
+        solids.quad([px, py + w, pz], [px + w, py + .035, pz + w],
+          [px, py - w, pz], [px - w, py + .035, pz - w], tint);
+        solids.quad([px - w, py, pz], [px, py + .03, pz + w],
+          [px + w, py, pz], [px, py + .03, pz - w], tint);
+      }
+    }
+  }
+
+  // Confetti foil near shoulders
+  for (let i = 0; i < 240; i++) {
+    const s = -halfLen + rand() * len, t = sides[i % 2] * (halfW - 0.15 - rand() ** 2 * 1.1);
+    const y = localY(s, t) + .045;
+    const ds = rand() * .14 - .07;
+    solids.quad([s, y, t], [s + ds, y, t + .08], [s + ds + .038, y, t + .06],
+      [s + .038, y, t - .02], colors[i % colors.length]);
+  }
+
+  const glow = softSpotsWithTex(lights, shared.glowTex, true);
+  const spill = softSpotsWithTex([...gates, ...strings].flatMap(s => sides.map(sd => {
+    const t = sd * (halfW * 0.65);
+    return [s, localY(s, t) + .06, t, 7.8, '#ffac60'];
+  })), shared.glowTex, true, true);
+  spill.material.opacity = .24;
+  group.add(solids.mesh(decor), prints.mesh(art), glow, spill);
+
+  const shadows = [];
+  const nearB = makeBatch(), farB = makeBatch();
+  for (const [start, end] of stands) for (const side of sides) {
+    for (const row of [0, 1]) {
+      let s = start + .5 + .45 * row + rand() * .25;
+      while (s < end - .4) {
+        const t = side * (rowBase + row * .72 + rand() * .12);
+        const y = localY(s, t) + .08;
+        if (row === 0 || rand() < .68) {
+          spectator(nearB, farB, { x: s, y, z: t, side, h: .84 + .22 * rand() + row * .09 }, rand);
+          shadows.push([s, y + .025, t, .85, '#1c102a']);
+        }
+        s += .92 + rand() * .28;
+      }
+    }
+  }
+  const closeCrowd = nearB.mesh(fans), farCrowd = farB.mesh(fans);
+  group.add(closeCrowd, farCrowd, softSpotsWithTex(shadows, shared.shadeTex, false));
+
+  // Local confetti bursts
+  const perSite = 110;
+  const cfMesh = new T.InstancedMesh(new T.PlaneGeometry(), new T.MeshBasicMaterial({
+    side: T.DoubleSide, toneMapped: false,
+  }), salutes.length * perSite);
+  cfMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  cfMesh.frustumCulled = false;
+  cfMesh.count = 0;
+  for (let i = 0; i < cfMesh.instanceMatrix.count; i++) cfMesh.setColorAt(i, new T.Color(colors[i % colors.length]));
+  group.add(cfMesh);
+  const cfPaper = new T.Object3D();
+  const jets = salutes.map(s => ({
+    s, y: localY(s, 0), armed: true, age: Infinity,
+    pieces: Array.from({ length: perSite }, (_, i) => ({
+      side: sides[i % 2], along: (rand() - .5) * 8.4,
+      lift: 4.9 + rand() * 4.2, across: 1.6 + rand() * Math.min(5.2, halfW * 0.9),
+      spin: 3 + rand() * 10, delay: rand() * .22, size: .06 + rand() * .072,
+    })),
+  }));
+
+  parent.add(group);
+  return {
+    id: spec.id,
+    update(dt, info, day) {
+      if (!info) return;
+      const dx = info.x - spec.x, dz = info.z - spec.z;
+      const ls = dx * sinY + dz * cosY;
+      const lt = -dx * cosY + dz * sinY;
+      const dist = Math.hypot(dx, dz, info.alt || 0);
+      time.value += dt;
+      closeCrowd.visible = dist < 52;
+      farCrowd.visible = !closeCrowd.visible;
+      glow.visible = !day;
+      spill.visible = !day;
+      decor.color.setScalar(day ? 1 : .84);
+      art.color.setScalar(day ? 1 : .8);
+      fans.color.setScalar(day ? .94 : .58);
+
+      let count = 0;
+      for (const jet of jets) {
+        jet.age += dt;
+        if (!info.drive) jet.age = Infinity;
+        else {
+          const dAlong = Math.abs(jet.s - ls);
+          if (dAlong > 24) jet.armed = true;
+          else if (jet.armed && Math.abs(lt) <= halfW + 0.5) {
+            const spd = Math.abs(info.car?.carSpeed || 0);
+            if (spd >= 1 && dAlong <= Math.min(18, 6 + spd * .53)) {
+              jet.armed = false;
+              jet.age = 0;
+            }
+          }
+        }
+        if (jet.age > 3.2) continue;
+        for (const p of jet.pieces) {
+          const age = jet.age - p.delay;
+          if (age < 0) continue;
+          const spread = 1 - Math.exp(-1.6 * age);
+          const apex = p.lift / 9.8;
+          const fall = Math.max(0, age - apex), rising = Math.min(age, apex);
+          const y = 1.05 + rising * (p.lift - 4.9 * rising) -
+            (fall < .3 ? 4.9 * fall * fall : .441 + 2.94 * (fall - .3));
+          if (y <= .08) continue;
+          const a = age * p.spin;
+          cfPaper.position.set(jet.s + p.along * spread + .18 * Math.cos(a), jet.y + y,
+            p.side * (postOff - 0.1 - p.across * spread) + .18 * Math.sin(a));
+          cfPaper.rotation.set(a, p.along + a * .42, a * .73);
+          const size = p.size * Math.min(1, y * 4);
+          cfPaper.scale.set(size * .62, size * 1.53, 1);
+          cfPaper.updateMatrix();
+          cfMesh.setMatrixAt(count++, cfPaper.matrix);
+        }
+      }
+      cfMesh.count = count;
+      cfMesh.visible = count !== 0;
+      if (count) cfMesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() {
+      group.removeFromParent();
+      const mats = new Set();
+      for (const mesh of group.children) {
+        mesh.dispose?.();
+        mesh.geometry?.dispose?.();
+        if (mesh.material) mats.add(mesh.material);
+      }
+      for (const m of mats) m.dispose(); // Keep shared textures intact!
+      group.clear();
+    },
+  };
+}
+
 export function createFestivalBlock(parent, ground) {
   const group = new T.Group();
   group.name = 'mihara-drive-festa';

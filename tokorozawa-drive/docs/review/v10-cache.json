@@ -1,0 +1,33 @@
+{
+  "gameVersion": "1.9.0",
+  "revision": "188",
+  "init": "function",
+  "terrainCells": 16,
+  "coreBinOk": true,
+  "ruralImages": [
+    [
+      384,
+      384
+    ],
+    [
+      1024,
+      512
+    ],
+    [
+      1024,
+      1024
+    ],
+    [
+      1024,
+      384
+    ]
+  ],
+  "cityMajor": 5112,
+  "lazyBin": true,
+  "files": 189,
+  "keys": [
+    "studio-shell-v245",
+    "game-konbini-3d-v40",
+    "game-tokorozawa-drive-v10"
+  ]
+}

@@ -1,5 +1,20 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-30 · v1.9.0（SW `v10`）広域お祭り幹線＆田園・森林ストリーミング展開（湯楽の里0570-072完全保護）
+
+- **やったこと**:
+  1. `js/festival-block.js` を拡張し、既存 `MIHARA` 実装を維持したまま `createFestivalSharedAssets()` / `createCorridorFestival()` を追加。任意の `8m`/`15m` 幹線道路へローカル座標 `(s, t)` でゲート・提灯・のぼり・花壇・横断幕・手旗観客・紙吹雪を展開し、共有アトラスで低メモリ化。
+  2. `js/rural-landscape.js` を拡張し、`createRuralSharedAssets()` / `buildCountryside()` を追加。風車の任意化、水田なし `forest` モード（`paddyMirror` RT ゼロ）、実DEM上の水位安全フィルタ、共有テクスチャ保護 `dispose()` を実装。
+  3. 実在道路データ（`city-roads` / `arteries` / `terrain-5m`）から検証抽出した **`js/world-scenery-sites.js`** を作成：幹線お祭り **14か所**、茶畑＆水田 **6か所**（うち風車あり2か所）、狭山雑木林 **6か所**（下富見本と合わせて田園・森林 **計13か所**）。全拠点が **所沢温泉 湯楽の里（`0570-072`＋保護バッファ）**・鉄道・駅・コア街区から完全離隔。
+  4. `js/world-scenery.js`（`createWorldScenery`）を新設し、`js/scene-controller.js` へ統合。田園・森林は常時最大1箇所（`paddyMirror` RT 最大1枚）、お祭り幹線は `245m` 生成 / `315m` 解放で軽量ストリーミング。
+  5. 所沢IC付近（`fest_00`）の目視確認で、市域DEM最低標高（`-59.31m`）より高かった `mihara_horizon_skirt`（旧 `-28.0m`）が路面と車体を覆っている不具合を発見し、**`-66.0m`** へ引き下げて解消。
+- **検証結果（PC Chromium）**:
+  - `node --test --test-concurrency=1 tests\*.test.mjs`：**122/122 合格**（`tests/world-scenery.test.mjs` 4件追加、`0570-072` 実ポリゴン＋保護ゾーンゼロ侵入・実道路整合・水位範囲・単一RT制御を検証）。
+  - `scripts/world_scenery_qa.py`：**合格**（5枚すべて目視確認済み：広域お祭り幹線 `117` calls / 茶畑と水田 `120` calls / 狭山雑木林 `130` calls / 湯楽の里 `105` calls & アクティブ0 / 下富見本 `124` calls、エラー0）。
+  - `scripts/stage6_qa.py`・`scripts/terrain_5m_qa.py`：**合格**（全回帰テスト通過）。
+  - `scripts/route_qa.py cache`：**合格**（`game-tokorozawa-drive-v10`, `1.9.0`, `189` ファイル, 旧 `v9` パージ確認）。
+- **残したこと**: **iPhone実機での負荷・メモリ・ストリーミング切替の実測は未検証**（公開サイトで実機確認待ち）。
+
 ## 2026-12-30 · v1.8.0（SW `v9`）第6段階 鉄道独立高度・アンダーパス・高架橋・稼働踏切＆湯楽の里保護
 
 - **やったこと**:

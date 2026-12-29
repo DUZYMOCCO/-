@@ -13,7 +13,7 @@ import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=40';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=43';
 import { createTownLife } from './town-life.js?v=40';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
 import { createTerrain5m } from './terrain-5m.js?v=40';
@@ -1631,7 +1631,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       });
       skirtRefs.push(skirtMat);
       const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
-      skirtMesh.position.y = -28.0;
+      skirtMesh.position.y = -66.0;
       skirtMesh.name = 'mihara_horizon_skirt';
       townGroup.add(skirtMesh);
 

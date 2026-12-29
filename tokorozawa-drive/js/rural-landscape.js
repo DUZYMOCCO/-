@@ -186,18 +186,53 @@ function backdrop(b, elevation, rand) {
   }
 }
 
-function build(scene, ground, site) {
+export function createRuralSharedAssets() {
+  const loader = new T.TextureLoader();
+  const load = (name) => {
+    const tex = loader.load(new URL('../assets/textures/rural/' + name + '.webp', import.meta.url).href);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = 4;
+    if (name === 'tea') tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    return tex;
+  };
+  const teaTex = load('tea');
+  const riceTex = load('rice');
+  const groveTex = load('grove');
+  const cloudTex = load('cloud');
+  const grainTex = meadowGrain();
+  grainTex.wrapS = grainTex.wrapT = T.RepeatWrapping;
+  const shadeTex = shadeTexture();
+  const contactTex = contactTexture();
+  return {
+    teaTex, riceTex, groveTex, cloudTex, grainTex, shadeTex, contactTex,
+    dispose() {
+      [teaTex, riceTex, groveTex, cloudTex, grainTex, shadeTex, contactTex].forEach(t => t.dispose());
+    },
+  };
+}
+
+export function buildCountryside(scene, ground, site, shared = null) {
   const h=localGround(ground,site), waterBase=waterPlane(h,site);
   const group=new T.Group();
-  group.name='shimotomi-countryside';
+  group.name=site.id ? ('rural_' + site.id) : 'shimotomi-countryside';
   group.position.set(site.x,0,site.z);
   group.rotation.y=site.yaw-PI*.5;
   scene.add(group);
   const rng=randomStream(site.seed);
   const shoots=batch(), paddy=batch(), tea=batch(), skyline=batch(), trees=batch(), trim=batch();
   const field=batch(), houses=batch(), shade=batch(), clouds=batch();
-  for(const plot of site.tea)plantation(tea,field,h,plot,rng,site);
-  for(const plot of site.rice)riceField(paddy,field,shoots,waterBase,h,plot,rng);
+  for(const plot of (site.tea||[]))plantation(tea,field,h,plot,rng,site);
+
+  // Filter paddies dynamically against live ground height so water never floats or buries deeply
+  const safeRice=(site.rice||[]).filter(([a,b,side,outer])=>{
+    for(let s=a;s<=b;s+=Math.max(4,(b-a)/6))for(const d of [5,outer*0.5,outer]){
+      const diff=waterBase.level(s,side*d)-h(s,side*d);
+      if(diff<-0.154||diff>0.06)return false;
+    }
+    return true;
+  });
+  for(const plot of safeRice)riceField(paddy,field,shoots,waterBase,h,plot,rng);
+
   for (const side of sides) {
     for(let a=site.first-1;a<site.last;a+=6) {
       let before;
@@ -218,47 +253,46 @@ function build(scene, ground, site) {
     const pt=(d,y)=>[355*cos(a)+d*sin(a),y,355*sin(a)-d*cos(a)];
     clouds.quad(pt(-w,height),pt(w,height),pt(w,top),pt(-w,top),'#ffffff',.81,1.19,j%2 ? [1,0,0,1] : [0,0,1,1]);
   }
-  for(const [s,t,k,col] of site.farms)farm(houses,s,h(s,t),t,k,col);
+  for(const [s,t,k,col] of (site.farms||[]))farm(houses,s,h(s,t),t,k,col);
 
   const basic=(options={})=>new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false,...options});
-  // Pre-baked seeded canvases. Painting the entire forest here stalls the driving frame.
-  const loader=new T.TextureLoader();
-  function loadTexture(name) {
-    const tex=loader.load(new URL('../assets/textures/rural/'+name+'.webp',import.meta.url).href);
-    tex.colorSpace=T.SRGBColorSpace;
-    tex.anisotropy=4;
-    if(name==='tea')tex.wrapS=tex.wrapT=T.RepeatWrapping;
-    return tex;
-  }
-  const earth=basic({map:meadowGrain()}), greens=basic({map:loadTexture('tea')}), wood=basic(), ridge=basic();
-  earth.map.wrapS=earth.map.wrapT=T.RepeatWrapping;
-  const leaf=basic({map:loadTexture('grove'),alphaTest:.42});
+  const ownTextures=!shared;
+  const assets=shared||createRuralSharedAssets();
+  const earth=basic({map:assets.grainTex}), greens=basic({map:assets.teaTex}), wood=basic(), ridge=basic();
+  const leaf=basic({map:assets.groveTex,alphaTest:.42});
   const add=(b,m,n)=>{const obj=b.mesh(m,n);group.add(obj);return obj;};
   const fields=add(tea,greens,'tea-hedges');
   const distant=add(skyline,ridge,'mist-ridges');
-  const vapor=basic({map:loadTexture('cloud'),depthWrite:false,transparent:true,fog:false});
+  const vapor=basic({map:assets.cloudTex,depthWrite:false,transparent:true,fog:false});
   const cloudLayer=add(clouds,vapor,'summer-cloudbanks');
   const forest=add(trees,leaf,'broadleaf-groves');
   const buildings=add(houses,wood,'farmhouses');
   add(trim,wood,'verge-rails');
   add(field,earth,'field-banks');
-  const blades=basic({map:loadTexture('rice'),alphaTest:.39});
+  const blades=basic({map:assets.riceTex,alphaTest:.39});
   const reeds=add(shoots,blades,'rice-and-flowers');
-  add(shade,basic({map:shadeTexture(),transparent:true,opacity:.73,depthWrite:false}),'leaf-shade');
-  // Read the existing suspension pose. Keep the added decal local to this road.
+  add(shade,basic({map:assets.shadeTex,transparent:true,opacity:.73,depthWrite:false}),'leaf-shade');
   const contact=new T.Mesh(new T.PlaneGeometry(2.9,5.48),
-    new T.MeshBasicMaterial({map:contactTexture(),opacity:.84,transparent:true,depthWrite:false,toneMapped:false}));
+    new T.MeshBasicMaterial({map:assets.contactTex,opacity:.84,transparent:true,depthWrite:false,toneMapped:false}));
   contact.name='lane-contact';
   const inverse=group.quaternion.clone().invert();
   group.add(contact);
-  const [s,t]=site.mill;
-  const { body, sails }=windmill(wood);
-  body.position.set(s,h(s,t),t);
-  body.rotation.y=-1.04;
-  group.add(body);
 
-  const mirror=paddyMirror(scene,group,[fields,distant,cloudLayer,forest,buildings,body,sails],waterBase);
-  const water=add(paddy,mirror.material,'sky-paddies');
+  let millBody=null, millSails=null;
+  const mirrorSources=[fields,distant,cloudLayer,forest,buildings];
+  if(site.mill){
+    const [s,t]=site.mill;
+    const built=windmill(wood);
+    millBody=built.body;
+    millSails=built.sails;
+    millBody.position.set(s,h(s,t),t);
+    millBody.rotation.y=-1.04+(site.seed%7)*0.11;
+    group.add(millBody);
+    mirrorSources.push(millBody,millSails);
+  }
+
+  const mirror=safeRice.length>0 ? paddyMirror(scene,group,mirrorSources,waterBase) : null;
+  const water=mirror ? add(paddy,mirror.material,'sky-paddies') : null;
   const palettes={
     morning:['#fff6d4','#ffeece','#fff1cf','#ffebea'],
     noon:['#ffffff','#ffffff','#ffffff','#ffffff'],
@@ -267,8 +301,8 @@ function build(scene, ground, site) {
   };
   let time=0;
   return {
+    hasWater:!!water,
     update(dt,camera,renderer,tod,range,carShadow) {
-      // Hide unloaded cards on the first frame instead of showing solid rectangles.
       reeds.visible=!!blades.map.image;
       forest.visible=!!leaf.map.image;
       cloudLayer.visible=!!vapor.map.image;
@@ -281,20 +315,19 @@ function build(scene, ground, site) {
         contact.quaternion.copy(inverse).multiply(carShadow.quaternion);
       }
       time+=dt;
-      sails.rotation.z=.42+time*.37;
+      if(millSails)millSails.rotation.z=.42+time*.37;
       const [land,foliage,plaster,sky]=palettes[tod]||palettes.noon;
       earth.color.set(land); greens.color.set(land);
       blades.color.set(land);
       vapor.color.set(tod==='evening'?'#ffb096':tod==='night'?'#324168':'#ffffff');
       vapor.opacity=(tod==='night' ? .23 : tod==='evening' ? .53 : .82)*(1-smooth((range-130)/125));
       leaf.color.set(foliage); wood.color.set(plaster); ridge.color.set(sky);
-      // Sink the distant painted backdrop as the driver leaves or gains altitude.
       distant.position.y=-190*max(smooth((range-130)/130),smooth((camera.position.y-waterBase.base-8)/48));
       distant.visible=range<275;
-      mirror.draw(renderer,camera,water,tod,time);
+      if(mirror && water)mirror.draw(renderer,camera,water,tod,time);
     },
     dispose() {
-      mirror.dispose();
+      mirror?.dispose();
       group.removeFromParent();
       const materials=new Set();
       group.traverse(obj=>{
@@ -302,9 +335,9 @@ function build(scene, ground, site) {
         if(obj.material)materials.add(obj.material);
       });
       for(const material of materials){
-        material.map?.dispose();
         material.dispose();
       }
+      if(ownTextures)assets.dispose();
       group.clear();
     },
   };
@@ -318,7 +351,7 @@ export function createCountryside(scene, town, site=SITE) {
       const p=camera.position;
       const range=Math.hypot(p.x-site.x,p.z-site.z);
       if(range>430){active?.dispose();active=null;return;}
-      if(!active && range<365 && town.getCityRoads()?.isReady())active=build(scene,town.getGroundY,site);
+      if(!active && range<365 && town.getCityRoads()?.isReady())active=buildCountryside(scene,town.getGroundY,site);
       active?.update(dt,camera,renderer,tod,range,carShadow);
     },
     dispose(){active?.dispose();active=null;},

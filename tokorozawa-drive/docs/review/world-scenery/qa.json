@@ -1,0 +1,90 @@
+{
+  "boot": {
+    "stats": {
+      "activeRuralId": null,
+      "activeRuralHasWater": false,
+      "activeFestivalIds": [],
+      "totalRuralSites": 13,
+      "totalFestivalSites": 14,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "festCount": 14,
+    "ruralCount": 12
+  },
+  "01_outer_festival_arterial.png": {
+    "ws": {
+      "activeRuralId": null,
+      "activeRuralHasWater": false,
+      "activeFestivalIds": [
+        "fest_00"
+      ],
+      "totalRuralSites": 13,
+      "totalFestivalSites": 14,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "calls": 117,
+    "tris": 1223503
+  },
+  "02_outer_rural_valley.png": {
+    "ws": {
+      "activeRuralId": "rural_00",
+      "activeRuralHasWater": true,
+      "activeFestivalIds": [],
+      "totalRuralSites": 13,
+      "totalFestivalSites": 14,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "calls": 120,
+    "tris": 1165765
+  },
+  "03_outer_forest_hill.png": {
+    "ws": {
+      "activeRuralId": "forest_06",
+      "activeRuralHasWater": false,
+      "activeFestivalIds": [],
+      "totalRuralSites": 13,
+      "totalFestivalSites": 14,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "calls": 130,
+    "tris": 1225643
+  },
+  "04_yuraku_reserved_untouched.png": {
+    "ws": {
+      "activeRuralId": null,
+      "activeRuralHasWater": false,
+      "activeFestivalIds": [],
+      "totalRuralSites": 13,
+      "totalFestivalSites": 14,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "calls": 105,
+    "tris": 1020677
+  },
+  "05_shimotomi_regression.png": {
+    "ws": {
+      "activeRuralId": "shimotomi_flagship",
+      "activeRuralHasWater": true,
+      "activeFestivalIds": [],
+      "totalRuralSites": 13,
+      "totalFestivalSites": 14,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "calls": 124,
+    "tris": 1154891
+  },
+  "pageErrors": [],
+  "consoleErrors": []
+}

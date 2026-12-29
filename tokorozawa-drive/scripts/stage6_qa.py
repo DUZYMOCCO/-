@@ -55,8 +55,8 @@ def main():
 
             stats = page.evaluate("""async () => {
                 const [{ Konbini3DView }, { KonbiniActionGame }] = await Promise.all([
-                    import('/tokorozawa-drive/js/scene-controller.js?v=42'),
-                    import('/tokorozawa-drive/js/engine.js?v=42'),
+                    import('/tokorozawa-drive/js/scene-controller.js?v=43'),
+                    import('/tokorozawa-drive/js/engine.js?v=43'),
                 ]);
                 const g = new KonbiniActionGame();
                 g.startSpectate(false);

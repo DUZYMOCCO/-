@@ -5,7 +5,7 @@
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { isInReservedZone } from './reserved-zones.js?v=42';
+import { isInReservedZone } from './reserved-zones.js?v=43';
 
 const CELL_SIZE = 1000;
 
