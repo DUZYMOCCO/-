@@ -1,8 +1,20 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.6.0`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.7.0`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **版**: ゲーム `v1.6.0` / SWキャッシュ `game-tokorozawa-drive-v7` / ハブ `studio-shell-v245`
+- **手元の版**　ゲーム `v1.7.0` / SWキャッシュ `game-tokorozawa-drive-v8` / ハブ `studio-shell-v245`。第4段階 `f6e5d562` の上に田園見本を実装。専用ブランチ `tokorozawa-rural-template`。
+- **下富の茶畑**　[走行画面](review/rural-drive-v170.jpg) ・ [描画の比較と上空・縦画面](review/rural-comparison-v170.jpg) ・ [Gemini向け展開手順](RURAL_TEMPLATE.md)
+- **起動**　タイトル「下富の茶畑を走る」または走行メニュー「下富の茶畑」。工房を経由せず手元で見るときは `田園を試す.cmd`。ブラウザで起動した後、コンソールを閉じると終了する。
+- **確認結果**　Node 113件合格。PC Chromiumでハブから264m走行、美原町の5mコア読み込み、再入場、終了時の解放、4時間帯、飛行、縦画面と短い横画面を確認。SW v7の削除とv8でのオフライン読み込みを確認（[185件](review/v8-cache.json)）。実機での負荷は未測定。
+
+## 下富の田園区間（v1.7.0）
+
+- 大字下富の広域計画 0570-007、0570-017 の間の313mだけを対象とする。茶畑3枚、水田5枚、回転風車1基、農家6棟、林、野花を追加。実在の道路形状を使い、作物と遠景は演出用に創作。装飾に当たり判定はない。
+- `js/rural-site.js` は配置表と地面のサンプリング、`js/rural-landscape.js` は365m以内で生成し430m超で解放、`js/rural-art.js` と `js/rural-flora.js` は形状・植生、`js/rural-water.js` は水田5枚で共有する反射。樹冠など4枚は `scripts/bake_rural.py` で生成済み。
+- 見本は幅5mのほぼ直線の道と浅い勾配用。新しい5mセルを入れるときは水位、畦と道路の離隔を再検証する。全市展開は未実施。隣接する区画では雲・山と水面反射の重複や進入時の引っかかりに注意。
+
+## 第4段階の検証履歴（v1.6.0）
+
 - **第4段階：美原町1kmコア 5m実地形適応＆質感統合**　[美原フェス＆一般車](review/stage4/09_mihara_festival_5m_day.png) ・ [急斜面擁壁＆安全柵](review/stage4/10_mihara_steep_retaining_day.png) ・ [セブン駐車場スロープ](review/stage4/11_seven_eleven_slope_apron.png) ・ [美原町出発点](review/v1-0/03_mihara_drive_day.png)
 - **確認結果（PC Chromium）**:
   - Node 単体テスト **106/106 合格**（実5mコア4セル×全2,225棟の基礎埋設・埋没ゼロ検証、急斜面擁壁＆安全柵検証、長塀分割・スロープ連続性を含む）
@@ -40,12 +52,12 @@
 ## 次のステップ（所沢市全域・実地形再現計画の続き）
 
 1. **第6段階**: 鉄道・踏切・高架橋・地下道の独立高度設計（地表面DEMとの分離）
-2. **第7段階**: 優先16セル以外の所沢市全域へ `bake_terrain_5m.py` を展開（幹線は [FESTIVAL_BLOCK.md](FESTIVAL_BLOCK.md) 手順でお祭り区画、その他は Astra の田園風景を受け入れ）
-3. **第8段階**: iPhone実機でのメモリ・ストリーミング・走行FPS実測（特にフェス密集区間）
+2. **第7段階**: 優先16セル以外の所沢市全域へ `bake_terrain_5m.py` を展開（幹線は [FESTIVAL_BLOCK.md](FESTIVAL_BLOCK.md) 手順でお祭り区画、その他は[下富の見本](RURAL_TEMPLATE.md)を使って森と田園に分ける）
+3. **第8段階**: iPhone実機でのメモリ・ストリーミング・走行FPS実測（特にフェス密集区間と田園進入時）
 
 ## 動作確認コマンド
 ```powershell
-Set-Location D:\Konbini_Astra_430\tokorozawa-drive
+Set-Location D:\Tokorozawa_Rural\tokorozawa-drive
 node --test --test-concurrency=1 tests\*.test.mjs
 python -B -X utf8 scripts/terrain_5m_qa.py
 python -B -X utf8 scripts/route_qa.py cache

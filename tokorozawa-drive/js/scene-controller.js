@@ -1,6 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
+import { createCountryside } from './rural-landscape.js?v=41';
 import {roadAttitude} from './road-network.js?v=27';
 import {Ragdolls} from './ragdoll.js?v=27';
 import {streetZ} from './avenue.js?v=40';
@@ -11,7 +12,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=40';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=38';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=40';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=41';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 
 const SKY_LANDMARKS = [
@@ -348,6 +349,7 @@ export class Konbini3DView {
     });
     this.scene = built.scene;
     this.store = built;
+    this.countryside = createCountryside(this.scene, built.miharaTown);
     this.ragdolls=new Ragdolls((x,z)=>{
       const verge=Math.abs(z-streetZ(x));
       const pavement=x>=0 && x<384 && verge>4 && verge<8 &&
@@ -1376,6 +1378,7 @@ export class Konbini3DView {
       this.weaponPivot.rotation.set(0.0, -0.14, 0.06);
     }
 
+    this.countryside.update(dt, this.camera, this.renderer, tod, this.playerCarShadow);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1481,6 +1484,7 @@ export class Konbini3DView {
     this.ragdolls.reset();
     this._carDisposed = true;
     clearTownColliders();
+    this.countryside.dispose();
     if (this.store && this.store.dispose) this.store.dispose();
     if (this.envCache) {
       this.scene.environment = null;

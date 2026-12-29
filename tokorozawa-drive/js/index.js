@@ -5,10 +5,11 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
+import { RURAL_START } from './rural-site.js?v=41';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=36';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=40';
-import { Konbini3DView } from './scene-controller.js?v=40';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=41';
+import { Konbini3DView } from './scene-controller.js?v=41';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,
@@ -42,7 +43,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=38', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=41', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -132,6 +133,7 @@ export default {
             <div class="k3-menu-grid" id="k3-spectate-nav">
               <div class="k3-menu-plan-slot" id="k3-menu-plan-slot"></div>
               <button type="button" class="k3-menu-item" id="k3-warp-kyujo">⛰️ 球場前の坂</button>
+              <button type="button" class="k3-menu-item" id="k3-warp-rural">🌿 下富の茶畑</button>
               <button type="button" class="k3-menu-item" id="k3-warp-store">🏪 美原町</button>
               <button type="button" class="k3-menu-item" id="k3-warp-home">🏠 オハナ新所沢</button>
             </div>
@@ -185,6 +187,7 @@ export default {
             <div class="k3-title">所沢ドライブ 3D</div>
             <div class="k3-meta" id="k3-title-meta"></div>
             <button type="button" class="k3-btn primary" id="k3-start-btn">🚗 美原町を走る</button>
+            <button type="button" class="k3-btn" id="k3-rural-btn">🌿 下富の茶畑を走る</button>
             <button type="button" class="k3-btn" id="k3-kyujo-btn">⛰️ 西武球場前の坂を走る</button>
             <button type="button" class="k3-btn" id="k3-spectate-btn">✈️ 空から見る</button>
           </div>
@@ -308,6 +311,12 @@ export default {
     });
 
     q('#k3-start-btn').addEventListener('click', () => this.startDrive('mihara'));
+    q('#k3-rural-btn').addEventListener('click', () => this.startDrive('rural'));
+    q('#k3-warp-rural').addEventListener('click', () => {
+      this.warpRural();
+      this.setMenuOpen(false);
+      this.syncHUD();
+    });
     q('#k3-kyujo-btn').addEventListener('click', () => this.startDrive('kyujo'));
     q('#k3-spectate-btn').addEventListener('click', () => this.startDrive('fly'));
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
@@ -603,6 +612,14 @@ export default {
     this.titleMeta.textContent = `v${GAME_VERSION}`;
   },
 
+  warpRural() {
+    const { x, z, yaw } = RURAL_START;
+    if (this.game.teleportDrive(x, z, yaw)) {
+      // Keep the mill in the opening frame on a narrow phone. Driving recentres the view.
+      this.game.player.yaw += this.view.camera.aspect < .8 ? .44 : .13;
+    }
+  },
+
   startDrive(preset = 'mihara') {
     unlockSfx();
     this.setMenuOpen(false);
@@ -613,6 +630,8 @@ export default {
     this.game.startSpectate(false);
     if (preset === 'kyujo') {
       this.game.warpToSeibuKyujo();
+    } else if (preset === 'rural') {
+      this.warpRural();
     } else if (preset === 'fly') {
       this.game.setTravelMode('fly');
     } else {
