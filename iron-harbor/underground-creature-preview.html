@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08100f">
+<link rel="icon" href="data:,">
+<title>炉ノ窪｜環掘り 私設プレビュー</title>
+<style>
+:root{--ink:#f2ebd8;--muted:#a9b4ab;--gold:#d6ae74;--panel:rgba(12,20,19,.84);--line:rgba(170,191,178,.28);--bot:env(safe-area-inset-bottom,0px);--top:env(safe-area-inset-top,0px);--left:env(safe-area-inset-left,0px);--right:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#08100f;color:var(--ink);font:14px/1.45 system-ui,"Yu Gothic UI",Meiryo,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse at 52% 44%,#142321 0%,#0a1312 48%,#07100f 100%)}
+#view{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+.plate{position:fixed;left:max(14px,var(--left));top:max(14px,var(--top));z-index:2;padding:10px 13px 9px;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:3px 10px 10px 3px;backdrop-filter:blur(7px);pointer-events:none;max-width:min(80vw,370px)}
+.eyebrow{display:block;color:var(--muted);font-size:10.5px;letter-spacing:.17em;margin-bottom:2px}
+.name{display:flex;align-items:baseline;gap:10px}
+h1{font-size:clamp(22px,4.8vw,31px);line-height:1.05;margin:0;letter-spacing:.12em;font-weight:800;color:#f5eddb;text-shadow:0 1px 0 #000}
+.latin{font:600 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.24em;color:var(--gold)}
+.plate p{margin:3px 0 0;color:var(--muted);font-size:12px;letter-spacing:.04em}
+.plate b{color:#f1d9ac;font-weight:700}
+#hint{position:fixed;right:max(14px,var(--right));top:max(14px,var(--top));z-index:2;margin:0;padding:5px 9px;border-radius:7px;background:rgba(9,16,15,.58);border:1px solid rgba(170,191,178,.18);color:#9eada5;font-size:11px;letter-spacing:.04em;pointer-events:none;backdrop-filter:blur(4px)}
+.dock{position:fixed;left:50%;bottom:max(12px,calc(var(--bot) + 10px));transform:translateX(-50%);z-index:3;display:flex;gap:6px;padding:6px;border-radius:14px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(7px);box-shadow:0 8px 28px rgba(0,0,0,.36);max-width:calc(100vw - 16px)}
+.dock button{appearance:none;min-height:46px;padding:0 14px;border-radius:9px;border:1px solid rgba(173,193,181,.32);background:linear-gradient(#22322f,#172321);color:#e9e3d2;font:700 13px/1 system-ui,"Yu Gothic UI",Meiryo,sans-serif;letter-spacing:.06em;white-space:nowrap;cursor:pointer;touch-action:manipulation;transition:background .16s,border-color .16s,color .16s,transform .08s}
+.dock button:hover{border-color:rgba(226,199,156,.65);background:linear-gradient(#2a3d38,#1b2b27)}
+.dock button:active{transform:translateY(1px)}
+.dock button[aria-pressed=true]{background:linear-gradient(#8a673c,#5e4428);border-color:#e7c084;color:#fff8e8}
+.dock button:focus-visible{outline:3px solid #f0cf91;outline-offset:2px}
+#detach{min-width:98px}
+#error{display:none;position:fixed;inset:0;z-index:5;place-items:center;padding:24px;background:#08100fee;color:#f1d9ac;font-size:14px;text-align:center}
+body.no-webgl #error{display:grid}
+@media(max-width:520px){.plate{padding:8px 11px 8px;max-width:calc(100vw - 28px)}#hint{display:none}.dock{gap:5px;padding:5px}.dock button{min-height:44px;padding:0 10px;font-size:12px}#detach{min-width:86px}}
+@media(max-width:360px){.dock button{padding:0 8px;letter-spacing:0}.latin{display:none}}
+@media(prefers-reduced-motion:reduce){.dock button{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="view" aria-label="環掘りの立体プレビュー。ドラッグで回転、ホイールやピンチで寄る。"></canvas></div>
+<header class="plate">
+  <span class="eyebrow">地下坑道・私設プレビュー</span>
+  <div class="name"><h1>環掘り</h1><span class="latin">RINGBORE</span></div>
+  <p>尾錘 <b id="partState">装備</b></p>
+</header>
+<p id="hint">ドラッグで回転 ／ ホイール・ピンチで寄る</p>
+<nav class="dock" aria-label="プレビュー操作">
+  <button id="dig" type="button" aria-pressed="false">掘る</button>
+  <button id="detach" type="button" aria-pressed="false">尾錘を外す</button>
+  <button id="spin" type="button" aria-pressed="false">回す</button>
+  <button id="reset" type="button">戻す</button>
+</nav>
+<div id="error" role="alert">この端末では WebGL を初期化できませんでした。</div>
+<script type="module">
+import * as T from './03_field/vendor/three.module.min.js';
+import {clamp, forge, noiseAtlas, surface} from './05_art/foundry.js';
+import {buildRingbore, moveRingbore, ringboreFinish} from './05_art/underground-fauna.js';
+
+const canvas = document.getElementById('view');
+let renderer;
+try {
+  renderer = new T.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+} catch (error) {
+  document.body.classList.add('no-webgl');
+  throw error;
+}
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+
+const scene = new T.Scene();
+scene.background = new T.Color(0x08100f);
+scene.fog = new T.FogExp2(0x091313, .034);
+const FOV = 37;
+const camera = new T.PerspectiveCamera(FOV, 1, .1, 80);
+
+// Private stage lights only. The shipped game, global lights, church and landscape are untouched.
+scene.add(new T.HemisphereLight(0x9ebbb9, 0x2a2017, 1.12));
+const key = new T.DirectionalLight(0xffd4a3, 2.75);
+key.position.set(-3.8, 5.8, -4.4);
+key.target.position.set(0, .8, .1);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+Object.assign(key.shadow.camera, {left:-3.6, right:3.6, top:4.1, bottom:-2.9, near:.5, far:18});
+key.shadow.bias = -.00045;
+key.shadow.normalBias = .028;
+key.shadow.radius = 2.5;
+scene.add(key, key.target);
+const rim = new T.DirectionalLight(0x78c2c6, 1.15);
+rim.position.set(3.6, 2.9, 3.8);
+rim.target.position.set(0, .95, .5);
+scene.add(rim, rim.target);
+const ember = new T.PointLight(0xff9b5f, 12, 7.5, 2);
+ember.position.set(2.5, .68, -2.0);
+scene.add(ember);
+
+const matte = (color, extra = {}) => new T.MeshStandardMaterial({color, roughness:.95, metalness:.02, flatShading:true, ...extra});
+const diorama = new T.Group();
+scene.add(diorama);
+
+// Miniature cutaway plinth and tunnel arch; every piece is procedural and local.
+const lower = new T.Mesh(new T.CylinderGeometry(3.0, 3.12, .14, 16), matte(0x252c29));
+lower.position.y = -.29;
+lower.castShadow = lower.receiveShadow = true;
+diorama.add(lower);
+const upper = new T.Mesh(new T.CylinderGeometry(2.70, 2.84, .22, 16), matte(0x343b36));
+upper.position.y = -.11;
+upper.castShadow = upper.receiveShadow = true;
+diorama.add(upper);
+const floor = new T.Mesh(new T.CylinderGeometry(2.52, 2.62, .042, 28), matte(0x4d4739, {roughness:1}));
+floor.position.y = .012;
+floor.receiveShadow = true;
+diorama.add(floor);
+
+const rockGeometry = new T.DodecahedronGeometry(1, 0);
+const rockMaterials = [matte(0x3b443f), matte(0x47483f), matte(0x2e3633)];
+const rocks = [
+  [-2.18, .11, -1.03, .20, 1.1], [-1.83, .08, -1.52, .12, .8],
+  [2.17, .10, -1.16, .17, 1.4], [1.69, .07, -1.61, .11, .9],
+  [-2.32, .07, .22, .13, .7], [2.20, .08, .66, .14, 1.0],
+  [.84, .06, 2.41, .12, .8], [-.96, .06, 2.42, .10, .5]
+];
+rocks.forEach(([x, y, z, scale, turn], index) => {
+  const rock = new T.Mesh(rockGeometry, rockMaterials[index % 3]);
+  rock.position.set(x, y, z);
+  rock.scale.set(scale, scale * .62, scale * .84);
+  rock.rotation.y = turn;
+  rock.castShadow = rock.receiveShadow = true;
+  diorama.add(rock);
+});
+
+const arch = new T.Group();
+arch.position.set(0, .02, 1.86);
+diorama.add(arch);
+const voidDisc = new T.Mesh(new T.CircleGeometry(2.48, 36), new T.MeshBasicMaterial({color:0x03090b, fog:false, side:T.DoubleSide}));
+voidDisc.position.set(0, 1.31, .46);
+arch.add(voidDisc);
+const archRing = new T.Mesh(new T.TorusGeometry(2.12, .40, 6, 22, Math.PI), matte(0x2d3532, {roughness:.98}));
+archRing.castShadow = archRing.receiveShadow = true;
+arch.add(archRing);
+const blockMats = [matte(0x434a46, {roughness:1}), matte(0x39413d, {roughness:1}), matte(0x4a4b43, {roughness:1}), matte(0x323a37, {roughness:1})];
+const BLOCKS = 9;
+for (let i = 0; i < BLOCKS; i++) {
+  const a = (i + .5) * Math.PI / BLOCKS;
+  const block = new T.Mesh(new T.BoxGeometry(.88, .56, .58), blockMats[i % 4]);
+  block.position.set(Math.cos(a) * 2.16, Math.sin(a) * 2.16, .02);
+  block.rotation.set(0, i % 2 ? .06 : -.05, a - Math.PI / 2);
+  block.castShadow = block.receiveShadow = true;
+  arch.add(block);
+}
+const stone = matte(0x3d4541, {roughness:1});
+for (const side of [-1, 1]) {
+  const foot = new T.Mesh(new T.BoxGeometry(.76, .60, .68), stone);
+  foot.position.set(side * 2.14, .28, .02);
+  foot.rotation.y = side * .05;
+  foot.castShadow = foot.receiveShadow = true;
+  arch.add(foot);
+}
+const drips = [
+  [-1.35, 1.95, .14, .42], [-.72, 2.18, .18, .68], [-.10, 2.27, .13, .52],
+  [.52, 2.19, .17, .74], [1.15, 2.04, .12, .38]
+];
+const dripMat = matte(0x343e3a, {roughness:1});
+for (const [x, top, radius, length] of drips) {
+  const cone = new T.Mesh(new T.ConeGeometry(radius, length, 5), dripMat);
+  cone.position.set(x, top - length / 2, -.25);
+  cone.rotation.z = Math.PI;
+  cone.castShadow = true;
+  arch.add(cone);
+}
+
+const dustCount = 48;
+const dustPositions = new Float32Array(dustCount * 3);
+for (let i = 0; i < dustCount; i++) {
+  const a = i * 2.399963;
+  const radius = 1.2 + .9 * ((i * 7) % 13) / 13;
+  dustPositions[i * 3] = Math.cos(a) * radius;
+  dustPositions[i * 3 + 1] = .28 + ((i * 11) % 17) / 17 * 2.2;
+  dustPositions[i * 3 + 2] = Math.sin(a) * radius * .7 + .1;
+}
+const dustGeometry = new T.BufferGeometry();
+dustGeometry.setAttribute('position', new T.BufferAttribute(dustPositions, 3));
+const motes = new T.Points(dustGeometry, new T.PointsMaterial({color:0xcbd8cf, size:.024, sizeAttenuation:true, transparent:true, opacity:.46, depthWrite:false}));
+scene.add(motes);
+
+const kit = forge(T);
+const env = {uNoise:{value:noiseAtlas(T)}, uDay:{value:.7}, uThermal:{value:0}};
+const creatureMaterial = ringboreFinish(surface(T, env, .86, 1.42));
+const creature = buildRingbore(kit, creatureMaterial);
+kit.clear();
+creature.position.y = .034;
+scene.add(creature);
+
+const HOME = {yaw:2.52, pitch:.285, dist:5.35, target:[0, .84, .04]};
+const initialYaw = innerWidth < innerHeight * 1.04 ? 3.04 : HOME.yaw;
+const orbit = {yaw:initialYaw, pitch:HOME.pitch, dist:HOME.dist, target:new T.Vector3(...HOME.target)};
+
+function frameCamera() {
+  const halfVertical = Math.tan(T.MathUtils.degToRad(FOV / 2));
+  const halfWidth = 1.50 * Math.abs(Math.cos(orbit.yaw)) + 1.90 * Math.abs(Math.sin(orbit.yaw)) + .06;
+  const fit = halfWidth / Math.max(.001, halfVertical * camera.aspect);
+  const distance = Math.max(orbit.dist, fit);
+  const flat = Math.cos(orbit.pitch);
+  camera.position.set(
+    orbit.target.x + Math.sin(orbit.yaw) * flat * distance,
+    orbit.target.y + Math.sin(orbit.pitch) * distance,
+    orbit.target.z + Math.cos(orbit.yaw) * flat * distance
+  );
+  camera.lookAt(orbit.target);
+}
+
+function resize() {
+  const width = innerWidth, height = innerHeight;
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const pointers = new Map();
+let drag = null, pinch = 0;
+const gap = () => {
+  const [a, b] = [...pointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+};
+canvas.addEventListener('pointerdown', event => {
+  canvas.setPointerCapture(event.pointerId);
+  pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
+  if (pointers.size === 1) drag = {id:event.pointerId, x:event.clientX, y:event.clientY};
+  else if (pointers.size === 2) {drag = null; pinch = gap();}
+});
+canvas.addEventListener('pointermove', event => {
+  if (!pointers.has(event.pointerId)) return;
+  pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
+  if (pointers.size === 2) {
+    const current = gap();
+    if (pinch > 0 && current > 0) orbit.dist = clamp(orbit.dist * pinch / current, 3.9, 7.6);
+    pinch = current;
+    return;
+  }
+  if (!drag || drag.id !== event.pointerId) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  orbit.yaw -= dx * .0062;
+  orbit.pitch = clamp(orbit.pitch + dy * .0048, .045, .82);
+});
+function endPointer(event) {
+  pointers.delete(event.pointerId);
+  drag = null;
+  pinch = 0;
+  if (pointers.size === 1) {
+    const [id, point] = [...pointers];
+    drag = {id, x:point.x, y:point.y};
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', event => {
+  event.preventDefault();
+  orbit.dist = clamp(orbit.dist * Math.exp(event.deltaY * .0012), 3.9, 7.6);
+}, {passive:false});
+
+const buttons = {
+  dig: document.getElementById('dig'),
+  detach: document.getElementById('detach'),
+  spin: document.getElementById('spin'),
+  reset: document.getElementById('reset')
+};
+const partState = document.getElementById('partState');
+let digging = false, spinning = false, detached = false, separation = 0, time = 0, drive = 0;
+let last = performance.now();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function syncUi() {
+  buttons.dig.setAttribute('aria-pressed', String(digging));
+  buttons.spin.setAttribute('aria-pressed', String(spinning));
+  buttons.detach.setAttribute('aria-pressed', String(detached));
+  buttons.detach.textContent = detached ? '尾錘を戻す' : '尾錘を外す';
+  partState.textContent = detached ? '分離' : '装備';
+}
+buttons.dig.addEventListener('click', () => {digging = !digging; syncUi();});
+buttons.detach.addEventListener('click', () => {detached = !detached; syncUi();});
+buttons.spin.addEventListener('click', () => {spinning = !spinning; syncUi();});
+buttons.reset.addEventListener('click', () => {
+  digging = spinning = detached = false;
+  separation = 0;
+  orbit.yaw = initialYaw;
+  orbit.pitch = HOME.pitch;
+  orbit.dist = HOME.dist;
+  syncUi();
+});
+syncUi();
+moveRingbore(creature, {dig:false, detached:false, separation:0}, 0);
+
+function frame(now) {
+  const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  drive += ((digging ? 1 : 0) - drive) * (1-Math.exp(-dt*8));
+  if (spinning) orbit.yaw += dt * .42;
+  if (!reducedMotion.matches || digging || spinning) time += dt;
+  separation = clamp(separation + (detached ? 1 : -1)*dt*1.5,0,1);
+  if (Math.abs(separation - (detached ? 1 : 0)) < .003) separation = detached ? 1 : 0;
+  moveRingbore(creature, {dig:digging, drive, detached:separation > .985, separation}, time);
+  motes.rotation.y = time * .028;
+  motes.position.y = .025 * Math.sin(time * .55);
+  frameCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
