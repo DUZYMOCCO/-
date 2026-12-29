@@ -272,6 +272,9 @@ const nonRailClearance=Object.freeze({treads:true,ignoreRails:true});
 // Sweep the round hull to first contact, then spend the remaining frame
 // moving along that surface. The same calculation is used in reverse.
 const hullRadius=1.75, contactSkin=.001, glancingMin=.13;
+// Round objects can deflect the tracks to either side. Never help steer
+// around a wall, gate, objective, building, or the edge of the map.
+const deflectors=new Set(['rock','wreck','log','pile','cable','waymark','shelf-mark']);
 function firstTankContact(x,z,dx,dz){
   const span=dx*dx+dz*dz,absX=Math.abs(dx),absZ=Math.abs(dz);
   if(x<bounds.x0+hullRadius||x>bounds.x1-hullRadius||z<bounds.z0+hullRadius||z>bounds.z1-hullRadius)
@@ -289,7 +292,6 @@ function firstTankContact(x,z,dx,dz){
     const u=x-o.x,v=z-o.z,r=o.r+hullRadius;
     if(Math.abs(u)>r+absX||Math.abs(v)>r+absZ)continue;
     const c=u*u+v*v-r*r;
-    if(c< -1e-7)return {overlap:true};
     const along=u*dx+v*dz;
     if(along>=0)continue;
     const discriminant=along*along-span*c;
@@ -298,11 +300,11 @@ function firstTankContact(x,z,dx,dz){
     const t=Math.max(0,(-along-Math.sqrt(discriminant))/span);
     if(t>=first)continue;
     const a=u+dx*t,b=v+dz*t,len=Math.hypot(a,b);
-    if(len>1e-8){first=t;hit={t,nx:a/len,nz:b/len,edge:false}}
+    if(len>1e-8){first=t;hit={t,nx:a/len,nz:b/len,edge:false,deflect:deflectors.has(o.tag)}}
   }
   return hit;
 }
-function tankContact(x,z,dx,dz,allowSlide){
+function tankContact(x,z,dx,dz,allowSlide,powered,steer){
   let scrape=false,stop=false,edge=false,grazingRetain=1;
   for(let i=0;i<3;i++){
     const span=Math.hypot(dx,dz);
@@ -316,12 +318,18 @@ function tankContact(x,z,dx,dz,allowSlide){
     edge||=h.edge;
     const safe=Math.max(0,h.t-contactSkin/span);
     x+=dx*safe;z+=dz*safe;
-    const inward=Math.min(0,dx*h.nx+dz*h.nz);
-    const tx=dx-inward*h.nx,tz=dz-inward*h.nz;
-    const ratio=Math.hypot(tx,tz)/span;
+    let tangent=dz*h.nx-dx*h.nz;
+    // Spend part of the blocked travel along the actual tangent. A centred
+    // hit picks one shoulder, then the normal keeps us on that same side.
+    // Sweep again so a neighbouring wall can still stop the slide.
+    if(i===0&&h.deflect&&powered&&Math.abs(tangent)<.62*span){
+      const side=Math.abs(tangent)>.015*span?Math.sign(tangent):steer<0?1:-1;
+      tangent=side*.62*span;
+    }
+    const ratio=Math.abs(tangent)/span;
     if(!allowSlide||ratio<glancingMin){stop=true;break}
     scrape=true;grazingRetain=Math.min(grazingRetain,ratio);
-    dx=tx*(1-h.t);dz=tz*(1-h.t);
+    dx=-h.nz*tangent*(1-h.t);dz=h.nx*tangent*(1-h.t);
   }
   return {x,z,scrape,stop,edge,grazingRetain};
 }
@@ -373,7 +381,7 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
     return d<2.25&&d<before;
   };
   if(x!==s.x||z!==s.z){
-    const motion=foot?null:tankContact(oldX,oldZ,x-oldX,z-oldZ,!input.brake);
+    const motion=foot?null:tankContact(oldX,oldZ,x-oldX,z-oldZ,!input.brake,drive*s.speed>0,steer);
     if(motion){
       s.x=motion.x;s.z=motion.z;
       if(motion.stop){
@@ -394,8 +402,7 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
       }
     }else if(!blocked(x,z)){s.x=x;s.z=z}
     else{
-      // Walking and recovery from a legacy save already in a collider
-      // keep their old axis escape; normal tank motion never uses it.
+      // Walking and legacy positions outside the map keep axis recovery.
       if(!blocked(x,oldZ))s.x=x;
       else if(!blocked(oldX,z))s.z=z;
       const edge=x<bounds.x0+2||x>bounds.x1-2||z<bounds.z0+2||z>bounds.z1-2;
@@ -413,7 +420,8 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
       const impactSpeed=Math.max(Math.abs(s.speed),moved/dt);
       eachCrushedProp(s.x,s.z,radius,broken,p=>{
         broken.add(p.id);
-        s.speed*=p.kind==='wood'?.984:.963;
+        s.speed*=p.kind==='wood'||p.kind==='tree'?.984:p.kind==='car'?.92:.963;
+        if(p.kind==='car'||p.kind==='tree')s.railJolt=Math.max(s.railJolt,p.kind==='car'?.26:.14);
         const dx=(s.x-oldX)/moved,dz=(s.z-oldZ)/moved;
         emit({type:'propCrush',...p,dx,dz,speed:Math.abs(s.speed),side:Math.sign((p.x-s.x)*dz-(p.z-s.z)*dx)});
       });
@@ -434,16 +442,16 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
   const stalled=pressingObstacle&&Math.hypot(s.x-oldX,s.z-oldZ)<.2*dt;
   s.blockageTime=stalled?Math.min(.5,(s.blockageTime||0)+dt):0;
   if(!foot){
-  // Arcade suspension: four tread patches, no changes to ground, camera aim, or grip.
-  // Use a damped visual offset; a rock never freezes movement or counts as an impact.
+  // Sample the belly too: a narrow stone can pass between all four patches.
   const bx=s.x,bz=s.z;
   const fl=trackBumpAt(bx+sx*1.5-cz*1.02,bz-cz*1.5-sx*1.02);
   const fr=trackBumpAt(bx+sx*1.5+cz*1.02,bz-cz*1.5+sx*1.02);
   const rl=trackBumpAt(bx-sx*1.5-cz*1.02,bz+cz*1.5-sx*1.02);
   const rr=trackBumpAt(bx-sx*1.5+cz*1.02,bz+cz*1.5+sx*1.02);
-  const settle=1-Math.exp(-12*dt);
-  s.treadLift=lerp(s.treadLift||0,Math.max(fl,fr,rl,rr)*.65,settle);
-  s.treadPitch=lerp(s.treadPitch||0,Math.atan2(Math.max(fl,fr)-Math.max(rl,rr),3),settle);
+  const settle=1-Math.exp(-12*dt),front=Math.max(fl,fr),rear=Math.max(rl,rr);
+  const rise=Math.max(trackBumpAt(bx,bz),.65*Math.max(front,rear),.5*(front+rear));
+  s.treadLift=lerp(s.treadLift||0,rise,1-Math.exp(-(rise>s.treadLift?24:12)*dt));
+  s.treadPitch=lerp(s.treadPitch||0,clamp(Math.atan2(front-rear,3),-.34,.34),settle);
   s.treadRoll=lerp(s.treadRoll||0,clamp(Math.atan2(Math.max(fr,rr)-Math.max(fl,rl),2.04),-.19,.19),settle);
   }else{s.treadLift=s.treadPitch=s.treadRoll=0;}
   s.y=heightAt(s.x,s.z);s.slope=Math.atan2(heightAt(s.x+sx*1.9,s.z-cz*1.9)-heightAt(s.x-sx*1.9,s.z+cz*1.9),3.8);

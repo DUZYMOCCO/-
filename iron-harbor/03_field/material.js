@@ -335,8 +335,21 @@ attribute vec3 pigment;
 attribute float surface;
 varying vec3 wp,N,paint;
 varying float kind;
+#ifdef SCENIC_CLIFF
+attribute vec3 cliffBounds;
+uniform vec2 vehicleXZ;
+varying float cliffFade;
+#endif
 void main(){
   wp=(modelMatrix*vec4(position,1.)).xyz;
+#ifdef SCENIC_CLIFF
+  // Fade whole decorative formations near the camera-to-hull segment.
+  // Never cut holes in the rock faces or hide collision geometry.
+  vec2 boom=vehicleXZ-cameraPosition.xz;
+  vec2 offset=cliffBounds.xy-cameraPosition.xz;
+  float u=clamp(dot(offset,boom)/max(.001,dot(boom,boom)),0.,1.);
+  cliffFade=smoothstep(3.,8.,length(offset-u*boom)-cliffBounds.z);
+#endif
   N=normalize(mat3(modelMatrix)*normal);paint=pigment;kind=surface;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }
@@ -344,7 +357,13 @@ void main(){
 const paintF=common+`
 varying vec3 wp,N,paint;
 varying float kind;
+#ifdef SCENIC_CLIFF
+varying float cliffFade;
+#endif
 void main(){
+#ifdef SCENIC_CLIFF
+  if(cliffFade<1. && cliffFade<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
+#endif
   vec3 v=cameraPosition-wp;float dist=length(v);v/=dist;
   vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;
   vec3 an=abs(n);
@@ -447,6 +466,8 @@ export function makeMaterials(scene){
     skyUniforms.nightPaint.value=tex;skyUniforms.nightPaintReady.value=1;
   },undefined,()=>{});
   const land=shader(terrainV,terrainF),paint=shader(paintV,paintF,{side:T.DoubleSide});
+  uniforms.vehicleXZ=wrap(new T.Vector2());
+  const backdrop=shader(paintV,paintF,{side:T.DoubleSide,defines:{SCENIC_CLIFF:1}});
   const haze=new T.FogExp2(0xd6c2a4,.00135);scene.fog=haze;
   const hemi=new T.HemisphereLight(0xd7e4ee,0x897465,1.73),sun=new T.DirectionalLight(0xffddbb,2.7);
   scene.add(hemi,sun);
@@ -456,6 +477,7 @@ export function makeMaterials(scene){
   }
   function update(s,camera){
     sky.position.copy(camera.position);
+    uniforms.vehicleXZ.value.set(s.x,s.z);
     const {hour,day,twilight}=lightingAt(s.hour),ir=s.thermal,t=twilight*.88;
     const dark=ir?0:hour>=20.2?smooth(20.2,22.,hour):1.-smooth(3.8,5.3,hour);
     uniforms.deepNight.value=dark;
@@ -498,6 +520,6 @@ export function makeMaterials(scene){
     sun.position.copy(dir).multiplyScalar(66);sun.color.copy(uniforms.sunColor.value);
     sun.intensity=ir?1.2:(.93+1.85*day)*(1.-.79*dark);
   }
-  return {land,paint,sky,uniforms,update};
+  return {land,paint,backdrop,sky,uniforms,update};
 }
 

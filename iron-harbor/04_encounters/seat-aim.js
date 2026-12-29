@@ -53,7 +53,7 @@ export function seatView(p,main,heightAt){
   const turret=turretSeat(p.crewView);
   const f=Math.sin(p.heading),z=-Math.cos(p.heading),nose=turret?.38:main?1.36:1.6,side=main?0:.65;
   const x=p.x+f*nose-z*side,qz=p.z+z*nose+f*side;
-  const y=Math.max(p.y+(main?4.15:4.32),heightAt(x,qz)+1.5);
+  const y=Math.max(p.y+(p.treadLift||0)+(main?4.15:4.32),heightAt(x,qz)+1.5);
   return {origin:{x,y,z:qz},yaw:p.heading+(p.seatYaw??0),
     pitch:clamp((turret?-.045:Math.atan2(heightAt(p.x+f*15,p.z+z*15)+.65-y,15-nose))+(p.seatPitch??0),-.85,1.10),
     manual:!!p.seatManual};

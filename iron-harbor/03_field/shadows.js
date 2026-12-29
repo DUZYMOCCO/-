@@ -168,7 +168,7 @@ export function prepareShadows(uniforms){
     for(const o of stones)if(near(o.x,o.z,o.r*2)){
       ellipse(o.x+dx*o.h*.27,o.z+dz*o.h*.27,o.r*1.08,o.r*.79,.21,'#ababab');
     }
-    for(const o of trees)if(near(o.x,o.z,18)){
+    for(const o of trees)if(near(o.x,o.z,18)&&!s.crushedProps?.has(o.propId)){
       const h=(o.kind==='TreeCedar'?14:o.kind==='TreeBirch'?9:7)*o.s;
       const u=o.x+dx*h,v=o.z+dz*h;
       line(o.x,o.z,u,v,Math.max(.16,o.s*.39),'#878787');

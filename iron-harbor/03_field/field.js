@@ -11,7 +11,7 @@ import {glbAssets} from './objects.js';
 import {addWeather,addSigns} from './weather.js';
 import {fieldControls} from './controls.js';
 import {applyFastTravel,fastTravelStatus} from './fast-travel.js';
-import {crushProps} from './world.js';
+import {crushProps,isRollOver} from './world.js';
 import {clockStopped,frameDelta} from './clock-pause.js';
 import {createPropCrushArt} from './prop-crush-art.js';
 import {propCrushCheckpoint} from './prop-crush-checkpoint.js';
@@ -26,7 +26,7 @@ export function startField(options={}){
   const state=makeState(),materials=makeMaterials(scene);
   const smashed=propCrushCheckpoint(crushProps);
   for(const id of smashed.restore())state.crushedProps.add(id);
-  const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint);
+  const updateEarth=earth(scene,materials.land),updateCliffs=cliffs(scene,materials.paint,materials.backdrop);
   const town=buildSettlements(scene,materials.paint),props=glbAssets(scene);
   const railArt=createRailCrushArt(T,scene,heightAt);
   const propArt=createPropCrushArt(T,scene,heightAt,crushProps,state.crushedProps);
@@ -165,8 +165,9 @@ export function startField(options={}){
   canvas.addEventListener('webglcontextrestored',()=>{lost=false;previous=0;resize();controls.clearToast('描画を待っています')});
   document.addEventListener('visibilitychange',()=>{previous=0;carry=0});
   function pose(dt){
-    const {x,y,z,heading:a}=state,fx=Math.sin(a),fz=-Math.cos(a);
-    carRoot.position.set(x,y+.046+(state.treadLift||0)+.14*Math.sin(Math.PI*(state.railJolt??0)/.26),z);
+    const {x,z,heading:a}=state,fx=Math.sin(a),fz=-Math.cos(a);
+    const y=state.y+(state.treadLift||0);
+    carRoot.position.set(x,y+.046+.14*Math.sin(Math.PI*(state.railJolt??0)/.26),z);
     const roll=Math.atan2(heightAt(x-fz*1.22,z+fx*1.22)-heightAt(x+fz*1.22,z-fx*1.22),2.44);
     carRoot.rotation.set(state.slope+(state.treadPitch||0),-a,roll+(state.treadRoll||0),'YXZ');
     heading=dt>0?angle(heading+angle(a-heading)*(1-Math.exp(-10.9*dt))):a;
@@ -231,7 +232,7 @@ export function startField(options={}){
     let cy=y+(zoom?3.28:narrow?5.3:5.09)-distance*Math.sin(slope)*.62;
     // Sweep the boom from the car outwards. A trunk or a wall shortens it; the eye
     // rises to preserve the car's framing. Nothing is hidden to solve occlusion.
-    let free=1;
+    let free=1,crestLift=0;
     if(!zoom){
       const dx=behindX-x,dz=behindZ-z,len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len;
       for(const o of obstacles){
@@ -239,9 +240,19 @@ export function startField(options={}){
         const vx=o.x-x,vz=o.z-z,along=vx*ux+vz*uz;
         if(along<.25||along>len+o.r+4)continue;
         const t=Math.min(1,along/len);
-        if(o.base+o.h+.31<y+1.41+(cy-y-1.41)*t)continue;
         const r=o.tag==='trunk'?(o.h>=6.2?2.94:1.32):o.r+.47;
         const across=Math.abs(vx*uz-vz*ux),sq=r*r-across*across;
+        if(across>=r+2.65)continue;
+        // Look over a crest after crossing it. Retracting the boom as if
+        // this were a wall would snap the camera straight above the deck.
+        if(isRollOver(o)){
+          const overlap=clamp((r+1-across)/1.5)*clamp((len+r-along)/r);
+          const lip=clamp((along-.52*o.r)/len);
+          const excess=o.base+o.h*.88+.24-(y+1.05+(cy-y-1.05)*lip);
+          crestLift=Math.max(crestLift,overlap*clamp(along/2)*clamp(excess/Math.max(.32,lip),0,4.2));
+          continue;
+        }
+        if(o.base+o.h+.31<y+1.41+(cy-y-1.41)*t)continue;
         if(sq>0)free=Math.min(free,Math.max(.11,(along-Math.sqrt(sq)-.24)/len));
         // Ease in before the hard sweep begins clipping. The safety bound above
         // still takes effect immediately; the shoulder can only shorten the boom.
@@ -264,7 +275,7 @@ export function startField(options={}){
     // Portrait only: when the boom retracts past a wall, lift over the near
     // tailgate and frame the deck above the pedals. No lens or steering change.
     const closeUp=!zoom ? clamp((.68-camera.aspect)/.23)*clamp((.87-boom)/.53) : 0;
-    const lift=closeUp*3.34;
+    const lift=closeUp*3.34+crestLift*boom;
     cy+=lift;
     camera.position.set(behindX,cy,behindZ);
     const offsetPitch=Math.atan2(cy-y-1.16,Math.max(.2,boom*distance))-Math.atan2(cy-y-1.16-(1-boom)*4.2-lift,distance)+.096*closeUp;

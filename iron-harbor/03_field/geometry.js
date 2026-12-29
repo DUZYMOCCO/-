@@ -68,6 +68,7 @@ export function earth(scene,material){
   // Ambient contact + a short, soft afternoon shadow under each upright surface.
   const lower=(a,v)=>{let i=0;while(i<a.length-1&&a[i]<v)i++;return i};
   for(const o of obstacles){
+    if(o.propId)continue; // destructible props cast dynamic shadows
     const b=o.r*1.94+1,dx=.37*o.h,dz=-.23*o.h,p=dx*dx+dz*dz;
     const x0=lower(xs,o.x-b),x1=lower(xs,o.x+b+dx),z0=lower(zs,o.z-b+dz),z1=lower(zs,o.z+b);
     for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
@@ -157,13 +158,18 @@ export function rock(batch,rand,x,y,z,r,h,colors,sides=7,broad=1,seat=false){
   }
   batch.face(colors[0],0,...last.reverse());
 }
-export function cliffs(scene,material){
+export function cliffs(scene,material,backdrop){
   const rand=rng(1492),ochre=[0xc19773,0xb08768,0xd2a37f,0xa7795a,0xb18468,0xac856c];
   const grey=[0x96847c,0xb2998e,0xbda699,0x8e7770];
-  const near=new Batch(),far=new Batch();
+  const stonesBatch=new Batch(),scenery=new Batch(),limits=[];
+  function cliff(x,y,z,r,h,colors,sides,broad=1){
+    const start=scenery.k.length;
+    rock(scenery,rand,x,y,z,r,h,colors,sides,broad);
+    for(let i=start;i<scenery.k.length;i++)limits.push(x,z,r*broad);
+  }
   const slate=[0x8b94a6,0x7e879c,0xa1abb9,0x757e93,0x8f9caf,0x8394a9];
   const tint=new T.Color(),cold=new T.Color();
-  for(const o of stones)rock(Math.abs(o.x)<98&&o.z>-368?near:far,rand,o.x,heightAt(o.x,o.z)-o.h*.33,o.z,o.r,o.h*1.22,
+  for(const o of stones)rock(stonesBatch,rand,o.x,heightAt(o.x,o.z)-o.h*.33,o.z,o.r,o.h*1.22,
     rand()>.37?ochre:grey,6,1,o.seed===220);
   // A cut through weathered cliffs, with deep banks and an open gap ahead.
   for(const side of [-1,1])for(let i=0;i<16;i++){
@@ -171,8 +177,8 @@ export function cliffs(scene,material){
     const x=side*(26.5+rand()*7.1+Math.max(0,-z-72)*.62);
     const r=9.4+rand()*4.7,h=14+rand()*14;
     const y=heightAt(x-side*r*.57,z)-4.6;
-    rock(near,rand,x,y,z,r,h,ochre,10,.93);
-    if(i%3!==0)rock(near,rand,x+side*9,y+1.8,z-3,r*1.13,h*1.24,grey,9);
+    cliff(x,y,z,r,h,ochre,10,.93);
+    if(i%3!==0)cliff(x+side*9,y+1.8,z-3,r*1.13,h*1.24,grey,9);
   }
   for(let ring=0;ring<2;ring++){
     const n=ring?82:63;
@@ -187,14 +193,16 @@ export function cliffs(scene,material){
       const shade=shale>0
         ?ochre.map((hex,i)=>tint.setHex(hex).lerp(cold.setHex(slate[i]),shale).getHex())
         :ring?grey:ochre;
-      rock(far,rand,x,-21,z,46+rand()*63,h*(.69+.32*low),shade,7,1.33);
+      cliff(x,-21,z,46+rand()*63,h*(.69+.32*low),shade,7,1.33);
     }
   }
   // Long, broken shale mesas in the basin, never placed on the trade roads.
   for(const [x,z,r,h] of [[-197,-219,43,27],[-137,-142,49,33],[122,-133,44,35],[179,-479,35,56],[-198,-496,27,46],[243,-514,41,34],[-422,-587,44,41]]){
-    rock(far,rand,x,-5,z,r,h,ochre,11,1.2);
+    cliff(x,-5,z,r,h,ochre,11,1.2);
   }
-  const a=near.mesh(material,'谷口の層理'),b=far.mesh(material,'外輪山と卓状地');scene.add(a,b);
+  const cliffs=scenery.mesh(backdrop,'谷口の層理・外輪山と卓状地');
+  cliffs.geometry.setAttribute('cliffBounds',new T.Float32BufferAttribute(limits,3));
+  scene.add(stonesBatch.mesh(material,'路傍の岩'),cliffs);
   return ()=>{};
 }
 

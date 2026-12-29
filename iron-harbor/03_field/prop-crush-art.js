@@ -52,6 +52,13 @@ export function createPropCrushArt(T,scene,heightAt,places,initial=[]){
   for(let i=0;i<5;i++)box((i-2)*.245,.055+(i%2)*.036,(i%3-1)*.1,.24,.071,.9+i*.078,wood[i],(i%3-1)*.035,(i-2)*.21);
   box(.12,.13,.06,1.31,.084,.123,pale,0,.51,.04);box(-.39,.16,-.15,.66,.067,.08,dark,.07,-.76);
   const woodHeap=finish();
+  cyl(0,.12,0,.29,.43,.31,dark,8);
+  cyl(0,.285,0,.27,.29,.033,pale,8);
+  for(const side of [-1,1]){
+    box(side*.18,.33,0,.084,.29,.14,wood[1],-side*.37);
+    box(side*.57,.09,.14,.62,.12,.18,wood[3],.04,side*.55);
+  }
+  const stump=finish();
   // Alternating ring offsets give the collapsed shell a buckled silhouette,
   // rather than simply swapping in a scaled cylinder.
   for(const [x,y,z,rt,rb,h,c] of [
@@ -94,7 +101,9 @@ export function createPropCrushArt(T,scene,heightAt,places,initial=[]){
     const mesh=new T.InstancedMesh(g,material,limit);mesh.name=name;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;root.add(mesh);meshes.push(mesh);return mesh;
   }
-  const liveWood=batch('crush-intact-wood',crate,places.length),liveDrum=batch('crush-intact-drum',drum,places.length);
+  const loose=places.filter(p=>p.kind==='wood'||p.kind==='drum');
+  const liveWood=batch('crush-intact-wood',crate,loose.length),liveDrum=batch('crush-intact-drum',drum,loose.length);
+  const stumps=batch('crush-stumps',stump,16);
   const lowWood=batch('crush-wood-remains',woodHeap,32),lowDrum=batch('crush-drum-remains',drumHeap,32);
   const flyingWood=batch('crush-flying-splinters',splinter,38),flyingLid=batch('crush-flying-lids',lid,6),flyingBand=batch('crush-flying-seams',strip,16);
   const clouds=[{m:flyingWood,cap:38,q:[]},{m:flyingLid,cap:6,q:[]},{m:flyingBand,cap:16,q:[]}];
@@ -111,22 +120,25 @@ export function createPropCrushArt(T,scene,heightAt,places,initial=[]){
   function count(m,n){m.count=n;m.visible=n>0;m.instanceMatrix.needsUpdate=true;}
   function sync(){
     let a=0,b=0;
-    for(const p of places){
-      if(broken.has(p.id)||p.kind==='pallet')continue; // existing GLB renders intact pallets
+    for(const p of loose){
+      if(broken.has(p.id))continue;
       const y=heightAt(p.x,p.z)-.025;
       if(p.kind==='wood')place(liveWood,a++,p.x,y,p.z,p.yaw,0,0,p.s);
       else place(liveDrum,b++,p.x,y,p.z,p.yaw,0,0,p.s);
     }
     count(liveWood,a);count(liveDrum,b);a=0;b=0;
+    let c=0;
     for(const p of remains){
+      if(p.kind==='car')continue; // the original GLB stays flattened
       const y=heightAt(p.x,p.z)+.018;
+      if(p.kind==='tree'){place(stumps,c++,p.x,y,p.z,p.yaw,0,0,p.s);continue;}
       if(p.kind!=='drum')place(lowWood,a++,p.x,y,p.z,p.yaw,0,0,p.s);
       if(p.kind!=='wood'){
         place(lowDrum,b++,p.x,y+(p.kind==='pallet'?.13:0),p.z,p.yaw+.37,0,0,p.s);
         if(p.kind==='pallet')place(lowDrum,b++,p.x+.56*p.s,y+.14,p.z+.32*p.s,p.yaw-.86,0,0,p.s*.82);
       }
     }
-    count(lowWood,a);count(lowDrum,b);
+    count(lowWood,a);count(lowDrum,b);count(stumps,c);
   }
   sync();
   function burst(p){
@@ -134,7 +146,7 @@ export function createPropCrushArt(T,scene,heightAt,places,initial=[]){
     broken.add(p.id);if(remains.length>=16)remains.shift();remains.push(p);sync();
     let seed=13;for(const k of p.id)seed=Math.imul(seed,33)^k.charCodeAt(0);
     const rnd=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
-    if(p.kind==='wood'){
+    if(p.kind==='wood'||p.kind==='tree'){
       const profile=woodImpactProfile(p),{x:dx,z:dz,energy,grainYaw,favouredSide}=profile;
       for(let i=0;i<profile.boards+profile.chips;i++){
         const board=i<profile.boards;
@@ -163,7 +175,8 @@ export function createPropCrushArt(T,scene,heightAt,places,initial=[]){
         spin:sign*(type===1?7+rnd()*3:4+rnd()*7),size:p.s*(type===1?.99:.41+rnd()*.68),bounces:0});
     }
     if(p.kind==='pallet')for(let i=0;i<4;i++)toss(0);
-    toss(1);for(let i=0;i<5;i++)toss(2);
+    if(p.kind!=='car')toss(1);
+    for(let i=0;i<(p.kind==='car'?9:5);i++)toss(2);
     update(0);return true;
   }
   function update(dt){

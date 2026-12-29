@@ -191,10 +191,26 @@ for(const [kind,x,z,yaw,s] of structures){
 // The roadside watch platform is solid; the middle of the town road stays clear.
 block(POST.x,POST.z,1.10,2.55,'watch-platform');
 export const crushProps=[];
+// Index the contact envelope once. A drive through a forest only tests the
+// trees beside the tracks, even after hundreds of objects have been crushed.
+const propCells=new Map(),cellSize=8;
+function indexFootprint(cells,o,r){
+  for(let ix=Math.floor((o.x-r)/cellSize);ix<=Math.floor((o.x+r)/cellSize);ix++)
+    for(let iz=Math.floor((o.z-r)/cellSize);iz<=Math.floor((o.z+r)/cellSize);iz++){
+      const key=ix+':'+iz;
+      if(!cells.has(key))cells.set(key,[]);
+      cells.get(key).push(o);
+    }
+}
 function crushProp(kind,x,z,yaw,s,r,h,host=null){
   const id=kind+':'+x+':'+z; const o=host||block(x,z,r*s,h*s,kind);
-  o.propId=id;crushProps.push(Object.freeze({id,kind,x,z,yaw,s,r:o.r}));
+  const p=Object.freeze({id,kind,x,z,yaw,s,r:o.r});
+  o.propId=id;crushProps.push(p);indexFootprint(propCells,p,p.r+1.75);
   return id;
+}
+function tree(x,z,s,kind,yaw,r,h){
+  const propId=crushProp('tree',x,z,yaw,s,r,h,block(x,z,r,h,'trunk'));
+  trees.push({x,z,s,kind,yaw,propId});
 }
 for(const p of [
   ['CarKeiTruck',7.6,-2,-.52,1.08,1.74],['FurnPalletDrums',-6.2,-7.4,.74,1.2,1.04],
@@ -207,10 +223,8 @@ for(const p of [
   ['CarSedan',288,-576,-.53,1.3,1.84],['CarVan',310,-595,-.11,.91,1.84],
  ]){
   const host=prop(...p);
-  if(p[0]==='FurnPalletDrums'){
-    const [,x,z,yaw,s,r]=p;
-    dressing.at(-1).propId=crushProp('pallet',x,z,yaw,s,r,2,host);
-  }
+  const [name,x,z,yaw,s,r]=p;
+  dressing.at(-1).propId=crushProp(name==='FurnPalletDrums'?'pallet':'car',x,z,yaw,s,r,2,host);
 }
 // A first taste at the town gate, then optional clusters along the salvage road.
 for(const q of [
@@ -218,10 +232,10 @@ for(const q of [
  ['wood',-4.2,-123,.46,1.08,.80,1.12],['drum',4.9,-170,-1.18,.92,.54,1.34],
  ['wood',-3.7,-214,.72,1.04,.80,1.12],['wood',-23,-248,.12,.94,.80,1.12]
 ])crushProp(...q);
-Object.freeze(crushProps);
 export function eachCrushedProp(x,z,r,broken,visit){
-  for(const p of crushProps)
-    if(!broken.has(p.id)&&(p.x-x)**2+(p.z-z)**2<(r+p.r)**2)visit(p);
+  const near=r>1.75?crushProps:propCells.get(Math.floor(x/cellSize)+':'+Math.floor(z/cellSize));
+  if(near)for(const p of near)
+    if((p.x-x)**2+(p.z-z)**2<(r+p.r)**2&&!broken.has(p.id))visit(p);
 }
 const railRuns=[{x:7.1,near:-79,far:-99},{x:-7.5,near:-103,far:-115}];
 export const railSegments=[];
@@ -246,24 +260,23 @@ export function guardrailHits(x,z,r,destroyed){
 }
 const rand=rng(902217);
 const keepOpen=(x,z)=>Math.abs(x)<19&&z<0&&z>-256||markers.some(m=>Math.hypot(x-m.x,z-m.z)<20);
-// Only tagged low rocks and the low entrance sill can be crossed by treads.
-// Walls, trees, and wrecks never inherit that rule.
-const lowRock=(r,h)=>r<=2.4&&h<=1.5;
+// The stone mesh rises about .82*h above grade. Keep cliffs and authored
+// barriers solid, even when one piece of a wall happens to be low.
+const lowRock=(r,h)=>r<=5.5&&h<=3.6;
+const lowDebris=new Set(['fallen-trunk','slate-stack','scrap-cart','shelf-winch','cairn']);
 export const isRollOver=o=>(o.tag==='rock'&&lowRock(o.r/.88,o.h))||
+  (o.tag==='outcrop'&&lowRock(o.r,o.h))||(lowDebris.has(o.tag)&&o.h<=1.5)||
   (o.tag==='apse-step'&&o.h<=.56);
-const trackBumps=new Map(),bumpCell=8;
+const trackBumps=new Map();
 function addTrackBump(o){
-  for(let ix=Math.floor((o.x-o.r)/bumpCell);ix<=Math.floor((o.x+o.r)/bumpCell);ix++)
-    for(let iz=Math.floor((o.z-o.r)/bumpCell);iz<=Math.floor((o.z+o.r)/bumpCell);iz++){
-      const key=ix+':'+iz;
-      if(!trackBumps.has(key))trackBumps.set(key,[]);
-      trackBumps.get(key).push(o);
-    }
+  // Spread the approach over the leading track shoe, including narrow logs.
+  const r=o.tag==='apse-step'?o.r:o.r*1.18+1.05;
+  indexFootprint(trackBumps,{x:o.x,z:o.z,r,h:o.h},r);
 }
 // Rounded tread contact around the rendered stone, without deforming the ground.
 export function trackBumpAt(x,z){
   let rise=0;
-  const candidates=trackBumps.get(Math.floor(x/bumpCell)+':'+Math.floor(z/bumpCell));
+  const candidates=trackBumps.get(Math.floor(x/cellSize)+':'+Math.floor(z/cellSize));
   if(candidates)for(const o of candidates){
     const t=1-((x-o.x)**2+(z-o.z)**2)/(o.r*o.r);
     if(t>0)rise=Math.max(rise,o.h*.78*t*t*(3-2*t));
@@ -279,15 +292,15 @@ export function isBlocked(x,z,r=1.75,{treads=false,ignoreRails=false,destroyedRa
 for(let i=0;i<1120;i++){
   const x=-480+rand()*422,z=-520+rand()*339,c=climate(x,z);
   if(c.forest<.44||c.road<7||keepOpen(x,z)||isBlocked(x,z,3.8))continue;
-  const s=.52+rand()*.49,kind=rand()>.39?'TreeCedar':'TreeBirch';trees.push({x,z,s,kind,yaw:TAU*rand()});block(x,z,.44*s,(kind==='TreeCedar'?14:9)*s,'trunk');
+  const s=.52+rand()*.49,kind=rand()>.39?'TreeCedar':'TreeBirch';tree(x,z,s,kind,TAU*rand(),.44*s,(kind==='TreeCedar'?14:9)*s);
 }
 for(let i=0;i<135;i++){
   const x=-463+rand()*895,z=-646+rand()*663,c=climate(x,z);
   if(c.road<8||c.shallow>.18||keepOpen(x,z)||isBlocked(x,z,2.3))continue;
-  trees.push({x,z,s:.47+rand()*.78,kind:'TreeDead',yaw:TAU*rand()});block(x,z,.31,5.8,'trunk');
+  tree(x,z,.47+rand()*.78,'TreeDead',TAU*rand(),.31,5.8);
 }
 for(const [x,z,s,kind] of [[-17.0,-22,.65,'TreeBirch'],[10.7,-32,.82,'TreeDead'],[-12,-74,.86,'TreeDead'],[11.8,-95,.71,'TreeDead'],[-19.5,-140,1,'TreeDead'],[19.3,-191,.84,'TreeDead'],[17.6,-243,1.18,'TreeDead']]){
-  trees.push({x,z,s,kind,yaw:rand()*TAU});block(x,z,.39,6.2*s,'trunk');
+  tree(x,z,s,kind,rand()*TAU,.39,6.2*s);
 }
 for(let i=0;i<443;i++){
   const near=i<161,x=near?(i%2?1:-1)*(10+rand()*67):rand()*932-452,z=near?17-rand()*351:rand()*694-654;
@@ -309,19 +322,23 @@ function churchBlock(u,v,r,h,name){
   const [x,z]=churchPoint(u,v),o=block(x,z,r,h,name);
   // This entrance is only a thin broken sill visually. Preserve the old
   // walking blocker and all facade/side walls, but let vehicle treads climb it.
-  if(name==='apse-step'&&isRollOver(o))addTrackBump({...o,h:.23});
+  if(name==='apse-step'&&isRollOver(o))addTrackBump({...o,h:.16});
 }
 for(let i=-4;i<=4;i++)churchBlock(i,-8.15,1.03,.56,'apse-step');
 for(let j=-5;j<=5;j++)churchBlock(j,-.25,.91,10.6,'apse');
 for(const side of [-1,1])for(let j=0;j<5;j++)
   churchBlock(side*4.72,-7+j*1.36,1.10,side>0?3.7:1.65,'pew');
 for(const [x,z,s,kind] of [[6.4,-4.15,.80,'TreeBirch'],[7.9,-8.6,.77,'TreeCedar'],[11.2,-4.0,.70,'TreeBirch'],[-15.7,-4,.80,'TreeBirch'],[-19,-17,.80,'TreeCedar'],[-18.6,-33,.76,'TreeDead'],[16,-13,.75,'TreeBirch'],[-6.8,12,.68,'TreeDead']]){
-  trees.push({x,z,s,kind,yaw:(x+z)*.49});block(x,z,.39*s,7*s,'trunk');
+  tree(x,z,s,kind,(x+z)*.49,.39*s,7*s);
 }
 block(RELAY.x,RELAY.z,1.79,4.52,'linebox');
 // ロカ・北の坂: the west ridge grove and the solid pieces of the slate cutting.
-for(const t of OUTSKIRT_TREES){trees.push({x:t.x,z:t.z,s:t.s,kind:t.kind,yaw:(t.x*1.7+t.z*.9)%TAU});block(t.x,t.z,.39*t.s,6.4*t.s,'trunk');}
-for(const o of OUTSKIRT_BLOCKS)block(o.x,o.z,o.r,o.h,o.tag);
+for(const {x,z,s,kind} of OUTSKIRT_TREES)tree(x,z,s,kind,(x*1.7+z*.9)%TAU,.39*s,6.4*s);
+Object.freeze(crushProps);
+for(const o of OUTSKIRT_BLOCKS){
+  block(o.x,o.z,o.r,o.h,o.tag);
+  if(isRollOver(o))addTrackBump(o);
+}
 // The stranded lighter sits entirely in the old inlet, not across either road.
 for(const [u,r,h] of [[-5,2.1,3.1],[-2.8,2.65,6],[0,2.88,5.4],[2.7,2.49,3.6],[4.7,1.83,3.7],[6.05,.85,3.7]])
   block(8.8+Math.sin(-.48)*u,-250+Math.cos(-.48)*u,r,h,'salt-lighter');

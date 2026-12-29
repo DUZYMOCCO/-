@@ -72,7 +72,7 @@ export function glbAssets(scene){
   function upload(t){
     const {batch,mode,cull,bound,pick}=t;
     let count=0;
-    for(const {item:a} of pick){
+    for(const {item:a,flattened} of pick){
       const y=a.y-(mode==='road'?.035:0);
       if(cull){
         treeBound.center.set(a.x,y,a.z);
@@ -84,7 +84,9 @@ export function glbAssets(scene){
       }
       if(mode==='road')q.copy(a.rotation);
       else q.setFromAxisAngle(up,a.yaw);
-      m.compose(p.set(a.x,y,a.z),q,s.setScalar(a.s));
+      s.setScalar(a.s);
+      if(flattened)s.set(a.s*1.08,a.s*.16,a.s*1.06);
+      m.compose(p.set(a.x,y,a.z),q,s);
       batch.setMatrixAt(count++,m);
     }
     batch.count=count;batch.visible=count!==0;batch.instanceMatrix.needsUpdate=true;
@@ -109,10 +111,12 @@ export function glbAssets(scene){
         if(state.thermal)batch.material.color.setHex(0x4c7478);
         const visible=[];
         for(const item of items){
-          if((item.railId&&state.crushedRails?.has(item.railId))||(item.propId&&state.crushedProps?.has(item.propId)))continue;
+          if(item.railId&&state.crushedRails?.has(item.railId))continue;
+          const flattened=item.propId&&state.crushedProps?.has(item.propId);
+          if(flattened&&!item.name?.startsWith('Car'))continue;
           const d=(item.x-x)**2+(item.z-z)**2;
           if(mode==='road'?d>157**2:mode==='shrub'?d>52**2:mode==='card'?d>421**2||d<near*near:d>=near*near)continue;
-          visible.push({item,d});
+          visible.push({item,d,flattened});
         }
         if(visible.length>maxCount)visible.sort((a,b)=>a.d-b.d);
         visible.length=Math.min(visible.length,maxCount);

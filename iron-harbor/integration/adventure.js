@@ -939,7 +939,7 @@ export function installAdventure(host) {
     if(e.type==='return'||e.type==='arrive'||e.type==='workshop'||e.type==='fast-travel')
       defense.grace=Math.max(defense.grace,12);
     if(e.type==='railCrush')salvageSound.crunch();
-    if(e.type==='propCrush')salvageSound.breakProp(e.kind==='wood'?'wood':'metal');
+    if(e.type==='propCrush')salvageSound.breakProp(e.kind==='wood'||e.kind==='tree'?'wood':'metal');
     if(e.type==='recover-partner'){
       if(recoverPartner(evac,player())){
         state.partnerRecoverable=false;

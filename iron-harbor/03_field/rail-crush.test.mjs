@@ -30,7 +30,8 @@ for(const hz of [30,60,120]){
       const revisit=Object.assign(s,{x:rail.x-2.09,z:rail.z,heading:Math.PI/2,speed:6});
       assert.ok(!sim(revisit,1,dt,.4).events.some(e=>e.type==='railCrush'&&e.id===rail.id));
     }
-    const obj=obstacles.find(o=>o.tag==='CarVan'&&o.z===-220),x=obj.x-obj.r-1.754;
+    // The abandoned van now collapses. Use the fixed truss at the same yard.
+    const obj=obstacles.find(o=>o.tag==='truss'),x=obj.x-obj.r-1.754;
     const head=sim(init(x,obj.z,Math.PI/2),1,dt);
     assert.ok(head.d<.1&&head.stall>.3&&!head.slides);
     const glance=sim(init(x,obj.z,.48),1,dt);
@@ -47,7 +48,7 @@ test('foot cannot crush; lower rocks and map boundary retain their own rules',()
   assert.ok(sim(init(bounds.x1-1.755,-350,Math.PI/2),1).d<.1);
 });
 test('a shallow front or reverse scrape preserves both approach and tangent travel',()=>{
-  const o=obstacles.find(o=>o.tag==='CarVan'&&o.z===-220),x=o.x-o.r-1.90, angle=.61;
+  const o=obstacles.find(o=>o.tag==='truss'),x=o.x-o.r-1.90, angle=.61;
   for(const drive of [1,-1]){
     const s=init(x,o.z,angle+(drive<0?Math.PI:0),10*drive);
     const r=sim(s,drive,1/30,.2);
