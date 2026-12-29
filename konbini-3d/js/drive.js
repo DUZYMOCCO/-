@@ -86,7 +86,10 @@ function register(game,hit,speed) {
   const event={type:b.bldId && speed>14.5?'carRamImpact':'carImpact',kind,id:b.bldId||b.id,
     speed,x,z,nx:hit.nx,nz:hit.nz,zone,strength,approach:p.carSpeed};
   game.events.push(event);
-  b.strike?.(event);
+  if (b.strike) {
+    b.strike(event);
+    game.hasTownDamage = true;
+  }
 }
 
 export function driveStep(game,dt) {

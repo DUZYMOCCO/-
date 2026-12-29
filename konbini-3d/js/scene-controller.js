@@ -1153,8 +1153,8 @@ export class Konbini3DView {
       return out;
     }
 
-    // 見学モードのドライブ中や店舗から26m超離れた散歩中は店内マーカーを非表示に
-    if (game.phase === 'spectate' && (mode === 'drive' || Math.hypot(game.player.x, game.player.z) > 26)) return [];
+    // 上空はランドマークのみ。店から離れたら店員・客の表示は出さない。
+    if (!game.isNearStoreForHUD() || mode === 'drive') return [];
     const out = [];
     const projectPoint = (uid, label, tone, px, py, pz) => {
       this.projVec.set(px, py, pz);

@@ -119,6 +119,7 @@ export default {
         <!-- 右下アクションボタン -->
         <div class="k3-actions" id="k3-shift-actions">
           <button type="button" class="k3-btn-ctx" id="k3-ctx-btn" disabled>📟 レジ</button>
+          <button type="button" class="k3-btn-ctx ready hidden" id="k3-end-shift">🏠 バイトを終えて帰る</button>
           <button type="button" class="k3-btn-punch" id="k3-punch-btn">🔨 殴る！</button>
         </div>
 
@@ -134,7 +135,8 @@ export default {
             <button type="button" class="k3-btn-ctx ready" id="k3-fly-down">⬇️ 下降</button>
           </div>
           <div class="k3-mode-row">
-            <button type="button" class="k3-btn-ctx ready hidden" id="k3-restore-btn">🔄 復元</button>
+            <button type="button" class="k3-btn-ctx ready hidden" id="k3-restore-btn">町を復元</button>
+            <button type="button" class="k3-btn-ctx ready hidden" id="k3-repair-car">車を修理</button>
             <button type="button" class="k3-btn-blast" id="k3-blast-btn">💥 ぶっ壊す</button>
           </div>
           <div class="k3-mode-row">
@@ -146,7 +148,7 @@ export default {
 
         <!-- 10日帰宅カットシーンバナー -->
         <div class="k3-commute-bar hidden" id="k3-commute-bar">
-          <span>🚗 10連勤おつかれさま！ 車で帰宅中…</span>
+          <span>🚗 車で帰宅中…</span>
           <button type="button" class="k3-skip-btn" id="k3-skip-commute">スキップ</button>
         </div>
 
@@ -165,7 +167,7 @@ export default {
         <div class="k3-modal hidden" id="k3-commute-modal">
           <div class="k3-card">
             <div class="k3-title clear" id="k3-commute-title">🏠 おつかれさま！</div>
-            <div class="k3-sub">10日目を終えて車で帰宅しました。<br>休日のコンビニを見学することもできます！</div>
+            <div class="k3-sub" id="k3-cm-note">家に着きました。</div>
             <div class="k3-stats">
               <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-grade">A</div><div class="k3-stat-lbl">評価</div></div>
               <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
@@ -197,6 +199,7 @@ export default {
               <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
               <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-sales">¥0</div><div class="k3-stat-lbl">売上</div></div>
             </div>
+            <button type="button" class="k3-btn" id="k3-clear-home">🏠 家に帰る</button>
             <div class="k3-btn-row">
               <button type="button" class="k3-btn" id="k3-clear-title-btn">もどる</button>
               <button type="button" class="k3-btn primary" id="k3-next-btn">次の日へ</button>
@@ -229,6 +232,7 @@ export default {
     this.warpStoreBtn = q('#k3-warp-store');
     this.blastBtn = q('#k3-blast-btn');
     this.restoreBtn = q('#k3-restore-btn');
+    this.repairCarBtn = q('#k3-repair-car');
     this.commuteBarEl = q('#k3-commute-bar');
     this.ctxBtn = q('#k3-ctx-btn');
     this.punchBtn = q('#k3-punch-btn');
@@ -270,6 +274,7 @@ export default {
       this.view.restoreTown(this.game);
       this.syncHUD();
     });
+    this.repairCarBtn.addEventListener('click', () => { this.game.repairCar(); this.syncHUD(); });
     q('#k3-mode-walk').addEventListener('click', () => { this.game.setTravelMode('walk'); this.syncHUD(); });
     q('#k3-mode-drive').addEventListener('click', () => { this.game.setTravelMode('drive'); this.syncHUD(); });
     q('#k3-mode-fly').addEventListener('click', () => { this.game.setTravelMode('fly'); this.syncHUD(); });
@@ -291,7 +296,10 @@ export default {
       this.syncHUD();
     });
     q('#k3-cm-spectate').addEventListener('click', () => this.startSpectate());
-    q('#k3-cm-next').addEventListener('click', () => this.startRun(true));
+    q('#k3-cm-next').addEventListener('click', () => this.startRun(!this.game.commuteEarly));
+    this.endShiftBtn = q('#k3-end-shift');
+    this.endShiftBtn.addEventListener('click', () => this.goHome());
+    q('#k3-clear-home').addEventListener('click', () => this.goHome());
     q('#k3-over-retry').addEventListener('click', () => this.startRun(false));
     q('#k3-next-btn').addEventListener('click', () => this.startRun(true));
     q('#k3-over-title').addEventListener('click', () => this.returnToTitle());
@@ -509,6 +517,14 @@ export default {
     this.syncHUD();
   },
 
+  goHome() {
+    if (!this.game.goHome()) return;
+    unlockSfx();
+    this.clearModal.classList.add('hidden');
+    this.processEvents();
+    this.syncHUD();
+  },
+
   returnToTitle() {
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
@@ -560,17 +576,23 @@ export default {
         this.overModal.classList.remove('hidden');
       } else if (ev.type === 'commuteHome') {
         playCarCommute();
-        this.stats.clears += 1;
-        this.stats.currentDay = this.game.day + 1;
-        if (this.game.sales > this.stats.bestSales) this.stats.bestSales = this.game.sales;
-        storage.set(STATS_KEY, this.stats);
-        storage.setHighScore('konbini-3d', this.stats.bestSales);
+        if (ev.creditClear) {
+          this.stats.clears += 1;
+          this.stats.currentDay = this.game.day + 1;
+          if (this.game.sales > this.stats.bestSales) this.stats.bestSales = this.game.sales;
+          storage.set(STATS_KEY, this.stats);
+          storage.setHighScore('konbini-3d', this.stats.bestSales);
+        }
       } else if (ev.type === 'commuteDone') {
         this.container.querySelector('#k3-commute-title').textContent = `🏠 ${this.game.day}日目 おつかれさま！`;
         this.container.querySelector('#k3-cm-grade').textContent = this.game.grade;
         this.container.querySelector('#k3-cm-hits').textContent = String(this.game.defeatedCount);
         this.container.querySelector('#k3-cm-sales').textContent = `¥${this.game.sales.toLocaleString()}`;
-        this.container.querySelector('#k3-cm-next').textContent = `🚗 次のシフトへ（${this.game.day + 1}日目）`;
+        this.container.querySelector('#k3-cm-note').textContent = this.game.commuteEarly
+          ? '家に着きました。途中で上がったシフトは、次に同じ日からやり直せます。'
+          : '家に着きました。';
+        this.container.querySelector('#k3-cm-next').textContent = this.game.commuteEarly
+          ? `同じシフトへ（${this.game.day}日目）` : `次のシフトへ（${this.game.day + 1}日目）`;
         this.commuteModal.classList.remove('hidden');
       } else if (ev.type === 'clear') {
         playClear();
@@ -617,11 +639,12 @@ export default {
       ? `🏚️${g.destroyedBuildings}`
       : `💥${g.defeatedCount}`;
     if (this.restoreBtn) {
-      this.restoreBtn.classList.toggle('hidden', !isSpectate || (g.destroyedBuildings <= 0 && !g.player.damage.serial && !g.hasRagdoll));
+      this.restoreBtn.classList.toggle('hidden', !isSpectate || !g.hasRestorableTown());
       const rCd = g.restoreCooldown > 0;
       this.restoreBtn.disabled = rCd;
-      this.restoreBtn.textContent = rCd ? `⏳ ${g.restoreCooldown.toFixed(1)}s` : '🔄 復元';
+      this.restoreBtn.textContent = rCd ? `⏳ ${g.restoreCooldown.toFixed(1)}s` : '町を復元';
     }
+    this.repairCarBtn.classList.toggle('hidden', !g.canRepairCar());
     if (this.blastBtn && isSpectate) {
       const spec = g.getBlastSpec();
       const preview = this.view ? this.view.lastBlastPreview : null;
@@ -643,6 +666,7 @@ export default {
     }
 
     this.shiftActionsEl.classList.toggle('hidden', g.phase !== 'playing');
+    this.endShiftBtn.classList.toggle('hidden', !g.canEndShiftAtExit());
     this.spectateActionsEl.classList.toggle('hidden', !isSpectate);
     this.commuteBarEl.classList.toggle('hidden', !isCommute);
     if (this.crosshairEl) {
@@ -665,17 +689,19 @@ export default {
       this.crosshairEl.classList.toggle('target-warn', hasNormalTarget && !hasNuisanceTarget);
     }
 
-    if (g.shoutTimer > 0) {
+    if ((g.phase === 'playing' || isSpectate) && g.isNearStoreForHUD() && g.shoutTimer > 0) {
       this.shoutEl.textContent = g.shoutText;
       this.shoutEl.classList.remove('hidden');
     } else {
       this.shoutEl.classList.add('hidden');
     }
 
-    if (g.notice) {
-      this.noticeEl.textContent = g.notice.text;
-      this.noticeEl.className = `k3-notice show ${g.notice.tone}`;
+    const notice = g.getHUDNotice();
+    if (notice) {
+      this.noticeEl.textContent = notice.text;
+      this.noticeEl.className = `k3-notice show ${notice.tone}`;
     } else {
+      this.noticeEl.textContent = '';
       this.noticeEl.className = 'k3-notice';
     }
 
