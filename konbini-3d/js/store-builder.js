@@ -4,7 +4,7 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=36';
+import { STORE_BOUNDS } from './store-layout.js?v=37';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=28';
 import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=34';
 import { buildMiharaTown } from './mihara-town.js?v=35';

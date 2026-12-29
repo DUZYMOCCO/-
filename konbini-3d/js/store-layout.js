@@ -271,6 +271,9 @@ export const SPOTS = {
   registerWork: { x: -3.1, z: -3.75 },
   registerQueue: { x: -2.9, z: -1.95 },
   restockSupply: { x: -5.25, z: -3.95 },
+  coworkerRegister: { x: -4.25, z: -3.85 },
+  coworkerFloor: { x: 0.0, z: 3.15 },
+  coworkerAisle: { x: 0.1, z: -1.45 },
   doorway: { x: 0.0, z: 5.0 },
   spawnOutside: { x: 0.0, z: 9.2 },
   browseSpots: [

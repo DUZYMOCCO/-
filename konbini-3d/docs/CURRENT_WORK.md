@@ -1,6 +1,18 @@
-# 僕、アルバイトォォ！3D — v4.15.0 / v36
+# 僕、アルバイトォォ！3D — v4.16.0 / v37
 
-## 陳列棚の商品減少＆補充システム実装　2026-12-29
+## 同僚AI店員（4タイプ共同勤務＆役割協調）実装　2026-12-29
+
+[タイトル切替](review/coworker/01_title_coworker.png) ・ [ミナミ（レジ番）](review/coworker/02_minami_register.png) ・ [ゲンタ（用心棒）](review/coworker/03_genta_bouncer.png) ・ [ハルカ（品出し）](review/coworker/04_haruka_restock.png) ・ [縦画面](review/coworker/05_phone_layout.png)
+
+- **共同勤務ロスター（`COWORKER_ROSTER`）**: タイトルの `👥 今日の相棒 / 相棒指名` ボタンで日替わりまたは個別指名が可能（見学モードは従来通り全能オート店員）。
+  - **👩 ミナミ（レジ番・ポニーテール・ハンマーなし）**: プレイヤーがレジを離れたときだけ高速スキャン代行（迷惑客・品出し・掃除は担当外）。
+  - **💪 ゲンタ（用心棒・リーゼント＆赤ハチマキ）**: 店内外の迷惑客撃退＆掃除を担当（プレイヤー至近 `<=2.5m` の敵は譲る／レジは担当外）。
+  - **📦 ハルカ（品出し・ボブ＆キャップ・ハンマーなし）**: 在庫 `6` 以下で自動補充＆掃除（プレイヤーが箱を持って近くにいる棚は避ける）。
+  - **🧑 レン（フォロー）**: プレイヤー不在のレジ代行・屋内撃退・掃除・品出し（レジ使用中は通路奥へ退いて待機）。
+- **不具合修正**: `_steerClerkToward()` でレジ裏出入口 `(-1.0, -3.95)` 到達時に足踏み停止していたデッドロックを解消。ハルカの段ボール箱抱えポーズも手が箱を貫通しない位置へ調整。
+- **検証結果（PC Chromium）**: Node **106/106 合格**（新規 `tests/coworker.test.mjs` 6件含む）、`coworker_qa.py`（5視点・エラー0）合格、`route_qa.py cache`（`game-konbini-3d-v37` / `4.16.0` / 159ファイル・旧 `v36` 削除確認）合格。**iPhone実機は未検証**。
+
+## 陳列棚の商品減少＆補充システム実装　2026-12-29　v4.15.0 時点
 
 [商品減少](review/stock/01_depleted_shelves.png) ・ [補充箱](review/stock/02_supply_box.png) ・ [運搬中](review/stock/03_carrying_box.png) ・ [補充完了](review/stock/04_restocked_full.png) ・ [縦画面](review/stock/05_phone_layout.png)
 

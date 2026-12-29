@@ -1,0 +1,32 @@
+{
+  "titleBtn": "👥 今日の相棒：👩 ミナミ（レジ番） ↻",
+  "minami": {
+    "id": "minami",
+    "name": "ミナミ",
+    "hasHammer": false,
+    "markers": [
+      "👩 ミナミ · レジ"
+    ]
+  },
+  "genta": {
+    "id": "genta",
+    "state": "chase_nuisance",
+    "hasHammer": true,
+    "markers": [
+      "💪 ゲンタ · 撃退へ！",
+      "🚬 店内喫煙！"
+    ]
+  },
+  "haruka": {
+    "id": "haruka",
+    "state": "to_restock",
+    "carryingBox": true,
+    "markers": [
+      "📦 ハルカ · 品出し",
+      "📦 お菓子棚 (3/8)",
+      "📦 補充箱"
+    ]
+  },
+  "phoneTitleBtn": "👥 相棒指名：🧑 レン（フォロー） ↻",
+  "errors": []
+}

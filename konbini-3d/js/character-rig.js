@@ -274,7 +274,7 @@ export function createHumanRig(THREE, cust) {
   hips.add(pelvisMesh);
 
   // 女性・OL風の膝丈スカートシルエット
-  if (cust.archetype === 'ol' || cust.archetype === 'commuter') {
+  if (cust.archetype === 'ol' || cust.archetype === 'commuter' || (cust.archetype === 'clerk' && cust.gender === 'female')) {
     const skirt = new THREE.Mesh(g.skirt, pantsMat);
     skirt.position.set(0, -0.14, 0);
     skirt.scale.set(1.06, 1.0, 0.82);
@@ -370,12 +370,12 @@ export function createHumanRig(THREE, cust) {
     chest.add(collar);
     const orangeStripe = new THREE.Mesh(
       g.clerkVestStripe,
-      new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.55 })
+      new THREE.MeshStandardMaterial({ color: cust.accentColor || '#ea580c', roughness: 0.55 })
     );
     orangeStripe.position.set(0, 0.18, 0.01);
     const redStripe = new THREE.Mesh(
       g.clerkVestStripe,
-      new THREE.MeshStandardMaterial({ color: '#c81e1e', roughness: 0.55 })
+      new THREE.MeshStandardMaterial({ color: cust.gender === 'female' ? '#fef3c7' : '#c81e1e', roughness: 0.55 })
     );
     redStripe.position.set(0, 0.13, 0.01);
     chest.add(orangeStripe, redStripe);
@@ -488,14 +488,21 @@ export function createHumanRig(THREE, cust) {
     brim.position.set(0, 0.14, 0.015);
     head.add(dome, brim);
   } else if (cust.archetype === 'clerk') {
-    const capMat = new THREE.MeshStandardMaterial({ color: '#0f8a4c', roughness: 0.55 });
-    const dome = new THREE.Mesh(g.helmetDome, capMat);
-    dome.position.set(0, 0.14, 0);
-    const visor = new THREE.Mesh(g.shadesLens, capMat);
-    visor.position.set(0, 0.17, 0.145);
-    visor.scale.set(2.0, 0.55, 2.8);
-    visor.rotation.x = 0.22;
-    head.add(dome, visor);
+    if (cust.headbandColor) {
+      const band = new THREE.Mesh(g.headband, new THREE.MeshStandardMaterial({ color: cust.headbandColor, roughness: 0.65 }));
+      band.rotation.x = Math.PI * 0.48;
+      band.position.set(0, 0.165, 0.004);
+      head.add(band);
+    } else if (cust.capColor !== null) {
+      const capMat = new THREE.MeshStandardMaterial({ color: cust.capColor || '#0f8a4c', roughness: 0.55 });
+      const dome = new THREE.Mesh(g.helmetDome, capMat);
+      dome.position.set(0, 0.14, 0);
+      const visor = new THREE.Mesh(g.shadesLens, capMat);
+      visor.position.set(0, 0.17, 0.145);
+      visor.scale.set(2.0, 0.55, 2.8);
+      visor.rotation.x = 0.22;
+      head.add(dome, visor);
+    }
   } else if (cust.nuisanceType === 'wall_breacher') {
     // 壁ぶち抜き：赤い気合いハチマキ
     const band = new THREE.Mesh(g.headband, new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.65 }));
@@ -602,7 +609,7 @@ export function createHumanRig(THREE, cust) {
     );
     bag.position.set(0, -0.32, 0.05);
     armR.elbow.add(bag);
-  } else if (cust.kind === 'clerk') {
+  } else if (cust.kind === 'clerk' && cust.hasHammer !== false) {
     // 店員の正位置ピコハン風ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
     const hGrp = new THREE.Group();
     const shaft = new THREE.Mesh(
@@ -646,7 +653,7 @@ export function createHumanRig(THREE, cust) {
   let clerkCarryBox = null;
   if (cust.archetype === 'clerk') {
     clerkCarryBox = new THREE.Group();
-    clerkCarryBox.position.set(0, 0.08, 0.28);
+    clerkCarryBox.position.set(0, 0.06, 0.34);
     clerkCarryBox.visible = false;
     const cbBody = new THREE.Mesh(
       new THREE.BoxGeometry(0.36, 0.24, 0.28),
@@ -978,7 +985,7 @@ export function updateHumanRig(rig, cust) {
       rig.legL.hip.rotation.set(0.12 * kick, 0, 0.1);
       rig.armL.shoulder.rotation.set(0.45 * kick, 0, 0.45);
       rig.armR.shoulder.rotation.set(0.45 * kick, 0, -0.45);
-    } else if (cust.kind === 'clerk') {
+    } else if (cust.kind === 'clerk' && cust.hasHammer !== false) {
     // 店員の正位置ピコハン風ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
     const hGrp = new THREE.Group();
     const shaft = new THREE.Mesh(
@@ -1062,10 +1069,10 @@ export function updateHumanRig(rig, cust) {
     rig.armR.shoulder.rotation.set(-1.9 + swing * 1.45, 0, -0.12);
     rig.armR.elbow.rotation.set(-0.35 + swing * 0.2, 0, 0);
   } else if (cust.kind === 'clerk' && cust.carryingBox) {
-    rig.armL.shoulder.rotation.set(-0.95, 0, 0.24);
-    rig.armR.shoulder.rotation.set(-0.95, 0, -0.24);
-    rig.armL.elbow.rotation.set(-0.95, 0, 0);
-    rig.armR.elbow.rotation.set(-0.95, 0, 0);
+    rig.armL.shoulder.rotation.set(-0.82, 0, 0.32);
+    rig.armR.shoulder.rotation.set(-0.82, 0, -0.32);
+    rig.armL.elbow.rotation.set(-0.88, 0, 0);
+    rig.armR.elbow.rotation.set(-0.88, 0, 0);
   }
 }
 

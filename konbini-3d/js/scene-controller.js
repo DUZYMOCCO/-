@@ -8,10 +8,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=36';
-import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=36';
+import { buildKonbiniScene } from './store-builder.js?v=37';
+import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=37';
 import {homeShot} from './home-plan.js?v=35';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=36';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=37';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 
 const SKY_LANDMARKS = [
@@ -404,6 +404,7 @@ export class Konbini3DView {
 
     this.customerMeshes = new Map();
     this.clerkRig = null;
+    this.clerkRigUid = null;
     this.lastBlastPreview = null;
 
     // 店内ハンマー射程内ターゲットの足元3Dハイライトリング
@@ -939,10 +940,17 @@ export class Konbini3DView {
       }
     }
 
-    // AI店員リグ同期（見学モード用）
+    // AI店員リグ同期（シフト共同勤務＆見学モード両対応・相棒変更時はリグ再生成）
     if (game.aiClerk) {
+      if (this.clerkRig && this.clerkRigUid !== game.aiClerk.uid) {
+        this.scene.remove(this.clerkRig.root);
+        disposeHumanRig(this.clerkRig);
+        this.clerkRig = null;
+        this.clerkRigUid = null;
+      }
       if (!this.clerkRig) {
         this.clerkRig = createHumanRig(THREE, game.aiClerk);
+        this.clerkRigUid = game.aiClerk.uid;
         this.scene.add(this.clerkRig.root);
       }
       updateHumanRig(this.clerkRig, game.aiClerk);
@@ -950,6 +958,7 @@ export class Konbini3DView {
       this.scene.remove(this.clerkRig.root);
       disposeHumanRig(this.clerkRig);
       this.clerkRig = null;
+      this.clerkRigUid = null;
     }
 
     // 顧客リアル人体リグ同期＆ラグドール姿勢更新
@@ -1286,7 +1295,18 @@ export class Konbini3DView {
     };
 
     if (game.aiClerk) {
-      projectPoint(game.aiClerk.uid, '👷 店員（オート）', 'good', game.aiClerk.x, 2.08, game.aiClerk.z);
+      const ck = game.aiClerk;
+      let ckLabel = '👷 店員（オート）';
+      if (game.phase === 'playing') {
+        const icon = ck.icon || '👷';
+        const name = ck.name || '店員';
+        if (ck.state === 'chase_nuisance') ckLabel = `${icon} ${name} · 撃退へ！`;
+        else if (ck.state === 'to_supply' || ck.state === 'to_restock' || ck.carryingBox) ckLabel = `${icon} ${name} · 品出し`;
+        else if (ck.state === 'to_mess') ckLabel = `${icon} ${name} · 掃除`;
+        else if (ck.state === 'to_register' || (ck.handlesCheckout && game.counterItems.length > 0)) ckLabel = `${icon} ${name} · レジ`;
+        else ckLabel = `${icon} ${name}（${ck.roleLabel || '相棒'}）`;
+      }
+      projectPoint(ck.uid, ckLabel, 'good', ck.x, 2.08, ck.z);
     }
 
     if (game.phase === 'playing' && Array.isArray(game.shelves)) {

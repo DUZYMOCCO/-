@@ -1,5 +1,24 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-29　v4.16.0 / v37　同僚AI店員4タイプ共同勤務＆役割協調システム実装
+
+- **やったこと**:
+  1. `js/store-layout.js` に同僚待機スポット（`coworkerRegister` / `coworkerFloor` / `coworkerAisle`）を追加し、全5インポーターの `store-layout.js?v=37` を統一。
+  2. `js/engine.js`（`GAME_VERSION = '4.16.0'`）に男女4タイプの `COWORKER_ROSTER`（ミナミ・ゲンタ・ハルカ・レン）、`getActiveCoworkerProfile` / `setCoworker` / `cycleCoworker`、シフト中の `_stepAiClerk(dt)` 常時駆動、役割分担＆プレイヤー協調ロジック（レジ譲り・至近迷惑客譲り・至近ゴミ譲り・箱持ち中ターゲット棚回避・レンの通路退避）を実装。見学モードは従来通り全能オート店員を維持。
+  3. あわせて `_steerClerkToward()` でレジ裏出入口 `(-1.0, -3.95)` 到達時に `clerkInBooth` が `false` のまま同じ地点へ行き続けて止まる既存デッドロックを解消。
+  4. `js/character-rig.js` で性別（スカート）・キャップ色／ハチマキ（ゲンタ）・ハンマー有無・ベストアクセント色を反映し、箱抱えポーズの手貫通を解消。`js/scene-controller.js` で `clerkRigUid` によるリグ再生成と状態別マーカー（`· レジ` / `· 撃退へ！` / `· 品出し` / `· 掃除`）を追加。
+  5. `js/index.js` / `css/konbini3d.css` にタイトルの相棒切替ボタン `#k3-coworker-btn` を追加。`sw-assets.js`（`v37` / `4.16.0`）、`scripts/cache_qa.py`（旧 `v36` パージ）、新規 `tests/coworker.test.mjs`（6件）、`scripts/coworker_qa.py` を追加。
+- **なぜ**: ユーザー要望「自分が働いている時でも同僚のAI店員が1人勤務する。彼または彼女に合わせて働き方を調整する」を実現し、相棒ごとの得意分野に合わせてプレイヤーの立ち回りが変わる面白さを加えるため。
+- **検証結果（PC Chromium）**:
+  - `node --check konbini-3d/js/*.js`：エラー 0。
+  - `node --test --test-concurrency=1 tests/*.test.mjs`：**106/106 合格**（新規 `tests/coworker.test.mjs` 6件含む）。
+  - `python -B -X utf8 scripts/route_qa.py cache`：**合格**（`game-konbini-3d-v37` / `4.16.0` / 159ファイル・旧 `v36` 削除確認）。
+  - `python -B -X utf8 scripts/coworker_qa.py`：**合格**（エラー 0、`01_title_coworker.png`〜`05_phone_layout.png` 目視確認）。
+- **つまずいた点**:
+  - `tests/coworker.test.mjs` の初回実行でハルカとレンが `(-1.0, -3.95)` で停止 → `_steerClerkToward()` のレジ裏進入判定を `Math.abs(clerk.z + 3.95) > 0.55 || clerk.x > -0.75` に直して解消。
+  - `04_haruka_restock.png` 初回でハルカの両手が段ボール箱の前面を突き抜けていたため、箱位置 `z: 0.28 → 0.34` と肩・肘角度を調整して解消。
+- **残したこと**: **iPhone実機検証は未実施**。
+
 ## 2026-12-29　v4.15.0 / v36　陳列棚の商品減少＆補充システム実装
 
 - **やったこと**:

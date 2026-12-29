@@ -20,7 +20,7 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=36';
+} from './store-layout.js?v=37';
 
 export {
   STORE_BOUNDS,
@@ -47,9 +47,120 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.15.0';
+export const GAME_VERSION = '4.16.0';
 export const SHELF_MAX_STOCK = 8;
 export const SHELF_LOW_THRESHOLD = 3;
+
+export const COWORKER_ROSTER = [
+  {
+    id: 'minami',
+    name: 'ミナミ',
+    roleLabel: 'レジ番',
+    gender: 'female',
+    icon: '👩',
+    hairStyle: 'ponytail',
+    hairColor: '#3b261d',
+    heightScale: 0.94,
+    shirt: '#0284c7',
+    pants: '#1e293b',
+    capColor: '#0284c7',
+    headbandColor: null,
+    accentColor: '#f472b6',
+    hasHammer: false,
+    handlesCheckout: true,
+    handlesNuisance: false,
+    indoorOnlyNuisance: false,
+    handlesClean: false,
+    handlesRestock: false,
+    restockThreshold: SHELF_LOW_THRESHOLD,
+    scanInterval: 0.42,
+    speed: 3.1,
+    chaseSpeed: 3.4,
+    idleSpotKey: 'coworkerRegister',
+    intro: 'レジはお任せ！売場と撃退を回そう',
+  },
+  {
+    id: 'genta',
+    name: 'ゲンタ',
+    roleLabel: '用心棒',
+    gender: 'male',
+    icon: '💪',
+    hairStyle: 'pompadour',
+    hairColor: '#171717',
+    heightScale: 1.08,
+    shirt: '#0369a1',
+    pants: '#0f172a',
+    capColor: null,
+    headbandColor: '#ef4444',
+    accentColor: '#ef4444',
+    hasHammer: true,
+    handlesCheckout: false,
+    handlesNuisance: true,
+    indoorOnlyNuisance: false,
+    handlesClean: true,
+    handlesRestock: false,
+    restockThreshold: SHELF_LOW_THRESHOLD,
+    scanInterval: 1.0,
+    speed: 4.3,
+    chaseSpeed: 4.5,
+    idleSpotKey: 'coworkerFloor',
+    intro: '撃退はお任せ！レジと品出しを回そう',
+  },
+  {
+    id: 'haruka',
+    name: 'ハルカ',
+    roleLabel: '品出し',
+    gender: 'female',
+    icon: '📦',
+    hairStyle: 'bob',
+    hairColor: '#251c1a',
+    heightScale: 0.96,
+    shirt: '#0f766e',
+    pants: '#1e293b',
+    capColor: '#0f766e',
+    headbandColor: null,
+    accentColor: '#34d399',
+    hasHammer: false,
+    handlesCheckout: false,
+    handlesNuisance: false,
+    indoorOnlyNuisance: false,
+    handlesClean: true,
+    handlesRestock: true,
+    restockThreshold: 6,
+    scanInterval: 1.0,
+    speed: 3.7,
+    chaseSpeed: 3.7,
+    idleSpotKey: 'coworkerAisle',
+    intro: '棚と掃除はお任せ！レジと撃退を回そう',
+  },
+  {
+    id: 'ren',
+    name: 'レン',
+    roleLabel: 'フォロー',
+    gender: 'male',
+    icon: '🧑',
+    hairStyle: 'parted',
+    hairColor: '#2a211c',
+    heightScale: 1.0,
+    shirt: '#2563eb',
+    pants: '#1e293b',
+    capColor: '#0f8a4c',
+    headbandColor: null,
+    accentColor: '#38bdf8',
+    hasHammer: true,
+    handlesCheckout: true,
+    handlesNuisance: true,
+    indoorOnlyNuisance: true,
+    handlesClean: true,
+    handlesRestock: true,
+    restockThreshold: 4,
+    scanInterval: 0.85,
+    speed: 2.9,
+    chaseSpeed: 3.5,
+    idleSpotKey: 'coworkerRegister',
+    intro: '空いた穴を埋めてくれる！一緒に回そう',
+  },
+];
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -305,7 +416,127 @@ export class KonbiniActionGame {
     this.rng = rng;
     this.day = 1;
     this.nextUid = 1;
+    this.selectedCoworkerId = null;
     this.reset(false);
+  }
+
+  getActiveCoworkerProfile() {
+    if (this.selectedCoworkerId) {
+      const found = COWORKER_ROSTER.find((c) => c.id === this.selectedCoworkerId);
+      if (found) return found;
+    }
+    const idx = Math.max(0, (Number(this.day) || 1) - 1) % COWORKER_ROSTER.length;
+    return COWORKER_ROSTER[idx];
+  }
+
+  setCoworker(id = null) {
+    if (id === null) {
+      this.selectedCoworkerId = null;
+      return this.getActiveCoworkerProfile();
+    }
+    const found = COWORKER_ROSTER.find((c) => c.id === id);
+    if (!found) return null;
+    this.selectedCoworkerId = found.id;
+    return found;
+  }
+
+  cycleCoworker() {
+    const order = [null, ...COWORKER_ROSTER.map((c) => c.id)];
+    const cur = order.indexOf(this.selectedCoworkerId);
+    const nextId = order[(cur + 1) % order.length];
+    this.selectedCoworkerId = nextId;
+    return this.getActiveCoworkerProfile();
+  }
+
+  _createClerkEntity(profile, isSpectateAuto = false) {
+    if (isSpectateAuto) {
+      return {
+        uid: this.nextUid++,
+        kind: 'clerk',
+        archetype: 'clerk',
+        coworkerId: 'auto',
+        name: 'オート店員',
+        roleLabel: 'オート',
+        gender: 'male',
+        icon: '👷',
+        hairStyle: 'short',
+        hairColor: '#1e1b18',
+        heightScale: 1.0,
+        shirt: '#005bac',
+        pants: '#1e293b',
+        capColor: '#0f8a4c',
+        headbandColor: null,
+        accentColor: '#ea580c',
+        hasHammer: true,
+        handlesCheckout: true,
+        handlesNuisance: true,
+        indoorOnlyNuisance: false,
+        handlesClean: true,
+        handlesRestock: true,
+        restockThreshold: SHELF_LOW_THRESHOLD,
+        scanInterval: 0.55,
+        speed: 3.4,
+        chaseSpeed: 4.2,
+        idleSpotKey: 'registerWork',
+        deferToPlayer: false,
+        x: SPOTS.registerWork.x,
+        y: 0,
+        z: SPOTS.registerWork.z,
+        yaw: 0.2,
+        state: 'idle_register',
+        swingTimer: 0,
+        swingCooldown: 0,
+        scanCooldown: 0,
+        carryingBox: false,
+        restockShelfId: null,
+        animTime: 0,
+        targetUid: null,
+      };
+    }
+    const p = profile || this.getActiveCoworkerProfile();
+    const idle = SPOTS[p.idleSpotKey] || SPOTS.coworkerRegister;
+    return {
+      uid: this.nextUid++,
+      kind: 'clerk',
+      archetype: 'clerk',
+      coworkerId: p.id,
+      name: p.name,
+      roleLabel: p.roleLabel,
+      gender: p.gender,
+      icon: p.icon,
+      hairStyle: p.hairStyle,
+      hairColor: p.hairColor,
+      heightScale: p.heightScale,
+      shirt: p.shirt,
+      pants: p.pants,
+      capColor: p.capColor,
+      headbandColor: p.headbandColor || null,
+      accentColor: p.accentColor || '#ea580c',
+      hasHammer: Boolean(p.hasHammer),
+      handlesCheckout: Boolean(p.handlesCheckout),
+      handlesNuisance: Boolean(p.handlesNuisance),
+      indoorOnlyNuisance: Boolean(p.indoorOnlyNuisance),
+      handlesClean: Boolean(p.handlesClean),
+      handlesRestock: Boolean(p.handlesRestock),
+      restockThreshold: p.restockThreshold ?? SHELF_LOW_THRESHOLD,
+      scanInterval: p.scanInterval ?? 0.55,
+      speed: p.speed ?? 3.2,
+      chaseSpeed: p.chaseSpeed ?? p.speed ?? 3.8,
+      idleSpotKey: p.idleSpotKey || 'coworkerRegister',
+      deferToPlayer: true,
+      x: idle.x,
+      y: 0,
+      z: idle.z,
+      yaw: 0.2,
+      state: 'idle_register',
+      swingTimer: 0,
+      swingCooldown: 0,
+      scanCooldown: 0,
+      carryingBox: false,
+      restockShelfId: null,
+      animTime: 0,
+      targetUid: null,
+    };
   }
 
   reset(nextDay = false) {
@@ -386,7 +617,7 @@ export class KonbiniActionGame {
     this.mode = 'shift';
     this.commuteTimer = 0;
     this.commuteEarly = false;
-    this.aiClerk = null;
+    this.aiClerk = this._createClerkEntity(this.getActiveCoworkerProfile(), false);
     this.outdoorBias = false;
     this.doorOpen = 0;
     this.sensorActive = false;
@@ -406,6 +637,8 @@ export class KonbiniActionGame {
   start(nextDay = false) {
     if (nextDay) this.day += 1;
     this._initShift();
+    const p = this.getActiveCoworkerProfile();
+    this._setNotice(`👥 相棒：${p.name}（${p.roleLabel}）─ ${p.intro}`, 'info', 3.0);
   }
 
   startSpectate(atHome=false) {
@@ -418,28 +651,7 @@ export class KonbiniActionGame {
     this.player.yaw = Math.PI; // 店内のレジ・売場を見学
     this.player.pitch = -0.04;
     if(atHome)Object.assign(this.player,HOME);
-    this.aiClerk = {
-      uid: this.nextUid++,
-      kind: 'clerk',
-      archetype: 'clerk',
-      hairStyle: 'short',
-      hairColor: '#1e1b18',
-      heightScale: 1.0,
-      shirt: '#005bac',
-      pants: '#1e293b',
-      x: SPOTS.registerWork.x,
-      y: 0,
-      z: SPOTS.registerWork.z,
-      yaw: 0.2,
-      state: 'idle_register',
-      swingTimer: 0,
-      swingCooldown: 0,
-      scanCooldown: 0,
-      carryingBox: false,
-      restockShelfId: null,
-      animTime: 0,
-      targetUid: null,
-    };
+    this.aiClerk = this._createClerkEntity(null, true);
     this.spawnTimer = 1.0;
     this.nuisanceTimer = 1.6;
     this.sales = Math.max(this.sales, SPECTATE_INIT_BUDGET);
@@ -1279,8 +1491,10 @@ export class KonbiniActionGame {
           y: 1.25,
           z: best.z,
         });
+        const clerkIcon = this.aiClerk?.icon || '👷';
+        const clerkName = this.aiClerk?.name || '店員';
         this._setNotice(
-          isClerk ? `👷 店員が撃退！ +¥${bonus}` : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
+          isClerk ? `${clerkIcon} ${clerkName}が撃退！ +¥${bonus}` : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
           'good',
           1.8
         );
@@ -1540,8 +1754,10 @@ export class KonbiniActionGame {
       wx = -1.0;
       wz = -3.95;
     } else if (!clerkInBooth && targetInBooth) {
-      wx = -1.0;
-      wz = -3.95;
+      if (Math.abs(clerk.z + 3.95) > 0.55 || clerk.x > -0.75) {
+        wx = -1.0;
+        wz = -3.95;
+      }
     } else if (clerkOut !== targetOut) {
       if (Math.abs(clerk.x) > 0.75 || Math.abs(clerk.z - 5.0) > 0.65) {
         wx = SPOTS.doorway.x;
@@ -1559,127 +1775,172 @@ export class KonbiniActionGame {
     if (clerk.swingCooldown > 0) clerk.swingCooldown = Math.max(0, clerk.swingCooldown - dt);
     if (clerk.scanCooldown > 0) clerk.scanCooldown = Math.max(0, clerk.scanCooldown - dt);
 
-    // 1. 最優先：迷惑客を追いかけてハンマーで撃退！
-    let bestNuis = null;
-    let bestDist = Infinity;
-    for (const c of this.customers) {
-      if (c.kind !== 'nuisance' || c.state === 'launched') continue;
-      if (c.state === 'breaching' && c.y > 2.2) continue;
-      const d = dist2D(clerk.x, clerk.z, c.x, c.z);
-      if (d < bestDist) {
-        bestDist = d;
-        bestNuis = c;
-      }
-    }
+    const defer = Boolean(clerk.deferToPlayer);
+    const clerkIcon = clerk.icon || '👷';
+    const clerkName = clerk.name || '店員';
+    const baseSpeed = clerk.speed ?? 3.2;
+    const chaseSpeed = clerk.chaseSpeed ?? 4.2;
 
-    if (bestNuis) {
-      clerk.state = 'chase_nuisance';
-      clerk.targetUid = bestNuis.uid;
-      if (bestDist <= 1.65) {
-        clerk.yaw = Math.atan2(bestNuis.x - clerk.x, bestNuis.z - clerk.z);
-        if (clerk.swingCooldown <= 0) {
-          clerk.swingTimer = 0.30;
-          clerk.swingCooldown = 0.55;
-          this._knockoutCustomer(bestNuis, clerk.x, clerk.z, clerk.yaw, true);
+    // 1. 最優先：迷惑客を追いかけてハンマーで撃退！（役割対応＆プレイヤー至近は譲る）
+    if (clerk.handlesNuisance !== false) {
+      let bestNuis = null;
+      let bestDist = Infinity;
+      for (const c of this.customers) {
+        if (c.kind !== 'nuisance' || c.state === 'launched') continue;
+        if (c.state === 'breaching' && c.y > 2.2) continue;
+        if (clerk.indoorOnlyNuisance && c.outdoor) continue;
+        if (defer && dist2D(this.player.x, this.player.z, c.x, c.z) <= 2.5) continue;
+        const d = dist2D(clerk.x, clerk.z, c.x, c.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestNuis = c;
         }
-      } else {
-        this._steerClerkToward(clerk, bestNuis.x, bestNuis.z, 4.2, dt);
       }
-      return;
+
+      if (bestNuis) {
+        clerk.state = 'chase_nuisance';
+        clerk.targetUid = bestNuis.uid;
+        if (bestDist <= 1.65) {
+          clerk.yaw = Math.atan2(bestNuis.x - clerk.x, bestNuis.z - clerk.z);
+          if (clerk.swingCooldown <= 0) {
+            clerk.swingTimer = 0.30;
+            clerk.swingCooldown = 0.55;
+            this._knockoutCustomer(bestNuis, clerk.x, clerk.z, clerk.yaw, true);
+          }
+        } else {
+          this._steerClerkToward(clerk, bestNuis.x, bestNuis.z, chaseSpeed, dt);
+        }
+        return;
+      }
     }
 
-    // 2. カウンター上の商品を自動スキャン
-    if (this.counterItems.length > 0) {
-      const dReg = dist2D(clerk.x, clerk.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
-      if (dReg <= 0.85) {
+    // 2. カウンター上の商品を自動スキャン（シフト中はプレイヤーがレジ前にいる間は譲る）
+    const playerAtRegister = defer && dist2D(this.player.x, this.player.z, SPOTS.registerWork.x, SPOTS.registerWork.z) <= 2.8;
+    if (clerk.handlesCheckout !== false && this.counterItems.length > 0 && !playerAtRegister) {
+      const regSpot = defer ? (SPOTS.coworkerRegister || SPOTS.registerWork) : SPOTS.registerWork;
+      const dReg = Math.min(
+        dist2D(clerk.x, clerk.z, regSpot.x, regSpot.z),
+        dist2D(clerk.x, clerk.z, SPOTS.registerWork.x, SPOTS.registerWork.z)
+      );
+      if (dReg <= (defer ? 1.35 : 0.85)) {
         clerk.state = 'idle_register';
         clerk.yaw = 0.0;
         if (clerk.scanCooldown <= 0) {
           this._scanItemCore(this.counterItems[0].id);
-          clerk.scanCooldown = 0.55;
+          clerk.scanCooldown = clerk.scanInterval ?? 0.55;
         }
       } else {
         clerk.state = 'to_register';
-        this._steerClerkToward(clerk, SPOTS.registerWork.x, SPOTS.registerWork.z, 3.4, dt);
+        this._steerClerkToward(clerk, regSpot.x, regSpot.z, baseSpeed, dt);
       }
       return;
     }
 
-    // 3. 散らかったゴミを掃除
-    if (this.messes.length > 0) {
-      const m = this.messes[0];
-      const dm = dist2D(clerk.x, clerk.z, m.x, m.z);
-      if (dm <= 1.2) {
-        this.messes.splice(0, 1);
-        this.cleanedCount += 1;
-        this.sales += 150;
-        this.events.push({ type: 'cleanMess' });
-        this._setNotice('👷 店員が片付けた！', 'good', 1.2);
+    // 3. 散らかったゴミを掃除（プレイヤー至近のゴミは譲る）
+    if (clerk.handlesClean !== false && this.messes.length > 0) {
+      let targetMess = null;
+      let targetMessIdx = -1;
+      let bestMDist = Infinity;
+      for (let i = 0; i < this.messes.length; i++) {
+        const m = this.messes[i];
+        if (defer && dist2D(this.player.x, this.player.z, m.x, m.z) <= 2.2) continue;
+        const dm = dist2D(clerk.x, clerk.z, m.x, m.z);
+        if (dm < bestMDist) {
+          bestMDist = dm;
+          targetMess = m;
+          targetMessIdx = i;
+        }
+      }
+      if (targetMess) {
+        if (bestMDist <= 1.2) {
+          this.messes.splice(targetMessIdx, 1);
+          this.cleanedCount += 1;
+          this.sales += 150;
+          if (defer) this.rating = Math.min(100, this.rating + 2);
+          this.events.push({ type: 'cleanMess' });
+          this._setNotice(`🧹 ${clerkName}が片付けた！`, 'good', 1.2);
+        } else {
+          clerk.state = 'to_mess';
+          this._steerClerkToward(clerk, targetMess.x, targetMess.z, baseSpeed, dt);
+        }
+        return;
+      }
+    }
+
+    // 4. 在庫が減った棚を補充（プレイヤーが箱を持って近くにいる棚は避ける）
+    if (clerk.handlesRestock !== false) {
+      const playerTargetShelf = defer && this.player.carryingBox ? this.getNearbyRestockShelf(true) : null;
+      const threshold = clerk.restockThreshold ?? SHELF_LOW_THRESHOLD;
+      if (clerk.carryingBox) {
+        let targetShelf = this.getShelf(clerk.restockShelfId);
+        if (
+          !targetShelf ||
+          targetShelf.stock >= targetShelf.maxStock ||
+          (playerTargetShelf && targetShelf.id === playerTargetShelf.id)
+        ) {
+          targetShelf = this.shelves
+            .filter((s) => s.stock < s.maxStock && (!playerTargetShelf || s.id !== playerTargetShelf.id))
+            .sort((a, b) => a.stock - b.stock)[0] || targetShelf;
+        }
+        if (targetShelf && targetShelf.stock < targetShelf.maxStock) {
+          const zone = SHELF_ZONES.find((z) => z.id === targetShelf.id);
+          const spot = zone?.restockSpots?.[0] || { x: targetShelf.x, z: targetShelf.z };
+          const ds = dist2D(clerk.x, clerk.z, spot.x, spot.z);
+          if (ds <= 1.25) {
+            targetShelf.stock = targetShelf.maxStock;
+            clerk.carryingBox = false;
+            clerk.restockShelfId = null;
+            this.restockedCount += 1;
+            if (defer) {
+              this.sales += 150;
+              this.rating = Math.min(100, this.rating + 3);
+            }
+            this.events.push({
+              type: 'restockShelf',
+              shelfId: targetShelf.id,
+              label: targetShelf.label,
+              x: targetShelf.x,
+              y: 1.2,
+              z: targetShelf.z,
+              byClerk: true,
+            });
+            this._setNotice(`${clerkIcon} ${clerkName}が${targetShelf.shortLabel}を補充！`, 'good', 1.4);
+          } else {
+            clerk.state = 'to_restock';
+            this._steerClerkToward(clerk, spot.x, spot.z, baseSpeed, dt);
+          }
+          return;
+        }
+        clerk.carryingBox = false;
+        clerk.restockShelfId = null;
       } else {
-        clerk.state = 'to_mess';
-        this._steerClerkToward(clerk, m.x, m.z, 3.2, dt);
-      }
-      return;
-    }
-
-    // 4. 在庫が減った棚を補充
-    if (clerk.carryingBox) {
-      let targetShelf = this.getShelf(clerk.restockShelfId);
-      if (!targetShelf || targetShelf.stock >= targetShelf.maxStock) {
-        targetShelf = this.shelves
-          .filter((s) => s.stock < s.maxStock)
-          .sort((a, b) => a.stock - b.stock)[0] || null;
-      }
-      if (targetShelf) {
-        const zone = SHELF_ZONES.find((z) => z.id === targetShelf.id);
-        const spot = zone?.restockSpots?.[0] || { x: targetShelf.x, z: targetShelf.z };
-        const ds = dist2D(clerk.x, clerk.z, spot.x, spot.z);
-        if (ds <= 1.25) {
-          targetShelf.stock = targetShelf.maxStock;
-          clerk.carryingBox = false;
-          clerk.restockShelfId = null;
-          this.restockedCount += 1;
-          this.events.push({
-            type: 'restockShelf',
-            shelfId: targetShelf.id,
-            label: targetShelf.label,
-            x: targetShelf.x,
-            y: 1.2,
-            z: targetShelf.z,
-            byClerk: true,
-          });
-          this._setNotice(`👷 店員が${targetShelf.shortLabel}を補充！`, 'good', 1.4);
-        } else {
-          clerk.state = 'to_restock';
-          this._steerClerkToward(clerk, spot.x, spot.z, 3.2, dt);
+        const lowShelf = this.shelves
+          .filter((s) => s.stock <= threshold && (!playerTargetShelf || s.id !== playerTargetShelf.id))
+          .sort((a, b) => a.stock - b.stock)[0];
+        if (lowShelf) {
+          const dp = dist2D(clerk.x, clerk.z, SPOTS.restockSupply.x, SPOTS.restockSupply.z);
+          if (dp <= 1.2) {
+            clerk.carryingBox = true;
+            clerk.restockShelfId = lowShelf.id;
+            this.events.push({ type: 'pickupBox', byClerk: true });
+          } else {
+            clerk.state = 'to_supply';
+            this._steerClerkToward(clerk, SPOTS.restockSupply.x, SPOTS.restockSupply.z, baseSpeed, dt);
+          }
+          return;
         }
-        return;
-      }
-      clerk.carryingBox = false;
-      clerk.restockShelfId = null;
-    } else {
-      const lowShelf = this.shelves
-        .filter((s) => s.stock <= SHELF_LOW_THRESHOLD)
-        .sort((a, b) => a.stock - b.stock)[0];
-      if (lowShelf) {
-        const dp = dist2D(clerk.x, clerk.z, SPOTS.restockSupply.x, SPOTS.restockSupply.z);
-        if (dp <= 1.2) {
-          clerk.carryingBox = true;
-          clerk.restockShelfId = lowShelf.id;
-          this.events.push({ type: 'pickupBox', byClerk: true });
-        } else {
-          clerk.state = 'to_supply';
-          this._steerClerkToward(clerk, SPOTS.restockSupply.x, SPOTS.restockSupply.z, 3.2, dt);
-        }
-        return;
       }
     }
 
-    // 5. レジで待機
-    const dReg = dist2D(clerk.x, clerk.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
-    if (dReg > 0.3) {
+    // 5. 待機位置（レンはプレイヤーがレジ前にいる間は通路奥へ自然に退く）
+    let idleSpot = SPOTS[clerk.idleSpotKey] || SPOTS.registerWork;
+    if (defer && clerk.coworkerId === 'ren' && dist2D(this.player.x, this.player.z, SPOTS.registerWork.x, SPOTS.registerWork.z) <= 2.6) {
+      idleSpot = SPOTS.coworkerAisle;
+    }
+    const dIdle = dist2D(clerk.x, clerk.z, idleSpot.x, idleSpot.z);
+    if (dIdle > 0.35) {
       clerk.state = 'to_register';
-      this._steerClerkToward(clerk, SPOTS.registerWork.x, SPOTS.registerWork.z, 3.0, dt);
+      this._steerClerkToward(clerk, idleSpot.x, idleSpot.z, Math.min(3.2, baseSpeed), dt);
     } else {
       clerk.state = 'idle_register';
       clerk.yaw = 0.2;
@@ -2020,8 +2281,10 @@ export class KonbiniActionGame {
     const targetFridge = fridgeOccupied ? 1 : 0;
     this.fridgeOpen += (targetFridge - this.fridgeOpen) * Math.min(1, dt * 5);
 
-    if (isSpectate) {
+    if (this.aiClerk) {
       this._stepAiClerk(dt);
+    }
+    if (isSpectate) {
       this.rating = Math.max(10, this.rating);
     } else if (this.rating <= 0) {
       this._triggerGameOver('店の評判が地に落ちた…');

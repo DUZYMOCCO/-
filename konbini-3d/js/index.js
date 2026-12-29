@@ -7,8 +7,8 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=36';
-import { Konbini3DView } from './scene-controller.js?v=36';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=37';
+import { Konbini3DView } from './scene-controller.js?v=37';
 import { getApartmentRoomLabel } from './home-apartment.js?v=35';
 import {
   unlockSfx,
@@ -45,7 +45,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=36', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=37', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -175,6 +175,7 @@ export default {
             <div class="k3-title">僕、アルバイトォォ！3D</div>
             <div class="k3-sub">舞台：所沢市美原町 1km四方（美原小学校前）<br>普通の客はタップでスキャン。迷惑客はハンマーで撃退！</div>
             <div class="k3-meta" id="k3-title-meta"></div>
+            <button type="button" class="k3-btn k3-coworker-btn" id="k3-coworker-btn"></button>
             <button type="button" class="k3-btn primary" id="k3-start-btn">シフト開始</button>
             <button type="button" class="k3-btn" id="k3-spectate-btn">✈️ 街を見学・ドライブ・空から見る</button>
           </div>
@@ -261,6 +262,7 @@ export default {
     this.ctxBtn = q('#k3-ctx-btn');
     this.punchBtn = q('#k3-punch-btn');
     this.startBtn = q('#k3-start-btn');
+    this.coworkerBtn = q('#k3-coworker-btn');
     this.stickBase = q('#k3-stick-base');
     this.stickKnob = q('#k3-stick-knob');
     this.titleModal = q('#k3-title-modal');
@@ -289,6 +291,10 @@ export default {
     });
 
     q('#k3-start-btn').addEventListener('click', () => this.startRun(false));
+    this.coworkerBtn.addEventListener('click', () => {
+      this.game.cycleCoworker();
+      this.updateTitleMeta();
+    });
     q('#k3-spectate-btn').addEventListener('click', () => this.startSpectate());
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
     this.warpHomeBtn.addEventListener('click', () => { this.game.warpToHome(); this.syncHUD(); });
@@ -542,6 +548,11 @@ export default {
 
   updateTitleMeta() {
     this.startBtn.textContent = `シフト開始（${this.game.day}日目）`;
+    if (this.coworkerBtn) {
+      const p = this.game.getActiveCoworkerProfile();
+      const prefix = this.game.selectedCoworkerId ? '相棒指名' : '今日の相棒';
+      this.coworkerBtn.textContent = `👥 ${prefix}：${p.icon} ${p.name}（${p.roleLabel}） ↻`;
+    }
     this.titleMeta.textContent = `最高売上 ¥${this.stats.bestSales.toLocaleString()} · クリア ${this.stats.clears}回 · v${GAME_VERSION}`;
   },
 
