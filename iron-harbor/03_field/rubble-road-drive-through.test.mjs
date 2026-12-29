@@ -98,7 +98,11 @@ test('mounted drive-through has no entry UI and uses the existing child, then re
  assert.equal(g.dialog.open,true);assert.equal(g.host.paused,true);
  assert.equal(g.hud.inert,true);assert.equal(g.aux.inert,true);
  assert.equal(g.slot.children.length,1);
- assert.equal(g.slot.children[0].src,RUBBLE_ROAD_SCENE_URL.href);
+ const target=new URL(g.slot.children[0].src);
+ assert.equal(target.pathname,RUBBLE_ROAD_SCENE_URL.pathname);
+ assert.equal(target.searchParams.get('rubble-road-arrival'),'road');
+ assert.equal(target.searchParams.get('rubble-vehicle'),'1');
+ assert.equal(s.speed,0);
  const saved=JSON.stringify(s);
  g.dialog.close();
  assert.equal(g.host.paused,false);assert.equal(g.slot.children.length,0);

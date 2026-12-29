@@ -19,21 +19,21 @@ try {
     ?(await import('./03_field/open-basin-link.js')).installOpenBasinLink:null;
   const dryRuin=new URLSearchParams(location.search).get('ruin-find')==='1'
     ?(await import('./03_field/dry-ruin-art.js')).installDryRuinPreview:null;
-  // 通常 index.html の実フィールドへ、既定無効の狭い opt-in だけを足す。
-  // salt-branch=1 のときだけ既存の支道・看板・同座標復帰ブリッジを読み込む。
-  const saltBranchModule=new URLSearchParams(location.search).get('salt-branch')==='1'||musePreflight
-    ?await import('./docs/salt-shio-approach/field-bridge.js'):null;
-  const saltBranch=saltBranchModule&&(saltBranchModule.isSaltBranchOptIn(location.search)||musePreflight)
-    ?saltBranchModule.createSaltEntrancePlugin({enabled:true,doc:document,...(musePreflight?{wide:true,horizon:true}:{})}):null;
+  // The ordinary drive-in connector opens the proven wide basin; the old opt-ins remain comparison paths.
+  const params=new URLSearchParams(location.search);
+  const saltLegacy=params.get('salt-branch')==='1'||musePreflight;
+  const saltBranchModule=await import('./docs/salt-shio-approach/field-bridge.js');
+  const saltBranch=saltBranchModule.createSaltEntrancePlugin({enabled:true,doc:document,
+    ...(!saltLegacy?{driveThrough:true,wide:true,horizon:true}:musePreflight?{wide:true,horizon:true}:{})});
   if(saltBranch){
     const saltBranchStyle=document.createElement('link');
     saltBranchStyle.rel='stylesheet';
     saltBranchStyle.href='./docs/salt-shio-approach/field-optin.css';
     document.head.append(saltBranchStyle);
   }
-  // 瓦礫の海の路上入口も既定無効。rubble-road=1 のときだけ読み込む。
-  const rubbleRoad=new URLSearchParams(location.search).get('rubble-road')==='1'||musePreflight
-    ?(await import('./03_field/rubble-road-entry.js')).installRubbleRoadEntry:null;
+  const {installRubbleRoadEntry}=await import('./03_field/rubble-road-entry.js');
+  const rubbleRoad=params.get('rubble-road')==='1'||musePreflight
+    ?installRubbleRoadEntry:(h=>installRubbleRoadEntry(h,{driveThrough:true}));
   // 葉の海ルート候補も既定無効。狭いローカル統合として ?leaf-route=1 の時だけ読み込む。
   const leafRouteOptIn=new URLSearchParams(location.search).get('leaf-route')==='1'||musePreflight;
   const {installIntroRide}=await import('./03_field/ponco-intro.js');

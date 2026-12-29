@@ -7,6 +7,7 @@
 import {SEA_ROUTES,SEA_ROUTE_MARKERS} from './sea-routes.js';
 import {roads,isBlocked,terrainAt} from './world.js';
 import {DISTRICTS} from '../integration/districts.js';
+import {normalizeVehicle} from '../docs/leaf-route-20261227/leaf-short-drive.js';
 import {
   claimGroundEntrance,releaseGroundEntrance,publishGroundEntrance,groundEntranceAllowed,
 } from './ground-entrance-priority.js';
@@ -337,7 +338,7 @@ export function mountRubbleRoadEntry(host,{
     if(!entry)return false;
     if(!claimGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID))return false;
     opening=true;
-    if(driveThrough){driveWatch.entered=true;driveWatch.ready=false;}
+    if(driveThrough){driveWatch.entered=true;driveWatch.ready=false;host.state.speed=0;host.state.steering=0;host.state.drift=0;}
     else act.hidden=true;
     closeLabel=close?close.textContent:null;
     if(close)close.textContent=RUBBLE_RETURN_LABEL;
@@ -366,7 +367,15 @@ export function mountRubbleRoadEntry(host,{
     });
     frame.addEventListener('error',()=>{if(live&&live.frame===frame)failed();});
     // Road entry passes the one explicit arrival switch to the existing child.
-    frame.src=RUBBLE_ROAD_SCENE_URL.href;
+    const destination=new URL(RUBBLE_ROAD_SCENE_URL);
+    if(driveThrough){
+      const v=normalizeVehicle(host.state.driveProfile);
+      destination.searchParams.set('rubble-vehicle','1');
+      for(const key of ['chassis','armor','front'])destination.searchParams.set(key,v[key]);
+      const engine=host.state.driveProfile?.engine;
+      if(['stock','compact','torque'].includes(engine))destination.searchParams.set('engine',engine);
+    }
+    frame.src=destination.href;
     live={frame};
     occlude();
     slot.append(frame);

@@ -29,7 +29,7 @@ export function rubbleR180RoutePosition(x){
 // One fixed local pose for the road entrance only (r180 routePosition(passEnd)).
 export const RUBBLE_ROAD_ARRIVAL=Object.freeze({
   ...rubbleR180RoutePosition(RUBBLE_R180_LANE.passEnd),
-  speed:0,atHome:false,departed:true,
+  speed:0,atHome:false,departed:true,roadBiome:"瓦礫の海",
 });
 
 // Exact-token parser. Any missing/other value returns null so direct startup

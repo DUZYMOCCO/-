@@ -69,7 +69,7 @@ export function installAdventure(host, options={}) {
   let profileSave=storage?garage.readWorkshopSlots(storage):null;
   const protectedSave=!!profileSave?.protected;
   const fromBackup=profileSave?.source==='backup';
-  profileSave=profileSave?.state??garage.createWorkshop();
+  profileSave=profileSave?.state??(options.persist===false&&garage.validWorkshop(options.travelWorkshop)?options.travelWorkshop:garage.createWorkshop());
   // No sidecar writes against a temporary profile, even if access later returns.
   if(protectedSave)storage=null;
   state.sluicePaid=excavationPaid(profileSave,SLUICE_RECEIPT);

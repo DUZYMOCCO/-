@@ -119,6 +119,36 @@ export function createSaltEntrancePlugin(options = {}) {
   return host => installSaltEntranceBridge(host, options);
 }
 
+// An arrival is a driven crossing, not a queued action, proximity alone, or a load.
+export function saltApproachGate(inspection){
+  const a=inspection?.route?.[0],b=inspection?.entrance;
+  if(!a||!b)return ()=>false;
+  const length=Math.hypot(b.x-a.x,b.z-a.z);
+  if(!length)return ()=>false;
+  const dx=(b.x-a.x)/length,dz=(b.z-a.z)/length;
+  let last=null,armed=false,high=0;
+  return (state,dt,allowed=true)=>{
+    if(!allowed||!Number.isFinite(state?.x)||!Number.isFinite(state?.z)){
+      armed=false;last=null;return false;
+    }
+    const along=(state.x-a.x)*dx+(state.z-a.z)*dz;
+    const side=Math.abs((state.x-a.x)*dz-(state.z-a.z)*dx);
+    const step=last?Math.hypot(state.x-last.x,state.z-last.z):0;
+    const forward=last?along-last.along:0;
+    const upper=Math.max(.62,26*(dt||1/60));
+    const within=side<=3.25&&along>=-5&&along<=length+2.3;
+    last={x:state.x,z:state.z,along};
+    if(!within||step>upper){armed=false;return false;}
+    if(along<=7){armed=true;high=along;}
+    if(!armed)return false;
+    if(along<high-5){armed=false;return false;}
+    high=Math.max(high,along);
+    if(Math.hypot(state.x-b.x,state.z-b.z)>2.3||!(forward>.003&&state.speed>0))return false;
+    armed=false;last=null;
+    return true;
+  };
+}
+
 export function installSaltEntranceBridge(host, options = {}) {
   if (options?.enabled !== true) return null;
   if (!host || !host.scene || typeof host.on !== 'function' || !host.state
@@ -132,6 +162,8 @@ export function installSaltEntranceBridge(host, options = {}) {
     || !inspection.stop || !inspection.transition) return null;
 
   // 地上の場所名（既存 fieldPlaceName）に合わせた戻り先の短いプレイヤー語。
+  const driveThrough=options.driveThrough===true;
+  const crossed=saltApproachGate(inspection);
   const placeName = returnedPlace(inspection, inspection.entrance)?.placeName
     || fieldPlaceName(inspection.entrance);
   const returnLabel = `${placeName}へ戻る`;
@@ -201,6 +233,7 @@ export function installSaltEntranceBridge(host, options = {}) {
 
   function sync() {
     if (disposed) return;
+    if(driveThrough)return;
     const eligible = eligibleNow();
     if (button.hidden !== !eligible) button.hidden = !eligible;
     if (button.disabled !== !eligible) button.disabled = !eligible;
@@ -225,7 +258,8 @@ export function installSaltEntranceBridge(host, options = {}) {
     // 戻りの場所は現在の実座標から求める。入口Bの停車半径の外なら推測しない。
     const back = returnedPlace(inspection, {x: host.state?.x, z: host.state?.z});
     const notice = back?.notice ?? returnNotice(fieldPlaceName(host.state));
-    host.toast?.(notice);
+    if(!driveThrough)host.toast?.(notice);
+    else doc.querySelector?.("#field-view")?.focus?.({preventScroll:true});
     sync();
     if (!disposed && !button.hidden && !button.disabled) button.focus?.({preventScroll: true});
   }
@@ -252,6 +286,7 @@ export function installSaltEntranceBridge(host, options = {}) {
       return;
     }
     open = true;
+    if(driveThrough){host.state.speed=0;host.state.steering=0;host.state.drift=0;}
     publishGroundEntrance(host, GROUND_ENTRANCE_ID, { eligible: false });
     const reduceMotion = options.reduceMotion
       ?? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
@@ -362,6 +397,10 @@ export function installSaltEntranceBridge(host, options = {}) {
           // 支道経由の埋込みだけでは、子画面の「ミナト」リンクを別場所への
           // 遷移に使わない。既存塩湖HTMLは変えず、押したら地上の入口へ戻す。
           const minatoLink = child.querySelector?.('#minatoReturnLink');
+          if(driveThrough){
+            minatoLink?.remove?.();
+            child.querySelector?.('#salt-meteor-skies')?.remove?.();
+          }
           if (minatoLink) {
             minatoLink.setAttribute?.('aria-label', returnLabel);
             minatoLink.setAttribute?.('title', returnLabel);
@@ -409,7 +448,7 @@ export function installSaltEntranceBridge(host, options = {}) {
 
   function onClick() {
     // クリック時点の実座標・停車条件を再照合する。明示決定は true。
-    if (!eligibleNow()) {
+    if (driveThrough||!eligibleNow()) {
       sync();
       return;
     }
@@ -420,6 +459,13 @@ export function installSaltEntranceBridge(host, options = {}) {
     openScene(transition);
   }
 
+  const offStep=driveThrough?host.on('step',({state,dt})=>{
+    const allowed=!open&&!disposed&&!host.paused&&!host.autoDriving&&!state.disabled
+      && !state.townSeat&&!state.tier&&!state.thermal&&(state.turnTarget??null)===null
+      && (state.evacuationMode??'vehicle')==='vehicle';
+    if(!crossed(state,dt,allowed)||!groundEntranceAllowed(host,GROUND_ENTRANCE_ID))return;
+    openScene({...inspection.transition.destination,from:inspection.entrance,returnTo:inspection.transition.returnTo});
+  }):null;
   const offRender = host.on('render', sync);
   button.addEventListener('click', onClick);
   sync();
@@ -431,6 +477,7 @@ export function installSaltEntranceBridge(host, options = {}) {
     releaseGroundEntrance(host, GROUND_ENTRANCE_ID);
     publishGroundEntrance(host, GROUND_ENTRANCE_ID, { eligible: false });
     if (typeof offRender === 'function') offRender();
+    if (typeof offStep === 'function') offStep();
     button.removeEventListener?.('click', onClick);
     button.remove?.();
     ribbon.remove?.();

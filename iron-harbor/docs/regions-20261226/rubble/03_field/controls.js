@@ -38,6 +38,7 @@ export function fieldNavigation(s,here=null){
     return {active:true,explicit:true,marker:byId[s.destination]};
   if(s.evacuationMode==='foot'||s.evacuationMode==='down')
     return {active:true,explicit:false,marker:objective(s)};
+  if(s.roadBiome)return {active:false,explicit:false,marker:null};
   // Only a real workshop delivery (transient homeArrival set by the travel
   // state machine) that is still stopped at home keeps the one HUD slot on
   // 工房に帰着 / 到着. A fresh start, an undelivered home stage or a mid-way
@@ -77,7 +78,7 @@ export function fieldHint(s,{touched=false,arrow=0,actionNow=null,autoDriving=fa
   else if(s.disabled)next='「工房へ救援」で素材を持ち帰れます';
   else if(stoppedByObstacle)next='障害物で停止。後退して向きを変えよう';
   else if(atBase&&s.fastTravelDockPending)next='積荷はそのまま。工房に入ると納品できます';
-  else if(!s.destination&&!s.tier){
+  else if(!s.roadBiome&&!s.destination&&!s.tier){
     if(actionNow?.type==='cache')next='黄旗の詰所｜拾うか、通り過ぎるか';
     else if(s.stage==='home'&&atBase&&!s.delivered['鉄片']&&!s.hasGear)
       next=actionNow.label+(autoDriving?'か、鉄片を集めよう':'か、出発して鉄片を集めよう');
@@ -582,7 +583,7 @@ export function fieldControls(host,callbacks){
     if(dial)dial.hidden=!nav.active;
     if(metric)metric.hidden=!nav.active;
     const ctx=fieldLocationContext(s);
-    const loc=ctx?.name||(s.z>-92?'ロカ街道':s.z>-215?'干海盆・南縁':'干海盆');
+    const loc=s.roadBiome||ctx?.name||(s.z>-92?'ロカ街道':s.z>-215?'干海盆・南縁':'干海盆');
     const time=Math.floor(s.hour*60);
     const txt=String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
     setText(q('#field-location'),loc+'　'+txt);

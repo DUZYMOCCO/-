@@ -72,7 +72,7 @@ export function startField(options={}){
       x:arrival.x,z:arrival.z,heading:arrival.heading,
       y:heightAt(arrival.x,arrival.z),speed:0,steering:0,drift:0,
       surface:terrainAt(arrival.x,arrival.z).type,
-      atHome:false,departed:true,
+      atHome:false,departed:true,roadBiome:arrival.roadBiome??null,
     });
   }
   // options.persist===false (road entrance only) keeps prop-crush checkpoint

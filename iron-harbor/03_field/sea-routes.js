@@ -9,14 +9,14 @@ const WRECK_SEA=Object.freeze({
   fromName:'シオ',
   terrain:'水没市街',
   kind:'sea-gate',
-  note:'シオの東にあるアサセから水没市街（瓦礫の海）へ抜ける将来の海路。地形・敵・報酬は未実装。',
+  note:'シオの東にあるアサセから瓦礫の海の入口へ。',
   // シオの東。既存の東端道路から浅瀬へ入った位置、東向き。
   portal:PORTAL,
   // Same shape as the existing world map pins: id, type, name, x, z, r, trade, good.
   marker:Object.freeze({
     id:'wreck-sea',type:'sea-route',name:'アサセ',
     x:PORTAL.x,z:PORTAL.z,r:PORTAL.r,
-    trade:'シオの東。瓦礫の海への道は未開通。',good:'',
+    trade:'シオの東。浅瀬を抜けると瓦礫の海へ。',good:'',
   }),
   futureScale:Object.freeze({
     area:'瓦礫の海（水没市街）全体',

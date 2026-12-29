@@ -2,6 +2,7 @@
 import {
   readRubbleRoadArrival,RUBBLE_ROAD_ARRIVAL_TITLE,
 } from './rubble-road-arrival.js';
+import {readRubbleRoadWorkshop} from './rubble-travel-workshop.js';
 
 const cover=document.querySelector('#field-loading');
 // Explicit road entrance only: the token is the one fixed local argument
@@ -40,7 +41,7 @@ try {
   // user save). Map entry and direct startup keep the original plugin and save
   // behavior exactly.
   const adventure=roadArrival
-    ?(h=>installAdventure(h,{persist:false}))
+    ?(h=>installAdventure(h,{persist:false,travelWorkshop:readRubbleRoadWorkshop(location.search)}))
     :installAdventure;
   host=startField({
     standIns:false,
