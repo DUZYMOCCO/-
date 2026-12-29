@@ -1,3 +1,4 @@
+import {installFieldView} from '../../../../integration/field-view.js';
 import {leafArmorFromSearch} from './leaf-armor.js';
 import {attachLeafForward} from './leaf-forward.js';
 // 非公開・独立試作「紅葉の道・風が渡る並木」。
@@ -612,7 +613,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   let leafForward,autoEnd=null;
   const autoButton=options.autoButton;
   function setAuto(end=null){autoEnd=end;autoButton?.setAttribute('aria-pressed',String(end!==null));}
-  function toggleAuto(){setAuto(autoEnd===null?drive.t+26:null);requestDraw();}
+  function toggleAuto(){if(fieldView.blocked)return;setAuto(autoEnd===null?drive.t+26:null);requestDraw();}
   let stick = null, reduced = false, disposed = false;
   let hidden = !!globalThis.document?.hidden, intersecting = true;
   let frames = 0, last = null, dirty = true, sizeKey = '';
@@ -673,6 +674,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   }
 
   function currentInput() {
+    if(fieldView.blocked)return {throttle:0,steer:0};
     const fromKeys = mapleInputFromKeys(keys);
     if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
     if(fromKeys.throttle||fromKeys.steer||stick)setAuto();
@@ -694,6 +696,10 @@ export function startScarletMapleDrive(canvas, options = {}) {
     camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
     camTarget.set(pose.target[0], pose.target[1], pose.target[2]);
     camera.lookAt(camTarget);
+    if(fieldView.seated){
+      const [x,,z]=roadPoint(drive.t,drive.u);
+      fieldView.apply(camera,{x,y:roadCenterY(drive.t)+.032,z,heading:carYaw(drive)});
+    }
     camera.updateMatrixWorld();
     built.updateBackdrop(camera);
     built.updateWind(wind.time, drive.t);
@@ -734,7 +740,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
 
   // ---- 入力 -------------------------------------------------------------------------
   function onKeyDown(event) {
-    if (event.repeat) return;
+    if (event.repeat||fieldView.blocked) return;
     if ((event.target===button||event.target===autoButton) && (event.code === 'Space' || event.code === 'Enter')) return;
     if (!DRIVE_KEY_SET.has(event.code)) return;
     event.preventDefault();
@@ -747,6 +753,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
     requestDraw();
   }
   function onPointerDown(event) {
+    if(fieldView.blocked)return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
     stick = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0};
@@ -796,6 +803,9 @@ export function startScarletMapleDrive(canvas, options = {}) {
   function onContextRestored() {last = null; requestDraw();}
   const onContextMenu = event => event.preventDefault();
 
+  const fieldView=installFieldView(canvas,{
+    request:requestDraw,onChange:()=>{keys.clear();stick=null;setAuto();requestDraw();}
+  });
   globalThis.addEventListener('resize', onResize);
   leafForward=attachLeafForward(options.forwardButton,requestDraw);
   globalThis.addEventListener('keydown', onKeyDown);
@@ -825,6 +835,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
       pump.dispose();
       observer?.disconnect();
       globalThis.removeEventListener('resize', onResize);
+      fieldView.dispose();
       leafForward.dispose();
       globalThis.removeEventListener('keydown', onKeyDown);
       globalThis.removeEventListener('keyup', onKeyUp);

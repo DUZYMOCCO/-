@@ -385,3 +385,9 @@ body:not(.at-town-post) .town-watch-ui button{min-width:44px;min-height:44px}
   #field-hud #field-message,#field-hud #field-hint:not([hidden]){top:calc(var(--top) + 57px)}
 }
 body.seat-aiming #field-hud #field-hint{display:none}
+
+#district-view.scenic-frame-clean .district-head,#district-view.scenic-frame-clean .district-curtain{display:none!important}
+#district-view[open].scenic-frame-clean{grid-template-rows:minmax(0,1fr)}
+
+#salt-b-dialog.scenic-frame-clean .district-head,#salt-b-dialog.scenic-frame-clean .district-curtain,#leaf-route-scenery.scenic-frame-clean #leaf-route-scenery-head{display:none!important}
+#salt-b-dialog[open].scenic-frame-clean,#leaf-route-scenery.scenic-frame-clean{grid-template-rows:minmax(0,1fr)!important}

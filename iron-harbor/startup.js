@@ -46,13 +46,15 @@ try {
     const {installFirstDriveCue}=await import('./03_field/first-drive-cue.js');
     host.install(h=>installFirstDriveCue(h,active.getProfile()));
   }
-  if(leafRouteOptIn){
+  {
     const {installLeafRoute}=await import('./docs/leaf-route-20261227/leaf-route-plugin.js');
     const style=document.createElement('link');
     style.rel='stylesheet';style.href=new URL('./docs/leaf-route-20261227/leaf-route-ui.css',import.meta.url).href;
     style.setAttribute('data-leaf-route-style','');
     document.head.append(style);
-    const leafRoute=host.install(musePreflight?(h=>installLeafRoute(h,{drive:true})):installLeafRoute);
+    const leafRoute=host.install(leafRouteOptIn
+      ? (musePreflight?(h=>installLeafRoute(h,{drive:true})):installLeafRoute)
+      : (h=>installLeafRoute(h,{drive:true,wilderness:true})));
     globalThis.__leafRouteCandidate=leafRoute;
   }
   host.ready.then(({missing})=>{

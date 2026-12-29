@@ -1,3 +1,4 @@
+import {installFieldView} from '../../../../../integration/field-view.js';
 // 非公開・独立試作「塩原・流星を見上げる」。.126 の「停まって空を見上げる」の別ページ。
 // 既存 docs/salt-lookout.js のシーン組み立て（既存の水鏡・四空・朝夕・前景・初号車「鴎」）と、
 // このコピーに置いた元 .93 素材（docs/salt-night-panorama.js / docs/salt-meteor-night-panorama.js）を
@@ -161,7 +162,6 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   const hintOrigin = {x: drive.x, z: drive.z};
   let live = false;
   let frames = 0, last = null, dirty = true, sizeKey = '';
-  let buttonHidden = true;
   // 既存 nightPaint（星の帯）は非同期で届く。夜だけ、起動から上限付きで到着を待ち、届いたら1回だけ描き直す。
   let paintReady = plan.kind !== 'night' ? true : materials.uniforms.nightPaintReady.value > 0.5;
   let paintWaitFrom = null;
@@ -228,6 +228,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   }
 
   function currentInput() {
+    if(fieldView.blocked)return {throttle:0,steer:0};
     const fromKeys = lookoutInputFromKeys(keys);
     // 前進ボタンを押している間だけ +1。キー/ドラッグが優先し、押していなければ 0。
     const hold = forward.held ? 1 : 0;
@@ -244,6 +245,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
     camTarget.set(pose.target[0], pose.target[1], pose.target[2]);
     camera.lookAt(camTarget);
+    fieldView.apply(camera,drive);
     camera.updateMatrixWorld();
     syncCar();
     wideWorld?.follow(drive.x, drive.z);
@@ -258,10 +260,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     renderer.render(scene, camera);
     frames++;
     const showButton = canLook(drive);
-    if (button && buttonHidden === showButton) {
-      buttonHidden = !showButton;
-      button.hidden = buttonHidden;
-    }
+    if(button)button.hidden=true;
     if (button) button.setAttribute('aria-pressed', look.on ? 'true' : 'false');
     // 前進ボタンは見上げ中（入り・保持・戻り）は隠して星空を邪魔しない。運転へ戻れば再表示。
     // 隠す瞬間に押しっぱなしが残っていれば解除し、見上げモードへ運転を持ち越さない。
@@ -288,6 +287,9 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     last = stamp;
     const resized = resizeIfNeeded();
     const input = currentInput();
+    // Looking above the horizon advances the existing meteor clock, not a separate button.
+    if(fieldView.seated&&fieldView.pitch>.22&&!look.on&&canLook(drive))look=toggleLook(look,drive,{reduced});
+    if(fieldView.seated&&fieldView.pitch<=.22&&look.on)look=createLookState();
     const result = stepMeteorLookout({drive, look, meteor}, input, dt, {reduced, groundY, live, area});
     drive = result.drive;
     look = result.look;
@@ -365,7 +367,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   }
 
   function onKeyDown(event) {
-    if (event.repeat) return;
+    if (event.repeat||fieldView.blocked) return;
     // 前進ボタンにフォーカスがあるときの Space / Enter は、そのボタンの長押しと同じく
     // 押している間だけ前進し、離すと惰性で止まる。見上げボタンの Space は従来どおり click。
     if (driveButton && event.target === driveButton && (event.code === 'Space' || event.code === 'Enter')) {
@@ -487,6 +489,9 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   function onContextRestored() { clearHeldInput(); last = null; requestDraw(); }
   const onContextMenu = event => event.preventDefault();
 
+  const fieldView=installFieldView(canvas,{
+    request:requestDraw,onChange:()=>{clearHeldInput();look=createLookState();requestDraw();}
+  });
   globalThis.addEventListener('resize', onResize);
   globalThis.addEventListener('keydown', onKeyDown);
   globalThis.addEventListener('keyup', onKeyUp);
@@ -530,6 +535,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      fieldView.dispose();
       pump.dispose();
       globalThis.removeEventListener('resize', onResize);
       globalThis.removeEventListener('keydown', onKeyDown);

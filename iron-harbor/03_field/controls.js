@@ -1,3 +1,4 @@
+import {installFieldView} from '../integration/field-view.js';
 import {markers,byId,angle,distance,roads,clamp,settlementAt} from './world.js';
 import {SEA_ROUTE_MARKERS} from './sea-routes.js';
 import {surfaces,objective,pathTo,actionFor,navigate} from './travel.js';
@@ -534,6 +535,10 @@ export function fieldControls(host,callbacks){
     }
   }
   const mapToggle=q('#field-map-toggle'),mapClose=q('#field-close');
+  const fieldView=installFieldView(q('#field-view'),{
+    externalSeat:()=>s.crewView==='turret'&&!s.townSeat&&!s.tier&&!host.paused,
+    onChange:release
+  });
   if(!seenMap&&!s.destination)mapToggle.classList.add('map-discovery');
   mapToggle.onclick=e=>{if(!open)showMenu(true,e.detail===0&&e.isTrusted)};
   mapClose.onclick=e=>{if(open)showMenu(false,e.detail===0&&e.isTrusted)};
@@ -634,6 +639,7 @@ export function fieldControls(host,callbacks){
   const setText=(el,v)=>{if(el.textContent!==v)el.textContent=v};
   let prev=-1,waypoint=null,lastKey='';
   function update(){
+    fieldView.tick();
     const here=arrivalHere();
     const auto=host.autoGoal??null;
     const nav=fieldNavigation(s,here,auto);

@@ -1,0 +1,18 @@
+.field-view-tools{position:fixed;z-index:7;left:calc(env(safe-area-inset-left,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 42px);display:flex;gap:5px;color:#fff0c9}
+.field-view-tools.field-view-main{bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
+.field-view-tools[hidden]{display:none}
+.field-view-tools button{width:44px;height:44px;padding:8px;display:grid;place-items:center;color:inherit;background:#252520e8;border:1px solid #a99068;border-radius:8px;touch-action:manipulation;cursor:pointer}
+.field-view-tools button[aria-pressed=true]{background:#e5bb69;color:#342414}
+.field-view-tools button:focus-visible{outline:2px solid #fff0c9;outline-offset:3px}
+.field-view-tools svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+html.scenic-clean body>:not(canvas){visibility:hidden!important;pointer-events:none!important}
+html.scenic-inner-clean #leaf-ocean-switch,html.scenic-inner-clean #leaf-ocean-loading,
+#district-view.scenic-frame-clean .district-head,#district-view.scenic-frame-clean .district-curtain{display:none!important}
+#district-view[open].scenic-frame-clean{grid-template-rows:minmax(0,1fr)}
+/* Same small forward pedal in the three biomes; independent scenery chips stay out of the controls. */
+#salt-meteor-drive{left:50%!important;transform:translateX(-50%);width:58px!important;height:48px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 12px)!important;border-radius:9px!important;border-width:1px!important;display:grid;place-items:center;background:#282921e8;color:#fff1d6;gap:0}
+#salt-meteor-drive:not(.used){background:linear-gradient(#ffdf94,#d6a156);color:#352414;grid-template-rows:20px 13px;align-content:center}
+#salt-meteor-drive.used span{display:none}
+#salt-meteor-drive.held{transform:translate(-50%,2px)}
+#salt-meteor-eye[hidden],#salt-meteor-drive[hidden]{display:none}
+@media (max-width:440px){body:has(#salt-meteor-view) .field-view-tools{bottom:calc(env(safe-area-inset-bottom,0px) + 40px)}}

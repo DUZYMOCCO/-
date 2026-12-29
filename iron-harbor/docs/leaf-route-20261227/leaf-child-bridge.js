@@ -69,6 +69,12 @@ export function attachLeafDrive(host, options = {}) {
     restoreCar = () => { car.update = originalUpdate; };
   }
 
+  // Full routes already enforce their own physical road end, independently of odometer.
+  if(options.vehicleOnly===true){
+    return {vehicle:Object.freeze({...vehicle}),limit:null,host,shortDrive:null,
+      sample:()=>null,dispose(){restoreCar?.();restoreCar=null;}};
+  }
+
   // ---- 2) 短距離上限に達したら、子画面の手動入力と自動走行を止める -----------------
   const listeners = [];
   let released = false;

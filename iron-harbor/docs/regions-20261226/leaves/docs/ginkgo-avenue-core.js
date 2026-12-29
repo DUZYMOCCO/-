@@ -555,6 +555,8 @@ export function createGinkgoLoop({
       input = {throttle, steer};
       request();
     },
+    redraw(){dirty=true;request();},
+    cancelRun(){drive={...drive,auto:false,autoLeft:0};dirty=true;request();},
     pressRun() {
       if (isReduced || !beginAuto()) return false;
       request();

@@ -404,6 +404,7 @@ export function installLeafRoute(host, options = {}) {
     sceneryOpen = false;
     disposeFrame(frame);
     ui.overlay.hidden = true;
+    ui.overlay.classList?.remove('scenic-frame-clean');
     // この入口が取っていた所有権だけを外す（他入口の所有権には触れない）。
     releaseGroundEntrance(host, LEAF_GROUND_ENTRANCE_ID);
     // 他ルートが前面に開いていれば、その hidden / inert と一時停止はこの表示係の物として戻さない。
@@ -477,19 +478,24 @@ export function installLeafRoute(host, options = {}) {
     }
     activeVehicle = request.vehicle ?? null;
     ui.label.textContent = driveEnabled
-      ? leafDriveSceneryLabel(request.kind, activeVehicle)
+      ? (wilderness?'黄金の落ち葉の海':leafDriveSceneryLabel(request.kind, activeVehicle))
       : request.label + '（葉の海）';
-    ui.vehicleNote.textContent = request.childVehicleNote ?? CHILD_VEHICLE_NOTE;
+    ui.vehicleNote.textContent = wilderness?'':(request.childVehicleNote ?? CHILD_VEHICLE_NOTE);
     // 開いた場面の見出しにも同じ既存地点サムネイルを出し、何が見える場所かを絵で示す。
     if (request.thumb) ui.sceneryThumb.src = new URL(request.thumb, import.meta.url).href;
     if (request.thumbAlt) ui.sceneryThumb.alt = request.thumbAlt;
     // 入口の相対パスはこの候補モジュールの位置を基準に解決する。
     // 隔離候補ページ（docs/leaf-route-20261227/）と通常の統合 index（ルート）の
     // どちらから開いても、既存の葉の海入口を同じ実ファイルとして指す。
-    const frameSrc = new URL(request.src, import.meta.url).href;
+    const destination = new URL(request.src, import.meta.url);
+    if(wilderness){
+      destination.searchParams.set('gold-route','1');
+      destination.searchParams.set('maple-route','1');
+    }
+    const frameSrc = destination.href;
     const frame = make(doc, 'iframe', {className: 'leaf-route-frame'});
     frame.setAttribute('title', driveEnabled
-      ? request.title + '｜本編と同じ車・装甲'
+      ? (wilderness?'黄金の落ち葉の海':request.title + '｜本編と同じ車・装甲')
       : request.title + '｜本編とは別の車');
     frame.setAttribute('data-leaf-route-kind', request.kind);
     frame.setAttribute('data-route-mode', request.mode);
@@ -500,7 +506,7 @@ export function installLeafRoute(host, options = {}) {
       frame.setAttribute('data-vehicle-armor', activeVehicle.armor);
       frame.setAttribute('data-vehicle-chassis', activeVehicle.chassis);
       frame.setAttribute('data-vehicle-front', activeVehicle.front);
-      frame.setAttribute('data-drive-limit-m', String(SHORT_DRIVE_LIMIT_M));
+      frame.setAttribute('data-drive-limit-m', String(wilderness?4400:SHORT_DRIVE_LIMIT_M));
     }
     frame.setAttribute('src', frameSrc);
     frame.src = frameSrc;
@@ -514,7 +520,7 @@ export function installLeafRoute(host, options = {}) {
         activeDriveState = null;
         activeAttachment = createLeafFrameAttachment(frame, {
           vehicle: activeVehicle,
-          limit: SHORT_DRIVE_LIMIT_M,
+          limit: SHORT_DRIVE_LIMIT_M,vehicleOnly:wilderness,
           onAttach: () => { if (!disposed) refresh(); },
           onState: state => {
             activeDriveState = state;
@@ -562,6 +568,7 @@ export function installLeafRoute(host, options = {}) {
           })) {
           const opened = openScenery('ginkgo');
           wildernessEntered = opened.ok;
+          if(opened.ok){state.speed=0;state.steering=0;state.drift=0;}
         }
       }
     })
@@ -591,7 +598,7 @@ export function installLeafRoute(host, options = {}) {
         driveMode: driveEnabled,
         vehicle: activeVehicle,
         vehicleLabel: activeVehicle ? vehicleLabel(activeVehicle) : null,
-        driveLimitM: driveEnabled ? SHORT_DRIVE_LIMIT_M : null,
+        driveLimitM: driveEnabled ? (wilderness?4400:SHORT_DRIVE_LIMIT_M) : null,
         sameVehicleAsMain: driveEnabled,
         shortDrive: activeDriveState ?? activeAttachment?.shortDrive ?? null,
         sceneryOpen,

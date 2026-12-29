@@ -326,6 +326,7 @@ export function installDistricts(host,options={}){
  }
 
  function clearScene(){
+  dialog.classList.remove('scenic-frame-clean');
   session.end();
   clearNoticeTimers();
   minatoBridge?.close();minatoBridge=null;

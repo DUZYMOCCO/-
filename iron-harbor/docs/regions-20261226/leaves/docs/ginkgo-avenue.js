@@ -1,3 +1,4 @@
+import {installFieldView} from '../../../../integration/field-view.js';
 import {leafArmorFromSearch} from './leaf-armor.js';
 import {attachLeafForward} from './leaf-forward.js';
 // 非公開・独立試作「黄金のイチョウ並木」の本体。docs/ginkgo-avenue.html からの独立入口だけが読む。
@@ -834,6 +835,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
     camera.position.set(pose.position[0], pose.position[1], pose.position[2]);
     camTarget.set(pose.target[0], pose.target[1], pose.target[2]);
     camera.lookAt(camTarget);
+    fieldView.apply(camera,state.drive);
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
 
@@ -863,6 +865,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
 
   // ---- 入力 -----------------------------------------------------------------------
   function syncInput() {
+    if(fieldView.blocked){loop.setInput({});return;}
     const fromKeys = lookoutInputFromKeys(keys);
     if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
     if (!stick) { loop.setInput(fromKeys); return; }
@@ -873,7 +876,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
     });
   }
   function onKeyDown(event) {
-    if (event.repeat) return;
+    if (event.repeat||fieldView.blocked) return;
     if (button && event.target === button && (event.code === 'Space' || event.code === 'Enter')) return;
     if (RUN_KEYS.has(event.code)) {
       event.preventDefault();
@@ -891,6 +894,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
     syncInput();
   }
   function onPointerDown(event) {
+    if(fieldView.blocked)return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
     stick = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0};
@@ -910,7 +914,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   }
   function onButtonClick(event) {
     event.preventDefault();
-    loop.pressRun();
+    if(!fieldView.blocked)loop.pressRun();
   }
   function onMotionChange(event) {
     reduced = !!event.matches;
@@ -930,6 +934,9 @@ export function startGinkgoAvenue(canvas, options = {}) {
   function onContextRestored() { loop.request(); }
   const onContextMenu = event => event.preventDefault();
 
+  const fieldView=installFieldView(canvas,{
+    request:()=>loop.redraw(),onChange:()=>{keys.clear();stick=null;loop.cancelRun();syncInput();loop.redraw();}
+  });
   globalThis.addEventListener('resize', onResize);
   leafForward=attachLeafForward(options.forwardButton,syncInput);
   globalThis.addEventListener('keydown', onKeyDown);
@@ -960,6 +967,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
       disposed = true;
       loop.dispose();
       globalThis.removeEventListener('resize', onResize);
+      fieldView.dispose();
       leafForward.dispose();
       globalThis.removeEventListener('keydown', onKeyDown);
       globalThis.removeEventListener('keyup', onKeyUp);

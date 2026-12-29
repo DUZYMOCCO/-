@@ -17,6 +17,7 @@
   #leaf-ocean-switch button[data-leaf-route="ginkgo"][aria-pressed="true"]{background:#f3c334;color:#3a2a08}
   #leaf-ocean-switch button:focus-visible{outline:2px solid #fff0d0;outline-offset:2px}
   #leaf-ocean-fallback{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);transform:translateX(-50%);margin:0;padding:6px 12px;border-radius:8px;background:rgba(18,32,40,.82);font-size:12px;color:#eaf8ff;white-space:nowrap}
+  html.scenic-inner-clean #leaf-ocean-switch,html.scenic-inner-clean #leaf-ocean-loading{display:none!important}
   #leaf-ocean-loading{position:fixed;right:10px;top:66px;z-index:3;margin:0;padding:6px 10px;border-radius:5px;background:#122028c9;font-size:12px;pointer-events:none}
   #leaf-ocean-fallback a{color:#ffe1b7;margin:0 4px}
   @media (max-width:430px){#leaf-ocean-switch button{padding:8px 9px;font-size:11px}}
@@ -32,7 +33,7 @@
 <p id="leaf-ocean-loading" role="status" hidden>読み込み中…</p>
 <noscript><p id="leaf-ocean-fallback">直接開く：<a href="maple-leaf-ocean.html">朱の落ち葉の海</a>／<a href="ginkgo-leaf-ocean.html">黄金の落ち葉の海</a></p></noscript>
 <script type="module">
-import {createLeafOceanSwitcher} from './leaf-ocean-entry.js?v=leaf-r3';
+import {createLeafOceanSwitcher} from './leaf-ocean-entry.js?v=leaf-r4';
 try {
   const stage = document.querySelector('#leaf-ocean-stage');
   const buttons = {

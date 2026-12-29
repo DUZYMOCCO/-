@@ -79,7 +79,7 @@
 <script type="module">
 const note = document.querySelector('#salt-meteor-note');
 try {
-  const {startSaltMeteorLookout} = await import('./salt-meteor-lookout.js');
+  const {startSaltMeteorLookout} = await import('./salt-meteor-lookout.js?v=fieldview1');
   startSaltMeteorLookout(document.querySelector('#salt-meteor-view'));
 } catch (error) {
   console.error('塩原・流星を見上げる試遊：起動できませんでした', error);
