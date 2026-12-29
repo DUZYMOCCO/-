@@ -5,10 +5,10 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { createCityPlan } from './city-plan.js?v=30';
+import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=29';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=30';
-import { Konbini3DView } from './scene-controller.js?v=30';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=31';
+import { Konbini3DView } from './scene-controller.js?v=31';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -41,7 +41,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=30', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=31', import.meta.url).href);
   },
 
   init(container, onBackToHub) {

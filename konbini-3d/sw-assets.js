@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v30',
-  gameVersion: '4.10.0',
+  version: 'v31',
+  gameVersion: '4.11.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -31,6 +31,9 @@ self.GAME_ASSETS['konbini-3d'] = {
     'assets/avenue/clearance.json',
     'js/road-map.js',
     'js/city-plan.js',
+    'js/city-roads.js',
+    'assets/map/city-roads/index.json',
+    // assets/map/city-roads/c*.json cells are loaded on demand and cached by sw.js.
     'js/plan-ground.js',
     'assets/map/plan/city.json',
     'assets/map/plan/local.json',

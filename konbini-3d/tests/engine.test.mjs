@@ -15,6 +15,7 @@ import {
   SPOTS,
   COLLIDERS,
   EXTERIOR_COLLIDERS,
+  WORLD_BOUNDS,
   setTownColliders,
   clearTownColliders,
   resolvePlayerCollision,
@@ -591,13 +592,20 @@ test('spectate travel modes: drive sedan, sky flight altitude scaling, and warpT
   g.movePlayer(1, 0.8, 0.05);
   assert.ok(g.player.carYaw < yawBefore, 'expected steering right to decrease carYaw');
 
-  // Clamp check near ±1960m
-  g.player.x = 1958;
+  // Clamp check near WORLD_BOUNDS (citywide)
+  g.player.x = WORLD_BOUNDS.maxX - 2;
   g.player.z = 0;
   g.player.carYaw = Math.PI * 0.5;
   g.player.carSpeed = 25;
   g.step(0.5);
-  assert.ok(g.player.x <= 1960, `expected car x clamped <= 1960, got ${g.player.x}`);
+  assert.ok(g.player.x <= WORLD_BOUNDS.maxX, `expected car x clamped <= ${WORLD_BOUNDS.maxX}, got ${g.player.x}`);
+
+  g.player.x = WORLD_BOUNDS.minX + 2;
+  g.player.z = 0;
+  g.player.carYaw = -Math.PI * 0.5;
+  g.player.carSpeed = 25;
+  g.step(0.5);
+  assert.ok(g.player.x >= WORLD_BOUNDS.minX, `expected car x clamped >= ${WORLD_BOUNDS.minX}, got ${g.player.x}`);
 
   // Fly mode: rises, descends, and cruises faster at high altitude
   g.player.x = 0;

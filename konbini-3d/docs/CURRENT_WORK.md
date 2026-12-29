@@ -1,4 +1,12 @@
-# 僕、アルバイトォォ！3D — v4.10.0 / v30
+# 僕、アルバイトォォ！3D — v4.11.0 / v31
+
+## 所沢市全域の道路整備・ドライブ対応　2026-12-29
+
+[所沢駅ドライブ](review/city-roads/tokorozawa_station_drive.jpg) ・ [東所沢ドライブ](review/city-roads/higashitokorozawa_drive.jpg) ・ [狭山ヶ丘ドライブ](review/city-roads/sayamagaoka_drive.jpg) ・ [上空](review/city-roads/city_roads_sky.jpg) ・ [PC確認記録](review/city-roads/qa.json)
+
+- **走行範囲を所沢市全域へ拡張**: `WORLD_BOUNDS` を `X ∈ [-5800, 4100]`, `Z ∈ [-7100, 7700]` へ拡大。4 km 四方（`±2,000m`）の外側に、国土地理院 `optimal_bvmap-v1` z=14 の実在幹線 **5,112本**・鉄道 **264区間**・200 m 標高 DEM・1 km 細街路セル **119個**（オンデマンド取得・遠方自動解放）を接続した。
+- **区画図から直接ドライブ**: 見学モード右上「区画図」（`M` キー）で任意の町名・街区を選択し、**`車で行く`** ボタンで最寄り道路へ即座に移動・運転開始できる。運転ミニマップ・上空ラベルにも所沢駅・東所沢駅・西所沢駅・狭山ヶ丘駅・武蔵藤沢駅・西武球場前駅を表示。
+- **検証結果**: Node **80/80 合格**、`city_qa.py` 合格、`route_qa.py cache`（`v31` / 135ファイル）合格、`city_roads_qa.py`（4 km境界 `maxStep: 0.021m`・`stuck: 0`・全地点 `calls: 83〜89`）。4 km 外側の建物・信号・街路樹は今後順次配置予定。ローカルコミット済み、**未プッシュ**。
 
 ## 所沢市の街区計画　2026-12-29
 

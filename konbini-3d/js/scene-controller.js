@@ -8,10 +8,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=27';
 import {createCrashView} from './crash-view.js?v=24';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=29';
+import { buildKonbiniScene } from './store-builder.js?v=31';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, clearTownColliders } from './engine.js?v=30';
+import { setTownColliders, clearTownColliders } from './engine.js?v=31';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 
 const SKY_LANDMARKS = [
@@ -22,6 +22,11 @@ const SKY_LANDMARKS = [
   { id: 'lm_shin', label: '🚃 新所沢駅', x: -225, y: 28, z: -439 },
   { id: 'lm_koku_st', label: '🚃 航空公園駅', x: -1059, y: 28, z: 505 },
   { id: 'lm_koku_pk', label: '✈️ 所沢航空記念公園', x: -1093, y: 28, z: 1309 },
+  { id: 'lm_tokoro', label: '🚃 所沢駅', x: -2321.5, y: 30, z: 1151.2 },
+  { id: 'lm_higashi', label: '🚃 東所沢駅', x: -600.6, y: 30, z: 4896.2 },
+  { id: 'lm_nishi', label: '🚃 西所沢駅', x: -2240.6, y: 30, z: -470.6 },
+  { id: 'lm_sayama', label: '🚃 狭山ヶ丘駅', x: -154.5, y: 30, z: -4013.3 },
+  { id: 'lm_dome', label: '🏟️ 西武球場前駅', x: -4552.7, y: 30, z: -3248.6 },
 ];
 
 /**

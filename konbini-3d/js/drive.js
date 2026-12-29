@@ -1,14 +1,20 @@
 // Spectator driving only. Distances in metres, velocities in m/s, yaw zero faces +Z.
-import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=27';
+import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=31';
 
 export const sedan = { w:.92, l:2.13 };
 const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
 const store = {id:'shop',minX:-6.25,maxX:6.25,minZ:-5.25,maxZ:5.18};
 const fixed = [store,...EXTERIOR_COLLIDERS.filter(c=>!/^store_ext_|^ext_pole_|^ext_vending/.test(c.id))];
-const limit = WORLD_BOUNDS.maxX;
-for(const sign of [-1,1]) {
-  fixed.push({x:sign*(limit+1),z:0,w:1,l:limit+2},{x:0,z:sign*(limit+1),w:limit+2,l:1});
-}
+const midX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) * 0.5;
+const midZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) * 0.5;
+const spanX = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * 0.5 + 2;
+const spanZ = (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ) * 0.5 + 2;
+fixed.push(
+  { x: WORLD_BOUNDS.minX - 1, z: midZ, w: 1, l: spanZ },
+  { x: WORLD_BOUNDS.maxX + 1, z: midZ, w: 1, l: spanZ },
+  { x: midX, z: WORLD_BOUNDS.minZ - 1, w: spanX, l: 1 },
+  { x: midX, z: WORLD_BOUNDS.maxZ + 1, w: spanX, l: 1 }
+);
 
 // Only driving uses these fixtures. Keep the footing solid after a bend.
 export function fixture(kind,x,z,w,l,bend) {

@@ -67,7 +67,8 @@ export function createCityPlan(root,view,game,resetInputs){
       <canvas aria-label="所沢市の町丁と街区。ドラッグで移動、タップで選択"></canvas>
       <div class="kp-tools">
         <button data-do="all">全市</button><button data-do="here">現在地</button>
-        <button data-do="in" aria-label="拡大">＋</button><button data-do="out" aria-label="縮小">−</button>
+        <button data-do="drive" title="表示中の地点の最寄り道路へ車で移動">車で行く</button>
+        <button data-do="in" class="kp-zoom" aria-label="拡大">＋</button><button data-do="out" class="kp-zoom" aria-label="縮小">−</button>
       </div>
       <div class="kp-readout"><b></b><span></span></div>
       <output></output>
@@ -238,7 +239,7 @@ export function createCityPlan(root,view,game,resetInputs){
     ctx.strokeStyle='#6edec9';ctx.stroke(detail);ctx.setLineDash([]);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     const [px,py]=project(...playerPoint());
-    const boxes=[[0,0,122,57],[w-68,0,w,h<340?157:187],[0,h-76,Math.min(295,w*.8),h],[px-13,py-13,px+13,py+13]];
+    const boxes=[[0,0,122,57],[w-86,0,w,h<340?196:232],[0,h-76,Math.min(295,w*.8),h],[px-13,py-13,px+13,py+13]];
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
     function label(text,x,y,color,size){
       ctx.font='bold '+size+'px system-ui,sans-serif';
@@ -249,7 +250,21 @@ export function createCityPlan(root,view,game,resetInputs){
       ctx.fillStyle=color;ctx.fillText(text,x,y);
     }
     if(close){
-      for(const [x,z,name] of [[0,0,'店'],[-225,-439,'新所沢駅'],[-1059,505,'航空公園駅'],[-1077,-1993,'小手指駅'],[329,80,'所沢北高校'],[109,83,'美原小学校'],[-1093,1309,'航空記念公園']]){
+      for(const [x,z,name] of [
+        [0,0,'店'],
+        [-225,-439,'新所沢駅'],
+        [-1059,505,'航空公園駅'],
+        [-1077,-1993,'小手指駅'],
+        [329,80,'所沢北高校'],
+        [109,83,'美原小学校'],
+        [-1093,1309,'航空記念公園'],
+        [-2322,1151,'所沢駅'],
+        [-601,4896,'東所沢駅'],
+        [-2241,-471,'西所沢駅'],
+        [-155,-4013,'狭山ヶ丘駅'],
+        [980,-4498,'武蔵藤沢駅'],
+        [-4553,-3249,'西武球場前駅'],
+      ]){
         const [x0,y0]=project(...northUp(x,z));
         label(name,x0,y0-14,'#ffe5ae',12);
       }
@@ -312,7 +327,19 @@ export function createCityPlan(root,view,game,resetInputs){
     else if(key==='-')zoom(1/1.6);
     return true;
   }
-  const actions={close,all:overview,here,in:()=>zoom(1.7),out:()=>zoom(1/1.7)};
+  function driveToView(){
+    if(!city||game.phase!=='spectate')return;
+    const [tx,tz]=localXZ(e,d);
+    const town=view.store.miharaTown;
+    const pose=town?.findNearestDrivePose?.(tx,tz);
+    const rx=pose?pose.x:tx;
+    const rz=pose?pose.z:tz;
+    const yaw=pose?pose.yaw:0;
+    const label=selected?selected.name:'選択地点';
+    game.teleportDrive(rx,rz,yaw,label);
+    close();
+  }
+  const actions={close,all:overview,here,drive:driveToView,in:()=>zoom(1.7),out:()=>zoom(1/1.7)};
   for(const b of panel.querySelectorAll('button'))b.onclick=actions[b.dataset.do];
   toggle.onclick=open;
   panel.oncancel=event=>{event.preventDefault();close();};

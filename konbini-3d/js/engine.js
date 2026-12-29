@@ -16,7 +16,7 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=27';
+} from './store-layout.js?v=31';
 
 export {
   STORE_BOUNDS,
@@ -40,7 +40,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.10.0';
+export const GAME_VERSION = '4.11.0';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -537,6 +537,24 @@ export class KonbiniActionGame {
     return true;
   }
 
+  teleportDrive(x, z, yaw = Math.PI * 0.5, label = '') {
+    if (this.phase !== 'spectate') return false;
+    this.player.travelMode = 'drive';
+    this.player.x = clamp(x, WORLD_BOUNDS.minX + 4, WORLD_BOUNDS.maxX - 4);
+    this.player.z = clamp(z, WORLD_BOUNDS.minZ + 4, WORLD_BOUNDS.maxZ - 4);
+    this.player.yaw = yaw;
+    this.player.carYaw = yaw;
+    this.player.carSpeed = 0;
+    this.player.slip = 0;
+    this.player.braking = false;
+    this.player.lastDriveInput = false;
+    this.player.flyInputY = 0;
+    this.player.alt = 0;
+    this.player.pitch = -0.14;
+    if (label) this._setNotice(`🚗 ${label} へ移動しました`, 'good', 2.0, true);
+    return true;
+  }
+
   getBlastSpec() {
     const mode = this.phase === 'spectate' ? (this.player.travelMode || 'walk') : 'walk';
     return BLAST_SPECS[mode] || BLAST_SPECS.walk;
@@ -671,7 +689,7 @@ export class KonbiniActionGame {
   movePlayer(forward, strafe, dt) {
     if (this.phase !== 'playing' && this.phase !== 'spectate') return;
     const p = this.player;
-    const wLimit = this.phase === 'spectate' ? WORLD_BOUNDS.maxX : null;
+    const wLimit = this.phase === 'spectate' ? WORLD_BOUNDS : null;
 
     if (this.phase === 'spectate' && p.travelMode === 'drive') {
       const f = clamp(forward, -1, 1);

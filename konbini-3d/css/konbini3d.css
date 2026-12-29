@@ -588,7 +588,8 @@
 .k3-plan canvas:active{cursor:grabbing}
 .k3-plan .kp-tools{display:grid;gap:6px;position:absolute;right:10px;top:10px}
 .k3-plan .kp-tools button{font-size:13px;padding:0 8px}
-.k3-plan .kp-tools button:nth-child(n+3){font-size:19px}
+.k3-plan .kp-tools button.kp-zoom{font-size:19px}
+.k3-plan .kp-tools button[data-do="drive"]{background:#125161ef;border-color:#6edec9;color:#e8fff9}
 .k3-plan .kp-readout{position:absolute;left:10px;bottom:10px;background:#071522e8;
   padding:8px 12px;border-left:3px solid #ffbd54;border-radius:4px 9px 9px 4px;pointer-events:none}
 .k3-plan .kp-readout b,.k3-plan .kp-readout span{display:block}

@@ -14,6 +14,7 @@ import {fixture} from './drive.js?v=27';
 import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=29';
 import { createTownLife } from './town-life.js?v=28';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=31';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=26';
 
@@ -983,15 +984,24 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
   const innerHeight=(x,z)=>sampleTownGroundY(townData,x,z);
   const outerHeight=(x,z)=>sampleOuterGroundY(outerData,x,z);
-  const getUnifiedGroundY=(x,z)=>townData && outerData
-    ? blendElevation(x,z,innerHeight,outerHeight) : townData?innerHeight(x,z):outerHeight(x,z);
+  let cityRoads=null;
+  const getUnifiedGroundY=(x,z)=>{
+    const core=townData && outerData
+      ? blendElevation(x,z,innerHeight,outerHeight)
+      : townData?innerHeight(x,z):outerHeight(x,z);
+    if(cityRoads && cityRoads.isReady())
+      return blendCityElevation(x,z,()=>core,(a,b)=>cityRoads.sampleGroundY(a,b));
+    return core;
+  };
   let network=null,mapData=null,roadside=null,gardens=null,major=[];
   const minorPages=new Map();
   function refreshMap(){
     if(!network || disposed)return;
     const high=townData?.landmarks.find(l=>l.name===KITA_NAME);
+    const cityMajor=cityRoads?cityRoads.getMajorRoads():[];
+    const cityCells=cityRoads?cityRoads.getCellRoads():[];
     mapData={school:network.school,kita:high?[high.x,high.z]:null,home:[HOME.x,HOME.z],loops:network.loops,
-      roads:network.roads.concat(major,...minorPages.values())};
+      roads:network.roads.concat(major,...minorPages.values(),cityMajor,cityCells)};
   }
 
   const avenue = buildAvenue(THREE, townGroup, registry, getUnifiedGroundY, atlases, 6);
@@ -1031,6 +1041,16 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     },
     getRoadMap: ()=>mapData,
     getRoadNetwork: ()=>network,
+    getCityRoads: ()=>cityRoads,
+    findNearestDrivePose(x,z){
+      const pools=[network?.roads||[],major,cityRoads?cityRoads.getCellRoads():[],cityRoads?cityRoads.getMajorRoads():[]];
+      let best=null;
+      for(const list of pools){
+        const cand=findNearestRoadPose(list,x,z);
+        if(cand && (!best || cand.dist<best.dist))best=cand;
+      }
+      return best;
+    },
     getColliders: () => colliders,
     getOuterLandmarks: () => (outerData?.landmarks || []),
     getLifeStats: () => townLife.getStats(),
@@ -1080,6 +1100,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         gardens?.update(playerInfo.x,playerInfo.z);
       }
       townLife.update(dt, elapsed, playerInfo);
+      if(cityRoads && playerInfo)cityRoads.update(playerInfo);
       pavilion?.update(dt,playerInfo);
       destructionView.sync(dt,playerInfo);
       const contact=destructionSim.panelContact;
@@ -1111,6 +1132,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       gardens?.dispose();
       roadside?.dispose();
       avenue.dispose();
+      cityRoads?.dispose();
       townLife.dispose();
       destructionView.dispose();
       townGroup.traverse((obj) => {
@@ -1318,6 +1340,16 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         finalizeBucket(THREE,minor,oRoadMat,root,'minor_roads');
       });
       townLife.initOuter(odata);
+      const cityGroundMat=new THREE.MeshStandardMaterial({
+        color:'#697859',
+        emissive:'#1d261e',
+        emissiveIntensity:0.25,
+        roughness:0.98,
+        metalness:0.0,
+        envMapIntensity:0.08,
+      });
+      surfaceMats.push({mat:cityGroundMat,dayColor:'#707e60',nightColor:'#222c28',nightEmissive:0.28});
+      cityRoads=createCityRoads(THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},refreshMap);
       applyPresetToRefs(currentTimeOfDay);
       outerReady = true;
     })
@@ -1332,8 +1364,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (disposed) return;
       townData = data;
 
-      // 1a. 外側地平線スカート（4km×4kmの外までシームレスに繋ぐ9kmスカート）
-      const skirtGeo = new THREE.PlaneGeometry(9000, 9000);
+      // 1a. 外側地平線スカート（所沢市全域±7.7kmの外までシームレスに繋ぐ26kmスカート）
+      const skirtGeo = new THREE.PlaneGeometry(26000, 26000);
       skirtGeo.rotateX(-Math.PI * 0.5);
       const skirtMat = new THREE.MeshStandardMaterial({
         color: '#25302e',
