@@ -52,6 +52,7 @@ import {moveSpringback} from '../05_art/small-roster.js';
 import {createSalvage} from './scavenge.js';
 import {createSalvageMeet} from '../03_field/salvage-meet.js';
 import {createRivalMeet} from '../03_field/rival-meet.js';
+import {createAsaseTraceTalk,mountAsaseWaterline} from '../03_field/asase-waterline.js';
 import {firstDockNote,buildDockNote} from './ponco-note.js';
 import {pickupRibbon} from './cargo-ribbon.js';
 import {createSalvageSound} from './scavenge-sound.js';
@@ -883,6 +884,7 @@ export function installAdventure(host) {
   const fieldMessage=document.querySelector('#field-message');
   const salvageMeet=createSalvageMeet(storage);
   const rivalMeet=createRivalMeet(storage);
+  const asaseTalk=createAsaseTraceTalk(),disposeAsase=mountAsaseWaterline(host);
   const salvageCaption=document.createElement('div');
   salvageCaption.className='road-dialogue';salvageCaption.hidden=true;
   salvageCaption.setAttribute('aria-live','polite');salvageCaption.setAttribute('aria-atomic','true');
@@ -890,9 +892,10 @@ export function installAdventure(host) {
   salvageCaption.append(salvageSpeaker,salvageWords);
   document.querySelector('#field-hud').append(salvageCaption);
   let lastSalvageLine=null;
-  const showSalvageTalk=line=>{
+  const showSalvageTalk=(line,asase=false)=>{
     if(lastSalvageLine===line)return;
     lastSalvageLine=line;
+    salvageCaption.classList.toggle('asase-trace-caption',asase);
     if(line){
       // Fill the live region before revealing it so each line is announced once.
       salvageSpeaker.textContent=line.speaker;salvageWords.textContent=line.text;
@@ -902,7 +905,7 @@ export function installAdventure(host) {
       salvageSpeaker.textContent='';salvageWords.textContent='';
     }
   };
-  const stopSalvageTalk=()=>{salvageMeet.leave();showSalvageTalk(null);};
+  const stopSalvageTalk=()=>{salvageMeet.leave();asaseTalk.leave();showSalvageTalk(null);};
   document.addEventListener('visibilitychange',stopSalvageTalk);
   let firstGuideUntil=0;
   const canForgeFirst=()=>current.armorId==='bare'
@@ -1397,7 +1400,12 @@ export function installAdventure(host) {
     const rivalAvailable=!host.paused&&!bench&&!refuge.active&&!document.hidden&&
       !state.tier&&!state.thermal&&!insidePost&&evac.mode==='vehicle'&&evac.robot.status==='seated'&&!salvageMeet.active;
     const rivalLine=rivalMeet.step(state,Math.min(.15,dt),rivalAvailable,rivalAvailable&&talkQuiet&&!salvageLine);
-    showSalvageTalk(salvageLine??rivalLine??null);
+    const asaseLine=asaseTalk.step(state,dt,{
+      available:salvageAvailable&&state.crewView==='drive'&&!state.disabled&&!fireHeld()&&!salvagePanel.isOpen(),
+      quiet:talkQuiet&&!salvageMeet.active&&!rivalMeet.active&&!salvageLine&&!rivalLine,
+    });
+    if(asaseLine)showSalvageTalk(asaseLine,true);
+    else showSalvageTalk(salvageLine??rivalLine??null);
     const outlawText=ov.phase==='radio'?OUTLAW_ICON.mark+' 無法者 '+ov.band+'　無線警報　残り'+Math.max(0,Math.ceil(ov.radioLeft))+'s'
       :ov.phase==='raid'?OUTLAW_ICON.mark+' 無法者 '+ov.standing+'/'+ov.band+'　気勢 '+Math.round(ov.nerve)+'　突破 '+Math.max(0,Math.ceil(ov.pressMax-ov.press))+'s'+(ov.hesitate>0?'　停止中':'')
       :ov.phase==='routed'?OUTLAW_ICON.mark+' 無法者 退散'
@@ -1486,7 +1494,7 @@ export function installAdventure(host) {
   refuge.resume();
   return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,
     // 非公開の試作入口：検証ずみ受領票の受信・待機一覧・本編工房での明示確定だけ。
-    rubbleCargo,minato:{offer:offerMinatoEvidence,pending:pendingMinatoClaims,confirm:confirmMinatoReceipt},dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);for(const kind of ['pointerdown','click'])document.removeEventListener(kind,releasePoncoInput,true);outlaws.dispose();guildBoard.dispose();salvagePanel.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post','seat-aiming');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
+    rubbleCargo,minato:{offer:offerMinatoEvidence,pending:pendingMinatoClaims,confirm:confirmMinatoReceipt},dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();disposeAsase();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);for(const kind of ['pointerdown','click'])document.removeEventListener(kind,releasePoncoInput,true);outlaws.dispose();guildBoard.dispose();salvagePanel.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post','seat-aiming');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
   canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
   window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);

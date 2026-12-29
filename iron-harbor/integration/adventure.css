@@ -96,3 +96,10 @@
 .road-dialogue{position:absolute;left:var(--left);bottom:calc(var(--bot) + 84px);width:max-content;max-width:min(410px,calc(100vw - var(--left) - var(--right)));pointer-events:none;color:#fff5e1e8;text-align:left;font-size:clamp(12px,1.7vw,14px);line-height:1.4;text-shadow:0 1px 2px #111820,0 1px 5px #111820}
 .road-dialogue strong{display:inline;color:#ffd599d6;font-size:.85em;margin-inline-end:.65em}
 .road-dialogue[hidden]{display:none}
+
+/* Asase uses the existing single road-caption slot. Avoid the reticle, safe
+   areas, bottom thumb zones and same-screen menus. No hit target. */
+#field-hud .road-dialogue.asase-trace-caption{left:var(--left);top:calc(var(--top) + 64px);bottom:auto;max-width:min(340px,62vw);color:#f8efdae6;font-size:clamp(12px,1.55vw,14px)}
+body:has(#field-menu:not([hidden]),#district-view[open]) .asase-trace-caption{display:none}
+
+body.seat-aiming .asase-trace-caption{display:none}
