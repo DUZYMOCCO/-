@@ -12,6 +12,7 @@ import {
   FRONT_WALL_COLLIDERS,
   EXTERIOR_COLLIDERS,
   SPOTS,
+  SHELF_ZONES,
   isInsideStore,
   setTownColliders,
   removeTownCollidersByBldId,
@@ -19,7 +20,7 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=34';
+} from './store-layout.js?v=36';
 
 export {
   STORE_BOUNDS,
@@ -29,6 +30,7 @@ export {
   FRONT_WALL_COLLIDERS,
   EXTERIOR_COLLIDERS,
   SPOTS,
+  SHELF_ZONES,
   isInsideStore,
   setTownColliders,
   removeTownCollidersByBldId,
@@ -45,7 +47,9 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.14.0';
+export const GAME_VERSION = '4.15.0';
+export const SHELF_MAX_STOCK = 8;
+export const SHELF_LOW_THRESHOLD = 3;
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -338,6 +342,19 @@ export class KonbiniActionGame {
     this.restoreCooldown = 0;
     this.servedCount = 0;
     this.cleanedCount = 0;
+    this.restockedCount = 0;
+    this.stockoutCount = 0;
+    this.stockDrainTimer = 5.5;
+    this.shelves = SHELF_ZONES.map((z) => ({
+      id: z.id,
+      label: z.label,
+      shortLabel: z.shortLabel,
+      x: z.x,
+      z: z.z,
+      markerY: z.markerY,
+      stock: SHELF_MAX_STOCK,
+      maxStock: SHELF_MAX_STOCK,
+    }));
     this.combo = 0;
     this.maxCombo = 0;
     this.grade = 'C';
@@ -349,6 +366,7 @@ export class KonbiniActionGame {
       pitch: -0.05,
       swingTimer: 0,
       swingCooldown: 0,
+      carryingBox: false,
       travelMode: 'walk', // 'walk' | 'drive' | 'fly'
       insideHome: false,
       alt: 0,
@@ -417,6 +435,8 @@ export class KonbiniActionGame {
       swingTimer: 0,
       swingCooldown: 0,
       scanCooldown: 0,
+      carryingBox: false,
+      restockShelfId: null,
       animTime: 0,
       targetUid: null,
     };
@@ -932,6 +952,7 @@ export class KonbiniActionGame {
       basketItems,
       itemName: basketItems[0].name,
       price: totalPrice,
+      shelfId: spot.shelfId || 'gondola_left',
       x: SPOTS.spawnOutside.x + (this.rng() - 0.5) * 0.6,
       y: 0,
       z: SPOTS.spawnOutside.z,
@@ -1334,6 +1355,77 @@ export class KonbiniActionGame {
     return this.scanCounterItem(this.counterItems[0].id);
   }
 
+  getShelf(shelfId) {
+    return this.shelves.find((s) => s.id === shelfId) || null;
+  }
+
+  consumeShelfStock(shelfId, amount = 1) {
+    const s = this.getShelf(shelfId);
+    if (!s || amount <= 0 || s.stock <= 0) return 0;
+    const prev = s.stock;
+    s.stock = Math.max(0, prev - amount);
+    const consumed = prev - s.stock;
+    if (s.stock === 0) {
+      this.events.push({ type: 'shelfEmpty', shelfId: s.id, label: s.label });
+    } else if (prev > SHELF_LOW_THRESHOLD && s.stock <= SHELF_LOW_THRESHOLD) {
+      this.events.push({ type: 'shelfLow', shelfId: s.id, label: s.label, stock: s.stock });
+    }
+    return consumed;
+  }
+
+  isNearRestockSupply() {
+    return dist2D(this.player.x, this.player.z, SPOTS.restockSupply.x, SPOTS.restockSupply.z) <= 2.65;
+  }
+
+  getNearbyRestockShelf(onlyDepleted = true) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const z of SHELF_ZONES) {
+      if (
+        Math.abs(this.player.x - z.x) > z.interactHalfX ||
+        Math.abs(this.player.z - z.z) > z.interactHalfZ
+      ) continue;
+      const s = this.getShelf(z.id);
+      if (!s) continue;
+      if (onlyDepleted && s.stock >= s.maxStock) continue;
+      const d = dist2D(this.player.x, this.player.z, z.x, z.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  pickupRestockBox() {
+    if (this.phase !== 'playing' || this.player.carryingBox || !this.isNearRestockSupply()) return false;
+    this.player.carryingBox = true;
+    this.events.push({ type: 'pickupBox' });
+    this._setNotice('📦 補充箱を持った！減った棚へ運ぼう', 'good', 2.0);
+    return true;
+  }
+
+  restockShelf(shelfId = null) {
+    if (this.phase !== 'playing' || !this.player.carryingBox) return false;
+    const shelf = shelfId ? this.getShelf(shelfId) : this.getNearbyRestockShelf(true);
+    if (!shelf || shelf.stock >= shelf.maxStock) return false;
+    shelf.stock = shelf.maxStock;
+    this.player.carryingBox = false;
+    this.restockedCount += 1;
+    this.sales += 200;
+    this.rating = Math.min(100, this.rating + 4);
+    this.events.push({
+      type: 'restockShelf',
+      shelfId: shelf.id,
+      label: shelf.label,
+      x: shelf.x,
+      y: 1.2,
+      z: shelf.z,
+    });
+    this._setNotice(`📦 ${shelf.label}を補充！ (+¥200)`, 'good', 1.8);
+    return true;
+  }
+
   getContextHint() {
     if (this.phase !== 'playing') return { action: null, label: '📟 レジ' };
 
@@ -1348,6 +1440,20 @@ export class KonbiniActionGame {
     for (const m of this.messes) {
       if (dist2D(this.player.x, this.player.z, m.x, m.z) <= 2.5) {
         return { action: 'clean', label: '🧹 片付ける' };
+      }
+    }
+
+    if (this.player.carryingBox) {
+      const shelf = this.getNearbyRestockShelf(true);
+      if (shelf) {
+        return { action: 'restock', label: `📦 ${shelf.shortLabel}を補充`, shelfId: shelf.id };
+      }
+    } else if (this.isNearRestockSupply()) {
+      return { action: 'pickup_box', label: '📦 補充箱を持つ' };
+    } else {
+      const lowShelf = this.getNearbyRestockShelf(true);
+      if (lowShelf && lowShelf.stock <= SHELF_LOW_THRESHOLD) {
+        return { action: 'need_box', label: '📦 裏口で箱を取る' };
       }
     }
 
@@ -1380,6 +1486,19 @@ export class KonbiniActionGame {
       this.events.push({ type: 'cleanMess' });
       this._setNotice('✨ きれいに片付けた！ (+¥150)', 'good', 1.6);
       return true;
+    }
+
+    if (hint.action === 'restock') {
+      return this.restockShelf(hint.shelfId);
+    }
+
+    if (hint.action === 'pickup_box') {
+      return this.pickupRestockBox();
+    }
+
+    if (hint.action === 'need_box') {
+      this._setNotice('📦 左奥のスタッフルーム前で補充箱を取ろう！', 'info', 2.0);
+      return false;
     }
 
     return false;
@@ -1503,7 +1622,60 @@ export class KonbiniActionGame {
       return;
     }
 
-    // 4. レジで待機
+    // 4. 在庫が減った棚を補充
+    if (clerk.carryingBox) {
+      let targetShelf = this.getShelf(clerk.restockShelfId);
+      if (!targetShelf || targetShelf.stock >= targetShelf.maxStock) {
+        targetShelf = this.shelves
+          .filter((s) => s.stock < s.maxStock)
+          .sort((a, b) => a.stock - b.stock)[0] || null;
+      }
+      if (targetShelf) {
+        const zone = SHELF_ZONES.find((z) => z.id === targetShelf.id);
+        const spot = zone?.restockSpots?.[0] || { x: targetShelf.x, z: targetShelf.z };
+        const ds = dist2D(clerk.x, clerk.z, spot.x, spot.z);
+        if (ds <= 1.25) {
+          targetShelf.stock = targetShelf.maxStock;
+          clerk.carryingBox = false;
+          clerk.restockShelfId = null;
+          this.restockedCount += 1;
+          this.events.push({
+            type: 'restockShelf',
+            shelfId: targetShelf.id,
+            label: targetShelf.label,
+            x: targetShelf.x,
+            y: 1.2,
+            z: targetShelf.z,
+            byClerk: true,
+          });
+          this._setNotice(`👷 店員が${targetShelf.shortLabel}を補充！`, 'good', 1.4);
+        } else {
+          clerk.state = 'to_restock';
+          this._steerClerkToward(clerk, spot.x, spot.z, 3.2, dt);
+        }
+        return;
+      }
+      clerk.carryingBox = false;
+      clerk.restockShelfId = null;
+    } else {
+      const lowShelf = this.shelves
+        .filter((s) => s.stock <= SHELF_LOW_THRESHOLD)
+        .sort((a, b) => a.stock - b.stock)[0];
+      if (lowShelf) {
+        const dp = dist2D(clerk.x, clerk.z, SPOTS.restockSupply.x, SPOTS.restockSupply.z);
+        if (dp <= 1.2) {
+          clerk.carryingBox = true;
+          clerk.restockShelfId = lowShelf.id;
+          this.events.push({ type: 'pickupBox', byClerk: true });
+        } else {
+          clerk.state = 'to_supply';
+          this._steerClerkToward(clerk, SPOTS.restockSupply.x, SPOTS.restockSupply.z, 3.2, dt);
+        }
+        return;
+      }
+    }
+
+    // 5. レジで待機
     const dReg = dist2D(clerk.x, clerk.z, SPOTS.registerWork.x, SPOTS.registerWork.z);
     if (dReg > 0.3) {
       clerk.state = 'to_register';
@@ -1603,9 +1775,22 @@ export class KonbiniActionGame {
     const activeNuisance = this.customers.filter((c) => c.kind === 'nuisance' && c.state !== 'launched').length;
 
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && activeNormal < 2) {
+    if (this.spawnTimer <= 0 && activeNormal < 3) {
       this.spawnNormalCustomer();
-      this.spawnTimer = Math.max(4.5, 8.5 - this.day * 0.4) + this.rng() * 2.0;
+      this.spawnTimer = Math.max(3.8, 7.2 - this.day * 0.35) + this.rng() * 1.6;
+    }
+
+    // 通常プレイ時は棚の商品がじわじわ自然に売れて減っていく（最低1個は残す）
+    if (this.spawnTimer < 900) {
+      this.stockDrainTimer -= dt;
+      if (this.stockDrainTimer <= 0) {
+        const drainable = this.shelves.filter((s) => s.stock > 1);
+        if (drainable.length > 0) {
+          const pick = drainable[Math.floor(this.rng() * drainable.length)];
+          this.consumeShelfStock(pick.id, 1);
+        }
+        this.stockDrainTimer = 4.8 + this.rng() * 2.4;
+      }
     }
 
     this.nuisanceTimer -= dt;
@@ -1690,9 +1875,29 @@ export class KonbiniActionGame {
         } else if (c.state === 'browsing') {
           c.timer -= dt;
           if (c.timer <= 0) {
-            c.state = 'to_register';
-            c.targetX = SPOTS.registerQueue.x;
-            c.targetZ = SPOTS.registerQueue.z;
+            const shelf = this.getShelf(c.shelfId || 'gondola_left');
+            if (shelf && shelf.stock <= 0) {
+              this.stockoutCount += 1;
+              this.rating = Math.max(0, this.rating - 6);
+              this.events.push({ type: 'stockout', shelfId: shelf.id, label: shelf.label });
+              this._setNotice(`⚠ ${shelf.label}が売り切れ！補充して！ (-6%)`, 'danger', 2.4);
+              c.state = 'leaving';
+              c.targetX = SPOTS.doorway.x;
+              c.targetZ = SPOTS.spawnOutside.z;
+            } else {
+              if (shelf) {
+                const take = Math.min(shelf.stock, c.basketItems.length);
+                this.consumeShelfStock(shelf.id, take);
+                if (take < c.basketItems.length) {
+                  c.basketItems = c.basketItems.slice(0, take);
+                  c.price = c.basketItems.reduce((acc, it) => acc + it.price, 0);
+                  c.itemName = c.basketItems[0]?.name || c.itemName;
+                }
+              }
+              c.state = 'to_register';
+              c.targetX = SPOTS.registerQueue.x;
+              c.targetZ = SPOTS.registerQueue.z;
+            }
           }
         } else if (c.state === 'to_register') {
           if (this._moveToward(c, c.targetX, c.targetZ, 2.25, dt)) {
@@ -1774,16 +1979,23 @@ export class KonbiniActionGame {
             }
           }
           if (c.nuisanceType === 'shoplifter' && c.timer <= 0) {
+            this.consumeShelfStock('bento_case', 3);
             c.state = 'escaping';
             c.targetX = SPOTS.doorway.x;
             c.targetZ = SPOTS.spawnOutside.z;
             this._setNotice('🏃 万引き犯が逃げてる！殴って止めろ！', 'danger', 2.2);
+          } else if (c.nuisanceType === 'fridge' && !c.stockDamaged && c.timer <= 0) {
+            c.stockDamaged = true;
+            this.consumeShelfStock('drink_cooler', 2);
           } else if (
             !c.messSpawned &&
             c.timer <= 0 &&
             (c.nuisanceType === 'graffiti' || c.nuisanceType === 'wrecker' || c.nuisanceType === 'litterer')
           ) {
             c.messSpawned = true;
+            if (c.nuisanceType === 'wrecker') {
+              this.consumeShelfStock('gondola_left', 3);
+            }
             this.messes.push({
               id: this.nextUid++,
               kind: c.nuisanceType === 'graffiti' ? 'graffiti' : 'trash',

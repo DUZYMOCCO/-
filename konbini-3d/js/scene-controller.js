@@ -8,10 +8,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=35';
-import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
+import { buildKonbiniScene } from './store-builder.js?v=36';
+import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=36';
 import {homeShot} from './home-plan.js?v=35';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=35';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=36';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 
 const SKY_LANDMARKS = [
@@ -372,6 +372,36 @@ export class Konbini3DView {
     this.weaponPivot.add(cuff, glove, hammerGroup);
     this.camera.add(this.weaponPivot);
 
+    // 一人称の補充用ダンボール箱（両手で抱えて運ぶ表示）
+    this.carryBoxPivot = new THREE.Group();
+    this.carryBoxPivot.name = 'fp_carry_box';
+    this.carryBoxPivot.position.set(0.0, -0.36, -0.62);
+    this.carryBoxPivot.rotation.set(0.14, 0.08, 0.0);
+    this.carryBoxPivot.visible = false;
+    const cbBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.28, 0.36),
+      new THREE.MeshStandardMaterial({ color: '#c89b6a', roughness: 0.85, metalness: 0.02 })
+    );
+    const cbTape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.47, 0.014, 0.07),
+      new THREE.MeshStandardMaterial({ color: '#e6c99b', roughness: 0.56 })
+    );
+    cbTape.position.y = 0.141;
+    const cbLabel = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.14, 0.08),
+      new THREE.MeshBasicMaterial({ color: '#f8fafc' })
+    );
+    cbLabel.position.set(-0.08, 0.02, 0.183);
+    const handL = new THREE.Mesh(
+      new THREE.BoxGeometry(0.075, 0.072, 0.095),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 })
+    );
+    handL.position.set(-0.24, -0.04, 0.04);
+    const handR = handL.clone();
+    handR.position.set(0.24, -0.04, 0.04);
+    this.carryBoxPivot.add(cbBody, cbTape, cbLabel, handL, handR);
+    this.camera.add(this.carryBoxPivot);
+
     this.customerMeshes = new Map();
     this.clerkRig = null;
     this.lastBlastPreview = null;
@@ -642,6 +672,28 @@ export class Konbini3DView {
     this.scanFlashes.push({ mesh: flash, life: 0.22 });
   }
 
+  spawnRestockBurst(x, y, z) {
+    const colors = ['#34d399', '#ffffff', '#fde047'];
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(
+        this.sparkGeo,
+        new THREE.MeshBasicMaterial({ color: colors[i % colors.length] })
+      );
+      m.position.set(x + (Math.random() - 0.5) * 0.6, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.6);
+      m.scale.setScalar(0.65);
+      const ang = (Math.PI * 2 * i) / 12;
+      const spd = 1.4 + Math.random() * 2.1;
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: 1.5 + Math.random() * 2.2,
+        vz: Math.sin(ang) * spd,
+        life: 0.42 + Math.random() * 0.16,
+      });
+    }
+  }
+
   spawnHitBurst(x, y, z, isGood = true) {
     const col = isGood ? '#fde047' : '#f87171';
     for (let i = 0; i < 14; i++) {
@@ -751,10 +803,14 @@ export class Konbini3DView {
 
     this.weaponPivot.visible = game.phase === 'playing';
 
-    // 店舗ドア・冷蔵庫更新
+    // 店舗ドア・冷蔵庫・陳列棚在庫・補充箱ハイライト更新
     this.store.setDoorOpen(game.doorOpen);
     this.store.setSensorActive(game.sensorActive);
     this.store.setFridgeOpen(game.fridgeOpen);
+    this.store.setShelfStocks?.(game.shelves);
+    const needSupplyGlow = game.phase === 'playing' && !game.player.carryingBox
+      && Array.isArray(game.shelves) && game.shelves.some((s) => s.stock <= 4);
+    this.store.setRestockSupplyHighlight?.(needSupplyGlow, game.phaseTime);
 
     // 落書きデカール表示
     const hasGraffiti = game.messes.some((m) => m.kind === 'graffiti')
@@ -1012,6 +1068,15 @@ export class Konbini3DView {
 
     // 見学・ドライブ・空飛行・3LDK室内は一人称ハンマーを非表示に
     this.weaponPivot.visible = (game.phase === 'playing');
+    if (this.carryBoxPivot) {
+      const showCarry = game.phase === 'playing' && Boolean(game.player.carryingBox);
+      this.carryBoxPivot.visible = showCarry;
+      if (showCarry) {
+        const cbBob = moving ? Math.sin(game.phaseTime * 10.5) * 0.018 : Math.sin(game.phaseTime * 2.2) * 0.005;
+        const swingDip = game.player.swingTimer > 0 ? 0.14 : 0;
+        this.carryBoxPivot.position.set(0.0, -0.36 + cbBob - swingDip, -0.62);
+      }
+    }
 
     if (this.playerCar) {
       const showCar = (mode === 'drive' && !insideHome);
@@ -1213,7 +1278,8 @@ export class Konbini3DView {
         nx = -nx;
         ny = -Math.abs(ny);
       }
-      const x = Math.max(46, Math.min(this.width - 46, (nx * 0.5 + 0.5) * this.width));
+      const marginX = Math.min(72, this.width * 0.2);
+      const x = Math.max(marginX, Math.min(this.width - marginX, (nx * 0.5 + 0.5) * this.width));
       const y = Math.max(54, Math.min(this.height - 86, (-ny * 0.5 + 0.5) * this.height));
       const offscreen = behind || Math.abs(this.projVec.x) > 0.95 || Math.abs(this.projVec.y) > 0.95;
       out.push({ uid, label, tone, x, y, offscreen });
@@ -1221,6 +1287,22 @@ export class Konbini3DView {
 
     if (game.aiClerk) {
       projectPoint(game.aiClerk.uid, '👷 店員（オート）', 'good', game.aiClerk.x, 2.08, game.aiClerk.z);
+    }
+
+    if (game.phase === 'playing' && Array.isArray(game.shelves)) {
+      const carrying = Boolean(game.player.carryingBox);
+      for (const s of game.shelves) {
+        if (s.stock <= 0) {
+          projectPoint(`shelf_${s.id}`, `⚠ ${s.shortLabel} 売切！`, 'danger', s.x, s.markerY, s.z);
+        } else if (carrying && s.stock < s.maxStock) {
+          projectPoint(`shelf_${s.id}`, `📦 ここに補充 (${s.stock}/${s.maxStock})`, 'good', s.x, s.markerY, s.z);
+        } else if (!carrying && s.stock <= 3) {
+          projectPoint(`shelf_${s.id}`, `📦 ${s.shortLabel} (${s.stock}/${s.maxStock})`, 'warn', s.x, s.markerY, s.z);
+        }
+      }
+      if (!carrying && game.shelves.some((s) => s.stock <= 4)) {
+        projectPoint('supply_box', '📦 補充箱', 'warn', -5.35, 1.35, -3.95);
+      }
     }
 
     for (const c of game.customers) {

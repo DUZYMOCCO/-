@@ -1,5 +1,25 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-29　v4.15.0 / v36　陳列棚の商品減少＆補充システム実装
+
+- **やったこと**:
+  1. `js/store-layout.js` に 4 売場 `SHELF_ZONES`（食品棚・お菓子棚・ドリンク冷蔵庫・弁当棚）、補充箱スポット `SPOTS.restockSupply`（左奥スタッフルーム扉前）、`browseSpots` の `shelfId` と 6 つ目の弁当ケース前スポットを追加。
+  2. `js/engine.js`（`GAME_VERSION = '4.15.0'`）に棚在庫シミュレーションを追加：初期在庫 8/8、通常客の購入減＆残数調整＆売り切れ退店（`stockoutCount`, 評判 `-6%`）、自然売れ行き減（下限 1・`spawnTimer < 900` 時のみ）、迷惑客被害（`wrecker` -3 / `shoplifter` -3 / `fridge` -2）、補充箱取得（`pickupRestockBox`）→ 棚補充（`restockShelf`：全回復・`+¥200`・評判 `+4%`）、コンテキスト操作 `getContextHint`/`interact`、見学モード AI 店員の自動補充ルーチンを実装。
+  3. `js/store-builder.js` で既存商品 `InstancedMesh`（5バッチ・**追加ドローコール0**）を決定論的ハッシュ順で在庫数に連動表示し、左奥スタッフルーム扉前に 3D 補充ダンボール箱スタック＋脈動リングを追加。
+  4. `js/scene-controller.js` に一人称 `carryBoxPivot`、補充完了バースト `spawnRestockBurst`、棚補充＆補充箱マーカー表示、右端オフスクリーンマーカーの見切れ防止クランプ（`Math.min(72, width * 0.2)`）を追加。`js/character-rig.js` に AI 店員の箱抱えメッシュ・歩行／抱えポーズ、`js/sfx.js` に `playPickupBox` / `playRestock` / `playStockout`、`css/konbini3d.css` に `.k3-marker.warn`、`js/index.js` にイベント接続を追加。
+  5. `sw-assets.js`（`v36` / `4.15.0`）、`scripts/cache_qa.py`（旧 `v35` パージ確認）、`avenue.js` / `drive.js` / `exterior-scenery.js` の `store-layout.js?v=36` 統一を実施し、新規 `tests/stock.test.mjs`（6件）と `scripts/stock_qa.py` を追加。
+- **なぜ**: ユーザー要望「陳列棚の商品はどんどん減っていくので、補充する必要がある。」に応え、レジ・迷惑客撃退・掃除に加えて「売場を守る・補充する」コンビニバイトらしさを強化するため。
+- **検証結果（PC Chromium）**:
+  - `node --check konbini-3d/js/*.js`：エラー 0。
+  - `node --test --test-concurrency=1 tests/*.test.mjs`：**100/100 合格**（新規 `tests/stock.test.mjs` 6件含む）。
+  - `python -B -X utf8 scripts/route_qa.py cache`：**合格**（`game-konbini-3d-v36` / `4.15.0` / 159ファイル・旧 `v35` 削除確認）。
+  - `python -B -X utf8 scripts/stock_qa.py`：**合格**（エラー 0、`01_depleted_shelves.png`〜`05_phone_layout.png` 目視確認）。
+- **つまずいた点**:
+  - `store-layout.js?v=36` 更新時に `avenue.js` / `drive.js` / `exterior-scenery.js` の `?v=34` を取り残したことで二重モジュールインスタンスが発生し `drive.test.mjs` 2件が失敗 → 参照を `?v=36` に統一して解消。
+  - `browseSpots` を 6 件にしたことで `tests/engine.test.mjs:57` の RNG がずれ 2 人目の客が同時到着して `counterItems` が 4 点になった → 他 sibling テストと同様に `g.spawnTimer = 999; g.nuisanceTimer = 999;` を追加してテストを独立化。
+  - `03_carrying_box.png` / `05_phone_layout.png` で右端オフスクリーンマーカーがわずかに見切れたため、水平クランプを `46px → Math.min(72, width * 0.2)` に調整して解消。
+- **残したこと**: **iPhone実機検証は未実施**（実機での棚視認性・箱運搬操作・マーカー密度は要確認）。
+
 ## 2026-12-29　v4.14.0 / v35　オハナ新所沢 7階 704号室（3LDK＋バルコニー眺望）移植
 
 - **やったこと**:

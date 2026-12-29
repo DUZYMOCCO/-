@@ -57,6 +57,8 @@ test('resolvePlayerCollision keeps player inside store bounds and outside fixtur
 test('normal customer places 1-3 items on counter and scanning all completes checkout', () => {
   const g = new KonbiniActionGame(createRng(11));
   g.start();
+  g.spawnTimer = 999;
+  g.nuisanceTimer = 999;
   const c = g.spawnNormalCustomer();
   let sawDoorOpen = false;
   for (let i = 0; i < 220; i++) {

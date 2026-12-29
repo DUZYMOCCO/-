@@ -5,7 +5,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 
-import {SHOP_VERGE_X,SHOP_POLES} from './store-layout.js?v=34';
+import {SHOP_VERGE_X,SHOP_POLES} from './store-layout.js?v=36';
 import {fixture} from './drive.js?v=34';
 
 export const TIME_PRESETS = {

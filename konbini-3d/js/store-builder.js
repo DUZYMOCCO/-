@@ -4,7 +4,7 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=34';
+import { STORE_BOUNDS } from './store-layout.js?v=36';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=28';
 import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=34';
 import { buildMiharaTown } from './mihara-town.js?v=35';
@@ -517,18 +517,29 @@ export function buildKonbiniScene(THREE, opts = {}) {
     for (const side of [-0.28, 0.28]) {
       for (const sy of [0.27, 0.67]) {
         for (let z = -0.45; z <= 2.65; z += 0.46) {
-          boxCoords.push({ x: gx + side, y: sy, z });
+          boxCoords.push({ x: gx + side, y: sy, z, shelfId: gx < 0 ? 'gondola_left' : 'gondola_right' });
         }
       }
     }
   }
   const boxMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.22, 0.30), packMat, boxCoords.length);
+  const shelfStockEntries = {
+    gondola_left: [],
+    gondola_right: [],
+    drink_cooler: [],
+    bento_case: [],
+  };
+  const registerShelfItem = (shelfId, mesh, index, matrix, salt) => {
+    const hash = Math.abs(Math.sin((index + 1) * 12.9898 + salt * 78.233) * 43758.5453) % 1;
+    shelfStockEntries[shelfId].push({ mesh, index, matrix: matrix.clone(), order: hash });
+  };
   boxCoords.forEach((p, i) => {
     dummy.position.set(p.x, p.y, p.z);
     dummy.rotation.set(0, (i % 2) * Math.PI, 0);
     dummy.scale.set(1, 0.9 + (i % 3) * 0.12, 1);
     dummy.updateMatrix();
     boxMesh.setMatrixAt(i, dummy.matrix);
+    registerShelfItem(p.shelfId, boxMesh, i, dummy.matrix, 1.1);
     color.set(mutedTints[i % mutedTints.length]);
     boxMesh.setColorAt(i, color);
   });
@@ -542,7 +553,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
   for (const gx of [-1.6, 1.8]) {
     for (const side of [-0.26, 0.26]) {
       for (let z = -0.48; z <= 2.65; z += 0.28) {
-        cupCoords.push({ x: gx + side, y: 1.03, z });
+        cupCoords.push({ x: gx + side, y: 1.03, z, shelfId: gx < 0 ? 'gondola_left' : 'gondola_right' });
       }
     }
   }
@@ -553,6 +564,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     cupMesh.setMatrixAt(i, dummy.matrix);
+    registerShelfItem(p.shelfId, cupMesh, i, dummy.matrix, 2.3);
     color.set(cupTints[i % cupTints.length]);
     cupMesh.setColorAt(i, color);
   });
@@ -565,7 +577,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
   for (const gx of [-1.6, 1.8]) {
     for (const side of [-0.26, 0.26]) {
       for (let z = -0.42; z <= 2.62; z += 0.34) {
-        pouchCoords.push({ x: gx + side, y: 1.46, z, side });
+        pouchCoords.push({ x: gx + side, y: 1.46, z, side, shelfId: gx < 0 ? 'gondola_left' : 'gondola_right' });
       }
     }
   }
@@ -576,6 +588,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
     dummy.scale.set(1, 0.92 + (i % 2) * 0.14, 1);
     dummy.updateMatrix();
     pouchMesh.setMatrixAt(i, dummy.matrix);
+    registerShelfItem(p.shelfId, pouchMesh, i, dummy.matrix, 3.7);
     color.set(mutedTints[(i * 3) % mutedTints.length]);
     pouchMesh.setColorAt(i, color);
   });
@@ -658,6 +671,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
     dummy.scale.set(1, p.y > 1.5 ? 0.72 : 1.0, 1);
     dummy.updateMatrix();
     bottleMesh.setMatrixAt(i, dummy.matrix);
+    registerShelfItem('drink_cooler', bottleMesh, i, dummy.matrix, 4.9);
     color.set(bPal[Math.floor(i / 4) % bPal.length]);
     bottleMesh.setColorAt(i, color);
   });
@@ -697,9 +711,55 @@ export function buildKonbiniScene(THREE, opts = {}) {
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     bentoMesh.setMatrixAt(i, dummy.matrix);
+    registerShelfItem('bento_case', bentoMesh, i, dummy.matrix, 6.1);
   });
   bentoMesh.instanceMatrix.needsUpdate = true;
   root.add(bentoMesh);
+
+  for (const list of Object.values(shelfStockEntries)) {
+    list.sort((a, b) => a.order - b.order);
+  }
+  const hiddenItemMatrix = new THREE.Matrix4().makeTranslation(0, -100, 0).scale(new THREE.Vector3(0, 0, 0));
+  const lastShelfRatios = new Map();
+
+  // ---- 左奥スタッフルーム扉前の補充ダンボール箱スタック ----
+  const supplyGroup = new THREE.Group();
+  supplyGroup.name = 'restock_supply_stack';
+  supplyGroup.position.set(-5.42, 0, -3.95);
+  const cardboardMat = new THREE.MeshStandardMaterial({ color: '#c89b6a', roughness: 0.86, metalness: 0.02 });
+  const tapeMat = new THREE.MeshStandardMaterial({ color: '#e6c99b', roughness: 0.58, metalness: 0.04 });
+  const labelMat = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+  const makeSupplyBox = (w, h, d, y, ry) => {
+    const bg = new THREE.Group();
+    bg.position.set(0, y, 0);
+    bg.rotation.y = ry;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cardboardMat);
+    const tape = new THREE.Mesh(new THREE.BoxGeometry(w + 0.008, 0.012, 0.06), tapeMat);
+    tape.position.y = h * 0.5;
+    const tapeFront = new THREE.Mesh(new THREE.BoxGeometry(0.06, h * 0.34, d + 0.008), tapeMat);
+    tapeFront.position.y = h * 0.33;
+    const sticker = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.09), labelMat);
+    sticker.rotation.y = Math.PI * 0.5;
+    sticker.position.set(w * 0.5 + 0.003, 0.04, 0.08);
+    bg.add(body, tape, tapeFront, sticker);
+    return bg;
+  };
+  supplyGroup.add(makeSupplyBox(0.50, 0.34, 0.44, 0.17, 0.06));
+  supplyGroup.add(makeSupplyBox(0.46, 0.32, 0.42, 0.50, -0.09));
+  supplyGroup.add(makeSupplyBox(0.40, 0.28, 0.36, 0.80, 0.14));
+  const restockRingMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    transparent: true,
+    opacity: 0.0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const restockRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 28), restockRingMat);
+  restockRing.rotation.x = -Math.PI * 0.5;
+  restockRing.position.set(0.06, 0.02, 0);
+  supplyGroup.add(restockRing);
+  root.add(supplyGroup);
+  addContactShadow(-5.42, -3.95, 0.92, 0.88, 0.58);
 
   // ---- 前左マガジンラック（側面無地金属・正面3段傾斜表紙のみ） ----
   addContactShadow(-3.6, 4.56, 3.35, 0.95, 0.62);
@@ -824,6 +884,37 @@ export function buildKonbiniScene(THREE, opts = {}) {
     setFridgeOpen(open01) {
       const o = Math.max(0, Math.min(1, open01 || 0));
       fridgePivot.rotation.y = -o * Math.PI * 0.58;
+    },
+    setShelfStocks(shelves) {
+      if (!Array.isArray(shelves)) return;
+      const dirtyMeshes = new Set();
+      for (const s of shelves) {
+        const entries = shelfStockEntries[s.id];
+        if (!entries || entries.length === 0) continue;
+        const maxStock = Math.max(1, Number(s.maxStock) || 1);
+        const ratio = Math.max(0, Math.min(1, (Number(s.stock) || 0) / maxStock));
+        const visibleCount = Math.round(ratio * entries.length);
+        if (lastShelfRatios.get(s.id) === visibleCount) continue;
+        lastShelfRatios.set(s.id, visibleCount);
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          e.mesh.setMatrixAt(e.index, i < visibleCount ? e.matrix : hiddenItemMatrix);
+          dirtyMeshes.add(e.mesh);
+        }
+      }
+      for (const m of dirtyMeshes) m.instanceMatrix.needsUpdate = true;
+    },
+    setRestockSupplyHighlight(active, elapsed = 0) {
+      if (!active) {
+        restockRingMat.opacity = 0;
+        restockRing.visible = false;
+        return;
+      }
+      restockRing.visible = true;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.6);
+      restockRingMat.opacity = 0.45 + pulse * 0.45;
+      const sc = 0.94 + pulse * 0.16;
+      restockRing.scale.set(sc, sc, 1);
     },
     setTimeOfDay(presetId) {
       const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;

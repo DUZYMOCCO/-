@@ -228,6 +228,21 @@ export function playPlaceItem() {
   playSample('place_item', { volume: 0.70, rateMin: 0.95, rateMax: 1.06 });
 }
 
+export function playPickupBox() {
+  playSample('place_item', { volume: 0.78, rateMin: 0.86, rateMax: 0.92 });
+}
+
+export function playRestock() {
+  playSample('place_item', { volume: 0.80, rateMin: 0.98, rateMax: 1.04 });
+  if (typeof setTimeout === 'function') {
+    setTimeout(() => playSample('clean_mess', { volume: 0.62, rateMin: 1.04, rateMax: 1.12 }), 95);
+  }
+}
+
+export function playStockout() {
+  playSample('punch_wrong', { volume: 0.56, rateMin: 0.90, rateMax: 0.96 });
+}
+
 export function playRagdollThud(intensity = 'dosa') {
   if (intensity === 'crash') {
     playSample('ragdoll_crash', { volume: 0.95, rateMin: 0.92, rateMax: 1.05 });

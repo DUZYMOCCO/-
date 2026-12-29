@@ -7,8 +7,8 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=35';
-import { Konbini3DView } from './scene-controller.js?v=35';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=36';
+import { Konbini3DView } from './scene-controller.js?v=36';
 import { getApartmentRoomLabel } from './home-apartment.js?v=35';
 import {
   unlockSfx,
@@ -22,6 +22,9 @@ import {
   playClean,
   playScanBeep,
   playPlaceItem,
+  playPickupBox,
+  playRestock,
+  playStockout,
   playRagdollThud,
   playFireworkPop,
   playCarAlarm,
@@ -31,7 +34,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=24';
+} from './sfx.js?v=36';
 
 const STATS_KEY = 'konbini_3d_stats_v1';
 
@@ -42,7 +45,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=35', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=36', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -598,6 +601,11 @@ export default {
         playScanBeep();
         this.view.spawnScanFlash(ev.x, ev.y, ev.z);
       } else if (ev.type === 'placeItems') playPlaceItem();
+      else if (ev.type === 'pickupBox') playPickupBox();
+      else if (ev.type === 'restockShelf') {
+        playRestock();
+        this.view.spawnRestockBurst(ev.x, ev.y, ev.z);
+      } else if (ev.type === 'stockout') playStockout();
       else if (ev.type === 'ragdollThud') playRagdollThud(ev.intensity);
       else if (ev.type === 'trafficHorn') playRoadSound('horn');
       else if (ev.type === 'carRamImpact'|| ev.type === 'carImpact') {

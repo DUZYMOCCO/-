@@ -1,0 +1,62 @@
+{
+  "depleted": {
+    "shelves": [
+      [
+        "gondola_left",
+        2,
+        8
+      ],
+      [
+        "gondola_right",
+        0,
+        8
+      ],
+      [
+        "drink_cooler",
+        3,
+        8
+      ],
+      [
+        "bento_case",
+        1,
+        8
+      ]
+    ],
+    "calls": 229,
+    "tris": 920061,
+    "supplyVisible": true,
+    "markers": [
+      "📦 食品棚 (2/8)",
+      "⚠ お菓子棚 売切！",
+      "📦 ドリンク (3/8)",
+      "📦 弁当棚 (1/8)",
+      "📦 補充箱"
+    ]
+  },
+  "supplyBox": {
+    "hint": {
+      "action": "pickup_box",
+      "label": "📦 補充箱を持つ"
+    },
+    "ctxText": "📦 補充箱を持つ",
+    "ctxDisabled": false
+  },
+  "carrying": {
+    "carryingBox": true,
+    "fpBoxVisible": true,
+    "hint": {
+      "action": "restock",
+      "label": "📦 食品棚を補充",
+      "shelfId": "gondola_left"
+    },
+    "ctxText": "📦 食品棚を補充"
+  },
+  "restocked": {
+    "carryingBox": false,
+    "restockedCount": 1,
+    "sales": 200,
+    "shelfStock": 8,
+    "notice": "📦 カップ麺・食品棚を補充！ (+¥200)"
+  },
+  "errors": []
+}

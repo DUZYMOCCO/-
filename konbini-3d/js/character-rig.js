@@ -643,6 +643,24 @@ export function createHumanRig(THREE, cust) {
     armR.elbow.add(stick, phone);
   }
 
+  let clerkCarryBox = null;
+  if (cust.archetype === 'clerk') {
+    clerkCarryBox = new THREE.Group();
+    clerkCarryBox.position.set(0, 0.08, 0.28);
+    clerkCarryBox.visible = false;
+    const cbBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.24, 0.28),
+      new THREE.MeshStandardMaterial({ color: '#c89b6a', roughness: 0.85 })
+    );
+    const cbTape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.37, 0.012, 0.055),
+      new THREE.MeshStandardMaterial({ color: '#e6c99b', roughness: 0.56 })
+    );
+    cbTape.position.y = 0.121;
+    clerkCarryBox.add(cbBody, cbTape);
+    chest.add(clerkCarryBox);
+  }
+
   return {
     root,
     rigScale,
@@ -658,6 +676,7 @@ export function createHumanRig(THREE, cust) {
     shadow,
     alertRing,
     basketProp,
+    clerkCarryBox,
     faceMat,
     faceTex,
     koFaceTex,
@@ -709,6 +728,9 @@ export function updateHumanRig(rig, cust) {
   // 買い物かごはレジ待ち中（カウンターに商品を置いた後）非表示
   if (rig.basketProp) {
     rig.basketProp.visible = !(cust.state === 'waiting' || cust.state === 'launched');
+  }
+  if (rig.clerkCarryBox) {
+    rig.clerkCarryBox.visible = Boolean(cust.kind === 'clerk' && cust.carryingBox);
   }
 
   // 消滅フェード（最後の0.45秒はスッと小さくなって自然に退場）
@@ -850,7 +872,9 @@ export function updateHumanRig(rig, cust) {
     cust.state === 'to_target' ||
     cust.state === 'escaping' ||
     cust.state === 'chase_nuisance' ||
-    cust.state === 'to_mess';
+    cust.state === 'to_mess' ||
+    cust.state === 'to_supply' ||
+    cust.state === 'to_restock';
 
   if (cust.state === 'breaching') {
     const ph = cust.animTime * 12;
@@ -1030,13 +1054,18 @@ export function updateHumanRig(rig, cust) {
     }
   }
 
-  // AI店員のハンマー豪快振り下ろしオーバーライド
+  // AI店員のハンマー豪快振り下ろしオーバーライド / 補充箱抱えポーズ
   if (cust.kind === 'clerk' && cust.swingTimer > 0) {
     const p = 1 - Math.min(1, cust.swingTimer / 0.30);
     const swing = p < 0.28 ? -p / 0.28 : Math.sin(((p - 0.28) / 0.72) * Math.PI);
     rig.spine.rotation.x = 0.22 * swing;
     rig.armR.shoulder.rotation.set(-1.9 + swing * 1.45, 0, -0.12);
     rig.armR.elbow.rotation.set(-0.35 + swing * 0.2, 0, 0);
+  } else if (cust.kind === 'clerk' && cust.carryingBox) {
+    rig.armL.shoulder.rotation.set(-0.95, 0, 0.24);
+    rig.armR.shoulder.rotation.set(-0.95, 0, -0.24);
+    rig.armL.elbow.rotation.set(-0.95, 0, 0);
+    rig.armR.elbow.rotation.set(-0.95, 0, 0);
   }
 }
 

@@ -1,6 +1,14 @@
-# 僕、アルバイトォォ！3D — v4.14.0 / v35
+# 僕、アルバイトォォ！3D — v4.15.0 / v36
 
-## オハナ新所沢 7階 704号室（3LDK＋バルコニー眺望）実装　2026-12-29
+## 陳列棚の商品減少＆補充システム実装　2026-12-29
+
+[商品減少](review/stock/01_depleted_shelves.png) ・ [補充箱](review/stock/02_supply_box.png) ・ [運搬中](review/stock/03_carrying_box.png) ・ [補充完了](review/stock/04_restocked_full.png) ・ [縦画面](review/stock/05_phone_layout.png)
+
+- **売場在庫（4ゾーン×最大8）**: `SHELF_ZONES`（`gondola_left` カップ麺・食品棚 / `gondola_right` お菓子・スナック棚 / `drink_cooler` ドリンク冷蔵庫 / `bento_case` 弁当・おにぎり棚）を `store-layout.js` で一元管理。通常客の購入、自然売れ行き（下限1）、迷惑客被害（`wrecker` -3 / `shoplifter` -3 / `fridge` -2）で棚の商品（既存 `InstancedMesh`・**追加ドローコール0**）が実際に減っていく。
+- **補充ループ**: 売り切れ（0）の棚に客が来ると失望退店（評判 `-6%`）。左奥スタッフルーム扉前の補充ダンボール箱（`SPOTS.restockSupply`）で箱を持ち、減った棚へ運ぶと全回復（売上 **`+¥200`**・評判 **`+4%`**・爽快パーティクル＆SE）。見学モードの AI 店員も在庫3以下の棚を見つけると自動で箱を運んで補充する。
+- **検証結果（PC Chromium）**: Node **100/100 合格**（新規 `tests/stock.test.mjs` 6件含む）、`stock_qa.py`（5視点・390×844 縦画面含む、エラー0・右端マーカー見切れ解消確認）合格、`route_qa.py cache`（`game-konbini-3d-v36` / `4.15.0` / 159ファイル・旧 `v35` 削除確認）合格。**iPhone実機は未検証**。
+
+## オハナ新所沢 7階 704号室（3LDK＋バルコニー眺望）実装　2026-12-29　v4.14.0 時点
 
 [リビング](review/home/room_704_living.jpg) ・ [バルコニー眺望](review/home/room_704_balcony.jpg) ・ [帰宅完了画面](review/home/result.jpg) ・ [縦画面](review/home/phone-layout.jpg)
 
