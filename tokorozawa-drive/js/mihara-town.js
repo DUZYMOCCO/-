@@ -18,8 +18,9 @@ import { createTownLife } from './town-life.js?v=40';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
 import { createTerrain5m } from './terrain-5m.js?v=40';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=38';
-import { createRailways } from './railways.js?v=40';
+import { createRoadsideScenery } from './roadside-scenery.js?v=42';
+import { createRailways } from './railways.js?v=42';
+import { UNDERPASS_BRIDGES } from './railway-grade.js?v=42';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
@@ -1060,6 +1061,23 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     if(h5===null)return coarse;
     return applyStorePadBlend(x,z,h5);
   };
+  const outerTerrainVertexY = (vx, vz) => {
+    const gy = getUnifiedGroundY(vx, vz);
+    const insideCore = Math.max(Math.abs(vx), Math.abs(vz)) < 490;
+    if (insideCore) return gy - 10.0;
+    // Lower the coarse 20m outer grid beneath depressed underpass roads so it never bridges across the trench
+    for (let bi = 0; bi < UNDERPASS_BRIDGES.length; bi++) {
+      const b = UNDERPASS_BRIDGES[bi];
+      const dx = vx - b.x, dz = vz - b.z;
+      const rux = Math.sin(b.roadYaw), ruz = Math.cos(b.roadYaw);
+      const along = Math.abs(dx * rux + dz * ruz);
+      const across = Math.abs(-dx * ruz + dz * rux);
+      if (along < 44 && across < 14) {
+        return Math.min(gy - 0.22, getUnifiedGroundY(b.x, b.z) - 0.55);
+      }
+    }
+    return gy - 0.22;
+  };
   const syncOuterMeshesForRegion=(x0,x1,z0,z1)=>{
     if(outerTerrainMesh){
       const pos=outerTerrainMesh.geometry.attributes.position;
@@ -1067,9 +1085,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       for(let i=0;i<pos.count;i++){
         const vx=pos.getX(i),vz=pos.getZ(i);
         if(vx<x0||vx>x1||vz<z0||vz>z1)continue;
-        const gy=getUnifiedGroundY(vx,vz);
-        const insideCore=Math.max(Math.abs(vx),Math.abs(vz))<500;
-        pos.setY(i,gy-(insideCore?0.45:0.22));
+        pos.setY(i,outerTerrainVertexY(vx,vz));
         dirty=true;
       }
       if(dirty){
@@ -1118,6 +1134,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     if(gx>=-2 && gx<=1 && gz>=-2 && gz<=1){
       syncOuterMeshesForRegion(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
     }
+    railways.refreshElevations?.(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
   };
   roadsideScenery=createRoadsideScenery(THREE,townGroup,{
     getGroundY:getUnifiedGroundY,
@@ -1404,9 +1421,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       for (let i = 0; i < oPos.count; i++) {
         const vx = oPos.getX(i);
         const vz = oPos.getZ(i);
-        const gy = getUnifiedGroundY(vx, vz);
-        const insideCore = Math.max(Math.abs(vx), Math.abs(vz)) < 500;
-        oPos.setY(i, gy - (insideCore ? 0.45 : 0.22));
+        oPos.setY(i, outerTerrainVertexY(vx, vz));
       }
       oTerrainGeo.computeVertexNormals();
       const oOrthoTex = texLoader.load(outerOrthoUrl);
@@ -1603,6 +1618,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     .then(([data,patch]) => {
       if (disposed) return;
       townData = data;
+      railways.refreshElevations?.();
 
       // 1a. 外側地平線スカート（所沢市全域±7.7kmの外までシームレスに繋ぐ26kmスカート）
       const skirtGeo = new THREE.PlaneGeometry(26000, 26000);

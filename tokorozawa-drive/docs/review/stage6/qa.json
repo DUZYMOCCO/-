@@ -1,0 +1,118 @@
+{
+  "stats": {
+    "ready": true,
+    "outerReady": true,
+    "cityReady": true,
+    "coreLoaded": true,
+    "grade": {
+      "underpasses": 2,
+      "viaducts": 2,
+      "crossings": 8,
+      "activeCrossingIds": [
+        "shin_tokorozawa_1",
+        "kokukoen_north"
+      ],
+      "bridgeClearances": [
+        {
+          "id": "shin_tokorozawa_south",
+          "name": "新所沢駅南ガード（地下道）",
+          "bridgeY": 1.84,
+          "roadY": -3.2,
+          "clearance": 3.79
+        },
+        {
+          "id": "kokukoen_r463",
+          "name": "航空公園駅南・国道463号ガード（地下道）",
+          "bridgeY": -0.68,
+          "roadY": -5.31,
+          "clearance": 3.38
+        }
+      ]
+    },
+    "rail": {
+      "layers": [
+        "core",
+        "outer",
+        "city"
+      ],
+      "routeCount": 6,
+      "trainCount": 6,
+      "trainCars": 32,
+      "trainHeads": [
+        {
+          "x": -270.0699454812695,
+          "z": -395.5851998847953,
+          "livery": "yellow"
+        },
+        {
+          "x": -841.789680871127,
+          "z": 246.7138335910987,
+          "livery": "smile"
+        },
+        {
+          "x": -4599.825463482672,
+          "z": -3069.4552560137786,
+          "livery": "smile"
+        },
+        {
+          "x": -785.8352631319221,
+          "z": -2669.346095970056,
+          "livery": "yellow"
+        },
+        {
+          "x": -3133.7680586724236,
+          "z": 1387.7612811556523,
+          "livery": "smile"
+        },
+        {
+          "x": -628.7278525003646,
+          "z": -2878.355715962849,
+          "livery": "yellow"
+        }
+      ]
+    }
+  },
+  "01": {
+    "pos": [
+      -491,
+      -175.8
+    ],
+    "roadAtCarY": -3.62,
+    "roadAtBridgeY": -3.2,
+    "railAtBridgeY": 1.84,
+    "calls": 691,
+    "tris": 1289401
+  },
+  "02": {
+    "roadY": -5.31,
+    "railY": -0.68,
+    "clearance": 4.63
+  },
+  "03": {
+    "activeCrossings": [
+      "shin_tokorozawa_north"
+    ],
+    "yellowHead": {
+      "id": "shinjuku_yellow",
+      "livery": "yellow",
+      "cars": 6,
+      "dist": 1620.9660000000001,
+      "headX": -32.52295969037777,
+      "headZ": -668.3543946284541,
+      "headYaw": -0.7226665112405762,
+      "routeLen": 4495.1219543582365
+    }
+  },
+  "04": {
+    "groundY": -22.83,
+    "railY": -16.63,
+    "lift": 6.2,
+    "layers": [
+      "core",
+      "outer",
+      "city"
+    ]
+  },
+  "pageErrors": [],
+  "consoleErrors": []
+}

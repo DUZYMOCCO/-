@@ -5,8 +5,8 @@ import json
 def check(p, url, out, ver):
     p.goto(url + '/qa')
     keys = p.evaluate("""async () => {
-      const stale = await caches.open('game-tokorozawa-drive-v7');
-      await stale.put('/tokorozawa-drive/js/index.js', new Response("throw Error('stale v7')", { headers: { 'Content-Type': 'text/javascript' } }));
+      const stale = await caches.open('game-tokorozawa-drive-v8');
+      await stale.put('/tokorozawa-drive/js/index.js', new Response("throw Error('stale v8')", { headers: { 'Content-Type': 'text/javascript' } }));
       await navigator.serviceWorker.register('/sw.js');
       await navigator.serviceWorker.ready;
       while (!navigator.serviceWorker.controller) await new Promise(r => setTimeout(r, 40));
@@ -20,8 +20,10 @@ def check(p, url, out, ver):
       await import(prefix + 'js/festival-block.js?v=40');
       await import(prefix + 'js/core-terrain-5m.js?v=40');
       await import(prefix + 'js/rural-landscape.js?v=41');
+      await import(prefix + 'js/reserved-zones.js?v=42');
+      await import(prefix + 'js/railway-grade.js?v=42');
       const three = await import(prefix + 'vendor/r188/three.module.min.js');
-      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=41');
+      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=42');
       const t5 = await (await fetch(prefix + 'assets/map/terrain-5m/index.json?v=1')).json();
       const ruralImages = await Promise.all(['tea','rice','grove','cloud'].map(async name => {
         const asset = await fetch(prefix + 'assets/textures/rural/' + name + '.webp');
@@ -45,11 +47,11 @@ def check(p, url, out, ver):
         files: (await cache.keys()).length,
       };
     }""", ver)
-    assert result['gameVersion'] == '1.7.0', result
+    assert result['gameVersion'] == '1.8.0', result
     assert result['ruralImages'] == [[384,384],[1024,512],[1024,1024],[1024,384]], result
     assert result['revision'] == '188' and result['init'] == 'function', result
     assert result['terrainCells'] == 16 and result['coreBinOk'] and result['cityMajor'] > 1000 and result['lazyBin'], result
-    assert 'game-tokorozawa-drive-v7' not in keys, keys
+    assert 'game-tokorozawa-drive-v8' not in keys, keys
     assert ('game-tokorozawa-drive-' + ver) in keys, keys
     assert 'studio-shell-v245' in keys, keys
     result['keys'] = keys

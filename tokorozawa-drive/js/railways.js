@@ -8,6 +8,14 @@
  * buildRailwayRoutes / TRACK_GAUGE / TRACK_CENTER_OFFSET は DOM / WebGL 非依存で単体テスト可能。
  */
 import { SEIBU_SHINJUKU_ROUTE, chainPolylines, buildPolylineTable, samplePolyline } from './town-life.js?v=40';
+import {
+  getRailElevation,
+  UNDERPASS_BRIDGES,
+  VIADUCT_SPANS,
+  LEVEL_CROSSINGS,
+  isPierClearOfRoads,
+  computeCrossingGateState,
+} from './railway-grade.js?v=42';
 
 export const TRACK_GAUGE = 1.07; // 1,067 mm narrow gauge (m)
 export const TRACK_CENTER_OFFSET = 1.815; // double-track center offset (m)
@@ -346,6 +354,89 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     metalness: 1.0,
     envMapIntensity: 0.45,
   });
+  const msConc = opts.pbr?.sets?.ms_concrete || null;
+  const msMill = opts.pbr?.sets?.ms_mill_steel || null;
+  const viaductMat = new THREE.MeshStandardMaterial({
+    color: '#b6b4ae',
+    map: msConc?.map || null,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: msConc?.roughnessMap || null,
+    roughness: 0.88,
+    metalness: 0.04,
+    envMapIntensity: 0.25,
+  });
+  const girderMat = new THREE.MeshStandardMaterial({
+    color: '#3e5f6a',
+    map: msMill?.map || null,
+    normalMap: msMill?.normalMap || null,
+    normalScale: new THREE.Vector2(0.50, 0.50),
+    roughnessMap: msMill?.roughnessMap || null,
+    emissive: '#111b20',
+    emissiveIntensity: 0.24,
+    roughness: 0.42,
+    metalness: 0.50,
+    envMapIntensity: 0.85,
+  });
+  const crossingDeckMat = new THREE.MeshStandardMaterial({
+    color: '#4f555e',
+    map: msConc?.map || null,
+    normalMap: msConc?.normalMap || null,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: msConc?.roughnessMap || null,
+    roughness: 0.90,
+    metalness: 0.06,
+  });
+  const makeHazardStripeTex = (diag = true) => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f5c418';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#181c22';
+    if (diag) {
+      for (let x = -64; x < 320; x += 48) {
+        ctx.beginPath();
+        ctx.moveTo(x, 64);
+        ctx.lineTo(x + 24, 64);
+        ctx.lineTo(x + 48, 0);
+        ctx.lineTo(x + 24, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      for (let x = 0; x < 256; x += 32) {
+        ctx.fillRect(x, 0, 16, 64);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    registry?.push(t);
+    return t;
+  };
+  const hazardTex = makeHazardStripeTex(true);
+  const poleStripeTex = makeHazardStripeTex(false);
+  const hazardMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: hazardTex,
+    roughness: 0.55,
+    metalness: 0.12,
+    emissive: '#4d3a07',
+    emissiveIntensity: 0.28,
+  });
+  const poleStripeMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: poleStripeTex,
+    roughness: 0.48,
+    metalness: 0.18,
+  });
+  const signWhiteMat = new THREE.MeshStandardMaterial({ color: '#f3f5f7', roughness: 0.52, metalness: 0.08 });
+  const housingDarkMat = new THREE.MeshStandardMaterial({ color: '#1b2028', roughness: 0.62, metalness: 0.35 });
+  const lampOffMat = new THREE.MeshBasicMaterial({ color: '#3b0b0f' });
+  const lampOnMat = new THREE.MeshBasicMaterial({ color: '#ff2b38', toneMapped: false });
   const railSteelMat = new THREE.MeshStandardMaterial({
     color: '#dce4ee',
     roughness: 0.24,
@@ -382,29 +473,267 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
   const yellowMats = makeLiveryMats('yellow');
   const smileMats = makeLiveryMats('smile');
 
-  // ---- 2. 3D Tracks & Catenary Builders ----
+  // ---- 2. 3D Tracks, Grade Separation Bridges, Viaducts & Catenary Builders ----
+  const railElev = (x, z) => getRailElevation(x, z, getGroundY);
+  const railGroundY = (x, z) => getRailElevation(x, z, getGroundY).y;
+
   const trackLayers = new Map();
+  const layerSpecs = new Map();
   const gantryGeo = createCatenaryGantryGeo(THREE);
   const ownedGeos = [gantryGeo];
   const allPolylines = [];
 
-  function addTrackPolylines(key, polylines, withCatenary = true) {
-    if (!polylines || polylines.length === 0 || trackLayers.has(key)) return;
+  const structGroup = new THREE.Group();
+  structGroup.name = 'rail_grade_structures';
+  group.add(structGroup);
+
+  const crossingsGroup = new THREE.Group();
+  crossingsGroup.name = 'rail_level_crossings';
+  group.add(crossingsGroup);
+  const crossingControllers = [];
+
+  function pushBoxOriented(b, cx, cy, cz, w, h, d, yaw = 0) {
+    const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const xf = (lx, ly, lz) => [cx + lx * c + lz * s, cy + ly, cz - lx * s + lz * c];
+    const nf = (nx, ny, nz) => [nx * c + nz * s, ny, -nx * s + nz * c];
+    // +Z
+    pushQuad(b, xf(-hw, -hh, hd), xf(hw, -hh, hd), xf(hw, hh, hd), xf(-hw, hh, hd), ...nf(0, 0, 1), 0, 0, w * 0.4, h * 0.4);
+    // -Z
+    pushQuad(b, xf(hw, -hh, -hd), xf(-hw, -hh, -hd), xf(-hw, hh, -hd), xf(hw, hh, -hd), ...nf(0, 0, -1), 0, 0, w * 0.4, h * 0.4);
+    // +X
+    pushQuad(b, xf(hw, -hh, hd), xf(hw, -hh, -hd), xf(hw, hh, -hd), xf(hw, hh, hd), ...nf(1, 0, 0), 0, 0, d * 0.4, h * 0.4);
+    // -X
+    pushQuad(b, xf(-hw, -hh, -hd), xf(-hw, -hh, hd), xf(-hw, hh, hd), xf(-hw, hh, -hd), ...nf(-1, 0, 0), 0, 0, d * 0.4, h * 0.4);
+    // +Y
+    pushQuad(b, xf(-hw, hh, hd), xf(hw, hh, hd), xf(hw, hh, -hd), xf(-hw, hh, -hd), 0, 1, 0, 0, 0, w * 0.4, d * 0.4);
+    // -Y
+    pushQuad(b, xf(-hw, -hh, -hd), xf(hw, -hh, -hd), xf(hw, -hh, hd), xf(-hw, -hh, hd), 0, -1, 0, 0, 0, w * 0.4, d * 0.4);
+  }
+
+  function buildUnderpassStructures() {
+    while (structGroup.children.length > 0) {
+      const ch = structGroup.children.pop();
+      ch.geometry?.dispose?.();
+    }
+    const concB = makeBucket();
+    const girderB = makeBucket();
+    const hazardB = makeBucket();
+
+    for (const b of UNDERPASS_BRIDGES) {
+      const ux = Math.sin(b.railYaw), uz = Math.cos(b.railYaw);
+      const rx = -uz, rz = ux;
+      const roadFloorY = getGroundY(b.x, b.z);
+      const deckTop = b.bridgeY + 0.16;
+      const deckBot = b.bridgeY - b.girderDepth;
+      const abutBot = Math.min(roadFloorY - 4.2, deckBot - 5.2);
+      const abutH = Math.max(2.0, deckTop - abutBot);
+      const abutY = abutBot + abutH * 0.5;
+
+      // Left & right reinforced concrete bridge abutments seated deep below road cut
+      for (const sgn of [-1, 1]) {
+        const ax = b.x + ux * sgn * (b.spanHalf + 1.0);
+        const az = b.z + uz * sgn * (b.spanHalf + 1.0);
+        pushBoxOriented(concB, ax, abutY, az, 10.6, abutH, 2.2, b.railYaw);
+
+        // Compact cheek/wing retaining walls seated deeply into terrain outside ±(roadWidth*0.5 + 1.85m)
+        const rux = Math.sin(b.roadYaw), ruz = Math.cos(b.roadYaw);
+        const rrx = -ruz, rrz = rux;
+        const wallOff = b.roadWidth * 0.5 + 1.85;
+        for (const ws of [-1, 1]) {
+          const wx = b.x + rux * sgn * 6.2 + rrx * ws * wallOff;
+          const wz = b.z + ruz * sgn * 6.2 + rrz * ws * wallOff;
+          const wy = getGroundY(wx, wz);
+          const wingBot = Math.min(roadFloorY, wy) - 3.5;
+          const wingTop = Math.min(b.bridgeY + 0.05, Math.max(wy + 0.65, deckBot + 0.55));
+          const wh = Math.max(1.8, wingTop - wingBot);
+          pushBoxOriented(concB, wx, wingBot + wh * 0.5, wz, 0.85, wh, 8.2, b.roadYaw);
+        }
+      }
+
+      // Main dark-green steel plate-girder box beams framing the underpass opening
+      const spanLen = b.spanHalf * 2 + 1.6;
+      for (const side of [-1, 1]) {
+        const gx = b.x + rx * side * 4.15;
+        const gz = b.z + rz * side * 4.15;
+        pushBoxOriented(girderB, gx, (deckTop + deckBot) * 0.5, gz, 0.52, deckTop - deckBot + 0.42, spanLen, b.railYaw);
+        // Bottom & top steel flange ledges
+        pushBoxOriented(girderB, gx, deckBot + 0.08, gz, 0.92, 0.18, spanLen, b.railYaw);
+        pushBoxOriented(girderB, gx, deckTop + 0.24, gz, 0.86, 0.16, spanLen, b.railYaw);
+        // Vertical web stiffeners every 3.6m for crisp close-up rail bridge silhouette
+        for (let st = -b.spanHalf + 1.5; st <= b.spanHalf - 1.5; st += 3.6) {
+          const sx = gx + ux * st;
+          const sz = gz + uz * st;
+          pushBoxOriented(girderB, sx, (deckTop + deckBot) * 0.5, sz, 0.72, deckTop - deckBot, 0.18, b.railYaw);
+        }
+        // Bold yellow/black diagonal clearance warning stripe fascia along lower girder face
+        const hx = b.x + rx * side * 4.52;
+        const hz = b.z + rz * side * 4.52;
+        const hy0 = deckBot - 0.04, hy1 = deckBot + 0.64;
+        const p0 = [hx - ux * b.spanHalf, hy0, hz - uz * b.spanHalf];
+        const p1 = [hx + ux * b.spanHalf, hy0, hz + uz * b.spanHalf];
+        const p2 = [hx + ux * b.spanHalf, hy1, hz + uz * b.spanHalf];
+        const p3 = [hx - ux * b.spanHalf, hy1, hz - uz * b.spanHalf];
+        const reps = spanLen / 3.2;
+        if (side > 0) pushQuad(hazardB, p0, p1, p2, p3, rx, 0, rz, 0, 0, reps, 1);
+        else pushQuad(hazardB, p1, p0, p3, p2, -rx, 0, -rz, 0, 0, reps, 1);
+      }
+
+      // Steel underside bridge deck plate (solid view from underneath while driving through!)
+      pushBoxOriented(girderB, b.x, deckBot + 0.20, b.z, 8.3, 0.42, spanLen, b.railYaw);
+    }
+
+    finalizeBucket(THREE, concB, viaductMat, structGroup, 'rail_underpass_abutments');
+    finalizeBucket(THREE, girderB, girderMat, structGroup, 'rail_underpass_girders');
+    finalizeBucket(THREE, hazardB, hazardMat, structGroup, 'rail_underpass_hazard');
+  }
+
+  function buildLevelCrossings() {
+    while (crossingsGroup.children.length > 0) {
+      const ch = crossingsGroup.children.pop();
+      ch.traverse((o) => { if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose(); });
+    }
+    crossingControllers.length = 0;
+
+    const haloGeo = new THREE.PlaneGeometry(0.95, 0.95);
+    const slabGeo = new THREE.BoxGeometry(1, 0.16, 7.6);
+    const mastGeo = new THREE.CylinderGeometry(0.085, 0.095, 4.15, 8);
+    const baseBoxGeo = new THREE.BoxGeometry(0.42, 0.95, 0.42);
+    const crossBarGeo = new THREE.BoxGeometry(1.18, 0.14, 0.06);
+    const lampBoxGeo = new THREE.BoxGeometry(0.96, 0.36, 0.22);
+    const diskGeo = new THREE.CircleGeometry(0.135, 14);
+    const armGeo = new THREE.BoxGeometry(1, 0.075, 0.075);
+    const cwGeo = new THREE.BoxGeometry(0.55, 0.18, 0.16);
+    ownedGeos.push(haloGeo, slabGeo, mastGeo, baseBoxGeo, crossBarGeo, lampBoxGeo, diskGeo, armGeo, cwGeo);
+
+    for (const c of LEVEL_CROSSINGS) {
+      const cg = new THREE.Group();
+      cg.name = `crossing_${c.id}`;
+      const cy = railGroundY(c.x, c.z);
+      cg.position.set(c.x, cy, c.z);
+      crossingsGroup.add(cg);
+
+      // Flush precast crossing deck slab spanning the carriageway across both tracks
+      const slab = new THREE.Mesh(slabGeo, crossingDeckMat);
+      slab.scale.set(c.roadWidth + 1.0, 1, 1);
+      slab.position.set(0, 0.22, 0);
+      slab.rotation.y = c.railYaw;
+      cg.add(slab);
+
+      const gates = [];
+      const lamps = [];
+      const roadHalf = c.roadWidth * 0.5;
+      const rux = Math.sin(c.roadYaw), ruz = Math.cos(c.roadYaw);
+      const rrx = -ruz, rrz = rux;
+      // Place warning mast + gate on approaching left side of each road direction (Japanese left-hand drive)
+      const armLen = Math.min(7.8, c.roadWidth + 0.55);
+      for (const dir of [-1, 1]) {
+        const distFromTrack = 5.45;
+        // Left side when traveling toward crossing along (-dir * rux, -dir * ruz)
+        const latOffset = dir * (roadHalf + 0.92);
+        const mx = rux * dir * distFromTrack + rrx * latOffset;
+        const mz = ruz * dir * distFromTrack + rrz * latOffset;
+        const postGroup = new THREE.Group();
+        postGroup.position.set(mx, 0, mz);
+        // Local +Z faces approaching driver (away from tracks)
+        postGroup.rotation.y = c.roadYaw + (dir > 0 ? 0 : Math.PI);
+        cg.add(postGroup);
+
+        const mast = new THREE.Mesh(mastGeo, poleStripeMat);
+        mast.position.set(0, 2.08, 0);
+        postGroup.add(mast);
+
+        const st = new THREE.Mesh(baseBoxGeo, housingDarkMat);
+        st.position.set(0, 0.48, 0);
+        postGroup.add(st);
+
+        // X-shaped crossbuck sign (踏切標)
+        const xb1 = new THREE.Mesh(crossBarGeo, signWhiteMat);
+        xb1.position.set(0, 3.55, 0.14);
+        xb1.rotation.z = Math.PI * 0.25;
+        const xb2 = new THREE.Mesh(crossBarGeo, signWhiteMat);
+        xb2.position.set(0, 3.55, 0.14);
+        xb2.rotation.z = -Math.PI * 0.25;
+        postGroup.add(xb1, xb2);
+
+        // Dual hooded warning lamp housing
+        const lbox = new THREE.Mesh(lampBoxGeo, housingDarkMat);
+        lbox.position.set(0, 2.48, 0.16);
+        postGroup.add(lbox);
+
+        const dL = new THREE.Mesh(diskGeo, lampOffMat);
+        dL.position.set(-0.24, 2.48, 0.28);
+        const dR = new THREE.Mesh(diskGeo, lampOffMat);
+        dR.position.set(0.24, 2.48, 0.28);
+        postGroup.add(dL, dR);
+
+        const haloL = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({
+          map: opts.atlases?.lightPoolTex || null,
+          color: '#ff2430',
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          toneMapped: false,
+        }));
+        haloL.position.set(-0.24, 2.48, 0.31);
+        const haloR = haloL.clone();
+        haloR.material = haloL.material.clone();
+        haloR.position.set(0.24, 2.48, 0.31);
+        postGroup.add(haloL, haloR);
+        lamps.push({ dL, dR, haloL, haloR });
+
+        // Tapered striped barrier arm pivoting from driver's left-hand side (local -X mast) across local +X carriageway
+        const armPivot = new THREE.Group();
+        armPivot.position.set(0.08, 0.96, 0.08);
+        armPivot.rotation.z = 1.34;
+        postGroup.add(armPivot);
+
+        const arm = new THREE.Mesh(armGeo, poleStripeMat);
+        arm.scale.set(armLen, 1, 1);
+        arm.position.set(armLen * 0.5, 0, 0);
+        const cw = new THREE.Mesh(cwGeo, housingDarkMat);
+        cw.position.set(-0.32, 0, 0);
+        armPivot.add(arm, cw);
+        gates.push({ pivot: armPivot, angle: 1.34 });
+      }
+
+      crossingControllers.push({ spec: c, group: cg, gates, lamps, active: false });
+    }
+  }
+
+  function addTrackPolylines(key, polylines, withCatenary = true, isRebuild = false) {
+    if (!polylines || polylines.length === 0) return;
+    if (!isRebuild && trackLayers.has(key)) return;
+    if (!isRebuild) layerSpecs.set(key, { polylines, withCatenary });
+
+    const oldLayer = trackLayers.get(key);
+    if (oldLayer) {
+      oldLayer.removeFromParent();
+      oldLayer.traverse((o) => { if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose(); });
+      trackLayers.delete(key);
+    }
+
     const layerGroup = new THREE.Group();
     layerGroup.name = `rail_layer_${key}`;
     group.add(layerGroup);
 
     const ballastB = makeBucket();
+    const viaductB = makeBucket();
+    const girderB = makeBucket();
     const railB = makeBucket();
     const wireB = makeBucket();
     const gantrySpots = [];
+    const pierSpots = [];
     const maxGantries = key === 'core' ? 120 : (key === 'outer' ? 180 : 120);
 
     for (const raw of polylines) {
       if (!raw || raw.length < 2) continue;
-      allPolylines.push(raw);
+      if (!isRebuild) allPolylines.push(raw);
       let cumDist = 0;
       let nextGantry = 18.0;
+      let nextPier = 12.0;
       for (let i = 0; i < raw.length - 1; i++) {
         const ax0 = raw[i][0], az0 = raw[i][1];
         const ax1 = raw[i + 1][0], az1 = raw[i + 1][1];
@@ -412,51 +741,100 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
         if (segLen < 0.8) continue;
         const ux = (ax1 - ax0) / segLen, uz = (az1 - az0) / segLen;
         const rx = -uz, rz = ux;
-        const steps = Math.max(1, Math.ceil(segLen / 16.0));
+        const segYaw = Math.atan2(ux, uz);
+        const steps = Math.max(1, Math.ceil(segLen / 12.0));
         const subLen = segLen / steps;
 
         for (let s = 0; s < steps; s++) {
           const sx0 = ax0 + ux * (s * subLen), sz0 = az0 + uz * (s * subLen);
           const sx1 = ax0 + ux * ((s + 1) * subLen), sz1 = az0 + uz * ((s + 1) * subLen);
+          const mx = (sx0 + sx1) * 0.5, mz = (sz0 + sz1) * 0.5;
           const v0 = cumDist / 3.4;
           const v1 = (cumDist + subLen) / 3.4;
           cumDist += subLen;
 
-          const g0 = getGroundY(sx0, sz0);
-          const g1 = getGroundY(sx1, sz1);
+          const e0 = railElev(sx0, sz0);
+          const e1 = railElev(sx1, sz1);
+          const em = railElev(mx, mz);
+          const g0 = e0.y;
+          const g1 = e1.y;
           const topY0 = g0 + 0.16, topY1 = g1 + 0.16;
-          const botY0 = g0 - 0.24, botY1 = g1 - 0.24;
 
-          // Raised trapezoidal ballast bed (top flat ±3.6m, bottom skirt ±4.5m)
           const tW = 3.6, bW = 4.5;
-          pushQuad(
-            ballastB,
-            [sx0 - rx * tW, topY0, sz0 - rz * tW],
-            [sx0 + rx * tW, topY0, sz0 + rz * tW],
-            [sx1 + rx * tW, topY1, sz1 + rz * tW],
-            [sx1 - rx * tW, topY1, sz1 - rz * tW],
-            0, 1, 0,
-            0, v0, 1, v1
-          );
-          // Left & right gravel embankment shoulders
-          pushQuad(
-            ballastB,
-            [sx0 - rx * bW, botY0, sz0 - rz * bW],
-            [sx0 - rx * tW, topY0, sz0 - rz * tW],
-            [sx1 - rx * tW, topY1, sz1 - rz * tW],
-            [sx1 - rx * bW, botY1, sz1 - rz * bW],
-            -rx * 0.4, 0.9, -rz * 0.4,
-            0, v0, 0.1, v1
-          );
-          pushQuad(
-            ballastB,
-            [sx0 + rx * tW, topY0, sz0 + rz * tW],
-            [sx0 + rx * bW, botY0, sz0 + rz * bW],
-            [sx1 + rx * bW, botY1, sz1 + rz * bW],
-            [sx1 + rx * tW, topY1, sz1 + rz * tW],
-            rx * 0.4, 0.9, rz * 0.4,
-            0.9, v0, 1, v1
-          );
+          if (em.mode === 'underpass') {
+            // Steel plate-girder bed — NO gravel skirts blocking road below!
+            pushQuad(
+              girderB,
+              [sx0 - rx * tW, topY0, sz0 - rz * tW],
+              [sx0 + rx * tW, topY0, sz0 + rz * tW],
+              [sx1 + rx * tW, topY1, sz1 + rz * tW],
+              [sx1 - rx * tW, topY1, sz1 - rz * tW],
+              0, 1, 0,
+              0, v0, 1, v1
+            );
+          } else if (em.mode === 'viaduct') {
+            // Concrete elevated box-girder deck + underside + acoustic sound barriers
+            const dW = 4.5;
+            const dBot0 = g0 - 1.30, dBot1 = g1 - 1.30;
+            // Top deck slab
+            pushQuad(viaductB, [sx0 - rx * dW, topY0, sz0 - rz * dW], [sx0 + rx * dW, topY0, sz0 + rz * dW], [sx1 + rx * dW, topY1, sz1 + rz * dW], [sx1 - rx * dW, topY1, sz1 - rz * dW], 0, 1, 0, 0, v0 * 0.4, 2, v1 * 0.4);
+            // Underside soffit
+            pushQuad(viaductB, [sx0 + rx * dW, dBot0, sz0 + rz * dW], [sx0 - rx * dW, dBot0, sz0 - rz * dW], [sx1 - rx * dW, dBot1, sz1 - rz * dW], [sx1 + rx * dW, dBot1, sz1 + rz * dW], 0, -1, 0, 0, v0 * 0.4, 2, v1 * 0.4);
+            // Left & right deck walls + noise-barrier parapets (+1.28m above deck)
+            for (const side of [-1, 1]) {
+              const pOut = dW, pIn = dW - 0.28;
+              const pTop0 = topY0 + 1.28, pTop1 = topY1 + 1.28;
+              // Outer wall
+              const oa = [sx0 + rx * side * pOut, dBot0, sz0 + rz * side * pOut];
+              const ob = [sx0 + rx * side * pOut, pTop0, sz0 + rz * side * pOut];
+              const oc = [sx1 + rx * side * pOut, pTop1, sz1 + rz * side * pOut];
+              const od = [sx1 + rx * side * pOut, dBot1, sz1 + rz * side * pOut];
+              if (side > 0) pushQuad(viaductB, oa, od, oc, ob, rx, 0, rz, 0, v0 * 0.3, 1, v1 * 0.3);
+              else pushQuad(viaductB, od, oa, ob, oc, -rx, 0, -rz, 0, v0 * 0.3, 1, v1 * 0.3);
+              // Parapet top cap
+              const ca = [sx0 + rx * side * pIn, pTop0, sz0 + rz * side * pIn];
+              const cb = [sx0 + rx * side * pOut, pTop0, sz0 + rz * side * pOut];
+              const cc = [sx1 + rx * side * pOut, pTop1, sz1 + rz * side * pOut];
+              const cd = [sx1 + rx * side * pIn, pTop1, sz1 + rz * side * pIn];
+              if (side > 0) pushQuad(viaductB, ca, cb, cc, cd, 0, 1, 0, 0, v0 * 0.3, 0.2, v1 * 0.3);
+              else pushQuad(viaductB, cb, ca, cd, cc, 0, 1, 0, 0, v0 * 0.3, 0.2, v1 * 0.3);
+              // Inner parapet face
+              const ia = [sx0 + rx * side * pIn, topY0, sz0 + rz * side * pIn];
+              const id = [sx1 + rx * side * pIn, topY1, sz1 + rz * side * pIn];
+              if (side > 0) pushQuad(viaductB, ia, ca, cd, id, -rx, 0, -rz, 0, v0 * 0.3, 0.4, v1 * 0.3);
+              else pushQuad(viaductB, ca, ia, id, cd, rx, 0, rz, 0, v0 * 0.3, 0.4, v1 * 0.3);
+            }
+          } else {
+            // Standard raised trapezoidal ballast bed (top flat ±3.6m, bottom skirt ±4.5m)
+            const botY0 = g0 - 0.24, botY1 = g1 - 0.24;
+            pushQuad(
+              ballastB,
+              [sx0 - rx * tW, topY0, sz0 - rz * tW],
+              [sx0 + rx * tW, topY0, sz0 + rz * tW],
+              [sx1 + rx * tW, topY1, sz1 + rz * tW],
+              [sx1 - rx * tW, topY1, sz1 - rz * tW],
+              0, 1, 0,
+              0, v0, 1, v1
+            );
+            pushQuad(
+              ballastB,
+              [sx0 - rx * bW, botY0, sz0 - rz * bW],
+              [sx0 - rx * tW, topY0, sz0 - rz * tW],
+              [sx1 - rx * tW, topY1, sz1 - rz * tW],
+              [sx1 - rx * bW, botY1, sz1 - rz * bW],
+              -rx * 0.4, 0.9, -rz * 0.4,
+              0, v0, 0.1, v1
+            );
+            pushQuad(
+              ballastB,
+              [sx0 + rx * tW, topY0, sz0 + rz * tW],
+              [sx0 + rx * bW, botY0, sz0 + rz * bW],
+              [sx1 + rx * bW, botY1, sz1 + rz * bW],
+              [sx1 + rx * tW, topY1, sz1 + rz * tW],
+              rx * 0.4, 0.9, rz * 0.4,
+              0.9, v0, 1, v1
+            );
+          }
 
           // 4 extruded metallic steel rails (1,067mm narrow-gauge double track)
           const rh = 0.048;
@@ -464,31 +842,9 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
             const r0x = sx0 + rx * off, r0z = sz0 + rz * off;
             const r1x = sx1 + rx * off, r1z = sz1 + rz * off;
             const ry0 = g0 + RAIL_TOP_OFFSET, ry1 = g1 + RAIL_TOP_OFFSET;
-            pushQuad(
-              railB,
-              [r0x - rx * rh, ry0, r0z - rz * rh],
-              [r0x + rx * rh, ry0, r0z + rz * rh],
-              [r1x + rx * rh, ry1, r1z + rz * rh],
-              [r1x - rx * rh, ry1, r1z - rz * rh],
-              0, 1, 0, 0, v0, 1, v1
-            );
-            // Outer web sides so rails read as solid 3D steel bars from low trackside angles
-            pushQuad(
-              railB,
-              [r0x - rx * rh, ry0 - 0.14, r0z - rz * rh],
-              [r0x - rx * rh, ry0, r0z - rz * rh],
-              [r1x - rx * rh, ry1, r1z - rz * rh],
-              [r1x - rx * rh, ry1 - 0.14, r1z - rz * rh],
-              -rx, 0, -rz, 0, v0, 1, v1
-            );
-            pushQuad(
-              railB,
-              [r0x + rx * rh, ry0, r0z + rz * rh],
-              [r0x + rx * rh, ry0 - 0.14, r0z + rz * rh],
-              [r1x + rx * rh, ry1 - 0.14, r1z + rz * rh],
-              [r1x + rx * rh, ry1, r1z + rz * rh],
-              rx, 0, rz, 0, v0, 1, v1
-            );
+            pushQuad(railB, [r0x - rx * rh, ry0, r0z - rz * rh], [r0x + rx * rh, ry0, r0z + rz * rh], [r1x + rx * rh, ry1, r1z + rz * rh], [r1x - rx * rh, ry1, r1z - rz * rh], 0, 1, 0, 0, v0, 1, v1);
+            pushQuad(railB, [r0x - rx * rh, ry0 - 0.14, r0z - rz * rh], [r0x - rx * rh, ry0, r0z - rz * rh], [r1x - rx * rh, ry1, r1z - rz * rh], [r1x - rx * rh, ry1 - 0.14, r1z - rz * rh], -rx, 0, -rz, 0, v0, 1, v1);
+            pushQuad(railB, [r0x + rx * rh, ry0, r0z + rz * rh], [r0x + rx * rh, ry0 - 0.14, r0z + rz * rh], [r1x + rx * rh, ry1 - 0.14, r1z + rz * rh], [r1x + rx * rh, ry1, r1z + rz * rh], rx, 0, rz, 0, v0, 1, v1);
           }
 
           // Overhead contact wires above both track centerlines
@@ -497,17 +853,24 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
               const wx0 = sx0 + rx * cOff, wz0 = sz0 + rz * cOff;
               const wx1 = sx1 + rx * cOff, wz1 = sz1 + rz * cOff;
               const wy0 = g0 + 5.15, wy1 = g1 + 5.15;
-              pushQuad(
-                wireB,
-                [wx0 - rx * 0.025, wy0, wz0 - rz * 0.025],
-                [wx0 + rx * 0.025, wy0, wz0 + rz * 0.025],
-                [wx1 + rx * 0.025, wy1, wz1 + rz * 0.025],
-                [wx1 - rx * 0.025, wy1, wz1 - rz * 0.025],
-                0, 1, 0, 0, 0, 1, 1
-              );
+              pushQuad(wireB, [wx0 - rx * 0.025, wy0, wz0 - rz * 0.025], [wx0 + rx * 0.025, wy0, wz0 + rz * 0.025], [wx1 + rx * 0.025, wy1, wz1 + rz * 0.025], [wx1 - rx * 0.025, wy1, wz1 - rz * 0.025], 0, 1, 0, 0, 0, 1, 1);
             }
           }
         }
+
+        // Reinforced concrete T-piers every 26m on elevated viaduct spans (skipping all road crossings!)
+        let localPierD = nextPier;
+        while (localPierD <= segLen) {
+          const px = ax0 + ux * localPierD;
+          const pz = az0 + uz * localPierD;
+          const pe = railElev(px, pz);
+          if (pe.mode === 'viaduct' && pe.clearance >= 1.8 && pe.structure && isPierClearOfRoads(px, pz, pe.structure, 13.0)) {
+            const groundY = getGroundY(px, pz);
+            pierSpots.push({ x: px, z: pz, topY: pe.y - 1.30, botY: groundY - 2.8, yaw: segYaw });
+          }
+          localPierD += 26.0;
+        }
+        nextPier = Math.max(6.0, localPierD - segLen);
 
         // Overhead catenary portal masts every 58 m
         if (withCatenary && gantrySpots.length < maxGantries) {
@@ -515,7 +878,7 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
           while (localD <= segLen && gantrySpots.length < maxGantries) {
             const gx = ax0 + ux * localD;
             const gz = az0 + uz * localD;
-            gantrySpots.push({ x: gx, z: gz, y: getGroundY(gx, gz), yaw: Math.atan2(ux, uz) });
+            gantrySpots.push({ x: gx, z: gz, y: railGroundY(gx, gz), yaw: segYaw });
             localD += 58.0;
           }
           nextGantry = Math.max(8.0, localD - segLen);
@@ -523,7 +886,16 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
       }
     }
 
+    // Build T-pier geometry into viaduct bucket
+    for (const p of pierSpots) {
+      const colH = Math.max(2.0, (p.topY - 0.72) - p.botY);
+      pushBoxOriented(viaductB, p.x, p.botY + colH * 0.5, p.z, 2.0, colH, 1.35, p.yaw);
+      pushBoxOriented(viaductB, p.x, p.topY - 0.36, p.z, 8.8, 0.78, 1.65, p.yaw);
+    }
+
     finalizeBucket(THREE, ballastB, ballastMat, layerGroup, `rail_ballast_${key}`);
+    finalizeBucket(THREE, viaductB, viaductMat, layerGroup, `rail_viaduct_${key}`);
+    finalizeBucket(THREE, girderB, girderMat, layerGroup, `rail_girder_${key}`);
     finalizeBucket(THREE, railB, railSteelMat, layerGroup, `rail_steel_${key}`);
     if (withCatenary) finalizeBucket(THREE, wireB, wireMat, layerGroup, `rail_wires_${key}`);
 
@@ -543,6 +915,28 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     }
 
     trackLayers.set(key, layerGroup);
+  }
+
+  function refreshElevations(x0, x1, z0, z1) {
+    const hasBox = Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(z0) && Number.isFinite(z1);
+    for (const [key, spec] of layerSpecs.entries()) {
+      if (hasBox) {
+        let hit = false;
+        for (const poly of spec.polylines) {
+          for (let i = 0; i < poly.length; i++) {
+            const px = poly[i][0], pz = poly[i][1];
+            if (px >= x0 - 120 && px <= x1 + 120 && pz >= z0 - 120 && pz <= z1 + 120) { hit = true; break; }
+          }
+          if (hit) break;
+        }
+        if (!hit) continue;
+      }
+      addTrackPolylines(key, spec.polylines, spec.withCatenary, true);
+    }
+    buildUnderpassStructures();
+    for (const cc of crossingControllers) {
+      cc.group.position.y = railGroundY(cc.spec.x, cc.spec.z);
+    }
   }
 
   // ---- 3. Train Fleet (Classic Yellow + Modern Smile Train PBR InstancedMeshes) ----
@@ -624,11 +1018,13 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
   spawnFleet([]);
 
   const dummy = new THREE.Object3D();
+  const trainPositions = [];
   const updateFleet = (dt) => {
     let yIdx = 0;
     let sIdx = 0;
     let dIdx = 0;
     let bIdx = 0;
+    trainPositions.length = 0;
 
     for (const t of trains) {
       const table = t.route;
@@ -645,14 +1041,15 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
         const fz = frontS.z + frontS.lz * TRACK_CENTER_OFFSET;
         const rx = rearS.x + rearS.lx * TRACK_CENTER_OFFSET;
         const rz = rearS.z + rearS.lz * TRACK_CENTER_OFFSET;
-        const fy = getGroundY(fx, fz);
-        const ry = getGroundY(rx, rz);
+        const fy = railGroundY(fx, fz);
+        const ry = railGroundY(rx, rz);
         const midX = (fx + rx) * 0.5;
         const midZ = (fz + rz) * 0.5;
         const midY = (fy + ry) * 0.5;
         const yaw = Math.atan2(fx - rx, fz - rz);
         const span = Math.max(0.1, Math.hypot(fx - rx, fz - rz));
         const pitch = -Math.atan2(fy - ry, span);
+        trainPositions.push({ x: midX, z: midZ });
 
         if (c === 0) {
           t.headX = midX;
@@ -695,9 +1092,34 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     beamMesh.instanceMatrix.needsUpdate = true;
   };
 
-  // Seed initial Seibu Shinjuku Line track & trains immediately
+  const updateCrossings = (dt, elapsed = 0) => {
+    const rate = 2.4 * Math.max(0.016, dt);
+    for (const cc of crossingControllers) {
+      const state = computeCrossingGateState(cc.spec, trainPositions, elapsed);
+      cc.active = state.active;
+      for (const g of cc.gates) {
+        const diff = state.targetAngle - g.angle;
+        if (Math.abs(diff) <= rate) g.angle = state.targetAngle;
+        else g.angle += Math.sign(diff) * rate;
+        g.pivot.rotation.z = g.angle;
+      }
+      for (const l of cc.lamps) {
+        l.dL.material = state.flashLeft ? lampOnMat : lampOffMat;
+        l.dR.material = state.flashRight ? lampOnMat : lampOffMat;
+        l.haloL.material.opacity = state.flashLeft ? 0.72 : 0.0;
+        l.haloR.material.opacity = state.flashRight ? 0.72 : 0.0;
+      }
+    }
+  };
+
+  // Seed initial Seibu Shinjuku Line track, grade structures, crossings & trains immediately
   addTrackPolylines('core', [SEIBU_SHINJUKU_ROUTE], true);
+  buildUnderpassStructures();
+  buildLevelCrossings();
   updateFleet(0);
+  updateCrossings(0, 0);
+
+  let railClock = 0;
 
   function applyTime(preset) {
     const isDay = preset ? preset.isDay : false;
@@ -709,21 +1131,36 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     yellowMats[1].emissiveIntensity = emFront;
     smileMats[1].emissiveIntensity = emFront;
     ballastMat.color.set(isDay ? '#e2ded6' : '#767a84');
+    viaductMat.color.set(isDay ? '#c6c3bc' : '#717782');
+    girderMat.color.set(isDay ? '#446875' : '#263840');
     gantryMat.color.set(isDay ? '#8892a0' : '#4a5464');
     lampBeamMat.opacity = isDay ? 0.0 : 0.48 * Math.max(0.5, ls);
   }
 
   return {
     addTrackPolylines,
+    refreshElevations,
     rebuildOuterRoutes() {
       activeRoutes = buildRailwayRoutes(allPolylines, SEIBU_SHINJUKU_ROUTE);
       spawnFleet(activeRoutes);
       updateFleet(0);
+      updateCrossings(0, railClock);
+    },
+    getRailGroundY: railGroundY,
+    getRailElevation: railElev,
+    setTrainDistance(id, dist) {
+      const tr = trains.find((t) => t.id === id);
+      if (!tr) return false;
+      tr.dist = Math.max(90, Math.min(tr.route.totalLen - 90, dist));
+      updateFleet(0);
+      return true;
     },
     time: applyTime,
-    update(dt) {
+    update(dt, elapsed) {
       const clamped = Math.max(0, Math.min(0.15, dt || 0));
+      railClock = Number.isFinite(elapsed) ? elapsed : (railClock + clamped);
       updateFleet(clamped);
+      updateCrossings(clamped, railClock);
     },
     getTrains() {
       return trains.map((t) => ({
@@ -734,7 +1171,24 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
         headX: t.headX,
         headZ: t.headZ,
         headYaw: t.headYaw,
+        routeLen: t.route.totalLen,
       }));
+    },
+    getGradeStats() {
+      const bridgeClearances = UNDERPASS_BRIDGES.map((b) => ({
+        id: b.id,
+        name: b.name,
+        bridgeY: b.bridgeY,
+        roadY: Number(getGroundY(b.x, b.z).toFixed(2)),
+        clearance: Number((b.bridgeY - b.girderDepth - getGroundY(b.x, b.z)).toFixed(2)),
+      }));
+      return {
+        underpasses: UNDERPASS_BRIDGES.length,
+        viaducts: VIADUCT_SPANS.length,
+        crossings: LEVEL_CROSSINGS.length,
+        activeCrossingIds: crossingControllers.filter((c) => c.active).map((c) => c.spec.id),
+        bridgeClearances,
+      };
     },
     getStats() {
       return {
@@ -747,10 +1201,17 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     },
     dispose() {
       for (const g of ownedGeos) g.dispose();
-      for (const m of [...yellowMats, ...smileMats, ballastMat, railSteelMat, gantryMat, wireMat, roofDetailMat, underbodyMat, lampBeamMat]) {
+      for (const m of [
+        ...yellowMats, ...smileMats, ballastMat, viaductMat, girderMat, crossingDeckMat,
+        hazardMat, poleStripeMat, signWhiteMat, housingDarkMat, lampOffMat, lampOnMat,
+        railSteelMat, gantryMat, wireMat, roofDetailMat, underbodyMat, lampBeamMat,
+      ]) {
         m.dispose();
       }
-      group.traverse((o) => { if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose(); });
+      group.traverse((o) => {
+        if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose();
+        if (o.material?.blending === THREE.AdditiveBlending && o.material !== lampBeamMat) o.material.dispose();
+      });
       group.removeFromParent();
     },
   };

@@ -5,6 +5,7 @@
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { isInReservedZone } from './reserved-zones.js?v=42';
 
 const CELL_SIZE = 1000;
 
@@ -115,6 +116,8 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
       if (cx < xMin || cx >= xMax || cz < zMin || cz >= zMax) continue;
       // Avoid 1km detailed Mihara core (handled by avenue.js & roadside-details.js)
       if (Math.max(Math.abs(cx), Math.abs(cz)) < 512) continue;
+      // Strictly keep 所沢温泉 湯楽の里 reserved zone untouched
+      if (isInReservedZone(cx, cz, 20)) continue;
 
       const y0 = getGroundY(cx - ux * 2.0, cz - uz * 2.0);
       const y1 = getGroundY(cx + ux * 2.0, cz + uz * 2.0);
@@ -199,6 +202,7 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
     for (let i = 0; i < target * 2 && pines.length + broadleaves.length < maxTrees; i++) {
       const px = xMin + 24 + hash01(gx * 17 + i, gz * 31 + i, 71) * (CELL_SIZE - 48);
       const pz = zMin + 24 + hash01(gz * 29 + i, gx * 13 + i, 83) * (CELL_SIZE - 48);
+      if (isInReservedZone(px, pz, 20)) continue;
       if (minClearance(px, pz, segs, -1, 6.2) < 6.2) continue;
       const py = getGroundY(px, pz);
       const scale = 0.90 + hash01(px, pz, 97) * 0.85;

@@ -6,10 +6,11 @@ import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { RURAL_START } from './rural-site.js?v=41';
+import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=42';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=36';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=41';
-import { Konbini3DView } from './scene-controller.js?v=41';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=42';
+import { Konbini3DView } from './scene-controller.js?v=42';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,
@@ -134,6 +135,7 @@ export default {
               <div class="k3-menu-plan-slot" id="k3-menu-plan-slot"></div>
               <button type="button" class="k3-menu-item" id="k3-warp-kyujo">⛰️ 球場前の坂</button>
               <button type="button" class="k3-menu-item" id="k3-warp-rural">🌿 下富の茶畑</button>
+              <button type="button" class="k3-menu-item" id="k3-warp-guard">🚆 ガード＆踏切</button>
               <button type="button" class="k3-menu-item" id="k3-warp-store">🏪 美原町</button>
               <button type="button" class="k3-menu-item" id="k3-warp-home">🏠 オハナ新所沢</button>
             </div>
@@ -314,6 +316,11 @@ export default {
     q('#k3-rural-btn').addEventListener('click', () => this.startDrive('rural'));
     q('#k3-warp-rural').addEventListener('click', () => {
       this.warpRural();
+      this.setMenuOpen(false);
+      this.syncHUD();
+    });
+    q('#k3-warp-guard').addEventListener('click', () => {
+      this.warpGuard();
       this.setMenuOpen(false);
       this.syncHUD();
     });
@@ -618,6 +625,11 @@ export default {
       // Keep the mill in the opening frame on a narrow phone. Driving recentres the view.
       this.game.player.yaw += this.view.camera.aspect < .8 ? .44 : .13;
     }
+  },
+
+  warpGuard() {
+    const { x, z, yaw, label } = STAGE6_GUARD_SPAWN;
+    this.game.teleportDrive(x, z, yaw, label);
   },
 
   startDrive(preset = 'mihara') {
