@@ -280,6 +280,7 @@ export function mountRubbleRoadEntry(host,{
     const frame=live.frame;
     live=null;opening=false;
     releaseGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID);
+    delete frame.ironHarborRubbleCargo;
     if(frame.isConnected)frame.remove?.();
     restoreCloseLabel();
     unocclude();
@@ -369,6 +370,11 @@ export function mountRubbleRoadEntry(host,{
     // Road entry passes the one explicit arrival switch to the existing child.
     const destination=new URL(RUBBLE_ROAD_SCENE_URL);
     if(driveThrough){
+      const cargo=host.adventure?.rubbleCargo;
+      if(cargo)frame.ironHarborRubbleCargo=Object.freeze({
+        available:()=>live?.frame===frame&&cargo.available(),
+        collect:()=>live?.frame===frame&&cargo.collect(),
+      });
       const v=normalizeVehicle(host.state.driveProfile);
       destination.searchParams.set('rubble-vehicle','1');
       for(const key of ['chassis','armor','front'])destination.searchParams.set(key,v[key]);
@@ -419,7 +425,7 @@ export function mountRubbleRoadEntry(host,{
     act?.removeEventListener('click',openFromGround);
     close?.removeEventListener('click',onCloseClick);
     dialog?.removeEventListener('close',finish);
-    if(live){const frame=live.frame;live=null;opening=false;releaseGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID);frame.remove?.();if(dialog?.open)dialog.close();unocclude();host.setPaused(false);}
+    if(live){const frame=live.frame;live=null;opening=false;releaseGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID);delete frame.ironHarborRubbleCargo;frame.remove?.();if(dialog?.open)dialog.close();unocclude();host.setPaused(false);}
     else releaseGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID);
     publishGroundEntrance(host,RUBBLE_GROUND_ENTRANCE_ID,{eligible:false});
     restoreCloseLabel();

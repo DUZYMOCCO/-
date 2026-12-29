@@ -1,6 +1,6 @@
 // No splash or boot menu. A failed load must never leave the player stuck.
 import {
-  readRubbleRoadArrival,RUBBLE_ROAD_ARRIVAL_TITLE,
+  readRubbleRoadArrival,RUBBLE_ROAD_ARRIVAL_TITLE,rubbleSalvageDrop,
 } from './rubble-road-arrival.js';
 import {readRubbleRoadWorkshop} from './rubble-travel-workshop.js';
 
@@ -40,8 +40,12 @@ try {
   // Road arrival: fixed local pose + no persistence (never reads or writes the
   // user save). Map entry and direct startup keep the original plugin and save
   // behavior exactly.
+  const cargoBridge=roadArrival?window.frameElement?.ironHarborRubbleCargo:null;
   const adventure=roadArrival
-    ?(h=>installAdventure(h,{persist:false,travelWorkshop:readRubbleRoadWorkshop(location.search)}))
+    ?(h=>installAdventure(h,{
+      persist:false,travelWorkshop:readRubbleRoadWorkshop(location.search),
+      roadCargo:cargoBridge?.available()?{drop:rubbleSalvageDrop(),collect:cargoBridge.collect}:null,
+    }))
     :installAdventure;
   host=startField({
     standIns:false,

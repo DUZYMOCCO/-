@@ -4,6 +4,8 @@ import {timberCargoResumePoint} from '../03_field/fast-travel.js';
 import {bounds,byId,heightAt,terrainAt} from '../03_field/world.js';
 import {CATALOG,fieldSpawns} from '../04_encounters/catalog.js';
 
+import {RUBBLE_SALVAGE_ID,RUBBLE_SALVAGE_MATERIALS} from '../docs/regions-20261226/rubble/private-rubble-r180/rubble-road-arrival.js';
+
 // A private extension of the existing workshop payload. Keep old formats,
 // unrelated cargo, staged excavation, and destination/pose saves unchanged.
 const tracked=Object.freeze({
@@ -95,6 +97,9 @@ export function consumeRoadSpool(nextKit,currentKit,save){
 // Previously collected regular creatures only: unclaimed drops, raids and
 // non-material scenery retain the ordinary scene lifecycle.
 const sources=new Map(fieldSpawns().map(x=>[x.id,CATALOG[x.kind].materials]));
+sources.set(RUBBLE_SALVAGE_ID,RUBBLE_SALVAGE_MATERIALS);
+export const rubbleSalvageAvailable=profile=>profile?.rubbleSalvageRecovered!==true&&
+  !(readEncounter(profile)?.ids.includes(RUBBLE_SALVAGE_ID));
 const lootKeys=['scrap','shell','coil'];
 const empty=()=>({scrap:0,shell:0,coil:0});
 const validNumber=n=>Number.isFinite(n);
@@ -117,6 +122,7 @@ function spent(kit,row,totals){
 export function rememberEncounterCargo(profile,drop,player){
   const value=sources.get(drop.enemyId);
   if(!value)return profile; // Non-regular sources are not changed by this checkpoint.
+  if(drop.enemyId===RUBBLE_SALVAGE_ID&&!rubbleSalvageAvailable(profile))return null;
   const row=readEncounter(profile);
   if(row?.ids.includes(drop.enemyId)||!validPose(player)||!lootKeys.every(k=>(value[k]??0)===(drop.materials?.[k]??0)))return null;
   const checkpoint={x:player.x,z:player.z,heading:player.heading};
@@ -156,8 +162,10 @@ export function resumeEncounterCargo(profile,kit,host){
 }
 export const hasEncounterCargo=profile=>readEncounter(profile)!==null;
 export function depositEncounterCargo(profile){
-  if(!hasEncounterCargo(profile))return profile;
-  const {encounterCargo,...kept}=profile;return kept;
+  const row=readEncounter(profile);
+  if(!row)return profile;
+  const {encounterCargo,...kept}=profile;
+  return row.ids.includes(RUBBLE_SALVAGE_ID)?{...kept,rubbleSalvageRecovered:true}:kept;
 }
 export function spendEncounterCargo(nextKit,kit,profile,carried,used,defense){
   const row=readEncounter(profile);

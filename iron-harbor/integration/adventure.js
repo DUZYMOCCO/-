@@ -1,3 +1,4 @@
+import {rubbleSalvageDrop} from '../docs/regions-20261226/rubble/private-rubble-r180/rubble-road-arrival.js';
 import {REAR_GAUGE,rearGaugeCameraView,rearGaugeVisibility} from '../05_art/cart.js';
 import {seatTap,mainShotNote,currentShot,seatWeapon,hullPickCandidate} from './seat-controls.js';
 import {POST,canBoard} from '../04_encounters/town-watch.js';
@@ -1091,8 +1092,7 @@ export function installAdventure(host) {
   }
   host.on('event',onField);
   let pickupRetry=0;
-  const hooks={
-    rememberLoot(drop,pose){
+  function saveEncounterPickup(drop,pose){
       const next=roadCarry.rememberEncounterCargo(profileSave,drop,pose);
       if(next===profileSave)return true;
       if(!next)return false;
@@ -1105,7 +1105,20 @@ export function installAdventure(host) {
         return false;
       }
       pickupRetry=0;profileSave=next;saveStatus(true);return true;
+  }
+  const rubbleCargo=Object.freeze({
+    available:()=>roadCarry.rubbleSalvageAvailable(profileSave),
+    collect(){
+      if(!host.paused||!roadCarry.rubbleSalvageAvailable(profileSave))return false;
+      const drop=rubbleSalvageDrop();
+      if(!saveEncounterPickup(drop,player()))return false;
+      for(const [key,count] of Object.entries(drop.materials))battle.cargo[key]+=count;
+      state.hasPickedParts=true;
+      return true;
     },
+  });
+  const hooks={
+    rememberLoot:saveEncounterPickup,
     canSee(...args){return host.canSee?host.canSee(...args):true;},
     heightAt(x,z){return host.heightAt(x,z);},
     isBlocked(...args){return host.isBlocked?host.isBlocked(...args):false;},
@@ -1473,7 +1486,7 @@ export function installAdventure(host) {
   refuge.resume();
   return host.adventure={state:battle,getProfile:()=>profileSave,defense,citizens,defenseView:()=>citizenView(citizens),getRepairs:()=>repairs,getRepairView:()=>repairView(repairs),repairArt,
     // 非公開の試作入口：検証ずみ受領票の受信・待機一覧・本編工房での明示確定だけ。
-    minato:{offer:offerMinatoEvidence,pending:pendingMinatoClaims,confirm:confirmMinatoReceipt},dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);for(const kind of ['pointerdown','click'])document.removeEventListener(kind,releasePoncoInput,true);outlaws.dispose();guildBoard.dispose();salvagePanel.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post','seat-aiming');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
+    rubbleCargo,minato:{offer:offerMinatoEvidence,pending:pendingMinatoClaims,confirm:confirmMinatoReceipt},dispose(){document.removeEventListener('visibilitychange',stopSalvageTalk);stopSalvageTalk();salvageCaption.remove();globalThis.removeEventListener('storage',onStoreChange);for(const kind of ['pointerdown','click'])document.removeEventListener(kind,releasePoncoInput,true);outlaws.dispose();guildBoard.dispose();salvagePanel.dispose();salvageUI.remove();shotArt.dispose();ink.dispose();lookout.dispose();refuge.dispose();watchUI.remove();outcomeUI.remove();document.body.classList.remove('at-town-post','seat-aiming');reticle.remove();turretFrame.remove();nav.remove();for(const m of wreckModels)m.removeFromParent();
   canvas.removeEventListener('pointerdown',startAim);canvas.removeEventListener('pointermove',moveAim);
   for(const evt of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(evt,endAim);
   window.removeEventListener('blur',resetAimDrag);window.removeEventListener('orientationchange',resetAimDrag);

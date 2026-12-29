@@ -32,6 +32,14 @@ export const RUBBLE_ROAD_ARRIVAL=Object.freeze({
   speed:0,atHome:false,departed:true,roadBiome:"瓦礫の海",
 });
 
+// Existing field pickup model, placed along the traversable lane.
+export const RUBBLE_SALVAGE_ID='rubble-sea-wreck-cache';
+export const RUBBLE_SALVAGE_MATERIALS=Object.freeze({scrap:2});
+export function rubbleSalvageDrop(){
+  const {x,z}=rubbleR180RoutePosition(442);
+  return {id:'drop:'+RUBBLE_SALVAGE_ID,enemyId:RUBBLE_SALVAGE_ID,x,z:z+2.4,materials:{...RUBBLE_SALVAGE_MATERIALS}};
+}
+
 // Exact-token parser. Any missing/other value returns null so direct startup
 // and the normal map entry keep their original behavior.
 export function readRubbleRoadArrival(search=''){

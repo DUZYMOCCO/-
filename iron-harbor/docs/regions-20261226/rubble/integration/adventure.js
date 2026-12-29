@@ -136,6 +136,7 @@ export function installAdventure(host, options={}) {
       starter:raidStarter(),storyEligible:raidStoryEligible(raidSearch,storage)}));
   if(devSeed==null)setRaidContext(defense,{starter:raidStarter(),storyEligible:raidStoryEligible(raidSearch,storage)});
   const battle=hunt.createEncounters({loadout:current,defense});
+  if(options.roadCargo)battle.drops.push(options.roadCargo.drop);
   Object.assign(battle.cargo,remainingDefenseCargo(profileSave,kit));
   roadCarry.restoreEncounterCargo(profileSave,kit,battle);
   if(Object.values(battle.cargo).some(n=>n>0))state.hasPickedParts=true;
@@ -996,6 +997,14 @@ export function installAdventure(host, options={}) {
   let pickupRetry=0;
   const hooks={
     rememberLoot(drop,pose){
+      if(drop===options.roadCargo?.drop){
+        const now=performance.now();
+        if(now<pickupRetry)return false;
+        if(options.roadCargo.collect())return true;
+        pickupRetry=now+1400;
+        tell('回収を保存できません。素材は地面に残っています。',1400);
+        return false;
+      }
       const next=roadCarry.rememberEncounterCargo(profileSave,drop,pose);
       if(next===profileSave)return true;
       if(!next)return false;
