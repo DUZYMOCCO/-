@@ -1,0 +1,21 @@
+{
+  "towns": 165,
+  "near": 1162,
+  "cityMajor": 5112,
+  "cityCells": 119,
+  "phNear": 1100,
+  "railOk": true,
+  "aptOk": true,
+  "lazy": true,
+  "gameVersion": "4.17.0",
+  "revision": "188",
+  "loader": true,
+  "init": "function",
+  "files": 159,
+  "outerAfterFirstZoom": 2474,
+  "keys": [
+    "studio-shell-v245",
+    "game-konbini-3d-v38",
+    "game-tokorozawa-drive-v5"
+  ]
+}

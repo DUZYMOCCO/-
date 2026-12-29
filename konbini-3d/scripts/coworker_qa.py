@@ -44,19 +44,39 @@ def run():
               window.frame = (ms = 40) => { ui.loop(ui.lastTime + ms); cancelAnimationFrame(ui.rafId); };
             }""")
 
-            # 2. Minami (cashier: female, ponytail, no hammer, behind register)
+            # 2. Minami (cashier: female, ponytail, metal bat, behind register)
             page.evaluate("""() => {
               g.setCoworker('minami');
               g.start(false);
               g.spawnTimer = 999; g.nuisanceTimer = 999;
               g.player.x = -2.2; g.player.z = -1.6; g.player.yaw = -Math.PI * 0.72; g.player.pitch = -0.08;
-              g.aiClerk.x = -3.75; g.aiClerk.z = -3.75; g.aiClerk.yaw = 0.25;
+              g.aiClerk.x = -3.75; g.aiClerk.z = -3.75; g.aiClerk.yaw = 0.9;
               frame();
             }""")
             page.wait_for_timeout(120)
             page.screenshot(path=out / '02_minami_register.png')
             report['minami'] = page.evaluate("""() => ({
-              id: g.aiClerk.coworkerId, name: g.aiClerk.name, hasHammer: g.aiClerk.hasHammer,
+              id: g.aiClerk.coworkerId, name: g.aiClerk.name, weapon: g.aiClerk.weapon,
+              markers: Array.from(document.querySelectorAll('.k3-marker')).map(e => e.textContent),
+            })""")
+
+            # 2b. Minami swinging metal bat horizontally at indoor nuisance
+            page.evaluate("""() => {
+              g.setCoworker('minami');
+              g.start(false);
+              g.spawnTimer = 999; g.nuisanceTimer = 999;
+              const n = g.spawnNuisance('smoker');
+              n.x = 0.0; n.z = 0.7; n.state = 'acting';
+              g.aiClerk.x = -0.2; g.aiClerk.z = 1.95; g.aiClerk.yaw = Math.PI - 0.16;
+              g.aiClerk.state = 'chase_nuisance';
+              g.aiClerk.swingTimer = 0.18;
+              g.player.x = 1.65; g.player.z = 2.6; g.player.yaw = -Math.PI * 0.74; g.player.pitch = -0.06;
+              frame();
+            }""")
+            page.wait_for_timeout(120)
+            page.screenshot(path=out / '06_minami_bat_swing.png')
+            report['minamiBatSwing'] = page.evaluate("""() => ({
+              weapon: g.aiClerk.weapon, state: g.aiClerk.state, swingTimer: g.aiClerk.swingTimer,
               markers: Array.from(document.querySelectorAll('.k3-marker')).map(e => e.textContent),
             })""")
 

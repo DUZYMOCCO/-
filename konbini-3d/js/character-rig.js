@@ -67,6 +67,11 @@ function getSharedGeos(THREE) {
     clerkHammerShaft: new THREE.CylinderGeometry(0.016, 0.018, 0.36, 8),
     clerkHammerHead: new THREE.CylinderGeometry(0.048, 0.048, 0.17, 10),
     clerkHammerCap: new THREE.CylinderGeometry(0.052, 0.052, 0.022, 10),
+    clerkBatKnob: new THREE.SphereGeometry(0.022, 8, 6),
+    clerkBatGrip: new THREE.CylinderGeometry(0.015, 0.017, 0.22, 10),
+    clerkBatBarrel: new THREE.CylinderGeometry(0.034, 0.016, 0.52, 12),
+    clerkBatTip: new THREE.SphereGeometry(0.034, 10, 8),
+    clerkBatRing: new THREE.CylinderGeometry(0.027, 0.025, 0.045, 12),
   };
   geoCache.set(THREE, g);
   return g;
@@ -609,6 +614,29 @@ export function createHumanRig(THREE, cust) {
     );
     bag.position.set(0, -0.32, 0.05);
     armR.elbow.add(bag);
+  }
+  let clerkWeaponProp = null;
+  if (cust.kind === 'clerk' && (cust.weapon === 'bat' || (cust.gender === 'female' && cust.hasHammer === false))) {
+    // 女性同僚のアルミ金属バット（黒グリップ＋ノブ＋高メタリック銀バレル＋アクセント帯）
+    const bGrp = new THREE.Group();
+    const darkGripMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.9 });
+    const metalBatMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.18, envMapIntensity: 1.35 });
+    const accentBatMat = new THREE.MeshStandardMaterial({ color: cust.accentColor || '#f472b6', roughness: 0.35, metalness: 0.25 });
+    const knob = new THREE.Mesh(g.clerkBatKnob, darkGripMat);
+    knob.position.set(0, -0.02, 0);
+    const grip = new THREE.Mesh(g.clerkBatGrip, darkGripMat);
+    grip.position.set(0, 0.09, 0);
+    const barrel = new THREE.Mesh(g.clerkBatBarrel, metalBatMat);
+    barrel.position.set(0, 0.45, 0);
+    const ring = new THREE.Mesh(g.clerkBatRing, accentBatMat);
+    ring.position.set(0, 0.37, 0);
+    const tip = new THREE.Mesh(g.clerkBatTip, metalBatMat);
+    tip.position.set(0, 0.71, 0);
+    bGrp.add(knob, grip, barrel, ring, tip);
+    bGrp.position.set(0, -0.22, 0.04);
+    bGrp.rotation.set(Math.PI * 0.36, 0, -0.18);
+    armR.elbow.add(bGrp);
+    clerkWeaponProp = bGrp;
   } else if (cust.kind === 'clerk' && cust.hasHammer !== false) {
     // 店員の正位置ピコハン風ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
     const hGrp = new THREE.Group();
@@ -634,6 +662,7 @@ export function createHumanRig(THREE, cust) {
     hGrp.position.set(0, -0.24, 0.05);
     hGrp.rotation.x = Math.PI * 0.42; // 肘が下に垂れていても前上にしっかり構える
     armR.elbow.add(hGrp);
+    clerkWeaponProp = hGrp;
   } else if (cust.nuisanceType === 'jaywalker') {
     const stick = new THREE.Mesh(
       g.selfieStick,
@@ -684,6 +713,7 @@ export function createHumanRig(THREE, cust) {
     alertRing,
     basketProp,
     clerkCarryBox,
+    clerkWeaponProp,
     faceMat,
     faceTex,
     koFaceTex,
@@ -738,6 +768,9 @@ export function updateHumanRig(rig, cust) {
   }
   if (rig.clerkCarryBox) {
     rig.clerkCarryBox.visible = Boolean(cust.kind === 'clerk' && cust.carryingBox);
+  }
+  if (rig.clerkWeaponProp) {
+    rig.clerkWeaponProp.visible = !(cust.carryingBox && !(cust.swingTimer > 0));
   }
 
   // 消滅フェード（最後の0.45秒はスッと小さくなって自然に退場）
@@ -985,32 +1018,7 @@ export function updateHumanRig(rig, cust) {
       rig.legL.hip.rotation.set(0.12 * kick, 0, 0.1);
       rig.armL.shoulder.rotation.set(0.45 * kick, 0, 0.45);
       rig.armR.shoulder.rotation.set(0.45 * kick, 0, -0.45);
-    } else if (cust.kind === 'clerk' && cust.hasHammer !== false) {
-    // 店員の正位置ピコハン風ヘビーハンマー（下がグリップ、上が赤い打撃ヘッド！）
-    const hGrp = new THREE.Group();
-    const shaft = new THREE.Mesh(
-      g.clerkHammerShaft,
-      new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.58 })
-    );
-    shaft.position.y = 0.16;
-    const headDrum = new THREE.Mesh(
-      g.clerkHammerHead,
-      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.34, metalness: 0.35 })
-    );
-    headDrum.rotation.x = Math.PI * 0.5;
-    headDrum.position.set(0, 0.33, 0);
-    const capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.28, metalness: 0.55 });
-    const capF = new THREE.Mesh(g.clerkHammerCap, capMat);
-    capF.rotation.x = Math.PI * 0.5;
-    capF.position.set(0, 0.33, 0.09);
-    const capB = new THREE.Mesh(g.clerkHammerCap, capMat);
-    capB.rotation.x = Math.PI * 0.5;
-    capB.position.set(0, 0.33, -0.09);
-    hGrp.add(shaft, headDrum, capF, capB);
-    hGrp.position.set(0, -0.24, 0.05);
-    hGrp.rotation.x = Math.PI * 0.42; // 肘が下に垂れていても前上にしっかり構える
-    armR.elbow.add(hGrp);
-  } else if (cust.nuisanceType === 'jaywalker') {
+    } else if (cust.nuisanceType === 'jaywalker') {
       const d = Math.sin(cust.animTime * 7.5);
       rig.hips.position.set(0, 0.88 + Math.abs(d) * 0.07, 0);
       rig.hips.rotation.set(0, d * 0.28, d * 0.12);
@@ -1061,13 +1069,31 @@ export function updateHumanRig(rig, cust) {
     }
   }
 
-  // AI店員のハンマー豪快振り下ろしオーバーライド / 補充箱抱えポーズ
+  // AI店員のハンマー豪快振り下ろし / 金属バット水平フルスイング / 補充箱抱えポーズ
   if (cust.kind === 'clerk' && cust.swingTimer > 0) {
-    const p = 1 - Math.min(1, cust.swingTimer / 0.30);
-    const swing = p < 0.28 ? -p / 0.28 : Math.sin(((p - 0.28) / 0.72) * Math.PI);
-    rig.spine.rotation.x = 0.22 * swing;
-    rig.armR.shoulder.rotation.set(-1.9 + swing * 1.45, 0, -0.12);
-    rig.armR.elbow.rotation.set(-0.35 + swing * 0.2, 0, 0);
+    if (cust.weapon === 'bat') {
+      const p = 1 - Math.min(1, cust.swingTimer / 0.34);
+      if (p < 0.26) {
+        const k = p / 0.26;
+        rig.spine.rotation.set(0.06, -0.55 * k, 0);
+        rig.armR.shoulder.rotation.set(-1.15, -0.65 * k, -0.55 * k);
+        rig.armR.elbow.rotation.set(-0.35, 0, 0);
+        rig.armL.shoulder.rotation.set(-0.75 * k, 0.35 * k, 0.2);
+      } else {
+        const k = Math.min(1, (p - 0.26) / 0.74);
+        const s = Math.sin(k * Math.PI * 0.5);
+        rig.spine.rotation.set(0.08, -0.55 + s * 1.40, 0);
+        rig.armR.shoulder.rotation.set(-1.22, -0.65 + s * 1.80, -0.55 + s * 0.38);
+        rig.armR.elbow.rotation.set(-0.22, 0, 0);
+        rig.armL.shoulder.rotation.set(-0.95, 0.35 - s * 0.45, 0.12);
+      }
+    } else {
+      const p = 1 - Math.min(1, cust.swingTimer / 0.30);
+      const swing = p < 0.28 ? -p / 0.28 : Math.sin(((p - 0.28) / 0.72) * Math.PI);
+      rig.spine.rotation.x = 0.22 * swing;
+      rig.armR.shoulder.rotation.set(-1.9 + swing * 1.45, 0, -0.12);
+      rig.armR.elbow.rotation.set(-0.35 + swing * 0.2, 0, 0);
+    }
   } else if (cust.kind === 'clerk' && cust.carryingBox) {
     rig.armL.shoulder.rotation.set(-0.82, 0, 0.32);
     rig.armR.shoulder.rotation.set(-0.82, 0, -0.32);

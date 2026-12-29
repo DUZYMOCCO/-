@@ -47,7 +47,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.16.0';
+export const GAME_VERSION = '4.17.0';
 export const SHELF_MAX_STOCK = 8;
 export const SHELF_LOW_THRESHOLD = 3;
 
@@ -66,18 +66,21 @@ export const COWORKER_ROSTER = [
     capColor: '#0284c7',
     headbandColor: null,
     accentColor: '#f472b6',
+    weapon: 'bat',
     hasHammer: false,
     handlesCheckout: true,
-    handlesNuisance: false,
-    indoorOnlyNuisance: false,
+    handlesNuisance: true,
+    indoorOnlyNuisance: true,
+    nuisancePriority: 'secondary',
+    nuisanceActingOnly: true,
     handlesClean: false,
     handlesRestock: false,
     restockThreshold: SHELF_LOW_THRESHOLD,
     scanInterval: 0.42,
     speed: 3.1,
-    chaseSpeed: 3.4,
+    chaseSpeed: 3.8,
     idleSpotKey: 'coworkerRegister',
-    intro: 'レジはお任せ！売場と撃退を回そう',
+    intro: 'レジ最優先！店内迷惑客はバットでカキーン',
   },
   {
     id: 'genta',
@@ -93,10 +96,13 @@ export const COWORKER_ROSTER = [
     capColor: null,
     headbandColor: '#ef4444',
     accentColor: '#ef4444',
+    weapon: 'hammer',
     hasHammer: true,
     handlesCheckout: false,
     handlesNuisance: true,
     indoorOnlyNuisance: false,
+    nuisancePriority: 'primary',
+    nuisanceActingOnly: false,
     handlesClean: true,
     handlesRestock: false,
     restockThreshold: SHELF_LOW_THRESHOLD,
@@ -120,18 +126,21 @@ export const COWORKER_ROSTER = [
     capColor: '#0f766e',
     headbandColor: null,
     accentColor: '#34d399',
+    weapon: 'bat',
     hasHammer: false,
     handlesCheckout: false,
-    handlesNuisance: false,
-    indoorOnlyNuisance: false,
+    handlesNuisance: true,
+    indoorOnlyNuisance: true,
+    nuisancePriority: 'secondary',
+    nuisanceActingOnly: true,
     handlesClean: true,
     handlesRestock: true,
     restockThreshold: 6,
     scanInterval: 1.0,
     speed: 3.7,
-    chaseSpeed: 3.7,
+    chaseSpeed: 3.9,
     idleSpotKey: 'coworkerAisle',
-    intro: '棚と掃除はお任せ！レジと撃退を回そう',
+    intro: '品出し＆掃除担当！店内迷惑客はバットで一閃',
   },
   {
     id: 'ren',
@@ -147,10 +156,13 @@ export const COWORKER_ROSTER = [
     capColor: '#0f8a4c',
     headbandColor: null,
     accentColor: '#38bdf8',
+    weapon: 'hammer',
     hasHammer: true,
     handlesCheckout: true,
     handlesNuisance: true,
     indoorOnlyNuisance: true,
+    nuisancePriority: 'primary',
+    nuisanceActingOnly: false,
     handlesClean: true,
     handlesRestock: true,
     restockThreshold: 4,
@@ -393,6 +405,12 @@ const PUNCH_SHOUTS = [
   'お客様は神様じゃねぇ！',
 ];
 
+const BAT_SHOUTS = [
+  'カキィィン！！',
+  '場外ホームランッ！！',
+  'ナイスバッティングゥ！！',
+];
+
 export function createRng(seed) {
   let a = (seed >>> 0) || 1;
   return () => {
@@ -467,10 +485,13 @@ export class KonbiniActionGame {
         capColor: '#0f8a4c',
         headbandColor: null,
         accentColor: '#ea580c',
+        weapon: 'hammer',
         hasHammer: true,
         handlesCheckout: true,
         handlesNuisance: true,
         indoorOnlyNuisance: false,
+        nuisancePriority: 'primary',
+        nuisanceActingOnly: false,
         handlesClean: true,
         handlesRestock: true,
         restockThreshold: SHELF_LOW_THRESHOLD,
@@ -512,10 +533,13 @@ export class KonbiniActionGame {
       capColor: p.capColor,
       headbandColor: p.headbandColor || null,
       accentColor: p.accentColor || '#ea580c',
+      weapon: p.weapon || (p.hasHammer ? 'hammer' : 'bat'),
       hasHammer: Boolean(p.hasHammer),
       handlesCheckout: Boolean(p.handlesCheckout),
       handlesNuisance: Boolean(p.handlesNuisance),
       indoorOnlyNuisance: Boolean(p.indoorOnlyNuisance),
+      nuisancePriority: p.nuisancePriority || 'primary',
+      nuisanceActingOnly: Boolean(p.nuisanceActingOnly),
       handlesClean: Boolean(p.handlesClean),
       handlesRestock: Boolean(p.handlesRestock),
       restockThreshold: p.restockThreshold ?? SHELF_LOW_THRESHOLD,
@@ -1412,7 +1436,12 @@ export class KonbiniActionGame {
     const ndx = dirX / dNorm;
     const ndz = dirZ / dNorm;
 
-    const fallStyle = this._pickFallStyle(forcedFallStyle);
+    const weapon = isClerk ? (this.aiClerk?.weapon || 'hammer') : 'hammer';
+    const pickedFall =
+      forcedFallStyle === null && weapon === 'bat' && this.rng() < 0.78
+        ? 'launched'
+        : forcedFallStyle;
+    const fallStyle = this._pickFallStyle(pickedFall);
     const fallSide = this.rng() < 0.5 ? -1 : 1;
 
     best.state = 'launched';
@@ -1479,7 +1508,8 @@ export class KonbiniActionGame {
         this.shakeTimer = 0.10;
       }
       if (watchingClerk) {
-        this.shoutText = PUNCH_SHOUTS[Math.floor(this.rng() * PUNCH_SHOUTS.length)];
+        const shouts = weapon === 'bat' ? BAT_SHOUTS : PUNCH_SHOUTS;
+        this.shoutText = shouts[Math.floor(this.rng() * shouts.length)];
         this.shoutTimer = 1.05;
         this.events.push({
           type: 'punchHit',
@@ -1487,14 +1517,19 @@ export class KonbiniActionGame {
           fallStyle,
           combo: this.combo,
           byClerk: isClerk,
+          weapon,
           x: best.x,
           y: 1.25,
           z: best.z,
         });
         const clerkIcon = this.aiClerk?.icon || '👷';
         const clerkName = this.aiClerk?.name || '店員';
+        const clerkMsg =
+          weapon === 'bat'
+            ? `⚾ ${clerkName}がカキーンと撃退！ +¥${bonus}`
+            : `${clerkIcon} ${clerkName}が撃退！ +¥${bonus}`;
         this._setNotice(
-          isClerk ? `${clerkIcon} ${clerkName}が撃退！ +¥${bonus}` : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
+          isClerk ? clerkMsg : `💥 撃退！ +¥${bonus}（${this.combo}連続）`,
           'good',
           1.8
         );
@@ -1767,6 +1802,39 @@ export class KonbiniActionGame {
     this._moveToward(clerk, wx, wz, speed, dt);
   }
 
+  _tryClerkChaseNuisance(clerk, dt, defer, chaseSpeed) {
+    if (clerk.handlesNuisance === false) return false;
+    let bestNuis = null;
+    let bestDist = Infinity;
+    for (const c of this.customers) {
+      if (c.kind !== 'nuisance' || c.state === 'launched') continue;
+      if (c.state === 'breaching' && c.y > 2.2) continue;
+      if (clerk.indoorOnlyNuisance && c.outdoor) continue;
+      if (clerk.nuisanceActingOnly && c.state !== 'acting' && c.state !== 'escaping') continue;
+      if (defer && dist2D(this.player.x, this.player.z, c.x, c.z) <= 2.5) continue;
+      const d = dist2D(clerk.x, clerk.z, c.x, c.z);
+      if (d < bestDist) {
+        bestDist = d;
+        bestNuis = c;
+      }
+    }
+    if (!bestNuis) return false;
+    clerk.state = 'chase_nuisance';
+    clerk.targetUid = bestNuis.uid;
+    const reach = clerk.weapon === 'bat' ? 1.7 : 1.65;
+    if (bestDist <= reach) {
+      clerk.yaw = Math.atan2(bestNuis.x - clerk.x, bestNuis.z - clerk.z);
+      if (clerk.swingCooldown <= 0) {
+        clerk.swingTimer = clerk.weapon === 'bat' ? 0.34 : 0.30;
+        clerk.swingCooldown = 0.55;
+        this._knockoutCustomer(bestNuis, clerk.x, clerk.z, clerk.yaw, true);
+      }
+    } else {
+      this._steerClerkToward(clerk, bestNuis.x, bestNuis.z, chaseSpeed, dt);
+    }
+    return true;
+  }
+
   _stepAiClerk(dt) {
     const clerk = this.aiClerk;
     if (!clerk) return;
@@ -1781,37 +1849,9 @@ export class KonbiniActionGame {
     const baseSpeed = clerk.speed ?? 3.2;
     const chaseSpeed = clerk.chaseSpeed ?? 4.2;
 
-    // 1. 最優先：迷惑客を追いかけてハンマーで撃退！（役割対応＆プレイヤー至近は譲る）
-    if (clerk.handlesNuisance !== false) {
-      let bestNuis = null;
-      let bestDist = Infinity;
-      for (const c of this.customers) {
-        if (c.kind !== 'nuisance' || c.state === 'launched') continue;
-        if (c.state === 'breaching' && c.y > 2.2) continue;
-        if (clerk.indoorOnlyNuisance && c.outdoor) continue;
-        if (defer && dist2D(this.player.x, this.player.z, c.x, c.z) <= 2.5) continue;
-        const d = dist2D(clerk.x, clerk.z, c.x, c.z);
-        if (d < bestDist) {
-          bestDist = d;
-          bestNuis = c;
-        }
-      }
-
-      if (bestNuis) {
-        clerk.state = 'chase_nuisance';
-        clerk.targetUid = bestNuis.uid;
-        if (bestDist <= 1.65) {
-          clerk.yaw = Math.atan2(bestNuis.x - clerk.x, bestNuis.z - clerk.z);
-          if (clerk.swingCooldown <= 0) {
-            clerk.swingTimer = 0.30;
-            clerk.swingCooldown = 0.55;
-            this._knockoutCustomer(bestNuis, clerk.x, clerk.z, clerk.yaw, true);
-          }
-        } else {
-          this._steerClerkToward(clerk, bestNuis.x, bestNuis.z, chaseSpeed, dt);
-        }
-        return;
-      }
+    // 1. primary（ゲンタ・レン・見学オート）は迷惑客撃退を最優先
+    if (clerk.nuisancePriority !== 'secondary' && this._tryClerkChaseNuisance(clerk, dt, defer, chaseSpeed)) {
+      return;
     }
 
     // 2. カウンター上の商品を自動スキャン（シフト中はプレイヤーがレジ前にいる間は譲る）
@@ -1930,6 +1970,11 @@ export class KonbiniActionGame {
           return;
         }
       }
+    }
+
+    // 4.5 secondary（ミナミ・ハルカ）は本務が空いたら店内迷惑客をバットで一閃！
+    if (clerk.nuisancePriority === 'secondary' && this._tryClerkChaseNuisance(clerk, dt, defer, chaseSpeed)) {
+      return;
     }
 
     // 5. 待機位置（レンはプレイヤーがレジ前にいる間は通路奥へ自然に退く）

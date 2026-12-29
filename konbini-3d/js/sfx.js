@@ -212,6 +212,38 @@ export function playPunchWrong() {
   playSample('punch_wrong', { volume: 0.82, rateMin: 0.97, rateMax: 1.03 });
 }
 
+export function playBatCrack() {
+  if (sound.isMuted) return false;
+  prefetchAll();
+  const c = ensureCtx();
+  if (!c) return false;
+  // ① 硬い芯アタック（「カッ！」）
+  playSample('punch_baki', { volume: 0.52, rateMin: 1.18, rateMax: 1.28 });
+  // ② アルミ金属バットの非整数倍音共鳴（「カキィィーン！！」＋ 34Hz うなり）
+  const now = c.currentTime;
+  const pitch = 0.97 + Math.random() * 0.06;
+  const modes = [
+    { hz: 2160 * pitch, dur: 0.62, gain: 0.24, type: 'triangle' },
+    { hz: 2194 * pitch, dur: 0.56, gain: 0.19, type: 'sine' },
+    { hz: 3490 * pitch, dur: 0.36, gain: 0.14, type: 'sine' },
+    { hz: 4820 * pitch, dur: 0.15, gain: 0.09, type: 'sine' },
+  ];
+  for (const m of modes) {
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = m.type;
+    osc.frequency.setValueAtTime(m.hz * 1.012, now);
+    osc.frequency.exponentialRampToValueAtTime(m.hz, now + 0.025);
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(m.gain, now + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0006, now + m.dur);
+    osc.connect(g).connect(masterBus);
+    osc.start(now);
+    osc.stop(now + m.dur + 0.02);
+  }
+  return true;
+}
+
 export function playCheckout() {
   playSample('checkout_chime', { volume: 0.92, rateMin: 0.99, rateMax: 1.02 });
 }

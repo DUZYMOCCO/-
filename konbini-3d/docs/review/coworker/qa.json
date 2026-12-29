@@ -3,9 +3,17 @@
   "minami": {
     "id": "minami",
     "name": "ミナミ",
-    "hasHammer": false,
+    "weapon": "bat",
     "markers": [
       "👩 ミナミ · レジ"
+    ]
+  },
+  "minamiBatSwing": {
+    "weapon": "bat",
+    "state": "chase_nuisance",
+    "swingTimer": 0.34,
+    "markers": [
+      "👩 ミナミ · バット撃退！"
     ]
   },
   "genta": {

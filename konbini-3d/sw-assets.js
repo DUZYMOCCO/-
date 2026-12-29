@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v37',
-  gameVersion: '4.16.0',
+  version: 'v38',
+  gameVersion: '4.17.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',

@@ -1,5 +1,22 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-29　v4.17.0 / v38　女性同僚の金属バット装備＆「カキーン！」打球音実装
+
+- **やったこと**:
+  1. `js/engine.js`（`GAME_VERSION = '4.17.0'`）：`COWORKER_ROSTER` と `_createClerkEntity` に `weapon`（女性 `minami`/`haruka`＝`'bat'`、男性 `genta`/`ren`・見学オート＝`'hammer'`）、`nuisancePriority`（ミナミ・ハルカ＝`'secondary'`）、`nuisanceActingOnly` を追加。`_tryClerkChaseNuisance` を切り出し、本務が空いたときに店内迷惑客をバットで一閃。バット撃退時は高確率 `78%` で放物線ホームラン（`'launched'`）＋`BAT_SHOUTS`＋`punchHit.weapon = 'bat'`＋`⚾ …がカキーンと撃退！`。
+  2. `js/character-rig.js`：共有ジオメトリによるアルミ金属バット 3D モデル（黒グリップ・ノブ・高メタリック銀バレル・先端キャップ・パーソナルカラー帯）を追加。箱抱え中は `clerkWeaponProp` を非表示化。スイング時は野球の水平フルスイングアニメーションを再生。
+  3. `js/sfx.js`：`playBatCrack()` を新規エクスポート（`punch_baki` 硬質アタック＋アルミバットの非整数倍音 `2160/2194/3490/4820 Hz`＆34Hz うなり金属共鳴）。
+  4. `js/scene-controller.js` / `js/index.js`：`spawnHitBurst(..., isBat)` で白銀×水色×金の 18 粒スパーク、マーカー `· バット撃退！`、イベント分岐 `ev.weapon === 'bat' ? playBatCrack() : playPunchHit(...)` を接続。`sw-assets.js`（`v38` / `4.17.0`）、`scripts/cache_qa.py`（旧 `v37` パージ）、`tests/coworker.test.mjs`、`scripts/coworker_qa.py`（`06_minami_bat_swing.png` 追加）を更新。
+- **なぜ**: ユーザー要望「女性の同僚はバット。カキーンといい音がする」を実現し、ミナミとハルカに爽快な武器個性とホームラン撃退演出を与えるため。
+- **検証結果（PC Chromium）**:
+  - `node --test --test-concurrency=1 tests/*.test.mjs`：**107/107 合格**。
+  - `node -e "import('./js/character-rig.js')"`：`rig ok`。
+  - `python -B -X utf8 scripts/route_qa.py cache`：**合格**（`game-konbini-3d-v38` / `4.17.0` / 159ファイル・旧 `v37` 削除確認）。
+  - `python -B -X utf8 scripts/coworker_qa.py`：**合格**（エラー 0、`02_minami_register.png`・`06_minami_bat_swing.png`・`04_haruka_restock.png` 目視確認）。
+- **つまずいた点**:
+  - `character-rig.js` 編集時、既存の `updateHumanRig` 内の古いデッドコピー（`else if (cust.kind === 'clerk')`）にも置換が当たって括弧が不整合になり、`route_qa.py cache` で `SyntaxError: Unexpected token 'export'` を検出 → デッドブロックを除去し、`createHumanRig` の `litterer` 閉じ括弧を補って解消。
+- **残したこと**: **iPhone実機検証は未実施**（実機での「カキーン！」音量バランスは要確認）。
+
 ## 2026-12-29　v4.16.0 / v37　同僚AI店員4タイプ共同勤務＆役割協調システム実装
 
 - **やったこと**:

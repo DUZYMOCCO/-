@@ -1,6 +1,14 @@
-# 僕、アルバイトォォ！3D — v4.16.0 / v37
+# 僕、アルバイトォォ！3D — v4.17.0 / v38
 
-## 同僚AI店員（4タイプ共同勤務＆役割協調）実装　2026-12-29
+## 女性同僚の金属バット装備＆「カキーン！」打球音実装　2026-12-29
+
+[ミナミ＆バット](review/coworker/02_minami_register.png) ・ [水平フルスイング撃退](review/coworker/06_minami_bat_swing.png) ・ [ハルカ品出し](review/coworker/04_haruka_restock.png)
+
+- **女性同僚（ミナミ・ハルカ）の武器変更**: アルミ金属バット（黒グリップ＋銀高メタリックバレル＋パーソナルカラー帯）を装備。箱抱え中は干渉防止のため自動非表示。男性同僚（ゲンタ・レン）と見学オート店員は従来どおりハンマー。
+- **「カキーン！」打球音＆ホームラン演出**: `sfx.js` に `playBatCrack()`（硬質打撃初動＋`2160/2194/3490/4820 Hz` 非整数倍音＋34Hz うなりの金属共鳴）を追加。本務（ミナミ＝レジ、ハルカ＝品出し・掃除）が空いたときに店内迷惑客（`acting`/`escaping`）へ水平フルスイングを叩き込み、高確率（78%）で放物線ホームラン（叫び：`カキィィン！！` / `場外ホームランッ！！` / `ナイスバッティングゥ！！`）＋白銀・水色・金の18粒スパーク。
+- **検証結果（PC Chromium）**: Node **107/107 合格**、`coworker_qa.py`（`06_minami_bat_swing.png` 含む・エラー0）合格、`route_qa.py cache`（`game-konbini-3d-v38` / `4.17.0` / 159ファイル・旧 `v37` 削除確認）合格。**iPhone実機は未検証**。
+
+## 同僚AI店員（4タイプ共同勤務＆役割協調）実装　2026-12-29　v4.16.0 時点
 
 [タイトル切替](review/coworker/01_title_coworker.png) ・ [ミナミ（レジ番）](review/coworker/02_minami_register.png) ・ [ゲンタ（用心棒）](review/coworker/03_genta_bouncer.png) ・ [ハルカ（品出し）](review/coworker/04_haruka_restock.png) ・ [縦画面](review/coworker/05_phone_layout.png)
 

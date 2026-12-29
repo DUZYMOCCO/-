@@ -7,6 +7,7 @@ import {
   createRng,
   KonbiniActionGame,
 } from '../js/engine.js';
+import { playBatCrack } from '../js/sfx.js';
 
 function stepFor(game, seconds, dt = 0.05) {
   let t = 0;
@@ -45,17 +46,31 @@ test('shift starts with 1 coworker rotating by day and cycling cleanly via cycle
   assert.equal(g.selectedCoworkerId, null);
 });
 
-test('minami (cashier) yields register when player is near, scans when away, and ignores nuisance/restock', () => {
+test('female coworkers equip metal bat and male coworkers equip hammer; playBatCrack is exported', () => {
+  assert.equal(typeof playBatCrack, 'function');
+  const byId = Object.fromEntries(COWORKER_ROSTER.map((c) => [c.id, c]));
+  assert.equal(byId.minami.weapon, 'bat');
+  assert.equal(byId.haruka.weapon, 'bat');
+  assert.equal(byId.genta.weapon, 'hammer');
+  assert.equal(byId.ren.weapon, 'hammer');
+});
+
+test('minami (cashier) prioritizes checkout, defers register when player is near, and swings bat at indoor nuisance when free', () => {
   const g = new KonbiniActionGame(createRng(12));
   g.setCoworker('minami');
   g.start();
   g.spawnTimer = 999;
   g.nuisanceTimer = 999;
+  assert.equal(g.aiClerk.weapon, 'bat');
 
-  // 迷惑客や減った棚には手を出さない
+  // 屋外迷惑客は追いかけない、減った棚も触らない
+  const outNuis = g.spawnNuisance('fireworks');
+  outNuis.x = 0.5; outNuis.z = 9.8; outNuis.state = 'acting';
+  g.getShelf('drink_cooler').stock = 1;
+
+  // 店内迷惑客を配置
   const nuis = g.spawnNuisance('smoker');
   nuis.x = 0.0; nuis.z = 1.2; nuis.state = 'acting';
-  g.getShelf('drink_cooler').stock = 1;
 
   // レジ待ち商品を1点配置
   const cust = g.spawnNormalCustomer();
@@ -67,21 +82,30 @@ test('minami (cashier) yields register when player is near, scans when away, and
   g.step(0.05);
   assert.equal(g.counterItems.length, 1);
 
-  // プレイヤーがレジ前にいる間はミナミは譲る
+  // プレイヤーがレジ前にいる間はミナミはレジを譲り、遠方の店内迷惑客をバットで撃退に向かう
   g.player.x = SPOTS.registerWork.x;
   g.player.z = SPOTS.registerWork.z;
-  stepFor(g, 2.0);
-  assert.equal(g.counterItems.length, 1, 'minami must defer checkout while player stands at register');
-  assert.equal(nuis.state, 'acting', 'minami must not fight nuisances');
+  let sawBatHit = false;
+  for (let i = 0; i < 180; i++) {
+    g.step(0.05);
+    for (const ev of g.drainEvents()) {
+      if (ev.type === 'punchHit' && ev.byClerk && ev.weapon === 'bat') sawBatHit = true;
+    }
+    if (sawBatHit) break;
+  }
+  assert.equal(sawBatHit, true, 'minami must emit weapon=bat punchHit when knocking out indoor nuisance');
+  assert.equal(nuis.state, 'launched', 'minami must knock out indoor nuisance with bat');
+  assert.equal(outNuis.state, 'acting', 'minami must ignore outdoor nuisances');
   assert.equal(g.getShelf('drink_cooler').stock, 1, 'minami must not restock shelves');
+  assert.equal(g.counterItems.length, 1, 'minami must defer register while player stands there');
 
-  // プレイヤーが売場へ離れるとミナミが素早くスキャン完了
+  // プレイヤーが売場へ離れるとミナミがレジへ戻ってスキャン完了
   g.player.x = 2.0;
   g.player.z = 2.0;
-  stepFor(g, 1.5);
+  stepFor(g, 4.0);
   assert.equal(g.counterItems.length, 0, 'minami must scan counter items when player leaves register');
   assert.equal(g.servedCount, 1);
-  assert.equal(g.sales, 160);
+  assert.equal(g.sales >= 160, true);
 });
 
 test('genta (bouncer) defeats indoor & outdoor nuisances, defers nearest nuisance to player, and skips checkout', () => {
@@ -145,6 +169,22 @@ test('haruka (restocker) cleans mess and avoids shelf where player carries a box
   g.messes.push({ id: 501, kind: 'trash', x: 0.2, z: -1.4 });
   stepFor(g, 3.0);
   assert.equal(g.messes.length, 0, 'haruka must clean messes away from player');
+
+  // 棚が埋まっていて掃除が終われば、店内迷惑客を金属バットで撃退！
+  leftShelf.stock = SHELF_MAX_STOCK;
+  const nuis = g.spawnNuisance('smoker');
+  nuis.x = 0.2; nuis.z = 0.8; nuis.state = 'acting';
+  g.player.x = 4.0; g.player.z = 3.5;
+  let sawHarukaBat = false;
+  for (let i = 0; i < 160; i++) {
+    g.step(0.05);
+    for (const ev of g.drainEvents()) {
+      if (ev.type === 'punchHit' && ev.byClerk && ev.weapon === 'bat') sawHarukaBat = true;
+    }
+    if (sawHarukaBat) break;
+  }
+  assert.equal(sawHarukaBat, true, 'haruka must knock out indoor nuisance with metal bat when idle');
+  assert.equal(nuis.state, 'launched');
 });
 
 test('ren (helper) fills in at register when away, yields and moves to aisle when player is at register, ignores outdoor nuisances', () => {

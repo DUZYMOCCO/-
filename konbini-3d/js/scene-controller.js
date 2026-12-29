@@ -9,9 +9,9 @@ import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=37';
-import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=37';
+import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=38';
 import {homeShot} from './home-plan.js?v=35';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=37';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=38';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 
 const SKY_LANDMARKS = [
@@ -695,23 +695,25 @@ export class Konbini3DView {
     }
   }
 
-  spawnHitBurst(x, y, z, isGood = true) {
+  spawnHitBurst(x, y, z, isGood = true, isBat = false) {
+    const batColors = ['#e2e8f0', '#bae6fd', '#fde047'];
     const col = isGood ? '#fde047' : '#f87171';
-    for (let i = 0; i < 14; i++) {
+    const count = isBat ? 18 : 14;
+    for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(
         this.sparkGeo,
-        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? col : '#ffffff' })
+        new THREE.MeshBasicMaterial({ color: isBat ? batColors[i % batColors.length] : (i % 2 === 0 ? col : '#ffffff') })
       );
       m.position.set(x, y, z);
-      const ang = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
-      const spd = 2.8 + Math.random() * 4.5;
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+      const spd = isBat ? (3.6 + Math.random() * 5.2) : (2.8 + Math.random() * 4.5);
       this.scene.add(m);
       this.particles.push({
         mesh: m,
         vx: Math.cos(ang) * spd,
-        vy: 1.5 + Math.random() * 4.0,
+        vy: (isBat ? 2.1 : 1.5) + Math.random() * 4.0,
         vz: Math.sin(ang) * spd,
-        life: 0.45 + Math.random() * 0.2,
+        life: (isBat ? 0.52 : 0.45) + Math.random() * 0.2,
       });
     }
   }
@@ -1300,7 +1302,7 @@ export class Konbini3DView {
       if (game.phase === 'playing') {
         const icon = ck.icon || '👷';
         const name = ck.name || '店員';
-        if (ck.state === 'chase_nuisance') ckLabel = `${icon} ${name} · 撃退へ！`;
+        if (ck.state === 'chase_nuisance') ckLabel = ck.weapon === 'bat' ? `${icon} ${name} · バット撃退！` : `${icon} ${name} · 撃退へ！`;
         else if (ck.state === 'to_supply' || ck.state === 'to_restock' || ck.carryingBox) ckLabel = `${icon} ${name} · 品出し`;
         else if (ck.state === 'to_mess') ckLabel = `${icon} ${name} · 掃除`;
         else if (ck.state === 'to_register' || (ck.handlesCheckout && game.counterItems.length > 0)) ckLabel = `${icon} ${name} · レジ`;
