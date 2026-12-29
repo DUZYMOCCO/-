@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {KonbiniActionGame,setTownColliders,clearTownColliders} from '../js/engine.js';
 import {Ragdolls} from '../js/ragdoll.js';
-import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=25';
+import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=27';
 import {DestructionSim} from '../js/destruction-engine.js';
 import * as THREE from '../vendor/r188/three.module.min.js';
-import {createTownLife} from '../js/town-life.js';
+import {collision} from '../scripts/traffic_probe.mjs';
+import {chainPolylines,createTownLife} from '../js/town-life.js';
 
 const wall={minX:70,maxX:100,minZ:85,maxZ:90,bldId:'first'};
 function drive(x,z,yaw,kmh) {
@@ -104,4 +105,45 @@ test('traffic brakes and honks, reacts to impact and resets damage',()=>{
   assert.ok(b.shiftX<0 && b.spin!==0 && b.dent>0);
   life.restore();assert.equal(life.getStats().damaged,0);
   life.dispose();
+});
+
+test('a moving oncoming car can be pushed straight or aside without interpenetration',()=>{
+  for(const hz of [30,60,144]){
+    const straight=collision(hz,50),corner=collision(hz,50,1.25);
+    assert.ok(straight.atHalf>1.8 && straight.atHalf<2.3);
+    assert.ok(straight.exitSpeed>4 && straight.exitSpeed<10);
+    assert.ok(corner.atHalf>straight.atHalf+.2);
+    for(const row of [straight,corner,collision(hz,70),collision(hz,20)]){
+      assert.ok(row.maxDepth<.001);
+      assert.ok(row.atOne<3.6 && row.hits>=1);
+    }
+  }
+});
+
+test('a gentle push stops at a wall, and restoration clears momentum',t=>{
+  const life=createTownLife(THREE,new THREE.Group(),()=>0);
+  t.after(()=>{life.dispose();clearTownColliders();});
+  const b=life.traffic[2],z=b.z;
+  const barrier={minX:b.x-9,maxX:b.x+9,minZ:z+1.15,maxZ:z+1.5,bldId:'verge'};
+  setTownColliders([barrier]);
+  b.push(0,-1,1.4,0);
+  assert.ok(b.pushZ>0 && b.dent===0);
+  b.strike({nx:0,nz:-1,strength:.45,speed:11});
+  for(let i=0;i<20;i++){
+    life.update(1/30,0,null);
+    assert.ok((sweepBox(b,barrier,0,0)?.depth||0)<.001);
+  }
+  assert.equal(b.pushZ,0);
+  life.restore();
+  const repaired=life.traffic[2];
+  for(const k of ['pushX','pushZ','shiftX','shiftZ','spin','dent','hold'])assert.equal(repaired[k],0);
+});
+
+test('joining a late road endpoint revisits skipped candidates in greedy order',()=>{
+  const lines=[[[0,0],[10,0]],[[30,0],[20,0]],[[10,0],[20,0]],[[-5,0],[0,0]],[[0,50],[5,50]]];
+  const before=structuredClone(lines);
+  const chains=chainPolylines(lines,.01);
+  assert.deepEqual(chains.map(r=>r.len),[35,5]);
+  assert.deepEqual(chains[0].pts,[[-5,0],[0,0],[10,0],[20,0],[30,0]]);
+  assert.deepEqual(lines,before);
 });

@@ -68,6 +68,30 @@ export function createRoadNetwork(data){
   function covers(x,z,pad=0){
     return candidates(x,z).some(s=>dist2(s,x,z)<(s.r+pad)**2);
   }
+  // The road mesh also fills openings through the verge. Keep the exact
+  // oriented rectangles in the same 24 m cells for planting and streamed hedges.
+  const aprons=new Map();
+  function reserveApron(x,z,ux,uz,halfLength,halfWidth){
+    const margin=Math.hypot(halfLength,halfWidth)+1;
+    const patch={x,z,ux,uz,halfLength,halfWidth};
+    for(let i=Math.floor((x-margin)/24);i<=Math.floor((x+margin)/24);i++){
+      for(let j=Math.floor((z-margin)/24);j<=Math.floor((z+margin)/24);j++){
+        const key=i*4096+j;
+        if(!aprons.has(key))aprons.set(key,[]);
+        aprons.get(key).push(patch);
+      }
+    }
+  }
+  function canPlant(x,z,pad=.6){
+    if(covers(x,z,pad))return false;
+    for(const a of aprons.get(gridKey(x,z))||empty){
+      const dx=x-a.x,dz=z-a.z;
+      const along=Math.abs(dx*a.ux+dz*a.uz)-a.halfLength;
+      const across=Math.abs(dz*a.ux-dx*a.uz)-a.halfWidth;
+      if(along<=pad && across<=pad)return false;
+    }
+    return true;
+  }
   function branch(x,z,ux,uz,pad=0){
     // Ignore tile duplicates, bends and parallel service roads.
     return candidates(x,z).some(s=>Math.abs(ux*s.uz-uz*s.ux)>.46 && dist2(s,x,z)<(s.r+pad)**2);
@@ -87,7 +111,7 @@ export function createRoadNetwork(data){
     }
     return best;
   }
-  return {roads,loops,school:school?[school.x,school.z]:null,covers,branch,nearest};
+  return {roads,loops,school:school?[school.x,school.z]:null,covers,branch,nearest,reserveApron,canPlant};
 }
 
 // Seam between the 25 m DEM and 100 m DEM: both terrain and wheels share this sampler.

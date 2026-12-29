@@ -1,0 +1,182 @@
+[
+  {
+    "hz": 30,
+    "kmh": 20,
+    "offset": 0,
+    "atHalf": 0.8830555555555558,
+    "exitSpeed": -15.258000000000017,
+    "maxDepth": 0,
+    "atOne": 0.8830555555555558,
+    "hits": 1
+  },
+  {
+    "hz": 30,
+    "kmh": 20,
+    "offset": 1.25,
+    "atHalf": 0.8830555555555558,
+    "exitSpeed": -15.258000000000017,
+    "maxDepth": 0,
+    "atOne": 0.8830555555555558,
+    "hits": 1
+  },
+  {
+    "hz": 30,
+    "kmh": 50,
+    "offset": 0,
+    "atHalf": 1.2,
+    "exitSpeed": -3.5580000000000114,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 30,
+    "kmh": 50,
+    "offset": 1.25,
+    "atHalf": 1.2,
+    "exitSpeed": -3.5580000000000114,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 30,
+    "kmh": 70,
+    "offset": 0,
+    "atHalf": 1.2,
+    "exitSpeed": 4.241999999999999,
+    "maxDepth": 0,
+    "atOne": 1.2108621801203556,
+    "hits": 1
+  },
+  {
+    "hz": 30,
+    "kmh": 70,
+    "offset": 1.25,
+    "atHalf": 1.2,
+    "exitSpeed": 4.241999999999999,
+    "maxDepth": 7.105427357601002e-15,
+    "atOne": 1.2095807901826046,
+    "hits": 1
+  },
+  {
+    "hz": 60,
+    "kmh": 20,
+    "offset": 0,
+    "atHalf": 0.8830555555555558,
+    "exitSpeed": -15.258000000000017,
+    "maxDepth": 0,
+    "atOne": 0.8830555555555558,
+    "hits": 1
+  },
+  {
+    "hz": 60,
+    "kmh": 20,
+    "offset": 1.25,
+    "atHalf": 0.8830555555555558,
+    "exitSpeed": -15.258000000000017,
+    "maxDepth": 0,
+    "atOne": 0.8830555555555558,
+    "hits": 1
+  },
+  {
+    "hz": 60,
+    "kmh": 50,
+    "offset": 0,
+    "atHalf": 1.2,
+    "exitSpeed": -3.5580000000000114,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 60,
+    "kmh": 50,
+    "offset": 1.25,
+    "atHalf": 1.2,
+    "exitSpeed": -3.5580000000000114,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 60,
+    "kmh": 70,
+    "offset": 0,
+    "atHalf": 1.2,
+    "exitSpeed": 4.241999999999999,
+    "maxDepth": 0,
+    "atOne": 1.2010298590004138,
+    "hits": 1
+  },
+  {
+    "hz": 60,
+    "kmh": 70,
+    "offset": 1.25,
+    "atHalf": 1.2,
+    "exitSpeed": 4.241999999999999,
+    "maxDepth": 5.329070518200751e-15,
+    "atOne": 1.2012885916749667,
+    "hits": 1
+  },
+  {
+    "hz": 144,
+    "kmh": 20,
+    "offset": 0,
+    "atHalf": 0.8830555555555558,
+    "exitSpeed": -15.258000000000017,
+    "maxDepth": 0,
+    "atOne": 0.8830555555555558,
+    "hits": 1
+  },
+  {
+    "hz": 144,
+    "kmh": 20,
+    "offset": 1.25,
+    "atHalf": 0.8830555555555558,
+    "exitSpeed": -15.258000000000017,
+    "maxDepth": 0,
+    "atOne": 0.8830555555555558,
+    "hits": 1
+  },
+  {
+    "hz": 144,
+    "kmh": 50,
+    "offset": 0,
+    "atHalf": 1.2,
+    "exitSpeed": -3.5580000000000114,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 144,
+    "kmh": 50,
+    "offset": 1.25,
+    "atHalf": 1.2,
+    "exitSpeed": -3.5580000000000114,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 144,
+    "kmh": 70,
+    "offset": 0,
+    "atHalf": 1.2,
+    "exitSpeed": 4.241999999999999,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  },
+  {
+    "hz": 144,
+    "kmh": 70,
+    "offset": 1.25,
+    "atHalf": 1.2,
+    "exitSpeed": 4.241999999999999,
+    "maxDepth": 0,
+    "atOne": 1.2,
+    "hits": 1
+  }
+]

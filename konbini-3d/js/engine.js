@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
-import { driveStep, newDamage } from './drive.js?v=25';
+import { driveStep, newDamage } from './drive.js?v=27';
 import {
   STORE_BOUNDS,
   WORLD_BOUNDS,
@@ -15,7 +15,7 @@ import {
   clearTownColliders,
   getTownColliderCount,
   resolvePlayerCollision,
-} from './store-layout.js?v=24';
+} from './store-layout.js?v=27';
 
 export {
   STORE_BOUNDS,
@@ -39,7 +39,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.7.0';
+export const GAME_VERSION = '4.7.1';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },

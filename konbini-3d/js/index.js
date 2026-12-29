@@ -6,8 +6,8 @@ import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createRoadMap } from './road-map.js?v=26';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=26';
-import { Konbini3DView } from './scene-controller.js?v=26';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=27';
+import { Konbini3DView } from './scene-controller.js?v=27';
 import {
   unlockSfx,
   playMaterialImpact,

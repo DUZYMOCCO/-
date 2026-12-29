@@ -5,13 +5,13 @@
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
 import {buildRoadsideGardens} from './roadside-gardens.js?v=26';
-import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=26';
+import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
-import {fixture} from './drive.js?v=25';
+import {fixture} from './drive.js?v=27';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=26';
-import { createTownLife } from './town-life.js?v=25';
-import { TIME_PRESETS } from './exterior-scenery.js?v=25';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=27';
+import { createTownLife } from './town-life.js?v=27';
+import { TIME_PRESETS } from './exterior-scenery.js?v=27';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=26';
 
 export function sampleTownGroundY(townData, x, z) {
@@ -207,7 +207,11 @@ function appendRoadNetwork(buckets,treeSpots,road,net,ground) {
         if(!cls || shop || crossing)continue;
         const joins=branch || atBranch(m,edge+sign*2,step*.5+.6) || atBranch(m,edge+sign*4,step*.5+.25);
         if(joins || Math.hypot(ex+155,ez+12)<9){
-          if(joins)face(asphalt,a,b,edge-sign*.07,edge+sign*4.18,.014);
+          if(joins){
+            const inner=edge-sign*.07,outer=edge+sign*4.18,center=(inner+outer)*.5;
+            face(asphalt,a,b,inner,outer,.014);
+            net.reserveApron(X(m,center),Z(m,center),dx,dz,step*.5,Math.abs(outer-inner)*.5);
+          }
           continue;
         }
         appendOrientedQuad(walk,point(a,edge,-.19),point(a,edge,.185),point(b,edge,.185),point(b,edge,-.19),

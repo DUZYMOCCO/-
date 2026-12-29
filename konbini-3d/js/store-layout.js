@@ -52,6 +52,11 @@ export const FRONT_WALL_COLLIDERS = [
 ];
 
 // 屋外の街並み・駐車場・店舗外壁コライダー（exterior-scenery.js と一致）
+export const SHOP_VERGE_X = 8.4;
+export const SHOP_POLES = [
+  [-12.2,12.72],[-8.8,12.84],[5.8,13.1],[14.8,13.1],
+  [-8.5,22.9],[8.5,23.2],
+];
 export const EXTERIOR_COLLIDERS = [
   { id: 'store_ext_left', minX: -6.25, maxX: -5.8, minZ: -5.2, maxZ: 5.18 },
   { id: 'store_ext_right', minX: 5.8, maxX: 6.25, minZ: -5.2, maxZ: 5.18 },
@@ -62,11 +67,8 @@ export const EXTERIOR_COLLIDERS = [
   { id: 'ext_car_2', minX: 4.65, maxX: 6.55, minZ: 7.95, maxZ: 12.35 },
   { id: 'ext_pylon_sign', minX: -7.95, maxX: -7.25, minZ: 12.25, maxZ: 12.95 },
   { id: 'ext_hedge_left', minX: -9.8, maxX: -8.6, minZ: 6.5, maxZ: 11.1 },
-  { id: 'ext_hedge_right', minX: 8.6, maxX: 9.8, minZ: 6.5, maxZ: 11.1 },
-  { id: 'ext_pole_0', minX: -12.45, maxX: -11.95, minZ: 12.85, maxZ: 13.35 },
-  { id: 'ext_pole_1', minX: -4.45, maxX: -3.95, minZ: 12.85, maxZ: 13.35 },
-  { id: 'ext_pole_2', minX: 5.55, maxX: 6.05, minZ: 12.85, maxZ: 13.35 },
-  { id: 'ext_pole_3', minX: 13.35, maxX: 13.85, minZ: 12.85, maxZ: 13.35 },
+  { id: 'ext_hedge_right', minX: SHOP_VERGE_X-.6, maxX: SHOP_VERGE_X+.6, minZ: 6.5, maxZ: 11.1 },
+  ...SHOP_POLES.map(([x,z],i)=>({ id:'ext_pole_'+i,minX:x-.16,maxX:x+.16,minZ:z-.16,maxZ:z+.16 })),
 ];
 
 // 1km×1km 美原町実在建物用の軽量空間ハッシュグリッド（O(1)衝突判定）

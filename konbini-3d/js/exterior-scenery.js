@@ -5,7 +5,8 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 
-import {fixture} from './drive.js?v=25';
+import {SHOP_VERGE_X,SHOP_POLES} from './store-layout.js?v=27';
+import {fixture} from './drive.js?v=27';
 
 export const TIME_PRESETS = {
   morning: {
@@ -553,6 +554,7 @@ function loadPlacedGLTF(THREE, loader, url, opts, parent, state, onError) {
 
       parent.add(obj);
       state.loadedRoots.push(obj);
+      state.prepareProp?.(obj);
       if (opts.onLoaded) opts.onLoaded(obj, box);
     },
     undefined,
@@ -562,7 +564,7 @@ function loadPlacedGLTF(THREE, loader, url, opts, parent, state, onError) {
   );
 }
 
-export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch) {
+export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch, prepareProp) {
   const sky = createTwilightSky(THREE);
   root.add(sky.mesh);
   const cloudSea = buildCloudSea(THREE, root);
@@ -571,6 +573,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     disposed: false,
     loadedRoots: [],
     noboriFlags: [],
+    prepareProp,
     aviationLights: [],
     commuteCar: null,
   };
@@ -805,14 +808,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   const lampBulbMat = new THREE.MeshBasicMaterial({ color: '#ffefc2' });
   batch.registerMaterial('street_lamp_bulb', lampBulbMat);
 
-  const poleCoords = [
-    [-12.2, 13.1],
-    [-8.8, 13.1],
-    [5.8, 13.1],
-    [13.6, 13.1],
-    [-8.5, 21.6],
-    [8.5, 21.6],
-  ];
+  const poleCoords = SHOP_POLES;
   for (const [px, pz] of poleCoords) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8, 8), msConcreteMat);
     pole.position.set(px, 3.78, pz);
@@ -862,7 +858,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
     addWire(x1 - 0.55, 6.86, z1, x2 - 0.55, 6.86, z2, 0.48);
     addWire(x1 + 0.55, 6.86, z1, x2 + 0.55, 6.86, z2, 0.52);
   }
-  addWire(-8.5, 6.86, 21.6, 8.5, 6.86, 21.6, 0.65);
+  addWire(poleCoords[4][0],6.86,poleCoords[4][1],poleCoords[5][0],6.86,poleCoords[5][1],.65);
 
   // 駐車場を柔らかく照らす街灯ポイントライト（1灯のみ）
   const streetLight = new THREE.PointLight('#ffd294', 12.0, 22, 1.55);
@@ -907,32 +903,33 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   root.add(poolMesh);
 
   // ---- 向かい側のガードレール・信号機 ----
-  for (let gx = -18; gx <= 18; gx += 4.5) {
+  // Leave the west turn open through the guardrail.
+  for (let gx = -9; gx <= 18; gx += 4.5) {
     if (Math.abs(gx) < 2.2) continue;
     const beam=new THREE.Mesh(new THREE.BoxGeometry(3.8,.24,.06,12),alumMat);
-    beam.position.set(gx,.72,22.45);root.add(beam);
+    beam.position.set(gx,.72,22.85);root.add(beam);
     const attr=beam.geometry.attributes.position,base=attr.array.slice();
-    fixtures.push(fixture('rail',gx,22.45,1.9,.055,(x,z)=>{
+    fixtures.push(fixture('rail',gx,22.85,1.9,.055,(x,z)=>{
       for(let j=0;j<attr.count;j++){
         const bend=Math.max(0,1-Math.abs(base[3*j])/1.5);
         attr.setXYZ(j,base[3*j]+x*.22*bend,base[3*j+1]-.24*Math.hypot(x,z)*bend,base[3*j+2]+z*.65*bend);
       }
       attr.needsUpdate=true;beam.geometry.computeVertexNormals();
     }));
-    batch.addBox('ext_alum', gx - 1.5, 0.46, 22.45, 0.08, 0.72, 0.08);
-    batch.addBox('ext_alum', gx + 1.5, 0.46, 22.45, 0.08, 0.72, 0.08);
+    batch.addBox('ext_alum', gx - 1.5, 0.46, 22.85, 0.08, 0.72, 0.08);
+    batch.addBox('ext_alum', gx + 1.5, 0.46, 22.85, 0.08, 0.72, 0.08);
   }
   // 信号機（右奥交差点）
-  batch.addBox('ext_steel', 9.2, 2.7, 20.9, 0.16, 5.4, 0.16);
-  batch.addBox('ext_steel', 8.0, 4.9, 20.9, 2.4, 0.12, 0.12);
-  batch.addBox('ext_steel', 7.2, 4.65, 20.78, 0.96, 0.34, 0.22);
+  batch.addBox('ext_steel', 9.2, 2.7, 23.24, 0.16, 5.4, 0.16);
+  batch.addBox('ext_steel', 8.0, 4.9, 23.24, 2.4, 0.12, 0.12);
+  batch.addBox('ext_steel', 7.2, 4.65, 23.12, 0.96, 0.34, 0.22);
   const sigGreen = new THREE.Mesh(new THREE.CircleGeometry(0.09, 10), new THREE.MeshBasicMaterial({ color: '#34d399' }));
-  sigGreen.position.set(6.92, 4.65, 20.66);
+  sigGreen.position.set(6.92, 4.65, 23.0);
   sigGreen.rotation.y = Math.PI;
   root.add(sigGreen);
 
   // 歩行者用信号機（横断歩道の両端）
-  for (const [psx, psz, rotY] of [[2.25, 20.9, Math.PI], [-2.25, 13.4, 0]]) {
+  for (const [psx, psz, rotY] of [[2.25, 22.65, Math.PI], [-2.25, 13.4, 0]]) {
     batch.addBox('ext_steel', psx, 1.85, psz, 0.10, 3.7, 0.10);
     batch.addBox('ext_steel', psx, 3.05, psz, 0.28, 0.56, 0.22);
     const walkLamp = new THREE.Mesh(
@@ -955,7 +952,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   // 駐車場端の低い生け垣
   for (const [hx, hz, hw, hd] of [
     [-9.2, 8.8, 1.1, 4.6],
-    [9.2, 8.8, 1.1, 4.6],
+    [SHOP_VERGE_X, 8.8, 1.1, 4.6],
   ]) {
     batch.addBox('ext_foliage', hx, 0.28, hz, hw*.78, 0.56, hd);
   }
@@ -965,9 +962,15 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch)
   loadPlacedGLTF(THREE, gltfLoader, phModUrl('utility_box_01', 'utility_box_01_1k.gltf'),
     { x: -6.28, groundY: 0.08, z: 3.15, rotY: -Math.PI * 0.5, scale: 1.05 }, root, state);
   loadPlacedGLTF(THREE, gltfLoader, phModUrl('security_light', 'security_light_1k.gltf'),
-    { x: -5.25, y: 2.95, z: 5.10, rotY: 0, scale: 0.95 }, root, state);
-  loadPlacedGLTF(THREE, gltfLoader, phModUrl('security_light', 'security_light_1k.gltf'),
-    { x: 5.25, y: 2.95, z: 5.10, rotY: 0, scale: 0.95 }, root, state);
+    { x: -5.25, y: 2.95, z: 5.10, rotY: 0, scale: 0.95,
+      onLoaded(obj){
+        // The second fixture uses the very same geometry, materials and textures.
+        const twin=obj.clone();
+        twin.position.x=5.25;
+        root.add(twin);
+        state.loadedRoots.push(twin);
+        state.prepareProp?.(twin);
+      } }, root, state);
   loadPlacedGLTF(THREE, gltfLoader, phModUrl('trashbag', 'trashbag_1k.gltf'),
     { x: -5.65, groundY: 0.08, z: 5.58, rotY: 0.45, scale: 0.92 }, root, state);
 

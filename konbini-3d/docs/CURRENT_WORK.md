@@ -1,8 +1,18 @@
-# 僕、アルバイトォォ！3D — v4.7.0 / v26
+# 僕、アルバイトォォ！3D — v4.7.1 / v27
 
 [比較ビューア](review/index.html) ・ [PC実測と限界](review/REPORT.md) ・ [計測CSV](review/measurements.csv) ・ [由来と加工](../assets/CREDITS.md)
 
-## 美原町を車で一周する　2026-12-29
+## 車道の植栽、他車の押し出し、初回の待ち時間　2026-12-29
+
+[夕方の比較とPC実測](review/drive-fixes/index.html) ・ [木があった場所の通過](review/drive-fixes/west-exit.json) ・ [2周回](review/drive-fixes/laps.json) ・ [キャッシュ](review/v27-cache.json)
+
+- 分離版の v4.7.0 から更新。美原町を遊ぶ.cmd から見学を選び、車ボタンまたは2キーで発進。写真の「町を復元」「車を修理」が分かれた v4.6.1 は比較対象で、分離版では従来どおり復元ボタンが共通。公開・pushなし。
+- js/mihara-town.js で側道に開く舗装を足すときは同じ範囲を road-network.js の reserveApron に渡す。幹の位置は敷地内も含め、路端と追加舗装から0.6 mを確保する canPlant を通す。js/avenue.js 内の木・影・衝突は同じ配列が元。店の生垣の位置と電柱の座標は js/store-layout.js を共用。配置は推定。実際の道幅を示す数値ではない。
+- js/drive.js と js/town-life.js で他車だけ反動係数を0.49に変更。押し出し速度は最大11.5 m/s、減衰率3.8 /秒。接触点のずれで進行方向と横への力を分け、復帰時の位置補正は最大2.8 m/s。復元で押し出しと変形をクリアする。壁との重なりを戻す処理は押された他車に限定。
+- WebGLで並列コンパイルに対応する場合は js/scene-controller.js が店と街のシェーダーを描画前に準備し、外灯等の小物は準備できたら表示する。掛け時計のカバーは屈折を省いた半透明表示。交通路の結合は処理済み区間の再探索を省いた。低速端末と長時間の混雑時は引き続き確認が必要。
+- node --test tests/*.test.mjs は60件。python -B -X utf8 scripts/drive_polish_qa.py v471 で初回・再選択、木と当たり判定、店前の通過を確認。v461 は比較用の履歴 443c0cdb が必要。node scripts/traffic_probe.mjs は30・60・144 Hzの接触計測。python -B -X utf8 scripts/drive_qa.py --check、同 scripts/ragdoll_qa.py と scripts/route_qa.py cache も単独実行可能。記録の撮り直しでは同名ファイルが更新される。
+
+## 美原町を車で一周する　2026-12-29　v4.7.0 時点
 
 [周回映像と旧版比較](review/roads/index.html) ・ [実走記録](review/roads/laps.json) ・ [入力と描画間隔](review/roads/timing.json) ・ [境界走行](review/roads/edge.json)
 
@@ -12,7 +22,7 @@
 - js/roadside-details.js は案内板、カーブミラー、一時停止標識、反射ポール。js/roadside-gardens.js は住宅路沿いの低い塀、生垣、鉢植えを8区画に分け、距離に応じて表示を簡略化。両方とも車との接触判定を持つ。形状と配置は創作。地理院の幅員階級をゲーム用の値に変換しており、個々の道幅や現地の規制は未確認。
 - 地理院データを更新するときは scripts/bake_clearance.py（Shapely 2.2.0）も再実行する。輪郭の差分は元の建物番号に依存する。道路をまたぐ建物はメッシュと当たり判定の両方を分割し、復元時も同一のIDを使う。区画をまたぐ細街路は scripts/bake_avenue.py の maps() で更新できる。道路の再抽出に素材の作り直しは不要。
 - 動作確認はゲームフォルダで node --test tests/*.test.mjs。PCでは python -B -X utf8 scripts/road_qa.py に --drive、--edge、--timing、--compare をそれぞれ別に指定する。--drive --movie は長い周回動画も更新。--timing は地図とモデルの準備を待って運転する試験。--edge は学校前通りの北側境界から約43 m手前に初期位置を置く。旧版比較は v4.6.0 と同じ4地点で停止時の追従カメラを使用。表示負荷を抑えるためブラウザは1本ずつ実行する。
-- 次に確認する順番は、細街路に残る11地点の曲がり方と建物判定、車に切り替わる際の待ち時間とiPhone実機の負荷、広域側の建物外形・生活道路の補完。詳細1 kmの外は道路と標高が中心。全域完走、現地の人による一致確認、iPhone実機での動作は未検証。
+- 次に確認する順番は、細街路に残る11地点の曲がり方と建物判定、iPhone実機での初回待ち時間と走行負荷、広域側の建物外形・生活道路の補完。詳細1 kmの外は道路と標高が中心。全域完走、現地の人による一致確認、iPhone実機での動作は未検証。
 
 ## ドライブ中の歩行者の物理ラグドール　2026-12-29　v4.6.0 時点
 

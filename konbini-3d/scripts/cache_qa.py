@@ -7,6 +7,10 @@ def check(p,url,out,ver):
  let old=await caches.open('game-konbini-3d-v21');
  await old.put('/konbini-3d/vendor/three.module.min.js',new Response(Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)),{headers:{'Content-Type':'text/javascript'}}));
  await old.put('/konbini-3d/js/index.js',new Response('legacy'));
+ const previous=await caches.open('game-konbini-3d-v26');
+ for(const name of ['index','engine','town-life','drive','avenue']){
+   await previous.put('/konbini-3d/js/'+name+'.js',new Response("throw Error('stale game module')",{headers:{'Content-Type':'text/javascript'}}));
+ }
  await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
  while(!navigator.serviceWorker.controller)await new Promise(r=>setTimeout(r,40));
  return await caches.keys()
@@ -17,9 +21,11 @@ def check(p,url,out,ver):
  const entry=await import(prefix+'js/index.js');
  const three=await import(prefix+'vendor/r188/three.module.min.js');
  const {GLTFLoader}=await import(prefix+'vendor/r188/GLTFLoader.js');
- return {revision:three.REVISION,loader:new GLTFLoader() instanceof three.Loader,init:typeof entry.default.init,files:(await cache.keys()).length}
+ const {GAME_VERSION}=await import(prefix+'js/engine.js?v='+ver.slice(1));
+ return {gameVersion:GAME_VERSION,revision:three.REVISION,loader:new GLTFLoader() instanceof three.Loader,init:typeof entry.default.init,files:(await cache.keys()).length}
  }""",ver)
  result['keys']=keys
+ assert 'game-konbini-3d-v26' not in keys and ('game-konbini-3d-'+ver) in keys
  assert 'game-konbini-3d-v21' not in keys and result['revision']=='188' and result['loader'] and result['init']=='function'
  print(result)
  (out/f'{ver}-cache.json').write_text(json.dumps(result,indent=2),'utf8')

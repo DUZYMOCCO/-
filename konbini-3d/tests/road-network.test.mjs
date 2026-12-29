@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRoadNetwork,blendElevation,streetBuildings,footprintStrips,roadAttitude} from '../js/road-network.js';
-import {frontageBounds} from '../js/avenue.js';
-import {setTownColliders,clearTownColliders,queryTownColliders} from '../js/store-layout.js?v=24';
-import {sedan,sweepBox} from '../js/drive.js?v=25';
+import {frontageBounds,avenueSpots} from '../js/avenue.js';
+import {SHOP_POLES,EXTERIOR_COLLIDERS,setTownColliders,clearTownColliders,queryTownColliders} from '../js/store-layout.js?v=27';
+import {sedan,sweepBox} from '../js/drive.js?v=27';
 import {KonbiniActionGame} from '../js/engine.js';
 import {createDriver} from '../scripts/road_driver.mjs';
 const asset=path=>JSON.parse(readFileSync(new URL('../assets/'+path,import.meta.url)));
@@ -117,4 +117,22 @@ test('Wheel grades and the 1 km / 4 km transition are continuous, with no spurio
   for(let x=499;x<581;x+=.5)assert.ok(Math.abs(sample(x+.5)-sample(x))<.03);
   const g=roadAttitude(4,3,0,(x,z)=>x*.05+z*.1);
   assert.ok(Math.abs(g.y-.5)<1e-6 && Math.abs(g.pitch+Math.atan(.1))<1e-6 && Math.abs(g.roll-Math.atan(.05))<1e-6);
+});
+
+test('the road, its turns and the shop lane all exclude planting and solid bollards',()=>{
+  const roads=createRoadNetwork(gsi);
+  // Conflicts reproduced in 4.6.1, and one on the shoulder in 4.7.0.
+  for(const [x,z] of [[-16.08,18.37],[-18.08,21.58],[10.2,6.2],[115.86,23.67],[142,95],[9.02,11.5]]){
+    assert.equal(roads.canPlant(x,z),false);
+  }
+  for(const [x,z,,lot] of avenueSpots([],384))if(lot)assert.ok(roads.canPlant(x,z));
+  for(const [x,z] of SHOP_POLES)assert.equal(roads.covers(x,z,.25),false);
+  const hedge=EXTERIOR_COLLIDERS.find(b=>b.id==='ext_hedge_right');
+  for(const z of [hedge.minZ,hedge.maxZ])assert.ok(!roads.covers(hedge.maxX,z,.15));
+  const bare=createRoadNetwork({r:[],landmarks:[]});
+  const q=Math.SQRT1_2;
+  bare.reserveApron(23.8,-.1,q,q,1.2,2);
+  assert.equal(bare.canPlant(24.5,.6),false);
+  assert.equal(bare.canPlant(25.1,-1.4),false);
+  assert.equal(bare.canPlant(27,3),true);
 });

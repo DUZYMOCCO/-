@@ -4,10 +4,10 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=24';
+import { STORE_BOUNDS } from './store-layout.js?v=27';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=25';
-import { buildMiharaTown } from './mihara-town.js?v=26';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=27';
+import { buildMiharaTown } from './mihara-town.js?v=27';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -192,7 +192,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
   };
 
   // ---- 屋外トワイライト空・駐車場・店舗前幹線道路・CC0車両・Poly Haven屋外小物 ----
-  const exterior = buildExteriorScenery(THREE, root, pbr, atlases, texRegistry, batch);
+  const exterior = buildExteriorScenery(THREE, root, pbr, atlases, texRegistry, batch, opts.prepareProp);
 
   // ---- 所沢市美原町 1km×1km 実在街並み＆所沢市立美原小学校（国土地理院 GSI データ） ----
   const miharaTown = buildMiharaTown(THREE, root, pbr, atlases, texRegistry, opts);
@@ -775,6 +775,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       const box = new THREE.Box3().setFromObject(sign);
       sign.position.set(-2.35, -box.min.y, 3.55);
       root.add(sign);
+      opts.prepareProp?.(sign);
       addContactShadow(-2.35, 3.55, 0.58, 0.58, 0.5);
     },
     undefined,
@@ -786,9 +787,19 @@ export function buildKonbiniScene(THREE, opts = {}) {
     (gltf) => {
       if (disposed) return;
       const clk = gltf.scene;
+      // A small cover on a wall clock should not trigger a second full
+      // render of the town when the player turns back towards the shop.
+      clk.traverse(({material:m})=>{
+        if(m?.name!=='wall_clock_glass')return;
+        m.transmission=0;
+        m.transparent=true;
+        m.opacity=.14;
+        m.depthWrite=false;
+      });
       clk.scale.setScalar(1.45);
       clk.position.set(-0.25, 2.48, -4.84);
       root.add(clk);
+      opts.prepareProp?.(clk);
     },
     undefined,
     () => {}

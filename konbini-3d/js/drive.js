@@ -1,5 +1,5 @@
 // Spectator driving only. Distances in metres, velocities in m/s, yaw zero faces +Z.
-import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=24';
+import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=27';
 
 export const sedan = { w:.92, l:2.13 };
 const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
@@ -118,10 +118,13 @@ export function driveStep(game,dt) {
     if(closing>1.6 && (d.lock<=0||d.last!==body)){
       register(game,hit,closing);
       d.last=body;
+    }else if(body.kind==='traffic' && closing>0){
+      // Pushing at walking pace transfers momentum even below the damage threshold.
+      body.push?.(nx,nz,closing,0);
     }
     // Keep tangent velocity when grazing. Stop creeping against a wall without repeated bounces.
     if(speed>0 || (body.kind==='traffic' && closing>0)){
-      const impulse=body.kind==='traffic'?Math.max(0,closing*.61):speed*(speed>3?1.18:1);
+      const impulse=body.kind==='traffic'?Math.max(0,closing*.49):speed*(speed>3?1.18:1);
       vx+=nx*impulse;vz+=nz*impulse;
     }
   }

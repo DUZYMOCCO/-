@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>美原町のドライブ比較｜僕、アルバイトォォ！3D 4.7.1</title>
+<style>
+*{box-sizing:border-box}body{background:#10191f;color:#ecf5f9;font-family:"Yu Gothic UI",Meiryo,sans-serif;margin:0;line-height:1.7}
+main{max-width:1120px;margin:auto;padding:32px clamp(14px,3vw,36px) 64px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,38px);letter-spacing:.02em}h2{margin:32px 0 8px;font-size:21px}
+p{font-size:15px;color:#bfced6;max-width:76ch}small,figcaption{color:#76dfc8;font-size:14px;font-weight:bold}
+a{color:#8dddf5;text-underline-offset:.2em}figure{margin:0;position:relative}img{width:100%;height:auto;display:block;border-radius:6px}
+figcaption{position:absolute;top:9px;left:9px;padding:2px 9px;border-radius:4px;background:#07131ce0;pointer-events:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}button{cursor:pointer;padding:9px 17px;color:inherit;border:1px solid #61747f;border-radius:6px;background:#19262e;font:inherit}
+button[aria-pressed=true]{background:#82e7ce;color:#0a2824;border-color:transparent;font-weight:bold}
+nav{display:flex;gap:8px;margin-top:20px}table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;margin:12px 0}
+th,td{text-align:right;padding:8px;border-bottom:1px solid #33434f}th:first-child,td:first-child{text-align:left}td:last-child{color:#9be9d4;font-weight:bold}
+details{margin-top:26px;color:#acc3d1}summary{cursor:pointer}details p{margin:8px 0;font-size:14px}
+@media(max-width:680px){.pair{grid-template-columns:1fr}th,td{font-size:13px;padding:6px 3px}main{padding-top:18px}}
+</style>
+<main>
+<small>僕、アルバイトォォ！3D　/　美原町　4.7.1</small>
+<h1>店前の交差点と脇道</h1>
+<p>夕方の同じ位置と向きで比較。画像を押すと原寸で開きます。</p>
+<nav aria-label="撮影地点"><button aria-pressed="true" data-place="junction">店前の交差点</button><button aria-pressed="false" data-place="shop">店の脇道</button></nav>
+<div class="pair">
+<figure><a href="v461-junction.jpg"><img width="960" height="540" src="v461-junction.jpg" alt="旧版の店前。正面の車線に幹が立っている"></a><figcaption>4.6.1</figcaption></figure>
+<figure><a href="v471-junction.jpg"><img width="960" height="540" src="v471-junction.jpg" alt="修正後の店前。交差点を直進できる"></a><figcaption>4.7.1</figcaption></figure>
+</div>
+<p id="caption" aria-live="polite">正面の木を避けずに直進できました。旧版の幹から約25cmの位置を時速68.4kmで通過し、接触は0件でした。</p>
+<p>写真と同じ操作ボタンの4.6.1で車道幅に入る幹は263本中11本。4.7.0で車道内は0本となり、今回の4.7.1では路端から60cm以内と交差点の追加舗装も避けました。幹、根元の影、当たり判定は各230件です。植栽位置は推定です。</p>
+<h2>他車を押したとき</h2>
+<p>対向車が時速37.8km、自車が時速50kmの条件で比較。押し出しは接触開始付近から0.5秒後に走行レーンからずれた距離です。ずらして当てたときには横にも滑ります。</p>
+<table><thead><tr><th>60 Hzの物理試験</th><th>4.7.0</th><th>4.7.1</th></tr></thead><tbody>
+<tr><td>正面の押し出し</td><td>1.20 m</td><td>2.02 m</td></tr>
+<tr><td>横に1.25 mずらした衝突</td><td>1.20 m</td><td>2.34 m</td></tr>
+<tr><td>正面衝突直後の自車</td><td>後退 3.56 km/h</td><td>前進 6.98 km/h</td></tr>
+</tbody></table>
+<h2>車を選んでからの待ち時間</h2>
+<p>PCのChromium、960 × 540、夕方。地図・樹木・自車の準備後、車ボタンと同時に前進入力を与え、5cmを超える移動を検出しました。各版1回の記録です。iPhone実機は未検証です。</p>
+<table><thead><tr><th>計測項目</th><th>4.7.0</th><th>4.7.1</th></tr></thead><tbody>
+<tr><td>ページ遷移からタイトル検出</td><td>7.21 秒</td><td>2.45 秒</td></tr>
+<tr><td>初回の車選択から移動</td><td>1,039 ms</td><td>280 ms</td></tr>
+<tr><td>ページ遷移から移動までの合計</td><td>8.56 秒</td><td>2.91 秒</td></tr>
+<tr><td>昼の再選択から移動</td><td>81 ms</td><td>83 ms</td></tr>
+<tr><td>初回の次の63フレームの間隔 p95</td><td>17.6 ms</td><td>17.6 ms</td></tr>
+<tr><td>夕方の描画回数 / 三角形数</td><td>156 / 733,580</td><td>153 / 732,884</td></tr>
+</tbody></table>
+<p>学校前を通る650.4 mと1,026.9 mの2周回は、通常の運転入力で完走しました。車体損傷、歩行者の転倒、区画の読込失敗はどちらも0件です。</p>
+<details><summary>条件と記録ファイル</summary>
+<p>表示中の交通は時間で変わります。4.6.1のJavaScriptはローカルの履歴から読み出し、4.7系と同じ地理院の中心線・代表幅で幹を点検しています。画像には道路と建物を更新した4.7.0の変更も含まれます。</p>
+<p>タイトルは検証ページで見学ボタンを検出した後の時刻です。初回の後に徒歩へ戻し、昼に切り替えて運転し、続いて昼のまま再選択しています。描画回数と三角形数は初回64フレーム目で、影の描画を含む合計負荷とは異なります。</p>
+<p><a href="v461.json">4.6.1の木</a>　<a href="v470.json">4.7.0の時間</a>　<a href="v471.json">4.7.1の時間と植栽</a>　<a href="traffic-v470.json">旧押し出し</a>　<a href="traffic-v471.json">新押し出し</a>　<a href="west-exit.json">旧植樹地点の通過</a>　<a href="laps.json">2周回</a>　<a href="../v27-cache.json">更新確認</a></p>
+</details>
+</main>
+<script>
+const labels={
+ junction:['旧版の店前。正面の車線に幹が立っている','修正後の店前。交差点を直進できる',document.querySelector('#caption').textContent],
+ shop:['旧版の脇道。道路の内側に街路樹が並ぶ','修正後の脇道。幹と生垣が白線の外にある','店の脇道では、植樹位置と生垣を駐車場側に移し、電柱も車道から離しました。']
+};
+const buttons=document.querySelectorAll('nav button');
+for(const button of buttons)button.onclick=()=>{
+ const place=button.dataset.place;
+ for(const other of buttons)other.setAttribute('aria-pressed',String(button===other));
+ document.querySelectorAll('figure img').forEach((img,i)=>{
+   img.src=img.parentNode.href=(i?'v471-':'v461-')+place+'.jpg';
+   img.alt=labels[place][i];
+ });
+ document.querySelector('#caption').textContent=labels[place][2];
+};
+</script>
+</html>

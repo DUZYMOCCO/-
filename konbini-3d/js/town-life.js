@@ -6,7 +6,7 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
-import {pedestrianStep, sweepBox, sedan} from './drive.js?v=25';
+import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=27';
 
 // r188 puts the middle of the capsule UV island on +X.
 export function createPedTorso(THREE) {
@@ -192,44 +192,19 @@ export function chainPolylines(lines, eps = 5.0) {
     .filter((pts) => Array.isArray(pts) && pts.length >= 2)
     .map((pts) => pts.map((p) => [p[0], p[1]]));
 
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (let i = 0; i < segs.length; i++) {
-      for (let j = i + 1; j < segs.length; j++) {
-        const a = segs[i];
-        const b = segs[j];
-        const a0 = a[0];
-        const a1 = a[a.length - 1];
-        const b0 = b[0];
-        const b1 = b[b.length - 1];
-        const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-        if (d(a1, b0) <= eps) {
-          segs[i] = a.concat(b.slice(1));
-          segs.splice(j, 1);
-          changed = true;
-          break;
-        }
-        if (d(a1, b1) <= eps) {
-          segs[i] = a.concat(b.slice(0, -1).reverse());
-          segs.splice(j, 1);
-          changed = true;
-          break;
-        }
-        if (d(a0, b1) <= eps) {
-          segs[i] = b.concat(a.slice(1));
-          segs.splice(j, 1);
-          changed = true;
-          break;
-        }
-        if (d(a0, b0) <= eps) {
-          segs[i] = b.slice(1).reverse().concat(a);
-          segs.splice(j, 1);
-          changed = true;
-          break;
-        }
-      }
-      if (changed) break;
+  // Merging only removes endpoints. Earlier exhausted chains can never
+  // acquire a new neighbour, so restart at i + 1, not the start of the map.
+  const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<=eps;
+  for(let i=0;i<segs.length;i++){
+    for(let j=i+1;j<segs.length;j++){
+      const a=segs[i],b=segs[j];
+      if(near(a.at(-1),b[0]))segs[i]=a.concat(b.slice(1));
+      else if(near(a.at(-1),b.at(-1)))segs[i]=a.concat(b.slice(0,-1).reverse());
+      else if(near(a[0],b.at(-1)))segs[i]=b.concat(a.slice(1));
+      else if(near(a[0],b[0]))segs[i]=b.slice(1).reverse().concat(a);
+      else continue;
+      segs.splice(j,1);
+      j=i;
     }
   }
 
@@ -789,18 +764,37 @@ export function createTownLife(THREE, parent, getGroundY) {
       const c = cars[i];
       const body=c.body ??= {
         kind:'traffic',id:'traffic_'+i,w:.94,l:2.2,shiftX:0,shiftZ:0,spin:0,dent:0,hold:0,
+        pushX:0,pushZ:0,
+        push(nx,nz,speed,lever){
+          const impulse=Math.min(10.6,speed*.36);
+          this.pushX-=impulse*(nx+nz*lever*.6);
+          this.pushZ-=impulse*(nz-nx*lever*.6);
+          const cap=Math.max(1,Math.hypot(this.pushX,this.pushZ)/11.5);
+          this.pushX/=cap;this.pushZ/=cap;
+          this.hold=Math.max(this.hold,.35);
+        },
         strike(e){
           this.hold=1.4;
           this.dent=Math.min(.2,this.dent+e.strength*.19);
-          this.spin=Math.max(-.78,Math.min(.78,this.spin+(.36+e.nx*Math.cos(this.yaw)-e.nz*Math.sin(this.yaw))*e.strength));
-          this.shiftX-=e.nx*Math.min(1.2,e.speed*.055);
-          this.shiftZ-=e.nz*Math.min(1.2,e.speed*.055);
+          // An off-centre impact nudges the other car away from the point of contact.
+          const lever=Math.max(-1,Math.min(1,((e.x??this.x)-this.x)*e.nz-((e.z??this.z)-this.z)*e.nx));
+          const turn=.13+.46*lever+.28*(e.nx*Math.cos(this.yaw)-e.nz*Math.sin(this.yaw));
+          this.spin=Math.max(-.65,Math.min(.65,this.spin+turn*e.strength));
+          this.shiftX-=e.nx*.06*e.strength;
+          this.shiftZ-=e.nz*.06*e.strength;
+          this.push(e.nx,e.nz,e.speed,lever);
           c.curSpeed*=.15;
         }
       };
       body.hold=Math.max(0,body.hold-dt);
-      const recover=body.hold?1:Math.exp(-1.45*dt);
-      body.shiftX*=recover;body.shiftZ*=recover;body.spin*=recover;
+      const recover=body.hold?1:Math.exp(-1.25*dt);
+      // Do not snap back across the street after a sustained push.
+      const merge=Math.max(recover,1-2.8*dt/Math.max(.01,Math.hypot(body.shiftX,body.shiftZ)));
+      body.shiftX*=merge;body.shiftZ*=merge;body.spin*=recover;
+      // Integrate an exponentially damped shove exactly for this time step.
+      const drag=Math.exp(-3.8*dt),travel=(1-drag)/3.8;
+      body.shiftX+=body.pushX*travel;body.shiftZ+=body.pushZ*travel;
+      body.pushX*=drag;body.pushZ*=drag;
       const sNow = samplePolyline(c.route, c.dist, c.reverse);
       const cx0 = sNow.x + sNow.lx * c.laneOffset;
       const cz0 = sNow.z + sNow.lz * c.laneOffset;
@@ -855,7 +849,20 @@ export function createTownLife(THREE, parent, getGroundY) {
           c.curSpeed=0;braking=true;
         }
       }
-      body.vx=s.ux*c.curSpeed;body.vz=s.uz*c.curSpeed;
+      // Check the displaced hull even after the driver switches to walking.
+      if(body.hold || (body.dent && Math.hypot(body.shiftX,body.shiftZ)>.02)){
+        for(const wall of nearby(body)){
+          const overlap=sweepBox(body,wall,0,0);
+          if(!overlap?.depth)continue;
+          const {nx,nz,depth}=overlap;
+          body.shiftX+=nx*depth;body.shiftZ+=nz*depth;
+          px=body.x+=nx*depth;pz=body.z+=nz*depth;
+          const toward=Math.min(0,nx*body.pushX+nz*body.pushZ);
+          body.pushX-=toward*nx;body.pushZ-=toward*nz;
+          c.curSpeed=0;braking=true;
+        }
+      }
+      body.vx=s.ux*c.curSpeed+body.pushX;body.vz=s.uz*c.curSpeed+body.pushZ;
       traffic.push(body);
       const gy = getGroundY ? getGroundY(px, pz) : 0;
       const yaw = body.yaw;
