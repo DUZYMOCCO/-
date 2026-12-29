@@ -567,66 +567,8 @@ export function createTownLife(THREE, parent, getGroundY) {
   };
   rebuildCars();
 
-  // ---------------- C. 西武新宿線 黄色い6両電車（2編成=12両 / 4 InstancedMesh） ----------------
-  const TRAIN_SETS = 2;
-  const CARS_PER_TRAIN = 6;
-  const TRAIN_CAR_COUNT = TRAIN_SETS * CARS_PER_TRAIN;
-  const CAR_GAP = 16.4;
-
-  const trainBodyGeo = new THREE.BoxGeometry(2.85, 3.45, 15.6);
-  trainBodyGeo.translate(0, 1.95, 0);
-  const trainWinSpecs = [];
-  for (const side of [-1, 1]) {
-    for (let w = -2; w <= 2; w++) {
-      trainWinSpecs.push({ x: side * 1.435, y: 2.38, z: w * 2.85, w: 0.04, h: 1.05, d: 2.15 });
-    }
-  }
-  trainWinSpecs.push({ x: 0, y: 2.42, z: 7.81, w: 2.15, h: 0.96, d: 0.04 });
-  trainWinSpecs.push({ x: 0, y: 2.42, z: -7.81, w: 2.15, h: 0.96, d: 0.04 });
-  const trainWinGeo = mergeBoxes(THREE, trainWinSpecs);
-
-  const trainRoofGeo = mergeBoxes(THREE, [
-    { x: 0, y: 3.74, z: 0, w: 2.74, h: 0.18, d: 15.5 },
-    { x: 0, y: 3.96, z: -3.4, w: 1.78, h: 0.28, d: 3.2 },
-    { x: 0, y: 3.96, z: 3.4, w: 1.78, h: 0.28, d: 3.2 },
-  ]);
-  const trainLampGeo = mergeBoxes(THREE, [
-    { x: -0.95, y: 1.48, z: 7.83, w: 0.36, h: 0.22, d: 0.08 },
-    { x: 0.95, y: 1.48, z: 7.83, w: 0.36, h: 0.22, d: 0.08 },
-  ]);
-
-  const trainBodyMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    emissive: '#6b4f06',
-    emissiveIntensity: 0.30,
-    roughness: 0.36,
-    metalness: 0.25,
-  });
-  const trainWinMat = new THREE.MeshBasicMaterial({ color: '#fef3c7' });
-  const trainRoofMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.55, metalness: 0.40 });
-  const trainLampMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-
-  const trainMeshes = {
-    body: makeInstanced(THREE, trainBodyGeo, trainBodyMat, TRAIN_CAR_COUNT, 'life_train_body', group),
-    windows: makeInstanced(THREE, trainWinGeo, trainWinMat, TRAIN_CAR_COUNT, 'life_train_windows', group),
-    roof: makeInstanced(THREE, trainRoofGeo, trainRoofMat, TRAIN_CAR_COUNT, 'life_train_roof', group),
-    lamps: makeInstanced(THREE, trainLampGeo, trainLampMat, TRAIN_CAR_COUNT, 'life_train_lamps', group),
-  };
-
-  // 先頭車ランプは電球色、後尾車は赤色（中間車は本体へ隠れる）
-  for (let i = 0; i < TRAIN_CAR_COUNT; i++) {
-    const carIdx = i % CARS_PER_TRAIN;
-    if (carIdx === 0) colorTmp.set('#fef08a');
-    else if (carIdx === CARS_PER_TRAIN - 1) colorTmp.set('#ef4444');
-    else colorTmp.set('#64748b');
-    trainMeshes.lamps.setColorAt(i, colorTmp);
-  }
-  if (trainMeshes.lamps.instanceColor) trainMeshes.lamps.instanceColor.needsUpdate = true;
-
-  const trains = [
-    { dist: 1850, reverse: false, baseSpeed: 22.0, headX: 0, headZ: 0 }, // 下り：新所沢〜美原町西付近
-    { dist: 1550, reverse: true, baseSpeed: 22.0, headX: 0, headZ: 0 },  // 上り：航空公園駅付近
-  ];
+  // ---------------- C. 西武新宿線・全市鉄道の電車は railways.js（v4.13.0 PBR版）が描画 ----------------
+  const updateTrains = () => {};
 
   // ---------------- 更新処理 ----------------
   // Reserve extra slots only for articulated people. Walking crowds keep their
@@ -890,63 +832,7 @@ export function createTownLife(THREE, parent, getGroundY) {
     }
   };
 
-  const updateTrains = (dt) => {
-    let instIdx = 0;
-    const minD = 60;
-    const maxD = railTable.totalLen - 60;
-    const span = Math.max(200, maxD - minD);
-
-    for (const t of trains) {
-      const headS = samplePolyline(railTable, t.dist, t.reverse);
-      let nearStation = false;
-      for (const st of SEIBU_STATIONS) {
-        if (Math.hypot(headS.x - st[0], headS.z - st[1]) < 90) {
-          nearStation = true;
-          break;
-        }
-      }
-      const speed = nearStation ? 8.0 : t.baseSpeed;
-      t.dist += speed * dt;
-      if (t.dist > maxD) t.dist = minD + ((t.dist - maxD) % span);
-
-      for (let c = 0; c < CARS_PER_TRAIN; c++) {
-        const carDist = Math.max(0, Math.min(railTable.totalLen, t.dist - c * CAR_GAP));
-        const s = samplePolyline(railTable, carDist, t.reverse);
-        const px = s.x + s.lx * 2.05;
-        const pz = s.z + s.lz * 2.05;
-        const gy = (getGroundY ? getGroundY(px, pz) : 0) + 0.22;
-        const yaw = Math.atan2(s.ux, s.uz);
-
-        if (c === 0) {
-          t.headX = px;
-          t.headZ = pz;
-        }
-
-        dummy.position.set(px, gy, pz);
-        dummy.rotation.set(0, yaw, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        trainMeshes.body.setMatrixAt(instIdx, dummy.matrix);
-        trainMeshes.windows.setMatrixAt(instIdx, dummy.matrix);
-        trainMeshes.roof.setMatrixAt(instIdx, dummy.matrix);
-
-        // 先頭車は前向き、後尾車は後ろ向きにランプを配置
-        if (c === CARS_PER_TRAIN - 1) {
-          dummy.rotation.set(0, yaw + Math.PI, 0);
-          dummy.updateMatrix();
-        } else if (c > 0) {
-          dummy.scale.set(0, 0, 0);
-          dummy.updateMatrix();
-        }
-        trainMeshes.lamps.setMatrixAt(instIdx, dummy.matrix);
-        instIdx++;
-      }
-    }
-
-    for (const key of Object.keys(trainMeshes)) {
-      trainMeshes[key].instanceMatrix.needsUpdate = true;
-    }
-  };
+  // (legacy primitive updateTrains removed — handled by railways.js)
 
   // 初期フレームを行列に反映
   updatePeds(0);
@@ -1010,8 +896,8 @@ export function createTownLife(THREE, parent, getGroundY) {
         damaged:traffic.filter(c=>c.dent>0).length,
         pedestrians: PED_COUNT,
         cars: CAR_COUNT,
-        trainCars: TRAIN_CAR_COUNT,
-        trainHeads: trains.map((t) => ({ x: t.headX, z: t.headZ })),
+        trainCars: 0,
+        trainHeads: [],
       };
     },
     dispose() {

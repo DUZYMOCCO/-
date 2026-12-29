@@ -121,7 +121,7 @@ function decodeMajor(rows) {
 /**
  * 所沢市全域（4km外側）の常駐幹線・鉄道・1kmセル細街路＋地形ストリーミング
  */
-export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange) {
+export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, onRailReady) {
   const group = new THREE.Group();
   group.name = 'tokorozawa_city_roads';
   parent.add(group);
@@ -130,6 +130,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange) {
   let ready = false;
   let data = null;
   let majorRoads = [];
+  let railPolylines = [];
   let cellList = [];
   let cellSet = new Set();
   const cellGroups = new Map();
@@ -270,13 +271,19 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange) {
       buildMesh(THREE, roadB, mats.roadMat, group, 'city_major_roads');
       buildMesh(THREE, dashB, lineMat, group, 'city_major_lines');
 
-      const railB = makeBucket();
+      railPolylines = [];
       for (const line of json.rail || []) {
         const pts = [];
         for (let i = 0; i < line.length; i += 2) pts.push([line[i], line[i + 1]]);
-        appendRoadRibbon(railB, null, 9.6, 0, pts, 0.18, 36);
+        if (pts.length >= 2) railPolylines.push(pts);
       }
-      buildMesh(THREE, railB, railMat, group, 'city_railways');
+      if (onRailReady) {
+        onRailReady(railPolylines);
+      } else {
+        const railB = makeBucket();
+        for (const pts of railPolylines) appendRoadRibbon(railB, null, 9.6, 0, pts, 0.18, 36);
+        buildMesh(THREE, railB, railMat, group, 'city_railways');
+      }
 
       if (onMapChange) onMapChange();
     })
@@ -294,6 +301,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange) {
     },
     getLandmarks: () => data?.landmarks || [],
     getMajorRoads: () => majorRoads,
+    getRailPolylines: () => railPolylines,
     getCellRoads() {
       const out = [];
       for (const segs of cellRoadsMap.values()) {

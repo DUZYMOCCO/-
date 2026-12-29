@@ -13,8 +13,9 @@ import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=27';
 import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=29';
-import { createTownLife } from './town-life.js?v=28';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=31';
+import { createTownLife } from './town-life.js?v=33';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=33';
+import { createRailways } from './railways.js?v=33';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=26';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
@@ -936,6 +937,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     residence?.time(p);
     kita?.time(p);
     sevenEleven?.time(p);
+    railways?.time(p);
     for (const dn of dayNightMats) {
       if (p.isDay) {
         if (dn.mat.map !== dn.dayMap) {
@@ -1013,6 +1015,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
   const avenue = buildAvenue(THREE, townGroup, registry, getUnifiedGroundY, atlases, 6);
   const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY);
+  const railways = createRailways(THREE, townGroup, getUnifiedGroundY, registry, { pbr, atlases });
   const destructionSim = new DestructionSim({ getGroundY: getUnifiedGroundY });
   const destructionView = createDestructionView(THREE, townGroup, pbr, destructionSim);
   const sliceBackup = new Map();
@@ -1062,6 +1065,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     getSevenEleven: () => sevenEleven,
     getPlaceholderHouses: () => placeholderHouses,
     getLandmarkSpecs: () => CUSTOM_LANDMARK_SPECS,
+    getRailways: () => railways,
     getGroundY(x,z){
       if(residence && x>343 && x<390 && z< -92)return residence.surface(x,z);
       if(kita && x>220 && x<500 && z>24 && z<130)return kita.surface(x,z);
@@ -1081,7 +1085,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     },
     getColliders: () => colliders,
     getOuterLandmarks: () => (outerData?.landmarks || []),
-    getLifeStats: () => townLife.getStats(),
+    getLifeStats: () => ({ ...townLife.getStats(), ...railways.getStats() }),
     getDestructionStats: () => destructionSim.getStats(),
     countTargetsInRadius(x, z, radius = 14) {
       return destructionSim.countInRadius(x, z, radius);
@@ -1130,6 +1134,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         gardens?.update(playerInfo.x,playerInfo.z);
       }
       townLife.update(dt, elapsed, playerInfo);
+      railways.update(dt, elapsed, playerInfo);
       if(cityRoads && playerInfo)cityRoads.update(playerInfo);
       pavilion?.update(dt,playerInfo);
       destructionView.sync(dt,playerInfo);
@@ -1166,6 +1171,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       avenue.dispose();
       cityRoads?.dispose();
       townLife.dispose();
+      railways.dispose();
       destructionView.dispose();
       townGroup.traverse((obj) => {
         if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
@@ -1325,22 +1331,15 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       finalizeBucket(THREE, oRoadBucket, oRoadMat, townGroup, 'mihara_outer_roads');
       finalizeBucket(THREE, oDashBucket, new THREE.MeshBasicMaterial({ color: '#cfd8e3' }), townGroup, 'mihara_outer_road_lines');
 
-      // 3. 4km×4km 鉄道路線（西武新宿線・西武池袋線）
-      const oRailBucket = createGeoBucket();
+      // 3. 4km×4km 鉄道路線（西武新宿線・西武池袋線 — 3Dバラスト・PC枕木・鋼製レール・架線柱）
+      const outerRailLines = [];
       for (const line of odata.rail || []) {
         const pts = [];
         for (let i = 0; i < line.length; i += 2) pts.push([line[i], line[i + 1]]);
-        for (let i = 0; i < pts.length - 1; i++) {
-          const x0 = pts[i][0], z0 = pts[i][1], x1 = pts[i + 1][0], z1 = pts[i + 1][1];
-          const len = Math.hypot(x1 - x0, z1 - z0);
-          if (len < 1.0) continue;
-          const rx = (-(z1 - z0) / len) * 4.8, rz = ((x1 - x0) / len) * 4.8;
-          const y0 = getUnifiedGroundY(x0, z0) + 0.14;
-          const y1 = getUnifiedGroundY(x1, z1) + 0.14;
-          appendOrientedQuad(oRailBucket, [x0 - rx, y0, z0 - rz], [x0 + rx, y0, z0 + rz], [x1 + rx, y1, z1 + rz], [x1 - rx, y1, z1 - rz], 0, 0, len / 10, 1, [0, 1, 0]);
-        }
+        if (pts.length >= 2) outerRailLines.push(pts);
       }
-      finalizeBucket(THREE, oRailBucket, new THREE.MeshStandardMaterial({ color: '#64748b', emissive: '#1e293b', emissiveIntensity: 0.35, roughness: 0.6, metalness: 0.5 }), townGroup, 'mihara_outer_railways');
+      railways.addTrackPolylines('outer', outerRailLines, true);
+      railways.rebuildOuterRoutes();
 
       // 4. 空飛行用ランドマーク光の輪＆ビーコン（新所沢駅・航空公園駅・所沢航空記念公園・小手指駅）
       const beaconSpots = (odata.landmarks || []).filter((l) =>
@@ -1396,7 +1395,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         envMapIntensity:0.08,
       });
       surfaceMats.push({mat:cityGroundMat,dayColor:'#707e60',nightColor:'#222c28',nightEmissive:0.28});
-      cityRoads=createCityRoads(THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},refreshMap);
+      cityRoads=createCityRoads(
+        THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},refreshMap,
+        (cityRailLines)=>{
+          railways.addTrackPolylines('city',cityRailLines,true);
+          railways.rebuildOuterRoutes();
+          railways.time(TIME_PRESETS[currentTimeOfDay]||TIME_PRESETS.evening);
+        }
+      );
       applyPresetToRefs(currentTimeOfDay);
       outerReady = true;
       tryBuildPlaceholderHouses();
@@ -1519,22 +1525,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       finalizeBucket(THREE, sidewalkBucket, sidewalkMat, townGroup, 'mihara_sidewalks');
       finalizeBucket(THREE, plantingBucket, plantingMat, townGroup, 'mihara_planting_strips');
 
-      // 3. 西武新宿線（軌道＋バラスト）
-      const railBucket = createGeoBucket();
-      for (const line of data.rail || []) {
-        const pts = [];
-        for (let i = 0; i < line.length; i += 2) pts.push([line[i] * 0.1, line[i + 1] * 0.1]);
-        for (let i = 0; i < pts.length - 1; i++) {
-          const x0 = pts[i][0], z0 = pts[i][1], x1 = pts[i + 1][0], z1 = pts[i + 1][1];
-          const len = Math.hypot(x1 - x0, z1 - z0);
-          if (len < 0.2) continue;
-          const rx = (-(z1 - z0) / len) * 4.2, rz = ((x1 - x0) / len) * 4.2;
-          const y0 = sampleTownGroundY(data, x0, z0) + 0.06;
-          const y1 = sampleTownGroundY(data, x1, z1) + 0.06;
-          appendOrientedQuad(railBucket, [x0 - rx, y0, z0 - rz], [x0 + rx, y0, z0 + rz], [x1 + rx, y1, z1 + rz], [x1 - rx, y1, z1 - rz], 0, 0, len / 6, 1, [0, 1, 0]);
-        }
-      }
-      finalizeBucket(THREE, railBucket, new THREE.MeshStandardMaterial({ color: '#4c5868', roughness: 0.65, metalness: 0.42 }), townGroup, 'mihara_railway');
+      // 3. 西武新宿線（3D線路は railways.js の core レイヤーで描画済み）
 
       // 4. 結合建物群（2,225棟 → 7材質壁＋平屋根＋切妻2色＋体育館かまぼこ屋根！）
       const wallBuckets = [

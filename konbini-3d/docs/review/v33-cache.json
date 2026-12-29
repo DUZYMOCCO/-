@@ -1,0 +1,19 @@
+{
+  "towns": 165,
+  "near": 1162,
+  "cityMajor": 5112,
+  "cityCells": 119,
+  "phNear": 1100,
+  "railOk": true,
+  "lazy": true,
+  "gameVersion": "4.13.0",
+  "revision": "188",
+  "loader": true,
+  "init": "function",
+  "files": 157,
+  "outerAfterFirstZoom": 2474,
+  "keys": [
+    "studio-shell-v244",
+    "game-konbini-3d-v33"
+  ]
+}

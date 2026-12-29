@@ -1,0 +1,95 @@
+{
+  "motion": {
+    "stats": {
+      "layers": [
+        "core",
+        "outer",
+        "city"
+      ],
+      "routeCount": 6,
+      "trainCount": 6,
+      "trainCars": 32,
+      "trainHeads": [
+        {
+          "x": -291.73943198114887,
+          "z": -370.6696922172014,
+          "livery": "yellow"
+        },
+        {
+          "x": -821.0609756611501,
+          "z": 223.0714549580327,
+          "livery": "smile"
+        },
+        {
+          "x": -4634.104769188403,
+          "z": -3068.33419885276,
+          "livery": "smile"
+        },
+        {
+          "x": -771.6585573881187,
+          "z": -2700.8941065516765,
+          "livery": "yellow"
+        },
+        {
+          "x": -3099.566429122827,
+          "z": 1382.6130296508622,
+          "livery": "smile"
+        },
+        {
+          "x": -640.5499096384187,
+          "z": -2845.8519481438866,
+          "livery": "yellow"
+        }
+      ]
+    },
+    "moved": [
+      28.01,
+      26.67,
+      29.05,
+      29.33,
+      29.33,
+      29.33
+    ]
+  },
+  "01_train_yellow_day.png": {
+    "livery": "yellow",
+    "preset": "noon",
+    "trainHead": [
+      -291.7,
+      -370.7
+    ],
+    "calls": 108,
+    "triangles": 845383
+  },
+  "02_train_smile_day.png": {
+    "livery": "smile",
+    "preset": "noon",
+    "trainHead": [
+      -812.3,
+      213
+    ],
+    "calls": 103,
+    "triangles": 751707
+  },
+  "03_train_night.png": {
+    "livery": "yellow",
+    "preset": "night",
+    "trainHead": [
+      -310.2,
+      -349.6
+    ],
+    "calls": 108,
+    "triangles": 845383
+  },
+  "04_rail_corridor_overview.png": {
+    "livery": "yellow",
+    "preset": "noon",
+    "trainHead": [
+      -319.4,
+      -339
+    ],
+    "calls": 109,
+    "triangles": 846547
+  },
+  "errors": []
+}

@@ -1,5 +1,10 @@
 # Credits & Licenses — 僕、アルバイトォォ！3D (`konbini-3d`)
 
+## 本格3D線路・プロシージャルPBR電車（v4.13.0、2026-12-29）
+
+- **手続生成PBRテクスチャ（`assets/textures/rail/*.webp`、計17枚・312.5 KB）**　`scripts/bake_train_pbr.py` により `numpy` / `PIL` / `scipy.ndimage` で独自生成した Poly Haven `arm` 準拠（`R=AO, G=Roughness, B=Metalness`）＋接線空間ノーマル＋夜間Emissiveマップ。砕石バラスト・PC枕木・Pandrol締結装置、西武2000系風イエロー＋ステンレス扉、西武30000系風ステンレス＋青緑帯、前面運転台、屋根防滑塗装をすべてオリジナル描画（公式ロゴ・写真素材不使用）。
+- **路線・配置（`js/railways.js`）**　既存の国土地理院加工データ（`mihara_1km.json` / `arteries.json` / `city-roads/index.json` の鉄道中心線 `RailCL`、計約45 km）上に、1,067 mm狭軌複線（バラスト・PC枕木・高金属鋼製レール4本・架線柱・架線）を敷設し、西武新宿線および外周主要路線へ6編成・32両を配置。
+
 ## 近場の暫定住宅・セブン-イレブン・差し替え規格（v4.12.0、2026-12-29）
 
 - **近場の暫定住宅（`assets/map/placeholder-houses-near.json`）**　上記の国勢調査町丁・国土地理院加工データ `assets/map/plan/local.json`（`stage = 1`、半径1,050 m以内の224街区）から、`scripts/bake_placeholder_houses.py` で道路・鉄道・詳細1 kmコア外側に1,100棟を配置したゲーム用の仮データ（実在の個別住宅ではない）。外壁窓は既存アトラス、屋根は手続生成。

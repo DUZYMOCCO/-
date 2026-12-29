@@ -1,6 +1,14 @@
-# 僕、アルバイトォォ！3D — v4.12.0 / v32
+# 僕、アルバイトォォ！3D — v4.13.0 / v33
 
-## 近場の暫定住宅（破壊・夜照明・差し替え規格）＆ セブン-イレブン　2026-12-29
+## 本格3D線路＆Poly Haven級プロシージャルPBR電車　2026-12-29
+
+[イエロー昼](review/v4-13/01_train_yellow_day.png) ・ [スマイル昼](review/v4-13/02_train_smile_day.png) ・ [夜](review/v4-13/03_train_night.png) ・ [複線俯瞰](review/v4-13/04_rail_corridor_overview.png)
+
+- **3D線路網**（`js/railways.js`）: 1 km・4 km・所沢市全域の鉄道路線（約45 km）へ、バラスト台形道床・PC枕木・1,067 mm狭軌複線の高金属鋼製レール4本・架線柱・架線を敷設。
+- **PBR電車（6編成・32両）**: `scripts/bake_train_pbr.py` で生成した17枚の WebP PBR マップ（`assets/textures/rail/`、312.5 KB、Albedo + ノーマル + Packed ORM + 夜間Emissive）を使用。西武2000系風クラシックイエロー＆西武30000系風スマイルトレインが、西武新宿線（新所沢〜航空公園）および外周主要路線を勾配追従で走行（`calls: 103〜109`）。
+- **検証結果**: Node **90/90 合格**、`city_qa.py` 合格、`route_qa.py cache`（`v33` / 157ファイル）合格、`railways_qa.py` 合格。駅舎・ホームの造形は次フェーズ。
+
+## 近場の暫定住宅（破壊・夜照明・差し替え規格）＆ セブン-イレブン　2026-12-29　v4.12.0 時点
 
 [セブン昼](review/v4-12/01_seven_day.png) ・ [セブン夜](review/v4-12/02_seven_night.png) ・ [暫定住宅昼](review/v4-12/03_houses_day.png) ・ [暫定住宅夜](review/v4-12/04_houses_night.png) ・ [爆破](review/v4-12/05_houses_destroyed.png) ・ [差し替え規格](LANDMARK_SPEC.md)
 
