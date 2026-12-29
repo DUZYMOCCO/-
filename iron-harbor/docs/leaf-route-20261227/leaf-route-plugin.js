@@ -51,6 +51,7 @@ import {
 } from './leaf-route-drive.js';
 import {SHORT_DRIVE_LIMIT_M, shortDriveText, vehicleLabel} from './leaf-short-drive.js';
 import {createLeafFrameAttachment} from './leaf-child-bridge.js';
+import {addWildernessTrack,createWildernessPlan,mayEnterWilderness,observeWilderness} from './leaf-wilderness.js';
 
 export const LEAF_GROUND_ENTRANCE_ID = 'leaf-route';
 
@@ -229,7 +230,9 @@ function buildUi(doc, watch, driveEnabled = false) {
 
 export function installLeafRoute(host, options = {}) {
   const doc = options.doc ?? globalThis.document;
-  const plan = options.plan !== undefined ? options.plan : createLeafRoutePlan();
+  const wilderness = options.wilderness === true && resolveLeafDriveEnabled(options);
+  const plan = options.plan !== undefined ? options.plan
+    : wilderness ? createWildernessPlan() : createLeafRoutePlan();
   const watch = createRouteWatch(plan);
   if (!doc || typeof doc.createElement !== 'function' || !doc.body) {
     throw new TypeError('installLeafRoute には表示先の document が必要です');
@@ -237,6 +240,8 @@ export function installLeafRoute(host, options = {}) {
   const driveEnabled = resolveLeafDriveEnabled(options);
   const ui = buildUi(doc, watch, driveEnabled);
   doc.body.append(ui.panel, ui.overlay);
+  const disposeTrack = wilderness && plan?.wilderness ? addWildernessTrack(host?.scene,plan) : () => {};
+  let wildernessEntered = false;
 
   let sceneryOpen = false;
   let disposed = false;
@@ -347,7 +352,7 @@ export function installLeafRoute(host, options = {}) {
     const groundAllowed = groundEntranceAllowed(host, LEAF_GROUND_ENTRANCE_ID);
     // 入口の表示は、現地にいて他に優先されず、他の画面（地図・遠征先など）も
     // 開いていないときだけ。遠くにいる間は入口ボタンも距離案内も出さない。
-    const panelHidden = !present || !groundAllowed || sceneryOpen
+    const panelHidden = wilderness || !present || !groundAllowed || sceneryOpen
       || host?.paused === true || !!otherRouteScreen(doc);
     if (ui.panel.hidden !== panelHidden) ui.panel.hidden = panelHidden;
     const modeText = sceneryOpen
@@ -543,8 +548,22 @@ export function installLeafRoute(host, options = {}) {
       const pose = poseSnapshot(state);
       if (pose) lastSeenPose = pose;
       resumeNotice = null;
-      observe(watch, {x: state.x, z: state.z, dt: payload.dt}, plan);
+      if (wilderness && plan?.wilderness) {
+        observeWilderness(watch, {x:state.x,z:state.z,dt:payload.dt,speed:state.speed},plan);
+      } else {
+        observe(watch, {x:state.x,z:state.z,dt:payload.dt},plan);
+      }
       refresh();
+      if (wilderness && plan?.wilderness) {
+        if (!watch.inZone) wildernessEntered = false;
+        if (!wildernessEntered && !sceneryOpen && groundEntranceAllowed(host, LEAF_GROUND_ENTRANCE_ID)
+          && mayEnterWilderness(watch,state,{
+            paused:host?.paused,otherScreen:!!otherRouteScreen(doc),autoDriving:host?.autoDriving,
+          })) {
+          const opened = openScenery('ginkgo');
+          wildernessEntered = opened.ok;
+        }
+      }
     })
     : () => {};
   // 地図メニューなどで step が止まっても、render が来る間に入口表示を引き下げる。
@@ -598,6 +617,7 @@ export function installLeafRoute(host, options = {}) {
       disposed = true;
       try { unsubscribe?.(); } catch {}
       try { offRender?.(); } catch {}
+      disposeTrack();
       if (typeof doc.removeEventListener === 'function') doc.removeEventListener('keydown', swallowBackdropMenuKey, true);
       closeScenery(false);
       releaseGroundEntrance(host, LEAF_GROUND_ENTRANCE_ID);
