@@ -1,5 +1,11 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## v4.19.0 / v40: Metal Tank sky
+
+Reused the Metal Tank field dome shader, cloud grain, twilight palette and painted night WebP. The four Tokorozawa time presets select 06:15, 12:00, 18:39 and 22:00 in the source sky. The previous dome and geometric cloud layer are replaced; street lights, fog, vehicle reflections and game rules keep their existing settings. No salt-lake terrain or water effects are imported.
+
+PC Edge: four presets, standard chase camera, driving, and portrait flight entry verified. Fixed-view before/after showed one fewer draw call at all four times; this is not a mobile frame-time measurement. Node suite: 109 passed.
+
 ## 2026-12-29 - v4.18.0 / v39: Tokorozawa vehicles
 
 Ports the three car bodies, wheel bake, traffic LOD, and parked inspection from the separate v4.4.0 experiment onto v4.17.0. Uses the current r188 renderer, road grade, crash, traffic collision, and store systems. The [original experiment comparison](vehicles-v440.jpg) shows the source art, not the merged build.

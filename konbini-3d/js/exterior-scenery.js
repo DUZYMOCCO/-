@@ -1,6 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 屋外ダイナミック空（朝・昼・夕・夜）・3D雲海・街並み・駐車場・外観プロップ
  */
+import { createHarborSky } from './harbor-sky.js?v=40';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
@@ -257,256 +258,6 @@ export function createOrganicTreeGeos(THREE) {
   return { trunkGeo, canopyGeo, canopyGeoTall };
 }
 
-function createTwilightSky(THREE) {
-  const initP = TIME_PRESETS.evening;
-  const uniforms = {
-    uBg: { value: new THREE.Color(initP.bg) },
-    uZenith: { value: new THREE.Color(initP.zenith) },
-    uMid: { value: new THREE.Color(initP.mid) },
-    uHorizon: { value: new THREE.Color(initP.horizon) },
-    uSunDir: { value: new THREE.Vector3(...initP.sunDir).normalize() },
-    uSunColor: { value: new THREE.Color(initP.sunColor) },
-    uSunPower: { value: initP.sunPower },
-    uStarAlpha: { value: initP.starAlpha },
-    uMoonAlpha: { value: initP.moonAlpha },
-    uCloudTop: { value: new THREE.Color(initP.cloudColor) },
-    uCloudBot: { value: new THREE.Color(initP.cloudEmissive) },
-    uTime: { value: 0.0 },
-  };
-  const mat = new THREE.ShaderMaterial({
-    uniforms,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uBg;
-      uniform vec3 uZenith;
-      uniform vec3 uMid;
-      uniform vec3 uHorizon;
-      uniform vec3 uSunDir;
-      uniform vec3 uSunColor;
-      uniform float uSunPower;
-      uniform float uStarAlpha;
-      uniform float uMoonAlpha;
-      uniform vec3 uCloudTop;
-      uniform vec3 uCloudBot;
-      uniform float uTime;
-      varying vec3 vDir;
-
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(
-          mix(hash21(i + vec2(0.0, 0.0)), hash21(i + vec2(1.0, 0.0)), u.x),
-          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
-          u.y
-        );
-      }
-
-      void main() {
-        vec3 d = normalize(vDir);
-        float h = clamp(d.y, -0.1, 1.0);
-
-        // ダイナミック空グラデーション（朝・昼・夕・夜）
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.24, h));
-        col = mix(col, uZenith, smoothstep(0.22, 0.85, h));
-
-        // 太陽ディスク＆ミー散乱ハロー
-        vec3 sDir = normalize(uSunDir);
-        float sd = max(0.0, dot(d, sDir));
-        float sunGlow = pow(sd, 7.0) * 0.45 * uSunPower;
-        float sunCore = smoothstep(0.9982, 0.9994, dot(d, sDir)) * 1.6 * uSunPower;
-        float sunHalo = pow(sd, 36.0) * 0.55 * uSunPower;
-        col += uSunColor * (sunGlow * (1.0 - smoothstep(0.25, 0.95, h)) + sunHalo + sunCore);
-
-        // 流れる高層の薄雲
-        if (h > 0.01) {
-          vec2 cuv = d.xz / (h + 0.18) * 1.65 + vec2(uTime * 0.008, uTime * 0.003);
-          float c = noise(cuv) * 0.6 + noise(cuv * 2.3 + 4.1) * 0.4;
-          float cloudMask = smoothstep(0.50, 0.80, c) * smoothstep(0.01, 0.14, h) * (1.0 - smoothstep(0.58, 0.96, h));
-          vec3 cloudCol = mix(uCloudBot, uCloudTop, smoothstep(0.0, 0.5, h) * 0.75 + sunGlow * 0.4);
-          col = mix(col, cloudCol, cloudMask * 0.48);
-        }
-
-        // 高い空の繊細な星
-        if (uStarAlpha > 0.01) {
-          vec2 starGrid = vec2(atan(d.z, d.x) * 185.0, d.y * 195.0);
-          vec2 starCell = floor(starGrid);
-          vec2 starLocal = fract(starGrid) - 0.5;
-          float starRnd = hash21(starCell);
-          float starDot = smoothstep(0.18, 0.04, length(starLocal)) * step(0.985, starRnd);
-          float st = starDot * smoothstep(0.14, 0.56, h);
-          col += vec3(0.92, 0.96, 1.0) * st * uStarAlpha;
-        }
-
-        // 月と月暈
-        if (uMoonAlpha > 0.01) {
-          vec3 moonDir = normalize(vec3(0.46, 0.34, 0.82));
-          float md = dot(d, moonDir);
-          float moonHalo = pow(max(0.0, md), 28.0) * 0.25;
-          float moonDisc = smoothstep(0.9986, 0.9992, md);
-          col += vec3(0.92, 0.95, 1.0) * (moonHalo + moonDisc * 0.95) * uMoonAlpha;
-        }
-
-        // 地平線フォグ色（uBg）へ滑らかに溶け込ませて硬い色帯境界を解消
-        col = mix(uBg, col, smoothstep(-0.02, 0.11, h));
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), mat);
-  mesh.scale.setScalar(765);
-  mesh.frustumCulled = false;
-  return { mesh, uniforms, mat };
-}
-
-/**
- * 雲の上まで抜けられる3D立体雲海（InstancedMesh 1コール・不透明でチラつきゼロ！）
- */
-function buildCloudSea(THREE, root) {
-  // 多層の積雲タワー（広い平坦ベース＋盛り上がる上段ドーム、計11塊・頂点カラー陰影付き）
-  const puffs = [
-    // ベース層
-    { x: 0.0, y: 0.06, z: 0.0, sx: 0.96, sy: 0.48, sz: 0.82 },
-    { x: -0.78, y: 0.02, z: 0.16, sx: 0.72, sy: 0.42, sz: 0.64 },
-    { x: 0.80, y: 0.04, z: -0.14, sx: 0.74, sy: 0.44, sz: 0.66 },
-    { x: -0.26, y: 0.0, z: -0.52, sx: 0.66, sy: 0.40, sz: 0.56 },
-    { x: 0.30, y: 0.02, z: 0.48, sx: 0.64, sy: 0.40, sz: 0.54 },
-    // 中段のもくもく層
-    { x: -0.38, y: 0.34, z: 0.10, sx: 0.60, sy: 0.52, sz: 0.56 },
-    { x: 0.40, y: 0.30, z: -0.12, sx: 0.58, sy: 0.48, sz: 0.52 },
-    { x: 0.04, y: 0.42, z: -0.20, sx: 0.54, sy: 0.50, sz: 0.50 },
-    // 積雲タワー頂部
-    { x: -0.14, y: 0.64, z: 0.04, sx: 0.46, sy: 0.48, sz: 0.44 },
-    { x: 0.22, y: 0.58, z: 0.08, sx: 0.38, sy: 0.42, sz: 0.36 },
-    { x: -0.02, y: 0.86, z: -0.02, sx: 0.32, sy: 0.38, sz: 0.32 },
-  ];
-  const baseGeo = new THREE.IcosahedronGeometry(1, 2);
-  const bPos = baseGeo.attributes.position;
-  const bIdx = baseGeo.index;
-  const pos = [];
-  const col = [];
-  const idx = [];
-  for (const p of puffs) {
-    const start = pos.length / 3;
-    for (let i = 0; i < bPos.count; i++) {
-      let vx = bPos.getX(i) * p.sx + p.x;
-      let vy = bPos.getY(i) * p.sy + p.y;
-      let vz = bPos.getZ(i) * p.sz + p.z;
-      if (vy < -0.14) vy = -0.14 + (vy + 0.14) * 0.18;
-      pos.push(vx, vy, vz);
-      // 太陽光の当たる頂部は純白、雲底はクールなブルーグレー影
-      const t = Math.max(0, Math.min(1, (vy + 0.14) / 1.05));
-      const cR = 0.66 + 0.34 * t;
-      const cG = 0.74 + 0.26 * t;
-      const cB = 0.85 + 0.15 * t;
-      col.push(cR, cG, cB);
-    }
-    if (bIdx) {
-      for (let i = 0; i < bIdx.count; i++) idx.push(start + bIdx.getX(i));
-    } else {
-      for (let i = 0; i < bPos.count; i++) idx.push(start + i);
-    }
-  }
-  baseGeo.dispose();
-
-  const cloudGeo = new THREE.BufferGeometry();
-  cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  cloudGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  cloudGeo.setIndex(idx);
-  cloudGeo.computeVertexNormals();
-
-  const initP = TIME_PRESETS.evening;
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: initP.cloudColor,
-    emissive: initP.cloudEmissive,
-    emissiveIntensity: initP.cloudEmissiveInt,
-    roughness: 0.96,
-    metalness: 0.0,
-    vertexColors: true,
-  });
-
-  const CLOUD_COUNT = 68;
-  const mesh = new THREE.InstancedMesh(cloudGeo, cloudMat, CLOUD_COUNT);
-  mesh.name = 'sky_clouds_main';
-  mesh.frustumCulled = false;
-
-  let seed = 773123;
-  const rnd = () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const clouds = [];
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < CLOUD_COUNT; i++) {
-    let x = (rnd() - 0.5) * 4600;
-    let z = (rnd() - 0.5) * 4600;
-    const r = Math.hypot(x, z);
-    if (r < 260) {
-      const ang = Math.atan2(z, x || 1);
-      x = Math.cos(ang) * (270 + rnd() * 240);
-      z = Math.sin(ang) * (270 + rnd() * 240);
-    }
-    const y = 182 + rnd() * 54;
-    const sx = 52 + rnd() * 56;
-    const sy = 54 + rnd() * 34;
-    const sz = 44 + rnd() * 48;
-    const rotY = rnd() * Math.PI * 2;
-    const speed = 2.6 + rnd() * 2.2;
-    clouds.push({ x, y, z, sx, sy, sz, rotY, speed });
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(0, rotY, 0);
-    dummy.scale.set(sx, sy, sz);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-  }
-  mesh.instanceMatrix.needsUpdate = true;
-  root.add(mesh);
-
-  return {
-    mesh,
-    mat: cloudMat,
-    geo: cloudGeo,
-    update(dt) {
-      const d = Math.max(0, Math.min(0.15, dt || 0));
-      for (let i = 0; i < clouds.length; i++) {
-        const c = clouds[i];
-        c.x += c.speed * d;
-        if (c.x > 2400) c.x = -2400;
-        dummy.position.set(c.x, c.y, c.z);
-        dummy.rotation.set(0, c.rotY, 0);
-        dummy.scale.set(c.sx, c.sy, c.sz);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
-    },
-    setPreset(preset) {
-      cloudMat.color.set(preset.cloudColor);
-      cloudMat.emissive.set(preset.cloudEmissive);
-      cloudMat.emissiveIntensity = preset.cloudEmissiveInt;
-    },
-    dispose() {
-      cloudGeo.dispose();
-      cloudMat.dispose();
-    },
-  };
-}
-
 function makeLampHaloTex(THREE, registry) {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 64;
@@ -565,9 +316,8 @@ function loadPlacedGLTF(THREE, loader, url, opts, parent, state, onError) {
 }
 
 export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch, prepareProp) {
-  const sky = createTwilightSky(THREE);
+  const sky = createHarborSky();
   root.add(sky.mesh);
-  const cloudSea = buildCloudSea(THREE, root);
 
   const state = {
     disposed: false,
@@ -1068,24 +818,10 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
       if(cc.headMat)cc.headMat.emissiveIntensity=door==null?1.55:.22;
       return {x,y,z,rotY:yaw};
     },
-    setSkyCenter(x, z, radius) {
-      sky.mesh.position.set(x, 0, z);
-      if (radius && radius > 0) sky.mesh.scale.setScalar(radius);
-    },
+    setSkyCamera(position) { sky.mesh.position.copy(position); },
     setTimeOfDay(presetId) {
       const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
-      sky.uniforms.uBg.value.set(p.bg);
-      sky.uniforms.uZenith.value.set(p.zenith);
-      sky.uniforms.uMid.value.set(p.mid);
-      sky.uniforms.uHorizon.value.set(p.horizon);
-      sky.uniforms.uSunDir.value.set(...p.sunDir).normalize();
-      sky.uniforms.uSunColor.value.set(p.sunColor);
-      sky.uniforms.uSunPower.value = p.sunPower;
-      sky.uniforms.uStarAlpha.value = p.starAlpha;
-      sky.uniforms.uMoonAlpha.value = p.moonAlpha;
-      sky.uniforms.uCloudTop.value.set(p.cloudColor);
-      sky.uniforms.uCloudBot.value.set(p.cloudEmissive);
-      cloudSea.setPreset(p);
+      sky.setPreset(p.id);
 
       const ls = p.lampScale;
       signFrontMat.emissiveIntensity = 0.14 + 0.60 * ls;
@@ -1100,8 +836,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
       this.setTimeOfDay(night01 > 0.5 ? 'night' : 'evening');
     },
     update(dt, elapsed) {
-      sky.uniforms.uTime.value = elapsed || 0;
-      cloudSea.update(dt);
+      sky.setClock(elapsed || 0);
       for (const f of state.noboriFlags) {
         f.cloth.rotation.y = Math.sin((elapsed || 0) * 2.2 + f.phase) * 0.14;
       }
@@ -1112,8 +847,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
     },
     dispose() {
       state.disposed = true;
-      sky.mat.dispose();
-      cloudSea.dispose();
+      sky.dispose();
     },
   };
 }

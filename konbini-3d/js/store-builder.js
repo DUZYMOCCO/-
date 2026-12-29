@@ -6,8 +6,8 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=37';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=28';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=34';
-import { buildMiharaTown } from './mihara-town.js?v=39';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=40';
+import { buildMiharaTown } from './mihara-town.js?v=40';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { createVehicleLibrary } from './vehicles.js?v=39';
 
@@ -950,13 +950,13 @@ export function buildKonbiniScene(THREE, opts = {}) {
     getGroundY(x, z) {
       return miharaTown.getGroundY(x, z);
     },
-    syncCamera(camX, camZ, skyRadius) {
+    setSkyCamera(position) { exterior.setSkyCamera(position); },
+    syncCamera(camX, camZ) {
       const target=extDirLight.target;
       const x=Math.round(camX/4)*4, z=Math.round(camZ/4)*4;
       extDirLight.position.sub(target.position);
       target.position.set(x,miharaTown.getGroundY(x,z),z);
       extDirLight.position.add(target.position);
-      exterior.setSkyCenter(camX, camZ, skyRadius);
     },
     miharaTown,
     roadBodies(x,z){

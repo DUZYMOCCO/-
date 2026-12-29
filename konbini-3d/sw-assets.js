@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v39',
-  gameVersion: '4.18.0',
+  version: 'v40',
+  gameVersion: '4.19.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -17,6 +17,8 @@ self.GAME_ASSETS['konbini-3d'] = {
     'js/store-layout.js',
     'js/pbr-textures.js',
     'js/exterior-scenery.js',
+    'js/harbor-sky.js',
+    'assets/textures/harbor-painted-night-sky.webp',
     'js/mihara-town.js',
     'js/landmark-spec.js',
     'js/seven-eleven.js',

@@ -7,11 +7,11 @@ import {streetZ} from './avenue.js?v=29';
 import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
-import { buildKonbiniScene } from './store-builder.js?v=39';
+import { buildKonbiniScene } from './store-builder.js?v=40';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=38';
 import {homeShot} from './home-plan.js?v=35';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=39';
-import { TIME_PRESETS } from './exterior-scenery.js?v=34';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=40';
+import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 import { CARS } from './vehicles.js?v=39';
 
 const SKY_LANDMARKS = [
@@ -736,6 +736,7 @@ export class Konbini3DView {
       this.store.setDoorOpen(0.5 + 0.5 * Math.sin(t * 0.65));
       this.store.setSensorActive(true);
       this.store.setFridgeOpen(0);
+      this.store.setSkyCamera(this.camera.position);
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -749,6 +750,7 @@ export class Konbini3DView {
       this.camera.lookAt(tx,this.store.getGroundY(tx,tz)+th,tz);
       this.store.syncCamera(x,z,this.camera.far*.85);
       if(this.scene.fog)this.scene.fog.density=.0029*this.fogScale;
+      this.store.setSkyCamera(this.camera.position);
       this.renderer.render(this.scene,this.camera);
       return;
     }
@@ -1186,6 +1188,8 @@ export class Konbini3DView {
       this.weaponPivot.position.set(0.42, -0.34 + idleBob, -0.58);
       this.weaponPivot.rotation.set(0.0, -0.14, 0.06);
     }
+
+    this.store.setSkyCamera(this.camera.position);
 
     this.renderer.render(this.scene, this.camera);
   }

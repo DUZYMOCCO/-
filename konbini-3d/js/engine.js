@@ -47,7 +47,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.18.0';
+export const GAME_VERSION = '4.19.0';
 export const SHELF_MAX_STOCK = 8;
 export const SHELF_LOW_THRESHOLD = 3;
 
