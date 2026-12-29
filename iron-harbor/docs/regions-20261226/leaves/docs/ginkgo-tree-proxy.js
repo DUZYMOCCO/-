@@ -1,8 +1,7 @@
 import * as T from '../03_field/vendor/three.module.min.js';
 
 // Orthographic 16m square bake of Ginkgo.mid.glb. The lowest cutout pixel is 11px above the lower edge.
-export function makeTreeProxy(texture,capacity=108){
-  const size=16, bottomPad=11/512;
+export function makeTreeProxy(texture,capacity=108,{size=16,bottomPad=11/512}={}){
   const geometry=new T.PlaneGeometry(size,size);
   geometry.translate(0,size*(.5-bottomPad),0);
   // The lighting and texture colors are already baked. Do not light the card a second time.
@@ -14,8 +13,8 @@ export function makeTreeProxy(texture,capacity=108){
   const matrix=new T.Matrix4(),pos=new T.Vector3(),rot=new T.Quaternion(),scale=new T.Vector3(),color=new T.Color();
   return {
     mesh,
-    setAt(index,x,z,s,shade){
-      pos.set(x,0,z);scale.set(s,s,1);
+    setAt(index,x,z,s,shade,y=0){
+      pos.set(x,y,z);scale.set(s,s,1);
       mesh.setMatrixAt(index,matrix.compose(pos,rot,scale));
       color.setRGB(shade,shade,shade);
       mesh.setColorAt(index,color);

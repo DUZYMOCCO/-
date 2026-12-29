@@ -62,9 +62,49 @@ test('tree proxy is one 108-slot batch with a grounded and shared bake',()=>{
 });
 
 import {leafOceanFrameSrc} from './leaf-ocean-entry.js';
-test('wide driving is restricted to the golden district and retains equipped armor',()=>{
+test('each wide route is opt-in independently and retains equipped armor',()=>{
   const opts='?gold-route=1&leaf-armor=shell';
   assert.equal(leafOceanFrameSrc('ginkgo',opts),'ginkgo-leaf-ocean.html?wide=1&leaf-armor=shell');
   assert.equal(leafOceanFrameSrc('maple',opts),'maple-leaf-ocean.html?leaf-armor=shell');
   assert.equal(leafOceanFrameSrc('ginkgo','?leaf-armor=patch'),'ginkgo-leaf-ocean.html?leaf-armor=patch');
+  assert.equal(leafOceanFrameSrc('maple','?maple-route=1&leaf-armor=patch'),'maple-leaf-ocean.html?wide=1&leaf-armor=patch');
+});
+
+import {attachGinkgoWideRoute,treeBand} from './wide-leaf-horizon.js';
+test('foreground follows the vehicle with the same real model past the old grove',()=>{
+  const scene=new T.Scene(), group=new T.Group();
+  const tree=new T.Group(), geometry=new T.BoxGeometry(), material=new T.MeshBasicMaterial();
+  tree.userData.astraTree={slot:'mid'};tree.add(new T.Mesh(geometry,material));group.add(tree);scene.add(group);
+  const parts=Object.fromEntries(['trunks','branches','fans','nearCores','midCrowns','farCrowns'].map(k=>[k,new T.Group()]));
+  const trees=Array.from({length:82},(_,n)=>({x:7,z:n*7.6,crownBase:4.8,crownHeight:9}));
+  const host={scene,astra:{group},parts,trees};
+  const tex=new T.Texture(),proxy=new T.Texture();
+  const route=attachGinkgoWideRoute(host,tex,proxy);
+  for(const z of [0,160,630,650,1210,4385,4400]){
+    route.update(z);
+    const a=route.stats();
+    assert.ok(a.detailTrees>0 && a.detailTrees<=32,z);
+    assert.equal(a.detailDraws,1);
+    if(z<4385)assert.ok(a.proxyTrees>0,z);
+  }
+  assert.equal(treeBand(35),'detail');
+  assert.equal(treeBand(150),'proxy');
+  assert.ok(Object.values(parts).every(o=>!o.visible));
+  assert.equal(group.visible,false);
+  route.dispose();assert.deepEqual(scene.children,[group]);geometry.dispose();material.dispose();
+});
+
+import {MAPLE_WIDE_LIMIT,createDriveState,roadPoint,stepDrive} from './scarlet-maple-core.js';
+test('Maple follows the extended road after the previous wall without changing legacy limits',()=>{
+  let old=createDriveState(), next=createDriveState();
+  for (let i=0;i<8200;i++) {
+    old=stepDrive(old,{throttle:1},.05);
+    next=stepDrive(next,{throttle:1},.05,MAPLE_WIDE_LIMIT);
+  }
+  assert.equal(old.t,242);
+  assert.equal(next.t,4400);
+  assert.equal(next.speed,0);
+  assert.ok(roadPoint(4400)[2]<-4399);
+  assert.ok(Math.hypot(...roadPoint(244.01).map((v,i)=>v-roadPoint(244)[i]))<.02);
+  assert.ok(stepDrive(next,{throttle:-1},.05,MAPLE_WIDE_LIMIT).t<4400);
 });

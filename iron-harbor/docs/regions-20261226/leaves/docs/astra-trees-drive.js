@@ -238,7 +238,7 @@ export function startAstraMapleDrive(canvas, options = {}) {
     buildScene: (scene, o) => { wrapped = wrapMapleBuilt(buildBlueMapleScene(scene, o), scene); return wrapped; },
   });
   // 落ち葉の海・踏み跡・舞い上がりを既存の 1 本の描画ループへ重ねる（実物 GLB と手続きの木は不変）。
-  const leafSea = attachMapleLeafSea(host, {seed: options.leafSeaSeed ?? options.seed});
+  const leafSea = attachMapleLeafSea(host, {seed: options.leafSeaSeed ?? options.seed, wideRoute:options.wideRoute});
   const loader = options.astraLoader ?? createAstraAssetLoader();
   const session = createAstraLoadSession({
     plan: wrapped.astraState.plan,

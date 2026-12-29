@@ -1,8 +1,8 @@
 import * as T from '../03_field/vendor/three.module.min.js';
-import {attachGinkgoWideRoute,attachWideLeafHorizon} from './wide-leaf-horizon.js';
+import {attachGinkgoWideRoute,attachMapleWideRoute,attachWideLeafHorizon} from './wide-leaf-horizon.js';
 import {startAstraMapleDrive, startAstraGinkgoAvenue} from './astra-trees-drive.js';
 import {mapleTerrainTriangleY, buildLeafSeaLeafGeometry} from './astra-leafsea.js';
-import {SCARLET_MAPLE_DRIVE, roadCenterY, roadFrame} from './scarlet-maple-core.js';
+import {SCARLET_MAPLE_DRIVE, roadCenterY, roadFrame, terrainHeightAt} from './scarlet-maple-core.js';
 import {GINKGO_AVENUE, ginkgoGroundHeight} from './ginkgo-avenue-core.js';
 
 export const HORIZON_LEAF_BUDGET = Object.freeze({
@@ -68,7 +68,7 @@ export function textureLeafSurface(mesh, tex, kind, isRoad) {
       // perspective distance so the leaf bed has no cutoff beyond the last bend.
       if (kind==='maple' && pos.count===46*17) {
         const t=-30+10*Math.floor(i/17), q=clamp(t,0,SCARLET_MAPLE_DRIVE.road.length);
-        if (q!==t) {const f=roadFrame(q);x+=f.fx*(t-q);z+=f.fz*(t-q);}
+        if (t<0) {const f=roadFrame(q);x+=f.fx*(t-q);z+=f.fz*(t-q);}
       }
       const beyond = Math.max(0,Math.abs(x)-limit);
       // Extra terrain under the existing horizon fog; exactly preserve nearby Y and placement.
@@ -101,6 +101,7 @@ export function textureLeafSurface(mesh, tex, kind, isRoad) {
 function roadRenderedHeight(kind,t,u) {
   if (kind==='maple') {
     const R=SCARLET_MAPLE_DRIVE.road;
+    if(t>R.length)return Math.abs(u)<=R.halfWidth?roadCenterY(t)+.03:t<=420?mapleTerrainTriangleY(t,u):terrainHeightAt(t,u);
     // Actual 2 m road strips and the actual triangulated shoulder from .231.
     const base=clamp(Math.floor(t/2)*2,0,R.length);
     const yRoad=mix(roadCenterY(base),roadCenterY(Math.min(R.length,base+2)),clamp((t-base)/2,0,1))+.03;
@@ -146,7 +147,7 @@ function createRelief(field, kind, tex, wideRoute=false) {
     const region={t:ci*cell,u:cj*cell};
     active=0;
     for(let j=ci-rows/2;j<ci+rows/2;j++) for(let k=cj-cols/2;k<cj+cols/2;k++) {
-      const point=leafReliefPoint(j,k,field.seed,region,road.halfWidth,-29,kind==='maple'?419:wideRoute?4459:1359);
+      const point=leafReliefPoint(j,k,field.seed,region,road.halfWidth,-29,kind==='maple'?(wideRoute?4406:419):wideRoute?4459:1359);
       if(!point) continue;
       let g=memo.get(j+'/'+k);
       if(!g) {
@@ -187,12 +188,12 @@ export function attachHorizonLeafOcean(host,kind,texture,{wide=false,wideRoute=f
   const extent=textureLeafSurface(ground,texture,kind,false);
   textureLeafSurface(road,texture,kind,true);
   const distant=wide?attachWideLeafHorizon(host.scene,host.camera,ground,texture,kind):null;
-  const route=wide&&wideRoute&&kind==='ginkgo'?attachGinkgoWideRoute(host,texture,proxyTexture):null;
+  const route=wide&&wideRoute?(kind==='ginkgo'?attachGinkgoWideRoute(host,texture,proxyTexture):attachMapleWideRoute(host,texture,proxyTexture)):null;
   const relief=createRelief(field,kind,texture,wideRoute);
   const prevUpdate=field.update;
   field.update=(drive,dt,flags)=>{
     relief.update(drive);
-    route?.update(drive.t-60);
+    route?.update(drive.t-(kind==='ginkgo'?60:0));
     return prevUpdate(drive,dt,flags);
   };
   // Escape from the same base: route-specific motion, texture and relief only, no second loop.
@@ -212,9 +213,9 @@ export async function startHorizonLeafOcean(canvas, kind='maple',options={}) {
   const tx=await new T.TextureLoader().loadAsync(new URL('./leaf-ocean-material/'+kind+'-bed.webp',import.meta.url).href);
   tx.colorSpace=T.SRGBColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.anisotropy=4;
   let proxyTexture=null;
-  if(kind==='ginkgo'&&options.wide&&options.wideRoute&&options.treeProxy!==false){
+  if(options.wide&&options.wideRoute&&options.treeProxy!==false){
     try{
-      proxyTexture=await new T.TextureLoader().loadAsync(new URL('./assets/astra-trees/Ginkgo.mid.proxy.webp',import.meta.url).href);
+      proxyTexture=await new T.TextureLoader().loadAsync(new URL('./assets/astra-trees/'+(kind==='ginkgo'?'Ginkgo':'Maple')+'.mid.proxy.webp',import.meta.url).href);
       proxyTexture.colorSpace=T.SRGBColorSpace;proxyTexture.anisotropy=2;
     }catch{/* The prior procedural silhouette remains available. */}
   }

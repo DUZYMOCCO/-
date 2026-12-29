@@ -29,7 +29,7 @@ import * as T from '../03_field/vendor/three.module.min.js';
 import {createSaltLookoutCar} from './salt-lookout.js';
 import {
   SCARLET_MAPLE_DRIVE, MAPLE_GUIDE, MAPLE_DRIVE_KEYS,
-  roadPoint, roadCenterX, roadCenterY, terrainHeightAt, carYaw,
+  roadPoint, roadCenterX, roadCenterY, terrainHeightAt, carYaw, MAPLE_WIDE_LIMIT,
   createDriveState, mapleCameraPose, buildTrees, buildGroundLeaves,
   buildWindBands, buildWindLeaves, windLeafAt,
   createWindState, toggleWind, windActive, stepMaple, mapleLayout, mapleBudget,
@@ -659,7 +659,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
     const p = roadPoint(drive.t, drive.u), yaw = carYaw(drive);
     const y = roadCenterY(drive.t) + 0.032;
     carArt.car.position.set(p[0], y, p[2]);
-    const tAhead = Math.min(SCARLET_MAPLE_DRIVE.road.length, drive.t + 1.8);
+    const tAhead = drive.t + 1.8;
     const tBehind = Math.max(0, drive.t - 1.8);
     const pitch = Math.atan2(roadCenterY(tAhead) - roadCenterY(tBehind), Math.max(0.5, tAhead - tBehind));
     carArt.car.rotation.set(pitch, -yaw, 0, 'YXZ');
@@ -707,7 +707,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
     last = stamp;
     const resized = resizeIfNeeded();
     const input = currentInput();
-    const result = stepMaple({drive, wind}, input, dt, {reduced, hidden, intersecting});
+    const result = stepMaple({drive, wind}, input, dt, {reduced, hidden, intersecting, roadLimit:options.wideRoute?MAPLE_WIDE_LIMIT:undefined});
     drive = result.drive;
     wind = result.wind;
     if (dirty || resized || result.driveChanged || result.windChanged) {

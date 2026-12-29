@@ -709,7 +709,8 @@ export function attachMapleLeafSea(host, options = {}) {
     throw new TypeError('紅葉の道の host（scene / built.updateWind）が必要です');
   }
   const field = createLeafSeaField(host.scene, {
-    preset: options.preset ?? MAPLE_LEAF_SEA_PRESET, road: 'maple', seed: options.seed,
+    preset: options.preset ?? MAPLE_LEAF_SEA_PRESET,
+    road: options.wideRoute ? {...LEAF_SEA_ROADS.maple,length:4400} : 'maple', seed: options.seed,
   });
   const nextDt = makeDeltaClock(options.now);
   const built = host.built;
