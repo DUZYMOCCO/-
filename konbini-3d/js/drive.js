@@ -1,5 +1,5 @@
 // Spectator driving only. Distances in metres, velocities in m/s, yaw zero faces +Z.
-import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=31';
+import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=34';
 
 export const sedan = { w:.92, l:2.13 };
 const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));

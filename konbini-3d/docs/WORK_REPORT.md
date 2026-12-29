@@ -1,5 +1,24 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-29　v4.13.1 / v34　車での建物突入・破壊時のフリーズ徹底解消
+
+- 報告された「車で建築オブジェクトへ突っ込んで破壊するときに大きく固まる」現象をプロファイルし、5つの原因をまとめて解消した。
+  1. **初回突入時の同期シェーダーコンパイル停止**: `createDestructionView` と `createCrashView` のインスタンスカラー属性を事前確保し、街ロード完了時および車モデル読込完了時に `warmup(renderer, camera, scene)` で明示的に `renderer.compile()`（iPhone Safari含む）。`crash-view.js` の煙 `SpriteMaterial` も11個→2個へ共用化。
+  2. **巨大結合VBOの丸ごと再アップロード**: `collapseVertexSlices` に `pos.addUpdateRange(i0, i1 - i0)` を適用し、崩壊した1棟分の頂点（数百バイト）のみをGPUへ転送。
+  3. **3,800件コライダー空間ハッシュの全件再構築（＋0.35秒ごとの再構築＋二重同期）**: `js/store-layout.js` に `bldIndex` と整数セルキーを導入して **`removeTownCollidersByBldId(bldId)`（O(1)差分削除）** を追加。さらに動的瓦礫専用の軽量グリッド **`setDynamicRubbleColliders()`** を分離し、`placeholder-houses` の重複 `syncActiveColliders` を廃止。
+  4. **`ram()` パネル生成数過多＆文字列キーGC**: `DestructionSim.ram()` の壁パネル数を最大 `14×6×4=336` 枚から `8×4` ベース（より見応えのある大判スラブ、実測1棟あたり約60〜130枚）へ最適化。`pileGrid` / `rubbleBounds` を整数キー化して文字列GCを排除。
+  5. **静止瓦礫の毎フレーム全件GPU転送**: `createDestructionView.sync()` にダーティ判定（`dirtyRubble` / 移動セル / 件数）を導入。
+- あわせて、これまで `?v=27` と `?v=31` が混在していた `store-layout.js` / `drive.js` の参照をすべて `?v=34` へ統一し、二重モジュール化を防止。
+- **検証結果**:
+  - `node --test --test-concurrency=1 tests/*.test.mjs`：**92/92 合格**（新規 `tests/ram-perf.test.mjs` 含む）。
+  - `python -B -X utf8 scripts/city_qa.py`：合格。
+  - `python -B -X utf8 scripts/route_qa.py cache`：`game-konbini-3d-v34`（`4.13.1` / 157ファイル）合格。
+  - `python -B -X utf8 scripts/ram_perf_qa.py`（Chromium実走 75 km/h 突入計測）：
+    - 1 kmコア結合GSI建物（`bld_407`）：**`impactMs: 6.1 ms` / `maxMs: 8.5 ms` / `p95Ms: 5.5 ms` / `medianMs: 4.3 ms`**
+    - 近場暫定住宅（`ph_0-005_16`）：**`impactMs: 6.8 ms` / `maxMs: 6.8 ms` / `p95Ms: 4.7 ms` / `medianMs: 3.0 ms`**
+    - 復元確認（`dest: 0, ph: 0`）、エラー0、崩壊ビジュアル確認（`docs/review/v4-13-1/ram_impact.png`）。
+- **残したこと**: iPhone実機での突入確認は未実施。
+
 ## 2026-12-29　v4.13.0 / v33　実在鉄道路線の本格3D線路敷設＆Poly Haven級プロシージャルPBR電車
 
 - `v4.12.0` を `origin/main` へ統合・プッシュ（`09d84d65`）した上で着手。

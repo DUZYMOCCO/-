@@ -1,0 +1,31 @@
+{
+  "gsi": {
+    "kind": "gsi",
+    "targetId": "bld_407",
+    "impactFrame": 5,
+    "impactMs": 6.1,
+    "maxMs": 8.5,
+    "p95Ms": 5.5,
+    "medianMs": 4.3,
+    "destroyedDelta": 1,
+    "chunks": 132,
+    "calls": 314
+  },
+  "placeholder": {
+    "kind": "placeholder",
+    "targetId": "ph_0-005_16",
+    "impactFrame": 1,
+    "impactMs": 6.8,
+    "maxMs": 6.8,
+    "p95Ms": 4.7,
+    "medianMs": 3,
+    "destroyedDelta": 1,
+    "chunks": 221,
+    "calls": 130
+  },
+  "restored": {
+    "dest": 0,
+    "ph": 0
+  },
+  "errors": []
+}

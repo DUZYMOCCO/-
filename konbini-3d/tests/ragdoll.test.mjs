@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Ragdolls} from '../js/ragdoll.js?v=27';
-import {pedestrianStep,sedan,sweepBox} from '../js/drive.js?v=27';
+import {pedestrianStep,sedan,sweepBox} from '../js/drive.js?v=34';
 
 const impact={speed:14,dx:0,dz:1,side:1,stride:.1};
 const empty={active:0,bodies:0,joints:0,rising:0,surfaces:0};

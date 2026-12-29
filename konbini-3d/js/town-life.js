@@ -6,7 +6,7 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
-import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=27';
+import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=34';
 
 // r188 puts the middle of the capsule UV island on +X.
 export function createPedTorso(THREE) {

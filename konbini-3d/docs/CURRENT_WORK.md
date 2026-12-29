@@ -1,6 +1,13 @@
-# 僕、アルバイトォォ！3D — v4.13.0 / v33
+# 僕、アルバイトォォ！3D — v4.13.1 / v34
 
-## 本格3D線路＆Poly Haven級プロシージャルPBR電車　2026-12-29
+## 車での建物突入・破壊時のフリーズ徹底解消　2026-12-29
+
+[突入時スクリーンショット](review/v4-13-1/ram_impact.png) ・ [計測結果](review/v4-13-1/qa.json)
+
+- **主な対策**: ①破壊／車両損傷シェーダーの事前コンパイル（`warmup`）＋煙マテリアル共用化、②`addUpdateRange` による1棟分の部分VBO更新、③O(1)建物コライダー差分削除（`removeTownCollidersByBldId`）＆動的瓦礫グリッド分離（`setDynamicRubbleColliders`）、④`ram()` 大判パネル最適化＆整数ハッシュキー化、⑤静止瓦礫のダーティ転送化、⑥`store-layout.js` / `drive.js` の `?v=34` 統一。
+- **実測（PC Chromium、75 km/h 突入）**: 1 kmコア結合GSI建物 **`impactMs: 6.1 ms` / `maxMs: 8.5 ms`**、近場暫定住宅 **`impactMs: 6.8 ms` / `maxMs: 6.8 ms`**。Node **92/92 合格**、`route_qa.py cache`（`v34`）合格。
+
+## 本格3D線路＆Poly Haven級プロシージャルPBR電車　2026-12-29　v4.13.0 時点
 
 [イエロー昼](review/v4-13/01_train_yellow_day.png) ・ [スマイル昼](review/v4-13/02_train_smile_day.png) ・ [夜](review/v4-13/03_train_night.png) ・ [複線俯瞰](review/v4-13/04_rail_corridor_overview.png)
 

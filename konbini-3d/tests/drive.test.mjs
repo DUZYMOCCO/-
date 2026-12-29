@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {KonbiniActionGame,setTownColliders,clearTownColliders} from '../js/engine.js';
 import {Ragdolls} from '../js/ragdoll.js';
-import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=27';
+import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=34';
 import {DestructionSim} from '../js/destruction-engine.js';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import {collision} from '../scripts/traffic_probe.mjs';

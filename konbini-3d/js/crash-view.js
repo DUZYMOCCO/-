@@ -15,9 +15,13 @@ export function createCrashView(T,scene,car) {
   g.addColorStop(0,'rgba(255,255,255,.94)');g.addColorStop(.45,'rgba(255,255,255,.62)');
   g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
   const map=new T.CanvasTexture(canvas);
-  const smoke=Array.from({length:11},(_,i)=>{
-    const puff=new T.Sprite(new T.SpriteMaterial({map,color:i%2?0x433f3b:0x77736e,transparent:true,depthWrite:false}));
-    puff.visible=false;scene.add(puff);return puff;
+  const smokeMatDark = new T.SpriteMaterial({ map, color: 0x433f3b, transparent: true, depthWrite: false });
+  const smokeMatLight = new T.SpriteMaterial({ map, color: 0x77736e, transparent: true, depthWrite: false });
+  const smoke = Array.from({ length: 11 }, (_, i) => {
+    const puff = new T.Sprite(i % 2 ? smokeMatDark : smokeMatLight);
+    puff.visible = false;
+    scene.add(puff);
+    return puff;
   });
   let serial=-1,age=0,detached=false,sign=1,elapsed=0;
   function deform(d) {
@@ -45,7 +49,7 @@ export function createCrashView(T,scene,car) {
     }
     serial=d.serial;
   }
-  return function update(p,dt,ground) {
+  function update(p,dt,ground) {
     const d=p.damage;
     elapsed+=dt;
     if(!d.serial){detached=false;plate.visible=false;}
@@ -75,7 +79,22 @@ export function createCrashView(T,scene,car) {
       const a=1.38-t*.85,b=.31*Math.cos(i*9+t*6);
       puff.position.set(p.x+a*Math.sin(p.carYaw)+b*Math.cos(p.carYaw)+t*.75,
         car.position.y+.68+t*3.2,p.z+a*Math.cos(p.carYaw)-b*Math.sin(p.carYaw));
-      puff.scale.setScalar(.46+t*1.6);puff.material.opacity=.63*(1-t)*d.front;
+      puff.scale.setScalar(.46+t*1.6);smokeMatDark.opacity=smokeMatLight.opacity=.63*(1-t)*d.front;
+    }
+  }
+  update.warmup = (renderer, camera, rootScene) => {
+    if (!renderer?.compile) return;
+    const prevPlate = plate.visible;
+    const prevSmoke = smoke[0].visible;
+    plate.visible = true;
+    smoke[0].visible = true;
+    try {
+      renderer.compile(plate, camera, rootScene);
+      renderer.compile(smoke[0], camera, rootScene);
+    } finally {
+      plate.visible = prevPlate;
+      smoke[0].visible = prevSmoke;
     }
   };
+  return update;
 }

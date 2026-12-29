@@ -10,17 +10,17 @@ import {HOME_LOTS,HOME} from './home-plan.js?v=28';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
-import {fixture} from './drive.js?v=27';
+import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=29';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=34';
 import { createTownLife } from './town-life.js?v=33';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=33';
 import { createRailways } from './railways.js?v=33';
-import { TIME_PRESETS } from './exterior-scenery.js?v=28';
-import { DestructionSim, createDestructionView } from './destruction-engine.js?v=26';
+import { TIME_PRESETS } from './exterior-scenery.js?v=34';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=32';
-import { buildPlaceholderHouses } from './placeholder-houses.js?v=32';
+import { buildPlaceholderHouses } from './placeholder-houses.js?v=34';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
@@ -427,6 +427,7 @@ function collapseVertexSlices(slices, extraMeshes, cx, gy, cz, backupStore) {
       arr[o + 1] = gy - 60;
       arr[o + 2] = cz;
     }
+    if (pos.addUpdateRange) pos.addUpdateRange(i0, i1 - i0);
     pos.needsUpdate = true;
   }
   for (const m of extraMeshes || []) {
@@ -443,7 +444,10 @@ function restoreAllSlices(backupStore, extraMeshSets) {
     pos.array.set(orig, s.vStart * 3);
     touched.add(pos);
   }
-  for (const pos of touched) pos.needsUpdate = true;
+  for (const pos of touched) {
+    pos.clearUpdateRanges?.();
+    pos.needsUpdate = true;
+  }
   backupStore.clear();
   for (const arr of extraMeshSets) {
     for (const m of arr) {
@@ -1037,6 +1041,24 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     if (opts.onCollidersReady) opts.onCollidersReady(colliders);
   };
 
+  const removeColliderForBuilding = (bldId) => {
+    if (!bldId) return;
+    if (opts.onRemoveCollider) {
+      opts.onRemoveCollider(bldId);
+    } else {
+      syncActiveColliders();
+    }
+  };
+
+  const syncRubbleOnly = () => {
+    revision = destructionSim.panelRevision;
+    if (opts.onRubbleCollidersReady) {
+      opts.onRubbleCollidersReady(destructionSim.rubbleBounds());
+    } else {
+      syncActiveColliders();
+    }
+  };
+
   const tryBuildPlaceholderHouses = () => {
     if (disposed || placeholderHouses || !ready || !outerReady || !placeholderData) return;
     placeholderHouses = buildPlaceholderHouses(THREE, townGroup, placeholderData, {
@@ -1048,7 +1070,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       surfaceMats,
       destructionSim,
       destroyedIds,
-      onCollapseSync: syncActiveColliders,
+      onCollapseSync: null,
     });
     allColliderRecords = allColliderRecords.concat(placeholderHouses.colliders);
     syncActiveColliders();
@@ -1100,15 +1122,18 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     pickDestructibleTarget(ox, oy, oz, dx, dy, dz, maxDist = 650) {
       return destructionSim.pickTarget(ox, oy, oz, dx, dy, dz, maxDist);
     },
+    warmupDestruction(renderer, camera, scene) {
+      destructionView.warmup?.(renderer, camera, scene);
+    },
     ram(event) {
       const hit=destructionSim.ram(event);
-      if(hit)syncActiveColliders();
+      if(hit)removeColliderForBuilding(hit.id);
       return hit;
     },
     detonateAt(x, y, z, radius = 18, power = 24, beamFromY = null) {
       if (beamFromY != null) destructionView.triggerBeam(x, y, z, beamFromY);
       const res = destructionSim.detonate(x, y, z, radius, power);
-      if (res.collapsed.length > 0) syncActiveColliders();
+      for (const b of res.collapsed) removeColliderForBuilding(b.id);
       return res;
     },
     restoreAllBuildings() {
@@ -1145,12 +1170,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       }
       nextSync-=dt;
       if(revision!==destructionSim.panelRevision && nextSync<=0){
-        syncActiveColliders();nextSync=.35;
+        syncRubbleOnly();nextSync=.35;
       }
       const chains = destructionSim.drainChainCollapsed();
       if (chains.length > 0) {
-        syncActiveColliders();
-        for (const nb of chains) pendingChainForGame.push(nb);
+        for (const nb of chains) {
+          removeColliderForBuilding(nb.id);
+          pendingChainForGame.push(nb);
+        }
       }
     },
     setTimeOfDay(presetId) {

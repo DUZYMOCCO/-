@@ -107,7 +107,7 @@ export class DestructionSim {
   }
 
   _cellKey(cx, cz) {
-    return `${cx},${cz}`;
+    return ((cx + 32768) << 16) | ((cz + 32768) & 0xffff);
   }
 
   _toCell(v) {
@@ -535,8 +535,9 @@ export class DestructionSim {
     // Replace the static batch with small generic panels. Release the hit bay first,
     // then the other bays by distance and height. No upward blast or secondary hits.
     const wall=(x0,z0,dx,dz)=>{
-      const count=Math.min(14,Math.ceil(Math.hypot(dx,dz)/1.65));
-      const rows=Math.min(6,Math.ceil(b.h/1.65));
+      const len=Math.hypot(dx,dz);
+      const count=Math.min(8,Math.max(2,Math.ceil(len/2.6)));
+      const rows=Math.min(4,Math.max(2,Math.ceil(b.h/2.2)));
       for(let j=0;j<rows;j++)for(let i=0;i<count;i++){
         const u=(i+.5)/count,a=x0+dx*u,c=z0+dz*u;
         const height=(j+.5)*b.h/rows,dist=Math.hypot(a-x,c-z);
@@ -550,8 +551,8 @@ export class DestructionSim {
           delay:Math.min(.76,dist*.055)+.08*j,
           vx:clamp((b.cx-a)*.26,-1.4,1.4)+r+nz*outward*1.8,vy:-.4,vz:clamp((b.cz-c)*.26,-1.4,1.4)-r-nx*outward*1.8,
           rx:0,ry:0,rz:0,wx:dx?2+r:0,wy:r*2,wz:dz?2+r:0,
-          hx:dx?Math.min(.95,Math.abs(dx)/count*.495):.12,
-          hy:Math.min(1.1,b.h/rows*.49),hz:dz?Math.min(.95,Math.abs(dz)/count*.495):.12,
+          hx:dx?Math.min(1.35,Math.abs(dx)/count*.495):.12,
+          hy:Math.min(1.25,b.h/rows*.49),hz:dz?Math.min(1.35,Math.abs(dz)/count*.495):.12,
           color:j===rows-1?b.roofColor:b.color,asleep:false,deposited:false});
       }
     };
@@ -866,7 +867,7 @@ export class DestructionSim {
     const piles=new Map();
     for(const c of this.chunks){
       if(!c.panel || !c.asleep)continue;
-      const key=Math.round(c.x)+','+Math.round(c.z);
+      const key=((Math.round(c.x)+32768)<<16)|((Math.round(c.z)+32768)&0xffff);
       const pile=piles.get(key);
       if(!pile || pile.y<c.y)piles.set(key,c);
     }
@@ -1107,9 +1108,45 @@ export function createDestructionView(THREE, parent, pbr, sim) {
   let beamLife = 0;
   let previewPhase = 0;
   const dummy = new THREE.Object3D();
-  const colorTmp = new THREE.Color();
+  const colorTmp = new THREE.Color('#ffffff');
+  const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+  // Pre-allocate instanceColor buffers before shader warmup so USE_INSTANCING_COLOR compiles once upfront
+  for (const m of [rubbleMesh, fallingMesh, glassMesh, dustMesh]) {
+    m.setMatrixAt(0, zeroMat);
+    m.setColorAt(0, colorTmp);
+    m.instanceMatrix.needsUpdate = true;
+    m.instanceColor.needsUpdate = true;
+  }
+  scorchMesh.setMatrixAt(0, zeroMat);
+  scorchMesh.instanceMatrix.needsUpdate = true;
+
+  let dirtyRubble = true;
+  let lastScorchCount = -1;
+  let lastViewerCell = -1;
+  let lastChunkCount = -1;
 
   return {
+    warmup(renderer, camera, scene) {
+      if (!renderer?.compile) return;
+      const saved = [rubbleMesh, fallingMesh, glassMesh, scorchMesh, dustMesh].map((m) => m.count);
+      const savedRing = shockRing.visible;
+      const savedBeam = skyBeam.visible;
+      const savedPv = previewGroup.visible;
+      for (const m of [rubbleMesh, fallingMesh, glassMesh, scorchMesh, dustMesh]) {
+        m.count = Math.max(1, m.count);
+      }
+      shockRing.visible = true;
+      skyBeam.visible = true;
+      previewGroup.visible = true;
+      try {
+        renderer.compile(group, camera, scene);
+      } finally {
+        [rubbleMesh, fallingMesh, glassMesh, scorchMesh, dustMesh].forEach((m, i) => { m.count = saved[i]; });
+        shockRing.visible = savedRing;
+        skyBeam.visible = savedBeam;
+        previewGroup.visible = savedPv;
+      }
+    },
     triggerBeam(tx, ty, tz, fromY) {
       if (fromY == null || fromY <= ty + 4) return;
       const h = fromY - ty;
@@ -1141,6 +1178,7 @@ export function createDestructionView(THREE, parent, pbr, sim) {
     },
     reset(){
       beamLife=previewPhase=0;
+      dirtyRubble=true;lastScorchCount=-1;lastViewerCell=-1;lastChunkCount=-1;
       skyBeam.visible=shockRing.visible=previewGroup.visible=false;
       this.sync(0);
     },
@@ -1149,22 +1187,33 @@ export function createDestructionView(THREE, parent, pbr, sim) {
       sim.step(dt);
 
       const chunks = sim.chunks;
-      rubbleMesh.count = 0;
-      if (chunks.length > 0) {
-        for (let i = 0; i < chunks.length; i++) {
-          const c = chunks[i];
-          if(viewer&&c.asleep&&Math.hypot(viewer.x-c.x,viewer.z-c.z)>100&&i%6)continue;
-          const slot=rubbleMesh.count++;
-          dummy.position.set(c.x, c.y, c.z);
-          dummy.rotation.set(c.rx, c.ry, c.rz);
-          dummy.scale.set(c.hx * 2, c.hy * 2, c.hz * 2);
-          dummy.updateMatrix();
-          rubbleMesh.setMatrixAt(slot, dummy.matrix);
-          colorTmp.set(c.color);
-          rubbleMesh.setColorAt(slot, colorTmp);
+      let anyActive = false;
+      for (let i = 0; i < chunks.length; i++) {
+        if (!chunks[i].asleep) { anyActive = true; break; }
+      }
+      const vCell = viewer ? (((Math.floor(viewer.x / 20) + 16384) << 15) | ((Math.floor(viewer.z / 20) + 16384) & 0x7fff)) : 0;
+      const needRubbleSync = dirtyRubble || anyActive || chunks.length !== lastChunkCount || vCell !== lastViewerCell;
+      if (needRubbleSync) {
+        rubbleMesh.count = 0;
+        if (chunks.length > 0) {
+          for (let i = 0; i < chunks.length; i++) {
+            const c = chunks[i];
+            if (viewer && c.asleep && Math.hypot(viewer.x - c.x, viewer.z - c.z) > 100 && i % 6) continue;
+            const slot = rubbleMesh.count++;
+            dummy.position.set(c.x, c.y, c.z);
+            dummy.rotation.set(c.rx, c.ry, c.rz);
+            dummy.scale.set(c.hx * 2, c.hy * 2, c.hz * 2);
+            dummy.updateMatrix();
+            rubbleMesh.setMatrixAt(slot, dummy.matrix);
+            colorTmp.set(c.color);
+            rubbleMesh.setColorAt(slot, colorTmp);
+          }
+          rubbleMesh.instanceMatrix.needsUpdate = true;
+          if (rubbleMesh.instanceColor) rubbleMesh.instanceColor.needsUpdate = true;
         }
-        rubbleMesh.instanceMatrix.needsUpdate = true;
-        if (rubbleMesh.instanceColor) rubbleMesh.instanceColor.needsUpdate = true;
+        dirtyRubble = anyActive;
+        lastChunkCount = chunks.length;
+        lastViewerCell = vCell;
       }
 
       const fps = sim.fallingParts;
@@ -1203,17 +1252,20 @@ export function createDestructionView(THREE, parent, pbr, sim) {
       }
 
       const sms = sim.scorchMarks;
-      scorchMesh.count = sms.length;
-      if (sms.length > 0) {
-        for (let i = 0; i < sms.length; i++) {
-          const sm = sms[i];
-          dummy.position.set(sm.x, sm.y, sm.z);
-          dummy.rotation.set(0, sm.rotY, 0);
-          dummy.scale.set(sm.w, 1, sm.d);
-          dummy.updateMatrix();
-          scorchMesh.setMatrixAt(i, dummy.matrix);
+      if (sms.length !== lastScorchCount) {
+        scorchMesh.count = sms.length;
+        if (sms.length > 0) {
+          for (let i = 0; i < sms.length; i++) {
+            const sm = sms[i];
+            dummy.position.set(sm.x, sm.y, sm.z);
+            dummy.rotation.set(0, sm.rotY, 0);
+            dummy.scale.set(sm.w, 1, sm.d);
+            dummy.updateMatrix();
+            scorchMesh.setMatrixAt(i, dummy.matrix);
+          }
+          scorchMesh.instanceMatrix.needsUpdate = true;
         }
-        scorchMesh.instanceMatrix.needsUpdate = true;
+        lastScorchCount = sms.length;
       }
 
       const dusts = sim.dusts;

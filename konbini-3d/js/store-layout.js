@@ -71,23 +71,28 @@ export const EXTERIOR_COLLIDERS = [
   ...SHOP_POLES.map(([x,z],i)=>({ id:'ext_pole_'+i,minX:x-.16,maxX:x+.16,minZ:z-.16,maxZ:z+.16 })),
 ];
 
-// 1km×1km 美原町実在建物用の軽量空間ハッシュグリッド（O(1)衝突判定）
+// 1km×1km 美原町実在建物用の軽量空間ハッシュグリッド（O(1)衝突判定・整数キー・差分削除＆動的瓦礫分離）
 const GRID_CELL = 24;
+const cellKey = (gx, gz) => ((gx + 32768) << 16) | ((gz + 32768) & 0xffff);
 let townGrid = new Map();
+let bldIndex = new Map();
+let rubbleGrid = new Map();
 let townColliderCount = 0;
 
 export function setTownColliders(aabbs) {
   townGrid = new Map();
+  bldIndex = new Map();
   townColliderCount = 0;
   if (!Array.isArray(aabbs)) return;
-  for (const c of aabbs) {
+  for (let i = 0; i < aabbs.length; i++) {
+    const c = aabbs[i];
     const gx0 = Math.floor(c.minX / GRID_CELL);
     const gx1 = Math.floor(c.maxX / GRID_CELL);
     const gz0 = Math.floor(c.minZ / GRID_CELL);
     const gz1 = Math.floor(c.maxZ / GRID_CELL);
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
-        const key = `${gx},${gz}`;
+        const key = cellKey(gx, gz);
         let list = townGrid.get(key);
         if (!list) {
           list = [];
@@ -96,12 +101,76 @@ export function setTownColliders(aabbs) {
         list.push(c);
       }
     }
+    if (c.bldId) {
+      let own = bldIndex.get(c.bldId);
+      if (!own) {
+        own = [];
+        bldIndex.set(c.bldId, own);
+      }
+      own.push(c);
+    }
     townColliderCount++;
+  }
+}
+
+export function removeTownCollidersByBldId(bldId) {
+  if (!bldId) return 0;
+  const own = bldIndex.get(bldId);
+  if (!own || own.length === 0) return 0;
+  let removed = 0;
+  for (let i = 0; i < own.length; i++) {
+    const c = own[i];
+    const gx0 = Math.floor(c.minX / GRID_CELL);
+    const gx1 = Math.floor(c.maxX / GRID_CELL);
+    const gz0 = Math.floor(c.minZ / GRID_CELL);
+    const gz1 = Math.floor(c.maxZ / GRID_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = cellKey(gx, gz);
+        const list = townGrid.get(key);
+        if (!list) continue;
+        const idx = list.indexOf(c);
+        if (idx >= 0) {
+          list[idx] = list[list.length - 1];
+          list.pop();
+          if (list.length === 0) townGrid.delete(key);
+        }
+      }
+    }
+    removed++;
+  }
+  bldIndex.delete(bldId);
+  townColliderCount = Math.max(0, townColliderCount - removed);
+  return removed;
+}
+
+export function setDynamicRubbleColliders(aabbs) {
+  rubbleGrid.clear();
+  if (!Array.isArray(aabbs) || aabbs.length === 0) return;
+  for (let i = 0; i < aabbs.length; i++) {
+    const c = aabbs[i];
+    const gx0 = Math.floor(c.minX / GRID_CELL);
+    const gx1 = Math.floor(c.maxX / GRID_CELL);
+    const gz0 = Math.floor(c.minZ / GRID_CELL);
+    const gz1 = Math.floor(c.maxZ / GRID_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = cellKey(gx, gz);
+        let list = rubbleGrid.get(key);
+        if (!list) {
+          list = [];
+          rubbleGrid.set(key, list);
+        }
+        list.push(c);
+      }
+    }
   }
 }
 
 export function clearTownColliders() {
   townGrid = new Map();
+  bldIndex = new Map();
+  rubbleGrid = new Map();
   townColliderCount = 0;
 }
 
@@ -119,7 +188,7 @@ export function isInsideStore(x, z) {
 }
 
 export function queryTownColliders(x, z, radius) {
-  if (townGrid.size === 0) return [];
+  if (townGrid.size === 0 && rubbleGrid.size === 0) return [];
   const gx0 = Math.floor((x - radius) / GRID_CELL);
   const gx1 = Math.floor((x + radius) / GRID_CELL);
   const gz0 = Math.floor((z - radius) / GRID_CELL);
@@ -128,12 +197,21 @@ export function queryTownColliders(x, z, radius) {
   const out = [];
   for (let gx = gx0; gx <= gx1; gx++) {
     for (let gz = gz0; gz <= gz1; gz++) {
-      const list = townGrid.get(`${gx},${gz}`);
-      if (!list) continue;
-      for (const c of list) {
-        if (!seen.has(c)) {
-          seen.add(c);
-          out.push(c);
+      const key = cellKey(gx, gz);
+      const list = townGrid.get(key);
+      if (list) {
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          if (!seen.has(c)) { seen.add(c); out.push(c); }
+        }
+      }
+      if (rubbleGrid.size > 0) {
+        const rlist = rubbleGrid.get(key);
+        if (rlist) {
+          for (let i = 0; i < rlist.length; i++) {
+            const c = rlist[i];
+            if (!seen.has(c)) { seen.add(c); out.push(c); }
+          }
         }
       }
     }

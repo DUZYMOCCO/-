@@ -7,8 +7,8 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=33';
-import { Konbini3DView } from './scene-controller.js?v=33';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=34';
+import { Konbini3DView } from './scene-controller.js?v=34';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -41,7 +41,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=33', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=34', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
