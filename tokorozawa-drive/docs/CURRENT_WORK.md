@@ -1,5 +1,7 @@
 # 所沢ドライブシミュレータ 3D — 現在地（`v1.1.0`）
 
+> **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
+
 - **版**: ゲーム `v1.1.0` / SWキャッシュ `game-tokorozawa-drive-v2` / ハブ `studio-shell-v245`
 - **テスト結果**: `node --test --test-concurrency=1 tests\*.test.mjs` → **98/98 PASS**
 - **ブラウザQA（PC Chromium）**: ハブ表示・西武球場前の急坂（`113.3m / -5.8%`）・美原町（`71.6m / ±0.0%`・テロップ/店員通知/金額非表示）・4km外周5m接地（`x=584.9, z=11.3`, `68.27m`, `roadMinusGround: +0.065m`, `roadMinusTerr: +0.36m`）すべて確認済み（`pageErrors: 0`）。**iPhone実機は未検証**。
