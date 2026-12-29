@@ -47,7 +47,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.17.0';
+export const GAME_VERSION = '4.18.0';
 export const SHELF_MAX_STOCK = 8;
 export const SHELF_LOW_THRESHOLD = 3;
 
@@ -627,6 +627,8 @@ export class KonbiniActionGame {
       alt: 0,
       carSpeed: 0, slip: 0, damage: newDamage(),
       carSteer: 0,
+      carModel: 0,
+      inspectCar: false,
       carYaw: Math.PI * 0.5,
       braking: false,
       flyInputY: 0,
@@ -758,6 +760,8 @@ export class KonbiniActionGame {
     this.player.travelMode = m;
     this.player.flyInputY = 0;
     this.player.braking = false;
+    this.player.inspectCar = false;
+    this.player.carSteer = 0;
     this.player.lastDriveInput = false;
 
     if (m === 'drive') {
@@ -801,6 +805,7 @@ export class KonbiniActionGame {
     this.player.insideHome = false;
     this.player.slip = 0;
     this.player.carSpeed = 0;
+    this.player.inspectCar = false;
     this.player.flyInputY = 0;
     if (this.player.travelMode === 'drive') {
       this.player.x = 0.0;

@@ -68,6 +68,10 @@ License: https://polyhaven.com/license
 - **Terrazzo Tiles** (`terrazzo_tiles`) by Amal Kumar: https://polyhaven.com/a/terrazzo_tiles — interior convenience store floor PBR (`diff`, `nor`, `arm`)
 - **Rectangular Facade Tiles 02** (`rectangular_facade_tiles_02`) by Charlotte Baglioni: https://polyhaven.com/a/rectangular_facade_tiles_02 — exterior convenience store wall tile cladding PBR (`diff`, `nor`, `arm`)
 
+### Vehicle lighting and wheels (v4.4.0)
+- Poly Haven **University Workshop** (https://polyhaven.com/a/university_workshop, CC0 1.0). The local 1K HDRI lights the split-spoke wheel in `scripts/alloy.pipe`. The game ships the 384×384 result `assets/textures/alloy.png`. BOB 1.3.3 CPU rendered 20 samples/pixel with four bounces. To rebuild, set the HDRI path in the source input or place `university_workshop_1k.hdr` in the working directory and run `bob render --out assets/textures/alloy.png scripts/alloy.pipe` from the game folder.
+- Original parametric vehicle bodies and licence plates in `js/vehicles.js`. Three.js renders the moving cars. Existing MatSynth brushed steel maps modulate paint roughness and normals. Aluminium maps shade the trim.
+
 ### 3D Models (glTF 1K, embedded/referenced textures resized to 512px WebP)
 - **Wet Floor Sign 01** (`WetFloorSign_01`) by Fran Calvente: https://polyhaven.com/a/WetFloorSign_01 (228 tris) — entrance interior caution sign
 - **Wall Clock** (`wall_clock`) by PierreB3D: https://polyhaven.com/a/wall_clock (3,658 tris) — back wall clock

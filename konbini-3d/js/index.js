@@ -7,9 +7,10 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=38';
-import { Konbini3DView } from './scene-controller.js?v=38';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=39';
+import { Konbini3DView } from './scene-controller.js?v=39';
 import { getApartmentRoomLabel } from './home-apartment.js?v=35';
+import { CARS } from './vehicles.js?v=39';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -46,7 +47,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=37', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=39', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -146,6 +147,10 @@ export default {
             <button type="button" class="k3-mode-pill active" id="k3-mode-walk">🚶 徒歩</button>
             <button type="button" class="k3-mode-pill" id="k3-mode-drive">🚗 車</button>
             <button type="button" class="k3-mode-pill" id="k3-mode-fly">✈️ 空</button>
+          </div>
+          <div class="k3-mode-row hidden" id="k3-car-row">
+            <button type="button" class="k3-mode-pill" id="k3-model" title="車種切替 (C)"></button>
+            <button type="button" class="k3-mode-pill" id="k3-inspect" title="停車時に鑑賞 (V)">鑑賞</button>
           </div>
           <div class="k3-mode-row hidden" id="k3-fly-alt-row">
             <button type="button" class="k3-btn-ctx ready" id="k3-fly-up">⬆️ 上昇</button>
@@ -251,6 +256,9 @@ export default {
     this.modeWalkBtn = q('#k3-mode-walk');
     this.modeDriveBtn = q('#k3-mode-drive');
     this.modeFlyBtn = q('#k3-mode-fly');
+    this.carRow = q('#k3-car-row');
+    this.modelBtn = q('#k3-model');
+    this.inspectBtn = q('#k3-inspect');
     this.flyAltRow = q('#k3-fly-alt-row');
     this.focusClerkBtn = q('#k3-focus-clerk');
     this.warpHomeBtn = q('#k3-warp-home');
@@ -312,6 +320,8 @@ export default {
       this.syncHUD();
     });
     this.repairCarBtn.addEventListener('click', () => { this.game.repairCar(); this.syncHUD(); });
+    this.modelBtn.addEventListener('click', () => this.cycleCar());
+    this.inspectBtn.addEventListener('click', () => this.toggleInspection());
     q('#k3-mode-walk').addEventListener('click', () => { this.game.setTravelMode('walk'); this.syncHUD(); });
     q('#k3-mode-drive').addEventListener('click', () => { this.game.setTravelMode('drive'); this.syncHUD(); });
     q('#k3-mode-fly').addEventListener('click', () => { this.game.setTravelMode('fly'); this.syncHUD(); });
@@ -471,7 +481,9 @@ export default {
       const k = e.key.toLowerCase();
       this.keys.add(k);
       if (this.game.phase === 'spectate') {
-        if (k === '1') { this.game.setTravelMode('walk'); this.syncHUD(); }
+        if (k === 'c' && !e.repeat) this.cycleCar();
+        else if (k === 'v' && !e.repeat) this.toggleInspection();
+        else if (k === '1') { this.game.setTravelMode('walk'); this.syncHUD(); }
         else if (k === '2') { this.game.setTravelMode('drive'); this.syncHUD(); }
         else if (k === '3') { this.game.setTravelMode('fly'); this.syncHUD(); }
         else if (k === 'r') { this.game.warpToStore(); this.syncHUD(); }
@@ -534,6 +546,7 @@ export default {
 
   triggerBlast() {
     if (this.game.player.insideHome) return;
+    if (this.game.player.inspectCar) return;
     unlockSfx();
     this.view.triggerSpectateDestruction(this.game);
     this.processEvents();
@@ -682,6 +695,9 @@ export default {
     const g = this.game;
     const isSpectate = g.phase === 'spectate';
     const isCommute = g.phase === 'commute_home';
+    const inspect = isSpectate && g.player.travelMode === 'drive' && g.player.inspectCar;
+    this.rootEl.classList.toggle('is-inspecting', inspect);
+    this.rootEl.classList.toggle('is-driving', isSpectate && g.player.travelMode === 'drive');
     const mode = isSpectate ? (g.player.travelMode || 'walk') : 'walk';
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
     this.roadMap.update(mode==='drive'?g.player:null,this.view.store.miharaTown.getRoadMap());
@@ -717,6 +733,12 @@ export default {
         this.focusClerkBtn.classList.toggle('hidden', mode !== 'walk' || !g.isNearStoreForHUD());
         this.warpHomeBtn.classList.toggle('hidden', nearHome);
         this.warpStoreBtn.classList.toggle('hidden', mode === 'walk' && Math.hypot(g.player.x, g.player.z) < 28);
+      }
+      this.carRow.classList.toggle('hidden', mode !== 'drive' || g.player.insideHome);
+      if (mode === 'drive') {
+        this.modelBtn.textContent = CARS[g.player.carModel].label + '  ↻';
+        this.inspectBtn.disabled = Math.abs(g.player.carSpeed) > .01;
+        this.inspectBtn.textContent = g.player.inspectCar ? '戻る' : '鑑賞';
       }
     } else {
       this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
@@ -803,6 +825,22 @@ export default {
       .join('');
   },
 
+  cycleCar() {
+    const p = this.game.player;
+    if (p.travelMode !== 'drive') return;
+    p.carModel = (p.carModel + 1) % CARS.length;
+    this.syncHUD();
+  },
+
+  toggleInspection() {
+    const p = this.game.player;
+    if (p.travelMode !== 'drive' || Math.abs(p.carSpeed) > .01) return;
+    p.inspectCar = !p.inspectCar;
+    p.yaw = p.carYaw + (p.inspectCar ? .85 : 0);
+    p.pitch = p.inspectCar ? 0 : -.14;
+    this.syncHUD();
+  },
+
   loop(now) {
     if (this.destroyed) return;
     const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
@@ -827,7 +865,12 @@ export default {
     }
 
     const moving = Math.hypot(fwd, strafe) > 0.08 && (this.game.phase === 'playing' || this.game.phase === 'spectate');
+    if (moving && this.game.player.inspectCar) this.toggleInspection();
     if (moving) this.game.movePlayer(fwd, strafe, dt);
+    else if (this.game.player.travelMode === 'drive') {
+      this.game.player.carSteer = 0;
+      this.game.player.braking = false;
+    }
 
     if (this.punchHeld && this.game.phase === 'playing' && this.game.player.swingCooldown <= 0) {
       this.game.punch();

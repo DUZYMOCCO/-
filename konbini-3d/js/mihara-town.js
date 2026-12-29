@@ -13,7 +13,7 @@ import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=34';
-import { createTownLife } from './town-life.js?v=33';
+import { createTownLife } from './town-life.js?v=39';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=33';
 import { createRailways } from './railways.js?v=33';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
@@ -1018,7 +1018,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   }
 
   const avenue = buildAvenue(THREE, townGroup, registry, getUnifiedGroundY, atlases, 6);
-  const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY);
+  const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY, opts.vehicles);
   const railways = createRailways(THREE, townGroup, getUnifiedGroundY, registry, { pbr, atlases });
   const destructionSim = new DestructionSim({ getGroundY: getUnifiedGroundY });
   const destructionView = createDestructionView(THREE, townGroup, pbr, destructionSim);

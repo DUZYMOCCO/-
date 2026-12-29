@@ -7,12 +7,12 @@ import {streetZ} from './avenue.js?v=29';
 import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
-import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=37';
+import { buildKonbiniScene } from './store-builder.js?v=39';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=38';
 import {homeShot} from './home-plan.js?v=35';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=38';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=39';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
+import { CARS } from './vehicles.js?v=39';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -56,13 +56,23 @@ function buildTimeEnvMap(THREE, renderer, preset = TIME_PRESETS.evening) {
       uniform vec3 uG;
       varying vec3 vD;
       void main() {
-        float h = vD.y;
+        // Bake a broken skyline and strips of sky into the time-of-day PMREM.
+        vec3 dir = normalize(vD);
+        float h = dir.y;
+        float street = atan(dir.x,dir.z) * (32. / 3.14159265);
+        float block = fract(sin(floor(street) * 42.41) * 1721.9);
         vec3 col;
         if (h >= 0.0) {
           col = mix(uH, uM, smoothstep(0.0, 0.26, h));
           col = mix(col, uZ, smoothstep(0.22, 0.85, h));
+          float ridge = .09 + .35 * block;
+          if (h < ridge && fract(street) < .93) {
+            float window = step(.42,fract(h*18.)) * step(.42,fract(street*4.));
+            col = uM*(.10 + .25*block) + window * uH*.26;
+          }
+          if (h > .51) col += uH*.38*smoothstep(.65,.96,sin(street*.68+h*20.));
         } else {
-          col = mix(uG * 0.65, uG * 0.28, smoothstep(0.0, -0.6, h));
+          col = mix(uG * 0.65, uG * 0.28, smoothstep(0.0, 0.6, -h));
         }
         gl_FragColor = vec4(col, 1.0);
       }
@@ -98,7 +108,7 @@ function buildTimeEnvMap(THREE, renderer, preset = TIME_PRESETS.evening) {
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  const rt = pmrem.fromScene(envScene, 0.035);
+  const rt = pmrem.fromScene(envScene, 0.012);
   pmrem.dispose();
 
   skyGeo.dispose(); skyMat.dispose();
@@ -453,76 +463,13 @@ export class Konbini3DView {
     this.smokeGeo = new THREE.SphereGeometry(0.12, 7, 7);
     this.smokeMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.52 });
 
+    this.vehicle = this.store.vehicles.createPlayer();
+    this.playerCar = this.vehicle.root;
+    this.scene.add(this.playerCar);
+    this.crashView = createCrashView(THREE, this.scene, this.playerCar);
+    this.crashView.warmup?.(this.renderer, this.camera, this.scene);
     this.precompile?.(this.scene);
-    this.townQueued=false;
-
-    // ドライブモード用の自車セダン（assets/models/sedan_cc0.glb）＋ソフト放射状接地シャドウ
-    this.playerCar = null;
-    const shCanvas = document.createElement('canvas');
-    shCanvas.width = 64; shCanvas.height = 128;
-    const shCtx = shCanvas.getContext('2d');
-    const shGrad = shCtx.createRadialGradient(32, 64, 6, 32, 64, 32);
-    shGrad.addColorStop(0.0, 'rgba(6, 8, 14, 0.72)');
-    shGrad.addColorStop(0.65, 'rgba(6, 8, 14, 0.36)');
-    shGrad.addColorStop(1.0, 'rgba(6, 8, 14, 0.0)');
-    shCtx.fillStyle = shGrad;
-    shCtx.save(); shCtx.translate(32, 64); shCtx.scale(1, 2); shCtx.beginPath(); shCtx.arc(0, 0, 32, 0, Math.PI * 2); shCtx.fill(); shCtx.restore();
-    const shTex = new THREE.CanvasTexture(shCanvas);
-    this.playerCarShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.65, 5.25),
-      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: 0.9 })
-    );
-    this.playerCarShadow.rotation.x = -Math.PI * 0.5;
-    this.playerCarShadow.visible = false;
-    this.scene.add(this.playerCarShadow);
-    this.playerCarBaseY = 0;
-    this.playerCarTailMat = null;
-    this.playerCarHeadMat = null;
-    this._carDisposed = false;
-    const carLoader = new GLTFLoader();
-    const carUrl = new URL('../assets/models/sedan_cc0.glb', import.meta.url).href;
-    carLoader.load(
-      carUrl,
-      (gltf) => {
-        if (this._carDisposed) return;
-        const car = gltf.scene;
-        car.traverse((child) => {
-          if (!child.isMesh || !child.material) return;
-          const m = child.material.clone();
-          if (m.name === 'Blue') {
-            m.color.set('#f1f5f9');
-            m.roughness = 0.18;
-            m.metalness = 0.62;
-            m.envMapIntensity = 1.45;
-          } else if (m.name === 'Windows') {
-            m.color.set('#142233');
-            m.roughness = 0.06;
-            m.metalness = 0.90;
-            m.envMapIntensity = 1.55;
-          } else if (m.name === 'TailLights') {
-            m.emissive.set('#ef4444');
-            m.emissiveIntensity = 0.75;
-            this.playerCarTailMat = m;
-          } else if (m.name === 'Headlights') {
-            m.emissive.set('#fef3c7');
-            m.emissiveIntensity = 1.45;
-            this.playerCarHeadMat = m;
-          }
-          child.material = m;
-        });
-        car.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(car);
-        this.playerCarBaseY = -box.min.y;
-        car.visible = false;
-        this.scene.add(car);
-        this.playerCar = car;
-        this.precompile?.(car);
-        this.crashView=createCrashView(THREE,this.scene,car);
-        this.crashView.warmup?.(this.renderer, this.camera, this.scene);
-      },
-      undefined,
-      () => {}
-    );
+    this.townQueued = false;
   }
 
   resize(width, height) {
@@ -769,6 +716,8 @@ export class Konbini3DView {
         insideHome: Boolean(game.player.insideHome),
         drive:driving,car:game.player,ragdolls:this.ragdolls,
         horn:()=>game.events.push({type:'trafficHorn'}),
+        yaw: game.player.yaw,
+        alt: game.player.travelMode === 'fly' ? game.player.alt : 0,
       });
     }
     if (this.store.drainChainCollapsed) {
@@ -1089,36 +1038,19 @@ export class Konbini3DView {
       }
     }
 
-    if (this.playerCar) {
-      const showCar = (mode === 'drive' && !insideHome);
-      this.playerCar.visible = showCar;
-      if (this.playerCarShadow) {
-        this.playerCarShadow.visible = showCar;
-        if (showCar) {
-          this.playerCarShadow.position.set(game.player.x, groundY + 0.04, game.player.z);
-          this.playerCarShadow.rotation.z = game.player.carYaw;
-        }
-      }
-      if (showCar) {
-        this.playerCar.position.set(game.player.x, groundY + this.playerCarBaseY, game.player.z);
-        this.playerCar.rotation.y = game.player.carYaw;
-        if (this.playerCarTailMat) {
-          this.playerCarTailMat.emissiveIntensity = game.player.braking ? 2.4 : 0.72;
-        }
-      }
-      this.crashView(game.player,dt,this.store.getGroundY);
-      if(showCar){
-        const {x,z,carYaw}=game.player;
-        const grade=roadAttitude(x,z,carYaw,this.store.getGroundY);
-        this.playerCar.rotation.x+=grade.pitch;
-        this.playerCar.rotation.z+=grade.roll;
-        this.playerCar.position.y=grade.y+this.playerCarBaseY+.025;
-        if(this.playerCarShadow){
-          this.playerCarShadow.position.y=grade.y+.05;
-          this.playerCarShadow.rotation.set(grade.pitch,carYaw,grade.roll,'YXZ');
-          this.playerCarShadow.rotateX(-Math.PI/2);
-        }
-      }
+    const inspect = mode === 'drive' && !insideHome && game.player.inspectCar;
+    const showCar = mode === 'drive' && !insideHome;
+    this.playerCar.visible = showCar;
+    if (showCar) {
+      const p = game.player;
+      const grade = roadAttitude(p.x, p.z, p.carYaw, this.store.getGroundY);
+      this.vehicle.update(p, dt);
+      this.playerCar.position.set(p.x, grade.y + .025, p.z);
+      this.crashView(p, dt, this.store.getGroundY);
+      this.playerCar.rotation.x += grade.pitch;
+      this.playerCar.rotation.z += grade.roll;
+    } else {
+      this.crashView(game.player, 0, this.store.getGroundY);
     }
 
     if (insideHome) {
@@ -1137,18 +1069,20 @@ export class Konbini3DView {
       }
       if (this.scene.fog) this.scene.fog.density = 0.00145 * this.fogScale;
     } else if (mode === 'drive') {
-      if (Math.abs(this.camera.fov - 66) > 0.05) {
-        this.camera.fov = 66;
+      const fov = inspect ? Math.max(35, THREE.MathUtils.radToDeg(2 * Math.atan(.52 / this.camera.aspect))) : 66;
+      if (Math.abs(this.camera.fov - fov) > 0.05) {
+        this.camera.fov = fov;
         this.camera.updateProjectionMatrix();
       }
       const clear=chaseDistance(game.player,game.roadBodies);
       const chaseDist=this.chaseDist=Math.min(clear,(this.chaseDist??clear)+dt*6);
-      const chaseH = 2.55+shakeY+.16*(6.2-chaseDist);
+      const chaseH = inspect ? 1.65 - game.player.pitch * 1.7 : 2.55+shakeY+.16*(6.2-chaseDist);
       const cx = game.player.x - Math.sin(game.player.yaw) * chaseDist;
       const cz = game.player.z - Math.cos(game.player.yaw) * chaseDist;
       const camGroundY = this.store.getGroundY ? this.store.getGroundY(cx, cz) : groundY;
       this.camera.position.set(cx+shakeX, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
-      this.camera.lookAt(
+      if (inspect) this.camera.lookAt(game.player.x, groundY + CARS[game.player.carModel].h * .54, game.player.z);
+      else this.camera.lookAt(
         game.player.x + Math.sin(game.player.yaw) * 6.0,
         groundY + 1.35 + Math.sin(game.player.pitch) * 3.0,
         game.player.z + Math.cos(game.player.yaw) * 6.0
@@ -1210,7 +1144,7 @@ export class Konbini3DView {
 
     // 見学モードのリアルタイム3D着弾範囲プレビュー（カメラ行列更新後にレイキャスト）
     if (this.store.setBlastPreview && this.store.pickDestructibleTarget) {
-      if (game.phase === 'spectate' && !insideHome) {
+      if (game.phase === 'spectate' && !insideHome && !inspect) {
         this.camera.updateMatrixWorld();
         const spec = game.getBlastSpec();
         const dir = new THREE.Vector3();
@@ -1384,7 +1318,7 @@ export class Konbini3DView {
 
   dispose() {
     this.ragdolls.reset();
-    this._carDisposed = true;
+    this.scene.remove(this.playerCar);
     clearTownColliders();
     if (this.store && this.store.dispose) this.store.dispose();
     if (this.envCache) {

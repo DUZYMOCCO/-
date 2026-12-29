@@ -1,5 +1,13 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-29 - v4.18.0 / v39: Tokorozawa vehicles
+
+Ports the three car bodies, wheel bake, traffic LOD, and parked inspection from the separate v4.4.0 experiment onto v4.17.0. Uses the current r188 renderer, road grade, crash, traffic collision, and store systems. The [original experiment comparison](vehicles-v440.jpg) shows the source art, not the merged build.
+
+- PC Edge: all three cars, parked inspection, resume acceleration (50 km/h), portrait controls, return to walking. No page/console or HTTP errors. Node: 109 passing. Phone hardware and sustained performance were not measured.
+- Reuse the material recipe independently of this vehicle shape: clearcoat over fine MatSynth roughness/normal maps, separate reflective glass, and a small wheel-face bake from BOB/Poly Haven. For a worn vehicle, keep the body paint less glossy and the stronger reflections local to glass and bare metal.
+
+
 ## 2026-12-29　v4.17.0 / v38　女性同僚の金属バット装備＆「カキーン！」打球音実装
 
 - **やったこと**:

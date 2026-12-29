@@ -7,8 +7,9 @@
 import { STORE_BOUNDS } from './store-layout.js?v=37';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=28';
 import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=34';
-import { buildMiharaTown } from './mihara-town.js?v=35';
+import { buildMiharaTown } from './mihara-town.js?v=39';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { createVehicleLibrary } from './vehicles.js?v=39';
 
 /**
  * 静的トリム・枠・什器パーツを材質ごとにindexed BufferGeometryへ結合するバッチビルダー
@@ -195,7 +196,9 @@ export function buildKonbiniScene(THREE, opts = {}) {
   const exterior = buildExteriorScenery(THREE, root, pbr, atlases, texRegistry, batch, opts.prepareProp);
 
   // ---- 所沢市美原町 1km×1km 実在街並み＆所沢市立美原小学校（国土地理院 GSI データ） ----
-  const miharaTown = buildMiharaTown(THREE, root, pbr, atlases, texRegistry, opts);
+  const vehicles = createVehicleLibrary(pbr);
+  vehicles.setNight(true);
+  const miharaTown = buildMiharaTown(THREE, root, pbr, atlases, texRegistry, { ...opts, vehicles });
 
   // ---- 店内床（Poly Haven terrazzo_tiles PBR）＆入口マット ----
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(12.0, 10.0), floorMat);
@@ -868,6 +871,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
   return {
     scene,
     root,
+    vehicles,
     graffitiMesh,
     breachHoleTex: atlases.breachHoleTex,
     setDoorOpen(open01) {
@@ -935,6 +939,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
         mainLightR.intensity = 7.8;
         mainLightF.intensity = 6.8;
       }
+      vehicles.setNight(!p.isDay);
       exterior.setTimeOfDay(p.id);
       miharaTown.setTimeOfDay(p.id);
       return p;
@@ -991,6 +996,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       extDirLight.shadow.dispose();
       exterior.dispose();
       miharaTown.dispose();
+      vehicles.dispose();
       for (const t of texRegistry) t.dispose();
     },
   };

@@ -2,7 +2,7 @@
  * 僕、アルバイトォォ！3D — 「生きた街」交通・通行人・西武新宿線モジュール（v4.2.0）
  * 歩道を歩く通行人（96人・店内人物と統一された顔/襟/袖/手/靴/接地影付き）・
  * 幹線道路を左側通行する一般車（28台）・西武新宿線の黄色い6両電車（2編成=12両）を
- * わずか22個の InstancedMesh で描画する。
+ * 距離別に InstancedMesh で描画する。
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
@@ -333,7 +333,7 @@ function makeInstanced(THREE, geo, mat, count, name, parent) {
 /**
  * 通行人・一般車・西武新宿線6両電車のInstancedMesh管理を生成
  */
-export function createTownLife(THREE, parent, getGroundY) {
+export function createTownLife(THREE, parent, getGroundY, vehicles) {
   const group = new THREE.Group();
   group.name = 'mihara_town_life';
   parent.add(group);
@@ -448,79 +448,11 @@ export function createTownLife(THREE, parent, getGroundY) {
   };
   spawnPedsOnRoutes([]);
 
-  // ---------------- B. 一般車（28台 / 6 InstancedMesh：ミラー・グリル・ナンバープレート・接地影付き！） ----------------
+  // B. 走行状態は全28台分維持し、表示だけを距離別に振り分ける。
   const CAR_COUNT = 28;
-  const carBodyGeo = mergeBoxes(THREE, [
-    { x: 0, y: 0.56, z: 0.0, w: 1.72, h: 0.62, d: 4.20 },
-    { x: 0, y: 0.64, z: 1.38, w: 1.62, h: 0.46, d: 1.18 },
-    { x: 0, y: 0.38, z: 2.12, w: 1.66, h: 0.24, d: 0.14 },
-    { x: 0, y: 0.38, z: -2.12, w: 1.66, h: 0.24, d: 0.14 },
-    // サイドミラー（左右）
-    { x: -0.96, y: 0.94, z: 0.58, w: 0.20, h: 0.12, d: 0.16 },
-    { x: 0.96, y: 0.94, z: 0.58, w: 0.20, h: 0.12, d: 0.16 },
-    // ドアハンドル（左右前後）
-    { x: -0.875, y: 0.78, z: 0.05, w: 0.03, h: 0.05, d: 0.18 },
-    { x: 0.875, y: 0.78, z: 0.05, w: 0.03, h: 0.05, d: 0.18 },
-    { x: -0.875, y: 0.78, z: -0.78, w: 0.03, h: 0.05, d: 0.18 },
-    { x: 0.875, y: 0.78, z: -0.78, w: 0.03, h: 0.05, d: 0.18 },
-  ]);
-  const carCabinGeo = mergeBoxes(THREE, [
-    { x: 0, y: 1.12, z: -0.22, w: 1.48, h: 0.56, d: 2.15 },
-    // フロントグリル
-    { x: 0, y: 0.52, z: 2.15, w: 0.86, h: 0.18, d: 0.06 },
-  ]);
-  const carWheelsGeo = mergeBoxes(THREE, [
-    { x: -0.82, y: 0.31, z: 1.24, w: 0.22, h: 0.62, d: 0.62 },
-    { x: 0.82, y: 0.31, z: 1.24, w: 0.22, h: 0.62, d: 0.62 },
-    { x: -0.82, y: 0.31, z: -1.24, w: 0.22, h: 0.62, d: 0.62 },
-    { x: 0.82, y: 0.31, z: -1.24, w: 0.22, h: 0.62, d: 0.62 },
-  ]);
-  const carHeadGeo = mergeBoxes(THREE, [
-    { x: -0.60, y: 0.58, z: 2.13, w: 0.34, h: 0.16, d: 0.08 },
-    { x: 0.60, y: 0.58, z: 2.13, w: 0.34, h: 0.16, d: 0.08 },
-    // 前後ナンバープレート（白板）
-    { x: 0, y: 0.34, z: 2.20, w: 0.36, h: 0.16, d: 0.03 },
-    { x: 0, y: 0.36, z: -2.20, w: 0.36, h: 0.16, d: 0.03 },
-  ]);
-  const carTailGeo = mergeBoxes(THREE, [
-    { x: -0.62, y: 0.62, z: -2.13, w: 0.36, h: 0.16, d: 0.08 },
-    { x: 0.62, y: 0.62, z: -2.13, w: 0.36, h: 0.16, d: 0.08 },
-  ]);
-  const carShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
-  carShadowGeo.rotateX(-Math.PI * 0.5);
-
-  const carBodyMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.24,
-    metalness: 0.54,
-    envMapIntensity: 1.35,
-  });
-  const carCabinMat = new THREE.MeshStandardMaterial({
-    color: '#182538',
-    roughness: 0.08,
-    metalness: 0.88,
-    envMapIntensity: 1.5,
-  });
-  const carWheelMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.88, metalness: 0.1 });
-  const carHeadMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
-  const carTailMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
-  const carShadowMat = new THREE.MeshBasicMaterial({ color: '#05080f', transparent: true, opacity: 0.42, depthWrite: false });
-
-  const carMeshes = {
-    body: makeInstanced(THREE, carBodyGeo, carBodyMat, CAR_COUNT, 'life_car_body', group),
-    cabin: makeInstanced(THREE, carCabinGeo, carCabinMat, CAR_COUNT, 'life_car_cabin', group),
-    wheels: makeInstanced(THREE, carWheelsGeo, carWheelMat, CAR_COUNT, 'life_car_wheels', group),
-    head: makeInstanced(THREE, carHeadGeo, carHeadMat, CAR_COUNT, 'life_car_headlights', group),
-    tail: makeInstanced(THREE, carTailGeo, carTailMat, CAR_COUNT, 'life_car_taillights', group),
-    shadow: makeInstanced(THREE, carShadowGeo, carShadowMat, CAR_COUNT, 'life_car_shadows', group),
-  };
-
-  for (let i = 0; i < CAR_COUNT; i++) {
-    colorTmp.set(CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]);
-    carMeshes.body.setColorAt(i, colorTmp);
-  }
-  if (carMeshes.body.instanceColor) carMeshes.body.instanceColor.needsUpdate = true;
-
+  const colors = Array.from({ length: CAR_COUNT }, () =>
+    new THREE.Color(CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]));
+  const vehicleBatches = vehicles?.createTraffic(group, colors);
   const cars = [];
   let innerCarRoutes = [];
   let outerCarRoutes = [];
@@ -702,6 +634,8 @@ export function createTownLife(THREE, parent, getGroundY) {
     const ppx = playerInfo?.x ?? 0;
     const ppz = playerInfo?.z ?? 0;
 
+    const fx = Math.sin(playerInfo?.yaw ?? 0), fz = Math.cos(playerInfo?.yaw ?? 0);
+    vehicleBatches?.begin();
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       const body=c.body ??= {
@@ -808,28 +742,19 @@ export function createTownLife(THREE, parent, getGroundY) {
       traffic.push(body);
       const gy = getGroundY ? getGroundY(px, pz) : 0;
       const yaw = body.yaw;
-      carMeshes.tail.setColorAt(i,colorTmp.set(braking?'#ffffff':'#883333'));
       // Keep the filmed lane free while the cutscene car is on it.
       const shot=playerInfo?.commute;
       const hide=shot && Math.abs(px-shot.x)<27 && Math.abs(pz-shot.z)<2.4;
-      dummy.position.set(px, gy + 0.03, pz);
+      dummy.position.set(px, gy + 0.018, pz);
       dummy.rotation.set(0, yaw, 0);
       if(hide)dummy.scale.setScalar(0);else dummy.scale.set(1, 1, 1-body.dent);
       dummy.updateMatrix();
-      carMeshes.body.setMatrixAt(i, dummy.matrix);
-      carMeshes.cabin.setMatrixAt(i, dummy.matrix);
-      carMeshes.wheels.setMatrixAt(i, dummy.matrix);
-      carMeshes.head.setMatrixAt(i, dummy.matrix);
-      carMeshes.tail.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(px, gy + 0.045, pz);
-      dummy.updateMatrix();
-      carMeshes.shadow.setMatrixAt(i, dummy.matrix);
+      const distance = Math.hypot(px - ppx, pz - ppz, playerInfo?.alt || 0);
+      // Allow room for the chase camera to orbit behind the car.
+      const behind = pDrive && (px - ppx) * fx + (pz - ppz) * fz < -12;
+      if (!hide) vehicleBatches?.place(i, dummy.matrix, distance, c.curSpeed * dt, braking, behind);
     }
-
-    carMeshes.tail.instanceColor.needsUpdate=true;
-    for (const key of Object.keys(carMeshes)) {
-      carMeshes[key].instanceMatrix.needsUpdate = true;
-    }
+    vehicleBatches?.end();
   };
 
   // (legacy primitive updateTrains removed — handled by railways.js)
@@ -901,6 +826,7 @@ export function createTownLife(THREE, parent, getGroundY) {
       };
     },
     dispose() {
+      vehicleBatches?.dispose();
       group.traverse((obj) => {
         if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
         if (obj.material && obj.material.dispose) obj.material.dispose();

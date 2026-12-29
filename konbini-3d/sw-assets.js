@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v38',
-  gameVersion: '4.17.0',
+  version: 'v39',
+  gameVersion: '4.18.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -12,6 +12,8 @@ self.GAME_ASSETS['konbini-3d'] = {
     'vendor/r188/GLTFLoader.js',
     'vendor/r188/BufferGeometryUtils.js',
     'js/index.js',
+    'js/vehicles.js',
+    'assets/textures/alloy.png',
     'js/store-layout.js',
     'js/pbr-textures.js',
     'js/exterior-scenery.js',

@@ -646,3 +646,25 @@
   color: #fff3dc;
   background: rgba(112, 72, 30, 0.92);
 }
+
+.k3-mode-pill:disabled { opacity: .52; cursor: default; }
+.k3-root.is-inspecting :is(.k3-crosshair,.k3-hud-tl,.k3-notice,#k3-blast-row,.k3-mode-row:not(#k3-car-row)) { display:none; }
+.k3-root.is-inspecting #k3-spectate-actions { left:0; right:0; align-items:center; }
+.k3-root.is-inspecting #k3-car-row button { min-width:86px; }
+@media (max-width:560px) {
+  .k3-root.is-driving .k3-rating { display:none; }
+  .k3-root.is-driving:not(.is-inspecting) .k3-actions { gap:4px; right:max(8px,env(safe-area-inset-right)); bottom:max(8px,env(safe-area-inset-bottom)); }
+  .k3-root.is-driving .k3-mode-pill { padding:0 8px; }
+}
+
+@media (max-width:560px) and (orientation:portrait) {
+  .k3-root.is-driving:not(.is-inspecting) #k3-spectate-actions:not(.hidden) {
+    display:grid;
+    grid-template-columns:auto auto;
+    justify-items:end;
+    gap:6px;
+    max-width:100%;
+  }
+  .k3-root.is-driving #k3-spectate-actions button { padding-inline:6px; font-size:11px; }
+  .k3-root.is-driving #k3-spectate-actions .k3-mode-row { gap:3px; }
+}
