@@ -689,8 +689,11 @@ button.crew-pin[aria-pressed=true]{background:#294c7b;color:#fff0ca;border-color
 @media(max-width:355px){.crew-roster{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(orientation:landscape) and (max-height:470px){
  .crew-map-side>p:not(.crew-chassis-label){display:none}
- .crew-vehicle{width:min(100%,calc((100dvh - 189px)*1.5));margin-inline:auto}
- .crew-map-side:has(.crew-chassis-picker) .crew-vehicle{width:min(100%,calc((100dvh - 220px)*1.5))}
+ .crew-vehicle{width:min(100%,max(220px,calc((100dvh - 189px)*1.5)));margin-inline:auto}
+ .crew-map-side:has(.crew-chassis-picker) .crew-vehicle{width:min(100%,max(220px,calc((100dvh - 220px)*1.5)))}
+ /* Keep five Japanese seat names inside their pins when the vehicle is height-limited. */
+ button.crew-pin{min-width:50px;max-width:36%;padding:2px 3px;column-gap:2px;font-size:clamp(9px,3.1dvh,12.5px)}
+ .crew-pin small{margin-top:1px}
 }
 /* ミナトから届いた鉄殻: 未受取（在庫とは別）をアイコン・個数・一つの行動で示す。 */
 .minato-offers{display:grid;gap:5px;padding:6px 10px 0;min-width:0}

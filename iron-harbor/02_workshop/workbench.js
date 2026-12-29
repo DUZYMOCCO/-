@@ -5,7 +5,7 @@ import {createWorkshop, validWorkshop, rideProfile, planCraft, heatPosition, hea
 import {garageArt,armorStamp} from './garage-art.js'
 import {renderReturnSummary} from './return-summary.js'
 
-const styleURL=new URL('./workbench.css?v=598b24061175',import.meta.url).href
+const styleURL=new URL('./workbench.css?v=d5d0a6eea491',import.meta.url).href
 const pad=n=>String(n).padStart(2,'0')
 const pct=n=>Math.round(n*100+1e-9)
 const gradeName=['','並','良','上']
