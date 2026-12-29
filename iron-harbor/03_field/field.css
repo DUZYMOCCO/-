@@ -175,3 +175,18 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 @media(orientation:landscape) and (min-width:780px){
   #field-hud #field-hint.yard-guide:not([hidden]){top:calc(var(--top) + 2px);max-width:30vw}
 }
+
+/* Separate road guidance from the destination gallery; keep the road as backdrop. */
+#field-menu{background:#11130f62}
+#field-menu .folio{width:min(780px,calc(100% - 20px));margin-block:auto}
+.map-modes{display:flex;gap:6px;margin-top:8px}
+.map-modes button{flex:1;min-height:42px}
+#map-guide-panel[hidden],#district-links[hidden]{display:none}
+#district-links:not([hidden]){margin-top:12px}
+.map-secondary-block summary{font-weight:700;cursor:pointer;min-height:36px;align-content:center}
+.map-secondary-block:not([open]){padding-block:3px}
+#field-map-toggle.map-discovery{outline:1px solid #f4cc8188;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ #field-map-toggle.map-discovery{animation:map-discovery 1.8s ease-out 3}
+ @keyframes map-discovery{0%,100%{outline-color:#f4cc8188}50%{outline-color:#fff4d7;outline-offset:6px}}
+}

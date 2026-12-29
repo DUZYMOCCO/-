@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fieldRouteHud,fieldNavigation,fieldRouteDisplay,fieldHintVisible,fieldHint} from './controls.js';
-import {mapRouteHeading} from './map-surface.js';
+import {mapRouteHeading,mapSelectionState} from './map-surface.js';
 import {byId,distance} from './world.js';
 import {makeState,navigate,actionFor,tick,turnAround} from './travel.js';
 import {introRide,introEligible,combatRideRefusal} from './ponco-intro.js';
@@ -71,8 +71,8 @@ test('only an explicit map selection shows normal navigation and clearing return
   const controls = read('./controls.js');
   assert.match(controls, /followButton\.onclick=[\s\S]*?s\.destination=null/);
   assert.ok(controls.includes("followButton=q('#field-follow')"));
-  assert.ok(controls.includes('fieldNavigation(s,here)'));
-  assert.ok(controls.includes('fieldRouteDisplay(s,here)'));
+  assert.ok(controls.includes('fieldNavigation(s,here,auto)'));
+  assert.ok(controls.includes('fieldRouteDisplay(s,here,auto)'));
 });
 
 test('the map entrance is always labelled 地図 and map panel actions stay intact', () => {
@@ -175,4 +175,9 @@ test('PONCO round trip, destination notices, cancellation and intro flags keep w
   assert.ok(field.includes('state.townSeat=false'));
   assert.ok(field.includes('setDestination(id){return navigate(state,id)}'));
   assert.ok(controls.includes('function release(){releasePointers();keys.clear();}'));
+});
+
+test('the selected stockyard uses the proper name in route text as well as the pin',()=>{
+  assert.equal(mapRouteHeading({destination:'salvage'},null,byId),'案内中：サビバ');
+  assert.match(mapSelectionState({destination:'salvage',x:0,z:0},'salvage',byId).title,/^サビバ/);
 });

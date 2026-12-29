@@ -609,7 +609,10 @@ export function startScarletMapleDrive(canvas, options = {}) {
   let drive = createDriveState();
   let wind = createWindState();
   const keys = new Set();
-  let leafForward;
+  let leafForward,autoEnd=null;
+  const autoButton=options.autoButton;
+  function setAuto(end=null){autoEnd=end;autoButton?.setAttribute('aria-pressed',String(end!==null));}
+  function toggleAuto(){setAuto(autoEnd===null?drive.t+26:null);requestDraw();}
   let stick = null, reduced = false, disposed = false;
   let hidden = !!globalThis.document?.hidden, intersecting = true;
   let frames = 0, last = null, dirty = true, sizeKey = '';
@@ -672,6 +675,11 @@ export function startScarletMapleDrive(canvas, options = {}) {
   function currentInput() {
     const fromKeys = mapleInputFromKeys(keys);
     if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
+    if(fromKeys.throttle||fromKeys.steer||stick)setAuto();
+    if(autoEnd!==null){
+      if(drive.t>=autoEnd-0.05||(options.wideRoute?MAPLE_WIDE_LIMIT:SCARLET_MAPLE_DRIVE.road.tMax)-drive.t<0.1)setAuto();
+      else return {throttle:1,steer:0};
+    }
     if (!stick) return fromKeys;
     const fromStick = mapleInputFromStick(stick.dx, stick.dy);
     return {
@@ -727,7 +735,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   // ---- 入力 -------------------------------------------------------------------------
   function onKeyDown(event) {
     if (event.repeat) return;
-    if (button && event.target === button && (event.code === 'Space' || event.code === 'Enter')) return;
+    if ((event.target===button||event.target===autoButton) && (event.code === 'Space' || event.code === 'Enter')) return;
     if (!DRIVE_KEY_SET.has(event.code)) return;
     event.preventDefault();
     keys.add(event.code);
@@ -765,7 +773,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   // 非表示（タブ切替など）ではキーと入力を離し、風の時計とフレーム予約を止める。
   function onVisibility() {
     hidden = !!globalThis.document?.hidden;
-    if (hidden) {keys.clear(); stick = null;}
+    if (hidden) {keys.clear(); stick = null;setAuto();}
     else last = null;
     requestDraw();
   }
@@ -776,7 +784,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
       const next = !!(entry && entry.isIntersecting);
       if (next === intersecting) return;
       intersecting = next;
-      if (!next) {keys.clear(); stick = null;}
+      if (!next) {keys.clear(); stick = null;setAuto();}
       else last = null;
       requestDraw();
     }, {threshold: 0.01})
@@ -801,6 +809,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
   button?.addEventListener('click', onButtonClick);
+  autoButton?.addEventListener('click',toggleAuto);
   button?.addEventListener('contextmenu', onContextMenu);
 
   if (button) button.setAttribute('aria-pressed', 'true');
@@ -828,6 +837,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       button?.removeEventListener('click', onButtonClick);
+      autoButton?.removeEventListener('click',toggleAuto);
       button?.removeEventListener('contextmenu', onContextMenu);
       if (motion) {
         if (typeof motion.removeEventListener === 'function') motion.removeEventListener('change', onMotionChange);

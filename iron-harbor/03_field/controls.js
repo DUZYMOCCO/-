@@ -266,6 +266,17 @@ export function fieldControls(host,callbacks){
   const fastButton=q('#field-fast-travel'),fastNotes=q('#map-fast-status'),fastDetail=q('#map-fast-detail');
   const pinButton=q('#field-pin'),followButton=q('#field-follow');
   const mapMore=q('#map-more'),mapSecondary=q('#map-secondary');
+  const guideMode=q('#map-guide-mode'),expeditionMode=q('#map-expedition-mode');
+  function setMapMode(mode){
+    const guide=mode!=='expedition';
+    guideMode.setAttribute('aria-pressed',String(guide));
+    expeditionMode.setAttribute('aria-pressed',String(!guide));
+    q('#map-guide-panel').hidden=!guide;
+    q('#district-links').hidden=guide;
+    if(guide&&open)drawMap();
+  }
+  guideMode.onclick=()=>setMapMode('guide');
+  expeditionMode.onclick=()=>setMapMode('expedition');
   function updateFastTravel(id,reason=id?host.fastTravelStatus(id):null){
     if(!id){
       fastButton.disabled=true;
@@ -488,6 +499,16 @@ export function fieldControls(host,callbacks){
   // Reflow without losing the candidate the player is browsing.
   window.addEventListener('resize',()=>{if(open)drawMap();});
   let mapOpener=null,mapKeyboard=false;
+  const mapCueKey='iron-harbor:map-seen:v1';
+  let seenMap=false;
+  try{seenMap=localStorage.getItem(mapCueKey)==='1';}catch{}
+  function markMapSeen(){
+    mapToggle.classList.remove('map-discovery');
+    if(!seenMap){
+      seenMap=true;
+      try{localStorage.setItem(mapCueKey,'1');}catch{}
+    }
+  }
   function showMenu(want,keyboard=false){
     if(want&&host.paused&&!open)return;
     if(want){
@@ -499,7 +520,9 @@ export function fieldControls(host,callbacks){
     q('#field-hud').inert=want;
     const aux=q('.adventure-tools');if(aux)aux.inert=want;
     if(want){
+      markMapSeen();
       selected=mapDestinationId(s,byId);
+      setMapMode('guide');
       menu.scrollTop=0;toast('');setSecondary(false);
     }
     if(want){drawMap();settings();q('#field-close').focus({preventScroll:true})}
@@ -511,6 +534,7 @@ export function fieldControls(host,callbacks){
     }
   }
   const mapToggle=q('#field-map-toggle'),mapClose=q('#field-close');
+  if(!seenMap&&!s.destination)mapToggle.classList.add('map-discovery');
   mapToggle.onclick=e=>{if(!open)showMenu(true,e.detail===0&&e.isTrusted)};
   mapClose.onclick=e=>{if(open)showMenu(false,e.detail===0&&e.isTrusted)};
   // A second touch can emit pointerup without a synthesized click. Keep the
@@ -581,7 +605,7 @@ export function fieldControls(host,callbacks){
     }
     if(open&&k==='Tab'){
       mapKeyboard=true;
-      const tabbable=[...menu.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex]')]
+      const tabbable=[...menu.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),summary,[tabindex]')]
         .filter(el=>el.tabIndex>=0&&el.getClientRects().length);
       const i=tabbable.indexOf(document.activeElement);
       if(tabbable.length&&(i<0||(e.shiftKey?i===0:i===tabbable.length-1))){

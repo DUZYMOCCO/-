@@ -9,7 +9,12 @@
 <style>
   html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9feaf5;color:#fff7e8;font-family:system-ui,"Yu Gothic","Hiragino Sans",sans-serif}
   #maple-view{display:block;width:100vw;height:100vh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-  #maple-wind{position:fixed;right:calc(env(safe-area-inset-right,0px) + var(--maple-margin,12px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--maple-margin,12px));width:var(--maple-wind-size,48px);height:var(--maple-wind-size,48px);padding:0;border:1px solid rgba(255,236,205,.80);border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(226,44,25,.96),rgba(112,26,30,.95) 68%,rgba(50,14,24,.97));box-shadow:0 2px 10px rgba(12,34,48,.34);color:#ffe1b7;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:opacity .15s ease}
+  #maple-wind{position:fixed;right:calc(env(safe-area-inset-right,0px) + var(--maple-margin,12px));top:calc(env(safe-area-inset-top,0px) + var(--maple-margin,12px));width:var(--maple-wind-size,48px);height:var(--maple-wind-size,48px);padding:0;border:1px solid rgba(255,236,205,.80);border-radius:50%;background:radial-gradient(circle at 34% 28%,rgba(226,44,25,.96),rgba(112,26,30,.95) 68%,rgba(50,14,24,.97));box-shadow:0 2px 10px rgba(12,34,48,.34);color:#ffe1b7;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:opacity .15s ease}
+  #maple-run{position:fixed;right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);min-width:54px;min-height:48px;padding:0;display:grid;place-items:center;grid-template-rows:20px 12px;align-content:center;gap:1px;border:1px solid #ffe1b7;border-radius:50%;color:#ffe1b7;background:#862b22;cursor:pointer;touch-action:manipulation}
+  #maple-run[aria-pressed=true]{background:#57211b}
+  #maple-run svg{width:24px;height:20px;pointer-events:none}
+  #maple-run span{font:700 10px/1 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+  #maple-run[aria-pressed=false] .stop,#maple-run[aria-pressed=true] .play{display:none}
   #maple-wind svg{width:62%;height:62%;display:block;pointer-events:none}
   #maple-wind[aria-pressed="false"]{opacity:.66;filter:saturate(.55)}
   #maple-wind:focus-visible{outline:2px solid #fff0d0;outline-offset:3px}
@@ -40,22 +45,26 @@
 </style>
 </head>
 <body>
-<canvas id="maple-view" aria-label="朱と青空の紅葉の道に実物の楓のGLBを置き、運転目線で走る非公開の独立試作"></canvas>
+<canvas id="maple-view" aria-label="朱の楓並木の走行画面"></canvas>
 
 <button id="maple-wind" type="button" aria-label="風の流れを止める／再開" aria-pressed="true" title="風の流れを止める／再開">
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M12 2.6 13.5 8 18.6 6 16.3 10.6 21.4 12 16.2 13.6 17.8 18.2 13.4 16.2 12 21.4 10.6 16.2 6.2 18.2 7.8 13.6 2.6 12 7.7 10.6 5.4 6 10.5 8Z" fill="currentColor"/>
   </svg>
 </button>
+<button id="maple-run" type="button" aria-label="並木道を自動で少し走る" aria-pressed="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M7 4.5l11 7.5L7 19.5Z" fill="none" stroke="currentColor" stroke-width="1.7"/><path class="stop" d="M7 7h10v10H7Z" fill="currentColor"/></svg>
+  <span aria-hidden="true">自動走行</span>
+</button>
 <button id="leaf-forward" type="button" aria-label="前進（押している間）"><svg class="leaf-forward-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg><span class="leaf-hold-label" aria-hidden="true">長押し</span><svg class="leaf-forward-hint" aria-hidden="true" viewBox="0 0 48 43"><circle cx="17" cy="13" r="8"/><circle class="hold-arc" cx="17" cy="13" r="8" transform="rotate(-90 17 13)"/><path class="tap-hand" d="M21 35l-6-8c-2-3 1-5 3-3l2 2-3-12c-1-4 3-5 4-1l3 8 2-1 4 1 3 3 3 2 1 6-2 7-10 2z"/></svg></button>
 <p id="maple-note" role="status" hidden></p>
-<script type="importmap">{"imports":{"./astra-horizon-leaves.js":"./astra-horizon-leaves.js?v=leaf-r2","./astra-trees-drive.js":"./astra-trees-drive.js?v=leaf-r2","./ginkgo-avenue.js":"./ginkgo-avenue.js?v=leaf-r2","./ginkgo-avenue-core.js":"./ginkgo-avenue-core.js?v=leaf-r2","./wide-leaf-horizon.js":"./wide-leaf-horizon.js?v=leaf-r2","./ginkgo-tree-proxy.js":"./ginkgo-tree-proxy.js?v=leaf-r2","./astra-leafsea.js":"./astra-leafsea.js?v=leaf-r2","./scarlet-maple-core.js":"./scarlet-maple-core.js?v=leaf-r2","./scarlet-maple-drive.js":"./scarlet-maple-drive.js?v=leaf-r2","./scarlet-maple-drive-blue.js":"./scarlet-maple-drive-blue.js?v=leaf-r2"}}</script>
+<script type="importmap">{"imports":{"./astra-horizon-leaves.js":"./astra-horizon-leaves.js?v=leaf-r3","./astra-trees-drive.js":"./astra-trees-drive.js?v=leaf-r3","./ginkgo-avenue.js":"./ginkgo-avenue.js?v=leaf-r3","./ginkgo-avenue-core.js":"./ginkgo-avenue-core.js?v=leaf-r3","./wide-leaf-horizon.js":"./wide-leaf-horizon.js?v=leaf-r3","./ginkgo-tree-proxy.js":"./ginkgo-tree-proxy.js?v=leaf-r3","./astra-leafsea.js":"./astra-leafsea.js?v=leaf-r3","./scarlet-maple-core.js":"./scarlet-maple-core.js?v=leaf-r3","./scarlet-maple-drive.js":"./scarlet-maple-drive.js?v=leaf-r3","./scarlet-maple-drive-blue.js":"./scarlet-maple-drive-blue.js?v=leaf-r3"}}</script>
 <script type="module">
 const note = document.querySelector('#maple-note');
 try {
   const view = document.querySelector('#maple-view');
   const wide = new URLSearchParams(location.search).get('wide') === '1';
-  const options = {forwardButton: document.querySelector("#leaf-forward"), note, wide, wideRoute:wide};
+  const options = {forwardButton: document.querySelector("#leaf-forward"), autoButton:document.querySelector("#maple-run"), note, wide, wideRoute:wide};
   // ?baseline=1 allows a camera-matched check using the unmodified prior route.
   if (new URLSearchParams(location.search).get('baseline') === '1') {
     const { startAstraMapleDrive } = await import('./astra-trees-drive.js');
@@ -65,6 +74,7 @@ try {
     window.__leafOceanHost = await startHorizonLeafOcean(view, 'maple', options);
   }
 } catch (error) {
+  document.documentElement.dataset.leafLoad='failed';
   console.error('紅葉の道・実物GLB 試遊：起動できませんでした', error);
   note.textContent = '描画を準備できませんでした。WebGL 2 が使える環境で開き直してください。';
   note.hidden = false;

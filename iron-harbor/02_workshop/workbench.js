@@ -641,10 +641,10 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
     // only a real block right where the button is (overweight / packed).
     const blocked=!fit.ok?note('装備不可',`積載が上限を超える（${fit.load??'—'}／${fit.limit??'—'}）。装甲かエンジンを軽くして。`):
       packed?note('車載予備','車に積んでいる装甲は、ここでは付け外しできない。'):''
-    return `${done?title('装甲ができた！','棚に保管済み'):`<label class="picker">装甲<select aria-label="試着する装甲">${[...state.parts].reverse().concat(null).map(p=>`<option value="${p?.id||'bare'}" ${(p?.id||'bare')===chosen?'selected':''}>${shelfLabel(p)}</option>`).join('')}</select></label>`}
+    return `${current&&part&&!problem?'<p class="gear-fit-state" data-armor-fitted>✓ 装着中</p>':''}${done?title('装甲ができた！','棚に保管済み'):`<label class="picker">装甲<select aria-label="試着する装甲">${[...state.parts].reverse().concat(null).map(p=>`<option value="${p?.id||'bare'}" ${(p?.id||'bare')===chosen?'selected':''}>${shelfLabel(p)}</option>`).join('')}</select></label>`}
       ${blocked}
       <div class="actions">
-      ${button('equip',packed?'車載予備':canResume?'未装備':current?'装備中':part?'装備する':'装甲を外す',{cls:'primary',disabled:!!packed||current||!fit.ok})}
+      ${button('equip',packed?'車載予備':canResume?'未装備':current?'装着中':part?'装備する':'装甲を外す',{cls:'primary',disabled:!!packed||current||!fit.ok})}
 
       ${done?button('store','装備せず保管'):canResume?button('resume-fit','作った装甲を試着'):current?button('leave',workshopInlineExitLabel('出発する　→',returnToHall)):button('revert','変更せず戻る')}</div>`
   }
@@ -1006,7 +1006,7 @@ export function mountWorkshop(container,{state=createWorkshop(),returnToHall=fal
         // fitting. No timer or save data: the next selection compares anew.
         previousFit=rideProfile(state)
         commit(equip(state,chosen),chosen==='bare'?'装甲を外した。いつでも棚から戻せる。':'装備した。次は地図を開いて、好きな町へ。')
-        reset();tab='gear';focus='select'; break
+        reset();tab='gear';focus=!problem&&chosen!=='bare'&&state.equipped.armor===chosen?'[data-action="leave"]':'select'; break
       case 'store': reset();tab='gear';chosen=state.equipped.armor;notice='装備はそのまま。新しい装甲は棚にしまった。';focus='select';break
       case 'field-pack':
         if(!selectedPart()||chosen===state.equipped.armor||fieldPackedActive(chosen))return

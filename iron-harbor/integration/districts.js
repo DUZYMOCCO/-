@@ -8,7 +8,7 @@ import {createMinatoParentBridge,isSameOrigin} from './minato-frame-bridge.js';
 import {installDistrictArt} from './district-art.js';
 
 export const LOADING_LABEL='読み込み中';
-export const ENTER_LABEL='入る';
+export const ENTER_LABEL='現地を見る';
 export const RETURN_FALLBACK='元の位置へ戻った';
 export const ARRIVAL_BEAT_MS=700;
 export const READY_POLL_MS=120;

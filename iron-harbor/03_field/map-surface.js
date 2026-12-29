@@ -10,10 +10,9 @@ export function isMapPinMarker(marker) {
 }
 
 // One displayed place-name source for the map pin, route heading and field
-// HUD. The stockyard keeps its short role name while the proper name stays in
-// selection text and dialogue.
+// HUD. Use the same displayed place name in the map and while driving.
 export function mapPlaceName(marker) {
-  return marker?.type === 'salvage' ? '積み場' : (marker?.name ?? '');
+  return marker?.name ?? '';
 }
 
 // A destination is shown only when the player (or an existing save) really set
@@ -169,7 +168,7 @@ export function mapPinArt(marker) {
 export function estimatedPinSize(marker, { subtitle = false } = {}) {
   const art = mapPinArt(marker);
   if (art) return { w: art.button, h: art.button };
-  const name = marker.type === 'salvage' ? '積み場' : marker.name;
+  const name = mapPlaceName(marker);
   const glyph = subtitle ? '✓ ' : marker.type === 'ruin' ? '◇ ' : marker.type === 'town' ? '● ' : '';
   const width = Math.ceil([...glyph + name].length * 12 + 16);
   return { w: Math.max(58, width), h: subtitle ? 50 : 35 };
