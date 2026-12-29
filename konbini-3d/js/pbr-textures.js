@@ -1016,52 +1016,6 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     ctx.fillText('所沢美原総合病院', 100, h * 0.52);
   });
 
-  // 10階建アースカラー大規模マンション（オハナ新所沢モデル：タイル柱＋白水平スラブ＋ガラス手すり）
-  const condoFacadeTex = mk(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#c5b8a7'; // アースカラーベージュタイル
-    ctx.fillRect(0, 0, w, h);
-    const floors = 10;
-    const fh = (h - 24) / floors;
-    for (let f = 0; f < floors; f++) {
-      const y0 = f * fh;
-      // 奥まった室内の掃き出し窓（約45%が暖かい夕方の団らん灯り！）
-      for (let c = 0; c < 6; c++) {
-        const wx = 10 + c * 83;
-        const lit = ((f * 11 + c * 17) % 11) < 5;
-        ctx.fillStyle = lit ? '#ffdca4' : '#2a3646';
-        ctx.fillRect(wx + 2, y0 + 6, 70, fh - 22);
-        if (lit) {
-          ctx.fillStyle = 'rgba(255, 248, 232, 0.45)';
-          ctx.fillRect(wx + 6, y0 + 8, 28, fh - 26);
-        }
-        // フロストガラスバルコニー手すり
-        ctx.fillStyle = 'rgba(148, 168, 190, 0.58)';
-        ctx.fillRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
-        // 戸境縦タイル柱
-        ctx.fillStyle = '#b4a38f';
-        ctx.fillRect(wx - 8, y0, 8, fh);
-      }
-      // 白い水平バルコニースラブ
-      ctx.fillStyle = '#ebe6dc';
-      ctx.fillRect(0, y0 + fh - 10, w, 10);
-      ctx.fillStyle = 'rgba(20, 24, 30, 0.25)';
-      ctx.fillRect(0, y0 + fh - 12, w, 2);
-    }
-    // 1F 石貼り基壇＆接地AO
-    ctx.fillStyle = '#6c6258';
-    ctx.fillRect(0, h - 24, w, 24);
-    const botAo = ctx.createLinearGradient(0, h - 32, 0, h);
-    botAo.addColorStop(0.0, 'rgba(8, 12, 18, 0.0)');
-    botAo.addColorStop(1.0, 'rgba(8, 12, 18, 0.65)');
-    ctx.fillStyle = botAo;
-    ctx.fillRect(0, h - 32, w, 32);
-  }, 1, 1);
-  condoFacadeTex.wrapS = THREE.RepeatWrapping;
-  condoFacadeTex.wrapT = THREE.RepeatWrapping;
-
   // ---- 昼間専用外壁テクスチャ（消灯・空反射ガラス・明るい外壁・基礎接地AO帯） ----
   const buildingWindowsDayTex = mk(512, 512, (ctx, w, h) => {
     ctx.fillStyle = '#c8cbd0';
@@ -1257,43 +1211,6 @@ export function buildJapaneseAtlases(THREE, registry = []) {
   hospitalFacadeDayTex.wrapS = THREE.RepeatWrapping;
   hospitalFacadeDayTex.wrapT = THREE.RepeatWrapping;
 
-  const condoFacadeDayTex = mk(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#d8ccbc';
-    ctx.fillRect(0, 0, w, h);
-    const floors = 10;
-    const fh = (h - 24) / floors;
-    for (let f = 0; f < floors; f++) {
-      const y0 = f * fh;
-      for (let c = 0; c < 6; c++) {
-        const wx = 10 + c * 83;
-        ctx.fillStyle = '#4a647c';
-        ctx.fillRect(wx + 2, y0 + 6, 70, fh - 22);
-        ctx.fillStyle = 'rgba(218, 236, 255, 0.25)';
-        ctx.fillRect(wx + 6, y0 + 8, 22, fh - 26);
-        ctx.fillStyle = 'rgba(166, 198, 222, 0.64)';
-        ctx.fillRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(wx - 4, y0 + fh * 0.50, 78, fh * 0.34);
-        ctx.fillStyle = '#c6b6a2';
-        ctx.fillRect(wx - 8, y0, 8, fh);
-      }
-      ctx.fillStyle = '#f4f1ea';
-      ctx.fillRect(0, y0 + fh - 10, w, 10);
-      ctx.fillStyle = 'rgba(30, 34, 42, 0.16)';
-      ctx.fillRect(0, y0 + fh - 12, w, 2);
-    }
-    ctx.fillStyle = '#8b8075';
-    ctx.fillRect(0, h - 24, w, 24);
-    const botAo = ctx.createLinearGradient(0, h - 32, 0, h);
-    botAo.addColorStop(0.0, 'rgba(14, 18, 24, 0.0)');
-    botAo.addColorStop(1.0, 'rgba(14, 18, 24, 0.56)');
-    ctx.fillStyle = botAo;
-    ctx.fillRect(0, h - 32, w, 32);
-  }, 1, 1);
-  condoFacadeDayTex.wrapS = THREE.RepeatWrapping;
-  condoFacadeDayTex.wrapT = THREE.RepeatWrapping;
-
   return {
     fasciaSignTex,
     pylonSignTex,
@@ -1319,8 +1236,6 @@ export function buildJapaneseAtlases(THREE, registry = []) {
     hospitalFacadeTex,
     hospitalFacadeDayTex,
     hospitalSignTex,
-    condoFacadeTex,
-    condoFacadeDayTex,
     schoolSignTex,
     intersectionSignTex,
     contactShadowTex,

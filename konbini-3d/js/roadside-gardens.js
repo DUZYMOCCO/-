@@ -42,6 +42,7 @@ export function planRoadsideGardens(network,colliders=[]){
       // Keep the last west-side planting beyond the side alley at z=-16.9.
       const at=name==='west' && sign===1 && i===n-1 ? end-1.54 :
         start+(i+.5)*stride+.66*Math.sin(i*5+sign);
+      if(name==='back' && sign>0 && at>339 && at<394)continue; // apartment court and drop-off
       const a=sample(at);
       if(!a)continue;
       const {ux,uz}=a,nx=-uz,nz=ux;

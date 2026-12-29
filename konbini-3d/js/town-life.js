@@ -867,9 +867,12 @@ export function createTownLife(THREE, parent, getGroundY) {
       const gy = getGroundY ? getGroundY(px, pz) : 0;
       const yaw = body.yaw;
       carMeshes.tail.setColorAt(i,colorTmp.set(braking?'#ffffff':'#883333'));
+      // Keep the filmed lane free while the cutscene car is on it.
+      const shot=playerInfo?.commute;
+      const hide=shot && Math.abs(px-shot.x)<27 && Math.abs(pz-shot.z)<2.4;
       dummy.position.set(px, gy + 0.03, pz);
       dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1-body.dent);
+      if(hide)dummy.scale.setScalar(0);else dummy.scale.set(1, 1, 1-body.dent);
       dummy.updateMatrix();
       carMeshes.body.setMatrixAt(i, dummy.matrix);
       carMeshes.cabin.setMatrixAt(i, dummy.matrix);

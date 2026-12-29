@@ -5,9 +5,9 @@
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
 import { STORE_BOUNDS } from './store-layout.js?v=27';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=19';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=27';
-import { buildMiharaTown } from './mihara-town.js?v=27';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=28';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=28';
+import { buildMiharaTown } from './mihara-town.js?v=28';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -816,7 +816,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       doorRight.position.x = 0.675 + o * 1.18;
     },
     setCommuteCarProgress(p) {
-      return exterior.setCommuteCarProgress ? exterior.setCommuteCarProgress(p) : null;
+      return exterior.setCommuteCarProgress ? exterior.setCommuteCarProgress(p,p?miharaTown.getGroundY(p.x,p.z):0) : null;
     },
     setSensorActive(flag) {
       sensorLedMat.color.set(flag ? '#4ade80' : '#334155');

@@ -3,15 +3,16 @@
  */
 import {roadAttitude} from './road-network.js?v=27';
 import {Ragdolls} from './ragdoll.js?v=27';
-import {streetZ} from './avenue.js?v=27';
+import {streetZ} from './avenue.js?v=28';
 import {chaseDistance,pedestrianStep} from './drive.js?v=27';
 import {createCrashView} from './crash-view.js?v=24';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=27';
+import { buildKonbiniScene } from './store-builder.js?v=28';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
-import { COMMUTE_DURATION, setTownColliders, clearTownColliders } from './engine.js?v=27';
-import { TIME_PRESETS } from './exterior-scenery.js?v=27';
+import {homeShot} from './home-plan.js?v=28';
+import { setTownColliders, clearTownColliders } from './engine.js?v=28';
+import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -681,10 +682,24 @@ export class Konbini3DView {
       }
     }
     this.ragdollOwner=game.player;
+    const shot=game.phase==='commute_home'||game.phase==='commute_done'?homeShot(game.commuteTimer):null;
+    this.commuteLabel=shot?.label;
+    if(shot && !this.returning){
+      // No need to draw distant shop interiors through the arrival street.
+      this.beforeCommuteFar=this.camera.far;
+      this.camera.far=285;
+      this.camera.updateProjectionMatrix();
+    }else if(!shot && this.returning){
+      this.store.setCommuteCarProgress(null);
+      this.camera.far=this.beforeCommuteFar;
+      this.camera.updateProjectionMatrix();
+    }
+    this.returning=!!shot;
     if (this.store.update) {
       this.store.update(dt, game.phaseTime, {
-        x: game.player.x,
-        z: game.player.z,
+        x: shot?.eye[0]??game.player.x,
+        z: shot?.eye[2]??game.player.z,
+        commute:shot,
         drive:driving,car:game.player,ragdolls:this.ragdolls,
         horn:()=>game.events.push({type:'trafficHorn'}),
       });
@@ -709,29 +724,19 @@ export class Konbini3DView {
       return;
     }
 
-    // 10日目：車で帰宅するカットシーン！
-    if (game.phase === 'commute_home' || game.phase === 'commute_done') {
-      const p = Math.min(1, (game.commuteTimer || 0) / COMMUTE_DURATION);
-      this.weaponPivot.visible = false;
+    if(shot){
+      this.weaponPivot.visible=false;
       this.store.setDoorOpen(game.doorOpen);
-      const carPos = this.store.setCommuteCarProgress ? this.store.setCommuteCarProgress(p) : null;
-      const cx = carPos ? carPos.x : -3.2;
-      const cz = carPos ? carPos.z : 10.05;
-      if (p < 0.30) {
-        const t = p / 0.30;
-        const e = t * t * (3 - 2 * t);
-        this.camera.position.set(e * -1.8, 1.56, 3.6 + e * 4.9);
-        this.camera.lookAt(cx, 0.95, cz);
-      } else {
-        const t = (p - 0.30) / 0.70;
-        this.camera.position.set(cx - 5.2 - t * 1.4, 2.25 + t * 0.4, cz - 4.2 + t * 1.2);
-        this.camera.lookAt(cx + 1.5, 0.9, cz);
-      }
-      this.renderer.render(this.scene, this.camera);
+      this.store.setCommuteCarProgress(shot);
+      const [x,h,z]=shot.eye,[tx,th,tz]=shot.look;
+      this.camera.position.set(x,this.store.getGroundY(x,z)+h,z);
+      this.camera.lookAt(tx,this.store.getGroundY(tx,tz)+th,tz);
+      this.store.syncCamera(x,z,this.camera.far*.85);
+      if(this.scene.fog)this.scene.fog.density=.0029*this.fogScale;
+      this.renderer.render(this.scene,this.camera);
       return;
     }
 
-    if (this.store.setCommuteCarProgress) this.store.setCommuteCarProgress(null);
     this.weaponPivot.visible = game.phase === 'playing';
 
     // 店舗ドア・冷蔵庫更新

@@ -1048,7 +1048,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
 
   return {
     fixtures,
-    setCommuteCarProgress(p) {
+    setCommuteCarProgress(p,groundY=0) {
       const cc = state.commuteCar;
       if (!cc) return null;
       if (p === null || p === undefined) {
@@ -1059,35 +1059,14 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
         if (cc.headMat) cc.headMat.emissiveIntensity = 0.22;
         return { x: cc.baseX, y: cc.baseY, z: cc.baseZ, rotY: cc.baseRotY };
       }
-      const k = Math.max(0, Math.min(1, p));
-      let x = cc.baseX;
-      let z = cc.baseZ;
-      let rotY = cc.baseRotY;
-      if (k < 0.28) {
-        // 停車中でヘッドライト点灯・暖機
-        if (cc.headMat) cc.headMat.emissiveIntensity = k < 0.08 ? 0.22 : 1.6;
-      } else if (k < 0.58) {
-        // 駐車場からバックで道路(z=16.9)へ出て右折体勢
-        const t = (k - 0.28) / 0.30;
-        const e = t * t * (3 - 2 * t);
-        x = cc.baseX + e * 3.8;
-        z = cc.baseZ + e * 6.85;
-        rotY = Math.PI - e * Math.PI * 0.5;
-        if (cc.headMat) cc.headMat.emissiveIntensity = 1.65;
-      } else {
-        // 美原小学校前の幹線道路（+X方向）へ加速して帰宅！
-        const t = (k - 0.58) / 0.42;
-        const e = t * (0.45 + 0.55 * t);
-        x = cc.baseX + 3.8 + e * 62.0;
-        z = 16.9;
-        rotY = Math.PI * 0.5;
-        if (cc.headMat) cc.headMat.emissiveIntensity = 1.65;
-      }
-      cc.car.position.set(x, cc.baseY, z);
-      cc.car.rotation.y = rotY;
-      cc.shadow.position.set(x, -0.012, z);
-      cc.shadow.rotation.z = rotY - cc.baseRotY;
-      return { x, y: cc.baseY, z, rotY };
+      const {x,z,yaw,door}=p;
+      const y=groundY + (z < -90 ? .032 : .065);
+      cc.car.position.set(x,cc.baseY+y,z);
+      cc.car.rotation.y=yaw;
+      cc.shadow.position.set(x,y-.012,z);
+      cc.shadow.rotation.z=yaw-cc.baseRotY;
+      if(cc.headMat)cc.headMat.emissiveIntensity=door==null?1.55:.22;
+      return {x,y,z,rotY:yaw};
     },
     setSkyCenter(x, z, radius) {
       sky.mesh.position.set(x, 0, z);

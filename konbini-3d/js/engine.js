@@ -1,6 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
+import { HOME, HOME_PARK, atEntrance, COMMUTE_SECONDS } from './home-plan.js?v=28';
 import { driveStep, newDamage } from './drive.js?v=27';
 import {
   STORE_BOUNDS,
@@ -39,7 +40,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.7.1';
+export const GAME_VERSION = '4.8.0';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -50,7 +51,7 @@ export const SPECTATE_INIT_BUDGET = 5000;
 
 export const SHIFT_DURATION = 90;
 export const COMMUTE_DAY_INTERVAL = 10;
-export const COMMUTE_DURATION = 7.2;
+export const COMMUTE_DURATION = COMMUTE_SECONDS;
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 const TIME_LABELS = {
   morning: '🌅 朝の所沢',
@@ -383,7 +384,7 @@ export class KonbiniActionGame {
     this._initShift();
   }
 
-  startSpectate() {
+  startSpectate(atHome=false) {
     this._initShift();
     this.mode = 'spectate';
     this.phase = 'spectate';
@@ -392,6 +393,7 @@ export class KonbiniActionGame {
     this.player.z = 7.4;
     this.player.yaw = Math.PI; // 店内のレジ・売場を見学
     this.player.pitch = -0.04;
+    if(atHome)Object.assign(this.player,HOME);
     this.aiClerk = {
       uid: this.nextUid++,
       kind: 'clerk',
@@ -455,6 +457,8 @@ export class KonbiniActionGame {
     if (this.phase !== 'commute_home') return false;
     this.phase = 'commute_done';
     this.phaseTime = 0;
+    this.commuteTimer=COMMUTE_DURATION;
+    Object.assign(this.player,HOME,{travelMode:'walk',carSpeed:0});
     this.events.push({ type: 'commuteDone', day: this.day, grade: this.grade, sales: this.sales });
     return true;
   }
@@ -462,6 +466,7 @@ export class KonbiniActionGame {
   setTravelMode(mode) {
     if (this.phase !== 'spectate') return false;
     const m = (mode === 'drive' || mode === 'fly') ? mode : 'walk';
+    const leavingHome = this.player.travelMode === 'walk' && atEntrance(this.player);
     this.player.slip = 0;
     this.player.travelMode = m;
     this.player.flyInputY = 0;
@@ -475,6 +480,10 @@ export class KonbiniActionGame {
         this.player.z = 16.8;
         this.player.yaw = Math.PI * 0.5;
         this.player.carYaw = Math.PI * 0.5;
+      } else if (leavingHome) {
+        // Leave from the drop-off instead of spawning a sedan inside the doors.
+        Object.assign(this.player, HOME_PARK, { carYaw: HOME_PARK.yaw - .32 });
+        this.player.yaw = this.player.carYaw;
       } else {
         this.player.carYaw = this.player.yaw;
       }
@@ -1389,11 +1398,7 @@ export class KonbiniActionGame {
       this.commuteTimer += dt;
       const targetDoor = this.commuteTimer < 2.2 ? 1 : 0;
       this.doorOpen += (targetDoor - this.doorOpen) * Math.min(1, dt * 4);
-      if (this.commuteTimer >= COMMUTE_DURATION) {
-        this.phase = 'commute_done';
-        this.phaseTime = 0;
-        this.events.push({ type: 'commuteDone', day: this.day, grade: this.grade, sales: this.sales });
-      }
+      if (this.commuteTimer >= COMMUTE_DURATION) this.skipCommute();
       return;
     }
 

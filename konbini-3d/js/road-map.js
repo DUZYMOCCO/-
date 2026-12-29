@@ -20,6 +20,7 @@ function prepare(data) {
     streets[road.width>=9 ? 2 : road.width>=5.5 ? 1 : 0].push({points,x0,z0,x1,z1});
   }
   const landmarks = [[0,0,'店','#ffc77e']];
+  if (data.home) landmarks.push([...data.home,'家','#f5aaaa']);
   if (data.school) landmarks.push([...data.school,'学','#a2dcff']);
   let left=0,right=0,top=0,bottom=0;
   for (const line of [landmarks,...loops]) for (const [x,z] of line) {

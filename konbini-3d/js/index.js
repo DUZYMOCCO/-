@@ -5,9 +5,9 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { createRoadMap } from './road-map.js?v=26';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=27';
-import { Konbini3DView } from './scene-controller.js?v=27';
+import { createRoadMap } from './road-map.js?v=28';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=28';
+import { Konbini3DView } from './scene-controller.js?v=28';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -40,7 +40,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=21', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=28', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -146,7 +146,7 @@ export default {
           </div>
         </div>
 
-        <!-- 10日帰宅カットシーンバナー -->
+        <!-- 帰宅カットシーンバナー -->
         <div class="k3-commute-bar hidden" id="k3-commute-bar">
           <span>🚗 車で帰宅中…</span>
           <button type="button" class="k3-skip-btn" id="k3-skip-commute">スキップ</button>
@@ -163,7 +163,7 @@ export default {
           </div>
         </div>
 
-        <!-- 10日帰宅完了モーダル -->
+        <!-- 帰宅完了モーダル -->
         <div class="k3-modal hidden" id="k3-commute-modal">
           <div class="k3-card">
             <div class="k3-title clear" id="k3-commute-title">🏠 おつかれさま！</div>
@@ -173,7 +173,7 @@ export default {
               <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
               <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-sales">¥0</div><div class="k3-stat-lbl">売上</div></div>
             </div>
-            <button type="button" class="k3-btn" id="k3-cm-spectate">👀 休日のコンビニを見学する</button>
+            <button type="button" class="k3-btn" id="k3-cm-spectate">玄関前から街を歩く</button>
             <button type="button" class="k3-btn primary" id="k3-cm-next">🚗 次のシフトへ</button>
           </div>
         </div>
@@ -199,7 +199,7 @@ export default {
               <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
               <div class="k3-stat"><div class="k3-stat-val" id="k3-clear-sales">¥0</div><div class="k3-stat-lbl">売上</div></div>
             </div>
-            <button type="button" class="k3-btn" id="k3-clear-home">🏠 家に帰る</button>
+            <button type="button" class="k3-btn" id="k3-clear-home">🏠 オハナ新所沢へ帰る</button>
             <div class="k3-btn-row">
               <button type="button" class="k3-btn" id="k3-clear-title-btn">もどる</button>
               <button type="button" class="k3-btn primary" id="k3-next-btn">次の日へ</button>
@@ -234,6 +234,7 @@ export default {
     this.restoreBtn = q('#k3-restore-btn');
     this.repairCarBtn = q('#k3-repair-car');
     this.commuteBarEl = q('#k3-commute-bar');
+    this.tripLabel = this.commuteBarEl.querySelector('span');
     this.ctxBtn = q('#k3-ctx-btn');
     this.punchBtn = q('#k3-punch-btn');
     this.startBtn = q('#k3-start-btn');
@@ -295,7 +296,7 @@ export default {
       this.processEvents();
       this.syncHUD();
     });
-    q('#k3-cm-spectate').addEventListener('click', () => this.startSpectate());
+    q('#k3-cm-spectate').addEventListener('click', () => this.startSpectate(true));
     q('#k3-cm-next').addEventListener('click', () => this.startRun(!this.game.commuteEarly));
     this.endShiftBtn = q('#k3-end-shift');
     this.endShiftBtn.addEventListener('click', () => this.goHome());
@@ -507,13 +508,13 @@ export default {
     this.syncHUD();
   },
 
-  startSpectate() {
+  startSpectate(atHome=false) {
     unlockSfx();
     this.titleModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
     this.commuteModal.classList.add('hidden');
-    this.game.startSpectate();
+    this.game.startSpectate(atHome);
     this.syncHUD();
   },
 
@@ -589,8 +590,8 @@ export default {
         this.container.querySelector('#k3-cm-hits').textContent = String(this.game.defeatedCount);
         this.container.querySelector('#k3-cm-sales').textContent = `¥${this.game.sales.toLocaleString()}`;
         this.container.querySelector('#k3-cm-note').textContent = this.game.commuteEarly
-          ? '家に着きました。途中で上がったシフトは、次に同じ日からやり直せます。'
-          : '家に着きました。';
+          ? 'オハナ新所沢に到着。途中退勤のため同じ日から再開できます。'
+          : 'オハナ新所沢に着きました。';
         this.container.querySelector('#k3-cm-next').textContent = this.game.commuteEarly
           ? `同じシフトへ（${this.game.day}日目）` : `次のシフトへ（${this.game.day + 1}日目）`;
         this.commuteModal.classList.remove('hidden');
@@ -669,6 +670,8 @@ export default {
     this.endShiftBtn.classList.toggle('hidden', !g.canEndShiftAtExit());
     this.spectateActionsEl.classList.toggle('hidden', !isSpectate);
     this.commuteBarEl.classList.toggle('hidden', !isCommute);
+    this.rootEl.classList.toggle('is-returning',isCommute||g.phase==='commute_done');
+    if(isCommute)this.tripLabel.textContent=this.view.commuteLabel||'帰宅中';
     if (this.crosshairEl) {
       this.crosshairEl.classList.toggle('hidden', g.phase !== 'playing' && !isSpectate);
     }
