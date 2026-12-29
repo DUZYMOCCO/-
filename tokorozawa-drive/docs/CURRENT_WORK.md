@@ -1,16 +1,22 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.2.0`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.4.0`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **版**: ゲーム `v1.2.0` / SWキャッシュ `game-tokorozawa-drive-v3` / ハブ `studio-shell-v245`
-- **テスト結果**: `node --test --test-concurrency=1 tests\*.test.mjs` → **98/98 PASS**
-- **ブラウザQA（PC Chromium）**: ハブ表示（`v1.2.0`）・西武球場前の急坂（`9 km/h  113.3m  -5.8%`）・美原町（`0 km/h  71.6m  ±0.0%`）・コンパクトメニュー（`214×265px`・`区画図`/`爆破`収納・ワープ後自動クローズ）・スマホ縦画面模擬（`390×844` 重なりなし）・4km外周5m接地（`x=584.9, z=11.3`, `68.27m`, `roadMinusGround: +0.065m`, `roadMinusTerr: +0.36m`）すべて確認済み（`pageErrors: 0`）。**iPhone実機は未検証**。
-- **オフラインキャッシュ**: `scripts/route_qa.py cache` PASS（`game-tokorozawa-drive-v3`, `1.2.0`, `159` files, `lazyBin: true`, 旧 `v1` パージ確認）
+- **版**: ゲーム `v1.4.0` / SWキャッシュ `game-tokorozawa-drive-v5` / ハブ `studio-shell-v245`
+- **テスト結果**: `node --test --test-concurrency=1 tests\*.test.mjs` → **101/101 PASS**（オハナ新所沢704号室 3LDK入退室・間取りラベル・バルコニー転落防止・BOB家具GLB・BOBヒーローカー・沿道プロップ＆クリアランス検証含む）
+- **ブラウザQA（PC Chromium）**:
+  - `scripts/terrain_5m_qa.py` PASS（`pageErrors: 0`）：ハブ（`v1.4.0`）・西武球場前・コンパクトメニュー・美原町・スマホ縦画面・オハナ704号室入退室・4km外周5m接地
+  - 目視確認済み：3LDK室内リビング/和室/対面キッチン（[07_ohana_3ldk_living.png](review/apartment/07_ohana_3ldk_living.png)）・7階バルコニー眺望（[08_ohana_balcony_view.png](review/apartment/08_ohana_balcony_view.png)）・バルコニーからの室内振り返り（[09_ohana_from_balcony_in.png](review/apartment/09_ohana_from_balcony_in.png)）・西武球場前ガードレール角度修正（[10_seibu_kyujo_smooth_rail.png](review/apartment/10_seibu_kyujo_smooth_rail.png)）
+  - **iPhone実機は未検証**
+- **オフラインキャッシュ**: `scripts/route_qa.py cache` PASS（`game-tokorozawa-drive-v5`, `1.4.0`, `169` files, `lazyBin: true`, 旧 `v1` パージ確認）
 - **分離元**: `konbini-3d/`（`v4.13.1`）は無変更のまま保持
 
 ## 主な機能
 - 工房ハブ「オープンワールド（3D試作）」の **所沢ドライブシミュレータ 3D** から直接起動
-- **景観重視のミニマルUI（`v1.2.0`）**: 通常ドライブ画面は「3D景観・左上ミニマップ・右上 `☰` ボタン・左下極小数値（`km/h  m  %`）」のみ。モード切替・区画図・ワープ・爆破/復元/修理・時間帯・消音・戻るはすべて右上の小さいメニュー（`#k3-menu-panel`）に統合。クロスヘアと3D着弾リングはメニュー開放中のみ表示、通知トーストと破壊棟数ピルは非表示。空飛行時のみ右下に極小 `▲`/`▼` アイコンを表示。
+- **オハナ新所沢 7階 704号室（3LDK・バルコニー眺望、`v1.4.0`）**: メニューの `🏠 オハナ新所沢`（またはマンション前・帰宅完了モーダル）から入室。`south` 棟7階中央の外壁・バルコニー手すりを実空間でくり抜き、透明ガラス手すり越しに所沢市街を一望可能。田の字型3LDK（LDK・モダン和室・対面キッチン・洗面室/浴室・トイレ・洋室1主寝室・洋室2・廊下/玄関・バルコニー）＋自動開閉掃き出し窓＋BOB 1.3.3 家具GLB（169.3 KB、20メッシュ）＋MatSynth PBR 室内仕上げ。マンション前または室内のみ右下に入退室チップを表示（`E`/`Enter`対応）。
+- **BOB 1.3.3 ヒーローカー＋MatSynth PBR（`v1.3.0`）**: `assets/models/hero_car_bob.glb`（124.8 KB）のオリジナル JDM GT スポーツクーペ＋クリアコートPBR＋4輪回転/ステア＋サス挙動＋速度連動FOV＋ロー&ワイド追従カメラ。
+- **レースゲーム品質の景観＆沿道プロップ（`v1.3.0`〜`v1.4.0`）**: `assets/models/roadside_race_bob.glb`（33.0 KB）＋ `js/roadside-scenery.js` で波形ガードレール（YXZ勾配整合済み）・オレンジ反射デリネーター・LED街灯・杉/広葉樹混交林を配置。MatSynth 派生テクスチャ（`ms_terrain_meadow` / `ms_asphalt_race`）と昼の斜光ライティング。
+- **景観重視のミニマルUI（`v1.2.0`）**: 通常ドライブ画面は「3D景観・左上ミニマップ・右上 `☰` ボタン・左下極小数値（`km/h  m  %`）」のみ。
 - **無制限の無料破壊＆即時復元**: 徒歩・車・空・復元すべてコスト0・クールダウン0
 - **国土地理院 5m実地形（PNG標高タイル DEM5A）優先16セル＋4km外周メッシュ動的追従**
   - 西武球場前・山口・狭山湖：`(-5,-4), (-5,-3), (-5,-2), (-4,-4), (-4,-3), (-4,-2)`（最大高低差 **55.7m**）

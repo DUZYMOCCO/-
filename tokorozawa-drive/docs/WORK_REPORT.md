@@ -1,5 +1,68 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-29 · v1.4.0（SW `v5`）
+
+### やったこと
+- **オハナ新所沢 7階 704号室（一般的な田の字型3LDK＋バルコニー眺望）**
+  - `scripts/bake_apartment_bob.py` を作成し、`assets/models/apartment_furniture_bob.glb`（169.3 KB・全20メッシュ：ソファ・ローテーブル・TV/ボード・ダイニング・チェア・ダブル/シングルベッド・デスク・冷蔵庫・レンジフード・浴槽・トイレ・洗濯機・エアコン室内/室外機・観葉植物）を BOB 1.3.3 で造形。
+  - `js/home-plan.js`：704号室定数（`south` 棟 7F 中央）および `isNearHomeResidence()` を追加（既存エクスポート無変更）。
+  - `js/home-apartment.js` を新規作成：座標変換・部屋ラベル・純粋コリジョン（転落防止ガラス手すり・ドア開口・家具AABB）・MatSynth PBR 仕上げ（`ms_oak`, `ms_drywall`, `ms_quartz`, `ms_concrete`, `ms_aluminium`, `ms_brushed_steel`＋琉球畳 CanvasTexture）・自動開閉掃き出し窓・軽量室内照明2灯。
+  - `js/home-residence.js`：`south` 棟7階中央（`f=6, j=3`）の外壁とバルコニー不透明手すりをくり抜き、704号室を組み込んで透明ガラス手すり越しに所沢の街並みが一望できるように実装。
+  - `js/mihara-town.js` / `js/store-builder.js` / `js/engine.js` / `js/scene-controller.js` / `js/index.js` / `css/konbini3d.css`：メニューの `🏠 オハナ新所沢` ワープ、マンション前＆室内のみ表示の入退室チップ（`#k3-home-enter-btn`, `E`/`Enter`対応）、帰宅モーダルの入室ボタン、室内カメラ（`FOV 64°`, `far 1800`, 眺望フォグ）を接続。
+- **西武球場前 急坂ガードレールの角度微調整**
+  - `js/roadside-scenery.js`：ガードレール設置高さを道路中心線基準（`getGroundY(cx, cz) + 0.08`）にし、Three.js `YXZ` 回転規約に合わせて `pitch` 符号を確定。
+- **バージョン・アセット・テスト同期**
+  - `sw-assets.js`（`v5` / `1.4.0` / 169 files）・`assets/CREDITS.md`・`js/engine.js`（`1.4.0`）・関連 `?v=38`・`tests/home.test.mjs`・`tests/terrain-5m.test.mjs`・`scripts/terrain_5m_qa.py`・`scripts/cache_qa.py` を統一。
+
+### 検証結果
+- 単体テスト：`node --test --test-concurrency=1 tests\*.test.mjs` → **101/101 PASS**
+- PC Chromium 実ブラウザQA（`scripts/terrain_5m_qa.py`）：`pageErrors: 0`、オハナ新所沢入室〜退室・4km外周5m接地・全アサーション PASS
+- スクリーンショット目視確認：
+  - `docs/review/apartment/furniture_preview.png`：BOB 家具20メッシュの接地と造形確認
+  - `docs/review/apartment/07_ohana_3ldk_living.png`：廊下/LDK・ソファ・TV・和室・対面キッチン・窓外の所沢の街並みを確認
+  - `docs/review/apartment/08_ohana_balcony_view.png`：7階バルコニー透明ガラス手すり越しに隣棟・住宅街・青空・積雲が一望できることを確認
+  - `docs/review/apartment/09_ohana_from_balcony_in.png`：バルコニーから自動開閉掃き出し窓越しに室内奥（玄関・キッチン・和室）まで貫通なく連続していることを確認
+  - `docs/review/apartment/10_seibu_kyujo_smooth_rail.png`：急坂ガードレールが左右とも一直線に滑らかにつながることを確認
+- SWキャッシュ検証（`scripts/route_qa.py cache`）：`game-tokorozawa-drive-v5`（`1.4.0`, `169` files, `lazyBin: true`）PASS
+- **未確認**：iPhone実機での表示・操作・ストリーミング・走行FPS
+
+### つまずいた点・解決
+- 初期スポーン `rz = 9.20` だと左右の廊下壁が近かったため、入室した瞬間に LDK・和室・バルコニーの景色が開ける `rz = 7.10` へ前進。
+- ガードレール `pitch` は `YXZ` オイラー角でローカル `+Z` が `y = -sin(pitch)` になるため、道路中心基準の `side > 0 ? slopePitch : -slopePitch` が正確。
+- headless SwiftShader の 1280×720 30連続描画で `screenshot` タイムアウトが1回発生したが、`960×540`・適度なフレーム数で41秒で全4枚撮影完了。
+
+## 2026-12-29 · v1.3.0（SW `v4`）
+
+### やったこと
+- **BOB 1.3.3 ヒーローカー刷新＆MatSynth PBR 適用**
+  - `scripts/bake_hero_car.py` を作成し、`assets/models/hero_car_bob.glb`（124.8 KB）を独自造形（ファストバックボディ・サイドミラー・ダックテール・GTウイング・4枚フィンリヤディフューザー・4本出しマフラー・横一文字LEDテール・日本ナンバープレート `所沢 330 さ 20-26`・独立4輪＋5本ツインスポーク＋赤キャリパー）。
+  - `js/scene-controller.js`：`MeshPhysicalMaterial`（クリアコート＋MatSynth `ms_aluminium` / `ms_mill_steel` / `ms_brushed_steel`）、強化昼環境マップ（太陽ハイライト円盤＋青空反射）、4輪回転＆前輪ステア、加減速ピッチ＆コーナリングロール、速度連動FOV（60〜68.5°）、ロー＆ワイド追従カメラを実装。`sedan_cc0.glb` フォールバック維持。
+  - `js/crash-view.js`：`Body`/`Trim`/`Alloy`/`HeadLights`/`Plate` を変形対象に対応し、`wheel_*` は回転軸保護のため除外。
+  - `js/store-builder.js`：返り値に `pbr` を公開。
+- **MatSynth 派生景観テクスチャ＆BOB 沿道レースプロップ**
+  - `scripts/bake_scenery_assets.py` を作成し、MatSynth 由来 512×512 シームレス WebP 5枚（`ms_terrain_meadow_{albedo,normal}.webp`, `ms_asphalt_race_{albedo,normal,rough}.webp`）と `assets/models/roadside_race_bob.glb`（33.0 KB：波形ガードレール・オレンジ反射デリネーター・カーブアームLED街灯・杉/ヒノキ針葉樹）を生成。
+  - `js/roadside-scenery.js` を新規作成（`generateRoadsideLayout` 純粋配置関数＋セル単位 `InstancedMesh` マネージャ）。道路クリアランスを厳守しながら急坂沿いのガードレール・デリネーター・LED街灯・狭山丘陵の混交林を配置。
+  - `js/terrain-5m.js` / `js/mihara-town.js` / `js/exterior-scenery.js`：`ms_terrain_meadow`＋斜面方位シェーディング、`ms_asphalt_race`（マットチャコール舗装）、昼の斜光ライティング＋地平線大気散乱グロウを適用。
+- **バージョン・アセット・テスト同期**
+  - `sw-assets.js`（`v4` / `1.3.0` / 167 files）・`assets/CREDITS.md`・`js/engine.js`（`1.3.0`）・関連 `?v=37`（`terrain-5m.js?v=3`）・`tests/terrain-5m.test.mjs`・`scripts/terrain_5m_qa.py`・`scripts/cache_qa.py` を統一。
+
+### 検証結果
+- 単体テスト：`node --test --test-concurrency=1 tests\*.test.mjs` → **100/100 PASS**
+- 実ブラウザQA（PC Chromium、`scripts/terrain_5m_qa.py`）：
+  - `01_hub_new_card.png`：工房ハブに `v1.3.0` 表示確認
+  - `02_seibu_kyujo_hill_day.png`：西武球場前の急坂に BOB ヒーローカー・両側ガードレール・オレンジ反射デリネーター・カーブアームLED街灯・濃い常緑杉＋広葉樹混交林・マットアスファルト路面を確認
+  - `03_mihara_drive_day.png` / `06_mobile_portrait_clean.png`：新ヒーローカーのGTウイング・4本出しマフラー・ナンバープレート `所沢 330 さ 20-26` が歪みなく描画
+  - `04_outer_4km_5m_seam.png`：`roadMinusGround: +0.065m`, `roadMinusTerr: +0.36m`, `greenDup: false`、マットチャコール舗装＆クリアコート車体確認
+- SWキャッシュ検証（`scripts/route_qa.py cache`）：`game-tokorozawa-drive-v4`（`1.3.0`, `167` files, `lazyBin: true`）PASS
+- **残したこと（軽微な仕上げ候補）**：`02_seibu_kyujo_hill_day.png` 左側の急坂ガードレール継ぎ目で `pitch` の傾き方向がわずかに階段状に見える箇所あり（次回 `pitch` 符号を微調整するとさらに滑らか）。
+- **未確認**：iPhone実機での表示・操作・ストリーミング・走行FPS
+
+### つまずいた点・解決
+- **BOB `.pipe` 構文**：`def` はワンライナー（`def f(x) = expr`）、`deform` は `deform(noise, ...)` を使用。ホイールハウスライナーが円盤状にタイヤを塞いでいたため、車体内側 `x=±0.61` の壁に変更。
+- **遠方セルの `InstancedMesh` カリング**：原点から 5.6km 離れた `-5_-4` セルのプロップが既定 `frustumCulled = true` で消えていたため、`frustumCulled = false`＋`computeBoundingSphere()` を設定。
+- **路面クリアランス判定**：`cityRoads` 内の重複セグメントや急カーブ内側でガードレールが食み出さないよう、単体テストで厳密に `gap >= 0.45m` を検証して修正。
+- **マットアスファルト＆杉の色味**：初回QAで白光りした路面と淡いミント色の杉を、低コントラスト濃グレー舗装（`roughness: 0.96, envMapIntensity: 0.10`）と深い常緑杉パレット（`#1e3c20`〜`#31592b`）へ再調整。
+
 ## 2026-12-29 · v1.2.0（SW `v3`）
 
 ### やったこと

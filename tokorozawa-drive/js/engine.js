@@ -1,7 +1,8 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
-import { HOME, HOME_PARK, atEntrance, COMMUTE_SECONDS } from './home-plan.js?v=28';
+import { HOME, HOME_PARK, atEntrance, isNearHomeResidence, COMMUTE_SECONDS } from './home-plan.js?v=38';
+import { APARTMENT_SPAWN, resolveApartmentCollision } from './home-apartment.js?v=38';
 import { driveStep, newDamage } from './drive.js?v=34';
 import {
   STORE_BOUNDS,
@@ -44,7 +45,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '1.2.0';
+export const GAME_VERSION = '1.4.0';
 export const SEIBU_KYUJO_SPAWN = { x: -4274.1, z: -3708.2, yaw: 0.748, label: '西武球場前の急坂（7.7%・5m実地形）' };
 export const BLAST_SPECS = {
   walk:  { cost: 0, cooldown: 0, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
@@ -352,6 +353,7 @@ export class KonbiniActionGame {
       swingCooldown: 0,
       travelMode: 'walk', // 'walk' | 'drive' | 'fly'
       alt: 0,
+      insideHome: false,
       carSpeed: 0, slip: 0, damage: newDamage(),
       carSteer: 0,
       carYaw: Math.PI * 0.5,
@@ -478,6 +480,7 @@ export class KonbiniActionGame {
     this.player.flyInputY = 0;
     this.player.braking = false;
     this.player.lastDriveInput = false;
+    if (mode !== 'walk') this.player.insideHome = false;
 
     if (m === 'drive') {
       const nearStoreFront = Math.abs(this.player.x) < 12 && this.player.z < 14.8 && this.player.z > -8;
@@ -517,6 +520,7 @@ export class KonbiniActionGame {
 
   warpToStore() {
     if (this.phase !== 'spectate') return false;
+    this.player.insideHome = false;
     this.player.slip = 0;
     this.player.carSpeed = 0;
     this.player.flyInputY = 0;
@@ -545,6 +549,7 @@ export class KonbiniActionGame {
 
   teleportDrive(x, z, yaw = Math.PI * 0.5, label = '') {
     if (this.phase !== 'spectate') return false;
+    this.player.insideHome = false;
     this.player.travelMode = 'drive';
     this.player.x = clamp(x, WORLD_BOUNDS.minX + 4, WORLD_BOUNDS.maxX - 4);
     this.player.z = clamp(z, WORLD_BOUNDS.minZ + 4, WORLD_BOUNDS.maxZ - 4);
@@ -568,6 +573,72 @@ export class KonbiniActionGame {
       SEIBU_KYUJO_SPAWN.yaw,
       SEIBU_KYUJO_SPAWN.label
     );
+  }
+
+  isNearHomeEntrance() {
+    return this.phase === 'spectate' && !this.player.insideHome && isNearHomeResidence(this.player);
+  }
+
+  warpToHome() {
+    if (this.phase !== 'spectate') return false;
+    this.player.insideHome = false;
+    this.player.slip = 0;
+    this.player.carSpeed = 0;
+    this.player.flyInputY = 0;
+    this.player.alt = 0;
+    if (this.player.travelMode === 'drive') {
+      this.player.x = HOME_PARK.x;
+      this.player.z = HOME_PARK.z;
+      this.player.yaw = HOME_PARK.yaw;
+      this.player.carYaw = HOME_PARK.yaw;
+      this.player.pitch = -0.10;
+    } else {
+      this.player.travelMode = 'walk';
+      this.player.x = HOME.x;
+      this.player.z = HOME.z;
+      this.player.yaw = HOME.yaw;
+      this.player.pitch = HOME.pitch;
+    }
+    return true;
+  }
+
+  enterHomeApartment() {
+    if (this.phase !== 'spectate') return false;
+    if (this.player.insideHome) return true;
+    this._homeReturnMode = this.player.travelMode === 'drive' ? 'drive' : 'walk';
+    this.player.insideHome = true;
+    this.player.travelMode = 'walk';
+    this.player.x = APARTMENT_SPAWN.x;
+    this.player.z = APARTMENT_SPAWN.z;
+    this.player.yaw = APARTMENT_SPAWN.yaw;
+    this.player.pitch = APARTMENT_SPAWN.pitch;
+    this.player.carSpeed = 0;
+    this.player.slip = 0;
+    this.player.alt = 0;
+    this.player.flyInputY = 0;
+    return true;
+  }
+
+  exitHomeApartment() {
+    if (!this.player.insideHome) return false;
+    this.player.insideHome = false;
+    this.player.slip = 0;
+    this.player.carSpeed = 0;
+    if (this._homeReturnMode === 'drive') {
+      this.player.travelMode = 'drive';
+      this.player.x = HOME_PARK.x;
+      this.player.z = HOME_PARK.z;
+      this.player.yaw = HOME_PARK.yaw;
+      this.player.carYaw = HOME_PARK.yaw;
+      this.player.pitch = -0.10;
+    } else {
+      this.player.travelMode = 'walk';
+      this.player.x = HOME.x;
+      this.player.z = HOME.z;
+      this.player.yaw = HOME.yaw;
+      this.player.pitch = HOME.pitch;
+    }
+    return true;
   }
 
   getBlastSpec() {
@@ -688,6 +759,24 @@ export class KonbiniActionGame {
     if (this.phase !== 'playing' && this.phase !== 'spectate') return;
     const p = this.player;
     const wLimit = this.phase === 'spectate' ? WORLD_BOUNDS : null;
+
+    if (this.phase === 'spectate' && p.insideHome) {
+      const mag = Math.hypot(forward, strafe);
+      if (mag < 1e-3) return;
+      const nf = mag > 1 ? forward / mag : forward;
+      const ns = mag > 1 ? strafe / mag : strafe;
+      const speed = 3.6;
+      const fx = Math.sin(p.yaw);
+      const fz = Math.cos(p.yaw);
+      const rx = -Math.cos(p.yaw);
+      const rz = Math.sin(p.yaw);
+      const nx = p.x + (fx * nf + rx * ns) * speed * dt;
+      const nz = p.z + (fz * nf + rz * ns) * speed * dt;
+      const res = resolveApartmentCollision(nx, nz, 0.25);
+      p.x = res.x;
+      p.z = res.z;
+      return;
+    }
 
     if (this.phase === 'spectate' && p.travelMode === 'drive') {
       const f = clamp(forward, -1, 1);

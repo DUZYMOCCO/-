@@ -1,0 +1,452 @@
+/**
+ * 所沢ドライブシミュレータ 3D — 沿道レースプロップ＆狭山丘陵森林（BOB 1.3.3 + MatSynth）
+ * ガードレール・デリネーター・カーブアーム街灯・針葉樹/広葉樹混交林を
+ * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
+ * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
+ */
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+
+const CELL_SIZE = 1000;
+
+function hash01(x, z, salt = 0) {
+  let n = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function distToSegSq(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  if (l2 < 1e-6) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  let t = ((px - ax) * dx + (pz - az) * dz) / l2;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const cx = ax + dx * t;
+  const cz = az + dz * t;
+  return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+}
+
+function collectCellRoadSegs(gx, gz, majorRoads, cellRoads, pad = 24) {
+  const x0 = gx * CELL_SIZE - pad;
+  const x1 = (gx + 1) * CELL_SIZE + pad;
+  const z0 = gz * CELL_SIZE - pad;
+  const z1 = (gz + 1) * CELL_SIZE + pad;
+  const segs = [];
+  const pushPts = (pts, width, cls) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i][0], az = pts[i][1];
+      const bx = pts[i + 1][0], bz = pts[i + 1][1];
+      if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1) continue;
+      if (Math.max(az, bz) < z0 || Math.min(az, bz) > z1) continue;
+      segs.push({ ax, az, bx, bz, halfW: (width || 6) * 0.5, cls: cls || 0 });
+    }
+  };
+  for (const r of majorRoads || []) {
+    if (r?.points?.length >= 2) pushPts(r.points, r.width, r.cls);
+  }
+  for (const r of cellRoads || []) {
+    if (r?.points?.length >= 2) pushPts(r.points, r.width, r.cls);
+  }
+  return segs;
+}
+
+function minClearance(px, pz, segs, skipSegIdx = -1, minMargin = 0) {
+  let minGap = Infinity;
+  for (let i = 0; i < segs.length; i++) {
+    if (i === skipSegIdx) continue;
+    const s = segs[i];
+    if (Math.abs(px - (s.ax + s.bx) * 0.5) > Math.abs(s.bx - s.ax) * 0.5 + s.halfW + 18) continue;
+    if (Math.abs(pz - (s.az + s.bz) * 0.5) > Math.abs(s.bz - s.az) * 0.5 + s.halfW + 18) continue;
+    const d = Math.sqrt(distToSegSq(px, pz, s.ax, s.az, s.bx, s.bz));
+    const gap = d - s.halfW;
+    if (gap < minGap) minGap = gap;
+    if (minGap < minMargin) return minGap;
+  }
+  return minGap;
+}
+
+/**
+ * 1kmセル内の沿道レースプロップ（ガードレール・デリネーター・街灯・狭山丘陵の混交林）の配置を算出
+ */
+export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY, opts = {}) {
+  const xMin = gx * CELL_SIZE;
+  const xMax = (gx + 1) * CELL_SIZE;
+  const zMin = gz * CELL_SIZE;
+  const zMax = (gz + 1) * CELL_SIZE;
+  const isOuter4k = gx >= -2 && gx <= 1 && gz >= -2 && gz <= 1;
+  const maxTrees = opts.maxTrees ?? (isOuter4k ? 56 : 240);
+  const maxRails = opts.maxRails ?? (isOuter4k ? 140 : 280);
+  const maxDelin = opts.maxDelin ?? 130;
+  const maxLamps = opts.maxLamps ?? 48;
+
+  const guardrails = [];
+  const delineators = [];
+  const lamps = [];
+  const pines = [];
+  const broadleaves = [];
+
+  const segs = collectCellRoadSegs(gx, gz, majorRoads, cellRoads, 24);
+  if (segs.length === 0) return { guardrails, delineators, lamps, pines, broadleaves };
+
+  let accDelin = 0;
+  let accLamp = 0;
+  let lampSide = 1;
+  let treeAttempts = 0;
+
+  for (let si = 0; si < segs.length; si++) {
+    const s = segs[si];
+    if (s.cls < 1 && s.halfW < 3.4) continue; // major & wider collector roads
+    const dx = s.bx - s.ax;
+    const dz = s.bz - s.az;
+    const len = Math.hypot(dx, dz);
+    if (len < 6.0) continue;
+    const ux = dx / len;
+    const uz = dz / len;
+    const rx = -uz; // right normal
+    const rz = ux;
+    const roadYaw = Math.atan2(ux, uz);
+
+    const step = 4.0;
+    const nSteps = Math.max(1, Math.floor(len / step));
+    for (let k = 0; k < nSteps; k++) {
+      const distAlong = (k + 0.5) * (len / nSteps);
+      const cx = s.ax + ux * distAlong;
+      const cz = s.az + uz * distAlong;
+      if (cx < xMin || cx >= xMax || cz < zMin || cz >= zMax) continue;
+      // Avoid 1km detailed Mihara core (handled by avenue.js & roadside-details.js)
+      if (Math.max(Math.abs(cx), Math.abs(cz)) < 512) continue;
+
+      const y0 = getGroundY(cx - ux * 2.0, cz - uz * 2.0);
+      const y1 = getGroundY(cx + ux * 2.0, cz + uz * 2.0);
+      const grade = Math.abs(y1 - y0) / 4.0;
+      const slopePitch = Math.atan2(y1 - y0, 4.0);
+      const placeRailHere = !isOuter4k || grade >= 0.024;
+
+      if (placeRailHere && guardrails.length < maxRails) {
+        const railOff = s.halfW + 0.58;
+        for (const side of [-1, 1]) {
+          if (guardrails.length >= maxRails) break;
+          const px = cx + rx * side * railOff;
+          const pz = cz + rz * side * railOff;
+          // Ensure clear of intersecting/other roads so junctions stay wide open
+          if (minClearance(px, pz, segs, si, 0.52) < 0.52) continue;
+          const py = getGroundY(cx, cz) + 0.08;
+          // YXZ Euler: local +Z has y = -sin(pitch). For side=-1 (+Z=+u) use -slopePitch; for side=+1 (+Z=-u) use +slopePitch.
+          const yaw = side > 0 ? roadYaw + Math.PI : roadYaw;
+          const pitch = side > 0 ? slopePitch : -slopePitch;
+          guardrails.push({ x: px, y: py, z: pz, yaw, pitch });
+        }
+      }
+
+      // Delineators every ~16m (tighter on steeper slopes)
+      accDelin += step;
+      const delinGap = grade >= 0.03 ? 12 : 18;
+      if (accDelin >= delinGap && delineators.length < maxDelin) {
+        accDelin = 0;
+        const dOff = s.halfW + 0.72;
+        for (const side of [-1, 1]) {
+          if (delineators.length >= maxDelin) break;
+          const px = cx + rx * side * dOff;
+          const pz = cz + rz * side * dOff;
+          if (minClearance(px, pz, segs, si, 0.52) < 0.52) continue;
+          const py = getGroundY(px, pz);
+          const yaw = side > 0 ? roadYaw + Math.PI : roadYaw;
+          delineators.push({ x: px, y: py, z: pz, yaw });
+        }
+      }
+
+      // Sleek curved-arm highway LED streetlights every ~48m alternating sides
+      accLamp += step;
+      if (accLamp >= 48 && lamps.length < maxLamps) {
+        accLamp = 0;
+        lampSide = -lampSide;
+        const lOff = s.halfW + 1.25;
+        const px = cx + rx * lampSide * lOff;
+        const pz = cz + rz * lampSide * lOff;
+        if (minClearance(px, pz, segs, si, 0.85) >= 0.85) {
+          const py = getGroundY(px, pz);
+          // Lamp arm extends along local +X toward road center
+          lamps.push({ x: px, y: py, z: pz, yaw: lampSide > 0 ? roadYaw + Math.PI : roadYaw });
+        }
+      }
+
+      // Roadside treeline & hillside clusters
+      if (pines.length + broadleaves.length < maxTrees && k % 2 === 0) {
+        treeAttempts++;
+        const side = treeAttempts % 2 === 0 ? 1 : -1;
+        const r = hash01(cx, cz, 11);
+        if (isOuter4k && r > 0.35) continue;
+        const off = s.halfW + 4.8 + hash01(cx, cz, 23) * (isOuter4k ? 5.5 : 28.0);
+        const px = cx + rx * side * off;
+        const pz = cz + rz * side * off;
+        if (px < xMin || px >= xMax || pz < zMin || pz >= zMax) continue;
+        if (Math.max(Math.abs(px), Math.abs(pz)) < 520) continue;
+        if (minClearance(px, pz, segs, -1, 4.0) < 4.0) continue;
+        const py = getGroundY(px, pz);
+        const scale = 0.85 + hash01(px, pz, 31) * 0.62;
+        const yaw = hash01(px, pz, 47) * Math.PI * 2;
+        const tint = hash01(px, pz, 59);
+        const item = { x: px, y: py, z: pz, scale, yaw, tint };
+        if (isOuter4k ? tint > 0.65 : tint > 0.32) pines.push(item);
+        else broadleaves.push(item);
+      }
+    }
+  }
+
+  // Extra scattered woodland groves across Sayama hills (outside 4km ortho)
+  if (!isOuter4k && pines.length + broadleaves.length < maxTrees) {
+    const target = maxTrees - (pines.length + broadleaves.length);
+    for (let i = 0; i < target * 2 && pines.length + broadleaves.length < maxTrees; i++) {
+      const px = xMin + 24 + hash01(gx * 17 + i, gz * 31 + i, 71) * (CELL_SIZE - 48);
+      const pz = zMin + 24 + hash01(gz * 29 + i, gx * 13 + i, 83) * (CELL_SIZE - 48);
+      if (minClearance(px, pz, segs, -1, 6.2) < 6.2) continue;
+      const py = getGroundY(px, pz);
+      const scale = 0.90 + hash01(px, pz, 97) * 0.85;
+      const yaw = hash01(px, pz, 103) * Math.PI * 2;
+      const tint = hash01(px, pz, 113);
+      if (tint > 0.28) pines.push({ x: px, y: py, z: pz, scale, yaw, tint });
+      else broadleaves.push({ x: px, y: py, z: pz, scale, yaw, tint });
+    }
+  }
+
+  return { guardrails, delineators, lamps, pines, broadleaves };
+}
+
+/**
+ * 3D沿道プロップ＆狭山丘陵森林マネージャ
+ */
+export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajorRoads, getCellRoads } = {}) {
+  const group = new THREE.Group();
+  group.name = 'tokorozawa_roadside_race';
+  parent.add(group);
+
+  const cellMeshes = new Map(); // key -> Group
+  const pendingCells = new Map(); // key -> { gx, gz }
+  let geos = null; // { guardrail, delineator_post, delineator_ref, lamp_pole, lamp_head, pine_trunk, pine_crown }
+  let broadGeo = null;
+  let disposed = false;
+  let isNight = false;
+
+  const railMat = new THREE.MeshStandardMaterial({
+    color: '#e5ebf2',
+    normalMap: pbr?.sets?.ms_mill_steel?.normalMap || null,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughnessMap: pbr?.sets?.ms_mill_steel?.roughnessMap || null,
+    roughness: 0.42,
+    metalness: 0.38,
+  });
+  const delinPostMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.46, metalness: 0.08 });
+  const delinRefMat = new THREE.MeshStandardMaterial({
+    color: '#fb923c',
+    emissive: '#f97316',
+    emissiveIntensity: 0.55,
+    roughness: 0.22,
+    metalness: 0.15,
+  });
+  const lampPoleMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.46, metalness: 0.55 });
+  const lampHeadMat = new THREE.MeshStandardMaterial({
+    color: '#e2e8f0',
+    emissive: '#fff4d6',
+    emissiveIntensity: 0.25,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+  const pineTrunkMat = new THREE.MeshStandardMaterial({
+    color: '#5c4433',
+    normalMap: pbr?.sets?.ms_oak?.normalMap || null,
+    normalScale: new THREE.Vector2(0.4, 0.4),
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  const pineCrownMat = new THREE.MeshStandardMaterial({
+    color: '#6b8562',
+    roughness: 0.98,
+    metalness: 0.0,
+    envMapIntensity: 0.04,
+  });
+  const broadMat = new THREE.MeshLambertMaterial({
+    color: '#b6c0aa',
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    alphaTest: 0.44,
+  });
+
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  function buildCellGroup(key, gx, gz) {
+    if (disposed || !geos) {
+      pendingCells.set(key, { gx, gz });
+      return;
+    }
+    releaseCell(key);
+    const major = getMajorRoads ? getMajorRoads() : [];
+    const cellSegs = getCellRoads ? getCellRoads() : [];
+    const layout = generateRoadsideLayout(gx, gz, major, cellSegs, getGroundY);
+    const cg = new THREE.Group();
+    cg.name = `race_scenery_${key}`;
+
+    const mkInst = (geo, mat, items, applyFn, name) => {
+      if (!geo || items.length === 0) return;
+      const im = new THREE.InstancedMesh(geo, mat, items.length);
+      im.name = name;
+      im.receiveShadow = true;
+      im.frustumCulled = false; // managed per-cell by terrain-5m streaming
+      for (let i = 0; i < items.length; i++) {
+        applyFn(im, i, items[i]);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.computeBoundingSphere?.();
+      cg.add(im);
+    };
+
+    mkInst(geos.guardrail, railMat, layout.guardrails, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(it.pitch || 0, it.yaw, 0, 'YXZ');
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }, `gr_${key}`);
+
+    mkInst(geos.delineator_post, delinPostMat, layout.delineators, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }, `dp_${key}`);
+
+    mkInst(geos.delineator_ref, delinRefMat, layout.delineators, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }, `dr_${key}`);
+
+    mkInst(geos.lamp_pole, lampPoleMat, layout.lamps, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }, `lp_${key}`);
+
+    mkInst(geos.lamp_head, lampHeadMat, layout.lamps, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }, `lh_${key}`);
+
+    mkInst(geos.pine_trunk, pineTrunkMat, layout.pines, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.yaw, 0);
+      dummy.scale.set(it.scale, it.scale, it.scale);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }, `pt_${key}`);
+
+    mkInst(geos.pine_crown, pineCrownMat, layout.pines, (im, i, it) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(0, it.yaw, 0);
+      dummy.scale.set(it.scale, it.scale * (0.94 + it.tint * 0.18), it.scale);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+      // Deep evergreen Japanese cedar / cypress tones (sRGB hex matches broadleaves nicely)
+      const pinePalette = ['#234424', '#2a5228', '#1e3c20', '#31592b', '#264926'];
+      color.set(pinePalette[Math.floor(it.tint * pinePalette.length) % pinePalette.length]);
+      im.setColorAt(i, color);
+    }, `pc_${key}`);
+
+    if (broadGeo && layout.broadleaves.length > 0) {
+      mkInst(broadGeo, broadMat, layout.broadleaves, (im, i, it) => {
+        dummy.position.set(it.x, it.y - 0.15, it.z);
+        dummy.rotation.set(0, it.yaw, 0);
+        dummy.scale.set(it.scale * 1.15, it.scale * 1.15, it.scale * 1.15);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+        color.setRGB(0.75 + it.tint * 0.25, 0.85 + it.tint * 0.18, 0.65 + it.tint * 0.12);
+        im.setColorAt(i, color);
+      }, `bc_${key}`);
+    }
+
+    if (cg.children.length > 0) {
+      group.add(cg);
+      cellMeshes.set(key, cg);
+    }
+  }
+
+  function releaseCell(key) {
+    pendingCells.delete(key);
+    const cg = cellMeshes.get(key);
+    if (!cg) return;
+    cg.removeFromParent();
+    cellMeshes.delete(key);
+  }
+
+  const loader = new GLTFLoader();
+  const propsUrl = new URL('../assets/models/roadside_race_bob.glb?v=37', import.meta.url).href;
+  loader.load(propsUrl, ({ scene }) => {
+    const map = {};
+    scene.traverse((m) => {
+      if (!m.isMesh) return;
+      map[m.name] = m.geometry;
+      m.material?.dispose?.();
+      if (disposed) m.geometry?.dispose?.();
+    });
+    if (disposed) return;
+    geos = map;
+    for (const [key, { gx, gz }] of [...pendingCells.entries()]) {
+      pendingCells.delete(key);
+      buildCellGroup(key, gx, gz);
+    }
+  }, undefined, () => {});
+
+  const broadUrl = new URL('../assets/avenue/spreading.glb', import.meta.url).href;
+  const sprayUrl = new URL('../assets/avenue/spray.webp', import.meta.url).href;
+  const sprayTex = new THREE.TextureLoader().load(sprayUrl);
+  sprayTex.colorSpace = THREE.SRGBColorSpace;
+  broadMat.map = sprayTex;
+  loader.load(broadUrl, ({ scene }) => {
+    scene.traverse((m) => {
+      if (!m.isMesh) return;
+      if (m.name === 'far' || m.name === 'mid') {
+        if (!broadGeo || m.name === 'far') broadGeo = m.geometry;
+        else m.geometry?.dispose?.();
+      } else {
+        m.geometry?.dispose?.();
+      }
+      m.material?.dispose?.();
+    });
+  }, undefined, () => {});
+
+  return {
+    refreshCell: buildCellGroup,
+    releaseCell,
+    setTimeOfDay(presetId) {
+      isNight = presetId === 'night';
+      const isEve = presetId === 'evening';
+      lampHeadMat.emissiveIntensity = isNight ? 2.6 : isEve ? 1.5 : 0.12;
+      delinRefMat.emissiveIntensity = isNight ? 2.0 : isEve ? 1.15 : 0.45;
+      pineCrownMat.color.set(isNight ? '#26342b' : isEve ? '#6e6a56' : '#6b8562');
+      railMat.color.set(isNight ? '#9fb0c4' : isEve ? '#e6d8cc' : '#e5ebf2');
+    },
+    getCellCount: () => cellMeshes.size,
+    dispose() {
+      disposed = true;
+      for (const key of [...cellMeshes.keys()]) releaseCell(key);
+      if (geos) {
+        Object.values(geos).forEach((g) => g?.dispose?.());
+        geos = null;
+      }
+      broadGeo?.dispose?.();
+      broadGeo = null;
+      sprayTex.dispose();
+      [railMat, delinPostMat, delinRefMat, lampPoleMat, lampHeadMat, pineTrunkMat, pineCrownMat, broadMat].forEach((m) => m.dispose());
+      group.removeFromParent();
+    },
+  };
+}

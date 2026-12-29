@@ -1,4 +1,5 @@
-import {WINGS,WEST,sitePoint,court,HOME,HOME_GATE,APRON_EDGE} from './home-plan.js?v=28';
+import {WINGS,WEST,sitePoint,court,HOME,HOME_GATE,APRON_EDGE,APARTMENT_FLOOR,APARTMENT_BAY,APARTMENT_FLOOR_OFFSET} from './home-plan.js?v=38';
+import {buildHomeApartment} from './home-apartment.js?v=38';
 
 // Apartments are a street landmark. The facade is decorative, and the three
 // envelopes and the garden walls are fixed terrain, independent of blast state.
@@ -62,7 +63,7 @@ function nameplate(ctx,w,h){
 
 // Bake static boxes to indexed material batches with metre-scaled UVs.
 // +u runs along the balcony, +d goes inside; this keeps all three wings in one frame.
-export function buildResidence(T,parent,registry,ground){
+export function buildResidence(T,parent,registry,ground,pbr=null){
   const root=new T.Group();root.name='mihara_residence';parent.add(root);
   root.position.y=ground(HOME.x,HOME.z)+.13;
   const trim=new T.Group(),forecourt=new T.Group();
@@ -100,8 +101,22 @@ export function buildResidence(T,parent,registry,ground){
     for(const [from,to,levels] of sections){
       const a=from*bay,b=to*bay,m=(a+b)*.5,L=b-a,H=levels*story;
       const courtWing=wing===WEST;
+      const roomWing=wing.id==='south';
       // A recessed ground floor makes room for the glass lobby.
-      wall(sand,m,(H-.95)/2,depth/2+.15,L,H+.95,depth-4.1);
+      // For the south wing, carve a genuine opening at 7F center bay (Room 704, f=6, j=3)
+      // so the interior 3LDK and balcony view look cleanly out across Tokorozawa!
+      if(roomWing && !step){
+        const loH=APARTMENT_FLOOR*story;
+        const hiY0=(APARTMENT_FLOOR+1)*story;
+        const hiH=H-hiY0;
+        const j0=APARTMENT_BAY*bay, j1=(APARTMENT_BAY+1)*bay;
+        wall(sand,m,(loH-.95)/2,depth/2+.15,L,loH+.95,depth-4.1);
+        wall(sand,m,hiY0+hiH/2,depth/2+.15,L,hiH,depth-4.1);
+        wall(sand,j0/2,loH+story/2,depth/2+.15,j0,story,depth-4.1);
+        wall(sand,(j1+L)/2,loH+story/2,depth/2+.15,L-j1,story,depth-4.1);
+      }else{
+        wall(sand,m,(H-.95)/2,depth/2+.15,L,H+.95,depth-4.1);
+      }
       if(courtWing){
         wall(sand,m,1.52,4.1,L,4,4);
         wall('#706153',m,1.61,2.18,L,3.22,.1);
@@ -117,19 +132,31 @@ export function buildResidence(T,parent,registry,ground){
         block('#f1e7d6',m,y+.04,depth-1,L,.22,2.3);
         const apron=f<Math.ceil(levels*.34);
         const rail=apron?wall:block;
-        if(f>0)rail(apron?sand:'#b4d4d2',m,y+.72,.02,L,1.16,.125);
-        if(f>0)fine(apron?'#e6d9c6':dark,m,y+1.31,.02,L,.055,.15);
+        if(f>0){
+          if(roomWing && f===APARTMENT_FLOOR){
+            // Leave Bay 3 open for Unit 704's crystal-clear glass balcony railing
+            const j0=APARTMENT_BAY*bay, j1=(APARTMENT_BAY+1)*bay;
+            rail(apron?sand:'#b4d4d2',j0/2,y+.72,.02,j0,1.16,.125);
+            rail(apron?sand:'#b4d4d2',(j1+L)/2,y+.72,.02,L-j1,1.16,.125);
+            fine(apron?'#e6d9c6':dark,j0/2,y+1.31,.02,j0,.055,.15);
+            fine(apron?'#e6d9c6':dark,(j1+L)/2,y+1.31,.02,L-j1,.055,.15);
+          }else{
+            rail(apron?sand:'#b4d4d2',m,y+.72,.02,L,1.16,.125);
+            fine(apron?'#e6d9c6':dark,m,y+1.31,.02,L,.055,.15);
+          }
+        }
         block('#817c71',m,y+.69,depth-.1,L,1.12,.12);
         fine('#c8c2b7',m,y+1.26,depth-.09,L,.06,.16);
         for(let j=from;j<to;j++){
           const u=(j+.5)*bay;
           const litWindow=variation(j*101+f*49+wing.x)>.63;
-          if(!courtWing || f || j!==1){
+          const isCarvedRoom=roomWing && f===APARTMENT_FLOOR && j===APARTMENT_BAY;
+          if(!isCarvedRoom && (!courtWing || f || j!==1)){
             block(pane,u,y+1.31,2.17,4.65,2.23,.12);
             if(litWindow)emit('windows','#ffd59a',u+.02,y+1.31,2.09,4.5,2.1,.04);
             for(const k of [-1,0,1])fine('#5e6665',u+1.13*k,y+1.3,2.04,.063,2.23,.08);
           }
-          if(f>0 && !apron)for(let k=-2;k<3;k++)fine('#889c9a',u+bay*k/5,y+.72,-.051,.024,1.12,.038);
+          if(!isCarvedRoom && f>0 && !apron)for(let k=-2;k<3;k++)fine('#889c9a',u+bay*k/5,y+.72,-.051,.024,1.12,.038);
           if(j>from)fine('#b4a795',u-bay*.5,y+1.3,1.1,.105,2.4,1.9);
           if(top || j%3===0)block(ivory,u-bay*.5+.11,y+1.54,.22,.27,3.06,.47);
           if(f===0 && j%3===0)wall(sand,u-bay*.5+.16,H*.5,.44,.36,H,1);
@@ -375,6 +402,7 @@ export function buildResidence(T,parent,registry,ground){
     (key==='trim'?trim:key==='garden'||key==='foyer'?forecourt:root).add(mesh);
   }
   cube.dispose();rock.dispose();
+  const apartment=buildHomeApartment(T,root,{pbr,registry,baseY:APARTMENT_FLOOR_OFFSET});
   function time(p){
     shine.opacity=p.isDay ? .19 : .46;
     materials.get('windows').color.set(p.isDay?'#374e75':'#ffdabb');
@@ -385,8 +413,9 @@ export function buildResidence(T,parent,registry,ground){
       mat.emissive.set(p.isDay?'#000000':'#403128');
       mat.emissiveIntensity=p.id==='night' ? .37 : .56;
     }
+    apartment?.time(p);
   }
-  function update(x,z,open=0){
+  function update(x,z,open=0,insideHome=false){
     const r=Math.hypot(x-344,z+49);
     trim.visible=r<230;
     forecourt.visible=r<163;
@@ -394,7 +423,17 @@ export function buildResidence(T,parent,registry,ground){
       const [dx,dz]=court(g+side*(.535+open*1.03),-.145);
       door.position.set(dx,0,dz);
     }
+    apartment?.update(x,z,insideHome);
   }
-  update(0,0);
-  return {update,time,root,surface,dispose:()=>lightPlanes.dispose()};
+  update(0,0,0,false);
+  return {
+    update,
+    time,
+    root,
+    surface,
+    apartment,
+    getApartmentFloorY:()=>root.position.y+APARTMENT_FLOOR_OFFSET,
+    setInteriorActive:(active)=>apartment?.setInteriorActive(active),
+    dispose:()=>{apartment?.dispose();lightPlanes.dispose();},
+  };
 }

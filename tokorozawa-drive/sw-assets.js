@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v3',
-  gameVersion: '1.2.0',
+  version: 'v5',
+  gameVersion: '1.4.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -21,6 +21,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'js/placeholder-houses.js',
     'assets/map/placeholder-houses-near.json',
     'js/home-plan.js',
+    'js/home-apartment.js',
     'js/home-residence.js',
     'js/kita-campus.js',
     'js/town-life.js',
@@ -57,6 +58,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'assets/map/city-roads/index.json',
     // assets/map/city-roads/c*.json cells are loaded on demand and cached by sw.js.
     'js/terrain-5m.js',
+    'js/roadside-scenery.js',
     'assets/map/terrain-5m/index.json',
     // assets/map/terrain-5m/t*.bin cells (80.8 KiB each) are streamed on demand and cached by sw.js.
     'js/plan-ground.js',
@@ -87,6 +89,9 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'assets/avenue/upright.glb',
     'assets/map/mihara_ortho_4km.webp',
     'assets/models/sedan_cc0.glb',
+    'assets/models/hero_car_bob.glb',
+    'assets/models/roadside_race_bob.glb',
+    'assets/models/apartment_furniture_bob.glb',
     'assets/models/polyhaven/WetFloorSign_01/WetFloorSign_01_1k.gltf',
     'assets/models/polyhaven/WetFloorSign_01/WetFloorSign_01.bin',
     'assets/models/polyhaven/WetFloorSign_01/textures/WetFloorSign_01_diff_1k.webp',
@@ -146,6 +151,11 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'assets/textures/matsynth/ms_concrete_albedo.webp',
     'assets/textures/matsynth/ms_concrete_normal.webp',
     'assets/textures/matsynth/ms_concrete_rough.webp',
+    'assets/textures/matsynth/ms_terrain_meadow_albedo.webp',
+    'assets/textures/matsynth/ms_terrain_meadow_normal.webp',
+    'assets/textures/matsynth/ms_asphalt_race_albedo.webp',
+    'assets/textures/matsynth/ms_asphalt_race_normal.webp',
+    'assets/textures/matsynth/ms_asphalt_race_rough.webp',
     'assets/sfx/punch_bogo.wav',
     'assets/sfx/punch_baki.wav',
     'assets/sfx/punch_bashi.wav',

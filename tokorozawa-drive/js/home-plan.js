@@ -17,11 +17,22 @@ const [x,z]=court(HOME_GATE,-6.55);
 export const HOME={x,z,yaw:WEST.yaw,pitch:.055};
 export const APRON_EDGE=-103.38;
 export const HOME_PARK={x:367.6,z:-101.6,yaw:-Math.PI/2};
+export const APARTMENT_WING_INDEX=1; // south wing (10 floors)
+export const APARTMENT_FLOOR=6;      // 7F
+export const APARTMENT_BAY=3;        // center bay (Room 704)
+export const APARTMENT_FLOOR_OFFSET=APARTMENT_FLOOR*3.08+0.16;
 export function atEntrance(p){
   const dx=p.x-WEST.x,dz=p.z-WEST.z;
   const u=dx*Math.cos(WEST.yaw)-dz*Math.sin(WEST.yaw);
   const d=dx*Math.sin(WEST.yaw)+dz*Math.cos(WEST.yaw);
   return p.z>APRON_EDGE && d<0 && Math.abs(u-HOME_GATE)<4;
+}
+export function isNearHomeResidence(p){
+  if(!p)return false;
+  if(atEntrance(p))return true;
+  if(Math.hypot(p.x-HOME.x,p.z-HOME.z)<=28)return true;
+  if(Math.hypot(p.x-HOME_PARK.x,p.z-HOME_PARK.z)<=28)return true;
+  return false;
 }
 export const COMMUTE_SECONDS=20;
 const lerp=(a,b,t)=>a+(b-a)*t;

@@ -18,16 +18,16 @@
     "Failed to load resource: the server responded with a status of 404 (File not found)"
   ],
   "kyujoSamples": [
+    "0 km/h  113.3m  -5.7%",
+    "0 km/h  113.3m  -5.7%",
+    "0 km/h  113.3m  -5.7%",
+    "0 km/h  113.3m  -5.7%",
+    "3 km/h  113.3m  -5.7%",
     "3 km/h  113.3m  -5.7%",
     "6 km/h  113.3m  -5.7%",
     "6 km/h  113.3m  -5.7%",
     "6 km/h  113.3m  -5.7%",
-    "9 km/h  113.3m  -5.8%",
-    "9 km/h  113.3m  -5.8%",
-    "9 km/h  113.3m  -5.8%",
-    "9 km/h  113.3m  -5.8%",
-    "9 km/h  113.3m  -5.8%",
-    "9 km/h  113.3m  -5.8%"
+    "6 km/h  113.3m  -5.7%"
   ],
   "miharaHud": "0 km/h  71.6m  ±0.0%",
   "kyujoClean": {
@@ -72,9 +72,9 @@
     "planInMenu": true,
     "panelRect": {
       "w": 214,
-      "h": 265,
+      "h": 304,
       "right": 1270,
-      "bottom": 319
+      "bottom": 358
     }
   },
   "outerSeamCheck": {
@@ -83,7 +83,7 @@
     "gy": -3.305748,
     "roadY": -3.240309953689575,
     "terrY": -3.5999999046325684,
-    "carY": -3.283082759930752,
+    "carY": -3.288043963576981,
     "roadMinusGround": 0.065,
     "roadMinusTerr": 0.36,
     "absElevM": 68.27,

@@ -48,20 +48,20 @@ export const TIME_PRESETS = {
     isDay: true,
     bg: '#b9daf4',
     fogScale: 0.56,
-    zenith: '#2170cb',
-    mid: '#67aee9',
-    horizon: '#d8ecfc',
-    sunDir: [0.22, 0.84, -0.40],
-    sunColor: '#fffde8',
-    sunPower: 1.00,
+    zenith: '#1d68c4',
+    mid: '#64adeb',
+    horizon: '#dbeeff',
+    sunDir: [0.46, 0.58, -0.67],
+    sunColor: '#fffbe2',
+    sunPower: 1.05,
     starAlpha: 0.0,
     moonAlpha: 0.0,
     hemiSky: '#ebf5ff',
     hemiGround: '#a8a296',
     hemiInt: 1.48,
-    dirColor: '#fffdf5',
-    dirInt: 1.65,
-    dirPos: [45, 190, -90],
+    dirColor: '#fffbf0',
+    dirInt: 1.75,
+    dirPos: [95, 130, -135],
     lampScale: 0.0,
     winScale: 0.0,
     orthoColor: '#a6a092',
@@ -328,10 +328,13 @@ function createTwilightSky(THREE) {
         // 太陽ディスク＆ミー散乱ハロー
         vec3 sDir = normalize(uSunDir);
         float sd = max(0.0, dot(d, sDir));
-        float sunGlow = pow(sd, 7.0) * 0.45 * uSunPower;
-        float sunCore = smoothstep(0.9982, 0.9994, dot(d, sDir)) * 1.6 * uSunPower;
-        float sunHalo = pow(sd, 36.0) * 0.55 * uSunPower;
-        col += uSunColor * (sunGlow * (1.0 - smoothstep(0.25, 0.95, h)) + sunHalo + sunCore);
+        float sunGlow = pow(sd, 6.0) * 0.52 * uSunPower;
+        float sunCore = smoothstep(0.9982, 0.9994, dot(d, sDir)) * 1.7 * uSunPower;
+        float sunHalo = pow(sd, 32.0) * 0.62 * uSunPower;
+        col += uSunColor * (sunGlow * (1.0 - smoothstep(0.22, 0.92, h)) + sunHalo + sunCore);
+        // 爽やかな地平線の大気散乱バンド（狭山丘陵の稜線の奥行きを演出）
+        float hzBand = exp(-abs(h - 0.02) * 14.0) * 0.20 * uSunPower;
+        col = mix(col, uHorizon, clamp(hzBand, 0.0, 0.35));
 
         // 流れる高層の薄雲
         if (h > 0.01) {

@@ -13,6 +13,7 @@ import {
 } from '../js/terrain-5m.js';
 import { computeRoadGrade, driveStep } from '../js/drive.js';
 import { buildPlaceholderHouses } from '../js/placeholder-houses.js';
+import { generateRoadsideLayout } from '../js/roadside-scenery.js';
 import { KonbiniActionGame, GAME_VERSION } from '../js/engine.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,8 +25,8 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('tokorozawa-drive version is 1.2.0 and 16 priority 5m terrain cells exist', () => {
-  assert.equal(GAME_VERSION, '1.2.0');
+test('tokorozawa-drive version is 1.4.0 and 16 priority 5m terrain cells exist', () => {
+  assert.equal(GAME_VERSION, '1.4.0');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 16);
   for (const c of idx.cells) {
@@ -159,4 +160,85 @@ test('placeholderHouses.syncGround updates active house wall & roof heights when
   assert.ok(Math.abs((m1.elements[13] - wallYBefore) - (-1.25)) < 1e-4, `expected wall shift -1.25, got ${m1.elements[13] - wallYBefore}`);
   assert.ok(Math.abs((r1.elements[13] - roofYBefore) - (-1.25)) < 1e-4, `expected roof shift -1.25, got ${r1.elements[13] - roofYBefore}`);
   ph.dispose();
+});
+
+test('v1.3.0 BOB hero car, roadside props GLBs, and MatSynth scenery WebPs are valid', () => {
+  const readGlb = (rel) => {
+    const buf = fs.readFileSync(path.join(ROOT, rel));
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'glTF', `${rel} magic`);
+    const jlen = buf.readUInt32LE(12);
+    const doc = JSON.parse(buf.subarray(20, 20 + jlen).toString('utf8'));
+    const out = {};
+    for (const m of doc.meshes || []) {
+      const acc = doc.accessors[m.primitives[0].attributes.POSITION];
+      out[m.name] = { min: acc.min, max: acc.max };
+    }
+    return { size: buf.byteLength, meshes: out };
+  };
+
+  const car = readGlb('assets/models/hero_car_bob.glb');
+  assert.ok(car.size > 40000 && car.size < 450000, `unexpected hero car size: ${car.size}`);
+  for (const name of ['body', 'glass', 'trim', 'tail_lights', 'head_lights', 'alloy', 'plate', 'wheel_tire', 'wheel_rim', 'wheel_caliper']) {
+    assert.ok(car.meshes[name], `missing hero car mesh: ${name}`);
+  }
+  assert.ok(car.meshes.head_lights.max[2] > 1.5, 'headlights must face +Z');
+  assert.ok(car.meshes.tail_lights.min[2] < -1.5, 'taillights must face -Z');
+
+  const props = readGlb('assets/models/roadside_race_bob.glb');
+  for (const name of ['guardrail', 'delineator_post', 'delineator_ref', 'lamp_pole', 'lamp_head', 'pine_trunk', 'pine_crown']) {
+    assert.ok(props.meshes[name], `missing prop mesh: ${name}`);
+  }
+
+  for (const f of [
+    'ms_terrain_meadow_albedo.webp',
+    'ms_terrain_meadow_normal.webp',
+    'ms_asphalt_race_albedo.webp',
+    'ms_asphalt_race_normal.webp',
+    'ms_asphalt_race_rough.webp',
+  ]) {
+    const st = fs.statSync(path.join(ROOT, 'assets', 'textures', 'matsynth', f));
+    assert.ok(st.size > 2000, `MatSynth map too small: ${f} (${st.size})`);
+  }
+});
+
+test('generateRoadsideLayout populates Sayama hill road while keeping carriageway clear', () => {
+  const cm = loadBin('-5_-4');
+  const gy = (x, z) => sampleTerrain5mCell(cm, -5, -4, x, z);
+  const cityIdx = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'map', 'city-roads', 'index.json'), 'utf8'));
+  const major = cityIdx.major.map((r) => {
+    const pts = [];
+    for (let i = 2; i < r.length; i += 2) pts.push([r[i], r[i + 1]]);
+    return { width: r[0], cls: r[1], points: pts };
+  });
+  const layout = generateRoadsideLayout(-5, -4, major, [], gy);
+  assert.ok(layout.guardrails.length > 10, `expected guardrails on -5_-4, got ${layout.guardrails.length}`);
+  assert.ok(layout.delineators.length > 4, `expected delineators on -5_-4, got ${layout.delineators.length}`);
+  assert.ok(layout.lamps.length > 1, `expected lamps on -5_-4, got ${layout.lamps.length}`);
+  assert.ok(layout.pines.length + layout.broadleaves.length > 50, 'expected Sayama hillside forest');
+
+  const segs = [];
+  for (const rd of major) {
+    for (let i = 0; i < rd.points.length - 1; i++) {
+      const [ax, az] = rd.points[i], [bx, bz] = rd.points[i + 1];
+      if (Math.max(ax, bx) < -5050 || Math.min(ax, bx) > -3950) continue;
+      if (Math.max(az, bz) < -4050 || Math.min(az, bz) > -2950) continue;
+      segs.push({ ax, az, bx, bz, halfW: rd.width * 0.5 });
+    }
+  }
+  const distTo = (px, pz, s) => {
+    const dx = s.bx - s.ax, dz = s.bz - s.az;
+    const l2 = dx * dx + dz * dz;
+    const t = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((px - s.ax) * dx + (pz - s.az) * dz) / l2));
+    return Math.hypot(px - (s.ax + dx * t), pz - (s.az + dz * t)) - s.halfW;
+  };
+  for (const it of [...layout.guardrails, ...layout.delineators, ...layout.lamps]) {
+    for (const s of segs) {
+      assert.ok(distTo(it.x, it.z, s) >= 0.45, `roadside prop intrudes on road: ${JSON.stringify(it)}`);
+    }
+  }
+  for (const tr of [...layout.pines, ...layout.broadleaves]) {
+    for (const s of segs) {
+      assert.ok(distTo(tr.x, tr.z, s) >= 3.8, `tree too close to road: ${JSON.stringify(tr)}`);
+    }
+  }
 });

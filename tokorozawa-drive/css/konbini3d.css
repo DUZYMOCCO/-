@@ -37,6 +37,7 @@
 .k3-root.is-title .k3-hud-tr,
 .k3-root.is-title .k3-actions,
 .k3-root.is-title .k3-fly-alt,
+.k3-root.is-title .k3-home-chip,
 .k3-root.is-title .k3-crosshair,
 .k3-root.is-title .k3-markers {
   display: none;
@@ -488,6 +489,36 @@
 
 .k3-fly-btn:active {
   background: rgba(3, 105, 161, 0.8);
+}
+
+/* オハナ新所沢704号室 入退室チップ */
+.k3-home-chip {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(10, 15, 24, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.36);
+  z-index: 19;
+}
+
+.k3-home-chip.hidden {
+  display: none;
+}
+
+.k3-home-chip:active {
+  background: rgba(3, 105, 161, 0.86);
 }
 
 .k3-icon-btn {

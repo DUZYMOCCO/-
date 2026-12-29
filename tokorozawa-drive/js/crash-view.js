@@ -1,8 +1,9 @@
-// The sedan GLB uses +Z for the bonnet. Never modify the cached model or parked cars.
+// The hero car / sedan GLB uses +Z for the bonnet. Never modify cached models or parked cars.
 export function createCrashView(T,scene,car) {
   const parts=[];
   car.traverse(m=>{
-    if(!m.isMesh || !['Blue','Headlights','TailLights','Grey'].includes(m.material.name))return;
+    if(!m.isMesh || !['Blue','Body','Trim','Alloy','HeadLights','Headlights','TailLights','Grey','Plate'].includes(m.material.name))return;
+    if(m.name?.startsWith('wheel_') || m.parent?.name?.startsWith('wheel_'))return;
     const pos=m.geometry.attributes.position;
     if(m.material.name==='Grey'&&pos.count!==16)return;
     parts.push({m,pos,base:pos.array.slice(),norm:m.geometry.attributes.normal.array.slice()});
@@ -42,9 +43,10 @@ export function createCrashView(T,scene,car) {
       pos.needsUpdate=true;
       if(d.serial)geo.computeVertexNormals();
       else {geo.attributes.normal.array.set(norm);geo.attributes.normal.needsUpdate=true;}
-      if(m.material.name==='Blue') {
-        m.material.color.set('#f1f5f9').multiplyScalar(1-.32*Math.max(d.front,d.rear,d.left,d.right));
-        m.material.roughness=d.serial ? .56 : .18;
+      if(m.material.name==='Blue' || m.material.name==='Body') {
+        const isBody = m.material.name === 'Body';
+        m.material.color.set(isBody ? '#f4f7fb' : '#f1f5f9').multiplyScalar(1-.32*Math.max(d.front,d.rear,d.left,d.right));
+        m.material.roughness=d.serial ? .56 : (isBody ? .20 : .18);
       }
     }
     serial=d.serial;

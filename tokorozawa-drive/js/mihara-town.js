@@ -5,8 +5,8 @@
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
 import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=29';
-import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=28';
-import {HOME_LOTS,HOME} from './home-plan.js?v=28';
+import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=38';
+import {HOME_LOTS,HOME} from './home-plan.js?v=38';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
@@ -15,9 +15,10 @@ import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=35';
 import { createTownLife } from './town-life.js?v=33';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
-import { createTerrain5m } from './terrain-5m.js?v=2';
+import { createTerrain5m } from './terrain-5m.js?v=3';
+import { createRoadsideScenery } from './roadside-scenery.js?v=38';
 import { createRailways } from './railways.js?v=33';
-import { TIME_PRESETS } from './exterior-scenery.js?v=34';
+import { TIME_PRESETS } from './exterior-scenery.js?v=37';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=32';
@@ -944,6 +945,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     sevenEleven?.time(p);
     railways?.time(p);
     terrain5m?.setTimeOfDay(presetId);
+    roadsideScenery?.setTimeOfDay(presetId);
     for (const dn of dayNightMats) {
       if (p.isDay) {
         if (dn.mat.map !== dn.dayMap) {
@@ -1001,6 +1003,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const outerHeight=(x,z)=>sampleOuterGroundY(outerData,x,z);
   let cityRoads=null;
   let terrain5m=null;
+  let roadsideScenery=null;
   let outerTerrainMesh=null;
   let outerRoadsMesh=null;
   let outerRoadLinesMesh=null;
@@ -1084,15 +1087,24 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       syncOuterMeshesForRegion(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
     }
   };
+  roadsideScenery=createRoadsideScenery(THREE,townGroup,{
+    getGroundY:getUnifiedGroundY,
+    pbr,
+    getMajorRoads:()=>cityRoads?.getMajorRoads?.()||[],
+    getCellRoads:()=>cityRoads?.getCellRoads?.()||[],
+  });
   terrain5m=createTerrain5m(THREE,townGroup,{
     getCoarseGroundY,
+    pbr,
     onCellLoaded(key,gx,gz){
       onTerrainCellChanged(key,gx,gz);
       cityRoads?.refreshCellFor5m?.(key,gx,gz);
+      roadsideScenery?.refreshCell?.(key,gx,gz);
       if(ready)refreshMap();
     },
     onCellReleased(key,gx,gz){
       onTerrainCellChanged(key,gx,gz);
+      roadsideScenery?.releaseCell?.(key);
     },
   });
   let network=null,mapData=null,roadside=null,gardens=null,major=[];
@@ -1176,6 +1188,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     getSevenEleven: () => sevenEleven,
     getPlaceholderHouses: () => placeholderHouses,
     getLandmarkSpecs: () => CUSTOM_LANDMARK_SPECS,
+    getApartmentFloorY: () => residence?.getApartmentFloorY?.() ?? (getUnifiedGroundY(HOME.x, HOME.z) + 18.77),
+    setApartmentActive: (active) => residence?.setInteriorActive?.(active),
     getRailways: () => railways,
     getGroundY(x,z){
       if(residence && x>343 && x<390 && z< -92)return residence.surface(x,z);
@@ -1243,7 +1257,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (ready) avenue.update(playerInfo);
       if(playerInfo){
         kita?.update(playerInfo.x,playerInfo.z);
-        residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door);
+        residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door,Boolean(playerInfo.insideHome));
         sevenEleven?.update(dt,elapsed,playerInfo.x,playerInfo.z);
         roadside?.update(playerInfo.x,playerInfo.z);
         gardens?.update(playerInfo.x,playerInfo.z);
@@ -1289,6 +1303,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       avenue.dispose();
       cityRoads?.dispose();
       terrain5m?.dispose();
+      roadsideScenery?.dispose();
       townLife.dispose();
       railways.dispose();
       destructionView.dispose();
@@ -1431,22 +1446,23 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           }
         }
       }
-      const oRoadAsph = pbr?.sets?.asphalt || null;
+      const oRoadAsph = pbr?.sets?.ms_asphalt_race || pbr?.sets?.asphalt || null;
       const oRoadMat = new THREE.MeshStandardMaterial({
-        color: '#465264',
-        map:oRoadAsph?.map||null,
+        color: '#6b7280',
+        map: oRoadAsph?.map || null,
         normalMap: oRoadAsph?.normalMap || null,
-        normalScale: new THREE.Vector2(0.45, 0.45),
+        normalScale: new THREE.Vector2(0.32, 0.32),
         roughnessMap: oRoadAsph?.roughnessMap || null,
-        emissive: '#141a24',
-        emissiveIntensity: 0.34,
-        roughness: 0.88,
-        metalness: 0.04,
+        emissive: '#11151d',
+        emissiveIntensity: 0.12,
+        roughness: 0.96,
+        metalness: 0.02,
+        envMapIntensity: 0.10,
         polygonOffset: true,
         polygonOffsetFactor: 0,
         polygonOffsetUnits: -1,
       });
-      surfaceMats.push({ mat: oRoadMat, dayColor: '#90959c', nightColor: '#8892a2', nightEmissive: 0.28 });
+      surfaceMats.push({ mat: oRoadMat, dayColor: '#8d949e', nightColor: '#768090', nightEmissive: 0.24 });
       outerRoadsMesh = finalizeBucket(THREE, oRoadBucket, oRoadMat, townGroup, 'mihara_outer_roads');
       outerRoadLinesMesh = finalizeBucket(THREE, oDashBucket, new THREE.MeshBasicMaterial({ color: '#cfd8e3' }), townGroup, 'mihara_outer_road_lines');
 
@@ -1506,17 +1522,29 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         finalizeBucket(THREE,minor,oRoadMat,root,'minor_roads');
       });
       townLife.initOuter(odata);
+      const meadowTex=pbr?.sets?.ms_terrain_meadow||null;
       const cityGroundMat=new THREE.MeshStandardMaterial({
         color:'#697859',
+        map:meadowTex?.map||null,
+        normalMap:meadowTex?.normalMap||null,
+        normalScale:new THREE.Vector2(0.7,0.7),
         emissive:'#1d261e',
-        emissiveIntensity:0.25,
-        roughness:0.98,
+        emissiveIntensity:0.18,
+        roughness:0.96,
         metalness:0.0,
-        envMapIntensity:0.08,
+        envMapIntensity:0.10,
       });
       surfaceMats.push({mat:cityGroundMat,dayColor:'#707e60',nightColor:'#222c28',nightEmissive:0.28});
       cityRoads=createCityRoads(
-        THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},refreshMap,
+        THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},()=>{
+          refreshMap();
+          if(terrain5m){
+            for(const k of terrain5m.getStats().resident||[]){
+              const [gx,gz]=k.split('_').map(Number);
+              roadsideScenery?.refreshCell?.(k,gx,gz);
+            }
+          }
+        },
         (cityRailLines)=>{
           railways.addTrackPolylines('city',cityRailLines,true);
           railways.rebuildOuterRoutes();
@@ -1662,7 +1690,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const slateRoofBucket = createGeoBucket();
       const terraRoofBucket = createGeoBucket();
       const gymRoofBucket = createGeoBucket();
-      residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY);
+      residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY,pbr);
       kita=buildKitaCampus(THREE,townGroup,registry,getUnifiedGroundY,avenue.grit);
       sevenEleven=buildSevenEleven({THREE,parent:townGroup,pbr,atlases,registry,ground:getUnifiedGroundY});
       const newColliders = [...residenceBounds(),...kitaBounds(),...sevenEleven.bounds()];

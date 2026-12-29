@@ -5,14 +5,14 @@ import {roadAttitude} from './road-network.js?v=27';
 import {Ragdolls} from './ragdoll.js?v=27';
 import {streetZ} from './avenue.js?v=35';
 import {chaseDistance,pedestrianStep} from './drive.js?v=34';
-import {createCrashView} from './crash-view.js?v=34';
+import {createCrashView} from './crash-view.js?v=37';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=35';
+import { buildKonbiniScene } from './store-builder.js?v=38';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
-import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=36';
-import { TIME_PRESETS } from './exterior-scenery.js?v=34';
+import {homeShot} from './home-plan.js?v=38';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=38';
+import { TIME_PRESETS } from './exterior-scenery.js?v=37';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
@@ -72,16 +72,31 @@ function buildTimeEnvMap(THREE, renderer, preset = TIME_PRESETS.evening) {
 
   // 天井蛍光灯ストリップ（金属・床・車のハイライト用）
   const stripGeo = new THREE.PlaneGeometry(14, 1.8);
-  const stripMat = new THREE.MeshBasicMaterial({ color: '#fff7e6', side: THREE.DoubleSide });
+  const stripMat = new THREE.MeshBasicMaterial({ color: preset.isDay ? '#ffffff' : '#fff7e6', side: THREE.DoubleSide });
   for (const z of [-4, 4]) {
     const m = new THREE.Mesh(stripGeo, stripMat);
     m.rotation.x = Math.PI * 0.5;
     m.position.set(0, 9, z);
     envScene.add(m);
   }
-  // 都会のネオン色アクセント反射パネル
+  // 昼の太陽スペキュラハイライト（ボディのクリアコート＆ガラス反射ライン）
+  let sunDisc = null;
+  if (preset.isDay && preset.sunDir) {
+    const sGeo = new THREE.CircleGeometry(3.2, 20);
+    const sMat = new THREE.MeshBasicMaterial({ color: preset.sunColor || '#fffde8', side: THREE.DoubleSide });
+    sunDisc = new THREE.Mesh(sGeo, sMat);
+    const sd = new THREE.Vector3(...preset.sunDir).normalize().multiplyScalar(14);
+    sunDisc.position.copy(sd);
+    sunDisc.lookAt(0, 0, 0);
+    envScene.add(sunDisc);
+  }
+  // 都会のネオン色アクセント反射パネル（昼は自然な空反射パネルで清潔に）
   const neonGeo = new THREE.PlaneGeometry(6, 3);
-  const neons = [
+  const neons = preset.isDay ? [
+    { pos: [-10, 2.5, 9], ry: Math.PI * 0.35, col: '#cfe8ff' },
+    { pos: [10, 2.5, 9], ry: -Math.PI * 0.35, col: '#eef6ff' },
+    { pos: [0, 3.0, -12], ry: 0, col: '#fff5e0' },
+  ] : [
     { pos: [-10, 2.5, 9], ry: Math.PI * 0.35, col: '#38bdf8' },
     { pos: [10, 2.5, 9], ry: -Math.PI * 0.35, col: '#f59e0b' },
     { pos: [0, 3.0, -12], ry: 0, col: '#34d399' },
@@ -98,13 +113,40 @@ function buildTimeEnvMap(THREE, renderer, preset = TIME_PRESETS.evening) {
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  const rt = pmrem.fromScene(envScene, 0.035);
+  const rt = pmrem.fromScene(envScene, 0.03);
   pmrem.dispose();
 
   skyGeo.dispose(); skyMat.dispose();
   stripGeo.dispose(); stripMat.dispose();
+  if (sunDisc) { sunDisc.geometry.dispose(); sunDisc.material.dispose(); }
   neonGeo.dispose(); neonMats.forEach((m) => m.dispose());
   return rt;
+}
+
+function makeJapanPlateTex(THREE) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#e5eaf0';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 248, 120);
+  ctx.fillStyle = '#064e3b';
+  ctx.font = '900 38px "Hiragino Sans", "Yu Gothic", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('所沢 330', 128, 36);
+  ctx.font = '900 66px "Hiragino Sans", "Yu Gothic", sans-serif';
+  ctx.fillText('さ 20-26', 128, 88);
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath(); ctx.arc(46, 20, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(210, 20, 7, 0, Math.PI * 2); ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function createCounterItemMesh(item) {
@@ -425,21 +467,28 @@ export class Konbini3DView {
     this.precompile?.(this.scene);
     this.townQueued=false;
 
-    // ドライブモード用の自車セダン（assets/models/sedan_cc0.glb）＋ソフト放射状接地シャドウ
+    // ドライブモード用の自車ヒーロークーペ（BOB 1.3.3 + MatSynth PBR）＋ソフト放射状接地シャドウ
     this.playerCar = null;
+    this.playerCarWheels = []; // { steerGroup, spinGroup, isFront }
+    this.carWheelSpin = 0;
+    this.carWheelSteer = 0;
+    this.carPrevSpeed = 0;
+    this.carSuspPitch = 0;
+    this.carSuspRoll = 0;
+    this.carCurFov = 66;
     const shCanvas = document.createElement('canvas');
     shCanvas.width = 64; shCanvas.height = 128;
     const shCtx = shCanvas.getContext('2d');
-    const shGrad = shCtx.createRadialGradient(32, 64, 6, 32, 64, 32);
-    shGrad.addColorStop(0.0, 'rgba(6, 8, 14, 0.72)');
-    shGrad.addColorStop(0.65, 'rgba(6, 8, 14, 0.36)');
+    const shGrad = shCtx.createRadialGradient(32, 64, 8, 32, 64, 32);
+    shGrad.addColorStop(0.0, 'rgba(6, 8, 14, 0.78)');
+    shGrad.addColorStop(0.68, 'rgba(6, 8, 14, 0.42)');
     shGrad.addColorStop(1.0, 'rgba(6, 8, 14, 0.0)');
     shCtx.fillStyle = shGrad;
     shCtx.save(); shCtx.translate(32, 64); shCtx.scale(1, 2); shCtx.beginPath(); shCtx.arc(0, 0, 32, 0, Math.PI * 2); shCtx.fill(); shCtx.restore();
     const shTex = new THREE.CanvasTexture(shCanvas);
     this.playerCarShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.65, 5.25),
-      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: 0.9 })
+      new THREE.PlaneGeometry(2.75, 5.20),
+      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: 0.94 })
     );
     this.playerCarShadow.rotation.x = -Math.PI * 0.5;
     this.playerCarShadow.visible = false;
@@ -447,50 +496,170 @@ export class Konbini3DView {
     this.playerCarBaseY = 0;
     this.playerCarTailMat = null;
     this.playerCarHeadMat = null;
+    this.playerCarPlateTex = null;
     this._carDisposed = false;
     const carLoader = new GLTFLoader();
-    const carUrl = new URL('../assets/models/sedan_cc0.glb', import.meta.url).href;
-    carLoader.load(
-      carUrl,
-      (gltf) => {
-        if (this._carDisposed) return;
-        const car = gltf.scene;
-        car.traverse((child) => {
-          if (!child.isMesh || !child.material) return;
+    const heroCarUrl = new URL('../assets/models/hero_car_bob.glb?v=37', import.meta.url).href;
+    const fallbackCarUrl = new URL('../assets/models/sedan_cc0.glb', import.meta.url).href;
+
+    const mountHeroCar = (car, isBob) => {
+      if (this._carDisposed) return;
+      const pbrSets = this.store?.pbr?.sets || {};
+      const msAlu = pbrSets.ms_aluminium;
+      const msMill = pbrSets.ms_mill_steel;
+      const msBrushed = pbrSets.ms_brushed_steel;
+      const plateTex = isBob ? makeJapanPlateTex(THREE) : null;
+      if (plateTex) this.playerCarPlateTex = plateTex;
+
+      const matMap = {};
+      if (isBob) {
+        matMap.Body = new THREE.MeshPhysicalMaterial({
+          name: 'Body',
+          color: '#f4f7fb',
+          metalness: 0.52,
+          roughness: 0.20,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06,
+          normalMap: msAlu?.normalMap || null,
+          normalScale: new THREE.Vector2(0.08, 0.08),
+          roughnessMap: msAlu?.roughnessMap || null,
+          envMapIntensity: 1.85,
+        });
+        matMap.Glass = new THREE.MeshPhysicalMaterial({
+          name: 'Glass',
+          color: '#0c1826',
+          metalness: 0.14,
+          roughness: 0.04,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 2.25,
+        });
+        matMap.Trim = new THREE.MeshStandardMaterial({
+          name: 'Trim',
+          color: '#1b2028',
+          metalness: 0.35,
+          roughness: 0.44,
+          normalMap: msMill?.normalMap || null,
+          normalScale: new THREE.Vector2(0.25, 0.25),
+          roughnessMap: msMill?.roughnessMap || null,
+        });
+        matMap.Alloy = new THREE.MeshStandardMaterial({
+          name: 'Alloy',
+          color: '#dce4ee',
+          map: msBrushed?.map || null,
+          normalMap: msBrushed?.normalMap || null,
+          normalScale: new THREE.Vector2(0.22, 0.22),
+          roughnessMap: msBrushed?.roughnessMap || null,
+          metalness: 0.90,
+          roughness: 0.24,
+          envMapIntensity: 1.9,
+        });
+        matMap.Tire = new THREE.MeshStandardMaterial({ name: 'Tire', color: '#1e2126', roughness: 0.88, metalness: 0.05 });
+        matMap.Caliper = new THREE.MeshStandardMaterial({ name: 'Caliper', color: '#dc2626', roughness: 0.30, metalness: 0.45 });
+        matMap.TailLights = new THREE.MeshStandardMaterial({
+          name: 'TailLights', color: '#5c0a12', emissive: '#ff1e2d', emissiveIntensity: 1.2, roughness: 0.12, metalness: 0.2,
+        });
+        matMap.HeadLights = new THREE.MeshStandardMaterial({
+          name: 'HeadLights', color: '#fffbeb', emissive: '#fff6d6', emissiveIntensity: 1.5, roughness: 0.10, metalness: 0.2,
+        });
+        matMap.Plate = new THREE.MeshStandardMaterial({
+          name: 'Plate', color: '#ffffff', map: plateTex, roughness: 0.45, metalness: 0.08,
+        });
+        this.playerCarTailMat = matMap.TailLights;
+        this.playerCarHeadMat = matMap.HeadLights;
+      }
+
+      const wheelTemplates = {};
+      car.traverse((child) => {
+        if (!child.isMesh || !child.material) return;
+        if (isBob) {
+          const origName = child.material.name || '';
+          const nextMat = matMap[origName] || child.material.clone();
+          child.material = nextMat;
+          if (child.name === 'wheel_tire' || child.name === 'wheel_rim' || child.name === 'wheel_caliper') {
+            wheelTemplates[child.name] = child;
+          }
+          // Fix license plate planar UV projection (facing ±Z)
+          if (child.name === 'plate' && child.geometry?.attributes?.position) {
+            const pA = child.geometry.attributes.position;
+            const uvArr = new Float32Array(pA.count * 2);
+            for (let i = 0; i < pA.count; i++) {
+              const x = pA.getX(i), y = pA.getY(i), z = pA.getZ(i);
+              const u = (z < 0 ? (0.17 - x) : (x + 0.17)) / 0.34;
+              const yc = z < 0 ? 0.54 : 0.34;
+              const v = (y - (yc - 0.085)) / 0.17;
+              uvArr[i * 2] = Math.max(0, Math.min(1, u));
+              uvArr[i * 2 + 1] = Math.max(0, Math.min(1, v));
+            }
+            child.geometry.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+          }
+        } else {
           const m = child.material.clone();
           if (m.name === 'Blue') {
-            m.color.set('#f1f5f9');
-            m.roughness = 0.18;
-            m.metalness = 0.62;
-            m.envMapIntensity = 1.45;
+            m.color.set('#f1f5f9'); m.roughness = 0.18; m.metalness = 0.62; m.envMapIntensity = 1.45;
           } else if (m.name === 'Windows') {
-            m.color.set('#142233');
-            m.roughness = 0.06;
-            m.metalness = 0.90;
-            m.envMapIntensity = 1.55;
+            m.color.set('#142233'); m.roughness = 0.06; m.metalness = 0.90; m.envMapIntensity = 1.55;
           } else if (m.name === 'TailLights') {
-            m.emissive.set('#ef4444');
-            m.emissiveIntensity = 0.75;
-            this.playerCarTailMat = m;
+            m.emissive.set('#ef4444'); m.emissiveIntensity = 0.75; this.playerCarTailMat = m;
           } else if (m.name === 'Headlights') {
-            m.emissive.set('#fef3c7');
-            m.emissiveIntensity = 1.45;
-            this.playerCarHeadMat = m;
+            m.emissive.set('#fef3c7'); m.emissiveIntensity = 1.45; this.playerCarHeadMat = m;
           }
           child.material = m;
-        });
-        car.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(car);
-        this.playerCarBaseY = -box.min.y;
-        car.visible = false;
-        this.scene.add(car);
-        this.playerCar = car;
-        this.precompile?.(car);
-        this.crashView=createCrashView(THREE,this.scene,car);
-        this.crashView.warmup?.(this.renderer, this.camera, this.scene);
-      },
+        }
+      });
+
+      this.playerCarWheels = [];
+      if (isBob && wheelTemplates.wheel_tire && wheelTemplates.wheel_rim) {
+        const tireGeo = wheelTemplates.wheel_tire.geometry;
+        const rimGeo = wheelTemplates.wheel_rim.geometry;
+        const calGeo = wheelTemplates.wheel_caliper?.geometry || null;
+        Object.values(wheelTemplates).forEach((t) => { t.visible = false; t.removeFromParent(); });
+        const axles = [
+          { name: 'wheel_fl', x: -0.78, y: 0.332, z:  1.28, isFront: true,  isLeft: true  },
+          { name: 'wheel_fr', x:  0.78, y: 0.332, z:  1.28, isFront: true,  isLeft: false },
+          { name: 'wheel_rl', x: -0.78, y: 0.332, z: -1.28, isFront: false, isLeft: true  },
+          { name: 'wheel_rr', x:  0.78, y: 0.332, z: -1.28, isFront: false, isLeft: false },
+        ];
+        for (const a of axles) {
+          const steerGroup = new THREE.Group();
+          steerGroup.name = a.name;
+          steerGroup.position.set(a.x, a.y, a.z);
+          if (a.isLeft) steerGroup.rotation.y = Math.PI;
+          const mount = new THREE.Group();
+          const spinGroup = new THREE.Group();
+          const tMesh = new THREE.Mesh(tireGeo, matMap.Tire);
+          tMesh.name = `${a.name}_tire`;
+          const rMesh = new THREE.Mesh(rimGeo, matMap.Alloy);
+          rMesh.name = `${a.name}_rim`;
+          spinGroup.add(tMesh, rMesh);
+          mount.add(spinGroup);
+          if (calGeo) {
+            const cMesh = new THREE.Mesh(calGeo, matMap.Caliper);
+            cMesh.name = `${a.name}_caliper`;
+            mount.add(cMesh);
+          }
+          steerGroup.add(mount);
+          car.add(steerGroup);
+          this.playerCarWheels.push({ steerGroup: mount, spinGroup, isFront: a.isFront, isLeft: a.isLeft });
+        }
+      }
+
+      car.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(car);
+      this.playerCarBaseY = isBob ? 0 : -box.min.y;
+      car.visible = false;
+      this.scene.add(car);
+      this.playerCar = car;
+      this.precompile?.(car);
+      this.crashView = createCrashView(THREE, this.scene, car);
+      this.crashView.warmup?.(this.renderer, this.camera, this.scene);
+    };
+
+    carLoader.load(
+      heroCarUrl,
+      (gltf) => mountHeroCar(gltf.scene, true),
       undefined,
-      () => {}
+      () => carLoader.load(fallbackCarUrl, (gltf) => mountHeroCar(gltf.scene, false), undefined, () => {})
     );
   }
 
@@ -1005,13 +1174,15 @@ export class Konbini3DView {
       shakeY = (Math.random() - 0.5) * m;
     }
     const mode = game.phase === 'spectate' ? (game.player.travelMode || 'walk') : 'walk';
+    const insideHome = Boolean(game.player.insideHome);
     const groundY = this.store.getGroundY ? this.store.getGroundY(game.player.x, game.player.z) : 0;
+    this.store.miharaTown?.setApartmentActive?.(insideHome);
 
-    // 見学・ドライブ・空飛行中は一人称ハンマーを非表示に
+    // 見学・ドライブ・空飛行・3LDK室内は一人称ハンマーを非表示に
     this.weaponPivot.visible = (game.phase === 'playing');
 
     if (this.playerCar) {
-      const showCar = (mode === 'drive');
+      const showCar = (mode === 'drive' && !insideHome);
       this.playerCar.visible = showCar;
       if (this.playerCarShadow) {
         this.playerCarShadow.visible = showCar;
@@ -1021,19 +1192,38 @@ export class Konbini3DView {
         }
       }
       if (showCar) {
+        const curSpd = game.player.carSpeed || 0;
+        const accel = dt > 0.001 ? Math.max(-22, Math.min(22, (curSpd - this.carPrevSpeed) / dt)) : 0;
+        this.carPrevSpeed = curSpd;
+        const targetPitch = Math.max(-0.028, Math.min(0.028, -accel * 0.0014));
+        const steerIn = Math.max(-1, Math.min(1, game.player.carSteer || 0));
+        const targetRoll = steerIn * Math.min(1, Math.abs(curSpd) / 14) * 0.032;
+        const damp = Math.min(1, dt * 9);
+        this.carSuspPitch += (targetPitch - this.carSuspPitch) * damp;
+        this.carSuspRoll += (targetRoll - this.carSuspRoll) * damp;
+
+        // 4輪スピン＆前輪ステアリングアニメーション
+        this.carWheelSpin += (curSpd * dt) / 0.332;
+        this.carWheelSteer += (-steerIn * 0.42 - this.carWheelSteer) * Math.min(1, dt * 11);
+        for (const w of this.playerCarWheels) {
+          w.spinGroup.rotation.x = w.isLeft ? -this.carWheelSpin : this.carWheelSpin;
+          if (w.isFront) w.steerGroup.rotation.y = w.isLeft ? -this.carWheelSteer : this.carWheelSteer;
+        }
+
         this.playerCar.position.set(game.player.x, groundY + this.playerCarBaseY, game.player.z);
         this.playerCar.rotation.y = game.player.carYaw;
         if (this.playerCarTailMat) {
-          this.playerCarTailMat.emissiveIntensity = game.player.braking ? 2.4 : 0.72;
+          const baseTail = game.timeOfDay === 'night' ? 1.5 : 1.1;
+          this.playerCarTailMat.emissiveIntensity = game.player.braking ? 3.2 : baseTail;
         }
       }
       this.crashView(game.player,dt,this.store.getGroundY);
       if(showCar){
         const {x,z,carYaw}=game.player;
         const grade=roadAttitude(x,z,carYaw,this.store.getGroundY);
-        this.playerCar.rotation.x+=grade.pitch;
-        this.playerCar.rotation.z+=grade.roll;
-        this.playerCar.position.y=grade.y+this.playerCarBaseY+.025;
+        this.playerCar.rotation.x+=grade.pitch+this.carSuspPitch;
+        this.playerCar.rotation.z+=grade.roll+this.carSuspRoll;
+        this.playerCar.position.y=grade.y+this.playerCarBaseY+.02;
         if(this.playerCarShadow){
           this.playerCarShadow.position.y=grade.y+.05;
           this.playerCarShadow.rotation.set(grade.pitch,carYaw,grade.roll,'YXZ');
@@ -1042,30 +1232,59 @@ export class Konbini3DView {
       }
     }
 
-    if (mode === 'drive') {
+    if (insideHome) {
+      if (Math.abs(this.camera.fov - 64) > 0.05) {
+        this.carCurFov = 64;
+        this.camera.fov = 64;
+        this.camera.updateProjectionMatrix();
+      }
+      const floorY = this.store.miharaTown?.getApartmentFloorY?.() ?? (groundY + 18.77);
+      const walkBob = moving ? Math.sin(game.phaseTime * 9.5) * 0.022 : 0;
+      this.camera.position.set(game.player.x + shakeX, floorY + 1.56 + walkBob + shakeY, game.player.z);
+      this.camera.rotation.y = game.player.yaw + Math.PI;
+      this.camera.rotation.x = game.player.pitch;
+      if (this.camera.far !== 1800) {
+        this.camera.far = 1800;
+        this.camera.updateProjectionMatrix();
+      }
+      // Clear crisp aerial view from 7F balcony across Tokorozawa
+      if (this.scene.fog) this.scene.fog.density = 0.00145 * this.fogScale;
+    } else if (mode === 'drive') {
       const clear=chaseDistance(game.player,game.roadBodies);
       const chaseDist=this.chaseDist=Math.min(clear,(this.chaseDist??clear)+dt*6);
-      const chaseH = 2.55+shakeY+.16*(6.2-chaseDist);
-      const cx = game.player.x - Math.sin(game.player.yaw) * chaseDist;
-      const cz = game.player.z - Math.cos(game.player.yaw) * chaseDist;
+      const spdFrac = Math.min(1, Math.abs(game.player.carSpeed || 0) / 26);
+      const targetFov = 60 + spdFrac * 8.5;
+      this.carCurFov += (targetFov - this.carCurFov) * Math.min(1, dt * 6);
+      if (Math.abs(this.camera.fov - this.carCurFov) > 0.05) {
+        this.camera.fov = this.carCurFov;
+        this.camera.updateProjectionMatrix();
+      }
+      const chaseH = 2.18+shakeY+.14*(5.8-chaseDist);
+      const cx = game.player.x - Math.sin(game.player.yaw) * chaseDist * 0.92;
+      const cz = game.player.z - Math.cos(game.player.yaw) * chaseDist * 0.92;
       const camGroundY = this.store.getGroundY ? this.store.getGroundY(cx, cz) : groundY;
-      // Crest-opening chase camera: look 18m down the road so hilltops reveal the valley ahead.
+      // Crest-opening low & wide chase camera: reveal both rear aero & valley ahead.
       const ax = game.player.x + Math.sin(game.player.yaw) * 18.0;
       const az = game.player.z + Math.cos(game.player.yaw) * 18.0;
       const aheadY = this.store.getGroundY ? this.store.getGroundY(ax, az) : groundY;
       const slopeDelta = Math.max(-4.5, Math.min(4.5, (aheadY - groundY) * 0.55));
-      this.camera.position.set(cx+shakeX, Math.max(groundY + chaseH, camGroundY + 1.8), cz);
+      this.camera.position.set(cx+shakeX, Math.max(groundY + chaseH, camGroundY + 1.55), cz);
       this.camera.lookAt(
-        game.player.x + Math.sin(game.player.yaw) * 6.0,
-        groundY + 1.35 + slopeDelta * 0.55 + Math.sin(game.player.pitch) * 3.0,
-        game.player.z + Math.cos(game.player.yaw) * 6.0
+        game.player.x + Math.sin(game.player.yaw) * 6.5,
+        groundY + 1.15 + slopeDelta * 0.55 + Math.sin(game.player.pitch) * 3.0,
+        game.player.z + Math.cos(game.player.yaw) * 6.5
       );
       if (this.camera.far !== 1800) {
         this.camera.far = 1800;
         this.camera.updateProjectionMatrix();
       }
-      if (this.scene.fog) this.scene.fog.density = 0.0016 * this.fogScale;
+      if (this.scene.fog) this.scene.fog.density = 0.00145 * this.fogScale;
     } else if (mode === 'fly') {
+      if (Math.abs(this.camera.fov - 66) > 0.05) {
+        this.carCurFov = 66;
+        this.camera.fov = 66;
+        this.camera.updateProjectionMatrix();
+      }
       const alt = Math.max(4, game.player.alt || 52);
       this.camera.position.set(game.player.x, groundY + alt, game.player.z);
       this.camera.rotation.y = game.player.yaw + Math.PI;
@@ -1079,6 +1298,11 @@ export class Konbini3DView {
         this.scene.fog.density = (0.0032 * (1 - t) + 0.00046 * t) * this.fogScale;
       }
     } else {
+      if (Math.abs(this.camera.fov - 66) > 0.05) {
+        this.carCurFov = 66;
+        this.camera.fov = 66;
+        this.camera.updateProjectionMatrix();
+      }
       const walkBob = moving ? Math.sin(game.phaseTime * 11) * 0.032 : 0;
       this.camera.position.set(game.player.x + shakeX, groundY + 1.56 + walkBob + shakeY, game.player.z);
       this.camera.rotation.y = game.player.yaw + Math.PI;
@@ -1109,7 +1333,7 @@ export class Konbini3DView {
 
     // 見学モードのリアルタイム3D着弾範囲プレビュー（カメラ行列更新後にレイキャスト）
     if (this.store.setBlastPreview && this.store.pickDestructibleTarget) {
-      if (game.phase === 'spectate') {
+      if (game.phase === 'spectate' && !game.player.insideHome) {
         this.camera.updateMatrixWorld();
         const spec = game.getBlastSpec();
         const dir = new THREE.Vector3();

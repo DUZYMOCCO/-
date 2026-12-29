@@ -69,6 +69,13 @@ export function loadPBRSuite(THREE) {
     ms_aluminium: makeMS('ms_aluminium', 2, 2),
     ms_mill_steel: makeMS('ms_mill_steel', 2, 2),
     ms_concrete: makeMS('ms_concrete', 3, 3),
+    ms_terrain_meadow: {
+      map: loadTex(THREE, loader, msUrl('ms_terrain_meadow_albedo.webp'), THREE.SRGBColorSpace, 44, 44, textures),
+      normalMap: loadTex(THREE, loader, msUrl('ms_terrain_meadow_normal.webp'), THREE.NoColorSpace, 44, 44, textures),
+      roughnessMap: null,
+      isMS: true,
+    },
+    ms_asphalt_race: makeMS('ms_asphalt_race', 1, 1),
   };
 
   function makeMat(key, opts = {}) {

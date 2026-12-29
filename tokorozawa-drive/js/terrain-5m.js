@@ -63,23 +63,23 @@ export function prioritizeTerrainCells(cells, px, pz, yaw = 0, maxDist = 2200) {
   return list;
 }
 
-function elevationColorRGB(relM, slopePct) {
-  // Rich natural Sayama hills / Kanto plain vertex shading with subtle 5m contour cues.
+function elevationColorRGB(relM, slopePct, aspectShade = 1.0) {
+  // Rich natural Sayama hills / Kanto plain vertex shading with contour & directional slope relief.
   const h = clamp((relM + 10) / 70, 0, 1);
   const s = clamp(slopePct / 16, 0, 1);
-  // Base sunlit turf -> lush olive woodland on slopes -> warmer sunlit ridges
-  let r = 0.28 + h * 0.14 - s * 0.08;
-  let g = 0.42 + h * 0.08 - s * 0.10;
-  let b = 0.24 + h * 0.05 - s * 0.07;
+  // Deep cool valley woodland -> lush sunlit mid-slope -> warm ridge meadow
+  let r = (0.24 + h * 0.16 - s * 0.06) * aspectShade;
+  let g = (0.39 + h * 0.11 - s * 0.09) * aspectShade;
+  let b = (0.21 + h * 0.06 - s * 0.06) * aspectShade;
   // Soft 5m contour darkening for immediate topographic readability
   const mod5 = Math.abs((((relM % 5) + 5) % 5) - 2.5);
-  const contour = mod5 > 2.28 ? 0.90 : 1.0;
-  // Steeper embankment cuts take on subtle warm earth tones
-  if (slopePct > 12) {
-    const k = clamp((slopePct - 12) / 18, 0, 0.55);
-    r = r * (1 - k) + 0.42 * k;
-    g = g * (1 - k) + 0.36 * k;
-    b = b * (1 - k) + 0.28 * k;
+  const contour = mod5 > 2.30 ? 0.91 : 1.0;
+  // Steeper embankment cuts take on warm loamy Kanto earth tones
+  if (slopePct > 10) {
+    const k = clamp((slopePct - 10) / 16, 0, 0.62);
+    r = r * (1 - k) + 0.44 * aspectShade * k;
+    g = g * (1 - k) + 0.37 * aspectShade * k;
+    b = b * (1 - k) + 0.27 * aspectShade * k;
   }
   return [clamp(r * contour, 0, 1), clamp(g * contour, 0, 1), clamp(b * contour, 0, 1)];
 }
@@ -87,7 +87,7 @@ function elevationColorRGB(relM, slopePct) {
 /**
  * 5m地形ストリーミング＆近景地形メッシュ生成器
  */
-export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded, onCellReleased } = {}) {
+export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLoaded, onCellReleased } = {}) {
   const group = new THREE.Group();
   group.name = 'tokorozawa_terrain_5m';
   parent.add(group);
@@ -104,15 +104,19 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded,
   let loadedCount = 0;
   let evictedCount = 0;
 
-  // Vertex-colored matte terrain mesh for cells outside the high-detail 1km core photo
+  // Vertex-colored matte terrain mesh enriched with MatSynth meadow albedo & normal maps
+  const meadow = pbr?.sets?.ms_terrain_meadow || null;
   const visualMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
+    map: meadow?.map || null,
+    normalMap: meadow?.normalMap || null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
     vertexColors: true,
-    roughness: 0.95,
+    roughness: 0.94,
     metalness: 0.0,
-    envMapIntensity: 0.08,
+    envMapIntensity: 0.10,
     emissive: '#121814',
-    emissiveIntensity: 0.08,
+    emissiveIntensity: 0.06,
   });
 
   function isCoveredBy4kmOrtho(gx, gz) {
@@ -138,8 +142,12 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded,
       const rel = sampleTerrain5mCell(cm, gx, gz, wx, wz);
       const hx = sampleTerrain5mCell(cm, gx, gz, wx + 5, wz);
       const hz = sampleTerrain5mCell(cm, gx, gz, wx, wz + 5);
-      const slopePct = Math.hypot((hx - rel) / 5, (hz - rel) / 5) * 100;
-      const [r, g, b] = elevationColorRGB(rel, slopePct);
+      const dx = (hx - rel) / 5;
+      const dz = (hz - rel) / 5;
+      const slopePct = Math.hypot(dx, dz) * 100;
+      // Subtle sun-facing relief shading aligned with noon oblique sunDir (0.46, 0.58, -0.67)
+      const aspectShade = clamp(1.0 + (-dx * 0.46 + dz * 0.67) * 0.85, 0.80, 1.18);
+      const [r, g, b] = elevationColorRGB(rel, slopePct, aspectShade);
       colArr[i * 3] = r;
       colArr[i * 3 + 1] = g;
       colArr[i * 3 + 2] = b;

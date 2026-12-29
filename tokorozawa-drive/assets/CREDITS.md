@@ -1,5 +1,20 @@
 # Credits & Licenses — 所沢ドライブシミュレータ 3D (`tokorozawa-drive`)
 
+## オハナ新所沢 7階 704号室（3LDK・バルコニー眺望、v1.4.0、2026-12-29）
+
+- **BOB 1.3.3（独自造形・`scripts/bake_apartment_bob.py`）**: `assets/models/apartment_furniture_bob.glb`（169.3 KB、ソファ・ローテーブル・TV/ボード・ダイニング・チェア・ダブル/シングルベッド・デスク・冷蔵庫・レンジフード・浴槽・トイレ・洗濯機・エアコン室内/室外機・観葉植物の計20メッシュ）。
+- **MatSynth PBR 共用**: 既存の `ms_oak`（フローリング・建具・家具）、`ms_drywall`（壁紙・天井）、`ms_quartz`（キッチン・洗面天板）、`ms_concrete`（バルコニー・玄関土間）、`ms_aluminium`（サッシ・ガラス手すり枠）、`ms_brushed_steel`（冷蔵庫・レンジフード・水回り）を使用。琉球畳のみオリジナル CanvasTexture。
+- **創作・推定**: 7階中央の「田の字型3LDK」間取りおよび室内内装・家具配置はゲーム用の一般的な創作モデルであり、実在住戸の図面・専有部ではありません。
+
+## BOB 1.3.3 ヒーローカー・沿道レースプロップ・MatSynth派生テクスチャ（v1.3.0、2026-12-29）
+
+- **BOB 1.3.3（独自造形・`scripts/bake_hero_car.py` / `scripts/bake_scenery_assets.py`）**
+  - `assets/models/hero_car_bob.glb`（124.8 KB）— レースゲーム品質のオリジナル JDM GT スポーツクーペ（ファストバックボディ・GTウイング・4本出しマフラー・ディフューザー・横一文字LEDテール・独立4輪＋5本ツインスポーク＋赤キャリパー）。
+  - `assets/models/roadside_race_bob.glb`（33.0 KB）— 波形ビームガードレール（4m）・オレンジ反射デリネーター・カーブアームLED街灯・狭山丘陵の針葉樹（杉/ヒノキ）。
+- **MatSynth 派生テクスチャ（MPL-2.0、512×512 シームレス WebP、`scripts/bake_scenery_assets.py`）**
+  - `ms_terrain_meadow_albedo.webp` / `ms_terrain_meadow_normal.webp` — 既存 MatSynth テクスチャ（`ms_concrete` / `ms_oak` / `ms_drywall` / `ms_mill_steel`）のマルチスケール合成による草地・法面マイクロディテール。
+  - `ms_asphalt_race_albedo.webp` / `ms_asphalt_race_normal.webp` / `ms_asphalt_race_rough.webp` — 骨材粒・走行轍・粗さムラを持つ峠舗装アスファルト。
+
 ## 5m実地形ストリーミング（v1.0.0、2026-12-29）
 
 - **出典：国土地理院 数値標高モデル（PNG標高タイル）**
