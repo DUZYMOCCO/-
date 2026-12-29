@@ -7,8 +7,9 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=34';
-import { Konbini3DView } from './scene-controller.js?v=34';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=35';
+import { Konbini3DView } from './scene-controller.js?v=35';
+import { getApartmentRoomLabel } from './home-apartment.js?v=35';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -41,7 +42,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=34', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=35', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -134,7 +135,10 @@ export default {
 
         <!-- 見学・ドライブ・空飛行モード右下ボタン -->
         <div class="k3-actions hidden" id="k3-spectate-actions">
-          <div class="k3-mode-row">
+          <div class="k3-mode-row hidden" id="k3-home-enter-row">
+            <button type="button" class="k3-btn-ctx ready k3-home-enter" id="k3-home-enter-btn">🏠 704号室へ入る</button>
+          </div>
+          <div class="k3-mode-row" id="k3-mode-row">
             <button type="button" class="k3-mode-pill active" id="k3-mode-walk">🚶 徒歩</button>
             <button type="button" class="k3-mode-pill" id="k3-mode-drive">🚗 車</button>
             <button type="button" class="k3-mode-pill" id="k3-mode-fly">✈️ 空</button>
@@ -143,13 +147,14 @@ export default {
             <button type="button" class="k3-btn-ctx ready" id="k3-fly-up">⬆️ 上昇</button>
             <button type="button" class="k3-btn-ctx ready" id="k3-fly-down">⬇️ 下降</button>
           </div>
-          <div class="k3-mode-row">
+          <div class="k3-mode-row" id="k3-blast-row">
             <button type="button" class="k3-btn-ctx ready hidden" id="k3-restore-btn">町を復元</button>
             <button type="button" class="k3-btn-ctx ready hidden" id="k3-repair-car">車を修理</button>
             <button type="button" class="k3-btn-blast" id="k3-blast-btn">💥 ぶっ壊す</button>
           </div>
-          <div class="k3-mode-row">
+          <div class="k3-mode-row" id="k3-nav-row">
             <button type="button" class="k3-btn-ctx ready" id="k3-focus-clerk">📸 店員</button>
+            <button type="button" class="k3-btn-ctx ready" id="k3-warp-home">🏠 家へ</button>
             <button type="button" class="k3-btn-ctx ready hidden" id="k3-warp-store">🏪 店へ</button>
             <button type="button" class="k3-btn-ctx ready" id="k3-work-btn">🏢 出勤</button>
           </div>
@@ -182,6 +187,7 @@ export default {
               <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-hits">0</div><div class="k3-stat-lbl">撃退</div></div>
               <div class="k3-stat"><div class="k3-stat-val" id="k3-cm-sales">¥0</div><div class="k3-stat-lbl">売上</div></div>
             </div>
+            <button type="button" class="k3-btn" id="k3-cm-enter-room">🏠 704号室（3LDK）に入る</button>
             <button type="button" class="k3-btn" id="k3-cm-spectate">玄関前から街を歩く</button>
             <button type="button" class="k3-btn primary" id="k3-cm-next">🚗 次のシフトへ</button>
           </div>
@@ -233,11 +239,16 @@ export default {
     this.soundBtn = q('#k3-sound');
     this.shiftActionsEl = q('#k3-shift-actions');
     this.spectateActionsEl = q('#k3-spectate-actions');
+    this.homeEnterRow = q('#k3-home-enter-row');
+    this.homeEnterBtn = q('#k3-home-enter-btn');
+    this.modeRowEl = q('#k3-mode-row');
+    this.blastRowEl = q('#k3-blast-row');
     this.modeWalkBtn = q('#k3-mode-walk');
     this.modeDriveBtn = q('#k3-mode-drive');
     this.modeFlyBtn = q('#k3-mode-fly');
     this.flyAltRow = q('#k3-fly-alt-row');
     this.focusClerkBtn = q('#k3-focus-clerk');
+    this.warpHomeBtn = q('#k3-warp-home');
     this.warpStoreBtn = q('#k3-warp-store');
     this.blastBtn = q('#k3-blast-btn');
     this.restoreBtn = q('#k3-restore-btn');
@@ -277,6 +288,12 @@ export default {
     q('#k3-start-btn').addEventListener('click', () => this.startRun(false));
     q('#k3-spectate-btn').addEventListener('click', () => this.startSpectate());
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
+    this.warpHomeBtn.addEventListener('click', () => { this.game.warpToHome(); this.syncHUD(); });
+    this.homeEnterBtn.addEventListener('click', () => {
+      if (this.game.player.insideHome) this.game.exitHomeApartment();
+      else this.game.enterHomeApartment();
+      this.syncHUD();
+    });
     this.warpStoreBtn.addEventListener('click', () => { this.game.warpToStore(); this.syncHUD(); });
     this.blastBtn.addEventListener('click', (e) => { e.stopPropagation(); this.triggerBlast(); });
     this.restoreBtn.addEventListener('click', (e) => {
@@ -303,6 +320,11 @@ export default {
     q('#k3-skip-commute').addEventListener('click', () => {
       this.game.skipCommute();
       this.processEvents();
+      this.syncHUD();
+    });
+    q('#k3-cm-enter-room').addEventListener('click', () => {
+      this.startSpectate(true);
+      this.game.enterHomeApartment();
       this.syncHUD();
     });
     q('#k3-cm-spectate').addEventListener('click', () => this.startSpectate(true));
@@ -444,8 +466,19 @@ export default {
         else if (k === '3') { this.game.setTravelMode('fly'); this.syncHUD(); }
         else if (k === 'r') { this.game.warpToStore(); this.syncHUD(); }
         else if (k === 't') { this.game.cycleTimeOfDay(); this.syncHUD(); }
-        else if (k === 'f') { this.triggerBlast(); }
-        else if (k === ' ' && this.game.player.travelMode !== 'fly') {
+        else if (k === 'f' && !this.game.player.insideHome) { this.triggerBlast(); }
+        else if ((k === 'e' || k === 'enter') && this.game.player.travelMode !== 'fly') {
+          if (this.game.player.insideHome) {
+            e.preventDefault();
+            this.game.exitHomeApartment();
+            this.syncHUD();
+          } else if (this.game.isNearHomeEntrance()) {
+            e.preventDefault();
+            this.game.enterHomeApartment();
+            this.syncHUD();
+          }
+        }
+        else if (k === ' ' && this.game.player.travelMode !== 'fly' && !this.game.player.insideHome) {
           e.preventDefault();
           this.triggerBlast();
         }
@@ -490,6 +523,7 @@ export default {
   },
 
   triggerBlast() {
+    if (this.game.player.insideHome) return;
     unlockSfx();
     this.view.triggerSpectateDestruction(this.game);
     this.processEvents();
@@ -631,19 +665,38 @@ export default {
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
     this.roadMap.update(mode==='drive'?g.player:null,this.view.store.miharaTown.getRoadMap());
     if (isSpectate) {
-      if (mode === 'drive') {
-        this.timeEl.textContent = `🚗 ${Math.round(Math.abs(g.player.carSpeed || 0) * 3.6)} km/h`;
-      } else if (mode === 'fly') {
-        this.timeEl.textContent = `✈️ 高度 ${Math.round(g.player.alt || 0)}m`;
+      const insideHome = Boolean(g.player.insideHome);
+      if (insideHome) {
+        this.timeEl.textContent = `🏠 704号室 · ${getApartmentRoomLabel(g.player.x, g.player.z)}`;
+        this.homeEnterRow.classList.remove('hidden');
+        this.homeEnterBtn.textContent = '🚪 外へ出る';
+        this.modeRowEl.classList.add('hidden');
+        this.flyAltRow.classList.add('hidden');
+        this.blastRowEl.classList.add('hidden');
+        this.focusClerkBtn.classList.add('hidden');
+        this.warpHomeBtn.classList.add('hidden');
+        this.warpStoreBtn.classList.remove('hidden');
       } else {
-        this.timeEl.textContent = '👀 見学中';
+        if (mode === 'drive') {
+          this.timeEl.textContent = `🚗 ${Math.round(Math.abs(g.player.carSpeed || 0) * 3.6)} km/h`;
+        } else if (mode === 'fly') {
+          this.timeEl.textContent = `✈️ 高度 ${Math.round(g.player.alt || 0)}m`;
+        } else {
+          this.timeEl.textContent = '👀 見学中';
+        }
+        const nearHome = g.isNearHomeEntrance();
+        this.homeEnterRow.classList.toggle('hidden', !nearHome);
+        this.homeEnterBtn.textContent = '🏠 704号室へ入る';
+        this.modeRowEl.classList.remove('hidden');
+        this.blastRowEl.classList.remove('hidden');
+        this.modeWalkBtn.classList.toggle('active', mode === 'walk');
+        this.modeDriveBtn.classList.toggle('active', mode === 'drive');
+        this.modeFlyBtn.classList.toggle('active', mode === 'fly');
+        this.flyAltRow.classList.toggle('hidden', mode !== 'fly');
+        this.focusClerkBtn.classList.toggle('hidden', mode !== 'walk' || !g.isNearStoreForHUD());
+        this.warpHomeBtn.classList.toggle('hidden', nearHome);
+        this.warpStoreBtn.classList.toggle('hidden', mode === 'walk' && Math.hypot(g.player.x, g.player.z) < 28);
       }
-      this.modeWalkBtn.classList.toggle('active', mode === 'walk');
-      this.modeDriveBtn.classList.toggle('active', mode === 'drive');
-      this.modeFlyBtn.classList.toggle('active', mode === 'fly');
-      this.flyAltRow.classList.toggle('hidden', mode !== 'fly');
-      this.focusClerkBtn.classList.toggle('hidden', mode !== 'walk');
-      this.warpStoreBtn.classList.toggle('hidden', mode === 'walk' && Math.hypot(g.player.x, g.player.z) < 28);
     } else {
       this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
     }
@@ -685,7 +738,7 @@ export default {
     this.rootEl.classList.toggle('is-returning',isCommute||g.phase==='commute_done');
     if(isCommute)this.tripLabel.textContent=this.view.commuteLabel||'帰宅中';
     if (this.crosshairEl) {
-      this.crosshairEl.classList.toggle('hidden', g.phase !== 'playing' && !isSpectate);
+      this.crosshairEl.classList.toggle('hidden', (g.phase !== 'playing' && !isSpectate) || Boolean(g.player.insideHome));
     }
 
     const hint = g.getContextHint();

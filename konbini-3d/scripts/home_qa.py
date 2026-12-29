@@ -18,7 +18,8 @@ def run(p,url):
  p.evaluate("""async()=>{
   window.ui=(await import('./js/index.js')).default;
   window.g=ui.game;window.v=ui.view;window.t=v.store.miharaTown;
-  window.home=(await import('./js/home-plan.js?v=28')).HOME;
+  window.home=(await import('./js/home-plan.js?v=35')).HOME;
+  window.apt=(await import('./js/home-apartment.js?v=35'));
  }""")
  p.wait_for_function("t.isReady()&&t.getStreamStats().treesReady===2&&v.playerCar")
  p.evaluate("""()=>{
@@ -66,9 +67,34 @@ def run(p,url):
  assert p.evaluate("g.phase==='commute_done'&&g.player.x===home.x&&g.player.z===home.z")
  assert p.evaluate("t.getRoadMap().home[0]===home.x && t.getRoadMap().home[1]===home.z")
  p.screenshot(path=out/'result.jpg',quality=92)
- p.locator('#k3-cm-spectate').click()
+ assert p.locator('#k3-cm-enter-room').is_visible()
+ p.locator('#k3-cm-enter-room').click()
+ p.evaluate("g.setTimeOfDay('noon');frame()")
+ p.wait_for_function("(()=>{const r=v.scene.getObjectByName('ohana_apartment_704');return r&&r.children.length>30})()")
+ p.wait_for_timeout(450)
+ p.evaluate("for(let i=0;i<6;i++)frame()")
+ assert p.evaluate("g.phase==='spectate'&&g.player.insideHome===true")
+ report['room704Enter']=p.evaluate("({hud:ui.timeEl.textContent,calls:v.renderer.info.render.calls,tris:v.renderer.info.render.triangles})")
+ save('room_704_living',p.evaluate('snap()'))
+ p.evaluate("Object.assign(g.player,apt.APARTMENT_BALCONY_POINT);for(let i=0;i<8;i++)frame()")
+ p.wait_for_timeout(200)
+ report['room704Balcony']=p.evaluate("({hud:ui.timeEl.textContent,calls:v.renderer.info.render.calls})")
+ save('room_704_balcony',p.evaluate('snap()'))
+ assert p.locator('#k3-home-enter-btn').is_visible()
+ p.locator('#k3-home-enter-btn').click()
  p.evaluate('frame()')
- assert p.evaluate("g.phase==='spectate'&&g.player.x===home.x&&g.player.z===home.z")
+ assert p.evaluate("g.player.insideHome===false&&g.player.x===home.x&&g.player.z===home.z")
+ p.evaluate("g.warpToStore();frame()")
+ assert p.locator('#k3-warp-home').is_visible()
+ p.locator('#k3-warp-home').click()
+ p.evaluate('frame()')
+ assert p.locator('#k3-home-enter-btn').is_visible()
+ p.locator('#k3-home-enter-btn').click()
+ p.evaluate('frame()')
+ assert p.evaluate("g.player.insideHome===true")
+ p.locator('#k3-home-enter-btn').click()
+ p.evaluate('frame()')
+ assert p.evaluate("g.player.insideHome===false")
  p.evaluate("g.setTimeOfDay('noon');frame()")
  p.wait_for_timeout(160)
  save('gate-day',p.evaluate('snap()'))

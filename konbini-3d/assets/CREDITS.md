@@ -1,5 +1,10 @@
 # Credits & Licenses — 僕、アルバイトォォ！3D (`konbini-3d`)
 
+## オハナ新所沢 7階 704号室 3LDK＋バルコニー眺望（v4.14.0、2026-12-29）
+
+- **BOB 1.3.3 家具 GLB（`assets/models/apartment_furniture_bob.glb`、169.3 KB）**　`tokorozawa-drive` で BOB 1.3.3（`D:\Apps\BOB-1.3.3\bob.exe`）によりオフライン生成した3LDK家具20メッシュ（ソファ、ローテーブル、TVボード＋55インチTV、ダイニングテーブル、チェア、ダブルベッド、シングルベッド、デスク、冷蔵庫、レンジフード、浴槽、トイレ、ドラム式洗濯機、エアコン室内機／室外機、観葉植物）を再利用。
+- **間取り・材質（`js/home-apartment.js`）**　一般的な日本の田の字型3LDK（LDK・琉球畳和室・対面キッチン・洗面室・浴室・トイレ・洋室1/2・廊下・玄関・ガラス手すりバルコニー）の創作モデル。既存の MatSynth 事前ベイクテクスチャ（`ms_oak` / `ms_drywall` / `ms_quartz` / `ms_concrete` / `ms_aluminium` / `ms_brushed_steel`）を共用し、琉球畳テクスチャは実行時 Canvas 生成。実在の特定住戸の図面・写真データは不使用。
+
 ## 本格3D線路・プロシージャルPBR電車（v4.13.0、2026-12-29）
 
 - **手続生成PBRテクスチャ（`assets/textures/rail/*.webp`、計17枚・312.5 KB）**　`scripts/bake_train_pbr.py` により `numpy` / `PIL` / `scipy.ndimage` で独自生成した Poly Haven `arm` 準拠（`R=AO, G=Roughness, B=Metalness`）＋接線空間ノーマル＋夜間Emissiveマップ。砕石バラスト・PC枕木・Pandrol締結装置、西武2000系風イエロー＋ステンレス扉、西武30000系風ステンレス＋青緑帯、前面運転台、屋根防滑塗装をすべてオリジナル描画（公式ロゴ・写真素材不使用）。

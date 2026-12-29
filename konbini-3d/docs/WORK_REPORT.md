@@ -1,5 +1,20 @@
 # 僕、アルバイトォォ！3D — 作業報告（WORK_REPORT）
 
+## 2026-12-29　v4.14.0 / v35　オハナ新所沢 7階 704号室（3LDK＋バルコニー眺望）移植
+
+- **やったこと**:
+  1. `tokorozawa-drive` で制作・検証済みの `assets/models/apartment_furniture_bob.glb`（BOB 1.3.3・169.3 KB・20メッシュ）と `js/home-apartment.js` を `konbini-3d` へ移植（`?v=35` 統一）。
+  2. `js/home-plan.js` に 704号室定数と `isNearHomeResidence()` を追加、`js/home-residence.js` で `south` 棟 7F 中央ベイ（`f=6, j=3`）を4分割開口＋バルコニー手すり開口し、`buildHomeApartment` を MatSynth PBR（既存 `pbr`）共有でマウント。
+  3. `js/mihara-town.js`・`js/store-builder.js`・`js/engine.js`（`GAME_VERSION = '4.14.0'`）・`js/scene-controller.js` を接続。`insideHome` 中の `setTravelMode('drive'|'fly')`・`warpToStore()`・`teleportDrive()`・`focusCameraOnClerk()` で必ず室外へ安全に脱出できるようにした。
+  4. `js/index.js` / `css/konbini3d.css` に導線を追加：帰宅完了モーダル `#k3-cm-enter-room`（`🏠 704号室（3LDK）に入る`）、見学モード `#k3-warp-home`（`🏠 家へ`）、玄関付近／室内コンテキスト `#k3-home-enter-btn`（`🏠 704号室へ入る` / `🚪 外へ出る`、`E`/`Enter` 対応）、左上HUDへの部屋名表示。既存のシフト・セダン・破壊・テスト契約はそのまま維持。
+  5. `sw-assets.js`（`v35` / `4.14.0` / 159ファイル）、`assets/CREDITS.md`、`tests/home.test.mjs`、`scripts/cache_qa.py`、`scripts/home_qa.py` を更新。
+- **検証結果（PC Chromium）**:
+  - `node --test --test-concurrency=1 tests\*.test.mjs`：**94/94 合格**（704号室の入退室・部屋名・バルコニー手すり衝突・移動・GLB検証・脱出ルート検証を含む）。
+  - `python -B -X utf8 scripts/home_qa.py`：**合格**（`errors: []`、`room704Enter: calls 621 / tris 1077241`、`room704Balcony: calls 566`）。`room_704_living.jpg`・`room_704_balcony.jpg`・`result.jpg`・`phone-layout.jpg` を目視確認し、バルコニーからの視界が外壁に塞がれず綺麗に抜けていること・390×844 縦画面でボタンが崩れないことを確認。
+  - `python -B -X utf8 scripts/route_qa.py cache`：**合格**（`game-konbini-3d-v35` / `4.14.0` / 159ファイル・`aptOk: True`・`lazy: True`・旧 `v34`〜`v26`, `v21` パージ確認）。
+- **つまずいた点**: `css/konbini3d.css` 末尾への追記時に余分な `}` が1個入ったため、直後の読み込みチェックで検出して除去した。
+- **残したこと**: **iPhone実機検証は未実施**（公開サイトで実機確認待ち）。
+
 ## 2026-12-29　v4.13.1 / v34　車での建物突入・破壊時のフリーズ徹底解消
 
 - 報告された「車で建築オブジェクトへ突っ込んで破壊するときに大きく固まる」現象をプロファイルし、5つの原因をまとめて解消した。

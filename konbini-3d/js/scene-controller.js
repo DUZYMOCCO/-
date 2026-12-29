@@ -8,10 +8,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=34';
+import { buildKonbiniScene } from './store-builder.js?v=35';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
-import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=34';
+import {homeShot} from './home-plan.js?v=35';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=35';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 
 const SKY_LANDMARKS = [
@@ -711,6 +711,7 @@ export class Konbini3DView {
         x: shot?.eye[0]??game.player.x,
         z: shot?.eye[2]??game.player.z,
         commute:shot,
+        insideHome: Boolean(game.player.insideHome),
         drive:driving,car:game.player,ragdolls:this.ragdolls,
         horn:()=>game.events.push({type:'trafficHorn'}),
       });
@@ -1005,13 +1006,15 @@ export class Konbini3DView {
       shakeY = (Math.random() - 0.5) * m;
     }
     const mode = game.phase === 'spectate' ? (game.player.travelMode || 'walk') : 'walk';
+    const insideHome = Boolean(game.player.insideHome);
     const groundY = this.store.getGroundY ? this.store.getGroundY(game.player.x, game.player.z) : 0;
+    this.store.miharaTown?.setApartmentActive?.(insideHome);
 
-    // 見学・ドライブ・空飛行中は一人称ハンマーを非表示に
+    // 見学・ドライブ・空飛行・3LDK室内は一人称ハンマーを非表示に
     this.weaponPivot.visible = (game.phase === 'playing');
 
     if (this.playerCar) {
-      const showCar = (mode === 'drive');
+      const showCar = (mode === 'drive' && !insideHome);
       this.playerCar.visible = showCar;
       if (this.playerCarShadow) {
         this.playerCarShadow.visible = showCar;
@@ -1042,7 +1045,26 @@ export class Konbini3DView {
       }
     }
 
-    if (mode === 'drive') {
+    if (insideHome) {
+      if (Math.abs(this.camera.fov - 64) > 0.05) {
+        this.camera.fov = 64;
+        this.camera.updateProjectionMatrix();
+      }
+      const floorY = this.store.miharaTown?.getApartmentFloorY?.() ?? (groundY + 18.77);
+      const walkBob = moving ? Math.sin(game.phaseTime * 9.5) * 0.022 : 0;
+      this.camera.position.set(game.player.x + shakeX, floorY + 1.56 + walkBob + shakeY, game.player.z);
+      this.camera.rotation.y = game.player.yaw + Math.PI;
+      this.camera.rotation.x = game.player.pitch;
+      if (this.camera.far !== 1800) {
+        this.camera.far = 1800;
+        this.camera.updateProjectionMatrix();
+      }
+      if (this.scene.fog) this.scene.fog.density = 0.00145 * this.fogScale;
+    } else if (mode === 'drive') {
+      if (Math.abs(this.camera.fov - 66) > 0.05) {
+        this.camera.fov = 66;
+        this.camera.updateProjectionMatrix();
+      }
       const clear=chaseDistance(game.player,game.roadBodies);
       const chaseDist=this.chaseDist=Math.min(clear,(this.chaseDist??clear)+dt*6);
       const chaseH = 2.55+shakeY+.16*(6.2-chaseDist);
@@ -1061,6 +1083,10 @@ export class Konbini3DView {
       }
       if (this.scene.fog) this.scene.fog.density = 0.0016 * this.fogScale;
     } else if (mode === 'fly') {
+      if (Math.abs(this.camera.fov - 66) > 0.05) {
+        this.camera.fov = 66;
+        this.camera.updateProjectionMatrix();
+      }
       const alt = Math.max(4, game.player.alt || 52);
       this.camera.position.set(game.player.x, groundY + alt, game.player.z);
       this.camera.rotation.y = game.player.yaw + Math.PI;
@@ -1074,6 +1100,10 @@ export class Konbini3DView {
         this.scene.fog.density = (0.0032 * (1 - t) + 0.00046 * t) * this.fogScale;
       }
     } else {
+      if (Math.abs(this.camera.fov - 66) > 0.05) {
+        this.camera.fov = 66;
+        this.camera.updateProjectionMatrix();
+      }
       const walkBob = moving ? Math.sin(game.phaseTime * 11) * 0.032 : 0;
       this.camera.position.set(game.player.x + shakeX, groundY + 1.56 + walkBob + shakeY, game.player.z);
       this.camera.rotation.y = game.player.yaw + Math.PI;
@@ -1104,7 +1134,7 @@ export class Konbini3DView {
 
     // 見学モードのリアルタイム3D着弾範囲プレビュー（カメラ行列更新後にレイキャスト）
     if (this.store.setBlastPreview && this.store.pickDestructibleTarget) {
-      if (game.phase === 'spectate') {
+      if (game.phase === 'spectate' && !insideHome) {
         this.camera.updateMatrixWorld();
         const spec = game.getBlastSpec();
         const dir = new THREE.Vector3();
@@ -1152,6 +1182,7 @@ export class Konbini3DView {
 
   getProjectedMarkers(game) {
     if (game.phase !== 'playing' && game.phase !== 'spectate') return [];
+    if (game.player.insideHome) return [];
     const mode = game.phase === 'spectate' ? (game.player.travelMode || 'walk') : 'walk';
 
     // 空飛行モード（alt > 25m）では所沢の主要ランドマークを表示して上空からすぐ場所が分かるように！

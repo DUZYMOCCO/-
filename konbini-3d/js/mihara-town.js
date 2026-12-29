@@ -5,8 +5,8 @@
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
 import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=29';
-import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=28';
-import {HOME_LOTS,HOME} from './home-plan.js?v=28';
+import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=35';
+import {HOME_LOTS,HOME} from './home-plan.js?v=35';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
@@ -1093,6 +1093,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if(kita && x>220 && x<500 && z>24 && z<130)return kita.surface(x,z);
       return getUnifiedGroundY(x,z);
     },
+    getApartmentFloorY: () => residence?.getApartmentFloorY?.() ?? (getUnifiedGroundY(HOME.x, HOME.z) + 18.77),
+    setApartmentActive: (active) => residence?.setInteriorActive?.(active),
     getRoadMap: ()=>mapData,
     getRoadNetwork: ()=>network,
     getCityRoads: ()=>cityRoads,
@@ -1153,7 +1155,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (ready) avenue.update(playerInfo);
       if(playerInfo){
         kita?.update(playerInfo.x,playerInfo.z);
-        residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door);
+        residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door,Boolean(playerInfo.insideHome));
         sevenEleven?.update(dt,elapsed,playerInfo.x,playerInfo.z);
         roadside?.update(playerInfo.x,playerInfo.z);
         gardens?.update(playerInfo.x,playerInfo.z);
@@ -1567,7 +1569,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const slateRoofBucket = createGeoBucket();
       const terraRoofBucket = createGeoBucket();
       const gymRoofBucket = createGeoBucket();
-      residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY);
+      residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY,pbr);
       kita=buildKitaCampus(THREE,townGroup,registry,getUnifiedGroundY,avenue.grit);
       sevenEleven=buildSevenEleven({THREE,parent:townGroup,pbr,atlases,registry,ground:getUnifiedGroundY});
       const newColliders = [...residenceBounds(),...kitaBounds(),...sevenEleven.bounds()];

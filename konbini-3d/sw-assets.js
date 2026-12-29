@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v34',
-  gameVersion: '4.13.1',
+  version: 'v35',
+  gameVersion: '4.14.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -21,7 +21,9 @@ self.GAME_ASSETS['konbini-3d'] = {
     'js/placeholder-houses.js',
     'assets/map/placeholder-houses-near.json',
     'js/home-plan.js',
+    'js/home-apartment.js',
     'js/home-residence.js',
+    'assets/models/apartment_furniture_bob.glb',
     'js/kita-campus.js',
     'js/town-life.js',
     'js/railways.js',

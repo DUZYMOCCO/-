@@ -619,3 +619,14 @@
   .k3-plan .kp-tools{gap:3px}
   .k3-plan .kp-readout{padding:4px 9px;font-size:13px}
 }
+#k3-cm-enter-room {
+  min-height: 40px;
+  border-color: #d4a76a;
+  color: #ffebca;
+  background: rgba(65, 45, 22, 0.72);
+}
+.k3-btn-ctx.ready.k3-home-enter {
+  border-color: #d4a76a;
+  color: #fff3dc;
+  background: rgba(112, 72, 30, 0.92);
+}

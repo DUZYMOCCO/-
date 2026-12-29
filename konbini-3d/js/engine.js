@@ -1,7 +1,8 @@
 /**
  * 僕、アルバイトォォ！3D — 純粋アクション＆バイトシミュレーション（DOM/Three非依存）
  */
-import { HOME, HOME_PARK, atEntrance, COMMUTE_SECONDS } from './home-plan.js?v=28';
+import { HOME, HOME_PARK, atEntrance, isNearHomeResidence, COMMUTE_SECONDS } from './home-plan.js?v=35';
+import { APARTMENT_SPAWN, resolveApartmentCollision } from './home-apartment.js?v=35';
 import { driveStep, newDamage } from './drive.js?v=34';
 import {
   STORE_BOUNDS,
@@ -44,7 +45,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.13.1';
+export const GAME_VERSION = '4.14.0';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
@@ -349,6 +350,7 @@ export class KonbiniActionGame {
       swingTimer: 0,
       swingCooldown: 0,
       travelMode: 'walk', // 'walk' | 'drive' | 'fly'
+      insideHome: false,
       alt: 0,
       carSpeed: 0, slip: 0, damage: newDamage(),
       carSteer: 0,
@@ -470,6 +472,31 @@ export class KonbiniActionGame {
   setTravelMode(mode) {
     if (this.phase !== 'spectate') return false;
     const m = (mode === 'drive' || mode === 'fly') ? mode : 'walk';
+    if (this.player.insideHome) {
+      if (m === 'walk') return true;
+      this.player.insideHome = false;
+      this.player.slip = 0;
+      this.player.travelMode = m;
+      this.player.flyInputY = 0;
+      this.player.braking = false;
+      this.player.lastDriveInput = false;
+      this.player.carSpeed = 0;
+      if (m === 'drive') {
+        Object.assign(this.player, HOME_PARK, { carYaw: HOME_PARK.yaw - .32 });
+        this.player.yaw = this.player.carYaw;
+        this.player.alt = 0;
+        this.player.pitch = -0.14;
+        this._setNotice('🚗 ドライブ：左スティックで運転！', 'good', 2.4);
+      } else {
+        this.player.x = HOME.x;
+        this.player.z = HOME.z;
+        this.player.yaw = HOME.yaw;
+        this.player.alt = Math.max(this.player.alt, 58);
+        this.player.pitch = -0.48;
+        this._setNotice('✈️ 空から見る：左スティック＆上昇/下降！', 'good', 2.4);
+      }
+      return true;
+    }
     const leavingHome = this.player.travelMode === 'walk' && atEntrance(this.player);
     this.player.slip = 0;
     this.player.travelMode = m;
@@ -515,6 +542,7 @@ export class KonbiniActionGame {
 
   warpToStore() {
     if (this.phase !== 'spectate') return false;
+    this.player.insideHome = false;
     this.player.slip = 0;
     this.player.carSpeed = 0;
     this.player.flyInputY = 0;
@@ -543,6 +571,7 @@ export class KonbiniActionGame {
 
   teleportDrive(x, z, yaw = Math.PI * 0.5, label = '') {
     if (this.phase !== 'spectate') return false;
+    this.player.insideHome = false;
     this.player.travelMode = 'drive';
     this.player.x = clamp(x, WORLD_BOUNDS.minX + 4, WORLD_BOUNDS.maxX - 4);
     this.player.z = clamp(z, WORLD_BOUNDS.minZ + 4, WORLD_BOUNDS.maxZ - 4);
@@ -556,6 +585,72 @@ export class KonbiniActionGame {
     this.player.alt = 0;
     this.player.pitch = -0.14;
     if (label) this._setNotice(`🚗 ${label} へ移動しました`, 'good', 2.0, true);
+    return true;
+  }
+
+  isNearHomeEntrance() {
+    return this.phase === 'spectate' && !this.player.insideHome && isNearHomeResidence(this.player);
+  }
+
+  warpToHome() {
+    if (this.phase !== 'spectate') return false;
+    this.player.insideHome = false;
+    this.player.slip = 0;
+    this.player.carSpeed = 0;
+    this.player.flyInputY = 0;
+    this.player.alt = 0;
+    if (this.player.travelMode === 'drive') {
+      this.player.x = HOME_PARK.x;
+      this.player.z = HOME_PARK.z;
+      this.player.yaw = HOME_PARK.yaw;
+      this.player.carYaw = HOME_PARK.yaw;
+      this.player.pitch = -0.10;
+    } else {
+      this.player.travelMode = 'walk';
+      this.player.x = HOME.x;
+      this.player.z = HOME.z;
+      this.player.yaw = HOME.yaw;
+      this.player.pitch = HOME.pitch;
+    }
+    return true;
+  }
+
+  enterHomeApartment() {
+    if (this.phase !== 'spectate') return false;
+    if (this.player.insideHome) return true;
+    this._homeReturnMode = this.player.travelMode === 'drive' ? 'drive' : 'walk';
+    this.player.insideHome = true;
+    this.player.travelMode = 'walk';
+    this.player.x = APARTMENT_SPAWN.x;
+    this.player.z = APARTMENT_SPAWN.z;
+    this.player.yaw = APARTMENT_SPAWN.yaw;
+    this.player.pitch = APARTMENT_SPAWN.pitch;
+    this.player.carSpeed = 0;
+    this.player.slip = 0;
+    this.player.alt = 0;
+    this.player.flyInputY = 0;
+    return true;
+  }
+
+  exitHomeApartment() {
+    if (!this.player.insideHome) return false;
+    this.player.insideHome = false;
+    this.player.slip = 0;
+    this.player.carSpeed = 0;
+    if (this._homeReturnMode === 'drive') {
+      this.player.travelMode = 'drive';
+      this.player.x = HOME_PARK.x;
+      this.player.z = HOME_PARK.z;
+      this.player.yaw = HOME_PARK.yaw;
+      this.player.carYaw = HOME_PARK.yaw;
+      this.player.pitch = -0.10;
+    } else {
+      this.player.travelMode = 'walk';
+      this.player.x = HOME.x;
+      this.player.z = HOME.z;
+      this.player.yaw = HOME.yaw;
+      this.player.pitch = HOME.pitch;
+    }
     return true;
   }
 
@@ -666,6 +761,7 @@ export class KonbiniActionGame {
 
   focusCameraOnClerk() {
     if (!this.aiClerk) return false;
+    this.player.insideHome = false;
     this.player.travelMode = 'walk';
     this.player.alt = 0;
     this.player.carSpeed = 0;
@@ -694,6 +790,24 @@ export class KonbiniActionGame {
     if (this.phase !== 'playing' && this.phase !== 'spectate') return;
     const p = this.player;
     const wLimit = this.phase === 'spectate' ? WORLD_BOUNDS : null;
+
+    if (this.phase === 'spectate' && p.insideHome) {
+      const mag = Math.hypot(forward, strafe);
+      if (mag < 1e-3) return;
+      const nf = mag > 1 ? forward / mag : forward;
+      const ns = mag > 1 ? strafe / mag : strafe;
+      const speed = 3.6;
+      const fx = Math.sin(p.yaw);
+      const fz = Math.cos(p.yaw);
+      const rx = -Math.cos(p.yaw);
+      const rz = Math.sin(p.yaw);
+      const nx = p.x + (fx * nf + rx * ns) * speed * dt;
+      const nz = p.z + (fz * nf + rz * ns) * speed * dt;
+      const res = resolveApartmentCollision(nx, nz, 0.25);
+      p.x = res.x;
+      p.z = res.z;
+      return;
+    }
 
     if (this.phase === 'spectate' && p.travelMode === 'drive') {
       const f = clamp(forward, -1, 1);
