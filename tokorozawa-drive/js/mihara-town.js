@@ -4,7 +4,7 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=29';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=39';
 import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=38';
 import {HOME_LOTS,HOME} from './home-plan.js?v=38';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
@@ -12,12 +12,13 @@ import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendEleva
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=35';
-import { createTownLife } from './town-life.js?v=33';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=39';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=39';
+import { createTownLife } from './town-life.js?v=39';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
 import { createTerrain5m } from './terrain-5m.js?v=3';
 import { createRoadsideScenery } from './roadside-scenery.js?v=38';
-import { createRailways } from './railways.js?v=33';
+import { createRailways } from './railways.js?v=39';
 import { TIME_PRESETS } from './exterior-scenery.js?v=37';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
@@ -1119,7 +1120,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   }
 
   const avenue = buildAvenue(THREE, townGroup, registry, getUnifiedGroundY, atlases, 6);
-  const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY);
+  let festival;
+  const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY, walkingOffset);
   const railways = createRailways(THREE, townGroup, getUnifiedGroundY, registry, { pbr, atlases });
   const destructionSim = new DestructionSim({ getGroundY: getUnifiedGroundY });
   const destructionView = createDestructionView(THREE, townGroup, pbr, destructionSim);
@@ -1263,6 +1265,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         gardens?.update(playerInfo.x,playerInfo.z);
       }
       townLife.update(dt, elapsed, playerInfo);
+      festival?.update(dt, playerInfo, TIME_PRESETS[currentTimeOfDay].isDay);
       railways.update(dt, elapsed, playerInfo);
       if(cityRoads && playerInfo)cityRoads.update(playerInfo);
       if(terrain5m && playerInfo)terrain5m.update(playerInfo);
@@ -1304,6 +1307,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       cityRoads?.dispose();
       terrain5m?.dispose();
       roadsideScenery?.dispose();
+      festival?.dispose();
       townLife.dispose();
       railways.dispose();
       destructionView.dispose();
@@ -2122,6 +2126,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       avenue.fixtures.push(...roadside.fixtures);
       gardens=buildRoadsideGardens(THREE,townGroup,registry,getUnifiedGroundY,network,newColliders.concat(avenue.fixtures));
       avenue.fixtures.push(...gardens.fixtures);
+      festival = createFestivalBlock(townGroup, getUnifiedGroundY);
       townLife.initInner(data);
       applyPresetToRefs(currentTimeOfDay);
       allColliderRecords = newColliders;

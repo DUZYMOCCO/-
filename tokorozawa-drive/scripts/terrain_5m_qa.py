@@ -224,8 +224,8 @@ def main():
             page.set_content('<!doctype html><body style="margin:0;overflow:hidden"><canvas id="c" style="width:100vw;height:100vh;display:block"></canvas></body>')
             seam_check = page.evaluate("""async () => {
               const [{ Konbini3DView }, { KonbiniActionGame }] = await Promise.all([
-                import('/tokorozawa-drive/js/scene-controller.js?v=38'),
-                import('/tokorozawa-drive/js/engine.js?v=38'),
+                import('/tokorozawa-drive/js/scene-controller.js?v=39'),
+                import('/tokorozawa-drive/js/engine.js?v=39'),
               ]);
               const g = new KonbiniActionGame();
               g.startSpectate(false);

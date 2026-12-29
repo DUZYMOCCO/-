@@ -333,7 +333,7 @@ function makeInstanced(THREE, geo, mat, count, name, parent) {
 /**
  * 通行人・一般車・西武新宿線6両電車のInstancedMesh管理を生成
  */
-export function createTownLife(THREE, parent, getGroundY) {
+export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
   const group = new THREE.Group();
   group.name = 'mihara_town_life';
   parent.add(group);
@@ -622,8 +622,9 @@ export function createTownLife(THREE, parent, getGroundY) {
       p.phase += p.speed * dt * 4.2;
 
       const s = samplePolyline(p.route, p.dist, p.dir < 0);
-      let px = s.x + s.lx * p.latOffset;
-      let pz = s.z + s.lz * p.latOffset;
+      const offset = p.route === heroTable && pedestrianOffset ? pedestrianOffset(s.x, p.latOffset) : p.latOffset;
+      let px = s.x + s.lx * offset;
+      let pz = s.z + s.lz * offset;
       const r=pedestrianStep(p,px,pz,car,dt,ragdolls,false,Math.atan2(s.ux,s.uz));
       const d=ragdolls?.active.get(p);
       if(d){drawPhysicalPed(i,d);continue;}

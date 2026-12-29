@@ -1,6 +1,6 @@
 // Street exterior of Tokorozawa Kita High School. GSI lot identifiers refer to
 // the current 1 km bake only. Dimensions and planting are estimates; see CREDITS.
-import {streetZ} from './avenue.js?v=35';
+import {streetZ} from './avenue.js?v=39';
 
 export const KITA_LOTS = new Set([
   1617,1618,1619,1620,1621,1622,1703,1704,1705,1706,1707,1708,1709,1710,

@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v5',
-  gameVersion: '1.4.0',
+  version: 'v6',
+  gameVersion: '1.5.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -25,6 +25,8 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'js/home-residence.js',
     'js/kita-campus.js',
     'js/town-life.js',
+    'js/festival-block.js',
+    'js/festival-art.js',
     'js/railways.js',
     'assets/textures/rail/track_ballast_albedo.webp',
     'assets/textures/rail/track_ballast_normal.webp',
