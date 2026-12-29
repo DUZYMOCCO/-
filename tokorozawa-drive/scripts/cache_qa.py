@@ -5,6 +5,8 @@ import json
 def check(p, url, out, ver):
     p.goto(url + '/qa')
     keys = p.evaluate("""async () => {
+      const stale = await caches.open('game-tokorozawa-drive-v1');
+      await stale.put('/tokorozawa-drive/js/index.js', new Response("throw Error('stale v1')", { headers: { 'Content-Type': 'text/javascript' } }));
       await navigator.serviceWorker.register('/sw.js');
       await navigator.serviceWorker.ready;
       while (!navigator.serviceWorker.controller) await new Promise(r => setTimeout(r, 40));
@@ -16,7 +18,7 @@ def check(p, url, out, ver):
       const cache = await caches.open('game-tokorozawa-drive-' + ver);
       const entry = await import(prefix + 'js/index.js');
       const three = await import(prefix + 'vendor/r188/three.module.min.js');
-      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=34');
+      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=35');
       const t5 = await (await fetch(prefix + 'assets/map/terrain-5m/index.json?v=1')).json();
       const cityRoads = await (await fetch(prefix + 'assets/map/city-roads/index.json?v=31')).json();
       const lazyBin = !(await cache.match(prefix + 'assets/map/terrain-5m/t-5_-4.bin', { ignoreSearch: true }));
@@ -30,9 +32,10 @@ def check(p, url, out, ver):
         files: (await cache.keys()).length,
       };
     }""", ver)
-    assert result['gameVersion'] == '1.0.0', result
+    assert result['gameVersion'] == '1.1.0', result
     assert result['revision'] == '188' and result['init'] == 'function', result
     assert result['terrainCells'] == 16 and result['cityMajor'] > 1000 and result['lazyBin'], result
+    assert 'game-tokorozawa-drive-v1' not in keys, keys
     assert ('game-tokorozawa-drive-' + ver) in keys, keys
     assert 'studio-shell-v245' in keys, keys
     result['keys'] = keys

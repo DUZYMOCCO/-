@@ -12,6 +12,7 @@ import {
   prioritizeTerrainCells,
 } from '../js/terrain-5m.js';
 import { computeRoadGrade, driveStep } from '../js/drive.js';
+import { buildPlaceholderHouses } from '../js/placeholder-houses.js';
 import { KonbiniActionGame, GAME_VERSION } from '../js/engine.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,8 +24,8 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('tokorozawa-drive version is 1.0.0 and 16 priority 5m terrain cells exist', () => {
-  assert.equal(GAME_VERSION, '1.0.0');
+test('tokorozawa-drive version is 1.1.0 and 16 priority 5m terrain cells exist', () => {
+  assert.equal(GAME_VERSION, '1.1.0');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 16);
   for (const c of idx.cells) {
@@ -119,4 +120,43 @@ test('slope driving physics: uphill slows, downhill accelerates, braking holds o
   hold.player.lastDriveInput = false;
   driveStep(hold, 0.5);
   assert.equal(hold.player.carSpeed, 0, 'braking while stopped on steep hill must hold car steady');
+});
+
+test('placeholderHouses.syncGround updates active house wall & roof heights when 5m terrain shifts', async () => {
+  const THREE = await import('../vendor/r188/three.module.min.js');
+  const group = new THREE.Group();
+  const sampleData = {
+    blocks: ['test'],
+    houses: [
+      [0, 1, 5800, 120, 80, 60, 60, 0, 0], // x=580, z=12
+      [0, 2, 1200, 120, 80, 60, 60, 0, 1], // x=120, z=12 (outside region)
+    ],
+  };
+  let h = 0;
+  const ph = buildPlaceholderHouses(THREE, group, sampleData, {
+    ground: () => h,
+    pbr: {},
+    atlases: {},
+    landmarkSpecs: [],
+  });
+  const meshA = group.getObjectByName('placeholder_houses_a');
+  const meshRoof = group.getObjectByName('placeholder_houses_roof');
+  const m0 = new THREE.Matrix4();
+  const r0 = new THREE.Matrix4();
+  meshA.getMatrixAt(0, m0);
+  meshRoof.getMatrixAt(0, r0);
+  const wallYBefore = m0.elements[13];
+  const roofYBefore = r0.elements[13];
+
+  h = -1.25;
+  const updated = ph.syncGround(() => h, 500, 700, -100, 100);
+  assert.equal(updated, 1);
+
+  const m1 = new THREE.Matrix4();
+  const r1 = new THREE.Matrix4();
+  meshA.getMatrixAt(0, m1);
+  meshRoof.getMatrixAt(0, r1);
+  assert.ok(Math.abs((m1.elements[13] - wallYBefore) - (-1.25)) < 1e-4, `expected wall shift -1.25, got ${m1.elements[13] - wallYBefore}`);
+  assert.ok(Math.abs((r1.elements[13] - roofYBefore) - (-1.25)) < 1e-4, `expected roof shift -1.25, got ${r1.elements[13] - roofYBefore}`);
+  ph.dispose();
 });

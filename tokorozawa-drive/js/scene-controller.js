@@ -3,15 +3,15 @@
  */
 import {roadAttitude} from './road-network.js?v=27';
 import {Ragdolls} from './ragdoll.js?v=27';
-import {streetZ} from './avenue.js?v=29';
+import {streetZ} from './avenue.js?v=35';
 import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=34';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=34';
+import { buildKonbiniScene } from './store-builder.js?v=35';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=34';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=35';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 
 const SKY_LANDMARKS = [
@@ -1174,7 +1174,8 @@ export class Konbini3DView {
       return out;
     }
 
-    // 上空はランドマークのみ。店から離れたら店員・客の表示は出さない。
+    // ドライブ・徒歩モードでは店員・客のマーカーを出さない。
+    if (game.phase === 'spectate') return [];
     if (!game.isNearStoreForHUD() || mode === 'drive') return [];
     const out = [];
     const projectPoint = (uid, label, tone, px, py, pz) => {

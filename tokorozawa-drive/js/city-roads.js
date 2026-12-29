@@ -139,6 +139,8 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
   const failed = new Map();
   const major5mOverlays = new Map();
   const has5mCell = new Set();
+  let majorRoadsMesh = null;
+  let majorLinesMesh = null;
   let loadedCount = 0;
   let evictedCount = 0;
 
@@ -300,6 +302,23 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     }
   }
 
+  function depressCoarseMajorInCell(gx, gz) {
+    const x0 = gx * 1000 - 8, x1 = (gx + 1) * 1000 + 8;
+    const z0 = gz * 1000 - 8, z1 = (gz + 1) * 1000 + 8;
+    for (const mesh of [majorRoadsMesh, majorLinesMesh]) {
+      const pos = mesh?.geometry?.attributes?.position;
+      if (!pos) continue;
+      let dirty = false;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        if (vx < x0 || vx > x1 || vz < z0 || vz > z1) continue;
+        pos.setY(i, getGroundY(vx, vz) - 1.5);
+        dirty = true;
+      }
+      if (dirty) pos.needsUpdate = true;
+    }
+  }
+
   function refreshCellFor5m(key, gx, gz) {
     if (disposed) return;
     has5mCell.add(key);
@@ -316,6 +335,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       }
       buildMesh(THREE, roadB, mats.roadMat, cg, `city_roads_${key}`);
     }
+    depressCoarseMajorInCell(gx, gz);
     rebuildMajor5mOverlay(key, gx, gz);
   }
 
@@ -350,8 +370,8 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       for (const rd of majorRoads) {
         appendRoadRibbon(roadB, dashB, rd.width, rd.cls, rd.points, 0.075, 24);
       }
-      buildMesh(THREE, roadB, mats.roadMat, group, 'city_major_roads');
-      buildMesh(THREE, dashB, lineMat, group, 'city_major_lines');
+      majorRoadsMesh = buildMesh(THREE, roadB, mats.roadMat, group, 'city_major_roads');
+      majorLinesMesh = buildMesh(THREE, dashB, lineMat, group, 'city_major_lines');
 
       railPolylines = [];
       for (const line of json.rail || []) {
@@ -366,9 +386,10 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         for (const pts of railPolylines) appendRoadRibbon(railB, null, 9.6, 0, pts, 0.18, 36);
         buildMesh(THREE, railB, railMat, group, 'city_railways');
       }
-      // If any 5m terrain cells finished loading before city-roads index, overlay their major roads now.
+      // If any 5m terrain cells finished loading before city-roads index, depress coarse major & overlay 5m roads now.
       for (const key of has5mCell) {
         const [gx, gz] = key.split('_').map(Number);
+        depressCoarseMajorInCell(gx, gz);
         rebuildMajor5mOverlay(key, gx, gz);
       }
 

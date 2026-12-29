@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   GAME_VERSION,
   BLAST_SPECS,
+  RESTORE_COOLDOWN,
   SPECTATE_INIT_BUDGET,
   SHIFT_DURATION,
   COMMUTE_DAY_INTERVAL,
@@ -852,31 +853,30 @@ test('v4.3.0 destruction economy, cooldowns, version sync, topple/shatter/chain/
   assert.ok(m, 'sw-assets.js must declare gameVersion');
   assert.equal(GAME_VERSION, m[1], 'engine.js GAME_VERSION must match sw-assets.js gameVersion');
 
-  // 2. Economy & cooldown lifecycle in spectate mode
+  // 2. Unlimited free destruction & instant restore in spectate mode
   const g = new KonbiniActionGame(createRng(43));
   g.startSpectate();
-  assert.equal(g.sales, SPECTATE_INIT_BUDGET);
+  g.sales = 0;
+  assert.equal(BLAST_SPECS.walk.cost, 0);
+  assert.equal(BLAST_SPECS.walk.cooldown, 0);
+  assert.equal(BLAST_SPECS.drive.cost, 0);
+  assert.equal(BLAST_SPECS.drive.cooldown, 0);
+  assert.equal(BLAST_SPECS.fly.cost, 0);
+  assert.equal(BLAST_SPECS.fly.cooldown, 0);
+  assert.equal(RESTORE_COOLDOWN, 0);
   assert.equal(g.canBlast(), true);
   const first = g.consumeBlast();
   assert.equal(first.ok, true);
-  assert.equal(first.spec.cost, BLAST_SPECS.walk.cost);
-  assert.equal(g.sales, SPECTATE_INIT_BUDGET - BLAST_SPECS.walk.cost);
-  assert.equal(g.canBlast(), false);
-  assert.equal(g.consumeBlast().reason, 'cooldown');
-
-  // Cooldown recovers over time
-  stepFor(g, BLAST_SPECS.walk.cooldown + 0.1, 0.05);
+  assert.equal(g.sales, 0);
   assert.equal(g.canBlast(), true);
+  const second = g.consumeBlast();
+  assert.equal(second.ok, true);
 
-  // Insufficient funds rejected cleanly
-  g.sales = 100;
-  assert.equal(g.consumeBlast().reason, 'funds');
-
-  // Restore resets destroyedBuildings to 0 and tops up low budget
+  // Restore resets destroyedBuildings to 0 instantly with zero cooldown
   g.destroyedBuildings = 7;
   assert.equal(g.consumeRestore(), true);
   assert.equal(g.destroyedBuildings, 0);
-  assert.ok(g.sales >= 2000, 'restore should replenish low demolition budget');
+  assert.equal(g.restoreCooldown, 0);
 
   // 3. Topple fallingParts, glass shards, scorch marks, countInRadius, shatter & 1-hop chain collapse
   const sim = new DestructionSim({ getGroundY: () => 0, maxChunks: 400, cellSize: 2.5 });

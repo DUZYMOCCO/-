@@ -7,8 +7,8 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=31';
 import { createRoadMap } from './road-map.js?v=32';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=34';
-import { Konbini3DView } from './scene-controller.js?v=34';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=35';
+import { Konbini3DView } from './scene-controller.js?v=35';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -580,7 +580,17 @@ export default {
 
   processEvents() {
     const events = this.game.drainEvents();
+    const isDriveSim = this.game.phase === 'spectate';
     for (const ev of events) {
+      if (isDriveSim && (
+        ev.type === 'doorChime' || ev.type === 'punchWhiff' || ev.type === 'punchHit' ||
+        ev.type === 'punchWrong' || ev.type === 'checkout' || ev.type === 'scanItem' ||
+        ev.type === 'placeItems' || ev.type === 'fireworkPop' || ev.type === 'carAlarm' ||
+        ev.type === 'streetNoise' || ev.type === 'cleanMess' || ev.type === 'nuisanceAlert' ||
+        (ev.type === 'breachCrash' && ev.kind !== 'building')
+      )) {
+        continue;
+      }
       if (ev.type === 'doorChime') playDoorChime();
       else if (ev.type === 'punchWhiff') playPunchWhiff();
       else if (ev.type === 'punchHit') {
@@ -680,31 +690,26 @@ export default {
       this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
     }
     this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
+    this.ratingEl.classList.toggle('hidden', isSpectate);
     this.hitsEl.textContent = isSpectate
       ? `🏚️${g.destroyedBuildings}`
       : `💥${g.defeatedCount}`;
     if (this.restoreBtn) {
       this.restoreBtn.classList.toggle('hidden', !isSpectate || !g.hasRestorableTown());
-      const rCd = g.restoreCooldown > 0;
-      this.restoreBtn.disabled = rCd;
-      this.restoreBtn.textContent = rCd ? `⏳ ${g.restoreCooldown.toFixed(1)}s` : '町を復元';
+      this.restoreBtn.disabled = false;
+      this.restoreBtn.textContent = '町を復元';
     }
     this.repairCarBtn.classList.toggle('hidden', !g.canRepairCar());
     if (this.blastBtn && isSpectate) {
       const spec = g.getBlastSpec();
       const preview = this.view ? this.view.lastBlastPreview : null;
       const hitSuffix = (preview && preview.hitCount > 0) ? ` (${preview.hitCount}棟)` : '';
-      const onCd = g.blastCooldown > 0;
-      const noFunds = g.sales < spec.cost;
-      this.blastBtn.disabled = onCd || noFunds;
-      this.blastBtn.classList.toggle('insufficient', !onCd && noFunds);
-      if (onCd) {
-        this.blastBtn.textContent = `⏳ ${g.blastCooldown.toFixed(1)}s`;
-      } else {
-        this.blastBtn.textContent = `${spec.label} ¥${spec.cost.toLocaleString()}${hitSuffix}`;
-      }
+      this.blastBtn.disabled = false;
+      this.blastBtn.classList.remove('insufficient');
+      this.blastBtn.textContent = `${spec.label}${hitSuffix}`;
     }
     this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
+    this.salesEl.classList.toggle('hidden', isSpectate);
     if (this.todBtn) {
       const todIcons = { morning: '🌅', noon: '☀️', evening: '🌇', night: '🌙' };
       this.todBtn.textContent = todIcons[g.timeOfDay] || '🌇';
@@ -736,7 +741,7 @@ export default {
       this.crosshairEl.classList.toggle('target-warn', hasNormalTarget && !hasNuisanceTarget);
     }
 
-    if ((g.phase === 'playing' || isSpectate) && g.isNearStoreForHUD() && g.shoutTimer > 0) {
+    if (g.phase === 'playing' && g.shoutTimer > 0) {
       this.shoutEl.textContent = g.shoutText;
       this.shoutEl.classList.remove('hidden');
     } else {
@@ -744,8 +749,8 @@ export default {
     }
 
     const notice = g.getHUDNotice();
-    const suppressStoreNuisance = isSpectate && notice && /侵入|喫煙|落書き|棚荒らし|花火|酔っ払い/.test(notice.text);
-    if (notice && !suppressStoreNuisance) {
+    const suppressStoreNotice = isSpectate && notice && /非番|解体資金|店員|撃退|侵入|喫煙|落書き|棚荒らし|花火|酔っ払い|ぶち抜き|会計|ピッ！|レジ|片付け|万引き|待たせ|殴っ|店外/.test(notice.text);
+    if (notice && !suppressStoreNotice) {
       this.noticeEl.textContent = notice.text;
       this.noticeEl.className = `k3-notice show ${notice.tone}`;
     } else {

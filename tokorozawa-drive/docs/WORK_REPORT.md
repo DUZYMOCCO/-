@@ -1,5 +1,34 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-29 · v1.1.0（SW `v2`）
+
+### やったこと
+- **4km外周（500〜2,000m）の車のめり込み修正**
+  - 原因：5mセル（`0_0`, `0_-1`, `-1_0`, `-1_-1`, `-2_0`, `-2_-1`）のロード完了で `getUnifiedGroundY` が5m実標高へ下がった後も、既存の静的メッシュ（`mihara_outer_ortho_terrain`・`mihara_outer_roads`・`mihara_outer_road_lines`・`avenue` の `minor_roads`・`placeholder-houses`・`mihara_outer_beacons`）が古い100m粗標高のまま残っていた。
+  - `js/terrain-5m.js`：`isInsideDetailed1km` を `isCoveredBy4kmOrtho`（`[-2..1]^2`）へ広げ、±2km内の緑メッシュ二重描画を停止。`onCellReleased` を追加。
+  - `js/avenue.js`：`refreshRoadHeights()` を追加し、常駐 `r*` ページの `minor_roads` 頂点を再追従。
+  - `js/placeholder-houses.js`：`syncGround()` を追加し、壁・屋根のインスタンス行列を実標高へ追従。
+  - `js/mihara-town.js`：`mihara_outer_ortho_terrain` を `200×200`（`-0.22m`）、`mihara_outer_roads` を `6m` 分割（`+0.045m`）化し、5mセルのロード／解放時および `outerReady` 直後に `syncOuterMeshesForRegion()` で全外周メッシュを同期。
+  - `js/city-roads.js`：`depressCoarseMajorInCell()` を追加し、5mセル内の旧200m `city_major_roads` / `city_major_lines` を沈めて浮きを防止。
+- **破壊・復元のコスト＆クールダウン完全撤廃**
+  - `js/engine.js`：`BLAST_SPECS`（徒歩／車／空すべて `cost: 0, cooldown: 0`）・`RESTORE_COOLDOWN = 0` に変更し、`canBlast()` / `consumeBlast()` / `canRestore()` / `consumeRestore()` を無制限・即時実行に簡素化。
+  - `js/index.js`：ドライブ／見学中（`spectate`）は `⭐100%` と `¥` 表示を隠し、`💥 爆破` ボタンと `町を復元` ボタンから金額・待ち時間表示を撤去。
+- **僕アルバイト由来のテロップ・通知・マーカー・背景効果音の抑止**
+  - `js/engine.js`：開始通知を `'🚗 所沢ドライブシミュレータ'`、店舗前復帰を `'🏪 美原町へ戻りました'` に変更。
+  - `js/index.js`：`spectate` 中は `#k3-shout`（`'お客様は神様じゃねぇ！'` 等）を常に非表示にし、店員撃退・侵入・会計・レジ・片付け等の店舗通知および背景効果音（ドアチャイム・殴打・レジ・花火等）を抑止。車の衝突・クラクション・建物崩壊音は維持。
+  - `js/scene-controller.js`：`getProjectedMarkers()` で空飛行（`alt > 25m`）のランドマーク以外の店員・会計待ち・迷惑客マーカーを非表示化。
+- **バージョン・キャッシュ更新**
+  - `sw-assets.js` を `v2` / `1.1.0`、`engine.js` `GAME_VERSION` を `'1.1.0'`、内部 `?v=` を `35`（`terrain-5m.js` は `2`）へ更新。共有ハブファイルおよび `konbini-3d/` は無変更。
+
+### 検証結果
+- 単体テスト：`node --test --test-concurrency=1 tests\*.test.mjs` → **98/98 PASS**（無制限破壊・即時復元テストおよび `placeholderHouses.syncGround` テスト追加）
+- 実ブラウザQA（PC Chromium、`scripts/terrain_5m_qa.py`）：
+  - `04_outer_4km_5m_seam.png`（`x=584.9, z=11.3`, 標高 `68.27m`）：`roadMinusGround: +0.065m`, `roadMinusTerr: +0.36m`, `greenDup: false` — 車体後部バンパーまで舗装路上に cleanly 接地し、めり込み解消を確認
+  - `03_mihara_drive_day.png`：`blast: {'text': '💥 爆破 (4棟)', 'disabled': False}`、`shoutHidden: true`、`noticeText: ''`、`ratingHidden: true`、`salesHidden: true`（`🏪 美原町へ戻りました` のみ表示、テロップ・店員通知なし）
+  - `02_seibu_kyujo_hill_day.png`：`8km/h · 113.3m (-5.8%) 🏚️0`、`💥 爆破`（無料・即時）で急坂中央に接地
+- SWキャッシュ検証（`scripts/route_qa.py cache`）：`game-tokorozawa-drive-v2`（`1.1.0`, `159` files, `lazyBin: true`）で旧 `v1` の自動パージを確認
+- **未確認**：iPhone実機での描画・ストリーミング・走行FPS
+
 ## 2026-12-29 · v1.0.0（SW `v1` / ハブ `studio-shell-v245`）
 
 ### やったこと

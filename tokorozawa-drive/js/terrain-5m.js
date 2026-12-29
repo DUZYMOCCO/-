@@ -87,7 +87,7 @@ function elevationColorRGB(relM, slopePct) {
 /**
  * 5m地形ストリーミング＆近景地形メッシュ生成器
  */
-export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded } = {}) {
+export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded, onCellReleased } = {}) {
   const group = new THREE.Group();
   group.name = 'tokorozawa_terrain_5m';
   parent.add(group);
@@ -115,15 +115,16 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded 
     emissiveIntensity: 0.08,
   });
 
-  function isInsideDetailed1km(gx, gz) {
-    // 1km photo covers [-500..+500]^2 -> overlaps (-1,-1), (0,-1), (-1,0), (0,0)
-    return gx >= -1 && gx <= 0 && gz >= -1 && gz <= 0;
+  function isCoveredBy4kmOrtho(gx, gz) {
+    // 4km aerial ortho mesh covers [-2000..+2000]^2 -> cells gx,gz in [-2..1].
+    // Inside this range mihara_outer_ortho_terrain deforms directly to 5m instead of double-rendering.
+    return gx >= -2 && gx <= 1 && gz >= -2 && gz <= 1;
   }
 
   function buildVisualMesh(gx, gz, cm) {
-    // Outside 1km core, render a shaded 5m-sampled mesh at 10m grid spacing (101x101 = 20k tris)
+    // Outside 4km ortho, render a shaded 5m-sampled mesh at 10m grid spacing (101x101 = 20k tris)
     // so Sayama hills, valley walls, and road cuts look crisp right under the car!
-    if (isInsideDetailed1km(gx, gz)) return null;
+    if (isCoveredBy4kmOrtho(gx, gz)) return null;
     const seg = 100;
     const geo = new THREE.PlaneGeometry(TERRAIN_5M_SIZE, TERRAIN_5M_SIZE, seg, seg);
     geo.rotateX(-Math.PI * 0.5);
@@ -201,6 +202,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded 
     }
     resident.delete(key);
     evictedCount++;
+    if (onCellReleased) onCellReleased(key, rec.gx, rec.gz);
   }
 
   fetch(`${baseUrl}index.json?v=1`)

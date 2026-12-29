@@ -285,7 +285,7 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
       bldId: house.id,
     };
     colliders.push(box);
-    records.push({ wMesh, wIdx, wallMatrix, rIdx, roofMatrix, id: house.id });
+    records.push({ wMesh, wIdx, wallMatrix, rIdx, roofMatrix, id: house.id, house, roofH, foundation });
 
     if (destructionSim) {
       destructionSim.registerBuilding({
@@ -339,6 +339,42 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
       if (meshA) meshA.instanceMatrix.needsUpdate = true;
       if (meshB) meshB.instanceMatrix.needsUpdate = true;
       meshRoof.instanceMatrix.needsUpdate = true;
+    },
+    syncGround(getY, x0 = -Infinity, x1 = Infinity, z0 = -Infinity, z1 = Infinity) {
+      if (typeof getY !== 'function') return 0;
+      let dirtyA = false;
+      let dirtyB = false;
+      let dirtyRoof = false;
+      let updated = 0;
+      for (const rec of records) {
+        const h = rec.house;
+        if (h.x < x0 || h.x > x1 || h.z < z0 || h.z > z1) continue;
+        const gy = getY(h.x, h.z);
+        dummy.position.set(h.x, gy - rec.foundation, h.z);
+        dummy.rotation.set(0, -h.yaw, 0);
+        dummy.scale.set(h.w, h.h + rec.foundation, h.d);
+        dummy.updateMatrix();
+        rec.wallMatrix.copy(dummy.matrix);
+
+        dummy.position.set(h.x, gy + h.h - 0.05, h.z);
+        dummy.rotation.set(0, -h.yaw, 0);
+        dummy.scale.set(h.w, rec.roofH, h.d);
+        dummy.updateMatrix();
+        rec.roofMatrix.copy(dummy.matrix);
+
+        if (!localDestroyed.has(rec.id)) {
+          rec.wMesh.setMatrixAt(rec.wIdx, rec.wallMatrix);
+          meshRoof.setMatrixAt(rec.rIdx, rec.roofMatrix);
+          if (rec.wMesh === meshA) dirtyA = true;
+          else if (rec.wMesh === meshB) dirtyB = true;
+          dirtyRoof = true;
+        }
+        updated++;
+      }
+      if (dirtyA && meshA) meshA.instanceMatrix.needsUpdate = true;
+      if (dirtyB && meshB) meshB.instanceMatrix.needsUpdate = true;
+      if (dirtyRoof) meshRoof.instanceMatrix.needsUpdate = true;
+      return updated;
     },
     getStats() {
       return {

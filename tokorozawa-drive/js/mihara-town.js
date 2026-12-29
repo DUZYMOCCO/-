@@ -12,16 +12,16 @@ import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendEleva
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=34';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=35';
 import { createTownLife } from './town-life.js?v=33';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=33';
-import { createTerrain5m } from './terrain-5m.js?v=1';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
+import { createTerrain5m } from './terrain-5m.js?v=2';
 import { createRailways } from './railways.js?v=33';
 import { TIME_PRESETS } from './exterior-scenery.js?v=34';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=32';
-import { buildPlaceholderHouses } from './placeholder-houses.js?v=34';
+import { buildPlaceholderHouses } from './placeholder-houses.js?v=35';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
@@ -1001,6 +1001,10 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const outerHeight=(x,z)=>sampleOuterGroundY(outerData,x,z);
   let cityRoads=null;
   let terrain5m=null;
+  let outerTerrainMesh=null;
+  let outerRoadsMesh=null;
+  let outerRoadLinesMesh=null;
+  const outerBeacons=[];
   const getCoarseGroundY=(x,z)=>{
     const core=townData && outerData
       ? blendElevation(x,z,innerHeight,outerHeight)
@@ -1021,11 +1025,74 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     const s=t*t*(3-2*t);
     return coarse+(h5-coarse)*s;
   };
+  const syncOuterMeshesForRegion=(x0,x1,z0,z1)=>{
+    if(outerTerrainMesh){
+      const pos=outerTerrainMesh.geometry.attributes.position;
+      let dirty=false;
+      for(let i=0;i<pos.count;i++){
+        const vx=pos.getX(i),vz=pos.getZ(i);
+        if(vx<x0||vx>x1||vz<z0||vz>z1)continue;
+        const gy=getUnifiedGroundY(vx,vz);
+        const insideCore=Math.max(Math.abs(vx),Math.abs(vz))<500;
+        pos.setY(i,gy-(insideCore?0.45:0.22));
+        dirty=true;
+      }
+      if(dirty){
+        pos.needsUpdate=true;
+        outerTerrainMesh.geometry.computeVertexNormals();
+      }
+    }
+    if(outerRoadsMesh){
+      const pos=outerRoadsMesh.geometry.attributes.position;
+      let dirty=false;
+      for(let i=0;i<pos.count;i++){
+        const vx=pos.getX(i),vz=pos.getZ(i);
+        if(vx<x0||vx>x1||vz<z0||vz>z1)continue;
+        pos.setY(i,getUnifiedGroundY(vx,vz)+0.045);
+        dirty=true;
+      }
+      if(dirty){
+        pos.needsUpdate=true;
+        outerRoadsMesh.geometry.computeBoundingSphere?.();
+      }
+    }
+    if(outerRoadLinesMesh){
+      const pos=outerRoadLinesMesh.geometry.attributes.position;
+      let dirty=false;
+      for(let i=0;i<pos.count;i++){
+        const vx=pos.getX(i),vz=pos.getZ(i);
+        if(vx<x0||vx>x1||vz<z0||vz>z1)continue;
+        pos.setY(i,getUnifiedGroundY(vx,vz)+0.105);
+        dirty=true;
+      }
+      if(dirty){
+        pos.needsUpdate=true;
+        outerRoadLinesMesh.geometry.computeBoundingSphere?.();
+      }
+    }
+    avenue.refreshRoadHeights?.(getUnifiedGroundY,x0,x1,z0,z1);
+    placeholderHouses?.syncGround?.(getUnifiedGroundY,x0,x1,z0,z1);
+    for(const b of outerBeacons){
+      if(b.x<x0||b.x>x1||b.z<z0||b.z>z1)continue;
+      const gy=getUnifiedGroundY(b.x,b.z);
+      b.rm.position.y=gy+0.6;
+      b.pm.position.y=gy+21;
+    }
+  };
+  const onTerrainCellChanged=(key,gx,gz)=>{
+    if(gx>=-2 && gx<=1 && gz>=-2 && gz<=1){
+      syncOuterMeshesForRegion(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
+    }
+  };
   terrain5m=createTerrain5m(THREE,townGroup,{
     getCoarseGroundY,
     onCellLoaded(key,gx,gz){
+      onTerrainCellChanged(key,gx,gz);
       cityRoads?.refreshCellFor5m?.(key,gx,gz);
       if(ready)refreshMap();
+    },
+    onCellReleased(key,gx,gz){
+      onTerrainCellChanged(key,gx,gz);
     },
   });
   let network=null,mapData=null,roadside=null,gardens=null,major=[];
@@ -1279,8 +1346,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       major=decodeRoads(odata.r,1);
       refreshMap();
 
-      // The outer 25 m grid uses the same elevation as the core on the 500 m seam.
-      const oTerrainGeo = new THREE.PlaneGeometry(4000, 4000, 160, 160);
+      // The outer 20 m grid deforms dynamically to live 5 m terrain cells when they finish loading.
+      const oTerrainGeo = new THREE.PlaneGeometry(4000, 4000, 200, 200);
       oTerrainGeo.rotateX(-Math.PI * 0.5);
       const oPos = oTerrainGeo.attributes.position;
       for (let i = 0; i < oPos.count; i++) {
@@ -1288,7 +1355,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const vz = oPos.getZ(i);
         const gy = getUnifiedGroundY(vx, vz);
         const insideCore = Math.max(Math.abs(vx), Math.abs(vz)) < 500;
-        oPos.setY(i, gy - (insideCore ? 0.45 : 0.14));
+        oPos.setY(i, gy - (insideCore ? 0.45 : 0.22));
       }
       oTerrainGeo.computeVertexNormals();
       const oOrthoTex = texLoader.load(outerOrthoUrl);
@@ -1306,11 +1373,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         envMapIntensity: 0.10,
       });
       orthoRefs.push(oTerrainMat);
-      const oTerrainMesh = new THREE.Mesh(oTerrainGeo, oTerrainMat);
-      oTerrainMesh.name = 'mihara_outer_ortho_terrain';
-      townGroup.add(oTerrainMesh);
+      outerTerrainMesh = new THREE.Mesh(oTerrainGeo, oTerrainMat);
+      outerTerrainMesh.name = 'mihara_outer_ortho_terrain';
+      townGroup.add(outerTerrainMesh);
 
-      // 2. 4km×4km 外側道路リボン＆幹線中央破線（2ドローコール）
+      // 2. 4km×4km 外側道路リボン＆幹線中央破線（6m分割で5m地形へリアルタイム追従・2ドローコール）
       const oRoadBucket = createGeoBucket();
       const oDashBucket = createGeoBucket();
       for (const rd of odata.r || []) {
@@ -1325,14 +1392,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           if (tLen < 0.8) continue;
           const ux = (ax1 - ax0) / tLen, uz = (az1 - az0) / tLen;
           const rx = -uz * halfW, rz = ux * halfW;
-          const steps = Math.max(1, Math.ceil(tLen / 12.0));
+          const steps = Math.max(1, Math.ceil(tLen / 6.0));
           for (let s = 0; s < steps; s++) {
             const k0 = s / steps, k1 = (s + 1) / steps;
             const sx0 = ax0 + (ax1 - ax0) * k0, sz0 = az0 + (az1 - az0) * k0;
             const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
             const mx = (sx0 + sx1) * 0.5, mz = (sz0 + sz1) * 0.5;
             if (Math.max(Math.abs(mx),Math.abs(mz)) < 488) continue;
-            const edge=(x,z)=>[x,getUnifiedGroundY(x,z)+.032,z];
+            const edge=(x,z)=>[x,getUnifiedGroundY(x,z)+.045,z];
             appendOrientedQuad(
               oRoadBucket,
               edge(sx0 - rx, sz0 - rz),
@@ -1349,8 +1416,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
               const px0 = ax0 + ux * d, pz0 = az0 + uz * d;
               const px1 = ax0 + ux * (d + 4.5), pz1 = az0 + uz * (d + 4.5);
               if (Math.abs(px0) < 495 && Math.abs(pz0) < 495) continue;
-              const ay = getUnifiedGroundY(px0, pz0) + 0.09;
-              const by = getUnifiedGroundY(px1, pz1) + 0.09;
+              const ay = getUnifiedGroundY(px0, pz0) + 0.105;
+              const by = getUnifiedGroundY(px1, pz1) + 0.105;
               appendOrientedQuad(
                 oDashBucket,
                 [px0 - nx, ay, pz0 - nz],
@@ -1380,8 +1447,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         polygonOffsetUnits: -1,
       });
       surfaceMats.push({ mat: oRoadMat, dayColor: '#90959c', nightColor: '#8892a2', nightEmissive: 0.28 });
-      finalizeBucket(THREE, oRoadBucket, oRoadMat, townGroup, 'mihara_outer_roads');
-      finalizeBucket(THREE, oDashBucket, new THREE.MeshBasicMaterial({ color: '#cfd8e3' }), townGroup, 'mihara_outer_road_lines');
+      outerRoadsMesh = finalizeBucket(THREE, oRoadBucket, oRoadMat, townGroup, 'mihara_outer_roads');
+      outerRoadLinesMesh = finalizeBucket(THREE, oDashBucket, new THREE.MeshBasicMaterial({ color: '#cfd8e3' }), townGroup, 'mihara_outer_road_lines');
 
       // 3. 4km×4km 鉄道路線（西武新宿線・西武池袋線 — 3Dバラスト・PC枕木・鋼製レール・架線柱）
       const outerRailLines = [];
@@ -1412,6 +1479,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           const pm = new THREE.Mesh(pillarGeo, pillarMat);
           pm.position.set(lm.x, gy + 21, lm.z);
           bGroup.add(rm, pm);
+          outerBeacons.push({ rm, pm, x: lm.x, z: lm.z });
         }
         townGroup.add(bGroup);
       }
@@ -1457,6 +1525,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       );
       applyPresetToRefs(currentTimeOfDay);
       outerReady = true;
+      // In case any ±2km 5m cells finished loading before arteries.json finished, re-sync all outer meshes.
+      syncOuterMeshesForRegion(-2020, 2020, -2020, 2020);
       tryBuildPlaceholderHouses();
     })
     .catch((err) => {

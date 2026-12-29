@@ -269,7 +269,31 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       if (!abort.signal.aborted) {failed.set(key,performance.now()+15000);console.warn('cell',key,e);}
     }).finally(()=>loading.delete(key));
   }
-  return {soil,grit,initTrees,update,fixtures,
+  function refreshRoadHeights(getY, x0 = -Infinity, x1 = Infinity, z0 = -Infinity, z1 = Infinity) {
+    if (typeof getY !== 'function') return 0;
+    let updated = 0;
+    for (const [key, root] of current.entries()) {
+      if (!key.startsWith('r')) continue;
+      const mesh = root.getObjectByName('minor_roads');
+      const pos = mesh?.geometry?.attributes?.position;
+      if (!pos) continue;
+      let dirty = false;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        if (vx < x0 || vx > x1 || vz < z0 || vz > z1) continue;
+        pos.setY(i, getY(vx, vz) + 0.032);
+        dirty = true;
+        updated++;
+      }
+      if (dirty) {
+        pos.needsUpdate = true;
+        mesh.geometry.computeBoundingSphere?.();
+      }
+    }
+    return updated;
+  }
+  return {soil,grit,initTrees,update,refreshRoadHeights,fixtures,
     setRoads(pages,factory){roads=pages;roadFactory=factory;},
     stats:()=>({resident:[...current.keys()],loaded,evicted,treesReady,limit,failed:failed.size,
       treeLOD:treeSets.map(s=>s.meshes.slice(2).map(m=>m.count))}),

@@ -44,14 +44,14 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '1.0.0';
+export const GAME_VERSION = '1.1.0';
 export const SEIBU_KYUJO_SPAWN = { x: -4274.1, z: -3708.2, yaw: 0.748, label: '西武球場前の急坂（7.7%・5m実地形）' };
 export const BLAST_SPECS = {
-  walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
-  drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
-  fly:   { cost: 1200, cooldown: 4.5, radius: 24, maxDist: 680, power: 30, label: '☄️ メテオ' },
+  walk:  { cost: 0, cooldown: 0, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
+  drive: { cost: 0, cooldown: 0, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },
+  fly:   { cost: 0, cooldown: 0, radius: 24, maxDist: 680, power: 30, label: '☄️ メテオ' },
 };
-export const RESTORE_COOLDOWN = 2.0;
+export const RESTORE_COOLDOWN = 0;
 export const SPECTATE_INIT_BUDGET = 5000;
 
 export const SHIFT_DURATION = 90;
@@ -423,7 +423,7 @@ export class KonbiniActionGame {
     this.spawnTimer = 1.0;
     this.nuisanceTimer = 1.6;
     this.sales = Math.max(this.sales, SPECTATE_INIT_BUDGET);
-    this._setNotice(`👀 非番で見学中：解体資金 ¥${this.sales.toLocaleString()} を支給！`, 'info', 2.8);
+    this._setNotice('🚗 所沢ドライブシミュレータ', 'info', 2.0);
   }
 
   canEndShiftAtExit() {
@@ -539,7 +539,7 @@ export class KonbiniActionGame {
       this.player.pitch = -0.04;
       this.player.alt = 0;
     }
-    this._setNotice('🏪 ミニ撃ストップ前へ戻りました', 'info', 1.8);
+    this._setNotice('🏪 美原町へ戻りました', 'info', 1.8);
     return true;
   }
 
@@ -576,9 +576,7 @@ export class KonbiniActionGame {
   }
 
   canBlast() {
-    if (this.phase !== 'spectate') return false;
-    const spec = this.getBlastSpec();
-    return this.blastCooldown <= 0 && this.sales >= spec.cost;
+    return this.phase === 'spectate';
   }
 
   consumeBlast() {
@@ -586,16 +584,6 @@ export class KonbiniActionGame {
     if (this.phase !== 'spectate') {
       return { ok: false, reason: 'mode', spec };
     }
-    if (this.blastCooldown > 0) {
-      this._setNotice(`⏳ リチャージ中… (${this.blastCooldown.toFixed(1)}秒)`, 'info', 1.2);
-      return { ok: false, reason: 'cooldown', spec };
-    }
-    if (this.sales < spec.cost) {
-      this._setNotice(`💸 資金不足！（必要 ¥${spec.cost.toLocaleString()} / 復元で補給可）`, 'danger', 1.8, true);
-      return { ok: false, reason: 'funds', spec };
-    }
-    this.sales -= spec.cost;
-    this.blastCooldown = spec.cooldown;
     return { ok: true, spec };
   }
 
@@ -604,7 +592,7 @@ export class KonbiniActionGame {
   }
 
   canRestore() {
-    return this.phase === 'spectate' && this.hasRestorableTown() && this.restoreCooldown <= 0;
+    return this.phase === 'spectate' && this.hasRestorableTown();
   }
 
   canRepairCar() {
@@ -621,16 +609,11 @@ export class KonbiniActionGame {
 
   consumeRestore() {
     if (!this.canRestore()) return false;
-    this.restoreCooldown = RESTORE_COOLDOWN;
+    this.restoreCooldown = 0;
     this.hasTownDamage = false;
     this.hasRagdoll = false;
     this.destroyedBuildings = 0;
-    if (this.sales < 2000) {
-      this.sales = 3000;
-      this._setNotice('🔄 美原町を復元！解体資金を ¥3,000 に補充しました', 'info', 2.2);
-    } else {
-      this._setNotice('🔄 美原町を復元しました', 'info', 1.8);
-    }
+    this._setNotice('🔄 街を復元しました', 'info', 1.6);
     return true;
   }
 
