@@ -1,8 +1,8 @@
 // 僕、アルバイトォォ！3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['konbini-3d'] = {
-  version: 'v29',
-  gameVersion: '4.9.0',
+  version: 'v30',
+  gameVersion: '4.10.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -30,6 +30,11 @@ self.GAME_ASSETS['konbini-3d'] = {
     'js/roadside-gardens.js',
     'assets/avenue/clearance.json',
     'js/road-map.js',
+    'js/city-plan.js',
+    'js/plan-ground.js',
+    'assets/map/plan/city.json',
+    'assets/map/plan/local.json',
+    // assets/map/plan/outer.json is cached on first zoom beyond the playable square.
     'vendor/cannon-es-0.20.0.js',
     'vendor/cannon-es-LICENSE.txt',
     'js/crash-view.js',

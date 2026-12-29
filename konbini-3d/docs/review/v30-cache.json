@@ -1,0 +1,15 @@
+{
+  "towns": 165,
+  "near": 1162,
+  "lazy": true,
+  "gameVersion": "4.10.0",
+  "revision": "188",
+  "loader": true,
+  "init": "function",
+  "files": 133,
+  "outerAfterFirstZoom": 2474,
+  "keys": [
+    "studio-shell-v244",
+    "game-konbini-3d-v30"
+  ]
+}

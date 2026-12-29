@@ -11,7 +11,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=29';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, clearTownColliders } from './engine.js?v=29';
+import { setTownColliders, clearTownColliders } from './engine.js?v=30';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 
 const SKY_LANDMARKS = [

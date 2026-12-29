@@ -5,9 +5,10 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
+import { createCityPlan } from './city-plan.js?v=30';
 import { createRoadMap } from './road-map.js?v=29';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=29';
-import { Konbini3DView } from './scene-controller.js?v=29';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=30';
+import { Konbini3DView } from './scene-controller.js?v=30';
 import {
   unlockSfx,
   playMaterialImpact,
@@ -40,7 +41,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=28', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=30', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -70,6 +71,14 @@ export default {
     this.buildDOM();
     this.roadMap=createRoadMap(this.rootEl);
     this.view = new Konbini3DView(this.canvas);
+    this.cityPlan=createCityPlan(this.rootEl,this.view,this.game,()=>{
+      this.keys.clear();
+      this.stickPointerId=this.lookPointerId=null;
+      this.stickVec.x=this.stickVec.y=0;
+      this.stickBase.classList.add('hidden');
+      this.game.player.looking=false;
+      this.game.setFlyVertical(0);
+    });
     this.handleResize();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.rootEl);
@@ -327,7 +336,7 @@ export default {
     // 左画面タッチ＝仮想スティック、右画面ドラッグ＝視点回転、右クイックタップ＝殴る！
     this.onPointerDown = (e) => {
       if (this.game.phase !== 'playing' && this.game.phase !== 'spectate') return;
-      if (e.target.closest('button, .k3-modal')) return;
+      if (this.cityPlan.open || e.target.closest('button, .k3-modal')) return;
       e.preventDefault();
       unlockSfx();
       const rect = this.rootEl.getBoundingClientRect();
@@ -426,6 +435,7 @@ export default {
 
     // PC キーボード操作
     this.onKeyDown = (e) => {
+      if(this.cityPlan.keydown(e))return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
       if (this.game.phase === 'spectate') {
@@ -454,6 +464,7 @@ export default {
       }
     };
     this.onKeyUp = (e) => {
+      if(this.cityPlan.open)return;
       const k = e.key.toLowerCase();
       this.keys.delete(k);
       if (this.game.phase === 'spectate' && this.game.player.travelMode === 'fly') {
@@ -469,6 +480,7 @@ export default {
   },
 
   handleResize() {
+    this.cityPlan?.resize();
     const r = this.rootEl.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) this.view.resize(r.width, r.height);
   },
@@ -721,6 +733,10 @@ export default {
     if (this.destroyed) return;
     const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
     this.lastTime = now;
+    if(this.cityPlan.open){
+      this.rafId=requestAnimationFrame(this.loop);
+      return;
+    }
 
     // 移動ベクトル統合（左スティック＋キーボードWASD）
     let fwd = this.stickVec.y;
@@ -749,6 +765,7 @@ export default {
     }
     this.game.step(dt);
     this.processEvents();
+    this.cityPlan.update();
     this.view.render(this.game, dt, moving);
     for (const kind of this.view.store.miharaTown.drainImpacts()) playMaterialImpact(kind);
     this.syncHUD();
@@ -758,6 +775,8 @@ export default {
 
   destroy() {
     this.destroyed = true;
+    this.cityPlan?.dispose();
+    this.cityPlan=null;
     this.roadMap?.dispose();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);

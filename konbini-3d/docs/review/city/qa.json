@@ -1,0 +1,24 @@
+{
+  "overview": [
+    "city.json?v=30",
+    "local.json?v=30"
+  ],
+  "here": "美原町一丁目\n建物あり 8　建築予定 1",
+  "picked": "美原町一丁目　027001-007\n建物あり　／　ゲーム内街区",
+  "far": "東所沢一丁目\n広域計画 37",
+  "air": {
+    "tiles": 42,
+    "pos": [
+      -800,
+      -735,
+      350
+    ],
+    "mode": "fly"
+  },
+  "requests": [
+    "city.json?v=30",
+    "local.json?v=30",
+    "outer.json?v=30"
+  ],
+  "errors": []
+}
