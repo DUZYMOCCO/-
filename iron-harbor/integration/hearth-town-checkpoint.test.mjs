@@ -182,3 +182,50 @@ test('boarding never invents or pulls a vehicle from another landing',()=>{
  assert.equal(townDriveStart('sea',null),null);
  assert.equal(townDriveStart(undefined,null),null);
 });
+
+
+test('lake road steering follows the chase camera in both travel directions',()=>{
+ for(const a of [0,Math.PI]){
+  for(const steer of [-1,1]){
+   for(const gas of [-1,1]){
+    const start=newDrive(59,a);
+    let p=start;
+    for(let i=0;i<15;i++)p=drive(p,{gas,steer},.05);
+    const screenRight=-(p.x-start.x)*Math.cos(a)+(p.z-start.z)*Math.sin(a);
+    assert.ok(screenRight*steer>0,'rear camera lateral displacement matches the steering button');
+    assert.ok((p.a-start.a)*steer*gas<0,'reversing changes the heading response, not the steering wheel');
+   }
+  }
+ }
+});
+
+
+test('wall contact keeps the safe along-wall motion without letting the hull through',()=>{
+ for(const side of [-1,1]){
+  for(const gas of [-1,1]){
+   const a=side*gas*.42;
+   let p={...newDrive(95,a),x:side*2.65,v:gas*3};
+   assert.ok(clearance(p));
+   let slid=0,contact=0;
+   for(let i=0;i<35;i++){
+    const prior=p;
+    p=drive(p,{gas},1/60);
+    assert.ok(clearance(p),'the complete hull stays inside the road');
+    if(p.bump){contact++;slid+=Math.abs(p.z-prior.z);}
+   }
+   assert.ok(contact>5,'the vehicle actually touches the wall');
+   assert.ok(slid>.65,'the vehicle continues along the wall');
+  }
+ }
+});
+
+test('wall sliding does not pass the closed water gate or push a stalled car',()=>{
+ const start={...newDrive(wetGate-3.1),v:3};
+ assert.ok(clearance(start));
+ const p=drive(start,{gas:1},.05);
+ assert.equal(p.bump,true);
+ assert.equal(p.z,start.z);
+ assert.equal(p.v,0);
+ assert.equal(p.odo,0);
+ assert.ok(drive(p,{gas:-1},.05).z<p.z,'reverse gets the vehicle off the barrier');
+});
