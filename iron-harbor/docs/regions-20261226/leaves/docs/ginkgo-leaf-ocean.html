@@ -11,7 +11,9 @@
   #ginkgo-view{display:block;width:100vw;height:100vh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   #ginkgo-run{position:fixed;right:calc(env(safe-area-inset-right,0px) + var(--ginkgo-run-margin,14px));bottom:calc(env(safe-area-inset-bottom,0px) + var(--ginkgo-run-margin,14px));width:var(--ginkgo-run-size,52px);height:var(--ginkgo-run-size,52px);padding:0;border:1px solid rgba(255,238,186,.88);border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffe28a,#e2a530 62%,#9c6a1c);box-shadow:0 2px 10px rgba(70,44,8,.32);color:#3d2a08;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   #ginkgo-run[hidden]{display:none}
-  #ginkgo-run svg{width:64%;height:64%;display:block;pointer-events:none}
+  #ginkgo-run{min-width:54px;min-height:48px;grid-template-rows:20px 12px;align-content:center;gap:1px}
+  #ginkgo-run svg{width:24px;height:20px;display:block;pointer-events:none}
+  #ginkgo-run span{font:700 10px/1 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
   #ginkgo-run:active{filter:brightness(1.12)}
   #ginkgo-run:focus-visible{outline:2px solid #4a3410;outline-offset:3px}
   #ginkgo-note{position:fixed;inset:50% 16px auto;transform:translateY(-50%);text-align:center;font-size:15px;pointer-events:none}
@@ -26,6 +28,11 @@
   #leaf-forward .tap-hand{fill:#4f3223;stroke-linejoin:round}
   #leaf-forward .hold-arc{stroke-width:3;stroke-dasharray:50.27;stroke-linecap:round}
   #leaf-forward.used .leaf-forward-hint{display:none}
+  #leaf-forward:not(.used){grid-template-rows:20px 13px;align-content:center;gap:1px}
+  #leaf-forward .leaf-hold-label{font:700 10px/1 system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+  #leaf-forward.used .leaf-hold-label{display:none}
+  #leaf-forward:not(.used) .leaf-forward-hint{right:-17px}
+
   @media(prefers-reduced-motion:no-preference){
     #leaf-forward .leaf-forward-hint{animation:salt-hold-press 2.3s ease-in-out 2}
     #leaf-forward .hold-arc{animation:salt-hold-ring 2.3s linear 2}
@@ -36,13 +43,14 @@
 </style>
 </head>
 <body>
-<canvas id="ginkgo-view" aria-label="黄金のイチョウ並木に実物のイチョウのGLBを置き、運転目線で眺める非公開の独立試作。止まって眺めるか、少し走らせて眺められます"></canvas>
-<button id="ginkgo-run" type="button" aria-label="並木道を少し走る" hidden>
+<canvas id="ginkgo-view" aria-label="黄金のイチョウ並木の走行画面"></canvas>
+<button id="ginkgo-run" type="button" aria-label="並木道を自動で少し走る" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M12 20.4V10.6M12 10.6 7.4 14.4M12 10.6l4.6 3.8M12 10.6c-3.1-.3-5.3-2.2-5.7-5.3 3 .2 5.2 2.1 5.7 5.3Zm0 0c3.1-.3 5.3-2.2 5.7-5.3-3 .2-5.2 2.1-5.7 5.3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7 4.5l11 7.5L7 19.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
+  <span aria-hidden="true">自動走行</span>
 </button>
-<button id="leaf-forward" type="button" aria-label="前進（押している間）"><svg class="leaf-forward-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg><svg class="leaf-forward-hint" aria-hidden="true" viewBox="0 0 48 43"><circle cx="17" cy="13" r="8"/><circle class="hold-arc" cx="17" cy="13" r="8" transform="rotate(-90 17 13)"/><path class="tap-hand" d="M21 35l-6-8c-2-3 1-5 3-3l2 2-3-12c-1-4 3-5 4-1l3 8 2-1 4 1 3 3 3 2 1 6-2 7-10 2z"/></svg></button>
+<button id="leaf-forward" type="button" aria-label="前進（押している間）"><svg class="leaf-forward-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg><span class="leaf-hold-label" aria-hidden="true">長押し</span><svg class="leaf-forward-hint" aria-hidden="true" viewBox="0 0 48 43"><circle cx="17" cy="13" r="8"/><circle class="hold-arc" cx="17" cy="13" r="8" transform="rotate(-90 17 13)"/><path class="tap-hand" d="M21 35l-6-8c-2-3 1-5 3-3l2 2-3-12c-1-4 3-5 4-1l3 8 2-1 4 1 3 3 3 2 1 6-2 7-10 2z"/></svg></button>
 <p id="ginkgo-note" role="status" hidden></p>
 <script type="importmap">{"imports":{"./astra-horizon-leaves.js":"./astra-horizon-leaves.js?v=leaf-r2","./astra-trees-drive.js":"./astra-trees-drive.js?v=leaf-r2","./ginkgo-avenue.js":"./ginkgo-avenue.js?v=leaf-r2","./ginkgo-avenue-core.js":"./ginkgo-avenue-core.js?v=leaf-r2","./wide-leaf-horizon.js":"./wide-leaf-horizon.js?v=leaf-r2","./ginkgo-tree-proxy.js":"./ginkgo-tree-proxy.js?v=leaf-r2","./astra-leafsea.js":"./astra-leafsea.js?v=leaf-r2","./scarlet-maple-core.js":"./scarlet-maple-core.js?v=leaf-r2","./scarlet-maple-drive.js":"./scarlet-maple-drive.js?v=leaf-r2","./scarlet-maple-drive-blue.js":"./scarlet-maple-drive-blue.js?v=leaf-r2"}}</script>
 <script type="module">
