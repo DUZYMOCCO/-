@@ -70,7 +70,8 @@ function hasGroundQuery(search = '') {
 // window/document は参照しない。親 search の取得と同一オリジン確認は呼び出し側。
 export function groundCandidateRequestedInFrame(search = '', parentSearch = '') {
   if (hasGroundQuery(search)) return groundCandidateEnabled(search);
-  return groundCandidateEnabled(parentSearch);
+  if (hasGroundQuery(parentSearch)) return groundCandidateEnabled(parentSearch);
+  return new URLSearchParams(search).get('groundDefault') === 'b';
 }
 
 function errorText(error) {
