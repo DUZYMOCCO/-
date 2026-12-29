@@ -4,25 +4,26 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=39';
-import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=38';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=40';
+import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=40';
 import {HOME_LOTS,HOME} from './home-plan.js?v=38';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=39';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=39';
-import { createTownLife } from './town-life.js?v=39';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=40';
+import { createTownLife } from './town-life.js?v=40';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
-import { createTerrain5m } from './terrain-5m.js?v=3';
+import { createTerrain5m } from './terrain-5m.js?v=40';
+import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
 import { createRoadsideScenery } from './roadside-scenery.js?v=38';
-import { createRailways } from './railways.js?v=39';
-import { TIME_PRESETS } from './exterior-scenery.js?v=37';
+import { createRailways } from './railways.js?v=40';
+import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
-import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=32';
+import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
 import { buildPlaceholderHouses } from './placeholder-houses.js?v=35';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC];
@@ -462,7 +463,7 @@ function restoreAllSlices(backupStore, extraMeshSets) {
 /**
  * 弥生町歩道橋（3スパン立体鋼製歩道橋・支柱・転落防止柵・階段付き！2ドローコール）
  */
-function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) {
+function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr, groundFn) {
   const op = townData?.meta?.overpass || {
     A: [-137.0, -28.9],
     B: [-144.7, -9.6],
@@ -475,13 +476,14 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
   const deckH = 5.2;
 
   const nodes = [op.A, op.B, op.C, op.D];
-  const nodeY = nodes.map(([nx, nz]) => sampleTownGroundY(townData, nx, nz) + deckH);
+  const nodeY = nodes.map(([nx, nz]) => groundFn(nx, nz) + deckH);
 
-  // 支柱＋基礎＋コライダー
+  // 支柱＋深埋め基礎＋フーチング台座＋コライダー
   for (let i = 0; i < nodes.length; i++) {
     const [px, pz] = nodes[i];
-    const gy = sampleTownGroundY(townData, px, pz);
-    appendBox(steelBucket, px, (gy - 0.5 + nodeY[i]) * 0.5, pz, 0.72, nodeY[i] - gy + 0.5, 0.72);
+    const gy = groundFn(px, pz);
+    appendBox(steelBucket, px, (gy - 1.1 + nodeY[i]) * 0.5, pz, 0.72, nodeY[i] - gy + 1.1, 0.72);
+    appendBox(deckBucket, px, gy - 0.15, pz, 1.38, 1.05, 1.38);
     // 踊り場デッキ
     appendBox(steelBucket, px, nodeY[i] - 0.25, pz, 2.8, 0.52, 2.8);
     appendBox(deckBucket, px, nodeY[i] + 0.03, pz, 2.6, 0.06, 2.6);
@@ -531,7 +533,7 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
     const stairW = 1.65;
     const ex = st.top[0] + st.dx * stairLen;
     const ez = st.top[1] + st.dz * stairLen;
-    const ey = sampleTownGroundY(townData, ex, ez) + 0.14;
+    const ey = groundFn(ex, ez) + 0.14;
     const sNx = -st.dz;
     const sNz = st.dx;
     appendBeamBetween(steelBucket, st.top[0], st.topY - 0.15, st.top[1], ex, ey, ez, stairW, 0.36);
@@ -541,8 +543,8 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
       const oz = sNz * (stairW * 0.5 - 0.06) * side;
       appendBeamBetween(steelBucket, st.top[0] + ox, st.topY + 0.98, st.top[1] + oz, ex + ox, ey + 0.98, ez + oz, 0.08, 0.08);
     }
-    // 接地台
-    appendBox(steelBucket, ex, ey - 0.12, ez, 2.0, 0.45, 2.0);
+    // 接地台（5m地形下端まで確実に埋設）
+    appendBox(steelBucket, ex, ey - 0.42, ez, 2.0, 1.05, 2.0);
   }
 
   const msMill = pbr?.sets?.ms_mill_steel || null;
@@ -582,7 +584,7 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
     cx: (minX + maxX) * 0.5,
     cz: (minZ + maxZ) * 0.5,
     minX, maxX, minZ, maxZ,
-    gy: sampleTownGroundY(townData, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5),
+    gy: groundFn((minX + maxX) * 0.5, (minZ + maxZ) * 0.5),
     h: 6.8,
     color: '#8aa4bc',
     roofColor: '#4f5763',
@@ -598,9 +600,16 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr) 
 /**
  * 2023年新築・地上8階建「所沢美原総合病院」（メイン病棟・玄関棟・車寄せキャノピー・屋上看板）
  */
-function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders, pbr, emissiveMats, dayNightMats) {
+function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders, pbr, emissiveMats, dayNightMats, groundFn) {
   const lot = townData?.meta?.hospitalLot || { cx: 290.0, cz: -32.0, minX: 266.0, maxX: 314.0, minZ: -56.0, maxZ: -8.0, h: 28.0 };
-  const gy = sampleTownGroundY(townData, lot.cx, lot.cz);
+  const hospFootprint = [
+    [lot.cx - 21.2, lot.cz - 19.2],
+    [lot.cx + 21.2, lot.cz - 19.2],
+    [lot.cx + 21.2, lot.cz + 24.2],
+    [lot.cx - 21.2, lot.cz + 24.2],
+  ];
+  const hospElev = computeFootprintElevation(hospFootprint, groundFn);
+  const gy = hospElev.padY;
   const msConc = pbr?.sets?.ms_concrete || null;
 
   const wallMat = new THREE.MeshStandardMaterial({
@@ -659,6 +668,11 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
   const hospWallMesh = finalizeBucket(THREE, bodyBucket, wallMat, townGroup, 'mihara_hospital_walls');
 
   const detailBucket = createGeoBucket();
+  // MatSynth コンクリート擁壁基礎テラス（5m斜面下端まで完全埋設）＋車寄せスロープ
+  const plinthH = Math.max(0.8, gy - hospElev.foundationBot);
+  appendBox(detailBucket, lot.cx, (gy + hospElev.foundationBot) * 0.5, lot.cz + 2.5, 43.2, plinthH, 44.2, 4.0, 0.5);
+  const approachY = groundFn(lot.cx, lot.cz + 29.0);
+  appendBeamBetween(detailBucket, lot.cx, gy - 0.04, lot.cz + 24.2, lot.cx, approachY + 0.02, lot.cz + 29.6, 14.0, 0.22);
   // 屋上ペントハウス機械室＆パラペット
   appendBox(detailBucket, lot.cx, gy + lot.h + 2.0, lot.cz - 4.0, 18.0, 4.0, 12.0);
   appendBox(detailBucket, lot.cx, gy + lot.h + 0.35, lot.cz - 2.0, 43.0, 0.7, 35.0);
@@ -718,13 +732,13 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
   };
 }
 
-function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenueTreeSpots, pbr, lampRefs, poolRefs, avenue, network) {
+function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenueTreeSpots, pbr, lampRefs, poolRefs, avenue, network, groundFn) {
   const lm = (townData.landmarks || []).find((l) => l.name && l.name.includes('美原小学校'));
   const baseSchoolX = lm ? lm.x : 109.0;
   const baseSchoolZ = lm ? lm.z : 83.4;
 
   // 美原小学校の実在プール水面（航空写真より x=161.8, z=127.1）
-  const poolY = sampleTownGroundY(townData, 161.8, 127.1) + 0.08;
+  const poolY = groundFn(161.8, 127.1) + 0.08;
   const poolWater = new THREE.Mesh(
     new THREE.PlaneGeometry(25.0, 13.5),
     new THREE.MeshStandardMaterial({
@@ -739,28 +753,50 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   poolWater.position.set(161.8, poolY, 127.1);
   townGroup.add(poolWater);
 
-  // 校庭道路沿いコンクリート塀基礎＋フェンス支柱（歩道外側 z=26.6 に整列！）
+  // 校庭道路沿いコンクリート擁壁塀＋フェンス（5m実地形に沿って約4.5m刻みで連続追従！）
   const baseWallBucket = createGeoBucket();
   const fenceBucket = createGeoBucket();
-  const fy = sampleTownGroundY(townData, 95, 26.6);
+  const fyGate = groundFn(64.3, 26.6);
   // The wall stops at the open gate. Keep the same spans for the physics proxies.
   avenue.fixtures.push(
     {kind:'fence',x:57.5,z:26.6,w:3.5,l:.175,height:.90},
     {kind:'fence',x:102.5,z:26.6,w:35.5,l:.175,height:2.16},
     ...[61.2,67.4].map(x=>({kind:'fence',x,z:26.6,w:.34,l:.34,height:2.16}))
   );
-  appendBox(baseWallBucket, 57.5, fy + 0.45, 26.6, 7.0, 0.9, 0.35);
-  appendBox(baseWallBucket, 102.5, fy + 0.45, 26.6, 71.0, 0.9, 0.35);
-  appendBox(baseWallBucket, 61.2, fy + 1.08, 26.6, 0.68, 2.16, 0.68);
-  appendBox(baseWallBucket, 67.4, fy + 1.08, 26.6, 0.68, 2.16, 0.68);
+  const addSlopeWallSpan = (x0, x1) => {
+    const pts = sampleEdgeHeights(x0, 26.6, x1, 26.6, groundFn, 4.5);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az, ay] = pts[i];
+      const [bx, bz, by] = pts[i + 1];
+      const segLen = bx - ax;
+      const topA = ay + 0.90, topB = by + 0.90;
+      const botA = ay - 0.85, botB = by - 0.85;
+      appendOrientedQuad(baseWallBucket, [ax, botA, az - 0.18], [bx, botB, bz - 0.18], [bx, topB, bz - 0.18], [ax, topA, az - 0.18], 0, 0, segLen / 4, 0.8, [0, 0, -1]);
+      appendOrientedQuad(baseWallBucket, [bx, botB, bz + 0.18], [ax, botA, az + 0.18], [ax, topA, az + 0.18], [bx, topB, bz + 0.18], 0, 0, segLen / 4, 0.8, [0, 0, 1]);
+      appendOrientedQuad(baseWallBucket, [ax, topA, az - 0.18], [bx, topB, bz - 0.18], [bx, topB, bz + 0.18], [ax, topA, az + 0.18], 0, 0, segLen / 4, 0.2, [0, 1, 0]);
+    }
+  };
+  addSlopeWallSpan(54.0, 60.86);
+  addSlopeWallSpan(67.74, 138.0);
+  for (const gx of [61.2, 67.4]) {
+    const gyP = groundFn(gx, 26.6);
+    appendBox(baseWallBucket, gx, gyP + 0.65, 26.6, 0.68, 3.02, 0.68);
+  }
+  const fencePts = sampleEdgeHeights(68.0, 26.6, 138.0, 26.6, groundFn, 4.5);
+  for (let i = 0; i < fencePts.length - 1; i++) {
+    const [ax, az, ay] = fencePts[i];
+    const [bx, bz, by] = fencePts[i + 1];
+    appendBeamBetween(fenceBucket, ax, ay + 2.14, az, bx, by + 2.14, bz, 0.08, 0.08);
+    appendBeamBetween(fenceBucket, ax, ay + 1.50, az, bx, by + 1.50, bz, 0.08, 0.06);
+  }
   for (let fx = 68.5; fx <= 137.5; fx += 4.5) {
-    appendBox(fenceBucket, fx, fy + 1.48, 26.6, 0.08, 1.35, 0.08);
+    const pyF = groundFn(fx, 26.6);
+    appendBox(fenceBucket, fx, pyF + 1.48, 26.6, 0.08, 1.35, 0.08);
   }
-  for (let x=68;x<=137.9;x+=.32) {
-    appendBox(fenceBucket,x,fy+1.51,26.6,.019,1.17,.019);
+  for (let x = 68; x <= 137.9; x += 0.36) {
+    const pyF = groundFn(x, 26.6);
+    appendBox(fenceBucket, x, pyF + 1.51, 26.6, 0.019, 1.17, 0.019);
   }
-  appendBox(fenceBucket, 103.0, fy + 2.14, 26.6, 70.0, 0.08, 0.08);
-  appendBox(fenceBucket, 103.0, fy + 1.50, 26.6, 70.0, 0.06, 0.06);
 
   const msConc = pbr?.sets?.ms_concrete || null;
   const concreteFenceMat = new THREE.MeshStandardMaterial({
@@ -787,13 +823,13 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
     const gateSign = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.85, 0.14), [
       concreteFenceMat, concreteFenceMat, concreteFenceMat, concreteFenceMat, signMat, signMat,
     ]);
-    gateSign.position.set(64.3, fy + 2.48, 26.6);
+    gateSign.position.set(64.3, fyGate + 2.48, 26.6);
     townGroup.add(gateSign);
   }
 
   // 交差点標識「美原小学校前」
   if (atlases.intersectionSignTex) {
-    const py = sampleTownGroundY(townData, 16.5, 22.8);
+    const py = groundFn(16.5, 22.8);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 4.6, 8), steelFenceMat);
     pole.position.set(16.5, py + 2.3, 22.8);
     townGroup.add(pole);
@@ -816,7 +852,7 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
     new THREE.BoxGeometry(4.2, 2.8, 4.2),
     new THREE.MeshStandardMaterial({ color: '#e5e0d3', roughness: 0.75 })
   );
-  schoolClock.position.set(baseSchoolX - 24, sampleTownGroundY(townData, baseSchoolX, baseSchoolZ) + 13.4, baseSchoolZ - 32);
+  schoolClock.position.set(baseSchoolX - 24, groundFn(baseSchoolX, baseSchoolZ) + 13.4, baseSchoolZ - 32);
   townGroup.add(schoolClock);
 
   // ---- 実在の並木ベルト（植樹帯の中＋美原小外周＋並木四丁目：InstancedMesh 2コール！） ----
@@ -860,7 +896,7 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   const avePools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), avePoolMat, poleSpots.length);
   if (poolRefs) poolRefs.push(avePoolMat);
   poleSpots.forEach(([px, pz], i) => {
-    const gy = sampleTownGroundY(townData, px, pz);
+    const gy = groundFn(px, pz);
     dm.position.set(px, gy + 3.78, pz);
     dm.rotation.set(0, 0, 0);
     dm.scale.set(1, 1, 1);
@@ -1019,15 +1055,10 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   };
   const getUnifiedGroundY=(x,z)=>{
     const coarse=getCoarseGroundY(x,z);
-    // Keep 1km detailed core (baked buildings/curbs) seated on core DEM; stream 5m everywhere outside.
-    const m=Math.max(Math.abs(x),Math.abs(z));
-    if(m<=515 || !terrain5m)return coarse;
+    if(!terrain5m)return coarse;
     const h5=terrain5m.sampleGroundY(x,z,coarse);
     if(h5===null)return coarse;
-    if(m>=555)return h5;
-    const t=(m-515)/40;
-    const s=t*t*(3-2*t);
-    return coarse+(h5-coarse)*s;
+    return applyStorePadBlend(x,z,h5);
   };
   const syncOuterMeshesForRegion=(x0,x1,z0,z1)=>{
     if(outerTerrainMesh){
@@ -1338,6 +1369,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     });
+  const core5mReady = terrain5m ? terrain5m.preloadCore() : Promise.resolve({ loaded: 0, total: 0 });
   fetch(new URL('../assets/map/placeholder-houses-near.json?v=32', import.meta.url).href)
     .then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1567,7 +1599,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       }
     });
 
-  Promise.all([detailed,adjustments])
+  Promise.all([detailed,adjustments,core5mReady])
     .then(([data,patch]) => {
       if (disposed) return;
       townData = data;
@@ -1587,16 +1619,16 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       skirtMesh.name = 'mihara_horizon_skirt';
       townGroup.add(skirtMesh);
 
-      // 1b. 1km×1km 航空写真ドレープ地形（道路より確実に下の gy-0.06）
-      const terrainGeo = new THREE.PlaneGeometry(1000, 1000, 120, 120);
+      // 1b. 1km×1km 航空写真ドレープ地形（5m格子 200×200 で実寸5m DEMに完全一致）
+      const terrainGeo = new THREE.PlaneGeometry(1000, 1000, 200, 200);
       terrainGeo.rotateX(-Math.PI * 0.5);
       const tPos = terrainGeo.attributes.position;
       for (let i = 0; i < tPos.count; i++) {
         const vx = tPos.getX(i);
         const vz = tPos.getZ(i);
-        const gy = sampleTownGroundY(data, vx, vz);
+        const gy = getUnifiedGroundY(vx, vz);
         const underLocal = vx > -32 && vx < 405 && vz >= -8 && vz <= 37.5;
-        tPos.setY(i, gy - (underLocal ? 0.20 : 0.11));
+        tPos.setY(i, gy - (underLocal ? 0.20 : 0.14));
       }
       terrainGeo.computeVertexNormals();
       const orthoTex = texLoader.load(orthoUrl);
@@ -1635,38 +1667,48 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const buckets={asphalt:roadBucket,paint:dashBucket,walk:sidewalkBucket,soil:plantingBucket,gutter};
       for(const road of network.roads)appendRoadNetwork(buckets,avenueTreeSpots,road,network,getUnifiedGroundY);
       appendJunctions(THREE,townGroup,registry,dashBucket,getUnifiedGroundY);
-      finalizeBucket(THREE,gutter,new THREE.MeshLambertMaterial({color:'#8d9297'}),townGroup,'mihara_drainage');
+      const gutterConc = pbr?.sets?.ms_concrete || null;
+      finalizeBucket(THREE,gutter,new THREE.MeshStandardMaterial({
+        color:'#7d838b',
+        map:gutterConc?.map||null,
+        normalMap:gutterConc?.normalMap||null,
+        normalScale:new THREE.Vector2(0.45,0.45),
+        roughness:0.90,
+        metalness:0.04,
+      }),townGroup,'mihara_drainage');
 
-      const roadAsph = pbr?.sets?.asphalt || null;
+      const roadAsph = pbr?.sets?.ms_asphalt_race || pbr?.sets?.asphalt || null;
       const roadMat = new THREE.MeshStandardMaterial({
-        color: roadAsph?.map ? '#98a0ad' : '#525e70',
+        color: '#4e545d',
         map: roadAsph?.map || null,
         normalMap: roadAsph?.normalMap || null,
-        normalScale: new THREE.Vector2(0.65, 0.65),
+        normalScale: new THREE.Vector2(0.62, 0.62),
         roughnessMap: roadAsph?.roughnessMap || null,
-        emissive: '#141b26',
-        emissiveIntensity: 0.30,
-        roughness: 0.86,
-        metalness: 0.04,
+        emissive: '#11161e',
+        emissiveIntensity: 0.14,
+        roughness: 0.94,
+        metalness: 0.0,
+        envMapIntensity: 0.12,
         polygonOffset: true,
         polygonOffsetFactor: 0,
         polygonOffsetUnits: -1,
       });
-      surfaceMats.push({ mat: roadMat, dayColor: '#90959c', nightColor: '#8892a2', nightEmissive: 0.28 });
-      const dashMat = new THREE.MeshBasicMaterial({ color: '#dde3ec',polygonOffset:true,polygonOffsetFactor:-.45,polygonOffsetUnits:-2 });
+      surfaceMats.push({ mat: roadMat, dayColor: '#4e545d', nightColor: '#3a404a', nightEmissive: 0.22 });
+      const dashMat = new THREE.MeshBasicMaterial({ color: '#edf1f7',polygonOffset:true,polygonOffsetFactor:-.45,polygonOffsetUnits:-2 });
       const swConc = pbr?.sets?.concrete || null;
       const sidewalkMat = new THREE.MeshStandardMaterial({
-        color: swConc?.map ? '#d4cfc6' : '#bcb8b0',
+        color: swConc?.map ? '#ccc7bd' : '#b4b0a8',
         map: swConc?.map || null,
         normalMap: swConc?.normalMap || null,
-        normalScale: new THREE.Vector2(0.55, 0.55),
+        normalScale: new THREE.Vector2(0.68, 0.68),
         roughnessMap: swConc?.roughnessMap || null,
-        emissive: '#34363d',
-        emissiveIntensity: 0.44,
-        roughness: 0.86,
+        emissive: '#26282e',
+        emissiveIntensity: 0.28,
+        roughness: 0.90,
         metalness: 0.0,
+        envMapIntensity: 0.14,
       });
-      surfaceMats.push({ mat: sidewalkMat, dayColor: '#d8d4cc', nightColor: '#c4bfb6', nightEmissive: 0.40 });
+      surfaceMats.push({ mat: sidewalkMat, dayColor: '#ccc7bd', nightColor: '#9c9890', nightEmissive: 0.34 });
       const plantingMat = new THREE.MeshStandardMaterial({
         map: avenue.soil,
         emissive: '#140f08',
@@ -1694,6 +1736,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const slateRoofBucket = createGeoBucket();
       const terraRoofBucket = createGeoBucket();
       const gymRoofBucket = createGeoBucket();
+      const foundationBucket = createGeoBucket();
+      const retainingRailBucket = createGeoBucket();
       residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY,pbr);
       kita=buildKitaCampus(THREE,townGroup,registry,getUnifiedGroundY,avenue.grit);
       sevenEleven=buildSevenEleven({THREE,parent:townGroup,pbr,atlases,registry,ground:getUnifiedGroundY});
@@ -1729,15 +1773,22 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
         const cx = (minX + maxX) * 0.5;
         const cz = (minZ + maxZ) * 0.5;
-        const gy = sampleTownGroundY(data, cx, cz);
-        const yBot = gy - 2.2;
-        const yTop = gy + h;
+        const elev = computeFootprintElevation(pts, getUnifiedGroundY);
+        const gy = elev.padY;
+        const yBot = elev.padY;
+        const yTop = elev.padY + h;
         const targetWall = wallBuckets[bk];
         const isRes = bk === 1 || bk === 2;
         const vTop = bk === 0 ? (h / 12.0) : (bk === 5 ? 1.0 : (isRes ? Math.max(0.85, h / 6.8) : (h / 12.0)));
         const uScale = bk === 0 ? 16.0 : (bk === 5 ? 14.0 : (isRes ? 11.0 : 10.0));
 
         const wallVStart = targetWall.pos.length / 3;
+        const foundationVStart = foundationBucket.pos.length / 3;
+        const railVStart = retainingRailBucket.pos.length / 3;
+        const fTopOff = 0.06;
+        const fBotOff = elev.hasRetainingWall ? 0.18 : 0.06;
+        const fTopY = elev.padY + 0.04;
+        const fBotY = elev.foundationBot;
         const pn = pts.length;
         for (let i = 0; i < pn; i++) {
           const p0 = pts[i];
@@ -1758,6 +1809,31 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             nx, 0, nz,
             0, 0, u1, vTop
           );
+
+          // Concrete foundation plinth & sloped retaining wall down to 5m terrain + embedment
+          const p0T = [p0[0] + nx * fTopOff, fTopY, p0[1] + nz * fTopOff];
+          const p1T = [p1[0] + nx * fTopOff, fTopY, p1[1] + nz * fTopOff];
+          const p0B = [p0[0] + nx * fBotOff, fBotY, p0[1] + nz * fBotOff];
+          const p1B = [p1[0] + nx * fBotOff, fBotY, p1[1] + nz * fBotOff];
+          const fV = Math.max(0.25, (fTopY - fBotY) * 0.45);
+          appendOrientedQuad(foundationBucket, p0B, p1B, p1T, p0T, 0, 0, edgeLen * 0.35, fV, [nx, 0, nz]);
+          appendOrientedQuad(foundationBucket, [p0[0], fTopY, p0[1]], [p1[0], fTopY, p1[1]], p1T, p0T, 0, 0, edgeLen * 0.35, 0.12, [0, 1, 0]);
+
+          // Steep retaining wall safety rail on high exposed faces (>= 0.95m drop)
+          if (elev.hasRetainingRail && edgeLen >= 1.2) {
+            const mgy = getUnifiedGroundY((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5);
+            if (elev.padY - mgy >= 0.95) {
+              const rx0 = p0[0] + nx * (fTopOff + 0.10), rz0 = p0[1] + nz * (fTopOff + 0.10);
+              const rx1 = p1[0] + nx * (fTopOff + 0.10), rz1 = p1[1] + nz * (fTopOff + 0.10);
+              appendBeamBetween(retainingRailBucket, rx0, fTopY + 0.95, rz0, rx1, fTopY + 0.95, rz1, 0.08, 0.08);
+              appendBeamBetween(retainingRailBucket, rx0, fTopY + 0.50, rz0, rx1, fTopY + 0.50, rz1, 0.06, 0.06);
+              const posts = Math.max(2, Math.floor(edgeLen / 2.5) + 1);
+              for (let pi = 0; pi < posts; pi++) {
+                const pt = posts === 1 ? 0.5 : pi / (posts - 1);
+                appendBox(retainingRailBucket, rx0 + (rx1 - rx0) * pt, fTopY + 0.48, rz0 + (rz1 - rz0) * pt, 0.08, 0.96, 0.08);
+              }
+            }
+          }
         }
 
         let roofKey = 'flat';
@@ -1800,8 +1876,19 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             else flatRoofBucket.idx.push(rBase + i0, rBase + i2, rBase + i1);
           }
           roofVCount = roofBucket.pos.length / 3 - roofVStart;
+          // Parapet coping rim for flat-roof apartments/commercial buildings (0 extra draw calls)
+          if (h >= 6.5) {
+            for (let i = 0; i < pn; i++) {
+              const p0 = pts[i], p1 = pts[(i + 1) % pn];
+              const edgeLen = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+              if (edgeLen < 0.25) continue;
+              appendBeamBetween(foundationBucket, p0[0], yTop + 0.19, p0[1], p1[0], yTop + 0.19, p1[1], 0.24, 0.38);
+            }
+          }
         }
         const wallVCount = targetWall.pos.length / 3 - wallVStart;
+        const foundationVCount = foundationBucket.pos.length / 3 - foundationVStart;
+        const railVCount = retainingRailBucket.pos.length / 3 - railVStart;
 
         const extraMeshes = [];
         bldSpecs.push({
@@ -1813,6 +1900,10 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           wallVCount,
           roofVStart,
           roofVCount,
+          foundationVStart,
+          foundationVCount,
+          railVStart,
+          railVCount,
           extraMeshes,
           cx, cz, minX, maxX, minZ, maxZ, gy, h,
           color: BUCKET_COLORS[bk] || '#cbd5e1',
@@ -1823,7 +1914,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
       const msConc = pbr?.sets?.ms_concrete || null;
       const msBrush = pbr?.sets?.ms_brushed_steel || null;
-      const wallNormScale = new THREE.Vector2(0.32, 0.32);
+      const msMill = pbr?.sets?.ms_mill_steel || null;
+      const wallNormScale = new THREE.Vector2(0.40, 0.40);
 
       const schoolWallMat = new THREE.MeshStandardMaterial({
         color: '#e8e2d5',
@@ -1834,7 +1926,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: atlases.schoolWindowsTex || atlases.buildingWindowsTex,
         emissive: '#fff4dc',
         emissiveIntensity: 0.50,
-        roughness: 0.88,
+        roughness: 0.86,
+        envMapIntensity: 0.30,
       });
       const houseLightMat = new THREE.MeshStandardMaterial({
         color: '#aeb6c4',
@@ -1845,7 +1938,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: atlases.residentialWindowsTex || atlases.buildingWindowsTex,
         emissive: '#f5dfc4',
         emissiveIntensity: 0.44,
-        roughness: 0.92,
+        roughness: 0.88,
+        envMapIntensity: 0.28,
       });
       const houseWarmMat = new THREE.MeshStandardMaterial({
         color: '#c4b4a2',
@@ -1856,7 +1950,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: atlases.residentialWindowsTex || atlases.buildingWindowsTex,
         emissive: '#ffd5a2',
         emissiveIntensity: 0.44,
-        roughness: 0.92,
+        roughness: 0.88,
+        envMapIntensity: 0.28,
       });
       const aptMat = new THREE.MeshStandardMaterial({
         color: '#9aa4b4',
@@ -1867,7 +1962,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: atlases.buildingWindowsTex,
         emissive: '#ffe7be',
         emissiveIntensity: 0.50,
-        roughness: 0.88,
+        roughness: 0.84,
+        envMapIntensity: 0.32,
       });
       const commMat = new THREE.MeshStandardMaterial({
         color: '#c2cbd8',
@@ -1878,7 +1974,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: atlases.buildingWindowsTex,
         emissive: '#fff1cc',
         emissiveIntensity: 0.58,
-        roughness: 0.86,
+        roughness: 0.82,
+        envMapIntensity: 0.34,
       });
       const gymWallMat = new THREE.MeshStandardMaterial({
         color: '#e0dfd8',
@@ -1889,7 +1986,30 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         emissiveMap: atlases.gymWindowsTex || atlases.schoolWindowsTex,
         emissive: '#ffecc4',
         emissiveIntensity: 0.48,
-        roughness: 0.88,
+        roughness: 0.86,
+        envMapIntensity: 0.30,
+      });
+      const foundationMat = new THREE.MeshStandardMaterial({
+        color: '#aba79f',
+        map: msConc?.map || null,
+        normalMap: msConc?.normalMap || null,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: msConc?.roughnessMap || null,
+        emissive: '#222327',
+        emissiveIntensity: 0.0,
+        roughness: 0.92,
+        metalness: 0.02,
+        envMapIntensity: 0.16,
+      });
+      const retainingRailMat = new THREE.MeshStandardMaterial({
+        color: '#3b4450',
+        map: msMill?.map || null,
+        normalMap: msMill?.normalMap || null,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: msMill?.roughnessMap || null,
+        roughness: 0.40,
+        metalness: 0.68,
+        envMapIntensity: 0.95,
       });
       const flatRoofMat = new THREE.MeshStandardMaterial({
         color: '#6b778a',
@@ -1943,6 +2063,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         { mat: gymWallMat, dayMap: atlases.gymWindowsDayTex, nightMap: atlases.gymWindowsTex, dayColor: '#e8e6de', nightColor: '#e0dfd8', eve: 0.48 },
       );
       surfaceMats.push(
+        { mat: foundationMat, dayColor: '#aba79f', nightColor: '#5c5f68', nightEmissive: 0.24 },
         { mat: flatRoofMat, dayColor: '#9ea6b0', nightColor: '#6b778a', nightEmissive: 0.44 },
         { mat: slateRoofMat, dayColor: '#687485', nightColor: '#3f4b60', nightEmissive: 0.40 },
         { mat: terraRoofMat, dayColor: '#9c6c5a', nightColor: '#6e4e42', nightEmissive: 0.40 },
@@ -1963,6 +2084,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         terra: finalizeBucket(THREE, terraRoofBucket, terraRoofMat, townGroup, 'mihara_roofs_terra'),
         gym: finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof'),
       };
+      const foundationMesh = finalizeBucket(THREE, foundationBucket, foundationMat, townGroup, 'mihara_foundations');
+      const retainingRailMesh = finalizeBucket(THREE, retainingRailBucket, retainingRailMat, townGroup, 'mihara_retaining_rails');
 
       // 屋上ペントハウス・連装空調室外機・受水槽（フラット屋根 h>=7.0m に1〜3基自動配置・最大780基：InstancedMesh 1コール！）
       const roofUnitEntries = [];
@@ -2074,6 +2197,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         if (rm && spec.roofVCount > 0) {
           slices.push({ mesh: rm, vStart: spec.roofVStart, vCount: spec.roofVCount });
         }
+        if (foundationMesh && spec.foundationVCount > 0) {
+          slices.push({ mesh: foundationMesh, vStart: spec.foundationVStart, vCount: spec.foundationVCount });
+        }
+        if (retainingRailMesh && spec.railVCount > 0) {
+          slices.push({ mesh: retainingRailMesh, vStart: spec.railVStart, vCount: spec.railVCount });
+        }
         destructionSim.registerBuilding({
           id: spec.id, bounds: spec.bounds,
           name: spec.name,
@@ -2097,7 +2226,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       }
 
       // 5. 弥生町歩道橋 & 所沢美原総合病院（同じく破壊・復元可能！）
-      const overpassInfo = buildPedestrianOverpass(THREE, townGroup, data, newColliders, pbr);
+      const overpassInfo = buildPedestrianOverpass(THREE, townGroup, data, newColliders, pbr, getUnifiedGroundY);
       if (overpassInfo) {
         destructionSim.registerBuilding({
           ...overpassInfo,
@@ -2107,7 +2236,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           },
         });
       }
-      const hospitalInfo = buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats, dayNightMats);
+      const hospitalInfo = buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats, dayNightMats, getUnifiedGroundY);
       if (hospitalInfo) {
         extraMeshSets.push(hospitalInfo.extraMeshes);
         destructionSim.registerBuilding({
@@ -2120,7 +2249,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       }
 
       // 6. 美原小学校プール・校門フェンス・標識・実在並木ベルト（植樹帯の中！）・沿道街灯
-      buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots, pbr, lampRefs, poolRefs, avenue, network);
+      buildSchoolAndRoadsideProps(THREE, townGroup, data, atlases, avenueTreeSpots, pbr, lampRefs, poolRefs, avenue, network, getUnifiedGroundY);
 
       roadside=buildRoadsideDetails(THREE,townGroup,registry,getUnifiedGroundY,network,newColliders.concat(avenue.fixtures));
       avenue.fixtures.push(...roadside.fixtures);

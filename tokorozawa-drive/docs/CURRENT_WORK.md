@@ -1,20 +1,17 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.5.0`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.6.0`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **版**: ゲーム `v1.5.0` / SWキャッシュ `game-tokorozawa-drive-v6` / ハブ `studio-shell-v245`
-- **美原町の歓迎区画**　[実画面の比較](review/mihara-festival-v150.jpg) ・ [Gemini用の配置手順](FESTIVAL_BLOCK.md)
-- **確認結果**　Node 105/105合格。PC Chromiumでハブから起動、Wキーで100m以上を走行、徒歩復帰と終了時の解放を確認。朝・昼・夕・夜、逆方向、390×844の縦画面も確認。オフラインで v5 から v6 への更新後の読み込みを確認（[171ファイル](review/v6-cache.json)）。iPhone実機の速度・発熱は未測定。
-
-### v1.4.0 時点の検証履歴
-
-- **テスト結果**: `node --test --test-concurrency=1 tests\*.test.mjs` → **101/101 PASS**（オハナ新所沢704号室 3LDK入退室・間取りラベル・バルコニー転落防止・BOB家具GLB・BOBヒーローカー・沿道プロップ＆クリアランス検証含む）
-- **ブラウザQA（PC Chromium）**:
-  - `scripts/terrain_5m_qa.py` PASS（`pageErrors: 0`）：ハブ（`v1.4.0`）・西武球場前・コンパクトメニュー・美原町・スマホ縦画面・オハナ704号室入退室・4km外周5m接地
-  - 目視確認済み：3LDK室内リビング/和室/対面キッチン（[07_ohana_3ldk_living.png](review/apartment/07_ohana_3ldk_living.png)）・7階バルコニー眺望（[08_ohana_balcony_view.png](review/apartment/08_ohana_balcony_view.png)）・バルコニーからの室内振り返り（[09_ohana_from_balcony_in.png](review/apartment/09_ohana_from_balcony_in.png)）・西武球場前ガードレール角度修正（[10_seibu_kyujo_smooth_rail.png](review/apartment/10_seibu_kyujo_smooth_rail.png)）
+- **版**: ゲーム `v1.6.0` / SWキャッシュ `game-tokorozawa-drive-v7` / ハブ `studio-shell-v245`
+- **第4段階：美原町1kmコア 5m実地形適応＆質感統合**　[美原フェス＆一般車](review/stage4/09_mihara_festival_5m_day.png) ・ [急斜面擁壁＆安全柵](review/stage4/10_mihara_steep_retaining_day.png) ・ [セブン駐車場スロープ](review/stage4/11_seven_eleven_slope_apron.png) ・ [美原町出発点](review/v1-0/03_mihara_drive_day.png)
+- **確認結果（PC Chromium）**:
+  - Node 単体テスト **106/106 合格**（実5mコア4セル×全2,225棟の基礎埋設・埋没ゼロ検証、急斜面擁壁＆安全柵検証、長塀分割・スロープ連続性を含む）
+  - `scripts/terrain_5m_qa.py` **合格**（`coreLoaded: true`, `storeOriginY: 0`, `coreSeamDiff: 0.00164 m`, `roadMinusGround: 0.065 m`, `roadMinusTerr: 0.36 m`, `hasFoundations: true`, `hasRetainingRails: true`, `hasSevenRamp: true`, `greenDup: false`, エラー0）
+  - 目視レビュー反映：一般車28台（`js/town-life.js`）を箱型から `sedan_cc0.glb` クリアコート＋アルミホイール（`rimCount: 28, rimVerts: 3408`）へ刷新、急斜面安全柵を `#3b4450` に引き締め、`09`〜`11` で確認済み
+  - オフラインキャッシュ：`scripts/route_qa.py cache` **合格**（`game-tokorozawa-drive-v7`, `1.6.0`, `176` ファイル, `coreBinOk: true`, `lazyBin: true`, 旧 `v6` パージ確認）
   - **iPhone実機は未検証**
-- **オフラインキャッシュ**: `scripts/route_qa.py cache` PASS（`game-tokorozawa-drive-v5`, `1.4.0`, `169` files, `lazyBin: true`, 旧 `v1` パージ確認）
-- **分離元**: `konbini-3d/`（`v4.13.1`）は無変更のまま保持
+- **美原町の歓迎区画（v1.5.0）**　[実画面の比較](review/mihara-festival-v150.jpg) ・ [Gemini用の配置手順](FESTIVAL_BLOCK.md)
+- **分離元**: `konbini-3d/`（別セッション担当）は無変更のまま保持
 
 ## 美原小学校前のドライブフェス（v1.5.0）
 
@@ -42,12 +39,9 @@
 
 ## 次のステップ（所沢市全域・実地形再現計画の続き）
 
-景観の次の優先事項はiPhoneでの密集区間の負荷確認。別区画への展開は [配置手順](FESTIVAL_BLOCK.md) を使い、区画ごとに道路の空きと見え方を比較する。
-
-1. **第4段階**: 美原町 1km詳細コア（現在 `max(|x|,|z|) <= 515m` は既存DEMで接地固定）の建物基礎・擁壁・駐車場スロープを5m地形へ完全適応
-2. **第6段階**: 鉄道・踏切・高架橋・地下道の独立高度設計（地表面DEMとの分離）
-3. **第7段階**: 優先16セル以外の所沢市全域へ `bake_terrain_5m.py` を展開
-4. **第8段階**: iPhone実機でのメモリ・ストリーミング・走行FPS実測
+1. **第6段階**: 鉄道・踏切・高架橋・地下道の独立高度設計（地表面DEMとの分離）
+2. **第7段階**: 優先16セル以外の所沢市全域へ `bake_terrain_5m.py` を展開（幹線は [FESTIVAL_BLOCK.md](FESTIVAL_BLOCK.md) 手順でお祭り区画、その他は Astra の田園風景を受け入れ）
+3. **第8段階**: iPhone実機でのメモリ・ストリーミング・走行FPS実測（特にフェス密集区間）
 
 ## 動作確認コマンド
 ```powershell

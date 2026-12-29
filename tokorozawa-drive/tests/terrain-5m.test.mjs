@@ -14,6 +14,13 @@ import {
 import { computeRoadGrade, driveStep } from '../js/drive.js';
 import { buildPlaceholderHouses } from '../js/placeholder-houses.js';
 import { generateRoadsideLayout } from '../js/roadside-scenery.js';
+import {
+  applyStorePadBlend,
+  computeFootprintElevation,
+  sampleEdgeHeights,
+  computeApronSlopeY,
+  TERRAIN_5M_CORE_KEYS,
+} from '../js/core-terrain-5m.js';
 import { KonbiniActionGame, GAME_VERSION } from '../js/engine.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,8 +32,8 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('tokorozawa-drive version is 1.5.0 and 16 priority 5m terrain cells exist', () => {
-  assert.equal(GAME_VERSION, '1.5.0');
+test('tokorozawa-drive version is 1.6.0 and 16 priority 5m terrain cells exist', () => {
+  assert.equal(GAME_VERSION, '1.6.0');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 16);
   for (const c of idx.cells) {
@@ -241,4 +248,62 @@ test('generateRoadsideLayout populates Sayama hill road while keeping carriagewa
       assert.ok(distTo(tr.x, tr.z, s) >= 3.8, `tree too close to road: ${JSON.stringify(tr)}`);
     }
   }
+});
+
+test('Stage 4 core 5m pad blend, building foundations/retaining walls, school edge & apron slope', () => {
+  // Store pad blend: strict 0 inside 24m, smooth transition 24..36m, exact y5 outside 36m
+  assert.equal(applyStorePadBlend(0, 0, 2.5), 0);
+  assert.equal(applyStorePadBlend(18, 15, -1.8), 0);
+  assert.equal(applyStorePadBlend(36, 0, -1.8), -1.8);
+  assert.equal(applyStorePadBlend(100, 100, 3.2), 3.2);
+  const mid = applyStorePadBlend(30, 0, -2.0);
+  assert.ok(mid < -0.5 && mid > -1.5, `expected midpoint blend around -1.0, got ${mid}`);
+
+  // Load actual 4 core 5m terrain cells covering the 1km detailed core
+  const cells = new Map();
+  for (const key of TERRAIN_5M_CORE_KEYS) cells.set(key, loadBin(key));
+  const coreGround = (x, z) => {
+    const gx = Math.floor(x / TERRAIN_5M_SIZE);
+    const gz = Math.floor(z / TERRAIN_5M_SIZE);
+    const cm = cells.get(`${gx}_${gz}`);
+    assert.ok(cm, `missing core cell ${gx}_${gz}`);
+    return applyStorePadBlend(x, z, sampleTerrain5mCell(cm, gx, gz, x, z));
+  };
+
+  // Validate foundations & retaining walls across EVERY real GSI building in mihara_1km.json
+  const mihara = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'map', 'mihara_1km.json'), 'utf8'));
+  let wallCount = 0;
+  let railCount = 0;
+  for (const b of mihara.b) {
+    const pts = [];
+    for (let i = 2; i < b.length; i += 2) pts.push([b[i] * 0.1, b[i + 1] * 0.1]);
+    if (pts.length < 3) continue;
+    const elev = computeFootprintElevation(pts, coreGround);
+    assert.ok(elev.foundationBot <= elev.minY - 0.85, `foundation too shallow: ${JSON.stringify(elev)}`);
+    assert.ok(elev.padY >= elev.maxY - 0.25, `uphill side buried: ${JSON.stringify(elev)}`);
+    if (elev.hasRetainingWall) wallCount++;
+    if (elev.hasRetainingRail) railCount++;
+  }
+  assert.ok(wallCount >= 50, `expected retaining walls on sloped 1km lots, got ${wallCount}`);
+  assert.ok(railCount >= 3, `expected safety rails on steepest 1km lots, got ${railCount}`);
+
+  // Steepest building #1409 must trigger both retaining wall & safety rail
+  const b1409 = mihara.b[1409];
+  const pts1409 = [];
+  for (let i = 2; i < b1409.length; i += 2) pts1409.push([b1409[i] * 0.1, b1409[i + 1] * 0.1]);
+  const e1409 = computeFootprintElevation(pts1409, coreGround);
+  assert.equal(e1409.hasRetainingWall, true);
+  assert.equal(e1409.hasRetainingRail, true);
+
+  // School wall subdivision & apron slope continuity
+  const wallPts = sampleEdgeHeights(67.74, 26.6, 138.0, 26.6, coreGround, 4.5);
+  assert.ok(wallPts.length >= 16);
+  for (let i = 1; i < wallPts.length; i++) {
+    assert.ok(Math.hypot(wallPts[i][0] - wallPts[i - 1][0], wallPts[i][1] - wallPts[i - 1][1]) <= 4.51);
+  }
+  const rect = { minZ: -3.0, maxZ: 12.2 };
+  const yLot = computeApronSlopeY(232, 12.2, rect, 14.8, () => -0.7);
+  const yRoad = computeApronSlopeY(232, 14.8, rect, 14.8, () => -0.7);
+  assert.ok(Math.abs(yLot - (-0.652)) < 1e-4);
+  assert.ok(Math.abs(yRoad - (-0.678)) < 1e-4);
 });

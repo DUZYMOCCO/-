@@ -1,5 +1,21 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-30 · v1.6.0（SW `v7`）第4段階 美原町1kmコア 5m実地形適応＆車両・路面質感統一
+
+- **やったこと**:
+  1. `js/core-terrain-5m.js` を新設（`TERRAIN_5M_CORE_KEYS`、`applyStorePadBlend`、`computeFootprintElevation`、`sampleEdgeHeights`、`computeApronSlopeY`）。店舗 `r<=24m` を平坦固定、`24..36m` で C1 連続に5m DEM5A へ接続。
+  2. `js/terrain-5m.js` にコア4セル（`-1_-1`, `-1_0`, `0_-1`, `0_0`）先行並列ロード `preloadCore()` と `pinned`（解放除外）・`coreLoaded` 状態を追加。
+  3. `js/mihara-town.js` の `getUnifiedGroundY()` を1kmコア全域まで5m化し、旧 `515..555m` 境界を撤廃（実測 `coreSeamDiff: 0.00164 m`）。`mihara_terrain_ortho` を `200×200`（5m格子）へ細分化し、全2,225棟へ MatSynth `ms_concrete` の基礎立ち上がり・斜面擁壁（急斜面は台形断面）・急斜面安全柵（`#3b4450`, `ms_mill_steel`）・フラット屋根笠木を付与して破壊・復元スライスへ完全連動。歩道橋基礎フーチング、病院擁壁テラス＋スロープ、美原小学校の勾配追従コンクリート擁壁塀・フェンスも5m化。
+  4. `js/exterior-scenery.js`・`js/seven-eleven.js`・`js/kita-campus.js`・`js/home-residence.js` を5m勾配・基礎深さ延長・駐車場スロープ＆擁壁縁石へ対応。1km道路・店舗・セブンのアスファルトを MatSynth 派生 `ms_asphalt_race`（マットチャコール `#4e545d`）へ統一し、駐車セダン＆`js/town-life.js` の一般走行車28台を `sedan_cc0.glb` インスタンス描画＋`MeshPhysicalMaterial` クリアコート＆金属アルミホイール仕様へ引き上げ、ヒーローカーとの質感差を解消。
+  5. `sw-assets.js`（`v7` / `1.6.0` / 176ファイル、コア4セル＋`core-terrain-5m.js` をプリキャッシュ、外周12セルは遅延キャッシュ維持）、`assets/CREDITS.md`、`?v=40` 統一、`tests/terrain-5m.test.mjs`、`scripts/cache_qa.py`、`scripts/terrain_5m_qa.py` を更新。
+- **検証結果（PC Chromium）**:
+  - `node --test --test-concurrency=1 tests\*.test.mjs`：**106/106 合格**（実5mコア4セル×全2,225棟の浮き0・埋没0、`#1409` の擁壁・安全柵検証、フェス区画テスト維持）。
+  - `scripts/terrain_5m_qa.py`：**合格**（`coreLoaded: true`, `storeOriginY: 0`, `coreSeamDiff: 0.00164 m`, `roadMinusGround: 0.065 m`, `roadMinusTerr: 0.36 m`, `hasFoundations: true`, `hasRetainingRails: true`, `hasSevenRamp: true`, `greenDup: false`, エラー0）。
+  - 一般車・安全柵仕上げの再撮影：`POLISH_QA: {'rimCount': 28, 'rimVerts': 3408} errs: []`。`docs/review/stage4/09〜11` を目視確認済み。
+  - `scripts/route_qa.py cache`：**合格**（`game-tokorozawa-drive-v7`, `1.6.0`, `176` ファイル, `coreBinOk: true`, `lazyBin: true`, 旧 `v6` パージ確認）。
+- **つまずいた点**: 初回 `terrain_5m_qa.py` が SwiftShader の 30s スクリーンショットタイムアウトにかかったため `90s` に延長し、初回目視レビューで見つけた「ヒーローカー横の箱型一般車」を `sedan_cc0.glb` クリアコート＋アルミホイール仕様へ、「薄い安全柵」を `#3b4450` に改善して再撮影した。
+- **残したこと**: **iPhone実機は未検証**（公開サイトで実機確認待ち）。次は第6段階（鉄道・踏切・高架橋・地下道の独立高度設計）。
+
 ## 2026-12-30 · v1.5.0（SW `v6`）美原小学校前のドライブフェス
 
 - 市街地を走り抜けるときに景色が変化するよう、独立版の美原町スタートから見える88mだけを試作。2基のゲート、のぼり24本、三角旗と提灯4列、花、応援幕、手旗を振る観客312人、両側からの紙吹雪4か所を追加。[同地点の比較と走行中の画面](review/mihara-festival-v150.jpg) ・ [他区画への展開手順](FESTIVAL_BLOCK.md)

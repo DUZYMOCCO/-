@@ -18,12 +18,12 @@
     "Failed to load resource: the server responded with a status of 404 (File not found)"
   ],
   "kyujoSamples": [
-    "0 km/h  113.3m  -5.7%",
-    "0 km/h  113.3m  -5.7%",
-    "0 km/h  113.3m  -5.7%",
-    "0 km/h  113.3m  -5.7%",
     "3 km/h  113.3m  -5.7%",
     "3 km/h  113.3m  -5.7%",
+    "3 km/h  113.3m  -5.7%",
+    "6 km/h  113.3m  -5.7%",
+    "6 km/h  113.3m  -5.7%",
+    "6 km/h  113.3m  -5.7%",
     "6 km/h  113.3m  -5.7%",
     "6 km/h  113.3m  -5.7%",
     "6 km/h  113.3m  -5.7%",
@@ -83,18 +83,24 @@
     "gy": -3.305748,
     "roadY": -3.240309953689575,
     "terrY": -3.5999999046325684,
-    "carY": -3.288043963576981,
+    "carY": -3.288005172295607,
     "roadMinusGround": 0.065,
     "roadMinusTerr": 0.36,
     "absElevM": 68.27,
     "t5Resident": [
-      "-1_0",
-      "0_0",
-      "0_-1",
       "-1_-1",
+      "-1_0",
+      "0_-1",
+      "0_0",
       "-2_0",
       "-2_-1"
     ],
+    "coreLoaded": true,
+    "storeOriginY": 0,
+    "coreSeamDiff": 0.001640000000000974,
+    "hasFoundations": true,
+    "hasRetainingRails": true,
+    "hasSevenRamp": true,
     "greenDup": false
   }
 }

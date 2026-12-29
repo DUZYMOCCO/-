@@ -1,6 +1,6 @@
 // Street exterior of Tokorozawa Kita High School. GSI lot identifiers refer to
 // the current 1 km bake only. Dimensions and planting are estimates; see CREDITS.
-import {streetZ} from './avenue.js?v=39';
+import {streetZ} from './avenue.js?v=40';
 
 export const KITA_LOTS = new Set([
   1617,1618,1619,1620,1621,1622,1703,1704,1705,1706,1707,1708,1709,1710,
@@ -126,7 +126,7 @@ export function buildKitaCampus(T,parent,registry,ground,grit){
   for(const [i,w] of wings.entries()){
     const [, ,width,depth,floors]=w,add=frame(w),height=floors*3.68;
     const E=i===2;
-    add('shell',E?'#c9b99d':cream,0,(height-1.55)/2,0,width,height+1.55,depth);
+    add('shell',E?'#c9b99d':cream,0,(height-2.55)/2,0,width,height+2.55,depth);
     add('shell',E?'#918676':rim,0,height+.17,0,width+.85,.47,depth+.9);
     add('shell','#a6a297',0,height+.43,0,width-.4,.14,depth-.36);
     add('shell','#bdb5a7',0,height+1.35,depth*.31,5.8,1.8,4);
@@ -158,7 +158,7 @@ export function buildKitaCampus(T,parent,registry,ground,grit){
   }
   for(const w of [gym,dojo]){
     const add=frame(w),h=w===gym?11.3:6.8,half=w[2]/2,l=w[3];
-    add('shell','#c9beac',0,(h-1.5)/2,0,w[2],h+1.5,l);
+    add('shell','#c9beac',0,(h-2.55)/2,0,w[2],h+2.55,l);
     for(const s of [-1,1]){
       add('shell','#9aa9ab',0,h*.68,s*(l/2+.02),w[2]-.9,2.2,.09);
       for(let a=-half+.7;a<half;a+=3.25)add('trim',rim,a,h/2,s*l/2,.23,h,.38);

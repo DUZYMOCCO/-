@@ -18,7 +18,9 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]  # D:\Konbini_Astra_430
 OUT = Path(__file__).resolve().parents[1] / 'docs' / 'review' / 'v1-0'
+STAGE4_OUT = Path(__file__).resolve().parents[1] / 'docs' / 'review' / 'stage4'
 OUT.mkdir(parents=True, exist_ok=True)
+STAGE4_OUT.mkdir(parents=True, exist_ok=True)
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -50,6 +52,7 @@ def main():
                 ],
             )
             page = browser.new_page(viewport={'width': 1280, 'height': 720})
+            page.set_default_timeout(90000)
             page.on('pageerror', lambda e: page_errors.append(str(e)))
             page.on('console', lambda m: console_errors.append(m.text) if m.type == 'error' else None)
 
@@ -224,15 +227,17 @@ def main():
             page.set_content('<!doctype html><body style="margin:0;overflow:hidden"><canvas id="c" style="width:100vw;height:100vh;display:block"></canvas></body>')
             seam_check = page.evaluate("""async () => {
               const [{ Konbini3DView }, { KonbiniActionGame }] = await Promise.all([
-                import('/tokorozawa-drive/js/scene-controller.js?v=39'),
-                import('/tokorozawa-drive/js/engine.js?v=39'),
+                import('/tokorozawa-drive/js/scene-controller.js?v=40'),
+                import('/tokorozawa-drive/js/engine.js?v=40'),
               ]);
               const g = new KonbiniActionGame();
+              window.__s4g = g;
               g.startSpectate(false);
               g.setTimeOfDay('noon');
               g.setTravelMode('drive');
               const c = document.getElementById('c');
               const v = new Konbini3DView(c);
+              window.__s4v = v;
               v.resize(innerWidth, innerHeight);
               g.getGroundY = (x, z) => v.store.getGroundY(x, z);
               const t = v.store.miharaTown;
@@ -242,6 +247,7 @@ def main():
                 requestAnimationFrame(fin);
                 setTimeout(fin, 50);
               });
+              window.__s4tick = tick;
               for (let i = 0; i < 240 && (!t.isReady() || !t.isOuterReady()); i++) {
                 v.render(g, 0.016);
                 await tick();
@@ -289,15 +295,62 @@ def main():
                 roadMinusTerr: (roadY !== null && terrY !== null) ? +(roadY - terrY).toFixed(3) : null,
                 absElevM: +(71.58 + gy).toFixed(2),
                 t5Resident: t5.getStats().resident,
+                coreLoaded: t5.getStats().coreLoaded,
+                storeOriginY: t.getGroundY(0, 0),
+                coreSeamDiff: Math.abs(t.getGroundY(514.9, 12) - t.getGroundY(515.1, 12)),
+                hasFoundations: !!v.scene.getObjectByName('mihara_foundations'),
+                hasRetainingRails: !!v.scene.getObjectByName('mihara_retaining_rails'),
+                hasSevenRamp: !!v.scene.getObjectByName('seven_driveway_ramp'),
                 greenDup,
               };
             }""")
             page.screenshot(path=str(OUT / '04_outer_4km_5m_seam.png'))
             print('[QA] 04_outer_4km_5m_seam.png saved | seam:', seam_check, flush=True)
+            assert seam_check['coreLoaded'], f'core 5m cells not pinned: {seam_check}'
+            assert seam_check['hasFoundations'], 'mihara_foundations missing'
+            assert seam_check['hasRetainingRails'], 'mihara_retaining_rails missing'
+            assert seam_check['hasSevenRamp'], 'seven_driveway_ramp missing'
+            assert seam_check['storeOriginY'] == 0, f'store origin drifted: {seam_check}'
+            assert seam_check['coreSeamDiff'] < 0.05, f'515m boundary discontinuity: {seam_check}'
             assert seam_check['roadY'] is not None, 'outer road mesh missing'
             assert abs(seam_check['roadMinusGround'] - 0.045) < 0.14, f'road out of sync with ground: {seam_check}'
             assert seam_check['roadMinusTerr'] is None or seam_check['roadMinusTerr'] >= 0.10, f'terrain poking near road: {seam_check}'
             assert not seam_check['greenDup'], f'duplicate green terrain mesh inside 4km ortho: {seam_check}'
+
+            # Stage 4 visual inspection captures (reuse same loaded WebGL context!)
+            # 09: Mihara Elementary Festival Block + 5m road + slope-conforming wall
+            page.evaluate("""async () => {
+              window.__s4g.setTimeOfDay('noon');
+              window.__s4g.teleportDrive(28.0, 17.5, Math.PI * 0.5);
+              for (let i = 0; i < 12; i++) { window.__s4v.render(window.__s4g, 0.016); await window.__s4tick(); }
+            }""")
+            page.screenshot(path=str(STAGE4_OUT / '09_mihara_festival_5m_day.png'))
+            print('[QA] stage4/09_mihara_festival_5m_day.png saved', flush=True)
+
+            # 10: Steep slope retaining wall & safety rail around building #1409 (-451.8, -152.8)
+            page.evaluate("""async () => {
+              const g = window.__s4g, v = window.__s4v;
+              g.setTravelMode('walk');
+              g.player.x = -435.0; g.player.z = -146.0;
+              g.player.yaw = -Math.PI * 0.62; g.player.pitch = -0.05;
+              const gy = v.store.getGroundY(-435.0, -146.0);
+              for (let i = 0; i < 10; i++) { v.render(g, 0.016); await window.__s4tick(); }
+              v.camera.position.set(-436.0, gy + 2.6, -144.0);
+              v.camera.lookAt(-451.8, v.store.getGroundY(-451.8, -152.8) + 1.8, -152.8);
+              v.renderer.render(v.scene, v.camera);
+            }""")
+            page.screenshot(path=str(STAGE4_OUT / '10_mihara_steep_retaining_day.png'))
+            print('[QA] stage4/10_mihara_steep_retaining_day.png saved', flush=True)
+
+            # 11: 7-Eleven parking lot slope apron + retaining curbs + matched asphalt
+            page.evaluate("""async () => {
+              const g = window.__s4g, v = window.__s4v;
+              g.setTravelMode('drive');
+              g.teleportDrive(231.0, 14.2, Math.PI);
+              for (let i = 0; i < 10; i++) { v.render(g, 0.016); await window.__s4tick(); }
+            }""")
+            page.screenshot(path=str(STAGE4_OUT / '11_seven_eleven_slope_apron.png'))
+            print('[QA] stage4/11_seven_eleven_slope_apron.png saved', flush=True)
 
             report = {
                 'pageErrors': page_errors,

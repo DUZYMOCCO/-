@@ -7,6 +7,8 @@
  */
 
 import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=34';
+import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { mergeGeometries } from '../vendor/r188/BufferGeometryUtils.js';
 
 // r188 puts the middle of the capsule UV island on +X.
 export function createPedTorso(THREE) {
@@ -489,31 +491,77 @@ export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
   const carShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
   carShadowGeo.rotateX(-Math.PI * 0.5);
 
-  const carBodyMat = new THREE.MeshStandardMaterial({
+  const carBodyMat = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     roughness: 0.24,
-    metalness: 0.54,
+    metalness: 0.56,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
     envMapIntensity: 1.35,
   });
   const carCabinMat = new THREE.MeshStandardMaterial({
-    color: '#182538',
-    roughness: 0.08,
-    metalness: 0.88,
-    envMapIntensity: 1.5,
+    color: '#142233',
+    roughness: 0.06,
+    metalness: 0.90,
+    envMapIntensity: 1.55,
   });
-  const carWheelMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.88, metalness: 0.1 });
+  const carWheelMat = new THREE.MeshStandardMaterial({ color: '#11161d', roughness: 0.88, metalness: 0.1 });
+  const carRimMat = new THREE.MeshStandardMaterial({ color: '#ccd6e2', roughness: 0.26, metalness: 0.86, envMapIntensity: 1.25 });
   const carHeadMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
   const carTailMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
   const carShadowMat = new THREE.MeshBasicMaterial({ color: '#05080f', transparent: true, opacity: 0.42, depthWrite: false });
+  const emptyRimGeo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
 
   const carMeshes = {
     body: makeInstanced(THREE, carBodyGeo, carBodyMat, CAR_COUNT, 'life_car_body', group),
     cabin: makeInstanced(THREE, carCabinGeo, carCabinMat, CAR_COUNT, 'life_car_cabin', group),
     wheels: makeInstanced(THREE, carWheelsGeo, carWheelMat, CAR_COUNT, 'life_car_wheels', group),
+    rims: makeInstanced(THREE, emptyRimGeo, carRimMat, CAR_COUNT, 'life_car_rims', group),
     head: makeInstanced(THREE, carHeadGeo, carHeadMat, CAR_COUNT, 'life_car_headlights', group),
     tail: makeInstanced(THREE, carTailGeo, carTailMat, CAR_COUNT, 'life_car_taillights', group),
     shadow: makeInstanced(THREE, carShadowGeo, carShadowMat, CAR_COUNT, 'life_car_shadows', group),
   };
+
+  let lifeDisposed = false;
+  if (typeof window !== 'undefined') {
+    const carLoader = new GLTFLoader();
+    const sedanUrl = new URL('../assets/models/sedan_cc0.glb', import.meta.url).href;
+    carLoader.load(sedanUrl, (gltf) => {
+      if (lifeDisposed) return;
+      gltf.scene.updateMatrixWorld(true);
+      const buckets = { body: [], cabin: [], wheels: [], rims: [], head: [], tail: [] };
+      const extractGeo = (src, mat4) => {
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        g.applyMatrix4(mat4);
+        g.translate(0, 0.008, 0);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        for (const k of Object.keys(g.attributes)) {
+          if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        }
+        return g;
+      };
+      gltf.scene.traverse((child) => {
+        if (!child.isMesh || !child.geometry || !child.material) return;
+        const mn = child.material.name;
+        if (mn === 'Blue') buckets.body.push(extractGeo(child.geometry, child.matrixWorld));
+        else if (mn === 'Windows') buckets.cabin.push(extractGeo(child.geometry, child.matrixWorld));
+        else if (mn === 'Black') buckets.wheels.push(extractGeo(child.geometry, child.matrixWorld));
+        else if (mn === 'Grey') buckets.rims.push(extractGeo(child.geometry, child.matrixWorld));
+        else if (mn === 'Headlights') buckets.head.push(extractGeo(child.geometry, child.matrixWorld));
+        else if (mn === 'TailLights') buckets.tail.push(extractGeo(child.geometry, child.matrixWorld));
+      });
+      for (const [key, list] of Object.entries(buckets)) {
+        if (!list.length || !carMeshes[key]) continue;
+        const merged = list.length === 1 ? list[0] : mergeGeometries(list, false);
+        if (list.length > 1) for (const part of list) part.dispose();
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        carMeshes[key].geometry?.dispose?.();
+        carMeshes[key].geometry = merged;
+        carMeshes[key].frustumCulled = false;
+      }
+    }, undefined, () => {});
+  }
 
   for (let i = 0; i < CAR_COUNT; i++) {
     colorTmp.set(CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]);
@@ -820,6 +868,7 @@ export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
       carMeshes.body.setMatrixAt(i, dummy.matrix);
       carMeshes.cabin.setMatrixAt(i, dummy.matrix);
       carMeshes.wheels.setMatrixAt(i, dummy.matrix);
+      carMeshes.rims.setMatrixAt(i, dummy.matrix);
       carMeshes.head.setMatrixAt(i, dummy.matrix);
       carMeshes.tail.setMatrixAt(i, dummy.matrix);
       dummy.position.set(px, gy + 0.045, pz);
@@ -902,6 +951,7 @@ export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
       };
     },
     dispose() {
+      lifeDisposed = true;
       group.traverse((obj) => {
         if (obj.geometry && obj.geometry.dispose) obj.geometry.dispose();
         if (obj.material && obj.material.dispose) obj.material.dispose();

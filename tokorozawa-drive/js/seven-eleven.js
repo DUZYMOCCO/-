@@ -369,7 +369,10 @@ export function buildSevenEleven(ctx) {
   const facadeTileMat = trackMat(pbr.makeMat('facade_tiles', { color: '#eae6dc', normalScale: 0.56, metalness: 0.04 }));
   const concreteMat = trackMat(pbr.makeMat('concrete', { color: '#c8c4bc', normalScale: 0.55, metalness: 0.0 }));
   const msConcreteMat = trackMat(pbr.makeMat('ms_concrete', { color: '#b4b0a8', normalScale: 0.48, metalness: 0.0 }));
-  const asphaltMat = trackMat(pbr.makeMat('asphalt', { color: '#a8aeb8', normalScale: 0.65, metalness: 0.0, roughness: 0.80 }));
+  const asphaltMat = trackMat(pbr.sets?.ms_asphalt_race
+    ? pbr.makeMat('ms_asphalt_race', { color: '#4e545d', normalScale: 0.62, metalness: 0.0, roughness: 0.94 })
+    : pbr.makeMat('asphalt', { color: '#4e545d', normalScale: 0.62, metalness: 0.0, roughness: 0.94 }));
+  asphaltMat.envMapIntensity = 0.12;
   const oakMat = trackMat(pbr.makeMat('ms_oak', { color: '#d8c2a6', normalScale: 0.62, metalness: 0.0 }));
   const quartzMat = trackMat(pbr.makeMat('ms_quartz', { color: '#ebe6dc', normalScale: 0.30, metalness: 0.05, roughness: 0.72 }));
   const alumMat = trackMat(pbr.makeMat('ms_aluminium', { color: '#b2bac6', normalScale: 0.42, metalness: 0.68 }));
@@ -869,9 +872,9 @@ export function buildSevenEleven(ctx) {
     noboriFlags.push({ cloth, phase: idx * 1.9 });
   }
 
-  // ---- 6. Conforming Drivable Parking Lot, Stall Lines, Wheel Stops & Pylon Sign ----
+  // ---- 6. Conforming Drivable Parking Lot, Driveway Ramp, Retaining Curbs & Pylon Sign ----
   const lotMinX = 214.6, lotMaxX = 242.4, lotMinZ = -3.0, lotMaxZ = 13.8;
-  const lotGeo = new THREE.PlaneGeometry(lotMaxX - lotMinX, lotMaxZ - lotMinZ, 8, 6);
+  const lotGeo = new THREE.PlaneGeometry(lotMaxX - lotMinX, lotMaxZ - lotMinZ, 16, 12);
   lotGeo.rotateX(-Math.PI * 0.5);
   const lPos = lotGeo.attributes.position;
   const lotCX = (lotMinX + lotMaxX) * 0.5;
@@ -889,16 +892,64 @@ export function buildSevenEleven(ctx) {
   lotMesh.name = 'seven_parking_lot';
   root.add(lotMesh);
 
+  // Sloped driveway transition ramp connecting parking apron smoothly to 5m street edge
+  const rampGeo = new THREE.PlaneGeometry(19.0, 2.6, 8, 2);
+  rampGeo.rotateX(-Math.PI * 0.5);
+  const rPos = rampGeo.attributes.position;
+  const rampCX = 232.0, rampCZ = 13.5;
+  for (let i = 0; i < rPos.count; i++) {
+    const wx = rampCX + rPos.getX(i);
+    const wz = rampCZ + rPos.getZ(i);
+    const t = Math.max(0, Math.min(1, (wz - 12.2) / 2.6));
+    const s = t * t * (3 - 2 * t);
+    rPos.setY(i, ground(wx, wz) + (0.048 * (1 - s) + 0.022 * s));
+  }
+  rampGeo.computeVertexNormals();
+  ownedGeos.push(rampGeo);
+  const rampMesh = new THREE.Mesh(rampGeo, asphaltMat);
+  rampMesh.position.set(rampCX, 0, rampCZ);
+  rampMesh.receiveShadow = true;
+  rampMesh.name = 'seven_driveway_ramp';
+  root.add(rampMesh);
+
+  // Concrete retaining curbs along west/east/rear edges of the parking lot (deeply embedded for 5m slopes)
+  const curbGeo = new THREE.BoxGeometry(1, 1, 1);
+  ownedGeos.push(curbGeo);
+  const curbSegs = [];
+  for (let wz = -3.0; wz < 13.8; wz += 3.4) {
+    const segZ = Math.min(3.4, 13.8 - wz);
+    curbSegs.push([lotMinX, wz + segZ * 0.5, 0.24, segZ]);
+    curbSegs.push([lotMaxX, wz + segZ * 0.5, 0.24, segZ]);
+  }
+  for (let wx = lotMinX; wx < lotMaxX; wx += 4.6) {
+    const segX = Math.min(4.6, lotMaxX - wx);
+    curbSegs.push([wx + segX * 0.5, lotMinZ, segX, 0.24]);
+  }
+  const curbMesh = new THREE.InstancedMesh(curbGeo, msConcreteMat, curbSegs.length);
+  curbMesh.name = 'seven_retaining_curb';
+  curbSegs.forEach(([sx, sz, sw, sd], i) => {
+    const gy = ground(sx, sz);
+    dummy.position.set(sx, gy - 0.34, sz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(sw, 1.02, sd);
+    dummy.updateMatrix();
+    curbMesh.setMatrixAt(i, dummy.matrix);
+  });
+  curbMesh.instanceMatrix.needsUpdate = true;
+  root.add(curbMesh);
+
   // Flush static batched boxes for the store into minimal draw calls
   storeBatch.build(store, ownedGeos);
   delete store.userData.batch;
 
-  // White stall lines (6 store-facing stalls)
+  // White stall lines (6 store-facing stalls, tilted to follow 5m ground slope)
   const bayXs = [217.6, 220.4, 223.2, 229.8, 232.6, 235.4, 238.2];
   for (const bx of bayXs) {
-    const ly = ground(bx, 1.6) + 0.064;
+    const y0 = ground(bx, -0.85) + 0.064;
+    const y1 = ground(bx, 4.05) + 0.064;
     const line = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 4.9), linePaintMat);
-    line.position.set(bx, ly, 1.6);
+    line.position.set(bx, (y0 + y1) * 0.5, 1.6);
+    line.rotation.x = Math.atan2(y0 - y1, 4.9);
     root.add(line);
   }
   // Concrete wheel stops (InstancedMesh)
@@ -980,9 +1031,15 @@ export function buildSevenEleven(ctx) {
           if (!child.isMesh || !child.material) return;
           const m = child.material.clone();
           if (m.name === 'Blue') {
-            m.color.set(spec.color);
-            m.roughness = 0.2;
-            m.metalness = 0.62;
+            child.material = new THREE.MeshPhysicalMaterial({
+              color: spec.color,
+              roughness: 0.24,
+              metalness: 0.58,
+              clearcoat: 0.85,
+              clearcoatRoughness: 0.14,
+              envMapIntensity: 1.25,
+            });
+            return;
           } else if (m.name === 'Windows') {
             m.color.set('#142233');
             m.roughness = 0.06;

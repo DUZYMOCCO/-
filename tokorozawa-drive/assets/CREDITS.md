@@ -1,5 +1,10 @@
 # Credits & Licenses — 所沢ドライブシミュレータ 3D (`tokorozawa-drive`)
 
+## 第4段階：美原町1kmコア 5m実地形適応＆路面質感統一（v1.6.0、2026-12-30）
+
+- **5m実地形コア常駐＆基礎・擁壁・スロープ適応（`js/core-terrain-5m.js`, `js/terrain-5m.js`, `js/mihara-town.js`）**: コア4セル（`-1_-1`, `-1_0`, `0_-1`, `0_0`）を先行ロード＆ピン留めし、`getUnifiedGroundY()` を1kmコア全域まで5m実寸 DEM5A（店舗 `r<=24m` 平坦固定、`24..36m` 滑らか接続）へ統合。全2,225棟に MatSynth `ms_concrete` のコンクリート基礎立ち上がり・斜面擁壁・急斜面安全柵（`ms_mill_steel`）・フラット屋根笠木を付与し、美原小学校の塀・病院テラス・セブン-イレブン／店舗の駐車場スロープを5m地形へ追従させた。
+- **質感統合**: 1kmコア道路（`mihara_roads`）・店舗駐車場・セブン-イレブン駐車場を既存の MatSynth 派生 `ms_asphalt_race`（マットチャコール）へ統一し、駐車中セダン＆一般走行車28台（`js/town-life.js`）を既存の `sedan_cc0.glb` インスタンス描画＋`MeshPhysicalMaterial` クリアコート塗装＆アルミホイール仕様へ引き上げてヒーローカーとの質感差を解消。外部新規素材の追加なし。
+
 ## オハナ新所沢 7階 704号室（3LDK・バルコニー眺望、v1.4.0、2026-12-29）
 
 - **BOB 1.3.3（独自造形・`scripts/bake_apartment_bob.py`）**: `assets/models/apartment_furniture_bob.glb`（169.3 KB、ソファ・ローテーブル・TV/ボード・ダイニング・チェア・ダブル/シングルベッド・デスク・冷蔵庫・レンジフード・浴槽・トイレ・洗濯機・エアコン室内/室外機・観葉植物の計20メッシュ）。

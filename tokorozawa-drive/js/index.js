@@ -7,8 +7,8 @@ import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=36';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=39';
-import { Konbini3DView } from './scene-controller.js?v=39';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=40';
+import { Konbini3DView } from './scene-controller.js?v=40';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,

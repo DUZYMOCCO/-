@@ -582,9 +582,11 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
   };
   const gltfLoader = new GLTFLoader();
 
-  // ---- PBR マテリアル ----
-  const asphaltMat = pbr.makeMat('asphalt', { color: '#b4b8c0', normalScale: 0.72, metalness: 0.0, roughness: 0.76 });
-  asphaltMat.envMapIntensity = 0.55;
+  // ---- PBR マテリアル（外周レース舗装と色味・粗さを完全統一） ----
+  const asphaltMat = pbr.sets?.ms_asphalt_race
+    ? pbr.makeMat('ms_asphalt_race', { color: '#4e545d', normalScale: 0.62, metalness: 0.0, roughness: 0.94 })
+    : pbr.makeMat('asphalt', { color: '#4e545d', normalScale: 0.62, metalness: 0.0, roughness: 0.94 });
+  asphaltMat.envMapIntensity = 0.12;
   const concreteMat = pbr.makeMat('concrete', { color: '#c4c0b8', normalScale: 0.62, metalness: 0.0 });
   const facadeTileMat = pbr.makeMat('facade_tiles', { color: '#d0cdc4', normalScale: 0.6, metalness: 0.05 });
   const alumMat = pbr.makeMat('ms_aluminium', { color: '#b0b8c4', normalScale: 0.45, metalness: 0.68 });
@@ -616,8 +618,14 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
   ramp.rotation.x = 0.15;
   root.add(ramp);
 
-  // 縁石ブロック
+  // 縁石ブロック＆駐車場スロープ切り下げ縁石（通りへ滑らかに接続）
   batch.addBox('ext_conc', 0, 0.08, 7.31, 15.2, 0.12, 0.14);
+  for (const sx of [-12.8, 12.8]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 3.0), concreteMat);
+    curb.position.set(sx, 0.03, 14.1);
+    curb.rotation.x = 0.03;
+    root.add(curb);
+  }
 
   // ---- 道路白線・駐車枠・横断歩道（バッチ化で1ドローコール） ----
   const lineMatKey = 'road_paint';
@@ -995,10 +1003,16 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
           if (!child.isMesh || !child.material) return;
           const m = child.material.clone();
           if (m.name === 'Blue') {
-            m.color.set(spec.color);
-            m.roughness = 0.18;
-            m.metalness = 0.64;
-            m.envMapIntensity = 1.45;
+            const pm = new THREE.MeshPhysicalMaterial({
+              color: spec.color,
+              roughness: 0.24,
+              metalness: 0.58,
+              clearcoat: 0.85,
+              clearcoatRoughness: 0.14,
+              envMapIntensity: 1.25,
+            });
+            child.material = pm;
+            return;
           } else if (m.name === 'Windows') {
             m.color.set('#142233');
             m.roughness = 0.06;

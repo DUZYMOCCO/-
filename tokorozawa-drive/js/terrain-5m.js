@@ -5,6 +5,8 @@
  * sampleTerrain5mCell / prioritizeTerrainCells は DOM・WebGL 非依存で単体テスト可能。
  */
 
+import { TERRAIN_5M_CORE_KEYS } from './core-terrain-5m.js?v=40';
+
 export const TERRAIN_5M_STEP = 5;
 export const TERRAIN_5M_SIZE = 1000;
 export const TERRAIN_5M_N = 201; // 1000 / 5 + 1 shared border vertices
@@ -93,8 +95,9 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
   parent.add(group);
 
   const baseUrl = new URL('../assets/map/terrain-5m/', import.meta.url).href;
-  const resident = new Map(); // key -> { gx, gz, cm, mesh }
+  const resident = new Map(); // key -> { gx, gz, cm, mesh, pinned }
   const loading = new Map();  // key -> AbortController
+  const inflight = new Map(); // key -> Promise<boolean>
   const failed = new Map();   // key -> retryAt ms
   let cellMeta = [];
   let cellSet = new Set();
@@ -230,10 +233,63 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
       }
     });
 
+  function loadCellByCoords(gx, gz, { pinned = false } = {}) {
+    const key = `${gx}_${gz}`;
+    const existing = resident.get(key);
+    if (existing) {
+      if (pinned) existing.pinned = true;
+      return Promise.resolve(true);
+    }
+    if (inflight.has(key)) return inflight.get(key);
+    const ac = new AbortController();
+    loading.set(key, ac);
+    const p = fetch(`${baseUrl}t${key}.bin?v=1`, { signal: ac.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.arrayBuffer();
+      })
+      .then((buf) => {
+        if (disposed || ac.signal.aborted) return false;
+        if (buf.byteLength !== TERRAIN_5M_BYTES) throw new Error(`bad size ${buf.byteLength}`);
+        const cm = new Int16Array(buf);
+        const mesh = buildVisualMesh(gx, gz, cm);
+        resident.set(key, { gx, gz, cm, mesh, pinned });
+        loadedCount++;
+        if (onCellLoaded) onCellLoaded(key, gx, gz);
+        return true;
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) failed.set(key, Date.now() + 8000);
+        return false;
+      })
+      .finally(() => {
+        loading.delete(key);
+        inflight.delete(key);
+      });
+    inflight.set(key, p);
+    return p;
+  }
+
+  let corePromise = null;
+  function preloadCore() {
+    if (corePromise) return corePromise;
+    corePromise = Promise.allSettled(
+      TERRAIN_5M_CORE_KEYS.map((key) => {
+        const [gx, gz] = key.split('_').map(Number);
+        return loadCellByCoords(gx, gz, { pinned: true });
+      })
+    ).then((results) => ({
+      loaded: results.filter((r) => r.status === 'fulfilled' && r.value).length,
+      total: TERRAIN_5M_CORE_KEYS.length,
+    }));
+    return corePromise;
+  }
+
   return {
     isReady: () => ready,
     hasCell: (gx, gz) => resident.has(`${gx}_${gz}`),
     hasAnyInIndex: (gx, gz) => cellSet.has(`${gx}_${gz}`),
+    preloadCore,
     sampleGroundY,
     setTimeOfDay(presetId) {
       isNight = presetId === 'night';
@@ -264,6 +320,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
       const evictDist = playerInfo.travelMode === 'fly' ? 3900 : 2750;
 
       for (const [key, rec] of [...resident.entries()]) {
+        if (rec.pinned) continue;
         const cx = rec.gx * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
         const cz = rec.gz * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
         const d = Math.hypot(
@@ -278,31 +335,13 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
         .filter((c) => !resident.has(c.key) && !loading.has(c.key) && (failed.get(c.key) || 0) <= Date.now());
 
       for (const c of candidates.slice(0, 2 - loading.size)) {
-        const ac = new AbortController();
-        loading.set(c.key, ac);
-        fetch(`${baseUrl}t${c.key}.bin?v=1`, { signal: ac.signal })
-          .then((r) => {
-            if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            return r.arrayBuffer();
-          })
-          .then((buf) => {
-            if (disposed || ac.signal.aborted) return;
-            if (buf.byteLength !== TERRAIN_5M_BYTES) throw new Error(`bad size ${buf.byteLength}`);
-            const cm = new Int16Array(buf);
-            const mesh = buildVisualMesh(c.gx, c.gz, cm);
-            resident.set(c.key, { gx: c.gx, gz: c.gz, cm, mesh });
-            loadedCount++;
-            if (onCellLoaded) onCellLoaded(c.key, c.gx, c.gz);
-          })
-          .catch(() => {
-            if (!ac.signal.aborted) failed.set(c.key, Date.now() + 8000);
-          })
-          .finally(() => loading.delete(c.key));
+        loadCellByCoords(c.gx, c.gz, { pinned: TERRAIN_5M_CORE_KEYS.includes(c.key) });
       }
     },
     getStats: () => ({
       ready,
       cellCount: cellMeta.length,
+      coreLoaded: TERRAIN_5M_CORE_KEYS.every((k) => resident.has(k)),
       resident: [...resident.keys()],
       loaded: loadedCount,
       evicted: evictedCount,

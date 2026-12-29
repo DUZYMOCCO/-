@@ -110,12 +110,12 @@ export function buildResidence(T,parent,registry,ground,pbr=null){
         const hiY0=(APARTMENT_FLOOR+1)*story;
         const hiH=H-hiY0;
         const j0=APARTMENT_BAY*bay, j1=(APARTMENT_BAY+1)*bay;
-        wall(sand,m,(loH-.95)/2,depth/2+.15,L,loH+.95,depth-4.1);
+        wall(sand,m,(loH-1.5)/2,depth/2+.15,L,loH+1.5,depth-4.1);
         wall(sand,m,hiY0+hiH/2,depth/2+.15,L,hiH,depth-4.1);
         wall(sand,j0/2,loH+story/2,depth/2+.15,j0,story,depth-4.1);
         wall(sand,(j1+L)/2,loH+story/2,depth/2+.15,L-j1,story,depth-4.1);
       }else{
-        wall(sand,m,(H-.95)/2,depth/2+.15,L,H+.95,depth-4.1);
+        wall(sand,m,(H-1.5)/2,depth/2+.15,L,H+1.5,depth-4.1);
       }
       if(courtWing){
         wall(sand,m,1.52,4.1,L,4,4);
