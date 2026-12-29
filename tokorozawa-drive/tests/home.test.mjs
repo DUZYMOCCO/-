@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {KonbiniActionGame} from '../js/engine.js';
+import {COMMUTE_SECONDS, HOME, HOME_GATE, HOME_LOTS, HOME_PARK, WINGS, court, homeShot} from '../js/home-plan.js';
+import {residenceBounds,residenceTrees} from '../js/home-residence.js';
+import {EXTERIOR_COLLIDERS} from '../js/store-layout.js';
+import {sweepBox,sedan} from '../js/drive.js';
+import {createRoadNetwork} from '../js/road-network.js';
+
+for (const path of ['clear','early','tenth']){
+  test(path+' shift arrives at the same gate with and without skip',()=>{
+    for (const skip of [true,false]) {
+      const g=new KonbiniActionGame();
+      g.start();
+      if(path==='early'){
+        Object.assign(g.player,{x:0,z:4.6});
+      }else{
+        if(path==='tenth')g.day=10;
+        g.timeLeft=.01;
+        g.step(.04);
+      }
+      if(path!=='tenth')assert.equal(g.goHome(),true);
+      assert.equal(g.phase,'commute_home');
+      assert.equal(g.goHome(),false);
+      const events=g.drainEvents();
+      assert.equal(events.filter(e=>e.type==='commuteHome').length,1);
+      assert.equal(events.filter(e=>e.type==='clear'||e.creditClear).length,path==='early'?0:1);
+      if(skip)g.skipCommute();
+      else for(let i=0;i<=COMMUTE_SECONDS*25;i++)g.step(.04);
+      assert.equal(g.phase,'commute_done');
+      assert.equal(g.commuteTimer,COMMUTE_SECONDS);
+      assert.equal(g.commuteEarly,path==='early');
+      assert.equal(g.skipCommute(),false);
+      assert.equal(g.drainEvents().filter(e=>e.type==='commuteDone').length,1);
+      for (const key of ['x','z','yaw'])assert.equal(g.player[key],HOME[key]);
+      g.startSpectate(true);
+      assert.equal(g.player.travelMode,'walk');
+      assert.deepEqual([g.player.x,g.player.z],[HOME.x,HOME.z]);
+      g.setTravelMode('drive');
+      assert.deepEqual([g.player.x,g.player.z],[HOME_PARK.x,HOME_PARK.z]);
+      assert.ok(Math.cos(g.player.carYaw)<0);
+    }
+  });
+}
+
+test('ordinary sightseeing and a passing car are never relocated to the entrance',()=>{
+  const g=new KonbiniActionGame();
+  g.startSpectate();
+  assert.deepEqual([g.player.x,g.player.z],[0,7.4]);
+  Object.assign(g.player,{x:HOME.x,z:-105});
+  g.setTravelMode('drive');
+  assert.deepEqual([g.player.x,g.player.z],[HOME.x,-105]);
+});
+
+test('building shells, planting and the drop-off keep the public carriageway clear',()=>{
+  const gsi=JSON.parse(readFileSync(new URL('../assets/map/mihara_1km.json',import.meta.url)));
+  assert.deepEqual(HOME_LOTS.map(i=>gsi.b[i].slice(0,2)),[[6,315],[3,175]]);
+  const net=createRoadNetwork(gsi);
+  assert.equal(WINGS.length,3);
+  assert.equal(Math.max(...WINGS.map(w=>w.floors)),10);
+  const bounds=residenceBounds();
+  assert.ok(bounds.every(b=>b.kind==='solid'&&!b.bldId));
+  for(const b of bounds){
+    for(const x of [b.minX,b.maxX])for(const z of [b.minZ,b.maxZ])
+      assert.equal(net.covers(x,z),false,b.id);
+  }
+  for(const [x,z] of residenceTrees())assert.equal(net.covers(x,z,.6),false);
+  const inside=([x,z])=>bounds.some(b=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ);
+  for(let d=-6.5;d<-.4;d+=.2)assert.equal(inside(court(HOME_GATE,d)),false);
+  assert.ok(inside(court(HOME_GATE,.4)));
+});
+
+test('return shots keep the sedan clear of scene fixtures and open the door only after parking',()=>{
+  const obstacles=[...EXTERIOR_COLLIDERS.filter(b=>b.id!=='ext_car_1'),...residenceBounds(),
+    ...residenceTrees().map(([x,z])=>({id:'tree',x,z,w:.35,l:.35}))];
+  let last=null;
+  for(let i=0;i<=COMMUTE_SECONDS*25;i++){
+    const shot=homeShot(i/25);
+    assert.ok([shot.x,shot.z,shot.yaw,...shot.eye,...shot.look].every(Number.isFinite));
+    const sameCut=last?.label===shot.label;
+    const dx=sameCut?shot.x-last.x:0,dz=sameCut?shot.z-last.z:0;
+    if(sameCut)assert.ok(Math.hypot(dx,dz)<.65);
+    const car={...sedan,...(sameCut?last:shot)};
+    for(const b of obstacles)assert.ok(!sweepBox(car,b,dx,dz),b.id+' at frame '+i);
+    if(shot.door>0){
+      assert.equal(shot.x,HOME_PARK.x);
+      assert.equal(shot.z,HOME_PARK.z);
+      assert.ok(shot.door>=(last.door||0));
+    }
+    last=shot;
+  }
+  assert.equal(last.door,1);
+  assert.deepEqual(homeShot(COMMUTE_SECONDS+1),last);
+});

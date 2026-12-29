@@ -1,0 +1,310 @@
+/**
+ * 所沢ドライブシミュレータ 3D — 国土地理院 5m実地形ストリーミング（v1.0.0）
+ * 1km×1kmセル（201×201共有頂点・Int16 LE cm相対標高 = 80,802 B）を
+ * 進行方向優先で非同期ロード＆解放し、近景5mの坂道・起伏をシームレスに再現する。
+ * sampleTerrain5mCell / prioritizeTerrainCells は DOM・WebGL 非依存で単体テスト可能。
+ */
+
+export const TERRAIN_5M_STEP = 5;
+export const TERRAIN_5M_SIZE = 1000;
+export const TERRAIN_5M_N = 201; // 1000 / 5 + 1 shared border vertices
+export const TERRAIN_5M_DATUM = 71.58;
+export const TERRAIN_5M_BYTES = TERRAIN_5M_N * TERRAIN_5M_N * 2; // 80,802 bytes
+export const TERRAIN_5M_BLEND = 28; // smooth blend margin (m) toward coarse DEM when neighbor unloaded
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/**
+ * 1セル（201×201 Int16Array cm値）内の双線形補間（m単位・datum相対）
+ */
+export function sampleTerrain5mCell(cm, gx, gz, x, z) {
+  const lx = clamp(x - gx * TERRAIN_5M_SIZE, 0, TERRAIN_5M_SIZE);
+  const lz = clamp(z - gz * TERRAIN_5M_SIZE, 0, TERRAIN_5M_SIZE);
+  const fx = clamp(lx / TERRAIN_5M_STEP, 0, TERRAIN_5M_N - 1.0001);
+  const fz = clamp(lz / TERRAIN_5M_STEP, 0, TERRAIN_5M_N - 1.0001);
+  const ix = Math.floor(fx);
+  const iz = Math.floor(fz);
+  const tx = fx - ix;
+  const tz = fz - iz;
+  const h00 = cm[iz * TERRAIN_5M_N + ix];
+  const h10 = cm[iz * TERRAIN_5M_N + ix + 1];
+  const h01 = cm[(iz + 1) * TERRAIN_5M_N + ix];
+  const h11 = cm[(iz + 1) * TERRAIN_5M_N + ix + 1];
+  const hx0 = h00 + (h10 - h00) * tx;
+  const hx1 = h01 + (h11 - h01) * tx;
+  return (hx0 + (hx1 - hx0) * tz) * 0.01;
+}
+
+/**
+ * プレイヤー座標と進行方向から、次に読み込む5mセルの優先順位を決める
+ */
+export function prioritizeTerrainCells(cells, px, pz, yaw = 0, maxDist = 2200) {
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const list = [];
+  for (const c of cells || []) {
+    const cx = c.gx * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
+    const cz = c.gz * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
+    const dx = Math.max(0, Math.abs(px - cx) - TERRAIN_5M_SIZE * 0.5);
+    const dz = Math.max(0, Math.abs(pz - cz) - TERRAIN_5M_SIZE * 0.5);
+    const dist = Math.hypot(dx, dz);
+    if (dist > maxDist) continue;
+    const toX = cx - px;
+    const toZ = cz - pz;
+    const len = Math.hypot(toX, toZ) || 1;
+    const dot = (toX * fx + toZ * fz) / len;
+    // Favor cells directly ahead of the car (up to 380m priority bonus)
+    const score = dist - Math.max(0, dot) * 380;
+    list.push({ ...c, dist, score });
+  }
+  list.sort((a, b) => a.score - b.score);
+  return list;
+}
+
+function elevationColorRGB(relM, slopePct) {
+  // Rich natural Sayama hills / Kanto plain vertex shading with subtle 5m contour cues.
+  const h = clamp((relM + 10) / 70, 0, 1);
+  const s = clamp(slopePct / 16, 0, 1);
+  // Base sunlit turf -> lush olive woodland on slopes -> warmer sunlit ridges
+  let r = 0.28 + h * 0.14 - s * 0.08;
+  let g = 0.42 + h * 0.08 - s * 0.10;
+  let b = 0.24 + h * 0.05 - s * 0.07;
+  // Soft 5m contour darkening for immediate topographic readability
+  const mod5 = Math.abs((((relM % 5) + 5) % 5) - 2.5);
+  const contour = mod5 > 2.28 ? 0.90 : 1.0;
+  // Steeper embankment cuts take on subtle warm earth tones
+  if (slopePct > 12) {
+    const k = clamp((slopePct - 12) / 18, 0, 0.55);
+    r = r * (1 - k) + 0.42 * k;
+    g = g * (1 - k) + 0.36 * k;
+    b = b * (1 - k) + 0.28 * k;
+  }
+  return [clamp(r * contour, 0, 1), clamp(g * contour, 0, 1), clamp(b * contour, 0, 1)];
+}
+
+/**
+ * 5m地形ストリーミング＆近景地形メッシュ生成器
+ */
+export function createTerrain5m(THREE, parent, { getCoarseGroundY, onCellLoaded } = {}) {
+  const group = new THREE.Group();
+  group.name = 'tokorozawa_terrain_5m';
+  parent.add(group);
+
+  const baseUrl = new URL('../assets/map/terrain-5m/', import.meta.url).href;
+  const resident = new Map(); // key -> { gx, gz, cm, mesh }
+  const loading = new Map();  // key -> AbortController
+  const failed = new Map();   // key -> retryAt ms
+  let cellMeta = [];
+  let cellSet = new Set();
+  let ready = false;
+  let disposed = false;
+  let isNight = false;
+  let loadedCount = 0;
+  let evictedCount = 0;
+
+  // Vertex-colored matte terrain mesh for cells outside the high-detail 1km core photo
+  const visualMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.95,
+    metalness: 0.0,
+    envMapIntensity: 0.08,
+    emissive: '#121814',
+    emissiveIntensity: 0.08,
+  });
+
+  function isInsideDetailed1km(gx, gz) {
+    // 1km photo covers [-500..+500]^2 -> overlaps (-1,-1), (0,-1), (-1,0), (0,0)
+    return gx >= -1 && gx <= 0 && gz >= -1 && gz <= 0;
+  }
+
+  function buildVisualMesh(gx, gz, cm) {
+    // Outside 1km core, render a shaded 5m-sampled mesh at 10m grid spacing (101x101 = 20k tris)
+    // so Sayama hills, valley walls, and road cuts look crisp right under the car!
+    if (isInsideDetailed1km(gx, gz)) return null;
+    const seg = 100;
+    const geo = new THREE.PlaneGeometry(TERRAIN_5M_SIZE, TERRAIN_5M_SIZE, seg, seg);
+    geo.rotateX(-Math.PI * 0.5);
+    const pos = geo.attributes.position;
+    const colArr = new Float32Array(pos.count * 3);
+    const cx = gx * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
+    const cz = gz * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = cx + pos.getX(i);
+      const wz = cz + pos.getZ(i);
+      const rel = sampleTerrain5mCell(cm, gx, gz, wx, wz);
+      const hx = sampleTerrain5mCell(cm, gx, gz, wx + 5, wz);
+      const hz = sampleTerrain5mCell(cm, gx, gz, wx, wz + 5);
+      const slopePct = Math.hypot((hx - rel) / 5, (hz - rel) / 5) * 100;
+      const [r, g, b] = elevationColorRGB(rel, slopePct);
+      colArr[i * 3] = r;
+      colArr[i * 3 + 1] = g;
+      colArr[i * 3 + 2] = b;
+      // Tuck well beneath 6m-subdivided slope roads so steep triangles never poke through asphalt
+      pos.setY(i, rel - 0.38);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, visualMat);
+    mesh.position.set(cx, 0, cz);
+    mesh.name = `terrain_5m_mesh_${gx}_${gz}`;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  }
+
+  function hasCellData(gx, gz) {
+    return resident.has(`${gx}_${gz}`);
+  }
+
+  /**
+   * 5m実地形の標高を返す。セル未ロード時は null。
+   * 隣接セルが未ロードの辺だけ TERRAIN_5M_BLEND(28m) 幅で粗いDEMへ滑らかに接続し、段差を防ぐ。
+   */
+  function sampleGroundY(x, z, coarseFallbackY = null) {
+    const gx = Math.floor(x / TERRAIN_5M_SIZE);
+    const gz = Math.floor(z / TERRAIN_5M_SIZE);
+    const rec = resident.get(`${gx}_${gz}`);
+    if (!rec) return null;
+    const h = sampleTerrain5mCell(rec.cm, gx, gz, x, z);
+    if (coarseFallbackY === null && !getCoarseGroundY) return h;
+
+    const lx = x - gx * TERRAIN_5M_SIZE;
+    const lz = z - gz * TERRAIN_5M_SIZE;
+    let w = 1.0;
+    if (lx < TERRAIN_5M_BLEND && !hasCellData(gx - 1, gz)) {
+      w = Math.min(w, lx / TERRAIN_5M_BLEND);
+    }
+    if (lx > TERRAIN_5M_SIZE - TERRAIN_5M_BLEND && !hasCellData(gx + 1, gz)) {
+      w = Math.min(w, (TERRAIN_5M_SIZE - lx) / TERRAIN_5M_BLEND);
+    }
+    if (lz < TERRAIN_5M_BLEND && !hasCellData(gx, gz - 1)) {
+      w = Math.min(w, lz / TERRAIN_5M_BLEND);
+    }
+    if (lz > TERRAIN_5M_SIZE - TERRAIN_5M_BLEND && !hasCellData(gx, gz + 1)) {
+      w = Math.min(w, (TERRAIN_5M_SIZE - lz) / TERRAIN_5M_BLEND);
+    }
+    if (w >= 0.999) return h;
+    const s = w * w * (3 - 2 * w);
+    const coarse = coarseFallbackY !== null ? coarseFallbackY : getCoarseGroundY(x, z);
+    return coarse + (h - coarse) * s;
+  }
+
+  function releaseCell(key) {
+    const rec = resident.get(key);
+    if (!rec) return;
+    if (rec.mesh) {
+      rec.mesh.removeFromParent();
+      rec.mesh.geometry?.dispose();
+    }
+    resident.delete(key);
+    evictedCount++;
+  }
+
+  fetch(`${baseUrl}index.json?v=1`)
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then((idx) => {
+      if (disposed) return;
+      cellMeta = idx.cells || [];
+      cellSet = new Set(cellMeta.map((c) => c.key));
+      ready = true;
+    })
+    .catch((err) => {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[terrain-5m] index load skipped:', err?.message || err);
+      }
+    });
+
+  return {
+    isReady: () => ready,
+    hasCell: (gx, gz) => resident.has(`${gx}_${gz}`),
+    hasAnyInIndex: (gx, gz) => cellSet.has(`${gx}_${gz}`),
+    sampleGroundY,
+    setTimeOfDay(presetId) {
+      isNight = presetId === 'night';
+      if (presetId === 'night') {
+        visualMat.color.set('#384742');
+        visualMat.emissive.set('#141c1d');
+        visualMat.emissiveIntensity = 0.28;
+      } else if (presetId === 'evening') {
+        visualMat.color.set('#cbb296');
+        visualMat.emissive.set('#1f1a18');
+        visualMat.emissiveIntensity = 0.14;
+      } else if (presetId === 'morning') {
+        visualMat.color.set('#d8e2cc');
+        visualMat.emissive.set('#18201e');
+        visualMat.emissiveIntensity = 0.12;
+      } else {
+        visualMat.color.set('#eef2e6');
+        visualMat.emissive.set('#101612');
+        visualMat.emissiveIntensity = 0.05;
+      }
+    },
+    update(playerInfo) {
+      if (!ready || disposed || !playerInfo) return;
+      const px = playerInfo.x;
+      const pz = playerInfo.z;
+      const yaw = playerInfo.carYaw ?? playerInfo.yaw ?? 0;
+      const maxDist = playerInfo.travelMode === 'fly' ? 2900 : 1950;
+      const evictDist = playerInfo.travelMode === 'fly' ? 3900 : 2750;
+
+      for (const [key, rec] of [...resident.entries()]) {
+        const cx = rec.gx * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
+        const cz = rec.gz * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
+        const d = Math.hypot(
+          Math.max(0, Math.abs(px - cx) - TERRAIN_5M_SIZE * 0.5),
+          Math.max(0, Math.abs(pz - cz) - TERRAIN_5M_SIZE * 0.5)
+        );
+        if (d > evictDist) releaseCell(key);
+      }
+
+      if (loading.size >= 2) return;
+      const candidates = prioritizeTerrainCells(cellMeta, px, pz, yaw, maxDist)
+        .filter((c) => !resident.has(c.key) && !loading.has(c.key) && (failed.get(c.key) || 0) <= Date.now());
+
+      for (const c of candidates.slice(0, 2 - loading.size)) {
+        const ac = new AbortController();
+        loading.set(c.key, ac);
+        fetch(`${baseUrl}t${c.key}.bin?v=1`, { signal: ac.signal })
+          .then((r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.arrayBuffer();
+          })
+          .then((buf) => {
+            if (disposed || ac.signal.aborted) return;
+            if (buf.byteLength !== TERRAIN_5M_BYTES) throw new Error(`bad size ${buf.byteLength}`);
+            const cm = new Int16Array(buf);
+            const mesh = buildVisualMesh(c.gx, c.gz, cm);
+            resident.set(c.key, { gx: c.gx, gz: c.gz, cm, mesh });
+            loadedCount++;
+            if (onCellLoaded) onCellLoaded(c.key, c.gx, c.gz);
+          })
+          .catch(() => {
+            if (!ac.signal.aborted) failed.set(c.key, Date.now() + 8000);
+          })
+          .finally(() => loading.delete(c.key));
+      }
+    },
+    getStats: () => ({
+      ready,
+      cellCount: cellMeta.length,
+      resident: [...resident.keys()],
+      loaded: loadedCount,
+      evicted: evictedCount,
+      night: isNight,
+    }),
+    dispose() {
+      disposed = true;
+      for (const ac of loading.values()) ac.abort();
+      loading.clear();
+      for (const key of [...resident.keys()]) releaseCell(key);
+      visualMat.dispose();
+      group.removeFromParent();
+    },
+  };
+}

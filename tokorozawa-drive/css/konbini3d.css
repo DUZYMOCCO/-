@@ -1,0 +1,621 @@
+/* 僕、アルバイトォォ！3D スタイル（100%全画面3D・最小フローティングHUD） */
+
+.k3-root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  background: #1a2230;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k3-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: contrast(1.04) saturate(1.08);
+}
+
+/* 軽量フィルム調カラーグレード＆周辺減光ビネット */
+.k3-grade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(6, 10, 22, 0.34) 100%);
+}
+
+.k3-root.is-title .k3-hud-tl,
+.k3-root.is-title .k3-hud-tr,
+.k3-root.is-title .k3-actions,
+.k3-root.is-title .k3-crosshair,
+.k3-root.is-title .k3-markers {
+  display: none;
+}
+
+/* 3D空間投影マーカー */
+.k3-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  overflow: hidden;
+}
+
+.k3-marker {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+.k3-marker.danger {
+  background: rgba(185, 28, 28, 0.92);
+  border: 1px solid #fca5a5;
+  color: #fff;
+}
+
+.k3-marker.good {
+  background: rgba(6, 95, 70, 0.9);
+  border: 1px solid #6ee7b7;
+  color: #ecfdf5;
+}
+
+.k3-marker.landmark {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.85);
+  color: #e0f2fe;
+  font-size: 11px;
+  padding: 2px 7px;
+}
+
+.k3-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.k3-mode-row.hidden,
+.k3-btn-ctx.hidden { display: none; }
+
+.k3-mode-pill {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: rgba(10, 15, 24, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.k3-mode-pill.active {
+  border-color: #7dd3fc;
+  background: rgba(3, 105, 161, 0.92);
+  color: #f0f9ff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+}
+
+.k3-btn-blast {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 2px solid #fde047;
+  background: linear-gradient(135deg, #dc2626 0%, #ea580c 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(234, 88, 12, 0.55);
+}
+
+.k3-btn-blast:active {
+  transform: scale(0.95);
+}
+
+.k3-btn-blast:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  border-color: rgba(148, 163, 184, 0.55);
+  background: rgba(30, 41, 59, 0.85);
+  box-shadow: none;
+}
+
+.k3-btn-blast.insufficient {
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.k3-marker.edge {
+  opacity: 0.85;
+  border-style: dashed;
+}
+
+/* 中央レティクル（視認しやすい十字照準＋ロックオン色分け） */
+.k3-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.68);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 14;
+  transition: width 0.08s ease, height 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease;
+}
+
+.k3-crosshair::before,
+.k3-crosshair::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  transform: translate(-50%, -50%);
+}
+.k3-crosshair::before { width: 10px; height: 1.5px; }
+.k3-crosshair::after { width: 1.5px; height: 10px; }
+
+.k3-crosshair.hidden { display: none; }
+
+.k3-crosshair.target-lock {
+  width: 28px;
+  height: 28px;
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px #fde047, 0 0 16px rgba(239, 68, 68, 0.85);
+}
+.k3-crosshair.target-lock::before,
+.k3-crosshair.target-lock::after {
+  background: #fde047;
+}
+
+.k3-crosshair.target-warn {
+  width: 25px;
+  height: 25px;
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.6), 0 0 10px rgba(245, 158, 11, 0.55);
+}
+.k3-crosshair.target-warn::before,
+.k3-crosshair.target-warn::after {
+  background: #fde68a;
+}
+
+/* コミック叫びカットイン */
+.k3-shout {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-4deg);
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: #fde047;
+  color: #7f1d1d;
+  border: 3px solid #dc2626;
+  font-size: 22px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  z-index: 25;
+  animation: k3Pop 0.16s ease-out;
+}
+
+.k3-shout.hidden { display: none; }
+
+@keyframes k3Pop {
+  from { transform: translateX(-50%) rotate(-9deg) scale(0.5); }
+  to { transform: translateX(-50%) rotate(-4deg) scale(1); }
+}
+
+/* 通知トースト */
+.k3-notice {
+  position: absolute;
+  top: max(50px, calc(env(safe-area-inset-top, 0px) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: rgba(10, 15, 24, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 20;
+}
+
+.k3-notice.show { opacity: 1; }
+.k3-notice.good { border-color: #34d399; color: #a7f3d0; }
+.k3-notice.danger { border-color: #f87171; color: #fecaca; background: rgba(65, 10, 16, 0.92); }
+
+/* 左上ステータスHUD */
+.k3-hud-tl {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  left: max(8px, env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 18;
+}
+
+.k3-hud-tr {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 18;
+}
+
+.k3-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(10, 15, 24, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f8fafc;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.k3-back-btn { font-size: 24px; padding-bottom: 2px; }
+
+.k3-pill {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: rgba(10, 15, 24, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.k3-time { color: #38bdf8; }
+.k3-rating { color: #fde047; }
+.k3-hits { color: #fb923c; }
+.k3-sales { color: #86efac; }
+
+/* 仮想左スティック */
+.k3-stick-base {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  background: rgba(15, 23, 42, 0.35);
+  pointer-events: none;
+  z-index: 16;
+}
+
+.k3-stick-base.hidden { display: none; }
+
+.k3-stick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  transform: translate(-50%, -50%);
+}
+
+/* 右下アクションボタン */
+.k3-actions {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right, 0px));
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 18;
+}
+
+.k3-btn-ctx {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.k3-actions.hidden,
+.k3-crosshair.hidden { display: none; }
+
+/* 10日帰宅カットシーンバナー */
+.k3-commute-bar {
+  position: absolute;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(10, 15, 24, 0.86);
+  border: 1.5px solid #5eead4;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ecfeff;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+
+.k3-commute-bar.hidden { display: none; }
+
+.k3-skip-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #64748b;
+  background: #1e293b;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.k3-btn-ctx.ready {
+  border-color: #5eead4;
+  background: rgba(15, 118, 110, 0.92);
+  color: #ecfeff;
+  box-shadow: 0 0 16px rgba(94, 234, 212, 0.45);
+}
+
+.k3-btn-ctx:disabled { opacity: 0.45; }
+
+.k3-btn-punch {
+  width: 106px;
+  height: 84px;
+  border-radius: 20px;
+  border: 2px solid #fca5a5;
+  background: linear-gradient(180deg, #ea580c 0%, #b91c1c 100%);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.55);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.08s ease;
+}
+
+.k3-btn-punch.target-lock {
+  border-color: #fde047;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.72), 0 8px 22px rgba(220, 38, 38, 0.65);
+  animation: k3LockPulse 0.48s ease-in-out infinite alternate;
+}
+
+@keyframes k3LockPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.045); }
+}
+
+.k3-btn-punch:active { transform: scale(0.92); }
+
+/* モーダル */
+.k3-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 12, 18, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.k3-modal.hidden { display: none; }
+
+.k3-card {
+  width: 100%;
+  max-width: 340px;
+  background: #101722;
+  border: 1.5px solid #334155;
+  border-radius: 18px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+}
+
+.k3-title {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.k3-title.danger { color: #f87171; }
+.k3-title.clear { color: #5eead4; }
+
+.k3-sub {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.k3-meta {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.k3-btn {
+  height: 46px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.k3-btn.primary {
+  background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+  border-color: #fdba74;
+  color: #fff;
+}
+
+.k3-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.k3-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.k3-stat {
+  background: #090e16;
+  border: 1px solid #263344;
+  border-radius: 10px;
+  padding: 8px 4px;
+}
+
+.k3-stat-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.k3-stat-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+/* Keep the entrance visible while choosing the next shift. */
+.k3-root.is-returning .k3-pill,.k3-root.is-returning .k3-markers {display:none}
+#k3-commute-modal {
+  justify-content:flex-end;
+  padding:max(16px,env(safe-area-inset-right));
+  background:linear-gradient(90deg,transparent 24%,#090c1266);
+  backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#k3-commute-modal .k3-card {
+  max-width:min(328px,45vw);max-height:100%;overflow:auto;
+  background:rgba(22,26,32,.95);border-color:#92836d;
+  padding:16px;gap:10px
+}
+#k3-commute-modal .k3-title {font-size:19px;color:#ffe3af}
+#k3-commute-modal button {min-height:38px}
+#k3-clear-modal .k3-card {max-height:100%;overflow:auto}
+#k3-clear-home {min-height:38px;border-color:#a69275;color:#ffebca}
+@media(max-aspect-ratio: 1/1){
+  #k3-commute-modal{align-items:flex-end;justify-content:center}
+  #k3-commute-modal .k3-card{max-width:345px}
+}
+@media(max-height:410px){
+  #k3-commute-modal .k3-card,#k3-clear-modal .k3-card{padding:10px;gap:6px}
+  #k3-commute-modal button,#k3-clear-modal button{height:36px;font-size:14px}
+}
+
+/* City plan. All controls belong to sightseeing, independent of the shop HUD. */
+#k3-plan-btn,.k3-plan button,.k3-plan select{
+  background:#112739ef;color:#eff8ff;font:bold 14px system-ui,sans-serif;
+  border:1px solid #56758b;border-radius:9px;padding:0 11px;min-height:36px;
+  cursor:pointer;touch-action:manipulation
+}
+#k3-plan-btn{box-shadow:0 2px 5px #0002}
+#k3-plan-btn[hidden],.k3-plan:not([open]),.k3-plan output[hidden]{display:none}
+.k3-plan{
+  position:fixed;inset:0;width:min(1120px,97vw);height:min(860px,96dvh);margin:auto;
+  max-height:100dvh;max-width:100vw;padding:0;overflow:hidden;
+  display:grid;grid-template-rows:auto 1fr auto;box-sizing:border-box;
+  color:#e7f1fa;background:#102233;border:1px solid #53748d;border-radius:16px;
+  font:14px system-ui,sans-serif;touch-action:none;
+}
+.k3-plan::backdrop{background:#03121fd6}
+.k3-plan .kp-top,.k3-plan .kp-foot,.k3-plan .kp-foot div,.k3-plan label{display:flex;align-items:center}
+.k3-plan .kp-top{gap:12px;padding:10px 14px;border-bottom:1px solid #314d61}
+.k3-plan .kp-top strong{font-size:18px;white-space:nowrap;letter-spacing:.04em}
+.k3-plan .kp-top strong span{color:#90b8cd;font-weight:500;margin-left:.5em}
+.k3-plan .kp-top select{margin-left:auto;width:min(226px,42vw);min-width:0}
+.k3-plan button:active,#k3-plan-btn:active{background:#176c7c}
+.k3-plan .kp-sheet{position:relative;min-height:0}
+.k3-plan canvas{display:block;position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+.k3-plan canvas:active{cursor:grabbing}
+.k3-plan .kp-tools{display:grid;gap:6px;position:absolute;right:10px;top:10px}
+.k3-plan .kp-tools button{font-size:13px;padding:0 8px}
+.k3-plan .kp-tools button.kp-zoom{font-size:19px}
+.k3-plan .kp-tools button[data-do="drive"]{background:#125161ef;border-color:#6edec9;color:#e8fff9}
+.k3-plan .kp-readout{position:absolute;left:10px;bottom:10px;background:#071522e8;
+  padding:8px 12px;border-left:3px solid #ffbd54;border-radius:4px 9px 9px 4px;pointer-events:none}
+.k3-plan .kp-readout b,.k3-plan .kp-readout span{display:block}
+.k3-plan .kp-readout span{font-size:12px;color:#b4cfdf;margin-top:3px}
+.k3-plan output{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);
+  width:max-content;max-width:80%;padding:9px 12px;background:#112739f5;border-radius:6px;pointer-events:none}
+.k3-plan .kp-foot{border-top:1px solid #314d61;padding:7px 14px;flex-wrap:wrap;gap:2px 12px}
+.k3-plan .kp-foot div{font-size:13px;gap:14px}
+.k3-plan .kp-foot div span:before{display:inline-block;content:"";width:10px;height:10px;background:#68e1c1;margin-right:5px;border-radius:2px}
+.k3-plan .kp-foot span:nth-child(2):before{background:#ffbf57}
+.k3-plan .kp-foot span:nth-child(3):before{background:#91b4e3}
+.k3-plan .kp-foot label{margin-left:auto;cursor:pointer;gap:4px;font-size:13px;min-height:32px}
+.k3-plan input{accent-color:#ffbf57;width:17px;height:17px}
+.k3-plan small{font-size:10.5px;color:#93aec1;flex-basis:100%}
+@media(max-width:565px){
+  #k3-plan-btn{position:absolute;right:0;top:42px}
+  .k3-plan .kp-top{gap:6px;padding:7px}
+  .k3-plan .kp-top strong{font-size:15px}
+  .k3-plan .kp-foot{padding:5px 7px;gap:2px 5px}
+  .k3-plan .kp-foot div,.k3-plan .kp-foot label{font-size:11px;gap:6px}
+  .k3-plan .kp-foot div span:before{width:8px;height:8px;margin-right:3px}
+  .k3-plan small{font-size:9px}
+}
+@media(max-height:450px){
+  .k3-plan .kp-top{padding:4px 10px}
+  .k3-plan .kp-foot{padding:3px 10px}
+  .k3-plan .kp-tools{gap:3px}
+  .k3-plan .kp-readout{padding:4px 9px;font-size:13px}
+}

@@ -1,0 +1,757 @@
+/**
+ * 僕、アルバイトォォ！3D — 実在鉄道路線の本格3D線路＆Poly Haven級プロシージャルPBR電車（v4.13.0）
+ * 1) 国土地理院の鉄道中心線（1km・4km・所沢市全域 45km）へ、
+ *    バラスト道床・PC枕木・4本の高金属レール（1,067mm狭軌複線）・架線柱・架線を敷設。
+ * 2) 西武2000系（クラシックイエロー）＆ 西武30000系（スマイルトレイン・ステンレス）を
+ *    Albedo + Normal + Packed ORM（R=AO, G=Roughness, B=Metalness）+ 夜間Emissive の PBR で描画し、
+ *    西武新宿線（新所沢・航空公園）と外周幹線（池袋線・狭山線・武蔵野線等）へ複数編成を走らせる。
+ * buildRailwayRoutes / TRACK_GAUGE / TRACK_CENTER_OFFSET は DOM / WebGL 非依存で単体テスト可能。
+ */
+import { SEIBU_SHINJUKU_ROUTE, chainPolylines, buildPolylineTable, samplePolyline } from './town-life.js?v=33';
+
+export const TRACK_GAUGE = 1.07; // 1,067 mm narrow gauge (m)
+export const TRACK_CENTER_OFFSET = 1.815; // double-track center offset (m)
+export const RAIL_OFFSETS = [
+  -TRACK_CENTER_OFFSET - TRACK_GAUGE * 0.5, // -2.35
+  -TRACK_CENTER_OFFSET + TRACK_GAUGE * 0.5, // -1.28
+  TRACK_CENTER_OFFSET - TRACK_GAUGE * 0.5,  // +1.28
+  TRACK_CENTER_OFFSET + TRACK_GAUGE * 0.5,  // +2.35
+];
+export const RAIL_TOP_OFFSET = 0.30; // top of steel rail relative to ground (m)
+export const TRAIN_CAR_LENGTH = 16.4;
+export const TRAIN_CAR_GAP = 17.1;
+
+function minDistToCore(pts, corePts) {
+  let best = Infinity;
+  const step = Math.max(1, Math.floor(pts.length / 5));
+  for (let i = 0; i < pts.length; i += step) {
+    const px = pts[i][0], pz = pts[i][1];
+    for (let j = 0; j < corePts.length; j++) {
+      const d = Math.hypot(px - corePts[j][0], pz - corePts[j][1]);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * GSI鉄道ポリライン群から、コアの西武新宿線＋外周主要路線を重複除去して返す
+ */
+export function buildRailwayRoutes(railPolylines, coreRoute = SEIBU_SHINJUKU_ROUTE) {
+  const routes = [];
+  if (Array.isArray(coreRoute) && coreRoute.length >= 2) {
+    const table = buildPolylineTable(coreRoute);
+    routes.push({ id: 'seibu_shinjuku', name: '西武新宿線', pts: coreRoute, len: table.totalLen, table });
+  }
+  const chained = chainPolylines(railPolylines || [], 26.0);
+  let outerIdx = 0;
+  for (const ch of chained) {
+    if (ch.len < 1200) continue;
+    // Skip duplicate chains that largely follow the Seibu Shinjuku core corridor
+    if (coreRoute && minDistToCore(ch.pts, coreRoute) < 120) continue;
+    const table = buildPolylineTable(ch.pts);
+    routes.push({ id: `outer_rail_${outerIdx++}`, name: `所沢鉄道線${outerIdx}`, pts: ch.pts, len: table.totalLen, table });
+    if (routes.length >= 6) break;
+  }
+  return routes;
+}
+
+function makeBucket() {
+  return { pos: [], nor: [], uv: [], idx: [] };
+}
+
+function pushQuad(b, p0, p1, p2, p3, nx, ny, nz, u0, v0, u1, v1) {
+  const base = b.pos.length / 3;
+  b.pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]);
+  b.nor.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+  b.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+  b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+function finalizeBucket(THREE, b, mat, parent, name) {
+  if (b.pos.length === 0) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+  geo.setIndex(b.idx);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = name;
+  mesh.frustumCulled = false;
+  parent.add(mesh);
+  return mesh;
+}
+
+function mergeSimpleBoxes(THREE, specs) {
+  const pos = [], nor = [], uv = [], idx = [];
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const pA = unit.attributes.position, nA = unit.attributes.normal, uA = unit.attributes.uv, iA = unit.index;
+  for (const s of specs) {
+    const start = pos.length / 3;
+    const rx = s.rx || 0, ry = s.ry || 0, rz = s.rz || 0;
+    const dummy = (rx || ry || rz) ? new THREE.Object3D() : null;
+    const m4 = dummy ? new THREE.Matrix4() : null;
+    const nm = dummy ? new THREE.Matrix3() : null;
+    const v = dummy ? new THREE.Vector3() : null;
+    const n = dummy ? new THREE.Vector3() : null;
+    if (dummy) {
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(rx, ry, rz);
+      dummy.scale.set(s.w, s.h, s.d);
+      dummy.updateMatrix();
+      m4.copy(dummy.matrix);
+      nm.getNormalMatrix(m4);
+    }
+    for (let i = 0; i < pA.count; i++) {
+      if (dummy) {
+        v.fromBufferAttribute(pA, i).applyMatrix4(m4);
+        n.fromBufferAttribute(nA, i).applyNormalMatrix(nm).normalize();
+        pos.push(v.x, v.y, v.z);
+        nor.push(n.x, n.y, n.z);
+      } else {
+        pos.push(pA.getX(i) * s.w + s.x, pA.getY(i) * s.h + s.y, pA.getZ(i) * s.d + s.z);
+        nor.push(nA.getX(i), nA.getY(i), nA.getZ(i));
+      }
+      uv.push(uA.getX(i), uA.getY(i));
+    }
+    for (let i = 0; i < iA.count; i++) idx.push(start + iA.getX(i));
+  }
+  unit.dispose();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
+/**
+ * 流線型の通勤電車ボディ（3マテリアルグループ: 0=側面, 1=前面/後面, 2=屋根肩）
+ * 車輪底 y = 0.30m（レール上面）を基準に車体下端 y = 0.88m〜上端 y = 3.84m。
+ */
+function createTrainCarGeometry(THREE) {
+  const hw = 1.43; // 2.86 m wide
+  const hl = TRAIN_CAR_LENGTH * 0.5 - 0.1; // 8.1 m half-length
+  const yBot = 0.88;
+  const yShoulder = 3.56;
+  const yTop = 3.84;
+  const hwTop = 1.24;
+
+  const pos = [], nor = [], uv = [], idx = [];
+  const groups = [];
+
+  const pushFace = (p0, p1, p2, p3, nx, ny, nz, u0, v0, u1, v1) => {
+    const base = pos.length / 3;
+    pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]);
+    nor.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  // Group 0: Sides (-X, +X) mapped cleanly onto 1024x512 livery textures (v=0 bottom, v=1 top in Three.js)
+  let gStart = idx.length;
+  // Right side (+X)
+  pushFace([hw, yBot, hl], [hw, yBot, -hl], [hw, yShoulder, -hl], [hw, yShoulder, hl], 1, 0, 0, 0, 0, 1, 1);
+  // Left side (-X)
+  pushFace([-hw, yBot, -hl], [-hw, yBot, hl], [-hw, yShoulder, hl], [-hw, yShoulder, -hl], -1, 0, 0, 0, 0, 1, 1);
+  groups.push({ start: gStart, count: idx.length - gStart, materialIndex: 0 });
+
+  // Group 1: Front (+Z) & Rear (-Z) cab faces
+  gStart = idx.length;
+  pushFace([-hw, yBot, hl], [hw, yBot, hl], [hw, yShoulder, hl], [-hw, yShoulder, hl], 0, 0, 1, 0, 0, 1, 1);
+  pushFace([hw, yBot, -hl], [-hw, yBot, -hl], [-hw, yShoulder, -hl], [hw, yShoulder, -hl], 0, 0, -1, 0, 0, 1, 1);
+  groups.push({ start: gStart, count: idx.length - gStart, materialIndex: 1 });
+
+  // Group 2: Chamfered roof crown & underside
+  gStart = idx.length;
+  // Right cantrail slope
+  pushFace([hw, yShoulder, hl], [hw, yShoulder, -hl], [hwTop, yTop, -hl], [hwTop, yTop, hl], 0.83, 0.56, 0, 0.0, 0.0, 0.12, 1.0);
+  // Left cantrail slope
+  pushFace([-hwTop, yTop, hl], [-hwTop, yTop, -hl], [-hw, yShoulder, -hl], [-hw, yShoulder, hl], -0.83, 0.56, 0, 0.88, 0.0, 1.0, 1.0);
+  // Roof flat deck
+  pushFace([-hwTop, yTop, hl], [hwTop, yTop, hl], [hwTop, yTop, -hl], [-hwTop, yTop, -hl], 0, 1, 0, 0.12, 0.0, 0.88, 1.0);
+  // Front & rear roof brow caps
+  pushFace([-hw, yShoulder, hl], [hw, yShoulder, hl], [hwTop, yTop, hl], [-hwTop, yTop, hl], 0, 0.5, 0.86, 0.2, 0.0, 0.8, 0.1);
+  pushFace([hw, yShoulder, -hl], [-hw, yShoulder, -hl], [-hwTop, yTop, -hl], [hwTop, yTop, -hl], 0, 0.5, -0.86, 0.2, 0.0, 0.8, 0.1);
+  // Underside floor cap
+  pushFace([-hw, yBot, -hl], [hw, yBot, -hl], [hw, yBot, hl], [-hw, yBot, hl], 0, -1, 0, 0, 0, 1, 1);
+  groups.push({ start: gStart, count: idx.length - gStart, materialIndex: 2 });
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  for (const g of groups) geo.addGroup(g.start, g.count, g.materialIndex);
+  return geo;
+}
+
+/**
+ * 屋根上の集中冷房装置2基＋シングルアームパンタグラフ＋アンテナ
+ */
+function createTrainRoofDetailGeo(THREE) {
+  return mergeSimpleBoxes(THREE, [
+    // Two rooftop HVAC chiller units
+    { x: 0, y: 4.02, z: -3.2, w: 1.88, h: 0.36, d: 3.7 },
+    { x: 0, y: 4.02, z: 3.2, w: 1.88, h: 0.36, d: 3.7 },
+    { x: 0, y: 4.21, z: -3.2, w: 1.35, h: 0.04, d: 3.1 },
+    { x: 0, y: 4.21, z: 3.2, w: 1.35, h: 0.04, d: 3.1 },
+    // Single-arm pantograph (seamlessly connected lower arm -> elbow -> upper arm -> collector bow at y=5.08m)
+    { x: 0, y: 3.94, z: -0.05, w: 1.15, h: 0.16, d: 0.95 },
+    { x: 0, y: 4.30, z: -0.24, w: 0.13, h: 0.72, d: 0.11, rx: -0.58 },
+    { x: 0, y: 4.78, z: -0.22, w: 0.10, h: 0.76, d: 0.09, rx: 0.62 },
+    { x: 0, y: 5.08, z: 0.00, w: 1.72, h: 0.06, d: 0.16 }, // collector bow directly on upper arm tip
+    // Radio antenna
+    { x: 0, y: 4.04, z: 6.4, w: 0.18, h: 0.38, d: 0.42 },
+  ]);
+}
+
+/**
+ * 床下機器・2台車（8輪フランジ付き・車輪底 y=0.30m でレール上面にピッタリ接地！）＋連結幌
+ */
+function createTrainUnderbodyGeo(THREE) {
+  const specs = [
+    // Underframe VVVF inverter & compressor boxes
+    { x: 0, y: 0.66, z: 0, w: 2.38, h: 0.44, d: 7.4 },
+    { x: -0.8, y: 0.62, z: 2.6, w: 0.65, h: 0.38, d: 1.8 },
+    { x: 0.8, y: 0.62, z: -2.4, w: 0.65, h: 0.38, d: 1.8 },
+    // Rubber gangway bellows (front/rear skirts kept subtle)
+    { x: 0, y: 2.2, z: 8.22, w: 1.28, h: 2.45, d: 0.22 },
+    // Front/rear lower steel anti-climber skirt
+    { x: 0, y: 0.56, z: 7.98, w: 2.52, h: 0.52, d: 0.28 },
+    { x: 0, y: 0.56, z: -7.98, w: 2.52, h: 0.52, d: 0.28 },
+  ];
+  // 2 twin-axle bogies at z = ±5.1m; wheel bottom = 0.30m (exact rail top!)
+  for (const bz of [-5.1, 5.1]) {
+    specs.push({ x: 0, y: 0.66, z: bz, w: 2.02, h: 0.34, d: 2.4 });
+    for (const axOff of [-0.88, 0.88]) {
+      for (const sx of [-0.535, 0.535]) {
+        // Steel wheel (diameter = 0.68m -> center at 0.30 + 0.34 = 0.64m)
+        specs.push({ x: sx, y: 0.64, z: bz + axOff, w: 0.14, h: 0.68, d: 0.68 });
+      }
+      // Axle bar
+      specs.push({ x: 0, y: 0.64, z: bz + axOff, w: 1.18, h: 0.12, d: 0.12 });
+    }
+  }
+  return mergeSimpleBoxes(THREE, specs);
+}
+
+/**
+ * 複線用H型鋼架線柱（高さ6.2m・両側柱＋上部梁＋吊架碍子2本）
+ */
+function createCatenaryGantryGeo(THREE) {
+  return mergeSimpleBoxes(THREE, [
+    { x: -4.15, y: 3.05, z: 0, w: 0.24, h: 6.3, d: 0.24 },
+    { x: 4.15, y: 3.05, z: 0, w: 0.24, h: 6.3, d: 0.24 },
+    { x: 0, y: 5.72, z: 0, w: 8.65, h: 0.24, d: 0.22 },
+    { x: 0, y: 5.36, z: 0, w: 8.3, h: 0.10, d: 0.14 },
+    // Insulator dropper arms above each track centerline (±1.815m)
+    { x: -TRACK_CENTER_OFFSET, y: 5.35, z: 0, w: 0.12, h: 0.48, d: 0.12 },
+    { x: TRACK_CENTER_OFFSET, y: 5.35, z: 0, w: 0.12, h: 0.48, d: 0.12 },
+  ]);
+}
+
+export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
+  const group = new THREE.Group();
+  group.name = 'tokorozawa_railways';
+  parent.add(group);
+
+  const texLoader = new THREE.TextureLoader();
+  const baseUrl = new URL('../assets/textures/rail/', import.meta.url).href;
+  const loadTex = (name, isSRGB = false, repeat = false) => {
+    const t = texLoader.load(`${baseUrl}${name}?v=33`);
+    if (isSRGB) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    registry?.push(t);
+    return t;
+  };
+
+  // ---- 1. Load Poly Haven-grade procedural PBR maps (R=AO, G=Roughness, B=Metalness) ----
+  const ballastAlb = loadTex('track_ballast_albedo.webp', true, true);
+  const ballastNor = loadTex('track_ballast_normal.webp', false, true);
+  const ballastOrm = loadTex('track_ballast_orm.webp', false, true);
+
+  const sideEm = loadTex('train_side_emissive.webp', true, false);
+  const frontAlb = loadTex('train_front_albedo.webp', true, false);
+  const frontNor = loadTex('train_front_normal.webp', false, false);
+  const frontOrm = loadTex('train_front_orm.webp', false, false);
+  const frontEm = loadTex('train_front_emissive.webp', true, false);
+  const roofAlb = loadTex('train_roof_albedo.webp', true, false);
+  const roofNor = loadTex('train_roof_normal.webp', false, false);
+  const roofOrm = loadTex('train_roof_orm.webp', false, false);
+
+  const makeLiveryMats = (mode) => {
+    const alb = loadTex(`train_${mode}_albedo.webp`, true, false);
+    const nor = loadTex(`train_${mode}_normal.webp`, false, false);
+    const orm = loadTex(`train_${mode}_orm.webp`, false, false);
+    const sideMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: alb,
+      normalMap: nor,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      aoMap: orm,
+      aoMapIntensity: 0.72,
+      roughnessMap: orm,
+      metalnessMap: orm,
+      roughness: 1.0,
+      metalness: 1.0,
+      emissiveMap: sideEm,
+      emissive: '#ffdca2',
+      emissiveIntensity: 0.9,
+      envMapIntensity: 1.4,
+    });
+    const endMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: frontAlb,
+      normalMap: frontNor,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      aoMap: frontOrm,
+      aoMapIntensity: 0.7,
+      roughnessMap: frontOrm,
+      metalnessMap: frontOrm,
+      roughness: 1.0,
+      metalness: 1.0,
+      emissiveMap: frontEm,
+      emissive: '#ffebb8',
+      emissiveIntensity: 0.95,
+      envMapIntensity: 1.35,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: roofAlb,
+      normalMap: roofNor,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      aoMap: roofOrm,
+      aoMapIntensity: 0.65,
+      roughnessMap: roofOrm,
+      metalnessMap: roofOrm,
+      roughness: 1.0,
+      metalness: 1.0,
+      envMapIntensity: 0.9,
+    });
+    return [sideMat, endMat, roofMat];
+  };
+
+  const ballastMat = new THREE.MeshStandardMaterial({
+    color: '#d8d4ce',
+    map: ballastAlb,
+    normalMap: ballastNor,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    aoMap: ballastOrm,
+    aoMapIntensity: 0.82,
+    roughnessMap: ballastOrm,
+    metalnessMap: ballastOrm,
+    roughness: 1.0,
+    metalness: 1.0,
+    envMapIntensity: 0.45,
+  });
+  const railSteelMat = new THREE.MeshStandardMaterial({
+    color: '#dce4ee',
+    roughness: 0.24,
+    metalness: 0.88,
+    envMapIntensity: 1.55,
+  });
+  const gantryMat = new THREE.MeshStandardMaterial({
+    color: '#7c8796',
+    roughness: 0.56,
+    metalness: 0.62,
+    envMapIntensity: 1.0,
+  });
+  const wireMat = new THREE.MeshBasicMaterial({ color: '#1e2530' });
+  const roofDetailMat = new THREE.MeshStandardMaterial({
+    color: '#b4bcc8',
+    roughness: 0.46,
+    metalness: 0.55,
+    envMapIntensity: 1.15,
+  });
+  const underbodyMat = new THREE.MeshStandardMaterial({
+    color: '#252b36',
+    roughness: 0.68,
+    metalness: 0.52,
+  });
+  const lampBeamMat = new THREE.MeshBasicMaterial({
+    map: opts.atlases?.lightPoolTex || null,
+    color: '#fff3c4',
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const yellowMats = makeLiveryMats('yellow');
+  const smileMats = makeLiveryMats('smile');
+
+  // ---- 2. 3D Tracks & Catenary Builders ----
+  const trackLayers = new Map();
+  const gantryGeo = createCatenaryGantryGeo(THREE);
+  const ownedGeos = [gantryGeo];
+  const allPolylines = [];
+
+  function addTrackPolylines(key, polylines, withCatenary = true) {
+    if (!polylines || polylines.length === 0 || trackLayers.has(key)) return;
+    const layerGroup = new THREE.Group();
+    layerGroup.name = `rail_layer_${key}`;
+    group.add(layerGroup);
+
+    const ballastB = makeBucket();
+    const railB = makeBucket();
+    const wireB = makeBucket();
+    const gantrySpots = [];
+    const maxGantries = key === 'core' ? 120 : (key === 'outer' ? 180 : 120);
+
+    for (const raw of polylines) {
+      if (!raw || raw.length < 2) continue;
+      allPolylines.push(raw);
+      let cumDist = 0;
+      let nextGantry = 18.0;
+      for (let i = 0; i < raw.length - 1; i++) {
+        const ax0 = raw[i][0], az0 = raw[i][1];
+        const ax1 = raw[i + 1][0], az1 = raw[i + 1][1];
+        const segLen = Math.hypot(ax1 - ax0, az1 - az0);
+        if (segLen < 0.8) continue;
+        const ux = (ax1 - ax0) / segLen, uz = (az1 - az0) / segLen;
+        const rx = -uz, rz = ux;
+        const steps = Math.max(1, Math.ceil(segLen / 16.0));
+        const subLen = segLen / steps;
+
+        for (let s = 0; s < steps; s++) {
+          const sx0 = ax0 + ux * (s * subLen), sz0 = az0 + uz * (s * subLen);
+          const sx1 = ax0 + ux * ((s + 1) * subLen), sz1 = az0 + uz * ((s + 1) * subLen);
+          const v0 = cumDist / 3.4;
+          const v1 = (cumDist + subLen) / 3.4;
+          cumDist += subLen;
+
+          const g0 = getGroundY(sx0, sz0);
+          const g1 = getGroundY(sx1, sz1);
+          const topY0 = g0 + 0.16, topY1 = g1 + 0.16;
+          const botY0 = g0 - 0.24, botY1 = g1 - 0.24;
+
+          // Raised trapezoidal ballast bed (top flat ±3.6m, bottom skirt ±4.5m)
+          const tW = 3.6, bW = 4.5;
+          pushQuad(
+            ballastB,
+            [sx0 - rx * tW, topY0, sz0 - rz * tW],
+            [sx0 + rx * tW, topY0, sz0 + rz * tW],
+            [sx1 + rx * tW, topY1, sz1 + rz * tW],
+            [sx1 - rx * tW, topY1, sz1 - rz * tW],
+            0, 1, 0,
+            0, v0, 1, v1
+          );
+          // Left & right gravel embankment shoulders
+          pushQuad(
+            ballastB,
+            [sx0 - rx * bW, botY0, sz0 - rz * bW],
+            [sx0 - rx * tW, topY0, sz0 - rz * tW],
+            [sx1 - rx * tW, topY1, sz1 - rz * tW],
+            [sx1 - rx * bW, botY1, sz1 - rz * bW],
+            -rx * 0.4, 0.9, -rz * 0.4,
+            0, v0, 0.1, v1
+          );
+          pushQuad(
+            ballastB,
+            [sx0 + rx * tW, topY0, sz0 + rz * tW],
+            [sx0 + rx * bW, botY0, sz0 + rz * bW],
+            [sx1 + rx * bW, botY1, sz1 + rz * bW],
+            [sx1 + rx * tW, topY1, sz1 + rz * tW],
+            rx * 0.4, 0.9, rz * 0.4,
+            0.9, v0, 1, v1
+          );
+
+          // 4 extruded metallic steel rails (1,067mm narrow-gauge double track)
+          const rh = 0.048;
+          for (const off of RAIL_OFFSETS) {
+            const r0x = sx0 + rx * off, r0z = sz0 + rz * off;
+            const r1x = sx1 + rx * off, r1z = sz1 + rz * off;
+            const ry0 = g0 + RAIL_TOP_OFFSET, ry1 = g1 + RAIL_TOP_OFFSET;
+            pushQuad(
+              railB,
+              [r0x - rx * rh, ry0, r0z - rz * rh],
+              [r0x + rx * rh, ry0, r0z + rz * rh],
+              [r1x + rx * rh, ry1, r1z + rz * rh],
+              [r1x - rx * rh, ry1, r1z - rz * rh],
+              0, 1, 0, 0, v0, 1, v1
+            );
+            // Outer web sides so rails read as solid 3D steel bars from low trackside angles
+            pushQuad(
+              railB,
+              [r0x - rx * rh, ry0 - 0.14, r0z - rz * rh],
+              [r0x - rx * rh, ry0, r0z - rz * rh],
+              [r1x - rx * rh, ry1, r1z - rz * rh],
+              [r1x - rx * rh, ry1 - 0.14, r1z - rz * rh],
+              -rx, 0, -rz, 0, v0, 1, v1
+            );
+            pushQuad(
+              railB,
+              [r0x + rx * rh, ry0, r0z + rz * rh],
+              [r0x + rx * rh, ry0 - 0.14, r0z + rz * rh],
+              [r1x + rx * rh, ry1 - 0.14, r1z + rz * rh],
+              [r1x + rx * rh, ry1, r1z + rz * rh],
+              rx, 0, rz, 0, v0, 1, v1
+            );
+          }
+
+          // Overhead contact wires above both track centerlines
+          if (withCatenary) {
+            for (const cOff of [-TRACK_CENTER_OFFSET, TRACK_CENTER_OFFSET]) {
+              const wx0 = sx0 + rx * cOff, wz0 = sz0 + rz * cOff;
+              const wx1 = sx1 + rx * cOff, wz1 = sz1 + rz * cOff;
+              const wy0 = g0 + 5.15, wy1 = g1 + 5.15;
+              pushQuad(
+                wireB,
+                [wx0 - rx * 0.025, wy0, wz0 - rz * 0.025],
+                [wx0 + rx * 0.025, wy0, wz0 + rz * 0.025],
+                [wx1 + rx * 0.025, wy1, wz1 + rz * 0.025],
+                [wx1 - rx * 0.025, wy1, wz1 - rz * 0.025],
+                0, 1, 0, 0, 0, 1, 1
+              );
+            }
+          }
+        }
+
+        // Overhead catenary portal masts every 58 m
+        if (withCatenary && gantrySpots.length < maxGantries) {
+          let localD = nextGantry;
+          while (localD <= segLen && gantrySpots.length < maxGantries) {
+            const gx = ax0 + ux * localD;
+            const gz = az0 + uz * localD;
+            gantrySpots.push({ x: gx, z: gz, y: getGroundY(gx, gz), yaw: Math.atan2(ux, uz) });
+            localD += 58.0;
+          }
+          nextGantry = Math.max(8.0, localD - segLen);
+        }
+      }
+    }
+
+    finalizeBucket(THREE, ballastB, ballastMat, layerGroup, `rail_ballast_${key}`);
+    finalizeBucket(THREE, railB, railSteelMat, layerGroup, `rail_steel_${key}`);
+    if (withCatenary) finalizeBucket(THREE, wireB, wireMat, layerGroup, `rail_wires_${key}`);
+
+    if (withCatenary && gantrySpots.length > 0) {
+      const gm = new THREE.InstancedMesh(gantryGeo, gantryMat, gantrySpots.length);
+      gm.name = `rail_gantries_${key}`;
+      const d = new THREE.Object3D();
+      gantrySpots.forEach((s, i) => {
+        d.position.set(s.x, s.y, s.z);
+        d.rotation.set(0, s.yaw, 0);
+        d.scale.set(1, 1, 1);
+        d.updateMatrix();
+        gm.setMatrixAt(i, d.matrix);
+      });
+      gm.instanceMatrix.needsUpdate = true;
+      layerGroup.add(gm);
+    }
+
+    trackLayers.set(key, layerGroup);
+  }
+
+  // ---- 3. Train Fleet (Classic Yellow + Modern Smile Train PBR InstancedMeshes) ----
+  const carBodyGeo = createTrainCarGeometry(THREE);
+  const roofDetailGeo = createTrainRoofDetailGeo(THREE);
+  const underbodyGeo = createTrainUnderbodyGeo(THREE);
+  const beamGeo = new THREE.PlaneGeometry(5.8, 16.0);
+  beamGeo.rotateX(-Math.PI * 0.5);
+  ownedGeos.push(carBodyGeo, roofDetailGeo, underbodyGeo, beamGeo);
+
+  const MAX_YELLOW = 16;
+  const MAX_SMILE = 16;
+  const MAX_TOTAL = MAX_YELLOW + MAX_SMILE;
+
+  const yellowMesh = new THREE.InstancedMesh(carBodyGeo, yellowMats, MAX_YELLOW);
+  const smileMesh = new THREE.InstancedMesh(carBodyGeo, smileMats, MAX_SMILE);
+  const roofDetailMesh = new THREE.InstancedMesh(roofDetailGeo, roofDetailMat, MAX_TOTAL);
+  const underbodyMesh = new THREE.InstancedMesh(underbodyGeo, underbodyMat, MAX_TOTAL);
+  const beamMesh = new THREE.InstancedMesh(beamGeo, lampBeamMat, 6);
+
+  yellowMesh.name = 'rail_trains_yellow';
+  smileMesh.name = 'rail_trains_smile';
+  roofDetailMesh.name = 'rail_trains_roof_detail';
+  underbodyMesh.name = 'rail_trains_underbody';
+  beamMesh.name = 'rail_trains_headlight_beams';
+  for (const m of [yellowMesh, smileMesh, roofDetailMesh, underbodyMesh, beamMesh]) {
+    m.frustumCulled = false;
+    m.count = 0;
+    group.add(m);
+  }
+
+  const trains = [];
+  let activeRoutes = [];
+  const coreTable = buildPolylineTable(SEIBU_SHINJUKU_ROUTE);
+  const spawnFleet = (routes) => {
+    trains.length = 0;
+    // 2 flagship 6-car trains on Seibu Shinjuku Line (right by 新所沢駅 & 航空公園駅!)
+    trains.push({
+      id: 'shinjuku_yellow',
+      route: coreTable,
+      dist: Math.min(coreTable.totalLen - 120, 1980),
+      reverse: false,
+      cars: 6,
+      livery: 'yellow',
+      speed: 21.0,
+      headX: 0,
+      headZ: 0,
+      headYaw: 0,
+    });
+    trains.push({
+      id: 'shinjuku_smile',
+      route: coreTable,
+      dist: Math.min(coreTable.totalLen - 120, 1650),
+      reverse: true,
+      cars: 6,
+      livery: 'smile',
+      speed: 20.0,
+      headX: 0,
+      headZ: 0,
+      headYaw: 0,
+    });
+    // Up to 4 additional 5-car trains on outer Tokorozawa railway corridors
+    const outerRoutes = routes.filter((r) => r.id !== 'seibu_shinjuku').slice(0, 4);
+    outerRoutes.forEach((r, idx) => {
+      trains.push({
+        id: `outer_train_${idx}`,
+        route: r.table,
+        dist: r.len * (0.25 + 0.16 * idx),
+        reverse: idx % 2 === 1,
+        cars: 5,
+        livery: idx % 2 === 0 ? 'smile' : 'yellow',
+        speed: 22.0,
+        headX: 0,
+        headZ: 0,
+        headYaw: 0,
+      });
+    });
+  };
+  spawnFleet([]);
+
+  const dummy = new THREE.Object3D();
+  const updateFleet = (dt) => {
+    let yIdx = 0;
+    let sIdx = 0;
+    let dIdx = 0;
+    let bIdx = 0;
+
+    for (const t of trains) {
+      const table = t.route;
+      const minD = 90;
+      const maxD = Math.max(minD + 100, table.totalLen - 90);
+      t.dist += t.speed * dt;
+      if (t.dist > maxD) t.dist = minD + ((t.dist - maxD) % (maxD - minD));
+
+      for (let c = 0; c < t.cars; c++) {
+        const carDist = Math.max(6, Math.min(table.totalLen - 6, t.dist - c * TRAIN_CAR_GAP));
+        const frontS = samplePolyline(table, Math.min(table.totalLen, carDist + 5.1), t.reverse);
+        const rearS = samplePolyline(table, Math.max(0, carDist - 5.1), t.reverse);
+        const fx = frontS.x + frontS.lx * TRACK_CENTER_OFFSET;
+        const fz = frontS.z + frontS.lz * TRACK_CENTER_OFFSET;
+        const rx = rearS.x + rearS.lx * TRACK_CENTER_OFFSET;
+        const rz = rearS.z + rearS.lz * TRACK_CENTER_OFFSET;
+        const fy = getGroundY(fx, fz);
+        const ry = getGroundY(rx, rz);
+        const midX = (fx + rx) * 0.5;
+        const midZ = (fz + rz) * 0.5;
+        const midY = (fy + ry) * 0.5;
+        const yaw = Math.atan2(fx - rx, fz - rz);
+        const span = Math.max(0.1, Math.hypot(fx - rx, fz - rz));
+        const pitch = -Math.atan2(fy - ry, span);
+
+        if (c === 0) {
+          t.headX = midX;
+          t.headZ = midZ;
+          t.headYaw = yaw;
+          if (bIdx < beamMesh.instanceMatrix.count) {
+            dummy.position.set(midX + Math.sin(yaw) * 14.5, midY + 0.42, midZ + Math.cos(yaw) * 14.5);
+            dummy.rotation.set(pitch, yaw, 0, 'YXZ');
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            beamMesh.setMatrixAt(bIdx++, dummy.matrix);
+          }
+        }
+
+        dummy.position.set(midX, midY, midZ);
+        dummy.rotation.set(pitch, yaw, 0, 'YXZ');
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+
+        if (t.livery === 'yellow' && yIdx < MAX_YELLOW) yellowMesh.setMatrixAt(yIdx++, dummy.matrix);
+        else if (t.livery === 'smile' && sIdx < MAX_SMILE) smileMesh.setMatrixAt(sIdx++, dummy.matrix);
+
+        if (dIdx < MAX_TOTAL) {
+          roofDetailMesh.setMatrixAt(dIdx, dummy.matrix);
+          underbodyMesh.setMatrixAt(dIdx, dummy.matrix);
+          dIdx++;
+        }
+      }
+    }
+
+    yellowMesh.count = yIdx;
+    smileMesh.count = sIdx;
+    roofDetailMesh.count = dIdx;
+    underbodyMesh.count = dIdx;
+    beamMesh.count = bIdx;
+    yellowMesh.instanceMatrix.needsUpdate = true;
+    smileMesh.instanceMatrix.needsUpdate = true;
+    roofDetailMesh.instanceMatrix.needsUpdate = true;
+    underbodyMesh.instanceMatrix.needsUpdate = true;
+    beamMesh.instanceMatrix.needsUpdate = true;
+  };
+
+  // Seed initial Seibu Shinjuku Line track & trains immediately
+  addTrackPolylines('core', [SEIBU_SHINJUKU_ROUTE], true);
+  updateFleet(0);
+
+  function applyTime(preset) {
+    const isDay = preset ? preset.isDay : false;
+    const ls = preset ? preset.lampScale : 1.0;
+    const emWin = isDay ? 0.04 : (preset?.id === 'night' ? 1.45 : 1.12);
+    const emFront = isDay ? 0.35 : (preset?.id === 'night' ? 1.35 : 1.05);
+    yellowMats[0].emissiveIntensity = emWin;
+    smileMats[0].emissiveIntensity = emWin;
+    yellowMats[1].emissiveIntensity = emFront;
+    smileMats[1].emissiveIntensity = emFront;
+    ballastMat.color.set(isDay ? '#e2ded6' : '#767a84');
+    gantryMat.color.set(isDay ? '#8892a0' : '#4a5464');
+    lampBeamMat.opacity = isDay ? 0.0 : 0.48 * Math.max(0.5, ls);
+  }
+
+  return {
+    addTrackPolylines,
+    rebuildOuterRoutes() {
+      activeRoutes = buildRailwayRoutes(allPolylines, SEIBU_SHINJUKU_ROUTE);
+      spawnFleet(activeRoutes);
+      updateFleet(0);
+    },
+    time: applyTime,
+    update(dt) {
+      const clamped = Math.max(0, Math.min(0.15, dt || 0));
+      updateFleet(clamped);
+    },
+    getTrains() {
+      return trains.map((t) => ({
+        id: t.id,
+        livery: t.livery,
+        cars: t.cars,
+        dist: t.dist,
+        headX: t.headX,
+        headZ: t.headZ,
+        headYaw: t.headYaw,
+      }));
+    },
+    getStats() {
+      return {
+        layers: [...trackLayers.keys()],
+        routeCount: Math.max(1, activeRoutes.length),
+        trainCount: trains.length,
+        trainCars: yellowMesh.count + smileMesh.count,
+        trainHeads: trains.map((t) => ({ x: t.headX, z: t.headZ, livery: t.livery })),
+      };
+    },
+    dispose() {
+      for (const g of ownedGeos) g.dispose();
+      for (const m of [...yellowMats, ...smileMats, ballastMat, railSteelMat, gantryMat, wireMat, roofDetailMat, underbodyMat, lampBeamMat]) {
+        m.dispose();
+      }
+      group.traverse((o) => { if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose(); });
+      group.removeFromParent();
+    },
+  };
+}

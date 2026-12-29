@@ -18,6 +18,12 @@ export const games = [
     launchUrl: './iron-harbor/?v=20261229.03',
   },
   {
+    id: 'tokorozawa-drive', section: 'sandbox', title: '所沢ドライブシミュレータ 3D', subtitle: '実地形5mメッシュ・所沢市全域ドライブ＆空散歩',
+    icon: '🚗', color: '#0ea5e9',
+    description: '国土地理院5m実地形（PNG標高タイル）で所沢市の坂道や起伏をそのままドライブ！西武球場前の急坂・美原町・東所沢・鉄道・破壊＆復元に対応。',
+    load: () => import('../../tokorozawa-drive/js/index.js'),
+  },
+  {
     id: 'iron-journey', section: 'main', title: 'IRON SQUAD 3D', subtitle: '遠い旅路',
     icon: '🏔️', color: '#edbf72',
     description: '朝霧の湖から雪の峠へ。30人の旅団を見守り、倒れた仲間を救おう。魔王を倒したあとも旅は続く。',

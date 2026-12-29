@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "datumH0": 71.58,
+  "step": 5,
+  "cellSize": 1000,
+  "n": 201,
+  "format": "int16_le_cm",
+  "sources": [
+    "dem5a_png",
+    "dem5b_png",
+    "dem5c_png",
+    "dem_png"
+  ],
+  "attribution": "国土地理院 数値標高モデル（PNG標高タイル: DEM5A/5B/5C/DEM10B）",
+  "cells": [
+    {
+      "gx": -5,
+      "gz": -4,
+      "key": "-5_-4",
+      "minRelM": 12.05,
+      "maxRelM": 65.81,
+      "reliefM": 53.76,
+      "maxSlopePct": 82.91,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -5,
+      "gz": -3,
+      "key": "-5_-3",
+      "minRelM": 7.08,
+      "maxRelM": 51.32,
+      "reliefM": 44.24,
+      "maxSlopePct": 125.38,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -5,
+      "gz": -2,
+      "key": "-5_-2",
+      "minRelM": 7.48,
+      "maxRelM": 44.25,
+      "reliefM": 36.77,
+      "maxSlopePct": 154.26,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": -4,
+      "key": "-4_-4",
+      "minRelM": 9.18,
+      "maxRelM": 64.87,
+      "reliefM": 55.68,
+      "maxSlopePct": 69.48,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": -3,
+      "key": "-4_-3",
+      "minRelM": 2.16,
+      "maxRelM": 48.98,
+      "reliefM": 46.81,
+      "maxSlopePct": 76.69,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": -2,
+      "key": "-4_-2",
+      "minRelM": -4.94,
+      "maxRelM": 40.0,
+      "reliefM": 44.94,
+      "maxSlopePct": 86.55,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": -1,
+      "key": "-2_-1",
+      "minRelM": -0.46,
+      "maxRelM": 15.13,
+      "reliefM": 15.59,
+      "maxSlopePct": 48.88,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": 0,
+      "key": "-2_0",
+      "minRelM": -7.37,
+      "maxRelM": 9.66,
+      "reliefM": 17.03,
+      "maxSlopePct": 48.37,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": -1,
+      "key": "-1_-1",
+      "minRelM": -4.26,
+      "maxRelM": 8.1,
+      "reliefM": 12.36,
+      "maxSlopePct": 68.67,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": 0,
+      "key": "-1_0",
+      "minRelM": -6.42,
+      "maxRelM": 4.23,
+      "reliefM": 10.66,
+      "maxSlopePct": 43.16,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": -1,
+      "key": "0_-1",
+      "minRelM": -4.31,
+      "maxRelM": 5.21,
+      "reliefM": 9.51,
+      "maxSlopePct": 16.49,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": 0,
+      "key": "0_0",
+      "minRelM": -9.1,
+      "maxRelM": 0.04,
+      "reliefM": 9.14,
+      "maxSlopePct": 15.63,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": -1,
+      "key": "-3_-1",
+      "minRelM": -9.96,
+      "maxRelM": 16.04,
+      "reliefM": 26.0,
+      "maxSlopePct": 68.12,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": 1,
+      "key": "-3_1",
+      "minRelM": -16.52,
+      "maxRelM": 5.75,
+      "reliefM": 22.27,
+      "maxSlopePct": 59.18,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": 4,
+      "key": "-2_4",
+      "minRelM": -40.95,
+      "maxRelM": -9.35,
+      "reliefM": 31.6,
+      "maxSlopePct": 113.37,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": 4,
+      "key": "-1_4",
+      "minRelM": -30.68,
+      "maxRelM": -12.15,
+      "reliefM": 18.53,
+      "maxSlopePct": 82.46,
+      "primarySource": "dem5a_png"
+    }
+  ]
+}
