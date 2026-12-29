@@ -1,6 +1,15 @@
-# 僕、アルバイトォォ！3D — v4.11.0 / v31
+# 僕、アルバイトォォ！3D — v4.12.0 / v32
 
-## 所沢市全域の道路整備・ドライブ対応　2026-12-29
+## 近場の暫定住宅（破壊・夜照明・差し替え規格）＆ セブン-イレブン　2026-12-29
+
+[セブン昼](review/v4-12/01_seven_day.png) ・ [セブン夜](review/v4-12/02_seven_night.png) ・ [暫定住宅昼](review/v4-12/03_houses_day.png) ・ [暫定住宅夜](review/v4-12/04_houses_night.png) ・ [爆破](review/v4-12/05_houses_destroyed.png) ・ [差し替え規格](LANDMARK_SPEC.md)
+
+- **セブン-イレブン 所沢市民体育館前店**（`js/seven-eleven.js`）: 所沢美原総合病院すぐ西側（`x=227, z=-9.3`, GSI区画 `1639, 1646`）に出発点ミニ撃ストップと同等の品質で設置。3色ストライプ看板、ポール看板、自動ドア、ガラス越しの3D内装、昼夜照明、通りから直接進入できる駐車場を完備。運転地図に `7`、上空表示に `🏪 セブンイレブン` を表示。
+- **近場の暫定住宅**（`scripts/bake_placeholder_houses.py` + `js/placeholder-houses.js` + `assets/map/placeholder-houses-near.json`）: 詳細1 kmコア外側の近場リング（半径1,050 m・224街区）に、道路・鉄道・コアへ重ならない普通住宅 **1,100棟**（38.6 KB）を配置。**3ドローコール**で描画し、昼は消灯窓・夜は暖色点灯窓へ自動切替。全棟が破壊・瓦礫飛散・焦げ跡・復元に対応（近場ビュー `calls: 86`）。
+- **差し替え規格 v1**（`js/landmark-spec.js`）: `SPEC` を `CUSTOM_LANDMARK_SPECS` に登録するだけで、対象GSI区画・暫定住宅（ID／街区キー／占有矩形）・縁石カット・植栽退避を自動適用。手順は [docs/LANDMARK_SPEC.md](LANDMARK_SPEC.md)。
+- **検証結果**: Node **87/87 合格**、`city_qa.py` 合格、`route_qa.py cache`（`v32` / 139ファイル）合格、`seven_and_houses_qa.py` 合格（セブン昼 `calls: 265`、住宅昼 `calls: 86`、爆破→復元 `destroyed: 0`）。ローカルコミット済み、**未プッシュ**。
+
+## 所沢市全域の道路整備・ドライブ対応　2026-12-29　v4.11.0 時点
 
 [所沢駅ドライブ](review/city-roads/tokorozawa_station_drive.jpg) ・ [東所沢ドライブ](review/city-roads/higashitokorozawa_drive.jpg) ・ [狭山ヶ丘ドライブ](review/city-roads/sayamagaoka_drive.jpg) ・ [上空](review/city-roads/city_roads_sky.jpg) ・ [PC確認記録](review/city-roads/qa.json)
 

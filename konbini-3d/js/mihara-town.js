@@ -17,6 +17,12 @@ import { createTownLife } from './town-life.js?v=28';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=31';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=26';
+import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
+import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=32';
+import { buildPlaceholderHouses } from './placeholder-houses.js?v=32';
+
+const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC];
+const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
 
 export function sampleTownGroundY(townData, x, z) {
   if (!townData || !townData.dem || !townData.dem.cm) return 0;
@@ -190,7 +196,7 @@ function appendRoadNetwork(buckets,treeSpots,road,net,ground) {
       face(asphalt,j?a:a-ext,j===n-1?b:b+ext,-r,r,cls ? .018:.012);
       for(const sign of [-1,1]){
         const edge=sign*r,ex=X(m,edge),ez=Z(m,edge);
-        const shop=cls && Math.abs(ex)<13.1 && ez>8.5 && ez<16.4;
+        const shop=cls && ((Math.abs(ex)<13.1 && ez>8.5 && ez<16.4) || matchesAnyDriveway(ex,ez,CUSTOM_LANDMARK_SPECS));
         const crossing=cls && Math.abs(ex)<2.35 && ez>18 && ez<25;
         const branch=atBranch(m,edge,step*.49+.5);
         // A narrow, flush concrete drainage strip on the smaller lanes.
@@ -929,6 +935,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
     residence?.time(p);
     kita?.time(p);
+    sevenEleven?.time(p);
     for (const dn of dayNightMats) {
       if (p.isDay) {
         if (dn.mat.map !== dn.dayMap) {
@@ -1000,7 +1007,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     const high=townData?.landmarks.find(l=>l.name===KITA_NAME);
     const cityMajor=cityRoads?cityRoads.getMajorRoads():[];
     const cityCells=cityRoads?cityRoads.getCellRoads():[];
-    mapData={school:network.school,kita:high?[high.x,high.z]:null,home:[HOME.x,HOME.z],loops:network.loops,
+    mapData={school:network.school,kita:high?[high.x,high.z]:null,home:[HOME.x,HOME.z],seven:SEVEN_SPEC.center,loops:network.loops,
       roads:network.roads.concat(major,...minorPages.values(),cityMajor,cityCells)};
   }
 
@@ -1012,7 +1019,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const extraMeshSets = [];
   const destroyedIds = new Set();
   const pendingChainForGame = [];
-  let pavilion,residence,kita;
+  let pavilion,residence,kita,sevenEleven,placeholderHouses,placeholderData=null;
   let allColliderRecords = [];
   let revision=0, nextSync=0;
   const impactSounds=[];
@@ -1027,6 +1034,24 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     if (opts.onCollidersReady) opts.onCollidersReady(colliders);
   };
 
+  const tryBuildPlaceholderHouses = () => {
+    if (disposed || placeholderHouses || !ready || !outerReady || !placeholderData) return;
+    placeholderHouses = buildPlaceholderHouses(THREE, townGroup, placeholderData, {
+      ground: getUnifiedGroundY,
+      pbr,
+      atlases,
+      landmarkSpecs: CUSTOM_LANDMARK_SPECS,
+      dayNightMats,
+      surfaceMats,
+      destructionSim,
+      destroyedIds,
+      onCollapseSync: syncActiveColliders,
+    });
+    allColliderRecords = allColliderRecords.concat(placeholderHouses.colliders);
+    syncActiveColliders();
+    applyPresetToRefs(currentTimeOfDay);
+  };
+
   const controller = {
     fixtures:avenue.fixtures, traffic:townLife.traffic,
     getStreamStats: avenue.stats,
@@ -1034,6 +1059,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     drainImpacts: ()=>impactSounds.splice(0).concat(pavilion?.drainSounds()||[]),
     isReady: () => ready,
     isOuterReady: () => outerReady,
+    getSevenEleven: () => sevenEleven,
+    getPlaceholderHouses: () => placeholderHouses,
+    getLandmarkSpecs: () => CUSTOM_LANDMARK_SPECS,
     getGroundY(x,z){
       if(residence && x>343 && x<390 && z< -92)return residence.surface(x,z);
       if(kita && x>220 && x<500 && z>24 && z<130)return kita.surface(x,z);
@@ -1086,6 +1114,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       for(const item of avenue.fixtures)item.reset?.();
       townLife.restore();
       impactSounds.length=0;nextSync=0;
+      placeholderHouses?.restoreAll();
       destructionSim.reset();
       destructionView.reset();
       pavilion?.reset();
@@ -1096,6 +1125,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if(playerInfo){
         kita?.update(playerInfo.x,playerInfo.z);
         residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door);
+        sevenEleven?.update(dt,elapsed,playerInfo.x,playerInfo.z);
         roadside?.update(playerInfo.x,playerInfo.z);
         gardens?.update(playerInfo.x,playerInfo.z);
       }
@@ -1129,6 +1159,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       disposed = true;
       pavilion?.dispose();
       residence?.dispose();
+      sevenEleven?.dispose();
+      placeholderHouses?.dispose();
       gardens?.dispose();
       roadside?.dispose();
       avenue.dispose();
@@ -1161,6 +1193,21 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     .then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
+    });
+  fetch(new URL('../assets/map/placeholder-houses-near.json?v=32', import.meta.url).href)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((ph) => {
+      if (disposed) return;
+      placeholderData = ph;
+      tryBuildPlaceholderHouses();
+    })
+    .catch((err) => {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[mihara-town] placeholder houses skipped:', err?.message || err);
+      }
     });
   fetch(outerUrl)
     .then((res) => {
@@ -1352,6 +1399,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       cityRoads=createCityRoads(THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},refreshMap);
       applyPresetToRefs(currentTimeOfDay);
       outerReady = true;
+      tryBuildPlaceholderHouses();
     })
     .catch((err) => {
       if (typeof console !== 'undefined' && console.warn) {
@@ -1418,6 +1466,10 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const avenueTreeSpots = [];
 
       network=createRoadNetwork(data);
+      for (const spec of CUSTOM_LANDMARK_SPECS) {
+        const a = spec.apron;
+        if (a) network.reserveApron(a.cx, a.cz, 1, 0, a.halfX, a.halfZ);
+      }
       refreshMap();
       const gutter=createGeoBucket();
       const buckets={asphalt:roadBucket,paint:dashBucket,walk:sidewalkBucket,soil:plantingBucket,gutter};
@@ -1499,14 +1551,15 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const gymRoofBucket = createGeoBucket();
       residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY);
       kita=buildKitaCampus(THREE,townGroup,registry,getUnifiedGroundY,avenue.grit);
-      const newColliders = [...residenceBounds(),...kitaBounds()];
+      sevenEleven=buildSevenEleven({THREE,parent:townGroup,pbr,atlases,registry,ground:getUnifiedGroundY});
+      const newColliders = [...residenceBounds(),...kitaBounds(),...sevenEleven.bounds()];
       const bldSpecs = [];
       const BUCKET_COLORS = ['#e8e2d5', '#c5cad2', '#d4c3af', '#9aa4b4', '#c2cbd8', '#e0dfd8'];
       const BUCKET_NAMES = ['美原小学校', '住宅', '住宅', 'マンション', '商業ビル', '美原小学校 体育館'];
 
       streetBuildings(data.b,patch).forEach(([b, bIdx]) => {
         const lot=typeof bIdx==='string'?parseInt(bIdx,10):bIdx;
-        if(HOME_LOTS.includes(lot)||KITA_LOTS.has(lot))return;
+        if(HOME_LOTS.includes(lot)||KITA_LOTS.has(lot)||REPLACED_GSI_LOTS.has(lot))return;
         const bk = Math.max(0, Math.min(5, b[0]));
         const h = b[1] * 0.1;
         const pts = [];
@@ -1934,6 +1987,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       pavilion=createPavilion(THREE,townGroup,destructionSim,pbr,syncActiveColliders);
       ready = true;
       syncActiveColliders();
+      tryBuildPlaceholderHouses();
     })
     .catch((err) => {
       if (typeof console !== 'undefined' && console.warn) {

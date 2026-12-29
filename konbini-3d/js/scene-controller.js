@@ -8,14 +8,15 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=27';
 import {createCrashView} from './crash-view.js?v=24';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=31';
+import { buildKonbiniScene } from './store-builder.js?v=32';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=28';
-import { setTownColliders, clearTownColliders } from './engine.js?v=31';
+import { setTownColliders, clearTownColliders } from './engine.js?v=32';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 
 const SKY_LANDMARKS = [
   { id: 'lm_store', label: '🏪 ミニ撃ストップ', x: 0, y: 12, z: 0 },
+  { id: 'lm_seven', label: '🏪 セブンイレブン', x: 227, y: 12, z: -2 },
   { id: 'lm_elem', label: '🏫 美原小学校', x: 109, y: 20, z: 83 },
   { id: 'lm_kita', label: '🏫 所沢北高校', x: 329.1, y: 19, z: 80 },
   { id: 'lm_hosp', label: '🏥 所沢美原総合病院', x: 290, y: 34, z: -32 },

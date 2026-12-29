@@ -1,0 +1,59 @@
+{
+  "placeholderInit": {
+    "total": 1100,
+    "active": 1100,
+    "replaced": 0,
+    "destroyed": 0
+  },
+  "sevenDriveIn": {
+    "startZ": 16,
+    "endX": 232,
+    "endZ": -1.67
+  },
+  "sevenDay": {
+    "calls": 265,
+    "triangles": 940684,
+    "pos": [
+      238.5,
+      18.8
+    ]
+  },
+  "houseCluster": {
+    "id": "ph_11-002_14",
+    "x": 830.9000000000001,
+    "z": 468.1,
+    "nearCount": 5
+  },
+  "housesDay": {
+    "calls": 86,
+    "triangles": 588761
+  },
+  "destruction": {
+    "collapsed": 4,
+    "phStats": {
+      "total": 1100,
+      "active": 1100,
+      "replaced": 0,
+      "destroyed": 4
+    },
+    "destStats": {
+      "totalBuildings": 3317,
+      "destroyedBuildings": 4,
+      "activeChunks": 151,
+      "sleepingChunks": 20,
+      "fallingParts": 0,
+      "dust": 46,
+      "effects": 0,
+      "glassShards": 46,
+      "scorchMarks": 4,
+      "maxPileHeight": 0.4937994080589153
+    }
+  },
+  "restored": {
+    "total": 1100,
+    "active": 1100,
+    "replaced": 0,
+    "destroyed": 0
+  },
+  "errors": []
+}

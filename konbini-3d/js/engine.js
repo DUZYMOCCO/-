@@ -40,7 +40,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '4.11.0';
+export const GAME_VERSION = '4.12.0';
 export const BLAST_SPECS = {
   walk:  { cost: 300,  cooldown: 2.5, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
   drive: { cost: 500,  cooldown: 3.2, radius: 17, maxDist: 55,  power: 26, label: '💥 爆破' },

@@ -20,6 +20,7 @@ function prepare(data) {
     streets[road.width>=9 ? 2 : road.width>=5.5 ? 1 : 0].push({points,x0,z0,x1,z1});
   }
   const landmarks = [[0,0,'店','#ffc77e']];
+  if (data.seven) landmarks.push([...data.seven,'7','#34d399']);
   if (data.home) landmarks.push([...data.home,'家','#f5aaaa']);
   if (data.school) landmarks.push([...data.school,data.kita?'小':'学','#a2dcff']);
   if (data.kita) landmarks.push([...data.kita,'高','#b0ebc2']);

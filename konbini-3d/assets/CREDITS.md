@@ -1,5 +1,11 @@
 # Credits & Licenses — 僕、アルバイトォォ！3D (`konbini-3d`)
 
+## 近場の暫定住宅・セブン-イレブン・差し替え規格（v4.12.0、2026-12-29）
+
+- **近場の暫定住宅（`assets/map/placeholder-houses-near.json`）**　上記の国勢調査町丁・国土地理院加工データ `assets/map/plan/local.json`（`stage = 1`、半径1,050 m以内の224街区）から、`scripts/bake_placeholder_houses.py` で道路・鉄道・詳細1 kmコア外側に1,100棟を配置したゲーム用の仮データ（実在の個別住宅ではない）。外壁窓は既存アトラス、屋根は手続生成。
+- **セブン-イレブン 所沢市民体育館前店（`js/seven-eleven.js`）**　既存 `assets/map/mihara_1km.json` の所沢美原総合病院西側の建物区画（`1639`, `1646`）を置換。看板・3色ストライプ・ポール看板・ポスター・のぼり・内装構成はゲーム用の手続描画であり、店舗ロゴ・写真素材は取り込んでいない。PBR材質（タイル・テラゾ・アスファルト・コンクリート・内装材）および駐車車両は下記の既存Poly Haven / MatSynth / CC0素材を共用。
+- **差し替え規格（`js/landmark-spec.js`, `docs/LANDMARK_SPEC.md`）**　今後、暫定住宅やGSI区画を個別ランドマークへ安全に置換するための独自スキーマ。
+
 ## 所沢市全域の道路・標高データ（v4.11.0、2026-12-29）
 
 - **道路・鉄道・注記**　出典は国土地理院。[最適化ベクトルタイル](https://github.com/gsi-cyberjapan/optimal_bvmap) の `optimal_bvmap-v1`、ズーム14の41タイルを `scripts/bake_city_roads.py` で加工。従来4 km四方（`±2,000m`）の外側（`X ∈ [-5800, 4100], Z ∈ [-7100, 7700]`）の `RdCL`（幅員別4等級）・`RailCL`・駅／ランドマーク注記 `Anno` を抽出・簡略化し、常駐幹線（5,112本・鉄道264区間）＋1 kmストリーミングセル（119セル）として `assets/map/city-roads/` に格納。2026-12-29取得。
