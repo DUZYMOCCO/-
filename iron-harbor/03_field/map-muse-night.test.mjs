@@ -77,7 +77,7 @@ test('no destination is invented when opening the map or browsing a pin',()=>{
   assert.equal(selected.id,'tide');
   assert.match(selected.title,/シオ/);
   assert.equal(selected.text,byId.tide.trade);
-  assert.equal(selected.pinLabel,'ここへ向かう');
+  assert.equal(selected.pinLabel,'ここへ');
   assert.equal(selected.pinDisabled,false);
   assert.equal(JSON.stringify(s),before,'choosing a pin is only a candidate, never a destination write');
 
@@ -144,7 +144,7 @@ test('current-location marker uses shape, ring and text, and measured labels cle
   assert.ok(fieldCss.indexOf('#chart button.label-clear')>fieldCss.indexOf('#chart button.label-below'));
   assert.match(fieldCss,/#chart button\.label-clear\{transform:translate\(calc\(-50% \+ var\(--label-dx,0px\)\),calc\(-50% \+ var\(--label-dy,0px\)\)\)\}/);
   assert.ok(controls.includes('clearHereLabels(pins,el);'));
-  assert.ok(controls.includes("move=mapLabelOffset({anchor:{x:button.offsetLeft,y:button.offsetTop},size,blocked,"));
+  assert.ok(controls.includes("mapPinPlacements(items,{hereBlocked,chart:chartBox})"));
   assert.ok(controls.includes('button.classList.add(\'label-clear\');'));
   assert.ok(controls.includes("mapHereTagSide(item.x)==='left'?' here-tag-left':''"));
 
@@ -269,12 +269,12 @@ test('fast-travel condition is short beside the action; the full existing note i
   assert.ok(primary.includes('id="map-fast-status"'));
   assert.ok(!primary.includes('id="map-fast-detail"'));
   assert.ok(secondary.includes('id="map-fast-detail"'));
-  assert.ok(secondary.includes('<h3>高速移動の条件</h3>'));
+  assert.ok(secondary.includes('<summary>高速移動の条件</summary>'));
 });
 
 test('source keeps selection, navigation start, destination clear, close, inert background and clock pause',()=>{
   assert.match(controls,/let timeout=null,dismissOnTurn=false,open=false,selected=null;/);
-  assert.ok(controls.includes("q('#map-active-route').textContent=mapRouteHeading(s,here,byId);"));
+  assert.ok(controls.includes("q('#map-active-route').textContent=mapRouteHeading(s,here,byId,host.autoGoal??null);"));
   assert.ok(controls.includes('selected=mapDestinationId(s,byId);'));
   const drawStart=controls.indexOf('function drawMap()');
   const draw=controls.slice(drawStart,controls.indexOf("window.addEventListener('resize'",drawStart));
@@ -317,4 +317,11 @@ test('both target viewports are represented by the existing landscape and portra
   assert.ok(landscape.w>300&&landscape.h===212,'landscape chart has usable width and the fixed short-screen height');
   assert.ok(portrait.w>300&&portrait.h>240,'portrait chart keeps its aspect box');
   assert.ok(390-(14+16)>212+13+8+46+22,'844x390 leaves the full chart plus header/folio padding inside the content height before at most a small scroll');
+});
+
+test('map exposes guide and expeditions as mutually exclusive views',()=>{
+  assert.match(html,/<button id="map-guide-mode"[^>]*aria-pressed="true"/);
+  assert.match(html,/<button id="map-expedition-mode"[^>]*aria-pressed="false"/);
+  assert.ok(controls.includes("q('#map-guide-panel').hidden=!guide;"));
+  assert.ok(controls.includes("q('#district-links').hidden=guide;"));
 });
