@@ -21,7 +21,8 @@ function prepare(data) {
   }
   const landmarks = [[0,0,'店','#ffc77e']];
   if (data.home) landmarks.push([...data.home,'家','#f5aaaa']);
-  if (data.school) landmarks.push([...data.school,'学','#a2dcff']);
+  if (data.school) landmarks.push([...data.school,data.kita?'小':'学','#a2dcff']);
+  if (data.kita) landmarks.push([...data.kita,'高','#b0ebc2']);
   let left=0,right=0,top=0,bottom=0;
   for (const line of [landmarks,...loops]) for (const [x,z] of line) {
     const e=east(x,z), s=south(x,z);

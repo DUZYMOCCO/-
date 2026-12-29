@@ -269,7 +269,7 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       if (!abort.signal.aborted) {failed.set(key,performance.now()+15000);console.warn('cell',key,e);}
     }).finally(()=>loading.delete(key));
   }
-  return {soil,initTrees,update,fixtures,
+  return {soil,grit,initTrees,update,fixtures,
     setRoads(pages,factory){roads=pages;roadFactory=factory;},
     stats:()=>({resident:[...current.keys()],loaded,evicted,treesReady,limit,failed:failed.size,
       treeLOD:treeSets.map(s=>s.meshes.slice(2).map(m=>m.count))}),

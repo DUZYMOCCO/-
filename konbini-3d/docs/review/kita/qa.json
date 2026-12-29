@@ -1,0 +1,26 @@
+{
+  "triangles": 64426,
+  "meshes": 8,
+  "before": 115,
+  "after": 115,
+  "pin": [
+    329.1,
+    80
+  ],
+  "walk": {
+    "inside": 32.58,
+    "atBed": 32.58,
+    "atWall": 24.983083421330516
+  },
+  "drive": {
+    "x": 449.84336858665426,
+    "z": 13.245433580915368,
+    "damage": 0,
+    "broken": 0
+  },
+  "sky": [
+    "\ud83c\udfeb \u6240\u6ca2\u5317\u9ad8\u6821"
+  ],
+  "return": true,
+  "errors": []
+}

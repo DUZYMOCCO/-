@@ -4,6 +4,7 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=29';
 import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=28';
 import {HOME_LOTS,HOME} from './home-plan.js?v=28';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
@@ -11,7 +12,7 @@ import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendEleva
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=27';
 import { createPavilion } from './pavilion.js?v=23';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=28';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=29';
 import { createTownLife } from './town-life.js?v=28';
 import { TIME_PRESETS } from './exterior-scenery.js?v=28';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=26';
@@ -818,7 +819,7 @@ function buildSchoolAndRoadsideProps(THREE, townGroup, townData, atlases, avenue
   // 体育館わき＆校舎裏の植栽
   for (let z = 62; z <= 132; z += 11) treeCoords.push([142, z, 1.05]);
 
-  treeCoords.push(...residenceTrees());
+  treeCoords.push(...residenceTrees(),...kitaTrees());
   avenue.initTrees(treeCoords,network);
 
   // ---- 美原小学校前〜病院通りの沿道街灯（InstancedMesh 2コール！） ----
@@ -926,6 +927,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const applyPresetToRefs = (presetId) => {
     const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
     residence?.time(p);
+    kita?.time(p);
     for (const dn of dayNightMats) {
       if (p.isDay) {
         if (dn.mat.map !== dn.dayMap) {
@@ -987,7 +989,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const minorPages=new Map();
   function refreshMap(){
     if(!network || disposed)return;
-    mapData={school:network.school,home:[HOME.x,HOME.z],loops:network.loops,
+    const high=townData?.landmarks.find(l=>l.name===KITA_NAME);
+    mapData={school:network.school,kita:high?[high.x,high.z]:null,home:[HOME.x,HOME.z],loops:network.loops,
       roads:network.roads.concat(major,...minorPages.values())};
   }
 
@@ -999,7 +1002,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const extraMeshSets = [];
   const destroyedIds = new Set();
   const pendingChainForGame = [];
-  let pavilion,residence;
+  let pavilion,residence,kita;
   let allColliderRecords = [];
   let revision=0, nextSync=0;
   const impactSounds=[];
@@ -1021,7 +1024,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     drainImpacts: ()=>impactSounds.splice(0).concat(pavilion?.drainSounds()||[]),
     isReady: () => ready,
     isOuterReady: () => outerReady,
-    getGroundY: (x,z)=>residence && x>343 && x<390 && z< -92 ? residence.surface(x,z):getUnifiedGroundY(x,z),
+    getGroundY(x,z){
+      if(residence && x>343 && x<390 && z< -92)return residence.surface(x,z);
+      if(kita && x>220 && x<500 && z>24 && z<130)return kita.surface(x,z);
+      return getUnifiedGroundY(x,z);
+    },
     getRoadMap: ()=>mapData,
     getRoadNetwork: ()=>network,
     getColliders: () => colliders,
@@ -1067,6 +1074,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     update(dt, elapsed, playerInfo) {
       if (ready) avenue.update(playerInfo);
       if(playerInfo){
+        kita?.update(playerInfo.x,playerInfo.z);
         residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door);
         roadside?.update(playerInfo.x,playerInfo.z);
         gardens?.update(playerInfo.x,playerInfo.z);
@@ -1458,13 +1466,15 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const terraRoofBucket = createGeoBucket();
       const gymRoofBucket = createGeoBucket();
       residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY);
-      const newColliders = residenceBounds();
+      kita=buildKitaCampus(THREE,townGroup,registry,getUnifiedGroundY,avenue.grit);
+      const newColliders = [...residenceBounds(),...kitaBounds()];
       const bldSpecs = [];
       const BUCKET_COLORS = ['#e8e2d5', '#c5cad2', '#d4c3af', '#9aa4b4', '#c2cbd8', '#e0dfd8'];
       const BUCKET_NAMES = ['美原小学校', '住宅', '住宅', 'マンション', '商業ビル', '美原小学校 体育館'];
 
       streetBuildings(data.b,patch).forEach(([b, bIdx]) => {
-        if(HOME_LOTS.includes(bIdx))return;
+        const lot=typeof bIdx==='string'?parseInt(bIdx,10):bIdx;
+        if(HOME_LOTS.includes(lot)||KITA_LOTS.has(lot))return;
         const bk = Math.max(0, Math.min(5, b[0]));
         const h = b[1] * 0.1;
         const pts = [];

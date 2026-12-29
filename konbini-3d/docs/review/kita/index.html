@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>所沢北高校前 ｜ 僕、アルバイトォォ！3D</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f2ea;color:#19322c;font:16px/1.8 system-ui,"Yu Gothic UI",sans-serif;margin:0}
+main{width:min(94%,1020px);margin:2.5rem auto 4rem}small{font-weight:bold;color:#45715d;letter-spacing:.12em}
+h1,h2,figure,p{margin:0}h1{font-size:clamp(32px,5vw,52px);line-height:1.5;letter-spacing:.04em}h2{font-size:1.36rem}
+p,figcaption{color:#475b55}header p{margin:.3rem 0 1.4rem}
+a{color:#276453;text-underline-offset:.3rem}img{display:block;width:100%;border-radius:7px}
+section{border-top:1px solid #bbc8be;margin:2rem 0;padding-top:1.2rem}
+.row,nav{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}.row{justify-content:space-between;margin-bottom:.8rem}
+button{font:inherit;background:transparent;border:1px solid #648175;color:#225140;border-radius:2rem;cursor:pointer;padding:.25rem 1rem}
+button[aria-pressed=true]{background:#205343;color:white}
+#compare{position:relative;overflow:hidden;--cut:32%}#new{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}
+#compare:after{content:"";position:absolute;inset:0 auto 0 var(--cut);width:2px;background:#fff;pointer-events:none}
+label{display:flex;gap:1rem;align-items:center;font-weight:bold;margin-top:.65rem;white-space:nowrap}input{width:100%;margin:0;accent-color:#225140;cursor:ew-resize}
+.grid{display:grid;gap:1.4rem;grid-template-columns:1fr 1fr;margin-top:1rem}figcaption,footer{margin-top:.5rem;font-size:.92rem}
+@media(max-width:670px){.grid{grid-template-columns:1fr}main{margin-top:1.4rem}}
+</style>
+<main>
+<header><small>美原町　/　僕、アルバイトォォ！3D　/　v4.9.0</small>
+<h1>所沢北高校前</h1>
+<p>店前から美原小学校、市民体育館の順に進むと、右手に駐輪場と校門が見えます。通りを挟んだ向かい側がオハナ新所沢です。</p></header>
+<figure><a href="after-across.jpg"><img src="after-across.jpg" alt="向かいの歩道から見た正門と横断歩道"></a></figure>
+<section>
+<div class="row"><h2>同じ位置から見比べる</h2>
+<nav aria-label="比較する視点"><button data-view="gate" aria-pressed="true">校門前</button><button data-view="sky" aria-pressed="false">上空</button></nav></div>
+<div id="compare"><img id="old" src="before-gate.jpg" alt="改修前"><img id="new" src="after-gate.jpg" alt="改修後"></div>
+<label>v4.8.0<input type="range" value="32" min="0" max="100" aria-label="改修前と改修後の境界">v4.9.0</label>
+</section>
+<section><h2>通りから見える景色</h2>
+<div class="grid">
+<figure><a href="drive.jpg"><img src="drive.jpg" alt="運転画面の右に校名板、左にマンション"></a><figcaption>運転地図では「小」が美原小学校、「高」が所沢北高校。</figcaption></figure>
+<figure><a href="after-bikes.jpg"><img src="after-bikes.jpg" alt="フェンス越しに見た駐輪場"></a><figcaption>校門までの歩道に沿って並ぶ駐輪場。</figcaption></figure>
+<figure><a href="after-stairs.jpg"><img src="after-stairs.jpg" alt="階段と赤茶の壁に並ぶ白いひし形"></a><figcaption>広い階段と外壁の白いひし形。</figcaption></figure>
+<figure><a href="after-field.jpg"><img src="after-field.jpg" alt="グラウンドのラグビーゴール"></a><figcaption>ラグビーゴールのあるグラウンド。広域地図との境で形を縮めています。</figcaption></figure>
+</div></section>
+<figure><a href="after-evening.jpg"><img src="after-evening.jpg" alt="夕方の校門とロータリー"></a><figcaption>夕方の正門。ロータリーの中央には、羽を広げた形のオブジェを置きました。</figcaption></figure>
+<footer>
+<p>国土地理院の地図と空中写真を加工。外観は学校公式の<a href="https://tokokita-h.spec.ed.jp/home/学校概要/所北アルバム">所北アルバム</a>と<a href="https://tokokita-h.spec.ed.jp/home/学校概要/施設設備">施設・設備</a>を参考に制作。建物の高さ、植栽の配置、照明、設備の寸法は推定を含みます。</p>
+<a href="qa.json">PCでの確認記録</a>　<a href="../../../assets/CREDITS.md">出典と加工</a>
+</footer></main>
+<script>
+const slider=document.querySelector('input'),buttons=document.querySelectorAll('button');
+slider.oninput=()=>document.querySelector('#compare').style.setProperty('--cut',slider.value+'%');
+for(const button of buttons)button.onclick=()=>{
+ for(const option of buttons)option.setAttribute('aria-pressed',String(button===option));
+ document.querySelector('#old').src='before-'+button.dataset.view+'.jpg';
+ document.querySelector('#new').src='after-'+button.dataset.view+'.jpg';
+};
+</script>
+</html>

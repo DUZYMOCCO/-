@@ -95,3 +95,10 @@ test('Overview fits every loop point, collapses to a button and reflows after ro
   assert.ok(screen.width<compact);
   map.dispose();
 });
+
+test('the school markers distinguish elementary and high school on the return route',()=>{
+  const {map,screen}=mount();
+  map.update(car,{...data,home:[355,-101],kita:[329.1,80]});
+  assert.deepEqual(screen.calls('fillText').slice(0,4).map(c=>c.args[0]),['店','家','小','高']);
+  map.dispose();
+});
