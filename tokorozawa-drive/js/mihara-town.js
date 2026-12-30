@@ -15,12 +15,12 @@ import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
 import { createFestivalBlock, walkingOffset } from './festival-block.js?v=45';
 import { createTownLife } from './town-life.js?v=40';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=49';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=51';
 import { createTerrain5m } from './terrain-5m.js?v=45';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
 import { createRoadsideScenery } from './roadside-scenery.js?v=47';
-import { createRailways } from './railways.js?v=45';
-import { UNDERPASS_BRIDGES } from './railway-grade.js?v=45';
+import { createRailways } from './railways.js?v=51';
+import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
@@ -195,7 +195,14 @@ function appendRoadNetwork(buckets,treeSpots,road,net,ground) {
     const dx=(u-x)/len,dz=(v-z)/len;
     const X=(t,d)=>x+dx*t-dz*d,Z=(t,d)=>z+dz*t+dx*d;
     const point=(t,d,h)=>[X(t,d),ground(X(t,d),Z(t,d))+h,Z(t,d)];
+    const guardDetail=needsShinGuardRoadDetail(x,z,u,v);
     const face=(bk,a,b,d0,d1,h)=>{
+      if(guardDetail && (bk===asphalt||bk===paint||bk===walk||bk===soil)){
+        const p=(t,d)=>[X(t,d),Z(t,d)];
+        tessellateGuardSurface(p(a,d0),p(a,d1),p(b,d1),p(b,d0),(x,z)=>ground(x,z)+h,
+          (p0,p1,p2,p3)=>appendOrientedQuad(bk,p0,p1,p2,p3,0,0,.14,.14,[0,1,0]));
+        return;
+      }
       appendOrientedQuad(bk,point(a,d0,h),point(b,d0,h),point(b,d1,h),point(a,d1,h),
         a/6,0,b/6,Math.abs(d1-d0)/6,[0,1,0]);
     };
@@ -1064,15 +1071,19 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       return blendCityElevation(x,z,()=>core,(a,b)=>cityRoads.sampleGroundY(a,b));
     return core;
   };
-  const getUnifiedGroundY=(x,z)=>{
+  const getRawUnifiedGroundY=(x,z)=>{
     const coarse=getCoarseGroundY(x,z);
     if(!terrain5m)return coarse;
     const h5=terrain5m.sampleGroundY(x,z,coarse);
     if(h5===null)return coarse;
     return applyStorePadBlend(x,z,h5);
   };
+  const getUnifiedGroundY=(x,z)=>{
+    const raw=getRawUnifiedGroundY(x,z);
+    return shinGuardDriveHeight(x,z,raw,getRawUnifiedGroundY);
+  };
   const outerTerrainVertexY = (vx, vz) => {
-    const gy = getUnifiedGroundY(vx, vz);
+    const gy = getUnifiedGroundY(vx, vz)-shinGuardTerrainUndercut(vx,vz);
     const insideCore = Math.max(Math.abs(vx), Math.abs(vz)) < 490;
     if (insideCore) return gy - 10.0;
     // Lower the coarse 20m outer grid beneath depressed underpass roads so it never bridges across the trench
@@ -1488,6 +1499,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
             const mx = (sx0 + sx1) * 0.5, mz = (sz0 + sz1) * 0.5;
             if (Math.max(Math.abs(mx),Math.abs(mz)) < 488 || Math.max(Math.abs(mx),Math.abs(mz)) > 2002) continue;
+            if(needsShinGuardRoadDetail(sx0,sz0,sx1,sz1)){
+              tessellateGuardSurface([sx0-rx,sz0-rz],[sx0+rx,sz0+rz],[sx1+rx,sz1+rz],[sx1-rx,sz1-rz],
+                (x,z)=>getUnifiedGroundY(x,z)+.045,
+                (a,b,c,d)=>appendOrientedQuad(oRoadBucket,a,b,c,d,0,0,.14,.14,[0,1,0]));
+              continue;
+            }
             const edge=(x,z)=>[x,getUnifiedGroundY(x,z)+.045,z];
             appendOrientedQuad(
               oRoadBucket,
@@ -1672,7 +1689,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const vz = tPos.getZ(i);
         const gy = getUnifiedGroundY(vx, vz);
         const underLocal = vx > -32 && vx < 405 && vz >= -8 && vz <= 37.5;
-        tPos.setY(i, gy - (underLocal ? 0.20 : 0.14));
+        tPos.setY(i, gy - (underLocal ? 0.20 : 0.14) - shinGuardTerrainUndercut(vx,vz));
       }
       terrainGeo.computeVertexNormals();
       const orthoTex = texLoader.load(orthoUrl);

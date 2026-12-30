@@ -246,6 +246,60 @@ export const STAGE6_GUARD_SPAWN = {
   label: '新所沢ガード＆踏切（第6段階・独立鉄道高度）',
 };
 
+const SHIN_GUARD=UNDERPASS_BRIDGES[0];
+const guardSin=Math.sin(SHIN_GUARD.roadYaw), guardCos=Math.cos(SHIN_GUARD.roadYaw);
+export function shinGuardRoadCoordinates(x,z){
+  const dx=x-SHIN_GUARD.x,dz=z-SHIN_GUARD.z;
+  return { along:dx*guardSin+dz*guardCos, across:-dx*guardCos+dz*guardSin };
+}
+
+// The raw DEM contains sloping banks inside the surveyed footprint. Level the carriageway
+// across its width, gently blend into the banks, and smooth the road profile lengthwise.
+export function shinGuardDriveHeight(x,z,base,sample){
+  if(Math.max(Math.abs(x-SHIN_GUARD.x),Math.abs(z-SHIN_GUARD.z))>85)return base;
+  const {along,across}=shinGuardRoadCoordinates(x,z);
+  const influence=(1-smoothstep(37,60,Math.abs(along)))*
+    (1-smoothstep(SHIN_GUARD.roadWidth*.5+.65,9,Math.abs(across)));
+  if(influence===0)return base;
+  const center=d=>sample(SHIN_GUARD.x+(along+d)*guardSin,SHIN_GUARD.z+(along+d)*guardCos);
+  const h=(center(-9)+2*center(-4.5)+3*center(0)+2*center(4.5)+center(9))/9;
+  return base+(h-.013*Math.abs(across)-base)*influence;
+}
+
+// Keep the low-detail ground triangles under, rather than across, the road concavity.
+// Pad the hole past the road edges so a diagonal 5m ground triangle cannot cap the trench.
+export function shinGuardTerrainUndercut(x,z){
+  if(Math.max(Math.abs(x-SHIN_GUARD.x),Math.abs(z-SHIN_GUARD.z))>88)return 0;
+  const {along,across}=shinGuardRoadCoordinates(x,z);
+  return 1.2*(1-smoothstep(40,65,Math.abs(along)))*(1-smoothstep(8,14,Math.abs(across)));
+}
+
+// The Shin-Tokorozawa trench is narrower than one DEM cell near its shoulders.
+export function needsShinGuardRoadDetail(ax,az,bx,bz){
+  const b=UNDERPASS_BRIDGES[0], r=92;
+  return Math.max(ax,bx)>=b.x-r && Math.min(ax,bx)<=b.x+r &&
+    Math.max(az,bz)>=b.z-r && Math.min(az,bz)<=b.z+r;
+}
+
+// Subdivide only the trench road quads, along both width and length, before sampling DEM.
+// Each short quad stays in the same surface batch; rendering retains the original material and colliders.
+export function tessellateGuardSurface(a,b,c,d,sample,emit,step=.8){
+  const along=Math.max(1,Math.ceil(Math.max(Math.hypot(d[0]-a[0],d[1]-a[1]),Math.hypot(c[0]-b[0],c[1]-b[1]))/step));
+  const across=Math.max(1,Math.ceil(Math.max(Math.hypot(b[0]-a[0],b[1]-a[1]),Math.hypot(c[0]-d[0],c[1]-d[1]))/step));
+  const row=t=>Array.from({length:across+1},(_,i)=>{
+    const u=i/across;
+    const x=(a[0]+(b[0]-a[0])*u)*(1-t)+(d[0]+(c[0]-d[0])*u)*t;
+    const z=(a[1]+(b[1]-a[1])*u)*(1-t)+(d[1]+(c[1]-d[1])*u)*t;
+    return [x,sample(x,z),z];
+  });
+  let prev=row(0);
+  for(let j=1;j<=along;j++){
+    const curr=row(j/along);
+    for(let i=0;i<across;i++)emit(prev[i],prev[i+1],curr[i+1],curr[i]);
+    prev=curr;
+  }
+}
+
 function computePolylineTotalLen(points) {
   let total = 0;
   for (let i = 1; i < points.length; i++) {

@@ -1,10 +1,11 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.12.0`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.12.1`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **手元の版**　ゲーム `v1.12.0` / SW `game-tokorozawa-drive-v17` / ハブ `studio-shell-v245`。**半径5km圏の非進入建物（`mihara-town` 2,225棟・総合病院・外周暫定住宅1,100棟・湯楽の里15窓・下富＆全21拠点の農家）へ `facade-interior-mapping` を全面適用**。追加ドローコール 0 / 追加三角形 0 / 追加テクスチャ 0 で、昼の生活感（カーテン・畳/フローリング・本棚・黒板・陳列棚）と夜の明かりを実現。
+- **手元の版**　ゲーム `v1.12.1` / SW `game-tokorozawa-drive-v18` / ハブ `studio-shell-v245`。**半径5km圏の非進入建物（`mihara-town` 2,225棟・総合病院・外周暫定住宅1,100棟・湯楽の里15窓・下富＆全21拠点の農家）へ `facade-interior-mapping` を全面適用**。追加ドローコール 0 / 追加三角形 0 / 追加テクスチャ 0 で、昼の生活感（カーテン・畳/フローリング・本棚・黒板・陳列棚）と夜の明かりを実現。
 - **疑似室内 A/B 比較（昼夜・PC Chromium）**　[昼の比較（通常窓 vs 疑似室内）](review/interior-mapping/01_day_flat_vs_depth.png) ・ [夜の比較（通常窓 vs 疑似室内）](review/interior-mapping/02_night_flat_vs_depth.png) ・ [夕方・美原通りの生きた街並み](review/interior-mapping/03_evening_living_street.png) ・ [5km圏・下富の農家の夜](review/interior-mapping/04_outer_5km_night.png) ・ [計測レポートJSON](review/interior-mapping/qa.json)（比較URL：`?windows=flat` で通常窓、`?windows=depth` または通常URLで疑似室内）。
 - **植栽の干渉対策（v1.11.1）**　下富の農家の屋根、広域の支道、湯楽の里の建物と駐車車両を植栽配置から除外。沿道の広葉樹は葉だけ浮かないよう軽量の幹を追加。道路の植栽チェックは必要な道路セルの読込後、景観生成時に実行。田園の水田・反射や温泉の建物は維持。
+- **新所沢駅南ガード**　美原町側からくぐる手前の路面埋没を修正。変更範囲はガード周辺の道路と地面のみ。
 - **5km圏 5m実地形レポート**　[標高＆傾斜マップ（90セル）](review/terrain/elevation_slope.png) ・ [地形数値レポート](review/terrain/terrain_report.json)
 - **広域景観ストリーミング（実5m地形適応済み）**　[5kmお祭り幹線（15m道路）](review/world-scenery/01_outer_festival_arterial.png) ・ [5km茶畑と水田（夕景・月夜）](review/world-scenery/02_outer_rural_valley.png) ・ [5km狭山雑木林と茶畝](review/world-scenery/03_outer_forest_hill.png) ・ [湯楽の里の実装前（地形のみ）](review/world-scenery/04_yuraku_reserved_untouched.png) ・ [下富見本（実5m地形で回帰OK）](review/world-scenery/05_shimotomi_regression.png)
 - **第6段階：鉄道独立高度＆稼働踏切（6アンダーパス対応）**　[新所沢駅南ガード](review/stage6/01_underpass_shintokorozawa.png) ・ [国道463号ガード](review/stage6/02_underpass_kokukoen_r463.png) ・ [稼働踏切（夕景・月夜）](review/stage6/03_level_crossing_active.png) ・ [武蔵野線・東所沢高架橋](review/stage6/04_viaduct_musashino.png)

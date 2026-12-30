@@ -1,3 +1,4 @@
+import { needsShinGuardRoadDetail, tessellateGuardSurface } from './railway-grade.js?v=51';
 import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
 
 /**
@@ -177,6 +178,11 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         const sx0 = ax0 + (ax1 - ax0) * k0, sz0 = az0 + (az1 - az0) * k0;
         const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
         const gy = (x, z) => getGroundY(x, z) + yOff;
+        if(needsShinGuardRoadDetail(sx0,sz0,sx1,sz1)){
+          tessellateGuardSurface([sx0-rx,sz0-rz],[sx0+rx,sz0+rz],[sx1+rx,sz1+rz],[sx1-rx,sz1-rz],gy,
+            (a,b,c,d)=>pushQuad(roadB,a,b,c,d,0,0,.14,.14));
+          continue;
+        }
         pushQuad(
           roadB,
           [sx0 - rx, gy(sx0 - rx, sz0 - rz), sz0 - rz],

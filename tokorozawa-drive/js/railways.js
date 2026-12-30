@@ -15,7 +15,7 @@ import {
   LEVEL_CROSSINGS,
   isPierClearOfRoads,
   computeCrossingGateState,
-} from './railway-grade.js?v=45';
+} from './railway-grade.js?v=51';
 
 export const TRACK_GAUGE = 1.07; // 1,067 mm narrow gauge (m)
 export const TRACK_CENTER_OFFSET = 1.815; // double-track center offset (m)

@@ -14,6 +14,10 @@ import {
   LEVEL_CROSSINGS,
   STAGE6_GUARD_SPAWN,
   getRailElevation,
+  needsShinGuardRoadDetail,
+  tessellateGuardSurface,
+  shinGuardDriveHeight,
+  shinGuardTerrainUndercut,
   isPierClearOfRoads,
   computeCrossingGateState,
 } from '../js/railway-grade.js';
@@ -166,4 +170,46 @@ test('level crossing gates lower and alternate red warning lamps when trains app
   assert.equal(app0.flashRight, false);
   assert.equal(app1.flashLeft, false);
   assert.equal(app1.flashRight, true);
+});
+
+test('Shin-Tokorozawa guard road splits wide quads over the 5m DEM trench', () => {
+  const b=UNDERPASS_BRIDGES[0];
+  const sin=Math.sin(b.roadYaw),cos=Math.cos(b.roadYaw);
+  const point=(along,side)=>[b.x+sin*along-cos*side,b.z+cos*along+sin*side];
+  const sample=(x,z)=>sample5m(x,z)+.045;
+  const a=point(17,-3.9),c=point(23,3.9);
+  assert.ok(needsShinGuardRoadDetail(...a,...c));
+  assert.equal(needsShinGuardRoadDetail(2000,2000,2016,2012),false);
+  const quads=[];
+  const rim=[a,point(17,3.9),c,point(23,-3.9)];
+  tessellateGuardSurface(...rim,sample,(...corners)=>quads.push(corners));
+  const mid=point(20,0);
+  function height(corners){
+    for(const [a,b,c] of [[corners[0],corners[1],corners[2]],[corners[0],corners[2],corners[3]]]){
+      const den=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);
+      const u=((b[2]-c[2])*(mid[0]-c[0])+(c[0]-b[0])*(mid[1]-c[2]))/den;
+      const v=((c[2]-a[2])*(mid[0]-c[0])+(a[0]-c[0])*(mid[1]-c[2]))/den;
+      const w=1-u-v;
+      if(Math.min(u,v,w)>-1e-8)return a[1]*u+b[1]*v+c[1]*w;
+    }
+  }
+  assert.ok(height(rim.map(([x,z])=>[x,sample(x,z),z]))-sample(...mid)>1);
+  const result=quads.find(q=>height(q)!==undefined);
+  assert.ok(result);
+  assert.ok(Math.abs(height(result)-sample(...mid))<.1);
+});
+
+test('the Shin guard blends the 5m DEM banks into a continuous road grade only inside the trench', () => {
+  const b=UNDERPASS_BRIDGES[0];
+  const sin=Math.sin(b.roadYaw),cos=Math.cos(b.roadYaw);
+  const point=(along,side)=>[b.x+sin*along-cos*side,b.z+cos*along+sin*side];
+  const h=(s,d)=>{const [x,z]=point(s,d);return shinGuardDriveHeight(x,z,sample5m(x,z),sample5m);};
+  for(let s=-35;s<=35;s+=.5){
+    assert.ok(Math.abs(h(s,3.9)-h(s,0))<.052);
+    assert.ok(Math.abs(h(s+.5,0)-h(s,0))<.08);
+    const [x,z]=point(s,0);
+    assert.ok(shinGuardTerrainUndercut(x,z)>=1.18);
+  }
+  assert.equal(h(0,17),sample5m(...point(0,17)));
+  assert.equal(h(70,0),sample5m(...point(70,0)));
 });
