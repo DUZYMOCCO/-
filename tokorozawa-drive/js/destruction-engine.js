@@ -300,12 +300,20 @@ export class DestructionSim {
     }
   }
 
-  landPanel(x,y,z,contact=false) {
+  landPanel(x,y,z,contact=false,dustStyle='standard') {
     for (let i=0;i<10;i++) {
       const a=i*2.4;
-      this._allocDust({x:x+Math.cos(a),y:y+.55,z:z+Math.sin(a)*2,
-        vx:Math.cos(a)*2.3,vy:.65+this._rand(),vz:Math.sin(a)*3.1,
-        scale:(contact?.45:1)*(.74+this._rand()*.9),color:'#b5a794',age:0,life:1.25+this._rand()*.96});
+      const lift=this._rand(), size=this._rand(), duration=this._rand();
+      // Keep the RNG sequence (and resulting fragments) identical between visual variants.
+      if(dustStyle==='low'&&i%2===0){
+        this._allocDust({x:x+Math.cos(a)*.7,y:y+.25,z:z+Math.sin(a)*.9,
+          vx:Math.cos(a)*2.65,vy:.18+lift*.27,vz:Math.sin(a)*2.7,
+          scale:.8+size*.58,color:'#b9a890',age:0,life:1.03+duration*.54,groundHug:true});
+      } else if(dustStyle==='standard'){
+        this._allocDust({x:x+Math.cos(a),y:y+.55,z:z+Math.sin(a)*2,
+          vx:Math.cos(a)*2.3,vy:.65+lift,vz:Math.sin(a)*3.1,
+          scale:(contact?.45:1)*(.74+size*.9),color:'#b5a794',age:0,life:1.25+duration*.96});
+      }
       this._allocChunk({x,y:y+.81,z,vx:Math.cos(a)*3.45,vy:1+this._rand()*4,vz:Math.sin(a)*3.62,
         rx:a,ry:0,rz:-a,wx:4,wy:3,wz:2,hx:.16+this._rand()*.3,hy:.12,hz:.24,
         color:i%3?'#b4a69a':'#a25438',asleep:false,deposited:false});
@@ -1277,7 +1285,8 @@ export function createDestructionView(THREE, parent, pbr, sim) {
           const s = p.scale * (0.65 + t * 2.1) * (t > 0.7 ? Math.max(0.05, (1 - t) / 0.3) : 1.0);
           dummy.position.set(p.x, p.y, p.z);
           dummy.rotation.set(0, p.age * 0.5, 0);
-          dummy.scale.set(s * 1.45, s * 0.52, s * 1.45);
+          if(p.groundHug) dummy.scale.set(s*1.66,s*.24,s*1.46);
+          else dummy.scale.set(s * 1.45, s * 0.52, s * 1.45);
           dummy.updateMatrix();
           dustMesh.setMatrixAt(i, dummy.matrix);
           colorTmp.set(p.color || '#8e8477');

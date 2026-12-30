@@ -168,3 +168,17 @@ test('fracture geometry has closed winding and approximately unit physical volum
   assert.equal(p.count/3,48);
   g.dispose();
 });
+
+test('low pavilion dust uses half the particles, expires, and leaves fragments unchanged',()=>{
+  const sims=['standard','low','off'].map(style=>{
+    const sim=new DestructionSim();
+    sim.landPanel(99,0,3,false,style);
+    return sim;
+  });
+  assert.deepEqual(sims.map(s=>s.dusts.length),[10,5,0]);
+  assert.ok(sims[1].dusts.every(d=>d.groundHug && d.life<1.6 && d.vy<.5));
+  assert.deepEqual(sims[0].chunks,sims[1].chunks);
+  assert.deepEqual(sims[0].chunks,sims[2].chunks);
+  for(let i=0;i<40;i++)sims[1].step(.05);
+  assert.equal(sims[1].dusts.length,0);
+});

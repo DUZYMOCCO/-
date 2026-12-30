@@ -40,7 +40,7 @@ export function buildFractureShard(T) {
   return g;
 }
 export const pavilionBounds = {minX:94,maxX:104,minZ:-1,maxZ:7,bldId:'pavilion'};
-export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=true,fractures=true}={}) {
+export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=true,fractures=true,impactDust='low'}={}) {
   const x=99,z=3,y=sim.getGroundY(x,z);
   const group=new T.Group();
   group.name='pavilion'; group.position.set(x,y,z); root.add(group);
@@ -232,7 +232,7 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
       if(prev<.48 && age>=.48){phase='falling';changed();}
       for(const [stamp,s] of [[.81,-1],[1.43,1],[1.93,-1]]) {
         if(prev<stamp&&age>=stamp) {
-          sim.landPanel(x+2.8*s,y,z);
+          sim.landPanel(x+2.8*s,y,z,false,far&&impactDust==='low'?'off':impactDust);
           if(!far)sounds.push('wall');
         }
       }

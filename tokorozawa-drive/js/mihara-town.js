@@ -11,7 +11,7 @@ import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
-import { createPavilion } from './pavilion.js?v=26';
+import { createPavilion } from './pavilion.js?v=27';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
 import { createFestivalBlock, walkingOffset } from './festival-block.js?v=45';
 import { createTownLife } from './town-life.js?v=40';
@@ -22,7 +22,7 @@ import { createRoadsideScenery } from './roadside-scenery.js?v=47';
 import { createRailways } from './railways.js?v=51';
 import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
-import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=35';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
 import { buildPlaceholderHouses } from './placeholder-houses.js?v=50';
@@ -2326,11 +2326,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       townLife.initInner(data);
       applyPresetToRefs(currentTimeOfDay);
       allColliderRecords = newColliders.concat(yuraBounds());
-      const collapseVariant = new URLSearchParams(globalThis.location?.search).get('collapse');
+      const pavilionParams = new URLSearchParams(globalThis.location?.search);
+      const collapseVariant = pavilionParams.get('collapse');
+      const impactDust = pavilionParams.get('pavilionDust');
       pavilion=createPavilion(THREE,townGroup,destructionSim,pbr,syncActiveColliders,{
         baked: collapseVariant !== 'legacy',
         fullRubble: !['thin','legacy'].includes(collapseVariant),
         fractures: collapseVariant !== 'blocks',
+        impactDust: ['off','standard'].includes(impactDust)?impactDust:'low',
       });
       ready = true;
       syncActiveColliders();
