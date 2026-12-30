@@ -9,9 +9,13 @@
 <body>
   <main></main>
   <script type="module">
-    import app from './js/index.js?v=45';
+    import app from './js/index.js?v=46';
     await app.prepare();
     app.init(document.querySelector('main'), () => location.reload());
+    if (location.hash === '#yura') {
+      history.replaceState(null, '', location.pathname);
+      app.startDrive('yura');
+    }
     document.getElementById('k3-back').setAttribute('aria-label','タイトルに戻る');
   </script>
 </body>

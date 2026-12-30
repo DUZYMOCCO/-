@@ -26,8 +26,10 @@ import { DestructionSim, createDestructionView } from './destruction-engine.js?v
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
 import { buildPlaceholderHouses } from './placeholder-houses.js?v=35';
+import { YURA_SPEC, yuraBounds } from './yura-site.js?v=46';
+import { createYuranosato } from './yuranosato.js?v=46';
 
-const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC];
+const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
 
 export function sampleTownGroundY(townData, x, z) {
@@ -1174,6 +1176,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   }
 
   const avenue = buildAvenue(THREE, townGroup, registry, getUnifiedGroundY, atlases, 6);
+  const yuranosato=createYuranosato(townGroup,getUnifiedGroundY,pbr);
+  // Refit the foundations if the Shimotomi tile arrives after the coarse DEM.
+  terrainCellListeners.add(key=>{if(key==='2_0')yuranosato.dispose();});
   let festival;
   const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY, walkingOffset);
   const railways = createRailways(THREE, townGroup, getUnifiedGroundY, registry, { pbr, atlases });
@@ -1316,6 +1321,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         kita?.update(playerInfo.x,playerInfo.z);
         residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door,Boolean(playerInfo.insideHome));
         sevenEleven?.update(dt,elapsed,playerInfo.x,playerInfo.z);
+        yuranosato.update(playerInfo,currentTimeOfDay,cityRoads?.isReady());
         roadside?.update(playerInfo.x,playerInfo.z);
         gardens?.update(playerInfo.x,playerInfo.z);
       }
@@ -1355,6 +1361,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       pavilion?.dispose();
       residence?.dispose();
       sevenEleven?.dispose();
+      yuranosato.dispose();
       placeholderHouses?.dispose();
       gardens?.dispose();
       roadside?.dispose();
@@ -2281,7 +2288,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       festival = createFestivalBlock(townGroup, getUnifiedGroundY);
       townLife.initInner(data);
       applyPresetToRefs(currentTimeOfDay);
-      allColliderRecords = newColliders;
+      allColliderRecords = newColliders.concat(yuraBounds());
       pavilion=createPavilion(THREE,townGroup,destructionSim,pbr,syncActiveColliders);
       ready = true;
       syncActiveColliders();

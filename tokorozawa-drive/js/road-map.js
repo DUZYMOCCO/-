@@ -1,4 +1,5 @@
 // The map bake rotates local +X to 6° east of north. Map Y increases southward.
+import { YURA_SPEC } from './yura-site.js?v=46';
 const theta = 6 * Math.PI / 180;
 const sin = Math.sin(theta), cos = Math.cos(theta);
 const east = (x,z) => sin*x + cos*z;
@@ -72,7 +73,11 @@ function drawSigns(ctx,plan,w,h,e,s,scale,px,py,angle) {
   ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.font='bold 11px system-ui,sans-serif';
   let previous;
-  for (const [x,z,name,color] of plan.landmarks) {
+  // Nearby only, so the outlying bathhouse never changes the bounds of the town loop.
+  const [bx,bz]=YURA_SPEC.center;
+  const nearSpa=Math.hypot(east(bx,bz)-e,south(bx,bz)-s)<285;
+  const pins=nearSpa ? [...plan.landmarks,[bx,bz,YURA_SPEC.mapPin.label,YURA_SPEC.mapPin.color]] : plan.landmarks;
+  for (const [x,z,name,color] of pins) {
     const u=w/2+(east(x,z)-e)*scale,v=h/2+(south(x,z)-s)*scale;
     const dx=u-w/2,dy=v-h/2;
     const fit=Math.max(1,Math.abs(dx)/(w/2-12),Math.abs(dy)/(h/2-12));

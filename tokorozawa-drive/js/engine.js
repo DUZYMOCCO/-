@@ -45,7 +45,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '1.10.0';
+export const GAME_VERSION = '1.11.0';
 export const SEIBU_KYUJO_SPAWN = { x: -4274.1, z: -3708.2, yaw: 0.748, label: '西武球場前の急坂（7.7%・5m実地形）' };
 export const BLAST_SPECS = {
   walk:  { cost: 0, cooldown: 0, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },

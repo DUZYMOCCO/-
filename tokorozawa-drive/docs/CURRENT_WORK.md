@@ -1,14 +1,24 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.10.0`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.11.0`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **手元の版**　ゲーム `v1.10.0` / SWキャッシュ `game-tokorozawa-drive-v12` / ハブ `studio-shell-v245`。第7段階の先行パイロットとして **半径5km圏90セル（既存16＋新規74、総容量6.94MB、境界段差0cm/157組）を5m実地形化** し、5km圏のお祭り幹線・田園・森林を実5m標高基準で拡充・調和調整（`v1.9.1` の描画・走査軽量化 `59df2f46` をリベース統合済み）。
+- **手元の版**　ゲーム `v1.11.0` / SW `game-tokorozawa-drive-v13` / ハブ `studio-shell-v245`。第7段階の5km圏90セルと広域景観を保ち、下富604の所沢温泉 湯楽の里を専用モデルで追加。
 - **5km圏 5m実地形レポート**　[標高＆傾斜マップ（90セル）](review/terrain/elevation_slope.png) ・ [地形数値レポート](review/terrain/terrain_report.json)
-- **広域景観ストリーミング（実5m地形適応済み）**　[5kmお祭り幹線（15m道路）](review/world-scenery/01_outer_festival_arterial.png) ・ [5km茶畑と水田（夕景・月夜）](review/world-scenery/02_outer_rural_valley.png) ・ [5km狭山雑木林と茶畝](review/world-scenery/03_outer_forest_hill.png) ・ [湯楽の里（実5m地形・完全ノータッチ保護）](review/world-scenery/04_yuraku_reserved_untouched.png) ・ [下富見本（実5m地形で回帰OK）](review/world-scenery/05_shimotomi_regression.png)
+- **広域景観ストリーミング（実5m地形適応済み）**　[5kmお祭り幹線（15m道路）](review/world-scenery/01_outer_festival_arterial.png) ・ [5km茶畑と水田（夕景・月夜）](review/world-scenery/02_outer_rural_valley.png) ・ [5km狭山雑木林と茶畝](review/world-scenery/03_outer_forest_hill.png) ・ [湯楽の里の実装前（地形のみ）](review/world-scenery/04_yuraku_reserved_untouched.png) ・ [下富見本（実5m地形で回帰OK）](review/world-scenery/05_shimotomi_regression.png)
 - **第6段階：鉄道独立高度＆稼働踏切（6アンダーパス対応）**　[新所沢駅南ガード](review/stage6/01_underpass_shintokorozawa.png) ・ [国道463号ガード](review/stage6/02_underpass_kokukoen_r463.png) ・ [稼働踏切（夕景・月夜）](review/stage6/03_level_crossing_active.png) ・ [武蔵野線・東所沢高架橋](review/stage6/04_viaduct_musashino.png)
-- **起動**　タイトル「美原町を走る」「下富の茶畑を走る」「西武球場前の坂を走る」、走行メニュー `☰` 内の「🚆 ガード＆踏切」から新所沢ガード＆踏切へ直接移動可能。
-- **保護区画（ノータッチ）**　`js/reserved-zones.js` にて **所沢温泉 湯楽の里**（埼玉県所沢市下富604、広域計画 `0570-072`、`bounds: { minX: 1945, maxX: 2510, minZ: 127, maxZ: 980 }`）を完全除外。並行開発中の湯楽の里プロジェクトと干渉しないよう、全生成物（お祭り・田園・森林・沿道プロップ）でゼロ侵入を維持（`t2_0.bin` は純粋な地表面標高のみ）。
-- **確認結果（PC Chromium）**　Node **126/126 合格**、`scripts/world_scenery_qa.py` 合格（全5枚で90セル認識＆実5mセル読込・目視確認済み）、`scripts/stage6_qa.py` 合格、`scripts/terrain_5m_qa.py` 合格、`scripts/route_qa.py cache` 合格（`game-tokorozawa-drive-v12`, `190` ファイル, 90セル遅延キャッシュ確認, 旧 `v11` パージ確認）。**iPhone実機は未検証**。
+- **起動**　タイトル「美原町を走る」「下富の茶畑を走る」「所沢温泉 湯楽の里」「西武球場前の坂を走る」、走行メニュー `☰` 内の「🚆 ガード＆踏切」から新所沢ガード＆踏切へ直接移動可能。
+- **保護区画**　`js/reserved-zones.js` の `0570-072` と既存バッファを維持。幹線のお祭り、田園・森林、沿道小物の自動生成を引き続き除外。温泉の外観はこの区画専用。
+- **確認結果**　Node 全 130 件合格。PC Chromium で工房からの起動、道路からの進入、徒歩での通り抜け、美原町往復、縦長表示、工房へ戻る操作を確認。[SWの更新試験](review/v13-cache.json) で v12 から v13 へ更新し、オフラインでモジュールをロード。iPhone 実機は未検証。
+
+## 所沢温泉 湯楽の里（v1.11.0）
+
+[走行画面](review/yura-drive-v1110.jpg) ・ [道路、俯瞰、玄関、長屋門、西棟、夜景の6枚](review/yura-views-v1110.jpg) ・ [参照資料と推定箇所](../assets/CREDITS.md)
+
+1. タイトルの「♨️ 所沢温泉 湯楽の里」または走行メニューの「♨️ 湯楽の里」で駐車場へ移動。Windows では `湯楽の里を試す.cmd` で直接起動できる。終了時は起動したコンソールを閉じる。
+2. 低速で玄関へ進み、メニューで徒歩に切り替える。右手の長屋門の中央を通って中庭へ進める。暖簾は外観の終端。館内、浴場、入浴機能は実装対象外。
+3. `js/yura-site.js` が既存道路と敷地の座標、棟配置、駐車区画、当たり判定を共有。道路原点は (2035.3, 602.7)。`js/yura-house.js` が木組み・屋根・植木・門、`js/yura-art.js` が暖簾、看板、瓦、灯り、`js/yuranosato.js` が駐車場・植栽・車両と生成管理を担当する。
+4. 中心から330m未満で生成、405m超で解放。駐車車両は190m未満で表示。標高セル `2_0` の着脱時は次の更新で作り直す。MatSynth と Poly Haven の共有テクスチャを区画の解放時に破棄しない。地形更新時は坂下側の門前と道路から入る車の接地を再確認する。
+5. 優先確認は現地の道路側写真で案内板の位置と向きを詰めること、次にスマホ実機で繰り返し往復して負荷を測ること。自動配置を広げるときも `0570-072` は保護したままにする。
 
 ## 第7段階（半径5km圏パイロット・v1.10.0）
 
@@ -43,7 +53,7 @@
 ## 第4段階の検証履歴（v1.6.0）
 
 - **第4段階：美原町1kmコア 5m実地形適応＆質感統合**　[美原フェス＆一般車](review/stage4/09_mihara_festival_5m_day.png) ・ [急斜面擁壁＆安全柵](review/stage4/10_mihara_steep_retaining_day.png) ・ [セブン駐車場スロープ](review/stage4/11_seven_eleven_slope_apron.png) ・ [美原町出発点](review/v1-0/03_mihara_drive_day.png)
-- **確認結果（PC Chromium）**:
+- **確認結果**　Node 全 130 件合格。PC Chromium で工房からの起動、道路からの進入、徒歩での通り抜け、美原町往復、縦長表示、工房へ戻る操作を確認。[SWの更新試験](review/v13-cache.json) で v12 から v13 へ更新し、オフラインでモジュールをロード。iPhone 実機は未検証。
   - Node 単体テスト **106/106 合格**（実5mコア4セル×全2,225棟の基礎埋設・埋没ゼロ検証、急斜面擁壁＆安全柵検証、長塀分割・スロープ連続性を含む）
   - `scripts/terrain_5m_qa.py` **合格**（`coreLoaded: true`, `storeOriginY: 0`, `coreSeamDiff: 0.00164 m`, `roadMinusGround: 0.065 m`, `roadMinusTerr: 0.36 m`, `hasFoundations: true`, `hasRetainingRails: true`, `hasSevenRamp: true`, `greenDup: false`, エラー0）
   - 目視レビュー反映：一般車28台（`js/town-life.js`）を箱型から `sedan_cc0.glb` クリアコート＋アルミホイール（`rimCount: 28, rimVerts: 3408`）へ刷新、急斜面安全柵を `#3b4450` に引き締め、`09`〜`11` で確認済み

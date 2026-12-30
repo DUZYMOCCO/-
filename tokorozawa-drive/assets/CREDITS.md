@@ -178,3 +178,9 @@ three@0.188.0 from https://www.npmjs.com/package/three/v/0.188.0 . WebGL ES modu
 - MatSynth の素材は v4.3.0（622224ff）に同梱された MPL-2.0 表記の既存ベイク ms_oak_albedo / ms_concrete_albedo / ms_concrete_rough を使用。元ツールの版番号は既存資料にない。材質の輝度・粗さの分布をオフラインで再合成し、bark / loam / grit / curb.webp に樹皮の色むら、土・砂利の粒、縁石の汚れを焼き付けた。全て512×512。新しい WGSL 実行や端末上での合成なし。上記 Python スクリプトで再生成可能。
 - glass_fall.wav と panel_land.wav は本作のために scripts/bake_impacts.py で合成した22.05 kHz モノラルPCM。ガラスには減衰の速い高音の重なり、壁には低い衝撃音と減衰雑音を使用。外部録音や生成サービスは使用していない。
 - 比較画像と動画は本作の WebGL 画面を収録。地図・写真は上記の国土地理院データを加工。「天翔」のコード・素材は使用していない。
+
+## 所沢温泉 湯楽の里の外観（v1.11.0）
+
+- [公式アクセス案内](https://www.yurakirari.com/tokorozawa/access/)で住所と下富交差点からの位置を、[Google マップ](https://www.google.com/maps/place/所沢温泉+湯楽の里/@35.82643,139.47048,185m/data=!3m1!1e3!4m6!3m5!1s0x6018dc4bbbd1d289:0xef1f0eb2133ed183!8m2!3d35.8263589!4d139.4702993!16s%2Fg%2F1tcw3mzt)の航空写真と施設の投稿写真で本館と駐車場の向き、長屋門を確認した。富岡中央通りの正面のストリートビューは表示できなかった。
+- [玄関の外観](https://www.kamikiridokoro.co.jp/salons/img/salon/tokorozawa2.jpg)、[駐車場側の外壁](https://cdn-ak.f.st-hatena.com/images/fotolife/k/kenichirouk/20220314/20220314072016.jpg)、[入口の案内看板・竹林・庭石と玄関の写真](https://takashiapr22.com/onsen-3064-3064/amp)、[看板の近景](https://img.sauna-ikitai.com/sauna/1534_20200306_180852_QATh8YJFc0_large.jpg)を目視で参照。撮影時期により異なる意匠を組み合わせ、寸法、掲示物、看板の本数と位置、駐車枠、建物の裏側と植栽は推定した。施設公式のモデルではない。
+- 建物、竹、庭石、瓦と「ゆ」の暖簾、木札、案内板はプログラムで作図。写真や地図の画像データをモデルや配布物に含めていない。地形と道路は上記の加工済み地図を使用。木材・舗装・コンクリート、樹木、低木と駐車車両には同梱の MatSynth、Poly Haven、田園用テクスチャ、sedan_cc0.glb を再使用した。レビュー画像は本作の WebGL 画面。
