@@ -9,10 +9,10 @@
 import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
 import { SITE } from './rural-site.js?v=41';
 import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=50';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=57';
+import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=58';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 import { RESERVED_ZONES } from './reserved-zones.js?v=44';
-import { TIME_PRESETS } from './exterior-scenery.js?v=57';
+import { TIME_PRESETS } from './exterior-scenery.js?v=58';
 
 const ALL_RURAL = [
   { ...SITE, id: 'shimotomi_flagship', name: '下富・狭山茶の里（見本）', mode: 'tea+paddy' },

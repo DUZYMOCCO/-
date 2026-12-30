@@ -4,11 +4,13 @@
  * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
-import {fixture,fixtureFall} from './drive.js?v=57';
+import {fixture,fixtureFall} from './drive.js?v=58';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { isInReservedZone } from './reserved-zones.js?v=44';
 import { SITE } from './rural-site.js?v=41';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
+
+import { STADIUM, inStadiumForest, cedarCards, windLeaves } from './stadium-forest.js?v=58';
 
 const ALL_RURAL_EXCLUDE = [SITE, ...RURAL_SCENERY_SITES].map((s) => ({
   x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw),
@@ -92,8 +94,8 @@ function minClearance(px, pz, segs, skipSegIdx = -1, minMargin = 0) {
   for (let i = 0; i < segs.length; i++) {
     if (i === skipSegIdx) continue;
     const s = segs[i];
-    if (Math.abs(px - (s.ax + s.bx) * 0.5) > Math.abs(s.bx - s.ax) * 0.5 + s.halfW + 18) continue;
-    if (Math.abs(pz - (s.az + s.bz) * 0.5) > Math.abs(s.bz - s.az) * 0.5 + s.halfW + 18) continue;
+    if (Math.abs(px - (s.ax + s.bx) * 0.5) > Math.abs(s.bx - s.ax) * 0.5 + s.halfW + Math.max(18,minMargin)) continue;
+    if (Math.abs(pz - (s.az + s.bz) * 0.5) > Math.abs(s.bz - s.az) * 0.5 + s.halfW + Math.max(18,minMargin)) continue;
     const d = Math.sqrt(distToSegSq(px, pz, s.ax, s.az, s.bx, s.bz));
     const gap = d - s.halfW;
     if (gap < minGap) minGap = gap;
@@ -255,6 +257,29 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
 /**
  * 3D沿道プロップ＆狭山丘陵森林マネージャ
  */
+// Groups of cedars on a few hillsides, with clear gaps between them.
+export function stadiumGrove(gx,gz,major,roads,getY,layout) {
+  if(gx < -5 || gx > -4 || gz < -5 || gz > -4)return [];
+  const segs=collectCellRoadSegs(gx,gz,major,roads,75);
+  if(!segs.length)return [];
+  const trees=[];
+  for(let cluster=0;cluster<6;cluster++){
+    const angle=cluster*Math.PI/3+.22, radius=126+(cluster%3)*47;
+    const cx=STADIUM.x+Math.cos(angle)*radius, cz=STADIUM.z+Math.sin(angle)*radius;
+    for(let i=0;i<11;i++){
+      const x=cx+(hash01(cluster,i,132)-.5)*67, z=cz+(hash01(cluster,i,254)-.5)*55;
+      if(Math.floor(x/1000)!==gx||Math.floor(z/1000)!==gz||!inStadiumForest(x,z)||isInsideSceneryZone(x,z))continue;
+      const clearance=minClearance(x,z,segs,-1,33);
+      if(clearance<33)continue;
+      const y=getY(x,z);
+      if(!Number.isFinite(y)||Math.abs(getY(x+3,z)-y)>2.1||Math.abs(getY(x,z+3)-y)>2.1)continue;
+      if([layout.pines,layout.broadleaves,trees].some(group=>group.some(t=>(t.x-x)**2+(t.z-z)**2<5.5**2)))continue;
+      trees.push({x,y,z,scale:.8+hash01(x,z,45)*.55,yaw:hash01(x,z,33)*Math.PI,tint:hash01(x,z,47)});
+    }
+  }
+  return trees;
+}
+
 export function makeRoadsideBroadleafStem(THREE) {
   const stem=new THREE.CylinderGeometry(.095,.21,4.45,6);
   stem.translate(0,2.225,0);
@@ -271,6 +296,23 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
   let geos = null; // { guardrail, delineator_post, delineator_ref, lamp_pole, lamp_head, pine_trunk, pine_crown }
   let broadGeo = null;
   const broadStem = makeRoadsideBroadleafStem(THREE);
+  const forestMode = new URLSearchParams(globalThis.location?.search).get('forest');
+  const enableForest=forestMode!=='old';
+  const leaves = enableForest && forestMode==='wind' &&
+    !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? windLeaves(THREE,group) : null;
+  const cedarMat = new THREE.MeshBasicMaterial({side:THREE.DoubleSide, alphaTest:.42});
+  let cedarTex=null, cedarNear=null, cedarReady=false;
+  function loadCedar(){
+    cedarTex=new THREE.TextureLoader().load(new URL('../assets/avenue/stadium-cedar.webp',import.meta.url).href,()=>{
+      if(disposed)return;
+      cedarNear=cedarCards(THREE,3,5.7,1.9,9.65);
+      cedarReady=true;
+      for(const [key,cell] of [...cellMeshes])if(cell.userData.cedarCell)
+        buildCellGroup(key,cell.userData.gx,cell.userData.gz);
+    },undefined,()=>{});
+    cedarTex.colorSpace=THREE.SRGBColorSpace; cedarTex.anisotropy=2;
+    cedarMat.map=cedarTex; cedarMat.needsUpdate=true;
+  }
   let disposed = false;
   let isNight = false;
 
@@ -336,7 +378,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     }
     return fall?.done;
   }
-  function addBreakaways(cg,key,kind,tag,items,meshes){
+  function addBreakaways(cg,key,kind,tag,items,meshes,trunkOffset=0){
     if(!meshes.every(Boolean))return;
     const bounds=meshes[0].geometry;
     if(!bounds.boundingBox)bounds.computeBoundingBox();
@@ -346,9 +388,10 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     for(let i=0;i<items.length;i++){
       const it=items[i], id=tag+'_'+it.x.toFixed(2)+'_'+it.z.toFixed(2);
       const hit=broken.get(id);
-      const batches=meshes.map(mesh=>{
-        mesh.getMatrixAt(i,baseM);
-        return [mesh,i,baseM.toArray()];
+      const batches=meshes.map((mesh,part)=>{
+        const index=part===0?i+trunkOffset:i;
+        mesh.getMatrixAt(index,baseM);
+        return [mesh,index,baseM.toArray()];
       });
       const rec={it,key,id,hit,batches};
       const f=rec.f=fixture(kind,it.x,it.z,rw*(it.scale||1),rl*(it.scale||1),(dx,dz,ev)=>{
@@ -378,6 +421,10 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     const cg = new THREE.Group();
     cg.name = `race_scenery_${key}`;
     cg.userData.fixtures=new Map();
+    cg.userData.gx=gx; cg.userData.gz=gz;
+    const pilot=enableForest?layout.pines.filter(p=>inStadiumForest(p.x,p.z)):[];
+    cg.userData.cedarCell=pilot.length>0;
+    if(pilot.length&&!cedarTex)loadCedar();
 
     const mkInst = (geo, mat, items, applyFn, name, frustumCulled = false) => {
       if (!geo || items.length === 0) return;
@@ -435,15 +482,20 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       im.setMatrixAt(i, dummy.matrix);
     }, `lh_${key}`);
 
-    const trunks=mkInst(geos.pine_trunk, pineTrunkMat, layout.pines, (im, i, it) => {
+    const regular=cedarReady&&pilot.length?layout.pines.filter(p=>!inStadiumForest(p.x,p.z)):layout.pines;
+    const placeTrunk=(im,i,it)=>{
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
       dummy.scale.set(it.scale, it.scale, it.scale);
       dummy.updateMatrix();
       im.setMatrixAt(i, dummy.matrix);
-    }, `pt_${key}`);
+    };
+    const mapped=regular!==layout.pines;
+    const backing=mapped?stadiumGrove(gx,gz,major,cellSegs,getGroundY,layout):[];
+    const cedars=mapped?pilot.concat(backing):[];
+    const trunks=mkInst(geos.pine_trunk,pineTrunkMat,mapped?regular.concat(cedars):regular,placeTrunk,`pt_${key}`);
 
-    const crowns=mkInst(geos.pine_crown, pineCrownMat, layout.pines, (im, i, it) => {
+    const crowns=mkInst(geos.pine_crown, pineCrownMat, regular, (im, i, it) => {
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
       dummy.scale.set(it.scale, it.scale * (0.94 + it.tint * 0.18), it.scale);
@@ -457,7 +509,17 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
 
     addBreakaways(cg,key,'rail','gr',layout.guardrails,[rails]);
     addBreakaways(cg,key,'pole','post',layout.delineators,[posts,refs]);
-    addBreakaways(cg,key,'wood','pine',layout.pines,[trunks,crowns]);
+    addBreakaways(cg,key,'wood','pine',regular,[trunks,crowns]);
+    if(mapped){
+      const crown=mkInst(cedarNear,cedarMat,cedars,(im,i,it)=>{
+        placeTrunk(im,i,it);
+        color.setRGB(.80+it.tint*.18,.88+it.tint*.12,.74+it.tint*.20);
+        im.setColorAt(i,color);
+      },`cedar-crown-near-${key}`,true);
+      crown.receiveShadow=false;
+      addBreakaways(cg,key,'wood','pine',cedars,[trunks,crown],regular.length);
+      cg.userData.cedarTrees=layout.broadleaves;
+    }
     if (broadGeo && layout.broadleaves.length > 0) {
       const placeBroadleaf = (im, i, it) => {
         dummy.position.set(it.x, it.y - 0.15, it.z);
@@ -543,7 +605,17 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
         }
       return out;
     },
-    update(){
+    update(dt,info){
+      if(leaves&&cedarReady)leaves.update(dt,info,(x,z)=>{
+        let chosen, distance=20**2;
+        for(let gx=Math.floor((x-20)/1000);gx<=Math.floor((x+20)/1000);gx++)
+          for(let gz=Math.floor((z-20)/1000);gz<=Math.floor((z+20)/1000);gz++)
+            for(const tree of cellMeshes.get(gx+'_'+gz)?.userData.cedarTrees||[]){
+              const d=(tree.x-x)**2+(tree.z-z)**2;
+              if(d<distance&&!broken.has('broad_'+tree.x.toFixed(2)+'_'+tree.z.toFixed(2))){distance=d;chosen=tree;}
+            }
+        return chosen;
+      },getGroundY);
       if(!moving.size)return;
       const now=performance.now();
       for(const rec of moving)if(applyFall(rec,now))moving.delete(rec);
@@ -559,6 +631,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       lampHeadMat.emissiveIntensity = isNight ? 2.6 : isEve ? 1.5 : 0.12;
       delinRefMat.emissiveIntensity = isNight ? 2.0 : isEve ? 1.15 : 0.45;
       pineCrownMat.color.set(isNight ? '#26342b' : isEve ? '#6e6a56' : '#6b8562');
+      cedarMat.color.set(isNight?'#374542':isEve?'#c4a987':'#d4e0c3');
       railMat.color.set(isNight ? '#9fb0c4' : isEve ? '#e6d8cc' : '#e5ebf2');
     },
     getCellCount: () => cellMeshes.size,
@@ -574,6 +647,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       broadGeo = null;
       moving.clear();broken.clear();
       sprayTex.dispose();
+      leaves?.dispose(); cedarNear?.dispose(); cedarTex?.dispose(); cedarMat.dispose();
       [railMat, delinPostMat, delinRefMat, lampPoleMat, lampHeadMat, pineTrunkMat, pineCrownMat, broadMat].forEach((m) => m.dispose());
       group.removeFromParent();
     },

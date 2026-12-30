@@ -1,4 +1,4 @@
-import { kyujoRoadBlend } from './terrain-5m.js?v=57';
+import { kyujoRoadBlend } from './terrain-5m.js?v=58';
 import { needsShinGuardRoadDetail, tessellateGuardSurface } from './railway-grade.js?v=51';
 import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
 
