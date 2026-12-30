@@ -9,8 +9,8 @@ import { RURAL_START } from './rural-site.js?v=41';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=42';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=36';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=43';
-import { Konbini3DView } from './scene-controller.js?v=43';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=44';
+import { Konbini3DView } from './scene-controller.js?v=44';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,
@@ -37,6 +37,10 @@ import {
 
 const STATS_KEY = 'tokorozawa_drive_stats_v1';
 
+function setTextIfChanged(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
+
 function formatSec(sec) {
   const s = Math.max(0, Math.ceil(sec || 0));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -48,6 +52,7 @@ export default {
   },
 
   init(container, onBackToHub) {
+    this.markerHtml = null;
     this.container = container;
     this.onBackToHub = onBackToHub;
     this.destroyed = false;
@@ -791,17 +796,17 @@ export default {
     if (isSpectate) {
       if (g.player.insideHome) {
         const room = getApartmentRoomLabel(g.player.x, g.player.z);
-        this.timeEl.textContent = `704号室 · ${room}`;
+        setTextIfChanged(this.timeEl, `704号室 · ${room}`);
       } else if (mode === 'drive') {
         const kmh = Math.round(Math.abs(g.player.carSpeed || 0) * 3.6);
         const absElev = (71.58 + (g.player.elevationM || 0)).toFixed(1);
         const grade = g.player.gradePct || 0;
         const gSign = grade >= 0.05 ? '+' : (grade <= -0.05 ? '' : '±');
-        this.timeEl.textContent = `${kmh} km/h  ${absElev}m  ${gSign}${Math.abs(grade) < 0.05 ? '0.0' : grade.toFixed(1)}%`;
+        setTextIfChanged(this.timeEl, `${kmh} km/h  ${absElev}m  ${gSign}${Math.abs(grade) < 0.05 ? '0.0' : grade.toFixed(1)}%`);
       } else if (mode === 'fly') {
-        this.timeEl.textContent = `${Math.round(g.player.alt || 0)}m`;
+        setTextIfChanged(this.timeEl, `${Math.round(g.player.alt || 0)}m`);
       } else {
-        this.timeEl.textContent = '';
+        setTextIfChanged(this.timeEl, '');
       }
       this.modeWalkBtn.classList.toggle('active', mode === 'walk' && !g.player.insideHome);
       this.modeDriveBtn.classList.toggle('active', mode === 'drive' && !g.player.insideHome);
@@ -812,23 +817,23 @@ export default {
       if (this.homeEnterBtn) {
         const showHomeChip = Boolean(g.player.insideHome || g.isNearHomeEntrance());
         this.homeEnterBtn.classList.toggle('hidden', !showHomeChip);
-        this.homeEnterBtn.textContent = g.player.insideHome ? '🚪 外へ出る' : '🏠 704号室へ入る';
+        setTextIfChanged(this.homeEnterBtn, g.player.insideHome ? '🚪 外へ出る' : '🏠 704号室へ入る');
       }
     } else {
-      this.timeEl.textContent = `${g.day}日 ${formatSec(g.timeLeft)}`;
+      setTextIfChanged(this.timeEl, `${g.day}日 ${formatSec(g.timeLeft)}`);
       this.flyAltRow.classList.add('hidden');
       this.homeEnterBtn?.classList.add('hidden');
     }
-    this.ratingEl.textContent = `⭐${Math.ceil(g.rating)}%`;
+    setTextIfChanged(this.ratingEl, `⭐${Math.ceil(g.rating)}%`);
     this.ratingEl.classList.toggle('hidden', isSpectate);
-    this.hitsEl.textContent = isSpectate
+    setTextIfChanged(this.hitsEl, isSpectate
       ? `🏚️${g.destroyedBuildings}`
-      : `💥${g.defeatedCount}`;
+      : `💥${g.defeatedCount}`);
     this.hitsEl.classList.toggle('hidden', isSpectate);
     if (this.restoreBtn) {
       this.restoreBtn.classList.toggle('hidden', !isSpectate || !g.hasRestorableTown());
       this.restoreBtn.disabled = false;
-      this.restoreBtn.textContent = `↺ 復元 (${g.destroyedBuildings})`;
+      setTextIfChanged(this.restoreBtn, `↺ 復元 (${g.destroyedBuildings})`);
     }
     this.repairCarBtn.classList.toggle('hidden', !g.canRepairCar());
     if (this.blastBtn && isSpectate) {
@@ -837,13 +842,13 @@ export default {
       const hitSuffix = (preview && preview.hitCount > 0) ? ` (${preview.hitCount}棟)` : '';
       this.blastBtn.disabled = false;
       this.blastBtn.classList.remove('insufficient');
-      this.blastBtn.textContent = `${spec.label}${hitSuffix}`;
+      setTextIfChanged(this.blastBtn, `${spec.label}${hitSuffix}`);
     }
-    this.salesEl.textContent = `¥${g.sales.toLocaleString()}`;
+    setTextIfChanged(this.salesEl, `¥${g.sales.toLocaleString()}`);
     this.salesEl.classList.toggle('hidden', isSpectate);
     if (this.todBtn) {
       const todIcons = { morning: '🌅', noon: '☀️', evening: '🌇', night: '🌙' };
-      this.todBtn.textContent = todIcons[g.timeOfDay] || '🌇';
+      setTextIfChanged(this.todBtn, todIcons[g.timeOfDay] || '🌇');
     }
 
     this.shiftActionsEl.classList.toggle('hidden', g.phase !== 'playing');
@@ -853,14 +858,14 @@ export default {
     this.spectateToolsEl.classList.toggle('hidden', !isSpectate || Boolean(g.player.insideHome));
     this.commuteBarEl.classList.toggle('hidden', !isCommute);
     this.rootEl.classList.toggle('is-returning',isCommute||g.phase==='commute_done');
-    if(isCommute)this.tripLabel.textContent=this.view.commuteLabel||'帰宅中';
+    if(isCommute)setTextIfChanged(this.tripLabel, this.view.commuteLabel||'帰宅中');
     if (this.crosshairEl) {
       this.crosshairEl.classList.toggle('hidden', !(g.phase === 'playing' || (isSpectate && this.menuOpen)));
     }
 
     const hint = g.getContextHint();
     this.ctxBtn.disabled = !hint.action;
-    this.ctxBtn.textContent = hint.label;
+    setTextIfChanged(this.ctxBtn, hint.label);
     this.ctxBtn.classList.toggle('ready', !!hint.action);
 
     const lock = g.phase === 'playing' ? g.getPunchTarget() : null;
@@ -868,14 +873,14 @@ export default {
     const hasNormalTarget = !!(lock && lock.kind === 'normal');
     const blastPreviewHit = isSpectate && this.view?.lastBlastPreview?.hitCount > 0;
     this.punchBtn.classList.toggle('target-lock', hasNuisanceTarget);
-    this.punchBtn.textContent = hasNuisanceTarget ? '💥 殴れる！' : (hasNormalTarget ? '⚠ 客に注意' : '🔨 殴る！');
+    setTextIfChanged(this.punchBtn, hasNuisanceTarget ? '💥 殴れる！' : (hasNormalTarget ? '⚠ 客に注意' : '🔨 殴る！'));
     if (this.crosshairEl) {
       this.crosshairEl.classList.toggle('target-lock', hasNuisanceTarget || blastPreviewHit);
       this.crosshairEl.classList.toggle('target-warn', hasNormalTarget && !hasNuisanceTarget);
     }
 
     if (g.phase === 'playing' && g.shoutTimer > 0) {
-      this.shoutEl.textContent = g.shoutText;
+      setTextIfChanged(this.shoutEl, g.shoutText);
       this.shoutEl.classList.remove('hidden');
     } else {
       this.shoutEl.classList.add('hidden');
@@ -883,20 +888,25 @@ export default {
 
     const notice = g.getHUDNotice();
     if (!isSpectate && notice) {
-      this.noticeEl.textContent = notice.text;
-      this.noticeEl.className = `k3-notice show ${notice.tone}`;
+      setTextIfChanged(this.noticeEl, notice.text);
+      const noticeClass = `k3-notice show ${notice.tone}`;
+      if (this.noticeEl.className !== noticeClass) this.noticeEl.className = noticeClass;
     } else {
-      this.noticeEl.textContent = '';
-      this.noticeEl.className = 'k3-notice';
+      setTextIfChanged(this.noticeEl, '');
+      if (this.noticeEl.className !== 'k3-notice') this.noticeEl.className = 'k3-notice';
     }
 
     const markers = this.view.getProjectedMarkers(g);
-    this.markersEl.innerHTML = markers
+    const markerHtml = markers
       .map(
         (m) =>
           `<div class="k3-marker ${m.tone}${m.offscreen ? ' edge' : ''}" style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px">${m.label}</div>`
       )
       .join('');
+    if (this.markerHtml !== markerHtml) {
+      this.markersEl.innerHTML = markerHtml;
+      this.markerHtml = markerHtml;
+    }
   },
 
   loop(now) {

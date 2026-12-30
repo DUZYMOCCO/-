@@ -1,3 +1,5 @@
+import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
+
 /**
  * 所沢ドライブシミュレータ 3D — 国土地理院 5m実地形ストリーミング（v1.0.0）
  * 1km×1kmセル（201×201共有頂点・Int16 LE cm相対標高 = 80,802 B）を
@@ -96,6 +98,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
 
   const baseUrl = new URL('../assets/map/terrain-5m/', import.meta.url).href;
   const resident = new Map(); // key -> { gx, gz, cm, mesh, pinned }
+  const scanGate = createStreamScanGate({ trackHeading: true });
   const loading = new Map();  // key -> AbortController
   const inflight = new Map(); // key -> Promise<boolean>
   const failed = new Map();   // key -> retryAt ms
@@ -265,6 +268,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
       .finally(() => {
         loading.delete(key);
         inflight.delete(key);
+        scanGate.invalidate();
       });
     inflight.set(key, p);
     return p;
@@ -313,11 +317,13 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
     },
     update(playerInfo) {
       if (!ready || disposed || !playerInfo) return;
+      const now = Date.now();
+      if (!scanGate.shouldScan(playerInfo, now)) return;
       const px = playerInfo.x;
       const pz = playerInfo.z;
       const yaw = playerInfo.carYaw ?? playerInfo.yaw ?? 0;
-      const maxDist = playerInfo.travelMode === 'fly' ? 2900 : 1950;
-      const evictDist = playerInfo.travelMode === 'fly' ? 3900 : 2750;
+      const maxDist = (playerInfo.travelMode === 'fly' ? 2900 : 1950) + STREAM_MOVEMENT_M;
+      const evictDist = (playerInfo.travelMode === 'fly' ? 3900 : 2750) + STREAM_MOVEMENT_M;
 
       for (const [key, rec] of [...resident.entries()]) {
         if (rec.pinned) continue;
@@ -332,7 +338,13 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
 
       if (loading.size >= 2) return;
       const candidates = prioritizeTerrainCells(cellMeta, px, pz, yaw, maxDist)
-        .filter((c) => !resident.has(c.key) && !loading.has(c.key) && (failed.get(c.key) || 0) <= Date.now());
+        .filter(({ key }) => {
+          if (resident.has(key) || loading.has(key)) return false;
+          const retry = failed.get(key) || 0;
+          if (retry <= now) return true;
+          scanGate.retryAt(retry);
+          return false;
+        });
 
       for (const c of candidates.slice(0, 2 - loading.size)) {
         loadCellByCoords(c.gx, c.gz, { pinned: TERRAIN_5M_CORE_KEYS.includes(c.key) });

@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v10',
-  gameVersion: '1.9.0',
+  version: 'v11',
+  gameVersion: '1.9.1',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -73,6 +73,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'assets/map/city-roads/index.json',
     // assets/map/city-roads/c*.json cells are loaded on demand and cached by sw.js.
     'js/terrain-5m.js',
+    'js/stream-scan.js',
     'js/core-terrain-5m.js',
     'js/roadside-scenery.js',
     'assets/map/terrain-5m/index.json',

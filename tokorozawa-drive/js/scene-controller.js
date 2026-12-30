@@ -9,7 +9,7 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=37';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=43';
+import { buildKonbiniScene } from './store-builder.js?v=44';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=38';
 import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=43';
@@ -1336,7 +1336,8 @@ export class Konbini3DView {
 
     // 見学モードのリアルタイム3D着弾範囲プレビュー（カメラ行列更新後にレイキャスト）
     if (this.store.setBlastPreview && this.store.pickDestructibleTarget) {
-      if (game.phase === 'spectate' && !game.player.insideHome) {
+      // The open menu also displays the count even when the moving car hides the ring.
+      if (showBlastPreview && game.phase === 'spectate' && !game.player.insideHome) {
         this.camera.updateMatrixWorld();
         const spec = game.getBlastSpec();
         const dir = new THREE.Vector3();
@@ -1348,9 +1349,9 @@ export class Konbini3DView {
         const hitCount = this.store.countTargetsInRadius
           ? this.store.countTargetsInRadius(hit.x, hit.z, spec.radius)
           : 0;
-        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, Boolean(showBlastPreview) && (!driving || Math.abs(game.player.carSpeed)<.5), driving);
+        this.store.setBlastPreview(hit.x, hit.y, hit.z, spec.radius, hitCount, !driving || Math.abs(game.player.carSpeed) < .5, driving);
         this.lastBlastPreview = { hit, hitCount, spec };
-      } else {
+      } else if (this.lastBlastPreview) {
         this.store.setBlastPreview(0, 0, 0, 1, 0, false);
         this.lastBlastPreview = null;
       }

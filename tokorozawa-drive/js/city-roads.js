@@ -1,3 +1,5 @@
+import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
+
 /**
  * 僕、アルバイトォォ！3D — 所沢市全域 道路網・鉄道・地形ストリーミング（v4.11.0）
  * 4km四方（±2,000m）の外側に広がる所沢市165町丁の実在道路・鉄道・200m標高を
@@ -135,6 +137,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
   let cellSet = new Set();
   const cellGroups = new Map();
   const cellRoadsMap = new Map();
+  const scanGate = createStreamScanGate();
   const loading = new Map();
   const failed = new Map();
   const major5mOverlays = new Map();
@@ -419,9 +422,11 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     },
     update(player) {
       if (!ready || !player || disposed) return;
+      const now = Date.now();
+      if (!scanGate.shouldScan(player, now)) return;
       const px = player.x, pz = player.z;
-      const maxDist = player.travelMode === 'fly' ? 2350 : 1650;
-      const evictDist = player.travelMode === 'fly' ? 3100 : 2300;
+      const maxDist = (player.travelMode === 'fly' ? 2350 : 1650) + STREAM_MOVEMENT_M;
+      const evictDist = (player.travelMode === 'fly' ? 3100 : 2300) + STREAM_MOVEMENT_M;
 
       // 遠方の解放
       for (const key of [...cellGroups.keys()]) {
@@ -438,12 +443,15 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       const todo = [];
       for (const [gx, gz] of cellList) {
         const key = `${gx}_${gz}`;
-        if (cellGroups.has(key) || loading.has(key) || (failed.get(key) || 0) > Date.now()) continue;
+        if (cellGroups.has(key) || loading.has(key)) continue;
         const d = Math.hypot(
           Math.max(0, Math.abs(px - (gx * 1000 + 500)) - 500),
           Math.max(0, Math.abs(pz - (gz * 1000 + 500)) - 500)
         );
-        if (d <= maxDist) todo.push({ key, gx, gz, d });
+        if (d > maxDist) continue;
+        const retry = failed.get(key) || 0;
+        if (retry > now) scanGate.retryAt(retry);
+        else todo.push({ key, gx, gz, d });
       }
       todo.sort((a, b) => a.d - b.d);
       for (const item of todo.slice(0, 2 - loading.size)) {
@@ -461,7 +469,10 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
           .catch(() => {
             if (!ac.signal.aborted) failed.set(item.key, Date.now() + 10000);
           })
-          .finally(() => loading.delete(item.key));
+          .finally(() => {
+            loading.delete(item.key);
+            scanGate.invalidate();
+          });
       }
     },
     hasCell: (gx, gz) => cellSet.has(`${gx}_${gz}`),

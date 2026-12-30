@@ -15,8 +15,8 @@ import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
 import { createFestivalBlock, walkingOffset } from './festival-block.js?v=43';
 import { createTownLife } from './town-life.js?v=40';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=35';
-import { createTerrain5m } from './terrain-5m.js?v=40';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=44';
+import { createTerrain5m } from './terrain-5m.js?v=44';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
 import { createRoadsideScenery } from './roadside-scenery.js?v=42';
 import { createRailways } from './railways.js?v=42';
@@ -66,7 +66,7 @@ function createGeoBucket() {
   return { pos: [], nor: [], uv: [], idx: [] };
 }
 
-function finalizeBucket(THREE, bucket, mat, parent, name = '') {
+function finalizeBucket(THREE, bucket, mat, parent, name = '', cullStatic = false) {
   if (bucket.pos.length === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
@@ -75,7 +75,10 @@ function finalizeBucket(THREE, bucket, mat, parent, name = '') {
   geo.setIndex(bucket.idx);
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
-  mesh.frustumCulled = false;
+  // These batches only hide buildings by collapsing triangles to a single point.
+  // The original sphere still bounds every drawable triangle, including after restore.
+  mesh.frustumCulled = cullStatic;
+  if (cullStatic) geo.computeBoundingSphere();
   mesh.receiveShadow = ['mihara_roads','mihara_sidewalks','mihara_planting_strips','school_wall'].includes(name);
   if (name==='school_fence' || name==='school_wall') mesh.castShadow = true;
   parent.add(mesh);
@@ -2087,21 +2090,21 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       );
 
       const wallMeshes = [
-        finalizeBucket(THREE, wallBuckets[0], schoolWallMat, townGroup, 'mihara_school_walls'),
-        finalizeBucket(THREE, wallBuckets[1], houseLightMat, townGroup, 'mihara_houses_light'),
-        finalizeBucket(THREE, wallBuckets[2], houseWarmMat, townGroup, 'mihara_houses_warm'),
-        finalizeBucket(THREE, wallBuckets[3], aptMat, townGroup, 'mihara_apartments'),
-        finalizeBucket(THREE, wallBuckets[4], commMat, townGroup, 'mihara_commercial'),
-        finalizeBucket(THREE, wallBuckets[5], gymWallMat, townGroup, 'mihara_gym_walls'),
+        finalizeBucket(THREE, wallBuckets[0], schoolWallMat, townGroup, 'mihara_school_walls', true),
+        finalizeBucket(THREE, wallBuckets[1], houseLightMat, townGroup, 'mihara_houses_light', true),
+        finalizeBucket(THREE, wallBuckets[2], houseWarmMat, townGroup, 'mihara_houses_warm', true),
+        finalizeBucket(THREE, wallBuckets[3], aptMat, townGroup, 'mihara_apartments', true),
+        finalizeBucket(THREE, wallBuckets[4], commMat, townGroup, 'mihara_commercial', true),
+        finalizeBucket(THREE, wallBuckets[5], gymWallMat, townGroup, 'mihara_gym_walls', true),
       ];
       const roofMeshes = {
-        flat: finalizeBucket(THREE, flatRoofBucket, flatRoofMat, townGroup, 'mihara_roofs_flat'),
-        slate: finalizeBucket(THREE, slateRoofBucket, slateRoofMat, townGroup, 'mihara_roofs_slate'),
-        terra: finalizeBucket(THREE, terraRoofBucket, terraRoofMat, townGroup, 'mihara_roofs_terra'),
-        gym: finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof'),
+        flat: finalizeBucket(THREE, flatRoofBucket, flatRoofMat, townGroup, 'mihara_roofs_flat', true),
+        slate: finalizeBucket(THREE, slateRoofBucket, slateRoofMat, townGroup, 'mihara_roofs_slate', true),
+        terra: finalizeBucket(THREE, terraRoofBucket, terraRoofMat, townGroup, 'mihara_roofs_terra', true),
+        gym: finalizeBucket(THREE, gymRoofBucket, gymRoofMat, townGroup, 'mihara_gym_roof', true),
       };
-      const foundationMesh = finalizeBucket(THREE, foundationBucket, foundationMat, townGroup, 'mihara_foundations');
-      const retainingRailMesh = finalizeBucket(THREE, retainingRailBucket, retainingRailMat, townGroup, 'mihara_retaining_rails');
+      const foundationMesh = finalizeBucket(THREE, foundationBucket, foundationMat, townGroup, 'mihara_foundations', true);
+      const retainingRailMesh = finalizeBucket(THREE, retainingRailBucket, retainingRailMat, townGroup, 'mihara_retaining_rails', true);
 
       // 屋上ペントハウス・連装空調室外機・受水槽（フラット屋根 h>=7.0m に1〜3基自動配置・最大780基：InstancedMesh 1コール！）
       const roofUnitEntries = [];

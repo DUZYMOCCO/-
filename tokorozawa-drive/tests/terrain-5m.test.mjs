@@ -32,8 +32,9 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('tokorozawa-drive version is 1.9.0 and 16 priority 5m terrain cells exist', () => {
-  assert.equal(GAME_VERSION, '1.9.0');
+test('release manifest matches the runtime version and 16 priority 5m terrain cells exist', () => {
+  const manifest = fs.readFileSync(path.join(ROOT, 'sw-assets.js'), 'utf8');
+  assert.equal(manifest.match(/gameVersion:\s*'([^']+)'/)?.[1], GAME_VERSION);
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 16);
   for (const c of idx.cells) {
