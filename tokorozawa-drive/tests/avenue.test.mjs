@@ -97,7 +97,7 @@ test('roadside broadleaf far canopy reaches its lightweight grounded stem',async
 test('BOB tracks keep the whole facade identical, move the panels, and preserve stage colliders',()=>{
   const make=baked=>{
     const root=new THREE.Group(), sim=new DestructionSim();
-    const view=createPavilion(THREE,root,sim,{},()=>{},{baked});
+    const view=createPavilion(THREE,root,sim,{},()=>{},{baked,fullRubble:false});
     const batch=root.children[0].children[0];
     const mat=i=>{const m=new THREE.Matrix4();batch.getMatrixAt(i,m);return m.toArray();};
     const blast=()=>sim.detonate(99,2,7,14,24);
@@ -118,4 +118,31 @@ test('BOB tracks keep the whole facade identical, move the panels, and preserve 
   a.step(40);assert.deepEqual(a.mat(2),settled);
   a.sim.reset();a.view.reset();
   assert.deepEqual(a.mat(2),before);
+});
+
+test('settled pavilion keeps solid panel volume without closing the center passage',()=>{
+  const examine=fullRubble=>{
+    const root=new THREE.Group(),sim=new DestructionSim();
+    const view=createPavilion(THREE,root,sim,{},()=>{},{fullRubble});
+    const batch=root.children[0].children[0];
+    const matrix=new THREE.Matrix4();
+    const sum=n=>{
+      let v=0;
+      for(let i=0;i<n;i++){batch.getMatrixAt(i,matrix);v+=matrix.determinant();}
+      return v;
+    };
+    const count=batch.count, whole=sum(count);
+    sim.detonate(99,2,7,14,24);
+    for(let i=0;i<60;i++)view.update(.05,{x:99,z:18});
+    assert.equal(view.status().phase,'settled');
+    const settled=sum(batch.count-6);
+    const blocks=view.colliders();
+    assert.equal(blocks.length,2);
+    assert.ok(blocks.every(b=>b.maxX<99||b.minX>99));
+    view.dispose();
+    return settled/whole;
+  };
+  const legacy=examine(false), fixed=examine(true);
+  assert.ok(legacy<.95,legacy);
+  assert.ok(Math.abs(fixed-1)<1e-6,fixed);
 });

@@ -11,7 +11,7 @@ import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
 import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
-import { createPavilion } from './pavilion.js?v=24';
+import { createPavilion } from './pavilion.js?v=25';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
 import { createFestivalBlock, walkingOffset } from './festival-block.js?v=45';
 import { createTownLife } from './town-life.js?v=40';
@@ -2326,7 +2326,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       townLife.initInner(data);
       applyPresetToRefs(currentTimeOfDay);
       allColliderRecords = newColliders.concat(yuraBounds());
-      pavilion=createPavilion(THREE,townGroup,destructionSim,pbr,syncActiveColliders,{baked: new URLSearchParams(globalThis.location?.search).get('collapse')!=='legacy'});
+      const collapseVariant = new URLSearchParams(globalThis.location?.search).get('collapse');
+      pavilion=createPavilion(THREE,townGroup,destructionSim,pbr,syncActiveColliders,{
+        baked: collapseVariant !== 'legacy',
+        fullRubble: !['thin','legacy'].includes(collapseVariant),
+      });
       ready = true;
       syncActiveColliders();
       tryBuildPlaceholderHouses();

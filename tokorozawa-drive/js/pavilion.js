@@ -4,7 +4,7 @@ import { BOB_PANELS } from './bob-pavilion-track.js';
 const BAKE_FRAMES = 72;
 const collapseSeconds = 2.48;
 export const pavilionBounds = {minX:94,maxX:104,minZ:-1,maxZ:7,bldId:'pavilion'};
-export function createPavilion(T,root,sim,pbr,changed,{baked=true}={}) {
+export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=true}={}) {
   const x=99,z=3,y=sim.getGroundY(x,z);
   const group=new T.Group();
   group.name='pavilion'; group.position.set(x,y,z); root.add(group);
@@ -66,6 +66,8 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true}={}) {
   const debrisBounds=remains.map(([l,r,f,b])=>({minX:x+l,maxX:x+r,minZ:z+f,maxZ:z+b,bldId:'pavilion-rubble'}));
   let phase='whole',age=0,far=false;
   const sounds=[];
+  const rotationMatrix=new T.Matrix4();
+  const volumePose=new T.Euler();
   function render(time) {
     walls.count=panes.count=distant.count=0;
     for (const p of pieces) {
@@ -94,9 +96,43 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true}={}) {
       const mix=(from,to,r)=>from+(to-from)*r;
       const landed=Math.max(0,(u-.72)/.28);
       const vertical=h>Math.max(d,w);
-      add(walls,mix(a,targetX,u),mix(b,targetY,fall),mix(c,targetZ,u),
-        mix(w,vertical?thickness:size,landed),mix(h,vertical?size:thickness,landed),mix(d,.82,landed),color,
-        .21*k*u,.7*l*u,(vertical?side*1.57:.24*k)*fall);
+      const rx=.21*k*u, ry=.7*l*u, rz=(vertical?side*1.57:.24*k)*fall;
+      if(!fullRubble){
+        add(walls,mix(a,targetX,u),mix(b,targetY,fall),mix(c,targetZ,u),
+          mix(w,vertical?thickness:size,landed),mix(h,vertical?size:thickness,landed),mix(d,.82,landed),color,rx,ry,rz);
+        continue;
+      }
+      // Fold the remaining slabs into the pile, but never discard solid volume.
+      // The longest panels (roof/rear) become compact, thick bundles; trims stay slender.
+      const long=Math.min(2.22,Math.max(w,h,d));
+      const middle=w+h+d-Math.max(w,h,d)-Math.min(w,h,d);
+      const width=Math.min(1.58,Math.max(.22,middle));
+      const bulk=w*h*d/(long*width);
+      const sx=mix(w,vertical?bulk:long,landed);
+      const sy=mix(h,vertical?long:bulk,landed);
+      const sz=w*h*d/(sx*sy);
+      rotationMatrix.makeRotationFromEuler(volumePose.set(rx,ry,rz));
+      const pitch=rotationMatrix.elements;
+      const halfHeight=.5*(Math.abs(pitch[1])*sx+Math.abs(pitch[5])*sy+Math.abs(pitch[9])*sz);
+      const bed=.06+.34*(.5+.5*Math.sin(id*2.3));
+      const y=Math.max(mix(b,targetY,fall),halfHeight+bed*landed);
+      const px=mix(a,targetX,u), pz=mix(c,targetZ,u);
+      if (bulk>.67 && landed>.23) {
+        // Split the bulky bundles into two offset slabs while keeping the same volume.
+        const axis=vertical?0:4;
+        const dims=vertical?[sx*.5,sy,sz]:[sx,sy*.5,sz];
+        const spread=(vertical?sx:sy)*.25;
+        const f=(landed-.23)/.77;
+        for (const side of [-1,1]) {
+          add(walls,
+            px+side*(pitch[axis]*spread+.19*f),
+            y+side*pitch[axis+1]*spread+.06*f,
+            pz+side*(pitch[axis+2]*spread+.17*f),
+            ...dims,color,rx,ry+side*.09*f,rz+side*.08*f);
+        }
+      } else {
+        add(walls,px,y,pz,sx,sy,sz,color,rx,ry,rz);
+      }
     }
     if (time>.84) {
       const rise=Math.min(1,(time-.84)/1.36);
@@ -107,9 +143,9 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true}={}) {
     }
     if (phase==='settled') {
       for (const sign of [-1,1]) {
-        add(distant,sign*3,.44,0,3.5,.85,4.6,'#928479',.08,.07*sign);
-        add(distant,sign*3,.89,.3,2.9,.47,2.9,cream,-.2,.21,.17*sign);
-        add(distant,sign*3,1.06,1.3,2.4,.2,1.6,red,.19,.28,-.27*sign);
+        add(distant,sign*3,fullRubble ? .67 : .44,0,3.5,fullRubble ? 1.28 : .85,4.6,'#928479',.08,.07*sign);
+        add(distant,sign*3,fullRubble ? 1.22 : .89,.3,2.9,fullRubble ? .72 : .47,2.9,cream,-.2,.21,.17*sign);
+        add(distant,sign*3,fullRubble ? 1.65 : 1.06,1.3,2.4,fullRubble ? .37 : .2,1.6,red,.19,.28,-.27*sign);
       }
     }
     for (const m of [walls,panes,distant]) {
