@@ -6,8 +6,8 @@
  */
 import { STORE_BOUNDS } from './store-layout.js?v=34';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=37';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=40';
-import { buildMiharaTown } from './mihara-town.js?v=56';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=57';
+import { buildMiharaTown } from './mihara-town.js?v=57';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -868,7 +868,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       const out=[];
       for(const list of [miharaTown.fixtures,exterior.fixtures,miharaTown.traffic])
         for(const obj of list)if(Math.abs(obj.x-x)<12+obj.w && Math.abs(obj.z-z)<12+obj.l)out.push(obj);
-      return out;
+      return out.concat(miharaTown.getStreamedRoadBodies?.(x,z)||[]);
     },
     detonateAt(x, y, z, radius, power, beamFromY = null) {
       return miharaTown.detonateAt(x, y, z, radius, power, beamFromY);

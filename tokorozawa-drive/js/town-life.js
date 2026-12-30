@@ -6,7 +6,7 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
-import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=34';
+import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=57';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { mergeGeometries } from '../vendor/r188/BufferGeometryUtils.js';
 

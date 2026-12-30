@@ -1,7 +1,7 @@
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import {SHOP_VERGE_X} from './store-layout.js?v=34';
-import {fixture} from './drive.js?v=34';
-import { HERO_AVENUE_ROUTE } from './town-life.js?v=40';
+import {fixture,fixtureFall} from './drive.js?v=57';
+import { HERO_AVENUE_ROUTE } from './town-life.js?v=57';
 
 export function streetZ(x) {
   for (let i = 1; i < HERO_AVENUE_ROUTE.length; i++) {
@@ -85,7 +85,7 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
     mesh.count++;
   }
   let planting=[],roadNetwork=null;
-  const fixtures=[],tilt=new T.Matrix4(),axis=new T.Vector3();
+  const fixtures=[],tilt=new T.Matrix4(),axis=new T.Vector3(),fallingTrees=new Set();
   function initTrees(spots,network) {
     roadNetwork=network;
     // One final list for trunks, shadows, every LOD and the collision hulls.
@@ -121,9 +121,16 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
           offset:5*Math.sin(i*3.422+x)
         }));
         for(const t of trees){
-          fixtures.push(fixture('wood',t.x,t.z,.19*t.s,.19*t.s,(x,z)=>{
-            t.dx=x;t.dz=z;t.lod=-1;lastX=Infinity;
-          }));
+          fixtures.push(fixture('wood',t.x,t.z,.19*t.s,.19*t.s,(x,z,hit)=>{
+            if(hit) {
+              t.fall={x,z,at:performance.now(),distance:Math.min(2.2,.3+hit.speed*.09)};
+              fallingTrees.add(t);
+            } else {
+              t.fall=null;
+              fallingTrees.delete(t);
+              t.lod=-1;lastX=Infinity;
+            }
+          },{breakaway:true}));
         }
         treeSets.push({meshes,members:trees});
         treesReady++; lastX=Infinity;
@@ -131,7 +138,25 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       },undefined,err=>console.warn('avenue GLB',file,err));
     }
   }
+  function placeFallenTree(t,now) {
+    if(!t.visibleTrunk||!t.visibleCrown)return false;
+    const {x,z,base,rot,s,fall}=t;
+    const {travel,rise,tilt:angle,done}=fixtureFall(fall.at,now,fall.distance,1.43);
+    const ox=x+fall.x*travel, oz=z+fall.z*travel;
+    const y=heightAt(ox,oz)+(base-heightAt(x,z))+rise;
+    tilt.makeRotationAxis(axis.set(fall.z,0,-fall.x),angle);
+    point.position.set(0,0,0);point.rotation.set(0,rot,0);
+    const w=s*(1+.1*Math.cos(rot));
+    point.scale.set(w,s*(1+.07*Math.sin(rot)),w);point.updateMatrix();
+    point.matrix.premultiply(tilt).setPosition(ox,y,oz);
+    for(const [mesh,i] of [t.visibleTrunk,t.visibleCrown]){
+      mesh.setMatrixAt(i,point.matrix);mesh.instanceMatrix.needsUpdate=true;
+    }
+    return done;
+  }
   function updateTrees() {
+    const now=performance.now();
+    for(const t of fallingTrees)if(placeFallenTree(t,now))fallingTrees.delete(t);
     if (Math.hypot(px-lastX,pz-lastZ)<2.4) return;
     lastX=px; lastZ=pz;
     for (const {members,meshes} of treeSets) {
@@ -143,15 +168,14 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       }
       if (!dirty) continue;
       for (const m of meshes) m.count=0;
-      for (const {x,z,s,base,rot,hue,lod,dx,dz} of members) {
+      for (const t of members) {
+        const {x,z,s,base,rot,hue,lod}=t;
         const w=s*(1+.1*Math.cos(rot)), h=s*(1+.07*Math.sin(rot));
-        place(meshes[lod===0?0:1],x,base,z,w,h,w,null,0,rot);
-        place(meshes[2+lod],x,base,z,w,h,w,hue,0,rot);
-        if(dx||dz) {
-          tilt.makeRotationAxis(axis.set(dz,0,-dx).normalize(),Math.hypot(dx,dz)*.88);
-          point.matrix.premultiply(tilt).setPosition(x,base,z);
-          for(const m of [meshes[lod===0?0:1],meshes[2+lod]])m.setMatrixAt(m.count-1,point.matrix);
-        }
+        const trunk=meshes[lod===0?0:1], crown=meshes[2+lod];
+        t.visibleTrunk=[trunk,trunk.count];t.visibleCrown=[crown,crown.count];
+        place(trunk,x,base,z,w,h,w,null,0,rot);
+        place(crown,x,base,z,w,h,w,hue,0,rot);
+        if(t.fall)placeFallenTree(t,now);
       }
       for (const m of meshes) {
         m.instanceMatrix.needsUpdate=true;

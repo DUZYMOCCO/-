@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 
 import {SHOP_VERGE_X,SHOP_POLES} from './store-layout.js?v=34';
-import {fixture} from './drive.js?v=34';
+import {fixture,fixtureFall} from './drive.js?v=57';
 
 export const TIME_PRESETS = {
   morning: {
@@ -793,8 +793,11 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
 
   // ---- ロードサイド大型ポール看板 ----
   const pylonPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.6, 10), steelDarkMat);
-  pylonPole.position.set(-7.6, 3.3, 12.6);
-  root.add(pylonPole);
+  const pylon=new THREE.Group();
+  pylon.position.set(-7.6,0,12.6);
+  pylonPole.position.y=3.3;
+  pylon.add(pylonPole);
+  root.add(pylon);
   const pylonBoxMat = new THREE.MeshStandardMaterial({
     map: atlases.pylonSignTex,
     emissiveMap: atlases.pylonSignTex,
@@ -804,8 +807,14 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
   });
   const pylonFaceMats = [steelDarkMat, steelDarkMat, steelDarkMat, steelDarkMat, pylonBoxMat, pylonBoxMat];
   const pylonSign = new THREE.Mesh(new THREE.BoxGeometry(1.55, 3.1, 0.36), pylonFaceMats);
-  pylonSign.position.set(-7.6, 5.4, 12.6);
-  root.add(pylonSign);
+  pylonSign.position.y=5.4;
+  pylon.add(pylonSign);
+  const pylonAxis=new THREE.Vector3();
+  let pylonFall=null;
+  fixtures.push(fixture('pole',-7.6,12.6,.35,.35,(dx,dz,hit)=>{
+    if(hit)pylonFall={dx,dz,at:performance.now(),distance:Math.min(2.15,.32+hit.speed*.08)};
+    else {pylonFall=null;pylon.position.set(-7.6,0,12.6);pylon.quaternion.identity();}
+  },{breakaway:true,id:'ext_pylon_sign'}));
 
   // ---- 電柱・街灯・電線（カテナリー垂れ下がり） ----
   const haloTex = makeLampHaloTex(THREE, registry);
@@ -915,18 +924,26 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
 
   // ---- 向かい側のガードレール・信号機 ----
   // Leave the west turn open through the guardrail.
+  const movingRails=new Set(), railAxis=new THREE.Vector3();
   for (let gx = -9; gx <= 18; gx += 4.5) {
     if (Math.abs(gx) < 2.2) continue;
     const beam=new THREE.Mesh(new THREE.BoxGeometry(3.8,.24,.06,12),alumMat);
-    beam.position.set(gx,.72,22.85);root.add(beam);
+    beam.position.set(gx,.72,22.85);beam.userData.startX=gx;root.add(beam);
     const attr=beam.geometry.attributes.position,base=attr.array.slice();
-    fixtures.push(fixture('rail',gx,22.85,1.9,.055,(x,z)=>{
+    const animate=(x,z,hit)=>{
+      if(!hit){movingRails.delete(beam);beam.position.set(gx,.72,22.85);beam.quaternion.identity();}
+      const dent=hit?Math.min(1,.25+hit.speed*.045):0;
       for(let j=0;j<attr.count;j++){
         const bend=Math.max(0,1-Math.abs(base[3*j])/1.5);
-        attr.setXYZ(j,base[3*j]+x*.22*bend,base[3*j+1]-.24*Math.hypot(x,z)*bend,base[3*j+2]+z*.65*bend);
+        attr.setXYZ(j,base[3*j]+x*.22*bend*dent,base[3*j+1]-.24*bend*dent,base[3*j+2]+z*.65*bend*dent);
       }
       attr.needsUpdate=true;beam.geometry.computeVertexNormals();
-    }));
+      if(hit) {
+        beam.userData.fall={x,z,at:performance.now(),distance:Math.min(3.2,.35+hit.speed*.115)};
+        movingRails.add(beam);
+      }
+    };
+    fixtures.push(fixture('rail',gx,22.85,1.9,.055,animate,{breakaway:true,id:'shop_rail_'+gx}));
     batch.addBox('ext_alum', gx - 1.5, 0.46, 22.85, 0.08, 0.72, 0.08);
     batch.addBox('ext_alum', gx + 1.5, 0.46, 22.85, 0.08, 0.72, 0.08);
   }
@@ -1119,6 +1136,23 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
     update(dt, elapsed) {
       sky.uniforms.uTime.value = elapsed || 0;
       cloudSea.update(dt);
+      if(movingRails.size){
+        const now=performance.now();
+        for(const beam of movingRails){
+          const {x,z,at,distance}=beam.userData.fall;
+          const pose=fixtureFall(at,now,distance,1.3);
+          beam.position.set(beam.userData.startX+pose.travel*x,.72-.55*pose.travel/distance+pose.rise,22.85+pose.travel*z);
+          beam.quaternion.setFromAxisAngle(railAxis.set(z,0,-x),pose.tilt);
+          if(pose.done)movingRails.delete(beam);
+        }
+      }
+      if(pylonFall){
+        const {dx,dz,at,distance}=pylonFall;
+        const {travel,rise,tilt,done}=fixtureFall(at,performance.now(),distance,1.42);
+        pylon.position.set(-7.6+dx*travel,rise,12.6+dz*travel);
+        pylon.quaternion.setFromAxisAngle(pylonAxis.set(dz,0,-dx),tilt);
+        if(done)pylonFall=null;
+      }
       for (const f of state.noboriFlags) {
         f.cloth.rotation.y = Math.sin((elapsed || 0) * 2.2 + f.phase) * 0.14;
       }

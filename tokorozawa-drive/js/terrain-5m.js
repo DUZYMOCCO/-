@@ -66,6 +66,25 @@ export function cutKyujoRoadIntrusions(pos, gx, gz, seg, sample) {
   }
 }
 
+// PlaneGeometry's two triangles share the b-d diagonal. Carve the visual
+// grid only where it would otherwise obscure the road; never change the DEM.
+export function lowerVisualGridAtRoad(pos, ox, oz, seg, step, x, z, roadY) {
+  const sx=(x-ox)/step,sz=(z-oz)/step,ix=Math.floor(sx),iz=Math.floor(sz);
+  // Leave the shared one-vertex border alone to preserve tile seams.
+  if(ix<1||iz<1||ix>=seg-1||iz>=seg-1)return false;
+  const u=sx-ix,v=sz-iz,a=iz*(seg+1)+ix,b=a+seg+1,c=b+1,d=a+1;
+  const left=u+v<=1, mid=left?a:c;
+  const h=left
+    ?pos.getY(a)*(1-u-v)+pos.getY(b)*v+pos.getY(d)*u
+    :pos.getY(c)*(u+v-1)+pos.getY(b)*(1-u)+pos.getY(d)*(1-v);
+  const excess=h-roadY+.075;
+  if(excess<=1e-5)return false;
+  pos.setY(mid,pos.getY(mid)-excess);
+  pos.setY(b,pos.getY(b)-excess);
+  pos.setY(d,pos.getY(d)-excess);
+  return true;
+}
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -400,6 +419,27 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
       for (const c of candidates.slice(0, 3 - loading.size)) {
         loadCellByCoords(c.gx, c.gz, { pinned: TERRAIN_5M_CORE_KEYS.includes(c.key) });
       }
+    },
+    fitVisualRoads(gx,gz,surfaces){
+      const rec=resident.get(gx+'_'+gz),g=rec?.mesh?.geometry;
+      if(!g||!surfaces.length)return;
+      const pos=g.attributes.position,seg=100,step=TERRAIN_5M_SIZE/seg;
+      const ox=gx*TERRAIN_5M_SIZE,oz=gz*TERRAIN_5M_SIZE;
+      let dirty=false;
+      for(const surface of surfaces)surface.visitTriangles(ox,oz,ox+TERRAIN_5M_SIZE,oz+TERRAIN_5M_SIZE,
+        (ax,ay,az,bx,by,bz,cx,cy,cz)=>{
+          // 6m road quads can intersect a rolling 10m terrain triangle in the
+          // interior; sample across the real triangle, not just its corners.
+          const subdivisions=Math.max(1,Math.ceil(Math.max(Math.abs(ax-bx),Math.abs(az-bz),
+            Math.abs(cx-bx),Math.abs(cz-bz),Math.abs(ax-cx),Math.abs(az-cz))/1.75));
+          for(let i=0;i<=subdivisions;i++)for(let j=0;j<=subdivisions-i;j++){
+            const u=i/subdivisions,v=j/subdivisions;
+            const x=ax+(bx-ax)*u+(cx-ax)*v,z=az+(bz-az)*u+(cz-az)*v;
+            const y=ay+(by-ay)*u+(cy-ay)*v;
+            if(lowerVisualGridAtRoad(pos,ox,oz,seg,step,x,z,y))dirty=true;
+          }
+        });
+      if(dirty){pos.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();}
     },
     getStats: () => ({
       ready,

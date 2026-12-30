@@ -4,6 +4,7 @@
  * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
+import {fixture,fixtureFall} from './drive.js?v=57';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { isInReservedZone } from './reserved-zones.js?v=44';
 import { SITE } from './rural-site.js?v=41';
@@ -265,6 +266,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
   parent.add(group);
 
   const cellMeshes = new Map(); // key -> Group
+  const broken=new Map(), moving=new Set();
   const pendingCells = new Map(); // key -> { gx, gz }
   let geos = null; // { guardrail, delineator_post, delineator_ref, lamp_pole, lamp_head, pine_trunk, pine_crown }
   let broadGeo = null;
@@ -318,6 +320,51 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
+  const baseM=new THREE.Matrix4(), finalM=new THREE.Matrix4(), turn=new THREE.Matrix4(), axis=new THREE.Vector3();
+  const bucketKey=(x,z)=>Math.floor(x/24)+'_'+Math.floor(z/24);
+  function applyFall(rec,now){
+    const {f,it,batches,hit}=rec;
+    const fall=hit&&fixtureFall(hit.at,now,hit.distance,f.kind==='rail'?1.18:1.48);
+    const travel=fall?.travel||0, x=f.x+(hit?.dx||0)*travel,z=f.z+(hit?.dz||0)*travel;
+    const y=it.y+(fall?getGroundY(x,z)-getGroundY(f.x,f.z)+fall.rise-(f.kind==='rail'?.38*travel/hit.distance:0):0);
+    if(fall)turn.makeRotationAxis(axis.set(hit.dz,0,-hit.dx),fall.tilt);
+    for(const [mesh,i,original] of batches){
+      baseM.fromArray(original);
+      if(fall)finalM.copy(baseM).premultiply(turn).setPosition(x,y+(original[13]-it.y),z);
+      else finalM.copy(baseM);
+      mesh.setMatrixAt(i,finalM);mesh.instanceMatrix.needsUpdate=true;
+    }
+    return fall?.done;
+  }
+  function addBreakaways(cg,key,kind,tag,items,meshes){
+    if(!meshes.every(Boolean))return;
+    const bounds=meshes[0].geometry;
+    if(!bounds.boundingBox)bounds.computeBoundingBox();
+    const dims=bounds.boundingBox;
+    const rw=Math.max(.09,Math.min(.35,(dims.max.x-dims.min.x)*.45));
+    const rl=kind==='rail'?Math.max(.8,(dims.max.z-dims.min.z)*.5):rw;
+    for(let i=0;i<items.length;i++){
+      const it=items[i], id=tag+'_'+it.x.toFixed(2)+'_'+it.z.toFixed(2);
+      const hit=broken.get(id);
+      const batches=meshes.map(mesh=>{
+        mesh.getMatrixAt(i,baseM);
+        return [mesh,i,baseM.toArray()];
+      });
+      const rec={it,key,id,hit,batches};
+      const f=rec.f=fixture(kind,it.x,it.z,rw*(it.scale||1),rl*(it.scale||1),(dx,dz,ev)=>{
+        moving.delete(rec);
+        if(!ev){rec.hit=null;broken.delete(id);applyFall(rec,performance.now());return;}
+        rec.hit={dx,dz,at:performance.now(),distance:Math.min(3.2,.36+ev.speed*(kind==='wood'?.08:.12))};
+        if(broken.size>=1024&&!broken.has(id))broken.delete(broken.keys().next().value);
+        broken.set(id,rec.hit);moving.add(rec);
+      },{breakaway:true,id});
+      f.yaw=it.yaw;
+      if(hit){f.broken=true;f.damage=.06;if(!applyFall(rec,performance.now()))moving.add(rec);}
+      const cell=bucketKey(f.x,f.z), map=cg.userData.fixtures;
+      if(!map.has(cell))map.set(cell,[]);
+      map.get(cell).push(f);
+    }
+  }
 
   function buildCellGroup(key, gx, gz) {
     if (disposed || !geos) {
@@ -330,6 +377,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     const layout = generateRoadsideLayout(gx, gz, major, cellSegs, getGroundY);
     const cg = new THREE.Group();
     cg.name = `race_scenery_${key}`;
+    cg.userData.fixtures=new Map();
 
     const mkInst = (geo, mat, items, applyFn, name, frustumCulled = false) => {
       if (!geo || items.length === 0) return;
@@ -344,9 +392,10 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere?.();
       cg.add(im);
+      return im;
     };
 
-    mkInst(geos.guardrail, railMat, layout.guardrails, (im, i, it) => {
+    const rails=mkInst(geos.guardrail, railMat, layout.guardrails, (im, i, it) => {
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(it.pitch || 0, it.yaw, 0, 'YXZ');
       dummy.scale.set(1, 1, 1);
@@ -354,7 +403,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       im.setMatrixAt(i, dummy.matrix);
     }, `gr_${key}`);
 
-    mkInst(geos.delineator_post, delinPostMat, layout.delineators, (im, i, it) => {
+    const posts=mkInst(geos.delineator_post, delinPostMat, layout.delineators, (im, i, it) => {
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
       dummy.scale.set(1, 1, 1);
@@ -362,7 +411,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       im.setMatrixAt(i, dummy.matrix);
     }, `dp_${key}`);
 
-    mkInst(geos.delineator_ref, delinRefMat, layout.delineators, (im, i, it) => {
+    const refs=mkInst(geos.delineator_ref, delinRefMat, layout.delineators, (im, i, it) => {
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
       dummy.scale.set(1, 1, 1);
@@ -386,7 +435,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       im.setMatrixAt(i, dummy.matrix);
     }, `lh_${key}`);
 
-    mkInst(geos.pine_trunk, pineTrunkMat, layout.pines, (im, i, it) => {
+    const trunks=mkInst(geos.pine_trunk, pineTrunkMat, layout.pines, (im, i, it) => {
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
       dummy.scale.set(it.scale, it.scale, it.scale);
@@ -394,7 +443,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       im.setMatrixAt(i, dummy.matrix);
     }, `pt_${key}`);
 
-    mkInst(geos.pine_crown, pineCrownMat, layout.pines, (im, i, it) => {
+    const crowns=mkInst(geos.pine_crown, pineCrownMat, layout.pines, (im, i, it) => {
       dummy.position.set(it.x, it.y, it.z);
       dummy.rotation.set(0, it.yaw, 0);
       dummy.scale.set(it.scale, it.scale * (0.94 + it.tint * 0.18), it.scale);
@@ -406,6 +455,9 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       im.setColorAt(i, color);
     }, `pc_${key}`);
 
+    addBreakaways(cg,key,'rail','gr',layout.guardrails,[rails]);
+    addBreakaways(cg,key,'pole','post',layout.delineators,[posts,refs]);
+    addBreakaways(cg,key,'wood','pine',layout.pines,[trunks,crowns]);
     if (broadGeo && layout.broadleaves.length > 0) {
       const placeBroadleaf = (im, i, it) => {
         dummy.position.set(it.x, it.y - 0.15, it.z);
@@ -415,12 +467,13 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
         im.setMatrixAt(i, dummy.matrix);
       };
       // The far/mid GLB geometry is foliage-only; use the same stand-in stem as the avenue LOD.
-      mkInst(broadStem, pineTrunkMat, layout.broadleaves, placeBroadleaf, `bt_${key}`, true);
-      mkInst(broadGeo, broadMat, layout.broadleaves, (im, i, it) => {
+      const bt=mkInst(broadStem, pineTrunkMat, layout.broadleaves, placeBroadleaf, `bt_${key}`, true);
+      const bc=mkInst(broadGeo, broadMat, layout.broadleaves, (im, i, it) => {
         placeBroadleaf(im, i, it);
         color.setRGB(0.75 + it.tint * 0.25, 0.85 + it.tint * 0.18, 0.65 + it.tint * 0.12);
         im.setColorAt(i, color);
       }, `bc_${key}`, true);
+      addBreakaways(cg,key,'wood','broad',layout.broadleaves,[bt,bc]);
     }
 
     if (cg.children.length > 0) {
@@ -433,6 +486,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     pendingCells.delete(key);
     const cg = cellMeshes.get(key);
     if (!cg) return;
+    for(const rec of moving)if(rec.key===key)moving.delete(rec);
     cg.removeFromParent();
     for(const mesh of cg.children)mesh.dispose?.();
     cellMeshes.delete(key);
@@ -476,6 +530,28 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
 
   return {
     refreshCell: buildCellGroup,
+    nearbyFixtures(x,z){
+      const out=[], pad=13;
+      for(let gx=Math.floor((x-pad)/1000);gx<=Math.floor((x+pad)/1000);gx++)
+        for(let gz=Math.floor((z-pad)/1000);gz<=Math.floor((z+pad)/1000);gz++){
+          const map=cellMeshes.get(gx+'_'+gz)?.userData.fixtures;
+          if(!map)continue;
+          for(let a=Math.floor((x-pad)/24);a<=Math.floor((x+pad)/24);a++)
+            for(let b=Math.floor((z-pad)/24);b<=Math.floor((z+pad)/24);b++)
+              for(const f of map.get(a+'_'+b)||[])
+                if(!f.broken&&Math.abs(f.x-x)<pad&&Math.abs(f.z-z)<pad)out.push(f);
+        }
+      return out;
+    },
+    update(){
+      if(!moving.size)return;
+      const now=performance.now();
+      for(const rec of moving)if(applyFall(rec,now))moving.delete(rec);
+    },
+    restoreFixtures(){
+      for(const g of cellMeshes.values())for(const fs of g.userData.fixtures.values())for(const f of fs)f.reset();
+      moving.clear();broken.clear();
+    },
     releaseCell,
     setTimeOfDay(presetId) {
       isNight = presetId === 'night';
@@ -496,6 +572,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       broadGeo?.dispose?.();
       broadStem.dispose();
       broadGeo = null;
+      moving.clear();broken.clear();
       sprayTex.dispose();
       [railMat, delinPostMat, delinRefMat, lampPoleMat, lampHeadMat, pineTrunkMat, pineCrownMat, broadMat].forEach((m) => m.dispose());
       group.removeFromParent();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sampleCityDem, blendCityElevation, findNearestRoadPose } from '../js/city-roads.js';
+import { sampleCityDem, blendCityElevation, findNearestRoadPose, indexRoadSurface, roadJointOffset } from '../js/city-roads.js';
 import { WORLD_BOUNDS, KonbiniActionGame, createRng } from '../js/engine.js';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'map');
@@ -84,4 +84,30 @@ test('findNearestRoadPose snaps major Tokorozawa stations and teleportDrive work
     g.step(0.05);
   }
   assert.ok(g.player.x > -590 && g.player.z > 4800, 'car must drive freely in Higashi-Tokorozawa');
+});
+
+test('road contact samples exact rendered triangles, both diagonals and negative grid bins', () => {
+  const coords=[[-31,0,-3],[-25,3,-3],[-31,2,3],[-25,9,3]];
+  const pos={getX:i=>coords[i][0],getY:i=>coords[i][1],getZ:i=>coords[i][2]};
+  const road=indexRoadSurface({attributes:{position:pos},index:{array:[0,1,2,1,3,2]}},2);
+  assert.ok(Math.abs(road.sample(-29,-1)-5/3)<1e-10);
+  assert.ok(Math.abs(road.sample(-26,2)-41/6)<1e-10);
+  assert.equal(road.sample(-24,0),null);
+  // Updating the actual mesh attributes never leaves a separate stale height copy.
+  coords[0][1]=-6;
+  assert.equal(road.sample(-31,-3),-6);
+  let seen=0;
+  road.visitTriangles(-31,-3,-25,3,()=>seen++);
+  assert.equal(seen,2);
+});
+
+test('city road bends use a single capped mitered cross-section at shared vertices',()=>{
+  for(const dir of [-1,1]){
+    const [x,z]=roadJointOffset([-10,0],[0,0],[0,dir*10],4);
+    assert.ok(Math.abs(x+dir*4)<1e-10);
+    assert.ok(Math.abs(z-4)<1e-10);
+  }
+  assert.ok(Math.abs(roadJointOffset([-10,0],[0,0],[10,0],4)[1]-4)<1e-10);
+  const m=roadJointOffset([-10,0],[0,0],[-9,2],4);
+  assert.ok(Math.hypot(...m)<=6.6+1e-10);
 });

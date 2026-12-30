@@ -1,3 +1,5 @@
+import {fixture,fixtureFall} from './drive.js?v=57';
+
 // Street furniture for the driving circuit. Distances are in game metres.
 // Labels use mihara_1km.json (GSI Anno). Directions follow the RdCL junctions.
 // No sign, mirror or post position was surveyed. All hardware is original game art.
@@ -124,13 +126,13 @@ export function buildRoadsideDetails(T,parent,registry,ground,roadData,colliders
   triangle.setAttribute('position',new T.Float32BufferAttribute([-.5,.5,0,0,-.5,0,.5,.5,0],3));
   triangle.setAttribute('uv',new T.Float32BufferAttribute([0,1,.5,0,1,1],2));
   triangle.setIndex([0,1,2]);
-  const p=new T.Vector3();
+  const p=new T.Vector3(),axis=new T.Vector3(),rotation=new T.Quaternion(),active=new Set();
   for(const f of fixtures){
     const key=Math.floor((f.x+44)/160);
     if(!pages.has(key))pages.set(key,{pos:[],uv:[],index:[],parts:[]});
     const page=pages.get(key),{pos,uv,index}=page;
     const base=ground(f.x,f.z),c=Math.cos(f.yaw),s=Math.sin(f.yaw);
-    const start=index.length;
+    const start=index.length,vertexStart=pos.length/3;
     function add(shape,x,y,z,w,h,d,ink){
       const a=shape.attributes,off=pos.length/3;
       for(let i=0;i<a.position.count;i++){
@@ -169,7 +171,7 @@ export function buildRoadsideDetails(T,parent,registry,ground,roadData,colliders
       add(triangle,0,2.62,.065,-.86,.81,1,1);
       tube(.53,.68,.058,4);
     }
-    page.parts.push({id:f.id,start,count:index.length-start});
+    page.parts.push({id:f.id,start,count:index.length-start,vertexStart,vertexEnd:pos.length/3,f,base});
   }
   for(const g of [box,pole,plate,round,disc,triangle])g.dispose();
   for(const [key,page] of pages){
@@ -179,10 +181,39 @@ export function buildRoadsideDetails(T,parent,registry,ground,roadData,colliders
     g.setIndex(page.index);g.computeVertexNormals();g.computeBoundingSphere();
     const mesh=new T.Mesh(g,mat);
     mesh.name='mihara_roadside_'+key;mesh.userData.parts=page.parts;mesh.receiveShadow=true;
+    const initial=Float32Array.from(page.pos), normals=g.attributes.normal.array.slice();
+    for(const part of page.parts) {
+      const {f,base,vertexStart,vertexEnd}=part;
+      const move=(dx,dz,t)=>{
+        const attr=g.attributes.position, normal=g.attributes.normal;
+        const pose=t&&fixtureFall(t.at,performance.now(),t.distance,f.type==='guide'?1.40:1.55);
+        rotation.setFromAxisAngle(axis.set(dz,0,-dx),pose?.tilt||0);
+        const travel=pose?.travel||0, ox=f.x+travel*dx,oz=f.z+travel*dz;
+        const dy=pose?ground(ox,oz)-base+pose.rise+.09*(pose.tilt/1.55):0;
+        for(let i=vertexStart;i<vertexEnd;i++){
+          const j=i*3;
+          p.set(initial[j]-f.x,initial[j+1]-base,initial[j+2]-f.z).applyQuaternion(rotation);
+          attr.setXYZ(i,p.x+ox,p.y+base+dy,p.z+oz);
+          p.fromArray(normals,j).applyQuaternion(rotation);normal.setXYZ(i,p.x,p.y,p.z);
+        }
+        attr.addUpdateRange(vertexStart*3,(vertexEnd-vertexStart)*3);
+        normal.addUpdateRange(vertexStart*3,(vertexEnd-vertexStart)*3);
+        attr.needsUpdate=normal.needsUpdate=true;
+        return pose?.done;
+      };
+      const body=fixture('pole',f.x,f.z,f.w,f.l,(dx,dz,hit)=>{
+        if(!hit){active.delete(part);move(0,0,null);return;}
+        const traj={at:performance.now(),distance:Math.min(3.4,.55+hit.speed*.135)};
+        part.step=()=>move(dx,dz,traj);
+        active.add(part);
+      },{breakaway:true,id:f.id});
+      Object.assign(f,body);
+    }
     parent.add(mesh);pages.set(key,mesh);
   }
   return {fixtures,
     update(x,z){
+      for(const part of active)if(part.step())active.delete(part);
       for(const mesh of pages.values()){
         const {center,radius}=mesh.geometry.boundingSphere;
         mesh.visible=Math.hypot(x-center.x,z-center.z)<radius+(mesh.visible?270:245);
@@ -190,7 +221,7 @@ export function buildRoadsideDetails(T,parent,registry,ground,roadData,colliders
     },
     dispose(){
       for(const m of pages.values()){m.removeFromParent();m.geometry.dispose();}
-      pages.clear();mat.dispose();fixtures.length=0;
+      pages.clear();active.clear();mat.dispose();fixtures.length=0;
       // The store's texture registry releases the shared atlas once.
     }
   };

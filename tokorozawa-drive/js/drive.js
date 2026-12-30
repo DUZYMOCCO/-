@@ -4,7 +4,7 @@ import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-la
 export const sedan = { w:.92, l:2.13 };
 const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
 const store = {id:'shop',minX:-6.25,maxX:6.25,minZ:-5.25,maxZ:5.18};
-const fixed = [store,...EXTERIOR_COLLIDERS.filter(c=>!/^store_ext_|^ext_pole_|^ext_vending/.test(c.id))];
+const fixed = [store,...EXTERIOR_COLLIDERS.filter(c=>!/^store_ext_|^ext_pole_|^ext_vending$|^ext_pylon_sign$/.test(c.id))];
 const midX = (WORLD_BOUNDS.minX + WORLD_BOUNDS.maxX) * 0.5;
 const midZ = (WORLD_BOUNDS.minZ + WORLD_BOUNDS.maxZ) * 0.5;
 const spanX = (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX) * 0.5 + 2;
@@ -16,16 +16,33 @@ fixed.push(
   { x: midX, z: WORLD_BOUNDS.maxZ + 1, w: spanX, l: 1 }
 );
 
-// Only driving uses these fixtures. Keep the footing solid after a bend.
-export function fixture(kind,x,z,w,l,bend) {
-  return {kind,x,z,w,l,low:kind==='rail',damage:0,
+// Only explicitly marked fixtures release on contact. Wired poles and rails
+// retain their previous collision and deformation behaviour.
+export function fixture(kind,x,z,w,l,bend,{breakaway=false,id}={}) {
+  return {kind,id,x,z,w,l,low:kind==='rail',damage:0,breakaway,broken:false,
     strike(e){
-      if(e.strength<=this.damage)return;
-      this.damage=e.strength;
-      bend(-e.nx*this.damage,-e.nz*this.damage);
+      if(this.broken)return;
+      if(this.breakaway){
+        this.broken=true;
+        this.damage=Math.max(.06,e.strength);
+        bend(-e.nx,-e.nz,e);
+      }else if(e.strength>this.damage){
+        this.damage=e.strength;
+        bend(-e.nx*this.damage,-e.nz*this.damage);
+      }
     },
-    reset(){if(this.damage)bend(0,0);this.damage=0;}
+    reset(){
+      if(this.damage||this.broken)bend(0,0);
+      this.damage=0;this.broken=false;
+    }
   };
+}
+
+// A short ballistic hop followed by a tipped resting pose, with no runtime
+// rigid body or fragments pool. Grounded poses remain in the original batches.
+export function fixtureFall(started,now,distance,angle) {
+  const t=clamp((now-started)/760,0,1), s=1-(1-t)**2;
+  return {travel:s*distance,rise:Math.sin(Math.PI*t)*distance*.24,tilt:angle*s,done:t===1};
 }
 
 export function newDamage() {
@@ -60,7 +77,7 @@ export function sweepBox(a, b, dx, dz) {
 }
 
 export function nearby(p,extra) {
-  return fixed.concat(queryTownColliders(p.x,p.z,9),extra||[]);
+  return fixed.concat(queryTownColliders(p.x,p.z,9),(extra||[]).filter(b=>!b.broken));
 }
 
 export function chaseDistance(p,extra) {
@@ -80,7 +97,7 @@ function register(game,hit,speed) {
   const forward=-(s*hit.nx+c*hit.nz),side=-(c*hit.nx-s*hit.nz);
   const end=Math.abs(forward)>.65;
   const zone=end?(forward>0?'front':'rear'):(side>0?'left':'right');
-  const strength=clamp((speed-1.4)/19,0,1);
+  const strength=b.breakaway ? clamp(speed/(b.kind==='wood'?38:72),.025,.5) : clamp((speed-1.4)/19,0,1);
   d[zone]=Math.min(1,d[zone]+strength);
   d.kick=forward*strength;d.roll=side*strength;d.serial++;d.lock=.16;
   game.shakeTimer=Math.max(game.shakeTimer,.06+.19*strength);
@@ -113,9 +130,10 @@ export function driveStep(game,dt) {
   d.lock=Math.max(0,d.lock-dt);d.kick*=Math.exp(-8*dt);d.roll*=Math.exp(-7*dt);
   const s=Math.sin(p.carYaw),c=Math.cos(p.carYaw);
   // Real-terrain slope physics: uphill drag, downhill coasting, brake hill-hold.
-  if (typeof game.getGroundY === 'function') {
-    const grade = computeRoadGrade(p.x, p.z, p.carYaw, game.getGroundY);
-    p.elevationM = game.getGroundY(p.x, p.z);
+  const surface=game.getDriveSurfaceY ?? game.getGroundY;
+  if (typeof surface === 'function') {
+    const grade = computeRoadGrade(p.x, p.z, p.carYaw, surface);
+    p.elevationM = surface(p.x, p.z);
     p.gradePct = grade * 100;
     const hillHold = p.braking && Math.abs(p.carSpeed) < 0.85 && !p.lastDriveInput;
     if (hillHold) {
@@ -136,13 +154,30 @@ export function driveStep(game,dt) {
     const a={x:p.x,z:p.z,yaw:p.carYaw,...sedan};
     let hit=null;
     for(const b of bodies){
-      if(b===involved)continue;
+      if(b===involved||b.broken)continue;
       // NPC positions are the previous render's poses. Sweep relative to their travel.
       const h=sweepBox(a,b,(vx-(b.vx||0))*remaining,(vz-(b.vz||0))*remaining);
       if(h && (!hit || h.t<hit.t || h.depth>hit.depth))hit=h;
     }
     if(!hit){p.x+=vx*remaining;p.z+=vz*remaining;break;}
     const {nx,nz,t,depth,body}=hit;
+    // A post or tree can topple on a nudge, not only on a full-speed hit.
+    // The broken footing is ignored on the next pass of the same sweep.
+    if(body.breakaway){
+      const closing=-(vx*nx+vz*nz);
+      if(closing>.10){
+        p.x+=vx*remaining*t;
+        p.z+=vz*remaining*t;
+        remaining*=1-t;
+        register(game,hit,closing);
+        const loss=closing*(body.kind==='wood'?.22:.075);
+        vx+=nx*loss;vz+=nz*loss;
+        continue;
+      }
+      // A parked/overlapping car must not break or get trapped by a fixture.
+      involved=body;
+      continue;
+    }
     p.x+=vx*remaining*t+nx*(depth+.002);
     p.z+=vz*remaining*t+nz*(depth+.002);
     remaining*=1-t;

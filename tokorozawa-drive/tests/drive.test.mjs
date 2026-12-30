@@ -147,3 +147,32 @@ test('joining a late road endpoint revisits skipped candidates in greedy order',
   assert.deepEqual(chains[0].pts,[[-5,0],[0,0],[10,0],[20,0],[30,0]]);
   assert.deepEqual(lines,before);
 });
+
+test('trees, signs and rails give way in one sweep at a nudge or full speed and restore cleanly',()=>{
+  for(const kmh of [4,70])for(const kind of ['wood','pole','rail']){
+    let pose=null, strikes=0;
+    const body=fixture(kind,112,75,.22,.22,(x,z,ev)=>{pose=[x,z];if(ev)strikes++;},{breakaway:true,id:'breakaway-'+kind});
+    const g=drive(112,72.6,0,kmh);
+    g.roadBodies=[body];
+    const hits=run(g,60);
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].id,'breakaway-'+kind);
+    assert.equal(strikes,1);
+    assert.ok(body.broken && g.canRestore());
+    assert.ok(pose[1]>.5 && g.player.carSpeed>0);
+    if(kmh===70)assert.ok(g.player.z>74.4);
+    body.reset();
+    assert.equal(body.broken,false);
+    assert.equal(body.damage,0);
+    assert.deepEqual(pose,[0,0]);
+  }
+});
+test('drive grade and HUD altitude use the rendered road callback, not the terrain fallback',()=>{
+  const g=drive(100,70,0,18);
+  g.getGroundY=()=>0;
+  g.getDriveSurfaceY=(_,z)=>12+(z-70)*.1;
+  g.player.lastDriveInput=true;g.step(.05);
+  assert.equal(g.player.elevationM,12);
+  assert.ok(Math.abs(g.player.gradePct-10)<1e-8);
+  assert.ok(g.player.carSpeed<5);
+});

@@ -22,6 +22,7 @@ import {
   computeCrossingGateState,
 } from '../js/railway-grade.js';
 import { generateRoadsideLayout } from '../js/roadside-scenery.js';
+import { underpassChaseY } from '../js/scene-controller.js';
 import { SITE } from '../js/rural-site.js';
 
 const MAP_DIR = path.resolve('assets/map');
@@ -212,4 +213,11 @@ test('the Shin guard blends the 5m DEM banks into a continuous road grade only i
   }
   assert.equal(h(0,17),sample5m(...point(0,17)));
   assert.equal(h(70,0),sample5m(...point(70,0)));
+});
+
+test('underpass chase stays below the deck only when tracking the lower road',()=>{
+  const b=UNDERPASS_BRIDGES[0], ceiling=b.bridgeY-b.girderDepth-.35;
+  assert.equal(underpassChaseY(b.x,b.z,b.bridgeY,-3),ceiling);
+  assert.equal(underpassChaseY(b.x,b.z,4,b.bridgeY),4);
+  assert.equal(underpassChaseY(b.x+100,b.z,4,-3),4);
 });

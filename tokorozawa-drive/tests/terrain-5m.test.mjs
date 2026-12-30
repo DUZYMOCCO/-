@@ -12,6 +12,7 @@ import {
   prioritizeTerrainCells,
   kyujoRoadBlend,
   cutKyujoRoadIntrusions,
+  lowerVisualGridAtRoad,
 } from '../js/terrain-5m.js';
 import { computeRoadGrade, driveStep } from '../js/drive.js';
 import { buildPlaceholderHouses } from '../js/placeholder-houses.js';
@@ -34,10 +35,10 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('release manifest matches the runtime version 1.12.6 and 90 5km-radius 5m terrain cells exist', () => {
+test('release manifest matches the runtime version 1.12.7 and 90 5km-radius 5m terrain cells exist', () => {
   const manifest = fs.readFileSync(path.join(ROOT, 'sw-assets.js'), 'utf8');
   assert.equal(manifest.match(/gameVersion:\s*'([^']+)'/)?.[1], GAME_VERSION);
-  assert.equal(GAME_VERSION, '1.12.6');
+  assert.equal(GAME_VERSION, '1.12.7');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 90);
   assert.equal(idx.radiusM, 5000);
@@ -337,4 +338,14 @@ test('Stage 4 core 5m pad blend, building foundations/retaining walls, school ed
   const yRoad = computeApronSlopeY(232, 14.8, rect, 14.8, () => -0.7);
   assert.ok(Math.abs(yLot - (-0.652)) < 1e-4);
   assert.ok(Math.abs(yRoad - (-0.678)) < 1e-4);
+});
+
+test('visual grid trims the obstructing triangle while leaving neighbours and tile edges alone',()=>{
+  const seg=4,y=new Float64Array(25).fill(1);
+  const pos={getY:i=>y[i],setY:(i,h)=>{y[i]=h;}};
+  assert.equal(lowerVisualGridAtRoad(pos,-10,-10,seg,5,-4,-4,0),true);
+  assert.equal(y[0],1);
+  assert.ok(y[6]<0&&y[7]<0&&y[11]<0&&y[12]===1);
+  assert.equal(lowerVisualGridAtRoad(pos,-10,-10,seg,5,-4,-4,0),false);
+  assert.equal(lowerVisualGridAtRoad(pos,-10,-10,seg,5,-9,-9,0),false);
 });
