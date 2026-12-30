@@ -3,18 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <link rel="icon" href="data:,">
   <title>所沢ドライブ 3D｜ローカルプレビュー</title>
   <style>*{box-sizing:border-box} body{margin:0;background:#1a2230;color:#fff}</style>
 </head>
 <body>
   <main></main>
   <script type="module">
-    import app from './js/index.js?v=47';
+    import app from './js/index.js?v=48';
     await app.prepare();
     app.init(document.querySelector('main'), () => location.reload());
-    if (location.hash === '#yura') {
-      history.replaceState(null, '', location.pathname);
+    if (location.hash === '#yura' || location.hash === '#windows') {
+      const study = location.hash === '#windows';
       app.startDrive('yura');
+      if (study) {
+        const { world, house } = await import('./js/yura-site.js?v=47');
+        const p = world(...house(-18.5,.55)), target = world(...house(-12.9,7.9));
+        const g = app.game;
+        g.teleportDrive(p.x,p.z,Math.atan2(target.x-p.x,target.z-p.z));
+        g.setTravelMode('walk');
+        g.setTimeOfDay('evening');
+        g.player.pitch = 0;
+      }
     }
     document.getElementById('k3-back').setAttribute('aria-label','タイトルに戻る');
   </script>

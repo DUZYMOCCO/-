@@ -1,8 +1,9 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.11.1`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.11.2`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **手元の版**　ゲーム `v1.11.1` / SW `game-tokorozawa-drive-v14` / ハブ `studio-shell-v245`。第7段階の5km圏90セルと広域景観を保ち、下富604の所沢温泉 湯楽の里を専用モデルで追加。
+- **手元の版**　ゲーム `v1.11.2` / SW `game-tokorozawa-drive-v15` / ハブ `studio-shell-v245`。第7段階の5km圏90セルと広域景観を保ち、下富604の所沢温泉 湯楽の里を専用モデルで追加。
+- **窓の奥行き試験**　[旧ガラス](../preview.html?windows=flat#windows) / [疑似室内](../preview.html?windows=depth#windows)。通常版の見た目は維持、対象は湯楽の里1棟だけ。iPhone実機は未測定。
 - **植栽の干渉対策（v1.11.1）**　下富の農家の屋根、広域の支道、湯楽の里の建物と駐車車両を植栽配置から除外。沿道の広葉樹は葉だけ浮かないよう軽量の幹を追加。道路の植栽チェックは必要な道路セルの読込後、景観生成時に実行。田園の水田・反射や温泉の建物は維持。
 - **5km圏 5m実地形レポート**　[標高＆傾斜マップ（90セル）](review/terrain/elevation_slope.png) ・ [地形数値レポート](review/terrain/terrain_report.json)
 - **広域景観ストリーミング（実5m地形適応済み）**　[5kmお祭り幹線（15m道路）](review/world-scenery/01_outer_festival_arterial.png) ・ [5km茶畑と水田（夕景・月夜）](review/world-scenery/02_outer_rural_valley.png) ・ [5km狭山雑木林と茶畝](review/world-scenery/03_outer_forest_hill.png) ・ [湯楽の里の実装前（地形のみ）](review/world-scenery/04_yuraku_reserved_untouched.png) ・ [下富見本（実5m地形で回帰OK）](review/world-scenery/05_shimotomi_regression.png)

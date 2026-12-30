@@ -27,7 +27,7 @@ import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
 import { buildPlaceholderHouses } from './placeholder-houses.js?v=35';
 import { YURA_SPEC, yuraBounds } from './yura-site.js?v=47';
-import { createYuranosato } from './yuranosato.js?v=47';
+import { createYuranosato } from './yuranosato.js?v=48';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);

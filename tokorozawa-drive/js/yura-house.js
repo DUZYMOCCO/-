@@ -5,7 +5,7 @@ const sides=[-1,1];
 
 // All coordinates below use the building frame, facing the car park.
 export function architecture(kit) {
-  const {point,box,solid,tiles,sign,lantern,wood,shrub,glow}=kit;
+  const {point,box,solid,tiles,sign,lantern,wood,shrub,glow,interior}=kit;
   // The roof stays level. The plinth, gate path and bottom of each post meet the sloping lot.
   const level=kit.ground(...house(0,0))+.09;
   const upper=point(house,level),base=point(house);
@@ -111,10 +111,13 @@ export function architecture(kit) {
   lowRoof(side,-.42,26.37,2.92,1.45);
   for(let i=0;i<10;i++){
     const x=1.25+i*2.54;
-    box(side,x,1.32,-.065,2.38,2.1,.04,glass);
-    solid.quad(side(x-1.2,1.33,-.15),side(x+1.2,1.33,-.15),side(x+1.2,2.8,-.15),
-      side(x-1.2,2.8,-.15),'#e7d5b8',1.03,.48);
-    sign(side,'window',x,.26,-.112,2.38,1.07);
+    if(interior)interior(side,x,.26,-.155,2.38,2.46,3.2,(i%5)/4);
+    else{
+      box(side,x,1.32,-.065,2.38,2.1,.04,glass);
+      solid.quad(side(x-1.2,1.33,-.15),side(x+1.2,1.33,-.15),side(x+1.2,2.8,-.15),
+        side(x-1.2,2.8,-.15),'#e7d5b8',1.03,.48);
+      sign(side,'window',x,.26,-.112,2.38,1.07);
+    }
     if(i%3===2)lantern(side,x-1,2.04,-.25);
     box(side,x-1.24,1.45,-.125,.145,2.9,.18,dark);
   }
@@ -122,9 +125,12 @@ export function architecture(kit) {
   lowRoof((x,y,z)=>b(x,y,z+8),-19.61,-8.15,3.02,1.52);
   for(let i=0;i<5;i++){
     const x=-18+i*2.13;
-    front(x,.42,7.94,2.02,2.21,glass,1.12,.6);
-    sign(b,'window',x,.41,7.92,2.02,.83);
-    front(x,1.24,7.87,2.01,1.53,'#d1b592',1.2,.66);
+    if(interior)interior(b,x,.42,7.86,2.02,2.24,3.55,i/4);
+    else{
+      front(x,.42,7.94,2.02,2.21,glass,1.12,.6);
+      sign(b,'window',x,.41,7.92,2.02,.83);
+      front(x,1.24,7.87,2.01,1.53,'#d1b592',1.2,.66);
+    }
     post(x-1.04,7.83,2.97,.13);
   }
 
