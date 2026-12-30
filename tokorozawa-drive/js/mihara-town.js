@@ -4,24 +4,24 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=58';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=59';
 import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=40';
 import {HOME_LOTS,HOME} from './home-plan.js?v=38';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
-import {buildRoadsideDetails} from './roadside-details.js?v=58';
-import {fixture} from './drive.js?v=58';
+import {buildRoadsideDetails} from './roadside-details.js?v=59';
+import {fixture} from './drive.js?v=59';
 import { createPavilion } from './pavilion.js?v=27';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=58';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=58';
-import { createTownLife } from './town-life.js?v=58';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=58';
-import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=58';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=59';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=59';
+import { createTownLife } from './town-life.js?v=59';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=59';
+import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=59';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=58';
-import { createRailways } from './railways.js?v=58';
+import { createRoadsideScenery } from './roadside-scenery.js?v=59';
+import { createRailways } from './railways.js?v=59';
 import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
-import { TIME_PRESETS } from './exterior-scenery.js?v=58';
+import { TIME_PRESETS } from './exterior-scenery.js?v=59';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=35';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
@@ -1353,7 +1353,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     },
     update(dt, elapsed, playerInfo) {
       if (ready) avenue.update(playerInfo);
-      roadsideScenery?.update(dt,playerInfo);
+      roadsideScenery?.update();
       if(playerInfo){
         kita?.update(playerInfo.x,playerInfo.z);
         residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door,Boolean(playerInfo.insideHome));

@@ -9,10 +9,13 @@
 import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
 import { SITE } from './rural-site.js?v=41';
 import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=50';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=58';
+import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=59';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 import { RESERVED_ZONES } from './reserved-zones.js?v=44';
-import { TIME_PRESETS } from './exterior-scenery.js?v=58';
+import { TIME_PRESETS } from './exterior-scenery.js?v=59';
+
+import * as T from '../vendor/r188/three.module.min.js';
+import { createRoadBreeze } from './road-breeze.js?v=59';
 
 const ALL_RURAL = [
   { ...SITE, id: 'shimotomi_flagship', name: '下富・狭山茶の里（見本）', mode: 'tea+paddy' },
@@ -20,6 +23,7 @@ const ALL_RURAL = [
 ];
 
 export function createWorldScenery(scene, town) {
+  const breeze=createRoadBreeze(T,scene,town.getGroundY);
   let ruralShared = null;
   let festShared = null;
   let activeRural = null;
@@ -118,6 +122,7 @@ export function createWorldScenery(scene, town) {
       // ---- 2. Outer Arterial Festival Corridors (245m build / 315m dispose) ----
       const info = playerInfo || { x: p.x, z: p.z, drive: false };
       lastInfo = info;
+      breeze.update(dt,info,camera,renderer,tod);
       for (let i = 0; i < ARTERIAL_FESTIVAL_SITES.length; i++) {
         const spec = ARTERIAL_FESTIVAL_SITES[i];
         const d = Math.hypot(p.x - spec.x, p.z - spec.z);
@@ -162,6 +167,7 @@ export function createWorldScenery(scene, town) {
       };
     },
     dispose() {
+      breeze.dispose();
       activeRural?.dispose();
       activeRural = null;
       activeRuralId = null;

@@ -4,13 +4,13 @@
  * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
-import {fixture,fixtureFall} from './drive.js?v=58';
+import {fixture,fixtureFall} from './drive.js?v=59';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { isInReservedZone } from './reserved-zones.js?v=44';
 import { SITE } from './rural-site.js?v=41';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 
-import { STADIUM, inStadiumForest, cedarCards, windLeaves } from './stadium-forest.js?v=58';
+import { STADIUM, inStadiumForest, cedarCards } from './stadium-forest.js?v=59';
 
 const ALL_RURAL_EXCLUDE = [SITE, ...RURAL_SCENERY_SITES].map((s) => ({
   x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw),
@@ -298,8 +298,6 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
   const broadStem = makeRoadsideBroadleafStem(THREE);
   const forestMode = new URLSearchParams(globalThis.location?.search).get('forest');
   const enableForest=forestMode!=='old';
-  const leaves = enableForest && forestMode==='wind' &&
-    !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? windLeaves(THREE,group) : null;
   const cedarMat = new THREE.MeshBasicMaterial({side:THREE.DoubleSide, alphaTest:.42});
   let cedarTex=null, cedarNear=null, cedarReady=false;
   function loadCedar(){
@@ -518,7 +516,6 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       },`cedar-crown-near-${key}`,true);
       crown.receiveShadow=false;
       addBreakaways(cg,key,'wood','pine',cedars,[trunks,crown],regular.length);
-      cg.userData.cedarTrees=layout.broadleaves;
     }
     if (broadGeo && layout.broadleaves.length > 0) {
       const placeBroadleaf = (im, i, it) => {
@@ -605,17 +602,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
         }
       return out;
     },
-    update(dt,info){
-      if(leaves&&cedarReady)leaves.update(dt,info,(x,z)=>{
-        let chosen, distance=20**2;
-        for(let gx=Math.floor((x-20)/1000);gx<=Math.floor((x+20)/1000);gx++)
-          for(let gz=Math.floor((z-20)/1000);gz<=Math.floor((z+20)/1000);gz++)
-            for(const tree of cellMeshes.get(gx+'_'+gz)?.userData.cedarTrees||[]){
-              const d=(tree.x-x)**2+(tree.z-z)**2;
-              if(d<distance&&!broken.has('broad_'+tree.x.toFixed(2)+'_'+tree.z.toFixed(2))){distance=d;chosen=tree;}
-            }
-        return chosen;
-      },getGroundY);
+    update(){
       if(!moving.size)return;
       const now=performance.now();
       for(const rec of moving)if(applyFall(rec,now))moving.delete(rec);
@@ -647,7 +634,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       broadGeo = null;
       moving.clear();broken.clear();
       sprayTex.dispose();
-      leaves?.dispose(); cedarNear?.dispose(); cedarTex?.dispose(); cedarMat.dispose();
+      cedarNear?.dispose(); cedarTex?.dispose(); cedarMat.dispose();
       [railMat, delinPostMat, delinRefMat, lampPoleMat, lampHeadMat, pineTrunkMat, pineCrownMat, broadMat].forEach((m) => m.dispose());
       group.removeFromParent();
     },

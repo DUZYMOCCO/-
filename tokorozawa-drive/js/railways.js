@@ -7,7 +7,7 @@
  *    西武新宿線（新所沢・航空公園）と外周幹線（池袋線・狭山線・武蔵野線等）へ複数編成を走らせる。
  * buildRailwayRoutes / TRACK_GAUGE / TRACK_CENTER_OFFSET は DOM / WebGL 非依存で単体テスト可能。
  */
-import { SEIBU_SHINJUKU_ROUTE, chainPolylines, buildPolylineTable, samplePolyline } from './town-life.js?v=58';
+import { SEIBU_SHINJUKU_ROUTE, chainPolylines, buildPolylineTable, samplePolyline } from './town-life.js?v=59';
 import {
   getRailElevation,
   UNDERPASS_BRIDGES,
