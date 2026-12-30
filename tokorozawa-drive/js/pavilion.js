@@ -1,6 +1,10 @@
 // Fictional modular exhibition pavilion. No structural data or real-world detailing.
+import { BOB_PANELS } from './bob-pavilion-track.js';
+
+const BAKE_FRAMES = 72;
+const collapseSeconds = 2.48;
 export const pavilionBounds = {minX:94,maxX:104,minZ:-1,maxZ:7,bldId:'pavilion'};
-export function createPavilion(T,root,sim,pbr,changed) {
+export function createPavilion(T,root,sim,pbr,changed,{baked=true}={}) {
   const x=99,z=3,y=sim.getGroundY(x,z);
   const group=new T.Group();
   group.name='pavilion'; group.position.set(x,y,z); root.add(group);
@@ -12,9 +16,18 @@ export function createPavilion(T,root,sim,pbr,changed) {
   const distant=new T.InstancedMesh(unit,material,8);
   group.add(walls,panes,distant);
   walls.castShadow=walls.receiveShadow=true;
-  const point=new T.Object3D(),col=new T.Color();
-  function add(mesh,a,b,c,w,h,d,tint,rx=0,ry=0,rz=0) {
-    point.position.set(a,b,c);point.rotation.set(rx,ry,rz);point.scale.set(w,h,d);point.updateMatrix();
+  const point=new T.Object3D(),col=new T.Color(),q0=new T.Quaternion(),q1=new T.Quaternion();
+  function add(mesh,a,b,c,w,h,d,tint,rx=0,ry=0,rz=0,track=null) {
+    point.position.set(a,b,c);point.rotation.set(rx,ry,rz);point.scale.set(w,h,d);
+    if(track){
+      const [pos,rot,frame]=track;
+      const i=Math.floor(frame), j=Math.min(i+1,BAKE_FRAMES), f=frame-i;
+      const v=k=>(pos[i*3+k]+(pos[j*3+k]-pos[i*3+k])*f)/1000;
+      point.position.set(v(0),v(1),v(2));
+      q0.fromArray(rot,i*4).normalize();q1.fromArray(rot,j*4).normalize();
+      point.quaternion.copy(q0.slerp(q1,f));
+    }
+    point.updateMatrix();
     mesh.setMatrixAt(mesh.count,point.matrix);
     if(tint)mesh.setColorAt(mesh.count,col.set(tint));
     mesh.count++;
@@ -25,17 +38,17 @@ export function createPavilion(T,root,sim,pbr,changed) {
   foundation.receiveShadow=true;
   group.add(foundation);
   const pieces=[];
-  function panel(a,b,c,w,h,d,color,delay,type='wall') {
+  function panel(a,b,c,w,h,d,color,delay,type='wall',bakeKey=null) {
     const id=pieces.length;
-    pieces.push({a,b,c,w,h,d,color,delay,type,id});
+    pieces.push({a,b,c,w,h,d,color,delay,type,id,bakeKey});
   }
   const cream='#f3e0be',blue='#215067',red='#d97043';
   for(let i=0;i<5;i++) {
     const a=i*2-4;
     panel(a,2.65,-3.84,1.98,5.4,.3,cream,.86+.09*i);
     panel(a,5.45,0,2,.32,8,blue,.74+.11*i);
-    panel(a,4.89,3.89,1.99,.74,.25,red,.32+.12*i);
-    panel(a,3.92,3.87,1.99,1.14,.25,cream,.52+.14*i);
+    panel(a,4.89,3.89,1.99,.74,.25,red,.32+.12*i,'wall',`panel${i}_0`);
+    panel(a,3.92,3.87,1.99,1.14,.25,cream,.52+.14*i,'wall',`panel${i}_1`);
     panel(a,3.23,4.07,1.99,.16,.82,blue,.12+.08*i);
     if(i!==2)panel(a,.54,3.82,1.98,1.12,.32,cream,.29+.08*i);
     panel(a,i===2?1.58:2.13,3.89,1.8,i===2?3:1.92,.055,null,0,'glass');
@@ -56,13 +69,19 @@ export function createPavilion(T,root,sim,pbr,changed) {
   function render(time) {
     walls.count=panes.count=distant.count=0;
     for (const p of pieces) {
-      const {a,b,c,w,h,d,color,type,delay,id}=p;
+      const {a,b,c,w,h,d,color,type,delay,id,bakeKey}=p;
       const t=time-delay;
       if (t<0) {
         add(type==='glass'?panes:walls,a,b,c,w,h,d,color);
         continue;
       }
       if (type==='glass')continue;
+      const motion=baked&&bakeKey&&BOB_PANELS[bakeKey];
+      if(motion){
+        const frame=BAKE_FRAMES*Math.min(1,t/(collapseSeconds-delay));
+        add(walls,a,b,c,w,h,d,color,0,0,0,[motion[0],motion[1],frame]);
+        continue;
+      }
       const side=a<0?-1:1;
       const span=.28+Math.sqrt(b/8.2);
       const u=Math.min(1,t/span),fall=u*u;
@@ -138,7 +157,7 @@ export function createPavilion(T,root,sim,pbr,changed) {
           if(!far)sounds.push('wall');
         }
       }
-      if(age>=2.48)phase='settled';
+      if(age>=collapseSeconds)phase='settled';
       render(age);visibility();
     },
     dispose(){for(const m of [walls,panes,distant])m.dispose();}

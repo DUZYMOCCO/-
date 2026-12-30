@@ -32,10 +32,10 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('release manifest matches the runtime version 1.12.1 and 90 5km-radius 5m terrain cells exist', () => {
+test('release manifest matches the runtime version 1.12.2 and 90 5km-radius 5m terrain cells exist', () => {
   const manifest = fs.readFileSync(path.join(ROOT, 'sw-assets.js'), 'utf8');
   assert.equal(manifest.match(/gameVersion:\s*'([^']+)'/)?.[1], GAME_VERSION);
-  assert.equal(GAME_VERSION, '1.12.1');
+  assert.equal(GAME_VERSION, '1.12.2');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 90);
   assert.equal(idx.radiusM, 5000);

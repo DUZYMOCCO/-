@@ -92,3 +92,30 @@ test('roadside broadleaf far canopy reaches its lightweight grounded stem',async
   assert.ok(stem.boundingBox.max.y>canopy.boundingBox.min.y);
   stem.dispose();
 });
+
+
+test('BOB tracks keep the whole facade identical, move the panels, and preserve stage colliders',()=>{
+  const make=baked=>{
+    const root=new THREE.Group(), sim=new DestructionSim();
+    const view=createPavilion(THREE,root,sim,{},()=>{},{baked});
+    const batch=root.children[0].children[0];
+    const mat=i=>{const m=new THREE.Matrix4();batch.getMatrixAt(i,m);return m.toArray();};
+    const blast=()=>sim.detonate(99,2,7,14,24);
+    const step=n=>{for(let i=0;i<n;i++)view.update(.05,{x:99,z:18});};
+    return {view,sim,mat,blast,step};
+  };
+  const a=make(true), b=make(false);
+  const before=a.mat(2);
+  assert.deepEqual(before,b.mat(2));
+  a.blast(); b.blast();a.step(25); b.step(25);
+  assert.notDeepEqual(a.mat(2),b.mat(2));
+  assert.deepEqual(a.view.colliders(),b.view.colliders());
+  a.step(40);b.step(40);
+  assert.equal(a.view.status().phase,'settled');
+  const settled=a.mat(2);
+  assert.ok(settled.every(Number.isFinite));
+  assert.ok(settled[13]>.08 && settled[13]<1);
+  a.step(40);assert.deepEqual(a.mat(2),settled);
+  a.sim.reset();a.view.reset();
+  assert.deepEqual(a.mat(2),before);
+});
