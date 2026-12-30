@@ -1,5 +1,6 @@
 import * as T from '../vendor/r188/three.module.min.js';
-import { SITE, centre, localGround, waterPlane, randomStream } from './rural-site.js?v=41';
+import { farmBlocksTree } from './rural-clearance.js?v=47';
+import { SITE, centre, localGround, waterPlane, randomStream, world } from './rural-site.js?v=41';
 import { batch, tree, windmill, farm } from './rural-art.js?v=41';
 import { tuft, shadeTexture, contactTexture, meadowGrain } from './rural-flora.js?v=41';
 import { paddyMirror } from './rural-water.js?v=41';
@@ -133,11 +134,18 @@ function verge(b, grass, detail, h, rand, site, roadLift = 0) {
   }
 }
 
-function grove(trees,shade,h,rand,site) {
+function grove(trees,shade,h,rand,site,roadMask) {
   const tones=['#b8d6c2','#e0ffd0','#d1e7de','#eff9c5','#cee7d3'];
   function plant(s,t,size,type){
+    // Draw RNG values even for blocked trees so every other tree stays unchanged.
+    const tint=tones[Math.floor(rand()*tones.length)], angle=rand()*PI;
+    if(farmBlocksTree(site,s,t,size))return;
+    if(roadMask){
+      const {x,z}=world(s,t,site);
+      if(roadMask(x,z,size*.49))return;
+    }
     const y=h(s,t);
-    tree(trees,s,y-.19,t,size,type,tones[Math.floor(rand()*tones.length)],rand()*PI);
+    tree(trees,s,y-.19,t,size,type,tint,angle);
     const p=(a,b)=>[s+a,h(s+a,t+b)+.114,t+b];
     const w=size*.44;
     shade.quad(p(-w,-w),p(w,-w),p(w,w),p(-w,w),'#ffffff');
@@ -256,7 +264,7 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
     }
   }
   verge(field,shoots,trim,h,rng,site,roadLift);
-  grove(trees,shade,h,rng,site);
+  grove(trees,shade,h,rng,site,opts.roadMask);
   backdrop(skyline,h(0,0),randomStream(site.seed));
   for (let j=0;j<14;j++){
     const a=j*2*PI/14-.16+.13*sin(j*17), w=58+rng()*82, height=32+rng()*72;

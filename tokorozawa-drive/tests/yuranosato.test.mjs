@@ -5,7 +5,7 @@ import { validateLandmarkSpec } from '../js/landmark-spec.js';
 import { isInReservedZone, YURAKU_NO_SATO_ZONE } from '../js/reserved-zones.js';
 import { findNearestRoadPose } from '../js/city-roads.js';
 import { sedan, sweepBox } from '../js/drive.js';
-import { ROAD, YURA_SPEC, YURA_START, bays, house, signs, wings, world, yuraBounds } from '../js/yura-site.js';
+import { ROAD, YURA_SPEC, YURA_START, bays, house, signs, wings, world, yuraBounds, yuraPlantingIsBlocked } from '../js/yura-site.js';
 
 const read = name => JSON.parse(readFileSync(new URL('../assets/map/' + name + '.json', import.meta.url), 'utf8'));
 const bodies = yuraBounds();
@@ -65,4 +65,12 @@ test('the gate has two solid wings and a walkable paved passage', () => {
     for (const x of [13.45,13.9,14.35]) assert.equal(blocked(x,z), false, [x,z].join(','));
   }
   for (const x of [9,18]) assert.equal(blocked(x,-6.8),true);
+});
+
+test('Yura planting clears lobby walls and occupied bays while keeping the planted forecourt', () => {
+  assert.equal(yuraPlantingIsBlocked(...house(-17.8+8*1.29,5.28),1.01),true);
+  assert.equal(yuraPlantingIsBlocked(...house(-17.8+9*1.29,5.28),1.01),true);
+  const {u,d}=bays[22];
+  assert.equal(yuraPlantingIsBlocked(u,d,.7),true);
+  assert.equal(yuraPlantingIsBlocked(...house(-15,5.28),1.01),false);
 });

@@ -254,6 +254,11 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
 /**
  * 3D沿道プロップ＆狭山丘陵森林マネージャ
  */
+export function makeRoadsideBroadleafStem(THREE) {
+  const stem=new THREE.CylinderGeometry(.095,.21,4.45,6);
+  stem.translate(0,2.225,0);
+  return stem;
+}
 export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajorRoads, getCellRoads } = {}) {
   const group = new THREE.Group();
   group.name = 'tokorozawa_roadside_race';
@@ -263,6 +268,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
   const pendingCells = new Map(); // key -> { gx, gz }
   let geos = null; // { guardrail, delineator_post, delineator_ref, lamp_pole, lamp_head, pine_trunk, pine_crown }
   let broadGeo = null;
+  const broadStem = makeRoadsideBroadleafStem(THREE);
   let disposed = false;
   let isNight = false;
 
@@ -325,12 +331,12 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     const cg = new THREE.Group();
     cg.name = `race_scenery_${key}`;
 
-    const mkInst = (geo, mat, items, applyFn, name) => {
+    const mkInst = (geo, mat, items, applyFn, name, frustumCulled = false) => {
       if (!geo || items.length === 0) return;
       const im = new THREE.InstancedMesh(geo, mat, items.length);
       im.name = name;
       im.receiveShadow = true;
-      im.frustumCulled = false; // managed per-cell by terrain-5m streaming
+      im.frustumCulled = frustumCulled; // broadleaf pairs also cull off-screen cells
       for (let i = 0; i < items.length; i++) {
         applyFn(im, i, items[i]);
       }
@@ -401,15 +407,20 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     }, `pc_${key}`);
 
     if (broadGeo && layout.broadleaves.length > 0) {
-      mkInst(broadGeo, broadMat, layout.broadleaves, (im, i, it) => {
+      const placeBroadleaf = (im, i, it) => {
         dummy.position.set(it.x, it.y - 0.15, it.z);
         dummy.rotation.set(0, it.yaw, 0);
-        dummy.scale.set(it.scale * 1.15, it.scale * 1.15, it.scale * 1.15);
+        dummy.scale.setScalar(it.scale * 1.15);
         dummy.updateMatrix();
         im.setMatrixAt(i, dummy.matrix);
+      };
+      // The far/mid GLB geometry is foliage-only; use the same stand-in stem as the avenue LOD.
+      mkInst(broadStem, pineTrunkMat, layout.broadleaves, placeBroadleaf, `bt_${key}`, true);
+      mkInst(broadGeo, broadMat, layout.broadleaves, (im, i, it) => {
+        placeBroadleaf(im, i, it);
         color.setRGB(0.75 + it.tint * 0.25, 0.85 + it.tint * 0.18, 0.65 + it.tint * 0.12);
         im.setColorAt(i, color);
-      }, `bc_${key}`);
+      }, `bc_${key}`, true);
     }
 
     if (cg.children.length > 0) {
@@ -423,6 +434,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     const cg = cellMeshes.get(key);
     if (!cg) return;
     cg.removeFromParent();
+    for(const mesh of cg.children)mesh.dispose?.();
     cellMeshes.delete(key);
   }
 
@@ -482,6 +494,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
         geos = null;
       }
       broadGeo?.dispose?.();
+      broadStem.dispose();
       broadGeo = null;
       sprayTex.dispose();
       [railMat, delinPostMat, delinRefMat, lampPoleMat, lampHeadMat, pineTrunkMat, pineCrownMat, broadMat].forEach((m) => m.dispose());

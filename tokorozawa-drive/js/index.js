@@ -5,13 +5,13 @@
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { YURA_START } from './yura-site.js?v=46';
+import { YURA_START } from './yura-site.js?v=47';
 import { RURAL_START } from './rural-site.js?v=41';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=45';
 import { createCityPlan } from './city-plan.js?v=36';
-import { createRoadMap } from './road-map.js?v=46';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=46';
-import { Konbini3DView } from './scene-controller.js?v=46';
+import { createRoadMap } from './road-map.js?v=47';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=47';
+import { Konbini3DView } from './scene-controller.js?v=47';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,

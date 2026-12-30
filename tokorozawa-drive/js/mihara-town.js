@@ -15,10 +15,10 @@ import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
 import { createFestivalBlock, walkingOffset } from './festival-block.js?v=45';
 import { createTownLife } from './town-life.js?v=40';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=44';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=47';
 import { createTerrain5m } from './terrain-5m.js?v=45';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=45';
+import { createRoadsideScenery } from './roadside-scenery.js?v=47';
 import { createRailways } from './railways.js?v=45';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=45';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
@@ -26,8 +26,8 @@ import { DestructionSim, createDestructionView } from './destruction-engine.js?v
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
 import { buildPlaceholderHouses } from './placeholder-houses.js?v=35';
-import { YURA_SPEC, yuraBounds } from './yura-site.js?v=46';
-import { createYuranosato } from './yuranosato.js?v=46';
+import { YURA_SPEC, yuraBounds } from './yura-site.js?v=47';
+import { createYuranosato } from './yuranosato.js?v=47';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);

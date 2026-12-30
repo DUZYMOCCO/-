@@ -6,6 +6,7 @@ import {GLTFLoader} from '../vendor/r188/GLTFLoader.js';
 import {avenueSpots,frontageBounds,streetZ} from '../js/avenue.js';
 import {DestructionSim} from '../js/destruction-engine.js';
 import {createPavilion} from '../js/pavilion.js';
+import {makeRoadsideBroadleafStem} from '../js/roadside-scenery.js';
 const asset=path=>readFileSync(new URL('../assets/avenue/'+path,import.meta.url));
 test('r188 and two BOB models share the loader graph and distinct LOD parts',async()=>{
   assert.equal(THREE.REVISION,'188');
@@ -79,4 +80,15 @@ test('sloping footprint at the east crossing keeps the shoulder passable',()=>{
   const ray=z=>sim.pickTarget(228,1,z,1,0,0,2).building;
   assert.equal(ray(25.53),null);
   assert.equal(ray(26.5).id,'strip');
+});
+
+test('roadside broadleaf far canopy reaches its lightweight grounded stem',async()=>{
+  const b=asset('spreading.glb');
+  const {scene}=await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'');
+  const canopy=scene.getObjectByName('far').geometry;
+  const stem=makeRoadsideBroadleafStem(THREE);
+  canopy.computeBoundingBox(); stem.computeBoundingBox();
+  assert.ok(Math.abs(stem.boundingBox.min.y)<1e-6);
+  assert.ok(stem.boundingBox.max.y>canopy.boundingBox.min.y);
+  stem.dispose();
 });

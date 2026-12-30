@@ -6,8 +6,9 @@
  *    共有テクスチャアトラスを使って軽量ストリーミング。
  * 3) 所沢温泉 湯楽の里（0570-072）保護ゾーンは絶対ノータッチ。
  */
+import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
 import { SITE } from './rural-site.js?v=41';
-import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=45';
+import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=47';
 import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=45';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 import { RESERVED_ZONES } from './reserved-zones.js?v=44';
@@ -38,11 +39,30 @@ export function createWorldScenery(scene, town) {
     return !!t5.hasCell(gx, gz);
   };
 
+  let activeRoadMask = null;
+  const siteCells = new Map();
+  function roadMaskWhenReady(site, roads) {
+    if(!roads?.getCellRoadsAt)return () => false;
+    let bounds=siteCells.get(site.id);
+    if(!bounds){
+      bounds=vegetationRoadCells(site);
+      siteCells.set(site.id,bounds);
+    }
+    const sideRoads=[];
+    for(const [gx,gz] of bounds.cells){
+      const paths=roads.getCellRoadsAt(gx,gz);
+      // Do not briefly show trees over the road before its cells stream in.
+      if(!paths)return null;
+      sideRoads.push(paths);
+    }
+    return buildVegetationRoadMask([...(roads.getMajorRoads?.()||[]),...sideRoads.flat()],bounds);
+  }
+
   function rebuildActiveRural(site) {
     activeRural?.dispose();
     if (!ruralShared) ruralShared = createRuralSharedAssets();
     activeRuralRoadLift = siteHas5m(site) ? 0.105 : 0;
-    activeRural = buildCountryside(scene, town.getGroundY, site, ruralShared, { roadLift: activeRuralRoadLift });
+    activeRural = buildCountryside(scene, town.getGroundY, site, ruralShared, { roadLift: activeRuralRoadLift, roadMask: activeRoadMask });
     activeRuralId = site.id;
   }
 
@@ -59,7 +79,8 @@ export function createWorldScenery(scene, town) {
   return {
     update(dt, camera, renderer, tod, carShadow, playerInfo = null) {
       const p = camera.position;
-      const roadsReady = !!town.getCityRoads?.()?.isReady?.();
+      const roads = town.getCityRoads?.();
+      const roadsReady = !!roads?.isReady?.();
       lastTod = tod;
       const day = isDayTod(tod);
 
@@ -84,8 +105,11 @@ export function createWorldScenery(scene, town) {
         }
       }
       if (!activeRural && bestSite && bestDist < 365 && roadsReady) {
-        rebuildActiveRural(bestSite);
-        activeRuralRange = bestDist;
+        activeRoadMask = roadMaskWhenReady(bestSite, roads);
+        if(activeRoadMask){
+          rebuildActiveRural(bestSite);
+          activeRuralRange = bestDist;
+        }
       }
       if (activeRural) {
         activeRural.update(dt, camera, renderer, tod, activeRuralRange, carShadow);

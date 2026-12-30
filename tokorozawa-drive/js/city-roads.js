@@ -413,6 +413,10 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     getLandmarks: () => data?.landmarks || [],
     getMajorRoads: () => majorRoads,
     getRailPolylines: () => railPolylines,
+    getCellRoadsAt(gx, gz) {
+      const key = gx + '_' + gz;
+      return cellRoadsMap.get(key) ?? (cellSet.has(key) ? null : []);
+    },
     getCellRoads() {
       const out = [];
       for (const segs of cellRoadsMap.values()) {

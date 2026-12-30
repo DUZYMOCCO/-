@@ -3,9 +3,9 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { batch,tree } from './rural-art.js?v=41';
 import { shadeTexture,contactTexture } from './rural-flora.js?v=41';
 import { randomStream } from './rural-site.js?v=41';
-import { ROAD,YURA_SPEC,world,house,frame,bays,signs } from './yura-site.js?v=46';
+import { ROAD,YURA_SPEC,world,house,frame,bays,signs,yuraPlantingIsBlocked } from './yura-site.js?v=47';
 import { lettering,tileMap,lampMap } from './yura-art.js?v=46';
-import { architecture } from './yura-house.js?v=46';
+import { architecture } from './yura-house.js?v=47';
 
 const {PI,cos,sin}=Math;
 const sides=[-1,1];
@@ -94,6 +94,11 @@ function build(parent,sample,pbr) {
   function shrub(u,d,r,h,lift=0,tone){
     const y=ground(u,d)+.04;
     const tint=tone||['#367338','#497222','#5e812e','#1c5938','#6f9432'][Math.floor(rng()*5)];
+    if(yuraPlantingIsBlocked(u,d,r)){
+      // Keep the downstream geometry stable when this shrub is clipped out.
+      for(let i=0;i<66;i++)rng();
+      return;
+    }
     const verts=[];
     for(let k=0;k<=5;k++){
       const v=k/5;

@@ -52,6 +52,22 @@ row(13,20.15,-.039,14,[0,2,6,7,12]);
 row(28,42.3,-.415,17,[1,2,4,7,11,14,15]);
 row(12.2,25,.99,5,[0,2,3]);
 
+// Planting must clear the actual rotated wings and the occupied parking bays.
+export function yuraPlantingIsBlocked(u,d,radius) {
+  const c=Math.cos(ANGLE),s=Math.sin(ANGLE);
+  const hx=(u+2)*c+(d-32)*s, hz=-(u+2)*s+(d-32)*c;
+  const hits=(x,z,x0,x1,z0,z1)=>
+    Math.max(0,x0-x,x-x1)**2+Math.max(0,z0-z,z-z1)**2 <= radius*radius;
+  if(wings.some(([,x0,x1,z0,z1])=>hits(hx,hz,x0,x1,z0,z1)))return true;
+  return bays.some(b=>{
+    if(!b.car)return false;
+    const dx=u-b.u,dz=d-b.d;
+    if(Math.abs(dx)>3+radius||Math.abs(dz)>3+radius)return false;
+    const cb=Math.cos(b.angle),sb=Math.sin(b.angle);
+    return hits(dx*cb+dz*sb,-dx*sb+dz*cb,-.9,.9,-2.03,2.03);
+  });
+}
+
 export function yuraBounds() {
   const list=[];
   function rect(id,u,d,w,l,angle,kind='solid') {
