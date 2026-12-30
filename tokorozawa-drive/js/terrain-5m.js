@@ -219,7 +219,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
     if (onCellReleased) onCellReleased(key, rec.gx, rec.gz);
   }
 
-  fetch(`${baseUrl}index.json?v=1`)
+  fetch(`${baseUrl}index.json?v=2`)
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json();
@@ -336,7 +336,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
         if (d > evictDist) releaseCell(key);
       }
 
-      if (loading.size >= 2) return;
+      if (loading.size >= 3) return;
       const candidates = prioritizeTerrainCells(cellMeta, px, pz, yaw, maxDist)
         .filter(({ key }) => {
           if (resident.has(key) || loading.has(key)) return false;
@@ -346,7 +346,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
           return false;
         });
 
-      for (const c of candidates.slice(0, 2 - loading.size)) {
+      for (const c of candidates.slice(0, 3 - loading.size)) {
         loadCellByCoords(c.gx, c.gz, { pinned: TERRAIN_5M_CORE_KEYS.includes(c.key) });
       }
     },

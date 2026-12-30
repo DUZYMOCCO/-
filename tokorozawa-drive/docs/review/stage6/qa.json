@@ -5,7 +5,7 @@
     "cityReady": true,
     "coreLoaded": true,
     "grade": {
-      "underpasses": 2,
+      "underpasses": 6,
       "viaducts": 2,
       "crossings": 8,
       "activeCrossingIds": [
@@ -26,6 +26,34 @@
           "bridgeY": -0.68,
           "roadY": -5.31,
           "clearance": 3.38
+        },
+        {
+          "id": "nishi_tokorozawa_ik_cut",
+          "name": "西所沢北・西武池袋線ガード（地下道）",
+          "bridgeY": 13.16,
+          "roadY": 13.41,
+          "clearance": -1.5
+        },
+        {
+          "id": "tokorozawa_west_cut",
+          "name": "所沢駅西ガード（地下道）",
+          "bridgeY": 5.56,
+          "roadY": 0.83,
+          "clearance": 3.48
+        },
+        {
+          "id": "shimo_yamaguchi_cut",
+          "name": "下山口北・西武狭山線ガード（地下道）",
+          "bridgeY": 2.85,
+          "roadY": -0.76,
+          "clearance": 2.56
+        },
+        {
+          "id": "nishi_tokorozawa_station_cut",
+          "name": "西所沢駅東ガード（地下道）",
+          "bridgeY": 8.1,
+          "roadY": 3.74,
+          "clearance": 3.31
         }
       ]
     },
@@ -80,8 +108,8 @@
     "roadAtCarY": -3.62,
     "roadAtBridgeY": -3.2,
     "railAtBridgeY": 1.84,
-    "calls": 691,
-    "tris": 1289401
+    "calls": 737,
+    "tris": 1316259
   },
   "02": {
     "roadY": -5.31,

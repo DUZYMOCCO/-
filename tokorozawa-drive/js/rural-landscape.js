@@ -73,7 +73,7 @@ function riceField(water, bank, shoots, plane, h, [a,b,side,outer], rng) {
     const offset=(v,d,y)=>[v[0]+normal[0]*d,v[1]+y,v[2]+normal[1]*d];
     const repeat=[0,0,Math.hypot(q[0]-p[0],q[2]-p[2])/2,.35];
     for(const k of sides){
-      bank.quad(offset(p,k*.48,-.05),offset(q,k*.48,-.05),offset(q,k*.21,ht),offset(p,k*.21,ht),
+      bank.quad(offset(p,k*.48,-.48),offset(q,k*.48,-.48),offset(q,k*.21,ht),offset(p,k*.21,ht),
         '#739a25',.31,.99,repeat);
     }
     bank.quad(offset(p,-.21,ht),offset(q,-.21,ht),offset(q,.21,ht),offset(p,.21,ht),'#b7cd51',1,1,repeat);
@@ -96,7 +96,7 @@ function riceField(water, bank, shoots, plane, h, [a,b,side,outer], rng) {
   }
 }
 
-function verge(b, grass, detail, h, rand, site) {
+function verge(b, grass, detail, h, rand, site, roadLift = 0) {
   for(const side of sides) {
     const p=(x,d,dy=0)=>{
       const z=centre(x,site)+side*d;
@@ -106,28 +106,28 @@ function verge(b, grass, detail, h, rand, site) {
       function strip(d,e,y,col,light=1) {
         b.quad(p(x,d,y),p(x+1,d,y),p(x+1,e,y),p(x,e,y),col,light);
       }
-      strip(2.22,2.32,.089,'#f5efd0',.85);
-      strip(2.48,2.94,.063,'#b8b28a',.81+rand()*.2);
-      b.quad(p(x,2.94,.063),p(x+1,2.94,.063),p(x+1,4.33,.018),p(x,4.33,.018),turf,.85+rand()*.14);
+      strip(2.22,2.32,.089+roadLift,'#f5efd0',.85);
+      strip(2.48,2.94,.063+roadLift,'#b8b28a',.81+rand()*.2);
+      b.quad(p(x,2.94,.063+roadLift),p(x+1,2.94,.063+roadLift),p(x+1,4.33,.018+roadLift),p(x,4.33,.018+roadLift),turf,.85+rand()*.14);
       if((x+150)%27===0) {
         const pole=p(x,2.98);
         const at=y=>[pole[0],pole[1]+y,pole[2]];
-        detail.rod(at(0),at(.64),.052,'#e4e5d8',.045);
-        detail.rod(at(.64),at(.76),.055,'#373c39');
-        detail.rod(at(.76),at(.86),.074,'#fbb323');
+        detail.rod(at(-.25),at(.64+roadLift),.052,'#e4e5d8',.045);
+        detail.rod(at(.64+roadLift),at(.76+roadLift),.055,'#373c39');
+        detail.rod(at(.76+roadLift),at(.86+roadLift),.074,'#fbb323');
       }
       // Open sections between split timber rails, so the water is visible at road height.
       if(site.rails.some(([a,b,k])=>k===side && x>=a && x<b) && x%4===0 && abs(x%56)>8){
         const q=(i,y)=>p(x+i,3.64,y);
-        detail.rod(q(0,-.12),q(0,.84),.075,'#886236',.066,5);
-        if (abs((x+4)%56)>8)for(const ht of [.39,.72]) detail.rod(q(0,ht),q(4,ht),.048,'#ab8153');
+        detail.rod(q(0,-.25),q(0,.84+roadLift),.075,'#886236',.066,5);
+        if (abs((x+4)%56)>8)for(const ht of [.39+roadLift,.72+roadLift]) detail.rod(q(0,ht),q(4,ht),.048,'#ab8153');
       }
       const patch=sin(x*.145+side*1.7)+sin(x*.46)*.64;
       for(let i=0;i<7;i++) {
         const [s,y,t]=p(x+rand(),3.14+rand()*.95);
         const type=patch>.21 && i%2===0 ? (patch>1.05 ? 4 : 5+i%3) : (2+i%2);
         const angle = i%2===0 ? (.5+rand()) : -.74;
-        tuft(grass,s,y-.008,t,(type>=4 ? .44 : .23)+rand()*.27,.56+rand()*.41,type,angle,.78+rand()*.32);
+        tuft(grass,s,y-.008+roadLift,t,(type>=4 ? .44 : .23)+rand()*.27,.56+rand()*.41,type,angle,.78+rand()*.32);
       }
     }
   }
@@ -211,7 +211,8 @@ export function createRuralSharedAssets() {
   };
 }
 
-export function buildCountryside(scene, ground, site, shared = null) {
+export function buildCountryside(scene, ground, site, shared = null, opts = {}) {
+  const roadLift = Number.isFinite(opts.roadLift) ? opts.roadLift : 0;
   const h=localGround(ground,site), waterBase=waterPlane(h,site);
   const group=new T.Group();
   group.name=site.id ? ('rural_' + site.id) : 'shimotomi-countryside';
@@ -223,28 +224,38 @@ export function buildCountryside(scene, ground, site, shared = null) {
   const field=batch(), houses=batch(), shade=batch(), clouds=batch();
   for(const plot of (site.tea||[]))plantation(tea,field,h,plot,rng,site);
 
-  // Filter paddies dynamically against live ground height so water never floats or buries deeply
+  // Filter paddies dynamically against live ground height (accommodating real 5m micro-relief)
   const safeRice=(site.rice||[]).filter(([a,b,side,outer])=>{
     for(let s=a;s<=b;s+=Math.max(4,(b-a)/6))for(const d of [5,outer*0.5,outer]){
       const diff=waterBase.level(s,side*d)-h(s,side*d);
-      if(diff<-0.154||diff>0.06)return false;
+      if(diff<-0.75||diff>0.55)return false;
     }
     return true;
   });
   for(const plot of safeRice)riceField(paddy,field,shoots,waterBase,h,plot,rng);
 
+  const floorHeight=(s,t)=>{
+    let y=h(s,t)-.154;
+    for(let i=0;i<safeRice.length;i++){
+      const [a,b,side,outer]=safeRice[i];
+      if(s>=a-3&&s<=b+3&&side*t>=3.5&&side*t<=outer+2){
+        y=min(y,waterBase.level(s,t)-.14);
+      }
+    }
+    return y;
+  };
   for (const side of sides) {
     for(let a=site.first-1;a<site.last;a+=6) {
       let before;
       for(let j=0;j<=21;j++){
         const t=side*(3.65+j*6);
-        const pts=[a,a+6].map(s=>[s,h(s,t)-.154,t]);
+        const pts=[a,a+6].map(s=>[s,floorHeight(s,t),t]);
         if(before)field.quad(before[0],before[1],pts[1],pts[0],j>13?'#527c2b':'#82a237',.89,.97);
         before=pts;
       }
     }
   }
-  verge(field,shoots,trim,h,rng,site);
+  verge(field,shoots,trim,h,rng,site,roadLift);
   grove(trees,shade,h,rng,site);
   backdrop(skyline,h(0,0),randomStream(site.seed));
   for (let j=0;j<14;j++){
@@ -311,7 +322,7 @@ export function buildCountryside(scene, ground, site, shared = null) {
       if(carShadow?.visible){
         const q=contact.position.copy(carShadow.position).sub(group.position).applyQuaternion(inverse);
         contact.visible=q.x>site.first && q.x<site.last && abs(q.z-centre(q.x,site))<3.1;
-        q.y+=.032;
+        q.y+=.032+roadLift;
         contact.quaternion.copy(inverse).multiply(carShadow.quaternion);
       }
       time+=dt;

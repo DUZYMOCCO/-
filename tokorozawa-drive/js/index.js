@@ -6,11 +6,11 @@ import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
 import { RURAL_START } from './rural-site.js?v=41';
-import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=42';
+import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=45';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=36';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=44';
-import { Konbini3DView } from './scene-controller.js?v=44';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=45';
+import { Konbini3DView } from './scene-controller.js?v=45';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,

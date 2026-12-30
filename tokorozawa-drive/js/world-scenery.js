@@ -6,11 +6,11 @@
  *    共有テクスチャアトラスを使って軽量ストリーミング。
  * 3) 所沢温泉 湯楽の里（0570-072）保護ゾーンは絶対ノータッチ。
  */
-import { SITE } from './rural-site.js?v=43';
-import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=43';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=43';
-import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=43';
-import { RESERVED_ZONES } from './reserved-zones.js?v=43';
+import { SITE } from './rural-site.js?v=41';
+import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=45';
+import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=45';
+import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
+import { RESERVED_ZONES } from './reserved-zones.js?v=44';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 
 const ALL_RURAL = [
@@ -24,14 +24,43 @@ export function createWorldScenery(scene, town) {
   let activeRural = null;
   let activeRuralId = null;
   let activeRuralRange = Infinity;
-  const activeFestivals = new Map(); // id -> controller
+  let activeRuralRoadLift = 0;
+  let lastInfo = null;
+  let lastTod = 'noon';
+  const activeFestivals = new Map(); // id -> { ctrl, spec, roadLift }
 
   const isDayTod = (tod) => !!(TIME_PRESETS[tod] ? TIME_PRESETS[tod].isDay : true);
+  const siteHas5m = (s) => {
+    const t5 = town.getTerrain5m?.();
+    if (!t5?.hasCell) return false;
+    const gx = Math.floor(s.x / 1000);
+    const gz = Math.floor(s.z / 1000);
+    return !!t5.hasCell(gx, gz);
+  };
+
+  function rebuildActiveRural(site) {
+    activeRural?.dispose();
+    if (!ruralShared) ruralShared = createRuralSharedAssets();
+    activeRuralRoadLift = siteHas5m(site) ? 0.105 : 0;
+    activeRural = buildCountryside(scene, town.getGroundY, site, ruralShared, { roadLift: activeRuralRoadLift });
+    activeRuralId = site.id;
+  }
+
+  function rebuildFestival(spec) {
+    const prev = activeFestivals.get(spec.id);
+    if (prev) prev.ctrl.dispose();
+    if (!festShared) festShared = createFestivalSharedAssets();
+    const roadLift = siteHas5m(spec) ? 0.18 : 0;
+    const ctrl = createCorridorFestival(scene, town.getGroundY, spec, festShared, { roadLift });
+    if (lastInfo) ctrl.update(0, lastInfo, isDayTod(lastTod));
+    activeFestivals.set(spec.id, { ctrl, spec, roadLift });
+  }
 
   return {
     update(dt, camera, renderer, tod, carShadow, playerInfo = null) {
       const p = camera.position;
       const roadsReady = !!town.getCityRoads?.()?.isReady?.();
+      lastTod = tod;
       const day = isDayTod(tod);
 
       // ---- 1. Rural / Forest Streaming (Strictly max 1 active zone & <= 1 water mirror RT) ----
@@ -55,9 +84,7 @@ export function createWorldScenery(scene, town) {
         }
       }
       if (!activeRural && bestSite && bestDist < 365 && roadsReady) {
-        if (!ruralShared) ruralShared = createRuralSharedAssets();
-        activeRural = buildCountryside(scene, town.getGroundY, bestSite, ruralShared);
-        activeRuralId = bestSite.id;
+        rebuildActiveRural(bestSite);
         activeRuralRange = bestDist;
       }
       if (activeRural) {
@@ -66,22 +93,36 @@ export function createWorldScenery(scene, town) {
 
       // ---- 2. Outer Arterial Festival Corridors (245m build / 315m dispose) ----
       const info = playerInfo || { x: p.x, z: p.z, drive: false };
+      lastInfo = info;
       for (let i = 0; i < ARTERIAL_FESTIVAL_SITES.length; i++) {
         const spec = ARTERIAL_FESTIVAL_SITES[i];
         const d = Math.hypot(p.x - spec.x, p.z - spec.z);
         const existing = activeFestivals.get(spec.id);
         if (existing) {
           if (d > 315) {
-            existing.dispose();
+            existing.ctrl.dispose();
             activeFestivals.delete(spec.id);
           } else {
-            existing.update(dt, info, day);
+            existing.ctrl.update(dt, info, day);
           }
         } else if (d < 245 && roadsReady) {
-          if (!festShared) festShared = createFestivalSharedAssets();
-          const ctrl = createCorridorFestival(scene, town.getGroundY, spec, festShared);
-          ctrl.update(dt, info, day);
-          activeFestivals.set(spec.id, ctrl);
+          rebuildFestival(spec);
+        }
+      }
+    },
+    refreshForCell(gx, gz) {
+      const x0 = gx * 1000 - 380, x1 = (gx + 1) * 1000 + 380;
+      const z0 = gz * 1000 - 380, z1 = (gz + 1) * 1000 + 380;
+      if (activeRural && activeRuralId) {
+        const site = ALL_RURAL.find((s) => s.id === activeRuralId);
+        if (site && site.x >= x0 && site.x <= x1 && site.z >= z0 && site.z <= z1) {
+          rebuildActiveRural(site);
+        }
+      }
+      for (const entry of activeFestivals.values()) {
+        const sp = entry.spec;
+        if (sp.x >= x0 && sp.x <= x1 && sp.z >= z0 && sp.z <= z1) {
+          rebuildFestival(sp);
         }
       }
     },
@@ -89,6 +130,7 @@ export function createWorldScenery(scene, town) {
       return {
         activeRuralId,
         activeRuralHasWater: !!activeRural?.hasWater,
+        activeRuralRoadLift,
         activeFestivalIds: [...activeFestivals.keys()],
         totalRuralSites: ALL_RURAL.length,
         totalFestivalSites: ARTERIAL_FESTIVAL_SITES.length,
@@ -99,7 +141,7 @@ export function createWorldScenery(scene, town) {
       activeRural?.dispose();
       activeRural = null;
       activeRuralId = null;
-      for (const ctrl of activeFestivals.values()) ctrl.dispose();
+      for (const entry of activeFestivals.values()) entry.ctrl.dispose();
       activeFestivals.clear();
       ruralShared?.dispose();
       ruralShared = null;

@@ -1,5 +1,20 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-30 · v1.10.0（SW `v12`）第7段階 半径5km圏90セル5m実地形展開＆景観調和（`v1.9.1` 統合・湯楽の里0570-072完全保護）
+
+- **やったこと**:
+  1. `scripts/bake_terrain_5m.py` を拡張し、半径5km圏の全 **90セル**（既存16＋新規74、`201×201` Int16 LE）を国土地理院 PNG標高タイルでベイク。`dem5a_png` 119/119 枚＋欠損部のみ `dem_png` 21/21 枚で補完し、所要10.4秒・総容量6.94MB・**隣接157組すべて境界誤差 `0 cm`**。[標高＆傾斜マップ](review/terrain/elevation_slope.png) を目視確認後、`scripts/.cache_gsi_dem` を完全削除。
+  2. 実5m DEM 90セルで鉄道×幹線道路を再監査し、新発見の掘り割り4基（西所沢北・所沢駅西・下山口北・西所沢駅東）を `js/railway-grade.js` へ追加（アンダーパス橋梁計 **6基**）。
+  3. 下富見本（`t2_-1.bin`・`t3_-1.bin`）および広域サイトを実5m DEMで再検証し、凹凸の大きかった `rural_00` / `rural_03` を `forest` モードへ自動切替。5km圏の空き区画を補い、幹線お祭り **24か所**（うち5km圏20か所）・田園＆森林 **21か所**（下富見本含む：`tea+paddy` 5か所・風車3基、`forest` 16か所）へ拡充。湯楽の里（`0570-072`＋バッファ）は完全除外を維持。
+  4. 5m実地形とのランタイム調和：`js/roadside-scenery.js` に `isInsideSceneryZone()` を追加し下富・田園／森林・お祭り・湯楽の里への誤配置をゼロ化。`js/rural-landscape.js` / `js/festival-block.js` / `js/world-scenery.js` に `roadLift`・水田床面クランプ・畔スカート深埋設（`-0.48m`）・`refreshForCell()` 連動を追加し、`js/terrain-5m.js` は `index.json?v=2`・同時ロード3本化。
+  5. `origin/main` の `v1.9.1`（`59df2f46`: `js/stream-scan.js` 走査ゲート・静的建物フラスタムカリング・非表示時爆破レイキャスト省略・HUD差分更新）をリベース統合し、SW **`v12`**（`190` ファイル）・変更モジュール `?v=45` へ統一。
+- **検証結果（PC Chromium）**:
+  - `node --test --test-concurrency=1 tests\*.test.mjs`：**126/126 合格**（`stream-scan.test.mjs` 3件・90セル全5km網羅・157組0cmシーム・6橋梁クリアランス＆勾配・沿道プロップ誤配置ゼロ・湯楽の里ゼロ侵入・`sw-assets.js` 版一致）。
+  - `scripts/world_scenery_qa.py`：**合格**（5枚すべて `t5Count: 90, t5HasNeed: true`、目視確認済み：お祭り幹線・茶畑と水田の月夜・雑木林・湯楽の里保護区画・下富見本）。
+  - `scripts/stage6_qa.py`・`scripts/terrain_5m_qa.py`：**合格**（回帰なし）。
+  - `scripts/route_qa.py cache`：**合格**（`game-tokorozawa-drive-v12`, `1.10.0`, `terrainCells: 90`, `lazyBin: True` [t-5_-4・t2_-1 ともに遅延キャッシュ], `190` ファイル, 旧 `v11` パージ確認）。
+- **残したこと**: **iPhone実機での走行FPS・メモリ・ストリーミング切替は未検証**。5km圏外（`5km〜7.7km` の残り29セル）は次段階で必要に応じて展開。
+
 ## 2026-12-30 · v1.9.0（SW `v10`）広域お祭り幹線＆田園・森林ストリーミング展開（湯楽の里0570-072完全保護）
 
 - **やったこと**:

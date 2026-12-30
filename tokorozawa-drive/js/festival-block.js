@@ -328,7 +328,8 @@ function softSpotsWithTex(spots, map, glow, flat = !glow) {
  * 任意の幹線道路（幅 8m / 15m）にローカル座標 (s, t) で祝祭区間を展開する。
  * shared テクスチャを共有し、dispose() では共有アセットを破棄しない。
  */
-export function createCorridorFestival(parent, ground, spec, shared) {
+export function createCorridorFestival(parent, ground, spec, shared, opts = {}) {
+  const roadLift = Number.isFinite(opts.roadLift) ? opts.roadLift : 0;
   const len = spec.length || 88;
   const halfLen = len * 0.5;
   const halfW = spec.halfW || 4.0;
@@ -358,7 +359,7 @@ export function createCorridorFestival(parent, ground, spec, shared) {
   const solids = makeBatch(), prints = makeBatch(), lights = [];
   const rand = sequence(spec.seed || 29121);
 
-  const post = (s, t, top, r, color, from = localY(s, t) + .12) => {
+  const post = (s, t, top, r, color, from = localY(s, t) - .25) => {
     solids.rings([[s, from, t, r, r, .66], [s, top, t, r, r, 1.1]], color, 8);
   };
   const bulb = (s, y, t, r, tint) => {
@@ -477,7 +478,7 @@ export function createCorridorFestival(parent, ground, spec, shared) {
   // Confetti foil near shoulders
   for (let i = 0; i < 240; i++) {
     const s = -halfLen + rand() * len, t = sides[i % 2] * (halfW - 0.15 - rand() ** 2 * 1.1);
-    const y = localY(s, t) + .045;
+    const y = localY(s, t) + .045 + roadLift;
     const ds = rand() * .14 - .07;
     solids.quad([s, y, t], [s + ds, y, t + .08], [s + ds + .038, y, t + .06],
       [s + .038, y, t - .02], colors[i % colors.length]);
@@ -486,7 +487,7 @@ export function createCorridorFestival(parent, ground, spec, shared) {
   const glow = softSpotsWithTex(lights, shared.glowTex, true);
   const spill = softSpotsWithTex([...gates, ...strings].flatMap(s => sides.map(sd => {
     const t = sd * (halfW * 0.65);
-    return [s, localY(s, t) + .06, t, 7.8, '#ffac60'];
+    return [s, localY(s, t) + .06 + roadLift, t, 7.8, '#ffac60'];
   })), shared.glowTex, true, true);
   spill.material.opacity = .24;
   group.add(solids.mesh(decor), prints.mesh(art), glow, spill);

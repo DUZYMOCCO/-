@@ -1,13 +1,22 @@
-# 所沢ドライブシミュレータ 3D — 現在地（`v1.9.0`）
+# 所沢ドライブシミュレータ 3D — 現在地（`v1.10.0`）
 
 > **次セッション引き継ぎ資料**: 技術仕様・座標系・方針・落とし穴の全体像は [HANDOVER_SPEC.md](HANDOVER_SPEC.md)、ランドマーク差し替え規格は [LANDMARK_SPEC.md](LANDMARK_SPEC.md)、変更履歴は [WORK_REPORT.md](WORK_REPORT.md) を参照。
 
-- **手元の版**　ゲーム `v1.9.0` / SWキャッシュ `game-tokorozawa-drive-v10` / ハブ `studio-shell-v245`。`v1.8.0`（第6段階：鉄道独立高度・アンダーパス・高架橋・稼働踏切）の上に、**広域お祭り幹線14か所＋田園（茶畑・水田）6か所＋狭山雑木林6か所（下富見本と合わせ計13か所）のストリーミング展開**を実装。
-- **広域景観ストリーミング**　[広域お祭り幹線（15m道路）](review/world-scenery/01_outer_festival_arterial.png) ・ [郊外の茶畑と水田（夕景）](review/world-scenery/02_outer_rural_valley.png) ・ [狭山雑木林と茶畝（反射RTゼロ）](review/world-scenery/03_outer_forest_hill.png) ・ [湯楽の里（完全ノータッチ保護）](review/world-scenery/04_yuraku_reserved_untouched.png) ・ [下富見本（回帰OK）](review/world-scenery/05_shimotomi_regression.png)
-- **第6段階：鉄道独立高度＆稼働踏切**　[新所沢駅南ガード](review/stage6/01_underpass_shintokorozawa.png) ・ [国道463号ガード](review/stage6/02_underpass_kokukoen_r463.png) ・ [稼働踏切（夕景・月夜）](review/stage6/03_level_crossing_active.png) ・ [武蔵野線・東所沢高架橋](review/stage6/04_viaduct_musashino.png)
-- **起動**　タイトル「美原町を走る」「下富の茶畑を走る」「西武球場前の坂を走る」、走行メニュー `☰` 内の「🚆 ガード＆踏切」から新所沢ガード＆踏切へ直接移動可能。各広域お祭り・田園・森林は走行で近づくと自動ストリーミング生成・離脱時自動解放。
-- **保護区画（ノータッチ）**　`js/reserved-zones.js` にて **所沢温泉 湯楽の里**（埼玉県所沢市下富604、広域計画 `0570-072`、`bounds: { minX: 1945, maxX: 2510, minZ: 127, maxZ: 980 }`）を完全除外。全お祭り・田園・森林・沿道プロップがゼロ侵入であることを単体テストおよび実画面で検証済み。
-- **確認結果（PC Chromium）**　Node **122/122 合格**、`scripts/world_scenery_qa.py` 合格（エラー0、描画呼び出し 105〜130回）、`scripts/stage6_qa.py` 合格、`scripts/terrain_5m_qa.py` 合格、`scripts/route_qa.py cache` 合格（`game-tokorozawa-drive-v10`, `189` ファイル, 旧 `v9` パージ確認）。**iPhone実機は未検証**。
+- **手元の版**　ゲーム `v1.10.0` / SWキャッシュ `game-tokorozawa-drive-v12` / ハブ `studio-shell-v245`。第7段階の先行パイロットとして **半径5km圏90セル（既存16＋新規74、総容量6.94MB、境界段差0cm/157組）を5m実地形化** し、5km圏のお祭り幹線・田園・森林を実5m標高基準で拡充・調和調整（`v1.9.1` の描画・走査軽量化 `59df2f46` をリベース統合済み）。
+- **5km圏 5m実地形レポート**　[標高＆傾斜マップ（90セル）](review/terrain/elevation_slope.png) ・ [地形数値レポート](review/terrain/terrain_report.json)
+- **広域景観ストリーミング（実5m地形適応済み）**　[5kmお祭り幹線（15m道路）](review/world-scenery/01_outer_festival_arterial.png) ・ [5km茶畑と水田（夕景・月夜）](review/world-scenery/02_outer_rural_valley.png) ・ [5km狭山雑木林と茶畝](review/world-scenery/03_outer_forest_hill.png) ・ [湯楽の里（実5m地形・完全ノータッチ保護）](review/world-scenery/04_yuraku_reserved_untouched.png) ・ [下富見本（実5m地形で回帰OK）](review/world-scenery/05_shimotomi_regression.png)
+- **第6段階：鉄道独立高度＆稼働踏切（6アンダーパス対応）**　[新所沢駅南ガード](review/stage6/01_underpass_shintokorozawa.png) ・ [国道463号ガード](review/stage6/02_underpass_kokukoen_r463.png) ・ [稼働踏切（夕景・月夜）](review/stage6/03_level_crossing_active.png) ・ [武蔵野線・東所沢高架橋](review/stage6/04_viaduct_musashino.png)
+- **起動**　タイトル「美原町を走る」「下富の茶畑を走る」「西武球場前の坂を走る」、走行メニュー `☰` 内の「🚆 ガード＆踏切」から新所沢ガード＆踏切へ直接移動可能。
+- **保護区画（ノータッチ）**　`js/reserved-zones.js` にて **所沢温泉 湯楽の里**（埼玉県所沢市下富604、広域計画 `0570-072`、`bounds: { minX: 1945, maxX: 2510, minZ: 127, maxZ: 980 }`）を完全除外。並行開発中の湯楽の里プロジェクトと干渉しないよう、全生成物（お祭り・田園・森林・沿道プロップ）でゼロ侵入を維持（`t2_0.bin` は純粋な地表面標高のみ）。
+- **確認結果（PC Chromium）**　Node **126/126 合格**、`scripts/world_scenery_qa.py` 合格（全5枚で90セル認識＆実5mセル読込・目視確認済み）、`scripts/stage6_qa.py` 合格、`scripts/terrain_5m_qa.py` 合格、`scripts/route_qa.py cache` 合格（`game-tokorozawa-drive-v12`, `190` ファイル, 90セル遅延キャッシュ確認, 旧 `v11` パージ確認）。**iPhone実機は未検証**。
+
+## 第7段階（半径5km圏パイロット・v1.10.0）
+
+- `scripts/bake_terrain_5m.py` を拡張し、半径5km圏の全90セル（1km×1km、`201×201` Int16 LE）を国土地理院 PNG標高タイル（DEM5A優先・欠損34セルのみ DEM10B 補完）でベイク。境界シーム誤差 **`0 cm`**（隣接157組）、総容量 **`6.94 MB`**（SWはコア4セルのみプリキャッシュし、残り86セルはオンデマンド遅延キャッシュ）。
+- 5m実地形監査で新発見した4か所の掘り割り（西所沢北・所沢駅西・下山口北・西所沢駅東）を `js/railway-grade.js` へ追加（アンダーパス橋梁計 **6基**）。
+- 5m実地形基準でサイトを再分類・拡充（[world-scenery-sites.js](../js/world-scenery-sites.js)）：幹線お祭り **24か所**（うち5km圏20か所）、田園・森林 **21か所**（下富見本含む：`tea+paddy` 5か所・風車3基、`forest` 16か所）。
+- 5m実地形とのランタイム調和：`js/roadside-scenery.js` が `isInsideSceneryZone()` で下富・全田園／森林・全お祭り・湯楽の里への誤配置をゼロ化。`js/rural-landscape.js` / `js/festival-block.js` / `js/world-scenery.js` が5mセル読込時に `roadLift`・水田床面クランプ・畔スカート深埋設で自動追従。`js/terrain-5m.js` は同時ロードを `3` 本へ引き上げ。
+- `v1.9.1`（`59df2f46`）統合：`js/stream-scan.js` によるタイル走査抑制、静的建物バッチのフラスタムカリング、メニュー非表示時の爆破レイキャスト省略、HUD テキスト・マーカー差分更新をすべて維持したまま SW **`v12`**（`190` ファイル）へ更新。
 
 ## 広域お祭り幹線＆田園・森林展開（v1.9.0）
 
@@ -69,14 +78,15 @@
 
 ## 次のステップ（所沢市全域・実地形再現計画の続き）
 
-1. **第6段階**: 鉄道・踏切・高架橋・地下道の独立高度設計（地表面DEMとの分離）
-2. **第7段階**: 優先16セル以外の所沢市全域へ `bake_terrain_5m.py` を展開（幹線は [FESTIVAL_BLOCK.md](FESTIVAL_BLOCK.md) 手順でお祭り区画、その他は[下富の見本](RURAL_TEMPLATE.md)を使って森と田園に分ける）
-3. **第8段階**: iPhone実機でのメモリ・ストリーミング・走行FPS実測（特にフェス密集区間と田園進入時）
+1. **第7段階（残り29セル）**: 5km圏外（`5km〜7.7km`）の残り29セルへ `bake_terrain_5m.py` を展開（幹線は [FESTIVAL_BLOCK.md](FESTIVAL_BLOCK.md) 手順でお祭り区画、その他は[下富の見本](RURAL_TEMPLATE.md)を使って森と田園に分ける）
+2. **第8段階**: iPhone実機でのメモリ・ストリーミング・走行FPS実測（特にフェス密集区間と田園進入時）
 
 ## 動作確認コマンド
 ```powershell
-Set-Location D:\Tokorozawa_Rural\tokorozawa-drive
+Set-Location D:\Konbini_Astra_430\tokorozawa-drive
 node --test --test-concurrency=1 tests\*.test.mjs
+python -B -X utf8 scripts/world_scenery_qa.py
+python -B -X utf8 scripts/stage6_qa.py
 python -B -X utf8 scripts/terrain_5m_qa.py
 python -B -X utf8 scripts/route_qa.py cache
 ```

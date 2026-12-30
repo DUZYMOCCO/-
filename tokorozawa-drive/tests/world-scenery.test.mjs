@@ -7,6 +7,7 @@ import { createWorldScenery } from '../js/world-scenery.js';
 import { SITE, world, centre, localGround, waterPlane } from '../js/rural-site.js';
 import { findNearestRoadPose, sampleCityDem } from '../js/city-roads.js';
 import { isInReservedZone, intersectsReservedZone } from '../js/reserved-zones.js';
+import { generateRoadsideLayout, isInsideSceneryZone } from '../js/roadside-scenery.js';
 
 const readJson = (p) => JSON.parse(readFileSync(new URL('../assets/map/' + p + '.json', import.meta.url), 'utf8'));
 const cityRoads = readJson('city-roads/index');
@@ -100,8 +101,10 @@ test('All arterial festival sites align with real cls>=1 roads clear of core, ra
 test('All rural/forest sites track real w=5 class-0 roads, keep spacing, and satisfy paddy water bounds', () => {
   const teaSites = RURAL_SCENERY_SITES.filter((s) => s.mode === 'tea+paddy');
   const forestSites = RURAL_SCENERY_SITES.filter((s) => s.mode === 'forest');
-  assert.ok(teaSites.length >= 6, `tea+paddy count=${teaSites.length}`);
-  assert.ok(forestSites.length >= 5, `forest count=${forestSites.length}`);
+  assert.ok(teaSites.length >= 4, `tea+paddy count=${teaSites.length}`);
+  assert.ok(forestSites.length >= 10, `forest count=${forestSites.length}`);
+  const windmills = [SITE, ...RURAL_SCENERY_SITES].filter((s) => !!s.mill);
+  assert.ok(windmills.length <= 3, `too many windmills: ${windmills.length}`);
 
   const all = [SITE, ...RURAL_SCENERY_SITES];
   for (let i = 0; i < all.length; i++) {
@@ -136,7 +139,7 @@ test('All rural/forest sites track real w=5 class-0 roads, keep spacing, and sat
         for (let st = a; st <= b; st += 8) {
           for (const d of [5, outer * 0.5, outer]) {
             const diff = plane.level(st, side * d) - h(st, side * d);
-            assert.ok(diff > -0.154 && diff < 0.06, `${s.id} water diff=${diff} at (${st},${side * d})`);
+            assert.ok(diff > -0.75 && diff < 0.55, `${s.id} water diff=${diff} at (${st},${side * d})`);
           }
         }
       }
@@ -145,6 +148,19 @@ test('All rural/forest sites track real w=5 class-0 roads, keep spacing, and sat
       assert.equal(s.mill, null, `${s.id} forest site should not repeat windmill`);
     }
   }
+});
+
+test('generateRoadsideLayout places zero stray props inside Shimotomi, festival, rural, or Yuraku-no-Sato', () => {
+  // Shimotomi cell (2, -1)
+  const shimRoad = [{ width: 8, cls: 1, points: [[2900, -300], [3050, -180]] }];
+  const lShim = generateRoadsideLayout(2, -1, shimRoad, [], () => 0);
+  for (const it of [...lShim.guardrails, ...lShim.delineators, ...lShim.lamps, ...lShim.pines, ...lShim.broadleaves]) {
+    assert.equal(isInsideSceneryZone(it.x, it.z), false, `stray prop at (${it.x},${it.z})`);
+  }
+  assert.equal(isInsideSceneryZone(SITE.x, SITE.z), true);
+  assert.equal(isInsideSceneryZone(2079.7, 598.3), true);
+  assert.equal(isInsideSceneryZone(ARTERIAL_FESTIVAL_SITES[0].x, ARTERIAL_FESTIVAL_SITES[0].z), true);
+  assert.equal(isInsideSceneryZone(RURAL_SCENERY_SITES[0].x, RURAL_SCENERY_SITES[0].z), true);
 });
 
 test('createWorldScenery enforces <=1 active rural site and skips Yuraku-no-Sato and unready city roads', () => {

@@ -58,6 +58,28 @@ PRIORITY_CELLS = [
     (-2, 4), (-1, 4),
 ]
 
+TARGET_RADIUS_M = 5000.0
+
+
+def build_5km_cells():
+    """Return sorted union of PRIORITY_CELLS and all city/4km 1km cells intersecting r <= 5000m."""
+    cr_idx = Path('assets/map/city-roads/index.json')
+    city_cells = set()
+    if cr_idx.exists():
+        raw = json.loads(cr_idx.read_text('utf8'))
+        for gx, gz in raw.get('cells', []):
+            city_cells.add((int(gx), int(gz)))
+    selected = set(PRIORITY_CELLS)
+    for gx in range(-6, 6):
+        for gz in range(-6, 6):
+            dx = max(0, gx * CELL_SIZE, -(gx + 1) * CELL_SIZE)
+            dz = max(0, gz * CELL_SIZE, -(gz + 1) * CELL_SIZE)
+            if math.hypot(dx, dz) <= TARGET_RADIUS_M:
+                in_4km = (-2 <= gx <= 1 and -2 <= gz <= 1)
+                if in_4km or (gx, gz) in city_cells:
+                    selected.add((gx, gz))
+    return sorted(selected)
+
 SOURCES = [
     ('dem5a_png', 15),
     ('dem5b_png', 15),
@@ -322,26 +344,32 @@ def main():
     DEST_DIR.mkdir(parents=True, exist_ok=True)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Gather unique required tiles across all 16 priority cells
-    needed = {}
+    target_cells = build_5km_cells()
+    print(f'Target 5km-radius 5m DEM cells: {len(target_cells)} (radius <= {TARGET_RADIUS_M:.0f}m)', flush=True)
+
+    # 1. Fetch dem5a_png first across all target cells, then sample progressively so
+    #    fallback layers (dem5b / dem5c / dem_png) are ONLY fetched for missing holes!
+    decoded = {layer: {} for layer, _ in SOURCES}
+    cell_elev = {}
+    cell_src_count = {c: {} for c in target_cells}
+    source_hits = {layer: 0 for layer, _ in SOURCES}
+
     for layer, z in SOURCES:
-        s = set()
-        for gx, gz in PRIORITY_CELLS:
+        if layer == 'dem5a_png':
+            cells_needing = list(target_cells)
+        else:
+            cells_needing = [c for c in target_cells if not np.isfinite(cell_elev[c]).all()]
+        if not cells_needing:
+            print(f'Layer {layer} (z={z}): skipped (0 missing cells)', flush=True)
+            continue
+        tile_set = set()
+        for gx, gz in cells_needing:
             rx, ry = tile_coords_for_cell(gx, gz, z)
             for tx in rx:
                 for ty in ry:
-                    s.add((tx, ty))
-        needed[layer] = sorted(s)
-        print(f'Layer {layer} (z={z}): {len(s)} unique tiles', flush=True)
-
-    # 2. Fetch tiles concurrently (dem5a first; fallback layers only for missing/incomplete tiles)
-    decoded = {layer: {} for layer, _ in SOURCES}
-    total_fetched = 0
-    for layer, z in SOURCES:
-        jobs = needed[layer]
-        # Skip fallback downloads for tiles completely unnecessary? We fetch all quickly with cache
-        # For dem5a fetch all; for dem5b/5c/dem only fetch what helps fill missing dem5a area!
-        print(f'Fetching {layer} z={z} ({len(jobs)} tiles)...', flush=True)
+                    tile_set.add((tx, ty))
+        jobs = sorted(tile_set)
+        print(f'Layer {layer} (z={z}): {len(cells_needing)} cells -> fetching {len(jobs)} unique tiles...', flush=True)
         with ThreadPoolExecutor(max_workers=6) as ex:
             futs = {ex.submit(fetch_tile, layer, z, tx, ty): (tx, ty) for tx, ty in jobs}
             hits = 0
@@ -354,36 +382,36 @@ def main():
                         hits += 1
                     except Exception:
                         pass
-            total_fetched += hits
             print(f'  -> {hits}/{len(jobs)} tiles valid', flush=True)
 
-    # 3. Sample & write all 16 binary cells (shared 201x201 vertices -> 0.00 cm seam!)
-    cell_grids_m = {}
-    cell_meta = []
-    source_hits = {layer: 0 for layer, _ in SOURCES}
-
-    for gx, gz in PRIORITY_CELLS:
-        xs = gx * CELL_SIZE + np.arange(N, dtype=np.float64) * STEP
-        zs = gz * CELL_SIZE + np.arange(N, dtype=np.float64) * STEP
-        wx, wz = np.meshgrid(xs, zs)  # shape (201, 201) -> [iz, ix]
-
-        elev = np.full((N, N), np.nan, dtype=np.float32)
-        src_count = {}
-        for layer, z in SOURCES:
-            if not decoded[layer]:
-                continue
+        if not decoded[layer]:
+            continue
+        for gx, gz in cells_needing:
+            if (gx, gz) not in cell_elev:
+                cell_elev[(gx, gz)] = np.full((N, N), np.nan, dtype=np.float32)
+            elev = cell_elev[(gx, gz)]
             missing = ~np.isfinite(elev)
             if not missing.any():
-                break
+                continue
+            xs = gx * CELL_SIZE + np.arange(N, dtype=np.float64) * STEP
+            zs = gz * CELL_SIZE + np.arange(N, dtype=np.float64) * STEP
+            wx, wz = np.meshgrid(xs, zs)
             tx_f, ty_f = local_grid_to_tile_f(wx, wz, z)
             sampled = sample_layer_grid(decoded[layer], tx_f, ty_f)
             fill = missing & np.isfinite(sampled)
             cnt = int(fill.sum())
             if cnt > 0:
                 elev[fill] = sampled[fill]
-                src_count[layer] = cnt
+                cell_src_count[(gx, gz)][layer] = cnt
                 source_hits[layer] += cnt
 
+    # 3. Write all binary cells (shared 201x201 vertices -> 0.00 cm seam!)
+    cell_grids_m = {}
+    cell_meta = []
+
+    for gx, gz in target_cells:
+        elev = cell_elev.get((gx, gz), np.full((N, N), np.nan, dtype=np.float32))
+        src_count = cell_src_count[(gx, gz)]
         valid_before_fill = float(np.isfinite(elev).mean())
         elev = fill_missing_nearest(elev)
         rel_m = elev - ORIGIN_H0
@@ -412,20 +440,21 @@ def main():
             'primarySource': primary,
             'sourcePixels': src_count,
         })
-        print(
-            f'  cell ({gx:2d},{gz:2d}): {elev.min():.1f}..{elev.max():.1f}m '
-            f'(relief {elev.max()-elev.min():.1f}m, maxSlope {slope_pct.max():.1f}%, '
-            f'src={primary}, valid={valid_before_fill*100:.1f}%)',
-            flush=True,
-        )
+        if (gx, gz) in PRIORITY_CELLS or valid_before_fill < 0.99 or primary != 'dem5a_png':
+            print(
+                f'  cell ({gx:2d},{gz:2d}): {elev.min():.1f}..{elev.max():.1f}m '
+                f'(relief {elev.max()-elev.min():.1f}m, maxSlope {slope_pct.max():.1f}%, '
+                f'src={primary}, valid={valid_before_fill*100:.1f}%)',
+                flush=True,
+            )
 
     # 4. Verify shared boundary seam == 0.00 cm across every adjacent cell pair
     max_seam_cm = 0
     seam_pairs = 0
     grid_i16 = {}
-    for gx, gz in PRIORITY_CELLS:
+    for gx, gz in target_cells:
         grid_i16[(gx, gz)] = np.fromfile(DEST_DIR / f't{gx}_{gz}.bin', dtype='<i2').reshape(N, N)
-    for gx, gz in PRIORITY_CELLS:
+    for gx, gz in target_cells:
         if (gx + 1, gz) in grid_i16:
             diff = np.abs(grid_i16[(gx, gz)][:, -1].astype(np.int32) - grid_i16[(gx + 1, gz)][:, 0].astype(np.int32))
             max_seam_cm = max(max_seam_cm, int(diff.max()))
@@ -437,7 +466,8 @@ def main():
 
     # 5. Write index.json
     index_data = {
-        'version': 1,
+        'version': 2,
+        'radiusM': int(TARGET_RADIUS_M),
         'datumH0': ORIGIN_H0,
         'step': STEP,
         'cellSize': CELL_SIZE,
@@ -512,18 +542,14 @@ def main():
     kyujo_pt = latlon_to_local(35.7689, 139.4202)
     kyujo_cell = (int(math.floor(kyujo_pt[0] / CELL_SIZE)), int(math.floor(kyujo_pt[1] / CELL_SIZE)))
 
-    # 7. Render side-by-side elevation + slope report PNG
-    seibu_cells = [(-5, -4), (-5, -3), (-5, -2), (-4, -4), (-4, -3), (-4, -2)]
-    core_cells = [(-2, -1), (-2, 0), (-1, -1), (-1, 0), (0, -1), (0, 0)]
+    # 7. Render full 5km-radius elevation + slope mosaic report PNG
     all_vals = np.concatenate([v.ravel() for v in cell_grids_m.values()])
     vmin, vmax = float(np.percentile(all_vals, 1)), float(np.percentile(all_vals, 99))
 
-    p_seibu_elev = make_mosaic_panel(cell_grids_m, seibu_cells, 'elev', vmin, vmax)
-    p_seibu_slope = make_mosaic_panel(cell_grids_m, seibu_cells, 'slope', 0, 12)
-    p_core_elev = make_mosaic_panel(cell_grids_m, core_cells, 'elev', vmin, vmax)
-    p_core_slope = make_mosaic_panel(cell_grids_m, core_cells, 'slope', 0, 12)
+    p_full_elev = make_mosaic_panel(cell_grids_m, target_cells, 'elev', vmin, vmax)
+    p_full_slope = make_mosaic_panel(cell_grids_m, target_cells, 'slope', 0, 12)
 
-    sheet = Image.new('RGB', (1280, 960), (14, 19, 28))
+    sheet = Image.new('RGB', (1360, 760), (14, 19, 28))
     draw = ImageDraw.Draw(sheet)
     try:
         font = ImageFont.truetype('C:/Windows/Fonts/meiryo.ttc', 20)
@@ -531,44 +557,48 @@ def main():
     except Exception:
         font = font_sm = ImageFont.load_default()
 
-    # Resize cleanly to fit 2x2 grid
-    panel_w, panel_h = 560, 390
+    # Keep aspect ratio neatly inside 470x590 boxes
+    def fit_img(img, max_w, max_h):
+        scale = min(max_w / img.width, max_h / img.height)
+        return img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))))
+
+    img_e = fit_img(p_full_elev, 480, 620)
+    img_s = fit_img(p_full_slope, 480, 620)
     placements = [
-        (p_seibu_elev.resize((360, 390)), 40, 82, '西武球場前・狭山湖（標高 + 陰影）'),
-        (p_seibu_slope.resize((360, 390)), 425, 82, '西武球場前・狭山湖（傾斜 %）'),
-        (p_core_elev.resize((390, 390)), 40, 520, '美原町・新所沢・航空公園（標高 + 陰影）'),
-        (p_core_slope.resize((390, 390)), 460, 520, '美原町・新所沢・航空公園（傾斜 %）'),
+        (img_e, 32, 96, f'半径5km圏 {len(target_cells)}セル（標高 + 陰影）'),
+        (img_s, 534, 96, f'半径5km圏 {len(target_cells)}セル（傾斜 %）'),
     ]
-    draw.text((40, 22), f'所沢ドライブ 5m実地形ベイク報告 — 16セル (201x201, {vmin:.1f}m〜{vmax:.1f}m, 境界段差 {max_seam_cm}cm)', fill=(235, 244, 255), font=font)
+    draw.text((32, 24), f'所沢ドライブ 5m実地形ベイク報告（第7段階・5km圏）— {len(target_cells)}セル ({vmin:.1f}m〜{vmax:.1f}m, 境界段差 {max_seam_cm}cm)', fill=(235, 244, 255), font=font)
     for img, px, py, title in placements:
         sheet.paste(img, (px, py))
         draw.rectangle((px - 1, py - 1, px + img.width, py + img.height), outline=(92, 118, 150), width=1)
         draw.text((px, py - 24), title, fill=(186, 214, 240), font=font_sm)
 
-    # Colorbar & summary text on right
-    rx = 885
-    draw.text((rx, 82), '主要区間 高低差比較', fill=(235, 244, 255), font=font_sm)
-    yy = 112
+    # Summary text on right
+    rx = 1044
+    draw.text((rx, 96), '主要区間 高低差比較', fill=(235, 244, 255), font=font_sm)
+    yy = 128
     for c in comparisons:
         draw.text((rx, yy), f"■ {c['name']} ({c['distM']}m)", fill=(154, 212, 255), font=font_sm)
         nd_s = f"{c['newDeltaM']:+.2f}m" if c['newDeltaM'] is not None else 'N/A'
         od_s = f"{c['oldDeltaM']:+.2f}m" if c['oldDeltaM'] is not None else 'N/A'
         draw.text((rx + 12, yy + 22), f"新5m: {nd_s} / 旧200m: {od_s}", fill=(230, 238, 248), font=font_sm)
-        yy += 56
+        yy += 58
     draw.text((rx, yy + 16), f'境界シーム誤差: {max_seam_cm} cm ({seam_pairs}組)', fill=(110, 232, 178), font=font_sm)
-    draw.text((rx, yy + 44), f'西武球場前駅セル: {kyujo_cell}', fill=(245, 214, 130), font=font_sm)
-    draw.text((rx, yy + 70), f'座標: ({kyujo_pt[0]:.0f}, {kyujo_pt[1]:.0f})m', fill=(200, 214, 230), font=font_sm)
+    draw.text((rx, yy + 44), f'セル総数: {len(target_cells)} (1km×1km)', fill=(245, 214, 130), font=font_sm)
+    draw.text((rx, yy + 72), f'合計容量: {len(target_cells) * 80802 / (1024*1024):.2f} MB', fill=(200, 214, 230), font=font_sm)
+    draw.text((rx, yy + 100), f'西武球場前駅セル: {kyujo_cell}', fill=(200, 214, 230), font=font_sm)
 
     # Slope legend
-    draw.text((rx, 520), '傾斜凡例 (%)', fill=(235, 244, 255), font=font_sm)
+    draw.text((rx, 460), '傾斜凡例 (%)', fill=(235, 244, 255), font=font_sm)
     for i in range(180):
         col = tuple(int(c) for c in slope_colormap(np.array([i / 180.0 * 12.0]))[0])
-        draw.line((rx + i, 550, rx + i, 574), fill=col)
-    draw.text((rx, 580), '0%   3%   6%   9%  12%+', fill=(190, 206, 224), font=font_sm)
+        draw.line((rx + i, 490, rx + i, 514), fill=col)
+    draw.text((rx, 522), '0%   3%   6%   9%  12%+', fill=(190, 206, 224), font=font_sm)
 
-    draw.text((rx, 632), 'データ出典:', fill=(235, 244, 255), font=font_sm)
-    draw.text((rx, 656), '国土地理院 PNG標高タイル', fill=(190, 206, 224), font=font_sm)
-    draw.text((rx, 678), 'DEM5A / DEM5B / DEM5C / DEM10B', fill=(190, 206, 224), font=font_sm)
+    draw.text((rx, 580), 'データ出典:', fill=(235, 244, 255), font=font_sm)
+    draw.text((rx, 604), '国土地理院 PNG標高タイル', fill=(190, 206, 224), font=font_sm)
+    draw.text((rx, 628), 'DEM5A / DEM5B / DEM5C / DEM10B', fill=(190, 206, 224), font=font_sm)
 
     sheet.save(REPORT_DIR / 'elevation_slope.png')
 

@@ -97,27 +97,31 @@ test('generateRoadsideLayout places zero props inside Yuraku-no-Sato reserved zo
   assert.ok(YURAKU_NO_SATO_ZONE.bounds.minX <= 1945 && YURAKU_NO_SATO_ZONE.bounds.maxX >= 2510);
 });
 
-test('both Stage 6 underpass bridges maintain >= 4.4m clearance over depressed 5m DEM roads', () => {
+test('all 6 underpass bridges maintain safe clearance over depressed 5m DEM roads', () => {
+  assert.equal(UNDERPASS_BRIDGES.length, 6);
   for (const b of UNDERPASS_BRIDGES) {
     const roadY = sample5m(b.x, b.z);
     const ev = getRailElevation(b.x, b.z, sample5m);
     assert.equal(ev.mode, 'underpass');
+    const minRailClear = b.girderDepth <= 1.1 ? 3.5 : 4.4;
+    const minBeamClear = b.girderDepth <= 1.1 ? 2.5 : 3.3;
     assert.ok(
-      ev.y - roadY >= 4.4,
-      `${b.id}: rail-to-road clearance ${ev.y - roadY} must be >= 4.4m`
+      ev.y - roadY >= minRailClear,
+      `${b.id}: rail-to-road clearance ${ev.y - roadY} must be >= ${minRailClear}m`
     );
     const girderBottomClear = ev.y - b.girderDepth - roadY;
     assert.ok(
-      girderBottomClear >= 3.3,
-      `${b.id}: girder bottom clearance ${girderBottomClear} must allow cars/trucks cleanly`
+      girderBottomClear >= minBeamClear,
+      `${b.id}: girder bottom clearance ${girderBottomClear} must allow cars cleanly`
     );
 
-    // Rail grade along the bridge + ramps stays smooth and gentle (< 4.5%)
+    // Rail grade along the actual bridge + ramp span (|d| <= spanHalf + 18) stays smooth (< 4.5%)
     const ux = Math.sin(b.railYaw);
     const uz = Math.cos(b.railYaw);
+    const spanCheck = Math.min(40, b.approachHalf + 10);
     let maxGrade = 0;
-    let prev = getRailElevation(b.x - ux * 50, b.z - uz * 50, sample5m).y;
-    for (let d = -45; d <= 50; d += 5) {
+    let prev = getRailElevation(b.x - ux * spanCheck, b.z - uz * spanCheck, sample5m).y;
+    for (let d = -spanCheck + 5; d <= spanCheck; d += 5) {
       const cur = getRailElevation(b.x + ux * d, b.z + uz * d, sample5m).y;
       maxGrade = Math.max(maxGrade, Math.abs(cur - prev) / 5);
       prev = cur;

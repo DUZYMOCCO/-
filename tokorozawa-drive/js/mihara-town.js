@@ -13,14 +13,14 @@ import {buildRoadsideDetails} from './roadside-details.js?v=26';
 import {fixture} from './drive.js?v=34';
 import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=43';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=45';
 import { createTownLife } from './town-life.js?v=40';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=44';
-import { createTerrain5m } from './terrain-5m.js?v=44';
+import { createTerrain5m } from './terrain-5m.js?v=45';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=42';
-import { createRailways } from './railways.js?v=42';
-import { UNDERPASS_BRIDGES } from './railway-grade.js?v=42';
+import { createRoadsideScenery } from './roadside-scenery.js?v=45';
+import { createRailways } from './railways.js?v=45';
+import { UNDERPASS_BRIDGES } from './railway-grade.js?v=45';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
@@ -1145,6 +1145,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     getMajorRoads:()=>cityRoads?.getMajorRoads?.()||[],
     getCellRoads:()=>cityRoads?.getCellRoads?.()||[],
   });
+  const terrainCellListeners = new Set();
   terrain5m=createTerrain5m(THREE,townGroup,{
     getCoarseGroundY,
     pbr,
@@ -1152,11 +1153,13 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       onTerrainCellChanged(key,gx,gz);
       cityRoads?.refreshCellFor5m?.(key,gx,gz);
       roadsideScenery?.refreshCell?.(key,gx,gz);
+      for(const fn of terrainCellListeners)fn(key,gx,gz);
       if(ready)refreshMap();
     },
     onCellReleased(key,gx,gz){
       onTerrainCellChanged(key,gx,gz);
       roadsideScenery?.releaseCell?.(key);
+      for(const fn of terrainCellListeners)fn(key,gx,gz);
     },
   });
   let network=null,mapData=null,roadside=null,gardens=null,major=[];
@@ -1253,6 +1256,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     getRoadNetwork: ()=>network,
     getCityRoads: ()=>cityRoads,
     getTerrain5m: ()=>terrain5m,
+    addTerrainCellListener(fn){if(typeof fn==='function')terrainCellListeners.add(fn);},
     findNearestDrivePose(x,z){
       const pools=[network?.roads||[],major,cityRoads?cityRoads.getCellRoads():[],cityRoads?cityRoads.getMajorRoads():[]];
       let best=null;

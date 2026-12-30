@@ -1,13 +1,13 @@
 {
-  "elapsedSec": 1.3,
-  "cellCount": 16,
+  "elapsedSec": 10.4,
+  "cellCount": 90,
   "maxSeamCm": 0,
-  "seamPairs": 16,
+  "seamPairs": 157,
   "sourcePixelsTotal": {
-    "dem5a_png": 630091,
+    "dem5a_png": 3600990,
     "dem5b_png": 0,
     "dem5c_png": 0,
-    "dem_png": 16325
+    "dem_png": 35100
   },
   "kyujoStationLocal": [
     -4754.3,
@@ -63,6 +63,23 @@
   ],
   "cells": [
     {
+      "gx": -6,
+      "gz": -1,
+      "key": "-6_-1",
+      "bytes": 80802,
+      "minM": 72.32,
+      "maxM": 103.86,
+      "reliefM": 31.54,
+      "maxSlopePct": 106.83,
+      "p95SlopePct": 28.54,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40382,
+        "dem_png": 19
+      }
+    },
+    {
       "gx": -5,
       "gz": -4,
       "key": "-5_-4",
@@ -111,6 +128,91 @@
       "sourcePixels": {
         "dem5a_png": 35361,
         "dem_png": 5040
+      }
+    },
+    {
+      "gx": -5,
+      "gz": -1,
+      "key": "-5_-1",
+      "bytes": 80802,
+      "minM": 68.65,
+      "maxM": 107.62,
+      "reliefM": 38.97,
+      "maxSlopePct": 110.3,
+      "p95SlopePct": 32.08,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40340,
+        "dem_png": 61
+      }
+    },
+    {
+      "gx": -5,
+      "gz": 0,
+      "key": "-5_0",
+      "bytes": 80802,
+      "minM": 59.88,
+      "maxM": 100.96,
+      "reliefM": 41.08,
+      "maxSlopePct": 95.48,
+      "p95SlopePct": 30.49,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40325,
+        "dem_png": 76
+      }
+    },
+    {
+      "gx": -5,
+      "gz": 1,
+      "key": "-5_1",
+      "bytes": 80802,
+      "minM": 59.62,
+      "maxM": 74.28,
+      "reliefM": 14.66,
+      "maxSlopePct": 56.87,
+      "p95SlopePct": 6.61,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40395,
+        "dem_png": 6
+      }
+    },
+    {
+      "gx": -5,
+      "gz": 2,
+      "key": "-5_2",
+      "bytes": 80802,
+      "minM": 54.34,
+      "maxM": 70.86,
+      "reliefM": 16.52,
+      "maxSlopePct": 104.37,
+      "p95SlopePct": 9.34,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40388,
+        "dem_png": 13
+      }
+    },
+    {
+      "gx": -4,
+      "gz": -5,
+      "key": "-4_-5",
+      "bytes": 80802,
+      "minM": 105.57,
+      "maxM": 148.43,
+      "reliefM": 42.85,
+      "maxSlopePct": 88.48,
+      "p95SlopePct": 39.22,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 24569,
+        "dem_png": 15832
       }
     },
     {
@@ -165,6 +267,322 @@
       }
     },
     {
+      "gx": -4,
+      "gz": -1,
+      "key": "-4_-1",
+      "bytes": 80802,
+      "minM": 64.8,
+      "maxM": 112.62,
+      "reliefM": 47.82,
+      "maxSlopePct": 68.3,
+      "p95SlopePct": 31.9,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40378,
+        "dem_png": 23
+      }
+    },
+    {
+      "gx": -4,
+      "gz": 0,
+      "key": "-4_0",
+      "bytes": 80802,
+      "minM": 56.75,
+      "maxM": 97.77,
+      "reliefM": 41.03,
+      "maxSlopePct": 71.92,
+      "p95SlopePct": 31.75,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40343,
+        "dem_png": 58
+      }
+    },
+    {
+      "gx": -4,
+      "gz": 1,
+      "key": "-4_1",
+      "bytes": 80802,
+      "minM": 51.23,
+      "maxM": 73.56,
+      "reliefM": 22.33,
+      "maxSlopePct": 105.52,
+      "p95SlopePct": 25.48,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 39796,
+        "dem_png": 605
+      }
+    },
+    {
+      "gx": -4,
+      "gz": 2,
+      "key": "-4_2",
+      "bytes": 80802,
+      "minM": 50.32,
+      "maxM": 66.38,
+      "reliefM": 16.06,
+      "maxSlopePct": 106.31,
+      "p95SlopePct": 11.86,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40376,
+        "dem_png": 25
+      }
+    },
+    {
+      "gx": -4,
+      "gz": 3,
+      "key": "-4_3",
+      "bytes": 80802,
+      "minM": 48.5,
+      "maxM": 62.36,
+      "reliefM": 13.85,
+      "maxSlopePct": 106.82,
+      "p95SlopePct": 15.25,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40383,
+        "dem_png": 18
+      }
+    },
+    {
+      "gx": -3,
+      "gz": -5,
+      "key": "-3_-5",
+      "bytes": 80802,
+      "minM": 99.31,
+      "maxM": 137.54,
+      "reliefM": 38.23,
+      "maxSlopePct": 67.97,
+      "p95SlopePct": 17.27,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -3,
+      "gz": -4,
+      "key": "-3_-4",
+      "bytes": 80802,
+      "minM": 90.99,
+      "maxM": 129.68,
+      "reliefM": 38.69,
+      "maxSlopePct": 46.83,
+      "p95SlopePct": 18.5,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -3,
+      "gz": -3,
+      "key": "-3_-3",
+      "bytes": 80802,
+      "minM": 82.4,
+      "maxM": 106.32,
+      "reliefM": 23.93,
+      "maxSlopePct": 80.69,
+      "p95SlopePct": 19.66,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -3,
+      "gz": -2,
+      "key": "-3_-2",
+      "bytes": 80802,
+      "minM": 67.84,
+      "maxM": 109.93,
+      "reliefM": 42.09,
+      "maxSlopePct": 74.29,
+      "p95SlopePct": 24.09,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -3,
+      "gz": -1,
+      "key": "-3_-1",
+      "bytes": 80802,
+      "minM": 61.62,
+      "maxM": 87.62,
+      "reliefM": 26.0,
+      "maxSlopePct": 68.12,
+      "p95SlopePct": 19.31,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40354,
+        "dem_png": 47
+      }
+    },
+    {
+      "gx": -3,
+      "gz": 0,
+      "key": "-3_0",
+      "bytes": 80802,
+      "minM": 60.07,
+      "maxM": 81.39,
+      "reliefM": 21.33,
+      "maxSlopePct": 82.38,
+      "p95SlopePct": 11.62,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40376,
+        "dem_png": 25
+      }
+    },
+    {
+      "gx": -3,
+      "gz": 1,
+      "key": "-3_1",
+      "bytes": 80802,
+      "minM": 55.06,
+      "maxM": 77.33,
+      "reliefM": 22.27,
+      "maxSlopePct": 59.18,
+      "p95SlopePct": 10.65,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -3,
+      "gz": 2,
+      "key": "-3_2",
+      "bytes": 80802,
+      "minM": 45.92,
+      "maxM": 70.78,
+      "reliefM": 24.86,
+      "maxSlopePct": 84.42,
+      "p95SlopePct": 25.02,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40290,
+        "dem_png": 111
+      }
+    },
+    {
+      "gx": -3,
+      "gz": 3,
+      "key": "-3_3",
+      "bytes": 80802,
+      "minM": 40.1,
+      "maxM": 65.64,
+      "reliefM": 25.54,
+      "maxSlopePct": 83.09,
+      "p95SlopePct": 28.26,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40261,
+        "dem_png": 140
+      }
+    },
+    {
+      "gx": -3,
+      "gz": 4,
+      "key": "-3_4",
+      "bytes": 80802,
+      "minM": 33.22,
+      "maxM": 61.89,
+      "reliefM": 28.67,
+      "maxSlopePct": 78.72,
+      "p95SlopePct": 26.17,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40237,
+        "dem_png": 164
+      }
+    },
+    {
+      "gx": -2,
+      "gz": -5,
+      "key": "-2_-5",
+      "bytes": 80802,
+      "minM": 97.16,
+      "maxM": 109.25,
+      "reliefM": 12.08,
+      "maxSlopePct": 24.2,
+      "p95SlopePct": 5.93,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -2,
+      "gz": -4,
+      "key": "-2_-4",
+      "bytes": 80802,
+      "minM": 86.73,
+      "maxM": 102.7,
+      "reliefM": 15.97,
+      "maxSlopePct": 51.14,
+      "p95SlopePct": 9.4,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -2,
+      "gz": -3,
+      "key": "-2_-3",
+      "bytes": 80802,
+      "minM": 83.12,
+      "maxM": 99.33,
+      "reliefM": 16.21,
+      "maxSlopePct": 63.16,
+      "p95SlopePct": 9.71,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40300,
+        "dem_png": 101
+      }
+    },
+    {
+      "gx": -2,
+      "gz": -2,
+      "key": "-2_-2",
+      "bytes": 80802,
+      "minM": 71.0,
+      "maxM": 91.97,
+      "reliefM": 20.97,
+      "maxSlopePct": 132.81,
+      "p95SlopePct": 14.36,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40328,
+        "dem_png": 73
+      }
+    },
+    {
       "gx": -2,
       "gz": -1,
       "key": "-2_-1",
@@ -198,6 +616,154 @@
       }
     },
     {
+      "gx": -2,
+      "gz": 1,
+      "key": "-2_1",
+      "bytes": 80802,
+      "minM": 59.48,
+      "maxM": 75.97,
+      "reliefM": 16.49,
+      "maxSlopePct": 57.61,
+      "p95SlopePct": 12.83,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40191,
+        "dem_png": 210
+      }
+    },
+    {
+      "gx": -2,
+      "gz": 2,
+      "key": "-2_2",
+      "bytes": 80802,
+      "minM": 52.41,
+      "maxM": 68.92,
+      "reliefM": 16.51,
+      "maxSlopePct": 50.61,
+      "p95SlopePct": 11.85,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40162,
+        "dem_png": 239
+      }
+    },
+    {
+      "gx": -2,
+      "gz": 3,
+      "key": "-2_3",
+      "bytes": 80802,
+      "minM": 49.92,
+      "maxM": 64.48,
+      "reliefM": 14.56,
+      "maxSlopePct": 50.52,
+      "p95SlopePct": 11.17,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40077,
+        "dem_png": 324
+      }
+    },
+    {
+      "gx": -2,
+      "gz": 4,
+      "key": "-2_4",
+      "bytes": 80802,
+      "minM": 30.63,
+      "maxM": 62.23,
+      "reliefM": 31.6,
+      "maxSlopePct": 113.37,
+      "p95SlopePct": 28.2,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40331,
+        "dem_png": 70
+      }
+    },
+    {
+      "gx": -1,
+      "gz": -6,
+      "key": "-1_-6",
+      "bytes": 80802,
+      "minM": 94.68,
+      "maxM": 105.63,
+      "reliefM": 10.95,
+      "maxSlopePct": 26.1,
+      "p95SlopePct": 5.9,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -1,
+      "gz": -5,
+      "key": "-1_-5",
+      "bytes": 80802,
+      "minM": 92.88,
+      "maxM": 104.32,
+      "reliefM": 11.44,
+      "maxSlopePct": 16.23,
+      "p95SlopePct": 4.69,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -1,
+      "gz": -4,
+      "key": "-1_-4",
+      "bytes": 80802,
+      "minM": 87.78,
+      "maxM": 98.54,
+      "reliefM": 10.76,
+      "maxSlopePct": 35.63,
+      "p95SlopePct": 5.7,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -1,
+      "gz": -3,
+      "key": "-1_-3",
+      "bytes": 80802,
+      "minM": 81.49,
+      "maxM": 93.39,
+      "reliefM": 11.9,
+      "maxSlopePct": 47.02,
+      "p95SlopePct": 9.22,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -1,
+      "gz": -2,
+      "key": "-1_-2",
+      "bytes": 80802,
+      "minM": 75.06,
+      "maxM": 86.56,
+      "reliefM": 11.49,
+      "maxSlopePct": 26.36,
+      "p95SlopePct": 5.78,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
       "gx": -1,
       "gz": -1,
       "key": "-1_-1",
@@ -223,6 +789,169 @@
       "reliefM": 10.66,
       "maxSlopePct": 43.16,
       "p95SlopePct": 5.77,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -1,
+      "gz": 1,
+      "key": "-1_1",
+      "bytes": 80802,
+      "minM": 61.67,
+      "maxM": 74.1,
+      "reliefM": 12.43,
+      "maxSlopePct": 32.42,
+      "p95SlopePct": 7.36,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": -1,
+      "gz": 2,
+      "key": "-1_2",
+      "bytes": 80802,
+      "minM": 49.62,
+      "maxM": 67.8,
+      "reliefM": 18.18,
+      "maxSlopePct": 123.35,
+      "p95SlopePct": 11.46,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40335,
+        "dem_png": 66
+      }
+    },
+    {
+      "gx": -1,
+      "gz": 3,
+      "key": "-1_3",
+      "bytes": 80802,
+      "minM": 44.75,
+      "maxM": 63.93,
+      "reliefM": 19.18,
+      "maxSlopePct": 92.84,
+      "p95SlopePct": 16.36,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40318,
+        "dem_png": 83
+      }
+    },
+    {
+      "gx": -1,
+      "gz": 4,
+      "key": "-1_4",
+      "bytes": 80802,
+      "minM": 40.9,
+      "maxM": 59.43,
+      "reliefM": 18.53,
+      "maxSlopePct": 82.46,
+      "p95SlopePct": 14.98,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 39926,
+        "dem_png": 475
+      }
+    },
+    {
+      "gx": -1,
+      "gz": 5,
+      "key": "-1_5",
+      "bytes": 80802,
+      "minM": 28.56,
+      "maxM": 56.2,
+      "reliefM": 27.64,
+      "maxSlopePct": 90.84,
+      "p95SlopePct": 21.78,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 0,
+      "gz": -6,
+      "key": "0_-6",
+      "bytes": 80802,
+      "minM": 89.39,
+      "maxM": 112.26,
+      "reliefM": 22.87,
+      "maxSlopePct": 77.11,
+      "p95SlopePct": 12.41,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 0,
+      "gz": -5,
+      "key": "0_-5",
+      "bytes": 80802,
+      "minM": 83.59,
+      "maxM": 94.91,
+      "reliefM": 11.32,
+      "maxSlopePct": 26.44,
+      "p95SlopePct": 5.41,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 0,
+      "gz": -4,
+      "key": "0_-4",
+      "bytes": 80802,
+      "minM": 82.98,
+      "maxM": 93.96,
+      "reliefM": 10.97,
+      "maxSlopePct": 19.86,
+      "p95SlopePct": 4.98,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 0,
+      "gz": -3,
+      "key": "0_-3",
+      "bytes": 80802,
+      "minM": 75.96,
+      "maxM": 89.11,
+      "reliefM": 13.15,
+      "maxSlopePct": 30.01,
+      "p95SlopePct": 4.27,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 0,
+      "gz": -2,
+      "key": "0_-2",
+      "bytes": 80802,
+      "minM": 71.87,
+      "maxM": 82.17,
+      "reliefM": 10.3,
+      "maxSlopePct": 14.77,
+      "p95SlopePct": 4.62,
       "validPct": 100.0,
       "primarySource": "dem5a_png",
       "sourcePixels": {
@@ -262,32 +991,15 @@
       }
     },
     {
-      "gx": -3,
-      "gz": -1,
-      "key": "-3_-1",
-      "bytes": 80802,
-      "minM": 61.62,
-      "maxM": 87.62,
-      "reliefM": 26.0,
-      "maxSlopePct": 68.12,
-      "p95SlopePct": 19.31,
-      "validPct": 100.0,
-      "primarySource": "dem5a_png",
-      "sourcePixels": {
-        "dem5a_png": 40354,
-        "dem_png": 47
-      }
-    },
-    {
-      "gx": -3,
+      "gx": 0,
       "gz": 1,
-      "key": "-3_1",
+      "key": "0_1",
       "bytes": 80802,
-      "minM": 55.06,
-      "maxM": 77.33,
-      "reliefM": 22.27,
-      "maxSlopePct": 59.18,
-      "p95SlopePct": 10.65,
+      "minM": 57.66,
+      "maxM": 67.22,
+      "reliefM": 9.55,
+      "maxSlopePct": 29.02,
+      "p95SlopePct": 5.0,
       "validPct": 100.0,
       "primarySource": "dem5a_png",
       "sourcePixels": {
@@ -295,37 +1007,533 @@
       }
     },
     {
-      "gx": -2,
-      "gz": 4,
-      "key": "-2_4",
+      "gx": 0,
+      "gz": 2,
+      "key": "0_2",
       "bytes": 80802,
-      "minM": 30.63,
-      "maxM": 62.23,
-      "reliefM": 31.6,
-      "maxSlopePct": 113.37,
-      "p95SlopePct": 28.2,
+      "minM": 51.62,
+      "maxM": 66.06,
+      "reliefM": 14.43,
+      "maxSlopePct": 49.38,
+      "p95SlopePct": 8.8,
       "validPct": 100.0,
       "primarySource": "dem5a_png",
       "sourcePixels": {
-        "dem5a_png": 40331,
-        "dem_png": 70
+        "dem5a_png": 40401
       }
     },
     {
-      "gx": -1,
-      "gz": 4,
-      "key": "-1_4",
+      "gx": 0,
+      "gz": 3,
+      "key": "0_3",
       "bytes": 80802,
-      "minM": 40.9,
-      "maxM": 59.43,
-      "reliefM": 18.53,
-      "maxSlopePct": 82.46,
-      "p95SlopePct": 14.98,
+      "minM": 45.96,
+      "maxM": 59.39,
+      "reliefM": 13.43,
+      "maxSlopePct": 50.35,
+      "p95SlopePct": 11.13,
       "validPct": 100.0,
       "primarySource": "dem5a_png",
       "sourcePixels": {
-        "dem5a_png": 39926,
-        "dem_png": 475
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 0,
+      "gz": 4,
+      "key": "0_4",
+      "bytes": 80802,
+      "minM": 37.5,
+      "maxM": 54.78,
+      "reliefM": 17.28,
+      "maxSlopePct": 57.02,
+      "p95SlopePct": 12.56,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40282,
+        "dem_png": 119
+      }
+    },
+    {
+      "gx": 0,
+      "gz": 5,
+      "key": "0_5",
+      "bytes": 80802,
+      "minM": 27.79,
+      "maxM": 53.34,
+      "reliefM": 25.55,
+      "maxSlopePct": 107.47,
+      "p95SlopePct": 19.16,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40017,
+        "dem_png": 384
+      }
+    },
+    {
+      "gx": 1,
+      "gz": -5,
+      "key": "1_-5",
+      "bytes": 80802,
+      "minM": 78.86,
+      "maxM": 97.96,
+      "reliefM": 19.11,
+      "maxSlopePct": 52.03,
+      "p95SlopePct": 9.68,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": -4,
+      "key": "1_-4",
+      "bytes": 80802,
+      "minM": 73.55,
+      "maxM": 86.88,
+      "reliefM": 13.33,
+      "maxSlopePct": 21.67,
+      "p95SlopePct": 6.54,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": -3,
+      "key": "1_-3",
+      "bytes": 80802,
+      "minM": 72.64,
+      "maxM": 83.76,
+      "reliefM": 11.12,
+      "maxSlopePct": 27.04,
+      "p95SlopePct": 6.2,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": -2,
+      "key": "1_-2",
+      "bytes": 80802,
+      "minM": 67.76,
+      "maxM": 78.01,
+      "reliefM": 10.25,
+      "maxSlopePct": 13.18,
+      "p95SlopePct": 3.79,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": -1,
+      "key": "1_-1",
+      "bytes": 80802,
+      "minM": 62.12,
+      "maxM": 72.58,
+      "reliefM": 10.45,
+      "maxSlopePct": 21.85,
+      "p95SlopePct": 4.76,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": 0,
+      "key": "1_0",
+      "bytes": 80802,
+      "minM": 56.83,
+      "maxM": 67.79,
+      "reliefM": 10.96,
+      "maxSlopePct": 18.94,
+      "p95SlopePct": 4.68,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": 1,
+      "key": "1_1",
+      "bytes": 80802,
+      "minM": 50.75,
+      "maxM": 62.81,
+      "reliefM": 12.06,
+      "maxSlopePct": 58.74,
+      "p95SlopePct": 5.74,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": 2,
+      "key": "1_2",
+      "bytes": 80802,
+      "minM": 50.54,
+      "maxM": 58.58,
+      "reliefM": 8.03,
+      "maxSlopePct": 13.11,
+      "p95SlopePct": 3.46,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": 3,
+      "key": "1_3",
+      "bytes": 80802,
+      "minM": 43.7,
+      "maxM": 56.13,
+      "reliefM": 12.43,
+      "maxSlopePct": 74.03,
+      "p95SlopePct": 6.16,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 1,
+      "gz": 4,
+      "key": "1_4",
+      "bytes": 80802,
+      "minM": 40.3,
+      "maxM": 53.91,
+      "reliefM": 13.6,
+      "maxSlopePct": 20.6,
+      "p95SlopePct": 5.69,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": -3,
+      "key": "2_-3",
+      "bytes": 80802,
+      "minM": 62.71,
+      "maxM": 77.26,
+      "reliefM": 14.55,
+      "maxSlopePct": 23.18,
+      "p95SlopePct": 7.79,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": -2,
+      "key": "2_-2",
+      "bytes": 80802,
+      "minM": 62.56,
+      "maxM": 75.27,
+      "reliefM": 12.71,
+      "maxSlopePct": 40.29,
+      "p95SlopePct": 7.14,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": -1,
+      "key": "2_-1",
+      "bytes": 80802,
+      "minM": 57.95,
+      "maxM": 67.99,
+      "reliefM": 10.04,
+      "maxSlopePct": 28.6,
+      "p95SlopePct": 4.46,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": 0,
+      "key": "2_0",
+      "bytes": 80802,
+      "minM": 52.84,
+      "maxM": 62.79,
+      "reliefM": 9.95,
+      "maxSlopePct": 17.87,
+      "p95SlopePct": 4.33,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": 1,
+      "key": "2_1",
+      "bytes": 80802,
+      "minM": 45.06,
+      "maxM": 59.47,
+      "reliefM": 14.42,
+      "maxSlopePct": 58.5,
+      "p95SlopePct": 8.83,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": 2,
+      "key": "2_2",
+      "bytes": 80802,
+      "minM": 42.9,
+      "maxM": 71.5,
+      "reliefM": 28.59,
+      "maxSlopePct": 105.23,
+      "p95SlopePct": 6.47,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": 3,
+      "key": "2_3",
+      "bytes": 80802,
+      "minM": 35.16,
+      "maxM": 53.81,
+      "reliefM": 18.65,
+      "maxSlopePct": 60.33,
+      "p95SlopePct": 3.93,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 2,
+      "gz": 4,
+      "key": "2_4",
+      "bytes": 80802,
+      "minM": 35.52,
+      "maxM": 45.88,
+      "reliefM": 10.37,
+      "maxSlopePct": 54.49,
+      "p95SlopePct": 6.98,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 3,
+      "gz": -2,
+      "key": "3_-2",
+      "bytes": 80802,
+      "minM": 54.09,
+      "maxM": 67.85,
+      "reliefM": 13.76,
+      "maxSlopePct": 36.31,
+      "p95SlopePct": 6.67,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 3,
+      "gz": -1,
+      "key": "3_-1",
+      "bytes": 80802,
+      "minM": 53.35,
+      "maxM": 64.0,
+      "reliefM": 10.65,
+      "maxSlopePct": 45.38,
+      "p95SlopePct": 6.95,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 3,
+      "gz": 0,
+      "key": "3_0",
+      "bytes": 80802,
+      "minM": 49.27,
+      "maxM": 62.29,
+      "reliefM": 13.03,
+      "maxSlopePct": 72.45,
+      "p95SlopePct": 5.24,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 3,
+      "gz": 1,
+      "key": "3_1",
+      "bytes": 80802,
+      "minM": 44.16,
+      "maxM": 54.85,
+      "reliefM": 10.7,
+      "maxSlopePct": 31.09,
+      "p95SlopePct": 5.43,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 3,
+      "gz": 2,
+      "key": "3_2",
+      "bytes": 80802,
+      "minM": 33.79,
+      "maxM": 50.64,
+      "reliefM": 16.85,
+      "maxSlopePct": 53.55,
+      "p95SlopePct": 8.46,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 3,
+      "gz": 3,
+      "key": "3_3",
+      "bytes": 80802,
+      "minM": 33.0,
+      "maxM": 45.74,
+      "reliefM": 12.74,
+      "maxSlopePct": 63.55,
+      "p95SlopePct": 10.58,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 4,
+      "gz": -2,
+      "key": "4_-2",
+      "bytes": 80802,
+      "minM": 47.49,
+      "maxM": 57.86,
+      "reliefM": 10.37,
+      "maxSlopePct": 41.76,
+      "p95SlopePct": 5.56,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 4,
+      "gz": -1,
+      "key": "4_-1",
+      "bytes": 80802,
+      "minM": 46.18,
+      "maxM": 58.29,
+      "reliefM": 12.11,
+      "maxSlopePct": 56.3,
+      "p95SlopePct": 8.81,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 4,
+      "gz": 0,
+      "key": "4_0",
+      "bytes": 80802,
+      "minM": 45.1,
+      "maxM": 55.34,
+      "reliefM": 10.24,
+      "maxSlopePct": 38.0,
+      "p95SlopePct": 5.64,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 4,
+      "gz": 1,
+      "key": "4_1",
+      "bytes": 80802,
+      "minM": 38.35,
+      "maxM": 50.15,
+      "reliefM": 11.81,
+      "maxSlopePct": 49.25,
+      "p95SlopePct": 5.01,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
+      }
+    },
+    {
+      "gx": 4,
+      "gz": 2,
+      "key": "4_2",
+      "bytes": 80802,
+      "minM": 31.0,
+      "maxM": 46.8,
+      "reliefM": 15.8,
+      "maxSlopePct": 46.62,
+      "p95SlopePct": 5.66,
+      "validPct": 100.0,
+      "primarySource": "dem5a_png",
+      "sourcePixels": {
+        "dem5a_png": 40401
       }
     }
   ]

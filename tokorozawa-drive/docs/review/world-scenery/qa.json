@@ -3,87 +3,103 @@
     "stats": {
       "activeRuralId": null,
       "activeRuralHasWater": false,
+      "activeRuralRoadLift": 0,
       "activeFestivalIds": [],
-      "totalRuralSites": 13,
-      "totalFestivalSites": 14,
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
       "reservedZones": [
         "tokorozawa_yuraku_no_sato"
       ]
     },
-    "festCount": 14,
-    "ruralCount": 12
+    "festCount": 24,
+    "ruralCount": 20
   },
   "01_outer_festival_arterial.png": {
     "ws": {
       "activeRuralId": null,
       "activeRuralHasWater": false,
+      "activeRuralRoadLift": 0,
       "activeFestivalIds": [
-        "fest_00"
+        "fest_01"
       ],
-      "totalRuralSites": 13,
-      "totalFestivalSites": 14,
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
       "reservedZones": [
         "tokorozawa_yuraku_no_sato"
       ]
     },
-    "calls": 117,
-    "tris": 1223503
+    "t5Count": 90,
+    "t5HasNeed": true,
+    "calls": 197,
+    "tris": 1699152
   },
   "02_outer_rural_valley.png": {
     "ws": {
-      "activeRuralId": "rural_00",
+      "activeRuralId": "rural_05",
       "activeRuralHasWater": true,
+      "activeRuralRoadLift": 0.105,
       "activeFestivalIds": [],
-      "totalRuralSites": 13,
-      "totalFestivalSites": 14,
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
       "reservedZones": [
         "tokorozawa_yuraku_no_sato"
       ]
     },
-    "calls": 120,
-    "tris": 1165765
+    "t5Count": 90,
+    "t5HasNeed": true,
+    "calls": 258,
+    "tris": 2318440
   },
   "03_outer_forest_hill.png": {
     "ws": {
-      "activeRuralId": "forest_06",
+      "activeRuralId": "rural_00",
       "activeRuralHasWater": false,
+      "activeRuralRoadLift": 0.105,
       "activeFestivalIds": [],
-      "totalRuralSites": 13,
-      "totalFestivalSites": 14,
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
       "reservedZones": [
         "tokorozawa_yuraku_no_sato"
       ]
     },
-    "calls": 130,
-    "tris": 1225643
+    "t5Count": 90,
+    "t5HasNeed": true,
+    "calls": 255,
+    "tris": 2276128
   },
   "04_yuraku_reserved_untouched.png": {
     "ws": {
       "activeRuralId": null,
       "activeRuralHasWater": false,
+      "activeRuralRoadLift": 0,
       "activeFestivalIds": [],
-      "totalRuralSites": 13,
-      "totalFestivalSites": 14,
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
       "reservedZones": [
         "tokorozawa_yuraku_no_sato"
       ]
     },
-    "calls": 105,
-    "tris": 1020677
+    "t5Count": 90,
+    "t5HasNeed": true,
+    "calls": 207,
+    "tris": 1549860
   },
   "05_shimotomi_regression.png": {
     "ws": {
       "activeRuralId": "shimotomi_flagship",
       "activeRuralHasWater": true,
+      "activeRuralRoadLift": 0.105,
       "activeFestivalIds": [],
-      "totalRuralSites": 13,
-      "totalFestivalSites": 14,
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
       "reservedZones": [
         "tokorozawa_yuraku_no_sato"
       ]
     },
-    "calls": 124,
-    "tris": 1154891
+    "t5Count": 90,
+    "t5HasNeed": true,
+    "calls": 258,
+    "tris": 2256454
   },
   "pageErrors": [],
   "consoleErrors": []

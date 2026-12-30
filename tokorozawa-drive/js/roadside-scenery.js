@@ -5,7 +5,42 @@
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { isInReservedZone } from './reserved-zones.js?v=43';
+import { isInReservedZone } from './reserved-zones.js?v=44';
+import { SITE } from './rural-site.js?v=41';
+import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
+
+const ALL_RURAL_EXCLUDE = [SITE, ...RURAL_SCENERY_SITES].map((s) => ({
+  x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw),
+  minS: s.first - 14, maxS: s.last + 14, halfT: 95,
+}));
+const ALL_FEST_EXCLUDE = ARTERIAL_FESTIVAL_SITES.map((s) => ({
+  x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw),
+  halfS: (s.length || 88) * 0.5 + 16, halfT: (s.halfW || 4) + 18,
+}));
+
+/**
+ * 湯楽の里保護ゾーン・下富／広域田園＆森林・広域お祭り幹線の中かを判定（沿道プロップ誤配置防止）
+ */
+export function isInsideSceneryZone(x, z) {
+  if (isInReservedZone(x, z, 20)) return true;
+  for (let i = 0; i < ALL_RURAL_EXCLUDE.length; i++) {
+    const r = ALL_RURAL_EXCLUDE[i];
+    const dx = x - r.x, dz = z - r.z;
+    if (Math.abs(dx) > 260 || Math.abs(dz) > 260) continue;
+    const s = dx * r.sin + dz * r.cos;
+    const t = -dx * r.cos + dz * r.sin;
+    if (s >= r.minS && s <= r.maxS && Math.abs(t) <= r.halfT) return true;
+  }
+  for (let i = 0; i < ALL_FEST_EXCLUDE.length; i++) {
+    const f = ALL_FEST_EXCLUDE[i];
+    const dx = x - f.x, dz = z - f.z;
+    if (Math.abs(dx) > 95 || Math.abs(dz) > 95) continue;
+    const s = dx * f.sin + dz * f.cos;
+    const t = -dx * f.cos + dz * f.sin;
+    if (Math.abs(s) <= f.halfS && Math.abs(t) <= f.halfT) return true;
+  }
+  return false;
+}
 
 const CELL_SIZE = 1000;
 
@@ -116,8 +151,8 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
       if (cx < xMin || cx >= xMax || cz < zMin || cz >= zMax) continue;
       // Avoid 1km detailed Mihara core (handled by avenue.js & roadside-details.js)
       if (Math.max(Math.abs(cx), Math.abs(cz)) < 512) continue;
-      // Strictly keep 所沢温泉 湯楽の里 reserved zone untouched
-      if (isInReservedZone(cx, cz, 20)) continue;
+      // Strictly keep 所沢温泉 湯楽の里, Shimotomi, rural/forest & festival corridors clear of stray props
+      if (isInsideSceneryZone(cx, cz)) continue;
 
       const y0 = getGroundY(cx - ux * 2.0, cz - uz * 2.0);
       const y1 = getGroundY(cx + ux * 2.0, cz + uz * 2.0);
@@ -202,7 +237,7 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
     for (let i = 0; i < target * 2 && pines.length + broadleaves.length < maxTrees; i++) {
       const px = xMin + 24 + hash01(gx * 17 + i, gz * 31 + i, 71) * (CELL_SIZE - 48);
       const pz = zMin + 24 + hash01(gz * 29 + i, gx * 13 + i, 83) * (CELL_SIZE - 48);
-      if (isInReservedZone(px, pz, 20)) continue;
+      if (isInsideSceneryZone(px, pz)) continue;
       if (minClearance(px, pz, segs, -1, 6.2) < 6.2) continue;
       const py = getGroundY(px, pz);
       const scale = 0.90 + hash01(px, pz, 97) * 0.85;

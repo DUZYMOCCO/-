@@ -32,13 +32,25 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('release manifest matches the runtime version and 16 priority 5m terrain cells exist', () => {
+test('release manifest matches the runtime version 1.10.0 and 90 5km-radius 5m terrain cells exist', () => {
   const manifest = fs.readFileSync(path.join(ROOT, 'sw-assets.js'), 'utf8');
   assert.equal(manifest.match(/gameVersion:\s*'([^']+)'/)?.[1], GAME_VERSION);
+  assert.equal(GAME_VERSION, '1.10.0');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
-  assert.equal(idx.cells.length, 16);
+  assert.equal(idx.cells.length, 90);
+  assert.equal(idx.radiusM, 5000);
   for (const c of idx.cells) {
     loadBin(c.key);
+  }
+  // Every city-roads cell intersecting r <= 5000m is covered
+  const cr = JSON.parse(fs.readFileSync(path.resolve('assets/map/city-roads/index.json'), 'utf8'));
+  const t5Set = new Set(idx.cells.map((c) => c.key));
+  for (const [gx, gz] of cr.cells) {
+    const dx = Math.max(0, gx * 1000, -(gx + 1) * 1000);
+    const dz = Math.max(0, gz * 1000, -(gz + 1) * 1000);
+    if (Math.hypot(dx, dz) <= 5000) {
+      assert.ok(t5Set.has(`${gx}_${gz}`), `5km city cell ${gx}_${gz} missing from terrain-5m`);
+    }
   }
 });
 

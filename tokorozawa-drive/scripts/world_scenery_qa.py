@@ -56,9 +56,9 @@ def main():
 
             boot = page.evaluate("""async () => {
                 const [{ Konbini3DView }, { KonbiniActionGame }, sites] = await Promise.all([
-                    import('/tokorozawa-drive/js/scene-controller.js?v=43'),
-                    import('/tokorozawa-drive/js/engine.js?v=43'),
-                    import('/tokorozawa-drive/js/world-scenery-sites.js?v=43'),
+                    import('/tokorozawa-drive/js/scene-controller.js?v=45'),
+                    import('/tokorozawa-drive/js/engine.js?v=45'),
+                    import('/tokorozawa-drive/js/world-scenery-sites.js?v=45'),
                 ]);
                 const g = new KonbiniActionGame();
                 g.startSpectate(false);
@@ -88,23 +88,29 @@ def main():
             print('BOOT:', json.dumps(boot, ensure_ascii=False), flush=True)
             result = {'boot': boot}
 
-            def shoot_site(file_name, js_setup, frames=8):
+            def shoot_site(file_name, js_setup, frames=8, need_cell=None):
+                wait_cell_js = (
+                    f"for (let i = 0; i < 90 && !t.getTerrain5m()?.getStats?.().resident?.includes('{need_cell}'); i++) {{ t.update(0.016, 0, g.player); await window.__tick(); }}"
+                    if need_cell else ""
+                )
                 info = page.evaluate(f"""async () => {{
                     const g = window.__g, v = window.__v, t = window.__t, sites = window.__sites;
                     {js_setup}
+                    {wait_cell_js}
                     for (let i = 0; i < {frames}; i++) {{
                         t.update(0.016, 0, g.player);
                         g.step(0.016);
                         v.render(g, 0.016);
                         if (i % 4 === 0) await window.__tick();
                     }}
-                    // Wait briefly for rural WebP images or streamed city cell if newly mounted
                     await new Promise(r => setTimeout(r, 700));
                     t.update(0.016, 0, g.player);
                     v.render(g, 0.016);
                     await window.__tick();
                     return {{
                         ws: v.worldScenery.getStats(),
+                        t5Count: t.getTerrain5m().getStats().cellCount,
+                        t5HasNeed: {f"t.getTerrain5m().getStats().resident.includes('{need_cell}')" if need_cell else "true"},
                         calls: v.renderer.info.render.calls,
                         tris: v.renderer.info.render.triangles,
                     }};
@@ -113,45 +119,48 @@ def main():
                 print(f'SHOT {file_name}:', json.dumps(info, ensure_ascii=False), flush=True)
                 result[file_name] = info
 
-            # 1. Outer arterial festival corridor (fest_00, wide 15m road)
+            # 1. 5km arterial festival corridor on REAL 5m DEM (fest_01: cell 1_1)
             shoot_site(
                 '01_outer_festival_arterial.png',
                 """
                 g.setTimeOfDay('noon');
-                const f = sites.ARTERIAL_FESTIVAL_SITES[0];
+                const f = sites.ARTERIAL_FESTIVAL_SITES[1];
                 const sx = f.x - Math.sin(f.yaw) * 48, sz = f.z - Math.cos(f.yaw) * 48;
                 g.teleportDrive(sx, sz, f.yaw);
                 """,
                 frames=10,
+                need_cell='1_1',
             )
 
-            # 2. Outer tea+paddy valley (rural_00, new valley with windmill & sky paddies)
+            # 2. 5km tea+paddy valley on REAL 5m DEM (rural_05: cell 0_2, windmill!)
             shoot_site(
                 '02_outer_rural_valley.png',
                 """
                 g.setTimeOfDay('evening');
-                const r = sites.RURAL_SCENERY_SITES.find(x => x.mode === 'tea+paddy');
+                const r = sites.RURAL_SCENERY_SITES.find(x => x.id === 'rural_05') || sites.RURAL_SCENERY_SITES.find(x => x.mode === 'tea+paddy');
                 const sx = r.x - Math.sin(r.yaw) * (r.first * -0.78);
                 const sz = r.z - Math.cos(r.yaw) * (r.first * -0.78);
                 g.teleportDrive(sx, sz, r.yaw);
                 """,
                 frames=10,
+                need_cell='0_2',
             )
 
-            # 3. Outer Sayama forest hillside corridor (no water RT)
+            # 3. 5km Sayama forest hillside corridor on REAL 5m DEM (no water RT)
             shoot_site(
                 '03_outer_forest_hill.png',
                 """
                 g.setTimeOfDay('noon');
-                const fo = sites.RURAL_SCENERY_SITES.find(x => x.mode === 'forest');
+                const fo = sites.RURAL_SCENERY_SITES.find(x => x.mode === 'forest' && Math.hypot(x.x, x.z) < 4800);
                 const sx = fo.x - Math.sin(fo.yaw) * 85;
                 const sz = fo.z - Math.cos(fo.yaw) * 85;
                 g.teleportDrive(sx, sz, fo.yaw);
                 """,
                 frames=10,
+                need_cell='2_-3',
             )
 
-            # 4. 所沢温泉 湯楽の里 (2079.7, 598.3) — MUST have ZERO active festival/rural!
+            # 4. 所沢温泉 湯楽の里 (2079.7, 598.3) with REAL 5m cell t2_0.bin loaded — ZERO active scenery!
             shoot_site(
                 '04_yuraku_reserved_untouched.png',
                 """
@@ -159,11 +168,12 @@ def main():
                 g.teleportDrive(2040.0, 580.0, 0.25);
                 """,
                 frames=10,
+                need_cell='2_0',
             )
             assert result['04_yuraku_reserved_untouched.png']['ws']['activeRuralId'] is None, result['04_yuraku_reserved_untouched.png']
             assert len(result['04_yuraku_reserved_untouched.png']['ws']['activeFestivalIds']) == 0, result['04_yuraku_reserved_untouched.png']
 
-            # 5. Shimotomi flagship regression (Astra's original template)
+            # 5. Shimotomi flagship on REAL 5m cells t2_-1.bin & t3_-1.bin!
             shoot_site(
                 '05_shimotomi_regression.png',
                 """
@@ -172,6 +182,7 @@ def main():
                 g.teleportDrive(RURAL_START.x, RURAL_START.z, RURAL_START.yaw);
                 """,
                 frames=10,
+                need_cell='2_-1',
             )
 
             result['pageErrors'] = page_errors

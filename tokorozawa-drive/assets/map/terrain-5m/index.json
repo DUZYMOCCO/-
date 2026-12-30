@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 2,
+  "radiusM": 5000,
   "datumH0": 71.58,
   "step": 5,
   "cellSize": 1000,
@@ -13,6 +14,16 @@
   ],
   "attribution": "国土地理院 数値標高モデル（PNG標高タイル: DEM5A/5B/5C/DEM10B）",
   "cells": [
+    {
+      "gx": -6,
+      "gz": -1,
+      "key": "-6_-1",
+      "minRelM": 0.74,
+      "maxRelM": 32.28,
+      "reliefM": 31.54,
+      "maxSlopePct": 106.83,
+      "primarySource": "dem5a_png"
+    },
     {
       "gx": -5,
       "gz": -4,
@@ -41,6 +52,56 @@
       "maxRelM": 44.25,
       "reliefM": 36.77,
       "maxSlopePct": 154.26,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -5,
+      "gz": -1,
+      "key": "-5_-1",
+      "minRelM": -2.93,
+      "maxRelM": 36.04,
+      "reliefM": 38.97,
+      "maxSlopePct": 110.3,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -5,
+      "gz": 0,
+      "key": "-5_0",
+      "minRelM": -11.7,
+      "maxRelM": 29.38,
+      "reliefM": 41.08,
+      "maxSlopePct": 95.48,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -5,
+      "gz": 1,
+      "key": "-5_1",
+      "minRelM": -11.96,
+      "maxRelM": 2.7,
+      "reliefM": 14.66,
+      "maxSlopePct": 56.87,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -5,
+      "gz": 2,
+      "key": "-5_2",
+      "minRelM": -17.24,
+      "maxRelM": -0.72,
+      "reliefM": 16.52,
+      "maxSlopePct": 104.37,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": -5,
+      "key": "-4_-5",
+      "minRelM": 33.99,
+      "maxRelM": 76.85,
+      "reliefM": 42.85,
+      "maxSlopePct": 88.48,
       "primarySource": "dem5a_png"
     },
     {
@@ -74,6 +135,196 @@
       "primarySource": "dem5a_png"
     },
     {
+      "gx": -4,
+      "gz": -1,
+      "key": "-4_-1",
+      "minRelM": -6.78,
+      "maxRelM": 41.04,
+      "reliefM": 47.82,
+      "maxSlopePct": 68.3,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": 0,
+      "key": "-4_0",
+      "minRelM": -14.83,
+      "maxRelM": 26.19,
+      "reliefM": 41.03,
+      "maxSlopePct": 71.92,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": 1,
+      "key": "-4_1",
+      "minRelM": -20.35,
+      "maxRelM": 1.98,
+      "reliefM": 22.33,
+      "maxSlopePct": 105.52,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": 2,
+      "key": "-4_2",
+      "minRelM": -21.26,
+      "maxRelM": -5.2,
+      "reliefM": 16.06,
+      "maxSlopePct": 106.31,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -4,
+      "gz": 3,
+      "key": "-4_3",
+      "minRelM": -23.08,
+      "maxRelM": -9.22,
+      "reliefM": 13.85,
+      "maxSlopePct": 106.82,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": -5,
+      "key": "-3_-5",
+      "minRelM": 27.73,
+      "maxRelM": 65.96,
+      "reliefM": 38.23,
+      "maxSlopePct": 67.97,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": -4,
+      "key": "-3_-4",
+      "minRelM": 19.41,
+      "maxRelM": 58.1,
+      "reliefM": 38.69,
+      "maxSlopePct": 46.83,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": -3,
+      "key": "-3_-3",
+      "minRelM": 10.82,
+      "maxRelM": 34.74,
+      "reliefM": 23.93,
+      "maxSlopePct": 80.69,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": -2,
+      "key": "-3_-2",
+      "minRelM": -3.74,
+      "maxRelM": 38.35,
+      "reliefM": 42.09,
+      "maxSlopePct": 74.29,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": -1,
+      "key": "-3_-1",
+      "minRelM": -9.96,
+      "maxRelM": 16.04,
+      "reliefM": 26.0,
+      "maxSlopePct": 68.12,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": 0,
+      "key": "-3_0",
+      "minRelM": -11.51,
+      "maxRelM": 9.81,
+      "reliefM": 21.33,
+      "maxSlopePct": 82.38,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": 1,
+      "key": "-3_1",
+      "minRelM": -16.52,
+      "maxRelM": 5.75,
+      "reliefM": 22.27,
+      "maxSlopePct": 59.18,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": 2,
+      "key": "-3_2",
+      "minRelM": -25.66,
+      "maxRelM": -0.8,
+      "reliefM": 24.86,
+      "maxSlopePct": 84.42,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": 3,
+      "key": "-3_3",
+      "minRelM": -31.48,
+      "maxRelM": -5.94,
+      "reliefM": 25.54,
+      "maxSlopePct": 83.09,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -3,
+      "gz": 4,
+      "key": "-3_4",
+      "minRelM": -38.36,
+      "maxRelM": -9.69,
+      "reliefM": 28.67,
+      "maxSlopePct": 78.72,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": -5,
+      "key": "-2_-5",
+      "minRelM": 25.58,
+      "maxRelM": 37.67,
+      "reliefM": 12.08,
+      "maxSlopePct": 24.2,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": -4,
+      "key": "-2_-4",
+      "minRelM": 15.15,
+      "maxRelM": 31.12,
+      "reliefM": 15.97,
+      "maxSlopePct": 51.14,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": -3,
+      "key": "-2_-3",
+      "minRelM": 11.54,
+      "maxRelM": 27.75,
+      "reliefM": 16.21,
+      "maxSlopePct": 63.16,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": -2,
+      "key": "-2_-2",
+      "minRelM": -0.58,
+      "maxRelM": 20.39,
+      "reliefM": 20.97,
+      "maxSlopePct": 132.81,
+      "primarySource": "dem5a_png"
+    },
+    {
       "gx": -2,
       "gz": -1,
       "key": "-2_-1",
@@ -91,6 +342,96 @@
       "maxRelM": 9.66,
       "reliefM": 17.03,
       "maxSlopePct": 48.37,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": 1,
+      "key": "-2_1",
+      "minRelM": -12.1,
+      "maxRelM": 4.39,
+      "reliefM": 16.49,
+      "maxSlopePct": 57.61,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": 2,
+      "key": "-2_2",
+      "minRelM": -19.17,
+      "maxRelM": -2.66,
+      "reliefM": 16.51,
+      "maxSlopePct": 50.61,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": 3,
+      "key": "-2_3",
+      "minRelM": -21.66,
+      "maxRelM": -7.1,
+      "reliefM": 14.56,
+      "maxSlopePct": 50.52,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -2,
+      "gz": 4,
+      "key": "-2_4",
+      "minRelM": -40.95,
+      "maxRelM": -9.35,
+      "reliefM": 31.6,
+      "maxSlopePct": 113.37,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": -6,
+      "key": "-1_-6",
+      "minRelM": 23.1,
+      "maxRelM": 34.05,
+      "reliefM": 10.95,
+      "maxSlopePct": 26.1,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": -5,
+      "key": "-1_-5",
+      "minRelM": 21.3,
+      "maxRelM": 32.74,
+      "reliefM": 11.44,
+      "maxSlopePct": 16.23,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": -4,
+      "key": "-1_-4",
+      "minRelM": 16.2,
+      "maxRelM": 26.96,
+      "reliefM": 10.76,
+      "maxSlopePct": 35.63,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": -3,
+      "key": "-1_-3",
+      "minRelM": 9.91,
+      "maxRelM": 21.81,
+      "reliefM": 11.9,
+      "maxSlopePct": 47.02,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": -2,
+      "key": "-1_-2",
+      "minRelM": 3.48,
+      "maxRelM": 14.98,
+      "reliefM": 11.49,
+      "maxSlopePct": 26.36,
       "primarySource": "dem5a_png"
     },
     {
@@ -114,6 +455,106 @@
       "primarySource": "dem5a_png"
     },
     {
+      "gx": -1,
+      "gz": 1,
+      "key": "-1_1",
+      "minRelM": -9.91,
+      "maxRelM": 2.52,
+      "reliefM": 12.43,
+      "maxSlopePct": 32.42,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": 2,
+      "key": "-1_2",
+      "minRelM": -21.96,
+      "maxRelM": -3.78,
+      "reliefM": 18.18,
+      "maxSlopePct": 123.35,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": 3,
+      "key": "-1_3",
+      "minRelM": -26.83,
+      "maxRelM": -7.65,
+      "reliefM": 19.18,
+      "maxSlopePct": 92.84,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": 4,
+      "key": "-1_4",
+      "minRelM": -30.68,
+      "maxRelM": -12.15,
+      "reliefM": 18.53,
+      "maxSlopePct": 82.46,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": -1,
+      "gz": 5,
+      "key": "-1_5",
+      "minRelM": -43.02,
+      "maxRelM": -15.38,
+      "reliefM": 27.64,
+      "maxSlopePct": 90.84,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": -6,
+      "key": "0_-6",
+      "minRelM": 17.81,
+      "maxRelM": 40.68,
+      "reliefM": 22.87,
+      "maxSlopePct": 77.11,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": -5,
+      "key": "0_-5",
+      "minRelM": 12.01,
+      "maxRelM": 23.33,
+      "reliefM": 11.32,
+      "maxSlopePct": 26.44,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": -4,
+      "key": "0_-4",
+      "minRelM": 11.4,
+      "maxRelM": 22.38,
+      "reliefM": 10.97,
+      "maxSlopePct": 19.86,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": -3,
+      "key": "0_-3",
+      "minRelM": 4.38,
+      "maxRelM": 17.53,
+      "reliefM": 13.15,
+      "maxSlopePct": 30.01,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": -2,
+      "key": "0_-2",
+      "minRelM": 0.29,
+      "maxRelM": 10.59,
+      "reliefM": 10.3,
+      "maxSlopePct": 14.77,
+      "primarySource": "dem5a_png"
+    },
+    {
       "gx": 0,
       "gz": -1,
       "key": "0_-1",
@@ -134,43 +575,343 @@
       "primarySource": "dem5a_png"
     },
     {
-      "gx": -3,
-      "gz": -1,
-      "key": "-3_-1",
-      "minRelM": -9.96,
-      "maxRelM": 16.04,
-      "reliefM": 26.0,
-      "maxSlopePct": 68.12,
-      "primarySource": "dem5a_png"
-    },
-    {
-      "gx": -3,
+      "gx": 0,
       "gz": 1,
-      "key": "-3_1",
-      "minRelM": -16.52,
-      "maxRelM": 5.75,
-      "reliefM": 22.27,
-      "maxSlopePct": 59.18,
+      "key": "0_1",
+      "minRelM": -13.92,
+      "maxRelM": -4.36,
+      "reliefM": 9.55,
+      "maxSlopePct": 29.02,
       "primarySource": "dem5a_png"
     },
     {
-      "gx": -2,
-      "gz": 4,
-      "key": "-2_4",
-      "minRelM": -40.95,
-      "maxRelM": -9.35,
-      "reliefM": 31.6,
-      "maxSlopePct": 113.37,
+      "gx": 0,
+      "gz": 2,
+      "key": "0_2",
+      "minRelM": -19.96,
+      "maxRelM": -5.52,
+      "reliefM": 14.43,
+      "maxSlopePct": 49.38,
       "primarySource": "dem5a_png"
     },
     {
-      "gx": -1,
+      "gx": 0,
+      "gz": 3,
+      "key": "0_3",
+      "minRelM": -25.62,
+      "maxRelM": -12.19,
+      "reliefM": 13.43,
+      "maxSlopePct": 50.35,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
       "gz": 4,
-      "key": "-1_4",
-      "minRelM": -30.68,
-      "maxRelM": -12.15,
-      "reliefM": 18.53,
-      "maxSlopePct": 82.46,
+      "key": "0_4",
+      "minRelM": -34.08,
+      "maxRelM": -16.8,
+      "reliefM": 17.28,
+      "maxSlopePct": 57.02,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 0,
+      "gz": 5,
+      "key": "0_5",
+      "minRelM": -43.79,
+      "maxRelM": -18.24,
+      "reliefM": 25.55,
+      "maxSlopePct": 107.47,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": -5,
+      "key": "1_-5",
+      "minRelM": 7.28,
+      "maxRelM": 26.38,
+      "reliefM": 19.11,
+      "maxSlopePct": 52.03,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": -4,
+      "key": "1_-4",
+      "minRelM": 1.97,
+      "maxRelM": 15.3,
+      "reliefM": 13.33,
+      "maxSlopePct": 21.67,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": -3,
+      "key": "1_-3",
+      "minRelM": 1.06,
+      "maxRelM": 12.18,
+      "reliefM": 11.12,
+      "maxSlopePct": 27.04,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": -2,
+      "key": "1_-2",
+      "minRelM": -3.82,
+      "maxRelM": 6.43,
+      "reliefM": 10.25,
+      "maxSlopePct": 13.18,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": -1,
+      "key": "1_-1",
+      "minRelM": -9.46,
+      "maxRelM": 1.0,
+      "reliefM": 10.45,
+      "maxSlopePct": 21.85,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": 0,
+      "key": "1_0",
+      "minRelM": -14.75,
+      "maxRelM": -3.79,
+      "reliefM": 10.96,
+      "maxSlopePct": 18.94,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": 1,
+      "key": "1_1",
+      "minRelM": -20.83,
+      "maxRelM": -8.77,
+      "reliefM": 12.06,
+      "maxSlopePct": 58.74,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": 2,
+      "key": "1_2",
+      "minRelM": -21.04,
+      "maxRelM": -13.0,
+      "reliefM": 8.03,
+      "maxSlopePct": 13.11,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": 3,
+      "key": "1_3",
+      "minRelM": -27.88,
+      "maxRelM": -15.45,
+      "reliefM": 12.43,
+      "maxSlopePct": 74.03,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 1,
+      "gz": 4,
+      "key": "1_4",
+      "minRelM": -31.28,
+      "maxRelM": -17.67,
+      "reliefM": 13.6,
+      "maxSlopePct": 20.6,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": -3,
+      "key": "2_-3",
+      "minRelM": -8.87,
+      "maxRelM": 5.68,
+      "reliefM": 14.55,
+      "maxSlopePct": 23.18,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": -2,
+      "key": "2_-2",
+      "minRelM": -9.02,
+      "maxRelM": 3.69,
+      "reliefM": 12.71,
+      "maxSlopePct": 40.29,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": -1,
+      "key": "2_-1",
+      "minRelM": -13.63,
+      "maxRelM": -3.59,
+      "reliefM": 10.04,
+      "maxSlopePct": 28.6,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": 0,
+      "key": "2_0",
+      "minRelM": -18.74,
+      "maxRelM": -8.79,
+      "reliefM": 9.95,
+      "maxSlopePct": 17.87,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": 1,
+      "key": "2_1",
+      "minRelM": -26.52,
+      "maxRelM": -12.11,
+      "reliefM": 14.42,
+      "maxSlopePct": 58.5,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": 2,
+      "key": "2_2",
+      "minRelM": -28.68,
+      "maxRelM": -0.08,
+      "reliefM": 28.59,
+      "maxSlopePct": 105.23,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": 3,
+      "key": "2_3",
+      "minRelM": -36.42,
+      "maxRelM": -17.77,
+      "reliefM": 18.65,
+      "maxSlopePct": 60.33,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 2,
+      "gz": 4,
+      "key": "2_4",
+      "minRelM": -36.06,
+      "maxRelM": -25.7,
+      "reliefM": 10.37,
+      "maxSlopePct": 54.49,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 3,
+      "gz": -2,
+      "key": "3_-2",
+      "minRelM": -17.49,
+      "maxRelM": -3.73,
+      "reliefM": 13.76,
+      "maxSlopePct": 36.31,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 3,
+      "gz": -1,
+      "key": "3_-1",
+      "minRelM": -18.23,
+      "maxRelM": -7.58,
+      "reliefM": 10.65,
+      "maxSlopePct": 45.38,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 3,
+      "gz": 0,
+      "key": "3_0",
+      "minRelM": -22.31,
+      "maxRelM": -9.29,
+      "reliefM": 13.03,
+      "maxSlopePct": 72.45,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 3,
+      "gz": 1,
+      "key": "3_1",
+      "minRelM": -27.42,
+      "maxRelM": -16.73,
+      "reliefM": 10.7,
+      "maxSlopePct": 31.09,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 3,
+      "gz": 2,
+      "key": "3_2",
+      "minRelM": -37.79,
+      "maxRelM": -20.94,
+      "reliefM": 16.85,
+      "maxSlopePct": 53.55,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 3,
+      "gz": 3,
+      "key": "3_3",
+      "minRelM": -38.58,
+      "maxRelM": -25.84,
+      "reliefM": 12.74,
+      "maxSlopePct": 63.55,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 4,
+      "gz": -2,
+      "key": "4_-2",
+      "minRelM": -24.09,
+      "maxRelM": -13.72,
+      "reliefM": 10.37,
+      "maxSlopePct": 41.76,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 4,
+      "gz": -1,
+      "key": "4_-1",
+      "minRelM": -25.4,
+      "maxRelM": -13.29,
+      "reliefM": 12.11,
+      "maxSlopePct": 56.3,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 4,
+      "gz": 0,
+      "key": "4_0",
+      "minRelM": -26.48,
+      "maxRelM": -16.24,
+      "reliefM": 10.24,
+      "maxSlopePct": 38.0,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 4,
+      "gz": 1,
+      "key": "4_1",
+      "minRelM": -33.23,
+      "maxRelM": -21.43,
+      "reliefM": 11.81,
+      "maxSlopePct": 49.25,
+      "primarySource": "dem5a_png"
+    },
+    {
+      "gx": 4,
+      "gz": 2,
+      "key": "4_2",
+      "minRelM": -40.58,
+      "maxRelM": -24.78,
+      "reliefM": 15.8,
+      "maxSlopePct": 46.62,
       "primarySource": "dem5a_png"
     }
   ]

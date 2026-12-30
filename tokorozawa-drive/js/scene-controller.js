@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
-import { createWorldScenery } from './world-scenery.js?v=43';
+import { createWorldScenery } from './world-scenery.js?v=45';
 import {roadAttitude} from './road-network.js?v=27';
 import {Ragdolls} from './ragdoll.js?v=27';
 import {streetZ} from './avenue.js?v=40';
@@ -9,10 +9,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=34';
 import {createCrashView} from './crash-view.js?v=37';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=44';
+import { buildKonbiniScene } from './store-builder.js?v=45';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=38';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=43';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=45';
 import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 
 const SKY_LANDMARKS = [
@@ -351,6 +351,9 @@ export class Konbini3DView {
     this.store = built;
     this.worldScenery = createWorldScenery(this.scene, built.miharaTown);
     this.countryside = this.worldScenery;
+    built.miharaTown.addTerrainCellListener?.((key, gx, gz) => {
+      this.worldScenery?.refreshForCell?.(gx, gz);
+    });
     this.ragdolls=new Ragdolls((x,z)=>{
       const verge=Math.abs(z-streetZ(x));
       const pavement=x>=0 && x<384 && verge>4 && verge<8 &&
