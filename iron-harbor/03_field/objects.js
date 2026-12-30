@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 
+import {sites,insideShoulder} from './waste-site.js';
 import {TAU,rng,dressing,trees,heightAt} from './world.js';
 
 export function glbAssets(scene){
@@ -55,7 +56,8 @@ export function glbAssets(scene){
           const rand=rng(1871),list=[];
           for(let i=0;i<157;i++){
             const x=(i%2?1:-1)*(4.27+rand()*22),z=rand()*-291;
-            list.push({x,z,y:heightAt(x,z)-.01,yaw:rand()*TAU,s:.26+rand()*.59});
+            const yaw=rand()*TAU,s=.26+rand()*.59; // preserve the sequence outside this stretch
+            if(!sites.some(site=>insideShoulder(site,x,z)))list.push({x,z,y:heightAt(x,z)-.01,yaw,s});
           }
           return register(o,list,'shrub',36);
         }

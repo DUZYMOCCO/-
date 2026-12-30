@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {clamp,lerp,rng,smooth,byId} from './world.js';import {EAST_PATH,WEST_PATH,SHELF_PATH} from './hearth-outskirts.js';
 import {lightingAt} from './observation.js';
+import {bindWaste,groundUniforms,surfaceUniforms,finishGround,fadeArt,finishArt} from './waste-finish.js';
 import {prepareShadows} from './shadows.js';
 
 // Packed procedural texture: R = drifting cumulus, G = cut stone & strata,
@@ -142,6 +143,7 @@ void main(){
 }
 `;
 const terrainF=common+`
+${groundUniforms}
 uniform sampler2D localShade,yardShade;
 uniform vec3 shadeBox,yardShadeBox,yardLampA,yardLampB;
 uniform vec4 track,lamps;
@@ -237,6 +239,7 @@ void main(){
   float flecks=smoothstep(.69,.88,grit.b)*smoothstep(.5,.7,cut.r);
   soil*=max(.32,1.+micro+broad*.78+flecks*.55);
   vec3 n=normalize(N+vec3((grit.g-.5)*.59+(cut.g-.5)*.47,0.,(cut.b-.5)*.24+(grit.b-.5)*.14));
+  ${finishGround}
   vec3 c=soil*illumination(n)*occ;
   if(pool>.01){
     vec2 fluid=uv*vec2(.12,.65)+vec2(clock*.017,clock*.038);
@@ -296,7 +299,8 @@ void main(){
     c=mix(c,water*occ,pool*.94);
   }
   vec2 atlas=(uv-shadeBox.xy)*shadeBox.z;
-  vec2 st=atlas+.5;float sh=1.-texture2D(localShade,st).r;
+  vec2 st=atlas+.5;vec2 shadowChannels=texture2D(localShade,st).rg;
+  float sh=1.-mix(shadowChannels.r,shadowChannels.g,wasteView);
   sh*=1.-smoothstep(.36,.5,max(abs(atlas.x),abs(atlas.y)));
   float lengthShade=max(.12,daylight*(1.-.4*twilight));
   c*=1.-sh*vec3(1.01,1.,.88)*(.37+.75*lengthShade);
@@ -338,6 +342,8 @@ varying float kind;
 #ifdef SCENIC_CLIFF
 attribute vec3 cliffBounds;
 uniform vec2 vehicleXZ;
+uniform float wasteView;
+uniform vec3 wasteRange;
 varying float cliffFade;
 #endif
 void main(){
@@ -349,12 +355,16 @@ void main(){
   vec2 offset=cliffBounds.xy-cameraPosition.xz;
   float u=clamp(dot(offset,boom)/max(.001,dot(boom,boom)),0.,1.);
   cliffFade=smoothstep(3.,8.,length(offset-u*boom)-cliffBounds.z);
+  ${fadeArt}
 #endif
   N=normalize(mat3(modelMatrix)*normal);paint=pigment;kind=surface;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }
 `;
 const paintF=common+`
+#ifdef SCENIC_CLIFF
+${surfaceUniforms}
+#endif
 varying vec3 wp,N,paint;
 varying float kind;
 #ifdef SCENIC_CLIFF
@@ -362,7 +372,8 @@ varying float cliffFade;
 #endif
 void main(){
 #ifdef SCENIC_CLIFF
-  if(cliffFade<1. && cliffFade<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
+  if(cliffFade<=0.)discard;
+  if(kind>=0. && cliffFade<1. && cliffFade<=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
 #endif
   vec3 v=cameraPosition-wp;float dist=length(v);v/=dist;
   vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;
@@ -387,7 +398,13 @@ void main(){
     float ridge=texture2D(grain,p*vec2(.045,1.2)).r;
     base*=.96+.72*flecks+.53*(ridge-.49);
   }else if(kind<3.5)base*=1.+.38*flecks;
+#ifdef SCENIC_CLIFF
+  ${finishArt}
+#endif
   vec3 c=base*illumination(n);
+#ifdef SCENIC_CLIFF
+  if(kind< -2.5)c=mix(c,mistColor,wasteRange.z*daylight);
+#endif
   if(kind>.5&&kind<1.5){
     float spec=pow(sat(dot(n,normalize(v+sunVector))),32.);
     c+=sunColor*(spec*.082+.019*pow(1.-sat(dot(n,v)),3.));
@@ -396,6 +413,9 @@ void main(){
   if(thermal>.5)c=kind>4.5?mix(vec3(.416,.119,.026),vec3(1.,.796,.29),sat(n.y*.47+.38)):
     kind>3.5?vec3(.903,.41,.113):vec3(.08,.213,.241)*(.14+.52*sat(n.y*.5+.5)+dot(base,vec3(.23,.45,.13)))*(.88+.39*flecks);
   gl_FragColor=vec4(haze(c,dist,wp.y),1.);
+#ifdef SCENIC_CLIFF
+  if(kind<0.)gl_FragColor.a=cliffFade;
+#endif
   #include <colorspace_fragment>
 }
 `;
@@ -453,6 +473,7 @@ export function makeMaterials(scene){
     outEast:{value:EAST_PATH.map(p=>new T.Vector2(p[0],p[1]))},outWest:{value:WEST_PATH.map(p=>new T.Vector2(p[0],p[1]))},
     outShelf:{value:SHELF_PATH.map(p=>new T.Vector2(p[0],p[1]))}};
   const updateShadow=prepareShadows(uniforms);
+  const updateWaste=bindWaste(uniforms);
   const shader=(v,f,extra={})=>new T.ShaderMaterial({uniforms,vertexShader:v,fragmentShader:f,...extra});
   const sky=new T.Mesh(new T.SphereGeometry(1230,34,20),shader(skyV,skyF,{depthWrite:false,side:T.BackSide}));
   sky.frustumCulled=false;sky.name='斑雲・風上の光';sky.renderOrder=-500;scene.add(sky);
@@ -513,6 +534,10 @@ export function makeMaterials(scene){
       uniforms.mistColor.value.setHex(0x284957);uniforms.sunColor.value.setHex(0x8ebfc3);
       uniforms.shadeColor.value.setHex(0x7aabac);
     }
+    updateWaste(s,day);
+    // The dome already tests at the far plane and never writes depth. In the
+    // pass let opaque ground and mesas reject the hidden sky pixels first.
+    sky.renderOrder=uniforms.wasteView.value>0?500:-500;
     updateShadow(s);
     haze.color.copy(uniforms.mistColor.value).multiplyScalar(1.-.70*dark);haze.density=uniforms.density.value;
     hemi.color.copy(uniforms.shadeColor.value);hemi.groundColor.setHex(ir?0x265763:0x987f72);

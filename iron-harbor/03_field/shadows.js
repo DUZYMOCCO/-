@@ -1,3 +1,4 @@
+import {surveys} from './waste-art.js';
 import {RELAY} from './linebox.js';
 import * as T from './vendor/three.module.min.js';
 import {trees,structures,dressing,stones,clamp,heightAt,rng} from './world.js';
@@ -107,6 +108,17 @@ export function prepareShadows(uniforms){
     c.setTransform(1,0,0,1,0,0);c.fillStyle='white';c.fillRect(0,0,size,size);
     c.translate(size*.5,size*.5);c.scale(size/span,size/span);c.translate(-a,-b);
     const near=(u,v,r=8)=>Math.abs(u-a)<span*.5+r&&Math.abs(v-b)<span*.5+r;
+    // Reuse the existing half-hour atlas. Only the green channel carries
+    // added contacts, so the terrain shader can fade them with the local art.
+    for(const {stones,grass} of surveys){
+      for(const o of stones)if(near(o.x,o.z,o.r*2)){
+        ellipse(o.x+dx*o.r*.46,o.z+dz*o.r*.46,o.r*1.34,o.r*.91,.02,'#ff96ff');
+        ellipse(o.x,o.z,o.r*1.19,o.r*.82,.02,'#ff64ff');
+      }
+      for(const o of grass)if(near(o.x,o.z,1)){
+        ellipse(o.x+o.r*.09,o.z,o.r*.51,o.r*.29,.03,'#ffc4ff');
+      }
+    }
     const close=[];
     function project(x,z,kind,yaw,scale){
       if(!near(x,z,17))return;

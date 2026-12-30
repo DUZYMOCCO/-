@@ -1,6 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {TAU,rng,clamp,smooth,xs,zs,heights,zones,heightAt,noise,obstacles,stones,roadDistance} from './world.js';
 
+import {addWasteArt} from './waste-art.js';
+
 const cache=new Map();
 const cube=new T.BoxGeometry(1,1,1);
 const pole=new T.Vector3(0,1,0);
@@ -203,6 +205,6 @@ export function cliffs(scene,material,backdrop){
   const cliffs=scenery.mesh(backdrop,'谷口の層理・外輪山と卓状地');
   cliffs.geometry.setAttribute('cliffBounds',new T.Float32BufferAttribute(limits,3));
   scene.add(stonesBatch.mesh(material,'路傍の岩'),cliffs);
-  return ()=>{};
+  return addWasteArt(scene,backdrop,Batch);
 }
 
