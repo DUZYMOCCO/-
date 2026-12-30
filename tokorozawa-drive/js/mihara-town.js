@@ -25,9 +25,11 @@ import { TIME_PRESETS } from './exterior-scenery.js?v=40';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=34';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
-import { buildPlaceholderHouses } from './placeholder-houses.js?v=35';
+import { buildPlaceholderHouses } from './placeholder-houses.js?v=50';
 import { YURA_SPEC, yuraBounds } from './yura-site.js?v=47';
-import { createYuranosato } from './yuranosato.js?v=48';
+import { createYuranosato } from './yuranosato.js?v=50';
+import { cityInteriorEnabled } from './interior-windows.js?v=50';
+import { createFacadeInteriorUniforms, setFacadeInteriorTime, attachFacadeInterior } from './facade-interior-shader.js?v=50';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
@@ -606,7 +608,7 @@ function buildPedestrianOverpass(THREE, townGroup, townData, newColliders, pbr, 
 /**
  * 2023年新築・地上8階建「所沢美原総合病院」（メイン病棟・玄関棟・車寄せキャノピー・屋上看板）
  */
-function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders, pbr, emissiveMats, dayNightMats, groundFn) {
+function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders, pbr, emissiveMats, dayNightMats, groundFn, facadeInteriorUniforms = null) {
   const lot = townData?.meta?.hospitalLot || { cx: 290.0, cz: -32.0, minX: 266.0, maxX: 314.0, minZ: -56.0, maxZ: -8.0, h: 28.0 };
   const hospFootprint = [
     [lot.cx - 21.2, lot.cz - 19.2],
@@ -629,6 +631,7 @@ function buildHospitalLandmark(THREE, townGroup, townData, atlases, newColliders
     emissiveIntensity: 0.56,
     roughness: 0.85,
   });
+  if (facadeInteriorUniforms) attachFacadeInterior(wallMat, 'hospital', facadeInteriorUniforms);
   if (dayNightMats) {
     dayNightMats.push({
       mat: wallMat,
@@ -980,9 +983,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   const lampRefs = [];
   const poolRefs = [];
   let currentTimeOfDay = 'evening';
+  const facadeInteriorUniforms = createFacadeInteriorUniforms(THREE, cityInteriorEnabled(globalThis.location?.search));
 
   const applyPresetToRefs = (presetId) => {
     const p = TIME_PRESETS[presetId] || TIME_PRESETS.evening;
+    setFacadeInteriorTime(facadeInteriorUniforms, presetId);
     residence?.time(p);
     kita?.time(p);
     sevenEleven?.time(p);
@@ -1233,6 +1238,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       destructionSim,
       destroyedIds,
       onCollapseSync: null,
+      facadeInteriorUniforms,
     });
     allColliderRecords = allColliderRecords.concat(placeholderHouses.colliders);
     syncActiveColliders();
@@ -1348,6 +1354,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           pendingChainForGame.push(nb);
         }
       }
+    },
+    setFacadeInteriorEnabled(on) {
+      facadeInteriorUniforms.uInteriorEnabled.value = on ? 1.0 : 0.0;
     },
     setTimeOfDay(presetId) {
       currentTimeOfDay = TIME_PRESETS[presetId] ? presetId : 'evening';
@@ -2097,6 +2106,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         { mat: commMat, dayMap: atlases.buildingWindowsDayTex, nightMap: atlases.buildingWindowsTex, dayColor: '#d8dce2', nightColor: '#c2cbd8', eve: 0.58 },
         { mat: gymWallMat, dayMap: atlases.gymWindowsDayTex, nightMap: atlases.gymWindowsTex, dayColor: '#e8e6de', nightColor: '#e0dfd8', eve: 0.48 },
       );
+      attachFacadeInterior(schoolWallMat, 'school', facadeInteriorUniforms);
+      attachFacadeInterior(houseLightMat, 'residential', facadeInteriorUniforms);
+      attachFacadeInterior(houseWarmMat, 'residential', facadeInteriorUniforms);
+      attachFacadeInterior(aptMat, 'apartment', facadeInteriorUniforms);
+      attachFacadeInterior(commMat, 'commercial', facadeInteriorUniforms);
+      attachFacadeInterior(gymWallMat, 'gym', facadeInteriorUniforms);
       surfaceMats.push(
         { mat: foundationMat, dayColor: '#aba79f', nightColor: '#5c5f68', nightEmissive: 0.24 },
         { mat: flatRoofMat, dayColor: '#9ea6b0', nightColor: '#6b778a', nightEmissive: 0.44 },
@@ -2271,7 +2286,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           },
         });
       }
-      const hospitalInfo = buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats, dayNightMats, getUnifiedGroundY);
+      const hospitalInfo = buildHospitalLandmark(THREE, townGroup, data, atlases, newColliders, pbr, emissiveMats, dayNightMats, getUnifiedGroundY, facadeInteriorUniforms);
       if (hospitalInfo) {
         extraMeshSets.push(hospitalInfo.extraMeshes);
         destructionSim.registerBuilding({

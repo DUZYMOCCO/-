@@ -56,8 +56,8 @@ def main():
 
             boot = page.evaluate("""async () => {
                 const [{ Konbini3DView }, { KonbiniActionGame }, sites] = await Promise.all([
-                    import('/tokorozawa-drive/js/scene-controller.js?v=49'),
-                    import('/tokorozawa-drive/js/engine.js?v=49'),
+                    import('/tokorozawa-drive/js/scene-controller.js?v=50'),
+                    import('/tokorozawa-drive/js/engine.js?v=50'),
                     import('/tokorozawa-drive/js/world-scenery-sites.js?v=45'),
                 ]);
                 const g = new KonbiniActionGame();

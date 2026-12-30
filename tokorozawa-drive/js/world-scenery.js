@@ -8,7 +8,7 @@
  */
 import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
 import { SITE } from './rural-site.js?v=41';
-import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=47';
+import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=50';
 import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=45';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 import { RESERVED_ZONES } from './reserved-zones.js?v=44';

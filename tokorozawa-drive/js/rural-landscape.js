@@ -1,7 +1,8 @@
 import * as T from '../vendor/r188/three.module.min.js';
 import { farmBlocksTree } from './rural-clearance.js?v=47';
 import { SITE, centre, localGround, waterPlane, randomStream, world } from './rural-site.js?v=41';
-import { batch, tree, windmill, farm } from './rural-art.js?v=41';
+import { batch, tree, windmill, farm } from './rural-art.js?v=50';
+import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=50';
 import { tuft, shadeTexture, contactTexture, meadowGrain } from './rural-flora.js?v=41';
 import { paddyMirror } from './rural-water.js?v=41';
 
@@ -272,7 +273,10 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
     const pt=(d,y)=>[355*cos(a)+d*sin(a),y,355*sin(a)-d*cos(a)];
     clouds.quad(pt(-w,height),pt(w,height),pt(w,top),pt(-w,top),'#ffffff',.81,1.19,j%2 ? [1,0,0,1] : [0,0,1,1]);
   }
-  for(const [s,t,k,col] of (site.farms||[]))farm(houses,s,h(s,t),t,k,col);
+  const useFarmInterior=cityInteriorEnabled(globalThis.location?.search);
+  const farmWindowBatch=useFarmInterior ? createInteriorWindowBatch(group) : null;
+  for(const [s,t,k,col] of (site.farms||[]))farm(houses,s,h(s,t),t,k,col,farmWindowBatch?.add);
+  const farmInteriorMesh=farmWindowBatch?.build();
 
   const basic=(options={})=>new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false,...options});
   const ownTextures=!shared;
@@ -340,6 +344,7 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
       blades.color.set(land);
       vapor.color.set(tod==='evening'?'#ffb096':tod==='night'?'#324168':'#ffffff');
       vapor.opacity=(tod==='night' ? .23 : tod==='evening' ? .53 : .82)*(1-smooth((range-130)/125));
+      if(farmInteriorMesh)farmInteriorMesh.material.uniforms.windowLight.value=tod==='night'?1:tod==='evening'?.78:tod==='morning'?.28:.18;
       leaf.color.set(foliage); wood.color.set(plaster); ridge.color.set(sky);
       distant.position.y=-190*max(smooth((range-130)/130),smooth((camera.position.y-waterBase.base-8)/48));
       distant.visible=range<275;

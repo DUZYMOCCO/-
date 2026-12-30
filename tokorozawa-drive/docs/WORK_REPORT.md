@@ -1,5 +1,21 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-30 · v1.12.0（SW `v17`）半径5km圏の非進入建物すべてへ疑似室内（`facade-interior-mapping`）を展開
+
+- **やったこと**:
+  1. `js/facade-interior-shader.js` を新設し、既存 `MeshStandardMaterial` の `onBeforeCompile`（`USE_INSTANCING` 対応・`customProgramCacheKey` で6種別共有）へ視差付き疑似室内シェーダーを注入。**追加ドローコール 0 / 追加三角形 0 / 追加テクスチャ 0** で、6種別（住宅・マンション・商店・学校・体育館・総合病院）に昼の生活感（カーテン各色・ブラインド・畳／フローリング・本棚・テレビ・額縁・黒板・陳列棚・暖簾）と夜の3色温度照明・消灯リズム・控えめな空反射・リントル影・サッシ中桟を実装。
+  2. `js/mihara-town.js`（2,225棟＋総合病院）・`js/placeholder-houses.js`（外周1,100棟 `InstancedMesh`）へ統合。進入可能な店舗・セブン・オハナ704・北高校・建物外観／当たり判定／破壊処理は無変更。
+  3. `js/interior-windows.js` に `cityInteriorEnabled()`（デフォルトON、`?windows=flat` で比較オフ）を追加し、`js/yuranosato.js`（15窓）および `js/rural-art.js`・`js/rural-landscape.js`（下富ほか全21拠点の農家・各棟16窓＝1バッチ）へ展開。
+  4. 目視初回レビューで発見した「サッシ内側の旧黄色/白エミッシブ枠の漏れ」を、窓矩形をサッシ内側 `0.5px` まで広げて内側ダークフレームで整えることで完全解消し、昼間のカーテン明度とリントル影を引き締めて再撮影した。
+- **A/B 走行ベンチマーク＆検証（PC Chromium Headless / SwiftShader 1280×720）**:
+  - 初期読込: `loadMs: 9007.5ms`、`phCount: 1100`、`t5Count: 90`
+  - 昼（`noon`, 美原通り20フレーム走行）: `flat` `calls: 454 / tris: 1,406,433 / medianMs: 6.7 / p95Ms: 4444.3 / >50ms: 3` → `depth` `calls: 496 / tris: 1,667,327 / medianMs: 6.6 / p95Ms: 7.3 / >50ms: 0`（※昼 `flat` のスパイクは初期ロード中のストリーミング重畳）
+  - 夜（`night`, 同一読み込み後・美原通り20フレーム走行）: `flat` `calls: 497 / tris: 1,675,883 / medianMs: 6.3 / p95Ms: 7.3 / >50ms: 0` → **`depth` `calls: 497 (+0) / tris: 1,675,883 (+0) / medianMs: 5.7 / p95Ms: 7.2 / >50ms: 0`**
+  - 比較画像: [昼](review/interior-mapping/01_day_flat_vs_depth.png) ・ [夜](review/interior-mapping/02_night_flat_vs_depth.png) ・ [夕方](review/interior-mapping/03_evening_living_street.png) ・ [下富の夜](review/interior-mapping/04_outer_5km_night.png) ・ [qa.json](review/interior-mapping/qa.json)
+  - Node 自動テスト: **141/141 合格**、`scripts/route_qa.py cache` **合格**（`game-tokorozawa-drive-v17`, `1.12.0`, `197` ファイル, 旧 `v16` パージ確認）。
+  - `PAGE_ERRORS: []`。コンソールに高速ワープ時の非同期WebP警告2件のみ。
+- **未確認事項**: **iPhone実機でのFPS・発熱・メモリ・シェーダー負荷・画面上の見栄えは未測定**です。
+
 ## 2026-12-30 · v1.11.3（SW `v16`）湯楽の里前の残留外周道路スラブ＆5m境界ブレンド再同期を修正
 
 - **症状**: 湯楽の里前（`2035.3, 602.7`, 標高 `59.4m`）で、実5m地形・車体より約 `+1.22m` 高い位置に旧200m標高のままの道路面が残り、車のルーフとウイングが埋まっていた。

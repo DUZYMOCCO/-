@@ -141,7 +141,7 @@ export function windmill(material) {
 }
 
 // Gabled farm buildings in the shelter of the field trees.
-export function farm(b, s, y, t, k, roof) {
+export function farm(b, s, y, t, k, roof, interior = null) {
   const p = (x,v,z) => [s + x*k, y + v*k, t + z*k];
   const frame = '#594330', cream = '#fae5c1';
   for(const side of [-1,1]) {
@@ -149,8 +149,10 @@ export function farm(b, s, y, t, k, roof) {
     b.quad(p(6*side,-.4,-3),p(6*side,-.4,3),p(6*side,3,3),p(6*side,3,-3),cream,.64,.95);
     b.quad(p(6*side,3,-3),p(6*side,3,3),p(6*side,5,.01),p(6*side,5,-.01),cream);
     const end=6.02*side;
-    for(const z of [-1.47,1.47]){
-      b.quad(p(end,.78,z-.82),p(end,.78,z+.82),p(end,2.53,z+.82),p(end,2.53,z-.82),'#314652',.68,2.1);
+    const gablePt=(u,v,d)=>p((6.02-d)*side,v,u);
+    for(const [zi,z] of [-1.47,1.47].entries()){
+      if(interior)interior(gablePt,z,.78,0,1.64,1.75,3.8,((s*0.13+t*0.17+side*0.3+zi*0.23)%1+1)%1);
+      else b.quad(p(end,.78,z-.82),p(end,.78,z+.82),p(end,2.53,z+.82),p(end,2.53,z-.82),'#314652',.68,2.1);
       b.rod(p(end,.73,z),p(end,2.56,z),.061*k,frame);
       b.rod(p(end,.73,z-.99),p(end,.73,z+.99),.08*k,frame);
       b.rod(p(end,2.56,z-.99),p(end,2.56,z+.99),.08*k,frame);
@@ -163,9 +165,11 @@ export function farm(b, s, y, t, k, roof) {
       b.quad(at(-6.6,j),at(6.6,j),at(6.6,j+1),at(-6.6,j+1),roof,side===1 ? .79 : 1.12,.64);
     }
     for(let i=-6;i<=6;i+=2)b.rod(p(i,0,3*side),p(i,3.12,3*side),.087*k,frame);
+    const sidePt=(u,v,d)=>p(u,v,(3.04-d)*side);
     for(let i=-5;i<=5;i+=2) {
       const z=3.04*side;
-      b.quad(p(i-.74,.79,z),p(i+.74,.79,z),p(i+.74,2.64,z),p(i-.74,2.64,z),'#263944',.76,1.7);
+      if(interior)interior(sidePt,i,.79,0,1.48,1.85,3.4,((s*0.19+t*0.11+side*0.41+i*0.17)%1+1)%1);
+      else b.quad(p(i-.74,.79,z),p(i+.74,.79,z),p(i+.74,2.64,z),p(i-.74,2.64,z),'#263944',.76,1.7);
       b.rod(p(i,.79,z),p(i,2.64,z),.055*k,frame);
     }
     b.rod(p(-6.55,2.87,3.68*side),p(6.55,2.87,3.68*side),.09*k,frame);

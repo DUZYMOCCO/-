@@ -1,12 +1,12 @@
 import * as T from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { batch,tree } from './rural-art.js?v=41';
+import { batch,tree } from './rural-art.js?v=50';
 import { shadeTexture,contactTexture } from './rural-flora.js?v=41';
 import { randomStream } from './rural-site.js?v=41';
 import { ROAD,YURA_SPEC,world,house,frame,bays,signs,yuraPlantingIsBlocked } from './yura-site.js?v=47';
 import { lettering,tileMap,lampMap } from './yura-art.js?v=46';
 import { architecture } from './yura-house.js?v=48';
-import { createInteriorWindowBatch, interiorWindowMode } from './interior-windows.js?v=48';
+import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=50';
 
 const {PI,cos,sin}=Math;
 const sides=[-1,1];
@@ -249,7 +249,7 @@ function build(parent,sample,pbr) {
   for(const [x,z,w,d] of [[0,4,29,8],[-12,7,21,6],[14,-4.3,29,8.6],[0,1,11,6],[27,-6,13,13]]){
     pad(contact,court,x,z,w,d,.068,'#fff');
   }
-  const experimental=interiorWindowMode(globalThis.location?.search)==='depth';
+  const experimental=cityInteriorEnabled(globalThis.location?.search);
   const windowBatch=experimental ? createInteriorWindowBatch(group) : null;
   architecture({point,box,solid,wood,tiles,cloth,uv,sign,lantern,glow,ground,shrub,lit,interior:windowBatch?.add});
   const interiorMesh=windowBatch?.build();

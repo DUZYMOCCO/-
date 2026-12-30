@@ -5,6 +5,7 @@
  * decodePlaceholderHouses は DOM / Three.js 非依存で単体テスト可能。
  */
 import { filterActivePlaceholders } from './landmark-spec.js?v=32';
+import { attachFacadeInterior } from './facade-interior-shader.js?v=50';
 
 const WALL_COLORS = ['#ffffff', '#f5efe6', '#eaedf2', '#efe7dc'];
 const ROOF_COLORS = ['#4f5d73', '#8c5a4a', '#3d4552', '#5f685c'];
@@ -134,6 +135,7 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
     destructionSim = null,
     destroyedIds = null,
     onCollapseSync = null,
+    facadeInteriorUniforms = null,
   } = opts;
 
   const decoded = decodePlaceholderHouses(data);
@@ -179,6 +181,10 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
     emissiveIntensity: 0.54,
     roughness: 0.90,
   });
+  if (facadeInteriorUniforms) {
+    attachFacadeInterior(wallMatA, 'residential', facadeInteriorUniforms);
+    attachFacadeInterior(wallMatB, 'residential', facadeInteriorUniforms);
+  }
   const roofMat = new THREE.MeshStandardMaterial({
     color: '#566275',
     vertexColors: true,

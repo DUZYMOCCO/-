@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v16',
-  gameVersion: '1.11.3',
+  version: 'v17',
+  gameVersion: '1.12.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -16,6 +16,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'js/yura-art.js',
     'js/yura-house.js',
     'js/interior-windows.js',
+    'js/facade-interior-shader.js',
     'js/yuranosato.js',
     'js/rural-site.js',
     'js/rural-art.js',

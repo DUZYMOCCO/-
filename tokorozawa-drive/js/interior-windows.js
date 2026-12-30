@@ -4,6 +4,10 @@ export function interiorWindowMode(search=''){
   return new URLSearchParams(search).get('windows')==='depth' ? 'depth' : 'flat';
 }
 
+export function cityInteriorEnabled(search=''){
+  return new URLSearchParams(search).get('windows')!=='flat';
+}
+
 const vertexShader = `
 attribute vec3 roomRight;
 attribute vec3 roomUp;

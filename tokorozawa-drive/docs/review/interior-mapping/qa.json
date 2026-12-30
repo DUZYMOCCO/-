@@ -1,0 +1,64 @@
+{
+  "environment": "PC Chromium Headless (SwiftShader ANGLE, 1280x720) — iPhone real device unmeasured",
+  "boot": {
+    "loadMs": 9007.5,
+    "ready": true,
+    "outerReady": true,
+    "phCount": 1100,
+    "t5Count": 90
+  },
+  "metrics": {
+    "noon_flat": {
+      "calls": 454,
+      "tris": 1406433,
+      "medianMs": 6.7,
+      "p95Ms": 4444.3,
+      "hitchesOver50Ms": 3,
+      "samples": 20
+    },
+    "noon_depth": {
+      "calls": 496,
+      "tris": 1667327,
+      "medianMs": 6.6,
+      "p95Ms": 7.3,
+      "hitchesOver50Ms": 0,
+      "samples": 20
+    },
+    "night_flat": {
+      "calls": 497,
+      "tris": 1675883,
+      "medianMs": 6.3,
+      "p95Ms": 7.3,
+      "hitchesOver50Ms": 0,
+      "samples": 20
+    },
+    "night_depth": {
+      "calls": 497,
+      "tris": 1675883,
+      "medianMs": 5.7,
+      "p95Ms": 7.2,
+      "hitchesOver50Ms": 0,
+      "samples": 20
+    }
+  },
+  "outerNight": {
+    "ws": {
+      "activeRuralId": "shimotomi_flagship",
+      "activeRuralHasWater": true,
+      "activeRuralRoadLift": 0.105,
+      "activeFestivalIds": [],
+      "totalRuralSites": 21,
+      "totalFestivalSites": 24,
+      "reservedZones": [
+        "tokorozawa_yuraku_no_sato"
+      ]
+    },
+    "calls": 212,
+    "tris": 1734548
+  },
+  "pageErrors": [],
+  "consoleErrors": [
+    "THREE.WebGLRenderer: Texture marked for update but no image data found.",
+    "THREE.WebGLRenderer: Texture marked for update but no image data found."
+  ]
+}
