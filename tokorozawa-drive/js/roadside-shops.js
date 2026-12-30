@@ -1,3 +1,5 @@
+import { ROADSIDE_RETAIL } from './roadside-places.js?v=61';
+
 // Actual business locations; storefront art, floor count (outer sites) and door positions are approximations.
 // The detailed town keeps its existing building outlines and physics IDs.
 const family = 'https://store.family.co.jp/detail/';
@@ -20,7 +22,7 @@ export const SHOPS = [
 
 export const INNER_SHOPS = new Map(SHOPS.filter(s=>s.lot!=null).map(s=>[s.lot,s]));
 export const SHOP_DUPLICATE_LOTS = new Set(SHOPS.flatMap(s=>s.duplicateLot==null?[]:[s.duplicateLot]));
-export const OUTER_SHOPS = SHOPS.filter(s=>s.points);
+export const OUTER_SHOPS = SHOPS.filter(s=>s.points).concat(ROADSIDE_RETAIL);
 // Avoid a second, fictional house on top of the real store, without suppressing unrelated neighbors.
 export const SHOP_LANDMARKS = OUTER_SHOPS.map(s=>({
   id:s.id, status:'custom', footprint:{
@@ -45,21 +47,23 @@ export function shopFrontage(points, [roadX,roadZ]) {
 
 // Shared atlas, no extra asset downloads, lights, or store interiors to simulate.
 export function createShopAtlas(THREE, registry) {
-  const c=document.createElement('canvas'); c.width=512; c.height=512;
+  const c=document.createElement('canvas'); c.width=512; c.height=1024;
   const ctx=c.getContext('2d');
   const fill=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
-  fill(0,0,512,512,'#d9d4c9');
-  for(let k=0;k<2;k++){
+  fill(0,0,512,1024,'#d9d4c9');
+  const bands=[['#41994d','#187abe','#18648c','#f6f4e9','FamilyMart'],['#2267ab','#187abd','#194d82','#edf2f6','LAWSON'],['#9d3440','#584540','#9d2634','#eee5d2','YAOKO'],['#bd2f42','#9f2235','#a7192c','#f6eae0','サンドラッグ'],['#a72e41','#efb641','#98233c','#fbefdd','ドラッグストア セキ']];
+  for(let k=0;k<bands.length;k++){
+    const [top,line,ink,bg,label]=bands[k];
     const y=k*192;
     fill(0,y,512,192,'#e3ddd1');
     fill(0,y+6,512,8,'#b7b1a8');
-    fill(0,y+14,512,7,k?'#2267ab':'#41994d');
-    fill(0,y+21,512,34,k?'#eddcf0':'#f6f4e9');
-    fill(0,y+55,512,7,k?'#187abd':'#187abe');
+    fill(0,y+14,512,7,top);
+    fill(0,y+21,512,34,bg);
+    fill(0,y+55,512,7,line);
     fill(0,y+62,512,9,'#514f4f');
     ctx.font='bold 24px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillStyle=k?'#194d82':'#18648c';
-    ctx.fillText(k?'LAWSON':'FamilyMart',256,y+39);
+    ctx.fillStyle=ink;
+    ctx.fillText(label,256,y+39);
     for(let w=0;w<8;w++){
       const x=16+w*60;
       const g=ctx.createLinearGradient(0,y+75,0,y+176);
@@ -78,9 +82,9 @@ export function createShopAtlas(THREE, registry) {
     fill(13,y+93,486,2,'#f4eed4'); fill(13,y+172,486,3,'#3c4448');
     fill(0,y+181,512,11,'#a49e93');
   }
-  fill(0,390,512,116,'#dfd9ce');
-  fill(0,398,512,3,'#c5c0b5');
-  fill(0,481,512,21,'#a49e93');
+  fill(0,962,512,62,'#dfd9ce');
+  fill(0,969,512,2,'#c5c0b5');
+  fill(0,1007,512,13,'#a49e93');
   const tex=new THREE.CanvasTexture(c);
   tex.colorSpace=THREE.SRGBColorSpace;
   tex.anisotropy=4;
@@ -89,8 +93,8 @@ export function createShopAtlas(THREE, registry) {
 }
 
 export function shopWallUV(style, front) {
-  const [top,bottom]=front?[style*192+2,style*192+190]:[391,502];
-  return [2/512,1-bottom/512,510/512,1-top/512];
+  const [top,bottom]=front?[style*192+2,style*192+190]:[963,1020];
+  return [2/512,1-bottom/1024,510/512,1-top/1024];
 }
 
 // A short apron, not the full surveyed parcel. Never extend it into a street.
@@ -104,7 +108,7 @@ export function shopApron(shop) {
   if(front<0)return null;
   const [x,z]=points[front],[u,v]=points[(front+1)%points.length];
   const l=Math.hypot(u-x,v-z), dx=(u-x)/l,dz=(v-z)/l;
-  const depth=shop.id==='shinmachi'||shop.id==='shimotomi_north'?3.2:7.2;
+  const depth=shop.depth??(shop.id==='shinmachi'||shop.id==='shimotomi_north'?3.2:7.2);
   return {width:l,depth,point:(along,out)=>[x+dx*along-dz*out,z+dz*along+dx*out]};
 }
 const APRONS=OUTER_SHOPS.map(s=>{

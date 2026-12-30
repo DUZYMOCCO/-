@@ -1,7 +1,7 @@
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import {SHOP_VERGE_X} from './store-layout.js?v=34';
-import {fixture,fixtureFall} from './drive.js?v=60';
-import { HERO_AVENUE_ROUTE } from './town-life.js?v=60';
+import {fixture,fixtureFall} from './drive.js?v=61';
+import { HERO_AVENUE_ROUTE } from './town-life.js?v=61';
 
 export function streetZ(x) {
   for (let i = 1; i < HERO_AVENUE_ROUTE.length; i++) {

@@ -9,16 +9,17 @@
 import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
 import { SITE } from './rural-site.js?v=41';
 import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=50';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=60';
+import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=61';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 import { RESERVED_ZONES } from './reserved-zones.js?v=44';
-import { TIME_PRESETS } from './exterior-scenery.js?v=60';
+import { TIME_PRESETS } from './exterior-scenery.js?v=61';
 
 import * as T from '../vendor/r188/three.module.min.js';
-import { createRoadBreeze } from './road-breeze.js?v=60';
+import { createRoadBreeze } from './road-breeze.js?v=61';
 
-import { OUTER_SHOPS, createShopPaving, inShopPlantingClearance } from './roadside-shops.js?v=60';
+import { OUTER_SHOPS, createShopPaving, inShopPlantingClearance } from './roadside-shops.js?v=61';
 
+import { ROADSIDE_PLACES, buildRoadsidePlace, inPlacePlantingClearance } from './roadside-places.js?v=61';
 const ALL_RURAL = [
   { ...SITE, id: 'shimotomi_flagship', name: '下富・狭山茶の里（見本）', mode: 'tea+paddy' },
   ...RURAL_SCENERY_SITES,
@@ -27,6 +28,7 @@ const ALL_RURAL = [
 export function createWorldScenery(scene, town) {
   const breeze=createRoadBreeze(T,scene,town.getGroundY);
   const shopPaving = new Map();
+  const siteStamps=OUTER_SHOPS.concat(ROADSIDE_PLACES);
   function removePaving(shop) {
     const mesh=shopPaving.get(shop.id);
     if(!mesh)return;
@@ -57,7 +59,7 @@ export function createWorldScenery(scene, town) {
   let activeRoadMask = null;
   const siteCells = new Map();
   function roadMaskWhenReady(site, roads) {
-    if(!roads?.getCellRoadsAt)return inShopPlantingClearance;
+    if(!roads?.getCellRoadsAt)return (x,z,r)=>inShopPlantingClearance(x,z,r)||inPlacePlantingClearance(x,z,r);
     let bounds=siteCells.get(site.id);
     if(!bounds){
       bounds=vegetationRoadCells(site);
@@ -71,7 +73,7 @@ export function createWorldScenery(scene, town) {
       sideRoads.push(paths);
     }
     const roadMask=buildVegetationRoadMask([...(roads.getMajorRoads?.()||[]),...sideRoads.flat()],bounds);
-    return (x,z,r)=>roadMask(x,z,r)||inShopPlantingClearance(x,z,r+3);
+    return (x,z,r)=>roadMask(x,z,r)||inShopPlantingClearance(x,z,r+3)||inPlacePlantingClearance(x,z,r+3);
   }
 
   function rebuildActiveRural(site) {
@@ -99,12 +101,12 @@ export function createWorldScenery(scene, town) {
       const roadsReady = !!roads?.isReady?.();
       lastTod = tod;
       const day = isDayTod(tod);
-      for (const shop of OUTER_SHOPS) {
+      for (const shop of siteStamps) {
         const site={x:shop.center[0],z:shop.center[1]};
         const dx=site.x-p.x, dz=site.z-p.z, dist2=dx*dx+dz*dz;
         if (dist2>280*280 || !siteHas5m(site)) removePaving(shop);
         else if (dist2<220*220 && !shopPaving.has(shop.id)) {
-          const mesh=createShopPaving(T,shop,town.getGroundY);
+          const mesh=shop.points ? createShopPaving(T,shop,town.getGroundY) : buildRoadsidePlace(T,shop,town.getGroundY);
           shopPaving.set(shop.id,mesh);
           scene.add(mesh);
         }
@@ -162,7 +164,7 @@ export function createWorldScenery(scene, town) {
       }
     },
     refreshForCell(gx, gz) {
-      for(const shop of OUTER_SHOPS){
+      for(const shop of siteStamps){
         const dx=shop.center[0]-(gx+.5)*1000,dz=shop.center[1]-(gz+.5)*1000;
         if(Math.abs(dx)<545&&Math.abs(dz)<545)removePaving(shop);
       }
@@ -194,7 +196,7 @@ export function createWorldScenery(scene, town) {
     },
     dispose() {
       breeze.dispose();
-      for(const shop of OUTER_SHOPS)removePaving(shop);
+      for(const shop of siteStamps)removePaving(shop);
       activeRural?.dispose();
       activeRural = null;
       activeRuralId = null;

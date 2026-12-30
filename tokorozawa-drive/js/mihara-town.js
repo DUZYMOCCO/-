@@ -4,24 +4,24 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=60';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=61';
 import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=40';
 import {HOME_LOTS,HOME} from './home-plan.js?v=38';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
-import {buildRoadsideDetails} from './roadside-details.js?v=60';
-import {fixture} from './drive.js?v=60';
+import {buildRoadsideDetails} from './roadside-details.js?v=61';
+import {fixture} from './drive.js?v=61';
 import { createPavilion } from './pavilion.js?v=27';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=60';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=60';
-import { createTownLife } from './town-life.js?v=60';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=60';
-import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=60';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=61';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=61';
+import { createTownLife } from './town-life.js?v=61';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=61';
+import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=61';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=60';
-import { createRailways } from './railways.js?v=60';
+import { createRoadsideScenery } from './roadside-scenery.js?v=61';
+import { createRailways } from './railways.js?v=61';
 import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
-import { TIME_PRESETS } from './exterior-scenery.js?v=60';
+import { TIME_PRESETS } from './exterior-scenery.js?v=61';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=35';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
@@ -31,7 +31,9 @@ import { createYuranosato } from './yuranosato.js?v=50';
 import { cityInteriorEnabled } from './interior-windows.js?v=50';
 import { createFacadeInteriorUniforms, setFacadeInteriorTime, attachFacadeInterior } from './facade-interior-shader.js?v=50';
 
-import { SHOPS, INNER_SHOPS, SHOP_DUPLICATE_LOTS, OUTER_SHOPS, SHOP_LANDMARKS, shopFrontage, createShopAtlas, shopWallUV } from './roadside-shops.js?v=60';
+import { SHOPS, INNER_SHOPS, SHOP_DUPLICATE_LOTS, OUTER_SHOPS, SHOP_LANDMARKS, shopFrontage, createShopAtlas, shopWallUV } from './roadside-shops.js?v=61';
+
+import { ROADSIDE_PLACES, PLACE_LANDMARKS, roadsidePlaceColliders } from './roadside-places.js?v=61';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
@@ -1198,7 +1200,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     const cityMajor=cityRoads?cityRoads.getMajorRoads():[];
     const cityCells=cityRoads?cityRoads.getCellRoads():[];
     mapData={school:network.school,kita:high?[high.x,high.z]:null,home:[HOME.x,HOME.z],seven:SEVEN_SPEC.center,loops:network.loops,
-      shops:SHOPS.map(shop=>[...shop.center,'店',shop.style?'#83caff':'#94e399']),
+      shops:SHOPS.map(shop=>[...shop.center,'店',shop.style?'#83caff':'#94e399']).concat(
+        OUTER_SHOPS.filter(s=>s.kind).map(s=>[...s.center,s.kind==='drug'?'薬':'市','#ffc488']),
+        ROADSIDE_PLACES.map(s=>[...s.center,s.kind==='fuel'?'油':'緑',s.kind==='fuel'?'#ffd285':'#b2deb0'])),
       roads:network.roads.concat(major,...minorPages.values(),cityMajor,cityCells)};
   }
 
@@ -1254,7 +1258,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       ground: getUnifiedGroundY,
       pbr,
       atlases,
-      landmarkSpecs: CUSTOM_LANDMARK_SPECS.concat(SHOP_LANDMARKS),
+      landmarkSpecs: CUSTOM_LANDMARK_SPECS.concat(SHOP_LANDMARKS,PLACE_LANDMARKS),
       dayNightMats,
       surfaceMats,
       destructionSim,
@@ -1829,12 +1833,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       residence=buildResidence(THREE,townGroup,registry,getUnifiedGroundY,pbr);
       kita=buildKitaCampus(THREE,townGroup,registry,getUnifiedGroundY,avenue.grit);
       sevenEleven=buildSevenEleven({THREE,parent:townGroup,pbr,atlases,registry,ground:getUnifiedGroundY});
-      const newColliders = [...residenceBounds(),...kitaBounds(),...sevenEleven.bounds()];
+      const newColliders = [...residenceBounds(),...kitaBounds(),...sevenEleven.bounds(),...roadsidePlaceColliders()];
       const bldSpecs = [];
       const BUCKET_COLORS = ['#e8e2d5', '#c5cad2', '#d4c3af', '#9aa4b4', '#c2cbd8', '#e0dfd8'];
       const BUCKET_NAMES = ['美原小学校', '住宅', '住宅', 'マンション', '商業ビル', '美原小学校 体育館'];
 
-      const shopRows = OUTER_SHOPS.map(s => [[4,42,...s.points.flat().map(v=>v*10)], 'shop_'+s.id, s]);
+      const shopRows = OUTER_SHOPS.map(s => [[4,(s.height??4.2)*10,...s.points.flat().map(v=>v*10)], 'shop_'+s.id, s]);
       streetBuildings(data.b,patch).concat(shopRows).forEach(([b, bIdx, outerShop]) => {
         const lot=typeof bIdx==='string'?parseInt(bIdx,10):bIdx;
         if(HOME_LOTS.includes(lot)||KITA_LOTS.has(lot)||REPLACED_GSI_LOTS.has(lot)||SHOP_DUPLICATE_LOTS.has(lot))return;
@@ -1894,11 +1898,16 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           const u1 = edgeLen / uScale;
           if (shop) {
             const face = i === front;
-            const glassTop = face ? Math.min(yTop,yBot+3.55) : yTop;
-            const drawSection = (bottom,top,uv) => appendQuad(targetWall,
-              [p0[0],bottom,p0[1]], [p1[0],bottom,p1[1]],
-              [p1[0],top,p1[1]], [p0[0],top,p0[1]], nx,0,nz,...uv);
-            drawSection(yBot,glassTop,shopWallUV(shop.style,face));
+            const glassTop = face ? Math.min(yTop,yBot+(shop.kind==='market'?4.6:shop.kind==='drug'?4.1:3.55)) : yTop;
+            const drawSection = (bottom,top,uv,a=0,b=1) => appendQuad(targetWall,
+              [p0[0]+dx*a,bottom,p0[1]+dz*a], [p0[0]+dx*b,bottom,p0[1]+dz*b],
+              [p0[0]+dx*b,top,p0[1]+dz*b], [p0[0]+dx*a,top,p0[1]+dz*a], nx,0,nz,...uv);
+            if(face && shop.kind && edgeLen>26){
+              const inset=(1-(shop.kind==='market'?23:20)/edgeLen)*.5;
+              drawSection(yBot,glassTop,shopWallUV(0,false),0,inset);
+              drawSection(yBot,glassTop,shopWallUV(shop.style,true),inset,1-inset);
+              drawSection(yBot,glassTop,shopWallUV(0,false),1-inset,1);
+            }else drawSection(yBot,glassTop,shopWallUV(shop.style,face));
             if (glassTop < yTop) drawSection(glassTop,yTop,shopWallUV(0,false));
             if (face) {
               const ox=nx*.22, oz=nz*.22;

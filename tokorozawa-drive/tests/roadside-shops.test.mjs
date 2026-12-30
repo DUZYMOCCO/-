@@ -62,7 +62,7 @@ test('the outer building footprint and forecourt exclude procedural trees', () =
   assert.deepEqual([...SHOP_DUPLICATE_LOTS],[652]);
   for(const shop of OUTER_SHOPS){
     const apron=shopApron(shop);
-    assert.ok(apron.width>=4 && apron.depth<=7.2,shop.id);
+    assert.ok(apron.width>=4 && apron.depth<=(shop.depth??7.2),shop.id);
     assert.ok(inShopPlantingClearance(...apron.point(apron.width/2,apron.depth)),shop.id);
     for(const point of shop.points) assert.ok(inShopPlantingClearance(...point),shop.id);
   }
