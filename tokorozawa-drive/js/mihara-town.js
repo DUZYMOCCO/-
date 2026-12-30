@@ -15,7 +15,7 @@ import { createPavilion } from './pavilion.js?v=23';
 import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=40';
 import { createFestivalBlock, walkingOffset } from './festival-block.js?v=45';
 import { createTownLife } from './town-life.js?v=40';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=47';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=49';
 import { createTerrain5m } from './terrain-5m.js?v=45';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
 import { createRoadsideScenery } from './roadside-scenery.js?v=47';
@@ -1136,7 +1136,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     }
   };
   const onTerrainCellChanged=(key,gx,gz)=>{
-    if(gx>=-2 && gx<=1 && gz>=-2 && gz<=1){
+    if(gx>=-3 && gx<=2 && gz>=-3 && gz<=2){
       syncOuterMeshesForRegion(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
     }
     railways.refreshElevations?.(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
@@ -1177,8 +1177,8 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
 
   const avenue = buildAvenue(THREE, townGroup, registry, getUnifiedGroundY, atlases, 6);
   const yuranosato=createYuranosato(townGroup,getUnifiedGroundY,pbr);
-  // Refit the foundations if the Shimotomi tile arrives after the coarse DEM.
-  terrainCellListeners.add(key=>{if(key==='2_0')yuranosato.dispose();});
+  // Refit the foundations if the Shimotomi tile or its 28m-blend west neighbor arrives after the coarse DEM.
+  terrainCellListeners.add(key=>{if(key==='2_0'||key==='1_0')yuranosato.dispose();});
   let festival;
   const townLife = createTownLife(THREE, townGroup, getUnifiedGroundY, walkingOffset);
   const railways = createRailways(THREE, townGroup, getUnifiedGroundY, registry, { pbr, atlases });
@@ -1478,7 +1478,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             const sx0 = ax0 + (ax1 - ax0) * k0, sz0 = az0 + (az1 - az0) * k0;
             const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
             const mx = (sx0 + sx1) * 0.5, mz = (sz0 + sz1) * 0.5;
-            if (Math.max(Math.abs(mx),Math.abs(mz)) < 488) continue;
+            if (Math.max(Math.abs(mx),Math.abs(mz)) < 488 || Math.max(Math.abs(mx),Math.abs(mz)) > 2002) continue;
             const edge=(x,z)=>[x,getUnifiedGroundY(x,z)+.045,z];
             appendOrientedQuad(
               oRoadBucket,
@@ -1495,7 +1495,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             for (let d = 2.5; d + 4.5 < tLen; d += 10.0) {
               const px0 = ax0 + ux * d, pz0 = az0 + uz * d;
               const px1 = ax0 + ux * (d + 4.5), pz1 = az0 + uz * (d + 4.5);
-              if (Math.abs(px0) < 495 && Math.abs(pz0) < 495) continue;
+              if ((Math.abs(px0) < 495 && Math.abs(pz0) < 495) || Math.max(Math.abs(px0), Math.abs(pz0), Math.abs(px1), Math.abs(pz1)) > 2002) continue;
               const ay = getUnifiedGroundY(px0, pz0) + 0.105;
               const by = getUnifiedGroundY(px1, pz1) + 0.105;
               appendOrientedQuad(
@@ -1600,9 +1600,14 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         envMapIntensity:0.10,
       });
       surfaceMats.push({mat:cityGroundMat,dayColor:'#707e60',nightColor:'#222c28',nightEmissive:0.28});
+      let syncedOuterForCityDem = false;
       cityRoads=createCityRoads(
         THREE,townGroup,getUnifiedGroundY,{roadMat:oRoadMat,groundMat:cityGroundMat},()=>{
           refreshMap();
+          if (!syncedOuterForCityDem && cityRoads?.isReady?.()) {
+            syncedOuterForCityDem = true;
+            syncOuterMeshesForRegion(-2060, 2060, -2060, 2060);
+          }
           if(terrain5m){
             for(const k of terrain5m.getStats().resident||[]){
               const [gx,gz]=k.split('_').map(Number);
@@ -1619,7 +1624,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       applyPresetToRefs(currentTimeOfDay);
       outerReady = true;
       // In case any ±2km 5m cells finished loading before arteries.json finished, re-sync all outer meshes.
-      syncOuterMeshesForRegion(-2020, 2020, -2020, 2020);
+      syncOuterMeshesForRegion(-2060, 2060, -2060, 2060);
       tryBuildPlaceholderHouses();
     })
     .catch((err) => {

@@ -74,3 +74,15 @@ test('Yura planting clears lobby walls and occupied bays while keeping the plant
   assert.equal(yuraPlantingIsBlocked(u,d,.7),true);
   assert.equal(yuraPlantingIsBlocked(...house(-15,5.28),1.01),false);
 });
+
+test('outer 4km roads clip beyond 2002m and sync bordering 5m cells including Yuraku-no-Sato', () => {
+  const mihara = readFileSync(new URL('../js/mihara-town.js', import.meta.url), 'utf8');
+  assert.match(mihara, /Math\.max\(Math\.abs\(mx\),Math\.abs\(mz\)\) > 2002/);
+  assert.match(mihara, /Math\.max\(Math\.abs\(px0\), Math\.abs\(pz0\), Math\.abs\(px1\), Math\.abs\(pz1\)\) > 2002/);
+  assert.match(mihara, /gx>=-3 && gx<=2 && gz>=-3 && gz<=2/);
+  assert.match(mihara, /syncOuterMeshesForRegion\(-2060, 2060, -2060, 2060\)/);
+  assert.match(mihara, /key==='2_0'\|\|key==='1_0'/);
+  const cityRoads = readFileSync(new URL('../js/city-roads.js', import.meta.url), 'utf8');
+  assert.match(cityRoads, /function rebuildCell5mRoads\(/);
+  assert.match(cityRoads, /\[\[gx - 1, gz\], \[gx \+ 1, gz\], \[gx, gz - 1\], \[gx, gz \+ 1\]\]/);
+});

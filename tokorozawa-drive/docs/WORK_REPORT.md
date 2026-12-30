@@ -1,5 +1,15 @@
 # 所沢ドライブシミュレータ 3D — 作業報告（追記型）
 
+## 2026-12-30 · v1.11.3（SW `v16`）湯楽の里前の残留外周道路スラブ＆5m境界ブレンド再同期を修正
+
+- **症状**: 湯楽の里前（`2035.3, 602.7`, 標高 `59.4m`）で、実5m地形・車体より約 `+1.22m` 高い位置に旧200m標高のままの道路面が残り、車のルーフとウイングが埋まっていた。
+- **原因**: `mihara_outer_roads` / `mihara_outer_road_lines`（`arteries.json`）が `±2040m` まで延びており、湯楽の里前 `[2040,537]〜[2035,603]〜[2023,645]` が重複描画されていたうえ、`onTerrainCellChanged` の対象が `gx,gz ∈ [-2..1]` に限られていたため `t2_0.bin` 読込後も未更新で残存していた。あわせて `t2_0.bin` 読込後に `t1_0.bin` が届いた際、28mブレンド境界の道路と湯楽の里が再同期されていなかった。
+- **修正**:
+  1. `js/mihara-town.js`：`mihara_outer_roads` と `mihara_outer_road_lines` を `±2002m` でクリップし、`city-roads` 側へ一本化。`onTerrainCellChanged` を `gx,gz ∈ [-3..2]`、再同期範囲を `±2060m`（`cityRoads` 準備完了時の初回同期含む）へ拡大し、湯楽の里は `2_0`・`1_0` 両方で再フィット。
+  2. `js/city-roads.js`：`rebuildCell5mRoads()` を切り出し、`refreshCellFor5m()` で隣接4セル（すでに5m読込済みの場合）も再構築して28mブレンド境界の段差を解消。
+  3. `v1.11.2`（`a325c8bc`：湯楽の里の疑似室内試験）上へリベースし、版を `1.11.3` / SW `v16` / 変更モジュール `?v=49` へ統一、`tests/yuranosato.test.mjs` に回帰テストを追加。
+- **検証結果（PC Chromium）**: Node **138/138 合格**（`tests/interior-windows.test.mjs` 2件・`tests/yuranosato.test.mjs` 回帰追加含む）、`scripts/route_qa.py cache` 合格（`game-tokorozawa-drive-v16`, `1.11.3`, `196` ファイル, `terrainCells: 90`, `lazyBin: True`, 旧 `v15` パージ確認）。湯楽の里前実画面 [yura-road-fix-v1112.png](review/yura-road-fix-v1112.png) を目視確認済み（車体接地良好・白線くっきり・浮きスラブゼロ）。垂直レイキャスト：`outerMaxCoord: 2008.72`、`(2035.3, 602.7)` の最上面は `city_major_5m_roads_2_0`（`dy: +0.285m`、旧 `mihara_outer_roads` ゼロ）、`(2040, 583)` `dy: +0.249m`、`(2025, 638)` `dy: +0.223m`、`ERRS: []`。**iPhone実機は未検証**。
+
 ## 2026-12-30 · v1.11.2（SW v15）湯楽の里の疑似室内・比較試験
 
 - 通常プレイは旧ガラスのまま。比較URLは湯楽の里の同じ位置、同じ向きで開始。 [平面](../preview.html?windows=flat#windows) / [疑似室内](../preview.html?windows=depth#windows)。

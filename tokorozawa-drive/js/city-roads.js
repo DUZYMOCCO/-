@@ -322,9 +322,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     }
   }
 
-  function refreshCellFor5m(key, gx, gz) {
-    if (disposed) return;
-    has5mCell.add(key);
+  function rebuildCell5mRoads(key, gx, gz) {
     const cg = cellGroups.get(key);
     if (cg) {
       const gMesh = cg.getObjectByName(`city_ground_${key}`);
@@ -340,6 +338,17 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     }
     depressCoarseMajorInCell(gx, gz);
     rebuildMajor5mOverlay(key, gx, gz);
+  }
+
+  function refreshCellFor5m(key, gx, gz) {
+    if (disposed) return;
+    has5mCell.add(key);
+    rebuildCell5mRoads(key, gx, gz);
+    // Neighbor cells may have built their 28m blend borders while this cell was still coarse DEM.
+    for (const [nx, nz] of [[gx - 1, gz], [gx + 1, gz], [gx, gz - 1], [gx, gz + 1]]) {
+      const nk = `${nx}_${nz}`;
+      if (has5mCell.has(nk)) rebuildCell5mRoads(nk, nx, nz);
+    }
   }
 
   function releaseCell(key) {
