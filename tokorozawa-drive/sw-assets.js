@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v28',
-  gameVersion: '1.14.0',
+  version: 'v29',
+  gameVersion: '1.14.1',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -102,6 +102,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'vendor/cannon-es-LICENSE.txt',
     'js/crash-view.js',
     'js/sfx.js',
+    'js/drive-audio.js',
     'js/character-rig.js',
     'js/scene-controller.js',
     'assets/CREDITS.md',

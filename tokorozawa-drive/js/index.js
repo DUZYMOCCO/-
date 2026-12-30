@@ -10,11 +10,13 @@ import { RURAL_START } from './rural-site.js?v=41';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=51';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=47';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=61';
-import { Konbini3DView } from './scene-controller.js?v=61';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=62';
+import { Konbini3DView } from './scene-controller.js?v=62';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,
+  updateDriveSound,
+  stopDriveSound,
   playMaterialImpact,
   playRoadSound,
   playDoorChime,
@@ -34,7 +36,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=24';
+} from './sfx.js?v=25';
 
 const STATS_KEY = 'tokorozawa_drive_stats_v1';
 
@@ -161,6 +163,7 @@ export default {
             <div class="k3-menu-foot">
               <button type="button" class="k3-icon-btn" id="k3-tod-btn" aria-label="時間帯切替">☀️</button>
               <button type="button" class="k3-icon-btn" id="k3-sound" aria-label="サウンド切替">🔊</button>
+              <button type="button" class="k3-icon-btn" id="k3-bgm" aria-label="BGM" aria-pressed="true">BGM</button>
               <button type="button" class="k3-icon-btn k3-back-btn" id="k3-back" aria-label="工房にもどる">‹</button>
             </div>
           </div>
@@ -266,6 +269,11 @@ export default {
     this.salesEl = q('#k3-sales');
     this.todBtn = q('#k3-tod-btn');
     this.soundBtn = q('#k3-sound');
+    this.bgmBtn = q('#k3-bgm');
+    this.bgmEnabled = storage.get('tokorozawa_bgm', true) !== false;
+    this.onAudioVisibility = () => { if (document.hidden) stopDriveSound(); };
+    document.addEventListener('visibilitychange', this.onAudioVisibility);
+    window.addEventListener('pagehide', stopDriveSound);
     this.menuBtn = q('#k3-menu-btn');
     this.menuPanel = q('#k3-menu-panel');
     this.spectateModesEl = q('#k3-spectate-modes');
@@ -321,6 +329,14 @@ export default {
       storage.setSoundMuted(muted);
       this.updateSoundBtn();
       if (!muted) { unlockSfx(); playCheckout(); }
+      else stopDriveSound();
+    });
+    this.bgmBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.bgmEnabled = !this.bgmEnabled;
+      storage.set('tokorozawa_bgm', this.bgmEnabled);
+      this.updateSoundBtn();
+      if (this.bgmEnabled && !sound.isMuted) unlockSfx();
     });
 
     q('#k3-start-btn').addEventListener('click', () => this.startDrive('mihara'));
@@ -620,6 +636,9 @@ export default {
   },
 
   updateSoundBtn() {
+    this.bgmBtn.textContent = this.bgmEnabled ? 'BGM ON' : 'BGM OFF';
+    this.bgmBtn.setAttribute('aria-pressed', String(this.bgmEnabled));
+    this.soundBtn.setAttribute('aria-pressed', String(!sound.isMuted));
     this.soundBtn.textContent = sound.isMuted ? '🔇' : '🔊';
   },
 
@@ -943,6 +962,7 @@ export default {
     const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
     this.lastTime = now;
     if(this.cityPlan.open){
+      stopDriveSound();
       this.rafId=requestAnimationFrame(this.loop);
       return;
     }
@@ -973,6 +993,9 @@ export default {
       this.game.roadBodies=this.view.store.roadBodies(p.x,p.z);
     }
     this.game.step(dt);
+    const p = this.game.player;
+    updateDriveSound(this.game.phase === 'spectate' && p.travelMode === 'drive',
+      this.bgmEnabled, p.carSpeed, fwd, p.braking);
     this.processEvents();
     this.cityPlan.update();
     this.view.render(this.game, dt, moving, this.menuOpen);
@@ -984,6 +1007,9 @@ export default {
 
   destroy() {
     this.destroyed = true;
+    stopDriveSound();
+    document.removeEventListener('visibilitychange', this.onAudioVisibility);
+    window.removeEventListener('pagehide', stopDriveSound);
     this.cityPlan?.dispose();
     this.cityPlan=null;
     this.roadMap?.dispose();

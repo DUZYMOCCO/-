@@ -5,6 +5,7 @@
  * ガチャン…チィィーン！のレジ会計ベルを低遅延で鳴らす。
  */
 import { sound } from '../../common/js/audio.js?v=151';
+import { DriveAudio } from './drive-audio.js?v=1';
 
 const SFX_IDS = [
   'punch_bogo',
@@ -37,6 +38,7 @@ const bufferCache = new Map();
 const decodingIds = new Set();
 let ctx = null;
 let masterBus = null;
+let drive = null;
 let prefetchStarted = false;
 let lastPunchId = null;
 
@@ -56,9 +58,10 @@ function prefetchAll() {
           rawCache.set(id, ab);
           if (ctx) decodeOne(id);
         }
+        if (!ab) rawCache.delete(id);
         return ab;
       })
-      .catch(() => null);
+      .catch(() => { rawCache.delete(id); return null; });
     rawCache.set(id, p);
   }
 }
@@ -114,7 +117,7 @@ function decodeAll() {
 prefetchAll();
 
 function playSample(id, { volume = 0.85, rateMin = 0.96, rateMax = 1.04 } = {}) {
-  if (sound.isMuted) return false;
+  if (sound.isMuted || document.hidden) return false;
   prefetchAll();
   const c = ensureCtx();
   if (!c) return false;
@@ -141,12 +144,33 @@ export function unlockSfx() {
   decodeAll();
 }
 
+export function updateDriveSound(active, music, speed, pedal, braking) {
+  if (!active || sound.isMuted || document.hidden) {
+    stopDriveSound();
+    return;
+  }
+  // Only an existing, gesture-unlocked context can produce ambient audio.
+  if (ctx?.state !== 'running') {
+    stopDriveSound();
+    return;
+  }
+  drive ??= new DriveAudio(ctx, masterBus, async () => {
+    const res = await fetch(new URL('../assets/sfx/tokorozawa-drive-loop.mp3', import.meta.url));
+    if (!res.ok) throw new Error('Driving BGM HTTP ' + res.status);
+    return res.arrayBuffer();
+  });
+  drive.update(true, music, speed, pedal, braking);
+}
+
+export function stopDriveSound() { drive?.stop(); }
+
 export function getSfxDebugState() {
   return {
     total: SFX_IDS.length,
     decoded: bufferCache.size,
     decodedIds: Array.from(bufferCache.keys()),
     ctxState: ctx ? ctx.state : 'none',
+    drive: drive?.state ?? {motor:false,music:false,ready:false,failed:false,duration:0},
   };
 }
 
@@ -156,7 +180,7 @@ export function playMaterialImpact(kind) {
 }
 
 export function playRoadSound(kind,strength=1) {
-  if(sound.isMuted)return;
+  if(sound.isMuted || document.hidden)return;
   const c=ensureCtx();
   if(!c)return;
   const horn=kind==='horn';
