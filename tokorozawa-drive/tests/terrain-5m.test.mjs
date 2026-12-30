@@ -10,6 +10,8 @@ import {
   TERRAIN_5M_SIZE,
   sampleTerrain5mCell,
   prioritizeTerrainCells,
+  kyujoRoadBlend,
+  cutKyujoRoadIntrusions,
 } from '../js/terrain-5m.js';
 import { computeRoadGrade, driveStep } from '../js/drive.js';
 import { buildPlaceholderHouses } from '../js/placeholder-houses.js';
@@ -21,7 +23,7 @@ import {
   computeApronSlopeY,
   TERRAIN_5M_CORE_KEYS,
 } from '../js/core-terrain-5m.js';
-import { KonbiniActionGame, GAME_VERSION } from '../js/engine.js';
+import { KonbiniActionGame, GAME_VERSION, SEIBU_KYUJO_SPAWN } from '../js/engine.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T5_DIR = path.join(ROOT, 'assets', 'map', 'terrain-5m');
@@ -32,10 +34,10 @@ function loadBin(key) {
   return new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 
-test('release manifest matches the runtime version 1.12.5 and 90 5km-radius 5m terrain cells exist', () => {
+test('release manifest matches the runtime version 1.12.6 and 90 5km-radius 5m terrain cells exist', () => {
   const manifest = fs.readFileSync(path.join(ROOT, 'sw-assets.js'), 'utf8');
   assert.equal(manifest.match(/gameVersion:\s*'([^']+)'/)?.[1], GAME_VERSION);
-  assert.equal(GAME_VERSION, '1.12.5');
+  assert.equal(GAME_VERSION, '1.12.6');
   const idx = JSON.parse(fs.readFileSync(path.join(T5_DIR, 'index.json'), 'utf8'));
   assert.equal(idx.cells.length, 90);
   assert.equal(idx.radiusM, 5000);
@@ -95,6 +97,22 @@ test('Seibu-Kyujo pilot zone has realistic relief (> 25m) and steep slopes (>= 7
   const y1 = sampleTerrain5mCell(cm, -5, -4, -4754 + 50, -3228);
   assert.ok(Number.isFinite(y0) && Number.isFinite(y1));
   assert.ok(Math.abs(y1 - y0) > 0.05, 'expected measurable real terrain gradient near station');
+});
+
+test('stadium road refinement fully covers the start and fades before other districts', () => {
+  const { x, z } = SEIBU_KYUJO_SPAWN;
+  assert.equal(kyujoRoadBlend(x,z), 1);
+  assert.equal(kyujoRoadBlend(x+170,z), 1);
+  assert.equal(kyujoRoadBlend(x+215,z), .5);
+  assert.equal(kyujoRoadBlend(x+260,z), 0);
+  assert.equal(kyujoRoadBlend(0,0), 0);
+  const y = new Float64Array(101*101).fill(1);
+  const pos = { getY: i => y[i], setY: (i,h) => { y[i]=h; } };
+  cutKyujoRoadIntrusions(pos, -5, -4, 100, () => 0);
+  const changed = y.filter(h => h !== 1);
+  assert.ok(changed.length > 30 && changed.length < 250);
+  assert.equal(y[0],1);
+  assert.ok(changed.every(h => h <= 1));
 });
 
 test('prioritizeTerrainCells ranks forward-direction cell ahead of rear equidistant cell', () => {

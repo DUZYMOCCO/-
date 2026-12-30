@@ -1,3 +1,4 @@
+import { kyujoRoadBlend } from './terrain-5m.js?v=56';
 import { needsShinGuardRoadDetail, tessellateGuardSurface } from './railway-grade.js?v=51';
 import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
 
@@ -177,7 +178,13 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         const k0 = s / steps, k1 = (s + 1) / steps;
         const sx0 = ax0 + (ax1 - ax0) * k0, sz0 = az0 + (az1 - az0) * k0;
         const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
-        const gy = (x, z) => getGroundY(x, z) + yOff;
+        const fineStadium = subLen === 6 && (kyujoRoadBlend(sx0, sz0) > 0 || kyujoRoadBlend(sx1, sz1) > 0);
+        const gy = (x, z) => getGroundY(x, z) + (fineStadium ? yOff + (0.032-yOff)*kyujoRoadBlend(x,z) : yOff);
+        if (fineStadium) {
+          tessellateGuardSurface([sx0-rx,sz0-rz],[sx0+rx,sz0+rz],[sx1+rx,sz1+rz],[sx1-rx,sz1-rz],gy,
+            (a,b,c,d)=>pushQuad(roadB,a,b,c,d,0,0,.14,.14),1);
+          continue;
+        }
         if(needsShinGuardRoadDetail(sx0,sz0,sx1,sz1)){
           tessellateGuardSurface([sx0-rx,sz0-rz],[sx0+rx,sz0+rz],[sx1+rx,sz1+rz],[sx1-rx,sz1-rz],gy,
             (a,b,c,d)=>pushQuad(roadB,a,b,c,d,0,0,.14,.14));
@@ -296,6 +303,12 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
             const k0 = s / steps, k1 = (s + 1) / steps;
             const px0 = ax0 + (ax1 - ax0) * k0 + ex, pz0 = az0 + (az1 - az0) * k0 + ez;
             const px1 = ax0 + (ax1 - ax0) * k1 + ex, pz1 = az0 + (az1 - az0) * k1 + ez;
+            if (kyujoRoadBlend(px0,pz0) > 0 || kyujoRoadBlend(px1,pz1) > 0) {
+              const lineY=(x,z)=>getGroundY(x,z)+.31+(.046-.31)*kyujoRoadBlend(x,z);
+              tessellateGuardSurface([px0-nx,pz0-nz],[px0+nx,pz0+nz],[px1+nx,pz1+nz],[px1-nx,pz1-nz],lineY,
+                (a,b,c,d)=>pushQuad(dashB,a,b,c,d,0,0,1,1),1);
+              continue;
+            }
             const ay = getGroundY(px0, pz0) + 0.31;
             const by = getGroundY(px1, pz1) + 0.31;
             pushQuad(dashB, [px0 - nx, ay, pz0 - nz], [px0 + nx, ay, pz0 + nz], [px1 + nx, by, pz1 + nz], [px1 - nx, by, pz1 - nz], 0, 0, 1, 1);

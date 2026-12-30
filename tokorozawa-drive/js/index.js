@@ -10,8 +10,8 @@ import { RURAL_START } from './rural-site.js?v=41';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=51';
 import { createCityPlan } from './city-plan.js?v=36';
 import { createRoadMap } from './road-map.js?v=47';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=55';
-import { Konbini3DView } from './scene-controller.js?v=55';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=56';
+import { Konbini3DView } from './scene-controller.js?v=56';
 import { getApartmentRoomLabel } from './home-apartment.js?v=38';
 import {
   unlockSfx,
@@ -78,6 +78,7 @@ export default {
     this.punchHeld = false;
 
     this.menuOpen = false;
+    this.debugCoords = false;
 
     this.buildDOM();
     this.roadMap=createRoadMap(this.rootEl);
@@ -153,6 +154,7 @@ export default {
                 <button type="button" class="k3-menu-item hidden" id="k3-repair-car">🔧 修理</button>
               </div>
               <button type="button" class="k3-menu-item hidden" id="k3-focus-clerk">📸 店員</button>
+              <button type="button" class="k3-menu-item" id="k3-debug-coords" aria-pressed="false">座標表示</button>
               <button type="button" class="k3-menu-item hidden" id="k3-work-btn">🏢 出勤</button>
             </div>
             <div class="k3-menu-foot">
@@ -341,6 +343,12 @@ export default {
     q('#k3-kyujo-btn').addEventListener('click', () => this.startDrive('kyujo'));
     q('#k3-spectate-btn').addEventListener('click', () => this.startDrive('fly'));
     q('#k3-focus-clerk').addEventListener('click', () => this.game.focusCameraOnClerk());
+    q('#k3-debug-coords').addEventListener('click', (event) => {
+      this.debugCoords = !this.debugCoords;
+      event.currentTarget.setAttribute('aria-pressed', String(this.debugCoords));
+      this.setMenuOpen(false);
+      this.syncHUD();
+    });
     this.warpKyujoBtn.addEventListener('click', () => {
       this.game.warpToSeibuKyujo();
       this.setMenuOpen(false);
@@ -810,20 +818,24 @@ export default {
     this.rootEl.classList.toggle('is-spectate', isSpectate);
     this.roadMap.update(mode==='drive'?g.player:null,this.view.store.miharaTown.getRoadMap());
     if (isSpectate) {
+      let hudText = "";
       if (g.player.insideHome) {
         const room = getApartmentRoomLabel(g.player.x, g.player.z);
-        setTextIfChanged(this.timeEl, `704号室 · ${room}`);
+        hudText = `704号室 · ${room}`;
       } else if (mode === 'drive') {
         const kmh = Math.round(Math.abs(g.player.carSpeed || 0) * 3.6);
         const absElev = (71.58 + (g.player.elevationM || 0)).toFixed(1);
         const grade = g.player.gradePct || 0;
         const gSign = grade >= 0.05 ? '+' : (grade <= -0.05 ? '' : '±');
-        setTextIfChanged(this.timeEl, `${kmh} km/h  ${absElev}m  ${gSign}${Math.abs(grade) < 0.05 ? '0.0' : grade.toFixed(1)}%`);
+        hudText = `${kmh} km/h  ${absElev}m  ${gSign}${Math.abs(grade) < 0.05 ? '0.0' : grade.toFixed(1)}%`;
       } else if (mode === 'fly') {
-        setTextIfChanged(this.timeEl, `${Math.round(g.player.alt || 0)}m`);
-      } else {
-        setTextIfChanged(this.timeEl, '');
+        hudText = `${Math.round(g.player.alt || 0)}m`;
       }
+      if (this.debugCoords) {
+        const { x, z } = g.player;
+        hudText += (hudText ? '  |  ' : '') + 'X ' + x.toFixed(1) + '  Z ' + z.toFixed(1);
+      }
+      setTextIfChanged(this.timeEl, hudText);
       this.modeWalkBtn.classList.toggle('active', mode === 'walk' && !g.player.insideHome);
       this.modeDriveBtn.classList.toggle('active', mode === 'drive' && !g.player.insideHome);
       this.modeFlyBtn.classList.toggle('active', mode === 'fly' && !g.player.insideHome);

@@ -16,6 +16,56 @@ export const TERRAIN_5M_DATUM = 71.58;
 export const TERRAIN_5M_BYTES = TERRAIN_5M_N * TERRAIN_5M_N * 2; // 80,802 bytes
 export const TERRAIN_5M_BLEND = 28; // smooth blend margin (m) toward coarse DEM when neighbor unloaded
 
+// Stadium approach only: taper the fine road finish into the ordinary outer road.
+export function kyujoRoadBlend(x, z) {
+  const dx = x + 4274.1, dz = z + 3708.2;
+  const d2 = dx*dx + dz*dz;
+  if (d2 <= 170*170) return 1;
+  if (d2 >= 260*260) return 0;
+  const t = (260 - Math.sqrt(d2)) / 90;
+  return t*t*(3-2*t);
+}
+
+// Verified stadium approach centerline from city-roads/index.json. Cut only the
+// rendered hillside beside this ribbon; the sampled driving grade is unchanged.
+const KYUJO_ROAD_CUT = [
+  [-4370.7,-3779.1],[-4366.6,-3772.2],[-4306,-3742.5],[-4242.2,-3673.8],
+  [-4229.1,-3655.7],[-4216.2,-3620.5],[-4215.5,-3618.6],[-4204.1,-3607.2],
+  [-4194.2,-3596.5],[-4168.4,-3573.9],[-4139.5,-3554.1],[-4105.1,-3546],
+  [-4085.2,-3542.2],
+];
+
+export function cutKyujoRoadIntrusions(pos, gx, gz, seg, sample) {
+  if (gx !== -5 || gz !== -4) return;
+  const size = TERRAIN_5M_SIZE / seg, stride = seg + 1;
+  for (let i=1; i<KYUJO_ROAD_CUT.length; i++) {
+    const [ax,az]=KYUJO_ROAD_CUT[i-1], [bx,bz]=KYUJO_ROAD_CUT[i];
+    const dx=bx-ax, dz=bz-az, len=Math.hypot(dx,dz), steps=Math.ceil(len/.75);
+    for (let j=0; j<=steps; j++) {
+      for (let side=-4; side<=4; side+=.5) {
+        const x=ax+dx*j/steps-dz/len*side, z=az+dz*j/steps+dx/len*side;
+        const sx=(x-gx*TERRAIN_5M_SIZE)/size, sz=(z-gz*TERRAIN_5M_SIZE)/size;
+        const ix=Math.floor(sx), iz=Math.floor(sz);
+        if(ix<0||iz<0||ix>=seg||iz>=seg) continue;
+        const u=sx-ix,v=sz-iz, a=iz*stride+ix, b=a+stride, c=b+1, d=a+1;
+        // PlaneGeometry triangles share the b–d diagonal. Lower only the
+        // triangle intruding into the asphalt, and only by the excess.
+        const lowerLeft=u+v<=1;
+        const mid=lowerLeft?a:c;
+        const h=lowerLeft
+          ?pos.getY(a)*(1-u-v)+pos.getY(b)*v+pos.getY(d)*u
+          :pos.getY(c)*(u+v-1)+pos.getY(b)*(1-u)+pos.getY(d)*(1-v);
+        const excess=h-sample(x,z)+.08;
+        if(excess>0) {
+          pos.setY(mid,pos.getY(mid)-excess);
+          pos.setY(b,pos.getY(b)-excess);
+          pos.setY(d,pos.getY(d)-excess);
+        }
+      }
+    }
+  }
+}
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -160,6 +210,7 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
       // Tuck well beneath 6m-subdivided slope roads so steep triangles never poke through asphalt
       pos.setY(i, rel - 0.38);
     }
+    cutKyujoRoadIntrusions(pos,gx,gz,seg,(x,z)=>sampleTerrain5mCell(cm,gx,gz,x,z));
     geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, visualMat);
