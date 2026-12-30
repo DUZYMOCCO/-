@@ -3,8 +3,44 @@ import { BOB_PANELS } from './bob-pavilion-track.js';
 
 const BAKE_FRAMES = 72;
 const collapseSeconds = 2.48;
+// One asymmetric concrete shard shared by the near-field rubble batch.
+export function buildFractureShard(T) {
+  // Winding is viewed from above. Tight corners preserve the wall/roof silhouette.
+  const rim=[[-.50,-.12],[-.34,-.48],[.19,-.50],[.49,-.35],[.50,.24],[.24,.50],[-.28,.45],[-.48,.29]];
+  const top=[.31,.42,.49,.45,.36,.43,.49,.40];
+  const edges=rim.map(([x,z],i)=>[x,top[i]-.075*(1+i%2),z]);
+  const upper=rim.map(([x,z],i)=>[x*.79,top[i],z*.82]);
+  const lower=rim.map(([x,z],i)=>[x*.85,-.49+(i%3)*.042,z*.84]);
+  const pos=[],uv=[],colors=[];
+  let volume=0;
+  function tri(a,b,c,tone) {
+    const n=new T.Vector3().subVectors(new T.Vector3(...b),new T.Vector3(...a))
+      .cross(new T.Vector3().subVectors(new T.Vector3(...c),new T.Vector3(...a)));
+    const d=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)];
+    const ax=d.indexOf(Math.max(...d));
+    for(const p of [a,b,c]){
+      pos.push(...p);uv.push(p[(ax+1)%3]+.5,p[(ax+2)%3]+.5);
+      colors.push(tone,tone,tone);
+    }
+    volume+=(a[0]*(b[1]*c[2]-b[2]*c[1])+a[1]*(b[2]*c[0]-b[0]*c[2])+a[2]*(b[0]*c[1]-b[1]*c[0]))/6;
+  }
+  for(let i=0;i<rim.length;i++){
+    const j=(i+1)%rim.length, cut=.65+.07*(i%4);
+    tri([-.035,.442,.01],upper[j],upper[i],.76+.05*(i%4));
+    tri([0,-.454,0],lower[i],lower[j],.87);
+    tri(upper[i],upper[j],edges[j],cut);tri(upper[i],edges[j],edges[i],cut*.94);
+    tri(edges[i],edges[j],lower[j],.91);tri(edges[i],lower[j],lower[i],.84+.03*(i%4));
+  }
+  const g=new T.BufferGeometry();
+  const scale=Math.cbrt(1/Math.abs(volume));
+  g.setAttribute('position',new T.Float32BufferAttribute(pos.map(v=>v*scale),3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();
+  return g;
+}
 export const pavilionBounds = {minX:94,maxX:104,minZ:-1,maxZ:7,bldId:'pavilion'};
-export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=true}={}) {
+export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=true,fractures=true}={}) {
   const x=99,z=3,y=sim.getGroundY(x,z);
   const group=new T.Group();
   group.name='pavilion'; group.position.set(x,y,z); root.add(group);
@@ -14,7 +50,13 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
   const walls=new T.InstancedMesh(unit,material,120);
   const panes=new T.InstancedMesh(unit,glass,20);
   const distant=new T.InstancedMesh(unit,material,8);
-  group.add(walls,panes,distant);
+  const shardMaterial=material.clone();
+  shardMaterial.vertexColors=true;
+  const shardGeo=buildFractureShard(T);
+  const cracked=new T.InstancedMesh(shardGeo,shardMaterial,120);
+  cracked.name='pavilion-fractured-slabs';
+  cracked.castShadow=cracked.receiveShadow=true;
+  group.add(walls,panes,distant,cracked);
   walls.castShadow=walls.receiveShadow=true;
   const point=new T.Object3D(),col=new T.Color(),q0=new T.Quaternion(),q1=new T.Quaternion();
   function add(mesh,a,b,c,w,h,d,tint,rx=0,ry=0,rz=0,track=null) {
@@ -69,7 +111,7 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
   const rotationMatrix=new T.Matrix4();
   const volumePose=new T.Euler();
   function render(time) {
-    walls.count=panes.count=distant.count=0;
+    walls.count=panes.count=distant.count=cracked.count=0;
     for (const p of pieces) {
       const {a,b,c,w,h,d,color,type,delay,id,bakeKey}=p;
       const t=time-delay;
@@ -124,14 +166,14 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
         const spread=(vertical?sx:sy)*.25;
         const f=(landed-.23)/.77;
         for (const side of [-1,1]) {
-          add(walls,
+          add(fractures?cracked:walls,
             px+side*(pitch[axis]*spread+.19*f),
             y+side*pitch[axis+1]*spread+.06*f,
             pz+side*(pitch[axis+2]*spread+.17*f),
             ...dims,color,rx,ry+side*.09*f,rz+side*.08*f);
         }
       } else {
-        add(walls,px,y,pz,sx,sy,sz,color,rx,ry,rz);
+        add(fractures&&landed>.55&&w*h*d>.26?cracked:walls,px,y,pz,sx,sy,sz,color,rx,ry,rz);
       }
     }
     if (time>.84) {
@@ -148,7 +190,7 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
         add(distant,sign*3,fullRubble ? 1.65 : 1.06,1.3,2.4,fullRubble ? .37 : .2,1.6,red,.19,.28,-.27*sign);
       }
     }
-    for (const m of [walls,panes,distant]) {
+    for (const m of [walls,panes,distant,cracked]) {
       m.instanceMatrix.needsUpdate=true;
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
       m.computeBoundingSphere();
@@ -158,6 +200,7 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
     distant.visible=phase==='settled' && far;
     walls.visible=!distant.visible;
     panes.visible=phase==='whole';
+    cracked.visible=!distant.visible && cracked.count>0;
   }
   function reset(){
     phase='whole';age=0;sounds.length=0;
@@ -176,7 +219,7 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
   return {
     reset,
     colliders:()=>(phase==='settled'||phase==='falling') ? debrisBounds : [pavilionBounds],
-    status:()=>({phase,far,wallParts:walls.visible?walls.count:0,proxyParts:distant.visible?distant.count:0}),
+    status:()=>({phase,far,wallParts:(walls.visible?walls.count:0)+(cracked.visible?cracked.count:0),proxyParts:distant.visible?distant.count:0}),
     drainSounds:()=>sounds.splice(0),
     update(dt,p) {
       if(p){
@@ -196,6 +239,6 @@ export function createPavilion(T,root,sim,pbr,changed,{baked=true,fullRubble=tru
       if(age>=collapseSeconds)phase='settled';
       render(age);visibility();
     },
-    dispose(){for(const m of [walls,panes,distant])m.dispose();}
+    dispose(){for(const m of [walls,panes,distant,cracked])m.dispose();shardGeo.dispose();shardMaterial.dispose();}
   };
 }

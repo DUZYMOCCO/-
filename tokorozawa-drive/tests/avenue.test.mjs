@@ -5,7 +5,7 @@ import * as THREE from '../vendor/r188/three.module.min.js';
 import {GLTFLoader} from '../vendor/r188/GLTFLoader.js';
 import {avenueSpots,frontageBounds,streetZ} from '../js/avenue.js';
 import {DestructionSim} from '../js/destruction-engine.js';
-import {createPavilion} from '../js/pavilion.js';
+import {createPavilion,buildFractureShard} from '../js/pavilion.js';
 import {makeRoadsideBroadleafStem} from '../js/roadside-scenery.js';
 const asset=path=>readFileSync(new URL('../assets/avenue/'+path,import.meta.url));
 test('r188 and two BOB models share the loader graph and distinct LOD parts',async()=>{
@@ -135,7 +135,10 @@ test('settled pavilion keeps solid panel volume without closing the center passa
     sim.detonate(99,2,7,14,24);
     for(let i=0;i<60;i++)view.update(.05,{x:99,z:18});
     assert.equal(view.status().phase,'settled');
-    const settled=sum(batch.count-6);
+    const cracked=root.getObjectByName('pavilion-fractured-slabs');
+    let settled=sum(batch.count-6);
+    for(let i=0;i<cracked.count;i++){cracked.getMatrixAt(i,matrix);settled+=matrix.determinant();}
+    assert.equal(cracked.count>0,fullRubble);
     const blocks=view.colliders();
     assert.equal(blocks.length,2);
     assert.ok(blocks.every(b=>b.maxX<99||b.minX>99));
@@ -145,4 +148,23 @@ test('settled pavilion keeps solid panel volume without closing the center passa
   const legacy=examine(false), fixed=examine(true);
   assert.ok(legacy<.95,legacy);
   assert.ok(Math.abs(fixed-1)<1e-6,fixed);
+});
+
+test('fracture geometry has closed winding and approximately unit physical volume',()=>{
+  const g=buildFractureShard(THREE),p=g.getAttribute('position'),lines=new Map();
+  const key=v=>v.toArray().map(x=>x.toFixed(5)).join(',');
+  let v=0;
+  for(let i=0;i<p.count;i+=3){
+    const a=new THREE.Vector3().fromBufferAttribute(p,i),b=new THREE.Vector3().fromBufferAttribute(p,i+1),c=new THREE.Vector3().fromBufferAttribute(p,i+2);
+    v+=a.dot(b.clone().cross(c))/6;
+    for(const [s,t] of [[a,b],[b,c],[c,a]]){
+      const x=key(s),y=key(t),k=[x,y].sort().join('/');
+      const item=lines.get(k)??[0,0];
+      item[0]++;item[1]+=x<y?1:-1;lines.set(k,item);
+    }
+  }
+  assert.ok([...lines.values()].every(([n,d])=>n===2 && d===0));
+  assert.ok(Math.abs(v-1)<1e-6,v);
+  assert.equal(p.count/3,48);
+  g.dispose();
 });
