@@ -4,24 +4,24 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=59';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=60';
 import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=40';
 import {HOME_LOTS,HOME} from './home-plan.js?v=38';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
-import {buildRoadsideDetails} from './roadside-details.js?v=59';
-import {fixture} from './drive.js?v=59';
+import {buildRoadsideDetails} from './roadside-details.js?v=60';
+import {fixture} from './drive.js?v=60';
 import { createPavilion } from './pavilion.js?v=27';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=59';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=59';
-import { createTownLife } from './town-life.js?v=59';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=59';
-import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=59';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=60';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=60';
+import { createTownLife } from './town-life.js?v=60';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=60';
+import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=60';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=59';
-import { createRailways } from './railways.js?v=59';
+import { createRoadsideScenery } from './roadside-scenery.js?v=60';
+import { createRailways } from './railways.js?v=60';
 import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
-import { TIME_PRESETS } from './exterior-scenery.js?v=59';
+import { TIME_PRESETS } from './exterior-scenery.js?v=60';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=35';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
@@ -30,6 +30,8 @@ import { YURA_SPEC, yuraBounds } from './yura-site.js?v=47';
 import { createYuranosato } from './yuranosato.js?v=50';
 import { cityInteriorEnabled } from './interior-windows.js?v=50';
 import { createFacadeInteriorUniforms, setFacadeInteriorTime, attachFacadeInterior } from './facade-interior-shader.js?v=50';
+
+import { SHOPS, INNER_SHOPS, SHOP_DUPLICATE_LOTS, OUTER_SHOPS, SHOP_LANDMARKS, shopFrontage, createShopAtlas, shopWallUV } from './roadside-shops.js?v=60';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
@@ -1196,6 +1198,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     const cityMajor=cityRoads?cityRoads.getMajorRoads():[];
     const cityCells=cityRoads?cityRoads.getCellRoads():[];
     mapData={school:network.school,kita:high?[high.x,high.z]:null,home:[HOME.x,HOME.z],seven:SEVEN_SPEC.center,loops:network.loops,
+      shops:SHOPS.map(shop=>[...shop.center,'店',shop.style?'#83caff':'#94e399']),
       roads:network.roads.concat(major,...minorPages.values(),cityMajor,cityCells)};
   }
 
@@ -1251,7 +1254,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       ground: getUnifiedGroundY,
       pbr,
       atlases,
-      landmarkSpecs: CUSTOM_LANDMARK_SPECS,
+      landmarkSpecs: CUSTOM_LANDMARK_SPECS.concat(SHOP_LANDMARKS),
       dayNightMats,
       surfaceMats,
       destructionSim,
@@ -1815,6 +1818,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         createGeoBucket(), // 3: apartment
         createGeoBucket(), // 4: commercial_near
         createGeoBucket(), // 5: school_gym
+        createGeoBucket(), // 6: shared convenience-store facade atlas
       ];
       const flatRoofBucket = createGeoBucket();
       const slateRoofBucket = createGeoBucket();
@@ -1830,10 +1834,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const BUCKET_COLORS = ['#e8e2d5', '#c5cad2', '#d4c3af', '#9aa4b4', '#c2cbd8', '#e0dfd8'];
       const BUCKET_NAMES = ['美原小学校', '住宅', '住宅', 'マンション', '商業ビル', '美原小学校 体育館'];
 
-      streetBuildings(data.b,patch).forEach(([b, bIdx]) => {
+      const shopRows = OUTER_SHOPS.map(s => [[4,42,...s.points.flat().map(v=>v*10)], 'shop_'+s.id, s]);
+      streetBuildings(data.b,patch).concat(shopRows).forEach(([b, bIdx, outerShop]) => {
         const lot=typeof bIdx==='string'?parseInt(bIdx,10):bIdx;
-        if(HOME_LOTS.includes(lot)||KITA_LOTS.has(lot)||REPLACED_GSI_LOTS.has(lot))return;
-        const bk = Math.max(0, Math.min(5, b[0]));
+        if(HOME_LOTS.includes(lot)||KITA_LOTS.has(lot)||REPLACED_GSI_LOTS.has(lot)||SHOP_DUPLICATE_LOTS.has(lot))return;
+        const shop = outerShop || INNER_SHOPS.get(bIdx);
+        const bk = shop ? 6 : Math.max(0, Math.min(5, b[0]));
         const h = b[1] * 0.1;
         const pts = [];
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -1850,18 +1856,20 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const bldId = `bld_${bIdx}`;
         const box={minX,maxX,minZ,maxZ,bldId};
         const frontage=frontageBounds(pts,box);
-        const bounds=frontage.length>1?frontage:footprintStrips(pts,box,network);
+        const bounds=shop?footprintStrips(pts,box):frontage.length>1?frontage:footprintStrips(pts,box,network);
         newColliders.push(...bounds);
 
         if (signedAreaXZ(pts) > 0) pts.reverse();
 
         const cx = (minX + maxX) * 0.5;
         const cz = (minZ + maxZ) * 0.5;
-        const elev = computeFootprintElevation(pts, getUnifiedGroundY);
+        const elev = outerShop ? { padY:outerShop.ground[0], foundationBot:outerShop.ground[1],
+          hasRetainingWall:outerShop.ground[2], hasRetainingRail:false } : computeFootprintElevation(pts, getUnifiedGroundY);
         const gy = elev.padY;
         const yBot = elev.padY;
         const yTop = elev.padY + h;
         const targetWall = wallBuckets[bk];
+        const front = shop ? shopFrontage(pts,shop.faces) : -1;
         const isRes = bk === 1 || bk === 2;
         const vTop = bk === 0 ? (h / 12.0) : (bk === 5 ? 1.0 : (isRes ? Math.max(0.85, h / 6.8) : (h / 12.0)));
         const uScale = bk === 0 ? 16.0 : (bk === 5 ? 14.0 : (isRes ? 11.0 : 10.0));
@@ -1884,7 +1892,21 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           const nx = -dz / edgeLen;
           const nz = dx / edgeLen;
           const u1 = edgeLen / uScale;
-          appendQuad(
+          if (shop) {
+            const face = i === front;
+            const glassTop = face ? Math.min(yTop,yBot+3.55) : yTop;
+            const drawSection = (bottom,top,uv) => appendQuad(targetWall,
+              [p0[0],bottom,p0[1]], [p1[0],bottom,p1[1]],
+              [p1[0],top,p1[1]], [p0[0],top,p0[1]], nx,0,nz,...uv);
+            drawSection(yBot,glassTop,shopWallUV(shop.style,face));
+            if (glassTop < yTop) drawSection(glassTop,yTop,shopWallUV(0,false));
+            if (face) {
+              const ox=nx*.22, oz=nz*.22;
+              appendBeamBetween(foundationBucket,
+                p0[0]+ox,glassTop+.015,p0[1]+oz,
+                p1[0]+ox,glassTop+.015,p1[1]+oz,.73,.14);
+            }
+          } else appendQuad(
             targetWall,
             [p0[0], yBot, p0[1]],
             [p1[0], yBot, p1[1]],
@@ -1977,7 +1999,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         const extraMeshes = [];
         bldSpecs.push({
           id: bldId, bounds,
-          name: BUCKET_NAMES[bk] || '建物',
+          name: shop?.name || BUCKET_NAMES[bk] || '建物',
           bk,
           roofKey,
           wallVStart,
@@ -2073,6 +2095,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         roughness: 0.86,
         envMapIntensity: 0.30,
       });
+      const shopTex = createShopAtlas(THREE,registry);
+      const shopMat = new THREE.MeshStandardMaterial({
+        map:shopTex, emissiveMap:shopTex, emissive:'#fff0d4',
+        emissiveIntensity:.38, roughness:.89, envMapIntensity:.24,
+      });
       const foundationMat = new THREE.MeshStandardMaterial({
         color: '#aba79f',
         map: msConc?.map || null,
@@ -2146,6 +2173,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         { mat: commMat, dayMap: atlases.buildingWindowsDayTex, nightMap: atlases.buildingWindowsTex, dayColor: '#d8dce2', nightColor: '#c2cbd8', eve: 0.58 },
         { mat: gymWallMat, dayMap: atlases.gymWindowsDayTex, nightMap: atlases.gymWindowsTex, dayColor: '#e8e6de', nightColor: '#e0dfd8', eve: 0.48 },
       );
+      dayNightMats.push({mat:shopMat,dayMap:shopTex,nightMap:shopTex,dayColor:'#ffffff',nightColor:'#a9a9b5',eve:.44});
       attachFacadeInterior(schoolWallMat, 'school', facadeInteriorUniforms);
       attachFacadeInterior(houseLightMat, 'residential', facadeInteriorUniforms);
       attachFacadeInterior(houseWarmMat, 'residential', facadeInteriorUniforms);
@@ -2167,6 +2195,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         finalizeBucket(THREE, wallBuckets[3], aptMat, townGroup, 'mihara_apartments', true),
         finalizeBucket(THREE, wallBuckets[4], commMat, townGroup, 'mihara_commercial', true),
         finalizeBucket(THREE, wallBuckets[5], gymWallMat, townGroup, 'mihara_gym_walls', true),
+        finalizeBucket(THREE, wallBuckets[6], shopMat, townGroup, 'roadside_shop_facades', true),
       ];
       const roofMeshes = {
         flat: finalizeBucket(THREE, flatRoofBucket, flatRoofMat, townGroup, 'mihara_roofs_flat', true),

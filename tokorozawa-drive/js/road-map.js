@@ -31,6 +31,7 @@ function prepare(data) {
     left=Math.min(left,e); right=Math.max(right,e);
     top=Math.min(top,s); bottom=Math.max(bottom,s);
   }
+  landmarks.push(...(data.shops || []));
   return {streets,loops,landmarks,left,right,top,bottom};
 }
 

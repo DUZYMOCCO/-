@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v26',
-  gameVersion: '1.12.9',
+  version: 'v27',
+  gameVersion: '1.13.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -36,6 +36,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'js/mihara-town.js',
     'js/landmark-spec.js',
     'js/seven-eleven.js',
+    'js/roadside-shops.js',
     'js/placeholder-houses.js',
     'assets/map/placeholder-houses-near.json',
     'js/home-plan.js',

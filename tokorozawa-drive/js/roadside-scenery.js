@@ -4,13 +4,14 @@
  * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
-import {fixture,fixtureFall} from './drive.js?v=59';
+import {fixture,fixtureFall} from './drive.js?v=60';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { inShopPlantingClearance } from './roadside-shops.js?v=60';
 import { isInReservedZone } from './reserved-zones.js?v=44';
 import { SITE } from './rural-site.js?v=41';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
 
-import { STADIUM, inStadiumForest, cedarCards } from './stadium-forest.js?v=59';
+import { STADIUM, inStadiumForest, cedarCards } from './stadium-forest.js?v=60';
 
 const ALL_RURAL_EXCLUDE = [SITE, ...RURAL_SCENERY_SITES].map((s) => ({
   x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw),
@@ -221,7 +222,7 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
         const px = cx + rx * side * off;
         const pz = cz + rz * side * off;
         if (px < xMin || px >= xMax || pz < zMin || pz >= zMax) continue;
-        if (Math.max(Math.abs(px), Math.abs(pz)) < 520) continue;
+        if (Math.max(Math.abs(px), Math.abs(pz)) < 520 || inShopPlantingClearance(px,pz)) continue;
         if (minClearance(px, pz, segs, -1, 4.0) < 4.0) continue;
         const py = getGroundY(px, pz);
         const scale = 0.85 + hash01(px, pz, 31) * 0.62;
@@ -240,7 +241,7 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
     for (let i = 0; i < target * 2 && pines.length + broadleaves.length < maxTrees; i++) {
       const px = xMin + 24 + hash01(gx * 17 + i, gz * 31 + i, 71) * (CELL_SIZE - 48);
       const pz = zMin + 24 + hash01(gz * 29 + i, gx * 13 + i, 83) * (CELL_SIZE - 48);
-      if (isInsideSceneryZone(px, pz)) continue;
+      if (isInsideSceneryZone(px, pz) || inShopPlantingClearance(px,pz)) continue;
       if (minClearance(px, pz, segs, -1, 6.2) < 6.2) continue;
       const py = getGroundY(px, pz);
       const scale = 0.90 + hash01(px, pz, 97) * 0.85;
