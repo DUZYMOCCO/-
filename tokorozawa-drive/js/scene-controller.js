@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
-import { createWorldScenery } from './world-scenery.js?v=61';
+import { createWorldScenery } from './world-scenery.js?v=63';
 import {roadAttitude} from './road-network.js?v=27';
 import {Ragdolls} from './ragdoll.js?v=61';
 import {streetZ} from './avenue.js?v=61';
@@ -12,7 +12,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=61';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=38';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=62';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=63';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=51';
 import { TIME_PRESETS } from './exterior-scenery.js?v=61';
 

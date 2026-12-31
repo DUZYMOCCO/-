@@ -5,6 +5,7 @@ import { batch, tree, windmill, farm } from './rural-art.js?v=50';
 import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=50';
 import { tuft, shadeTexture, contactTexture, meadowGrain } from './rural-flora.js?v=41';
 import { paddyMirror } from './rural-water.js?v=41';
+import { foliageCards, hedgeRows } from './rural-shared-geometry.js?v=63';
 
 const {sin,cos,PI,abs,max,min} = Math;
 const sides = [-1,1];
@@ -229,7 +230,10 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
   group.rotation.y=site.yaw-PI*.5;
   scene.add(group);
   const rng=randomStream(site.seed);
-  const shoots=batch(), paddy=batch(), tea=batch(), skyline=batch(), trees=batch(), trim=batch();
+  const sharedGeometry=site.id === "shimotomi_flagship" &&
+    new URLSearchParams(globalThis.location?.search).get("teaGeometry") !== "legacy";
+  const shoots=sharedGeometry?foliageCards():batch(), paddy=batch();
+  const tea=sharedGeometry?hedgeRows():batch(), skyline=batch(), trees=sharedGeometry?foliageCards():batch(), trim=batch();
   const field=batch(), houses=batch(), shade=batch(), clouds=batch();
   for(const plot of (site.tea||[]))plantation(tea,field,h,plot,rng,site);
 
@@ -355,6 +359,7 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
       group.removeFromParent();
       const materials=new Set();
       group.traverse(obj=>{
+        obj.geometry?.userData.table?.dispose();
         obj.geometry?.dispose();
         if(obj.material)materials.add(obj.material);
       });
