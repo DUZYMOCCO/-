@@ -10,8 +10,8 @@ import { RURAL_START } from './rural-site.js?v=67';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=67';
 import { createCityPlan } from './city-plan.js?v=67';
 import { createRoadMap } from './road-map.js?v=69';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=71';
-import { Konbini3DView } from './scene-controller.js?v=71';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=72';
+import { Konbini3DView } from './scene-controller.js?v=72';
 import { getApartmentRoomLabel } from './home-apartment.js?v=67';
 import {
   unlockSfx,

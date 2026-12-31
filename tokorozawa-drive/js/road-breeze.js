@@ -92,7 +92,7 @@ export function createRoadBreeze(T,scene,ground){
   if(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return {update(){},dispose(){}};
   const gate=createBreezeGate();
   const uniforms={motif:{value:0},density:{value:480}};
-  let points=null,geo=null,mat=null,gust=null;
+  let points=null,geo=null,mat=null,gust=null,primed=false;
   const pos=new Float32Array(BREEZE_CAP*3), sizes=new Float32Array(BREEZE_CAP),
     ink=new Float32Array(BREEZE_CAP*3), spins=new Float32Array(BREEZE_CAP);
   const color=new T.Color();
@@ -109,6 +109,16 @@ export function createRoadBreeze(T,scene,ground){
   }
   const hide=()=>{if(points){points.visible=false;geo.setDrawRange(0,0);}gust=null;};
   return {
+    primeForFrame(){
+      if(primed||gust)return null;
+      primed=true;
+      if(!points)init();
+      // Dispatch a single clipped point; actual gust timing and particles are unchanged.
+      pos[1]=-1e7;
+      geo.setDrawRange(0,1);
+      points.visible=true;
+      return ()=>{points.visible=false;geo.setDrawRange(0,0);pos[1]=0;};
+    },
     update(dt,info,cam,renderer,tod){
       const trigger=gate(dt,info);
       if(trigger?.stop){hide();return;}

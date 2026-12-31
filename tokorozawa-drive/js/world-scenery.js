@@ -9,14 +9,14 @@
 import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=67';
 import { buildCountryRoadside, COUNTRY_VERGE, COUNTRY_ROADSIDE_ENABLED, inCountryShopClearance } from './country-roadside.js?v=67';
 import { SITE } from './rural-site.js?v=67';
-import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=67';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=69';
+import { createRuralSharedAssets, buildCountrysideSteps } from './rural-landscape.js?v=72';
+import { createFestivalSharedAssets, createCorridorFestivalSteps, primeFestivalForFrame } from './festival-block.js?v=72';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=67';
 import { RESERVED_ZONES } from './reserved-zones.js?v=67';
 import { TIME_PRESETS } from './exterior-scenery.js?v=70';
 
 import * as T from '../vendor/r188/three.module.min.js';
-import { createRoadBreeze } from './road-breeze.js?v=67';
+import { createRoadBreeze } from './road-breeze.js?v=72';
 
 import { OUTER_SHOPS, createShopPaving, inShopPlantingClearance } from './roadside-shops.js?v=67';
 
@@ -26,8 +26,58 @@ const ALL_RURAL = [
   ...RURAL_SCENERY_SITES,
 ];
 
+// Terrain samples in the neighboring tile blend over 28 m. Handle only
+// intersecting scenery, not every live object in adjacent kilometers.
+export function sceneryTouchesCell(bounds,gx,gz,pad=28){
+  const x=gx*1000,z=gz*1000;
+  return bounds.minX<=x+1000+pad && bounds.maxX>=x-pad &&
+    bounds.minZ<=z+1000+pad && bounds.maxZ>=z-pad;
+}
+export function createSceneryBuildQueue(now=()=>performance.now()){
+  const jobs=new Map();
+  function cancel(id){
+    const j=jobs.get(id);
+    if(!j)return;
+    jobs.delete(id);
+    j.steps.return?.();
+    j.cleanup();
+  }
+  return {
+    has:id=>jobs.has(id),
+    add(id,steps,apply,cleanup){if(!jobs.has(id))jobs.set(id,{steps,apply,cleanup});},
+    cancel,
+    pump(){
+      const start=now();
+      for(let i=0;i<18 && (i===0||now()-start<4);i++){
+        const entry=jobs.entries().next().value;
+        if(!entry)return;
+        const [id,j]=entry,res=j.steps.next();
+        if(res.done){jobs.delete(id);j.apply(res.value);return;}
+      }
+    },
+    clear(){for(const id of jobs.keys())cancel(id);},
+  };
+}
+function discardStage(stage){
+  const materials=new Set();
+  stage.traverse(m=>{
+    m.geometry?.userData.table?.dispose();
+    m.geometry?.dispose();
+    m.dispose?.();
+    for(const material of m.userData.buildMaterials||[])materials.add(material);
+    if(m.material)materials.add(m.material);
+  });
+  for(const m of materials)m.dispose();
+  stage.clear();
+}
+function festivalBounds(spec){
+  const r=Math.hypot((spec.length||88)*.5+8,(spec.halfW||4)+9);
+  return {minX:spec.x-r,maxX:spec.x+r,minZ:spec.z-r,maxZ:spec.z+r};
+}
+
 export function createWorldScenery(scene, town) {
   const breeze=createRoadBreeze(T,scene,town.getGroundY);
+  let effectsPrimed=false;
   const shopPaving = new Map();
   const siteStamps=OUTER_SHOPS.concat(ROADSIDE_PLACES);
   function removePaving(shop) {
@@ -59,15 +109,27 @@ export function createWorldScenery(scene, town) {
     return !!t5.hasCell(gx, gz);
   };
 
-  let activeRoadMask = null;
-  const siteCells = new Map();
+  const jobs=createSceneryBuildQueue();
+  let pendingRural=null;
+  const dirt=new Map(),siteCells=new Map(),dirtyDelay=105;
+  const isDirty=id=>dirt.has(id);
+  const canBuild=id=>!isDirty(id)||performance.now()>=dirt.get(id);
+  const markDirty=id=>{dirt.set(id,performance.now()+dirtyDelay);jobs.cancel(id);};
+  function ruralBounds(site){
+    if(!siteCells.has(site.id))siteCells.set(site.id,vegetationRoadCells(site));
+    return siteCells.get(site.id);
+  }
+  function stage(id,make,apply){
+    const parent=new T.Group();
+    jobs.add(id,make(parent),ctrl=>{
+      apply(ctrl);
+      for(const node of parent.children.slice())scene.add(node);
+      dirt.delete(id);
+    },()=>discardStage(parent));
+  }
   function roadMaskWhenReady(site, roads) {
     if(!roads?.getCellRoadsAt)return (x,z,r)=>inShopPlantingClearance(x,z,r)||inPlacePlantingClearance(x,z,r)||inCountryShopClearance(x,z,r);
-    let bounds=siteCells.get(site.id);
-    if(!bounds){
-      bounds=vegetationRoadCells(site);
-      siteCells.set(site.id,bounds);
-    }
+    const bounds=ruralBounds(site);
     const sideRoads=[];
     for(const [gx,gz] of bounds.cells){
       const paths=roads.getCellRoadsAt(gx,gz);
@@ -79,25 +141,38 @@ export function createWorldScenery(scene, town) {
     return (x,z,r)=>roadMask(x,z,r)||inShopPlantingClearance(x,z,r+3)||inPlacePlantingClearance(x,z,r+3)||inCountryShopClearance(x,z,r);
   }
 
-  function rebuildActiveRural(site) {
-    activeRural?.dispose();
-    if (!ruralShared) ruralShared = createRuralSharedAssets();
-    activeRuralRoadLift = siteHas5m(site) ? 0.105 : 0;
-    activeRural = buildCountryside(scene, town.getGroundY, site, ruralShared, { roadLift: activeRuralRoadLift, roadMask: activeRoadMask });
-    activeRuralId = site.id;
+  function queueRural(site,roads){
+    const roadMask=roadMaskWhenReady(site,roads);
+    if(!roadMask)return;
+    pendingRural=site;
+    ruralShared ||= createRuralSharedAssets();
+    const roadLift=siteHas5m(site)?0.105:0;
+    stage(site.id,parent=>buildCountrysideSteps(scene,town.getGroundY,site,ruralShared,{parent,roadLift,roadMask}),ctrl=>{
+      activeRural?.dispose();
+      activeRural=ctrl;
+      activeRuralId=site.id;
+      activeRuralRoadLift=roadLift;
+      pendingRural=null;
+    });
   }
 
-  function rebuildFestival(spec) {
-    const prev = activeFestivals.get(spec.id);
-    if (prev) prev.ctrl.dispose();
-    if (!festShared) festShared = createFestivalSharedAssets();
-    const roadLift = siteHas5m(spec) ? 0.18 : 0;
-    const ctrl = createCorridorFestival(scene, town.getGroundY, spec, festShared, { roadLift });
-    if (lastInfo) ctrl.update(0, lastInfo, isDayTod(lastTod));
-    activeFestivals.set(spec.id, { ctrl, spec, roadLift });
+  function queueFestival(spec){
+    festShared ||= createFestivalSharedAssets();
+    const roadLift=siteHas5m(spec)?0.18:0;
+    stage(spec.id,parent=>createCorridorFestivalSteps(parent,town.getGroundY,spec,festShared,{stage:true,roadLift}),ctrl=>{
+      activeFestivals.get(spec.id)?.ctrl.dispose();
+      if(lastInfo)ctrl.update(0,lastInfo,isDayTod(lastTod));
+      activeFestivals.set(spec.id,{ctrl,spec,roadLift});
+    });
   }
 
   return {
+    primeEffectsForFrame(){
+      if(effectsPrimed)return null;
+      effectsPrimed=true;
+      const finishFestival=primeFestivalForFrame(scene), finishBreeze=breeze.primeForFrame?.();
+      return ()=>{finishFestival();finishBreeze?.();};
+    },
     update(dt, camera, renderer, tod, carShadow, playerInfo = null) {
       const p = camera.position;
       const roads = town.getCityRoads?.();
@@ -150,17 +225,13 @@ export function createWorldScenery(scene, town) {
           activeRuralId = null;
         }
       }
-      if (!activeRural && bestSite && bestDist < 365 && roadsReady) {
-        activeRoadMask = roadMaskWhenReady(bestSite, roads);
-        if(activeRoadMask){
-          rebuildActiveRural(bestSite);
-          activeRuralRange = bestDist;
-        }
+      if(pendingRural && (bestSite?.id!==pendingRural.id || bestDist>430)){
+        jobs.cancel(pendingRural.id);dirt.delete(pendingRural.id);pendingRural=null;
       }
-      if (activeRural) {
-        activeRural.update(dt, camera, renderer, tod, activeRuralRange, carShadow);
+      if(bestSite && bestDist<365 && roadsReady && canBuild(bestSite.id) && !jobs.has(bestSite.id) &&
+         (!activeRural||activeRuralId!==bestSite.id||isDirty(bestSite.id))){
+        queueRural(bestSite,roads);
       }
-
       // ---- 2. Outer Arterial Festival Corridors (245m build / 315m dispose) ----
       const info = playerInfo || { x: p.x, z: p.z, drive: false };
       lastInfo = info;
@@ -169,16 +240,22 @@ export function createWorldScenery(scene, town) {
         const spec = ARTERIAL_FESTIVAL_SITES[i];
         const d = Math.hypot(p.x - spec.x, p.z - spec.z);
         const existing = activeFestivals.get(spec.id);
-        if (existing) {
-          if (d > 315) {
-            existing.ctrl.dispose();
-            activeFestivals.delete(spec.id);
-          } else {
-            existing.ctrl.update(dt, info, day);
-          }
-        } else if (d < 245 && roadsReady) {
-          rebuildFestival(spec);
+        if(d>315){
+          existing?.ctrl.dispose();
+          activeFestivals.delete(spec.id);
+          jobs.cancel(spec.id);
+          dirt.delete(spec.id);
+          continue;
         }
+        existing?.ctrl.update(dt,info,day);
+        if(d<245 && roadsReady && canBuild(spec.id) && !jobs.has(spec.id) &&
+           (!existing||isDirty(spec.id)))queueFestival(spec);
+      }
+      jobs.pump();
+      if(activeRural){
+        const site=ALL_RURAL.find(s=>s.id===activeRuralId);
+        activeRuralRange=Math.hypot(p.x-site.x,p.z-site.z);
+        activeRural.update(dt,camera,renderer,tod,activeRuralRange,carShadow);
       }
     },
     refreshForCell(gx, gz) {
@@ -187,19 +264,10 @@ export function createWorldScenery(scene, town) {
         const dx=shop.center[0]-(gx+.5)*1000,dz=shop.center[1]-(gz+.5)*1000;
         if(Math.abs(dx)<545&&Math.abs(dz)<545)removePaving(shop);
       }
-      const x0 = gx * 1000 - 380, x1 = (gx + 1) * 1000 + 380;
-      const z0 = gz * 1000 - 380, z1 = (gz + 1) * 1000 + 380;
-      if (activeRural && activeRuralId) {
-        const site = ALL_RURAL.find((s) => s.id === activeRuralId);
-        if (site && site.x >= x0 && site.x <= x1 && site.z >= z0 && site.z <= z1) {
-          rebuildActiveRural(site);
-        }
-      }
-      for (const entry of activeFestivals.values()) {
-        const sp = entry.spec;
-        if (sp.x >= x0 && sp.x <= x1 && sp.z >= z0 && sp.z <= z1) {
-          rebuildFestival(sp);
-        }
+      const rural=pendingRural||ALL_RURAL.find(s=>s.id===activeRuralId);
+      if(rural&&sceneryTouchesCell(ruralBounds(rural),gx,gz))markDirty(rural.id);
+      for(const spec of ARTERIAL_FESTIVAL_SITES){
+        if((activeFestivals.has(spec.id)||jobs.has(spec.id))&&sceneryTouchesCell(festivalBounds(spec),gx,gz))markDirty(spec.id);
       }
     },
     getStats() {
@@ -215,6 +283,7 @@ export function createWorldScenery(scene, town) {
       };
     },
     dispose() {
+      jobs.clear();dirt.clear();pendingRural=null;
       breeze.dispose();
       countryRoadside?.dispose();
       countryRoadside=null;

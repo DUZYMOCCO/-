@@ -7,7 +7,7 @@
 import { STORE_BOUNDS } from './store-layout.js?v=67';
 import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=67';
 import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=70';
-import { buildMiharaTown } from './mihara-town.js?v=71';
+import { buildMiharaTown } from './mihara-town.js?v=72';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -763,6 +763,9 @@ export function buildKonbiniScene(THREE, opts = {}) {
   // ---- 非同期 Poly Haven GLTF 店内プロップ（WetFloorSign_01 / wall_clock） ----
   let disposed = false;
   const gltfLoader = new GLTFLoader();
+  const interiorProps=new THREE.Group();
+  interiorProps.name='store-interior-props-near';
+  root.add(interiorProps);
   const phModUrl = (slug, file) => new URL(`../assets/models/polyhaven/${slug}/${file}`, import.meta.url).href;
 
   gltfLoader.load(
@@ -774,7 +777,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       sign.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(sign);
       sign.position.set(-2.35, -box.min.y, 3.55);
-      root.add(sign);
+      interiorProps.add(sign);
       opts.prepareProp?.(sign);
       addContactShadow(-2.35, 3.55, 0.58, 0.58, 0.5);
     },
@@ -798,7 +801,7 @@ export function buildKonbiniScene(THREE, opts = {}) {
       });
       clk.scale.setScalar(1.45);
       clk.position.set(-0.25, 2.48, -4.84);
-      root.add(clk);
+      interiorProps.add(clk);
       opts.prepareProp?.(clk);
     },
     undefined,
@@ -895,6 +898,8 @@ export function buildKonbiniScene(THREE, opts = {}) {
       return miharaTown.getDestructionStats();
     },
     update(dt, elapsed, playerInfo) {
+      // Tiny props behind walls should not compile or submit from across town.
+      interiorProps.visible=!playerInfo||playerInfo.x*playerInfo.x+playerInfo.z*playerInfo.z<48*48;
       exterior.update(dt, elapsed);
       miharaTown.update(dt, elapsed, playerInfo);
     },

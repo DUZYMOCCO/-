@@ -397,15 +397,20 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
       const maxDist = (playerInfo.travelMode === 'fly' ? 2900 : 1950) + STREAM_MOVEMENT_M;
       const evictDist = (playerInfo.travelMode === 'fly' ? 3900 : 2750) + STREAM_MOVEMENT_M;
 
-      for (const [key, rec] of [...resident.entries()]) {
-        if (rec.pinned) continue;
-        const cx = rec.gx * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
-        const cz = rec.gz * TERRAIN_5M_SIZE + TERRAIN_5M_SIZE * 0.5;
-        const d = Math.hypot(
-          Math.max(0, Math.abs(px - cx) - TERRAIN_5M_SIZE * 0.5),
-          Math.max(0, Math.abs(pz - cz) - TERRAIN_5M_SIZE * 0.5)
-        );
-        if (d > evictDist) releaseCell(key);
+      const outside=(gx,gz)=>Math.hypot(
+        Math.max(0,Math.abs(px-(gx+.5)*TERRAIN_5M_SIZE)-TERRAIN_5M_SIZE*.5),
+        Math.max(0,Math.abs(pz-(gz+.5)*TERRAIN_5M_SIZE)-TERRAIN_5M_SIZE*.5)
+      )>evictDist;
+      // Fast travel can invalidate several requests at once. Do not let a
+      // stale response build geometry or occupy a slot meant for this area.
+      for(const [key,ac] of loading){
+        if(!TERRAIN_5M_CORE_KEYS.includes(key)&&outside(...key.split('_').map(Number)))ac.abort();
+      }
+      let remainingEvictions=2;
+      for(const [key,rec] of resident){
+        if(rec.pinned||!outside(rec.gx,rec.gz))continue;
+        if(remainingEvictions--===0){scanGate.invalidate();break;}
+        releaseCell(key);
       }
 
       if (loading.size >= 3) return;

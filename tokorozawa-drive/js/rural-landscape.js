@@ -15,7 +15,7 @@ const smooth = t => { const a=clamp(t); return a*a*(3-2*a); };
 
 // Honour the road at ground level, then gently crown only the growing beds.
 // Painted vertex light makes individual ridges legible even in shade.
-function plantation(tea, soil, h, [start,end,side,bend], rng, site) {
+function* plantation(tea, soil, h, [start,end,side,bend], rng, site) {
   const count = Math.round((end-start)/2.22);
   const width = (end-start)/count;
   const edge = 4.95, depth = 57;
@@ -64,11 +64,12 @@ function plantation(tea, soil, h, [start,end,side,bend], rng, site) {
       if(j===20)skirt(left,right);
       previous=line;
     }
+    if(row%6===5)yield;
   }
 }
 
 // Thin grassy dikes leave the mirror open between the small groups of rice shoots.
-function riceField(water, bank, shoots, plane, h, [a,b,side,outer], rng) {
+function* riceField(water, bank, shoots, plane, h, [a,b,side,outer], rng) {
   const inner=4.48;
   const waterPoint=(s,d)=>[s,plane.level(s,d*side),d*side];
   water.quad(waterPoint(a,inner),waterPoint(b,inner),waterPoint(b,outer),waterPoint(a,outer),'white');
@@ -84,13 +85,16 @@ function riceField(water, bank, shoots, plane, h, [a,b,side,outer], rng) {
   for (const s of [a,b]) dike(waterPoint(s,inner),waterPoint(s,outer),[1,0],.21);
   for (const d of [inner,outer]) dike(waterPoint(a,d),waterPoint(b,d),[0,1],.165);
   const rows=[1.3,2,2.7,5.8,6.5,7.2,12.5,13.2,18.5,19.2,22.4,23.1,23.8];
-  for(let i=0;i<rows.length;i++)for(let s=a+1;s<b-.5;s+=.81) {
-    const [x,y,z]=waterPoint(s,inner+rows[i]);
-    if(z*side>=outer-.4 || rng()<.095) continue;
-    const ht=.15+rng()*.148;
-    const angle=rng()*.8+.9;
-    tuft(shoots,x,y-.009,z,ht,.31,i%2,angle);
-    if(i<6)tuft(shoots,x,y-.009,z,ht*.95,.23,(i+1)%2,angle-1.5);
+  for(let i=0;i<rows.length;i++){
+    if(i%2===0)yield;
+    for(let s=a+1;s<b-.5;s+=.81) {
+      const [x,y,z]=waterPoint(s,inner+rows[i]);
+      if(z*side>=outer-.4 || rng()<.095) continue;
+      const ht=.15+rng()*.148;
+      const angle=rng()*.8+.9;
+      tuft(shoots,x,y-.009,z,ht,.31,i%2,angle);
+      if(i<6)tuft(shoots,x,y-.009,z,ht*.95,.23,(i+1)%2,angle-1.5);
+    }
   }
   for(let i=0;i<90;i++){
     const s=a+(b-a)*rng(), t=side*(outer+.1+rng()*1.33);
@@ -99,13 +103,14 @@ function riceField(water, bank, shoots, plane, h, [a,b,side,outer], rng) {
   }
 }
 
-function verge(b, grass, detail, h, rand, site, roadLift = 0) {
+function* verge(b, grass, detail, h, rand, site, roadLift = 0) {
   for(const side of sides) {
     const p=(x,d,dy=0)=>{
       const z=centre(x,site)+side*d;
       return [x,h(x,z)+dy,z];
     };
     for(let x=site.first;x<site.last;x++){
+      if((x-site.first)%24===0)yield;
       function strip(d,e,y,col,light=1) {
         b.quad(p(x,d,y),p(x+1,d,y),p(x+1,e,y),p(x,e,y),col,light);
       }
@@ -136,7 +141,7 @@ function verge(b, grass, detail, h, rand, site, roadLift = 0) {
   }
 }
 
-function grove(trees,shade,h,rand,site,roadMask) {
+function* grove(trees,shade,h,rand,site,roadMask) {
   const tones=['#b8d6c2','#e0ffd0','#d1e7de','#eff9c5','#cee7d3'];
   function plant(s,t,size,type){
     // Draw RNG values even for blocked trees so every other tree stays unchanged.
@@ -155,6 +160,7 @@ function grove(trees,shade,h,rand,site,roadMask) {
   for(const side of sides) {
     // Forest margin. Separate the green bands at different distances with softer hues.
     for(let j=0;j<4;j++)for(let i=0;i<53;i++){
+      if(i===0||i===27)yield;
       const s=site.first+9+i*(site.last-site.first-18)/53+rand()*3;
       const t=side*(73+j*14+rand()*10+6*sin(s*.082+side));
       plant(s,t,8+j*1.8+rand()*10,rand()<.27?2:Math.floor(rand()*2));
@@ -170,12 +176,13 @@ function grove(trees,shade,h,rand,site,roadMask) {
 }
 
 
-function backdrop(b, elevation, rand) {
+function* backdrop(b, elevation, rand) {
   // Hazy overlapping ridges, beyond the tree canopy. Only visible inside this landscape.
   for (let layer=0; layer<3; layer++) {
     const r=545-layer*95;
     let last;
     for(let j=0; j<=512;j++) {
+      if(j%96===0)yield;
       const phi=2*PI*j/512;
       const crest = .084 + .056*sin(phi*4+layer*3) + .021*sin(14*phi+layer)
         + .014*sin(27*phi-layer) + .007*sin(79*phi) + .003*sin(213*phi) + .007*rand();
@@ -221,21 +228,29 @@ export function createRuralSharedAssets() {
   };
 }
 
+// The browser director advances this generator on its frame budget; callers
+// that build a standalone study can still drain it synchronously.
 export function buildCountryside(scene, ground, site, shared = null, opts = {}) {
+  const steps=buildCountrysideSteps(scene,ground,site,shared,opts);
+  let step;
+  do { step=steps.next(); } while(!step.done);
+  return step.value;
+}
+export function* buildCountrysideSteps(scene, ground, site, shared = null, opts = {}) {
   const roadLift = Number.isFinite(opts.roadLift) ? opts.roadLift : 0;
   const h=localGround(ground,site), waterBase=waterPlane(h,site);
   const group=new T.Group();
   group.name=site.id ? ('rural_' + site.id) : 'shimotomi-countryside';
   group.position.set(site.x,0,site.z);
   group.rotation.y=site.yaw-PI*.5;
-  scene.add(group);
+  (opts.parent||scene).add(group);
   const rng=randomStream(site.seed);
   const sharedGeometry=site.id === "shimotomi_flagship" &&
     new URLSearchParams(globalThis.location?.search).get("teaGeometry") !== "legacy";
   const shoots=sharedGeometry?foliageCards():batch(), paddy=batch();
   const tea=sharedGeometry?hedgeRows():batch(), skyline=batch(), trees=sharedGeometry?foliageCards():batch(), trim=batch();
   const field=batch(), houses=batch(), shade=batch(), clouds=batch();
-  for(const plot of (site.tea||[]))plantation(tea,field,h,plot,rng,site);
+  for(const plot of (site.tea||[]))yield* plantation(tea,field,h,plot,rng,site);
 
   // Filter paddies dynamically against live ground height (accommodating real 5m micro-relief)
   const safeRice=(site.rice||[]).filter(([a,b,side,outer])=>{
@@ -245,7 +260,7 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
     }
     return true;
   });
-  for(const plot of safeRice)riceField(paddy,field,shoots,waterBase,h,plot,rng);
+  for(const plot of safeRice)yield* riceField(paddy,field,shoots,waterBase,h,plot,rng);
 
   const floorHeight=(s,t)=>{
     let y=h(s,t)-.154;
@@ -259,6 +274,7 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
   };
   for (const side of sides) {
     for(let a=site.first-1;a<site.last;a+=6) {
+      if((a-site.first+1)%48===0)yield;
       let before;
       for(let j=0;j<=21;j++){
         const t=side*(3.65+j*6);
@@ -268,9 +284,10 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
       }
     }
   }
-  verge(field,shoots,trim,h,rng,site,roadLift);
-  grove(trees,shade,h,rng,site,opts.roadMask);
-  backdrop(skyline,h(0,0),randomStream(site.seed));
+  yield* verge(field,shoots,trim,h,rng,site,roadLift);
+  yield* grove(trees,shade,h,rng,site,opts.roadMask);
+  yield* backdrop(skyline,h(0,0),randomStream(site.seed));
+  yield;
   for (let j=0;j<14;j++){
     const a=j*2*PI/14-.16+.13*sin(j*17), w=58+rng()*82, height=32+rng()*72;
     const top=height+w*(.69+.24*cos(a*7));
@@ -288,16 +305,21 @@ export function buildCountryside(scene, ground, site, shared = null, opts = {}) 
   const earth=basic({map:assets.grainTex}), greens=basic({map:assets.teaTex}), wood=basic(), ridge=basic();
   const leaf=basic({map:assets.groveTex,alphaTest:.42});
   const add=(b,m,n)=>{const obj=b.mesh(m,n);group.add(obj);return obj;};
+  yield;
   const fields=add(tea,greens,'tea-hedges');
+  yield;
   const distant=add(skyline,ridge,'mist-ridges');
   const vapor=basic({map:assets.cloudTex,depthWrite:false,transparent:true,fog:false});
   const cloudLayer=add(clouds,vapor,'summer-cloudbanks');
   const forest=add(trees,leaf,'broadleaf-groves');
+  yield;
   const buildings=add(houses,wood,'farmhouses');
   add(trim,wood,'verge-rails');
   add(field,earth,'field-banks');
   const blades=basic({map:assets.riceTex,alphaTest:.39});
+  yield;
   const reeds=add(shoots,blades,'rice-and-flowers');
+  yield;
   add(shade,basic({map:assets.shadeTex,transparent:true,opacity:.73,depthWrite:false}),'leaf-shade');
   const contact=new T.Mesh(new T.PlaneGeometry(2.9,5.48),
     new T.MeshBasicMaterial({map:assets.contactTex,opacity:.84,transparent:true,depthWrite:false,toneMapped:false}));

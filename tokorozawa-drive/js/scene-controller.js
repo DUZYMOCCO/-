@@ -1,7 +1,7 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
-import { createWorldScenery } from './world-scenery.js?v=70';
+import { createWorldScenery } from './world-scenery.js?v=72';
 import {roadAttitude} from './road-network.js?v=67';
 import {Ragdolls} from './ragdoll.js?v=67';
 import {streetZ} from './avenue.js?v=69';
@@ -9,10 +9,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=67';
 import {createCrashView} from './crash-view.js?v=67';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=71';
+import { buildKonbiniScene } from './store-builder.js?v=72';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=67';
 import {homeShot} from './home-plan.js?v=67';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=71';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=72';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=67';
 import { TIME_PRESETS } from './exterior-scenery.js?v=70';
 
@@ -922,7 +922,7 @@ export class Konbini3DView {
       this.store.setDoorOpen(0.5 + 0.5 * Math.sin(t * 0.65));
       this.store.setSensorActive(true);
       this.store.setFridgeOpen(0);
-      this.renderer.render(this.scene, this.camera);
+      this.renderMain();
       return;
     }
 
@@ -1097,6 +1097,9 @@ export class Konbini3DView {
         this.customerMeshes.set(c.uid, entry);
       }
       updateHumanRig(entry, c);
+      if(entry.alertRing && (driving||Math.hypot(c.x-game.player.x,c.z-game.player.z)>30)){
+        entry.alertRing.visible=false;
+      }
       if(game.phase==='spectate' && c.z>5.18 && c.state!=='launched' && (driving||c.reaction)){
         const r=pedestrianStep(c,c.x,c.z,driving?game.player:null,dt,this.ragdolls,true,c.yaw,entry.ragdollNodes);
         const d=this.ragdolls.active.get(c);
@@ -1409,10 +1412,16 @@ export class Konbini3DView {
       drive: game.player.travelMode === 'drive',
       car: game.player,
     });
+    this.renderMain();
+  }
+
+  renderMain() {
     const finishGlassWarmup=this.store.miharaTown.shops.primeGlassForFrame();
+    const finishEffectsWarmup=this.worldScenery.primeEffectsForFrame();
     try {
       this.renderer.render(this.scene, this.camera);
     } finally {
+      finishEffectsWarmup?.();
       finishGlassWarmup?.();
     }
   }

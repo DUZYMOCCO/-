@@ -1,4 +1,4 @@
-import { kyujoRoadBlend } from './terrain-5m.js?v=67';
+import { kyujoRoadBlend } from './terrain-5m.js?v=72';
 import { deckShade,viaductRoadWeight, needsShinGuardRoadDetail, tessellateGuardSurface } from './railway-grade.js?v=67';
 import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=67';
 
@@ -796,14 +796,17 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       const maxDist = (player.travelMode === 'fly' ? 2350 : 1650) + STREAM_MOVEMENT_M;
       const evictDist = (player.travelMode === 'fly' ? 3100 : 2300) + STREAM_MOVEMENT_M;
 
-      // 遠方の解放
-      for (const key of [...cellGroups.keys()]) {
-        const [gx, gz] = key.split('_').map(Number);
-        const d = Math.hypot(
-          Math.max(0, Math.abs(px - (gx * 1000 + 500)) - 500),
-          Math.max(0, Math.abs(pz - (gz * 1000 + 500)) - 500)
-        );
-        if (d > evictDist) releaseCell(key);
+      const outside=(key)=>{
+        const [gx,gz]=key.split('_').map(Number);
+        return Math.hypot(Math.max(0,Math.abs(px-(gx*1000+500))-500),
+          Math.max(0,Math.abs(pz-(gz*1000+500))-500))>evictDist;
+      };
+      for(const [key,ac] of loading)if(outside(key))ac.abort();
+      let remainingEvictions=2;
+      for(const key of cellGroups.keys()){
+        if(!outside(key))continue;
+        if(remainingEvictions--===0){scanGate.invalidate();break;}
+        releaseCell(key);
       }
 
       // 4km境界に近づいたとき／外側で近い順にロード（同時最大2本）

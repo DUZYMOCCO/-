@@ -286,6 +286,21 @@ function softSpots(spots, glow, flat = !glow) {
   return mesh;
 }
 
+export function primeFestivalForFrame(scene) {
+  const tex=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);
+  tex.colorSpace=T.SRGBColorSpace;
+  tex.needsUpdate=true;
+  const time={value:0},batch=makeBatch();
+  const p=[0,0,0];
+  batch.quad(p,p,p,p,'#ffffff');
+  const meshes=[batch.mesh(festivalMaterial(time)),batch.mesh(festivalMaterial(time,tex))];
+  for(const mesh of meshes){mesh.frustumCulled=false;scene.add(mesh);}
+  return ()=>{
+    for(const mesh of meshes){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}
+    tex.dispose();
+  };
+}
+
 export function createFestivalSharedAssets() {
   const atlas = makeAtlas();
   const makeSpotTex = (glow) => {
@@ -329,6 +344,12 @@ function softSpotsWithTex(spots, map, glow, flat = !glow) {
  * shared テクスチャを共有し、dispose() では共有アセットを破棄しない。
  */
 export function createCorridorFestival(parent, ground, spec, shared, opts = {}) {
+  const steps=createCorridorFestivalSteps(parent,ground,spec,shared,opts);
+  let step;
+  do { step=steps.next(); } while(!step.done);
+  return step.value;
+}
+export function* createCorridorFestivalSteps(parent, ground, spec, shared, opts = {}) {
   const roadLift = Number.isFinite(opts.roadLift) ? opts.roadLift : 0;
   const len = spec.length || 88;
   const halfLen = len * 0.5;
@@ -353,9 +374,11 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
   group.rotation.y = spec.yaw - Math.PI * 0.5;
 
   const time = { value: 0 };
+  if(opts.stage)parent.add(group);
   const decor = festivalMaterial(time);
   const art = festivalMaterial(time, shared.atlas);
   const fans = festivalMaterial(time);
+  if(opts.stage)group.userData.buildMaterials=[decor,art,fans];
   const solids = makeBatch(), prints = makeBatch(), lights = [];
   const rand = sequence(spec.seed || 29121);
 
@@ -368,6 +391,7 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
   };
 
   for (const s of gates) {
+    yield;
     const y = localY(s, 0);
     const crownH = 5.15 + Math.max(0, halfW - 4.0) * 0.22;
     const crown = u => y + crownH + .48 * (1 - u * u);
@@ -398,6 +422,7 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
   }
 
   for (const s of strings) {
+    yield;
     const y = localY(s, 0);
     const strTop = 6.2 + Math.max(0, halfW - 4.0) * 0.25;
     const pos = (t, down = 0) => [s, y + strTop - 0.9 * (1 - t * t) - down, t * postOff];
@@ -458,6 +483,7 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
     // Roadside flowers nestled along shoulder edge
     const fSteps = Math.ceil((end - start) / .55);
     for (let i = 0; i <= fSteps; i++) {
+      if(i%16===0)yield;
       const s = start + i * (end - start) / fSteps;
       const t = side * flowerOff, y = localY(s, t);
       const tint = [coral, gold, cream, '#ff658d'][Math.floor((s - start) / 1.8) % 4];
@@ -490,14 +516,18 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
     return [s, localY(s, t) + .06 + roadLift, t, 7.8, '#ffac60'];
   })), shared.glowTex, true, true);
   spill.material.opacity = .24;
+  yield;
   group.add(solids.mesh(decor), prints.mesh(art), glow, spill);
+  yield;
 
   const shadows = [];
   const nearB = makeBatch(), farB = makeBatch();
   for (const [start, end] of stands) for (const side of sides) {
     for (const row of [0, 1]) {
       let s = start + .5 + .45 * row + rand() * .25;
+      let visited=0;
       while (s < end - .4) {
+        if(visited++%9===0)yield;
         const t = side * (rowBase + row * .72 + rand() * .12);
         const y = localY(s, t) + .08;
         if (row === 0 || rand() < .68) {
@@ -508,8 +538,13 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
       }
     }
   }
-  const closeCrowd = nearB.mesh(fans), farCrowd = farB.mesh(fans);
-  group.add(closeCrowd, farCrowd, softSpotsWithTex(shadows, shared.shadeTex, false));
+  yield;
+  const closeCrowd=nearB.mesh(fans);
+  group.add(closeCrowd);
+  yield;
+  const farCrowd=farB.mesh(fans);
+  group.add(farCrowd, softSpotsWithTex(shadows, shared.shadeTex, false));
+  yield;
 
   // Local confetti bursts
   const perSite = 110;
@@ -531,7 +566,8 @@ export function createCorridorFestival(parent, ground, spec, shared, opts = {}) 
     })),
   }));
 
-  parent.add(group);
+  if(!opts.stage)parent.add(group);
+  delete group.userData.buildMaterials;
   return {
     id: spec.id,
     update(dt, info, day) {
