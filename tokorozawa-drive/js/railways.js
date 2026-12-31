@@ -706,175 +706,177 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     }
   }
 
-  function addTrackPolylines(key, polylines, withCatenary = true, isRebuild = false) {
-    if (!polylines || polylines.length === 0) return;
-    if (!isRebuild && trackLayers.has(key)) return;
-    if (!isRebuild) layerSpecs.set(key, { polylines, withCatenary });
+  // Track shape and spacing are planned once against the original polylines.
+  // Render in small areas so a DEM tile arrival cannot replace a 45 km layer.
+  const dirtyTrack = new Set();
+  let dirtyStructures = false, nearViaduct = true;
+  let railChunksRebuilt = 0;
+  const chunkSize = 384, maxChunkItems = 56;
+  const intersects = (box, x0, x1, z0, z1) =>
+    box.x0 <= x1 && box.x1 >= x0 && box.z0 <= z1 && box.z1 >= z0;
 
-    const oldLayer = trackLayers.get(key);
-    if (oldLayer) {
-      oldLayer.removeFromParent();
-      oldLayer.traverse((o) => { if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose(); });
-      trackLayers.delete(key);
-    }
-
-    const layerGroup = new THREE.Group();
-    layerGroup.name = `rail_layer_${key}`;
-    group.add(layerGroup);
-
-    const ballastB = makeBucket();
-    const viaductB = makeBucket();
-    const girderB = makeBucket();
-    const railB = makeBucket();
-    const wireB = makeBucket();
-    const gantrySpots = [];
-    const pierSpots = [];
-    const joints=viaductJoints(polylines);
-    const trim=makeBucket(),hazard=makeBucket();
-    const parts={box:pushBoxOriented,quad:pushQuad,concrete:viaductB,steel:girderB,trim,hazard};
+  function planTrack(key, polylines, withCatenary) {
+    const cells = new Map(), chunks = [];
+    let gantryCount = 0;
     const maxGantries = key === 'core' ? 120 : (key === 'outer' ? 180 : 120);
-
+    const joints = viaductJoints(polylines);
+    function insert(kind, item, x, z, x0=x, z0=z, x1=x, z1=z) {
+      const cell=Math.floor(x/chunkSize)+':'+Math.floor(z/chunkSize);
+      let chunk=cells.get(cell);
+      if (!chunk || chunk.items >= maxChunkItems) {
+        chunk={key, parent:null, group:null, withCatenary, joints, items:0, spans:[], piers:[], gantries:[],
+          x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity};
+        cells.set(cell,chunk);
+        chunks.push(chunk);
+      }
+      chunk[kind].push(item);
+      chunk.items++;
+      chunk.x0=Math.min(chunk.x0,x0,x1); chunk.x1=Math.max(chunk.x1,x0,x1);
+      chunk.z0=Math.min(chunk.z0,z0,z1); chunk.z1=Math.max(chunk.z1,z0,z1);
+    }
     for (const raw of polylines) {
       if (!raw || raw.length < 2) continue;
-      if (!isRebuild) allPolylines.push(raw);
-      let cumDist = 0;
-      let nextGantry = 18.0;
-      let nextPier = 12.0;
-      for (let i = 0; i < raw.length - 1; i++) {
-        const ax0 = raw[i][0], az0 = raw[i][1];
-        const ax1 = raw[i + 1][0], az1 = raw[i + 1][1];
-        const segLen = Math.hypot(ax1 - ax0, az1 - az0);
-        if (segLen < 0.8) continue;
-        const ux = (ax1 - ax0) / segLen, uz = (az1 - az0) / segLen;
-        const rx = -uz, rz = ux;
-        const segYaw = Math.atan2(ux, uz);
-        const nearYayoi = Math.min(ax0,ax1)<-490 && Math.max(ax0,ax1)>-500 &&
-          Math.min(az0,az1)<-132 && Math.max(az0,az1)>-152;
-        const steps = Math.max(1, Math.ceil(segLen / (nearYayoi?1.5:12)));
-        const subLen = segLen / steps;
-
-        for (let s = 0; s < steps; s++) {
-          const sx0 = ax0 + ux * (s * subLen), sz0 = az0 + uz * (s * subLen);
-          const sx1 = s+1===steps?ax1:ax0+ux*((s+1)*subLen);
-          const sz1 = s+1===steps?az1:az0+uz*((s+1)*subLen);
-          const mx = (sx0 + sx1) * 0.5, mz = (sz0 + sz1) * 0.5;
-          const v0 = cumDist / 3.4;
-          const v1 = (cumDist + subLen) / 3.4;
-          cumDist += subLen;
-
-          const e0 = railElev(sx0, sz0);
-          const e1 = railElev(sx1, sz1);
-          const em = railElev(mx, mz);
-          const g0 = e0.y;
-          const g1 = e1.y;
-          const topY0 = g0 + 0.16, topY1 = g1 + 0.16;
-
-          const tW = 3.6, bW = 4.5;
-          if (em.mode === 'underpass') {
-            // Steel plate-girder bed — NO gravel skirts blocking road below!
-            pushQuad(
-              girderB,
-              [sx0 - rx * tW, topY0, sz0 - rz * tW],
-              [sx0 + rx * tW, topY0, sz0 + rz * tW],
-              [sx1 + rx * tW, topY1, sz1 + rz * tW],
-              [sx1 - rx * tW, topY1, sz1 - rz * tW],
-              0, 1, 0,
-              0, v0, 1, v1
-            );
-          } else if (em.mode === 'viaduct') {
-            viaductSection(parts,[sx0,g0,sz0],[sx1,g1,sz1],segYaw,cumDist-subLen,subLen,joints);
-          } else {
-            // Standard raised trapezoidal ballast bed (top flat ±3.6m, bottom skirt ±4.5m)
-            const botY0 = g0 - 0.24, botY1 = g1 - 0.24;
-            pushQuad(
-              ballastB,
-              [sx0 - rx * tW, topY0, sz0 - rz * tW],
-              [sx0 + rx * tW, topY0, sz0 + rz * tW],
-              [sx1 + rx * tW, topY1, sz1 + rz * tW],
-              [sx1 - rx * tW, topY1, sz1 - rz * tW],
-              0, 1, 0,
-              0, v0, 1, v1
-            );
-            pushQuad(
-              ballastB,
-              [sx0 - rx * bW, botY0, sz0 - rz * bW],
-              [sx0 - rx * tW, topY0, sz0 - rz * tW],
-              [sx1 - rx * tW, topY1, sz1 - rz * tW],
-              [sx1 - rx * bW, botY1, sz1 - rz * bW],
-              -rx * 0.4, 0.9, -rz * 0.4,
-              0, v0, 0.1, v1
-            );
-            pushQuad(
-              ballastB,
-              [sx0 + rx * tW, topY0, sz0 + rz * tW],
-              [sx0 + rx * bW, botY0, sz0 + rz * bW],
-              [sx1 + rx * bW, botY1, sz1 + rz * bW],
-              [sx1 + rx * tW, topY1, sz1 + rz * tW],
-              rx * 0.4, 0.9, rz * 0.4,
-              0.9, v0, 1, v1
-            );
-          }
-
-          // 4 extruded metallic steel rails (1,067mm narrow-gauge double track)
-          const rh = 0.048;
-          for (const off of RAIL_OFFSETS) {
-            const r0x = sx0 + rx * off, r0z = sz0 + rz * off;
-            const r1x = sx1 + rx * off, r1z = sz1 + rz * off;
-            const ry0 = g0 + RAIL_TOP_OFFSET, ry1 = g1 + RAIL_TOP_OFFSET;
-            pushQuad(railB, [r0x - rx * rh, ry0, r0z - rz * rh], [r0x + rx * rh, ry0, r0z + rz * rh], [r1x + rx * rh, ry1, r1z + rz * rh], [r1x - rx * rh, ry1, r1z - rz * rh], 0, 1, 0, 0, v0, 1, v1);
-            pushQuad(railB, [r0x - rx * rh, ry0 - 0.14, r0z - rz * rh], [r0x - rx * rh, ry0, r0z - rz * rh], [r1x - rx * rh, ry1, r1z - rz * rh], [r1x - rx * rh, ry1 - 0.14, r1z - rz * rh], -rx, 0, -rz, 0, v0, 1, v1);
-            pushQuad(railB, [r0x + rx * rh, ry0, r0z + rz * rh], [r0x + rx * rh, ry0 - 0.14, r0z + rz * rh], [r1x + rx * rh, ry1 - 0.14, r1z + rz * rh], [r1x + rx * rh, ry1, r1z + rz * rh], rx, 0, rz, 0, v0, 1, v1);
-          }
-
-          // Overhead contact wires above both track centerlines
-          if (withCatenary) {
-            for (const cOff of [-TRACK_CENTER_OFFSET, TRACK_CENTER_OFFSET]) {
-              const wx0 = sx0 + rx * cOff, wz0 = sz0 + rz * cOff;
-              const wx1 = sx1 + rx * cOff, wz1 = sz1 + rz * cOff;
-              const wy0 = g0 + 5.15, wy1 = g1 + 5.15;
-              pushQuad(wireB, [wx0 - rx * 0.025, wy0, wz0 - rz * 0.025], [wx0 + rx * 0.025, wy0, wz0 + rz * 0.025], [wx1 + rx * 0.025, wy1, wz1 + rz * 0.025], [wx1 - rx * 0.025, wy1, wz1 - rz * 0.025], 0, 1, 0, 0, 0, 1, 1);
-            }
-          }
+      allPolylines.push(raw);
+      let cumDist=0, nextGantry=18, nextPier=12;
+      for (let i=0;i<raw.length-1;i++) {
+        const [ax0,az0]=raw[i], [ax1,az1]=raw[i+1];
+        const segLen=Math.hypot(ax1-ax0,az1-az0);
+        if(segLen<.8)continue;
+        const ux=(ax1-ax0)/segLen, uz=(az1-az0)/segLen;
+        const rx=-uz, rz=ux, segYaw=Math.atan2(ux,uz);
+        const nearYayoi=Math.min(ax0,ax1)<-490&&Math.max(ax0,ax1)>-500&&
+          Math.min(az0,az1)<-132&&Math.max(az0,az1)>-152;
+        const steps=Math.max(1,Math.ceil(segLen/(nearYayoi?1.5:12))), subLen=segLen/steps;
+        for(let i=0;i<steps;i++){
+          const sx0=ax0+ux*(i*subLen), sz0=az0+uz*(i*subLen);
+          const sx1=i+1===steps?ax1:ax0+ux*((i+1)*subLen);
+          const sz1=i+1===steps?az1:az0+uz*((i+1)*subLen);
+          const mx=(sx0+sx1)*.5,mz=(sz0+sz1)*.5;
+          const v0=cumDist/3.4,v1=(cumDist+subLen)/3.4;
+          cumDist+=subLen;
+          insert('spans',{sx0,sz0,sx1,sz1,mx,mz,rx,rz,segYaw,v0,v1,distance:cumDist-subLen,subLen},
+            mx,mz,sx0,sz0,sx1,sz1);
         }
-
-        // Reinforced concrete T-piers every 26m on elevated viaduct spans (skipping all road crossings!)
-        let localPierD = nextPier;
-        while (localPierD <= segLen) {
-          const px = ax0 + ux * localPierD;
-          const pz = az0 + uz * localPierD;
-          const pe = railElev(px, pz);
-          if (pe.mode === 'viaduct' && pe.clearance >= 1.8 && pe.structure && isPierClearOfRoads(px, pz, pe.structure, 13.0)) {
-            const groundY = getGroundY(px, pz);
-            // Support the rendered chord, even when the DEM curves below it.
-            const j=Math.min(steps-1,Math.floor(localPierD/subLen));
-            const y=k=>railGroundY(ax0+ux*subLen*k,az0+uz*subLen*k);
-            const h=y(j),deck=h+(y(j+1)-h)*(localPierD/subLen-j);
-            if(deck-groundY>2.45) pierSpots.push({ x: px, z: pz, topY: deck-1.30, botY: groundY - 2.8, yaw: segYaw });
-          }
-          localPierD += 26.0;
+        let localPierD=nextPier;
+        for(;localPierD<=segLen;localPierD+=26){
+          const x=ax0+ux*localPierD,z=az0+uz*localPierD;
+          const pe=railElev(x,z);
+          if(pe.mode!=='viaduct'||!pe.structure||!isPierClearOfRoads(x,z,pe.structure,13.0))continue;
+          const j=Math.min(steps-1,Math.floor(localPierD/subLen));
+          const x0=ax0+ux*subLen*j,z0=az0+uz*subLen*j;
+          const x1=ax0+ux*subLen*(j+1),z1=az0+uz*subLen*(j+1);
+          const f=(localPierD/subLen-j);
+          insert('piers',{x,z,x0,z0,x1,z1,f,yaw:segYaw},x,z,x0,z0,x1,z1);
         }
-        nextPier = Math.max(6.0, localPierD - segLen);
-
-        // Overhead catenary portal masts every 58 m
-        if (withCatenary) {
-          let localD = nextGantry;
-          while (localD <= segLen) {
-            const gx = ax0 + ux * localD;
-            const gz = az0 + uz * localD;
-            // Reserve overhead equipment along the raised line even when the
-            // citywide budget was exhausted by earlier ground-level routes.
-            const pe=railElev(gx,gz);
-            if(gantrySpots.length<maxGantries||pe.mode==='viaduct')
-              gantrySpots.push({ x: gx, z: gz, y: pe.y, yaw: segYaw });
-            localD += 58.0;
+        nextPier=Math.max(6,localPierD-segLen);
+        if(withCatenary){
+          let localD=nextGantry;
+          for(;localD<=segLen;localD+=58){
+            const x=ax0+ux*localD,z=az0+uz*localD;
+            if(gantryCount>=maxGantries&&railElev(x,z).mode!=='viaduct')continue;
+            insert('gantries',{x,z,yaw:segYaw},x,z);
+            gantryCount++;
           }
-          nextGantry = Math.max(8.0, localD - segLen);
+          nextGantry=Math.max(8,localD-segLen);
         }
       }
     }
+    return chunks;
+  }
 
+  function renderTrackChunk(chunk) {
+    const {key,withCatenary,joints}=chunk;
+    const layerGroup=new THREE.Group();
+    const ballastB=makeBucket(),viaductB=makeBucket(),girderB=makeBucket();
+    const railB=makeBucket(),wireB=makeBucket(),trim=makeBucket(),hazard=makeBucket();
+    const parts={box:pushBoxOriented,quad:pushQuad,concrete:viaductB,steel:girderB,trim,hazard};
+    const pierSpots=[],gantrySpots=[];
+    for(const span of chunk.spans){
+      const {sx0,sz0,sx1,sz1,mx,mz,rx,rz,segYaw,v0,v1,distance,subLen}=span;
+      const e0 = railElev(sx0, sz0);
+      const e1 = railElev(sx1, sz1);
+      const em = railElev(mx, mz);
+      const g0 = e0.y;
+      const g1 = e1.y;
+      const topY0 = g0 + 0.16, topY1 = g1 + 0.16;
+
+      const tW = 3.6, bW = 4.5;
+      if (em.mode === 'underpass') {
+        // Steel plate-girder bed — NO gravel skirts blocking road below!
+        pushQuad(
+          girderB,
+          [sx0 - rx * tW, topY0, sz0 - rz * tW],
+          [sx0 + rx * tW, topY0, sz0 + rz * tW],
+          [sx1 + rx * tW, topY1, sz1 + rz * tW],
+          [sx1 - rx * tW, topY1, sz1 - rz * tW],
+          0, 1, 0,
+          0, v0, 1, v1
+        );
+      } else if (em.mode === 'viaduct') {
+        viaductSection(parts,[sx0,g0,sz0],[sx1,g1,sz1],segYaw,distance,subLen,joints);
+      } else {
+        // Standard raised trapezoidal ballast bed (top flat ±3.6m, bottom skirt ±4.5m)
+        const botY0 = g0 - 0.24, botY1 = g1 - 0.24;
+        pushQuad(
+          ballastB,
+          [sx0 - rx * tW, topY0, sz0 - rz * tW],
+          [sx0 + rx * tW, topY0, sz0 + rz * tW],
+          [sx1 + rx * tW, topY1, sz1 + rz * tW],
+          [sx1 - rx * tW, topY1, sz1 - rz * tW],
+          0, 1, 0,
+          0, v0, 1, v1
+        );
+        pushQuad(
+          ballastB,
+          [sx0 - rx * bW, botY0, sz0 - rz * bW],
+          [sx0 - rx * tW, topY0, sz0 - rz * tW],
+          [sx1 - rx * tW, topY1, sz1 - rz * tW],
+          [sx1 - rx * bW, botY1, sz1 - rz * bW],
+          -rx * 0.4, 0.9, -rz * 0.4,
+          0, v0, 0.1, v1
+        );
+        pushQuad(
+          ballastB,
+          [sx0 + rx * tW, topY0, sz0 + rz * tW],
+          [sx0 + rx * bW, botY0, sz0 + rz * bW],
+          [sx1 + rx * bW, botY1, sz1 + rz * bW],
+          [sx1 + rx * tW, topY1, sz1 + rz * tW],
+          rx * 0.4, 0.9, rz * 0.4,
+          0.9, v0, 1, v1
+        );
+      }
+
+      // 4 extruded metallic steel rails (1,067mm narrow-gauge double track)
+      const rh = 0.048;
+      for (const off of RAIL_OFFSETS) {
+        const r0x = sx0 + rx * off, r0z = sz0 + rz * off;
+        const r1x = sx1 + rx * off, r1z = sz1 + rz * off;
+        const ry0 = g0 + RAIL_TOP_OFFSET, ry1 = g1 + RAIL_TOP_OFFSET;
+        pushQuad(railB, [r0x - rx * rh, ry0, r0z - rz * rh], [r0x + rx * rh, ry0, r0z + rz * rh], [r1x + rx * rh, ry1, r1z + rz * rh], [r1x - rx * rh, ry1, r1z - rz * rh], 0, 1, 0, 0, v0, 1, v1);
+        pushQuad(railB, [r0x - rx * rh, ry0 - 0.14, r0z - rz * rh], [r0x - rx * rh, ry0, r0z - rz * rh], [r1x - rx * rh, ry1, r1z - rz * rh], [r1x - rx * rh, ry1 - 0.14, r1z - rz * rh], -rx, 0, -rz, 0, v0, 1, v1);
+        pushQuad(railB, [r0x + rx * rh, ry0, r0z + rz * rh], [r0x + rx * rh, ry0 - 0.14, r0z + rz * rh], [r1x + rx * rh, ry1 - 0.14, r1z + rz * rh], [r1x + rx * rh, ry1, r1z + rz * rh], rx, 0, rz, 0, v0, 1, v1);
+      }
+
+      // Overhead contact wires above both track centerlines
+      if (withCatenary) {
+        for (const cOff of [-TRACK_CENTER_OFFSET, TRACK_CENTER_OFFSET]) {
+          const wx0 = sx0 + rx * cOff, wz0 = sz0 + rz * cOff;
+          const wx1 = sx1 + rx * cOff, wz1 = sz1 + rz * cOff;
+          const wy0 = g0 + 5.15, wy1 = g1 + 5.15;
+          pushQuad(wireB, [wx0 - rx * 0.025, wy0, wz0 - rz * 0.025], [wx0 + rx * 0.025, wy0, wz0 + rz * 0.025], [wx1 + rx * 0.025, wy1, wz1 + rz * 0.025], [wx1 - rx * 0.025, wy1, wz1 - rz * 0.025], 0, 1, 0, 0, 0, 1, 1);
+        }
+      }
+    }
+    for(const {x,z,x0,z0,x1,z1,f,yaw} of chunk.piers){
+      if(railElev(x,z).clearance<1.8)continue;
+      const groundY=getGroundY(x,z), h=railGroundY(x0,z0);
+      const deck=h+(railGroundY(x1,z1)-h)*f;
+      if(deck-groundY>2.45)pierSpots.push({x,z,topY:deck-1.30,botY:groundY-2.8,yaw});
+    }
+    for(const spot of chunk.gantries)gantrySpots.push({...spot,y:railGroundY(spot.x,spot.z)});
     for(const p of pierSpots)pier(parts,p);
-    pierBodies.set(key,pierSpots.map(({x,z,yaw})=>({x,z,yaw,w:1.39,l:1.035,kind:'wall'})));
+    if(pierSpots.length)pierBodies.set(chunk,pierSpots.map(({x,z,yaw})=>({x,z,yaw,w:1.39,l:1.035,kind:'wall'})));
+    else pierBodies.delete(chunk);
     finalizeBucket(THREE,hazard,hazardMat,layerGroup,`rail_pier_stripes_${key}`);
     finalizeBucket(THREE,trim,gantryMat,layerGroup,`rail_trim_${key}`);
     finalizeBucket(THREE, ballastB, ballastMat, layerGroup, `rail_ballast_${key}`);
@@ -898,29 +900,67 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
       layerGroup.add(gm);
     }
 
-    trackLayers.set(key, layerGroup);
+    for(const mesh of layerGroup.children){
+      mesh.frustumCulled=true;
+      if(mesh.isInstancedMesh)mesh.computeBoundingSphere();
+      else mesh.geometry.computeBoundingSphere();
+      if(/^rail_(trim|viaduct|pier_stripes)_/.test(mesh.name))mesh.visible=nearViaduct;
+    }
+    // Keep the previous geometry until its replacement exists.
+    if(chunk.group){
+      chunk.group.removeFromParent();
+      for(const mesh of chunk.group.children){
+        if(mesh.isInstancedMesh)mesh.dispose();
+        if(mesh.geometry&&!ownedGeos.includes(mesh.geometry))mesh.geometry.dispose();
+      }
+    }
+    chunk.group=layerGroup;
+    chunk.parent.add(layerGroup);
+    railChunksRebuilt++;
   }
 
-  function refreshElevations(x0, x1, z0, z1) {
-    const hasBox = Number.isFinite(x0) && Number.isFinite(x1) && Number.isFinite(z0) && Number.isFinite(z1);
-    for (const [key, spec] of layerSpecs.entries()) {
-      if (hasBox) {
-        let hit = false;
-        for (const poly of spec.polylines) {
-          for (let i = 0; i < poly.length; i++) {
-            const px = poly[i][0], pz = poly[i][1];
-            if (px >= x0 - 120 && px <= x1 + 120 && pz >= z0 - 120 && pz <= z1 + 120) { hit = true; break; }
-          }
-          if (hit) break;
-        }
-        if (!hit) continue;
-      }
-      addTrackPolylines(key, spec.polylines, spec.withCatenary, true);
+  function addTrackPolylines(key, polylines, withCatenary=true) {
+    if(!polylines?.length||trackLayers.has(key))return;
+    const layer=new THREE.Group();
+    layer.name=`rail_layer_${key}`;
+    const chunks=planTrack(key,polylines,withCatenary);
+    for(const chunk of chunks){
+      chunk.parent=layer;
+      renderTrackChunk(chunk);
     }
+    trackLayers.set(key,layer);
+    layerSpecs.set(key,chunks);
+    group.add(layer);
+  }
+
+  function refreshElevations(x0,x1,z0,z1) {
+    const hasBox=[x0,x1,z0,z1].every(Number.isFinite);
+    for(const chunks of layerSpecs.values())for(const chunk of chunks)
+      if(!hasBox||intersects(chunk,x0,x1,z0,z1))dirtyTrack.add(chunk);
     if(!hasBox||UNDERPASS_BRIDGES.some(b=>
-      b.x>=x0-180&&b.x<=x1+180&&b.z>=z0-100&&b.z<=z1+100)) buildUnderpassStructures();
-    for (const cc of crossingControllers) {
-      cc.group.position.y = railGroundY(cc.spec.x, cc.spec.z);
+      b.x>=x0-180&&b.x<=x1+180&&b.z>=z0-100&&b.z<=z1+100))dirtyStructures=true;
+    for(const cc of crossingControllers){
+      const {x,z}=cc.spec;
+      if(!hasBox||(x>=x0&&x<=x1&&z>=z0&&z<=z1))cc.group.position.y=railGroundY(x,z);
+    }
+  }
+
+  function refreshOneRailChunk(player) {
+    if(dirtyStructures){
+      dirtyStructures=false;
+      buildUnderpassStructures();
+      return;
+    }
+    let best=null,dist=Infinity;
+    for(const chunk of dirtyTrack){
+      const d=player?Math.hypot(
+        Math.max(chunk.x0-player.x,player.x-chunk.x1,0),
+        Math.max(chunk.z0-player.z,player.z-chunk.z1,0)):0;
+      if(d<dist){best=chunk;dist=d;}
+    }
+    if(best){
+      dirtyTrack.delete(best);
+      renderTrackChunk(best);
     }
   }
 
@@ -1152,10 +1192,15 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
       if(player){
         const {x,z}=player;
         structGroup.visible=UNDERPASS_BRIDGES.some(b=>Math.hypot(b.x-x,b.z-z)<1300);
-        const nearViaduct=VIADUCT_SPANS.some(span=>span.points.some(([a,b])=>Math.hypot(a-x,b-z)<1450));
-        for(const layer of trackLayers.values())for(const mesh of layer.children)
-          if(/^rail_(trim|viaduct|pier_stripes)_/.test(mesh.name))mesh.visible=nearViaduct;
+        const showViaduct=VIADUCT_SPANS.some(span=>span.points.some(([a,b])=>Math.hypot(a-x,b-z)<1450));
+        if(nearViaduct!==showViaduct){
+          nearViaduct=showViaduct;
+          for(const layer of trackLayers.values())layer.traverse(mesh=>{
+            if(/^rail_(trim|viaduct|pier_stripes)_/.test(mesh.name))mesh.visible=nearViaduct;
+          });
+        }
       }
+      if(dirtyStructures || dirtyTrack.size)refreshOneRailChunk(player);
       const clamped = Math.max(0, Math.min(0.15, dt || 0));
       railClock = Number.isFinite(elapsed) ? elapsed : (railClock + clamped);
       updateFleet(clamped);
@@ -1192,6 +1237,9 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
     getStats() {
       return {
         layers: [...trackLayers.keys()],
+        trackChunks: [...layerSpecs.values()].reduce((n,list)=>n+list.length,0),
+        pendingTrackChunks: dirtyTrack.size,
+        railChunksRebuilt,
         routeCount: Math.max(1, activeRoutes.length),
         trainCount: trains.length,
         trainCars: yellowMesh.count + smileMesh.count,
@@ -1207,7 +1255,13 @@ export function createRailways(THREE, parent, getGroundY, registry, opts = {}) {
       ]) {
         m.dispose();
       }
+      dirtyTrack.clear();
+      dirtyStructures = false;
+      pierBodies.clear();
+      layerSpecs.clear();
+      trackLayers.clear();
       group.traverse((o) => {
+        if(o.isInstancedMesh)o.dispose();
         if (o.geometry && !ownedGeos.includes(o.geometry)) o.geometry.dispose();
         if (o.material?.blending === THREE.AdditiveBlending && o.material !== lampBeamMat) o.material.dispose();
       });

@@ -38,7 +38,7 @@ def check(p, url, out, ver):
       await import(prefix + 'js/interior-windows.js?v=67');
       await import(prefix + 'js/facade-interior-shader.js?v=67');
       const three = await import(prefix + 'vendor/r188/three.module.min.js');
-      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=67');
+      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=68');
       const t5 = await (await fetch(prefix + 'assets/map/terrain-5m/index.json?v=2')).json();
       const ruralImages = await Promise.all(['tea','rice','grove','cloud'].map(async name => {
         const asset = await fetch(prefix + 'assets/textures/rural/' + name + '.webp');
@@ -63,7 +63,7 @@ def check(p, url, out, ver):
         files: (await cache.keys()).length,
       };
     }""", ver)
-    assert result['gameVersion'] == '1.15.0', result
+    assert result['gameVersion'] == '1.15.1', result
     assert result['bridgeMaps']==[[512,512],[512,512]],result
     assert result['ruralImages'] == [[384,384],[1024,512],[1024,1024],[1024,384]], result
     assert result['revision'] == '188' and result['init'] == 'function', result

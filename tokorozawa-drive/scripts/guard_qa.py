@@ -149,7 +149,7 @@ def check(p,url):
                       meshes.push(m);
                   });
                   let max=0,at,hits=0,clearance=100;
-                  const deck=v.scene.getObjectByName('rail_viaduct_city');
+                  const decks=[]; v.scene.traverseVisible(m=>{if(m.name==='rail_viaduct_city')decks.push(m);});
                   for(let i=-24;i<=24;i+=2)for(const d of [-1.75,0,1.75]){
                     const a=x+dx*i-dz*d,b=z+dz*i+dx*d,y=h(a,b);
                     ray.set(new T.Vector3(a,y+4,b),up.clone().negate());
@@ -161,7 +161,7 @@ def check(p,url):
                     }
                     if(Math.abs(i)<6){
                       ray.set(new T.Vector3(a,y,b),up);
-                      const roof=ray.intersectObject(deck,false)[0];
+                      const roof=ray.intersectObjects(decks,false)[0];
                       if(roof)clearance=Math.min(clearance,roof.distance);
                     }
                   }
