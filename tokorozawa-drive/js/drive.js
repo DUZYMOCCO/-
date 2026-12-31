@@ -19,7 +19,7 @@ fixed.push(
 // Explicit breakaway fixtures release on contact; other fixtures retain
 // their collision and deformation behaviour.
 export function fixture(kind,x,z,w,l,bend,{breakaway=false,id}={}) {
-  return {kind,id,x,z,w,l,low:kind==='rail',damage:0,breakaway,broken:false,
+  return {kind,id,x,z,w,l,low:kind==='rail',movable:true,damage:0,breakaway,broken:false,
     strike(e){
       if(this.broken)return;
       if(this.breakaway){
@@ -125,7 +125,16 @@ export function computeRoadGrade(x, z, yaw, getGroundY, sampleSpan = 2.2) {
   return clamp(g, -0.35, 0.35);
 }
 
-export function driveStep(game,dt) {
+function shoveTraffic(b,p,s,c,speed){
+  const offset=(b.x-p.x)*c-(b.z-p.z)*s;
+  const side=offset<0?-1:1;
+  const angle=(b.yaw||0)-p.carYaw;
+  const half=b.w*Math.abs(Math.cos(angle))+b.l*Math.abs(Math.sin(angle));
+  const clear=Math.max(.15,sedan.w+half+.22-Math.abs(offset));
+  b.shoveAside?.(side*c,-side*s,speed,clear);
+}
+
+export function driveStep(game,dt,trial=null) {
   const p=game.player,d=p.damage;
   d.lock=Math.max(0,d.lock-dt);d.kick*=Math.exp(-8*dt);d.roll*=Math.exp(-7*dt);
   const s=Math.sin(p.carYaw),c=Math.cos(p.carYaw);
@@ -148,73 +157,88 @@ export function driveStep(game,dt) {
   const slip=(p.slip||0)*Math.exp(-4*dt);
   let vx=s*p.carSpeed+c*slip,vz=c*p.carSpeed-s*slip;
   const bodies=nearby(p,game.roadBodies);
-  // Settled debris is rough ground, not a wall. Apply resistance once
+  // Debris changes the visual ride, not the throttle. Apply vertical lift once
   // regardless of how many pieces overlap or how many sweep passes run.
-  let rubble=0, lift=0;
+  let lift=0;
   const car={x:p.x,z:p.z,yaw:p.carYaw,...sedan};
   for(const b of bodies){
     if(b.kind!=='rubble'||b.broken)continue;
     const hit=sweepBox(car,b,vx*dt,vz*dt);
     if(!hit)continue;
     const depth=clamp(hit.depth/.48,0,1);
-    rubble=Math.max(rubble,.40+.60*depth);
+
     lift=Math.max(lift,clamp(b.rideHeight??.38,.13,.52)*depth);
   }
-  const drag=Math.exp(-1.85*rubble*dt);
-  vx*=drag;vz*=drag;
+
   p.rubbleRide=(p.rubbleRide||0)+(lift-(p.rubbleRide||0))*(1-Math.exp(-9*dt));
+  // The measured route must keep moving through traffic and scenery. Detect
+  // actual near-field contacts without applying their impulse to the test car.
+  if(trial){
+    const dx=s*Math.max(0,p.carSpeed)*dt,dz=c*Math.max(0,p.carSpeed)*dt;
+    for(const b of bodies){
+      if(b.broken || b.kind==='rubble' || trial.seen.has(b))continue;
+      const hit=sweepBox(car,b,dx-(b.vx||0)*dt,dz-(b.vz||0)*dt);
+      if(!hit)continue;
+      trial.seen.add(b);
+      const speed=Math.max(5,p.carSpeed,Math.hypot(s*p.carSpeed-(b.vx||0),c*p.carSpeed-(b.vz||0)));
+
+
+      const event={type:'carImpact',trial:true,kind:b.kind||(b.bldId?'wall':'solid'),id:b.bldId||b.id,
+        speed,x:p.x+dx*hit.t,z:p.z+dz*hit.t,nx:hit.nx,nz:hit.nz,strength:.55};
+      if (b.kind==='traffic') shoveTraffic(b,p,s,c,speed);
+      else if (b.strike) {
+        b.strike(event);
+        if(b.broken)game.hasTownDamage=true;
+      }
+      game.events.push(event);
+      trial.hit(event);
+    }
+    p.x=clamp(p.x+dx,WORLD_BOUNDS.minX,WORLD_BOUNDS.maxX);
+    p.z=clamp(p.z+dz,WORLD_BOUNDS.minZ,WORLD_BOUNDS.maxZ);
+    p.slip=0;
+    return;
+  }
   let remaining=dt;
-  let involved=null;
+  let passThrough=null;
   for(let pass=0;pass<6;pass++) {
     const a={x:p.x,z:p.z,yaw:p.carYaw,...sedan};
     let hit=null;
     for(const b of bodies){
-      if(b===involved||b.broken||b.kind==='rubble')continue;
+      if(passThrough?.has(b)||b.broken||b.kind==='rubble')continue;
       // NPC positions are the previous render's poses. Sweep relative to their travel.
       const h=sweepBox(a,b,(vx-(b.vx||0))*remaining,(vz-(b.vz||0))*remaining);
       if(h && (!hit || h.t<hit.t || h.depth>hit.depth))hit=h;
     }
     if(!hit){p.x+=vx*remaining;p.z+=vz*remaining;break;}
     const {nx,nz,t,depth,body}=hit;
-    // A post or tree can topple on a nudge, not only on a full-speed hit.
-    // The broken footing is ignored on the next pass of the same sweep.
-    if(body.breakaway){
-      const closing=-(vx*nx+vz*nz);
-      if(closing>.10){
-        p.x+=vx*remaining*t;
-        p.z+=vz*remaining*t;
-        remaining*=1-t;
+    if(body.kind==='traffic'||body.movable||body.breakaway){
+      const closing=-((vx-(body.vx||0))*nx+(vz-(body.vz||0))*nz);
+      if(body.kind==='traffic' && (closing>.1||Math.hypot(vx,vz)>.15)){
+        const first=!body.toss;
+        shoveTraffic(body,p,s,c,Math.max(3,closing,Math.abs(p.carSpeed)));
+        if(first) game.events.push({type:'carImpact',kind:'traffic',id:body.id,strength:.45,
+          x:p.x+vx*remaining*t,z:p.z+vz*remaining*t});
+      } else if(body.kind!=='traffic' && closing>.1 && (d.lock<=0||d.last!==body)){
         register(game,hit,closing);
-        const loss=closing*(body.kind==='wood'?.22:.075);
-        vx+=nx*loss;vz+=nz*loss;
-        continue;
+        d.last=body;
       }
-      // A parked/overlapping car must not break or get trapped by a fixture.
-      involved=body;
+      (passThrough??=new Set()).add(body); // Bounded by the local bodies list.
+      pass--;
       continue;
     }
     p.x+=vx*remaining*t+nx*(depth+.002);
     p.z+=vz*remaining*t+nz*(depth+.002);
     remaining*=1-t;
-    if(body.kind==='traffic')involved=body;
     const speed=-(vx*nx+vz*nz);
     const closing=speed+(body.vx||0)*nx+(body.vz||0)*nz;
     if(closing>1.6 && (d.lock<=0||d.last!==body)){
       register(game,hit,closing);
       d.last=body;
-      // Finish this very sweep through the opening. Recheck the next intact bay.
-      if(body.broken){
-        const keep=body.kind==='shop-glass'?.86:body.kind==='shop-awning'?.94:.36;
-        vx*=keep;vz*=keep;
-        continue;
-      }
-    }else if(body.kind==='traffic' && closing>0){
-      // Pushing at walking pace transfers momentum even below the damage threshold.
-      body.push?.(nx,nz,closing,0);
+      if(body.broken)continue;
     }
-    // Keep tangent velocity when grazing. Stop creeping against a wall without repeated bounces.
-    if(speed>0 || (body.kind==='traffic' && closing>0)){
-      const impulse=body.kind==='traffic'?Math.max(0,closing*.49):speed*(speed>3?1.18:1);
+    // Keep tangent velocity when grazing; intact buildings still have real collision.
+    if(speed>0){
+      const impulse=speed*(speed>3?1.18:1);
       vx+=nx*impulse;vz+=nz*impulse;
     }
   }
@@ -247,7 +271,7 @@ export function pedestrianStep(actor,x,z,car,dt,sim,shop=false,yaw=0,nodes=null)
     if(sim && speed>3.3 && ahead>-.15){
       const impact={car,speed,dx:s*sign,dz:c*sign,side:dir*sign,nodes,stride:Math.sin(actor.phase??actor.animTime??0)*.26};
       sim.start(actor,shop,x+r.x,z+r.z,r.alert?r.yaw:yaw,impact);
-      car.carSpeed*=.93;
+
     }else{
       r.alert=.5;r.yaw=Math.atan2(-dx,-dz);
       const push=dir*1.34-side;

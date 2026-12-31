@@ -6,7 +6,7 @@
  * DOM / WebGL 非依存のポリライン連結・サンプリング関数をエクスポートし、単体テスト可能。
  */
 
-import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=67';
+import {pedestrianStep, sweepBox, sedan, nearby} from './drive.js?v=74';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { mergeGeometries } from '../vendor/r188/BufferGeometryUtils.js';
 
@@ -755,7 +755,18 @@ export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
       const c = cars[i];
       const body=c.body ??= {
         kind:'traffic',id:'traffic_'+i,w:.94,l:2.2,shiftX:0,shiftZ:0,spin:0,dent:0,hold:0,
-        pushX:0,pushZ:0,
+        pushX:0,pushZ:0,toss:0,
+        shoveAside(dx,dz,speed,clear){
+          const distance=Math.min(3.6,clear);
+          this.x+=dx*distance;this.z+=dz*distance;
+          this.shiftX+=dx*distance;this.shiftZ+=dz*distance;
+          this.hold=Math.max(this.hold,1.2);
+          this.toss=.5;
+          this.spin=Math.max(-.65,Math.min(.65,this.spin+(dx+dz*.25)*.36));
+          this.dent=Math.min(.2,this.dent+.055);
+          this.push(-dx,-dz,speed,0);
+          c.curSpeed=0;
+        },
         push(nx,nz,speed,lever){
           const impulse=Math.min(10.6,speed*.36);
           this.pushX-=impulse*(nx+nz*lever*.6);
@@ -778,6 +789,7 @@ export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
         }
       };
       body.hold=Math.max(0,body.hold-dt);
+      body.toss=Math.max(0,body.toss-dt);
       const recover=body.hold?1:Math.exp(-1.25*dt);
       // Do not snap back across the street after a sustained push.
       const merge=Math.max(recover,1-2.8*dt/Math.max(.01,Math.hypot(body.shiftX,body.shiftZ)));
@@ -861,7 +873,8 @@ export function createTownLife(THREE, parent, getGroundY, pedestrianOffset) {
       // Keep the filmed lane free while the cutscene car is on it.
       const shot=playerInfo?.commute;
       const hide=shot && Math.abs(px-shot.x)<27 && Math.abs(pz-shot.z)<2.4;
-      dummy.position.set(px, gy + 0.03, pz);
+      const hop=Math.sin(Math.PI*(1-body.toss/.5));
+      dummy.position.set(px, gy + 0.03 + .35*hop, pz);
       dummy.rotation.set(0, yaw, 0);
       if(hide)dummy.scale.setScalar(0);else dummy.scale.set(1, 1, 1-body.dent);
       dummy.updateMatrix();

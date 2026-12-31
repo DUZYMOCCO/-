@@ -1,20 +1,20 @@
 /**
  * 僕、アルバイトォォ！3D — Three.js レンダリング・リアル人体リグ・カウンター商品・レイキャストコントローラ
  */
-import { createWorldScenery } from './world-scenery.js?v=72';
+import { createWorldScenery } from './world-scenery.js?v=74';
 import {roadAttitude} from './road-network.js?v=67';
-import {Ragdolls} from './ragdoll.js?v=67';
-import {streetZ} from './avenue.js?v=69';
-import {chaseDistance,pedestrianStep} from './drive.js?v=67';
+import {Ragdolls} from './ragdoll.js?v=74';
+import {streetZ} from './avenue.js?v=74';
+import {chaseDistance,pedestrianStep} from './drive.js?v=74';
 import {createCrashView} from './crash-view.js?v=67';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=72';
+import { buildKonbiniScene } from './store-builder.js?v=74';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=67';
 import {homeShot} from './home-plan.js?v=67';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=73';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=74';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=67';
-import { TIME_PRESETS } from './exterior-scenery.js?v=70';
+import { TIME_PRESETS } from './exterior-scenery.js?v=74';
 
 // Keep the chase view below a railway deck only when following the lower
 // road. Do not treat the upper deck as the drivable surface or a solid wall.
@@ -1505,12 +1505,12 @@ export class Konbini3DView {
   }
 
   carContact(game,event) {
-    if(event.kind!=='wall')return;
+    if(event.trial||event.kind!=='wall')return;
     const hit=this.store.miharaTown.ram(event);
     if(!hit)return;
     game.recordDestruction([hit],event);
-    // Keep some forward momentum only once the contacted collider is actually removed.
-    if(!hit.staged)game.player.carSpeed=event.approach*.29;
+    // Once the struck wall breaks, keep the incoming speed.
+    if(!hit.staged)game.player.carSpeed=event.approach;
   }
 
   restoreTown(game) {

@@ -2,7 +2,7 @@
 // All coordinates use metres and +Y up. Bone origins are joints, not centres of mass.
 import * as C from '../vendor/cannon-es-0.20.0.js';
 import {Quaternion,Vector3,Euler} from '../vendor/r188/three.module.min.js';
-import {nearby,sedan,sweepBox} from './drive.js?v=67';
+import {nearby,sedan,sweepBox} from './drive.js?v=74';
 
 const H=1/120, BODY=1, STATIC=2, VEHICLE=4;
 const clothing=new C.Material('clothing'),paint=new C.Material('paint');
@@ -352,7 +352,7 @@ export class Ragdolls {
       if(along<0 || along>sedan.l+.24 || Math.abs(side)>sedan.w+.24)continue;
       this.start(d.actor,d.shop,x,z,d.yaw,{car,speed:Math.abs(car.carSpeed),dx:s,dz:c,
         side:side<0?-1:1,stride:0});
-      car.carSpeed*=.93;
+
     }
   }
 

@@ -19,7 +19,7 @@ function run(g,hz) {
   for(let i=0;i<Math.ceil(hz*.12);i++){g.player.lastDriveInput=true;g.step(1/hz);}
   return g.drainEvents().filter(e=>e.type==='carRamImpact'||e.type==='carImpact');
 }
-test('settled demolition rubble slows a car but cannot trap it forwards or in reverse',t=>{
+test('settled demolition rubble keeps speed and ride height forwards and in reverse',t=>{
   t.after(clearTownColliders);
   const sim=new DestructionSim();
   for(let x=77;x<=83;x++)for(let z=76;z<=84;z++){
@@ -42,7 +42,7 @@ test('settled demolition rubble slows a car but cannot trap it forwards or in re
     setDynamicRubbleColliders(debris);
     const g=drive(80,80,0,0);
     const height=roadInput(g,hz,dir,1);
-    assert.ok(dir*(g.player.z-80)<dir*(clean.player.z-80),'rubble provides resistance');
+    assert.equal(g.player.z,clean.player.z);assert.equal(g.player.carSpeed,clean.player.carSpeed);
     assert.ok(height>.2&&height<=.52,'car rides up onto the pile');
     roadInput(g,hz,dir,2);
     assert.ok(dir*(g.player.z-80)>10,'car can leave the pile from a stationary start');
@@ -145,17 +145,33 @@ test('traffic brakes and honks, reacts to impact and resets damage',()=>{
   life.dispose();
 });
 
-test('a moving oncoming car can be pushed straight or aside without interpenetration',()=>{
-  for(const hz of [30,60,144]){
-    const straight=collision(hz,50),corner=collision(hz,50,1.25);
-    assert.ok(straight.atHalf>1.8 && straight.atHalf<2.3);
-    assert.ok(straight.exitSpeed>4 && straight.exitSpeed<10);
-    assert.ok(corner.atHalf>straight.atHalf+.2);
-    for(const row of [straight,corner,collision(hz,70),collision(hz,20)]){
-      assert.ok(row.maxDepth<.001);
-      assert.ok(row.atOne<3.6 && row.hits>=1);
-    }
+test('oncoming traffic is shoved sideways without slowing the normal player car',()=>{
+  for(const hz of [30,60,144]) for(const kmh of [20,50,70]) for(const offset of [0,1.25]){
+    const row=collision(hz,kmh,offset);
+    assert.ok(Math.abs(row.exitSpeed-kmh)<1e-8);
+    assert.ok(row.atHalf>1 && row.hits>=1);
+    assert.ok(row.maxDepth<.001);
   }
+});
+
+test('trial sweeps all obstacles without kick or losing speed; normal walls remain solid',t=>{
+  t.after(clearTownColliders);
+  const g=drive(80,82.7,0,25.2);
+  const impacts=[];
+  const trial={seen:new WeakSet(),hit:e=>impacts.push(e)};
+  const objects=Array.from({length:10},(_,i)=>fixture('pole',80,85+i*.03,.16,.16,()=>{},
+    {breakaway:true,id:'fixture'+i}));
+  setTownColliders([wall]);
+  g.roadBodies=objects;
+  for(let i=0;i<70;i++){g.player.lastDriveInput=true;g.step(1/60,trial);}
+  assert.ok(g.player.z>90);
+  assert.equal(g.player.carSpeed,7);
+  assert.equal(g.player.damage.serial,0);
+  assert.equal(impacts.filter(e=>e.id==='first').length,1);
+  assert.equal(objects.filter(b=>b.broken).length,10);
+  const normal=drive(80,82.7,0,25.2);
+  run(normal,60);
+  assert.ok(normal.player.z<85-sedan.l && normal.player.carSpeed<7);
 });
 
 test('a gentle push stops at a wall, and restoration clears momentum',t=>{

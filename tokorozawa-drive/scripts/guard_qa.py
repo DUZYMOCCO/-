@@ -107,7 +107,7 @@ def check(p,url):
     if label=='after':
         p.wait_for_function("t.getCityRoads()?.isReady()")
         result['drives']=p.evaluate("""async()=>{
-          const {driveStep}=await import('/tokorozawa-drive/js/drive.js?v=67');
+          const {driveStep}=await import('/tokorozawa-drive/js/drive.js?v=74');
           const runs=[];
           for(const cross of [false,true])for(const rev of [false,true]){
             const distance=cross?24:200;

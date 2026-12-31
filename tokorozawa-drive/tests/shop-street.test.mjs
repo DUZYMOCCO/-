@@ -24,8 +24,9 @@ test('oblique entry, backing out, neighbouring window and store, near/distant re
   const {step,masks,player,depth}=approach(shop,shop.parts[0].u,12);
   step(36);
   assert.ok(depth()<0);
+  assert.ok(Math.abs(player.carSpeed-12)<1e-8);
   player.carSpeed=-6;
-  step(66);
+  step(75);
   assert.ok(depth()>5);
   assert.deepEqual([...masks],[[shop.id,1]]);
   const bodies=shopBodies(shop,masks.get(shop.id),assert.fail);

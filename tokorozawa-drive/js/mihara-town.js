@@ -5,27 +5,27 @@ import {createHeightRegionEditor} from './height-region.js?v=69';
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=69';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=74';
 import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=67';
 import {HOME_LOTS,HOME} from './home-plan.js?v=67';
 import {buildRoadsideGardens} from './roadside-gardens.js?v=67';
 import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=67';
-import {buildRoadsideDetails} from './roadside-details.js?v=67';
+import {buildRoadsideDetails} from './roadside-details.js?v=74';
 import {createShopStreets,inShopApron} from './shop-streets.js?v=71';
-import {fixture} from './drive.js?v=67';
+import {fixture} from './drive.js?v=74';
 import { createPavilion } from './pavilion.js?v=67';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=69';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=72';
-import { createTownLife } from './town-life.js?v=67';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=74';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=74';
+import { createTownLife } from './town-life.js?v=74';
 import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=72';
 import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=72';
 import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=67';
-import { createRoadsideScenery } from './roadside-scenery.js?v=69';
+import { createRoadsideScenery } from './roadside-scenery.js?v=74';
 import { countryShopColliders, COUNTRY_ROADSIDE_ENABLED } from './country-roadside.js?v=67';
-import { createRailways } from './railways.js?v=68';
+import { createRailways } from './railways.js?v=74';
 import {refineGuardTerrain,isGuardArterial,appendGuardRoad,inGuardCut,clipGuardLot,shadeGuard} from './guard-road.js?v=67';
 import { viaductGround, yayoiDriveHeight, shinGuardRoadCoordinates, UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=67';
-import { TIME_PRESETS } from './exterior-scenery.js?v=70';
+import { TIME_PRESETS } from './exterior-scenery.js?v=74';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=68';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=67';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=67';

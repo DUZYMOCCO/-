@@ -14,9 +14,10 @@ export function collision(hz,kmh,offset=0){
     carSpeed:kmh/3.6,carYaw:b.yaw+Math.PI});
   g.roadBodies=[b];
   const info={drive:true,x:p.x,z:p.z,car:p};
-  let maxDepth=0,atHalf,exitSpeed;
+  let maxDepth=0,atHalf,exitSpeed,hits=0;
   for(let i=0;i<hz;i++){
     driveStep(g,1/hz);
+    hits+=g.drainEvents().filter(e=>e.kind==='traffic'&&e.type==='carImpact').length;
     info.x=p.x;info.z=p.z;
     life.update(1/hz,i/hz,info);
     const h=sweepBox({...sedan,x:p.x,z:p.z,yaw:p.carYaw},b,0,0);
@@ -24,7 +25,7 @@ export function collision(hz,kmh,offset=0){
     if(i===1)exitSpeed=p.carSpeed*3.6;
     if(i+1===hz/2)atHalf=Math.hypot(b.shiftX,b.shiftZ);
   }
-  const result={hz,kmh,offset,atHalf,exitSpeed,maxDepth,atOne:Math.hypot(b.shiftX,b.shiftZ),hits:p.damage.serial};
+  const result={hz,kmh,offset,atHalf,exitSpeed,maxDepth,atOne:Math.hypot(b.shiftX,b.shiftZ),hits};
   life.restore();life.dispose();
   return result;
 }

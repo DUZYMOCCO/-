@@ -10,8 +10,8 @@ import { RURAL_START } from './rural-site.js?v=67';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=67';
 import { createCityPlan } from './city-plan.js?v=67';
 import { createRoadMap } from './road-map.js?v=69';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=73';
-import { Konbini3DView } from './scene-controller.js?v=73';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=74';
+import { Konbini3DView } from './scene-controller.js?v=74';
 import { getApartmentRoomLabel } from './home-apartment.js?v=67';
 import {
   unlockSfx,
@@ -384,7 +384,7 @@ export default {
       button.disabled=true;
       try {
         if (!this.orbitTrial) {
-          const {createTrial}=await import('./orbit-trial.js?v=73');
+          const {createTrial}=await import('./orbit-trial.js?v=74');
           if (this.destroyed) return;
           this.orbitTrial=createTrial(this);
         }
@@ -1031,7 +1031,7 @@ export default {
       this.game.roadBodies=this.view.store.roadBodies(p.x,p.z);
     }
     if(this.view.store.miharaTown.shops.damaged)this.game.hasTownDamage=true;
-    this.game.step(dt);
+    this.game.step(dt,trialInput ? this.orbitTrial.collision() : null);
     const p = this.game.player;
     updateDriveSound(this.game.phase === 'spectate' && p.travelMode === 'drive',
       this.bgmEnabled, p.carSpeed, fwd, p.braking);

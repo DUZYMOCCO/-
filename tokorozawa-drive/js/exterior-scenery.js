@@ -6,7 +6,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 
 import {SHOP_VERGE_X,SHOP_POLES} from './store-layout.js?v=67';
-import {fixture,fixtureFall} from './drive.js?v=67';
+import {fixture,fixtureFall} from './drive.js?v=74';
 
 // Frontage utility poles carry their own hardware and share the breakaway
 // physics used by roadside signs. No dynamic rigid bodies are needed.

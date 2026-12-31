@@ -4,7 +4,7 @@
  * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
-import {fixture,fixtureFall} from './drive.js?v=67';
+import {fixture,fixtureFall} from './drive.js?v=74';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { inCountryShopClearance } from './country-roadside.js?v=67';
 import { inPlacePlantingClearance } from './roadside-places.js?v=67';

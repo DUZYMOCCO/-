@@ -22,10 +22,10 @@ def check(p,url):
     p.click('#k3-menu-btn')
     p.click('#k3-warp-shops')
     p.evaluate("""async()=>{
-      const app=(await import('/tokorozawa-drive/js/index.js?v=73')).default;
+      const app=(await import('/tokorozawa-drive/js/index.js?v=74')).default;
       window.app=app;window.g=app.game;window.v=app.view;window.t=v.store.miharaTown;
       window.draw=(dt=.016)=>v.render(g,dt);
-      window.drive=(await import('/tokorozawa-drive/js/drive.js?v=67')).driveStep;
+      window.drive=(await import('/tokorozawa-drive/js/drive.js?v=74')).driveStep;
       const {shopPoint,shopPlan}=await import('/tokorozawa-drive/js/shop-plan.js?v=67');
       const rows=(await import('/tokorozawa-drive/assets/map/shop-streets.js?v=67')).default;
       window.lot=shopPlan(rows.find(r=>r[0]===91942&&r[1]===-12392));

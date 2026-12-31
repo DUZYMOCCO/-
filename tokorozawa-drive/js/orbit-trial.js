@@ -75,7 +75,7 @@ export function createTrial(app) {
     const moving=frameStats(a.frames.filter(r=>r.stage==='drive'));
     report={...a.trace.toJSON(),trial:{route:a.id,label:a.route.label,reason,time_of_day:a.tod,
       build:app.titleMeta.textContent,viewport:[innerWidth,innerHeight,devicePixelRatio],
-      distance_m:a.along,entry,drive:moving,frames:a.frames,contact_mm_signed:a.contact}};
+      distance_m:a.along,entry,drive:moving,frames:a.frames,impacts:a.impacts,contact_mm_signed:a.contact}};
     el.textContent=a.route.label+'：'+reason+' ／ '+a.along.toFixed(1)+'m ｜ 走行p95 '+(moving.p95_ms?.toFixed(1)??'—')+'ms ｜ 50ms超 '+moving.over_50ms.length+'回'+(a.contact.length?'':' ｜ 接地未計測');
     startBtn.textContent='試験走行を開始';
     exportBtn.hidden=false;
@@ -83,6 +83,7 @@ export function createTrial(app) {
   return {
     running:()=>!!active,
     result:()=>report,
+    collision:()=>active?.collision??null,
     finish,
     pause(ms) { if(active) active.paused=(active.paused||0)+Math.max(0,ms); },
     start(id) {
@@ -94,6 +95,9 @@ export function createTrial(app) {
       app.setMenuOpen(false);
       active={id,route,tod:app.game.timeOfDay,trace:makeTrace(1),frames:[],contact:[],along:0,
         started:performance.now(),lastSample:-Infinity,sampleCount:0,lastFrame:0};
+      const run=active;
+      run.impacts=[];
+      run.collision={seen:new WeakSet(),hit(e){run.impacts.push({kind:e.kind,id:e.id,x:e.x,z:e.z,distance_m:run.along});}};
       startBtn.textContent='試験走行を中止';
       exportBtn.hidden=true;
       el.textContent=route.label+'：試験走行中';
