@@ -25,7 +25,7 @@ import { countryShopColliders, COUNTRY_ROADSIDE_ENABLED } from './country-roadsi
 import { createRailways } from './railways.js?v=68';
 import {refineGuardTerrain,isGuardArterial,appendGuardRoad,inGuardCut,clipGuardLot,shadeGuard} from './guard-road.js?v=67';
 import { viaductGround, yayoiDriveHeight, shinGuardRoadCoordinates, UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=67';
-import { TIME_PRESETS } from './exterior-scenery.js?v=67';
+import { TIME_PRESETS } from './exterior-scenery.js?v=70';
 import { DestructionSim, createDestructionView } from './destruction-engine.js?v=68';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=67';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=67';

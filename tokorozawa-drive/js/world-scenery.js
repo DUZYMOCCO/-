@@ -13,7 +13,7 @@ import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?
 import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=69';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=67';
 import { RESERVED_ZONES } from './reserved-zones.js?v=67';
-import { TIME_PRESETS } from './exterior-scenery.js?v=67';
+import { TIME_PRESETS } from './exterior-scenery.js?v=70';
 
 import * as T from '../vendor/r188/three.module.min.js';
 import { createRoadBreeze } from './road-breeze.js?v=67';

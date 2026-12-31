@@ -8,6 +8,87 @@ export const TIME_ORDER = ['morning', 'noon', 'evening', 'night'];
 import {SHOP_VERGE_X,SHOP_POLES} from './store-layout.js?v=67';
 import {fixture,fixtureFall} from './drive.js?v=67';
 
+// Frontage utility poles carry their own hardware and share the breakaway
+// physics used by roadside signs. No dynamic rigid bodies are needed.
+export function buildShopUtilityPoles(T,root,coords,{concrete,steel,bulb,halo,onPower=()=>{},now=()=>performance.now()}){
+  const postGeo=new T.CylinderGeometry(.11,.16,7.6,8,8), boxGeo=new T.BoxGeometry(1,1,1);
+  const wireMat=new T.LineBasicMaterial({color:'#1e2430',transparent:true,opacity:.78});
+  const axis=new T.Vector3(),active=new Set(),wires=[];
+  const fixtures=[],poles=[];
+  function hardware(group,mat,x,y,z,w,h,d){
+    const m=new T.Mesh(boxGeo,mat);
+    m.position.set(x,y,z);m.scale.set(w,h,d);group.add(m);
+  }
+  for(const [i,[x,z]] of coords.entries()){
+    const group=new T.Group();
+    group.name='shop_utility_pole_'+i;
+    group.position.set(x,0,z);
+    const post=new T.Mesh(postGeo,concrete);
+    post.position.y=3.78;group.add(post);
+    hardware(group,steel,0,6.85,0,1.55,.08,.08);
+    if(Math.abs(x)<9)hardware(group,steel,.22,5.9,0,.32,.56,.32);
+    const toward=z<16?1:-1;
+    hardware(group,steel,0,5.65,toward*.52,.07,.07,1.05);
+    hardware(group,bulb,0,5.56,toward*.96,.32,.09,.22);
+    const glow=new T.Sprite(halo);
+    glow.position.set(0,5.52,toward*.96);
+    glow.scale.set(1.5,1.5,1);
+    group.add(glow);root.add(group);
+    const pole={group,x,z,powered:true,incident:[]};
+    poles.push(pole);
+    fixtures.push(fixture('pole',x,z,.16,.16,(dx,dz,hit)=>{
+      pole.powered=!hit;
+      glow.visible=pole.powered;
+      for(const wire of pole.incident)wire.line.visible=wire.a.powered&&wire.b.powered;
+      onPower(i,pole.powered);
+      if(hit){
+        pole.fall={dx,dz,at:now(),distance:Math.min(2.4,.36+hit.speed*.085)};
+        active.add(pole);
+      }else{
+        active.delete(pole);
+        group.position.set(x,0,z);
+        group.quaternion.identity();
+      }
+    },{breakaway:true,id:'ext_pole_'+i}));
+  }
+  function cable(i,j,offset,sag){
+    const a=poles[i],b=poles[j],pts=[];
+    for(let n=0;n<=12;n++){
+      const t=n/12;
+      pts.push(new T.Vector3(a.x+(b.x-a.x)*t+offset,6.86-Math.sin(t*Math.PI)*sag,a.z+(b.z-a.z)*t));
+    }
+    const line=new T.Line(new T.BufferGeometry().setFromPoints(pts),wireMat);
+    line.name='shop_wire_'+i+'_'+j;
+    root.add(line);wires.push(line);
+    const wire={a,b,line};a.incident.push(wire);b.incident.push(wire);
+  }
+  for(let i=0;i<3;i++){
+    cable(i,i+1,-.55,.48);cable(i,i+1,.55,.52);
+  }
+  cable(4,5,0,.65);
+  return {
+    fixtures,powered:i=>poles[i].powered,
+    update(){
+      if(!active.size)return;
+      const at=now();
+      for(const p of active){
+        const {dx,dz,at:started,distance}=p.fall;
+        const pose=fixtureFall(started,at,distance,1.55);
+        p.group.position.set(p.x+dx*pose.travel,pose.rise+.17*(pose.tilt/1.55),p.z+dz*pose.travel);
+        p.group.quaternion.setFromAxisAngle(axis.set(dz,0,-dx),pose.tilt);
+        if(pose.done)active.delete(p);
+      }
+    },
+    dispose(){
+      active.clear();
+      for(const p of poles)p.group.removeFromParent();
+      for(const line of wires){line.removeFromParent();line.geometry.dispose();}
+      postGeo.dispose();boxGeo.dispose();wireMat.dispose();
+    }
+  };
+}
+
+
 export const TIME_PRESETS = {
   morning: {
     id: 'morning',
@@ -826,59 +907,18 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
     opacity: 0.72,
   });
   const lampBulbMat = new THREE.MeshBasicMaterial({ color: '#ffefc2' });
-  batch.registerMaterial('street_lamp_bulb', lampBulbMat);
-
-  const poleCoords = SHOP_POLES;
-  for (const [px, pz] of poleCoords) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8, 8), msConcreteMat);
-    pole.position.set(px, 3.78, pz);
-    root.add(pole);
-    // Keep the wired crossbar fixed. Deform the lower rings around the contact.
-    const attr=pole.geometry.attributes.position,orig=attr.array.slice();
-    fixtures.push(fixture('pole',px,pz,.16,.16,(x,z)=>{
-      for(let j=0;j<attr.count;j++){
-        const h=orig[3*j+1]+3.8;
-        const bend=.42*Math.max(0,1-Math.abs(h-1.1)/1.6)*Math.min(1,h);
-        attr.setXYZ(j,orig[3*j]+bend*x,orig[3*j+1],orig[3*j+2]+bend*z);
-      }
-      attr.needsUpdate=true;pole.geometry.computeVertexNormals();
-    }));
-    // 腕金
-    batch.addBox('ext_steel', px, 6.85, pz, 1.55, 0.08, 0.08);
-    // トランス（一部電柱のみ）
-    if (Math.abs(px) < 9) {
-      batch.addBox('ext_steel', px + 0.22, 5.9, pz, 0.32, 0.56, 0.32);
+  const poolOriginal=[], hiddenPool=new THREE.Matrix4().makeScale(0,0,0);
+  const utility=buildShopUtilityPoles(THREE,root,SHOP_POLES,{
+    concrete:msConcreteMat,steel:steelDarkMat,bulb:lampBulbMat,halo:lampHaloMat,
+    onPower(i,on){
+      poolMesh.setMatrixAt(i,on?poolOriginal[i]:hiddenPool);
+      poolMesh.instanceMatrix.needsUpdate=true;
+      if(i===1)streetLight.intensity=on?12*lampScale:0;
     }
-    // 街灯アーム＋暖かい電球＋ハロー
-    const towardRoad = pz < 16 ? 1 : -1;
-    batch.addBox('ext_steel', px, 5.65, pz + towardRoad * 0.52, 0.07, 0.07, 1.05);
-    batch.addBox('street_lamp_bulb', px, 5.56, pz + towardRoad * 0.96, 0.32, 0.09, 0.22);
-    const halo = new THREE.Sprite(lampHaloMat);
-    halo.position.set(px, 5.52, pz + towardRoad * 0.96);
-    halo.scale.set(1.5, 1.5, 1);
-    root.add(halo);
-  }
-
-  // 電線（放物線垂れ下がり）
-  const wireMat = new THREE.LineBasicMaterial({ color: '#1e2430', transparent: true, opacity: 0.78 });
-  const addWire = (x1, y1, z1, x2, y2, z2, sag = 0.55) => {
-    const pts = [];
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12;
-      const x = x1 + (x2 - x1) * t;
-      const z = z1 + (z2 - z1) * t;
-      const y = y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * sag;
-      pts.push(new THREE.Vector3(x, y, z));
-    }
-    root.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
-  };
-  for (let i = 0; i < 3; i++) {
-    const [x1, z1] = poleCoords[i];
-    const [x2, z2] = poleCoords[i + 1];
-    addWire(x1 - 0.55, 6.86, z1, x2 - 0.55, 6.86, z2, 0.48);
-    addWire(x1 + 0.55, 6.86, z1, x2 + 0.55, 6.86, z2, 0.52);
-  }
-  addWire(poleCoords[4][0],6.86,poleCoords[4][1],poleCoords[5][0],6.86,poleCoords[5][1],.65);
+  });
+  fixtures.push(...utility.fixtures);
+  const poleCoords=SHOP_POLES;
+  let lampScale=0;
 
   // 駐車場を柔らかく照らす街灯ポイントライト（1灯のみ）
   const streetLight = new THREE.PointLight('#ffd294', 12.0, 22, 1.55);
@@ -905,6 +945,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
     bd.rotation.set(-Math.PI * 0.5, 0, 0);
     bd.scale.set(8.8, 8.8, 1);
     bd.updateMatrix();
+    poolOriginal.push(bd.matrix.clone());
     poolMesh.setMatrixAt(pIdx, bd.matrix);
     bColor.set('#ffd28e');
     poolMesh.setColorAt(pIdx, bColor);
@@ -1124,7 +1165,8 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
       const ls = p.lampScale;
       signFrontMat.emissiveIntensity = 0.14 + 0.60 * ls;
       pylonBoxMat.emissiveIntensity = 0.12 + 0.58 * ls;
-      streetLight.intensity = 12.0 * ls;
+      lampScale=ls;
+      streetLight.intensity = utility.powered(1)?12.0*ls:0;
       avenueLight.intensity = 11.0 * ls;
       poolMat.opacity = 0.66 * ls;
       lampHaloMat.opacity = 0.62 * ls;
@@ -1136,6 +1178,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
     update(dt, elapsed) {
       sky.uniforms.uTime.value = elapsed || 0;
       cloudSea.update(dt);
+      utility.update();
       if(movingRails.size){
         const now=performance.now();
         for(const beam of movingRails){
@@ -1163,6 +1206,7 @@ export function buildExteriorScenery(THREE, root, pbr, atlases, registry, batch,
     },
     dispose() {
       state.disposed = true;
+      utility.dispose();
       sky.mat.dispose();
       cloudSea.dispose();
     },

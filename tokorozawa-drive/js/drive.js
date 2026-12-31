@@ -16,8 +16,8 @@ fixed.push(
   { x: midX, z: WORLD_BOUNDS.maxZ + 1, w: spanX, l: 1 }
 );
 
-// Only explicitly marked fixtures release on contact. Wired poles and rails
-// retain their previous collision and deformation behaviour.
+// Explicit breakaway fixtures release on contact; other fixtures retain
+// their collision and deformation behaviour.
 export function fixture(kind,x,z,w,l,bend,{breakaway=false,id}={}) {
   return {kind,id,x,z,w,l,low:kind==='rail',damage:0,breakaway,broken:false,
     strike(e){
