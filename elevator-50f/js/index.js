@@ -1,7 +1,7 @@
 /**
- * 50Fエレベーター UI モジュール（v1.3.0 宇宙船モード追加）
- * ビルモード（ふつう / むずかしい / 1階ずつ）と
- * 宇宙船モード（DECK 50→01 脱出ポッド格納庫・乗員3種・異星体8種）を1画面で切り替えて遊ぶ。
+ * 50Fエレベーター UI モジュール（v1.5.0 宇宙船分岐アドベンチャー＆10種マルチエンディング）
+ * ビルモード（50Fビル / 1階ずつ × 3難易度）と
+ * 宇宙船モード（ドアを閉めるたびに行き先を選ぶ6層15区画＆10種マルチエンディング）を切替。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
@@ -13,8 +13,11 @@ import {
   CLOSE_DEBOUNCE,
   ANOMALY_CATALOG,
   SPACE_ANOMALY_CATALOG,
-} from './engine.js?v=6';
-import { ElevatorRenderer } from './renderer.js?v=7';
+  SPACE_NODES,
+  SPACE_ENDINGS,
+  SPACE_LAYERS,
+} from './engine.js?v=8';
+import { ElevatorRenderer } from './renderer.js?v=8';
 import {
   unlockSfx,
   playChime,
@@ -35,7 +38,9 @@ import {
   playZeroGHum,
   playHullBreach,
   playSpaceClear,
-} from './sfx.js?v=6';
+  playBranchSelect,
+  playTrueEnd,
+} from './sfx.js?v=8';
 
 const STATS_KEY = 'elevator50f_stats_v1';
 const ASSET_VER = 'v=4';
@@ -111,6 +116,7 @@ function defaultStats() {
   const out = {
     seenAnomalies: [],
     seenSpaceAnomalies: [],
+    seenSpaceEndings: [],
   };
   for (const key of Object.keys(DIFFICULTIES)) {
     out[key] = { bestRescued: 0, clears: 0 };
@@ -118,10 +124,78 @@ function defaultStats() {
   return out;
 }
 
+function renderStars(danger) {
+  return '★'.repeat(danger) + '☆'.repeat(Math.max(0, 3 - danger));
+}
+
+function buildRouteMapSvg(route, currentNode, choices) {
+  const width = 284;
+  const height = 88;
+  const padX = 22;
+  const layerStep = (width - padX * 2) / (SPACE_LAYERS - 1);
+
+  const layers = Array.from({ length: SPACE_LAYERS }, () => []);
+  for (const node of Object.values(SPACE_NODES)) {
+    layers[node.layer].push(node);
+  }
+  const pos = {};
+  for (let l = 0; l < SPACE_LAYERS; l++) {
+    const list = layers[l];
+    const x = padX + l * layerStep;
+    const count = list.length;
+    list.forEach((n, idx) => {
+      const y = count === 1 ? height * 0.5 : count === 2 ? (idx === 0 ? 28 : 60) : (idx === 0 ? 18 : idx === 1 ? 44 : 70);
+      pos[n.id] = { x, y };
+    });
+  }
+
+  const visitedSet = new Set(route);
+  const choiceSet = new Set(choices.map((c) => c.id));
+  const visitedEdges = new Set();
+  for (let i = 0; i < route.length - 1; i++) {
+    visitedEdges.add(`${route[i]}->${route[i + 1]}`);
+  }
+
+  const edgesSvg = [];
+  for (const node of Object.values(SPACE_NODES)) {
+    const p0 = pos[node.id];
+    for (const nextId of node.next) {
+      const p1 = pos[nextId];
+      const key = `${node.id}->${nextId}`;
+      const isVisited = visitedEdges.has(key);
+      const isOption = currentNode && node.id === currentNode.id && choiceSet.has(nextId);
+      const stroke = isVisited ? '#38bdf8' : isOption ? '#fde047' : '#243547';
+      const sw = isVisited ? 2.4 : isOption ? 2.0 : 1.1;
+      const dash = isOption ? ' stroke-dasharray="4 3"' : '';
+      edgesSvg.push(`<line x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`);
+    }
+  }
+
+  const nodesSvg = [];
+  for (const node of Object.values(SPACE_NODES)) {
+    const p = pos[node.id];
+    const isCur = currentNode && node.id === currentNode.id;
+    const isVisited = visitedSet.has(node.id);
+    const isOption = choiceSet.has(node.id);
+    if (isCur) {
+      nodesSvg.push(`<circle cx="${p.x}" cy="${p.y}" r="8" fill="rgba(56,189,248,0.28)"/><circle cx="${p.x}" cy="${p.y}" r="4.8" fill="#f0f9ff" stroke="#38bdf8" stroke-width="2"/>`);
+    } else if (isOption) {
+      const optColor = node.danger === 3 ? '#fb7185' : node.danger === 2 ? '#fbbf24' : '#38bdf8';
+      nodesSvg.push(`<circle cx="${p.x}" cy="${p.y}" r="7.5" fill="rgba(253,224,71,0.18)"/><circle cx="${p.x}" cy="${p.y}" r="4.6" fill="#0b1929" stroke="${optColor}" stroke-width="2"/>`);
+    } else if (isVisited) {
+      nodesSvg.push(`<circle cx="${p.x}" cy="${p.y}" r="3.6" fill="#38bdf8"/>`);
+    } else {
+      nodesSvg.push(`<circle cx="${p.x}" cy="${p.y}" r="2.8" fill="#334155"/>`);
+    }
+  }
+
+  return `<svg class="elev-route-map" viewBox="0 0 ${width} ${height}" aria-label="船内ルートマップ">${edgesSvg.join('')}${nodesSvg.join('')}</svg>`;
+}
+
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/elevator.css?v=6', import.meta.url).href),
+      loadCss(new URL('../css/elevator.css?v=8', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -143,6 +217,7 @@ export default {
       ...rawStats,
       seenAnomalies: Array.isArray(rawStats.seenAnomalies) ? rawStats.seenAnomalies.slice() : [],
       seenSpaceAnomalies: Array.isArray(rawStats.seenSpaceAnomalies) ? rawStats.seenSpaceAnomalies.slice() : [],
+      seenSpaceEndings: Array.isArray(rawStats.seenSpaceEndings) ? rawStats.seenSpaceEndings.slice() : [],
     };
 
     this.game = new ElevatorGame(this.selectedDiff);
@@ -211,7 +286,28 @@ export default {
               </div>
               <div class="elev-best-line" id="elev-title-best"></div>
               <div class="elev-anomaly-count" id="elev-title-anomalies"></div>
+              <button type="button" class="elev-endings-pill hidden" id="elev-open-endings">エンディング 0 / 10種 ›</button>
               <button type="button" class="elev-btn primary" id="elev-start-btn">降りる</button>
+            </div>
+          </div>
+
+          <!-- 宇宙船 分岐選択モーダル（ドア閉鎖直後） -->
+          <div class="elev-modal elev-branch-backdrop hidden" id="elev-branch-modal">
+            <div class="elev-modal-card elev-branch-card-wrap">
+              <div class="elev-branch-kicker" id="elev-branch-kicker">隔壁封鎖完了 — 次の区画を選択</div>
+              <div id="elev-route-map-host"></div>
+              <div class="elev-branch-list" id="elev-branch-list"></div>
+              <div class="elev-branch-foot" id="elev-branch-foot"></div>
+            </div>
+          </div>
+
+          <!-- エンディング図鑑モーダル -->
+          <div class="elev-modal hidden" id="elev-endings-modal">
+            <div class="elev-modal-card elev-endings-card">
+              <div class="elev-modal-title clear">エンディング記録</div>
+              <div class="elev-anomaly-count" id="elev-endings-progress">0 / 10種</div>
+              <div class="elev-endings-list" id="elev-endings-list"></div>
+              <button type="button" class="elev-btn" id="elev-close-endings">閉じる</button>
             </div>
           </div>
 
@@ -243,9 +339,11 @@ export default {
 
           <!-- クリアモーダル -->
           <div class="elev-modal hidden" id="elev-clear-modal">
-            <div class="elev-modal-card">
+            <div class="elev-modal-card" id="elev-clear-card">
+              <div class="elev-ending-badge hidden" id="elev-clear-end-badge">END 01</div>
               <div class="elev-modal-title clear" id="elev-clear-heading">1F 到着</div>
               <div class="elev-rank" id="elev-clear-rank">A</div>
+              <div class="elev-route-trail hidden" id="elev-clear-route"></div>
               <div class="elev-modal-sub" id="elev-clear-epilogue"></div>
               <div class="elev-stats-grid">
                 <div class="elev-stat-box">
@@ -294,8 +392,19 @@ export default {
     this.titleHeadingEl = q('#elev-title-heading');
     this.titleSubEl = q('#elev-title-sub');
     this.startBtnEl = q('#elev-start-btn');
+    this.openEndingsBtn = q('#elev-open-endings');
+    this.endingsModal = q('#elev-endings-modal');
+    this.endingsListEl = q('#elev-endings-list');
+    this.endingsProgressEl = q('#elev-endings-progress');
+    this.branchModal = q('#elev-branch-modal');
+    this.branchMapHost = q('#elev-route-map-host');
+    this.branchListEl = q('#elev-branch-list');
+    this.branchFootEl = q('#elev-branch-foot');
     this.overModal = q('#elev-over-modal');
     this.clearModal = q('#elev-clear-modal');
+    this.clearCardEl = q('#elev-clear-card');
+    this.clearEndBadgeEl = q('#elev-clear-end-badge');
+    this.clearRouteEl = q('#elev-clear-route');
     this.clearHeadingEl = q('#elev-clear-heading');
     this.titleBestEl = q('#elev-title-best');
     this.titleAnomEl = q('#elev-title-anomalies');
@@ -341,6 +450,16 @@ export default {
       });
     }
 
+    this.openEndingsBtn.addEventListener('click', () => {
+      unlockSfx();
+      playButtonClick();
+      this.openEndingsModal();
+    });
+    q('#elev-close-endings').addEventListener('click', () => {
+      playButtonClick();
+      this.endingsModal.classList.add('hidden');
+    });
+
     this.startBtnEl.addEventListener('click', () => this.startRun());
     q('#elev-over-retry').addEventListener('click', () => this.startRun());
     q('#elev-clear-retry').addEventListener('click', () => this.startRun());
@@ -358,8 +477,14 @@ export default {
   },
 
   formatFloor(f) {
+    if (this.isSpaceMode()) {
+      const node = this.game.currentNode;
+      if (this.game.phase === 'title') return 'BRG';
+      if (node) return `${node.short} ${this.game.route.length}/${SPACE_LAYERS}`;
+      return 'SP';
+    }
     const num = Math.max(1, Math.min(50, Math.round(f)));
-    return this.isSpaceMode() ? `D${String(num).padStart(2, '0')}` : `${num}F`;
+    return `${num}F`;
   },
 
   applyThemeUI() {
@@ -367,16 +492,17 @@ export default {
     const isExtreme = this.selectedTier === 'extreme';
     this.rootEl.classList.toggle('space-mode', isSpace);
     this.rootEl.classList.toggle('extreme-mode', isExtreme);
-    this.titleHeadingEl.textContent = isSpace ? '50D 宇宙船リフト' : '50Fエレベーター';
+    this.titleHeadingEl.textContent = isSpace ? '宇宙船 脱出ルート' : '50Fエレベーター';
     this.titleSubEl.innerHTML = isSpace
-      ? '乗員だけ乗せて脱出デッキへ。<br>異星体が入る前に「封鎖」を押せ。'
+      ? 'ドアを閉め、道を選んで脱出口へ。<br>異星体が入る前に「封鎖」を押せ。'
       : '人間だけ乗せて1階へ。<br>化け物が入る前に「閉」を押せ。';
-    this.startBtnEl.textContent = isSpace ? '降下開始' : '降りる';
+    this.startBtnEl.textContent = isSpace ? '探索開始' : '降りる';
     this.closeLabelEl.textContent = isSpace ? '封鎖' : '閉';
     this.closeBtn.setAttribute('aria-label', isSpace ? '封鎖する' : '閉める');
-    this.clearHeadingEl.textContent = isSpace ? 'D01 脱出成功' : '1F 到着';
+    this.arrowEl.textContent = isSpace ? '▶' : '▼';
+    this.openEndingsBtn.classList.toggle('hidden', !isSpace);
     const q = (sel) => this.container.querySelector(sel);
-    q('#elev-over-floor-lbl').textContent = isSpace ? '到達デッキ' : '到達階';
+    q('#elev-over-floor-lbl').textContent = isSpace ? '到達区画' : '到達階';
     q('#elev-over-escapes-lbl').textContent = isSpace ? '封鎖' : '阻止';
     q('#elev-clear-escapes-lbl').textContent = isSpace ? '封鎖' : '阻止';
     q('#elev-clear-missed-lbl').textContent = isSpace ? '隔離' : '見送り';
@@ -385,8 +511,17 @@ export default {
   bindGlobalEvents() {
     this.onKeyDown = (e) => {
       if (this.destroyed) return;
+      if (this.game.phase === 'branch' && (e.key === '1' || e.key === '2')) {
+        const idx = Number(e.key) - 1;
+        const choice = this.game.branchChoices[idx];
+        if (choice) {
+          e.preventDefault();
+          this.selectBranch(choice.id);
+        }
+        return;
+      }
       if (e.code === 'Space' || e.code === 'Enter') {
-        if (this.game.phase === 'title') {
+        if (this.game.phase === 'title' && this.endingsModal.classList.contains('hidden')) {
           e.preventDefault();
           this.startRun();
         } else if (this.game.phase === 'open' || this.game.phase === 'opening') {
@@ -415,8 +550,69 @@ export default {
     this.titleBestEl.textContent = `${label} 最高救助 ${st.bestRescued}人 / 踏破 ${st.clears}回`;
     if (this.selectedMode === 'spaceship') {
       this.titleAnomEl.textContent = `遭遇した異星体 ${this.stats.seenSpaceAnomalies.length} / ${SPACE_ANOMALY_CATALOG.length}種`;
+      this.openEndingsBtn.textContent = `エンディング ${this.stats.seenSpaceEndings.length} / ${SPACE_ENDINGS.length}種 ›`;
     } else {
       this.titleAnomEl.textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
+    }
+  },
+
+  openEndingsModal() {
+    const seen = new Set(this.stats.seenSpaceEndings);
+    this.endingsProgressEl.textContent = `${seen.size} / ${SPACE_ENDINGS.length}種 達成`;
+    this.endingsListEl.innerHTML = SPACE_ENDINGS.map((end) => {
+      const unlocked = seen.has(end.id);
+      const num = String(end.no).padStart(2, '0');
+      const cls = unlocked ? `unlocked tier-${end.tier}` : 'locked';
+      const title = unlocked ? end.title : '？？？';
+      const sub = unlocked ? end.epilogue : end.hint;
+      return `
+        <div class="elev-ending-item ${cls}">
+          <div class="elev-ending-row">
+            <span class="elev-ending-no">END ${num}</span>
+            <span class="elev-ending-name">${title}</span>
+          </div>
+          <div class="elev-ending-sub">${sub}</div>
+        </div>
+      `;
+    }).join('');
+    this.endingsModal.classList.remove('hidden');
+  },
+
+  showBranchModal() {
+    const g = this.game;
+    this.branchMapHost.innerHTML = buildRouteMapSvg(g.route, g.currentNode, g.branchChoices);
+    this.branchListEl.innerHTML = g.branchChoices
+      .map((node, idx) => {
+        const dCls = `danger-${node.danger}`;
+        return `
+          <button type="button" class="elev-branch-btn ${dCls}" data-node="${node.id}">
+            <div class="elev-branch-top">
+              <span class="elev-branch-name">${node.name}</span>
+              <span class="elev-branch-stars">${renderStars(node.danger)}</span>
+            </div>
+            <div class="elev-branch-meta">
+              <span class="elev-branch-code">${node.short}</span>
+              <span class="elev-branch-tag">${node.tag}</span>
+              <span class="elev-branch-key">${idx + 1}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+    this.branchFootEl.textContent = `現在 救助 ${g.rescued}/${g.totalHumans}人・隔離 ${g.missedHumans}人`;
+    Array.from(this.branchListEl.querySelectorAll('.elev-branch-btn')).forEach((btn) => {
+      btn.addEventListener('click', () => this.selectBranch(btn.dataset.node));
+    });
+    this.branchModal.classList.remove('hidden');
+  },
+
+  selectBranch(nodeId) {
+    unlockSfx();
+    if (this.game.chooseBranch(nodeId)) {
+      playBranchSelect();
+      this.branchModal.classList.add('hidden');
+      this.processEvents();
+      this.syncHUD();
     }
   },
 
@@ -433,6 +629,14 @@ export default {
     storage.set(STATS_KEY, this.stats);
   },
 
+  persistSpaceEnding(ending) {
+    if (!ending) return;
+    const merged = new Set(this.stats.seenSpaceEndings);
+    merged.add(ending.id);
+    this.stats.seenSpaceEndings = Array.from(merged);
+    storage.set(STATS_KEY, this.stats);
+  },
+
   clearOverTimer() {
     if (this.overModalTimer) {
       clearTimeout(this.overModalTimer);
@@ -445,8 +649,11 @@ export default {
     unlockSfx();
     playButtonClick();
     this.titleModal.classList.add('hidden');
+    this.endingsModal.classList.add('hidden');
+    this.branchModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
+    this.clearCardEl.classList.remove('elev-true-end');
     this.game.start(this.selectedDiff);
     this.applyThemeUI();
     this.syncHUD();
@@ -455,8 +662,11 @@ export default {
   returnToTitle() {
     this.clearOverTimer();
     playButtonClick();
+    this.branchModal.classList.add('hidden');
+    this.endingsModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
+    this.clearCardEl.classList.remove('elev-true-end');
     this.titleModal.classList.remove('hidden');
     this.game.resetToTitle(this.selectedDiff);
     this.applyThemeUI();
@@ -506,13 +716,19 @@ export default {
         else playDoorBang(true);
       } else if (ev.type === 'doorBangHuman') {
         playDoorBang(false);
+      } else if (ev.type === 'branchReady') {
+        this.showBranchModal();
       } else if (ev.type === 'gameover') {
         playGameOver();
         this.persistSeenAnomalies();
         this.scheduleGameOver();
       } else if (ev.type === 'clear') {
-        if (isSpace) playSpaceClear();
-        else playClear();
+        if (isSpace) {
+          if (ev.ending?.id === 'true_savior') playTrueEnd();
+          else playSpaceClear();
+        } else {
+          playClear();
+        }
         this.showClear();
       }
     }
@@ -525,7 +741,9 @@ export default {
       if (this.destroyed || this.game.phase !== 'gameover') return;
       const q = (sel) => this.container.querySelector(sel);
       q('#elev-over-reason').textContent = this.game.gameOverReason;
-      q('#elev-over-floor').textContent = this.formatFloor(this.game.floor);
+      q('#elev-over-floor').textContent = this.isSpaceMode() && this.game.currentNode
+        ? this.game.currentNode.name
+        : this.formatFloor(this.game.floor);
       q('#elev-over-rescued').textContent = String(this.game.rescued);
       q('#elev-over-escapes').textContent = String(this.game.narrowEscapes);
       this.overModal.classList.remove('hidden');
@@ -549,16 +767,32 @@ export default {
     storage.setHighScore('elevator-50f', overallBest);
 
     const q = (sel) => this.container.querySelector(sel);
+    if (this.isSpaceMode()) {
+      const end = this.game.ending || this.game.evaluateSpaceEnding();
+      this.persistSpaceEnding(end);
+      const isTrue = end.id === 'true_savior';
+      this.clearCardEl.classList.toggle('elev-true-end', isTrue);
+      this.clearEndBadgeEl.classList.remove('hidden');
+      this.clearEndBadgeEl.textContent = isTrue
+        ? `★ TRUE END ${String(end.no).padStart(2, '0')}`
+        : `END ${String(end.no).padStart(2, '0')}`;
+      this.clearHeadingEl.textContent = end.title;
+      this.clearRouteEl.classList.remove('hidden');
+      this.clearRouteEl.textContent = this.game.route.map((id) => SPACE_NODES[id]?.short || id).join(' › ');
+      q('#elev-clear-anomalies').textContent = `エンディング ${this.stats.seenSpaceEndings.length}/${SPACE_ENDINGS.length}種 ・ 異星体 ${this.stats.seenSpaceAnomalies.length}/${SPACE_ANOMALY_CATALOG.length}種`;
+    } else {
+      this.clearCardEl.classList.remove('elev-true-end');
+      this.clearEndBadgeEl.classList.add('hidden');
+      this.clearRouteEl.classList.add('hidden');
+      this.clearHeadingEl.textContent = '1F 到着';
+      q('#elev-clear-anomalies').textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
+    }
+
     q('#elev-clear-rank').textContent = rank;
     q('#elev-clear-epilogue').textContent = epilogue;
     q('#elev-clear-rescued').textContent = `${this.game.rescued}/${this.game.totalHumans}`;
     q('#elev-clear-missed').textContent = String(this.game.missedHumans);
     q('#elev-clear-escapes').textContent = String(this.game.narrowEscapes);
-    if (this.isSpaceMode()) {
-      q('#elev-clear-anomalies').textContent = `遭遇した異星体 ${this.stats.seenSpaceAnomalies.length} / ${SPACE_ANOMALY_CATALOG.length}種`;
-    } else {
-      q('#elev-clear-anomalies').textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
-    }
     this.clearModal.classList.remove('hidden');
   },
 

@@ -514,3 +514,267 @@
   border-color: #fb7185;
   box-shadow: 0 4px 20px rgba(244, 63, 94, 0.42), 0 0 16px rgba(56, 189, 248, 0.3);
 }
+
+/* ---- 宇宙船アドベンチャー：分岐選択・ルートマップ・エンディング図鑑 ---- */
+.hidden {
+  display: none !important;
+}
+
+.elev-endings-pill {
+  align-self: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(12, 46, 71, 0.72);
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.elev-endings-pill:active {
+  transform: scale(0.96);
+}
+
+.elev-branch-backdrop {
+  background: rgba(3, 8, 15, 0.56);
+}
+
+.elev-branch-card-wrap {
+  max-width: 340px;
+  gap: 12px;
+  border-color: #265978 !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8), 0 0 26px rgba(56, 189, 248, 0.18);
+}
+
+.elev-branch-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  color: #7dd3fc;
+  letter-spacing: 0.4px;
+}
+
+.elev-route-map {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
+  background: rgba(4, 10, 18, 0.86);
+  border: 1px solid #1e3a52;
+  padding: 4px;
+}
+
+.elev-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.elev-branch-btn {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #1f4f6e;
+  background: linear-gradient(180deg, #0d2236 0%, #081523 100%);
+  color: #f0f9ff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.08s ease;
+}
+
+.elev-branch-btn:active {
+  transform: scale(0.97);
+}
+
+.elev-branch-btn.danger-2 {
+  border-color: #a16207;
+  background: linear-gradient(180deg, #271f0e 0%, #12100a 100%);
+}
+
+.elev-branch-btn.danger-3 {
+  border-color: #be123c;
+  background: linear-gradient(180deg, #321020 0%, #14080f 100%);
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.22);
+}
+
+.elev-branch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.elev-branch-name {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.elev-branch-stars {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #38bdf8;
+}
+
+.elev-branch-btn.danger-2 .elev-branch-stars {
+  color: #fbbf24;
+}
+
+.elev-branch-btn.danger-3 .elev-branch-stars {
+  color: #fb7185;
+}
+
+.elev-branch-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.elev-branch-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 800;
+  color: #cbd5e1;
+}
+
+.elev-branch-tag {
+  flex: 1;
+}
+
+.elev-branch-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  color: #94a3b8;
+}
+
+.elev-branch-foot {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.elev-endings-card {
+  max-width: 340px;
+  max-height: 82%;
+  padding: 18px 14px;
+  gap: 10px;
+}
+
+.elev-endings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  max-height: 360px;
+  text-align: left;
+  padding-right: 2px;
+}
+
+.elev-ending-item {
+  border-radius: 10px;
+  padding: 8px 10px;
+  border: 1px solid #1e293b;
+  background: rgba(8, 14, 24, 0.85);
+}
+
+.elev-ending-item.locked {
+  opacity: 0.72;
+}
+
+.elev-ending-item.tier-true {
+  border-color: #eab308;
+  background: linear-gradient(180deg, rgba(66, 32, 6, 0.75) 0%, rgba(15, 23, 42, 0.9) 100%);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.25);
+}
+
+.elev-ending-item.tier-good {
+  border-color: #0284c7;
+}
+
+.elev-ending-item.tier-dark {
+  border-color: #7f1d1d;
+}
+
+.elev-ending-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.elev-ending-no {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+
+.elev-ending-item.tier-true .elev-ending-no {
+  color: #fde047;
+}
+
+.elev-ending-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.elev-ending-sub {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.elev-ending-badge {
+  align-self: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+  background: rgba(12, 74, 110, 0.55);
+}
+
+.elev-route-trail {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #94a3b8;
+  letter-spacing: 0.2px;
+  line-height: 1.5;
+}
+
+.elev-true-end {
+  border-color: #facc15 !important;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.84), 0 0 32px rgba(250, 204, 21, 0.35) !important;
+}
+
+.elev-true-end .elev-ending-badge {
+  border-color: #facc15;
+  color: #fef08a;
+  background: rgba(113, 63, 18, 0.68);
+}
+
+.elev-true-end .elev-modal-title.clear,
+.elev-root.space-mode .elev-true-end .elev-modal-title.clear {
+  color: #fef08a;
+  text-shadow: 0 0 16px rgba(250, 204, 21, 0.55);
+}
+
+.elev-true-end .elev-rank,
+.elev-root.space-mode .elev-true-end .elev-rank {
+  color: #facc15;
+  text-shadow: 0 0 28px rgba(250, 204, 21, 0.72);
+}
+
+.elev-root.space-mode .elev-led-floor {
+  font-size: 19px;
+  min-width: 82px;
+}

@@ -221,10 +221,10 @@ export class ElevatorRenderer {
         ctx.fillRect(ap.x, ap.y, ap.w, ap.h);
       }
 
-      // 階数/デッキ番号ステンシル（奥の暗い壁に薄く浮かび上がる）
+      // 階数/区画ステンシル（奥の暗い壁に薄く浮かび上がる）
       ctx.save();
-      const deckLabel = isSpace
-        ? `D${String(game.floor).padStart(2, '0')}`
+      const deckLabel = isSpace && game.currentNode
+        ? game.currentNode.short
         : `${game.floor}F`;
       ctx.fillStyle =
         theme === 'red'
@@ -325,7 +325,7 @@ export class ElevatorRenderer {
 
     // 宇宙船モード時の極小カメラOSD
     if (isSpace && game.phase !== 'title' && game.phase !== 'gameover' && game.phase !== 'clear') {
-      this._drawSpaceOsd(ctx, ap, game.floor, spaceHazard);
+      this._drawSpaceOsd(ctx, ap, game, spaceHazard);
     }
 
     // ゲームオーバー：カメラへ猛スピードで飛び込んでくるジャンプスケア！
@@ -333,25 +333,97 @@ export class ElevatorRenderer {
       this._drawJumpScare(ctx, w, h, game, isSpace);
     }
 
-    // クリア時の光演出（ビル：朝の光 / 宇宙船：星空と青い惑星光）
+    // クリア時の光演出（ビル：朝の光 / 宇宙船：エンディング別5種）
     if (game.phase === 'clear') {
       if (isSpace) {
-        const a = clamp(game.phaseTime * 0.85, 0, 0.88);
-        const grad = ctx.createRadialGradient(w * 0.5, h * 0.44, 16, w * 0.5, h * 0.48, h * 0.82);
-        grad.addColorStop(0, `rgba(186, 230, 253, ${a * 0.65})`);
-        grad.addColorStop(0.45, `rgba(14, 116, 144, ${a * 0.52})`);
-        grad.addColorStop(1, `rgba(2, 6, 23, ${a * 0.86})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
-        ctx.save();
-        for (const st of this.stars) {
-          const twinkle = 0.65 + 0.35 * Math.sin(this.time * 2.5 + st.x * 20);
-          ctx.fillStyle = `rgba(224, 242, 254, ${st.a * twinkle * a})`;
-          ctx.beginPath();
-          ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
-          ctx.fill();
+        const a = clamp(game.phaseTime * 0.85, 0, 0.92);
+        const vis = game.ending?.visual || 'ark';
+        if (vis === 'dawn') {
+          // 真エンド：黄金＋蒼い惑星地平線の夜明け
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, `rgba(2, 6, 23, ${a * 0.92})`);
+          grad.addColorStop(0.52, `rgba(14, 116, 144, ${a * 0.72})`);
+          grad.addColorStop(0.76, `rgba(253, 224, 71, ${a * 0.62})`);
+          grad.addColorStop(1, `rgba(254, 249, 195, ${a * 0.82})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.save();
+          for (const st of this.stars) {
+            if (st.y > 0.68) continue;
+            const twinkle = 0.65 + 0.35 * Math.sin(this.time * 2.5 + st.x * 20);
+            ctx.fillStyle = `rgba(254, 249, 195, ${st.a * twinkle * a})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (vis === 'warp') {
+          // ワープ跳躍ストリーク
+          const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, h * 0.78);
+          grad.addColorStop(0, `rgba(224, 242, 254, ${a * 0.78})`);
+          grad.addColorStop(0.4, `rgba(14, 165, 233, ${a * 0.55})`);
+          grad.addColorStop(1, `rgba(2, 6, 23, ${a * 0.94})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.save();
+          for (let i = 0; i < 36; i++) {
+            const ang = (i / 36) * Math.PI * 2;
+            const r0 = 20 + ((this.time * 180 + i * 29) % 120);
+            const r1 = r0 + 95 + (i % 4) * 35;
+            ctx.strokeStyle = `rgba(186, 230, 253, ${0.42 * a})`;
+            ctx.lineWidth = 1.4 + (i % 3) * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5 + Math.cos(ang) * r0, h * 0.5 + Math.sin(ang) * r0);
+            ctx.lineTo(w * 0.5 + Math.cos(ang) * r1, h * 0.5 + Math.sin(ang) * r1);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (vis === 'void') {
+          // 単独生還：冷たい暗黒宇宙
+          ctx.fillStyle = `rgba(2, 4, 10, ${a * 0.92})`;
+          ctx.fillRect(0, 0, w, h);
+          ctx.save();
+          for (let i = 0; i < this.stars.length; i += 3) {
+            const st = this.stars[i];
+            ctx.fillStyle = `rgba(203, 213, 225, ${st.a * 0.55 * a})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (vis === 'drift') {
+          // 静かな漂流
+          const grad = ctx.createRadialGradient(w * 0.5, h * 0.44, 16, w * 0.5, h * 0.48, h * 0.82);
+          grad.addColorStop(0, `rgba(30, 58, 138, ${a * 0.42})`);
+          grad.addColorStop(1, `rgba(2, 6, 23, ${a * 0.92})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.save();
+          for (const st of this.stars) {
+            ctx.fillStyle = `rgba(226, 232, 240, ${st.a * 0.72 * a})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else {
+          // ark / lab：青い惑星大気光
+          const grad = ctx.createRadialGradient(w * 0.5, h * 0.44, 16, w * 0.5, h * 0.48, h * 0.82);
+          grad.addColorStop(0, vis === 'lab' ? `rgba(167, 243, 208, ${a * 0.52})` : `rgba(186, 230, 253, ${a * 0.65})`);
+          grad.addColorStop(0.45, vis === 'lab' ? `rgba(15, 118, 110, ${a * 0.54})` : `rgba(14, 116, 144, ${a * 0.52})`);
+          grad.addColorStop(1, `rgba(2, 6, 23, ${a * 0.86})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.save();
+          for (const st of this.stars) {
+            const twinkle = 0.65 + 0.35 * Math.sin(this.time * 2.5 + st.x * 20);
+            ctx.fillStyle = `rgba(224, 242, 254, ${st.a * twinkle * a})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
-        ctx.restore();
       } else {
         const a = clamp(game.phaseTime * 0.85, 0, 0.72);
         const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 12, w * 0.5, h * 0.48, h * 0.78);
@@ -615,14 +687,17 @@ export class ElevatorRenderer {
     ctx.restore();
   }
 
-  _drawSpaceOsd(ctx, ap, floor, spaceHazard) {
+  _drawSpaceOsd(ctx, ap, game, spaceHazard) {
     ctx.save();
     ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textBaseline = 'top';
     const x = ap.x + 10;
     const y = ap.y + 10;
-    ctx.fillStyle = 'rgba(103, 232, 249, 0.72)';
-    ctx.fillText(`DECK ${String(floor).padStart(2, '0')}`, x, y);
+    const label = game.currentNode
+      ? `${game.currentNode.short} ${game.route.length}/6`
+      : `DECK ${String(game.floor).padStart(2, '0')}`;
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.78)';
+    ctx.fillText(label, x, y);
     if (spaceHazard === 'zero_g') {
       ctx.fillStyle = 'rgba(125, 211, 252, 0.85)';
       ctx.fillText('0G', x, y + 13);

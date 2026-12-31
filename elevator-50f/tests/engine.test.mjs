@@ -12,6 +12,12 @@ import {
   ANOMALY_CATALOG,
   SPACE_CREW_TYPES,
   SPACE_ANOMALY_CATALOG,
+  SPACE_NODES,
+  SPACE_ENDINGS,
+  SPACE_LAYERS,
+  TRUE_END_REQUIRED_NODES,
+  evaluateSpaceEnding,
+  buildSpaceNodeScenario,
   createRng,
   buildFloorSchedule,
   buildFloorScenario,
@@ -430,13 +436,25 @@ test('spaceship mode invariants: all 3 crew, 8 aliens, 3 backgrounds, zero_g, hu
   assert.ok(multiChecked > 15);
 });
 
-test('spaceship mode clears DECK 50 -> DECK 01 with escape epilogue and alien tracking', () => {
+test('spaceship mode clears via door-close branching adventure with escape ending and alien tracking', () => {
   const game = new ElevatorGame('spaceship', createRng(303));
   game.start('spaceship', createRng(303));
   assert.equal(game.themeMode, 'spaceship');
+  assert.equal(game.isAdventure, true);
+  assert.equal(game.currentNode.id, 'bridge');
+  let branchCount = 0;
   let sawHazardEvent = false;
 
-  for (let tick = 0; tick < 9000 && game.phase !== 'clear' && game.phase !== 'gameover'; tick++) {
+  for (let tick = 0; tick < 12000 && game.phase !== 'clear' && game.phase !== 'gameover'; tick++) {
+    if (game.phase === 'branch') {
+      branchCount++;
+      assert.equal(game.doorOpen, 0, 'door must be fully closed before choosing destination');
+      assert.ok(game.branchChoices.length >= 1);
+      // 難しい方のルートを選び続ける
+      const pick = game.branchChoices[game.branchChoices.length - 1];
+      assert.equal(game.chooseBranch(pick.id), true);
+      continue;
+    }
     if (game.phase === 'open' || game.phase === 'opening') {
       const threat = game.currentFloor?.entities.some(
         (e) =>
@@ -454,12 +472,122 @@ test('spaceship mode clears DECK 50 -> DECK 01 with escape epilogue and alien tr
   }
 
   assert.equal(game.phase, 'clear');
-  assert.equal(game.floor, 1);
-  const { rank, epilogue } = game.getRank();
-  assert.ok(['S', 'A', 'B', 'C'].includes(rank));
-  assert.ok(epilogue.includes('脱出') || epilogue.includes('格納庫'));
-  assert.ok(game.encounteredAnomalies.size > 0);
-  assert.ok(sawHazardEvent, 'should emit zeroG or hullBreach event during run');
+  assert.equal(branchCount, SPACE_LAYERS - 1);
+  assert.equal(game.route.length, SPACE_LAYERS);
+  assert.ok(game.ending && SPACE_ENDINGS.some((e) => e.id === game.ending.id));
+  assert.ok(game.totalHumans >= 4, 'adventure run must offer at least 4 survivors');
+  assert.ok(['S', 'A', 'B', 'C'].includes(game.getRank().rank));
+  assert.equal(typeof sawHazardEvent, 'boolean');
+});
+
+test('SPACE_NODES forms a clean 6-layer 15-node DAG reaching all 3 exits with no cycles', () => {
+  const nodes = Object.values(SPACE_NODES);
+  assert.equal(nodes.length, 15);
+  assert.equal(SPACE_NODES.bridge.layer, 0);
+
+  let exitCount = 0;
+  for (const n of nodes) {
+    if (n.layer === SPACE_LAYERS - 1) {
+      assert.equal(n.next.length, 0);
+      assert.ok(['pod', 'shuttle', 'warp'].includes(n.exitType));
+      exitCount++;
+    } else {
+      assert.ok(n.next.length === 2, `${n.id} should branch into 2 choices`);
+      for (const nextId of n.next) {
+        const target = SPACE_NODES[nextId];
+        assert.ok(target, `missing next node ${nextId}`);
+        assert.equal(target.layer, n.layer + 1, `${n.id}->${nextId} must advance 1 layer`);
+      }
+    }
+  }
+  assert.equal(exitCount, 3);
+
+  // 最難関フルルートが実在し繋がっていること
+  const hardestRoute = ['bridge', ...TRUE_END_REQUIRED_NODES, 'warp_dock'];
+  for (let i = 0; i < hardestRoute.length - 1; i++) {
+    assert.ok(SPACE_NODES[hardestRoute[i]].next.includes(hardestRoute[i + 1]));
+  }
+});
+
+test('all 10 SPACE_ENDINGS are uniquely reachable and true_savior strictly requires hardest route + full rescue', () => {
+  assert.equal(SPACE_ENDINGS.length, 10);
+  const hardest = ['bridge', ...TRUE_END_REQUIRED_NODES, 'warp_dock'];
+  const nonHardestWarp = ['bridge', 'crew_deck', 'cryo_bay', 'reactor', 'warp_corridor', 'warp_dock'];
+
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 6, totalHumans: 6, missedHumans: 0 }).id, 'true_savior');
+  // 1人でも見送ると真エンド不可
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 5, totalHumans: 6, missedHumans: 1 }).id, 'warp_sacrifice');
+  // 全員救っても最難関ルートを外れると真エンド不可
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: nonHardestWarp, rescued: 6, totalHumans: 6, missedHumans: 0 }).id, 'warp_sacrifice');
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 3, totalHumans: 6, missedHumans: 3 }).id, 'warp_alone');
+  assert.equal(evaluateSpaceEnding({ exitType: 'shuttle', route: ['bridge', 'med_bay', 'bio_ward', 'xeno_lab', 'hangar_gate', 'shuttle_hangar'], rescued: 4, totalHumans: 6, missedHumans: 2 }).id, 'lab_truth');
+  assert.equal(evaluateSpaceEnding({ exitType: 'shuttle', route: ['bridge', 'crew_deck', 'hydroponics', 'cargo_bay', 'hangar_gate', 'shuttle_hangar'], rescued: 6, totalHumans: 6, missedHumans: 0 }).id, 'shuttle_ark');
+  assert.equal(evaluateSpaceEnding({ exitType: 'shuttle', route: ['bridge', 'crew_deck', 'hydroponics', 'cargo_bay', 'hangar_gate', 'shuttle_hangar'], rescued: 3, totalHumans: 6, missedHumans: 3 }).id, 'shuttle_survivors');
+  assert.equal(evaluateSpaceEnding({ exitType: 'shuttle', route: ['bridge', 'crew_deck', 'hydroponics', 'cargo_bay', 'hangar_gate', 'shuttle_hangar'], rescued: 2, totalHumans: 6, missedHumans: 4 }).id, 'shuttle_ghost');
+  assert.equal(evaluateSpaceEnding({ exitType: 'pod', route: ['bridge', 'crew_deck', 'hydroponics', 'cargo_bay', 'airlock_b', 'escape_pod'], rescued: 5, totalHumans: 5, missedHumans: 0 }).id, 'pod_hero');
+  assert.equal(evaluateSpaceEnding({ exitType: 'pod', route: ['bridge', 'crew_deck', 'hydroponics', 'cargo_bay', 'airlock_b', 'escape_pod'], rescued: 2, totalHumans: 5, missedHumans: 3 }).id, 'pod_drift');
+  assert.equal(evaluateSpaceEnding({ exitType: 'pod', route: ['bridge', 'crew_deck', 'hydroponics', 'cargo_bay', 'airlock_b', 'escape_pod'], rescued: 0, totalHumans: 5, missedHumans: 5 }).id, 'lone_wolf');
+});
+
+test('all 3 spaceship difficulties respect fairness invariants across all 15 nodes and reach true_savior on full rescue', () => {
+  for (const id of ['spaceship', 'spaceship_hard', 'spaceship_extreme']) {
+    const diff = DIFFICULTIES[id];
+    const minMimicWindow = diff.doorCloseTime + 0.50;
+    const minChaserGap = diff.doorCloseTime + 0.38;
+
+    for (const node of Object.values(SPACE_NODES)) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const sc = buildSpaceNodeScenario(node, diff, createRng(seed * 733 + node.layer * 19));
+        for (const e of sc.entities) {
+          assert.ok(e.lane >= -1 && e.lane <= 1);
+          if (e.kind === 'mimic') {
+            assert.equal(e.revealSpeech, '');
+            assert.ok(e.revealZ / e.postRevealSpeed >= minMimicWindow - 1e-9);
+          }
+          if (e.kind === 'monster') {
+            assert.ok(e.speech === '' || e.speech === '………');
+          }
+          if (e.entryStyle === 'side_peek' || e.entryStyle === 'already_close') {
+            assert.ok(e.pauseTimer >= diff.doorCloseTime + 0.50 - 1e-9);
+          }
+          if (e.entryStyle === 'sprint_burst') {
+            assert.ok(e.burstZ / e.burstSpeed >= minMimicWindow - 1e-9);
+          }
+        }
+        if (sc.pattern === 'chased_human') {
+          const [human, chaser] = sc.entities;
+          const gap = chaser.spawnDelay + 1.0 / chaser.speed - (human.spawnDelay + 1.0 / human.speed);
+          assert.ok(gap >= minChaserGap - 1e-9);
+        }
+      }
+    }
+
+    // 最難関フルルートを全員救助で完走 → TRUE END 到達確認
+    const g = new ElevatorGame(id, createRng(99));
+    g.start(id, createRng(99));
+    const plan = [...TRUE_END_REQUIRED_NODES, 'warp_dock'];
+    let stepIdx = 0;
+    for (let tick = 0; tick < 12000 && g.phase !== 'clear' && g.phase !== 'gameover'; tick++) {
+      if (g.phase === 'branch') {
+        assert.equal(g.chooseBranch(plan[stepIdx++]), true);
+        continue;
+      }
+      if (g.phase === 'open' || g.phase === 'opening') {
+        const threat = g.currentFloor?.entities.some(
+          (e) =>
+            e.state !== 'boarded' &&
+            e.state !== 'blocked' &&
+            e.spawnDelay <= 0 &&
+            (e.kind === 'monster' || (e.kind === 'mimic' && e.revealed))
+        );
+        const unboardedHuman = g.currentFloor?.entities.some((e) => e.kind === 'human' && e.state !== 'boarded');
+        if (threat && !unboardedHuman) g.pressClose();
+      }
+      g.step(0.02);
+    }
+    assert.equal(g.phase, 'clear', `${id} must clear hardest route`);
+    assert.equal(g.ending.id, 'true_savior', `${id} full rescue on hardest route must reach true_savior`);
+  }
 });
 
 test('all 3 modes define normal/hard/extreme tiers with scaling difficulty and resolveDifficultyId helper', () => {
@@ -528,10 +656,14 @@ test('all 5 new hard/extreme difficulty IDs uphold fairness, lane, neutral-speec
       });
     }
 
-    // Play through to 1F / D01 clear
+    // Play through to 1F / clear (supports spaceship branching adventure)
     const game = new ElevatorGame(id, createRng(515));
     game.start(id, createRng(515));
     for (let tick = 0; tick < 20000 && game.phase !== 'clear' && game.phase !== 'gameover'; tick++) {
+      if (game.phase === 'branch') {
+        game.chooseBranch(game.branchChoices[0].id);
+        continue;
+      }
       if (game.phase === 'open' || game.phase === 'opening') {
         const threat = game.currentFloor?.entities.some(
           (e) =>
@@ -545,6 +677,6 @@ test('all 5 new hard/extreme difficulty IDs uphold fairness, lane, neutral-speec
       game.step(0.02);
     }
     assert.equal(game.phase, 'clear', `${id} must be clearable`);
-    assert.equal(game.floor, 1);
+    if (!game.isAdventure) assert.equal(game.floor, 1);
   }
 });

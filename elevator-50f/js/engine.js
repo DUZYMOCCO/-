@@ -1,11 +1,12 @@
 /**
  * 50Fエレベーター 純粋シミュレーションエンジン（DOM非依存）
  * 50Fから1Fへ降りるビルモード（人間4種・異変16種）と、
- * DECK 50からDECK 01の脱出ポッド格納庫へ降りる宇宙船モード（乗員3種・異星体8種）。
+ * ドアを閉めるたびに行き先を選ぶ宇宙船アドベンチャーモード（6層15区画・10種マルチエンディング）。
  */
 
 export const START_FLOOR = 50;
 export const END_FLOOR = 1;
+export const SPACE_LAYERS = 6;
 
 export const DIFFICULTIES = {
   // 50Fビル（スキップ下降）
@@ -16,10 +17,10 @@ export const DIFFICULTIES = {
   all_floors: { id: 'all_floors', label: '1階ずつ ふつう', modeGroup: 'all_floors', tier: 'normal', themeMode: 'building', stops: 48, stepMode: 'every', doorCloseTime: 0.40, speedMul: 1.06, travelTime: 0.56 },
   all_floors_hard: { id: 'all_floors_hard', label: '1階ずつ むずかしい', modeGroup: 'all_floors', tier: 'hard', themeMode: 'building', stops: 48, stepMode: 'every', doorCloseTime: 0.35, speedMul: 1.20, travelTime: 0.50 },
   all_floors_extreme: { id: 'all_floors_extreme', label: '1階ずつ 激ムズ', modeGroup: 'all_floors', tier: 'extreme', themeMode: 'building', stops: 48, stepMode: 'every', doorCloseTime: 0.30, speedMul: 1.34, travelTime: 0.44 },
-  // 宇宙船（50D 宇宙船リフト）
-  spaceship: { id: 'spaceship', label: '宇宙船 ふつう', modeGroup: 'spaceship', tier: 'normal', themeMode: 'spaceship', stops: 16, stepMode: 'skip', doorCloseTime: 0.38, speedMul: 1.08, travelTime: 1.05 },
-  spaceship_hard: { id: 'spaceship_hard', label: '宇宙船 むずかしい', modeGroup: 'spaceship', tier: 'hard', themeMode: 'spaceship', stops: 19, stepMode: 'skip', doorCloseTime: 0.34, speedMul: 1.22, travelTime: 0.95 },
-  spaceship_extreme: { id: 'spaceship_extreme', label: '宇宙船 激ムズ', modeGroup: 'spaceship', tier: 'extreme', themeMode: 'spaceship', stops: 23, stepMode: 'skip', doorCloseTime: 0.29, speedMul: 1.36, travelTime: 0.85 },
+  // 宇宙船（6層分岐脱出アドベンチャー）
+  spaceship: { id: 'spaceship', label: '宇宙船 ふつう', modeGroup: 'spaceship', tier: 'normal', themeMode: 'spaceship', stops: 6, stepMode: 'skip', doorCloseTime: 0.38, speedMul: 1.08, travelTime: 0.95 },
+  spaceship_hard: { id: 'spaceship_hard', label: '宇宙船 むずかしい', modeGroup: 'spaceship', tier: 'hard', themeMode: 'spaceship', stops: 6, stepMode: 'skip', doorCloseTime: 0.34, speedMul: 1.22, travelTime: 0.88 },
+  spaceship_extreme: { id: 'spaceship_extreme', label: '宇宙船 激ムズ', modeGroup: 'spaceship', tier: 'extreme', themeMode: 'spaceship', stops: 6, stepMode: 'skip', doorCloseTime: 0.29, speedMul: 1.36, travelTime: 0.80 },
 };
 
 export function resolveDifficultyId(modeGroup = 'building', tier = 'normal') {
@@ -88,6 +89,165 @@ export const SPACE_ANOMALY_CATALOG = [
   { id: 'bio_drone', name: '生体監視ドローン', kind: 'monster', spriteKey: 'space-alien-eye' },
 ];
 
+// ---- 宇宙船 6層・15区画 分岐DAG ----
+export const SPACE_NODES = {
+  // Layer 0
+  bridge: { id: 'bridge', name: '艦橋エアロック', short: 'BRG', layer: 0, danger: 1, tag: '出発区画', next: ['crew_deck', 'med_bay'], exitType: null },
+  // Layer 1
+  crew_deck: { id: 'crew_deck', name: '居住区', short: 'CRW', layer: 1, danger: 1, tag: '生存者多', next: ['hydroponics', 'cryo_bay'], exitType: null },
+  med_bay: { id: 'med_bay', name: '医療・検疫棟', short: 'MED', layer: 1, danger: 2, tag: '擬態・停電', next: ['cryo_bay', 'bio_ward'], exitType: null },
+  // Layer 2
+  hydroponics: { id: 'hydroponics', name: '水耕栽培区', short: 'HYD', layer: 2, danger: 1, tag: '安全ルート', next: ['cargo_bay', 'reactor'], exitType: null },
+  cryo_bay: { id: 'cryo_bay', name: '冷凍睡眠室', short: 'CRY', layer: 2, danger: 2, tag: '無重力', next: ['cargo_bay', 'reactor'], exitType: null },
+  bio_ward: { id: 'bio_ward', name: '隔離病棟', short: 'BIO', layer: 2, danger: 3, tag: '擬態・追跡', next: ['reactor', 'xeno_lab'], exitType: null },
+  // Layer 3
+  cargo_bay: { id: 'cargo_bay', name: '貨物連絡路', short: 'CRG', layer: 3, danger: 1, tag: '無重力', next: ['airlock_b', 'hangar_gate'], exitType: null },
+  reactor: { id: 'reactor', name: '機関部リアクター', short: 'RCT', layer: 3, danger: 2, tag: '減圧・赤警報', next: ['hangar_gate', 'warp_corridor'], exitType: null },
+  xeno_lab: { id: 'xeno_lab', name: '閉鎖研究ラボ', short: 'LAB', layer: 3, danger: 3, tag: '最難関・極秘', next: ['hangar_gate', 'warp_corridor'], exitType: null },
+  // Layer 4
+  airlock_b: { id: 'airlock_b', name: '救命艇連絡口', short: 'ALB', layer: 4, danger: 1, tag: '最短脱出', next: ['escape_pod', 'shuttle_hangar'], exitType: null },
+  hangar_gate: { id: 'hangar_gate', name: '格納庫ゲート', short: 'HNG', layer: 4, danger: 2, tag: '減圧・混戦', next: ['escape_pod', 'shuttle_hangar'], exitType: null },
+  warp_corridor: { id: 'warp_corridor', name: 'ワープ制御室', short: 'WRC', layer: 4, danger: 3, tag: '最高危険度', next: ['shuttle_hangar', 'warp_dock'], exitType: null },
+  // Layer 5（最終脱出口）
+  escape_pod: { id: 'escape_pod', name: '緊急脱出ポッド', short: 'POD', layer: 5, danger: 1, tag: '小型救命艇', next: [], exitType: 'pod' },
+  shuttle_hangar: { id: 'shuttle_hangar', name: '補助シャトル格納庫', short: 'SHT', layer: 5, danger: 2, tag: '大型輸送艇', next: [], exitType: 'shuttle' },
+  warp_dock: { id: 'warp_dock', name: '実験型ワープ艇ドック', short: 'WRP', layer: 5, danger: 3, tag: '最終防衛', next: [], exitType: 'warp' },
+};
+
+// 最難関フルルート（真エンド必須経路）
+export const TRUE_END_REQUIRED_NODES = ['med_bay', 'bio_ward', 'xeno_lab', 'warp_corridor'];
+
+// ---- 宇宙船 マルチエンディング全10種 ----
+export const SPACE_ENDINGS = [
+  {
+    id: 'true_savior',
+    no: 1,
+    title: '【真】暁の完全帰還',
+    tier: 'true',
+    visual: 'dawn',
+    hint: '最難関の全区画を通り、誰一人見送らずワープ艇で脱出する。',
+    epilogue: '全区画を突破し、すべての乗員と共に実験型ワープ艇で跳躍した。蒼い母星の夜明けが窓を満たす。',
+  },
+  {
+    id: 'warp_sacrifice',
+    no: 2,
+    title: '光速の代償',
+    tier: 'good',
+    visual: 'warp',
+    hint: '実験型ワープ艇で、多くの乗員（70%以上）を救って脱出する。',
+    epilogue: '青い光の奔流が船体を包む。失った仲間の名を胸に、俺たちは星間航路へ消えた。',
+  },
+  {
+    id: 'warp_alone',
+    no: 3,
+    title: '凍てつく星間航路',
+    tier: 'normal',
+    visual: 'warp',
+    hint: '実験型ワープ艇に辿り着く。',
+    epilogue: '少数の乗員とワープ艇を起動した。静寂のブリッジに、閉じた隔壁の記憶だけが残る。',
+  },
+  {
+    id: 'shuttle_ark',
+    no: 4,
+    title: '希望の箱舟',
+    tier: 'good',
+    visual: 'ark',
+    hint: '補助シャトル格納庫で、全員を救って脱出する。',
+    epilogue: '輸送艇の座席はすべて埋まった。歓声と涙が入り混じる中、青い大気が視界に広がる。',
+  },
+  {
+    id: 'shuttle_survivors',
+    no: 5,
+    title: '生き残った乗員たち',
+    tier: 'normal',
+    visual: 'ark',
+    hint: '補助シャトル格納庫で、半数以上の乗員を救う。',
+    epilogue: '満身創痍の輸送艇は軌道へ出た。助けられなかった声は、もう通信には乗らない。',
+  },
+  {
+    id: 'shuttle_ghost',
+    no: 6,
+    title: '空席だらけの格納庫',
+    tier: 'dark',
+    visual: 'drift',
+    hint: '補助シャトル格納庫で、救助率が半分未満のまま脱出する。',
+    epilogue: '広すぎるシャトルに数人だけが座る。誰も口を開かず、非常灯だけが頬を照らした。',
+  },
+  {
+    id: 'pod_hero',
+    no: 7,
+    title: '満員の救命艇',
+    tier: 'good',
+    visual: 'ark',
+    hint: '緊急脱出ポッドで、出会った全員を救って脱出する。',
+    epilogue: '狭いポッドはぎゅうぎゅう詰めだった。肩を寄せ合いながら、母船が遠ざかるのを見守った。',
+  },
+  {
+    id: 'pod_drift',
+    no: 8,
+    title: '静かな漂流',
+    tier: 'normal',
+    visual: 'drift',
+    hint: '緊急脱出ポッドへ辿り着く。',
+    epilogue: '救命信号を発信しながら暗い宙を漂う。いつ届くとも知れない救助を、ただ待ち続ける。',
+  },
+  {
+    id: 'lone_wolf',
+    no: 9,
+    title: 'たった一人の生還者',
+    tier: 'dark',
+    visual: 'void',
+    hint: '誰一人乗せずに脱出口へ到達する。',
+    epilogue: 'すべての隔壁を封鎖し、生き残ったのは自分だけだった。宇宙は恐ろしいほど静かだった。',
+  },
+  {
+    id: 'lab_truth',
+    no: 10,
+    title: '禁断の検体サンプル',
+    tier: 'good',
+    visual: 'lab',
+    hint: '閉鎖研究ラボを通り、補助シャトルで60%以上救って脱出する。',
+    epilogue: '研究ラボの記録をシャトルへ運び出した。真相が明るみに出る日、人類は選択を迫られる。',
+  },
+];
+
+const SPACE_ENDING_BY_ID = Object.fromEntries(SPACE_ENDINGS.map((e) => [e.id, e]));
+
+export function evaluateSpaceEnding({ exitType, route = [], rescued = 0, totalHumans = 0, missedHumans = 0 }) {
+  const ratio = totalHumans > 0 ? rescued / totalHumans : 0;
+  const fullRescue = totalHumans > 0 && missedHumans === 0 && rescued === totalHumans;
+  const routeSet = new Set(route);
+
+  if (rescued === 0) return SPACE_ENDING_BY_ID.lone_wolf;
+
+  const tookHardestPath = TRUE_END_REQUIRED_NODES.every((id) => routeSet.has(id));
+  if (exitType === 'warp' && tookHardestPath && fullRescue) {
+    return SPACE_ENDING_BY_ID.true_savior;
+  }
+  if (exitType === 'warp' && ratio >= 0.7) {
+    return SPACE_ENDING_BY_ID.warp_sacrifice;
+  }
+  if (exitType === 'warp') {
+    return SPACE_ENDING_BY_ID.warp_alone;
+  }
+  if (routeSet.has('xeno_lab') && exitType === 'shuttle' && ratio >= 0.6) {
+    return SPACE_ENDING_BY_ID.lab_truth;
+  }
+  if (exitType === 'shuttle' && fullRescue) {
+    return SPACE_ENDING_BY_ID.shuttle_ark;
+  }
+  if (exitType === 'shuttle' && ratio >= 0.5) {
+    return SPACE_ENDING_BY_ID.shuttle_survivors;
+  }
+  if (exitType === 'shuttle') {
+    return SPACE_ENDING_BY_ID.shuttle_ghost;
+  }
+  if (exitType === 'pod' && fullRescue) {
+    return SPACE_ENDING_BY_ID.pod_hero;
+  }
+  return SPACE_ENDING_BY_ID.pod_drift;
+}
+
 const MIMIC_LIST = ANOMALY_CATALOG.filter((a) => a.kind === 'mimic');
 const MONSTER_LIST = ANOMALY_CATALOG.filter((a) => a.kind === 'monster');
 const OBVIOUS_POOL = [
@@ -149,7 +309,7 @@ const MIMIC_DISGUISE_LINES = [
 
 const SPACE_CREW_LINES = [
   '隔壁を開けてくれ！',
-  '脱出デッキへ頼む！',
+  '脱出区画まで頼む！',
   '酸素が持たない…',
   '間に合ったか…！',
   '封鎖しないでくれ！',
@@ -164,8 +324,8 @@ const SPACE_CHASED_LINES = [
 ];
 
 const SPACE_MIMIC_DISGUISE_LINES = [
-  'リフトが動いててよかった',
-  '脱出ポッド行きですね？',
+  '開いててよかった',
+  '脱出口はこっちですね？',
   '検疫はクリア済みです',
   '機関部から来ました',
   '閉めないで、同僚です',
@@ -223,7 +383,7 @@ export function buildFloorSchedule(stops, rng = Math.random, stepMode = 'skip') 
 function makeEntity(opts) {
   return {
     id: opts.id,
-    kind: opts.kind, // 'human' | 'monster' | 'mimic'
+    kind: opts.kind,
     style: opts.style,
     baseHumanStyle: opts.baseHumanStyle ?? null,
     anomalyId: opts.anomalyId ?? null,
@@ -240,11 +400,11 @@ function makeEntity(opts) {
     revealTimer: 0,
     speech: opts.speech ?? '',
     revealSpeech: opts.revealSpeech ?? '',
-    state: 'waiting', // 'waiting' | 'approaching' | 'boarded' | 'blocked'
+    state: 'waiting',
     stridePhase: 0,
     lastStepPhase: 0,
     jitterSeed: opts.jitterSeed ?? 0,
-    entryStyle: opts.entryStyle ?? 'walk', // 'walk' | 'ceiling_crawl' | 'side_peek' | 'blink_teleport' | 'already_close' | 'sprint_burst'
+    entryStyle: opts.entryStyle ?? 'walk',
     peekSide: opts.peekSide ?? 0,
     pauseTimer: opts.pauseTimer ?? 0,
     pauseDuration: opts.pauseDuration ?? opts.pauseTimer ?? 0,
@@ -348,129 +508,10 @@ function pickHallwayTheme(pattern, floorNumber, progress, rng, isSpace, spaceHaz
   return 'normal';
 }
 
-export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DIFFICULTIES.normal, rng = Math.random) {
-  const isSpace = diff.themeMode === 'spaceship';
-  const isExtreme = diff.tier === 'extreme';
-  const isHardPlus = diff.tier === 'hard' || isExtreme;
-  const sets = getThemeSets(isSpace);
-  const progress = totalStops > 1 ? stopIndex / (totalStops - 1) : 1;
-  const sm = diff.speedMul;
+function populateScenarioEntities(pattern, baseId, diff, sm, sets, isSpace, zeroG, isExtreme, rng) {
   const minMimicWindow = diff.doorCloseTime + 0.50;
   const minChaserGap = diff.doorCloseTime + 0.38;
-
-  let scenarioPool;
-  if (stopIndex === 0) {
-    scenarioPool = ['solo_human'];
-  } else if (stopIndex === 1) {
-    scenarioPool = ['obvious_monster'];
-  } else if (isExtreme) {
-    scenarioPool = [
-      'solo_human',
-      'pair_humans',
-      'obvious_monster',
-      'mimic_early',
-      'mimic_late',
-      'mimic_late',
-      'chased_human',
-      'chased_human',
-      'human_then_mimic',
-      'human_then_mimic',
-      'blackout_approach',
-      'blackout_approach',
-      'ceiling_crawl',
-      'side_peek',
-      'blink_teleport',
-      'already_close',
-      'sprint_burst',
-      'fake_empty',
-    ];
-  } else if (progress < 0.25) {
-    scenarioPool = isHardPlus
-      ? [
-          'solo_human',
-          'obvious_monster',
-          'mimic_early',
-          'chased_human',
-          'ceiling_crawl',
-          'side_peek',
-          'blink_teleport',
-          'already_close',
-        ]
-      : [
-          'solo_human',
-          'solo_human',
-          'obvious_monster',
-          'obvious_monster',
-          'ceiling_crawl',
-          'side_peek',
-        ];
-  } else if (progress < 0.6) {
-    scenarioPool = [
-      'solo_human',
-      'pair_humans',
-      'obvious_monster',
-      'mimic_early',
-      'mimic_early',
-      'chased_human',
-      'chased_human',
-      'blackout_approach',
-      'ceiling_crawl',
-      'side_peek',
-      'blink_teleport',
-      'already_close',
-      'sprint_burst',
-      'fake_empty',
-    ];
-  } else {
-    scenarioPool = [
-      'solo_human',
-      'pair_humans',
-      'obvious_monster',
-      'mimic_early',
-      'mimic_late',
-      'mimic_late',
-      'chased_human',
-      'chased_human',
-      'human_then_mimic',
-      'blackout_approach',
-      'blackout_approach',
-      'ceiling_crawl',
-      'side_peek',
-      'blink_teleport',
-      'already_close',
-      'sprint_burst',
-      'fake_empty',
-    ];
-  }
-
-  let pattern = pick(rng, scenarioPool);
-  const emptyChance = isExtreme ? 0.05 : isHardPlus ? 0.08 : 0.12;
-  if (diff.stepMode === 'every' && stopIndex >= 2 && rng() < emptyChance) {
-    pattern = 'empty_floor';
-  }
-
-  // 宇宙船専用ハザード（無重力 / 船体減圧）
-  let spaceHazard = 'none';
-  if (isSpace && stopIndex >= 2 && pattern !== 'empty_floor') {
-    const zeroGChance = isExtreme ? 0.32 : isHardPlus ? 0.28 : 0.25;
-    const breachChance = isExtreme ? 0.30 : isHardPlus ? 0.24 : 0.20;
-    const hzRoll = rng();
-    if (hzRoll < zeroGChance) {
-      spaceHazard = 'zero_g';
-    } else if (stopIndex >= 3 && hzRoll < zeroGChance + breachChance) {
-      spaceHazard = 'hull_breach';
-    }
-  }
-  const zeroG = spaceHazard === 'zero_g';
-
-  const hallwayTheme = pickHallwayTheme(pattern, floorNumber, progress, rng, isSpace, spaceHazard);
-  const flicker = isExtreme
-    ? Math.max(0.22, Math.min(0.94, 0.28 + progress * 0.62 + randRange(rng, -0.04, 0.16)))
-    : progress < 0.18
-    ? 0
-    : Math.min(0.88, progress * 0.72 + randRange(rng, -0.06, 0.16));
   const entities = [];
-  const baseId = `f${floorNumber}_s${stopIndex}`;
   let blackoutAtZ = -1;
   let autoCloseTime = 0;
 
@@ -760,6 +801,133 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     autoCloseTime = 1.15;
   }
 
+  return { entities, blackoutAtZ, autoCloseTime };
+}
+
+export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DIFFICULTIES.normal, rng = Math.random) {
+  const isSpace = diff.themeMode === 'spaceship';
+  const isExtreme = diff.tier === 'extreme';
+  const isHardPlus = diff.tier === 'hard' || isExtreme;
+  const sets = getThemeSets(isSpace);
+  const progress = totalStops > 1 ? stopIndex / (totalStops - 1) : 1;
+  const sm = diff.speedMul;
+
+  let scenarioPool;
+  if (stopIndex === 0) {
+    scenarioPool = ['solo_human'];
+  } else if (stopIndex === 1) {
+    scenarioPool = ['obvious_monster'];
+  } else if (isExtreme) {
+    scenarioPool = [
+      'solo_human',
+      'pair_humans',
+      'obvious_monster',
+      'mimic_early',
+      'mimic_late',
+      'mimic_late',
+      'chased_human',
+      'chased_human',
+      'human_then_mimic',
+      'human_then_mimic',
+      'blackout_approach',
+      'blackout_approach',
+      'ceiling_crawl',
+      'side_peek',
+      'blink_teleport',
+      'already_close',
+      'sprint_burst',
+      'fake_empty',
+    ];
+  } else if (progress < 0.25) {
+    scenarioPool = isHardPlus
+      ? [
+          'solo_human',
+          'obvious_monster',
+          'mimic_early',
+          'chased_human',
+          'ceiling_crawl',
+          'side_peek',
+          'blink_teleport',
+          'already_close',
+        ]
+      : [
+          'solo_human',
+          'solo_human',
+          'obvious_monster',
+          'obvious_monster',
+          'ceiling_crawl',
+          'side_peek',
+        ];
+  } else if (progress < 0.6) {
+    scenarioPool = [
+      'solo_human',
+      'pair_humans',
+      'obvious_monster',
+      'mimic_early',
+      'mimic_early',
+      'chased_human',
+      'chased_human',
+      'blackout_approach',
+      'ceiling_crawl',
+      'side_peek',
+      'blink_teleport',
+      'already_close',
+      'sprint_burst',
+      'fake_empty',
+    ];
+  } else {
+    scenarioPool = [
+      'solo_human',
+      'pair_humans',
+      'obvious_monster',
+      'mimic_early',
+      'mimic_late',
+      'mimic_late',
+      'chased_human',
+      'chased_human',
+      'human_then_mimic',
+      'blackout_approach',
+      'blackout_approach',
+      'ceiling_crawl',
+      'side_peek',
+      'blink_teleport',
+      'already_close',
+      'sprint_burst',
+      'fake_empty',
+    ];
+  }
+
+  let pattern = pick(rng, scenarioPool);
+  const emptyChance = isExtreme ? 0.05 : isHardPlus ? 0.08 : 0.12;
+  if (diff.stepMode === 'every' && stopIndex >= 2 && rng() < emptyChance) {
+    pattern = 'empty_floor';
+  }
+
+  let spaceHazard = 'none';
+  if (isSpace && stopIndex >= 2 && pattern !== 'empty_floor') {
+    const zeroGChance = isExtreme ? 0.32 : isHardPlus ? 0.28 : 0.25;
+    const breachChance = isExtreme ? 0.30 : isHardPlus ? 0.24 : 0.20;
+    const hzRoll = rng();
+    if (hzRoll < zeroGChance) {
+      spaceHazard = 'zero_g';
+    } else if (stopIndex >= 3 && hzRoll < zeroGChance + breachChance) {
+      spaceHazard = 'hull_breach';
+    }
+  }
+  const zeroG = spaceHazard === 'zero_g';
+
+  const hallwayTheme = pickHallwayTheme(pattern, floorNumber, progress, rng, isSpace, spaceHazard);
+  const flicker = isExtreme
+    ? Math.max(0.22, Math.min(0.94, 0.28 + progress * 0.62 + randRange(rng, -0.04, 0.16)))
+    : progress < 0.18
+    ? 0
+    : Math.min(0.88, progress * 0.72 + randRange(rng, -0.06, 0.16));
+
+  const baseId = `f${floorNumber}_s${stopIndex}`;
+  const { entities, blackoutAtZ, autoCloseTime } = populateScenarioEntities(
+    pattern, baseId, diff, sm, sets, isSpace, zeroG, isExtreme, rng
+  );
+
   return {
     stopIndex,
     floorNumber,
@@ -774,11 +942,94 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
   };
 }
 
+// 宇宙船アドベンチャー：1ノード＝1エアロック戦のシナリオ生成
+export function buildSpaceNodeScenario(node, diff = DIFFICULTIES.spaceship, rng = Math.random) {
+  const sets = getThemeSets(true);
+  const isExtreme = diff.tier === 'extreme';
+  const dangerMul = node.danger === 3 ? 1.09 : node.danger === 2 ? 1.04 : 1.0;
+  const sm = diff.speedMul * dangerMul;
+
+  let pool;
+  if (node.id === 'bridge') {
+    pool = ['solo_human'];
+  } else if (node.layer === 1 || node.layer === 3 || node.layer === 5) {
+    // 生存者保証レイヤー（1ランで必ず4〜7人の生存者が登場する）
+    if (node.danger === 1) {
+      pool = ['solo_human', 'pair_humans'];
+    } else if (node.danger === 2) {
+      pool = ['chased_human', 'human_then_mimic', 'solo_human'];
+    } else {
+      pool = ['chased_human', 'human_then_mimic', 'chased_human'];
+    }
+  } else {
+    // Layer 2 / Layer 4：区画特性の異星体・擬態・ハザード戦
+    if (node.id === 'hydroponics') {
+      pool = ['solo_human', 'mimic_early', 'obvious_monster', 'side_peek'];
+    } else if (node.id === 'cryo_bay') {
+      pool = ['blink_teleport', 'already_close', 'obvious_monster', 'mimic_early'];
+    } else if (node.id === 'bio_ward') {
+      pool = ['mimic_late', 'human_then_mimic', 'blackout_approach', 'ceiling_crawl', 'sprint_burst'];
+    } else if (node.id === 'airlock_b') {
+      pool = ['obvious_monster', 'solo_human', 'side_peek', 'mimic_early'];
+    } else if (node.id === 'hangar_gate') {
+      pool = ['chased_human', 'sprint_burst', 'blackout_approach', 'already_close', 'mimic_late'];
+    } else {
+      pool = ['human_then_mimic', 'chased_human', 'sprint_burst', 'blink_teleport', 'blackout_approach', 'ceiling_crawl'];
+    }
+  }
+
+  const pattern = pick(rng, pool);
+  let spaceHazard = 'none';
+  if (node.id === 'cryo_bay' || node.id === 'cargo_bay') {
+    spaceHazard = rng() < 0.72 ? 'zero_g' : 'none';
+  } else if (node.id === 'reactor' || node.id === 'hangar_gate' || node.id === 'warp_corridor') {
+    spaceHazard = rng() < (isExtreme ? 0.72 : 0.52) ? 'hull_breach' : 'none';
+  } else if (node.id === 'xeno_lab' || node.id === 'bio_ward' || node.id === 'warp_dock') {
+    const r = rng();
+    spaceHazard = r < 0.34 ? 'hull_breach' : r < 0.58 ? 'zero_g' : 'none';
+  } else if (node.layer >= 2 && rng() < 0.22) {
+    spaceHazard = rng() < 0.55 ? 'zero_g' : 'hull_breach';
+  }
+  const zeroG = spaceHazard === 'zero_g';
+
+  let hallwayTheme = 'normal';
+  if (spaceHazard === 'hull_breach' || node.id === 'xeno_lab') {
+    hallwayTheme = 'breach';
+  } else if (pattern === 'chased_human' || node.id === 'reactor' || node.id === 'bio_ward' || node.id === 'warp_corridor' || node.id === 'warp_dock') {
+    hallwayTheme = 'red';
+  }
+
+  const baseFlicker = node.danger === 3 ? 0.58 : node.danger === 2 ? 0.34 : 0.14;
+  const flicker = Math.max(0, Math.min(isExtreme ? 0.94 : 0.88, baseFlicker + (isExtreme ? 0.18 : 0)));
+
+  const baseId = `sp_${node.id}_l${node.layer}`;
+  const { entities, blackoutAtZ, autoCloseTime } = populateScenarioEntities(
+    pattern, baseId, diff, sm, sets, true, zeroG, isExtreme, rng
+  );
+
+  return {
+    stopIndex: node.layer,
+    floorNumber: SPACE_LAYERS - node.layer,
+    nodeId: node.id,
+    nodeShort: node.short,
+    nodeName: node.name,
+    pattern,
+    hallwayTheme,
+    spaceHazard,
+    flicker,
+    blackoutAtZ,
+    blackoutTriggered: false,
+    autoCloseTime,
+    entities,
+  };
+}
+
 export class ElevatorGame {
   constructor(difficulty = 'normal', rng = Math.random) {
     this.difficultyId = DIFFICULTIES[difficulty] ? difficulty : 'normal';
     this.diff = DIFFICULTIES[this.difficultyId];
     this.themeMode = this.diff.themeMode || 'building';
+    this.isAdventure = this.themeMode === 'spaceship';
     this.rng = rng;
     this.resetToTitle();
   }
@@ -787,6 +1038,7 @@ export class ElevatorGame {
     this.difficultyId = DIFFICULTIES[difficulty] ? difficulty : 'normal';
     this.diff = DIFFICULTIES[this.difficultyId];
     this.themeMode = this.diff.themeMode || 'building';
+    this.isAdventure = this.themeMode === 'spaceship';
   }
 
   resetToTitle(difficulty = this.difficultyId) {
@@ -812,6 +1064,10 @@ export class ElevatorGame {
     this.encounteredAnomalies = new Set();
     this.gameOverReason = '';
     this.gameOverEntity = null;
+    this.route = this.isAdventure ? ['bridge'] : [];
+    this.currentNode = this.isAdventure ? SPACE_NODES.bridge : null;
+    this.branchChoices = [];
+    this.ending = null;
     this.events = [];
   }
 
@@ -819,19 +1075,8 @@ export class ElevatorGame {
     this.setDifficulty(difficulty);
     this.rng = rng;
 
-    const schedule = buildFloorSchedule(this.diff.stops, this.rng, this.diff.stepMode);
-    this.floors = schedule.map((fNum, idx) =>
-      buildFloorScenario(idx, schedule.length, fNum, this.diff, this.rng)
-    );
+    this.floors = [];
     this.totalHumans = 0;
-    for (const fl of this.floors) {
-      for (const e of fl.entities) {
-        if (e.kind === 'human') this.totalHumans++;
-      }
-    }
-
-    this.floor = START_FLOOR;
-    this.displayFloor = START_FLOOR;
     this.stopIndex = 0;
     this.currentFloor = null;
     this.doorOpen = 0;
@@ -846,9 +1091,57 @@ export class ElevatorGame {
     this.encounteredAnomalies = new Set();
     this.gameOverReason = '';
     this.gameOverEntity = null;
+    this.branchChoices = [];
+    this.ending = null;
     this.events = [];
 
+    if (this.isAdventure) {
+      this.route = ['bridge'];
+      this.currentNode = SPACE_NODES.bridge;
+      const firstScenario = buildSpaceNodeScenario(this.currentNode, this.diff, this.rng);
+      this.floors = [firstScenario];
+      for (const e of firstScenario.entities) {
+        if (e.kind === 'human') this.totalHumans++;
+      }
+      this.floor = SPACE_LAYERS;
+      this.displayFloor = SPACE_LAYERS;
+    } else {
+      this.route = [];
+      this.currentNode = null;
+      const schedule = buildFloorSchedule(this.diff.stops, this.rng, this.diff.stepMode);
+      this.floors = schedule.map((fNum, idx) =>
+        buildFloorScenario(idx, schedule.length, fNum, this.diff, this.rng)
+      );
+      for (const fl of this.floors) {
+        for (const e of fl.entities) {
+          if (e.kind === 'human') this.totalHumans++;
+        }
+      }
+      this.floor = START_FLOOR;
+      this.displayFloor = START_FLOOR;
+    }
+
     this._enterMoving();
+  }
+
+  chooseBranch(nodeId) {
+    if (!this.isAdventure || this.phase !== 'branch') return false;
+    if (!this.currentNode || !this.currentNode.next.includes(nodeId)) return false;
+    const nextNode = SPACE_NODES[nodeId];
+    if (!nextNode) return false;
+
+    this.route.push(nodeId);
+    this.currentNode = nextNode;
+    this.branchChoices = [];
+    const scenario = buildSpaceNodeScenario(nextNode, this.diff, this.rng);
+    this.floors.push(scenario);
+    for (const e of scenario.entities) {
+      if (e.kind === 'human') this.totalHumans++;
+    }
+    this.stopIndex = this.floors.length - 1;
+    this.events.push({ type: 'branchChosen', node: nextNode });
+    this._enterMoving();
+    return true;
   }
 
   _enterMoving() {
@@ -951,7 +1244,6 @@ export class ElevatorGame {
 
       const activeSpeed = e.kind === 'mimic' && e.revealed ? e.postRevealSpeed : e.speed;
       if (e.entryStyle !== 'blink_teleport') {
-        // 減圧時は軽い風揺らぎ（平均1.0でフェアネス猶予を厳守）
         const gustMul = isBreach ? 1 + Math.sin(this.phaseTime * 7.5 + e.jitterSeed * 9) * 0.08 : 1;
         e.z -= activeSpeed * gustMul * dt;
       }
@@ -1062,7 +1354,7 @@ export class ElevatorGame {
       if (this.statusNotice.timer <= 0) this.statusNotice = null;
     }
 
-    if (this.phase === 'title' || this.phase === 'gameover' || this.phase === 'clear') {
+    if (this.phase === 'title' || this.phase === 'gameover' || this.phase === 'clear' || this.phase === 'branch') {
       this.phaseTime += dt;
       return;
     }
@@ -1077,7 +1369,7 @@ export class ElevatorGame {
       if (t >= 1) {
         this.floor = this.travelTargetFloor;
         this.displayFloor = this.travelTargetFloor;
-        if (this.stopIndex >= this.floors.length) {
+        if (!this.isAdventure && this.stopIndex >= this.floors.length) {
           this.phase = 'clear';
           this.phaseTime = 0;
           this.events.push({ type: 'clear', rank: this.getRank().rank });
@@ -1137,25 +1429,46 @@ export class ElevatorGame {
             }
           }
         }
-        this.stopIndex++;
-        this._enterMoving();
+        if (this.isAdventure) {
+          // ドアを閉めた直後に行き先を選択（最終脱出口を閉じたら即クリア）
+          if (this.currentNode && this.currentNode.next.length > 0) {
+            this.phase = 'branch';
+            this.phaseTime = 0;
+            this.branchChoices = this.currentNode.next.map((id) => SPACE_NODES[id]);
+            this.events.push({ type: 'branchReady', choices: this.branchChoices });
+          } else {
+            this.phase = 'clear';
+            this.phaseTime = 0;
+            this.ending = this.evaluateSpaceEnding();
+            this.events.push({ type: 'clear', rank: this.getRank().rank, ending: this.ending });
+          }
+        } else {
+          this.stopIndex++;
+          this._enterMoving();
+        }
       }
     }
+  }
+
+  evaluateSpaceEnding() {
+    const exitType = this.currentNode?.exitType || 'pod';
+    return evaluateSpaceEnding({
+      exitType,
+      route: this.route,
+      rescued: this.rescued,
+      totalHumans: this.totalHumans,
+      missedHumans: this.missedHumans,
+    });
   }
 
   getRank() {
     const ratio = this.totalHumans > 0 ? this.rescued / this.totalHumans : 1;
     if (this.themeMode === 'spaceship') {
-      if (ratio >= 0.9 && this.missedHumans === 0) {
-        return { rank: 'S', epilogue: '完璧な封鎖だ。全員が脱出ポッドで母船を離れた。' };
-      }
-      if (ratio >= 0.72) {
-        return { rank: 'A', epilogue: '多くの乗員を救い、格納庫へ辿り着いた。' };
-      }
-      if (ratio >= 0.45) {
-        return { rank: 'B', epilogue: '脱出に成功したが、閉じた隔壁の向こうに通信が残る。' };
-      }
-      return { rank: 'C', epilogue: 'なんとか脱出ポッドへ。外殻で何かが爪を鳴らした。' };
+      const end = this.ending || this.evaluateSpaceEnding();
+      if (end.id === 'true_savior') return { rank: 'S', epilogue: end.epilogue };
+      if (end.tier === 'good') return { rank: 'A', epilogue: end.epilogue };
+      if (end.tier === 'normal') return { rank: 'B', epilogue: end.epilogue };
+      return { rank: 'C', epilogue: end.epilogue };
     }
     if (ratio >= 0.9 && this.missedHumans === 0) {
       return { rank: 'S', epilogue: '完璧な判断だ。全員が朝の光を見た。' };
