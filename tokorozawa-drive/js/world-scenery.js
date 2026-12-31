@@ -10,7 +10,7 @@ import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.
 import { buildCountryRoadside, COUNTRY_VERGE, COUNTRY_ROADSIDE_ENABLED, inCountryShopClearance } from './country-roadside.js?v=67';
 import { SITE } from './rural-site.js?v=67';
 import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=67';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=67';
+import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=69';
 import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=67';
 import { RESERVED_ZONES } from './reserved-zones.js?v=67';
 import { TIME_PRESETS } from './exterior-scenery.js?v=67';

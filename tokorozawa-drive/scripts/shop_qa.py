@@ -22,7 +22,7 @@ def check(p,url):
     p.click('#k3-menu-btn')
     p.click('#k3-warp-shops')
     p.evaluate("""async()=>{
-      const app=(await import('/tokorozawa-drive/js/index.js?v=68')).default;
+      const app=(await import('/tokorozawa-drive/js/index.js?v=69')).default;
       window.app=app;window.g=app.game;window.v=app.view;window.t=v.store.miharaTown;
       window.draw=(dt=.016)=>v.render(g,dt);
       window.drive=(await import('/tokorozawa-drive/js/drive.js?v=67')).driveStep;

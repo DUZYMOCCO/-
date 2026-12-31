@@ -147,9 +147,11 @@ export function createRoadMap(parentElement) {
     }
   }
 
-  function update(player,roadData) {
+  function update(player,readRoadData) {
     if(disposed)return;
-    const active=!!player && !!roadData?.roads?.length;
+    // No work for a hidden/closed map; when reopened this reads the latest list.
+    const roadData=player && mode!==2 ? (typeof readRoadData==='function' ? readRoadData() : readRoadData) : null;
+    const active=!!player && (mode===2 || !!roadData?.roads?.length);
     if(active!==visible){
       visible=active; button.style.display=visible ? 'block' : 'none';
     }

@@ -92,6 +92,28 @@ function collectCellRoadSegs(gx, gz, majorRoads, cellRoads, pad = 24) {
   return segs;
 }
 
+// Index coarse arterials once. Keep source order and resample the original
+// segments in each requested cell so existing prop spacing is unchanged.
+export function indexRoadsideArterials(majorRoads) {
+  const byCell=new Map();
+  for(const road of majorRoads){
+    const occupied=new Set();
+    const pts=road.points||[];
+    for(let i=1;i<pts.length;i++){
+      const [x,z]=pts[i-1],[u,v]=pts[i];
+      const minX=Math.floor((Math.min(x,u)-24)/CELL_SIZE),maxX=Math.floor((Math.max(x,u)+24)/CELL_SIZE);
+      const minZ=Math.floor((Math.min(z,v)-24)/CELL_SIZE),maxZ=Math.floor((Math.max(z,v)+24)/CELL_SIZE);
+      for(let iz=minZ;iz<=maxZ;iz++)for(let ix=minX;ix<=maxX;ix++)
+        occupied.add(ix+'_'+iz);
+    }
+    for(const k of occupied){
+      if(!byCell.has(k))byCell.set(k,[]);
+      byCell.get(k).push(road);
+    }
+  }
+  return byCell;
+}
+
 function minClearance(px, pz, segs, skipSegIdx = -1, minMargin = 0) {
   let minGap = Infinity;
   for (let i = 0; i < segs.length; i++) {
@@ -296,6 +318,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
   const cellMeshes = new Map(); // key -> Group
   const broken=new Map(), moving=new Set();
   const pendingCells = new Map(); // key -> { gx, gz }
+  let arterialSource,arterialsByCell,builtCells=0;
   let geos = null; // { guardrail, delineator_post, delineator_ref, lamp_pole, lamp_head, pine_trunk, pine_crown }
   let broadGeo = null;
   const broadStem = makeRoadsideBroadleafStem(THREE);
@@ -309,7 +332,7 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
       cedarNear=cedarCards(THREE,3,5.7,1.9,9.65);
       cedarReady=true;
       for(const [key,cell] of [...cellMeshes])if(cell.userData.cedarCell)
-        buildCellGroup(key,cell.userData.gx,cell.userData.gz);
+        requestCell(key,cell.userData.gx,cell.userData.gz);
     },undefined,()=>{});
     cedarTex.colorSpace=THREE.SRGBColorSpace; cedarTex.anisotropy=2;
     cedarMat.map=cedarTex; cedarMat.needsUpdate=true;
@@ -410,14 +433,21 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     }
   }
 
-  function buildCellGroup(key, gx, gz) {
-    if (disposed || !geos) {
-      pendingCells.set(key, { gx, gz });
-      return;
-    }
+  function requestCell(key,gx,gz){
+    if(!disposed)pendingCells.set(key,{gx,gz});
+  }
+
+  function buildCellGroup(key,gx,gz) {
+    if(disposed||!geos)return;
     releaseCell(key);
-    const major = getMajorRoads ? getMajorRoads() : [];
-    const cellSegs = getCellRoads ? getCellRoads() : [];
+    const source=getMajorRoads?.()||[];
+    if(source!==arterialSource){
+      arterialSource=source;
+      arterialsByCell=indexRoadsideArterials(source);
+    }
+    const major=arterialsByCell.get(key)||[];
+    const cellSegs=getCellRoads?.(gx,gz)||[];
+    builtCells++;
     const layout = generateRoadsideLayout(gx, gz, major, cellSegs, getGroundY);
     if(inShopApron)for(const name of Object.keys(layout)){
       layout[name]=layout[name].filter(p=>!inShopApron(p.x,p.z));
@@ -569,10 +599,6 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     });
     if (disposed) return;
     geos = map;
-    for (const [key, { gx, gz }] of [...pendingCells.entries()]) {
-      pendingCells.delete(key);
-      buildCellGroup(key, gx, gz);
-    }
   }, undefined, () => {});
 
   const broadUrl = new URL('../assets/avenue/spreading.glb', import.meta.url).href;
@@ -594,7 +620,8 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
   }, undefined, () => {});
 
   return {
-    refreshCell: buildCellGroup,
+    refreshCell: requestCell,
+    stats:()=>({pending:pendingCells.size,resident:cellMeshes.size,built:builtCells}),
     nearbyFixtures(x,z){
       const out=[], pad=13;
       for(let gx=Math.floor((x-pad)/1000);gx<=Math.floor((x+pad)/1000);gx++)
@@ -608,7 +635,19 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
         }
       return out;
     },
-    update(){
+    update(player){
+      if(geos && pendingCells.size){
+        let next,dist=Infinity;
+        for(const [key,cell] of pendingCells){
+          const d=player?Math.hypot((cell.gx+.5)*CELL_SIZE-player.x,(cell.gz+.5)*CELL_SIZE-player.z):0;
+          if(d<dist){next=[key,cell];dist=d;}
+        }
+        if(next){
+          const [key,{gx,gz}]=next;
+          pendingCells.delete(key);
+          buildCellGroup(key,gx,gz);
+        }
+      }
       if(!moving.size)return;
       const now=performance.now();
       for(const rec of moving)if(applyFall(rec,now))moving.delete(rec);
@@ -631,6 +670,9 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     dispose() {
       disposed = true;
       for (const key of [...cellMeshes.keys()]) releaseCell(key);
+      pendingCells.clear();
+      arterialsByCell?.clear();
+      arterialSource=null;
       if (geos) {
         Object.values(geos).forEach((g) => g?.dispose?.());
         geos = null;

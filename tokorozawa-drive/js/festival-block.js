@@ -1,6 +1,6 @@
 // 美原小学校前の一街区のみ。実在の道路・建物・交通判定と独立した着脱式の装飾。
 import * as T from '../vendor/r188/three.module.min.js';
-import { streetZ } from './avenue.js?v=67';
+import { streetZ } from './avenue.js?v=69';
 import { colors, makeAtlas, makeBatch, festivalMaterial, spectator } from './festival-art.js?v=67';
 
 export const MIHARA = {

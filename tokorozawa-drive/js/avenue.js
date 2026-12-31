@@ -1,3 +1,4 @@
+import {createHeightRegionEditor} from './height-region.js?v=69';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import {SHOP_VERGE_X} from './store-layout.js?v=67';
 import {fixture,fixtureFall} from './drive.js?v=67';
@@ -293,27 +294,17 @@ export function buildAvenue(T, parent, registry, heightAt, atlases, pageCount) {
       if (!abort.signal.aborted) {failed.set(key,performance.now()+15000);console.warn('cell',key,e);}
     }).finally(()=>loading.delete(key));
   }
-  function refreshRoadHeights(getY, x0 = -Infinity, x1 = Infinity, z0 = -Infinity, z1 = Infinity) {
-    if (typeof getY !== 'function') return 0;
-    let updated = 0;
-    for (const [key, root] of current.entries()) {
-      if (!key.startsWith('r')) continue;
-      const mesh = root.getObjectByName('minor_roads');
-      const pos = mesh?.geometry?.attributes?.position;
-      if (!pos) continue;
-      let dirty = false;
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i);
-        const vz = pos.getZ(i);
-        if (vx < x0 || vx > x1 || vz < z0 || vz > z1) continue;
-        pos.setY(i, getY(vx, vz) + 0.032);
-        dirty = true;
-        updated++;
-      }
-      if (dirty) {
-        pos.needsUpdate = true;
-        mesh.geometry.computeBoundingSphere?.();
-      }
+  const roadEditors=new WeakMap();
+  function refreshRoadHeights(getY,x0=-Infinity,x1=Infinity,z0=-Infinity,z1=Infinity) {
+    if(typeof getY!=='function')return 0;
+    let updated=0;
+    for(const [key,root] of current.entries()){
+      if(!key.startsWith('r'))continue;
+      const geo=root.getObjectByName('minor_roads')?.geometry;
+      if(!geo?.attributes?.position)continue;
+      let edit=roadEditors.get(geo);
+      if(!edit){edit=createHeightRegionEditor(geo);roadEditors.set(geo,edit);}
+      updated+=edit(x0,x1,z0,z1,(x,z)=>getY(x,z)+.032).changed;
     }
     return updated;
   }

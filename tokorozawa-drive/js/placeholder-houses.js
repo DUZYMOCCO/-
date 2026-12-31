@@ -332,6 +332,18 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
   meshRoof.instanceMatrix.needsUpdate = true;
   if (meshRoof.instanceColor) meshRoof.instanceColor.needsUpdate = true;
 
+  const groundCell=x=>Math.floor(x/250), groundBuckets=new Map();
+  for(const rec of records){
+    const k=groundCell(rec.house.x)+'_'+groundCell(rec.house.z);
+    if(!groundBuckets.has(k))groundBuckets.set(k,[]);
+    groundBuckets.get(k).push(rec);
+  }
+  function* housesInRegion(x0,x1,z0,z1){
+    if(![x0,x1,z0,z1].every(Number.isFinite)){yield* records;return;}
+    for(let gz=groundCell(z0);gz<=groundCell(z1);gz++)
+      for(let gx=groundCell(x0);gx<=groundCell(x1);gx++)
+        yield* groundBuckets.get(gx+'_'+gz)||[];
+  }
   return {
     colliders,
     count: activeHouses.length,
@@ -342,9 +354,10 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
         rec.wMesh.setMatrixAt(rec.wIdx, rec.wallMatrix);
         meshRoof.setMatrixAt(rec.rIdx, rec.roofMatrix);
       }
-      if (meshA) meshA.instanceMatrix.needsUpdate = true;
-      if (meshB) meshB.instanceMatrix.needsUpdate = true;
-      meshRoof.instanceMatrix.needsUpdate = true;
+      for(const mesh of [meshA,meshB,meshRoof])if(mesh){
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.needsUpdate=true;
+      }
     },
     syncGround(getY, x0 = -Infinity, x1 = Infinity, z0 = -Infinity, z1 = Infinity) {
       if (typeof getY !== 'function') return 0;
@@ -352,7 +365,7 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
       let dirtyB = false;
       let dirtyRoof = false;
       let updated = 0;
-      for (const rec of records) {
+      for (const rec of housesInRegion(x0,x1,z0,z1)) {
         const h = rec.house;
         if (h.x < x0 || h.x > x1 || h.z < z0 || h.z > z1) continue;
         const gy = getY(h.x, h.z);
@@ -371,6 +384,8 @@ export function buildPlaceholderHouses(THREE, parent, data, opts = {}) {
         if (!localDestroyed.has(rec.id)) {
           rec.wMesh.setMatrixAt(rec.wIdx, rec.wallMatrix);
           meshRoof.setMatrixAt(rec.rIdx, rec.roofMatrix);
+          rec.wMesh.instanceMatrix.addUpdateRange(rec.wIdx*16,16);
+          meshRoof.instanceMatrix.addUpdateRange(rec.rIdx*16,16);
           if (rec.wMesh === meshA) dirtyA = true;
           else if (rec.wMesh === meshB) dirtyB = true;
           dirtyRoof = true;

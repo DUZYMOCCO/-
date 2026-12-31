@@ -154,11 +154,97 @@ export function roadJointOffset(prev,corner,next,halfW) {
   return [nx*factor,nz*factor];
 }
 
-function makeBucket() {
-  return { pos: [], nor: [], uv: [], idx: [] };
+const TILE_M = 1000;
+const tileKey=(gx,gz)=>gx+'_'+gz;
+const adjacent4=[[1,0],[-1,0],[0,1],[0,-1]];
+const tileBounds=(gx,gz)=>[gx*TILE_M,gz*TILE_M,(gx+1)*TILE_M,(gz+1)*TILE_M];
+
+function makeBucket(bounds) {
+  return { pos: [], nor: [], uv: [], idx: [], bounds };
+}
+
+// Coordinates and UVs use the same intersection rate. Independent cell meshes
+// meet on the same XZ line, including the original diagonal of banked quads.
+export function clipRoadPolygon(polygon, bounds) {
+  let input=polygon;
+  for(const [axis,edge,dir] of [[0,bounds[0],1],[2,bounds[1],1],[0,bounds[2],-1],[2,bounds[3],-1]]){
+    if(!input.length)return input;
+    if(input.every(v=>(v[axis]-edge)*dir>=0))continue;
+    const out=[];
+    let a=input.at(-1);
+    for(const b of input){
+      const ain=(a[axis]-edge)*dir>=0,bin=(b[axis]-edge)*dir>=0;
+      if(ain!==bin){
+        const t=(edge-a[axis])/(b[axis]-a[axis]);
+        const v=a.map((x,i)=>x+(b[i]-x)*t);
+        v[axis]=edge;
+        out.push(v);
+      }
+      if(bin)out.push(b);
+      a=b;
+    }
+    input=out;
+  }
+  return input;
+}
+
+function addClippedRoad(b,p,uv){
+  const polygon=clipRoadPolygon(p.map((v,i)=>[...v,...uv[i]]),b.bounds);
+  if(polygon.length<3)return;
+  const start=b.pos.length/3;
+  const a=polygon[0];
+  let used=false;
+  for(let i=1;i<polygon.length-1;i++){
+    const c=polygon[i],d=polygon[i+1];
+    if(Math.abs((c[0]-a[0])*(d[2]-a[2])-(c[2]-a[2])*(d[0]-a[0]))<1e-8)continue;
+    b.idx.push(start,start+i,start+i+1);
+    used=true;
+  }
+  if(used)for(const [x,y,z,u,v] of polygon){
+    b.pos.push(x,y,z);
+    b.nor.push(0,1,0);
+    b.uv.push(u,v);
+  }
+}
+
+function buildMajorTileIndex(roads){
+  const out=new Map();
+  for(const rd of roads){
+    const pts=rd.points, half=rd.width*.5;
+    const joints=pts.map((p,i)=>roadJointOffset(pts[i-1],p,pts[i+1],half));
+    const lines=pts.map((p,i)=>roadJointOffset(pts[i-1],p,pts[i+1],half-.18));
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i], b=pts[i+1], ja=joints[i], jb=joints[i+1];
+      if(Math.hypot(b[0]-a[0],b[1]-a[1])<.6)continue;
+      // Include the girth and join overhang, not just centerline endpoints;
+      // a segment can pass across a whole tile with neither knot inside.
+      const px=Math.max(Math.abs(ja[0]),Math.abs(jb[0]))+5;
+      const pz=Math.max(Math.abs(ja[1]),Math.abs(jb[1]))+5;
+      const entry={width:rd.width,cls:rd.cls,points:[a,b],joints:[ja,jb],lines:[lines[i],lines[i+1]]};
+      for(let gx=Math.floor((Math.min(a[0],b[0])-px)/TILE_M);gx<=Math.floor((Math.max(a[0],b[0])+px)/TILE_M);gx++)
+        for(let gz=Math.floor((Math.min(a[1],b[1])-pz)/TILE_M);gz<=Math.floor((Math.max(a[1],b[1])+pz)/TILE_M);gz++){
+          const key=tileKey(gx,gz);
+          let bin=out.get(key);
+          if(!bin)out.set(key,bin=[]);
+          bin.push(entry);
+        }
+    }
+  }
+  return out;
 }
 
 function pushQuad(b, p0, p1, p2, p3, u0, v0, u1, v1) {
+  if(b.bounds){
+    const [x0,z0,x1,z1]=b.bounds;
+    if(Math.max(p0[0],p1[0],p2[0],p3[0])<=x0||Math.min(p0[0],p1[0],p2[0],p3[0])>=x1||
+       Math.max(p0[2],p1[2],p2[2],p3[2])<=z0||Math.min(p0[2],p1[2],p2[2],p3[2])>=z1)return;
+    if(Math.min(p0[0],p1[0],p2[0],p3[0])<x0||Math.max(p0[0],p1[0],p2[0],p3[0])>x1||
+       Math.min(p0[2],p1[2],p2[2],p3[2])<z0||Math.max(p0[2],p1[2],p2[2],p3[2])>z1){
+      addClippedRoad(b,[p0,p1,p2],[[u0,v0],[u0,v1],[u1,v1]]);
+      addClippedRoad(b,[p0,p2,p3],[[u0,v0],[u1,v1],[u1,v0]]);
+      return;
+    }
+  }
   const s = b.pos.length / 3;
   b.pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]);
   b.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
@@ -243,9 +329,10 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
   const failed = new Map();
   const major5mOverlays = new Map();
   const has5mCell = new Set();
-  let majorRoadsMesh = null, coarseSurface=null;
-  const minorSurfaces=new Map(), fineSurfaces=new Map();
-  let majorLinesMesh = null;
+  let majorTiles=new Map();
+  const coarseMajor=new Map(), coarseMinor=new Map(), pendingFine=new Map();
+  const minorSurfaces=new Map(), fineSurfaces=new Map(), fineMinor=new Map();
+  const coarseGround=mats.getCoarseGroundY || getGroundY;
   let loadedCount = 0;
   let evictedCount = 0;
 
@@ -284,9 +371,9 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     metalness: 0.45,
   });
 
-  function appendRoadRibbon(roadB, dashB, width, cls, pts, yOff, subLen = 28) {
+  function appendRoadRibbon(roadB, dashB, width, cls, pts, yOff, subLen = 28, groundY=getGroundY, joins) {
     const halfW = width * 0.5;
-    const joint=pts.map((p,i)=>roadJointOffset(pts[i-1],p,pts[i+1],halfW));
+    const joint=joins ?? pts.map((p,i)=>roadJointOffset(pts[i-1],p,pts[i+1],halfW));
     for (let i = 0; i < pts.length - 1; i++) {
       const ax0 = pts[i][0], az0 = pts[i][1];
       const ax1 = pts[i + 1][0], az1 = pts[i + 1][1];
@@ -304,8 +391,14 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
         const rx0=rxa+(rxb-rxa)*k0, rz0=rza+(rzb-rza)*k0;
         const rx1=rxa+(rxb-rxa)*k1, rz1=rza+(rzb-rza)*k1;
+        if(roadB.bounds){
+          const [x0,z0,x1,z1]=roadB.bounds;
+          const px=Math.max(Math.abs(rx0),Math.abs(rx1)),pz=Math.max(Math.abs(rz0),Math.abs(rz1));
+          if(Math.max(sx0,sx1)+px<=x0||Math.min(sx0,sx1)-px>=x1||
+             Math.max(sz0,sz1)+pz<=z0||Math.min(sz0,sz1)-pz>=z1)continue;
+        }
         const fineStadium = subLen === 6 && (kyujoRoadBlend(sx0, sz0) > 0 || kyujoRoadBlend(sx1, sz1) > 0);
-        const gy = (x, z) => getGroundY(x, z) + (fineStadium ? yOff + (0.032-yOff)*kyujoRoadBlend(x,z) : yOff) - (yOff-.022)*viaductRoadWeight(x,z);
+        const gy = (x, z) => groundY(x, z) + (fineStadium ? yOff + (0.032-yOff)*kyujoRoadBlend(x,z) : yOff) - (yOff-.022)*viaductRoadWeight(x,z);
         const guardDetail=needsShinGuardRoadDetail(sx0,sz0,sx1,sz1);
         const deck=viaductRoadWeight((sx0+sx1)/2,(sz0+sz1)/2)>0;
         if(fineStadium||guardDetail||deck){
@@ -344,13 +437,13 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
           const px0 = ax0 + ux * d, pz0 = az0 + uz * d;
           const px1 = ax0 + ux * (d + 4.5), pz1 = az0 + uz * (d + 4.5);
           if (subLen === 6 && (kyujoRoadBlend(px0,pz0) > 0 || kyujoRoadBlend(px1,pz1) > 0)) {
-            const lineY = (x,z) => getGroundY(x,z) + yOff + .09 + (.046-yOff-.09)*kyujoRoadBlend(x,z);
+            const lineY = (x,z) => groundY(x,z) + yOff + .09 + (.046-yOff-.09)*kyujoRoadBlend(x,z);
             tessellateGuardSurface([px0-nx,pz0-nz],[px0+nx,pz0+nz],[px1+nx,pz1+nz],[px1-nx,pz1-nz],lineY,
               (a,b,c,d)=>pushQuad(dashB,a,b,c,d,0,0,1,1),1);
             continue;
           }
-          const ay = getGroundY(px0,pz0)+yOff+.09-(yOff+.046)*viaductRoadWeight(px0,pz0);
-          const by = getGroundY(px1,pz1)+yOff+.09-(yOff+.046)*viaductRoadWeight(px1,pz1);
+          const ay = groundY(px0,pz0)+yOff+.09-(yOff+.046)*viaductRoadWeight(px0,pz0);
+          const by = groundY(px1,pz1)+yOff+.09-(yOff+.046)*viaductRoadWeight(px1,pz1);
           pushQuad(
             dashB,
             [px0 - nx, ay, pz0 - nz],
@@ -378,7 +471,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       const wx = cx + pos.getX(i);
       const wz = cz + pos.getZ(i);
       const inside4k = Math.max(Math.abs(wx), Math.abs(wz)) < 1995;
-      pos.setY(i, getGroundY(wx, wz) - (inside4k ? 0.55 : 0.22));
+      pos.setY(i, coarseGround(wx, wz) - (inside4k ? 0.55 : 0.22));
     }
     gGeo.computeVertexNormals();
     const gMesh = new THREE.Mesh(gGeo, mats.groundMat);
@@ -391,53 +484,56 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     const roadB = makeBucket();
     const dashB = makeBucket();
     const segs = [];
-    const localSubLen = has5mCell.has(key) ? 6 : 16;
     for (const r of rows) {
       const w = r[0], cls = r[1], x0 = r[2], z0 = r[3], x1 = r[4], z1 = r[5];
       segs.push({ width: w, cls, points: [[x0, z0], [x1, z1]] });
       if (cls === 0) {
-        appendRoadRibbon(roadB, null, w, cls, [[x0, z0], [x1, z1]], has5mCell.has(key) ? 0.16 : 0.055, localSubLen);
+        appendRoadRibbon(roadB, null, w, cls, [[x0, z0], [x1, z1]], .055, 16, coarseGround);
       }
     }
     const roadMesh=buildRoadSurface(roadB, cg, `city_roads_${key}`);
-      minorSurfaces.set(key,indexRoadSurface(roadMesh?.geometry));
+      const surface=indexRoadSurface(roadMesh?.geometry);
+    coarseMinor.set(key,{mesh:roadMesh,surface});
+    minorSurfaces.set(key,surface);
     buildMesh(THREE, dashB, lineMat, cg, `city_lines_${key}`);
 
     group.add(cg);
     cellGroups.set(key, cg);
     cellRoadsMap.set(key, segs);
-    if (has5mCell.has(key)) rebuildMajor5mOverlay(key, gx, gz);
+    if (has5mCell.has(key)) queueFine(gx,gz);
     else onRoadSurfaceChange?.(gx,gz);
     loadedCount++;
-    if (onMapChange) onMapChange();
+    if (onMapChange) onMapChange(gx,gz);
   }
 
-  function rebuildMajor5mOverlay(key, gx, gz) {
-    const old = major5mOverlays.get(key);
-    if (old) {
-      old.removeFromParent();
-      old.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      major5mOverlays.delete(key);
-    }
-    fineSurfaces.delete(key);
-    if (!majorRoads.length) return;
-    const x0 = gx * 1000 - 20, x1 = (gx + 1) * 1000 + 20;
-    const z0 = gz * 1000 - 20, z1 = (gz + 1) * 1000 + 20;
-    const ov = new THREE.Group();
-    ov.name = `city_major_5m_${key}`;
-    const roadB = makeBucket();
-    const dashB = makeBucket();
-    for (const rd of majorRoads) {
-      const pts = rd.points;
-      let hit = false;
-      for (let i = 0; i < pts.length; i++) {
-        if (pts[i][0] >= x0 && pts[i][0] <= x1 && pts[i][1] >= z0 && pts[i][1] <= z1) { hit = true; break; }
-      }
-      if (!hit) continue;
-      appendRoadRibbon(roadB, dashB, rd.width, rd.cls, pts, 0.24, 6);
+  function fineGroundAtBorder(x,z){
+    const gx=Math.floor(x/TILE_M),gz=Math.floor(z/TILE_M);
+    const lx=x-gx*TILE_M,lz=z-gz*TILE_M;
+    let edge=1;
+    // Terrain transitions to the same coarse DEM over its 28m border;
+    // reconcile coarse/fine offsets at a visible fallback boundary as well.
+    if(!has5mCell.has(tileKey(gx-1,gz)))edge=Math.min(edge,lx/12);
+    if(!has5mCell.has(tileKey(gx+1,gz)))edge=Math.min(edge,(TILE_M-lx)/12);
+    if(!has5mCell.has(tileKey(gx,gz-1)))edge=Math.min(edge,lz/12);
+    if(!has5mCell.has(tileKey(gx,gz+1)))edge=Math.min(edge,(TILE_M-lz)/12);
+    if(!has5mCell.has(tileKey(gx,gz)))edge=0;
+    const h=getGroundY(x,z);
+    const blend=edge*edge*(3-2*edge);
+    return h-(1-blend)*(.24-.075)*(1-kyujoRoadBlend(x,z))*(1-viaductRoadWeight(x,z));
+  }
+
+  function buildMajorTile(key,gx,gz,fine){
+    const bounds=tileBounds(gx,gz);
+    const groundY=fine?fineGroundAtBorder:coarseGround;
+    const root=new THREE.Group();
+    root.name=fine?'city_major_5m_'+key:'city_major_coarse_'+key;
+    const roadB=makeBucket(bounds),dashB=makeBucket(bounds);
+    for(const rd of majorTiles.get(key)||[]){
+      const pts=rd.points;
+      appendRoadRibbon(roadB,dashB,rd.width,rd.cls,pts,fine?.24:.075,fine?6:24,groundY,rd.joints);
+      if(!fine)continue;
       // Crisp white edge lines along 5m slope roads so hill contours pop while driving
-      const halfW = rd.width * 0.5 - 0.18;
-      const lineJoints=pts.map((p,i)=>roadJointOffset(pts[i-1],p,pts[i+1],halfW));
+      const lineJoints=rd.lines;
       for (const side of [-1, 1]) {
         for (let i = 0; i < pts.length - 1; i++) {
           const ax0 = pts[i][0], az0 = pts[i][1];
@@ -453,73 +549,126 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
             const px0 = ax0 + (ax1 - ax0) * k0 + side*(exa+(exb-exa)*k0), pz0 = az0 + (az1 - az0) * k0 + side*(eza+(ezb-eza)*k0);
             const px1 = ax0 + (ax1 - ax0) * k1 + side*(exa+(exb-exa)*k1), pz1 = az0 + (az1 - az0) * k1 + side*(eza+(ezb-eza)*k1);
             if (kyujoRoadBlend(px0,pz0) > 0 || kyujoRoadBlend(px1,pz1) > 0) {
-              const lineY=(x,z)=>getGroundY(x,z)+.31+(.046-.31)*kyujoRoadBlend(x,z);
+              const lineY=(x,z)=>groundY(x,z)+.31+(.046-.31)*kyujoRoadBlend(x,z);
               tessellateGuardSurface([px0-nx,pz0-nz],[px0+nx,pz0+nz],[px1+nx,pz1+nz],[px1-nx,pz1-nz],lineY,
                 (a,b,c,d)=>pushQuad(dashB,a,b,c,d,0,0,1,1),1);
               continue;
             }
-            const ay = getGroundY(px0,pz0)+.31-.266*viaductRoadWeight(px0,pz0);
-            const by = getGroundY(px1,pz1)+.31-.266*viaductRoadWeight(px1,pz1);
+            const ay = groundY(px0,pz0)+.31-.266*viaductRoadWeight(px0,pz0);
+            const by = groundY(px1,pz1)+.31-.266*viaductRoadWeight(px1,pz1);
             pushQuad(dashB, [px0 - nx, ay, pz0 - nz], [px0 + nx, ay, pz0 + nz], [px1 + nx, by, pz1 + nz], [px1 - nx, by, pz1 - nz], 0, 0, 1, 1);
           }
         }
       }
     }
-    const mesh=buildRoadSurface(roadB, ov, `city_major_5m_roads_${key}`);
-    fineSurfaces.set(key,indexRoadSurface(mesh?.geometry));
-    buildMesh(THREE, dashB, lineMat, ov, `city_major_5m_lines_${key}`);
-    if (ov.children.length > 0) {
-      group.add(ov);
-      major5mOverlays.set(key, ov);
+    if(fine){
+      const seam=coarseMajor.get(key)?.surface;
+      if(seam)for(let i=0;i<roadB.pos.length;i+=3){
+        const x=roadB.pos[i],z=roadB.pos[i+2];
+        if((x===bounds[0]&&!has5mCell.has(tileKey(gx-1,gz)))||
+           (x===bounds[2]&&!has5mCell.has(tileKey(gx+1,gz)))||
+           (z===bounds[1]&&!has5mCell.has(tileKey(gx,gz-1)))||
+           (z===bounds[3]&&!has5mCell.has(tileKey(gx,gz+1)))){
+          const y=seam.sample(x,z);
+          if(y!=null)roadB.pos[i+1]=y;
+        }
+      }
+    }
+    const mesh=buildRoadSurface(roadB,root,fine?'city_major_5m_roads_'+key:'city_major_roads_'+key);
+    buildMesh(THREE,dashB,lineMat,root,fine?'city_major_5m_lines_'+key:'city_major_lines_'+key);
+    if(!root.children.length)return null;
+    return {root,surface:indexRoadSurface(mesh?.geometry)};
+  }
+
+  function removeMajorOverlay(key){
+    const ov=major5mOverlays.get(key);
+    if(ov){
+      ov.removeFromParent();
+      ov.traverse(o=>o.geometry?.dispose());
+      major5mOverlays.delete(key);
+    }
+    fineSurfaces.delete(key);
+    const coarse=coarseMajor.get(key);
+    if(coarse)coarse.root.visible=true;
+  }
+
+  function restoreMinor(key){
+    const mesh=fineMinor.get(key);
+    if(mesh){
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      fineMinor.delete(key);
+    }
+    const coarse=coarseMinor.get(key);
+    if(coarse){
+      if(coarse.mesh)coarse.mesh.visible=true;
+      minorSurfaces.set(key,coarse.surface);
+    }
+  }
+
+  function processFine(player){
+    if(!pendingFine.size)return;
+    let entry=null,priority=Infinity;
+    for(const next of pendingFine.values()){
+      const [gx,gz]=next;
+      const dist=Math.hypot(Math.max(0,Math.abs(player.x-(gx*TILE_M+500))-500),
+        Math.max(0,Math.abs(player.z-(gz*TILE_M+500))-500));
+      if(dist<priority){entry=next;priority=dist;}
+    }
+    const [gx,gz]=entry,key=tileKey(gx,gz);
+    pendingFine.delete(key);
+    if(!has5mCell.has(key))return;
+    const cg=cellGroups.get(key);
+    if(cg){
+      // Minor source segments are already assigned to cells. Some cross
+      // borders by design; keep their full length as the single owner.
+      const b=makeBucket();
+      for(const s of cellRoadsMap.get(key)||[])if(s.cls===0)
+        appendRoadRibbon(b,null,s.width,s.cls,s.points,.16,6);
+      restoreMinor(key);
+      const mesh=buildRoadSurface(b,cg,'city_roads_fine_'+key);
+      if(mesh){
+        fineMinor.set(key,mesh);
+        const coarse=coarseMinor.get(key)?.mesh;
+        if(coarse)coarse.visible=false;
+        minorSurfaces.set(key,indexRoadSurface(mesh.geometry));
+      }
+    }
+    const rec=buildMajorTile(key,gx,gz,true);
+    removeMajorOverlay(key);
+    if(rec){
+      group.add(rec.root);
+      major5mOverlays.set(key,rec.root);
+      fineSurfaces.set(key,rec.surface);
+      const coarse=coarseMajor.get(key);
+      if(coarse)coarse.root.visible=false;
     }
     onRoadSurfaceChange?.(gx,gz);
   }
 
-  function depressCoarseMajorInCell(gx, gz) {
-    const x0 = gx * 1000 - 8, x1 = (gx + 1) * 1000 + 8;
-    const z0 = gz * 1000 - 8, z1 = (gz + 1) * 1000 + 8;
-    for (const mesh of [majorRoadsMesh, majorLinesMesh]) {
-      const pos = mesh?.geometry?.attributes?.position;
-      if (!pos) continue;
-      let dirty = false;
-      for (let i = 0; i < pos.count; i++) {
-        const vx = pos.getX(i), vz = pos.getZ(i);
-        if (vx < x0 || vx > x1 || vz < z0 || vz > z1) continue;
-        pos.setY(i, getGroundY(vx, vz) - 1.5);
-        dirty = true;
-      }
-      if (dirty) pos.needsUpdate = true;
-    }
+  function queueFine(gx,gz){
+    const key=tileKey(gx,gz);
+    if(has5mCell.has(key))pendingFine.set(key,[gx,gz]);
   }
 
-  function rebuildCell5mRoads(key, gx, gz) {
-    const cg = cellGroups.get(key);
-    if (cg) {
-      const gMesh = cg.getObjectByName(`city_ground_${key}`);
-      if (gMesh) gMesh.visible = false;
-      const oldRoads = cg.getObjectByName(`city_roads_${key}`);
-      if (oldRoads) { oldRoads.removeFromParent(); oldRoads.geometry?.dispose(); }
-      const segs = cellRoadsMap.get(key) || [];
-      const roadB = makeBucket();
-      for (const s of segs) {
-        if (s.cls === 0) appendRoadRibbon(roadB, null, s.width, s.cls, s.points, 0.16, 6);
-      }
-      const roadMesh=buildRoadSurface(roadB, cg, `city_roads_${key}`);
-      minorSurfaces.set(key,indexRoadSurface(roadMesh?.geometry));
-    }
-    depressCoarseMajorInCell(gx, gz);
-    rebuildMajor5mOverlay(key, gx, gz);
-  }
-
-  function refreshCellFor5m(key, gx, gz) {
-    if (disposed) return;
+  function refreshCellFor5m(key,gx,gz){
+    if(disposed)return;
     has5mCell.add(key);
-    rebuildCell5mRoads(key, gx, gz);
-    // Neighbor cells may have built their 28m blend borders while this cell was still coarse DEM.
-    for (const [nx, nz] of [[gx - 1, gz], [gx + 1, gz], [gx, gz - 1], [gx, gz + 1]]) {
-      const nk = `${nx}_${nz}`;
-      if (has5mCell.has(nk)) rebuildCell5mRoads(nk, nx, nz);
-    }
+    const mesh=cellGroups.get(key)?.getObjectByName('city_ground_'+key);
+    if(mesh)mesh.visible=false;
+    queueFine(gx,gz);
+    // Existing 28m terrain blends change when a cardinal neighbour arrives.
+    for(const [dx,dz] of adjacent4)queueFine(gx+dx,gz+dz);
+  }
+
+  function releaseTerrainCell(key,gx,gz){
+    if(disposed||!has5mCell.delete(key))return;
+    pendingFine.delete(key);
+    removeMajorOverlay(key);
+    restoreMinor(key);
+    const mesh=cellGroups.get(key)?.getObjectByName('city_ground_'+key);
+    if(mesh)mesh.visible=true;
+    for(const [dx,dz] of adjacent4)queueFine(gx+dx,gz+dz);
   }
 
   function releaseCell(key) {
@@ -530,8 +679,13 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
     cellGroups.delete(key);
     cellRoadsMap.delete(key);
     minorSurfaces.delete(key);
+    coarseMinor.delete(key);
+    fineMinor.delete(key);
     evictedCount++;
-    if (onMapChange) onMapChange();
+    if (!disposed && onMapChange){
+      const [gx,gz]=key.split('_').map(Number);
+      onMapChange(gx,gz);
+    }
   }
 
   fetch(`${baseUrl}index.json?v=31`)
@@ -549,14 +703,15 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       ready = true;
 
       // 常駐の全市幹線道路＋中央破線＋鉄道（3ドローコール）
-      const roadB = makeBucket();
-      const dashB = makeBucket();
-      for (const rd of majorRoads) {
-        appendRoadRibbon(roadB, dashB, rd.width, rd.cls, rd.points, 0.075, 24);
+      majorTiles=buildMajorTileIndex(majorRoads);
+      for(const key of majorTiles.keys()){
+        const [gx,gz]=key.split('_').map(Number);
+        const rec=buildMajorTile(key,gx,gz,false);
+        if(rec){
+          coarseMajor.set(key,rec);
+          group.add(rec.root);
+        }
       }
-      majorRoadsMesh = buildRoadSurface(roadB, group, 'city_major_roads');
-      coarseSurface=indexRoadSurface(majorRoadsMesh?.geometry);
-      majorLinesMesh = buildMesh(THREE, dashB, lineMat, group, 'city_major_lines');
 
       railPolylines = [];
       for (const line of json.rail || []) {
@@ -571,12 +726,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         for (const pts of railPolylines) appendRoadRibbon(railB, null, 9.6, 0, pts, 0.18, 36);
         buildMesh(THREE, railB, railMat, group, 'city_railways');
       }
-      // If any 5m terrain cells finished loading before city-roads index, depress coarse major & overlay 5m roads now.
-      for (const key of has5mCell) {
-        const [gx, gz] = key.split('_').map(Number);
-        depressCoarseMajorInCell(gx, gz);
-        rebuildMajor5mOverlay(key, gx, gz);
-      }
+      for(const key of has5mCell)queueFine(...key.split('_').map(Number));
 
       if (onMapChange) onMapChange();
     })
@@ -596,21 +746,17 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       const gx=Math.floor(x/1000),gz=Math.floor(z/1000),k=gx+'_'+gz;
       let y=-Infinity;
       const near=(q)=>{
-        const a=fineSurfaces.get(q)?.sample(x,z),b=minorSurfaces.get(q)?.sample(x,z);
+        const a=(fineSurfaces.get(q) || coarseMajor.get(q)?.surface)?.sample(x,z),b=minorSurfaces.get(q)?.sample(x,z);
         if(a!=null)y=Math.max(y,a);
         if(b!=null)y=Math.max(y,b);
       };
       near(k);
-      // Only overlap neighbours along the visible tile border.
+      // Minor source segments and their width may extend across the cell border.
       const sx=x-gx*1000,sz=z-gz*1000;
-      const dx=sx<20?-1:sx>980?1:0,dz=sz<20?-1:sz>980?1:0;
+      const dx=sx<60?-1:sx>940?1:0,dz=sz<60?-1:sz>940?1:0;
       if(dx)near((gx+dx)+'_'+gz);
       if(dz)near(gx+'_'+(gz+dz));
       if(dx&&dz)near((gx+dx)+'_'+(gz+dz));
-      if(!has5mCell.has(k)){
-        const c=coarseSurface?.sample(x,z);
-        if(c!=null)y=Math.max(y,c);
-      }
       return Number.isFinite(y)?y:null;
     },
     getRoadSurfacesForCell(gx,gz) {
@@ -631,8 +777,19 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       }
       return out;
     },
+    getCellRoadsNear(gx,gz){
+      const out=[];
+      // Preserve original residency/insertion order for stable roadside seeds.
+      for(const [key,segs] of cellRoadsMap){
+        const [x,z]=key.split('_').map(Number);
+        if(Math.abs(x-gx)>1||Math.abs(z-gz)>1)continue;
+        for(const s of segs)out.push(s);
+      }
+      return out;
+    },
     update(player) {
       if (!ready || !player || disposed) return;
+      processFine(player);
       const now = Date.now();
       if (!scanGate.shouldScan(player, now)) return;
       const px = player.x, pz = player.z;
@@ -687,12 +844,14 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       }
     },
     hasCell: (gx, gz) => cellSet.has(`${gx}_${gz}`),
-    refreshCellFor5m,
+    refreshCellFor5m, releaseTerrainCell,
     getStats: () => ({
       ready,
       majorCount: majorRoads.length,
       cellCount: cellList.length,
       resident: [...cellGroups.keys()],
+      fineMajor: [...major5mOverlays.keys()],
+      queuedFine: [...pendingFine.keys()],
       loaded: loadedCount,
       evicted: evictedCount,
     }),
@@ -701,14 +860,15 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       for (const ac of loading.values()) ac.abort();
       loading.clear();
       for (const key of [...cellGroups.keys()]) releaseCell(key);
-      for (const ov of major5mOverlays.values()) {
-        ov.removeFromParent();
-        ov.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      }
-      major5mOverlays.clear();
+      for(const key of major5mOverlays.keys())removeMajorOverlay(key);
+      pendingFine.clear();
+      has5mCell.clear();
+      majorTiles.clear();
+      coarseMajor.clear();
+      fineMinor.clear();
+      coarseMinor.clear();
       minorSurfaces.clear();
       fineSurfaces.clear();
-      coarseSurface=null;
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       shadedRoad.dispose();
       lineMat.dispose();

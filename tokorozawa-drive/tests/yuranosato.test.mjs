@@ -82,7 +82,6 @@ test('outer 4km roads clip beyond 2002m and sync bordering 5m cells including Yu
   assert.match(mihara, /gx>=-3 && gx<=2 && gz>=-3 && gz<=2/);
   assert.match(mihara, /syncOuterMeshesForRegion\(-2060, 2060, -2060, 2060\)/);
   assert.match(mihara, /key==='2_0'\|\|key==='1_0'/);
-  const cityRoads = readFileSync(new URL('../js/city-roads.js', import.meta.url), 'utf8');
-  assert.match(cityRoads, /function rebuildCell5mRoads\(/);
-  assert.match(cityRoads, /\[\[gx - 1, gz\], \[gx \+ 1, gz\], \[gx, gz - 1\], \[gx, gz \+ 1\]\]/);
+  // Actual ownership, the neighbouring-cell queue, and coarse fallback are
+  // exercised against rendered mesh coordinates in city-roads-streaming.test.mjs.
 });

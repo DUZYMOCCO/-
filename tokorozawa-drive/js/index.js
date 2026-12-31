@@ -9,9 +9,9 @@ import { YURA_START } from './yura-site.js?v=67';
 import { RURAL_START } from './rural-site.js?v=67';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=67';
 import { createCityPlan } from './city-plan.js?v=67';
-import { createRoadMap } from './road-map.js?v=67';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=68';
-import { Konbini3DView } from './scene-controller.js?v=68';
+import { createRoadMap } from './road-map.js?v=69';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=69';
+import { Konbini3DView } from './scene-controller.js?v=69';
 import { getApartmentRoomLabel } from './home-apartment.js?v=67';
 import {
   unlockSfx,
@@ -842,7 +842,7 @@ export default {
     const mode = isSpectate ? (g.player.travelMode || 'walk') : 'walk';
     this.rootEl.classList.toggle('is-title', g.phase === 'title');
     this.rootEl.classList.toggle('is-spectate', isSpectate);
-    this.roadMap.update(mode==='drive'?g.player:null,this.view.store.miharaTown.getRoadMap());
+    this.roadMap.update(mode==='drive'?g.player:null,()=>this.view.store.miharaTown.getRoadMap());
     if (isSpectate) {
       let hudText = "";
       if (g.player.insideHome) {
