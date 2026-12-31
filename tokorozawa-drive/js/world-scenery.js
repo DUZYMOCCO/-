@@ -7,6 +7,7 @@
  * 3) 所沢温泉 湯楽の里（0570-072）保護ゾーンは絶対ノータッチ。
  */
 import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
+import { buildCountryRoadside, COUNTRY_VERGE, COUNTRY_ROADSIDE_ENABLED, inCountryShopClearance } from './country-roadside.js?v=64';
 import { SITE } from './rural-site.js?v=41';
 import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=63';
 import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=61';
@@ -38,6 +39,8 @@ export function createWorldScenery(scene, town) {
     shopPaving.delete(shop.id);
   }
   let ruralShared = null;
+  let countryRoadside = null;
+
   let festShared = null;
   let activeRural = null;
   let activeRuralId = null;
@@ -59,7 +62,7 @@ export function createWorldScenery(scene, town) {
   let activeRoadMask = null;
   const siteCells = new Map();
   function roadMaskWhenReady(site, roads) {
-    if(!roads?.getCellRoadsAt)return (x,z,r)=>inShopPlantingClearance(x,z,r)||inPlacePlantingClearance(x,z,r);
+    if(!roads?.getCellRoadsAt)return (x,z,r)=>inShopPlantingClearance(x,z,r)||inPlacePlantingClearance(x,z,r)||inCountryShopClearance(x,z,r);
     let bounds=siteCells.get(site.id);
     if(!bounds){
       bounds=vegetationRoadCells(site);
@@ -73,7 +76,7 @@ export function createWorldScenery(scene, town) {
       sideRoads.push(paths);
     }
     const roadMask=buildVegetationRoadMask([...(roads.getMajorRoads?.()||[]),...sideRoads.flat()],bounds);
-    return (x,z,r)=>roadMask(x,z,r)||inShopPlantingClearance(x,z,r+3)||inPlacePlantingClearance(x,z,r+3);
+    return (x,z,r)=>roadMask(x,z,r)||inShopPlantingClearance(x,z,r+3)||inPlacePlantingClearance(x,z,r+3)||inCountryShopClearance(x,z,r);
   }
 
   function rebuildActiveRural(site) {
@@ -100,6 +103,21 @@ export function createWorldScenery(scene, town) {
       const roads = town.getCityRoads?.();
       const roadsReady = !!roads?.isReady?.();
       lastTod = tod;
+      if (COUNTRY_ROADSIDE_ENABLED) {
+        const {x,z}=COUNTRY_VERGE.center;
+        const range=Math.hypot(p.x-x,p.z-z);
+        if (range>470 && countryRoadside) { countryRoadside.dispose(); countryRoadside=null; }
+        if (range<390 && !countryRoadside && roadsReady &&
+            siteHas5m({x:3100,z:-110}) && siteHas5m({x:3180,z:15})) {
+          const south=roads.getCellRoadsAt(3,-1), north=roads.getCellRoadsAt(3,0);
+          if(south && north) {
+            ruralShared ||= createRuralSharedAssets();
+            countryRoadside=buildCountryRoadside(scene,town.getGroundY,
+              [...roads.getMajorRoads(),...south,...north],ruralShared.riceTex);
+          }
+        }
+        countryRoadside?.update(tod);
+      }
       const day = isDayTod(tod);
       for (const shop of siteStamps) {
         const site={x:shop.center[0],z:shop.center[1]};
@@ -164,6 +182,7 @@ export function createWorldScenery(scene, town) {
       }
     },
     refreshForCell(gx, gz) {
+      if(gx===3 && (gz===-1||gz===0) && countryRoadside){countryRoadside.dispose();countryRoadside=null;}
       for(const shop of siteStamps){
         const dx=shop.center[0]-(gx+.5)*1000,dz=shop.center[1]-(gz+.5)*1000;
         if(Math.abs(dx)<545&&Math.abs(dz)<545)removePaving(shop);
@@ -185,6 +204,7 @@ export function createWorldScenery(scene, town) {
     },
     getStats() {
       return {
+        countryRoadsideCount:countryRoadside?.count||0,
         activeRuralId,
         activeRuralHasWater: !!activeRural?.hasWater,
         activeRuralRoadLift,
@@ -196,6 +216,8 @@ export function createWorldScenery(scene, town) {
     },
     dispose() {
       breeze.dispose();
+      countryRoadside?.dispose();
+      countryRoadside=null;
       for(const shop of siteStamps)removePaving(shop);
       activeRural?.dispose();
       activeRural = null;

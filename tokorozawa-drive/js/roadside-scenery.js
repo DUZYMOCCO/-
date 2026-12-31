@@ -6,6 +6,7 @@
  */
 import {fixture,fixtureFall} from './drive.js?v=61';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
+import { inCountryShopClearance } from './country-roadside.js?v=64';
 import { inPlacePlantingClearance } from './roadside-places.js?v=61';
 import { inShopPlantingClearance } from './roadside-shops.js?v=61';
 import { isInReservedZone } from './reserved-zones.js?v=44';
@@ -223,7 +224,7 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
         const px = cx + rx * side * off;
         const pz = cz + rz * side * off;
         if (px < xMin || px >= xMax || pz < zMin || pz >= zMax) continue;
-        if (Math.max(Math.abs(px), Math.abs(pz)) < 520 || inShopPlantingClearance(px,pz) || inPlacePlantingClearance(px,pz)) continue;
+        if (Math.max(Math.abs(px), Math.abs(pz)) < 520 || inShopPlantingClearance(px,pz) || inPlacePlantingClearance(px,pz) || inCountryShopClearance(px,pz,1)) continue;
         if (minClearance(px, pz, segs, -1, 4.0) < 4.0) continue;
         const py = getGroundY(px, pz);
         const scale = 0.85 + hash01(px, pz, 31) * 0.62;
@@ -242,7 +243,7 @@ export function generateRoadsideLayout(gx, gz, majorRoads, cellRoads, getGroundY
     for (let i = 0; i < target * 2 && pines.length + broadleaves.length < maxTrees; i++) {
       const px = xMin + 24 + hash01(gx * 17 + i, gz * 31 + i, 71) * (CELL_SIZE - 48);
       const pz = zMin + 24 + hash01(gz * 29 + i, gx * 13 + i, 83) * (CELL_SIZE - 48);
-      if (isInsideSceneryZone(px, pz) || inShopPlantingClearance(px,pz) || inPlacePlantingClearance(px,pz)) continue;
+      if (isInsideSceneryZone(px, pz) || inShopPlantingClearance(px,pz) || inPlacePlantingClearance(px,pz) || inCountryShopClearance(px,pz,1)) continue;
       if (minClearance(px, pz, segs, -1, 6.2) < 6.2) continue;
       const py = getGroundY(px, pz);
       const scale = 0.90 + hash01(px, pz, 97) * 0.85;

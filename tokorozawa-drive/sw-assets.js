@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v30',
-  gameVersion: '1.14.2',
+  version: 'v31',
+  gameVersion: '1.14.3',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -27,6 +27,7 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'js/rural-water.js',
     'js/world-scenery-sites.js',
     'js/world-scenery.js',
+    'js/country-roadside.js',
     'assets/textures/rural/grove.webp',
     'assets/textures/rural/tea.webp',
     'assets/textures/rural/rice.webp',
