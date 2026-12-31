@@ -1,12 +1,20 @@
 /**
- * 50Fエレベーター UI モジュール（v1.2.0 実写ホラー拡充＋1階ずつモード）
- * 「閉」ボタン1つで人間4種だけを乗せ、異変16種（擬態8＋純怪物8）を締め出して1階を目指す。
+ * 50Fエレベーター UI モジュール（v1.3.0 宇宙船モード追加）
+ * ビルモード（ふつう / むずかしい / 1階ずつ）と
+ * 宇宙船モード（DECK 50→01 脱出ポッド格納庫・乗員3種・異星体8種）を1画面で切り替えて遊ぶ。
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
 import { sound } from '../../common/js/audio.js?v=151';
-import { ElevatorGame, DIFFICULTIES, CLOSE_DEBOUNCE, ANOMALY_CATALOG } from './engine.js?v=4';
-import { ElevatorRenderer } from './renderer.js?v=4';
+import {
+  ElevatorGame,
+  DIFFICULTIES,
+  resolveDifficultyId,
+  CLOSE_DEBOUNCE,
+  ANOMALY_CATALOG,
+  SPACE_ANOMALY_CATALOG,
+} from './engine.js?v=6';
+import { ElevatorRenderer } from './renderer.js?v=6';
 import {
   unlockSfx,
   playChime,
@@ -20,10 +28,17 @@ import {
   playClear,
   playBlackout,
   playBlinkStatic,
-} from './sfx.js?v=4';
+  playSpaceChime,
+  playAirlockDoor,
+  playSpaceReveal,
+  playAcidSizzle,
+  playZeroGHum,
+  playHullBreach,
+  playSpaceClear,
+} from './sfx.js?v=6';
 
 const STATS_KEY = 'elevator50f_stats_v1';
-const ASSET_VER = 'v=3';
+const ASSET_VER = 'v=4';
 const ASSET_FILES = [
   'bg-hallway-normal',
   'bg-hallway-red',
@@ -48,6 +63,21 @@ const ASSET_FILES = [
   'monster-doll',
   'monster-shadow-tall',
   'monster-nurse',
+  // 宇宙船モード
+  'space-bg-normal',
+  'space-bg-red',
+  'space-bg-breach',
+  'space-crew-astronaut',
+  'space-crew-engineer',
+  'space-crew-medic',
+  'space-mimic-visor',
+  'space-mimic-android',
+  'space-mimic-spore',
+  'space-alien-xeno',
+  'space-alien-crawler',
+  'space-alien-parasite',
+  'space-alien-stalker',
+  'space-alien-eye',
 ];
 
 let preloadedAssets = null;
@@ -78,18 +108,20 @@ function preloadAssets() {
 }
 
 function defaultStats() {
-  return {
-    normal: { bestRescued: 0, clears: 0 },
-    hard: { bestRescued: 0, clears: 0 },
-    all_floors: { bestRescued: 0, clears: 0 },
+  const out = {
     seenAnomalies: [],
+    seenSpaceAnomalies: [],
   };
+  for (const key of Object.keys(DIFFICULTIES)) {
+    out[key] = { bestRescued: 0, clears: 0 };
+  }
+  return out;
 }
 
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/elevator.css?v=4', import.meta.url).href),
+      loadCss(new URL('../css/elevator.css?v=6', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -101,13 +133,16 @@ export default {
     this.rafId = null;
     this.overModalTimer = null;
     this.lastTime = 0;
-    this.selectedDiff = 'normal';
+    this.selectedMode = 'building';
+    this.selectedTier = 'normal';
+    this.selectedDiff = resolveDifficultyId(this.selectedMode, this.selectedTier);
 
     const rawStats = storage.get(STATS_KEY, {}) || {};
     this.stats = {
       ...defaultStats(),
       ...rawStats,
       seenAnomalies: Array.isArray(rawStats.seenAnomalies) ? rawStats.seenAnomalies.slice() : [],
+      seenSpaceAnomalies: Array.isArray(rawStats.seenSpaceAnomalies) ? rawStats.seenSpaceAnomalies.slice() : [],
     };
 
     this.game = new ElevatorGame(this.selectedDiff);
@@ -127,6 +162,7 @@ export default {
     this.resizeObserver.observe(this.viewportEl);
 
     this.updateSoundBtn();
+    this.applyThemeUI();
     this.updateBestText();
     this.syncHUD();
 
@@ -138,7 +174,7 @@ export default {
 
   buildDOM() {
     this.container.innerHTML = `
-      <div class="elev-root">
+      <div class="elev-root" id="elev-root">
         <header class="elev-header">
           <button type="button" class="elev-icon-btn elev-back-btn" id="elev-back" aria-label="工房にもどる">‹</button>
           <div class="elev-led-panel" aria-live="polite">
@@ -159,12 +195,19 @@ export default {
           <!-- タイトルモーダル -->
           <div class="elev-modal" id="elev-title-modal">
             <div class="elev-modal-card">
-              <div class="elev-modal-title">50Fエレベーター</div>
-              <div class="elev-modal-sub">人間だけ乗せて1階へ。<br>化け物が入る前に「閉」を押せ。</div>
-              <div class="elev-diff-row">
-                <button type="button" class="elev-diff-btn active" data-diff="normal">ふつう</button>
-                <button type="button" class="elev-diff-btn" data-diff="hard">むずかしい</button>
-                <button type="button" class="elev-diff-btn" data-diff="all_floors">1階ずつ</button>
+              <div class="elev-modal-title" id="elev-title-heading">50Fエレベーター</div>
+              <div class="elev-modal-sub" id="elev-title-sub">人間だけ乗せて1階へ。<br>化け物が入る前に「閉」を押せ。</div>
+              <div class="elev-select-stack">
+                <div class="elev-mode-row">
+                  <button type="button" class="elev-diff-btn active" data-mode="building">50Fビル</button>
+                  <button type="button" class="elev-diff-btn" data-mode="all_floors">1階ずつ</button>
+                  <button type="button" class="elev-diff-btn" data-mode="spaceship">宇宙船</button>
+                </div>
+                <div class="elev-tier-row">
+                  <button type="button" class="elev-diff-btn active" data-tier="normal">ふつう</button>
+                  <button type="button" class="elev-diff-btn" data-tier="hard">むずかしい</button>
+                  <button type="button" class="elev-diff-btn" data-tier="extreme">激ムズ</button>
+                </div>
               </div>
               <div class="elev-best-line" id="elev-title-best"></div>
               <div class="elev-anomaly-count" id="elev-title-anomalies"></div>
@@ -180,7 +223,7 @@ export default {
               <div class="elev-stats-grid">
                 <div class="elev-stat-box">
                   <div class="elev-stat-val" id="elev-over-floor">50F</div>
-                  <div class="elev-stat-lbl">到達階</div>
+                  <div class="elev-stat-lbl" id="elev-over-floor-lbl">到達階</div>
                 </div>
                 <div class="elev-stat-box">
                   <div class="elev-stat-val" id="elev-over-rescued">0</div>
@@ -188,7 +231,7 @@ export default {
                 </div>
                 <div class="elev-stat-box">
                   <div class="elev-stat-val" id="elev-over-escapes">0</div>
-                  <div class="elev-stat-lbl">阻止</div>
+                  <div class="elev-stat-lbl" id="elev-over-escapes-lbl">阻止</div>
                 </div>
               </div>
               <div class="elev-btn-row">
@@ -201,7 +244,7 @@ export default {
           <!-- クリアモーダル -->
           <div class="elev-modal hidden" id="elev-clear-modal">
             <div class="elev-modal-card">
-              <div class="elev-modal-title clear">1F 到着</div>
+              <div class="elev-modal-title clear" id="elev-clear-heading">1F 到着</div>
               <div class="elev-rank" id="elev-clear-rank">A</div>
               <div class="elev-modal-sub" id="elev-clear-epilogue"></div>
               <div class="elev-stats-grid">
@@ -211,11 +254,11 @@ export default {
                 </div>
                 <div class="elev-stat-box">
                   <div class="elev-stat-val" id="elev-clear-missed">0</div>
-                  <div class="elev-stat-lbl">見送り</div>
+                  <div class="elev-stat-lbl" id="elev-clear-missed-lbl">見送り</div>
                 </div>
                 <div class="elev-stat-box">
                   <div class="elev-stat-val" id="elev-clear-escapes">0</div>
-                  <div class="elev-stat-lbl">阻止</div>
+                  <div class="elev-stat-lbl" id="elev-clear-escapes-lbl">阻止</div>
                 </div>
               </div>
               <div class="elev-anomaly-count" id="elev-clear-anomalies"></div>
@@ -230,13 +273,14 @@ export default {
         <footer class="elev-panel">
           <button type="button" class="elev-close-btn" id="elev-close-btn" disabled aria-label="閉める">
             <span class="elev-close-icon">▶◀</span>
-            <span>閉</span>
+            <span id="elev-close-label">閉</span>
           </button>
         </footer>
       </div>
     `;
 
     const q = (sel) => this.container.querySelector(sel);
+    this.rootEl = q('#elev-root');
     this.viewportEl = q('#elev-viewport');
     this.canvas = q('#elev-canvas');
     this.floorEl = q('#elev-floor');
@@ -245,9 +289,14 @@ export default {
     this.soundBtn = q('#elev-sound');
     this.toastEl = q('#elev-toast');
     this.closeBtn = q('#elev-close-btn');
+    this.closeLabelEl = q('#elev-close-label');
     this.titleModal = q('#elev-title-modal');
+    this.titleHeadingEl = q('#elev-title-heading');
+    this.titleSubEl = q('#elev-title-sub');
+    this.startBtnEl = q('#elev-start-btn');
     this.overModal = q('#elev-over-modal');
     this.clearModal = q('#elev-clear-modal');
+    this.clearHeadingEl = q('#elev-clear-heading');
     this.titleBestEl = q('#elev-title-best');
     this.titleAnomEl = q('#elev-title-anomalies');
 
@@ -266,18 +315,33 @@ export default {
       }
     });
 
-    this.diffBtns = Array.from(this.container.querySelectorAll('.elev-diff-btn'));
-    for (const btn of this.diffBtns) {
+    this.modeBtns = Array.from(this.container.querySelectorAll('[data-mode]'));
+    this.tierBtns = Array.from(this.container.querySelectorAll('[data-tier]'));
+    const applySelection = () => {
+      unlockSfx();
+      playButtonClick();
+      this.selectedDiff = resolveDifficultyId(this.selectedMode, this.selectedTier);
+      this.modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === this.selectedMode));
+      this.tierBtns.forEach((b) => b.classList.toggle('active', b.dataset.tier === this.selectedTier));
+      this.game.setDifficulty(this.selectedDiff);
+      this.applyThemeUI();
+      this.updateBestText();
+      this.syncHUD();
+    };
+    for (const btn of this.modeBtns) {
       btn.addEventListener('click', () => {
-        unlockSfx();
-        playButtonClick();
-        this.selectedDiff = DIFFICULTIES[btn.dataset.diff] ? btn.dataset.diff : 'normal';
-        this.diffBtns.forEach((b) => b.classList.toggle('active', b.dataset.diff === this.selectedDiff));
-        this.updateBestText();
+        this.selectedMode = btn.dataset.mode;
+        applySelection();
+      });
+    }
+    for (const btn of this.tierBtns) {
+      btn.addEventListener('click', () => {
+        this.selectedTier = btn.dataset.tier;
+        applySelection();
       });
     }
 
-    q('#elev-start-btn').addEventListener('click', () => this.startRun());
+    this.startBtnEl.addEventListener('click', () => this.startRun());
     q('#elev-over-retry').addEventListener('click', () => this.startRun());
     q('#elev-clear-retry').addEventListener('click', () => this.startRun());
     q('#elev-over-title').addEventListener('click', () => this.returnToTitle());
@@ -287,6 +351,35 @@ export default {
       e.preventDefault();
       this.triggerClose();
     });
+  },
+
+  isSpaceMode() {
+    return this.game.themeMode === 'spaceship';
+  },
+
+  formatFloor(f) {
+    const num = Math.max(1, Math.min(50, Math.round(f)));
+    return this.isSpaceMode() ? `D${String(num).padStart(2, '0')}` : `${num}F`;
+  },
+
+  applyThemeUI() {
+    const isSpace = this.isSpaceMode();
+    const isExtreme = this.selectedTier === 'extreme';
+    this.rootEl.classList.toggle('space-mode', isSpace);
+    this.rootEl.classList.toggle('extreme-mode', isExtreme);
+    this.titleHeadingEl.textContent = isSpace ? '50D 宇宙船リフト' : '50Fエレベーター';
+    this.titleSubEl.innerHTML = isSpace
+      ? '乗員だけ乗せて脱出デッキへ。<br>異星体が入る前に「封鎖」を押せ。'
+      : '人間だけ乗せて1階へ。<br>化け物が入る前に「閉」を押せ。';
+    this.startBtnEl.textContent = isSpace ? '降下開始' : '降りる';
+    this.closeLabelEl.textContent = isSpace ? '封鎖' : '閉';
+    this.closeBtn.setAttribute('aria-label', isSpace ? '封鎖する' : '閉める');
+    this.clearHeadingEl.textContent = isSpace ? 'D01 脱出成功' : '1F 到着';
+    const q = (sel) => this.container.querySelector(sel);
+    q('#elev-over-floor-lbl').textContent = isSpace ? '到達デッキ' : '到達階';
+    q('#elev-over-escapes-lbl').textContent = isSpace ? '封鎖' : '阻止';
+    q('#elev-clear-escapes-lbl').textContent = isSpace ? '封鎖' : '阻止';
+    q('#elev-clear-missed-lbl').textContent = isSpace ? '隔離' : '見送り';
   },
 
   bindGlobalEvents() {
@@ -320,14 +413,23 @@ export default {
     const st = this.stats[this.selectedDiff] || { bestRescued: 0, clears: 0 };
     const label = DIFFICULTIES[this.selectedDiff].label;
     this.titleBestEl.textContent = `${label} 最高救助 ${st.bestRescued}人 / 踏破 ${st.clears}回`;
-    const seenCount = this.stats.seenAnomalies.length;
-    this.titleAnomEl.textContent = `遭遇した異変 ${seenCount} / ${ANOMALY_CATALOG.length}種`;
+    if (this.selectedMode === 'spaceship') {
+      this.titleAnomEl.textContent = `遭遇した異星体 ${this.stats.seenSpaceAnomalies.length} / ${SPACE_ANOMALY_CATALOG.length}種`;
+    } else {
+      this.titleAnomEl.textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
+    }
   },
 
   persistSeenAnomalies() {
-    const merged = new Set(this.stats.seenAnomalies);
-    for (const id of this.game.encounteredAnomalies) merged.add(id);
-    this.stats.seenAnomalies = Array.from(merged);
+    if (this.isSpaceMode()) {
+      const merged = new Set(this.stats.seenSpaceAnomalies);
+      for (const id of this.game.encounteredAnomalies) merged.add(id);
+      this.stats.seenSpaceAnomalies = Array.from(merged);
+    } else {
+      const merged = new Set(this.stats.seenAnomalies);
+      for (const id of this.game.encounteredAnomalies) merged.add(id);
+      this.stats.seenAnomalies = Array.from(merged);
+    }
     storage.set(STATS_KEY, this.stats);
   },
 
@@ -346,6 +448,7 @@ export default {
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
     this.game.start(this.selectedDiff);
+    this.applyThemeUI();
     this.syncHUD();
   },
 
@@ -355,7 +458,8 @@ export default {
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
     this.titleModal.classList.remove('hidden');
-    this.game.resetToTitle();
+    this.game.resetToTitle(this.selectedDiff);
+    this.applyThemeUI();
     this.updateBestText();
     this.syncHUD();
   },
@@ -370,24 +474,45 @@ export default {
   },
 
   processEvents() {
+    const isSpace = this.isSpaceMode();
     const events = this.game.drainEvents();
     for (const ev of events) {
-      if (ev.type === 'chime') playChime();
-      else if (ev.type === 'doorOpen') playDoorSlide(false);
-      else if (ev.type === 'doorClose') playDoorSlide(true);
-      else if (ev.type === 'step') playFootstep(ev.z, ev.isMonster, ev.scuttle);
-      else if (ev.type === 'reveal') playReveal();
-      else if (ev.type === 'blinkStep') playBlinkStatic();
-      else if (ev.type === 'blackout') playBlackout();
-      else if (ev.type === 'rescue') playRescue();
-      else if (ev.type === 'doorBangMonster') playDoorBang(true);
-      else if (ev.type === 'doorBangHuman') playDoorBang(false);
-      else if (ev.type === 'gameover') {
+      if (ev.type === 'chime') {
+        if (isSpace) playSpaceChime();
+        else playChime();
+      } else if (ev.type === 'doorOpen') {
+        if (isSpace) playAirlockDoor(false);
+        else playDoorSlide(false);
+      } else if (ev.type === 'doorClose') {
+        if (isSpace) playAirlockDoor(true);
+        else playDoorSlide(true);
+      } else if (ev.type === 'step') {
+        playFootstep(ev.z, ev.isMonster, ev.scuttle);
+      } else if (ev.type === 'reveal') {
+        if (isSpace) playSpaceReveal();
+        else playReveal();
+      } else if (ev.type === 'blinkStep') {
+        playBlinkStatic();
+      } else if (ev.type === 'blackout') {
+        playBlackout();
+      } else if (ev.type === 'zeroG') {
+        playZeroGHum();
+      } else if (ev.type === 'hullBreach') {
+        playHullBreach();
+      } else if (ev.type === 'rescue') {
+        playRescue();
+      } else if (ev.type === 'doorBangMonster') {
+        if (isSpace) playAcidSizzle();
+        else playDoorBang(true);
+      } else if (ev.type === 'doorBangHuman') {
+        playDoorBang(false);
+      } else if (ev.type === 'gameover') {
         playGameOver();
         this.persistSeenAnomalies();
         this.scheduleGameOver();
       } else if (ev.type === 'clear') {
-        playClear();
+        if (isSpace) playSpaceClear();
+        else playClear();
         this.showClear();
       }
     }
@@ -395,13 +520,12 @@ export default {
 
   scheduleGameOver() {
     this.clearOverTimer();
-    // ジャンプスケアの突進（0.62s）を見せてからモーダルを出す
     this.overModalTimer = setTimeout(() => {
       this.overModalTimer = null;
       if (this.destroyed || this.game.phase !== 'gameover') return;
       const q = (sel) => this.container.querySelector(sel);
       q('#elev-over-reason').textContent = this.game.gameOverReason;
-      q('#elev-over-floor').textContent = `${this.game.floor}F`;
+      q('#elev-over-floor').textContent = this.formatFloor(this.game.floor);
       q('#elev-over-rescued').textContent = String(this.game.rescued);
       q('#elev-over-escapes').textContent = String(this.game.narrowEscapes);
       this.overModal.classList.remove('hidden');
@@ -418,10 +542,9 @@ export default {
     };
     this.persistSeenAnomalies();
 
-    const overallBest = Math.max(
-      this.stats.normal?.bestRescued || 0,
-      this.stats.hard?.bestRescued || 0,
-      this.stats.all_floors?.bestRescued || 0
+    const overallBest = Object.keys(DIFFICULTIES).reduce(
+      (max, key) => Math.max(max, this.stats[key]?.bestRescued || 0),
+      0
     );
     storage.setHighScore('elevator-50f', overallBest);
 
@@ -431,14 +554,17 @@ export default {
     q('#elev-clear-rescued').textContent = `${this.game.rescued}/${this.game.totalHumans}`;
     q('#elev-clear-missed').textContent = String(this.game.missedHumans);
     q('#elev-clear-escapes').textContent = String(this.game.narrowEscapes);
-    q('#elev-clear-anomalies').textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
+    if (this.isSpaceMode()) {
+      q('#elev-clear-anomalies').textContent = `遭遇した異星体 ${this.stats.seenSpaceAnomalies.length} / ${SPACE_ANOMALY_CATALOG.length}種`;
+    } else {
+      q('#elev-clear-anomalies').textContent = `遭遇した異変 ${this.stats.seenAnomalies.length} / ${ANOMALY_CATALOG.length}種`;
+    }
     this.clearModal.classList.remove('hidden');
   },
 
   syncHUD() {
     const g = this.game;
-    const f = Math.max(1, Math.min(50, Math.round(g.displayFloor)));
-    this.floorEl.textContent = `${f}F`;
+    this.floorEl.textContent = this.formatFloor(g.displayFloor);
     this.arrowEl.classList.toggle('idle', g.phase !== 'moving');
     this.rescuedEl.textContent = String(g.rescued);
 

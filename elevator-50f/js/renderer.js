@@ -1,14 +1,14 @@
 /**
  * 50Fエレベーター 実写ホラー合成 Canvas2D レンダラー
- * 実写廊下背景3種＋実写開口フレーム・人間4種／異変10種 WebP スプライト合成・
- * 暗がりからの出現・擬態グリッチ変身・停電・金属扉の血痕・ジャンプスケア突進を描画。
+ * ビルモード（実写廊下3種・人間4種・異変16種）と
+ * 宇宙船モード（SF廊下3種・乗員3種・異星体8種・エアロック隔壁・無重力・減圧ミスト・酸液スマッジ）を描画。
  */
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-// 実写廊下画像（540x720）内の金属エレベーター開口部比率
+// 実写廊下画像（540x720）内の金属エレベーター開口部比率（宇宙船背景3種も同一座標に整列済み）
 const APERTURE_REL = { x0: 0.145, y0: 0.068, x1: 0.855, y1: 0.945 };
 
 export class ElevatorRenderer {
@@ -32,6 +32,20 @@ export class ElevatorRenderer {
     this.doorTex = this._buildDoorTexture();
     // フィルムグレイン質感キャッシュ
     this.grainTex = this._buildGrainTexture();
+    // 宇宙船用：無重力デブリ・減圧ミスト・星空の固定シードデータ
+    this.debris = Array.from({ length: 22 }, (_, i) => ({
+      x: ((i * 73) % 100) / 100,
+      y: ((i * 41) % 100) / 100,
+      r: 1.4 + (i % 4) * 0.9,
+      sp: 0.04 + (i % 5) * 0.02,
+      ph: i * 1.7,
+    }));
+    this.stars = Array.from({ length: 56 }, (_, i) => ({
+      x: ((i * 61 + 17) % 100) / 100,
+      y: ((i * 37 + 29) % 100) / 100,
+      r: 0.7 + (i % 3) * 0.55,
+      a: 0.35 + ((i * 19) % 60) / 100,
+    }));
   }
 
   setAssets(assets) {
@@ -97,13 +111,23 @@ export class ElevatorRenderer {
     return { dx, dy, dw, dh };
   }
 
-  _getBgImage(theme) {
-    const key =
-      theme === 'red'
-        ? 'bg-hallway-red'
-        : theme === 'ruin'
-        ? 'bg-hallway-ruin'
-        : 'bg-hallway-normal';
+  _getBgImage(theme, isSpace) {
+    let key;
+    if (isSpace) {
+      key =
+        theme === 'red'
+          ? 'space-bg-red'
+          : theme === 'breach'
+          ? 'space-bg-breach'
+          : 'space-bg-normal';
+    } else {
+      key =
+        theme === 'red'
+          ? 'bg-hallway-red'
+          : theme === 'ruin'
+          ? 'bg-hallway-ruin'
+          : 'bg-hallway-normal';
+    }
     const img = this.assets[key];
     return img && img.complete && img.naturalWidth > 0 ? img : null;
   }
@@ -118,6 +142,7 @@ export class ElevatorRenderer {
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
+    const isSpace = game.themeMode === 'spaceship';
 
     if (game.doorImpact && game.doorImpact.kind === 'monster') {
       this.smudgeTimer = 2.6;
@@ -132,7 +157,7 @@ export class ElevatorRenderer {
     let shakeX = 0;
     let shakeY = 0;
     if (game.phase === 'moving') {
-      shakeY = Math.sin(this.time * 44) * 1.15;
+      shakeY = Math.sin(this.time * (isSpace ? 52 : 44)) * 1.15;
     }
     if (game.doorImpact) {
       const mag = game.doorImpact.kind === 'monster' ? 8.5 : 2.6;
@@ -153,7 +178,8 @@ export class ElevatorRenderer {
         : game.currentFloor
         ? game.currentFloor.hallwayTheme
         : 'normal';
-    const bgImg = this._getBgImage(theme);
+    const spaceHazard = game.currentFloor ? game.currentFloor.spaceHazard || 'none' : 'none';
+    const bgImg = this._getBgImage(theme, isSpace);
     const flicker = game.currentFloor ? game.currentFloor.flicker : 0.18;
     const isBlackout = game.blackoutTimer > 0;
     const lightLevel = isBlackout ? 0.06 : this._computeFlicker(flicker);
@@ -171,11 +197,11 @@ export class ElevatorRenderer {
       };
       ctx.drawImage(bgImg, rect.dx, rect.dy, rect.dw, rect.dh);
     } else {
-      ctx.fillStyle = '#0b0e12';
+      ctx.fillStyle = isSpace ? '#060a10' : '#0b0e12';
       ctx.fillRect(0, 0, w, h);
     }
 
-    // ---- 開口部内部クリップ（廊下・暗がり・人物・鉄扉） ----
+    // ---- 開口部内部クリップ（廊下・暗がり・人物・鉄扉/エアロック） ----
     ctx.save();
     ctx.beginPath();
     ctx.rect(ap.x, ap.y, ap.w, ap.h);
@@ -183,28 +209,39 @@ export class ElevatorRenderer {
 
     const openAmt = game.phase === 'title' ? 0.62 : game.doorOpen;
     if (openAmt > 0.01) {
-      // 蛍光灯チラつき＋停電暗幕
+      // 蛍光灯チラつき＋停電暗幕（宇宙船時は赤い非常電源パルス）
       const darkAlpha = clamp(1 - lightLevel, 0, 0.94);
       if (darkAlpha > 0.01) {
         ctx.fillStyle = `rgba(3, 5, 8, ${darkAlpha * 0.92})`;
         ctx.fillRect(ap.x, ap.y, ap.w, ap.h);
       }
+      if (isSpace && isBlackout) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 18);
+        ctx.fillStyle = `rgba(190, 22, 32, ${0.14 + pulse * 0.16})`;
+        ctx.fillRect(ap.x, ap.y, ap.w, ap.h);
+      }
 
-      // 階数ステンシル（奥の暗い壁に薄く浮かび上がる）
+      // 階数/デッキ番号ステンシル（奥の暗い壁に薄く浮かび上がる）
       ctx.save();
+      const deckLabel = isSpace
+        ? `D${String(game.floor).padStart(2, '0')}`
+        : `${game.floor}F`;
       ctx.fillStyle =
         theme === 'red'
-          ? `rgba(255, 110, 110, ${0.26 * lightLevel})`
+          ? `rgba(255, 110, 110, ${0.28 * lightLevel})`
+          : isSpace
+          ? `rgba(103, 232, 249, ${0.24 * lightLevel})`
           : `rgba(220, 232, 230, ${0.2 * lightLevel})`;
       ctx.font = `700 ${Math.round(ap.w * 0.095)}px ui-monospace, Menlo, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`${game.floor}F`, ap.x + ap.w * 0.5, ap.y + ap.h * 0.36);
+      ctx.fillText(deckLabel, ap.x + ap.w * 0.5, ap.y + ap.h * 0.36);
       ctx.restore();
 
-      // タイトル画面の不穏な影（奥に佇む警備員異変）
+      // タイトル画面の不穏な影
       if (game.phase === 'title') {
-        const teaser = this._getSprite('mimic-fake-guard');
+        const teaserKey = isSpace ? 'space-mimic-visor' : 'mimic-fake-guard';
+        const teaser = this._getSprite(teaserKey);
         if (teaser) {
           const fh = ap.h * 0.44;
           const fw = fh * (384 / 512);
@@ -215,7 +252,7 @@ export class ElevatorRenderer {
             ap.y + ap.h * 0.72 - fh,
             fw,
             fh,
-            0.34,
+            isSpace ? 0.38 : 0.34,
             false
           );
         }
@@ -227,13 +264,26 @@ export class ElevatorRenderer {
           .filter((e) => e.state !== 'boarded' && e.state !== 'blocked' && e.spawnDelay <= 0)
           .sort((a, b) => b.z - a.z);
         for (const e of visible) {
-          this._drawEntity(ctx, ap, e, lightLevel, theme);
+          this._drawEntity(ctx, ap, e, lightLevel, theme, isSpace);
+        }
+      }
+
+      // 宇宙船専用ハザード環境オーバーレイ（開口部内）
+      if (isSpace && game.phase !== 'title') {
+        if (spaceHazard === 'zero_g') {
+          this._drawZeroGDebris(ctx, ap);
+        } else if (spaceHazard === 'hull_breach') {
+          this._drawBreachMist(ctx, ap);
         }
       }
     }
 
-    // 金属スライド扉
-    this._drawDoors(ctx, ap, openAmt, game.doorImpact, theme);
+    // スライド扉（ビル用 / 宇宙船エアロック隔壁）
+    if (isSpace) {
+      this._drawSpaceDoors(ctx, ap, openAmt, game.doorImpact, theme, spaceHazard);
+    } else {
+      this._drawDoors(ctx, ap, openAmt, game.doorImpact, theme);
+    }
 
     ctx.restore(); // 開口部クリップ解除
 
@@ -241,7 +291,6 @@ export class ElevatorRenderer {
     if (bgImg) {
       ctx.save();
       ctx.globalAlpha = 0.25;
-      // 左枠
       ctx.beginPath();
       ctx.rect(0, 0, ap.x + 2, h);
       ctx.rect(ap.x + ap.w - 2, 0, w - (ap.x + ap.w) + 2, h);
@@ -252,19 +301,43 @@ export class ElevatorRenderer {
       ctx.restore();
     }
 
-    // ゲームオーバー：カメラへ猛スピードで飛び込んでくるジャンプスケア！
-    if (game.phase === 'gameover') {
-      this._drawJumpScare(ctx, w, h, game);
+    // 宇宙船モード時の極小カメラOSD
+    if (isSpace && game.phase !== 'title' && game.phase !== 'gameover' && game.phase !== 'clear') {
+      this._drawSpaceOsd(ctx, ap, game.floor, spaceHazard);
     }
 
-    // 1Fクリア時の朝の光
+    // ゲームオーバー：カメラへ猛スピードで飛び込んでくるジャンプスケア！
+    if (game.phase === 'gameover') {
+      this._drawJumpScare(ctx, w, h, game, isSpace);
+    }
+
+    // クリア時の光演出（ビル：朝の光 / 宇宙船：星空と青い惑星光）
     if (game.phase === 'clear') {
-      const a = clamp(game.phaseTime * 0.85, 0, 0.72);
-      const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 12, w * 0.5, h * 0.48, h * 0.78);
-      grad.addColorStop(0, `rgba(255, 248, 220, ${a})`);
-      grad.addColorStop(1, `rgba(255, 210, 140, ${a * 0.12})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      if (isSpace) {
+        const a = clamp(game.phaseTime * 0.85, 0, 0.88);
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.44, 16, w * 0.5, h * 0.48, h * 0.82);
+        grad.addColorStop(0, `rgba(186, 230, 253, ${a * 0.65})`);
+        grad.addColorStop(0.45, `rgba(14, 116, 144, ${a * 0.52})`);
+        grad.addColorStop(1, `rgba(2, 6, 23, ${a * 0.86})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        for (const st of this.stars) {
+          const twinkle = 0.65 + 0.35 * Math.sin(this.time * 2.5 + st.x * 20);
+          ctx.fillStyle = `rgba(224, 242, 254, ${st.a * twinkle * a})`;
+          ctx.beginPath();
+          ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else {
+        const a = clamp(game.phaseTime * 0.85, 0, 0.72);
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 12, w * 0.5, h * 0.48, h * 0.78);
+        grad.addColorStop(0, `rgba(255, 248, 220, ${a})`);
+        grad.addColorStop(1, `rgba(255, 210, 140, ${a * 0.12})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
     }
 
     // 統一フィルムグレイン＆監視カメラ走査線＆ビネット
@@ -292,7 +365,6 @@ export class ElevatorRenderer {
     g.globalCompositeOperation = 'source-over';
     g.drawImage(img, 0, 0, s.width, s.height);
 
-    // 遠方の暗がりに自然に溶け込ませる
     if (darkness > 0.02 || redTint) {
       g.globalCompositeOperation = 'source-atop';
       if (redTint) {
@@ -308,15 +380,19 @@ export class ElevatorRenderer {
     ctx.drawImage(s, x, y, w, h);
   }
 
-  _drawEntity(ctx, ap, e, lightLevel, theme) {
+  _drawEntity(ctx, ap, e, lightLevel, theme, isSpace) {
     const p = clamp(1 - e.z, 0, 1);
     const persp = 0.26 + Math.pow(p, 1.38) * 0.94;
-    const footY = ap.y + ap.h * (0.50 + Math.pow(p, 1.24) * 0.46);
+    const isFloat = Boolean(e.floating);
+    const floatLift = isFloat
+      ? ap.h * (0.08 + 0.03 * Math.sin(this.time * 1.9 + e.jitterSeed * 12))
+      : 0;
+    const footY = ap.y + ap.h * (0.50 + Math.pow(p, 1.24) * 0.46) - floatLift;
     const heightBoost =
-      e.style === 'shadow_tall'
-        ? 1.14
-        : e.style === 'tall_stretch'
-        ? 1.08
+      e.style === 'shadow_tall' || e.style === 'hollow_suit'
+        ? 1.12
+        : e.style === 'tall_stretch' || e.style === 'xeno_hunter'
+        ? 1.07
         : e.style === 'doll'
         ? 0.78
         : 1.0;
@@ -332,11 +408,13 @@ export class ElevatorRenderer {
     const isClosePause = e.entryStyle === 'already_close' && e.pauseTimer > 0;
 
     const stride = e.stridePhase;
-    const bob = isBlink || isClosePause || isPeek
-      ? 0
-      : Math.abs(Math.sin(stride)) * figH * (isBursted ? 0.042 : 0.026);
+    const bob =
+      isBlink || isClosePause || isPeek || isFloat
+        ? 0
+        : Math.abs(Math.sin(stride)) * figH * (isBursted ? 0.042 : 0.026);
     let sway = isBlink ? 0 : Math.sin(stride * 0.5) * 0.022;
-    if (isPeek) sway = e.peekSide * 0.06;
+    if (isFloat && !isPeek && !isClosePause) sway = Math.sin(this.time * 1.3 + e.jitterSeed * 10) * 0.095;
+    else if (isPeek) sway = e.peekSide * 0.06;
     else if (isClosePause) sway = Math.sin(this.time * 18 + e.jitterSeed * 9) * 0.04;
     else if (isCeiling) sway = Math.sin(stride * 0.9) * 0.08;
     else if (isBursted) sway = Math.sin(stride * 0.8) * 0.065;
@@ -346,30 +424,32 @@ export class ElevatorRenderer {
     const laneX = isPeek
       ? (e.lane || 0) * ap.w * 0.34
       : (e.lane || 0) * corridorHalfW * converge;
-    const jitterMag = isCeiling ? 5.2 : isBursted ? 4.8 : isThreat && !isBlink ? 2.8 : 0;
+    const jitterMag = isCeiling ? 5.2 : isBursted ? 4.8 : isThreat && !isBlink && !isFloat ? 2.8 : 0;
     const cx =
       ap.x +
       ap.w * 0.5 +
       laneX +
       (jitterMag > 0 ? Math.sin(this.time * 42 + e.jitterSeed * 15) * jitterMag * persp : 0);
 
-    // 接地影（天井這いは天井側に控えめな影）
-    ctx.save();
-    ctx.fillStyle = `rgba(0, 0, 0, ${isCeiling ? 0.28 : 0.34 + p * 0.16})`;
-    ctx.beginPath();
-    if (isCeiling) {
-      const ceilShadowY = ap.y + ap.h * (0.28 - Math.pow(p, 1.1) * 0.20);
-      ctx.ellipse(cx, Math.max(ap.y + 4, ceilShadowY), figW * 0.30, Math.max(3, figH * 0.03), 0, 0, Math.PI * 2);
-    } else {
-      ctx.ellipse(cx, footY - 4, figW * 0.26, Math.max(2.5, figH * 0.022), 0, 0, Math.PI * 2);
+    // 接地影（浮遊中は床影を省略、スプライト下端余白に合わせて接地感を調整）
+    if (!isFloat) {
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 0, 0, ${isCeiling ? 0.28 : 0.42 + p * 0.16})`;
+      ctx.beginPath();
+      if (isCeiling) {
+        const ceilShadowY = ap.y + ap.h * (0.28 - Math.pow(p, 1.1) * 0.20);
+        ctx.ellipse(cx, Math.max(ap.y + 4, ceilShadowY), figW * 0.30, Math.max(3, figH * 0.03), 0, 0, Math.PI * 2);
+      } else {
+        const footAnchorY = isSpace ? footY - figH * 0.028 : footY - 4;
+        ctx.ellipse(cx, footAnchorY, figW * 0.26, Math.max(2.5, figH * 0.022), 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
     }
-    ctx.fill();
-    ctx.restore();
 
     const key = isThreat ? e.revealSpriteKey || e.spriteKey : e.spriteKey;
     const img = this._getSprite(key);
 
-    // 暗がりから光の下へ出てくる減衰
     const distDark = Math.pow(clamp(e.z, 0, 1), 1.65) * 0.72;
     const totalDark = clamp(distDark + (1 - lightLevel) * 0.68, 0, 0.92);
 
@@ -382,18 +462,16 @@ export class ElevatorRenderer {
         if (e.style !== 'crawler') {
           ctx.translate(0, -figH);
           ctx.scale(1, -1);
-          ctx.translate(0, 0);
         }
       } else {
         ctx.translate(cx, footY - bob);
         ctx.rotate(sway);
         if (isPeek && e.style === 'peeker' && e.peekSide < 0) {
-          ctx.scale(-1, 1); // 左ドア枠から覗く時は顔を廊下内側へ向ける
+          ctx.scale(-1, 1);
         }
       }
 
       if (isSnap || (isBlink && e.blinkFlash > 0)) {
-        // 擬態変身・瞬転の瞬間：残像＋横スライスグリッチ
         const snapP = isSnap ? 1 - e.revealTimer / 0.34 : clamp(e.blinkFlash / 0.16, 0, 1);
         ctx.save();
         ctx.globalAlpha = 0.5 * snapP;
@@ -429,11 +507,11 @@ export class ElevatorRenderer {
     const text = e.speech;
     if (text && p > 0.06 && p < 0.96) {
       const bubbleY = footY - figH * 0.96 - bob;
-      this._drawSpeechBubble(ctx, cx, Math.max(ap.y + 24, bubbleY), text);
+      this._drawSpeechBubble(ctx, cx, Math.max(ap.y + 24, bubbleY), text, isSpace);
     }
   }
 
-  _drawSpeechBubble(ctx, cx, y, text) {
+  _drawSpeechBubble(ctx, cx, y, text, isSpace = false) {
     ctx.save();
     const fontSize = clamp(Math.round(this.width * 0.036), 12, 15);
     ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
@@ -445,19 +523,276 @@ export class ElevatorRenderer {
     const bx = clamp(cx - bw / 2, 14, this.width - bw - 14);
     const by = y - bh / 2;
 
-    ctx.fillStyle = 'rgba(12, 18, 26, 0.84)';
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+    ctx.fillStyle = isSpace ? 'rgba(6, 16, 26, 0.86)' : 'rgba(12, 18, 26, 0.84)';
+    ctx.strokeStyle = isSpace ? 'rgba(103, 232, 249, 0.45)' : 'rgba(226, 232, 240, 0.42)';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, 10);
+    ctx.roundRect(bx, by, bw, bh, isSpace ? 6 : 10);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = isSpace ? '#e0f2fe' : '#f1f5f9';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
     ctx.restore();
+  }
+
+  _drawZeroGDebris(ctx, ap) {
+    ctx.save();
+    for (const d of this.debris) {
+      const x = ap.x + ((d.x + Math.sin(this.time * 0.4 + d.ph) * 0.04 + 1) % 1) * ap.w;
+      const y = ap.y + ((d.y - this.time * d.sp * 0.35 + 10) % 1) * ap.h;
+      ctx.fillStyle = d.r > 2.2 ? 'rgba(165, 243, 252, 0.34)' : 'rgba(203, 213, 225, 0.42)';
+      ctx.beginPath();
+      ctx.arc(x, y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawBreachMist(ctx, ap) {
+    ctx.save();
+    // 奥から手前へ吹き付ける減圧ミスト筋
+    for (let i = 0; i < 8; i++) {
+      const prog = (this.time * (0.9 + (i % 3) * 0.28) + i * 0.31) % 1;
+      const sx = ap.x + ap.w * (0.12 + ((i * 37) % 76) / 100);
+      const sy = ap.y + ap.h * (0.16 + prog * 0.78);
+      const len = ap.h * (0.12 + prog * 0.16);
+      const alpha = Math.sin(prog * Math.PI) * 0.22;
+      const grad = ctx.createLinearGradient(sx, sy - len * 0.4, sx, sy + len);
+      grad.addColorStop(0, 'rgba(224, 242, 254, 0)');
+      grad.addColorStop(0.5, `rgba(224, 242, 254, ${alpha})`);
+      grad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 4 + prog * 8;
+      ctx.beginPath();
+      ctx.moveTo(sx + Math.sin(this.time * 4 + i) * 6, sy - len * 0.3);
+      ctx.lineTo(sx - Math.sin(this.time * 3 + i) * 10, sy + len);
+      ctx.stroke();
+    }
+    // 時折散る配線スパーク
+    const sparkCycle = (this.time * 1.7) % 1;
+    if (sparkCycle < 0.08) {
+      const spx = ap.x + ap.w * (0.28 + 0.44 * Math.abs(Math.sin(Math.floor(this.time * 1.7) * 5.3)));
+      const spy = ap.y + ap.h * 0.18;
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 5; k++) {
+        const ang = k * 1.2 + this.time * 13;
+        ctx.beginPath();
+        ctx.moveTo(spx, spy);
+        ctx.lineTo(spx + Math.cos(ang) * (10 + k * 4), spy + Math.sin(ang) * 14 + 6);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawSpaceOsd(ctx, ap, floor, spaceHazard) {
+    ctx.save();
+    ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'top';
+    const x = ap.x + 10;
+    const y = ap.y + 10;
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.72)';
+    ctx.fillText(`DECK ${String(floor).padStart(2, '0')}`, x, y);
+    if (spaceHazard === 'zero_g') {
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.85)';
+      ctx.fillText('0G', x, y + 13);
+    } else if (spaceHazard === 'hull_breach') {
+      const blink = Math.floor(this.time * 4) % 2 === 0;
+      ctx.fillStyle = blink ? 'rgba(251, 146, 60, 0.92)' : 'rgba(251, 146, 60, 0.45)';
+      ctx.fillText('BREACH', x, y + 13);
+    }
+    ctx.restore();
+  }
+
+  _drawSpaceDoors(ctx, ap, doorOpen, impact, theme, spaceHazard) {
+    const o = clamp(doorOpen, 0, 1);
+    const half = ap.w * 0.5;
+    const panelW = half * (1 - o * 0.98);
+
+    const drawAirlockPanel = (x, isLeft) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, ap.y, panelW, ap.h);
+      ctx.clip();
+
+      ctx.drawImage(this.doorTex, x, ap.y, Math.max(panelW, 1), ap.h);
+
+      // 重いチタン鋼鉄シェーディング
+      const grad = ctx.createLinearGradient(x, 0, x + panelW, 0);
+      if (isLeft) {
+        grad.addColorStop(0, 'rgba(7, 11, 16, 0.76)');
+        grad.addColorStop(0.5, 'rgba(48, 62, 78, 0.30)');
+        grad.addColorStop(0.9, 'rgba(15, 23, 34, 0.62)');
+        grad.addColorStop(1, 'rgba(4, 7, 11, 0.96)');
+      } else {
+        grad.addColorStop(0, 'rgba(4, 7, 11, 0.96)');
+        grad.addColorStop(0.1, 'rgba(15, 23, 34, 0.62)');
+        grad.addColorStop(0.5, 'rgba(48, 62, 78, 0.30)');
+        grad.addColorStop(1, 'rgba(7, 11, 16, 0.76)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, ap.y, panelW, ap.h);
+
+      // 構造リブ（水平の補強梁）
+      ctx.fillStyle = 'rgba(12, 18, 26, 0.55)';
+      ctx.fillRect(x, ap.y + ap.h * 0.24, panelW, 10);
+      ctx.fillRect(x, ap.y + ap.h * 0.74, panelW, 10);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.fillRect(x, ap.y + ap.h * 0.24 + 10, panelW, 2);
+      ctx.fillRect(x, ap.y + ap.h * 0.74 + 10, panelW, 2);
+
+      // 黄黒ハザードストライプ（内側縁の上下）
+      const stripeW = Math.min(20, panelW);
+      const sx = isLeft ? x + panelW - stripeW - 6 : x + 6;
+      if (panelW > 18) {
+        for (const bandY of [ap.y + ap.h * 0.08, ap.y + ap.h * 0.84]) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(sx, bandY, stripeW, ap.h * 0.07);
+          ctx.clip();
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(sx, bandY, stripeW, ap.h * 0.07);
+          ctx.fillStyle = 'rgba(234, 179, 8, 0.72)';
+          for (let yy = bandY - 24; yy < bandY + ap.h * 0.09; yy += 12) {
+            ctx.beginPath();
+            ctx.moveTo(sx - 4, yy);
+            ctx.lineTo(sx + stripeW + 4, yy + 8);
+            ctx.lineTo(sx + stripeW + 4, yy + 13);
+            ctx.lineTo(sx - 4, yy + 5);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 非常灯の色反射
+      if (theme === 'red') {
+        ctx.fillStyle = 'rgba(200, 32, 32, 0.16)';
+        ctx.fillRect(x, ap.y, panelW, ap.h);
+      } else if (spaceHazard === 'hull_breach') {
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.10)';
+        ctx.fillRect(x, ap.y, panelW, ap.h);
+      }
+
+      // ゴム縁＆ステータスLEDシーム
+      const seamW = Math.min(7, panelW);
+      const seamX = isLeft ? x + panelW - seamW : x;
+      ctx.fillStyle = '#05080c';
+      ctx.fillRect(seamX, ap.y, seamW, ap.h);
+
+      const ledColor =
+        theme === 'red' || spaceHazard === 'hull_breach'
+          ? 'rgba(248, 113, 113, 0.85)'
+          : o > 0.04
+          ? 'rgba(251, 191, 36, 0.78)'
+          : 'rgba(56, 189, 248, 0.88)';
+      ctx.fillStyle = ledColor;
+      ctx.fillRect(isLeft ? seamX + 1 : seamX + seamW - 3, ap.y + 8, 2, ap.h - 16);
+
+      ctx.restore();
+    };
+
+    if (panelW > 0.5) {
+      drawAirlockPanel(ap.x, true);
+      drawAirlockPanel(ap.x + ap.w - panelW, false);
+    }
+
+    // 閉鎖時の電磁ロックバー
+    if (o < 0.05) {
+      const mx = ap.x + ap.w * 0.5;
+      ctx.save();
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = theme === 'red' ? '#f87171' : '#38bdf8';
+      ctx.lineWidth = 1.5;
+      for (const ry of [0.34, 0.66]) {
+        ctx.beginPath();
+        ctx.roundRect(mx - 14, ap.y + ap.h * ry - 7, 28, 14, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 異星体締め出し後の酸液スプラッシュ（蛍光グリーン飛沫＋不規則な垂れ筋＋腐食スモーク）
+    if (this.smudgeTimer > 0 && o < 0.18) {
+      const a = clamp(this.smudgeTimer / 2.6, 0, 1) * 0.78;
+      const sx = ap.x + ap.w * 0.5;
+      const sy = ap.y + ap.h * 0.48;
+      ctx.save();
+      const sg = ctx.createRadialGradient(sx, sy, 6, sx, sy, ap.w * 0.26);
+      sg.addColorStop(0, `rgba(163, 230, 53, ${a})`);
+      sg.addColorStop(0.45, `rgba(101, 163, 13, ${a * 0.46})`);
+      sg.addColorStop(1, 'rgba(20, 83, 45, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(ap.x, ap.y, ap.w, ap.h);
+
+      // 不規則な酸の飛沫ドット
+      const blobs = [
+        [-28, -22, 6.5], [-12, -16, 10], [8, -24, 5.5], [22, -12, 8.5],
+        [-19, 8, 7], [4, 2, 12], [29, 14, 5], [-34, 6, 4.5],
+        [15, 22, 6], [-8, 28, 5.5], [38, -28, 3.8], [-40, -14, 3.6],
+      ];
+      ctx.fillStyle = `rgba(190, 242, 100, ${a * 0.85})`;
+      for (const [bx, by, br] of blobs) {
+        ctx.beginPath();
+        ctx.ellipse(sx + bx, sy + by, br, br * 1.15, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 不規則に垂れ落ちる筋と先端の雫
+      const drips = [
+        [-22, -8, 48, 3.2], [-10, -14, 72, 4.0], [5, -6, 62, 3.6],
+        [19, -12, 44, 2.8], [28, 4, 34, 2.4],
+      ];
+      for (const [ox, oy, len, lw] of drips) {
+        ctx.strokeStyle = `rgba(163, 230, 53, ${a * 0.9})`;
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx + ox, sy + oy);
+        ctx.quadraticCurveTo(sx + ox + (ox > 0 ? 3 : -3), sy + oy + len * 0.5, sx + ox, sy + oy + len);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(217, 249, 157, ${a * 0.95})`;
+        ctx.beginPath();
+        ctx.arc(sx + ox, sy + oy + len, lw * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 腐食の薄い煙
+      for (let k = 0; k < 3; k++) {
+        const rise = (2.6 - this.smudgeTimer) * (14 + k * 5);
+        ctx.fillStyle = `rgba(217, 249, 157, ${a * (0.16 - k * 0.03)})`;
+        ctx.beginPath();
+        ctx.arc(
+          sx + (k - 1) * 18 + Math.sin(this.time * 3.5 + k * 1.4) * 7,
+          sy - 20 - rise - k * 12,
+          18 + k * 7,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 衝撃波
+    if (impact && o < 0.25) {
+      const a = clamp(impact.timer / 0.8, 0, 1);
+      ctx.save();
+      ctx.strokeStyle =
+        impact.kind === 'monster'
+          ? `rgba(163, 230, 53, ${a * 0.82})`
+          : `rgba(125, 211, 252, ${a * 0.5})`;
+      ctx.lineWidth = impact.kind === 'monster' ? 5 : 2;
+      const r = (1 - a) * ap.w * 0.52 + 18;
+      ctx.beginPath();
+      ctx.arc(ap.x + ap.w * 0.5, ap.y + ap.h * 0.5, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   _drawDoors(ctx, ap, doorOpen, impact, theme) {
@@ -471,7 +806,6 @@ export class ElevatorRenderer {
       ctx.rect(x, ap.y, panelW, ap.h);
       ctx.clip();
 
-      // ヘアライン質感テクスチャをタイル描画
       ctx.drawImage(this.doorTex, x, ap.y, Math.max(panelW, 1), ap.h);
 
       const grad = ctx.createLinearGradient(x, 0, x + panelW, 0);
@@ -489,13 +823,11 @@ export class ElevatorRenderer {
       ctx.fillStyle = grad;
       ctx.fillRect(x, ap.y, panelW, ap.h);
 
-      // 赤い非常灯の反射
       if (theme === 'red') {
         ctx.fillStyle = 'rgba(200, 32, 32, 0.14)';
         ctx.fillRect(x, ap.y, panelW, ap.h);
       }
 
-      // ゴム縁
       const seamW = Math.min(7, panelW);
       ctx.fillStyle = '#080a0d';
       ctx.fillRect(isLeft ? x + panelW - seamW : x, ap.y, seamW, ap.h);
@@ -507,7 +839,6 @@ export class ElevatorRenderer {
       drawPanel(ap.x + ap.w - panelW, false);
     }
 
-    // 怪物衝突後の閉じた扉に残る血痕・手形スマッジ
     if (this.smudgeTimer > 0 && o < 0.18) {
       const a = clamp(this.smudgeTimer / 2.6, 0, 1) * 0.65;
       const sx = ap.x + ap.w * 0.5;
@@ -518,7 +849,6 @@ export class ElevatorRenderer {
       sg.addColorStop(1, 'rgba(60, 4, 8, 0)');
       ctx.fillStyle = sg;
       ctx.fillRect(ap.x, ap.y, ap.w, ap.h);
-      // 引っかき筋
       ctx.strokeStyle = `rgba(90, 8, 12, ${a * 0.85})`;
       ctx.lineWidth = 3;
       for (const ox of [-18, -6, 7, 19]) {
@@ -530,7 +860,6 @@ export class ElevatorRenderer {
       ctx.restore();
     }
 
-    // 衝撃波
     if (impact && o < 0.25) {
       const a = clamp(impact.timer / 0.8, 0, 1);
       ctx.save();
@@ -547,13 +876,12 @@ export class ElevatorRenderer {
     }
   }
 
-  _drawJumpScare(ctx, w, h, game) {
+  _drawJumpScare(ctx, w, h, game, isSpace) {
     const t = game.phaseTime;
     const e = game.gameOverEntity;
     const key = e ? e.revealSpriteKey || e.spriteKey : null;
     const img = key ? this._getSprite(key) : null;
 
-    // 最初の0.65秒で画面いっぱいに猛突進
     const lunge = clamp(t / 0.34, 0, 1);
     const scale = 0.85 + Math.pow(lunge, 0.65) * 1.45;
     if (img) {
@@ -570,10 +898,9 @@ export class ElevatorRenderer {
       ctx.restore();
     }
 
-    // ストロボフラッシュ
     const strobe = t < 0.55 && Math.floor(t * 28) % 2 === 0;
     if (strobe) {
-      ctx.fillStyle = 'rgba(210, 16, 26, 0.42)';
+      ctx.fillStyle = isSpace ? 'rgba(132, 204, 22, 0.30)' : 'rgba(210, 16, 26, 0.42)';
       ctx.fillRect(0, 0, w, h);
     } else if (t < 0.8) {
       ctx.fillStyle = `rgba(120, 8, 16, ${0.42 * (1 - t / 0.8)})`;
@@ -582,7 +909,6 @@ export class ElevatorRenderer {
   }
 
   _drawAtmosphere(ctx, w, h, isGameOver) {
-    // 控えめなフィルムグレイン（背景と人物を1枚の写真に馴染ませる）
     const ox = Math.floor(Math.random() * 64);
     const oy = Math.floor(Math.random() * 64);
     ctx.save();
@@ -594,13 +920,11 @@ export class ElevatorRenderer {
     }
     ctx.restore();
 
-    // 薄い監視カメラ走査線
     ctx.fillStyle = isGameOver ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.11)';
     for (let y = 0; y < h; y += 4) {
       ctx.fillRect(0, y, w, 1);
     }
 
-    // 暗がりビネット
     const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.24, w * 0.5, h * 0.5, h * 0.72);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(0,0,0,0.62)');

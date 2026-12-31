@@ -2,8 +2,8 @@
 // このファイルはゲーム側の更新専用。バージョンを上げる＝このゲームのキャッシュだけが作り直される。
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['elevator-50f'] = {
-  version: 'v4',
-  gameVersion: '1.2.0',
+  version: 'v6',
+  gameVersion: '1.4.0',
   files: [
     'css/elevator.css',
     'js/index.js',
@@ -33,5 +33,19 @@ self.GAME_ASSETS['elevator-50f'] = {
     'assets/monster-doll.webp',
     'assets/monster-shadow-tall.webp',
     'assets/monster-nurse.webp',
+    'assets/space-bg-normal.webp',
+    'assets/space-bg-red.webp',
+    'assets/space-bg-breach.webp',
+    'assets/space-crew-astronaut.webp',
+    'assets/space-crew-engineer.webp',
+    'assets/space-crew-medic.webp',
+    'assets/space-mimic-visor.webp',
+    'assets/space-mimic-android.webp',
+    'assets/space-mimic-spore.webp',
+    'assets/space-alien-xeno.webp',
+    'assets/space-alien-crawler.webp',
+    'assets/space-alien-parasite.webp',
+    'assets/space-alien-stalker.webp',
+    'assets/space-alien-eye.webp',
   ]
 };

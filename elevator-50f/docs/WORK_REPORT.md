@@ -1,5 +1,60 @@
 # 50Fエレベーター — 作業報告（WORK_REPORT）
 
+## 2026-12-31 — v1.4.0 全モード3段階難易度（ふつう / むずかしい / 激ムズ）追加
+- **やったこと**:
+  - **全9通りの難易度体系（`engine.js`）**:
+    - 既存4キー（`normal` / `hard` / `all_floors` / `spaceship`）を維持したまま、`extreme` / `all_floors_hard` / `all_floors_extreme` / `spaceship_hard` / `spaceship_extreme` の5キーを追加。
+    - 各定義に `modeGroup` / `tier` を持たせ、`resolveDifficultyId(modeGroup, tier)` ヘルパーを追加。
+    - `激ムズ`（`extreme`）は停車数増・接近速度アップ・扉閉鎖短縮・早期から高緊張シナリオ投入・蛍光灯チラつき強化・`blink_teleport` 間隔短縮・`all_floors` の無人階減・宇宙船ハザード増（無重力 32% / 船体減圧 30%）。全9通りでフェアネス猶予・レーン分離・中立セリフ不変条件を維持。
+  - **2段×3ボタン選択UI＆激ムズ警告演出（`index.js` / `elevator.css`）**:
+    - 1段目（`50Fビル` / `1階ずつ` / `宇宙船`）× 2段目（`ふつう` / `むずかしい` / `激ムズ`）へ整理し、全9組み合わせの最高救助人数・踏破回数を個別保存。
+    - 激ムズ選択時に `.extreme-mode` 危険アクセント（深紅×ローズ発光／宇宙船時はシアン×レッド）を即時反映。
+  - **`sw-assets.js`**: `version: 'v6'` / `gameVersion: '1.4.0'`、内部 `?v=6` に更新。
+  - **テスト（`tests/engine.test.mjs`）**: 9通りのスケーリング・`resolveDifficultyId`・新規5難易度のフェアネス不変条件と完走テストを追加（全17件）。
+- **なぜ**:
+  - ユーザーからの「全てのモードにさらに難しいモードを出した上でプッシュして」の要望に応えるため。
+- **検証結果**:
+  - `node --test elevator-50f/tests/*.test.mjs`: **17/17 通過**（約172ms）。
+  - `node --check`: `index.js` / `engine.js` / `renderer.js` / `sfx.js` / `sw-assets.js` すべてエラーなし。
+  - ヘッドレス Chrome CDP（`390×844` 縦画面）で `50Fビル 激ムズ` / `宇宙船 激ムズ` タイトル画面を確認（`ERRS: []`）。
+- **残したこと**:
+  - iPhone Safari 実機での `激ムズ` テンポ・ボタン視認性確認。
+- **つまずいた点**:
+  - なし。
+
+## 2026-12-31 — v1.3.0 宇宙船モード（50D 宇宙船リフト）追加
+- **やったこと**:
+  - **SFホラー風アセット14点（WebP）を追加**:
+    - 宇宙船廊下背景3種（540×720 RGB WebP・開口部座標を既存 `APERTURE_REL = { x0: 0.145, y0: 0.068, x1: 0.855, y1: 0.945 }` に完全一致）: `space-bg-normal.webp` / `space-bg-red.webp` / `space-bg-breach.webp`
+    - 乗員3種（384×512 RGBA クロマキー透過 WebP）: `space-crew-astronaut.webp` / `space-crew-engineer.webp` / `space-crew-medic.webp`
+    - 擬態3種（各乗員と完全ペア）: `space-mimic-visor.webp`（バイザー寄生型） / `space-mimic-android.webp`（暴走シンセティック） / `space-mimic-spore.webp`（胞子感染型）
+    - 純異星体5種: `space-alien-xeno.webp`（漆黒の捕食者） / `space-alien-crawler.webp`（天井寄生虫） / `space-alien-parasite.webp`（無重力クラゲ体） / `space-alien-stalker.webp`（空洞スーツ体） / `space-alien-eye.webp`（生体監視ドローン）
+  - **シミュレーションエンジン（`engine.js`）**:
+    - `DIFFICULTIES.spaceship`（16デッキ停車・`themeMode: 'spaceship'`）、`SPACE_CREW_TYPES`（3種）、`SPACE_ANOMALY_CATALOG`（8種）、中立SFセリフを追加。
+    - 宇宙船専用ハザード `spaceHazard`（`zero_g` 無重力浮遊・`hull_breach` 船体減圧）、`setDifficulty()`、`zeroG` / `hullBreach` イベント、宇宙船専用の脱出ランクエピローグ4種を追加。
+  - **レンダラー（`renderer.js`）**:
+    - 宇宙船背景・タイトル影切替、`D50`〜`D01` ステンシル、極小OSD（`DECK XX` / `0G` / `BREACH`）、無重力浮遊＆デブリ、減圧ミスト＆スパーク、赤い非常電源パルス停電。
+    - チタン鋼鉄エアロック隔壁ドア（黄黒ハザードストライプ・ステータスLEDシーム・電磁ロックバー）、異星体締め出し後の蛍光グリーン酸液スプラッシュ（飛沫ドット・不規則な垂れ筋・腐食スモーク）、星空＆青い惑星光の脱出クリア演出。
+    - 接地影をスプライト下端余白に合わせて微調整。
+  - **効果音（`sfx.js`）**: `playSpaceChime` / `playAirlockDoor` / `playSpaceReveal` / `playAcidSizzle` / `playZeroGHum` / `playHullBreach` / `playSpaceClear` を追加。
+  - **UI・CSS・キャッシュ（`index.js` / `elevator.css` / `sw-assets.js`）**:
+    - モード選択を2×2の4ボタン（`ふつう` / `むずかしい` / `1階ずつ` / `宇宙船`）へ拡張。`宇宙船` 選択時にタイトル・LED・ボタン・図鑑（`遭遇した異星体 X / 8種`）・背景が即座にシアン系SFテーマへ切替。
+    - `.elev-root` 配下に `box-sizing: border-box` を適用し、単体表示時の右端クリッピングを解消。
+    - `sw-assets.js` を `version: 'v5'` / `gameVersion: '1.3.0'` に更新し新14 WebPを登録。内部 `?v=5` / `ASSET_VER = 'v=4'`。
+  - **単体テスト（`tests/engine.test.mjs`）**: 宇宙船モードのカタログ・フェアネス・全3クルー・全8異星体・全3背景・`zero_g`・`hull_breach`・完走テストを追加（全15件）。
+- **なぜ**:
+  - ユーザーからの「50Fエレベーターで少し毛色の違う、宇宙船を降りるモードにして」の要望に応え、既存ビルホラーを維持しつつSFサバイバル・ホラー体験を追加するため。
+- **検証結果**:
+  - `node --test elevator-50f/tests/*.test.mjs`: **15/15 通過**（約137ms）。
+  - `node --check`: `index.js` / `engine.js` / `renderer.js` / `sfx.js` / `sw-assets.js` すべてエラーなし。
+  - ヘッドレス Chrome CDP（`390×844` 縦画面）でタイトル通常/宇宙船、通常デッキ、無重力、船体減圧、エアロック酸液スプラッシュを確認（`ERRS: []`）。`box-sizing: border-box` 適用・接地影位置・酸液飛沫描画の改善後も再撮影して目視確認済み。
+- **残したこと**:
+  - 画像生成クォータ制限でプロシージャル合成した3体（`space-mimic-spore` / `space-alien-parasite` / `space-alien-eye`）は、必要に応じて後日クォータ回復後に実写生成版へ差し替え可能。
+  - iPhone Safari 実機での新SF効果音バランス・無重力/減圧演出の体感確認。
+- **つまずいた点**:
+  - 11枚生成した時点で画像生成 API が HTTP 429 クォータ制限に達したため、残り3枚を Pillow + NumPy で高精度に合成・ブラッシュアップし、コンタクトシートおよび2枚並びプレビューで品質を確認した。
+  - 初回の検証スクショで `.elev-root` に `box-sizing: border-box` がなく右端が切れていたこと、酸液スプラッシュの垂れ筋が直線的だったこと、足元影がやや低かったことを発見し修正・再確認済み。
+
 ## 2026-12-27 — v1.2.0 怪異16種へ拡充・出方6種追加・1階ずつモード実装
 - **やったこと**:
   - **新規実写ホラー怪異6体（`image-generator` ＋ クロマキー透過384×512 WebP化）**:

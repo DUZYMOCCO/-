@@ -1,16 +1,38 @@
 /**
  * 50Fエレベーター 純粋シミュレーションエンジン（DOM非依存）
- * 50Fから1Fへ降りるエレベーターで、人間4種だけを乗せて異変10種（擬態8＋純怪物2）を締め出す。
+ * 50Fから1Fへ降りるビルモード（人間4種・異変16種）と、
+ * DECK 50からDECK 01の脱出ポッド格納庫へ降りる宇宙船モード（乗員3種・異星体8種）。
  */
 
 export const START_FLOOR = 50;
 export const END_FLOOR = 1;
 
 export const DIFFICULTIES = {
-  normal: { id: 'normal', label: 'ふつう', stops: 15, stepMode: 'skip', doorCloseTime: 0.42, speedMul: 1.0, travelTime: 1.15 },
-  hard: { id: 'hard', label: 'むずかしい', stops: 18, stepMode: 'skip', doorCloseTime: 0.36, speedMul: 1.16, travelTime: 1.05 },
-  all_floors: { id: 'all_floors', label: '1階ずつ', stops: 48, stepMode: 'every', doorCloseTime: 0.40, speedMul: 1.06, travelTime: 0.56 },
+  // 50Fビル（スキップ下降）
+  normal: { id: 'normal', label: '50Fビル ふつう', modeGroup: 'building', tier: 'normal', themeMode: 'building', stops: 15, stepMode: 'skip', doorCloseTime: 0.42, speedMul: 1.0, travelTime: 1.15 },
+  hard: { id: 'hard', label: '50Fビル むずかしい', modeGroup: 'building', tier: 'hard', themeMode: 'building', stops: 18, stepMode: 'skip', doorCloseTime: 0.36, speedMul: 1.16, travelTime: 1.05 },
+  extreme: { id: 'extreme', label: '50Fビル 激ムズ', modeGroup: 'building', tier: 'extreme', themeMode: 'building', stops: 22, stepMode: 'skip', doorCloseTime: 0.31, speedMul: 1.32, travelTime: 0.92 },
+  // 1階ずつ（全48階連続）
+  all_floors: { id: 'all_floors', label: '1階ずつ ふつう', modeGroup: 'all_floors', tier: 'normal', themeMode: 'building', stops: 48, stepMode: 'every', doorCloseTime: 0.40, speedMul: 1.06, travelTime: 0.56 },
+  all_floors_hard: { id: 'all_floors_hard', label: '1階ずつ むずかしい', modeGroup: 'all_floors', tier: 'hard', themeMode: 'building', stops: 48, stepMode: 'every', doorCloseTime: 0.35, speedMul: 1.20, travelTime: 0.50 },
+  all_floors_extreme: { id: 'all_floors_extreme', label: '1階ずつ 激ムズ', modeGroup: 'all_floors', tier: 'extreme', themeMode: 'building', stops: 48, stepMode: 'every', doorCloseTime: 0.30, speedMul: 1.34, travelTime: 0.44 },
+  // 宇宙船（50D 宇宙船リフト）
+  spaceship: { id: 'spaceship', label: '宇宙船 ふつう', modeGroup: 'spaceship', tier: 'normal', themeMode: 'spaceship', stops: 16, stepMode: 'skip', doorCloseTime: 0.38, speedMul: 1.08, travelTime: 1.05 },
+  spaceship_hard: { id: 'spaceship_hard', label: '宇宙船 むずかしい', modeGroup: 'spaceship', tier: 'hard', themeMode: 'spaceship', stops: 19, stepMode: 'skip', doorCloseTime: 0.34, speedMul: 1.22, travelTime: 0.95 },
+  spaceship_extreme: { id: 'spaceship_extreme', label: '宇宙船 激ムズ', modeGroup: 'spaceship', tier: 'extreme', themeMode: 'spaceship', stops: 23, stepMode: 'skip', doorCloseTime: 0.29, speedMul: 1.36, travelTime: 0.85 },
 };
+
+export function resolveDifficultyId(modeGroup = 'building', tier = 'normal') {
+  const safeMode = modeGroup === 'all_floors' || modeGroup === 'spaceship' ? modeGroup : 'building';
+  const safeTier = tier === 'hard' || tier === 'extreme' ? tier : 'normal';
+  if (safeMode === 'building') {
+    return safeTier === 'extreme' ? 'extreme' : safeTier === 'hard' ? 'hard' : 'normal';
+  }
+  if (safeMode === 'all_floors') {
+    return safeTier === 'extreme' ? 'all_floors_extreme' : safeTier === 'hard' ? 'all_floors_hard' : 'all_floors';
+  }
+  return safeTier === 'extreme' ? 'spaceship_extreme' : safeTier === 'hard' ? 'spaceship_hard' : 'spaceship';
+}
 
 export const DOOR_OPEN_TIME = 0.42;
 export const CLOSE_DEBOUNCE = 0.16;
@@ -47,6 +69,25 @@ export const ANOMALY_CATALOG = [
   { id: 'nurse', name: '包帯の女', kind: 'monster', spriteKey: 'monster-nurse' },
 ];
 
+export const SPACE_CREW_TYPES = [
+  { id: 'astronaut', label: '宇宙服クルー', spriteKey: 'space-crew-astronaut' },
+  { id: 'engineer', label: '機関士', spriteKey: 'space-crew-engineer' },
+  { id: 'medic', label: '船医', spriteKey: 'space-crew-medic' },
+];
+
+export const SPACE_ANOMALY_CATALOG = [
+  // 宇宙船擬態3種（乗員ペア完全一致）
+  { id: 'visor_parasite', name: 'バイザー寄生型', kind: 'mimic', pairedHuman: 'astronaut', spriteKey: 'space-mimic-visor' },
+  { id: 'rogue_android', name: '暴走シンセティック', kind: 'mimic', pairedHuman: 'engineer', spriteKey: 'space-mimic-android' },
+  { id: 'spore_host', name: '胞子感染型', kind: 'mimic', pairedHuman: 'medic', spriteKey: 'space-mimic-spore' },
+  // 純異星体5種
+  { id: 'xeno_hunter', name: '漆黒の捕食者', kind: 'monster', spriteKey: 'space-alien-xeno' },
+  { id: 'hull_crawler', name: '天井寄生虫', kind: 'monster', spriteKey: 'space-alien-crawler' },
+  { id: 'zero_g_jelly', name: '無重力クラゲ体', kind: 'monster', spriteKey: 'space-alien-parasite' },
+  { id: 'hollow_suit', name: '空洞スーツ体', kind: 'monster', spriteKey: 'space-alien-stalker' },
+  { id: 'bio_drone', name: '生体監視ドローン', kind: 'monster', spriteKey: 'space-alien-eye' },
+];
+
 const MIMIC_LIST = ANOMALY_CATALOG.filter((a) => a.kind === 'mimic');
 const MONSTER_LIST = ANOMALY_CATALOG.filter((a) => a.kind === 'monster');
 const OBVIOUS_POOL = [
@@ -55,6 +96,12 @@ const OBVIOUS_POOL = [
 ];
 const ANOMALY_BY_ID = Object.fromEntries(ANOMALY_CATALOG.map((a) => [a.id, a]));
 const HUMAN_BY_ID = Object.fromEntries(HUMAN_TYPES.map((h) => [h.id, h]));
+
+const SPACE_MIMIC_LIST = SPACE_ANOMALY_CATALOG.filter((a) => a.kind === 'mimic');
+const SPACE_MONSTER_LIST = SPACE_ANOMALY_CATALOG.filter((a) => a.kind === 'monster');
+const SPACE_OBVIOUS_POOL = [...SPACE_MONSTER_LIST, ...SPACE_MIMIC_LIST];
+const SPACE_ANOMALY_BY_ID = Object.fromEntries(SPACE_ANOMALY_CATALOG.map((a) => [a.id, a]));
+const SPACE_CREW_BY_ID = Object.fromEntries(SPACE_CREW_TYPES.map((h) => [h.id, h]));
 
 export function createRng(seed) {
   let a = (seed >>> 0) || 1;
@@ -100,18 +147,60 @@ const MIMIC_DISGUISE_LINES = [
   '同じ階にいたんです',
 ];
 
-const MIMIC_REVEAL_LINES = [
-  '見 ツ ケ タ',
-  '開 ケ ロ',
-  '乗 セ ロ',
-  '逃 ガ サ ナ イ',
-  'イ タ ダ キ',
-  'マ ダ マ ダ',
+const SPACE_CREW_LINES = [
+  '隔壁を開けてくれ！',
+  '脱出デッキへ頼む！',
+  '酸素が持たない…',
+  '間に合ったか…！',
+  '封鎖しないでくれ！',
+  '生存者だ、乗せて！',
+];
+
+const SPACE_CHASED_LINES = [
+  '通気口から来た！！',
+  '乗ったらすぐ封鎖を！',
+  '後ろだ、撃つな！',
+  '追いつかれる、早く！！',
+];
+
+const SPACE_MIMIC_DISGUISE_LINES = [
+  'リフトが動いててよかった',
+  '脱出ポッド行きですね？',
+  '検疫はクリア済みです',
+  '機関部から来ました',
+  '閉めないで、同僚です',
+  '間に合いましたか？',
 ];
 
 const MONSTER_LINES = [
   '………',
 ];
+
+function getThemeSets(isSpace) {
+  return isSpace
+    ? {
+        humans: SPACE_CREW_TYPES,
+        humanById: SPACE_CREW_BY_ID,
+        mimics: SPACE_MIMIC_LIST,
+        monsters: SPACE_MONSTER_LIST,
+        obvious: SPACE_OBVIOUS_POOL,
+        anomalyById: SPACE_ANOMALY_BY_ID,
+        humanLines: SPACE_CREW_LINES,
+        chasedLines: SPACE_CHASED_LINES,
+        mimicLines: SPACE_MIMIC_DISGUISE_LINES,
+      }
+    : {
+        humans: HUMAN_TYPES,
+        humanById: HUMAN_BY_ID,
+        mimics: MIMIC_LIST,
+        monsters: MONSTER_LIST,
+        obvious: OBVIOUS_POOL,
+        anomalyById: ANOMALY_BY_ID,
+        humanLines: HUMAN_LINES,
+        chasedLines: CHASED_LINES,
+        mimicLines: MIMIC_DISGUISE_LINES,
+      };
+}
 
 export function buildFloorSchedule(stops, rng = Math.random, stepMode = 'skip') {
   if (stepMode === 'every') {
@@ -166,11 +255,12 @@ function makeEntity(opts) {
     burstZ: opts.burstZ ?? -1,
     burstSpeed: opts.burstSpeed ?? opts.speed,
     bursted: false,
+    floating: Boolean(opts.floating),
   };
 }
 
-function makeHumanEntity(id, rng, opts = {}) {
-  const h = opts.humanType || pick(rng, HUMAN_TYPES);
+function makeHumanEntity(id, rng, sets, opts = {}) {
+  const h = opts.humanType || pick(rng, sets.humans);
   return makeEntity({
     id,
     kind: 'human',
@@ -180,14 +270,15 @@ function makeHumanEntity(id, rng, opts = {}) {
     lane: opts.lane,
     speed: opts.speed,
     spawnDelay: opts.spawnDelay,
-    speech: opts.speech ?? pick(rng, HUMAN_LINES),
+    speech: opts.speech ?? pick(rng, sets.humanLines),
     jitterSeed: rng(),
+    floating: opts.floating,
   });
 }
 
-function makeMimicEntity(id, rng, opts = {}) {
-  const a = opts.anomaly || pick(rng, MIMIC_LIST);
-  const h = HUMAN_BY_ID[a.pairedHuman];
+function makeMimicEntity(id, rng, sets, opts = {}) {
+  const a = opts.anomaly || pick(rng, sets.mimics);
+  const h = sets.humanById[a.pairedHuman];
   return makeEntity({
     id,
     kind: 'mimic',
@@ -202,14 +293,19 @@ function makeMimicEntity(id, rng, opts = {}) {
     postRevealSpeed: opts.postRevealSpeed,
     spawnDelay: opts.spawnDelay,
     revealZ: opts.revealZ,
-    speech: opts.speech ?? pick(rng, MIMIC_DISGUISE_LINES),
+    speech: opts.speech ?? pick(rng, sets.mimicLines),
     revealSpeech: '',
     jitterSeed: rng(),
+    floating: opts.floating,
   });
 }
 
-function makeMonsterEntity(id, rng, opts = {}) {
-  const a = opts.anomaly || pick(rng, OBVIOUS_POOL);
+function makeMonsterEntity(id, rng, sets, opts = {}) {
+  const a = opts.anomaly || pick(rng, sets.obvious);
+  const isFloat =
+    opts.floating !== undefined
+      ? opts.floating
+      : a.id === 'zero_g_jelly' || a.id === 'bio_drone';
   return makeEntity({
     id,
     kind: 'monster',
@@ -234,10 +330,18 @@ function makeMonsterEntity(id, rng, opts = {}) {
     blinkTimer: opts.blinkTimer,
     burstZ: opts.burstZ,
     burstSpeed: opts.burstSpeed,
+    floating: isFloat,
   });
 }
 
-function pickHallwayTheme(pattern, floorNumber, progress, rng) {
+function pickHallwayTheme(pattern, floorNumber, progress, rng, isSpace, spaceHazard) {
+  if (isSpace) {
+    if (spaceHazard === 'hull_breach') return 'breach';
+    if (pattern === 'chased_human') return 'red';
+    if (progress > 0.68 && rng() < 0.36) return 'red';
+    if (floorNumber <= 24) return 'breach';
+    return 'normal';
+  }
   if (pattern === 'chased_human') return 'red';
   if (progress > 0.7 && rng() < 0.34) return 'red';
   if (floorNumber <= 24) return 'ruin';
@@ -245,6 +349,10 @@ function pickHallwayTheme(pattern, floorNumber, progress, rng) {
 }
 
 export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DIFFICULTIES.normal, rng = Math.random) {
+  const isSpace = diff.themeMode === 'spaceship';
+  const isExtreme = diff.tier === 'extreme';
+  const isHardPlus = diff.tier === 'hard' || isExtreme;
+  const sets = getThemeSets(isSpace);
   const progress = totalStops > 1 ? stopIndex / (totalStops - 1) : 1;
   const sm = diff.speedMul;
   const minMimicWindow = diff.doorCloseTime + 0.50;
@@ -255,15 +363,47 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     scenarioPool = ['solo_human'];
   } else if (stopIndex === 1) {
     scenarioPool = ['obvious_monster'];
-  } else if (progress < 0.25) {
+  } else if (isExtreme) {
     scenarioPool = [
       'solo_human',
-      'solo_human',
+      'pair_humans',
       'obvious_monster',
-      'obvious_monster',
+      'mimic_early',
+      'mimic_late',
+      'mimic_late',
+      'chased_human',
+      'chased_human',
+      'human_then_mimic',
+      'human_then_mimic',
+      'blackout_approach',
+      'blackout_approach',
       'ceiling_crawl',
       'side_peek',
+      'blink_teleport',
+      'already_close',
+      'sprint_burst',
+      'fake_empty',
     ];
+  } else if (progress < 0.25) {
+    scenarioPool = isHardPlus
+      ? [
+          'solo_human',
+          'obvious_monster',
+          'mimic_early',
+          'chased_human',
+          'ceiling_crawl',
+          'side_peek',
+          'blink_teleport',
+          'already_close',
+        ]
+      : [
+          'solo_human',
+          'solo_human',
+          'obvious_monster',
+          'obvious_monster',
+          'ceiling_crawl',
+          'side_peek',
+        ];
   } else if (progress < 0.6) {
     scenarioPool = [
       'solo_human',
@@ -304,11 +444,31 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
   }
 
   let pattern = pick(rng, scenarioPool);
-  if (diff.stepMode === 'every' && stopIndex >= 2 && rng() < 0.12) {
+  const emptyChance = isExtreme ? 0.05 : isHardPlus ? 0.08 : 0.12;
+  if (diff.stepMode === 'every' && stopIndex >= 2 && rng() < emptyChance) {
     pattern = 'empty_floor';
   }
-  const hallwayTheme = pickHallwayTheme(pattern, floorNumber, progress, rng);
-  const flicker = progress < 0.18 ? 0 : Math.min(0.88, progress * 0.72 + randRange(rng, -0.06, 0.16));
+
+  // 宇宙船専用ハザード（無重力 / 船体減圧）
+  let spaceHazard = 'none';
+  if (isSpace && stopIndex >= 2 && pattern !== 'empty_floor') {
+    const zeroGChance = isExtreme ? 0.32 : isHardPlus ? 0.28 : 0.25;
+    const breachChance = isExtreme ? 0.30 : isHardPlus ? 0.24 : 0.20;
+    const hzRoll = rng();
+    if (hzRoll < zeroGChance) {
+      spaceHazard = 'zero_g';
+    } else if (stopIndex >= 3 && hzRoll < zeroGChance + breachChance) {
+      spaceHazard = 'hull_breach';
+    }
+  }
+  const zeroG = spaceHazard === 'zero_g';
+
+  const hallwayTheme = pickHallwayTheme(pattern, floorNumber, progress, rng, isSpace, spaceHazard);
+  const flicker = isExtreme
+    ? Math.max(0.22, Math.min(0.94, 0.28 + progress * 0.62 + randRange(rng, -0.04, 0.16)))
+    : progress < 0.18
+    ? 0
+    : Math.min(0.88, progress * 0.72 + randRange(rng, -0.06, 0.16));
   const entities = [];
   const baseId = `f${floorNumber}_s${stopIndex}`;
   let blackoutAtZ = -1;
@@ -316,33 +476,42 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
 
   if (pattern === 'solo_human') {
     entities.push(
-      makeHumanEntity(`${baseId}_h0`, rng, {
+      makeHumanEntity(`${baseId}_h0`, rng, sets, {
         lane: randRange(rng, -0.35, 0.35),
         speed: randRange(rng, 0.52, 0.68) * sm,
         spawnDelay: randRange(rng, 0.05, 0.18),
+        floating: zeroG,
       })
     );
   } else if (pattern === 'pair_humans') {
     const side = rng() < 0.5 ? -1 : 1;
     entities.push(
-      makeHumanEntity(`${baseId}_h0`, rng, {
+      makeHumanEntity(`${baseId}_h0`, rng, sets, {
         lane: side * randRange(rng, 0.48, 0.72),
         speed: randRange(rng, 0.58, 0.72) * sm,
         spawnDelay: 0.05,
+        floating: zeroG,
       }),
-      makeHumanEntity(`${baseId}_h1`, rng, {
+      makeHumanEntity(`${baseId}_h1`, rng, sets, {
         lane: -side * randRange(rng, 0.48, 0.75),
         speed: randRange(rng, 0.50, 0.64) * sm,
-        spawnDelay: randRange(rng, 0.55, 0.85),
-        speech: '私も…！',
+        spawnDelay: 0.55 + rng() * 0.30,
+        speech: isSpace ? '私も乗せてくれ！' : '私も…！',
+        floating: zeroG,
       })
     );
   } else if (pattern === 'obvious_monster') {
+    let anom = undefined;
+    if (isSpace && zeroG && rng() < 0.65) {
+      anom = rng() < 0.55 ? sets.anomalyById.zero_g_jelly : sets.anomalyById.bio_drone;
+    }
     entities.push(
-      makeMonsterEntity(`${baseId}_m0`, rng, {
+      makeMonsterEntity(`${baseId}_m0`, rng, sets, {
+        anomaly: anom,
         lane: randRange(rng, -0.35, 0.35),
         speed: randRange(rng, 0.34, 0.48) * sm,
         spawnDelay: randRange(rng, 0.05, 0.22),
+        floating: zeroG ? true : undefined,
       })
     );
   } else if (pattern === 'mimic_early' || pattern === 'mimic_late') {
@@ -356,12 +525,13 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     const postRevealSpeed = Math.min(rawPostSpeed, maxPostSpeed);
 
     entities.push(
-      makeMimicEntity(`${baseId}_x0`, rng, {
+      makeMimicEntity(`${baseId}_x0`, rng, sets, {
         lane: randRange(rng, -0.35, 0.35),
         speed: approachSpeed,
         postRevealSpeed,
         spawnDelay: randRange(rng, 0.05, 0.18),
         revealZ,
+        floating: zeroG,
       })
     );
   } else if (pattern === 'chased_human') {
@@ -373,21 +543,23 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     const chaserSpeed = randRange(rng, 0.54, 0.68) * sm;
     const targetGap = minChaserGap + randRange(rng, 0.08, 0.34);
     const chaserSpawn = Math.max(humanSpawn + 0.25, humanArrival + targetGap - 1.0 / chaserSpeed);
-    const stalker = ANOMALY_BY_ID.stalker;
+    const stalker = isSpace ? sets.anomalyById.xeno_hunter : sets.anomalyById.stalker;
 
     entities.push(
-      makeHumanEntity(`${baseId}_h0`, rng, {
+      makeHumanEntity(`${baseId}_h0`, rng, sets, {
         lane: side * randRange(rng, 0.48, 0.72),
         speed: humanSpeed,
         spawnDelay: humanSpawn,
-        speech: pick(rng, CHASED_LINES),
+        speech: pick(rng, sets.chasedLines),
+        floating: zeroG,
       }),
-      makeMonsterEntity(`${baseId}_m1`, rng, {
-        anomaly: rng() < 0.72 ? stalker : pick(rng, MONSTER_LIST),
+      makeMonsterEntity(`${baseId}_m1`, rng, sets, {
+        anomaly: rng() < 0.72 ? stalker : pick(rng, sets.monsters),
         lane: -side * randRange(rng, 0.48, 0.75),
         speed: chaserSpeed,
         spawnDelay: chaserSpawn,
         speech: '',
+        floating: zeroG ? true : undefined,
       })
     );
   } else if (pattern === 'human_then_mimic') {
@@ -405,17 +577,19 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     const mimicSpawn = Math.max(0.45, humanArrival + 0.42 - timeToReveal);
 
     entities.push(
-      makeHumanEntity(`${baseId}_h0`, rng, {
+      makeHumanEntity(`${baseId}_h0`, rng, sets, {
         lane: side * randRange(rng, 0.48, 0.72),
         speed: humanSpeed,
         spawnDelay: humanSpawn,
+        floating: zeroG,
       }),
-      makeMimicEntity(`${baseId}_x1`, rng, {
+      makeMimicEntity(`${baseId}_x1`, rng, sets, {
         lane: -side * randRange(rng, 0.48, 0.75),
         speed: approachSpeed,
         postRevealSpeed,
         spawnDelay: mimicSpawn,
         revealZ,
+        floating: zeroG,
       })
     );
   } else if (pattern === 'blackout_approach') {
@@ -424,11 +598,12 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     const lane = randRange(rng, -0.35, 0.35);
     if (roll < 0.35) {
       entities.push(
-        makeHumanEntity(`${baseId}_h0`, rng, {
+        makeHumanEntity(`${baseId}_h0`, rng, sets, {
           lane,
           speed: randRange(rng, 0.48, 0.60) * sm,
           spawnDelay: 0.06,
-          speech: '電気が消えた…！',
+          speech: isSpace ? '主電源が落ちた…！' : '電気が消えた…！',
+          floating: zeroG,
         })
       );
     } else if (roll < 0.72) {
@@ -437,45 +612,54 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       const maxPostSpeed = revealZ / (minMimicWindow + 0.08);
       const postRevealSpeed = Math.min(randRange(rng, 0.44, 0.54) * sm, maxPostSpeed);
       entities.push(
-        makeMimicEntity(`${baseId}_x0`, rng, {
+        makeMimicEntity(`${baseId}_x0`, rng, sets, {
           lane,
           speed: approachSpeed,
           postRevealSpeed,
           spawnDelay: 0.06,
           revealZ,
+          floating: zeroG,
         })
       );
     } else {
       const maxSpeed = 0.62 / (minMimicWindow + 0.08);
       entities.push(
-        makeMonsterEntity(`${baseId}_m0`, rng, {
+        makeMonsterEntity(`${baseId}_m0`, rng, sets, {
           lane,
           speed: Math.min(randRange(rng, 0.36, 0.46) * sm, maxSpeed),
           spawnDelay: 0.06,
           speech: '',
+          floating: zeroG ? true : undefined,
         })
       );
     }
   } else if (pattern === 'ceiling_crawl') {
-    const anom = rng() < 0.75 ? ANOMALY_BY_ID.crawler : ANOMALY_BY_ID.inverted;
+    const anom = isSpace
+      ? sets.anomalyById.hull_crawler
+      : rng() < 0.75
+      ? sets.anomalyById.crawler
+      : sets.anomalyById.inverted;
     entities.push(
-      makeMonsterEntity(`${baseId}_cc0`, rng, {
+      makeMonsterEntity(`${baseId}_cc0`, rng, sets, {
         anomaly: anom,
         lane: randRange(rng, -0.22, 0.22),
         speed: randRange(rng, 0.36, 0.48) * sm,
         spawnDelay: randRange(rng, 0.06, 0.22),
         speech: '',
         entryStyle: 'ceiling_crawl',
+        floating: false,
       })
     );
   } else if (pattern === 'side_peek') {
     const side = rng() < 0.5 ? -1 : 1;
-    const pool = [ANOMALY_BY_ID.peeker, ANOMALY_BY_ID.long_hair, ANOMALY_BY_ID.faceless];
-    const anom = rng() < 0.65 ? ANOMALY_BY_ID.peeker : pick(rng, pool);
+    const pool = isSpace
+      ? [sets.anomalyById.hollow_suit, sets.anomalyById.xeno_hunter, sets.anomalyById.bio_drone]
+      : [sets.anomalyById.peeker, sets.anomalyById.long_hair, sets.anomalyById.faceless];
+    const anom = isSpace ? pick(rng, pool) : rng() < 0.65 ? sets.anomalyById.peeker : pick(rng, pool);
     const pauseDur = Math.max(diff.doorCloseTime + 0.56, 0.92);
     const maxLunge = 0.56 / (diff.doorCloseTime + 0.45);
     entities.push(
-      makeMonsterEntity(`${baseId}_sp0`, rng, {
+      makeMonsterEntity(`${baseId}_sp0`, rng, sets, {
         anomaly: anom,
         z: 0.56,
         lane: side * 0.98,
@@ -486,13 +670,16 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
         spawnDelay: 0.30,
         speech: '',
         entryStyle: 'side_peek',
+        floating: false,
       })
     );
   } else if (pattern === 'blink_teleport') {
-    const pool = [ANOMALY_BY_ID.long_hair, ANOMALY_BY_ID.doll, ANOMALY_BY_ID.shadow_tall];
-    const interval = randRange(rng, 0.52, 0.62);
+    const pool = isSpace
+      ? [sets.anomalyById.hollow_suit, sets.anomalyById.bio_drone, sets.anomalyById.zero_g_jelly]
+      : [sets.anomalyById.long_hair, sets.anomalyById.doll, sets.anomalyById.shadow_tall];
+    const interval = isExtreme ? randRange(rng, 0.42, 0.50) : randRange(rng, 0.52, 0.62);
     entities.push(
-      makeMonsterEntity(`${baseId}_bt0`, rng, {
+      makeMonsterEntity(`${baseId}_bt0`, rng, sets, {
         anomaly: pick(rng, pool),
         z: 0.94,
         lane: randRange(rng, -0.26, 0.26),
@@ -506,10 +693,12 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       })
     );
   } else if (pattern === 'already_close') {
-    const pool = [ANOMALY_BY_ID.doll, ANOMALY_BY_ID.shadow_tall, ANOMALY_BY_ID.nurse, ANOMALY_BY_ID.faceless];
+    const pool = isSpace
+      ? [sets.anomalyById.hollow_suit, sets.anomalyById.zero_g_jelly, sets.anomalyById.bio_drone, sets.anomalyById.visor_parasite]
+      : [sets.anomalyById.doll, sets.anomalyById.shadow_tall, sets.anomalyById.nurse, sets.anomalyById.faceless];
     const pauseDur = Math.max(diff.doorCloseTime + 0.56, 0.96);
     entities.push(
-      makeMonsterEntity(`${baseId}_ac0`, rng, {
+      makeMonsterEntity(`${baseId}_ac0`, rng, sets, {
         anomaly: pick(rng, pool),
         z: 0.46,
         lane: randRange(rng, -0.2, 0.2),
@@ -522,11 +711,13 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
       })
     );
   } else if (pattern === 'sprint_burst') {
-    const pool = [ANOMALY_BY_ID.stalker, ANOMALY_BY_ID.nurse, ANOMALY_BY_ID.neck_snap];
+    const pool = isSpace
+      ? [sets.anomalyById.xeno_hunter, sets.anomalyById.rogue_android, sets.anomalyById.spore_host]
+      : [sets.anomalyById.stalker, sets.anomalyById.nurse, sets.anomalyById.neck_snap];
     const burstZ = randRange(rng, 0.64, 0.72);
     const burstSpeed = Math.min(0.76 * sm, burstZ / (minMimicWindow + 0.04));
     entities.push(
-      makeMonsterEntity(`${baseId}_sb0`, rng, {
+      makeMonsterEntity(`${baseId}_sb0`, rng, sets, {
         anomaly: pick(rng, pool),
         lane: randRange(rng, -0.28, 0.28),
         speed: randRange(rng, 0.28, 0.34) * sm,
@@ -535,28 +726,33 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
         spawnDelay: 0.08,
         speech: '',
         entryStyle: 'sprint_burst',
+        floating: zeroG ? true : undefined,
       })
     );
   } else if (pattern === 'fake_empty') {
     const delay = randRange(rng, 0.85, 1.15);
     if (rng() < 0.45) {
       entities.push(
-        makeHumanEntity(`${baseId}_fe_h0`, rng, {
+        makeHumanEntity(`${baseId}_fe_h0`, rng, sets, {
           lane: randRange(rng, -0.28, 0.28),
           speed: randRange(rng, 0.58, 0.72) * sm,
           spawnDelay: delay,
-          speech: '待って、乗せて！',
+          speech: isSpace ? '待ってくれ、生存者だ！' : '待って、乗せて！',
+          floating: zeroG,
         })
       );
     } else {
-      const pool = [ANOMALY_BY_ID.crawler, ANOMALY_BY_ID.peeker, ANOMALY_BY_ID.nurse];
+      const pool = isSpace
+        ? [sets.anomalyById.hull_crawler, sets.anomalyById.xeno_hunter, sets.anomalyById.bio_drone]
+        : [sets.anomalyById.crawler, sets.anomalyById.peeker, sets.anomalyById.nurse];
       entities.push(
-        makeMonsterEntity(`${baseId}_fe_m0`, rng, {
+        makeMonsterEntity(`${baseId}_fe_m0`, rng, sets, {
           anomaly: pick(rng, pool),
           lane: randRange(rng, -0.28, 0.28),
           speed: randRange(rng, 0.38, 0.50) * sm,
           spawnDelay: delay,
           speech: '',
+          floating: zeroG ? true : undefined,
         })
       );
     }
@@ -569,7 +765,8 @@ export function buildFloorScenario(stopIndex, totalStops, floorNumber, diff = DI
     floorNumber,
     pattern,
     hallwayTheme,
-    flicker: Math.max(0, Math.min(0.88, flicker)),
+    spaceHazard,
+    flicker: Math.max(0, Math.min(isExtreme ? 0.94 : 0.88, flicker)),
     blackoutAtZ,
     blackoutTriggered: false,
     autoCloseTime,
@@ -581,11 +778,19 @@ export class ElevatorGame {
   constructor(difficulty = 'normal', rng = Math.random) {
     this.difficultyId = DIFFICULTIES[difficulty] ? difficulty : 'normal';
     this.diff = DIFFICULTIES[this.difficultyId];
+    this.themeMode = this.diff.themeMode || 'building';
     this.rng = rng;
     this.resetToTitle();
   }
 
-  resetToTitle() {
+  setDifficulty(difficulty) {
+    this.difficultyId = DIFFICULTIES[difficulty] ? difficulty : 'normal';
+    this.diff = DIFFICULTIES[this.difficultyId];
+    this.themeMode = this.diff.themeMode || 'building';
+  }
+
+  resetToTitle(difficulty = this.difficultyId) {
+    this.setDifficulty(difficulty);
     this.phase = 'title';
     this.floor = START_FLOOR;
     this.displayFloor = START_FLOOR;
@@ -611,8 +816,7 @@ export class ElevatorGame {
   }
 
   start(difficulty = this.difficultyId, rng = this.rng) {
-    this.difficultyId = DIFFICULTIES[difficulty] ? difficulty : 'normal';
-    this.diff = DIFFICULTIES[this.difficultyId];
+    this.setDifficulty(difficulty);
     this.rng = rng;
 
     const schedule = buildFloorSchedule(this.diff.stops, this.rng, this.diff.stepMode);
@@ -690,6 +894,8 @@ export class ElevatorGame {
 
   _advanceEntities(dt) {
     if (!this.currentFloor) return;
+    const isSpace = this.themeMode === 'spaceship';
+    const isBreach = this.currentFloor.spaceHazard === 'hull_breach';
     const entities = this.currentFloor.entities;
     let allResolved = true;
 
@@ -745,7 +951,9 @@ export class ElevatorGame {
 
       const activeSpeed = e.kind === 'mimic' && e.revealed ? e.postRevealSpeed : e.speed;
       if (e.entryStyle !== 'blink_teleport') {
-        e.z -= activeSpeed * dt;
+        // 減圧時は軽い風揺らぎ（平均1.0でフェアネス猶予を厳守）
+        const gustMul = isBreach ? 1 + Math.sin(this.phaseTime * 7.5 + e.jitterSeed * 9) * 0.08 : 1;
+        e.z -= activeSpeed * gustMul * dt;
       }
 
       if (e.entryStyle === 'sprint_burst' && !e.bursted && e.z <= e.burstZ) {
@@ -772,12 +980,15 @@ export class ElevatorGame {
       e.stridePhase += activeSpeed * dt * strideMul;
       if (e.entryStyle !== 'blink_teleport' && Math.floor(e.stridePhase) > Math.floor(e.lastStepPhase)) {
         e.lastStepPhase = e.stridePhase;
-        this.events.push({
-          type: 'step',
-          z: Math.max(0, e.z),
-          isMonster: e.kind === 'monster' || (e.kind === 'mimic' && e.revealed),
-          scuttle: e.entryStyle === 'ceiling_crawl',
-        });
+        if (!e.floating) {
+          this.events.push({
+            type: 'step',
+            z: Math.max(0, e.z),
+            isMonster: e.kind === 'monster' || (e.kind === 'mimic' && e.revealed),
+            scuttle: e.entryStyle === 'ceiling_crawl',
+            zeroG: false,
+          });
+        }
       }
 
       if (e.kind === 'mimic' && !e.revealed && e.z <= e.revealZ) {
@@ -801,8 +1012,10 @@ export class ElevatorGame {
             this.phase = 'gameover';
             this.phaseTime = 0;
             this.gameOverEntity = e;
-            const label = e.anomalyName ? `【${e.anomalyName}】` : e.kind === 'mimic' ? '擬態' : '化け物';
-            this.gameOverReason = `${label}をエレベーターに乗せてしまった`;
+            const label = e.anomalyName ? `【${e.anomalyName}】` : e.kind === 'mimic' ? '擬態' : isSpace ? '異星体' : '化け物';
+            this.gameOverReason = isSpace
+              ? `${label}をリフトに乗せてしまった`
+              : `${label}をエレベーターに乗せてしまった`;
             this.events.push({ type: 'gameover', kind: e.kind, anomalyId: e.anomalyId });
             return;
           }
@@ -812,12 +1025,12 @@ export class ElevatorGame {
             this.missedHumans++;
             this.doorImpact = { kind: 'human', timer: 0.65 };
             this.events.push({ type: 'doorBangHuman' });
-            this._setNotice('締め出してしまった…', 'warn', 1.0);
+            this._setNotice(isSpace ? '隔離してしまった…' : '締め出してしまった…', 'warn', 1.0);
           } else {
             this.narrowEscapes++;
             this.doorImpact = { kind: 'monster', timer: 0.9 };
             this.events.push({ type: 'doorBangMonster' });
-            this._setNotice('危機一髪！', 'escape', 1.15);
+            this._setNotice(isSpace ? '封鎖成功！' : '危機一髪！', 'escape', 1.15);
           }
         }
       }
@@ -876,6 +1089,11 @@ export class ElevatorGame {
           this.blackoutTimer = 0;
           this.events.push({ type: 'chime', floor: this.floor });
           this.events.push({ type: 'doorOpen' });
+          if (this.currentFloor.spaceHazard === 'zero_g') {
+            this.events.push({ type: 'zeroG' });
+          } else if (this.currentFloor.spaceHazard === 'hull_breach') {
+            this.events.push({ type: 'hullBreach' });
+          }
         }
       }
       return;
@@ -927,6 +1145,18 @@ export class ElevatorGame {
 
   getRank() {
     const ratio = this.totalHumans > 0 ? this.rescued / this.totalHumans : 1;
+    if (this.themeMode === 'spaceship') {
+      if (ratio >= 0.9 && this.missedHumans === 0) {
+        return { rank: 'S', epilogue: '完璧な封鎖だ。全員が脱出ポッドで母船を離れた。' };
+      }
+      if (ratio >= 0.72) {
+        return { rank: 'A', epilogue: '多くの乗員を救い、格納庫へ辿り着いた。' };
+      }
+      if (ratio >= 0.45) {
+        return { rank: 'B', epilogue: '脱出に成功したが、閉じた隔壁の向こうに通信が残る。' };
+      }
+      return { rank: 'C', epilogue: 'なんとか脱出ポッドへ。外殻で何かが爪を鳴らした。' };
+    }
     if (ratio >= 0.9 && this.missedHumans === 0) {
       return { rank: 'S', epilogue: '完璧な判断だ。全員が朝の光を見た。' };
     }
