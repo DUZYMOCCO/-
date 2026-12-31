@@ -63,15 +63,10 @@ class GameStudioApp {
     // ゲーム一覧描画
     this.renderHub();
 
-    // サービスワーカー登録 (クエリパラメータ付与でSafariのSWキャッシュを即時更新)
+    // SW 本体だけを更新確認。ゲーム資産は選択後の実リクエストから保存する。
     if ('serviceWorker' in navigator) {
-      // updateViaCache:'none' … sw.js と importScripts される各ゲームの sw-assets.js を常にHTTPキャッシュ無視で更新確認
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
         reg.update().catch(() => {});
-        // 保険(iOS Safari対策): 各ゲームの sw-assets.js をSWに取り直させ、更新があればそのゲームのキャッシュだけ作り直す
-        navigator.serviceWorker.ready.then((r) => {
-          if (r.active) r.active.postMessage({ type: 'refresh-games' });
-        });
       }).catch((err) => {
         console.log('SW registration failed:', err);
       });
@@ -172,7 +167,7 @@ class GameStudioApp {
     (async () => {
       let game = null;
       try {
-        const ver = this.gameCacheVersions[gameId] || await this.fetchGameCacheVersion(gameId);
+        const ver = await this.fetchGameCacheVersion(gameId) || this.gameCacheVersions[gameId];
         let mod;
         if (ver) {
           try {
