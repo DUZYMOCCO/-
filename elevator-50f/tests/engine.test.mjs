@@ -14,6 +14,7 @@ import {
   SPACE_ANOMALY_CATALOG,
   SPACE_NODES,
   SPACE_ENDINGS,
+  BASE_SPACE_ENDING_IDS,
   SPACE_LAYERS,
   TRUE_END_REQUIRED_NODES,
   evaluateSpaceEnding,
@@ -510,15 +511,26 @@ test('SPACE_NODES forms a clean 6-layer 15-node DAG reaching all 3 exits with no
   }
 });
 
-test('all 10 SPACE_ENDINGS are uniquely reachable and true_savior strictly requires hardest route + full rescue', () => {
-  assert.equal(SPACE_ENDINGS.length, 10);
+test('all 11 SPACE_ENDINGS are uniquely reachable and super_true strictly requires all 10 base endings + extreme + hardest route + full rescue', () => {
+  assert.equal(SPACE_ENDINGS.length, 11);
+  assert.equal(BASE_SPACE_ENDING_IDS.length, 10);
   const hardest = ['bridge', ...TRUE_END_REQUIRED_NODES, 'warp_dock'];
   const nonHardestWarp = ['bridge', 'crew_deck', 'cryo_bay', 'reactor', 'warp_corridor', 'warp_dock'];
 
+  // 超真エンド：全10種コンプ＋激ムズ＋最難関＋全員救助
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 6, totalHumans: 6, missedHumans: 0, difficultyTier: 'extreme', seenEndingIds: BASE_SPACE_ENDING_IDS }).id, 'super_true');
+  // 激ムズ以外だと真エンド止まり
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 6, totalHumans: 6, missedHumans: 0, difficultyTier: 'hard', seenEndingIds: BASE_SPACE_ENDING_IDS }).id, 'true_savior');
+  // 1つでも未達成エンディングがあると真エンド止まり
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 6, totalHumans: 6, missedHumans: 0, difficultyTier: 'extreme', seenEndingIds: BASE_SPACE_ENDING_IDS.slice(1) }).id, 'true_savior');
+  // 激ムズ＋全コンプでも1人見送ると不可
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 5, totalHumans: 6, missedHumans: 1, difficultyTier: 'extreme', seenEndingIds: BASE_SPACE_ENDING_IDS }).id, 'warp_sacrifice');
+  // 激ムズ＋全コンプでも最難関ルートを外すと不可
+  assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: nonHardestWarp, rescued: 6, totalHumans: 6, missedHumans: 0, difficultyTier: 'extreme', seenEndingIds: BASE_SPACE_ENDING_IDS }).id, 'warp_sacrifice');
+
+  // 基本10種
   assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 6, totalHumans: 6, missedHumans: 0 }).id, 'true_savior');
-  // 1人でも見送ると真エンド不可
   assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 5, totalHumans: 6, missedHumans: 1 }).id, 'warp_sacrifice');
-  // 全員救っても最難関ルートを外れると真エンド不可
   assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: nonHardestWarp, rescued: 6, totalHumans: 6, missedHumans: 0 }).id, 'warp_sacrifice');
   assert.equal(evaluateSpaceEnding({ exitType: 'warp', route: hardest, rescued: 3, totalHumans: 6, missedHumans: 3 }).id, 'warp_alone');
   assert.equal(evaluateSpaceEnding({ exitType: 'shuttle', route: ['bridge', 'med_bay', 'bio_ward', 'xeno_lab', 'hangar_gate', 'shuttle_hangar'], rescued: 4, totalHumans: 6, missedHumans: 2 }).id, 'lab_truth');
@@ -589,9 +601,37 @@ test('all 3 spaceship difficulties respect fairness invariants across all 15 nod
     assert.equal(g.phase, 'clear', `${id} must clear hardest route`);
     assert.equal(g.ending.id, 'true_savior', `${id} full rescue on hardest route must reach true_savior`);
   }
+
+  // 全10種コンプ済みの激ムズで最難関全員救助 → super_true & rank S+ 到達
+  const gSuper = new ElevatorGame('spaceship_extreme', createRng(99));
+  gSuper.setSeenSpaceEndings(BASE_SPACE_ENDING_IDS);
+  gSuper.start('spaceship_extreme', createRng(99));
+  const plan = [...TRUE_END_REQUIRED_NODES, 'warp_dock'];
+  let idx = 0;
+  for (let tick = 0; tick < 12000 && gSuper.phase !== 'clear' && gSuper.phase !== 'gameover'; tick++) {
+    if (gSuper.phase === 'branch') {
+      assert.equal(gSuper.chooseBranch(plan[idx++]), true);
+      continue;
+    }
+    if (gSuper.phase === 'open' || gSuper.phase === 'opening') {
+      const threat = gSuper.currentFloor?.entities.some(
+        (e) =>
+          e.state !== 'boarded' &&
+          e.state !== 'blocked' &&
+          e.spawnDelay <= 0 &&
+          (e.kind === 'monster' || (e.kind === 'mimic' && e.revealed))
+      );
+      const unboardedHuman = gSuper.currentFloor?.entities.some((e) => e.kind === 'human' && e.state !== 'boarded');
+      if (threat && !unboardedHuman) gSuper.pressClose();
+    }
+    gSuper.step(0.02);
+  }
+  assert.equal(gSuper.phase, 'clear');
+  assert.equal(gSuper.ending.id, 'super_true');
+  assert.equal(gSuper.getRank().rank, 'S+');
 });
 
-test('MOVIE_SCRIPTS covers all 10 space endings plus building_clear and EndingMoviePlayer updates/skips cleanly', () => {
+test('MOVIE_SCRIPTS covers all 11 space endings plus building_clear and EndingMoviePlayer updates/skips cleanly', () => {
   for (const end of SPACE_ENDINGS) {
     const sc = MOVIE_SCRIPTS[end.id];
     assert.ok(sc, `missing movie script for ${end.id}`);

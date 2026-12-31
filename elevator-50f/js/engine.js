@@ -117,8 +117,17 @@ export const SPACE_NODES = {
 // 最難関フルルート（真エンド必須経路）
 export const TRUE_END_REQUIRED_NODES = ['med_bay', 'bio_ward', 'xeno_lab', 'warp_corridor'];
 
-// ---- 宇宙船 マルチエンディング全10種 ----
+// ---- 宇宙船 マルチエンディング全11種（超真エンド1＋基本10） ----
 export const SPACE_ENDINGS = [
+  {
+    id: 'super_true',
+    no: 0,
+    title: '【超真】星海を越えて、帰還',
+    tier: 'super',
+    visual: 'super_dawn',
+    hint: '他の全10種のエンディングを見た上で、激ムズで最難関ルート全員救助を達成する。',
+    epilogue: 'すべての記憶と命を乗せて――長い航海は、ここに終わった。蒼い母星が俺たちを迎え入れる。',
+  },
   {
     id: 'true_savior',
     no: 1,
@@ -211,16 +220,31 @@ export const SPACE_ENDINGS = [
   },
 ];
 
+export const BASE_SPACE_ENDING_IDS = SPACE_ENDINGS.filter((e) => e.id !== 'super_true').map((e) => e.id);
+
 const SPACE_ENDING_BY_ID = Object.fromEntries(SPACE_ENDINGS.map((e) => [e.id, e]));
 
-export function evaluateSpaceEnding({ exitType, route = [], rescued = 0, totalHumans = 0, missedHumans = 0 }) {
+export function evaluateSpaceEnding({
+  exitType,
+  route = [],
+  rescued = 0,
+  totalHumans = 0,
+  missedHumans = 0,
+  difficultyTier = 'normal',
+  seenEndingIds = [],
+}) {
   const ratio = totalHumans > 0 ? rescued / totalHumans : 0;
   const fullRescue = totalHumans > 0 && missedHumans === 0 && rescued === totalHumans;
   const routeSet = new Set(route);
+  const seenSet = seenEndingIds instanceof Set ? seenEndingIds : new Set(seenEndingIds || []);
+  const hasAllBase = BASE_SPACE_ENDING_IDS.every((id) => seenSet.has(id));
 
   if (rescued === 0) return SPACE_ENDING_BY_ID.lone_wolf;
 
   const tookHardestPath = TRUE_END_REQUIRED_NODES.every((id) => routeSet.has(id));
+  if (exitType === 'warp' && tookHardestPath && fullRescue && difficultyTier === 'extreme' && hasAllBase) {
+    return SPACE_ENDING_BY_ID.super_true;
+  }
   if (exitType === 'warp' && tookHardestPath && fullRescue) {
     return SPACE_ENDING_BY_ID.true_savior;
   }
@@ -1030,8 +1054,13 @@ export class ElevatorGame {
     this.diff = DIFFICULTIES[this.difficultyId];
     this.themeMode = this.diff.themeMode || 'building';
     this.isAdventure = this.themeMode === 'spaceship';
+    this.seenSpaceEndings = new Set();
     this.rng = rng;
     this.resetToTitle();
+  }
+
+  setSeenSpaceEndings(ids) {
+    this.seenSpaceEndings = new Set(Array.isArray(ids) ? ids : Array.from(ids || []));
   }
 
   setDifficulty(difficulty) {
@@ -1458,6 +1487,8 @@ export class ElevatorGame {
       rescued: this.rescued,
       totalHumans: this.totalHumans,
       missedHumans: this.missedHumans,
+      difficultyTier: this.diff?.tier || 'normal',
+      seenEndingIds: this.seenSpaceEndings,
     });
   }
 
@@ -1465,6 +1496,7 @@ export class ElevatorGame {
     const ratio = this.totalHumans > 0 ? this.rescued / this.totalHumans : 1;
     if (this.themeMode === 'spaceship') {
       const end = this.ending || this.evaluateSpaceEnding();
+      if (end.id === 'super_true') return { rank: 'S+', epilogue: end.epilogue };
       if (end.id === 'true_savior') return { rank: 'S', epilogue: end.epilogue };
       if (end.tier === 'good') return { rank: 'A', epilogue: end.epilogue };
       if (end.tier === 'normal') return { rank: 'B', epilogue: end.epilogue };

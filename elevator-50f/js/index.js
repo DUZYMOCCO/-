@@ -16,9 +16,9 @@ import {
   SPACE_NODES,
   SPACE_ENDINGS,
   SPACE_LAYERS,
-} from './engine.js?v=9';
-import { ElevatorRenderer } from './renderer.js?v=9';
-import { EndingMoviePlayer } from './movie.js?v=9';
+} from './engine.js?v=10';
+import { ElevatorRenderer } from './renderer.js?v=10';
+import { EndingMoviePlayer } from './movie.js?v=10';
 import {
   unlockSfx,
   playChime,
@@ -41,11 +41,12 @@ import {
   playSpaceClear,
   playBranchSelect,
   playTrueEnd,
+  playSuperTrueEnd,
   playEndingMovieAudio,
-} from './sfx.js?v=9';
+} from './sfx.js?v=10';
 
 const STATS_KEY = 'elevator50f_stats_v1';
-const ASSET_VER = 'v=4';
+const ASSET_VER = 'v=5';
 const ASSET_FILES = [
   'bg-hallway-normal',
   'bg-hallway-red',
@@ -85,6 +86,10 @@ const ASSET_FILES = [
   'space-alien-parasite',
   'space-alien-stalker',
   'space-alien-eye',
+  // エンディングムービー実写バックプレート
+  'movie-bg-dawn',
+  'movie-bg-deep-space',
+  'movie-bg-sunrise-lobby',
 ];
 
 let preloadedAssets = null;
@@ -197,7 +202,7 @@ function buildRouteMapSvg(route, currentNode, choices) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/elevator.css?v=9', import.meta.url).href),
+      loadCss(new URL('../css/elevator.css?v=10', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -231,9 +236,13 @@ export default {
     this.renderer = new ElevatorRenderer(this.canvas);
     if (preloadedAssets) {
       this.renderer.setAssets(preloadedAssets);
+      this.movie.setAssets(preloadedAssets);
     } else {
       preloadAssets().then((map) => {
-        if (!this.destroyed && this.renderer) this.renderer.setAssets(map);
+        if (!this.destroyed) {
+          if (this.renderer) this.renderer.setAssets(map);
+          if (this.movie) this.movie.setAssets(map);
+        }
       });
     }
     this.handleResize();
@@ -714,7 +723,8 @@ export default {
     this.branchModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
-    this.clearCardEl.classList.remove('elev-true-end');
+    this.clearCardEl.classList.remove('elev-true-end', 'elev-super-true-end');
+    this.game.setSeenSpaceEndings(this.stats.seenSpaceEndings);
     this.game.start(this.selectedDiff);
     this.applyThemeUI();
     this.syncHUD();
@@ -728,7 +738,7 @@ export default {
     this.endingsModal.classList.add('hidden');
     this.overModal.classList.add('hidden');
     this.clearModal.classList.add('hidden');
-    this.clearCardEl.classList.remove('elev-true-end');
+    this.clearCardEl.classList.remove('elev-true-end', 'elev-super-true-end');
     this.titleModal.classList.remove('hidden');
     this.game.resetToTitle(this.selectedDiff);
     this.applyThemeUI();
@@ -790,7 +800,8 @@ export default {
         this.recordClearStats(end);
         this.populateClearModal(end);
         if (isSpace) {
-          if (end?.id === 'true_savior') playTrueEnd();
+          if (end?.id === 'super_true') playSuperTrueEnd();
+          else if (end?.id === 'true_savior') playTrueEnd();
           else playSpaceClear();
         } else {
           playClear();
@@ -844,10 +855,14 @@ export default {
     const q = (sel) => this.container.querySelector(sel);
     if (this.isSpaceMode()) {
       const targetEnd = end || this.game.ending || this.game.evaluateSpaceEnding();
+      const isSuper = targetEnd.id === 'super_true';
       const isTrue = targetEnd.id === 'true_savior';
       this.clearCardEl.classList.toggle('elev-true-end', isTrue);
+      this.clearCardEl.classList.toggle('elev-super-true-end', isSuper);
       this.clearEndBadgeEl.classList.remove('hidden');
-      this.clearEndBadgeEl.textContent = isTrue
+      this.clearEndBadgeEl.textContent = isSuper
+        ? `✦ SUPER TRUE END ${String(targetEnd.no).padStart(2, '0')}`
+        : isTrue
         ? `★ TRUE END ${String(targetEnd.no).padStart(2, '0')}`
         : `END ${String(targetEnd.no).padStart(2, '0')}`;
       this.clearHeadingEl.textContent = targetEnd.title;
@@ -855,7 +870,7 @@ export default {
       this.clearRouteEl.textContent = this.game.route.map((id) => SPACE_NODES[id]?.short || id).join(' › ');
       q('#elev-clear-anomalies').textContent = `エンディング ${this.stats.seenSpaceEndings.length}/${SPACE_ENDINGS.length}種 ・ 異星体 ${this.stats.seenSpaceAnomalies.length}/${SPACE_ANOMALY_CATALOG.length}種`;
     } else {
-      this.clearCardEl.classList.remove('elev-true-end');
+      this.clearCardEl.classList.remove('elev-true-end', 'elev-super-true-end');
       this.clearEndBadgeEl.classList.add('hidden');
       this.clearRouteEl.classList.add('hidden');
       this.clearHeadingEl.textContent = '1F 到着';

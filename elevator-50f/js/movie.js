@@ -1,6 +1,8 @@
 /**
- * 50Fエレベーター シネマティック・エンディングムービープレイヤー（Canvas2D 60fps）
- * 宇宙船モード全10種＋ビルクリア1種の計11本の短編ムービー（3.8〜5.2秒）を描画。
+ * 50Fエレベーター 実写シネマティック・エンディングムービープレイヤー（v1.7.0）
+ * 本編の実写背景・実写人物・実写異星体・フォトリアル宇宙/朝焼けバックプレートのみを使用した
+ * 映画モンタージュ（ケン・バーンズカメラワーク・カラーグレーディング・アナモルフィック光条・フィルムグレイン）。
+ * 宇宙船11種（超真エンド含む）＋ビルクリア1種の計12本。
  */
 
 function clamp(v, lo, hi) {
@@ -18,40 +20,52 @@ function easeInOutQuad(t) {
 }
 
 export const MOVIE_SCRIPTS = {
+  super_true: {
+    id: 'super_true',
+    duration: 6.4,
+    scene: 'super_true',
+    badge: '✦ SUPER TRUE END 00',
+    title: '【超真】星海を越えて、帰還',
+    accent: '#fef08a',
+    lines: [
+      'すべての記憶と命を抱え、最後の隔壁を閉じた――',
+      '蒼い母星が、帰還する俺たちを光で迎え入れる。',
+    ],
+  },
   true_savior: {
     id: 'true_savior',
-    duration: 5.2,
+    duration: 5.4,
     scene: 'true_savior',
     badge: '★ TRUE END 01',
     title: '【真】暁の完全帰還',
     accent: '#facc15',
     lines: [
-      '全隔壁を突破し、実験型ワープ艇が射出された――',
+      '全隔壁を突破し、実験型ワープ艇が跳躍した――',
       '蒼い母星の夜明けが、全員の顔を照らした。',
     ],
   },
   warp_sacrifice: {
     id: 'warp_sacrifice',
-    duration: 4.6,
+    duration: 4.8,
     scene: 'warp_sacrifice',
     badge: 'END 02',
     title: '光速の代償',
     accent: '#38bdf8',
     lines: [
-      '背後で母船が閃光を上げ、艇は光速へ突入した。',
+      '閃光の向こうへ、俺たちは確かに飛び込んだ。',
       '途切れた通信の向こうに、残した声がある。',
     ],
   },
   warp_alone: {
     id: 'warp_alone',
-    duration: 4.6,
+    duration: 4.8,
     scene: 'warp_alone',
     badge: 'END 03',
     title: '凍てつく星間航路',
     accent: '#93c5fd',
     lines: [
-      '蒼灰色の星雲を抜け、艇は静かに減速した。',
-      '赤い恒星だけが、遠い行き先を示している。',
+      '蒼い星雲の向こう、艇は静かに減速した。',
+      '遠い赤い恒星だけが、進む方角を示している。',
     ],
   },
   shuttle_ark: {
@@ -62,8 +76,8 @@ export const MOVIE_SCRIPTS = {
     title: '希望の箱舟',
     accent: '#7dd3fc',
     lines: [
-      '格納庫ハッチが開き、満員の輸送艇が発進した。',
-      '灯りの並んだ船窓が、青い大気へと昇っていく。',
+      '格納庫の扉が閉ざされ、満員の輸送艇が上昇した。',
+      'すべての仲間と共に、青い大気へと還る。',
     ],
   },
   shuttle_survivors: {
@@ -74,8 +88,8 @@ export const MOVIE_SCRIPTS = {
     title: '生き残った乗員たち',
     accent: '#67e8f9',
     lines: [
-      '火花を引きながら、傷ついたシャトルは軌道へ出た。',
-      '救難信号の輪が、暗い宇宙へ広がっていく。',
+      '煙と火花の中を抜け、傷ついた艇は軌道へ出た。',
+      '救難信号が、静かな宇宙へ広がっていく。',
     ],
   },
   shuttle_ghost: {
@@ -86,8 +100,8 @@ export const MOVIE_SCRIPTS = {
     title: '空席だらけの格納庫',
     accent: '#f87171',
     lines: [
-      '観測窓の向こうで、母船が傾きながら沈んでいく。',
-      '広い船室に、赤い非常灯だけが脈打っていた。',
+      '非常灯の赤が、誰もいない通路を照らしていた。',
+      '生き残った者の呼吸だけが、やけに大きく響く。',
     ],
   },
   pod_hero: {
@@ -98,8 +112,8 @@ export const MOVIE_SCRIPTS = {
     title: '満員の救命艇',
     accent: '#fbbf24',
     lines: [
-      '母船から切り離されたポッドが、残骸を縫って飛ぶ。',
-      '暖かい灯りを抱えたまま、青い星へ向かった。',
+      '狭い救命艇に、出会った全員の体温が満ちていた。',
+      '肩を寄せ合いながら、青い星の光を待った。',
     ],
   },
   pod_drift: {
@@ -110,8 +124,8 @@ export const MOVIE_SCRIPTS = {
     title: '静かな漂流',
     accent: '#94a3b8',
     lines: [
-      '小さな救命艇が、星の海をゆっくりと漂う。',
-      '青いビーコンだけが、返事のない闇を叩く。',
+      '窓の外には、ただ深い星野が広がっていた。',
+      '返事のない闇へ、青白い救難灯が瞬き続ける。',
     ],
   },
   lone_wolf: {
@@ -122,8 +136,8 @@ export const MOVIE_SCRIPTS = {
     title: 'たった一人の生還者',
     accent: '#e2e8f0',
     lines: [
-      '重い隔壁が閉じ、無音の宇宙へ弾き出された。',
-      '母船の灯りが最後に赤く瞬き――完全に消えた。',
+      '閉じた隔壁の向こうに、置き去りにした影が消えた。',
+      '宇宙は、恐ろしいほど静まり返っていた。',
     ],
   },
   lab_truth: {
@@ -134,13 +148,13 @@ export const MOVIE_SCRIPTS = {
     title: '禁断の検体サンプル',
     accent: '#2dd4bf',
     lines: [
-      '持ち出した検体カプセルが、貨物室で脈打っている。',
-      '真相を乗せたシャトルは、星々を抜けていった。',
+      '研究ラボの極秘記録を、確かに持ち出した。',
+      '――だが、本当に持ち出したのは記録だけだったか？',
     ],
   },
   building_clear: {
     id: 'building_clear',
-    duration: 3.8,
+    duration: 4.2,
     scene: 'building_clear',
     badge: '1F ARRIVAL',
     title: '生還',
@@ -152,6 +166,13 @@ export const MOVIE_SCRIPTS = {
   },
 };
 
+const BUILDING_HUMANS = [
+  'human-salaryman',
+  'human-office-woman',
+  'human-guard',
+  'human-student',
+];
+
 export class EndingMoviePlayer {
   constructor() {
     this.active = false;
@@ -160,20 +181,51 @@ export class EndingMoviePlayer {
     this.rescued = 0;
     this.totalHumans = 0;
     this.replayOnly = false;
-    this.stars = Array.from({ length: 76 }, (_, i) => ({
-      x: ((i * 67 + 13) % 1000) / 1000,
-      y: ((i * 43 + 29) % 1000) / 1000,
-      r: 0.6 + (i % 4) * 0.45,
-      a: 0.32 + ((i * 17) % 68) / 100,
-      ang: (i / 76) * Math.PI * 2 + (i % 5) * 0.08,
-      spd: 0.4 + (i % 7) * 0.18,
+    this.assets = {};
+
+    // オフスクリーン合成用（色グレーディング・逆光リムライト・シルエット残像）
+    this.scratch = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (this.scratch) {
+      this.scratch.width = 384;
+      this.scratch.height = 512;
+      this.scratchCtx = this.scratch.getContext('2d');
+    }
+    this.grainTex = this._buildGrainTexture();
+    this.dust = Array.from({ length: 34 }, (_, i) => ({
+      x: ((i * 73 + 17) % 100) / 100,
+      y: ((i * 41 + 29) % 100) / 100,
+      r: 0.9 + (i % 4) * 0.65,
+      sp: 0.025 + (i % 5) * 0.015,
+      ph: i * 1.37,
     }));
-    this.debris = Array.from({ length: 18 }, (_, i) => ({
-      x: ((i * 89 + 11) % 100) / 100,
-      y: ((i * 53 + 7) % 100) / 100,
-      s: 2 + (i % 4) * 1.6,
-      rot: i * 0.7,
-    }));
+  }
+
+  _buildGrainTexture() {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const img = g.createImageData(c.width, c.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.random() * 255;
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = v;
+      d[i + 3] = 26;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  setAssets(assets) {
+    this.assets = assets || {};
+  }
+
+  _getImg(key) {
+    const img = this.assets[key];
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
   }
 
   start({ isSpace = false, ending = null, rescued = 0, totalHumans = 0, replayOnly = false } = {}) {
@@ -213,6 +265,223 @@ export class EndingMoviePlayer {
     return false;
   }
 
+  // ---- 実写画像合成ヘルパー ----
+
+  _drawCover(ctx, img, w, h, zoom = 1.0, panX = 0, panY = 0) {
+    if (!img) {
+      ctx.fillStyle = '#03060c';
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const scale = Math.max(w / iw, h / ih) * zoom;
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = (w - dw) * 0.5 + panX;
+    const dy = (h - dh) * 0.5 + panY;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  }
+
+  _drawGradedSprite(ctx, img, cx, footY, figH, opts = {}) {
+    if (!img || !this.scratch) return;
+    const {
+      alpha = 1.0,
+      tintColor = null,
+      tintAlpha = 0,
+      darkness = 0,
+      flipX = false,
+      glitch = 0,
+      rimColor = null,
+    } = opts;
+    const s = this.scratch;
+    const g = this.scratchCtx;
+    g.clearRect(0, 0, s.width, s.height);
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(img, 0, 0, s.width, s.height);
+
+    if (tintColor && tintAlpha > 0.01) {
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = tintColor;
+      g.globalAlpha = clamp(tintAlpha, 0, 0.92);
+      g.fillRect(0, 0, s.width, s.height);
+      g.globalAlpha = 1;
+    }
+    if (darkness > 0.01) {
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = `rgba(3, 5, 9, ${clamp(darkness, 0, 0.95)})`;
+      g.fillRect(0, 0, s.width, s.height);
+    }
+    g.globalCompositeOperation = 'source-over';
+
+    const figW = figH * (384 / 512);
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.translate(cx, footY);
+    if (flipX) ctx.scale(-1, 1);
+
+    // 逆光リムライト（背景の光と人物を一体に馴染ませる）
+    if (rimColor) {
+      ctx.save();
+      ctx.shadowColor = rimColor;
+      ctx.shadowBlur = 22;
+      ctx.globalAlpha = clamp(alpha * 0.52, 0, 0.65);
+      ctx.drawImage(s, -figW * 0.5, -figH, figW, figH);
+      ctx.restore();
+    }
+
+    if (glitch > 0.02) {
+      const slices = 7;
+      const sh = s.height / slices;
+      const dh = figH / slices;
+      for (let i = 0; i < slices; i++) {
+        const ox = Math.sin(this.time * 85 + i * 2.3) * 16 * glitch;
+        ctx.drawImage(s, 0, i * sh, s.width, sh, -figW * 0.5 + ox, -figH + i * dh, figW, dh);
+      }
+    } else {
+      ctx.drawImage(s, -figW * 0.5, -figH, figW, figH);
+    }
+    ctx.restore();
+  }
+
+  _drawAnamorphicFlare(ctx, w, y, colorRgb, alpha, height = 26) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createLinearGradient(0, y - height, 0, y + height);
+    g.addColorStop(0, `rgba(${colorRgb}, 0)`);
+    g.addColorStop(0.5, `rgba(${colorRgb}, ${clamp(alpha, 0, 0.95)})`);
+    g.addColorStop(1, `rgba(${colorRgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y - height, w, height * 2);
+
+    const core = ctx.createRadialGradient(w * 0.5, y, 2, w * 0.5, y, w * 0.6);
+    core.addColorStop(0, `rgba(255,255,255,${clamp(alpha * 0.85, 0, 0.9)})`);
+    core.addColorStop(0.35, `rgba(${colorRgb},${clamp(alpha * 0.5, 0, 0.7)})`);
+    core.addColorStop(1, `rgba(${colorRgb},0)`);
+    ctx.fillStyle = core;
+    ctx.fillRect(0, y - w * 0.35, w, w * 0.7);
+    ctx.restore();
+  }
+
+  _drawClosingDoors(ctx, w, h, closedFrac, isSpace = true, alertRed = false) {
+    const o = clamp(closedFrac, 0, 1);
+    const panelW = w * 0.5 * o;
+    if (panelW <= 0.5) return;
+    ctx.save();
+    for (const isLeft of [true, false]) {
+      const x = isLeft ? 0 : w - panelW;
+      const g = ctx.createLinearGradient(x, 0, x + panelW, 0);
+      if (isLeft) {
+        g.addColorStop(0, '#070a0f');
+        g.addColorStop(0.6, '#1f2937');
+        g.addColorStop(1, '#040608');
+      } else {
+        g.addColorStop(0, '#040608');
+        g.addColorStop(0.4, '#1f2937');
+        g.addColorStop(1, '#070a0f');
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, panelW, h);
+      if (isSpace) {
+        ctx.fillStyle = alertRed ? 'rgba(248, 113, 113, 0.82)' : 'rgba(56, 189, 248, 0.78)';
+        ctx.fillRect(isLeft ? x + panelW - 3 : x + 1, 0, 2, h);
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawFloatingDust(ctx, w, h, t, colorRgb = '254,240,138', alpha = 0.55) {
+    ctx.save();
+    for (const d of this.dust) {
+      const x = ((d.x + Math.sin(t * 0.45 + d.ph) * 0.035 + 1) % 1) * w;
+      const y = ((d.y - t * d.sp + 2) % 1) * h;
+      ctx.fillStyle = `rgba(${colorRgb}, ${alpha * (0.45 + 0.55 * Math.abs(Math.sin(t * 1.8 + d.ph)))})`;
+      ctx.beginPath();
+      ctx.arc(x, y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawLightStreaks(ctx, w, h, t, intensity, colorRgb = '186,230,253') {
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 42; i++) {
+      const ang = (i / 42) * Math.PI * 2 + (i % 5) * 0.06;
+      const spd = 180 + (i % 7) * 55;
+      const r0 = ((t * spd + i * 29) % (Math.max(w, h) * 0.7));
+      const len = 55 + intensity * 150;
+      ctx.strokeStyle = `rgba(${colorRgb}, ${clamp(intensity * 0.62, 0, 0.8)})`;
+      ctx.lineWidth = 1.0 + (i % 3) * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+      ctx.lineTo(cx + Math.cos(ang) * (r0 + len), cy + Math.sin(ang) * (r0 + len));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawVignette(ctx, w, h, strength = 0.56) {
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.22, w * 0.5, h * 0.5, h * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, `rgba(0,0,0,${strength})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  _drawGrain(ctx, w, h, alpha = 0.28) {
+    if (!this.grainTex) return;
+    const ox = Math.floor(Math.random() * 64);
+    const oy = Math.floor(Math.random() * 64);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let x = -ox; x < w; x += 128) {
+      for (let y = -oy; y < h; y += 128) {
+        ctx.drawImage(this.grainTex, x, y);
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---- 実写グループ構図（逆光リムライト付き） ----
+  _drawCrewLineup(ctx, w, h, keys, opts = {}) {
+    const {
+      baseY = h * 0.80,
+      scaleH = h * 0.44,
+      tintColor = null,
+      tintAlpha = 0,
+      darkness = 0.08,
+      rimColor = null,
+      alpha = 1,
+      spread = 0.26,
+      zoomShift = 0,
+    } = opts;
+    const count = keys.length;
+    if (count === 0) return;
+
+    // 奥（左右）→手前（中央）の順に描くことで映画的な奥行きを出す
+    const order = count === 3 ? [0, 2, 1] : count === 4 ? [0, 3, 1, 2] : keys.map((_, i) => i);
+    for (const idx of order) {
+      const img = this._getImg(keys[idx]);
+      if (!img) continue;
+      const t = count === 1 ? 0 : (idx - (count - 1) * 0.5);
+      const isCenter = Math.abs(t) < 0.6;
+      const cx = w * 0.5 + t * w * spread;
+      const figH = scaleH * (isCenter ? 1.04 : 0.94) * (1 + zoomShift);
+      const footY = baseY + (isCenter ? 10 : -4);
+      this._drawGradedSprite(ctx, img, cx, footY, figH, {
+        alpha,
+        tintColor,
+        tintAlpha,
+        darkness: darkness + (isCenter ? 0 : 0.06),
+        rimColor,
+      });
+    }
+  }
+
   render(ctx, w, h) {
     if (!this.script) return;
     const t = this.time;
@@ -223,8 +492,10 @@ export class EndingMoviePlayer {
     ctx.fillStyle = '#020408';
     ctx.fillRect(0, 0, w, h);
 
-    // シーン本体
     switch (this.script.scene) {
+      case 'super_true':
+        this._sceneSuperTrue(ctx, w, h, t, dur);
+        break;
       case 'true_savior':
         this._sceneTrueSavior(ctx, w, h, t, dur);
         break;
@@ -260,36 +531,37 @@ export class EndingMoviePlayer {
         break;
     }
 
-    // 上下レターボックス（映画の黒帯）
-    const barMax = Math.round(h * 0.115);
-    const barOpen = easeOutCubic(Math.min(1, t / 0.45));
-    const barH = Math.round(barMax * barOpen);
+    // 統一フィルム質感
+    this._drawVignette(ctx, w, h, 0.56);
+    this._drawGrain(ctx, w, h, 0.28);
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+
+    // 上下シネマティック・レターボックス
+    const barMax = Math.round(h * 0.105);
+    const barH = Math.round(barMax * easeOutCubic(Math.min(1, t / 0.4)));
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, barH);
     ctx.fillRect(0, h - barH, w, barH);
 
-    // 2段階の字幕テキスト（黒帯の上部に美しく配置）
-    const lineIdx = p < 0.48 ? 0 : 1;
-    const localP = p < 0.48 ? p / 0.48 : (p - 0.48) / 0.52;
-    const subAlpha =
-      localP < 0.16 ? localP / 0.16 : localP > 0.84 ? (1 - localP) / 0.16 : 1;
+    // 2段階字幕
+    const lineIdx = p < 0.47 ? 0 : 1;
+    const localP = p < 0.47 ? p / 0.47 : (p - 0.47) / 0.53;
+    const subAlpha = localP < 0.14 ? localP / 0.14 : localP > 0.86 ? (1 - localP) / 0.14 : 1;
     const text = this.script.lines[lineIdx] || '';
     if (text && subAlpha > 0.02) {
       this._drawSubtitle(ctx, w, h, barH, text, clamp(subAlpha, 0, 1));
     }
 
-    // 後半でエンディングタイトル＆バッジを静かにフェードイン
+    // 後半タイトルカード
     if (p > 0.54) {
-      const ta = clamp((p - 0.54) / 0.18, 0, 1) * (p > 0.92 ? (1 - p) / 0.08 : 1);
+      const ta = clamp((p - 0.54) / 0.16, 0, 1) * (p > 0.93 ? (1 - p) / 0.07 : 1);
       this._drawTitleCard(ctx, w, h, ta);
     }
 
-    // 薄い走査線＆開始/終了フェード
-    ctx.fillStyle = 'rgba(0,0,0,0.08)';
-    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
-
-    const fadeIn = t < 0.35 ? 1 - t / 0.35 : 0;
-    const fadeOut = p > 0.88 ? (p - 0.88) / 0.12 : 0;
+    // フェードイン/アウト
+    const fadeIn = t < 0.30 ? 1 - t / 0.30 : 0;
+    const fadeOut = p > 0.90 ? (p - 0.90) / 0.10 : 0;
     const black = clamp(Math.max(fadeIn, fadeOut), 0, 1);
     if (black > 0.005) {
       ctx.fillStyle = `rgba(0,0,0,${black})`;
@@ -299,555 +571,328 @@ export class EndingMoviePlayer {
     ctx.restore();
   }
 
-  _drawStars(ctx, w, h, t, alpha = 1, count = this.stars.length) {
-    ctx.save();
-    for (let i = 0; i < count; i++) {
-      const s = this.stars[i];
-      const tw = 0.65 + 0.35 * Math.sin(t * 2.4 + i);
-      ctx.fillStyle = `rgba(226, 240, 255, ${s.a * tw * alpha})`;
-      ctx.beginPath();
-      ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
+  // ---- 各エンディングの実写カット割り ----
 
-  _drawWarpStreaks(ctx, w, h, t, intensity, color = '186,230,253') {
-    const cx = w * 0.5;
-    const cy = h * 0.48;
-    ctx.save();
-    for (let i = 0; i < 42; i++) {
-      const s = this.stars[i % this.stars.length];
-      const speed = (140 + s.spd * 260) * (0.6 + intensity);
-      const r0 = ((t * speed + i * 31) % (Math.max(w, h) * 0.72));
-      const len = 36 + intensity * 120 * s.spd;
-      ctx.strokeStyle = `rgba(${color}, ${clamp(intensity * s.a * 0.85, 0, 0.9)})`;
-      ctx.lineWidth = 1.0 + (i % 3) * 0.75;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(s.ang) * r0, cy + Math.sin(s.ang) * r0);
-      ctx.lineTo(cx + Math.cos(s.ang) * (r0 + len), cy + Math.sin(s.ang) * (r0 + len));
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  _drawShipSilhouette(ctx, x, y, scale, kind = 'warp', glowColor = '#38bdf8', tilt = 0) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(tilt);
-    ctx.scale(scale, scale);
-
-    // 推進炎
-    const fl = 16 + Math.sin(this.time * 48) * 6;
-    const eg = ctx.createLinearGradient(0, 0, -fl * 1.9, 0);
-    eg.addColorStop(0, glowColor);
-    eg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = eg;
-    ctx.beginPath();
-    ctx.moveTo(-14, -5);
-    ctx.lineTo(-14 - fl * 1.8, 0);
-    ctx.lineTo(-14, 5);
-    ctx.closePath();
-    ctx.fill();
-
-    if (kind === 'warp') {
-      // 実験型ワープ艇（流線型＋リング）
-      ctx.strokeStyle = glowColor;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(-6, 0, 10, 22, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(28, 0);
-      ctx.lineTo(6, -8);
-      ctx.lineTo(-16, -6);
-      ctx.lineTo(-16, 6);
-      ctx.lineTo(6, 8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#bae6fd';
-      ctx.beginPath();
-      ctx.ellipse(12, 0, 6, 2.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (kind === 'shuttle') {
-      // 大型輸送シャトル
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(30, 0);
-      ctx.lineTo(14, -12);
-      ctx.lineTo(-20, -12);
-      ctx.lineTo(-26, -6);
-      ctx.lineTo(-26, 6);
-      ctx.lineTo(-20, 12);
-      ctx.lineTo(14, 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // 明るい船窓
-      ctx.fillStyle = '#fef3c7';
-      for (const wx of [-10, -2, 6, 14]) {
-        ctx.fillRect(wx, -3, 4.5, 3.5);
+  _sceneSuperTrue(ctx, w, h, t, dur) {
+    if (t < 1.6) {
+      // Cut 1：2体の異星体が迫る赤警報廊下を、重厚な隔壁で完全封鎖
+      const p = t / 1.6;
+      const sx = Math.sin(t * 70) * 2.5 * (1 - p * 0.5);
+      this._drawCover(ctx, this._getImg('space-bg-red'), w, h, 1.04 + p * 0.10, sx, 0);
+      this._drawGradedSprite(ctx, this._getImg('space-alien-stalker'), w * 0.68, h * 0.82, h * 0.50, {
+        tintColor: 'rgba(180,20,28,1)', tintAlpha: 0.25, darkness: 0.28,
+      });
+      this._drawGradedSprite(ctx, this._getImg('space-alien-xeno'), w * 0.38, h * 0.85, h * 0.54, {
+        tintColor: 'rgba(180,20,28,1)', tintAlpha: 0.22, darkness: 0.18,
+      });
+      this._drawClosingDoors(ctx, w, h, easeOutCubic(Math.max(0, (p - 0.28) / 0.62)), true, true);
+      if (p > 0.82) this._drawAnamorphicFlare(ctx, w, h * 0.5, '186,230,253', (p - 0.82) / 0.18 * 0.9, 32);
+    } else if (t < 2.9) {
+      // Cut 2：蒼金の二重アナモルフィック閃光＆高速ワープ跳躍
+      const p = (t - 1.6) / 1.3;
+      this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.0 + p * 0.25);
+      this._drawLightStreaks(ctx, w, h, t, 0.7 + p * 0.9, '224,242,254');
+      this._drawLightStreaks(ctx, w, h, t + 0.4, 0.35 + p * 0.45, '253,224,71');
+      this._drawAnamorphicFlare(ctx, w, h * 0.49, '125,211,252', 0.45 + p * 0.4, 28);
+      this._drawAnamorphicFlare(ctx, w, h * 0.51, '253,224,71', 0.35 + p * 0.45, 18);
+      if (p > 0.72) {
+        ctx.fillStyle = `rgba(255, 252, 235, ${((p - 0.72) / 0.28) * 0.95})`;
+        ctx.fillRect(0, 0, w, h);
       }
     } else {
-      // 丸い脱出ポッド
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(0, 0, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = glowColor;
-      ctx.beginPath();
-      ctx.arc(4, -2, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  _drawMothership(ctx, cx, cy, scale, alertAlpha = 0.8, tilt = 0) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(tilt);
-    ctx.scale(scale, scale);
-    ctx.fillStyle = '#090e17';
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-120, -18);
-    ctx.lineTo(-50, -34);
-    ctx.lineTo(42, -26);
-    ctx.lineTo(108, -10);
-    ctx.lineTo(118, 8);
-    ctx.lineTo(50, 26);
-    ctx.lineTo(-60, 28);
-    ctx.lineTo(-122, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // 非常赤ランプ
-    if (alertAlpha > 0.02) {
-      ctx.fillStyle = `rgba(248, 113, 113, ${alertAlpha})`;
-      for (const lx of [-80, -32, 14, 62]) {
-        ctx.beginPath();
-        ctx.arc(lx, -6, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+      // Cut 3：ISS実写級の蒼い母星＆黄金の朝日を背に、実写クルー3人全員が並ぶ超真フィナーレ
+      const p = (t - 2.9) / Math.max(0.1, dur - 2.9);
+      this._drawCover(ctx, this._getImg('movie-bg-dawn'), w, h, 1.0 + p * 0.08, 0, -p * 12);
+      this._drawFloatingDust(ctx, w, h, t, '254,240,138', 0.65);
+      this._drawCrewLineup(
+        ctx, w, h,
+        ['space-crew-engineer', 'space-crew-astronaut', 'space-crew-medic'],
+        {
+          baseY: h * 0.84,
+          scaleH: h * 0.46,
+          tintColor: 'rgba(255, 214, 138, 1)',
+          tintAlpha: 0.20,
+          darkness: 0.14,
+          rimColor: 'rgba(254, 240, 138, 0.95)',
+          spread: 0.27,
+          zoomShift: p * 0.04,
+        }
+      );
+      this._drawAnamorphicFlare(ctx, w, h * 0.58, '254,240,138', 0.28 + 0.12 * Math.sin(t * 2.2), 20);
+      if (p < 0.26) {
+        ctx.fillStyle = `rgba(255, 252, 235, ${(1 - p / 0.26) * 0.85})`;
+        ctx.fillRect(0, 0, w, h);
       }
     }
-    ctx.restore();
   }
 
   _sceneTrueSavior(ctx, w, h, t, dur) {
     if (t < 1.8) {
-      // 前半：母船からワープ艇射出
       const p = t / 1.8;
-      this._drawStars(ctx, w, h, t, 0.9);
-      const redBlink = 0.4 + 0.6 * Math.abs(Math.sin(t * 7));
-      this._drawMothership(ctx, w * 0.25 - p * 40, h * 0.44, 0.95, redBlink, -0.06);
-      const sx = w * 0.30 + easeOutCubic(p) * w * 0.38;
-      const sy = h * 0.48 - p * 18;
-      this._drawShipSilhouette(ctx, sx, sy, 1.1 + p * 0.25, 'warp', '#38bdf8', -0.08);
-      // ワープリング展開
-      ctx.save();
-      ctx.strokeStyle = `rgba(125, 211, 252, ${p * 0.7})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(sx + 26, sy, 10 + p * 22, 34 + p * 70, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    } else if (t < 3.0) {
-      // 中盤：高速ワープ跳躍→ホワイトフラッシュ
-      const p = (t - 1.8) / 1.2;
-      const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 8, w * 0.5, h * 0.48, h * 0.7);
-      bg.addColorStop(0, `rgba(186, 230, 253, ${0.35 + p * 0.45})`);
-      bg.addColorStop(0.5, 'rgba(12, 74, 110, 0.7)');
-      bg.addColorStop(1, '#020617');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-      this._drawWarpStreaks(ctx, w, h, t, 0.7 + p * 0.7, '224,242,254');
-      this._drawShipSilhouette(ctx, w * 0.5, h * 0.50, 1.25 - p * 0.3, 'warp', '#fef08a', -0.02);
-      if (p > 0.78) {
-        const fa = (p - 0.78) / 0.22;
-        ctx.fillStyle = `rgba(254, 249, 195, ${fa * 0.88})`;
+      this._drawCover(ctx, this._getImg('space-bg-red'), w, h, 1.03 + p * 0.09);
+      this._drawGradedSprite(ctx, this._getImg('space-alien-xeno'), w * 0.5, h * 0.84, h * 0.52, {
+        tintColor: 'rgba(180,20,28,1)', tintAlpha: 0.24, darkness: 0.20,
+      });
+      this._drawClosingDoors(ctx, w, h, easeOutCubic(Math.max(0, (p - 0.30) / 0.58)), true, true);
+      if (p > 0.72) {
+        const fp = (p - 0.72) / 0.28;
+        this._drawAnamorphicFlare(ctx, w, h * 0.5, '125,211,252', fp * 0.92, 34);
+        ctx.fillStyle = `rgba(224,242,254,${fp * 0.72})`;
         ctx.fillRect(0, 0, w, h);
       }
     } else {
-      // 後半：蒼い母星のカーブ地平線＆黄金の夜明け
-      const p = (t - 3.0) / Math.max(0.1, dur - 3.0);
-      const sky = ctx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, '#020617');
-      sky.addColorStop(0.52, '#0c4a6e');
-      sky.addColorStop(0.75, '#0284c7');
-      sky.addColorStop(1, '#0369a1');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-      this._drawStars(ctx, w, h, t, 0.9, 52);
-
-      // 昇る黄金の朝日コロナ
-      const sunY = h * (0.72 - p * 0.14);
-      const sun = ctx.createRadialGradient(w * 0.5, sunY, 8, w * 0.5, sunY, w * 0.75);
-      sun.addColorStop(0, 'rgba(255, 251, 235, 0.96)');
-      sun.addColorStop(0.18, 'rgba(253, 224, 71, 0.78)');
-      sun.addColorStop(0.45, 'rgba(56, 189, 248, 0.28)');
-      sun.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = sun;
-      ctx.fillRect(0, 0, w, h);
-
-      // 母星の巨大な地平線カーブ
-      ctx.save();
-      ctx.fillStyle = '#07223d';
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 1.44, h * 0.80, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.restore();
-
-      // 滑空するワープ艇＋寄り添う希望の光点（救出人数分）
-      const sx = w * (0.28 + p * 0.42);
-      const sy = h * (0.43 - p * 0.04);
-      this._drawShipSilhouette(ctx, sx, sy, 1.05, 'warp', '#fef08a', -0.05);
-      const lights = Math.min(8, Math.max(1, this.rescued));
-      for (let i = 0; i < lights; i++) {
-        const lx = sx - 28 - i * 11 + Math.sin(t * 3 + i) * 3;
-        const ly = sy + Math.sin(t * 2.6 + i * 1.3) * 14;
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
-        ctx.beginPath();
-        ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // 突入直後の名残フラッシュ
-      if (p < 0.25) {
-        ctx.fillStyle = `rgba(254, 249, 195, ${(1 - p / 0.25) * 0.72})`;
+      const p = (t - 1.8) / Math.max(0.1, dur - 1.8);
+      this._drawCover(ctx, this._getImg('movie-bg-dawn'), w, h, 1.02 + p * 0.06, 0, -p * 8);
+      this._drawFloatingDust(ctx, w, h, t, '253,224,71', 0.48);
+      this._drawCrewLineup(
+        ctx, w, h,
+        ['space-crew-engineer', 'space-crew-astronaut', 'space-crew-medic'],
+        {
+          baseY: h * 0.84,
+          scaleH: h * 0.45,
+          tintColor: 'rgba(255, 220, 150, 1)',
+          tintAlpha: 0.16,
+          darkness: 0.16,
+          rimColor: 'rgba(253, 224, 71, 0.85)',
+          spread: 0.27,
+          zoomShift: p * 0.03,
+        }
+      );
+      if (p < 0.22) {
+        ctx.fillStyle = `rgba(224,242,254,${(1 - p / 0.22) * 0.78})`;
         ctx.fillRect(0, 0, w, h);
       }
     }
   }
 
   _sceneWarpSacrifice(ctx, w, h, t, dur) {
-    const p = t / dur;
-    ctx.fillStyle = '#030712';
-    ctx.fillRect(0, 0, w, h);
-    this._drawWarpStreaks(ctx, w, h, t, 0.4 + p * 0.9, '125,211,252');
-    // 遠方の母船爆発閃光
-    if (p < 0.55) {
-      const bp = p / 0.55;
-      const g = ctx.createRadialGradient(w * 0.24, h * 0.36, 2, w * 0.24, h * 0.36, 40 + bp * 120);
-      g.addColorStop(0, `rgba(255, 247, 237, ${(1 - bp) * 0.9})`);
-      g.addColorStop(0.4, `rgba(251, 146, 60, ${(1 - bp) * 0.65})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
+    if (t < 1.9) {
+      const p = t / 1.9;
+      this._drawCover(ctx, this._getImg('space-bg-red'), w, h, 1.05 + p * 0.14);
+      this._drawLightStreaks(ctx, w, h, t, 0.4 + p * 0.6, '125,211,252');
+      this._drawAnamorphicFlare(ctx, w, h * 0.5, '56,189,248', 0.28 + p * 0.58, 28);
+    } else {
+      const p = (t - 1.9) / Math.max(0.1, dur - 1.9);
+      this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.0 + p * 0.06);
+      this._drawAnamorphicFlare(ctx, w, h * 0.36, '56,189,248', 0.34, 24);
+      // 生き残った2人
+      this._drawCrewLineup(ctx, w, h, ['space-crew-astronaut', 'space-crew-engineer'], {
+        baseY: h * 0.84, scaleH: h * 0.45, tintColor: 'rgba(125,211,252,1)', tintAlpha: 0.14,
+        darkness: 0.18, rimColor: 'rgba(56,189,248,0.65)', spread: 0.25,
+      });
+      // 横で消えゆく3人目のノイズ残像
+      const ghostA = clamp(0.68 * (1 - p * 0.88), 0, 0.68);
+      if (ghostA > 0.03) {
+        this._drawGradedSprite(ctx, this._getImg('space-crew-medic'), w * 0.78, h * 0.82, h * 0.42, {
+          alpha: ghostA, tintColor: 'rgba(203,213,225,1)', tintAlpha: 0.55, darkness: 0.25, glitch: 0.3 + p * 0.6,
+        });
+      }
     }
-    this._drawShipSilhouette(ctx, w * (0.42 + p * 0.28), h * 0.48, 1.15 - p * 0.25, 'warp', '#38bdf8', -0.06);
-    // 途切れていく通信波形
-    ctx.save();
-    ctx.strokeStyle = `rgba(226, 232, 240, ${clamp(0.75 * (1 - p * 0.8), 0, 1)})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (let x = 28; x < w - 28; x += 6) {
-      const fade = p > 0.55 && x > w * (1 - (p - 0.55) * 1.4) ? 0 : 1;
-      const wy = h * 0.66 + Math.sin(x * 0.14 + t * 24) * 9 * fade * (Math.random() * 0.5 + 0.5);
-      if (x === 28) ctx.moveTo(x, wy);
-      else ctx.lineTo(x, wy);
-    }
-    ctx.stroke();
-    ctx.restore();
   }
 
   _sceneWarpAlone(ctx, w, h, t, dur) {
-    const p = t / dur;
-    const neb = ctx.createRadialGradient(w * 0.62, h * 0.42, 10, w * 0.5, h * 0.5, h * 0.72);
-    neb.addColorStop(0, 'rgba(51, 65, 85, 0.55)');
-    neb.addColorStop(0.55, 'rgba(15, 23, 42, 0.85)');
-    neb.addColorStop(1, '#020617');
-    ctx.fillStyle = neb;
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.9);
-    // 遠い赤い恒星
-    const sun = ctx.createRadialGradient(w * 0.74, h * 0.36, 2, w * 0.74, h * 0.36, 48);
-    sun.addColorStop(0, 'rgba(254, 202, 202, 0.9)');
-    sun.addColorStop(0.35, 'rgba(220, 38, 38, 0.45)');
-    sun.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = sun;
-    ctx.fillRect(0, 0, w, h);
-    this._drawShipSilhouette(ctx, w * (0.24 + p * 0.42), h * (0.52 - p * 0.10), 1.0 - p * 0.5, 'warp', '#93c5fd', -0.14);
+    if (t < 1.8) {
+      const p = t / 1.8;
+      this._drawCover(ctx, this._getImg('space-bg-breach'), w, h, 1.0 + p * 0.08);
+      this._drawClosingDoors(ctx, w, h, easeOutCubic(p), true, false);
+    } else {
+      const p = (t - 1.8) / Math.max(0.1, dur - 1.8);
+      this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.02 + p * 0.05);
+      // 遠い赤い恒星フレア
+      const rg = ctx.createRadialGradient(w * 0.76, h * 0.30, 4, w * 0.76, h * 0.30, 120);
+      rg.addColorStop(0, 'rgba(254,202,202,0.72)');
+      rg.addColorStop(0.35, 'rgba(185,28,28,0.34)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, w, h);
+      this._drawGradedSprite(ctx, this._getImg('space-crew-astronaut'), w * 0.5, h * 0.83, h * (0.48 - p * 0.07), {
+        tintColor: 'rgba(147,197,253,1)', tintAlpha: 0.24, darkness: 0.24 + p * 0.14, rimColor: 'rgba(147,197,253,0.45)',
+      });
+    }
   }
 
   _sceneShuttleArk(ctx, w, h, t, dur) {
-    const p = t / dur;
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#020617');
-    bg.addColorStop(0.65, '#0c4a6e');
-    bg.addColorStop(1, '#0369a1');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.95);
-    // 青い惑星カーブ
-    ctx.save();
-    ctx.fillStyle = '#0b3556';
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 1.38, h * 0.76, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.65)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
-    // 格納庫ゲートシルエット（左端から後退）
-    const open = easeOutCubic(Math.min(1, p * 1.8));
-    ctx.fillStyle = 'rgba(6, 10, 18, 0.88)';
-    ctx.fillRect(0, 0, w * 0.18 * (1 - open * 0.7), h);
-    // 大型シャトル上昇
-    this._drawShipSilhouette(ctx, w * (0.18 + easeOutCubic(p) * 0.58), h * (0.58 - p * 0.24), 1.25, 'shuttle', '#7dd3fc', -0.18);
+    if (t < 1.7) {
+      const p = t / 1.7;
+      this._drawCover(ctx, this._getImg('space-bg-normal'), w, h, 1.0 + p * 0.08);
+      this._drawAnamorphicFlare(ctx, w, h * 0.5, '125,211,252', p * 0.55, 22);
+      this._drawClosingDoors(ctx, w, h, easeOutCubic(p), true, false);
+    } else {
+      const p = (t - 1.7) / Math.max(0.1, dur - 1.7);
+      this._drawCover(ctx, this._getImg('movie-bg-dawn'), w, h, 1.06 - p * 0.04, 0, 8 - p * 10);
+      this._drawFloatingDust(ctx, w, h, t, '186,230,253', 0.42);
+      this._drawCrewLineup(ctx, w, h, ['space-crew-engineer', 'space-crew-astronaut', 'space-crew-medic'], {
+        baseY: h * 0.84, scaleH: h * 0.45, tintColor: 'rgba(125,211,252,1)', tintAlpha: 0.10,
+        darkness: 0.12, rimColor: 'rgba(125,211,252,0.8)', spread: 0.27,
+      });
+    }
   }
 
   _sceneShuttleSurvivors(ctx, w, h, t, dur) {
-    const p = t / dur;
-    ctx.fillStyle = '#040914';
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.88);
-    const sx = w * (0.20 + p * 0.48);
-    const sy = h * (0.52 - p * 0.12);
-    // SOS 救助信号リング
-    for (let k = 0; k < 3; k++) {
-      const rp = ((t * 0.9 + k * 0.33) % 1);
-      ctx.strokeStyle = `rgba(103, 232, 249, ${(1 - rp) * 0.55})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(sx, sy, 18 + rp * 120, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    this._drawShipSilhouette(ctx, sx, sy, 1.15, 'shuttle', '#fb923c', -0.08);
-    // 尾を引く火花
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
-    for (let i = 0; i < 6; i++) {
-      const fx = sx - 28 - i * 14 - Math.sin(t * 20 + i) * 6;
-      const fy = sy + 6 + Math.cos(t * 17 + i) * 9;
-      ctx.fillRect(fx, fy, 3, 2);
+    if (t < 1.7) {
+      const p = t / 1.7;
+      this._drawCover(ctx, this._getImg('space-bg-breach'), w, h, 1.08 + p * 0.08, Math.sin(t * 45) * 2, 0);
+      this._drawFloatingDust(ctx, w, h, t, '253,224,71', 0.35);
+    } else {
+      const p = (t - 1.7) / Math.max(0.1, dur - 1.7);
+      this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.0 + p * 0.05);
+      // 脈打つ青い救難信号
+      const pulse = 0.25 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 4.5), 2);
+      const sg = ctx.createRadialGradient(w * 0.84, h * 0.22, 2, w * 0.84, h * 0.22, 95);
+      sg.addColorStop(0, `rgba(103,232,249,${pulse})`);
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, w, h);
+      this._drawCrewLineup(ctx, w, h, ['space-crew-engineer', 'space-crew-medic'], {
+        baseY: h * 0.84, scaleH: h * 0.45, tintColor: 'rgba(103,232,249,1)', tintAlpha: 0.14,
+        darkness: 0.22, rimColor: 'rgba(103,232,249,0.55)', spread: 0.28,
+      });
     }
   }
 
   _sceneShuttleGhost(ctx, w, h, t, dur) {
     const p = t / dur;
-    ctx.fillStyle = '#05060b';
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.72);
-    const red = 0.25 + 0.45 * Math.abs(Math.sin(t * 4.2));
-    this._drawMothership(ctx, w * 0.52, h * (0.44 + p * 0.08), 1.05, red, 0.16 + p * 0.08);
-    // シャトル観測窓の暗いフレーム越しの構図
-    ctx.save();
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.95)';
-    ctx.lineWidth = 42;
-    ctx.strokeRect(0, 0, w, h);
-    ctx.fillStyle = `rgba(185, 28, 28, ${red * 0.16})`;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
+    const red = 0.14 + 0.18 * Math.abs(Math.sin(t * 2.8));
+    this._drawCover(ctx, this._getImg('space-bg-red'), w, h, 1.12 - p * 0.12);
+    this._drawGradedSprite(ctx, this._getImg('space-crew-engineer'), w * 0.5, h * 0.84, h * (0.48 - p * 0.08), {
+      tintColor: 'rgba(220,38,38,1)', tintAlpha: red, darkness: 0.28 + p * 0.16,
+    });
   }
 
   _scenePodHero(ctx, w, h, t, dur) {
-    const p = t / dur;
-    ctx.fillStyle = '#040a16';
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.92);
-    // デブリ
-    ctx.fillStyle = '#475569';
-    for (const d of this.debris) {
-      const dx = ((d.x - p * 0.28 + 1) % 1) * w;
-      const dy = d.y * h;
-      ctx.fillRect(dx, dy, d.s, d.s * 0.7);
+    if (t < 1.6) {
+      const p = t / 1.6;
+      this._drawCover(ctx, this._getImg('space-bg-normal'), w, h, 1.0 + p * 0.06);
+      this._drawClosingDoors(ctx, w, h, easeOutCubic(p), true, false);
+    } else {
+      const p = (t - 1.6) / Math.max(0.1, dur - 1.6);
+      this._drawCover(ctx, this._getImg('movie-bg-dawn'), w, h, 1.05 + p * 0.04);
+      this._drawCrewLineup(ctx, w, h, ['space-crew-engineer', 'space-crew-astronaut', 'space-crew-medic'], {
+        baseY: h * 0.86, scaleH: h * 0.49, tintColor: 'rgba(251,191,36,1)', tintAlpha: 0.18,
+        darkness: 0.12, rimColor: 'rgba(251,191,36,0.72)', spread: 0.22,
+      });
     }
-    // 遠方の青い星
-    const pl = ctx.createRadialGradient(w * 0.80, h * 0.34, 4, w * 0.80, h * 0.34, 58);
-    pl.addColorStop(0, 'rgba(186, 230, 253, 0.88)');
-    pl.addColorStop(0.55, 'rgba(14, 116, 144, 0.55)');
-    pl.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = pl;
-    ctx.fillRect(0, 0, w, h);
-    this._drawShipSilhouette(ctx, w * (0.18 + easeOutCubic(p) * 0.52), h * (0.56 - p * 0.16), 1.35, 'pod', '#fbbf24', -0.14);
   }
 
   _scenePodDrift(ctx, w, h, t, dur) {
     const p = t / dur;
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, h * 0.72);
-    bg.addColorStop(0, '#0c1830');
-    bg.addColorStop(1, '#02040a');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.85);
-    const px = w * (0.44 + p * 0.08);
-    const py = h * 0.46 + Math.sin(t * 1.4) * 8;
-    // 規則的な青い救命ビーコン波紋
-    const bp = (t * 0.75) % 1;
-    ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - bp) * 0.65})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(px, py, 16 + bp * 110, 0, Math.PI * 2);
-    ctx.stroke();
-    this._drawShipSilhouette(ctx, px, py, 1.25, 'pod', '#7dd3fc', t * 0.28);
+    this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.0 + p * 0.06, p * 8, 0);
+    // 窓ガラスに薄く映り込む宇宙服クルー
+    this._drawGradedSprite(ctx, this._getImg('space-crew-astronaut'), w * 0.52, h * 0.86, h * 0.54, {
+      alpha: 0.42, tintColor: 'rgba(148,163,184,1)', tintAlpha: 0.35, darkness: 0.35, rimColor: 'rgba(125,211,252,0.45)',
+    });
+    const pulse = 0.2 + 0.45 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.4), 3);
+    this._drawAnamorphicFlare(ctx, w, h * 0.28, '125,211,252', pulse, 16);
   }
 
   _sceneLoneWolf(ctx, w, h, t, dur) {
-    const p = t / dur;
-    ctx.fillStyle = '#010205';
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.45, 30);
-    // 背後の母船：途中で赤く瞬いて完全消灯
-    const lamp = p < 0.42 ? 0.85 : p < 0.54 ? 0.85 * Math.sin(t * 36) : 0;
-    this._drawMothership(ctx, w * 0.50, h * 0.36, 0.9 - p * 0.28, Math.max(0, lamp), 0.04);
-    this._drawShipSilhouette(ctx, w * 0.50, h * (0.58 + p * 0.14), 0.95 - p * 0.38, 'pod', '#64748b', 0.05);
+    if (t < 2.2) {
+      const p = t / 2.2;
+      this._drawCover(ctx, this._getImg('space-bg-red'), w, h, 1.04 + p * 0.08);
+      this._drawCrewLineup(ctx, w, h, ['space-crew-astronaut', 'space-crew-engineer'], {
+        baseY: h * 0.82, scaleH: h * 0.44, tintColor: 'rgba(153,27,27,1)', tintAlpha: 0.32,
+        darkness: 0.26 + p * 0.55, spread: 0.28, alpha: 1 - p * 0.35,
+      });
+      this._drawClosingDoors(ctx, w, h, easeInOutQuad(Math.max(0, (p - 0.15) / 0.72)), true, true);
+    } else {
+      const p = (t - 2.2) / Math.max(0.1, dur - 2.2);
+      this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.08 - p * 0.06);
+      ctx.fillStyle = `rgba(2, 4, 8, ${0.42 + p * 0.32})`;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   _sceneLabTruth(ctx, w, h, t, dur) {
-    const p = t / dur;
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#021216');
-    bg.addColorStop(0.5, '#04232a');
-    bg.addColorStop(1, '#02090d');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-    this._drawStars(ctx, w, h, t, 0.55, 36);
-
-    // シアン走査グリッド
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.12)';
-    ctx.lineWidth = 1;
-    for (let x = 24; x < w; x += 32) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    const scanY = h * (0.28 + ((t * 0.55) % 0.42));
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.35)';
-    ctx.fillRect(w * 0.26, scanY, w * 0.48, 2);
-
-    // 脈打つガラス検体カプセル
-    const cx = w * 0.5;
-    const cy = h * 0.47;
-    const pulse = 0.72 + 0.28 * Math.sin(t * 5.2);
-    const cg = ctx.createRadialGradient(cx, cy, 6, cx, cy, 110);
-    cg.addColorStop(0, `rgba(45, 212, 191, ${0.55 * pulse})`);
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = cg;
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(13, 148, 136, 0.22)';
-    ctx.strokeStyle = 'rgba(94, 234, 212, 0.78)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(cx - 42, cy - 82, 84, 164, 38);
-    ctx.fill();
-    ctx.stroke();
-
-    // 内部で蠢く異星体の影
-    ctx.fillStyle = 'rgba(2, 18, 22, 0.85)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - 12 + Math.sin(t * 3.1) * 6, 18, 30, Math.sin(t * 2.2) * 0.14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.6)';
-    ctx.lineWidth = 2;
-    for (const tx of [-12, 0, 12]) {
-      ctx.beginPath();
-      ctx.moveTo(cx + tx, cy + 16);
-      ctx.quadraticCurveTo(cx + tx + Math.sin(t * 5 + tx) * 14, cy + 40, cx + tx * 0.5, cy + 62);
-      ctx.stroke();
-    }
-    ctx.restore();
-    // 遠方の窓外を通過するシャトル（タイトル文字と重ならない下層軌道）
-    if (p > 0.1) {
-      this._drawShipSilhouette(ctx, w * (0.08 + p * 0.84), h * 0.72, 0.56, 'shuttle', '#5eead4', -0.05);
+    if (t < 2.1) {
+      // Cut 1：監視カメラOSD＋実写の胞子感染型＆浮遊クラゲ体
+      const p = t / 2.1;
+      this._drawCover(ctx, this._getImg('space-bg-breach'), w, h, 1.06 + p * 0.08);
+      ctx.fillStyle = 'rgba(13, 148, 136, 0.18)';
+      ctx.fillRect(0, 0, w, h);
+      this._drawGradedSprite(ctx, this._getImg('space-alien-parasite'), w * 0.72, h * 0.74, h * 0.42, {
+        alpha: 0.82, tintColor: 'rgba(45,212,191,1)', tintAlpha: 0.16, darkness: 0.22,
+      });
+      this._drawGradedSprite(ctx, this._getImg('space-mimic-spore'), w * 0.36, h * 0.84, h * 0.48, {
+        tintColor: 'rgba(45,212,191,1)', tintAlpha: 0.22, darkness: 0.18, glitch: p > 0.7 ? (p - 0.7) * 1.4 : 0,
+      });
+      // 監視カメラREC表示
+      ctx.save();
+      ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = Math.floor(t * 3) % 2 === 0 ? 'rgba(248,113,113,0.92)' : 'rgba(248,113,113,0.35)';
+      ctx.fillText('● REC  BIO-SPECIMEN // CLASSIFIED', 16, h * 0.145);
+      ctx.restore();
+    } else {
+      // Cut 2：実写船医＆機関士の背後に一瞬だけ映り込む実写エイリアン影！
+      const p = (t - 2.1) / Math.max(0.1, dur - 2.1);
+      this._drawCover(ctx, this._getImg('movie-bg-deep-space'), w, h, 1.02 + p * 0.04);
+      const flash = p > 0.34 && p < 0.62 ? 0.46 : 0.08;
+      this._drawGradedSprite(ctx, this._getImg('space-alien-xeno'), w * 0.50, h * 0.78, h * 0.56, {
+        alpha: flash, tintColor: 'rgba(45,212,191,1)', tintAlpha: 0.38, darkness: 0.25, glitch: p > 0.34 && p < 0.46 ? 0.45 : 0,
+      });
+      this._drawCrewLineup(ctx, w, h, ['space-crew-medic', 'space-crew-engineer'], {
+        baseY: h * 0.86, scaleH: h * 0.44, tintColor: 'rgba(45,212,191,1)', tintAlpha: 0.14,
+        darkness: 0.18, rimColor: 'rgba(45,212,191,0.55)', spread: 0.28,
+      });
     }
   }
 
   _sceneBuildingClear(ctx, w, h, t, dur) {
-    const p = t / dur;
-    // 朝の光背景
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#fff7ed');
-    sky.addColorStop(0.55, '#fde68a');
-    sky.addColorStop(1, '#78350f');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-
-    // 差し込む光の筋
-    const rays = ctx.createRadialGradient(w * 0.5, h * 0.38, 12, w * 0.5, h * 0.5, h * 0.72);
-    rays.addColorStop(0, `rgba(255, 255, 240, ${0.85 * p})`);
-    rays.addColorStop(1, 'rgba(255, 210, 120, 0)');
-    ctx.fillStyle = rays;
-    ctx.fillRect(0, 0, w, h);
-
-    // 救助人数分の人影シルエット（最大6体・肩と脚のある自然なシルエット）
-    const count = Math.min(6, this.rescued);
-    ctx.fillStyle = 'rgba(28, 25, 23, 0.76)';
-    for (let i = 0; i < count; i++) {
-      const off = (i - (count - 1) * 0.5) * 34;
-      const sx = w * 0.5 + off;
-      const walk = Math.sin(t * 4.5 + i * 1.1);
-      const sy = h * 0.64 + Math.abs(walk) * 2.5;
-      ctx.beginPath();
-      ctx.arc(sx, sy - 54, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(sx - 11, sy - 42);
-      ctx.quadraticCurveTo(sx, sy - 46, sx + 11, sy - 42);
-      ctx.lineTo(sx + 9, sy - 14);
-      ctx.lineTo(sx + 5 + walk * 2.5, sy + 16);
-      ctx.lineTo(sx + 1 + walk * 2.5, sy + 16);
-      ctx.lineTo(sx, sy - 8);
-      ctx.lineTo(sx - 1 - walk * 2.5, sy + 16);
-      ctx.lineTo(sx - 5 - walk * 2.5, sy + 16);
-      ctx.lineTo(sx - 9, sy - 14);
-      ctx.closePath();
-      ctx.fill();
+    if (t < 1.6) {
+      // Cut 1：本編の暗い金属扉が開き、実写1F朝焼け光が溢れ込む
+      const p = t / 1.6;
+      this._drawCover(ctx, this._getImg('movie-bg-sunrise-lobby'), w, h, 1.0 + p * 0.06);
+      this._drawClosingDoors(ctx, w, h, 1 - easeInOutQuad(p), false, false);
+    } else {
+      // Cut 2：実写1F朝焼けに包まれた、本編の実写人間たち（救助0人なら不穏な影）
+      const p = (t - 1.6) / Math.max(0.1, dur - 1.6);
+      this._drawCover(ctx, this._getImg('movie-bg-sunrise-lobby'), w, h, 1.04 + p * 0.06, 0, -p * 8);
+      this._drawFloatingDust(ctx, w, h, t, '255,244,200', 0.58);
+      const count = Math.min(4, this.rescued);
+      if (count > 0) {
+        const picked = BUILDING_HUMANS.slice(0, count);
+        this._drawCrewLineup(ctx, w, h, picked, {
+          baseY: h * 0.85,
+          scaleH: h * 0.45,
+          tintColor: 'rgba(255, 214, 138, 1)',
+          tintAlpha: 0.24,
+          darkness: 0.12,
+          rimColor: 'rgba(255, 238, 185, 0.9)',
+          spread: count === 4 ? 0.20 : 0.26,
+          zoomShift: p * 0.03,
+        });
+      } else {
+        this._drawGradedSprite(ctx, this._getImg('mimic-fake-guard'), w * 0.5, h * 0.84, h * 0.46, {
+          alpha: p > 0.25 ? 0.45 : 0.15, darkness: 0.45,
+        });
+      }
     }
-
-    // 舞う光の塵
-    for (let i = 0; i < 20; i++) {
-      const dx = ((this.stars[i].x + Math.sin(t * 0.8 + i) * 0.04) * w);
-      const dy = ((this.stars[i].y - t * 0.05 + 1) % 1) * h;
-      ctx.fillStyle = 'rgba(255, 251, 235, 0.55)';
-      ctx.beginPath();
-      ctx.arc(dx, dy, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // ゆっくり開く1Fの重い鉄扉
-    const open = easeInOutQuad(Math.min(1, p * 1.35));
-    const half = w * 0.5;
-    const panelW = half * (1 - open * 0.94);
-    ctx.fillStyle = '#181c22';
-    ctx.fillRect(0, 0, panelW, h);
-    ctx.fillRect(w - panelW, 0, panelW, h);
   }
 
   _drawSubtitle(ctx, w, h, barH, text, alpha) {
     ctx.save();
     ctx.globalAlpha = alpha;
-    const fontSize = clamp(Math.round(w * 0.036), 12, 14);
+    const fontSize = clamp(Math.round(w * 0.035), 12, 14);
     ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
-    const y = h - barH - 28;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
-    const tw = Math.min(w - 36, ctx.measureText(text).width + 24);
+    const y = h - barH - 26;
+    const maxW = w - 36;
+    const tw = Math.min(maxW, ctx.measureText(text).width + 26);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
     ctx.beginPath();
     ctx.roundRect((w - tw) * 0.5, y - 16, tw, 32, 8);
     ctx.fill();
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, w * 0.5, y + 0.5, w - 48);
+    ctx.fillText(text, w * 0.5, y + 0.5, maxW - 12);
     ctx.restore();
   }
 
   _drawTitleCard(ctx, w, h, alpha) {
     ctx.save();
     ctx.globalAlpha = alpha;
-    const cy = h * 0.25;
+    const cy = h * 0.24;
     const isLightBg = this.script.scene === 'building_clear';
-    ctx.font = '800 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = isLightBg ? '#78350f' : (this.script.accent || '#7dd3fc');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -855,10 +900,10 @@ export class EndingMoviePlayer {
 
     const titleSize = clamp(Math.round(w * 0.056), 18, 24);
     ctx.font = `900 ${titleSize}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
-    ctx.shadowColor = isLightBg ? 'rgba(255, 251, 235, 0.9)' : (this.script.accent || '#38bdf8');
-    ctx.shadowBlur = isLightBg ? 12 : 18;
+    ctx.shadowColor = isLightBg ? 'rgba(255, 251, 235, 0.92)' : (this.script.accent || '#38bdf8');
+    ctx.shadowBlur = isLightBg ? 12 : 20;
     ctx.fillStyle = isLightBg ? '#292524' : '#ffffff';
-    ctx.fillText(this.script.title, w * 0.5, cy + 12, w - 32);
+    ctx.fillText(this.script.title, w * 0.5, cy + 12, w - 28);
     ctx.restore();
   }
 }

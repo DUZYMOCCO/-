@@ -597,7 +597,14 @@ export function playEndingMovieAudio(sceneId = 'building_clear') {
       src.stop(now + dur + 0.04);
     };
 
-    if (sceneId === 'true_savior') {
+    if (sceneId === 'super_true') {
+      playPad([98.0, 146.83], 0, 1.9, 0.052, 'triangle');
+      playThruster(2.2, 0.055, 220, 1650);
+      playPad([261.63, 329.63, 392.0, 493.88, 587.33], 2.7, 3.6, 0.048, 'sine');
+      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) =>
+        playPad([f], 2.95 + i * 0.22, 1.8, 0.036, 'triangle')
+      );
+    } else if (sceneId === 'true_savior') {
       playPad([130.81, 196.0], 0, 2.2, 0.045, 'triangle');
       playThruster(2.6, 0.05, 220, 1400);
       playPad([261.63, 329.63, 392.0, 493.88, 587.33], 2.7, 2.4, 0.042, 'sine');
@@ -620,5 +627,28 @@ export function playEndingMovieAudio(sceneId = 'building_clear') {
       playPad([261.63, 329.63, 392.0, 523.25], 0.3, 3.2, 0.042, 'sine');
       playPad([1046.5], 1.2, 1.4, 0.028, 'triangle');
     }
+  } catch {}
+}
+
+export function playSuperTrueEnd() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    notes.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.085;
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.92);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.96);
+    });
   } catch {}
 }

@@ -825,3 +825,46 @@
   color: #fde047;
   border-color: rgba(250, 204, 21, 0.6);
 }
+
+/* ---- 超真エンド END 00（白金×オーロラ発光） ---- */
+.elev-ending-item.tier-super {
+  border-color: #fef08a;
+  background: linear-gradient(135deg, rgba(12, 74, 110, 0.72) 0%, rgba(113, 63, 18, 0.72) 55%, rgba(30, 27, 75, 0.85) 100%);
+  box-shadow: 0 0 18px rgba(254, 240, 138, 0.35), 0 0 10px rgba(56, 189, 248, 0.32);
+}
+
+.elev-ending-item.tier-super .elev-ending-no,
+.elev-ending-item.tier-super .elev-ending-play {
+  color: #fef9c3;
+  border-color: rgba(254, 240, 138, 0.72);
+}
+
+.elev-super-true-end {
+  border-color: #fef08a !important;
+  background: linear-gradient(180deg, rgba(12, 42, 68, 0.94) 0%, rgba(30, 20, 12, 0.96) 100%) !important;
+  box-shadow:
+    0 18px 54px rgba(0, 0, 0, 0.88),
+    0 0 36px rgba(254, 240, 138, 0.44),
+    0 0 22px rgba(56, 189, 248, 0.38) !important;
+}
+
+.elev-super-true-end .elev-ending-badge {
+  border-color: #fef08a;
+  color: #fefce8;
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.8), rgba(161, 98, 7, 0.8));
+}
+
+.elev-super-true-end .elev-modal-title.clear,
+.elev-root.space-mode .elev-super-true-end .elev-modal-title.clear {
+  font-size: 18px;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  color: #fefce8;
+  text-shadow: 0 0 18px rgba(254, 240, 138, 0.75), 0 0 10px rgba(56, 189, 248, 0.65);
+}
+
+.elev-super-true-end .elev-rank,
+.elev-root.space-mode .elev-super-true-end .elev-rank {
+  color: #fef08a;
+  text-shadow: 0 0 30px rgba(254, 240, 138, 0.82), 0 0 18px rgba(125, 211, 252, 0.72);
+}

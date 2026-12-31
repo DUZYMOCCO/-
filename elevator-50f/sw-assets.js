@@ -2,8 +2,8 @@
 // このファイルはゲーム側の更新専用。バージョンを上げる＝このゲームのキャッシュだけが作り直される。
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['elevator-50f'] = {
-  version: 'v9',
-  gameVersion: '1.6.0',
+  version: 'v10',
+  gameVersion: '1.7.0',
   files: [
     'css/elevator.css',
     'js/index.js',
@@ -48,5 +48,8 @@ self.GAME_ASSETS['elevator-50f'] = {
     'assets/space-alien-parasite.webp',
     'assets/space-alien-stalker.webp',
     'assets/space-alien-eye.webp',
+    'assets/movie-bg-dawn.webp',
+    'assets/movie-bg-deep-space.webp',
+    'assets/movie-bg-sunrise-lobby.webp',
   ]
 };
