@@ -1,4 +1,4 @@
-import {fixture,fixtureFall} from './drive.js?v=61';
+import {fixture,fixtureFall} from './drive.js?v=67';
 
 // Street furniture for the driving circuit. Distances are in game metres.
 // Labels use mihara_1km.json (GSI Anno). Directions follow the RdCL junctions.

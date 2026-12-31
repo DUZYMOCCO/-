@@ -1,4 +1,4 @@
-import { ROADSIDE_RETAIL } from './roadside-places.js?v=61';
+import { ROADSIDE_RETAIL } from './roadside-places.js?v=67';
 
 // Actual business locations; storefront art, floor count (outer sites) and door positions are approximations.
 // The detailed town keeps its existing building outlines and physics IDs.

@@ -6,21 +6,21 @@
  *    共有テクスチャアトラスを使って軽量ストリーミング。
  * 3) 所沢温泉 湯楽の里（0570-072）保護ゾーンは絶対ノータッチ。
  */
-import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=47';
-import { buildCountryRoadside, COUNTRY_VERGE, COUNTRY_ROADSIDE_ENABLED, inCountryShopClearance } from './country-roadside.js?v=64';
-import { SITE } from './rural-site.js?v=41';
-import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=63';
-import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=61';
-import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
-import { RESERVED_ZONES } from './reserved-zones.js?v=44';
-import { TIME_PRESETS } from './exterior-scenery.js?v=61';
+import { buildVegetationRoadMask, vegetationRoadCells } from './rural-clearance.js?v=67';
+import { buildCountryRoadside, COUNTRY_VERGE, COUNTRY_ROADSIDE_ENABLED, inCountryShopClearance } from './country-roadside.js?v=67';
+import { SITE } from './rural-site.js?v=67';
+import { createRuralSharedAssets, buildCountryside } from './rural-landscape.js?v=67';
+import { createFestivalSharedAssets, createCorridorFestival } from './festival-block.js?v=67';
+import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=67';
+import { RESERVED_ZONES } from './reserved-zones.js?v=67';
+import { TIME_PRESETS } from './exterior-scenery.js?v=67';
 
 import * as T from '../vendor/r188/three.module.min.js';
-import { createRoadBreeze } from './road-breeze.js?v=61';
+import { createRoadBreeze } from './road-breeze.js?v=67';
 
-import { OUTER_SHOPS, createShopPaving, inShopPlantingClearance } from './roadside-shops.js?v=61';
+import { OUTER_SHOPS, createShopPaving, inShopPlantingClearance } from './roadside-shops.js?v=67';
 
-import { ROADSIDE_PLACES, buildRoadsidePlace, inPlacePlantingClearance } from './roadside-places.js?v=61';
+import { ROADSIDE_PLACES, buildRoadsidePlace, inPlacePlantingClearance } from './roadside-places.js?v=67';
 const ALL_RURAL = [
   { ...SITE, id: 'shimotomi_flagship', name: '下富・狭山茶の里（見本）', mode: 'tea+paddy' },
   ...RURAL_SCENERY_SITES,

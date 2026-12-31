@@ -1,4 +1,4 @@
-import { world } from './rural-site.js?v=41';
+import { world } from './rural-site.js?v=67';
 
 const CELL = 1000;
 const BUCKET = 24;

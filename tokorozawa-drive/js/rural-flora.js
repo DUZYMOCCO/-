@@ -1,5 +1,5 @@
 import * as T from '../vendor/r188/three.module.min.js';
-import { randomStream } from './rural-site.js?v=41';
+import { randomStream } from './rural-site.js?v=67';
 
 const { sin,cos,PI } = Math;
 function paper(w,h) {

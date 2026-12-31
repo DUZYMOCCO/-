@@ -4,15 +4,15 @@
  */
 import { loadCss } from '../../common/js/load-css.js';
 import { storage } from '../../common/js/storage.js';
-import { sound } from '../../common/js/audio.js?v=151';
-import { YURA_START } from './yura-site.js?v=47';
-import { RURAL_START } from './rural-site.js?v=41';
-import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=51';
-import { createCityPlan } from './city-plan.js?v=36';
-import { createRoadMap } from './road-map.js?v=47';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=66';
-import { Konbini3DView } from './scene-controller.js?v=66';
-import { getApartmentRoomLabel } from './home-apartment.js?v=38';
+import { sound } from '../../common/js/audio.js?v=67';
+import { YURA_START } from './yura-site.js?v=67';
+import { RURAL_START } from './rural-site.js?v=67';
+import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=67';
+import { createCityPlan } from './city-plan.js?v=67';
+import { createRoadMap } from './road-map.js?v=67';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=67';
+import { Konbini3DView } from './scene-controller.js?v=67';
+import { getApartmentRoomLabel } from './home-apartment.js?v=67';
 import {
   unlockSfx,
   updateDriveSound,
@@ -36,7 +36,7 @@ import {
   playNuisanceAlert,
   playClear,
   playGameOver,
-} from './sfx.js?v=25';
+} from './sfx.js?v=67';
 
 const STATS_KEY = 'tokorozawa_drive_stats_v1';
 
@@ -145,6 +145,7 @@ export default {
               <div class="k3-menu-plan-slot" id="k3-menu-plan-slot"></div>
               <button type="button" class="k3-menu-item" id="k3-warp-kyujo">⛰️ 球場前の坂</button>
               <button type="button" class="k3-menu-item" id="k3-warp-rural">🌿 下富の茶畑</button>
+              <button type="button" class="k3-menu-item" id="k3-warp-shops">商店街</button>
               <button type="button" class="k3-menu-item" id="k3-warp-guard">🚆 ガード＆踏切</button>
               <button type="button" class="k3-menu-item" id="k3-warp-yura">♨️ 湯楽の里</button>
               <button type="button" class="k3-menu-item" id="k3-warp-store">🏪 美原町</button>
@@ -347,6 +348,11 @@ export default {
       this.syncHUD();
     });
     q('#k3-yura-btn').addEventListener('click', () => this.startDrive('yura'));
+    q('#k3-warp-shops').addEventListener('click', () => {
+      this.game.teleportDrive(922.16,-139.73,.373);
+      this.setMenuOpen(false);
+      this.syncHUD();
+    });
     q('#k3-warp-yura').addEventListener('click', () => {
       this.warpYura();
       this.setMenuOpen(false);
@@ -992,6 +998,7 @@ export default {
       const p=this.game.player;
       this.game.roadBodies=this.view.store.roadBodies(p.x,p.z);
     }
+    if(this.view.store.miharaTown.shops.damaged)this.game.hasTownDamage=true;
     this.game.step(dt);
     const p = this.game.player;
     updateDriveSound(this.game.phase === 'spectate' && p.travelMode === 'drive',

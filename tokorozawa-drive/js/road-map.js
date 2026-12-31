@@ -1,5 +1,5 @@
 // The map bake rotates local +X to 6° east of north. Map Y increases southward.
-import { YURA_SPEC } from './yura-site.js?v=47';
+import { YURA_SPEC } from './yura-site.js?v=67';
 const theta = 6 * Math.PI / 180;
 const sin = Math.sin(theta), cos = Math.cos(theta);
 const east = (x,z) => sin*x + cos*z;

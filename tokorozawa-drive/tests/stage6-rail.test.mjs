@@ -16,7 +16,7 @@ import {
   getRailElevation,
   needsShinGuardRoadDetail,
   tessellateGuardSurface,
-  shinGuardDriveHeight,
+  viaductGround, yayoiDriveHeight, shinGuardDriveHeight,
   shinGuardTerrainUndercut,
   isPierClearOfRoads,
   computeCrossingGateState,
@@ -212,7 +212,40 @@ test('the Shin guard blends the 5m DEM banks into a continuous road grade only i
     assert.ok(shinGuardTerrainUndercut(x,z)>=1.18);
   }
   assert.equal(h(0,17),sample5m(...point(0,17)));
-  assert.equal(h(70,0),sample5m(...point(70,0)));
+  // Both approaches are still cut into the banks 70 m from the bridge.
+  for(const s of [-215,202])assert.equal(h(s,0),sample5m(...point(s,0)));
+  for(let s=-162;s<160;s+=.5){
+    const a=h(s,0),b=h(s+.5,0),c=h(s+1,0);
+    assert.ok(Math.abs(b-a)<.031,'longitudinal grade at '+s);
+    assert.ok(Math.abs(h(s,2.6)-h(s,-2.6))<.054,'crossfall at '+s);
+    assert.ok(Math.abs(a-2*b+c)<.002,'abrupt pitch change at '+s);
+  }
+});
+
+test('roads cross viaducts at a continuous grade and the Nishi line follows the GSI rail',()=>{
+  const ground=(x,z)=>viaductGround(x,z,sample5m(x,z));
+  for(const [x,z,dx,dz] of [[-1040.8,4854.1,.84,-.54],[-2403.7,-853.1,.654,-.756]]){
+    for(const d of [-2,0,2])for(let i=-30;i<=30;i+=.5){
+      const y=t=>ground(x+dx*t-dz*d,z+dz*t+dx*d);
+      assert.ok(Math.abs(y(i+.5)-y(i))<.05,'step at '+[x,z,i,d]);
+    }
+    assert.ok(getRailElevation(x,z,ground).clearance>=5.8);
+  }
+  for(const [x,z] of [[-2446.1,-896.5],[-2391.8,-838.9],[-2346.3,-776.5]]){
+    assert.ok(getRailElevation(x,z,ground).clearance>3);
+  }
+  assert.equal(viaductGround(0,0,17),17);
+});
+
+test('Yayoi rail heads and the tyre plane coincide throughout the skew crossing',()=>{
+  const c=LEVEL_CROSSINGS.find(c=>c.id==='yayoi_local');
+  const u=Math.sin(c.roadYaw),v=Math.cos(c.roadYaw);
+  for(let s=-9;s<=9;s+=.25)for(const d of [-1.7,0,1.7]){
+    const x=c.x+u*s-v*d,z=c.z+v*s+u*d;
+    const h=(a,b)=>yayoiDriveHeight(a,b,sample5m(a,b));
+    assert.ok(Math.abs(h(x,z)+.02-getRailElevation(x,z,h).y-.30)<1e-6);
+  }
+  assert.equal(yayoiDriveHeight(c.x+30,c.z,8),8);
 });
 
 test('underpass chase stays below the deck only when tracking the lower road',()=>{

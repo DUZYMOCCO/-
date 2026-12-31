@@ -4,10 +4,10 @@
  * ＋ MatSynth 事前ベイクPBR（石膏壁・レジオーク材・天板クォーツ・ヘアライン鋼・アルミサッシ）
  * ＋ バッチ化ジオメトリ＆InstancedMeshでモバイル60fpsを維持。
  */
-import { STORE_BOUNDS } from './store-layout.js?v=34';
-import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=37';
-import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=61';
-import { buildMiharaTown } from './mihara-town.js?v=66';
+import { STORE_BOUNDS } from './store-layout.js?v=67';
+import { loadPBRSuite, buildJapaneseAtlases } from './pbr-textures.js?v=67';
+import { buildExteriorScenery, TIME_PRESETS } from './exterior-scenery.js?v=67';
+import { buildMiharaTown } from './mihara-town.js?v=67';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 
 /**
@@ -866,6 +866,8 @@ export function buildKonbiniScene(THREE, opts = {}) {
     miharaTown,
     roadBodies(x,z){
       const out=[];
+      miharaTown.shops.bodies(x,z,out);
+      miharaTown.getRailways().roadBodies(x,z,out);
       for(const list of [miharaTown.fixtures,exterior.fixtures,miharaTown.traffic])
         for(const obj of list)if(Math.abs(obj.x-x)<12+obj.w && Math.abs(obj.z-z)<12+obj.l)out.push(obj);
       return out.concat(miharaTown.getStreamedRoadBodies?.(x,z)||[]);

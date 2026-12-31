@@ -1,5 +1,5 @@
-import {WINGS,WEST,sitePoint,court,HOME,HOME_GATE,APRON_EDGE,APARTMENT_FLOOR,APARTMENT_BAY,APARTMENT_FLOOR_OFFSET} from './home-plan.js?v=38';
-import {buildHomeApartment} from './home-apartment.js?v=38';
+import {WINGS,WEST,sitePoint,court,HOME,HOME_GATE,APRON_EDGE,APARTMENT_FLOOR,APARTMENT_BAY,APARTMENT_FLOOR_OFFSET} from './home-plan.js?v=67';
+import {buildHomeApartment} from './home-apartment.js?v=67';
 
 // Apartments are a street landmark. The facade is decorative, and the three
 // envelopes and the garden walls are fixed terrain, independent of blast state.

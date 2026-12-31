@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v33',
-  gameVersion: '1.14.5',
+  version: 'v34',
+  gameVersion: '1.15.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -12,6 +12,14 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'vendor/r188/GLTFLoader.js',
     'vendor/r188/BufferGeometryUtils.js',
     'js/index.js',
+    'js/guard-road.js',
+    'js/bridge-art.js',
+    'js/shop-streets.js',
+    'js/shop-mesh.js',
+    'js/shop-plan.js',
+    'js/shop-art.js',
+    'assets/models/shop-breaks.js',
+    'assets/map/shop-streets.js',
     'js/yura-site.js',
     'js/yura-art.js',
     'js/yura-house.js',
@@ -52,6 +60,8 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'js/railways.js',
     'js/railway-grade.js',
     'js/reserved-zones.js',
+    'assets/textures/rail/bridge_concrete.webp',
+    'assets/textures/rail/bridge_steel.webp',
     'assets/textures/rail/track_ballast_albedo.webp',
     'assets/textures/rail/track_ballast_normal.webp',
     'assets/textures/rail/track_ballast_orm.webp',

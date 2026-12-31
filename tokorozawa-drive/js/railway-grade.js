@@ -125,8 +125,8 @@ export const VIADUCT_SPANS = [
       [-1463.6, 4288.1],
       [-1347.1, 4416.7],
       [-1040.8, 4854.1],
-      [-670, 5390],
-      [-560, 5780],
+      [-754.2,5274.6],[-669.5,5389.9],[-647.5,5442.1],
+      [-611.7,5541.6],[-580.3,5678.1],[-560,5780],
     ],
     liftHeight: 6.2,
     rampLen: 95,
@@ -146,12 +146,12 @@ export const VIADUCT_SPANS = [
     id: 'ikebukuro_nishi_tokorozawa',
     name: '西武池袋線・西所沢幹線高架橋',
     points: [
-      [-2520, -760],
-      [-2403.7, -853.1],
-      [-2290, -950],
+      // Follow the rail centreline. The transverse arterial runs NW-SE.
+      [-2541.1,-957.1],[-2486.9,-927.7],[-2446.1,-896.5],[-2418.5,-870.7],
+      [-2403.7,-853.1],[-2391.8,-838.9],[-2346.3,-776.5],[-2293,-703.4],
     ],
     liftHeight: 5.8,
-    rampLen: 80,
+    rampLen: 138,
     corridorHalfWidth: 26,
     deckHalfWidth: 4.5,
     roadClearanceCenters: [
@@ -253,32 +253,67 @@ export function shinGuardRoadCoordinates(x,z){
   return { along:dx*guardSin+dz*guardCos, across:-dx*guardCos+dz*guardSin };
 }
 
-// The raw DEM contains sloping banks inside the surveyed footprint. Level the carriageway
-// across its width, gently blend into the banks, and smooth the road profile lengthwise.
-export function shinGuardDriveHeight(x,z,base,sample){
-  if(Math.max(Math.abs(x-SHIN_GUARD.x),Math.abs(z-SHIN_GUARD.z))>85)return base;
-  const {along,across}=shinGuardRoadCoordinates(x,z);
-  const influence=(1-smoothstep(37,60,Math.abs(along)))*
-    (1-smoothstep(SHIN_GUARD.roadWidth*.5+.65,9,Math.abs(across)));
-  if(influence===0)return base;
-  const center=d=>sample(SHIN_GUARD.x+(along+d)*guardSin,SHIN_GUARD.z+(along+d)*guardCos);
-  const h=(center(-9)+2*center(-4.5)+3*center(0)+2*center(4.5)+center(9))/9;
-  return base+(h-.013*Math.abs(across)-base)*influence;
+// Heights fitted to the 5 m centre samples between the two undisturbed crests.
+// Each knot gives longitudinal metres, height and tangent (rise/run). The road
+// is one continuous profile even where the two GSI road layers overlap.
+const GUARD_PROFILE=[
+  [-208,2.19,-.003],[-174,1.98,-.018],[-141,.94,-.044],[-103,-.88,-.046],
+  [-68,-1.94,-.025],[-29,-3.32,-.023],[-6,-3.49,0],[24,-3.51,.003],
+  [55,-3.04,.025],[92,-2.14,.033],[135,-.11,.046],[165,.76,.012],[196.2,.94,.002]
+];
+export function guardAxis(s){
+  // Match the small bends in the actual western and eastern approaches.
+  if(s< -100)return .016*(s+100);
+  if(s< -46)return -.003*(s+100);
+  if(s< -29)return .162*(s+29)/17;
+  return .0168*Math.max(0,s-47);
+}
+export function guardPoint(s,d){
+  const t=d+guardAxis(s);
+  return [SHIN_GUARD.x+s*guardSin-t*guardCos,SHIN_GUARD.z+s*guardCos+t*guardSin];
+}
+function profile(s,knots=GUARD_PROFILE){
+  let i=1;
+  while(i<knots.length-1 && s>knots[i][0])i++;
+  const [a,h,m]=knots[i-1],[b,k,n]=knots[i];
+  const t=Math.max(0,Math.min(1,(s-a)/(b-a)));
+  return h+(k-h)*t*t*(3-2*t)+(b-a)*t*(1-t)*((1-t)*m-t*n);
 }
 
-// Keep the low-detail ground triangles under, rather than across, the road concavity.
-// Pad the hole past the road edges so a diagonal 5m ground triangle cannot cap the trench.
+// Yayoi is an oblique crossing. Hold rail datum independent of the raised road
+// so rebuilding track elevations never adds the 30 cm rail offset twice.
+const YAYOI=LEVEL_CROSSINGS.find(c=>c.id==='yayoi_local');
+const YAYOI_DATUM=1.78;
+const roadSin=Math.sin(YAYOI.roadYaw),roadCos=Math.cos(YAYOI.roadYaw);
+export function yayoiDriveHeight(x,z,base){
+  const dx=x-YAYOI.x,dz=z-YAYOI.z;
+  const s=dx*roadSin+dz*roadCos,d=-dx*roadCos+dz*roadSin;
+  const w=(1-smoothstep(10,21,Math.abs(s)))*(1-smoothstep(2.7,5,Math.abs(d)));
+  return base+(YAYOI_DATUM+.28-base)*w;
+}
+
+export function shinGuardDriveHeight(x,z,base){
+  if(Math.abs(x-SHIN_GUARD.x)>211 || Math.abs(z-SHIN_GUARD.z)>104)return base;
+  const {along:s,across}=shinGuardRoadCoordinates(x,z);
+  const d=Math.abs(across-guardAxis(s));
+  if(d>=7.4 || s<=-208 || s>=196.2)return base;
+  const weight=smoothstep(-208,-174,s)*(1-smoothstep(165,196.2,s))*(1-smoothstep(5.4,7.4,d));
+  // Rounded crown. A tyre straddling the centreline does not see a sharp ridge.
+  const road=profile(s)-.011*(Math.sqrt(d*d+.16)-.4);
+  return base+(road-base)*weight;
+}
+
 export function shinGuardTerrainUndercut(x,z){
-  if(Math.max(Math.abs(x-SHIN_GUARD.x),Math.abs(z-SHIN_GUARD.z))>88)return 0;
-  const {along,across}=shinGuardRoadCoordinates(x,z);
-  return 1.2*(1-smoothstep(40,65,Math.abs(along)))*(1-smoothstep(8,14,Math.abs(across)));
+  if(Math.abs(x-SHIN_GUARD.x)>211 || Math.abs(z-SHIN_GUARD.z)>104)return 0;
+  const {along:s,across}=shinGuardRoadCoordinates(x,z);
+  return 1.2*smoothstep(-205,-155,s)*(1-smoothstep(145,194,s))*
+    (1-smoothstep(3.8,5.3,Math.abs(across-guardAxis(s))));
 }
 
-// The Shin-Tokorozawa trench is narrower than one DEM cell near its shoulders.
 export function needsShinGuardRoadDetail(ax,az,bx,bz){
-  const b=UNDERPASS_BRIDGES[0], r=92;
-  return Math.max(ax,bx)>=b.x-r && Math.min(ax,bx)<=b.x+r &&
-    Math.max(az,bz)>=b.z-r && Math.min(az,bz)<=b.z+r;
+  const a=shinGuardRoadCoordinates(ax,az),b=shinGuardRoadCoordinates(bx,bz);
+  return Math.max(a.along,b.along)>=-220 && Math.min(a.along,b.along)<=210 &&
+    Math.max(a.across,b.across)>=-18 && Math.min(a.across,b.across)<=44;
 }
 
 // Subdivide only the trench road quads, along both width and length, before sampling DEM.
@@ -345,6 +380,44 @@ function projectToPolyline(x, z, meta) {
   return { dist: Math.sqrt(bestD2), distAlong: bestDistAlong, totalLen: meta.totalLen };
 }
 
+// The DEM contains the railway cutting. Once the line is on piers that
+// depression would drag the crossing roads 8 m below their adjoining streets.
+// Fit the land between the two banks, leaving the surroundings unchanged.
+const MUSASHINO_BANKS=[
+  [0,-14,0],[90,-14.9,0],[210,-11.4,.008],[326,-10.96,0],[470,-12.55,-.003],
+  [610,-12.7,-.002],[810,-13.7,-.004],[1037,-14.75,-.006],[1200,-16.7,-.016],
+  [1350,-18.8,0],[1545,-17.8,0],[1689,-20.2,-.008],[1840,-20.8,-.005],
+  [1990,-22.7,-.003],[2095,-22,0]
+];
+const NISHI_BANKS=[[0,7.1,.02],[65,9.2,.04],[135,11.8,.021],[174,12.55,.012],
+  [245,13.08,.001],[300,12.7,-.014],[360,12,-.01]];
+export function viaductGround(x,z,base){
+  const nishi=x>=-2585&&x<=-2250&&z>=-1000&&z<=-660;
+  if(!nishi&&(x< -1754||x> -515||z<4026||z>5824))return base;
+  const meta=VIADUCT_META[nishi?1:0];
+  const {dist,distAlong:t,totalLen}=projectToPolyline(x,z,meta);
+  if(dist>=36)return base;
+  const w=(1-smoothstep(nishi?14:19,36,dist))*smoothstep(0,58,Math.min(t,totalLen-t));
+  // Follow the mild uphill grade of the Nishi arterial through the opening.
+  const cross=(x+2403.7)*.654-(z+853.1)*.756;
+  const bank=nishi?profile(t,NISHI_BANKS)+.052*cross*(1-smoothstep(20,56,Math.abs(t-174))):
+    profile(t,MUSASHINO_BANKS);
+  return base+(bank-base)*w;
+}
+
+// Soft occlusion on the land and carriageway beneath the elevated deck.
+export function deckShade(x,z){
+  const west=x>=-2570&&x<=-2260&&z>=-990&&z<=-665;
+  if(!west&&(x< -1740||x> -530||z<4040||z>5810))return 1;
+  const {dist,distAlong,totalLen}=projectToPolyline(x,z,VIADUCT_META[west?1:0]);
+  return 1-.56*(1-smoothstep(3.2,8.6,dist))*smoothstep(25,72,Math.min(distAlong,totalLen-distAlong));
+}
+
+export function viaductRoadWeight(x,z){
+  const d=Math.min(Math.hypot(x+2403.7,z+853.1),Math.hypot(x+1040.8,z-4854.1));
+  return 1-smoothstep(45,65,d);
+}
+
 /**
  * 鉄道の独立高度を算出する。
  * 地表面DEM（surfaceGroundY）から分離し、ガード橋・高架橋・一般軌道を判定して返す。
@@ -352,6 +425,12 @@ function projectToPolyline(x, z, meta) {
  */
 export function getRailElevation(x, z, surfaceGroundY) {
   const surface = typeof surfaceGroundY === 'function' ? surfaceGroundY(x, z) : (surfaceGroundY || 0);
+
+  const fromYayoi=Math.hypot(x-YAYOI.x,z-YAYOI.z);
+  if(fromYayoi<21){
+    const y=YAYOI_DATUM+(surface-YAYOI_DATUM)*smoothstep(13,21,fromYayoi);
+    return {y,mode:'surface',clearance:y-surface,structure:null};
+  }
 
   // 1. 掘割・アンダーパス橋梁（地表面が掘り下げられた道路上で線路高を一定に保つ）
   for (let i = 0; i < UNDERPASS_BRIDGES.length; i++) {
@@ -384,7 +463,9 @@ export function getRailElevation(x, z, surfaceGroundY) {
     const edgeDist = Math.min(proj.distAlong, proj.totalLen - proj.distAlong);
     const ramp = Math.min(1, Math.max(0, edgeDist / span.rampLen));
     const liftFactor = 0.5 - 0.5 * Math.cos(ramp * Math.PI);
-    const lift = span.liftHeight * liftFactor;
+    // A diverging branch leaves the corridor gradually instead of dropping
+    // the full deck height at the last in-bounds vertex.
+    const lift = span.liftHeight * liftFactor * (1-smoothstep(11,span.corridorHalfWidth,proj.dist));
     if (!bestViaduct || lift > bestViaduct.clearance) {
       bestViaduct = {
         y: surface + lift,

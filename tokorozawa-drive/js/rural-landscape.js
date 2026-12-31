@@ -1,11 +1,11 @@
 import * as T from '../vendor/r188/three.module.min.js';
-import { farmBlocksTree } from './rural-clearance.js?v=47';
-import { SITE, centre, localGround, waterPlane, randomStream, world } from './rural-site.js?v=41';
-import { batch, tree, windmill, farm } from './rural-art.js?v=50';
-import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=50';
-import { tuft, shadeTexture, contactTexture, meadowGrain } from './rural-flora.js?v=41';
-import { paddyMirror } from './rural-water.js?v=41';
-import { foliageCards, hedgeRows } from './rural-shared-geometry.js?v=63';
+import { farmBlocksTree } from './rural-clearance.js?v=67';
+import { SITE, centre, localGround, waterPlane, randomStream, world } from './rural-site.js?v=67';
+import { batch, tree, windmill, farm } from './rural-art.js?v=67';
+import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=67';
+import { tuft, shadeTexture, contactTexture, meadowGrain } from './rural-flora.js?v=67';
+import { paddyMirror } from './rural-water.js?v=67';
+import { foliageCards, hedgeRows } from './rural-shared-geometry.js?v=67';
 
 const {sin,cos,PI,abs,max,min} = Math;
 const sides = [-1,1];

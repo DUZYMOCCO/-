@@ -1,12 +1,12 @@
 import * as T from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { batch,tree } from './rural-art.js?v=50';
-import { shadeTexture,contactTexture } from './rural-flora.js?v=41';
-import { randomStream } from './rural-site.js?v=41';
-import { ROAD,YURA_SPEC,world,house,frame,bays,signs,yuraPlantingIsBlocked } from './yura-site.js?v=47';
-import { lettering,tileMap,lampMap } from './yura-art.js?v=46';
-import { architecture } from './yura-house.js?v=48';
-import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=50';
+import { batch,tree } from './rural-art.js?v=67';
+import { shadeTexture,contactTexture } from './rural-flora.js?v=67';
+import { randomStream } from './rural-site.js?v=67';
+import { ROAD,YURA_SPEC,world,house,frame,bays,signs,yuraPlantingIsBlocked } from './yura-site.js?v=67';
+import { lettering,tileMap,lampMap } from './yura-art.js?v=67';
+import { architecture } from './yura-house.js?v=67';
+import { createInteriorWindowBatch, cityInteriorEnabled } from './interior-windows.js?v=67';
 
 const {PI,cos,sin}=Math;
 const sides=[-1,1];

@@ -4,8 +4,8 @@
  * 個別ID（ph_<blockKey>_<nn>）で破壊・復元・本物ランドマークへの自動差し替えに対応する。
  * decodePlaceholderHouses は DOM / Three.js 非依存で単体テスト可能。
  */
-import { filterActivePlaceholders } from './landmark-spec.js?v=32';
-import { attachFacadeInterior } from './facade-interior-shader.js?v=50';
+import { filterActivePlaceholders } from './landmark-spec.js?v=67';
+import { attachFacadeInterior } from './facade-interior-shader.js?v=67';
 
 const WALL_COLORS = ['#ffffff', '#f5efe6', '#eaedf2', '#efe7dc'];
 const ROOF_COLORS = ['#4f5d73', '#8c5a4a', '#3d4552', '#5f685c'];

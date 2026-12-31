@@ -1,5 +1,5 @@
-import { centre, world, SITE } from './rural-site.js?v=41';
-import { RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
+import { centre, world, SITE } from './rural-site.js?v=67';
+import { RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=67';
 
 export const BREEZE_GAP = 82; // Seconds of moving, not time spent parked or in a menu.
 export const BREEZE_CAP = 36;

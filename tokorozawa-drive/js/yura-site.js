@@ -1,5 +1,5 @@
 // 所沢温泉 湯楽の里 — 大字下富604、広域計画 0570-072。
-import { YURAKU_NO_SATO_ZONE as zone } from './reserved-zones.js?v=44';
+import { YURAKU_NO_SATO_ZONE as zone } from './reserved-zones.js?v=67';
 
 // The public road lies along u. Positive d leads into the car park. Distances are metres.
 export const ROAD = { x:2035.3, z:602.7, yaw:-.248 };

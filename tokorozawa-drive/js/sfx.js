@@ -4,8 +4,8 @@
  * Web Audio AudioBuffer としてデコード・再生し、ボゴォ/バキッ/バシィの殴打音と
  * ガチャン…チィィーン！のレジ会計ベルを低遅延で鳴らす。
  */
-import { sound } from '../../common/js/audio.js?v=151';
-import { DriveAudio } from './drive-audio.js?v=1';
+import { sound } from '../../common/js/audio.js?v=67';
+import { DriveAudio } from './drive-audio.js?v=67';
 
 const SFX_IDS = [
   'punch_bogo',
@@ -187,7 +187,7 @@ export function playRoadSound(kind,strength=1) {
   const metal=['rail','traffic','vending','metal'].includes(kind);
   const volume=.15+.48*strength;
   if(!horn){
-    const sample=kind==='wood'?'punch_baki':metal?'ragdoll_crash':'panel_land';
+    const sample=kind==='shop-glass'?'glass_fall':kind==='wood'?'punch_baki':metal?'ragdoll_crash':'panel_land';
     playSample(sample,{volume,rateMin:.78,rateMax:.92});
     if((kind==='wall'||kind==='vending')&&strength>.28)playSample('glass_fall',{volume:.54});
   }

@@ -1,9 +1,9 @@
 import * as T from '../vendor/r188/three.module.min.js';
-import { batch } from './rural-art.js?v=50';
-import { tuft } from './rural-flora.js?v=41';
-import { foliageCards } from './rural-shared-geometry.js?v=63';
-import { SITE, world, centre, randomStream } from './rural-site.js?v=41';
-import { buildVegetationRoadMask } from './rural-clearance.js?v=47';
+import { batch } from './rural-art.js?v=67';
+import { tuft } from './rural-flora.js?v=67';
+import { foliageCards } from './rural-shared-geometry.js?v=67';
+import { SITE, world, centre, randomStream } from './rural-site.js?v=67';
+import { buildVegetationRoadMask } from './rural-clearance.js?v=67';
 
 export const COUNTRY_ROADSIDE_ENABLED = new URLSearchParams(globalThis.location?.search).get("countryRoadside") !== "off";
 

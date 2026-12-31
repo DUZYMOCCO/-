@@ -1,4 +1,4 @@
-import {house,wings} from './yura-site.js?v=47';
+import {house,wings} from './yura-site.js?v=67';
 
 const dark='#422d26', edge='#241b19', beam='#70432b', lime='#fff8e4', glass='#303d3f';
 const sides=[-1,1];

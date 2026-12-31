@@ -17,18 +17,28 @@ def check(p, url, out, ver):
       const prefix = '/tokorozawa-drive/';
       const cache = await caches.open('game-tokorozawa-drive-' + ver);
       const entry = await import(prefix + 'js/index.js');
-      await import(prefix + 'js/festival-block.js?v=45');
-      await import(prefix + 'js/core-terrain-5m.js?v=40');
-      await import(prefix + 'js/rural-landscape.js?v=50');
-      await import(prefix + 'js/reserved-zones.js?v=44');
-      await import(prefix + 'js/railway-grade.js?v=45');
-      await import(prefix + 'js/world-scenery.js?v=50');
-      await import(prefix + 'js/stream-scan.js?v=44');
-      await import(prefix + 'js/yuranosato.js?v=50');
-      await import(prefix + 'js/interior-windows.js?v=50');
-      await import(prefix + 'js/facade-interior-shader.js?v=50');
+      await import(prefix + 'js/shop-streets.js?v=67');
+      await import(prefix + 'js/festival-block.js?v=67');
+      await import(prefix + 'js/core-terrain-5m.js?v=67');
+      await import(prefix + 'js/rural-landscape.js?v=67');
+      await import(prefix + 'js/reserved-zones.js?v=67');
+      await import(prefix + 'js/railway-grade.js?v=67');
+      await import(prefix + 'js/guard-road.js?v=67');
+      await import(prefix + 'js/bridge-art.js?v=67');
+      const bridgeMaps=await Promise.all(['concrete','steel'].map(async id=>{
+        const asset=await fetch(prefix+'assets/textures/rail/bridge_'+id+'.webp?v=33');
+        const bmp=await createImageBitmap(await asset.blob());
+        const result=[bmp.width,bmp.height];
+        bmp.close();
+        return result;
+      }));
+      await import(prefix + 'js/world-scenery.js?v=67');
+      await import(prefix + 'js/stream-scan.js?v=67');
+      await import(prefix + 'js/yuranosato.js?v=67');
+      await import(prefix + 'js/interior-windows.js?v=67');
+      await import(prefix + 'js/facade-interior-shader.js?v=67');
       const three = await import(prefix + 'vendor/r188/three.module.min.js');
-      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=50');
+      const { GAME_VERSION } = await import(prefix + 'js/engine.js?v=67');
       const t5 = await (await fetch(prefix + 'assets/map/terrain-5m/index.json?v=2')).json();
       const ruralImages = await Promise.all(['tea','rice','grove','cloud'].map(async name => {
         const asset = await fetch(prefix + 'assets/textures/rural/' + name + '.webp');
@@ -47,19 +57,20 @@ def check(p, url, out, ver):
         init: typeof entry.default.init,
         terrainCells: t5.cells.length,
         coreBinOk: coreBin.ok,
-        ruralImages,
+        ruralImages,bridgeMaps,
         cityMajor: cityRoads.major.length,
         lazyBin,
         files: (await cache.keys()).length,
       };
     }""", ver)
-    assert result['gameVersion'] == '1.12.0', result
+    assert result['gameVersion'] == '1.15.0', result
+    assert result['bridgeMaps']==[[512,512],[512,512]],result
     assert result['ruralImages'] == [[384,384],[1024,512],[1024,1024],[1024,384]], result
     assert result['revision'] == '188' and result['init'] == 'function', result
     assert result['terrainCells'] == 90 and result['coreBinOk'] and result['cityMajor'] > 1000 and result['lazyBin'], result
     assert 'game-tokorozawa-drive-v16' not in keys, keys
     assert ('game-tokorozawa-drive-' + ver) in keys, keys
-    assert 'studio-shell-v245' in keys, keys
+    assert any(key.startswith('studio-shell-v') for key in keys), keys
     result['keys'] = keys
     print(result)
     (out / f'{ver}-cache.json').write_text(json.dumps(result, indent=2), 'utf8')

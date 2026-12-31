@@ -4,37 +4,39 @@
  * 2023年新築8階建「所沢美原総合病院」、隣の10階建大規模マンション（オハナ新所沢モデル）、
  * 美原小学校（校舎・かまぼこ屋根体育館・実在プール・並木）、切妻屋根住宅群、西武新宿線を低ドローコール描画。
  */
-import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=61';
-import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=40';
-import {HOME_LOTS,HOME} from './home-plan.js?v=38';
-import {buildRoadsideGardens} from './roadside-gardens.js?v=28';
-import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=27';
-import {buildRoadsideDetails} from './roadside-details.js?v=61';
-import {fixture} from './drive.js?v=61';
-import { createPavilion } from './pavilion.js?v=27';
-import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=61';
-import { createFestivalBlock, walkingOffset } from './festival-block.js?v=61';
-import { createTownLife } from './town-life.js?v=61';
-import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=66';
-import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=61';
-import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=40';
-import { createRoadsideScenery } from './roadside-scenery.js?v=64';
-import { countryShopColliders, COUNTRY_ROADSIDE_ENABLED } from './country-roadside.js?v=64';
-import { createRailways } from './railways.js?v=61';
-import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
-import { TIME_PRESETS } from './exterior-scenery.js?v=61';
-import { DestructionSim, createDestructionView } from './destruction-engine.js?v=65';
-import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
-import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
-import { buildPlaceholderHouses } from './placeholder-houses.js?v=50';
-import { YURA_SPEC, yuraBounds } from './yura-site.js?v=47';
-import { createYuranosato } from './yuranosato.js?v=50';
-import { cityInteriorEnabled } from './interior-windows.js?v=50';
-import { createFacadeInteriorUniforms, setFacadeInteriorTime, attachFacadeInterior } from './facade-interior-shader.js?v=50';
+import {buildKitaCampus,KITA_NAME,KITA_LOTS,kitaTrees,kitaBounds} from './kita-campus.js?v=67';
+import {buildResidence,residenceBounds,residenceTrees} from './home-residence.js?v=67';
+import {HOME_LOTS,HOME} from './home-plan.js?v=67';
+import {buildRoadsideGardens} from './roadside-gardens.js?v=67';
+import {footprintStrips,streetBuildings,createRoadNetwork,decodeRoads,blendElevation,roadAttitude} from './road-network.js?v=67';
+import {buildRoadsideDetails} from './roadside-details.js?v=67';
+import {createShopStreets,inShopApron} from './shop-streets.js?v=67';
+import {fixture} from './drive.js?v=67';
+import { createPavilion } from './pavilion.js?v=67';
+import { buildAvenue, frontageBounds, streetZ } from './avenue.js?v=67';
+import { createFestivalBlock, walkingOffset } from './festival-block.js?v=67';
+import { createTownLife } from './town-life.js?v=67';
+import { createCityRoads, blendCityElevation, findNearestRoadPose } from './city-roads.js?v=67';
+import { createTerrain5m, lowerVisualGridAtRoad } from './terrain-5m.js?v=67';
+import { applyStorePadBlend, computeFootprintElevation, sampleEdgeHeights } from './core-terrain-5m.js?v=67';
+import { createRoadsideScenery } from './roadside-scenery.js?v=67';
+import { countryShopColliders, COUNTRY_ROADSIDE_ENABLED } from './country-roadside.js?v=67';
+import { createRailways } from './railways.js?v=67';
+import {refineGuardTerrain,isGuardArterial,appendGuardRoad,inGuardCut,clipGuardLot,shadeGuard} from './guard-road.js?v=67';
+import { viaductGround, yayoiDriveHeight, shinGuardRoadCoordinates, UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=67';
+import { TIME_PRESETS } from './exterior-scenery.js?v=67';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=67';
+import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=67';
+import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=67';
+import { buildPlaceholderHouses } from './placeholder-houses.js?v=67';
+import { YURA_SPEC, yuraBounds } from './yura-site.js?v=67';
+import { createYuranosato } from './yuranosato.js?v=67';
+import { cityInteriorEnabled } from './interior-windows.js?v=67';
+import { createFacadeInteriorUniforms, setFacadeInteriorTime, attachFacadeInterior } from './facade-interior-shader.js?v=67';
 
-import { SHOPS, INNER_SHOPS, SHOP_DUPLICATE_LOTS, OUTER_SHOPS, SHOP_LANDMARKS, shopFrontage, createShopAtlas, shopWallUV } from './roadside-shops.js?v=61';
+import { SHOPS, INNER_SHOPS, SHOP_DUPLICATE_LOTS, OUTER_SHOPS, SHOP_LANDMARKS, shopFrontage, createShopAtlas, shopWallUV } from './roadside-shops.js?v=67';
 
-import { ROADSIDE_PLACES, PLACE_LANDMARKS, roadsidePlaceColliders } from './roadside-places.js?v=61';
+import { ROADSIDE_PLACES, PLACE_LANDMARKS, roadsidePlaceColliders } from './roadside-places.js?v=67';
 
 const CUSTOM_LANDMARK_SPECS = [SEVEN_SPEC, YURA_SPEC];
 const REPLACED_GSI_LOTS = collectReplacedGsiLots(CUSTOM_LANDMARK_SPECS);
@@ -200,12 +202,16 @@ function appendRoadNetwork(buckets,treeSpots,road,net,ground) {
     const dx=(u-x)/len,dz=(v-z)/len;
     const X=(t,d)=>x+dx*t-dz*d,Z=(t,d)=>z+dz*t+dx*d;
     const point=(t,d,h)=>[X(t,d),ground(X(t,d),Z(t,d))+h,Z(t,d)];
+    if(isGuardArterial(x,z,u,v,width))continue;
     const guardDetail=needsShinGuardRoadDetail(x,z,u,v);
     const face=(bk,a,b,d0,d1,h)=>{
       if(guardDetail && (bk===asphalt||bk===paint||bk===walk||bk===soil)){
         const p=(t,d)=>[X(t,d),Z(t,d)];
         tessellateGuardSurface(p(a,d0),p(a,d1),p(b,d1),p(b,d0),(x,z)=>ground(x,z)+h,
-          (p0,p1,p2,p3)=>appendOrientedQuad(bk,p0,p1,p2,p3,0,0,.14,.14,[0,1,0]));
+          (p0,p1,p2,p3)=>{
+            if(!inGuardCut((p0[0]+p2[0])/2,(p0[2]+p2[2])/2))
+              appendOrientedQuad(bk,p0,p1,p2,p3,0,0,.14,.14,[0,1,0]);
+          });
         return;
       }
       appendOrientedQuad(bk,point(a,d0,h),point(b,d0,h),point(b,d1,h),point(a,d1,h),
@@ -1084,11 +1090,20 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     return applyStorePadBlend(x,z,h5);
   };
   const getUnifiedGroundY=(x,z)=>{
-    const raw=getRawUnifiedGroundY(x,z);
-    return shinGuardDriveHeight(x,z,raw,getRawUnifiedGroundY);
+    const raw=viaductGround(x,z,getRawUnifiedGroundY(x,z));
+    return yayoiDriveHeight(x,z,shinGuardDriveHeight(x,z,raw));
   };
   const outerTerrainVertexY = (vx, vz) => {
     const gy = getUnifiedGroundY(vx, vz)-shinGuardTerrainUndercut(vx,vz);
+    // The detailed terrain ends exactly on x=-500. Share the same edge
+    // vertices and heights before tucking the outer sheet underneath it.
+    if(vx>=-710&&vx<=-250&&vz>=-300&&vz<=-34){
+      const {along,across}=shinGuardRoadCoordinates(vx,vz);
+      if(along>=-209&&along<=197&&Math.abs(across)<16){
+        if(vx> -500)return gy-10;
+        return gy-(vx===-500?.14:.22);
+      }
+    }
     const insideCore = Math.max(Math.abs(vx), Math.abs(vz)) < 490;
     if (insideCore) return gy - 10.0;
     // Lower the coarse 20m outer grid beneath depressed underpass roads so it never bridges across the trench
@@ -1133,7 +1148,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       for(let i=0;i<pos.count;i++){
         const vx=pos.getX(i),vz=pos.getZ(i);
         if(vx<x0||vx>x1||vz<z0||vz>z1)continue;
-        pos.setY(i,getUnifiedGroundY(vx,vz)+0.045);
+        pos.setY(i,getUnifiedGroundY(vx,vz)+(inGuardCut(vx,vz)?.017:.045));
         dirty=true;
       }
       if(dirty){
@@ -1171,12 +1186,13 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
     railways.refreshElevations?.(gx*1000-60,(gx+1)*1000+60,gz*1000-60,(gz+1)*1000+60);
   };
   roadsideScenery=createRoadsideScenery(THREE,townGroup,{
-    getGroundY:getUnifiedGroundY,
+    getGroundY:getUnifiedGroundY,inShopApron,
     pbr,
     getMajorRoads:()=>cityRoads?.getMajorRoads?.()||[],
     getCellRoads:()=>cityRoads?.getCellRoads?.()||[],
   });
-  const terrainCellListeners = new Set();
+  const shops=createShopStreets(THREE,townGroup,getUnifiedGroundY,atlases.buildingWindowsTex,facadeInteriorUniforms);
+  const terrainCellListeners = new Set([shops.refresh]);
   terrain5m=createTerrain5m(THREE,townGroup,{
     getCoarseGroundY,
     pbr,
@@ -1276,6 +1292,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
   };
 
   const controller = {
+    shops,
     fixtures:avenue.fixtures, traffic:townLife.traffic,
     getStreamedRoadBodies:(x,z)=>roadsideScenery?.nearbyFixtures(x,z)??[],
     getStreamStats: avenue.stats,
@@ -1354,6 +1371,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       pendingChainForGame.length = 0;
       for(const item of avenue.fixtures)item.reset?.();
       roadsideScenery?.restoreFixtures();
+      shops.restore();
       townLife.restore();
       impactSounds.length=0;nextSync=0;
       placeholderHouses?.restoreAll();
@@ -1366,6 +1384,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       if (ready) avenue.update(playerInfo);
       roadsideScenery?.update();
       if(playerInfo){
+        shops.update(dt,playerInfo.x,playerInfo.z);
         kita?.update(playerInfo.x,playerInfo.z);
         residence?.update(playerInfo.x,playerInfo.z,playerInfo.commute?.door,Boolean(playerInfo.insideHome));
         sevenEleven?.update(dt,elapsed,playerInfo.x,playerInfo.z);
@@ -1416,6 +1435,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       placeholderHouses?.dispose();
       gardens?.dispose();
       roadside?.dispose();
+      shops.dispose();
       avenue.dispose();
       cityRoads?.dispose();
       terrain5m?.dispose();
@@ -1482,6 +1502,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       // The outer 20 m grid deforms dynamically to live 5 m terrain cells when they finish loading.
       const oTerrainGeo = new THREE.PlaneGeometry(4000, 4000, 200, 200);
       oTerrainGeo.rotateX(-Math.PI * 0.5);
+      refineGuardTerrain(THREE,oTerrainGeo,20);
       const oPos = oTerrainGeo.attributes.position;
       for (let i = 0; i < oPos.count; i++) {
         const vx = oPos.getX(i);
@@ -1520,6 +1541,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         for (let i = 0; i < pts.length - 1; i++) {
           const ax0 = pts[i][0], az0 = pts[i][1];
           const ax1 = pts[i + 1][0], az1 = pts[i + 1][1];
+          if(isGuardArterial(ax0,az0,ax1,az1,rd[0]))continue;
           const tLen = Math.hypot(ax1 - ax0, az1 - az0);
           if (tLen < 0.8) continue;
           const ux = (ax1 - ax0) / tLen, uz = (az1 - az0) / tLen;
@@ -1533,7 +1555,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
             if (Math.max(Math.abs(mx),Math.abs(mz)) < 488 || Math.max(Math.abs(mx),Math.abs(mz)) > 2002) continue;
             if(needsShinGuardRoadDetail(sx0,sz0,sx1,sz1)){
               tessellateGuardSurface([sx0-rx,sz0-rz],[sx0+rx,sz0+rz],[sx1+rx,sz1+rz],[sx1-rx,sz1-rz],
-                (x,z)=>getUnifiedGroundY(x,z)+.045,
+                (x,z)=>getUnifiedGroundY(x,z)+.017,
                 (a,b,c,d)=>appendOrientedQuad(oRoadBucket,a,b,c,d,0,0,.14,.14,[0,1,0]));
               continue;
             }
@@ -1632,6 +1654,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           if(len<.5)continue;
           const dx=(z-v)*w/(2*len),dz=(u-x)*w/(2*len);
           segments.push({points:[[x,z],[u,v]],width:w});
+          if(needsShinGuardRoadDetail(x,z,u,v)){
+            tessellateGuardSurface([x-dx,z-dz],[x+dx,z+dz],[u+dx,v+dz],[u-dx,v-dz],
+              (a,b)=>getUnifiedGroundY(a,b)+.016,
+              (a,b,c,d)=>appendOrientedQuad(minor,a,b,c,d,0,0,.08,.08,[0,1,0]));
+            continue;
+          }
           const n=Math.ceil(len/12);
           const pt=(t,side)=>{
             const a=x+(u-x)*t+side*dx,b=z+(v-z)*t+side*dz;
@@ -1716,6 +1744,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       // 1b. 1km×1km 航空写真ドレープ地形（5m格子 200×200 で実寸5m DEMに完全一致）
       const terrainGeo = new THREE.PlaneGeometry(1000, 1000, 200, 200);
       terrainGeo.rotateX(-Math.PI * 0.5);
+      refineGuardTerrain(THREE,terrainGeo,5);
       const tPos = terrainGeo.attributes.position;
       for (let i = 0; i < tPos.count; i++) {
         const vx = tPos.getX(i);
@@ -1761,6 +1790,7 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       const gutter=createGeoBucket();
       const buckets={asphalt:roadBucket,paint:dashBucket,walk:sidewalkBucket,soil:plantingBucket,gutter};
       for(const road of network.roads)appendRoadNetwork(buckets,avenueTreeSpots,road,network,getUnifiedGroundY);
+      appendGuardRoad(buckets,getUnifiedGroundY,appendOrientedQuad);
       appendJunctions(THREE,townGroup,registry,dashBucket,getUnifiedGroundY);
       const gutterConc = pbr?.sets?.ms_concrete || null;
       finalizeBucket(THREE,gutter,new THREE.MeshStandardMaterial({
@@ -1811,9 +1841,9 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
         roughness: 0.94,
         metalness: 0.0,
       });
-      finalizeBucket(THREE, roadBucket, roadMat, townGroup, 'mihara_roads');
-      finalizeBucket(THREE, dashBucket, dashMat, townGroup, 'mihara_road_lines');
-      finalizeBucket(THREE, sidewalkBucket, sidewalkMat, townGroup, 'mihara_sidewalks');
+      shadeGuard(THREE,finalizeBucket(THREE, roadBucket, roadMat, townGroup, 'mihara_roads'));
+      shadeGuard(THREE,finalizeBucket(THREE, dashBucket, dashMat, townGroup, 'mihara_road_lines'));
+      shadeGuard(THREE,finalizeBucket(THREE, sidewalkBucket, sidewalkMat, townGroup, 'mihara_sidewalks'));
       finalizeBucket(THREE, plantingBucket, plantingMat, townGroup, 'mihara_planting_strips');
 
       // 3. 西武新宿線（3D線路は railways.js の core レイヤーで描画済み）
@@ -1859,6 +1889,12 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
           if (px > maxX) maxX = px;
           if (pz < minZ) minZ = pz;
           if (pz > maxZ) maxZ = pz;
+        }
+        if(lot===1409){
+          const kept=clipGuardLot(pts);
+          pts.splice(0,pts.length,...kept);
+          minX=Math.min(...pts.map(p=>p[0]));maxX=Math.max(...pts.map(p=>p[0]));
+          minZ=Math.min(...pts.map(p=>p[1]));maxZ=Math.max(...pts.map(p=>p[1]));
         }
         if (pts.length < 3) return;
         const bldId = `bld_${bIdx}`;

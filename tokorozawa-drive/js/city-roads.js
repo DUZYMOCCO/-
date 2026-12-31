@@ -1,6 +1,6 @@
-import { kyujoRoadBlend } from './terrain-5m.js?v=61';
-import { needsShinGuardRoadDetail, tessellateGuardSurface } from './railway-grade.js?v=51';
-import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
+import { kyujoRoadBlend } from './terrain-5m.js?v=67';
+import { deckShade,viaductRoadWeight, needsShinGuardRoadDetail, tessellateGuardSurface } from './railway-grade.js?v=67';
+import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=67';
 
 /**
  * 僕、アルバイトォォ！3D — 所沢市全域 道路網・鉄道・地形ストリーミング（v4.11.0）
@@ -250,6 +250,26 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
   let evictedCount = 0;
 
   const baseUrl = new URL('../assets/map/city-roads/', import.meta.url).href;
+  const shadedRoad=mats.roadMat.clone();
+  shadedRoad.vertexColors=true;
+  shadedRoad.color=mats.roadMat.color;
+  function buildRoadSurface(b,root,name){
+    const mesh=buildMesh(THREE,b,mats.roadMat,root,name);
+    if(!mesh)return mesh;
+    const p=mesh.geometry.attributes.position;
+    let colors;
+    for(let i=0;i<p.count;i++){
+      const ao=deckShade(p.getX(i),p.getZ(i));
+      if(ao===1)continue;
+      colors??=new Uint8Array(3*p.count).fill(255);
+      colors.fill(255*ao,i*3,i*3+3);
+    }
+    if(colors){
+      mesh.geometry.setAttribute('color',new THREE.Uint8BufferAttribute(colors,3,true));
+      mesh.material=shadedRoad;
+    }
+    return mesh;
+  }
   const lineMat = new THREE.MeshBasicMaterial({
     color: '#f1f5f9',
     polygonOffset: true,
@@ -276,15 +296,19 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       const [rxa,rza]=joint[i], [rxb,rzb]=joint[i+1];
       const steps = Math.max(1, Math.ceil(tLen / subLen));
       for (let s = 0; s < steps; s++) {
-        const k0 = s / steps, k1 = (s + 1) / steps;
+        // Join angled strips across the actual road width at each node.
+        const ext=Math.min(1.3,halfW*.18)/tLen;
+        const k0=s===0&&viaductRoadWeight(ax0,az0)>0?-ext:s/steps;
+        const k1=s+1===steps&&viaductRoadWeight(ax1,az1)>0?1+ext:(s+1)/steps;
         const sx0 = ax0 + (ax1 - ax0) * k0, sz0 = az0 + (az1 - az0) * k0;
         const sx1 = ax0 + (ax1 - ax0) * k1, sz1 = az0 + (az1 - az0) * k1;
         const rx0=rxa+(rxb-rxa)*k0, rz0=rza+(rzb-rza)*k0;
         const rx1=rxa+(rxb-rxa)*k1, rz1=rza+(rzb-rza)*k1;
         const fineStadium = subLen === 6 && (kyujoRoadBlend(sx0, sz0) > 0 || kyujoRoadBlend(sx1, sz1) > 0);
-        const gy = (x, z) => getGroundY(x, z) + (fineStadium ? yOff + (0.032-yOff)*kyujoRoadBlend(x,z) : yOff);
+        const gy = (x, z) => getGroundY(x, z) + (fineStadium ? yOff + (0.032-yOff)*kyujoRoadBlend(x,z) : yOff) - (yOff-.022)*viaductRoadWeight(x,z);
         const guardDetail=needsShinGuardRoadDetail(sx0,sz0,sx1,sz1);
-        if(fineStadium||guardDetail){
+        const deck=viaductRoadWeight((sx0+sx1)/2,(sz0+sz1)/2)>0;
+        if(fineStadium||guardDetail||deck){
           // Across-width rows share an identical count and identical vertex
           // sampling even when adjacent miter lengths differ.
           const across=Math.max(1,Math.ceil(width/(guardDetail ? .8 : 1)));
@@ -325,8 +349,8 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
               (a,b,c,d)=>pushQuad(dashB,a,b,c,d,0,0,1,1),1);
             continue;
           }
-          const ay = getGroundY(px0, pz0) + yOff + 0.09;
-          const by = getGroundY(px1, pz1) + yOff + 0.09;
+          const ay = getGroundY(px0,pz0)+yOff+.09-(yOff+.046)*viaductRoadWeight(px0,pz0);
+          const by = getGroundY(px1,pz1)+yOff+.09-(yOff+.046)*viaductRoadWeight(px1,pz1);
           pushQuad(
             dashB,
             [px0 - nx, ay, pz0 - nz],
@@ -375,7 +399,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         appendRoadRibbon(roadB, null, w, cls, [[x0, z0], [x1, z1]], has5mCell.has(key) ? 0.16 : 0.055, localSubLen);
       }
     }
-    const roadMesh=buildMesh(THREE, roadB, mats.roadMat, cg, `city_roads_${key}`);
+    const roadMesh=buildRoadSurface(roadB, cg, `city_roads_${key}`);
       minorSurfaces.set(key,indexRoadSurface(roadMesh?.geometry));
     buildMesh(THREE, dashB, lineMat, cg, `city_lines_${key}`);
 
@@ -434,14 +458,14 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
                 (a,b,c,d)=>pushQuad(dashB,a,b,c,d,0,0,1,1),1);
               continue;
             }
-            const ay = getGroundY(px0, pz0) + 0.31;
-            const by = getGroundY(px1, pz1) + 0.31;
+            const ay = getGroundY(px0,pz0)+.31-.266*viaductRoadWeight(px0,pz0);
+            const by = getGroundY(px1,pz1)+.31-.266*viaductRoadWeight(px1,pz1);
             pushQuad(dashB, [px0 - nx, ay, pz0 - nz], [px0 + nx, ay, pz0 + nz], [px1 + nx, by, pz1 + nz], [px1 - nx, by, pz1 - nz], 0, 0, 1, 1);
           }
         }
       }
     }
-    const mesh=buildMesh(THREE, roadB, mats.roadMat, ov, `city_major_5m_roads_${key}`);
+    const mesh=buildRoadSurface(roadB, ov, `city_major_5m_roads_${key}`);
     fineSurfaces.set(key,indexRoadSurface(mesh?.geometry));
     buildMesh(THREE, dashB, lineMat, ov, `city_major_5m_lines_${key}`);
     if (ov.children.length > 0) {
@@ -480,7 +504,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       for (const s of segs) {
         if (s.cls === 0) appendRoadRibbon(roadB, null, s.width, s.cls, s.points, 0.16, 6);
       }
-      const roadMesh=buildMesh(THREE, roadB, mats.roadMat, cg, `city_roads_${key}`);
+      const roadMesh=buildRoadSurface(roadB, cg, `city_roads_${key}`);
       minorSurfaces.set(key,indexRoadSurface(roadMesh?.geometry));
     }
     depressCoarseMajorInCell(gx, gz);
@@ -530,7 +554,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       for (const rd of majorRoads) {
         appendRoadRibbon(roadB, dashB, rd.width, rd.cls, rd.points, 0.075, 24);
       }
-      majorRoadsMesh = buildMesh(THREE, roadB, mats.roadMat, group, 'city_major_roads');
+      majorRoadsMesh = buildRoadSurface(roadB, group, 'city_major_roads');
       coarseSurface=indexRoadSurface(majorRoadsMesh?.geometry);
       majorLinesMesh = buildMesh(THREE, dashB, lineMat, group, 'city_major_lines');
 
@@ -686,6 +710,7 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
       fineSurfaces.clear();
       coarseSurface=null;
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      shadedRoad.dispose();
       lineMat.dispose();
       railMat.dispose();
       group.removeFromParent();

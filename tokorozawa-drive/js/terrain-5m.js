@@ -1,4 +1,5 @@
-import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
+import {viaductGround,deckShade} from './railway-grade.js?v=67';
+import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=67';
 
 /**
  * 所沢ドライブシミュレータ 3D — 国土地理院 5m実地形ストリーミング（v1.0.0）
@@ -7,7 +8,7 @@ import { createStreamScanGate, STREAM_MOVEMENT_M } from './stream-scan.js?v=44';
  * sampleTerrain5mCell / prioritizeTerrainCells は DOM・WebGL 非依存で単体テスト可能。
  */
 
-import { TERRAIN_5M_CORE_KEYS } from './core-terrain-5m.js?v=40';
+import { TERRAIN_5M_CORE_KEYS } from './core-terrain-5m.js?v=67';
 
 export const TERRAIN_5M_STEP = 5;
 export const TERRAIN_5M_SIZE = 1000;
@@ -214,18 +215,19 @@ export function createTerrain5m(THREE, parent, { getCoarseGroundY, pbr, onCellLo
     for (let i = 0; i < pos.count; i++) {
       const wx = cx + pos.getX(i);
       const wz = cz + pos.getZ(i);
-      const rel = sampleTerrain5mCell(cm, gx, gz, wx, wz);
-      const hx = sampleTerrain5mCell(cm, gx, gz, wx + 5, wz);
-      const hz = sampleTerrain5mCell(cm, gx, gz, wx, wz + 5);
+      const rel = viaductGround(wx,wz,sampleTerrain5mCell(cm, gx, gz, wx, wz));
+      const hx = viaductGround(wx+5,wz,sampleTerrain5mCell(cm, gx, gz, wx + 5, wz));
+      const hz = viaductGround(wx,wz+5,sampleTerrain5mCell(cm, gx, gz, wx, wz + 5));
       const dx = (hx - rel) / 5;
       const dz = (hz - rel) / 5;
       const slopePct = Math.hypot(dx, dz) * 100;
       // Subtle sun-facing relief shading aligned with noon oblique sunDir (0.46, 0.58, -0.67)
       const aspectShade = clamp(1.0 + (-dx * 0.46 + dz * 0.67) * 0.85, 0.80, 1.18);
       const [r, g, b] = elevationColorRGB(rel, slopePct, aspectShade);
-      colArr[i * 3] = r;
-      colArr[i * 3 + 1] = g;
-      colArr[i * 3 + 2] = b;
+      const ao=deckShade(wx,wz);
+      colArr[i * 3] = r*ao;
+      colArr[i * 3 + 1] = g*ao;
+      colArr[i * 3 + 2] = b*ao;
       // Tuck well beneath 6m-subdivided slope roads so steep triangles never poke through asphalt
       pos.setY(i, rel - 0.38);
     }

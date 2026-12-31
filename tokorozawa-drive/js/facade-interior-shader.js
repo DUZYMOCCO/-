@@ -40,11 +40,18 @@ export function setFacadeInteriorTime(uniforms, presetId) {
 }
 
 const VERT_PARS = `
+#ifdef SHOP_PANE
+attribute vec4 paneOrigin;
+varying vec4 vPaneOrigin;
+#endif
 varying vec3 vFiWorldPos;
 varying vec3 vFiWorldNor;
 `;
 
 const VERT_MAIN = `
+#ifdef SHOP_PANE
+vPaneOrigin = paneOrigin;
+#endif
 vec4 fiWp = vec4( transformed, 1.0 );
 vec3 fiWn = objectNormal;
 #ifdef USE_INSTANCING
@@ -56,6 +63,9 @@ vFiWorldNor = normalize( mat3( modelMatrix ) * fiWn );
 `;
 
 const FRAG_PARS = `
+#ifdef SHOP_PANE
+varying vec4 vPaneOrigin;
+#endif
 uniform float uInteriorLight;
 uniform float uInteriorEnabled;
 uniform vec3 uSkyTint;
@@ -173,7 +183,11 @@ void fiEvalWindow(vec2 paneUV, float paneId, int arch, out vec3 outLin, out floa
   vec3 d = vec3(dot(viewDir, roomRight), viewDir.y, dot(viewDir, roomIn));
 
   // Deterministic per-room hash combining world position and texture pane index
+  #ifdef SHOP_PANE
+  vec3 cellKey = floor(vPaneOrigin.xyz * 2.0);
+  #else
   vec3 cellKey = floor(vFiWorldPos / vec3(3.8, 3.0, 3.8) + N * 0.15) + vec3(paneId * 1.73, paneId * 0.41, float(arch) * 3.1);
+  #endif
   float h1 = fiHash(cellKey);
   float h2 = fiHash(cellKey + 17.3);
   float h3 = fiHash(cellKey + 41.7);
@@ -182,6 +196,10 @@ void fiEvalWindow(vec2 paneUV, float paneId, int arch, out vec3 outLin, out floa
   // Per-archetype room depth and night-time occupancy ratio
   float depthRatio = arch == 0 ? 1.55 : (arch == 1 ? 1.65 : (arch == 2 ? 1.95 : (arch == 3 ? 2.15 : (arch == 4 ? 2.5 : 1.75))));
   float litChance = arch == 0 ? 0.43 : (arch == 1 ? 0.46 : (arch == 2 ? 0.56 : (arch == 3 ? 0.22 : (arch == 4 ? 0.26 : 0.58))));
+  #ifdef SHOP_PANE
+  depthRatio = 1.12;
+  litChance = 0.86;
+  #endif
   float isLit = step(1.0 - litChance, h1);
 
   // 3 authentic Japanese indoor lighting temperatures (warm amber / warm-white LED / cool TV or office fluorescent)
@@ -322,6 +340,35 @@ void fiEvalWindow(vec2 paneUV, float paneId, int arch, out vec3 outLin, out floa
       float panel = 0.92 + 0.08 * cos(z * 16.0);
       vec3 sideTone = (arch == 3 || arch == 5) ? vec3(0.84, 0.84, 0.80) : vec3(0.76, 0.71, 0.64);
       innerCol = sideTone * panel;
+      #ifdef SHOP_PANE
+      // The ray sees the side display first when travelling parallel to the street.
+      vec2 rack = vec2(z, hit.y / (2.0 * halfR.y) + 0.5);
+      float edgeShade = smoothstep(0.0, 0.12, z);
+      float display = fiBox(rack,vec2(0.08,0.10),vec2(0.96,0.79));
+      vec2 goodsUV = rack * vec2(18.0,6.0);
+      float hue = fiHash(vec3(floor(goodsUV),h1));
+      vec3 pack = mix(vec3(0.29,0.57,0.58),vec3(0.88,0.42,0.18),hue);
+      pack = mix(pack,vec3(0.95,0.82,0.52),step(0.74,hue));
+      float product = fiBox(fract(goodsUV),vec2(0.06,0.14),vec2(0.97,0.68+hue*0.26));
+      vec3 shelf = mix(vec3(0.21,0.17,0.13),pack,product);
+      shelf = mix(shelf,vec3(0.78,0.63,0.43),1.0-smoothstep(0.11,0.15,fract(goodsUV.y)));
+      float decor = mod(vPaneOrigin.w, 3.0);
+      if (decor < 0.5) {
+        // Timber dado and framed menu cards in food shops.
+        float board = step(0.94,fract(z*19.0));
+        vec3 dado = vec3(0.46,0.25,0.14)*(1.0-0.42*board);
+        vec2 card = vec2(fract(6.0*rack.x),rack.y);
+        vec3 paper = mix(vec3(0.92,0.83,0.65),vec3(0.28,0.14,0.09),
+          fiBox(card,vec2(0.42,0.51),vec2(0.58,0.74))*step(0.27,fract(card.y*28.0)));
+        shelf = mix(rack.y<0.4?dado:vec3(0.69,0.53,0.38),paper,
+          fiBox(card,vec2(0.16,0.48),vec2(0.84,0.76)));
+      } else if (decor > 1.5) {
+        vec2 mirror = vec2(fract(z*3.0),rack.y);
+        shelf = mix(vec3(0.32,0.24,0.18),vec3(0.45,0.59,0.65)+0.16*mirror.y,
+          fiBox(mirror,vec2(0.08,0.31),vec2(0.92,0.73)));
+      }
+      innerCol = mix(innerCol,shelf,display) * (0.67+0.33*edgeShade);
+      #endif
     }
 
     // Lighting blend: rich legible daylight interiors vs warm glowing living night interiors
@@ -333,6 +380,9 @@ void fiEvalWindow(vec2 paneUV, float paneId, int arch, out vec3 outLin, out floa
       col = innerCol * wallAO * mix(vec3(0.09, 0.12, 0.19), vec3(0.46, 0.52, 0.58), dayAmt);
     }
 
+    #ifdef SHOP_PANE
+    col += innerCol * (0.23 * dayAmt);
+    #endif
     // Residential / apartment curtains & blinds right inside the glass pane
     if (arch == 0 || arch == 1) {
       vec3 curtCol = h4 < 0.35 ? vec3(0.95, 0.91, 0.83) : (h4 < 0.65 ? vec3(0.76, 0.84, 0.74) : (h4 < 0.85 ? vec3(0.84, 0.70, 0.58) : vec3(0.66, 0.74, 0.82)));
@@ -381,10 +431,11 @@ void fiEvalWindow(vec2 paneUV, float paneId, int arch, out vec3 outLin, out floa
  * 既存 MeshStandardMaterial に疑似室内シェーダーを注入する。
  * 同一アーキタイプは customProgramCacheKey で WebGLProgram を完全共有する。
  */
-export function attachFacadeInterior(material, archetypeName, sharedUniforms) {
+export function attachFacadeInterior(material, archetypeName, sharedUniforms, shopPane = false) {
   if (!material || !sharedUniforms) return material;
   const archId = FACADE_ARCHETYPES[archetypeName] ?? 0;
-  material.customProgramCacheKey = () => `facade-interior-v1-${archId}`;
+  if (shopPane) material.defines = { ...material.defines, SHOP_PANE: 1 };
+  material.customProgramCacheKey = () => `facade-interior-v1-${archId}${shopPane ? '-pane' : ''}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uInteriorLight = sharedUniforms.uInteriorLight;
     shader.uniforms.uInteriorEnabled = sharedUniforms.uInteriorEnabled;

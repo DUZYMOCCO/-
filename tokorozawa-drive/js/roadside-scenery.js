@@ -4,16 +4,16 @@
  * 道路クリアランスを厳密に守りながらセル単位 InstancedMesh で超低ドローコール描画する。
  * generateRoadsideLayout は DOM/WebGL 非依存で単体テスト可能。
  */
-import {fixture,fixtureFall} from './drive.js?v=61';
+import {fixture,fixtureFall} from './drive.js?v=67';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { inCountryShopClearance } from './country-roadside.js?v=64';
-import { inPlacePlantingClearance } from './roadside-places.js?v=61';
-import { inShopPlantingClearance } from './roadside-shops.js?v=61';
-import { isInReservedZone } from './reserved-zones.js?v=44';
-import { SITE } from './rural-site.js?v=41';
-import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=45';
+import { inCountryShopClearance } from './country-roadside.js?v=67';
+import { inPlacePlantingClearance } from './roadside-places.js?v=67';
+import { inShopPlantingClearance } from './roadside-shops.js?v=67';
+import { isInReservedZone } from './reserved-zones.js?v=67';
+import { SITE } from './rural-site.js?v=67';
+import { ARTERIAL_FESTIVAL_SITES, RURAL_SCENERY_SITES } from './world-scenery-sites.js?v=67';
 
-import { STADIUM, inStadiumForest, cedarCards } from './stadium-forest.js?v=61';
+import { STADIUM, inStadiumForest, cedarCards } from './stadium-forest.js?v=67';
 
 const ALL_RURAL_EXCLUDE = [SITE, ...RURAL_SCENERY_SITES].map((s) => ({
   x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw),
@@ -288,7 +288,7 @@ export function makeRoadsideBroadleafStem(THREE) {
   stem.translate(0,2.225,0);
   return stem;
 }
-export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajorRoads, getCellRoads } = {}) {
+export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajorRoads, getCellRoads, inShopApron } = {}) {
   const group = new THREE.Group();
   group.name = 'tokorozawa_roadside_race';
   parent.add(group);
@@ -419,6 +419,9 @@ export function createRoadsideScenery(THREE, parent, { getGroundY, pbr, getMajor
     const major = getMajorRoads ? getMajorRoads() : [];
     const cellSegs = getCellRoads ? getCellRoads() : [];
     const layout = generateRoadsideLayout(gx, gz, major, cellSegs, getGroundY);
+    if(inShopApron)for(const name of Object.keys(layout)){
+      layout[name]=layout[name].filter(p=>!inShopApron(p.x,p.z));
+    }
     const cg = new THREE.Group();
     cg.name = `race_scenery_${key}`;
     cg.userData.fixtures=new Map();

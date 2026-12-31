@@ -1,5 +1,5 @@
 // Spectator driving only. Distances in metres, velocities in m/s, yaw zero faces +Z.
-import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=34';
+import { EXTERIOR_COLLIDERS, WORLD_BOUNDS, queryTownColliders } from './store-layout.js?v=67';
 
 export const sedan = { w:.92, l:2.13 };
 const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
@@ -84,7 +84,7 @@ export function chaseDistance(p,extra) {
   const a={x:p.x,z:p.z,yaw:0,w:.26,l:.26};
   let dist=6.2;
   for(const b of nearby(p,extra)){
-    if(b.low||b.kind==='traffic')continue;
+    if(b.broken||b.low||b.kind==='traffic')continue;
     const hit=sweepBox(a,b,-Math.sin(p.yaw)*dist,-Math.cos(p.yaw)*dist);
     if(hit)dist=Math.max(0,hit.t*dist-.08);
   }
@@ -111,7 +111,7 @@ function register(game,hit,speed) {
   game.events.push(event);
   if (b.strike) {
     b.strike(event);
-    game.hasTownDamage = true;
+    if(!kind.startsWith('shop-') || b.broken) game.hasTownDamage = true;
   }
 }
 
@@ -202,6 +202,12 @@ export function driveStep(game,dt) {
     if(closing>1.6 && (d.lock<=0||d.last!==body)){
       register(game,hit,closing);
       d.last=body;
+      // Finish this very sweep through the opening. Recheck the next intact bay.
+      if(body.broken){
+        const keep=body.kind==='shop-glass'?.86:body.kind==='shop-awning'?.94:.36;
+        vx*=keep;vz*=keep;
+        continue;
+      }
     }else if(body.kind==='traffic' && closing>0){
       // Pushing at walking pace transfers momentum even below the damage threshold.
       body.push?.(nx,nz,closing,0);

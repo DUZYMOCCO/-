@@ -1,5 +1,5 @@
 // North-up, using the same +6° game frame and origin as road-map.js.
-import {createPlanGround} from './plan-ground.js?v=30';
+import {createPlanGround} from './plan-ground.js?v=67';
 
 const angle=Math.PI/30,s=Math.sin(angle),c=Math.cos(angle);
 export const northUp=(x,z)=>[s*x+c*z,-c*x+s*z];

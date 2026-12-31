@@ -9,7 +9,7 @@ import {
   APARTMENT_WING_INDEX,
   APARTMENT_FLOOR_OFFSET,
   sitePoint,
-} from './home-plan.js?v=38';
+} from './home-plan.js?v=67';
 
 const WING = WINGS[APARTMENT_WING_INDEX]; // south wing: yaw=PI/2, span=45.4, bays=7
 const BAY_W = WING.span / WING.bays;       // ~6.4857m
