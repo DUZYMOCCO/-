@@ -1,0 +1,3 @@
+# Optional image and clip analysis. Motion reports have no dependencies.
+numpy>=1.24
+Pillow>=10.3

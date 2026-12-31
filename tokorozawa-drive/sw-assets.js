@@ -1,8 +1,8 @@
 // 所沢ドライブシミュレータ 3D の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['tokorozawa-drive'] = {
-  version: 'v39',
-  gameVersion: '1.15.5',
+  version: 'v40',
+  gameVersion: '1.16.0',
   files: [
     '../common/js/load-css.js',
     'css/konbini3d.css',
@@ -12,6 +12,8 @@ self.GAME_ASSETS['tokorozawa-drive'] = {
     'vendor/r188/GLTFLoader.js',
     'vendor/r188/BufferGeometryUtils.js',
     'js/index.js',
+    'js/orbit-trial.js',
+    'js/orbit-trace.mjs',
     'js/guard-road.js',
     'js/bridge-art.js',
     'js/shop-streets.js',

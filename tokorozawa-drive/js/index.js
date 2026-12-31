@@ -10,8 +10,8 @@ import { RURAL_START } from './rural-site.js?v=67';
 import { STAGE6_GUARD_SPAWN } from './railway-grade.js?v=67';
 import { createCityPlan } from './city-plan.js?v=67';
 import { createRoadMap } from './road-map.js?v=69';
-import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=72';
-import { Konbini3DView } from './scene-controller.js?v=72';
+import { KonbiniActionGame, GAME_VERSION } from './engine.js?v=73';
+import { Konbini3DView } from './scene-controller.js?v=73';
 import { getApartmentRoomLabel } from './home-apartment.js?v=67';
 import {
   unlockSfx,
@@ -51,7 +51,7 @@ function formatSec(sec) {
 
 export default {
   async prepare() {
-    await loadCss(new URL('../css/konbini3d.css?v=41', import.meta.url).href);
+    await loadCss(new URL('../css/konbini3d.css?v=42', import.meta.url).href);
   },
 
   init(container, onBackToHub) {
@@ -159,6 +159,13 @@ export default {
               </div>
               <button type="button" class="k3-menu-item hidden" id="k3-focus-clerk">📸 店員</button>
               <button type="button" class="k3-menu-item" id="k3-debug-coords" aria-pressed="false">座標表示</button>
+              <details id="k3-trial-panel" class="k3-trial-panel">
+                <summary>試験走行</summary>
+                <label>コース <select id="k3-trial-route"><option value="guard">新所沢南ガード</option><option value="shops">商店街</option><option value="stadium">西武球場前</option></select></label>
+                <button type="button" id="k3-trial-start" class="k3-menu-item">試験走行を開始</button>
+                <output id="k3-trial-status" aria-live="polite"></output>
+                <button type="button" id="k3-trial-report" class="k3-menu-item" hidden>計測ログを保存</button>
+              </details>
               <button type="button" class="k3-menu-item hidden" id="k3-work-btn">🏢 出勤</button>
             </div>
             <div class="k3-menu-foot">
@@ -372,6 +379,22 @@ export default {
       this.setMenuOpen(false);
       this.syncHUD();
     });
+    q('#k3-trial-start').addEventListener('click', async (event) => {
+      const button=event.currentTarget;
+      button.disabled=true;
+      try {
+        if (!this.orbitTrial) {
+          const {createTrial}=await import('./orbit-trial.js?v=73');
+          if (this.destroyed) return;
+          this.orbitTrial=createTrial(this);
+        }
+        this.orbitTrial.start(q('#k3-trial-route').value);
+      } catch (error) {
+        q('#k3-trial-status').textContent='試験走行を開けませんでした。';
+        console.error(error);
+      } finally { button.disabled=false; }
+    });
+    q('#k3-trial-report').addEventListener('click',()=>this.orbitTrial?.download());
     this.warpKyujoBtn.addEventListener('click', () => {
       this.game.warpToSeibuKyujo();
       this.setMenuOpen(false);
@@ -965,7 +988,8 @@ export default {
 
   loop(now) {
     if (this.destroyed) return;
-    const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
+    const frameMs = now - this.lastTime;
+    const dt = Math.min(0.05, Math.max(0, frameMs / 1000));
     this.lastTime = now;
     if(this.cityPlan.open){
       stopDriveSound();
@@ -973,6 +997,12 @@ export default {
       return;
     }
 
+    if (this.orbitTrial?.running() && this.menuOpen) {
+      this.orbitTrial.pause(frameMs);
+      stopDriveSound();
+      this.rafId=requestAnimationFrame(this.loop);
+      return;
+    }
     // 移動ベクトル統合（左スティック＋キーボードWASD）
     let fwd = this.stickVec.y;
     let strafe = this.stickVec.x;
@@ -987,6 +1017,8 @@ export default {
       else if (this.keys.has('shift') || this.keys.has('q')) this.game.setFlyVertical(-1);
     }
 
+    const trialInput=this.orbitTrial?.input(now,fwd,strafe);
+    if (trialInput) { fwd=trialInput.fwd; strafe=trialInput.strafe; }
     const moving = Math.hypot(fwd, strafe) > 0.08 && (this.game.phase === 'playing' || this.game.phase === 'spectate');
     if (moving) this.game.movePlayer(fwd, strafe, dt);
 
@@ -1006,6 +1038,7 @@ export default {
     this.processEvents();
     this.cityPlan.update();
     this.view.render(this.game, dt, moving, this.menuOpen);
+    this.orbitTrial?.sample(now,frameMs);
     for (const kind of this.view.store.miharaTown.drainImpacts()) playMaterialImpact(kind);
     this.syncHUD();
 

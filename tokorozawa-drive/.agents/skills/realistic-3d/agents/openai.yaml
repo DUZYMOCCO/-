@@ -1,0 +1,4 @@
+interface:
+  display_name: "写实 3D 动画与游戏"
+  short_description: "在 Blender、Three.js 和 WebGL 项目中检查光影、材质、动作接触与闪烁"
+  default_prompt: "用 $realistic-3d 制作或改进这个 3D 项目，找出最破坏真实感的地方，修复后用同一镜头复查。"

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT Studio · 检测报告</title>
+<style>
+*{box-sizing:border-box}body{background:#0a101a;color:#eef3f9;font:15px/1.6 system-ui,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1420px;margin:0 auto;padding:3vw}header,section,footer{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+header{border-bottom:1px solid #29374a;padding-bottom:18px}b{font:900 italic 21px Arial}i{color:#ff803f}header span,small{color:#9eb2c7;font:13px monospace}
+section{margin:32px 0;align-items:flex-start}#show{position:relative;flex:2 1 530px;overflow:hidden;--at:50%;border-radius:6px;isolation:isolate}
+img{display:block;width:100%}#new{position:absolute;inset:0;height:100%;object-fit:contain;clip-path:inset(0 0 0 var(--at));background:#07101c}
+#show span{position:absolute;top:12px;background:#0b1425d9;padding:6px 10px;left:12px;border-radius:3px;font-size:12px}#show span+span{left:auto;right:12px;color:#ff9964}
+#show:after{content:'';position:absolute;height:100%;top:0;left:var(--at);border-left:2px solid white;pointer-events:none}
+input{position:absolute;inset:0;opacity:0;cursor:ew-resize;margin:0;width:100%;height:100%}
+#show:focus-within{outline:2px solid #ff803f}aside{flex:1 1 310px;padding:0 9px}h1{font-size:30px;line-height:1.23;margin:10px 0}p{color:#aec0d3;margin:12px 0;font-size:14px}
+dl{display:grid;grid-template-columns:auto 1fr;margin:17px 0}dt,dd{padding:9px 0;border-top:1px solid #253348;margin:0}dd{text-align:right;font-weight:600}
+h2{font-size:18px}article{border-top:1px solid #29374a;padding:10px 0}a{color:#ff935a}#flags{color:#ffac71;overflow-wrap:anywhere}pre{background:#0f1926;padding:14px;overflow:auto;max-height:420px;font-size:12px}summary{cursor:pointer}footer{margin:20px 0;color:#a6b9cf}[hidden]{display:none!important}
+</style>
+<main>
+<header><b><i>◉</i> ORBIT STUDIO</b><span>VISUAL QA　/　01</span><a href="report.json" download>保存 JSON ↓</a></header>
+<section><div id="show"><img alt="原版" data-src="BEFORE_IMAGE"><img alt="新版" id="new" data-src="AFTER_IMAGE"><span>原版</span><span>新版</span><input type="range" aria-label="左右拖动画面对照" value="50"></div>
+<aside><small id="project"></small><h1>动作与接触</h1><dl id="measure"></dl><p id="flags"></p><p id="unchecked"></p></aside></section>
+<article><h2>读数说明</h2><p id="caveat"></p><p id="visual"></p><p id="flow"></p></article>
+<details><summary>查看完整采样统计</summary><pre></pre></details>
+<footer>ORBIT Studio　·　本地生成　/　Offline report</footer>
+</main>
+<script id="evidence" type="application/json">REPORT_JSON</script>
+<script>
+const $=s=>document.querySelector(s), d=JSON.parse($('#evidence').textContent), m=d.motion
+$('#project').textContent=d.case
+function line(label,value){for(const [tag,x] of [['dt',label],['dd',value]]){const e=document.createElement(tag);e.textContent=x;$('#measure').append(e)}}
+line('采样帧数',m.frames+' 帧 / '+m.segments+' 段')
+line('接触样本',m.samples.contact_mm||0)
+const max=m.peaks.contact_mm
+if(max){line('最大间距',max.value.toFixed(3)+' mm');line('峰值位置',max.track+' · #'+max.frame)}
+line('间距阈值',m.thresholds.contact_mm+' mm')
+if(m.frame_time)line('帧时间 P95',m.frame_time.p95_ms+' ms')
+if(d.time_aligned_frames){line('按时间对齐',d.time_aligned_frames+' 帧');line('最大赛程差',d.max_track_delta_m.toFixed(3)+' m')}
+$('#flags').textContent=d.review_flags.length?'待复核 · '+d.review_flags.join(' / '):'已测项目未触发复核标记'
+$('#unchecked').textContent='未测运动项　'+(m.unchecked.join(' / ')||'无')
+$('#caveat').textContent='接触间距是配对标记间的距离，无法判断穿入或悬空方向。只对采样位置和时段有效。'+(d.time_aligned_frames?' 左图为第一版，右图为最终版。两版沿用各自的驾驶物理，按时间与镜头对照。拖动滑块比对同机位车漆与轮拱。运动报告取第六版七段轮胎轨迹。':'')
+if(d.picture)$('#visual').textContent='新版与原版的亮度中位数之差为 '+d.picture.tone_delta.p50+'（8 位显示值）。亮度变化不能代表画质得分。'
+$('#flow').textContent=d.clip?'相邻画面对齐　'+d.clip.temporal.evaluated+' / '+d.clip.temporal.pairs+' 对。跳过的帧对应另行检查。':'本次未检测视频闪烁。'
+if(!$('img').dataset.src)$('#show').hidden=true
+else document.querySelectorAll('img').forEach(im=>im.src=im.dataset.src)
+$('input').oninput=e=>$('#show').style.setProperty('--at',e.target.value+'%')
+$('pre').textContent=JSON.stringify(d,null,2)
+</script></html>

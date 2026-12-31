@@ -883,3 +883,18 @@
   .k3-plan .kp-tools{gap:3px}
   .k3-plan .kp-readout{padding:4px 9px;font-size:13px}
 }
+
+.k3-trial-panel {
+  padding: 7px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.68);
+  color: #e2e8f0;
+  font-size: 12.5px;
+}
+.k3-trial-panel summary { padding: 4px 0; cursor: pointer; font-weight: 700; }
+.k3-trial-panel label { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.k3-trial-panel select { color-scheme: dark; max-width: 100%; }
+.k3-trial-panel button, .k3-trial-panel output { margin-top: 6px; }
+.k3-trial-panel output { display: block; line-height: 1.5; overflow-wrap: anywhere; }
+.k3-trial-panel output:empty, .k3-trial-panel button[hidden] { display: none; }

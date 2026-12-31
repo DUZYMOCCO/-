@@ -12,7 +12,7 @@ import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
 import { buildKonbiniScene } from './store-builder.js?v=72';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=67';
 import {homeShot} from './home-plan.js?v=67';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=72';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=73';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=67';
 import { TIME_PRESETS } from './exterior-scenery.js?v=70';
 
