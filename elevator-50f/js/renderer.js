@@ -301,6 +301,28 @@ export class ElevatorRenderer {
       ctx.restore();
     }
 
+    // セリフ字幕テロップ（顔や上半身に一切被らない画面下部に表示）
+    if (
+      openAmt > 0.15 &&
+      game.phase !== 'title' &&
+      game.phase !== 'gameover' &&
+      game.phase !== 'clear' &&
+      game.currentFloor
+    ) {
+      const lines = game.currentFloor.entities
+        .filter((e) => e.state !== 'boarded' && e.state !== 'blocked' && e.spawnDelay <= 0 && e.speech)
+        .sort((a, b) => a.z - b.z)
+        .filter((e) => {
+          const p = clamp(1 - e.z, 0, 1);
+          return p > 0.06 && p < 0.96;
+        })
+        .map((e) => e.speech)
+        .slice(0, 2);
+      if (lines.length > 0) {
+        this._drawSubtitles(ctx, w, h, ap, lines, isSpace);
+      }
+    }
+
     // 宇宙船モード時の極小カメラOSD
     if (isSpace && game.phase !== 'title' && game.phase !== 'gameover' && game.phase !== 'clear') {
       this._drawSpaceOsd(ctx, ap, game.floor, spaceHazard);
@@ -503,38 +525,42 @@ export class ElevatorRenderer {
       ctx.fillRect(cx - figW * 0.25, footY - figH * 0.8, figW * 0.5, figH * 0.8);
     }
 
-    // 吹き出しセリフ（異変も通常と同じ中立スタイル・見た目で判断させる）
-    const text = e.speech;
-    if (text && p > 0.06 && p < 0.96) {
-      const bubbleY = footY - figH * 0.96 - bob;
-      this._drawSpeechBubble(ctx, cx, Math.max(ap.y + 24, bubbleY), text, isSpace);
-    }
+    // セリフは render() 側で画面下部テロップ（_drawSubtitles）として描画し、顔に被らせない
   }
 
-  _drawSpeechBubble(ctx, cx, y, text, isSpace = false) {
+  _drawSubtitles(ctx, w, h, ap, lines, isSpace = false) {
     ctx.save();
-    const fontSize = clamp(Math.round(this.width * 0.036), 12, 15);
+    const fontSize = clamp(Math.round(w * 0.038), 12, 15);
     ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif`;
-    const padX = 11;
-    const padY = 6;
-    const tw = ctx.measureText(text).width;
-    const bw = tw + padX * 2;
+    const padX = 13;
+    const padY = 7;
     const bh = fontSize + padY * 2;
-    const bx = clamp(cx - bw / 2, 14, this.width - bw - 14);
-    const by = y - bh / 2;
+    const gap = 6;
+    const bottomY = Math.min(h - 22, ap.y + ap.h - 20);
 
-    ctx.fillStyle = isSpace ? 'rgba(6, 16, 26, 0.86)' : 'rgba(12, 18, 26, 0.84)';
-    ctx.strokeStyle = isSpace ? 'rgba(103, 232, 249, 0.45)' : 'rgba(226, 232, 240, 0.42)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, bh, isSpace ? 6 : 10);
-    ctx.fill();
-    ctx.stroke();
+    // 近いキャラのセリフを一番下にして上方向へ最大2行積み上げる
+    for (let i = 0; i < lines.length; i++) {
+      const text = lines[i];
+      const maxTextW = Math.max(80, w - 44 - padX * 2);
+      const tw = Math.min(maxTextW, ctx.measureText(text).width);
+      const bw = tw + padX * 2;
+      const bx = (w - bw) * 0.5;
+      const cy = bottomY - bh * 0.5 - i * (bh + gap);
+      const by = cy - bh * 0.5;
 
-    ctx.fillStyle = isSpace ? '#e0f2fe' : '#f1f5f9';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
+      ctx.fillStyle = isSpace ? 'rgba(6, 16, 26, 0.86)' : 'rgba(12, 18, 26, 0.84)';
+      ctx.strokeStyle = isSpace ? 'rgba(103, 232, 249, 0.45)' : 'rgba(226, 232, 240, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, isSpace ? 6 : 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isSpace ? '#e0f2fe' : '#f1f5f9';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, w * 0.5, cy + 0.5, maxTextW);
+    }
     ctx.restore();
   }
 

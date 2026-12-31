@@ -14,7 +14,7 @@ import {
   ANOMALY_CATALOG,
   SPACE_ANOMALY_CATALOG,
 } from './engine.js?v=6';
-import { ElevatorRenderer } from './renderer.js?v=6';
+import { ElevatorRenderer } from './renderer.js?v=7';
 import {
   unlockSfx,
   playChime,

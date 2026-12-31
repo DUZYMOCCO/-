@@ -2,8 +2,8 @@
 // このファイルはゲーム側の更新専用。バージョンを上げる＝このゲームのキャッシュだけが作り直される。
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['elevator-50f'] = {
-  version: 'v6',
-  gameVersion: '1.4.0',
+  version: 'v7',
+  gameVersion: '1.4.1',
   files: [
     'css/elevator.css',
     'js/index.js',
