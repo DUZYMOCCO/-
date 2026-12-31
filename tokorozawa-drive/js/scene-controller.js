@@ -9,10 +9,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=67';
 import {createCrashView} from './crash-view.js?v=67';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=70';
+import { buildKonbiniScene } from './store-builder.js?v=71';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=67';
 import {homeShot} from './home-plan.js?v=67';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=70';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=71';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=67';
 import { TIME_PRESETS } from './exterior-scenery.js?v=70';
 
@@ -1409,7 +1409,12 @@ export class Konbini3DView {
       drive: game.player.travelMode === 'drive',
       car: game.player,
     });
-    this.renderer.render(this.scene, this.camera);
+    const finishGlassWarmup=this.store.miharaTown.shops.primeGlassForFrame();
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      finishGlassWarmup?.();
+    }
   }
 
   getProjectedMarkers(game) {

@@ -43,14 +43,37 @@ export function createShopStreets(T,parent,ground,windows,uniforms){
       else localStorage.removeItem(saveKey);
     }catch{ /* session fallback */ }
   }
-  let map,materials,shards;
+  let map,materials,shards,glass,glassPrimed=false;
+  function glassMaterial(){
+    return glass??=attachFacadeInterior(new T.MeshStandardMaterial({map:windows,roughness:.28}),'commercial',uniforms,true);
+  }
+  // Force the real main-pass variant, including light/shadow/environment state.
+  // Merely linking a program can leave driver work deferred until the first draw.
+  function primeGlassForFrame(){
+    if(glassPrimed)return null;
+    glassPrimed=true;
+    const geo=new T.BufferGeometry();
+    // A degenerate triangle submits one draw without changing a pixel or
+    // allocating a whole storefront/atlas. Same attributes as a real pane.
+    geo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(9),3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute([0,0,1,0,0,1,0,0,1],3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,0,1],2));
+    geo.setAttribute('paneOrigin',new T.Float32BufferAttribute(new Float32Array(12),4));
+    geo.setIndex([0,1,2]);
+    const mesh=new T.Mesh(geo,glassMaterial());
+    mesh.name='shop_glass_startup_probe';
+    mesh.frustumCulled=false;
+    mesh.receiveShadow=true;
+    parent.add(mesh);
+    return ()=>{parent.remove(mesh);geo.dispose();};
+  }
   const rubble=[];
   function init(){
     if(materials)return;
     map=shopAtlas(T);
     materials={
       solid:new T.MeshLambertMaterial({map,vertexColors:true}),
-      glass:attachFacadeInterior(new T.MeshStandardMaterial({map:windows,roughness:.28}),'commercial',uniforms,true)
+      glass:glassMaterial()
     };
     materials.solid.onBeforeCompile=shader=>{
       shader.uniforms.uShopLight=uniforms.uInteriorLight;
@@ -161,7 +184,7 @@ export function createShopStreets(T,parent,ground,windows,uniforms){
     });
   }
   return {
-    bodies,update,
+    bodies,update,primeGlassForFrame,
     stats:()=>({pages:active.size,meshes:[...active.values()].reduce((n,p)=>n+p.meshes.length,0),damage:[...damage]}),
     get damaged(){return damage.size>0;},
     refresh(key,gx,gz){
@@ -180,7 +203,7 @@ export function createShopStreets(T,parent,ground,windows,uniforms){
       active.clear();
       if(shards){parent.remove(shards);shards.dispose();shards.geometry.dispose();shards.material.dispose();}
       map?.dispose();
-      materials?.solid.dispose();materials?.glass.dispose();
+      materials?.solid.dispose();glass?.dispose();
     }
   };
 }
