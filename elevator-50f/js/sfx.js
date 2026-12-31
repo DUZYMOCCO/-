@@ -553,3 +553,72 @@ export function playTrueEnd() {
     });
   } catch {}
 }
+
+export function playEndingMovieAudio(sceneId = 'building_clear') {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const playPad = (freqs, startOff, dur, peak, type = 'sine') => {
+      freqs.forEach((f) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f, now + startOff);
+        gain.gain.setValueAtTime(0.001, now + startOff);
+        gain.gain.linearRampToValueAtTime(peak, now + startOff + dur * 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + startOff + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + startOff);
+        osc.stop(now + startOff + dur + 0.05);
+      });
+    };
+
+    const playThruster = (dur, peak = 0.075, freq0 = 420, freq1 = 980) => {
+      const size = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, size, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < size; i++) data[i] = (Math.random() * 2 - 1) * 0.5;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq0, now);
+      filter.frequency.exponentialRampToValueAtTime(freq1, now + dur);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + dur * 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(now);
+      src.stop(now + dur + 0.04);
+    };
+
+    if (sceneId === 'true_savior') {
+      playPad([130.81, 196.0], 0, 2.2, 0.045, 'triangle');
+      playThruster(2.6, 0.05, 220, 1400);
+      playPad([261.63, 329.63, 392.0, 493.88, 587.33], 2.7, 2.4, 0.042, 'sine');
+      [1046.5, 1318.5, 1567.98].forEach((f, i) => playPad([f], 3.0 + i * 0.24, 1.3, 0.032, 'triangle'));
+    } else if (sceneId === 'warp_sacrifice' || sceneId === 'warp_alone') {
+      playThruster(2.2, 0.06, 260, 1550);
+      playPad([146.83, 220.0, 293.66], 1.6, 2.8, 0.04, 'sine');
+    } else if (sceneId === 'shuttle_ark' || sceneId === 'shuttle_survivors' || sceneId === 'pod_hero') {
+      playThruster(1.8, 0.065, 320, 740);
+      playPad([220.0, 277.18, 329.63, 440.0], 0.9, 3.2, 0.038, 'triangle');
+    } else if (sceneId === 'pod_drift' || sceneId === 'shuttle_ghost') {
+      playPad([110.0, 164.81, 196.0], 0, 4.0, 0.036, 'sine');
+      [0.8, 2.1, 3.4].forEach((t) => playPad([880], t, 0.35, 0.032, 'sine'));
+    } else if (sceneId === 'lone_wolf') {
+      playPad([65.41, 98.0], 0, 4.2, 0.05, 'triangle');
+    } else if (sceneId === 'lab_truth') {
+      playPad([92.5, 138.59, 146.83], 0, 4.2, 0.04, 'sawtooth');
+      [0.5, 1.3, 2.1, 2.9, 3.7].forEach((t) => playPad([740], t, 0.22, 0.025, 'square'));
+    } else {
+      playPad([261.63, 329.63, 392.0, 523.25], 0.3, 3.2, 0.042, 'sine');
+      playPad([1046.5], 1.2, 1.4, 0.028, 'triangle');
+    }
+  } catch {}
+}

@@ -23,6 +23,7 @@ import {
   buildFloorScenario,
   ElevatorGame,
 } from '../js/engine.js';
+import { EndingMoviePlayer, MOVIE_SCRIPTS } from '../js/movie.js';
 
 function runSteps(game, seconds, dt = 0.02) {
   let t = 0;
@@ -588,6 +589,36 @@ test('all 3 spaceship difficulties respect fairness invariants across all 15 nod
     assert.equal(g.phase, 'clear', `${id} must clear hardest route`);
     assert.equal(g.ending.id, 'true_savior', `${id} full rescue on hardest route must reach true_savior`);
   }
+});
+
+test('MOVIE_SCRIPTS covers all 10 space endings plus building_clear and EndingMoviePlayer updates/skips cleanly', () => {
+  for (const end of SPACE_ENDINGS) {
+    const sc = MOVIE_SCRIPTS[end.id];
+    assert.ok(sc, `missing movie script for ${end.id}`);
+    assert.ok(sc.duration >= 3.5 && sc.duration <= 6.5);
+    assert.equal(sc.lines.length, 2);
+    assert.ok(sc.title.length > 0 && sc.badge.length > 0);
+  }
+  assert.ok(MOVIE_SCRIPTS.building_clear);
+
+  const player = new EndingMoviePlayer();
+  assert.equal(player.isActive(), false);
+  player.start({ isSpace: true, ending: SPACE_ENDINGS[0], rescued: 6, totalHumans: 6 });
+  assert.equal(player.isActive(), true);
+  let finished = false;
+  for (let i = 0; i < 300; i++) {
+    if (player.update(0.05)) {
+      finished = true;
+      break;
+    }
+  }
+  assert.equal(finished, true);
+  assert.equal(player.isActive(), false);
+
+  player.start({ isSpace: false, rescued: 4, totalHumans: 5 });
+  assert.equal(player.isActive(), true);
+  assert.equal(player.skip(), true);
+  assert.equal(player.isActive(), false);
 });
 
 test('all 3 modes define normal/hard/extreme tiers with scaling difficulty and resolveDifficultyId helper', () => {

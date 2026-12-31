@@ -16,8 +16,9 @@ import {
   SPACE_NODES,
   SPACE_ENDINGS,
   SPACE_LAYERS,
-} from './engine.js?v=8';
-import { ElevatorRenderer } from './renderer.js?v=8';
+} from './engine.js?v=9';
+import { ElevatorRenderer } from './renderer.js?v=9';
+import { EndingMoviePlayer } from './movie.js?v=9';
 import {
   unlockSfx,
   playChime,
@@ -40,7 +41,8 @@ import {
   playSpaceClear,
   playBranchSelect,
   playTrueEnd,
-} from './sfx.js?v=8';
+  playEndingMovieAudio,
+} from './sfx.js?v=9';
 
 const STATS_KEY = 'elevator50f_stats_v1';
 const ASSET_VER = 'v=4';
@@ -195,7 +197,7 @@ function buildRouteMapSvg(route, currentNode, choices) {
 export default {
   async prepare() {
     await Promise.all([
-      loadCss(new URL('../css/elevator.css?v=8', import.meta.url).href),
+      loadCss(new URL('../css/elevator.css?v=9', import.meta.url).href),
       preloadAssets(),
     ]);
   },
@@ -221,6 +223,9 @@ export default {
     };
 
     this.game = new ElevatorGame(this.selectedDiff);
+    this.movie = new EndingMoviePlayer();
+    this.pendingClearOpen = false;
+    this.movieReplay = false;
 
     this.buildDOM();
     this.renderer = new ElevatorRenderer(this.canvas);
@@ -266,6 +271,7 @@ export default {
         <div class="elev-viewport" id="elev-viewport">
           <canvas class="elev-canvas" id="elev-canvas"></canvas>
           <div class="elev-toast" id="elev-toast"></div>
+          <button type="button" class="elev-skip-btn hidden" id="elev-skip-btn" aria-label="ムービーをスキップ">SKIP ›</button>
 
           <!-- タイトルモーダル -->
           <div class="elev-modal" id="elev-title-modal">
@@ -386,6 +392,7 @@ export default {
     this.rescuedEl = q('#elev-rescued');
     this.soundBtn = q('#elev-sound');
     this.toastEl = q('#elev-toast');
+    this.skipBtn = q('#elev-skip-btn');
     this.closeBtn = q('#elev-close-btn');
     this.closeLabelEl = q('#elev-close-label');
     this.titleModal = q('#elev-title-modal');
@@ -466,6 +473,11 @@ export default {
     q('#elev-over-title').addEventListener('click', () => this.returnToTitle());
     q('#elev-clear-title').addEventListener('click', () => this.returnToTitle());
 
+    this.skipBtn.addEventListener('click', () => this.finishEndingMovie(true));
+    this.canvas.addEventListener('pointerdown', () => {
+      if (this.movie.isActive()) this.finishEndingMovie(true);
+    });
+
     this.closeBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.triggerClose();
@@ -511,6 +523,11 @@ export default {
   bindGlobalEvents() {
     this.onKeyDown = (e) => {
       if (this.destroyed) return;
+      if (this.movie.isActive() && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
+        e.preventDefault();
+        this.finishEndingMovie(true);
+        return;
+      }
       if (this.game.phase === 'branch' && (e.key === '1' || e.key === '2')) {
         const idx = Number(e.key) - 1;
         const choice = this.game.branchChoices[idx];
@@ -565,17 +582,60 @@ export default {
       const cls = unlocked ? `unlocked tier-${end.tier}` : 'locked';
       const title = unlocked ? end.title : '？？？';
       const sub = unlocked ? end.epilogue : end.hint;
+      const playBadge = unlocked ? '<span class="elev-ending-play">▶</span>' : '';
       return `
-        <div class="elev-ending-item ${cls}">
+        <div class="elev-ending-item ${cls}" ${unlocked ? `data-replay-ending="${end.id}" role="button" tabindex="0"` : ''}>
           <div class="elev-ending-row">
             <span class="elev-ending-no">END ${num}</span>
             <span class="elev-ending-name">${title}</span>
+            ${playBadge}
           </div>
           <div class="elev-ending-sub">${sub}</div>
         </div>
       `;
     }).join('');
+    Array.from(this.endingsListEl.querySelectorAll('[data-replay-ending]')).forEach((el) => {
+      el.addEventListener('click', () => {
+        const end = SPACE_ENDINGS.find((x) => x.id === el.dataset.replayEnding);
+        if (!end) return;
+        unlockSfx();
+        playButtonClick();
+        this.endingsModal.classList.add('hidden');
+        this.titleModal.classList.add('hidden');
+        this.startEndingMovie({ isSpace: true, ending: end, rescued: 6, totalHumans: 6, replayOnly: true });
+      });
+    });
     this.endingsModal.classList.remove('hidden');
+  },
+
+  startEndingMovie({ isSpace, ending, rescued, totalHumans, replayOnly = false }) {
+    this.movieReplay = replayOnly;
+    this.pendingClearOpen = !replayOnly;
+    const script = this.movie.start({ isSpace, ending, rescued, totalHumans, replayOnly });
+    this.skipBtn.classList.remove('hidden');
+    playEndingMovieAudio(script.scene);
+  },
+
+  stopEndingMovie() {
+    this.movie.stop();
+    this.movieReplay = false;
+    this.pendingClearOpen = false;
+    if (this.skipBtn) this.skipBtn.classList.add('hidden');
+  },
+
+  finishEndingMovie(skipped = false) {
+    if (skipped) this.movie.skip();
+    this.skipBtn.classList.add('hidden');
+    const wasReplay = this.movieReplay;
+    const openClear = this.pendingClearOpen;
+    this.movieReplay = false;
+    this.pendingClearOpen = false;
+    if (wasReplay) {
+      this.titleModal.classList.remove('hidden');
+      this.openEndingsModal();
+    } else if (openClear) {
+      this.clearModal.classList.remove('hidden');
+    }
   },
 
   showBranchModal() {
@@ -646,6 +706,7 @@ export default {
 
   startRun() {
     this.clearOverTimer();
+    this.stopEndingMovie();
     unlockSfx();
     playButtonClick();
     this.titleModal.classList.add('hidden');
@@ -661,6 +722,7 @@ export default {
 
   returnToTitle() {
     this.clearOverTimer();
+    this.stopEndingMovie();
     playButtonClick();
     this.branchModal.classList.add('hidden');
     this.endingsModal.classList.add('hidden');
@@ -723,13 +785,23 @@ export default {
         this.persistSeenAnomalies();
         this.scheduleGameOver();
       } else if (ev.type === 'clear') {
+        const isSpace = this.isSpaceMode();
+        const end = isSpace ? (ev.ending || this.game.evaluateSpaceEnding()) : null;
+        this.recordClearStats(end);
+        this.populateClearModal(end);
         if (isSpace) {
-          if (ev.ending?.id === 'true_savior') playTrueEnd();
+          if (end?.id === 'true_savior') playTrueEnd();
           else playSpaceClear();
         } else {
           playClear();
         }
-        this.showClear();
+        this.startEndingMovie({
+          isSpace,
+          ending: end,
+          rescued: this.game.rescued,
+          totalHumans: this.game.totalHumans,
+          replayOnly: false,
+        });
       }
     }
   },
@@ -750,8 +822,7 @@ export default {
     }, 620);
   },
 
-  showClear() {
-    const { rank, epilogue } = this.game.getRank();
+  recordClearStats(end = null) {
     const st = this.stats[this.game.difficultyId] || { bestRescued: 0, clears: 0 };
     const nextBest = Math.max(st.bestRescued || 0, this.game.rescued);
     this.stats[this.game.difficultyId] = {
@@ -759,24 +830,27 @@ export default {
       clears: (st.clears || 0) + 1,
     };
     this.persistSeenAnomalies();
+    if (this.isSpaceMode() && end) this.persistSpaceEnding(end);
 
     const overallBest = Object.keys(DIFFICULTIES).reduce(
       (max, key) => Math.max(max, this.stats[key]?.bestRescued || 0),
       0
     );
     storage.setHighScore('elevator-50f', overallBest);
+  },
 
+  populateClearModal(end = null) {
+    const { rank, epilogue } = this.game.getRank();
     const q = (sel) => this.container.querySelector(sel);
     if (this.isSpaceMode()) {
-      const end = this.game.ending || this.game.evaluateSpaceEnding();
-      this.persistSpaceEnding(end);
-      const isTrue = end.id === 'true_savior';
+      const targetEnd = end || this.game.ending || this.game.evaluateSpaceEnding();
+      const isTrue = targetEnd.id === 'true_savior';
       this.clearCardEl.classList.toggle('elev-true-end', isTrue);
       this.clearEndBadgeEl.classList.remove('hidden');
       this.clearEndBadgeEl.textContent = isTrue
-        ? `★ TRUE END ${String(end.no).padStart(2, '0')}`
-        : `END ${String(end.no).padStart(2, '0')}`;
-      this.clearHeadingEl.textContent = end.title;
+        ? `★ TRUE END ${String(targetEnd.no).padStart(2, '0')}`
+        : `END ${String(targetEnd.no).padStart(2, '0')}`;
+      this.clearHeadingEl.textContent = targetEnd.title;
       this.clearRouteEl.classList.remove('hidden');
       this.clearRouteEl.textContent = this.game.route.map((id) => SPACE_NODES[id]?.short || id).join(' › ');
       q('#elev-clear-anomalies').textContent = `エンディング ${this.stats.seenSpaceEndings.length}/${SPACE_ENDINGS.length}種 ・ 異星体 ${this.stats.seenSpaceAnomalies.length}/${SPACE_ANOMALY_CATALOG.length}種`;
@@ -793,6 +867,12 @@ export default {
     q('#elev-clear-rescued').textContent = `${this.game.rescued}/${this.game.totalHumans}`;
     q('#elev-clear-missed').textContent = String(this.game.missedHumans);
     q('#elev-clear-escapes').textContent = String(this.game.narrowEscapes);
+  },
+
+  showClear() {
+    const end = this.isSpaceMode() ? (this.game.ending || this.game.evaluateSpaceEnding()) : null;
+    this.recordClearStats(end);
+    this.populateClearModal(end);
     this.clearModal.classList.remove('hidden');
   },
 
@@ -819,10 +899,16 @@ export default {
     const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
     this.lastTime = now;
 
-    this.game.step(dt);
-    this.processEvents();
-    this.syncHUD();
-    this.renderer.render(this.game, dt);
+    if (this.movie.isActive()) {
+      const done = this.movie.update(dt);
+      this.movie.render(this.renderer.ctx, this.renderer.width, this.renderer.height);
+      if (done) this.finishEndingMovie(false);
+    } else {
+      this.game.step(dt);
+      this.processEvents();
+      this.syncHUD();
+      this.renderer.render(this.game, dt);
+    }
 
     this.rafId = requestAnimationFrame(this.loop);
   },
@@ -830,6 +916,7 @@ export default {
   destroy() {
     this.destroyed = true;
     this.clearOverTimer();
+    this.stopEndingMovie();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

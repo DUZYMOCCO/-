@@ -1,7 +1,7 @@
 # 50Fエレベーター — 現在の状態（CURRENT_WORK）
 
 ## 概要
-「人間だけ乗せて、化け物は乗せない」1ボタン完結型の実写ホラーゲーム（**`v1.5.0`** / キャッシュ **`v8`**）。
+「人間だけ乗せて、化け物は乗せない」1ボタン完結型の実写ホラーゲーム（**`v1.6.0`** / キャッシュ **`v9`**）。
 ビルモード（`50Fビル` / `1階ずつ`）に加え、**ドアを閉めるたびに行き先を2択で選んで脱出口を目指す宇宙船アドベンチャー（6層15区画・10種マルチエンディング）** を搭載。
 
 ## いまの機能
@@ -19,17 +19,19 @@
   - ビルモード（23 WebP）: 廊下3種・人間4種・異変16種（擬態8＋純怪物8）
   - 宇宙船モード（14 WebP）: SF廊下3種・乗員3種・異星体8種（擬態3＋純異星体5）、エアロック隔壁、酸液スプラッシュ、無重力/減圧、エンディング別5種クリア背景、SF SE（`playBranchSelect` / `playTrueEnd` 含む）
   - セリフは **画面下部の映画字幕風テロップ**（顔や上半身に被らない）。
+  - **シネマティック・エンディングムービー（全11本）**: クリア時に上下レターボックス・2段階字幕・専用音響付きの約4〜5秒 Canvas2D ムービーを再生（`SKIP ›`・タップ・キーでスキップ可）。図鑑の解放済みエンディングから **`▶` 再鑑賞** 可能。
 - **記録**: 全9難易度の最高救助・踏破回数、`遭遇した異変 X / 16種`、`遭遇した異星体 X / 8種`、`エンディング X / 10種` を `localStorage` に永続保存。
 
 ## ファイル構成
-- `elevator-50f/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v8'`, `gameVersion: '1.5.0'`、37 WebP含む）
+- `elevator-50f/sw-assets.js` — Service Worker キャッシュ定義（`version: 'v9'`, `gameVersion: '1.6.0'`、37 WebP + `js/movie.js`）
+- `elevator-50f/js/movie.js` — Canvas2D エンディングムービープレイヤー（`EndingMoviePlayer` / `MOVIE_SCRIPTS` 11本）
 - `elevator-50f/assets/` — ビル23 WebP ＋ 宇宙船14 WebP（計37 WebP）
 - `elevator-50f/css/elevator.css` — 2段×3選択・宇宙船SFテーマ・激ムズ警告・分岐マップ・エンディング図鑑・真エンド黄金枠
 - `elevator-50f/js/engine.js` — 純粋シミュレーション（`SPACE_NODES` 15区画、`SPACE_ENDINGS` 10種、`evaluateSpaceEnding`、`buildSpaceNodeScenario`）
 - `elevator-50f/js/renderer.js` — 実写開口合成・エアロック・区画OSD・エンディング別5背景・下部字幕テロップ
 - `elevator-50f/js/sfx.js` — ビル＆宇宙船 Web Audio API プロシージャルSE
 - `elevator-50f/js/index.js` — 37 WebPプリロード・分岐選択モーダル・エンディング図鑑・記録
-- `elevator-50f/tests/engine.test.mjs` — `node:test` 単体テスト（20件）
+- `elevator-50f/tests/engine.test.mjs` — `node:test` 単体テスト（21件）
 
 ## 動作確認手順
 1. 単体テスト: `node --test elevator-50f/tests/*.test.mjs`
