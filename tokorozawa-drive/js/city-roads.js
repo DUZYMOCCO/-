@@ -180,9 +180,40 @@ function buildMesh(THREE, b, mat, parent, name) {
   return mesh;
 }
 
+// These overlapping fragments come from adjacent GSI vector tiles. Keep the
+// surveyed centerline (including each bend), rather than drawing the other
+// simplification as a second strip. Match full rows; leave future data alone
+// if the reference alignment changes. Real side roads remain untouched.
+const KYUJO_MAJOR_SPINE = [
+  [8,1,-4370.7,-3779.1,-4366.6,-3772.2],
+  [8,1,-4366.6,-3772.2,-4306,-3742.5,-4242.2,-3673.8,-4229.1,-3655.7,-4216.2,-3620.5,-4215.5,-3618.6],
+  [8,1,-4215.5,-3618.6,-4204.1,-3607.2],
+  [8,1,-4204.1,-3607.2,-4194.2,-3596.5,-4168.4,-3573.9,-4139.5,-3554.1,-4105.1,-3546],
+  [8,1,-4105.1,-3546,-4085.2,-3542.2,-4071.9,-3536.3,-4059.7,-3526.4],
+];
+const KYUJO_REDUNDANT = [
+  [8,1,-4230.3,-3658,-4216.2,-3620.5,-4215.5,-3618.6],
+  [8,1,-4204.1,-3607.2,-4181.3,-3585.2],
+];
+
+export function normalizeKyujoMajorRows(rows = []) {
+  const spine = KYUJO_MAJOR_SPINE.map(r => r.join(','));
+  const keys = rows.map(r => r.join(','));
+  if (!spine.every(k => keys.includes(k))) return rows;
+  const consumed = new Set([...spine, ...KYUJO_REDUNDANT.map(r => r.join(','))]);
+  const joined = [8, 1, ...KYUJO_MAJOR_SPINE.flatMap((r, i) => r.slice(i ? 4 : 2))];
+  let inserted = false;
+  return rows.flatMap((r, i) => {
+    if (!consumed.has(keys[i])) return [r];
+    if (inserted) return [];
+    inserted = true;
+    return [joined];
+  });
+}
+
 function decodeMajor(rows) {
   const out = [];
-  for (const r of rows || []) {
+  for (const r of normalizeKyujoMajorRows(rows || [])) {
     const pts = [];
     for (let i = 2; i < r.length; i += 2) pts.push([r[i], r[i + 1]]);
     if (pts.length >= 2) out.push({ width: r[0], cls: r[1], points: pts });
@@ -288,6 +319,12 @@ export function createCityRoads(THREE, parent, getGroundY, mats, onMapChange, on
         for (let d = 3.0; d + 4.5 < tLen; d += 11.0) {
           const px0 = ax0 + ux * d, pz0 = az0 + uz * d;
           const px1 = ax0 + ux * (d + 4.5), pz1 = az0 + uz * (d + 4.5);
+          if (subLen === 6 && (kyujoRoadBlend(px0,pz0) > 0 || kyujoRoadBlend(px1,pz1) > 0)) {
+            const lineY = (x,z) => getGroundY(x,z) + yOff + .09 + (.046-yOff-.09)*kyujoRoadBlend(x,z);
+            tessellateGuardSurface([px0-nx,pz0-nz],[px0+nx,pz0+nz],[px1+nx,pz1+nz],[px1-nx,pz1-nz],lineY,
+              (a,b,c,d)=>pushQuad(dashB,a,b,c,d,0,0,1,1),1);
+            continue;
+          }
           const ay = getGroundY(px0, pz0) + yOff + 0.09;
           const by = getGroundY(px1, pz1) + yOff + 0.09;
           pushQuad(

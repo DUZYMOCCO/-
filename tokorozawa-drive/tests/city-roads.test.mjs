@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sampleCityDem, blendCityElevation, findNearestRoadPose, indexRoadSurface, roadJointOffset } from '../js/city-roads.js';
+import { sampleCityDem, blendCityElevation, findNearestRoadPose, indexRoadSurface, roadJointOffset, normalizeKyujoMajorRows } from '../js/city-roads.js';
 import { WORLD_BOUNDS, KonbiniActionGame, createRng } from '../js/engine.js';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'map');
@@ -110,4 +110,19 @@ test('city road bends use a single capped mitered cross-section at shared vertic
   assert.ok(Math.abs(roadJointOffset([-10,0],[0,0],[10,0],4)[1]-4)<1e-10);
   const m=roadJointOffset([-10,0],[0,0],[-9,2],4);
   assert.ok(Math.hypot(...m)<=6.6+1e-10);
+});
+
+test('Seibu-Kyujo uses the original bends once, not overlapping tile fragments', () => {
+  const {major} = JSON.parse(fs.readFileSync(path.join(dir,'city-roads','index.json'),'utf8'));
+  const rows = normalizeKyujoMajorRows(major);
+  assert.equal(major.length - rows.length, 7);
+  const spine = rows.find(r=>r[2]===-4370.7&&r[3]===-3779.1);
+  assert.deepEqual(spine,[8,1,-4370.7,-3779.1,-4366.6,-3772.2,-4306,-3742.5,
+    -4242.2,-3673.8,-4229.1,-3655.7,-4216.2,-3620.5,-4215.5,-3618.6,
+    -4204.1,-3607.2,-4194.2,-3596.5,-4168.4,-3573.9,-4139.5,-3554.1,
+    -4105.1,-3546,-4085.2,-3542.2,-4071.9,-3536.3,-4059.7,-3526.4]);
+  assert.ok(!rows.some(r=>r.includes(-4181.3) || r.includes(-4230.3)));
+  assert.ok(rows.some(r=>r[2]===-4059.7&&r[3]===-3526.4&&r[4]===-4048.5));
+  const partial = major.filter(r=>r[2]!==-4370.7);
+  assert.equal(normalizeKyujoMajorRows(partial),partial,'do not change unfamiliar data');
 });
