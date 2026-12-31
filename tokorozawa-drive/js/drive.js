@@ -148,13 +148,28 @@ export function driveStep(game,dt) {
   const slip=(p.slip||0)*Math.exp(-4*dt);
   let vx=s*p.carSpeed+c*slip,vz=c*p.carSpeed-s*slip;
   const bodies=nearby(p,game.roadBodies);
+  // Settled debris is rough ground, not a wall. Apply resistance once
+  // regardless of how many pieces overlap or how many sweep passes run.
+  let rubble=0, lift=0;
+  const car={x:p.x,z:p.z,yaw:p.carYaw,...sedan};
+  for(const b of bodies){
+    if(b.kind!=='rubble'||b.broken)continue;
+    const hit=sweepBox(car,b,vx*dt,vz*dt);
+    if(!hit)continue;
+    const depth=clamp(hit.depth/.48,0,1);
+    rubble=Math.max(rubble,.40+.60*depth);
+    lift=Math.max(lift,clamp(b.rideHeight??.38,.13,.52)*depth);
+  }
+  const drag=Math.exp(-1.85*rubble*dt);
+  vx*=drag;vz*=drag;
+  p.rubbleRide=(p.rubbleRide||0)+(lift-(p.rubbleRide||0))*(1-Math.exp(-9*dt));
   let remaining=dt;
   let involved=null;
   for(let pass=0;pass<6;pass++) {
     const a={x:p.x,z:p.z,yaw:p.carYaw,...sedan};
     let hit=null;
     for(const b of bodies){
-      if(b===involved||b.broken)continue;
+      if(b===involved||b.broken||b.kind==='rubble')continue;
       // NPC positions are the previous render's poses. Sweep relative to their travel.
       const h=sweepBox(a,b,(vx-(b.vx||0))*remaining,(vz-(b.vz||0))*remaining);
       if(h && (!hit || h.t<hit.t || h.depth>hit.depth))hit=h;

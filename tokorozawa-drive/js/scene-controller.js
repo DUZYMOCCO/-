@@ -9,10 +9,10 @@ import {chaseDistance,pedestrianStep} from './drive.js?v=61';
 import {createCrashView} from './crash-view.js?v=37';
 import * as THREE from '../vendor/r188/three.module.min.js';
 import { GLTFLoader } from '../vendor/r188/GLTFLoader.js';
-import { buildKonbiniScene } from './store-builder.js?v=64';
+import { buildKonbiniScene } from './store-builder.js?v=65';
 import { createHumanRig, updateHumanRig, applyPhysicalPose, disposeHumanRig } from './character-rig.js?v=25';
 import {homeShot} from './home-plan.js?v=38';
-import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=64';
+import { setTownColliders, removeTownCollidersByBldId, setDynamicRubbleColliders, clearTownColliders } from './engine.js?v=65';
 import { UNDERPASS_BRIDGES } from './railway-grade.js?v=51';
 import { TIME_PRESETS } from './exterior-scenery.js?v=61';
 
@@ -1245,7 +1245,7 @@ export class Konbini3DView {
         const grade=roadAttitude(x,z,carYaw,this.driveSurfaceY||this.store.getGroundY);
         this.playerCar.rotation.x+=grade.pitch+this.carSuspPitch;
         this.playerCar.rotation.z+=grade.roll+this.carSuspRoll;
-        this.playerCar.position.y=grade.y+this.playerCarBaseY+.02;
+        this.playerCar.position.y=grade.y+this.playerCarBaseY+.02+(game.player.rubbleRide||0);
         if(this.playerCarShadow){
           this.playerCarShadow.position.y=grade.y+.05;
           this.playerCarShadow.rotation.set(grade.pitch,carYaw,grade.roll,'YXZ');

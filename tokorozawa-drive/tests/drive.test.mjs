@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {KonbiniActionGame,setTownColliders,clearTownColliders} from '../js/engine.js';
+import {KonbiniActionGame,setTownColliders,setDynamicRubbleColliders,clearTownColliders} from '../js/engine.js';
 import {Ragdolls} from '../js/ragdoll.js';
 import {chaseDistance,fixture,pedestrianStep,sweepBox,sedan} from '../js/drive.js?v=34';
 import {DestructionSim} from '../js/destruction-engine.js';
@@ -19,6 +19,44 @@ function run(g,hz) {
   for(let i=0;i<Math.ceil(hz*.12);i++){g.player.lastDriveInput=true;g.step(1/hz);}
   return g.drainEvents().filter(e=>e.type==='carRamImpact'||e.type==='carImpact');
 }
+test('settled demolition rubble slows a car but cannot trap it forwards or in reverse',t=>{
+  t.after(clearTownColliders);
+  const sim=new DestructionSim();
+  for(let x=77;x<=83;x++)for(let z=76;z<=84;z++){
+    sim.chunks.push({x,y:.69,z,rx:.16,ry:.1,rz:.13,hx:.52,hy:.1,hz:.38,panel:true,asleep:true});
+  }
+  const debris=sim.rubbleBounds();
+  assert.equal(debris.length,63);
+  assert.ok(debris.every(b=>b.rideHeight>.28&&b.rideHeight<=.52));
+  const roadInput=(g,hz,dir,time)=>{
+    let max=0;
+    for(let i=0;i<hz*time;i++){
+      g.movePlayer(dir,0,1/hz);g.step(1/hz);
+      max=Math.max(max,g.player.rubbleRide);
+    }
+    return max;
+  };
+  for(const hz of [30,60,144])for(const dir of [-1,1]){
+    clearTownColliders();
+    const clean=drive(80,80,0,0);roadInput(clean,hz,dir,1);
+    setDynamicRubbleColliders(debris);
+    const g=drive(80,80,0,0);
+    const height=roadInput(g,hz,dir,1);
+    assert.ok(dir*(g.player.z-80)<dir*(clean.player.z-80),'rubble provides resistance');
+    assert.ok(height>.2&&height<=.52,'car rides up onto the pile');
+    roadInput(g,hz,dir,2);
+    assert.ok(dir*(g.player.z-80)>10,'car can leave the pile from a stationary start');
+    assert.ok(g.player.rubbleRide<.012,'car settles back to the road');
+    assert.ok(!g.drainEvents().some(e=>e.kind==='rubble'&&e.type==='carImpact'));
+  }
+  setTownColliders([wall]);
+  setDynamicRubbleColliders(debris);
+  const blocked=drive(80,80,0,0);
+  roadInput(blocked,60,1,3);
+  assert.ok(blocked.player.z+sedan.l<=85.001,'intact wall still stops the car');
+  blocked.warpToStore();
+  assert.equal(blocked.player.rubbleRide,0);
+});
 test('front, grazing and rear impacts use normal speed at 30, 60 and 144 Hz',t=>{
   setTownColliders([wall]);t.after(clearTownColliders);
   for(const hz of [30,60,144]){

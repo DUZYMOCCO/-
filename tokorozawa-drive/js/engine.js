@@ -3,7 +3,7 @@
  */
 import { HOME, HOME_PARK, atEntrance, isNearHomeResidence, COMMUTE_SECONDS } from './home-plan.js?v=38';
 import { APARTMENT_SPAWN, resolveApartmentCollision } from './home-apartment.js?v=38';
-import { driveStep, newDamage } from './drive.js?v=61';
+import { driveStep, newDamage } from './drive.js?v=65';
 import {
   STORE_BOUNDS,
   WORLD_BOUNDS,
@@ -45,7 +45,7 @@ function normalizeAngle(a) {
   return out;
 }
 
-export const GAME_VERSION = '1.14.3';
+export const GAME_VERSION = '1.14.4';
 export const SEIBU_KYUJO_SPAWN = { x: -4274.1, z: -3708.2, yaw: 0.748, label: '西武球場前の急坂（7.7%・5m実地形）' };
 export const BLAST_SPECS = {
   walk:  { cost: 0, cooldown: 0, radius: 14, maxDist: 42,  power: 24, label: '💥 ぶっ壊す' },
@@ -523,6 +523,7 @@ export class KonbiniActionGame {
     this.player.insideHome = false;
     this.player.slip = 0;
     this.player.carSpeed = 0;
+    this.player.rubbleRide = 0;
     this.player.flyInputY = 0;
     if (this.player.travelMode === 'drive') {
       this.player.x = 0.0;
@@ -556,6 +557,7 @@ export class KonbiniActionGame {
     this.player.yaw = yaw;
     this.player.carYaw = yaw;
     this.player.carSpeed = 0;
+    this.player.rubbleRide = 0;
     this.player.slip = 0;
     this.player.braking = false;
     this.player.lastDriveInput = false;
@@ -584,6 +586,7 @@ export class KonbiniActionGame {
     this.player.insideHome = false;
     this.player.slip = 0;
     this.player.carSpeed = 0;
+    this.player.rubbleRide = 0;
     this.player.flyInputY = 0;
     this.player.alt = 0;
     if (this.player.travelMode === 'drive') {
@@ -613,6 +616,7 @@ export class KonbiniActionGame {
     this.player.yaw = APARTMENT_SPAWN.yaw;
     this.player.pitch = APARTMENT_SPAWN.pitch;
     this.player.carSpeed = 0;
+    this.player.rubbleRide = 0;
     this.player.slip = 0;
     this.player.alt = 0;
     this.player.flyInputY = 0;

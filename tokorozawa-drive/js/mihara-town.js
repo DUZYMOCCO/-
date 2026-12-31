@@ -23,7 +23,7 @@ import { countryShopColliders, COUNTRY_ROADSIDE_ENABLED } from './country-roadsi
 import { createRailways } from './railways.js?v=61';
 import { UNDERPASS_BRIDGES, needsShinGuardRoadDetail, tessellateGuardSurface, shinGuardDriveHeight, shinGuardTerrainUndercut } from './railway-grade.js?v=51';
 import { TIME_PRESETS } from './exterior-scenery.js?v=61';
-import { DestructionSim, createDestructionView } from './destruction-engine.js?v=35';
+import { DestructionSim, createDestructionView } from './destruction-engine.js?v=65';
 import { collectReplacedGsiLots, matchesAnyDriveway } from './landmark-spec.js?v=32';
 import { SEVEN_SPEC, buildSevenEleven } from './seven-eleven.js?v=40';
 import { buildPlaceholderHouses } from './placeholder-houses.js?v=50';
@@ -1231,8 +1231,11 @@ export function buildMiharaTown(THREE, root, pbr, atlases, registry, opts = {}) 
       : allColliderRecords.filter((c) => !c.bldId || !destroyedIds.has(c.bldId));
     if(pavilion)colliders=colliders.concat(pavilion.colliders());
     revision=destructionSim.panelRevision;
-    colliders=colliders.concat(destructionSim.rubbleBounds());
+    const rubble=destructionSim.rubbleBounds();
+    // Keep transient rubble out of the static grid when a dynamic grid is available.
+    if (!opts.onRubbleCollidersReady) colliders=colliders.concat(rubble);
     if (opts.onCollidersReady) opts.onCollidersReady(colliders);
+    opts.onRubbleCollidersReady?.(rubble);
   };
 
   const removeColliderForBuilding = (bldId) => {

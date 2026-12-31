@@ -881,8 +881,11 @@ export class DestructionSim {
     }
     const boxes=[];
     for(const c of piles.values()){
-      if(c.y-this.getGroundY(c.x,c.z)<.39)continue;
-      boxes.push({kind:'rubble',low:true,minX:c.x-.47,maxX:c.x+.47,minZ:c.z-.47,maxZ:c.z+.47});
+      const height=c.y-this.getGroundY(c.x,c.z);
+      if(height<.39)continue;
+      const top=height+computeBobHalfY(c.rx,c.ry,c.rz,c.hx,c.hy,c.hz);
+      boxes.push({kind:'rubble',low:true,rideHeight:clamp(top*.45,.13,.52),
+        minX:c.x-.47,maxX:c.x+.47,minZ:c.z-.47,maxZ:c.z+.47});
     }
     return boxes;
   }
