@@ -165,7 +165,7 @@ test('retreat roster rule: missing or fallen outcomes do not survive, standers g
 });
 
 test('materials ledger: save migration is backwards compatible and bounded', () => {
-  assert.equal(SAVE_VERSION, 4);
+  assert.equal(SAVE_VERSION, 5);
   const old = createInitialSave();
   delete old.materials;
   old.version = 3;

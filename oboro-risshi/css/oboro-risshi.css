@@ -853,6 +853,181 @@
   font-family: -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+/* ====== 鍛冶場・装備 ====== */
+.ob-forge-box {
+  margin-top: 6px;
+  border-top: 1px solid rgba(235, 200, 128, 0.2);
+}
+.ob-gear-equipped {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+.ob-gear-row,
+.ob-gear-empty {
+  font-size: 10px;
+  line-height: 1.35;
+  color: #e8decb;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.ob-gear-empty {
+  color: #a99d8c;
+}
+.ob-forge-recipes {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.ob-forge-recipe {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(235, 200, 128, 0.35);
+  background: rgba(255, 246, 226, 0.06);
+  color: #fff6e6;
+  font-family: inherit;
+  cursor: pointer;
+}
+.ob-forge-recipe:active:not(:disabled) {
+  transform: scale(0.985);
+  background: rgba(253, 230, 138, 0.14);
+}
+.ob-forge-recipe:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ob-forge-recipe-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  border-radius: 5px;
+  background: rgba(164, 38, 34, 0.55);
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  font-size: 10px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+.ob-forge-recipe-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ob-forge-recipe-main b {
+  font-size: 11px;
+  font-weight: 800;
+}
+.ob-forge-recipe-main small {
+  font-size: 9px;
+  color: #c9bca8;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.25;
+}
+.ob-forge-recipe-cost {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+}
+.ob-gear-bag {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ob-gear-bag-row {
+  border: 1px solid rgba(103, 232, 249, 0.3);
+  background: rgba(56, 189, 248, 0.07);
+  border-radius: 7px;
+  padding: 5px 7px;
+}
+.ob-gear-bag-head {
+  font-size: 10px;
+  line-height: 1.35;
+  color: #e0f2fe;
+  margin-bottom: 4px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.ob-gear-bag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.ob-gear-assign {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 10px;
+}
+.ob-gear-assign:disabled {
+  opacity: 0.45;
+}
+.ob-gear-peer-select {
+  max-width: 130px;
+  min-height: 30px;
+  background: rgba(18, 14, 24, 0.9);
+  color: #e8decb;
+  border: 1px solid rgba(226, 210, 184, 0.4);
+  border-radius: 7px;
+  font-size: 10px;
+}
+
+/* 鍛冶タイミング */
+.ob-forge-card {
+  max-width: 340px;
+}
+.ob-forge-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde68a;
+  margin-bottom: 10px;
+}
+.ob-forge-bar {
+  position: relative;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(253, 230, 138, 0.5);
+  background: linear-gradient(90deg, rgba(30, 22, 36, 0.95), rgba(64, 42, 30, 0.95), rgba(30, 22, 36, 0.95));
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.ob-forge-target { position: absolute; top: 0; bottom: 0; }
+.ob-forge-good    { left: 26%; width: 48%; background: #684a2d; }
+.ob-forge-fine    { left: 38%; width: 24%; background: #bb7432; }
+.ob-forge-perfect { left: 45%; width: 10%; background: #ffda89; }
+.ob-forge-marker { z-index: 1; }
+.ob-with-portrait .ob-peer-gear-summary { grid-column: 2; }
+.ob-peer-gear-summary { color: #ebcd91; font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; }
+.ob-forge-recipe, .ob-gear-assign, .ob-gear-peer-select { min-height: 44px; }
+.ob-forge-recipe-main small { font-size: 11px; line-height: 1.35; }
+.ob-forge-recipe-main b { font-size: 13px; }
+.ob-forge-card .ob-btn { min-height: 44px; }
+.ob-forge-marker {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 5px;
+  margin-left: -2.5px;
+  border-radius: 3px;
+  background: #f97316;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.9);
+}
+.ob-forge-hint {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #d6cbb8;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  margin-bottom: 6px;
+}
+
 .ob-casualty-box {
   background: rgba(127, 29, 29, 0.22);
   border: 1px solid rgba(248, 113, 113, 0.45);

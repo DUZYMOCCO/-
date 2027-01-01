@@ -107,6 +107,11 @@ export const sfx = {
       playTone(f, f, 0.26, 'triangle', 0.07, i * 0.08);
     });
   },
+  hammer(grade = 0) {
+    // 鍛冶の一回打ち。等級が高いほど余韻の金属音が澄む。無音設定では鳴らない。
+    playTone(150, 62, 0.12, 'square', 0.07);
+    playTone(760 + grade * 120, 640 + grade * 90, 0.09, 'triangle', 0.035 + grade * 0.01, 0.015);
+  },
   click() {
     try { sound?.playTap?.(); } catch {}
     playTone(520, 380, 0.045, 'triangle', 0.035);

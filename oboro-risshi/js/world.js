@@ -3,9 +3,10 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=17';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=30';
+import { peerGearTotals } from './gear.js?v=1';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
-import { sfx } from './audio.js?v=6';
+import { sfx } from './audio.js?v=7';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=11';
 import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=9';
@@ -292,6 +293,8 @@ export class BattleWorld {
         const y = clamp(MAP_HEIGHT * 0.5 + yOff + randRange(-18, 18), 140, MAP_HEIGHT - 140);
         if (isPeerFlag) {
           const toughness = peerToughnessStats(item.maxHp, item.toughness);
+          const gear = peerGearTotals(item);
+          const gearHp = toughness.maxHp + (gear.maxHp || 0);
           const label = `${item.epithet || ''}${item.name}`;
           const ninjaDef = NINJA_WEAPONS[item.weapon] || null;
           const roleLabel = item.weapon === 'bow' ? '弓' : ninjaDef ? ninjaDef.role : item.weapon === 'spear' ? '槍' : '太刀';
@@ -301,10 +304,12 @@ export class BattleWorld {
             epithet: item.epithet || '', survived: item.survived || 0,
             role: roleLabel,
             weapon: item.weapon, x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
-            hp: toughness.maxHp, maxHp: toughness.maxHp, atk: combatMagnitude(item.atk, 1),
-            toughnessGuard: toughness.guard, trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
+            hp: combatMagnitude(gearHp, 1), maxHp: combatMagnitude(gearHp, 1),
+            atk: combatMagnitude(combatMagnitude(item.atk, 1) + (gear.atk || 0), 1),
+            toughnessGuard: toughness.guard, gearGuard: gear.guard || 0,
+            trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
             mastery: normalizeMastery(item.mastery), masteryEarned: emptyMasteryEarned(),
-            speed: ninjaDef ? randRange(100, 114) : randRange(92, 108),
+            speed: (ninjaDef ? randRange(100, 114) : randRange(92, 108)) + (gear.moveSpeed || 0),
             range: item.weapon === 'bow' ? 235 : ninjaDef ? ninjaDef.range : item.weapon === 'spear' ? 44 : 34,
             cooldown: item.weapon === 'bow' ? 1.55 : ninjaDef ? ninjaDef.cooldown : item.weapon === 'spear' ? 1.0 : 1.08,
             atkTimer: Math.random() * 0.7,
@@ -1213,7 +1218,8 @@ export class BattleWorld {
   damagePlayer(amount) {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
-    const dmg = Math.max(1, Math.round(amount));
+    const guard = Math.min(0.5, Math.max(0, Number(this.stats?.guard) || 0));
+    const dmg = Math.max(1, Math.round(amount * (1 - guard)));
     p.hp = Math.max(0, p.hp - dmg);
     p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
     p.hurtFlash = 0.22;

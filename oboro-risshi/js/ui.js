@@ -18,11 +18,32 @@ import {
   allySkillProfile,
   normalizeMaterials,
   MATERIAL_LABELS,
-} from './rules.js?v=17';
+} from './rules.js?v=30';
+import {
+  GEAR_SLOTS,
+  GEAR_ITEMS,
+  GEAR_RECIPE_IDS,
+  QUALITY_LABELS,
+  FORGE_SWEEP_MS,
+  heroClassOf,
+  heroClassLabel,
+  peerClassOf,
+  canEquipGear,
+  canAffordForge,
+  forgeTimingGrade,
+  forgeGear,
+  assignGear,
+  commitCampTransaction,
+  gearEffectText,
+  peerGearSummary,
+  gearRestrictionText,
+  gearSlotLabel,
+  forgeCost,
+} from './gear.js?v=1';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=29';
-import { BattleRenderer } from './renderer.js?v=29';
-import { sfx, unlockSfx } from './audio.js?v=6';
+import { BattleWorld } from './world.js?v=30';
+import { BattleRenderer } from './renderer.js?v=30';
+import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=29';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
@@ -186,6 +207,16 @@ export class OboroApp {
                 </div>
                 <div class="ob-roster-grid" id="ob-roster-grid"></div>
               </div>
+
+              <div class="ob-forge-box">
+                <div class="ob-panel-title" style="margin-bottom:6px; margin-top:8px;">
+                  <span>鍛冶場</span>
+                  <span id="ob-forge-msg" style="font-size:10px; color:#d6cbb8; font-weight:600;"></span>
+                </div>
+                <div class="ob-gear-equipped" id="ob-gear-equipped"></div>
+                <div class="ob-forge-recipes" id="ob-forge-recipes"></div>
+                <div class="ob-gear-bag" id="ob-gear-bag"></div>
+              </div>
             </div>
 
             <div class="ob-panel">
@@ -329,6 +360,24 @@ export class OboroApp {
             </div>
           </div>
         </section>
+
+        <!-- 鍛冶タイミング（軍議の鍛冶のみ・音なしでも遊べる） -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-forge" role="dialog" aria-modal="true" aria-labelledby="ob-forge-title">
+          <div class="ob-dialog-card ob-forge-card">
+            <div class="ob-forge-title" id="ob-forge-title">鍛冶</div>
+            <div class="ob-forge-bar" aria-hidden="true">
+              <div class="ob-forge-target ob-forge-good"></div>
+              <div class="ob-forge-target ob-forge-fine"></div>
+              <div class="ob-forge-target ob-forge-perfect"></div>
+              <div class="ob-forge-marker" id="ob-forge-marker"></div>
+            </div>
+            <div class="ob-forge-hint" id="ob-forge-hint"></div>
+            <div class="ob-dialog-actions">
+              <button class="ob-btn ghost" id="ob-forge-cancel" type="button">閉じる</button>
+              <button class="ob-btn gold" id="ob-forge-strike" type="button">打つ</button>
+            </div>
+          </div>
+        </div>
       </div>
     `;
 
@@ -348,12 +397,16 @@ export class OboroApp {
       modalDialogue: this.container.querySelector('#ob-modal-dialogue'),
       modalPause: this.container.querySelector('#ob-modal-pause'),
       modalResult: this.container.querySelector('#ob-modal-result'),
+      modalForge: this.container.querySelector('#ob-modal-forge'),
       btnTalisman: this.container.querySelector('#ob-act-talisman'),
       btnBarrier: this.container.querySelector('#ob-act-barrier'),
       btnDash: this.container.querySelector('#ob-act-dash'),
       btnSlash: this.container.querySelector('#ob-act-slash'),
       btnRetreat: this.container.querySelector('#ob-retreat-edge'),
     };
+
+    this.forgeRun = null;
+    this.forgeNotice = '';
 
     this.renderer = new BattleRenderer(this.el.canvas, this.el.minimap);
 
@@ -382,6 +435,18 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-res-retry'), 'click', () => {
       sfx.click();
       if (this.world) this.startStage(this.world.stage.id);
+    });
+    this.addListener(this.container.querySelector('#ob-forge-strike'), 'pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.strikeForge();
+    });
+    this.addListener(this.container.querySelector('#ob-forge-strike'), 'click', (e) => {
+      if (e.detail === 0) this.strikeForge(); // Keyboard / assistive technology.
+    });
+    this.addListener(this.container.querySelector('#ob-forge-cancel'), 'click', () => {
+      sfx.click();
+      this.cancelForgeRun();
     });
 
     this.bindActionBtn(this.el.btnSlash, () => this.world?.triggerSlash());
@@ -532,7 +597,7 @@ export class OboroApp {
     this.container.querySelector('#ob-materials-pill').textContent = `鍛冶くず ${normalizeMaterials(this.save.materials).forgeScrap}`;
     this.container.querySelector('#ob-bu-lv').textContent = stats.buLevel;
     this.container.querySelector('#ob-hou-lv').textContent = stats.houLevel;
-    this.container.querySelector('#ob-stats-brief').textContent = `HP ${stats.maxHp} / 斬 ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
+    this.container.querySelector('#ob-stats-brief').textContent = `HP ${stats.maxHp} / 斬 ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '');
 
     const hTag = this.container.querySelector('#ob-harmony-tag');
     hTag.textContent = stats.harmony.label;
@@ -597,6 +662,13 @@ export class OboroApp {
         card.prepend(face);
         card.classList.add('ob-with-portrait');
       }
+      const gearSummary = peerGearSummary(p);
+      if (gearSummary) {
+        const note = document.createElement('div');
+        note.className = 'ob-peer-gear-summary';
+        note.textContent = gearSummary;
+        card.appendChild(note);
+      }
       rHost.appendChild(card);
     }
 
@@ -626,6 +698,263 @@ export class OboroApp {
       });
       list.appendChild(btn);
     }
+
+    this.renderForge();
+  }
+
+  renderForge() {
+    const msgEl = this.container.querySelector('#ob-forge-msg');
+    if (!msgEl) return;
+    const heroClass = heroClassOf(this.save);
+    msgEl.textContent = this.forgeNotice || `主人公 ${heroClassLabel(heroClass)}（鍛冶屋の息子）`;
+
+    const equippedHost = this.container.querySelector('#ob-gear-equipped');
+    equippedHost.innerHTML = '';
+    const rows = [];
+    const pushEquipped = (wearer, equipment, roleTag, peer = false) => {
+      for (const slot of GEAR_SLOTS) {
+        const inst = equipment?.[slot.id];
+        if (!inst) continue;
+        const def = GEAR_ITEMS[inst.itemId];
+        if (!def) continue;
+        rows.push({ slot: slot.label, wearer, roleTag, inst, def, peer });
+      }
+    };
+    pushEquipped('主人公', this.save.equipment, heroClassLabel(heroClass));
+    for (const peer of this.save.roster || []) {
+      pushEquipped(peer.name, peer.equipment, heroClassLabel(peerClassOf(peer)), true);
+    }
+    if (rows.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'ob-gear-empty';
+      empty.textContent = '装備なし（鍛冶で打った品を主人公か同僚に）';
+      equippedHost.appendChild(empty);
+    } else {
+      for (const row of rows) {
+        const el = document.createElement('div');
+        el.className = 'ob-gear-row';
+        el.textContent = `${row.slot} ${row.wearer}[${row.roleTag}] ${row.def.name}・${QUALITY_LABELS[row.inst.quality] || '粗品'} / ${gearEffectText(row.inst.itemId, row.inst.quality, row.peer ? 'peer' : 'hero')}`;
+        equippedHost.appendChild(el);
+      }
+    }
+
+    const recipeHost = this.container.querySelector('#ob-forge-recipes');
+    recipeHost.innerHTML = '';
+    for (const slot of GEAR_SLOTS) {
+      for (const itemId of GEAR_RECIPE_IDS) {
+        const def = GEAR_ITEMS[itemId];
+        if (def.slot !== slot.id) continue;
+        const affordable = canAffordForge(this.save, itemId);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ob-forge-recipe';
+        btn.dataset.recipe = itemId;
+        btn.disabled = !affordable || !!this.forgeRun;
+        btn.innerHTML = `
+          <span class="ob-forge-recipe-slot">${slot.label}</span>
+          <span class="ob-forge-recipe-main">
+            <b>${def.name}</b>
+            <small>${gearEffectText(itemId, 1)} / ${gearRestrictionText(itemId)}</small>
+          </span>
+          <span class="ob-forge-recipe-cost">くず${forgeCost(itemId)}${affordable ? '' : '・不足'}</span>
+        `;
+        btn.addEventListener('click', () => this.openForgeMinigame(itemId));
+        recipeHost.appendChild(btn);
+      }
+    }
+
+    const bagHost = this.container.querySelector('#ob-gear-bag');
+    bagHost.innerHTML = '';
+    const bag = Array.isArray(this.save.gearBag) ? this.save.gearBag : [];
+    if (bag.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'ob-gear-empty';
+      empty.textContent = '鍛冶品なし';
+      bagHost.appendChild(empty);
+      return;
+    }
+    bag.forEach((inst, bagIndex) => {
+      const def = GEAR_ITEMS[inst.itemId];
+      if (!def) return;
+      const row = document.createElement('div');
+      row.className = 'ob-gear-bag-row';
+      const head = document.createElement('div');
+      head.className = 'ob-gear-bag-head';
+      const itemTitle = gearSlotLabel(def.slot)+' '+def.name+'・'+(QUALITY_LABELS[inst.quality] || '粗品');
+      const showItem = (asPeer) => {
+        const who = asPeer ? '同僚' : '主人公';
+        const effect = gearEffectText(inst.itemId, inst.quality, asPeer ? 'peer' : 'hero');
+        head.textContent = itemTitle+' / '+who+': '+effect;
+      };
+      showItem(false);
+      row.appendChild(head);
+
+      const actions = document.createElement('div');
+      actions.className = 'ob-gear-bag-actions';
+
+      const heroBtn = document.createElement('button');
+      heroBtn.type = 'button';
+      heroBtn.className = 'ob-btn ghost ob-gear-assign';
+      const heroOk = canEquipGear(inst.itemId, { classId: heroClass });
+      heroBtn.disabled = !heroOk || !!this.forgeRun;
+      heroBtn.textContent = `主人公に装備${heroOk ? '' : `（${gearRestrictionText(inst.itemId)}）`}`;
+      heroBtn.addEventListener('click', () => this.assignForgedGear(bagIndex, { type: 'hero' }, inst));
+      actions.appendChild(heroBtn);
+
+      const select = document.createElement('select');
+      select.className = 'ob-gear-peer-select';
+      select.setAttribute('aria-label', `${def.name}を贈る同僚`);
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = '同僚を選ぶ';
+      select.appendChild(placeholder);
+      for (const peer of this.save.roster || []) {
+        const opt = document.createElement('option');
+        opt.value = peer.id;
+        const ok = canEquipGear(inst.itemId, peer);
+        opt.disabled = !ok;
+        opt.textContent = `${peer.name}（${heroClassLabel(peerClassOf(peer))}${ok ? '' : `・${gearRestrictionText(inst.itemId)}`}）`;
+        select.appendChild(opt);
+      }
+      actions.appendChild(select);
+
+      const giftBtn = document.createElement('button');
+      giftBtn.type = 'button';
+      giftBtn.className = 'ob-btn ghost ob-gear-assign';
+      giftBtn.disabled = true;
+      giftBtn.textContent = '贈る';
+      select.addEventListener('change', () => {
+        const peer = (this.save.roster || []).find(p => p.id === select.value);
+        showItem(!!peer);
+        giftBtn.disabled = !peer || !canEquipGear(inst.itemId, peer) || !!this.forgeRun;
+      });
+      giftBtn.addEventListener('click', () => {
+        if (!select.value) return;
+        this.assignForgedGear(bagIndex, { type: 'peer', peerId: select.value }, inst);
+      });
+      actions.appendChild(giftBtn);
+      row.appendChild(actions);
+      bagHost.appendChild(row);
+    });
+  }
+
+  tryCommitCamp(nextSave, successMessage) {
+    const tx = commitCampTransaction(this.save, nextSave, (save) => storage.set(SAVE_KEY, save));
+    if (!tx.ok) {
+      this.forgeNotice = tx.reason === 'write_failed'
+        ? '保存に失敗しました（素材・装備は変わっていません）'
+        : '変更できませんでした';
+      this.renderCamp();
+      return false;
+    }
+    this.save = tx.save;
+    this.forgeNotice = successMessage;
+    if (this.world) this.world.save = this.save;
+    this.renderCamp();
+    return true;
+  }
+
+  assignForgedGear(bagIndex, target, expected = this.save.gearBag?.[bagIndex]) {
+    if (this.forgeRun || expected !== this.save.gearBag?.[bagIndex]) return false;
+    const res = assignGear(this.save, { bagIndex, target });
+    if (!res.ok) {
+      sfx.click();
+      this.forgeNotice = res.reason === 'incompatible'
+        ? `この職には装備できません（${gearRestrictionText(this.save.gearBag?.[bagIndex]?.itemId)}）`
+        : '装備できませんでした';
+      this.renderCamp();
+      return false;
+    }
+    const def = GEAR_ITEMS[res.item.itemId];
+    const wearer = target.type === 'hero'
+      ? `主人公[${heroClassLabel(heroClassOf(this.save))}]`
+      : `${this.save.roster.find(p => p.id === target.peerId)?.name || '同僚'}`;
+    sfx.click();
+    return this.tryCommitCamp(res.save, `${wearer}に ${def.name}・${QUALITY_LABELS[res.item.quality] || '粗品'} を装備`);
+  }
+
+  openForgeMinigame(itemId) {
+    if (this.forgeRun) return;
+    const def = GEAR_ITEMS[itemId];
+    if (!def) return;
+    if (!canAffordForge(this.save, itemId)) {
+      this.forgeNotice = `鍛冶くずが足りません（要${def.cost}）`;
+      this.renderForge();
+      return;
+    }
+    unlockSfx();
+    sfx.click();
+    this.forgeRun = {
+      itemId,
+      startedAt: performance.now(),
+      resolved: false,
+      rafId: 0,
+    };
+    this.container.querySelector('#ob-forge-title').textContent = `${def.name}（${gearSlotLabel(def.slot)}）を打つ`;
+    this.container.querySelector('#ob-forge-hint').textContent = '光る中央で打つ。近いほど上質。';
+    this.container.querySelector('#ob-forge-marker').style.left = '0%';
+    this.el.modalForge.classList.remove('oboro-hidden');
+    this.container.querySelector('#ob-forge-strike').focus({preventScroll:true});
+    this.renderForge();
+    const tick = (now) => {
+      const run = this.forgeRun;
+      if (!run || run.resolved) return;
+      const elapsed = Math.max(0, now - run.startedAt);
+      if (elapsed >= FORGE_SWEEP_MS) {
+        this.finishForgeRun(0, true);
+        return;
+      }
+      const pos = (elapsed % FORGE_SWEEP_MS) / FORGE_SWEEP_MS;
+      this.container.querySelector('#ob-forge-marker').style.left = `${pos * 100}%`;
+      run.rafId = requestAnimationFrame(tick);
+    };
+    this.forgeRun.rafId = requestAnimationFrame(tick);
+  }
+
+  strikeForge() {
+    const run = this.forgeRun;
+    if (!run || run.resolved) return;
+    const elapsed = Math.max(0, performance.now() - run.startedAt);
+    this.finishForgeRun(forgeTimingGrade(elapsed), elapsed >= FORGE_SWEEP_MS);
+  }
+
+  finishForgeRun(grade, timedOut) {
+    const run = this.forgeRun;
+    if (!run || run.resolved) return;
+    run.resolved = true;
+    if (run.rafId) cancelAnimationFrame(run.rafId);
+    this.forgeRun = null;
+    this.el.modalForge.classList.add('oboro-hidden');
+    const def = GEAR_ITEMS[run.itemId];
+    const next = forgeGear(this.save, run.itemId, grade);
+    if (!next.ok) {
+      this.forgeNotice = next.reason === 'materials' ? '鍛冶くずが足りません' : '鍛冶できませんでした';
+      this.renderCamp();
+      return;
+    }
+    const tx = commitCampTransaction(this.save, next.save, (save) => storage.set(SAVE_KEY, save));
+    if (!tx.ok) {
+      sfx.click();
+      this.forgeNotice = '保存に失敗しました（素材は減っていません）';
+      this.renderCamp();
+      return;
+    }
+    this.save = tx.save;
+    if (this.world) this.world.save = this.save;
+    sfx.hammer(grade);
+    this.forgeNotice = `${def.name}・${QUALITY_LABELS[next.item.quality]} 完成${timedOut ? '（空振り）' : ''}`;
+    this.renderCamp();
+  }
+
+  cancelForgeRun() {
+    const run = this.forgeRun;
+    if (!run) return;
+    run.resolved = true;
+    if (run.rafId) cancelAnimationFrame(run.rafId);
+    this.forgeRun = null;
+    this.el.modalForge.classList.add('oboro-hidden');
+    this.forgeNotice = '鍛冶をやめました（素材は減っていません）';
+    this.renderForge();
   }
 
   startStage(stageId) {
@@ -972,6 +1301,8 @@ export class OboroApp {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.forgeRun?.rafId) cancelAnimationFrame(this.forgeRun.rafId);
+    this.forgeRun = null;
     this.stopLoop();
     this.resetAllInputs();
     for (const off of this.listeners) off();

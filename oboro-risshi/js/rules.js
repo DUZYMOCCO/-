@@ -1,5 +1,12 @@
 import { assignRosterPortraits, portraitGender } from './recruit-portrait.js?v=12';
 import { isShinobiWeapon, NINJA_WEAPONS, normalizeMastery, addMastery, shinobiRoleForGender } from './shinobi.js?v=1';
+import {
+  normalizeHeroClass,
+  normalizeEquipment,
+  normalizeGearBag,
+  emptyEquipment,
+  playerGearTotals,
+} from './gear.js?v=1';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */
@@ -15,7 +22,7 @@ import {
   PEER_EPITHETS,
 } from './data.js?v=12';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
 export function combatMagnitude(value, min = 0, fallback = min) {
   const n = Number(value);
@@ -227,6 +234,7 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
     maxHp: stats.hp,
     toughness: 0,
     mastery: normalizeMastery(forced?.mastery),
+    equipment: normalizeEquipment(forced?.equipment),
     atk: stats.atk,
     epithet: '',
     color: weaponColorFor(weapon, gender),
@@ -276,6 +284,9 @@ export function createInitialSave() {
     fallenCount: 0,
     fallenLog: [],
     materials: normalizeMaterials(null),
+    heroClass: 'soldier',
+    equipment: emptyEquipment(),
+    gearBag: [],
     roster: createInitialRoster(),
     nextPeerSeed: 100,
     skills,
@@ -286,6 +297,9 @@ export function normalizeSave(raw) {
   const base = createInitialSave();
   if (!raw || typeof raw !== 'object') return base;
   base.materials = normalizeMaterials(raw.materials);
+  base.heroClass = normalizeHeroClass(raw.heroClass);
+  base.equipment = normalizeEquipment(raw.equipment);
+  base.gearBag = normalizeGearBag(raw.gearBag);
   base.merit = Math.max(0, Math.floor(Number(raw.merit) || 0));
   base.points = Math.max(0, Math.floor(Number(raw.points) || 0));
   base.battlesTotal = Math.max(0, Math.floor(Number(raw.battlesTotal) || 0));
@@ -335,6 +349,7 @@ export function normalizeSave(raw) {
         kills,
         toughness: boundedToughness(p.toughness),
         mastery: normalizeMastery(p.mastery),
+        equipment: normalizeEquipment(p.equipment),
         maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
         atk: Math.floor(combatMagnitude(p.atk, 6, isShinobiWeapon(weapon) ? stats.atk : 9)),
         epithet: epithetForSurvived(survived),
@@ -503,26 +518,28 @@ export function computePlayerStats(save) {
   const buLevel = sumSkillBranch(sk, BU_SKILLS);
   const houLevel = sumSkillBranch(sk, HOU_SKILLS);
   const harmony = computeHarmony(buLevel, houLevel);
+  const gear = playerGearTotals(normalized);
 
   // 序盤は非力な新兵（HP98 / 斬17 / 霊80）から必死に成り上がる
-  const maxHp = Math.round((98 + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6) * harmony.hpMult);
-  const slashDmg = Math.round((17 + rank.atkBonus + sk.bu_blade * 6) * harmony.humanMult);
+  const maxHp = Math.round((98 + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6 + (gear.maxHp || 0)) * harmony.hpMult);
+  const slashDmg = Math.round((17 + rank.atkBonus + sk.bu_blade * 6 + (gear.slashDmg || 0)) * harmony.humanMult);
   const slashRange = 58 + sk.bu_sweep * 6;
   const slashArc = 1.55 + sk.bu_sweep * 0.1;
-  const moveSpeed = 160 + sk.bu_step * 7;
+  const moveSpeed = combatMagnitude(160 + sk.bu_step * 7 + (gear.moveSpeed || 0), 1);
   const dashCooldown = Math.max(0.85, 1.7 - sk.bu_step * 0.08);
 
-  const maxSpirit = 80 + rank.spiritBonus + sk.hou_spirit * 14;
-  const spiritGainPerHit = (8 + sk.hou_spirit * 1.4) * harmony.spiritGainMult;
-  const talismanDmg = Math.round((28 + rank.spiritBonus * 0.8 + sk.hou_talisman * 9) * harmony.spiritMult);
+  const maxSpirit = 80 + rank.spiritBonus + sk.hou_spirit * 14 + (gear.maxSpirit || 0);
+  const spiritGainPerHit = (8 + sk.hou_spirit * 1.4 + (gear.spiritGain || 0)) * harmony.spiritGainMult;
+  const talismanDmg = Math.round((28 + rank.spiritBonus * 0.8 + sk.hou_talisman * 9 + (gear.talismanDmg || 0)) * harmony.spiritMult);
   const talismanCount = 1 + (sk.hou_talisman >= 3 ? 1 : 0) + (sk.hou_talisman >= 7 ? 1 : 0);
   const talismanCost = 18;
 
   const barrierDmg = Math.round((48 + rank.spiritBonus * 1.2 + sk.hou_barrier * 14) * harmony.spiritMult);
   const barrierRadius = 120 + sk.hou_barrier * 14;
-  const barrierHeal = 10 + sk.hou_barrier * 5;
+  const barrierHeal = 10 + sk.hou_barrier * 5 + (gear.barrierHeal || 0);
   const barrierCost = 40;
-  const mistResist = Math.min(0.65, sk.hou_ward * 0.1);
+  const mistResist = Math.min(0.65, sk.hou_ward * 0.1 + (gear.mistResist || 0));
+  const guard = Math.min(0.5, Math.max(0, gear.guard || 0));
 
   return {
     rank,
@@ -545,6 +562,7 @@ export function computePlayerStats(save) {
     barrierHeal: combatMagnitude(barrierHeal, 1),
     barrierCost,
     mistResist,
+    guard,
   };
 }
 
@@ -643,7 +661,9 @@ export function peerToughnessStats(baseHp, toughness) {
 // Returns measured damage and at most one baseline health bar of credit per battle.
 export function peerPhysicalHit(unit, damage) {
   if (!unit.alive || !(damage > 0) || !Number.isFinite(damage)) return 0;
-  const guard = unit.isPeer && !unit.isStoryNpc ? unit.toughnessGuard || 0 : 0;
+  const guard = unit.isPeer && !unit.isStoryNpc
+    ? Math.min(0.6, Math.max(0, (unit.toughnessGuard || 0) + (unit.gearGuard || 0)))
+    : 0;
   const taken = Math.min(unit.hp, guard > 0 ? Math.max(1, Math.round(damage * (1 - guard))) : damage);
   if (taken <= 0) return 0;
   unit.hp -= taken;
