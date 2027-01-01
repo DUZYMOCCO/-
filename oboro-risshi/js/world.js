@@ -551,9 +551,13 @@ export class BattleWorld {
       return;
     }
 
+    const permanentPeer = !!ally.isPeer;
+    const life = permanentPeer ? 4.2 : 0.56;
     this.dyingUnits.push({
       kind: 'human',
-      unit: { id: ally.id, weapon: ally.weapon },
+      unit: { id: ally.id, weapon: ally.weapon, isPeer: permanentPeer,
+        appearance: ally.appearance, gender: ally.gender },
+      permanentPeer,
       fainted: false,
       x: ally.x,
       y: ally.y,
@@ -561,15 +565,15 @@ export class BattleWorld {
       vy: randRange(-35, 35),
       facingX: ally.facingX,
       rotDir: ally.facingX >= 0 ? -1 : 1,
-      life: 0.56,
-      maxLife: 0.56,
+      life,
+      maxLife: life,
     });
-    this.spawnBurst(ally.x, ally.y - 16, '#7f1d1d', ally.isPeer ? 14 : 7, 115, 4);
-    this.addDecal(ally.x, ally.y, 'ink', 'rgba(110,16,20,0.44)', ally.isPeer ? 26 : 18, Math.random() * Math.PI * 2, 0.5);
-
-    if (ally.isPeer) {
+    if (!permanentPeer) {
+      this.spawnBurst(ally.x, ally.y - 16, '#7f1d1d', 7, 115, 4);
+      this.addDecal(ally.x, ally.y, 'ink', 'rgba(110,16,20,0.44)', 18, Math.random() * Math.PI * 2, 0.5);
+    }
+    if (permanentPeer) {
       this.deadPeerCount++;
-      this.addPopup(ally.x, ally.y - 52, `${ally.name} 討死…`, '#fda4af', 16, 1.35);
       if (this.deathChatterCooldown <= 0) {
         this.deathChatterCooldown = 4.5;
         const survivor = this.allies.find(o => o.alive && (o.isStoryNpc || o.isPeer) && o !== ally);
@@ -1837,6 +1841,7 @@ export class BattleWorld {
     this.popups = this.popups.filter(pop => pop.life > 0);
     for (const d of this.dyingUnits) {
       d.life -= dt;
+      if (d.permanentPeer) continue; // Cinematic motion is render-only; anchor never drifts.
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.vx *= Math.pow(0.08, dt);

@@ -128,6 +128,20 @@ class SpriteBank {
     return this.battleFaces.get(tile);
   }
 
+  peerCorpseStrip() {
+    if (this.corpseStrip !== undefined) return this.corpseStrip;
+    this.corpseStrip = null;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (img.naturalWidth === 720 && img.naturalHeight === 150) {
+        this.corpseStrip = img;
+      }
+    };
+    img.src = BASE + 'ally-fallen.webp';
+    return null;
+  }
+
   get(key) {
     return this.sprites.get(key) || null;
   }

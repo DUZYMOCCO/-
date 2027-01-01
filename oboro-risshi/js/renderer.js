@@ -602,7 +602,75 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  drawPeerCollapse(ctx, d) {
+    const age = Math.max(0, d.maxLife - d.life);
+    const reduced = this.reducedMotion?.matches;
+    const clamp01 = n => Math.max(0, Math.min(n, 1));
+    const buckle = clamp01(age / .28);
+    const fall = reduced ? 1 : clamp01((age - .20) / .49) ** 1.45;
+    const lower = reduced ? 1 : clamp01((age - .68) / .18);
+    const weapon = d.unit.weapon;
+    const role = weapon === 'bow' ? 2 : weapon === 'spear' ? 1 : 0;
+    const sp = spriteBank.get(spriteBank.keyForHuman(d.unit, false));
+    // Decide at the beginning of the fall; a decode mid-shot can't swap a settled body.
+    const corpse = spriteBank.peerCorpseStrip();
+    const face = spriteBank.archerFaceFor(d.unit, false);
+    this.peerFallArt ||= new WeakMap();
+    if (!this.peerFallArt.has(d)) this.peerFallArt.set(d, corpse);
+    const settled = face ? null : this.peerFallArt.get(d);
+
+    ctx.save();
+    ctx.globalAlpha = clamp01(d.life / .50);
+    ctx.translate(d.x, d.y);
+    ctx.scale(d.facingX >= 0 ? 1 : -1, 1);
+    if (age >= .18 || reduced) {
+      const flight = reduced ? 1 : clamp01((age - .18) / .52);
+      ctx.save();
+      ctx.translate(24 + flight * 34, -42 * (1 - flight) + 9 - 15 * Math.sin(flight * Math.PI));
+      ctx.rotate(-.8 + 3.65 * flight);
+      ctx.strokeStyle = role === 0 ? '#b0ae9b' : '#745334';
+      ctx.lineWidth = role === 0 ? 2.7 : 2.1;
+      ctx.beginPath();
+      if (role === 2) {
+        ctx.moveTo(-20, 0); ctx.quadraticCurveTo(0, -17, 20, 0); ctx.stroke();
+        ctx.lineWidth = 0.8; ctx.strokeStyle = '#b8a68b';
+        ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(20, 0);
+      } else {
+        ctx.moveTo(role === 1 ? -29 : -15, 0);
+        ctx.lineTo(role === 1 ? 29 : 15, 0);
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    ctx.translate(-8 * fall, 9 * buckle);
+    const alpha = ctx.globalAlpha;
+    if (!settled || lower < 1) {
+      ctx.save();
+      ctx.globalAlpha = alpha * (settled ? 1 - lower : 1);
+      ctx.scale(1, 1 - .53 * fall + .06 * Math.sin(fall * Math.PI));
+      ctx.rotate(-.16 * buckle - 1.26 * fall);
+      ctx.scale(1 - .12 * buckle, 1 - .22 * buckle);
+      if (sp && face) {
+        const h = sp.drawH * ALLY_MOTIONS.bow.bodyRatio / .66;
+        const w = h * face.cellW / face.cellH;
+        ctx.drawImage(face.img, 3 * face.cellW, 0, face.cellW, face.cellH, -w / 2, -h * .90 + 2, w, h);
+      } else if (sp) {
+        const w = sp.drawH * sp.aspect;
+        ctx.drawImage(sp.img, -w / 2, -sp.drawH + sp.footPad, w, sp.drawH);
+      } else {
+        ctx.fillStyle = '#414837';
+        ctx.fillRect(-11, -57, 22, 56);
+      }
+      ctx.restore();
+    }
+    if (settled && lower > 0) {
+      ctx.globalAlpha = alpha * lower;
+      ctx.drawImage(settled, role * 240, 0, 240, 150, -90, -52.5, 120, 75);
+    }
+    ctx.restore();
+  }
+
   drawDyingUnit(ctx, d) {
+    if (d.permanentPeer) return this.drawPeerCollapse(ctx, d);
     const t = Math.max(0, d.life / d.maxLife);
     const key = d.kind === 'human'
       ? spriteBank.keyForHuman(d.unit, false)
@@ -671,6 +739,8 @@ export class BattleRenderer {
     const sp = spriteBank.get(key);
     const flash = u.hurtFlash > 0;
 
+    // Start the single shared image decode before the first visible casualty.
+    if (!isPlayer && u.isPeer) spriteBank.peerCorpseStrip();
     const motion = isPlayer ? null : u.attackMotion;
     const face = spriteBank.archerFaceFor(u, isPlayer);
     const strip = face || (!flash && !this.reducedMotion?.matches
