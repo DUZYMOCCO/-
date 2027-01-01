@@ -146,6 +146,7 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
     survived: 0,
     kills: 0,
     maxHp: baseHp,
+    toughness: 0,
     atk: baseAtk,
     epithet: '',
     color: weaponColorFor(weapon),
@@ -243,6 +244,7 @@ export function normalizeSave(raw) {
         level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
         survived,
         kills,
+        toughness: boundedToughness(p.toughness),
         maxHp: Math.max(60, Math.floor(Number(p.maxHp) || (weapon === 'bow' ? 76 : 94))),
         atk: Math.max(6, Math.floor(Number(p.atk) || 9)),
         epithet: epithetForSurvived(survived),
@@ -531,6 +533,38 @@ export function isStageUnlocked(save, stageId) {
 /**
  * 戦闘終了時の同僚パーマデス処理＆生存者成長＆新兵補充
  */
+export const PEER_TOUGHNESS_MAX = 1000;
+export const PEER_TOUGHNESS_PER_BATTLE = 40;
+
+function boundedToughness(value, cap = PEER_TOUGHNESS_MAX) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(cap, Math.floor(n))) : 0;
+}
+
+export function peerToughnessStats(baseHp, toughness) {
+  const scale = boundedToughness(toughness) / PEER_TOUGHNESS_MAX;
+  return { maxHp: baseHp + Math.floor(baseHp * .10 * scale), guard: .15 * scale };
+}
+
+// Returns measured damage and at most one baseline health bar of credit per battle.
+export function peerPhysicalHit(unit, damage) {
+  if (!unit.alive || !(damage > 0) || !Number.isFinite(damage)) return 0;
+  const guard = unit.isPeer && !unit.isStoryNpc ? unit.toughnessGuard || 0 : 0;
+  const taken = Math.min(unit.hp, guard > 0 ? Math.max(1, Math.round(damage * (1 - guard))) : damage);
+  if (taken <= 0) return 0;
+  unit.hp -= taken;
+  if (unit.isPeer && !unit.isStoryNpc && unit.trainingBaseHp > 0) {
+    unit.toughnessDamage = Math.min(unit.trainingBaseHp, (unit.toughnessDamage || 0) + taken);
+  }
+  return taken;
+}
+
+export function peerToughnessCredit(unit) {
+  if (!unit.alive || !(unit.trainingBaseHp > 0)) return 0;
+  return boundedToughness(PEER_TOUGHNESS_PER_BATTLE * (unit.toughnessDamage || 0) / unit.trainingBaseHp,
+    PEER_TOUGHNESS_PER_BATTLE);
+}
+
 export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100) {
   const survivors = [];
   const deadList = [];
@@ -556,6 +590,8 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
       kills,
       level,
       maxHp,
+      toughness: boundedToughness(boundedToughness(peer.toughness) +
+        boundedToughness(out?.toughnessCredit, PEER_TOUGHNESS_PER_BATTLE)),
       atk,
       epithet,
     });

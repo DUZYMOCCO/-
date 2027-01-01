@@ -3,7 +3,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=11';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile } from './rules.js?v=12';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit } from './rules.js?v=12';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
@@ -265,6 +265,7 @@ export class BattleWorld {
         const x = clamp(lineX - col * colStep + randRange(-14, 14), 110, 860);
         const y = clamp(MAP_HEIGHT * 0.5 + yOff + randRange(-18, 18), 140, MAP_HEIGHT - 140);
         if (isPeerFlag) {
+          const toughness = peerToughnessStats(item.maxHp, item.toughness);
           const label = `${item.epithet || ''}${item.name}`;
           this.allies.push({
             id: item.id, peerId: item.id, name: item.name, displayName: label,
@@ -272,7 +273,8 @@ export class BattleWorld {
             epithet: item.epithet || '', survived: item.survived || 0,
             role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
             weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 15,
-            hp: item.maxHp, maxHp: item.maxHp, atk: item.atk,
+            hp: toughness.maxHp, maxHp: toughness.maxHp, atk: item.atk,
+            toughnessGuard: toughness.guard, trainingBaseHp: item.maxHp, toughnessDamage: 0,
             speed: randRange(92, 108),
             range: item.weapon === 'bow' ? 235 : item.weapon === 'spear' ? 44 : 34,
             cooldown: item.weapon === 'bow' ? 1.55 : item.weapon === 'spear' ? 1.0 : 1.08,
@@ -1156,7 +1158,7 @@ export class BattleWorld {
     const peerOutcomes = {};
     for (const a of this.allies) {
       if (a.isPeer && a.peerId) {
-        peerOutcomes[a.peerId] = { alive: a.alive, battleKills: a.battleKills || 0 };
+        peerOutcomes[a.peerId] = { alive: a.alive, battleKills: a.battleKills || 0, toughnessCredit: peerToughnessCredit(a) };
       }
     }
 
@@ -1798,7 +1800,7 @@ export class BattleWorld {
             if (target === p) {
               this.damagePlayer(e.atk);
             } else {
-              target.hp -= e.atk;
+              peerPhysicalHit(target, e.atk);
               target.hurtFlash = 0.16;
               if (target.hp <= 0) this.handleAllyDeath(target);
             }
@@ -1879,7 +1881,8 @@ export class BattleWorld {
         for (const a of this.allies) {
           if (!a.alive) continue;
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
-            a.hp -= pr.dmg;
+            if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, pr.dmg);
+            else a.hp -= pr.dmg;
             a.hurtFlash = 0.15;
             if (a.hp <= 0) this.handleAllyDeath(a);
             pr.life = 0;
