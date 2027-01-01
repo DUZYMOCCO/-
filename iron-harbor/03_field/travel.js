@@ -360,10 +360,21 @@ export function tick(s,input,dt,emit=()=>{},roadCargoGate=null){
   }else{
     if(s.hold&&(!drive||Math.abs(steer)>.1||drive<0))s.hold=null;
     const braking=!drive||drive*s.speed<0||input.brake;
-    const aim=s.hold||input.brake?0:drive>0?drive*limit:drive*limit*.55;
-    s.speed=approach(s.speed,aim,(braking?18.6*clamp(t.traction*m,.51,1.48):acc)*dt);
-    const rot=s.steering*turn*(1-.38*clamp(Math.abs(s.speed)/23))*(s.speed<-.5?-1:1);
+    // Forward pedal in the player-controlled rotating/main view follows its
+    // world bearing. The view counter-rotates locally so it never swings
+    // past the point the player was looking at as the chassis catches up.
+    const follow=input.manualDrive&&!foot&&!s.townSeat&&!s.tier&&!s.disabled&&!s.hold&&!input.brake
+      &&drive>0&&Math.abs(steer)<.06&&(s.crewView==='turret'||s.crewView==='main');
+    const offset=follow?angle(s.seatYaw??0):0;
+    const forwardScale=follow?clamp(1-Math.abs(offset)/(Math.PI*.56)):1;
+    const aim=s.hold||input.brake?0:drive>0?drive*limit*forwardScale:drive*limit*.55;
+    const slowing=braking||(follow&&s.speed>aim);
+    s.speed=approach(s.speed,aim,(slowing?18.6*clamp(t.traction*m,.51,1.48):acc)*dt);
+    const manualRot=s.steering*turn*(1-.38*clamp(Math.abs(s.speed)/23))*(s.speed<-.5?-1:1);
+    const rate=2.45*clamp(factor(p.turn)*t.turn,.55,1.45);
+    const rot=follow?Math.sign(offset)*Math.min(Math.abs(offset)/dt,Math.max(.15,3.6*Math.abs(offset)),rate):manualRot;
     s.heading=angle(s.heading+rot*dt);
+    if(follow)s.seatYaw=angle(offset-rot*dt);
     s.drift=lerp(s.drift,-rot*s.speed*(1-t.traction)*.24,clamp(4.5*dt));
   }
   const sx=Math.sin(s.heading),cz=Math.cos(s.heading);
