@@ -3,7 +3,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=11';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS } from './rules.js?v=15';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=15';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
@@ -185,8 +185,8 @@ export class BattleWorld {
       x: r.x,
       y: r.y,
       radius: r.radius || 34,
-      hp: r.hp || 200,
-      maxHp: r.hp || 200,
+      hp: combatMagnitude(r.hp || 200, 1, 200),
+      maxHp: combatMagnitude(r.hp || 200, 1, 200),
       alive: true,
       spawnTimer: 6.5 + i * 2.0,
       hurtFlash: 0,
@@ -287,8 +287,8 @@ export class BattleWorld {
             epithet: item.epithet || '', survived: item.survived || 0,
             role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
             weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 15,
-            hp: toughness.maxHp, maxHp: toughness.maxHp, atk: item.atk,
-            toughnessGuard: toughness.guard, trainingBaseHp: item.maxHp, toughnessDamage: 0,
+            hp: toughness.maxHp, maxHp: toughness.maxHp, atk: combatMagnitude(item.atk, 1),
+            toughnessGuard: toughness.guard, trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
             speed: randRange(92, 108),
             range: item.weapon === 'bow' ? 235 : item.weapon === 'spear' ? 44 : 34,
             cooldown: item.weapon === 'bow' ? 1.55 : item.weapon === 'spear' ? 1.0 : 1.08,
@@ -568,15 +568,15 @@ export class BattleWorld {
       vx: 0,
       vy: 0,
       radius: def.radius,
-      hp: def.hp,
-      maxHp: def.hp,
-      atk: def.atk,
+      hp: combatMagnitude(def.hp, 1),
+      maxHp: combatMagnitude(def.hp, 1),
+      atk: combatMagnitude(def.atk, 1),
       speed: def.speed,
       atkRange: def.atkRange,
       atkCooldown: def.atkCooldown,
       atkTimer: randRange(0.35, 1.0),
-      ward: def.maxWard,
-      maxWard: def.maxWard,
+      ward: combatMagnitude(def.maxWard),
+      maxWard: combatMagnitude(def.maxWard),
       brokenTimer: 0,
       merit: def.merit,
       color: def.color,
@@ -1087,7 +1087,7 @@ export class BattleWorld {
       }
     }
 
-    e.hp -= res.totalHpDamage;
+    e.hp = Math.max(0, e.hp - res.totalHpDamage);
     e.hurtFlash = 0.14;
     const kbFactor = e.isBoss ? 0.16 : res.spiritIneffective ? 0.2 : e.brokenTimer > 0 ? 1.15 : 0.65;
     e.kbX += Math.cos(knockAngle) * knockPower * kbFactor;
@@ -1107,13 +1107,13 @@ export class BattleWorld {
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
       let color = '#fff';
-      let label = `${res.totalHpDamage}`;
+      let label = `${formatCombatNumber(res.totalHpDamage)}`;
       if (res.spiritIneffective) {
         color = '#94a3b8';
-        label = `${res.totalHpDamage} 薄`;
+        label = `${formatCombatNumber(res.totalHpDamage)} 薄`;
       } else if (res.resisted) {
         color = '#cbd5e1';
-        label = `${res.totalHpDamage} 抵`;
+        label = `${formatCombatNumber(res.totalHpDamage)} 抵`;
       } else if (res.flameDamage > 0) {
         color = '#7dd3fc';
       } else if (e.brokenTimer > 0) {
@@ -1170,10 +1170,10 @@ export class BattleWorld {
   }
 
   damageRift(r, amount) {
-    if (!r.alive) return;
-    r.hp -= amount;
+    if (!r.alive || !(amount > 0) || !Number.isFinite(amount)) return;
+    r.hp = Math.max(0, r.hp - amount);
     r.hurtFlash = 0.14;
-    this.addPopup(r.x, r.y - 42, `${amount}`, '#e879f9', 15, 0.6);
+    this.addPopup(r.x, r.y - 42, formatCombatNumber(amount), '#e879f9', 15, 0.6);
     if (r.hp <= 0) {
       r.alive = false;
       this.battleMerit += 50;
@@ -1188,14 +1188,14 @@ export class BattleWorld {
 
   damagePlayer(amount) {
     const p = this.player;
-    if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing') return;
+    if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
     const dmg = Math.max(1, Math.round(amount));
-    p.hp -= dmg;
+    p.hp = Math.max(0, p.hp - dmg);
     p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
     p.hurtFlash = 0.22;
     this.shake = Math.max(this.shake, 6);
     sfx.hurt();
-    this.addPopup(p.x, p.y - 44, `-${dmg}`, '#f87171', 16, 0.72);
+    this.addPopup(p.x, p.y - 44, `-${formatCombatNumber(dmg)}`, '#f87171', 16, 0.72);
     if (p.hp <= 0) {
       p.hp = 0;
       this.finishBattle(false);
@@ -2010,7 +2010,7 @@ export class BattleWorld {
           if (!a.alive) continue;
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
             if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, pr.dmg);
-            else a.hp -= pr.dmg;
+            else a.hp = Math.max(0, a.hp - pr.dmg);
             a.hurtFlash = 0.15;
             if (a.hp <= 0) this.handleAllyDeath(a);
             pr.life = 0;
@@ -2036,7 +2036,7 @@ export class BattleWorld {
         }
         for (const a of this.allies) {
           if (a.alive && dist(a.x, a.y, tg.x, tg.y) <= tg.radius) {
-            a.hp -= Math.round(tg.dmg * 0.72);
+            a.hp = Math.max(0, a.hp - Math.round(tg.dmg * 0.72));
             a.hurtFlash = 0.2;
             if (a.hp <= 0) this.handleAllyDeath(a);
           }

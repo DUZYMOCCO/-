@@ -15,6 +15,14 @@ import {
 } from './data.js?v=12';
 
 export const SAVE_VERSION = 4;
+export const COMBAT_STAT_MAX = 1000;
+export function combatMagnitude(value, min = 0, fallback = min) {
+  const n = Number(value);
+  return Math.min(COMBAT_STAT_MAX, Math.max(min, Number.isFinite(n) ? n : fallback));
+}
+export function formatCombatNumber(value) {
+  return String(Math.round(combatMagnitude(value)));
+}
 const STOCK_PEER_GENDER = new Map(PEER_NAME_POOL);
 
 // ---- Retreat (10-second fighting withdrawal) ----
@@ -90,8 +98,8 @@ export function canDeflectProjectile({
 export function storyNpcStatsFor(npc, storyProgress = 0) {
   const prog = Math.max(0, Math.min(STAGES.length, Math.floor(Number(storyProgress) || 0)));
   return {
-    maxHp: Math.round(npc.baseHp + prog * (npc.hpPerStage || 0)),
-    atk: Math.round(npc.baseAtk + prog * (npc.atkPerStage || 0)),
+    maxHp: combatMagnitude(Math.round(npc.baseHp + prog * (npc.hpPerStage || 0)), 1),
+    atk: combatMagnitude(Math.round(npc.baseAtk + prog * (npc.atkPerStage || 0)), 1),
   };
 }
 
@@ -275,8 +283,8 @@ export function normalizeSave(raw) {
         survived,
         kills,
         toughness: boundedToughness(p.toughness),
-        maxHp: Math.max(60, Math.floor(Number(p.maxHp) || (weapon === 'bow' ? 76 : 94))),
-        atk: Math.max(6, Math.floor(Number(p.atk) || 9)),
+        maxHp: Math.floor(combatMagnitude(p.maxHp, 60, weapon === 'bow' ? 76 : 94)),
+        atk: Math.floor(combatMagnitude(p.atk, 6, 9)),
         epithet: epithetForSurvived(survived),
         color: p.color || weaponColorFor(weapon),
         trim: p.trim || weaponTrimFor(weapon),
@@ -469,20 +477,20 @@ export function computePlayerStats(save) {
     harmony,
     buLevel,
     houLevel,
-    maxHp,
-    slashDmg,
+    maxHp: combatMagnitude(maxHp, 1),
+    slashDmg: combatMagnitude(slashDmg, 1),
     slashRange,
     slashArc,
     moveSpeed,
     dashCooldown,
-    maxSpirit,
-    spiritGainPerHit,
-    talismanDmg,
+    maxSpirit: combatMagnitude(maxSpirit, 1),
+    spiritGainPerHit: combatMagnitude(spiritGainPerHit, 1),
+    talismanDmg: combatMagnitude(talismanDmg, 1),
     talismanCount,
     talismanCost,
-    barrierDmg,
+    barrierDmg: combatMagnitude(barrierDmg, 1),
     barrierRadius,
-    barrierHeal,
+    barrierHeal: combatMagnitude(barrierHeal, 1),
     barrierCost,
     mistResist,
   };
@@ -502,7 +510,10 @@ export function computeDamage({
   targetBroken = false,
   harmony = null,
 }) {
-  const dmg = Math.max(1, Number(baseDamage) || 1);
+  // Weapon/skill attributes are capped, but hit multipliers (finishers etc.)
+  // still apply after the cap, rather than losing the benefit at high stats.
+  const n = Number(baseDamage);
+  const dmg = Number.isFinite(n) && n <= Number.MAX_VALUE / 64 ? Math.max(1, n) : 1;
   const h = harmony || computeHarmony(0, 0);
   let hpDamage = dmg;
   let wardDamage = 0;
@@ -572,8 +583,9 @@ function boundedToughness(value, cap = PEER_TOUGHNESS_MAX) {
 }
 
 export function peerToughnessStats(baseHp, toughness) {
+  baseHp = combatMagnitude(baseHp, 1);
   const scale = boundedToughness(toughness) / PEER_TOUGHNESS_MAX;
-  return { maxHp: baseHp + Math.floor(baseHp * .10 * scale), guard: .15 * scale };
+  return { maxHp: combatMagnitude(baseHp + Math.floor(baseHp * .10 * scale), 1), guard: .15 * scale };
 }
 
 // Returns measured damage and at most one baseline health bar of credit per battle.
@@ -611,8 +623,8 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
     const survived = peer.survived + 1;
     const kills = peer.kills + battleKills;
     const level = 1 + Math.floor(survived / 2) + Math.floor(kills / 12);
-    const maxHp = peer.maxHp + (survived % 2 === 0 ? 10 : 6);
-    const atk = peer.atk + (survived % 3 === 0 ? 2 : 1);
+    const maxHp = combatMagnitude(combatMagnitude(peer.maxHp, 1) + (survived % 2 === 0 ? 10 : 6), 1);
+    const atk = combatMagnitude(combatMagnitude(peer.atk, 1) + (survived % 3 === 0 ? 2 : 1), 1);
     const epithet = epithetForSurvived(survived);
     survivors.push({
       ...peer,
