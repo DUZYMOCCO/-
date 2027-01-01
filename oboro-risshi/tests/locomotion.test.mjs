@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import {
   GAIT_ACTORS, GAIT_ATLAS, createGait, stepGait, gaitPose, gaitDrawOps, rigOf, legReach,
-  isGaitArcher, gaitActorFor, cloneGait, ankleTarget, stepGaitWorld, gaitContactPoint,
-} from '../js/gait.js?v=5';
-import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=25';
-import { BattleWorld } from '../js/world.js?v=25';
+  isGaitArcher, gaitActorFor, enemyGaitActor, cloneGait, ankleTarget, stepGaitWorld, gaitContactPoint,
+} from '../js/gait.js?v=6';
+import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=26';
+import { BattleWorld } from '../js/world.js?v=26';
 import { STAGES } from '../js/data.js?v=6';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
-const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98 };
+const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98, enemySword:78, enemySpear:72 };
 const DT = 1 / 60;
 const ASSET_DIR = new URL('../assets/sprites/', import.meta.url);
 
@@ -57,7 +57,7 @@ function saveWithFaceArcher() {
 
 test('gait atlas metadata and registration stay in sync with the baked art', async () => {
   const json = JSON.parse(await readFile(new URL('../art/gait/atlas.json', import.meta.url), 'utf8'));
-  for (const key of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio']) {
+  for (const key of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio', 'enemySword', 'enemySpear']) {
     const at = GAIT_ATLAS[key], baked = json[key];
     assert.deepEqual(at.parts, Object.fromEntries(Object.entries(baked.parts).map(([n, p]) => [n, { rect: p.rect, pivot: p.pivot }])));
     assert.deepEqual(at.joints, baked.joints);
@@ -81,7 +81,7 @@ test('gait atlas metadata and registration stay in sync with the baked art', asy
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/battle-replay.js', import.meta.url), 'utf8'),
   ]);
-  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp', 'assets/sprites/gait-toudou.webp', 'assets/sprites/gait-mio.webp']) {
+  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp', 'assets/sprites/gait-toudou.webp', 'assets/sprites/gait-mio.webp', 'assets/sprites/gait-enemy-sword.webp', 'assets/sprites/gait-enemy-spear.webp']) {
     assert.ok(assets.includes(`'${file}'`), `sw-assets lists ${file}`);
   }
   assert.match(renderer, /reduced \? null : gaitActorFor\(u, isPlayer\)/);
@@ -109,7 +109,7 @@ test('all allied bow users select their matching carry rig without swapping thei
 });
 
 test('idle pose reproduces the painted rest stance exactly and never bobs', () => {
-  for (const actor of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio']) {
+  for (const actor of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio', 'enemySword', 'enemySpear']) {
     const rig = rigOf(actor);
     const g = createGait(actor);
     const before = gaitPose(actor, g, {});
@@ -439,7 +439,7 @@ function MAP_Y0(world) { return world.player.y; }
 
 
 test('actual rendered heel/sole pins both map axes on horizontal, vertical and diagonal movement', () => {
-  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
+  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio','enemySword','enemySpear']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
     const g = createGait(actor);
     let x = 420, y = 850, max = 0, contacts = 0;
     for (let i = 0; i < 180; i++) {
@@ -575,4 +575,37 @@ test('named repertoires keep their original effects and reproduce cast/cleave in
     assert.ok(u.gait?.actor===id && u.swingAnim>0);
     assert.ok(u.gaitOps.some(p=>p.part==='action'));
   }
+});
+
+
+test('enemy red foot soldiers use their own unchanged geometry and never route archer, boss or yokai', async () => {
+  for (const [typeId,weapon,actor,ally] of [['ashigaru','katana','enemySword','sword'], ['spearman','spear','enemySpear','spear']]) {
+    const e={typeId,weapon};
+    assert.equal(enemyGaitActor(e),actor);
+    assert.equal(enemyGaitActor({...e,isBoss:true}),null);
+    assert.equal(enemyGaitActor({...e,isYokai:true}),null);
+    assert.deepEqual(GAIT_ATLAS[actor].joints, GAIT_ATLAS[ally].joints);
+    assert.notDeepEqual(await readFile(new URL(GAIT_ATLAS[actor].image,ASSET_DIR)),
+      await readFile(new URL(GAIT_ATLAS[ally].image,ASSET_DIR)));
+  }
+  assert.equal(enemyGaitActor({typeId:'archer',weapon:'bow'}),null);
+  assert.equal(enemyGaitActor({typeId:'samurai_captain',weapon:'katana'}),null);
+});
+
+test('real enemies step only actual travel and their grounded poses survive replay', () => {
+  const w=new BattleWorld(STAGES[0],createInitialSave());
+  w.startPlaying();
+  const replay=new BattleReplay();
+  for(let i=0;i<85;i++){ w.update(DT); replay.record(w,DT); }
+  const fighters=['ashigaru','spearman'].map(type=>w.enemies.find(e=>e.alive&&e.typeId===type && e.gait?.dist>2));
+  assert.ok(fighters.every(Boolean));
+  const frames=replay.frames(), a=frames.at(-2), b=frames.at(-1);
+  const scene=replaySceneAt(frames,(a.at+b.at)/2-frames[0].at,null);
+  for(const live of fighters){
+    const unit=scene.enemies.find(e=>e.id===live.id);
+    assert.equal(unit.gait.actor,enemyGaitActor(live));
+    assert.ok(unit.gaitOps?.some(o=>o.part==='nearFoot'));
+    assert.notEqual(unit.gait,live.gait);
+  }
+  assert.equal(w.enemies.find(e=>e.typeId==='archer')?.gait,undefined);
 });

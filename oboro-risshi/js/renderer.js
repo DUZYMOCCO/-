@@ -7,9 +7,9 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=25';
+import { spriteBank } from './sprites.js?v=26';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
-import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=5';
+import { gaitActorFor, enemyGaitActor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=6';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -868,25 +868,9 @@ export class BattleRenderer {
     if (gaitActor && gaitAtlas && u.gait && attackCell < 0 && (gaitActor === 'toudou' || gaitActor === 'mio' || !(isPlayer ? u.slashAnim > 0 : u.swingAnim > 0))) {
       // Locomotion prototype: layered painted parts with distance-driven foot plants.
       // Attack artwork (slash / bow strip) and the reduced-motion path stay untouched.
-      const rig = rigOf(gaitActor);
-      const pose = gaitPose(gaitActor, u.gait, this._gaitPose || (this._gaitPose = {}));
-      const ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []), u.swingAnim);
       const img = isPlayer && flash ? (spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img) : gaitAtlas.img;
-      ctx.translate(x, y + (rig.params.anchorY || 0));
       if (!isPlayer && flash) ctx.globalAlpha *= 0.65;
-      ctx.scale(dir, 1);
-      for (let i = 0; i < ops.length; i++) {
-        const op = ops[i], pt = rig.parts[op.part];
-        if (op.rot) {
-          ctx.save();
-          ctx.translate(op.x, op.y);
-          ctx.rotate(op.rot);
-          ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], -pt.pivotX, -pt.pivotY, pt.w, pt.h);
-          ctx.restore();
-        } else {
-          ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], op.x - pt.pivotX, op.y - pt.pivotY, pt.w, pt.h);
-        }
-      }
+      this.drawLayeredGait(ctx, u, gaitActor, dir, img);
     } else if (cell >= 0 && sp) {
       // The baked poses supply their own articulation. Don't bob, shear or lunge
       // a second time: the simulation already moved the character at contact.
@@ -957,6 +941,26 @@ export class BattleRenderer {
     }
   }
 
+  drawLayeredGait(ctx, u, gaitActor, dir, img) {
+    const rig = rigOf(gaitActor);
+    const pose = gaitPose(gaitActor, u.gait, this._gaitPose || (this._gaitPose = {}));
+    const ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []), u.swingAnim);
+    ctx.translate(u.x, u.y + (rig.params.anchorY || 0));
+    ctx.scale(dir, 1);
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i], pt = rig.parts[op.part];
+      if (op.rot) {
+        ctx.save();
+        ctx.translate(op.x, op.y);
+        ctx.rotate(op.rot);
+        ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], -pt.pivotX, -pt.pivotY, pt.w, pt.h);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], op.x - pt.pivotX, op.y - pt.pivotY, pt.w, pt.h);
+      }
+    }
+  }
+
   drawEnemy(ctx, e, time) {
     const x = e.x;
     const y = e.y;
@@ -1006,69 +1010,77 @@ export class BattleRenderer {
     const key = spriteBank.keyForEnemy(e);
     const sp = key ? spriteBank.get(key) : null;
 
+    const gaitActor = !this.reducedMotion?.matches && !swingProgress && !(e.brokenTimer > 0)
+      ? enemyGaitActor(e) : null;
+    const gaitAtlas = gaitActor && e.gait ? spriteBank.gaitFor(gaitActor) : null;
     ctx.save();
-    ctx.translate(x + lunge, y - bob);
-    ctx.scale(dir * (1 - breath * 0.35), 1 + breath);
-    ctx.transform(1, 0, skew, 1, 0, 0);
+    if (gaitAtlas) {
+      const img = flash ? spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img : gaitAtlas.img;
+      this.drawLayeredGait(ctx, e, gaitActor, dir, img);
+    } else {
+      ctx.translate(x + lunge, y - bob);
+      ctx.scale(dir * (1 - breath * 0.35), 1 + breath);
+      ctx.transform(1, 0, skew, 1, 0, 0);
 
-    if (sp) {
-      const dh = sp.drawH;
-      const dw = dh * sp.aspect;
-      ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
-    } else if (e.typeId === 'kitsune') {
-      // Painterly inked multi-tail Kitsune fallback
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      for (let t = -2; t <= 2; t++) {
-        const tw = Math.sin(time * 7 + t * 1.2) * 7;
+      if (sp) {
+        const dh = sp.drawH;
+        const dw = dh * sp.aspect;
+        ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+      } else if (e.typeId === 'kitsune') {
+        // Painterly inked multi-tail Kitsune fallback
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2.4;
+        for (let t = -2; t <= 2; t++) {
+          const tw = Math.sin(time * 7 + t * 1.2) * 7;
+          ctx.fillStyle = flash ? '#fff' : '#f4eee2';
+          ctx.beginPath();
+          ctx.moveTo(-6, -24);
+          ctx.quadraticCurveTo(-30, -34 + t * 12 + tw, -42, -52 + t * 14 + tw);
+          ctx.quadraticCurveTo(-22, -48 + t * 8, -4, -30);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
         ctx.fillStyle = flash ? '#fff' : '#f4eee2';
         ctx.beginPath();
-        ctx.moveTo(-6, -24);
-        ctx.quadraticCurveTo(-30, -34 + t * 12 + tw, -42, -52 + t * 14 + tw);
-        ctx.quadraticCurveTo(-22, -48 + t * 8, -4, -30);
+        ctx.ellipse(0, -30, 18, 19, 0.1, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(2, -48); ctx.lineTo(5, -66); ctx.lineTo(14, -46);
+        ctx.moveTo(-6, -46); ctx.lineTo(-8, -64); ctx.lineTo(1, -46);
         ctx.closePath();
         ctx.fill(); ctx.stroke();
-      }
-      ctx.fillStyle = flash ? '#fff' : '#f4eee2';
-      ctx.beginPath();
-      ctx.ellipse(0, -30, 18, 19, 0.1, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(2, -48); ctx.lineTo(5, -66); ctx.lineTo(14, -46);
-      ctx.moveTo(-6, -46); ctx.lineTo(-8, -64); ctx.lineTo(1, -46);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(6, -42, 7, 3);
-    } else if (e.typeId === 'tsuchigumo') {
-      // Painterly Tsuchigumo spider yokai fallback
-      const lw = Math.sin(time * 11 + x) * 6;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4.2;
-      for (let i = -1; i <= 1; i++) {
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(i * 9, -20);
-          ctx.lineTo(side * 34, -34 + i * 7 + lw * side * (i === 0 ? -1 : 1));
-          ctx.lineTo(side * 46, 2 + i * 5);
-          ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(6, -42, 7, 3);
+      } else if (e.typeId === 'tsuchigumo') {
+        // Painterly Tsuchigumo spider yokai fallback
+        const lw = Math.sin(time * 11 + x) * 6;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 4.2;
+        for (let i = -1; i <= 1; i++) {
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(i * 9, -20);
+            ctx.lineTo(side * 34, -34 + i * 7 + lw * side * (i === 0 ? -1 : 1));
+            ctx.lineTo(side * 46, 2 + i * 5);
+            ctx.stroke();
+          }
         }
+        ctx.fillStyle = flash ? '#fff' : '#1e1433';
+        ctx.beginPath();
+        ctx.ellipse(-4, -26, 28, 22, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#be123c';
+        ctx.beginPath();
+        ctx.arc(-8, -30, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(12, -32, 4, 4);
+      } else {
+        ctx.fillStyle = flash ? '#fff' : e.color;
+        ctx.beginPath();
+        ctx.ellipse(0, -28, 16, 24, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = flash ? '#fff' : '#1e1433';
-      ctx.beginPath();
-      ctx.ellipse(-4, -26, 28, 22, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#be123c';
-      ctx.beginPath();
-      ctx.arc(-8, -30, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(12, -32, 4, 4);
-    } else {
-      ctx.fillStyle = flash ? '#fff' : e.color;
-      ctx.beginPath();
-      ctx.ellipse(0, -28, 16, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
     }
     ctx.restore();
 

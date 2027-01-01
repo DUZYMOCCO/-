@@ -8,7 +8,7 @@ import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
-import { createGait, stepGaitWorld, gaitActorFor } from './gait.js?v=5';
+import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=6';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -1841,6 +1841,8 @@ export class BattleWorld {
     const p = this.player;
     for (const e of this.enemies) {
       if (!e.alive) continue;
+      const gaitActor = enemyGaitActor(e), gx = e.x, gy = e.y;
+      if (gaitActor && !e.gait) e.gait = createGait(gaitActor);
       if (e.hurtFlash > 0) e.hurtFlash -= dt;
       if (e.swingAnim > 0) e.swingAnim -= dt;
       if (e.atkTimer > 0) e.atkTimer -= dt;
@@ -1859,7 +1861,10 @@ export class BattleWorld {
         this.resolveObstacles(e);
       }
 
-      if (e.brokenTimer > 0) continue;
+      if (e.brokenTimer > 0) {
+        if (gaitActor) stepGaitWorld(e.gait, dt, e.x, e.y, 0, 0, {dirX:e.facingX});
+        continue;
+      }
 
       // Enemy AI retarget throttle for smooth 160+ unit performance
       e.retargetTimer = (e.retargetTimer || 0) - dt;
@@ -1948,6 +1953,7 @@ export class BattleWorld {
       }
 
       this.resolveObstacles(e);
+      if (gaitActor) stepGaitWorld(e.gait, dt, e.x, e.y, e.x-gx, e.y-gy, {dirX:e.facingX});
     }
   }
 

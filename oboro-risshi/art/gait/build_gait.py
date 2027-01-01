@@ -162,6 +162,11 @@ SPEAR = {
        'farAnkle':(37.,225.),'nearSole':(136.,234.),'farSole':(33.,239.)}
 }
 
+# The red troops have exactly the same source alpha geometry as their allied
+# counterparts. Reuse cut coordinates, never the allied painting or a runtime tint.
+ENEMY_SWORD = dict(SWORD, id='enemySword', maskId='sword', file='gait-enemy-sword.webp')
+ENEMY_SPEAR = dict(SPEAR, id='enemySpear', maskId='spear', file='gait-enemy-spear.webp')
+
 def load_melee(name):
     return Image.open(SPRITES / ('ally_' + name + '.webp')).convert('RGBA')
 
@@ -229,7 +234,7 @@ def inflate(poly_pts):
     return poly_pts
 
 def locked_weapon(spec, x, y):
-    return spec['id'] == 'spear' and x < 64 and abs(y-(161.-x*.31)) < 5.
+    return spec.get('maskId',spec['id']) == 'spear' and x < 64 and abs(y-(161.-x*.31)) < 5.
 
 
 def part_order(spec):
@@ -317,7 +322,7 @@ def build_parts(spec, im):
                             return
                         if locked_weapon(spec, xx, yy):
                             return
-                        if spec['id'] in ('sword', 'spear', 'toudou','mio') and abs(xx-x) > 3:
+                        if spec.get('maskId',spec['id']) in ('sword', 'spear', 'toudou','mio') and abs(xx-x) > 3:
                             return
                         if o is not None and order[o] > my:
                             F[yy][xx] = True
@@ -441,13 +446,15 @@ def main():
           (BOW_CARRY, lambda: carry_cell('ally-bow-motion.webp')),
           (BOW_TEN, lambda: carry_cell('ally-archer-face-10.webp')),
           (SWORD, lambda: load_melee('sword')), (SPEAR, lambda: load_melee('spear')),
+          (ENEMY_SWORD, lambda: Image.open(SPRITES/'enemy_ashigaru.webp').convert('RGBA')),
+          (ENEMY_SPEAR, lambda: Image.open(SPRITES/'enemy_spearman.webp').convert('RGBA')),
           (TOUDOU, lambda: Image.open(SPRITES/'officer_toudou.webp').convert('RGBA')),
           (MIO, lambda: Image.open(SPRITES/'officer_mio.webp').convert('RGBA'))):
         if selected and spec['id'] not in selected:
             continue
         im = loader()
         parts = build_parts(spec, im)
-        atlas_name = 'gait-%s.webp' % spec['id']
+        atlas_name = spec.get('file', 'gait-%s.webp' % spec['id'])
         meta, atlas = pack(spec, parts, SPRITES / atlas_name)
         recomposed = recompose(spec, parts, im.width, im.height)
         # Pixel check: visible pixels of the recomposition must equal the source art.

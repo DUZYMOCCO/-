@@ -91,7 +91,9 @@ export const GAIT_ATLAS = {
 "sword":{"image":"gait-sword.webp","atlasSize":[383,163],"origin":[78.0,231.47826086956522],"scale":0.38016528925619836,"parts":{"farFoot":{"rect":[2,2,22,22],"pivot":[11.0,6.0]},"farShin":{"rect":[26,2,40,38],"pivot":[19.0,3.0]},"farThigh":{"rect":[68,2,51,46],"pivot":[33.0,10.0]},"nearFoot":{"rect":[121,2,34,19],"pivot":[9.0,4.0]},"nearShin":{"rect":[157,2,36,40],"pivot":[19.0,3.0]},"nearThigh":{"rect":[195,2,40,43],"pivot":[11.0,12.0]},"torso":{"rect":[237,2,144,159],"pivot":[56.0,147.0]}},"joints":{"pelvis":[62.0,153.0],"nearHip":[76.0,153.0],"farHip":[48.0,153.0],"nearKnee":[91.0,180.0],"farKnee":[28.0,185.0],"nearAnkle":[88.0,215.0],"farAnkle":[17.0,220.0],"nearSole":[96.0,225.0],"farSole":[13.0,235.0]}},
 "spear":{"image":"gait-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}},
 "toudou":{"image":"gait-toudou.webp","atlasSize":[373,263],"origin":[78.5,276.75],"scale":0.3902439024390244,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[17.0,8.0]},"farShin":{"rect":[34,2,51,44],"pivot":[22.0,11.0]},"farThigh":{"rect":[87,2,51,35],"pivot":[33.0,2.0]},"nearFoot":{"rect":[140,2,38,19],"pivot":[11.0,4.0]},"nearShin":{"rect":[2,48,51,46],"pivot":[16.0,6.0]},"nearThigh":{"rect":[55,48,43,43],"pivot":[3.0,10.0]},"torso":{"rect":[100,48,124,213],"pivot":[69.0,190.0]},"action":{"rect":[226,48,145,74],"pivot":[28.0,7.0]}},"joints":{"pelvis":[75.0,196.0],"nearHip":[91.0,196.0],"farHip":[57.0,196.0],"nearKnee":[113.0,222.0],"farKnee":[39.0,230.0],"nearAnkle":[111.0,260.0],"farAnkle":[25.0,265.0],"nearSole":[118.0,273.0],"farSole":[19.0,279.0],"action":[34.0,174.0]}},
-"mio":{"image":"gait-mio.webp","atlasSize":[344,182],"origin":[74.0,251.51999999999998],"scale":0.3816793893129771,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[10.0,7.0]},"nearFoot":{"rect":[34,2,26,21],"pivot":[13.0,8.0]},"hem":{"rect":[62,2,96,80],"pivot":[59.0,1.0]},"torso":{"rect":[160,2,131,178],"pivot":[60.0,165.0]},"action":{"rect":[293,2,49,118],"pivot":[0.0,57.0]}},"joints":{"pelvis":[66.0,171.0],"nearHip":[55.0,174.0],"farHip":[75.0,172.0],"nearKnee":[51.0,209.0],"farKnee":[74.0,207.0],"nearAnkle":[54.0,243.0],"farAnkle":[73.0,238.0],"nearSole":[57.0,253.0],"farSole":[79.0,246.5],"hem":[66.0,171.0],"action":[93.0,95.0]}}
+"mio":{"image":"gait-mio.webp","atlasSize":[344,182],"origin":[74.0,251.51999999999998],"scale":0.3816793893129771,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[10.0,7.0]},"nearFoot":{"rect":[34,2,26,21],"pivot":[13.0,8.0]},"hem":{"rect":[62,2,96,80],"pivot":[59.0,1.0]},"torso":{"rect":[160,2,131,178],"pivot":[60.0,165.0]},"action":{"rect":[293,2,49,118],"pivot":[0.0,57.0]}},"joints":{"pelvis":[66.0,171.0],"nearHip":[55.0,174.0],"farHip":[75.0,172.0],"nearKnee":[51.0,209.0],"farKnee":[74.0,207.0],"nearAnkle":[54.0,243.0],"farAnkle":[73.0,238.0],"nearSole":[57.0,253.0],"farSole":[79.0,246.5],"hem":[66.0,171.0],"action":[93.0,95.0]}},
+"enemySword":{"image":"gait-enemy-sword.webp","atlasSize":[383,163],"origin":[78.0,231.47826086956522],"scale":0.38016528925619836,"parts":{"farFoot":{"rect":[2,2,22,22],"pivot":[11.0,6.0]},"farShin":{"rect":[26,2,40,38],"pivot":[19.0,3.0]},"farThigh":{"rect":[68,2,51,46],"pivot":[33.0,10.0]},"nearFoot":{"rect":[121,2,34,19],"pivot":[9.0,4.0]},"nearShin":{"rect":[157,2,36,40],"pivot":[19.0,3.0]},"nearThigh":{"rect":[195,2,40,43],"pivot":[11.0,12.0]},"torso":{"rect":[237,2,144,159],"pivot":[56.0,147.0]}},"joints":{"pelvis":[62.0,153.0],"nearHip":[76.0,153.0],"farHip":[48.0,153.0],"nearKnee":[91.0,180.0],"farKnee":[28.0,185.0],"nearAnkle":[88.0,215.0],"farAnkle":[17.0,220.0],"nearSole":[96.0,225.0],"farSole":[13.0,235.0]}},
+"enemySpear":{"image":"gait-enemy-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}}
 };
 /* ATLAS_JSON_END */
 
@@ -138,7 +140,7 @@ const BASE_ACTORS = Object.freeze({
   }),
 });
 
-export const GAIT_ACTORS = Object.freeze({
+const ALLIED_ACTORS = {
   ...BASE_ACTORS,
   archer: Object.freeze({...BASE_ACTORS.archer11,atlas:'archer',stride:39}),
   archer10: Object.freeze({...BASE_ACTORS.archer11,atlas:'archer10',stride:39}),
@@ -154,6 +156,11 @@ export const GAIT_ACTORS = Object.freeze({
   spear: Object.freeze({...BASE_ACTORS.archer11, atlas:'spear',
     stride:47, duty:.53, lift:4.4, hipDrop:3.6, bobAmp:.46,
     leanBase:.025, leanAmp:.008, launchDip:.60, turnLean:.035, gather:.51, anchorY:0 }),
+};
+export const GAIT_ACTORS = Object.freeze({
+  ...ALLIED_ACTORS,
+  enemySword: Object.freeze({...ALLIED_ACTORS.sword, atlas:'enemySword'}),
+  enemySpear: Object.freeze({...ALLIED_ACTORS.spear, atlas:'enemySpear'}),
 });
 
 // -------------------------------------------------------------- rig data ---
@@ -231,7 +238,8 @@ export function rigOf(actor) {
     rig.ground[leg] = so[1];              // painted sole line (hero's far foot sits 1px lower)
     rig.ankleDx[leg] = an[0] - so[0];     // ankle x relative to the sole reference point
     // Heel and ball sit exactly on the sole line (ankleH below the ankle); the toe tip is slightly raised.
-    rig.solePts[leg] = (SOLE_OUTLINE[actor] || SOLE_OUTLINE.archer11)[leg].map(([x, dy], i) => [x, i === 2 ? dy : rig.ankleH[leg]]);
+    const soleShape = actor === 'enemySword' ? 'sword' : actor === 'enemySpear' ? 'spear' : actor;
+    rig.solePts[leg] = (SOLE_OUTLINE[soleShape] || SOLE_OUTLINE.archer11)[leg].map(([x, dy], i) => [x, i === 2 ? dy : rig.ankleH[leg]]);
   }
   rig.restNear = rig.sole.near[0];
   rig.restFar = rig.sole.far[0];
@@ -295,6 +303,13 @@ export function archerGaitActor(u) {
 }
 
 export function isGaitArcher(u) { return archerGaitActor(u) !== null; }
+
+export function enemyGaitActor(e) {
+  if (!e || e.isYokai || e.isBoss) return null;
+  return e.typeId === 'ashigaru' && e.weapon === 'katana' ? 'enemySword'
+    : e.typeId === 'spearman' && e.weapon === 'spear' ? 'enemySpear'
+    : null;
+}
 
 export function gaitActorFor(u, isPlayer) {
   if (isPlayer) return 'hero';
@@ -813,7 +828,7 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
     mixY = dy / moved;
   }
   // A steep step covers less map distance than a long horizontal stride.
-  const melee = g.actor === 'sword' || g.actor === 'spear' || g.actor === 'toudou';
+  const melee = g.actor === 'sword' || g.actor === 'spear' || g.actor === 'toudou' || g.actor === 'enemySword' || g.actor === 'enemySpear';
   const robe = g.actor === 'mio';
   stepGait(g, dt, moved * (1 + (robe ? 1.15 : melee ? 1.4 : .9) * Math.abs(mixY)), options);
   g.dist = actual + moved;
