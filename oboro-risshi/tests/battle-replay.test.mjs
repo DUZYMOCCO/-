@@ -5,7 +5,7 @@ import {BattleReplay, captureBattleView, replaySceneAt, replayAllies, REPLAY_MAX
 function battle() {
   return {
     player: {x:0,y:0,slashAnim:.1}, stage:{id:1}, stats:{rank:{},harmony:{}}, time:0, camX:0,camY:0,
-    allies:[{id:'ally',name:'test',alive:true,isPeer:true,x:10,y:20,attackMotion:{key:'bow',elapsed:.13,dir:1,target:{secret:true}}}],
+    allies:[{id:'ally',name:'test',alive:true,isPeer:true,x:10,y:20,appearance:{role:'archer',tile:10,variant:0},attackMotion:{key:'bow',elapsed:.13,dir:1,target:{secret:true}}}],
     enemies:[], pillars:[], rifts:[], projectiles:[{x:12,y:13,vx:1,owner:{hurtFlash:.2,hidden:1}}],
   };
 }
@@ -20,6 +20,8 @@ test('replay caps time/data and never retains simulation actors as effect owners
   assert.notEqual(f.allies[0],w.allies[0]);
   assert.deepEqual(f.projectiles[0].owner,{hurtFlash:.2});
   assert.equal(f.allies[0].attackMotion.target,undefined);
+  assert.notEqual(f.allies[0].appearance,w.allies[0].appearance);
+  assert.deepEqual(f.allies[0].appearance,{role:'archer',tile:10,variant:0});
   assert.deepEqual(f.consumeDecals(),[]);
 });
 
@@ -37,6 +39,8 @@ test('deterministic scrubbing interpolates positions and preserves discrete pose
   const half = replaySceneAt(frames,.5,'ally');
   assert.equal(half.camX,20);
   assert.equal(half.camY,-14);
+  assert.equal(half.replayFocus,true);
+  assert.equal(replaySceneAt(frames,.5).replayFocus,undefined);
   assert.equal(half.allies[0].attackMotion.elapsed,.13);
   assert.equal(half.projectiles.length,1);
   assert.equal(replaySceneAt(frames,1,'ally').projectiles.length,0);

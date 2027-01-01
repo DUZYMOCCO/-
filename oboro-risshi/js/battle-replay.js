@@ -32,6 +32,10 @@ function unitView(source) {
     swingAnim: source.swingAnim,
     attackMotion: null,
   };
+  if (source.appearance) {
+    const {role, tile, variant} = source.appearance;
+    dest.appearance = {role, tile, variant};
+  }
   if (source.attackMotion) {
     const {key, elapsed, dir} = source.attackMotion;
     dest.attackMotion = {key, elapsed, dir};
@@ -139,7 +143,7 @@ export function replaySceneAt(frames, elapsed, followId) {
   if (followId) {
     let follow = scene.allies.find(u => u.id === followId);
     for (let j = low - 1; !follow && j >= 0; j--) follow = frames[j].view.allies.find(u => u.id === followId);
-    if (follow) { scene.camX = follow.x; scene.camY = follow.y - 34; }
+    if (follow) { scene.camX = follow.x; scene.camY = follow.y - 34; scene.replayFocus = true; }
   }
   return scene;
 }

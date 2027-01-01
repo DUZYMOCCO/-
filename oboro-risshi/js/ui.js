@@ -18,9 +18,9 @@ import {
   allySkillProfile,
 } from './rules.js?v=12';
 import { BattleWorld } from './world.js?v=12';
-import { BattleRenderer } from './renderer.js?v=10';
+import { BattleRenderer } from './renderer.js?v=13';
 import { sfx, unlockSfx } from './audio.js?v=6';
-import { spriteBank } from './sprites.js?v=9';
+import { spriteBank } from './sprites.js?v=13';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {

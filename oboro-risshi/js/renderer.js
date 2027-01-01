@@ -6,7 +6,7 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=9';
+import { spriteBank } from './sprites.js?v=13';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 
 const INK = '#151013';
@@ -301,12 +301,13 @@ export class BattleRenderer {
     ctx.fillStyle = this.palette.isNight ? '#0a0812' : '#261e16';
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
+    const cameraScale = this.scale * (world.replayFocus ? 1.35 : 1);
     const sx = world.shake > 0.2 ? (Math.random() - 0.5) * world.shake * 1.5 : 0;
     const sy = world.shake > 0.2 ? (Math.random() - 0.5) * world.shake * 1.5 : 0;
 
     ctx.save();
     ctx.translate(this.viewW * 0.5 + sx, this.viewH * 0.5 + sy);
-    ctx.scale(this.scale, this.scale);
+    ctx.scale(cameraScale, cameraScale);
     ctx.translate(-world.camX, -world.camY);
 
     // 1. Baked terrain + live river ripples + decals
@@ -343,8 +344,8 @@ export class BattleRenderer {
     }
 
     // 4. Y-SORT all visible 2.5D standing entities (viewport-culled for silky 160+ unit FPS!)
-    const halfW = (this.viewW * 0.5) / this.scale + 160;
-    const halfH = (this.viewH * 0.5) / this.scale + 220;
+    const halfW = (this.viewW * 0.5) / cameraScale + 160;
+    const halfH = (this.viewH * 0.5) / cameraScale + 220;
     const minX = world.camX - halfW;
     const maxX = world.camX + halfW;
     const minY = world.camY - halfH;

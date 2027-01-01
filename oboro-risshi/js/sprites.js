@@ -123,7 +123,7 @@ class SpriteBank {
           this.battleFaces.set(tile, {img, cellW: 360, cellH: 240});
         }
       };
-      img.src = BASE + 'ally-archer-face-' + tile + '.webp';
+      img.src = BASE + 'ally-archer-face-' + tile + '.webp?v=13';
     }
     return this.battleFaces.get(tile);
   }

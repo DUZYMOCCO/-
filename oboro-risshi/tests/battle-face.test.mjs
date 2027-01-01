@@ -18,12 +18,21 @@ test('only the two visible peer portraits request art; failed/pending loads keep
   Object.assign(img,{naturalWidth:1440,naturalHeight:240});
   img.onload();
   assert.equal(spriteBank.archerFaceFor(unit,false).cellW,360);
-  assert.match(requested[0][0],/face-10.webp$/);
+  assert.match(requested[0][0],/face-10\.webp\?v=\d+$/);
   const other={...unit,appearance:{...unit.appearance,tile:11}};
   spriteBank.archerFaceFor(other,false);
-  assert.match(requested[1][0],/face-11.webp$/);
+  assert.match(requested[1][0],/face-11\.webp\?v=\d+$/);
   requested[1][1].onload(); // invalid dimensions: preserve fallback
   assert.equal(spriteBank.archerFaceFor(other,false),null);
   assert.equal(requested.length,2);
   delete globalThis.Image;
+});
+
+test('hub preloads the exact sprite bank instance consumed by the renderer', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const url = (f) => new URL('../js/' + f, import.meta.url);
+  const [ui, renderer] = await Promise.all([readFile(url('ui.js'), 'utf8'), readFile(url('renderer.js'), 'utf8')]);
+  const specifier = /from '(\.\/sprites\.js\?v=\d+)'/;
+  assert.ok(ui.match(specifier));
+  assert.equal(ui.match(specifier)?.[1], renderer.match(specifier)?.[1]);
 });
