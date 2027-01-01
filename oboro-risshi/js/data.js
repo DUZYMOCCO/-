@@ -243,40 +243,76 @@ export const ENEMY_TYPES = {
   },
 };
 
-// 上官（藤堂厳・白川澪）— 敵大軍の前では単独無双できない現実的な戦力
-export const OFFICERS = [
+// 物語の主要キャラ4名（別枠NPC・戦死せず気絶扱い・ストーリー進行で自動成長）
+export const STORY_NPCS = [
+  {
+    id: 'genta',
+    name: '源太',
+    role: '同期・槍',
+    weapon: 'spear',
+    portraitId: 'genta',
+    baseHp: 112,
+    baseAtk: 10,
+    hpPerStage: 26,
+    atkPerStage: 4,
+    speed: 100,
+    range: 46,
+    cooldown: 0.98,
+    color: '#2563eb',
+    trim: '#93c5fd',
+    isOfficer: false,
+  },
+  {
+    id: 'sayo',
+    name: '小夜',
+    role: '同期・弓',
+    weapon: 'bow',
+    portraitId: 'sayo',
+    baseHp: 88,
+    baseAtk: 9,
+    hpPerStage: 20,
+    atkPerStage: 3.5,
+    speed: 98,
+    range: 245,
+    cooldown: 1.42,
+    color: '#0f766e',
+    trim: '#5eead4',
+    isOfficer: false,
+  },
   {
     id: 'toudou',
     name: '藤堂 厳',
     role: '武門隊長',
     weapon: 'katana',
-    hp: 215,
-    atk: 17,
+    portraitId: 'toudou',
+    baseHp: 215,
+    baseAtk: 17,
+    hpPerStage: 32,
+    atkPerStage: 4.5,
     speed: 96,
     range: 46,
     cooldown: 0.95,
     color: '#991b1b',
     trim: '#fbbf24',
+    isOfficer: true,
   },
   {
     id: 'mio',
     name: '白川 澪',
     role: '陰陽監察',
     weapon: 'talisman',
-    hp: 150,
-    atk: 16,
+    portraitId: 'mio',
+    baseHp: 150,
+    baseAtk: 16,
+    hpPerStage: 24,
+    atkPerStage: 4,
     speed: 98,
     range: 225,
-    cooldown: 1.55,
+    cooldown: 1.52,
     color: '#4338ca',
     trim: '#e0e7ff',
+    isOfficer: true,
   },
-];
-
-// 初期同僚の核となる2人（戦死すれば永久に失われる）
-export const INITIAL_CORE_PEERS = [
-  { id: 'peer_genta', name: '源太', weapon: 'spear', portraitId: 'genta' },
-  { id: 'peer_sayo', name: '小夜', weapon: 'bow', portraitId: 'sayo' },
 ];
 
 export const STAGES = [
@@ -315,7 +351,7 @@ export const STAGES = [
       { x: 1120, y: 940, r: 24, kind: 'torii_post' },
     ],
     miasmaRifts: [],
-    alliesExtra: 4,
+    alliesExtra: 2,
     waves: [
       { spawns: [{ type: 'ashigaru', count: 16 }, { type: 'spearman', count: 6 }, { type: 'archer', count: 4 }] },
       { spawns: [{ type: 'ashigaru', count: 18 }, { type: 'spearman', count: 8 }, { type: 'archer', count: 5 }] },
@@ -354,7 +390,7 @@ export const STAGES = [
       { x: 1560, y: 980, r: 28, kind: 'lantern' },
     ],
     miasmaRifts: [{ x: 1750, y: 740, hp: 190, radius: 34 }],
-    alliesExtra: 5,
+    alliesExtra: 3,
     waves: [
       { spawns: [{ type: 'ashigaru', count: 16 }, { type: 'spearman', count: 6 }, { type: 'archer', count: 5 }] },
       { spawns: [{ type: 'ashigaru', count: 10 }, { type: 'gaki', count: 14 }, { type: 'oni_minor', count: 4 }] },
@@ -397,7 +433,7 @@ export const STAGES = [
       { x: 1680, y: 420, hp: 230, radius: 34 },
       { x: 1680, y: 1060, hp: 230, radius: 34 },
     ],
-    alliesExtra: 5,
+    alliesExtra: 3,
     waves: [
       { spawns: [{ type: 'ashigaru', count: 14 }, { type: 'gaki', count: 12 }, { type: 'kitsune', count: 5 }] },
       { spawns: [{ type: 'ghost_samurai', count: 12 }, { type: 'gaki', count: 10 }, { type: 'kitsune', count: 6 }, { type: 'oni_minor', count: 4 }] },
@@ -441,7 +477,7 @@ export const STAGES = [
       { x: 1780, y: 750, hp: 280, radius: 36 },
       { x: 1700, y: 1120, hp: 260, radius: 36 },
     ],
-    alliesExtra: 6,
+    alliesExtra: 4,
     waves: [
       { spawns: [{ type: 'ghost_samurai', count: 14 }, { type: 'kitsune', count: 6 }, { type: 'spearman', count: 12 }] },
       { spawns: [{ type: 'tsuchigumo', count: 5 }, { type: 'oni_minor', count: 8 }, { type: 'gaki', count: 14 }, { type: 'ghost_samurai', count: 8 }] },
@@ -486,7 +522,7 @@ export const STAGES = [
       { x: 1760, y: 460, hp: 300, radius: 38 },
       { x: 1760, y: 1040, hp: 300, radius: 38 },
     ],
-    alliesExtra: 6,
+    alliesExtra: 4,
     waves: [
       { spawns: [{ type: 'ghost_samurai', count: 16 }, { type: 'kitsune', count: 8 }, { type: 'gaki', count: 14 }, { type: 'oni_minor', count: 6 }] },
       { spawns: [{ type: 'tsuchigumo', count: 6 }, { type: 'ghost_samurai', count: 14 }, { type: 'gaki', count: 16 }, { type: 'dai_oni', count: 1 }] },

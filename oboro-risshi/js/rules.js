@@ -10,10 +10,51 @@ import {
   ROSTER_SIZE,
   RECRUIT_NAMES,
   PEER_EPITHETS,
-  INITIAL_CORE_PEERS,
-} from './data.js?v=3';
+} from './data.js?v=4';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+function normalizeAngleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * 敵の矢を斬撃の扇範囲で叩き落とせるか判定（鬼火・味方矢は対象外）
+ */
+export function canDeflectProjectile({
+  playerX,
+  playerY,
+  facingAngle,
+  slashRange,
+  slashArc,
+  projX,
+  projY,
+  projKind,
+  projTeam,
+}) {
+  if (projTeam !== 'enemy' || projKind !== 'enemy_arrow') return false;
+  const dx = projX - playerX;
+  const dy = projY - playerY;
+  const d = Math.hypot(dx, dy);
+  if (d > slashRange + 22) return false;
+  if (d <= 32) return true;
+  const ang = Math.atan2(dy, dx);
+  return Math.abs(normalizeAngleDiff(ang, facingAngle)) <= slashArc * 0.65;
+}
+
+/**
+ * ストーリー進行度に応じた主要NPCの自動成長ステータス
+ */
+export function storyNpcStatsFor(npc, storyProgress = 0) {
+  const prog = Math.max(0, Math.min(STAGES.length, Math.floor(Number(storyProgress) || 0)));
+  return {
+    maxHp: Math.round(npc.baseHp + prog * (npc.hpPerStage || 0)),
+    atk: Math.round(npc.baseAtk + prog * (npc.atkPerStage || 0)),
+  };
+}
 
 export function epithetForSurvived(survived) {
   const s = Math.max(0, Math.floor(Number(survived) || 0));
@@ -67,10 +108,7 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
 export function createInitialRoster() {
   const used = new Set();
   const list = [];
-  for (let i = 0; i < INITIAL_CORE_PEERS.length; i++) {
-    list.push(createRecruitPeer(used, i + 1, INITIAL_CORE_PEERS[i]));
-  }
-  let idx = 3;
+  let idx = 1;
   while (list.length < ROSTER_SIZE) {
     list.push(createRecruitPeer(used, idx++));
   }
@@ -136,14 +174,21 @@ export function normalizeSave(raw) {
   }
 
   if (Array.isArray(raw.roster) && raw.roster.length > 0) {
-    const normalizedPeers = raw.roster.slice(0, ROSTER_SIZE).map((p, i) => {
+    // 旧セーブで名簿に入っていた主要キャラ（源太・小夜）を別枠NPCへ移行するため除外
+    const filtered = raw.roster.filter(p => {
+      if (!p) return false;
+      if (p.id === 'peer_genta' || p.id === 'peer_sayo') return false;
+      if ((p.name === '源太' || p.name === '小夜') && p.portraitId) return false;
+      return true;
+    });
+    const normalizedPeers = filtered.slice(0, ROSTER_SIZE).map((p, i) => {
       const survived = Math.max(0, Math.floor(Number(p.survived) || 0));
       const kills = Math.max(0, Math.floor(Number(p.kills) || 0));
       const weapon = ['katana', 'spear', 'bow'].includes(p.weapon) ? p.weapon : 'katana';
       return {
         id: String(p.id || `peer_norm_${i}`),
         name: String(p.name || RECRUIT_NAMES[i % RECRUIT_NAMES.length]),
-        portraitId: p.portraitId || null,
+        portraitId: null,
         weapon,
         level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
         survived,

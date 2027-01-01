@@ -94,6 +94,8 @@ class SpriteBank {
     if (isPlayer) return 'hero';
     if (u.id === 'toudou') return 'officer_toudou';
     if (u.id === 'mio') return 'officer_mio';
+    if (u.id === 'genta') return 'ally_spear';
+    if (u.id === 'sayo') return 'ally_bow';
     if (u.weapon === 'spear') return 'ally_spear';
     if (u.weapon === 'bow') return 'ally_bow';
     return 'ally_sword';

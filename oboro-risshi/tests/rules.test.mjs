@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE } from '../js/data.js?v=3';
+import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=4';
 import {
   createInitialSave,
   normalizeSave,
   computeHarmony,
   computePlayerStats,
   computeDamage,
+  canDeflectProjectile,
+  storyNpcStatsFor,
   rankForProgress,
   nextRankForProgress,
   skillUpgradeCost,
@@ -14,7 +16,7 @@ import {
   isStageUnlocked,
   resolveRosterAfterBattle,
   computeStageReward,
-} from '../js/rules.js?v=3';
+} from '../js/rules.js?v=4';
 
 test('harmony modes reward balanced Bu and Hou builds', () => {
   const unified = computeHarmony(3, 3);
@@ -170,10 +172,53 @@ test('all 5 stages deploy large enemy armies and finite small ally contingents',
   const stage1HasYokai = STAGES[0].waves.some(w => w.spawns.some(s => ENEMY_TYPES[s.type].isYokai));
   assert.equal(stage1HasYokai, false);
 
-  // Save migration protects corrupted / legacy v1 saves
-  const norm = normalizeSave({ merit: 300, clearedStages: [1, 1, 99], skills: { bu_blade: 99 } });
+  // Save migration protects corrupted / legacy v1-v2 saves and strips story NPCs from roster
+  const norm = normalizeSave({
+    merit: 300,
+    clearedStages: [1, 1, 99],
+    skills: { bu_blade: 99 },
+    roster: [
+      { id: 'peer_genta', name: '源太', portraitId: 'genta', weapon: 'spear', survived: 2 },
+      { id: 'peer_sayo', name: '小夜', portraitId: 'sayo', weapon: 'bow', survived: 2 },
+      { id: 'peer_x', name: '勘八', weapon: 'katana', survived: 3 },
+    ],
+  });
   assert.equal(norm.merit, 300);
   assert.deepEqual(norm.clearedStages, [1]);
   assert.equal(norm.roster.length, ROSTER_SIZE);
+  assert.equal(norm.roster.some(p => p.id === 'peer_genta' || p.id === 'peer_sayo'), false);
+  assert.equal(norm.roster.some(p => p.name === '勘八'), true);
   assert.equal(norm.skills.bu_blade, 12);
+});
+
+test('katana slash deflects incoming enemy arrows inside arc but not foxfire or ally arrows', () => {
+  const base = { playerX: 100, playerY: 100, facingAngle: 0, slashRange: 58, slashArc: 1.55 };
+  // Enemy arrow directly in front -> deflect!
+  assert.equal(canDeflectProjectile({ ...base, projX: 150, projY: 104, projKind: 'enemy_arrow', projTeam: 'enemy' }), true);
+  // Enemy arrow right behind at point-blank -> deflect!
+  assert.equal(canDeflectProjectile({ ...base, projX: 82, projY: 100, projKind: 'enemy_arrow', projTeam: 'enemy' }), true);
+  // Enemy arrow far behind -> miss
+  assert.equal(canDeflectProjectile({ ...base, projX: 40, projY: 100, projKind: 'enemy_arrow', projTeam: 'enemy' }), false);
+  // Enemy arrow out of range -> miss
+  assert.equal(canDeflectProjectile({ ...base, projX: 220, projY: 100, projKind: 'enemy_arrow', projTeam: 'enemy' }), false);
+  // Yokai foxfire -> cannot deflect
+  assert.equal(canDeflectProjectile({ ...base, projX: 140, projY: 100, projKind: 'foxfire', projTeam: 'enemy' }), false);
+  // Ally arrow -> cannot deflect
+  assert.equal(canDeflectProjectile({ ...base, projX: 140, projY: 100, projKind: 'arrow', projTeam: 'ally' }), false);
+});
+
+test('story NPCs are separate from recruit roster and grow automatically with story progress', () => {
+  assert.equal(STORY_NPCS.length, 4);
+  const ids = STORY_NPCS.map(n => n.id);
+  assert.deepEqual(ids, ['genta', 'sayo', 'toudou', 'mio']);
+
+  const save = createInitialSave();
+  assert.equal(save.roster.length, ROSTER_SIZE);
+  assert.equal(save.roster.some(p => p.name === '源太' || p.name === '小夜'), false);
+
+  const genta = STORY_NPCS.find(n => n.id === 'genta');
+  const early = storyNpcStatsFor(genta, 0);
+  const late = storyNpcStatsFor(genta, 4);
+  assert.ok(late.maxHp > early.maxHp);
+  assert.ok(late.atk > early.atk);
 });

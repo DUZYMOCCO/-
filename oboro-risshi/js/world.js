@@ -1,9 +1,9 @@
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, OFFICERS } from './data.js?v=3';
-import { computePlayerStats, computeDamage, computeStageReward } from './rules.js?v=3';
-import { sfx } from './audio.js?v=3';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=4';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor } from './rules.js?v=4';
+import { sfx } from './audio.js?v=4';
 
 const MAX_ACTIVE_ENEMIES = 68;
 const MAX_PARTICLES = 140;
@@ -190,9 +190,18 @@ export class BattleWorld {
 
   spawnInitialAllies() {
     this.allies = [];
+    const storyProgress = Math.max(this.save.bestStage || 0, this.stage.id - 1);
 
-    // 1. 上官2名（藤堂厳・白川澪）
-    OFFICERS.forEach((c, idx) => {
+    // 1. 物語の主要キャラ4名（別枠NPC・戦死せず気絶扱い・ストーリー進行で自動成長）
+    const npcOffsets = [
+      { x: 48, y: -74 },
+      { x: -34, y: 78 },
+      { x: 82, y: -32 },
+      { x: -26, y: -42 },
+    ];
+    STORY_NPCS.forEach((c, idx) => {
+      const off = npcOffsets[idx] || { x: -40, y: 0 };
+      const st = storyNpcStatsFor(c, storyProgress);
       this.allies.push({
         id: c.id,
         peerId: null,
@@ -200,23 +209,25 @@ export class BattleWorld {
         displayName: c.name,
         role: c.role,
         weapon: c.weapon,
-        x: clamp(this.player.x + (idx === 0 ? 75 : -25), 120, MAP_WIDTH - 120),
-        y: clamp(MAP_HEIGHT * 0.5 + (idx === 0 ? -52 : 54), 140, MAP_HEIGHT - 140),
+        x: clamp(this.player.x + off.x, 120, MAP_WIDTH - 120),
+        y: clamp(MAP_HEIGHT * 0.5 + off.y, 140, MAP_HEIGHT - 140),
         vx: 0,
         vy: 0,
-        radius: 17,
-        hp: c.hp,
-        maxHp: c.hp,
-        atk: c.atk,
+        radius: c.isOfficer ? 17 : 15,
+        hp: st.maxHp,
+        maxHp: st.maxHp,
+        atk: st.atk,
         speed: c.speed,
         range: c.range,
         cooldown: c.cooldown,
         atkTimer: Math.random() * 0.5,
         color: c.color,
         trim: c.trim,
-        isOfficer: true,
+        isStoryNpc: true,
+        isOfficer: c.isOfficer,
         isPeer: false,
         isRecruit: false,
+        fainted: false,
         facingX: 1,
         facingAngle: 0,
         walkPhase: Math.random() * Math.PI * 2,
@@ -231,7 +242,7 @@ export class BattleWorld {
       });
     });
 
-    // 2. 同僚名簿8名（戦死したらパーマデスで二度と戻らない）
+    // 2. 同僚名簿8名（一般新兵のみ・戦死したらパーマデスで二度と戻らない）
     const roster = this.save.roster || [];
     roster.forEach((peer, idx) => {
       const col = idx % 2;
@@ -262,9 +273,11 @@ export class BattleWorld {
         atkTimer: Math.random() * 0.7,
         color: peer.color || '#2b4c7e',
         trim: peer.trim || '#e2e8f0',
+        isStoryNpc: false,
         isOfficer: false,
         isPeer: true,
         isRecruit: false,
+        fainted: false,
         facingX: 1,
         facingAngle: 0,
         walkPhase: Math.random() * Math.PI * 2,
@@ -280,7 +293,7 @@ export class BattleWorld {
     });
 
     // 3. 有限の一般味方兵（補充なし）
-    const extraCount = this.stage.alliesExtra || 4;
+    const extraCount = this.stage.alliesExtra || 2;
     for (let i = 0; i < extraCount; i++) {
       const roll = i % 3;
       const weapon = roll === 0 ? 'bow' : roll === 1 ? 'spear' : 'katana';
@@ -305,9 +318,11 @@ export class BattleWorld {
         atkTimer: Math.random() * 0.8,
         color: '#2c415e',
         trim: '#cbd5e1',
+        isStoryNpc: false,
         isOfficer: false,
         isPeer: false,
         isRecruit: true,
+        fainted: false,
         facingX: 1,
         facingAngle: 0,
         walkPhase: Math.random() * Math.PI * 2,
@@ -528,9 +543,33 @@ export class BattleWorld {
   handleAllyDeath(ally) {
     ally.hp = 0;
     ally.alive = false;
+
+    if (ally.isStoryNpc) {
+      // 主要キャラは戦死せず「気絶」扱い（その戦のみ離脱、ストーリーに支障を出さない）
+      ally.fainted = true;
+      this.dyingUnits.push({
+        kind: 'human',
+        unit: { id: ally.id, weapon: ally.weapon },
+        fainted: true,
+        x: ally.x,
+        y: ally.y,
+        vx: -ally.facingX * 28,
+        vy: randRange(-12, 12),
+        facingX: ally.facingX,
+        rotDir: ally.facingX >= 0 ? -1 : 1,
+        life: 0.72,
+        maxLife: 0.72,
+      });
+      this.spawnBurst(ally.x, ally.y - 14, '#fde68a', 8, 70, 3.2);
+      this.addPopup(ally.x, ally.y - 54, `${ally.name} 気絶…`, '#fcd34d', 16, 1.45);
+      this.queueChatter(ally.name, 'くっ……意識が……すまん、あとは頼む……！', 2.8);
+      return;
+    }
+
     this.dyingUnits.push({
       kind: 'human',
       unit: { id: ally.id, weapon: ally.weapon },
+      fainted: false,
       x: ally.x,
       y: ally.y,
       vx: -ally.facingX * randRange(55, 115),
@@ -548,14 +587,11 @@ export class BattleWorld {
       this.addPopup(ally.x, ally.y - 52, `${ally.name} 討死…`, '#fda4af', 16, 1.35);
       if (this.deathChatterCooldown <= 0) {
         this.deathChatterCooldown = 4.5;
-        const survivor = this.allies.find(o => o.alive && (o.isOfficer || o.isPeer) && o !== ally);
+        const survivor = this.allies.find(o => o.alive && (o.isStoryNpc || o.isPeer) && o !== ally);
         if (survivor) {
           this.queueChatter(survivor.name, `${ally.name}がやられた……！ 気を抜くな、押し返すぞ！`, 3.0);
         }
       }
-    } else if (ally.isOfficer) {
-      this.addPopup(ally.x, ally.y - 52, `${ally.name} 重傷撤退!`, '#fca5a5', 17, 1.4);
-      this.queueChatter(ally.name, 'くっ……ここまでか……生き延びてくれ……', 3.0);
     }
   }
 
@@ -642,6 +678,37 @@ export class BattleWorld {
       if (Math.abs(angleDiff(ang, p.facingAngle)) > arc * 0.65) continue;
       hitAny = true;
       this.damageRift(r, Math.round(dmgBase * 0.85));
+    }
+
+    // 飛来する敵の矢を斬撃で叩き落とす（パリィ）
+    let deflectedCount = 0;
+    for (const pr of this.projectiles) {
+      if (pr.life <= 0) continue;
+      if (canDeflectProjectile({
+        playerX: p.x,
+        playerY: p.y,
+        facingAngle: p.facingAngle,
+        slashRange: range,
+        slashArc: arc,
+        projX: pr.x,
+        projY: pr.y,
+        projKind: pr.kind,
+        projTeam: pr.team,
+      })) {
+        pr.life = 0;
+        deflectedCount++;
+        this.spawnBurst(pr.x, pr.y, '#fde047', 7, 125, 3.2);
+        this.addPopup(pr.x, pr.y - 24, '弾!', '#fde047', 16, 0.62);
+      }
+    }
+    if (deflectedCount > 0) {
+      p.spirit = Math.min(p.maxSpirit, p.spirit + deflectedCount * 6);
+      this.battleMerit += deflectedCount * 3;
+      this.combo += deflectedCount;
+      this.comboTimer = 2.6;
+      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+      this.hitstop = Math.max(this.hitstop, 0.016);
+      sfx.deflect();
     }
 
     if (hitAny) {
@@ -1205,7 +1272,7 @@ export class BattleWorld {
       if (a.fearTimer > 0) a.fearTimer -= dt;
       if (a.inspiredTimer > 0) a.inspiredTimer -= dt;
 
-      if ((a.isPeer || a.isOfficer) && a.hp < a.maxHp * 0.4) {
+      if ((a.isPeer || a.isStoryNpc) && a.hp < a.maxHp * 0.4) {
         a.needsRescue = true;
         if (!a.rescueNotified) {
           a.rescueNotified = true;

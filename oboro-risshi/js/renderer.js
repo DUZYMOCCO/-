@@ -4,8 +4,8 @@
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=3';
-import { spriteBank } from './sprites.js?v=3';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=4';
+import { spriteBank } from './sprites.js?v=4';
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
@@ -582,8 +582,8 @@ export class BattleRenderer {
     const sp = key ? spriteBank.get(key) : null;
     ctx.save();
     ctx.translate(d.x, d.y);
-    ctx.globalAlpha = t * 0.92;
-    const fallAngle = (1 - t) * 1.35 * d.rotDir;
+    ctx.globalAlpha = d.fainted ? t * 0.72 + 0.16 : t * 0.92;
+    const fallAngle = (1 - t) * (d.fainted ? 1.15 : 1.35) * d.rotDir;
     ctx.rotate(fallAngle);
     ctx.scale(d.facingX, 1);
     if (sp) {
@@ -682,14 +682,14 @@ export class BattleRenderer {
         ctx.lineWidth = 2.8;
         ctx.strokeText('怯', x, topY - 10);
         ctx.fillText('怯', x, topY - 10);
-      } else if (u.isOfficer || (u.isPeer && (u.survived >= 3 || u.id === 'peer_genta' || u.id === 'peer_sayo'))) {
+      } else if (u.isStoryNpc || (u.isPeer && u.survived >= 3)) {
         ctx.font = 'bold 11px "Hiragino Mincho ProN", sans-serif';
         ctx.textAlign = 'center';
         ctx.strokeStyle = 'rgba(10,6,12,0.92)';
         ctx.lineWidth = 3;
         const lbl = u.epithet ? `${u.epithet}${u.name}` : u.name;
         ctx.strokeText(lbl, x, topY - 4);
-        ctx.fillStyle = u.isOfficer ? '#fde68a' : '#f8fafc';
+        ctx.fillStyle = u.isOfficer ? '#fde68a' : u.isStoryNpc ? '#bae6fd' : '#f8fafc';
         ctx.fillText(lbl, x, topY - 4);
       }
       if (u.hp < u.maxHp) {
@@ -1145,7 +1145,7 @@ export class BattleRenderer {
 
     for (const a of world.allies) {
       if (!a.alive) continue;
-      mc.fillStyle = a.needsRescue ? '#fb7185' : a.isOfficer ? '#fbbf24' : a.isPeer ? '#38bdf8' : '#60a5fa';
+      mc.fillStyle = a.needsRescue ? '#fb7185' : a.isStoryNpc ? '#fbbf24' : a.isPeer ? '#38bdf8' : '#60a5fa';
       mc.fillRect(a.x * sx - 1.5, a.y * sy - 1.5, 3, 3);
     }
 

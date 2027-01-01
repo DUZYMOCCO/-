@@ -69,6 +69,11 @@ export const sfx = {
     playTone(980, 740, 0.07, 'sine', 0.055);
     playTone(1460, 1180, 0.06, 'triangle', 0.035, 0.02);
   },
+  deflect() {
+    // 矢を叩き落とす鋭い金属音
+    playTone(1720, 980, 0.09, 'triangle', 0.085);
+    playTone(2480, 1620, 0.07, 'sine', 0.055, 0.01);
+  },
   talisman() {
     playTone(620, 1120, 0.11, 'sine', 0.045);
     playTone(930, 1480, 0.09, 'triangle', 0.03, 0.02);

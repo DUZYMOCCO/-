@@ -3,7 +3,7 @@
  * 戦闘ボタンは4つ（斬撃・破魔符・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=3';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=4';
 import {
   createInitialSave,
   normalizeSave,
@@ -13,11 +13,11 @@ import {
   upgradeSkill,
   nextRankForProgress,
   isStageUnlocked,
-} from './rules.js?v=3';
-import { BattleWorld } from './world.js?v=3';
-import { BattleRenderer } from './renderer.js?v=3';
-import { sfx, unlockSfx } from './audio.js?v=3';
-import { spriteBank } from './sprites.js?v=3';
+} from './rules.js?v=4';
+import { BattleWorld } from './world.js?v=4';
+import { BattleRenderer } from './renderer.js?v=4';
+import { sfx, unlockSfx } from './audio.js?v=4';
+import { spriteBank } from './sprites.js?v=4';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
