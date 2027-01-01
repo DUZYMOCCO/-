@@ -294,10 +294,16 @@ export function fieldControls(host,callbacks){
     fastDetail.textContent=fastTravelNote(reason,s.driveProfile,s);
   }
   function syncMapActions(){
+    const transfer=q('#map-transfer-route'),actions=q('.map-route-actions');
+    const marker=selected?byId[selected]:null;
+    transfer.hidden=!marker;
+    actions.hidden=!marker;
+    transfer.textContent=marker?fieldPlaceName(s)+' → '+marker.name:'';
+    fastButton.setAttribute('aria-label',marker?marker.name+'へ高速移動':'高速移動');
     const auto=host.autoGoal??null;
     const view=mapSelectionState(s,selected,byId,auto),follow=mapFollowState(s,arrivalHere(),byId,auto);
-    pinButton.disabled=view.pinDisabled;pinButton.textContent=view.pinLabel;
-    followButton.disabled=follow.disabled;followButton.textContent=follow.text;
+    pinButton.disabled=view.pinDisabled;pinButton.textContent=view.sameAsDestination?'案内中':'道案内を出す';
+    followButton.disabled=follow.disabled;followButton.hidden=follow.disabled;followButton.textContent=follow.text;
   }
   function choose(id){
     selected=isMapPinMarker(byId[id])?id:null;
@@ -316,6 +322,16 @@ export function fieldControls(host,callbacks){
       detail.hidden=!digNote&&(!row||!s.survey);
       detail.textContent=digNote||(!detail.hidden?row.terrain+' ｜ '+surveyStatus[stamp]
         +'。'+row.note+' 工房で '+MATERIALS[row.material]+' ×'+row.amount+'。':'');
+    }
+    const chart=q('#chart'),route=chart.querySelector('#map-selected-link');
+    const here=mapHereInfo(s).here;
+    if(route){
+      q('#map-direction-key').hidden=!selected||!here;
+      if(selected&&here){
+        const pin=mapPoint(byId[selected].x,byId[selected].z);
+        for(const [key,value] of Object.entries({x1:here.x,y1:here.z,x2:pin.x,y2:pin.z}))route.setAttribute(key,value);
+        route.style.display='';
+      }else route.style.display='none';
     }
     updateFastTravel(selected);
     syncMapActions();
@@ -427,7 +443,7 @@ export function fieldControls(host,callbacks){
     const el=q('#chart'),px=x=>mapPoint(x,0).x,pz=z=>mapPoint(0,z).z;
     const point=([x,z])=>px(x)+','+pz(z);
     const lines=roads.map(r=>'<polyline points="'+r.map(point).join(' ')+'" fill="none" stroke="#80562f" stroke-width=".56" stroke-dasharray="1.38 .5"/>').join('');
-    el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'</svg>';
+    el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'<line id="map-selected-link" vector-effect="non-scaling-stroke" stroke="#176477" stroke-width="2.4" stroke-dasharray="6 4" style="display:none"/></svg>';
     const marks=mapHereInfo(s),pins=[];
     for(const m of [...markers,...SEA_ROUTE_MARKERS]){
       if(!isMapPinMarker(m))continue;

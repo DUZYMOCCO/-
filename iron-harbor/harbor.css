@@ -14,6 +14,9 @@ body{touch-action:auto}
 #field-menu{align-items:start;grid-template-columns:minmax(0,1fr);overflow-x:hidden;overscroll-behavior:contain}
 .folio{min-width:0}
 #field-close,#field-pin,#field-fast-travel,#field-follow,#scavenge-sound{min-height:44px}
+.map-transfer-route{font-weight:700;font-size:.83rem;margin:.35rem 0;color:inherit}
+.map-route-actions[hidden]{display:none!important}
+.map-expedition-note{margin:.2rem 0 .55rem;font-size:.8rem}
 .map-route-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .map-route-actions button{flex:0 1 auto;padding-inline:9px}
 .map-route-actions #field-pin{margin-top:0}
