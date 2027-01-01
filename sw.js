@@ -1,9 +1,9 @@
 // Install the studio shell only. Game files are saved as they are requested in play.
 // Reading game metadata for the hub's cards never opens a game's asset cache.
 
-const SHELL_VERSION = 'v246';
+const SHELL_VERSION = 'v247';
 const SHELL_CACHE = 'studio-shell-' + SHELL_VERSION;
-const GAME_IDS = ['iron-harbor', 'iron-journey', 'iron-squad', 'muscle-detective', 'dada-survivor', 'color-ants', 'sudoku', 'elevator-50f', 'midnight-school', 'midnight-konbini', 'konbini-3d', 'tokorozawa-drive', 'math-runner', 'zombie-tps', 'side-action', 'abyss-depth-lab', 'zombie-rogue'];
+const GAME_IDS = ['iron-harbor', 'iron-journey', 'iron-squad', 'muscle-detective', 'dada-survivor', 'color-ants', 'sudoku', 'elevator-50f', 'midnight-school', 'midnight-konbini', 'konbini-3d', 'tokorozawa-drive', 'math-runner', 'zombie-tps', 'side-action', 'abyss-depth-lab', 'zombie-rogue', 'oboro-risshi'];
 // ハブから外したゲーム。GAME_IDS からは消えたが、端末に残っているキャッシュを消すためだけに残す。
 const RETIRED_GAME_IDS = ['kenshi-proto', 'bot-commander', 'kenshi-next', 'abyss-dive'];
 

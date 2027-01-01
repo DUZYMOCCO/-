@@ -1,0 +1,974 @@
+/* 朧京立志伝 — スマホ縦横両対応・和風UI（墨・和紙・朱・金・蒼炎・紫霧） */
+
+.oboro-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #120e16;
+  color: #f6efe2;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.oboro-root * {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.oboro-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.oboro-hidden {
+  display: none !important;
+}
+
+/* ====== 共通和風ボタン ====== */
+.ob-btn {
+  appearance: none;
+  border: 1.5px solid rgba(235, 200, 128, 0.65);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(164, 38, 34, 0.94), rgba(110, 22, 24, 0.96));
+  color: #fff6e6;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  padding: 13px 22px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 232, 185, 0.35);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.ob-btn:active {
+  transform: scale(0.96);
+  filter: brightness(1.12);
+}
+
+.ob-btn.ghost {
+  background: rgba(20, 16, 24, 0.72);
+  border-color: rgba(226, 210, 184, 0.38);
+  color: #e8decb;
+  font-size: 13px;
+  padding: 9px 16px;
+  letter-spacing: 0.08em;
+}
+
+.ob-btn.gold {
+  background: linear-gradient(180deg, #d19b3c, #996518);
+  border-color: #fde68a;
+  color: #16100b;
+}
+
+/* ====== タイトル画面 ====== */
+.ob-title-screen {
+  background-color: #120e16;
+  background-image:
+    linear-gradient(180deg, rgba(14, 10, 20, 0.25) 0%, rgba(14, 10, 20, 0.45) 55%, rgba(12, 8, 16, 0.88) 100%),
+    url('../assets/title-bg.jpg');
+  background-size: cover;
+  background-position: 62% center;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  justify-content: space-between;
+}
+
+.ob-title-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ob-title-brand {
+  margin-top: auto;
+  margin-bottom: 22px;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.92), 0 0 28px rgba(139, 44, 208, 0.45);
+}
+
+.ob-title-kicker {
+  display: inline-block;
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  color: #fde68a;
+  border-left: 3px solid #dc2626;
+  padding-left: 8px;
+  margin-bottom: 8px;
+  background: rgba(16, 12, 22, 0.48);
+  padding-right: 8px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.ob-title-main {
+  font-size: clamp(38px, 11vw, 56px);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1.08;
+  margin: 0;
+  color: #fff6e6;
+}
+
+.ob-title-sub {
+  margin-top: 8px;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  color: #e4d8c3;
+}
+
+.ob-title-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 300px;
+}
+
+/* ====== 軍議（キャンプ） ====== */
+.ob-camp-screen {
+  background:
+    linear-gradient(180deg, rgba(16, 12, 22, 0.84) 0%, rgba(20, 15, 26, 0.9) 100%),
+    url('../assets/title-bg.jpg') center/cover no-repeat;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 10px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.ob-camp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(235, 200, 128, 0.28);
+}
+
+.ob-rank-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ob-rank-seal {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1.5px solid #fde68a;
+  background: linear-gradient(135deg, #991b1b, #581c1c);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 16px;
+  color: #fef3c7;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.ob-rank-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: #fff6e6;
+}
+
+.ob-rank-meta {
+  font-size: 11px;
+  color: #d6cbb8;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-points-pill {
+  background: rgba(217, 155, 60, 0.22);
+  border: 1px solid rgba(253, 230, 138, 0.65);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.ob-camp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ob-panel {
+  background: rgba(22, 17, 28, 0.84);
+  border: 1px solid rgba(235, 200, 128, 0.3);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+.ob-panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fde68a;
+  margin-bottom: 8px;
+}
+
+/* 武法天秤ゲージ */
+.ob-harmony-box {
+  margin-bottom: 10px;
+}
+
+.ob-harmony-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+.ob-harmony-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.ob-harmony-tag.unified {
+  background: rgba(56, 189, 248, 0.24);
+  border: 1px solid #67e8f9;
+  color: #a5f3fc;
+}
+
+.ob-harmony-tag.balanced {
+  background: rgba(251, 191, 36, 0.2);
+  border: 1px solid #fde68a;
+  color: #fef08a;
+}
+
+.ob-harmony-tag.bu_focus {
+  background: rgba(220, 38, 38, 0.24);
+  border: 1px solid #f87171;
+  color: #fecaca;
+}
+
+.ob-harmony-tag.hou_focus {
+  background: rgba(168, 85, 247, 0.26);
+  border: 1px solid #d8b4fe;
+  color: #f3e8ff;
+}
+
+.ob-balance-track {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b91c1c 0%, #38bdf8 50%, #7c3aed 100%);
+  position: relative;
+  border: 1px solid rgba(255, 246, 226, 0.35);
+}
+
+.ob-balance-needle {
+  position: absolute;
+  top: -3px;
+  width: 6px;
+  height: 14px;
+  border-radius: 3px;
+  background: #fff6e6;
+  border: 1px solid #151013;
+  transform: translateX(-50%);
+  transition: left 0.22s ease;
+}
+
+.ob-skill-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ob-skill-col-title {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  margin-bottom: 5px;
+  text-align: center;
+  padding: 2px 0;
+  border-radius: 5px;
+}
+
+.ob-skill-col-title.bu {
+  background: rgba(185, 28, 28, 0.28);
+  color: #fca5a5;
+}
+
+.ob-skill-col-title.hou {
+  background: rgba(56, 189, 248, 0.2);
+  color: #bae6fd;
+}
+
+.ob-skill-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: rgba(255, 246, 226, 0.06);
+  border: 1px solid rgba(235, 200, 128, 0.26);
+  border-radius: 8px;
+  padding: 7px 8px;
+  color: #f6efe2;
+  font-family: inherit;
+  cursor: pointer;
+  margin-bottom: 5px;
+  text-align: left;
+}
+
+.ob-skill-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ob-skill-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ob-skill-name {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.ob-skill-sub {
+  font-size: 9.5px;
+  color: #c8bca8;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-skill-lv {
+  font-size: 11px;
+  font-weight: 900;
+  color: #fde68a;
+  white-space: nowrap;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* ステージリスト */
+.ob-stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ob-stage-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(255, 246, 226, 0.06);
+  border: 1px solid rgba(235, 200, 128, 0.3);
+  color: #f6efe2;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ob-stage-card:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ob-stage-card:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.ob-stage-card.cleared {
+  border-color: rgba(103, 232, 249, 0.5);
+}
+
+.ob-stage-code {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #fde68a;
+  font-weight: 800;
+}
+
+.ob-stage-name {
+  font-size: 14px;
+  font-weight: 900;
+  margin-top: 1px;
+}
+
+.ob-stage-sub {
+  font-size: 10.5px;
+  color: #d2c6b2;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-stage-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.25);
+  border: 1px solid rgba(216, 180, 254, 0.5);
+  color: #f3e8ff;
+  white-space: nowrap;
+}
+
+.ob-stage-badge.human {
+  background: rgba(220, 38, 38, 0.25);
+  border-color: rgba(252, 165, 165, 0.5);
+  color: #fecaca;
+}
+
+/* ====== 戦闘画面 ====== */
+.ob-battle-screen {
+  background: #0d0a12;
+  overflow: hidden;
+}
+
+.ob-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+/* 上部HUD */
+.ob-hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  pointer-events: none;
+  z-index: 12;
+}
+
+.ob-hud-vitals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(56vw, 228px);
+  background: rgba(16, 12, 22, 0.72);
+  border: 1px solid rgba(235, 200, 128, 0.35);
+  border-radius: 10px;
+  padding: 6px 8px;
+  backdrop-filter: blur(4px);
+}
+
+.ob-vital-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fde68a;
+  line-height: 1;
+}
+
+.ob-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.ob-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.12s ease;
+}
+
+.ob-bar-fill.hp {
+  background: linear-gradient(90deg, #b91c1c, #ef4444, #f97316);
+}
+
+.ob-bar-fill.sp {
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #a5f3fc);
+}
+
+.ob-hud-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.ob-hud-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ob-wave-pill {
+  background: rgba(16, 12, 22, 0.78);
+  border: 1px solid rgba(235, 200, 128, 0.42);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff6e6;
+  white-space: nowrap;
+}
+
+.ob-pause-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(16, 12, 22, 0.8);
+  border: 1px solid rgba(235, 200, 128, 0.45);
+  color: #fde68a;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ob-minimap {
+  width: 82px;
+  height: 56px;
+  border-radius: 8px;
+  border: 1px solid rgba(235, 200, 128, 0.48);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  display: block;
+}
+
+.ob-combo-badge {
+  position: absolute;
+  top: max(76px, calc(env(safe-area-inset-top) + 68px));
+  left: max(12px, env(safe-area-inset-left));
+  font-size: 20px;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 12px rgba(234, 88, 12, 0.65);
+  pointer-events: none;
+  z-index: 12;
+}
+
+/* 波次バナー */
+.ob-wave-banner {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  background: linear-gradient(90deg, rgba(16, 12, 22, 0), rgba(16, 12, 22, 0.86) 22%, rgba(16, 12, 22, 0.86) 78%, rgba(16, 12, 22, 0));
+  border-top: 1.5px solid rgba(253, 230, 138, 0.65);
+  border-bottom: 1.5px solid rgba(253, 230, 138, 0.65);
+  padding: 10px 36px;
+  pointer-events: none;
+  z-index: 14;
+  white-space: nowrap;
+}
+
+.ob-wave-banner-main {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #fff6e6;
+}
+
+.ob-wave-banner-sub {
+  font-size: 11px;
+  color: #fde68a;
+  margin-top: 2px;
+  letter-spacing: 0.1em;
+}
+
+/* 戦場ミニ会話 */
+.ob-chatter {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(188px, calc(env(safe-area-inset-bottom) + 178px));
+  max-width: 380px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: rgba(16, 12, 22, 0.88);
+  border: 1px solid rgba(235, 200, 128, 0.55);
+  border-radius: 10px;
+  padding: 6px 10px;
+  pointer-events: none;
+  z-index: 15;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.ob-chatter-portrait {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(253, 230, 138, 0.7);
+  flex-shrink: 0;
+}
+
+.ob-chatter-speaker {
+  font-size: 10px;
+  font-weight: 900;
+  color: #fde68a;
+}
+
+.ob-chatter-text {
+  font-size: 12px;
+  color: #f6efe2;
+  line-height: 1.35;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* ====== マルチタッチ操作レイヤー ====== */
+.ob-stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 48%;
+  height: 46%;
+  z-index: 13;
+  touch-action: none;
+}
+
+.ob-stick-base {
+  position: fixed;
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 16, 26, 0.35), rgba(16, 12, 22, 0.65));
+  border: 2px solid rgba(253, 230, 138, 0.45);
+  pointer-events: none;
+}
+
+.ob-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f5e6c8, #a97c38);
+  border: 2px solid #1c120d;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+
+.ob-stick-hint {
+  position: absolute;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(48px, calc(env(safe-area-inset-bottom) + 38px));
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(253, 230, 138, 0.34);
+  background: rgba(16, 12, 22, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: rgba(253, 230, 138, 0.65);
+  pointer-events: none;
+}
+
+/* 右側アクションボタン群（扇形） */
+.ob-action-pad {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 178px;
+  height: 172px;
+  z-index: 16;
+  pointer-events: none;
+}
+
+.ob-act-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-family: inherit;
+  font-weight: 900;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.62);
+  transition: transform 0.06s ease;
+}
+
+.ob-act-btn:active,
+.ob-act-btn.pressed {
+  transform: scale(0.9);
+  filter: brightness(1.18);
+}
+
+.ob-act-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.ob-act-label {
+  font-size: 10px;
+  line-height: 1.05;
+  margin-top: 2px;
+}
+
+.ob-act-slash {
+  right: 2px;
+  bottom: 2px;
+  width: 78px;
+  height: 78px;
+  background: radial-gradient(circle at 35% 30%, #dc2626, #7f1d1d);
+  border-color: #fde68a;
+}
+
+.ob-act-talisman {
+  right: 88px;
+  bottom: 14px;
+  width: 58px;
+  height: 58px;
+  background: radial-gradient(circle at 35% 30%, #0284c7, #1e3a8a);
+  border-color: #bae6fd;
+}
+
+.ob-act-barrier {
+  right: 64px;
+  bottom: 84px;
+  width: 58px;
+  height: 58px;
+  background: radial-gradient(circle at 35% 30%, #7c3aed, #312e81);
+  border-color: #e9d5ff;
+}
+
+.ob-act-dash {
+  right: 2px;
+  bottom: 94px;
+  width: 52px;
+  height: 52px;
+  background: radial-gradient(circle at 35% 30%, #57534e, #292524);
+  border-color: #e7e5e4;
+}
+
+.ob-act-order {
+  right: 128px;
+  bottom: 72px;
+  width: 50px;
+  height: 50px;
+  background: radial-gradient(circle at 35% 30%, #b45309, #451a03);
+  border-color: #fde68a;
+}
+
+.ob-act-btn.dimmed {
+  opacity: 0.48;
+}
+
+/* ====== モーダル（導入会話・ポーズ・戦果） ====== */
+.ob-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 8, 16, 0.78);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  z-index: 30;
+}
+
+.ob-dialog-card {
+  width: 100%;
+  max-width: 440px;
+  background: linear-gradient(180deg, rgba(28, 21, 34, 0.96), rgba(18, 14, 24, 0.98));
+  border: 1.5px solid rgba(253, 230, 138, 0.58);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+}
+
+.ob-dialogue-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 88px;
+}
+
+.ob-dialogue-portrait {
+  width: 80px;
+  height: 80px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1.5px solid #fde68a;
+  flex-shrink: 0;
+  background: #1b1522;
+}
+
+.ob-dialogue-speaker {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fde68a;
+  margin-bottom: 4px;
+}
+
+.ob-dialogue-text {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #fff6e6;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ob-result-title {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.ob-result-title.win {
+  color: #fde68a;
+}
+
+.ob-result-title.lose {
+  color: #f87171;
+}
+
+.ob-promote-banner {
+  background: linear-gradient(90deg, rgba(180, 83, 9, 0.25), rgba(251, 191, 36, 0.35), rgba(180, 83, 9, 0.25));
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-align: center;
+  margin-bottom: 10px;
+  font-weight: 900;
+  color: #fef3c7;
+}
+
+.ob-result-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ob-stat-cell {
+  background: rgba(255, 246, 226, 0.06);
+  border: 1px solid rgba(235, 200, 128, 0.24);
+  border-radius: 8px;
+  padding: 7px 9px;
+  text-align: center;
+}
+
+.ob-stat-label {
+  font-size: 10px;
+  color: #cfc3af;
+}
+
+.ob-stat-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #fff6e6;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* ====== 横画面（Landscape Smartphone）最適化 ====== */
+@media (orientation: landscape) and (max-height: 540px) {
+  .ob-title-screen {
+    justify-content: center;
+    background-position: 68% center;
+  }
+
+  .ob-title-brand {
+    margin-top: 0;
+    margin-bottom: 14px;
+    max-width: 56%;
+  }
+
+  .ob-title-main {
+    font-size: clamp(32px, 6vw, 46px);
+  }
+
+  .ob-title-actions {
+    flex-direction: row;
+    max-width: 400px;
+  }
+
+  .ob-camp-grid {
+    grid-template-columns: 1.08fr 0.92fr;
+    overflow: hidden;
+  }
+
+  .ob-camp-grid > .ob-panel {
+    overflow-y: auto;
+    max-height: 100%;
+    padding: 8px 10px;
+  }
+
+  .ob-skill-btn {
+    padding: 5px 7px;
+    margin-bottom: 4px;
+  }
+
+  .ob-harmony-box {
+    margin-bottom: 7px;
+  }
+
+  .ob-hud-vitals {
+    width: 196px;
+    padding: 4px 7px;
+  }
+
+  .ob-minimap {
+    width: 72px;
+    height: 48px;
+  }
+
+  .ob-chatter {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: 310px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  .ob-stick-hint {
+    bottom: max(22px, env(safe-area-inset-bottom));
+    width: 70px;
+    height: 70px;
+  }
+
+  .ob-action-pad {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    right: max(12px, env(safe-area-inset-right));
+    transform: scale(0.92);
+    transform-origin: right bottom;
+  }
+}

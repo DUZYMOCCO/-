@@ -30,6 +30,12 @@ export const games = [
     load: () => import('../../iron-journey/js/index.js?v=1'),
   },
   {
+    id: 'oboro-risshi', section: 'action', title: '朧京立志伝', subtitle: '平安百鬼・2.5D見下ろし立身アクション',
+    icon: '⛩️', color: '#dc2626',
+    description: '名もなき新兵から始まり、同期たちと戦場を駆けて出世せよ。人間同士の合戦に妖魔が混じり始める中、武力と法力の両方を修め「武法合一」で百鬼夜行を討ち払え！',
+    load: () => import('../../oboro-risshi/js/index.js'),
+  },
+  {
     id: 'zombie-rogue', section: 'action', title: 'ポストアポカリプスウォーク', subtitle: 'オープンワールド・サバイバルTPS',
     icon: '🚁', color: '#ed9f45',
     description: '同じ街を歩いて物資を探し、拠点を築いて群れを迎え撃つ。次にどこへ向かうかは自分で決めよう。',
