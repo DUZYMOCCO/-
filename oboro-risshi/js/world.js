@@ -8,7 +8,7 @@ import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
-import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=7';
+import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=8';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;

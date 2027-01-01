@@ -7,9 +7,9 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=27';
+import { spriteBank } from './sprites.js?v=28';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
-import { gaitActorFor, enemyGaitActor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=7';
+import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=8';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -941,10 +941,16 @@ export class BattleRenderer {
     }
   }
 
-  drawLayeredGait(ctx, u, gaitActor, dir, img) {
+  drawLayeredGait(ctx, u, gaitActor, dir, img, staticPose = false) {
     const rig = rigOf(gaitActor);
-    const pose = gaitPose(gaitActor, u.gait, this._gaitPose || (this._gaitPose = {}));
-    const ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []), u.swingAnim);
+    let ops;
+    if (staticPose) {
+      ops = this._quietEnemyArcher || (this._quietEnemyArcher =
+        gaitDrawOps(gaitActor, gaitPose(gaitActor, createGait(gaitActor))));
+    } else {
+      const pose = gaitPose(gaitActor, u.gait, this._gaitPose || (this._gaitPose = {}));
+      ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []), u.swingAnim);
+    }
     ctx.translate(u.x, u.y + (rig.params.anchorY || 0));
     ctx.scale(dir, 1);
     for (let i = 0; i < ops.length; i++) {
@@ -1010,13 +1016,17 @@ export class BattleRenderer {
     const key = spriteBank.keyForEnemy(e);
     const sp = key ? spriteBank.get(key) : null;
 
-    const gaitActor = !this.reducedMotion?.matches && !swingProgress && !(e.brokenTimer > 0)
-      ? enemyGaitActor(e) : null;
-    const gaitAtlas = gaitActor && e.gait ? spriteBank.gaitFor(gaitActor) : null;
+    const type = enemyGaitActor(e);
+    const staticArcher = type === 'enemyArcher' && !!this.reducedMotion?.matches;
+    // Normal approach/idle uses the undrawn carry art. True shot swing always
+    // returns to the original full-draw image (including on a replay frame).
+    const gaitActor = (!this.reducedMotion?.matches || staticArcher) && !swingProgress && !(e.brokenTimer > 0)
+      ? type : null;
+    const gaitAtlas = gaitActor && (e.gait || staticArcher) ? spriteBank.gaitFor(gaitActor) : null;
     ctx.save();
     if (gaitAtlas) {
       const img = flash ? spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img : gaitAtlas.img;
-      this.drawLayeredGait(ctx, e, gaitActor, dir, img);
+      this.drawLayeredGait(ctx, e, gaitActor, dir, img, staticArcher);
     } else {
       ctx.translate(x + lunge, y - bob);
       ctx.scale(dir * (1 - breath * 0.35), 1 + breath);

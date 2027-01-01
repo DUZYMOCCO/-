@@ -245,6 +245,26 @@ def named_part(spec, x, y):
     return None
 
 
+# Reference-guided red enemy repaint. The visible grip and undrawn yumi
+# are retained in the torso; neither the allied painting nor its face is used.
+RED_ARCHER = dict(ARCHER, id='enemyArcher', file='gait-enemy-archer.webp',
+    origin=(126.0,228.7), scale=0.33433,
+    hem=piecewise([(78,148),(96,143),(106,145),(116,146),(127,142),
+                   (136,147),(146,146),(157,143),(174,143)]),
+    split=lambda x,y: 'far' if x < 125.5 else 'near',
+    knee={'far':piecewise([(83,181),(103,184),(125,187)]),
+          'near':piecewise([(125,183),(144,186),(161,184)])},
+    footCut={'far':214.5,'near':215.}, xr={'far':(78,126),'near':(125,170)},
+    pip=piecewise([(0,164),(160,164),(181,163),(194,160),(205,156),(213,154),(214,999)]),
+    bowEnd=213,
+    joints={'pelvis':(125.,146.),'nearHip':(139.,151.),'farHip':(112.,151.),
+            'nearKnee':(143.,185.),'farKnee':(102.,184.),'nearAnkle':(146.,217.),
+            'farAnkle':(94.,216.),'nearSole':(153.,232.5),'farSole':(90.,233.)})
+
+def load_red_archer():
+    return Image.open(HERE/'enemy-archer-carry.png').convert('RGBA')
+
+
 PART_ORDER = ['farFoot', 'farShin', 'farThigh', 'nearFoot', 'nearShin', 'nearThigh', 'torso']
 
 def inflate(poly_pts):
@@ -282,7 +302,7 @@ def build_parts(spec, im):
                 side = split(x, y)
                 lo, hi = xr[side]
                 if lo <= x < hi and y >= hem(x) and not locked_weapon(spec, x, y):
-                    if pip is not None and x >= pip(y) and y <= 208:
+                    if pip is not None and x >= pip(y) and y <= spec.get('bowEnd',208):
                         part = 'torso'          # bow stays on the torso layer
                     elif y >= footCut[side]:
                         part = side + 'Foot'
@@ -333,7 +353,7 @@ def build_parts(spec, im):
                         o = owner[yy][xx]
                         # Occluded cloth may bridge a joint, but never grow a moving
                         # leg under the torso-owned bow: that fill becomes a stray sliver.
-                        if pip is not None and o == 'torso' and 140 <= yy <= 208 and xx >= pip(yy):
+                        if pip is not None and o == 'torso' and 140 <= yy <= spec.get('bowEnd',208) and xx >= pip(yy):
                             return
                         if spec['id'] == 'toudou' and o == 'action' and not (39 <= xx <= 60 or 104 <= xx <= 119):
                             return
@@ -467,7 +487,8 @@ def main():
           (ENEMY_SPEAR, lambda: Image.open(SPRITES/'enemy_spearman.webp').convert('RGBA')),
           (TOUDOU, lambda: Image.open(SPRITES/'officer_toudou.webp').convert('RGBA')),
           (MIO, lambda: Image.open(SPRITES/'officer_mio.webp').convert('RGBA')),
-          (CAPTAIN, lambda: Image.open(SPRITES/'enemy_captain.webp').convert('RGBA'))):
+          (CAPTAIN, lambda: Image.open(SPRITES/'enemy_captain.webp').convert('RGBA')),
+          (RED_ARCHER, load_red_archer)):
         if selected and spec['id'] not in selected:
             continue
         im = loader()
