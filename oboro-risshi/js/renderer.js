@@ -21,6 +21,20 @@ export function peerBloodPoolScale(d, reduced = false) {
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
+const FIELD_TREES = {
+  pine: { src: new URL('../assets/scenery/field-pine.webp', import.meta.url).href, rootX: .258, height: 136, shadow: 57 },
+  willow: { src: new URL('../assets/scenery/field-willow.webp', import.meta.url).href, rootX: .4735, height: 141, shadow: 50 },
+};
+const fieldTreeImages = new Map();
+
+function getFieldTreeImage(kind) {
+  if (!fieldTreeImages.has(kind)) {
+    const img = new Image();
+    fieldTreeImages.set(kind, img);
+    img.src = FIELD_TREES[kind].src;
+  }
+  return fieldTreeImages.get(kind);
+}
 
 function createSeeded(seed) {
   let s = seed >>> 0;
@@ -99,6 +113,7 @@ export class BattleRenderer {
     this.scale = 1;
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.replayScenery = new ReplayScenery(new URLSearchParams(window.location.search).get('depthScenery') !== '0');
+    this.legacyFieldTrees = new URLSearchParams(window.location.search).get('fieldTrees') === 'legacy';
 
     this.groundCanvas = null;
     this.decalCanvas = null;
@@ -439,6 +454,18 @@ export class BattleRenderer {
     const x = pil.x;
     const y = pil.y;
     if (pil.kind === 'pine') {
+      if (!this.legacyFieldTrees) {
+        // Only the artwork differs. The pillar still sorts and collides at its original root.
+        const kind = y >= MAP_HEIGHT / 2 ? 'willow' : 'pine';
+        const art = FIELD_TREES[kind];
+        const img = getFieldTreeImage(kind);
+        if (img.complete && img.naturalWidth && img.naturalHeight) {
+          const w = art.height * img.naturalWidth / img.naturalHeight;
+          this.drawGroundShadow(ctx, x + 13, y + 3, art.shadow, .28);
+          ctx.drawImage(img, x - w * art.rootX, y - art.height + 4, w, art.height);
+          return;
+        }
+      }
       this.drawGroundShadow(ctx, x + 16, y + 6, 72, 0.36);
       // Mossy base boulders
       ctx.fillStyle = '#4e4942';
