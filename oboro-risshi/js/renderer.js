@@ -387,6 +387,9 @@ export class BattleRenderer {
     for (const r of world.rifts) {
       if (r.alive && inView(r)) drawList.push({ y: r.y, draw: () => this.drawRift(ctx, r, world.time) });
     }
+    for (const drop of world.loot || []) {
+      if (inView(drop)) drawList.push({ y: drop.y, draw: () => this.drawLoot(ctx, drop, world.time) });
+    }
     for (const d of world.dyingUnits) {
       if (d.life > 0 && inView(d)) drawList.push({ y: d.y - 2, draw: () => this.drawDyingUnit(ctx, d) });
     }
@@ -739,6 +742,41 @@ export class BattleRenderer {
       ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(3, 0); ctx.moveTo(0, -3); ctx.lineTo(0, 3); ctx.stroke();
       ctx.restore();
     }
+  }
+
+  drawLoot(ctx, drop, time) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3.1 + (drop.phase || 0));
+    ctx.save();
+    ctx.translate(drop.x, drop.y);
+    this.drawGroundShadow(ctx, 1, 2, 13, 0.34);
+    // Quiet golden ring so a dropped forge scrap reads at a glance.
+    ctx.strokeStyle = `rgba(253, 224, 71, ${0.2 + pulse * 0.25})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15 + pulse * 2.5, 6.5 + pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Broken steel offcut.
+    ctx.fillStyle = '#475066';
+    ctx.strokeStyle = '#141018';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, -4); ctx.lineTo(-3, -13); ctx.lineTo(8, -11);
+    ctx.lineTo(11, -3); ctx.lineTo(3, 1); ctx.lineTo(-6, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-5, -5); ctx.lineTo(6, -10);
+    ctx.stroke();
+    // Gold glint.
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.55 + pulse * 0.45})`;
+    ctx.beginPath();
+    ctx.moveTo(1, -22); ctx.lineTo(3.2, -17.5); ctx.lineTo(7.5, -15.5); ctx.lineTo(3.2, -13.5);
+    ctx.lineTo(1, -9); ctx.lineTo(-1.2, -13.5); ctx.lineTo(-5.5, -15.5); ctx.lineTo(-1.2, -17.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   drawDyingUnit(ctx, d) {
@@ -1401,6 +1439,11 @@ export class BattleRenderer {
     for (const r of world.rifts) {
       if (!r.alive) continue;
       mc.fillRect(r.x * sx - 3, r.y * sy - 3, 6, 6);
+    }
+
+    mc.fillStyle = '#fde047';
+    for (const drop of world.loot || []) {
+      mc.fillRect(drop.x * sx - 2, drop.y * sy - 2, 4, 4);
     }
 
     for (const a of world.allies) {

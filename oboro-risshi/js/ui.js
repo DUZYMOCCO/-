@@ -16,9 +16,11 @@ import {
   nextRankForProgress,
   isStageUnlocked,
   allySkillProfile,
-} from './rules.js?v=14';
-import { BattleWorld } from './world.js?v=21';
-import { BattleRenderer } from './renderer.js?v=21';
+  normalizeMaterials,
+  MATERIAL_LABELS,
+} from './rules.js?v=15';
+import { BattleWorld } from './world.js?v=22';
+import { BattleRenderer } from './renderer.js?v=22';
 import { sfx, unlockSfx } from './audio.js?v=6';
 import { spriteBank } from './sprites.js?v=21';
 
@@ -142,6 +144,7 @@ export class OboroApp {
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
               <div class="ob-points-pill" id="ob-points-pill">鍛錬点 0</div>
+              <div class="ob-points-pill" id="ob-materials-pill">鍛冶くず 0</div>
               <button class="ob-btn ghost" id="ob-btn-camp-hub" style="padding:6px 10px;">← 工房</button>
             </div>
           </header>
@@ -219,6 +222,9 @@ export class OboroApp {
           </div>
 
           <div class="ob-combo-badge oboro-hidden" id="ob-combo-badge"></div>
+
+          <!-- 撤退: 見込みが立った時だけ左端に静かに出る。押すと10秒の撤退猶予 -->
+          <button class="ob-retreat-edge oboro-hidden" id="ob-retreat-edge" type="button" aria-label="撤退を選ぶ"></button>
 
           <div class="ob-wave-banner oboro-hidden" id="ob-wave-banner">
             <div class="ob-wave-banner-main" id="ob-wave-banner-main"></div>
@@ -309,6 +315,7 @@ export class OboroApp {
                 <div class="ob-stat-cell"><div class="ob-stat-label">鍛錬点</div><div class="ob-stat-val" id="ob-res-pts">+0</div></div>
               </div>
               <div class="ob-casualty-box oboro-hidden" id="ob-res-casualties"></div>
+              <div class="ob-res-loot oboro-hidden" id="ob-res-loot"></div>
               <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
               </div>
               <div class="ob-result-actions">
@@ -342,6 +349,7 @@ export class OboroApp {
       btnBarrier: this.container.querySelector('#ob-act-barrier'),
       btnDash: this.container.querySelector('#ob-act-dash'),
       btnSlash: this.container.querySelector('#ob-act-slash'),
+      btnRetreat: this.container.querySelector('#ob-retreat-edge'),
     };
 
     this.renderer = new BattleRenderer(this.el.canvas, this.el.minimap);
@@ -377,6 +385,11 @@ export class OboroApp {
     this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerTalisman());
     this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerBarrier());
     this.bindActionBtn(this.el.btnDash, () => this.world?.triggerDash());
+    this.addListener(this.el.btnRetreat, 'click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onRetreatClick();
+    });
 
     // Floating virtual stick (isolated pointerId)
     this.addListener(this.el.stickZone, 'pointerdown', (e) => {
@@ -440,7 +453,10 @@ export class OboroApp {
     this.addListener(window, 'resize', () => { this.resizeCanvas(); if (this.replaySession) this.drawReplay(); });
     this.addListener(window, 'blur', () => this.resetAllInputs());
     this.addListener(document, 'visibilitychange', () => {
-      if (document.hidden) this.resetAllInputs();
+      const hidden = document.hidden;
+      if (hidden) this.resetAllInputs();
+      // Hidden time does not count: freeze the active battle clock while the tab is away.
+      if (this.world) this.world.visible = !hidden;
     });
     this.addListener(window, 'keydown', (e) => {
       if (!this.world || this.el.screens.battle.classList.contains('oboro-hidden')) return;
@@ -510,6 +526,7 @@ export class OboroApp {
       ? `生存 ${this.save.battlesSurvived}戦 ・ 次 ${nextRank.title}(要${nextRank.reqBattles}戦/${nextRank.reqMerit})`
       : `生存 ${this.save.battlesSurvived}戦 ・ 戦功 ${this.save.merit}（最高位）`;
     this.container.querySelector('#ob-points-pill').textContent = `鍛錬点 ${this.save.points}`;
+    this.container.querySelector('#ob-materials-pill').textContent = `鍛冶くず ${normalizeMaterials(this.save.materials).forgeScrap}`;
     this.container.querySelector('#ob-bu-lv').textContent = stats.buLevel;
     this.container.querySelector('#ob-hou-lv').textContent = stats.houLevel;
     this.container.querySelector('#ob-stats-brief').textContent = `HP ${stats.maxHp} / 斬 ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
@@ -618,6 +635,9 @@ export class OboroApp {
     this.world = new BattleWorld(stage, this.save, {
       onFinish: (result) => this.onBattleFinish(result),
     });
+    this.world.visible = !document.hidden;
+    this._retreatShown = null;
+    this.updateRetreatControl();
     this.renderer.bakedStageId = null;
     this.showScreen('battle');
     this.updateHUD(true);
@@ -660,10 +680,46 @@ export class OboroApp {
   }
 
   onTogglePause() {
-    if (!this.world || this.world.state === 'intro' || this.world.state === 'victory' || this.world.state === 'defeat') return;
+    if (!this.world || this.world.state === 'intro' || this.world.state === 'victory' || this.world.state === 'defeat' || this.world.state === 'retreat') return;
     const st = this.world.togglePause();
     this.el.modalPause.classList.toggle('oboro-hidden', st !== 'paused');
     sfx.click();
+    this.updateRetreatControl();
+  }
+
+  onRetreatClick() {
+    const w = this.world;
+    if (!w || w.state !== 'playing' || w.retreatTimer !== null) return;
+    if (!w.requestRetreat()) return;
+    sfx.click();
+    this.updateRetreatControl();
+  }
+
+  updateRetreatControl() {
+    const btn = this.el.btnRetreat;
+    const w = this.world;
+    if (!btn) return;
+    // Shown only while a battle is live: offered when loss looks likely, then as the 10s countdown.
+    const live = !!w && (w.state === 'playing' || w.state === 'paused');
+    const offered = live && w.retreatAvailable;
+    const counting = offered && w.retreatTimer !== null;
+    btn.classList.toggle('oboro-hidden', !offered);
+    if (!offered) return;
+    btn.classList.toggle('counting', counting);
+    btn.disabled = counting;
+    if (counting) {
+      const sec = Math.max(0, w.retreatTimer);
+      const text = sec.toFixed(1);
+      if (this._retreatShown !== text) {
+        this._retreatShown = text;
+        btn.innerHTML = `<span>撤退</span><b>${text}</b>`;
+        btn.setAttribute('aria-label', `撤退まで残り${text}秒`);
+      }
+    } else if (this._retreatShown !== 'offer') {
+      this._retreatShown = 'offer';
+      btn.textContent = '撤退';
+      btn.setAttribute('aria-label', '撤退を選ぶ');
+    }
   }
 
   onBattleFinish(result) {
@@ -672,8 +728,10 @@ export class OboroApp {
     this.resetAllInputs();
 
     const titleEl = this.container.querySelector('#ob-res-title');
-    titleEl.textContent = result.won ? '生還' : '討死・撤退';
-    titleEl.className = `ob-result-title ${result.won ? 'win' : 'lose'}`;
+    const retreat = result.outcome === 'retreat' || !!result.retreated;
+    titleEl.textContent = result.won ? '生還' : retreat ? '撤退' : '討死・撤退';
+    titleEl.className = `ob-result-title ${result.won ? 'win' : retreat ? 'retreat' : 'lose'}`;
+    this.updateRetreatControl();
 
     const promEl = this.container.querySelector('#ob-res-promote');
     if (result.promoted) {
@@ -693,12 +751,25 @@ export class OboroApp {
     const survCount = (result.survivedPeers || []).length;
     if (dead.length > 0 || survCount > 0) {
       const deadText = dead.length
-        ? `<div style="color:#fda4af; font-weight:800;">討死: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}</div>`
+        ? `<div style="color:#fda4af; font-weight:800;">${retreat ? '置き去り' : '討死'}: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}</div>`
         : `<div style="color:#86efac;">同僚の戦死者なし</div>`;
-      casEl.innerHTML = `${deadText}<div style="color:#d6cbb8; font-size:11px; margin-top:2px;">生還・成長: ${survCount}名（補充 ${dead.length}名）</div>`;
+      casEl.innerHTML = `${deadText}<div style="color:#d6cbb8; font-size:11px; margin-top:2px;">${retreat ? '同行' : '生還・成長'}: ${survCount}名（補充 ${dead.length}名）</div>`;
       casEl.classList.remove('oboro-hidden');
     } else {
       casEl.classList.add('oboro-hidden');
+    }
+
+    const lootEl = this.container.querySelector('#ob-res-loot');
+    const picked = normalizeMaterials(result.lootPicked);
+    const pickedTotal = Object.values(picked).reduce((a, b) => a + b, 0);
+    if (pickedTotal > 0) {
+      const held = normalizeMaterials(result.nextSave?.materials);
+      const parts = Object.entries(picked).filter(([, n]) => n > 0)
+        .map(([id, n]) => `${MATERIAL_LABELS[id] || id} +${n}（所持 ${held[id] ?? 0}）`);
+      lootEl.textContent = `回収: ${parts.join(' / ')}`;
+      lootEl.classList.remove('oboro-hidden');
+    } else {
+      lootEl.classList.add('oboro-hidden');
     }
 
     const outroHost = this.container.querySelector('#ob-res-outro');
@@ -798,7 +869,7 @@ export class OboroApp {
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
 
-      if (this.world) {
+      if (this.world && !document.hidden) {
         if (this.stickPointerId === null) {
           let kx = 0;
           let ky = 0;
@@ -819,7 +890,7 @@ export class OboroApp {
           this.updateHUD(false);
         }
       }
-      if (this.world && (this.world.state === 'victory' || this.world.state === 'defeat')) this.rafId = 0;
+      if (this.world && (this.world.state === 'victory' || this.world.state === 'defeat' || this.world.state === 'retreat')) this.rafId = 0;
       else this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
@@ -884,6 +955,7 @@ export class OboroApp {
     this.el.btnTalisman.classList.toggle('dimmed', p.spirit < st.talismanCost);
     this.el.btnBarrier.classList.toggle('dimmed', p.spirit < st.barrierCost || p.barrierCooldown > 0);
     this.el.btnDash.classList.toggle('dimmed', p.dashCooldown > 0);
+    this.updateRetreatControl();
   }
 
   exitToHub() {

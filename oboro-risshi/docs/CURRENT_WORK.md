@@ -1,5 +1,16 @@
 # 朧京立志伝（oboro-risshi）— 現在地
 
+## v0.7.0 撤退（10秒の見切り）と鍛冶くず
+
+- 劣勢の見込み: 主人公HPが最大の35%以下、または立ちている味方が開始時（名簿12＋固有4＋一般兵）の半分未満。満たすと `world.retreatAvailable` が立ち、以後は戻らない。左端33%位置の控えめな青灰タブ `#ob-retreat-edge`（タッチ/クリック、z-index 18でモーダル30の下）が「撤退」を表示。
+- 押すと `world.retreatTimer = 10`。同じタブが「撤退 9.9」の縦2段カウントダウンに変わり、二度押し不可。`world.update` の先頭で残り時間を減らし、その更新の最後（勝敗判定の後）に0なら `finishBattle('retreat')`。`state !== 'playing'`・`world.visible === false`（`document.hidden` と visibilitychange で同期、ループも停止）では時間が進まない。ヒットストップ中はカウントだけ進み、離脱判定は次に進行した更新。
+- 離脱時: `resolveDownedPeers(0, false)` で救援待ちを戦死確定（蘇生・成長なし）。`peerOutcomes` は「alive かつ downed/needsRescue/fainted でない」同僚だけ生存扱い。一般兵と物語NPCは名簿に現れない。`computeStageReward({retreated:true})` は `bonusMerit=0`（敗北の15%も勝利報酬も初回制覇もなし）、`treatMissingAsFallen` で名簿に結果の無い同僚も脱落扱い。`battlesSurvived` は増えず、`battlesTotal` と戦功・救援20点/人・戦功100ごとの鍛錬点・実際に測った耐久経験（立っている同行者のみ）は残る。通常の勝敗は従来どおり（`won` true/false、`outcome` victory/defeat）。
+- 鍛冶くず: `LOOT_DROP_EVERY=5` 体討伐ごとに `spawnLootDrop(e.x,e.y,'forgeScrap')`（地上最大12、`world.loot`）。拾得は `updatePlayer` 後の `updateLootPickups()`、距離38以内で1回だけ `pickedLoot.forgeScrap++`。描画は `renderer.drawLoot`（金の輪＋鋼片＋光沢、ミニマップは黄点）。未回収は台帳に入らない。
+- セーブ: `SAVE_VERSION=4`、`save.materials = { forgeScrap: n }`（`normalizeMaterials` が旧セーブ・負数・小数・未知キーを吸収）。`computeStageReward` が `pickedLoot` を加算し、結果 `result.lootPicked` と `nextSave.materials` に反映。軍議ヘッダーに「鍛冶くず n」、結果に「回収: 鍛冶くず +n（所持 m）」。
+- 版: `sw-assets.js` `version: 'v22'`, `gameVersion: '0.7.0'`、`index.js` は `ui.js?v=22`・CSS `?v=21`、`ui.js` は `world.js?v=22`・`renderer.js?v=22`・`rules.js?v=15`。
+- 試験: `node --test oboro-risshi/tests/*.test.mjs` 64件（新規 `tests/retreat.test.mjs` 13件）。ブラウザでのハブ横持ち・タッチ実機確認は未実施（次の確認手順: 工房→朧京立志伝→初陣へ直行→スキップ→敵に当たってHPを35%以下にし、左端の「撤退」→カウント→一時停止で止まる→再開→「撤退」結果、軍議の鍛冶くず表示、localStorage の `materials`）。
+- 壊れやすい箇所: 離脱判定は `update` 末尾の1箇所のみ。`finishBattle` の二重呼び出しガード（victory/defeat/retreat）。`updateRetreatControl` は `world.state` が playing/paused の時だけ表示。`_retreatShown` は `startStage` でリセット。`world.update` は `visible === false` で即 return。
+
 ## v0.6.15 弓兵の歩き
 
 味方の弓兵と小夜が、移動時は弓を下げて、靴底を地面につけながら歩く。専用顔10・11はそれぞれの絵、他は従来の共通弓兵の絵を使用。攻撃コマ・発射と矢の仕様は変えない。敵弓兵は全身の上下動だけを除去し、構え絵は現行の赤い衣装を維持。通常の編成で開始して小夜・名簿の弓兵・実際の矢・リプレイをPCで確認。iPhone実機は未検証。
@@ -62,7 +73,7 @@ PCブラウザの実戦画面で比較。垂直移動の連続接地2フレー�
 
 
 ## バージョン
-- `sw-assets.js`: `version: 'v14'`, `gameVersion: '0.6.8'`
+- `sw-assets.js`: `version: 'v22'`, `gameVersion: '0.7.0'`
 
 ## 主人公の一太刀（v0.6.1）
 - 既存の主人公画像を見本に、構え・命中・振り抜き・戻りを描き分け、透過WebP（320×240の4コマ、足元基準はセルの50%・90%）にした。

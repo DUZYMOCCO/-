@@ -3,7 +3,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=11';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit } from './rules.js?v=14';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS } from './rules.js?v=15';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
@@ -15,6 +15,9 @@ const MAX_PARTICLES = 180;
 const MAX_POPUPS = 60;
 const MAX_DECALS = 160;
 const HASH_CELL = 96;
+const LOOT_DROP_EVERY = 5;
+const LOOT_PICKUP_RADIUS = 38;
+const MAX_LOOT_ON_GROUND = 12;
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -105,6 +108,14 @@ export class BattleWorld {
     this.comboTimer = 0;
     this.maxCombo = 0;
     this.deadPeerCount = 0;
+    // Retreat: the offer latches on once loss looks likely; the timer only runs during active play.
+    this.retreatAvailable = false;
+    this.retreatTimer = null;
+    this.visible = true;
+    // Battlefield loot (forge scrap): only items physically picked up reach the ledger.
+    this.loot = [];
+    this.pickedLoot = {};
+    this.lootKillCounter = 0;
 
     this.waveIndex = 0;
     this.spawnQueue = [];
@@ -184,6 +195,7 @@ export class BattleWorld {
     this.pillars = (stage.pillars || []).map(p => ({ ...p }));
 
     this.spawnInitialAllies();
+    this.initialAllyCount = this.allies.length;
     this.initAmbient();
     this.prepareWave(0);
     this.showWaveBanner(`${stage.code}  ${stage.title}`, stage.subtitle, 2.5);
@@ -437,6 +449,62 @@ export class BattleWorld {
     if (this.state === 'playing') this.state = 'paused';
     else if (this.state === 'paused') this.state = 'playing';
     return this.state;
+  }
+
+  // ---- Retreat & battlefield loot ----
+  updateRetreatAvailability() {
+    if (this.retreatAvailable) return true; // once offered, it stays offered
+    if (this.state !== 'playing') return false;
+    let standing = 0;
+    for (const a of this.allies) if (a.alive && !a.downed && !a.needsRescue) standing++;
+    this.retreatAvailable = retreatLooksLikely({
+      hp: this.player.hp,
+      maxHp: this.player.maxHp,
+      standingAllies: standing,
+      initialAllies: this.initialAllyCount || 0,
+    });
+    return this.retreatAvailable;
+  }
+
+  requestRetreat() {
+    if (this.state !== 'playing') return false;
+    this.updateRetreatAvailability();
+    if (!this.retreatAvailable || this.retreatTimer !== null) return false;
+    this.retreatTimer = RETREAT_SECONDS;
+    return true;
+  }
+
+  spawnLootDrop(x, y, kind = 'forgeScrap') {
+    if (this.loot.length >= MAX_LOOT_ON_GROUND) return null;
+    const drop = {
+      id: `loot_${this.nextUnitId++}`,
+      kind,
+      x: clamp(x, 70, MAP_WIDTH - 70),
+      y: clamp(y, 100, MAP_HEIGHT - 90),
+      phase: (this.nextUnitId * 1.7) % 6.28,
+      life: 0, // stays on the ground until picked up (or left behind)
+    };
+    this.loot.push(drop);
+    return drop;
+  }
+
+  updateLootPickups() {
+    if (!this.loot.length) return;
+    const p = this.player;
+    if (!(p.hp > 0)) return;
+    const kept = [];
+    for (const drop of this.loot) {
+      const dx = p.x - drop.x;
+      const dy = p.y - drop.y;
+      if (dx * dx + dy * dy <= LOOT_PICKUP_RADIUS * LOOT_PICKUP_RADIUS) {
+        this.pickedLoot[drop.kind] = (this.pickedLoot[drop.kind] || 0) + 1;
+        this.addPopup(drop.x, drop.y - 26, `${drop.kind === 'forgeScrap' ? '鍛冶くず' : drop.kind} +1`, '#fde68a', 14, 0.95);
+        this.spawnBurst(drop.x, drop.y - 8, '#fde68a', 6, 70, 3);
+      } else {
+        kept.push(drop);
+      }
+    }
+    this.loot = kept;
   }
 
   queueChatter(speaker, text, timer = 3.2, unit = null) {
@@ -1059,6 +1127,11 @@ export class BattleWorld {
       this.kills++;
       if (e.isYokai) this.yokaiKills++;
       this.battleMerit += e.merit;
+      this.lootKillCounter++;
+      if (this.lootKillCounter >= LOOT_DROP_EVERY) {
+        this.lootKillCounter = 0;
+        this.spawnLootDrop(e.x, e.y, 'forgeScrap');
+      }
       if (killerActor && typeof killerActor === 'object' && killerActor.isPeer) {
         killerActor.battleKills++;
       }
@@ -1156,44 +1229,60 @@ export class BattleWorld {
   }
 
   finishBattle(won) {
-    if (this.state === 'victory' || this.state === 'defeat') return;
+    if (this.state === 'victory' || this.state === 'defeat' || this.state === 'retreat') return;
+    const outcome = won === 'retreat' ? 'retreat' : won ? 'victory' : 'defeat';
+    const victory = outcome === 'victory';
+    const retreated = outcome === 'retreat';
     this.cancelSlash();
-    this.resolveDownedPeers(0, won);
+    // Victory recovers pending peers. Defeat and retreat both leave unrescued peers behind (confirmed dead).
+    this.resolveDownedPeers(0, victory);
     for (const a of this.allies) a.attackMotion = null;
-    this.state = won ? 'victory' : 'defeat';
+    this.state = outcome === 'retreat' ? 'retreat' : victory ? 'victory' : 'defeat';
 
     const peerOutcomes = {};
     for (const a of this.allies) {
       if (a.isPeer && a.peerId) {
-        peerOutcomes[a.peerId] = { alive: a.alive, battleKills: a.battleKills || 0, toughnessCredit: peerToughnessCredit(a) };
+        // On retreat only peers still standing withdraw; downed/unrescued are left behind.
+        const withdraws = !!a.alive && !a.downed && !a.needsRescue && !a.fainted;
+        const alive = retreated ? withdraws : !!a.alive;
+        peerOutcomes[a.peerId] = {
+          alive,
+          battleKills: alive ? (a.battleKills || 0) : 0,
+          toughnessCredit: alive ? peerToughnessCredit(a) : 0,
+        };
       }
     }
 
+    const pickedLoot = { ...this.pickedLoot };
     const reward = computeStageReward({
       save: this.save,
       stage: this.stage,
-      won,
+      won: victory,
+      retreated,
       battleMerit: this.battleMerit,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,
       maxCombo: this.maxCombo,
       peerOutcomes,
+      pickedLoot,
     });
     this.result = {
-      won,
+      won: victory,
+      outcome,
       ...reward,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,
       maxCombo: this.maxCombo,
-      outroLines: won ? this.stage.outroLines || [] : [],
+      outroLines: victory ? this.stage.outroLines || [] : [],
     };
-    if (won && reward.promoted) sfx.promote();
+    if (victory && reward.promoted) sfx.promote();
     if (this.callbacks.onFinish) this.callbacks.onFinish(this.result);
   }
 
   update(rawDt) {
+    if (this.visible === false) return; // hidden tab: no active play time passes
     const dt = Math.min(rawDt, 0.05);
     this.time += dt;
     this.updateAmbient(dt);
@@ -1203,6 +1292,9 @@ export class BattleWorld {
       this.camY += (this.player.y - this.camY) * Math.min(1, dt * 4);
       return;
     }
+
+    // Retreat countdown only advances during active play (not paused, not hidden, not after the end).
+    if (this.retreatTimer !== null) this.retreatTimer = Math.max(0, this.retreatTimer - dt);
 
     if (this.deathChatterCooldown > 0) this.deathChatterCooldown -= dt;
     if (this.waveBanner) {
@@ -1229,6 +1321,8 @@ export class BattleWorld {
     }
 
     this.updatePlayer(dt);
+    this.updateLootPickups();
+    if (this.state === 'playing') this.updateRetreatAvailability();
 
     // 霊力の自然回復は最小限（斬り合って稼ぐ）
     this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + (0.8 + this.stats.houLevel * 0.14) * dt);
@@ -1289,6 +1383,11 @@ export class BattleWorld {
           this.finishBattle(true);
         }
       }
+    }
+
+    // Departure at 10s: a true defeat or victory during this tick has already set state, so it wins.
+    if (this.state === 'playing' && this.retreatTimer !== null && this.retreatTimer <= 1e-9) {
+      this.finishBattle('retreat');
     }
   }
 

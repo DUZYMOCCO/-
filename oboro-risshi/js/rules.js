@@ -14,8 +14,36 @@ import {
   PEER_EPITHETS,
 } from './data.js?v=12';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const STOCK_PEER_GENDER = new Map(PEER_NAME_POOL);
+
+// ---- Retreat (10-second fighting withdrawal) ----
+export const RETREAT_SECONDS = 10;
+export const RETREAT_HP_RATIO = 0.35;
+export const RETREAT_ALLY_RATIO = 0.5;
+
+/** Loss looks likely: the protagonist is badly hurt, or most of the line has fallen. */
+export function retreatLooksLikely({ hp, maxHp, standingAllies, initialAllies }) {
+  if (!(hp > 0) || !(maxHp > 0)) return false;
+  if (hp <= maxHp * RETREAT_HP_RATIO) return true;
+  return initialAllies > 0 && standingAllies < initialAllies * RETREAT_ALLY_RATIO;
+}
+
+/** Persisted materials ledger used by a future forge. Unknown keys are dropped. */
+export const MATERIAL_IDS = ['forgeScrap'];
+export const MATERIAL_LABELS = { forgeScrap: '鍛冶くず' };
+
+export function normalizeMaterials(raw) {
+  const out = {};
+  for (const id of MATERIAL_IDS) out[id] = Math.max(0, Math.floor(Number(raw?.[id]) || 0));
+  return out;
+}
+
+export function addMaterials(ledger, picked) {
+  const out = normalizeMaterials(ledger);
+  for (const id of MATERIAL_IDS) out[id] += Math.max(0, Math.floor(Number(picked?.[id]) || 0));
+  return out;
+}
 
 function stockPeerGender(unit) {
   const explicit = portraitGender(unit);
@@ -193,6 +221,7 @@ export function createInitialSave() {
     bestCombo: 0,
     fallenCount: 0,
     fallenLog: [],
+    materials: normalizeMaterials(null),
     roster: createInitialRoster(),
     nextPeerSeed: 100,
     skills,
@@ -202,6 +231,7 @@ export function createInitialSave() {
 export function normalizeSave(raw) {
   const base = createInitialSave();
   if (!raw || typeof raw !== 'object') return base;
+  base.materials = normalizeMaterials(raw.materials);
   base.merit = Math.max(0, Math.floor(Number(raw.merit) || 0));
   base.points = Math.max(0, Math.floor(Number(raw.points) || 0));
   base.battlesTotal = Math.max(0, Math.floor(Number(raw.battlesTotal) || 0));
@@ -565,14 +595,14 @@ export function peerToughnessCredit(unit) {
     PEER_TOUGHNESS_PER_BATTLE);
 }
 
-export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100) {
+export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100, { treatMissingAsFallen = false } = {}) {
   const survivors = [];
   const deadList = [];
   let seed = nextPeerSeedStart;
 
   for (const peer of roster || []) {
     const out = outcomeById?.[peer.id];
-    const died = out ? !out.alive : false;
+    const died = out ? !out.alive : treatMissingAsFallen;
     if (died) {
       deadList.push({ name: peer.name, epithet: peer.epithet, survived: peer.survived, weapon: peer.weapon });
       continue;
@@ -613,10 +643,12 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
   };
 }
 
-export function computeStageReward({ save, stage, won, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {} }) {
+export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {} }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
+  const isRetreat = !won && !!retreated;
   const firstClear = won && !save.clearedStages.includes(stage.id);
-  const bonusMerit = won ? stage.clearMerit : Math.round(stage.clearMerit * 0.15);
+  // Retreat earns no clear reward and no ordinary-defeat concession.
+  const bonusMerit = won ? stage.clearMerit : isRetreat ? 0 : Math.round(stage.clearMerit * 0.15);
   const rescueBonus = (rescued || 0) * 20;
   const earnedMerit = Math.max(0, Math.round(battleMerit + bonusMerit + rescueBonus));
 
@@ -636,8 +668,8 @@ export function computeStageReward({ save, stage, won, battleMerit, kills, yokai
   const promoted = nextRank.level > prevRank.level;
   if (promoted) earnedPoints += 1;
 
-  // 同僚パーマデス＆生還成長
-  const rosterResult = resolveRosterAfterBattle(save.roster, peerOutcomes, save.nextPeerSeed || 100);
+  // 同僚パーマデス＆生還成長（撤退時は名簿に残る同行者だけが生存扱い）
+  const rosterResult = resolveRosterAfterBattle(save.roster, peerOutcomes, save.nextPeerSeed || 100, { treatMissingAsFallen: isRetreat });
   const fallenEntries = rosterResult.deadList.map(d => ({ name: `${d.epithet}${d.name}`, stageId: stage.id }));
   const nextFallenLog = [...fallenEntries, ...(save.fallenLog || [])].slice(0, 8);
 
@@ -659,6 +691,7 @@ export function computeStageReward({ save, stage, won, battleMerit, kills, yokai
     bestCombo: Math.max(save.bestCombo || 0, Math.max(0, maxCombo || 0)),
     fallenCount: (save.fallenCount || 0) + rosterResult.deadList.length,
     fallenLog: nextFallenLog,
+    materials: addMaterials(save.materials, pickedLoot),
     roster: rosterResult.roster,
     nextPeerSeed: rosterResult.nextPeerSeed,
   };
@@ -668,6 +701,8 @@ export function computeStageReward({ save, stage, won, battleMerit, kills, yokai
     earnedMerit,
     earnedPoints,
     firstClear,
+    retreated: isRetreat,
+    lootPicked: normalizeMaterials(pickedLoot),
     prevRank,
     nextRank,
     promoted,

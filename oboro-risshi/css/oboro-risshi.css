@@ -893,6 +893,78 @@
   opacity: 0.48;
 }
 
+/* 撤退: 左端にそっと出る見切りタブ。押すと10秒の撤退猶予カウントダウンになる */
+.ob-retreat-edge {
+  position: absolute;
+  left: 0;
+  top: 33%;
+  transform: translateY(-50%);
+  z-index: 18;
+  min-width: 50px;
+  min-height: 46px;
+  padding: 8px 7px 8px 5px;
+  border-radius: 0 10px 10px 0;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  border-left: none;
+  background: rgba(16, 12, 22, 0.5);
+  color: rgba(226, 232, 240, 0.8);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  cursor: pointer;
+  opacity: 0.68;
+  transition: opacity 0.12s ease;
+}
+
+.ob-retreat-edge:active {
+  opacity: 1;
+  background: rgba(30, 24, 38, 0.82);
+}
+
+.ob-retreat-edge.counting {
+  writing-mode: horizontal-tb;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 58px;
+  padding: 7px 8px;
+  letter-spacing: 0.02em;
+  opacity: 0.84;
+  color: #fde68a;
+  border-color: rgba(253, 230, 138, 0.42);
+  background: rgba(16, 12, 22, 0.72);
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-retreat-edge.counting span {
+  font-size: 9px;
+  font-weight: 700;
+  color: #d6cbb8;
+  letter-spacing: 0.06em;
+}
+
+.ob-retreat-edge.counting b {
+  font-size: 15px;
+  font-weight: 900;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.1;
+}
+
+.ob-res-loot {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde68a;
+  margin-bottom: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 /* ====== モーダル（導入会話・ポーズ・戦果） ====== */
 .ob-modal-backdrop {
   position: absolute;
@@ -1007,6 +1079,10 @@
 
 .ob-result-title.lose {
   color: #f87171;
+}
+
+.ob-result-title.retreat {
+  color: #93c5fd;
 }
 
 .ob-promote-banner {
@@ -1128,7 +1204,8 @@
 
 .ob-replaying > .ob-hud-top, .ob-replaying > .ob-combo-badge,
 .ob-replaying > .ob-wave-banner, .ob-replaying > .ob-chatter,
-.ob-replaying > .ob-action-pad, .ob-replaying > .ob-stick-zone { display: none; }
+.ob-replaying > .ob-action-pad, .ob-replaying > .ob-stick-zone,
+.ob-replaying > .ob-retreat-edge { display: none; }
 .ob-replay-controls {
   position: absolute; z-index: 25; bottom: max(10px, env(safe-area-inset-bottom)); left: 8px; right: 8px;
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
