@@ -1,7 +1,7 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
-import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=4';
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=5';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
@@ -122,8 +122,8 @@ function blendUnit(u, next, t) {
   const out = {...u,x,y};
   if (u.gait && next.gait && u.gait.actor === next.gait.actor && u.facingX === next.facingX) {
     const actor = u.gait.actor, dir = u.facingX >= 0 ? 1 : -1;
-    const a = gaitDrawOps(actor,gaitPose(actor,u.gait));
-    const b = gaitDrawOps(actor,gaitPose(actor,next.gait));
+    const a = gaitDrawOps(actor,gaitPose(actor,u.gait),null,u.swingAnim);
+    const b = gaitDrawOps(actor,gaitPose(actor,next.gait),null,next.swingAnim);
     out.gaitOps = a.map((op,i) => {
       const to = b[i];
       const angle = Math.atan2(Math.sin(to.rot-op.rot),Math.cos(to.rot-op.rot));

@@ -166,6 +166,63 @@ def load_melee(name):
     return Image.open(SPRITES / ('ally_' + name + '.webp')).convert('RGBA')
 
 
+# Named story portraits keep their own painted equipment and bodies. Toudou's
+# sword crosses the legs; Mio's legs are hidden by one continuous hakama.
+TOUDOU = {
+    'id':'toudou','origin':(78.5,287.*(1-4/112)),'scale':112./287.,
+    'hem':piecewise([(0,212),(27,212),(35,218),(50,219),(62,216),
+                     (85,212),(103,209),(117,207),(157,205)]),
+    'split':lambda x,y: 'far' if x < 81 else 'near',
+    'knee':{'far':piecewise([(0,225),(80,229)]),
+            'near':piecewise([(80,226),(157,222)])},
+    'footCut':{'far':263.,'near':261.5}, 'xr':{'far':(0,81),'near':(81,157)},
+    'pip':None,'fillUp':21.,'fillDown':5.,'jointOverlap':8.,
+    'joints':{'pelvis':(75.,196.),'nearHip':(91.,196.),'farHip':(57.,196.),
+       'nearKnee':(113.,222.),'farKnee':(39.,230.),'nearAnkle':(111.,260.),
+       'farAnkle':(25.,265.),'nearSole':(118.,273.),'farSole':(19.,279.),
+       'action':(34.,174.)},
+}
+MIO = {
+    'id':'mio','origin':(74.,262.*(1-4/100)),'scale':100./262.,
+    'hem':piecewise([(0,176),(27,176),(46,170),(61,182),(104,184),(148,184)]),
+    'split':lambda x,y: 'near' if x < 64 else 'far',
+    'knee':{},'footCut':{},'xr':{'far':(63,104),'near':(40,65)},
+    'pip':None,'fillUp':0.,'fillDown':0.,'jointOverlap':0.,
+    'joints':{'pelvis':(66.,171.),'nearHip':(55.,174.),'farHip':(75.,172.),
+       'nearKnee':(51.,209.),'farKnee':(74.,207.),'nearAnkle':(54.,243.),
+       'farAnkle':(73.,238.),'nearSole':(57.,253.),'farSole':(79.,246.5),
+       'hem':(66.,171.),'action':(93.,95.)},
+}
+
+TOUDOU_BLADE_UP = piecewise([(6,167),(15,171),(24,176),(31,175),(38,184),(43,192),(50,195),
+                             (60,199),(70,204),(80,208),(90,213),(100,218),(110,222),
+                             (120,226),(130,230),(140,233),(150,234)])
+TOUDOU_BLADE_DOWN = piecewise([(6,174),(15,179),(24,184),(31,194),(38,197),(43,200),(50,204),
+                               (60,209),(70,214),(80,219),(90,224),(100,228),(110,233),
+                               (120,237),(130,240),(140,241),(150,237)])
+MIO_SHOES = piecewise([(0,999),(43,999),(44,244),(56,241),(63,242),
+                       (66,241),(73,239),(85,237),(89,241),(90,999)])
+MIO_ARM = piecewise([(35,114),(60,111),(79,101),(96,93),(112,96),
+                     (143,94),(155,95),(158,999)])
+
+def named_part(spec, x, y):
+    if spec['id'] == 'toudou':
+        # Grip, forearm and whole unsheathed blade rotate about the elbow.
+        if 4 <= x < 154 and (TOUDOU_BLADE_UP(x) - (2 if x >= 43 else 0) <= y <= TOUDOU_BLADE_DOWN(x) + (3 if x >= 84 else 1)):
+            return 'action'
+        if 24 <= x < 39 and 172 <= y <= 194:
+            return 'action'
+    elif spec['id'] == 'mio':
+        if y >= MIO_SHOES(x):
+            return spec['split'](x,y)+'Foot'
+        if y >= 37 and x >= MIO_ARM(y):
+            return 'action'
+        if y >= spec['hem'](x):
+            return 'hem'
+        return 'torso'
+    return None
+
+
 PART_ORDER = ['farFoot', 'farShin', 'farThigh', 'nearFoot', 'nearShin', 'nearThigh', 'torso']
 
 def inflate(poly_pts):
@@ -175,12 +232,19 @@ def locked_weapon(spec, x, y):
     return spec['id'] == 'spear' and x < 64 and abs(y-(161.-x*.31)) < 5.
 
 
+def part_order(spec):
+    if spec['id'] == 'mio':
+        return ['farFoot','nearFoot','hem','torso','action']
+    return PART_ORDER + ['action'] if spec['id'] == 'toudou' else PART_ORDER
+
+
 def build_parts(spec, im):
+    parts_order = part_order(spec)
     W, H = im.size
     px = im.load()
     alpha = [[px[x, y][3] for x in range(W)] for y in range(H)]
 
-    visible = {p: [[False] * W for _ in range(H)] for p in PART_ORDER}
+    visible = {p: [[False] * W for _ in range(H)] for p in parts_order}
     owner = [[None] * W for _ in range(H)]
     hem, split, knee, footCut, xr, pip = spec['hem'], spec['split'], spec['knee'], spec['footCut'], spec['xr'], spec['pip']
 
@@ -188,8 +252,11 @@ def build_parts(spec, im):
         for x in range(W):
             if alpha[y][x] == 0:
                 continue
-            part = 'torso'
-            if 140 <= y < 250:
+            part = named_part(spec, x, y)
+            if part is not None:
+                pass
+            elif 140 <= y < (286 if spec['id']=='toudou' else 250):
+                part = 'torso'
                 side = split(x, y)
                 lo, hi = xr[side]
                 if lo <= x < hi and y >= hem(x) and not locked_weapon(spec, x, y):
@@ -201,12 +268,13 @@ def build_parts(spec, im):
                         part = side + 'Shin'
                     else:
                         part = side + 'Thigh'
+            part = part or 'torso'
             visible[part][y][x] = True
             owner[y][x] = part
 
-    order = {name: i for i, name in enumerate(PART_ORDER)}
+    order = {name: i for i, name in enumerate(parts_order)}
     parts = {}
-    for p in PART_ORDER:
+    for p in parts_order:
         V = visible[p]
         # Fill region: visible pixels plus hidden overlap zones.  A part may only
         # grow into pixels owned by a part drawn LATER (an occluder in the source
@@ -219,7 +287,21 @@ def build_parts(spec, im):
                 if not V[y][x]:
                     continue
                 F[y][x] = True
-                if p == 'torso':
+                if p == 'action':
+                    continue
+                if p in ('torso','hem'):
+                    if p == 'torso' and spec['id'] not in ('toudou','mio'):
+                        continue
+                    # Hide paint joins at the sleeve root, inside the existing
+                    # silhouette only. Do not grow into empty background.
+                    for yy in range(max(0,y-5),min(H,y+6)):
+                        for xx in range(max(0,x-4),min(W,x+5)):
+                            target = owner[yy][xx]
+                            if target == 'action' and ((spec['id']=='toudou' and yy < 190 and xx < 47) or
+                                                         (spec['id']=='mio' and 75 < yy < 158 and xx < 106)):
+                                F[yy][xx] = True
+                            if p == 'hem' and target == 'torso' and 170 <= yy < 189:
+                                F[yy][xx] = True
                     continue
                 side = 'far' if p.startswith('far') else 'near'
                 lo, hi = xr[side]
@@ -231,9 +313,11 @@ def build_parts(spec, im):
                         # leg under the torso-owned bow: that fill becomes a stray sliver.
                         if pip is not None and o == 'torso' and 140 <= yy <= 208 and xx >= pip(yy):
                             return
+                        if spec['id'] == 'toudou' and o == 'action' and not (39 <= xx <= 60 or 104 <= xx <= 119):
+                            return
                         if locked_weapon(spec, xx, yy):
                             return
-                        if spec['id'] in ('sword', 'spear') and abs(xx-x) > 3:
+                        if spec['id'] in ('sword', 'spear', 'toudou','mio') and abs(xx-x) > 3:
                             return
                         if o is not None and order[o] > my:
                             F[yy][xx] = True
@@ -295,7 +379,7 @@ def build_parts(spec, im):
 
 def pack(spec, parts, out_path):
     pad = 2
-    items = [(p, parts[p]) for p in PART_ORDER]
+    items = [(p, parts[p]) for p in part_order(spec)]
     W = 1 + sum(it[1]['w'] + pad for it in items) + 8
     # two rows: big torso row and legs row if it gets too wide
     total_w = sum(it[1]['w'] + pad for it in items) + pad
@@ -324,6 +408,8 @@ def pack(spec, parts, out_path):
 
 def pivot_name(part, spec):
     side = 'far' if part.startswith('far') else 'near'
+    if part in ('hem', 'action'):
+        return part
     if part == 'torso':
         return 'pelvis'
     if part.endswith('Thigh'):
@@ -332,9 +418,9 @@ def pivot_name(part, spec):
         return side + 'Knee'
     return side + 'Ankle'
 
-def recompose(parts, W, H):
+def recompose(spec, parts, W, H):
     out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    for p in PART_ORDER:
+    for p in part_order(spec):
         pt = parts[p]
         out.alpha_composite(pt['img'], (pt['x'], pt['y']))
     return out
@@ -354,14 +440,16 @@ def main():
     for spec, loader in ((HERO, load_hero), (ARCHER, load_archer11),
           (BOW_CARRY, lambda: carry_cell('ally-bow-motion.webp')),
           (BOW_TEN, lambda: carry_cell('ally-archer-face-10.webp')),
-          (SWORD, lambda: load_melee('sword')), (SPEAR, lambda: load_melee('spear'))):
+          (SWORD, lambda: load_melee('sword')), (SPEAR, lambda: load_melee('spear')),
+          (TOUDOU, lambda: Image.open(SPRITES/'officer_toudou.webp').convert('RGBA')),
+          (MIO, lambda: Image.open(SPRITES/'officer_mio.webp').convert('RGBA'))):
         if selected and spec['id'] not in selected:
             continue
         im = loader()
         parts = build_parts(spec, im)
         atlas_name = 'gait-%s.webp' % spec['id']
         meta, atlas = pack(spec, parts, SPRITES / atlas_name)
-        recomposed = recompose(parts, im.width, im.height)
+        recomposed = recompose(spec, parts, im.width, im.height)
         # Pixel check: visible pixels of the recomposition must equal the source art.
         src_px = im.load(); rec_px = recomposed.load()
         mism = 0; total = 0
@@ -392,7 +480,7 @@ def main():
         }
         print(spec['id'], 'atlas', atlas.size, 'bytes', meta_all[spec['id']]['bytes'],
               'recompose mismatch px', mism, '/', total,
-              {p: parts[p]['fill'] for p in PART_ORDER})
+              {p: parts[p]['fill'] for p in part_order(spec)})
         if preview_dir is not None:
             bg = Image.new('RGBA', im.size, (60, 62, 78, 255))
             bg.alpha_composite(recomposed)
@@ -402,7 +490,7 @@ def main():
             ab.alpha_composite(atlas)
             ab.resize((atlas.width * 2, atlas.height * 2), Image.LANCZOS).convert('RGB').save(
                 preview_dir / ('atlas_%s.png' % spec['id']))
-            for p in PART_ORDER:
+            for p in part_order(spec):
                 pt = parts[p]
                 sheet = Image.new('RGBA', (pt['w'] + 8, pt['h'] + 8), (40, 110, 70, 255))
                 sheet.alpha_composite(pt['img'], (4, 4))

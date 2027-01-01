@@ -89,7 +89,9 @@ export const GAIT_ATLAS = {
   "joints":
   {"pelvis":[176.0,150.0],"nearHip":[190.0,153.0],"farHip":[165.0,153.0],"nearKnee":[197.0,179.0],"farKnee":[157.0,178.0],"nearAnkle":[202.0,203.0],"farAnkle":[153.0,202.0],"nearSole":[208.0,215.0],"farSole":[148.0,214.0]}},
 "sword":{"image":"gait-sword.webp","atlasSize":[383,163],"origin":[78.0,231.47826086956522],"scale":0.38016528925619836,"parts":{"farFoot":{"rect":[2,2,22,22],"pivot":[11.0,6.0]},"farShin":{"rect":[26,2,40,38],"pivot":[19.0,3.0]},"farThigh":{"rect":[68,2,51,46],"pivot":[33.0,10.0]},"nearFoot":{"rect":[121,2,34,19],"pivot":[9.0,4.0]},"nearShin":{"rect":[157,2,36,40],"pivot":[19.0,3.0]},"nearThigh":{"rect":[195,2,40,43],"pivot":[11.0,12.0]},"torso":{"rect":[237,2,144,159],"pivot":[56.0,147.0]}},"joints":{"pelvis":[62.0,153.0],"nearHip":[76.0,153.0],"farHip":[48.0,153.0],"nearKnee":[91.0,180.0],"farKnee":[28.0,185.0],"nearAnkle":[88.0,215.0],"farAnkle":[17.0,220.0],"nearSole":[96.0,225.0],"farSole":[13.0,235.0]}},
-"spear":{"image":"gait-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}}
+"spear":{"image":"gait-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}},
+"toudou":{"image":"gait-toudou.webp","atlasSize":[373,263],"origin":[78.5,276.75],"scale":0.3902439024390244,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[17.0,8.0]},"farShin":{"rect":[34,2,51,44],"pivot":[22.0,11.0]},"farThigh":{"rect":[87,2,51,35],"pivot":[33.0,2.0]},"nearFoot":{"rect":[140,2,38,19],"pivot":[11.0,4.0]},"nearShin":{"rect":[2,48,51,46],"pivot":[16.0,6.0]},"nearThigh":{"rect":[55,48,43,43],"pivot":[3.0,10.0]},"torso":{"rect":[100,48,124,213],"pivot":[69.0,190.0]},"action":{"rect":[226,48,145,74],"pivot":[28.0,7.0]}},"joints":{"pelvis":[75.0,196.0],"nearHip":[91.0,196.0],"farHip":[57.0,196.0],"nearKnee":[113.0,222.0],"farKnee":[39.0,230.0],"nearAnkle":[111.0,260.0],"farAnkle":[25.0,265.0],"nearSole":[118.0,273.0],"farSole":[19.0,279.0],"action":[34.0,174.0]}},
+"mio":{"image":"gait-mio.webp","atlasSize":[344,182],"origin":[74.0,251.51999999999998],"scale":0.3816793893129771,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[10.0,7.0]},"nearFoot":{"rect":[34,2,26,21],"pivot":[13.0,8.0]},"hem":{"rect":[62,2,96,80],"pivot":[59.0,1.0]},"torso":{"rect":[160,2,131,178],"pivot":[60.0,165.0]},"action":{"rect":[293,2,49,118],"pivot":[0.0,57.0]}},"joints":{"pelvis":[66.0,171.0],"nearHip":[55.0,174.0],"farHip":[75.0,172.0],"nearKnee":[51.0,209.0],"farKnee":[74.0,207.0],"nearAnkle":[54.0,243.0],"farAnkle":[73.0,238.0],"nearSole":[57.0,253.0],"farSole":[79.0,246.5],"hem":[66.0,171.0],"action":[93.0,95.0]}}
 };
 /* ATLAS_JSON_END */
 
@@ -143,6 +145,12 @@ export const GAIT_ACTORS = Object.freeze({
   sword: Object.freeze({...BASE_ACTORS.archer11, atlas:'sword',
     stride:44, duty:.51, lift:4.9, hipDrop:3.7, bobAmp:.53,
     leanBase:.061, leanAmp:.014, launchDip:.8, turnLean:.055, gather:.55, anchorY:0 }),
+  toudou: Object.freeze({...BASE_ACTORS.archer11, atlas:'toudou',
+    stride:49, duty:.53, lift:4.2, hipDrop:3.1, bobAmp:.46,
+    leanBase:.038, leanAmp:.013, launchDip:.65, turnLean:.05, gather:.50, anchorY:0 }),
+  mio: Object.freeze({...BASE_ACTORS.archer11, atlas:'mio',
+    stride:31, duty:.57, lift:2.0, hipDrop:.75, bobAmp:.26,
+    leanBase:.021, leanAmp:.006, launchDip:.35, turnLean:.025, gather:.65, anchorY:0 }),
   spear: Object.freeze({...BASE_ACTORS.archer11, atlas:'spear',
     stride:47, duty:.53, lift:4.4, hipDrop:3.6, bobAmp:.46,
     leanBase:.025, leanAmp:.008, launchDip:.60, turnLean:.035, gather:.51, anchorY:0 }),
@@ -159,6 +167,14 @@ const SOLE_OUTLINE = {
   hero: {
     near: [[-4.6, 4.85], [3.0, 4.85], [9.6, 4.2]],
     far: [[3.2, 5.41], [-3.0, 5.41], [-8.0, 4.75]],
+  },
+  toudou: {
+    near: [[-2.4, 5.1], [6.2, 5.1], [9.2, 4.9]],
+    far: [[2.4, 5.5], [-2.3, 5.5], [-5.4, 5.1]],
+  },
+  mio: {
+    near: [[-1.7, 3.8], [3.2, 3.8], [4.0, 3.6]],
+    far: [[-1.4, 3.2], [3.0, 3.2], [3.8, 3.1]],
   },
   sword: {
     near: [[-1.5, 4], [5.4, 4], [8.1, 3.7]],
@@ -199,6 +215,7 @@ export function rigOf(actor) {
     knee: { near: D(j.nearKnee), far: D(j.farKnee) },
     ankle: { near: D(j.nearAnkle), far: D(j.farAnkle) },
     sole: { near: D(j.nearSole), far: D(j.farSole) },
+    action: j.action && D(j.action), hem: j.hem && D(j.hem),
   };
   rig.hipOff = { near: rig.hip.near[0] - rig.pelvis[0], far: rig.hip.far[0] - rig.pelvis[0] };
   rig.hipLift = { near: rig.hip.near[1] - rig.pelvis[1], far: rig.hip.far[1] - rig.pelvis[1] };
@@ -283,8 +300,9 @@ export function gaitActorFor(u, isPlayer) {
   if (isPlayer) return 'hero';
   const bow = archerGaitActor(u);
   if (bow) return bow;
-  // Officers have individual paintings; never trade their faces or uniforms
-  // for a generic animated body. Genta already uses ally_spear in battle.
+  if (u?.id === 'toudou' && u.weapon === 'katana') return 'toudou';
+  if (u?.id === 'mio' && u.weapon === 'talisman') return 'mio';
+  // Never substitute a generic animation for another officer's painting.
   if (!u || u.isOfficer || u.id === 'toudou' || u.id === 'mio') return null;
   return u.weapon === 'spear' ? 'spear' : u.weapon === 'katana' ? 'sword' : null;
 }
@@ -795,8 +813,9 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
     mixY = dy / moved;
   }
   // A steep step covers less map distance than a long horizontal stride.
-  const melee = g.actor === 'sword' || g.actor === 'spear';
-  stepGait(g, dt, moved * (1 + (melee ? 1.4 : .9) * Math.abs(mixY)), options);
+  const melee = g.actor === 'sword' || g.actor === 'spear' || g.actor === 'toudou';
+  const robe = g.actor === 'mio';
+  stepGait(g, dt, moved * (1 + (robe ? 1.15 : melee ? 1.4 : .9) * Math.abs(mixY)), options);
   g.dist = actual + moved;
   if (options.dash || moved > 42) { g.ground = null; return g; }
   if (!ground && moved <= .015) return g;
@@ -810,7 +829,7 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
     const rest = leg === 'near' ? P.restNear : P.restFar;
     const travel = f.x - rest;
     const raw = ankleTarget(rig, leg, rest + travel * mixX, f.lift, f.pitch, _ankleFrom);
-    const ax = x + dir*raw.x, ay = y + raw.y + travel*mixY*(melee ? .24 : .54);
+    const ax = x + dir*raw.x, ay = y + raw.y + travel*mixY*(robe ? .27 : melee ? .24 : .54);
     if (f.contact) {
       if (!foot.contact) {
         const cp = gaitContactPoint(g.actor, leg, f.pitch, undefined, _contactPoint);
@@ -868,11 +887,17 @@ export function solveLeg(rig, leg, hipX, hipY, ax, ay, out) {
  * Draw operations (sprite draw coordinates, right-facing, anchor at 0,0) in the
  * same back-to-front order the parts were baked in.
  */
-export function gaitDrawOps(actor, pose, out) {
+export function gaitDrawOps(actor, pose, out, swing = 0) {
   const rig = rigOf(actor);
   const ops = out || [];
   ops.length = 0;
   const px = pose.pelvisX, py = pose.pelvisY;
+  const robe = !!rig.hem;
+  const named = !!rig.action;
+  // Legacy officer swing timer represents the aftermath of real contact. The
+  // painted forearm follows through and settles; no combat timestamps change.
+  const impact = swing > 0 ? smooth01(swing / .09) : 0;
+  const bodyLean = pose.lean + (named ? impact * (robe ? -.015 : .037) : 0);
   for (const leg of ['far', 'near']) {
     const f = pose[leg];
     const hipX = px + rig.hipOff[leg], hipY = py + rig.hipLift[leg];
@@ -882,16 +907,26 @@ export function gaitDrawOps(actor, pose, out) {
     // (the painted knees are not the IK solution of the painted ankles).
     if (Math.abs(f.pitch) < 1e-9 && Math.abs(_ank.x - rig.ankle[leg][0]) < 1e-3 && Math.abs(_ank.y - rig.ankle[leg][1]) < 1e-3) {
       ops.push({ part: leg + 'Foot', x: rig.ankle[leg][0], y: rig.ankle[leg][1], rot: 0 });
-      ops.push({ part: leg + 'Shin', x: rig.knee[leg][0], y: rig.knee[leg][1], rot: 0 });
-      ops.push({ part: leg + 'Thigh', x: rig.hip[leg][0], y: rig.hip[leg][1], rot: 0 });
+      if (!robe) ops.push({ part: leg + 'Shin', x: rig.knee[leg][0], y: rig.knee[leg][1], rot: 0 });
+      if (!robe) ops.push({ part: leg + 'Thigh', x: rig.hip[leg][0], y: rig.hip[leg][1], rot: 0 });
       continue;
     }
     solveLeg(rig, leg, hipX, hipY, _ank.x, _ank.y, _ik);
     ops.push({ part: leg + 'Foot', x: _ik.ankleX, y: _ik.ankleY, rot: f.pitch });
-    ops.push({ part: leg + 'Shin', x: _ik.kneeX, y: _ik.kneeY, rot: _ik.shinRot });
-    ops.push({ part: leg + 'Thigh', x: _ik.hipX, y: _ik.hipY, rot: _ik.thighRot });
+    if (!robe) ops.push({ part: leg + 'Shin', x: _ik.kneeX, y: _ik.kneeY, rot: _ik.shinRot });
+    if (!robe) ops.push({ part: leg + 'Thigh', x: _ik.hipX, y: _ik.hipY, rot: _ik.thighRot });
   }
-  ops.push({ part: 'torso', x: px, y: py, rot: pose.lean });
+  if (robe) {
+    const clothSwing = clamp((pose.near.lift - pose.far.lift) * .018, -.035, .035);
+    ops.push({ part:'hem', x:px + rig.hem[0]-rig.pelvis[0], y:py + rig.hem[1]-rig.pelvis[1], rot:bodyLean*.58 + clothSwing });
+  }
+  ops.push({ part: 'torso', x: px, y: py, rot: bodyLean });
+  if (named) {
+    const dx = rig.action[0]-rig.pelvis[0], dy = rig.action[1]-rig.pelvis[1];
+    const c = Math.cos(bodyLean), s = Math.sin(bodyLean);
+    const followThrough = impact * (robe ? -.20 : -.29);
+    ops.push({part:'action', x:px + dx*c-dy*s, y:py + dx*s+dy*c, rot:bodyLean+followThrough});
+  }
   return ops;
 }
 

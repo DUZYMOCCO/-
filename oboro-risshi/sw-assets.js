@@ -30,6 +30,8 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'assets/sprites/gait-archer.webp',
     'assets/sprites/gait-sword.webp',
     'assets/sprites/gait-spear.webp',
+    'assets/sprites/gait-toudou.webp',
+    'assets/sprites/gait-mio.webp',
     'js/renderer.js',
     'js/ui.js',
     'assets/portraits/recruits-archer.webp',

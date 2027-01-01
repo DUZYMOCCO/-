@@ -4,13 +4,13 @@ import { readFile, stat } from 'node:fs/promises';
 import {
   GAIT_ACTORS, GAIT_ATLAS, createGait, stepGait, gaitPose, gaitDrawOps, rigOf, legReach,
   isGaitArcher, gaitActorFor, cloneGait, ankleTarget, stepGaitWorld, gaitContactPoint,
-} from '../js/gait.js?v=4';
-import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=23';
-import { BattleWorld } from '../js/world.js?v=23';
+} from '../js/gait.js?v=5';
+import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=25';
+import { BattleWorld } from '../js/world.js?v=25';
 import { STAGES } from '../js/data.js?v=6';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
-const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100 };
+const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98 };
 const DT = 1 / 60;
 const ASSET_DIR = new URL('../assets/sprites/', import.meta.url);
 
@@ -57,7 +57,7 @@ function saveWithFaceArcher() {
 
 test('gait atlas metadata and registration stay in sync with the baked art', async () => {
   const json = JSON.parse(await readFile(new URL('../art/gait/atlas.json', import.meta.url), 'utf8'));
-  for (const key of ['hero', 'archer11', 'sword', 'spear']) {
+  for (const key of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio']) {
     const at = GAIT_ATLAS[key], baked = json[key];
     assert.deepEqual(at.parts, Object.fromEntries(Object.entries(baked.parts).map(([n, p]) => [n, { rect: p.rect, pivot: p.pivot }])));
     assert.deepEqual(at.joints, baked.joints);
@@ -81,7 +81,7 @@ test('gait atlas metadata and registration stay in sync with the baked art', asy
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/battle-replay.js', import.meta.url), 'utf8'),
   ]);
-  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp']) {
+  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp', 'assets/sprites/gait-toudou.webp', 'assets/sprites/gait-mio.webp']) {
     assert.ok(assets.includes(`'${file}'`), `sw-assets lists ${file}`);
   }
   assert.match(renderer, /reduced \? null : gaitActorFor\(u, isPlayer\)/);
@@ -109,7 +109,7 @@ test('all allied bow users select their matching carry rig without swapping thei
 });
 
 test('idle pose reproduces the painted rest stance exactly and never bobs', () => {
-  for (const actor of ['hero', 'archer11', 'sword', 'spear']) {
+  for (const actor of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio']) {
     const rig = rigOf(actor);
     const g = createGait(actor);
     const before = gaitPose(actor, g, {});
@@ -439,7 +439,7 @@ function MAP_Y0(world) { return world.player.y; }
 
 
 test('actual rendered heel/sole pins both map axes on horizontal, vertical and diagonal movement', () => {
-  for (const actor of ['hero','archer','archer10','archer11','sword','spear']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
+  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
     const g = createGait(actor);
     let x = 420, y = 850, max = 0, contacts = 0;
     for (let i = 0; i < 180; i++) {
@@ -502,11 +502,12 @@ test('starter swords and spears animate in the live battle and replay without bo
     assert.notEqual(saved.gait, unit.gait);
     assert.deepEqual(gaitDrawOps(actor, gaitPose(actor, saved.gait)), gaitDrawOps(actor, gaitPose(actor, unit.gait)));
   }
+  assert.equal(gaitActorFor({id:'other_officer', weapon:'katana', isOfficer:true},false),null);
   for (const id of ['toudou', 'mio']) {
     const officer = world.allies.find(a => a.id === id);
     assert.ok(officer);
-    assert.equal(gaitActorFor(officer, false), null);
-    assert.equal(officer.gait, undefined);
+    assert.equal(gaitActorFor(officer, false), id);
+    assert.equal(officer.gait.actor, id);
   }
 });
 
@@ -533,5 +534,45 @@ test('melee launch, reversal and stop finish grounded; contact targets do not dr
     assert.ok(planted > 60);
     assert.equal(g.mode, 'idle');
     assert.ok(g.ground.near.contact && g.ground.far.contact);
+  }
+});
+
+
+test('officer action is an anchored limb motion, not a full-body hop; Mio keeps one continuous hem', () => {
+  for (const actor of ['toudou','mio']) {
+    const pose = gaitPose(actor,createGait(actor));
+    const carry = gaitDrawOps(actor,pose), active = gaitDrawOps(actor,pose,null,.28);
+    const part = (a,name)=>a.find(p=>p.part===name);
+    assert.deepEqual(carry.filter(p=>p.part.endsWith('Foot')),active.filter(p=>p.part.endsWith('Foot')));
+    assert.notEqual(part(active,'action').rot,part(carry,'action').rot);
+    const rig = rigOf(actor), t = part(active,'torso'), hand = part(active,'action');
+    const x = rig.action[0]-rig.pelvis[0], y = rig.action[1]-rig.pelvis[1];
+    assert.ok(Math.hypot(hand.x-t.x-(x*Math.cos(t.rot)-y*Math.sin(t.rot)),hand.y-t.y-(x*Math.sin(t.rot)+y*Math.cos(t.rot)))<1e-8);
+    if (actor==='mio') assert.deepEqual(active.map(p=>p.part),['farFoot','nearFoot','hem','torso','action']);
+  }
+});
+
+test('named repertoires keep their original effects and reproduce cast/cleave in replay', () => {
+  const world = new BattleWorld(STAGES[0],createInitialSave());
+  world.startPlaying();world.update(DT);
+  const t=world.allies.find(a=>a.id==='toudou'), m=world.allies.find(a=>a.id==='mio');
+  Object.assign(t,{x:500,y:500,skillTimer:0});
+  Object.assign(m,{x:450,y:475,skillTimer:0});
+  world.allies.filter(a=>a!==m&&a!==t).slice(0,2).forEach(a=>Object.assign(a,{x:440,y:491,hp:2}));
+  const target=world.enemies.find(e=>e.alive);
+  Object.assign(target,{x:534,y:500});
+  const replay = new BattleReplay();
+  replay.record(world, .05, true);
+  assert.equal(world.tryAllySkill(m,target,85),true);
+  assert.equal(world.tryAllySkill(t,target,34),true);
+  replay.record(world,.05,true);
+  replay.record(world,.05,true);
+  const f=replay.frames(), v=replaySceneAt(f,.075,t.id);
+  assert.ok(v.slashes.some(s=>s.theme==='crimson'));
+  assert.equal(v.barriers.length,1);
+  for(const id of ['toudou','mio']) {
+    const u=v.allies.find(a=>a.id===id);
+    assert.ok(u.gait?.actor===id && u.swingAnim>0);
+    assert.ok(u.gaitOps.some(p=>p.part==='action'));
   }
 });

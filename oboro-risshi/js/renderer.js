@@ -7,9 +7,9 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=24';
+import { spriteBank } from './sprites.js?v=25';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
-import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=4';
+import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=5';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -865,12 +865,12 @@ export class BattleRenderer {
     const cell = strip ? (carry ? 3 : face ? (allyAttackCell >= 0 ? allyAttackCell : 3)
       : isPlayer ? heroSlashCell(u.slashAnim) : allyAttackCell) : -1;
     ctx.save();
-    if (gaitActor && gaitAtlas && u.gait && attackCell < 0 && !(isPlayer ? u.slashAnim > 0 : u.swingAnim > 0)) {
+    if (gaitActor && gaitAtlas && u.gait && attackCell < 0 && (gaitActor === 'toudou' || gaitActor === 'mio' || !(isPlayer ? u.slashAnim > 0 : u.swingAnim > 0))) {
       // Locomotion prototype: layered painted parts with distance-driven foot plants.
       // Attack artwork (slash / bow strip) and the reduced-motion path stay untouched.
       const rig = rigOf(gaitActor);
       const pose = gaitPose(gaitActor, u.gait, this._gaitPose || (this._gaitPose = {}));
-      const ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []));
+      const ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []), u.swingAnim);
       const img = isPlayer && flash ? (spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img) : gaitAtlas.img;
       ctx.translate(x, y + (rig.params.anchorY || 0));
       if (!isPlayer && flash) ctx.globalAlpha *= 0.65;
