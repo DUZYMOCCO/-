@@ -954,6 +954,45 @@
   margin-top: 12px;
 }
 
+.oboro-root:has(#ob-modal-result:not(.oboro-hidden)) {
+  touch-action: pan-y;
+}
+
+.ob-result-card {
+  max-width: 370px;
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  touch-action: pan-y;
+}
+
+.ob-result-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+
+.ob-result-scroll:focus-visible {
+  outline: 1px solid #e6c880;
+  outline-offset: -1px;
+}
+
+.ob-result-actions {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .ob-result-card { max-width: 490px; padding: 12px; }
+  .ob-result-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .ob-result-actions .ob-btn { min-width: 0; min-height: 44px; padding: 6px 8px; }
+}
+
 .ob-result-title {
   font-size: 26px;
   font-weight: 900;

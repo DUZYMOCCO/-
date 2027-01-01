@@ -297,8 +297,9 @@ export class OboroApp {
             <button class="ob-btn ghost" id="ob-replay-toggle" type="button">一時停止</button>
             <button class="ob-btn ghost" id="ob-replay-close" type="button">結果へ戻る</button>
           </div>
-          <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-result">
-            <div class="ob-dialog-card" style="max-width:370px;">
+          <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-result" role="dialog" aria-modal="true" aria-labelledby="ob-res-title">
+            <div class="ob-dialog-card ob-result-card">
+              <div class="ob-result-scroll" id="ob-result-scroll" tabindex="0" role="region" aria-label="戦闘結果の詳細">
               <div class="ob-result-title win" id="ob-res-title">生還</div>
               <div class="ob-promote-banner oboro-hidden" id="ob-res-promote"></div>
               <div class="ob-result-stats">
@@ -309,10 +310,11 @@ export class OboroApp {
               </div>
               <div class="ob-casualty-box oboro-hidden" id="ob-res-casualties"></div>
               <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
-              <div style="display:flex; flex-direction:column; gap:8px;">
+              </div>
+              <div class="ob-result-actions">
                 <button class="ob-btn ghost oboro-hidden" id="ob-res-replay" type="button">最後の戦いを見る</button>
-                <button class="ob-btn gold" id="ob-res-camp">軍議で鍛錬</button>
-                <button class="ob-btn ghost" id="ob-res-retry">もう一度出陣</button>
+                <button class="ob-btn gold" id="ob-res-camp" type="button">軍議で鍛錬</button>
+                <button class="ob-btn ghost" id="ob-res-retry" type="button">もう一度出陣</button>
               </div>
             </div>
           </div>
@@ -447,6 +449,7 @@ export class OboroApp {
         if (code === 'Escape') { e.preventDefault(); this.closeReplay(); }
         return;
       }
+      if (!this.el.modalResult.classList.contains('oboro-hidden')) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
       this.keys.add(code);
       if (this.world.state === 'intro' && (code === 'Space' || code === 'Enter')) {
@@ -704,6 +707,9 @@ export class OboroApp {
       .join('');
 
     this.el.modalResult.classList.remove('oboro-hidden');
+    const resultScroll = this.container.querySelector('#ob-result-scroll');
+    resultScroll.scrollTop = 0;
+    resultScroll.focus({preventScroll:true});
     this.container.querySelector('#ob-res-replay').classList.toggle('oboro-hidden', this.replayBuffer.total < 2);
   }
 
