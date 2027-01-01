@@ -617,7 +617,7 @@ export class BattleRenderer {
     const face = spriteBank.archerFaceFor(d.unit, false);
     this.peerFallArt ||= new WeakMap();
     if (!this.peerFallArt.has(d)) this.peerFallArt.set(d, corpse);
-    const settled = face ? null : this.peerFallArt.get(d);
+    const settled = this.peerFallArt.get(d);
 
     ctx.save();
     ctx.globalAlpha = d.pending ? 1 : clamp01(d.life / .50);
