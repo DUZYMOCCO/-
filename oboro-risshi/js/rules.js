@@ -1,3 +1,4 @@
+import { assignRosterPortraits, portraitGender } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */
@@ -146,7 +147,7 @@ export function createInitialRoster() {
   while (list.length < ROSTER_SIZE) {
     list.push(createRecruitPeer(used, idx++));
   }
-  return list;
+  return assignRosterPortraits(list);
 }
 
 export function replenishRoster(roster, seedStart = 100) {
@@ -223,6 +224,8 @@ export function normalizeSave(raw) {
         id: String(p.id || `peer_norm_${i}`),
         name: String(p.name || RECRUIT_NAMES[i % RECRUIT_NAMES.length]),
         portraitId: null,
+        appearance: p.appearance,
+        gender: portraitGender(p),
         weapon,
         level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
         survived,
@@ -234,7 +237,7 @@ export function normalizeSave(raw) {
         trim: p.trim || weaponTrimFor(weapon),
       };
     });
-    base.roster = replenishRoster(normalizedPeers, base.nextPeerSeed);
+    base.roster = assignRosterPortraits(replenishRoster(normalizedPeers, base.nextPeerSeed));
   }
 
   if (raw.skills && typeof raw.skills === 'object') {
@@ -551,11 +554,12 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
     recruited.push(createRecruitPeer(used, seed++));
   }
 
+  const nextRoster = assignRosterPortraits([...survivors, ...recruited]);
   return {
-    roster: [...survivors, ...recruited],
-    survivors,
+    roster: nextRoster,
+    survivors: nextRoster.slice(0, survivors.length),
     deadList,
-    recruited,
+    recruited: nextRoster.slice(survivors.length),
     nextPeerSeed: seed,
   };
 }

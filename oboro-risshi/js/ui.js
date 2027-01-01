@@ -1,3 +1,4 @@
+import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（斬撃・破魔符・結界・回避）固定・号令なし
@@ -14,8 +15,8 @@ import {
   nextRankForProgress,
   isStageUnlocked,
   allySkillProfile,
-} from './rules.js?v=6';
-import { BattleWorld } from './world.js?v=10';
+} from './rules.js?v=11';
+import { BattleWorld } from './world.js?v=11';
 import { BattleRenderer } from './renderer.js?v=10';
 import { sfx, unlockSfx } from './audio.js?v=6';
 import { spriteBank } from './sprites.js?v=9';
@@ -27,6 +28,22 @@ const PORTRAITS = {
   toudou: './oboro-risshi/assets/portrait-toudou.jpg',
   mio: './oboro-risshi/assets/portrait-mio.jpg',
 };
+
+function setRecruitPortrait(element, portrait) {
+  element.style.backgroundImage = portrait
+    ? `url("./oboro-risshi/assets/portraits/recruits-${portrait.role}.webp")` : '';
+  element.style.backgroundPosition = portrait
+    ? `${(portrait.tile % 4) * 100 / 3}% ${Math.floor(portrait.tile / 4) * 50}%` : '';
+  if (portrait) {
+    const [eyeX, eyeY, lensGap] = PORTRAIT_EYES[portrait.role]?.[portrait.tile] || [50, 49, 19];
+    element.style.setProperty('--ob-eye-x', eyeX + '%');
+    element.style.setProperty('--ob-eye-y', eyeY + '%');
+    element.style.setProperty('--ob-eye-gap', lensGap + '%');
+    element.dataset.portraitVariant = String(portrait.variant);
+  }
+  else delete element.dataset.portraitVariant;
+  element.hidden = !portrait;
+}
 
 function portraitUrlFor(speaker) {
   if (!speaker) return PORTRAITS.toudou;
@@ -68,7 +85,19 @@ export class OboroApp {
 
   loadSave() {
     const raw = storage.get(SAVE_KEY, null);
-    return normalizeSave(raw || createInitialSave());
+    const save = normalizeSave(raw || createInitialSave());
+    if (raw?.roster && save.roster.some(peer => {
+      const old = raw.roster.find(p => p?.id === peer.id);
+      return JSON.stringify(old?.appearance) !== JSON.stringify(peer.appearance);
+    })) {
+      // Write only the migrated portrait fields to legacy save, not a new progress snapshot.
+      const appearances = new Map(save.roster.map(peer => [peer.id, peer.appearance]));
+      storage.set(SAVE_KEY, {
+        ...raw,
+        roster: raw.roster.map(p => p && appearances.has(p.id) ? {...p, appearance: appearances.get(p.id)} : p),
+      });
+    }
+    return save;
   }
 
   persistSave() {
@@ -196,6 +225,7 @@ export class OboroApp {
           </div>
 
           <div class="ob-chatter oboro-hidden" id="ob-chatter">
+            <span class="ob-recruit-portrait ob-chatter-portrait" id="ob-chatter-recruit" aria-hidden="true" hidden></span>
             <img class="ob-chatter-portrait" id="ob-chatter-img" src="${PORTRAITS.genta}" alt="">
             <div>
               <div class="ob-chatter-speaker" id="ob-chatter-speaker"></div>
@@ -517,6 +547,15 @@ export class OboroApp {
         <div class="ob-peer-name">${weaponIcon(p.weapon)} ${p.epithet ? `<span class="ob-epithet">${p.epithet}</span>` : ''}${p.name}${sk?.shortTag ? `<span class="ob-peer-skill">${sk.shortTag}</span>` : ''}</div>
         <div class="ob-peer-meta">生${p.survived}戦 ・ 討${p.kills}</div>
       `;
+      const portrait = recruitPortrait(p);
+      if (portrait) {
+        const face = document.createElement('span');
+        face.className = 'ob-recruit-portrait ob-peer-portrait';
+        face.setAttribute('aria-hidden', 'true');
+        setRecruitPortrait(face, portrait);
+        card.prepend(face);
+        card.classList.add('ob-with-portrait');
+      }
       rHost.appendChild(card);
     }
 
@@ -730,7 +769,14 @@ export class OboroApp {
 
     const chatEl = this.container.querySelector('#ob-chatter');
     if (w.chatter && w.state === 'playing') {
-      this.container.querySelector('#ob-chatter-img').src = portraitUrlFor(w.chatter.speaker);
+      if (this.lastChatterEntry !== w.chatter) {
+        this.lastChatterEntry = w.chatter;
+        const namedImg = this.container.querySelector('#ob-chatter-img');
+        const portrait = w.chatter.recruitPortrait;
+        namedImg.hidden = !!portrait;
+        if (!portrait) namedImg.src = PORTRAITS[w.chatter.portraitId] || portraitUrlFor(w.chatter.speaker);
+        setRecruitPortrait(this.container.querySelector('#ob-chatter-recruit'), portrait);
+      }
       this.container.querySelector('#ob-chatter-speaker').textContent = w.chatter.speaker;
       this.container.querySelector('#ob-chatter-text').textContent = w.chatter.text;
       chatEl.classList.remove('oboro-hidden');

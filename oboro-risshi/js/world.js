@@ -1,8 +1,9 @@
+import { recruitPortrait } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile } from './rules.js?v=6';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile } from './rules.js?v=11';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
@@ -265,6 +266,7 @@ export class BattleWorld {
           const label = `${item.epithet || ''}${item.name}`;
           this.allies.push({
             id: item.id, peerId: item.id, name: item.name, displayName: label,
+            appearance: item.appearance, gender: item.gender,
             epithet: item.epithet || '', survived: item.survived || 0,
             role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
             weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 15,
@@ -431,8 +433,8 @@ export class BattleWorld {
     return this.state;
   }
 
-  queueChatter(speaker, text, timer = 3.2) {
-    const entry = { speaker, portraitId: this.portraitIdForSpeaker(speaker), text, timer };
+  queueChatter(speaker, text, timer = 3.2, unit = null) {
+    const entry = { speaker, portraitId: this.portraitIdForSpeaker(speaker), recruitPortrait: recruitPortrait(unit), text, timer };
     if (!this.chatter) this.chatter = entry;
     else if (this.chatterQueue.length < 4) this.chatterQueue.push(entry);
   }
@@ -545,7 +547,7 @@ export class BattleWorld {
       });
       this.spawnBurst(ally.x, ally.y - 14, '#fde68a', 8, 70, 3.2);
       this.addPopup(ally.x, ally.y - 54, `${ally.name} 気絶…`, '#fcd34d', 16, 1.45);
-      this.queueChatter(ally.name, 'くっ……意識が……すまん、あとは頼む……！', 2.8);
+      this.queueChatter(ally.name, 'くっ……意識が……すまん、あとは頼む……！', 2.8, ally);
       return;
     }
 
@@ -572,7 +574,7 @@ export class BattleWorld {
         this.deathChatterCooldown = 4.5;
         const survivor = this.allies.find(o => o.alive && (o.isStoryNpc || o.isPeer) && o !== ally);
         if (survivor) {
-          this.queueChatter(survivor.name, `${ally.name}がやられた……！ 気を抜くな、押し返すぞ！`, 3.0);
+          this.queueChatter(survivor.name, `${ally.name}がやられた……！ 気を抜くな、押し返すぞ！`, 3.0, survivor);
         }
       }
     }
@@ -1500,7 +1502,7 @@ export class BattleWorld {
         a.needsRescue = true;
         if (!a.rescueNotified) {
           a.rescueNotified = true;
-          this.queueChatter(a.name, 'まずい……死ぬぞ、誰か助けてくれ！', 2.4);
+          this.queueChatter(a.name, 'まずい……死ぬぞ、誰か助けてくれ！', 2.4, a);
         }
         if (dist(p.x, p.y, a.x, a.y) < 88) {
           a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.38);
