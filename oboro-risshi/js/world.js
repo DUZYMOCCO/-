@@ -1,9 +1,9 @@
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, OFFICERS } from './data.js?v=2';
-import { computePlayerStats, computeDamage, computeStageReward } from './rules.js?v=2';
-import { sfx } from './audio.js?v=2';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, OFFICERS } from './data.js?v=3';
+import { computePlayerStats, computeDamage, computeStageReward } from './rules.js?v=3';
+import { sfx } from './audio.js?v=3';
 
 const MAX_ACTIVE_ENEMIES = 68;
 const MAX_PARTICLES = 140;
@@ -155,6 +155,9 @@ export class BattleWorld {
     this.popups = [];
     this.pendingDecals = [];
     this.ambient = [];
+    this.dyingUnits = [];
+    this.shockwaves = [];
+    this.dustTimer = 0;
 
     this.rifts = (stage.miasmaRifts || []).map((r, i) => ({
       id: `rift_${i}`,
@@ -525,7 +528,19 @@ export class BattleWorld {
   handleAllyDeath(ally) {
     ally.hp = 0;
     ally.alive = false;
-    this.spawnBurst(ally.x, ally.y - 10, '#7f1d1d', ally.isPeer ? 14 : 7, 110, 4);
+    this.dyingUnits.push({
+      kind: 'human',
+      unit: { id: ally.id, weapon: ally.weapon },
+      x: ally.x,
+      y: ally.y,
+      vx: -ally.facingX * randRange(55, 115),
+      vy: randRange(-35, 35),
+      facingX: ally.facingX,
+      rotDir: ally.facingX >= 0 ? -1 : 1,
+      life: 0.56,
+      maxLife: 0.56,
+    });
+    this.spawnBurst(ally.x, ally.y - 16, '#7f1d1d', ally.isPeer ? 14 : 7, 115, 4);
     this.addDecal(ally.x, ally.y, 'ink', 'rgba(110,16,20,0.44)', ally.isPeer ? 26 : 18, Math.random() * Math.PI * 2, 0.5);
 
     if (ally.isPeer) {
@@ -825,8 +840,9 @@ export class BattleWorld {
     }
     if (res.brokeWard) {
       e.brokenTimer = 4.2;
-      this.addPopup(e.x, e.y - e.radius - 32, '破魔!', '#67e8f9', 19, 1.0);
-      this.spawnBurst(e.x, e.y, '#67e8f9', 14, 155, 4.5);
+      this.shockwaves.push({ x: e.x, y: e.y, radius: e.radius * 3.4, color: '#67e8f9', life: 0.42, maxLife: 0.42 });
+      this.addPopup(e.x, e.y - e.radius - 32, '破魔!', '#67e8f9', 20, 1.0);
+      this.spawnBurst(e.x, e.y - 14, '#67e8f9', 16, 175, 4.5);
       this.addDecal(e.x, e.y, 'scorch', 'rgba(103,232,249,0.22)', e.radius * 1.9, 0, 0.38);
       if (killerActor === 'player') {
         this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + 16);
@@ -872,8 +888,23 @@ export class BattleWorld {
       if (killerActor && typeof killerActor === 'object' && killerActor.isPeer) {
         killerActor.battleKills++;
       }
+      this.dyingUnits.push({
+        kind: 'enemy',
+        unit: { typeId: e.typeId, isYokai: e.isYokai, isBoss: e.isBoss, color: e.color, radius: e.radius },
+        x: e.x,
+        y: e.y,
+        vx: Math.cos(knockAngle) * (e.isBoss ? 70 : randRange(120, 210)),
+        vy: Math.sin(knockAngle) * (e.isBoss ? 35 : randRange(45, 95)),
+        facingX: e.facingX,
+        rotDir: Math.cos(knockAngle) >= 0 ? 1 : -1,
+        life: e.isBoss ? 0.92 : 0.48,
+        maxLife: e.isBoss ? 0.92 : 0.48,
+      });
       const burstColor = e.isYokai ? '#a855f7' : '#991b1b';
-      this.spawnBurst(e.x, e.y - 10, burstColor, e.isBoss ? 24 : 8, e.isBoss ? 185 : 115, e.isBoss ? 5.2 : 3.6);
+      this.spawnBurst(e.x, e.y - 18, burstColor, e.isBoss ? 28 : 10, e.isBoss ? 200 : 130, e.isBoss ? 5.2 : 3.8);
+      if (e.isBoss) {
+        this.shockwaves.push({ x: e.x, y: e.y, radius: 190, color: '#fbbf24', life: 0.58, maxLife: 0.58 });
+      }
       this.addDecal(
         e.x,
         e.y,
@@ -1120,6 +1151,22 @@ export class BattleWorld {
       if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
       p.moving = true;
       p.walkPhase += dt * 11.5;
+      this.dustTimer -= dt;
+      if (this.dustTimer <= 0) {
+        this.dustTimer = 0.095;
+        this.addParticle({
+          x: p.x + randRange(-8, 8),
+          y: p.y + randRange(-2, 4),
+          vx: -nx * randRange(12, 28) + randRange(-10, 10),
+          vy: -ny * randRange(8, 18),
+          z: 2,
+          vz: randRange(14, 30),
+          size: randRange(4.5, 8.5),
+          color: this.stage.theme === 'daylight' ? 'rgba(215, 198, 168, 0.55)' : 'rgba(138, 128, 162, 0.35)',
+          life: 0.36,
+          maxLife: 0.36,
+        });
+      }
     } else {
       p.vx = 0;
       p.vy = 0;
@@ -1488,6 +1535,16 @@ export class BattleWorld {
       pop.vy *= Math.pow(0.18, dt);
     }
     this.popups = this.popups.filter(pop => pop.life > 0);
+    for (const d of this.dyingUnits) {
+      d.life -= dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vx *= Math.pow(0.08, dt);
+      d.vy *= Math.pow(0.08, dt);
+    }
+    this.dyingUnits = this.dyingUnits.filter(d => d.life > 0);
+    for (const sw of this.shockwaves) sw.life -= dt;
+    this.shockwaves = this.shockwaves.filter(sw => sw.life > 0);
   }
 
   updateAmbient(dt) {

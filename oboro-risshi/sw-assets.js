@@ -1,8 +1,8 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v2',
-  gameVersion: '0.2.0',
+  version: 'v3',
+  gameVersion: '0.3.0',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
@@ -11,6 +11,7 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'js/data.js',
     'js/rules.js',
     'js/audio.js',
+    'js/sprites.js',
     'js/world.js',
     'js/renderer.js',
     'js/ui.js',
@@ -19,5 +20,24 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'assets/portrait-sayo.jpg',
     'assets/portrait-toudou.jpg',
     'assets/portrait-mio.jpg',
+    'assets/sprites/hero.webp',
+    'assets/sprites/ally_sword.webp',
+    'assets/sprites/ally_spear.webp',
+    'assets/sprites/ally_bow.webp',
+    'assets/sprites/officer_toudou.webp',
+    'assets/sprites/officer_mio.webp',
+    'assets/sprites/enemy_ashigaru.webp',
+    'assets/sprites/enemy_spearman.webp',
+    'assets/sprites/enemy_archer.webp',
+    'assets/sprites/enemy_captain.webp',
+    'assets/sprites/yokai_gaki.webp',
+    'assets/sprites/yokai_oni.webp',
+    'assets/sprites/yokai_ghost.webp',
+    'assets/sprites/yokai_kitsune_spirit.webp',
+    'assets/sprites/yokai_spider_fiend.webp',
+    'assets/sprites/yokai_dai_oni.webp',
+    'assets/sprites/yokai_boss_gaiki.webp',
+    'assets/sprites/tile-ground-day.jpg',
+    'assets/sprites/tile-ground-night.jpg',
   ],
 };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE } from '../js/data.js?v=2';
+import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE } from '../js/data.js?v=3';
 import {
   createInitialSave,
   normalizeSave,
@@ -14,7 +14,7 @@ import {
   isStageUnlocked,
   resolveRosterAfterBattle,
   computeStageReward,
-} from '../js/rules.js?v=2';
+} from '../js/rules.js?v=3';
 
 test('harmony modes reward balanced Bu and Hou builds', () => {
   const unified = computeHarmony(3, 3);

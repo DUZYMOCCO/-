@@ -11,7 +11,7 @@ import {
   RECRUIT_NAMES,
   PEER_EPITHETS,
   INITIAL_CORE_PEERS,
-} from './data.js?v=2';
+} from './data.js?v=3';
 
 export const SAVE_VERSION = 2;
 
