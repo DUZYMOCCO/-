@@ -10,6 +10,15 @@ import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
 import { spriteBank } from './sprites.js?v=14';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 
+export function peerBloodPoolScale(d, reduced = false) {
+  if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
+  const confirmedFor = d.confirmedLife - d.life;
+  if (reduced) return 1;
+  const sinceFall = d.maxLife - d.life - .61;
+  const t = Math.max(0, Math.min(1, Math.min(confirmedFor, sinceFall) / .54));
+  return 1 - (1 - t) ** 2;
+}
+
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
 
@@ -623,6 +632,25 @@ export class BattleRenderer {
     ctx.globalAlpha = d.pending ? 1 : clamp01(d.life / .50);
     ctx.translate(d.x, d.y);
     ctx.scale(d.facingX >= 0 ? 1 : -1, 1);
+    const pool = peerBloodPoolScale(d, reduced);
+    if (pool > 0) {
+      ctx.save();
+      ctx.translate(-42, 14);
+      ctx.scale(pool, pool);
+      ctx.globalAlpha *= .58;
+      ctx.fillStyle = '#65282c';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 24, 9, -.13, 0, Math.PI * 2);
+      ctx.ellipse(-17, 3, 13, 6, -.29, 0, Math.PI * 2);
+      ctx.ellipse(16, 4, 11, 4, .24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha *= .63;
+      ctx.fillStyle = '#421c23';
+      ctx.beginPath();
+      ctx.ellipse(-3, 1, 18, 6, -.08, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     if (age >= .18 || reduced) {
       const flight = reduced ? 1 : clamp01((age - .18) / .52);
       ctx.save();

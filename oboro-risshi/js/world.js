@@ -565,6 +565,7 @@ export class BattleWorld {
         appearance: ally.appearance, gender: ally.gender },
       permanentPeer,
       pending,
+      confirmedLife: permanentPeer && !pending ? life : null,
       fainted: false,
       x: ally.x,
       y: ally.y,
@@ -654,6 +655,7 @@ export class BattleWorld {
         ally.downed = null;
         down.effect.pending = false;
         down.effect.life = Math.min(down.effect.maxLife - .9, Math.max(1.6, down.effect.life));
+        down.effect.confirmedLife = down.effect.life;
         this.confirmPeerDeath(ally);
       }
       if (!ally.downed) {

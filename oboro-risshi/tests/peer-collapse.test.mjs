@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BattleWorld} from '../js/world.js';
+import {peerBloodPoolScale} from '../js/renderer.js';
 
 function fixture() {
   const w = Object.assign(Object.create(BattleWorld.prototype), {
@@ -92,4 +93,25 @@ test('nearby threats and active attacks stop assistance, player still has priori
   assert.equal(w.rescued,1);
   assert.equal(w.battleMerit,18);
   assert.equal(w.peerHelper,undefined);
+});
+
+test('only a confirmed permanent casualty leaves a slowly spreading blood stain', () => {
+  const {w,peer}=fixture();
+  w.handleAllyDeath(peer);
+  const pose=w.dyingUnits[0];
+  assert.equal(pose.confirmedLife,null);
+  assert.equal(peerBloodPoolScale(pose),0);
+  w.resolveDownedPeers(4);
+  assert.equal(pose.confirmedLife,pose.life);
+  assert.equal(peerBloodPoolScale(pose),0);
+  pose.life -= .22;
+  assert.ok(peerBloodPoolScale(pose)>0 && peerBloodPoolScale(pose)<1);
+  assert.equal(peerBloodPoolScale(pose,true),1);
+  assert.equal(peerBloodPoolScale({...pose,fainted:true},true),0);
+  assert.equal(peerBloodPoolScale({...pose,life:0},true),0);
+  const rescued=fixture();
+  rescued.w.handleAllyDeath(rescued.peer);
+  rescued.w.player.x=75;
+  rescued.w.resolveDownedPeers(.4);
+  assert.equal(peerBloodPoolScale(rescued.w.dyingUnits[0],true),0);
 });
