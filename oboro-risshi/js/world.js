@@ -1,16 +1,15 @@
 /**
- * 朧京立志伝 — 2.5D見下ろし戦場シミュレーション
- * 敵も味方もわらわら押し合う合戦、霊障/破魔ブレイク、武法合一、同期救援、号令を統合管理
+ * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, COMPANIONS, ORDER_MODES } from './data.js';
-import { computePlayerStats, computeDamage, computeStageReward } from './rules.js';
-import { sfx } from './audio.js';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, OFFICERS } from './data.js?v=2';
+import { computePlayerStats, computeDamage, computeStageReward } from './rules.js?v=2';
+import { sfx } from './audio.js?v=2';
 
-const MAX_ACTIVE_ENEMIES = 40;
-const MAX_PARTICLES = 150;
+const MAX_ACTIVE_ENEMIES = 68;
+const MAX_PARTICLES = 140;
 const MAX_POPUPS = 48;
 const MAX_DECALS = 140;
-const REINFORCE_INTERVAL = 6.2;
+const HASH_CELL = 96;
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -31,6 +30,51 @@ function randRange(min, max) {
   return min + Math.random() * (max - min);
 }
 
+function buildSpatialGrid(units) {
+  const grid = new Map();
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (!u.alive) continue;
+    const cx = Math.floor(u.x / HASH_CELL);
+    const cy = Math.floor(u.y / HASH_CELL);
+    const key = (cx << 16) ^ (cy & 0xffff);
+    let bucket = grid.get(key);
+    if (!bucket) {
+      bucket = [];
+      grid.set(key, bucket);
+    }
+    bucket.push(u);
+  }
+  return grid;
+}
+
+function separationFromGrid(u, grid, sepRadius, strength) {
+  const cx = Math.floor(u.x / HASH_CELL);
+  const cy = Math.floor(u.y / HASH_CELL);
+  let sx = 0;
+  let sy = 0;
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oy = -1; oy <= 1; oy++) {
+      const bucket = grid.get(((cx + ox) << 16) ^ ((cy + oy) & 0xffff));
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const other = bucket[i];
+        if (other === u || !other.alive) continue;
+        const dx = u.x - other.x;
+        const dy = u.y - other.y;
+        const d = Math.hypot(dx, dy);
+        const minSep = sepRadius + (other.radius || 14);
+        if (d > 0.1 && d < minSep) {
+          const push = ((minSep - d) / minSep) * strength;
+          sx += (dx / d) * push;
+          sy += (dy / d) * push;
+        }
+      }
+    }
+  }
+  return { sx, sy };
+}
+
 export class BattleWorld {
   constructor(stage, save, callbacks = {}) {
     this.stage = stage;
@@ -42,10 +86,11 @@ export class BattleWorld {
     this.state = 'intro'; // 'intro' | 'playing' | 'paused' | 'victory' | 'defeat'
     this.hitstop = 0;
     this.shake = 0;
-    this.waveBanner = null; // { text, sub, timer }
+    this.waveBanner = null;
     this.midEventDone = false;
-    this.chatter = null; // { speaker, portraitId, text, timer }
+    this.chatter = null;
     this.chatterQueue = [];
+    this.deathChatterCooldown = 0;
 
     this.kills = 0;
     this.yokaiKills = 0;
@@ -54,23 +99,17 @@ export class BattleWorld {
     this.combo = 0;
     this.comboTimer = 0;
     this.maxCombo = 0;
-    this.orderIndex = 2; // 'free' default for recruit, auto-switches cleanly
-    this.orderUnlocked = this.stats.rank.canCommand || stage.id >= 3;
-    this.orderMode = this.orderUnlocked ? 'assault' : 'free';
-    this.orderIndex = ORDER_MODES.findIndex(o => o.id === this.orderMode);
+    this.deadPeerCount = 0;
 
     this.waveIndex = 0;
     this.spawnQueue = [];
     this.spawnTimer = 0.2;
     this.waveClearDelay = 0;
-    this.reinforceTimer = 4.0;
     this.nextUnitId = 1;
     this.result = null;
 
-    // Input state updated by UI controller
     this.input = { mx: 0, my: 0 };
 
-    // Player
     this.player = {
       id: 'player',
       x: 420,
@@ -80,7 +119,7 @@ export class BattleWorld {
       radius: 17,
       hp: this.stats.maxHp,
       maxHp: this.stats.maxHp,
-      spirit: Math.round(this.stats.maxSpirit * 0.55),
+      spirit: Math.round(this.stats.maxSpirit * 0.4),
       maxSpirit: this.stats.maxSpirit,
       facingAngle: 0,
       facingX: 1,
@@ -99,15 +138,12 @@ export class BattleWorld {
       dashVy: 0,
       invuln: 0,
       hurtFlash: 0,
-      mistTimer: 0,
       mistTick: 0,
     };
 
-    // Camera
     this.camX = this.player.x;
     this.camY = this.player.y;
 
-    // Entities
     this.allies = [];
     this.enemies = [];
     this.projectiles = [];
@@ -125,10 +161,10 @@ export class BattleWorld {
       x: r.x,
       y: r.y,
       radius: r.radius || 34,
-      hp: r.hp || 180,
-      maxHp: r.hp || 180,
+      hp: r.hp || 200,
+      maxHp: r.hp || 200,
       alive: true,
-      spawnTimer: 7 + i * 2.2,
+      spawnTimer: 6.5 + i * 2.0,
       hurtFlash: 0,
     }));
 
@@ -137,7 +173,7 @@ export class BattleWorld {
     this.spawnInitialAllies();
     this.initAmbient();
     this.prepareWave(0);
-    this.showWaveBanner(`${stage.code}  ${stage.title}`, stage.subtitle, 2.6);
+    this.showWaveBanner(`${stage.code}  ${stage.title}`, stage.subtitle, 2.5);
   }
 
   portraitIdForSpeaker(speaker) {
@@ -151,36 +187,32 @@ export class BattleWorld {
 
   spawnInitialAllies() {
     this.allies = [];
-    const baseOffsets = [
-      { x: 30, y: -78 },
-      { x: -18, y: 82 },
-      { x: 86, y: -32 },
-      { x: 64, y: 52 },
-    ];
-    COMPANIONS.forEach((c, idx) => {
-      const off = baseOffsets[idx] || { x: -40, y: -50 + idx * 35 };
-      const bonus = this.stats.rank.level * 12;
+
+    // 1. 上官2名（藤堂厳・白川澪）
+    OFFICERS.forEach((c, idx) => {
       this.allies.push({
         id: c.id,
+        peerId: null,
         name: c.name,
+        displayName: c.name,
         role: c.role,
         weapon: c.weapon,
-        x: clamp(this.player.x + off.x, 100, MAP_WIDTH - 100),
-        y: clamp(this.player.y + off.y, 120, MAP_HEIGHT - 120),
+        x: clamp(this.player.x + (idx === 0 ? 75 : -25), 120, MAP_WIDTH - 120),
+        y: clamp(MAP_HEIGHT * 0.5 + (idx === 0 ? -52 : 54), 140, MAP_HEIGHT - 140),
         vx: 0,
         vy: 0,
-        radius: c.isOfficer ? 17 : 15,
-        hp: c.hp + bonus,
-        maxHp: c.hp + bonus,
-        atk: c.atk + Math.round(this.stats.rank.level * 2.2),
+        radius: 17,
+        hp: c.hp,
+        maxHp: c.hp,
+        atk: c.atk,
         speed: c.speed,
         range: c.range,
         cooldown: c.cooldown,
-        atkTimer: Math.random() * 0.6,
+        atkTimer: Math.random() * 0.5,
         color: c.color,
         trim: c.trim,
-        isDirectPeer: c.isDirectPeer,
-        isOfficer: c.isOfficer,
+        isOfficer: true,
+        isPeer: false,
         isRecruit: false,
         facingX: 1,
         facingAngle: 0,
@@ -189,67 +221,109 @@ export class BattleWorld {
         hurtFlash: 0,
         fearTimer: 0,
         inspiredTimer: 0,
+        battleKills: 0,
         alive: true,
         needsRescue: false,
         rescueNotified: false,
-        reviveCooldown: 0,
       });
     });
 
-    // わらわら一般新兵
-    const extraCount = this.stage.alliesExtra || 12;
-    for (let i = 0; i < extraCount; i++) {
-      this.spawnExtraRecruit(i, extraCount);
-    }
-  }
-
-  spawnExtraRecruit(idx, total, fromCamp = false) {
-    const roll = idx % 5;
-    const weapon = roll === 0 ? 'bow' : roll % 2 === 0 ? 'spear' : 'katana';
-    const x = fromCamp ? randRange(120, 210) : clamp(this.player.x - 160 + (idx % 4) * 78 + randRange(-18, 18), 110, 680);
-    const y = fromCamp
-      ? randRange(MAP_HEIGHT * 0.28, MAP_HEIGHT * 0.72)
-      : clamp(MAP_HEIGHT * 0.24 + (idx / Math.max(1, total - 1)) * (MAP_HEIGHT * 0.52) + randRange(-26, 26), 140, MAP_HEIGHT - 140);
-    this.allies.push({
-      id: `recruit_${this.nextUnitId++}`,
-      name: '味方兵',
-      role: weapon === 'bow' ? '弓' : weapon === 'spear' ? '槍' : '太刀',
-      weapon,
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      radius: 14,
-      hp: weapon === 'bow' ? 88 : 112,
-      maxHp: weapon === 'bow' ? 88 : 112,
-      atk: weapon === 'bow' ? 9 : 11,
-      speed: randRange(92, 108),
-      range: weapon === 'bow' ? 235 : weapon === 'spear' ? 42 : 34,
-      cooldown: weapon === 'bow' ? 1.55 : 1.05,
-      atkTimer: Math.random() * 0.8,
-      color: '#2b4c7e',
-      trim: '#e2e8f0',
-      isDirectPeer: idx < this.stats.rank.personalGuards,
-      isOfficer: false,
-      isRecruit: true,
-      facingX: 1,
-      facingAngle: 0,
-      walkPhase: Math.random() * Math.PI * 2,
-      swingAnim: 0,
-      hurtFlash: 0,
-      fearTimer: 0,
-      inspiredTimer: 0,
-      alive: true,
-      needsRescue: false,
-      rescueNotified: false,
-      reviveCooldown: 0,
+    // 2. 同僚名簿8名（戦死したらパーマデスで二度と戻らない）
+    const roster = this.save.roster || [];
+    roster.forEach((peer, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = clamp(this.player.x - 105 + col * 92 + randRange(-14, 14), 120, 620);
+      const y = clamp(MAP_HEIGHT * 0.28 + row * 185 + randRange(-24, 24), 140, MAP_HEIGHT - 140);
+      const label = `${peer.epithet || ''}${peer.name}`;
+      this.allies.push({
+        id: peer.id,
+        peerId: peer.id,
+        name: peer.name,
+        displayName: label,
+        epithet: peer.epithet || '',
+        survived: peer.survived || 0,
+        role: peer.weapon === 'bow' ? '弓' : peer.weapon === 'spear' ? '槍' : '太刀',
+        weapon: peer.weapon,
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        radius: 15,
+        hp: peer.maxHp,
+        maxHp: peer.maxHp,
+        atk: peer.atk,
+        speed: randRange(92, 108),
+        range: peer.weapon === 'bow' ? 235 : peer.weapon === 'spear' ? 44 : 34,
+        cooldown: peer.weapon === 'bow' ? 1.55 : peer.weapon === 'spear' ? 1.0 : 1.08,
+        atkTimer: Math.random() * 0.7,
+        color: peer.color || '#2b4c7e',
+        trim: peer.trim || '#e2e8f0',
+        isOfficer: false,
+        isPeer: true,
+        isRecruit: false,
+        facingX: 1,
+        facingAngle: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        swingAnim: 0,
+        hurtFlash: 0,
+        fearTimer: 0,
+        inspiredTimer: 0,
+        battleKills: 0,
+        alive: true,
+        needsRescue: false,
+        rescueNotified: false,
+      });
     });
+
+    // 3. 有限の一般味方兵（補充なし）
+    const extraCount = this.stage.alliesExtra || 4;
+    for (let i = 0; i < extraCount; i++) {
+      const roll = i % 3;
+      const weapon = roll === 0 ? 'bow' : roll === 1 ? 'spear' : 'katana';
+      this.allies.push({
+        id: `extra_${this.nextUnitId++}`,
+        peerId: null,
+        name: '味方兵',
+        displayName: '味方兵',
+        role: weapon === 'bow' ? '弓' : weapon === 'spear' ? '槍' : '太刀',
+        weapon,
+        x: clamp(this.player.x - 190 + (i % 2) * 76 + randRange(-14, 14), 110, 560),
+        y: clamp(MAP_HEIGHT * 0.25 + (i / Math.max(1, extraCount - 1)) * (MAP_HEIGHT * 0.5) + randRange(-20, 20), 140, MAP_HEIGHT - 140),
+        vx: 0,
+        vy: 0,
+        radius: 14,
+        hp: weapon === 'bow' ? 68 : 84,
+        maxHp: weapon === 'bow' ? 68 : 84,
+        atk: weapon === 'bow' ? 7 : 8,
+        speed: randRange(90, 102),
+        range: weapon === 'bow' ? 225 : weapon === 'spear' ? 40 : 32,
+        cooldown: weapon === 'bow' ? 1.7 : 1.15,
+        atkTimer: Math.random() * 0.8,
+        color: '#2c415e',
+        trim: '#cbd5e1',
+        isOfficer: false,
+        isPeer: false,
+        isRecruit: true,
+        facingX: 1,
+        facingAngle: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        swingAnim: 0,
+        hurtFlash: 0,
+        fearTimer: 0,
+        inspiredTimer: 0,
+        battleKills: 0,
+        alive: true,
+        needsRescue: false,
+        rescueNotified: false,
+      });
+    }
   }
 
   initAmbient() {
     this.ambient = [];
     const theme = this.stage.theme;
-    const count = theme === 'fog_river' ? 26 : 38;
+    const count = theme === 'fog_river' ? 26 : 36;
     for (let i = 0; i < count; i++) {
       let kind = 'leaf';
       if (theme === 'fog_river') kind = i % 3 === 0 ? 'leaf' : 'mist';
@@ -273,7 +347,6 @@ export class BattleWorld {
     const wave = this.stage.waves[index];
     this.spawnQueue = [];
     if (!wave) return;
-    // Shuffle non-boss spawns slightly so enemies stream in varied squads
     const normals = [];
     const bosses = [];
     for (const group of wave.spawns) {
@@ -287,24 +360,67 @@ export class BattleWorld {
       [normals[i], normals[j]] = [normals[j], normals[i]];
     }
     this.spawnQueue = [...normals, ...bosses];
-    this.spawnTimer = 0.15;
+    this.spawnTimer = 0.25;
 
-    // Trigger wave 2 story event
     if (index + 1 === this.stage.midEvent?.triggerWave && !this.midEventDone) {
       this.midEventDone = true;
       for (const line of this.stage.midEvent.lines) {
-        this.queueChatter(line.speaker, line.text, 3.8);
+        this.queueChatter(line.speaker, line.text, 3.6);
       }
     }
+  }
+
+  /**
+   * 敵を1体ずつではなく大隊・中隊の横隊陣形で一斉に布陣させる
+   */
+  spawnFormationBatch(maxCount, baseX, spreadY, isOpening = false) {
+    const batch = [];
+    while (batch.length < maxCount && this.spawnQueue.length > 0 && this.enemies.length + batch.length < MAX_ACTIVE_ENEMIES) {
+      batch.push(this.spawnQueue.shift());
+    }
+    if (!batch.length) return 0;
+
+    // Split melee frontline & ranged backline
+    const melee = [];
+    const ranged = [];
+    const bosses = [];
+    for (const t of batch) {
+      const def = ENEMY_TYPES[t];
+      if (def?.isBoss) bosses.push(t);
+      else if (def?.weapon === 'bow' || def?.weapon === 'foxfire') ranged.push(t);
+      else melee.push(t);
+    }
+
+    const placeLine = (list, lineX, colSpacing, rowSpacing) => {
+      const perCol = Math.max(4, Math.min(10, Math.ceil(Math.sqrt(list.length * 1.9))));
+      list.forEach((typeId, idx) => {
+        const col = Math.floor(idx / perCol);
+        const row = idx % perCol;
+        const rowsInCol = Math.min(perCol, list.length - col * perCol);
+        const yCenter = MAP_HEIGHT * 0.5;
+        const yOff = (row - (rowsInCol - 1) * 0.5) * rowSpacing;
+        const x = lineX + col * colSpacing + randRange(-14, 14);
+        const y = clamp(yCenter + yOff + randRange(-18, 18), 140, MAP_HEIGHT - 140);
+        this.spawnEnemy(typeId, x, y);
+      });
+    };
+
+    const rowSpan = clamp(spreadY / 6.5, 52, 86);
+    placeLine(melee, baseX, 46, rowSpan);
+    placeLine(ranged, baseX + 125, 42, rowSpan + 8);
+    if (bosses.length) {
+      bosses.forEach((typeId, idx) => {
+        this.spawnEnemy(typeId, isOpening ? baseX + 180 : MAP_WIDTH - 140, MAP_HEIGHT * 0.5 + (idx - (bosses.length - 1) * 0.5) * 140);
+      });
+    }
+    return batch.length;
   }
 
   startPlaying() {
     if (this.state === 'intro') {
       this.state = 'playing';
-      // Pre-spawn an immediate skirmish front so frame 1 already looks lively!
-      for (let i = 0; i < Math.min(14, this.spawnQueue.length); i++) {
-        this.spawnNextFromQueue(true);
-      }
+      // 開戦と同時に第1波の敵大軍を横隊で一斉展開！
+      this.spawnFormationBatch(this.spawnQueue.length, 1080, 620, true);
     }
   }
 
@@ -371,7 +487,7 @@ export class BattleWorld {
       isBoss,
       weapon: def.weapon,
       x: clamp(x, 80, MAP_WIDTH - 80),
-      y: clamp(y, 100, MAP_HEIGHT - 100),
+      y: clamp(y, 110, MAP_HEIGHT - 110),
       vx: 0,
       vy: 0,
       radius: def.radius,
@@ -381,7 +497,7 @@ export class BattleWorld {
       speed: def.speed,
       atkRange: def.atkRange,
       atkCooldown: def.atkCooldown,
-      atkTimer: randRange(0.35, 1.1),
+      atkTimer: randRange(0.35, 1.0),
       ward: def.maxWard,
       maxWard: def.maxWard,
       brokenTimer: 0,
@@ -395,59 +511,37 @@ export class BattleWorld {
       hurtFlash: 0,
       kbX: 0,
       kbY: 0,
-      bossSkillTimer: isBoss ? 3.8 : 0,
+      bossSkillTimer: isBoss ? 3.5 : 0,
       alive: true,
     };
     this.enemies.push(enemy);
     if (isBoss) {
-      this.showWaveBanner(`強敵出現  ${name}`, def.isYokai ? '霊障を破魔で砕け！' : '一騎討ちで討ち取れ！', 2.6);
+      this.showWaveBanner(`強敵出現  ${name}`, def.isYokai ? '霊障を破魔で砕け！' : '囲まれぬよう討ち取れ！', 2.5);
       this.shake = Math.max(this.shake, 9);
     }
     return enemy;
   }
 
-  spawnNextFromQueue(initialFront = false) {
-    if (!this.spawnQueue.length) return;
-    if (this.enemies.length >= MAX_ACTIVE_ENEMIES) return;
-    const typeId = this.spawnQueue.shift();
-    const def = ENEMY_TYPES[typeId];
-    let x, y;
-    const liveRifts = this.rifts.filter(r => r.alive);
-    if (!initialFront && def?.isYokai && liveRifts.length && Math.random() < 0.65) {
-      const r = liveRifts[Math.floor(Math.random() * liveRifts.length)];
-      x = r.x + randRange(-55, 55);
-      y = r.y + randRange(-55, 55);
-    } else if (initialFront) {
-      x = randRange(1280, 1780);
-      y = randRange(230, MAP_HEIGHT - 230);
-    } else if (def?.isBoss) {
-      x = 1890;
-      y = MAP_HEIGHT * 0.5 + randRange(-120, 120);
-    } else {
-      const side = Math.random();
-      if (side < 0.65) {
-        x = randRange(MAP_WIDTH - 180, MAP_WIDTH - 90);
-        y = randRange(160, MAP_HEIGHT - 160);
-      } else if (side < 0.825) {
-        x = randRange(1250, MAP_WIDTH - 120);
-        y = randRange(110, 190);
-      } else {
-        x = randRange(1250, MAP_WIDTH - 120);
-        y = randRange(MAP_HEIGHT - 190, MAP_HEIGHT - 110);
-      }
-    }
-    this.spawnEnemy(typeId, x, y);
-  }
+  handleAllyDeath(ally) {
+    ally.hp = 0;
+    ally.alive = false;
+    this.spawnBurst(ally.x, ally.y - 10, '#7f1d1d', ally.isPeer ? 14 : 7, 110, 4);
+    this.addDecal(ally.x, ally.y, 'ink', 'rgba(110,16,20,0.44)', ally.isPeer ? 26 : 18, Math.random() * Math.PI * 2, 0.5);
 
-  cycleOrder() {
-    if (!this.orderUnlocked || this.state !== 'playing') return null;
-    this.orderIndex = (this.orderIndex + 1) % ORDER_MODES.length;
-    this.orderMode = ORDER_MODES[this.orderIndex].id;
-    const current = ORDER_MODES[this.orderIndex];
-    sfx.order();
-    this.addPopup(this.player.x, this.player.y - 54, `号令：${current.label}`, '#fde68a', 17, 1.0);
-    this.spawnBurst(this.player.x, this.player.y, '#fbbf24', 10, 110, 4);
-    return current;
+    if (ally.isPeer) {
+      this.deadPeerCount++;
+      this.addPopup(ally.x, ally.y - 52, `${ally.name} 討死…`, '#fda4af', 16, 1.35);
+      if (this.deathChatterCooldown <= 0) {
+        this.deathChatterCooldown = 4.5;
+        const survivor = this.allies.find(o => o.alive && (o.isOfficer || o.isPeer) && o !== ally);
+        if (survivor) {
+          this.queueChatter(survivor.name, `${ally.name}がやられた……！ 気を抜くな、押し返すぞ！`, 3.0);
+        }
+      }
+    } else if (ally.isOfficer) {
+      this.addPopup(ally.x, ally.y - 52, `${ally.name} 重傷撤退!`, '#fca5a5', 17, 1.4);
+      this.queueChatter(ally.name, 'くっ……ここまでか……生き延びてくれ……', 3.0);
+    }
   }
 
   // ---- Player Actions ----
@@ -456,8 +550,7 @@ export class BattleWorld {
     const p = this.player;
     if (p.slashCooldown > 0) return false;
 
-    // Subtle auto-aim toward closest enemy or rift in range
-    const target = this.findNearestHostile(p.x, p.y, 195);
+    const target = this.findNearestHostile(p.x, p.y, 175);
     if (target) {
       p.facingAngle = Math.atan2(target.y - p.y, target.x - p.x);
       p.facingX = Math.cos(p.facingAngle) >= -0.05 ? 1 : -1;
@@ -466,18 +559,17 @@ export class BattleWorld {
     const step = p.comboStep;
     p.comboStep = (p.comboStep + 1) % 3;
     p.comboResetTimer = 0.78;
-    p.slashCooldown = step === 2 ? 0.34 : 0.21;
+    p.slashCooldown = step === 2 ? 0.36 : 0.22;
     p.slashAnim = 0.22;
     p.slashAngle = p.facingAngle;
 
-    // Lunge slightly forward
-    p.x += Math.cos(p.facingAngle) * (step === 2 ? 16 : 9);
-    p.y += Math.sin(p.facingAngle) * (step === 2 ? 16 : 9);
+    p.x += Math.cos(p.facingAngle) * (step === 2 ? 14 : 8);
+    p.y += Math.sin(p.facingAngle) * (step === 2 ? 14 : 8);
     this.resolveObstacles(p);
 
     const isFinisher = step === 2;
-    const range = this.stats.slashRange * (isFinisher ? 1.24 : 1.0);
-    const arc = this.stats.slashArc * (isFinisher ? 1.2 : 1.0);
+    const range = this.stats.slashRange * (isFinisher ? 1.22 : 1.0);
+    const arc = this.stats.slashArc * (isFinisher ? 1.18 : 1.0);
     const dmgBase = this.stats.slashDmg * (isFinisher ? 1.38 : 1.0);
 
     sfx.slash(step);
@@ -522,12 +614,11 @@ export class BattleWorld {
         targetBroken: e.brokenTimer > 0,
         harmony: this.stats.harmony,
       });
-      this.applyEnemyDamage(e, res, p.facingAngle, isFinisher ? 155 : 92, true);
+      this.applyEnemyDamage(e, res, p.facingAngle, isFinisher ? 145 : 86, 'player');
       if (res.resisted) resistedAny = true;
       if (res.brokeWard) brokeAny = true;
     }
 
-    // Miasma rifts
     for (const r of this.rifts) {
       if (!r.alive) continue;
       const d = dist(p.x, p.y, r.x, r.y);
@@ -539,8 +630,8 @@ export class BattleWorld {
     }
 
     if (hitAny) {
-      this.hitstop = Math.max(this.hitstop, isFinisher ? 0.045 : 0.022);
-      this.shake = Math.max(this.shake, brokeAny ? 8 : isFinisher ? 4.5 : 2.2);
+      this.hitstop = Math.max(this.hitstop, isFinisher ? 0.042 : 0.02);
+      this.shake = Math.max(this.shake, brokeAny ? 8 : isFinisher ? 4.2 : 2.0);
       if (brokeAny) sfx.wardBreak();
       else if (resistedAny) sfx.resist();
       else sfx.hit();
@@ -557,7 +648,7 @@ export class BattleWorld {
       return false;
     }
     p.spirit -= this.stats.talismanCost;
-    p.talismanCooldown = 0.28;
+    p.talismanCooldown = 0.34;
 
     const targets = this.pickTalismanTargets(this.stats.talismanCount);
     sfx.talisman();
@@ -570,14 +661,15 @@ export class BattleWorld {
       this.projectiles.push({
         team: 'ally',
         kind: 'talisman',
+        owner: 'player',
         x: p.x + Math.cos(ang) * 16,
         y: p.y + Math.sin(ang) * 16,
-        vx: Math.cos(ang) * 420,
-        vy: Math.sin(ang) * 420,
-        speed: 440,
+        vx: Math.cos(ang) * 400,
+        vy: Math.sin(ang) * 400,
+        speed: 420,
         dmg: this.stats.talismanDmg,
         targetId: target?.id || null,
-        life: 1.55,
+        life: 1.05,
         radius: 10,
       });
     }
@@ -594,12 +686,12 @@ export class BattleWorld {
       return false;
     }
     p.spirit -= this.stats.barrierCost;
-    p.barrierCooldown = 1.65;
-    p.invuln = Math.max(p.invuln, 0.35);
+    p.barrierCooldown = 2.1;
+    p.invuln = Math.max(p.invuln, 0.25);
 
     const rad = this.stats.barrierRadius;
     sfx.barrier();
-    this.shake = Math.max(this.shake, 7.5);
+    this.shake = Math.max(this.shake, 7);
     this.barriers.push({
       x: p.x,
       y: p.y,
@@ -610,21 +702,20 @@ export class BattleWorld {
     });
     this.addDecal(p.x, p.y, 'scorch', 'rgba(56,189,248,0.18)', rad * 0.65, 0, 0.35);
 
-    // Self & allies heal + remove fear + inspire
     const healedSelf = Math.min(p.maxHp - p.hp, this.stats.barrierHeal);
     p.hp += healedSelf;
-    if (healedSelf > 0) this.addPopup(p.x, p.y - 54, `+${Math.round(healedSelf)}`, '#5eead4', 15, 0.75);
+    if (healedSelf > 0) this.addPopup(p.x, p.y - 54, `+${Math.round(healedSelf)}`, '#5eead4', 14, 0.72);
 
     let ralliedCount = 0;
     for (const a of this.allies) {
       if (!a.alive) continue;
       if (dist(p.x, p.y, a.x, a.y) <= rad * 1.15) {
-        a.hp = Math.min(a.maxHp, a.hp + this.stats.barrierHeal * 1.4);
+        a.hp = Math.min(a.maxHp, a.hp + this.stats.barrierHeal * 1.3);
         if (a.fearTimer > 0) {
           a.fearTimer = 0;
           ralliedCount++;
         }
-        a.inspiredTimer = 6.0;
+        a.inspiredTimer = 5.5;
       }
     }
     if (ralliedCount > 0) {
@@ -632,12 +723,10 @@ export class BattleWorld {
       this.addPopup(p.x, p.y - 72, '鼓舞!', '#fde68a', 17, 0.9);
     }
 
-    // Damage enemies + massive ward break
     let brokeAny = false;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const d = dist(p.x, p.y, e.x, e.y);
-      if (d <= rad + e.radius) {
+      if (dist(p.x, p.y, e.x, e.y) <= rad + e.radius) {
         const res = computeDamage({
           baseDamage: this.stats.barrierDmg,
           kind: 'spirit',
@@ -647,7 +736,7 @@ export class BattleWorld {
           harmony: this.stats.harmony,
         });
         const ang = Math.atan2(e.y - p.y, e.x - p.x);
-        this.applyEnemyDamage(e, res, ang, 175, true);
+        this.applyEnemyDamage(e, res, ang, e.isYokai ? 165 : 70, 'player');
         if (res.brokeWard) brokeAny = true;
       }
     }
@@ -659,7 +748,7 @@ export class BattleWorld {
       }
     }
     if (brokeAny) sfx.wardBreak();
-    this.spawnBurst(p.x, p.y, '#7dd3fc', 16, 170, 4.5);
+    this.spawnBurst(p.x, p.y, '#7dd3fc', 14, 165, 4.2);
     return true;
   }
 
@@ -679,7 +768,7 @@ export class BattleWorld {
     }
     p.dashTimer = 0.2;
     p.dashCooldown = this.stats.dashCooldown;
-    p.invuln = Math.max(p.invuln, 0.34);
+    p.invuln = Math.max(p.invuln, 0.3);
     p.dashVx = dx * 520;
     p.dashVy = dy * 520;
     p.facingAngle = Math.atan2(dy, dx);
@@ -716,30 +805,30 @@ export class BattleWorld {
   pickTalismanTargets(count) {
     const p = this.player;
     const candidates = this.enemies
-      .filter(e => e.alive && dist(p.x, p.y, e.x, e.y) <= 460)
+      .filter(e => e.alive && dist(p.x, p.y, e.x, e.y) <= 310)
       .sort((a, b) => {
-        const scoreA = (a.ward > 0 ? -500 : 0) + (a.isBoss ? -180 : 0) + dist(p.x, p.y, a.x, a.y);
-        const scoreB = (b.ward > 0 ? -500 : 0) + (b.isBoss ? -180 : 0) + dist(p.x, p.y, b.x, b.y);
+        const scoreA = (a.isYokai ? -420 : 0) + (a.ward > 0 ? -360 : 0) + (a.isBoss ? -160 : 0) + dist(p.x, p.y, a.x, a.y);
+        const scoreB = (b.isYokai ? -420 : 0) + (b.ward > 0 ? -360 : 0) + (b.isBoss ? -160 : 0) + dist(p.x, p.y, b.x, b.y);
         return scoreA - scoreB;
       });
     if (!candidates.length) {
-      const rifts = this.rifts.filter(r => r.alive && dist(p.x, p.y, r.x, r.y) <= 460);
+      const rifts = this.rifts.filter(r => r.alive && dist(p.x, p.y, r.x, r.y) <= 310);
       return rifts.slice(0, count);
     }
     return candidates.slice(0, count);
   }
 
-  applyEnemyDamage(e, res, knockAngle, knockPower, fromPlayer) {
+  applyEnemyDamage(e, res, knockAngle, knockPower, killerActor) {
     if (!e.alive) return;
     if (res.wardDamage > 0 && e.ward > 0) {
       e.ward = Math.max(0, e.ward - res.wardDamage);
     }
     if (res.brokeWard) {
-      e.brokenTimer = 4.5;
+      e.brokenTimer = 4.2;
       this.addPopup(e.x, e.y - e.radius - 32, '破魔!', '#67e8f9', 19, 1.0);
       this.spawnBurst(e.x, e.y, '#67e8f9', 14, 155, 4.5);
       this.addDecal(e.x, e.y, 'scorch', 'rgba(103,232,249,0.22)', e.radius * 1.9, 0, 0.38);
-      if (fromPlayer) {
+      if (killerActor === 'player') {
         this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + 16);
         this.battleMerit += 10;
       }
@@ -747,18 +836,32 @@ export class BattleWorld {
 
     e.hp -= res.totalHpDamage;
     e.hurtFlash = 0.14;
-    const kbFactor = e.isBoss ? 0.18 : e.brokenTimer > 0 ? 1.15 : 0.72;
+    const kbFactor = e.isBoss ? 0.16 : res.spiritIneffective ? 0.2 : e.brokenTimer > 0 ? 1.15 : 0.65;
     e.kbX += Math.cos(knockAngle) * knockPower * kbFactor;
     e.kbY += Math.sin(knockAngle) * knockPower * kbFactor;
 
+    const fromPlayer = killerActor === 'player';
     if (fromPlayer) {
-      this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + this.stats.spiritGainPerHit * (res.resisted ? 0.45 : 1));
+      const spiritGain = res.spiritIneffective ? 0 : this.stats.spiritGainPerHit * (res.resisted ? 0.4 : 1);
+      this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + spiritGain);
       this.combo++;
       this.comboTimer = 2.6;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-      const color = res.resisted ? '#cbd5e1' : res.flameDamage > 0 ? '#7dd3fc' : e.brokenTimer > 0 ? '#fde047' : '#fff';
-      const label = res.resisted ? `${res.totalHpDamage} 抵` : `${res.totalHpDamage}`;
-      this.addPopup(e.x + randRange(-10, 10), e.y - e.radius - 18, label, color, e.brokenTimer > 0 ? 17 : 14, 0.65);
+
+      let color = '#fff';
+      let label = `${res.totalHpDamage}`;
+      if (res.spiritIneffective) {
+        color = '#94a3b8';
+        label = `${res.totalHpDamage} 薄`;
+      } else if (res.resisted) {
+        color = '#cbd5e1';
+        label = `${res.totalHpDamage} 抵`;
+      } else if (res.flameDamage > 0) {
+        color = '#7dd3fc';
+      } else if (e.brokenTimer > 0) {
+        color = '#fde047';
+      }
+      this.addPopup(e.x + randRange(-10, 10), e.y - e.radius - 18, label, color, res.spiritIneffective ? 12 : e.brokenTimer > 0 ? 17 : 14, 0.65);
     }
 
     if (e.hp <= 0) {
@@ -766,14 +869,17 @@ export class BattleWorld {
       this.kills++;
       if (e.isYokai) this.yokaiKills++;
       this.battleMerit += e.merit;
+      if (killerActor && typeof killerActor === 'object' && killerActor.isPeer) {
+        killerActor.battleKills++;
+      }
       const burstColor = e.isYokai ? '#a855f7' : '#991b1b';
-      this.spawnBurst(e.x, e.y - 10, burstColor, e.isBoss ? 26 : 9, e.isBoss ? 190 : 120, e.isBoss ? 5.5 : 3.8);
+      this.spawnBurst(e.x, e.y - 10, burstColor, e.isBoss ? 24 : 8, e.isBoss ? 185 : 115, e.isBoss ? 5.2 : 3.6);
       this.addDecal(
         e.x,
         e.y,
         'ink',
         e.isYokai ? 'rgba(67,24,104,0.34)' : 'rgba(90,18,22,0.32)',
-        e.radius * 1.45,
+        e.radius * 1.4,
         Math.random() * Math.PI * 2,
         0.42
       );
@@ -792,7 +898,7 @@ export class BattleWorld {
     this.addPopup(r.x, r.y - 42, `${amount}`, '#e879f9', 15, 0.6);
     if (r.hp <= 0) {
       r.alive = false;
-      this.battleMerit += 45;
+      this.battleMerit += 50;
       this.shake = Math.max(this.shake, 8);
       sfx.wardBreak();
       this.spawnBurst(r.x, r.y, '#c084fc', 20, 160, 5);
@@ -807,8 +913,8 @@ export class BattleWorld {
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing') return;
     const dmg = Math.max(1, Math.round(amount));
     p.hp -= dmg;
-    p.invuln = 0.5;
-    p.hurtFlash = 0.24;
+    p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
+    p.hurtFlash = 0.22;
     this.shake = Math.max(this.shake, 6);
     sfx.hurt();
     this.addPopup(p.x, p.y - 44, `-${dmg}`, '#f87171', 16, 0.72);
@@ -822,7 +928,6 @@ export class BattleWorld {
     ent.x = clamp(ent.x, 56 + ent.radius, MAP_WIDTH - 56 - ent.radius);
     ent.y = clamp(ent.y, 92 + ent.radius, MAP_HEIGHT - 64 - ent.radius);
 
-    // River collision except on bridges
     const river = this.stage.river;
     if (river && ent.x > river.xMin - ent.radius && ent.x < river.xMax + ent.radius) {
       const onBridge = (river.bridges || []).some(b => ent.y >= b.yMin + 6 && ent.y <= b.yMax - 6);
@@ -832,7 +937,6 @@ export class BattleWorld {
       }
     }
 
-    // Solid pillars / trees / lanterns
     for (const pil of this.pillars) {
       const dx = ent.x - pil.x;
       const dy = ent.y - pil.y;
@@ -849,6 +953,14 @@ export class BattleWorld {
   finishBattle(won) {
     if (this.state === 'victory' || this.state === 'defeat') return;
     this.state = won ? 'victory' : 'defeat';
+
+    const peerOutcomes = {};
+    for (const a of this.allies) {
+      if (a.isPeer && a.peerId) {
+        peerOutcomes[a.peerId] = { alive: a.alive, battleKills: a.battleKills || 0 };
+      }
+    }
+
     const reward = computeStageReward({
       save: this.save,
       stage: this.stage,
@@ -858,6 +970,7 @@ export class BattleWorld {
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,
       maxCombo: this.maxCombo,
+      peerOutcomes,
     });
     this.result = {
       won,
@@ -878,12 +991,12 @@ export class BattleWorld {
     this.updateAmbient(dt);
 
     if (this.state !== 'playing') {
-      // Gently breathe camera in intro/result
       this.camX += (this.player.x - this.camX) * Math.min(1, dt * 4);
       this.camY += (this.player.y - this.camY) * Math.min(1, dt * 4);
       return;
     }
 
+    if (this.deathChatterCooldown > 0) this.deathChatterCooldown -= dt;
     if (this.waveBanner) {
       this.waveBanner.timer -= dt;
       if (this.waveBanner.timer <= 0) this.waveBanner = null;
@@ -902,76 +1015,67 @@ export class BattleWorld {
       return;
     }
 
-    // Combo decay
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
-    // Update player
     this.updatePlayer(dt);
 
-    // Passive spirit regen
-    this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + (5.2 + this.stats.houLevel * 0.45) * dt);
+    // 霊力の自然回復は最小限（斬り合って稼ぐ）
+    this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + (0.8 + this.stats.houLevel * 0.14) * dt);
 
-    // Reinforce extra recruits slowly so battlefield always feels lively
-    const aliveRecruits = this.allies.filter(a => a.alive && a.isRecruit).length;
-    if (aliveRecruits < (this.stage.alliesExtra || 12)) {
-      this.reinforceTimer -= dt;
-      if (this.reinforceTimer <= 0) {
-        this.reinforceTimer = REINFORCE_INTERVAL;
-        this.spawnExtraRecruit(aliveRecruits, this.stage.alliesExtra || 12, true);
-      }
-    }
-
-    // Rifts spawn occasional gaki
+    // Rifts spawn gaki squads
     for (const r of this.rifts) {
       if (!r.alive) continue;
       if (r.hurtFlash > 0) r.hurtFlash -= dt;
       if (this.waveIndex >= 1) {
         r.spawnTimer -= dt;
-        if (r.spawnTimer <= 0 && this.enemies.length < MAX_ACTIVE_ENEMIES) {
-          r.spawnTimer = 9.5;
-          this.spawnEnemy('gaki', r.x + randRange(-36, 36), r.y + randRange(-36, 36));
+        if (r.spawnTimer <= 0 && this.enemies.length < MAX_ACTIVE_ENEMIES - 2) {
+          r.spawnTimer = 8.5;
+          for (let k = 0; k < 2; k++) {
+            this.spawnEnemy('gaki', r.x + randRange(-44, 44), r.y + randRange(-44, 44));
+          }
         }
       }
     }
 
-    // Wave spawning
-    if (this.spawnQueue.length > 0) {
+    // Spawn remaining wave reinforcements in squad batches (4–6 at once)
+    if (this.spawnQueue.length > 0 && this.enemies.length < MAX_ACTIVE_ENEMIES - 8) {
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0 && this.enemies.length < MAX_ACTIVE_ENEMIES) {
-        this.spawnNextFromQueue(false);
-        this.spawnTimer = randRange(0.45, 0.85);
+      if (this.spawnTimer <= 0) {
+        this.spawnFormationBatch(10, 1860, 760, false);
+        this.spawnTimer = 2.6;
       }
     }
 
-    this.updateAllies(dt);
-    this.updateEnemies(dt);
+    const allyGrid = buildSpatialGrid(this.allies);
+    const enemyGrid = buildSpatialGrid(this.enemies);
+
+    this.updateAllies(dt, allyGrid);
+    this.updateEnemies(dt, enemyGrid);
     this.updateProjectiles(dt);
     this.updateTelegraphs(dt);
     this.updateEffects(dt);
 
-    // Remove dead non-named enemies promptly
     this.enemies = this.enemies.filter(e => e.alive);
 
-    // Camera follow smoothly with subtle look-ahead
     const targetCamX = clamp(this.player.x + Math.cos(this.player.facingAngle) * 32, 220, MAP_WIDTH - 220);
     const targetCamY = clamp(this.player.y + Math.sin(this.player.facingAngle) * 18, 180, MAP_HEIGHT - 180);
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6.5);
     this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
 
-    // Wave advancement / victory check
     if (this.spawnQueue.length === 0 && this.enemies.length === 0) {
       this.waveClearDelay += dt;
-      if (this.waveClearDelay >= 0.8) {
+      if (this.waveClearDelay >= 0.75) {
         this.waveClearDelay = 0;
         if (this.waveIndex + 1 < this.stage.waves.length) {
           this.prepareWave(this.waveIndex + 1);
           const nextNum = this.waveIndex + 1;
-          this.showWaveBanner(`第${nextNum}波 接近`, nextNum === this.stage.waves.length ? '敵将が出陣する！' : '戦線を押し上げよ', 2.4);
-          // Light heal pulse between waves
-          this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.14));
+          this.showWaveBanner(`第${nextNum}陣 襲来！`, nextNum === this.stage.waves.length ? '敵主力が押し寄せる！' : '大軍が一斉に突撃してくる！', 2.4);
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.1));
+          // Next wave arrives immediately as an overwhelming formation
+          this.spawnFormationBatch(Math.min(this.spawnQueue.length, 32), 1820, 780, false);
         } else {
           this.finishBattle(true);
         }
@@ -997,13 +1101,7 @@ export class BattleWorld {
       p.dashTimer -= dt;
       p.x += p.dashVx * dt;
       p.y += p.dashVy * dt;
-      this.afterimages.push({
-        x: p.x,
-        y: p.y,
-        facingX: p.facingX,
-        life: 0.2,
-        maxLife: 0.2,
-      });
+      this.afterimages.push({ x: p.x, y: p.y, facingX: p.facingX, life: 0.2, maxLife: 0.2 });
       this.resolveObstacles(p);
       return;
     }
@@ -1028,10 +1126,8 @@ export class BattleWorld {
       p.moving = false;
       p.walkPhase += dt * 2.2;
     }
-
     this.resolveObstacles(p);
 
-    // Subtle miasma drain near active rifts
     let nearRift = false;
     for (const r of this.rifts) {
       if (r.alive && dist(p.x, p.y, r.x, r.y) < 170) {
@@ -1041,9 +1137,9 @@ export class BattleWorld {
     }
     if (nearRift) {
       p.mistTick += dt;
-      if (p.mistTick >= 1.4) {
+      if (p.mistTick >= 1.25) {
         p.mistTick = 0;
-        const drain = Math.max(1, Math.round(4 * (1 - this.stats.mistResist)));
+        const drain = Math.max(1, Math.round(5 * (1 - this.stats.mistResist)));
         this.damagePlayer(drain);
       }
     } else {
@@ -1051,23 +1147,10 @@ export class BattleWorld {
     }
   }
 
-  updateAllies(dt) {
+  updateAllies(dt, allyGrid) {
     const p = this.player;
     for (const a of this.allies) {
-      if (!a.alive) {
-        if (!a.isRecruit) {
-          a.reviveCooldown -= dt;
-          if (a.reviveCooldown <= 0) {
-            a.alive = true;
-            a.hp = Math.round(a.maxHp * 0.55);
-            a.x = clamp(p.x - 100 + randRange(-40, 40), 100, MAP_WIDTH - 100);
-            a.y = clamp(p.y + randRange(-70, 70), 120, MAP_HEIGHT - 120);
-            a.needsRescue = false;
-            a.rescueNotified = false;
-          }
-        }
-        continue;
-      }
+      if (!a.alive) continue;
 
       if (a.hurtFlash > 0) a.hurtFlash -= dt;
       if (a.swingAnim > 0) a.swingAnim -= dt;
@@ -1075,33 +1158,31 @@ export class BattleWorld {
       if (a.fearTimer > 0) a.fearTimer -= dt;
       if (a.inspiredTimer > 0) a.inspiredTimer -= dt;
 
-      // Rescue trigger for named companions
-      if (!a.isRecruit && a.hp < a.maxHp * 0.42) {
+      if ((a.isPeer || a.isOfficer) && a.hp < a.maxHp * 0.4) {
         a.needsRescue = true;
         if (!a.rescueNotified) {
           a.rescueNotified = true;
-          this.queueChatter(a.name, 'くっ……すまない、手を貸してくれ！', 2.6);
+          this.queueChatter(a.name, 'まずい……死ぬぞ、誰か助けてくれ！', 2.4);
         }
-        if (dist(p.x, p.y, a.x, a.y) < 92) {
-          a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.48);
+        if (dist(p.x, p.y, a.x, a.y) < 88) {
+          a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.38);
           a.needsRescue = false;
           a.rescueNotified = false;
           a.fearTimer = 0;
-          a.inspiredTimer = 6.0;
+          a.inspiredTimer = 5.0;
           this.rescued++;
-          this.battleMerit += 25;
-          this.addPopup(a.x, a.y - 46, '救援!', '#5eead4', 17, 0.95);
-          this.spawnBurst(a.x, a.y - 12, '#5eead4', 10, 100, 4);
+          this.battleMerit += 18;
+          this.addPopup(a.x, a.y - 46, '救援!', '#5eead4', 17, 0.9);
+          this.spawnBurst(a.x, a.y - 12, '#5eead4', 9, 95, 4);
         }
-      } else if (a.hp >= a.maxHp * 0.65) {
+      } else if (a.hp >= a.maxHp * 0.62) {
         a.needsRescue = false;
       }
 
-      // Fear check for recruits near strong yokai
-      if (a.isRecruit && a.inspiredTimer <= 0 && a.fearTimer <= 0) {
+      if ((a.isRecruit || a.isPeer) && a.inspiredTimer <= 0 && a.fearTimer <= 0) {
         const scary = this.enemies.find(e => e.alive && e.isYokai && e.ward > 0 && dist(a.x, a.y, e.x, e.y) < 120);
-        if (scary && Math.random() < dt * 0.25) {
-          a.fearTimer = 2.8;
+        if (scary && Math.random() < dt * 0.22) {
+          a.fearTimer = 2.5;
         }
       }
 
@@ -1109,25 +1190,16 @@ export class BattleWorld {
       let moveY = 0;
 
       if (a.fearTimer > 0) {
-        // Run slightly toward player
         const dx = p.x - a.x;
         const dy = p.y - a.y;
         const d = Math.hypot(dx, dy);
-        if (d > 48) {
+        if (d > 52) {
           moveX = dx / d;
           moveY = dy / d;
         }
       } else {
-        const useGuard = this.orderUnlocked && this.orderMode === 'guard' && (a.isDirectPeer || !a.isOfficer);
-        const target = this.findNearestHostile(a.x, a.y, useGuard ? 240 : 620);
-
-        if (useGuard && dist(a.x, a.y, p.x, p.y) > 155) {
-          const dx = p.x - a.x;
-          const dy = p.y - a.y;
-          const d = Math.hypot(dx, dy);
-          moveX = dx / d;
-          moveY = dy / d;
-        } else if (target) {
+        const target = this.findNearestHostile(a.x, a.y, 700);
+        if (target) {
           const dx = target.x - a.x;
           const dy = target.y - a.y;
           const d = Math.hypot(dx, dy);
@@ -1136,13 +1208,14 @@ export class BattleWorld {
 
           if (d <= a.range + (target.radius || 16)) {
             if (a.atkTimer <= 0) {
-              a.atkTimer = a.cooldown * (a.inspiredTimer > 0 ? 0.78 : 1.0);
+              a.atkTimer = a.cooldown * (a.inspiredTimer > 0 ? 0.8 : 1.0);
               a.swingAnim = 0.2;
-              const dmg = a.atk * (a.inspiredTimer > 0 ? 1.25 : 1.0);
+              const dmg = a.atk * (a.inspiredTimer > 0 ? 1.2 : 1.0);
               if (a.weapon === 'bow' || a.weapon === 'talisman') {
                 this.projectiles.push({
                   team: 'ally',
                   kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
+                  owner: a,
                   x: a.x,
                   y: a.y - 10,
                   vx: Math.cos(a.facingAngle) * (a.weapon === 'talisman' ? 350 : 390),
@@ -1150,7 +1223,7 @@ export class BattleWorld {
                   speed: 370,
                   dmg,
                   targetId: target.id,
-                  life: 1.2,
+                  life: 1.15,
                   radius: 7,
                 });
               } else if (target.typeId) {
@@ -1161,9 +1234,9 @@ export class BattleWorld {
                   targetWard: target.ward,
                   targetBroken: target.brokenTimer > 0,
                 });
-                this.applyEnemyDamage(target, res, a.facingAngle, 48, false);
+                this.applyEnemyDamage(target, res, a.facingAngle, 44, a);
               } else if (target.alive) {
-                this.damageRift(target, Math.round(dmg * 0.75));
+                this.damageRift(target, Math.round(dmg * 0.7));
               }
             }
           } else {
@@ -1171,11 +1244,8 @@ export class BattleWorld {
             moveY = dy / d;
           }
         } else {
-          // Drift forward toward enemy front / player
-          const tx = this.orderMode === 'assault' ? p.x + 240 : p.x + 60;
-          const ty = p.y;
-          const dx = tx - a.x;
-          const dy = ty - a.y;
+          const dx = p.x + 80 - a.x;
+          const dy = p.y - a.y;
           const d = Math.hypot(dx, dy);
           if (d > 140) {
             moveX = dx / d;
@@ -1184,17 +1254,9 @@ export class BattleWorld {
         }
       }
 
-      // Soft separation from other allies
-      for (const other of this.allies) {
-        if (other === a || !other.alive) continue;
-        const dx = a.x - other.x;
-        const dy = a.y - other.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 0.1 && d < 42) {
-          moveX += (dx / d) * 0.9;
-          moveY += (dy / d) * 0.9;
-        }
-      }
+      const sep = separationFromGrid(a, allyGrid, 28, 1.05);
+      moveX += sep.sx;
+      moveY += sep.sy;
 
       const mm = Math.hypot(moveX, moveY);
       if (mm > 0.05) {
@@ -1211,7 +1273,7 @@ export class BattleWorld {
     }
   }
 
-  updateEnemies(dt) {
+  updateEnemies(dt, enemyGrid) {
     const p = this.player;
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -1221,12 +1283,10 @@ export class BattleWorld {
       if (e.brokenTimer > 0) {
         e.brokenTimer -= dt;
         if (e.brokenTimer <= 0 && e.maxWard > 0) {
-          // Recover partial ward if left alive
           e.ward = Math.round(e.maxWard * 0.65);
         }
       }
 
-      // Knockback decay
       if (Math.abs(e.kbX) > 2 || Math.abs(e.kbY) > 2) {
         e.x += e.kbX * dt;
         e.y += e.kbY * dt;
@@ -1235,9 +1295,8 @@ export class BattleWorld {
         this.resolveObstacles(e);
       }
 
-      if (e.brokenTimer > 0) continue; // Stunned during 破魔ブレイク
+      if (e.brokenTimer > 0) continue;
 
-      // Pick nearest target among player and living allies
       let target = p;
       let bestD = dist(e.x, e.y, p.x, p.y) * (e.isBoss ? 0.85 : 1.0);
       for (const a of this.allies) {
@@ -1255,18 +1314,17 @@ export class BattleWorld {
       if (Math.abs(dx) > 4) e.facingX = dx > 0 ? 1 : -1;
       e.facingAngle = Math.atan2(dy, dx);
 
-      // Boss red telegraph slam
       if (e.isBoss) {
         e.bossSkillTimer -= dt;
         if (e.bossSkillTimer <= 0 && d < 320) {
-          e.bossSkillTimer = e.typeId === 'boss_yokai' ? 4.2 : 5.2;
+          e.bossSkillTimer = e.typeId === 'boss_yokai' ? 4.0 : 4.8;
           this.telegraphs.push({
             x: target.x,
             y: target.y,
             radius: e.typeId === 'boss_yokai' ? 118 : 92,
-            timer: 1.05,
-            maxTimer: 1.05,
-            dmg: Math.round(e.atk * 1.45),
+            timer: 1.0,
+            maxTimer: 1.0,
+            dmg: Math.round(e.atk * 1.4),
             isYokai: e.isYokai,
           });
         }
@@ -1282,11 +1340,11 @@ export class BattleWorld {
               kind: e.weapon === 'foxfire' ? 'foxfire' : 'enemy_arrow',
               x: e.x,
               y: e.y - 12,
-              vx: Math.cos(e.facingAngle) * (e.weapon === 'foxfire' ? 245 : 290),
-              vy: Math.sin(e.facingAngle) * (e.weapon === 'foxfire' ? 245 : 290),
-              speed: 260,
+              vx: Math.cos(e.facingAngle) * (e.weapon === 'foxfire' ? 250 : 300),
+              vy: Math.sin(e.facingAngle) * (e.weapon === 'foxfire' ? 250 : 300),
+              speed: 270,
               dmg: e.atk,
-              life: 1.7,
+              life: 1.65,
               radius: e.weapon === 'foxfire' ? 9 : 6,
             });
           } else {
@@ -1295,31 +1353,16 @@ export class BattleWorld {
             } else {
               target.hp -= e.atk;
               target.hurtFlash = 0.16;
-              if (target.hp <= 0) {
-                target.hp = 0;
-                target.alive = false;
-                target.reviveCooldown = 14;
-                this.spawnBurst(target.x, target.y - 8, '#94a3b8', 6, 80, 3);
-              }
+              if (target.hp <= 0) this.handleAllyDeath(target);
             }
           }
         }
       } else {
         let moveX = dx / Math.max(0.1, d);
         let moveY = dy / Math.max(0.1, d);
-        // Crowd separation so enemies swarm organically around player
-        for (let i = 0; i < this.enemies.length; i++) {
-          const other = this.enemies[i];
-          if (other === e || !other.alive) continue;
-          const ox = e.x - other.x;
-          const oy = e.y - other.y;
-          const od = Math.hypot(ox, oy);
-          const minSep = e.radius + other.radius + 4;
-          if (od > 0.1 && od < minSep) {
-            moveX += (ox / od) * 0.8;
-            moveY += (oy / od) * 0.8;
-          }
-        }
+        const sep = separationFromGrid(e, enemyGrid, e.radius + 5, 0.95);
+        moveX += sep.sx;
+        moveY += sep.sy;
         const mm = Math.hypot(moveX, moveY);
         if (mm > 0.05) {
           e.x += (moveX / Math.max(1, mm)) * e.speed * dt;
@@ -1361,9 +1404,10 @@ export class BattleWorld {
               targetBroken: e.brokenTimer > 0,
               harmony: this.stats.harmony,
             });
-            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), isSpirit ? 42 : 24, isSpirit);
+            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), isSpirit ? 38 : 22, pr.owner || 'ally');
             if (isSpirit && res.brokeWard) sfx.wardBreak();
-            this.spawnBurst(pr.x, pr.y, isSpirit ? '#38bdf8' : '#e2e8f0', 4, 70, 3);
+            else if (isSpirit && res.spiritIneffective) sfx.resist();
+            this.spawnBurst(pr.x, pr.y, res.spiritIneffective ? '#94a3b8' : isSpirit ? '#38bdf8' : '#e2e8f0', 4, 70, 3);
             hit = true;
             break;
           }
@@ -1380,7 +1424,6 @@ export class BattleWorld {
         }
         if (hit) pr.life = 0;
       } else {
-        // Enemy shot
         if (dist(pr.x, pr.y, p.x, p.y) <= p.radius + pr.radius) {
           this.damagePlayer(pr.dmg);
           pr.life = 0;
@@ -1391,11 +1434,7 @@ export class BattleWorld {
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
             a.hp -= pr.dmg;
             a.hurtFlash = 0.15;
-            if (a.hp <= 0) {
-              a.hp = 0;
-              a.alive = false;
-              a.reviveCooldown = 14;
-            }
+            if (a.hp <= 0) this.handleAllyDeath(a);
             pr.life = 0;
             break;
           }
@@ -1411,20 +1450,16 @@ export class BattleWorld {
       tg.timer -= dt;
       if (tg.timer <= 0) {
         this.shake = Math.max(this.shake, 9);
-        this.spawnBurst(tg.x, tg.y, tg.isYokai ? '#a855f7' : '#ef4444', 18, 175, 5);
+        this.spawnBurst(tg.x, tg.y, tg.isYokai ? '#a855f7' : '#ef4444', 16, 170, 5);
         this.addDecal(tg.x, tg.y, 'scorch', 'rgba(40,12,24,0.34)', tg.radius * 0.6, 0, 0.42);
         if (dist(p.x, p.y, tg.x, tg.y) <= tg.radius) {
           this.damagePlayer(tg.dmg);
         }
         for (const a of this.allies) {
           if (a.alive && dist(a.x, a.y, tg.x, tg.y) <= tg.radius) {
-            a.hp -= Math.round(tg.dmg * 0.65);
+            a.hp -= Math.round(tg.dmg * 0.72);
             a.hurtFlash = 0.2;
-            if (a.hp <= 0) {
-              a.hp = 0;
-              a.alive = false;
-              a.reviveCooldown = 14;
-            }
+            if (a.hp <= 0) this.handleAllyDeath(a);
           }
         }
       }
@@ -1435,13 +1470,10 @@ export class BattleWorld {
   updateEffects(dt) {
     for (const s of this.slashes) s.life -= dt;
     this.slashes = this.slashes.filter(s => s.life > 0);
-
     for (const b of this.barriers) b.life -= dt;
     this.barriers = this.barriers.filter(b => b.life > 0);
-
     for (const af of this.afterimages) af.life -= dt;
     this.afterimages = this.afterimages.filter(af => af.life > 0);
-
     for (const pt of this.particles) {
       pt.life -= dt;
       pt.x += pt.vx * dt;
@@ -1450,7 +1482,6 @@ export class BattleWorld {
       pt.vz = (pt.vz || 0) - 240 * dt;
     }
     this.particles = this.particles.filter(pt => pt.life > 0);
-
     for (const pop of this.popups) {
       pop.life -= dt;
       pop.y += pop.vy * dt;

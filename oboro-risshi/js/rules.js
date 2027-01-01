@@ -1,9 +1,91 @@
 /**
- * 朧京立志伝 — 純粋ゲームルール（DOM非依存・Nodeテスト可能）
+ * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */
-import { RANKS, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, STAGES } from './data.js';
+import {
+  RANKS,
+  BU_SKILLS,
+  HOU_SKILLS,
+  MAX_SKILL_LEVEL,
+  STAGES,
+  ROSTER_SIZE,
+  RECRUIT_NAMES,
+  PEER_EPITHETS,
+  INITIAL_CORE_PEERS,
+} from './data.js?v=2';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+export function epithetForSurvived(survived) {
+  const s = Math.max(0, Math.floor(Number(survived) || 0));
+  for (const e of PEER_EPITHETS) {
+    if (s >= e.minSurvived) return e.label;
+  }
+  return '';
+}
+
+function weaponColorFor(weapon) {
+  if (weapon === 'spear') return '#2563eb';
+  if (weapon === 'bow') return '#0f766e';
+  return '#334e7b';
+}
+
+function weaponTrimFor(weapon) {
+  if (weapon === 'spear') return '#93c5fd';
+  if (weapon === 'bow') return '#5eead4';
+  return '#e2e8f0';
+}
+
+export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null) {
+  let name = forced?.name || '';
+  if (!name) {
+    const avail = RECRUIT_NAMES.filter(n => !usedNames.has(n));
+    const pool = avail.length ? avail : RECRUIT_NAMES;
+    name = pool[Math.abs(Math.floor(seed)) % pool.length];
+    if (usedNames.has(name)) name = `${name}${seed % 9 + 1}`;
+  }
+  usedNames.add(name);
+  const weapons = ['katana', 'spear', 'bow'];
+  const weapon = forced?.weapon || weapons[Math.abs(Math.floor(seed)) % weapons.length];
+  const baseHp = weapon === 'bow' ? 76 : weapon === 'spear' ? 98 : 92;
+  const baseAtk = weapon === 'bow' ? 8 : weapon === 'spear' ? 10 : 9;
+  return {
+    id: forced?.id || `peer_${seed}_${name}`,
+    name,
+    portraitId: forced?.portraitId || null,
+    weapon,
+    level: 1,
+    survived: 0,
+    kills: 0,
+    maxHp: baseHp,
+    atk: baseAtk,
+    epithet: '',
+    color: weaponColorFor(weapon),
+    trim: weaponTrimFor(weapon),
+  };
+}
+
+export function createInitialRoster() {
+  const used = new Set();
+  const list = [];
+  for (let i = 0; i < INITIAL_CORE_PEERS.length; i++) {
+    list.push(createRecruitPeer(used, i + 1, INITIAL_CORE_PEERS[i]));
+  }
+  let idx = 3;
+  while (list.length < ROSTER_SIZE) {
+    list.push(createRecruitPeer(used, idx++));
+  }
+  return list;
+}
+
+export function replenishRoster(roster, seedStart = 100) {
+  const clean = Array.isArray(roster) ? roster.filter(Boolean).slice(0, ROSTER_SIZE) : [];
+  const used = new Set(clean.map(p => p.name));
+  let seed = seedStart + Math.floor(Math.random() * 1000);
+  while (clean.length < ROSTER_SIZE) {
+    clean.push(createRecruitPeer(used, seed++));
+  }
+  return clean;
+}
 
 export function createInitialSave() {
   const skills = {};
@@ -12,13 +94,20 @@ export function createInitialSave() {
   }
   return {
     version: SAVE_VERSION,
+    battlesTotal: 0,
+    battlesSurvived: 0,
     merit: 0,
+    meritPointsClaimed: 0,
     points: 2,
     clearedStages: [],
     bestStage: 0,
     totalKills: 0,
     totalYokaiKills: 0,
     bestCombo: 0,
+    fallenCount: 0,
+    fallenLog: [],
+    roster: createInitialRoster(),
+    nextPeerSeed: 100,
     skills,
   };
 }
@@ -28,13 +117,47 @@ export function normalizeSave(raw) {
   if (!raw || typeof raw !== 'object') return base;
   base.merit = Math.max(0, Math.floor(Number(raw.merit) || 0));
   base.points = Math.max(0, Math.floor(Number(raw.points) || 0));
+  base.battlesTotal = Math.max(0, Math.floor(Number(raw.battlesTotal) || 0));
+  base.battlesSurvived = Math.max(0, Math.floor(Number(raw.battlesSurvived) || 0));
+  base.meritPointsClaimed = Math.max(0, Math.floor(Number(raw.meritPointsClaimed) || 0));
   base.totalKills = Math.max(0, Math.floor(Number(raw.totalKills) || 0));
   base.totalYokaiKills = Math.max(0, Math.floor(Number(raw.totalYokaiKills) || 0));
   base.bestCombo = Math.max(0, Math.floor(Number(raw.bestCombo) || 0));
+  base.fallenCount = Math.max(0, Math.floor(Number(raw.fallenCount) || 0));
+  base.nextPeerSeed = Math.max(10, Math.floor(Number(raw.nextPeerSeed) || 100));
+
   if (Array.isArray(raw.clearedStages)) {
     base.clearedStages = [...new Set(raw.clearedStages.map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 1 && n <= STAGES.length))].sort((a, b) => a - b);
   }
   base.bestStage = base.clearedStages.length ? Math.max(...base.clearedStages) : 0;
+
+  if (Array.isArray(raw.fallenLog)) {
+    base.fallenLog = raw.fallenLog.filter(x => x && typeof x.name === 'string').slice(0, 8);
+  }
+
+  if (Array.isArray(raw.roster) && raw.roster.length > 0) {
+    const normalizedPeers = raw.roster.slice(0, ROSTER_SIZE).map((p, i) => {
+      const survived = Math.max(0, Math.floor(Number(p.survived) || 0));
+      const kills = Math.max(0, Math.floor(Number(p.kills) || 0));
+      const weapon = ['katana', 'spear', 'bow'].includes(p.weapon) ? p.weapon : 'katana';
+      return {
+        id: String(p.id || `peer_norm_${i}`),
+        name: String(p.name || RECRUIT_NAMES[i % RECRUIT_NAMES.length]),
+        portraitId: p.portraitId || null,
+        weapon,
+        level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
+        survived,
+        kills,
+        maxHp: Math.max(60, Math.floor(Number(p.maxHp) || (weapon === 'bow' ? 76 : 94))),
+        atk: Math.max(6, Math.floor(Number(p.atk) || 9)),
+        epithet: epithetForSurvived(survived),
+        color: p.color || weaponColorFor(weapon),
+        trim: p.trim || weaponTrimFor(weapon),
+      };
+    });
+    base.roster = replenishRoster(normalizedPeers, base.nextPeerSeed);
+  }
+
   if (raw.skills && typeof raw.skills === 'object') {
     for (const s of [...BU_SKILLS, ...HOU_SKILLS]) {
       const v = Math.floor(Number(raw.skills[s.id]) || 0);
@@ -75,19 +198,28 @@ export function upgradeSkill(save, skillId) {
   return { save: next, upgraded: true };
 }
 
-export function rankForMerit(merit) {
+/**
+ * 生存戦数と累計戦功の両方を満たした最高階級を返す（100戦生き残って初めて伍長）
+ */
+export function rankForProgress(battlesSurvived, merit) {
+  const b = Math.max(0, Number(battlesSurvived) || 0);
   const m = Math.max(0, Number(merit) || 0);
   let best = RANKS[0];
   for (const r of RANKS) {
-    if (m >= r.reqMerit) best = r;
+    if (b >= r.reqBattles && m >= r.reqMerit) best = r;
   }
   return best;
 }
 
-export function nextRankForMerit(merit) {
-  const current = rankForMerit(merit);
+export function nextRankForProgress(battlesSurvived, merit) {
+  const current = rankForProgress(battlesSurvived, merit);
   const idx = RANKS.findIndex(r => r.id === current.id);
   return idx >= 0 && idx < RANKS.length - 1 ? RANKS[idx + 1] : null;
+}
+
+// Legacy alias kept concise for callers that pass merit only (defaults battles=0)
+export function rankForMerit(merit, battlesSurvived = 0) {
+  return rankForProgress(battlesSurvived, merit);
 }
 
 export function computeHarmony(buLevel, houLevel) {
@@ -97,6 +229,22 @@ export function computeHarmony(buLevel, houLevel) {
   const diff = Math.abs(bu - hou);
   const ratio = total > 0 ? bu / total : 0.5;
 
+  if (total === 0) {
+    return {
+      mode: 'balanced',
+      label: '均衡',
+      bu,
+      hou,
+      ratio: 0.5,
+      diff: 0,
+      humanMult: 1.0,
+      spiritMult: 1.0,
+      wardBreakMult: 1.0,
+      spiritGainMult: 1.0,
+      flameFollowUp: 0,
+      hpMult: 1.0,
+    };
+  }
   if (total >= 2 && diff <= 1) {
     return {
       mode: 'unified',
@@ -109,7 +257,7 @@ export function computeHarmony(buLevel, houLevel) {
       spiritMult: 1.15,
       wardBreakMult: 1.35,
       spiritGainMult: 1.3,
-      flameFollowUp: 0.3,
+      flameFollowUp: 0.28,
       hpMult: 1.05,
     };
   }
@@ -164,29 +312,30 @@ export function computeHarmony(buLevel, houLevel) {
 export function computePlayerStats(save) {
   const normalized = normalizeSave(save);
   const sk = normalized.skills;
-  const rank = rankForMerit(normalized.merit);
+  const rank = rankForProgress(normalized.battlesSurvived, normalized.merit);
   const buLevel = sumSkillBranch(sk, BU_SKILLS);
   const houLevel = sumSkillBranch(sk, HOU_SKILLS);
   const harmony = computeHarmony(buLevel, houLevel);
 
-  const maxHp = Math.round((165 + rank.hpBonus + sk.bu_armor * 28 + sk.hou_ward * 8) * harmony.hpMult);
-  const slashDmg = Math.round((24 + rank.atkBonus + sk.bu_blade * 7) * harmony.humanMult);
-  const slashRange = 64 + sk.bu_sweep * 8;
-  const slashArc = 1.65 + sk.bu_sweep * 0.12;
-  const moveSpeed = 168 + sk.bu_step * 9;
-  const dashCooldown = Math.max(0.9, 1.6 - sk.bu_step * 0.1);
+  // 序盤は非力な新兵（HP98 / 斬17 / 霊80）から必死に成り上がる
+  const maxHp = Math.round((98 + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6) * harmony.hpMult);
+  const slashDmg = Math.round((17 + rank.atkBonus + sk.bu_blade * 6) * harmony.humanMult);
+  const slashRange = 58 + sk.bu_sweep * 6;
+  const slashArc = 1.55 + sk.bu_sweep * 0.1;
+  const moveSpeed = 160 + sk.bu_step * 7;
+  const dashCooldown = Math.max(0.85, 1.7 - sk.bu_step * 0.08);
 
-  const maxSpirit = 100 + rank.spiritBonus + sk.hou_spirit * 16;
-  const spiritGainPerHit = (9 + sk.hou_spirit * 1.8) * harmony.spiritGainMult;
-  const talismanDmg = Math.round((26 + rank.spiritBonus * 0.7 + sk.hou_talisman * 8) * harmony.spiritMult);
-  const talismanCount = 1 + (sk.hou_talisman >= 2 ? 1 : 0) + (sk.hou_talisman >= 5 ? 1 : 0);
-  const talismanCost = 14;
+  const maxSpirit = 80 + rank.spiritBonus + sk.hou_spirit * 14;
+  const spiritGainPerHit = (8 + sk.hou_spirit * 1.4) * harmony.spiritGainMult;
+  const talismanDmg = Math.round((28 + rank.spiritBonus * 0.8 + sk.hou_talisman * 9) * harmony.spiritMult);
+  const talismanCount = 1 + (sk.hou_talisman >= 3 ? 1 : 0) + (sk.hou_talisman >= 7 ? 1 : 0);
+  const talismanCost = 18;
 
-  const barrierDmg = Math.round((46 + rank.spiritBonus * 1.1 + sk.hou_barrier * 14) * harmony.spiritMult);
-  const barrierRadius = 128 + sk.hou_barrier * 16;
-  const barrierHeal = 18 + sk.hou_barrier * 7;
-  const barrierCost = 36;
-  const mistResist = Math.min(0.65, sk.hou_ward * 0.11);
+  const barrierDmg = Math.round((48 + rank.spiritBonus * 1.2 + sk.hou_barrier * 14) * harmony.spiritMult);
+  const barrierRadius = 120 + sk.hou_barrier * 14;
+  const barrierHeal = 10 + sk.hou_barrier * 5;
+  const barrierCost = 40;
+  const mistResist = Math.min(0.65, sk.hou_ward * 0.1);
 
   return {
     rank,
@@ -213,7 +362,10 @@ export function computePlayerStats(save) {
 }
 
 /**
- * 物理（武）と法力（法）の霊障・破魔ブレイク計算
+ * 物理（武）と法力（法）の相性計算
+ * - 法力は人間に極めて効きにくい（18%ダメージ・spiritIneffective）
+ * - 物理は霊障持ち妖魔に弾かれる（20%ダメージ・resisted）
+ * - 法力で霊障を砕く（2.6倍特効）→ 破魔ブレイク後は物理1.9倍大ダメージ
  */
 export function computeDamage({
   baseDamage,
@@ -229,41 +381,39 @@ export function computeDamage({
   let wardDamage = 0;
   let flameDamage = 0;
   let resisted = false;
+  let spiritIneffective = false;
   let brokeWard = false;
 
-  if (targetIsYokai && targetWard > 0) {
+  if (!targetIsYokai && kind === 'spirit') {
+    // 破魔符・浄化結界は人間にはほぼ効かない
+    hpDamage = Math.max(1, Math.round(dmg * 0.18));
+    spiritIneffective = true;
+  } else if (targetIsYokai && targetWard > 0) {
     if (kind === 'physical') {
-      // 霊障が張られた妖魔は物理を大幅に弾く
-      hpDamage = Math.max(1, Math.round(dmg * 0.25));
-      wardDamage = Math.max(1, Math.round(dmg * 0.12 * h.wardBreakMult));
+      hpDamage = Math.max(1, Math.round(dmg * 0.2));
+      wardDamage = Math.max(1, Math.round(dmg * 0.1 * h.wardBreakMult));
       resisted = true;
       if (h.flameFollowUp > 0) {
         flameDamage = Math.max(1, Math.round(dmg * h.flameFollowUp));
         wardDamage += Math.round(flameDamage * 1.4);
       }
     } else {
-      // 法力は霊障に特効
-      wardDamage = Math.max(1, Math.round(dmg * 2.5 * h.wardBreakMult));
+      wardDamage = Math.max(1, Math.round(dmg * 2.6 * h.wardBreakMult));
       hpDamage = Math.max(1, Math.round(dmg * 0.72));
     }
     if (targetWard - wardDamage <= 0) {
       brokeWard = true;
-      // 破魔ブレイクの衝撃ダメージ
-      hpDamage += Math.round(dmg * 0.5);
+      hpDamage += Math.round(dmg * 0.45);
     }
   } else if (targetBroken) {
-    if (kind === 'physical') {
-      hpDamage = Math.max(1, Math.round(dmg * 1.8));
-    } else {
-      hpDamage = Math.max(1, Math.round(dmg * 1.25));
-    }
+    hpDamage = kind === 'physical'
+      ? Math.max(1, Math.round(dmg * 1.9))
+      : Math.max(1, Math.round(dmg * 1.25));
     if (kind === 'physical' && h.flameFollowUp > 0) {
       flameDamage = Math.max(1, Math.round(dmg * h.flameFollowUp));
     }
-  } else {
-    if (kind === 'physical' && h.flameFollowUp > 0 && targetIsYokai) {
-      flameDamage = Math.max(1, Math.round(dmg * h.flameFollowUp));
-    }
+  } else if (kind === 'physical' && h.flameFollowUp > 0 && targetIsYokai) {
+    flameDamage = Math.max(1, Math.round(dmg * h.flameFollowUp));
   }
 
   return {
@@ -272,6 +422,7 @@ export function computeDamage({
     flameDamage,
     totalHpDamage: hpDamage + flameDamage,
     resisted,
+    spiritIneffective,
     brokeWard,
   };
 }
@@ -282,26 +433,81 @@ export function isStageUnlocked(save, stageId) {
   return cleared.includes(stageId - 1);
 }
 
-export function computeStageReward({ save, stage, won, battleMerit, kills, yokaiKills, rescued, maxCombo }) {
-  const prevRank = rankForMerit(save.merit);
+/**
+ * 戦闘終了時の同僚パーマデス処理＆生存者成長＆新兵補充
+ */
+export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100) {
+  const survivors = [];
+  const deadList = [];
+  let seed = nextPeerSeedStart;
+
+  for (const peer of roster || []) {
+    const out = outcomeById?.[peer.id];
+    const died = out ? !out.alive : false;
+    if (died) {
+      deadList.push({ name: peer.name, epithet: peer.epithet, survived: peer.survived, weapon: peer.weapon });
+      continue;
+    }
+    const battleKills = Math.max(0, Math.floor(out?.battleKills || 0));
+    const survived = peer.survived + 1;
+    const kills = peer.kills + battleKills;
+    const level = 1 + Math.floor(survived / 2) + Math.floor(kills / 12);
+    const maxHp = peer.maxHp + (survived % 2 === 0 ? 10 : 6);
+    const atk = peer.atk + (survived % 3 === 0 ? 2 : 1);
+    const epithet = epithetForSurvived(survived);
+    survivors.push({
+      ...peer,
+      survived,
+      kills,
+      level,
+      maxHp,
+      atk,
+      epithet,
+    });
+  }
+
+  const used = new Set(survivors.map(p => p.name));
+  const recruited = [];
+  while (survivors.length + recruited.length < ROSTER_SIZE) {
+    recruited.push(createRecruitPeer(used, seed++));
+  }
+
+  return {
+    roster: [...survivors, ...recruited],
+    survivors,
+    deadList,
+    recruited,
+    nextPeerSeed: seed,
+  };
+}
+
+export function computeStageReward({ save, stage, won, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {} }) {
+  const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const firstClear = won && !save.clearedStages.includes(stage.id);
-  const bonusMerit = won ? stage.clearMerit : Math.round(stage.clearMerit * 0.2);
-  const rescueBonus = (rescued || 0) * 28;
+  const bonusMerit = won ? stage.clearMerit : Math.round(stage.clearMerit * 0.15);
+  const rescueBonus = (rescued || 0) * 20;
   const earnedMerit = Math.max(0, Math.round(battleMerit + bonusMerit + rescueBonus));
 
-  let earnedPoints = 0;
-  if (won) {
-    earnedPoints = firstClear ? stage.clearPoints : 1;
-  } else if (kills >= 6) {
-    earnedPoints = 1;
-  }
-
   const nextMerit = save.merit + earnedMerit;
-  const nextRank = rankForMerit(nextMerit);
+  const nextBattlesTotal = save.battlesTotal + 1;
+  const nextBattlesSurvived = save.battlesSurvived + (won ? 1 : 0);
+
+  // 戦功100ごとに鍛錬点+1（敗走しても少しずつ成長できる）
+  const totalMilestones = Math.floor(nextMerit / 100);
+  const milestonePoints = Math.max(0, totalMilestones - (save.meritPointsClaimed || 0));
+  const nextClaimed = Math.max(save.meritPointsClaimed || 0, totalMilestones);
+
+  let earnedPoints = milestonePoints;
+  if (won && firstClear) earnedPoints += stage.clearPoints;
+
+  const nextRank = rankForProgress(nextBattlesSurvived, nextMerit);
   const promoted = nextRank.level > prevRank.level;
-  if (promoted) {
-    earnedPoints += 1;
-  }
+  if (promoted) earnedPoints += 1;
+
+  // 同僚パーマデス＆生還成長
+  const rosterResult = resolveRosterAfterBattle(save.roster, peerOutcomes, save.nextPeerSeed || 100);
+  const fallenEntries = rosterResult.deadList.map(d => ({ name: `${d.epithet}${d.name}`, stageId: stage.id }));
+  const nextFallenLog = [...fallenEntries, ...(save.fallenLog || [])].slice(0, 8);
 
   const nextCleared = won
     ? [...new Set([...save.clearedStages, stage.id])].sort((a, b) => a - b)
@@ -309,13 +515,20 @@ export function computeStageReward({ save, stage, won, battleMerit, kills, yokai
 
   const nextSave = {
     ...save,
+    battlesTotal: nextBattlesTotal,
+    battlesSurvived: nextBattlesSurvived,
     merit: nextMerit,
+    meritPointsClaimed: nextClaimed,
     points: save.points + earnedPoints,
     clearedStages: nextCleared,
     bestStage: nextCleared.length ? Math.max(...nextCleared) : 0,
     totalKills: save.totalKills + Math.max(0, kills || 0),
     totalYokaiKills: save.totalYokaiKills + Math.max(0, yokaiKills || 0),
     bestCombo: Math.max(save.bestCombo || 0, Math.max(0, maxCombo || 0)),
+    fallenCount: (save.fallenCount || 0) + rosterResult.deadList.length,
+    fallenLog: nextFallenLog,
+    roster: rosterResult.roster,
+    nextPeerSeed: rosterResult.nextPeerSeed,
   };
 
   return {
@@ -327,5 +540,8 @@ export function computeStageReward({ save, stage, won, battleMerit, kills, yokai
     nextRank,
     promoted,
     rescueBonus,
+    deadPeers: rosterResult.deadList,
+    survivedPeers: rosterResult.survivors,
+    recruitedPeers: rosterResult.recruited,
   };
 }

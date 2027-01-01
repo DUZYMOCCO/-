@@ -5,7 +5,7 @@
  * - ステージ開始時に和紙繊維・石畳・川・草むらをオフスクリーンCanvasへ焼き付け
  * - 戦痕デカール（墨痕・霊炎焼け跡）もオフスクリーン合成
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=2';
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.62;
@@ -681,7 +681,7 @@ export class BattleRenderer {
       ctx.restore();
 
       // Taisho aura
-      if (rank.level >= 4) {
+      if (rank.appearanceTier >= 4) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const ag = ctx.createRadialGradient(x, y - 28, 4, x, y - 28, 44);
@@ -703,10 +703,10 @@ export class BattleRenderer {
 
     const flash = u.hurtFlash > 0;
     const bodyColor = flash ? '#fff' : isPlayer ? rank.coatColor : u.color;
-    const trimColor = flash ? '#fff' : isPlayer ? (rank.level >= 4 ? '#fbbf24' : '#e2e8f0') : u.trim;
+    const trimColor = flash ? '#fff' : isPlayer ? (rank.appearanceTier >= 4 ? '#fbbf24' : '#e2e8f0') : u.trim;
 
     // Sashimono back banner (adds classic Japanese swarming army silhouette!)
-    if (!isPlayer || rank.level >= 2) {
+    if (!isPlayer || rank.appearanceTier >= 2) {
       const wave = Math.sin(world.time * 6 + x * 0.03) * 4.5;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.9;
@@ -807,7 +807,7 @@ export class BattleRenderer {
 
     // Headgear (rank evolution for player!)
     if (isPlayer) {
-      if (rank.level >= 3) {
+      if (rank.appearanceTier >= 3) {
         // Samurai kabuto with golden horns
         ctx.fillStyle = '#201c26';
         ctx.beginPath();
@@ -825,7 +825,7 @@ export class BattleRenderer {
         ctx.moveTo(0, -47);
         ctx.quadraticCurveTo(-7, -58, -11, -60);
         ctx.stroke();
-      } else if (rank.level === 2) {
+      } else if (rank.appearanceTier === 2) {
         ctx.fillStyle = '#9f1239';
         ctx.fillRect(-9, -46, 18, 5);
         ctx.strokeStyle = '#fbbf24';
@@ -861,7 +861,7 @@ export class BattleRenderer {
       // White silk hair edges
       ctx.fillStyle = '#18141c';
       ctx.fillRect(-8, -44, 3, 14);
-    } else if (u.id === 'genta') {
+    } else if (u.id === 'peer_genta') {
       ctx.fillStyle = '#f5efe2';
       ctx.fillRect(-8, -46, 16, 4);
       ctx.strokeRect(-8, -46, 16, 4);
@@ -869,7 +869,7 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.arc(-1, -46, 7, Math.PI, 0);
       ctx.fill();
-    } else if (u.id === 'sayo') {
+    } else if (u.id === 'peer_sayo') {
       ctx.fillStyle = '#181416';
       ctx.beginPath();
       ctx.arc(-1, -43, 8.6, Math.PI * 0.85, Math.PI * 2.15);
@@ -962,14 +962,15 @@ export class BattleRenderer {
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('怯', x, y - 60);
-      } else if (!u.isRecruit) {
-        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      } else if (u.isOfficer || (u.isPeer && (u.survived >= 3 || u.id === 'peer_genta' || u.id === 'peer_sayo'))) {
+        ctx.fillStyle = u.isOfficer ? '#fde68a' : 'rgba(255,255,255,0.88)';
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.82)';
         ctx.lineWidth = 2.5;
-        ctx.strokeText(u.name, x, y - 62);
-        ctx.fillText(u.name, x, y - 62);
+        const lbl = u.epithet ? `${u.epithet}${u.name}` : u.name;
+        ctx.strokeText(lbl, x, y - 62);
+        ctx.fillText(lbl, x, y - 62);
       }
       if (u.hp < u.maxHp) {
         const bw = u.isOfficer ? 32 : 22;
@@ -1551,7 +1552,7 @@ export class BattleRenderer {
     // Allies
     for (const a of world.allies) {
       if (!a.alive) continue;
-      mc.fillStyle = a.needsRescue ? '#fb7185' : a.isDirectPeer ? '#38bdf8' : '#60a5fa';
+      mc.fillStyle = a.needsRescue ? '#fb7185' : a.isOfficer ? '#fbbf24' : a.isPeer ? '#38bdf8' : '#60a5fa';
       mc.fillRect(a.x * sx - 1.5, a.y * sy - 1.5, 3, 3);
     }
 

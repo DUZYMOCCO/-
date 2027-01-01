@@ -1,9 +1,9 @@
 /**
- * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・会話管理
- * スマホ縦横両対応 + PCキーボード両対応
+ * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
+ * 戦闘ボタンは4つ（斬撃・破魔符・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, ORDER_MODES, MAX_SKILL_LEVEL } from './data.js';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=2';
 import {
   createInitialSave,
   normalizeSave,
@@ -11,12 +11,12 @@ import {
   skillUpgradeCost,
   canUpgradeSkill,
   upgradeSkill,
-  nextRankForMerit,
+  nextRankForProgress,
   isStageUnlocked,
-} from './rules.js';
-import { BattleWorld } from './world.js';
-import { BattleRenderer } from './renderer.js';
-import { sfx, unlockSfx } from './audio.js';
+} from './rules.js?v=2';
+import { BattleWorld } from './world.js?v=2';
+import { BattleRenderer } from './renderer.js?v=2';
+import { sfx, unlockSfx } from './audio.js?v=2';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
@@ -32,6 +32,12 @@ function portraitUrlFor(speaker) {
   if (speaker.includes('小夜')) return PORTRAITS.sayo;
   if (speaker.includes('白川') || speaker.includes('澪')) return PORTRAITS.mio;
   return PORTRAITS.toudou;
+}
+
+function weaponIcon(w) {
+  if (w === 'spear') return '🔱';
+  if (w === 'bow') return '🏹';
+  return '🗡️';
 }
 
 export class OboroApp {
@@ -83,7 +89,7 @@ export class OboroApp {
           <div class="ob-title-brand">
             <div class="ob-title-kicker">平安百鬼 立身アクション</div>
             <h1 class="ob-title-main">朧京立志伝</h1>
-            <div class="ob-title-sub">武と法を修め、百鬼の乱を討て</div>
+            <div class="ob-title-sub">一兵卒から百戦を生き抜き、武法を修めよ</div>
           </div>
           <div class="ob-title-actions">
             <button class="ob-btn" id="ob-btn-start">軍議へ出立</button>
@@ -98,7 +104,7 @@ export class OboroApp {
               <div class="ob-rank-seal" id="ob-rank-seal">兵</div>
               <div>
                 <div class="ob-rank-title" id="ob-rank-title">新兵</div>
-                <div class="ob-rank-meta" id="ob-rank-meta">戦功 0</div>
+                <div class="ob-rank-meta" id="ob-rank-meta">生存 0戦 ・ 戦功 0</div>
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
@@ -129,9 +135,17 @@ export class OboroApp {
                   <div id="ob-bu-skills"></div>
                 </div>
                 <div>
-                  <div class="ob-skill-col-title hou">法力（破魔・結界）</div>
+                  <div class="ob-skill-col-title hou">法力（対妖・破魔）</div>
                   <div id="ob-hou-skills"></div>
                 </div>
+              </div>
+
+              <div class="ob-roster-box">
+                <div class="ob-panel-title" style="margin-bottom:6px; margin-top:8px;">
+                  <span>同僚名簿</span>
+                  <span id="ob-fallen-count" style="font-size:10px; color:#fca5a5;">戦死 0名</span>
+                </div>
+                <div class="ob-roster-grid" id="ob-roster-grid"></div>
               </div>
             </div>
 
@@ -153,14 +167,14 @@ export class OboroApp {
             <div class="ob-hud-vitals">
               <div class="ob-vital-row">
                 <span id="ob-hud-rank">新兵</span>
-                <span id="ob-hud-hp-text">165/165</span>
+                <span id="ob-hud-hp-text">98/98</span>
               </div>
               <div class="ob-bar"><div class="ob-bar-fill hp" id="ob-hud-hp-bar" style="width:100%;"></div></div>
               <div class="ob-vital-row">
                 <span id="ob-hud-harmony">均衡</span>
-                <span id="ob-hud-sp-text">55/100</span>
+                <span id="ob-hud-sp-text">32/80</span>
               </div>
-              <div class="ob-bar"><div class="ob-bar-fill sp" id="ob-hud-sp-bar" style="width:55%;"></div></div>
+              <div class="ob-bar"><div class="ob-bar-fill sp" id="ob-hud-sp-bar" style="width:40%;"></div></div>
             </div>
             <div class="ob-hud-right">
               <div class="ob-hud-top-row">
@@ -194,12 +208,8 @@ export class OboroApp {
             </div>
           </div>
 
-          <!-- 右扇形アクションパッド -->
+          <!-- 右4ボタン固定（斬撃・破魔符・結界・回避） -->
           <div class="ob-action-pad">
-            <button class="ob-act-btn ob-act-order oboro-hidden" id="ob-act-order" type="button">
-              <span class="ob-act-icon" id="ob-order-icon">⚔️</span>
-              <span class="ob-act-label" id="ob-order-label">突撃</span>
-            </button>
             <button class="ob-act-btn ob-act-dash" id="ob-act-dash" type="button">
               <span class="ob-act-icon">💨</span>
               <span class="ob-act-label">回避</span>
@@ -249,8 +259,8 @@ export class OboroApp {
 
           <!-- 戦果モーダル -->
           <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-result">
-            <div class="ob-dialog-card" style="max-width:360px;">
-              <div class="ob-result-title win" id="ob-res-title">勝利</div>
+            <div class="ob-dialog-card" style="max-width:370px;">
+              <div class="ob-result-title win" id="ob-res-title">生還</div>
               <div class="ob-promote-banner oboro-hidden" id="ob-res-promote"></div>
               <div class="ob-result-stats">
                 <div class="ob-stat-cell"><div class="ob-stat-label">討伐数</div><div class="ob-stat-val" id="ob-res-kills">0</div></div>
@@ -258,7 +268,8 @@ export class OboroApp {
                 <div class="ob-stat-cell"><div class="ob-stat-label">最大連撃</div><div class="ob-stat-val" id="ob-res-combo">0</div></div>
                 <div class="ob-stat-cell"><div class="ob-stat-label">鍛錬点</div><div class="ob-stat-val" id="ob-res-pts">+0</div></div>
               </div>
-              <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:12px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
+              <div class="ob-casualty-box oboro-hidden" id="ob-res-casualties"></div>
+              <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
               <div style="display:flex; flex-direction:column; gap:8px;">
                 <button class="ob-btn gold" id="ob-res-camp">軍議で鍛錬</button>
                 <button class="ob-btn ghost" id="ob-res-retry">もう一度出陣</button>
@@ -285,7 +296,6 @@ export class OboroApp {
       modalDialogue: this.container.querySelector('#ob-modal-dialogue'),
       modalPause: this.container.querySelector('#ob-modal-pause'),
       modalResult: this.container.querySelector('#ob-modal-result'),
-      btnOrder: this.container.querySelector('#ob-act-order'),
       btnTalisman: this.container.querySelector('#ob-act-talisman'),
       btnBarrier: this.container.querySelector('#ob-act-barrier'),
       btnDash: this.container.querySelector('#ob-act-dash'),
@@ -294,7 +304,6 @@ export class OboroApp {
 
     this.renderer = new BattleRenderer(this.el.canvas, this.el.minimap);
 
-    // Wire buttons
     this.addListener(this.container.querySelector('#ob-btn-title-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-start'), 'click', () => { unlockSfx(); sfx.click(); this.showScreen('camp'); });
@@ -318,15 +327,10 @@ export class OboroApp {
       if (this.world) this.startStage(this.world.stage.id);
     });
 
-    // Multi-touch action buttons (pointerdown fires immediately while stick is held)
     this.bindActionBtn(this.el.btnSlash, () => this.world?.triggerSlash());
     this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerTalisman());
     this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerBarrier());
     this.bindActionBtn(this.el.btnDash, () => this.world?.triggerDash());
-    this.bindActionBtn(this.el.btnOrder, () => {
-      const mode = this.world?.cycleOrder();
-      if (mode) this.syncOrderButton(mode);
-    });
 
     // Floating virtual stick (isolated pointerId)
     this.addListener(this.el.stickZone, 'pointerdown', (e) => {
@@ -410,10 +414,6 @@ export class OboroApp {
       else if (code === 'KeyK') this.world.triggerTalisman();
       else if (code === 'KeyL') this.world.triggerBarrier();
       else if (code === 'ShiftLeft' || code === 'ShiftRight') this.world.triggerDash();
-      else if (code === 'KeyQ') {
-        const mode = this.world.cycleOrder();
-        if (mode) this.syncOrderButton(mode);
-      }
     });
     this.addListener(window, 'keyup', (e) => {
       this.keys.delete(e.code);
@@ -452,12 +452,12 @@ export class OboroApp {
 
   renderCamp() {
     const stats = computePlayerStats(this.save);
-    const nextRank = nextRankForMerit(this.save.merit);
+    const nextRank = nextRankForProgress(this.save.battlesSurvived, this.save.merit);
     this.container.querySelector('#ob-rank-seal').textContent = stats.rank.title.slice(0, 1);
     this.container.querySelector('#ob-rank-title').textContent = stats.rank.title;
     this.container.querySelector('#ob-rank-meta').textContent = nextRank
-      ? `戦功 ${this.save.merit} / 次階級 ${nextRank.title}(${nextRank.reqMerit})`
-      : `戦功 ${this.save.merit}（最高位）`;
+      ? `生存 ${this.save.battlesSurvived}戦 ・ 次 ${nextRank.title}(要${nextRank.reqBattles}戦/${nextRank.reqMerit})`
+      : `生存 ${this.save.battlesSurvived}戦 ・ 戦功 ${this.save.merit}（最高位）`;
     this.container.querySelector('#ob-points-pill').textContent = `鍛錬点 ${this.save.points}`;
     this.container.querySelector('#ob-bu-lv').textContent = stats.buLevel;
     this.container.querySelector('#ob-hou-lv').textContent = stats.houLevel;
@@ -485,7 +485,7 @@ export class OboroApp {
             <div class="ob-skill-name">${s.icon} ${s.name}</div>
             <div class="ob-skill-sub">${s.stat}</div>
           </div>
-          <div class="ob-skill-lv">${lv >= MAX_SKILL_LEVEL ? '極' : `Lv${lv} (${cost}点)`}</div>
+          <div class="ob-skill-lv">${lv >= MAX_SKILL_LEVEL ? '極' : `Lv${lv} (${cost})`}</div>
         `;
         btn.addEventListener('click', () => {
           const res = upgradeSkill(this.save, s.id);
@@ -502,6 +502,20 @@ export class OboroApp {
     buildSkills(BU_SKILLS, '#ob-bu-skills');
     buildSkills(HOU_SKILLS, '#ob-hou-skills');
 
+    // 同僚名簿（生き残りのみ表示・戦死累計）
+    this.container.querySelector('#ob-fallen-count').textContent = `累計戦死 ${this.save.fallenCount || 0}名`;
+    const rHost = this.container.querySelector('#ob-roster-grid');
+    rHost.innerHTML = '';
+    for (const p of this.save.roster || []) {
+      const card = document.createElement('div');
+      card.className = `ob-peer-chip ${p.survived >= 3 ? 'veteran' : ''}`;
+      card.innerHTML = `
+        <div class="ob-peer-name">${weaponIcon(p.weapon)} ${p.epithet ? `<span class="ob-epithet">${p.epithet}</span>` : ''}${p.name}</div>
+        <div class="ob-peer-meta">生${p.survived}戦 ・ 討${p.kills}</div>
+      `;
+      rHost.appendChild(card);
+    }
+
     // Stages
     this.container.querySelector('#ob-clear-count').textContent = `${this.save.clearedStages.length} / ${STAGES.length} 制覇`;
     const list = this.container.querySelector('#ob-stage-list');
@@ -514,7 +528,7 @@ export class OboroApp {
       btn.disabled = !unlocked;
       btn.innerHTML = `
         <div>
-          <div class="ob-stage-code">${st.code}${cleared ? ' ・制覇済' : ''}</div>
+          <div class="ob-stage-code">${st.code}${cleared ? ' ・生還済' : ''}</div>
           <div class="ob-stage-name">${st.title}</div>
           <div class="ob-stage-sub">${st.subtitle}</div>
         </div>
@@ -540,13 +554,10 @@ export class OboroApp {
     this.world = new BattleWorld(stage, this.save, {
       onFinish: (result) => this.onBattleFinish(result),
     });
-    this.renderer.bakedStageId = null; // Force fresh washi terrain bake
+    this.renderer.bakedStageId = null;
     this.showScreen('battle');
-    this.syncOrderButton(ORDER_MODES.find(o => o.id === this.world.orderMode));
-    this.el.btnOrder.classList.toggle('oboro-hidden', !this.world.orderUnlocked);
     this.updateHUD(true);
 
-    // Show intro dialogue
     this.activeDialogLines = stage.introLines || [];
     this.activeDialogIdx = 0;
     if (this.activeDialogLines.length) {
@@ -584,12 +595,6 @@ export class OboroApp {
     this.world?.startPlaying();
   }
 
-  syncOrderButton(mode) {
-    if (!mode) return;
-    this.container.querySelector('#ob-order-icon').textContent = mode.icon;
-    this.container.querySelector('#ob-order-label').textContent = mode.label;
-  }
-
   onTogglePause() {
     if (!this.world || this.world.state === 'intro' || this.world.state === 'victory' || this.world.state === 'defeat') return;
     const st = this.world.togglePause();
@@ -603,7 +608,7 @@ export class OboroApp {
     this.resetAllInputs();
 
     const titleEl = this.container.querySelector('#ob-res-title');
-    titleEl.textContent = result.won ? '勝利' : '敗走';
+    titleEl.textContent = result.won ? '生還' : '討死・撤退';
     titleEl.className = `ob-result-title ${result.won ? 'win' : 'lose'}`;
 
     const promEl = this.container.querySelector('#ob-res-promote');
@@ -618,6 +623,19 @@ export class OboroApp {
     this.container.querySelector('#ob-res-merit').textContent = `+${result.earnedMerit}`;
     this.container.querySelector('#ob-res-combo').textContent = `${result.maxCombo}`;
     this.container.querySelector('#ob-res-pts').textContent = `+${result.earnedPoints}`;
+
+    const casEl = this.container.querySelector('#ob-res-casualties');
+    const dead = result.deadPeers || [];
+    const survCount = (result.survivedPeers || []).length;
+    if (dead.length > 0 || survCount > 0) {
+      const deadText = dead.length
+        ? `<div style="color:#fda4af; font-weight:800;">討死: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}</div>`
+        : `<div style="color:#86efac;">同僚の戦死者なし</div>`;
+      casEl.innerHTML = `${deadText}<div style="color:#d6cbb8; font-size:11px; margin-top:2px;">生還・成長: ${survCount}名（補充 ${dead.length}名）</div>`;
+      casEl.classList.remove('oboro-hidden');
+    } else {
+      casEl.classList.add('oboro-hidden');
+    }
 
     const outroHost = this.container.querySelector('#ob-res-outro');
     outroHost.innerHTML = (result.outroLines || [])
@@ -644,7 +662,6 @@ export class OboroApp {
       this.lastFrameTime = now;
 
       if (this.world) {
-        // Apply keyboard vector only if virtual stick is not actively dragged
         if (this.stickPointerId === null) {
           let kx = 0;
           let ky = 0;
