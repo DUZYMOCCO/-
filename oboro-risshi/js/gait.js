@@ -3,7 +3,7 @@
  *
  * Presentation only.  The simulation keeps its own positions, speeds, attack
  * timing and collision; this module only decides where each foot is planted and
- * how the body weight rides over it, for two actors:
+ * how the body weight rides over it, for player and allied combatants:
  *   - 'hero'     : the player (armoured, heavy run with a short flight phase)
  *   - 'archer11' : the existing battle-face archer variant (tile 11, female
  *                  archer face strip ally-archer-face-11.webp); light, grounded walk
@@ -87,7 +87,10 @@ export const GAIT_ATLAS = {
   "torso":{
   "rect":[193,2,76,136],"pivot":[33.0,92.0]}},
   "joints":
-  {"pelvis":[176.0,150.0],"nearHip":[190.0,153.0],"farHip":[165.0,153.0],"nearKnee":[197.0,179.0],"farKnee":[157.0,178.0],"nearAnkle":[202.0,203.0],"farAnkle":[153.0,202.0],"nearSole":[208.0,215.0],"farSole":[148.0,214.0]}}};
+  {"pelvis":[176.0,150.0],"nearHip":[190.0,153.0],"farHip":[165.0,153.0],"nearKnee":[197.0,179.0],"farKnee":[157.0,178.0],"nearAnkle":[202.0,203.0],"farAnkle":[153.0,202.0],"nearSole":[208.0,215.0],"farSole":[148.0,214.0]}},
+"sword":{"image":"gait-sword.webp","atlasSize":[383,163],"origin":[78.0,231.47826086956522],"scale":0.38016528925619836,"parts":{"farFoot":{"rect":[2,2,22,22],"pivot":[11.0,6.0]},"farShin":{"rect":[26,2,40,38],"pivot":[19.0,3.0]},"farThigh":{"rect":[68,2,51,46],"pivot":[33.0,10.0]},"nearFoot":{"rect":[121,2,34,19],"pivot":[9.0,4.0]},"nearShin":{"rect":[157,2,36,40],"pivot":[19.0,3.0]},"nearThigh":{"rect":[195,2,40,43],"pivot":[11.0,12.0]},"torso":{"rect":[237,2,144,159],"pivot":[56.0,147.0]}},"joints":{"pelvis":[62.0,153.0],"nearHip":[76.0,153.0],"farHip":[48.0,153.0],"nearKnee":[91.0,180.0],"farKnee":[28.0,185.0],"nearAnkle":[88.0,215.0],"farAnkle":[17.0,220.0],"nearSole":[96.0,225.0],"farSole":[13.0,235.0]}},
+"spear":{"image":"gait-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}}
+};
 /* ATLAS_JSON_END */
 
 const TAU = Math.PI * 2;
@@ -137,6 +140,12 @@ export const GAIT_ACTORS = Object.freeze({
   ...BASE_ACTORS,
   archer: Object.freeze({...BASE_ACTORS.archer11,atlas:'archer',stride:39}),
   archer10: Object.freeze({...BASE_ACTORS.archer11,atlas:'archer10',stride:39}),
+  sword: Object.freeze({...BASE_ACTORS.archer11, atlas:'sword',
+    stride:44, duty:.51, lift:4.9, hipDrop:3.7, bobAmp:.53,
+    leanBase:.061, leanAmp:.014, launchDip:.8, turnLean:.055, gather:.55, anchorY:0 }),
+  spear: Object.freeze({...BASE_ACTORS.archer11, atlas:'spear',
+    stride:47, duty:.53, lift:4.4, hipDrop:3.6, bobAmp:.46,
+    leanBase:.025, leanAmp:.008, launchDip:.60, turnLean:.035, gather:.51, anchorY:0 }),
 });
 
 // -------------------------------------------------------------- rig data ---
@@ -150,6 +159,14 @@ const SOLE_OUTLINE = {
   hero: {
     near: [[-4.6, 4.85], [3.0, 4.85], [9.6, 4.2]],
     far: [[3.2, 5.41], [-3.0, 5.41], [-8.0, 4.75]],
+  },
+  sword: {
+    near: [[-1.5, 4], [5.4, 4], [8.1, 3.7]],
+    far: [[2.3, 5.7], [-2, 5.7], [-4.7, 5.2]],
+  },
+  spear: {
+    near: [[-2.0, 4.7], [5.4, 4.7], [9, 4.3]],
+    far: [[1.9, 5.4], [-2.6, 5.4], [-4.6, 5.0]],
   },
   archer11: {
     near: [[-1.8, 4.76], [2.4, 4.76], [6.3, 4.15]],
@@ -263,7 +280,13 @@ export function archerGaitActor(u) {
 export function isGaitArcher(u) { return archerGaitActor(u) !== null; }
 
 export function gaitActorFor(u, isPlayer) {
-  return isPlayer ? 'hero' : archerGaitActor(u);
+  if (isPlayer) return 'hero';
+  const bow = archerGaitActor(u);
+  if (bow) return bow;
+  // Officers have individual paintings; never trade their faces or uniforms
+  // for a generic animated body. Genta already uses ally_spear in battle.
+  if (!u || u.isOfficer || u.id === 'toudou' || u.id === 'mio') return null;
+  return u.weapon === 'spear' ? 'spear' : u.weapon === 'katana' ? 'sword' : null;
 }
 
 /** Deep copy of the plain gait state for replay snapshots. */
@@ -772,7 +795,8 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
     mixY = dy / moved;
   }
   // A steep step covers less map distance than a long horizontal stride.
-  stepGait(g, dt, moved * (1 + .9 * Math.abs(mixY)), options);
+  const melee = g.actor === 'sword' || g.actor === 'spear';
+  stepGait(g, dt, moved * (1 + (melee ? 1.4 : .9) * Math.abs(mixY)), options);
   g.dist = actual + moved;
   if (options.dash || moved > 42) { g.ground = null; return g; }
   if (!ground && moved <= .015) return g;
@@ -786,7 +810,7 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
     const rest = leg === 'near' ? P.restNear : P.restFar;
     const travel = f.x - rest;
     const raw = ankleTarget(rig, leg, rest + travel * mixX, f.lift, f.pitch, _ankleFrom);
-    const ax = x + dir*raw.x, ay = y + raw.y + travel*mixY*.54;
+    const ax = x + dir*raw.x, ay = y + raw.y + travel*mixY*(melee ? .24 : .54);
     if (f.contact) {
       if (!foot.contact) {
         const cp = gaitContactPoint(g.actor, leg, f.pitch, undefined, _contactPoint);

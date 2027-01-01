@@ -7,9 +7,9 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=21';
+import { spriteBank } from './sprites.js?v=24';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
-import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=3';
+import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=4';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;

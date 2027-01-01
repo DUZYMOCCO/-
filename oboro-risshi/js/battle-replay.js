@@ -1,7 +1,7 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
-import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=3';
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=4';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
@@ -33,7 +33,7 @@ function unitView(source) {
     swingAnim: source.swingAnim,
     attackMotion: null,
   };
-  // Locomotion prototype state (hero + the tile-11 archer): copied so replay
+  // Allied and player locomotion state: copied so replay
   // reproduces exactly the same phase, support foot and pose as the live frame.
   if (source.gait) dest.gait = cloneGait(source.gait);
   if (source.appearance) {

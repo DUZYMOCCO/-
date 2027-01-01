@@ -8,7 +8,7 @@ import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
-import { createGait, stepGaitWorld, isGaitArcher, archerGaitActor } from './gait.js?v=3';
+import { createGait, stepGaitWorld, gaitActorFor } from './gait.js?v=4';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -1698,7 +1698,7 @@ export class BattleWorld {
   updateAllies(dt, allyGrid) {
     const p = this.player;
     for (const a of this.allies) {
-      if (isGaitArcher(a)) { a._gx = a.x; a._gy = a.y; }
+      if (gaitActorFor(a, false)) { a._gx = a.x; a._gy = a.y; }
       if (!a.alive) {
         a.attackMotion = null;
         continue;
@@ -1826,10 +1826,10 @@ export class BattleWorld {
 
       this.resolveObstacles(a);
     }
-    // Each allied bow pose follows its actual ground movement, including formation nudges.
+    // Each supported ally pose follows its actual ground movement, including formation nudges.
     for (const a of this.allies) {
       if (!a.alive) continue;
-      const actor = archerGaitActor(a);
+      const actor = gaitActorFor(a, false);
       if (!actor) continue;
       if (a.gait?.actor !== actor) a.gait = createGait(actor);
       const gx = a._gx ?? a.x, gy = a._gy ?? a.y;

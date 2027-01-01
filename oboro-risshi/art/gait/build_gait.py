@@ -6,7 +6,7 @@ owned source sprite.  Pixels that the source painting hides behind another layer
 are filled by extending the part's own nearest painted pixel so that a rotated
 limb never exposes a hole.
 
-Outputs (written next to this script unless --out is given):
+Outputs (--only sword spear rebakes just the melee assets):
   atlas.json                      part rectangles, pivots and rest joints (atlas px)
   ../../assets/sprites/gait-hero.webp
   ../../assets/sprites/gait-archer11.webp
@@ -131,10 +131,49 @@ BOW_TEN = dict(ARCHER, id='archer10', origin=(180.,216.),
       'farAnkle':(153.,202.),'nearSole':(208.,215.),'farSole':(148.,214.)})
 
 
+# The faces, banners, hands and full weapons stay in the painted torso, even
+# where the spear shaft passes in front of the left waist. Soldier greaves and
+# spearman cloth have separate cut contours and anatomy.
+SWORD = {
+    'id': 'sword', 'origin': (78., 242.*(1-4/92)), 'scale': 92./242.,
+    'hem': piecewise([(0,160),(34,162),(43,165),(51,164),(62,165),
+                       (76,165),(79,162),(91,160),(105,158),(156,158)]),
+    'split': lambda x,y: 'far' if x < 65.5 else 'near',
+    'knee': {'far': piecewise([(0,189),(64,189)]),
+             'near':piecewise([(65,184),(156,184)])},
+    'footCut': {'far': 220.,'near':217.}, 'xr': {'far':(0,66),'near':(65,156)},
+    'pip': None, 'fillUp': 19., 'fillDown': 4., 'jointOverlap': 7.,
+    'joints': {'pelvis':(62.,153.),'nearHip':(76.,153.),'farHip':(48.,153.),
+       'nearKnee':(91.,180.),'farKnee':(28.,185.),'nearAnkle':(88.,215.),
+       'farAnkle':(17.,220.),'nearSole':(96.,225.),'farSole':(13.,235.)}
+}
+
+SPEAR = {
+    'id':'spear', 'origin':(130.,247.*(1-4/96)), 'scale':96./247.,
+    'hem':piecewise([(0,168),(46,168),(63,167),(75,162),(81,170),
+                     (102,170),(111,165),(121,159),(136,158),(260,158)]),
+    'split':lambda x,y: 'far' if x < 91 else 'near',
+    'knee':{'far':piecewise([(0,198),(58,197),(91,188)]),
+            'near':piecewise([(90,182),(111,191),(160,197)])},
+    'footCut':{'far':224.,'near':222.}, 'xr':{'far':(0,92),'near':(91,260)},
+    'pip':None,'fillUp':20.,'fillDown':5.,'jointOverlap':7.,
+    'joints':{'pelvis':(91.,155.),'nearHip':(106.,156.),'farHip':(77.,156.),
+       'nearKnee':(127.,189.),'farKnee':(54.,193.),'nearAnkle':(128.,222.),
+       'farAnkle':(37.,225.),'nearSole':(136.,234.),'farSole':(33.,239.)}
+}
+
+def load_melee(name):
+    return Image.open(SPRITES / ('ally_' + name + '.webp')).convert('RGBA')
+
+
 PART_ORDER = ['farFoot', 'farShin', 'farThigh', 'nearFoot', 'nearShin', 'nearThigh', 'torso']
 
 def inflate(poly_pts):
     return poly_pts
+
+def locked_weapon(spec, x, y):
+    return spec['id'] == 'spear' and x < 64 and abs(y-(161.-x*.31)) < 5.
+
 
 def build_parts(spec, im):
     W, H = im.size
@@ -153,7 +192,7 @@ def build_parts(spec, im):
             if 140 <= y < 250:
                 side = split(x, y)
                 lo, hi = xr[side]
-                if lo <= x < hi and y >= hem(x):
+                if lo <= x < hi and y >= hem(x) and not locked_weapon(spec, x, y):
                     if pip is not None and x >= pip(y) and y <= 208:
                         part = 'torso'          # bow stays on the torso layer
                     elif y >= footCut[side]:
@@ -191,6 +230,10 @@ def build_parts(spec, im):
                         # Occluded cloth may bridge a joint, but never grow a moving
                         # leg under the torso-owned bow: that fill becomes a stray sliver.
                         if pip is not None and o == 'torso' and 140 <= yy <= 208 and xx >= pip(yy):
+                            return
+                        if locked_weapon(spec, xx, yy):
+                            return
+                        if spec['id'] in ('sword', 'spear') and abs(xx-x) > 3:
                             return
                         if o is not None and order[o] > my:
                             F[yy][xx] = True
@@ -306,10 +349,14 @@ def main():
         preview_dir = Path(args[args.index('--preview') + 1])
         preview_dir.mkdir(parents=True, exist_ok=True)
 
-    meta_all = {}
+    selected = set(args[args.index('--only')+1:]) if '--only' in args else None
+    meta_all = json.loads((out_dir / 'atlas.json').read_text(encoding='utf-8')) if selected else {}
     for spec, loader in ((HERO, load_hero), (ARCHER, load_archer11),
           (BOW_CARRY, lambda: carry_cell('ally-bow-motion.webp')),
-          (BOW_TEN, lambda: carry_cell('ally-archer-face-10.webp'))):
+          (BOW_TEN, lambda: carry_cell('ally-archer-face-10.webp')),
+          (SWORD, lambda: load_melee('sword')), (SPEAR, lambda: load_melee('spear'))):
+        if selected and spec['id'] not in selected:
+            continue
         im = loader()
         parts = build_parts(spec, im)
         atlas_name = 'gait-%s.webp' % spec['id']

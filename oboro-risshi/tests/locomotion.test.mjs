@@ -4,13 +4,13 @@ import { readFile, stat } from 'node:fs/promises';
 import {
   GAIT_ACTORS, GAIT_ATLAS, createGait, stepGait, gaitPose, gaitDrawOps, rigOf, legReach,
   isGaitArcher, gaitActorFor, cloneGait, ankleTarget, stepGaitWorld, gaitContactPoint,
-} from '../js/gait.js?v=3';
-import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=21';
-import { BattleWorld } from '../js/world.js?v=21';
+} from '../js/gait.js?v=4';
+import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=23';
+import { BattleWorld } from '../js/world.js?v=23';
 import { STAGES } from '../js/data.js?v=6';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
-const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100 };
+const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100 };
 const DT = 1 / 60;
 const ASSET_DIR = new URL('../assets/sprites/', import.meta.url);
 
@@ -57,7 +57,7 @@ function saveWithFaceArcher() {
 
 test('gait atlas metadata and registration stay in sync with the baked art', async () => {
   const json = JSON.parse(await readFile(new URL('../art/gait/atlas.json', import.meta.url), 'utf8'));
-  for (const key of ['hero', 'archer11']) {
+  for (const key of ['hero', 'archer11', 'sword', 'spear']) {
     const at = GAIT_ATLAS[key], baked = json[key];
     assert.deepEqual(at.parts, Object.fromEntries(Object.entries(baked.parts).map(([n, p]) => [n, { rect: p.rect, pivot: p.pivot }])));
     assert.deepEqual(at.joints, baked.joints);
@@ -81,7 +81,7 @@ test('gait atlas metadata and registration stay in sync with the baked art', asy
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/battle-replay.js', import.meta.url), 'utf8'),
   ]);
-  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp']) {
+  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp']) {
     assert.ok(assets.includes(`'${file}'`), `sw-assets lists ${file}`);
   }
   assert.match(renderer, /reduced \? null : gaitActorFor\(u, isPlayer\)/);
@@ -109,7 +109,7 @@ test('all allied bow users select their matching carry rig without swapping thei
 });
 
 test('idle pose reproduces the painted rest stance exactly and never bobs', () => {
-  for (const actor of ['hero', 'archer11']) {
+  for (const actor of ['hero', 'archer11', 'sword', 'spear']) {
     const rig = rigOf(actor);
     const g = createGait(actor);
     const before = gaitPose(actor, g, {});
@@ -439,7 +439,7 @@ function MAP_Y0(world) { return world.player.y; }
 
 
 test('actual rendered heel/sole pins both map axes on horizontal, vertical and diagonal movement', () => {
-  for (const actor of ['hero','archer','archer10','archer11']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
+  for (const actor of ['hero','archer','archer10','archer11','sword','spear']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
     const g = createGait(actor);
     let x = 420, y = 850, max = 0, contacts = 0;
     for (let i = 0; i < 180; i++) {
@@ -485,4 +485,53 @@ test('between replay samples anchored rendered parts translate consistently with
   const bound=v=>gaitDrawOps('hero',gaitPose('hero',v.gait)).find(op=>op.part==='nearFoot');
   assert.ok(Math.abs(p.x+f.x - (a.view.player.x+bound(a.view.player).x+b.view.player.x+bound(b.view.player).x)/2)<1e-7);
   assert.ok(Math.abs(p.y+f.y - (a.view.player.y+bound(a.view.player).y+b.view.player.y+bound(b.view.player).y)/2)<1e-7);
+});
+
+test('starter swords and spears animate in the live battle and replay without borrowing other faces', () => {
+  const world = new BattleWorld(STAGES[0], createInitialSave());
+  world.startPlaying();
+  world.input.mx = 1;
+  for (let i = 0; i < 60; i++) world.update(DT);
+  const sword = world.allies.find(a => a.isPeer && a.weapon === 'katana');
+  const genta = world.allies.find(a => a.id === 'genta');
+  for (const [actor, unit] of [['sword', sword], ['spear', genta]]) {
+    assert.ok(unit, actor);
+    assert.equal(unit.gait.actor, actor);
+    assert.ok(unit.gait.dist > 0);
+    const saved = captureBattleView(world).allies.find(a => a.id === unit.id);
+    assert.notEqual(saved.gait, unit.gait);
+    assert.deepEqual(gaitDrawOps(actor, gaitPose(actor, saved.gait)), gaitDrawOps(actor, gaitPose(actor, unit.gait)));
+  }
+  for (const id of ['toudou', 'mio']) {
+    const officer = world.allies.find(a => a.id === id);
+    assert.ok(officer);
+    assert.equal(gaitActorFor(officer, false), null);
+    assert.equal(officer.gait, undefined);
+  }
+});
+
+test('melee launch, reversal and stop finish grounded; contact targets do not drift', () => {
+  for (const actor of ['sword', 'spear']) {
+    const g = createGait(actor);
+    let x = 400, y = 850;
+    let planted = 0;
+    for (const [dx, dy, dir, n] of [[1.6,0,1,40],[-1.3,1.1,-1,40],[0,-1.5,-1,40],[0,0,-1,60]]) {
+      for (let i = 0; i < n; i++) {
+        x += dx; y += dy;
+        stepGaitWorld(g, DT, x, y, dx, dy, {dirX:dir});
+        const ops = gaitDrawOps(actor, gaitPose(actor, g));
+        for (const leg of ['near','far']) {
+          const foot = g.ground?.[leg];
+          if (!foot?.contact) continue;
+          const op = ops.find(o => o.part === leg+'Foot');
+          const cp = gaitContactPoint(actor, leg, op.rot, foot.index);
+          assert.ok(Math.hypot(x+dir*(op.x+cp.x)-foot.pinX,y+op.y+cp.y-foot.pinY) < .8);
+          planted++;
+        }
+      }
+    }
+    assert.ok(planted > 60);
+    assert.equal(g.mode, 'idle');
+    assert.ok(g.ground.near.contact && g.ground.far.contact);
+  }
 });
