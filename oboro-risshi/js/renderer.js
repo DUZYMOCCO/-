@@ -7,7 +7,7 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=14';
+import { spriteBank } from './sprites.js?v=17';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 
 export function peerBloodPoolScale(d, reduced = false) {
@@ -625,7 +625,7 @@ export class BattleRenderer {
     const corpse = spriteBank.peerCorpseStrip();
     const face = spriteBank.archerFaceFor(d.unit, false);
     this.peerFallArt ||= new WeakMap();
-    if (!this.peerFallArt.has(d)) this.peerFallArt.set(d, corpse);
+    if (!this.peerFallArt.has(d) && lower > 0) this.peerFallArt.set(d, corpse);
     const settled = this.peerFallArt.get(d);
 
     ctx.save();
@@ -693,6 +693,10 @@ export class BattleRenderer {
     if (settled && lower > 0) {
       ctx.globalAlpha = alpha * lower;
       ctx.drawImage(settled, role * 240, 0, 240, 150, -90, -52.5, 120, 75);
+      if (pool > 0 && spriteBank.corpsePallor) {
+        ctx.globalAlpha *= pool;
+        ctx.drawImage(spriteBank.corpsePallor, role * 240, 0, 240, 150, -90, -52.5, 120, 75);
+      }
     }
     ctx.restore();
     if (d.pending && d.life > 0) {

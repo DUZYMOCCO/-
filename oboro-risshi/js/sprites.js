@@ -44,6 +44,32 @@ function makeTintedSilhouette(img, fillColor) {
   return c;
 }
 
+// Fixed ellipses over the faces and exposed hands in ally-fallen.webp (atlas pixels).
+const FALLEN_SKIN = [
+  [44,55,14,11],[132,54,9,7],[101,119,14,8],
+  [278,76,15,12],[294,93,10,7],[290,119,13,8],
+  [526,77,15,13],[544,94,12,7],[541,112,14,8],
+];
+
+export function peerPallorOverlay(source, overlay, width, height) {
+  for (const [cx,cy,rx,ry] of FALLEN_SKIN) {
+    for (let y = Math.max(0,cy-ry); y <= Math.min(height-1,cy+ry); y++) {
+      for (let x = Math.max(0,cx-rx); x <= Math.min(width-1,cx+rx); x++) {
+        if (((x-cx)/rx)**2 + ((y-cy)/ry)**2 > 1) continue;
+        const i = (y*width+x)*4;
+        const [r,g,b,a] = [source[i],source[i+1],source[i+2],source[i+3]];
+        // Cool only warm, lit skin; preserve ink outlines and neutral armor/fabric.
+        const warm = r-b;
+        if (a < 60 || r < 90 || r-g < 8 || g-b < 5 || warm < 18) continue;
+        overlay[i] = r-Math.min(13,Math.round(warm*.22));
+        overlay[i+1] = g+Math.min(3,Math.round(warm*.05));
+        overlay[i+2] = b+Math.min(11,Math.round(warm*.20));
+        overlay[i+3] = a;
+      }
+    }
+  }
+}
+
 class SpriteBank {
   constructor() {
     this.sprites = new Map();
@@ -136,6 +162,21 @@ class SpriteBank {
     img.onload = () => {
       if (img.naturalWidth === 720 && img.naturalHeight === 150) {
         this.corpseStrip = img;
+        const bake = () => {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0);
+          const source = ctx.getImageData(0,0,c.width,c.height);
+          const overlay = ctx.createImageData(c.width,c.height);
+          peerPallorOverlay(source.data, overlay.data, c.width, c.height);
+          ctx.putImageData(overlay,0,0);
+          this.corpsePallor = c;
+        };
+        if (globalThis.requestIdleCallback) globalThis.requestIdleCallback(bake);
+        else setTimeout(bake,0);
       }
     };
     img.src = BASE + 'ally-fallen.webp?v=14';
