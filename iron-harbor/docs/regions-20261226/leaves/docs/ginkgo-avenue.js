@@ -1,4 +1,4 @@
-import {installFieldView} from '../../../../integration/field-view.js';
+import {installFieldView,installDistrictDrive} from '../../../../integration/field-view.js?v=20270101.07';
 import {leafArmorFromSearch} from './leaf-armor.js';
 import {attachLeafForward} from './leaf-forward.js';
 // 非公開・独立試作「黄金のイチョウ並木」の本体。docs/ginkgo-avenue.html からの独立入口だけが読む。
@@ -839,7 +839,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
 
-    const d = state.drive;
+    const d = state.drive;districtDrive?.speed(d.speed);
     carArt.car.position.set(d.x, d.y, d.z);
     carArt.car.rotation.set(0, -d.heading, 0, 'YXZ');
     carState.time = state.time; carState.distance = d.odometer; carState.speed = d.speed; carState.steering = d.steer;
@@ -867,7 +867,8 @@ export function startGinkgoAvenue(canvas, options = {}) {
   function syncInput() {
     if(fieldView.blocked){loop.setInput({});return;}
     const fromKeys = lookoutInputFromKeys(keys);
-    if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
+    if(districtDrive){const t=districtDrive.input();fromKeys.throttle||=t.throttle;fromKeys.steer||=t.steer;}
+    else if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
     if (!stick) { loop.setInput(fromKeys); return; }
     const fromStick = lookoutInputFromStick(stick.dx, stick.dy);
     loop.setInput({
@@ -878,7 +879,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
   function onKeyDown(event) {
     if (event.repeat||fieldView.blocked) return;
     if (button && event.target === button && (event.code === 'Space' || event.code === 'Enter')) return;
-    if (RUN_KEYS.has(event.code)) {
+    if (!districtDrive && RUN_KEYS.has(event.code)) {
       event.preventDefault();
       loop.pressRun();
       return;
@@ -894,6 +895,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
     syncInput();
   }
   function onPointerDown(event) {
+    if(districtDrive)return;
     if(fieldView.blocked)return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
@@ -934,9 +936,11 @@ export function startGinkgoAvenue(canvas, options = {}) {
   function onContextRestored() { loop.request(); }
   const onContextMenu = event => event.preventDefault();
 
+  let districtDrive=null;
   const fieldView=installFieldView(canvas,{
-    request:()=>loop.redraw(),onChange:()=>{keys.clear();stick=null;loop.cancelRun();syncInput();loop.redraw();}
+    request:()=>loop.redraw(),onChange:()=>{districtDrive?.clear();keys.clear();stick=null;loop.cancelRun();syncInput();loop.redraw();}
   });
+  districtDrive=installDistrictDrive(canvas,{blocked:()=>fieldView.blocked,change:syncInput});
   globalThis.addEventListener('resize', onResize);
   leafForward=attachLeafForward(options.forwardButton,syncInput);
   globalThis.addEventListener('keydown', onKeyDown);
@@ -967,7 +971,7 @@ export function startGinkgoAvenue(canvas, options = {}) {
       disposed = true;
       loop.dispose();
       globalThis.removeEventListener('resize', onResize);
-      fieldView.dispose();
+      districtDrive?.dispose();fieldView.dispose();
       leafForward.dispose();
       globalThis.removeEventListener('keydown', onKeyDown);
       globalThis.removeEventListener('keyup', onKeyUp);

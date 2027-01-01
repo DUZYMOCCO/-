@@ -1,4 +1,4 @@
-import {installFieldView} from '../../../../../integration/field-view.js';
+import {installFieldView,installDistrictDrive} from '../../../../../integration/field-view.js?v=20270101.07';
 // 非公開・独立試作「塩原・流星を見上げる」。.126 の「停まって空を見上げる」の別ページ。
 // 既存 docs/salt-lookout.js のシーン組み立て（既存の水鏡・四空・朝夕・前景・初号車「鴎」）と、
 // このコピーに置いた元 .93 素材（docs/salt-night-panorama.js / docs/salt-meteor-night-panorama.js）を
@@ -230,6 +230,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   function currentInput() {
     if(fieldView.blocked)return {throttle:0,steer:0};
     const fromKeys = lookoutInputFromKeys(keys);
+    if(districtDrive){const t=districtDrive.input();return {throttle:fromKeys.throttle||t.throttle,steer:fromKeys.steer||t.steer};}
     // 前進ボタンを押している間だけ +1。キー/ドラッグが優先し、押していなければ 0。
     const hold = forward.held ? 1 : 0;
     if (!stick) return {throttle: fromKeys.throttle || hold, steer: fromKeys.steer};
@@ -258,6 +259,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     materials.update(shaderState, camera);
     if (updateEarth) updateEarth(camera);
     renderer.render(scene, camera);
+    districtDrive?.speed(drive.speed);
     frames++;
     const showButton = canLook(drive);
     if(button)button.hidden=true;
@@ -330,7 +332,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   }
   // 押下・キー・ドラッグをまとめて落とす（非表示・再表示・blur・地図やメニューへの移動）。
   function clearHeldInput() {
-    keys.clear();
+    keys.clear();districtDrive?.clear();
     stick = null;
     releaseForward();
   }
@@ -378,7 +380,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     }
     // ボタンにフォーカスがあるときの Space / Enter はブラウザ標準の click に任せる。
     if (button && event.target === button && (event.code === 'Space' || event.code === 'Enter')) return;
-    if (LOOK_KEYS.has(event.code)) {
+    if (!districtDrive && LOOK_KEYS.has(event.code)) {
       if (!canLook(drive)) return; // 走行中は見上げない
       event.preventDefault();
       if (!look.on) releaseForward(); // 見上げへ運転の押しっぱなしを持ち越さない
@@ -409,6 +411,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   }
 
   function onPointerDown(event) {
+    if(districtDrive)return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
     returnToDrive(); // 画面への入力は即座に運転へ戻る（動かさず離せば停止のまま）
@@ -489,10 +492,12 @@ export function startSaltMeteorLookout(canvas, options = {}) {
   function onContextRestored() { clearHeldInput(); last = null; requestDraw(); }
   const onContextMenu = event => event.preventDefault();
 
+  let districtDrive=null;
   const fieldView=installFieldView(canvas,{
     request:requestDraw,onChange:()=>{clearHeldInput();look=createLookState();requestDraw();}
   });
   globalThis.addEventListener('resize', onResize);
+  districtDrive=installDistrictDrive(canvas,{blocked:()=>fieldView.blocked,change:requestDraw});
   globalThis.addEventListener('keydown', onKeyDown);
   globalThis.addEventListener('keyup', onKeyUp);
   globalThis.addEventListener('blur', onBlur);
@@ -535,7 +540,7 @@ export function startSaltMeteorLookout(canvas, options = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      fieldView.dispose();
+      districtDrive?.dispose();fieldView.dispose();
       pump.dispose();
       globalThis.removeEventListener('resize', onResize);
       globalThis.removeEventListener('keydown', onKeyDown);

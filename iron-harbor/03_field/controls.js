@@ -1,3 +1,4 @@
+import {bindDriveTouch} from './drive-touch.js';
 import {installFieldView} from '../integration/field-view.js';
 import {markers,byId,angle,distance,roads,clamp,settlementAt} from './world.js';
 import {SEA_ROUTE_MARKERS} from './sea-routes.js';
@@ -167,9 +168,9 @@ export function fieldBuildText(build){
 // Normal-screen version label: read the existing build meta tag once.
 export function fieldControls(host,callbacks){
   const s=host.state;
-  const keys=new Set(),pedals=new Map(),stick={id:null,x:0,y:0};
+  const keys=new Set();
   const menu=q('#field-menu'),action=q('#field-action'),secondaryAction=q('#field-action-secondary'),turn=q('#field-turn'),hint=q('#field-hint');
-  const pad=q('#drive-pad'),thumb=q('#drive-stick'),msg=q('#field-message'),meterUnit=q('#field-meter-unit');
+  const msg=q('#field-message'),meterUnit=q('#field-meter-unit');
   const buildLabel=q('#field-build'),buildMeta=document.querySelector('meta[name="iron-harbor-build"]');
   if(buildLabel&&buildMeta?.getAttribute)buildLabel.textContent=fieldBuildText(buildMeta.getAttribute('content'));
   let timeout=null,dismissOnTurn=false,open=false,selected=null;
@@ -201,50 +202,14 @@ export function fieldControls(host,callbacks){
     const next=facingRoute(headingError(s,waypoint))?pressForwardAgain:'切り返して工房へ';
     toast('鉄片 ×2 回収　'+next,1800,{untilTurn:true});
   }
-  function resetStick(){
-    stick.id=null;stick.x=stick.y=0;thumb.style.transform='none';
-  }
-  function releasePointers(){
-    resetStick();pedals.clear();
-    document.querySelectorAll('#drive-pedals .held').forEach(el=>el.classList.remove('held'));
-  }
+  const touch=bindDriveTouch(document,{blocked:()=>host.paused});
+  const releasePointers=touch.clear;
   function release(){releasePointers();keys.clear();}
-  // Split view and embedded browsers can reflow without a screen rotation.
-  // Cancel the old touch targets only on an axis flip, not a URL-bar resize.
-  let portrait=innerWidth<innerHeight;
-  window.addEventListener('resize',()=>{
-    const next=innerWidth<innerHeight;
-    if(next!==portrait&&(stick.id!==null||pedals.size))releasePointers();
-    portrait=next;
-  });
   function input(){
-    const values=Array.from(pedals.values());
-    const drive=Number(keys.has('KeyW')||keys.has('ArrowUp')||values.includes(1))-Number(keys.has('KeyS')||keys.has('ArrowDown')||values.includes(-1));
-    const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-    return {manualDrive:true,drive:drive||stick.y,steer:steer||stick.x,brake:keys.has('ShiftLeft')||keys.has('ShiftRight')};
-  }
-  function drag(e){
-    if(e.pointerId!==stick.id)return;
-    const b=pad.getBoundingClientRect(),r=b.width*.34;
-    let x=(e.clientX-b.left-b.width*.5)/r,y=(b.top+b.height*.5-e.clientY)/r;
-    const scale=Math.max(1,Math.hypot(x,y));x/=scale;y/=scale;
-    stick.x=Math.abs(x)<.15?0:Math.sign(x)*(Math.abs(x)-.15)/.85;
-    stick.y=Math.abs(y)<.13?0:Math.sign(y)*(Math.abs(y)-.13)/.87;
-    thumb.style.transform='translate('+x*r+'px,'+-y*r+'px)';
-  }
-  pad.addEventListener('pointerdown',e=>{
-    if(stick.id!==null||host.paused)return;e.preventDefault();
-    stick.id=e.pointerId;pad.setPointerCapture(e.pointerId);drag(e);
-  });
-  pad.addEventListener('pointermove',drag);
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(ev,e=>{if(e.pointerId===stick.id)resetStick()});
-  for(const [id,dir] of [['#drive-forward',1],['#drive-back',-1]]){
-    const el=q(id);el.addEventListener('pointerdown',e=>{
-      if(host.paused)return;e.preventDefault();pedals.set(e.pointerId,dir);el.classList.add('held');el.setPointerCapture(e.pointerId);
-    });
-    for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,e=>{
-      pedals.delete(e.pointerId);if(!Array.from(pedals.values()).includes(dir))el.classList.remove('held');
-    });
+    const {steer}=touch.input();
+    const drive=Number(keys.has('KeyW')||keys.has('ArrowUp')||touch.forward)-Number(keys.has('KeyS')||keys.has('ArrowDown')||touch.back);
+    const keyboardSteer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+    return {manualDrive:true,drive:drive||touch.stickThrottle,steer:keyboardSteer||steer,brake:keys.has('ShiftLeft')||keys.has('ShiftRight')};
   }
   // A second finger on a held pedal does not generate a click. Keep normal
   // click/keyboard behavior everywhere else, including workshop and town actions.

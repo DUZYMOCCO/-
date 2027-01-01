@@ -1,4 +1,4 @@
-import {installFieldView} from '../../../../integration/field-view.js';
+import {installFieldView,installDistrictDrive} from '../../../../integration/field-view.js?v=20270101.07';
 import {leafArmorFromSearch} from './leaf-armor.js';
 import {attachLeafForward} from './leaf-forward.js';
 // 非公開・独立試作「紅葉の道・風が渡る並木」。
@@ -668,7 +668,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
     const pitch = Math.atan2(roadCenterY(tAhead) - roadCenterY(tBehind), Math.max(0.5, tAhead - tBehind));
     carArt.car.rotation.set(pitch, -yaw, 0, 'YXZ');
     carState.distance = drive.odometer;
-    carState.speed = drive.speed;
+    carState.speed = drive.speed;districtDrive?.speed(drive.speed);
     carState.steering = drive.steer;
     carArt.update(carState);
   }
@@ -676,7 +676,8 @@ export function startScarletMapleDrive(canvas, options = {}) {
   function currentInput() {
     if(fieldView.blocked)return {throttle:0,steer:0};
     const fromKeys = mapleInputFromKeys(keys);
-    if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
+    if(districtDrive){const t=districtDrive.input();fromKeys.throttle||=t.throttle;fromKeys.steer||=t.steer;}
+    else if(!fromKeys.throttle&&leafForward?.held)fromKeys.throttle=1;
     if(fromKeys.throttle||fromKeys.steer||stick)setAuto();
     if(autoEnd!==null){
       if(drive.t>=autoEnd-0.05||(options.wideRoute?MAPLE_WIDE_LIMIT:SCARLET_MAPLE_DRIVE.road.tMax)-drive.t<0.1)setAuto();
@@ -753,6 +754,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
     requestDraw();
   }
   function onPointerDown(event) {
+    if(districtDrive)return;
     if(fieldView.blocked)return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     event.preventDefault();
@@ -803,9 +805,11 @@ export function startScarletMapleDrive(canvas, options = {}) {
   function onContextRestored() {last = null; requestDraw();}
   const onContextMenu = event => event.preventDefault();
 
+  let districtDrive=null;
   const fieldView=installFieldView(canvas,{
-    request:requestDraw,onChange:()=>{keys.clear();stick=null;setAuto();requestDraw();}
+    request:requestDraw,onChange:()=>{districtDrive?.clear();keys.clear();stick=null;setAuto();requestDraw();}
   });
+  districtDrive=installDistrictDrive(canvas,{blocked:()=>fieldView.blocked,change:requestDraw});
   globalThis.addEventListener('resize', onResize);
   leafForward=attachLeafForward(options.forwardButton,requestDraw);
   globalThis.addEventListener('keydown', onKeyDown);
@@ -835,7 +839,7 @@ export function startScarletMapleDrive(canvas, options = {}) {
       pump.dispose();
       observer?.disconnect();
       globalThis.removeEventListener('resize', onResize);
-      fieldView.dispose();
+      districtDrive?.dispose();fieldView.dispose();
       leafForward.dispose();
       globalThis.removeEventListener('keydown', onKeyDown);
       globalThis.removeEventListener('keyup', onKeyUp);

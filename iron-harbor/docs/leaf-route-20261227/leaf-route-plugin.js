@@ -491,6 +491,7 @@ export function installLeafRoute(host, options = {}) {
     if(wilderness){
       destination.searchParams.set('gold-route','1');
       destination.searchParams.set('maple-route','1');
+      destination.searchParams.set('v','20270101.07');
     }
     const frameSrc = destination.href;
     const frame = make(doc, 'iframe', {className: 'leaf-route-frame'});

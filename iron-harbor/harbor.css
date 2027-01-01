@@ -394,3 +394,11 @@ body.seat-aiming #field-hud #field-hint{display:none}
 
 #salt-b-dialog.scenic-frame-clean .district-head,#salt-b-dialog.scenic-frame-clean .district-curtain,#leaf-route-scenery.scenic-frame-clean #leaf-route-scenery-head{display:none!important}
 #salt-b-dialog[open].scenic-frame-clean,#leaf-route-scenery.scenic-frame-clean{grid-template-rows:minmax(0,1fr)!important}
+
+/* The normal map control replaces the separate strip only when available. */
+#district-view.scenic-drive-host .district-head{display:none}
+#district-view[open].scenic-drive-host{grid-template-rows:minmax(0,1fr)}
+
+#salt-b-dialog[open].scenic-drive-host{grid-template-rows:minmax(0,1fr)}
+#salt-b-dialog.scenic-drive-host .district-head,
+#leaf-route-scenery.scenic-drive-host #leaf-route-scenery-head{display:none}

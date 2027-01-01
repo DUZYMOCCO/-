@@ -1,3 +1,4 @@
+import {bindDriveTouch} from '../03_field/drive-touch.js';
 import {seatDragAngles,seatView} from '../04_encounters/seat-aim.js';
 
 // The regions use the same seat angle and eye-position rules as the main field.
@@ -18,7 +19,7 @@ function toolbarButton(doc,type,text,tip=text){
 function style(doc){
   if(doc.getElementById('scenic-view-style'))return;
   const link=doc.createElement('link');link.id='scenic-view-style';link.rel='stylesheet';
-  link.href=new URL('./field-view.css?v=1',import.meta.url);doc.head.append(link);
+  link.href=new URL('./field-view.css?v=2',import.meta.url);doc.head.append(link);
 }
 // Each same-origin embedding level only affects its own visible chrome.
 // No document is navigated, no storage and no route state are changed.
@@ -122,4 +123,59 @@ export function installFieldView(canvas,{request=()=>{},onChange=()=>{},external
     },
     dispose(){if(clean)applyClean(false);events.abort();toolbar.remove();}
   };
+}
+
+// The scenic renderers still own their worlds. When entered from the game map,
+// reuse the game's actual controls and return back through its existing dialog.
+export function installDistrictDrive(canvas,{blocked,change}){
+  const doc=canvas.ownerDocument,win=doc.defaultView;
+  let field,dialog;
+  try{
+    for(let child=win;child.parent!==child;child=child.parent){
+      dialog=child.frameElement?.closest('#district-view[open],#salt-b-dialog[open],#leaf-route-scenery:not([hidden])');
+      if(dialog){field=dialog.ownerDocument;break;}
+    }
+  }catch{return null;}
+  if(!dialog||!field)return null;
+  const ids=['drive-pad','drive-pedals','field-instruments','field-map-toggle'];
+  const sources=ids.map(id=>field.getElementById(id));
+  if(sources.some(el=>!el))return null;
+  const style=doc.createElement('link');style.rel='stylesheet';
+  style.href=field.querySelector('link[href*="03_field/field.css"]')?.href
+    ??new URL('../03_field/field.css',import.meta.url).href;
+  doc.head.append(style);
+  const hud=doc.createElement('div');hud.id='field-hud';
+  hud.className='scenic-drive-hud';
+  hud.append(...sources.map(el=>doc.importNode(el,true)));
+  doc.body.append(hud);
+  doc.documentElement.classList.add('district-drive-ui');
+  hud.querySelector('#field-ground')?.remove();
+  hud.querySelector('.first-drive-cue')?.remove();
+  const map=hud.querySelector('#field-map-toggle');
+  map.setAttribute('aria-label','地図');map.title='地図 (M)';
+  const events=new AbortController(),signal=events.signal;
+  const toMap=()=>{
+    if(dialog.id==='district-view'){if(dialog.open)dialog.close();return;}
+    const fieldMap=field.getElementById('field-map-toggle');
+    if(dialog.id==='salt-b-dialog'&&dialog.open){
+      dialog.addEventListener('close',()=>fieldMap?.click(),{once:true});
+      dialog.close();
+    }else if(dialog.id==='leaf-route-scenery'&&!dialog.hidden){
+      dialog.querySelector('#leaf-route-scenery-close')?.click();
+      if(dialog.hidden)fieldMap?.click();
+    }
+  };
+  map.addEventListener('click',toMap,{signal});
+  win.addEventListener('keydown',e=>{
+    if(e.code!=='KeyM'||e.altKey||e.ctrlKey||e.metaKey)return;
+    e.preventDefault();if(!e.repeat)toMap();
+  },{signal});
+  const touch=bindDriveTouch(doc,{blocked,change});
+  dialog.classList.add('scenic-drive-host');
+  const restoreFallback=()=>dialog.classList.remove('scenic-drive-host');
+  win.addEventListener('pagehide',restoreFallback,{signal});
+  const speed=hud.querySelector('#speed-number');
+  return {input:touch.input,clear:touch.clear,
+    speed(mps){const value=String(Math.round(Math.abs(mps)*3.6));if(speed.textContent!==value)speed.textContent=value;},
+    dispose(){events.abort();restoreFallback();touch.dispose();style.remove();hud.remove();doc.documentElement.classList.remove('district-drive-ui');}};
 }
