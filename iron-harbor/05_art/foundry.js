@@ -45,21 +45,34 @@ export const P={
  blue:[0x386491,.44,.38,.53],orb:[0x101e29,.19,.47,.0],glow:[0x56e6fc,.23,.1,0,2.8],
  amber:[0xff9d34,.29,.12,0,2.9],stop:[0xfb3f19,.35,.1,0,1.85],bulb:[0xffda9c,.32,.06,0,2.3]
 };
-export function surface(T,env,heat=0.5,uvScale=.59){
+export function surface(T,env,heat=0.5,uvScale=.59,sky=null){
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:1});
+  if(sky)mat.defines.CART_COAT=1;
   mat.name='酸化鉄 / '+heat;
   mat.onBeforeCompile=s=>{
+    if(sky)Object.assign(s.uniforms,{coatLow:sky.skyLow,coatTop:sky.skyTop,coatSun:sky.sunColor,coatDir:sky.sunVector,coatCart:sky.cartOnly});
     Object.assign(s.uniforms,env,{uHeat:{value:heat},uPatinaScale:{value:uvScale}});
-    s.vertexShader='attribute vec4 finish; attribute float lip; varying vec4 vFinish; varying vec4 vSalt; varying vec3 vSlant;\n'+s.vertexShader
+    const coatV=sky?'varying float vBow;\n':'';
+    s.vertexShader=coatV+'attribute vec4 finish; attribute float lip; varying vec4 vFinish; varying vec4 vSalt; varying vec3 vSlant;\n'+s.vertexShader
       .replace('#include <color_vertex>',`#include <color_vertex>
         vSalt=vec4(position,lip);
-        vSlant=normal; vFinish=finish;`);
+        vSlant=normal; vFinish=finish;
+        #ifdef CART_COAT
+          // Finite-distance sky approximation, relative to each rigid assembly.
+          vBow=dot(mat3(modelMatrix)*position,vec3(.071,-.026,.003));
+        #endif
+        `);
     s.fragmentShader=`
     varying vec4 vFinish;
     varying vec4 vSalt;
     varying vec3 vSlant;
     uniform float uHeat,uPatinaScale,uDay,uThermal;
     uniform sampler2D uNoise;
+    #ifdef CART_COAT
+      varying float vBow;
+      uniform float coatCart;
+      uniform vec3 coatLow,coatTop,coatSun,coatDir;
+    #endif
     `+s.fragmentShader
     .replace('#include <color_fragment>',`#include <color_fragment>
        vec3 q=vSalt.xyz*uPatinaScale;
@@ -75,16 +88,27 @@ export function surface(T,env,heat=0.5,uvScale=.59){
        float leach=smoothstep(.413,.684,p+vFinish.z*.383+lip*.09)*vFinish.z;
        enamel=mix(enamel,enamel*vec3(.51,.329,.243),leach);
        diffuseColor.rgb=mix(enamel,under,rust);
+       float mud=0.;
        if(uHeat<.29 && uHeat>.21 && vFinish.w<.1){
-          float mud=(1.-smoothstep(.56,1.49,vSalt.y+.31*gr.r-.25*wash.a))*smoothstep(.47,.71,gr.g*.48+gr.r*.21+wash.r*.31);
+          mud=(1.-smoothstep(.56,1.49,vSalt.y+.31*gr.r-.25*wash.a))*smoothstep(.47,.71,gr.g*.48+gr.r*.21+wash.r*.31);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.143,.083,.046)*(.57+.87*gr.g),mud*.62);
        }
        float chip=smoothstep(.60,.70,gr.g+lip*.28+.22*(gr.b-.5))*lip*min(1.,vFinish.z*1.94);
        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.44,.32),chip*.7);
-       totalEmissiveRadiance+=enamel*vFinish.w*(.72-.341*uDay);`)
+       totalEmissiveRadiance+=enamel*max(0.,vFinish.w)*(.72-.341*uDay);`)
     .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
        roughnessFactor=clamp(vFinish.x+.27*rust+.14*(gr.a-.5)-.08*chip,.13,1.);
-       metalnessFactor=clamp(vFinish.y-.32*rust+.14*chip,0.,.85);`)
+       metalnessFactor=clamp(vFinish.y-.32*rust+.14*chip,0.,.85);
+       #ifdef CART_COAT
+         float activePaint=coatCart*step(.5,-vFinish.w)*smoothstep(.055,.50,uDay)*(1.-uThermal);
+         float intact=(1.-rust)*(1.-mud)*(1.-chip)*(1.-.74*leach);
+         float clearFilm=activePaint*intact*intact;
+         float grain=(gr.a-.5)*.14+(wash.r-.5)*.09;
+         float rough=mix(.345+grain,.84,rust);
+         rough=mix(rough,.97,mud);
+         roughnessFactor=mix(roughnessFactor,mix(rough,roughnessFactor,chip),activePaint);
+         metalnessFactor*=1.-activePaint*max(rust,mud);
+       #endif`)
     .replace('#include <opaque_fragment>',`
        // Lower rim catches sand, upper rim catches the sky even where no HDRI is installed.
        vec3 V=normalize(vViewPosition);
@@ -92,7 +116,29 @@ export function surface(T,env,heat=0.5,uvScale=.59){
        float f=pow(1.-abs(clamp(dot(normal,V),-1.,1.)),3.);
        vec3 sky=mix(vec3(.16,.085,.042),vec3(.42,.58,.77),smoothstep(-.18,.65,R.y));
        float shine=(1.-roughnessFactor);
-       outgoingLight+=sky*(.16+.84*uDay)*shine*(.32+.93*f)*(.125+.83*metalnessFactor);
+       vec3 envLight=sky*(.16+.84*uDay)*shine*(.32+.93*f)*(.125+.83*metalnessFactor);
+       #ifdef CART_COAT
+         // Project the low sky and its sunlit rim in world space. The reflection
+         // only moves with heading, view, normal and sun, never with a timer.
+         float facing=dot(R,coatDir);
+         // A broad break in the cloud layer, inclined toward the sun.
+         float arc=dot(R,normalize(vec3(1.,-.39,.033)))+.10*facing+vBow;
+         float aa=min(.065,.55*fwidth(arc));
+         float spread=.022+.153*roughnessFactor;
+         float d=abs(arc+.016*(wash.r-.5));
+         float band=1.-smoothstep(.006,spread+aa,d);
+         float halo=1.-smoothstep(.0,spread*2.6+aa,d);
+         float hazeBand=1.-smoothstep(.0,spread*1.9+aa,abs(arc+.57));
+         float upper=smoothstep(-.32,.34,R.y);
+         vec3 tint=mix(coatLow,coatTop,smoothstep(.06,.68,R.y));
+         vec3 rim=mix(mix(coatSun,coatLow,.54),mix(coatLow,coatTop,.38),upper);
+         float grazing=1.-clamp(dot(normal,V),0.,1.);
+         float fres=.045+.955*grazing*grazing*grazing*grazing*grazing;
+         vec3 coat=tint*(.017+.081*fres)*upper
+             +rim*(band*.31+halo*.108+hazeBand*.195)*(.56+.44*upper)*(.75+1.65*fres)*shine;
+         envLight=envLight*(1.-activePaint)+coat*clearFilm;
+       #endif
+       outgoingLight+=envLight;
        if(vFinish.x<.23 && vFinish.y>.38){
          float gleam=smoothstep(-.53,.31,R.y+(wash.r-.5)*.14);
          float streak=fract(q.x*.97+q.y*1.39-q.z*.497);
@@ -111,11 +157,11 @@ export function surface(T,env,heat=0.5,uvScale=.59){
        outgoingLight+=vec3(.18,.12,.055)*lip*shine*gr.a*(.25+.75*uDay);
        float shape=saturate(dot(normal,normalize(vec3(.3,.56,.78)))*.4+.51);
        vec3 warm=mix(vec3(.095,.21,.19),vec3(1.62,.81,.21),uHeat);
-       vec3 hot=warm*(.33+shape*.64+gr.a*.12)+vec3(.53,.58,.49)*min(vFinish.w,1.);
+       vec3 hot=warm*(.33+shape*.64+gr.a*.12)+vec3(.53,.58,.49)*clamp(vFinish.w,0.,1.);
        outgoingLight=mix(outgoingLight,hot,uThermal);
        #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey=()=> 'iron-shallows-r170-1';
+  mat.customProgramCacheKey=()=> sky?'iron-cart-coat-1':'iron-shallows-r170-1';
   return mat;
 }
 
@@ -292,5 +338,13 @@ export function forge(T){
   function group(name,parent,at=[0,0,0]){
     const o=new T.Group();o.name=name;o.position.set(...at);if(parent)parent.add(o);return o;
   }
-  return {T,Batch,group,xaxis,zaxis,clear:()=>{for(const g of forms.values())g.dispose();forms.clear();}};
+  // Only the field cart uses this subclass. Non-emissive paint reserves the negative
+  // half of the emission channel as a tag, with no extra vertex attributes.
+  class PaintBatch extends Batch {
+    geometry(g,p,...args){
+      const painted=p===P.enamel||p===P.teal||p===P.ochre||p===P.hull;
+      return super.geometry(g,painted&&!p[4]?[p[0],p[1],p[2],p[3],-1]:p,...args);
+    }
+  }
+  return {T,Batch,PaintBatch,group,xaxis,zaxis,clear:()=>{for(const g of forms.values())g.dispose();forms.clear();}};
 }

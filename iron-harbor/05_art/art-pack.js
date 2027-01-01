@@ -10,7 +10,8 @@ import {buildLimpet} from './limpet.js';
 export function createArtPack(T,options={}){
   const kit=forge(T);
   const env={uNoise:{value:noiseAtlas(T)},uDay:{value:1},uThermal:{value:0}};
-  const carKit=buildCart(kit,surface(T,env,.27,.59),{passenger:!!options.onboardCompanion,rearDurabilityGauge:options.rearDurabilityGauge===true}),giantKit=buildTideback(kit,surface(T,env,.96,.049));
+  const sky=options.paintSky && {...options.paintSky,cartOnly:{value:1}};
+  const carKit=buildCart(sky?{...kit,Batch:kit.PaintBatch}:kit,surface(T,env,.27,.59,sky),{passenger:!!options.onboardCompanion,rearDurabilityGauge:options.rearDurabilityGauge===true}),giantKit=buildTideback(kit,surface(T,env,.96,.049));
   const bugs=surface(T,env,.92,1.08),small=buildInsect(kit,bugs),spring=buildSpringback(kit,bugs);
   const bot=buildFriend(kit,surface(T,env,.58,1.23)),limpet=buildLimpet(kit,bugs);
   // The outlaw band reuses the guild walker silhouette under a stripped, red-flagged shell.
@@ -39,6 +40,7 @@ export function createArtPack(T,options={}){
     if(dead)return;
     for(const key of ['time','distance','speed','steering','light','companionTravel','hp','maxHp'])if(Number.isFinite(input[key]))state[key]=input[key];
     for(const key of ['armor','chassis','alert','thermal','companionSeated','rearGaugeVisible'])if(input[key]!==undefined)state[key]=input[key];
+    if(sky)sky.cartOnly.value=state.chassis==='cart'?1:0;
     env.uDay.value=clamp(state.light);env.uThermal.value=state.thermal?1:0;
     for(const system of systems)system.update(state);
   }

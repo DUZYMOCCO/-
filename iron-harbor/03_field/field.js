@@ -63,7 +63,7 @@ export function startField(options={}){
       controls.toast('ロカ工房　｜　'+(Object.entries(state.delivered).map(([k,v])=>k+' ×'+v).join('、')||'積み場から鉄片を持ち帰ろう'));
     emit('event',e);emit(e.type,e);
   }
-  const host={THREE:T,scene,camera,renderer,state,markers,byId,terrainAt,surfaceAt,heightAt,isBlocked:fieldBlocked,canSee:fieldSee,obstacles,carRoot,giantRoot,
+  const host={THREE:T,paintSky:materials.uniforms,scene,camera,renderer,state,markers,byId,terrainAt,surfaceAt,heightAt,isBlocked:fieldBlocked,canSee:fieldSee,obstacles,carRoot,giantRoot,
     on,get paused(){return clockStopped({menu,paused,lost,hidden:document.hidden})},
     get ready(){return props.ready},
     install(plugin){

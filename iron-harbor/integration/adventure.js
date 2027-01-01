@@ -183,7 +183,7 @@ export function installAdventure(host) {
   state.hasGear=current.armorId!=='bare';
   let latest=null,events=[],stepCount=0;
   state.driveProfile=current;
-  const art=createArtPack(THREE,{onboardCompanion:true,rearDurabilityGauge:true});
+  const art=createArtPack(THREE,{paintSky:host.paintSky,onboardCompanion:true,rearDurabilityGauge:true});
   const rearGauge=art.car?.getObjectByName(REAR_GAUGE.name)??null;
   if(host.carRoot&&art.car){host.carRoot.clear();host.carRoot.add(art.car);}
   if(host.giantRoot&&art.giant){host.giantRoot.clear();host.giantRoot.add(art.giant);}
