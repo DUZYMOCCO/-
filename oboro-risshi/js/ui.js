@@ -18,8 +18,8 @@ import {
   allySkillProfile,
   normalizeMaterials,
   MATERIAL_LABELS,
-} from './rules.js?v=15';
-import { BattleWorld } from './world.js?v=22';
+} from './rules.js?v=16';
+import { BattleWorld } from './world.js?v=23';
 import { BattleRenderer } from './renderer.js?v=22';
 import { sfx, unlockSfx } from './audio.js?v=6';
 import { spriteBank } from './sprites.js?v=21';

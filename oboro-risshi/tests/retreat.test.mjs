@@ -578,9 +578,10 @@ test('edge control wiring: quiet left-edge button, countdown, pause/hidden gatin
   assert.match(css, /\.ob-result-title\.retreat \{/);
   // z-index 18 sits under the pause/result modals (30) so pause covers the countdown.
   assert.match(css, /\.ob-modal-backdrop \{[\s\S]*?z-index: 30;/);
-  assert.match(sw, /version: 'v22'/);
-  assert.match(sw, /gameVersion: '0\.7\.0'/);
-  assert.match(index, /css\/oboro-risshi\.css\?v=21/);
+  assert.ok(Number(sw.match(/\bversion: 'v(\d+)'/)?.[1]) >= 22, 'cache is no older than the retreat release');
+  const gameVersion = sw.match(/\bgameVersion: '(\d+)\.(\d+)\.(\d+)'/);
+  assert.ok(gameVersion && (Number(gameVersion[1]) > 0 || Number(gameVersion[2]) >= 7));
+  assert.ok(Number(index.match(/css\/oboro-risshi\.css\?v=(\d+)/)?.[1]) >= 21);
 });
 
 test('ordinary defeat blocks post-finish wave spawning and forfeits carried scrap', () => {

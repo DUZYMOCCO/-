@@ -2,7 +2,7 @@
  * 朧京立志伝 — 工房ハブ入口モジュール
  */
 import { loadCss } from '../../common/js/load-css.js';
-import { OboroApp } from './ui.js?v=22';
+import { OboroApp } from './ui.js?v=23';
 
 let activeApp = null;
 
