@@ -1048,6 +1048,40 @@
   border-color: #fde68a;
 }
 
+/* 兵士の追撃タイミング: 攻撃ボタンの外周にそっと出る輪だけ（中央に文字は出さない） */
+.ob-act-slash::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 0.06s linear, transform 0.06s linear;
+}
+.ob-act-slash.timing-cue::after {
+  opacity: 0.6;
+  border-color: rgba(226, 232, 240, 0.78);
+  transform: scale(1);
+}
+.ob-act-slash.timing-perfect::after {
+  opacity: 0.9;
+  border-color: #fde047;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.5);
+  transform: scale(1.04);
+}
+.ob-slash-hint {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 198px);
+  z-index: 16;
+  pointer-events: none;
+  font-size: 11px;
+  color: rgba(254, 243, 199, 0.88);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
 .ob-act-talisman {
   right: 88px;
   bottom: 14px;

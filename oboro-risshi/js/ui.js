@@ -1,4 +1,4 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=30';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=31';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -47,10 +47,11 @@ import {
   forgeCost,
 } from './gear.js?v=2';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=32';
-import { BattleRenderer } from './renderer.js?v=31';
+import { BattleWorld } from './world.js?v=33';
+import { BattleRenderer } from './renderer.js?v=32';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=29';
+import { slashTimingGrade } from './slash-timing.js?v=9';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
@@ -112,6 +113,8 @@ export class OboroApp {
     this.activeDialogLines = [];
     this.activeDialogIdx = 0;
     this.hudTick = 0;
+    this.slashHintTime = 0;
+    this._slashCue = '';
     this.listeners = [];
     this.pendingBattleResult = null;
     this.appliedBattleResult = null;
@@ -330,6 +333,7 @@ export class OboroApp {
               <span class="ob-act-label">斬撃</span>
             </button>
           </div>
+          <div class="ob-slash-hint oboro-hidden" id="ob-slash-hint" aria-hidden="true">戻りに合わせて追撃</div>
 
           <!-- 導入会話モーダル -->
           <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-dialogue">
@@ -473,6 +477,7 @@ export class OboroApp {
       btnBarrier: this.container.querySelector('#ob-act-barrier'),
       btnDash: this.container.querySelector('#ob-act-dash'),
       btnSlash: this.container.querySelector('#ob-act-slash'),
+      slashHint: this.container.querySelector('#ob-slash-hint'),
       btnRetreat: this.container.querySelector('#ob-retreat-edge'),
     };
 
@@ -713,7 +718,10 @@ export class OboroApp {
     this.jobNotice = '';
     this.jobChoice = null;
     this.el?.modalJob?.classList?.add('oboro-hidden');
-    if (this.world) this.world.save = this.save;
+    if (this.world) {
+      this.world.save = this.save;
+      this.world.clearSlashTiming?.();
+    }
     this.syncActionButtons();
     this.container?.querySelector?.('#ob-btn-start')?.focus?.({ preventScroll: true });
     return true;
@@ -724,7 +732,10 @@ export class OboroApp {
     this.addListener(window, 'blur', () => this.resetAllInputs());
     this.addListener(document, 'visibilitychange', () => {
       const hidden = document.hidden;
-      if (hidden) this.resetAllInputs();
+      if (hidden) {
+        this.resetAllInputs();
+        this.world?.clearSlashTiming?.();
+      }
       // Hidden time does not count: freeze the active battle clock while the tab is away.
       if (this.world) this.world.visible = !hidden;
     });
@@ -763,6 +774,7 @@ export class OboroApp {
         return;
       }
       if (this.world.state !== 'playing') return;
+      if (e.repeat) return; // keyboard autorepeat must never queue extra taps or rhythm edges
       if (code === 'KeyJ' || code === 'Space') this.world.triggerSlash();
       else if (code === 'KeyK') this.world.triggerSecondary();
       else if (code === 'KeyL') this.world.triggerBarrier();
@@ -776,11 +788,12 @@ export class OboroApp {
   resetAllInputs() {
     this.keys.clear();
     this.stickPointerId = null;
-    this.el?.stickBase?.classList.add('oboro-hidden');
-    this.el?.stickHint?.classList.remove('oboro-hidden');
+    this.el?.stickBase?.classList?.add('oboro-hidden');
+    this.el?.stickHint?.classList?.remove('oboro-hidden');
     if (this.world) {
       this.world.input.mx = 0;
       this.world.input.my = 0;
+      this.world.clearSlashTiming?.();
     }
   }
 
@@ -1510,6 +1523,9 @@ export class OboroApp {
     });
     this.world.visible = !document.hidden;
     this._retreatShown = null;
+    this.slashHintTime = heroClassOf(this.save) === 'soldier' ? 4.5 : 0;
+    this._slashCue = '';
+    this.updateSlashCue(0);
     this.updateRetreatControl();
     this.renderer.bakedStageId = null;
     this.showScreen('battle');
@@ -1806,6 +1822,7 @@ export class OboroApp {
         }
         const wasPlaying = this.world.state === 'playing';
         this.world.update(dt);
+        this.updateSlashCue(dt);
         if (wasPlaying) this.replayBuffer.record(this.world, dt, this.world.state !== 'playing');
         this.renderer.render(this.world);
         this.hudTick += dt;
@@ -1885,6 +1902,28 @@ export class OboroApp {
     this.el.btnBarrier.classList.toggle('dimmed', p.spirit < st.barrierCost || p.barrierCooldown > 0);
     this.el.btnDash.classList.toggle('dimmed', p.dashCooldown > 0);
     this.updateRetreatControl();
+  }
+
+  // Subtle soldier-only timing ring on the attack button + short battle-start hint. No center text.
+  updateSlashCue(dt = 0) {
+    const w = this.world;
+    const p = w?.player;
+    const isSoldier = !!w && w.heroClass === 'soldier';
+    const live = isSoldier && w.state === 'playing' && w.visible !== false;
+    const active = live && p && p.slashAnim > 0 && !p.slashTimingConsumed;
+    const grade = active ? slashTimingGrade(p.slashAnim) : '';
+    const cue = grade === 'perfect' ? 'perfect' : grade === 'good' ? 'good' : '';
+    const btn = this.el?.btnSlash;
+    if (btn?.classList && this._slashCue !== cue) {
+      btn.classList.toggle('timing-cue', cue === 'good' || cue === 'perfect');
+      btn.classList.toggle('timing-perfect', cue === 'perfect');
+      this._slashCue = cue;
+    }
+    const hint = this.el?.slashHint;
+    if (hint?.classList) {
+      if (live && this.slashHintTime > 0 && dt > 0) this.slashHintTime = Math.max(0, this.slashHintTime - dt);
+      hint.classList.toggle('oboro-hidden', !(live && this.slashHintTime > 0));
+    }
   }
 
   exitToHub() {

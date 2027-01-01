@@ -8,7 +8,7 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=12';
 import { spriteBank } from './sprites.js?v=29';
-import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
+import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
@@ -907,6 +907,17 @@ export class BattleRenderer {
         const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[isBow ? 'bow' : motion.key].bodyRatio) / 0.66;
         const w = h * strip.cellW / strip.cellH;
         const soleY = sp.footPad - sp.drawH * (6 / 252);
+        if (isPlayer && playerSlash && u.slashEnhanced && cell >= 0) {
+          const special = u.slashStep === 2;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha *= (special ? 0.4 : 0.22) * Math.min(1, u.slashAnim / SLASH_DURATION * 1.7);
+          const m = special ? 1.13 : 1.06;
+          ctx.scale(m, m);
+          ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
+            -w / 2, soleY - 0.90 * h, w, h);
+          ctx.restore();
+        }
         ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
           -w / 2, soleY - 0.90 * h, w, h);
       }
@@ -934,6 +945,27 @@ export class BattleRenderer {
       }
     }
     ctx.restore();
+
+    // Readable muted cue at the sword hand during the recovery/stance timing window.
+    if (isPlayer && playerSlash && u.slashAnim > 0 && !u.slashTimingConsumed) {
+      const grade = slashTimingGrade(u.slashAnim);
+      if (grade === 'good' || grade === 'perfect') {
+        const hand = heroHandPoint(heroClass, x, y, dir);
+        const perfect = grade === 'perfect';
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = perfect ? 'rgba(253, 224, 71, 0.92)' : 'rgba(226, 232, 240, 0.68)';
+        ctx.lineWidth = perfect ? 2.4 : 1.4;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y - 3, perfect ? 7.5 : 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(hand.x - (perfect ? 11 : 8), hand.y - 3);
+        ctx.lineTo(hand.x + (perfect ? 11 : 8), hand.y - 3);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
 
     if (isPlayer) {
       this.drawEquippedGearOverlay(ctx, u, gaitActor && gaitAtlas ? carryPose : null, !aimed && gaitActor === 'hero' && !!gaitAtlas);
@@ -1191,10 +1223,33 @@ export class BattleRenderer {
   drawSlashes(ctx, world) {
     for (const s of world.slashes) {
       const t = s.life / s.maxLife;
+      const special = !!s.special;
+      const enhanced = s.enhanced || null;
       ctx.save();
       ctx.translate(s.x, s.y - 26);
       ctx.scale(1, GROUND_SQUASH + 0.14);
       ctx.rotate(s.angle);
+      // Timed finishing accents reuse the same crescent geometry in gold/cyan behind the ink arc.
+      if (enhanced) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = enhanced === 'perfect'
+          ? `rgba(253, 224, 71, ${t * (special ? 0.8 : 0.55)})`
+          : `rgba(125, 211, 252, ${t * (special ? 0.65 : 0.45)})`;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = (special ? 36 : 24) * t;
+        ctx.beginPath();
+        ctx.arc(0, 0, s.range * (special ? 0.9 : 0.88), -s.arc * (special ? 0.56 : 0.52), s.arc * (special ? 0.56 : 0.52));
+        ctx.stroke();
+        if (special) {
+          ctx.strokeStyle = `rgba(255, 252, 242, ${t * 0.8})`;
+          ctx.lineWidth = 8 * t;
+          ctx.beginPath();
+          ctx.arc(0, 0, s.range * 0.82, -s.arc * 0.43, s.arc * 0.43);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       // Outer sumi-e ink brush crescent (color-coded for hero, Toudou crimson, veteran ally)
       let outerCol = `rgba(18, 12, 16, ${t * 0.85})`;
       let midCol = `rgba(180, 48, 36, ${t * 0.45})`;
@@ -1209,7 +1264,7 @@ export class BattleRenderer {
         midCol = `rgba(147, 197, 253, ${t * 0.6})`;
       }
       ctx.strokeStyle = outerCol;
-      ctx.lineWidth = (s.step === 2 ? 30 : 20) * t;
+      ctx.lineWidth = (special ? 34 : s.step === 2 ? 30 : enhanced ? 24 : 20) * t;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(0, 0, s.range * 0.88, -s.arc * 0.52, s.arc * 0.52);
@@ -1217,14 +1272,14 @@ export class BattleRenderer {
 
       // Secondary dry-brush trail
       ctx.strokeStyle = midCol;
-      ctx.lineWidth = (s.step === 2 ? 14 : 9) * t;
+      ctx.lineWidth = (special ? 16 : s.step === 2 ? 14 : enhanced ? 11 : 9) * t;
       ctx.beginPath();
       ctx.arc(0, 0, s.range * 0.76, -s.arc * 0.46, s.arc * 0.46);
       ctx.stroke();
 
       // White steel glint core
       ctx.strokeStyle = `rgba(255, 252, 242, ${t})`;
-      ctx.lineWidth = (s.step === 2 ? 11 : 7) * t;
+      ctx.lineWidth = (special ? 13 : s.step === 2 ? 11 : enhanced ? 9 : 7) * t;
       ctx.beginPath();
       ctx.arc(0, 0, s.range * 0.9, -s.arc * 0.46, s.arc * 0.46);
       ctx.stroke();

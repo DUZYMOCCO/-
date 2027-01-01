@@ -1,5 +1,18 @@
 # 朧京立志伝 — 作業報告
 
+## 2027-01-02 — v0.9.1 兵士のリズム太刀（追撃の見切り・別候補）
+
+- やったこと: 兵士の太刀に、既存の三連撃を壊さない追撃タイミングを追加した。`slash-timing.js` に残り時間判定 `slashTimingGrade` と段別プロファイル `slashStrikeProfile` を追加（early>0.115、good 0.115〜0.005、perfect 0.075〜0.035、late<0.005/終了後）。good 110ms・perfect 40ms とタッチでも狭すぎない幅を、リカバリ構え（`SLASH_RECOVER` 0.055s）中心に配置。2段目・3段目を狙うタップがperfect/goodの時だけ次の追撃を強化（2段目×1.22/1.38、3段目×1.55/1.9・範囲/扇/ノックも増、3段目は `special:true`）。通常段は全段×1.0に統一し、以前の3段目自動1.38倍は廃止。earlyタップは技にせず通常の次段をバッファ、lateタップは通常一太刀・コンボ段0リセット。1段1辺だけ消費（`slashTimingConsumed`）し、キーボードは `e.repeat` 無視、`pointerdown` は1押下1回。連打・押しっぱなし・オートリピート・毎フレーム入力では技が成立しないことをテスト化。
+- 見た目・合図: 既存 `hero-slash.webp` のリカバリ構えに加え、`heroHandPoint` 手元の白/金光輪（good/perfect窓、消費後消灯）、`#ob-act-slash::after` の控えめな外周リング（白/金、中央テキストなし）、兵士の戦闘開始時のみ4.5秒の短いヒント「戻りに合わせて追撃」。強化斬撃は既存斬撃アートの加算エコーと、同じ三日月形状の金/青アクセント（3段目specialは二重弧・太線）。`spawnSlashAccent` の粒は `bound:'player'` で主人公に追従。音楽・追加音声サンプルなし。
+- 中断・状態: `togglePause`、タブ非表示（`visible=false`・UI `visibilitychange`・`blur`）、回避キャンセル `cancelSlash`、`requestRetreat`／`finishBattle('retreat')`、破魔符・結界・非兵士主攻撃・職確定の切替で `clearSlashTiming()` がバッファ・強化・タイミング状態を消す。非兵士キット・退却タイマー・リプレイ・1000上限は維持し、リプレイの `unitView` に `slashStep` / `slashEnhanced` / `slashTimingConsumed` を追加（斬撃エフェクトは spread で `enhanced` / `special` を保持）。数値は既存 `computeDamage` の上限後倍率方式を維持し、`formatCombatNumber` の整数・1000上限表示を確認。
+- 版: `sw-assets.js` `version:'v33'` / `gameVersion:'0.9.1'`（files 変更なし）。`index.js` `ui.js?v=33`・CSS `?v=26`、`ui.js` は `world.js?v=33`・`renderer.js?v=32`・`battle-replay.js?v=31`・`slash-timing.js?v=9`、`world.js`/`renderer.js` は `slash-timing.js?v=9`。既存テストの版・クエリ期待（starter-jobs / recruit-select）を更新。
+- なぜ: 兵士のボタン連打だけで自動的に最強3段目が出る状態を、無音・スマホでも読める動きの合図に合わせて意図的に狙う追撃へ分離しつつ、通常の一太刀と連打での三連撃の手触りを残すため。非兵士・進行・タイマー・上限には触れない別候補として実装した。
+- 検証（実際に実行）:
+  - `node --test oboro-risshi/tests/*.test.mjs` → 137件成功（既存127＋新規10）。
+  - `node --test oboro-risshi/tests/slash-rhythm.test.mjs` → 10件成功。初段通常斬撃（接触・範囲・通常円弧）、perfect/goodの2段目・3段目強化とspecial、earlyバッファの通常三段、lateの通常＋リセット（斬撃中・直接）、15連打／押しっぱなし／毎フレーム入力でfinisherなし、ポーズ・非表示・回避キャンセル・撤退・破魔符/結界切替でのクリア、非兵士3職不変、リプレイ記録、1000上限と整数ポップアップ、UIのrepeat無視・pointerdown単発・リング/ヒント表示・CSS/版同期を確認。
+  - 構文: `for f in oboro-risshi/js/{slash-timing,world,renderer,ui,battle-replay,index}.js; do node --input-type=module --check < "$f" && echo "OK $f"; done` → 6ファイルすべてOK。
+- 未実施・残したこと: 実ブラウザ起動・見た目確認は行っていない（Astra 6.2 が担当）。Astra 6.2 で縦390×844／横844×390タッチのリング、手元合図、最強追撃エコー・粒子の見え方、無音時の読みやすさを確認する。iPhone実機未検証。pushなし（ローカルコミットのみ）。兵士の攻め/守り分岐・追撃斬撃・同僚習熟成長など将来分は未着手。
+
 ## 2027-01-02 — v0.9.0 新規開始の4職（兵士・弓兵・法力使い／陰陽師・忍者）
 
 - やったこと: 新規セーブ（保存が1件も無い初回）に限り、最初に職を1つ選んで確認する `#ob-modal-job` を追加した。選択肢はデータ駆動の `HERO_CLASSES`（`soldier`／`archer`／`caster`／`shinobi`、`gear.js`）から生成し、将来の職追加は同じID体系でメタデータを足す形にした。選択はカードのタップ／クリック／キーボード、確定は別ボタン。`createInitialSave(heroClass)` で新規セーブを作り、`commitCampTransaction` 経由で `storage.set` を1回だけ呼び、`true` の時だけ確定する。保存失敗・例外・非booleanではセーブも画面も変えず「保存に失敗しました（職はまだ決まっていません）」を表示し、同じ選択で再試行できる（再抽選・誤報告なし）。既存セーブ・旧セーブ（heroClassなし）は `hasSave` で職選択を出さず、`normalizeSave` の既定どおり兵士のまま維持。既存の `heroClass` はアーチャー等でも書き換えない。

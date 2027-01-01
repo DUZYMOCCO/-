@@ -6,7 +6,7 @@ import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
 import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=32';
 import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=2';
 import { heroReleasePoint } from './hero-kit.js?v=1';
-import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
+import { SLASH_DURATION, SLASH_CONTACT, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=11';
@@ -161,6 +161,11 @@ export class BattleWorld {
       slashAnim: 0,
       pendingSlash: null,
       slashAngle: 0,
+      slashStep: 0,
+      slashEnhanced: null,
+      slashTimingConsumed: false,
+      slashTimingGrade: null,
+      bufferedSlash: null,
       actionAnim: 0,
       actionDuration: 0,
       pendingRelease: null,
@@ -480,14 +485,19 @@ export class BattleWorld {
   startPlaying() {
     if (this.state === 'intro') {
       this.state = 'playing';
+      this.clearSlashTiming();
       // 開戦と同時に第1波の敵大軍（最大66体）を広大な横隊陣形で一斉展開！
       this.spawnFormationBatch(this.spawnQueue.length, 1220, 920, true);
     }
   }
 
   togglePause() {
-    if (this.state === 'playing') this.state = 'paused';
-    else if (this.state === 'paused') this.state = 'playing';
+    if (this.state === 'playing') {
+      this.state = 'paused';
+      this.clearSlashTiming();
+    } else if (this.state === 'paused') {
+      this.state = 'playing';
+    }
     return this.state;
   }
 
@@ -510,6 +520,7 @@ export class BattleWorld {
     if (this.state !== 'playing') return false;
     this.updateRetreatAvailability();
     if (!this.retreatAvailable || this.retreatTimer !== null) return false;
+    this.clearSlashTiming();
     this.retreatTimer = RETREAT_SECONDS;
     return true;
   }
@@ -587,6 +598,38 @@ export class BattleWorld {
         color,
         life: randRange(0.24, 0.52),
         maxLife: 0.52,
+      });
+    }
+  }
+
+  // Brief accent for timed follow-ups. Perfect third strike is the visibly distinct special:
+  // gold double-crescent slash (renderer) plus a few sparks bound to the player's arc.
+  spawnSlashAccent(p, angle, tier, special, range) {
+    const perfect = tier === 'perfect';
+    const color = special ? (perfect ? '#fde047' : '#7dd3fc') : (perfect ? '#fef3c7' : '#bae6fd');
+    const count = special ? (perfect ? 12 : 9) : (perfect ? 6 : 4);
+    const spread = special ? 1.5 : 0.8;
+    for (let i = 0; i < count; i++) {
+      const f = count === 1 ? 0.5 : i / (count - 1);
+      const a = angle + (f - 0.5) * spread;
+      const dist = range * (0.42 + 0.42 * ((i * 0.37) % 1));
+      const ox = Math.cos(a) * dist;
+      const oy = Math.sin(a) * dist * 0.55 - 24;
+      const life = randRange(0.22, special ? 0.42 : 0.32);
+      this.addParticle({
+        x: p.x + ox,
+        y: p.y + oy,
+        vx: 0,
+        vy: 0,
+        z: randRange(4, 16),
+        vz: randRange(26, 70),
+        size: (special ? (perfect ? 5.4 : 4.6) : 3.4) * (0.75 + ((i * 0.61) % 1) * 0.5),
+        color,
+        life,
+        maxLife: life,
+        bound: 'player',
+        ox,
+        oy,
       });
     }
   }
@@ -796,22 +839,83 @@ export class BattleWorld {
   triggerSlash() {
     if (this.state !== 'playing') return false;
     const primary = this.heroClassDef?.kit?.primary || { type: 'slash' };
-    if (primary.type !== 'slash') return this.triggerHeroPrimary(primary);
+    if (primary.type !== 'slash') {
+      this.clearSlashTiming();
+      return this.triggerHeroPrimary(primary);
+    }
     const p = this.player;
-    if (p.slashCooldown > 0 || p.dashTimer > 0) return false;
+    if (p.dashTimer > 0 || p.smokeStepTimer > 0) return false;
+    if (p.slashCooldown > 0 || p.slashAnim > 0) {
+      this.registerSlashTap();
+      return false;
+    }
+    let enhanced = null;
+    let lateTap = false;
+    if (p.bufferedSlash) {
+      enhanced = p.bufferedSlash.enhanced;
+      p.bufferedSlash = null;
+    } else {
+      // A direct tap after the recovery window is late: ordinary first slash, chain reset.
+      p.comboStep = 0;
+      p.comboResetTimer = 0;
+      lateTap = true;
+    }
+    this.startSoldierSlash(enhanced);
+    if (lateTap) p.slashTimingGrade = 'late';
+    return true;
+  }
 
+  startSoldierSlash(enhanced = null) {
+    const p = this.player;
     const target = this.findNearestHostile(p.x, p.y, 175);
     if (target) {
       p.facingAngle = Math.atan2(target.y - p.y, target.x - p.x);
       p.facingX = Math.cos(p.facingAngle) >= -0.05 ? 1 : -1;
     }
-
     const step = p.comboStep;
+    p.slashStep = step;
+    p.slashEnhanced = step > 0 && (enhanced === 'perfect' || enhanced === 'good') ? enhanced : null;
     p.slashCooldown = step === 2 ? 0.36 : SLASH_DURATION;
     p.slashAnim = SLASH_DURATION;
     p.slashAngle = p.facingAngle;
     p.pendingSlash = step;
-    return true;
+    p.slashTimingConsumed = false;
+    p.slashTimingGrade = null;
+    p.bufferedSlash = null;
+  }
+
+  // Exactly one tap edge is judged per slash stage; extra/held presses never re-arm it.
+  registerSlashTap() {
+    const p = this.player;
+    if (p.slashTimingConsumed) return null;
+    p.slashTimingConsumed = true;
+    const grade = slashTimingGrade(p.slashAnim);
+    p.slashTimingGrade = grade;
+    if (grade === 'perfect' || grade === 'good') {
+      // Timed follow-up taps (2nd/3rd) upgrade the next strike; after step 2 the cycle restarts.
+      p.bufferedSlash = { enhanced: p.slashStep < 2 ? grade : null };
+      if (p.slashStep >= 2) {
+        p.comboStep = 0;
+        p.comboResetTimer = 0;
+      }
+    } else if (grade === 'late') {
+      p.comboStep = 0;
+      p.comboResetTimer = 0;
+      p.bufferedSlash = { enhanced: null };
+    } else {
+      // Early tap: ignored for technique, but ordinary chain input can still be buffered.
+      p.bufferedSlash = { enhanced: null };
+    }
+    return grade;
+  }
+
+  clearSlashTiming() {
+    const p = this.player;
+    if (!p) return;
+    p.bufferedSlash = null;
+    p.slashEnhanced = null;
+    p.slashTimingConsumed = false;
+    p.slashTimingGrade = null;
   }
 
   // 職ごとの通常攻撃。実体のある矢・符・投げ道具を放ち、放出位置は描画と同じ足元基準。
@@ -819,6 +923,7 @@ export class BattleWorld {
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.slashCooldown > 0 || p.dashTimer > 0 || p.smokeStepTimer > 0 || p.pendingRelease) return false;
+    this.clearSlashTiming();
 
     const travel = Math.hypot(this.input.mx, this.input.my);
     const aimAxis = travel > .15 ? Math.atan2(this.input.my, this.input.mx) : p.facingAngle;
@@ -961,10 +1066,10 @@ export class BattleWorld {
     p.y += Math.sin(p.facingAngle) * (step === 2 ? 14 : 8);
     this.resolveObstacles(p);
 
-    const isFinisher = step === 2;
-    const range = this.stats.slashRange * (isFinisher ? 1.22 : 1.0);
-    const arc = this.stats.slashArc * (isFinisher ? 1.18 : 1.0);
-    const dmgBase = this.stats.slashDmg * (isFinisher ? 1.38 : 1.0);
+    const profile = slashStrikeProfile(step, p.slashEnhanced);
+    const range = this.stats.slashRange * profile.rangeMult;
+    const arc = this.stats.slashArc * profile.arcMult;
+    const dmgBase = this.stats.slashDmg * profile.damageMult;
 
     sfx.slash(step);
     this.slashes.push({
@@ -974,10 +1079,13 @@ export class BattleWorld {
       range,
       arc,
       step,
+      enhanced: profile.enhanced,
+      special: profile.special,
       unified: this.stats.harmony.mode === 'unified',
       life: 0.22,
       maxLife: 0.22,
     });
+    if (profile.enhanced) this.spawnSlashAccent(p, p.facingAngle, profile.enhanced, profile.special, range);
     this.addDecal(
       p.x + Math.cos(p.facingAngle) * range * 0.48,
       p.y + Math.sin(p.facingAngle) * range * 0.48,
@@ -1010,7 +1118,7 @@ export class BattleWorld {
         targetBroken: e.brokenTimer > 0,
         harmony: this.stats.harmony,
       });
-      this.applyEnemyDamage(e, res, p.facingAngle, isFinisher ? 145 : 86, 'player');
+      this.applyEnemyDamage(e, res, p.facingAngle, profile.knock, 'player');
       if (res.resisted) resistedAny = true;
       if (res.brokeWard) brokeAny = true;
     }
@@ -1057,8 +1165,8 @@ export class BattleWorld {
     }
 
     if (hitAny) {
-      this.hitstop = Math.max(this.hitstop, isFinisher ? 0.042 : 0.02);
-      this.shake = Math.max(this.shake, brokeAny ? 8 : isFinisher ? 4.2 : 2.0);
+      this.hitstop = Math.max(this.hitstop, profile.special ? 0.055 : profile.enhanced ? 0.035 : 0.02);
+      this.shake = Math.max(this.shake, brokeAny ? 8 : profile.special ? 5 : profile.enhanced ? 3.2 : 2.0);
       if (brokeAny) sfx.wardBreak();
       else if (resistedAny) sfx.resist();
       else sfx.hit();
@@ -1074,6 +1182,7 @@ export class BattleWorld {
       this.addPopup(p.x, p.y - 48, '霊力不足', '#93c5fd', 13, 0.55);
       return false;
     }
+    this.clearSlashTiming();
     p.spirit -= this.stats.talismanCost;
     p.talismanCooldown = 0.34;
 
@@ -1117,6 +1226,7 @@ export class BattleWorld {
       this.addPopup(p.x, p.y - 48, '霊力不足', '#93c5fd', 13, 0.55);
       return false;
     }
+    this.clearSlashTiming();
     p.spirit -= this.stats.barrierCost;
     p.barrierCooldown = 2.1;
     p.invuln = Math.max(p.invuln, 0.25);
@@ -1185,6 +1295,7 @@ export class BattleWorld {
   }
 
   cancelSlash() {
+    this.clearSlashTiming();
     this.player.pendingSlash = null;
     this.player.slashAnim = 0;
     this.player.pendingRelease = null;
@@ -1476,7 +1587,10 @@ export class BattleWorld {
   }
 
   update(rawDt) {
-    if (this.visible === false) return; // hidden tab: no active play time passes
+    if (this.visible === false) {
+      this.clearSlashTiming();
+      return; // hidden tab: no active play time passes and pending rhythm input is dropped
+    }
     const dt = Math.min(rawDt, 0.05);
     this.time += dt;
     this.updateAmbient(dt);
@@ -1603,6 +1717,11 @@ export class BattleWorld {
       p.pendingSlash = null;
       this.resolveSlashContact(step);
       if (this.state !== 'playing') return;
+    }
+    if (p.bufferedSlash && p.slashCooldown <= 0 && p.dashTimer <= 0 && p.smokeStepTimer <= 0) {
+      const buffered = p.bufferedSlash;
+      p.bufferedSlash = null;
+      this.startSoldierSlash(buffered.enhanced);
     }
     if (p.talismanCooldown > 0) p.talismanCooldown -= dt;
     if (p.barrierCooldown > 0) p.barrierCooldown -= dt;
@@ -2484,8 +2603,13 @@ export class BattleWorld {
     this.afterimages = this.afterimages.filter(af => af.life > 0);
     for (const pt of this.particles) {
       pt.life -= dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
+      if (pt.bound === 'player' && this.player) {
+        pt.x = this.player.x + (pt.ox || 0);
+        pt.y = this.player.y + (pt.oy || 0);
+      } else {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+      }
       pt.z = Math.max(0, (pt.z || 0) + (pt.vz || 0) * dt);
       pt.vz = (pt.vz || 0) - 240 * dt;
     }
