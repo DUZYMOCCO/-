@@ -37,13 +37,37 @@ export const HOU_SKILLS = [
 
 export const MAX_SKILL_LEVEL = 12;
 
-export const RECRUIT_NAMES = [
-  '平助', '吉蔵', '佐助', '勘八', '文太', 'お菊',
-  '弥五郎', '千太', '宗吉', '権六', 'お凛', '虎松',
-  '辰吉', 'お梅', '新八', '彦六', '万吉', 'お松',
-  '与作', '留吉', '喜助', '藤吉', 'お鈴', '庄八',
-  '伝次', 'お鶴', '熊吉', '市兵衛',
+export const PEER_NAME_POOL = [
+  ['平助', 'male'],
+  ['吉蔵', 'male'],
+  ['佐助', 'male'],
+  ['勘八', 'male'],
+  ['文太', 'male'],
+  ['お菊', 'female'],
+  ['弥五郎', 'male'],
+  ['千太', 'male'],
+  ['宗吉', 'male'],
+  ['権六', 'male'],
+  ['お凛', 'female'],
+  ['虎松', 'male'],
+  ['辰吉', 'male'],
+  ['お梅', 'female'],
+  ['新八', 'male'],
+  ['彦六', 'male'],
+  ['万吉', 'male'],
+  ['お松', 'female'],
+  ['与作', 'male'],
+  ['留吉', 'male'],
+  ['喜助', 'male'],
+  ['藤吉', 'male'],
+  ['お鈴', 'female'],
+  ['庄八', 'male'],
+  ['伝次', 'male'],
+  ['お鶴', 'female'],
+  ['熊吉', 'male'],
+  ['市兵衛', 'male'],
 ];
+export const RECRUIT_NAMES = PEER_NAME_POOL.map(([name]) => name);
 
 export const PEER_EPITHETS = [
   { minSurvived: 60, label: '鬼神の' },

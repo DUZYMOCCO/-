@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=11';
-import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=6';
+import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=12';
 
 test('peer role and face tile survive save/reload and changes to name or rank', () => {
   const saved = createInitialSave();
@@ -48,4 +48,30 @@ test('casualty and replenishment preserve survivors face and assign a free look'
     assert.deepEqual(survivor.appearance, save.roster.find(p => p.id === survivor.id).appearance);
   }
   assert.equal(new Set(replaced.roster.map(p => JSON.stringify(p.appearance))).size, 12);
+});
+
+test('stock fictional identities use their authored gender, preserving explicit custom metadata', () => {
+  const fresh = createInitialSave();
+  for (const name of ['お菊', 'お梅', 'お松']) {
+    const peer = fresh.roster.find(p => p.name === name);
+    assert.equal(peer.gender, 'female');
+    assert.ok([1, 5, 8, 9, 10, 11].includes(peer.appearance.tile));
+  }
+  const a = fresh.roster.find(p => p.name === 'お菊');
+  const custom = fresh.roster.find(p => p.name === 'お梅');
+  const explicit = fresh.roster.find(p => p.name === 'お松');
+  const legacy = JSON.parse(JSON.stringify(fresh));
+  Object.assign(legacy.roster.find(p => p.id === a.id), {gender: undefined, appearance: {...a.appearance, tile:0}});
+  Object.assign(legacy.roster.find(p => p.id === custom.id), {id: 'custom_1', gender: undefined});
+  const variant = [0,1,2,3].find(v => !fresh.roster.some(p => p.appearance.role === explicit.appearance.role && p.appearance.tile === 0 && p.appearance.variant === v));
+  const maleFace = {...explicit.appearance, tile: 0, variant};
+  Object.assign(legacy.roster.find(p => p.id === explicit.id), {gender: 'male', appearance: maleFace});
+  const result = normalizeSave(legacy);
+  const byId = id => result.roster.find(p => p.id === id);
+  assert.equal(byId(a.id).gender, 'female');
+  assert.ok([1, 5, 8, 9, 10, 11].includes(byId(a.id).appearance.tile));
+  assert.equal(byId('custom_1').gender, undefined);
+  assert.deepEqual(byId('custom_1').appearance, custom.appearance);
+  assert.equal(byId(explicit.id).gender, 'male');
+  assert.deepEqual(byId(explicit.id).appearance, maleFace);
 });

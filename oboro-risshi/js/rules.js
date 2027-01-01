@@ -10,10 +10,20 @@ import {
   STAGES,
   ROSTER_SIZE,
   RECRUIT_NAMES,
+  PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=6';
+} from './data.js?v=12';
 
 export const SAVE_VERSION = 3;
+const STOCK_PEER_GENDER = new Map(PEER_NAME_POOL);
+
+function stockPeerGender(unit) {
+  const explicit = portraitGender(unit);
+  if (explicit) return explicit;
+  // Only authored names on canonical generated IDs, not a naming convention for custom peers.
+  const id = /^peer_\d+_(.*)$/.exec(unit.id || '');
+  return id?.[1] === unit.name ? STOCK_PEER_GENDER.get(unit.name) : undefined;
+}
 
 function normalizeAngleDiff(a, b) {
   let d = a - b;
@@ -113,10 +123,12 @@ function weaponTrimFor(weapon) {
 
 export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null) {
   let name = forced?.name || '';
+  let gender = portraitGender(forced);
   if (!name) {
     const avail = RECRUIT_NAMES.filter(n => !usedNames.has(n));
     const pool = avail.length ? avail : RECRUIT_NAMES;
     name = pool[Math.abs(Math.floor(seed)) % pool.length];
+    gender ||= STOCK_PEER_GENDER.get(name);
     if (usedNames.has(name)) name = `${name}${seed % 9 + 1}`;
   }
   usedNames.add(name);
@@ -128,6 +140,7 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
     id: forced?.id || `peer_${seed}_${name}`,
     name,
     portraitId: forced?.portraitId || null,
+    gender,
     weapon,
     level: 1,
     survived: 0,
@@ -225,7 +238,7 @@ export function normalizeSave(raw) {
         name: String(p.name || RECRUIT_NAMES[i % RECRUIT_NAMES.length]),
         portraitId: null,
         appearance: p.appearance,
-        gender: portraitGender(p),
+        gender: stockPeerGender(p),
         weapon,
         level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
         survived,

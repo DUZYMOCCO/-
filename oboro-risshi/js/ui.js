@@ -15,8 +15,8 @@ import {
   nextRankForProgress,
   isStageUnlocked,
   allySkillProfile,
-} from './rules.js?v=11';
-import { BattleWorld } from './world.js?v=11';
+} from './rules.js?v=12';
+import { BattleWorld } from './world.js?v=12';
 import { BattleRenderer } from './renderer.js?v=10';
 import { sfx, unlockSfx } from './audio.js?v=6';
 import { spriteBank } from './sprites.js?v=9';
@@ -88,13 +88,13 @@ export class OboroApp {
     const save = normalizeSave(raw || createInitialSave());
     if (raw?.roster && save.roster.some(peer => {
       const old = raw.roster.find(p => p?.id === peer.id);
-      return JSON.stringify(old?.appearance) !== JSON.stringify(peer.appearance);
+      return !!old && (old.gender !== peer.gender || JSON.stringify(old.appearance) !== JSON.stringify(peer.appearance));
     })) {
       // Write only the migrated portrait fields to legacy save, not a new progress snapshot.
-      const appearances = new Map(save.roster.map(peer => [peer.id, peer.appearance]));
+      const appearances = new Map(save.roster.map(peer => [peer.id, { appearance: peer.appearance, gender: peer.gender }]));
       storage.set(SAVE_KEY, {
         ...raw,
-        roster: raw.roster.map(p => p && appearances.has(p.id) ? {...p, appearance: appearances.get(p.id)} : p),
+        roster: raw.roster.map(p => p && appearances.has(p.id) ? {...p, ...appearances.get(p.id)} : p),
       });
     }
     return save;
