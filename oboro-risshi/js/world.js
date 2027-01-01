@@ -8,7 +8,7 @@ import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
-import { createGait, stepGaitWorld, isGaitArcher } from './gait.js?v=2';
+import { createGait, stepGaitWorld, isGaitArcher, archerGaitActor } from './gait.js?v=3';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -1722,11 +1722,12 @@ export class BattleWorld {
 
       this.resolveObstacles(a);
     }
-    // Locomotion prototype: only the battle-face archer (tile 11) folds its real
-    // displacement into the gait phase. Everyone else keeps the legacy drawing.
+    // Each allied bow pose follows its actual ground movement, including formation nudges.
     for (const a of this.allies) {
-      if (!isGaitArcher(a)) continue;
-      if (!a.gait) a.gait = createGait('archer11');
+      if (!a.alive) continue;
+      const actor = archerGaitActor(a);
+      if (!actor) continue;
+      if (a.gait?.actor !== actor) a.gait = createGait(actor);
       const gx = a._gx ?? a.x, gy = a._gy ?? a.y;
       stepGaitWorld(a.gait, dt, a.x, a.y, a.alive ? a.x-gx : 0, a.alive ? a.y-gy : 0, { dirX: a.facingX });
     }

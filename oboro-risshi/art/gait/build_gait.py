@@ -102,6 +102,35 @@ ARCHER = {
 ARCHER['scale'] = (88.0 * (183.0 / 235.0) / 0.66) / 240.0
 ARCHER['origin_cell_anchor'] = (180.0, 216.0)   # legacy foot anchor inside the 360x240 cell
 
+def carry_cell(file):
+    return Image.open(SPRITES / file).convert('RGBA').crop((1080, 0, 1440, 240))
+
+
+# Masks follow the existing individual rest paintings. Bow and grip remain one
+# torso layer; no reassignment of another variant's face or animation.
+BOW_CARRY = dict(ARCHER, id='archer', origin=(180.,216.),
+    hem=piecewise([(140,150),(153,151),(166,148),(175,150),(184,152),(195,150),(206,145),(228,145)]),
+    split=lambda x,y: 'far' if x < 180 else 'near',
+    knee={'far':piecewise([(140,177),(164,176),(181,173)]),
+          'near':piecewise([(180,179),(202,178),(223,176)])},
+    footCut={'far':201.,'near':202.}, xr={'far':(138,181),'near':(179,226)},
+    pip=piecewise([(0,217),(130,217),(145,215),(155,212),(164,209),(167,999)]),
+    joints={'pelvis':(178.,151.),'nearHip':(193.,155.),'farHip':(168.,155.),
+      'nearKnee':(204.,177.),'farKnee':(160.,176.),'nearAnkle':(205.,204.),
+      'farAnkle':(151.,203.),'nearSole':(210.,215.5),'farSole':(146.,215.5)})
+
+BOW_TEN = dict(ARCHER, id='archer10', origin=(180.,216.),
+    hem=piecewise([(140,148),(155,149),(165,148),(174,151),(183,152),(195,148),(209,147),(227,147)]),
+    split=lambda x,y: 'far' if x < 179 else 'near',
+    knee={'far':piecewise([(140,180),(161,178),(181,175)]),
+          'near':piecewise([(180,177),(200,181),(223,180)])},
+    footCut={'far':200.,'near':200.}, xr={'far':(140,180),'near':(178,224)},
+    pip=piecewise([(0,207),(139,209),(156,211),(171,211),(183,209),(193,206),(195,999)]),
+    joints={'pelvis':(176.,150.),'nearHip':(190.,153.),'farHip':(165.,153.),
+      'nearKnee':(197.,179.),'farKnee':(157.,178.),'nearAnkle':(202.,203.),
+      'farAnkle':(153.,202.),'nearSole':(208.,215.),'farSole':(148.,214.)})
+
+
 PART_ORDER = ['farFoot', 'farShin', 'farThigh', 'nearFoot', 'nearShin', 'nearThigh', 'torso']
 
 def inflate(poly_pts):
@@ -278,7 +307,9 @@ def main():
         preview_dir.mkdir(parents=True, exist_ok=True)
 
     meta_all = {}
-    for spec, loader in ((HERO, load_hero), (ARCHER, load_archer11)):
+    for spec, loader in ((HERO, load_hero), (ARCHER, load_archer11),
+          (BOW_CARRY, lambda: carry_cell('ally-bow-motion.webp')),
+          (BOW_TEN, lambda: carry_cell('ally-archer-face-10.webp'))):
         im = loader()
         parts = build_parts(spec, im)
         atlas_name = 'gait-%s.webp' % spec['id']

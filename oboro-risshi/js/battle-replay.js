@@ -1,7 +1,7 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
-import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=2';
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=3';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
@@ -48,8 +48,8 @@ function unitView(source) {
 }
 
 function enemyView(e) {
-  const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer} = e;
-  return {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer};
+  const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer} = e;
+  return {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer};
 }
 
 function visibleUnits(units, limit, copy = unitView) {

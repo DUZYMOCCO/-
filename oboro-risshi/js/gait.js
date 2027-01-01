@@ -51,7 +51,43 @@ export const GAIT_ATLAS = {
   "torso":{
   "rect":[184,2,69,138],"pivot":[32.0,95.0]}},
   "joints":
-  {"pelvis":[177.0,157.0],"nearHip":[188.0,158.0],"farHip":[166.0,158.0],"nearKnee":[193.0,184.0],"farKnee":[161.0,183.0],"nearAnkle":[200.5,204.5],"farAnkle":[159.0,205.0],"nearSole":[206.0,215.5],"farSole":[153.5,214.5]}}};
+  {"pelvis":[177.0,157.0],"nearHip":[188.0,158.0],"farHip":[166.0,158.0],"nearKnee":[193.0,184.0],"farKnee":[161.0,183.0],"nearAnkle":[200.5,204.5],"farAnkle":[159.0,205.0],"nearSole":[206.0,215.5],"farSole":[153.5,214.5]}},
+  "archer":{
+  "image":"gait-archer.webp","atlasSize":[300,126],"origin":[180.0,216.0],"scale":0.4326241134751773,"parts":{
+  "farFoot":{
+  "rect":[2,2,27,22],"pivot":[11.0,8.0]},
+  "farShin":{
+  "rect":[31,2,33,31],"pivot":[12.0,6.0]},
+  "farThigh":{
+  "rect":[66,2,30,43],"pivot":[17.0,21.0]},
+  "nearFoot":{
+  "rect":[98,2,27,21],"pivot":[9.0,8.0]},
+  "nearShin":{
+  "rect":[127,2,37,29],"pivot":[24.0,4.0]},
+  "nearThigh":{
+  "rect":[166,2,45,48],"pivot":[14.0,24.0]},
+  "torso":{
+  "rect":[213,2,85,122],"pivot":[34.0,108.0]}},
+  "joints":
+  {"pelvis":[178.0,151.0],"nearHip":[193.0,155.0],"farHip":[168.0,155.0],"nearKnee":[204.0,177.0],"farKnee":[160.0,176.0],"nearAnkle":[205.0,204.0],"farAnkle":[151.0,203.0],"nearSole":[210.0,215.5],"farSole":[146.0,215.5]}},
+  "archer10":{
+  "image":"gait-archer10.webp","atlasSize":[271,140],"origin":[180.0,216.0],"scale":0.4326241134751773,"parts":{
+  "farFoot":{
+  "rect":[2,2,22,22],"pivot":[10.0,8.0]},
+  "farShin":{
+  "rect":[26,2,31,28],"pivot":[8.0,6.0]},
+  "farThigh":{
+  "rect":[59,2,33,45],"pivot":[18.0,19.0]},
+  "nearFoot":{
+  "rect":[94,2,24,22],"pivot":[7.0,9.0]},
+  "nearShin":{
+  "rect":[120,2,31,26],"pivot":[16.0,5.0]},
+  "nearThigh":{
+  "rect":[153,2,38,47],"pivot":[12.0,19.0]},
+  "torso":{
+  "rect":[193,2,76,136],"pivot":[33.0,92.0]}},
+  "joints":
+  {"pelvis":[176.0,150.0],"nearHip":[190.0,153.0],"farHip":[165.0,153.0],"nearKnee":[197.0,179.0],"farKnee":[157.0,178.0],"nearAnkle":[202.0,203.0],"farAnkle":[153.0,202.0],"nearSole":[208.0,215.0],"farSole":[148.0,214.0]}}};
 /* ATLAS_JSON_END */
 
 const TAU = Math.PI * 2;
@@ -66,7 +102,7 @@ export const smooth01 = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t);
  * Per-actor parameters.  All lengths are draw pixels (the sprite's native render
  * size at camera scale 1: hero drawH 94, archer strip h = 88*(183/235)/0.66).
  */
-export const GAIT_ACTORS = Object.freeze({
+const BASE_ACTORS = Object.freeze({
   hero: Object.freeze({
     atlas: 'hero',
     stride: 90, duty: 0.36, lift: 5.6,
@@ -95,6 +131,12 @@ export const GAIT_ACTORS = Object.freeze({
     dashPhase: 0.43, dashLean: 0, dashDrop: 0,
     anchorY: 1.6885,   // legacy face-strip anchor (50%, 90% of a 360x240 cell at the bow size)
   }),
+});
+
+export const GAIT_ACTORS = Object.freeze({
+  ...BASE_ACTORS,
+  archer: Object.freeze({...BASE_ACTORS.archer11,atlas:'archer',stride:39}),
+  archer10: Object.freeze({...BASE_ACTORS.archer11,atlas:'archer10',stride:39}),
 });
 
 // -------------------------------------------------------------- rig data ---
@@ -155,7 +197,7 @@ export function rigOf(actor) {
     rig.ground[leg] = so[1];              // painted sole line (hero's far foot sits 1px lower)
     rig.ankleDx[leg] = an[0] - so[0];     // ankle x relative to the sole reference point
     // Heel and ball sit exactly on the sole line (ankleH below the ankle); the toe tip is slightly raised.
-    rig.solePts[leg] = SOLE_OUTLINE[actor][leg].map(([x, dy], i) => [x, i === 2 ? dy : rig.ankleH[leg]]);
+    rig.solePts[leg] = (SOLE_OUTLINE[actor] || SOLE_OUTLINE.archer11)[leg].map(([x, dy], i) => [x, i === 2 ? dy : rig.ankleH[leg]]);
   }
   rig.restNear = rig.sole.near[0];
   rig.restFar = rig.sole.far[0];
@@ -209,16 +251,19 @@ export function createGait(actor) {
   };
 }
 
-/** True for the one existing archer variant that has the female battle face. */
-export function isGaitArcher(u) {
-  const p = u?.appearance;
-  return !!(u && u.isPeer && !u.isStoryNpc && !u.isOfficer && u.id !== 'sayo' &&
-    u.weapon === 'bow' && p?.role === 'archer' && p.tile === 11);
+export function archerGaitActor(u) {
+  if (u?.weapon !== 'bow') return null;
+  const p = u.appearance;
+  if (u.isPeer && !u.isStoryNpc && !u.isOfficer && u.id !== 'sayo' && p?.role === 'archer') {
+    if (p.tile === 10 || p.tile === 11) return 'archer' + p.tile;
+  }
+  return 'archer';
 }
 
+export function isGaitArcher(u) { return archerGaitActor(u) !== null; }
+
 export function gaitActorFor(u, isPlayer) {
-  if (isPlayer) return 'hero';
-  return isGaitArcher(u) ? 'archer11' : null;
+  return isPlayer ? 'hero' : archerGaitActor(u);
 }
 
 /** Deep copy of the plain gait state for replay snapshots. */

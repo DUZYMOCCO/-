@@ -17,10 +17,10 @@ import {
   isStageUnlocked,
   allySkillProfile,
 } from './rules.js?v=14';
-import { BattleWorld } from './world.js?v=19';
-import { BattleRenderer } from './renderer.js?v=19';
+import { BattleWorld } from './world.js?v=21';
+import { BattleRenderer } from './renderer.js?v=21';
 import { sfx, unlockSfx } from './audio.js?v=6';
-import { spriteBank } from './sprites.js?v=18';
+import { spriteBank } from './sprites.js?v=21';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {

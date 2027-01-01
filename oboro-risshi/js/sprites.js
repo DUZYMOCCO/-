@@ -1,5 +1,5 @@
 import { ALLY_MOTIONS } from './ally-motion.js?v=9';
-import { GAIT_ATLAS } from './gait.js?v=2';
+import { GAIT_ATLAS } from './gait.js?v=3';
 /**
  * 朧京立志伝 — 絵画スプライト＆地面テクスチャローダー（v0.3.0）
  * - WebP透過スプライトの事前読み込み
@@ -170,7 +170,7 @@ class SpriteBank {
       img.onload = () => {
         if (img.naturalWidth === entry.w && img.naturalHeight === entry.h) entry.img = img;
       };
-      img.src = `${BASE}${at.image}?v=2`;
+      img.src = `${BASE}${at.image}?v=3`;
     }
     return entry.img ? entry : null;
   }

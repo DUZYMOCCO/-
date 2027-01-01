@@ -4,13 +4,13 @@ import { readFile, stat } from 'node:fs/promises';
 import {
   GAIT_ACTORS, GAIT_ATLAS, createGait, stepGait, gaitPose, gaitDrawOps, rigOf, legReach,
   isGaitArcher, gaitActorFor, cloneGait, ankleTarget, stepGaitWorld, gaitContactPoint,
-} from '../js/gait.js?v=2';
-import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=18';
-import { BattleWorld } from '../js/world.js?v=18';
+} from '../js/gait.js?v=3';
+import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=21';
+import { BattleWorld } from '../js/world.js?v=21';
 import { STAGES } from '../js/data.js?v=6';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
-const SPEED = { hero: 160, archer11: 100 };
+const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100 };
 const DT = 1 / 60;
 const ASSET_DIR = new URL('../assets/sprites/', import.meta.url);
 
@@ -91,16 +91,16 @@ test('gait atlas metadata and registration stay in sync with the baked art', asy
   assert.match(replay, /dest\.gait = cloneGait\(source\.gait\)/);
 });
 
-test('only the player and the existing tile-11 battle-face archer get the gait', () => {
+test('all allied bow users select their matching carry rig without swapping their face', () => {
   assert.equal(gaitActorFor({ id: 'player' }, true), 'hero');
   const base = { id: 'peer_x', isPeer: true, isStoryNpc: false, isOfficer: false, weapon: 'bow', appearance: { role: 'archer', tile: 11, variant: 0 } };
   assert.equal(gaitActorFor(base, false), 'archer11');
-  assert.equal(isGaitArcher({ ...base, appearance: { role: 'archer', tile: 10, variant: 0 } }), false);
-  assert.equal(isGaitArcher({ ...base, appearance: { role: 'archer', tile: 11 }, isOfficer: true }), false);
-  assert.equal(isGaitArcher({ ...base, id: 'sayo' }), false);
-  assert.equal(isGaitArcher({ ...base, isPeer: false }), false);
+  assert.equal(gaitActorFor({ ...base, appearance: { role: 'archer', tile: 10, variant: 0 } }, false), 'archer10');
+  assert.equal(gaitActorFor({ ...base, appearance: { role: 'archer', tile: 11 }, isOfficer: true }, false), 'archer');
+  assert.equal(gaitActorFor({ ...base, id: 'sayo' }, false), 'archer');
+  assert.equal(gaitActorFor({ ...base, isPeer: false }, false), 'archer');
   assert.equal(isGaitArcher({ ...base, weapon: 'spear' }), false);
-  assert.equal(isGaitArcher({ ...base, appearance: { role: 'soldier', tile: 11, variant: 0 } }), false);
+  assert.equal(gaitActorFor({ ...base, appearance: { role: 'archer', tile: 9, variant: 0 } }, false), 'archer');
   // The starter roster still round-trips unchanged through the save normaliser.
   const save = saveWithFaceArcher();
   const peer = save.roster.find(p => p.id === 'peer_901_お鈴');
@@ -439,7 +439,7 @@ function MAP_Y0(world) { return world.player.y; }
 
 
 test('actual rendered heel/sole pins both map axes on horizontal, vertical and diagonal movement', () => {
-  for (const actor of ['hero','archer11']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
+  for (const actor of ['hero','archer','archer10','archer11']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
     const g = createGait(actor);
     let x = 420, y = 850, max = 0, contacts = 0;
     for (let i = 0; i < 180; i++) {

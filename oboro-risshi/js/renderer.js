@@ -7,9 +7,9 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=18';
+import { spriteBank } from './sprites.js?v=21';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
-import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=2';
+import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=3';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -773,11 +773,12 @@ export class BattleRenderer {
     const dir = u.facingX >= 0 ? 1 : -1;
     const rank = isPlayer ? world.stats.rank : null;
     const isMoving = isPlayer ? u.moving : Math.abs(Math.sin(u.walkPhase)) > 0.08;
-    const bob = Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
-    const breath = Math.sin(u.walkPhase * 0.65) * 0.025;
+    const isBow = !isPlayer && u.weapon === 'bow';
+    const bob = isBow ? 0 : Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
+    const breath = isBow ? 0 : Math.sin(u.walkPhase * 0.65) * 0.025;
     const swingProgress = isPlayer ? (u.slashAnim > 0 && u.slashAnim <= SLASH_CONTACT ? u.slashAnim / SLASH_CONTACT : 0) : (u.swingAnim > 0 ? u.swingAnim / 0.2 : 0);
     const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0;
-    const skew = (isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
+    const skew = (!isBow && isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
 
     this.drawGroundShadow(ctx, x, y, isPlayer ? 24 : u.isOfficer ? 26 : 21, 0.44);
 
@@ -820,9 +821,11 @@ export class BattleRenderer {
     const gaitAtlas = gaitActor ? spriteBank.gaitFor(gaitActor) : null;
     const allyAttackCell = motion && !reduced ? allyMotionCell(motion) : -1;
     const attackCell = isPlayer ? (reduced || flash ? -1 : heroSlashCell(u.slashAnim)) : allyAttackCell;
-    const strip = face || (!flash && !reduced
+    const carry = isBow && !motion && !(u.swingAnim > 0);
+    const strip = face || (carry ? spriteBank.allyMotion.bow : !flash && !reduced
       ? (isPlayer ? spriteBank.heroSlash : motion && spriteBank.allyMotion[motion.key]) : null);
-    const cell = face ? (allyAttackCell >= 0 ? allyAttackCell : 3) : strip ? (isPlayer ? heroSlashCell(u.slashAnim) : allyMotionCell(motion)) : -1;
+    const cell = strip ? (carry ? 3 : face ? (allyAttackCell >= 0 ? allyAttackCell : 3)
+      : isPlayer ? heroSlashCell(u.slashAnim) : allyAttackCell) : -1;
     ctx.save();
     if (gaitActor && gaitAtlas && u.gait && attackCell < 0 && !(isPlayer ? u.slashAnim > 0 : u.swingAnim > 0)) {
       // Locomotion prototype: layered painted parts with distance-driven foot plants.
@@ -849,10 +852,10 @@ export class BattleRenderer {
     } else if (cell >= 0 && sp) {
       // The baked poses supply their own articulation. Don't bob, shear or lunge
       // a second time: the simulation already moved the character at contact.
-      ctx.translate(x, y - (face && !motion && !this.reducedMotion?.matches ? bob : 0));
-      if (face && flash) ctx.globalAlpha *= 0.65;
+      ctx.translate(x, y);
+      if ((face || carry) && flash) ctx.globalAlpha *= 0.65;
       ctx.scale(motion?.dir ?? dir, 1);
-      const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[face ? 'bow' : motion.key].bodyRatio) / 0.66;
+      const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[isBow ? 'bow' : motion.key].bodyRatio) / 0.66;
       const w = h * strip.cellW / strip.cellH;
       const soleY = sp.footPad - sp.drawH * (6 / 252);
       ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
@@ -920,11 +923,11 @@ export class BattleRenderer {
     const x = e.x;
     const y = e.y;
     const dir = e.facingX >= 0 ? 1 : -1;
-    const bob = e.brokenTimer > 0 ? 0 : Math.abs(Math.sin(e.walkPhase)) * (e.isBoss ? 5.5 : 3.8);
-    const breath = Math.sin(e.walkPhase * 0.6) * 0.025;
+    const bob = e.brokenTimer > 0 || e.weapon === 'bow' ? 0 : Math.abs(Math.sin(e.walkPhase)) * (e.isBoss ? 5.5 : 3.8);
+    const breath = e.weapon === 'bow' ? 0 : Math.sin(e.walkPhase * 0.6) * 0.025;
     const swingProgress = e.swingAnim > 0 ? e.swingAnim / 0.24 : 0;
     const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 10 * dir : 0;
-    const skew = (e.brokenTimer > 0 ? 0.08 : Math.sin(e.walkPhase) * 0.05) + (swingProgress > 0 ? -0.14 : 0);
+    const skew = (e.brokenTimer > 0 ? 0.08 : e.weapon === 'bow' ? 0 : Math.sin(e.walkPhase) * 0.05) + (swingProgress > 0 ? -0.14 : 0);
     const flash = e.hurtFlash > 0;
 
     this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
