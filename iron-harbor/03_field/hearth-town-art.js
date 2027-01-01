@@ -83,8 +83,11 @@ function applyTenementDepth(material,geometry,panes){
    uv.set([.5+(pos.getX(i)-px)/1.09,.5+(pos.getY(i)-py)/.82,style],i*3);
  }
  geometry.setAttribute('roomPane',new T.BufferAttribute(uv,3));
- material.customProgramCacheKey=()=> 'hearth-tenement-pane-v1';
+ const clock={value:0};
+ material.customProgramCacheKey=()=> 'hearth-tenement-pane-v2';
+ material.userData.tenementClock=clock;
  material.onBeforeCompile=shader=>{
+  shader.uniforms.uTenementClock=clock;
   shader.vertexShader=shader.vertexShader
     .replace('#include <common>',`#include <common>
       attribute vec3 roomPane;
@@ -97,11 +100,13 @@ function applyTenementDepth(material,geometry,panes){
     .replace('#include <common>',`#include <common>
       varying vec3 vRoomPane;
       varying vec3 vPaneWorld;
+      uniform float uTenementClock;
       float roomRect(vec2 p,vec2 lo,vec2 hi,float aa){
         vec2 f=smoothstep(lo-aa,lo+aa,p)*(1.0-smoothstep(hi-aa,hi+aa,p));
         return f.x*f.y;
       }`)
     .replace('#include <color_fragment>',`#include <color_fragment>
+      float aa=clamp(max(length(dFdx(vPaneWorld)),length(dFdy(vPaneWorld)))*1.2,.012,.14);
       if(vRoomPane.z>.5){
         vec2 p=vRoomPane.xy;
         vec3 eye=cameraPosition-vPaneWorld;
@@ -110,19 +115,40 @@ function applyTenementDepth(material,geometry,panes){
         float ty=((ray.y>=0.?1.:0.)-p.y)/(ray.y>=0.?max(ray.y,.001):min(ray.y,-.001));
         float dep=max(0.,min(.79,min(tx,ty)));
         vec2 back=clamp(p+ray*dep,0.,1.);
-        float aa=clamp(max(length(dFdx(vPaneWorld)),length(dFdy(vPaneWorld)))*1.2,.012,.14);
         float isBack=smoothstep(.68,.79,dep);
-        float kind=mod(vRoomPane.z,4.);
+        float roomId=floor(vRoomPane.z+.5);
+        float kind=mod(roomId,4.);
         float shelf=roomRect(back,vec2(.12,.20),vec2(.88,.26),aa);
         float vessel=roomRect(back,vec2(.23+kind*.09,.26),vec2(.32+kind*.09,.46),aa);
         float hanging=roomRect(back,vec2(.58,.51),vec2(.79,.79),aa)*step(1.5,kind);
         float backShade=.67+.25*back.y;
-        float detail=.25*shelf+.28*vessel+.30*hanging;
+        float detail=.35*shelf+.33*vessel+.36*hanging;
+        // A closer layer reads as furniture, not a decal on the far wall.
+        vec2 nearP=p+ray*.36;
+        float nearMask=smoothstep(.32,.39,dep);
+        float table=roomRect(nearP,vec2(.42,.32),vec2(.91,.40),aa)
+          +roomRect(nearP,vec2(.48,.03),vec2(.53,.33),aa)
+          +roomRect(nearP,vec2(.80,.03),vec2(.85,.33),aa);
+        float chair=roomRect(nearP,vec2(.20,.29),vec2(.39,.35),aa)
+          +roomRect(nearP,vec2(.20,.31),vec2(.25,.58),aa)
+          +roomRect(nearP,vec2(.34,.07),vec2(.39,.33),aa);
+        float furniture=clamp(mix(table,chair,step(1.5,kind)),0.,1.)*nearMask;
+        float passing=0.;
+        // Only three of the twelve lit rooms ever show a passing silhouette.
+        if(kind>1.5&&kind<2.5){
+          float phase=fract((uTenementClock+roomId*.69)/20.);
+          float walk=smoothstep(.08,.33,phase);
+          vec2 q=p+ray*.27-vec2(mix(.08,.85,walk),.52);
+          float head=1.-smoothstep(.071-aa,.071+aa,length(q-vec2(0.,.16)));
+          float coat=1.-smoothstep(.84,1.04,length((q+vec2(0.,.12))/vec2(.099,.25)));
+          float linger=smoothstep(.07,.11,phase)*(1.-smoothstep(.31,.35,phase));
+          passing=max(head,coat)*linger*smoothstep(.23,.29,dep);
+        }
         float curtain=(1.-smoothstep(.17-aa,.23+aa,p.x))*step(.5,mod(kind,2.));
         float windowEdge=smoothstep(.015,.095,min(min(p.x,1.-p.x),min(p.y,1.-p.y)));
         float glow=mix(.27,backShade-detail,isBack);
         vec3 color=diffuseColor.rgb;
-        vec3 interior=color*max(.14,glow)*mix(.76,1.,windowEdge);
+        vec3 interior=color*max(.14,glow)*mix(.76,1.,windowEdge)*(1.-.51*furniture)*(1.-.68*passing);
         interior=mix(interior,color*vec3(.43,.58,.57),curtain*.87);
         // Tiny reflection at grazing angles, not a light source.
         float grazing=1.-clamp(eye.z/max(length(eye),.001),0.,1.);
@@ -387,8 +413,8 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    const floor=id==='ramp'?(D-z)*.08:0;
    pole(iron,[x,floor+.026,z],[x,floor+1.07,z],.031);sign(ROOMS[k.dest].name.replace(/へ$/,''),x,floor+1.12,z,.99,.245);
  }
- function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));if(unlit&&panes.length)applyTenementDepth(mat,obj.geometry,panes);scene.add(obj);extras.push(mat,obj.geometry);}
- add(mesh,false);add(glow,true);
+ function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));if(unlit&&panes.length)applyTenementDepth(mat,obj.geometry,panes);scene.add(obj);extras.push(mat,obj.geometry);return mat;}
+ add(mesh,false);const glowArt=add(glow,true);
  const stage=annexStage(rescued);
  const street=living?makeStreetLife(scene,id,{stage,footHeight:(x,z)=>townFootHeight(id,x,z)}):null;
  // Candidate: the shared garage's own mechanic walks a short errand instead of
@@ -414,6 +440,7 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    return near?.dest||null;
   },arrival(from){return thresholdArrival(stops,from,clamp);},
   gateArrival(){if(!dock)return null;const [x,z,y]=clamp(gx,gz);return {x,y,z,yaw:dock.town.yaw,pitch:.015};},draw(renderer,aspect,pose,t,follow=false){
+   if(glowArt?.userData.tenementClock)glowArt.userData.tenementClock.value=t;
    if(waterMat){waterMat.uniforms.time.value=t;springArt?.update(t); }camera.aspect=aspect;camera.fov=aspect<.75?72:62;camera.updateProjectionMatrix();
    if(follow){
     const v=townFollowCamera(id,pose,aspect,clamp);
