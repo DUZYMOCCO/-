@@ -1,3 +1,4 @@
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=13';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -291,6 +292,11 @@ export class OboroApp {
           </div>
 
           <!-- 戦果モーダル -->
+          <div class="ob-replay-controls oboro-hidden" id="ob-replay-controls" role="group" aria-label="戦闘リプレイ">
+            <label>追いかける <select id="ob-replay-follow" aria-label="追いかける味方"></select></label>
+            <button class="ob-btn ghost" id="ob-replay-toggle" type="button">一時停止</button>
+            <button class="ob-btn ghost" id="ob-replay-close" type="button">結果へ戻る</button>
+          </div>
           <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-result">
             <div class="ob-dialog-card" style="max-width:370px;">
               <div class="ob-result-title win" id="ob-res-title">生還</div>
@@ -304,6 +310,7 @@ export class OboroApp {
               <div class="ob-casualty-box oboro-hidden" id="ob-res-casualties"></div>
               <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
               <div style="display:flex; flex-direction:column; gap:8px;">
+                <button class="ob-btn ghost oboro-hidden" id="ob-res-replay" type="button">最後の戦いを見る</button>
                 <button class="ob-btn gold" id="ob-res-camp">軍議で鍛錬</button>
                 <button class="ob-btn ghost" id="ob-res-retry">もう一度出陣</button>
               </div>
@@ -354,6 +361,10 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-dlg-next'), 'click', () => this.advanceDialogue());
     this.addListener(this.container.querySelector('#ob-dlg-skip'), 'click', () => this.finishDialogue());
 
+    this.addListener(this.container.querySelector('#ob-res-replay'), 'click', () => this.openReplay());
+    this.addListener(this.container.querySelector('#ob-replay-close'), 'click', () => this.closeReplay());
+    this.addListener(this.container.querySelector('#ob-replay-toggle'), 'click', () => this.toggleReplay());
+    this.addListener(this.container.querySelector('#ob-replay-follow'), 'change', () => this.drawReplay());
     this.addListener(this.container.querySelector('#ob-res-camp'), 'click', () => { sfx.click(); this.leaveBattleToCamp(); });
     this.addListener(this.container.querySelector('#ob-res-retry'), 'click', () => {
       sfx.click();
@@ -424,7 +435,7 @@ export class OboroApp {
   }
 
   bindGlobalEvents() {
-    this.addListener(window, 'resize', () => this.resizeCanvas());
+    this.addListener(window, 'resize', () => { this.resizeCanvas(); if (this.replaySession) this.drawReplay(); });
     this.addListener(window, 'blur', () => this.resetAllInputs());
     this.addListener(document, 'visibilitychange', () => {
       if (document.hidden) this.resetAllInputs();
@@ -432,6 +443,10 @@ export class OboroApp {
     this.addListener(window, 'keydown', (e) => {
       if (!this.world || this.el.screens.battle.classList.contains('oboro-hidden')) return;
       const code = e.code;
+      if (this.replaySession) {
+        if (code === 'Escape') { e.preventDefault(); this.closeReplay(); }
+        return;
+      }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
       this.keys.add(code);
       if (this.world.state === 'intro' && (code === 'Space' || code === 'Enter')) {
@@ -594,6 +609,9 @@ export class OboroApp {
     this.el.modalResult.classList.add('oboro-hidden');
     this.el.modalDialogue.classList.add('oboro-hidden');
 
+    this.replaySession = null;
+    this.replayBuffer = new BattleReplay();
+    this.container.querySelector('#ob-res-replay').classList.add('oboro-hidden');
     this.world = new BattleWorld(stage, this.save, {
       onFinish: (result) => this.onBattleFinish(result),
     });
@@ -686,11 +704,81 @@ export class OboroApp {
       .join('');
 
     this.el.modalResult.classList.remove('oboro-hidden');
+    this.container.querySelector('#ob-res-replay').classList.toggle('oboro-hidden', this.replayBuffer.total < 2);
+  }
+
+  openReplay() {
+    const frames = this.replayBuffer?.frames() || [];
+    if (frames.length < 2 || this.replaySession) return;
+    this.stopLoop();
+    const select = this.container.querySelector('#ob-replay-follow');
+    const allies = replayAllies(frames);
+    select.replaceChildren(new Option('戦闘時の視点', ''), ...[...allies].map(([id,name]) => new Option(name,id)));
+    const favorite = this.replayFavorite;
+    select.value = allies.has(favorite) ? favorite : (allies.keys().next().value || '');
+    this.replaySession = { frames, elapsed: 0, duration: frames.at(-1).at - frames[0].at, playing: true };
+    this.el.modalResult.classList.add('oboro-hidden');
+    this.el.screens.battle.classList.add('ob-replaying');
+    this.container.querySelector('#ob-replay-controls').classList.remove('oboro-hidden');
+    this.container.querySelector('#ob-replay-close').focus({preventScroll:true});
+    this.drawReplay();
+    this.scheduleReplay();
+  }
+
+  drawReplay() {
+    const session = this.replaySession;
+    if (!session) return;
+    const target = this.container.querySelector('#ob-replay-follow').value;
+    this.replayFavorite = target;
+    this.renderer.render(replaySceneAt(session.frames, session.elapsed, target));
+  }
+
+  scheduleReplay() {
+    const session = this.replaySession;
+    if (!session) return;
+    const button = this.container.querySelector('#ob-replay-toggle');
+    button.textContent = session.playing ? '一時停止' : session.elapsed >= session.duration ? '最初から' : '再生';
+    if (!session.playing) return;
+    let last = performance.now();
+    const tick = (now) => {
+      if (this.replaySession !== session || !session.playing) return;
+      session.elapsed = Math.min(session.duration, session.elapsed + Math.min(.05,(now-last)/1000));
+      last = now;
+      this.drawReplay();
+      if (session.elapsed >= session.duration) {
+        session.playing = false;
+        this.rafId = 0;
+        button.textContent = '最初から';
+      } else this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  toggleReplay() {
+    const session = this.replaySession;
+    if (!session) return;
+    this.stopLoop();
+    if (session.elapsed >= session.duration) session.elapsed = 0;
+    session.playing = !session.playing;
+    this.scheduleReplay();
+  }
+
+  closeReplay() {
+    if (!this.replaySession) return;
+    this.stopLoop();
+    this.replaySession = null;
+    this.el.screens.battle.classList.remove('ob-replaying');
+    this.container.querySelector('#ob-replay-controls').classList.add('oboro-hidden');
+    this.el.modalResult.classList.remove('oboro-hidden');
+    if (this.world) this.renderer.render(this.world);
+    this.container.querySelector('#ob-res-replay').focus({preventScroll:true});
   }
 
   leaveBattleToCamp() {
     this.stopLoop();
     this.world = null;
+    this.replayBuffer = null;
+    this.replaySession = null;
     this.el.modalPause.classList.add('oboro-hidden');
     this.el.modalResult.classList.add('oboro-hidden');
     this.showScreen('camp');
@@ -715,7 +803,9 @@ export class OboroApp {
           this.world.input.mx = kx;
           this.world.input.my = ky;
         }
+        const wasPlaying = this.world.state === 'playing';
         this.world.update(dt);
+        if (wasPlaying) this.replayBuffer.record(this.world, dt, this.world.state !== 'playing');
         this.renderer.render(this.world);
         this.hudTick += dt;
         if (this.hudTick >= 0.08) {
@@ -723,7 +813,8 @@ export class OboroApp {
           this.updateHUD(false);
         }
       }
-      this.rafId = requestAnimationFrame(tick);
+      if (this.world && (this.world.state === 'victory' || this.world.state === 'defeat')) this.rafId = 0;
+      else this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }

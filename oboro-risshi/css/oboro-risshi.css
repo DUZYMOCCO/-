@@ -1085,3 +1085,17 @@
     transform-origin: right bottom;
   }
 }
+
+
+.ob-replaying > .ob-hud-top, .ob-replaying > .ob-combo-badge,
+.ob-replaying > .ob-wave-banner, .ob-replaying > .ob-chatter,
+.ob-replaying > .ob-action-pad, .ob-replaying > .ob-stick-zone { display: none; }
+.ob-replay-controls {
+  position: absolute; z-index: 25; bottom: max(10px, env(safe-area-inset-bottom)); left: 8px; right: 8px;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+  color: #f5e8cc; background: #1e1824eb; border: 1px solid #9a7752; border-radius: 8px; padding: 7px;
+  font: 12px sans-serif;
+}
+.ob-replay-controls label { display: flex; gap: 5px; align-items: center; }
+.ob-replay-controls select { max-width: 125px; background: #322831; color: #f5e8cc; font: inherit; padding: 5px; }
+.ob-replay-controls .ob-btn { width: auto; min-height: 34px; padding: 5px 9px; font-size: 12px; }
