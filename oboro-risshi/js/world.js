@@ -161,6 +161,8 @@ export class BattleWorld {
     this.popups = [];
     this.pendingDecals = [];
     this.ambient = [];
+    this.downedPeers = null;
+    this.peerHelper = null;
     this.dyingUnits = [];
     this.shockwaves = [];
     this.dustTimer = 0;
@@ -575,7 +577,8 @@ export class BattleWorld {
     if (pending) {
       ally.attackMotion = null;
       ally.needsRescue = false;
-      ally.downed = { effect, remaining: 4 };
+      ally.downed = { effect, remaining: 4, checkIn: 0 };
+      (this.downedPeers ||= new Set()).add(ally);
       return;
     }
     if (!permanentPeer) {
@@ -585,8 +588,15 @@ export class BattleWorld {
     if (permanentPeer) this.confirmPeerDeath(ally);
   }
 
+  safePeerHelper(a) {
+    if (!a.alive || a.hp < a.maxHp * .6 || a.fearTimer > 0 ||
+        a.attackMotion || a.swingAnim > 0 || a.needsRescue) return false;
+    return !this.enemies?.some(e => e.alive && dist(a.x, a.y, e.x, e.y) < 72);
+  }
+
   resolveDownedPeers(dt, won) {
-    for (const ally of this.allies) {
+    if (!this.downedPeers?.size) return;
+    for (const ally of this.downedPeers) {
       const down = ally.downed;
       if (!down) continue;
       down.remaining = Math.max(0, down.remaining - dt);
@@ -594,7 +604,34 @@ export class BattleWorld {
       const dx = this.player.x - ally.x;
       const dy = this.player.y - ally.y;
       const nearby = this.player.hp > 0 && dx * dx + dy * dy <= 60 * 60;
-      if (won === true || (won === undefined && down.remaining > 0 && down.remaining <= 3.72 && nearby)) {
+      const canRescue = won === undefined && down.remaining > 0 && down.remaining <= 3.72;
+      const playerRescue = canRescue && nearby;
+      down.checkIn -= dt;
+      if (won === undefined && !playerRescue && down.remaining > 0 && down.checkIn <= 0) {
+        down.checkIn = .24;
+        if (down.helper && !this.safePeerHelper(down.helper)) {
+          down.helper.helpDownedPeer = null;
+          down.helper = null;
+          this.peerHelper = null;
+        }
+        if (!down.helper && !this.peerHelper) {
+          let nearest = 136;
+          for (const a of this.allies) {
+            const distance = dist(a.x, a.y, ally.x, ally.y);
+            if (distance >= nearest || !this.safePeerHelper(a)) continue;
+            nearest = distance;
+            down.helper = a;
+          }
+          if (down.helper) {
+            down.helper.helpDownedPeer = ally;
+            this.peerHelper = down.helper;
+          }
+        }
+      }
+      const helper = down.helper;
+      const allyRescue = canRescue && !playerRescue && helper && this.safePeerHelper(helper) &&
+        dist(helper.x, helper.y, ally.x, ally.y) <= 30;
+      if (won === true || playerRescue || allyRescue) {
         ally.downed = null;
         down.effect.life = 0;
         ally.rescueUsed = true;
@@ -603,11 +640,23 @@ export class BattleWorld {
         ally.atkTimer = Math.max(ally.atkTimer || 0, .6);
         ally.hurtFlash = 0;
         ally.vx = ally.vy = 0;
+        ally.downedRescueHp = ally.hp;
+        if (playerRescue) {
+          this.rescued++;
+          this.battleMerit += 18;
+        }
       } else if (won === false || down.remaining <= 0) {
         ally.downed = null;
         down.effect.pending = false;
         down.effect.life = Math.min(down.effect.maxLife - .9, Math.max(1.6, down.effect.life));
         this.confirmPeerDeath(ally);
+      }
+      if (!ally.downed) {
+        this.downedPeers.delete(ally);
+        if (helper) {
+          helper.helpDownedPeer = null;
+          this.peerHelper = null;
+        }
       }
     }
   }
@@ -1543,7 +1592,7 @@ export class BattleWorld {
       if (a.fearTimer > 0) a.fearTimer -= dt;
       if (a.inspiredTimer > 0) a.inspiredTimer -= dt;
 
-      if ((a.isPeer || a.isStoryNpc) && a.hp < a.maxHp * 0.4) {
+      if ((a.isPeer || a.isStoryNpc) && a.hp < a.maxHp * 0.4 && a.hp !== a.downedRescueHp) {
         a.needsRescue = true;
         if (!a.rescueNotified) {
           a.rescueNotified = true;
@@ -1581,6 +1630,14 @@ export class BattleWorld {
         const dy = p.y - a.y;
         const d = Math.hypot(dx, dy);
         if (d > 52) {
+          moveX = dx / d;
+          moveY = dy / d;
+        }
+      } else if (a.helpDownedPeer?.downed && this.safePeerHelper(a)) {
+        const dx = a.helpDownedPeer.x - a.x;
+        const dy = a.helpDownedPeer.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 22) {
           moveX = dx / d;
           moveY = dy / d;
         }

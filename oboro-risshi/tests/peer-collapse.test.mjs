@@ -4,7 +4,7 @@ import {BattleWorld} from '../js/world.js';
 
 function fixture() {
   const w = Object.assign(Object.create(BattleWorld.prototype), {
-    allies:[], dyingUnits:[], deadPeerCount:0, deathChatterCooldown:1, player:{x:500,y:100,hp:100},
+    allies:[], enemies:[], dyingUnits:[], rescued:0, battleMerit:0, deadPeerCount:0, deathChatterCooldown:1, player:{x:500,y:100,hp:100},
     spawnBurst(){}, addDecal(){}, addPopup(){}, queueChatter(){},
   });
   const peer={id:'peer',name:'peer',isPeer:true,weapon:'bow',alive:true,maxHp:100,appearance:{role:'archer',tile:10,variant:0},facingX:1,x:50,y:100};
@@ -51,4 +51,41 @@ test('story NPC keeps its existing faint state', () => {
   assert.equal(named.fainted,true);
   assert.equal(w.dyingUnits[0].life,.72);
   assert.equal(w.deadPeerCount,0);
+});
+
+test('one safe ally may rescue without awarding player merit', () => {
+  const {w,peer}=fixture();
+  const helper={alive:true,hp:90,maxHp:100,x:100,y:100};
+  const other={...helper,x:105};
+  w.allies.push(helper,other);
+  w.handleAllyDeath(peer);
+  w.resolveDownedPeers(.35);
+  assert.equal(helper.helpDownedPeer,peer);
+  assert.equal(other.helpDownedPeer,undefined);
+  helper.x=72;
+  w.resolveDownedPeers(.05);
+  assert.equal(peer.hp,28);
+  assert.equal(w.rescued,0);
+  assert.equal(helper.helpDownedPeer,null);
+  assert.equal(w.deadPeerCount,0);
+});
+
+test('nearby threats and active attacks stop assistance, player still has priority', () => {
+  const {w,peer}=fixture();
+  const helper={alive:true,hp:90,maxHp:100,x:72,y:100,attackMotion:{key:'sword'}};
+  w.allies.push(helper);
+  w.handleAllyDeath(peer);
+  w.resolveDownedPeers(.35);
+  assert.equal(w.peerHelper,undefined);
+  helper.attackMotion=null;
+  w.enemies.push({alive:true,x:100,y:100});
+  w.resolveDownedPeers(.3);
+  assert.equal(peer.alive,false);
+  w.enemies.length=0;
+  w.player.x=75;
+  w.resolveDownedPeers(.3);
+  assert.equal(peer.alive,true);
+  assert.equal(w.rescued,1);
+  assert.equal(w.battleMerit,18);
+  assert.equal(w.peerHelper,undefined);
 });
