@@ -6,7 +6,7 @@ import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
 import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=32';
 import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=2';
 import { heroReleasePoint } from './hero-kit.js?v=1';
-import { SLASH_DURATION, SLASH_CONTACT, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
+import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=11';
@@ -887,13 +887,18 @@ export class BattleWorld {
   // Exactly one tap edge is judged per slash stage; extra/held presses never re-arm it.
   registerSlashTap() {
     const p = this.player;
-    if (p.slashTimingConsumed) return null;
+    if (p.slashTimingConsumed) {
+      // A second physical press before the next beat keeps the ordinary buffer,
+      // but cannot keep a precision award. System autorepeat is filtered by UI.
+      if (p.bufferedSlash?.enhanced) p.bufferedSlash.enhanced = null;
+      return null;
+    }
     p.slashTimingConsumed = true;
     const grade = slashTimingGrade(p.slashAnim);
     p.slashTimingGrade = grade;
     if (grade === 'perfect' || grade === 'good') {
       // Timed follow-up taps (2nd/3rd) upgrade the next strike; after step 2 the cycle restarts.
-      p.bufferedSlash = { enhanced: p.slashStep < 2 ? grade : null };
+      p.bufferedSlash = { enhanced: slashCanEnhanceNext(p) ? grade : null };
       if (p.slashStep >= 2) {
         p.comboStep = 0;
         p.comboResetTimer = 0;
@@ -914,7 +919,7 @@ export class BattleWorld {
     if (!p) return;
     p.bufferedSlash = null;
     p.slashEnhanced = null;
-    p.slashTimingConsumed = false;
+    p.slashTimingConsumed = p.slashAnim > 0;
     p.slashTimingGrade = null;
   }
 
@@ -1708,7 +1713,12 @@ export class BattleWorld {
   updatePlayer(dt) {
     const p = this.player;
     if (p.slashCooldown > 0) p.slashCooldown -= dt;
-    if (p.slashAnim > 0) p.slashAnim = Math.max(0, p.slashAnim - dt);
+    if (p.slashAnim > 0) {
+      const remaining = p.slashAnim;
+      p.slashAnim = advanceSlashTiming(remaining, dt, p.slashTimingConsumed || !slashCanEnhanceNext(p));
+      // Preserve synchronous cooldown when a slow frame is held on the gold cue.
+      if (p.slashAnim > Math.max(0, remaining - dt)) p.slashCooldown += p.slashAnim - (remaining - dt);
+    }
     if (p.actionAnim > 0) p.actionAnim = Math.max(0, p.actionAnim - dt);
     if (p.actionAnim === 0) p.releasePose = false;
     if (p.smokeStepCooldown > 0) p.smokeStepCooldown -= dt;

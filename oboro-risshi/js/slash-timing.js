@@ -22,6 +22,20 @@ export function slashTimingGrade(remaining) {
   return 'late';
 }
 
+// A slow frame may straddle the whole 40 ms gold band. Guarantee one *displayed*
+// gold sample without advancing gameplay or changing the first strike contact.
+export function slashCanEnhanceNext(unit) {
+  return unit?.slashStep === 0 || (unit?.slashStep === 1 && !!unit.slashEnhanced);
+}
+
+export function advanceSlashTiming(remaining, dt, judged = false) {
+  const next = Math.max(0, remaining - dt);
+  if (!judged && remaining > SLASH_TIMING.PERFECT_MAX && next < SLASH_TIMING.PERFECT_MIN) {
+    return SLASH_TIMING.CUE;
+  }
+  return next;
+}
+
 // Normal strikes keep the original single-slash feel. Only timed follow-ups (steps 1 and 2)
 // become finishing techniques; step 2 is the visibly distinct strongest special.
 export function slashStrikeProfile(step, enhanced = null) {

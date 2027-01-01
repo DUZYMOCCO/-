@@ -51,7 +51,7 @@ import { BattleWorld } from './world.js?v=33';
 import { BattleRenderer } from './renderer.js?v=32';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=29';
-import { slashTimingGrade } from './slash-timing.js?v=9';
+import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
@@ -333,7 +333,7 @@ export class OboroApp {
               <span class="ob-act-label">斬撃</span>
             </button>
           </div>
-          <div class="ob-slash-hint oboro-hidden" id="ob-slash-hint" aria-hidden="true">戻りに合わせて追撃</div>
+          <div class="ob-slash-hint oboro-hidden" id="ob-slash-hint" aria-hidden="true">輪が光るところで追撃</div>
 
           <!-- 導入会話モーダル -->
           <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-dialogue">
@@ -1910,14 +1910,22 @@ export class OboroApp {
     const p = w?.player;
     const isSoldier = !!w && w.heroClass === 'soldier';
     const live = isSoldier && w.state === 'playing' && w.visible !== false;
-    const active = live && p && p.slashAnim > 0 && !p.slashTimingConsumed;
+    const active = live && p && p.slashAnim > 0 && !p.slashTimingConsumed && slashCanEnhanceNext(p);
     const grade = active ? slashTimingGrade(p.slashAnim) : '';
-    const cue = grade === 'perfect' ? 'perfect' : grade === 'good' ? 'good' : '';
+    const cue = grade === 'perfect' ? 'perfect' : grade === 'good' ? 'good' : grade === 'early' ? 'ready' : '';
+    // The ring is phase-driven, not CSS wall time: hitstop, slow frames and the
+    // judge test the same visible position. Write only whole ticks while winding up.
+    const progress = cue === 'ready' ? Math.min(100, Math.round((1 - p.slashAnim / SLASH_DURATION) * 200)) : 0;
     const btn = this.el?.btnSlash;
     if (btn?.classList && this._slashCue !== cue) {
+      btn.classList.toggle('timing-ready', cue === 'ready');
       btn.classList.toggle('timing-cue', cue === 'good' || cue === 'perfect');
       btn.classList.toggle('timing-perfect', cue === 'perfect');
       this._slashCue = cue;
+    }
+    if (btn && progress !== this._slashProgress) {
+      btn.style?.setProperty?.('--ob-slash-fill', `${progress}%`);
+      this._slashProgress = progress;
     }
     const hint = this.el?.slashHint;
     if (hint?.classList) {

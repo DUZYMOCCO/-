@@ -8,7 +8,7 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=12';
 import { spriteBank } from './sprites.js?v=29';
-import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashTimingGrade } from './slash-timing.js?v=9';
+import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
@@ -947,7 +947,7 @@ export class BattleRenderer {
     ctx.restore();
 
     // Readable muted cue at the sword hand during the recovery/stance timing window.
-    if (isPlayer && playerSlash && u.slashAnim > 0 && !u.slashTimingConsumed) {
+    if (isPlayer && playerSlash && u.slashAnim > 0 && !u.slashTimingConsumed && slashCanEnhanceNext(u)) {
       const grade = slashTimingGrade(u.slashAnim);
       if (grade === 'good' || grade === 'perfect') {
         const hand = heroHandPoint(heroClass, x, y, dir);

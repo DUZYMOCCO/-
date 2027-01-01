@@ -5,21 +5,23 @@
 - 兵士の通常斬撃は従来どおり1太刀ずつ（220ms・接触0.16s・0/1段目CD0.22s・3段目CD0.36s・コンボリセット0.78s、既存 `hero-slash.webp` 4コマと斬撃円弧）。近接の通常当たりは全段同じ基準（威力×1.0・範囲×1.0・扇×1.0）。以前の3段目自動1.38倍は廃止し、強い一撃はタイミング成立時だけに限定した。
 - 追撃の見切り（`js/slash-timing.js` の `SLASH_TIMING` / `slashTimingGrade` / `slashStrikeProfile`）:
   - 斬撃の残り時間で判定。`remaining > 0.115`＝early（技にならない／通常の次段をバッファ）、`0.075〜0.035`＝perfect、`0.115〜0.005`（perfect含む）＝good、`< 0.005` または斬撃終了後＝late（通常の一太刀に戻してコンボ段を0へリセット）。good幅110ms・perfect幅40msで、リカバリ構え（セル3開始0.055s）を中心にした無音でも読める幅。
-  - 1つの斬撃段でタップ辺は1回だけ消費（`slashTimingConsumed`）。2段目・3段目を狙うタップが perfect/good の時だけ次の追撃が強化される。1段目への入力や弾切れ後の直接タップは技にならない。earlyタップは通常の次段をバッファするので連打でも従来の三連撃は続くが、最初の1辺がearlyで消費されるため連打・押しっぱなし・オートリピートでは技が成立しない。
+  - 1つの斬撃段でタップ辺は1回だけ消費（`slashTimingConsumed`）。2段目は最初の有効な一押しで強化、3段目は2回連続のきれいな追撃入力が必要。追加の物理入力で強化を解除し、普通の斬撃だけを残す。1段目への入力や弾切れ後の直接タップは技にならない。earlyタップは通常の次段をバッファするので連打でも従来の三連撃は続くが、最初の1辺がearlyで消費されるため連打・押しっぱなし・オートリピートでは技が成立しない。
   - 強化倍率: 2段目 good ×1.22（範囲1.08・扇1.06・ノック110）/ perfect ×1.38（1.12・1.10・125）。3段目 good ×1.55（1.20・1.16・150）/ perfect ×1.9（1.30・1.24・175）。3段目強化は `special:true`。数式は `computePlayerStats` の上限1000を変えず、倍率は従来の `computeDamage` 方針どおり適合後に適用。ダメージ表示は `formatCombatNumber` で整数・1000上限表示。
 - 見た目・音なしの合図:
   - 既存主人公斬撃アート（`heroSlashCell`）のリカバリ構え＋手元（`heroHandPoint`）に小さな白/金の光輪。good/perfect窓だけ表示し、タップ消費後は消える。
-  - 攻撃ボタン `#ob-act-slash::after` に控えめな外周リング（good=白、perfect=金）。中央テキストなし。兵士の戦闘開始時のみ4.5秒の小さなヒント「戻りに合わせて追撃」を右下パッド上に表示（非兵士・他画面では非表示、メニューなし）。
+  - 攻撃ボタン `#ob-act-slash::after` に控えめな外周リング（good=白、perfect=金）。中央テキストなし。兵士の戦闘開始時のみ4.5秒の小さなヒント「輪が光るところで追撃」を右下パッド上に表示（非兵士・他画面では非表示、メニューなし）。
   - 強化斬撃は既存 `hero-slash.webp` の同コマを薄い加算エコーで重ね、`drawSlashes` が同じ円弧形状で金/青の二重三日月を追加。3段目specialは太い外弧＋内側白弧。`spawnSlashAccent` の粒は `bound:'player'` で主人公に追従（`updateEffects` が `ox/oy` を再配置）。
-- 入力・中断: キーボード `KeyJ`/`Space` は `e.repeat` を無視、`pointerdown` は押下ごとに1回。ポーズ（`togglePause`）、タブ非表示（`visible=false` とUI `visibilitychange`/`blur`）、回避キャンセル（`cancelSlash`）、撤退（`requestRetreat`／`finishBattle('retreat')`）、別攻撃への切替（破魔符・結界・非兵士主攻撃・職確定）で `clearSlashTiming()` がバッファ・強化・消費辺を消す。ダッシュと同時押しでは待機斬撃を出さない。
+- 入力・中断: キーボード `KeyJ`/`Space` は `e.repeat` を無視、`pointerdown` は押下ごとに1回。ポーズ（`togglePause`）、タブ非表示（`visible=false` とUI `visibilitychange`/`blur`）、回避キャンセル（`cancelSlash`）、撤退（`requestRetreat`／`finishBattle('retreat')`）、別攻撃への切替（破魔符・結界・非兵士主攻撃・職確定）で `clearSlashTiming()` がバッファ・強化を消し、直前の進行中の窓は再利用させない。ダッシュと同時押しでは待機斬撃を出さない。
 - 非兵士（弓兵・法力使い・忍者）の通常攻撃、投射物、職キット、リプレイ記録の既存項目は不変。リプレイには主人公の `slashStep` / `slashEnhanced` / `slashTimingConsumed` と斬撃の `enhanced` / `special` を追加し、合図と最強追撃を再生でも描ける。
 - 版: `sw-assets.js` `version:'v33'` / `gameVersion:'0.9.1'`（files 増減なし）。`index.js` `ui.js?v=33`・CSS `?v=26`。`ui.js` は `world.js?v=33`・`renderer.js?v=32`・`battle-replay.js?v=31`・`slash-timing.js?v=9`。`world.js` と `renderer.js` は `slash-timing.js?v=9`。`rules.js?v=32`・`gear.js?v=2`・`hero-kit.js?v=1` は不変。`SAVE_VERSION=5`。
 - 検証（実行済み）:
-  - `node --test oboro-risshi/tests/*.test.mjs` → 137件成功（新規 `tests/slash-rhythm.test.mjs` 10件を含む）。
-  - `node --test oboro-risshi/tests/slash-rhythm.test.mjs` → 10件成功。初段通常斬撃、perfect/good双方で2段目・3段目強化と最強special、early通常バッファ、lateリセット、15連打・押しっぱなし・毎フレーム入力で技なし、ポーズ/非表示/回避/撤退/切替のクリア、非兵士不変、リプレイ記録、1000上限と整数表示、UIのrepeat無視・リング・ヒント・CSSを確認。
+  - `node --test oboro-risshi/tests/*.test.mjs` → 139件成功（新規 `tests/slash-rhythm.test.mjs` 12件を含む）。
+  - `node --test oboro-risshi/tests/slash-rhythm.test.mjs` → 12件成功。初段通常斬撃、perfect/good双方で2段目・3段目強化と最強special、early通常バッファ、lateリセット、15連打・押しっぱなし・毎フレーム入力で技なし、ポーズ/非表示/回避/撤退/切替のクリア、非兵士不変、リプレイ記録、1000上限と整数表示、UIのrepeat無視・リング・ヒント・CSSを確認。
   - 構文: `for f in oboro-risshi/js/{slash-timing,world,renderer,ui,battle-replay,index}.js; do node --input-type=module --check < "$f" && echo "OK $f"; done` → 全OK。
-  - 実ブラウザの見た目確認は未実施（Astra 6.2 が担当）。pushなし・ローカルコミットのみ。
-- 次にやること（今回は未実装）: 実ブラウザ／Astra 6.2 で縦横タッチのリング・手元合図・最強追撃エコーと粒子の見え方確認、iPhone実機、兵士の攻め/守り分岐・追撃斬撃・同僚習熟成長などの将来分。
+  - Astra 6.2: 工房から第一戦へ入り、無音縦390×844、押しっぱなし、連打、回避、リプレイを確認。20/30/60fps相当のゲーム更新で通常→完璧→完璧の3段が成立し、途中のヒットストップでもリングと採点が同じ。横844×390タッチで非兵士3職の通常攻撃とタイミング表示なしを確認。iPhone実機未検証。
+- 次にやること（今回は未実装）: iPhone実機、兵士の攻め/守り分岐・追撃斬撃・同僚習熟成長などの将来分。
+
+- 独立ゲート: 構え始めから薄い進行弧を表示し、判定色にフェードをかけない。低速フレームが40msの金窓を丸ごと飛ばす場合だけ、実際の斬撃位相を一度中心へ置き、表示・入力・回復時間が一致する。追加タップで精度を失い、普通の連撃は残る。40〜160msの一定連打では技なし（3つの更新間隔・6秒の人工入力）。リズムに合う等間隔入力は有効な操作として扱う。
 
 ## v0.9.0 — 新規開始の4職（兵士・弓兵・法力使い／陰陽師・忍者）
 

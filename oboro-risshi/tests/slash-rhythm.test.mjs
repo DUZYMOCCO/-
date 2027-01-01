@@ -142,8 +142,6 @@ test('deliberate perfect and good timings turn both follow-ups into stronger fin
     assert.equal(p.slashTimingGrade, tier);
     assert.equal(p.slashTimingConsumed, true);
     assert.equal(p.bufferedSlash.enhanced, tier);
-    assert.equal(w.triggerSlash(), false);
-    assert.equal(p.slashTimingGrade, tier, 'repeat edge in same stage cannot re-arm');
     advanceUntil(w, x => x.player.slashStep === 1);
     assert.equal(p.slashEnhanced, tier);
     assert.equal(p.slashTimingConsumed, false);
@@ -544,7 +542,7 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
   ]);
   assert.match(ui, /if \(e\.repeat\) return;/);
-  assert.match(ui, /id="ob-slash-hint" aria-hidden="true">戻りに合わせて追撃</);
+  assert.match(ui, /id="ob-slash-hint" aria-hidden="true">輪が光るところで追撃</);
   assert.match(ui, /heroClassOf\(this\.save\) === 'soldier' \? 4\.5 : 0/);
   assert.match(ui, /this\.updateSlashCue\(dt\)/);
   assert.match(ui, /slash-timing\.js\?v=9/);
@@ -560,4 +558,36 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   assert.match(sw, /gameVersion: '0\.9\.1'/);
   assert.match(index, /ui\.js\?v=33/);
   assert.match(index, /oboro-risshi\.css\?v=26/);
+});
+
+
+test('fast irregular extra presses and one lucky late-chain press remain ordinary', () => {
+  const w = readyWorld();
+  w.triggerSlash();
+  stepToRemaining(w, .055);
+  w.triggerSlash();
+  assert.equal(w.player.bufferedSlash.enhanced, 'perfect');
+  w.triggerSlash();
+  assert.equal(w.player.bufferedSlash.enhanced, null, 'two physical taps strip precision, keep ordinary chain');
+  advanceUntil(w, v => v.player.slashStep === 1);
+  stepToRemaining(w, .055);
+  w.triggerSlash();
+  assert.equal(w.player.bufferedSlash.enhanced, null, 'one lucky beat after a mashed one does not buy a finisher');
+  advanceUntil(w, v => v.player.slashStep === 2);
+  advancePlayer(w, .07);
+  assert.equal(w.slashes.at(-1).special, false);
+});
+
+test('an irregular 50ms frame cannot skip the whole gold cue or fire early', () => {
+  const w = readyWorld();
+  w.triggerSlash();
+  stepToRemaining(w, .078);
+  const before = w.player.slashCooldown;
+  w.updatePlayer(.05);
+  assert.equal(w.player.slashAnim, .055);
+  assert.ok(Math.abs(w.player.slashCooldown - (before-.023)) < .0001);
+  w.triggerSlash();
+  assert.equal(w.player.bufferedSlash.enhanced, 'perfect');
+  advanceUntil(w, v => v.player.slashStep === 1);
+  assert.equal(w.player.slashEnhanced, 'perfect');
 });
