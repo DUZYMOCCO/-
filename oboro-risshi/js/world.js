@@ -6,6 +6,8 @@ import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjec
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
+import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
+
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
 const MAX_POPUPS = 60;
@@ -1053,6 +1055,7 @@ export class BattleWorld {
   finishBattle(won) {
     if (this.state === 'victory' || this.state === 'defeat') return;
     this.cancelSlash();
+    for (const a of this.allies) a.attackMotion = null;
     this.state = won ? 'victory' : 'defeat';
 
     const peerOutcomes = {};
@@ -1422,10 +1425,68 @@ export class BattleWorld {
     return false;
   }
 
+  resolveAllyBasicAttack(a, target, dmg, angle) {
+    if (a.weapon === 'bow' || a.weapon === 'talisman') {
+      this.projectiles.push({
+        team: 'ally',
+        kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
+        owner: a,
+        x: a.x,
+        y: a.y - 10,
+        vx: Math.cos(angle) * (a.weapon === 'talisman' ? 350 : 390),
+        vy: Math.sin(angle) * (a.weapon === 'talisman' ? 350 : 390),
+        speed: 370,
+        dmg,
+        targetId: target.id,
+        life: 1.15,
+        radius: 7,
+      });
+    } else if (target.typeId) {
+      const res = computeDamage({
+        baseDamage: dmg,
+        kind: 'physical',
+        targetIsYokai: target.isYokai,
+        targetWard: target.ward,
+        targetBroken: target.brokenTimer > 0,
+      });
+      this.applyEnemyDamage(target, res, angle, 44, a);
+    } else if (target.alive) {
+      this.damageRift(target, Math.round(dmg * 0.7));
+    }
+  }
+
+  // Returns true while the ally is planted in the anticipation phase.
+  advanceAllyAttack(a, dt) {
+    const m = a.attackMotion;
+    if (!m) return false;
+    if (!a.alive || this.state !== 'playing' || a.fearTimer > 0) {
+      a.attackMotion = null;
+      return false;
+    }
+    m.elapsed += dt;
+    if (m.elapsed < ALLY_MOTIONS[m.key].windup) return true;
+    if (m.target) {
+      const target = m.target;
+      m.target = null; // Spend this contact even when the target moved or died.
+      a.swingAnim = 0.2; // Legacy static-sprite fallback for this contact.
+      if (target.alive && dist(a.x, a.y, target.x, target.y) <= a.range + (target.radius || 16)) {
+        const aim = Math.atan2(target.y - a.y, target.x - a.x);
+        if (Math.abs(angleDiff(aim, m.angle)) <= Math.PI / 3) {
+          this.resolveAllyBasicAttack(a, target, m.dmg, m.key === 'bow' ? aim : m.angle);
+        }
+      }
+    }
+    if (allyMotionCell(m) < 0) a.attackMotion = null;
+    return false;
+  }
+
   updateAllies(dt, allyGrid) {
     const p = this.player;
     for (const a of this.allies) {
-      if (!a.alive) continue;
+      if (!a.alive) {
+        a.attackMotion = null;
+        continue;
+      }
 
       if (a.hurtFlash > 0) a.hurtFlash -= dt;
       if (a.swingAnim > 0) a.swingAnim -= dt;
@@ -1462,6 +1523,8 @@ export class BattleWorld {
         }
       }
 
+      if (this.advanceAllyAttack(a, dt)) continue;
+
       let moveX = 0;
       let moveY = 0;
 
@@ -1492,39 +1555,18 @@ export class BattleWorld {
           if (Math.abs(dx) > 4) a.facingX = dx > 0 ? 1 : -1;
           a.facingAngle = Math.atan2(dy, dx);
 
-          if (a.skillTimer <= 0 && this.tryAllySkill(a, target, d)) {
+          if (!a.attackMotion && a.skillTimer <= 0 && this.tryAllySkill(a, target, d)) {
             a.atkTimer = Math.max(a.atkTimer, 0.6);
           } else if (d <= a.range + (target.radius || 16)) {
-            if (a.atkTimer <= 0) {
+            if (!a.attackMotion && a.atkTimer <= 0) {
               a.atkTimer = a.cooldown * (a.inspiredTimer > 0 ? 0.8 : 1.0);
-              a.swingAnim = 0.2;
               const dmg = a.atk * (a.inspiredTimer > 0 ? 1.2 : 1.0);
-              if (a.weapon === 'bow' || a.weapon === 'talisman') {
-                this.projectiles.push({
-                  team: 'ally',
-                  kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
-                  owner: a,
-                  x: a.x,
-                  y: a.y - 10,
-                  vx: Math.cos(a.facingAngle) * (a.weapon === 'talisman' ? 350 : 390),
-                  vy: Math.sin(a.facingAngle) * (a.weapon === 'talisman' ? 350 : 390),
-                  speed: 370,
-                  dmg,
-                  targetId: target.id,
-                  life: 1.15,
-                  radius: 7,
-                });
-              } else if (target.typeId) {
-                const res = computeDamage({
-                  baseDamage: dmg,
-                  kind: 'physical',
-                  targetIsYokai: target.isYokai,
-                  targetWard: target.ward,
-                  targetBroken: target.brokenTimer > 0,
-                });
-                this.applyEnemyDamage(target, res, a.facingAngle, 44, a);
-              } else if (target.alive) {
-                this.damageRift(target, Math.round(dmg * 0.7));
+              const key = allyMotionKey(a);
+              if (key) {
+                a.attackMotion = { key, elapsed: 0, dir: a.facingX, angle: a.facingAngle, target, dmg };
+              } else {
+                a.swingAnim = 0.2;
+                this.resolveAllyBasicAttack(a, target, dmg, a.facingAngle);
               }
             }
           } else {
@@ -1542,6 +1584,7 @@ export class BattleWorld {
         }
       }
 
+      if (a.attackMotion?.target) continue;
       const sep = separationFromGrid(a, allyGrid, 28, 1.05);
       moveX += sep.sx;
       moveY += sep.sy;

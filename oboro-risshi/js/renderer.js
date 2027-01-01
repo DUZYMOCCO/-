@@ -1,3 +1,4 @@
+import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=9';
 /**
  * 朧京立志伝 — iPhone 17品質 2.5D絵画「水墨×浮世絵」レンダラ（v0.3.0）
  * - 全キャラ・妖怪を透過済み手描きWebPスプライトでYソート立ち姿描画
@@ -5,7 +6,7 @@
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=8';
+import { spriteBank } from './sprites.js?v=9';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 
 const INK = '#151013';
@@ -666,15 +667,17 @@ export class BattleRenderer {
     const sp = spriteBank.get(key);
     const flash = u.hurtFlash > 0;
 
-    const strip = isPlayer && !flash && !this.reducedMotion?.matches && spriteBank.heroSlash;
-    const cell = strip ? heroSlashCell(u.slashAnim) : -1;
+    const motion = isPlayer ? null : u.attackMotion;
+    const strip = !flash && !this.reducedMotion?.matches
+      ? (isPlayer ? spriteBank.heroSlash : motion && spriteBank.allyMotion[motion.key]) : null;
+    const cell = strip ? (isPlayer ? heroSlashCell(u.slashAnim) : allyMotionCell(motion)) : -1;
     ctx.save();
     if (cell >= 0 && sp) {
       // The baked poses supply their own articulation. Don't bob, shear or lunge
       // a second time: the simulation already moved the character at contact.
       ctx.translate(x, y);
-      ctx.scale(dir, 1);
-      const h = sp.drawH * (240 / 252) / 0.66;
+      ctx.scale(motion?.dir ?? dir, 1);
+      const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[motion.key].bodyRatio) / 0.66;
       const w = h * strip.cellW / strip.cellH;
       const soleY = sp.footPad - sp.drawH * (6 / 252);
       ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,

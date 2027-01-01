@@ -1,3 +1,4 @@
+import { ALLY_MOTIONS } from './ally-motion.js?v=9';
 /**
  * 朧京立志伝 — 絵画スプライト＆地面テクスチャローダー（v0.3.0）
  * - WebP透過スプライトの事前読み込み
@@ -48,6 +49,7 @@ class SpriteBank {
     this.sprites = new Map();
     this.textures = new Map();
     this.heroSlash = null;
+    this.allyMotion = Object.create(null);
     this.started = false;
   }
 
@@ -82,6 +84,17 @@ class SpriteBank {
       };
     };
     strip.src = `${BASE}hero-slash.webp?v=7`;
+
+    for (const [key, def] of Object.entries(ALLY_MOTIONS)) {
+      const strip = new Image();
+      strip.decoding = 'async';
+      strip.onload = () => {
+        if (strip.naturalWidth && strip.naturalWidth % 4 === 0 && strip.naturalHeight) {
+          this.allyMotion[key] = { img: strip, cellW: strip.naturalWidth / 4, cellH: strip.naturalHeight };
+        }
+      };
+      strip.src = BASE + def.file;
+    }
 
     for (const [key, file] of Object.entries(TEXTURE_DEFS)) {
       const img = new Image();
