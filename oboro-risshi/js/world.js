@@ -591,7 +591,7 @@ export class BattleWorld {
   }
 
   safePeerHelper(a) {
-    if (!a.alive || a.hp < a.maxHp * .6 || a.fearTimer > 0 ||
+    if (a.weapon !== 'bow' || !a.alive || a.hp < a.maxHp * .6 || a.fearTimer > 0 ||
         a.attackMotion || a.swingAnim > 0 || a.needsRescue) return false;
     return !this.enemies?.some(e => e.alive && dist(a.x, a.y, e.x, e.y) < 72);
   }

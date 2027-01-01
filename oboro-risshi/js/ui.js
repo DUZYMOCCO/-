@@ -17,7 +17,7 @@ import {
   isStageUnlocked,
   allySkillProfile,
 } from './rules.js?v=14';
-import { BattleWorld } from './world.js?v=14';
+import { BattleWorld } from './world.js?v=15';
 import { BattleRenderer } from './renderer.js?v=14';
 import { sfx, unlockSfx } from './audio.js?v=6';
 import { spriteBank } from './sprites.js?v=14';

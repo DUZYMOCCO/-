@@ -53,15 +53,19 @@ test('story NPC keeps its existing faint state', () => {
   assert.equal(w.deadPeerCount,0);
 });
 
-test('one safe ally may rescue without awarding player merit', () => {
+test('one safe archer may rescue without awarding player merit', () => {
   const {w,peer}=fixture();
-  const helper={alive:true,hp:90,maxHp:100,x:100,y:100};
+  const helper={weapon:'bow',alive:true,hp:90,maxHp:100,x:100,y:100};
   const other={...helper,x:105};
-  w.allies.push(helper,other);
+  const guard={...helper,weapon:'spear',x:51};
+  const diviner={...helper,weapon:'talisman',x:51};
+  w.allies.push(guard,diviner,helper,other);
   w.handleAllyDeath(peer);
   w.resolveDownedPeers(.35);
   assert.equal(helper.helpDownedPeer,peer);
   assert.equal(other.helpDownedPeer,undefined);
+  assert.equal(guard.helpDownedPeer,undefined);
+  assert.equal(diviner.helpDownedPeer,undefined);
   helper.x=72;
   w.resolveDownedPeers(.05);
   assert.equal(peer.hp,28);
@@ -72,7 +76,7 @@ test('one safe ally may rescue without awarding player merit', () => {
 
 test('nearby threats and active attacks stop assistance, player still has priority', () => {
   const {w,peer}=fixture();
-  const helper={alive:true,hp:90,maxHp:100,x:72,y:100,attackMotion:{key:'sword'}};
+  const helper={weapon:'bow',alive:true,hp:90,maxHp:100,x:72,y:100,attackMotion:{key:'bow'}};
   w.allies.push(helper);
   w.handleAllyDeath(peer);
   w.resolveDownedPeers(.35);
