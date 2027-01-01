@@ -6,16 +6,18 @@
 - 既存セーブ（旧v4を含む）は `loadSave` の `hasSave` が true のため職選択を出さず、`normalizeSave` の兵士既定・保存済み `heroClass`・装備・名簿・鍛冶袋・素材・戦績をそのまま維持する（強制リセット／再クラスなし）。未知の `heroClass` も保存値は変えず、戦闘キットは兵士へフォールバック。
 - 職キット:
   - 兵士: 既存の太刀三連撃（`hero-slash.webp`）・破魔符・結界・回避。基礎HP98／攻撃17。数式・タイミング・当たり判定は不変。
-  - 弓兵: 実矢 `kind:'arrow'`（射程250・速度430・再使用0.62秒・弓の構え0.10秒後に放出、射程内最近敵へ狙い、射程外は向き）。基礎HP86／攻撃15。破魔符・結界・回避は共通。
-  - 法力使い／陰陽師: 集中破魔符 `kind:'talisman'`（`focused`、射程290・速度360・再使用0.58秒・対象追従・霊力消費なし）。結界は範囲×1.2・回復×1.4・消費32。基礎HP80／攻撃11。対人18%は既存ルールのまま。
+  - 弓兵: 実矢 `kind:'arrow'`（射程250・速度430・再使用0.62秒・弓の構え0.10秒後に放出、移動方向／向きへ撃ち、正面の敵だけ軽く照準補助）。基礎HP86／攻撃15。破魔符・結界・回避は共通。
+  - 法力使い／陰陽師: 集中破魔符 `kind:'talisman'`（`focused`、射程250・速度360・再使用0.72秒・威力×0.78・直進・霊力消費なし。追尾は霊力を使う破魔符だけ）。結界は範囲×1.2・回復×1.4・消費32。基礎HP80／攻撃11。対人18%は既存ルールのまま。
   - 忍者: 手裏剣投げ `kind:'shuriken'`（射程150・速度350・再使用0.46秒・威力＝物理攻撃×0.72、3職中最短・最弱）。職の技ボタンは煙歩（短い踏み込み約46px・煙1.4秒・再使用4.5秒・無敵なし、煙内の敵だけ0.62倍鈍足0.9秒＋攻撃0.35秒遅延）。基礎HP84／攻撃13。
 - 見た目: 主人公は既存の主人公スプライトと歩行パーツの顔を維持。補充候補の緑／赤の顔は使わない。兵士のみ `heroSlashCell` の斬撃ポーズ、非兵士は `actionAnim` の構えと手続き描画の得物（弓／符／手裏剣）で、`drawHeroKitOverlay` の持ち位置と `hero-kit.js` の `heroReleasePoint` が一致する。装備の見た目は `equippedGearVisuals` が返す実装着枠だけを `drawEquippedGearOverlay` で重ねる。
 - 進行と装備: `computePlayerStats` は職ごとの基礎HP／攻撃のみ差し替え、階級・鍛錬・装備・調和の式は共通。全職で主要戦闘値は上限1000。共有装備は全職可、兵士専用重装は兵士以外と職不明の対象に不可（`canEquipGear` 修正）。鍛冶・素材・名簿・補充候補・物語NPC・同僚回復・弓兵救助・撤退・リプレイは既存仕様を維持（リプレイ記録に `heroClass`／`actionAnim`／`actionDuration`／`equipment` を追加）。
 - ファイル: 新規 `js/hero-kit.js`（得物の手元・放出位置、装備見た目データ）、`tests/starter-jobs.test.mjs`。変更 `js/gear.js`（`HERO_CLASSES`・職判定・`canEquipGear`）、`rules.js`（`createInitialSave(heroClass)`・職別基礎値／結界補正）、`world.js`（職別通常攻撃・煙歩・照準／放出・煙の鈍足制御）、`renderer.js`（職別得物・装備重ね・斬撃ポーズ分離）、`battle-replay.js`（職・構え・装備の記録）、`ui.js`（職選択モーダル・ボタン表記・確認トランザクション）、CSS（職選択）、`index.js`、`sw-assets.js`。
 - 版: `sw-assets.js` `version:'v32'` / `gameVersion:'0.9.0'`（files に `js/hero-kit.js`）。`index.js` `ui.js?v=32`・CSS `?v=25`。`ui.js` は `rules.js?v=32`・`world.js?v=32`・`renderer.js?v=31`・`gear.js?v=2`・`battle-replay.js?v=30`。`world.js` は `rules.js?v=32`・`gear.js?v=2`・`hero-kit.js?v=1`。`rules.js` は `gear.js?v=2`、`renderer.js` は `hero-kit.js?v=1`。`SAVE_VERSION=5`。
-- 動作確認手順（自動テスト・リポジトリ直下）: 全体 `node --test oboro-risshi/tests/*.test.mjs`（125件成功）、新規分 `node --test oboro-risshi/tests/starter-jobs.test.mjs`（11件成功）。構文は変更モジュールごとに `node --input-type=module --check < file.js`。ブラウザ・PC/タッチ・オフライン確認は Astra 6.2 のゲートで、初回起動→職カードをタップ→確定（失敗注入で不変・再試行）→再読込で選択維持→各職で第一戦の実攻撃・リプレイを見る。
+- 動作確認手順（自動テスト・リポジトリ直下）: 全体 `node --test oboro-risshi/tests/*.test.mjs`（127件成功）、新規分 `node --test oboro-risshi/tests/starter-jobs.test.mjs`（13件成功）。構文は変更モジュールごとに `node --input-type=module --check < file.js`。Astra 6.2 は実ブラウザの工房から4職を選択し、第一戦（配置制御）で実攻撃・結界・煙歩・リプレイを確認。縦390×844／横844×390タッチ、矢印・Tab・Enter、Escで保存なし帰還、職なし旧セーブと未知職の進行保持を確認。保存失敗・再試行は自動試験。
 - 壊れやすい箇所: 職選択は `needsJobPick` が true の時だけ。`confirmJobChoice` は `isHeroClassId` と `commitCampTransaction` を必ず通す。`triggerSlash` は `heroClassDef.kit.primary.type` で兵士（既存処理）と射撃系を分岐。非兵士は `slashAnim`／`pendingSlash` を触らない（`heroSlashCell` を描かせない）。`updatePlayer` の向き固定は `pendingRelease` 中、`cancelSlash` は `pendingRelease`／`actionAnim` も消す（回避で発射キャンセル）。煙の制御は `smokeClouds` の `playerControl` だけ（味方忍の煙には影響しない）。`canEquipGear` は職不明に専用品を許可しない。
-- 次にやること（今回は未実装・将来分岐）: ①兵士の攻め／守り分岐、②弓兵の大弓・短弓・石弓、③忍の攻め／足止め（影縫い・分身）、④法力の僧・司祭・巫女、⑤追撃斬撃と同僚の習熟成長、⑥Astra 6.2 によるブラウザ／タッチ検証と実機確認。レア逸材・適性・物語・音楽追加は引き続き対象外。
+- 次にやること（今回は未実装・将来分岐）: ①兵士の攻め／守り分岐、②弓兵の大弓・短弓・石弓、③忍の攻め／足止め（影縫い・分身）、④法力の僧・司祭・巫女、⑤追撃斬撃と同僚の習熟成長、⑥iPhone実機で確認とクラス間の長期バランス調整。レア逸材・適性・物語・音楽追加は引き続き対象外。
+
+- Astra 6.2 ゲート修正: 非兵士は静止・歩行・構え・被弾・回避残像すべてで旧素材に焼き込まれた太刀と鞘だけを除去。元の顔と兵士素材は変更なし。足運びは既存リグ、持ち物と装備の細い線は胴・足の動きに追従。新規の職別専用立ち絵ではない。 工房の遅延キャッシュv32と、オフライン再読込後に弓兵選択から第一戦へ入れることも実ブラウザで確認した。盾・着装のメッシュや装備別の斬撃素材は追加なし。
 
 ## v0.8.2 — 同僚の詳細と補充候補の選択（軍議）
 

@@ -212,7 +212,13 @@ test('fresh save keeps the old schema/roster and only new-game creation picks a 
     assert.equal(reloaded.merit, 888);
   }
   // Unknown future class stays preserved in the save.
-  assert.equal(normalizeSave({ ...createInitialSave(), heroClass: 'future_class' }).heroClass, 'future_class');
+  const future = normalizeSave({ ...createInitialSave(), heroClass: 'future_class' });
+  assert.equal(future.heroClass, 'future_class');
+  const world = new BattleWorld(STAGES[0], future);
+  assert.equal(world.player.heroClass, 'soldier', 'unknown save runs and renders the complete old soldier kit');
+  assert.equal(world.stats.heroClass, 'soldier');
+  assert.equal(world.save.heroClass, 'future_class');
+
 });
 
 test('loadSave distinguishes no prior save from legacy/existing saves without writing', () => {
@@ -386,6 +392,7 @@ test('soldier keeps old melee slash behavior; archer, caster and shinobi fire di
 
   // Facing left mirrors the release point and velocity.
   const archerL = readyWorld('archer');
+  archerL.player.facingAngle = Math.PI;
   archerL.enemies = [dummyEnemy(300, 500)];
   assert.equal(archerL.triggerSlash(), true);
   archerL.updatePlayer(0.11);
@@ -393,26 +400,26 @@ test('soldier keeps old melee slash behavior; archer, caster and shinobi fire di
   const relL = heroReleasePoint('archer', archerL.player.x, archerL.player.y, -1);
   assert.ok(Math.abs(archerL.projectiles[0].x - relL.x) < 1e-6);
 
-  // Caster: focused homing ofuda counts as spirit damage, plus stronger support/ward barrier.
+  // Caster: light straight ofuda counts as spirit damage; the separate costly cast can home.
   const caster = readyWorld('caster');
   const enemyC = dummyEnemy(650, 500);
   caster.enemies = [enemyC];
   assert.equal(caster.triggerSlash(), true);
-  caster.updatePlayer(0.10);
+  caster.updatePlayer(0.12);
   assert.equal(caster.projectiles.length, 1);
   const ofuda = caster.projectiles[0];
   assert.equal(ofuda.kind, 'talisman');
   assert.equal(ofuda.owner, 'player');
   assert.equal(ofuda.focused, true);
   assert.equal(ofuda.heroPrimary, 'ofuda');
-  assert.equal(ofuda.targetId, enemyC.id);
-  assert.equal(ofuda.dmg, computePlayerStats(createInitialSave('caster')).talismanDmg);
+  assert.equal(ofuda.targetId, null);
+  assert.equal(ofuda.dmg, Math.round(computePlayerStats(createInitialSave('caster')).talismanDmg * .78));
   const relC = heroReleasePoint('caster', caster.player.x, caster.player.y, caster.player.facingX);
   assert.ok(Math.abs(ofuda.x - relC.x) < 1e-6 && Math.abs(ofuda.y - relC.y) < 1e-6);
   const targetPosBefore = { x: enemyC.x, y: enemyC.y };
   for (let i = 0; i < 8; i++) caster.updateProjectiles(DT);
   assert.ok(enemyC.hp < 100, 'ofuda hits');
-  assert.equal(enemyC.hp, 95, 'spirit damage stays weak vs humans (18% of 28)');
+  assert.equal(enemyC.hp, 96, 'spirit damage stays weak vs humans');
   assert.ok(targetPosBefore.x === 650);
   const soldierStats = computePlayerStats(createInitialSave('soldier'));
   const casterStats = computePlayerStats(createInitialSave('caster'));
@@ -548,8 +555,8 @@ test('pose isolation: only soldier uses sword-strip pose/animation, non-soldiers
   assert.match(renderer, /const playerSlash = isPlayer && heroClass === 'soldier';/);
   assert.match(renderer, /const attackCell = isPlayer \? \(playerSlash && !reduced && !flash \? heroSlashCell\(u\.slashAnim\) : -1\)/);
   assert.match(renderer, /isPlayer \? \(playerSlash \? spriteBank\.heroSlash : null\)/);
-  assert.match(renderer, /this\.drawHeroKitOverlay\(ctx, u, heroClass\);/);
-  assert.match(renderer, /this\.drawEquippedGearOverlay\(ctx, u\);/);
+  assert.match(renderer, /this\.drawHeroKitOverlay\(ctx, u, heroClass,/);
+  assert.match(renderer, /this\.drawEquippedGearOverlay\(ctx, u,/);
   assert.match(sprites, /if \(isPlayer\) return 'hero';/);
   assert.doesNotMatch(sprites, /isPlayer\) return 'ally_(?:bow|shinobi|kunoichi)'/);
   // Job picker text/button labels adapt from class metadata rather than four hardcoded swords.
@@ -696,4 +703,39 @@ test('version, cache manifest and module queries are bumped coherently and inclu
   assert.match(gear, /export const HERO_CLASSES = Object\.freeze/);
   assert.match(css, /\.ob-job-option/);
   assert.ok(css.length > 0);
+});
+
+test('moving aim does not snap to rear targets, and free ofuda do not home after release', () => {
+  const w = readyWorld('caster');
+  const enemy = dummyEnemy(460, 500);
+  w.enemies = [enemy];
+  w.input.mx = 1;
+  w.player.facingAngle = Math.PI;
+  assert.ok(w.triggerSlash());
+  assert.equal(w.player.facingX, 1);
+  assert.equal(w.triggerSlash(), false, 'windup blocks repeat');
+  w.input.mx = 0;
+  w.updatePlayer(.12);
+  const shot = w.projectiles[0];
+  const heading = [shot.vx, shot.vy];
+  assert.ok(heading[0] > 0, 'forwards along intended movement, away from hostile behind');
+  enemy.x = 640; enemy.y = 400;
+  w.updateProjectiles(.05);
+  assert.deepEqual([shot.vx,shot.vy], heading, 'a normal cast does not bend toward a shifted hostile');
+  assert.equal(w.triggerSlash(), false, 'cooldown survives release');
+  assert.ok(w.triggerTalisman(), 'paid cast remains distinct');
+  assert.ok(w.projectiles.some(pr => !pr.heroPrimary && pr.targetId === enemy.id));
+});
+
+test('release shares the planted hand on the frame that movement completes', () => {
+  const w = readyWorld('archer');
+  w.input.mx = 1;
+  const startX = w.player.x;
+  assert.ok(w.triggerSlash());
+  for (let i = 0; i < 8; i++) w.updatePlayer(1/60);
+  const arrow = w.projectiles[0];
+  assert.ok(w.player.x > startX);
+  // The projectile was emitted on the previous tick; subtract one movement tick.
+  const hand = heroReleasePoint('archer', w.player.x - w.stats.moveSpeed / 60, w.player.y, 1);
+  assert.ok(Math.abs(arrow.x - hand.x) < .001 && Math.abs(arrow.y - hand.y) < .001);
 });

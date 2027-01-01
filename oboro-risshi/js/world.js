@@ -96,8 +96,8 @@ export class BattleWorld {
     this.stage = stage;
     this.save = save;
     this.stats = computePlayerStats(save);
-    this.heroClass = heroClassOf(save);
-    this.heroClassDef = heroClassDef(this.heroClass);
+    this.heroClassDef = heroClassDef(heroClassOf(save));
+    this.heroClass = this.heroClassDef.id;
     this.callbacks = callbacks;
 
     this.time = 0;
@@ -164,6 +164,7 @@ export class BattleWorld {
       actionAnim: 0,
       actionDuration: 0,
       pendingRelease: null,
+      releasePose: false,
       smokeStepCooldown: 0,
       smokeStepTimer: 0,
       smokeStepVx: 0,
@@ -819,16 +820,35 @@ export class BattleWorld {
     const p = this.player;
     if (p.slashCooldown > 0 || p.dashTimer > 0 || p.smokeStepTimer > 0 || p.pendingRelease) return false;
 
-    const target = this.findNearestHostile(p.x, p.y, primary.range);
-    let facingX = p.facingX;
-    if (target && Math.abs(target.x - p.x) > 1) facingX = target.x > p.x ? 1 : -1;
+    const travel = Math.hypot(this.input.mx, this.input.my);
+    const aimAxis = travel > .15 ? Math.atan2(this.input.my, this.input.mx) : p.facingAngle;
+    const ux = Math.cos(aimAxis), uy = Math.sin(aimAxis);
+    let facingX = Math.abs(ux) > .12 ? (ux >= 0 ? 1 : -1) : p.facingX;
+    // Small forward assist only; never spin the player or snap backwards to the nearest enemy.
+    let target = null, best = primary.range;
+    const scan = units => {
+      for (const e of units) {
+        if (!e.alive) continue;
+        const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+        if (d < 26 || d >= best || (dx*ux + dy*uy) / d < .80) continue;
+        target = e;
+        best = d;
+      }
+    };
+    scan(this.enemies);
+    if (!target) scan(this.rifts);
+    if (target && Math.abs(target.x - p.x) > 6) facingX = target.x > p.x ? 1 : -1;
     const release = heroReleasePoint(this.heroClass, p.x, p.y, facingX);
-    let aim = p.facingAngle;
-    if (target) aim = Math.atan2(target.y - release.y, target.x - release.x);
+    // Ground-coordinate simulation: the effect leaves the hand and reaches the ground
+    // near the attack line. Elevated hands are not invisible projectile hitboxes.
+    const tx = target ? target.x : p.x + ux * primary.range;
+    const ty = target ? target.y : p.y + uy * primary.range;
+    const aim = Math.atan2(ty - release.y, tx - release.x);
 
     p.facingX = facingX;
-    p.facingAngle = aim;
+    p.facingAngle = aimAxis;
     p.slashAngle = aim;
+    p.releasePose = false;
     p.slashCooldown = primary.cooldown;
     p.slashAnim = 0;
     p.actionDuration = Math.max(0.08, (primary.windup || 0) + (primary.recovery || 0.16));
@@ -837,7 +857,6 @@ export class BattleWorld {
       type: primary.type,
       angle: aim,
       facingX,
-      targetId: target?.id || null,
       time: Math.max(0, primary.windup || 0),
       weapon: primary.weapon || null,
     };
@@ -854,14 +873,15 @@ export class BattleWorld {
     const primary = this.heroClassDef.kit.primary;
     const point = heroReleasePoint(this.heroClass, p.x, p.y, rel.facingX);
     const speed = primary.speed;
-    p.facingAngle = rel.angle;
     p.facingX = rel.facingX;
+    p.releasePose = true;
 
     const proj = {
       team: 'ally',
       kind: rel.type === 'arrow' ? 'arrow' : rel.type === 'ofuda' ? 'talisman' : (rel.weapon || 'shuriken'),
       owner: 'player',
       heroPrimary: rel.type,
+      knock: primary.knock,
       focused: rel.type === 'ofuda',
       x: point.x,
       y: point.y,
@@ -869,7 +889,7 @@ export class BattleWorld {
       vy: Math.sin(rel.angle) * speed,
       speed,
       dmg: Math.round((rel.type === 'ofuda' ? this.stats.talismanDmg : this.stats.slashDmg) * (primary.dmgMult || 1)),
-      targetId: rel.type === 'ofuda' ? rel.targetId : null,
+      targetId: null, // Focused normal ofuda travel straight. Only the spirit-cost skill homes.
       life: primary.range / speed,
       radius: primary.radius || 6,
     };
@@ -1058,19 +1078,24 @@ export class BattleWorld {
     p.talismanCooldown = 0.34;
 
     const targets = this.pickTalismanTargets(this.stats.talismanCount);
+    const usesHand = this.heroClass === 'caster';
+    if (usesHand && !p.pendingRelease && !p.releasePose && targets[0]) {
+      p.facingX = targets[0].x >= p.x ? 1 : -1;
+    }
+    const release = usesHand ? heroReleasePoint(this.heroClass, p.x, p.y, p.facingX) : null;
     sfx.talisman();
     for (let i = 0; i < this.stats.talismanCount; i++) {
       const target = targets[i % Math.max(1, targets.length)] || null;
-      const baseAngle = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.facingAngle;
+      const baseAngle = target ? Math.atan2(target.y - (release?.y ?? p.y), target.x - (release?.x ?? p.x)) : p.facingAngle;
       const spread = this.stats.talismanCount > 1 ? (i - (this.stats.talismanCount - 1) / 2) * 0.2 : 0;
       const ang = baseAngle + spread;
-      if (target && p.slashAnim <= 0) p.facingX = Math.cos(baseAngle) >= -0.05 ? 1 : -1;
+      if (target && !usesHand && p.slashAnim <= 0 && !p.pendingRelease && !p.releasePose) p.facingX = Math.cos(baseAngle) >= -0.05 ? 1 : -1;
       this.projectiles.push({
         team: 'ally',
         kind: 'talisman',
         owner: 'player',
-        x: p.x + Math.cos(ang) * 16,
-        y: p.y + Math.sin(ang) * 16,
+        x: release ? release.x : p.x + Math.cos(ang) * 16,
+        y: release ? release.y : p.y + Math.sin(ang) * 16,
         vx: Math.cos(ang) * 400,
         vy: Math.sin(ang) * 400,
         speed: 420,
@@ -1164,6 +1189,7 @@ export class BattleWorld {
     this.player.slashAnim = 0;
     this.player.pendingRelease = null;
     this.player.actionAnim = 0;
+    this.player.releasePose = false;
   }
 
   triggerDash() {
@@ -1570,21 +1596,13 @@ export class BattleWorld {
     if (p.slashCooldown > 0) p.slashCooldown -= dt;
     if (p.slashAnim > 0) p.slashAnim = Math.max(0, p.slashAnim - dt);
     if (p.actionAnim > 0) p.actionAnim = Math.max(0, p.actionAnim - dt);
+    if (p.actionAnim === 0) p.releasePose = false;
     if (p.smokeStepCooldown > 0) p.smokeStepCooldown -= dt;
     if (p.pendingSlash !== null && p.slashAnim <= SLASH_CONTACT) {
       const step = p.pendingSlash;
       p.pendingSlash = null;
       this.resolveSlashContact(step);
       if (this.state !== 'playing') return;
-    }
-    if (p.pendingRelease) {
-      p.pendingRelease.time -= dt;
-      if (p.pendingRelease.time <= 0) {
-        const rel = p.pendingRelease;
-        p.pendingRelease = null;
-        this.resolveHeroPrimaryRelease(rel);
-        if (this.state !== 'playing') return;
-      }
     }
     if (p.talismanCooldown > 0) p.talismanCooldown -= dt;
     if (p.barrierCooldown > 0) p.barrierCooldown -= dt;
@@ -1627,7 +1645,7 @@ export class BattleWorld {
       p.vy = ny * this.stats.moveSpeed;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.slashAnim <= 0 && !p.pendingRelease) {
+      if (p.slashAnim <= 0 && !p.pendingRelease && !p.releasePose) {
         p.facingAngle = Math.atan2(ny, nx);
         if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
       }
@@ -1658,6 +1676,16 @@ export class BattleWorld {
     this.resolveObstacles(p);
     // Locomotion prototype: fold the real displacement of this frame into the player's gait.
     stepGaitWorld(p.gait, dt, p.x, p.y, p.x-gaitX0, p.y-gaitY0, { dirX: p.facingX, dash: false });
+
+    if (p.pendingRelease) {
+      p.pendingRelease.time -= dt;
+      if (p.pendingRelease.time <= 0) {
+        const rel = p.pendingRelease;
+        p.pendingRelease = null;
+        this.resolveHeroPrimaryRelease(rel);
+        if (this.state !== 'playing') return;
+      }
+    }
 
     let nearRift = false;
     for (const r of this.rifts) {
@@ -2377,7 +2405,7 @@ export class BattleWorld {
               targetBroken: e.brokenTimer > 0,
               harmony: this.stats.harmony,
             });
-            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), isSpirit ? 38 : isPowder ? 12 : 22, pr.owner || 'ally');
+            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), pr.knock ?? (isSpirit ? 38 : isPowder ? 12 : 22), pr.owner || 'ally');
             if (isPowder && e.alive) this.interruptEnemy(e, pr.owner);
             if (isSpirit && res.brokeWard) sfx.wardBreak();
             else if (isSpirit && res.spiritIneffective) sfx.resist();

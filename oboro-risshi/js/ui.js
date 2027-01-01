@@ -418,6 +418,7 @@ export class OboroApp {
             <div class="ob-job-detail" id="ob-job-detail"></div>
             <div class="ob-job-msg" id="ob-job-msg" role="status"></div>
             <div class="ob-dialog-actions">
+              <button class="ob-btn ghost" id="ob-job-back" type="button">工房に戻る</button>
               <button class="ob-btn gold" id="ob-job-confirm" type="button" disabled>この職で始める</button>
             </div>
           </div>
@@ -499,6 +500,7 @@ export class OboroApp {
       if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
       this.startStage(STAGES[0].id);
     });
+    this.addListener(this.container.querySelector('#ob-job-back'), 'click', () => this.exitToHub());
     this.addListener(this.container.querySelector('#ob-job-confirm'), 'click', () => this.confirmJobChoice());
 
     this.addListener(this.container.querySelector('#ob-btn-pause'), 'click', () => this.onTogglePause());
@@ -636,6 +638,13 @@ export class OboroApp {
       btn.className = 'ob-job-option';
       btn.dataset.heroClass = id;
       btn.setAttribute('role', 'radio');
+      btn.tabIndex = id === (this.jobChoice || HERO_CLASS_IDS[0]) ? 0 : -1;
+      btn.addEventListener('keydown', (e) => {
+        const delta = {ArrowLeft:-1, ArrowUp:-1, ArrowRight:1, ArrowDown:1}[e.code];
+        if (!delta) return;
+        e.preventDefault();
+        this.selectJobChoice(HERO_CLASS_IDS[(HERO_CLASS_IDS.indexOf(id) + delta + HERO_CLASS_IDS.length) % HERO_CLASS_IDS.length]);
+      });
       btn.setAttribute('aria-checked', this.jobChoice === id ? 'true' : 'false');
       btn.classList.toggle('selected', this.jobChoice === id);
       const icon = document.createElement('span');
@@ -721,7 +730,14 @@ export class OboroApp {
     });
     this.addListener(window, 'keydown', (e) => {
       if (this.needsJobPick && this.el?.modalJob && !this.el.modalJob.classList.contains('oboro-hidden')) {
-        if (e.code === 'Escape') e.preventDefault();
+        if (e.code === 'Escape') { e.preventDefault(); this.exitToHub(); }
+        if (e.code === 'Tab') {
+          const items = [...this.el.modalJob.querySelectorAll('button:not([disabled])')].filter(b => b.tabIndex >= 0);
+          if (items.length && ((e.shiftKey && document.activeElement === items[0]) || (!e.shiftKey && document.activeElement === items.at(-1)))) {
+            e.preventDefault();
+            (e.shiftKey ? items.at(-1) : items[0]).focus();
+          }
+        }
         return;
       }
       if (e.code === 'Escape' && this.peerDetail) {

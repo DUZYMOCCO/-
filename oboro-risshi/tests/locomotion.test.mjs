@@ -84,7 +84,7 @@ test('gait atlas metadata and registration stay in sync with the baked art', asy
   for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp', 'assets/sprites/gait-toudou.webp', 'assets/sprites/gait-mio.webp', 'assets/sprites/gait-enemy-sword.webp', 'assets/sprites/gait-enemy-spear.webp', 'assets/sprites/gait-enemy-captain.webp']) {
     assert.ok(assets.includes(`'${file}'`), `sw-assets lists ${file}`);
   }
-  assert.match(renderer, /reduced \? null : gaitActorFor\(u, isPlayer\)/);
+  assert.match(renderer, /reduced \|\| aimed \? null : gaitActorFor\(u, isPlayer\)/);
   assert.match(renderer, /gaitDrawOps\(gaitActor, pose/);
   assert.match(sprites, /gaitFor\(key\)/);
   assert.match(world, /stepGaitWorld\(p\.gait, dt, p\.x, p\.y, p\.x-gaitX0/);

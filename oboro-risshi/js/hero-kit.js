@@ -1,3 +1,5 @@
+import { gaitPose, rigOf } from './gait.js?v=9';
+
 /**
  * 朧京立志伝 — 主人公の職キットの表示・解放位置の共通データ
  * すべて架空のゲーム内仕様。描画と判定は同じ足元基準の座標を使う。
@@ -9,25 +11,41 @@ import { GEAR_ITEMS, DEFAULT_HERO_CLASS, heroClassDef, isHeroClassId } from './g
 // hand は得物を持つ手、release は実際に矢・符・手裏剣が出る位置。
 export const HERO_KIT_GEOMETRY = Object.freeze({
   soldier: Object.freeze({ item: 'katana', hand: Object.freeze([12, -42]), release: Object.freeze([16, -42]) }),
-  archer: Object.freeze({ item: 'bow', hand: Object.freeze([15, -46]), release: Object.freeze([23, -46]) }),
-  caster: Object.freeze({ item: 'ofuda', hand: Object.freeze([13, -47]), release: Object.freeze([19, -47]) }),
-  shinobi: Object.freeze({ item: 'shuriken', hand: Object.freeze([15, -46]), release: Object.freeze([21, -46]) }),
+  archer: Object.freeze({ item: 'bow', hand: Object.freeze([10, -46]), release: Object.freeze([18, -46]) }),
+  caster: Object.freeze({ item: 'ofuda', hand: Object.freeze([10, -46]), release: Object.freeze([16, -46]) }),
+  shinobi: Object.freeze({ item: 'shuriken', hand: Object.freeze([10, -46]), release: Object.freeze([16, -46]) }),
 });
 
 export function heroKitFor(classId) {
   return HERO_KIT_GEOMETRY[isHeroClassId(classId) ? classId : DEFAULT_HERO_CLASS];
 }
 
-export function heroHandPoint(classId, x, y, facingX) {
-  const geo = heroKitFor(classId);
-  const dir = facingX >= 0 ? 1 : -1;
-  return { x: x + dir * geo.hand[0], y: y + geo.hand[1] };
-}
+// Coordinates of only the original sword silhouette, guard and short hilt, plus its scabbard
+// outside the hip. Apply as one cached alpha cut on the actual owned paint, not over the named face.
+export const HERO_WEAPON_CUTS = Object.freeze([
+  [[140, 98], [202, 16], [208, 13], [208, 61], [155, 108], [143, 119], [137, 112], [132, 111]],
+  [[125, 125], [132, 121], [144, 128], [153, 142], [147, 149], [139, 140]],
+  [[0, 152], [47, 128], [43, 142], [41, 151], [28, 160], [0, 185]],
+]);
+export const HERO_GAIT_SOURCE_OFFSET = Object.freeze([118, 48]);
 
-export function heroReleasePoint(classId, x, y, facingX) {
-  const geo = heroKitFor(classId);
+// Shared with the renderer: transform exactly like the painted torso over planted feet.
+export function heroPartPoint(point, x, y, facingX, pose) {
   const dir = facingX >= 0 ? 1 : -1;
-  return { x: x + dir * geo.release[0], y: y + geo.release[1] };
+  if (!pose) return { x: x + dir * point[0], y: y + point[1] };
+  const rig = rigOf('hero');
+  const dx = point[0] - rig.pelvisRestX, dy = point[1] - rig.pelvisRestY;
+  const c = Math.cos(pose.lean), s = Math.sin(pose.lean);
+  return { x: x + dir * (pose.pelvisX + dx*c - dy*s), y: y + rig.params.anchorY + pose.pelvisY + dx*s + dy*c };
+}
+export function heroHandPoint(classId, x, y, facingX, pose) {
+  return heroPartPoint(heroKitFor(classId).hand, x, y, facingX, pose);
+}
+export function heroReleasePoint(classId, x, y, facingX, pose) {
+  return heroPartPoint(heroKitFor(classId).release, x, y, facingX, pose);
+}
+export function heroRangedPose(gait, actionActive, reduced = false) {
+  return gait && !reduced && !actionActive ? gaitPose('hero', gait) : null;
 }
 
 /** 攻撃の構えから放出までの時間（秒）。兵士は既存の斬撃タイミングを使う。 */

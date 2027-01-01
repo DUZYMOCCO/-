@@ -12,7 +12,7 @@ import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
-import { heroKitFor, equippedGearVisuals } from './hero-kit.js?v=1';
+import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=1';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -366,7 +366,9 @@ export class BattleRenderer {
       if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
-        ctx.drawImage(sp.cyan, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        const heroClass = world.stats?.heroClass || world.player?.heroClass || 'soldier';
+        const trace = heroClass === 'soldier' ? sp.cyan : this.heroWithoutSword(sp.cyan);
+        ctx.drawImage(trace, -dw * 0.5, -dh + sp.footPad, dw, dh);
       } else {
         ctx.fillStyle = '#38bdf8';
         ctx.beginPath();
@@ -822,12 +824,8 @@ export class BattleRenderer {
     const isNinja = !isPlayer && isShinobiWeapon(u.weapon);
     const bob = (isBow || isNinja) ? 0 : Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
     const breath = (isBow || isNinja) ? 0 : Math.sin(u.walkPhase * 0.65) * 0.025;
-    const actionAnim = isPlayer ? (u.actionAnim || 0) : 0;
-    const actionT = actionAnim > 0 && u.actionDuration > 0 ? 1 - actionAnim / u.actionDuration : 0;
-    const actionLunge = isPlayer && heroClass !== 'soldier' && actionAnim > 0
-      ? Math.sin(actionT * Math.PI) * 5 * dir : 0;
     const swingProgress = isPlayer ? (u.slashAnim > 0 && u.slashAnim <= SLASH_CONTACT ? u.slashAnim / SLASH_CONTACT : 0) : (u.swingAnim > 0 ? u.swingAnim / 0.2 : 0);
-    const lunge = (swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0) + actionLunge;
+    const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0;
     const skew = (!isBow && !isNinja && isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
 
     this.drawGroundShadow(ctx, x, y, isPlayer ? 24 : u.isOfficer ? 26 : 21, 0.44);
@@ -867,7 +865,10 @@ export class BattleRenderer {
     const motion = isPlayer ? null : u.attackMotion;
     const face = spriteBank.archerFaceFor(u, isPlayer);
     const reduced = !!this.reducedMotion?.matches;
-    const gaitActor = reduced ? null : gaitActorFor(u, isPlayer);
+    const rangedHero = isPlayer && !playerSlash;
+    const aimed = rangedHero && (u.pendingRelease || u.releasePose);
+    const carryPose = isPlayer ? heroRangedPose(u.gait, aimed || u.slashAnim > 0, reduced) : null;
+    const gaitActor = reduced || aimed ? null : gaitActorFor(u, isPlayer);
     const gaitAtlas = gaitActor ? spriteBank.gaitFor(gaitActor) : null;
     const allyAttackCell = motion && !reduced ? allyMotionCell(motion) : -1;
     const attackCell = isPlayer ? (playerSlash && !reduced && !flash ? heroSlashCell(u.slashAnim) : -1) : allyAttackCell;
@@ -882,7 +883,8 @@ export class BattleRenderer {
       // Attack artwork (slash / bow strip) and the reduced-motion path stay untouched.
       const img = isPlayer && flash ? (spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img) : gaitAtlas.img;
       if (!isPlayer && flash) ctx.globalAlpha *= 0.65;
-      this.drawLayeredGait(ctx, u, gaitActor, dir, img);
+      const source = rangedHero ? this.heroWithoutSword(img, true) : img;
+      this.drawLayeredGait(ctx, u, gaitActor, dir, source);
     } else if (cell >= 0 && sp) {
       // The baked poses supply their own articulation. Don't bob, shear or lunge
       // a second time: the simulation already moved the character at contact.
@@ -909,13 +911,14 @@ export class BattleRenderer {
           -w / 2, soleY - 0.90 * h, w, h);
       }
     } else {
-      ctx.translate(x + lunge, y - bob);
-      ctx.scale(dir * (1 - breath * 0.4), 1 + breath + (swingProgress > 0 ? 0.04 : 0));
-      ctx.transform(1, 0, skew, 1, 0, 0);
+      ctx.translate(x + (rangedHero ? 0 : lunge), y - (rangedHero ? 0 : bob));
+      ctx.scale(dir * (rangedHero ? 1 : 1 - breath * 0.4), rangedHero ? 1 : 1 + breath + (swingProgress > 0 ? 0.04 : 0));
+      if (!rangedHero) ctx.transform(1, 0, skew, 1, 0, 0);
       if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
-        ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        const original = flash ? sp.white : sp.img;
+        ctx.drawImage(rangedHero ? this.heroWithoutSword(original) : original, -dw * 0.5, -dh + sp.footPad, dw, dh);
         if (isNinja) {
           const art = SHINOBI_ART[shinobiActorFor(u)];
           this.drawHeldWeapon(ctx, u.weapon, art.restHandDraw[0], art.restHandDraw[1]);
@@ -933,8 +936,8 @@ export class BattleRenderer {
     ctx.restore();
 
     if (isPlayer) {
-      this.drawHeroKitOverlay(ctx, u, heroClass);
-      this.drawEquippedGearOverlay(ctx, u);
+      this.drawEquippedGearOverlay(ctx, u, gaitActor && gaitAtlas ? carryPose : null, !aimed && gaitActor === 'hero' && !!gaitAtlas);
+      this.drawHeroKitOverlay(ctx, u, heroClass, gaitActor && gaitAtlas ? carryPose : null);
     }
 
     // Status labels above named companions / rescue alerts
@@ -988,6 +991,14 @@ export class BattleRenderer {
     }
     ctx.translate(u.x, u.y + (rig.params.anchorY || 0));
     ctx.scale(dir, 1);
+    const footGear = gaitActor === 'hero' && u.equipment?.foot ? equippedGearVisuals({ foot: u.equipment.foot })[0] : null;
+    const stripe = (op) => {
+      if (!footGear || !op.part.endsWith('Foot')) return;
+      const side = op.part === 'nearFoot' ? 1 : -1;
+      ctx.beginPath();
+      ctx.strokeStyle = footGear.color; ctx.lineWidth = 1.35;
+      ctx.moveTo(-1 * side, 2.3); ctx.lineTo(2.6 * side, 1.2); ctx.lineTo(5.2 * side, 2.2); ctx.stroke();
+    };
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i], pt = rig.parts[op.part];
       if (op.rot) {
@@ -995,9 +1006,11 @@ export class BattleRenderer {
         ctx.translate(op.x, op.y);
         ctx.rotate(op.rot);
         ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], -pt.pivotX, -pt.pivotY, pt.w, pt.h);
+        stripe(op);
         ctx.restore();
       } else {
         ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], op.x - pt.pivotX, op.y - pt.pivotY, pt.w, pt.h);
+        if (footGear && op.part.endsWith('Foot')) { ctx.save(); ctx.translate(op.x, op.y); stripe(op); ctx.restore(); }
       }
     }
     if (gaitActor === 'shinobi' || gaitActor === 'kunoichi') {
@@ -1381,61 +1394,88 @@ export class BattleRenderer {
     }
   }
 
-  // 主人公の職ごとの得物。既存の主人公スプライト（顔）の上に小さく重ねる。
-  drawHeroKitOverlay(ctx, u, heroClass) {
+  // Bake the weapon-free variant only once per actual image. Original soldier pixels never change.
+  heroWithoutSword(original, atlas = false) {
+    this._unarmedHero ||= new WeakMap();
+    if (this._unarmedHero.has(original)) return this._unarmedHero.get(original);
+    const clean = document.createElement('canvas');
+    clean.width = original.naturalWidth || original.width;
+    clean.height = original.naturalHeight || original.height;
+    const pen = clean.getContext('2d');
+    pen.drawImage(original, 0, 0);
+    const [ox, oy] = atlas ? HERO_GAIT_SOURCE_OFFSET : [0, 0];
+    pen.globalCompositeOperation = 'destination-out';
+    for (const cut of HERO_WEAPON_CUTS) {
+      pen.beginPath();
+      cut.forEach(([x, y], i) => i ? pen.lineTo(ox + x, oy + y) : pen.moveTo(ox + x, oy + y));
+      pen.closePath();
+      pen.fill();
+    }
+    this._unarmedHero.set(original, clean);
+    return clean;
+  }
+
+  // Props follow the painted grip. In the windup we use the planted release pose, so the point
+  // the projectile leaves is also the arrow tip, paper corner or throwing hand on this frame.
+  drawHeroKitOverlay(ctx, u, heroClass, pose) {
     if (!heroClass || heroClass === 'soldier') return;
     const geo = heroKitFor(heroClass);
     const dir = u.facingX >= 0 ? 1 : -1;
-    const actionAnim = u.actionAnim || 0;
-    const actionT = actionAnim > 0 && u.actionDuration > 0 ? 1 - actionAnim / u.actionDuration : 0;
-    const active = actionAnim > 0;
-    const recoil = active ? Math.sin(actionT * Math.PI) * 3 : 0;
+    const active = !!u.pendingRelease;
+    const actionT = u.actionDuration ? 1 - (u.actionAnim || 0) / u.actionDuration : 0;
+    const hand = heroHandPoint(heroClass, u.x, u.y, dir, pose);
+    if (u.releasePose && geo.item !== 'bow') return;
     ctx.save();
-    ctx.translate(u.x + dir * geo.hand[0], u.y + geo.hand[1]);
+    ctx.translate(hand.x, hand.y);
     ctx.scale(dir, 1);
-    ctx.translate(recoil, 0);
+    if (pose?.lean) ctx.rotate(pose.lean);
     if (geo.item === 'bow') {
-      ctx.strokeStyle = '#3f2a1a';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#422c1d';
+      ctx.lineWidth = 3.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-2, -20);
-      ctx.quadraticCurveTo(10, 0, -2, 20);
+      ctx.moveTo(-7, -20);
+      ctx.quadraticCurveTo(8, 0, -7, 20);
+      ctx.stroke();
+      ctx.strokeStyle = '#b28c56'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-5.8, -18);
+      ctx.quadraticCurveTo(6.2, 0, -6.1, 18.2);
       ctx.stroke();
       ctx.strokeStyle = 'rgba(245,240,225,0.88)';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(-2, -20);
-      ctx.lineTo(active ? -7 : -1, 0);
-      ctx.lineTo(-2, 20);
+      ctx.moveTo(-7, -20);
+      ctx.lineTo(active ? -6 - Math.min(1, actionT * 3) * 3 : -6, 0);
+      ctx.lineTo(-7, 20);
       ctx.stroke();
       if (active) {
         ctx.strokeStyle = '#e2e8f0';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(-7, 0);
-        ctx.lineTo(12, 0);
+        ctx.lineTo(8, 0);
         ctx.stroke();
         ctx.fillStyle = '#fff8ea';
         ctx.beginPath();
-        ctx.moveTo(13, 0);
-        ctx.lineTo(8.5, -2);
-        ctx.lineTo(8.5, 2);
+        ctx.moveTo(8, 0);
+        ctx.lineTo(4, -1.9);
+        ctx.lineTo(4, 1.9);
         ctx.closePath();
         ctx.fill();
       }
     } else if (geo.item === 'ofuda') {
-      const lift = active ? -3 - Math.sin(actionT * Math.PI) * 2 : 0;
+      const lift = active ? 0 : 1;
       ctx.save();
       ctx.translate(2, lift);
       ctx.rotate(active ? -0.22 + actionT * 0.44 : -0.16);
       ctx.fillStyle = '#fff9ec';
       ctx.strokeStyle = '#dc2626';
       ctx.lineWidth = 1.4;
-      ctx.fillRect(-4, -9, 9, 17);
-      ctx.strokeRect(-4, -9, 9, 17);
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(-2, -4, 5, 6);
+      ctx.beginPath();
+      ctx.moveTo(-4, -8); ctx.lineTo(4, -9); ctx.lineTo(5, 7);
+      ctx.lineTo(-3.5, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#a64539'; ctx.lineWidth = .9;
+      ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(2, -2); ctx.lineTo(-1, 0); ctx.lineTo(1, 4); ctx.stroke();
       ctx.restore();
       if (active) {
         ctx.save();
@@ -1450,58 +1490,52 @@ export class BattleRenderer {
         ctx.restore();
       }
     } else if (geo.item === 'shuriken') {
-      this.drawShuriken(ctx, active ? 3 + Math.sin(actionT * Math.PI) * 3 : 2, 0, 8, active ? -0.5 + actionT * 2.4 : -0.5);
+      const px = active ? 6 : 2;
+      this.drawShuriken(ctx, px, 0, 7.5, active ? -0.5 + actionT * 2.4 : -0.5);
+      ctx.fillStyle = '#e6d8b6';
+      ctx.beginPath(); ctx.arc(px, 0, 1, 0, Math.PI*2); ctx.fill();
     }
     ctx.restore();
   }
 
-  // 装備は着ている枠だけ、主人公の絵に小さく重ねる（未装備は何も描かない）。
-  drawEquippedGearOverlay(ctx, u) {
+  // Follow the painted body, never rectangular stickers over the eyes, hand or background.
+  drawEquippedGearOverlay(ctx, u, pose = null, walking = false) {
     const visuals = equippedGearVisuals(u.equipment);
     if (!visuals.length) return;
+    // Attack poses are separately painted, so don't glue a neutral overlay to a moving head.
+    if (u.heroClass === 'soldier' && u.slashAnim > 0) return;
     const dir = u.facingX >= 0 ? 1 : -1;
+    const anchor = heroPartPoint([0, 0], u.x, u.y, dir, pose);
     ctx.save();
-    ctx.translate(u.x, u.y);
+    ctx.translate(anchor.x, anchor.y);
     ctx.scale(dir, 1);
+    if (pose?.lean) ctx.rotate(pose.lean);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const v of visuals) {
-      const [rx, ry, rw, rh] = v.rect;
-      ctx.save();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = INK;
-      if (v.shape === 'robe' || v.shape === 'do') {
-        ctx.globalAlpha = v.shape === 'do' ? 0.86 : 0.5;
-        ctx.fillStyle = v.color;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeRect(rx, ry, rw, rh);
-        if (v.shape === 'do') {
-          ctx.strokeStyle = 'rgba(226,232,240,0.55)';
-          ctx.beginPath();
-          ctx.moveTo(rx + rw * 0.5, ry + 2);
-          ctx.lineTo(rx + rw * 0.5, ry + rh - 2);
-          ctx.moveTo(rx + 2, ry + rh * 0.45);
-          ctx.lineTo(rx + rw - 2, ry + rh * 0.45);
-          ctx.stroke();
-        }
-      } else if (v.shape === 'charm') {
-        ctx.fillStyle = v.color;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeRect(rx, ry, rw, rh);
-        ctx.strokeStyle = '#b91c1c';
-        ctx.beginPath();
-        ctx.moveTo(rx + rw * 0.5, ry - 4);
-        ctx.lineTo(rx + rw * 0.5, ry + 1);
-        ctx.stroke();
-      } else {
-        ctx.globalAlpha = 0.92;
-        ctx.fillStyle = v.color;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeRect(rx, ry, rw, rh);
-        if (v.shape === 'kabuto') {
-          ctx.fillStyle = '#e2e8f0';
-          ctx.fillRect(rx + rw * 0.5 - 2, ry - 3, 4, 4);
-        }
+      if (v.slot === 'foot' && walking) continue;
+      let trace, accent, width = 1.5;
+      switch (v.shape) {
+        case 'band': trace = [[-6,-78],[0,-76.8],[5.5,-77]]; break;
+        case 'kabuto': trace = [[-12,-77],[-7.1,-81],[-2,-83],[4,-82],[11,-77.7]]; width=3; break;
+        case 'robe': trace = [[-7,-65],[-3,-57],[1,-54],[3,-52]]; accent=[[3,-64],[-1,-58],[-4,-54]]; break;
+        case 'do': trace = [[-7,-66],[-10,-59],[-4,-53],[2,-55],[3,-63]]; accent=[[-8,-60],[1,-58],[-6,-56]]; width=2.6; break;
+        case 'tekko': trace = [[3,-50],[7,-48],[8,-46.4]]; width=2.1; break;
+        case 'foot': trace = [[-31,-.8],[-29,-2],[-27,-.4]]; accent=[[19,-2],[21,-3.4],[23,-2]]; break;
+        case 'waist': trace = [[-11,-39],[-6,-38],[-1,-39.5]]; width=2.1; break;
+        case 'charm': trace = [[-7,-40],[-7,-36],[-5.5,-33],[-4,-36],[-6,-39]]; width=1.8; break;
       }
-      ctx.restore();
+      if (!trace) continue;
+      const path = pts => {
+        ctx.beginPath(); ctx.moveTo(...pts[0]);
+        for (const pt of pts.slice(1)) ctx.lineTo(...pt);
+      };
+      ctx.strokeStyle = 'rgba(45,34,31,.7)'; ctx.lineWidth = width + .65;
+      path(trace); ctx.stroke();
+      ctx.strokeStyle = v.color; ctx.lineWidth = width; ctx.globalAlpha = .78;
+      path(trace); ctx.stroke();
+      if (accent) { ctx.lineWidth = 1.25; path(accent); ctx.stroke(); }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
@@ -1582,7 +1616,15 @@ export class BattleRenderer {
         ctx.translate(pr.x + offset.x, pr.y + offset.y);
       } else ctx.translate(pr.x, pr.y);
       ctx.rotate(ang);
-      if (pr.kind === 'talisman') {
+      if (pr.heroPrimary === 'ofuda') {
+        // Modest straight shot; reserve the larger luminous bundle for the paid homing skill.
+        ctx.fillStyle = 'rgba(134,176,171,.24)'; ctx.fillRect(-15,-2,11,4);
+        ctx.fillStyle = '#f9edd2'; ctx.strokeStyle = '#8b4e3c'; ctx.lineWidth = 1.15;
+        ctx.beginPath(); ctx.moveTo(-6,-4); ctx.lineTo(6,-4.5); ctx.lineTo(7,3);
+        ctx.lineTo(-5,4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#9d4a36';
+        ctx.beginPath(); ctx.moveTo(-3,0); ctx.lineTo(0,1); ctx.lineTo(3,-1); ctx.stroke();
+      } else if (pr.kind === 'talisman') {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const tg = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);

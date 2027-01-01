@@ -34,6 +34,8 @@ function unitView(source) {
     swingAnim: source.swingAnim,
     actionAnim: source.actionAnim || 0,
     actionDuration: source.actionDuration || 0,
+    pendingRelease: !!source.pendingRelease,
+    releasePose: !!source.releasePose,
     heroClass: source.heroClass || null,
     attackMotion: null,
   };
@@ -82,8 +84,8 @@ export function captureBattleView(world) {
     if (key === 'smokeClouds' || key === 'caltrops') continue;
     snapshot[key] = (world[key] || []).slice(-limit).map(effect => {
       if (key === 'projectiles') {
-        const {x, y, vx, vy, life, kind, team, bowReleaseDir, owner} = effect;
-        return {x, y, vx, vy, life, kind, team, bowReleaseDir,
+        const {x, y, vx, vy, life, kind, team, bowReleaseDir, owner, heroPrimary} = effect;
+        return {x, y, vx, vy, life, kind, team, bowReleaseDir, heroPrimary,
           owner: typeof owner === 'string' ? owner : owner && {hurtFlash: owner.hurtFlash}};
       }
       if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit)};

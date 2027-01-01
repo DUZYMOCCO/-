@@ -45,8 +45,8 @@ export const HERO_CLASSES = Object.freeze({
     baseHp: 80, baseAtk: 11,
     kit: Object.freeze({
       primary: Object.freeze({
-        type: 'ofuda', range: 290, speed: 360, cooldown: 0.58,
-        windup: 0.09, recovery: 0.16, radius: 9, knock: 24, dmgMult: 1.0,
+        type: 'ofuda', range: 250, speed: 360, cooldown: 0.72,
+        windup: 0.11, recovery: 0.16, radius: 7, knock: 20, dmgMult: 0.78,
       }),
       secondary: Object.freeze({ type: 'talisman' }),
       support: Object.freeze({ barrierRadiusMult: 1.2, barrierHealMult: 1.4, barrierCost: 32 }),

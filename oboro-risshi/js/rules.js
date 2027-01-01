@@ -885,7 +885,7 @@ export function computePlayerStats(save) {
   const guard = Math.min(0.5, Math.max(0, gear.guard || 0));
 
   return {
-    heroClass: heroClassId,
+    heroClass: heroClassInfo.id,
     rank,
     harmony,
     buLevel,
