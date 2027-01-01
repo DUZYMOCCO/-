@@ -691,7 +691,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     bestCombo: Math.max(save.bestCombo || 0, Math.max(0, maxCombo || 0)),
     fallenCount: (save.fallenCount || 0) + rosterResult.deadList.length,
     fallenLog: nextFallenLog,
-    materials: addMaterials(save.materials, pickedLoot),
+    materials: addMaterials(save.materials, won || retreated ? pickedLoot : null),
     roster: rosterResult.roster,
     nextPeerSeed: rosterResult.nextPeerSeed,
   };
@@ -702,7 +702,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     earnedPoints,
     firstClear,
     retreated: isRetreat,
-    lootPicked: normalizeMaterials(pickedLoot),
+    lootPicked: normalizeMaterials(won || retreated ? pickedLoot : null),
     prevRank,
     nextRank,
     promoted,

@@ -582,3 +582,33 @@ test('edge control wiring: quiet left-edge button, countdown, pause/hidden gatin
   assert.match(sw, /gameVersion: '0\.7\.0'/);
   assert.match(index, /css\/oboro-risshi\.css\?v=21/);
 });
+
+test('ordinary defeat blocks post-finish wave spawning and forfeits carried scrap', () => {
+  const {w, results} = makeWorld();
+  offerRetreat(w);
+  w.requestRetreat();
+  w.retreatTimer = .05;
+  w.pickedLoot.forgeScrap = 1;
+  w.waveIndex = 0;
+  w.waveClearDelay = .75;
+  w.spawnQueue = [];
+  w.enemies = [];
+  w.updateEnemies = () => w.damagePlayer(10000);
+  w.prepareWave = () => assert.fail('wave prepared after defeat');
+  w.update(DT);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].outcome, 'defeat');
+  assert.equal(results[0].nextSave.materials.forgeScrap, 0);
+});
+
+test('wounded standing peer withdraws with gear-independent growth and victory banks scrap', () => {
+  const {w, results} = makeWorld();
+  const a=w.allies.find(a=>a.isPeer);
+  a.hp=1; a.needsRescue=true;
+  w.finishBattle('retreat');
+  assert.ok(results[0].nextSave.roster.some(p=>p.id===a.peerId && p.survived===a.survived+1));
+  const fresh = makeWorld();
+  fresh.w.pickedLoot.forgeScrap = 1;
+  fresh.w.finishBattle(true);
+  assert.equal(fresh.results[0].nextSave.materials.forgeScrap, 1);
+});

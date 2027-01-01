@@ -1243,7 +1243,7 @@ export class BattleWorld {
     for (const a of this.allies) {
       if (a.isPeer && a.peerId) {
         // On retreat only peers still standing withdraw; downed/unrescued are left behind.
-        const withdraws = !!a.alive && !a.downed && !a.needsRescue && !a.fainted;
+        const withdraws = !!a.alive && !a.downed && !a.fainted;
         const alive = retreated ? withdraws : !!a.alive;
         peerOutcomes[a.peerId] = {
           alive,
@@ -1321,6 +1321,7 @@ export class BattleWorld {
     }
 
     this.updatePlayer(dt);
+    if (this.state !== 'playing') return;
     this.updateLootPickups();
     if (this.state === 'playing') this.updateRetreatAvailability();
 
@@ -1356,9 +1357,13 @@ export class BattleWorld {
     const enemyGrid = buildSpatialGrid(this.enemies);
 
     this.updateAllies(dt, allyGrid);
+    if (this.state !== 'playing') return;
     this.updateEnemies(dt, enemyGrid);
+    if (this.state !== 'playing') return;
     this.updateProjectiles(dt);
+    if (this.state !== 'playing') return;
     this.updateTelegraphs(dt);
+    if (this.state !== 'playing') return;
     this.updateEffects(dt);
 
     this.enemies = this.enemies.filter(e => e.alive);
@@ -1920,6 +1925,7 @@ export class BattleWorld {
           } else {
             if (target === p) {
               this.damagePlayer(e.atk);
+              if (this.state !== 'playing') return;
             } else {
               peerPhysicalHit(target, e.atk);
               target.hurtFlash = 0.16;
@@ -1996,6 +2002,7 @@ export class BattleWorld {
       } else {
         if (dist(pr.x, pr.y, p.x, p.y) <= p.radius + pr.radius) {
           this.damagePlayer(pr.dmg);
+          if (this.state !== 'playing') return;
           pr.life = 0;
           continue;
         }
@@ -2025,6 +2032,7 @@ export class BattleWorld {
         this.addDecal(tg.x, tg.y, 'scorch', 'rgba(40,12,24,0.34)', tg.radius * 0.6, 0, 0.42);
         if (dist(p.x, p.y, tg.x, tg.y) <= tg.radius) {
           this.damagePlayer(tg.dmg);
+          if (this.state !== 'playing') return;
         }
         for (const a of this.allies) {
           if (a.alive && dist(a.x, a.y, tg.x, tg.y) <= tg.radius) {
