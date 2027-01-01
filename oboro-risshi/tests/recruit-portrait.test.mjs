@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=11';
-import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=12';
+import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=12';
+import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=31';
+import { isShinobiRole } from '../js/shinobi.js?v=1';
 
 test('peer role and face tile survive save/reload and changes to name or rank', () => {
   const saved = createInitialSave();
@@ -40,14 +41,22 @@ test('all twelve same-role/gender soldiers are visually unique and exhaust base 
   }
 });
 
-test('casualty and replenishment preserve survivors face and assign a free look', () => {
+test('casualty and shortlist preserve survivors face and assign free candidate looks', () => {
   const save = createInitialSave();
   const replaced = resolveRosterAfterBattle(save.roster, { [save.roster[1].id]: {alive: false} }, 100);
-  assert.equal(replaced.roster.length, 12);
+  assert.equal(replaced.roster.length, 11);
   for (const survivor of replaced.survivors) {
     assert.deepEqual(survivor.appearance, save.roster.find(p => p.id === survivor.id).appearance);
   }
-  assert.equal(new Set(replaced.roster.map(p => JSON.stringify(p.appearance))).size, 12);
+  const candidates = replaced.recruitOffers.flatMap(o => o.candidates);
+  assert.equal(candidates.length, 3);
+  const combined = [...replaced.roster, ...candidates];
+  assert.equal(new Set(combined.map(p => p.id)).size, combined.length);
+  // Roster faces stay put; candidate faces come from the same roster pools without reusing a non-ninja look.
+  const looks = combined.filter(p => !isShinobiRole(p.appearance.role))
+    .map(p => `${p.appearance.role}:${p.appearance.tile}:${p.appearance.variant}`);
+  assert.equal(new Set(looks).size, looks.length);
+  for (const p of candidates) assert.deepEqual(recruitPortrait(p), p.appearance);
 });
 
 test('stock fictional identities use their authored gender, preserving explicit custom metadata', () => {

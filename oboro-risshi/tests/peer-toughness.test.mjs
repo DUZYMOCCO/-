@@ -25,7 +25,9 @@ test('survivors preserve bounded toughness, fresh reserves inherit none',()=>{
   const b={...a,id:'test-b',name:'B'};
   const result=resolveRosterAfterBattle([a,b],{'test-a':{alive:true,toughnessCredit:50},'test-b':{alive:false,toughnessCredit:40}});
   assert.equal(result.survivors[0].toughness,1000);
-  assert.ok(result.recruited.length>0 && result.recruited.every(p=>p.toughness===0));
+  const candidates=result.recruitOffers.flatMap(o=>o.candidates);
+  assert.ok(result.recruited.length===0);
+  assert.ok(candidates.length>0 && candidates.every(p=>p.toughness===0));
   assert.deepEqual(peerToughnessStats(100,undefined),{maxHp:100,guard:0});
   assert.deepEqual(peerToughnessStats(100,1500),{maxHp:110,guard:.15});
   const hardened={isPeer:true,alive:true,hp:100,toughnessGuard:.15};

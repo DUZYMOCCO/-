@@ -6,9 +6,9 @@ import {
   createInitialSave, normalizeSave, computeStageReward, retreatLooksLikely,
   resolveRosterAfterBattle, isStageUnlocked, normalizeMaterials, addMaterials,
   RETREAT_SECONDS, SAVE_VERSION,
-} from '../js/rules.js?v=15';
-import { BattleWorld } from '../js/world.js?v=22';
-import { OboroApp } from '../js/ui.js?v=22';
+} from '../js/rules.js?v=31';
+import { BattleWorld } from '../js/world.js?v=31';
+import { OboroApp } from '../js/ui.js?v=31';
 
 const DT = 0.05;
 const STAGE = STAGES[0];
@@ -151,7 +151,8 @@ test('retreat roster rule: missing or fallen outcomes do not survive, standers g
   outcomes[b.id] = { alive: false, battleKills: 0, toughnessCredit: 0 };
   delete outcomes[c.id]; // treated as left behind on retreat
   const res = resolveRosterAfterBattle(save.roster, outcomes, save.nextPeerSeed, { treatMissingAsFallen: true });
-  assert.equal(res.roster.length, ROSTER_SIZE);
+  assert.equal(res.roster.length, ROSTER_SIZE - 2);
+  assert.equal(res.recruitOffers.length, 2);
   assert.equal(res.roster.some(p => p.id === b.id || p.id === c.id), false);
   assert.deepEqual(res.deadList.map(d => d.name).sort(), [b.name, c.name].sort());
   const surv = res.roster.find(p => p.id === a.id);
@@ -362,9 +363,11 @@ test('departure withdraws only protagonist + standing roster peers; downed and d
   assert.equal(dead.alive, false);
   assert.equal(w.deadPeerCount, deadCountBefore + 1);
 
-  // Roster: only standing peers advanced.
+  // Roster: only standing peers advanced; the two left-behind slots stay vacant with shortlists.
   const nextRoster = res.nextSave.roster;
-  assert.equal(nextRoster.length, ROSTER_SIZE);
+  assert.equal(nextRoster.length, ROSTER_SIZE - 2);
+  assert.equal(res.nextSave.recruitOffers.length, 2);
+  assert.equal(res.recruitedPeers.length, 0);
   const wAfter = nextRoster.find(p => p.id === withdraw.peerId);
   assert.ok(wAfter, 'standing peer withdrew');
   assert.equal(wAfter.survived, before[withdraw.peerId].survived + 1);
@@ -395,7 +398,8 @@ test('departure withdraws only protagonist + standing roster peers; downed and d
   assert.deepEqual(reloaded.materials, { forgeScrap: 3 });
   assert.equal(reloaded.merit, res.nextSave.merit);
   assert.equal(reloaded.fallenCount, 2);
-  assert.equal(reloaded.roster.length, ROSTER_SIZE);
+  assert.equal(reloaded.roster.length, ROSTER_SIZE - 2);
+  assert.equal(reloaded.recruitOffers.length, 2);
 });
 
 // ---------- loot pickup ----------

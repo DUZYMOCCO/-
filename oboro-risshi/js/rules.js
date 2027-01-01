@@ -1,11 +1,33 @@
-import { assignRosterPortraits, portraitGender } from './recruit-portrait.js?v=12';
-import { isShinobiWeapon, NINJA_WEAPONS, normalizeMastery, addMastery, shinobiRoleForGender } from './shinobi.js?v=1';
+import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=12';
+import {
+  isShinobiWeapon,
+  NINJA_WEAPONS,
+  NINJA_TOOLS,
+  ALLY_HEAL,
+  MASTERY,
+  normalizeMastery,
+  addMastery,
+  shinobiRoleForGender,
+  isHealerWeapon,
+  healCooldownFor,
+  healAmountFor,
+  masteryLevel,
+  masteryHealBonus,
+  masteryTrapBonus,
+} from './shinobi.js?v=1';
 import {
   normalizeHeroClass,
   normalizeEquipment,
   normalizeGearBag,
   emptyEquipment,
   playerGearTotals,
+  peerGearTotals,
+  peerClassOf,
+  heroClassLabel,
+  GEAR_SLOTS,
+  GEAR_ITEMS,
+  QUALITY_LABELS,
+  gearEffectText,
 } from './gear.js?v=1';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
@@ -148,6 +170,179 @@ export function allySkillProfile(ally) {
   return null;
 }
 
+const WEAPON_LABELS = {
+  katana: '太刀', spear: '槍', bow: '弓', kunai: '苦無', shuriken: '手裏剣', talisman: '符',
+};
+
+function weaponLabelFor(weapon) {
+  return WEAPON_LABELS[weapon] || '太刀';
+}
+
+/** Real cooldown/multiplier numbers behind each named ally skill, shared by the detail view. */
+function allySkillDetailText(sk) {
+  if (!sk) return '';
+  const cd = String(Math.round(Number(sk.cooldown) * 10) / 10);
+  switch (sk.id) {
+    case 'peer_thrust':
+      return `槍で前方の敵を突く（間合い${sk.length}・威力×${sk.mult}・再使用${cd}秒）`;
+    case 'peer_cleave':
+      return `前方の扇範囲を薙ぎ払う（間合い${sk.range}・威力×${sk.mult}・再使用${cd}秒）`;
+    case 'peer_double':
+      return `矢${sk.arrows}本を扇状に射つ（射程${sk.range}・威力×${sk.mult}・再使用${cd}秒）`;
+    case 'toudou_cleave':
+      return `前方の扇範囲を大薙ぎし、周囲の味方を鼓舞する（間合い${sk.range}・威力×${sk.mult}・再使用${cd}秒）`;
+    case 'mio_barrier':
+      return `周囲の妖魔へ法力結界を放ち、味方を${sk.heal}回復する（範囲${sk.radius}・威力×${sk.mult}・再使用${cd}秒）`;
+    case 'genta_thrust':
+      return `踏み込む直線の突きで敵を押し返す（距離${sk.length}・威力×${sk.mult}・再使用${cd}秒）`;
+    case 'sayo_volley':
+      return `矢${sk.arrows}本を扇状に放つ（射程${sk.range}・威力×${sk.mult}・再使用${cd}秒）`;
+    default:
+      return '';
+  }
+}
+
+/**
+ * A roster peer's real battle numbers, matching BattleWorld's peer construction:
+ * toughness-bonus + gear HP, base + gear attack, and the combined physical guard.
+ */
+export function peerCombatStats(peer) {
+  const baseHp = combatMagnitude(peer?.maxHp, 1);
+  const baseAtk = combatMagnitude(peer?.atk, 1);
+  const toughness = peerToughnessStats(baseHp, peer?.toughness);
+  const gear = peerGearTotals(peer || {});
+  const gearHpBonus = Math.max(0, gear.maxHp || 0);
+  const gearAtkBonus = Math.max(0, gear.atk || 0);
+  return {
+    baseHp,
+    baseAtk,
+    toughnessHpBonus: Math.max(0, toughness.maxHp - baseHp),
+    gearHpBonus,
+    gearAtkBonus,
+    effectiveHp: combatMagnitude(toughness.maxHp + gearHpBonus, 1),
+    effectiveAtk: combatMagnitude(baseAtk + gearAtkBonus, 1),
+    guard: Math.min(0.6, Math.max(0, (toughness.guard || 0) + (gear.guard || 0))),
+    moveSpeed: gear.moveSpeed || 0,
+  };
+}
+
+/**
+ * Everything the council detail view shows about one person, from real data only.
+ * Roster peers/recruit candidates report effective HP/attack (with base breakdown);
+ * authored story NPCs keep their separate story-progress growth and base-only stats.
+ */
+export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {}) {
+  if (!unit || typeof unit !== 'object') return null;
+  const weapon = RECRUIT_WEAPONS.includes(unit.weapon) || unit.weapon === 'talisman' ? unit.weapon : 'katana';
+  const profile = storyNpc
+    ? allySkillProfile({ isStoryNpc: true, id: unit.id })
+    : allySkillProfile({ isPeer: true, survived: unit.survived || 0, weapon });
+  const skill = profile
+    ? { id: profile.id, name: profile.label, detail: allySkillDetailText(profile), cooldown: profile.cooldown, mult: profile.mult }
+    : null;
+  const classId = peerClassOf({ weapon });
+  const abilities = [];
+  const mastery = [];
+  const gear = [];
+  let hp;
+  let atk;
+  let guard = 0;
+  let growthNote;
+  let skillNote = '';
+
+  if (storyNpc) {
+    const stats = storyNpcStatsFor(unit, storyProgress);
+    hp = { kind: 'base', effective: stats.maxHp, base: stats.maxHp, toughnessBonus: 0, gearBonus: 0 };
+    atk = { kind: 'base', effective: stats.atk, base: stats.atk, gearBonus: 0 };
+    growthNote = '物語の進行で成長（名簿外）';
+  } else {
+    const stats = peerCombatStats(unit);
+    hp = {
+      kind: 'effective', effective: stats.effectiveHp, base: stats.baseHp,
+      toughnessBonus: stats.toughnessHpBonus, gearBonus: stats.gearHpBonus,
+    };
+    atk = { kind: 'effective', effective: stats.effectiveAtk, base: stats.baseAtk, gearBonus: stats.gearAtkBonus };
+    guard = stats.guard;
+    growthNote = '生還した戦数で成長（最大HP・攻撃・耐久）';
+    if (!skill) {
+      skillNote = isShinobiWeapon(weapon)
+        ? '固有技なし（忍具の働きと習熟で成長）'
+        : '固有技なし（通常攻撃のみ・古参＝生存3戦で解放）';
+    }
+    if (isHealerWeapon(weapon)) {
+      const heal = healAmountFor({ atk: stats.effectiveAtk, mastery: unit.mastery });
+      abilities.push({
+        id: 'ally_heal', name: '単体回復',
+        detail: `範囲内の最も負傷した味方1人を最大${heal}回復（射程${ALLY_HEAL.range}・再使用${healCooldownFor(weapon)}秒）`,
+      });
+    }
+    if (isShinobiWeapon(weapon)) {
+      abilities.push({
+        id: 'smoke', name: '煙',
+        detail: `敵の注意を${NINJA_TOOLS.smoke.duration}秒そらす（再使用${NINJA_TOOLS.smoke.cooldown}秒）`,
+      });
+      abilities.push({
+        id: 'powder', name: '煙球',
+        detail: `当たった敵の攻撃を${NINJA_TOOLS.powder.disrupt}秒止める（射程${NINJA_TOOLS.powder.range}・再使用${NINJA_TOOLS.powder.cooldown}秒）`,
+      });
+      abilities.push({
+        id: 'caltrops', name: '撒菱',
+        detail: `踏んだ敵の移動を${Math.round((1 - NINJA_TOOLS.caltrops.slowFactor) * 100)}%鈍らせる（${NINJA_TOOLS.caltrops.duration}秒・再使用${NINJA_TOOLS.caltrops.cooldown}秒）`,
+      });
+    }
+    const m = normalizeMastery(unit.mastery);
+    if (m.heal > 0) {
+      mastery.push({
+        id: 'heal', label: MASTERY.labels.heal, points: m.heal, level: masteryLevel(m.heal),
+        bonus: masteryHealBonus(m), detail: `回復量 +${masteryHealBonus(m)}`,
+      });
+    }
+    if (m.trap > 0) {
+      mastery.push({
+        id: 'trap', label: MASTERY.labels.trap, points: m.trap, level: masteryLevel(m.trap),
+        bonus: masteryTrapBonus(m), detail: `撒菱の持続 +${Math.round(masteryTrapBonus(m) * 0.25 * 100) / 100}秒`,
+      });
+    }
+    for (const slot of GEAR_SLOTS) {
+      const inst = unit.equipment?.[slot.id];
+      const def = inst && GEAR_ITEMS[inst.itemId];
+      if (!def || def.slot !== slot.id) continue;
+      gear.push({
+        slot: slot.id, slotLabel: slot.label, itemId: def.id, name: def.name,
+        quality: inst.quality,
+        qualityLabel: QUALITY_LABELS[Math.max(0, Math.min(QUALITY_LABELS.length - 1, Math.floor(Number(inst.quality) || 0)))],
+        effect: gearEffectText(inst.itemId, inst.quality, 'peer'),
+      });
+    }
+  }
+
+  return {
+    id: unit.id || null,
+    name: unit.name || '',
+    epithet: unit.epithet || '',
+    displayName: `${unit.epithet || ''}${unit.name || ''}`,
+    classId,
+    roleLabel: storyNpc ? (unit.role || heroClassLabel(classId)) : heroClassLabel(classId),
+    weapon,
+    weaponLabel: weaponLabelFor(weapon),
+    portrait: recruitPortrait(unit),
+    growth: storyNpc ? 'story' : 'roster',
+    growthNote,
+    survived: storyNpc ? 0 : Math.max(0, Math.floor(Number(unit.survived) || 0)),
+    kills: storyNpc ? 0 : Math.max(0, Math.floor(Number(unit.kills) || 0)),
+    level: storyNpc ? 1 : Math.max(1, Math.floor(Number(unit.level) || 1)),
+    hp,
+    atk,
+    guard,
+    guardPercent: Math.round(guard * 1000) / 10,
+    skill,
+    skillNote,
+    abilities,
+    mastery,
+    gear,
+  };
+}
+
 export function epithetForSurvived(survived) {
   const s = Math.max(0, Math.floor(Number(survived) || 0));
   for (const e of PEER_EPITHETS) {
@@ -254,14 +449,170 @@ export function createInitialRoster() {
   return assignRosterPortraits(list);
 }
 
-export function replenishRoster(roster, seedStart = 100) {
-  const clean = Array.isArray(roster) ? roster.filter(Boolean).slice(0, ROSTER_SIZE) : [];
-  const used = new Set(clean.map(p => p.name));
-  let seed = seedStart + Math.floor(Math.random() * 1000);
-  while (clean.length < ROSTER_SIZE) {
-    clean.push(createRecruitPeer(used, seed++));
+// ---- 補充候補: 欠員ごとに3人を提示し、選んだ1人だけを名簿へ入れる ----
+export const RECRUIT_SHORTLIST_SIZE = 3;
+
+function isSoldierWeapon(weapon) {
+  return weapon === 'katana' || weapon === 'spear';
+}
+
+function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
+  if (!p || typeof p !== 'object') return null;
+  if (requireIdentity && (typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || !p.name)) return null;
+  const survived = Math.max(0, Math.floor(Number(p.survived) || 0));
+  const kills = Math.max(0, Math.floor(Number(p.kills) || 0));
+  const weapon = RECRUIT_WEAPONS.includes(p.weapon) ? p.weapon : 'katana';
+  const appearanceGender = p.appearance?.role === 'kunoichi' ? 'female'
+    : p.appearance?.role === 'shinobi' ? 'male' : undefined;
+  const gender = stockPeerGender(p) || appearanceGender ||
+    (isShinobiWeapon(weapon) ? 'male' : undefined);
+  const stats = baseStatsForWeapon(weapon);
+  return {
+    id: String(p.id || `peer_norm_${index}`),
+    name: String(p.name || RECRUIT_NAMES[index % RECRUIT_NAMES.length]),
+    portraitId: null,
+    appearance: p.appearance,
+    gender,
+    weapon,
+    level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
+    survived,
+    kills,
+    toughness: boundedToughness(p.toughness),
+    mastery: normalizeMastery(p.mastery),
+    equipment: normalizeEquipment(p.equipment),
+    maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
+    atk: Math.floor(combatMagnitude(p.atk, 6, isShinobiWeapon(weapon) ? stats.atk : 9)),
+    epithet: epithetForSurvived(survived),
+    color: p.color || weaponColorFor(weapon, gender),
+    trim: p.trim || weaponTrimFor(weapon, gender),
+  };
+}
+
+function claimRecruitCandidate(peer, takenNames, takenIds) {
+  let name = peer.name;
+  let id = peer.id;
+  let n = 2;
+  while (takenNames.has(name) || takenIds.has(id)) {
+    if (takenNames.has(name)) name = `${peer.name}${n}`;
+    id = `${peer.id}_${n}`;
+    n += 1;
   }
-  return clean;
+  takenNames.add(name);
+  takenIds.add(id);
+  return name === peer.name && id === peer.id ? peer : { ...peer, name, id };
+}
+
+/**
+ * Reconciles a roster's vacancies with save-stable shortlists (ideally 3 per vacancy).
+ * Stored offers/candidates are kept as-is; missing vacancies get deterministic candidates
+ * seeded from nextPeerSeed. If no soldier (katana/spear) remains and no stored offer shows
+ * one, every shortlist is guaranteed a viable soldier candidate. Pure and idempotent.
+ */
+export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
+  const list = Array.isArray(roster) ? roster.filter(Boolean).slice(0, ROSTER_SIZE) : [];
+  const capacity = Math.max(0, ROSTER_SIZE - list.length);
+  let seed = Math.max(10, Math.floor(Number(seedStart) || 100));
+  if (capacity === 0) return { roster: list, offers: [], nextPeerSeed: seed };
+
+  const takenNames = new Set(list.map(p => p.name));
+  const takenIds = new Set(list.map(p => p.id));
+  const kept = [];
+  for (const entry of Array.isArray(rawOffers) ? rawOffers : []) {
+    if (kept.length >= capacity) break;
+    const rawCandidates = Array.isArray(entry?.candidates) ? entry.candidates : [];
+    const candidates = [];
+    for (const raw of rawCandidates) {
+      if (candidates.length >= RECRUIT_SHORTLIST_SIZE) break;
+      if (!raw || !RECRUIT_WEAPONS.includes(raw.weapon)) continue;
+      const cand = normalizeStoredPeer(raw, 0, { requireIdentity: true });
+      if (!cand || takenNames.has(cand.name) || takenIds.has(cand.id)) continue;
+      takenNames.add(cand.name);
+      takenIds.add(cand.id);
+      candidates.push(cand);
+    }
+    if (!candidates.length) continue;
+    const rawId = typeof entry?.id === 'string' && entry.id ? entry.id : '';
+    const id = rawId && !kept.some(o => o.id === rawId) ? rawId : `vac_${candidates[0].id}`;
+    kept.push({ id, candidates });
+  }
+
+  const offers = kept.map(o => ({ id: o.id, candidates: o.candidates.slice() }));
+  const newCandidate = (forced = null) => {
+    // createRecruitPeer records its chosen name; pass a copy so claiming can detect real clashes.
+    const peer = createRecruitPeer(new Set(takenNames), seed, forced);
+    seed += 1;
+    return claimRecruitCandidate(peer, takenNames, takenIds);
+  };
+
+  // Stored shortlists stay stable; only short ones are topped up to the normal size.
+  for (const offer of offers) {
+    while (offer.candidates.length < RECRUIT_SHORTLIST_SIZE) offer.candidates.push(newCandidate());
+  }
+
+  const rosterHasSoldier = list.some(p => isSoldierWeapon(p.weapon));
+  if (!rosterHasSoldier) {
+    for (const offer of offers) {
+      if (offer.candidates.some(c => isSoldierWeapon(c.weapon))) continue;
+      const soldier = newCandidate({ weapon: seed % 2 === 0 ? 'spear' : 'katana' });
+      offer.candidates = [...offer.candidates.slice(0, RECRUIT_SHORTLIST_SIZE - 1), soldier];
+    }
+  }
+
+  while (offers.length < capacity) {
+    const firstSeed = seed;
+    const candidates = [];
+    for (let k = 0; k < RECRUIT_SHORTLIST_SIZE; k++) {
+      const forced = k === 0 && !rosterHasSoldier
+        ? { weapon: seed % 2 === 0 ? 'spear' : 'katana' }
+        : null;
+      candidates.push(newCandidate(forced));
+    }
+    offers.push({ id: `vac_${firstSeed}`, candidates });
+  }
+
+  const flat = offers.flatMap(o => o.candidates);
+  const assigned = assignRosterPortraits([...list, ...flat]);
+  const rosterOut = assigned.slice(0, list.length);
+  let cursor = list.length;
+  const finalOffers = offers.map(o => {
+    const candidates = assigned.slice(cursor, cursor + o.candidates.length);
+    cursor += o.candidates.length;
+    return { id: o.id, candidates };
+  });
+  return { roster: rosterOut, offers: finalOffers, nextPeerSeed: seed };
+}
+
+/** Finds a candidate and its vacancy shortlist in the current save. */
+export function findRecruitCandidate(save, candidateId) {
+  if (!candidateId) return null;
+  for (const offer of Array.isArray(save?.recruitOffers) ? save.recruitOffers : []) {
+    const candidate = (offer?.candidates || []).find(c => c && c.id === candidateId);
+    if (candidate) return { offer, candidate };
+  }
+  return null;
+}
+
+/**
+ * Chooses one candidate for its vacancy. Pure: fills the roster slot, drops only that
+ * vacancy's shortlist, and leaves every other living member and shortlist untouched.
+ */
+export function selectRecruitCandidate(save, candidateId) {
+  const roster = Array.isArray(save?.roster) ? save.roster : [];
+  const offers = Array.isArray(save?.recruitOffers) ? save.recruitOffers : [];
+  const found = findRecruitCandidate(save, candidateId);
+  if (!found) return { ok: false, reason: 'missing_candidate', save };
+  if (roster.length >= ROSTER_SIZE) return { ok: false, reason: 'roster_full', save };
+  const { candidate } = found;
+  if (roster.some(p => p && (p.id === candidate.id || p.name === candidate.name))) {
+    return { ok: false, reason: 'duplicate', save };
+  }
+  const peer = { ...candidate, epithet: epithetForSurvived(candidate.survived) };
+  const nextSave = {
+    ...save,
+    roster: [...roster, peer],
+    recruitOffers: offers.filter(o => o !== found.offer),
+  };
+  return { ok: true, save: nextSave, peer, vacancyId: found.offer.id || null };
 }
 
 export function createInitialSave() {
@@ -288,6 +639,7 @@ export function createInitialSave() {
     equipment: emptyEquipment(),
     gearBag: [],
     roster: createInitialRoster(),
+    recruitOffers: [],
     nextPeerSeed: 100,
     skills,
   };
@@ -328,37 +680,17 @@ export function normalizeSave(raw) {
       if ((p.name === '源太' || p.name === '小夜') && p.portraitId) return false;
       return true;
     });
-    const normalizedPeers = filtered.slice(0, ROSTER_SIZE).map((p, i) => {
-      const survived = Math.max(0, Math.floor(Number(p.survived) || 0));
-      const kills = Math.max(0, Math.floor(Number(p.kills) || 0));
-      const weapon = ['katana', 'spear', 'bow', 'kunai', 'shuriken'].includes(p.weapon) ? p.weapon : 'katana';
-      const appearanceGender = p.appearance?.role === 'kunoichi' ? 'female'
-        : p.appearance?.role === 'shinobi' ? 'male' : undefined;
-      const gender = stockPeerGender(p) || appearanceGender ||
-        (isShinobiWeapon(weapon) ? 'male' : undefined);
-      const stats = baseStatsForWeapon(weapon);
-      return {
-        id: String(p.id || `peer_norm_${i}`),
-        name: String(p.name || RECRUIT_NAMES[i % RECRUIT_NAMES.length]),
-        portraitId: null,
-        appearance: p.appearance,
-        gender,
-        weapon,
-        level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
-        survived,
-        kills,
-        toughness: boundedToughness(p.toughness),
-        mastery: normalizeMastery(p.mastery),
-        equipment: normalizeEquipment(p.equipment),
-        maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
-        atk: Math.floor(combatMagnitude(p.atk, 6, isShinobiWeapon(weapon) ? stats.atk : 9)),
-        epithet: epithetForSurvived(survived),
-        color: p.color || weaponColorFor(weapon, gender),
-        trim: p.trim || weaponTrimFor(weapon, gender),
-      };
-    });
-    base.roster = assignRosterPortraits(replenishRoster(normalizedPeers, base.nextPeerSeed));
+    const normalizedPeers = filtered.slice(0, ROSTER_SIZE)
+      .map((p, i) => normalizeStoredPeer(p, i))
+      .filter(Boolean);
+    base.roster = assignRosterPortraits(normalizedPeers);
   }
+
+  // 欠員は補充せず残す。保存済みの短名簿はそのまま、無い欠員ぶんだけ同じ種から作り直す。
+  const board = reconcileRecruitBoard(base.roster, raw.recruitOffers, base.nextPeerSeed);
+  base.roster = board.roster;
+  base.recruitOffers = board.offers;
+  base.nextPeerSeed = board.nextPeerSeed;
 
   if (raw.skills && typeof raw.skills === 'object') {
     for (const s of [...BU_SKILLS, ...HOU_SKILLS]) {
@@ -679,10 +1011,9 @@ export function peerToughnessCredit(unit) {
     PEER_TOUGHNESS_PER_BATTLE);
 }
 
-export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100, { treatMissingAsFallen = false } = {}) {
+export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100, { treatMissingAsFallen = false, offers = [] } = {}) {
   const survivors = [];
   const deadList = [];
-  let seed = nextPeerSeedStart;
 
   for (const peer of roster || []) {
     const out = outcomeById?.[peer.id];
@@ -712,19 +1043,16 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
     });
   }
 
-  const used = new Set(survivors.map(p => p.name));
-  const recruited = [];
-  while (survivors.length + recruited.length < ROSTER_SIZE) {
-    recruited.push(createRecruitPeer(used, seed++));
-  }
-
-  const nextRoster = assignRosterPortraits([...survivors, ...recruited]);
+  // 自動補充はしない。欠員は残し、選ぶための短名簿だけを保存用に用意する。
+  const board = reconcileRecruitBoard(survivors, offers, nextPeerSeedStart);
   return {
-    roster: nextRoster,
-    survivors: nextRoster.slice(0, survivors.length),
+    roster: board.roster,
+    survivors: board.roster,
     deadList,
-    recruited: nextRoster.slice(survivors.length),
-    nextPeerSeed: seed,
+    recruited: [],
+    recruitOffers: board.offers,
+    vacancies: Math.max(0, ROSTER_SIZE - board.roster.length),
+    nextPeerSeed: board.nextPeerSeed,
   };
 }
 
@@ -754,7 +1082,10 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
   if (promoted) earnedPoints += 1;
 
   // 同僚パーマデス＆生還成長（撤退時は名簿に残る同行者だけが生存扱い）
-  const rosterResult = resolveRosterAfterBattle(save.roster, peerOutcomes, save.nextPeerSeed || 100, { treatMissingAsFallen: isRetreat });
+  const rosterResult = resolveRosterAfterBattle(save.roster, peerOutcomes, save.nextPeerSeed || 100, {
+    treatMissingAsFallen: isRetreat,
+    offers: save.recruitOffers,
+  });
   const fallenEntries = rosterResult.deadList.map(d => ({ name: `${d.epithet}${d.name}`, stageId: stage.id }));
   const nextFallenLog = [...fallenEntries, ...(save.fallenLog || [])].slice(0, 8);
 
@@ -778,6 +1109,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     fallenLog: nextFallenLog,
     materials: addMaterials(save.materials, won || retreated ? pickedLoot : null),
     roster: rosterResult.roster,
+    recruitOffers: rosterResult.recruitOffers,
     nextPeerSeed: rosterResult.nextPeerSeed,
   };
 
@@ -795,5 +1127,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     deadPeers: rosterResult.deadList,
     survivedPeers: rosterResult.survivors,
     recruitedPeers: rosterResult.recruited,
+    recruitOffers: rosterResult.recruitOffers,
+    vacancies: rosterResult.vacancies,
   };
 }

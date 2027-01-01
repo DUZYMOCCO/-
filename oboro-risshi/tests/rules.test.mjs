@@ -103,7 +103,7 @@ test('starting recruit is fragile and long-term ranks require 100 survived battl
   assert.equal(RANKS.find(r => r.id === 'gocho').reqBattles, 100);
 });
 
-test('peer permadeath removes fallen comrades, grows survivors, and recruits fresh replacements', () => {
+test('peer permadeath removes fallen comrades, grows survivors, and offers a shortlist instead of auto recruits', () => {
   const save = createInitialSave();
   const deadId = save.roster[0].id;
   const survivorId = save.roster[1].id;
@@ -114,8 +114,11 @@ test('peer permadeath removes fallen comrades, grows survivors, and recruits fre
   const res = resolveRosterAfterBattle(save.roster, outcomes, 200);
   assert.equal(res.deadList.length, 1);
   assert.equal(res.deadList[0].name, save.roster[0].name);
-  assert.equal(res.roster.length, ROSTER_SIZE);
+  assert.equal(res.roster.length, ROSTER_SIZE - 1);
   assert.equal(res.roster.some(p => p.id === deadId), false);
+  assert.equal(res.recruited.length, 0);
+  assert.equal(res.recruitOffers.length, 1);
+  assert.equal(res.recruitOffers[0].candidates.length, 3);
   const surv = res.roster.find(p => p.id === survivorId);
   assert.ok(surv);
   assert.equal(surv.survived, 1);
@@ -187,9 +190,11 @@ test('all 5 stages deploy large enemy armies and finite small ally contingents',
   });
   assert.equal(norm.merit, 300);
   assert.deepEqual(norm.clearedStages, [1]);
-  assert.equal(norm.roster.length, ROSTER_SIZE);
+  assert.equal(norm.roster.length, 1);
   assert.equal(norm.roster.some(p => p.id === 'peer_genta' || p.id === 'peer_sayo'), false);
   assert.equal(norm.roster.some(p => p.name === '勘八'), true);
+  assert.equal(norm.recruitOffers.length, ROSTER_SIZE - 1);
+  for (const offer of norm.recruitOffers) assert.equal(offer.candidates.length, 3);
   assert.equal(norm.skills.bu_blade, 12);
 });
 

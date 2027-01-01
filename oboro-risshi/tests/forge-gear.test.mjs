@@ -7,12 +7,13 @@ import {
   computePlayerStats,
   resolveRosterAfterBattle,
   computeStageReward,
+  selectRecruitCandidate,
   peerPhysicalHit,
   peerToughnessStats,
   SAVE_VERSION,
-} from '../js/rules.js?v=30';
-import { BattleWorld } from '../js/world.js?v=30';
-import { OboroApp } from '../js/ui.js?v=30';
+} from '../js/rules.js?v=31';
+import { BattleWorld } from '../js/world.js?v=31';
+import { OboroApp } from '../js/ui.js?v=31';
 import { storage } from '../../common/js/storage.js';
 import {
   GEAR_SLOTS,
@@ -328,15 +329,19 @@ test('casualty never transfers a fallen ally gear to the replacement', () => {
   const resolved = resolveRosterAfterBattle(withGear.roster, outcomes, withGear.nextPeerSeed);
   assert.equal(resolved.deadList.length, 1);
   assert.equal(resolved.deadList[0].name, victim.name);
-  assert.equal(resolved.roster.length, ROSTER_SIZE);
+  // Vacancies persist now: the fallen slot stays open with a 3-person shortlist (no auto lottery).
+  assert.equal(resolved.roster.length, ROSTER_SIZE - 1);
   assert.equal(resolved.roster.some(p => p.id === victim.id), false);
   assert.equal(resolved.roster.some(p => p.equipment?.torso?.itemId === 'torso_iron_do'), false, 'gear did not follow the slot to a new recruit');
-  const replacement = resolved.recruited[0];
+  assert.equal(resolved.recruited.length, 0);
+  assert.equal(resolved.recruitOffers.length, 1);
+  assert.equal(resolved.recruitOffers[0].candidates.length, 3);
+  const replacement = resolved.recruitOffers[0].candidates[0];
   assert.ok(replacement && replacement.id !== victim.id);
   assert.deepEqual(replacement.equipment, emptyEquipment());
   assert.equal(resolved.roster.find(p => p.id === survivor.id).equipment.torso, null);
 
-  // Full battle reward path preserves gear on survivors/hero and leaves replacements bare.
+  // Full battle reward path preserves gear on survivors/hero; the fallen gear is gone for good.
   const reward = computeStageReward({
     save: withGear,
     stage: STAGES[0],
@@ -352,6 +357,16 @@ test('casualty never transfers a fallen ally gear to the replacement', () => {
   assert.equal(reward.nextSave.roster.some(p => p.equipment?.torso?.itemId === 'torso_iron_do'), false);
   assert.equal(reward.nextSave.equipment.head.itemId, 'head_linen_band');
   assert.equal(reward.nextSave.gearBag.length, 0);
+  assert.equal(reward.nextSave.roster.length, ROSTER_SIZE - 1);
+  assert.equal(reward.nextSave.recruitOffers.length, 1);
+  assert.equal(reward.recruitedPeers.length, 0, 'nobody is recruited without the player choosing');
+  // Choosing a candidate fills the slot bare: the dead ally's armor never moves onto the new member.
+  const picked = selectRecruitCandidate(normalizeSave(reward.nextSave), reward.nextSave.recruitOffers[0].candidates[1].id);
+  assert.equal(picked.ok, true);
+  assert.equal(picked.save.roster.length, ROSTER_SIZE);
+  assert.equal(picked.save.recruitOffers.length, 0);
+  assert.deepEqual(picked.peer.equipment, emptyEquipment());
+  assert.equal(picked.save.roster.some(p => p.equipment?.torso?.itemId === 'torso_iron_do'), false);
 });
 
 test('previous saves migrate without loss and gear roundtrips through JSON reload', () => {
@@ -384,7 +399,9 @@ test('previous saves migrate without loss and gear roundtrips through JSON reloa
   assert.deepEqual(migrated.equipment, emptyEquipment());
   assert.deepEqual(migrated.gearBag, []);
   assert.deepEqual(migrated.materials, { forgeScrap: 7 });
-  assert.equal(migrated.roster.length, ROSTER_SIZE);
+  assert.equal(migrated.roster.length, 2);
+  assert.equal(migrated.recruitOffers.length, ROSTER_SIZE - 2);
+  for (const offer of migrated.recruitOffers) assert.equal(offer.candidates.length, 3);
   for (const entry of old.roster) {
     const peer = migrated.roster.find(p => p.id === entry.id);
     assert.ok(peer, `kept ${entry.id}`);

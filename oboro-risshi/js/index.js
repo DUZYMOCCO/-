@@ -2,13 +2,13 @@
  * 朧京立志伝 — 工房ハブ入口モジュール
  */
 import { loadCss } from '../../common/js/load-css.js';
-import { OboroApp } from './ui.js?v=30';
+import { OboroApp } from './ui.js?v=31';
 
 let activeApp = null;
 
 export default {
   async prepare() {
-    await loadCss('./oboro-risshi/css/oboro-risshi.css?v=23');
+    await loadCss('./oboro-risshi/css/oboro-risshi.css?v=24');
   },
 
   init(container, onBackToHub) {

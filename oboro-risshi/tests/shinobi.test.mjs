@@ -131,7 +131,10 @@ test('old saves migrate without roster swaps or deletions and keep per-person ma
     })),
   };
   const migrated = normalizeSave(legacy);
-  assert.equal(migrated.roster.length, ROSTER_SIZE);
+  // Old partial rosters keep their people; vacancies persist and get 3-choice shortlists.
+  assert.equal(migrated.roster.length, 8);
+  assert.equal(migrated.recruitOffers.length, ROSTER_SIZE - 8);
+  for (const offer of migrated.recruitOffers) assert.equal(offer.candidates.length, 3);
   for (const old of legacy.roster) {
     const p = migrated.roster.find(x => x.id === old.id);
     assert.ok(p, `existing teammate ${old.id} kept`);
@@ -155,27 +158,30 @@ test('old saves migrate without roster swaps or deletions and keep per-person ma
   const kept = normalizeSave({ roster: [{ ...nin, mastery: { heal: 4, trap: 2 } }] });
   assert.deepEqual(kept.roster.find(p => p.id === 'peer_17_お凛').mastery, { heal: 4, trap: 2 });
 
-  // Casualties recruit fresh peers including shinobi/kunoichi; survivors are untouched.
+  // Casualties leave vacancies with candidate shortlists including shinobi/kunoichi; survivors are untouched.
   const save = normalizeSave(createInitialSave());
   const survivor = save.roster[0];
   const outcomes = Object.fromEntries(save.roster.map(p=>[p.id,{alive:false}]));
   outcomes[survivor.id] = { alive: true, battleKills: 2, masteryEarned: { heal: 1, trap: 0 } };
   const res = resolveRosterAfterBattle(save.roster, outcomes, 96);
-  assert.equal(res.roster.length, ROSTER_SIZE);
+  assert.equal(res.roster.length, 1);
+  assert.equal(res.recruited.length, 0);
+  assert.equal(res.recruitOffers.length, ROSTER_SIZE - 1);
   const keptSurvivor = res.roster.find(p => p.id === survivor.id);
   assert.equal(keptSurvivor.name, survivor.name);
   assert.equal(keptSurvivor.weapon, survivor.weapon);
   assert.equal(keptSurvivor.gender, survivor.gender);
   assert.equal(keptSurvivor.survived, survivor.survived + 1);
   assert.equal(keptSurvivor.mastery.heal, 1);
-  // One deterministic replenishment batch need not contain every archetype.
+  // One deterministic shortlist batch need not contain every archetype.
   const recruitKeys = new Set();
   for (let start=92; start<=108; start++) {
     const batch=resolveRosterAfterBattle(save.roster,outcomes,start);
-    for (const p of batch.recruited.filter(p=>isShinobiWeapon(p.weapon))) recruitKeys.add(`${p.gender}:${p.weapon}`);
+    const candidates = batch.recruitOffers.flatMap(o => o.candidates);
+    for (const p of candidates.filter(p=>isShinobiWeapon(p.weapon))) recruitKeys.add(`${p.gender}:${p.weapon}`);
   }
   for (const key of ['male:kunai', 'male:shuriken', 'female:kunai', 'female:shuriken']) {
-    assert.ok(recruitKeys.has(key), `replenishment reaches ${key}`);
+    assert.ok(recruitKeys.has(key), `shortlists reach ${key}`);
   }
 });
 
