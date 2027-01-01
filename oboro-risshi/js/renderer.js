@@ -363,7 +363,7 @@ export class BattleRenderer {
       if (r.alive && inView(r)) drawList.push({ y: r.y, draw: () => this.drawRift(ctx, r, world.time) });
     }
     for (const d of world.dyingUnits) {
-      if (inView(d)) drawList.push({ y: d.y - 2, draw: () => this.drawDyingUnit(ctx, d) });
+      if (d.life > 0 && inView(d)) drawList.push({ y: d.y - 2, draw: () => this.drawDyingUnit(ctx, d) });
     }
     for (const a of world.allies) {
       if (a.alive && inView(a)) drawList.push({ y: a.y, draw: () => this.drawHumanUnit(ctx, a, false, world) });
@@ -620,7 +620,7 @@ export class BattleRenderer {
     const settled = face ? null : this.peerFallArt.get(d);
 
     ctx.save();
-    ctx.globalAlpha = clamp01(d.life / .50);
+    ctx.globalAlpha = d.pending ? 1 : clamp01(d.life / .50);
     ctx.translate(d.x, d.y);
     ctx.scale(d.facingX >= 0 ? 1 : -1, 1);
     if (age >= .18 || reduced) {
@@ -667,6 +667,18 @@ export class BattleRenderer {
       ctx.drawImage(settled, role * 240, 0, 240, 150, -90, -52.5, 120, 75);
     }
     ctx.restore();
+    if (d.pending && d.life > 0) {
+      const remaining = clamp01((d.rescueRemaining ?? 4) / 4);
+      ctx.save();
+      ctx.translate(d.x, d.y - 26);
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#1a1816';
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#82e7db';
+      ctx.beginPath(); ctx.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + remaining * Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(3, 0); ctx.moveTo(0, -3); ctx.lineTo(0, 3); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   drawDyingUnit(ctx, d) {

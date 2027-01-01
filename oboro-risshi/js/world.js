@@ -526,6 +526,7 @@ export class BattleWorld {
   }
 
   handleAllyDeath(ally) {
+    if (!ally.alive || ally.downed) return;
     ally.hp = 0;
     ally.alive = false;
 
@@ -553,11 +554,13 @@ export class BattleWorld {
 
     const permanentPeer = !!ally.isPeer;
     const life = permanentPeer ? 4.2 : 0.56;
-    this.dyingUnits.push({
+    const pending = permanentPeer && !ally.rescueUsed;
+    const effect = {
       kind: 'human',
       unit: { id: ally.id, weapon: ally.weapon, isPeer: permanentPeer,
         appearance: ally.appearance, gender: ally.gender },
       permanentPeer,
+      pending,
       fainted: false,
       x: ally.x,
       y: ally.y,
@@ -567,12 +570,49 @@ export class BattleWorld {
       rotDir: ally.facingX >= 0 ? -1 : 1,
       life,
       maxLife: life,
-    });
+    };
+    this.dyingUnits.push(effect);
+    if (pending) {
+      ally.attackMotion = null;
+      ally.needsRescue = false;
+      ally.downed = { effect, remaining: 4 };
+      return;
+    }
     if (!permanentPeer) {
       this.spawnBurst(ally.x, ally.y - 16, '#7f1d1d', 7, 115, 4);
       this.addDecal(ally.x, ally.y, 'ink', 'rgba(110,16,20,0.44)', 18, Math.random() * Math.PI * 2, 0.5);
     }
-    if (permanentPeer) {
+    if (permanentPeer) this.confirmPeerDeath(ally);
+  }
+
+  resolveDownedPeers(dt, won) {
+    for (const ally of this.allies) {
+      const down = ally.downed;
+      if (!down) continue;
+      down.remaining = Math.max(0, down.remaining - dt);
+      down.effect.rescueRemaining = down.remaining;
+      const dx = this.player.x - ally.x;
+      const dy = this.player.y - ally.y;
+      const nearby = this.player.hp > 0 && dx * dx + dy * dy <= 60 * 60;
+      if (won === true || (won === undefined && down.remaining > 0 && down.remaining <= 3.72 && nearby)) {
+        ally.downed = null;
+        down.effect.life = 0;
+        ally.rescueUsed = true;
+        ally.alive = true;
+        ally.hp = Math.max(1, Math.ceil(ally.maxHp * .28));
+        ally.atkTimer = Math.max(ally.atkTimer || 0, .6);
+        ally.hurtFlash = 0;
+        ally.vx = ally.vy = 0;
+      } else if (won === false || down.remaining <= 0) {
+        ally.downed = null;
+        down.effect.pending = false;
+        down.effect.life = Math.min(down.effect.maxLife - .9, Math.max(1.6, down.effect.life));
+        this.confirmPeerDeath(ally);
+      }
+    }
+  }
+
+  confirmPeerDeath(ally) {
       this.deadPeerCount++;
       if (this.deathChatterCooldown <= 0) {
         this.deathChatterCooldown = 4.5;
@@ -581,7 +621,6 @@ export class BattleWorld {
           this.queueChatter(survivor.name, `${ally.name}がやられた……！ 気を抜くな、押し返すぞ！`, 3.0, survivor);
         }
       }
-    }
   }
 
   // ---- Player Actions ----
@@ -1061,6 +1100,7 @@ export class BattleWorld {
   finishBattle(won) {
     if (this.state === 'victory' || this.state === 'defeat') return;
     this.cancelSlash();
+    this.resolveDownedPeers(0, won);
     for (const a of this.allies) a.attackMotion = null;
     this.state = won ? 'victory' : 'defeat';
 
@@ -1159,6 +1199,7 @@ export class BattleWorld {
       }
     }
 
+    this.resolveDownedPeers(dt);
     const allyGrid = buildSpatialGrid(this.allies);
     const enemyGrid = buildSpatialGrid(this.enemies);
 
