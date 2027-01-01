@@ -15,4 +15,14 @@ html.scenic-inner-clean #leaf-ocean-switch,html.scenic-inner-clean #leaf-ocean-l
 #salt-meteor-drive.used span{display:none}
 #salt-meteor-drive.held{transform:translate(-50%,2px)}
 #salt-meteor-eye[hidden],#salt-meteor-drive[hidden]{display:none}
-@media (max-width:440px){body:has(#salt-meteor-view) .field-view-tools{bottom:calc(env(safe-area-inset-bottom,0px) + 40px)}}
+@media (max-width:440px){html:not(.district-drive-ui) body:has(#salt-meteor-view) .field-view-tools{bottom:calc(env(safe-area-inset-bottom,0px) + 40px)}}
+
+/* In-game regions share the field HUD; isolated art previews keep their tools. */
+.district-drive-ui :is(#salt-meteor-eye,#salt-meteor-drive,#salt-meteor-skies,#minatoReturnLink,#leaf-forward,#ginkgo-run,#maple-run,#maple-wind){display:none!important}
+.district-drive-ui .field-view-tools{left:var(--left,12px);bottom:calc(var(--bot,13px) + 47px)}
+@media (pointer:coarse),(max-width:700px){
+ .district-drive-ui .field-view-tools{bottom:calc(var(--bot,13px) + 173px)}
+}
+@media (max-width:363px),(max-height:495px){
+ .district-drive-ui .field-view-tools{bottom:calc(var(--bot,13px) + 145px)}
+}

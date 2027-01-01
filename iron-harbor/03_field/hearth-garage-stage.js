@@ -5,7 +5,7 @@ import {garageSurface,GARAGE_LAMPS} from './hearth-garage-material.js';
 function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
 const brass=0x9c8055,iron=0x444742,dark=0x292c29,copper=0x8b6345,glass=0x344c4a,pine=0x695540;
 const rock=[0x626559,0x646157,0x747365,0x62675f,0x797871,0x72716a,0x585b54,0x6a675c];
-export function makeHearthGarage(scene,{sign}){
+export function makeHearthGarage(scene,{sign,workshopDoor=null}){
  const B=new Batch(),E=new Batch();const next=rng(745536),mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t).getHex();
  const R=()=>rock[(next()*rock.length)|0],range=(a,b)=>a+(b-a)*next();
  const box=(c,x,y,z,w,h,d,a=0,b=0,q=0,k=3)=>B.box(c,x,y,z,w,h,d,a,b,q,k);
@@ -235,9 +235,51 @@ export function makeHearthGarage(scene,{sign}){
  // Inspection lamps paint the bevel on the back doors and show depth behind the crane.
  const backLight=new T.PointLight(0xffcf92,52,16,1.70);backLight.position.set(.0,5.72,-15.1);scene.add(backLight);
  sign('ハンターギルド',0,4.10,-12.96,3.95,.51);sign('車両区  /  01',-6.78,3.31,-16.61,2.25,.46);
+ // A single rigid leaf, like the BOB hinge trial: the pivot stays at the jamb.
+ // It swings into the workshop recess, outside the walk corridor, not across it.
+ let leaf=null;
+ const frame=workshopDoor;
+ if(frame){
+  const z=frame.z,x=frame.x-.15;
+  box(0x4a4c40,x,1.12,z-.95,.35,2.24,.58);
+  box(0x4a4c40,x,1.12,z+.95,.35,2.24,.58);
+  box(0x615b45,x,2.25,z,.38,.27,2.48);
+  box(0x272c28,x-1.33,1.12,z,.16,2.24,2.42);
+  for(const side of [-1,1])box(0x525548,x-.61,1.06,z+side*.67,1.48,2.12,.12);
+  box(0x867459,x-.58,.027,z,1.49,.041,1.33);
+  glow(0xeeb674,x-.18,2.18,z,.17,.053,.44);
+  box(0x9d7750,x+.19,2.13,z-.93,.029,.075,.37);
+  const panel=new Batch();
+  panel.box(0x31433c,0,1.06,.604,.12,2.10,1.208,0,0,0,3);
+  panel.box(0x526253,.068,1.05,.60,.04,1.92,1.03,0,0,0,3);
+  for(const y of [.24,.78,1.34,1.88]){
+   panel.box(0x384b42,.095,y,.60,.05,.074,1.14,0,0,0,3);
+   for(const v of [.09,1.08])panel.box(0x91724b,.129,y,v,.025,.046,.039,0,0,0,3);
+  }
+  for(const y of [.41,1.65])panel.cyl(0x887557,.026,y,.04,.066,.27,8,0,0,0,3);
+  panel.box(0xa38860,.154,1.02,1.03,.12,.072,.18,0,0,0,3);
+  leaf=panel.mesh(null,'Roka workshop hinged leaf');
+  leaf.position.set(x+.05,.045,z-.61);
+ }
  const mat=garageSurface(),em=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
  const a=B.mesh(mat,'Hearth shared garage • textured vault and industrial forms');a.geometry.setAttribute('color',a.geometry.getAttribute('pigment'));a.geometry.deleteAttribute('pigment');
  const b=E.mesh(em,'Hearth shared garage • working lamps and mezzanine');b.geometry.setAttribute('color',b.geometry.getAttribute('pigment'));b.geometry.deleteAttribute('pigment');b.geometry.deleteAttribute('surface');
  scene.add(a,b);
- return {triangles:(a.geometry.index.count+b.geometry.index.count)/3,dispose(){for(const o of [a,b]){scene.remove(o);o.geometry.dispose();o.material.dispose();}}};
+ if(leaf){
+  leaf.material=mat;leaf.geometry.setAttribute('color',leaf.geometry.getAttribute('pigment'));leaf.geometry.deleteAttribute('pigment');scene.add(leaf);
+ }
+ let opening=0,last=null,wanted=false;
+ return {triangles:(a.geometry.index.count+b.geometry.index.count+(leaf?.geometry.index.count??0))/3,
+  workshopLeaf:leaf,
+  updateDoor(t,pose){
+   if(!leaf)return;
+   const dt=last===null?0:Math.min(.07,Math.max(0,t-last));last=t;
+   const distance=Math.hypot(pose.x-frame.x,pose.z-frame.z);
+   // Hysteresis avoids opening and closing while standing on the boundary.
+   wanted=distance<(wanted?2.55:2.02);
+   opening=T.MathUtils.clamp(opening+(wanted?1:-1)*dt/(wanted?.58:.74),0,1);
+   const eased=opening*opening*(3-2*opening),yaw=eased?-1.53*eased:0;
+   if(yaw!==leaf.rotation.y)leaf.rotation.y=yaw;
+  },
+  dispose(){for(const o of [a,b,...(leaf?[leaf]:[])]){scene.remove(o);o.geometry.dispose();}mat.dispose();em.dispose();}};
 }

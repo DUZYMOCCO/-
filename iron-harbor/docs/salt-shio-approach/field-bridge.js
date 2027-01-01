@@ -277,6 +277,7 @@ export function installSaltEntranceBridge(host, options = {}) {
       // 本編の実状態 driveProfile の車体・装甲・前面も、既存の葉の海と同じ
       // 非保存の URL 受け渡しで子画面へ渡す（本編の状態は読むだけ）。
       withSaltDriveChildParams(src, vehicleProfileFromState(host.state));
+      src.searchParams.set('v','20270101.07');
     } catch {
       return;
     }

@@ -55,9 +55,13 @@ test('initial map markup has no story/default destination and keeps the HUD outs
   assert.match(map,/<h1 id="field-menu-title">地図<\/h1>/);
   assert.match(map,/<h2 id="map-title">行き先を選ぶ<\/h2>/);
   assert.match(map,/<p id="map-text">地図の地点をタップすると、距離と説明が出ます。<\/p>/);
+  assert.match(primary,/<p id="map-transfer-route" class="map-transfer-route" hidden><\/p>/);
+  const travelActions=primary.match(/<div class="map-route-actions" hidden>([\s\S]*?)<\/div>/)?.[1];
+  assert.ok(travelActions?.includes('id="field-pin"') && travelActions.includes('id="field-fast-travel"'),
+    'road guidance and fast travel share the selected destination');
   assert.match(primary,/<button id="field-pin" type="button" disabled>地点を選ぶ<\/button>/);
   assert.match(primary,/<button id="field-fast-travel" type="button" aria-describedby="map-fast-status" disabled>高速移動<\/button>/);
-  assert.match(primary,/<button id="field-follow" type="button" disabled>目的地なし<\/button>/);
+  assert.match(primary,/<button id="field-follow" type="button" disabled hidden>目的地なし<\/button>/);
   assert.match(primary,/<p id="map-fast-status" role="status" aria-live="polite"><\/p>/);
   assert.ok(html.indexOf('<section id="field-menu"')>html.indexOf('<main id="field-hud">'),'map remains a separate dialog');
   assert.ok(html.includes('<main id="field-hud">'),'other HUD lane is not removed or replaced by this markup');

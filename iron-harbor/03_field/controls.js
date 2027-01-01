@@ -1,3 +1,4 @@
+import {bindDriveTouch} from './drive-touch.js';
 import {installFieldView} from '../integration/field-view.js';
 import {markers,byId,angle,distance,roads,clamp,settlementAt} from './world.js';
 import {SEA_ROUTE_MARKERS} from './sea-routes.js';
@@ -167,9 +168,9 @@ export function fieldBuildText(build){
 // Normal-screen version label: read the existing build meta tag once.
 export function fieldControls(host,callbacks){
   const s=host.state;
-  const keys=new Set(),pedals=new Map(),stick={id:null,x:0,y:0};
+  const keys=new Set();
   const menu=q('#field-menu'),action=q('#field-action'),secondaryAction=q('#field-action-secondary'),turn=q('#field-turn'),hint=q('#field-hint');
-  const pad=q('#drive-pad'),thumb=q('#drive-stick'),msg=q('#field-message'),meterUnit=q('#field-meter-unit');
+  const msg=q('#field-message'),meterUnit=q('#field-meter-unit');
   const buildLabel=q('#field-build'),buildMeta=document.querySelector('meta[name="iron-harbor-build"]');
   if(buildLabel&&buildMeta?.getAttribute)buildLabel.textContent=fieldBuildText(buildMeta.getAttribute('content'));
   let timeout=null,dismissOnTurn=false,open=false,selected=null;
@@ -201,50 +202,14 @@ export function fieldControls(host,callbacks){
     const next=facingRoute(headingError(s,waypoint))?pressForwardAgain:'切り返して工房へ';
     toast('鉄片 ×2 回収　'+next,1800,{untilTurn:true});
   }
-  function resetStick(){
-    stick.id=null;stick.x=stick.y=0;thumb.style.transform='none';
-  }
-  function releasePointers(){
-    resetStick();pedals.clear();
-    document.querySelectorAll('#drive-pedals .held').forEach(el=>el.classList.remove('held'));
-  }
+  const touch=bindDriveTouch(document,{blocked:()=>host.paused});
+  const releasePointers=touch.clear;
   function release(){releasePointers();keys.clear();}
-  // Split view and embedded browsers can reflow without a screen rotation.
-  // Cancel the old touch targets only on an axis flip, not a URL-bar resize.
-  let portrait=innerWidth<innerHeight;
-  window.addEventListener('resize',()=>{
-    const next=innerWidth<innerHeight;
-    if(next!==portrait&&(stick.id!==null||pedals.size))releasePointers();
-    portrait=next;
-  });
   function input(){
-    const values=Array.from(pedals.values());
-    const drive=Number(keys.has('KeyW')||keys.has('ArrowUp')||values.includes(1))-Number(keys.has('KeyS')||keys.has('ArrowDown')||values.includes(-1));
-    const steer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-    return {drive:drive||stick.y,steer:steer||stick.x,brake:keys.has('ShiftLeft')||keys.has('ShiftRight')};
-  }
-  function drag(e){
-    if(e.pointerId!==stick.id)return;
-    const b=pad.getBoundingClientRect(),r=b.width*.34;
-    let x=(e.clientX-b.left-b.width*.5)/r,y=(b.top+b.height*.5-e.clientY)/r;
-    const scale=Math.max(1,Math.hypot(x,y));x/=scale;y/=scale;
-    stick.x=Math.abs(x)<.15?0:Math.sign(x)*(Math.abs(x)-.15)/.85;
-    stick.y=Math.abs(y)<.13?0:Math.sign(y)*(Math.abs(y)-.13)/.87;
-    thumb.style.transform='translate('+x*r+'px,'+-y*r+'px)';
-  }
-  pad.addEventListener('pointerdown',e=>{
-    if(stick.id!==null||host.paused)return;e.preventDefault();
-    stick.id=e.pointerId;pad.setPointerCapture(e.pointerId);drag(e);
-  });
-  pad.addEventListener('pointermove',drag);
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(ev,e=>{if(e.pointerId===stick.id)resetStick()});
-  for(const [id,dir] of [['#drive-forward',1],['#drive-back',-1]]){
-    const el=q(id);el.addEventListener('pointerdown',e=>{
-      if(host.paused)return;e.preventDefault();pedals.set(e.pointerId,dir);el.classList.add('held');el.setPointerCapture(e.pointerId);
-    });
-    for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,e=>{
-      pedals.delete(e.pointerId);if(!Array.from(pedals.values()).includes(dir))el.classList.remove('held');
-    });
+    const {steer}=touch.input();
+    const drive=Number(keys.has('KeyW')||keys.has('ArrowUp')||touch.forward)-Number(keys.has('KeyS')||keys.has('ArrowDown')||touch.back);
+    const keyboardSteer=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+    return {manualDrive:true,drive:drive||touch.stickThrottle,steer:keyboardSteer||steer,brake:keys.has('ShiftLeft')||keys.has('ShiftRight')};
   }
   // A second finger on a held pedal does not generate a click. Keep normal
   // click/keyboard behavior everywhere else, including workshop and town actions.
@@ -294,10 +259,16 @@ export function fieldControls(host,callbacks){
     fastDetail.textContent=fastTravelNote(reason,s.driveProfile,s);
   }
   function syncMapActions(){
+    const transfer=q('#map-transfer-route'),actions=q('.map-route-actions');
+    const marker=selected?byId[selected]:null;
+    transfer.hidden=!marker;
+    actions.hidden=!marker;
+    transfer.textContent=marker?fieldPlaceName(s)+' → '+marker.name:'';
+    fastButton.setAttribute('aria-label',marker?marker.name+'へ高速移動':'高速移動');
     const auto=host.autoGoal??null;
     const view=mapSelectionState(s,selected,byId,auto),follow=mapFollowState(s,arrivalHere(),byId,auto);
-    pinButton.disabled=view.pinDisabled;pinButton.textContent=view.pinLabel;
-    followButton.disabled=follow.disabled;followButton.textContent=follow.text;
+    pinButton.disabled=view.pinDisabled;pinButton.textContent=view.sameAsDestination?'案内中':'道案内を出す';
+    followButton.disabled=follow.disabled;followButton.hidden=follow.disabled;followButton.textContent=follow.text;
   }
   function choose(id){
     selected=isMapPinMarker(byId[id])?id:null;
@@ -316,6 +287,16 @@ export function fieldControls(host,callbacks){
       detail.hidden=!digNote&&(!row||!s.survey);
       detail.textContent=digNote||(!detail.hidden?row.terrain+' ｜ '+surveyStatus[stamp]
         +'。'+row.note+' 工房で '+MATERIALS[row.material]+' ×'+row.amount+'。':'');
+    }
+    const chart=q('#chart'),route=chart.querySelector('#map-selected-link');
+    const here=mapHereInfo(s).here;
+    if(route){
+      q('#map-direction-key').hidden=!selected||!here;
+      if(selected&&here){
+        const pin=mapPoint(byId[selected].x,byId[selected].z);
+        for(const [key,value] of Object.entries({x1:here.x,y1:here.z,x2:pin.x,y2:pin.z}))route.setAttribute(key,value);
+        route.style.display='';
+      }else route.style.display='none';
     }
     updateFastTravel(selected);
     syncMapActions();
@@ -427,7 +408,7 @@ export function fieldControls(host,callbacks){
     const el=q('#chart'),px=x=>mapPoint(x,0).x,pz=z=>mapPoint(0,z).z;
     const point=([x,z])=>px(x)+','+pz(z);
     const lines=roads.map(r=>'<polyline points="'+r.map(point).join(' ')+'" fill="none" stroke="#80562f" stroke-width=".56" stroke-dasharray="1.38 .5"/>').join('');
-    el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'</svg>';
+    el.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H54L50 17L24 31L0 27Z" fill="#eeeeda" opacity=".65"/><path d="M0 32Q38 22 36 46Q36 70 0 63Z" fill="#718357" opacity=".56"/><path d="M54 57Q67 48 79 56L100 44V78Q78 70 54 62Z" fill="#739599" opacity=".58"/>'+lines+'<line id="map-selected-link" vector-effect="non-scaling-stroke" stroke="#176477" stroke-width="2.4" stroke-dasharray="6 4" style="display:none"/></svg>';
     const marks=mapHereInfo(s),pins=[];
     for(const m of [...markers,...SEA_ROUTE_MARKERS]){
       if(!isMapPinMarker(m))continue;

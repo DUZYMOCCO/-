@@ -33,6 +33,7 @@ export function leafOceanFrameSrc(key, search = '') {
   const route = leafOceanRoute(key);
   const params = new URLSearchParams(search || '');
   const query=new URLSearchParams();
+  if(params.get('v')==='20270101.07')query.set('v','20270101.07');
   if(params.get('baseline')==='1')query.set('baseline','1');
   if(key==='ginkgo'&&params.get('gold-route')==='1')query.set('wide','1');
   if(key==='maple'&&params.get('maple-route')==='1')query.set('wide','1');

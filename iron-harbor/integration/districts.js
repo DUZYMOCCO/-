@@ -326,7 +326,7 @@ export function installDistricts(host,options={}){
  }
 
  function clearScene(){
-  dialog.classList.remove('scenic-frame-clean');
+  dialog.classList.remove('scenic-frame-clean','scenic-drive-host');
   session.end();
   clearNoticeTimers();
   minatoBridge?.close();minatoBridge=null;
@@ -370,10 +370,11 @@ export function installDistricts(host,options={}){
   if(!data||dialog.open)return;
   const src=new URL(data.src,root),pageOrigin=globalThis.location?.origin;
   if(pageOrigin&&src.origin!==pageOrigin)return;
-   if(key==='minato'&&!src.searchParams.has('groundDefault'))src.searchParams.set('groundDefault','b');
+   if(key==='minato'){src.searchParams.set('groundDefault','b');src.searchParams.set('v','20270101.06');}
   // The explicit map entrance starts at the same wreck-sea lane as the road portal.
   // Merely selecting the district never opens a frame or moves the parent vehicle.
   if(key==='rubble')src.searchParams.set(RUBBLE_ROAD_ARRIVAL_SWITCH,RUBBLE_ROAD_ARRIVAL_VALUE);
+  if(key==='salt'||key==='leaves')src.searchParams.set('v','20270101.07');
   if(key==='salt'){
    const armor=host.state?.driveProfile?.armor;
    if(armor==='patch'||armor==='shell'){
@@ -421,6 +422,7 @@ export function installDistricts(host,options={}){
    }catch{if(minato)minatoState='failed';}
    if(minato&&minatoState==='failed'){failMinato('scene');return;}
    if(id==='minato')attachMinato(frame);
+   if(key==='salt')nextFrame.contentWindow?.focus?.();
    session.loaded();
   });
   nextFrame.src=src;

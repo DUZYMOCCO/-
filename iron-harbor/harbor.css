@@ -14,6 +14,9 @@ body{touch-action:auto}
 #field-menu{align-items:start;grid-template-columns:minmax(0,1fr);overflow-x:hidden;overscroll-behavior:contain}
 .folio{min-width:0}
 #field-close,#field-pin,#field-fast-travel,#field-follow,#scavenge-sound{min-height:44px}
+.map-transfer-route{font-weight:700;font-size:.83rem;margin:.35rem 0;color:inherit}
+.map-route-actions[hidden]{display:none!important}
+.map-expedition-note{margin:.2rem 0 .55rem;font-size:.8rem}
 .map-route-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .map-route-actions button{flex:0 1 auto;padding-inline:9px}
 .map-route-actions #field-pin{margin-top:0}
@@ -391,3 +394,11 @@ body.seat-aiming #field-hud #field-hint{display:none}
 
 #salt-b-dialog.scenic-frame-clean .district-head,#salt-b-dialog.scenic-frame-clean .district-curtain,#leaf-route-scenery.scenic-frame-clean #leaf-route-scenery-head{display:none!important}
 #salt-b-dialog[open].scenic-frame-clean,#leaf-route-scenery.scenic-frame-clean{grid-template-rows:minmax(0,1fr)!important}
+
+/* The normal map control replaces the separate strip only when available. */
+#district-view.scenic-drive-host .district-head{display:none}
+#district-view[open].scenic-drive-host{grid-template-rows:minmax(0,1fr)}
+
+#salt-b-dialog[open].scenic-drive-host{grid-template-rows:minmax(0,1fr)}
+#salt-b-dialog.scenic-drive-host .district-head,
+#leaf-route-scenery.scenic-drive-host #leaf-route-scenery-head{display:none}

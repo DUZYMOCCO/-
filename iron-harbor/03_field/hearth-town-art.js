@@ -73,6 +73,89 @@ export function townFollowCamera(id,pose,aspect,clamp){
  else if(id==='lake')cy=Math.max(cy,TOWN_CLEARANCE.lake.floorTop+.9);
  return {x:cx,y:cy,z:cz,lookX:pose.x-sin*.56,lookY:floor+1.05+pose.pitch*.8,lookZ:pose.z-cos*.56};
 }
+// Adapted from Tokorozawa Drive's facade-interior technique: the existing
+// batched window faces shade a closed room box, never a second scene or pass.
+function applyTenementDepth(material,geometry,panes){
+ const a=geometry.attributes,pos=a.position,n=a.normal;
+ const uv=new Float32Array(pos.count*3);
+ for(const {first,end,px,py,style} of panes)for(let i=first;i<end;i++){
+   if(n.getZ(i)<.99)continue;
+   uv.set([.5+(pos.getX(i)-px)/1.09,.5+(pos.getY(i)-py)/.82,style],i*3);
+ }
+ geometry.setAttribute('roomPane',new T.BufferAttribute(uv,3));
+ const clock={value:0};
+ material.customProgramCacheKey=()=> 'hearth-tenement-pane-v2';
+ material.userData.tenementClock=clock;
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.uTenementClock=clock;
+  shader.vertexShader=shader.vertexShader
+    .replace('#include <common>',`#include <common>
+      attribute vec3 roomPane;
+      varying vec3 vRoomPane;
+      varying vec3 vPaneWorld;`)
+    .replace('#include <begin_vertex>',`#include <begin_vertex>
+      vRoomPane=roomPane;
+      vPaneWorld=(modelMatrix*vec4(transformed,1.0)).xyz;`);
+  shader.fragmentShader=shader.fragmentShader
+    .replace('#include <common>',`#include <common>
+      varying vec3 vRoomPane;
+      varying vec3 vPaneWorld;
+      uniform float uTenementClock;
+      float roomRect(vec2 p,vec2 lo,vec2 hi,float aa){
+        vec2 f=smoothstep(lo-aa,lo+aa,p)*(1.0-smoothstep(hi-aa,hi+aa,p));
+        return f.x*f.y;
+      }`)
+    .replace('#include <color_fragment>',`#include <color_fragment>
+      float aa=clamp(max(length(dFdx(vPaneWorld)),length(dFdy(vPaneWorld)))*1.2,.012,.14);
+      if(vRoomPane.z>.5){
+        vec2 p=vRoomPane.xy;
+        vec3 eye=cameraPosition-vPaneWorld;
+        vec2 ray=clamp(-eye.xy/max(eye.z,.15),vec2(-6.),vec2(6.))*vec2(.76,1.0);
+        float tx=((ray.x>=0.?1.:0.)-p.x)/(ray.x>=0.?max(ray.x,.001):min(ray.x,-.001));
+        float ty=((ray.y>=0.?1.:0.)-p.y)/(ray.y>=0.?max(ray.y,.001):min(ray.y,-.001));
+        float dep=max(0.,min(.79,min(tx,ty)));
+        vec2 back=clamp(p+ray*dep,0.,1.);
+        float isBack=smoothstep(.68,.79,dep);
+        float roomId=floor(vRoomPane.z+.5);
+        float kind=mod(roomId,4.);
+        float shelf=roomRect(back,vec2(.12,.20),vec2(.88,.26),aa);
+        float vessel=roomRect(back,vec2(.23+kind*.09,.26),vec2(.32+kind*.09,.46),aa);
+        float hanging=roomRect(back,vec2(.58,.51),vec2(.79,.79),aa)*step(1.5,kind);
+        float backShade=.67+.25*back.y;
+        float detail=.35*shelf+.33*vessel+.36*hanging;
+        // A closer layer reads as furniture, not a decal on the far wall.
+        vec2 nearP=p+ray*.36;
+        float nearMask=smoothstep(.32,.39,dep);
+        float table=roomRect(nearP,vec2(.42,.32),vec2(.91,.40),aa)
+          +roomRect(nearP,vec2(.48,.03),vec2(.53,.33),aa)
+          +roomRect(nearP,vec2(.80,.03),vec2(.85,.33),aa);
+        float chair=roomRect(nearP,vec2(.20,.29),vec2(.39,.35),aa)
+          +roomRect(nearP,vec2(.20,.31),vec2(.25,.58),aa)
+          +roomRect(nearP,vec2(.34,.07),vec2(.39,.33),aa);
+        float furniture=clamp(mix(table,chair,step(1.5,kind)),0.,1.)*nearMask;
+        float passing=0.;
+        // Only three of the twelve lit rooms ever show a passing silhouette.
+        if(kind>1.5&&kind<2.5){
+          float phase=fract((uTenementClock+roomId*.69)/20.);
+          float walk=smoothstep(.08,.33,phase);
+          vec2 q=p+ray*.27-vec2(mix(.08,.85,walk),.52);
+          float head=1.-smoothstep(.071-aa,.071+aa,length(q-vec2(0.,.16)));
+          float coat=1.-smoothstep(.84,1.04,length((q+vec2(0.,.12))/vec2(.099,.25)));
+          float linger=smoothstep(.07,.11,phase)*(1.-smoothstep(.31,.35,phase));
+          passing=max(head,coat)*linger*smoothstep(.23,.29,dep);
+        }
+        float curtain=(1.-smoothstep(.17-aa,.23+aa,p.x))*step(.5,mod(kind,2.));
+        float windowEdge=smoothstep(.015,.095,min(min(p.x,1.-p.x),min(p.y,1.-p.y)));
+        float glow=mix(.27,backShade-detail,isBack);
+        vec3 color=diffuseColor.rgb;
+        vec3 interior=color*max(.14,glow)*mix(.76,1.,windowEdge)*(1.-.51*furniture)*(1.-.68*passing);
+        interior=mix(interior,color*vec3(.43,.58,.57),curtain*.87);
+        // Tiny reflection at grazing angles, not a light source.
+        float grazing=1.-clamp(eye.z/max(length(eye),.001),0.,1.);
+        diffuseColor.rgb=mix(interior,color*.49,grazing*grazing*.24);
+      }`);
+ };
+}
 export function makeTownRoom(id,{rescued=0,living=false}={}){
  const [W,D,spring]=walls[id]; const scene=new T.Scene(), camera=new T.PerspectiveCamera(64,1,.08,100);
  const rich=id==='garage'||id==='guild',cavern=id==='lake',bg=cavern?0x0b1b27:rich?0x212825:0x252b30;
@@ -80,6 +163,7 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
  scene.add(new T.HemisphereLight(cavern?0x9bc6da:rich?0xbac4be:0xc6c2ae,cavern?0x414653:rich?0x5c5f52:0x9e8068,cavern?1.18:rich?1.19:1.48));
  const sun=new T.DirectionalLight(cavern?0x80c9db:rich?0xcacebf:0xffe0ae,rich?.72:1.38);sun.position.set(cavern?3:-6,9,6);scene.add(sun);
  const mesh=new Batch(),glow=new Batch(),ground=new Batch(),extras=[],labels=[];
+ const panes=[];
  let seed=4001;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),pick=a=>a[(rnd()*a.length)|0];
  const box=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>mesh.box(c,x,y,z,w,h,d,rx,ry,rz,4);
  const cyl=(c,x,y,z,r,h,n=10,rx=0,ry=0,rz=0)=>mesh.cyl(c,x,y,z,r,h,n,rx,ry,rz,4);
@@ -139,7 +223,10 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
   // Back wall with lit window, curtain, sill, door and room-number stripe.
   box(k%2?0x5c6760:0x646255,x,y+1.36,z,3.35,2.7,.38);
   box(0x4e4035,x-.7,y+.95,z+.22,.95,1.9,.11);box(0xa27c4e,x-.70,y+1.56,z+.29,.15,.10,.03);
-  box(black,x+.67,y+1.38,z+.24,1.25,.98,.14);glow.box(k%3?0xe2a35d:0xbf935b,x+.67,y+1.38,z+.32,1.09,.82,.03);
+  box(black,x+.67,y+1.38,z+.24,1.25,.98,.14);
+  const px=x+.67,py=y+1.38,first=glow.k.length;
+  glow.box(k%3?0xe2a35d:0xbf935b,px,py,z+.32,1.09,.82,.03);
+  panes.push({first,end:glow.k.length,px,py,style:panes.length+1});
   box(wood,x+.67,y+1.38,z+.35,.08,.88,.04);box(wood,x+.67,y+1.4,z+.36,1.1,.055,.04);
   box(stone,x+.67,y+.90,z+.32,1.34,.10,.3);
   if(k%2)box(0x827752,x+.25,y+1.40,z+.4,.28,.84,.045);
@@ -296,14 +383,15 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
     gl_FragColor=vec4(c,1.);}`});
   let o=new T.Mesh(water,waterMat);scene.add(o);extras.push(water,waterMat);
  }
- const enhanced=rich?makeHearthGarage(scene,{sign}):id==='crossing'?makeHearthJunction(scene):null;
+ const stops=thresholds(id,D);
+ const workshopDoor=id==='garage'?stops.find(k=>k.dest==='bench'):null;
+ const enhanced=rich?makeHearthGarage(scene,{sign,workshopDoor}):id==='crossing'?makeHearthJunction(scene):null;
  if(cavern)lake();else if(!enhanced){shell();if(id==='homes')homes();else if(id==='annex')annex();else if(id==='power'||id==='core')shaft();else if(id==='ramp')freight();else landing();}
 // The guild mezzanine posts its public WANTED as physical scenery over the counter:
 // readable from the counter on entry, no window, no new control.
 const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
  // Local footway stations. The same graph drives physical threshold interactions and
  // the optional travel menu. A split arrow on the floor stays visible as one walks.
- const stops=thresholds(id,D);
  const dock=DOCKS.find(d=>d.room===id)||null;
  const [gx,gz]=dock?clamp(dock.town.x,dock.town.z):[0,0];
  const gf=id==='ramp'?Math.max(0,(D-gz)*.08):0;
@@ -326,8 +414,8 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    const floor=id==='ramp'?(D-z)*.08:0;
    pole(iron,[x,floor+.026,z],[x,floor+1.07,z],.031);sign(ROOMS[k.dest].name.replace(/へ$/,''),x,floor+1.12,z,.99,.245);
  }
- function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));scene.add(obj);extras.push(mat,obj.geometry);}
- add(mesh,false);add(glow,true);
+ function add(b,unlit){if(!b.i.length)return;const mat=unlit?new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}):!rich&&id!=='crossing'?garageSurface({workLights:false}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});const obj=b.mesh(mat,'town-'+id);obj.geometry.setAttribute('color',obj.geometry.getAttribute('pigment'));if(unlit&&panes.length)applyTenementDepth(mat,obj.geometry,panes);scene.add(obj);extras.push(mat,obj.geometry);return mat;}
+ add(mesh,false);const glowArt=add(glow,true);
  const stage=annexStage(rescued);
  const street=living?makeStreetLife(scene,id,{stage,footHeight:(x,z)=>townFootHeight(id,x,z)}):null;
  // Candidate: the shared garage's own mechanic walks a short errand instead of
@@ -353,6 +441,8 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    return near?.dest||null;
   },arrival(from){return thresholdArrival(stops,from,clamp);},
   gateArrival(){if(!dock)return null;const [x,z,y]=clamp(gx,gz);return {x,y,z,yaw:dock.town.yaw,pitch:.015};},draw(renderer,aspect,pose,t,follow=false){
+   enhanced?.updateDoor?.(t,pose);
+   if(glowArt?.userData.tenementClock)glowArt.userData.tenementClock.value=t;
    if(waterMat){waterMat.uniforms.time.value=t;springArt?.update(t); }camera.aspect=aspect;camera.fov=aspect<.75?72:62;camera.updateProjectionMatrix();
    if(follow){
     const v=townFollowCamera(id,pose,aspect,clamp);

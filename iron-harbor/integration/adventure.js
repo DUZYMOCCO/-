@@ -305,13 +305,16 @@ export function installAdventure(host) {
     e.preventDefault();
     const base=seatView(state,mainSeat(state.crewView),host.heightAt);
     const f=state.seatFocus;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:state.seatYaw??0,pitch:state.seatPitch??0,base,focus:f};
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:state.seatYaw??0,lastYaw:state.seatYaw??0,pitch:state.seatPitch??0,base,focus:f};
     canvas.setPointerCapture(e.pointerId);
   };
   const moveAim=e=>{
     if(e.pointerId!==drag?.id||!seatedAim())return;
     const x=e.clientX-drag.x,y=e.clientY-drag.y;
     if(!drag.moved&&Math.hypot(x,y)<6)return;
+    // Keep a held look gesture continuous while forward follow rebases its local yaw.
+    const shift=(state.seatYaw??0)-drag.lastYaw;
+    drag.yaw+=Math.atan2(Math.sin(shift),Math.cos(shift));
     if(!drag.moved&&drag.focus&&!state.seatManual){
       const {base,focus}=drag,dx=focus.x-base.origin.x,dz=focus.z-base.origin.z;
       const yaw=Math.atan2(dx,-dz)-(state.townSeat?POST.heading:state.heading);
@@ -320,7 +323,7 @@ export function installAdventure(host) {
     }
     drag.moved=true;state.seatManual=true;
     const {yaw,pitch}=seatDragAngles(drag.yaw,drag.pitch,x,y,state.crewView);
-    state.seatYaw=yaw;state.seatPitch=pitch;
+    drag.lastYaw=yaw;state.seatYaw=yaw;state.seatPitch=pitch;
   };
   const endAim=e=>{if(e.pointerId===drag?.id)drag=null;};
   canvas.addEventListener('pointerdown',startAim);canvas.addEventListener('pointermove',moveAim);
