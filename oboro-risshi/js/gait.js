@@ -93,7 +93,8 @@ export const GAIT_ATLAS = {
 "toudou":{"image":"gait-toudou.webp","atlasSize":[373,263],"origin":[78.5,276.75],"scale":0.3902439024390244,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[17.0,8.0]},"farShin":{"rect":[34,2,51,44],"pivot":[22.0,11.0]},"farThigh":{"rect":[87,2,51,35],"pivot":[33.0,2.0]},"nearFoot":{"rect":[140,2,38,19],"pivot":[11.0,4.0]},"nearShin":{"rect":[2,48,51,46],"pivot":[16.0,6.0]},"nearThigh":{"rect":[55,48,43,43],"pivot":[3.0,10.0]},"torso":{"rect":[100,48,124,213],"pivot":[69.0,190.0]},"action":{"rect":[226,48,145,74],"pivot":[28.0,7.0]}},"joints":{"pelvis":[75.0,196.0],"nearHip":[91.0,196.0],"farHip":[57.0,196.0],"nearKnee":[113.0,222.0],"farKnee":[39.0,230.0],"nearAnkle":[111.0,260.0],"farAnkle":[25.0,265.0],"nearSole":[118.0,273.0],"farSole":[19.0,279.0],"action":[34.0,174.0]}},
 "mio":{"image":"gait-mio.webp","atlasSize":[344,182],"origin":[74.0,251.51999999999998],"scale":0.3816793893129771,"parts":{"farFoot":{"rect":[2,2,30,24],"pivot":[10.0,7.0]},"nearFoot":{"rect":[34,2,26,21],"pivot":[13.0,8.0]},"hem":{"rect":[62,2,96,80],"pivot":[59.0,1.0]},"torso":{"rect":[160,2,131,178],"pivot":[60.0,165.0]},"action":{"rect":[293,2,49,118],"pivot":[0.0,57.0]}},"joints":{"pelvis":[66.0,171.0],"nearHip":[55.0,174.0],"farHip":[75.0,172.0],"nearKnee":[51.0,209.0],"farKnee":[74.0,207.0],"nearAnkle":[54.0,243.0],"farAnkle":[73.0,238.0],"nearSole":[57.0,253.0],"farSole":[79.0,246.5],"hem":[66.0,171.0],"action":[93.0,95.0]}},
 "enemySword":{"image":"gait-enemy-sword.webp","atlasSize":[383,163],"origin":[78.0,231.47826086956522],"scale":0.38016528925619836,"parts":{"farFoot":{"rect":[2,2,22,22],"pivot":[11.0,6.0]},"farShin":{"rect":[26,2,40,38],"pivot":[19.0,3.0]},"farThigh":{"rect":[68,2,51,46],"pivot":[33.0,10.0]},"nearFoot":{"rect":[121,2,34,19],"pivot":[9.0,4.0]},"nearShin":{"rect":[157,2,36,40],"pivot":[19.0,3.0]},"nearThigh":{"rect":[195,2,40,43],"pivot":[11.0,12.0]},"torso":{"rect":[237,2,144,159],"pivot":[56.0,147.0]}},"joints":{"pelvis":[62.0,153.0],"nearHip":[76.0,153.0],"farHip":[48.0,153.0],"nearKnee":[91.0,180.0],"farKnee":[28.0,185.0],"nearAnkle":[88.0,215.0],"farAnkle":[17.0,220.0],"nearSole":[96.0,225.0],"farSole":[13.0,235.0]}},
-"enemySpear":{"image":"gait-enemy-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}}
+"enemySpear":{"image":"gait-enemy-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}},
+"enemyCaptain":{"image":"gait-enemy-captain.webp","atlasSize":[488,244],"origin":[105.5,301.93548387096774],"scale":0.3974358974358974,"parts":{"farFoot":{"rect":[2,2,27,23],"pivot":[16.0,6.0]},"farShin":{"rect":[31,2,55,47],"pivot":[30.0,10.0]},"farThigh":{"rect":[88,2,60,40],"pivot":[44.0,9.0]},"nearFoot":{"rect":[150,2,40,22],"pivot":[11.0,7.0]},"nearShin":{"rect":[192,2,44,44],"pivot":[28.0,9.0]},"nearThigh":{"rect":[238,2,56,35],"pivot":[20.0,8.0]},"torso":{"rect":[296,2,190,240],"pivot":[63.0,214.0]}},"joints":{"pelvis":[78.0,220.0],"nearHip":[95.0,220.0],"farHip":[59.0,221.0],"nearKnee":[114.0,246.0],"farKnee":[39.0,252.0],"nearAnkle":[110.0,282.0],"farAnkle":[22.0,289.0],"nearSole":[124.0,295.0],"farSole":[16.0,305.0]}}
 };
 /* ATLAS_JSON_END */
 
@@ -161,6 +162,9 @@ export const GAIT_ACTORS = Object.freeze({
   ...ALLIED_ACTORS,
   enemySword: Object.freeze({...ALLIED_ACTORS.sword, atlas:'enemySword'}),
   enemySpear: Object.freeze({...ALLIED_ACTORS.spear, atlas:'enemySpear'}),
+  enemyCaptain: Object.freeze({...ALLIED_ACTORS.sword, atlas:'enemyCaptain',
+    stride:50, duty:.55, lift:3.9, hipDrop:3.1, bobAmp:.44,
+    leanBase:.038, leanAmp:.009, launchDip:.78, turnLean:.045, gather:.48}),
 });
 
 // -------------------------------------------------------------- rig data ---
@@ -174,6 +178,10 @@ const SOLE_OUTLINE = {
   hero: {
     near: [[-4.6, 4.85], [3.0, 4.85], [9.6, 4.2]],
     far: [[3.2, 5.41], [-3.0, 5.41], [-8.0, 4.75]],
+  },
+  enemyCaptain: {
+    near: [[-3.1, 5.2], [7.1, 5.2], [11.7, 4.8]],
+    far: [[3.1, 6.4], [-2.7, 6.4], [-6.3, 6.0]],
   },
   toudou: {
     near: [[-2.4, 5.1], [6.2, 5.1], [9.2, 4.9]],
@@ -305,7 +313,8 @@ export function archerGaitActor(u) {
 export function isGaitArcher(u) { return archerGaitActor(u) !== null; }
 
 export function enemyGaitActor(e) {
-  if (!e || e.isYokai || e.isBoss) return null;
+  if (!e || e.isYokai) return null;
+  if (e.isBoss) return e.typeId === 'samurai_captain' && e.weapon === 'odachi' ? 'enemyCaptain' : null;
   return e.typeId === 'ashigaru' && e.weapon === 'katana' ? 'enemySword'
     : e.typeId === 'spearman' && e.weapon === 'spear' ? 'enemySpear'
     : null;
@@ -590,6 +599,10 @@ function startBrake(g, P) {
 // current facing frame. No sliding, no simultaneous hop, no dangling stagger.
 function nextBrakeStage(g, P, stepped) {
   const b = g.brake;
+  const square = P.actor === 'enemyCaptain' && Math.abs(g.ground?.mixY || 0) > .38;
+  // Turning offsets preserve a pose during the turn. As the captain closes his
+  // feet, settle back over the mirrored original stance.
+  if (square) g.pelvisOff = 0;
   const off = g.pelvisOff;
   const rest = { near: P.restNear + off, far: P.restFar + off };
   const from = {
@@ -598,18 +611,28 @@ function nextBrakeStage(g, P, stepped) {
   };
   const gap = { near: rest.near - from.near.x, far: rest.far - from.far.x };
   let move = null;
+  let reach = 1.2;
+  // A heavily armored captain takes a short closing step if a real map-depth
+  // pin was left far ahead or behind his neutral stance. Keep the other pin
+  // fixed; do not creep a planted ankle back toward the center of the sprite.
+  const squared = (b.squared || 0) | (b.squareLeg === 'near' ? 1 : b.squareLeg === 'far' ? 2 : 0);
+  const rig = square ? rigOf(P.actor) : null;
   for (const leg of LEGS) {
-    if (Math.abs(gap[leg]) > 1.2 && (!move || Math.abs(gap[leg]) > Math.abs(gap[move]))) move = leg;
+    if (square && (squared & (leg === 'near' ? 1 : 2))) continue;
+    const f = square && g.ground?.[leg];
+    const depth = f?.contact ? rig.ankle[leg][1] - f.targetY : 0;
+    const score = Math.max(Math.abs(gap[leg]), Math.abs(depth)*.85);
+    if (score > reach) { move = leg; reach = score; }
   }
   if (!move) { finishBrake(g, P, stepped); return; }
   const to = { near: { x: from.near.x, lift: 0, pitch: 0 }, far: { x: from.far.x, lift: 0, pitch: 0 } };
   to[move] = { x: rest[move], lift: 0, pitch: 0 };
   const step = { near: 0, far: 0 };
-  step[move] = clamp(Math.abs(gap[move]) / (P.lift * 3.6), 0.22, 0.55);
+  step[move] = clamp(reach / (P.lift * 3.6), 0.22, 0.55);
   g.brake = {
     stage: 'gather', t: 0, dur: P.gatherSec, from, step, to,
-    pelX: b.pelX, pelY: P.pelvisRestY, lean: 0, shift: 0, c: b.c, landingLeg: b.landingLeg,
-    settled: false,
+    pelX: square ? P.pelvisRestX : b.pelX, pelY: P.pelvisRestY, lean: 0, shift: 0, c: b.c, landingLeg: b.landingLeg,
+    settled: false, squareLeg: square ? move : null, squared,
   };
 }
 
@@ -822,13 +845,14 @@ export function gaitContactPoint(actor, leg, pitch, index, out = {}) {
 export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
   const moved = Math.hypot(dx,dy), actual = g.dist, previousDir = g.dir;
   let ground = g.ground;
+  const previousSquare = g.brake?.squareLeg;
   let mixX = ground?.mixX ?? 1, mixY = ground?.mixY ?? 0;
   if (moved > .015) {
     mixX = Math.abs(dx) / moved;
     mixY = dy / moved;
   }
   // A steep step covers less map distance than a long horizontal stride.
-  const melee = g.actor === 'sword' || g.actor === 'spear' || g.actor === 'toudou' || g.actor === 'enemySword' || g.actor === 'enemySpear';
+  const melee = g.actor === 'sword' || g.actor === 'spear' || g.actor === 'toudou' || g.actor === 'enemySword' || g.actor === 'enemySpear' || g.actor === 'enemyCaptain';
   const robe = g.actor === 'mio';
   stepGait(g, dt, moved * (1 + (robe ? 1.15 : melee ? 1.4 : .9) * Math.abs(mixY)), options);
   g.dist = actual + moved;
@@ -844,7 +868,8 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
     const rest = leg === 'near' ? P.restNear : P.restFar;
     const travel = f.x - rest;
     const raw = ankleTarget(rig, leg, rest + travel * mixX, f.lift, f.pitch, _ankleFrom);
-    const ax = x + dir*raw.x, ay = y + raw.y + travel*mixY*(robe ? .27 : melee ? .24 : .54);
+    const squareLeg = g.brake?.squareLeg === leg || (moved <= .015 && previousSquare === leg && f.contact);
+    const ax = x + dir*raw.x, ay = y + raw.y + (squareLeg ? 0 : travel*mixY*(robe ? .27 : melee ? .24 : .54));
     if (f.contact) {
       if (!foot.contact) {
         const cp = gaitContactPoint(g.actor, leg, f.pitch, undefined, _contactPoint);

@@ -4,13 +4,13 @@ import { readFile, stat } from 'node:fs/promises';
 import {
   GAIT_ACTORS, GAIT_ATLAS, createGait, stepGait, gaitPose, gaitDrawOps, rigOf, legReach,
   isGaitArcher, gaitActorFor, enemyGaitActor, cloneGait, ankleTarget, stepGaitWorld, gaitContactPoint,
-} from '../js/gait.js?v=6';
-import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=26';
-import { BattleWorld } from '../js/world.js?v=26';
+} from '../js/gait.js?v=7';
+import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=27';
+import { BattleWorld } from '../js/world.js?v=27';
 import { STAGES } from '../js/data.js?v=6';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
-const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98, enemySword:78, enemySpear:72 };
+const SPEED = { hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98, enemySword:78, enemySpear:72, enemyCaptain:86 };
 const DT = 1 / 60;
 const ASSET_DIR = new URL('../assets/sprites/', import.meta.url);
 
@@ -57,7 +57,7 @@ function saveWithFaceArcher() {
 
 test('gait atlas metadata and registration stay in sync with the baked art', async () => {
   const json = JSON.parse(await readFile(new URL('../art/gait/atlas.json', import.meta.url), 'utf8'));
-  for (const key of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio', 'enemySword', 'enemySpear']) {
+  for (const key of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio', 'enemySword', 'enemySpear', 'enemyCaptain']) {
     const at = GAIT_ATLAS[key], baked = json[key];
     assert.deepEqual(at.parts, Object.fromEntries(Object.entries(baked.parts).map(([n, p]) => [n, { rect: p.rect, pivot: p.pivot }])));
     assert.deepEqual(at.joints, baked.joints);
@@ -81,7 +81,7 @@ test('gait atlas metadata and registration stay in sync with the baked art', asy
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/battle-replay.js', import.meta.url), 'utf8'),
   ]);
-  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp', 'assets/sprites/gait-toudou.webp', 'assets/sprites/gait-mio.webp', 'assets/sprites/gait-enemy-sword.webp', 'assets/sprites/gait-enemy-spear.webp']) {
+  for (const file of ['js/gait.js', 'assets/sprites/gait-hero.webp', 'assets/sprites/gait-archer11.webp', 'assets/sprites/gait-sword.webp', 'assets/sprites/gait-spear.webp', 'assets/sprites/gait-toudou.webp', 'assets/sprites/gait-mio.webp', 'assets/sprites/gait-enemy-sword.webp', 'assets/sprites/gait-enemy-spear.webp', 'assets/sprites/gait-enemy-captain.webp']) {
     assert.ok(assets.includes(`'${file}'`), `sw-assets lists ${file}`);
   }
   assert.match(renderer, /reduced \? null : gaitActorFor\(u, isPlayer\)/);
@@ -109,7 +109,7 @@ test('all allied bow users select their matching carry rig without swapping thei
 });
 
 test('idle pose reproduces the painted rest stance exactly and never bobs', () => {
-  for (const actor of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio', 'enemySword', 'enemySpear']) {
+  for (const actor of ['hero', 'archer11', 'sword', 'spear', 'toudou', 'mio', 'enemySword', 'enemySpear', 'enemyCaptain']) {
     const rig = rigOf(actor);
     const g = createGait(actor);
     const before = gaitPose(actor, g, {});
@@ -439,7 +439,7 @@ function MAP_Y0(world) { return world.player.y; }
 
 
 test('actual rendered heel/sole pins both map axes on horizontal, vertical and diagonal movement', () => {
-  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio','enemySword','enemySpear']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
+  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio','enemySword','enemySpear','enemyCaptain']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
     const g = createGait(actor);
     let x = 420, y = 850, max = 0, contacts = 0;
     for (let i = 0; i < 180; i++) {
@@ -608,4 +608,45 @@ test('real enemies step only actual travel and their grounded poses survive repl
     assert.notEqual(unit.gait,live.gait);
   }
   assert.equal(w.enemies.find(e=>e.typeId==='archer')?.gait,undefined);
+});
+
+
+test('the black-armor captain keeps the original odachi attack and boss warning with gait', () => {
+  const w = new BattleWorld(STAGES[0],createInitialSave());
+  w.startPlaying();
+  const cap = w.spawnEnemy('samurai_captain',w.player.x+400,w.player.y);
+  assert.ok(cap?.isBoss);
+  assert.equal(enemyGaitActor(cap),'enemyCaptain');
+  assert.equal(enemyGaitActor({...cap,isYokai:true}),null);
+  assert.equal(enemyGaitActor({...cap,weapon:'katana'}),null);
+  for(let i=0;i<65;i++) w.update(DT);
+  assert.ok(cap.gait?.dist > 0);
+  const snapshot=captureBattleView(w).enemies.find(e=>e.id===cap.id);
+  assert.deepEqual(snapshot.gait,cap.gait);
+  assert.notEqual(snapshot.gait,cap.gait);
+  // Existing contact and warning path, with a predictable target and no AI crowd.
+  w.enemies=[cap]; w.allies=[]; w.player.invuln=0;
+  Object.assign(cap,{x:w.player.x+50,y:w.player.y,bossSkillTimer:0,atkTimer:0,retargetTimer:0});
+  w.update(DT);
+  assert.equal(cap.swingAnim,.24);
+  assert.equal(cap.atkTimer,cap.atkCooldown);
+  assert.ok(w.telegraphs.some(t=>t.x===w.player.x && t.y===w.player.y && !t.isYokai));
+});
+
+test('the captain gathers a planted, upright stance after stopping in map depth', () => {
+  const actor='enemyCaptain', rig=rigOf(actor);
+  for (const dirX of [-1, 1]) {
+    const g=createGait(actor); let x=400,y=850;
+    for (const [dx,dy,count] of [[dirX*1.42,0,32],[dirX*.994,.994,32],[0,-1.42,32],[0,0,80]]) {
+      for (let i=0;i<count;i++){ x+=dx; y+=dy; stepGaitWorld(g,DT,x,y,dx,dy,{dirX}); }
+    }
+    assert.equal(g.mode,'idle');
+    const pose=gaitPose(actor,g), ops=gaitDrawOps(actor,pose);
+    for(const leg of ['near','far']){
+      const foot=ops.find(o=>o.part===leg+'Foot');
+      assert.ok(pose[leg].contact);
+      assert.ok(Math.hypot(foot.x-rig.ankle[leg][0],foot.y-rig.ankle[leg][1]) < .8);
+    }
+    assert.ok(Math.hypot(pose.pelvisX-rig.pelvis[0],pose.pelvisY-rig.pelvis[1]) < 1.5);
+  }
 });

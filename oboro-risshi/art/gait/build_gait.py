@@ -199,6 +199,23 @@ MIO = {
        'hem':(66.,171.),'action':(93.,95.)},
 }
 
+# The black-armored captain has a larger, distinct source. His raised odachi,
+# grip, helmet and crest stay on the torso, clear of the articulated greaves.
+CAPTAIN = {
+    'id':'enemyCaptain','file':'gait-enemy-captain.webp',
+    'origin':(105.5,312.*(1-4/124)),'scale':124./312.,
+    'hem':piecewise([(0,232),(19,232),(25,237),(39,242),(51,246),
+                     (59,240),(82,238),(94,235),(111,235),(132,230),(211,228)]),
+    'split':lambda x,y: 'far' if x < 75 else 'near',
+    'knee':{'far':piecewise([(0,253),(53,250),(75,248)]),
+            'near':piecewise([(75,245),(111,247),(135,244),(211,244)])},
+    'footCut':{'far':289.,'near':281.}, 'xr':{'far':(0,75),'near':(75,211)},
+    'pip':None,'fillUp':20.,'fillDown':4.,'jointOverlap':8.,
+    'joints':{'pelvis':(78.,220.),'nearHip':(95.,220.),'farHip':(59.,221.),
+       'nearKnee':(114.,246.),'farKnee':(39.,252.),'nearAnkle':(110.,282.),
+       'farAnkle':(22.,289.),'nearSole':(124.,295.),'farSole':(16.,305.)},
+}
+
 TOUDOU_BLADE_UP = piecewise([(6,167),(15,171),(24,176),(31,175),(38,184),(43,192),(50,195),
                              (60,199),(70,204),(80,208),(90,213),(100,218),(110,222),
                              (120,226),(130,230),(140,233),(150,234)])
@@ -260,7 +277,7 @@ def build_parts(spec, im):
             part = named_part(spec, x, y)
             if part is not None:
                 pass
-            elif 140 <= y < (286 if spec['id']=='toudou' else 250):
+            elif 140 <= y < (im.height if spec['id'] in ('toudou','enemyCaptain') else 250):
                 part = 'torso'
                 side = split(x, y)
                 lo, hi = xr[side]
@@ -322,7 +339,7 @@ def build_parts(spec, im):
                             return
                         if locked_weapon(spec, xx, yy):
                             return
-                        if spec.get('maskId',spec['id']) in ('sword', 'spear', 'toudou','mio') and abs(xx-x) > 3:
+                        if spec.get('maskId',spec['id']) in ('sword', 'spear', 'toudou','mio','enemyCaptain') and abs(xx-x) > 3:
                             return
                         if o is not None and order[o] > my:
                             F[yy][xx] = True
@@ -449,7 +466,8 @@ def main():
           (ENEMY_SWORD, lambda: Image.open(SPRITES/'enemy_ashigaru.webp').convert('RGBA')),
           (ENEMY_SPEAR, lambda: Image.open(SPRITES/'enemy_spearman.webp').convert('RGBA')),
           (TOUDOU, lambda: Image.open(SPRITES/'officer_toudou.webp').convert('RGBA')),
-          (MIO, lambda: Image.open(SPRITES/'officer_mio.webp').convert('RGBA'))):
+          (MIO, lambda: Image.open(SPRITES/'officer_mio.webp').convert('RGBA')),
+          (CAPTAIN, lambda: Image.open(SPRITES/'enemy_captain.webp').convert('RGBA'))):
         if selected and spec['id'] not in selected:
             continue
         im = loader()

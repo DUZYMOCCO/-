@@ -1,5 +1,5 @@
 import { ALLY_MOTIONS } from './ally-motion.js?v=9';
-import { GAIT_ATLAS } from './gait.js?v=6';
+import { GAIT_ATLAS } from './gait.js?v=7';
 /**
  * 朧京立志伝 — 絵画スプライト＆地面テクスチャローダー（v0.3.0）
  * - WebP透過スプライトの事前読み込み
