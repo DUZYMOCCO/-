@@ -771,6 +771,18 @@
   font-size: 10px;
 }
 
+.ob-peer-skill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 900;
+  background: rgba(56, 189, 248, 0.25);
+  border: 1px solid rgba(125, 211, 252, 0.65);
+  color: #e0f2fe;
+}
+
 .ob-peer-meta {
   font-size: 9.5px;
   color: #c6b9a4;

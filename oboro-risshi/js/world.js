@@ -1,9 +1,9 @@
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=5';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor } from './rules.js?v=5';
-import { sfx } from './audio.js?v=5';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile } from './rules.js?v=6';
+import { sfx } from './audio.js?v=6';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -149,6 +149,7 @@ export class BattleWorld {
     this.projectiles = [];
     this.telegraphs = [];
     this.slashes = [];
+    this.thrusts = [];
     this.barriers = [];
     this.afterimages = [];
     this.particles = [];
@@ -236,6 +237,7 @@ export class BattleWorld {
         fearTimer: 0,
         inspiredTimer: 0,
         battleKills: 0,
+        skillTimer: randRange(2.8, 5.2),
         alive: true,
         needsRescue: false,
         rescueNotified: false,
@@ -273,6 +275,7 @@ export class BattleWorld {
             walkPhase: Math.random() * Math.PI * 2, swingAnim: 0, hurtFlash: 0,
             fearTimer: 0, inspiredTimer: 0, battleKills: 0,
             targetId: null, retargetTimer: Math.random() * 0.25,
+            skillTimer: randRange(3.5, 6.5),
             alive: true, needsRescue: false, rescueNotified: false,
           });
         } else {
@@ -1244,6 +1247,156 @@ export class BattleWorld {
     }
   }
 
+  tryAllySkill(a, target, d) {
+    const sk = allySkillProfile(a);
+    if (!sk || (a.skillTimer || 0) > 0) return false;
+    const p = this.player;
+    const nearPlayer = dist(a.x, a.y, p.x, p.y) <= 460;
+    const ang = Math.atan2(target.y - a.y, target.x - a.x);
+    a.facingAngle = ang;
+    if (Math.abs(Math.cos(ang)) > 0.05) a.facingX = Math.cos(ang) >= 0 ? 1 : -1;
+
+    if (sk.id === 'mio_barrier') {
+      const hasYokai = this.enemies.some(e => e.alive && e.isYokai && dist(a.x, a.y, e.x, e.y) <= sk.radius + 70);
+      let needy = 0;
+      for (const o of this.allies) {
+        if (o.alive && dist(a.x, a.y, o.x, o.y) <= sk.radius + 50 && (o.hp < o.maxHp * 0.72 || o.fearTimer > 0)) needy++;
+      }
+      if (!hasYokai && needy < 2) {
+        a.skillTimer = 1.6;
+        return false;
+      }
+      a.skillTimer = sk.cooldown;
+      a.swingAnim = 0.28;
+      this.barriers.push({ x: a.x, y: a.y, radius: sk.radius, unified: false, small: true, life: 0.68, maxLife: 0.68 });
+      // Heal & rally nearby allies + player
+      if (dist(a.x, a.y, p.x, p.y) <= sk.radius * 1.1) {
+        p.hp = Math.min(p.maxHp, p.hp + Math.round(sk.heal * 0.8));
+      }
+      for (const o of this.allies) {
+        if (!o.alive) continue;
+        if (dist(a.x, a.y, o.x, o.y) <= sk.radius * 1.15) {
+          o.hp = Math.min(o.maxHp, o.hp + sk.heal);
+          o.fearTimer = 0;
+          o.inspiredTimer = Math.max(o.inspiredTimer || 0, 4.5);
+        }
+      }
+      // Spirit damage (respects weak damage vs humans & strong ward break vs yokai!)
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        if (dist(a.x, a.y, e.x, e.y) <= sk.radius + e.radius) {
+          const res = computeDamage({
+            baseDamage: a.atk * sk.mult,
+            kind: 'spirit',
+            targetIsYokai: e.isYokai,
+            targetWard: e.ward,
+            targetBroken: e.brokenTimer > 0,
+          });
+          this.applyEnemyDamage(e, res, Math.atan2(e.y - a.y, e.x - a.x), e.isYokai ? 120 : 40, a);
+        }
+      }
+      this.addPopup(a.x, a.y - 76, sk.label, '#7dd3fc', 15, 0.9);
+      if (nearPlayer) sfx.barrier();
+      return true;
+    }
+
+    if (sk.id === 'toudou_cleave' || sk.id === 'peer_cleave') {
+      if (d > sk.range + (target.radius || 16)) return false;
+      a.skillTimer = sk.cooldown;
+      a.swingAnim = 0.28;
+      this.slashes.push({
+        x: a.x, y: a.y, angle: ang, range: sk.range, arc: sk.arc,
+        step: sk.id === 'toudou_cleave' ? 2 : 1,
+        theme: sk.id === 'toudou_cleave' ? 'crimson' : 'ally',
+        unified: false, life: 0.24, maxLife: 0.24,
+      });
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const ed = dist(a.x, a.y, e.x, e.y);
+        if (ed > sk.range + e.radius) continue;
+        if (Math.abs(angleDiff(Math.atan2(e.y - a.y, e.x - a.x), ang)) > sk.arc * 0.58) continue;
+        const res = computeDamage({
+          baseDamage: a.atk * sk.mult,
+          kind: 'physical',
+          targetIsYokai: e.isYokai,
+          targetWard: e.ward,
+          targetBroken: e.brokenTimer > 0,
+        });
+        this.applyEnemyDamage(e, res, ang, sk.id === 'toudou_cleave' ? 125 : 80, a);
+      }
+      if (sk.rallyRadius) {
+        for (const o of this.allies) {
+          if (o.alive && dist(a.x, a.y, o.x, o.y) <= sk.rallyRadius) {
+            o.fearTimer = 0;
+            o.inspiredTimer = Math.max(o.inspiredTimer || 0, 5.0);
+          }
+        }
+        this.addPopup(a.x, a.y - 82, sk.label, '#fde68a', 15, 0.9);
+      } else {
+        this.addPopup(a.x, a.y - 68, sk.label, '#e2e8f0', 12, 0.6);
+      }
+      if (nearPlayer) sfx.slash(sk.id === 'toudou_cleave' ? 2 : 1);
+      return true;
+    }
+
+    if (sk.id === 'genta_thrust' || sk.id === 'peer_thrust') {
+      if (d > sk.length + (target.radius || 16)) return false;
+      a.skillTimer = sk.cooldown;
+      a.swingAnim = 0.26;
+      a.x += Math.cos(ang) * (sk.id === 'genta_thrust' ? 14 : 9);
+      a.y += Math.sin(ang) * (sk.id === 'genta_thrust' ? 14 : 9);
+      this.resolveObstacles(a);
+      this.thrusts.push({
+        x: a.x, y: a.y, angle: ang, length: sk.length, width: sk.width,
+        color: sk.id === 'genta_thrust' ? '#7dd3fc' : '#cbd5e1',
+        life: 0.22, maxLife: 0.22,
+      });
+      const ux = Math.cos(ang);
+      const uy = Math.sin(ang);
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const rx = e.x - a.x;
+        const ry = e.y - a.y;
+        const proj = rx * ux + ry * uy;
+        const perp = Math.abs(-rx * uy + ry * ux);
+        if (proj >= -10 && proj <= sk.length + e.radius && perp <= sk.width * 0.62 + e.radius) {
+          const res = computeDamage({
+            baseDamage: a.atk * sk.mult,
+            kind: 'physical',
+            targetIsYokai: e.isYokai,
+            targetWard: e.ward,
+            targetBroken: e.brokenTimer > 0,
+          });
+          this.applyEnemyDamage(e, res, ang, sk.knock, a);
+        }
+      }
+      this.addPopup(a.x, a.y - 72, sk.label, sk.id === 'genta_thrust' ? '#bae6fd' : '#e2e8f0', sk.id === 'genta_thrust' ? 15 : 12, 0.72);
+      if (nearPlayer) sfx.slash(0);
+      return true;
+    }
+
+    if (sk.id === 'sayo_volley' || sk.id === 'peer_double') {
+      if (d > sk.range + (target.radius || 16)) return false;
+      a.skillTimer = sk.cooldown;
+      a.swingAnim = 0.24;
+      for (let i = 0; i < sk.arrows; i++) {
+        const off = (i - (sk.arrows - 1) * 0.5) * sk.spread;
+        const sa = ang + off;
+        this.projectiles.push({
+          team: 'ally', kind: 'arrow', owner: a,
+          x: a.x, y: a.y - 10,
+          vx: Math.cos(sa) * 410, vy: Math.sin(sa) * 410,
+          speed: 410, dmg: a.atk * sk.mult,
+          targetId: null, life: 1.15, radius: 7,
+        });
+      }
+      this.addPopup(a.x, a.y - 68, sk.label, sk.id === 'sayo_volley' ? '#5eead4' : '#e2e8f0', sk.id === 'sayo_volley' ? 14 : 12, 0.68);
+      if (nearPlayer) sfx.talisman();
+      return true;
+    }
+    return false;
+  }
+
   updateAllies(dt, allyGrid) {
     const p = this.player;
     for (const a of this.allies) {
@@ -1252,6 +1405,7 @@ export class BattleWorld {
       if (a.hurtFlash > 0) a.hurtFlash -= dt;
       if (a.swingAnim > 0) a.swingAnim -= dt;
       if (a.atkTimer > 0) a.atkTimer -= dt;
+      if (a.skillTimer > 0) a.skillTimer -= dt;
       if (a.fearTimer > 0) a.fearTimer -= dt;
       if (a.inspiredTimer > 0) a.inspiredTimer -= dt;
 
@@ -1313,7 +1467,9 @@ export class BattleWorld {
           if (Math.abs(dx) > 4) a.facingX = dx > 0 ? 1 : -1;
           a.facingAngle = Math.atan2(dy, dx);
 
-          if (d <= a.range + (target.radius || 16)) {
+          if (a.skillTimer <= 0 && this.tryAllySkill(a, target, d)) {
+            a.atkTimer = Math.max(a.atkTimer, 0.6);
+          } else if (d <= a.range + (target.radius || 16)) {
             if (a.atkTimer <= 0) {
               a.atkTimer = a.cooldown * (a.inspiredTimer > 0 ? 0.8 : 1.0);
               a.swingAnim = 0.2;
@@ -1588,6 +1744,8 @@ export class BattleWorld {
   updateEffects(dt) {
     for (const s of this.slashes) s.life -= dt;
     this.slashes = this.slashes.filter(s => s.life > 0);
+    for (const th of this.thrusts) th.life -= dt;
+    this.thrusts = this.thrusts.filter(th => th.life > 0);
     for (const b of this.barriers) b.life -= dt;
     this.barriers = this.barriers.filter(b => b.life > 0);
     for (const af of this.afterimages) af.life -= dt;

@@ -3,7 +3,7 @@
  * 戦闘ボタンは4つ（斬撃・破魔符・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=5';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=6';
 import {
   createInitialSave,
   normalizeSave,
@@ -13,11 +13,12 @@ import {
   upgradeSkill,
   nextRankForProgress,
   isStageUnlocked,
-} from './rules.js?v=5';
-import { BattleWorld } from './world.js?v=5';
-import { BattleRenderer } from './renderer.js?v=5';
-import { sfx, unlockSfx } from './audio.js?v=5';
-import { spriteBank } from './sprites.js?v=5';
+  allySkillProfile,
+} from './rules.js?v=6';
+import { BattleWorld } from './world.js?v=6';
+import { BattleRenderer } from './renderer.js?v=6';
+import { sfx, unlockSfx } from './audio.js?v=6';
+import { spriteBank } from './sprites.js?v=6';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
@@ -509,10 +510,11 @@ export class OboroApp {
     const rHost = this.container.querySelector('#ob-roster-grid');
     rHost.innerHTML = '';
     for (const p of this.save.roster || []) {
+      const sk = allySkillProfile({ isPeer: true, survived: p.survived, weapon: p.weapon });
       const card = document.createElement('div');
       card.className = `ob-peer-chip ${p.survived >= 3 ? 'veteran' : ''}`;
       card.innerHTML = `
-        <div class="ob-peer-name">${weaponIcon(p.weapon)} ${p.epithet ? `<span class="ob-epithet">${p.epithet}</span>` : ''}${p.name}</div>
+        <div class="ob-peer-name">${weaponIcon(p.weapon)} ${p.epithet ? `<span class="ob-epithet">${p.epithet}</span>` : ''}${p.name}${sk?.shortTag ? `<span class="ob-peer-skill">${sk.shortTag}</span>` : ''}</div>
         <div class="ob-peer-meta">生${p.survived}戦 ・ 討${p.kills}</div>
       `;
       rHost.appendChild(card);

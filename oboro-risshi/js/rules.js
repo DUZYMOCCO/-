@@ -10,7 +10,7 @@ import {
   ROSTER_SIZE,
   RECRUIT_NAMES,
   PEER_EPITHETS,
-} from './data.js?v=5';
+} from './data.js?v=6';
 
 export const SAVE_VERSION = 3;
 
@@ -54,6 +54,40 @@ export function storyNpcStatsFor(npc, storyProgress = 0) {
     maxHp: Math.round(npc.baseHp + prog * (npc.hpPerStage || 0)),
     atk: Math.round(npc.baseAtk + prog * (npc.atkPerStage || 0)),
   };
+}
+
+/**
+ * 味方NPC＆古参同僚の固有スキル定義（新兵・一般味方兵は null）
+ */
+export function allySkillProfile(ally) {
+  if (!ally) return null;
+  if (ally.isStoryNpc) {
+    switch (ally.id) {
+      case 'toudou':
+        return { id: 'toudou_cleave', label: '鬨の一閃!', cooldown: 9.5, mult: 1.85, range: 94, arc: 1.85, rallyRadius: 150 };
+      case 'mio':
+        return { id: 'mio_barrier', label: '浄化陣!', cooldown: 11.0, mult: 1.75, radius: 112, heal: 12 };
+      case 'genta':
+        return { id: 'genta_thrust', label: '突貫!', cooldown: 8.5, mult: 1.75, length: 116, width: 38, knock: 150 };
+      case 'sayo':
+        return { id: 'sayo_volley', label: '三連矢!', cooldown: 8.0, mult: 0.92, arrows: 3, spread: 0.16, range: 265 };
+      default:
+        return null;
+    }
+  }
+  if (ally.isPeer && (ally.survived || 0) >= 3) {
+    const veteran = (ally.survived || 0) >= 8;
+    const cooldown = veteran ? 8.5 : 10.5;
+    const mult = veteran ? 1.65 : 1.45;
+    if (ally.weapon === 'spear') {
+      return { id: 'peer_thrust', shortTag: '突', label: '突!', cooldown, mult, length: 86, width: 30, knock: 115 };
+    }
+    if (ally.weapon === 'bow') {
+      return { id: 'peer_double', shortTag: '連', label: '連射!', cooldown, mult: veteran ? 0.96 : 0.88, arrows: 2, spread: 0.12, range: 245 };
+    }
+    return { id: 'peer_cleave', shortTag: '薙', label: '薙!', cooldown, mult, range: 68, arc: 1.5 };
+  }
+  return null;
 }
 
 export function epithetForSurvived(survived) {

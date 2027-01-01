@@ -4,8 +4,8 @@
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=5';
-import { spriteBank } from './sprites.js?v=5';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
+import { spriteBank } from './sprites.js?v=6';
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
@@ -316,6 +316,7 @@ export class BattleRenderer {
     this.drawBarriers(ctx, world);
     this.drawShockwaves(ctx, world);
     this.drawSlashes(ctx, world);
+    this.drawThrusts(ctx, world);
 
     // 3. Dash real-silhouette cyan/indigo afterimages
     for (const af of world.afterimages) {
@@ -870,8 +871,20 @@ export class BattleRenderer {
       ctx.translate(s.x, s.y - 26);
       ctx.scale(1, GROUND_SQUASH + 0.14);
       ctx.rotate(s.angle);
-      // Outer sumi-e ink brush crescent
-      ctx.strokeStyle = s.unified ? `rgba(56, 189, 248, ${t * 0.92})` : `rgba(18, 12, 16, ${t * 0.85})`;
+      // Outer sumi-e ink brush crescent (color-coded for hero, Toudou crimson, veteran ally)
+      let outerCol = `rgba(18, 12, 16, ${t * 0.85})`;
+      let midCol = `rgba(180, 48, 36, ${t * 0.45})`;
+      if (s.unified) {
+        outerCol = `rgba(56, 189, 248, ${t * 0.92})`;
+        midCol = `rgba(253, 224, 71, ${t * 0.72})`;
+      } else if (s.theme === 'crimson') {
+        outerCol = `rgba(153, 27, 27, ${t * 0.9})`;
+        midCol = `rgba(251, 191, 36, ${t * 0.72})`;
+      } else if (s.theme === 'ally') {
+        outerCol = `rgba(30, 58, 138, ${t * 0.75})`;
+        midCol = `rgba(147, 197, 253, ${t * 0.6})`;
+      }
+      ctx.strokeStyle = outerCol;
       ctx.lineWidth = (s.step === 2 ? 30 : 20) * t;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -879,7 +892,7 @@ export class BattleRenderer {
       ctx.stroke();
 
       // Secondary dry-brush trail
-      ctx.strokeStyle = s.unified ? `rgba(253, 224, 71, ${t * 0.72})` : `rgba(180, 48, 36, ${t * 0.45})`;
+      ctx.strokeStyle = midCol;
       ctx.lineWidth = (s.step === 2 ? 14 : 9) * t;
       ctx.beginPath();
       ctx.arc(0, 0, s.range * 0.76, -s.arc * 0.46, s.arc * 0.46);
@@ -891,6 +904,33 @@ export class BattleRenderer {
       ctx.beginPath();
       ctx.arc(0, 0, s.range * 0.9, -s.arc * 0.46, s.arc * 0.46);
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawThrusts(ctx, world) {
+    for (const th of world.thrusts || []) {
+      const t = th.life / th.maxLife;
+      ctx.save();
+      ctx.translate(th.x, th.y - 26);
+      ctx.rotate(th.angle);
+      ctx.globalAlpha = t;
+      // Outer ink lance stroke
+      ctx.fillStyle = th.color || '#93c5fd';
+      ctx.beginPath();
+      ctx.moveTo(0, -th.width * 0.28 * t);
+      ctx.lineTo(th.length * (1.12 - t * 0.12), 0);
+      ctx.lineTo(0, th.width * 0.28 * t);
+      ctx.closePath();
+      ctx.fill();
+      // White piercing core
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(8, -th.width * 0.12 * t);
+      ctx.lineTo(th.length * (1.06 - t * 0.1), 0);
+      ctx.lineTo(8, th.width * 0.12 * t);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
   }

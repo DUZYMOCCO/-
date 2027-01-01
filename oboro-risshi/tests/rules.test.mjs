@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=5';
+import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=6';
 import {
   createInitialSave,
   normalizeSave,
@@ -9,6 +9,7 @@ import {
   computeDamage,
   canDeflectProjectile,
   storyNpcStatsFor,
+  allySkillProfile,
   rankForProgress,
   nextRankForProgress,
   skillUpgradeCost,
@@ -16,7 +17,7 @@ import {
   isStageUnlocked,
   resolveRosterAfterBattle,
   computeStageReward,
-} from '../js/rules.js?v=5';
+} from '../js/rules.js?v=6';
 
 test('harmony modes reward balanced Bu and Hou builds', () => {
   const unified = computeHarmony(3, 3);
@@ -222,4 +223,29 @@ test('story NPCs are separate from recruit roster and grow automatically with st
   const late = storyNpcStatsFor(genta, 4);
   assert.ok(late.maxHp > early.maxHp);
   assert.ok(late.atk > early.atk);
+});
+
+test('story NPCs and surviving veteran peers unlock weapon skills while raw recruits do not', () => {
+  assert.equal(allySkillProfile({ isStoryNpc: true, id: 'toudou' }).id, 'toudou_cleave');
+  assert.equal(allySkillProfile({ isStoryNpc: true, id: 'mio' }).id, 'mio_barrier');
+  assert.equal(allySkillProfile({ isStoryNpc: true, id: 'genta' }).id, 'genta_thrust');
+  assert.equal(allySkillProfile({ isStoryNpc: true, id: 'sayo' }).id, 'sayo_volley');
+
+  // Fresh recruit & generic extra troops have no skills
+  assert.equal(allySkillProfile({ isPeer: true, survived: 0, weapon: 'katana' }), null);
+  assert.equal(allySkillProfile({ isPeer: true, survived: 2, weapon: 'spear' }), null);
+  assert.equal(allySkillProfile({ isRecruit: true, survived: 10, weapon: 'bow' }), null);
+
+  // Veteran 3-battle peers unlock skills
+  const vetK = allySkillProfile({ isPeer: true, survived: 3, weapon: 'katana' });
+  const vetS = allySkillProfile({ isPeer: true, survived: 3, weapon: 'spear' });
+  const vetB = allySkillProfile({ isPeer: true, survived: 3, weapon: 'bow' });
+  assert.equal(vetK.shortTag, '薙');
+  assert.equal(vetS.shortTag, '突');
+  assert.equal(vetB.shortTag, '連');
+
+  // 8-battle survivor gets shorter cooldown & stronger multiplier
+  const eliteS = allySkillProfile({ isPeer: true, survived: 8, weapon: 'spear' });
+  assert.ok(eliteS.cooldown < vetS.cooldown);
+  assert.ok(eliteS.mult > vetS.mult);
 });
