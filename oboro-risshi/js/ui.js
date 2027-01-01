@@ -1,4 +1,4 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=13';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=14';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -18,7 +18,7 @@ import {
   allySkillProfile,
 } from './rules.js?v=12';
 import { BattleWorld } from './world.js?v=12';
-import { BattleRenderer } from './renderer.js?v=13';
+import { BattleRenderer } from './renderer.js?v=14';
 import { sfx, unlockSfx } from './audio.js?v=6';
 import { spriteBank } from './sprites.js?v=13';
 

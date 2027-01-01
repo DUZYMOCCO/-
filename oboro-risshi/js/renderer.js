@@ -1,3 +1,4 @@
+import { ReplayScenery } from './replay-scenery.js?v=14';
 import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.js?v=10';
 /**
  * 朧京立志伝 — iPhone 17品質 2.5D絵画「水墨×浮世絵」レンダラ（v0.3.0）
@@ -88,6 +89,7 @@ export class BattleRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.scale = 1;
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.replayScenery = new ReplayScenery(new URLSearchParams(window.location.search).get('depthScenery') !== '0');
 
     this.groundCanvas = null;
     this.decalCanvas = null;
@@ -314,6 +316,7 @@ export class BattleRenderer {
     if (this.groundCanvas) ctx.drawImage(this.groundCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
     if (world.stage.river) this.drawRiverRipples(ctx, world.stage.river, world.time);
     if (this.decalCanvas) ctx.drawImage(this.decalCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
+    if (world.replayPlayback) this.replayScenery.draw(ctx, world, this.viewW, this.viewH, this.dpr, this.reducedMotion?.matches);
 
     // 2. Ground projections: telegraphs, barriers, shockwaves, slashes
     this.drawTelegraphs(ctx, world);

@@ -131,7 +131,7 @@ export function replaySceneAt(frames, elapsed, followId) {
   }
   const curr = frames[low], next = frames[low + 1];
   const t = next ? Math.max(0, Math.min(1, (absolute-curr.at)/(next.at-curr.at))) : 0;
-  const scene = {...curr.view};
+  const scene = {...curr.view, replayPlayback:true};
   if (next && t) {
     scene.time = mix(scene.time,next.view.time,t);
     scene.allies = blendUnits(scene.allies,next.view.allies,t);
@@ -140,10 +140,15 @@ export function replaySceneAt(frames, elapsed, followId) {
     scene.camX = mix(scene.camX,next.view.camX,t);
     scene.camY = mix(scene.camY,next.view.camY,t);
   }
+  let anchorX = frames[0].view.camX, anchorY = frames[0].view.camY;
   if (followId) {
+    const first = frames[0].view.allies.find(u => u.id === followId);
+    if (first) { anchorX = first.x; anchorY = first.y - 34; }
     let follow = scene.allies.find(u => u.id === followId);
     for (let j = low - 1; !follow && j >= 0; j--) follow = frames[j].view.allies.find(u => u.id === followId);
     if (follow) { scene.camX = follow.x; scene.camY = follow.y - 34; scene.replayFocus = true; }
   }
+  scene.replaySceneryDX = scene.camX - anchorX;
+  scene.replaySceneryDY = scene.camY - anchorY;
   return scene;
 }
