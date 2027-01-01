@@ -1,4 +1,4 @@
-import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=9';
+import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.js?v=10';
 /**
  * 朧京立志伝 — iPhone 17品質 2.5D絵画「水墨×浮世絵」レンダラ（v0.3.0）
  * - 全キャラ・妖怪を透過済み手描きWebPスプライトでYソート立ち姿描画
@@ -1034,7 +1034,11 @@ export class BattleRenderer {
     for (const pr of world.projectiles) {
       const ang = Math.atan2(pr.vy, pr.vx);
       ctx.save();
-      ctx.translate(pr.x, pr.y);
+      if (pr.bowReleaseDir) {
+        const inPose = spriteBank.allyMotion.bow && !this.reducedMotion?.matches && !(pr.owner?.hurtFlash > 0);
+        const offset = bowArrowDrawOffset(1.15 - pr.life, pr.bowReleaseDir, inPose, Math.cos(ang), Math.sin(ang));
+        ctx.translate(pr.x + offset.x, pr.y + offset.y);
+      } else ctx.translate(pr.x, pr.y);
       ctx.rotate(ang);
       if (pr.kind === 'talisman') {
         ctx.save();

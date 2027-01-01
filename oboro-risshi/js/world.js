@@ -1430,6 +1430,7 @@ export class BattleWorld {
       this.projectiles.push({
         team: 'ally',
         kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
+        bowReleaseDir: a.attackMotion?.key === 'bow' ? a.attackMotion.dir : 0,
         owner: a,
         x: a.x,
         y: a.y - 10,

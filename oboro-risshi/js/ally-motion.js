@@ -27,3 +27,17 @@ export function allyMotionCell(motion) {
   if (t < windup + contact + follow + recover) return 3;
   return -1;
 }
+
+/** Presentation only. The actual projectile remains in ground-plane collision coordinates. */
+export function bowArrowDrawOffset(age, facing, inPose, cos, sin) {
+  const t = Math.min(1, Math.max(0, age / .17));
+  const launch = (1 - t) ** 2;
+  // The release cell's string is ~44 atlas pixels ahead of the foot anchor and
+  // ~126 pixels above the soles. Project from the same 240px-high, 88px base art.
+  const handX = 19;
+  const handY = inPose ? -44 : -40; // Ground arrow already starts at world y - 10.
+  return {
+    x: (facing * handX + cos * 8) * launch,
+    y: -20 + (handY + 20 + sin * 8) * launch,
+  };
+}
