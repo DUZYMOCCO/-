@@ -10,7 +10,7 @@ import {
   ROSTER_SIZE,
   RECRUIT_NAMES,
   PEER_EPITHETS,
-} from './data.js?v=4';
+} from './data.js?v=5';
 
 export const SAVE_VERSION = 3;
 

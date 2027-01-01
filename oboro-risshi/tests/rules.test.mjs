@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=4';
+import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=5';
 import {
   createInitialSave,
   normalizeSave,
@@ -16,7 +16,7 @@ import {
   isStageUnlocked,
   resolveRosterAfterBattle,
   computeStageReward,
-} from '../js/rules.js?v=4';
+} from '../js/rules.js?v=5';
 
 test('harmony modes reward balanced Bu and Hou builds', () => {
   const unified = computeHarmony(3, 3);
@@ -157,8 +157,9 @@ test('all 5 stages deploy large enemy armies and finite small ally contingents',
   assert.equal(BU_SKILLS.length, 4);
   assert.equal(HOU_SKILLS.length, 4);
 
+  assert.equal(ROSTER_SIZE, 12);
   for (const st of STAGES) {
-    assert.ok(st.alliesExtra <= 8, `stage ${st.id} should keep allies finite and outnumbered`);
+    assert.ok(st.alliesExtra >= 10 && st.alliesExtra <= 22, `stage ${st.id} should deploy sizable finite ally army`);
     let totalEnemies = 0;
     for (const wave of st.waves) {
       for (const sp of wave.spawns) {
@@ -166,7 +167,7 @@ test('all 5 stages deploy large enemy armies and finite small ally contingents',
         totalEnemies += sp.count;
       }
     }
-    assert.ok(totalEnemies >= 75, `stage ${st.id} should have large enemy armies, got ${totalEnemies}`);
+    assert.ok(totalEnemies >= 150, `stage ${st.id} should have grand enemy armies, got ${totalEnemies}`);
   }
 
   const stage1HasYokai = STAGES[0].waves.some(w => w.spawns.some(s => ENEMY_TYPES[s.type].isYokai));

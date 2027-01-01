@@ -4,8 +4,8 @@
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=4';
-import { spriteBank } from './sprites.js?v=4';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=5';
+import { spriteBank } from './sprites.js?v=5';
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
@@ -92,6 +92,21 @@ export class BattleRenderer {
     this.bakedStageId = null;
     this.bakedWithTex = false;
     this.palette = getThemePalette('daylight');
+
+    // Pre-baked soft elliptical shadow sprite (avoids 160+ radial gradients per frame!)
+    const sc = document.createElement('canvas');
+    sc.width = 96;
+    sc.height = 48;
+    const sctx = sc.getContext('2d');
+    const sg = sctx.createRadialGradient(48, 24, 2, 48, 24, 46);
+    sg.addColorStop(0, 'rgba(10, 6, 10, 0.9)');
+    sg.addColorStop(0.65, 'rgba(10, 6, 10, 0.5)');
+    sg.addColorStop(1, 'rgba(10, 6, 10, 0)');
+    sctx.fillStyle = sg;
+    sctx.beginPath();
+    sctx.ellipse(48, 24, 46, 20, 0, 0, Math.PI * 2);
+    sctx.fill();
+    this.shadowCanvas = sc;
   }
 
   resize(width, height) {
@@ -101,7 +116,8 @@ export class BattleRenderer {
     this.canvas.width = Math.round(this.viewW * this.dpr);
     this.canvas.height = Math.round(this.viewH * this.dpr);
     const shortSide = Math.min(this.viewW, this.viewH);
-    this.scale = Math.max(0.68, Math.min(1.18, shortSide / 520));
+    // Slightly wider camera framing to take in the grand army clashes
+    this.scale = Math.max(0.62, Math.min(1.14, shortSide / 580));
   }
 
   ensureTerrainBaked(stage) {
@@ -322,22 +338,30 @@ export class BattleRenderer {
       ctx.restore();
     }
 
-    // 4. Y-SORT all 2.5D standing entities, dying bodies, rifts, and props
+    // 4. Y-SORT all visible 2.5D standing entities (viewport-culled for silky 160+ unit FPS!)
+    const halfW = (this.viewW * 0.5) / this.scale + 160;
+    const halfH = (this.viewH * 0.5) / this.scale + 220;
+    const minX = world.camX - halfW;
+    const maxX = world.camX + halfW;
+    const minY = world.camY - halfH;
+    const maxY = world.camY + halfH + 80;
+    const inView = (obj) => obj.x >= minX && obj.x <= maxX && obj.y >= minY && obj.y <= maxY;
+
     const drawList = [];
     for (const pil of world.pillars) {
-      drawList.push({ y: pil.y, draw: () => this.drawPillar(ctx, pil, world.time) });
+      if (inView(pil)) drawList.push({ y: pil.y, draw: () => this.drawPillar(ctx, pil, world.time) });
     }
     for (const r of world.rifts) {
-      if (r.alive) drawList.push({ y: r.y, draw: () => this.drawRift(ctx, r, world.time) });
+      if (r.alive && inView(r)) drawList.push({ y: r.y, draw: () => this.drawRift(ctx, r, world.time) });
     }
     for (const d of world.dyingUnits) {
-      drawList.push({ y: d.y - 2, draw: () => this.drawDyingUnit(ctx, d) });
+      if (inView(d)) drawList.push({ y: d.y - 2, draw: () => this.drawDyingUnit(ctx, d) });
     }
     for (const a of world.allies) {
-      if (a.alive) drawList.push({ y: a.y, draw: () => this.drawHumanUnit(ctx, a, false, world) });
+      if (a.alive && inView(a)) drawList.push({ y: a.y, draw: () => this.drawHumanUnit(ctx, a, false, world) });
     }
     for (const e of world.enemies) {
-      if (e.alive) drawList.push({ y: e.y, draw: () => this.drawEnemy(ctx, e, world.time) });
+      if (e.alive && inView(e)) drawList.push({ y: e.y, draw: () => this.drawEnemy(ctx, e, world.time) });
     }
     drawList.push({ y: world.player.y, draw: () => this.drawHumanUnit(ctx, world.player, true, world) });
 
@@ -388,14 +412,10 @@ export class BattleRenderer {
   }
 
   drawGroundShadow(ctx, x, y, rx, alpha = 0.42) {
-    const g = ctx.createRadialGradient(x, y + 2, 2, x, y + 2, rx);
-    g.addColorStop(0, `rgba(10, 6, 10, ${alpha})`);
-    g.addColorStop(0.65, `rgba(10, 6, 10, ${alpha * 0.55})`);
-    g.addColorStop(1, 'rgba(10, 6, 10, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(x, y + 2, rx, rx * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const ry = rx * 0.42;
+    ctx.globalAlpha = Math.min(1, alpha * 1.15);
+    ctx.drawImage(this.shadowCanvas, x - rx, y + 2 - ry, rx * 2, ry * 2);
+    ctx.globalAlpha = 1;
   }
 
   drawPillar(ctx, pil, time) {

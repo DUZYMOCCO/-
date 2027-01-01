@@ -1,14 +1,14 @@
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=4';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor } from './rules.js?v=4';
-import { sfx } from './audio.js?v=4';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=5';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor } from './rules.js?v=5';
+import { sfx } from './audio.js?v=5';
 
-const MAX_ACTIVE_ENEMIES = 68;
-const MAX_PARTICLES = 140;
-const MAX_POPUPS = 48;
-const MAX_DECALS = 140;
+const MAX_ACTIVE_ENEMIES = 130;
+const MAX_PARTICLES = 180;
+const MAX_POPUPS = 60;
+const MAX_DECALS = 160;
 const HASH_CELL = 96;
 
 function clamp(v, min, max) {
@@ -242,100 +242,76 @@ export class BattleWorld {
       });
     });
 
-    // 2. 同僚名簿8名（一般新兵のみ・戦死したらパーマデスで二度と戻らない）
+    // 2. 同僚名簿12名（一般新兵のみ・前衛/後衛の整然とした陣形）
     const roster = this.save.roster || [];
-    roster.forEach((peer, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const x = clamp(this.player.x - 105 + col * 92 + randRange(-14, 14), 120, 620);
-      const y = clamp(MAP_HEIGHT * 0.28 + row * 185 + randRange(-24, 24), 140, MAP_HEIGHT - 140);
-      const label = `${peer.epithet || ''}${peer.name}`;
-      this.allies.push({
-        id: peer.id,
-        peerId: peer.id,
-        name: peer.name,
-        displayName: label,
-        epithet: peer.epithet || '',
-        survived: peer.survived || 0,
-        role: peer.weapon === 'bow' ? '弓' : peer.weapon === 'spear' ? '槍' : '太刀',
-        weapon: peer.weapon,
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        radius: 15,
-        hp: peer.maxHp,
-        maxHp: peer.maxHp,
-        atk: peer.atk,
-        speed: randRange(92, 108),
-        range: peer.weapon === 'bow' ? 235 : peer.weapon === 'spear' ? 44 : 34,
-        cooldown: peer.weapon === 'bow' ? 1.55 : peer.weapon === 'spear' ? 1.0 : 1.08,
-        atkTimer: Math.random() * 0.7,
-        color: peer.color || '#2b4c7e',
-        trim: peer.trim || '#e2e8f0',
-        isStoryNpc: false,
-        isOfficer: false,
-        isPeer: true,
-        isRecruit: false,
-        fainted: false,
-        facingX: 1,
-        facingAngle: 0,
-        walkPhase: Math.random() * Math.PI * 2,
-        swingAnim: 0,
-        hurtFlash: 0,
-        fearTimer: 0,
-        inspiredTimer: 0,
-        battleKills: 0,
-        alive: true,
-        needsRescue: false,
-        rescueNotified: false,
+    const rMelee = roster.filter(p => p.weapon !== 'bow');
+    const rBow = roster.filter(p => p.weapon === 'bow');
+    const placeAllyGroup = (list, lineX, colStep, isPeerFlag, isRecruitFlag) => {
+      const perCol = Math.max(4, Math.min(8, Math.ceil(list.length / 2)));
+      list.forEach((item, idx) => {
+        const col = Math.floor(idx / perCol);
+        const row = idx % perCol;
+        const rowsInCol = Math.min(perCol, list.length - col * perCol);
+        const yOff = (row - (rowsInCol - 1) * 0.5) * 92;
+        const x = clamp(lineX - col * colStep + randRange(-14, 14), 110, 860);
+        const y = clamp(MAP_HEIGHT * 0.5 + yOff + randRange(-18, 18), 140, MAP_HEIGHT - 140);
+        if (isPeerFlag) {
+          const label = `${item.epithet || ''}${item.name}`;
+          this.allies.push({
+            id: item.id, peerId: item.id, name: item.name, displayName: label,
+            epithet: item.epithet || '', survived: item.survived || 0,
+            role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
+            weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 15,
+            hp: item.maxHp, maxHp: item.maxHp, atk: item.atk,
+            speed: randRange(92, 108),
+            range: item.weapon === 'bow' ? 235 : item.weapon === 'spear' ? 44 : 34,
+            cooldown: item.weapon === 'bow' ? 1.55 : item.weapon === 'spear' ? 1.0 : 1.08,
+            atkTimer: Math.random() * 0.7,
+            color: item.color || '#2b4c7e', trim: item.trim || '#e2e8f0',
+            isStoryNpc: false, isOfficer: false, isPeer: true, isRecruit: false,
+            fainted: false, facingX: 1, facingAngle: 0,
+            walkPhase: Math.random() * Math.PI * 2, swingAnim: 0, hurtFlash: 0,
+            fearTimer: 0, inspiredTimer: 0, battleKills: 0,
+            targetId: null, retargetTimer: Math.random() * 0.25,
+            alive: true, needsRescue: false, rescueNotified: false,
+          });
+        } else {
+          this.allies.push({
+            id: `extra_${this.nextUnitId++}`, peerId: null, name: '味方兵', displayName: '味方兵',
+            role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
+            weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 14,
+            hp: item.weapon === 'bow' ? 68 : 84, maxHp: item.weapon === 'bow' ? 68 : 84,
+            atk: item.weapon === 'bow' ? 7 : 8,
+            speed: randRange(90, 102),
+            range: item.weapon === 'bow' ? 225 : item.weapon === 'spear' ? 40 : 32,
+            cooldown: item.weapon === 'bow' ? 1.7 : 1.15,
+            atkTimer: Math.random() * 0.8,
+            color: '#2c415e', trim: '#cbd5e1',
+            isStoryNpc: false, isOfficer: false, isPeer: false, isRecruit: isRecruitFlag,
+            fainted: false, facingX: 1, facingAngle: 0,
+            walkPhase: Math.random() * Math.PI * 2, swingAnim: 0, hurtFlash: 0,
+            fearTimer: 0, inspiredTimer: 0, battleKills: 0,
+            targetId: null, retargetTimer: Math.random() * 0.25,
+            alive: true, needsRescue: false, rescueNotified: false,
+          });
+        }
       });
-    });
+    };
+    placeAllyGroup(rMelee, 560, 56, true, false);
+    placeAllyGroup(rBow, 320, 48, true, false);
 
-    // 3. 有限の一般味方兵（補充なし）
-    const extraCount = this.stage.alliesExtra || 2;
+    // 3. 有限の一般味方兵（前衛・後衛の横隊・補充なし）
+    const extraCount = this.stage.alliesExtra || 12;
+    const eMelee = [];
+    const eBow = [];
     for (let i = 0; i < extraCount; i++) {
-      const roll = i % 3;
-      const weapon = roll === 0 ? 'bow' : roll === 1 ? 'spear' : 'katana';
-      this.allies.push({
-        id: `extra_${this.nextUnitId++}`,
-        peerId: null,
-        name: '味方兵',
-        displayName: '味方兵',
-        role: weapon === 'bow' ? '弓' : weapon === 'spear' ? '槍' : '太刀',
-        weapon,
-        x: clamp(this.player.x - 190 + (i % 2) * 76 + randRange(-14, 14), 110, 560),
-        y: clamp(MAP_HEIGHT * 0.25 + (i / Math.max(1, extraCount - 1)) * (MAP_HEIGHT * 0.5) + randRange(-20, 20), 140, MAP_HEIGHT - 140),
-        vx: 0,
-        vy: 0,
-        radius: 14,
-        hp: weapon === 'bow' ? 68 : 84,
-        maxHp: weapon === 'bow' ? 68 : 84,
-        atk: weapon === 'bow' ? 7 : 8,
-        speed: randRange(90, 102),
-        range: weapon === 'bow' ? 225 : weapon === 'spear' ? 40 : 32,
-        cooldown: weapon === 'bow' ? 1.7 : 1.15,
-        atkTimer: Math.random() * 0.8,
-        color: '#2c415e',
-        trim: '#cbd5e1',
-        isStoryNpc: false,
-        isOfficer: false,
-        isPeer: false,
-        isRecruit: true,
-        fainted: false,
-        facingX: 1,
-        facingAngle: 0,
-        walkPhase: Math.random() * Math.PI * 2,
-        swingAnim: 0,
-        hurtFlash: 0,
-        fearTimer: 0,
-        inspiredTimer: 0,
-        battleKills: 0,
-        alive: true,
-        needsRescue: false,
-        rescueNotified: false,
-      });
+      const roll = i % 4;
+      const weapon = roll === 0 ? 'bow' : roll % 2 === 0 ? 'spear' : 'katana';
+      if (weapon === 'bow') eBow.push({ weapon });
+      else eMelee.push({ weapon });
     }
+    placeAllyGroup(eMelee, 480, 62, false, true);
+    placeAllyGroup(eBow, 240, 54, false, true);
   }
 
   initAmbient() {
@@ -437,8 +413,8 @@ export class BattleWorld {
   startPlaying() {
     if (this.state === 'intro') {
       this.state = 'playing';
-      // 開戦と同時に第1波の敵大軍を横隊で一斉展開！
-      this.spawnFormationBatch(this.spawnQueue.length, 1080, 620, true);
+      // 開戦と同時に第1波の敵大軍（最大66体）を広大な横隊陣形で一斉展開！
+      this.spawnFormationBatch(this.spawnQueue.length, 1220, 920, true);
     }
   }
 
@@ -648,6 +624,8 @@ export class BattleWorld {
     let hitAny = false;
     let resistedAny = false;
     let brokeAny = false;
+    this._slashSpiritGained = 0;
+    this._slashSpiritCap = Math.round(this.stats.spiritGainPerHit * 2.6);
 
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -925,7 +903,12 @@ export class BattleWorld {
 
     const fromPlayer = killerActor === 'player';
     if (fromPlayer) {
-      const spiritGain = res.spiritIneffective ? 0 : this.stats.spiritGainPerHit * (res.resisted ? 0.4 : 1);
+      let spiritGain = res.spiritIneffective ? 0 : this.stats.spiritGainPerHit * (res.resisted ? 0.4 : 1);
+      if (this._slashSpiritCap > 0) {
+        const remain = Math.max(0, this._slashSpiritCap - (this._slashSpiritGained || 0));
+        spiritGain = Math.min(spiritGain, remain);
+        this._slashSpiritGained = (this._slashSpiritGained || 0) + spiritGain;
+      }
       this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + spiritGain);
       this.combo++;
       this.comboTimer = 2.6;
@@ -1138,12 +1121,12 @@ export class BattleWorld {
       }
     }
 
-    // Spawn remaining wave reinforcements in squad batches (4–6 at once)
-    if (this.spawnQueue.length > 0 && this.enemies.length < MAX_ACTIVE_ENEMIES - 8) {
+    // Spawn remaining wave reinforcements in squad batches (up to 16 at once)
+    if (this.spawnQueue.length > 0 && this.enemies.length < MAX_ACTIVE_ENEMIES - 12) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnFormationBatch(10, 1860, 760, false);
-        this.spawnTimer = 2.6;
+        this.spawnFormationBatch(16, 2240, 1020, false);
+        this.spawnTimer = 2.4;
       }
     }
 
@@ -1173,7 +1156,7 @@ export class BattleWorld {
           this.showWaveBanner(`第${nextNum}陣 襲来！`, nextNum === this.stage.waves.length ? '敵主力が押し寄せる！' : '大軍が一斉に突撃してくる！', 2.4);
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.1));
           // Next wave arrives immediately as an overwhelming formation
-          this.spawnFormationBatch(Math.min(this.spawnQueue.length, 32), 1820, 780, false);
+          this.spawnFormationBatch(Math.min(this.spawnQueue.length, 56), 2160, 1040, false);
         } else {
           this.finishBattle(true);
         }
@@ -1312,7 +1295,17 @@ export class BattleWorld {
           moveY = dy / d;
         }
       } else {
-        const target = this.findNearestHostile(a.x, a.y, 700);
+        // AI retarget throttle for smooth 160+ unit performance
+        a.retargetTimer = (a.retargetTimer || 0) - dt;
+        let target = null;
+        if (a.targetId && a.retargetTimer > 0) {
+          target = this.enemies.find(e => e.alive && e.id === a.targetId) || this.rifts.find(r => r.alive && r.id === a.targetId);
+        }
+        if (!target || a.retargetTimer <= 0) {
+          target = this.findNearestHostile(a.x, a.y, 760);
+          a.targetId = target?.id || null;
+          a.retargetTimer = 0.24 + Math.random() * 0.14;
+        }
         if (target) {
           const dx = target.x - a.x;
           const dy = target.y - a.y;
@@ -1411,15 +1404,26 @@ export class BattleWorld {
 
       if (e.brokenTimer > 0) continue;
 
-      let target = p;
-      let bestD = dist(e.x, e.y, p.x, p.y) * (e.isBoss ? 0.85 : 1.0);
-      for (const a of this.allies) {
-        if (!a.alive) continue;
-        const d = dist(e.x, e.y, a.x, a.y);
-        if (d < bestD) {
-          bestD = d;
-          target = a;
+      // Enemy AI retarget throttle for smooth 160+ unit performance
+      e.retargetTimer = (e.retargetTimer || 0) - dt;
+      let target = null;
+      if (e.targetId && e.retargetTimer > 0) {
+        if (e.targetId === 'player') target = p;
+        else target = this.allies.find(a => a.alive && a.id === e.targetId);
+      }
+      if (!target || e.retargetTimer <= 0) {
+        target = p;
+        let bestD = dist(e.x, e.y, p.x, p.y) * (e.isBoss ? 0.85 : 1.0);
+        for (const a of this.allies) {
+          if (!a.alive) continue;
+          const d = dist(e.x, e.y, a.x, a.y);
+          if (d < bestD) {
+            bestD = d;
+            target = a;
+          }
         }
+        e.targetId = target.id;
+        e.retargetTimer = 0.22 + Math.random() * 0.14;
       }
 
       const dx = target.x - e.x;
