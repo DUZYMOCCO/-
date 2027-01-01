@@ -1,14 +1,20 @@
-import { recruitPortrait } from './recruit-portrait.js?v=11';
+import { recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=16';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=17';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
-import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
-import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=8';
+import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=11';
+import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=9';
+import {
+  isShinobiWeapon, NINJA_WEAPONS, NINJA_TOOLS, ALLY_HEAL,
+  isHealerWeapon, healCooldownFor, healAmountFor, pickHealTarget,
+  creditMastery, normalizeMastery, emptyMasteryEarned,
+  enemySlowFactorFrom, trapDurationFor,
+} from './shinobi.js?v=1';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -178,6 +184,8 @@ export class BattleWorld {
     this.peerHelper = null;
     this.dyingUnits = [];
     this.shockwaves = [];
+    this.smokeClouds = [];
+    this.caltrops = [];
     this.dustTimer = 0;
 
     this.rifts = (stage.miasmaRifts || []).map((r, i) => ({
@@ -259,6 +267,9 @@ export class BattleWorld {
         inspiredTimer: 0,
         battleKills: 0,
         skillTimer: randRange(2.8, 5.2),
+        healCooldown: randRange(2.0, 4.5),
+        smokeCooldown: 0, powderCooldown: 0, caltrapCooldown: 0, smokeTimer: 0,
+        mastery: normalizeMastery(null), masteryEarned: emptyMasteryEarned(),
         alive: true,
         needsRescue: false,
         rescueNotified: false,
@@ -267,8 +278,9 @@ export class BattleWorld {
 
     // 2. 同僚名簿12名（一般新兵のみ・前衛/後衛の整然とした陣形）
     const roster = this.save.roster || [];
-    const rMelee = roster.filter(p => p.weapon !== 'bow');
+    const rMelee = roster.filter(p => !['bow', 'kunai', 'shuriken'].includes(p.weapon));
     const rBow = roster.filter(p => p.weapon === 'bow');
+    const rNinja = roster.filter(p => isShinobiWeapon(p.weapon));
     const placeAllyGroup = (list, lineX, colStep, isPeerFlag, isRecruitFlag) => {
       const perCol = Math.max(4, Math.min(8, Math.ceil(list.length / 2)));
       list.forEach((item, idx) => {
@@ -281,23 +293,28 @@ export class BattleWorld {
         if (isPeerFlag) {
           const toughness = peerToughnessStats(item.maxHp, item.toughness);
           const label = `${item.epithet || ''}${item.name}`;
+          const ninjaDef = NINJA_WEAPONS[item.weapon] || null;
+          const roleLabel = item.weapon === 'bow' ? '弓' : ninjaDef ? ninjaDef.role : item.weapon === 'spear' ? '槍' : '太刀';
           this.allies.push({
             id: item.id, peerId: item.id, name: item.name, displayName: label,
             appearance: item.appearance, gender: item.gender,
             epithet: item.epithet || '', survived: item.survived || 0,
-            role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
-            weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 15,
+            role: roleLabel,
+            weapon: item.weapon, x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
             hp: toughness.maxHp, maxHp: toughness.maxHp, atk: combatMagnitude(item.atk, 1),
             toughnessGuard: toughness.guard, trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
-            speed: randRange(92, 108),
-            range: item.weapon === 'bow' ? 235 : item.weapon === 'spear' ? 44 : 34,
-            cooldown: item.weapon === 'bow' ? 1.55 : item.weapon === 'spear' ? 1.0 : 1.08,
+            mastery: normalizeMastery(item.mastery), masteryEarned: emptyMasteryEarned(),
+            speed: ninjaDef ? randRange(100, 114) : randRange(92, 108),
+            range: item.weapon === 'bow' ? 235 : ninjaDef ? ninjaDef.range : item.weapon === 'spear' ? 44 : 34,
+            cooldown: item.weapon === 'bow' ? 1.55 : ninjaDef ? ninjaDef.cooldown : item.weapon === 'spear' ? 1.0 : 1.08,
             atkTimer: Math.random() * 0.7,
             color: item.color || '#2b4c7e', trim: item.trim || '#e2e8f0',
             isStoryNpc: false, isOfficer: false, isPeer: true, isRecruit: false,
             fainted: false, facingX: 1, facingAngle: 0,
             walkPhase: Math.random() * Math.PI * 2, swingAnim: 0, hurtFlash: 0,
             fearTimer: 0, inspiredTimer: 0, battleKills: 0,
+            healCooldown: randRange(1.5, 4.0), smokeCooldown: 0, powderCooldown: randRange(2.5, 5.5),
+            caltrapCooldown: randRange(3.5, 6.5), smokeTimer: 0,
             targetId: null, retargetTimer: Math.random() * 0.25,
             skillTimer: randRange(3.5, 6.5),
             alive: true, needsRescue: false, rescueNotified: false,
@@ -318,6 +335,9 @@ export class BattleWorld {
             fainted: false, facingX: 1, facingAngle: 0,
             walkPhase: Math.random() * Math.PI * 2, swingAnim: 0, hurtFlash: 0,
             fearTimer: 0, inspiredTimer: 0, battleKills: 0,
+            mastery: normalizeMastery(null), masteryEarned: emptyMasteryEarned(),
+            healCooldown: randRange(2.0, 5.0), smokeCooldown: 0, powderCooldown: 0,
+            caltrapCooldown: 0, smokeTimer: 0,
             targetId: null, retargetTimer: Math.random() * 0.25,
             alive: true, needsRescue: false, rescueNotified: false,
           });
@@ -325,6 +345,7 @@ export class BattleWorld {
       });
     };
     placeAllyGroup(rMelee, 560, 56, true, false);
+    placeAllyGroup(rNinja, 430, 46, true, false);
     placeAllyGroup(rBow, 320, 48, true, false);
 
     // 3. 有限の一般味方兵（前衛・後衛の横隊・補充なし）
@@ -588,6 +609,9 @@ export class BattleWorld {
       hurtFlash: 0,
       kbX: 0,
       kbY: 0,
+      slowTimer: 0,
+      slowFactor: 1,
+      disruptedTimer: 0,
       bossSkillTimer: isBoss ? 3.5 : 0,
       alive: true,
     };
@@ -1249,6 +1273,10 @@ export class BattleWorld {
           alive,
           battleKills: alive ? (a.battleKills || 0) : 0,
           toughnessCredit: alive ? peerToughnessCredit(a) : 0,
+          masteryEarned: alive ? {
+            heal: a.masteryEarned?.heal || 0,
+            trap: a.masteryEarned?.trap || 0,
+          } : { heal: 0, trap: 0 },
         };
       }
     }
@@ -1358,6 +1386,7 @@ export class BattleWorld {
 
     this.updateAllies(dt, allyGrid);
     if (this.state !== 'playing') return;
+    this.updateTraps(dt);
     this.updateEnemies(dt, enemyGrid);
     if (this.state !== 'playing') return;
     this.updateProjectiles(dt);
@@ -1656,6 +1685,33 @@ export class BattleWorld {
         life: 1.15,
         radius: 7,
       });
+    } else if (isShinobiWeapon(a.weapon)) {
+      // Weaker, shorter-range fictional thrown weapon released from the throw hand.
+      const def = NINJA_WEAPONS[a.weapon];
+      const off = throwReleaseOffset(a);
+      // A drawn windup owns its facing through contact. Otherwise choose the
+      // throw side from the target before using the asymmetrical hand offset.
+      const side = a.attackMotion?.dir ?? (Math.abs(target.x - a.x) > 4 ? Math.sign(target.x - a.x) : a.facingX);
+      a.facingX = side;
+      const sx = a.x + side * off.x;
+      const sy = a.y + off.y;
+      const aim = Math.atan2(target.y - sy, target.x - sx);
+      const speed = def.speed;
+      a.facingAngle = aim;
+      this.projectiles.push({
+        team: 'ally',
+        kind: a.weapon,
+        owner: a,
+        x: sx,
+        y: sy,
+        vx: Math.cos(aim) * speed,
+        vy: Math.sin(aim) * speed,
+        speed,
+        dmg: dmg * def.dmgMult,
+        targetId: null,
+        life: def.range / speed,
+        radius: 6,
+      });
     } else if (target.typeId) {
       const res = computeDamage({
         baseDamage: dmg,
@@ -1667,6 +1723,152 @@ export class BattleWorld {
       this.applyEnemyDamage(target, res, angle, 44, a);
     } else if (target.alive) {
       this.damageRift(target, Math.round(dmg * 0.7));
+    }
+  }
+
+  // ---- Fictional shinobi/kunoichi support tools and single-target heal ----
+
+  triggerSmokeEscape(a) {
+    if (!a || (a.smokeTimer || 0) > 0 || (a.smokeCooldown || 0) > 0) return false;
+    if (this.smokeClouds.length >= NINJA_TOOLS.smoke.maxActive) return false;
+    const duration = NINJA_TOOLS.smoke.duration;
+    this.smokeClouds.push({
+      id: `smoke_${this.nextUnitId++}`, ownerId: a.id,
+      x: a.x, y: a.y, radius: NINJA_TOOLS.smoke.radius,
+      life: duration, maxLife: duration,
+    });
+    // Brief attention diversion only: no invulnerability, no damage immunity.
+    a.smokeTimer = duration;
+    a.smokeCooldown = NINJA_TOOLS.smoke.cooldown;
+    this.spawnBurst(a.x, a.y - 12, '#cbd5e1', 12, 78, 6);
+    return true;
+  }
+
+  throwPowderBall(a, target) {
+    if (!a || !target?.alive) return null;
+    const off = throwReleaseOffset(a);
+    const side = Math.abs(target.x-a.x) > 4 ? Math.sign(target.x-a.x) : a.facingX;
+    a.facingX = side;
+    const sx = a.x + side * off.x;
+    const sy = a.y + off.y;
+    const ang = Math.atan2(target.y - sy, target.x - sx);
+    a.facingAngle = ang;
+    const speed = NINJA_TOOLS.powder.speed;
+    const pr = {
+      team: 'ally', kind: 'powder_ball', owner: a,
+      x: sx, y: sy, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, speed,
+      dmg: a.atk * NINJA_TOOLS.powder.dmgMult,
+      targetId: target.id,
+      life: NINJA_TOOLS.powder.range / speed + 0.4,
+      radius: 8,
+    };
+    this.projectiles.push(pr);
+    return pr;
+  }
+
+  interruptEnemy(e, owner) {
+    if (!e || !e.alive) return false;
+    const already = (e.disruptedTimer || 0) > 0;
+    e.disruptedTimer = Math.max(e.disruptedTimer || 0, NINJA_TOOLS.powder.disrupt);
+    e.atkTimer = Math.max(e.atkTimer || 0, (e.atkCooldown || 1) * NINJA_TOOLS.powder.delayScale);
+    if (!already) {
+      this.addPopup(e.x, e.y - (e.radius || 14) - 26, '封じ!', '#fef3c7', 14, 0.65);
+      creditMastery(owner, 'trap', 1);
+    }
+    return true;
+  }
+
+  placeCaltrops(a, x, y) {
+    if (!a || this.caltrops.length >= NINJA_TOOLS.caltrops.maxActive) return null;
+    const duration = trapDurationFor(a);
+    const trap = {
+      id: `caltrops_${this.nextUnitId++}`, owner: a,
+      x: clamp(x, 80, MAP_WIDTH - 80), y: clamp(y, 110, MAP_HEIGHT - 110),
+      radius: NINJA_TOOLS.caltrops.radius,
+      life: duration, maxLife: duration, credited: false,
+    };
+    this.caltrops.push(trap);
+    return trap;
+  }
+
+  tryAllySupport(a, dt) {
+    if (!a.alive || a.attackMotion || this.state !== 'playing') return false;
+    if (a.helpDownedPeer?.downed) return false;
+    if (isShinobiWeapon(a.weapon)) {
+      if ((a.smokeTimer || 0) <= 0 && (a.smokeCooldown || 0) <= 0) {
+        const nearEnemy = this.enemies.some(e => e.alive && dist(a.x, a.y, e.x, e.y) <= NINJA_TOOLS.smoke.triggerRadius);
+        const hurt = a.hp < a.maxHp * NINJA_TOOLS.smoke.hpRatio;
+        if ((nearEnemy || hurt) && this.triggerSmokeEscape(a)) return true;
+      }
+      if (a.fearTimer <= 0) {
+        const enemy = this.findNearestHostile(a.x, a.y, NINJA_TOOLS.powder.range);
+        if (enemy && enemy.typeId && (a.powderCooldown || 0) <= 0) {
+          const active = this.projectiles.filter(pr => pr.team === 'ally' && pr.kind === 'powder_ball').length;
+          if (active < NINJA_TOOLS.powder.maxActiveProjectiles && (enemy.atkTimer <= 0.6 || enemy.isBoss)) {
+            this.throwPowderBall(a, enemy);
+            a.powderCooldown = NINJA_TOOLS.powder.cooldown;
+            return true;
+          }
+        }
+        const near = this.findNearestHostile(a.x, a.y, NINJA_TOOLS.caltrops.range);
+        if (near && near.typeId && (a.caltrapCooldown || 0) <= 0 &&
+            this.caltrops.length < NINJA_TOOLS.caltrops.maxActive) {
+          this.placeCaltrops(a, near.x, near.y);
+          a.caltrapCooldown = NINJA_TOOLS.caltrops.cooldown;
+          a.swingAnim = Math.max(a.swingAnim || 0, 0.18);
+          return true;
+        }
+      }
+    }
+    if (a.fearTimer <= 0 && isHealerWeapon(a.weapon) && (a.healCooldown || 0) <= 0) {
+      const target = pickHealTarget(a, this.allies);
+      if (target && dist(a.x, a.y, target.x, target.y) <= ALLY_HEAL.range) {
+        const effective = Math.min(target.maxHp - target.hp, healAmountFor(a));
+        if (effective > 0) {
+          target.hp += effective;
+          a.healCooldown = healCooldownFor(a.weapon);
+          a.swingAnim = Math.max(a.swingAnim || 0, 0.22);
+          const ang = Math.atan2(target.y - a.y, target.x - a.x);
+          a.facingAngle = ang;
+          if (Math.abs(Math.cos(ang)) > 0.05) a.facingX = Math.cos(ang) >= 0 ? 1 : -1;
+          this.addPopup(target.x, target.y - 48, `+${Math.round(effective)}`, '#86efac', 13, 0.7);
+          // Credit only for effective HP actually restored (no overheal farming).
+          if (effective >= ALLY_HEAL.minCredit) creditMastery(a, 'heal', 1);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  updateTraps(dt) {
+    for (const a of this.allies) {
+      if ((a.smokeTimer || 0) > 0) {
+        a.smokeTimer = Math.max(0, a.smokeTimer - dt);
+      }
+    }
+    for (const c of this.smokeClouds) c.life -= dt;
+    if (this.smokeClouds.some(c => c.life <= 0)) this.smokeClouds = this.smokeClouds.filter(c => c.life > 0);
+    for (const c of this.caltrops) c.life = Math.max(0, c.life - dt);
+    if (this.caltrops.some(c => c.life <= 0)) this.caltrops = this.caltrops.filter(c => c.life > 0);
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const factor = enemySlowFactorFrom(e, this.caltrops);
+      if (factor < 1) {
+        e.slowTimer = Math.max(e.slowTimer || 0, NINJA_TOOLS.caltrops.slowDuration);
+        e.slowFactor = factor;
+        for (const c of this.caltrops) {
+          if (c.credited || !(c.life > 0)) continue;
+          const dx = e.x - c.x;
+          const dy = e.y - c.y;
+          if (dx * dx + dy * dy <= (c.radius + (e.radius || 14) * 0.35) ** 2) {
+            c.credited = true;
+            creditMastery(c.owner, 'trap', 1);
+            this.addPopup(e.x, e.y - (e.radius || 14) - 20, '鈍!', '#cbd5e1', 12, 0.55);
+            break;
+          }
+        }
+      }
     }
   }
 
@@ -1710,6 +1912,10 @@ export class BattleWorld {
       if (a.skillTimer > 0) a.skillTimer -= dt;
       if (a.fearTimer > 0) a.fearTimer -= dt;
       if (a.inspiredTimer > 0) a.inspiredTimer -= dt;
+      if (a.healCooldown > 0) a.healCooldown -= dt;
+      if (a.smokeCooldown > 0) a.smokeCooldown -= dt;
+      if (a.powderCooldown > 0) a.powderCooldown -= dt;
+      if (a.caltrapCooldown > 0) a.caltrapCooldown -= dt;
 
       if ((a.isPeer || a.isStoryNpc) && a.hp < a.maxHp * 0.4 && a.hp !== a.downedRescueHp) {
         a.needsRescue = true;
@@ -1740,6 +1946,10 @@ export class BattleWorld {
       }
 
       if (this.advanceAllyAttack(a, dt)) continue;
+      if (this.tryAllySupport(a, dt)) {
+        a.atkTimer = Math.max(a.atkTimer, 0.3);
+        continue;
+      }
 
       let moveX = 0;
       let moveY = 0;
@@ -1846,6 +2056,11 @@ export class BattleWorld {
       if (e.hurtFlash > 0) e.hurtFlash -= dt;
       if (e.swingAnim > 0) e.swingAnim -= dt;
       if (e.atkTimer > 0) e.atkTimer -= dt;
+      if (e.slowTimer > 0) {
+        e.slowTimer -= dt;
+        if (e.slowTimer <= 0) { e.slowTimer = 0; e.slowFactor = 1; }
+      }
+      if (e.disruptedTimer > 0) e.disruptedTimer = Math.max(0, e.disruptedTimer - dt);
       if (e.brokenTimer > 0) {
         e.brokenTimer -= dt;
         if (e.brokenTimer <= 0 && e.maxWard > 0) {
@@ -1872,12 +2087,17 @@ export class BattleWorld {
       if (e.targetId && e.retargetTimer > 0) {
         if (e.targetId === 'player') target = p;
         else target = this.allies.find(a => a.alive && a.id === e.targetId);
+        if (target && target !== p && target.smokeTimer > 0) {
+          // Smoke only distracts attention briefly: the enemy looks for another target.
+          target = null;
+          e.retargetTimer = 0;
+        }
       }
       if (!target || e.retargetTimer <= 0) {
         target = p;
         let bestD = dist(e.x, e.y, p.x, p.y) * (e.isBoss ? 0.85 : 1.0);
         for (const a of this.allies) {
-          if (!a.alive) continue;
+          if (!a.alive || a.smokeTimer > 0) continue;
           const d = dist(e.x, e.y, a.x, a.y);
           if (d < bestD) {
             bestD = d;
@@ -1911,7 +2131,7 @@ export class BattleWorld {
       }
 
       if (d <= e.atkRange + (target.radius || 16)) {
-        if (e.atkTimer <= 0) {
+        if (e.atkTimer <= 0 && !(e.disruptedTimer > 0)) {
           e.atkTimer = e.atkCooldown;
           e.swingAnim = 0.24;
           if (e.weapon === 'bow' || e.weapon === 'foxfire') {
@@ -1946,8 +2166,9 @@ export class BattleWorld {
         moveY += sep.sy;
         const mm = Math.hypot(moveX, moveY);
         if (mm > 0.05) {
-          e.x += (moveX / Math.max(1, mm)) * e.speed * dt;
-          e.y += (moveY / Math.max(1, mm)) * e.speed * dt;
+          const slowMult = e.slowTimer > 0 ? Math.max(0.2, Math.min(1, e.slowFactor || 1)) : 1;
+          e.x += (moveX / Math.max(1, mm)) * e.speed * slowMult * dt;
+          e.y += (moveY / Math.max(1, mm)) * e.speed * slowMult * dt;
           e.walkPhase += dt * (e.isBoss ? 5.6 : 9.2);
         }
       }
@@ -1961,7 +2182,7 @@ export class BattleWorld {
     const p = this.player;
     for (const pr of this.projectiles) {
       pr.life -= dt;
-      if (pr.kind === 'talisman' && pr.targetId) {
+      if ((pr.kind === 'talisman' || pr.kind === 'powder_ball') && pr.targetId) {
         const target = this.enemies.find(e => e.alive && e.id === pr.targetId) || this.rifts.find(r => r.alive && r.id === pr.targetId);
         if (target) {
           const ang = Math.atan2(target.y - pr.y, target.x - pr.x);
@@ -1978,6 +2199,7 @@ export class BattleWorld {
           if (!e.alive) continue;
           if (dist(pr.x, pr.y, e.x, e.y) <= e.radius + pr.radius + 4) {
             const isSpirit = pr.kind === 'talisman';
+            const isPowder = pr.kind === 'powder_ball';
             const res = computeDamage({
               baseDamage: pr.dmg,
               kind: isSpirit ? 'spirit' : 'physical',
@@ -1986,10 +2208,11 @@ export class BattleWorld {
               targetBroken: e.brokenTimer > 0,
               harmony: this.stats.harmony,
             });
-            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), isSpirit ? 38 : 22, pr.owner || 'ally');
+            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), isSpirit ? 38 : isPowder ? 12 : 22, pr.owner || 'ally');
+            if (isPowder && e.alive) this.interruptEnemy(e, pr.owner);
             if (isSpirit && res.brokeWard) sfx.wardBreak();
             else if (isSpirit && res.spiritIneffective) sfx.resist();
-            this.spawnBurst(pr.x, pr.y, res.spiritIneffective ? '#94a3b8' : isSpirit ? '#38bdf8' : '#e2e8f0', 4, 70, 3);
+            this.spawnBurst(pr.x, pr.y, isPowder ? '#fef3c7' : res.spiritIneffective ? '#94a3b8' : isSpirit ? '#38bdf8' : '#e2e8f0', 4, 70, 3);
             hit = true;
             break;
           }

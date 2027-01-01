@@ -1,11 +1,12 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
-import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=8';
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=9';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
   thrusts: 24, telegraphs: 36, barriers: 20, shockwaves: 24, ambient: 12, dyingUnits: 36,
+  smokeClouds: 8, caltrops: 8,
 };
 
 function unitView(source) {
@@ -70,8 +71,11 @@ export function captureBattleView(world) {
     allies: visibleUnits(world.allies, 64), enemies: visibleUnits(world.enemies, 132, enemyView),
     pillars: world.pillars.slice(0, 64).map(p => ({...p})),
     rifts: world.rifts.slice(0, 32).map(r => ({...r})),
+    smokeClouds: (world.smokeClouds || []).slice(-8).map(c => ({...c})),
+    caltrops: (world.caltrops || []).slice(-8).map(c => ({...c})),
   };
   for (const [key, limit] of Object.entries(effectLimits)) {
+    if (key === 'smokeClouds' || key === 'caltrops') continue;
     snapshot[key] = (world[key] || []).slice(-limit).map(effect => {
       if (key === 'projectiles') {
         const {x, y, vx, vy, life, kind, team, bowReleaseDir, owner} = effect;

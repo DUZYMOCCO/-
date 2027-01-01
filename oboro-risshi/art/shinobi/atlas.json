@@ -1,0 +1,104 @@
+{
+ "shinobi": {
+  "role": "shinobi",
+  "gender": "male",
+  "origin": [
+   118.0,
+   344.0
+  ],
+  "scale": 0.2882882882882883,
+  "canvas": [
+   233,
+   360
+  ],
+  "drawH": 103.7838,
+  "footPad": 4.6126,
+  "throw": {
+   "file": "shinobi-throw.webp",
+   "cellW": 302,
+   "cellH": 360,
+   "anchorPx": [
+    34.018,
+    99.1712
+   ],
+   "scale": 0.2882882882882883,
+   "handDraw": [
+    [
+     -17.438,
+     -83.516
+    ],
+    [
+     45.365,
+     -72.278
+    ],
+    [
+     34.162,
+     -47.86
+    ],
+    [
+     24.505,
+     -42.09
+    ]
+   ],
+   "stripBytes": 215952
+  },
+  "restHandDraw": [
+   2.883,
+   -69.189
+  ],
+  "shuriken": {
+   "w": 27,
+   "h": 28,
+   "bytes": 586
+  }
+ },
+ "kunoichi": {
+  "role": "kunoichi",
+  "gender": "female",
+  "origin": [
+   82.0,
+   345.0
+  ],
+  "scale": 0.2754491017964072,
+  "canvas": [
+   159,
+   360
+  ],
+  "drawH": 99.1617,
+  "footPad": 4.1317,
+  "throw": {
+   "file": "kunoichi-throw.webp",
+   "cellW": 235,
+   "cellH": 360,
+   "anchorPx": [
+    27.5449,
+    95.0299
+   ],
+   "scale": 0.2754491017964072,
+   "handDraw": [
+    [
+     -23.607,
+     -82.605
+    ],
+    [
+     33.327,
+     -71.219
+    ],
+    [
+     22.284,
+     -48.884
+    ],
+    [
+     15.701,
+     -44.898
+    ]
+   ],
+   "stripBytes": 142402
+  },
+  "restHandDraw": [
+   15.701,
+   -44.898
+  ],
+  "shuriken": null
+ }
+}

@@ -1,4 +1,5 @@
-import { assignRosterPortraits, portraitGender } from './recruit-portrait.js?v=11';
+import { assignRosterPortraits, portraitGender } from './recruit-portrait.js?v=12';
+import { isShinobiWeapon, NINJA_WEAPONS, normalizeMastery, addMastery, shinobiRoleForGender } from './shinobi.js?v=1';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */
@@ -132,7 +133,10 @@ export function allySkillProfile(ally) {
     if (ally.weapon === 'bow') {
       return { id: 'peer_double', shortTag: '連', label: '連射!', cooldown, mult: veteran ? 0.96 : 0.88, arrows: 2, spread: 0.12, range: 245 };
     }
-    return { id: 'peer_cleave', shortTag: '薙', label: '薙!', cooldown, mult, range: 68, arc: 1.5 };
+    if (ally.weapon === 'katana') {
+      return { id: 'peer_cleave', shortTag: '薙', label: '薙!', cooldown, mult, range: 68, arc: 1.5 };
+    }
+    return null; // shinobi growth comes from meaningful-use mastery instead
   }
   return null;
 }
@@ -145,33 +149,72 @@ export function epithetForSurvived(survived) {
   return '';
 }
 
-function weaponColorFor(weapon) {
+function weaponColorFor(weapon, gender) {
   if (weapon === 'spear') return '#2563eb';
   if (weapon === 'bow') return '#0f766e';
+  if (weapon === 'kunai') return gender === 'female' ? '#5b2a4a' : '#2f3e6b';
+  if (weapon === 'shuriken') return gender === 'female' ? '#6b2f55' : '#3b2f6b';
   return '#334e7b';
 }
 
-function weaponTrimFor(weapon) {
+function weaponTrimFor(weapon, gender) {
   if (weapon === 'spear') return '#93c5fd';
   if (weapon === 'bow') return '#5eead4';
+  if (weapon === 'kunai') return gender === 'female' ? '#f5d0fe' : '#c7d2fe';
+  if (weapon === 'shuriken') return gender === 'female' ? '#fbcfe8' : '#ddd6fe';
   return '#e2e8f0';
 }
 
+const RECRUIT_WEAPONS = ['katana', 'spear', 'bow', 'kunai', 'shuriken'];
+// Fresh-game roster keeps the ten classical teammates and adds one shinobi + one kunoichi.
+const INITIAL_ROSTER_SCHEDULE = [
+  { weapon: 'katana' }, { weapon: 'spear' }, { weapon: 'bow' }, { weapon: 'katana' },
+  { weapon: 'spear' }, { weapon: 'bow' }, { weapon: 'katana' }, { weapon: 'spear' },
+  { weapon: 'bow' }, { weapon: 'katana' },
+  { weapon: 'kunai', gender: 'male' }, { weapon: 'shuriken', gender: 'female' },
+];
+// Ordinary recruitment pool: both genders can be either kunai or shuriken.
+const RECRUIT_ARCHETYPES = [
+  { weapon: 'katana' }, { weapon: 'spear' }, { weapon: 'bow' },
+  { weapon: 'kunai', gender: 'male' }, { weapon: 'katana' }, { weapon: 'bow' },
+  { weapon: 'spear' }, { weapon: 'shuriken', gender: 'male' },
+  { weapon: 'kunai', gender: 'female' }, { weapon: 'bow' },
+  { weapon: 'katana' }, { weapon: 'shuriken', gender: 'female' },
+];
+
+function baseStatsForWeapon(weapon) {
+  if (weapon === 'bow') return { hp: 76, atk: 8 };
+  if (weapon === 'kunai') return { hp: NINJA_WEAPONS.kunai.baseHp, atk: NINJA_WEAPONS.kunai.baseAtk };
+  if (weapon === 'shuriken') return { hp: NINJA_WEAPONS.shuriken.baseHp, atk: NINJA_WEAPONS.shuriken.baseAtk };
+  if (weapon === 'spear') return { hp: 98, atk: 10 };
+  return { hp: 92, atk: 9 };
+}
+
 export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null) {
+  const seeded = Math.abs(Math.floor(seed));
+  const archetype = forced?.weapon ? null : RECRUIT_ARCHETYPES[seeded % RECRUIT_ARCHETYPES.length];
+  const weapon = RECRUIT_WEAPONS.includes(forced?.weapon) ? forced.weapon
+    : archetype?.weapon || 'katana';
+  let gender = portraitGender(forced) || archetype?.gender;
+  if (isShinobiWeapon(weapon) && !gender) gender = seeded % 2 === 1 ? 'male' : 'female';
+  const ninja = isShinobiWeapon(weapon);
   let name = forced?.name || '';
-  let gender = portraitGender(forced);
   if (!name) {
-    const avail = RECRUIT_NAMES.filter(n => !usedNames.has(n));
-    const pool = avail.length ? avail : RECRUIT_NAMES;
-    name = pool[Math.abs(Math.floor(seed)) % pool.length];
-    gender ||= STOCK_PEER_GENDER.get(name);
-    if (usedNames.has(name)) name = `${name}${seed % 9 + 1}`;
+    let pool = RECRUIT_NAMES.filter(n => !usedNames.has(n));
+    if (gender && (ninja || forced?.gender)) {
+      const byGender = pool.filter(n => STOCK_PEER_GENDER.get(n) === gender);
+      if (byGender.length) pool = byGender;
+    }
+    if (!pool.length) pool = RECRUIT_NAMES.filter(n => !gender || STOCK_PEER_GENDER.get(n) === gender);
+    if (!pool.length) pool = RECRUIT_NAMES;
+    name = pool[seeded % pool.length];
+    if (!gender) gender = STOCK_PEER_GENDER.get(name);
+    if (usedNames.has(name)) name = `${name}${(Number(seed) || 0) % 9 + 1}`;
   }
   usedNames.add(name);
-  const weapons = ['katana', 'spear', 'bow'];
-  const weapon = forced?.weapon || weapons[Math.abs(Math.floor(seed)) % weapons.length];
-  const baseHp = weapon === 'bow' ? 76 : weapon === 'spear' ? 98 : 92;
-  const baseAtk = weapon === 'bow' ? 8 : weapon === 'spear' ? 10 : 9;
+  if (!gender && !ninja) gender = STOCK_PEER_GENDER.get(name);
+  if (ninja && !gender) gender = shinobiRoleForGender(gender) === 'kunoichi' ? 'female' : 'male';
+  const stats = baseStatsForWeapon(weapon);
   return {
     id: forced?.id || `peer_${seed}_${name}`,
     name,
@@ -181,12 +224,13 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
     level: 1,
     survived: 0,
     kills: 0,
-    maxHp: baseHp,
+    maxHp: stats.hp,
     toughness: 0,
-    atk: baseAtk,
+    mastery: normalizeMastery(forced?.mastery),
+    atk: stats.atk,
     epithet: '',
-    color: weaponColorFor(weapon),
-    trim: weaponTrimFor(weapon),
+    color: weaponColorFor(weapon, gender),
+    trim: weaponTrimFor(weapon, gender),
   };
 }
 
@@ -195,7 +239,9 @@ export function createInitialRoster() {
   const list = [];
   let idx = 1;
   while (list.length < ROSTER_SIZE) {
-    list.push(createRecruitPeer(used, idx++));
+    const slot = INITIAL_ROSTER_SCHEDULE[list.length] || null;
+    const forced = slot ? { ...slot, id: undefined, name: undefined } : null;
+    list.push(createRecruitPeer(used, idx++, forced));
   }
   return assignRosterPortraits(list);
 }
@@ -271,23 +317,29 @@ export function normalizeSave(raw) {
     const normalizedPeers = filtered.slice(0, ROSTER_SIZE).map((p, i) => {
       const survived = Math.max(0, Math.floor(Number(p.survived) || 0));
       const kills = Math.max(0, Math.floor(Number(p.kills) || 0));
-      const weapon = ['katana', 'spear', 'bow'].includes(p.weapon) ? p.weapon : 'katana';
+      const weapon = ['katana', 'spear', 'bow', 'kunai', 'shuriken'].includes(p.weapon) ? p.weapon : 'katana';
+      const appearanceGender = p.appearance?.role === 'kunoichi' ? 'female'
+        : p.appearance?.role === 'shinobi' ? 'male' : undefined;
+      const gender = stockPeerGender(p) || appearanceGender ||
+        (isShinobiWeapon(weapon) ? 'male' : undefined);
+      const stats = baseStatsForWeapon(weapon);
       return {
         id: String(p.id || `peer_norm_${i}`),
         name: String(p.name || RECRUIT_NAMES[i % RECRUIT_NAMES.length]),
         portraitId: null,
         appearance: p.appearance,
-        gender: stockPeerGender(p),
+        gender,
         weapon,
         level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
         survived,
         kills,
         toughness: boundedToughness(p.toughness),
-        maxHp: Math.floor(combatMagnitude(p.maxHp, 60, weapon === 'bow' ? 76 : 94)),
-        atk: Math.floor(combatMagnitude(p.atk, 6, 9)),
+        mastery: normalizeMastery(p.mastery),
+        maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
+        atk: Math.floor(combatMagnitude(p.atk, 6, isShinobiWeapon(weapon) ? stats.atk : 9)),
         epithet: epithetForSurvived(survived),
-        color: p.color || weaponColorFor(weapon),
-        trim: p.trim || weaponTrimFor(weapon),
+        color: p.color || weaponColorFor(weapon, gender),
+        trim: p.trim || weaponTrimFor(weapon, gender),
       };
     });
     base.roster = assignRosterPortraits(replenishRoster(normalizedPeers, base.nextPeerSeed));
@@ -634,6 +686,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
       maxHp,
       toughness: boundedToughness(boundedToughness(peer.toughness) +
         boundedToughness(out?.toughnessCredit, PEER_TOUGHNESS_PER_BATTLE)),
+      mastery: addMastery(peer.mastery, out?.masteryEarned),
       atk,
       epithet,
     });

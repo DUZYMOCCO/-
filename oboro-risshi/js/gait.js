@@ -1,6 +1,6 @@
+import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
 /**
  * 朧京立志伝 — 足の運び（locomotion prototype）
- *
  * Presentation only.  The simulation keeps its own positions, speeds, attack
  * timing and collision; this module only decides where each foot is planted and
  * how the body weight rides over it, for player and allied combatants:
@@ -95,7 +95,9 @@ export const GAIT_ATLAS = {
 "enemySword":{"image":"gait-enemy-sword.webp","atlasSize":[383,163],"origin":[78.0,231.47826086956522],"scale":0.38016528925619836,"parts":{"farFoot":{"rect":[2,2,22,22],"pivot":[11.0,6.0]},"farShin":{"rect":[26,2,40,38],"pivot":[19.0,3.0]},"farThigh":{"rect":[68,2,51,46],"pivot":[33.0,10.0]},"nearFoot":{"rect":[121,2,34,19],"pivot":[9.0,4.0]},"nearShin":{"rect":[157,2,36,40],"pivot":[19.0,3.0]},"nearThigh":{"rect":[195,2,40,43],"pivot":[11.0,12.0]},"torso":{"rect":[237,2,144,159],"pivot":[56.0,147.0]}},"joints":{"pelvis":[62.0,153.0],"nearHip":[76.0,153.0],"farHip":[48.0,153.0],"nearKnee":[91.0,180.0],"farKnee":[28.0,185.0],"nearAnkle":[88.0,215.0],"farAnkle":[17.0,220.0],"nearSole":[96.0,225.0],"farSole":[13.0,235.0]}},
 "enemySpear":{"image":"gait-enemy-spear.webp","atlasSize":[350,226],"origin":[130.0,236.70833333333334],"scale":0.38866396761133604,"parts":{"farFoot":{"rect":[2,2,29,23],"pivot":[17.0,7.0]},"farShin":{"rect":[33,2,52,39],"pivot":[25.0,8.0]},"farThigh":{"rect":[87,2,55,56],"pivot":[40.0,14.0]},"nearFoot":{"rect":[144,2,38,22],"pivot":[11.0,6.0]},"nearShin":{"rect":[2,60,41,41],"pivot":[26.0,8.0]},"nearThigh":{"rect":[45,60,53,54],"pivot":[15.0,15.0]},"torso":{"rect":[100,60,248,164],"pivot":[85.0,149.0]}},"joints":{"pelvis":[91.0,155.0],"nearHip":[106.0,156.0],"farHip":[77.0,156.0],"nearKnee":[127.0,189.0],"farKnee":[54.0,193.0],"nearAnkle":[128.0,222.0],"farAnkle":[37.0,225.0],"nearSole":[136.0,234.0],"farSole":[33.0,239.0]}},
 "enemyCaptain":{"image":"gait-enemy-captain.webp","atlasSize":[488,244],"origin":[105.5,301.93548387096774],"scale":0.3974358974358974,"parts":{"farFoot":{"rect":[2,2,27,23],"pivot":[16.0,6.0]},"farShin":{"rect":[31,2,55,47],"pivot":[30.0,10.0]},"farThigh":{"rect":[88,2,60,40],"pivot":[44.0,9.0]},"nearFoot":{"rect":[150,2,40,22],"pivot":[11.0,7.0]},"nearShin":{"rect":[192,2,44,44],"pivot":[28.0,9.0]},"nearThigh":{"rect":[238,2,56,35],"pivot":[20.0,8.0]},"torso":{"rect":[296,2,190,240],"pivot":[63.0,214.0]}},"joints":{"pelvis":[78.0,220.0],"nearHip":[95.0,220.0],"farHip":[59.0,221.0],"nearKnee":[114.0,246.0],"farKnee":[39.0,252.0],"nearAnkle":[110.0,282.0],"farAnkle":[22.0,289.0],"nearSole":[124.0,295.0],"farSole":[16.0,305.0]}},
-"enemyArcher":{"image":"gait-enemy-archer.webp","atlasSize":[351,210],"origin":[126.0,228.7],"scale":0.33433,"parts":{"farFoot":{"rect":[2,2,30,26],"pivot":[13.0,7.0]},"farShin":{"rect":[34,2,40,37],"pivot":[16.0,6.0]},"farThigh":{"rect":[76,2,44,58],"pivot":[30.0,22.0]},"nearFoot":{"rect":[122,2,32,26],"pivot":[8.0,8.0]},"nearShin":{"rect":[156,2,39,35],"pivot":[17.0,5.0]},"nearThigh":{"rect":[197,2,39,58],"pivot":[14.0,23.0]},"torso":{"rect":[238,2,111,206],"pivot":[46.0,138.0]}},"joints":{"pelvis":[125.0,146.0],"nearHip":[139.0,151.0],"farHip":[112.0,151.0],"nearKnee":[143.0,185.0],"farKnee":[102.0,184.0],"nearAnkle":[146.0,217.0],"farAnkle":[94.0,216.0],"nearSole":[153.0,232.5],"farSole":[90.0,233.0]}}
+"enemyArcher":{"image":"gait-enemy-archer.webp","atlasSize":[351,210],"origin":[126.0,228.7],"scale":0.33433,"parts":{"farFoot":{"rect":[2,2,30,26],"pivot":[13.0,7.0]},"farShin":{"rect":[34,2,40,37],"pivot":[16.0,6.0]},"farThigh":{"rect":[76,2,44,58],"pivot":[30.0,22.0]},"nearFoot":{"rect":[122,2,32,26],"pivot":[8.0,8.0]},"nearShin":{"rect":[156,2,39,35],"pivot":[17.0,5.0]},"nearThigh":{"rect":[197,2,39,58],"pivot":[14.0,23.0]},"torso":{"rect":[238,2,111,206],"pivot":[46.0,138.0]}},"joints":{"pelvis":[125.0,146.0],"nearHip":[139.0,151.0],"farHip":[112.0,151.0],"nearKnee":[143.0,185.0],"farKnee":[102.0,184.0],"nearAnkle":[146.0,217.0],"farAnkle":[94.0,216.0],"nearSole":[153.0,232.5],"farSole":[90.0,233.0]}},
+"shinobi":{"image":"gait-shinobi.webp","atlasSize":[370,284],"origin":[118.0,344.0],"scale":0.2882882882882883,"parts":{"farFoot":{"rect":[2,2,28,33],"pivot":[44.0,2.0]},"farShin":{"rect":[32,2,77,75],"pivot":[55.0,9.0]},"farThigh":{"rect":[111,2,87,75],"pivot":[65.0,24.0]},"nearFoot":{"rect":[200,2,53,32],"pivot":[3.0,4.0]},"nearShin":{"rect":[2,79,76,75],"pivot":[42.0,11.0]},"nearThigh":{"rect":[80,79,104,74],"pivot":[22.0,23.0]},"torso":{"rect":[186,79,182,203],"pivot":[78.0,191.0]}},"joints":{"pelvis":[118.0,202.0],"nearHip":[140.0,205.0],"farHip":[96.0,205.0],"nearKnee":[160.0,258.0],"farKnee":[75.0,256.0],"nearAnkle":[166.0,320.0],"farAnkle":[55.0,318.0],"nearSole":[188.0,344.0],"farSole":[48.0,343.0]}},
+"kunoichi":{"image":"gait-kunoichi.webp","atlasSize":[394,197],"origin":[82.0,345.0],"scale":0.2754491017964072,"parts":{"farFoot":{"rect":[2,2,31,33],"pivot":[31.0,0.0]},"farShin":{"rect":[35,2,39,75],"pivot":[39.0,9.0]},"farThigh":{"rect":[76,2,50,79],"pivot":[35.0,25.0]},"nearFoot":{"rect":[128,2,41,29],"pivot":[14.0,7.0]},"nearShin":{"rect":[171,2,33,72],"pivot":[18.0,9.0]},"nearThigh":{"rect":[206,2,47,75],"pivot":[20.0,24.0]},"torso":{"rect":[255,2,137,193],"pivot":[67.0,189.0]}},"joints":{"pelvis":[78.0,200.0],"nearHip":[95.0,201.0],"farHip":[60.0,201.0],"nearKnee":[105.0,253.0],"farKnee":[55.0,256.0],"nearAnkle":[116.0,317.0],"farAnkle":[45.0,316.0],"nearSole":[124.0,334.0],"farSole":[40.0,345.0]}}
 };
 /* ATLAS_JSON_END */
 
@@ -158,6 +160,12 @@ const ALLIED_ACTORS = {
   spear: Object.freeze({...BASE_ACTORS.archer11, atlas:'spear',
     stride:47, duty:.53, lift:4.4, hipDrop:3.6, bobAmp:.46,
     leanBase:.025, leanAmp:.008, launchDip:.60, turnLean:.035, gather:.51, anchorY:0 }),
+  shinobi: Object.freeze({...BASE_ACTORS.archer11, atlas:'shinobi',
+    stride:72, duty:.48, lift:5.2, hipDrop:3.2, bobAmp:.50,
+    leanBase:.045, leanAmp:.012, launchDip:.70, turnLean:.050, gather:.55, anchorY:0}),
+  kunoichi: Object.freeze({...BASE_ACTORS.archer11, atlas:'kunoichi',
+    stride:46, duty:.50, lift:3.2, hipDrop:2.0, bobAmp:.35,
+    leanBase:.030, leanAmp:.009, launchDip:.45, turnLean:.035, gather:.60, anchorY:0}),
 };
 export const GAIT_ACTORS = Object.freeze({
   ...ALLIED_ACTORS,
@@ -204,6 +212,14 @@ const SOLE_OUTLINE = {
   archer11: {
     near: [[-1.8, 4.76], [2.4, 4.76], [6.3, 4.15]],
     far: [[1.9, 4.11], [-2.4, 4.11], [-6.2, 3.7]],
+  },
+  shinobi: {
+    near: [[-3.0, 6.92], [4.5, 6.92], [11.0, 5.8]],
+    far: [[3.0, 7.21], [-4.0, 7.21], [-10.0, 6.2]],
+  },
+  kunoichi: {
+    near: [[-3.0, 4.68], [3.5, 4.68], [9.0, 4.0]],
+    far: [[3.0, 7.99], [-4.0, 7.99], [-9.5, 6.9]],
   },
 };
 
@@ -331,6 +347,7 @@ export function gaitActorFor(u, isPlayer) {
   if (u?.id === 'mio' && u.weapon === 'talisman') return 'mio';
   // Never substitute a generic animation for another officer's painting.
   if (!u || u.isOfficer || u.id === 'toudou' || u.id === 'mio') return null;
+  if (isShinobiWeapon(u.weapon)) return shinobiActorFor(u);
   return u.weapon === 'spear' ? 'spear' : u.weapon === 'katana' ? 'sword' : null;
 }
 

@@ -1,15 +1,17 @@
 import { ReplayScenery } from './replay-scenery.js?v=14';
-import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.js?v=10';
+import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.js?v=11';
 /**
  * 朧京立志伝 — iPhone 17品質 2.5D絵画「水墨×浮世絵」レンダラ（v0.3.0）
  * - 全キャラ・妖怪を透過済み手描きWebPスプライトでYソート立ち姿描画
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=28';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=12';
+import { spriteBank } from './sprites.js?v=29';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
-import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=8';
+import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
+import { SHINOBI_ART } from './shinobi-art.js?v=1';
+import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -343,12 +345,14 @@ export class BattleRenderer {
     if (this.decalCanvas) ctx.drawImage(this.decalCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
     if (world.replayPlayback) this.replayScenery.draw(ctx, world, this.viewW, this.viewH, this.dpr, this.reducedMotion?.matches);
 
-    // 2. Ground projections: telegraphs, barriers, shockwaves, slashes
+    // 2. Ground projections: telegraphs, barriers, shockwaves, slashes, traps, smoke
     this.drawTelegraphs(ctx, world);
     this.drawBarriers(ctx, world);
     this.drawShockwaves(ctx, world);
+    this.drawCaltrops(ctx, world);
     this.drawSlashes(ctx, world);
     this.drawThrusts(ctx, world);
+    this.drawSmokeClouds(ctx, world);
 
     // 3. Dash real-silhouette cyan/indigo afterimages
     for (const af of world.afterimages) {
@@ -812,11 +816,12 @@ export class BattleRenderer {
     const rank = isPlayer ? world.stats.rank : null;
     const isMoving = isPlayer ? u.moving : Math.abs(Math.sin(u.walkPhase)) > 0.08;
     const isBow = !isPlayer && u.weapon === 'bow';
-    const bob = isBow ? 0 : Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
-    const breath = isBow ? 0 : Math.sin(u.walkPhase * 0.65) * 0.025;
+    const isNinja = !isPlayer && isShinobiWeapon(u.weapon);
+    const bob = (isBow || isNinja) ? 0 : Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
+    const breath = (isBow || isNinja) ? 0 : Math.sin(u.walkPhase * 0.65) * 0.025;
     const swingProgress = isPlayer ? (u.slashAnim > 0 && u.slashAnim <= SLASH_CONTACT ? u.slashAnim / SLASH_CONTACT : 0) : (u.swingAnim > 0 ? u.swingAnim / 0.2 : 0);
     const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0;
-    const skew = (!isBow && isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
+    const skew = (!isBow && !isNinja && isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
 
     this.drawGroundShadow(ctx, x, y, isPlayer ? 24 : u.isOfficer ? 26 : 21, 0.44);
 
@@ -876,12 +881,26 @@ export class BattleRenderer {
       // a second time: the simulation already moved the character at contact.
       ctx.translate(x, y);
       if ((face || carry) && flash) ctx.globalAlpha *= 0.65;
-      ctx.scale(motion?.dir ?? dir, 1);
-      const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[isBow ? 'bow' : motion.key].bodyRatio) / 0.66;
-      const w = h * strip.cellW / strip.cellH;
-      const soleY = sp.footPad - sp.drawH * (6 / 252);
-      ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
-        -w / 2, soleY - 0.90 * h, w, h);
+      const motionDef = motion ? ALLY_MOTIONS[motion.key] : null;
+      const heading = motion?.dir ?? dir;
+      ctx.scale(heading, 1);
+      if (motionDef?.anchorPx) {
+        // Throw strip: anchor is the character's ground point from the baked atlas.
+        const w = strip.cellW * motionDef.scale;
+        const h = strip.cellH * motionDef.scale;
+        ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
+          -motionDef.anchorPx[0], -motionDef.anchorPx[1], w, h);
+        if (cell === 0) {
+          const [hx, hy] = motionDef.handDraw[0];
+          this.drawHeldWeapon(ctx, u.weapon, hx, hy);
+        }
+      } else {
+        const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[isBow ? 'bow' : motion.key].bodyRatio) / 0.66;
+        const w = h * strip.cellW / strip.cellH;
+        const soleY = sp.footPad - sp.drawH * (6 / 252);
+        ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
+          -w / 2, soleY - 0.90 * h, w, h);
+      }
     } else {
       ctx.translate(x + lunge, y - bob);
       ctx.scale(dir * (1 - breath * 0.4), 1 + breath + (swingProgress > 0 ? 0.04 : 0));
@@ -890,6 +909,10 @@ export class BattleRenderer {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
         ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        if (isNinja) {
+          const art = SHINOBI_ART[shinobiActorFor(u)];
+          this.drawHeldWeapon(ctx, u.weapon, art.restHandDraw[0], art.restHandDraw[1]);
+        }
       } else {
         // Initial decode fallback.
         ctx.fillStyle = flash ? '#fff' : isPlayer ? rank.coatColor : u.color;
@@ -965,6 +988,13 @@ export class BattleRenderer {
         ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], op.x - pt.pivotX, op.y - pt.pivotY, pt.w, pt.h);
       }
     }
+    if (gaitActor === 'shinobi' || gaitActor === 'kunoichi') {
+      const torso = ops.find(op => op.part === 'torso');
+      const hand = SHINOBI_ART[gaitActor].restHandDraw;
+      const hx = hand[0] - rig.pelvisRestX, hy = hand[1] - rig.pelvisRestY;
+      const c = Math.cos(torso.rot), s = Math.sin(torso.rot);
+      this.drawHeldWeapon(ctx, u.weapon, torso.x + hx*c-hy*s, torso.y + hx*s+hy*c);
+    }
   }
 
   drawEnemy(ctx, e, time) {
@@ -979,6 +1009,19 @@ export class BattleRenderer {
     const flash = e.hurtFlash > 0;
 
     this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
+
+    if (e.slowTimer > 0) {
+      ctx.save();
+      ctx.translate(x, y + 2);
+      ctx.scale(1, GROUND_SQUASH);
+      ctx.strokeStyle = 'rgba(148,163,184,0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius * 1.3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Boss miasma halo
     if (e.isBoss && e.isYokai) {
@@ -1268,6 +1311,130 @@ export class BattleRenderer {
     }
   }
 
+  drawCaltrops(ctx, world) {
+    for (const c of world.caltrops || []) {
+      const fadeIn = Math.min(1, Math.max(0.2, (c.maxLife - c.life) / 0.16));
+      const fadeOut = Math.min(1, c.life / 0.5);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(1, GROUND_SQUASH);
+      ctx.globalAlpha = Math.max(0, Math.min(1, fadeIn * fadeOut));
+      ctx.fillStyle = 'rgba(148,163,184,0.16)';
+      ctx.strokeStyle = 'rgba(30,41,59,0.75)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 5; i++) {
+        const ang = i * 1.2566 + 0.3;
+        const px = Math.cos(ang) * c.radius * 0.55;
+        const py = Math.sin(ang) * c.radius * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(px - 3, py + 2);
+        ctx.lineTo(px, py - 4);
+        ctx.lineTo(px + 3, py + 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawSmokeClouds(ctx, world) {
+    for (const c of world.smokeClouds || []) {
+      const age = (c.maxLife || 1) - c.life;
+      const t = Math.max(0, Math.min(1, c.life / Math.max(0.001, c.maxLife || 1)));
+      const grow = Math.min(1, age / 0.22);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.globalAlpha = Math.min(0.86, 0.25 + t * 0.7);
+      for (let i = 0; i < 6; i++) {
+        const ang = i * 1.047 + age * 0.6;
+        const rad = (i === 0 ? 0 : (c.radius || 34) * 0.58) * grow;
+        const r = (c.radius || 34) * (0.58 + 0.12 * Math.sin(age * 5 + i));
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad * 0.55 - age * 10;
+        const g = ctx.createRadialGradient(px, py - 18, 2, px, py - 18, r);
+        g.addColorStop(0, 'rgba(241,245,249,0.92)');
+        g.addColorStop(0.65, 'rgba(203,213,225,0.55)');
+        g.addColorStop(1, 'rgba(148,163,184,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py - 18, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawHeldWeapon(ctx, weapon, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (weapon === 'shuriken') {
+      this.drawShuriken(ctx, 0, 0, 9, -0.5);
+    } else {
+      ctx.rotate(-0.5);
+      this.drawKunai(ctx, 15);
+    }
+    ctx.restore();
+  }
+
+  drawShuriken(ctx, x, y, size, rot = 0) {
+    const img = spriteBank.shurikenImage();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    if (img) {
+      const s = size * 1.45;
+      ctx.drawImage(img, -s / 2, -s / 2, s, s);
+    } else {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? size : size * 0.36;
+        const a = (i / 8) * Math.PI * 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Fictional in-game throwing blade silhouette (not a real device).
+  drawKunai(ctx, len) {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(len * 0.55, 0);
+    ctx.lineTo(len * 0.05, -len * 0.17);
+    ctx.lineTo(-len * 0.10, 0);
+    ctx.lineTo(len * 0.05, len * 0.17);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#3f3a36';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.10, 0);
+    ctx.lineTo(-len * 0.45, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(-len * 0.52, 0, len * 0.10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   drawProjectiles(ctx, world) {
     for (const pr of world.projectiles) {
       const ang = Math.atan2(pr.vy, pr.vx);
@@ -1305,6 +1472,20 @@ export class BattleRenderer {
         ctx.restore();
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+      } else if (pr.kind === 'kunai') {
+        ctx.fillStyle = 'rgba(226,232,240,0.35)';
+        ctx.fillRect(-22, -1, 15, 2);
+        this.drawKunai(ctx, 18);
+      } else if (pr.kind === 'shuriken') {
+        this.drawShuriken(ctx, 0, 0, 9, -(world.time || 0) * 16);
+      } else if (pr.kind === 'powder_ball') {
+        ctx.fillStyle = 'rgba(241,245,249,0.45)';
+        ctx.beginPath(); ctx.arc(-11, 0, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-18, 2, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, 0, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else {
         ctx.strokeStyle = pr.team === 'ally' ? '#fde68a' : '#f87171';
         ctx.lineWidth = 2.6;
@@ -1466,6 +1647,11 @@ export class BattleRenderer {
     mc.fillStyle = '#fde047';
     for (const drop of world.loot || []) {
       mc.fillRect(drop.x * sx - 2, drop.y * sy - 2, 4, 4);
+    }
+
+    mc.fillStyle = '#cbd5e1';
+    for (const c of world.caltrops || []) {
+      mc.fillRect(c.x * sx - 1.5, c.y * sy - 1.5, 3, 3);
     }
 
     for (const a of world.allies) {

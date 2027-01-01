@@ -1,11 +1,11 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=28';
-import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=11';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=29';
+import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（斬撃・破魔符・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=6';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL } from './data.js?v=12';
 import {
   createInitialSave,
   normalizeSave,
@@ -18,11 +18,12 @@ import {
   allySkillProfile,
   normalizeMaterials,
   MATERIAL_LABELS,
-} from './rules.js?v=16';
-import { BattleWorld } from './world.js?v=28';
-import { BattleRenderer } from './renderer.js?v=28';
+} from './rules.js?v=17';
+import { masteryLevel } from './shinobi.js?v=1';
+import { BattleWorld } from './world.js?v=29';
+import { BattleRenderer } from './renderer.js?v=29';
 import { sfx, unlockSfx } from './audio.js?v=6';
-import { spriteBank } from './sprites.js?v=28';
+import { spriteBank } from './sprites.js?v=29';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
@@ -59,6 +60,8 @@ function portraitUrlFor(speaker) {
 function weaponIcon(w) {
   if (w === 'spear') return '🔱';
   if (w === 'bow') return '🏹';
+  if (w === 'kunai') return '🗡️';
+  if (w === 'shuriken') return '✦';
   return '🗡️';
 }
 
@@ -576,10 +579,13 @@ export class OboroApp {
     rHost.innerHTML = '';
     for (const p of this.save.roster || []) {
       const sk = allySkillProfile({ isPeer: true, survived: p.survived, weapon: p.weapon });
+      const healLv = masteryLevel(p.mastery?.heal);
+      const trapLv = masteryLevel(p.mastery?.trap);
+      const masteryTags = `${healLv ? `<span class="ob-peer-mastery">癒${healLv}</span>` : ''}${trapLv ? `<span class="ob-peer-mastery">罠${trapLv}</span>` : ''}`;
       const card = document.createElement('div');
       card.className = `ob-peer-chip ${p.survived >= 3 ? 'veteran' : ''}`;
       card.innerHTML = `
-        <div class="ob-peer-name">${weaponIcon(p.weapon)} ${p.epithet ? `<span class="ob-epithet">${p.epithet}</span>` : ''}${p.name}${sk?.shortTag ? `<span class="ob-peer-skill">${sk.shortTag}</span>` : ''}</div>
+        <div class="ob-peer-name">${weaponIcon(p.weapon)} ${p.epithet ? `<span class="ob-epithet">${p.epithet}</span>` : ''}${p.name}${sk?.shortTag ? `<span class="ob-peer-skill">${sk.shortTag}</span>` : ''}${masteryTags}</div>
         <div class="ob-peer-meta">生${p.survived}戦 ・ 討${p.kills}</div>
       `;
       const portrait = recruitPortrait(p);

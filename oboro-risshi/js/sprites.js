@@ -1,5 +1,7 @@
-import { ALLY_MOTIONS } from './ally-motion.js?v=9';
-import { GAIT_ATLAS } from './gait.js?v=8';
+import { ALLY_MOTIONS } from './ally-motion.js?v=11';
+import { GAIT_ATLAS } from './gait.js?v=9';
+import { SHINOBI_ART } from './shinobi-art.js?v=1';
+import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
 /**
  * 朧京立志伝 — 絵画スプライト＆地面テクスチャローダー（v0.3.0）
  * - WebP透過スプライトの事前読み込み
@@ -13,6 +15,8 @@ const SPRITE_DEFS = {
   ally_sword: { file: 'ally_sword.webp', drawH: 92, footPad: 4 },
   ally_spear: { file: 'ally_spear.webp', drawH: 96, footPad: 4 },
   ally_bow: { file: 'ally_bow.webp', drawH: 88, footPad: 4 },
+  ally_shinobi: { file: 'ally_shinobi.webp', drawH: SHINOBI_ART.shinobi.drawH, footPad: SHINOBI_ART.shinobi.footPad },
+  ally_kunoichi: { file: 'ally_kunoichi.webp', drawH: SHINOBI_ART.kunoichi.drawH, footPad: SHINOBI_ART.kunoichi.footPad },
   officer_toudou: { file: 'officer_toudou.webp', drawH: 112, footPad: 4 },
   officer_mio: { file: 'officer_mio.webp', drawH: 100, footPad: 4 },
   enemy_ashigaru: { file: 'enemy_ashigaru.webp', drawH: 92, footPad: 4 },
@@ -114,15 +118,23 @@ class SpriteBank {
     };
     strip.src = `${BASE}hero-slash.webp?v=7`;
 
+    const motionGroups = new Map();
     for (const [key, def] of Object.entries(ALLY_MOTIONS)) {
-      const strip = new Image();
-      strip.decoding = 'async';
-      strip.onload = () => {
-        if (strip.naturalWidth && strip.naturalWidth % 4 === 0 && strip.naturalHeight) {
-          this.allyMotion[key] = { img: strip, cellW: strip.naturalWidth / 4, cellH: strip.naturalHeight };
-        }
-      };
-      strip.src = BASE + def.file;
+      let group = motionGroups.get(def.file);
+      if (!group) {
+        group = { keys: [], img: new Image(), w: 0, h: 0 };
+        motionGroups.set(def.file, group);
+        group.img.decoding = 'async';
+        group.img.onload = () => {
+          const strip = group.img;
+          if (strip.naturalWidth && strip.naturalWidth % 4 === 0 && strip.naturalHeight) {
+            const entry = { img: strip, cellW: strip.naturalWidth / 4, cellH: strip.naturalHeight };
+            for (const k of group.keys) this.allyMotion[k] = entry;
+          }
+        };
+        group.img.src = BASE + def.file + (def.actor ? '?v=1' : '');
+      }
+      group.keys.push(key);
     }
 
     for (const [key, file] of Object.entries(TEXTURE_DEFS)) {
@@ -215,6 +227,17 @@ class SpriteBank {
     return this.sprites.get(key) || null;
   }
 
+  // Original shuriken pixels cropped from the approved shinobi source painting.
+  shurikenImage() {
+    if (this._shuriken !== undefined) return this._shuriken;
+    this._shuriken = null;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => { this._shuriken = img; };
+    img.src = `${BASE}shinobi-shuriken.webp?v=1`;
+    return null;
+  }
+
   getTexture(key) {
     return this.textures.get(key) || null;
   }
@@ -225,6 +248,7 @@ class SpriteBank {
     if (u.id === 'mio') return 'officer_mio';
     if (u.id === 'genta') return 'ally_spear';
     if (u.id === 'sayo') return 'ally_bow';
+    if (isShinobiWeapon(u.weapon)) return shinobiActorFor(u) === 'kunoichi' ? 'ally_kunoichi' : 'ally_shinobi';
     if (u.weapon === 'spear') return 'ally_spear';
     if (u.weapon === 'bow') return 'ally_bow';
     return 'ally_sword';

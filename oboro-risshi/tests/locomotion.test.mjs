@@ -10,7 +10,7 @@ import { BattleWorld } from '../js/world.js?v=27';
 import { STAGES } from '../js/data.js?v=6';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
-const SPEED = { enemyArcher: 66, hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98, enemySword:78, enemySpear:72, enemyCaptain:86 };
+const SPEED = { enemyArcher: 66, hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98, enemySword:78, enemySpear:72, enemyCaptain:86, shinobi:112, kunoichi:112 };
 const DT = 1 / 60;
 const ASSET_DIR = new URL('../assets/sprites/', import.meta.url);
 
@@ -439,7 +439,7 @@ function MAP_Y0(world) { return world.player.y; }
 
 
 test('actual rendered heel/sole pins both map axes on horizontal, vertical and diagonal movement', () => {
-  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio','enemySword','enemySpear','enemyCaptain','enemyArcher']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
+  for (const actor of ['hero','archer','archer10','archer11','sword','spear','toudou','mio','enemySword','enemySpear','enemyCaptain','enemyArcher','shinobi','kunoichi']) for (const [vx,vy] of [[1,0],[0,1],[0,-1],[.6,.8],[-.6,-.8]]) {
     const g = createGait(actor);
     let x = 420, y = 850, max = 0, contacts = 0;
     for (let i = 0; i < 180; i++) {
