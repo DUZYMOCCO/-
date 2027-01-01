@@ -5,7 +5,7 @@
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=6';
+import { spriteBank, heroSlashCell } from './sprites.js?v=7';
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
@@ -85,6 +85,7 @@ export class BattleRenderer {
     this.viewH = 844;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.scale = 1;
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
     this.groundCanvas = null;
     this.decalCanvas = null;
@@ -664,23 +665,36 @@ export class BattleRenderer {
     const sp = spriteBank.get(key);
     const flash = u.hurtFlash > 0;
 
+    const strip = isPlayer && !flash && !this.reducedMotion?.matches && spriteBank.heroSlash;
+    const cell = strip ? heroSlashCell(u.slashAnim) : -1;
     ctx.save();
-    ctx.translate(x + lunge, y - bob);
-    ctx.scale(dir * (1 - breath * 0.4), 1 + breath + (swingProgress > 0 ? 0.04 : 0));
-    ctx.transform(1, 0, skew, 1, 0, 0);
-
-    if (sp) {
-      const dh = sp.drawH;
-      const dw = dh * sp.aspect;
-      ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+    if (cell >= 0 && sp) {
+      // The baked poses supply their own articulation. Don't bob, shear or lunge
+      // a second time: the simulation already moved the character at contact.
+      ctx.translate(x, y);
+      ctx.scale(dir, 1);
+      const h = sp.drawH * (240 / 252) / 0.66;
+      const w = h * strip.cellW / strip.cellH;
+      const soleY = sp.footPad - sp.drawH * (6 / 252);
+      ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
+        -w / 2, soleY - 0.90 * h, w, h);
     } else {
-      // Minimal crisp placeholder only during initial milliseconds before WebP decodes
-      ctx.fillStyle = flash ? '#fff' : isPlayer ? rank.coatColor : u.color;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(0, -28, 13, 22, 0, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
+      ctx.translate(x + lunge, y - bob);
+      ctx.scale(dir * (1 - breath * 0.4), 1 + breath + (swingProgress > 0 ? 0.04 : 0));
+      ctx.transform(1, 0, skew, 1, 0, 0);
+      if (sp) {
+        const dh = sp.drawH;
+        const dw = dh * sp.aspect;
+        ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+      } else {
+        // Initial decode fallback.
+        ctx.fillStyle = flash ? '#fff' : isPlayer ? rank.coatColor : u.color;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, -28, 13, 22, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
     }
     ctx.restore();
 

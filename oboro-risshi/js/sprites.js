@@ -43,10 +43,20 @@ function makeTintedSilhouette(img, fillColor) {
   return c;
 }
 
+// The battle simulation applies impact at t=0. Never insert a wind-up after impact.
+// Four fixed cells: raised/anticipation (art reference), impact, follow-through, guard.
+export function heroSlashCell(remaining) {
+  if (!(remaining > 0)) return -1;
+  if (remaining > 0.157) return 1;
+  if (remaining > 0.070) return 2;
+  return 3;
+}
+
 class SpriteBank {
   constructor() {
     this.sprites = new Map();
     this.textures = new Map();
+    this.heroSlash = null;
     this.started = false;
   }
 
@@ -70,6 +80,17 @@ class SpriteBank {
       img.onerror = () => {};
       img.src = `${BASE}${def.file}?v=3`;
     }
+
+    // One strip for the player only. No second posed atlas or crowd animation cost.
+    const strip = new Image();
+    strip.decoding = 'async';
+    strip.onload = () => {
+      if (strip.naturalWidth % 4 || !strip.naturalHeight) return;
+      this.heroSlash = {
+        img: strip, cellW: strip.naturalWidth / 4, cellH: strip.naturalHeight,
+      };
+    };
+    strip.src = `${BASE}hero-slash.webp?v=7`;
 
     for (const [key, file] of Object.entries(TEXTURE_DEFS)) {
       const img = new Image();
