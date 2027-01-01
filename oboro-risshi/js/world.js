@@ -599,7 +599,7 @@ export class BattleWorld {
         down.effect.life = 0;
         ally.rescueUsed = true;
         ally.alive = true;
-        ally.hp = Math.max(1, Math.ceil(ally.maxHp * .28));
+        ally.hp = Math.max(1, Math.ceil(ally.maxHp * 28 / 100));
         ally.atkTimer = Math.max(ally.atkTimer || 0, .6);
         ally.hurtFlash = 0;
         ally.vx = ally.vy = 0;
