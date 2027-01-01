@@ -50,6 +50,7 @@ class SpriteBank {
     this.textures = new Map();
     this.heroSlash = null;
     this.allyMotion = Object.create(null);
+    this.battleFaces = new Map();
     this.started = false;
   }
 
@@ -105,6 +106,26 @@ class SpriteBank {
       img.onerror = () => {};
       img.src = `${BASE}${file}?v=3`;
     }
+  }
+
+  // Called only for actors inside the padded viewport, never when scanning the save.
+  archerFaceFor(u, isPlayer) {
+    const p = u.appearance;
+    if (isPlayer || !u.isPeer || u.isStoryNpc || u.isOfficer || u.id === 'sayo' ||
+        u.weapon !== 'bow' || p?.role !== 'archer' || (p.tile !== 10 && p.tile !== 11)) return null;
+    const tile = p.tile;
+    if (!this.battleFaces.has(tile)) {
+      this.battleFaces.set(tile, null); // pending or failed: don't retry every frame
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (img.naturalWidth === 1440 && img.naturalHeight === 240) {
+          this.battleFaces.set(tile, {img, cellW: 360, cellH: 240});
+        }
+      };
+      img.src = BASE + 'ally-archer-face-' + tile + '.webp';
+    }
+    return this.battleFaces.get(tile);
   }
 
   get(key) {

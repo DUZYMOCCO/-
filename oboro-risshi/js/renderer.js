@@ -668,16 +668,18 @@ export class BattleRenderer {
     const flash = u.hurtFlash > 0;
 
     const motion = isPlayer ? null : u.attackMotion;
-    const strip = !flash && !this.reducedMotion?.matches
-      ? (isPlayer ? spriteBank.heroSlash : motion && spriteBank.allyMotion[motion.key]) : null;
-    const cell = strip ? (isPlayer ? heroSlashCell(u.slashAnim) : allyMotionCell(motion)) : -1;
+    const face = spriteBank.archerFaceFor(u, isPlayer);
+    const strip = face || (!flash && !this.reducedMotion?.matches
+      ? (isPlayer ? spriteBank.heroSlash : motion && spriteBank.allyMotion[motion.key]) : null);
+    const cell = face ? (motion && !this.reducedMotion?.matches && allyMotionCell(motion) >= 0 ? allyMotionCell(motion) : 3) : strip ? (isPlayer ? heroSlashCell(u.slashAnim) : allyMotionCell(motion)) : -1;
     ctx.save();
     if (cell >= 0 && sp) {
       // The baked poses supply their own articulation. Don't bob, shear or lunge
       // a second time: the simulation already moved the character at contact.
-      ctx.translate(x, y);
+      ctx.translate(x, y - (face && !motion && !this.reducedMotion?.matches ? bob : 0));
+      if (face && flash) ctx.globalAlpha *= 0.65;
       ctx.scale(motion?.dir ?? dir, 1);
-      const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[motion.key].bodyRatio) / 0.66;
+      const h = sp.drawH * (isPlayer ? 240 / 252 : ALLY_MOTIONS[face ? 'bow' : motion.key].bodyRatio) / 0.66;
       const w = h * strip.cellW / strip.cellH;
       const soleY = sp.footPad - sp.drawH * (6 / 252);
       ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
