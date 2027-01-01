@@ -1,6 +1,7 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=2';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
@@ -32,6 +33,9 @@ function unitView(source) {
     swingAnim: source.swingAnim,
     attackMotion: null,
   };
+  // Locomotion prototype state (hero + the tile-11 archer): copied so replay
+  // reproduces exactly the same phase, support foot and pose as the live frame.
+  if (source.gait) dest.gait = cloneGait(source.gait);
   if (source.appearance) {
     const {role, tile, variant} = source.appearance;
     dest.appearance = {role, tile, variant};
@@ -112,12 +116,34 @@ export function replayAllies(frames) {
 }
 
 function mix(a,b,t) { return a + (b - a) * t; }
+function blendUnit(u, next, t) {
+  if (!next || !t) return u;
+  const x = mix(u.x,next.x,t), y = mix(u.y,next.y,t);
+  const out = {...u,x,y};
+  if (u.gait && next.gait && u.gait.actor === next.gait.actor && u.facingX === next.facingX) {
+    const actor = u.gait.actor, dir = u.facingX >= 0 ? 1 : -1;
+    const a = gaitDrawOps(actor,gaitPose(actor,u.gait));
+    const b = gaitDrawOps(actor,gaitPose(actor,next.gait));
+    out.gaitOps = a.map((op,i) => {
+      const to = b[i];
+      const angle = Math.atan2(Math.sin(to.rot-op.rot),Math.cos(to.rot-op.rot));
+      return {
+        part:op.part,
+        x:(mix(u.x+dir*op.x,next.x+dir*to.x,t)-x)*dir,
+        y:mix(u.y+op.y,next.y+to.y,t)-y,
+        rot:op.rot + t*angle,
+      };
+    });
+  }
+  return out;
+}
+
 function blendUnits(a, b, t) {
   if (!t || !b) return a;
   const byId = new Map(b.map(u => [u.id,u]));
   return a.map(u => {
     const next = byId.get(u.id);
-    return next ? {...u, x: mix(u.x,next.x,t), y: mix(u.y,next.y,t)} : u;
+    return blendUnit(u,next,t);
   });
 }
 
@@ -136,7 +162,7 @@ export function replaySceneAt(frames, elapsed, followId) {
     scene.time = mix(scene.time,next.view.time,t);
     scene.allies = blendUnits(scene.allies,next.view.allies,t);
     scene.enemies = blendUnits(scene.enemies,next.view.enemies,t);
-    scene.player = {...scene.player,x:mix(scene.player.x,next.view.player.x,t),y:mix(scene.player.y,next.view.player.y,t)};
+    scene.player = blendUnit(scene.player,next.view.player,t);
     scene.camX = mix(scene.camX,next.view.camX,t);
     scene.camY = mix(scene.camY,next.view.camY,t);
   }

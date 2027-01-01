@@ -7,8 +7,9 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=17';
+import { spriteBank } from './sprites.js?v=18';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
+import { gaitActorFor, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=2';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -814,11 +815,38 @@ export class BattleRenderer {
     if (!isPlayer && u.isPeer) spriteBank.peerCorpseStrip();
     const motion = isPlayer ? null : u.attackMotion;
     const face = spriteBank.archerFaceFor(u, isPlayer);
-    const strip = face || (!flash && !this.reducedMotion?.matches
+    const reduced = !!this.reducedMotion?.matches;
+    const gaitActor = reduced ? null : gaitActorFor(u, isPlayer);
+    const gaitAtlas = gaitActor ? spriteBank.gaitFor(gaitActor) : null;
+    const allyAttackCell = motion && !reduced ? allyMotionCell(motion) : -1;
+    const attackCell = isPlayer ? (reduced || flash ? -1 : heroSlashCell(u.slashAnim)) : allyAttackCell;
+    const strip = face || (!flash && !reduced
       ? (isPlayer ? spriteBank.heroSlash : motion && spriteBank.allyMotion[motion.key]) : null);
-    const cell = face ? (motion && !this.reducedMotion?.matches && allyMotionCell(motion) >= 0 ? allyMotionCell(motion) : 3) : strip ? (isPlayer ? heroSlashCell(u.slashAnim) : allyMotionCell(motion)) : -1;
+    const cell = face ? (allyAttackCell >= 0 ? allyAttackCell : 3) : strip ? (isPlayer ? heroSlashCell(u.slashAnim) : allyMotionCell(motion)) : -1;
     ctx.save();
-    if (cell >= 0 && sp) {
+    if (gaitActor && gaitAtlas && u.gait && attackCell < 0 && !(isPlayer ? u.slashAnim > 0 : u.swingAnim > 0)) {
+      // Locomotion prototype: layered painted parts with distance-driven foot plants.
+      // Attack artwork (slash / bow strip) and the reduced-motion path stay untouched.
+      const rig = rigOf(gaitActor);
+      const pose = gaitPose(gaitActor, u.gait, this._gaitPose || (this._gaitPose = {}));
+      const ops = u.gaitOps || gaitDrawOps(gaitActor, pose, this._gaitOps || (this._gaitOps = []));
+      const img = isPlayer && flash ? (spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img) : gaitAtlas.img;
+      ctx.translate(x, y + (rig.params.anchorY || 0));
+      if (!isPlayer && flash) ctx.globalAlpha *= 0.65;
+      ctx.scale(dir, 1);
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i], pt = rig.parts[op.part];
+        if (op.rot) {
+          ctx.save();
+          ctx.translate(op.x, op.y);
+          ctx.rotate(op.rot);
+          ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], -pt.pivotX, -pt.pivotY, pt.w, pt.h);
+          ctx.restore();
+        } else {
+          ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], op.x - pt.pivotX, op.y - pt.pivotY, pt.w, pt.h);
+        }
+      }
+    } else if (cell >= 0 && sp) {
       // The baked poses supply their own articulation. Don't bob, shear or lunge
       // a second time: the simulation already moved the character at contact.
       ctx.translate(x, y - (face && !motion && !this.reducedMotion?.matches ? bob : 0));

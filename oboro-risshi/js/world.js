@@ -8,6 +8,7 @@ import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell } from './ally-motion.js?v=9';
+import { createGait, stepGaitWorld, isGaitArcher } from './gait.js?v=2';
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -128,6 +129,7 @@ export class BattleWorld {
       facingAngle: 0,
       facingX: 1,
       walkPhase: 0,
+      gait: createGait('hero'),
       moving: false,
       comboStep: 0,
       comboResetTimer: 0,
@@ -1311,13 +1313,16 @@ export class BattleWorld {
     }
 
     if (p.dashTimer > 0) {
+      const gx0 = p.x, gy0 = p.y;
       p.dashTimer -= dt;
       p.x += p.dashVx * dt;
       p.y += p.dashVy * dt;
       this.afterimages.push({ x: p.x, y: p.y, facingX: p.facingX, life: 0.2, maxLife: 0.2 });
       this.resolveObstacles(p);
+      stepGaitWorld(p.gait, dt, p.x, p.y, p.x-gx0, p.y-gy0, { dirX: p.facingX, dash: true });
       return;
     }
+    const gaitX0 = p.x, gaitY0 = p.y;
 
     const mx = this.input.mx;
     const my = this.input.my;
@@ -1358,6 +1363,8 @@ export class BattleWorld {
       p.walkPhase += dt * 2.2;
     }
     this.resolveObstacles(p);
+    // Locomotion prototype: fold the real displacement of this frame into the player's gait.
+    stepGaitWorld(p.gait, dt, p.x, p.y, p.x-gaitX0, p.y-gaitY0, { dirX: p.facingX, dash: false });
 
     let nearRift = false;
     for (const r of this.rifts) {
@@ -1587,6 +1594,7 @@ export class BattleWorld {
   updateAllies(dt, allyGrid) {
     const p = this.player;
     for (const a of this.allies) {
+      if (isGaitArcher(a)) { a._gx = a.x; a._gy = a.y; }
       if (!a.alive) {
         a.attackMotion = null;
         continue;
@@ -1713,6 +1721,14 @@ export class BattleWorld {
       }
 
       this.resolveObstacles(a);
+    }
+    // Locomotion prototype: only the battle-face archer (tile 11) folds its real
+    // displacement into the gait phase. Everyone else keeps the legacy drawing.
+    for (const a of this.allies) {
+      if (!isGaitArcher(a)) continue;
+      if (!a.gait) a.gait = createGait('archer11');
+      const gx = a._gx ?? a.x, gy = a._gy ?? a.y;
+      stepGaitWorld(a.gait, dt, a.x, a.y, a.alive ? a.x-gx : 0, a.alive ? a.y-gy : 0, { dirX: a.facingX });
     }
   }
 

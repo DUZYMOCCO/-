@@ -1,4 +1,5 @@
 import { ALLY_MOTIONS } from './ally-motion.js?v=9';
+import { GAIT_ATLAS } from './gait.js?v=2';
 /**
  * 朧京立志伝 — 絵画スプライト＆地面テクスチャローダー（v0.3.0）
  * - WebP透過スプライトの事前読み込み
@@ -77,6 +78,7 @@ class SpriteBank {
     this.heroSlash = null;
     this.allyMotion = Object.create(null);
     this.battleFaces = new Map();
+    this.gaitAtlases = new Map();
     this.started = false;
   }
 
@@ -152,6 +154,32 @@ class SpriteBank {
       img.src = BASE + 'ally-archer-face-' + tile + '.webp?v=13';
     }
     return this.battleFaces.get(tile);
+  }
+
+  // Layered locomotion atlases (art/gait/build_gait.py): loaded lazily the first
+  // time a visible actor actually needs one. Pending/failed loads keep the legacy path.
+  gaitFor(key) {
+    const at = GAIT_ATLAS[key];
+    if (!at) return null;
+    let entry = this.gaitAtlases.get(key);
+    if (entry === undefined) {
+      entry = { img: null, white: null, w: at.atlasSize[0], h: at.atlasSize[1] };
+      this.gaitAtlases.set(key, entry);
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (img.naturalWidth === entry.w && img.naturalHeight === entry.h) entry.img = img;
+      };
+      img.src = `${BASE}${at.image}?v=2`;
+    }
+    return entry.img ? entry : null;
+  }
+
+  gaitWhiteFor(key) {
+    const entry = this.gaitAtlases.get(key);
+    if (!entry || !entry.img) return null;
+    if (!entry.white) entry.white = makeTintedSilhouette(entry.img, '#fff8ea');
+    return entry;
   }
 
   peerCorpseStrip() {

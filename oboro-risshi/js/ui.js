@@ -1,4 +1,4 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=14';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=19';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -17,10 +17,10 @@ import {
   isStageUnlocked,
   allySkillProfile,
 } from './rules.js?v=14';
-import { BattleWorld } from './world.js?v=16';
-import { BattleRenderer } from './renderer.js?v=18';
+import { BattleWorld } from './world.js?v=19';
+import { BattleRenderer } from './renderer.js?v=19';
 import { sfx, unlockSfx } from './audio.js?v=6';
-import { spriteBank } from './sprites.js?v=17';
+import { spriteBank } from './sprites.js?v=18';
 
 const SAVE_KEY = 'oboro_risshi_save_v1';
 const PORTRAITS = {
