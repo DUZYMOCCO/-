@@ -1,0 +1,59 @@
+{
+  "cellWidth": 320,
+  "cellHeight": 240,
+  "facing": "right",
+  "feetAnchor": [
+    160,
+    216
+  ],
+  "layerOrder": [
+    "blade",
+    "body"
+  ],
+  "poses": [
+    {
+      "id": "windup",
+      "bladeBase": [
+        179,
+        54
+      ],
+      "bladeTip": [
+        122,
+        33
+      ]
+    },
+    {
+      "id": "contact",
+      "bladeBase": [
+        232,
+        105
+      ],
+      "bladeTip": [
+        289,
+        84
+      ]
+    },
+    {
+      "id": "follow-through",
+      "bladeBase": [
+        209,
+        157
+      ],
+      "bladeTip": [
+        261,
+        186
+      ]
+    },
+    {
+      "id": "recover",
+      "bladeBase": [
+        190,
+        122
+      ],
+      "bladeTip": [
+        225,
+        68
+      ]
+    }
+  ]
+}

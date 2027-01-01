@@ -3,6 +3,7 @@
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
 import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile } from './rules.js?v=6';
+import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
 const MAX_ACTIVE_ENEMIES = 130;
@@ -129,6 +130,7 @@ export class BattleWorld {
       comboResetTimer: 0,
       slashCooldown: 0,
       slashAnim: 0,
+      pendingSlash: null,
       slashAngle: 0,
       talismanCooldown: 0,
       barrierCooldown: 0,
@@ -578,7 +580,7 @@ export class BattleWorld {
   triggerSlash() {
     if (this.state !== 'playing') return false;
     const p = this.player;
-    if (p.slashCooldown > 0) return false;
+    if (p.slashCooldown > 0 || p.dashTimer > 0) return false;
 
     const target = this.findNearestHostile(p.x, p.y, 175);
     if (target) {
@@ -587,11 +589,19 @@ export class BattleWorld {
     }
 
     const step = p.comboStep;
-    p.comboStep = (p.comboStep + 1) % 3;
-    p.comboResetTimer = 0.78;
-    p.slashCooldown = step === 2 ? 0.36 : 0.22;
-    p.slashAnim = 0.22;
+    p.slashCooldown = step === 2 ? 0.36 : SLASH_DURATION;
+    p.slashAnim = SLASH_DURATION;
     p.slashAngle = p.facingAngle;
+    p.pendingSlash = step;
+    return true;
+  }
+
+  resolveSlashContact(step) {
+    const p = this.player;
+    p.facingAngle = p.slashAngle;
+    p.facingX = Math.cos(p.slashAngle) >= -0.05 ? 1 : -1;
+    p.comboStep = (step + 1) % 3;
+    p.comboResetTimer = 0.78;
 
     p.x += Math.cos(p.facingAngle) * (step === 2 ? 14 : 8);
     p.y += Math.sin(p.facingAngle) * (step === 2 ? 14 : 8);
@@ -720,7 +730,7 @@ export class BattleWorld {
       const baseAngle = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.facingAngle;
       const spread = this.stats.talismanCount > 1 ? (i - (this.stats.talismanCount - 1) / 2) * 0.2 : 0;
       const ang = baseAngle + spread;
-      if (target) p.facingX = Math.cos(baseAngle) >= -0.05 ? 1 : -1;
+      if (target && p.slashAnim <= 0) p.facingX = Math.cos(baseAngle) >= -0.05 ? 1 : -1;
       this.projectiles.push({
         team: 'ally',
         kind: 'talisman',
@@ -815,10 +825,16 @@ export class BattleWorld {
     return true;
   }
 
+  cancelSlash() {
+    this.player.pendingSlash = null;
+    this.player.slashAnim = 0;
+  }
+
   triggerDash() {
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.dashCooldown > 0 || p.dashTimer > 0) return false;
+    this.cancelSlash();
     let dx = this.input.mx;
     let dy = this.input.my;
     if (Math.hypot(dx, dy) < 0.1) {
@@ -1036,6 +1052,7 @@ export class BattleWorld {
 
   finishBattle(won) {
     if (this.state === 'victory' || this.state === 'defeat') return;
+    this.cancelSlash();
     this.state = won ? 'victory' : 'defeat';
 
     const peerOutcomes = {};
@@ -1170,7 +1187,13 @@ export class BattleWorld {
   updatePlayer(dt) {
     const p = this.player;
     if (p.slashCooldown > 0) p.slashCooldown -= dt;
-    if (p.slashAnim > 0) p.slashAnim -= dt;
+    if (p.slashAnim > 0) p.slashAnim = Math.max(0, p.slashAnim - dt);
+    if (p.pendingSlash !== null && p.slashAnim <= SLASH_CONTACT) {
+      const step = p.pendingSlash;
+      p.pendingSlash = null;
+      this.resolveSlashContact(step);
+      if (this.state !== 'playing') return;
+    }
     if (p.talismanCooldown > 0) p.talismanCooldown -= dt;
     if (p.barrierCooldown > 0) p.barrierCooldown -= dt;
     if (p.dashCooldown > 0) p.dashCooldown -= dt;
@@ -1200,8 +1223,10 @@ export class BattleWorld {
       p.vy = ny * this.stats.moveSpeed;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.facingAngle = Math.atan2(ny, nx);
-      if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
+      if (p.slashAnim <= 0) {
+        p.facingAngle = Math.atan2(ny, nx);
+        if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
+      }
       p.moving = true;
       p.walkPhase += dt * 11.5;
       this.dustTimer -= dt;

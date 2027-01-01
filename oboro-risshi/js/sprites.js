@@ -43,15 +43,6 @@ function makeTintedSilhouette(img, fillColor) {
   return c;
 }
 
-// The battle simulation applies impact at t=0. Never insert a wind-up after impact.
-// Four fixed cells: raised/anticipation (art reference), impact, follow-through, guard.
-export function heroSlashCell(remaining) {
-  if (!(remaining > 0)) return -1;
-  if (remaining > 0.157) return 1;
-  if (remaining > 0.070) return 2;
-  return 3;
-}
-
 class SpriteBank {
   constructor() {
     this.sprites = new Map();

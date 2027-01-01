@@ -5,7 +5,8 @@
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank, heroSlashCell } from './sprites.js?v=7';
+import { spriteBank } from './sprites.js?v=8';
+import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 
 const INK = '#151013';
 const GROUND_SQUASH = 0.6;
@@ -629,7 +630,7 @@ export class BattleRenderer {
     const isMoving = isPlayer ? u.moving : Math.abs(Math.sin(u.walkPhase)) > 0.08;
     const bob = Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
     const breath = Math.sin(u.walkPhase * 0.65) * 0.025;
-    const swingProgress = isPlayer ? (u.slashAnim > 0 ? u.slashAnim / 0.22 : 0) : (u.swingAnim > 0 ? u.swingAnim / 0.2 : 0);
+    const swingProgress = isPlayer ? (u.slashAnim > 0 && u.slashAnim <= SLASH_CONTACT ? u.slashAnim / SLASH_CONTACT : 0) : (u.swingAnim > 0 ? u.swingAnim / 0.2 : 0);
     const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0;
     const skew = (isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
 
