@@ -383,14 +383,15 @@ export function makeTownRoom(id,{rescued=0,living=false}={}){
     gl_FragColor=vec4(c,1.);}`});
   let o=new T.Mesh(water,waterMat);scene.add(o);extras.push(water,waterMat);
  }
- const enhanced=rich?makeHearthGarage(scene,{sign}):id==='crossing'?makeHearthJunction(scene):null;
+ const stops=thresholds(id,D);
+ const workshopDoor=id==='garage'?stops.find(k=>k.dest==='bench'):null;
+ const enhanced=rich?makeHearthGarage(scene,{sign,workshopDoor}):id==='crossing'?makeHearthJunction(scene):null;
  if(cavern)lake();else if(!enhanced){shell();if(id==='homes')homes();else if(id==='annex')annex();else if(id==='power'||id==='core')shaft();else if(id==='ramp')freight();else landing();}
 // The guild mezzanine posts its public WANTED as physical scenery over the counter:
 // readable from the counter on entry, no window, no new control.
 const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
  // Local footway stations. The same graph drives physical threshold interactions and
  // the optional travel menu. A split arrow on the floor stays visible as one walks.
- const stops=thresholds(id,D);
  const dock=DOCKS.find(d=>d.room===id)||null;
  const [gx,gz]=dock?clamp(dock.town.x,dock.town.z):[0,0];
  const gf=id==='ramp'?Math.max(0,(D-gz)*.08):0;
@@ -440,6 +441,7 @@ const guildBill=id==='guild'?makeGuildWantedBill(scene):null;
    return near?.dest||null;
   },arrival(from){return thresholdArrival(stops,from,clamp);},
   gateArrival(){if(!dock)return null;const [x,z,y]=clamp(gx,gz);return {x,y,z,yaw:dock.town.yaw,pitch:.015};},draw(renderer,aspect,pose,t,follow=false){
+   enhanced?.updateDoor?.(t,pose);
    if(glowArt?.userData.tenementClock)glowArt.userData.tenementClock.value=t;
    if(waterMat){waterMat.uniforms.time.value=t;springArt?.update(t); }camera.aspect=aspect;camera.fov=aspect<.75?72:62;camera.updateProjectionMatrix();
    if(follow){

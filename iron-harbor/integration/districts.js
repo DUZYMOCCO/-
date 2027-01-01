@@ -370,7 +370,7 @@ export function installDistricts(host,options={}){
   if(!data||dialog.open)return;
   const src=new URL(data.src,root),pageOrigin=globalThis.location?.origin;
   if(pageOrigin&&src.origin!==pageOrigin)return;
-   if(key==='minato'){src.searchParams.set('groundDefault','b');src.searchParams.set('v','20270101.04');}
+   if(key==='minato'){src.searchParams.set('groundDefault','b');src.searchParams.set('v','20270101.06');}
   // The explicit map entrance starts at the same wreck-sea lane as the road portal.
   // Merely selecting the district never opens a frame or moves the parent vehicle.
   if(key==='rubble')src.searchParams.set(RUBBLE_ROAD_ARRIVAL_SWITCH,RUBBLE_ROAD_ARRIVAL_VALUE);

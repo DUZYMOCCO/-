@@ -445,10 +445,12 @@ const sprayMaterial=new T.ShaderMaterial({
  transparent:true,depthWrite:false,
  vertexShader:`attribute float sprayAlpha;varying float vA;
  void main(){ vA=sprayAlpha;vec4 q=modelViewMatrix*vec4(position,1.);
- gl_Position=projectionMatrix*q;gl_PointSize=clamp(72./max(1.,-q.z),2.,5.); }`,
+ gl_Position=projectionMatrix*q;gl_PointSize=clamp(77./max(1.,-q.z),2.,5.); }`,
  fragmentShader:`varying float vA;void main(){
- float fade=1.-smoothstep(.21,.50,length(gl_PointCoord-.5));
- gl_FragColor=vec4(.65,.84,.88,fade*vA); }`,
+ vec2 uv=gl_PointCoord-.5;
+ float rim=1.-smoothstep(.25,.49,length(uv*vec2(1.25,1.)));
+ float glint=1.-smoothstep(.035,.24,length(uv-vec2(-.10,-.12)));
+ gl_FragColor=vec4(mix(vec3(.62,.79,.82),vec3(.92,.98,1.),glint),rim*vA); }`,
 });
 const spray=new T.Points(sprayGeometry,sprayMaterial);
 spray.name='Minato rear wheel water droplets';spray.frustumCulled=false;spray.visible=false;
@@ -473,9 +475,11 @@ function tickWheelSpray(p,dt,muted){
      const y=heightAt(x,z);
      if(terrainAt(x,z).shallow<.5||y>.1)continue;
      const d=drops[sprayNext++%sprayCount];
-     d.x=x;d.y=y+.19;d.z=z;d.life=.30;
-     d.vx=side*co*.62-si*.47;d.vz=side*si*.62+co*.47;
-     d.vy=1.04+(sprayNext%3)*.12;
+     const fan=(Math.floor(sprayNext*.5)+Number(side>0))%3;
+     const outward=.66+fan*.26,back=.30+(2-fan)*.27;
+     d.x=x;d.y=y+.13;d.z=z;d.life=.30;
+     d.vx=side*co*outward-si*back;d.vz=side*si*outward+co*back;
+     d.vy=1.04+fan*.23;
    }
  }
  let count=0;
@@ -483,7 +487,7 @@ function tickWheelSpray(p,dt,muted){
    const d=drops[i];
    if(d.life<=0){sprayAlpha[i]=0;continue;}
    d.life-=dt;d.vy-=dt*5.6;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
-   sprayAlpha[i]=Math.max(0,d.life/.30)*.68;
+   sprayAlpha[i]=Math.min(1,Math.max(0,d.life/.25))*.74;
    sprayPos[i*3]=d.x;sprayPos[i*3+1]=d.y;sprayPos[i*3+2]=d.z;count++;
  }
  spray.visible=count>0;
