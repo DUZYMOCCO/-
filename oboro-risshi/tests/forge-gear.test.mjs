@@ -11,9 +11,9 @@ import {
   peerPhysicalHit,
   peerToughnessStats,
   SAVE_VERSION,
-} from '../js/rules.js?v=31';
-import { BattleWorld } from '../js/world.js?v=31';
-import { OboroApp } from '../js/ui.js?v=31';
+} from '../js/rules.js?v=32';
+import { BattleWorld } from '../js/world.js?v=32';
+import { OboroApp } from '../js/ui.js?v=32';
 import { storage } from '../../common/js/storage.js';
 import {
   GEAR_SLOTS,
@@ -37,7 +37,7 @@ import {
   gearRestrictionText,
   emptyEquipment,
   heroClassOf,
-} from '../js/gear.js?v=1';
+} from '../js/gear.js?v=2';
 
 const DT = 0.05;
 

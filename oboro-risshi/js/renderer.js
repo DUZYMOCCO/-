@@ -12,6 +12,7 @@ import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
+import { heroKitFor, equippedGearVisuals } from './hero-kit.js?v=1';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -813,14 +814,20 @@ export class BattleRenderer {
     const x = u.x;
     const y = u.y;
     const dir = u.facingX >= 0 ? 1 : -1;
+    const heroClass = isPlayer ? (world.stats?.heroClass || u.heroClass || 'soldier') : null;
+    const playerSlash = isPlayer && heroClass === 'soldier';
     const rank = isPlayer ? world.stats.rank : null;
     const isMoving = isPlayer ? u.moving : Math.abs(Math.sin(u.walkPhase)) > 0.08;
     const isBow = !isPlayer && u.weapon === 'bow';
     const isNinja = !isPlayer && isShinobiWeapon(u.weapon);
     const bob = (isBow || isNinja) ? 0 : Math.abs(Math.sin(u.walkPhase)) * (isPlayer && !u.moving ? 0.9 : 4.2);
     const breath = (isBow || isNinja) ? 0 : Math.sin(u.walkPhase * 0.65) * 0.025;
+    const actionAnim = isPlayer ? (u.actionAnim || 0) : 0;
+    const actionT = actionAnim > 0 && u.actionDuration > 0 ? 1 - actionAnim / u.actionDuration : 0;
+    const actionLunge = isPlayer && heroClass !== 'soldier' && actionAnim > 0
+      ? Math.sin(actionT * Math.PI) * 5 * dir : 0;
     const swingProgress = isPlayer ? (u.slashAnim > 0 && u.slashAnim <= SLASH_CONTACT ? u.slashAnim / SLASH_CONTACT : 0) : (u.swingAnim > 0 ? u.swingAnim / 0.2 : 0);
-    const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0;
+    const lunge = (swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0) + actionLunge;
     const skew = (!isBow && !isNinja && isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
 
     this.drawGroundShadow(ctx, x, y, isPlayer ? 24 : u.isOfficer ? 26 : 21, 0.44);
@@ -863,12 +870,12 @@ export class BattleRenderer {
     const gaitActor = reduced ? null : gaitActorFor(u, isPlayer);
     const gaitAtlas = gaitActor ? spriteBank.gaitFor(gaitActor) : null;
     const allyAttackCell = motion && !reduced ? allyMotionCell(motion) : -1;
-    const attackCell = isPlayer ? (reduced || flash ? -1 : heroSlashCell(u.slashAnim)) : allyAttackCell;
+    const attackCell = isPlayer ? (playerSlash && !reduced && !flash ? heroSlashCell(u.slashAnim) : -1) : allyAttackCell;
     const carry = isBow && !motion && !(u.swingAnim > 0);
     const strip = face || (carry ? spriteBank.allyMotion.bow : !flash && !reduced
-      ? (isPlayer ? spriteBank.heroSlash : motion && spriteBank.allyMotion[motion.key]) : null);
+      ? (isPlayer ? (playerSlash ? spriteBank.heroSlash : null) : motion && spriteBank.allyMotion[motion.key]) : null);
     const cell = strip ? (carry ? 3 : face ? (allyAttackCell >= 0 ? allyAttackCell : 3)
-      : isPlayer ? heroSlashCell(u.slashAnim) : allyAttackCell) : -1;
+      : isPlayer ? (playerSlash ? heroSlashCell(u.slashAnim) : -1) : allyAttackCell) : -1;
     ctx.save();
     if (gaitActor && gaitAtlas && u.gait && attackCell < 0 && (gaitActor === 'toudou' || gaitActor === 'mio' || !(isPlayer ? u.slashAnim > 0 : u.swingAnim > 0))) {
       // Locomotion prototype: layered painted parts with distance-driven foot plants.
@@ -924,6 +931,11 @@ export class BattleRenderer {
       }
     }
     ctx.restore();
+
+    if (isPlayer) {
+      this.drawHeroKitOverlay(ctx, u, heroClass);
+      this.drawEquippedGearOverlay(ctx, u);
+    }
 
     // Status labels above named companions / rescue alerts
     if (!isPlayer) {
@@ -1367,6 +1379,131 @@ export class BattleRenderer {
       }
       ctx.restore();
     }
+  }
+
+  // 主人公の職ごとの得物。既存の主人公スプライト（顔）の上に小さく重ねる。
+  drawHeroKitOverlay(ctx, u, heroClass) {
+    if (!heroClass || heroClass === 'soldier') return;
+    const geo = heroKitFor(heroClass);
+    const dir = u.facingX >= 0 ? 1 : -1;
+    const actionAnim = u.actionAnim || 0;
+    const actionT = actionAnim > 0 && u.actionDuration > 0 ? 1 - actionAnim / u.actionDuration : 0;
+    const active = actionAnim > 0;
+    const recoil = active ? Math.sin(actionT * Math.PI) * 3 : 0;
+    ctx.save();
+    ctx.translate(u.x + dir * geo.hand[0], u.y + geo.hand[1]);
+    ctx.scale(dir, 1);
+    ctx.translate(recoil, 0);
+    if (geo.item === 'bow') {
+      ctx.strokeStyle = '#3f2a1a';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2, -20);
+      ctx.quadraticCurveTo(10, 0, -2, 20);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(245,240,225,0.88)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-2, -20);
+      ctx.lineTo(active ? -7 : -1, 0);
+      ctx.lineTo(-2, 20);
+      ctx.stroke();
+      if (active) {
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-7, 0);
+        ctx.lineTo(12, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#fff8ea';
+        ctx.beginPath();
+        ctx.moveTo(13, 0);
+        ctx.lineTo(8.5, -2);
+        ctx.lineTo(8.5, 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (geo.item === 'ofuda') {
+      const lift = active ? -3 - Math.sin(actionT * Math.PI) * 2 : 0;
+      ctx.save();
+      ctx.translate(2, lift);
+      ctx.rotate(active ? -0.22 + actionT * 0.44 : -0.16);
+      ctx.fillStyle = '#fff9ec';
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-4, -9, 9, 17);
+      ctx.strokeRect(-4, -9, 9, 17);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-2, -4, 5, 6);
+      ctx.restore();
+      if (active) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(4, 0, 1, 4, 0, 13);
+        g.addColorStop(0, 'rgba(56,189,248,0.55)');
+        g.addColorStop(1, 'rgba(56,189,248,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(4, 0, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (geo.item === 'shuriken') {
+      this.drawShuriken(ctx, active ? 3 + Math.sin(actionT * Math.PI) * 3 : 2, 0, 8, active ? -0.5 + actionT * 2.4 : -0.5);
+    }
+    ctx.restore();
+  }
+
+  // 装備は着ている枠だけ、主人公の絵に小さく重ねる（未装備は何も描かない）。
+  drawEquippedGearOverlay(ctx, u) {
+    const visuals = equippedGearVisuals(u.equipment);
+    if (!visuals.length) return;
+    const dir = u.facingX >= 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    ctx.scale(dir, 1);
+    for (const v of visuals) {
+      const [rx, ry, rw, rh] = v.rect;
+      ctx.save();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = INK;
+      if (v.shape === 'robe' || v.shape === 'do') {
+        ctx.globalAlpha = v.shape === 'do' ? 0.86 : 0.5;
+        ctx.fillStyle = v.color;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+        if (v.shape === 'do') {
+          ctx.strokeStyle = 'rgba(226,232,240,0.55)';
+          ctx.beginPath();
+          ctx.moveTo(rx + rw * 0.5, ry + 2);
+          ctx.lineTo(rx + rw * 0.5, ry + rh - 2);
+          ctx.moveTo(rx + 2, ry + rh * 0.45);
+          ctx.lineTo(rx + rw - 2, ry + rh * 0.45);
+          ctx.stroke();
+        }
+      } else if (v.shape === 'charm') {
+        ctx.fillStyle = v.color;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.strokeStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.moveTo(rx + rw * 0.5, ry - 4);
+        ctx.lineTo(rx + rw * 0.5, ry + 1);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = v.color;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+        if (v.shape === 'kabuto') {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(rx + rw * 0.5 - 2, ry - 3, 4, 4);
+        }
+      }
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   drawHeldWeapon(ctx, weapon, x, y) {

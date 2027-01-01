@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=12';
-import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=31';
+import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=32';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
 test('peer role and face tile survive save/reload and changes to name or rank', () => {

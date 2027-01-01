@@ -1,8 +1,8 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=29';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=30';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
- * 戦闘ボタンは4つ（斬撃・破魔符・結界・回避）固定・号令なし
+ * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
 import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=12';
@@ -20,15 +20,19 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   selectRecruitCandidate,
-} from './rules.js?v=31';
+} from './rules.js?v=32';
 import {
+  HERO_CLASSES,
+  HERO_CLASS_IDS,
   GEAR_SLOTS,
   GEAR_ITEMS,
   GEAR_RECIPE_IDS,
   QUALITY_LABELS,
   FORGE_SWEEP_MS,
   heroClassOf,
+  heroClassDef,
   heroClassLabel,
+  isHeroClassId,
   peerClassOf,
   canEquipGear,
   canAffordForge,
@@ -41,10 +45,10 @@ import {
   gearRestrictionText,
   gearSlotLabel,
   forgeCost,
-} from './gear.js?v=1';
+} from './gear.js?v=2';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=31';
-import { BattleRenderer } from './renderer.js?v=30';
+import { BattleWorld } from './world.js?v=32';
+import { BattleRenderer } from './renderer.js?v=31';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=29';
 
@@ -92,7 +96,11 @@ export class OboroApp {
   constructor(container, onBackToHub) {
     this.container = container;
     this.onBackToHub = onBackToHub;
-    this.save = this.loadSave();
+    const loaded = this.loadSave();
+    this.save = loaded.save;
+    this.needsJobPick = !loaded.hasSave;
+    this.jobChoice = null;
+    this.jobNotice = '';
     this.world = null;
     this.renderer = null;
     this.rafId = 0;
@@ -115,13 +123,16 @@ export class OboroApp {
 
     this.mountDOM();
     this.bindGlobalEvents();
+    this.syncActionButtons();
     spriteBank.preloadAll();
     this.showScreen('title');
+    if (this.needsJobPick) this.openJobPickerIfNeeded();
   }
 
   loadSave() {
     const raw = storage.get(SAVE_KEY, null);
-    const save = normalizeSave(raw || createInitialSave());
+    const hasSave = raw !== null && raw !== undefined;
+    const save = normalizeSave(hasSave ? raw : createInitialSave());
     if (raw?.roster && save.roster.some(peer => {
       const old = raw.roster.find(p => p?.id === peer.id);
       return !!old && (old.gender !== peer.gender || JSON.stringify(old.appearance) !== JSON.stringify(peer.appearance));
@@ -133,7 +144,7 @@ export class OboroApp {
         roster: raw.roster.map(p => p && appearances.has(p.id) ? {...p, ...appearances.get(p.id)} : p),
       });
     }
-    return save;
+    return { save, hasSave };
   }
 
   persistSave() {
@@ -398,6 +409,20 @@ export class OboroApp {
           </div>
         </div>
 
+        <!-- はじめての職選択（保存済みの旅には出さない） -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-job" role="dialog" aria-modal="true" aria-labelledby="ob-job-title">
+          <div class="ob-dialog-card ob-job-card">
+            <div class="ob-job-title" id="ob-job-title">初陣の職を選ぶ</div>
+            <div class="ob-job-sub">選んだ職はこの旅の間変わりません。あとから鍛冶と鍛錬で伸ばせます。</div>
+            <div class="ob-job-grid" id="ob-job-grid" role="radiogroup" aria-label="職"></div>
+            <div class="ob-job-detail" id="ob-job-detail"></div>
+            <div class="ob-job-msg" id="ob-job-msg" role="status"></div>
+            <div class="ob-dialog-actions">
+              <button class="ob-btn gold" id="ob-job-confirm" type="button" disabled>この職で始める</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 同僚・補充候補の詳細（軍議と補充の共通ビュー） -->
         <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-peer" role="dialog" aria-modal="true" aria-labelledby="ob-peer-title">
           <div class="ob-dialog-card ob-peer-card">
@@ -442,6 +467,7 @@ export class OboroApp {
       modalResult: this.container.querySelector('#ob-modal-result'),
       modalForge: this.container.querySelector('#ob-modal-forge'),
       modalPeer: this.container.querySelector('#ob-modal-peer'),
+      modalJob: this.container.querySelector('#ob-modal-job'),
       btnTalisman: this.container.querySelector('#ob-act-talisman'),
       btnBarrier: this.container.querySelector('#ob-act-barrier'),
       btnDash: this.container.querySelector('#ob-act-dash'),
@@ -461,12 +487,19 @@ export class OboroApp {
 
     this.addListener(this.container.querySelector('#ob-btn-title-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
-    this.addListener(this.container.querySelector('#ob-btn-start'), 'click', () => { unlockSfx(); sfx.click(); this.showScreen('camp'); });
+    this.addListener(this.container.querySelector('#ob-btn-start'), 'click', () => {
+      unlockSfx();
+      sfx.click();
+      if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
+      this.showScreen('camp');
+    });
     this.addListener(this.container.querySelector('#ob-btn-quick-play'), 'click', () => {
       unlockSfx();
       sfx.click();
+      if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
       this.startStage(STAGES[0].id);
     });
+    this.addListener(this.container.querySelector('#ob-job-confirm'), 'click', () => this.confirmJobChoice());
 
     this.addListener(this.container.querySelector('#ob-btn-pause'), 'click', () => this.onTogglePause());
     this.addListener(this.container.querySelector('#ob-pause-resume'), 'click', () => this.onTogglePause());
@@ -510,7 +543,7 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-peer-recruit'), 'click', () => this.onPeerRecruitClick());
 
     this.bindActionBtn(this.el.btnSlash, () => this.world?.triggerSlash());
-    this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerTalisman());
+    this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerSecondary());
     this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerBarrier());
     this.bindActionBtn(this.el.btnDash, () => this.world?.triggerDash());
     this.addListener(this.el.btnRetreat, 'click', (e) => {
@@ -577,6 +610,106 @@ export class OboroApp {
     this.addListener(btn, 'pointerleave', up);
   }
 
+  // ---- はじめての職選択（新規セーブのみ。既存セーブは変更しない） ----
+  syncActionButtons() {
+    const def = heroClassDef(heroClassOf(this.save));
+    const setBtn = (btn, icon, label) => {
+      if (!btn) return;
+      const ic = btn.querySelector?.('.ob-act-icon');
+      const lb = btn.querySelector?.('.ob-act-label');
+      if (ic) ic.textContent = icon;
+      if (lb) lb.textContent = label;
+      btn.setAttribute?.('aria-label', label);
+    };
+    setBtn(this.el?.btnSlash, def.primaryIcon, def.primaryLabel);
+    setBtn(this.el?.btnTalisman, def.secondaryIcon, def.secondaryLabel);
+  }
+
+  renderJobPicker() {
+    const grid = this.container?.querySelector?.('#ob-job-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    for (const id of HERO_CLASS_IDS) {
+      const def = HERO_CLASSES[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ob-job-option';
+      btn.dataset.heroClass = id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', this.jobChoice === id ? 'true' : 'false');
+      btn.classList.toggle('selected', this.jobChoice === id);
+      const icon = document.createElement('span');
+      icon.className = 'ob-job-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = def.primaryIcon;
+      const name = document.createElement('span');
+      name.className = 'ob-job-name';
+      name.textContent = def.title && def.title !== def.label ? `${def.label}（${def.title}）` : def.label;
+      const meta = document.createElement('span');
+      meta.className = 'ob-job-meta';
+      meta.textContent = `${def.weaponLabel}・${def.primaryLabel}`;
+      btn.append(icon, name, meta);
+      btn.addEventListener('click', () => {
+        sfx.click();
+        this.selectJobChoice(id);
+      });
+      grid.append(btn);
+    }
+    const detail = this.container.querySelector('#ob-job-detail');
+    if (detail) {
+      const def = this.jobChoice ? HERO_CLASSES[this.jobChoice] : null;
+      detail.textContent = def
+        ? `${def.label}${def.title && def.title !== def.label ? `（${def.title}）` : ''}: ${def.blurb}`
+        : '職を選ぶと説明が出ます。';
+    }
+    const confirm = this.container.querySelector('#ob-job-confirm');
+    if (confirm) confirm.disabled = !this.jobChoice;
+    const msg = this.container.querySelector('#ob-job-msg');
+    if (msg) msg.textContent = this.jobNotice || '';
+  }
+
+  openJobPickerIfNeeded() {
+    if (!this.needsJobPick) return false;
+    this.renderJobPicker();
+    const modal = this.el?.modalJob;
+    if (!modal) return false;
+    modal.classList.remove('oboro-hidden');
+    const selected = this.container?.querySelector?.(`.ob-job-option[data-hero-class="${this.jobChoice || ''}"]`)
+      || this.container?.querySelector?.('.ob-job-option');
+    selected?.focus?.({ preventScroll: true });
+    return true;
+  }
+
+  selectJobChoice(heroClassId) {
+    if (!this.needsJobPick || !isHeroClassId(heroClassId)) return false;
+    this.jobChoice = heroClassId;
+    this.jobNotice = '';
+    this.renderJobPicker();
+    const selected = this.container?.querySelector?.(`.ob-job-option[data-hero-class="${heroClassId}"]`);
+    selected?.focus?.({ preventScroll: true });
+    return true;
+  }
+
+  confirmJobChoice() {
+    if (!this.needsJobPick || !isHeroClassId(this.jobChoice)) return false;
+    const nextSave = createInitialSave(this.jobChoice);
+    const tx = commitCampTransaction(this.save, nextSave, (save) => storage.set(SAVE_KEY, save));
+    if (!tx.ok) {
+      this.jobNotice = '保存に失敗しました（職はまだ決まっていません）';
+      this.renderJobPicker();
+      return false;
+    }
+    this.save = tx.save;
+    this.needsJobPick = false;
+    this.jobNotice = '';
+    this.jobChoice = null;
+    this.el?.modalJob?.classList?.add('oboro-hidden');
+    if (this.world) this.world.save = this.save;
+    this.syncActionButtons();
+    this.container?.querySelector?.('#ob-btn-start')?.focus?.({ preventScroll: true });
+    return true;
+  }
+
   bindGlobalEvents() {
     this.addListener(window, 'resize', () => { this.resizeCanvas(); if (this.replaySession) this.drawReplay(); });
     this.addListener(window, 'blur', () => this.resetAllInputs());
@@ -587,6 +720,10 @@ export class OboroApp {
       if (this.world) this.world.visible = !hidden;
     });
     this.addListener(window, 'keydown', (e) => {
+      if (this.needsJobPick && this.el?.modalJob && !this.el.modalJob.classList.contains('oboro-hidden')) {
+        if (e.code === 'Escape') e.preventDefault();
+        return;
+      }
       if (e.code === 'Escape' && this.peerDetail) {
         e.preventDefault();
         this.closePeerDetail();
@@ -611,7 +748,7 @@ export class OboroApp {
       }
       if (this.world.state !== 'playing') return;
       if (code === 'KeyJ' || code === 'Space') this.world.triggerSlash();
-      else if (code === 'KeyK') this.world.triggerTalisman();
+      else if (code === 'KeyK') this.world.triggerSecondary();
       else if (code === 'KeyL') this.world.triggerBarrier();
       else if (code === 'ShiftLeft' || code === 'ShiftRight') this.world.triggerDash();
     });
@@ -646,6 +783,7 @@ export class OboroApp {
     if (name === 'camp') {
       this.renderCamp();
     } else if (name === 'battle') {
+      this.syncActionButtons();
       this.resizeCanvas();
     }
   }
@@ -662,7 +800,12 @@ export class OboroApp {
     this.container.querySelector('#ob-materials-pill').textContent = `鍛冶くず ${normalizeMaterials(this.save.materials).forgeScrap}`;
     this.container.querySelector('#ob-bu-lv').textContent = stats.buLevel;
     this.container.querySelector('#ob-hou-lv').textContent = stats.houLevel;
-    this.container.querySelector('#ob-stats-brief').textContent = `HP ${stats.maxHp} / 斬 ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '');
+    const heroClassKey = heroClassOf(this.save);
+    const heroClassInfo = heroClassDef(heroClassKey);
+    const briefAtk = heroClassKey === 'caster'
+      ? `符 ${stats.talismanDmg}×${stats.talismanCount} / 結界 +${stats.barrierHeal}`
+      : `${heroClassInfo.primaryLabel} ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
+    this.container.querySelector('#ob-stats-brief').textContent = `${heroClassInfo.label} ・ HP ${stats.maxHp} / ${briefAtk}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '');
 
     const hTag = this.container.querySelector('#ob-harmony-tag');
     hTag.textContent = stats.harmony.label;
@@ -1336,6 +1479,7 @@ export class OboroApp {
 
   startStage(stageId) {
     if (this.pendingBattleResult) return;
+    if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
     const stage = STAGES.find(s => s.id === stageId) || STAGES[0];
     this.resetAllInputs();
     this.el.modalPause.classList.add('oboro-hidden');
@@ -1716,7 +1860,12 @@ export class OboroApp {
       chatEl.classList.add('oboro-hidden');
     }
 
-    this.el.btnTalisman.classList.toggle('dimmed', p.spirit < st.talismanCost);
+    const secondary = w.heroClassDef?.kit?.secondary;
+    if (secondary?.type === 'smoke_step') {
+      this.el.btnTalisman.classList.toggle('dimmed', p.smokeStepCooldown > 0 || p.smokeStepTimer > 0);
+    } else {
+      this.el.btnTalisman.classList.toggle('dimmed', p.spirit < st.talismanCost);
+    }
     this.el.btnBarrier.classList.toggle('dimmed', p.spirit < st.barrierCost || p.barrierCooldown > 0);
     this.el.btnDash.classList.toggle('dimmed', p.dashCooldown > 0);
     this.updateRetreatControl();

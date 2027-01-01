@@ -10,9 +10,9 @@ import {
   selectRecruitCandidate,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=31';
-import { BattleWorld } from '../js/world.js?v=31';
-import { OboroApp } from '../js/ui.js?v=31';
+} from '../js/rules.js?v=32';
+import { BattleWorld } from '../js/world.js?v=32';
+import { OboroApp } from '../js/ui.js?v=32';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=12';
 import {
   isShinobiWeapon,
@@ -31,7 +31,7 @@ import {
   peerGearTotals,
   peerClassOf,
   heroClassLabel,
-} from '../js/gear.js?v=1';
+} from '../js/gear.js?v=2';
 import { storage } from '../../common/js/storage.js';
 
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -756,15 +756,15 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v31'/);
-  assert.match(sw, /gameVersion: '0\.8\.2'/);
-  assert.match(index, /ui\.js\?v=31/);
-  assert.match(index, /oboro-risshi\.css\?v=24/);
-  assert.match(ui, /from '\.\/rules\.js\?v=31'/);
-  assert.match(ui, /from '\.\/world\.js\?v=31'/);
-  assert.match(world, /from '\.\/rules\.js\?v=31'/);
-  assert.doesNotMatch(ui, /rules\.js\?v=30|world\.js\?v=30/);
-  assert.doesNotMatch(world, /rules\.js\?v=30/);
+  assert.match(sw, /version: 'v32'/);
+  assert.match(sw, /gameVersion: '0\.9\.0'/);
+  assert.match(index, /ui\.js\?v=32/);
+  assert.match(index, /oboro-risshi\.css\?v=25/);
+  assert.match(ui, /from '\.\/rules\.js\?v=32'/);
+  assert.match(ui, /from '\.\/world\.js\?v=32'/);
+  assert.match(world, /from '\.\/rules\.js\?v=32'/);
+  assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
+  assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
   assert.match(ui, /const card = document\.createElement\('button'\);[\s\S]{0,160}card\.type = 'button';[\s\S]{0,160}ob-peer-chip/);
   assert.match(ui, /card\.setAttribute\('aria-haspopup', 'dialog'\)/);

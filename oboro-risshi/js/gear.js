@@ -10,12 +10,81 @@
 
 export const DEFAULT_HERO_CLASS = 'soldier';
 
-export const HERO_CLASS_LABELS = {
-  soldier: '兵士',
-  archer: '弓兵',
-  caster: '法力使い',
-  shinobi: '忍者',
-};
+// 新規開始で選ぶ4基本職。保存形式の heroClass はこの id をそのまま使う。
+// 将来の職を足すときも id を変えず、ここへデータを追加する。
+export const HERO_CLASSES = Object.freeze({
+  soldier: Object.freeze({
+    id: 'soldier', label: '兵士', title: '兵士', weapon: 'katana', weaponLabel: '太刀',
+    blurb: '太刀の三連撃。間合いを詰めて斬る、従来の立ち回り。',
+    primaryLabel: '斬撃', primaryIcon: '⚔️', secondaryLabel: '破魔符', secondaryIcon: '📜',
+    baseHp: 98, baseAtk: 17,
+    kit: Object.freeze({
+      primary: Object.freeze({ type: 'slash' }),
+      secondary: Object.freeze({ type: 'talisman' }),
+      support: Object.freeze({}),
+    }),
+  }),
+  archer: Object.freeze({
+    id: 'archer', label: '弓兵', title: '弓兵', weapon: 'bow', weaponLabel: '弓',
+    blurb: '狙いを定めた実矢を中距離へ放つ。近づかれると脆い。',
+    primaryLabel: '射撃', primaryIcon: '🏹', secondaryLabel: '破魔符', secondaryIcon: '📜',
+    baseHp: 86, baseAtk: 15,
+    kit: Object.freeze({
+      primary: Object.freeze({
+        type: 'arrow', range: 250, speed: 430, cooldown: 0.62,
+        windup: 0.10, recovery: 0.16, radius: 6, knock: 20, dmgMult: 1.0,
+      }),
+      secondary: Object.freeze({ type: 'talisman' }),
+      support: Object.freeze({}),
+    }),
+  }),
+  caster: Object.freeze({
+    id: 'caster', label: '法力使い', title: '陰陽師', weapon: 'talisman', weaponLabel: '符',
+    blurb: '霊力を込めた符を飛ばし、結界で味方を癒やす。対妖に強い。',
+    primaryLabel: '符', primaryIcon: '📜', secondaryLabel: '破魔符', secondaryIcon: '✨',
+    baseHp: 80, baseAtk: 11,
+    kit: Object.freeze({
+      primary: Object.freeze({
+        type: 'ofuda', range: 290, speed: 360, cooldown: 0.58,
+        windup: 0.09, recovery: 0.16, radius: 9, knock: 24, dmgMult: 1.0,
+      }),
+      secondary: Object.freeze({ type: 'talisman' }),
+      support: Object.freeze({ barrierRadiusMult: 1.2, barrierHealMult: 1.4, barrierCost: 32 }),
+    }),
+  }),
+  shinobi: Object.freeze({
+    id: 'shinobi', label: '忍者', title: '忍者', weapon: 'shuriken', weaponLabel: '手裏剣',
+    blurb: '短い間合いの投げ道具と煙歩。手数と足止めで立ち回る。',
+    primaryLabel: '投げ', primaryIcon: '✦', secondaryLabel: '煙歩', secondaryIcon: '🌫️',
+    baseHp: 84, baseAtk: 13,
+    kit: Object.freeze({
+      primary: Object.freeze({
+        type: 'throw', weapon: 'shuriken', range: 150, speed: 350, cooldown: 0.46,
+        windup: 0.06, recovery: 0.13, radius: 6, knock: 14, dmgMult: 0.72,
+      }),
+      secondary: Object.freeze({
+        type: 'smoke_step', cooldown: 4.5, duration: 0.14, speed: 330,
+        radius: 32, smokeDuration: 1.4, maxActive: 2,
+        slowFactor: 0.62, slowDuration: 0.9, disrupt: 0.35,
+      }),
+      support: Object.freeze({}),
+    }),
+  }),
+});
+
+export const HERO_CLASS_IDS = Object.freeze(Object.keys(HERO_CLASSES));
+export const HERO_CLASS_LABELS = Object.freeze(
+  Object.fromEntries(HERO_CLASS_IDS.map(id => [id, HERO_CLASSES[id].label])),
+);
+const HERO_CLASS_SET = new Set(HERO_CLASS_IDS);
+
+export function isHeroClassId(className) {
+  return typeof className === 'string' && HERO_CLASS_SET.has(className);
+}
+
+export function heroClassDef(className) {
+  return isHeroClassId(className) ? HERO_CLASSES[className] : HERO_CLASSES[DEFAULT_HERO_CLASS];
+}
 
 export const GEAR_SLOTS = [
   { id: 'head', label: '頭' },
@@ -121,8 +190,12 @@ export function canEquipGear(itemId, target) {
   const def = GEAR_ITEMS[itemId];
   if (!def) return false;
   if (!def.classReq) return true;
-  if (!target) return false;
-  const cls = target.classId || (target.weapon ? peerClassOf(target) : heroClassOf(target));
+  if (!target || typeof target !== 'object') return false;
+  // 職が不明な相手には専用品を着せない（旧セーブの保存値は変えない）。
+  let cls = '';
+  if (typeof target.classId === 'string' && target.classId.trim()) cls = target.classId.trim();
+  else if (target.weapon) cls = peerClassOf(target);
+  else if (typeof target.heroClass === 'string' && target.heroClass.trim()) cls = target.heroClass.trim();
   return cls === def.classReq;
 }
 

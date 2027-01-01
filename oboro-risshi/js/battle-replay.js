@@ -32,8 +32,12 @@ function unitView(source) {
     moving: source.moving,
     slashAnim: source.slashAnim,
     swingAnim: source.swingAnim,
+    actionAnim: source.actionAnim || 0,
+    actionDuration: source.actionDuration || 0,
+    heroClass: source.heroClass || null,
     attackMotion: null,
   };
+  if (source.equipment) dest.equipment = { ...source.equipment };
   // Allied and player locomotion state: copied so replay
   // reproduces exactly the same phase, support foot and pose as the live frame.
   if (source.gait) dest.gait = cloneGait(source.gait);
@@ -79,7 +83,8 @@ export function captureBattleView(world) {
     snapshot[key] = (world[key] || []).slice(-limit).map(effect => {
       if (key === 'projectiles') {
         const {x, y, vx, vy, life, kind, team, bowReleaseDir, owner} = effect;
-        return {x, y, vx, vy, life, kind, team, bowReleaseDir, owner: owner && {hurtFlash: owner.hurtFlash}};
+        return {x, y, vx, vy, life, kind, team, bowReleaseDir,
+          owner: typeof owner === 'string' ? owner : owner && {hurtFlash: owner.hurtFlash}};
       }
       if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit)};
       return {...effect};

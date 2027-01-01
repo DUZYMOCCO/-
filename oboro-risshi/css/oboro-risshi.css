@@ -1655,3 +1655,135 @@
 .ob-recruit-vac-label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .ob-recruit-nav { display: flex; gap: 6px; }
 .ob-recruit-nav .ob-btn { padding: 4px 7px; min-height: 44px; font-size: 11px; }
+
+/* ====== はじめての職選択 ====== */
+.oboro-root:has(#ob-modal-job:not(.oboro-hidden)) {
+  touch-action: pan-y;
+}
+
+.ob-job-card {
+  max-width: 500px;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+
+.ob-job-title {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #fde68a;
+  margin-bottom: 4px;
+}
+
+.ob-job-sub {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #cfc3af;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  margin-bottom: 10px;
+}
+
+.ob-job-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ob-job-option {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 64px;
+  padding: 9px 10px;
+  text-align: left;
+  color: #f6efe2;
+  background: rgba(255, 246, 226, 0.05);
+  border: 1.5px solid rgba(235, 200, 128, 0.28);
+  border-radius: 10px;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ob-job-option.selected {
+  border-color: #fde68a;
+  background: rgba(253, 230, 138, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.35);
+}
+
+.ob-job-option:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.ob-job-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.ob-job-name {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.ob-job-meta {
+  font-size: 10px;
+  color: #cfc3af;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-job-detail {
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #e4d8c3;
+  background: rgba(12, 9, 18, 0.5);
+  border-radius: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-job-msg {
+  min-height: 14px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #fca5a5;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-job-card .ob-dialog-actions {
+  margin-top: 8px;
+}
+
+.ob-job-card .ob-btn {
+  min-height: 46px;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .ob-job-card {
+    max-width: 640px;
+    padding: 10px 12px;
+  }
+  .ob-job-sub {
+    margin-bottom: 6px;
+  }
+  .ob-job-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ob-job-option {
+    min-height: 56px;
+    padding: 6px 8px;
+  }
+  .ob-job-detail {
+    min-height: 28px;
+    margin-top: 6px;
+    padding: 5px 8px;
+  }
+}

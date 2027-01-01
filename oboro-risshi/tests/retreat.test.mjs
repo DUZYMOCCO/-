@@ -6,9 +6,9 @@ import {
   createInitialSave, normalizeSave, computeStageReward, retreatLooksLikely,
   resolveRosterAfterBattle, isStageUnlocked, normalizeMaterials, addMaterials,
   RETREAT_SECONDS, SAVE_VERSION,
-} from '../js/rules.js?v=31';
-import { BattleWorld } from '../js/world.js?v=31';
-import { OboroApp } from '../js/ui.js?v=31';
+} from '../js/rules.js?v=32';
+import { BattleWorld } from '../js/world.js?v=32';
+import { OboroApp } from '../js/ui.js?v=32';
 
 const DT = 0.05;
 const STAGE = STAGES[0];

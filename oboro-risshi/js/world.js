@@ -3,8 +3,9 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=31';
-import { peerGearTotals } from './gear.js?v=1';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=32';
+import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=2';
+import { heroReleasePoint } from './hero-kit.js?v=1';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=7';
 
@@ -95,6 +96,8 @@ export class BattleWorld {
     this.stage = stage;
     this.save = save;
     this.stats = computePlayerStats(save);
+    this.heroClass = heroClassOf(save);
+    this.heroClassDef = heroClassDef(this.heroClass);
     this.callbacks = callbacks;
 
     this.time = 0;
@@ -135,6 +138,9 @@ export class BattleWorld {
 
     this.player = {
       id: 'player',
+      heroClass: this.heroClass,
+      weapon: this.heroClassDef.weapon,
+      equipment: save?.equipment || null,
       x: 420,
       y: MAP_HEIGHT * 0.5,
       vx: 0,
@@ -155,6 +161,13 @@ export class BattleWorld {
       slashAnim: 0,
       pendingSlash: null,
       slashAngle: 0,
+      actionAnim: 0,
+      actionDuration: 0,
+      pendingRelease: null,
+      smokeStepCooldown: 0,
+      smokeStepTimer: 0,
+      smokeStepVx: 0,
+      smokeStepVy: 0,
       talismanCooldown: 0,
       barrierCooldown: 0,
       dashCooldown: 0,
@@ -781,6 +794,8 @@ export class BattleWorld {
   // ---- Player Actions ----
   triggerSlash() {
     if (this.state !== 'playing') return false;
+    const primary = this.heroClassDef?.kit?.primary || { type: 'slash' };
+    if (primary.type !== 'slash') return this.triggerHeroPrimary(primary);
     const p = this.player;
     if (p.slashCooldown > 0 || p.dashTimer > 0) return false;
 
@@ -795,6 +810,123 @@ export class BattleWorld {
     p.slashAnim = SLASH_DURATION;
     p.slashAngle = p.facingAngle;
     p.pendingSlash = step;
+    return true;
+  }
+
+  // 職ごとの通常攻撃。実体のある矢・符・投げ道具を放ち、放出位置は描画と同じ足元基準。
+  triggerHeroPrimary(primary) {
+    if (this.state !== 'playing') return false;
+    const p = this.player;
+    if (p.slashCooldown > 0 || p.dashTimer > 0 || p.smokeStepTimer > 0 || p.pendingRelease) return false;
+
+    const target = this.findNearestHostile(p.x, p.y, primary.range);
+    let facingX = p.facingX;
+    if (target && Math.abs(target.x - p.x) > 1) facingX = target.x > p.x ? 1 : -1;
+    const release = heroReleasePoint(this.heroClass, p.x, p.y, facingX);
+    let aim = p.facingAngle;
+    if (target) aim = Math.atan2(target.y - release.y, target.x - release.x);
+
+    p.facingX = facingX;
+    p.facingAngle = aim;
+    p.slashAngle = aim;
+    p.slashCooldown = primary.cooldown;
+    p.slashAnim = 0;
+    p.actionDuration = Math.max(0.08, (primary.windup || 0) + (primary.recovery || 0.16));
+    p.actionAnim = p.actionDuration;
+    p.pendingRelease = {
+      type: primary.type,
+      angle: aim,
+      facingX,
+      targetId: target?.id || null,
+      time: Math.max(0, primary.windup || 0),
+      weapon: primary.weapon || null,
+    };
+    if (p.pendingRelease.time <= 0) {
+      const rel = p.pendingRelease;
+      p.pendingRelease = null;
+      this.resolveHeroPrimaryRelease(rel);
+    }
+    return true;
+  }
+
+  resolveHeroPrimaryRelease(rel) {
+    const p = this.player;
+    const primary = this.heroClassDef.kit.primary;
+    const point = heroReleasePoint(this.heroClass, p.x, p.y, rel.facingX);
+    const speed = primary.speed;
+    p.facingAngle = rel.angle;
+    p.facingX = rel.facingX;
+
+    const proj = {
+      team: 'ally',
+      kind: rel.type === 'arrow' ? 'arrow' : rel.type === 'ofuda' ? 'talisman' : (rel.weapon || 'shuriken'),
+      owner: 'player',
+      heroPrimary: rel.type,
+      focused: rel.type === 'ofuda',
+      x: point.x,
+      y: point.y,
+      vx: Math.cos(rel.angle) * speed,
+      vy: Math.sin(rel.angle) * speed,
+      speed,
+      dmg: Math.round((rel.type === 'ofuda' ? this.stats.talismanDmg : this.stats.slashDmg) * (primary.dmgMult || 1)),
+      targetId: rel.type === 'ofuda' ? rel.targetId : null,
+      life: primary.range / speed,
+      radius: primary.radius || 6,
+    };
+    this.projectiles.push(proj);
+    this.spawnBurst(point.x, point.y, rel.type === 'ofuda' ? '#38bdf8' : '#f1f5f9', 4, 65, 2.6);
+    if (rel.type === 'ofuda') sfx.talisman();
+    else sfx.slash(0);
+    return proj;
+  }
+
+  triggerSecondary() {
+    if (this.state !== 'playing') return false;
+    const secondary = this.heroClassDef?.kit?.secondary || { type: 'talisman' };
+    if (secondary.type === 'smoke_step') return this.triggerSmokeStep(secondary);
+    return this.triggerTalisman();
+  }
+
+  // 忍者の煙歩: 短い踏み込みと煙。無敵はなく、煙に入った敵の足と攻撃を僅かに鈍らせる。
+  triggerSmokeStep(cfg) {
+    if (this.state !== 'playing') return false;
+    const p = this.player;
+    if (p.dashTimer > 0 || p.smokeStepTimer > 0 || p.smokeStepCooldown > 0) return false;
+    const activePlayerSmoke = (this.smokeClouds || []).filter(c => c.playerControl && c.life > 0).length;
+    if (activePlayerSmoke >= (cfg.maxActive || 2)) return false;
+
+    let dx = this.input.mx;
+    let dy = this.input.my;
+    if (Math.hypot(dx, dy) < 0.1) {
+      dx = Math.cos(p.facingAngle);
+      dy = Math.sin(p.facingAngle);
+    } else {
+      const m = Math.hypot(dx, dy);
+      dx /= m;
+      dy /= m;
+    }
+    this.cancelSlash();
+    p.smokeStepTimer = cfg.duration;
+    p.smokeStepCooldown = cfg.cooldown;
+    p.smokeStepVx = dx * cfg.speed;
+    p.smokeStepVy = dy * cfg.speed;
+    p.facingAngle = Math.atan2(dy, dx);
+    p.facingX = dx >= -0.05 ? 1 : -1;
+    this.smokeClouds.push({
+      id: `smoke_player_${this.nextUnitId++}`,
+      ownerId: 'player',
+      playerControl: true,
+      x: p.x,
+      y: p.y,
+      radius: cfg.radius,
+      life: cfg.smokeDuration,
+      maxLife: cfg.smokeDuration,
+      slowFactor: cfg.slowFactor,
+      slowDuration: cfg.slowDuration,
+      disrupt: cfg.disrupt,
+    });
+    this.spawnBurst(p.x, p.y - 12, '#cbd5e1', 10, 72, 5.4);
+    sfx.dash();
     return true;
   }
 
@@ -1030,6 +1162,8 @@ export class BattleWorld {
   cancelSlash() {
     this.player.pendingSlash = null;
     this.player.slashAnim = 0;
+    this.player.pendingRelease = null;
+    this.player.actionAnim = 0;
   }
 
   triggerDash() {
@@ -1435,11 +1569,22 @@ export class BattleWorld {
     const p = this.player;
     if (p.slashCooldown > 0) p.slashCooldown -= dt;
     if (p.slashAnim > 0) p.slashAnim = Math.max(0, p.slashAnim - dt);
+    if (p.actionAnim > 0) p.actionAnim = Math.max(0, p.actionAnim - dt);
+    if (p.smokeStepCooldown > 0) p.smokeStepCooldown -= dt;
     if (p.pendingSlash !== null && p.slashAnim <= SLASH_CONTACT) {
       const step = p.pendingSlash;
       p.pendingSlash = null;
       this.resolveSlashContact(step);
       if (this.state !== 'playing') return;
+    }
+    if (p.pendingRelease) {
+      p.pendingRelease.time -= dt;
+      if (p.pendingRelease.time <= 0) {
+        const rel = p.pendingRelease;
+        p.pendingRelease = null;
+        this.resolveHeroPrimaryRelease(rel);
+        if (this.state !== 'playing') return;
+      }
     }
     if (p.talismanCooldown > 0) p.talismanCooldown -= dt;
     if (p.barrierCooldown > 0) p.barrierCooldown -= dt;
@@ -1461,6 +1606,15 @@ export class BattleWorld {
       stepGaitWorld(p.gait, dt, p.x, p.y, p.x-gx0, p.y-gy0, { dirX: p.facingX, dash: true });
       return;
     }
+    if (p.smokeStepTimer > 0) {
+      const sx0 = p.x, sy0 = p.y;
+      p.smokeStepTimer = Math.max(0, p.smokeStepTimer - dt);
+      p.x += p.smokeStepVx * dt;
+      p.y += p.smokeStepVy * dt;
+      this.resolveObstacles(p);
+      stepGaitWorld(p.gait, dt, p.x, p.y, p.x - sx0, p.y - sy0, { dirX: p.facingX, dash: true });
+      return;
+    }
     const gaitX0 = p.x, gaitY0 = p.y;
 
     const mx = this.input.mx;
@@ -1473,7 +1627,7 @@ export class BattleWorld {
       p.vy = ny * this.stats.moveSpeed;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.slashAnim <= 0) {
+      if (p.slashAnim <= 0 && !p.pendingRelease) {
         p.facingAngle = Math.atan2(ny, nx);
         if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
       }
@@ -1875,6 +2029,15 @@ export class BattleWorld {
           }
         }
       }
+      // 主人公の煙歩だけが敵を鈍らせ、攻撃を短く遅らせる（味方の煙にはない）。
+      for (const c of this.smokeClouds) {
+        if (!c.playerControl || !(c.life > 0)) continue;
+        if (dist(e.x, e.y, c.x, c.y) > c.radius + (e.radius || 14)) continue;
+        e.slowTimer = Math.max(e.slowTimer || 0, c.slowDuration || 0.9);
+        e.slowFactor = Math.min(e.slowFactor || 1, c.slowFactor || 0.62);
+        e.disruptedTimer = Math.max(e.disruptedTimer || 0, c.disrupt || 0.35);
+        break;
+      }
     }
   }
 
@@ -2223,11 +2386,12 @@ export class BattleWorld {
             break;
           }
         }
-        if (!hit && pr.kind === 'talisman') {
+        if (!hit && (pr.kind === 'talisman' || pr.owner === 'player')) {
           for (const r of this.rifts) {
             if (!r.alive) continue;
             if (dist(pr.x, pr.y, r.x, r.y) <= r.radius + pr.radius) {
-              this.damageRift(r, Math.round(pr.dmg * 1.45));
+              const mult = pr.kind === 'talisman' ? 1.45 : 0.7;
+              this.damageRift(r, Math.round(pr.dmg * mult));
               hit = true;
               break;
             }

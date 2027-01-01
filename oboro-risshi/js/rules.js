@@ -16,6 +16,10 @@ import {
   masteryTrapBonus,
 } from './shinobi.js?v=1';
 import {
+  DEFAULT_HERO_CLASS,
+  isHeroClassId,
+  heroClassOf,
+  heroClassDef,
   normalizeHeroClass,
   normalizeEquipment,
   normalizeGearBag,
@@ -28,7 +32,7 @@ import {
   GEAR_ITEMS,
   QUALITY_LABELS,
   gearEffectText,
-} from './gear.js?v=1';
+} from './gear.js?v=2';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */
@@ -615,7 +619,7 @@ export function selectRecruitCandidate(save, candidateId) {
   return { ok: true, save: nextSave, peer, vacancyId: found.offer.id || null };
 }
 
-export function createInitialSave() {
+export function createInitialSave(heroClass = DEFAULT_HERO_CLASS) {
   const skills = {};
   for (const s of [...BU_SKILLS, ...HOU_SKILLS]) {
     skills[s.id] = 0;
@@ -635,7 +639,7 @@ export function createInitialSave() {
     fallenCount: 0,
     fallenLog: [],
     materials: normalizeMaterials(null),
-    heroClass: 'soldier',
+    heroClass: isHeroClassId(heroClass) ? heroClass : DEFAULT_HERO_CLASS,
     equipment: emptyEquipment(),
     gearBag: [],
     roster: createInitialRoster(),
@@ -846,15 +850,21 @@ export function computeHarmony(buLevel, houLevel) {
 export function computePlayerStats(save) {
   const normalized = normalizeSave(save);
   const sk = normalized.skills;
+  const heroClassId = heroClassOf(normalized);
+  const heroClassInfo = heroClassDef(heroClassId);
   const rank = rankForProgress(normalized.battlesSurvived, normalized.merit);
   const buLevel = sumSkillBranch(sk, BU_SKILLS);
   const houLevel = sumSkillBranch(sk, HOU_SKILLS);
   const harmony = computeHarmony(buLevel, houLevel);
   const gear = playerGearTotals(normalized);
+  const support = heroClassInfo.kit?.support || {};
 
-  // 序盤は非力な新兵（HP98 / 斬17 / 霊80）から必死に成り上がる
-  const maxHp = Math.round((98 + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6 + (gear.maxHp || 0)) * harmony.hpMult);
-  const slashDmg = Math.round((17 + rank.atkBonus + sk.bu_blade * 6 + (gear.slashDmg || 0)) * harmony.humanMult);
+  // 序盤は非力な新兵から必死に成り上がる。職ごとに基礎値だけが違い、
+  // 階級・鍛錬・装備・武法の調和は従来どおり同じ式で伸びる。
+  const baseHp = heroClassInfo.baseHp ?? 98;
+  const baseAtk = heroClassInfo.baseAtk ?? 17;
+  const maxHp = Math.round((baseHp + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6 + (gear.maxHp || 0)) * harmony.hpMult);
+  const slashDmg = Math.round((baseAtk + rank.atkBonus + sk.bu_blade * 6 + (gear.slashDmg || 0)) * harmony.humanMult);
   const slashRange = 58 + sk.bu_sweep * 6;
   const slashArc = 1.55 + sk.bu_sweep * 0.1;
   const moveSpeed = combatMagnitude(160 + sk.bu_step * 7 + (gear.moveSpeed || 0), 1);
@@ -867,13 +877,15 @@ export function computePlayerStats(save) {
   const talismanCost = 18;
 
   const barrierDmg = Math.round((48 + rank.spiritBonus * 1.2 + sk.hou_barrier * 14) * harmony.spiritMult);
-  const barrierRadius = 120 + sk.hou_barrier * 14;
-  const barrierHeal = 10 + sk.hou_barrier * 5 + (gear.barrierHeal || 0);
-  const barrierCost = 40;
+  const barrierRadius = Math.round((120 + sk.hou_barrier * 14) * (support.barrierRadiusMult || 1));
+  const barrierHealRaw = 10 + sk.hou_barrier * 5 + (gear.barrierHeal || 0);
+  const barrierHeal = combatMagnitude(Math.round(barrierHealRaw * (support.barrierHealMult || 1)), 1);
+  const barrierCost = support.barrierCost ?? 40;
   const mistResist = Math.min(0.65, sk.hou_ward * 0.1 + (gear.mistResist || 0));
   const guard = Math.min(0.5, Math.max(0, gear.guard || 0));
 
   return {
+    heroClass: heroClassId,
     rank,
     harmony,
     buLevel,
@@ -891,7 +903,7 @@ export function computePlayerStats(save) {
     talismanCost,
     barrierDmg: combatMagnitude(barrierDmg, 1),
     barrierRadius,
-    barrierHeal: combatMagnitude(barrierHeal, 1),
+    barrierHeal,
     barrierCost,
     mistResist,
     guard,
