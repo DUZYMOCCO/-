@@ -138,7 +138,7 @@ class SpriteBank {
         this.corpseStrip = img;
       }
     };
-    img.src = BASE + 'ally-fallen.webp';
+    img.src = BASE + 'ally-fallen.webp?v=14';
     return null;
   }
 

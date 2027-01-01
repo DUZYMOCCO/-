@@ -3,7 +3,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=11';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=6';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit } from './rules.js?v=12';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit } from './rules.js?v=14';
 import { SLASH_DURATION, SLASH_CONTACT } from './slash-timing.js?v=8';
 import { sfx } from './audio.js?v=6';
 
@@ -601,6 +601,9 @@ export class BattleWorld {
     for (const ally of this.downedPeers) {
       const down = ally.downed;
       if (!down) continue;
+      // The rescue radius and helper destination follow the visible fallen body.
+      ally.x = down.effect.x;
+      ally.y = down.effect.y;
       down.remaining = Math.max(0, down.remaining - dt);
       down.effect.rescueRemaining = down.remaining;
       const dx = this.player.x - ally.x;
@@ -631,8 +634,8 @@ export class BattleWorld {
         }
       }
       const helper = down.helper;
-      const allyRescue = canRescue && !playerRescue && helper && this.safePeerHelper(helper) &&
-        dist(helper.x, helper.y, ally.x, ally.y) <= 30;
+      const allyRescue = canRescue && !playerRescue && helper &&
+        dist(helper.x, helper.y, ally.x, ally.y) <= 30 && this.safePeerHelper(helper);
       if (won === true || playerRescue || allyRescue) {
         ally.downed = null;
         down.effect.life = 0;

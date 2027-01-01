@@ -7,7 +7,7 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=6';
-import { spriteBank } from './sprites.js?v=13';
+import { spriteBank } from './sprites.js?v=14';
 import { SLASH_CONTACT, heroSlashCell } from './slash-timing.js?v=8';
 
 const INK = '#151013';
