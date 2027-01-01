@@ -1,4 +1,4 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=19';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=21';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=11';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
