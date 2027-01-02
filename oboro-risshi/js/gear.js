@@ -54,7 +54,7 @@ export const HERO_CLASSES = Object.freeze({
   }),
   shinobi: Object.freeze({
     id: 'shinobi', label: '忍者', title: '忍者', weapon: 'shuriken', weaponLabel: '手裏剣',
-    blurb: '手裏剣は近くの敵へ。敵がいなければ進行方向へ投げる。短い近接と、敵を鈍らせて敵の飛び道具だけを消す煙歩も使える。',
+    blurb: '手裏剣は移動中も近くの敵を狙う。敵がいなければ進行方向へ投げる。短い近接と、敵を鈍らせて敵の飛び道具だけを消す煙歩も使える。',
     primaryLabel: '手裏剣', primaryIcon: '✦', secondaryLabel: '煙歩', secondaryIcon: '🌫️',
     utilityLabel: '近接', utilityIcon: '◇',
     baseHp: 84, baseAtk: 13,

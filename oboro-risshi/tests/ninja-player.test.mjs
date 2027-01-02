@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {STAGES} from '../js/data.js?v=12';
-import {BattleWorld} from '../js/world.js?v=37';
-import {createInitialSave} from '../js/rules.js?v=34';
-import {HERO_CLASSES,canEquipGear} from '../js/gear.js?v=4';
+import {BattleWorld} from '../js/world.js?v=38';
+import {createInitialSave} from '../js/rules.js?v=35';
+import {HERO_CLASSES,canEquipGear} from '../js/gear.js?v=5';
 import {ninjaThrowHand,ninjaThrowVisual} from '../js/ninja-player.js?v=1';
 import {captureBattleView} from '../js/battle-replay.js?v=33';
 import {gaitActorFor} from '../js/gait.js?v=10';
@@ -37,12 +37,29 @@ test('stationary shinobi acquires and hits in all four directions; all facing ty
  }
 });
 
-test('movement prioritizes the aim cone, excludes occluded/offscreen units and respects weapon range',()=>{
- const w=start(),behind=foe(w,-33,0),forward=foe(w,104,4);
- w.input.mx=1;assert.ok(w.triggerSlash());
- assert.equal(w.player.pendingRelease.target.id,forward.id);
- w.input.mx=0;w.updatePlayer(.07);
- assert.ok(w.projectiles[0].vx>0&&behind.hp===100);
+test('shuriken locks the closest valid enemy behind/sideways without changing the movement input, speed, or facing for walking',()=>{
+ for (const [mx,my,ex,ey] of [[1,0,-90,0],[0,1,0,-90],[0,-1,90,0],[-1,0,0,90]]) {
+  const w=start(),nearest=foe(w,ex,ey),other=foe(w,mx*150,my*150);
+  w.input.mx=mx;w.input.my=my;
+  const speed=w.stats.moveSpeed;
+  assert.ok(w.triggerSlash());
+  assert.equal(w.player.pendingRelease.target.id,nearest.id);
+  assert.deepEqual(w.player.ninjaAim,{x:nearest.x,y:nearest.y});
+  w.updatePlayer(.07);
+  const pr=w.projectiles[0], d=Math.hypot(nearest.x-pr.x,nearest.y-pr.y);
+  eps(w.player.vx,mx*speed);eps(w.player.vy,my*speed);
+  eps(w.player.x-TEST_X,mx*speed*.07);eps(w.player.y-TEST_Y,my*speed*.07);
+  eps(pr.vx/pr.speed,(nearest.x-pr.x)/d);eps(pr.vy/pr.speed,(nearest.y-pr.y)/d);
+  assert.equal(w.input.mx,mx);assert.equal(w.input.my,my);
+  assert.equal(w.player.facingAngle,Math.atan2(my,mx));
+  if(Math.abs(pr.vx/pr.speed)>.08)assert.equal(w.player.facingX,Math.sign(pr.vx));
+  assert.equal(w.player.facingX,pr.ninjaLaunch.dir);
+  for(let step=0;step<10;step++)w.updateProjectiles(1/30);
+  assert.ok(nearest.hp<100);assert.equal(other.hp,100);
+ }
+});
+
+test('shuriken excludes occluded, dead, offscreen, out-of-range and off-map targets and breaks ties by stable id',()=>{
  const screened=start();screened.input.viewHalfW=52;foe(screened,63,0);
  const visible=foe(screened,0,-150);screened.input.viewHalfH=190;
  assert.ok(screened.triggerSlash());assert.equal(screened.player.pendingRelease.target.id,visible.id);
@@ -53,6 +70,33 @@ test('movement prioritizes the aim cone, excludes occluded/offscreen units and r
  const escaping=start(),e=foe(escaping,225,0);shoot(escaping);
  for(let i=0;i<30;i++)escaping.updateProjectiles(1/30);
  assert.equal(e.hp,100,'outside throw range and hit radius');
+ const w=start(),dead=foe(w,22,0),a=foe(w,-95,0),b=foe(w,95,0);
+ dead.alive=false;a.id='z';b.id='a';w.input.mx=-1;
+ w.enemies.reverse();
+ assert.ok(w.triggerSlash());assert.equal(w.player.pendingRelease.target,b);
+ const edge=start();edge.player.x=edge.camX=10;
+ foe(edge,-630,0);
+ const inBounds=foe(edge,-515,0);
+ assert.ok(edge.triggerSlash());assert.equal(edge.player.pendingRelease.target,inBounds);
+});
+
+test('windup tracks the same valid target and cleanly replaces an invalid target or uses the heading fallback, never homes after release',()=>{
+ const w=start(),first=foe(w,-90,0),next=foe(w,0,-130);
+ w.input.mx=1;assert.ok(w.triggerSlash());assert.equal(w.player.pendingRelease.target,first);
+ first.x-=10;
+ w.updatePlayer(.017);assert.deepEqual(w.player.ninjaAim,{x:first.x,y:first.y});assert.equal(w.player.facingX,-1);
+ first.alive=false;
+ w.updatePlayer(.017);assert.equal(w.player.pendingRelease.target,next);
+ assert.deepEqual(w.player.ninjaAim,{x:next.x,y:next.y});
+ w.updatePlayer(.07);
+ const pr=w.projectiles[0],vx=pr.vx,vy=pr.vy;
+ assert.ok(vy<0 && vx<0);
+ next.x+=100;w.updateProjectiles(.03);
+ eps(pr.vx,vx);eps(pr.vy,vy);
+ const miss=start(),vanished=foe(miss,-90,0);
+ miss.input.mx=1;assert.ok(miss.triggerSlash());vanished.alive=false;miss.updatePlayer(.07);
+ const q=miss.projectiles[0];eps(q.vx,q.speed);eps(q.vy,0);assert.equal(q.ninjaLaunch.dir,1);
+ const empty=start();empty.input.my=-1;const p=shoot(empty);eps(p.vx,0);eps(p.vy,-p.speed);
 });
 
 test('painted hand origin appears at first displayed frame and is mirrored; it never shifts the collision',()=>{

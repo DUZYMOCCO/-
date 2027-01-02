@@ -7,9 +7,9 @@ import {
   normalizeSave,
   computePlayerStats,
   SAVE_VERSION,
-} from '../js/rules.js?v=34';
-import { BattleWorld } from '../js/world.js?v=37';
-import { OboroApp } from '../js/ui.js?v=38';
+} from '../js/rules.js?v=35';
+import { BattleWorld } from '../js/world.js?v=38';
+import { OboroApp } from '../js/ui.js?v=39';
 import { BattleReplay, captureBattleView } from '../js/battle-replay.js?v=33';
 import { storage } from '../../common/js/storage.js';
 import {
@@ -25,14 +25,14 @@ import {
   forgeGear,
   GEAR_ITEMS,
   emptyEquipment,
-} from '../js/gear.js?v=4';
+} from '../js/gear.js?v=5';
 import {
   HERO_KIT_GEOMETRY,
   heroKitFor,
   heroHandPoint,
   heroReleasePoint,
   equippedGearVisuals,
-} from '../js/hero-kit.js?v=3';
+} from '../js/hero-kit.js?v=4';
 import { heroSlashCell } from '../js/slash-timing.js?v=9';
 
 const keep = (v) => JSON.parse(JSON.stringify(v));
@@ -684,22 +684,22 @@ test('version, cache manifest and module queries are bumped coherently and inclu
     readFile(new URL('../js/hero-kit.js', import.meta.url), 'utf8'),
     readFile(new URL('../css/oboro-risshi.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v38'/);
-  assert.match(sw, /gameVersion: '0\.9\.6'/);
+  assert.match(sw, /version: 'v39'/);
+  assert.match(sw, /gameVersion: '0\.9\.7'/);
   assert.match(sw, /'js\/hero-kit\.js'/);
-  assert.match(index, /ui\.js\?v=38/);
+  assert.match(index, /ui\.js\?v=39/);
   assert.match(index, /oboro-risshi\.css\?v=29/);
-  assert.match(ui, /rules\.js\?v=34/);
-  assert.match(ui, /world\.js\?v=37/);
-  assert.match(ui, /renderer\.js\?v=35/);
-  assert.match(ui, /gear\.js\?v=4/);
+  assert.match(ui, /rules\.js\?v=35/);
+  assert.match(ui, /world\.js\?v=38/);
+  assert.match(ui, /renderer\.js\?v=36/);
+  assert.match(ui, /gear\.js\?v=5/);
   assert.match(ui, /battle-replay\.js\?v=33/);
-  assert.match(world, /rules\.js\?v=34/);
-  assert.match(world, /gear\.js\?v=4/);
-  assert.match(world, /hero-kit\.js\?v=3/);
-  assert.match(rules, /gear\.js\?v=4/);
-  assert.match(renderer, /hero-kit\.js\?v=3/);
-  assert.match(kit, /gear\.js\?v=4/);
+  assert.match(world, /rules\.js\?v=35/);
+  assert.match(world, /gear\.js\?v=5/);
+  assert.match(world, /hero-kit\.js\?v=4/);
+  assert.match(rules, /gear\.js\?v=5/);
+  assert.match(renderer, /hero-kit\.js\?v=4/);
+  assert.match(kit, /gear\.js\?v=5/);
   assert.match(gear, /export const HERO_CLASSES = Object\.freeze/);
   assert.match(css, /\.ob-job-option/);
   assert.ok(css.length > 0);

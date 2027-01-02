@@ -20,7 +20,7 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   selectRecruitCandidate,
-} from './rules.js?v=34';
+} from './rules.js?v=35';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -45,10 +45,10 @@ import {
   gearRestrictionText,
   gearSlotLabel,
   forgeCost,
-} from './gear.js?v=4';
+} from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=37';
-import { BattleRenderer } from './renderer.js?v=35';
+import { BattleWorld } from './world.js?v=38';
+import { BattleRenderer } from './renderer.js?v=36';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -58,7 +58,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=3';
+} from './save-slots.js?v=4';
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 
@@ -962,7 +962,7 @@ export class OboroApp {
     setBtn(this.el?.btnTalisman, def.secondaryIcon, def.secondaryLabel);
     setBtn(this.el?.btnBarrier,def.utilityIcon||'🔔',def.utilityLabel||'結界');
     this.el?.btnBarrier?.classList?.toggle('ob-ninja-melee',def.id==='shinobi');
-    this.el?.btnSlash?.setAttribute?.('title',def.id==='shinobi'?'止まると近くの敵、移動中は進行方向へ。敵がいなければ向きへ投げる。':def.primaryLabel);
+    this.el?.btnSlash?.setAttribute?.('title',def.id==='shinobi'?'移動中も近くの敵を自動で狙う。敵がいなければ進行方向へ投げる。':def.primaryLabel);
   }
 
   renderJobPicker() {
@@ -1994,7 +1994,7 @@ export class OboroApp {
     this._retreatShown = null;
     const job = heroClassDef(heroClassOf(this.save)).id;
     this.slashHintTime = job === 'soldier' || job === 'shinobi' ? 4.5 : 0;
-    if(this.el.slashHint)this.el.slashHint.textContent=job==='shinobi'?'止まって狙う・動いて方向を指定':'輪が光るところで追撃';
+    if(this.el.slashHint)this.el.slashHint.textContent=job==='shinobi'?'移動しながら近くの敵を自動で狙う':'輪が光るところで追撃';
     this._slashCue = '';
     this.updateSlashCue(0);
     this.updateRetreatControl();

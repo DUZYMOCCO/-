@@ -1,13 +1,13 @@
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
-import { bowLaunchFor } from './bow-visual.js?v=3';
+import { bowLaunchFor } from './bow-visual.js?v=4';
 import { recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=34';
-import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=4';
-import { heroReleasePoint } from './hero-kit.js?v=3';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=35';
+import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=5';
+import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
@@ -1006,12 +1006,17 @@ export class BattleWorld {
     return aimVisibleFrom(p.x,p.y,target,this.pillars,this.camX,this.camY,i.viewHalfW ?? Infinity,i.viewHalfH ?? Infinity,range);
   }
 
-  pickNinjaTarget(range, heading, directional) {
+  ninjaThrowTargetVisible(target, range) {
+    return target && target.x >= 0 && target.x <= MAP_WIDTH &&
+      target.y >= 0 && target.y <= MAP_HEIGHT && this.ninjaAimVisible(target, range);
+  }
+
+  pickNinjaTarget(range, heading, directional, forThrow = false) {
     const p=this.player, ux=Math.cos(heading),uy=Math.sin(heading);
     let best=null, nearest=range;
     const scan = units => {
       for (const e of units) {
-        if (!this.ninjaAimVisible(e,range)) continue;
+        if (!(forThrow ? this.ninjaThrowTargetVisible(e, range) : this.ninjaAimVisible(e, range))) continue;
         const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);
         if (d>nearest || (directional && (dx*ux+dy*uy)/d < .62)) continue;
         if (d===nearest && best && String(e.id)>=String(best.id)) continue;
@@ -1030,28 +1035,41 @@ export class BattleWorld {
   }
 
   startNinjaThrow(primary) {
-    const p=this.player, {heading,directional}=this.ninjaAimAxis();
-    const target=this.pickNinjaTarget(primary.range,heading,directional);
-    const aim=target?Math.atan2(target.y-p.y,target.x-p.x):heading;
-    if (Math.abs(Math.cos(aim))>.08) p.facingX=Math.cos(aim)>0?1:-1;
-    p.facingAngle=heading;
+    const p=this.player, {heading}=this.ninjaAimAxis();
+    p.facingAngle=heading; // Keep the walk/camera heading; facingX is the painted attack pose.
+    const cosHeading=Math.cos(heading);
+    const fallbackFacingX=Math.abs(cosHeading)>.08?(cosHeading>0?1:-1):p.facingX;
     p.slashCooldown=primary.cooldown;
     p.releasePose=false;
     p.actionDuration=primary.windup+primary.recovery;
     p.actionAnim=p.actionDuration;
-    p.ninjaAim=target?{x:target.x,y:target.y}:null;
-    p.pendingRelease={type:'throw',weapon:'shuriken',time:primary.windup,facingX:p.facingX,angle:aim,target,range:primary.range};
+    p.pendingRelease={
+      type:'throw', weapon:'shuriken', time:primary.windup, heading, fallbackFacingX,
+      target:null, range:primary.range,
+    };
+    this.updateNinjaThrowAim(p.pendingRelease);
     return true;
+  }
+
+  updateNinjaThrowAim(rel) {
+    const p=this.player;
+    if (!this.ninjaThrowTargetVisible(rel.target, rel.range)) {
+      // Movement affects only the no-target fallback, never the lock-on scan.
+      rel.target=this.pickNinjaTarget(rel.range, 0, false, true);
+    }
+    const target=rel.target;
+    // The playfield is planar. Never subtract a screen-space hand height from the target vector.
+    rel.angle=target?Math.atan2(target.y-p.y,target.x-p.x):rel.heading;
+    const dx=Math.cos(rel.angle);
+    rel.facingX=Math.abs(dx)>.08?(dx>0?1:-1):rel.fallbackFacingX;
+    p.facingX=rel.facingX;
+    p.ninjaAim=target?{x:target.x,y:target.y}:null;
   }
 
   resolveNinjaThrow(rel) {
     const p=this.player, primary=this.heroClassDef.kit.primary;
-    // The playfield is planar. Never subtract a screen-space hand height from the target vector.
-    const target=rel.target;
-    const valid=target && this.ninjaAimVisible(target,rel.range);
-    const angle=valid?Math.atan2(target.y-p.y,target.x-p.x):rel.angle;
-    const dx=Math.cos(angle),dy=Math.sin(angle),life=primary.range/primary.speed;
-    const dir=Math.abs(dx)>.08?(dx>=0?1:-1):rel.facingX;
+    const dx=Math.cos(rel.angle),dy=Math.sin(rel.angle),life=primary.range/primary.speed;
+    const dir=rel.facingX;
     p.facingX=dir;p.releasePose=true;
     p.ninjaAim=null;
     const pr={
@@ -1946,6 +1964,7 @@ export class BattleWorld {
     stepGaitWorld(p.gait, dt, p.x, p.y, p.x-gaitX0, p.y-gaitY0, { dirX: p.facingX, dash: false });
 
     if (p.pendingRelease) {
+      if (this.heroClass === 'shinobi' && p.pendingRelease.type === 'throw') this.updateNinjaThrowAim(p.pendingRelease);
       p.pendingRelease.time -= dt;
       if (p.pendingRelease.time <= 0) {
         const rel = p.pendingRelease;
