@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="796" height="913" viewBox="-28 -124 796 913" role="img" aria-labelledby="t d">
-<title id="t">朱雀街道・第一地方の設計図</title>
-<desc id="d">西の野営地から分かれ道へ。北の松林と廃社、南の土手道は、中央の本隊との合戦を避けて東の見晴台までつながる。右端は次の地方、渡河戦方面。描かれた地名は初陣と渡河戦を除き仮称。</desc>
+<title id="t">朱雀街道の道絵図</title>
+<desc id="d">西の野営地から鳥居へ。朱の街道は黒鉄の本隊へ通じる。北の松林と廃社、南の土手道も東の見晴台へ通じる。いずれの脇道も引き返せる。東の霧の川には橋が二つある。</desc>
 <defs>
  <pattern id="grain" width="27" height="31" patternUnits="userSpaceOnUse"><path d="M4 14h3 M18 4h1 M22 24h4 M7 29h1 M15 19h1" stroke="#674b30" stroke-opacity=".12" stroke-width="1" stroke-linecap="round"/></pattern>
  <linearGradient id="future"><stop stop-color="#b4b49a" stop-opacity=".26"/><stop offset="1" stop-color="#61786c" stop-opacity=".15"/></linearGradient>
@@ -84,12 +84,12 @@
 </g>
 <g data-node="west_camp" transform="translate(94 347)"><circle r="25" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#tent"/><text class="label" y="46" text-anchor="middle">西の野営地</text></g>
 <g data-node="torii_fork" transform="translate(242 352)"><circle r="24" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#torii" transform="translate(0 -3)"/><text class="label" y="47" text-anchor="middle">鳥居の分かれ道</text></g>
-<g data-node="army_road" transform="translate(384 355)"><circle r="32" fill="#f4d8a3" stroke="#873a30" stroke-width="2.5"/><path d="M-23-23 23 23M-23 23 23-23" stroke="#b6543d" stroke-opacity=".22"/><use href="#flag"/><text class="label" y="-47" text-anchor="middle">本隊との合戦</text><text class="caption" y="55" text-anchor="middle" font-weight="650">朱雀街道の初陣</text></g>
+<g data-node="army_road" transform="translate(384 355)"><circle r="32" fill="#f4d8a3" stroke="#873a30" stroke-width="2.5"/><path d="M-23-23 23 23M-23 23 23-23" stroke="#b6543d" stroke-opacity=".22"/><use href="#flag"/><text class="label" y="-47" text-anchor="middle">黒鉄の本隊</text><text class="caption" y="55" text-anchor="middle" font-weight="650">朱雀街道の初陣</text></g>
 <g data-node="pine_track" transform="translate(215 202)"><circle r="16" fill="#f4e1ad" stroke="#38695b" stroke-width="3"/><use href="#pine" transform="translate(0 -13) scale(.59)"/><text class="label" x="-16" y="-27" text-anchor="end">松林の横道</text></g>
 <g data-node="ruined_shrine" transform="translate(386 158)"><circle r="24" fill="#f3e2b6" stroke="#38695b" stroke-width="2.5"/><use href="#shrine" transform="translate(0 -3)"/><text class="label" y="-35" text-anchor="middle">廃社</text></g>
 <g data-node="levee" transform="translate(361 502)"><circle r="17" fill="#f4e1ad" stroke="#38695b" stroke-width="3"/><path d="M-11 2q5-6 11 0t11 0m-22 5q5-6 11 0t11 0" stroke="#38695b" stroke-width="2" fill="none"/><text class="label" y="42" text-anchor="middle">川沿いの土手道</text></g>
 <g data-node="east_fork" transform="translate(520 350)"><circle r="22" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#watch"/><text class="label" y="-34" text-anchor="middle">東の見晴台</text></g>
-<g data-node="fog_river_west" transform="translate(610 350)"><path d="M0-14 14 0 0 14-14 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2.5"/><text class="label" x="97" y="48" text-anchor="end">渡河戦方面</text><text class="caption" x="90" y="69" text-anchor="end">次の地方・構想</text></g>
+<g data-node="fog_river_west" transform="translate(610 350)"><path d="M0-14 14 0 0 14-14 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2.5"/><text class="label" x="97" y="48" text-anchor="end">霧の川</text><text class="caption" x="90" y="69" text-anchor="end">橋は二つ</text></g>
 <use href="#compass" x="664" y="104"/>
 <g transform="translate(68 17)">
  <g font-family="Yu Mincho, Hiragino Mincho ProN, serif" font-size="36" font-weight="700" text-anchor="middle">
@@ -102,8 +102,8 @@
  </g>
 </g>
 <g transform="translate(47 590)" font-family="system-ui">
- <path d="M0 0h31" class="edge main"/><text x="42" y="6" font-size="17">本隊方面</text>
- <path d="M153 0h30" class="edge bypass"/><text x="193" y="6" font-size="17">迂回・探索</text>
- <path d="M315-10 325 0 315 10 305 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2"/><text x="337" y="6" font-size="17">拡張境界</text>
+ <path d="M0 0h31" class="edge main"/><text x="42" y="6" font-size="17">本隊への道</text>
+ <path d="M153 0h30" class="edge bypass"/><text x="193" y="6" font-size="17">脇道</text>
+ <path d="M315-10 325 0 315 10 305 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2"/><text x="337" y="6" font-size="17">川への口</text>
 </g>
 </svg>

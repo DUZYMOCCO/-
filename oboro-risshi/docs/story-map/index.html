@@ -1,34 +1,32 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>朧京立志伝｜朱雀街道・第一地方の設計図</title>
+<title>朱雀街道の道絵図</title>
 <style>
 :root{--ink:#2e261c;--paper:#eee5cf;--green:#365e4a;--red:#89382a}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,sans-serif}
 main{max-width:1240px;margin:auto;padding:clamp(14px,3vw,36px)}
-header{display:flex;align-items:end;justify-content:space-between;gap:14px;margin-bottom:13px;border-bottom:1px solid #b19566;padding-bottom:10px}
+header{margin-bottom:13px;border-bottom:1px solid #b19566;padding-bottom:10px}
 h1,h2,p{margin:0}h1,h2,.opening b{font-family:"Yu Mincho","Hiragino Mincho ProN",serif}
 h1{font-size:clamp(24px,4.2vw,38px);line-height:1.2}h2{font-size:20px}
 .kicker{font-size:12px;font-weight:700;letter-spacing:.14em;color:#745034}
-.preview{color:#704532;font-size:13px;max-width:16rem}
 .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);align-items:start;gap:clamp(12px,2vw,26px)}
 figure{margin:0}figure a{display:block;max-width:566px;margin:auto}img{width:100%;height:auto;display:block}figcaption{font-size:13px;color:#634f37;padding:6px 0}
 .opening{border-top:3px solid var(--green);background:#fffaeb;padding:12px 16px;margin-bottom:12px;border-radius:6px}
 .opening p{margin-top:4px}.opening b{color:var(--green)}.opening strong{color:var(--red)}
-.rules{padding:0 2px}dl{margin:4px 0 0}dt{font-weight:700;margin-top:9px}dd{margin:2px 0 0;color:#4a4036}
+.opening p + p { margin-top:12px; }
 a{color:#255947;text-decoration-thickness:1px;text-underline-offset:.19em}
-@media(max-width:760px){header{align-items:start;flex-direction:column;gap:4px}.layout{grid-template-columns:minmax(0,1fr)}.preview{max-width:none}}
+@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}}
 </style>
 <main>
-<header><div><p class="kicker">朧京立志伝　構想地図</p><h1>朱雀街道・最初の一帯</h1></div><p class="preview">既存の戦場を手がかりにした提案です。いまのゲームには未実装。</p></header>
+<header><p class="kicker">朧京</p><h1>朱雀街道の道絵図</h1></header>
 <div class="layout">
-<figure aria-label="第一地方の地理"><a href="suzaku-map.svg"><img src="suzaku-map.svg" alt="野営地から北の松林・廃社、または南の土手道を通って、中央の本隊を避けて東へ抜けられる朱雀街道の地図"></a><figcaption>赤は本隊方面、緑の点線は往復できる探索路。東端の川と二つの橋は次の地方の予告。</figcaption></figure>
+<figure aria-label="朱雀街道の道絵図"><a href="suzaku-map.svg"><img src="suzaku-map.svg" alt="鳥居で道が分かれる。北の松林と廃社、南の土手道は、ともに東の見晴台へ通じる。中央の街道には黒鉄の本隊がいる。"></a><figcaption>朱は本隊へ通じる街道。墨緑は脇道だ。</figcaption></figure>
 <aside>
-<section class="opening"><h2>初めて訪れたら</h2><p>西の野営地から鳥居へ。<strong>本隊との合戦は選んで入る。</strong>顔を出さず、<b>松林から廃社</b>へ向かうか、<b>土手道</b>を歩いて東の見晴台へ抜けてもいい。拾った物を持って、来た道から野営地へ戻れる。</p></section>
-<section class="rules"><h2>地図と戦況は別にする</h2><dl>
-<dt>地形は固定</dt><dd>地名・道・橋・帰路を固定。探索中の本隊は音や旗で分かるが、通り道で強制戦闘にはしない。</dd>
-<dt>噂や戦況は後で重ねる</dt><dd>廃社の異変や土手道での物音は、見聞きした情報として地図とは別に表示。噂を拾わなくても迂回路は閉じない。</dd>
-<dt>東に広げられる</dt><dd>見晴台の先は「霧深き渡河戦」方面。最初は地図だけの予告。実装時は別地方の西口と双方向につなぎ、初陣クリアや隠し条件は要求しない。</dd>
-</dl></section>
+<section class="opening"><h2>出立前の口伝</h2>
+<p>よく聞け。鳥居の先には黒鉄の本隊がいる。<strong>いきなり勝てると思うな。戦う気がなけりゃ、正面を通ることはない。</strong></p>
+<p>北は<b>松林を抜けて廃社</b>へ。南なら<b>川沿いの土手</b>を行け。どちらも東の見晴台に出る。その先は霧の川だ。渡るなら橋を見失うな。</p>
+<p>戦果を拾ったら欲張るな。危ないと思ったら、来た道を戻れ。西の野営地で落ち合うぞ。</p>
+</section>
 </aside>
 </div>
 </main>
