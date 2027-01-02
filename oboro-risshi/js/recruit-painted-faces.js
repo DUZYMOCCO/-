@@ -29,11 +29,19 @@ const faces = {
   'shinobi:3': {sheet:'earlyGlasses',col:0,row:1,gender:'male',age:16,
     head:[148,151,122,68,161,62,150,'56 72 64 48 79 31 94 16 114 4 134 4 154 5 172 14 186 29 197 44 197 65 192 82 183 95 177 109 174 129 160 145 148 151 132 146 116 137 106 124 88 115 75 101 65 90']},
   'soldier:20': {sheet:'earlyGlasses',col:1,row:1,gender:'female',age:17,
-    head:[153,155,108,69,146,63,155,'55 82 53 67 59 50 77 27 101 11 123 5 141 3 164 7 185 20 197 39 203 61 198 78 190 98 182 113 177 129 168 149 153 155 139 155 119 144 104 131 88 120 73 109 63 98']}
+    head:[153,155,108,69,146,63,155,'55 82 53 67 59 50 77 27 101 11 123 5 141 3 164 7 185 20 197 39 203 61 198 78 190 98 182 113 177 129 168 149 153 155 139 155 119 144 104 131 88 120 73 109 63 98']},
+  'archer:21': {sheet:'idol',col:0,row:0,gender:'female',age:18,
+    head:[150,175,136,85,179,80,114,'52 21 63 7 84 0 122 0 142 12 162 10 184 23 197 41 205 60 207 81 218 93 220 112 210 139 197 151 189 168 177 170 178 184 153 181 127 166 108 159 87 171 76 192 53 202 32 200 25 185 29 167 38 151 29 135 17 123 16 106 25 87 39 69 49 53']},
+  'soldier:22': {sheet:'idol',col:1,row:0,gender:'female',age:19,
+    head:[119,166,126,84,170,95,132,'101 0 175 0 184 18 190 41 194 62 195 84 202 107 205 128 202 144 193 156 175 160 161 156 149 156 142 169 119 166 103 156 88 150 87 142 73 141 55 134 47 120 43 102 55 81 62 65 70 49 84 37']},
+  'kunoichi:6': {sheet:'idol',col:0,row:1,gender:'female',age:18,
+    head:[149,171,122,101,163,94,134,'121 0 149 1 172 11 184 26 196 40 201 61 209 80 214 97 211 117 202 132 209 149 212 170 202 177 190 174 183 161 175 154 166 151 158 174 149 171 130 164 111 153 96 149 92 160 82 159 70 151 62 145 62 129 68 111 66 95 59 89 66 70 72 58 72 43 84 22 101 10']},
+  'soldier:21': {sheet:'idol',col:1,row:1,gender:'female',age:20,
+    head:[158,177,142,87,183,81,126,'85 8 110 0 140 0 163 9 185 15 199 28 208 46 209 70 214 87 211 104 205 119 209 133 207 166 201 183 195 192 192 178 199 148 198 131 182 145 174 167 172 183 158 177 141 165 126 164 118 158 110 144 94 146 86 166 74 179 57 183 55 173 63 151 54 128 45 117 44 98 48 77 43 69 49 50 60 33 70 21']}
 };
 export const PAINTED_RECRUIT_ASSET='portraits/recruits-painted-v1';
 export const PAINTED_RECRUIT_SHEETS=Object.freeze({painted:PAINTED_RECRUIT_ASSET,
-  young:'portraits/recruits-young-v1',genpuku:'portraits/recruits-genpuku-v1',earlyGlasses:'portraits/recruits-genpuku-glasses-v1'});
+  young:'portraits/recruits-young-v1',genpuku:'portraits/recruits-genpuku-v1',earlyGlasses:'portraits/recruits-genpuku-glasses-v1',idol:'portraits/recruits-idol-v1'});
 export function paintedPortraitAsset(p) {
   const face=paintedFace(p);
   if (!face) return null;

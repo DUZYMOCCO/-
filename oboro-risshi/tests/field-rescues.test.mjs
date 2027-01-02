@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleWorld } from '../js/world.js?v=87';
-import { STAGES } from '../js/data.js?v=87';
+import { BattleWorld } from '../js/world.js?v=88';
+import { STAGES } from '../js/data.js?v=88';
 import {
   createInitialSave, normalizeSave, buildStageForTime, createLiberatedRecruit,
   drawRecruitCandidates, selectRecruitCandidate, RESERVE_LIMIT, RESERVE_DRAW_ID, assignReserveToField,
-} from '../js/rules.js?v=87';
+} from '../js/rules.js?v=88';
 import {
   placeCivilianRescue, placeCapturedWarrior, CIVILIAN_RESCUE_SECONDS, rollCivilianReward,
 } from '../js/civilian-rescue.js?v=1';
 import { placeUdonStall } from '../js/udon-stall.js?v=1';
-import { captureBattleView } from '../js/battle-replay.js?v=87';
+import { captureBattleView } from '../js/battle-replay.js?v=88';
 
 function field(stage = STAGES[0]) {
   const w = new BattleWorld(stage,createInitialSave('soldier'),{});

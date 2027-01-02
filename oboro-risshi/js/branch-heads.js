@@ -1,4 +1,4 @@
-import { drawRecruitEarring, paintedFace, PAINTED_RECRUIT_SHEETS, portraitEarring } from './recruit-painted-faces.js?v=2';
+import { drawRecruitEarring, paintedFace, PAINTED_RECRUIT_SHEETS, portraitEarring } from './recruit-painted-faces.js?v=3';
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
 
 // neck, screen-left and screen-right pupils (atlas cell pixels), then the ink

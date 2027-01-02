@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, recruitFaceKey, paintedFaceAge } from '../js/recruit-portrait.js?v=19';
+import { assignRosterPortraits, recruitFaceKey, paintedFaceAge, recruitPortraitAsset, portraitEarring } from '../js/recruit-portrait.js?v=20';
 import { createInitialSave, createRecruitPeer, drawRecruitCandidates, normalizeSave,
-  recruitFaceAlreadyOwned, selectRecruitCandidate, RESERVE_DRAW_ID } from '../js/rules.js?v=87';
+  recruitFaceAlreadyOwned, selectRecruitCandidate, RESERVE_DRAW_ID } from '../js/rules.js?v=88';
 
 const male=(id,tile,variant=0)=>{
   const unit=createRecruitPeer(new Set(), Number(id), {weapon:'katana',name:'同名でない'+id,gender:'male'});
@@ -59,4 +59,20 @@ test('young recruit portraits are reachable and have roster ages without alterin
   assert.ok(ages.has(15)&&ages.has(16)&&ages.has(17));
   assert.ok(opts.has('shinobi:1')&&opts.has('shinobi:2')&&opts.has('kunoichi:5'));
   assert.ok([...opts].length>=10);
+});
+
+test('all four idol-style recruits can roll and use independent full paintings',()=>{
+  const keys=new Set();
+  for (const weapon of ['katana','bow','kunai']) {
+    for(let i=0;i<150;i++) {
+      const [peer]=assignRosterPortraits([{id:'idol'+weapon+i,weapon,gender:'female',recruitStyle:'balanced'}]);
+      const p=peer.appearance;
+      if(recruitPortraitAsset(p).file!=='recruits-idol-v1.webp')continue;
+      keys.add(recruitFaceKey(peer));
+      assert.ok([18,19,20].includes(paintedFaceAge(p)));
+      assert.equal(p.variant,0);
+      assert.equal(portraitEarring({...p,variant:2}),null);
+    }
+  }
+  assert.deepEqual([...keys].sort(),['archer:21','kunoichi:6','soldier:21','soldier:22']);
 });

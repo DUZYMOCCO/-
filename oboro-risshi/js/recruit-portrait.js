@@ -1,5 +1,5 @@
-import { paintedPortraitAsset, paintedFace, portraitEarring } from './recruit-painted-faces.js?v=2';
-export { portraitEarring, paintedFaceAge } from './recruit-painted-faces.js?v=2';
+import { paintedPortraitAsset, paintedFace, portraitEarring } from './recruit-painted-faces.js?v=3';
+export { portraitEarring, paintedFaceAge } from './recruit-painted-faces.js?v=3';
 import { isShinobiWeapon, isShinobiRole, shinobiRoleForGender } from './shinobi.js?v=1';
 const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
 const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
@@ -64,7 +64,7 @@ function candidates(unit, role) {
   const gender = portraitGender(unit);
   const seed = seedFor(unit.id);
   const baseCount = role === 'kunoichi' ? 5 : role === 'shinobi' ? 1 : 16;
-  const count = unit.recruitStyle ? ({soldier:21,archer:21,onmyoji:20,shinobi:4,kunoichi:6}[role] || baseCount) : baseCount;
+  const count = unit.recruitStyle ? ({soldier:23,archer:22,onmyoji:20,shinobi:4,kunoichi:7}[role] || baseCount) : baseCount;
   const tiles = Array.from({ length: count }, (_, i) => i)
     .filter(tile=>validAppearance({role,tile,variant:0},role,gender));
   const start = seed % tiles.length;
@@ -118,7 +118,9 @@ export function assignRosterPortraits(roster) {
     const painted = unit.recruitStyle && (seed>>>15)%4!==3
       ? compatible.find(face=>paintedFace(face)?.age<=17 && unclaimedBase(face)) ||
         compatible.find(face=>paintedFace(face) && unclaimedBase(face)) : null;
-    const fresh = painted || compatible.find(unclaimedBase);
+    const idol = unit.recruitStyle && (seed>>>22)%4===0
+      ? compatible.find(face=>paintedFace(face)?.sheet==='idol' && unclaimedBase(face)) : null;
+    const fresh = idol || painted || compatible.find(unclaimedBase);
     const paint=paintedFace(fresh);
     const decorated=fresh && paint?.stud && ((seed>>>18)&1)
       ? {...fresh,variant:((seed>>>17)&1) && paint.gender==='female' ? 3 : 2} : null;
