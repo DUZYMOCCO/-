@@ -44,7 +44,7 @@ test('all 9 IDs fit the branches and only genuine roster members can elect them'
 
 test('field XP is deduplicated, capped, elective and settled on victory/retreat only',()=>{
   const w=world('soldier');
-  const a=enemy(w); hit(w,a); hit(w,a); 
+  const a=enemy(w); hit(w,a); hit(w,a);
   assert.equal(earnedSpecializations(w.player).assault,1);
   for(let i=0;i<20;i++) hit(w,enemy(w,75,i));
   assert.equal(earnedSpecializations(w.player).assault,6);

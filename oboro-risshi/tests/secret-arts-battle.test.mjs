@@ -159,4 +159,3 @@ test('still moon affects fresh nearby foes without damage and leaves already hin
   assert.equal(fresh.hp,hp);
   assert.equal(w.player.secretArtReadyAt,11);
 });
-
