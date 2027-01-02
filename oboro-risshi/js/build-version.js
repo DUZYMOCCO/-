@@ -1,2 +1,2 @@
 // Version of the loaded game module, independent of the hub metadata.
-export const OBORO_BUILD_VERSION = '0.13.12';
+export const OBORO_BUILD_VERSION = '0.13.13';

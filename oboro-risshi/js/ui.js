@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=78';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=79';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=78';
+import { openBranchRoom } from './branch-room.js?v=79';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=78';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=79';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=78';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=79';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=78';
+} from './rules.js?v=79';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=78';
+} from './story.js?v=79';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=78';
-import { BattleRenderer } from './renderer.js?v=78';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=79';
+import { BattleRenderer } from './renderer.js?v=79';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=78';
+import { spriteBank } from './sprites.js?v=79';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=78';
+} from './save-slots.js?v=79';
 
 
 export function trainingPreview(save, skillId) {
@@ -626,10 +626,11 @@ export class OboroApp {
               <div class="ob-promote-banner oboro-hidden" id="ob-res-promote"></div>
               <div class="ob-result-stats">
                 <div class="ob-stat-cell"><div class="ob-stat-label">部隊の討伐数</div><div class="ob-stat-val" id="ob-res-kills">0</div></div>
-                <div class="ob-stat-cell"><div class="ob-stat-label">個人の戦功</div><div class="ob-stat-val" id="ob-res-merit">+0</div><small id="ob-res-class-merit" class="ob-stat-label oboro-hidden"></small></div>
+                <div class="ob-stat-cell"><div class="ob-stat-label">個人の戦功</div><div class="ob-stat-val" id="ob-res-merit">+0</div></div>
                 <div class="ob-stat-cell"><div class="ob-stat-label">最大連撃</div><div class="ob-stat-val" id="ob-res-combo">0</div></div>
                 <div class="ob-stat-cell"><div class="ob-stat-label">鍛錬点</div><div class="ob-stat-val" id="ob-res-pts">+0</div></div>
               </div>
+              <div class="ob-merit-ledger oboro-hidden" id="ob-res-class-merit" role="group" aria-label="個人戦功の内訳"></div>
               <div class="ob-casualty-box oboro-hidden" id="ob-res-casualties"></div>
               <div class="ob-res-loot oboro-hidden" id="ob-res-loot"></div>
               <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
@@ -3474,13 +3475,22 @@ export class OboroApp {
     this.container.querySelector('#ob-res-merit').textContent = `+${discarded ? 0 : result.earnedMerit}`;
     const line = this.container.querySelector('#ob-res-class-merit');
     if (line) {
-      const credit = discarded ? {} : result.classMerit || {};
-      line.textContent = [
-        ['味方回復', credit.healing], ['煙の妨害', credit.smoke],
-        ['前線・攻撃', credit.landed], ['前線・防衛', credit.endured], ['援護の命中', credit.support],
-      ].filter(([, n]) => n > 0).map(([label, n]) => `${label} +${n}`).join('\n');
-      if (!discarded && !(result.earnedMerit > 0)) line.textContent = '部隊の戦果は別集計';
-      line.classList.toggle('oboro-hidden', !line.textContent);
+      const rows = discarded ? [] : result.meritBreakdown || [];
+      line.replaceChildren();
+      line.textContent = '';
+      for (const row of rows) {
+        const item = document.createElement('div');
+        item.className = 'ob-merit-row';
+        const label = document.createElement('span');
+        label.textContent = row.label;
+        const points = document.createElement('b');
+        points.textContent = '+' + row.points;
+        item.append(label, points);
+        line.append(item);
+      }
+      const noPersonalMerit = !discarded && !(result.earnedMerit > 0);
+      if (noPersonalMerit) line.textContent = '部隊の戦果は別集計';
+      line.classList.toggle('oboro-hidden', !rows.length && !noPersonalMerit);
     }
     this.container.querySelector('#ob-res-combo').textContent = `${result.maxCombo}`;
     this.container.querySelector('#ob-res-pts').textContent = `+${discarded ? 0 : result.earnedPoints}`;

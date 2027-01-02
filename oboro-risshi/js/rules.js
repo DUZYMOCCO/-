@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=78';
+} from './data.js?v=79';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=78';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=79';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -1341,7 +1341,28 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
   };
 }
 
-export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0, heroRecoveryMastery = 0, personalCredit = true }) {
+const BATTLE_MERIT_LABELS = Object.freeze({
+  kills: '個人討伐', landed: '近接攻撃を当てた', endured: '敵の近接攻撃に耐えた', support: '援護攻撃を当てた',
+  healing: '味方の回復', smoke: '煙幕で妨害', rescue: '味方の救助', rally: '味方の鼓舞',
+  parries: '矢を払い落とした', wardBreak: '霊障を破った', objective: '瘴気・陣旗を破った',
+});
+
+function makeMeritBreakdown(earnedMerit, sources, victoryBonus, rescueBonus) {
+  // Preserve the settled total; legacy/fixture totals without sources remain accounted for.
+  let remaining = Math.max(0, earnedMerit - victoryBonus - rescueBonus);
+  const rows = [];
+  for (const [key, label] of Object.entries(BATTLE_MERIT_LABELS)) {
+    const allocated = Math.min(remaining, Math.max(0, Math.round(Number(sources?.[key]) || 0)));
+    remaining -= allocated;
+    const points = allocated + (key === 'rescue' ? rescueBonus : 0);
+    if (points > 0) rows.push({ key, label, points });
+  }
+  if (remaining > 0) rows.push({ key: 'other', label: 'その他の戦闘功績', points: remaining });
+  if (victoryBonus > 0) rows.push({ key: 'victory', label: '勝利報酬', points: victoryBonus });
+  return rows;
+}
+
+export function computeStageReward({ save, stage, won, retreated = false, battleMerit, battleMeritItems, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0, heroRecoveryMastery = 0, personalCredit = true }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const isRetreat = !won && !!retreated;
   if (!won && !isRetreat) {
@@ -1349,7 +1370,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     // from uncommitted hits, gear changes, wounded peers or battle loot.
     return {
       won: false, outcome: 'defeat', retreated: false, nextSave: null,
-      earnedMerit: 0, earnedPoints: 0, firstClear: false, lootPicked: normalizeMaterials(null),
+      earnedMerit: 0, meritBreakdown: [], earnedPoints: 0, firstClear: false, lootPicked: normalizeMaterials(null),
       prevRank, nextRank: prevRank, promoted: false, rescueBonus: 0,
       deadPeers: [], survivedPeers: [], recruitedPeers: [],
     };
@@ -1423,6 +1444,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     outcome: won ? 'victory' : 'retreat',
     nextSave,
     earnedMerit,
+    meritBreakdown: makeMeritBreakdown(earnedMerit, battleMeritItems, bonusMerit, rescueBonus),
     earnedPoints,
     firstClear,
     retreated: isRetreat,

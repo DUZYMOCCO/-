@@ -1352,7 +1352,18 @@
   text-align: center;
 }
 
-#ob-res-class-merit { white-space: pre-line; line-height: 1.28; }
+.ob-merit-ledger {
+  margin-bottom: 9px;
+  padding: 6px 10px;
+  border: 1px solid rgba(235, 200, 128, 0.24);
+  border-radius: 8px;
+  background: rgba(255, 246, 226, 0.04);
+  color: #e4d8c3;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ob-merit-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ob-merit-row b { color: #fde68a; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .ob-stat-label {
   font-size: 10px;

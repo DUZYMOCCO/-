@@ -12,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=78';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=78';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=79';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=79';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -171,6 +171,7 @@ export class BattleWorld {
     this.kills = 0;
     this.yokaiKills = 0;
     this.battleMerit = 0;
+    this.battleMeritBySource = {};
     this.classMeritCredit = {healed: 0, smoke: new Set(), landed: new Set(), endured: new Set(), supportHits: new Set()};
     this.rescued = 0;
     this.combo = 0;
@@ -979,7 +980,7 @@ export class BattleWorld {
         ally.downedRescueHp = ally.hp;
         if (playerRescue && (down.playerWasOutside || this.player.moving)) {
           this.rescued++;
-          this.battleMerit += 18;
+          this.addBattleMerit('rescue', 18);
         }
       } else if (won === false || (down.remaining <= 0 && !down.evacuationWaiting)) {
         ally.downed = null;
@@ -1524,7 +1525,7 @@ export class BattleWorld {
     }
     if (deflectedCount > 0) {
       p.spirit = Math.min(p.maxSpirit, p.spirit + deflectedCount * 6);
-      this.battleMerit += deflectedCount * 3;
+      this.addBattleMerit('parries', deflectedCount * 3);
       this.combo += deflectedCount;
       this.comboTimer = 2.6;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -1645,7 +1646,7 @@ export class BattleWorld {
     this.useSecretArt(p, 'barrier-placed');
     if (pulseTarget) this.useSecretArt(p, 'ally-healed', { target: pulseTarget, amount: pulseAmount });
     if (ralliedCount > 0) {
-      this.battleMerit += ralliedCount * 8;
+      this.addBattleMerit('rally', ralliedCount * 8);
       this.addPopup(p.x, p.y - 72, '鼓舞!', '#fde68a', 17, 0.9);
     }
 
@@ -1909,7 +1910,7 @@ export class BattleWorld {
       this.addDecal(e.x, e.y, 'scorch', 'rgba(103,232,249,0.22)', e.radius * 1.9, 0, 0.38);
       if (killerActor === 'player') {
         this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + 16);
-        this.battleMerit += 10;
+        this.addBattleMerit('wardBreak', 10);
       }
     }
 
@@ -1996,7 +1997,7 @@ export class BattleWorld {
       this.clearImpactReaction(e);
       this.kills++;
       if (e.isYokai) this.yokaiKills++;
-      if (fromPlayer) this.battleMerit += e.merit;
+      if (fromPlayer) this.addBattleMerit('kills', e.merit);
       if (shouldDropSecretSeal(this.stage.id, e)) {
         const seal = this.spawnLootDrop(e.x, e.y, SECRET_SEAL_ID);
         if (seal) {
@@ -2054,7 +2055,7 @@ export class BattleWorld {
     this.addPopup(r.x, r.y - 42, formatCombatNumber(amount), '#e879f9', 15, 0.6);
     if (r.hp <= 0) {
       r.alive = false;
-      if (fromPlayer) this.battleMerit += 50;
+      if (fromPlayer) this.addBattleMerit('objective', 50);
       this.shake = Math.max(this.shake, 8);
       sfx.wardBreak();
       this.spawnBurst(r.x, r.y, r.humanRelay ? '#df9d69' : '#c084fc', 20, 160, 5);
@@ -2157,6 +2158,13 @@ export class BattleWorld {
     }
   }
 
+  addBattleMerit(source, amount) {
+    if (!(amount > 0) || !Number.isFinite(amount)) return;
+    this.battleMerit += amount;
+    this.battleMeritBySource ??= {};
+    this.battleMeritBySource[source] = (this.battleMeritBySource[source] || 0) + amount;
+  }
+
   classMeritBreakdown() {
     const credit = this.classMeritCredit;
     const healing = Math.min(35, Math.floor((credit?.healed || 0) / 8));
@@ -2212,6 +2220,7 @@ export class BattleWorld {
       won: victory,
       retreated,
       battleMerit: this.battleMerit + classMerit.total,
+      battleMeritItems: { ...this.battleMeritBySource, ...classMerit },
       personalCredit: this.battleMerit + classMerit.total > 0 || this.rescued > 0,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
@@ -3034,7 +3043,7 @@ export class BattleWorld {
           a.inspiredTimer = 5.0;
           if (p.moving) {
             this.rescued++;
-            this.battleMerit += 18;
+            this.addBattleMerit('rescue', 18);
           }
           this.addPopup(a.x, a.y - 46, '救援!', '#5eead4', 17, 0.9);
           this.spawnBurst(a.x, a.y - 12, '#5eead4', 9, 95, 4);

@@ -121,3 +121,36 @@ test('an archer can earn personal aid for a real hit without the killing blow',(
  assert.equal(w.kills,0);
  assert.equal(w.classMeritBreakdown().support,2);
 });
+
+test('personal merit rows account for every point, including both portions of rescue credit', () => {
+  const w=world('soldier');
+  for(let i=0;i<14;i++) w.classMeritCredit.landed.add('hit'+i);
+  for(let i=0;i<13;i++) w.classMeritCredit.endured.add('endured'+i);
+  w.addBattleMerit('kills',49);
+  w.addBattleMerit('parries',6);
+  w.addBattleMerit('rescue',18);
+  w.rescued=1;
+  w.player.hp=5;
+  assert.equal(w.requestRetreat(),true);
+  w.retreatTimer=0;
+  w.finishBattle('retreat');
+  assert.equal(w.result.earnedMerit,187);
+  assert.deepEqual(w.result.meritBreakdown.map(({key,points})=>[key,points]),[
+    ['kills',49],['landed',42],['endured',52],['rescue',38],['parries',6],
+  ]);
+  assert.equal(w.result.meritBreakdown.reduce((sum,row)=>sum+row.points,0),w.result.nextSave.merit);
+});
+
+test('a credited victory lists its bonus; a defeat never lists unbanked points', () => {
+  const winner=world('archer');
+  winner.addBattleMerit('objective',50);
+  winner.finishBattle(true);
+  assert.deepEqual(winner.result.meritBreakdown.map(({key,points})=>[key,points]),[
+    ['objective',50], ['victory',STAGES[0].clearMerit],
+  ]);
+  const defeated=world('archer');
+  defeated.addBattleMerit('wardBreak',10);
+  defeated.finishBattle(false);
+  assert.deepEqual(defeated.result.meritBreakdown,[]);
+  assert.equal(defeated.result.earnedMerit,0);
+});

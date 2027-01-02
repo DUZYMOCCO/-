@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STAGES } from '../js/data.js';
-import { createInitialSave } from '../js/rules.js?v=78';
-import { BattleWorld } from '../js/world.js?v=78';
+import { createInitialSave } from '../js/rules.js?v=79';
+import { BattleWorld } from '../js/world.js?v=79';
 
 function world(job = 'archer') {
   const w = new BattleWorld(STAGES[0], createInitialSave(job), {});
