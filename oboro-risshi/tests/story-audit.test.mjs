@@ -67,3 +67,23 @@ test('all five locations keep humans by day and yokai by night',()=>{
     }
   }
 });
+test('scene, wave narration and final command agree with the visited map and hour in all ten battles', () => {
+  const labels = ['桂里','街道','鍛冶|廃寺','羅生門','大内裏'];
+  for (let i=0;i<STAGES.length;i++) {
+    const base=STAGES[i], original=structuredClone(base);
+    for(const t of ['day','night']) {
+      const f=buildStageForTime(base,t);
+      assert.match(f.title,new RegExp(labels[i]));
+      assert.ok(f.introLines.length && f.midEvent.lines.length && f.outroLines.length);
+      assert.equal(f.midEvent.triggerWave,base.midEvent.triggerWave);
+      if(i===0) assert.equal(f.introLines[0].text,'いきなり勝てると思うな。戦果を拾ったら逃げろ。');
+      if(t==='day') assert.doesNotMatch([f.subtitle,f.bossName,...f.introLines.map(l=>l.text),...f.midEvent.lines.map(l=>l.text)].join(' '),/鬼|餓鬼|妖魔|土蜘蛛/);
+      else assert.match(f.bossName,/鬼/);
+      assert.equal(f.clearMerit,base.clearMerit); assert.equal(f.clearPoints,base.clearPoints);
+      assert.equal(f.waves.length,base.waves.length);
+      assert.deepEqual(f.waves.map(w=>w.spawns.reduce((n,s)=>n+s.count,0)),base.waves.map(w=>w.spawns.reduce((n,s)=>n+s.count,0)));
+      if(i===4){assert.match(f.outroLines[0].text,/御簾/);assert.doesNotMatch(f.outroLines[0].text,/朝日が戻/);}
+    }
+    assert.deepEqual(base,original);
+  }
+});

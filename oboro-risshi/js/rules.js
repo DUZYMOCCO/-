@@ -50,7 +50,7 @@ import {
   PEER_NAME_POOL,
   PEER_EPITHETS,
 } from './data.js?v=13';
-import { createInitialStory, normalizeStory } from './story.js?v=2';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=2';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -902,6 +902,7 @@ export function buildStageForTime(stage, timeOfDay = 'day') {
 
   return {
     ...stage,
+    ...battleStoryText(stage.id, isNight ? 'night' : 'day'),
     timeOfDay: isNight ? 'night' : 'day',
     theme,
     yokaiTag: isNight ? '夜の妖魔' : '昼の正規軍',
