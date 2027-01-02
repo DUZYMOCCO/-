@@ -2,6 +2,13 @@
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
 
 const ROW={soldier:0,archer:1,onmyoji:2,kunoichi:3};
+// Pure field-art proportions. The saved face and each costume's fixed neck
+// anchor never move; both pupils/glasses share the resized face transform.
+const SIZE={soldier:1.15,archer:1.13,onmyoji:0.88,kunoichi:1};
+export function fieldHeadScale(role) {
+  return Object.hasOwn(SIZE,role) ? SIZE[role] : 1;
+}
+
 const head=(x,y,h,cut,angle=0,front=null,collar=null)=>({x,y,h,cut,angle,front,collar});
 const translate=(points,dx,dy)=>points?.map(([x,y])=>[x+dx,y+dy]);
 const from=(p,dx,dy)=>head(p.x+dx,p.y+dy,p.h,translate(p.cut,dx,dy),p.angle,
@@ -138,7 +145,7 @@ export class RecruitFieldHeads {
     ctx.globalCompositeOperation='destination-out';path(ctx,layout.cut);ctx.fill();
     ctx.globalCompositeOperation='source-over';
     ctx.save();ctx.translate(layout.x,layout.y);ctx.rotate(layout.angle);
-    const [,,sw,sh]=art.rect,h=layout.h,w=h*sw/sh;
+    const [,,sw,sh]=art.rect,h=layout.h*fieldHeadScale(unit.appearance.role),w=h*sw/sh;
     if(tone==='pallor')ctx.filter='grayscale(0.88) brightness(0.76)';
     if(tone==='flash')ctx.filter='brightness(0) invert(1)';
     ctx.drawImage(image,...art.rect,-w*art.neck[0],-h*art.neck[1],w,h);

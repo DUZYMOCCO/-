@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FIELD_HEADS} from '../js/recruit-head-atlas.js?v=2';
-import {fieldHeadLayout,fieldHeadSlot} from '../js/recruit-field-head.js?v=2';
+import {fieldHeadLayout,fieldHeadSlot,fieldHeadScale} from '../js/recruit-field-head.js?v=3';
 import {captureBattleView} from '../js/battle-replay.js?v=35';
 
 const roles=['soldier','archer','onmyoji','kunoichi'];
@@ -57,4 +57,15 @@ test('each field head uses measured opaque neck skin and reuses its own foregrou
     assert.ok(l.collar.length>=6);
   }
   assert.ok(fieldHeadLayout('strip','bow',1).front.length>=5,'bow hand/arrow remains the last original foreground layer');
+});
+
+test('only selected field professions change visual head scale; kunoichi and unlisted roles remain 1:1',()=>{
+  assert.equal(fieldHeadScale('soldier'),1.15);
+  assert.equal(fieldHeadScale('archer'),1.13);
+  assert.equal(fieldHeadScale('onmyoji'),.88);
+  assert.equal(fieldHeadScale('kunoichi'),1);
+  assert.equal(fieldHeadScale('shinobi'),1);
+  const bow=fieldHeadLayout('strip','bow',1);
+  assert.deepEqual([bow.x,bow.y],[176,89]);
+  assert.ok(bow.collar&&bow.front);
 });

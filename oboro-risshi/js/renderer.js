@@ -1,4 +1,4 @@
-import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=2';
+import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
 import { Scenery } from './scenery.js?v=53';
 import { NightArt, drawEyes } from './night-art.js?v=53';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
