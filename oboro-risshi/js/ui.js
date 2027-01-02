@@ -1,4 +1,4 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=32';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=33';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -20,7 +20,7 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   selectRecruitCandidate,
-} from './rules.js?v=32';
+} from './rules.js?v=33';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -45,12 +45,12 @@ import {
   gearRestrictionText,
   gearSlotLabel,
   forgeCost,
-} from './gear.js?v=2';
+} from './gear.js?v=3';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=35';
-import { BattleRenderer } from './renderer.js?v=33';
+import { BattleWorld } from './world.js?v=36';
+import { BattleRenderer } from './renderer.js?v=34';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=30';
+import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -683,7 +683,7 @@ export class OboroApp {
 
     this.bindActionBtn(this.el.btnSlash, () => this.world?.triggerSlash());
     this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerSecondary());
-    this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerBarrier());
+    this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerUtility());
     this.bindActionBtn(this.el.btnDash, () => this.world?.triggerDash());
     this.addListener(this.el.btnRetreat, 'click', (e) => {
       e.preventDefault();
@@ -960,6 +960,9 @@ export class OboroApp {
     };
     setBtn(this.el?.btnSlash, def.primaryIcon, def.primaryLabel);
     setBtn(this.el?.btnTalisman, def.secondaryIcon, def.secondaryLabel);
+    setBtn(this.el?.btnBarrier,def.utilityIcon||'🔔',def.utilityLabel||'結界');
+    this.el?.btnBarrier?.classList?.toggle('ob-ninja-melee',def.id==='shinobi');
+    this.el?.btnSlash?.setAttribute?.('title',def.id==='shinobi'?'止まると近くの敵、移動中は進行方向へ。敵がいなければ向きへ投げる。':def.primaryLabel);
   }
 
   renderJobPicker() {
@@ -1172,9 +1175,10 @@ export class OboroApp {
       }
       if (this.world.state !== 'playing') return;
       if (e.repeat) return; // keyboard autorepeat must never queue extra taps or rhythm edges
+      this.syncKeyboardMovement();
       if (code === 'KeyJ' || code === 'Space') this.world.triggerSlash();
       else if (code === 'KeyK') this.world.triggerSecondary();
-      else if (code === 'KeyL') this.world.triggerBarrier();
+      else if (code === 'KeyL') this.world.triggerUtility();
       else if (code === 'ShiftLeft' || code === 'ShiftRight') this.world.triggerDash();
     });
     this.addListener(window, 'keyup', (e) => {
@@ -1194,11 +1198,22 @@ export class OboroApp {
     }
   }
 
+  syncKeyboardMovement(){
+    if(!this.world?.input || this.stickPointerId!==null)return;
+    const k=this.keys;
+    this.world.input.mx=Number(k.has('KeyD')||k.has('ArrowRight'))-Number(k.has('KeyA')||k.has('ArrowLeft'));
+    this.world.input.my=Number(k.has('KeyS')||k.has('ArrowDown'))-Number(k.has('KeyW')||k.has('ArrowUp'));
+  }
+
   resizeCanvas() {
     if (!this.renderer || !this.container) return;
     const rect = this.container.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       this.renderer.resize(rect.width, rect.height);
+      if(this.world?.input){
+        this.world.input.viewHalfW=Math.max(0,this.renderer.viewW/(2*this.renderer.scale)-12);
+        this.world.input.viewHalfH=Math.max(0,this.renderer.viewH/(2*this.renderer.scale)-12);
+      }
     }
   }
 
@@ -1265,7 +1280,9 @@ export class OboroApp {
     const heroClassInfo = heroClassDef(heroClassKey);
     const briefAtk = heroClassKey === 'caster'
       ? `符 ${stats.talismanDmg}×${stats.talismanCount} / 結界 +${stats.barrierHeal}`
-      : `${heroClassInfo.primaryLabel} ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
+      : heroClassKey==='shinobi'
+        ? `手裏剣 ${Math.round(stats.slashDmg*heroClassInfo.kit.primary.dmgMult)} / 近接 ${Math.round(stats.slashDmg*heroClassInfo.kit.utility.dmgMult)}`
+        : `${heroClassInfo.primaryLabel} ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
     this.container.querySelector('#ob-stats-brief').textContent = `${heroClassInfo.label} ・ HP ${stats.maxHp} / ${briefAtk}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '');
 
     const hTag = this.container.querySelector('#ob-harmony-tag');
@@ -1975,7 +1992,9 @@ export class OboroApp {
     });
     this.world.visible = !document.hidden;
     this._retreatShown = null;
-    this.slashHintTime = heroClassOf(this.save) === 'soldier' ? 4.5 : 0;
+    const job = heroClassDef(heroClassOf(this.save)).id;
+    this.slashHintTime = job === 'soldier' || job === 'shinobi' ? 4.5 : 0;
+    if(this.el.slashHint)this.el.slashHint.textContent=job==='shinobi'?'止まって狙う・動いて方向を指定':'輪が光るところで追撃';
     this._slashCue = '';
     this.updateSlashCue(0);
     this.updateRetreatControl();
@@ -2342,16 +2361,7 @@ export class OboroApp {
       this.lastFrameTime = now;
 
       if (this.world && !document.hidden) {
-        if (this.stickPointerId === null) {
-          let kx = 0;
-          let ky = 0;
-          if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) kx -= 1;
-          if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) kx += 1;
-          if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ky -= 1;
-          if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ky += 1;
-          this.world.input.mx = kx;
-          this.world.input.my = ky;
-        }
+        this.syncKeyboardMovement();
         const wasPlaying = this.world.state === 'playing';
         this.world.update(dt);
         this.updateSlashCue(dt);
@@ -2431,7 +2441,7 @@ export class OboroApp {
     } else {
       this.el.btnTalisman.classList.toggle('dimmed', p.spirit < st.talismanCost);
     }
-    this.el.btnBarrier.classList.toggle('dimmed', p.spirit < st.barrierCost || p.barrierCooldown > 0);
+    this.el.btnBarrier.classList.toggle('dimmed',w.heroClass==='shinobi' ? p.ninjaMeleeCooldown>0 || p.actionAnim>0 : p.spirit < st.barrierCost || p.barrierCooldown > 0);
     this.el.btnDash.classList.toggle('dimmed', p.dashCooldown > 0);
     this.updateRetreatControl();
   }
@@ -2461,8 +2471,9 @@ export class OboroApp {
     }
     const hint = this.el?.slashHint;
     if (hint?.classList) {
-      if (live && this.slashHintTime > 0 && dt > 0) this.slashHintTime = Math.max(0, this.slashHintTime - dt);
-      hint.classList.toggle('oboro-hidden', !(live && this.slashHintTime > 0));
+      const hintsLive=live || (w?.heroClass==='shinobi'&&w.state==='playing'&&w.visible!==false);
+      if (hintsLive && this.slashHintTime > 0 && dt > 0) this.slashHintTime = Math.max(0, this.slashHintTime - dt);
+      hint.classList.toggle('oboro-hidden', !(hintsLive && this.slashHintTime > 0));
     }
   }
 

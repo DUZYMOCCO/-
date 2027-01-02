@@ -1,4 +1,5 @@
-import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=1';
+import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
+import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=2';
 import { ReplayScenery } from './replay-scenery.js?v=14';
 import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
 /**
@@ -8,12 +9,12 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=12';
-import { spriteBank } from './sprites.js?v=30';
+import { spriteBank } from './sprites.js?v=31';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
-import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
+import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=10';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
-import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=1';
+import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=2';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -359,7 +360,8 @@ export class BattleRenderer {
     // 3. Dash real-silhouette cyan/indigo afterimages
     for (const af of world.afterimages) {
       const t = af.life / af.maxLife;
-      const sp = spriteBank.get('hero');
+      const heroClass = world.stats?.heroClass || world.player?.heroClass || 'soldier';
+      const sp = spriteBank.get(heroClass==='shinobi' ? 'ally_shinobi' : 'hero');
       ctx.save();
       ctx.globalAlpha = t * 0.5;
       ctx.translate(af.x, af.y);
@@ -367,8 +369,7 @@ export class BattleRenderer {
       if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
-        const heroClass = world.stats?.heroClass || world.player?.heroClass || 'soldier';
-        const trace = heroClass === 'soldier' ? sp.cyan : this.heroWithoutSword(sp.cyan);
+        const trace = heroClass === 'soldier' || heroClass === 'shinobi' ? sp.cyan : this.heroWithoutSword(sp.cyan);
         ctx.drawImage(trace, -dw * 0.5, -dh + sp.footPad, dw, dh);
       } else {
         ctx.fillStyle = '#38bdf8';
@@ -814,6 +815,10 @@ export class BattleRenderer {
   }
 
   drawHumanUnit(ctx, u, isPlayer, world) {
+    if (isPlayer && (world.stats?.heroClass || u.heroClass) === 'shinobi') {
+      this.drawPlayerShinobi(ctx,u);
+      return;
+    }
     const x = u.x;
     const y = u.y;
     const dir = u.facingX >= 0 ? 1 : -1;
@@ -1015,6 +1020,113 @@ export class BattleRenderer {
     }
   }
 
+  // Reuse the approved indigo cloth silhouette, never the soldier coat/hat/blade.
+  // The protagonist's own painted eye and brow crop sits inside the original face opening.
+  // Cached per underlying sprite; allies' original pictures remain byte-for-byte untouched.
+  playerShinobiPicture(source, layout) {
+    const hero=spriteBank.get('hero')?.img;
+    if(!hero)return source;
+    this._playerShinobi ||= new WeakMap();
+    if(this._playerShinobi.has(source))return this._playerShinobi.get(source);
+    const c=document.createElement('canvas');
+    c.width=source.naturalWidth||source.width;c.height=source.naturalHeight||source.height;
+    const pen=c.getContext('2d');pen.drawImage(source,0,0);
+    const data=PLAYER_SHINOBI_ART,tw=data.throw;
+    const offsets=layout==='gait'?[[146,68]]
+      :layout==='throw'?Array.from({length:4},(_,i)=>[i*tw.cellW+Math.round(tw.anchorPx[0]/tw.scale-data.origin[0]),Math.round(tw.anchorPx[1]/tw.scale-data.origin[1])])
+      :[[0,0]];
+    for(const [ox,oy] of offsets){
+      // Cool existing cloth pixels; retain the painted folds and exclude neighboring atlas parts.
+      pen.save();
+      pen.globalCompositeOperation='source-atop';pen.fillStyle='rgba(38,76,143,.23)';
+      pen.fillRect(ox+39,oy+71,161,84);
+      if(layout!=='gait')pen.fillRect(ox+30,oy+166,168,110);
+      pen.restore();
+      pen.save();pen.translate(ox,oy);pen.beginPath();
+      pen.moveTo(136,43);pen.lineTo(154,39);pen.lineTo(171,39);pen.lineTo(168,51);
+      pen.lineTo(152,54);pen.lineTo(137,52);pen.closePath();pen.clip();
+      pen.drawImage(hero,89,31,31,18,134,36,37,22);
+      pen.restore();
+      // A small faded blue tie across existing folds makes this the same shinobi even at play scale.
+      pen.save();pen.translate(ox,oy);
+      pen.strokeStyle='rgba(136,175,198,.68)';pen.lineWidth=2.2;pen.lineCap='round';
+      pen.beginPath();pen.moveTo(111,59);pen.quadraticCurveTo(131,74,153,67);pen.stroke();pen.restore();
+    }
+    this._playerShinobi.set(source,c);
+    return c;
+  }
+
+  drawPlayerShinobi(ctx,u) {
+    const {x,y}=u,dir=u.facingX<0?-1:1;
+    const data=PLAYER_SHINOBI_ART;
+    const art=spriteBank.get('ally_shinobi'),strip=spriteBank.allyMotion.shinobi_shuriken;
+    const attacking=!!(u.pendingRelease || u.releasePose || u.ninjaMeleeAnim>0);
+    const gaitAtlas=!attacking&&!this.reducedMotion?.matches&&u.gait?spriteBank.gaitFor('shinobi'):null;
+    const hand=data.throw.handDraw;
+    this.drawGroundShadow(ctx,x,y,23,.44);
+    ctx.save();
+    if(u.hurtFlash>0)ctx.globalAlpha*=.72;
+    if(gaitAtlas){
+      this.drawLayeredGait(ctx,u,'shinobi',dir,this.playerShinobiPicture(gaitAtlas.img,'gait'));
+    }else{
+      ctx.translate(x,y);ctx.scale(dir,1);
+      if(attacking&&strip){
+        const melee=u.ninjaMeleeAnim>0;
+        const cell=melee?(u.pendingNinjaMelee?0:1):u.pendingRelease?0:u.actionAnim>.075?1:2;
+        const tw=data.throw;
+        const img=this.playerShinobiPicture(strip.img,'throw');
+        ctx.drawImage(img,cell*tw.cellW,0,tw.cellW,tw.cellH,-tw.anchorPx[0],-tw.anchorPx[1],tw.cellW*tw.scale,tw.cellH*tw.scale);
+        if(melee){
+          const [hx,hy]=hand[cell];ctx.save();ctx.translate(hx,hy);ctx.rotate(cell===0?-2.4:.58);
+          this.drawKunai(ctx,14);ctx.restore();
+        }else if(u.pendingRelease){
+          this.drawShuriken(ctx,hand[0][0],hand[0][1],7.5,-.54);
+        }
+      }else if(art){
+        const h=art.drawH,w=h*art.aspect;
+        const pic=this.playerShinobiPicture(art.img,'still');
+        ctx.drawImage(pic,-data.origin[0]*data.scale,-h+art.footPad,w,h);
+        if(!u.releasePose){
+          const [hx,hy]=data.restHandDraw;
+          if(u.ninjaMeleeAnim>0){ctx.save();ctx.translate(hx,hy);ctx.rotate(.55);this.drawKunai(ctx,14);ctx.restore();}
+          else this.drawShuriken(ctx,hx,hy,7.5,-.54);
+        }
+      }else{
+        ctx.fillStyle='#263951';ctx.beginPath();ctx.ellipse(0,-39,14,31,0,0,Math.PI*2);ctx.fill();
+      }
+    }
+    ctx.restore();
+    // Only actually fitted compatible pieces: stitched highlights on the indigo cloth, not armor decals.
+    if(!attacking&&u.equipment){
+      const fitted=equippedGearVisuals(u.equipment);
+      if(fitted.some(v=>!v.itemId.includes('_iron_'))){
+        const cues={
+          head:[[-2,-93],[3,-92],[10,-92]],torso:[[-8,-75],[-5,-67],[2,-63]],
+          hand:[[4,-69],[6,-68]],waist:[[-15,-53],[-9,-52],[2,-54]],
+          charm:[[-13,-56],[-12,-50],[-10,-52]],foot:[[-24,0],[-21,-1],[-18,0]]
+        };
+        const n=u.gait&&gaitAtlas?gaitPose('shinobi',u.gait):null, rig=n&&rigOf('shinobi');
+        ctx.save();ctx.translate(x,y);ctx.scale(dir,1);
+        if(n){ctx.translate(n.pelvisX,n.pelvisY);ctx.rotate(n.lean);ctx.translate(-rig.pelvisRestX,-rig.pelvisRestY);}
+        ctx.lineWidth=1.2;ctx.lineCap='round';ctx.globalAlpha=.62;
+        for(const v of fitted){
+          if(v.itemId.includes('_iron_')||(v.slot==='foot'&&u.moving))continue;
+          const pts=cues[v.slot];if(!pts)continue;
+          ctx.strokeStyle=v.color;ctx.beginPath();ctx.moveTo(...pts[0]);pts.slice(1).forEach(pt=>ctx.lineTo(...pt));ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    if(u.ninjaAim&&u.pendingRelease){
+      ctx.save();ctx.translate(u.ninjaAim.x,u.ninjaAim.y);ctx.scale(1,GROUND_SQUASH);
+      ctx.strokeStyle='rgba(215,234,245,.84)';ctx.lineWidth=1.4;ctx.beginPath();
+      for(const angle of [0,Math.PI*.5,Math.PI,Math.PI*1.5]){
+        ctx.moveTo(12*Math.cos(angle-.21),12*Math.sin(angle-.21));ctx.arc(0,0,12,angle-.21,angle+.21);
+      }
+      ctx.stroke();ctx.restore();
+    }
+  }
+
   drawLayeredGait(ctx, u, gaitActor, dir, img, staticPose = false) {
     const rig = rigOf(gaitActor);
     let ops;
@@ -1070,6 +1182,13 @@ export class BattleRenderer {
     const flash = e.hurtFlash > 0;
 
     this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
+
+    if(e.smokeAffectedTimer>0){
+      ctx.save();ctx.translate(x,y-3);ctx.scale(1,GROUND_SQUASH);
+      ctx.strokeStyle='rgba(202,235,242,.83)';ctx.lineWidth=1.8;ctx.beginPath();
+      ctx.arc(0,0,19,.16,1.94);ctx.moveTo(-19,1);ctx.arc(0,0,19,Math.PI,Math.PI+1.55);ctx.stroke();
+      ctx.restore();
+    }
 
     if (e.slowTimer > 0) {
       ctx.save();
@@ -1229,6 +1348,14 @@ export class BattleRenderer {
   drawSlashes(ctx, world) {
     for (const s of world.slashes) {
       const t = s.life / s.maxLife;
+      if(s.ninja){
+        ctx.save();ctx.translate(s.x,s.y-31);ctx.rotate(s.angle);
+        const a=Math.max(0,t);
+        ctx.strokeStyle=`rgba(41,50,70,${.86*a})`;ctx.lineWidth=8*a;ctx.lineCap='round';ctx.beginPath();
+        ctx.arc(0,0,s.range*.76,-.60,.52);ctx.stroke();
+        ctx.strokeStyle=`rgba(213,230,240,${.94*a})`;ctx.lineWidth=2.4*a;ctx.beginPath();
+        ctx.arc(0,0,s.range*.77,-.52,.37);ctx.stroke();ctx.restore();continue;
+      }
       const special = !!s.special;
       const enhanced = s.enhanced || null;
       ctx.save();
@@ -1428,10 +1555,36 @@ export class BattleRenderer {
     }
   }
 
+  ninjaSmokePuff() {
+    if(this._ninjaSmokePuff)return this._ninjaSmokePuff;
+    const c=document.createElement('canvas');c.width=c.height=64;const pen=c.getContext('2d');
+    const g=pen.createRadialGradient(29,24,4,32,32,30);
+    g.addColorStop(0,'rgba(239,247,246,.96)');g.addColorStop(.53,'rgba(174,202,209,.85)');g.addColorStop(1,'rgba(101,139,151,0)');
+    pen.fillStyle=g;pen.fillRect(0,0,64,64);this._ninjaSmokePuff=c;return c;
+  }
+
   drawSmokeClouds(ctx, world) {
     for (const c of world.smokeClouds || []) {
       const age = (c.maxLife || 1) - c.life;
       const t = Math.max(0, Math.min(1, c.life / Math.max(0.001, c.maxLife || 1)));
+      if(c.playerControl){
+        ctx.save();ctx.translate(c.x,c.y);
+        // A ground ellipse matches the area actually used by the simulation.
+        ctx.save();
+        ctx.fillStyle=`rgba(39,70,84,${.19*t})`;
+        ctx.strokeStyle=`rgba(210,238,242,${.78*Math.min(1,t*2.2)})`;
+        ctx.lineWidth=2.3;ctx.setLineDash([7,4]);ctx.beginPath();ctx.arc(0,0,c.radius,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();
+        const puff=this.ninjaSmokePuff();
+        for(let i=0;i<8;i++){
+          const angle=i*2.399+age*.44;
+          const d=c.radius*(.24+.32*(i%3)/2)*Math.min(1,.55+age*3);
+          const size=c.radius*(.68+(i%3)*.13);
+          const px=Math.cos(angle)*d-size/2, py=Math.sin(angle)*d*.52-size*.67-age*(11+(i%3)*3);
+          ctx.globalAlpha=Math.min(1,t*2.2)*(.66-(i%3)*.075);
+          ctx.drawImage(puff,px,py,size,size*.79);
+        }
+        ctx.restore();continue;
+      }
       const grow = Math.min(1, age / 0.22);
       ctx.save();
       ctx.translate(c.x, c.y);
@@ -1715,7 +1868,10 @@ export class BattleRenderer {
         ctx.restore();
         continue;
       }
-      ctx.translate(pr.x, pr.y);
+      if(pr.ninjaLaunch){
+        const f=ninjaThrowVisual(pr,!!spriteBank.allyMotion.shinobi_shuriken,world.player);
+        ctx.translate(f.x,f.y);
+      }else ctx.translate(pr.x, pr.y);
       ctx.rotate(ang);
       if (pr.heroPrimary === 'ofuda') {
         // Modest straight shot; reserve the larger luminous bundle for the paid homing skill.
@@ -1757,7 +1913,10 @@ export class BattleRenderer {
         ctx.fillRect(-22, -1, 15, 2);
         this.drawKunai(ctx, 18);
       } else if (pr.kind === 'shuriken') {
-        this.drawShuriken(ctx, 0, 0, 9, -(world.time || 0) * 16);
+        if(pr.ninjaLaunch){
+          ctx.strokeStyle='rgba(211,231,242,.60)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-19,0);ctx.lineTo(-5,0);ctx.stroke();
+        }
+        this.drawShuriken(ctx,0,0,pr.ninjaLaunch?10.5:9,-(world.time||0)*16);
       } else if (pr.kind === 'powder_ball') {
         ctx.fillStyle = 'rgba(241,245,249,0.45)';
         ctx.beginPath(); ctx.arc(-11, 0, 7, 0, Math.PI * 2); ctx.fill();

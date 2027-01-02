@@ -1,5 +1,5 @@
 import { ALLY_MOTIONS } from './ally-motion.js?v=12';
-import { GAIT_ATLAS } from './gait.js?v=9';
+import { GAIT_ATLAS } from './gait.js?v=10';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
 /**

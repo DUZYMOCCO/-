@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { STAGES } from '../js/data.js';
-import { createInitialSave, computePlayerStats, formatCombatNumber } from '../js/rules.js?v=32';
-import { BattleWorld } from '../js/world.js?v=35';
-import { OboroApp } from '../js/ui.js?v=36';
-import { BattleReplay, captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=32';
+import { createInitialSave, computePlayerStats, formatCombatNumber } from '../js/rules.js?v=33';
+import { BattleWorld } from '../js/world.js?v=36';
+import { OboroApp } from '../js/ui.js?v=37';
+import { BattleReplay, captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=33';
 import { slashTimingGrade, slashStrikeProfile, SLASH_DURATION } from '../js/slash-timing.js?v=9';
 
 function readyWorld(heroClass = 'soldier', saveOverride = null) {
@@ -543,7 +543,7 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   ]);
   assert.match(ui, /if \(e\.repeat\) return;/);
   assert.match(ui, /id="ob-slash-hint" aria-hidden="true">輪が光るところで追撃</);
-  assert.match(ui, /heroClassOf\(this\.save\) === 'soldier' \? 4\.5 : 0/);
+  assert.match(ui, /job === 'soldier' \|\| job === 'shinobi' \? 4\.5 : 0/);
   assert.match(ui, /this\.updateSlashCue\(dt\)/);
   assert.match(ui, /slash-timing\.js\?v=9/);
   assert.match(css, /\.ob-act-slash::after\s*\{[^}]*content: '';/);
@@ -554,10 +554,10 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   assert.match(renderer, /u\.slashEnhanced/);
   assert.match(worldSrc, /bound: 'player'/);
   assert.match(worldSrc, /if \(pt\.bound === 'player' && this\.player\)/);
-  assert.match(sw, /version: 'v36'/);
-  assert.match(sw, /gameVersion: '0\.9\.4'/);
-  assert.match(index, /ui\.js\?v=36/);
-  assert.match(index, /oboro-risshi\.css\?v=28/);
+  assert.match(sw, /version: 'v37'/);
+  assert.match(sw, /gameVersion: '0\.9\.5'/);
+  assert.match(index, /ui\.js\?v=37/);
+  assert.match(index, /oboro-risshi\.css\?v=29/);
 });
 
 

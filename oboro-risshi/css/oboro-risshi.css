@@ -2015,3 +2015,8 @@
 .ob-pause-note { margin: 0; font-size: 12px; line-height: 1.4; color: #d6cbb8; }
 .ob-pause-actions > .ob-btn { min-height: 38px; padding-block: 5px; }
 .ob-pause-actions > .ob-btn:disabled { opacity: .55; }
+/* The shinobi has the same four target areas; this is a short physical strike, not a ward. */
+.ob-act-barrier.ob-ninja-melee {
+  background: radial-gradient(circle at 42% 27%, #65798b, #303e60 76%);
+  border-color: #d2e2e8;
+}

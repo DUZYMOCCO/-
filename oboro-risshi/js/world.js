@@ -1,17 +1,18 @@
-import { bowLaunchFor } from './bow-visual.js?v=1';
+import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
+import { bowLaunchFor } from './bow-visual.js?v=2';
 import { recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=32';
-import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=2';
-import { heroReleasePoint } from './hero-kit.js?v=1';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=33';
+import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=3';
+import { heroReleasePoint } from './hero-kit.js?v=2';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=12';
-import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=9';
+import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=10';
 import {
   isShinobiWeapon, NINJA_WEAPONS, NINJA_TOOLS, ALLY_HEAL,
   isHealerWeapon, healCooldownFor, healAmountFor, pickHealTarget,
@@ -135,7 +136,7 @@ export class BattleWorld {
     this.nextUnitId = 1;
     this.result = null;
 
-    this.input = { mx: 0, my: 0 };
+    this.input = { mx: 0, my: 0, viewHalfW: Infinity, viewHalfH: Infinity };
 
     this.player = {
       id: 'player',
@@ -154,7 +155,7 @@ export class BattleWorld {
       facingAngle: 0,
       facingX: 1,
       walkPhase: 0,
-      gait: createGait('hero'),
+      gait: createGait(this.heroClass === 'shinobi' ? 'shinobi' : 'hero'),
       moving: false,
       comboStep: 0,
       comboResetTimer: 0,
@@ -172,6 +173,10 @@ export class BattleWorld {
       pendingRelease: null,
       bowAimAngle: 0,
       releasePose: false,
+      ninjaAim: null,
+      ninjaMeleeAnim: 0,
+      ninjaMeleeCooldown: 0,
+      pendingNinjaMelee: null,
       smokeStepCooldown: 0,
       smokeStepTimer: 0,
       smokeStepVx: 0,
@@ -929,8 +934,9 @@ export class BattleWorld {
   triggerHeroPrimary(primary) {
     if (this.state !== 'playing') return false;
     const p = this.player;
-    if (p.slashCooldown > 0 || p.dashTimer > 0 || p.smokeStepTimer > 0 || p.pendingRelease) return false;
+    if (p.slashCooldown > 0 || p.dashTimer > 0 || p.smokeStepTimer > 0 || p.pendingRelease || p.ninjaMeleeAnim > 0) return false;
     this.clearSlashTiming();
+    if (this.heroClass === 'shinobi' && primary.type === 'throw') return this.startNinjaThrow(primary);
 
     const travel = Math.hypot(this.input.mx, this.input.my);
     const aimAxis = travel > .15 ? Math.atan2(this.input.my, this.input.mx) : p.facingAngle;
@@ -981,7 +987,114 @@ export class BattleWorld {
     return true;
   }
 
+  ninjaAimVisible(target, range) {
+    const p=this.player, i=this.input;
+    return aimVisibleFrom(p.x,p.y,target,this.pillars,this.camX,this.camY,i.viewHalfW ?? Infinity,i.viewHalfH ?? Infinity,range);
+  }
+
+  pickNinjaTarget(range, heading, directional) {
+    const p=this.player, ux=Math.cos(heading),uy=Math.sin(heading);
+    let best=null, nearest=range;
+    const scan = units => {
+      for (const e of units) {
+        if (!this.ninjaAimVisible(e,range)) continue;
+        const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);
+        if (d>nearest || (directional && (dx*ux+dy*uy)/d < .62)) continue;
+        if (d===nearest && best && String(e.id)>=String(best.id)) continue;
+        best=e;nearest=d;
+      }
+    };
+    scan(this.enemies);
+    if (!best) scan(this.rifts);
+    return best;
+  }
+
+  ninjaAimAxis() {
+    const {mx,my}=this.input;
+    const directional=Math.hypot(mx,my)>.15;
+    return { heading:directional?Math.atan2(my,mx):this.player.facingAngle, directional };
+  }
+
+  startNinjaThrow(primary) {
+    const p=this.player, {heading,directional}=this.ninjaAimAxis();
+    const target=this.pickNinjaTarget(primary.range,heading,directional);
+    const aim=target?Math.atan2(target.y-p.y,target.x-p.x):heading;
+    if (Math.abs(Math.cos(aim))>.08) p.facingX=Math.cos(aim)>0?1:-1;
+    p.facingAngle=heading;
+    p.slashCooldown=primary.cooldown;
+    p.releasePose=false;
+    p.actionDuration=primary.windup+primary.recovery;
+    p.actionAnim=p.actionDuration;
+    p.ninjaAim=target?{x:target.x,y:target.y}:null;
+    p.pendingRelease={type:'throw',weapon:'shuriken',time:primary.windup,facingX:p.facingX,angle:aim,target,range:primary.range};
+    return true;
+  }
+
+  resolveNinjaThrow(rel) {
+    const p=this.player, primary=this.heroClassDef.kit.primary;
+    // The playfield is planar. Never subtract a screen-space hand height from the target vector.
+    const target=rel.target;
+    const valid=target && this.ninjaAimVisible(target,rel.range);
+    const angle=valid?Math.atan2(target.y-p.y,target.x-p.x):rel.angle;
+    const dx=Math.cos(angle),dy=Math.sin(angle),life=primary.range/primary.speed;
+    const dir=Math.abs(dx)>.08?(dx>=0?1:-1):rel.facingX;
+    p.facingX=dir;p.releasePose=true;
+    p.ninjaAim=null;
+    const pr={
+      team:'ally', kind:'shuriken', owner:'player',heroPrimary:'throw',life,
+      x:p.x,y:p.y,vx:dx*primary.speed,vy:dy*primary.speed,speed:primary.speed,
+      radius:primary.radius,dmg:Math.round(this.stats.slashDmg*primary.dmgMult),knock:primary.knock,
+      ninjaLaunch:{x:p.x,y:p.y,dir,life},
+    };
+    this.projectiles.push(pr);
+    const hand=ninjaThrowHand(p.x,p.y,dir);
+    this.spawnBurst(hand.x,hand.y,'#e2edf4',3,46,2.2);
+    sfx.slash(0);
+    return pr;
+  }
+
+  triggerUtility() {
+    if (this.heroClass === 'shinobi') return this.triggerNinjaMelee();
+    return this.triggerBarrier();
+  }
+
+  triggerNinjaMelee() {
+    const p=this.player, cfg=this.heroClassDef?.kit?.utility;
+    if (this.state!=='playing' || !cfg || p.ninjaMeleeCooldown>0 || p.dashTimer>0 ||
+        p.smokeStepTimer>0 || p.pendingRelease || p.actionAnim>0) return false;
+    this.clearSlashTiming();
+    const {heading,directional}=this.ninjaAimAxis();
+    const target=this.pickNinjaTarget(cfg.range+12,heading,directional);
+    const angle=target?Math.atan2(target.y-p.y,target.x-p.x):heading;
+    if(Math.abs(Math.cos(angle))>.08)p.facingX=Math.cos(angle)>0?1:-1;
+    p.ninjaMeleeCooldown=cfg.cooldown;p.ninjaMeleeAnim=cfg.windup+cfg.recovery;
+    p.pendingNinjaMelee={angle,time:cfg.windup,dir:p.facingX};
+    return true;
+  }
+
+  resolveNinjaMelee({angle,dir}) {
+    const p=this.player,cfg=this.heroClassDef.kit.utility;
+    p.facingX=dir;
+    this.slashes.push({x:p.x,y:p.y,angle,range:cfg.range,arc:cfg.arc,step:0,ninja:true,life:.18,maxLife:.18});
+    const candidates=[...this.enemies,...this.rifts];
+    let nearest=null,best=Infinity;
+    for (const e of candidates) {
+      const d=dist(p.x,p.y,e.x,e.y);
+      if(d>=best||!this.ninjaAimVisible(e,cfg.range+(e.radius||10))||
+         Math.abs(angleDiff(Math.atan2(e.y-p.y,e.x-p.x),angle))>cfg.arc*.5) continue;
+      nearest=e;best=d;
+    }
+    const dmg=this.stats.slashDmg*cfg.dmgMult;
+    if (nearest && this.rifts.includes(nearest)) this.damageRift(nearest,Math.round(dmg*.7));
+    else if (nearest) {
+      const res=computeDamage({baseDamage:dmg,kind:'physical',targetIsYokai:nearest.isYokai,targetWard:nearest.ward,targetBroken:nearest.brokenTimer>0,harmony:this.stats.harmony});
+      this.applyEnemyDamage(nearest,res,angle,cfg.knock,'player');
+    }
+    sfx.slash(0);
+  }
+
   resolveHeroPrimaryRelease(rel) {
+    if (this.heroClass === 'shinobi' && rel.type === 'throw') return this.resolveNinjaThrow(rel);
     const p = this.player;
     const primary = this.heroClassDef.kit.primary;
     const point = heroReleasePoint(this.heroClass, p.x, p.y, rel.facingX);
@@ -1310,6 +1423,9 @@ export class BattleWorld {
     this.player.pendingRelease = null;
     this.player.actionAnim = 0;
     this.player.releasePose = false;
+    this.player.ninjaAim = null;
+    this.player.pendingNinjaMelee = null;
+    this.player.ninjaMeleeAnim = 0;
   }
 
   triggerDash() {
@@ -1726,6 +1842,8 @@ export class BattleWorld {
     if (p.actionAnim > 0) p.actionAnim = Math.max(0, p.actionAnim - dt);
     if (p.actionAnim === 0) p.releasePose = false;
     if (p.smokeStepCooldown > 0) p.smokeStepCooldown -= dt;
+    if (p.ninjaMeleeCooldown > 0) p.ninjaMeleeCooldown -= dt;
+    if (p.ninjaMeleeAnim > 0) p.ninjaMeleeAnim = Math.max(0,p.ninjaMeleeAnim-dt);
     if (p.pendingSlash !== null && p.slashAnim <= SLASH_CONTACT) {
       const step = p.pendingSlash;
       p.pendingSlash = null;
@@ -1778,7 +1896,7 @@ export class BattleWorld {
       p.vy = ny * this.stats.moveSpeed;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.slashAnim <= 0 && !p.pendingRelease && !p.releasePose) {
+      if (p.slashAnim <= 0 && !p.pendingRelease && !p.releasePose && !p.ninjaMeleeAnim) {
         p.facingAngle = Math.atan2(ny, nx);
         if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
       }
@@ -1818,6 +1936,12 @@ export class BattleWorld {
         this.resolveHeroPrimaryRelease(rel);
         if (this.state !== 'playing') return;
       }
+    }
+
+    if (p.pendingNinjaMelee && (p.pendingNinjaMelee.time -= dt) <= 0) {
+      const strike = p.pendingNinjaMelee;
+      p.pendingNinjaMelee = null;
+      this.resolveNinjaMelee(strike);
     }
 
     let nearRift = false;
@@ -2194,11 +2318,13 @@ export class BattleWorld {
           }
         }
       }
-      // 主人公の煙歩だけが敵を鈍らせ、攻撃を短く遅らせる（味方の煙にはない）。
+      // The visible ring is the affected area. Mark only units actually inside it for renderer/replay.
+      if (e.smokeAffectedTimer > 0) e.smokeAffectedTimer = Math.max(0,e.smokeAffectedTimer-dt);
       for (const c of this.smokeClouds) {
         if (!c.playerControl || !(c.life > 0)) continue;
-        if (dist(e.x, e.y, c.x, c.y) > c.radius + (e.radius || 14)) continue;
-        e.slowTimer = Math.max(e.slowTimer || 0, c.slowDuration || 0.9);
+        if (dist(e.x,e.y,c.x,c.y) > c.radius) continue;
+        e.smokeAffectedTimer=.28;
+        e.slowTimer = Math.max(e.slowTimer || 0, c.slowDuration || 0.7);
         e.slowFactor = Math.min(e.slowFactor || 1, c.slowFactor || 0.62);
         e.disruptedTimer = Math.max(e.disruptedTimer || 0, c.disrupt || 0.35);
         break;
@@ -2526,8 +2652,12 @@ export class BattleWorld {
           pr.vy += (Math.sin(ang) * pr.speed - pr.vy) * Math.min(1, dt * 11);
         }
       }
-      pr.x += pr.vx * dt;
-      pr.y += pr.vy * dt;
+      const stepDt=pr.ninjaLaunch?Math.min(dt,Math.max(0,pr.life+dt)):dt;
+      if(pr.ninjaLaunch && !ninjaLineClear(pr.x,pr.y,pr.x+pr.vx*stepDt,pr.y+pr.vy*stepDt,this.pillars)){
+        pr.life=0;continue;
+      }
+      pr.x += pr.vx * stepDt;
+      pr.y += pr.vy * stepDt;
 
       if (pr.team === 'ally') {
         let hit = false;

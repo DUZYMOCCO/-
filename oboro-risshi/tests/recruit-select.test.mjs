@@ -10,9 +10,9 @@ import {
   selectRecruitCandidate,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=32';
-import { BattleWorld } from '../js/world.js?v=35';
-import { OboroApp } from '../js/ui.js?v=36';
+} from '../js/rules.js?v=33';
+import { BattleWorld } from '../js/world.js?v=36';
+import { OboroApp } from '../js/ui.js?v=37';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=12';
 import {
   isShinobiWeapon,
@@ -31,7 +31,7 @@ import {
   peerGearTotals,
   peerClassOf,
   heroClassLabel,
-} from '../js/gear.js?v=2';
+} from '../js/gear.js?v=3';
 import { storage } from '../../common/js/storage.js';
 
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -756,13 +756,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v36'/);
-  assert.match(sw, /gameVersion: '0\.9\.4'/);
-  assert.match(index, /ui\.js\?v=36/);
-  assert.match(index, /oboro-risshi\.css\?v=28/);
-  assert.match(ui, /from '\.\/rules\.js\?v=32'/);
-  assert.match(ui, /from '\.\/world\.js\?v=35'/);
-  assert.match(world, /from '\.\/rules\.js\?v=32'/);
+  assert.match(sw, /version: 'v37'/);
+  assert.match(sw, /gameVersion: '0\.9\.5'/);
+  assert.match(index, /ui\.js\?v=37/);
+  assert.match(index, /oboro-risshi\.css\?v=29/);
+  assert.match(ui, /from '\.\/rules\.js\?v=33'/);
+  assert.match(ui, /from '\.\/world\.js\?v=36'/);
+  assert.match(world, /from '\.\/rules\.js\?v=33'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.

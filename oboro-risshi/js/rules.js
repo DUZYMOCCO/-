@@ -32,7 +32,7 @@ import {
   GEAR_ITEMS,
   QUALITY_LABELS,
   gearEffectText,
-} from './gear.js?v=2';
+} from './gear.js?v=3';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */

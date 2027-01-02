@@ -340,7 +340,7 @@ export function enemyGaitActor(e) {
 }
 
 export function gaitActorFor(u, isPlayer) {
-  if (isPlayer) return 'hero';
+  if (isPlayer) return u?.heroClass === 'shinobi' ? 'shinobi' : 'hero';
   const bow = archerGaitActor(u);
   if (bow) return bow;
   if (u?.id === 'toudou' && u.weapon === 'katana') return 'toudou';

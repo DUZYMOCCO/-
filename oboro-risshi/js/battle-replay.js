@@ -1,7 +1,7 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
-import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=9';
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=10';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
@@ -39,6 +39,9 @@ function unitView(source) {
     actionDuration: source.actionDuration || 0,
     pendingRelease: !!source.pendingRelease,
     bowAimAngle: source.bowAimAngle,
+    ninjaAim: source.ninjaAim ? {...source.ninjaAim} : null,
+    ninjaMeleeAnim: source.ninjaMeleeAnim || 0,
+    pendingNinjaMelee: !!source.pendingNinjaMelee,
     releasePose: !!source.releasePose,
     heroClass: source.heroClass || null,
     attackMotion: null,
@@ -59,8 +62,8 @@ function unitView(source) {
 }
 
 function enemyView(e) {
-  const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir} = e;
-  const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir};
+  const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer} = e;
+  const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer};
   if (e.gait) out.gait = cloneGait(e.gait);
   return out;
 }
@@ -88,8 +91,9 @@ export function captureBattleView(world) {
     if (key === 'smokeClouds' || key === 'caltrops') continue;
     snapshot[key] = (world[key] || []).slice(-limit).map(effect => {
       if (key === 'projectiles') {
-        const {x, y, vx, vy, life, kind, team, bowLaunch, owner, heroPrimary} = effect;
-        return {x, y, vx, vy, life, kind, team, ...(bowLaunch ? {bowLaunch: {...bowLaunch}} : {}), heroPrimary,
+        const {x, y, vx, vy, life, kind, team, bowLaunch, ninjaLaunch, owner, heroPrimary} = effect;
+        return {x, y, vx, vy, life, kind, team, ...(bowLaunch ? {bowLaunch: {...bowLaunch}} : {}),
+          ...(ninjaLaunch ? {ninjaLaunch: {...ninjaLaunch}} : {}), heroPrimary,
           owner: typeof owner === 'string' ? owner : owner && {hurtFlash: owner.hurtFlash}};
       }
       if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit)};

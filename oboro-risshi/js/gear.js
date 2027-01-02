@@ -54,19 +54,21 @@ export const HERO_CLASSES = Object.freeze({
   }),
   shinobi: Object.freeze({
     id: 'shinobi', label: '忍者', title: '忍者', weapon: 'shuriken', weaponLabel: '手裏剣',
-    blurb: '短い間合いの投げ道具と煙歩。手数と足止めで立ち回る。',
-    primaryLabel: '投げ', primaryIcon: '✦', secondaryLabel: '煙歩', secondaryIcon: '🌫️',
+    blurb: '手裏剣は近くの敵へ。敵がいなければ進行方向へ投げる。短い近接と、敵を鈍らせる煙歩も使える。',
+    primaryLabel: '手裏剣', primaryIcon: '✦', secondaryLabel: '煙歩', secondaryIcon: '🌫️',
+    utilityLabel: '近接', utilityIcon: '◇',
     baseHp: 84, baseAtk: 13,
     kit: Object.freeze({
       primary: Object.freeze({
-        type: 'throw', weapon: 'shuriken', range: 150, speed: 350, cooldown: 0.46,
-        windup: 0.06, recovery: 0.13, radius: 6, knock: 14, dmgMult: 0.72,
+        type: 'throw', weapon: 'shuriken', range: 186, speed: 395, cooldown: 0.46,
+        windup: 0.06, recovery: 0.13, radius: 6, knock: 14, dmgMult: 0.64,
       }),
       secondary: Object.freeze({
         type: 'smoke_step', cooldown: 4.5, duration: 0.14, speed: 330,
-        radius: 32, smokeDuration: 1.4, maxActive: 2,
-        slowFactor: 0.62, slowDuration: 0.9, disrupt: 0.35,
+        radius: 64, smokeDuration: 1.65, maxActive: 2,
+        slowFactor: 0.56, slowDuration: 0.7, disrupt: 0.32,
       }),
+      utility: Object.freeze({type:'ninja_melee',range:44,windup:.05,recovery:.14,cooldown:.56,dmgMult:.75,arc:1.55,knock:27}),
       support: Object.freeze({}),
     }),
   }),
