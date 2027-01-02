@@ -1,3 +1,4 @@
+import { acceptsAttack, canUseSacredArrow, peerAptitude } from './damage-affinity.js?v=1';
 import { createLastStand, lastStandHit, updateLastStand } from './last-stand.js?v=66';
 import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, shouldDropSecretSeal } from './rare-boss-loot.js?v=66';
 import { creditSpecialization, earnedSpecializations, specializationOf, specializedPrimary } from './specialization.js?v=66';
@@ -11,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=66';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=68';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=68';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -384,6 +385,8 @@ export class BattleWorld {
         const y = clamp(MAP_HEIGHT * 0.5 + yOff + randRange(-18, 18), 140, MAP_HEIGHT - 140);
         if (isPeerFlag) {
           const stats = peerCombatStats(item);
+          const aptitude = peerAptitude(item);
+          const allyHarmony = computeHarmony(aptitude.bu, aptitude.hou);
           const label = `${item.epithet || ''}${item.name}`;
           const ninjaDef = NINJA_WEAPONS[item.weapon] || null;
           const roleLabel = item.weapon === 'bow' ? '弓' : ninjaDef ? ninjaDef.role : item.weapon === 'spear' ? '槍' : '太刀';
@@ -397,6 +400,7 @@ export class BattleWorld {
             weapon: item.weapon, soldierWeapon: peerSoldierSpecialty(item), x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
             hp: stats.effectiveHp, maxHp: stats.effectiveHp,
             atk: stats.effectiveAtk,
+            sacredBow: canUseSacredArrow(peerClassOf(item), { harmony: allyHarmony }),
             toughnessGuard: stats.toughnessGuard, gearGuard: stats.gearGuard, soldierMeleeGuard: stats.soldierMeleeGuard,
             trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
             mastery: normalizeMastery(item.mastery), masteryEarned: emptyMasteryEarned(),
@@ -723,6 +727,7 @@ export class BattleWorld {
       typeId,
       name,
       isYokai: def.isYokai,
+      damageAffinity: def.damageAffinity,
       isBoss,
       lastStand: createLastStand(this.stage, this.waveIndex, isBoss),
       weapon: def.weapon,
@@ -1038,7 +1043,7 @@ export class BattleWorld {
 
   startSoldierSlash(enhanced = null) {
     const p = this.player;
-    const target = this.findNearestHostile(p.x, p.y, 175);
+    const target = this.findNearestHostile(p.x, p.y, 175, 'physical');
     if (target) {
       p.facingAngle = Math.atan2(target.y - p.y, target.x - p.x);
       p.facingX = Math.cos(p.facingAngle) >= -0.05 ? 1 : -1;
@@ -1111,7 +1116,7 @@ export class BattleWorld {
     let target = null, best = primary.range;
     const scan = units => {
       for (const e of units) {
-        if (!e.alive) continue;
+        if (!e.alive || !acceptsAttack(e, primary.sacred || primary.type === 'ofuda' ? 'spirit' : 'physical')) continue;
         const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
         if (d < 26 || d >= best || (dx*ux + dy*uy) / d < .80) continue;
         target = e;
@@ -1139,6 +1144,7 @@ export class BattleWorld {
     p.actionAnim = p.actionDuration;
     p.pendingRelease = {
       type: primary.type,
+      sacred: Boolean(primary.sacred),
       angle: aim,
       facingX,
       time: Math.max(0, primary.windup || 0),
@@ -1167,6 +1173,7 @@ export class BattleWorld {
     let best=null, nearest=range;
     const scan = units => {
       for (const e of units) {
+        if (!acceptsAttack(e, 'physical')) continue;
         if (!(forThrow ? this.ninjaThrowTargetVisible(e, range) : this.ninjaAimVisible(e, range))) continue;
         const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);
         if (d>nearest || (directional && (dx*ux+dy*uy)/d < .62)) continue;
@@ -1292,6 +1299,7 @@ export class BattleWorld {
       kind: rel.type === 'arrow' ? 'arrow' : rel.type === 'ofuda' ? 'talisman' : (rel.weapon || 'shuriken'),
       owner: 'player',
       heroPrimary: rel.type,
+      sacred: Boolean(rel.sacred),
       knock: primary.knock,
       focused: rel.type === 'ofuda',
       x: point.x,
@@ -1299,18 +1307,21 @@ export class BattleWorld {
       vx: Math.cos(rel.angle) * speed,
       vy: Math.sin(rel.angle) * speed,
       speed,
-      dmg: Math.round((rel.type === 'ofuda' ? this.stats.talismanDmg : this.stats.slashDmg) * (primary.dmgMult || 1)),
+      dmg: Math.round(((rel.type === 'ofuda' || rel.sacred) ? this.stats.talismanDmg : this.stats.slashDmg) * (primary.dmgMult || 1)),
       targetId: null, // Focused normal ofuda travel straight. Only the spirit-cost skill homes.
       life: primary.range / speed,
       radius: primary.radius || 6,
     };
     if (rel.type === 'arrow') {
       proj.bowLaunch = bowLaunchFor(p, 'hero', rel.facingX, rel.angle, proj.life);
-      pushClassUpArrow(this,proj,p);
-      this.useSecretArt(p, 'arrow-release', { projectile: proj });
+      if (rel.sacred) this.projectiles.push(proj);
+      else {
+        pushClassUpArrow(this,proj,p);
+        this.useSecretArt(p, 'arrow-release', { projectile: proj });
+      }
     } else this.projectiles.push(proj);
     this.spawnBurst(point.x, point.y, rel.type === 'ofuda' ? '#38bdf8' : '#f1f5f9', 4, 65, 2.6);
-    if (rel.type === 'ofuda') sfx.talisman();
+    if (rel.type === 'ofuda' || rel.sacred) sfx.talisman();
     else sfx.slash(0);
     return proj;
   }
@@ -1320,6 +1331,19 @@ export class BattleWorld {
     if (this.state !== 'playing') return false;
     const secondary = this.heroClassDef?.kit?.secondary || { type: 'talisman' };
     if (secondary.type === 'smoke_step') return this.triggerSmokeStep(secondary);
+    if (canUseSacredArrow(this.heroClass, this.stats)) {
+      const p = this.player;
+      if (p.talismanCooldown > 0) return false;
+      if (p.spirit < this.stats.talismanCost) {
+        this.addPopup(p.x, p.y - 48, '霊力不足', '#93c5fd', 13, .55);
+        return false;
+      }
+      const primary = specializedPrimary(this.heroClassDef.kit.primary, p.specialization);
+      if (!this.triggerHeroPrimary({ ...primary, sacred: true })) return false;
+      p.spirit -= this.stats.talismanCost;
+      p.talismanCooldown = .55;
+      return true;
+    }
     return this.triggerTalisman();
   }
 
@@ -1677,18 +1701,18 @@ export class BattleWorld {
     return true;
   }
 
-  findNearestHostile(x, y, maxDist = Infinity) {
+  findNearestHostile(x, y, maxDist = Infinity, channel, exactAffinity) {
     let best = null;
     let bestD = maxDist;
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || (exactAffinity && e.damageAffinity !== exactAffinity) || (channel && !acceptsAttack(e, channel))) continue;
       const d = dist(x, y, e.x, e.y);
       if (d < bestD) {
         bestD = d;
         best = e;
       }
     }
-    if (!best) {
+    if (!best && !exactAffinity) {
       for (const r of this.rifts) {
         if (!r.alive) continue;
         const d = dist(x, y, r.x, r.y);
@@ -1704,7 +1728,7 @@ export class BattleWorld {
   pickTalismanTargets(count) {
     const p = this.player;
     const candidates = this.enemies
-      .filter(e => e.alive && dist(p.x, p.y, e.x, e.y) <= 310)
+      .filter(e => e.alive && acceptsAttack(e, 'spirit') && dist(p.x, p.y, e.x, e.y) <= 310)
       .sort((a, b) => {
         const scoreA = (a.isYokai ? -420 : 0) + (a.ward > 0 ? -360 : 0) + (a.isBoss ? -160 : 0) + dist(p.x, p.y, a.x, a.y);
         const scoreB = (b.isYokai ? -420 : 0) + (b.ward > 0 ? -360 : 0) + (b.isBoss ? -160 : 0) + dist(p.x, p.y, b.x, b.y);
@@ -1830,8 +1854,18 @@ export class BattleWorld {
     return true;
   }
 
-  applyEnemyDamage(e, res, knockAngle, knockPower, killerActor, attackKind, origin) {
-    if (!e.alive) return;
+  applyEnemyDamage(e, res, knockAngle, knockPower, killerActor, attackKind, origin, damageChannel) {
+    if (!e.alive) return false;
+    const channel = damageChannel ?? (attackKind === 'spirit' || res.wardOnly ? 'spirit' : 'physical');
+    if (!acceptsAttack(e, channel)) {
+      if (!(e.affinityCueUntil > this.time)) {
+        e.affinityCueUntil = this.time + .72;
+        const ghost = e.damageAffinity === 'spirit';
+        this.addPopup(e.x, e.y - e.radius - 35, ghost ? 'すり抜けた' : '法力無効', ghost ? '#a6e9fd' : '#efbb96', 15, .7);
+        this.spawnBurst(e.x, e.y - 20, ghost ? '#91e7fd' : '#edb37e', 4, 65, 3);
+      }
+      return false;
+    }
     if (e.lastStand) {
       const source = killerActor === 'player' ? this.player : killerActor;
       const classUp = Boolean(source && typeof source === 'object' && source.specialization);
@@ -1890,7 +1924,7 @@ export class BattleWorld {
         }, (secondary, kind, damage, knock) => {
           const follow = computeDamage({ baseDamage: damage, kind, targetIsYokai: secondary.isYokai,
             targetWard: secondary.ward, targetBroken: secondary.brokenTimer > 0, harmony: fromPlayer ? this.stats.harmony : undefined });
-          this.applyEnemyDamage(secondary, follow, Math.atan2(secondary.y-actor.y,secondary.x-actor.x),knock,killerActor);
+          this.applyEnemyDamage(secondary, follow, Math.atan2(secondary.y-actor.y,secondary.x-actor.x),knock,killerActor,undefined,undefined,kind);
         });
         if (attackKind === 'melee' && hpBefore > e.hp) {
           this.useSecretArt(actor, 'melee-hit', { target: e, amount: hpBefore - e.hp });
@@ -1989,6 +2023,7 @@ export class BattleWorld {
         this.addPopup(e.x, e.y - 54, `${e.name} 討伐!`, '#fbbf24', 20, 1.3);
       }
     }
+    return true;
   }
 
   damageRift(r, amount) {
@@ -2550,6 +2585,7 @@ export class BattleWorld {
     }
 
     if (sk.id === 'sayo_volley' || sk.id === 'peer_double') {
+      if (!acceptsAttack(target, 'physical')) return false;
       if (d > sk.range + (target.radius || 16)) return false;
       a.skillTimer = sk.cooldown;
       a.swingAnim = 0.24;
@@ -2577,10 +2613,12 @@ export class BattleWorld {
 
   resolveAllyBasicAttack(a, target, dmg, angle) {
     if (a.weapon === 'bow' || a.weapon === 'talisman') {
+      const sacred = Boolean(a.sacredBow && target.damageAffinity === 'spirit');
       const specBow=a.weapon==='bow'?a.specialization:null;
       const life=specBow==='marksman'?1.44:specBow==='volley'?.63:1.15;
       const shotSpeed=a.weapon==='talisman'?350:specBow==='marksman'?448:390;
       const shot={
+        sacred,
         team: 'ally',
         kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
         bowLaunch: a.weapon === 'bow' ? bowLaunchFor(a, 'ally', a.attackMotion?.dir ?? a.facingX, angle, life) : undefined,
@@ -2595,7 +2633,7 @@ export class BattleWorld {
         life,
         radius: 7,
       };
-      if (a.weapon === 'bow') {
+      if (a.weapon === 'bow' && !sacred) {
         pushClassUpArrow(this,shot,a);
         this.useSecretArt(a, 'arrow-release', { projectile: shot });
       } else this.projectiles.push(shot);
@@ -2770,7 +2808,7 @@ export class BattleWorld {
     if (this.caltrops.some(c => c.life <= 0)) this.caltrops = this.caltrops.filter(c => c.life > 0);
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const factor = enemySlowFactorFrom(e, this.caltrops);
+      const factor = acceptsAttack(e, 'physical') ? enemySlowFactorFrom(e, this.caltrops) : 1;
       if (factor < 1) {
         e.slowTimer = Math.max(e.slowTimer || 0, NINJA_TOOLS.caltrops.slowDuration);
         e.slowFactor = factor;
@@ -2972,7 +3010,10 @@ export class BattleWorld {
           target = this.enemies.find(e => e.alive && e.id === a.targetId) || this.rifts.find(r => r.alive && r.id === a.targetId);
         }
         if (!target || a.retargetTimer <= 0) {
-          target = this.findNearestHostile(a.x, a.y, 760);
+          if (a.sacredBow) {
+            const spirit = this.findNearestHostile(a.x, a.y, 760, 'spirit', 'spirit');
+            target = spirit || this.findNearestHostile(a.x, a.y, 760, 'physical');
+          } else target = this.findNearestHostile(a.x, a.y, 760, a.weapon === 'talisman' ? 'spirit' : 'physical');
           a.targetId = target?.id || null;
           a.retargetTimer = 0.24 + Math.random() * 0.14;
         }
@@ -3268,7 +3309,7 @@ export class BattleWorld {
         for (const e of this.enemies) {
           if (!e.alive || pr.classUpArrow?.hits.has(e.id)) continue;
           if (dist(pr.x, pr.y, e.x, e.y) <= e.radius + pr.radius + 4) {
-            const isSpirit = pr.kind === 'talisman';
+            const isSpirit = pr.kind === 'talisman' || pr.sacred === true;
             const isPowder = pr.kind === 'powder_ball';
             const res = computeDamage({
               baseDamage: pr.dmg,
@@ -3280,10 +3321,11 @@ export class BattleWorld {
             });
             const kind=isSpirit?'spirit':pr.kind==='arrow'?'arrow':isPowder?'powder':'throw';
             const origin=pr.specializationOriginX!==undefined?{x:pr.specializationOriginX,y:pr.specializationOriginY}:undefined;
-            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), pr.knock ?? (isSpirit ? 38 : isPowder ? 12 : 22), pr.owner || 'ally',kind,origin);
-            if (isPowder && e.alive) this.interruptEnemy(e, pr.owner);
-            if (isSpirit && res.brokeWard) sfx.wardBreak();
-            else if (isSpirit && res.spiritIneffective) sfx.resist();
+            const landed = this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), pr.knock ?? (isSpirit ? 38 : isPowder ? 12 : 22), pr.owner || 'ally',kind,origin);
+            if (landed === false && !isSpirit && e.damageAffinity === 'spirit') continue;
+            if (landed !== false && isPowder && e.alive) this.interruptEnemy(e, pr.owner);
+            if (landed !== false && isSpirit && res.brokeWard) sfx.wardBreak();
+            else if (landed !== false && isSpirit && res.spiritIneffective) sfx.resist();
             this.spawnBurst(pr.x, pr.y, isPowder ? '#fef3c7' : res.spiritIneffective ? '#94a3b8' : isSpirit ? '#38bdf8' : '#e2e8f0', 4, 70, 3);
             hit = true;
             if(pr.classUpArrow?.remaining>0) {
@@ -3298,7 +3340,7 @@ export class BattleWorld {
           for (const r of this.rifts) {
             if (!r.alive) continue;
             if (dist(pr.x, pr.y, r.x, r.y) <= r.radius + pr.radius) {
-              const mult = pr.kind === 'talisman' ? 1.45 : 0.7;
+              const mult = (pr.kind === 'talisman' || pr.sacred) ? 1.45 : 0.7;
               this.damageRift(r, Math.round(pr.dmg * mult));
               hit = consumed = true;
               break;

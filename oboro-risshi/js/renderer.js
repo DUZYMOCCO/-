@@ -2,8 +2,8 @@ import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
 import { FieldFigures } from './branch-field.js?v=66';
 import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
-import { Scenery } from './scenery.js?v=53';
-import { NightArt, drawEyes } from './night-art.js?v=65';
+import { Scenery } from './scenery.js?v=68';
+import { NightArt, drawEyes } from './night-art.js?v=68';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -16,8 +16,8 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=13';
-import { spriteBank } from './sprites.js?v=65';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=68';
+import { spriteBank } from './sprites.js?v=68';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -1676,6 +1676,8 @@ export class BattleRenderer {
     const variant = Object.hasOwn(PARADE_ATTACKS, e.typeId) ? PARADE_ATTACKS[e.typeId] : null;
     const tell = variant ? e.paradeAttack : null;
     const reduced = !!this.reducedMotion?.matches;
+    const ghost = e.damageAffinity === 'spirit';
+    const flesh = e.damageAffinity === 'physical';
     const bob = e.brokenTimer > 0 || e.weapon === 'bow' || (variant && reduced) ? 0 :
       Math.abs(Math.sin(e.walkPhase)) * (e.typeId === 'karakasa' ? 9 : e.typeId === 'kappa' ? 2.2 : e.isBoss ? 5.5 : 3.8);
     if (tell) this.drawParadeEnemyCue(ctx, e, tell, variant);
@@ -1687,7 +1689,7 @@ export class BattleRenderer {
 
     const reaction=combatReactionView(e,!!this.reducedMotion?.matches);
     if (reaction) this.drawReactionShadow(ctx,e,reaction,e.isBoss?44:e.radius*1.45,e.isBoss,!!enemyGaitActor(e));
-    else this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
+    else this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, ghost ? .16 : e.isBoss ? 0.54 : 0.42);
 
     if(e.smokeAffectedTimer>0){
       ctx.save();ctx.translate(x,y-3);ctx.scale(1,GROUND_SQUASH);
@@ -1769,7 +1771,9 @@ export class BattleRenderer {
       this.drawLayeredGait(ctx, e, gaitActor, dir, img, staticArcher);
     } else {
       const windup = tell ? Math.max(0, Math.min(1, 1 - tell.left / tell.duration)) : 0;
-      ctx.translate(x + lunge, y - bob);
+      ctx.translate(x + lunge, y - (ghost ? 13 + (!reduced ? Math.sin(time * 3 + e.walkPhase) * 4 : 0) : bob));
+      if (ghost) ctx.globalAlpha *= .64;
+      if (flesh) ctx.scale(1.22, 1.10);
       if (windup && !reduced) {
         if (e.typeId === 'karakasa') {
           ctx.rotate(-dir * .17 * windup);
@@ -1849,9 +1853,22 @@ export class BattleRenderer {
     }
     ctx.restore();
 
-    const topY = y - (reactionHeight || (sp ? sp.drawH : e.isBoss ? 140 : 78));
+    const topY = y - (reactionHeight || (sp ? sp.drawH : e.isBoss ? 140 : 78) + (ghost ? 16 : flesh ? 10 : 0));
 
-    if (e.brokenTimer > 0) {
+    if (ghost || flesh) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = '900 14px "Hiragino Mincho ProN", serif';
+      ctx.strokeStyle = '#19151e';
+      ctx.lineWidth = 3;
+      const label = ghost ? '法のみ' : '武のみ';
+      ctx.strokeText(label, x, topY - 9);
+      ctx.fillStyle = ghost ? '#aef0ff' : '#ffc994';
+      ctx.fillText(label, x, topY - 9);
+      ctx.restore();
+    }
+
+    if (e.brokenTimer > 0 && !ghost) {
       ctx.font = '900 15px "Hiragino Mincho ProN", serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0,0,0,0.9)';
@@ -2441,12 +2458,13 @@ export class BattleRenderer {
         ctx.translate(f.x, f.y);
         ctx.rotate(f.angle);
         const tip = f.length;
-        ctx.strokeStyle = pr.team === 'ally' ? '#fde68a' : '#c97a67';
+        ctx.strokeStyle = pr.sacred ? '#75e7ff' : pr.team === 'ally' ? '#fde68a' : '#c97a67';
+        if (pr.sacred) { ctx.shadowColor = '#56cfff'; ctx.shadowBlur = 9; }
         ctx.lineWidth = f.contact ? 1.5 : 2.1;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(0, 0); ctx.lineTo(tip - 2, 0); ctx.stroke();
-        ctx.fillStyle = '#fff3d6';
+        ctx.fillStyle = pr.sacred ? '#e8faff' : '#fff3d6';
         ctx.beginPath(); ctx.moveTo(tip, 0); ctx.lineTo(tip-4,-1.65); ctx.lineTo(tip-4,1.65); ctx.closePath(); ctx.fill();
         ctx.restore();
         continue;

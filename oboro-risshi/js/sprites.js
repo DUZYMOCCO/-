@@ -285,7 +285,9 @@ class SpriteBank {
       case 'samurai_captain': return 'enemy_captain';
       case 'gaki': return 'yokai_gaki';
       case 'oni_minor': return 'yokai_oni';
+      case 'hollow_wraith':
       case 'ghost_samurai': return 'yokai_ghost';
+      case 'blood_ogre': return 'yokai_oni';
       case 'kitsune': return 'yokai_kitsune_spirit';
       case 'tsuchigumo': return 'yokai_spider_fiend';
       case 'dai_oni': return 'yokai_dai_oni';

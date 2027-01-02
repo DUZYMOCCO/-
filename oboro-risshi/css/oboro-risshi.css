@@ -2568,3 +2568,6 @@ dialog.ob-branch-room {
   .ob-gate-feedback { margin-bottom: 0; }
   .ob-gate-door { min-height: 58px; }
 }
+.ob-peer-affinity { grid-column: 1 / -1; padding: 6px 0 9px; }
+.ob-peer-affinity-label { color: #f4e3bf; font-size: .86rem; margin-bottom: 8px; }
+.ob-peer-affinity .ob-balance-track { margin: 0; height: 7px; }

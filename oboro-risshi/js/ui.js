@@ -1,19 +1,20 @@
 import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
+import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=67';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=68';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=66';
+import { openBranchRoom } from './branch-room.js?v=68';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=66';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=68';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=13';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=68';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -35,7 +36,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=66';
+} from './rules.js?v=68';
 import {
   MAP_NODES,
   CLUES,
@@ -44,7 +45,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from './story.js?v=67';
+} from './story.js?v=68';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -71,10 +72,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=66';
-import { BattleRenderer } from './renderer.js?v=66';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=68';
+import { BattleRenderer } from './renderer.js?v=68';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=65';
+import { spriteBank } from './sprites.js?v=68';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -82,7 +83,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=66';
+} from './save-slots.js?v=68';
 
 
 export function trainingPreview(save, skillId) {
@@ -1362,7 +1363,9 @@ export class OboroApp {
     const weapon = normalizeSoldierWeapon(this.save?.soldierWeapon);
     if (def.id === 'soldier' && weapon !== 'sword') setBtn(this.el?.btnSlash, def.primaryIcon, SOLDIER_WEAPONS[weapon].label);
     else setBtn(this.el?.btnSlash, def.primaryIcon, def.primaryLabel);
-    setBtn(this.el?.btnTalisman, def.secondaryIcon, def.secondaryLabel);
+    const sacred = canUseSacredArrow(def.id, this.world?.stats);
+    if (sacred) setBtn(this.el?.btnTalisman, '✧', '破魔矢');
+    else setBtn(this.el?.btnTalisman, def.secondaryIcon, def.secondaryLabel);
     setBtn(this.el?.btnBarrier,def.utilityIcon||'🔔',def.utilityLabel||'結界');
     this.el?.btnBarrier?.classList?.toggle('ob-ninja-melee',def.id==='shinobi');
     this.el?.btnSlash?.setAttribute?.('title',def.id==='shinobi'?'移動中も近くの敵を自動で狙う。敵がいなければ進行方向へ投げる。':def.primaryLabel);
@@ -2029,7 +2032,10 @@ export class OboroApp {
     this.container.querySelector('#ob-stats-brief').textContent = `${heroClassInfo.label} ・ HP ${stats.maxHp} / ${briefAtk}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '');
 
     const hTag = this.container.querySelector('#ob-harmony-tag');
-    hTag.textContent = stats.harmony.label;
+    const archer = heroClassKey === 'archer';
+    const sacred = canUseSacredArrow(heroClassKey, stats);
+    hTag.textContent = stats.harmony.label + (sacred ? '・破魔矢' : '');
+    hTag.title = archer ? '法が武を3以上上回ると、霊力を使って破魔矢を撃てる。' : '';
     hTag.className = `ob-harmony-tag ${stats.harmony.mode}`;
     const total = stats.buLevel + stats.houLevel;
     const needlePos = total > 0 ? 10 + (stats.houLevel / total) * 80 : 50;
@@ -2715,6 +2721,24 @@ export class OboroApp {
 
     const statsHost = q('#ob-peer-stats');
     statsHost.innerHTML = '';
+    if (info.aptitude) {
+      const { bu, hou } = info.aptitude;
+      const balance = document.createElement('div');
+      balance.className = 'ob-peer-affinity';
+      const label = hou - bu >= 3 ? '法寄り' : bu - hou >= 3 ? '武寄り' : '均衡';
+      const text = document.createElement('div');
+      text.className = 'ob-peer-affinity-label';
+      text.textContent = `武 ${bu}　／　法 ${hou}　·　${label}`;
+      const track = document.createElement('div');
+      track.className = 'ob-balance-track';
+      track.setAttribute('aria-hidden', 'true');
+      const needle = document.createElement('div');
+      needle.className = 'ob-balance-needle';
+      needle.style.left = `${10 + hou / (bu + hou) * 80}%`;
+      track.append(needle);
+      balance.append(text, track);
+      statsHost.append(balance);
+    }
     const addStat = (label, value, note) => {
       const row = document.createElement('div');
       row.className = 'ob-peer-stat';

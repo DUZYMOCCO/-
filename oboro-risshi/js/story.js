@@ -80,7 +80,7 @@ const FIELD_ACCOUNTS = {
   rashomon: {
     day: ['羅生門・南門の合戦','正規軍本隊の門固めを破れ','羅生門の衛将',
       '門が開いても誰も出てこない。朱の槍だけが、一斉にこっちを向いた。','楼の下にも兵がいる。柱に追い込まれるな！','門の向こうは朱雀大路だ。こんなに人がいるのに、声ひとつしない。'],
-    night: ['羅生門・百鬼の門','南門をくぐる異形を退けよ','門を渡る大鬼',
+    night: ['羅生門・百鬼の門','血肉鬼には武を、亡霊には法を','門を渡る大鬼',
       '門の下を行く灯が、ひとつずつ振り返った。あれは提灯じゃない。','門の奥、柱より高い影が動いたよ！','羅生門の先に、都の灯が見える。ここで引くなら、まだ間に合う。'],
   },
   oborokyo: {
@@ -568,7 +568,7 @@ function locationScene(nodeId, timeOfDay, st) {
         { speaker: '白川 澪', text: '……空の鎧のまま、門の脇に立っています。抜かれた中身が、いま目の前を歩いているのです。' },
       ],
       actions: [
-        { id: 'battle', kind: 'battle', label: '⚔️ 百鬼を払い突破する（任意）', sub: '夜の大戦・霊障だらけ', unlockNode: 'oborokyo' },
+        { id: 'battle', kind: 'battle', label: '⚔️ 百鬼を払い突破する（任意）', sub: '血肉鬼は武、亡霊は法力しか効かない', unlockNode: 'oborokyo' },
         { id: 'slip_night', kind: 'story', label: '霧に紛れて大内裏へ向かう', sub: '非戦闘・真相の核心へ', unlockNode: 'oborokyo', merit: 50 },
       ],
     };

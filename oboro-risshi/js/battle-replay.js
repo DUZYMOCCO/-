@@ -87,6 +87,7 @@ function unitView(source) {
 function enemyView(e) {
   const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer} = e;
   const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer,...reactionView(e)};
+  if (e.damageAffinity) out.damageAffinity = e.damageAffinity;
   if (e.lastStand) out.lastStand = { open: e.lastStand.open };
   if (e.gait) out.gait = cloneGait(e.gait);
   if (e.paradeAttack) out.paradeAttack = { ...e.paradeAttack };
@@ -119,7 +120,7 @@ export function captureBattleView(world) {
       if (key === 'projectiles') {
         const {x, y, vx, vy, life, kind, team, bowLaunch, ninjaLaunch, owner, heroPrimary} = effect;
         return {x, y, vx, vy, life, kind, team, ...(bowLaunch ? {bowLaunch: {...bowLaunch}} : {}),
-          ...(ninjaLaunch ? {ninjaLaunch: {...ninjaLaunch}} : {}), heroPrimary,
+          ...(ninjaLaunch ? {ninjaLaunch: {...ninjaLaunch}} : {}), heroPrimary, sacred: effect.sacred === true,
           owner: typeof owner === 'string' ? owner : owner && {hurtFlash: owner.hurtFlash}};
       }
       if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit)};

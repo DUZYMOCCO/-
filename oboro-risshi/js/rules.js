@@ -49,8 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=13';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=66';
+} from './data.js?v=68';
+import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=68';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -346,7 +347,12 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
     }
   }
 
+  const aptitude = storyNpc ? null : peerAptitude(unit);
+  if (aptitude && canUseSacredArrow(classId, { harmony: computeHarmony(aptitude.bu, aptitude.hou) })) {
+    abilities.push({ id: 'sacred_arrow', name: '破魔矢', detail: '法力だけが効く亡霊には、普通の矢から破魔矢に持ち替える。' });
+  }
   return {
+    aptitude,
     id: unit.id || null,
     name: unit.name || '',
     epithet: unit.epithet || '',
@@ -452,8 +458,10 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
   if (!gender && !ninja) gender = STOCK_PEER_GENDER.get(name);
   if (ninja && !gender) gender = shinobiRoleForGender(gender) === 'kunoichi' ? 'female' : 'male';
   const stats = baseStatsForWeapon(weapon);
+  const id = forced?.id || `peer_${seed}_${name}`;
   return {
-    id: forced?.id || `peer_${seed}_${name}`,
+    id,
+    aptitude: peerAptitude({ id }, forced?.aptitudeSalt),
     name,
     portraitId: forced?.portraitId || null,
     gender,
@@ -492,7 +500,7 @@ export function createInitialRoster(specialtySeed = 0) {
   let idx = 1, soldier = 0;
   while (list.length < ROSTER_SIZE) {
     const slot = INITIAL_ROSTER_SCHEDULE[list.length] || null;
-    const forced = slot ? {...slot} : null;
+    const forced = slot ? {...slot, aptitudeSalt: specialtySeed} : null;
     if (forced && isSoldierWeapon(forced.weapon)) forced.soldierWeapon = specialties[soldier++];
     list.push(createRecruitPeer(used, idx++, forced));
   }
@@ -571,6 +579,7 @@ function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
   const stats = baseStatsForWeapon(weapon);
   return {
     id: String(p.id || `peer_norm_${index}`),
+    aptitude: peerAptitude({ ...p, id: String(p.id || `peer_norm_${index}`) }),
     name: String(p.name || RECRUIT_NAMES[index % RECRUIT_NAMES.length]),
     portraitId: null,
     appearance: p.appearance,
@@ -887,11 +896,20 @@ export function buildStageForTime(stage, timeOfDay = 'day') {
     return type;
   };
 
-  const waves = stage.waves.map(w => {
+  const waves = stage.waves.map((w, waveIndex) => {
     const counts = new Map();
     for (const sp of w.spawns) {
       const nt = mapUnit(sp.type);
       counts.set(nt, (counts.get(nt) || 0) + sp.count);
+    }
+    // Introduce both only at night in the fourth region; replace, never add, bodies.
+    if (isNight && stage.id === 4 && waveIndex < 2) {
+      const ghosts = counts.get('ghost_samurai') || 0;
+      if (ghosts >= 4) {
+        counts.set('ghost_samurai', ghosts - 4);
+        counts.set('blood_ogre', 2);
+        counts.set('hollow_wraith', 2);
+      }
     }
     return { spawns: [...counts.entries()].map(([type, count]) => ({ type, count })) };
   });

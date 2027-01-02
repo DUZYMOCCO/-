@@ -503,7 +503,7 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
     assert.equal(ci.hp.base, cand.maxHp);
     assert.equal(ci.atk.base, cand.atk);
     assert.equal(ci.skill, null, 'fresh recruits have no named ultimate yet');
-    assert.equal('aptitude' in ci, false);
+    assert.deepEqual(ci.aptitude, cand.aptitude);
     assert.equal('rarity' in ci, false);
     assert.doesNotMatch(JSON.stringify(ci), /適性|レア|★|prodigy/i);
   }
@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v67'/);
-  assert.match(sw, /gameVersion: '0\.13\.1'/);
-  assert.match(index, /ui\.js\?v=67/);
-  assert.match(index, /oboro-risshi\.css\?v=67/);
-  assert.match(ui, /from '\.\/rules\.js\?v=66'/);
-  assert.match(ui, /from '\.\/world\.js\?v=66'/);
-  assert.match(world, /from '\.\/rules\.js\?v=66'/);
+  assert.match(sw, /version: 'v68'/);
+  assert.match(sw, /gameVersion: '0\.13\.2'/);
+  assert.match(index, /ui\.js\?v=68/);
+  assert.match(index, /oboro-risshi\.css\?v=68/);
+  assert.match(ui, /from '\.\/rules\.js\?v=68'/);
+  assert.match(ui, /from '\.\/world\.js\?v=68'/);
+  assert.match(world, /from '\.\/rules\.js\?v=68'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.

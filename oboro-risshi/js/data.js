@@ -180,6 +180,16 @@ export const ENEMY_TYPES = {
     trim: '#a855f7',
     weapon: 'club',
   },
+  blood_ogre: {
+    id: 'blood_ogre', name: '血肉鬼', isYokai: true, isBoss: false, damageAffinity: 'physical',
+    radius: 24, hp: 184, atk: 32, speed: 64, atkRange: 48, atkCooldown: 1.38,
+    maxWard: 0, merit: 45, color: '#793726', trim: '#efa872', weapon: 'club',
+  },
+  hollow_wraith: {
+    id: 'hollow_wraith', name: '空蝉の亡霊', isYokai: true, isBoss: false, damageAffinity: 'spirit',
+    radius: 17, hp: 96, atk: 24, speed: 84, atkRange: 40, atkCooldown: 1.22,
+    maxWard: 54, merit: 45, color: '#25365b', trim: '#91eaff', weapon: 'katana',
+  },
   ghost_samurai: {
     id: 'ghost_samurai',
     name: '怨霊武者',
