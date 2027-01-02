@@ -124,14 +124,15 @@ test('retreat reward: combat merit kept, no clear/concession/first-clear/unlock'
   assert.deepEqual(retreat.lootPicked, { forgeScrap: 1 });
   assert.equal('bogus' in retreat.nextSave.materials, false);
 
-  // Ordinary defeat still keeps its existing 15% concession; victory keeps clear + first-clear.
+  // Ordinary defeat creates no post-battle save; victory retains clear and first-clear.
   const defeat = computeStageReward({
     save: base, stage: STAGE, won: false,
     battleMerit: 60, kills: 3, yokaiKills: 0, rescued: 1, maxCombo: 5, peerOutcomes, pickedLoot: {},
   });
   assert.equal(defeat.retreated, false);
-  assert.equal(defeat.earnedMerit, 60 + 20 + Math.round(STAGE.clearMerit * 0.15));
-  assert.deepEqual(defeat.nextSave.materials, { forgeScrap: 2 }, 'unpicked loot is never rewarded');
+  assert.equal(defeat.earnedMerit, 0);
+  assert.equal(defeat.nextSave, null);
+  assert.deepEqual(base.materials, { forgeScrap: 2 });
 
   const win = computeStageReward({
     save: base, stage: STAGE, won: true,
@@ -294,9 +295,10 @@ test('precedence: true player defeat on the departure tick stays an ordinary def
   assert.equal(res.outcome, 'defeat');
   assert.equal(res.retreated, false);
   assert.equal(res.won, false);
-  assert.equal(res.earnedMerit, 60 + 20 + Math.round(STAGE.clearMerit * 0.15), 'ordinary 15% concession only for real defeat');
+  assert.equal(res.earnedMerit, 0);
   assert.equal(res.firstClear, false);
-  assert.deepEqual(res.nextSave.clearedStages, []);
+  assert.equal(res.retreatFailed, true);
+  assert.equal(res.nextSave, null);
 });
 
 // ---------- survivors at departure ----------
@@ -571,7 +573,7 @@ test('edge control wiring: quiet left-edge button, countdown, pause/hidden gatin
   assert.match(ui, /document\.hidden[\s\S]*?world\.visible = !hidden/);
   assert.match(ui, /if \(this\.world && !document\.hidden\)/);
   assert.match(ui, /state === 'retreat'/);
-  assert.match(ui, /retreat \? '撤退' : '討死・撤退'/);
+  assert.match(ui, /retreat \? '撤退成功' : result\.retreatFailed \? '討死・撤退失敗' : '討死'/);
   assert.match(css, /\.ob-retreat-edge \{[\s\S]*?left: 0;[\s\S]*?z-index: 18;/);
   assert.match(css, /\.ob-retreat-edge\.counting \{/);
   assert.match(css, /\.ob-result-title\.retreat \{/);
@@ -598,14 +600,15 @@ test('ordinary defeat blocks post-finish wave spawning and forfeits carried scra
   w.update(DT);
   assert.equal(results.length, 1);
   assert.equal(results[0].outcome, 'defeat');
-  assert.equal(results[0].nextSave.materials.forgeScrap, 0);
+  assert.equal(results[0].nextSave, null);
+  assert.equal(w.save.materials.forgeScrap, 0);
 });
 
 test('wounded standing peer withdraws with gear-independent growth and victory banks scrap', () => {
   const {w, results} = makeWorld();
   const a=w.allies.find(a=>a.isPeer);
   a.hp=1; a.needsRescue=true;
-  w.finishBattle('retreat');
+  finishByRetreat(w);
   assert.ok(results[0].nextSave.roster.some(p=>p.id===a.peerId && p.survived===a.survived+1));
   const fresh = makeWorld();
   fresh.w.pickedLoot.forgeScrap = 1;

@@ -57,6 +57,9 @@ test('soldier credits effective nonkill landed strikes and real distinct nonleth
 test('class merit settles once with existing retreat payout, no change to snapshot',()=>{
  const results=[];const w=world('soldier',r=>results.push(r));
  w.battleMerit=6; w.classMeritCredit.landed.add('a');
+ w.player.hp = 5;
+ assert.equal(w.requestRetreat(), true);
+ w.retreatTimer = 0;
  w.finishBattle('retreat');w.finishBattle(true);
  assert.equal(results.length,1);
  assert.equal(results[0].earnedMerit,7);

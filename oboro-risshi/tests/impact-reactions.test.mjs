@@ -63,6 +63,9 @@ test('transient nonlethal falls are not casualties; retreat retains HP-positive 
  w.startImpactReaction(a,22,Math.PI,120);
  assert.equal(a.reactionPhase,'down');
  assert.equal(a.downed,undefined);
+ w.player.hp = 5;
+ assert.equal(w.requestRetreat(), true);
+ w.retreatTimer = 0;
  w.finishBattle('retreat');
  assert.ok(w.result.nextSave.roster.some(p=>p.id===a.id));
  assert.ok(!w.result.deadPeers.some(p=>p.name===a.name));

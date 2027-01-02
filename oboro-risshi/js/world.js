@@ -6,7 +6,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=45';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=46';
 import { heroClassOf, heroClassDef } from './gear.js?v=5';
 import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -1869,6 +1869,8 @@ export class BattleWorld {
 
   finishBattle(won) {
     if (this.state === 'victory' || this.state === 'defeat' || this.state === 'retreat') return;
+    if (won === 'retreat' && (this.state !== 'playing' || !(this.player.hp > 0) ||
+      !Number.isFinite(this.retreatTimer) || this.retreatTimer > 1e-9)) return;
     const outcome = won === 'retreat' ? 'retreat' : won ? 'victory' : 'defeat';
     const victory = outcome === 'victory';
     const retreated = outcome === 'retreat';
@@ -1915,6 +1917,7 @@ export class BattleWorld {
       won: victory,
       outcome,
       ...reward,
+      retreatFailed: outcome === 'defeat' && this.retreatTimer !== null,
       classMerit,
       retreatRecoveredPeers,
       kills: this.kills,

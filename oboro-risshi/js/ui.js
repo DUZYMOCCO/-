@@ -1,6 +1,6 @@
 import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=63';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=64';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=36';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
@@ -30,7 +30,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=45';
+} from './rules.js?v=46';
 import {
   MAP_NODES,
   CLUES,
@@ -66,7 +66,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=52';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=53';
 import { BattleRenderer } from './renderer.js?v=46';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=32';
@@ -77,7 +77,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=13';
+} from './save-slots.js?v=14';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -588,12 +588,12 @@ export class OboroApp {
                 <button class="ob-btn gold" id="ob-pause-retreat" type="button" aria-describedby="ob-pause-retreat-help">10秒撤退</button>
                 <p id="ob-pause-retreat-help" class="ob-pause-note"></p>
                 <button class="ob-btn ghost" id="ob-pause-camp" type="button" aria-describedby="ob-pause-abandon-note">戦闘を放棄して軍議へ</button>
-                <p id="ob-pause-abandon-note" class="ob-pause-note">戦闘を放棄すると、今回の経験値・拾った素材は残りません。</p>
+                <p id="ob-pause-abandon-note" class="ob-pause-note">放棄すると、今回の戦果も仲間の変化も保存せず、最後のセーブに戻ります。</p>
                 <button class="ob-btn ghost" id="ob-pause-hub" type="button" aria-describedby="ob-pause-abandon-note">戦闘を放棄して工房へ</button>
               </div>
               <div class="ob-pause-actions oboro-hidden" id="ob-pause-confirm" aria-labelledby="ob-pause-confirm-title">
                 <strong id="ob-pause-confirm-title">戦闘を放棄しますか？</strong>
-                <p class="ob-pause-note">今回の経験値・拾った素材は残りません。</p>
+                <p class="ob-pause-note">戦闘の結果は保存されません。最後のセーブに戻ります。</p>
                 <button class="ob-btn" id="ob-pause-abandon-cancel" type="button">やめる</button>
                 <button class="ob-btn ghost" id="ob-pause-abandon-confirm" type="button"></button>
               </div>
@@ -871,7 +871,7 @@ export class OboroApp {
     if (resEndingBtn) {
       this.addListener(resEndingBtn, 'click', () => {
         sfx.click();
-        if (this.pendingBattleResult) return;
+        if (this.pendingBattleResult || this.world?.state !== 'victory' || !this.world?.meta?.isFinal) return;
         this.leaveBattleToCamp();
         this.showEnding(evaluateEnding(this.save, 'auto'));
       });
@@ -945,7 +945,7 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-res-camp'), 'click', () => { sfx.click(); this.leaveBattleToCamp(); });
     this.addListener(this.container.querySelector('#ob-res-retry'), 'click', () => {
       sfx.click();
-      if (this.world) this.startStage(this.world.stage.id, this.activeBattleMeta);
+      this.retryBattleFromResult();
     });
     this.addListener(this.container.querySelector('#ob-forge-strike'), 'pointerdown', (e) => {
       e.preventDefault();
@@ -1981,22 +1981,22 @@ export class OboroApp {
   }
 
   handleLocationAction(node, tod, act) {
+    // A battle's route, flags and clues are not earned until victory.
+    if (act.kind === 'battle') {
+      if (!this.save || this.world || this.pendingBattleResult) return false;
+      this.startStage(node.stageId, {
+        nodeId: node.id,
+        timeOfDay: tod,
+        clearAction: { ...act, unlockNode: act.unlockNode || node.nextNodeId },
+        isFinal: Boolean(act.isFinal),
+      });
+      return true;
+    }
     const previousSave = this.save;
     const nextSave = applyStoryAction(previousSave, act);
     const runNext = (ok) => {
       if (!ok) {
         this.renderCamp();
-        return;
-      }
-      if (act.kind === 'battle') {
-        const meta = {
-          nodeId: node.id,
-          timeOfDay: tod,
-          unlockNode: act.unlockNode || node.nextNodeId,
-          clues: act.clues || [],
-          isFinal: Boolean(act.isFinal),
-        };
-        this.startStage(node.stageId, meta);
         return;
       }
       if (act.kind === 'ending') {
@@ -2855,6 +2855,7 @@ export class OboroApp {
     if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
     this.battleSlotId = this.activeSlotId ?? null;
     this.activeBattleMeta = meta;
+    this.appliedBattleResult = null;
     const baseStage = STAGES.find(s => s.id === stageId) || STAGES[0];
     const stage = meta?.timeOfDay ? buildStageForTime(baseStage, meta.timeOfDay) : baseStage;
     if (isNightParade(stage)) spriteBank.preloadParade();
@@ -2868,10 +2869,11 @@ export class OboroApp {
     this.abandonDestination = null;
     this.replayBuffer = new BattleReplay();
     this.container.querySelector('#ob-res-replay').classList.add('oboro-hidden');
-    this.world = new BattleWorld(stage, this.save, {
+    const battle = new BattleWorld(stage, this.save, {
       meta,
-      onFinish: (result) => this.onBattleFinish(result),
+      onFinish: (result) => { if (this.world === battle) this.onBattleFinish(result); },
     });
+    this.world = battle;
     this.world.visible = !document.hidden;
     this._retreatShown = null;
     const job = heroClassDef(heroClassOf(this.save)).id;
@@ -3051,6 +3053,16 @@ export class OboroApp {
   }
 
   saveBattleResult(result) {
+    if (!result || this.appliedBattleResult === result ||
+      (this.pendingBattleResult && this.pendingBattleResult !== result)) return false;
+    const canSettle = result.nextSave &&
+      ((result.won === true && result.outcome === 'victory') ||
+       (result.retreated === true && result.outcome === 'retreat'));
+    if (!canSettle) {
+      this.appliedBattleResult = result;
+      this.renderBattleResult(result, { discarded: true });
+      return false;
+    }
     if (this.useSlotWriteLock && !this.slotMutationInside) {
       return this.runSlotMutation(() => this.saveBattleResult(result));
     }
@@ -3060,11 +3072,9 @@ export class OboroApp {
     if (slotMismatch) this.lastSaveReason = 'stale';
     let nextBattleSave = result.nextSave;
     const meta = this.world?.meta;
-    if (meta?.nodeId && (result.won || result.outcome === 'retreat' || result.retreated)) {
-      nextBattleSave = applyStoryAction(nextBattleSave, {
-        unlockNode: meta.unlockNode,
-        clues: result.won ? meta.clues : [],
-      });
+    if (meta?.nodeId && result.won === true) {
+      nextBattleSave = applyStoryAction(nextBattleSave, meta.clearAction ||
+        { unlockNode: meta.unlockNode, clues: meta.clues });
     }
     const tx = slotMismatch
       ? { ok: false, save: this.save, reason: 'write_failed' }
@@ -3082,6 +3092,11 @@ export class OboroApp {
       if (this.world) this.world.save = this.save;
       storage.setHighScore('oboro-risshi', this.save.merit);
     }
+    this.renderBattleResult(result, { saveFailed, staleFailure });
+    return !saveFailed;
+  }
+
+  renderBattleResult(result, { saveFailed = false, staleFailure = false, discarded = false } = {}) {
     const savedState = this.save;
     const retrySave = this.container.querySelector('#ob-res-save');
     retrySave.classList.toggle('oboro-hidden', !saveFailed);
@@ -3093,13 +3108,14 @@ export class OboroApp {
     this.resetAllInputs();
 
     const titleEl = this.container.querySelector('#ob-res-title');
-    const retreat = result.outcome === 'retreat' || !!result.retreated;
-    titleEl.textContent = result.won ? '生還' : retreat ? '撤退' : '討死・撤退';
-    titleEl.className = `ob-result-title ${result.won ? 'win' : retreat ? 'retreat' : 'lose'}`;
+    const retreat = !discarded && result.outcome === 'retreat';
+    const won = !discarded && result.won === true;
+    titleEl.textContent = won ? '生還' : retreat ? '撤退成功' : result.retreatFailed ? '討死・撤退失敗' : '討死';
+    titleEl.className = `ob-result-title ${won ? 'win' : retreat ? 'retreat' : 'lose'}`;
     this.updateRetreatControl();
 
     const promEl = this.container.querySelector('#ob-res-promote');
-    if (result.promoted) {
+    if (!discarded && result.promoted) {
       promEl.textContent = `昇進！ ${result.prevRank.title} → ${result.nextRank.title}`;
       promEl.classList.remove('oboro-hidden');
     } else {
@@ -3107,10 +3123,10 @@ export class OboroApp {
     }
 
     this.container.querySelector('#ob-res-kills').textContent = `${result.kills}`;
-    this.container.querySelector('#ob-res-merit').textContent = `+${result.earnedMerit}`;
+    this.container.querySelector('#ob-res-merit').textContent = `+${discarded ? 0 : result.earnedMerit}`;
     const line = this.container.querySelector('#ob-res-class-merit');
     if (line) {
-      const credit = result.classMerit || {};
+      const credit = discarded ? {} : result.classMerit || {};
       line.textContent = [
         ['味方回復', credit.healing], ['煙の妨害', credit.smoke],
         ['斬撃の命中', credit.landed], ['被弾を耐えた', credit.endured],
@@ -3118,14 +3134,19 @@ export class OboroApp {
       line.classList.toggle('oboro-hidden', !line.textContent);
     }
     this.container.querySelector('#ob-res-combo').textContent = `${result.maxCombo}`;
-    this.container.querySelector('#ob-res-pts').textContent = `+${result.earnedPoints}`;
+    this.container.querySelector('#ob-res-pts').textContent = `+${discarded ? 0 : result.earnedPoints}`;
 
     const casEl = this.container.querySelector('#ob-res-casualties');
     const dead = result.deadPeers || [];
     const survCount = (result.survivedPeers || []).length;
     const vacancies = Math.max(0, ROSTER_SIZE - (savedState?.roster?.length || 0));
     casEl.replaceChildren();
-    if (dead.length > 0 || survCount > 0 || saveFailed) {
+    if (discarded) {
+      const note = document.createElement('div');
+      note.textContent = '戦果は保存されません。戦功・素材・仲間の状態は最後のセーブに戻ります。';
+      note.setAttribute('role', 'status');
+      casEl.append(note);
+    } else if (dead.length > 0 || survCount > 0 || saveFailed) {
       const line = (text, color, weight = '') => {
         const row = document.createElement('div');
         row.textContent = text;
@@ -3150,10 +3171,10 @@ export class OboroApp {
       count.style.fontSize = '11px';
       count.style.marginTop = '2px';
     }
-    casEl.classList.toggle('oboro-hidden', !dead.length && !survCount && !saveFailed);
+    casEl.classList.toggle('oboro-hidden', !discarded && !dead.length && !survCount && !saveFailed);
 
     const lootEl = this.container.querySelector('#ob-res-loot');
-    const picked = normalizeMaterials(result.lootPicked);
+    const picked = normalizeMaterials(discarded ? null : result.lootPicked);
     const pickedTotal = Object.values(picked).reduce((a, b) => a + b, 0);
     if (pickedTotal > 0) {
       const held = normalizeMaterials(savedState?.materials);
@@ -3166,7 +3187,7 @@ export class OboroApp {
     }
 
     const outroHost = this.container.querySelector('#ob-res-outro');
-    outroHost.replaceChildren(...(result.outroLines || []).map(l => {
+    outroHost.replaceChildren(...(discarded ? [] : result.outroLines || []).map(l => {
       const row = document.createElement('div');
       const speaker = document.createElement('strong');
       speaker.style.color = '#fde68a';
@@ -3180,7 +3201,7 @@ export class OboroApp {
     resultScroll.scrollTop = 0;
     (saveFailed ? retrySave : resultScroll).focus({preventScroll:true});
     this.container.querySelector('#ob-res-replay').classList.toggle('oboro-hidden', saveFailed || this.replayBuffer.total < 2);
-    this.container.querySelector('#ob-res-ending')?.classList.toggle('oboro-hidden', saveFailed || !(result.won && this.world?.meta?.isFinal));
+    this.container.querySelector('#ob-res-ending')?.classList.toggle('oboro-hidden', saveFailed || !(won && this.world?.meta?.isFinal));
   }
 
   openReplay() {
@@ -3251,17 +3272,55 @@ export class OboroApp {
     this.container.querySelector('#ob-res-replay').focus({preventScroll:true});
   }
 
-  leaveBattleToCamp(confirmedAbandon = false) {
+  reloadBattleCheckpoint() {
+    if (!this.slotStore) return 'same'; // Detached prototype has no persistent slot.
+    if (this.battleSlotId == null || this.activeSlotId !== this.battleSlotId) return 'unavailable';
+    const descriptor = this.slotStore.readSlot(this.battleSlotId);
+    const session = this.slotStore.createSession(descriptor);
+    if (!session) return 'unavailable';
+    const changed = session.observedRaw !== this.slotSession?.observedRaw ||
+      session.revision !== this.slotSession?.revision;
+    this.slotSession = session;
+    this.save = session.save;
+    this.lastSaveReason = null;
+    if (changed) this.skillNotice = '別の画面で更新された最新セーブを読み込みました。';
+    return changed ? 'updated' : 'same';
+  }
+
+  retryBattleFromResult() {
+    if (!this.world || this.replaySession || this.pendingBattleResult || this.slotMutationPending) return false;
+    if (this.world.state === 'defeat') {
+      const checkpoint = this.reloadBattleCheckpoint();
+      if (checkpoint !== 'same') {
+        this.leaveBattleToCamp(false, checkpoint);
+        return false;
+      }
+    }
+    this.startStage(this.world.stage.id, this.activeBattleMeta);
+    return true;
+  }
+
+  leaveBattleToCamp(confirmedAbandon = false, restored = null) {
     if (this.world?.state === 'paused' && !confirmedAbandon) return;
-    if (this.slotMutationPending) return;
-    if (this.pendingBattleResult) return;
+    if (this.slotMutationPending || this.pendingBattleResult) return;
+    const rollback = confirmedAbandon || this.world?.state === 'defeat';
+    const checkpoint = rollback ? (restored ?? this.reloadBattleCheckpoint()) : null;
     this.stopLoop();
     this.world = null;
     this.replayBuffer = null;
     this.replaySession = null;
+    this.battleSlotId = null;
+    this.activeBattleMeta = null;
     this.el.modalPause.classList.add('oboro-hidden');
     this.el.modalResult.classList.add('oboro-hidden');
-    this.showScreen('camp');
+    if (checkpoint === 'unavailable') {
+      this.returnToTitle();
+      this.openSlotDialog('load');
+      this.slotNotice = '戦闘前のセーブを読み込めません。使えるセーブ枠を選んでください。';
+      this.renderSlotDialog();
+    } else {
+      this.showScreen('camp');
+    }
   }
 
   startLoop() {

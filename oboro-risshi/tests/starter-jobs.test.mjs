@@ -684,17 +684,17 @@ test('version, cache manifest and module queries are bumped coherently and inclu
     readFile(new URL('../js/hero-kit.js', import.meta.url), 'utf8'),
     readFile(new URL('../css/oboro-risshi.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v63'/);
-  assert.match(sw, /gameVersion: '0\.11\.0'/);
+  assert.match(sw, /version: 'v64'/);
+  assert.match(sw, /gameVersion: '0\.11\.1'/);
   assert.match(sw, /'js\/hero-kit\.js'/);
-  assert.match(index, /ui\.js\?v=63/);
+  assert.match(index, /ui\.js\?v=64/);
   assert.match(index, /oboro-risshi\.css\?v=37/);
-  assert.match(ui, /rules\.js\?v=45/);
-  assert.match(ui, /world\.js\?v=52/);
+  assert.match(ui, /rules\.js\?v=46/);
+  assert.match(ui, /world\.js\?v=53/);
   assert.match(ui, /renderer\.js\?v=46/);
   assert.match(ui, /gear\.js\?v=5/);
   assert.match(ui, /battle-replay\.js\?v=36/);
-  assert.match(world, /rules\.js\?v=45/);
+  assert.match(world, /rules\.js\?v=46/);
   assert.match(world, /gear\.js\?v=5/);
   assert.match(world, /hero-kit\.js\?v=4/);
   assert.match(rules, /gear\.js\?v=5/);

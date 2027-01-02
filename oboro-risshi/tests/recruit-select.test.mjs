@@ -321,13 +321,12 @@ test('reward, defeat, retreat and repeat resolutions never add ghost recruits an
   const base = createInitialSave();
   const deadIds = base.roster.slice(0, 3).map(p => p.id);
   const loss = rewardWithCasualties(base, deadIds, { won: false, retreated: false });
-  assert.equal(loss.nextSave.roster.length, 9);
-  assert.equal(loss.nextSave.recruitOffers.length, 3);
+  assert.equal(loss.nextSave, null);
+  assert.equal(base.roster.length, 12);
   assert.equal(loss.recruitedPeers.length, 0);
   // Recomputing from the same pre-battle save is deterministic: no hidden lottery or drift.
   const lossAgain = rewardWithCasualties(base, deadIds, { won: false, retreated: false });
-  assert.deepEqual(lossAgain.nextSave.recruitOffers, loss.nextSave.recruitOffers);
-  assert.equal(lossAgain.nextSave.nextPeerSeed, loss.nextSave.nextPeerSeed);
+  assert.deepEqual(lossAgain, loss);
   // Retreat leaves missing peers behind and still only offers shortlists.
   const outcomes = { [base.roster[0].id]: { alive: true } };
   const retreat = computeStageReward({
@@ -338,7 +337,8 @@ test('reward, defeat, retreat and repeat resolutions never add ghost recruits an
   assert.equal(retreat.recruitedPeers.length, 0);
   assert.equal(retreat.nextSave.recruitOffers.every(o => o.candidates.length === 3), true);
   // A following battle with no new casualties keeps the same vacancies and the same shortlists.
-  const after = normalizeSave(keep(loss.nextSave));
+  const victory = rewardWithCasualties(base, deadIds);
+  const after = normalizeSave(keep(victory.nextSave));
   const allAlive = Object.fromEntries(after.roster.map(p => [p.id, { alive: true }]));
   const second = computeStageReward({ save: after, stage: STAGES[0], won: true, battleMerit: 5, kills: 0, peerOutcomes: allAlive });
   assert.equal(second.nextSave.roster.length, 9);
@@ -380,7 +380,7 @@ test('reward, defeat, retreat and repeat resolutions never add ghost recruits an
   );
   assert.deepEqual(migrated.recruitOffers, []);
   // Stale offers on a full roster can neither be selected nor kept after normalize.
-  const stale = { ...migrated, recruitOffers: keep(loss.nextSave.recruitOffers) };
+  const stale = { ...migrated, recruitOffers: keep(victory.nextSave.recruitOffers) };
   const stalePick = selectRecruitCandidate(stale, stale.recruitOffers[0].candidates[0].id);
   assert.equal(stalePick.ok, false);
   assert.equal(stalePick.reason, 'roster_full');
@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v63'/);
-  assert.match(sw, /gameVersion: '0\.11\.0'/);
-  assert.match(index, /ui\.js\?v=63/);
+  assert.match(sw, /version: 'v64'/);
+  assert.match(sw, /gameVersion: '0\.11\.1'/);
+  assert.match(index, /ui\.js\?v=64/);
   assert.match(index, /oboro-risshi\.css\?v=37/);
-  assert.match(ui, /from '\.\/rules\.js\?v=45'/);
-  assert.match(ui, /from '\.\/world\.js\?v=52'/);
-  assert.match(world, /from '\.\/rules\.js\?v=45'/);
+  assert.match(ui, /from '\.\/rules\.js\?v=46'/);
+  assert.match(ui, /from '\.\/world\.js\?v=53'/);
+  assert.match(world, /from '\.\/rules\.js\?v=46'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.

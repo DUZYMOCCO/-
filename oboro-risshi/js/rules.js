@@ -1266,9 +1266,19 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
 export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {} }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const isRetreat = !won && !!retreated;
+  if (!won && !isRetreat) {
+    // A dead protagonist takes nothing back. Never build a writable save
+    // from uncommitted hits, gear changes, wounded peers or battle loot.
+    return {
+      won: false, outcome: 'defeat', retreated: false, nextSave: null,
+      earnedMerit: 0, earnedPoints: 0, firstClear: false, lootPicked: normalizeMaterials(null),
+      prevRank, nextRank: prevRank, promoted: false, rescueBonus: 0,
+      deadPeers: [], survivedPeers: [], recruitedPeers: [],
+    };
+  }
   const firstClear = won && !save.clearedStages.includes(stage.id);
-  // Retreat earns no clear reward and no ordinary-defeat concession.
-  const bonusMerit = won ? stage.clearMerit : isRetreat ? 0 : Math.round(stage.clearMerit * 0.15);
+  // Retreat retains only earned battle rewards, never the stage-clear bonus.
+  const bonusMerit = won ? stage.clearMerit : 0;
   const rescueBonus = (rescued || 0) * 20;
   const earnedMerit = Math.max(0, Math.round(battleMerit + bonusMerit + rescueBonus));
 
@@ -1276,7 +1286,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
   const nextBattlesTotal = save.battlesTotal + 1;
   const nextBattlesSurvived = save.battlesSurvived + (won ? 1 : 0);
 
-  // 戦功100ごとに鍛錬点+1（敗走しても少しずつ成長できる）
+  // 戦功100ごとに鍛錬点+1（10秒撤退で持ち帰った戦功も対象）
   const totalMilestones = Math.floor(nextMerit / 100);
   const milestonePoints = Math.max(0, totalMilestones - (save.meritPointsClaimed || 0));
   const nextClaimed = Math.max(save.meritPointsClaimed || 0, totalMilestones);
@@ -1314,19 +1324,21 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     bestCombo: Math.max(save.bestCombo || 0, Math.max(0, maxCombo || 0)),
     fallenCount: (save.fallenCount || 0) + rosterResult.deadList.length,
     fallenLog: nextFallenLog,
-    materials: addMaterials(save.materials, won || retreated ? pickedLoot : null),
+    materials: addMaterials(save.materials, pickedLoot),
     roster: rosterResult.roster,
     recruitOffers: rosterResult.recruitOffers,
     nextPeerSeed: rosterResult.nextPeerSeed,
   };
 
   return {
+    won: !!won,
+    outcome: won ? 'victory' : 'retreat',
     nextSave,
     earnedMerit,
     earnedPoints,
     firstClear,
     retreated: isRetreat,
-    lootPicked: normalizeMaterials(won || retreated ? pickedLoot : null),
+    lootPicked: normalizeMaterials(pickedLoot),
     prevRank,
     nextRank,
     promoted,

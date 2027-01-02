@@ -320,6 +320,7 @@ test('pause, hidden, dodge cancel, retreat and switching attack mode clear pendi
   assert.equal(retreated.player.slashEnhanced, null);
 
   const finished = prime();
+  finished.retreatTimer = 0;
   finished.finishBattle('retreat');
   assert.equal(finished.state, 'retreat');
   assert.equal(finished.player.bufferedSlash, null);
@@ -554,9 +555,9 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   assert.match(renderer, /u\.slashEnhanced/);
   assert.match(worldSrc, /bound: 'player'/);
   assert.match(worldSrc, /if \(pt\.bound === 'player' && this\.player\)/);
-  assert.match(sw, /version: 'v63'/);
-  assert.match(sw, /gameVersion: '0\.11\.0'/);
-  assert.match(index, /ui\.js\?v=63/);
+  assert.match(sw, /version: 'v64'/);
+  assert.match(sw, /gameVersion: '0\.11\.1'/);
+  assert.match(index, /ui\.js\?v=64/);
   assert.match(index, /oboro-risshi\.css\?v=37/);
 });
 

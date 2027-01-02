@@ -4,10 +4,10 @@ import { STAGES, ROSTER_SIZE } from '../js/data.js';
 import { computeStageReward, createInitialSave, normalizeSave, drawRecruitCandidates, selectRecruitCandidate } from '../js/rules.js?v=44';
 import { BattleWorld } from '../js/world.js?v=50';
 
-test('a wiped company reloads empty until a recruit is explicitly chosen', ()=>{
+test('confirmed casualties after a clear reload as vacancies until a recruit is explicitly chosen', ()=>{
  const old=createInitialSave('shinobi');
  const peerOutcomes=Object.fromEntries(old.roster.map(p=>[p.id,{alive:false}]));
- const {nextSave}=computeStageReward({save:old,stage:STAGES[0],won:false,peerOutcomes,battleMerit:0});
+ const {nextSave}=computeStageReward({save:old,stage:STAGES[0],won:true,peerOutcomes,battleMerit:0});
  assert.equal(nextSave.roster.length,0);
  assert.equal(nextSave.recruitOffers.length,ROSTER_SIZE);
  const saved=normalizeSave(JSON.parse(JSON.stringify(nextSave)));
