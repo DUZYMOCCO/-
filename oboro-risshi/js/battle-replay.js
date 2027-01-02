@@ -1,7 +1,7 @@
 export const REPLAY_SECONDS = 10;
 export const REPLAY_HZ = 24;
 export const REPLAY_MAX_FRAMES = REPLAY_SECONDS * REPLAY_HZ + 1;
-import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=10';
+import { cloneGait, gaitPose, gaitDrawOps } from './gait.js?v=65';
 const EMPTY_DECALS = () => [];
 const effectLimits = {
   projectiles: 96, particles: 24, popups: 20, afterimages: 18, slashes: 24,
@@ -62,7 +62,12 @@ function unitView(source) {
     meleeWeaponAngle: source.meleeWeaponAngle,
     attackMotion: null,
   };
-  if (source.equipment) dest.equipment = { ...source.equipment };
+  if (source.fieldLook) dest.fieldLook={...source.fieldLook,
+    portrait:source.fieldLook.portrait ? {...source.fieldLook.portrait} : null};
+  dest.gender=source.gender;
+  dest.facingAngle=source.facingAngle;
+  if (source.equipment) dest.equipment=Object.fromEntries(Object.entries(source.equipment)
+    .map(([slot,item])=>[slot,item?{...item}:null]));
   // Allied and player locomotion state: copied so replay
   // reproduces exactly the same phase, support foot and pose as the live frame.
   if (source.gait) dest.gait = cloneGait(source.gait);
@@ -73,6 +78,7 @@ function unitView(source) {
   if (source.attackMotion) {
     const {key, elapsed, dir} = source.attackMotion;
     dest.attackMotion = {key, elapsed, dir};
+    if (source.fieldLook) dest.attackMotion.angle=source.attackMotion.angle;
   }
   return dest;
 }
@@ -170,6 +176,18 @@ function blendUnit(u, next, t) {
   }
   if (u.gait && next.gait && u.gait.actor === next.gait.actor && u.facingX === next.facingX) {
     const actor = u.gait.actor, dir = u.facingX >= 0 ? 1 : -1;
+    if (u.fieldLook) {
+      out.stillPlanted={};
+      for(const side of ['near','far']){
+        const p=u.gait.ground?.[side], q=next.gait.ground?.[side];
+        out.stillPlanted[side]=!!(p?.contact && q?.contact && p.pinX===q.pinX && p.pinY===q.pinY);
+      }
+      if(u.attackMotion && u.attackMotion.key===next.attackMotion?.key && next.attackMotion.elapsed>=u.attackMotion.elapsed)
+        out.attackMotion={...u.attackMotion,elapsed:mix(u.attackMotion.elapsed,next.attackMotion.elapsed,t)};
+      for(const key of ['actionAnim','ninjaMeleeAnim','slashAnim','swingAnim']){
+        if(u[key]>0 && next[key]>0 && next[key]<=u[key])out[key]=mix(u[key],next[key],t);
+      }
+    }
     const a = gaitDrawOps(actor,gaitPose(actor,u.gait),null,u.swingAnim);
     const b = gaitDrawOps(actor,gaitPose(actor,next.gait),null,next.swingAnim);
     out.gaitOps = a.map((op,i) => {

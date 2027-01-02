@@ -1,4 +1,4 @@
-import { rigOf } from './gait.js?v=10';
+import { rigOf } from './gait.js?v=65';
 
 // These are drawing poses only. Translation, recovery and immunity belong to BattleWorld.
 // Keys: fraction, hip roll, torso follow, hip shift, far thigh/knee, near thigh/knee,

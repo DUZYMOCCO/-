@@ -1,7 +1,9 @@
 import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=64';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=36';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=65';
+import { openBranchRoom } from './branch-room.js?v=65';
+import { dressFormation } from './branch-pose.js?v=65';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=65';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -66,10 +68,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=53';
-import { BattleRenderer } from './renderer.js?v=47';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=65';
+import { BattleRenderer } from './renderer.js?v=65';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=32';
+import { spriteBank } from './sprites.js?v=65';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -78,6 +80,7 @@ import {
   createSharedStorageRawStore,
   brokenReasonText,
 } from './save-slots.js?v=14';
+
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -249,6 +252,7 @@ export class OboroApp {
     this.slotStore = createDefaultSlotStore();
     this.useSlotWriteLock = true;
     this.slotSession = null;
+    this.costumes = new Map();
     this.activeSlotId = null;
     this.pendingNewSlotId = null;
     this.pendingNewRosterSeed = null;
@@ -478,6 +482,7 @@ export class OboroApp {
               <div class="ob-roster-box">
                 <div class="ob-panel-title" style="margin-bottom:6px; margin-top:8px;">
                   <span>同僚名簿</span>
+                  <button type="button" id="ob-branch-open" aria-haspopup="dialog">戦装束</button>
                   <span id="ob-fallen-count" style="font-size:10px; color:#fca5a5;">戦死 0名</span>
                 </div>
                 <div class="ob-roster-grid" id="ob-roster-grid"></div>
@@ -947,6 +952,9 @@ export class OboroApp {
       sfx.click();
       this.retryBattleFromResult();
     });
+    this.addListener(this.container.querySelector('#ob-branch-open'), 'click', () => {
+      if (this.save) openBranchRoom(this.container,this.save,this.costumes);
+    });
     this.addListener(this.container.querySelector('#ob-forge-strike'), 'pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1280,6 +1288,7 @@ export class OboroApp {
       return false;
     }
     this.slotSession = session;
+    this.costumes?.clear();
     this.activeSlotId = descriptor.id;
     this.save = descriptor.save;
     this.needsJobPick = false;
@@ -1595,6 +1604,7 @@ export class OboroApp {
     this.replayBuffer = null;
     this.replaySession = null;
     this.battleSlotId = null;
+    this.costumes?.clear();
     this.slotSession = null;
     this.activeSlotId = null;
     this.pendingNewSlotId = null;
@@ -2874,6 +2884,7 @@ export class OboroApp {
       onFinish: (result) => { if (this.world === battle) this.onBattleFinish(result); },
     });
     this.world = battle;
+    if(this.costumes?.size) dressFormation(this.world,this.costumes);
     this.world.visible = !document.hidden;
     this._retreatShown = null;
     const job = heroClassDef(heroClassOf(this.save)).id;

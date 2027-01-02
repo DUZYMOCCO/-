@@ -1,11 +1,13 @@
 import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
+import { FieldFigures } from './branch-field.js?v=65';
+import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=65';
 import { Scenery } from './scenery.js?v=53';
-import { NightArt, drawEyes } from './night-art.js?v=54';
+import { NightArt, drawEyes } from './night-art.js?v=65';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
-import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=2';
+import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
-import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=5';
+import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=65';
 import { ReplayScenery } from './replay-scenery.js?v=14';
 import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
 /**
@@ -15,12 +17,12 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=13';
-import { spriteBank } from './sprites.js?v=32';
+import { spriteBank } from './sprites.js?v=65';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
-import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=10';
+import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
-import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=5';
+import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=65';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;
@@ -127,6 +129,8 @@ export class BattleRenderer {
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.scenery = new URLSearchParams(window.location.search).get('astraScenery') === '0' ? null : new Scenery();
     this.lighting = new NightArt();
+    this.figures=new FieldFigures();
+    loadBranchArt().catch(()=>{});
     this.replayScenery = new ReplayScenery(new URLSearchParams(window.location.search).get('depthScenery') !== '0');
     this.legacyFieldTrees = new URLSearchParams(window.location.search).get('fieldTrees') === 'legacy';
 
@@ -360,6 +364,7 @@ export class BattleRenderer {
 
     // Paint before combat markers; maintain the old terrain while the WebP decodes.
     const lit = this.lighting;
+    this.figures.begin(lit,world.time,!!this.reducedMotion?.matches);
     const hw = this.viewW / (2 * cameraScale) + 24, hh = this.viewH / (2 * cameraScale) + 24;
     const painted = scenery?.ready;
     if (painted) {
@@ -376,6 +381,8 @@ export class BattleRenderer {
     if (world.replayPlayback) this.replayScenery.draw(ctx, world, this.viewW, this.viewH, this.dpr, this.reducedMotion?.matches);
     if (painted && lit.active) {
       const cast = (u, key) => {
+        const figure=this.figures.get(u);
+        if(figure)return this.figures.cast(ctx,figure);
         const sp = spriteBank.get(key);
         if (sp) lit.cast(ctx, u, sp.img, sp.drawH * sp.aspect, sp.drawH, sp.footPad);
       };
@@ -412,7 +419,9 @@ export class BattleRenderer {
       ctx.globalAlpha = t * 0.5;
       ctx.translate(af.x, af.y);
       ctx.scale(af.facingX, 1);
-      if (sp) {
+      const hero=this.figures.get(world.player);
+      if(hero)this.figures.trace(ctx,hero);
+      else if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
         const variant=heroClass==='soldier'&&soldierWeaponPose(world.player);
@@ -735,7 +744,8 @@ export class BattleRenderer {
     const face = spriteBank.archerFaceFor(d.unit, false);
     this.peerFallArt ||= new WeakMap();
     if (!this.peerFallArt.has(d) && lower > 0) this.peerFallArt.set(d, corpse);
-    const settled = this.peerFallArt.get(d);
+    const dressedPeer=d.unit.fieldLook && artReady();
+    const settled = !dressedPeer && this.peerFallArt.get(d);
 
     ctx.save();
     ctx.globalAlpha = d.pending ? 1 : clamp01(d.life / .50);
@@ -786,7 +796,10 @@ export class BattleRenderer {
       ctx.scale(1, 1 - .53 * fall + .06 * Math.sin(fall * Math.PI));
       ctx.rotate(-.16 * buckle - 1.26 * fall);
       ctx.scale(1 - .12 * buckle, 1 - .22 * buckle);
-      if (sp && face) {
+      if (dressedPeer) {
+        const person={...d.unit,x:0,y:0,facingX:1,fieldLook:{...d.unit.fieldLook,unarmed:age>=.18||reduced}};
+        drawBranch(ctx,person,0,true);
+      } else if (sp && face) {
         const h = sp.drawH * ALLY_MOTIONS.bow.bodyRatio / .66;
         const w = h * face.cellW / face.cellH;
         ctx.drawImage(face.img, 3 * face.cellW, 0, face.cellW, face.cellH, -w / 2, -h * .90 + 2, w, h);
@@ -1157,7 +1170,72 @@ export class BattleRenderer {
     if (!isPlayer) this.drawHumanStatus(ctx,u,world,u.y-height);
   }
 
+  humanGround(ctx,u,isPlayer,world,rank) {
+    const {x,y}=u;
+    this.drawGroundShadow(ctx, x, y, isPlayer ? 24 : u.isOfficer ? 26 : 21, 0.44);
+
+    if (isPlayer) {
+      ctx.save();
+      ctx.translate(x, y + 2);
+      ctx.scale(1, GROUND_SQUASH);
+      const unified = world.stats.harmony.mode === 'unified';
+      ctx.strokeStyle = unified ? '#67e8f9' : '#fde047';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (rank.appearanceTier >= 3) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const ag = ctx.createRadialGradient(x, y - 40, 6, x, y - 40, 56);
+        ag.addColorStop(0, rank.appearanceTier >= 4 ? 'rgba(251, 191, 36, 0.3)' : 'rgba(56, 189, 248, 0.24)');
+        ag.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(x, y - 40, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  timingCue(ctx,u,isPlayer,playerSlash,heroClass,dir,grip) {
+    const {x,y}=u;
+    // Readable muted cue at the sword hand during the recovery/stance timing window.
+    if (isPlayer && playerSlash && u.slashAnim > 0 && !u.slashTimingConsumed && slashCanEnhanceNext(u)) {
+      const grade = slashTimingGrade(u.slashAnim);
+      if (grade === 'good' || grade === 'perfect') {
+        const hand = grip || heroHandPoint(heroClass, x, y, dir);
+        const perfect = grade === 'perfect';
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = perfect ? 'rgba(253, 224, 71, 0.92)' : 'rgba(226, 232, 240, 0.68)';
+        ctx.lineWidth = perfect ? 2.4 : 1.4;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y - 3, perfect ? 7.5 : 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(hand.x - (perfect ? 11 : 8), hand.y - 3);
+        ctx.lineTo(hand.x + (perfect ? 11 : 8), hand.y - 3);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
   drawHumanUnit(ctx, u, isPlayer, world) {
+    const figure=this.figures.get(u);
+    if (figure) {
+      const {p,dir}=figure;
+      this.humanGround(ctx,u,isPlayer,world,world.stats.rank);
+      this.figures.draw(ctx,figure);
+      this.timingCue(ctx,u,isPlayer,u.heroClass==='soldier',u.heroClass,dir,
+        {x:u.x+dir*p.grip.x,y:u.y+p.grip.y});
+      if(!isPlayer)this.drawHumanStatus(ctx,u,world,u.y+p.neck.y-30);
+      return;
+    }
     const reaction=combatReactionView(u,!!this.reducedMotion?.matches);
     const classForReaction=isPlayer?(world.stats?.heroClass || u.heroClass || 'soldier'):null;
     if (reaction) {
@@ -1194,34 +1272,7 @@ export class BattleRenderer {
     const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 9 * dir : 0;
     const skew = (!isBow && !isNinja && isMoving ? Math.sin(u.walkPhase) * 0.055 : 0) + (swingProgress > 0 ? -0.14 : 0);
 
-    this.drawGroundShadow(ctx, x, y, isPlayer ? 24 : u.isOfficer ? 26 : 21, 0.44);
-
-    if (isPlayer) {
-      ctx.save();
-      ctx.translate(x, y + 2);
-      ctx.scale(1, GROUND_SQUASH);
-      const unified = world.stats.harmony.mode === 'unified';
-      ctx.strokeStyle = unified ? '#67e8f9' : '#fde047';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 28, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      if (rank.appearanceTier >= 3) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const ag = ctx.createRadialGradient(x, y - 40, 6, x, y - 40, 56);
-        ag.addColorStop(0, rank.appearanceTier >= 4 ? 'rgba(251, 191, 36, 0.3)' : 'rgba(56, 189, 248, 0.24)');
-        ag.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.fillStyle = ag;
-        ctx.beginPath();
-        ctx.arc(x, y - 40, 56, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
+    this.humanGround(ctx,u,isPlayer,world,rank);
     const key = !isPlayer&&u.weapon==='talisman'&&fieldHeadSlot(u)>=0?'officer_mio':spriteBank.keyForHuman(u,isPlayer);
     const sp = spriteBank.get(key);
     const flash = u.hurtFlash > 0 && !(u.reactionGrace > .26);
@@ -1315,26 +1366,7 @@ export class BattleRenderer {
     }
     ctx.restore();
 
-    // Readable muted cue at the sword hand during the recovery/stance timing window.
-    if (isPlayer && playerSlash && u.slashAnim > 0 && !u.slashTimingConsumed && slashCanEnhanceNext(u)) {
-      const grade = slashTimingGrade(u.slashAnim);
-      if (grade === 'good' || grade === 'perfect') {
-        const hand = heroHandPoint(heroClass, x, y, dir);
-        const perfect = grade === 'perfect';
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = perfect ? 'rgba(253, 224, 71, 0.92)' : 'rgba(226, 232, 240, 0.68)';
-        ctx.lineWidth = perfect ? 2.4 : 1.4;
-        ctx.beginPath();
-        ctx.arc(hand.x, hand.y - 3, perfect ? 7.5 : 5.5, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(hand.x - (perfect ? 11 : 8), hand.y - 3);
-        ctx.lineTo(hand.x + (perfect ? 11 : 8), hand.y - 3);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
+    this.timingCue(ctx,u,isPlayer,playerSlash,heroClass,dir);
 
     if (isPlayer) {
       this.drawEquippedGearOverlay(ctx, u, gaitActor && gaitAtlas ? carryPose : null, !aimed && gaitActor === 'hero' && !!gaitAtlas);
@@ -2345,7 +2377,7 @@ export class BattleRenderer {
           if (faceReady && !this.reducedMotion?.matches) painted = bow.tile;
           else if (spriteBank.allyMotion.bow && !this.reducedMotion?.matches) painted = 'shared';
         }
-        const f = bowVisualFrame(pr, painted, bow.style === 'hero' ? world.player : null);
+        const f = this.figures.arrow(pr) || bowVisualFrame(pr, painted, bow.style === 'hero' ? world.player : null);
         ctx.translate(f.x, f.y);
         ctx.rotate(f.angle);
         const tip = f.length;

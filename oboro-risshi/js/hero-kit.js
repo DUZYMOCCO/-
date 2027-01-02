@@ -1,4 +1,4 @@
-import { gaitPose, rigOf } from './gait.js?v=10';
+import { gaitPose, rigOf } from './gait.js?v=65';
 
 /**
  * 朧京立志伝 — 主人公の職キットの表示・解放位置の共通データ

@@ -555,10 +555,10 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   assert.match(renderer, /u\.slashEnhanced/);
   assert.match(worldSrc, /bound: 'player'/);
   assert.match(worldSrc, /if \(pt\.bound === 'player' && this\.player\)/);
-  assert.match(sw, /version: 'v64'/);
-  assert.match(sw, /gameVersion: '0\.11\.1'/);
-  assert.match(index, /ui\.js\?v=64/);
-  assert.match(index, /oboro-risshi\.css\?v=38/);
+  assert.match(sw, /version: 'v65'/);
+  assert.match(sw, /gameVersion: '0\.12\.0'/);
+  assert.match(index, /ui\.js\?v=65/);
+  assert.match(index, /oboro-risshi\.css\?v=39/);
 });
 
 

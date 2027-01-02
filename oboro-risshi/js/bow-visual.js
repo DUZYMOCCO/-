@@ -1,5 +1,5 @@
 /** Fictional game's painted bow poses. Simulation coordinates, aim and collision stay separate. */
-import { heroHandPoint } from './hero-kit.js?v=5';
+import { heroHandPoint } from './hero-kit.js?v=65';
 
 // Pixel marks read from the actual converted WebP release paintings, not their canvas centers.
 // Static red/green art shares the same 133x237 source and its drawn string apex.
@@ -20,6 +20,7 @@ const smoothstep = t => t*t*(3-2*t);
 
 export function bowLaunchFor(unit, style, dir, angle, life) {
   return {
+    ...(unit.fieldLook ? {actorId:unit.id} : {}),
     x: unit.x, y: unit.y, dir: dir >= 0 ? 1 : -1, angle, life, style,
     tile: style === 'ally' && unit.isPeer && !unit.isStoryNpc && !unit.isOfficer
       && unit.appearance?.role === 'archer' && [10, 11].includes(unit.appearance?.tile)

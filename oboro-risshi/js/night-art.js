@@ -169,7 +169,7 @@ export class NightArt {
     else paint(ctx, x, y, w, h);
   }
 
-  cast(ctx, obj, img, w, h, pad, frame) {
+  cast(ctx, obj, img, w, h, pad, frame, liveMask) {
     if (!this.active || obj.castShadow === false) return;
     const { dx, dy, strength } = this.sample(obj);
     if (strength < 0.08 || Math.abs(dx) + Math.abs(dy) < 0.09) return;
@@ -180,7 +180,7 @@ export class NightArt {
     const norm = Math.hypot(dx, dy);
     ctx.transform(side * dy / norm, -side * dx * 0.62 / norm, dx * 1.45, dy * 0.94, 0, 0);
     ctx.globalAlpha = strength * 0.51;
-    ctx.drawImage(this.surface(img, frame).shadow, -w / 2, -h + pad, w, h);
+    ctx.drawImage(liveMask || this.surface(img, frame).shadow, -w / 2, -h + pad, w, h);
     ctx.restore();
   }
 

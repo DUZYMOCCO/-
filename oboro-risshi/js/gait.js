@@ -348,6 +348,7 @@ export function gaitActorFor(u, isPlayer) {
   // Never substitute a generic animation for another officer's painting.
   if (!u || u.isOfficer || u.id === 'toudou' || u.id === 'mio') return null;
   if (isShinobiWeapon(u.weapon)) return shinobiActorFor(u);
+  if (u.isPeer && u.weapon === 'talisman') return 'mio';
   return u.weapon === 'spear' ? 'spear' : u.weapon === 'katana' ? 'sword' : null;
 }
 
@@ -624,7 +625,7 @@ function nextBrakeStage(g, P, stepped) {
   // feet, settle back over the mirrored original stance.
   if (square) g.pelvisOff = 0;
   const off = g.pelvisOff;
-  const rest = { near: P.restNear + off, far: P.restFar + off };
+  const rest = { near: (g.restNear ?? P.restNear) + off, far: (g.restFar ?? P.restFar) + off };
   const from = {
     near: { x: b.to.near.x, lift: 0, pitch: 0 },
     far: { x: b.to.far.x, lift: 0, pitch: 0 },
@@ -864,6 +865,11 @@ export function gaitContactPoint(actor, leg, pitch, index, out = {}) {
 /** Advance the presentation controller after collision, then pin the active sole in map X/Y. */
 export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
   const moved = Math.hypot(dx,dy), actual = g.dist, previousDir = g.dir;
+  if (g.restNear!=null && dt>0) {
+    // Smoothed visual speed only. The physical pins still use displacement.
+    const target=Math.min(1,Math.max(0,(moved/dt-62)/85));
+    g.runMix=(g.runMix||0)+(target-(g.runMix||0))*Math.min(1,dt*12);
+  }
   let ground = g.ground;
   const previousSquare = g.brake?.squareLeg;
   let mixX = ground?.mixX ?? 1, mixY = ground?.mixY ?? 0;
@@ -885,7 +891,7 @@ export function stepGaitWorld(g, dt, x, y, dx, dy, options = {}) {
   ground.mixX = mixX; ground.mixY = mixY;
   for (const leg of LEGS) {
     const f = pose[leg], foot = ground[leg];
-    const rest = leg === 'near' ? P.restNear : P.restFar;
+    const rest = leg === 'near' ? g.restNear ?? P.restNear : g.restFar ?? P.restFar;
     const travel = f.x - rest;
     const raw = ankleTarget(rig, leg, rest + travel * mixX, f.lift, f.pitch, _ankleFrom);
     const squareLeg = g.brake?.squareLeg === leg || (moved <= .015 && previousSquare === leg && f.contact);

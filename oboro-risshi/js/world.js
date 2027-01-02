@@ -1,6 +1,7 @@
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
-import { bowLaunchFor } from './bow-visual.js?v=5';
+import { bowLaunchFor } from './bow-visual.js?v=65';
+import { dressFormation } from './branch-pose.js?v=65';
 import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
@@ -8,12 +9,12 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
 import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=46';
 import { heroClassOf, heroClassDef } from './gear.js?v=6';
-import { heroReleasePoint } from './hero-kit.js?v=5';
+import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=12';
-import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=10';
+import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=65';
 import {
   isShinobiWeapon, NINJA_WEAPONS, NINJA_TOOLS, ALLY_HEAL,
   isHealerWeapon, healCooldownFor, healAmountFor, pickHealTarget,
@@ -279,6 +280,7 @@ export class BattleWorld {
     this.pillars = (stage.pillars || []).map(p => ({ ...p }));
 
     this.spawnInitialAllies();
+    dressFormation(this);
     this.initialAllyCount = this.allies.length;
     this.initAmbient();
     this.prepareWave(0);
@@ -373,7 +375,7 @@ export class BattleWorld {
           const roleLabel = item.weapon === 'bow' ? '弓' : ninjaDef ? ninjaDef.role : item.weapon === 'spear' ? '槍' : '太刀';
           this.allies.push({
             id: item.id, peerId: item.id, name: item.name, displayName: label,
-            appearance: item.appearance, gender: item.gender,
+            appearance: item.appearance, gender: item.gender, equipment: item.equipment,
             epithet: item.epithet || '', survived: item.survived || 0,
             role: roleLabel,
             weapon: item.weapon, soldierWeapon: peerSoldierSpecialty(item), x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
@@ -847,7 +849,8 @@ export class BattleWorld {
     const effect = {
       kind: 'human',
       unit: { id: ally.id, weapon: ally.weapon, isPeer: permanentPeer,
-        appearance: ally.appearance, gender: ally.gender },
+        appearance: ally.appearance, gender: ally.gender, fieldLook: ally.fieldLook,
+        equipment: ally.equipment, soldierWeapon: ally.soldierWeapon },
       permanentPeer,
       pending,
       confirmedLife: permanentPeer && !pending ? life : null,

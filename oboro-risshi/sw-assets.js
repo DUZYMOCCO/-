@@ -1,13 +1,24 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v64',
-  gameVersion: '0.11.1',
+  version: 'v65',
+  gameVersion: '0.12.0',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
     'css/oboro-risshi.css',
     'js/index.js',
+    'js/branch-art.js',
+    'js/branch-pose.js',
+    'js/branch-field.js',
+    'js/branch-room.js',
+    'js/branch-heads.js',
+    'assets/branches/arms.webp',
+    'assets/branches/base.webp',
+    'assets/branches/cleric.webp',
+    'assets/branches/garb.webp',
+    'assets/branches/heads.webp',
+    'assets/branches/trim.webp',
     'js/build-version.js',
     'js/save-slots.js',
     'js/data.js',
