@@ -2,6 +2,7 @@ import { createLastStand, lastStandHit, updateLastStand } from './last-stand.js?
 import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, shouldDropSecretSeal } from './rare-boss-loot.js?v=1';
 import { creditSpecialization, earnedSpecializations, specializationOf, specializedPrimary } from './specialization.js?v=1';
 import { specializationRuntime, mitigateSpecializationHit, recordSpecializationControl, onClassUpBarrier, onSpecializationContact, pushClassUpArrow } from './specialization-combat.js?v=1';
+import { normalizeSecretArt, secretArtForTrigger } from './secret-arts.js?v=1';
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
 import { bowLaunchFor } from './bow-visual.js?v=65';
@@ -197,6 +198,7 @@ export class BattleWorld {
       id: 'player',
       heroClass: this.heroClass,
       ...specializationRuntime(save, this.heroClass),
+      ...normalizeSecretArt(save, this.heroClass),
       weapon: this.heroClassDef.weapon,
       soldierWeapon: this.heroClass === 'soldier' ? normalizeSoldierWeapon(save?.soldierWeapon) : 'sword',
       meleeWeaponTime: 0,
@@ -388,7 +390,8 @@ export class BattleWorld {
           this.allies.push({
             id: item.id, peerId: item.id, name: item.name, displayName: label,
             appearance: item.appearance, gender: item.gender,
-            ...specializationRuntime(item, peerClassOf(item)), equipment: item.equipment,
+            ...specializationRuntime(item, peerClassOf(item)),
+            ...normalizeSecretArt(item, peerClassOf(item)), equipment: item.equipment,
             epithet: item.epithet || '', survived: item.survived || 0,
             role: roleLabel,
             weapon: item.weapon, soldierWeapon: peerSoldierSpecialty(item), x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
@@ -1304,6 +1307,7 @@ export class BattleWorld {
     if (rel.type === 'arrow') {
       proj.bowLaunch = bowLaunchFor(p, 'hero', rel.facingX, rel.angle, proj.life);
       pushClassUpArrow(this,proj,p);
+      this.useSecretArt(p, 'arrow-release', { projectile: proj });
     } else this.projectiles.push(proj);
     this.spawnBurst(point.x, point.y, rel.type === 'ofuda' ? '#38bdf8' : '#f1f5f9', 4, 65, 2.6);
     if (rel.type === 'ofuda') sfx.talisman();
@@ -1576,6 +1580,7 @@ export class BattleWorld {
 
     let ralliedCount = 0;
     let firstHealed = null;
+    let pulseTarget = null, pulseAmount = 0;
     for (const a of this.allies) {
       if (!a.alive) continue;
       if (dist(p.x, p.y, a.x, a.y) <= rad * 1.15) {
@@ -1583,8 +1588,9 @@ export class BattleWorld {
         a.hp = Math.min(a.maxHp, a.hp + this.stats.barrierHeal * 1.3);
         if (this.heroClass === 'caster' && this.classMeritCredit && a.hp > before) {
           this.classMeritCredit.healed = Math.min(280, this.classMeritCredit.healed + a.hp - before);
-          if(a.hp-before>=4) { creditSpecialization(p,'heal',a.id); firstHealed??=a; }
+          if (a.hp - before >= 4) { creditSpecialization(p, 'heal', a.id); firstHealed ??= a; }
         }
+        if (!pulseTarget && a.hp > before) { pulseTarget = a; pulseAmount = a.hp - before; }
         if (a.fearTimer > 0) {
           a.fearTimer = 0;
           ralliedCount++;
@@ -1594,6 +1600,8 @@ export class BattleWorld {
       }
     }
     onClassUpBarrier(this,p,firstHealed);
+    this.useSecretArt(p, 'barrier-placed');
+    if (pulseTarget) this.useSecretArt(p, 'ally-healed', { target: pulseTarget, amount: pulseAmount });
     if (ralliedCount > 0) {
       this.battleMerit += ralliedCount * 8;
       this.addPopup(p.x, p.y - 72, '鼓舞!', '#fde68a', 17, 0.9);
@@ -1709,6 +1717,119 @@ export class BattleWorld {
     return candidates.slice(0, count);
   }
 
+  secretArtFriends(actor) {
+    return [this.player, ...this.allies].filter(a => a !== actor && a.alive !== false && a.hp > 0);
+  }
+
+  // The base class-up defense is never spent by a hit absorbed by a secret art.
+  mitigateClassHit(target, amount) {
+    if (amount > 0 && target.secretShieldUntil > this.specializationTime && target.secretShieldCharges > 0) {
+      target.secretShieldCharges--;
+      this.spawnBurst(target.x, target.y - 18, '#e2d4f4', 3, 62, 2.4);
+      return Math.max(1, Math.round(amount * (1 - target.secretShieldReduction)));
+    }
+    return mitigateSpecializationHit(this, target, amount);
+  }
+
+  useSecretArt(actor, trigger, { target, center = target ?? actor, amount = 0, projectile } = {}) {
+    if (this.state !== 'playing' || !actor?.secretArt || !(actor.hp > 0) || actor.alive === false) return false;
+    const now = this.specializationTime;
+    const recipe = secretArtForTrigger(actor, actor.specializationClass, trigger, now, actor.secretArtReadyAt ?? 0);
+    if (!recipe) return false;
+    const { effect } = recipe;
+    const distance = unit => dist(center.x, center.y, unit.x, unit.y);
+    const within = (units, filter) => units.filter(unit => filter(unit) && distance(unit) <= effect.radius)
+      .sort((a,b) => distance(a) - distance(b)).slice(0, effect.targets);
+    const foes = filter => within(this.enemies, e => e !== target && e.alive && e.hp > 0 && filter(e));
+    const owner = actor === this.player ? 'player' : actor;
+    let color = '#e6c1ff';
+    switch (effect.kind) {
+      case 'sweep':
+      case 'trap-burst': {
+        if (!(amount > 0)) return false;
+        const hits = foes(() => true);
+        if (!hits.length) return false;
+        color = effect.kind === 'sweep' ? '#fda4af' : '#f1bc8c';
+        for (const e of hits) {
+          const result = computeDamage({ baseDamage: amount * effect.damageRatio, kind: 'physical',
+            targetIsYokai: e.isYokai, targetWard: e.ward, targetBroken: e.brokenTimer > 0,
+            harmony: actor === this.player ? this.stats.harmony : undefined });
+          // No attackKind: a secret art cannot recursively generate class or secret arts.
+          this.applyEnemyDamage(e, result, Math.atan2(e.y-center.y,e.x-center.x), 43, owner);
+        }
+        break;
+      }
+      case 'guard': {
+        const recipients = trigger === 'survive-melee'
+          ? [actor, ...within(this.secretArtFriends(actor), () => true).slice(0, effect.targets - 1)]
+          : within([actor, ...this.secretArtFriends(actor)], () => true);
+        for (const a of recipients) {
+          a.secretShieldCharges = Math.max(a.secretShieldUntil > now ? a.secretShieldCharges : 0, effect.hits);
+          a.secretShieldUntil = now + effect.duration;
+          a.secretShieldReduction = effect.damageReduction;
+        }
+        break;
+      }
+      case 'pierce':
+        if (!projectile?.classUpArrow) return false;
+        projectile.classUpArrow.remaining += effect.bonusPierce;
+        projectile.classUpArrow.damageRatio = effect.pierceDamageRatio;
+        break;
+      case 'fan': {
+        if (projectile?.kind !== 'arrow' || effect.extraArrows !== 2) return false;
+        const aim = Math.atan2(projectile.vy, projectile.vx);
+        const speed = Math.hypot(projectile.vx, projectile.vy);
+        // The base fan occupies ±.21; place one extra outside each edge, not over it.
+        for (const turn of [-effect.outerAngle, effect.outerAngle]) {
+          this.projectiles.push({ ...projectile, vx: Math.cos(aim + turn) * speed,
+            vy: Math.sin(aim + turn) * speed, dmg: projectile.dmg * effect.extraDamageRatio });
+        }
+        break;
+      }
+      case 'ward-burst': {
+        const hits = foes(e => e.isYokai && e.ward > 0);
+        if (!hits.length) return false;
+        color = '#96e5ff';
+        for (const e of hits) {
+          const wardDamage = Math.min(e.ward, effect.wardDamage);
+          this.applyEnemyDamage(e, { wardDamage, totalHpDamage: 0, brokeWard: e.ward <= wardDamage,
+            spiritIneffective: false, resisted: false, wardOnly: true }, 0, 0, owner);
+        }
+        break;
+      }
+      case 'heal-pulse': {
+        if (!(amount > 0) || target === actor) return false;
+        const people = within(this.secretArtFriends(actor), a => a !== target && a.hp < a.maxHp);
+        if (!people.length) return false;
+        color = '#a7f3d0';
+        for (const a of people) {
+          const healed = Math.min(a.maxHp - a.hp, amount * effect.healRatio, effect.healCap);
+          a.hp += healed;
+          this.addPopup(a.x, a.y - 48, '+' + Math.max(1, Math.round(healed)), color, 13, .65);
+        }
+        break;
+      }
+      case 'bind-pulse': {
+        const hits = foes(e => !(e.slowTimer > 0) && !(e.disruptedTimer > 0));
+        if (!hits.length) return false;
+        color = '#b5c9ff';
+        for (const e of hits) {
+          e.slowTimer = effect.duration;
+          e.slowFactor = .38;
+          e.disruptedTimer = effect.duration;
+        }
+        break;
+      }
+      default: return false;
+    }
+    actor.secretArtReadyAt = now + effect.cooldown;
+    actor.secretArtCue = recipe.id;
+    actor.secretArtCueUntil = this.time + .75;
+    this.shockwaves.push({ x: center.x, y: center.y, radius: effect.radius ?? 44, color, life: .46, maxLife: .46 });
+    this.addPopup(center.x, center.y - 62, recipe.name, color, 16, .85);
+    return true;
+  }
+
   applyEnemyDamage(e, res, knockAngle, knockPower, killerActor, attackKind, origin) {
     if (!e.alive) return;
     if (e.lastStand) {
@@ -1758,16 +1879,36 @@ export class BattleWorld {
     const fromPlayer = killerActor === 'player';
     if (attackKind && (hpBefore>e.hp || wardBefore>(e.ward||0))) {
       const actor=fromPlayer?this.player:killerActor;
-      if(actor?.specializationTraining) onSpecializationContact(this,actor,e,attackKind,{
-        hp:hpBefore-e.hp,ward:wardBefore-(e.ward||0),broke:wardBefore>0&&!(e.ward>0),
-        distance:dist(origin?.x??actor.x,origin?.y??actor.y,e.x,e.y),
-      },(secondary,kind,damage,knock)=>{
-        const follow=computeDamage({baseDamage:damage,kind,targetIsYokai:secondary.isYokai,
-          targetWard:secondary.ward,targetBroken:secondary.brokenTimer>0,harmony:fromPlayer?this.stats.harmony:undefined});
-        this.applyEnemyDamage(secondary,follow,Math.atan2(secondary.y-actor.y,secondary.x-actor.x),knock,killerActor);
-      });
+      if (actor?.specializationTraining) {
+        const healing = attackKind === 'spirit' && actor.secretArt === 'returningSpring'
+          ? this.secretArtFriends(actor).filter(a => a.hp < a.maxHp).map(a => [a,a.hp]) : null;
+        const beforeWardCue = actor.specializationReadyAt;
+        const wasHindered = e.slowTimer > 0 || e.disruptedTimer > 0;
+        onSpecializationContact(this, actor, e, attackKind, {
+          hp: hpBefore - e.hp, ward: wardBefore - (e.ward || 0), broke: wardBefore > 0 && !(e.ward > 0),
+          distance: dist(origin?.x ?? actor.x, origin?.y ?? actor.y, e.x, e.y),
+        }, (secondary, kind, damage, knock) => {
+          const follow = computeDamage({ baseDamage: damage, kind, targetIsYokai: secondary.isYokai,
+            targetWard: secondary.ward, targetBroken: secondary.brokenTimer > 0, harmony: fromPlayer ? this.stats.harmony : undefined });
+          this.applyEnemyDamage(secondary, follow, Math.atan2(secondary.y-actor.y,secondary.x-actor.x),knock,killerActor);
+        });
+        if (attackKind === 'melee' && hpBefore > e.hp) {
+          this.useSecretArt(actor, 'melee-hit', { target: e, amount: hpBefore - e.hp });
+        }
+        if (attackKind === 'spirit' && e.isYokai && wardBefore > 0 && !(e.ward > 0)) {
+          this.useSecretArt(actor, 'ward-break', { target: e });
+        }
+        if (actor !== this.player && actor.specializationCue === 'ward' && actor.specializationReadyAt !== beforeWardCue) {
+          this.useSecretArt(actor, 'barrier-placed');
+        }
+        const success = healing?.find(([a, hp]) => a.hp > hp);
+        if (success) this.useSecretArt(actor, 'ally-healed', { target: success[0], amount: success[0].hp - success[1] });
+        if (attackKind === 'throw' && e.hp > 0 && !wasHindered && (e.slowTimer > 0 || e.disruptedTimer > 0)) {
+          this.useSecretArt(actor, 'enemy-hindered', { target: e });
+        }
+      }
     }
-    if (fromPlayer) {
+    if (fromPlayer && !res.wardOnly) {
       let spiritGain = res.spiritIneffective ? 0 : this.stats.spiritGainPerHit * (res.resisted ? 0.4 : 1);
       if (this._slashSpiritCap > 0) {
         const remain = Math.max(0, this._slashSpiritCap - (this._slashSpiritGained || 0));
@@ -1871,14 +2012,17 @@ export class BattleWorld {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
     const guard = Math.min(0.5, Math.max(0, Number(this.stats?.guard) || 0));
-    const incoming=meleeEnemy || impulse>0 ? mitigateSpecializationHit(this,p,amount) : amount;
+    const incoming=meleeEnemy || impulse>0 ? this.mitigateClassHit(p, amount) : amount;
     const dmg = Math.max(1, Math.round(incoming * (1 - guard)));
     const before = p.hp;
     p.hp = Math.max(0, p.hp - dmg);
     const endured = this.classMeritCredit?.endured;
     if (this.heroClass === 'soldier' && p.hp > 0 && p.hp < before && meleeEnemy?.alive &&
         meleeEnemy.id != null && endured?.size < 15) endured.add(meleeEnemy.id);
-    if(meleeEnemy?.alive&&p.hp>0&&p.hp<before)creditSpecialization(p,'guard',meleeEnemy.id);
+    if (meleeEnemy?.alive && p.hp > 0 && p.hp < before) {
+      creditSpecialization(p, 'guard', meleeEnemy.id);
+      this.useSecretArt(p, 'survive-melee');
+    }
     p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
     p.hurtFlash = 0.22;
     this.shake = Math.max(this.shake, 6);
@@ -2451,8 +2595,10 @@ export class BattleWorld {
         life,
         radius: 7,
       };
-      if(a.weapon==='bow')pushClassUpArrow(this,shot,a);
-      else this.projectiles.push(shot);
+      if (a.weapon === 'bow') {
+        pushClassUpArrow(this,shot,a);
+        this.useSecretArt(a, 'arrow-release', { projectile: shot });
+      } else this.projectiles.push(shot);
     } else if (isShinobiWeapon(a.weapon)) {
       // Weaker, shorter-range fictional thrown weapon released from the throw hand.
       const def = NINJA_WEAPONS[a.weapon];
@@ -2543,6 +2689,7 @@ export class BattleWorld {
       this.addPopup(e.x, e.y - (e.radius || 14) - 26, '封じ!', '#fef3c7', 14, 0.65);
       creditMastery(owner, 'trap', 1);
       recordSpecializationControl(owner,e);
+      this.useSecretArt(owner, 'enemy-hindered', { target: e });
     }
     return true;
   }
@@ -2639,11 +2786,13 @@ export class BattleWorld {
               this.shockwaves.push({x:c.x,y:c.y,radius:53,color:'#e9b28e',life:.39,maxLife:.39});
               const around=this.enemies.filter(t=>t.alive&&dist(c.x,c.y,t.x,t.y)<57).slice(0,3);
               const actor=c.owner===this.player?'player':c.owner;
+              const amount = c.owner.atk ? c.owner.atk * 1.35 : this.stats.slashDmg * 1.27;
               for(const nearby of around) {
-                const damage=computeDamage({baseDamage:c.owner.atk?c.owner.atk*1.35:this.stats.slashDmg*1.27,
+                const damage=computeDamage({baseDamage:amount,
                   kind:'physical',targetIsYokai:nearby.isYokai,targetWard:nearby.ward,targetBroken:nearby.brokenTimer>0});
                 this.applyEnemyDamage(nearby,damage,Math.atan2(nearby.y-c.y,nearby.x-c.x),55,actor);
               }
+              this.useSecretArt(c.owner, 'shadow-seal-trigger', { target: e, center: c, amount });
             }
             this.addPopup(e.x, e.y - (e.radius || 14) - 20, '鈍!', '#cbd5e1', 12, 0.55);
             break;
@@ -2664,6 +2813,7 @@ export class BattleWorld {
         if (this.heroClass === 'shinobi' && e.alive && e.id != null && newlyAffected) {
           if(smoke?.size<18)smoke.add(e.id);
           recordSpecializationControl(this.player,e);
+          this.useSecretArt(this.player, 'enemy-hindered', { target: e });
         }
         e.smokeAffectedTimer=.28;
         e.slowTimer = Math.max(e.slowTimer || 0, c.slowDuration || 0.7);
@@ -2901,8 +3051,11 @@ export class BattleWorld {
       this.damagePlayer(enemy.atk, enemy);
       return;
     }
-    const taken = peerPhysicalHit(target, mitigateSpecializationHit(this,target,enemy.atk), true);
-    if(taken>0&&target.hp>0)creditSpecialization(target,'guard',enemy.id);
+    const taken = peerPhysicalHit(target, this.mitigateClassHit(target, enemy.atk), true);
+    if (taken > 0 && target.hp > 0) {
+      creditSpecialization(target, 'guard', enemy.id);
+      this.useSecretArt(target, 'survive-melee');
+    }
     target.hurtFlash = .16;
     this.startImpactReaction(target, taken, Math.atan2(target.y - enemy.y, target.x - enemy.x), 58);
     if (target.hp <= 0) this.handleAllyDeath(target);
@@ -3038,8 +3191,11 @@ export class BattleWorld {
               this.damagePlayer(e.atk, e);
               if (this.state !== 'playing') return;
             } else {
-              const taken = peerPhysicalHit(target, mitigateSpecializationHit(this,target,e.atk), true);
-              if(taken>0&&target.hp>0)creditSpecialization(target,'guard',e.id);
+              const taken = peerPhysicalHit(target, this.mitigateClassHit(target, e.atk), true);
+              if (taken > 0 && target.hp > 0) {
+                creditSpecialization(target, 'guard', e.id);
+                this.useSecretArt(target, 'survive-melee');
+              }
               target.hurtFlash = 0.16;
               this.startImpactReaction(target, taken, Math.atan2(target.y - e.y, target.x - e.x), e.isBoss ? 110 : 70);
               if (target.hp <= 0) this.handleAllyDeath(target);
@@ -3133,7 +3289,7 @@ export class BattleWorld {
             if(pr.classUpArrow?.remaining>0) {
               pr.classUpArrow.hits.add(e.id);
               pr.classUpArrow.remaining--;
-              pr.dmg*=.76;
+              pr.dmg *= pr.classUpArrow.damageRatio ?? .76;
             } else consumed=true;
             break;
           }
@@ -3161,7 +3317,7 @@ export class BattleWorld {
           if (!a.alive) continue;
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
             const before = a.hp;
-            const incoming=mitigateSpecializationHit(this,a,pr.dmg);
+            const incoming=this.mitigateClassHit(a, pr.dmg);
             if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, incoming);
             else a.hp = Math.max(0, a.hp - incoming);
             a.hurtFlash = 0.15;
@@ -3191,7 +3347,7 @@ export class BattleWorld {
         for (const a of this.allies) {
           if (a.alive && dist(a.x, a.y, tg.x, tg.y) <= tg.radius) {
             const before = a.hp;
-            a.hp = Math.max(0, a.hp - mitigateSpecializationHit(this,a,Math.round(tg.dmg * 0.72)));
+            a.hp = Math.max(0, a.hp - this.mitigateClassHit(a, Math.round(tg.dmg * 0.72)));
             a.hurtFlash = 0.2;
             this.startImpactReaction(a, before - a.hp, Math.atan2(a.y - tg.y, a.x - tg.x), 120);
             if (a.hp <= 0) this.handleAllyDeath(a);
