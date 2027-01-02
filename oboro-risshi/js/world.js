@@ -1,3 +1,5 @@
+import { createLastStand, lastStandHit, updateLastStand } from './last-stand.js?v=1';
+import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, shouldDropSecretSeal } from './rare-boss-loot.js?v=1';
 import { creditSpecialization, earnedSpecializations, specializationOf, specializedPrimary } from './specialization.js?v=1';
 import { specializationRuntime, mitigateSpecializationHit, recordSpecializationControl, onClassUpBarrier, onSpecializationContact, pushClassUpArrow } from './specialization-combat.js?v=1';
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
@@ -598,7 +600,8 @@ export class BattleWorld {
   }
 
   spawnLootDrop(x, y, kind = 'forgeScrap') {
-    if (this.loot.length >= MAX_LOOT_ON_GROUND) return null;
+    // Leave room for rare boss seals even when the field is full of scrap.
+    if (this.loot.length >= MAX_LOOT_ON_GROUND + (kind === SECRET_SEAL_ID ? 3 : 0)) return null;
     const drop = {
       id: `loot_${this.nextUnitId++}`,
       kind,
@@ -621,7 +624,7 @@ export class BattleWorld {
       const dy = p.y - drop.y;
       if (dx * dx + dy * dy <= LOOT_PICKUP_RADIUS * LOOT_PICKUP_RADIUS) {
         this.pickedLoot[drop.kind] = (this.pickedLoot[drop.kind] || 0) + 1;
-        this.addPopup(drop.x, drop.y - 26, `${drop.kind === 'forgeScrap' ? '鍛冶くず' : drop.kind} +1`, '#fde68a', 14, 0.95);
+        this.addPopup(drop.x, drop.y - 26, `${drop.kind === SECRET_SEAL_ID ? SECRET_SEAL_LABEL : drop.kind === 'forgeScrap' ? '鍛冶くず' : drop.kind} +1`, '#fde68a', 14, 0.95);
         this.spawnBurst(drop.x, drop.y - 8, '#fde68a', 6, 70, 3);
       } else {
         kept.push(drop);
@@ -717,6 +720,7 @@ export class BattleWorld {
       name,
       isYokai: def.isYokai,
       isBoss,
+      lastStand: createLastStand(this.stage, this.waveIndex, isBoss),
       weapon: def.weapon,
       x: clamp(x, 80, MAP_WIDTH - 80),
       y: clamp(y, 110, MAP_HEIGHT - 110),
@@ -751,7 +755,7 @@ export class BattleWorld {
     };
     this.enemies.push(enemy);
     if (isBoss) {
-      this.showWaveBanner(`強敵出現  ${name}`, def.isYokai ? '霊障を破魔で砕け！' : '囲まれぬよう討ち取れ！', 2.5);
+      this.showWaveBanner(`強敵出現  ${name}`, enemy.lastStand ? '鍛え抜いた者で護りを崩せ！' : def.isYokai ? '霊障を破魔で砕け！' : '囲まれぬよう討ち取れ！', 2.5);
       this.shake = Math.max(this.shake, 9);
     }
     return enemy;
@@ -1706,6 +1710,19 @@ export class BattleWorld {
 
   applyEnemyDamage(e, res, knockAngle, knockPower, killerActor, attackKind, origin) {
     if (!e.alive) return;
+    if (e.lastStand) {
+      const source = killerActor === 'player' ? this.player : killerActor;
+      const classUp = Boolean(source && typeof source === 'object' && source.specialization);
+      const hit = lastStandHit(e.lastStand, res, classUp, e.hp);
+      res = hit.result;
+      if (hit.opened) {
+        this.addPopup(e.x, e.y - e.radius - 46, '護りが崩れた！', '#ffdc98', 17, 1.2);
+        this.shockwaves.push({ x: e.x, y: e.y, radius: e.radius * 3.7, color: '#ffd796', life: .35, maxLife: .35 });
+      } else if (hit.muted && !e.lastStand.announced) {
+        e.lastStand.announced = true;
+        this.addPopup(e.x, e.y - e.radius - 45, '護りに阻まれた', '#e6c1ff', 15, 1.0);
+      }
+    }
     const wardBefore=e.ward || 0;
     if (res.wardDamage > 0 && e.ward > 0) {
       e.ward = Math.max(0, e.ward - res.wardDamage);
@@ -1783,6 +1800,13 @@ export class BattleWorld {
       this.kills++;
       if (e.isYokai) this.yokaiKills++;
       this.battleMerit += e.merit;
+      if (shouldDropSecretSeal(this.stage.id, e)) {
+        const seal = this.spawnLootDrop(e.x, e.y, SECRET_SEAL_ID);
+        if (seal) {
+          this.addPopup(seal.x, seal.y - 39, SECRET_SEAL_LABEL, '#ffb568', 17, 1.5);
+          this.spawnBurst(seal.x, seal.y - 14, '#ffb568', 7, 85, 3.3);
+        }
+      }
       this.lootKillCounter++;
       if (this.lootKillCounter >= LOOT_DROP_EVERY) {
         this.lootKillCounter = 0;
@@ -2887,6 +2911,7 @@ export class BattleWorld {
     const p = this.player;
     for (const e of this.enemies) {
       if (!e.alive) continue;
+      if (e.lastStand) updateLastStand(e, dt);
       const gaitActor = enemyGaitActor(e), gx = e.x, gy = e.y;
       if (gaitActor && !e.gait) e.gait = createGait(gaitActor);
       if (e.hurtFlash > 0) e.hurtFlash -= dt;
