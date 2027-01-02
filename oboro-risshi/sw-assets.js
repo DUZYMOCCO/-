@@ -1,13 +1,14 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v33',
-  gameVersion: '0.9.1',
+  version: 'v34',
+  gameVersion: '0.9.2',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
     'css/oboro-risshi.css',
     'js/index.js',
+    'js/save-slots.js',
     'js/data.js',
     'js/shinobi.js',
     'js/shinobi-art.js',

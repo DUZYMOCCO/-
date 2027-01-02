@@ -52,8 +52,34 @@ import { BattleRenderer } from './renderer.js?v=32';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=29';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
+import {
+  LEGACY_SAVE_KEY,
+  createSlotStore,
+  createLocalStorageRawStore,
+  createSharedStorageRawStore,
+  brokenReasonText,
+} from './save-slots.js?v=1';
 
-const SAVE_KEY = 'oboro_risshi_save_v1';
+const SAVE_KEY = LEGACY_SAVE_KEY;
+
+function createDefaultSlotStore() {
+  try {
+    const ls = globalThis.localStorage;
+    if (ls) return createSlotStore(createLocalStorageRawStore(ls));
+    return createSlotStore(createSharedStorageRawStore(storage));
+  } catch {
+    // Accessing localStorage itself can throw (privacy mode); keep the slot as unreadable, not empty.
+    return createSlotStore(createLocalStorageRawStore(null));
+  }
+}
+
+function formatSavedAt(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 const PORTRAITS = {
   genta: './oboro-risshi/assets/portrait-genta.jpg',
   sayo: './oboro-risshi/assets/portrait-sayo.jpg',
@@ -97,11 +123,21 @@ export class OboroApp {
   constructor(container, onBackToHub) {
     this.container = container;
     this.onBackToHub = onBackToHub;
-    const loaded = this.loadSave();
-    this.save = loaded.save;
-    this.needsJobPick = !loaded.hasSave;
+    this.slotStore = createDefaultSlotStore();
+    this.slotSession = null;
+    this.activeSlotId = null;
+    this.pendingNewSlotId = null;
+    this.slotDialogMode = null;
+    this.slotDialogTrigger = null;
+    this.slotNotice = '';
+    this.lastSlotId = this.slotStore.getLastSlotId();
+    this.lastSaveReason = null;
+    this.save = null;
+    this.needsJobPick = false;
     this.jobChoice = null;
     this.jobNotice = '';
+    this.skillNotice = '';
+    this.battleSlotId = null;
     this.world = null;
     this.renderer = null;
     this.rafId = 0;
@@ -129,30 +165,60 @@ export class OboroApp {
     this.syncActionButtons();
     spriteBank.preloadAll();
     this.showScreen('title');
-    if (this.needsJobPick) this.openJobPickerIfNeeded();
   }
 
   loadSave() {
+    // Read-only legacy accessor kept for compatibility: no write happens on load/title.
     const raw = storage.get(SAVE_KEY, null);
     const hasSave = raw !== null && raw !== undefined;
     const save = normalizeSave(hasSave ? raw : createInitialSave());
-    if (raw?.roster && save.roster.some(peer => {
-      const old = raw.roster.find(p => p?.id === peer.id);
-      return !!old && (old.gender !== peer.gender || JSON.stringify(old.appearance) !== JSON.stringify(peer.appearance));
-    })) {
-      // Write only the migrated portrait fields to legacy save, not a new progress snapshot.
-      const appearances = new Map(save.roster.map(peer => [peer.id, { appearance: peer.appearance, gender: peer.gender }]));
-      storage.set(SAVE_KEY, {
-        ...raw,
-        roster: raw.roster.map(p => p && appearances.has(p.id) ? {...p, ...appearances.get(p.id)} : p),
-      });
-    }
     return { save, hasSave };
   }
 
   persistSave() {
-    storage.set(SAVE_KEY, this.save);
-    storage.setHighScore('oboro-risshi', this.save.merit);
+    const ok = this.saveToActiveSlot(this.save);
+    if (ok) storage.setHighScore('oboro-risshi', this.save.merit);
+    return ok;
+  }
+
+  saveToActiveSlot(nextSave) {
+    this.lastSaveReason = null;
+    if (this.slotStore && this.slotSession) {
+      const res = this.slotStore.commit(this.slotSession, nextSave);
+      if (!res.ok) {
+        this.lastSaveReason = res.reason;
+        return false;
+      }
+      this.slotSession = res.session;
+      this.activeSlotId = res.session.slotId;
+      this.persistLastSlot(res.session.slotId);
+      return true;
+    }
+    // Detached prototype/unit-test path: one boolean storage.set to the legacy key.
+    try {
+      return storage.set(SAVE_KEY, nextSave) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  saveFailureNotice(fallback) {
+    if (this.lastSaveReason === 'stale') {
+      return '保存に失敗しました（別のタブで更新されています。タイトルから読み直してください）';
+    }
+    if (this.lastSaveReason === 'invalid_session') {
+      return '保存に失敗しました（セーブ枠が選ばれていません）';
+    }
+    return fallback;
+  }
+
+  persistLastSlot(slotId) {
+    if (!this.slotStore) return;
+    if (this.slotStore.setLastSlotId(slotId)) this.lastSlotId = Number(slotId);
+  }
+
+  isSlotSwitchLocked() {
+    return !!this.world || !!this.pendingBattleResult;
   }
 
   addListener(target, type, fn, opts) {
@@ -174,8 +240,8 @@ export class OboroApp {
             <div class="ob-title-sub">一兵卒から百戦を生き抜き、武法を修めよ</div>
           </div>
           <div class="ob-title-actions">
-            <button class="ob-btn" id="ob-btn-start">軍議へ出立</button>
-            <button class="ob-btn ghost" id="ob-btn-quick-play">初陣へ直行</button>
+            <button class="ob-btn" id="ob-btn-new">新しく始める</button>
+            <button class="ob-btn ghost" id="ob-btn-load">セーブを選ぶ</button>
           </div>
         </section>
 
@@ -192,6 +258,7 @@ export class OboroApp {
             <div style="display:flex; align-items:center; gap:6px;">
               <div class="ob-points-pill" id="ob-points-pill">鍛錬点 0</div>
               <div class="ob-points-pill" id="ob-materials-pill">鍛冶くず 0</div>
+              <button class="ob-btn ghost" id="ob-btn-camp-title" style="padding:6px 10px;">← タイトル</button>
               <button class="ob-btn ghost" id="ob-btn-camp-hub" style="padding:6px 10px;">← 工房</button>
             </div>
           </header>
@@ -222,6 +289,7 @@ export class OboroApp {
                   <div id="ob-hou-skills"></div>
                 </div>
               </div>
+              <div class="ob-skill-msg" id="ob-skill-msg" role="status"></div>
 
               <div class="ob-recruit-box oboro-hidden" id="ob-recruit-box">
                 <div class="ob-panel-title" style="margin-bottom:6px; margin-top:8px;">
@@ -413,6 +481,19 @@ export class OboroApp {
           </div>
         </div>
 
+        <!-- セーブ枠選択（新規は空き枠のみ、読込は既存枠のみ） -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-slots" role="dialog" aria-modal="true" aria-labelledby="ob-slot-title">
+          <div class="ob-dialog-card ob-slot-card">
+            <div class="ob-slot-title" id="ob-slot-title">セーブを選ぶ</div>
+            <div class="ob-slot-sub" id="ob-slot-sub"></div>
+            <div class="ob-slot-list" id="ob-slot-list"></div>
+            <div class="ob-slot-msg" id="ob-slot-msg" role="status"></div>
+            <div class="ob-dialog-actions">
+              <button class="ob-btn ghost" id="ob-slot-back" type="button">戻る</button>
+            </div>
+          </div>
+        </div>
+
         <!-- はじめての職選択（保存済みの旅には出さない） -->
         <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-job" role="dialog" aria-modal="true" aria-labelledby="ob-job-title">
           <div class="ob-dialog-card ob-job-card">
@@ -422,7 +503,7 @@ export class OboroApp {
             <div class="ob-job-detail" id="ob-job-detail"></div>
             <div class="ob-job-msg" id="ob-job-msg" role="status"></div>
             <div class="ob-dialog-actions">
-              <button class="ob-btn ghost" id="ob-job-back" type="button">工房に戻る</button>
+              <button class="ob-btn ghost" id="ob-job-back" type="button">戻る</button>
               <button class="ob-btn gold" id="ob-job-confirm" type="button" disabled>この職で始める</button>
             </div>
           </div>
@@ -473,6 +554,7 @@ export class OboroApp {
       modalForge: this.container.querySelector('#ob-modal-forge'),
       modalPeer: this.container.querySelector('#ob-modal-peer'),
       modalJob: this.container.querySelector('#ob-modal-job'),
+      modalSlots: this.container.querySelector('#ob-modal-slots'),
       btnTalisman: this.container.querySelector('#ob-act-talisman'),
       btnBarrier: this.container.querySelector('#ob-act-barrier'),
       btnDash: this.container.querySelector('#ob-act-dash'),
@@ -493,19 +575,22 @@ export class OboroApp {
 
     this.addListener(this.container.querySelector('#ob-btn-title-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
-    this.addListener(this.container.querySelector('#ob-btn-start'), 'click', () => {
+    this.addListener(this.container.querySelector('#ob-btn-camp-title'), 'click', () => { sfx.click(); this.returnToTitle(); });
+    this.addListener(this.container.querySelector('#ob-btn-new'), 'click', () => {
       unlockSfx();
       sfx.click();
-      if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
-      this.showScreen('camp');
+      this.openSlotDialog('new', this.container.querySelector('#ob-btn-new'));
     });
-    this.addListener(this.container.querySelector('#ob-btn-quick-play'), 'click', () => {
+    this.addListener(this.container.querySelector('#ob-btn-load'), 'click', () => {
       unlockSfx();
       sfx.click();
-      if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
-      this.startStage(STAGES[0].id);
+      this.openSlotDialog('load', this.container.querySelector('#ob-btn-load'));
     });
-    this.addListener(this.container.querySelector('#ob-job-back'), 'click', () => this.exitToHub());
+    this.addListener(this.container.querySelector('#ob-slot-back'), 'click', () => {
+      sfx.click();
+      this.closeSlotDialog();
+    });
+    this.addListener(this.container.querySelector('#ob-job-back'), 'click', () => this.onJobBack());
     this.addListener(this.container.querySelector('#ob-job-confirm'), 'click', () => this.confirmJobChoice());
 
     this.addListener(this.container.querySelector('#ob-btn-pause'), 'click', () => this.onTogglePause());
@@ -617,6 +702,204 @@ export class OboroApp {
     this.addListener(btn, 'pointerleave', up);
   }
 
+  // ---- セーブ枠（3枠・読込時は書き込まない） ----
+  openSlotDialog(mode, trigger = null) {
+    if (this.isSlotSwitchLocked()) return false;
+    if (mode !== 'new' && mode !== 'load') return false;
+    if (!this.slotStore) return false;
+    this.slotDialogMode = mode;
+    this.slotNotice = '';
+    if (trigger) this.slotDialogTrigger = trigger;
+    this.lastSlotId = this.slotStore.getLastSlotId();
+    this.renderSlotDialog();
+    this.el?.modalSlots?.classList?.remove('oboro-hidden');
+    const all = [...(this.container?.querySelectorAll?.('#ob-slot-list .ob-slot-option') || [])];
+    const target = all.find(btn => !btn.disabled && Number(btn.dataset.slotId) === this.lastSlotId)
+      || all.find(btn => !btn.disabled)
+      || this.container?.querySelector?.('#ob-slot-back');
+    target?.focus?.({ preventScroll: true });
+    return true;
+  }
+
+  closeSlotDialog() {
+    if (!this.slotDialogMode) return false;
+    this.slotDialogMode = null;
+    this.slotNotice = '';
+    this.el?.modalSlots?.classList?.add('oboro-hidden');
+    const trigger = this.slotDialogTrigger;
+    if (trigger && typeof trigger.focus === 'function' && trigger.isConnected !== false) {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  renderSlotDialog() {
+    if (!this.slotDialogMode) return false;
+    const q = (sel) => this.container?.querySelector?.(sel) || null;
+    const titleEl = q('#ob-slot-title');
+    const subEl = q('#ob-slot-sub');
+    const list = q('#ob-slot-list');
+    const msgEl = q('#ob-slot-msg');
+    if (!list) return false;
+    const mode = this.slotDialogMode;
+    if (titleEl) titleEl.textContent = mode === 'new' ? '新しく始める' : 'セーブを選ぶ';
+    if (subEl) {
+      subEl.textContent = mode === 'new'
+        ? '空き枠を選ぶと職選択へ進みます。保存するまで何も書き込みません。'
+        : '遊ぶセーブの枠を選んでください。';
+    }
+    const slots = this.slotStore?.listSlots?.() || [];
+    list.innerHTML = '';
+    const buttons = [];
+    let selectableCount = 0;
+    for (const slot of slots) {
+      const canPick = mode === 'new' ? slot.status === 'empty' : slot.status === 'occupied';
+      if (canPick) selectableCount += 1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ob-slot-option';
+      btn.dataset.slotId = String(slot.id);
+      btn.disabled = !canPick;
+      if (this.lastSlotId === slot.id && slot.status !== 'broken') btn.classList.add('last');
+
+      const head = document.createElement('span');
+      head.className = 'ob-slot-option-head';
+      const label = document.createElement('span');
+      label.className = 'ob-slot-option-label';
+      label.textContent = slot.label;
+      const badges = document.createElement('span');
+      badges.className = 'ob-slot-badges';
+      if (this.lastSlotId === slot.id && slot.status !== 'broken') {
+        const last = document.createElement('span');
+        last.className = 'ob-slot-badge last';
+        last.textContent = '前回';
+        badges.append(last);
+      }
+      const badge = document.createElement('span');
+      badge.className = `ob-slot-badge ${slot.status}`;
+      badge.textContent = slot.status === 'occupied' ? '保存あり' : slot.status === 'broken' ? '読込不可' : '空き';
+      badges.append(badge);
+      head.append(label, badges);
+      btn.append(head);
+
+      const meta = document.createElement('span');
+      meta.className = 'ob-slot-option-meta';
+      if (slot.status === 'occupied') {
+        const job = heroClassLabel(heroClassOf(slot.save));
+        meta.textContent = `${job} ・ 生存 ${slot.meta.battlesSurvived}戦 ・ 戦功 ${slot.meta.merit} ・ 制覇 ${slot.meta.clearedStages}/${STAGES.length}`;
+        btn.append(meta);
+        const savedAt = formatSavedAt(slot.updatedAt);
+        if (savedAt) {
+          const time = document.createElement('span');
+          time.className = 'ob-slot-option-sub';
+          time.textContent = `最終保存 ${savedAt}`;
+          btn.append(time);
+        }
+      } else if (slot.status === 'broken') {
+        meta.textContent = `読み込めません（${brokenReasonText(slot.reason)}）`;
+        btn.append(meta);
+      } else {
+        meta.textContent = mode === 'new' ? '空き枠から新しく始める' : '空き枠';
+        btn.append(meta);
+      }
+
+      btn.addEventListener('click', () => {
+        sfx.click();
+        this.selectSlotCard(slot.id);
+      });
+      buttons.push(btn);
+      list.append(btn);
+    }
+    buttons.forEach((btn, index) => {
+      btn.addEventListener('keydown', (e) => {
+        const delta = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.code];
+        if (!delta || buttons.length === 0) return;
+        e.preventDefault();
+        let at = index;
+        for (let step = 0; step < buttons.length; step++) {
+          at = (at + delta + buttons.length) % buttons.length;
+          if (!buttons[at].disabled) {
+            buttons[at].focus?.({ preventScroll: true });
+            break;
+          }
+        }
+      });
+    });
+    if (msgEl) {
+      if (this.slotNotice) {
+        msgEl.textContent = this.slotNotice;
+      } else if (selectableCount === 0) {
+        msgEl.textContent = mode === 'new' ? '新しく始められる枠がありません' : '読み込めるセーブがありません';
+      } else {
+        msgEl.textContent = '';
+      }
+    }
+    return true;
+  }
+
+  selectSlotCard(slotId) {
+    if (!this.slotDialogMode || this.isSlotSwitchLocked()) return false;
+    const mode = this.slotDialogMode;
+    const descriptor = this.slotStore?.readSlot?.(slotId);
+    if (!descriptor) {
+      this.slotNotice = 'この枠は選べません';
+      this.renderSlotDialog();
+      return false;
+    }
+    if (mode === 'new') {
+      if (descriptor.status === 'broken') {
+        this.slotNotice = 'この枠は読み込めません';
+        this.renderSlotDialog();
+        return false;
+      }
+      if (descriptor.status !== 'empty') {
+        this.slotNotice = 'この枠は使用中です';
+        this.renderSlotDialog();
+        return false;
+      }
+      // No save object / roster is created until the job is confirmed and saved.
+      this.pendingNewSlotId = descriptor.id;
+      this.slotDialogMode = null;
+      this.slotNotice = '';
+      this.el?.modalSlots?.classList?.add('oboro-hidden');
+      this.needsJobPick = true;
+      this.jobChoice = null;
+      this.jobNotice = '';
+      this.openJobPickerIfNeeded();
+      return true;
+    }
+    if (descriptor.status === 'broken') {
+      this.slotNotice = 'この枠は読み込めません';
+      this.renderSlotDialog();
+      return false;
+    }
+    if (descriptor.status !== 'occupied') {
+      this.slotNotice = '空き枠は読み込めません';
+      this.renderSlotDialog();
+      return false;
+    }
+    const session = this.slotStore.createSession(descriptor);
+    if (!session) {
+      this.slotNotice = 'この枠は読み込めません';
+      this.renderSlotDialog();
+      return false;
+    }
+    this.slotSession = session;
+    this.activeSlotId = descriptor.id;
+    this.save = descriptor.save;
+    this.needsJobPick = false;
+    this.pendingNewSlotId = null;
+    this.jobChoice = null;
+    this.jobNotice = '';
+    this.slotDialogMode = null;
+    this.slotNotice = '';
+    this.el?.modalSlots?.classList?.add('oboro-hidden');
+    this.persistLastSlot(descriptor.id);
+    this.syncActionButtons();
+    this.showScreen('camp');
+    return true;
+  }
+
   // ---- はじめての職選択（新規セーブのみ。既存セーブは変更しない） ----
   syncActionButtons() {
     const def = heroClassDef(heroClassOf(this.save));
@@ -704,8 +987,51 @@ export class OboroApp {
     return true;
   }
 
+  onJobBack() {
+    if (this.pendingNewSlotId !== null && this.pendingNewSlotId !== undefined) {
+      this.pendingNewSlotId = null;
+      this.needsJobPick = false;
+      this.jobChoice = null;
+      this.jobNotice = '';
+      this.el?.modalJob?.classList?.add('oboro-hidden');
+      this.openSlotDialog('new', this.slotDialogTrigger || this.container?.querySelector?.('#ob-btn-new'));
+      return;
+    }
+    this.exitToHub();
+  }
+
   confirmJobChoice() {
     if (!this.needsJobPick || !isHeroClassId(this.jobChoice)) return false;
+    if (this.pendingNewSlotId !== null && this.pendingNewSlotId !== undefined && this.slotStore) {
+      const targetSlotId = this.pendingNewSlotId;
+      const nextSave = createInitialSave(this.jobChoice);
+      const res = this.slotStore.commitNew(targetSlotId, nextSave);
+      if (!res.ok) {
+        const contested = res.reason === 'occupied' || res.reason === 'stale' || res.reason === 'broken';
+        this.jobNotice = contested
+          ? '保存に失敗しました（別のタブで枠が使われました。職はまだ決まっていません）'
+          : '保存に失敗しました（職はまだ決まっていません）';
+        this.renderJobPicker();
+        return false;
+      }
+      this.save = res.session.save;
+      this.slotSession = res.session;
+      this.activeSlotId = targetSlotId;
+      this.pendingNewSlotId = null;
+      this.needsJobPick = false;
+      this.jobNotice = '';
+      this.jobChoice = null;
+      this.el?.modalJob?.classList?.add('oboro-hidden');
+      this.persistLastSlot(targetSlotId);
+      if (this.world) {
+        this.world.save = this.save;
+        this.world.clearSlashTiming?.();
+      }
+      this.syncActionButtons();
+      this.showScreen('camp');
+      return true;
+    }
+    // Detached prototype/unit-test path.
     const nextSave = createInitialSave(this.jobChoice);
     const tx = commitCampTransaction(this.save, nextSave, (save) => storage.set(SAVE_KEY, save));
     if (!tx.ok) {
@@ -740,8 +1066,19 @@ export class OboroApp {
       if (this.world) this.world.visible = !hidden;
     });
     this.addListener(window, 'keydown', (e) => {
+      if (this.slotDialogMode && this.el?.modalSlots && !this.el.modalSlots.classList.contains('oboro-hidden')) {
+        if (e.code === 'Escape') { e.preventDefault(); this.closeSlotDialog(); return; }
+        if (e.code === 'Tab') {
+          const items = [...(this.el.modalSlots.querySelectorAll?.('button:not([disabled])') || [])].filter(b => b.tabIndex >= 0);
+          if (items.length && ((e.shiftKey && document.activeElement === items[0]) || (!e.shiftKey && document.activeElement === items.at(-1)))) {
+            e.preventDefault();
+            (e.shiftKey ? items.at(-1) : items[0]).focus();
+          }
+        }
+        return;
+      }
       if (this.needsJobPick && this.el?.modalJob && !this.el.modalJob.classList.contains('oboro-hidden')) {
-        if (e.code === 'Escape') { e.preventDefault(); this.exitToHub(); }
+        if (e.code === 'Escape') { e.preventDefault(); this.onJobBack(); }
         if (e.code === 'Tab') {
           const items = [...this.el.modalJob.querySelectorAll('button:not([disabled])')].filter(b => b.tabIndex >= 0);
           if (items.length && ((e.shiftKey && document.activeElement === items[0]) || (!e.shiftKey && document.activeElement === items.at(-1)))) {
@@ -806,6 +1143,7 @@ export class OboroApp {
   }
 
   showScreen(name) {
+    if (!this.el?.screens) return;
     Object.entries(this.el.screens).forEach(([k, el]) => {
       el.classList.toggle('oboro-hidden', k !== name);
     });
@@ -815,6 +1153,40 @@ export class OboroApp {
       this.syncActionButtons();
       this.resizeCanvas();
     }
+  }
+
+  returnToTitle() {
+    if (this.isSlotSwitchLocked()) return false;
+    this.stopLoop();
+    this.resetAllInputs();
+    if (this.forgeRun?.rafId) cancelAnimationFrame(this.forgeRun.rafId);
+    this.forgeRun = null;
+    this.world = null;
+    this.replayBuffer = null;
+    this.replaySession = null;
+    this.battleSlotId = null;
+    this.slotSession = null;
+    this.activeSlotId = null;
+    this.pendingNewSlotId = null;
+    this.needsJobPick = false;
+    this.jobChoice = null;
+    this.jobNotice = '';
+    this.skillNotice = '';
+    this.forgeNotice = '';
+    this.recruitNotice = '';
+    this.peerDetail = null;
+    this.peerDetailNotice = '';
+    this.slotDialogMode = null;
+    this.slotNotice = '';
+    this.lastSaveReason = null;
+    for (const modal of [this.el?.modalPause, this.el?.modalResult, this.el?.modalDialogue,
+      this.el?.modalForge, this.el?.modalJob, this.el?.modalPeer, this.el?.modalSlots]) {
+      modal?.classList?.add('oboro-hidden');
+    }
+    this.save = null;
+    this.showScreen('title');
+    this.container?.querySelector?.('#ob-btn-new')?.focus?.({ preventScroll: true });
+    return true;
   }
 
   renderCamp() {
@@ -862,18 +1234,26 @@ export class OboroApp {
         `;
         btn.addEventListener('click', () => {
           const res = upgradeSkill(this.save, s.id);
-          if (res.upgraded) {
-            this.save = res.save;
-            this.persistSave();
-            sfx.click();
+          if (!res.upgraded) return;
+          const tx = commitCampTransaction(this.save, res.save, (save) => this.saveToActiveSlot(save));
+          if (!tx.ok) {
+            this.skillNotice = this.saveFailureNotice('保存に失敗しました（鍛錬点は減っていません）');
             this.renderCamp();
+            return;
           }
+          this.save = tx.save;
+          this.skillNotice = '';
+          if (this.world) this.world.save = this.save;
+          sfx.click();
+          this.renderCamp();
         });
         host.appendChild(btn);
       }
     };
     buildSkills(BU_SKILLS, '#ob-bu-skills');
     buildSkills(HOU_SKILLS, '#ob-hou-skills');
+    const skillMsg = this.container.querySelector('#ob-skill-msg');
+    if (skillMsg) skillMsg.textContent = this.skillNotice || '';
 
     // 同僚名簿（生き残りのみ表示・戦死累計）
     this.container.querySelector('#ob-fallen-count').textContent = `累計戦死 ${this.save.fallenCount || 0}名`;
@@ -1219,9 +1599,9 @@ export class OboroApp {
       }
       return false;
     }
-    const tx = commitCampTransaction(this.save, res.save, (save) => storage.set(SAVE_KEY, save));
+    const tx = commitCampTransaction(this.save, res.save, (save) => this.saveToActiveSlot(save));
     if (!tx.ok) {
-      this.peerDetailNotice = '保存に失敗しました（名簿は変わっていません）';
+      this.peerDetailNotice = this.saveFailureNotice('保存に失敗しました（名簿は変わっていません）');
       this.recruitNotice = this.peerDetailNotice;
       this.renderPeerDetail();
       return false;
@@ -1388,10 +1768,10 @@ export class OboroApp {
   }
 
   tryCommitCamp(nextSave, successMessage) {
-    const tx = commitCampTransaction(this.save, nextSave, (save) => storage.set(SAVE_KEY, save));
+    const tx = commitCampTransaction(this.save, nextSave, (save) => this.saveToActiveSlot(save));
     if (!tx.ok) {
       this.forgeNotice = tx.reason === 'write_failed'
-        ? '保存に失敗しました（素材・装備は変わっていません）'
+        ? this.saveFailureNotice('保存に失敗しました（素材・装備は変わっていません）')
         : '変更できませんでした';
       this.renderCamp();
       return false;
@@ -1481,10 +1861,10 @@ export class OboroApp {
       this.renderCamp();
       return;
     }
-    const tx = commitCampTransaction(this.save, next.save, (save) => storage.set(SAVE_KEY, save));
+    const tx = commitCampTransaction(this.save, next.save, (save) => this.saveToActiveSlot(save));
     if (!tx.ok) {
       sfx.click();
-      this.forgeNotice = '保存に失敗しました（素材は減っていません）';
+      this.forgeNotice = this.saveFailureNotice('保存に失敗しました（素材は減っていません）');
       this.renderCamp();
       return;
     }
@@ -1509,6 +1889,7 @@ export class OboroApp {
   startStage(stageId) {
     if (this.pendingBattleResult) return;
     if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
+    this.battleSlotId = this.activeSlotId ?? null;
     const stage = STAGES.find(s => s.id === stageId) || STAGES[0];
     this.resetAllInputs();
     this.el.modalPause.classList.add('oboro-hidden');
@@ -1623,8 +2004,14 @@ export class OboroApp {
 
   saveBattleResult(result) {
     // 戦果は1回の書き込みで確定する。失敗時はセーブを進めず、欠員・補充も表示しない。
-    const tx = commitCampTransaction(this.save, result.nextSave, (save) => storage.set(SAVE_KEY, save));
+    const slotMismatch = !!(this.slotStore && this.battleSlotId !== null
+      && this.activeSlotId !== this.battleSlotId);
+    if (slotMismatch) this.lastSaveReason = 'stale';
+    const tx = slotMismatch
+      ? { ok: false, save: this.save, reason: 'write_failed' }
+      : commitCampTransaction(this.save, result.nextSave, (save) => this.saveToActiveSlot(save));
     const saveFailed = !tx.ok;
+    const staleFailure = this.lastSaveReason === 'stale';
     if (saveFailed) {
       this.pendingBattleResult = result;
       globalThis.window?.addEventListener('beforeunload', this.warnUnsavedBattleResult);
@@ -1680,7 +2067,9 @@ export class OboroApp {
         return row;
       };
       if (saveFailed) {
-        const warning = line('保存に失敗しました（戦果はまだ保存されていません）。画面を閉じずに再試行してください。', '#fca5a5', '800');
+        const warning = line(staleFailure
+          ? '保存に失敗しました（別のタブで更新されています。戦果はまだ保存されていません）。画面を閉じずに再試行してください。'
+          : '保存に失敗しました（戦果はまだ保存されていません）。画面を閉じずに再試行してください。', '#fca5a5', '800');
         warning.setAttribute('role', 'alert');
       }
       if (dead.length) line(`${retreat ? '置き去り' : '討死'}: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}`, '#fda4af', '800');
