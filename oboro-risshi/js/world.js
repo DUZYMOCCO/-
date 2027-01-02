@@ -1,3 +1,4 @@
+import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
 import { bowLaunchFor } from './bow-visual.js?v=4';
 import { recruitPortrait } from './recruit-portrait.js?v=14';
@@ -143,6 +144,7 @@ export class BattleWorld {
     this.callbacks = callbacks;
 
     this.time = 0;
+    if (isNightParade(stage)) this.paradeTime = 0;
     this.state = 'intro'; // 'intro' | 'playing' | 'paused' | 'victory' | 'defeat'
     this.hitstop = 0;
     this.shake = 0;
@@ -466,7 +468,7 @@ export class BattleWorld {
     if (!wave) return;
     const normals = [];
     const bosses = [];
-    for (const group of wave.spawns) {
+    for (const group of nightParadeGroups(this.stage, index, wave.spawns)) {
       for (let i = 0; i < group.count; i++) {
         if (ENEMY_TYPES[group.type]?.isBoss) bosses.push(group.type);
         else normals.push(group.type);
@@ -502,7 +504,7 @@ export class BattleWorld {
     const ranged = [];
     const bosses = [];
     for (const t of batch) {
-      const def = ENEMY_TYPES[t];
+      const def = ENEMY_TYPES[t] || PARADE_ENEMIES[t];
       if (def?.isBoss) bosses.push(t);
       else if (def?.weapon === 'bow' || def?.weapon === 'foxfire') ranged.push(t);
       else melee.push(t);
@@ -692,7 +694,7 @@ export class BattleWorld {
   }
 
   spawnEnemy(typeId, x, y) {
-    const def = ENEMY_TYPES[typeId];
+    const def = ENEMY_TYPES[typeId] || (isNightParade(this.stage) && PARADE_ENEMIES[typeId]);
     if (!def) return null;
     const isBoss = def.isBoss;
     const name = isBoss && this.stage.bossName ? this.stage.bossName : def.name;
@@ -1966,6 +1968,7 @@ export class BattleWorld {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
+    if (this.paradeTime !== undefined) this.paradeTime += dt;
     this.updatePlayer(dt);
     if (this.state !== 'playing') return;
     this.updateLootPickups();
@@ -2798,6 +2801,21 @@ export class BattleWorld {
     }
   }
 
+  landParadeAttack(enemy, attack) {
+    const target = attack.targetId === 'player' ? this.player : this.allies.find(a => a.id === attack.targetId && a.alive);
+    // The marked spot is fixed; escaping it avoids the whole attack.
+    enemy.swingAnim = .24;
+    if (!target || target.hp <= 0 || dist(target.x, target.y, attack.x, attack.y) > attack.radius) return;
+    if (target === this.player) {
+      this.damagePlayer(enemy.atk, enemy);
+      return;
+    }
+    const taken = peerPhysicalHit(target, enemy.atk, true);
+    target.hurtFlash = .16;
+    this.startImpactReaction(target, taken, Math.atan2(target.y - enemy.y, target.x - enemy.x), 58);
+    if (target.hp <= 0) this.handleAllyDeath(target);
+  }
+
   updateEnemies(dt, enemyGrid) {
     const p = this.player;
     for (const e of this.enemies) {
@@ -2828,7 +2846,22 @@ export class BattleWorld {
       }
 
       if (this.advanceImpactReaction(e, dt) || e.brokenTimer > 0) {
+        if (e.paradeAttack) e.paradeAttack = null;
         if (gaitActor) stepGaitWorld(e.gait, dt, e.x, e.y, 0, 0, {dirX:e.facingX});
+        continue;
+      }
+
+      if (e.paradeAttack) {
+        const attack = e.paradeAttack;
+        if (e.disruptedTimer > 0) e.paradeAttack = null;
+        else {
+          attack.left -= dt;
+          if (attack.left <= 0) {
+            e.paradeAttack = null;
+            this.landParadeAttack(e, attack);
+            if (this.state !== 'playing') return;
+          }
+        }
         continue;
       }
 
@@ -2884,6 +2917,13 @@ export class BattleWorld {
       if (d <= e.atkRange + (target.radius || 16)) {
         if (e.atkTimer <= 0 && !(e.disruptedTimer > 0)) {
           e.atkTimer = e.atkCooldown;
+          const parade = isNightParade(this.stage) && PARADE_ATTACKS[e.typeId];
+          if (parade) {
+            e.paradeAttack = { targetId: target.id, x: target.x, y: target.y,
+              left: parade.duration, duration: parade.duration, radius: parade.radius };
+            e.atkTimer += parade.duration;
+            continue;
+          }
           e.swingAnim = 0.24;
           if (e.weapon === 'bow' || e.weapon === 'foxfire') {
             if (e.weapon === 'bow') e.bowShotDir = Math.cos(e.facingAngle) >= -.02 ? 1 : -1;

@@ -344,8 +344,8 @@ const ghoul = [[0.648, 0.171], [0.709, 0.175]];
 const helmet = [[0.432, 0.383], [0.483, 0.382]];
 const eyes = {
   yokai_oni: ogre, yokai_boss_gaiki: ogre, yokai_dai_oni: ogre,
-  yokai_gaki: ghoul, yokai_spider_fiend: ghoul,
-  yokai_ghost: helmet, yokai_kitsune_spirit: helmet,
+  yokai_gaki: ghoul,
+  yokai_ghost: helmet,
 };
 
 export function drawEyes(ctx, obj, key, w, h, pad, t, exposure) {

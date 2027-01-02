@@ -81,6 +81,7 @@ function enemyView(e) {
   const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer} = e;
   const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer,...reactionView(e)};
   if (e.gait) out.gait = cloneGait(e.gait);
+  if (e.paradeAttack) out.paradeAttack = { ...e.paradeAttack };
   return out;
 }
 
@@ -96,6 +97,7 @@ function visibleUnits(units, limit, copy = unitView) {
 export function captureBattleView(world) {
   const snapshot = {
     stage: world.stage, stats: world.stats, time: world.time, camX: world.camX, camY: world.camY,
+    ...(world.paradeTime !== undefined ? { paradeTime: world.paradeTime } : {}),
     shake: 0, consumeDecals: EMPTY_DECALS, player: unitView(world.player),
     allies: visibleUnits(world.allies, 64), enemies: visibleUnits(world.enemies, 132, enemyView),
     pillars: world.pillars.slice(0, 64).map(p => ({...p})),
@@ -206,6 +208,9 @@ export function replaySceneAt(frames, elapsed, followId) {
   const scene = {...curr.view, replayPlayback:true};
   if (next && t) {
     scene.time = mix(scene.time,next.view.time,t);
+    if (scene.paradeTime !== undefined && next.view.paradeTime !== undefined) {
+      scene.paradeTime = mix(scene.paradeTime, next.view.paradeTime, t);
+    }
     scene.allies = blendUnits(scene.allies,next.view.allies,t);
     scene.enemies = blendUnits(scene.enemies,next.view.enemies,t);
     scene.player = blendUnit(scene.player,next.view.player,t);
