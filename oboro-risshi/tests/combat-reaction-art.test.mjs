@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {combatReactionView,articulatedReaction,unriggedReaction} from '../js/combat-reaction-art.js?v=2';
 import {rigOf} from '../js/gait.js?v=10';
 import {BattleReplay,replaySceneAt} from '../js/battle-replay.js?v=35';
-import {BattleWorld} from '../js/world.js?v=48';
+import {BattleWorld} from '../js/world.js?v=49';
 import {createInitialSave} from '../js/rules.js';
 import {STAGES} from '../js/data.js';
 

@@ -6,7 +6,7 @@ import {
   createInitialSave, normalizeSave, createRecruitPeer, createInitialRoster,
   resolveRosterAfterBattle,
 } from '../js/rules.js?v=17';
-import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=12';
+import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=13';
 import { BattleWorld } from '../js/world.js?v=29';
 import { BattleReplay, captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=29';
 import { SHINOBI_ART } from '../js/shinobi-art.js?v=1';
@@ -107,7 +107,7 @@ test('ordinary recruitment reaches both genders with both kunai and shuriken and
     assert.equal(b.gender, gender);
     assert.deepEqual(b.appearance, a.appearance);
     assert.equal(b.appearance.role, shinobiRoleForGender(gender));
-    assert.equal(b.appearance.tile, 0);
+    assert.ok(b.appearance.tile >= 0 && b.appearance.tile <= (gender==='female'?4:0));
   }
 
   // Fresh roster: ten classical teammates kept, one shinobi and one kunoichi; unique faces.

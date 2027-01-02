@@ -1,6 +1,6 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=57';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=58';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
-import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
+import { PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=13';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
@@ -27,7 +27,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=42';
+} from './rules.js?v=43';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -54,7 +54,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=48';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=49';
 import { BattleRenderer } from './renderer.js?v=42';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -65,7 +65,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=10';
+} from './save-slots.js?v=11';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -170,10 +170,10 @@ const PORTRAITS = {
 };
 
 function setRecruitPortrait(element, portrait) {
-  element.style.backgroundImage = portrait
-    ? `url("./oboro-risshi/assets/portraits/recruits-${portrait.role}.webp")` : '';
-  element.style.backgroundPosition = portrait
-    ? `${(portrait.tile % 4) * 100 / 3}% ${Math.floor(portrait.tile / 4) * 50}%` : '';
+  const art = portrait && recruitPortraitAsset(portrait);
+  element.style.backgroundImage = art ? `url("./oboro-risshi/assets/portraits/${art.file}")` : '';
+  element.style.backgroundPosition = art ? `${art.x}% ${art.y}%` : '';
+  element.style.backgroundSize = art ? `400% ${art.rows*100}%` : '';
   if (portrait) {
     const [eyeX, eyeY, lensGap] = PORTRAIT_EYES[portrait.role]?.[portrait.tile] || [50, 49, 19];
     element.style.setProperty('--ob-eye-x', eyeX + '%');

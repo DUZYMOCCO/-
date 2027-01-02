@@ -7,8 +7,8 @@ import {
   normalizeSave,
   computeStageReward,
   upgradeSkill,
-} from '../js/rules.js?v=42';
-import { OboroApp } from '../js/ui.js?v=57';
+} from '../js/rules.js?v=43';
+import { OboroApp } from '../js/ui.js?v=58';
 import {
   SLOT_SPECS,
   LEGACY_SAVE_KEY,
@@ -19,7 +19,7 @@ import {
   createLocalStorageRawStore,
   validateSaveShape,
   preserveLegacyFields,
-} from '../js/save-slots.js?v=10';
+} from '../js/save-slots.js?v=11';
 
 const PREFIX = 'game_studio_';
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -942,16 +942,16 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(ui, /id="ob-slot-back" type="button">戻る/);
   assert.match(ui, /this\.openSlotDialog\('new'|this\.openSlotDialog\("new"/);
   assert.match(ui, /this\.returnToTitle\(\)/);
-  assert.match(ui, /save-slots\.js\?v=10/);
+  assert.match(ui, /save-slots\.js\?v=11/);
   assert.match(ui, /if \(this\.needsJobPick && this\.el\?\.modalJob/);
   assert.match(ui, /this\.slotStore\.commitNew\(targetSlotId, nextSave\)/);
   assert.match(ui, /this\.saveToActiveSlot\(save\)/);
   assert.match(ui, /saveFailureNotice/);
   assert.match(saveSlots, /navigator\.locks|stale/);
-  assert.match(sw, /version: 'v57'/);
-  assert.match(sw, /gameVersion: '0\.9\.25'/);
+  assert.match(sw, /version: 'v58'/);
+  assert.match(sw, /gameVersion: '0\.9\.26'/);
   assert.match(sw, /'js\/save-slots\.js'/);
-  assert.match(index, /ui\.js\?v=57/);
+  assert.match(index, /ui\.js\?v=58/);
   assert.match(index, /oboro-risshi\.css\?v=35/);
   assert.match(css, /\.ob-slot-option\s*\{[\s\S]*?min-height: 64px;/);
   assert.match(css, /\.oboro-root:has\(#ob-modal-slots:not\(\.oboro-hidden\)\)\s*\{\s*touch-action: pan-y;/);

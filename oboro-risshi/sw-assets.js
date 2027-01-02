@@ -1,8 +1,8 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v57',
-  gameVersion: '0.9.25',
+  version: 'v58',
+  gameVersion: '0.9.26',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
@@ -67,6 +67,7 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'assets/scenery/night_temple.webp',
     'assets/scenery/stream.webp',
     'js/ui.js',
+    'assets/portraits/recruits-female-20270102.webp',
     'assets/portraits/recruits-archer.webp',
     'assets/portraits/recruits-onmyoji.webp',
     'assets/portraits/recruits-soldier.webp',

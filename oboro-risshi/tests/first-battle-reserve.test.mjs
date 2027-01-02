@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {STAGES} from '../js/data.js?v=13';
-import {createInitialSave} from '../js/rules.js?v=42';
-import {BattleWorld} from '../js/world.js?v=48';
+import {createInitialSave} from '../js/rules.js?v=43';
+import {BattleWorld} from '../js/world.js?v=49';
 
 const start = s => {
  const w=new BattleWorld(s,createInitialSave());

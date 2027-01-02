@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BattleWorld} from '../js/world.js?v=48';
+import {BattleWorld} from '../js/world.js?v=49';
 import {STAGES} from '../js/data.js';
-import {createInitialSave,createRecruitPeer,normalizeSave,peerDetailInfo,drawRecruitCandidates,selectRecruitCandidate,resolveRosterAfterBattle} from '../js/rules.js?v=42';
+import {createInitialSave,createRecruitPeer,normalizeSave,peerDetailInfo,drawRecruitCandidates,selectRecruitCandidate,resolveRosterAfterBattle} from '../js/rules.js?v=43';
 
 test('specialty covers four options, legacy maps stable, candidates and advancement preserve it',()=>{
  const old=createInitialSave();

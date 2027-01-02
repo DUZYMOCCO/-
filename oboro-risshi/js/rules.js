@@ -1,4 +1,4 @@
-import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=12';
+import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=13';
 import {
   isShinobiWeapon,
   NINJA_WEAPONS,

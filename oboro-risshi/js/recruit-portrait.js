@@ -1,13 +1,23 @@
 import { isShinobiWeapon, isShinobiRole, shinobiRoleForGender } from './shinobi.js?v=1';
 const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
-const FEMALE = { archer: [1, 5, 8, 9, 10, 11], onmyoji: [0, 2, 4, 7, 9, 10, 11], soldier: [1, 5, 8, 9, 10, 11] };
+const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
+const FEMALE_ROW = { soldier:0, archer:1, onmyoji:2, kunoichi:3 };
+
+export function recruitPortraitAsset({role,tile}) {
+  const row = FEMALE_ROW[role];
+  const added = row !== undefined && (role === 'kunoichi' ? tile >= 1 : tile >= 12);
+  return added
+    ? { file:'recruits-female-20270102.webp', x:(tile-(role==='kunoichi'?1:12))*100/3, y:row*100/3, rows:4 }
+    : { file:`recruits-${role}.webp`, x:(tile%4)*100/3, y:Math.floor(tile/4)*50, rows:3 };
+}
+
 
 function roleFor(unit) {
   if (!unit?.id || unit.isStoryNpc || NAMED.has(unit.id) || NAMED.has(unit.portraitId)) return null;
   if (isShinobiWeapon(unit.weapon)) return shinobiRoleForGender(portraitGender(unit));
   return unit.weapon === 'bow' ? 'archer'
     : unit.weapon === 'talisman' ? 'onmyoji'
-    : ['katana', 'spear', 'sword'].includes(unit.weapon) ? 'soldier' : null;
+    : ['katana','spear','sword','axe','hammer'].includes(unit.weapon) ? 'soldier' : null;
 }
 
 export function portraitGender(unit) {
@@ -23,30 +33,32 @@ function seedFor(id) {
 
 function validAppearance(p, role, gender) {
   if (isShinobiRole(role)) {
-    return p?.role === role && p.tile === 0 && p.variant === 0;
+    return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile <= (role==='kunoichi'?4:0) && p.variant === 0;
   }
-  return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile < 12 &&
-    Number.isInteger(p.variant) && p.variant >= 0 && p.variant < 4 &&
+  return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile < 16 &&
+    Number.isInteger(p.variant) && p.variant >= 0 && p.variant < (p.tile >= 12 ? 1 : 4) &&
     (!gender || FEMALE[role].includes(p.tile) === (gender === 'female'));
 }
 
 export function recruitPortrait(unit) {
   const role = roleFor(unit);
   if (!role) return null;
-  if (isShinobiRole(role)) return { role, tile: 0, variant: 0 };
   if (validAppearance(unit.appearance, role, portraitGender(unit))) return unit.appearance;
   return candidates(unit, role)[0];
 }
 
 function candidates(unit, role) {
-  if (isShinobiRole(role)) return [{ role, tile: 0, variant: 0 }];
   const gender = portraitGender(unit);
   const seed = seedFor(unit.id);
-  const tiles = Array.from({ length: 12 }, (_, i) => i)
-    .filter(tile => !gender || FEMALE[role].includes(tile) === (gender === 'female'));
+  const count = role === 'kunoichi' ? 5 : role === 'shinobi' ? 1 : 16;
+  const tiles = Array.from({ length: count }, (_, i) => i)
+    .filter(tile => isShinobiRole(role) || !gender || FEMALE[role].includes(tile) === (gender === 'female'));
   const start = seed % tiles.length;
-  return Array.from({length: 4}, (_, i) => ((seed >>> 5) + i) % 4)
-    .flatMap(variant => tiles.map((_, i) => ({role, tile: tiles[(start + i) % tiles.length], variant})));
+  // Compare every base before reusing a face with an accessory. Added faces
+  // use their authored look; legacy accessory positions stay untouched.
+  const order = tiles.map((_,i)=>tiles[(start+i)%tiles.length]);
+  return [0,1,2,3].flatMap(variant =>
+    order.map(tile=>({role,tile,variant})).filter(p=>validAppearance(p,role,gender)));
 }
 
 function appearanceKey({role, tile, variant}) { return `${role}:${tile}:${variant}`; }
@@ -59,13 +71,8 @@ export function assignRosterPortraits(roster) {
   for (const unit of roster) {
     const role = roleFor(unit);
     if (!role) continue;
-    if (isShinobiRole(role)) {
-      // One approved face per gender from the source paintings; identity is the person's own.
-      assigned.set(unit, { role, tile: 0, variant: 0 });
-      continue;
-    }
     const p = unit.appearance;
-    if (validAppearance(p, role, portraitGender(unit)) && !reserved.has(appearanceKey(p))) {
+    if (validAppearance(p, role, portraitGender(unit)) && (isShinobiRole(role) || !reserved.has(appearanceKey(p)))) {
       reserved.add(appearanceKey(p));
       reservedBases.add(`${role}:${p.tile}`);
       assigned.set(unit, p);
@@ -77,8 +84,9 @@ export function assignRosterPortraits(roster) {
   for (const [unit, role] of pending) {
     const compatible = candidates(unit, role);
     const p = compatible.find(face => face.variant === 0 && !reservedBases.has(`${role}:${face.tile}`))
-      || compatible.find(face => !reserved.has(appearanceKey(face)));
-    if (!p) continue; // Only possible beyond the supported live roster size.
+      || compatible.find(face => !reserved.has(appearanceKey(face)))
+      || compatible[0];
+    if (!p) continue;
     assigned.set(unit, p);
     reserved.add(appearanceKey(p));
     reservedBases.add(`${role}:${p.tile}`);

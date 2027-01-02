@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=12';
-import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=42';
+import { assignRosterPortraits, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=13';
+import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=43';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
 test('peer role and face tile survive save/reload and changes to name or rank', () => {
@@ -16,10 +16,10 @@ test('peer role and face tile survive save/reload and changes to name or rank', 
   assert.deepEqual(recruitPortrait(a), recruitPortrait({ ...a, name: 'Other', survived: 4 }));
 });
 
-test('all three twelve-face pools are reachable and story portraits are not replaced', () => {
+test('all three sixteen-face pools are reachable and story portraits are not replaced', () => {
   for (const weapon of ['bow', 'talisman', 'katana']) {
     const tiles = new Set(Array.from({length: 256}, (_, i) => recruitPortrait({id: 'peer_' + i, weapon}).tile));
-    assert.equal(tiles.size, 12);
+    assert.equal(tiles.size, 16);
   }
   for (const id of ['genta', 'sayo', 'toudou', 'mio']) assert.equal(recruitPortrait({id, weapon: 'talisman'}), null);
   assert.equal(recruitPortrait({ id: 'custom', portraitId: 'mio', weapon: 'talisman'}), null);
@@ -31,8 +31,8 @@ test('all twelve same-role/gender soldiers are visually unique and exhaust base 
     const roster = assignRosterPortraits(source);
     const appearance = roster.map(u => u.appearance);
     assert.equal(new Set(appearance.map(p => [p.tile, p.variant].join(':'))).size, 12);
-    const femaleCapacity = weapon === 'talisman' ? 7 : 6;
-    const capacity = gender === 'female' ? femaleCapacity : 12 - femaleCapacity;
+    const femaleCapacity = weapon === 'talisman' ? 11 : 10;
+    const capacity = gender === 'female' ? femaleCapacity : 16 - femaleCapacity;
     const first = assignRosterPortraits(source.slice(0, capacity)).map(u => u.appearance);
     assert.equal(new Set(first.map(p => p.tile)).size, capacity);
     assert.ok(first.every(p => p.variant === 0));
@@ -64,7 +64,7 @@ test('stock fictional identities use their authored gender, preserving explicit 
   for (const name of ['お菊', 'お梅', 'お松']) {
     const peer = fresh.roster.find(p => p.name === name);
     assert.equal(peer.gender, 'female');
-    assert.ok([1, 5, 8, 9, 10, 11].includes(peer.appearance.tile));
+    assert.ok([1, 5, 8, 9, 10, 11, 12, 13, 14, 15].includes(peer.appearance.tile));
   }
   const a = fresh.roster.find(p => p.name === 'お菊');
   const custom = fresh.roster.find(p => p.name === 'お梅');
@@ -78,9 +78,33 @@ test('stock fictional identities use their authored gender, preserving explicit 
   const result = normalizeSave(legacy);
   const byId = id => result.roster.find(p => p.id === id);
   assert.equal(byId(a.id).gender, 'female');
-  assert.ok([1, 5, 8, 9, 10, 11].includes(byId(a.id).appearance.tile));
+  assert.ok([1, 5, 8, 9, 10, 11, 12, 13, 14, 15].includes(byId(a.id).appearance.tile));
   assert.equal(byId('custom_1').gender, undefined);
   assert.deepEqual(byId('custom_1').appearance, custom.appearance);
   assert.equal(byId(explicit.id).gender, 'male');
   assert.deepEqual(byId(explicit.id).appearance, maleFace);
+});
+
+
+test('new female role rows use separate tile coordinates and legacy identities keep their original sheet', () => {
+  for(const [row, weapon, role] of [[0,'axe','soldier'],[0,'hammer','soldier'],[1,'bow','archer'],[2,'talisman','onmyoji'],[3,'kunai','kunoichi']]){
+    const start = role==='kunoichi'?1:12;
+    const source=Array.from({length:256},(_,i)=>({id:`added_${i}`,weapon,gender:'female'}));
+    const found=new Set(source.map(recruitPortrait).map(p=>p.tile));
+    for(let i=0;i<4;i++){
+      const tile=start+i;
+      assert.ok(found.has(tile));
+      const appearance={role,tile,variant:0};
+      assert.deepEqual(recruitPortrait({...source[0],appearance}),appearance);
+      assert.deepEqual(recruitPortraitAsset(appearance),{file:'recruits-female-20270102.webp',x:i*100/3,y:row*100/3,rows:4});
+    }
+    const firstOld=role==='kunoichi'?0:role==='onmyoji'?7:10;
+    const legacy={role,tile:firstOld,variant:role==='kunoichi'?0:1};
+    assert.deepEqual(recruitPortrait({...source[0],appearance:legacy}),legacy);
+    assert.equal(recruitPortraitAsset(legacy).file,`recruits-${role}.webp`);
+  }
+  const former={role:'kunoichi',tile:0,variant:0};
+  const sisters=assignRosterPortraits(['a','b'].map(id=>({id,weapon:'kunai',gender:'female',appearance:former})));
+  assert.ok(sisters.every(x=> x.appearance===former),'preexisting identical kunoichi faces remain unchanged');
+  assert.equal(recruitPortrait({id:'male',weapon:'kunai',gender:'male'}).tile,0);
 });
