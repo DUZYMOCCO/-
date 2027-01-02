@@ -8,7 +8,7 @@ export function createLastStand(stage, waveIndex, isBoss) {
   if (!rule || !isBoss || !stage.waves?.length || waveIndex !== stage.waves.length - 1) return null;
   return { rule, open: 0, announced: false };
 }
-export function lastStandHit(guard, result, classUp) {
+export function lastStandHit(guard, result, classUp, hp = Infinity) {
   if (!guard) return { result, opened: false, muted: false };
   const canOpen = classUp && (result.totalHpDamage > 0 || result.wardDamage > 0);
   const opened = Boolean(canOpen && guard.open <= 0);
@@ -18,7 +18,7 @@ export function lastStandHit(guard, result, classUp) {
   return {
     result: {
       ...result,
-      totalHpDamage: Math.min(result.totalHpDamage || 0, guard.rule.chip),
+      totalHpDamage: Math.max(0, Math.min(result.totalHpDamage || 0, guard.rule.chip, hp - 1)),
       wardDamage: 0,
       brokeWard: false,
     },

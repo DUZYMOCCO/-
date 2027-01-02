@@ -24,6 +24,7 @@ test('unupgraded damage only chips and cannot break the usual spirit ward throug
   }
   assert.equal(e.hp, e.maxHp);
   assert.equal(strike.totalHpDamage, 740);
+  assert.equal(lastStandHit(ward, strike, false, 1).result.totalHpDamage, 0);
 });
 test('a class-up opens a bounded group attack window, then the seal returns', () => {
   const ward = createLastStand(stage(5), 2, true);
