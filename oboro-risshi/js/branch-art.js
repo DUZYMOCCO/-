@@ -100,14 +100,16 @@ const sets={
   marksman:['garb',4,37,36], volley:['garb',8,43,20],
   trap:['garb',12,38,18], bind:['trim',0,35,20],
   fury:['cleric',0,44,26], heal:['cleric',0,37,33], ward:['cleric',0,41,30],
+  soldier:['base',0,34,24], archer:['garb',4,35,27], caster:['cleric',0,36,26], shinobi:['garb',12,33,19],
 };
+const setFor=p=>sets[p.look.branch||p.spec.job];
 function arm(c,p,side,gear) {
   const a=p[side],w=p.width,b=p.look.branch;
   const {shoulder,elbow,wrist}=a;
   const robe=p.spec.job==='caster', long=robe||b==='bind'||b==='marksman';
   if(long) {
     const sleeve=robe?Object.keys(ROBES).indexOf(p.look.robe)*4+2:b==='bind'?2:6;
-    const sheet=sets[b][0];
+    const sheet=setFor(p)[0];
     const size=(b==='heal'?34:b==='fury'?30:26)+(robe?sleeve*.28:0);
     const p0=offset(shoulder,0,-4,-shoulder.r+.1*p.stride);
     link(c,sheet,sleeve,shoulder,elbow,18*w,.29,4);
@@ -161,6 +163,7 @@ function wield(c,p) {
   else if(p.weapon==='ofuda'){
     const glow=offset(far,6,-4);
     piece(c,'cleric',3,glow,15+p.drive*8,20+p.drive*9);
+    if(p.look.branch!=='fury')return;
     c.save();c.globalCompositeOperation='lighter';
     const g=c.createRadialGradient(glow.x,glow.y,0,glow.x,glow.y,18);
     g.addColorStop(0,'#ff640a85');g.addColorStop(1,'#f9221200');
@@ -188,14 +191,14 @@ function mantle(c,p) {
   if(b==='fury'||b==='heal'||b==='bind')piece(c,'trim',b==='fury'?13:b==='heal'?12:3,knot,
     b==='heal'?32:45,b==='fury'?38:47,.92,.03);
   if(b==='volley')piece(c,'garb',11,offset(root,0,-2,-root.r+sway),49,25,.93,.05);
-  if(p.spec.job==='archer'&&!look.bare)piece(c,'garb',7,offset(root,-5,-4,-.50),13,b==='volley'?33:44,.56,.96);
+  if(p.spec.job==='archer'&&!look.bare)piece(c,'garb',7,offset(root,-5,-4,-.50),13,b==='marksman'?44:b==='volley'?33:37,.56,.96);
 }
 
 export function paintBranch(c,u,p) {
   const {root,neck,near,far,width:w,tall:h,look}=p;
   const gear=look.bare?{}:u.equipment||{},hat=gear.head?.itemId;
   const {hair,branch:b,robe}=look;
-  const [s,base,hem,length]=sets[b], caster=p.spec.job==='caster';
+  const [s,base,hem,length]=setFor(p), caster=p.spec.job==='caster';
   const i=caster?Object.keys(ROBES).indexOf(robe)*4:base;
   const k=headScale(p.form);
   if(hair>=0 && hat!=='head_iron_kabuto'){

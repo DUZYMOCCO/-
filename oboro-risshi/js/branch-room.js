@@ -1,6 +1,6 @@
 import { HERO_CLASSES, heroClassDef, heroClassOf, peerClassOf } from './gear.js?v=6';
 import { peerSoldierSpecialty, normalizeSoldierWeapon } from './rules.js?v=46';
-import { BRANCHES, FRAMES, ROBES, fieldLook, dressFormation } from './branch-pose.js?v=65';
+import { BRANCHES, FRAMES, ROBES, earnedVisualBranch, fieldLook, dressPreview } from './branch-pose.js?v=65';
 import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=65';
 
 // The room owns a draft for each actor. Only confirmation copies these into
@@ -8,9 +8,10 @@ import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=65';
 export function openBranchRoom(parent,save,choices) {
   const hero=heroClassDef(heroClassOf(save));
   const actors=[{id:'player',name:'主人公',heroClass:hero.id,weapon:hero.weapon,
-    soldierWeapon:normalizeSoldierWeapon(save.soldierWeapon),equipment:save.equipment},
+    soldierWeapon:normalizeSoldierWeapon(save.soldierWeapon),equipment:save.equipment,specialization:save.specialization},
     ...(save.roster||[]).map(peer=>({...peer,isPeer:true,soldierWeapon:peerSoldierSpecialty(peer)}))];
   const draft=new Map(choices);
+  const previews=new Map();
   const dialog=document.createElement('dialog');
   dialog.setAttribute('aria-label','戦装束');
   dialog.className='ob-branch-room';
@@ -22,7 +23,8 @@ export function openBranchRoom(parent,save,choices) {
       </section>
       <section class="ob-fitting">
         <label>人物<select name="person"></select></label>
-        <label>分岐<select name="branch"></select></label>
+        <label>見本<select name="branch"></select></label>
+        <p class="ob-branch-room-status" data-branch-status role="status" style="margin:0;font-size:12px;color:#f2d3a3"></p>
         <label>装束<select name="robe"></select></label>
         <label>体格<select name="frame"></select></label>
         <label>顔<select name="face"></select></label>
@@ -30,7 +32,7 @@ export function openBranchRoom(parent,save,choices) {
         <label>眼鏡<input name="glasses" type="checkbox"></label>
       </section>
     </div>
-    <footer><span>外見のみ。タイトルに戻るまで有効</span><button value="apply">姿を決める</button></footer>
+    <footer><span>身だしなみはタイトルに戻るまで有効。分岐の試着は保存しません</span><button value="apply">身だしなみを決める</button></footer>
   </form>`;
   parent.append(dialog);
   const form=dialog.querySelector('form'), inputs=form.elements;
@@ -43,21 +45,31 @@ export function openBranchRoom(parent,save,choices) {
   let dir=1,bare=false,unit,raf;
   function read() {
     const u=actors[+inputs.person.value];
-    const selection={branch:inputs.branch.value,robe:inputs.robe.value,frame:+inputs.frame.value,
+    const branch=inputs.branch.value || null, earned=earnedVisualBranch(u);
+    const selection={robe:inputs.robe.value,frame:+inputs.frame.value,
       hair:+inputs.hair.value,glasses:inputs.glasses.checked};
     if(!u.isPeer)selection.face=+inputs.face.value;
     draft.set(u.id,selection);
+    previews.set(u.id,branch);
+    const status=dialog.querySelector('[data-branch-status]');
+    status.textContent=branch!==earned
+      ? `試着中：${branch?BRANCHES[branch].title:'分岐する前'}。戦場には反映されません`
+      : earned?`習得済み：${BRANCHES[earned].title}`:'まだ分岐していません';
     unit={...u,x:0,y:0};
-    dressFormation({player:unit,allies:[]},draft);
+    dressPreview(unit,selection,branch);
   }
   function select() {
     const u=actors[+inputs.person.value], job=u.heroClass||peerClassOf(u);
-    const look=fieldLook(u,draft.get(u.id));
-    options('branch',Object.entries(BRANCHES).filter(([,b])=>b.job===job).map(([k,v])=>[k,v.title]));
+    const look=fieldLook(u,draft.get(u.id)), earned=earnedVisualBranch(u);
+    const prev=previews.has(u.id)?previews.get(u.id):earned;
+    options('branch',[['',earned?'分岐前（試着）':'分岐前（現在）'],
+      ...Object.entries(BRANCHES).filter(([,b])=>b.job===job)
+        .map(([k,v])=>[k,v.title+(k===earned?'（習得済み）':'（試着）')])]);
+    inputs.branch.value=prev||'';
     options('hair',[[-1,u.isPeer?'名簿の髪':'素髪'],[0,'高結い'],[1,'垂髪'],[2,'花結い'],[3,'束髪']]);
     inputs.robe.parentElement.hidden=job!=='caster';
     inputs.face.parentElement.hidden=!!u.isPeer;
-    for(const key of ['branch','frame','robe','face','hair'])inputs[key].value=look[key];
+    for(const key of ['frame','robe','face','hair'])inputs[key].value=look[key];
     inputs.glasses.checked=look.glasses;
     read();
   }

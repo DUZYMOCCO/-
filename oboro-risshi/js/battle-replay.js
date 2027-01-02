@@ -55,6 +55,7 @@ function unitView(source) {
     pendingNinjaMelee: !!source.pendingNinjaMelee,
     releasePose: !!source.releasePose,
     heroClass: source.heroClass || null,
+    specialization: source.specialization ?? null,
     soldierWeapon: source.soldierWeapon,
     meleeWeaponTime: source.meleeWeaponTime,
     meleeWeaponDuration: source.meleeWeaponDuration,

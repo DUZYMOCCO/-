@@ -66,7 +66,7 @@ export class FieldFigures {
   }
   draw(ctx,{p,u,slot,dir}) {
     ctx.save();ctx.translate(u.x,u.y);ctx.scale(dir,1);
-    if(p.spec.job==='shinobi'&&!this.reduced && !p.hit && p.drive>.03){
+    if((p.look.branch==='trap'||p.look.branch==='bind')&&!p.look.preview&&!this.reduced && !p.hit && p.drive>.03){
       const trap=p.look.branch==='trap';
       const echo=slot.echo??=surface();
       echo.clearRect(...box);echo.save();

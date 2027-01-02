@@ -27,32 +27,71 @@ export const FRAMES = [
   { name:'重厚', width:1.18, height:1, head:1.04 },
 ];
 
-export function fieldLook(unit, selection = {}) {
-  const job = unit.heroClass || peerClassOf(unit);
-  const available = Object.keys(BRANCHES).filter(k => BRANCHES[k].job === job);
+// Starter stances and equipment must not impersonate a specialization, even
+// when a legacy dressing room draft still contains a former branch choice.
+const STARTER_LOOKS = {
+  soldier: { job:'soldier', hip:37, stance:16, lean:.055, width:1, head:0 },
+  archer: { job:'archer', hip:38, stance:14, lean:.08, width:.97, head:2 },
+  caster: { job:'caster', hip:38, stance:14, lean:.02, width:1, head:1 },
+  shinobi: { job:'shinobi', hip:34, stance:18, lean:.15, width:.93, head:6 },
+};
+const bodyLook = look => BRANCHES[look.branch] || STARTER_LOOKS[look.job];
+const STARTER_FACE_POOL = Object.fromEntries(Object.keys(STARTER_LOOKS).map(job=>[job,
+  Object.values(BRANCHES).filter(spec=>spec.job===job).map(spec=>spec.head)]));
+
+export function actorVisualJob(unit) {
+  const job=unit.heroClass || peerClassOf(unit);
+  return Object.hasOwn(STARTER_LOOKS,job) ? job : 'soldier';
+}
+
+function branchFor(job,id) {
+  return typeof id==='string' && Object.hasOwn(BRANCHES,id) && BRANCHES[id].job===job ? id : null;
+}
+
+export function earnedVisualBranch(unit) {
+  return branchFor(actorVisualJob(unit),unit.specialization);
+}
+
+function makeLook(unit,selection,previewBranch) {
+  const job=actorVisualJob(unit);
+  const earned=earnedVisualBranch(unit);
+  const isPreview=previewBranch!==undefined;
+  const branch=isPreview ? branchFor(job,previewBranch) : earned;
   const peer=unit.isPeer, portrait=peer ? recruitPortrait(unit) : null;
   let seed=0;
   if (peer) for (const ch of String(unit.id)) seed=(seed*31+ch.codePointAt(0))>>>0;
-  const branch=available.includes(selection.branch)?selection.branch:available[seed%available.length];
-  const spec=BRANCHES[branch];
-  if (!spec) return null;
   const valid=(n,max,fallback,min=0)=>Number.isInteger(n)&&n>=min&&n<=max?n:fallback;
   const robe=Object.hasOwn(ROBES,selection.robe)?selection.robe:Object.keys(ROBES)[(seed>>>4)%4];
-  return { branch, robe, frame:valid(selection.frame,3,peer?(seed>>>9)%4:1),
-    face:valid(selection.face,7,peer?spec.head:0), hair:valid(selection.hair,3,portrait?-1:0,-1),
-    glasses:selection.glasses??(portrait?.variant===1), portrait:portrait?{...portrait}:null };
+  // Portrait identity is the same before and after a branch. Only clothing
+  // and gait accents change deterministically when no cosmetics were chosen.
+  const faces=STARTER_FACE_POOL[job];
+  return { job, branch, preview:isPreview && branch!==earned, robe,
+    frame:valid(selection.frame,3,peer?(seed>>>9)%4:1),
+    face:valid(selection.face,7,peer?faces[seed%faces.length]:0), hair:valid(selection.hair,3,portrait?-1:0,-1),
+    glasses:typeof selection.glasses==='boolean'?selection.glasses:portrait?.variant===1,
+    portrait:portrait?{...portrait}:null };
 }
 
-// Cosmetic overrides live only in the active camp. Never write onto roster/save records.
+export function fieldLook(unit,selection={}) {
+  return makeLook(unit,selection || {},undefined);
+}
+
+function applyLook(unit,look,isPlayer) {
+  unit.fieldLook=look;
+  const actor=gaitActorFor(unit,isPlayer)||'sword';
+  const g=unit.gait??=createGait(actor);
+  const {stance}=bodyLook(look), x=rigOf(g.actor).pelvis[0];
+  g.stanceNear=g.restNear=x+stance;
+  g.stanceFar=g.restFar=x-stance;
+}
+
+export function dressPreview(unit,selection,branch) {
+  applyLook(unit,makeLook(unit,selection||{},branch??null),!unit.isPeer);
+}
+
 export function dressFormation(world, overrides=new Map()) {
-  for (const u of [world.player,...world.allies.filter(a=>a.isPeer)]) {
-    u.fieldLook=fieldLook(u,overrides.get(u.id));
-    if (!u.fieldLook) continue;
-    const actor=gaitActorFor(u,u===world.player) || 'sword';
-    const g=u.gait??=createGait(actor);
-    const {stance}=BRANCHES[u.fieldLook.branch], x=rigOf(g.actor).pelvis[0];
-    g.stanceNear=g.restNear=x+stance;
-    g.stanceFar=g.restFar=x-stance;
+  for (const unit of [world.player,...world.allies.filter(a=>a.isPeer)]) {
+    applyLook(unit,fieldLook(unit,overrides.get(unit.id)),unit===world.player);
   }
 }
 
@@ -107,7 +146,7 @@ function sole(u,gait,ops,side,loc,react) {
 }
 
 export function branchPose(u,time=0,reduced=false) {
-  const look=u.fieldLook, spec=BRANCHES[look.branch], form=FRAMES[look.frame];
+  const look=u.fieldLook, spec=bodyLook(look), form=FRAMES[look.frame];
   const g=u.gait || createGait('hero'), actor=g.actor;
   const loc=gaitPose(actor,g), rig=rigOf(actor);
   const hit=combatReactionView(u,reduced);
@@ -137,7 +176,7 @@ export function branchPose(u,time=0,reduced=false) {
   let weapon=u.soldierWeapon || (u.weapon==='spear'?'spear':'sword');
   let angle=-.72 + stride*.13, hand=offset(chest,11*width,2+stride*2), support, bow;
   if (spec.job==='archer') {
-    const long=branch==='marksman', m=u.attackMotion;
+    const long=branch==='marksman', base=branch===null, m=u.attackMotion;
     const primary=HERO_CLASSES.archer.kit.primary;
     const elapsed=m?.key==='bow'?m.elapsed:u.actionAnim>0?u.actionDuration-u.actionAnim:-1;
     const pull=m?.key==='bow'?ALLY_MOTIONS.bow.windup:primary.windup;
@@ -147,17 +186,17 @@ export function branchPose(u,time=0,reduced=false) {
     const draw=hit?0:ease(elapsed/pull)*(1-ease((elapsed-pull-.05)/.105));
     const flex=fired?ease((elapsed-pull-.05)/.058):0;
     angle=(long?-.01:.39)*(1-draw)+tilt*draw;
-    const rest=offset(chest,long?25:21,long?0:7+stride*4);
+    const rest=offset(chest,long?25:base?23:21,long?0:(base?4:7)+stride*4);
     const full=offset(point(chest.x,chest.y-7,angle),34,0);
     support=point(rest.x+(full.x-rest.x)*draw,rest.y+(full.y-rest.y)*draw,angle);
     const nock=offset(support,-(long?15:9)-(1-flex)*draw*(long?20:23),0);
     hand=fired?offset(nock,-flex*18,flex*3):nock;
     weapon='bow';
-    bow={long,nock,grip:support,draw,fired,length:long?46:41,span:long?103:66};
+    bow={long,nock,grip:support,draw,fired,length:long?46:41,span:long?103:base?77:66};
   } else if (spec.job==='caster') {
     const gesture={onmyoji:[-2,-7],monk:[8,5],priest:[4,-4],miko:[-4,2]}[robe];
     hand=offset(chest,gesture[0]+drive*9,gesture[1]+stride*2-drive*5);
-    if(branch==='fury') {
+    if(branch==='fury'||branch===null) {
       support=offset(chest,33+follow*6,-12-8*wind);
       weapon='ofuda';
     } else if(branch==='heal') {
