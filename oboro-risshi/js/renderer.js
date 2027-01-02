@@ -1,6 +1,7 @@
+import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
 import { Scenery } from './scenery.js?v=53';
-import { NightArt, drawEyes } from './night-art.js?v=53';
+import { NightArt, drawEyes } from './night-art.js?v=54';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=2';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -14,7 +15,7 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=13';
-import { spriteBank } from './sprites.js?v=31';
+import { spriteBank } from './sprites.js?v=32';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=10';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -451,8 +452,14 @@ export class BattleRenderer {
     for (const a of world.allies) {
       if (a.alive && inView(a)) drawList.push({ y: a.y, draw: () => this.drawHumanUnit(ctx, a, false, world) });
     }
+    const inNightParade = world.paradeTime !== undefined;
     for (const e of world.enemies) {
-      if (e.alive && inView(e)) drawList.push({ y: e.y, draw: () => this.drawEnemy(ctx, e, world.time) });
+      if (e.alive && inView(e)) drawList.push({ y: e.y, draw: () => this.drawEnemy(ctx, e, world.time, inNightParade) });
+    }
+    if (world.paradeTime > 0) {
+      for (const spirit of nightParadeSpirits(world.paradeTime)) {
+        if (inView(spirit)) drawList.push({ y: spirit.y, draw: () => this.drawParadeSpirit(ctx, spirit) });
+      }
     }
     drawList.push({ y: world.player.y, draw: () => this.drawHumanUnit(ctx, world.player, true, world) });
 
@@ -1540,11 +1547,59 @@ export class BattleRenderer {
     }
   }
 
-  drawEnemy(ctx, e, time) {
+  drawParadeSpirit(ctx, spirit) {
+    const sprite = spriteBank.get('yokai_onibi');
+    const h = (sprite?.drawH || 56) * spirit.scale;
+    this.drawGroundShadow(ctx, spirit.x, spirit.y, h * .22, .14 * spirit.alpha);
+    const y = spirit.y - spirit.height;
+    ctx.save();
+    ctx.globalAlpha = spirit.alpha;
+    if (sprite) {
+      const w = h * sprite.aspect;
+      ctx.drawImage(sprite.img, spirit.x - w / 2, y - h, w, h);
+    } else {
+      ctx.fillStyle = '#84b6cd';
+      ctx.beginPath();
+      ctx.moveTo(spirit.x, y - h * .82);
+      ctx.quadraticCurveTo(spirit.x + h * .36, y - h * .45, spirit.x, y - h * .20);
+      ctx.quadraticCurveTo(spirit.x - h * .36, y - h * .32, spirit.x, y - h * .82);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawParadeEnemyCue(ctx, e, attack, variant) {
+    // Warm umbrella crescent, cool pond ring: readable without relying on hue.
+    ctx.save();
+    ctx.translate(attack.x, attack.y);
+    ctx.scale(1, .6);
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = variant.cue;
+    ctx.globalAlpha = .65 + .35 * (1 - attack.left / attack.duration);
+    ctx.beginPath();
+    if (e.typeId === 'karakasa') {
+      ctx.arc(0, 0, attack.radius, Math.PI * .15, Math.PI * .85);
+      ctx.moveTo(-attack.radius, 0);
+      ctx.arc(0, 0, attack.radius, Math.PI, Math.PI * 2);
+    } else {
+      ctx.arc(0, 0, attack.radius, 0, Math.PI * 2);
+      ctx.moveTo(attack.radius * .63, 0);
+      ctx.arc(0, 0, attack.radius * .63, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawEnemy(ctx, e, time, inNightParade = false) {
     const x = e.x;
     const y = e.y;
     const dir = e.weapon === 'bow' && e.swingAnim > 0 && e.bowShotDir ? e.bowShotDir : (e.facingX >= 0 ? 1 : -1);
-    const bob = e.brokenTimer > 0 || e.weapon === 'bow' ? 0 : Math.abs(Math.sin(e.walkPhase)) * (e.isBoss ? 5.5 : 3.8);
+    const variant = Object.hasOwn(PARADE_ATTACKS, e.typeId) ? PARADE_ATTACKS[e.typeId] : null;
+    const tell = variant ? e.paradeAttack : null;
+    const reduced = !!this.reducedMotion?.matches;
+    const bob = e.brokenTimer > 0 || e.weapon === 'bow' || (variant && reduced) ? 0 :
+      Math.abs(Math.sin(e.walkPhase)) * (e.typeId === 'karakasa' ? 9 : e.typeId === 'kappa' ? 2.2 : e.isBoss ? 5.5 : 3.8);
+    if (tell) this.drawParadeEnemyCue(ctx, e, tell, variant);
     const breath = e.weapon === 'bow' ? 0 : Math.sin(e.walkPhase * 0.6) * 0.025;
     const swingProgress = e.swingAnim > 0 ? e.swingAnim / 0.24 : 0;
     const lunge = e.weapon !== 'bow' && swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 10 * dir : 0;
@@ -1595,16 +1650,20 @@ export class BattleRenderer {
       ctx.save();
       ctx.translate(x, y + 2);
       ctx.scale(1, GROUND_SQUASH);
-      ctx.strokeStyle = '#f0abfc';
-      ctx.lineWidth = e.isBoss ? 4.8 : 3.2;
+      // In the dense procession, keep wards visible without turning the road into neon rings.
+      const quietWard = inNightParade && !e.isBoss;
+      ctx.strokeStyle = quietWard ? 'rgba(240,171,252,.45)' : '#f0abfc';
+      ctx.lineWidth = quietWard ? 1.65 : e.isBoss ? 4.8 : 3.2;
       ctx.beginPath();
       ctx.arc(0, 0, e.radius * 1.35 + 10 + Math.sin(time * 6) * 2, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, e.radius * 1.35 + 16, time * 2.2, time * 2.2 + Math.PI * 1.15);
-      ctx.stroke();
+      if (!quietWard) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius * 1.35 + 16, time * 2.2, time * 2.2 + Math.PI * 1.15);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1630,7 +1689,14 @@ export class BattleRenderer {
       const img = flash ? spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img : gaitAtlas.img;
       this.drawLayeredGait(ctx, e, gaitActor, dir, img, staticArcher);
     } else {
+      const windup = tell ? Math.max(0, Math.min(1, 1 - tell.left / tell.duration)) : 0;
       ctx.translate(x + lunge, y - bob);
+      if (windup && !reduced) {
+        if (e.typeId === 'karakasa') {
+          ctx.rotate(-dir * .17 * windup);
+          ctx.scale(1 + .15 * windup, 1 - .08 * windup);
+        } else ctx.scale(1 + .14 * windup, 1 - .22 * windup);
+      }
       ctx.scale(dir * (1 - breath * 0.35), 1 + breath);
       ctx.transform(1, 0, skew, 1, 0, 0);
 

@@ -26,10 +26,16 @@ const SPRITE_DEFS = {
   yokai_gaki: { file: 'yokai_gaki.webp', drawH: 82, footPad: 3 },
   yokai_oni: { file: 'yokai_oni.webp', drawH: 112, footPad: 4 },
   yokai_ghost: { file: 'yokai_ghost.webp', drawH: 118, footPad: 4 },
-  yokai_kitsune_spirit: { file: 'yokai_kitsune_spirit.webp', drawH: 102, footPad: 4 },
-  yokai_spider_fiend: { file: 'yokai_spider_fiend.webp', drawH: 116, footPad: 4 },
+  yokai_kitsune_spirit: { file: 'yokai_kitsune_spirit.webp', drawH: 93, footPad: 2, version: 4 },
+  yokai_spider_fiend: { file: 'yokai_spider_fiend.webp', drawH: 84, footPad: 2, version: 4 },
   yokai_dai_oni: { file: 'yokai_dai_oni.webp', drawH: 152, footPad: 4 },
   yokai_boss_gaiki: { file: 'yokai_boss_gaiki.webp', drawH: 190, footPad: 5 },
+};
+
+const PARADE_SPRITES = {
+  yokai_onibi: { file: 'yokai_onibi.webp', drawH: 56, footPad: 0 },
+  yokai_karakasa: { file: 'yokai_karakasa.webp', drawH: 92, footPad: 2 },
+  yokai_kappa: { file: 'yokai_kappa.webp', drawH: 80, footPad: 2 },
 };
 
 const TEXTURE_DEFS = {
@@ -104,7 +110,7 @@ class SpriteBank {
         });
       };
       img.onerror = () => {};
-      img.src = `${BASE}${def.file}?v=3`;
+      img.src = `${BASE}${def.file}?v=${def.version ?? 3}`;
     }
 
     // One strip for the player only. No second posed atlas or crowd animation cost.
@@ -223,6 +229,23 @@ class SpriteBank {
     return null;
   }
 
+  preloadParade() {
+    if (this.paradeStarted) return;
+    this.paradeStarted = true;
+    for (const [key, def] of Object.entries(PARADE_SPRITES)) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        this.sprites.set(key, {
+          img, white: key === 'yokai_onibi' ? img : makeTintedSilhouette(img, '#fff8ea'),
+          drawH: def.drawH, footPad: def.footPad,
+          aspect: img.naturalWidth / Math.max(1, img.naturalHeight),
+        });
+      };
+      img.src = `${BASE}${def.file}?v=1`;
+    }
+  }
+
   get(key) {
     return this.sprites.get(key) || null;
   }
@@ -267,7 +290,9 @@ class SpriteBank {
       case 'tsuchigumo': return 'yokai_spider_fiend';
       case 'dai_oni': return 'yokai_dai_oni';
       case 'boss_yokai': return 'yokai_boss_gaiki';
-      default: return null; // kitsune & tsuchigumo use painterly brush fallback
+      case 'karakasa': return 'yokai_karakasa';
+      case 'kappa': return 'yokai_kappa';
+      default: return null;
     }
   }
 }

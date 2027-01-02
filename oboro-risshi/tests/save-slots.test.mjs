@@ -948,10 +948,10 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(ui, /this\.saveToActiveSlot\(save\)/);
   assert.match(ui, /saveFailureNotice/);
   assert.match(saveSlots, /navigator\.locks|stale/);
-  assert.match(sw, /version: 'v62'/);
-  assert.match(sw, /gameVersion: '0\.10\.0'/);
+  assert.match(sw, /version: 'v63'/);
+  assert.match(sw, /gameVersion: '0\.11\.0'/);
   assert.match(sw, /'js\/save-slots\.js'/);
-  assert.match(index, /ui\.js\?v=62/);
+  assert.match(index, /ui\.js\?v=63/);
   assert.match(index, /oboro-risshi\.css\?v=37/);
   assert.match(css, /\.ob-slot-option\s*\{[\s\S]*?min-height: 64px;/);
   assert.match(css, /\.oboro-root:has\(#ob-modal-slots:not\(\.oboro-hidden\)\)\s*\{\s*touch-action: pan-y;/);

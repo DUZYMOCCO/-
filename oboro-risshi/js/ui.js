@@ -1,5 +1,6 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=62';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
+import { isNightParade } from './yokai-night.js?v=1';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=63';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=36';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -63,10 +64,10 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=51';
-import { BattleRenderer } from './renderer.js?v=45';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=52';
+import { BattleRenderer } from './renderer.js?v=46';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=31';
+import { spriteBank } from './sprites.js?v=32';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -2803,6 +2804,7 @@ export class OboroApp {
     this.activeBattleMeta = meta;
     const baseStage = STAGES.find(s => s.id === stageId) || STAGES[0];
     const stage = meta?.timeOfDay ? buildStageForTime(baseStage, meta.timeOfDay) : baseStage;
+    if (isNightParade(stage)) spriteBank.preloadParade();
     this.resetAllInputs();
     this.el.modalPause.classList.add('oboro-hidden');
     this.el.modalResult.classList.add('oboro-hidden');
