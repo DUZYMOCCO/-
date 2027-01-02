@@ -34,6 +34,9 @@ function smokeEntryFraction(x, y, dx, dy, cloud, maxT) {
   return t <= maxT ? t : Infinity;
 }
 
+const PLAYER_REACTION_TICK_KEYS = [
+  'slashCooldown', 'smokeStepCooldown', 'ninjaMeleeCooldown', 'talismanCooldown', 'barrierCooldown', 'dashCooldown',
+];
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
 const MAX_POPUPS = 60;
@@ -712,10 +715,75 @@ export class BattleWorld {
     return enemy;
   }
 
+  // Reactions are presentation plus a short, bounded action interruption.
+  // HP-zero casualties still use the separate permanent/temporary rescue path.
+  startImpactReaction(actor, damage, angle, impulse, useExistingPush = false) {
+    if (!actor || actor.hp <= 0 || actor.alive === false || actor.downed ||
+        !(damage > 0) || !Number.isFinite(damage) || !Number.isFinite(impulse) || actor.reactionPhase ||
+        actor.reactionGrace > 0 || (actor.isBoss && impulse < 85)) return false;
+    const magnitude = Math.max(0, Math.min(190, impulse));
+    const strong = !actor.isBoss && (magnitude >= 100 ||
+      (magnitude >= 55 && damage >= (actor.maxHp || 100) * .28));
+    const duration = strong ? .32 : actor.isBoss ? .10 : .14;
+    const dir = Number.isFinite(angle) ? angle : actor.facingX < 0 ? 0 : Math.PI;
+    actor.reactionPhase = strong ? 'down' : 'stagger';
+    actor.reactionTime = actor.reactionDuration = duration;
+    actor.reactionDir = Math.abs(Math.cos(dir)) < .05 ? (actor.facingX < 0 ? 1 : -1) : (Math.cos(dir) < 0 ? -1 : 1);
+    if (!useExistingPush) {
+      actor.reactionVx = Math.cos(dir) * magnitude;
+      actor.reactionVy = Math.sin(dir) * magnitude;
+    }
+    if (actor === this.player) {
+      this.cancelSlash();
+      actor.smokeStepTimer = 0;
+      actor.moving = false;
+    } else {
+      actor.attackMotion = null;
+      actor.swingAnim = 0;
+    }
+    return true;
+  }
+
+  clearImpactReaction(actor) {
+    actor.reactionPhase = null;
+    actor.reactionTime = actor.reactionDuration = 0;
+    actor.reactionVx = actor.reactionVy = actor.reactionGrace = 0;
+  }
+
+  advanceImpactReaction(actor, dt) {
+    if (!actor.reactionPhase) {
+      if (actor.reactionGrace > 0) actor.reactionGrace = Math.max(0, actor.reactionGrace - dt);
+      return false;
+    }
+    const vx = actor.reactionVx || 0, vy = actor.reactionVy || 0;
+    if (Math.abs(vx) + Math.abs(vy) > 1) {
+      actor.x += vx * dt;
+      actor.y += vy * dt;
+      this.resolveObstacles(actor);
+      const decay = Math.pow(.002, dt);
+      actor.reactionVx *= decay;
+      actor.reactionVy *= decay;
+    }
+    actor.reactionTime -= dt;
+    if (actor.reactionTime <= 1e-9) {
+      if (actor.reactionPhase === 'down') {
+        actor.reactionPhase = 'rise';
+        actor.reactionDuration = .20;
+        actor.reactionTime = Math.max(0, .20 + actor.reactionTime);
+        actor.reactionVx = actor.reactionVy = 0;
+      } else {
+        this.clearImpactReaction(actor);
+        actor.reactionGrace = .42;
+      }
+    }
+    return true;
+  }
+
   handleAllyDeath(ally) {
     if (!ally.alive || ally.downed) return;
     ally.hp = 0;
     ally.alive = false;
+    this.clearImpactReaction(ally);
 
     if (ally.isStoryNpc) {
       // 主要キャラは戦死せず「気絶」扱い（その戦のみ離脱、ストーリーに支障を出さない）
@@ -775,7 +843,7 @@ export class BattleWorld {
   }
 
   safePeerHelper(a) {
-    if (a.weapon !== 'bow' || !a.alive || a.hp < a.maxHp * .6 || a.fearTimer > 0 ||
+    if (a.weapon !== 'bow' || !a.alive || a.reactionPhase || a.hp < a.maxHp * .6 || a.fearTimer > 0 ||
         a.attackMotion || a.swingAnim > 0 || a.needsRescue) return false;
     return !this.enemies?.some(e => e.alive && dist(a.x, a.y, e.x, e.y) < 72);
   }
@@ -869,6 +937,7 @@ export class BattleWorld {
 
   // ---- Player Actions ----
   triggerSlash() {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const primary = this.heroClassDef?.kit?.primary || { type: 'slash' };
     if (primary.type !== 'slash') {
@@ -957,6 +1026,7 @@ export class BattleWorld {
 
   // 職ごとの通常攻撃。実体のある矢・符・投げ道具を放ち、放出位置は描画と同じ足元基準。
   triggerHeroPrimary(primary) {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.slashCooldown > 0 || p.dashTimer > 0 || p.smokeStepTimer > 0 || p.pendingRelease || p.ninjaMeleeAnim > 0) return false;
@@ -1097,11 +1167,13 @@ export class BattleWorld {
   }
 
   triggerUtility() {
+    if (this.player.reactionPhase) return false;
     if (this.heroClass === 'shinobi') return this.triggerNinjaMelee();
     return this.triggerBarrier();
   }
 
   triggerNinjaMelee() {
+    if (this.player.reactionPhase) return false;
     const p=this.player, cfg=this.heroClassDef?.kit?.utility;
     if (this.state!=='playing' || !cfg || p.ninjaMeleeCooldown>0 || p.dashTimer>0 ||
         p.smokeStepTimer>0 || p.pendingRelease || p.actionAnim>0) return false;
@@ -1171,6 +1243,7 @@ export class BattleWorld {
   }
 
   triggerSecondary() {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const secondary = this.heroClassDef?.kit?.secondary || { type: 'talisman' };
     if (secondary.type === 'smoke_step') return this.triggerSmokeStep(secondary);
@@ -1179,6 +1252,7 @@ export class BattleWorld {
 
   // 忍者の煙歩: 短い踏み込みと煙。無敵はなく、煙に入った敵の足と攻撃を僅かに鈍らせる。
   triggerSmokeStep(cfg) {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.dashTimer > 0 || p.smokeStepTimer > 0 || p.smokeStepCooldown > 0) return false;
@@ -1346,6 +1420,7 @@ export class BattleWorld {
   }
 
   triggerTalisman() {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.talismanCooldown > 0) return false;
@@ -1390,6 +1465,7 @@ export class BattleWorld {
   }
 
   triggerBarrier() {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.barrierCooldown > 0) return false;
@@ -1482,6 +1558,7 @@ export class BattleWorld {
   }
 
   triggerDash() {
+    if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const p = this.player;
     if (p.dashCooldown > 0 || p.dashTimer > 0) return false;
@@ -1565,11 +1642,20 @@ export class BattleWorld {
       }
     }
 
+    const hpBefore = e.hp;
     e.hp = Math.max(0, e.hp - res.totalHpDamage);
     e.hurtFlash = 0.14;
     const kbFactor = e.isBoss ? 0.16 : res.spiritIneffective ? 0.2 : e.brokenTimer > 0 ? 1.15 : 0.65;
     e.kbX += Math.cos(knockAngle) * knockPower * kbFactor;
     e.kbY += Math.sin(knockAngle) * knockPower * kbFactor;
+    // Existing knockback can accumulate in a crowd; cap the combined speed.
+    const pushSquared = e.kbX * e.kbX + e.kbY * e.kbY;
+    if (pushSquared > 230 * 230) {
+      const scale = 230 / Math.sqrt(pushSquared);
+      e.kbX *= scale;
+      e.kbY *= scale;
+    }
+    this.startImpactReaction(e, hpBefore - e.hp, knockAngle, knockPower, true);
 
     const fromPlayer = killerActor === 'player';
     if (fromPlayer) {
@@ -1602,6 +1688,7 @@ export class BattleWorld {
 
     if (e.hp <= 0) {
       e.alive = false;
+      this.clearImpactReaction(e);
       this.kills++;
       if (e.isYokai) this.yokaiKills++;
       this.battleMerit += e.merit;
@@ -1664,7 +1751,7 @@ export class BattleWorld {
     }
   }
 
-  damagePlayer(amount, meleeEnemy = null) {
+  damagePlayer(amount, meleeEnemy = null, angle = null, impulse = 0) {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
     const guard = Math.min(0.5, Math.max(0, Number(this.stats?.guard) || 0));
@@ -1681,7 +1768,12 @@ export class BattleWorld {
     this.addPopup(p.x, p.y - 44, `-${formatCombatNumber(dmg)}`, '#f87171', 16, 0.72);
     if (p.hp <= 0) {
       p.hp = 0;
+      this.clearImpactReaction(p);
       this.finishBattle(false);
+    } else if (meleeEnemy || impulse > 0) {
+      const direction = meleeEnemy ? Math.atan2(p.y - meleeEnemy.y, p.x - meleeEnemy.x) : angle;
+      this.startImpactReaction(p, before - p.hp, direction,
+        meleeEnemy ? (meleeEnemy.isBoss ? 110 : 70) : impulse);
     }
   }
 
@@ -1913,6 +2005,12 @@ export class BattleWorld {
 
   updatePlayer(dt) {
     const p = this.player;
+    if (this.advanceImpactReaction(p, dt)) {
+      if (p.invuln > 0) p.invuln -= dt;
+      if (p.hurtFlash > 0) p.hurtFlash -= dt;
+      for (const key of PLAYER_REACTION_TICK_KEYS) if (p[key] > 0) p[key] -= dt;
+      return;
+    }
     if (p.slashCooldown > 0) p.slashCooldown -= dt;
     if (p.slashAnim > 0) {
       const remaining = p.slashAnim;
@@ -2466,6 +2564,8 @@ export class BattleWorld {
       if (a.powderCooldown > 0) a.powderCooldown -= dt;
       if (a.caltrapCooldown > 0) a.caltrapCooldown -= dt;
 
+      if (this.advanceImpactReaction(a, dt)) continue;
+
       if ((a.isPeer || a.isStoryNpc) && a.hp < a.maxHp * 0.4 && a.hp !== a.downedRescueHp) {
         a.needsRescue = true;
         if (!a.rescueNotified) {
@@ -2625,7 +2725,7 @@ export class BattleWorld {
         this.resolveObstacles(e);
       }
 
-      if (e.brokenTimer > 0) {
+      if (this.advanceImpactReaction(e, dt) || e.brokenTimer > 0) {
         if (gaitActor) stepGaitWorld(e.gait, dt, e.x, e.y, 0, 0, {dirX:e.facingX});
         continue;
       }
@@ -2703,8 +2803,9 @@ export class BattleWorld {
               this.damagePlayer(e.atk, e);
               if (this.state !== 'playing') return;
             } else {
-              peerPhysicalHit(target, e.atk, true);
+              const taken = peerPhysicalHit(target, e.atk, true);
               target.hurtFlash = 0.16;
+              this.startImpactReaction(target, taken, Math.atan2(target.y - e.y, target.x - e.x), e.isBoss ? 110 : 70);
               if (target.hp <= 0) this.handleAllyDeath(target);
             }
           }
@@ -2808,7 +2909,7 @@ export class BattleWorld {
         if (hit) pr.life = 0;
       } else {
         if (dist(pr.x, pr.y, p.x, p.y) <= p.radius + pr.radius) {
-          this.damagePlayer(pr.dmg);
+          this.damagePlayer(pr.dmg, null, Math.atan2(pr.vy, pr.vx), 38);
           if (this.state !== 'playing') return;
           pr.life = 0;
           continue;
@@ -2816,9 +2917,11 @@ export class BattleWorld {
         for (const a of this.allies) {
           if (!a.alive) continue;
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
+            const before = a.hp;
             if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, pr.dmg);
             else a.hp = Math.max(0, a.hp - pr.dmg);
             a.hurtFlash = 0.15;
+            this.startImpactReaction(a, before - a.hp, Math.atan2(pr.vy, pr.vx), 38);
             if (a.hp <= 0) this.handleAllyDeath(a);
             pr.life = 0;
             break;
@@ -2838,13 +2941,15 @@ export class BattleWorld {
         this.spawnBurst(tg.x, tg.y, tg.isYokai ? '#a855f7' : '#ef4444', 16, 170, 5);
         this.addDecal(tg.x, tg.y, 'scorch', 'rgba(40,12,24,0.34)', tg.radius * 0.6, 0, 0.42);
         if (dist(p.x, p.y, tg.x, tg.y) <= tg.radius) {
-          this.damagePlayer(tg.dmg);
+          this.damagePlayer(tg.dmg, null, Math.atan2(p.y - tg.y, p.x - tg.x), 120);
           if (this.state !== 'playing') return;
         }
         for (const a of this.allies) {
           if (a.alive && dist(a.x, a.y, tg.x, tg.y) <= tg.radius) {
+            const before = a.hp;
             a.hp = Math.max(0, a.hp - Math.round(tg.dmg * 0.72));
             a.hurtFlash = 0.2;
+            this.startImpactReaction(a, before - a.hp, Math.atan2(a.y - tg.y, a.x - tg.x), 120);
             if (a.hp <= 0) this.handleAllyDeath(a);
           }
         }

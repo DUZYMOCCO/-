@@ -1,8 +1,8 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v48',
-  gameVersion: '0.9.16',
+  version: 'v49',
+  gameVersion: '0.9.17',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
@@ -20,6 +20,7 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'js/sprites.js',
     'js/world.js',
     'js/battle-replay.js',
+    'js/combat-reaction-art.js',
     'js/replay-scenery.js',
     'assets/scenery/suzaku-far.webp',
     'assets/scenery/suzaku-near-left.webp',

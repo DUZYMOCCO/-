@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {STAGES} from '../js/data.js?v=13';
-import {BattleWorld} from '../js/world.js?v=44';
+import {BattleWorld} from '../js/world.js?v=45';
 import {createInitialSave} from '../js/rules.js?v=39';
 import {HERO_CLASSES,canEquipGear} from '../js/gear.js?v=5';
 import {ninjaThrowHand,ninjaThrowVisual} from '../js/ninja-player.js?v=1';
-import {captureBattleView} from '../js/battle-replay.js?v=33';
+import {captureBattleView} from '../js/battle-replay.js?v=34';
 import {gaitActorFor} from '../js/gait.js?v=10';
 
 const eps=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} vs ${b}`);

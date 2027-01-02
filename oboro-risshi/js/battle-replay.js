@@ -9,6 +9,12 @@ const effectLimits = {
   smokeClouds: 8, caltrops: 8,
 };
 
+function reactionView(source) {
+  const { reactionPhase, reactionTime, reactionDuration, reactionDir, reactionGrace } = source;
+  return reactionPhase ? { reactionPhase, reactionTime, reactionDuration, reactionDir }
+    : reactionGrace > 0 ? { reactionGrace } : {};
+}
+
 function unitView(source) {
   const dest = {
     id: source.id,
@@ -18,6 +24,11 @@ function unitView(source) {
     walkPhase: source.walkPhase,
     hurtFlash: source.hurtFlash,
     alive: source.alive,
+    hp: source.hp,
+    maxHp: source.maxHp,
+    downed: source.downed,
+    fainted: source.fainted,
+    ...reactionView(source),
     name: source.name,
     epithet: source.epithet,
     weapon: source.weapon,
@@ -63,7 +74,7 @@ function unitView(source) {
 
 function enemyView(e) {
   const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer} = e;
-  const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer};
+  const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer,...reactionView(e)};
   if (e.gait) out.gait = cloneGait(e.gait);
   return out;
 }
@@ -141,6 +152,10 @@ function blendUnit(u, next, t) {
   if (!next || !t) return u;
   const x = mix(u.x,next.x,t), y = mix(u.y,next.y,t);
   const out = {...u,x,y};
+  if (u.reactionPhase && u.reactionPhase===next.reactionPhase && u.reactionDir===next.reactionDir &&
+      u.reactionDuration===next.reactionDuration && next.reactionTime<=u.reactionTime) {
+    out.reactionTime=mix(u.reactionTime,next.reactionTime,t);
+  }
   if (u.gait && next.gait && u.gait.actor === next.gait.actor && u.facingX === next.facingX) {
     const actor = u.gait.actor, dir = u.facingX >= 0 ? 1 : -1;
     const a = gaitDrawOps(actor,gaitPose(actor,u.gait),null,u.swingAnim);

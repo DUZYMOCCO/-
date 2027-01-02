@@ -1,3 +1,4 @@
+import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=1';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
 import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=4';
 import { ReplayScenery } from './replay-scenery.js?v=14';
@@ -814,7 +815,97 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  drawReactionShadow(ctx, u, view, base, heavy = false) {
+    const spread = Math.min(1, view.key[1] / 1.48);
+    this.drawGroundShadow(ctx, u.x + view.hit * spread * (heavy ? 12 : 14), u.y,
+      base*(1+.40*spread), .43);
+    if (!view.land) return;
+    // A short patch of displaced ground pigment, not death blood or a rescue ring.
+    ctx.save();
+    ctx.fillStyle = `rgba(212,192,156,${view.land*.48})`;
+    for (let i=0;i<4;i++) {
+      const d = 8+i*6+(1-view.land)*7;
+      ctx.beginPath();
+      ctx.ellipse(u.x+view.hit*d, u.y+3-i%2*7, 3.3+view.land*2, 1.8, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawUnriggedReaction(ctx, sp, unit, view) {
+    const f = unriggedReaction(view, !!unit.isBoss);
+    ctx.save();
+    ctx.translate(unit.x,unit.y);
+    ctx.scale(view.dir,1);
+    if (sp) {
+      const h = sp.drawH,w=h*sp.aspect;
+      const img = sp.img, iw=img.naturalWidth || img.width, ih=img.naturalHeight || img.height;
+      // Grounded legs/paws and a staggered upper plane: bend from the trunk rather
+      // than spinning a rectangular painting, and retain the source face.
+      const split = unit.isYokai ? .57 : .58;
+      const seam = Math.floor(ih*split), overlap = Math.max(2,Math.round(ih*.045));
+      const lower = h*(1-split)*f.lower;
+      ctx.drawImage(img,0,seam-overlap,iw,ih-seam+overlap,-w*.5,sp.footPad-lower-overlap*h/ih,w,lower+overlap*h/ih);
+      ctx.translate(f.shift,sp.footPad-lower);
+      ctx.transform(1,0,-f.lean,1,0,0);
+      ctx.drawImage(img,0,0,iw,seam,-w*.5,-h*split*f.upper,w,h*split*f.upper);
+      ctx.restore();
+      return h*(split*f.upper+(1-split)*f.lower);
+    }
+    ctx.fillStyle=unit.color || '#334155';
+    ctx.beginPath();
+    ctx.ellipse(f.shift,-20*f.upper,16,20*f.upper,Math.atan(f.lean),0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+    return 48*f.upper;
+  }
+
+  drawArticulatedReaction(ctx, unit, view, actor, image) {
+    const pose = articulatedReaction(actor,view,this._reactionOps || (this._reactionOps=[]));
+    ctx.save();
+    this.drawLayeredGait(ctx,unit,actor,view.dir,image,false,pose.ops);
+    ctx.restore();
+    return {pelvisX:pose.torso.x, pelvisY:pose.torso.y, lean:pose.torso.rot};
+  }
+
+  drawHumanReaction(ctx,u,isPlayer,world,view,heroClass) {
+    this.drawReactionShadow(ctx,u,view,isPlayer?24:u.isOfficer?26:21);
+    if (isPlayer && heroClass !== 'shinobi') {
+      ctx.save();ctx.translate(u.x,u.y+2);ctx.scale(1,GROUND_SQUASH);
+      ctx.strokeStyle=world.stats?.harmony?.mode==='unified'?'#67e8f9':'#fde047';
+      ctx.lineWidth=3.2;ctx.beginPath();ctx.arc(0,0,28,0,Math.PI*2);ctx.stroke();ctx.restore();
+    }
+    const actor=gaitActorFor(u,isPlayer);
+    const atlas=actor?spriteBank.gaitFor(actor):null;
+    const rangedHero=isPlayer&&(heroClass==='archer'||heroClass==='caster');
+    let height=95;
+    if (atlas) {
+      const source=isPlayer&&actor==='shinobi'?this.playerShinobiPicture(atlas.img,'gait')
+        :rangedHero?this.heroWithoutSword(atlas.img,true):atlas.img;
+      const pose=this.drawArticulatedReaction(ctx,u,view,actor,source);
+      height=Math.max(30,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(actor).parts.torso.pivotY);
+      if (isPlayer && actor==='shinobi') this.drawShinobiGear(ctx,u,view.dir,pose,true);
+      if (isPlayer && actor==='hero') {
+        const resting = {...u, slashAnim:0, pendingRelease:false, releasePose:false};
+        this.drawEquippedGearOverlay(ctx,resting,pose,true);
+        this.drawHeroKitOverlay(ctx,resting,heroClass,pose);
+      }
+    } else {
+      const key=isPlayer&&heroClass==='shinobi'?'ally_shinobi':spriteBank.keyForHuman(u,isPlayer);
+      const art=spriteBank.get(key);
+      const sprite = art&&rangedHero ? {...art,img:this.heroWithoutSword(art.img)} : art;
+      height=this.drawUnriggedReaction(ctx,sprite,u,view);
+    }
+    if (!isPlayer) this.drawHumanStatus(ctx,u,world,u.y-height);
+  }
+
   drawHumanUnit(ctx, u, isPlayer, world) {
+    const reaction=combatReactionView(u,!!this.reducedMotion?.matches);
+    const classForReaction=isPlayer?(world.stats?.heroClass || u.heroClass || 'soldier'):null;
+    if (reaction) {
+      this.drawHumanReaction(ctx,u,isPlayer,world,reaction,classForReaction);
+      return;
+    }
     if (isPlayer && (world.stats?.heroClass || u.heroClass) === 'shinobi') {
       this.drawPlayerShinobi(ctx,u);
       return;
@@ -864,7 +955,7 @@ export class BattleRenderer {
 
     const key = spriteBank.keyForHuman(u, isPlayer);
     const sp = spriteBank.get(key);
-    const flash = u.hurtFlash > 0;
+    const flash = u.hurtFlash > 0 && !(u.reactionGrace > .26);
 
     // Start the single shared image decode before the first visible casualty.
     if (!isPlayer && u.isPeer) spriteBank.peerCorpseStrip();
@@ -982,41 +1073,43 @@ export class BattleRenderer {
     }
 
     // Status labels above named companions / rescue alerts
-    if (!isPlayer) {
-      const topY = y - (u.isOfficer ? 102 : 90);
-      if (u.needsRescue) {
-        ctx.fillStyle = '#fb7185';
-        ctx.font = '900 14px "Hiragino Mincho ProN", serif';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
-        ctx.lineWidth = 3;
-        ctx.strokeText('救!', x, topY - 12 - Math.sin(world.time * 8) * 3);
-        ctx.fillText('救!', x, topY - 12 - Math.sin(world.time * 8) * 3);
-      } else if (u.fearTimer > 0) {
-        ctx.fillStyle = '#c4b5fd';
-        ctx.font = '900 13px "Hiragino Mincho ProN", serif';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
-        ctx.lineWidth = 2.8;
-        ctx.strokeText('怯', x, topY - 10);
-        ctx.fillText('怯', x, topY - 10);
-      } else if (u.isStoryNpc || (u.isPeer && u.survived >= 3)) {
-        ctx.font = 'bold 11px "Hiragino Mincho ProN", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(10,6,12,0.92)';
-        ctx.lineWidth = 3;
-        const lbl = u.epithet ? `${u.epithet}${u.name}` : u.name;
-        ctx.strokeText(lbl, x, topY - 4);
-        ctx.fillStyle = u.isOfficer ? '#fde68a' : u.isStoryNpc ? '#bae6fd' : '#f8fafc';
-        ctx.fillText(lbl, x, topY - 4);
-      }
-      if (u.hp < u.maxHp) {
-        const bw = u.isOfficer ? 38 : 28;
-        ctx.fillStyle = 'rgba(0,0,0,0.72)';
-        ctx.fillRect(x - bw / 2, topY + 2, bw, 4);
-        ctx.fillStyle = u.isOfficer ? '#fbbf24' : u.isPeer ? '#38bdf8' : '#4ade80';
-        ctx.fillRect(x - bw / 2, topY + 2, bw * Math.max(0, u.hp / u.maxHp), 4);
-      }
+    if (!isPlayer) this.drawHumanStatus(ctx,u,world,y-(u.isOfficer?102:90));
+  }
+
+  drawHumanStatus(ctx,u,world,topY) {
+    const x=u.x;
+    if (u.needsRescue) {
+      ctx.fillStyle = '#fb7185';
+      ctx.font = '900 14px "Hiragino Mincho ProN", serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.lineWidth = 3;
+      ctx.strokeText('救!', x, topY - 12 - Math.sin(world.time * 8) * 3);
+      ctx.fillText('救!', x, topY - 12 - Math.sin(world.time * 8) * 3);
+    } else if (u.fearTimer > 0) {
+      ctx.fillStyle = '#c4b5fd';
+      ctx.font = '900 13px "Hiragino Mincho ProN", serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.lineWidth = 2.8;
+      ctx.strokeText('怯', x, topY - 10);
+      ctx.fillText('怯', x, topY - 10);
+    } else if (u.isStoryNpc || (u.isPeer && u.survived >= 3)) {
+      ctx.font = 'bold 11px "Hiragino Mincho ProN", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(10,6,12,0.92)';
+      ctx.lineWidth = 3;
+      const lbl = u.epithet ? `${u.epithet}${u.name}` : u.name;
+      ctx.strokeText(lbl, x, topY - 4);
+      ctx.fillStyle = u.isOfficer ? '#fde68a' : u.isStoryNpc ? '#bae6fd' : '#f8fafc';
+      ctx.fillText(lbl, x, topY - 4);
+    }
+    if (u.hp < u.maxHp) {
+      const bw = u.isOfficer ? 38 : 28;
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillRect(x - bw / 2, topY + 2, bw, 4);
+      ctx.fillStyle = u.isOfficer ? '#fbbf24' : u.isPeer ? '#38bdf8' : '#4ade80';
+      ctx.fillRect(x - bw / 2, topY + 2, bw * Math.max(0, u.hp / u.maxHp), 4);
     }
   }
 
@@ -1065,7 +1158,7 @@ export class BattleRenderer {
     const hand=data.throw.handDraw;
     this.drawGroundShadow(ctx,x,y,23,.44);
     ctx.save();
-    if(u.hurtFlash>0)ctx.globalAlpha*=.72;
+    if(u.hurtFlash>0 && !(u.reactionGrace>.26))ctx.globalAlpha*=.72;
     if(gaitAtlas){
       this.drawLayeredGait(ctx,u,'shinobi',dir,this.playerShinobiPicture(gaitAtlas.img,'gait'));
     }else{
@@ -1096,27 +1189,7 @@ export class BattleRenderer {
       }
     }
     ctx.restore();
-    // Only actually fitted compatible pieces: stitched highlights on the indigo cloth, not armor decals.
-    if(!attacking&&u.equipment){
-      const fitted=equippedGearVisuals(u.equipment);
-      if(fitted.some(v=>!v.itemId.includes('_iron_'))){
-        const cues={
-          head:[[-2,-93],[3,-92],[10,-92]],torso:[[-8,-75],[-5,-67],[2,-63]],
-          hand:[[4,-69],[6,-68]],waist:[[-15,-53],[-9,-52],[2,-54]],
-          charm:[[-13,-56],[-12,-50],[-10,-52]],foot:[[-24,0],[-21,-1],[-18,0]]
-        };
-        const n=u.gait&&gaitAtlas?gaitPose('shinobi',u.gait):null, rig=n&&rigOf('shinobi');
-        ctx.save();ctx.translate(x,y);ctx.scale(dir,1);
-        if(n){ctx.translate(n.pelvisX,n.pelvisY);ctx.rotate(n.lean);ctx.translate(-rig.pelvisRestX,-rig.pelvisRestY);}
-        ctx.lineWidth=1.2;ctx.lineCap='round';ctx.globalAlpha=.62;
-        for(const v of fitted){
-          if(v.itemId.includes('_iron_')||(v.slot==='foot'&&u.moving))continue;
-          const pts=cues[v.slot];if(!pts)continue;
-          ctx.strokeStyle=v.color;ctx.beginPath();ctx.moveTo(...pts[0]);pts.slice(1).forEach(pt=>ctx.lineTo(...pt));ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
+    if (!attacking) this.drawShinobiGear(ctx,u,dir,u.gait&&gaitAtlas?gaitPose('shinobi',u.gait):null);
     if(u.ninjaAim&&u.pendingRelease){
       ctx.save();ctx.translate(u.ninjaAim.x,u.ninjaAim.y);ctx.scale(1,GROUND_SQUASH);
       ctx.strokeStyle='rgba(215,234,245,.84)';ctx.lineWidth=1.4;ctx.beginPath();
@@ -1127,10 +1200,36 @@ export class BattleRenderer {
     }
   }
 
-  drawLayeredGait(ctx, u, gaitActor, dir, img, staticPose = false) {
+  drawShinobiGear(ctx,u,dir,pose,reacting=false) {
+    if (!u.equipment) return;
+    const fitted=equippedGearVisuals(u.equipment);
+    if (!fitted.some(v=>!v.itemId.includes('_iron_'))) return;
+    const cues={
+      head:[[-2,-93],[3,-92],[10,-92]],torso:[[-8,-75],[-5,-67],[2,-63]],
+      hand:[[4,-69],[6,-68]],waist:[[-15,-53],[-9,-52],[2,-54]],
+      charm:[[-13,-56],[-12,-50],[-10,-52]],foot:[[-24,0],[-21,-1],[-18,0]],
+    };
+    ctx.save();ctx.translate(u.x,u.y);ctx.scale(dir,1);
+    if(pose){
+      const rig=rigOf('shinobi');
+      ctx.translate(pose.pelvisX,pose.pelvisY);ctx.rotate(pose.lean);
+      ctx.translate(-rig.pelvisRestX,-rig.pelvisRestY);
+    }
+    ctx.lineWidth=1.2;ctx.lineCap='round';ctx.globalAlpha=.62;
+    for(const v of fitted){
+      if(v.itemId.includes('_iron_')||(v.slot==='foot'&&(u.moving||reacting)))continue;
+      const pts=cues[v.slot];if(!pts)continue;
+      ctx.strokeStyle=v.color;ctx.beginPath();ctx.moveTo(...pts[0]);pts.slice(1).forEach(pt=>ctx.lineTo(...pt));ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawLayeredGait(ctx, u, gaitActor, dir, img, staticPose = false, reactionOps = null) {
     const rig = rigOf(gaitActor);
     let ops;
-    if (staticPose) {
+    if (reactionOps) {
+      ops = reactionOps;
+    } else if (staticPose) {
       ops = this._quietEnemyArcher || (this._quietEnemyArcher =
         gaitDrawOps(gaitActor, gaitPose(gaitActor, createGait(gaitActor))));
     } else {
@@ -1166,7 +1265,10 @@ export class BattleRenderer {
       const hand = SHINOBI_ART[gaitActor].restHandDraw;
       const hx = hand[0] - rig.pelvisRestX, hy = hand[1] - rig.pelvisRestY;
       const c = Math.cos(torso.rot), s = Math.sin(torso.rot);
-      this.drawHeldWeapon(ctx, u.weapon, torso.x + hx*c-hy*s, torso.y + hx*s+hy*c);
+      if (reactionOps) {
+        ctx.save();ctx.translate(torso.x,torso.y);ctx.rotate(torso.rot);
+        this.drawHeldWeapon(ctx,u.weapon,hx,hy);ctx.restore();
+      } else this.drawHeldWeapon(ctx, u.weapon, torso.x + hx*c-hy*s, torso.y + hx*s+hy*c);
     }
   }
 
@@ -1179,9 +1281,11 @@ export class BattleRenderer {
     const swingProgress = e.swingAnim > 0 ? e.swingAnim / 0.24 : 0;
     const lunge = e.weapon !== 'bow' && swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 10 * dir : 0;
     const skew = e.weapon === 'bow' ? 0 : (e.brokenTimer > 0 ? 0.08 : Math.sin(e.walkPhase) * 0.05) + (swingProgress > 0 ? -0.14 : 0);
-    const flash = e.hurtFlash > 0;
+    const flash = e.hurtFlash > 0 && !(e.reactionGrace > .26);
 
-    this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
+    const reaction=combatReactionView(e,!!this.reducedMotion?.matches);
+    if (reaction) this.drawReactionShadow(ctx,e,reaction,e.isBoss?44:e.radius*1.45,e.isBoss);
+    else this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
 
     if(e.smokeAffectedTimer>0){
       ctx.save();ctx.translate(x,y-3);ctx.scale(1,GROUND_SQUASH);
@@ -1246,8 +1350,15 @@ export class BattleRenderer {
     const gaitActor = (!this.reducedMotion?.matches || staticArcher) && !swingProgress && !(e.brokenTimer > 0)
       ? type : null;
     const gaitAtlas = gaitActor && (e.gait || staticArcher) ? spriteBank.gaitFor(gaitActor) : null;
+    let reactionHeight=0;
     ctx.save();
-    if (gaitAtlas) {
+    if (reaction) {
+      const body=type?spriteBank.gaitFor(type):null;
+      if (body) {
+        const pose=this.drawArticulatedReaction(ctx,e,reaction,type,body.img);
+        reactionHeight=Math.max(26,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(type).parts.torso.pivotY);
+      } else reactionHeight=this.drawUnriggedReaction(ctx,sp,e,reaction);
+    } else if (gaitAtlas) {
       const img = flash ? spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img : gaitAtlas.img;
       this.drawLayeredGait(ctx, e, gaitActor, dir, img, staticArcher);
     } else {
@@ -1319,7 +1430,7 @@ export class BattleRenderer {
     }
     ctx.restore();
 
-    const topY = y - (sp ? sp.drawH : e.isBoss ? 140 : 78);
+    const topY = y - (reactionHeight || (sp ? sp.drawH : e.isBoss ? 140 : 78));
 
     if (e.brokenTimer > 0) {
       ctx.font = '900 15px "Hiragino Mincho ProN", serif';
