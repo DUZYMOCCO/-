@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="645" viewBox="0 0 740 645" role="img" aria-labelledby="t d">
+<title id="t">朱雀街道・第一地方の設計図</title>
+<desc id="d">西の野営地から分かれ道へ。北の松林と廃社、南の土手道は、中央の本隊との合戦を避けて東の見晴台までつながる。右端は次の地方、渡河戦方面。描かれた地名は初陣と渡河戦を除き仮称。</desc>
+<defs>
+ <pattern id="grain" width="27" height="31" patternUnits="userSpaceOnUse"><path d="M4 14h3 M18 4h1 M22 24h4 M7 29h1 M15 19h1" stroke="#674b30" stroke-opacity=".12" stroke-width="1" stroke-linecap="round"/></pattern>
+ <pattern id="future" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="12" height="12" fill="#dccb9b"/><path d="M0 0v12" stroke="#9d8048" stroke-opacity=".24" stroke-width="4"/></pattern>
+ <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#e6cc91"/><stop offset=".56" stop-color="#f4e3b2"/><stop offset="1" stop-color="#d7bf82"/></linearGradient>
+ <g id="pine" stroke="#344847" stroke-linecap="round" stroke-linejoin="round"><path d="M0 2-5 22 -16 31 -4 29 -20 40 -3 36 0 50 3 36 18 39 8 29 15 31 5 22z" fill="#5b7767" stroke-width=".9"/><path d="M0 46v-21M-7 35l7-6 9 5" fill="none" stroke-width="1.6"/></g>
+ <g id="hill"><path d="M0 16Q18 -5 31 15T60 14T94 16" fill="none" stroke="#8c7e58" stroke-opacity=".55" stroke-width="2"/><path d="M5 24q17-13 27-3t29 0t29 0" fill="none" stroke="#8c7e58" stroke-opacity=".3"/></g>
+ <g id="torii" stroke="#7e3428" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-18 -9q20 5 36 0m-34 8h32M-10 -7l-3 30M10 -7l3 30" stroke-width="4"/></g>
+ <g id="shrine" stroke="#6c5140" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-17 3L0-10l6 5m4 3 7 5M-14 4h28M-10 5v14h20V5M-3 18V9h6v9" stroke-width="3"/></g>
+ <g id="tent" stroke="#6c4c29" stroke-linecap="round" stroke-linejoin="round"><path d="M-19 17 0-14 20 17z" fill="#d6ab64" stroke-width="2.5"/><path d="M-6 17 0 4l7 13" fill="#6c4c29" stroke-width="2"/></g>
+ <g id="watch" stroke="#6c4c29" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-5 18V-13l20 4-20 7m0 18h15m-15-6-10 9"/></g>
+ <g id="flag" stroke="#873a30" stroke-width="3" stroke-linecap="round" fill="none"><path d="M-13 21v-31l13 4-13 4m26 23v-31L0-6l13 4m-23 12 20 7m-20 0 20-7"/></g>
+ <g id="compass"><circle r="25" fill="#e6d5a5" stroke="#826743"/><path d="M0-16 5 0 0 13-5 0z" fill="#7e3428"/><path d="M-12 0h24M0-9v18" stroke="#f6e7c1"/><text y="-29" text-anchor="middle" font-size="14">北</text></g>
+</defs>
+<style>
+ text{font-family:"Yu Mincho","Hiragino Mincho ProN",serif;fill:#2c2720}
+ .label{font-size:20px;font-weight:700;paint-order:stroke;stroke:#f0dfac;stroke-width:4;stroke-linejoin:round}
+ .caption{font-size:16px;font-family:system-ui,sans-serif;fill:#59462c}
+ .edge{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:5}
+ .bypass{stroke:#38695b;stroke-dasharray:5 8;stroke-width:5}
+ .main{stroke:#aa4b34;stroke-width:7}
+ .camp{stroke:#7d5a30}
+ .border{stroke:#7b6142;fill:none}
+</style>
+<rect x="6" y="6" width="728" height="633" rx="18" fill="url(#wash)" stroke="#715639" stroke-width="3"/>
+<rect x="16" y="16" width="708" height="613" rx="12" fill="url(#grain)" stroke="#ad8b52"/>
+<!-- Future terrain is labelled, not an unlock, and the bridges are fixed reference art. -->
+<path d="M605 24H717V620H605l9-100-8-106 6-106-8-126z" fill="url(#future)" opacity=".64"/>
+<path d="M657 27Q626 116 648 194T651 302Q672 383 644 448T654 621" stroke="#62928e" stroke-opacity=".6" stroke-width="51" fill="none"/>
+<path d="M657 27Q626 116 648 194T651 302Q672 383 644 448T654 621" stroke="#bad3b9" stroke-opacity=".55" stroke-width="15" fill="none"/>
+<path d="M640 77q-11 48 2 65m20 149q10 42 1 70m-20 151q-7 30 5 58" fill="none" stroke="#e9e6bd" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+<g data-landmark="fog_river_north_bridge" transform="translate(650 230)"><path d="M-31 0h59" stroke="#855b3e" stroke-width="12"/><path d="M-31-4h59M-31 4h59m-49-8v8m13-8v8m13-8v8m13-8v8" stroke="#d5ad73" stroke-width="2"/></g>
+<g data-landmark="fog_river_south_bridge" transform="translate(650 476)"><path d="M-33 0h58" stroke="#855b3e" stroke-width="12"/><path d="M-33-4h58M-33 4h58m-49-8v8m13-8v8m13-8v8m13-8v8" stroke="#d5ad73" stroke-width="2"/></g>
+<path d="M590 66Q571 204 591 276v46m0 58v122l-9 76" class="edge" stroke="#8d754d" stroke-dasharray="7 9" stroke-width="3"/>
+<!-- Brush lines show ground forms without declaring new places. -->
+<g opacity=".7"><use href="#hill" x="45" y="121"/><use href="#hill" x="108" y="93"/><use href="#hill" x="445" y="102"/><use href="#hill" x="460" y="124"/><use href="#hill" x="43" y="466"/><use href="#hill" x="112" y="496"/><use href="#hill" x="445" y="537"/><use href="#hill" x="120" y="537"/></g>
+<path d="M41 189q78-58 192-59 92-4 113 32-37 35-91 36L91 251 46 239z" fill="#6f8568" opacity=".18"/>
+<path d="M224 538q95-8 177-39t148-44q-30 127-127 109t-198-26z" fill="#667863" opacity=".18"/>
+<g opacity=".8"><use href="#pine" x="61" y="171"/><use href="#pine" x="86" y="151"/><use href="#pine" x="116" y="178"/><use href="#pine" x="143" y="148"/><use href="#pine" x="166" y="173"/><use href="#pine" x="210" y="139"/><use href="#pine" x="238" y="116"/><use href="#pine" x="263" y="130"/><use href="#pine" x="295" y="117"/><use href="#pine" x="123" y="439"/><use href="#pine" x="157" y="449"/><use href="#pine" x="439" y="487"/><use href="#pine" x="462" y="504"/><use href="#pine" x="489" y="482"/></g>
+<!-- No mutable battle markers are baked into these route geometries. -->
+<g>
+ <path data-edge="camp_torii" d="M94 347Q172 330 242 352" class="edge camp"/>
+ <path data-edge="torii_army" d="M242 352Q299 361 384 355" class="edge main"/>
+ <path data-edge="army_east" d="M384 355Q446 348 520 350" class="edge main"/>
+ <path data-edge="torii_pines" d="M242 352Q250 292 215 202" class="edge bypass"/>
+ <path data-edge="pines_shrine" d="M215 202Q294 211 386 158" class="edge bypass"/>
+ <path data-edge="shrine_east" d="M386 158Q485 179 496 255T520 350" class="edge bypass"/>
+ <path data-edge="torii_levee" d="M242 352Q222 457 361 502" class="edge bypass"/>
+ <path data-edge="levee_east" d="M361 502Q505 505 518 411l2-61" class="edge bypass"/>
+ <path data-edge="east_portal" d="M520 350h90" class="edge" stroke="#7f6542" stroke-dasharray="9 7"/>
+</g>
+<g data-node="west_camp" transform="translate(94 347)"><circle r="25" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#tent"/><text class="label" y="46" text-anchor="middle">西の野営地</text></g>
+<g data-node="torii_fork" transform="translate(242 352)"><circle r="24" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#torii" transform="translate(0 -3)"/><text class="label" y="47" text-anchor="middle">鳥居の分かれ道</text></g>
+<g data-node="army_road" transform="translate(384 355)"><circle r="32" fill="#f4d8a3" stroke="#873a30" stroke-width="2.5"/><path d="M-23-23 23 23M-23 23 23-23" stroke="#b6543d" stroke-opacity=".22"/><use href="#flag"/><text class="label" y="-47" text-anchor="middle">本隊との合戦</text><text class="caption" y="55" text-anchor="middle" font-weight="650">朱雀街道の初陣</text></g>
+<g data-node="pine_track" transform="translate(215 202)"><circle r="16" fill="#f4e1ad" stroke="#38695b" stroke-width="3"/><use href="#pine" transform="translate(0 -13) scale(.59)"/><text class="label" x="-16" y="-27" text-anchor="end">松林の横道</text></g>
+<g data-node="ruined_shrine" transform="translate(386 158)"><circle r="24" fill="#f3e2b6" stroke="#38695b" stroke-width="2.5"/><use href="#shrine" transform="translate(0 -3)"/><text class="label" y="-35" text-anchor="middle">廃社</text></g>
+<g data-node="levee" transform="translate(361 502)"><circle r="17" fill="#f4e1ad" stroke="#38695b" stroke-width="3"/><path d="M-11 2q5-6 11 0t11 0m-22 5q5-6 11 0t11 0" stroke="#38695b" stroke-width="2" fill="none"/><text class="label" y="42" text-anchor="middle">川沿いの土手道</text></g>
+<g data-node="east_fork" transform="translate(520 350)"><circle r="22" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#watch"/><text class="label" y="-34" text-anchor="middle">東の見晴台</text></g>
+<g data-node="fog_river_west" transform="translate(610 350)"><path d="M0-14 14 0 0 14-14 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2.5"/><text class="label" x="97" y="48" text-anchor="end">渡河戦方面</text><text class="caption" x="90" y="69" text-anchor="end">次の地方・構想</text></g>
+<use href="#compass" x="664" y="104"/>
+<g transform="translate(44 43)">
+ <text font-size="18" fill="#775338">第一地方</text>
+ <text y="41" font-size="42" font-weight="700">朱雀街道</text>
+</g>
+<g transform="translate(47 590)" font-family="system-ui">
+ <path d="M0 0h31" class="edge main"/><text x="42" y="6" font-size="17">本隊方面</text>
+ <path d="M153 0h30" class="edge bypass"/><text x="193" y="6" font-size="17">迂回・探索</text>
+ <path d="M315-10 325 0 315 10 305 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2"/><text x="337" y="6" font-size="17">拡張境界</text>
+</g>
+</svg>

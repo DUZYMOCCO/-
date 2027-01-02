@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "status": "design-preview",
+  "region": "suzaku_road",
+  "entry": "west_camp",
+  "nodes": [
+    {"id":"west_camp","name":"西の野営地","kind":"camp","x":94,"y":347,"proposal":true},
+    {"id":"torii_fork","name":"鳥居の分かれ道","kind":"landmark","x":242,"y":352,"proposal":true,"inspiration":{"stageId":1,"feature":"torii_post"}},
+    {"id":"army_road","name":"朱雀街道の初陣","kind":"main_engagement","x":384,"y":355,"optional":true,"stageId":1},
+    {"id":"pine_track","name":"松林の横道","kind":"explore","x":215,"y":202,"proposal":true},
+    {"id":"ruined_shrine","name":"廃社","kind":"explore","x":386,"y":158,"proposal":true},
+    {"id":"levee","name":"川沿いの土手道","kind":"explore","x":361,"y":502,"proposal":true},
+    {"id":"east_fork","name":"東の見晴台","kind":"landmark","x":520,"y":350,"proposal":true},
+    {"id":"fog_river_west","name":"霧深き渡河戦方面","kind":"portal","x":610,"y":350,"proposal":true,"stageId":2}
+  ],
+  "edges": [
+    {"id":"camp_torii","from":"west_camp","to":"torii_fork","kind":"return","twoWay":true},
+    {"id":"torii_army","from":"torii_fork","to":"army_road","kind":"main","twoWay":true},
+    {"id":"army_east","from":"army_road","to":"east_fork","kind":"main","twoWay":true},
+    {"id":"torii_pines","from":"torii_fork","to":"pine_track","kind":"bypass_north","twoWay":true},
+    {"id":"pines_shrine","from":"pine_track","to":"ruined_shrine","kind":"bypass_north","twoWay":true},
+    {"id":"shrine_east","from":"ruined_shrine","to":"east_fork","kind":"bypass_north","twoWay":true},
+    {"id":"torii_levee","from":"torii_fork","to":"levee","kind":"bypass_south","twoWay":true},
+    {"id":"levee_east","from":"levee","to":"east_fork","kind":"bypass_south","twoWay":true},
+    {"id":"east_portal","from":"east_fork","to":"fog_river_west","kind":"boundary","twoWay":true}
+  ],
+  "portals": [
+    {"node":"fog_river_west","targetRegion":"fog_river","targetPortal":"suzaku_east","status":"future_region_preview","bidirectional":true,"requiresEngagement":false,"requiresRumor":false}
+  ],
+  "illustrations": [
+    {"id":"fog_river_north_bridge","stageId":2,"featurePath":"river.bridges[0]","kind":"next_region_landmark"},
+    {"id":"fog_river_south_bridge","stageId":2,"featurePath":"river.bridges[1]","kind":"next_region_landmark"}
+  ]
+}
