@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=46';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=47';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=33';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -50,7 +50,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=43';
+import { BattleWorld } from './world.js?v=44';
 import { BattleRenderer } from './renderer.js?v=37';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -2202,7 +2202,7 @@ export class OboroApp {
     q('#ob-pause-retreat-help').textContent = counting
       ? 'あと' + this.world.retreatTimer.toFixed(1) + '秒。戦闘に戻ると再開します。'
       : available
-        ? '10秒持ちこたえると、今回の経験値と拾った素材を持ち帰れます。クリア報酬はありません。'
+        ? '10秒持ちこたえると、経験値と拾った素材を持ち帰れます。救助猶予中の味方も同行します。クリア報酬はありません。'
         : '自分の体力が35%以下、または戦える味方が半数未満になると選べます。';
     q('#ob-pause-actions').classList.toggle('oboro-hidden', !!this.abandonDestination);
     q('#ob-pause-confirm').classList.toggle('oboro-hidden', !this.abandonDestination);
@@ -2396,6 +2396,9 @@ export class OboroApp {
       if (dead.length) line(`${retreat ? '置き去り' : '討死'}: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}`, '#fda4af', '800');
       else line('同僚の戦死者なし', '#86efac');
       const vacancyText = !saveFailed && vacancies > 0 ? `（欠員 ${vacancies}名・軍議で補充を選択）` : '';
+      if (retreat && !saveFailed && result.retreatRecoveredPeers > 0) {
+        line(`負傷した味方を搬送: ${result.retreatRecoveredPeers}人`, '#9ae6df');
+      }
       const count = line(`${retreat ? '同行' : '生還・成長'}: ${survCount}名${vacancyText}`, '#d6cbb8');
       count.style.fontSize = '11px';
       count.style.marginTop = '2px';

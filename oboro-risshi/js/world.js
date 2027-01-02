@@ -780,15 +780,17 @@ export class BattleWorld {
     return !this.enemies?.some(e => e.alive && dist(a.x, a.y, e.x, e.y) < 72);
   }
 
-  resolveDownedPeers(dt, won) {
-    if (!this.downedPeers?.size) return;
+  resolveDownedPeers(dt, won, retreating = false) {
+    if (!this.downedPeers?.size) return 0;
+    let evacuated = 0;
     for (const ally of this.downedPeers) {
       const down = ally.downed;
       if (!down) continue;
       // The rescue radius and helper destination follow the visible fallen body.
       ally.x = down.effect.x;
       ally.y = down.effect.y;
-      down.remaining = Math.max(0, down.remaining - dt);
+      const remaining = down.remaining - dt;
+      down.remaining = remaining > 1e-9 ? remaining : 0;
       down.effect.rescueRemaining = down.remaining;
       const dx = this.player.x - ally.x;
       const dy = this.player.y - ally.y;
@@ -820,7 +822,9 @@ export class BattleWorld {
       const helper = down.helper;
       const allyRescue = canRescue && !playerRescue && helper &&
         dist(helper.x, helper.y, ally.x, ally.y) <= 30 && this.safePeerHelper(helper);
-      if (won === true || playerRescue || allyRescue) {
+      const evacuation = retreating && down.remaining > 0;
+      if (won === true || evacuation || playerRescue || allyRescue) {
+        if (evacuation) evacuated++;
         ally.downed = null;
         down.effect.life = 0;
         ally.rescueUsed = true;
@@ -849,6 +853,7 @@ export class BattleWorld {
         }
       }
     }
+    return evacuated;
   }
 
   confirmPeerDeath(ally) {
@@ -1721,15 +1726,15 @@ export class BattleWorld {
     const victory = outcome === 'victory';
     const retreated = outcome === 'retreat';
     this.cancelSlash();
-    // Victory recovers pending peers. Defeat and retreat both leave unrescued peers behind (confirmed dead).
-    this.resolveDownedPeers(0, victory);
+    // The active tick resolves expired wounds first. Withdrawal only carries out living wounded.
+    const retreatRecoveredPeers = this.resolveDownedPeers(0, victory, retreated);
     for (const a of this.allies) a.attackMotion = null;
     this.state = outcome === 'retreat' ? 'retreat' : victory ? 'victory' : 'defeat';
 
     const peerOutcomes = {};
     for (const a of this.allies) {
       if (a.isPeer && a.peerId) {
-        // On retreat only peers still standing withdraw; downed/unrescued are left behind.
+        // Confirmed dead are excluded; evacuated peers were marked alive above.
         const withdraws = !!a.alive && !a.downed && !a.fainted;
         const alive = retreated ? withdraws : !!a.alive;
         peerOutcomes[a.peerId] = {
@@ -1764,6 +1769,7 @@ export class BattleWorld {
       outcome,
       ...reward,
       classMerit,
+      retreatRecoveredPeers,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,

@@ -301,7 +301,7 @@ test('precedence: true player defeat on the departure tick stays an ordinary def
 
 // ---------- survivors at departure ----------
 
-test('departure withdraws only protagonist + standing roster peers; downed and dead are left behind', () => {
+test('departure evacuates standing and still-rescuable peers; confirmed dead stay behind', () => {
   const save = normalizeSave({ ...createInitialSave(), materials: { forgeScrap: 2 } });
   const { w, results } = makeWorld({ save });
   const peers = w.allies.filter(a => a.isPeer && a.peerId);
@@ -352,21 +352,16 @@ test('departure withdraws only protagonist + standing roster peers; downed and d
   assert.equal(res.kills, 0);
   assert.equal(res.earnedMerit, 0);
 
-  // Downed peer was left behind: no auto-revive, confirmed casualty, no survivor growth.
-  assert.equal(downed.alive, false);
+  assert.equal(downed.alive, true);
   assert.equal(downed.downed, null);
-  const downEffect = w.dyingUnits.find(d => d.unit.id === downed.id);
-  assert.ok(downEffect);
-  assert.equal(downEffect.pending, false, 'pending rescue turned into a confirmed casualty');
-  assert.ok(downEffect.confirmedLife > 0);
-  // Confirmed death stays dead.
+  assert.equal(res.retreatRecoveredPeers,1);
+  assert.equal(res.rescued,0,'evacuation is not an in-battle rescue bonus');
   assert.equal(dead.alive, false);
-  assert.equal(w.deadPeerCount, deadCountBefore + 1);
+  assert.equal(w.deadPeerCount, deadCountBefore);
 
-  // Roster: only standing peers advanced; the two left-behind slots stay vacant with shortlists.
   const nextRoster = res.nextSave.roster;
-  assert.equal(nextRoster.length, ROSTER_SIZE - 2);
-  assert.equal(res.nextSave.recruitOffers.length, 2);
+  assert.equal(nextRoster.length, ROSTER_SIZE - 1);
+  assert.equal(res.nextSave.recruitOffers.length, 1);
   assert.equal(res.recruitedPeers.length, 0);
   const wAfter = nextRoster.find(p => p.id === withdraw.peerId);
   assert.ok(wAfter, 'standing peer withdrew');
@@ -374,13 +369,13 @@ test('departure withdraws only protagonist + standing roster peers; downed and d
   assert.equal(wAfter.kills, before[withdraw.peerId].kills + 3);
   assert.ok(wAfter.maxHp > before[withdraw.peerId].maxHp);
   assert.ok(wAfter.toughness > 0, 'measured toughness growth kept');
-  for (const gone of [downed, dead]) {
+  for (const gone of [dead]) {
     assert.equal(nextRoster.some(p => p.id === gone.peerId), false, 'left behind peer is not in the roster');
     assert.ok(res.deadPeers.some(d => d.name === gone.name));
   }
-  assert.equal(res.deadPeers.length, 2);
-  assert.equal(res.nextSave.fallenCount, 2);
-  assert.equal(res.survivedPeers.length, ROSTER_SIZE - 2);
+  assert.equal(res.deadPeers.length, 1);
+  assert.equal(res.nextSave.fallenCount, 1);
+  assert.equal(res.survivedPeers.length, ROSTER_SIZE - 1);
   for (const survivor of res.survivedPeers) {
     const beforeP = before[survivor.id];
     assert.equal(survivor.survived, beforeP.survived + 1);
@@ -397,9 +392,9 @@ test('departure withdraws only protagonist + standing roster peers; downed and d
   const reloaded = normalizeSave(JSON.parse(JSON.stringify(res.nextSave)));
   assert.deepEqual(reloaded.materials, { forgeScrap: 3 });
   assert.equal(reloaded.merit, res.nextSave.merit);
-  assert.equal(reloaded.fallenCount, 2);
-  assert.equal(reloaded.roster.length, ROSTER_SIZE - 2);
-  assert.equal(reloaded.recruitOffers.length, 2);
+  assert.equal(reloaded.fallenCount, 1);
+  assert.equal(reloaded.roster.length, ROSTER_SIZE - 1);
+  assert.equal(reloaded.recruitOffers.length, 1);
 });
 
 // ---------- loot pickup ----------
@@ -616,4 +611,22 @@ test('wounded standing peer withdraws with gear-independent growth and victory b
   fresh.w.pickedLoot.forgeScrap = 1;
   fresh.w.finishBattle(true);
   assert.equal(fresh.results[0].nextSave.materials.forgeScrap, 1);
+});
+
+test('same-tick bleedout wins over evacuation; a positive timer survives', () => {
+  for (const [remaining, survived] of [[DT, false], [DT + .01, true]]) {
+    const {w,results} = makeWorld();
+    const peer = w.allies.find(a=>a.isPeer);
+    peer.x = 2180; peer.y = 1450;
+    w.handleAllyDeath(peer);
+    peer.downed.remaining = remaining;
+    offerRetreat(w);
+    w.requestRetreat();
+    w.retreatTimer = DT;
+    w.update(DT);
+    assert.equal(results[0].outcome,'retreat');
+    assert.equal(results[0].rescued,0);
+    assert.equal(results[0].retreatRecoveredPeers,survived ? 1 : 0);
+    assert.equal(results[0].nextSave.roster.some(p=>p.id===peer.id),survived);
+  }
 });

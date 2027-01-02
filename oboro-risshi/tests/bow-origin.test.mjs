@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { STAGES } from '../js/data.js?v=13';
 import { createInitialSave } from '../js/rules.js?v=39';
-import { BattleWorld } from '../js/world.js?v=43';
+import { BattleWorld } from '../js/world.js?v=44';
 import { captureBattleView, replaySceneAt, BattleReplay } from '../js/battle-replay.js?v=33';
 import { bowLaunchFor, paintedBowNock, bowVisualFrame, BOW_NOCK_PULL } from '../js/bow-visual.js?v=4';
 import { heroHandPoint } from '../js/hero-kit.js?v=4';
