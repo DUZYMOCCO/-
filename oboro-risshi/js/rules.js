@@ -755,7 +755,9 @@ export function normalizeSave(raw) {
     base.fallenLog = raw.fallenLog.filter(x => x && typeof x.name === 'string').slice(0, 8);
   }
 
-  if (Array.isArray(raw.roster) && raw.roster.length > 0) {
+  // A present empty roster is a real post-battle state, not an uninitialized save.
+  // Saves predating the roster field alone use the historical starting company.
+  if (Array.isArray(raw.roster)) {
     // 旧セーブで名簿に入っていた主要キャラ（源太・小夜）を別枠NPCへ移行するため除外
     const filtered = raw.roster.filter(p => {
       if (!p) return false;

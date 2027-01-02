@@ -22,7 +22,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS,
-} from './rules.js?v=37';
+} from './rules.js?v=38';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -49,7 +49,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=40';
+import { BattleWorld } from './world.js?v=41';
 import { BattleRenderer } from './renderer.js?v=36';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -60,7 +60,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=5';
+} from './save-slots.js?v=6';
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 

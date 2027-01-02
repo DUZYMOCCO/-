@@ -7,8 +7,8 @@ import {
   normalizeSave,
   computeStageReward,
   upgradeSkill,
-} from '../js/rules.js?v=37';
-import { OboroApp } from '../js/ui.js?v=41';
+} from '../js/rules.js?v=38';
+import { OboroApp } from '../js/ui.js?v=42';
 import {
   SLOT_SPECS,
   LEGACY_SAVE_KEY,
@@ -19,7 +19,7 @@ import {
   createLocalStorageRawStore,
   validateSaveShape,
   preserveLegacyFields,
-} from '../js/save-slots.js?v=5';
+} from '../js/save-slots.js?v=6';
 
 const PREFIX = 'game_studio_';
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -219,12 +219,12 @@ function slotOptionText(btn) {
   return parts.filter(Boolean).join(' ');
 }
 
-test('three independent slots start empty; new games write only the chosen slot key and reject reuse', () => {
+test('four independent slots start empty; new games write only the chosen slot key and reject reuse', () => {
   const ls = fakeLocalStorage();
   const store = makeStore(ls, { now: () => '2027-01-02T03:04:05.000Z' });
   const slots = store.listSlots();
-  assert.equal(slots.length, 3);
-  assert.deepEqual(slots.map(s => [s.id, s.status]), [[1, 'empty'], [2, 'empty'], [3, 'empty']]);
+  assert.equal(slots.length, 4);
+  assert.deepEqual(slots.map(s => [s.id, s.status]), [[1, 'empty'], [2, 'empty'], [3, 'empty'], [4, 'empty']]);
   assert.equal(slots[0].writeKey, auxKey);
   assert.equal(slots[1].writeKey, slotKey(2));
   assert.equal(slots[2].writeKey, slotKey(3));
@@ -557,7 +557,7 @@ test('last played slot metadata is separate, validated and best-effort', () => {
   assert.equal(store.setLastSlotId(2), true);
   assert.equal(store.getLastSlotId(), 2);
   assert.equal(store.setLastSlotId(0), false);
-  assert.equal(store.setLastSlotId(4), false);
+  assert.equal(store.setLastSlotId(5), false);
   assert.equal(store.setLastSlotId('x'), false);
   assert.equal(store.getLastSlotId(), 2);
   assert.equal(JSON.parse(ls.raw(LAST_SLOT_KEY)).slot, 2);
@@ -588,7 +588,7 @@ test('new-game UI flow: slot -> job picker -> saved camp; back/cancel/failure wr
     assert.equal(app.openSlotDialog('new'), true);
     assert.equal(app.el.modalSlots.classList.contains('oboro-hidden'), false);
     const options = nodes.get('#ob-slot-list').children;
-    assert.equal(options.length, 3);
+    assert.equal(options.length, 4);
     assert.equal(options.every(btn => btn.disabled === false), true, 'all empty slots selectable for new game');
     assert.deepEqual(ls.dump(), before, 'opening the dialog writes nothing');
 
@@ -673,7 +673,7 @@ test('slot UI load/new states: legacy and new slots show job, progress, saved ti
 
     assert.equal(app.openSlotDialog('new'), true);
     let options = nodes.get('#ob-slot-list').children;
-    assert.equal(options.length, 3);
+    assert.equal(options.length, 4);
     assert.equal(options[0].disabled, true, 'occupied legacy slot not selectable for new');
     assert.equal(options[1].disabled, true, 'occupied new slot not selectable for new');
     assert.equal(options[2].disabled, true, 'broken slot not selectable for new');
@@ -942,16 +942,16 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(ui, /id="ob-slot-back" type="button">戻る/);
   assert.match(ui, /this\.openSlotDialog\('new'|this\.openSlotDialog\("new"/);
   assert.match(ui, /this\.returnToTitle\(\)/);
-  assert.match(ui, /save-slots\.js\?v=5/);
+  assert.match(ui, /save-slots\.js\?v=6/);
   assert.match(ui, /if \(this\.needsJobPick && this\.el\?\.modalJob/);
   assert.match(ui, /this\.slotStore\.commitNew\(targetSlotId, nextSave\)/);
   assert.match(ui, /this\.saveToActiveSlot\(save\)/);
   assert.match(ui, /saveFailureNotice/);
   assert.match(saveSlots, /navigator\.locks|stale/);
-  assert.match(sw, /version: 'v41'/);
-  assert.match(sw, /gameVersion: '0\.9\.9'/);
+  assert.match(sw, /version: 'v42'/);
+  assert.match(sw, /gameVersion: '0\.9\.10'/);
   assert.match(sw, /'js\/save-slots\.js'/);
-  assert.match(index, /ui\.js\?v=41/);
+  assert.match(index, /ui\.js\?v=42/);
   assert.match(index, /oboro-risshi\.css\?v=30/);
   assert.match(css, /\.ob-slot-option\s*\{[\s\S]*?min-height: 64px;/);
   assert.match(css, /\.oboro-root:has\(#ob-modal-slots:not\(\.oboro-hidden\)\)\s*\{\s*touch-action: pan-y;/);
