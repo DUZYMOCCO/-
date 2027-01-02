@@ -47,7 +47,7 @@ import {
   forgeCost,
 } from './gear.js?v=2';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=34';
+import { BattleWorld } from './world.js?v=35';
 import { BattleRenderer } from './renderer.js?v=33';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=30';
