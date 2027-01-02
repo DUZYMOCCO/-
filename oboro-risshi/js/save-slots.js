@@ -1,16 +1,5 @@
-/**
- * 朧京立志伝 — 3枠のローカルセーブ管理（v0.9.2）
- *
- * 第1枠は従来キー oboro_risshi_save_v1 を読み出し専用の旧セーブ源として扱う。
- * 旧セーブが正常なら、以後の保存は新しい別キー（aux）へ「書込→読戻し確認」が
- * 通った時だけ移し、旧キーの生データは一切書き換えない。
- * 空の第1枠に新規で始める場合だけ、従来キーに新しい封筒を書く（旧データは存在しない）。
- *
- * すべての書込は「読込時の生データ（世代）と再読込結果が一致すること」を確認してから
- * 行い、書込後は同じ文字列が読み戻せることを確認する。一致しなければ stale として
- * 失敗し、直前の値へ戻す（失敗セーフ）。navigator.locks は同期の保存入口に使えないため、
- * この再読込＋世代確認＋書込検証を全環境共通の fallback として使う。
- */
+// Slot 1 always writes a separate envelope; legacy bytes remain untouched.
+// The browser caller acquires an exclusive Web Lock before mutating any slot.
 import { SAVE_VERSION, normalizeSave } from './rules.js?v=32';
 
 export const SLOT_SPECS = Object.freeze([
@@ -152,7 +141,7 @@ function buildDescriptor(spec, store) {
     status: 'empty',
     reason: null,
     readKey: spec.key,
-    writeKey: spec.key,
+    writeKey: spec.auxKey || spec.key,
     raw: null,
     source: null,
     revision: null,
@@ -197,7 +186,7 @@ function buildDescriptor(spec, store) {
   if (chosen.key === spec.auxKey) {
     source = 'aux';
     writeKey = spec.auxKey;
-  } else if (spec.auxKey && !parsed.envelope) {
+  } else if (spec.auxKey) {
     // A genuine old save at the legacy key: never rewrite it in place.
     source = 'legacy';
     writeKey = spec.auxKey;
@@ -283,7 +272,7 @@ function getSpec(slotId) {
   return SLOT_SPECS.find(spec => spec.id === Number(slotId)) || null;
 }
 
-export function createSlotStore(store, { now = () => new Date().toISOString() } = {}) {
+export function createSlotStore(store, { now = () => new Date().toISOString(), rollbackOnReadbackFailure = true } = {}) {
   if (!store || typeof store.readKey !== 'function' || typeof store.writeKey !== 'function') {
     throw new Error('save slot store requires readKey/writeKey');
   }
@@ -332,17 +321,17 @@ export function createSlotStore(store, { now = () => new Date().toISOString() } 
 
     const check = readRaw(store, fresh.writeKey);
     if (!check.ok || check.raw !== raw) {
-      restoreRaw(store, fresh.writeKey, previousRaw);
+      if (rollbackOnReadbackFailure) restoreRaw(store, fresh.writeKey, previousRaw);
       return { ok: false, reason: 'write_failed' };
     }
     const verified = readSlot(session.slotId);
     if (!verified || verified.status !== 'occupied' || verified.raw !== raw) {
-      restoreRaw(store, fresh.writeKey, previousRaw);
+      if (rollbackOnReadbackFailure) restoreRaw(store, fresh.writeKey, previousRaw);
       return { ok: false, reason: 'write_failed' };
     }
     const nextSession = createSession(verified);
     if (!nextSession) {
-      restoreRaw(store, fresh.writeKey, previousRaw);
+      if (rollbackOnReadbackFailure) restoreRaw(store, fresh.writeKey, previousRaw);
       return { ok: false, reason: 'write_failed' };
     }
     return { ok: true, session: nextSession, descriptor: verified, save: verified.save };
@@ -370,17 +359,17 @@ export function createSlotStore(store, { now = () => new Date().toISOString() } 
     if (!writeRaw(store, fresh.writeKey, raw)) return { ok: false, reason: 'write_failed' };
     const check = readRaw(store, fresh.writeKey);
     if (!check.ok || check.raw !== raw) {
-      restoreRaw(store, fresh.writeKey, previousRaw);
+      if (rollbackOnReadbackFailure) restoreRaw(store, fresh.writeKey, previousRaw);
       return { ok: false, reason: 'write_failed' };
     }
     const verified = readSlot(spec.id);
     if (!verified || verified.status !== 'occupied' || verified.raw !== raw) {
-      restoreRaw(store, fresh.writeKey, previousRaw);
+      if (rollbackOnReadbackFailure) restoreRaw(store, fresh.writeKey, previousRaw);
       return { ok: false, reason: 'write_failed' };
     }
     const session = createSession(verified);
     if (!session) {
-      restoreRaw(store, fresh.writeKey, previousRaw);
+      if (rollbackOnReadbackFailure) restoreRaw(store, fresh.writeKey, previousRaw);
       return { ok: false, reason: 'write_failed' };
     }
     return { ok: true, session, descriptor: verified, save: verified.save };

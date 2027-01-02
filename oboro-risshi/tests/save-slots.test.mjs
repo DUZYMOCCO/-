@@ -19,7 +19,7 @@ import {
   createLocalStorageRawStore,
   validateSaveShape,
   preserveLegacyFields,
-} from '../js/save-slots.js?v=1';
+} from '../js/save-slots.js?v=2';
 
 const PREFIX = 'game_studio_';
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -225,7 +225,7 @@ test('three independent slots start empty; new games write only the chosen slot 
   const slots = store.listSlots();
   assert.equal(slots.length, 3);
   assert.deepEqual(slots.map(s => [s.id, s.status]), [[1, 'empty'], [2, 'empty'], [3, 'empty']]);
-  assert.equal(slots[0].writeKey, LEGACY_SAVE_KEY);
+  assert.equal(slots[0].writeKey, auxKey);
   assert.equal(slots[1].writeKey, slotKey(2));
   assert.equal(slots[2].writeKey, slotKey(3));
   assert.equal(store.readSlot(99), null);
@@ -269,10 +269,10 @@ test('three independent slots start empty; new games write only the chosen slot 
 
   // An empty slot 1 can start fresh on the primary legacy key without touching slot 2/3.
   assert.equal(store.commitNew(1, createInitialSave('archer')).ok, true);
-  const ls1 = JSON.parse(ls.raw(LEGACY_SAVE_KEY));
+  const ls1 = JSON.parse(ls.raw(auxKey));
   assert.equal(ls1.format, SLOT_RECORD_FORMAT);
   assert.equal(ls1.save.heroClass, 'archer');
-  assert.equal(ls.raw(auxKey), null);
+  assert.equal(ls.raw(LEGACY_SAVE_KEY), null);
 });
 
 test('legacy save is slot 1 read-only; loading/title reads never write, migration writes only a verified aux key', () => {
@@ -942,7 +942,7 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(ui, /id="ob-slot-back" type="button">戻る/);
   assert.match(ui, /this\.openSlotDialog\('new'|this\.openSlotDialog\("new"/);
   assert.match(ui, /this\.returnToTitle\(\)/);
-  assert.match(ui, /save-slots\.js\?v=1/);
+  assert.match(ui, /save-slots\.js\?v=2/);
   assert.match(ui, /if \(this\.needsJobPick && this\.el\?\.modalJob/);
   assert.match(ui, /this\.slotStore\.commitNew\(targetSlotId, nextSave\)/);
   assert.match(ui, /this\.saveToActiveSlot\(save\)/);
@@ -958,4 +958,31 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(css, /@media \(orientation: landscape\) and \(max-height: 540px\)\s*\{[\s\S]*?\.ob-slot-list\s*\{[\s\S]*?grid-template-columns: repeat\(3/);
   // No delete/reset/overwrite UI was added.
   assert.doesNotMatch(ui, /セーブを削除|セーブをリセット|上書きする|上書き保存/);
+});
+
+test('live mutation wrapper gates a second tap and fails closed without a lock', async () => {
+  const orig = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let invoke;
+  Object.defineProperty(globalThis, 'navigator', { configurable:true,value:{locks:{
+    request(name, opts, cb) {
+      assert.match(name,/oboro-save-slots/);
+      assert.equal(opts.mode,'exclusive');
+      return new Promise(resolve => { invoke = lock => resolve(cb(lock)); });
+    },
+  }}});
+  try {
+    const app=Object.create(OboroApp.prototype);
+    app.useSlotWriteLock=true;
+    app.slotStore={commit(){ assert.fail('unsafe write'); }};
+    app.slotSession={};
+    const pending=app.runSlotMutation(()=>app.saveToActiveSlot({}));
+    assert.equal(app.isSlotSwitchLocked(),true);
+    assert.equal(app.runSlotMutation(()=>assert.fail('duplicate tap')),false);
+    invoke(null);
+    assert.equal(await pending,false);
+    assert.equal(app.lastSaveReason,'lock_unavailable');
+    assert.equal(app.isSlotSwitchLocked(),false);
+  } finally {
+    Object.defineProperty(globalThis,'navigator',orig);
+  }
 });

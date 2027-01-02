@@ -58,14 +58,14 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=1';
+} from './save-slots.js?v=2';
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 
 function createDefaultSlotStore() {
   try {
     const ls = globalThis.localStorage;
-    if (ls) return createSlotStore(createLocalStorageRawStore(ls));
+    if (ls) return createSlotStore(createLocalStorageRawStore(ls), {rollbackOnReadbackFailure:false});
     return createSlotStore(createSharedStorageRawStore(storage));
   } catch {
     // Accessing localStorage itself can throw (privacy mode); keep the slot as unreadable, not empty.
@@ -124,6 +124,7 @@ export class OboroApp {
     this.container = container;
     this.onBackToHub = onBackToHub;
     this.slotStore = createDefaultSlotStore();
+    this.useSlotWriteLock = true;
     this.slotSession = null;
     this.activeSlotId = null;
     this.pendingNewSlotId = null;
@@ -175,6 +176,35 @@ export class OboroApp {
     return { save, hasSave };
   }
 
+  // Lock the entire fresh-read / revision compare / write section across tabs.
+  // The body is synchronous so its existing failure/result UI remains consistent.
+  runSlotMutation(action) {
+    if (this.slotMutationPending) return false;
+    this.slotMutationPending = true;
+    let ran = false;
+    const execute = (held) => {
+      if (ran || this.disposed) return false;
+      ran = true;
+      this.slotMutationInside = true;
+      this.slotWriteLockHeld = held;
+      try { return action(); }
+      finally { this.slotMutationInside = false; this.slotWriteLockHeld = false; }
+    };
+    const release = () => { this.slotMutationPending = false; };
+    try {
+      const locks = globalThis.navigator?.locks;
+      if (typeof locks?.request === 'function') {
+        return locks.request('game-studio:oboro-save-slots:v1', {mode:'exclusive', ifAvailable:true},
+          (lock) => execute(!!lock)).catch(() => execute(false)).finally(release);
+      }
+      return execute(false); // Fail closed rather than overwrite from an unsafe browser context.
+    } catch {
+      return execute(false);
+    } finally {
+      if (ran) release();
+    }
+  }
+
   persistSave() {
     const ok = this.saveToActiveSlot(this.save);
     if (ok) storage.setHighScore('oboro-risshi', this.save.merit);
@@ -183,6 +213,10 @@ export class OboroApp {
 
   saveToActiveSlot(nextSave) {
     this.lastSaveReason = null;
+    if (this.useSlotWriteLock && !this.slotWriteLockHeld) {
+      this.lastSaveReason = 'lock_unavailable';
+      return false;
+    }
     if (this.slotStore && this.slotSession) {
       const res = this.slotStore.commit(this.slotSession, nextSave);
       if (!res.ok) {
@@ -203,6 +237,7 @@ export class OboroApp {
   }
 
   saveFailureNotice(fallback) {
+    if (this.lastSaveReason === 'lock_unavailable') return '別の画面で保存中、またはこの環境では安全に保存できません。少し待ってからやり直してください。';
     if (this.lastSaveReason === 'stale') {
       return '保存に失敗しました（別のタブで更新されています。タイトルから読み直してください）';
     }
@@ -218,7 +253,7 @@ export class OboroApp {
   }
 
   isSlotSwitchLocked() {
-    return !!this.world || !!this.pendingBattleResult;
+    return !!this.world || !!this.pendingBattleResult || !!this.slotMutationPending;
   }
 
   addListener(target, type, fn, opts) {
@@ -988,6 +1023,7 @@ export class OboroApp {
   }
 
   onJobBack() {
+    if (this.slotMutationPending) return false;
     if (this.pendingNewSlotId !== null && this.pendingNewSlotId !== undefined) {
       this.pendingNewSlotId = null;
       this.needsJobPick = false;
@@ -1001,11 +1037,15 @@ export class OboroApp {
   }
 
   confirmJobChoice() {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.confirmJobChoice());
+    }
     if (!this.needsJobPick || !isHeroClassId(this.jobChoice)) return false;
     if (this.pendingNewSlotId !== null && this.pendingNewSlotId !== undefined && this.slotStore) {
       const targetSlotId = this.pendingNewSlotId;
       const nextSave = createInitialSave(this.jobChoice);
-      const res = this.slotStore.commitNew(targetSlotId, nextSave);
+      const res = this.useSlotWriteLock && !this.slotWriteLockHeld
+        ? {ok:false,reason:'lock_unavailable'} : this.slotStore.commitNew(targetSlotId, nextSave);
       if (!res.ok) {
         const contested = res.reason === 'occupied' || res.reason === 'stale' || res.reason === 'broken';
         this.jobNotice = contested
@@ -1232,7 +1272,7 @@ export class OboroApp {
           </div>
           <div class="ob-skill-lv">${lv >= MAX_SKILL_LEVEL ? '極' : `Lv${lv} (${cost})`}</div>
         `;
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', () => this.runSlotMutation(() => {
           const res = upgradeSkill(this.save, s.id);
           if (!res.upgraded) return;
           const tx = commitCampTransaction(this.save, res.save, (save) => this.saveToActiveSlot(save));
@@ -1246,7 +1286,7 @@ export class OboroApp {
           if (this.world) this.world.save = this.save;
           sfx.click();
           this.renderCamp();
-        });
+        }));
         host.appendChild(btn);
       }
     };
@@ -1591,6 +1631,9 @@ export class OboroApp {
   }
 
   confirmRecruit(candidateId) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.confirmRecruit(candidateId));
+    }
     const res = selectRecruitCandidate(this.save, candidateId);
     if (!res.ok) {
       if (this.peerDetail?.type === 'candidate') {
@@ -1784,6 +1827,9 @@ export class OboroApp {
   }
 
   assignForgedGear(bagIndex, target, expected = this.save.gearBag?.[bagIndex]) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.assignForgedGear(bagIndex, target, expected));
+    }
     if (this.forgeRun || expected !== this.save.gearBag?.[bagIndex]) return false;
     const res = assignGear(this.save, { bagIndex, target });
     if (!res.ok) {
@@ -1848,6 +1894,9 @@ export class OboroApp {
   }
 
   finishForgeRun(grade, timedOut) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.finishForgeRun(grade, timedOut));
+    }
     const run = this.forgeRun;
     if (!run || run.resolved) return;
     run.resolved = true;
@@ -1887,6 +1936,7 @@ export class OboroApp {
   }
 
   startStage(stageId) {
+    if (this.slotMutationPending) return;
     if (this.pendingBattleResult) return;
     if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
     this.battleSlotId = this.activeSlotId ?? null;
@@ -2003,6 +2053,9 @@ export class OboroApp {
   }
 
   saveBattleResult(result) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.saveBattleResult(result));
+    }
     // 戦果は1回の書き込みで確定する。失敗時はセーブを進めず、欠員・補充も表示しない。
     const slotMismatch = !!(this.slotStore && this.battleSlotId !== null
       && this.activeSlotId !== this.battleSlotId);
@@ -2180,6 +2233,7 @@ export class OboroApp {
   }
 
   leaveBattleToCamp() {
+    if (this.slotMutationPending) return;
     if (this.pendingBattleResult) return;
     this.stopLoop();
     this.world = null;
@@ -2324,6 +2378,7 @@ export class OboroApp {
   }
 
   exitToHub() {
+    if (this.slotMutationPending) return;
     if (this.pendingBattleResult) return;
     this.dispose();
     this.onBackToHub?.();
