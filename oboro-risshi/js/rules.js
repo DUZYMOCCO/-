@@ -1,3 +1,4 @@
+import { normalizeSecretArt } from './secret-arts.js?v=1';
 import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, SECRET_SEAL_STACK_MAX } from './rare-boss-loot.js?v=1';
 import { normalizeSpecialization, settleSpecializationProgress } from './specialization.js?v=1';
 import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=14';
@@ -583,6 +584,7 @@ function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
     ...(Object.hasOwn(RECRUIT_STYLE_LABELS, p.recruitStyle) ? { recruitStyle: p.recruitStyle } : {}),
     mastery: normalizeMastery(p.mastery),
     ...(!requireIdentity ? normalizeSpecialization(p, peerClassOf({weapon})) : {}),
+    ...(!requireIdentity ? normalizeSecretArt(p, peerClassOf({weapon})) : {}),
     equipment: normalizeEquipment(p.equipment),
     maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
     atk: Math.floor(combatMagnitude(p.atk, 6, isShinobiWeapon(weapon) ? stats.atk : 9)),
@@ -805,7 +807,7 @@ export function normalizeSave(raw) {
   if (!raw || typeof raw !== 'object') return base;
   base.materials = normalizeMaterials(raw.materials);
   base.heroClass = normalizeHeroClass(raw.heroClass);
-  Object.assign(base, normalizeSpecialization(raw, heroClassOf(base)));
+  Object.assign(base, normalizeSpecialization(raw, heroClassOf(base)), normalizeSecretArt(raw, heroClassOf(base)));
   base.soldierWeapon = normalizeSoldierWeapon(raw.soldierWeapon);
   base.equipment = normalizeEquipment(raw.equipment);
   base.gearBag = normalizeGearBag(raw.gearBag);
