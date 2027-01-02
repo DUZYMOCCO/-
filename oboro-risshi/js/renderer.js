@@ -2,8 +2,8 @@ import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
 import { FieldFigures } from './branch-field.js?v=66';
 import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
-import { Scenery } from './scenery.js?v=75';
-import { NightArt, drawEyes } from './night-art.js?v=75';
+import { Scenery } from './scenery.js?v=76';
+import { NightArt, drawEyes } from './night-art.js?v=76';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -16,8 +16,8 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=75';
-import { spriteBank } from './sprites.js?v=75';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=76';
+import { spriteBank } from './sprites.js?v=76';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -853,16 +853,27 @@ export class BattleRenderer {
     }
     ctx.restore();
     if (d.pending && d.life > 0) {
-      const remaining = clamp01((d.rescueRemaining ?? 4) / 4);
+      const remaining = d.evacuationWaiting ? 1 : clamp01((d.rescueRemaining ?? 4) / 4);
       ctx.save();
       ctx.translate(d.x, d.y - 26);
       ctx.lineWidth = 2.4;
       ctx.strokeStyle = '#1a1816';
       ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#82e7db';
+      ctx.strokeStyle = d.evacuationWaiting ? '#9ddfff' : '#82e7db';
       ctx.beginPath(); ctx.arc(0, 0, 9, -Math.PI / 2, -Math.PI / 2 + remaining * Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-3, 0); ctx.lineTo(3, 0); ctx.moveTo(0, -3); ctx.lineTo(0, 3); ctx.stroke();
       ctx.restore();
+      if (d.evacuationWaiting) {
+        ctx.save();
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#171415';
+        ctx.fillStyle = '#9ddfff';
+        ctx.strokeText('搬送待ち', d.x, d.y - 40);
+        ctx.fillText('搬送待ち', d.x, d.y - 40);
+        ctx.restore();
+      }
     }
   }
 

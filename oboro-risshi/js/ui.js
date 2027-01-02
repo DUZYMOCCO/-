@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=75';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=76';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=75';
+import { openBranchRoom } from './branch-room.js?v=76';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=75';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=76';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=75';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=76';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=75';
+} from './rules.js?v=76';
 import {
   MAP_NODES,
   CLUES,
@@ -47,7 +47,7 @@ import {
   evaluateEnding,
   getLocationScene,
   battleIntroForRole,
-} from './story.js?v=75';
+} from './story.js?v=76';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -74,10 +74,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=75';
-import { BattleRenderer } from './renderer.js?v=75';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=76';
+import { BattleRenderer } from './renderer.js?v=76';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=75';
+import { spriteBank } from './sprites.js?v=76';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -85,7 +85,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=75';
+} from './save-slots.js?v=76';
 
 
 export function trainingPreview(save, skillId) {
@@ -3285,7 +3285,7 @@ export class OboroApp {
     q('#ob-pause-retreat-help').textContent = counting
       ? 'あと' + this.world.retreatTimer.toFixed(1) + '秒。戦闘に戻ると再開します。'
       : available
-        ? '10秒持ちこたえると生存1戦。戦功と拾った素材を持ち帰れます。救助猶予中の味方も同行します。勝利報酬はありません。'
+        ? '10秒持ちこたえると生存1戦。戦功と拾った素材を持ち帰れます。救助猶予が残っている味方と、撤退中に倒れて救助を待つ味方も搬送します。勝利報酬はありません。'
         : '自分の体力が35%以下、または戦える味方が半数未満になると選べます。';
     q('#ob-pause-actions').classList.toggle('oboro-hidden', !!this.abandonDestination);
     q('#ob-pause-confirm').classList.toggle('oboro-hidden', !this.abandonDestination);
@@ -3519,11 +3519,12 @@ export class OboroApp {
           && !beforeRoads.includes(node.id));
         if (opened) line(opened.name + 'への道が開いた', '#9ae6df');
       }
-      if (dead.length) line(`${retreat ? '置き去り' : '討死'}: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}`, '#fda4af', '800');
+      if (dead.length) line(`戦死: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}`, '#fda4af', '800');
       else line('同僚の戦死者なし', '#86efac');
       const vacancyText = !saveFailed && vacancies > 0 ? `（欠員 ${vacancies}名・軍議で補充を選択）` : '';
       if (retreat && !saveFailed && result.retreatRecoveredPeers > 0) {
-        line(`負傷した味方を搬送: ${result.retreatRecoveredPeers}人`, '#9ae6df');
+        const names = result.retreatRecoveredNames?.join('・');
+        line(`負傷した味方を搬送: ${result.retreatRecoveredPeers}人${names ? `（${names}）` : ''}`, '#9ae6df');
       }
       const count = line(`${retreat ? '同行' : '生還・成長'}: ${survCount}名${vacancyText}`, '#d6cbb8');
       count.style.fontSize = '11px';

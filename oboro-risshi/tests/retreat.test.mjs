@@ -616,22 +616,51 @@ test('wounded standing peer withdraws with gear-independent growth and victory b
   assert.equal(fresh.results[0].nextSave.materials.forgeScrap, 1);
 });
 
-test('same-tick bleedout wins over evacuation; a positive timer survives', () => {
-  for (const [remaining, survived] of [[DT, false], [DT + .01, true]]) {
-    const {w,results} = makeWorld();
-    const peer = w.allies.find(a=>a.isPeer);
-    peer.x = 2180; peer.y = 1450;
-    w.handleAllyDeath(peer);
-    peer.downed.remaining = remaining;
-    offerRetreat(w);
-    w.requestRetreat();
-    w.retreatTimer = DT;
-    w.update(DT);
-    assert.equal(results[0].outcome,'retreat');
-    assert.equal(results[0].rescued,0);
-    assert.equal(results[0].retreatRecoveredPeers,survived ? 1 : 0);
-    assert.equal(results[0].nextSave.roster.some(p=>p.id===peer.id),survived);
+test('successful 10s retreat transports peers still rescuable at the order and newly downed during the countdown', () => {
+  const {w,results} = makeWorld();
+  const [dead, first, during] = w.allies.filter(a => a.isPeer);
+  for (const [i,a] of [dead,first,during].entries()) { a.x = 2100; a.y = 1100 + i * 120; }
+  w.handleAllyDeath(dead);
+  dead.downed.remaining = DT;
+  w.update(DT);
+  assert.equal(dead.downed,null);
+  assert.equal(dead.alive,false);
+
+  w.handleAllyDeath(first);
+  first.downed.remaining = .01;
+  offerRetreat(w);
+  assert.equal(w.requestRetreat(),true);
+  for (let i=0;i<60;i++) w.update(DT);
+  assert.equal(first.downed.remaining,0);
+  assert.ok(first.downed.effect.pending && first.downed.effect.life > 0);
+  w.handleAllyDeath(during);
+  assert.equal(during.downed.evacuationWaiting,true);
+  for (let i=60;i<200;i++) w.update(DT);
+  const [res] = results;
+  assert.equal(res.outcome,'retreat');
+  assert.equal(res.rescued,0,'transport does not add the active rescue bonus');
+  assert.equal(res.retreatRecoveredPeers,2);
+  assert.deepEqual(res.retreatRecoveredNames.sort(),[first.displayName,during.displayName].sort());
+  assert.ok(!res.nextSave.roster.some(p=>p.id===dead.id));
+  for (const peer of [first,during]) {
+    assert.ok(res.nextSave.roster.some(p=>p.id===peer.id));
+    assert.equal(peer.downed,null);
   }
+});
+
+test('a failed withdrawal never saves anyone waiting for transport', () => {
+  const {w,results} = makeWorld();
+  const peer = w.allies.find(a=>a.isPeer);
+  peer.x = 2180; peer.y = 1450;
+  w.handleAllyDeath(peer);
+  offerRetreat(w);
+  w.requestRetreat();
+  for (let i=0;i<90;i++) w.update(DT);
+  assert.ok(peer.downed?.evacuationWaiting);
+  w.damagePlayer(5000);
+  assert.equal(results[0].outcome,'defeat');
+  assert.equal(results[0].retreatRecoveredPeers,0);
+  assert.equal(results[0].nextSave,null);
 });
 
 test('three successful withdrawals can earn the first promotion without clearing a stage', () => {

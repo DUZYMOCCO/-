@@ -1,6 +1,6 @@
 /** Canvas 2D night lighting. The low-resolution field affects the ground only.
  * Transparent surfaces are lit in their own alpha masks, before UI and hit flashes. */
-import { NIGHTS, collectLights, sampleLights } from './night-lights.js?v=75';
+import { NIGHTS, collectLights, sampleLights } from './night-lights.js?v=76';
 
 const sin = Math.sin;
 function buffer(w, h) {

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STAGES } from '../js/data.js';
-import { buildStageForTime } from '../js/rules.js?v=75';
-import { battleIntroForRole } from '../js/story.js?v=75';
+import { buildStageForTime } from '../js/rules.js?v=76';
+import { battleIntroForRole } from '../js/story.js?v=76';
 
 const standingOrder = 'いきなり勝てると思うな。戦果を拾ったら逃げろ。';
 

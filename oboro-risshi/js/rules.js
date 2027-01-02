@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=75';
+} from './data.js?v=76';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=75';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=76';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;

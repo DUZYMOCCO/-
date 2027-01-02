@@ -12,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=75';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=75';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=76';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=76';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -610,6 +610,7 @@ export class BattleWorld {
     if (!this.retreatAvailable || this.retreatTimer !== null) return false;
     this.clearSlashTiming();
     this.retreatTimer = RETREAT_SECONDS;
+    for (const ally of this.downedPeers || []) this.queuePeerEvacuation(ally.downed);
     return true;
   }
 
@@ -898,6 +899,7 @@ export class BattleWorld {
       ally.attackMotion = null;
       ally.needsRescue = false;
       ally.downed = { effect, remaining: 4, checkIn: 0 };
+      if (Number.isFinite(this.retreatTimer)) this.queuePeerEvacuation(ally.downed);
       (this.downedPeers ||= new Set()).add(ally);
       return;
     }
@@ -906,6 +908,12 @@ export class BattleWorld {
       this.addDecal(ally.x, ally.y, 'ink', 'rgba(110,16,20,0.44)', 18, Math.random() * Math.PI * 2, 0.5);
     }
     if (permanentPeer) this.confirmPeerDeath(ally);
+  }
+
+  queuePeerEvacuation(down) {
+    if (!(down?.remaining > 0)) return;
+    down.evacuationWaiting = true;
+    down.effect.evacuationWaiting = true;
   }
 
   safePeerHelper(a) {
@@ -956,7 +964,7 @@ export class BattleWorld {
       const helper = down.helper;
       const allyRescue = canRescue && !playerRescue && helper &&
         dist(helper.x, helper.y, ally.x, ally.y) <= 30 && this.safePeerHelper(helper);
-      const evacuation = retreating && down.remaining > 0;
+      const evacuation = retreating && (down.evacuationWaiting || down.remaining > 0);
       if (won === true || evacuation || playerRescue || allyRescue) {
         if (evacuation) evacuated++;
         ally.downed = null;
@@ -972,9 +980,10 @@ export class BattleWorld {
           this.rescued++;
           this.battleMerit += 18;
         }
-      } else if (won === false || down.remaining <= 0) {
+      } else if (won === false || (down.remaining <= 0 && !down.evacuationWaiting)) {
         ally.downed = null;
         down.effect.pending = false;
+        down.effect.evacuationWaiting = false;
         down.effect.life = Math.min(down.effect.maxLife - .9, Math.max(1.6, down.effect.life));
         down.effect.confirmedLife = down.effect.life;
         this.confirmPeerDeath(ally);
@@ -2161,8 +2170,11 @@ export class BattleWorld {
     const victory = outcome === 'victory';
     const retreated = outcome === 'retreat';
     this.cancelSlash();
-    // The active tick resolves expired wounds first. Withdrawal only carries out living wounded.
+    // Someone awaiting transport remains alive through the countdown, but a failed withdrawal saves no one.
+    const transport = retreated ? [...(this.downedPeers || [])].filter(a =>
+      a.downed?.evacuationWaiting || a.downed?.remaining > 0) : [];
     const retreatRecoveredPeers = this.resolveDownedPeers(0, victory, retreated);
+    const retreatRecoveredNames = transport.filter(a => a.alive).map(a => a.displayName || a.name);
     for (const a of this.allies) { a.attackMotion = null; a.meleeWeaponTime = 0; a.meleeWeaponTarget = null; }
     this.state = outcome === 'retreat' ? 'retreat' : victory ? 'victory' : 'defeat';
 
@@ -2213,6 +2225,7 @@ export class BattleWorld {
       retreatFailed: outcome === 'defeat' && this.retreatTimer !== null,
       classMerit,
       retreatRecoveredPeers,
+      retreatRecoveredNames,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,
@@ -3529,7 +3542,7 @@ export class BattleWorld {
     }
     this.popups = this.popups.filter(pop => pop.life > 0);
     for (const d of this.dyingUnits) {
-      d.life -= dt;
+      d.life = d.pending && d.evacuationWaiting && d.life > 0 ? Math.max(.4, d.life - dt) : d.life - dt;
       if (d.permanentPeer) continue; // Cinematic motion is render-only; anchor never drifts.
       d.x += d.vx * dt;
       d.y += d.vy * dt;
