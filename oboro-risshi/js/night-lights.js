@@ -1,5 +1,5 @@
 /** 平安の夜。光源の位置は足元が基準。height は炎や発光部までの高さ。 */
-import { ENEMY_TYPES, STORY_NPCS } from './data.js?v=79';
+import { ENEMY_TYPES, STORY_NPCS } from './data.js?v=80';
 
 const sin = Math.sin;
 const spirit = { color: '#38e6ff', radius: 155, power: 0.67, height: 30, flicker: 0.16 };
@@ -68,6 +68,9 @@ export function collectLights(world, halfW, halfH) {
     for (const [x, y] of night.offerings) emit({ x, y }, { ...candle, fixture: 'votive' });
     // A patch of cool light follows the player, preserving the shape of the formation.
     if (world.player.light === undefined) emit(world.player, { ...moon, radius: 310, power: 0.66 });
+  }
+  if (world.udonStall && (world.stage.timeOfDay === 'night' || (night && world.stage.timeOfDay !== 'day'))) {
+    emit(world.udonStall, { color: '#ffb46b', radius: 135, height: 43, offsetX: 34, power: .72, flicker: .08 });
   }
   for (const item of world.stage.lights || []) emit(item, item);
   for (const item of world.lights || []) emit(item, item);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleWorld } from '../js/world.js?v=79';
-import { createInitialSave } from '../js/rules.js?v=79';
+import { BattleWorld } from '../js/world.js?v=80';
+import { createInitialSave } from '../js/rules.js?v=80';
 import { STAGES } from '../js/data.js';
 
 function world(job = 'soldier') {

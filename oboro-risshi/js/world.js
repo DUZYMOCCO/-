@@ -12,12 +12,13 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=79';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=79';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=80';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=80';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
+import { placeUdonStall, udonHealAmount, UDON_REACH } from './udon-stall.js?v=1';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=12';
 import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=65';
@@ -305,6 +306,7 @@ export class BattleWorld {
     this.initAmbient();
     this.prepareWave(0);
     this.showWaveBanner(`${stage.code}  ${stage.title}`, stage.subtitle, 2.5);
+    this.udonStall = placeUdonStall(stage);
   }
 
   portraitIdForSpeaker(speaker) {
@@ -613,6 +615,24 @@ export class BattleWorld {
     this.retreatTimer = RETREAT_SECONDS;
     for (const ally of this.downedPeers || []) this.queuePeerEvacuation(ally.downed);
     return true;
+  }
+
+  udonMealAvailable() {
+    const p = this.player, stall = this.udonStall;
+    return this.state === 'playing' && this.visible !== false && stall && !stall.served &&
+      p.hp > 0 && p.hp < p.maxHp && Math.hypot(p.x - stall.x, p.y - stall.y) <= UDON_REACH;
+  }
+
+  eatUdon() {
+    if (!this.udonMealAvailable()) return 0;
+    const p = this.player, stall = this.udonStall;
+    const restored = udonHealAmount(p);
+    if (!(restored > 0)) return 0;
+    stall.served = true;
+    p.hp += restored;
+    this.addPopup(p.x, p.y - 49, 'うどんで回復 +' + restored, '#a7e8a9', 15, 1.15);
+    this.spawnBurst(p.x, p.y - 12, '#f0d19b', 5, 55, 2.6);
+    return restored;
   }
 
   spawnLootDrop(x, y, kind = 'forgeScrap') {

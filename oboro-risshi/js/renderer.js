@@ -2,8 +2,8 @@ import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
 import { FieldFigures } from './branch-field.js?v=66';
 import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
-import { Scenery } from './scenery.js?v=79';
-import { NightArt, drawEyes } from './night-art.js?v=79';
+import { Scenery } from './scenery.js?v=80';
+import { NightArt, drawEyes } from './night-art.js?v=80';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -16,8 +16,8 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=79';
-import { spriteBank } from './sprites.js?v=79';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=80';
+import { spriteBank } from './sprites.js?v=80';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -378,6 +378,11 @@ export class BattleRenderer {
     }
     if (this.decalCanvas) ctx.drawImage(this.decalCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
     lit.drawGround(ctx);
+    const stall = world.udonStall;
+    const stallNight = world.stage.timeOfDay ? world.stage.timeOfDay === 'night' : this.palette.isNight;
+    if (stallNight && stall && Math.abs(stall.x-world.camX) < hw+150 && Math.abs(stall.y-world.camY) < hh+110) {
+      this.drawUdonGroundLight(ctx, stall);
+    }
     if (world.replayPlayback) this.replayScenery.draw(ctx, world, this.viewW, this.viewH, this.dpr, this.reducedMotion?.matches);
     if (painted && lit.active) {
       const cast = (u, key) => {
@@ -446,6 +451,10 @@ export class BattleRenderer {
     const inView = (obj) => obj.x >= minX && obj.x <= maxX && obj.y >= minY && obj.y <= maxY;
 
     const drawList = [];
+    if (world.udonStall && inView(world.udonStall)) {
+      const stall = world.udonStall;
+      drawList.push({ y: stall.y, draw: () => this.drawUdonStall(ctx, stall, this.reducedMotion?.matches ? 1.5 : world.time, stallNight) });
+    }
     for (const pil of world.pillars) {
       if (inView(pil)) drawList.push({ y: pil.y, draw: () => { if (!painted || !scenery.drawLandmark(ctx, pil, world, lit)) this.drawPillar(ctx, pil, world.time); } });
     }
@@ -875,6 +884,96 @@ export class BattleRenderer {
         ctx.restore();
       }
     }
+  }
+
+  drawUdonGroundLight(ctx, stall) {
+    ctx.save();
+    ctx.translate(stall.x+22, stall.y+4);
+    ctx.scale(1,.46);
+    const glow=ctx.createRadialGradient(0,0,3,0,0,90);
+    glow.addColorStop(0,'#f8aa5248');
+    glow.addColorStop(.50,'#d777281e');
+    glow.addColorStop(1,'#ce6e1800');
+    ctx.fillStyle=glow;
+    ctx.fillRect(-90,-90,180,180);
+    ctx.restore();
+  }
+
+  drawUdonStall(ctx, stall, time, night) {
+    ctx.save();
+    ctx.translate(stall.x, stall.y);
+    ctx.fillStyle = '#21170e66';
+    ctx.beginPath(); ctx.ellipse(1, -2, 48, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#31221d'; ctx.fillRect(-35, -61, 70, 58);
+    ctx.fillStyle = '#704b34'; ctx.fillRect(-39, -63, 6, 62); ctx.fillRect(33, -63, 6, 62);
+    ctx.fillStyle = '#4e3327'; ctx.fillRect(-33, -24, 66, 22);
+    ctx.strokeStyle = '#996b45'; ctx.lineWidth = 1;
+    for (let x=-30;x<34;x+=8) {
+      ctx.beginPath(); ctx.moveTo(x,-23); ctx.lineTo(x,-4); ctx.stroke();
+    }
+    ctx.fillStyle = '#c6915d'; ctx.fillRect(-40,-27,80,5);
+    ctx.fillStyle = '#6b4131';
+    ctx.beginPath(); ctx.moveTo(-47,-62); ctx.lineTo(-37,-80); ctx.lineTo(35,-80);
+    ctx.lineTo(46,-62); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#b97955'; ctx.lineWidth = 1;
+    for(let x=-38;x<35;x+=8) {ctx.beginPath();ctx.moveTo(x,-79);ctx.lineTo(x*1.18,-63);ctx.stroke();}
+    ctx.fillStyle = '#354955';
+    ctx.fillRect(-43,-63,86,17);
+    ctx.strokeStyle = '#d1bea18a';
+    for(let x=-32;x<=34;x+=22) {ctx.beginPath();ctx.moveTo(x,-61);ctx.lineTo(x,-46);ctx.stroke();}
+    ctx.fillStyle = '#efe1c4'; ctx.font = 'bold 12px serif'; ctx.textAlign = 'center';
+    ctx.fillText('う ど ん',0,-50);
+    ctx.fillStyle = '#292829'; ctx.fillRect(13,-34,19,8);
+    ctx.beginPath();ctx.ellipse(22,-35,10,3,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle = '#b0a18e';ctx.beginPath();ctx.ellipse(22,-36,9,2.6,0,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle = '#debc8d';
+    ctx.beginPath();ctx.arc(-19,-39,4.3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle = '#685142';ctx.fillRect(-25,-34,12,8);
+    // The lantern stays lit after serving the last bowl.
+    ctx.strokeStyle = '#231713'; ctx.lineWidth = 1.3;
+    ctx.beginPath();ctx.moveTo(34,-63);ctx.lineTo(34,-49);ctx.stroke();
+    const lamp=ctx.createRadialGradient(34,-43,1,34,-43,night ? 33 : 12);
+    lamp.addColorStop(0,night ? '#ffe4a7dd' : '#ffdf9c77');
+    lamp.addColorStop(1,'#e6793100');
+    ctx.fillStyle=lamp;ctx.fillRect(0,-78,68,68);
+    ctx.fillStyle=night ? '#fbc77d' : '#cb8859';
+    ctx.beginPath();ctx.ellipse(34,-43,5.5,7.4,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#8d4b35';ctx.lineWidth=.65;
+    for (const d of [-2.7,0,2.7]) {
+      ctx.beginPath();ctx.moveTo(30,-43+d);ctx.quadraticCurveTo(34,-42+d,38,-43+d);ctx.stroke();
+    }
+    if (!stall.served) {
+      // Two pale ribbons emerge from the pot; the outer wisps dissolve into the dark.
+      const ribbons = ctx.createLinearGradient(0,-35,0,-87);
+      ribbons.addColorStop(0,night ? '#ffe5bfa0' : '#f8edcfb5');
+      ribbons.addColorStop(.48,night ? '#ffdbac76' : '#fff6dd88');
+      ribbons.addColorStop(1,'#fff0d300');
+      ctx.strokeStyle=ribbons;
+      ctx.lineCap='round';
+      for(let i=0;i<2;i++) {
+        const sway=Math.sin(time*1.7+i*1.5)*4.2;
+        ctx.lineWidth=i===0 ? 2.2 : 3.1;
+        ctx.beginPath(); ctx.moveTo(20+4*i,-36);
+        ctx.bezierCurveTo(14+4*i,-47,36+6*i+sway,-55,31+6*i+sway,-64);
+        ctx.quadraticCurveTo(27+8*i+sway,-76,44+7*i+sway,-86);
+        ctx.stroke();
+      }
+      // Soft wisps grow and fade as they drift sideways beyond the curtain.
+      for (let i=5;i>=0;i--) {
+        const age=((time*.49+i/6)%1+1)%1;
+        const x=23+age*22+Math.sin(age*8+i)*3.4*age;
+        const y=-38-age*46;
+        const size=1.8+age*6;
+        const opacity=(night ? .30 : .46)*Math.sin(age*Math.PI);
+        const mist=ctx.createRadialGradient(x,y,0,x,y,size*1.8);
+        mist.addColorStop(0,night ? 'rgba(255,220,173,'+opacity+')' : 'rgba(255,243,211,'+opacity+')');
+        mist.addColorStop(1,'rgba(255,235,196,0)');
+        ctx.fillStyle=mist;ctx.fillRect(x-size*2,y-size*2,size*4,size*4);
+      }
+    } else {
+      ctx.fillStyle = '#d9ac79'; ctx.font = '9px serif'; ctx.fillText('売り切れ',0,-13);
+    }
+    ctx.restore();
   }
 
   drawLoot(ctx, drop, time) {

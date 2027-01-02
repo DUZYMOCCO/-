@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=79';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=80';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=79';
+import { openBranchRoom } from './branch-room.js?v=80';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=79';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=80';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=79';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=80';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=79';
+} from './rules.js?v=80';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=79';
+} from './story.js?v=80';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=79';
-import { BattleRenderer } from './renderer.js?v=79';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=80';
+import { BattleRenderer } from './renderer.js?v=80';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=79';
+import { spriteBank } from './sprites.js?v=80';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=79';
+} from './save-slots.js?v=80';
 
 
 export function trainingPreview(save, skillId) {
@@ -546,6 +546,7 @@ export class OboroApp {
           <div class="ob-combo-badge oboro-hidden" id="ob-combo-badge"></div>
 
           <!-- 撤退: 見込みが立った時だけ左端に静かに出る。押すと10秒の撤退猶予 -->
+          <button class="ob-udon-button oboro-hidden" id="ob-eat-udon" type="button">🍜 うどんを食べる</button>
           <button class="ob-retreat-edge oboro-hidden" id="ob-retreat-edge" type="button" aria-label="撤退を選ぶ"></button>
 
           <div class="ob-wave-banner oboro-hidden" id="ob-wave-banner">
@@ -875,6 +876,7 @@ export class OboroApp {
       btnSlash: this.container.querySelector('#ob-act-slash'),
       slashHint: this.container.querySelector('#ob-slash-hint'),
       btnRetreat: this.container.querySelector('#ob-retreat-edge'),
+      btnUdon: this.container.querySelector('#ob-eat-udon'),
     };
 
     this.forgeRun = null;
@@ -1030,6 +1032,7 @@ export class OboroApp {
     this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerSecondary());
     this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerUtility());
     this.bindActionBtn(this.el.btnDash, () => this.world?.triggerDash());
+    this.addListener(this.el.btnUdon, 'click', () => this.onEatUdon());
     this.addListener(this.el.btnRetreat, 'click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1592,6 +1595,7 @@ export class OboroApp {
       if (code === 'KeyJ' || code === 'Space') this.world.triggerSlash();
       else if (code === 'KeyK') this.world.triggerSecondary();
       else if (code === 'KeyL') this.world.triggerUtility();
+      else if (code === 'KeyE') this.onEatUdon();
       else if (code === 'ShiftLeft' || code === 'ShiftRight') this.world.triggerDash();
     });
     this.addListener(window, 'keyup', (e) => {
@@ -3359,7 +3363,23 @@ export class OboroApp {
     this.updateRetreatControl();
   }
 
+  onEatUdon() {
+    if (this.replaySession || !this.world?.eatUdon()) return false;
+    this.updateUdonControl();
+    return true;
+  }
+
+  updateUdonControl() {
+    const enabled = !this.replaySession && !!this.world?.udonMealAvailable?.();
+    const btn = this.el?.btnUdon;
+    if (btn) {
+      btn.classList.toggle('oboro-hidden', !enabled);
+      btn.disabled = !enabled;
+    }
+  }
+
   updateRetreatControl() {
+    this.updateUdonControl?.();
     const btn = this.el.btnRetreat;
     const w = this.world;
     if (!btn) return;

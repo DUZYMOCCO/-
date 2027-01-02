@@ -1135,6 +1135,26 @@
 }
 
 /* 撤退: 左端にそっと出る見切りタブ。押すと10秒の撤退猶予カウントダウンになる */
+.ob-udon-button {
+  position: absolute;
+  z-index: 17;
+  bottom: max(146px, calc(env(safe-area-inset-bottom) + 136px));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  min-height: 42px;
+  border: 1px solid #d9ac79;
+  border-radius: 10px;
+  background: #251c18ee;
+  color: #ffebca;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ob-replaying > .ob-udon-button { display: none; }
+
 .ob-retreat-edge {
   position: absolute;
   left: 0;

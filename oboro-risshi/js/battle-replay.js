@@ -108,6 +108,7 @@ export function captureBattleView(world) {
     stage: world.stage, stats: world.stats, time: world.time, camX: world.camX, camY: world.camY,
     ...(world.paradeTime !== undefined ? { paradeTime: world.paradeTime } : {}),
     shake: 0, consumeDecals: EMPTY_DECALS, player: unitView(world.player),
+    udonStall: world.udonStall ? { ...world.udonStall } : null,
     allies: visibleUnits(world.allies, 64), enemies: visibleUnits(world.enemies, 132, enemyView),
     pillars: world.pillars.slice(0, 64).map(p => ({...p})),
     rifts: world.rifts.slice(0, 32).map(r => ({...r})),
