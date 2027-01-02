@@ -20,7 +20,7 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   selectRecruitCandidate,
-} from './rules.js?v=35';
+} from './rules.js?v=36';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -47,7 +47,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=38';
+import { BattleWorld } from './world.js?v=39';
 import { BattleRenderer } from './renderer.js?v=36';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -1583,12 +1583,16 @@ export class OboroApp {
       statsHost.append(row);
     };
     const hpParts = [`基礎 ${info.hp.base}`];
+    if (info.hp.soldierBonus) hpParts.push(`兵士 +${info.hp.soldierBonus}`);
     if (info.hp.toughnessBonus) hpParts.push(`耐久 +${info.hp.toughnessBonus}`);
     if (info.hp.gearBonus) hpParts.push(`装備 +${info.hp.gearBonus}`);
     addStat(`HP（${info.hp.kind === 'base' ? '基礎' : '実効'}）`, String(info.hp.effective), hpParts.join('・'));
     const atkParts = [`基礎 ${info.atk.base}`];
     if (info.atk.gearBonus) atkParts.push(`装備 +${info.atk.gearBonus}`);
     addStat(`攻撃（${info.atk.kind === 'base' ? '基礎' : '実効'}）`, String(info.atk.effective), atkParts.join('・'));
+    if (info.meleeGuard > info.guard) {
+      addStat('近接ダメージ軽減', `-${(info.meleeGuard * 100).toFixed(1)}%`, '兵士の基礎防御と耐久・装備の合計（上限60%）');
+    }
     if (info.guard > 0) addStat('物理被ダメージ軽減', `-${info.guardPercent}%`, '耐久と装備の合計（上限60%）');
 
     const skillsHost = q('#ob-peer-skills');

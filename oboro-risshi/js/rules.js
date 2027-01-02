@@ -210,11 +210,18 @@ function allySkillDetailText(sk) {
  * A roster peer's real battle numbers, matching BattleWorld's peer construction:
  * toughness-bonus + gear HP, base + gear attack, and the combined physical guard.
  */
+export function allySoldierDefense(weapon) {
+  return weapon === 'katana' || weapon === 'spear' ? .20 : 0;
+}
+
 export function peerCombatStats(peer) {
   const baseHp = combatMagnitude(peer?.maxHp, 1);
   const baseAtk = combatMagnitude(peer?.atk, 1);
   const toughness = peerToughnessStats(baseHp, peer?.toughness);
   const gear = peerGearTotals(peer || {});
+  const soldierMeleeGuard = allySoldierDefense(peer?.weapon);
+  const soldierHpBonus = soldierMeleeGuard ? Math.round(baseHp * .25) : 0;
+  const guard = Math.min(.60, Math.max(0, (toughness.guard || 0) + (gear.guard || 0)));
   const gearHpBonus = Math.max(0, gear.maxHp || 0);
   const gearAtkBonus = Math.max(0, gear.atk || 0);
   return {
@@ -223,9 +230,14 @@ export function peerCombatStats(peer) {
     toughnessHpBonus: Math.max(0, toughness.maxHp - baseHp),
     gearHpBonus,
     gearAtkBonus,
-    effectiveHp: combatMagnitude(toughness.maxHp + gearHpBonus, 1),
+    soldierHpBonus,
+    soldierMeleeGuard,
+    toughnessGuard: toughness.guard,
+    gearGuard: gear.guard || 0,
+    effectiveHp: combatMagnitude(toughness.maxHp + gearHpBonus + soldierHpBonus, 1),
     effectiveAtk: combatMagnitude(baseAtk + gearAtkBonus, 1),
-    guard: Math.min(0.6, Math.max(0, (toughness.guard || 0) + (gear.guard || 0))),
+    guard,
+    meleeGuard: Math.min(.60, guard + soldierMeleeGuard),
     moveSpeed: gear.moveSpeed || 0,
   };
 }
@@ -251,6 +263,7 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
   let hp;
   let atk;
   let guard = 0;
+  let meleeGuard = 0;
   let growthNote;
   let skillNote = '';
 
@@ -263,10 +276,11 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
     const stats = peerCombatStats(unit);
     hp = {
       kind: 'effective', effective: stats.effectiveHp, base: stats.baseHp,
-      toughnessBonus: stats.toughnessHpBonus, gearBonus: stats.gearHpBonus,
+      toughnessBonus: stats.toughnessHpBonus, gearBonus: stats.gearHpBonus, soldierBonus: stats.soldierHpBonus,
     };
     atk = { kind: 'effective', effective: stats.effectiveAtk, base: stats.baseAtk, gearBonus: stats.gearAtkBonus };
     guard = stats.guard;
+    meleeGuard = stats.meleeGuard;
     growthNote = '生還した戦数で成長（最大HP・攻撃・耐久）';
     if (!skill) {
       skillNote = isShinobiWeapon(weapon)
@@ -338,6 +352,7 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
     hp,
     atk,
     guard,
+    meleeGuard,
     guardPercent: Math.round(guard * 1000) / 10,
     skill,
     skillNote,
@@ -1003,11 +1018,11 @@ export function peerToughnessStats(baseHp, toughness) {
 }
 
 // Returns measured damage and at most one baseline health bar of credit per battle.
-export function peerPhysicalHit(unit, damage) {
+export function peerPhysicalHit(unit, damage, melee = false) {
   if (!unit.alive || !(damage > 0) || !Number.isFinite(damage)) return 0;
-  const guard = unit.isPeer && !unit.isStoryNpc
-    ? Math.min(0.6, Math.max(0, (unit.toughnessGuard || 0) + (unit.gearGuard || 0)))
-    : 0;
+  const earned = unit.isPeer && !unit.isStoryNpc ? (unit.toughnessGuard || 0) + (unit.gearGuard || 0) : 0;
+  const innate = melee && !unit.isStoryNpc ? unit.soldierMeleeGuard || 0 : 0;
+  const guard = Math.min(.60, Math.max(0, earned + innate));
   const taken = Math.min(unit.hp, guard > 0 ? Math.max(1, Math.round(damage * (1 - guard))) : damage);
   if (taken <= 0) return 0;
   unit.hp -= taken;

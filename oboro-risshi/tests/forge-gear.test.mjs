@@ -11,7 +11,7 @@ import {
   peerPhysicalHit,
   peerToughnessStats,
   SAVE_VERSION,
-} from '../js/rules.js?v=35';
+} from '../js/rules.js?v=36';
 import { BattleWorld } from '../js/world.js?v=32';
 import { OboroApp } from '../js/ui.js?v=32';
 import { storage } from '../../common/js/storage.js';
@@ -275,7 +275,7 @@ test('recruited allies can receive gear by stable id, persist on reload, and def
   assert.ok(gearedAlly.maxHp > plainAlly.maxHp);
   assert.ok(gearedAlly.atk >= plainAlly.atk);
   const baselineHp = peerToughnessStats(peer.maxHp, peer.toughness);
-  assert.equal(plainAlly.maxHp, baselineHp.maxHp);
+  assert.equal(plainAlly.maxHp, baselineHp.maxHp + Math.round(peer.maxHp * .25));
 
   gearedAlly.hp = 100;
   plainAlly.hp = 100;

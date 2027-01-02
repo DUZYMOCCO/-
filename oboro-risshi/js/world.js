@@ -5,8 +5,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=35';
-import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=5';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=36';
+import { heroClassOf, heroClassDef } from './gear.js?v=5';
 import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
@@ -332,9 +332,7 @@ export class BattleWorld {
         const x = clamp(lineX - col * colStep + randRange(-14, 14), 110, 860);
         const y = clamp(MAP_HEIGHT * 0.5 + yOff + randRange(-18, 18), 140, MAP_HEIGHT - 140);
         if (isPeerFlag) {
-          const toughness = peerToughnessStats(item.maxHp, item.toughness);
-          const gear = peerGearTotals(item);
-          const gearHp = toughness.maxHp + (gear.maxHp || 0);
+          const stats = peerCombatStats(item);
           const label = `${item.epithet || ''}${item.name}`;
           const ninjaDef = NINJA_WEAPONS[item.weapon] || null;
           const roleLabel = item.weapon === 'bow' ? '弓' : ninjaDef ? ninjaDef.role : item.weapon === 'spear' ? '槍' : '太刀';
@@ -344,12 +342,12 @@ export class BattleWorld {
             epithet: item.epithet || '', survived: item.survived || 0,
             role: roleLabel,
             weapon: item.weapon, x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
-            hp: combatMagnitude(gearHp, 1), maxHp: combatMagnitude(gearHp, 1),
-            atk: combatMagnitude(combatMagnitude(item.atk, 1) + (gear.atk || 0), 1),
-            toughnessGuard: toughness.guard, gearGuard: gear.guard || 0,
+            hp: stats.effectiveHp, maxHp: stats.effectiveHp,
+            atk: stats.effectiveAtk,
+            toughnessGuard: stats.toughnessGuard, gearGuard: stats.gearGuard, soldierMeleeGuard: stats.soldierMeleeGuard,
             trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
             mastery: normalizeMastery(item.mastery), masteryEarned: emptyMasteryEarned(),
-            speed: (ninjaDef ? randRange(100, 114) : randRange(92, 108)) + (gear.moveSpeed || 0),
+            speed: (ninjaDef ? randRange(100, 114) : randRange(92, 108)) + stats.moveSpeed,
             range: item.weapon === 'bow' ? 235 : ninjaDef ? ninjaDef.range : item.weapon === 'spear' ? 44 : 34,
             cooldown: item.weapon === 'bow' ? 1.55 : ninjaDef ? ninjaDef.cooldown : item.weapon === 'spear' ? 1.0 : 1.08,
             atkTimer: Math.random() * 0.7,
@@ -365,11 +363,12 @@ export class BattleWorld {
             alive: true, needsRescue: false, rescueNotified: false,
           });
         } else {
+          const stats = peerCombatStats({ weapon: item.weapon, maxHp: item.weapon === 'bow' ? 68 : 84 });
           this.allies.push({
             id: `extra_${this.nextUnitId++}`, peerId: null, name: '味方兵', displayName: '味方兵',
             role: item.weapon === 'bow' ? '弓' : item.weapon === 'spear' ? '槍' : '太刀',
             weapon: item.weapon, x, y, vx: 0, vy: 0, radius: 14,
-            hp: item.weapon === 'bow' ? 68 : 84, maxHp: item.weapon === 'bow' ? 68 : 84,
+            hp: stats.effectiveHp, maxHp: stats.effectiveHp, soldierMeleeGuard: stats.soldierMeleeGuard,
             atk: item.weapon === 'bow' ? 7 : 8,
             speed: randRange(90, 102),
             range: item.weapon === 'bow' ? 225 : item.weapon === 'spear' ? 40 : 32,
@@ -2650,7 +2649,7 @@ export class BattleWorld {
               this.damagePlayer(e.atk);
               if (this.state !== 'playing') return;
             } else {
-              peerPhysicalHit(target, e.atk);
+              peerPhysicalHit(target, e.atk, true);
               target.hurtFlash = 0.16;
               if (target.hp <= 0) this.handleAllyDeath(target);
             }

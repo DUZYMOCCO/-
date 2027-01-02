@@ -10,9 +10,9 @@ import {
   selectRecruitCandidate,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=35';
-import { BattleWorld } from '../js/world.js?v=38';
-import { OboroApp } from '../js/ui.js?v=39';
+} from '../js/rules.js?v=36';
+import { BattleWorld } from '../js/world.js?v=39';
+import { OboroApp } from '../js/ui.js?v=40';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=12';
 import {
   isShinobiWeapon,
@@ -414,7 +414,7 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
   const gear = peerGearTotals(geared);
   assert.ok(gear.maxHp > 0 && gear.atk > 0 && gear.guard > 0);
   assert.equal(info.hp.kind, 'effective');
-  assert.equal(info.hp.effective, geared.maxHp + gear.maxHp);
+  assert.equal(info.hp.effective, geared.maxHp + gear.maxHp + Math.round(geared.maxHp * .25));
   assert.equal(info.hp.base, geared.maxHp);
   assert.equal(info.hp.gearBonus, gear.maxHp);
   assert.equal(info.atk.kind, 'effective');
@@ -478,7 +478,7 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
     assert.equal(ci.growth, 'roster');
     assert.match(ci.growthNote, /生還/);
     assert.equal(ci.hp.kind, 'effective');
-    assert.equal(ci.hp.effective, ci.hp.base, 'no gear or toughness: effective equals documented base');
+    assert.equal(ci.hp.effective, ci.hp.base + (ci.hp.soldierBonus || 0), 'includes any innate soldier bonus');
     assert.equal(ci.atk.effective, ci.atk.base);
     assert.equal(ci.hp.gearBonus, 0);
     assert.equal(ci.hp.toughnessBonus, 0);
@@ -756,13 +756,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v39'/);
-  assert.match(sw, /gameVersion: '0\.9\.7'/);
-  assert.match(index, /ui\.js\?v=39/);
+  assert.match(sw, /version: 'v40'/);
+  assert.match(sw, /gameVersion: '0\.9\.8'/);
+  assert.match(index, /ui\.js\?v=40/);
   assert.match(index, /oboro-risshi\.css\?v=29/);
-  assert.match(ui, /from '\.\/rules\.js\?v=35'/);
-  assert.match(ui, /from '\.\/world\.js\?v=38'/);
-  assert.match(world, /from '\.\/rules\.js\?v=35'/);
+  assert.match(ui, /from '\.\/rules\.js\?v=36'/);
+  assert.match(ui, /from '\.\/world\.js\?v=39'/);
+  assert.match(world, /from '\.\/rules\.js\?v=36'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
