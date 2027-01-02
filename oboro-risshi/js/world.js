@@ -4,8 +4,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=38';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=39';
 import { heroClassOf, heroClassDef } from './gear.js?v=5';
 import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -506,8 +506,14 @@ export class BattleWorld {
     if (this.state === 'intro') {
       this.state = 'playing';
       this.clearSlashTiming();
-      // 開戦と同時に第1波の敵大軍（最大66体）を広大な横隊陣形で一斉展開！
       this.spawnFormationBatch(this.spawnQueue.length, 1220, 920, true);
+      const reserve = this.stage.waves[0]?.reserve;
+      if (reserve) {
+        for (const group of reserve.groups) {
+          for (let i = 0; i < group.count; i++) this.spawnQueue.push(group.type);
+        }
+        this.spawnTimer = reserve.firstDelay;
+      }
     }
   }
 
@@ -1807,12 +1813,21 @@ export class BattleWorld {
       }
     }
 
-    // Spawn remaining wave reinforcements in squad batches (up to 16 at once)
-    if (this.spawnQueue.length > 0 && this.enemies.length < MAX_ACTIVE_ENEMIES - 12) {
-      this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
-        this.spawnFormationBatch(16, 2240, 1020, false);
-        this.spawnTimer = 2.4;
+    if (this.spawnQueue.length > 0) {
+      const reserve = this.waveIndex === 0 ? this.stage.waves[0]?.reserve : null;
+      if (reserve) {
+        this.spawnTimer -= dt;
+        const batch = Math.min(reserve.batch, this.spawnQueue.length);
+        if (this.spawnTimer <= 0 && this.enemies.length + batch <= reserve.activeCap) {
+          this.spawnFormationBatch(batch, reserve.baseX, 400, false);
+          this.spawnTimer = reserve.interval;
+        }
+      } else if (this.enemies.length < MAX_ACTIVE_ENEMIES - 12) {
+        this.spawnTimer -= dt;
+        if (this.spawnTimer <= 0) {
+          this.spawnFormationBatch(16, 2240, 1020, false);
+          this.spawnTimer = 2.4;
+        }
       }
     }
 

@@ -351,6 +351,7 @@ export const STAGES = [
     clearMerit: 120,
     clearPoints: 2,
     introLines: [
+      { speaker: '藤堂 厳', text: 'いきなり勝てると思うな。戦果を拾ったら逃げろ。' },
       { speaker: '藤堂 厳', text: '敵は想定以上の大軍だ！ 新兵ども、隊列を崩したら一瞬で死ぬぞ！' },
       { speaker: '源太', text: 'おい……数が多すぎないか！？ 俺たち本当に生きて帰れるのかよ……' },
       { speaker: '小夜', text: '震えても仕方ない。互いの背中を見て、生き残ることだけ考えて。' },
@@ -377,7 +378,14 @@ export const STAGES = [
     miasmaRifts: [],
     alliesExtra: 12,
     waves: [
-      { spawns: [{ type: 'ashigaru', count: 32 }, { type: 'spearman', count: 12 }, { type: 'archer', count: 8 }] },
+      {
+        spawns: [{ type: 'ashigaru', count: 32 }, { type: 'spearman', count: 12 }, { type: 'archer', count: 8 }],
+        // Extra troops behind the opening line, not another 8 bodies in the first frame.
+        reserve: {
+          groups: [{ type: 'ashigaru', count: 6 }, { type: 'spearman', count: 2 }],
+          activeCap: 52, batch: 4, firstDelay: 5, interval: 2.8, baseX: 1550,
+        },
+      },
       { spawns: [{ type: 'ashigaru', count: 34 }, { type: 'spearman', count: 14 }, { type: 'archer', count: 10 }] },
       { spawns: [{ type: 'ashigaru', count: 29 }, { type: 'spearman', count: 13 }, { type: 'archer', count: 9 }, { type: 'samurai_captain', count: 1 }] },
     ],

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleWorld } from '../js/world.js?v=41';
+import { BattleWorld } from '../js/world.js?v=42';
 import { STAGES } from '../js/data.js';
-import { createInitialSave, normalizeSave, peerCombatStats, peerPhysicalHit, peerDetailInfo, resolveRosterAfterBattle } from '../js/rules.js?v=38';
+import { createInitialSave, normalizeSave, peerCombatStats, peerPhysicalHit, peerDetailInfo, resolveRosterAfterBattle } from '../js/rules.js?v=39';
 
 test('soldier durability is derived, applies to sword/spear only, and agrees with council',()=>{
   const save=normalizeSave(createInitialSave('soldier'));

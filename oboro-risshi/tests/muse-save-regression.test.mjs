@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STAGES, ROSTER_SIZE } from '../js/data.js';
-import { computeStageReward, createInitialSave, normalizeSave, drawRecruitCandidates, selectRecruitCandidate } from '../js/rules.js?v=38';
-import { BattleWorld } from '../js/world.js?v=41';
+import { computeStageReward, createInitialSave, normalizeSave, drawRecruitCandidates, selectRecruitCandidate } from '../js/rules.js?v=39';
+import { BattleWorld } from '../js/world.js?v=42';
 
 test('a wiped company reloads empty until a recruit is explicitly chosen', ()=>{
  const old=createInitialSave('shinobi');

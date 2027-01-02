@@ -8,7 +8,7 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=12';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=13';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=10';

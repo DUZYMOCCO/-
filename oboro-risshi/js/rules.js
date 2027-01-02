@@ -46,7 +46,7 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=12';
+} from './data.js?v=13';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;

@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=43';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=44';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=33';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -6,7 +6,7 @@ import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=12';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=13';
 import {
   createInitialSave,
   normalizeSave,
@@ -23,7 +23,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS,
-} from './rules.js?v=38';
+} from './rules.js?v=39';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -50,8 +50,8 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=41';
-import { BattleRenderer } from './renderer.js?v=36';
+import { BattleWorld } from './world.js?v=42';
+import { BattleRenderer } from './renderer.js?v=37';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -61,7 +61,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=6';
+} from './save-slots.js?v=7';
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 
