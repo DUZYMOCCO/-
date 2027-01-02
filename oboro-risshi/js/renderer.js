@@ -845,6 +845,27 @@ export class BattleRenderer {
     ctx.save();
     ctx.translate(drop.x, drop.y);
     this.drawGroundShadow(ctx, 1, 2, 13, 0.34);
+    if (drop.kind === 'secretSeal') {
+      const rise = 2 * Math.sin(time * 3.8 + (drop.phase || 0));
+      ctx.strokeStyle = `rgba(255,176,103,${.42 + pulse * .38})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 18 + pulse * 3, 8 + pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.translate(0, -17 + rise);
+      ctx.rotate(-.13);
+      ctx.fillStyle = '#812f39';
+      ctx.strokeStyle = '#f6c47e';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-7,-10,14,20);
+      ctx.strokeRect(-7,-10,14,20);
+      ctx.fillStyle = '#fff1ac';
+      ctx.font = '900 11px "Hiragino Mincho ProN", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('印',0,4);
+      ctx.restore();
+      return;
+    }
     // Quiet golden ring so a dropped forge scrap reads at a glance.
     ctx.strokeStyle = `rgba(253, 224, 71, ${0.2 + pulse * 0.25})`;
     ctx.lineWidth = 1.6;
