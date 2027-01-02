@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=72';
+} from './data.js?v=73';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=72';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=73';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -328,7 +328,7 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
     }
     const recoveryPts = recoveryMasteryPoints(unit.recoveryMastery);
     mastery.push({ id: 'recovery', label: '自然治癒', points: recoveryPts, level: masteryLevel(recoveryPts),
-      detail: '被弾後、落ち着くと ' + recoveryInterval(recoveryPts) + '秒ごとにHP +1' });
+      detail: '戦闘中、' + recoveryInterval(recoveryPts) + '秒ごとにHP +1' });
     const m = normalizeMastery(unit.mastery);
     if (m.heal > 0) {
       mastery.push({
@@ -1252,7 +1252,6 @@ export function guardMasteryPoints(points, earned = 0) {
   return Math.min(cap, boundedToughness(points, cap) + boundedToughness(earned, GUARD_MASTERY_PER_BATTLE));
 }
 
-export const RECOVERY_QUIET_SECONDS = 5;
 export const RECOVERY_MASTERY_PER_BATTLE = MASTERY.perBattleCap;
 export function recoveryMasteryPoints(points, restored = 0) {
   const cap = MASTERY.thresholds.at(-1);
