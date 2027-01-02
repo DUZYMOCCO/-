@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=71';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=72';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=71';
+import { openBranchRoom } from './branch-room.js?v=72';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=71';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=72';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=71';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=72';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=71';
+} from './rules.js?v=72';
 import {
   MAP_NODES,
   CLUES,
@@ -46,7 +46,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from './story.js?v=71';
+} from './story.js?v=72';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -73,10 +73,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=71';
-import { BattleRenderer } from './renderer.js?v=71';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=72';
+import { BattleRenderer } from './renderer.js?v=72';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=71';
+import { spriteBank } from './sprites.js?v=72';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -84,7 +84,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=71';
+} from './save-slots.js?v=72';
 
 
 export function trainingPreview(save, skillId) {
@@ -2030,7 +2030,7 @@ export class OboroApp {
         : heroClassKey === 'soldier' && normalizeSoldierWeapon(this.save.soldierWeapon) !== 'sword'
           ? `${SOLDIER_WEAPONS[this.save.soldierWeapon].label} ${Math.round(stats.slashDmg * SOLDIER_WEAPONS[this.save.soldierWeapon].damageMult)}`
           : `${heroClassInfo.primaryLabel} ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
-    this.container.querySelector('#ob-stats-brief').textContent = `${heroClassInfo.label} ・ HP ${stats.maxHp} / ${briefAtk}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '') + (heroClassKey === 'soldier' ? ' / ガード Lv' + masteryLevel(this.save.guardMastery) + '（' + Math.round((1 - autoGuardDamageMult(this.save.guardMastery)) * 100) + '%軽減）' : '');
+    this.container.querySelector('#ob-stats-brief').textContent = `${heroClassInfo.label} ・ HP ${stats.maxHp} / ${briefAtk}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '') + (heroClassKey === 'soldier' ? ' / ガード Lv' + masteryLevel(this.save.guardMastery) + '（' + Math.round((1 - autoGuardDamageMult(this.save.guardMastery)) * 100) + '%軽減）' : '') + ' / 自然治癒 Lv' + masteryLevel(this.save.recoveryMastery);
 
     const hTag = this.container.querySelector('#ob-harmony-tag');
     const archer = heroClassKey === 'archer';
@@ -3510,7 +3510,8 @@ export class OboroApp {
       if (!saveFailed) {
         line('生存 +1戦', '#fde68a', '800');
         const gains = [result.heroToughnessEarned > 0 ? '耐久 +' + result.heroToughnessEarned : '',
-          result.heroGuardMasteryEarned > 0 ? 'ガード習熟 +' + result.heroGuardMasteryEarned : ''].filter(Boolean);
+          result.heroGuardMasteryEarned > 0 ? 'ガード習熟 +' + result.heroGuardMasteryEarned : '',
+          result.heroRecoveryMasteryEarned > 0 ? '自然治癒習熟 +' + result.heroRecoveryMasteryEarned : ''].filter(Boolean);
         if (gains.length) line(gains.join(' ・ '), '#9ae6df');
         const beforeRoads = result.nextSave?.story?.unlockedNodes || [];
         const opened = MAP_NODES.find(node => savedState?.story?.unlockedNodes?.includes(node.id)

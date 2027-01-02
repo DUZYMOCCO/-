@@ -12,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=71';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE } from './rules.js?v=71';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=72';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_QUIET_SECONDS, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=72';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -217,6 +217,7 @@ export class BattleWorld {
       trainingBaseHp: this.heroClass === 'soldier' ? this.heroClassDef.baseHp : 0,
       toughnessDamage: 0,
       guardMastery: save?.guardMastery,
+      recoveryMastery: save?.recoveryMastery,
       spirit: Math.round(this.stats.maxSpirit * 0.4),
       maxSpirit: this.stats.maxSpirit,
       facingAngle: 0,
@@ -407,6 +408,7 @@ export class BattleWorld {
             toughnessGuard: stats.toughnessGuard, gearGuard: stats.gearGuard, soldierMeleeGuard: stats.soldierMeleeGuard,
             trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
             guardMastery: item.guardMastery,
+            recoveryMastery: item.recoveryMastery,
             mastery: normalizeMastery(item.mastery), masteryEarned: emptyMasteryEarned(),
             speed: (ninjaDef ? randRange(100, 114) : randRange(92, 108)) + stats.moveSpeed,
             ...peerBasicAttackProfile(item),
@@ -844,6 +846,7 @@ export class BattleWorld {
     if (!ally.alive || ally.downed) return;
     ally.hp = 0;
     ally.alive = false;
+    ally.nextRecoveryAt = null;
     this.clearImpactReaction(ally);
     ally.meleeWeaponTime = 0;
     ally.meleeWeaponTarget = null;
@@ -2068,6 +2071,26 @@ export class BattleWorld {
     this.spawnBurst(actor.x, actor.y - 18, '#a5e8f5', 4, 74, 2.7);
   }
 
+  noteRecoveryHit(actor, hpLost) {
+    if ((actor === this.player || actor.isPeer) && hpLost > 0 && actor.hp > 0) {
+      actor.nextRecoveryAt = this.specializationTime + RECOVERY_QUIET_SECONDS + recoveryInterval(actor.recoveryMastery);
+    }
+  }
+
+  updateNaturalRecovery(actor) {
+    if (!Number.isFinite(actor.nextRecoveryAt)) return;
+    if (actor.alive === false || actor.downed || actor.fainted || !(actor.hp > 0) || actor.hp >= actor.maxHp) {
+      actor.nextRecoveryAt = null;
+      return;
+    }
+    if (this.specializationTime + 1e-7 < actor.nextRecoveryAt) return;
+    const restored = Math.min(1, actor.maxHp - actor.hp);
+    actor.hp += restored;
+    actor.nextRecoveryAt = actor.hp < actor.maxHp ? this.specializationTime + recoveryInterval(actor.recoveryMastery) : null;
+    actor.recoveryMasteryEarned = Math.min(RECOVERY_MASTERY_PER_BATTLE, (actor.recoveryMasteryEarned || 0) + restored);
+    if (actor === this.player) this.addPopup(actor.x, actor.y - 40, '自然回復 +1', '#a7e8a9', 13, .7);
+  }
+
   damagePlayer(amount, meleeEnemy = null, angle = null, impulse = 0, directProjectile = false) {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
@@ -2077,6 +2100,7 @@ export class BattleWorld {
     const dmg = Math.max(1, Math.round(incoming * (1 - guard) * (blocked ? autoGuardDamageMult(p.guardMastery) : 1)));
     const before = p.hp;
     p.hp = Math.max(0, p.hp - dmg);
+    this.noteRecoveryHit(p, before - p.hp);
     if (meleeEnemy || directProjectile || impulse > 0) creditIncomingToughness(p, amount);
     if (blocked) this.showAutoGuard(p);
     const endured = this.classMeritCredit?.endured;
@@ -2161,6 +2185,7 @@ export class BattleWorld {
           battleKills: alive ? (a.battleKills || 0) : 0,
           toughnessCredit: alive ? peerToughnessCredit(a) : 0,
           guardMasteryEarned: alive ? a.guardMasteryEarned || 0 : 0,
+          recoveryMasteryEarned: alive ? a.recoveryMasteryEarned || 0 : 0,
           specializationEarned: alive ? earnedSpecializations(a) : {},
           masteryEarned: alive ? {
             heal: a.masteryEarned?.heal || 0,
@@ -2187,6 +2212,7 @@ export class BattleWorld {
       specializationEarned: earnedSpecializations(this.player),
       heroToughness: peerToughnessCredit(this.player),
       heroGuardMastery: this.player.guardMasteryEarned || 0,
+      heroRecoveryMastery: this.player.recoveryMasteryEarned || 0,
     });
     this.result = {
       won: victory,
@@ -2306,6 +2332,8 @@ export class BattleWorld {
     if (this.state !== 'playing') return;
     this.updateTelegraphs(dt);
     if (this.state !== 'playing') return;
+    this.updateNaturalRecovery(this.player);
+    for (const ally of this.allies) this.updateNaturalRecovery(ally);
     this.updateEffects(dt);
 
     this.enemies = this.enemies.filter(e => e.alive);
@@ -3126,6 +3154,7 @@ export class BattleWorld {
     }
     const blocked = this.autoGuards(target);
     const taken = peerPhysicalHit(target, this.mitigateClassHit(target, enemy.atk) * (blocked ? autoGuardDamageMult(target.guardMastery) : 1), true, enemy.atk);
+    this.noteRecoveryHit(target, taken);
     if (blocked && taken > 0) this.showAutoGuard(target);
     if (taken > 0 && target.hp > 0) {
       creditSpecialization(target, 'guard', enemy.id);
@@ -3268,6 +3297,7 @@ export class BattleWorld {
             } else {
               const blocked = this.autoGuards(target);
               const taken = peerPhysicalHit(target, this.mitigateClassHit(target, e.atk) * (blocked ? autoGuardDamageMult(target.guardMastery) : 1), true, e.atk);
+              this.noteRecoveryHit(target, taken);
               if (blocked && taken > 0) this.showAutoGuard(target);
               if (taken > 0 && target.hp > 0) {
                 creditSpecialization(target, 'guard', e.id);
@@ -3403,6 +3433,7 @@ export class BattleWorld {
               a.hp = Math.max(0, a.hp - incoming);
               if (a.hp < before) creditIncomingToughness(a, pr.dmg);
             }
+            this.noteRecoveryHit(a, before - a.hp);
             a.hurtFlash = 0.15;
             if (blocked && a.hp < before) this.showAutoGuard(a);
             this.startImpactReaction(a, before - a.hp, Math.atan2(pr.vy, pr.vx), blocked ? 17 : 38);
@@ -3433,6 +3464,7 @@ export class BattleWorld {
             const before = a.hp;
             a.hp = Math.max(0, a.hp - this.mitigateClassHit(a, Math.round(tg.dmg * 0.72)));
             if (a.hp < before) creditIncomingToughness(a, tg.dmg);
+            this.noteRecoveryHit(a, before - a.hp);
             a.hurtFlash = 0.2;
             this.startImpactReaction(a, before - a.hp, Math.atan2(a.y - tg.y, a.x - tg.x), 120);
             if (a.hp <= 0) this.handleAllyDeath(a);

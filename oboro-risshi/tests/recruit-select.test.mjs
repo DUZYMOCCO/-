@@ -472,11 +472,11 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
   assert.match(healLine, new RegExp(`最大${healAmountFor({ atk: archer.atk, mastery: archer.mastery })}回復`));
   assert.match(healLine, new RegExp(`再使用${healCooldownFor('bow')}秒`));
   // Mastery rows appear only when real points exist and use the existing labels (癒/罠).
-  assert.deepEqual(peerDetailInfo({ ...archer, mastery: { heal: 0, trap: 0 } }).mastery, []);
+  assert.deepEqual(peerDetailInfo({ ...archer, mastery: { heal: 0, trap: 0 } }).mastery.map(m => m.id), ['recovery']);
   const mastered = peerDetailInfo({ ...ninja, mastery: { heal: 6, trap: 3 } });
-  assert.deepEqual(mastered.mastery.map(m => [m.label, m.level]), [[MASTERY.labels.heal, 2], [MASTERY.labels.trap, 1]]);
-  assert.match(mastered.mastery[0].detail, /回復量 \+2/);
-  assert.match(mastered.mastery[1].detail, /撒菱の持続 \+0\.25秒/);
+  assert.deepEqual(mastered.mastery.slice(1).map(m => [m.label, m.level]), [[MASTERY.labels.heal, 2], [MASTERY.labels.trap, 1]]);
+  assert.match(mastered.mastery.find(m => m.id === "heal").detail, /回復量 \+2/);
+  assert.match(mastered.mastery.find(m => m.id === "trap").detail, /撒菱の持続 \+0\.25秒/);
   // Profiles only report actual starting values; no fake skill or rarity.
   const deadIds = save.roster.slice(0, 2).map(p => p.id);
   const reward = rewardWithCasualties(save, deadIds);
@@ -494,7 +494,7 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
     assert.equal(ci.hp.toughnessBonus, 0);
     assert.equal(ci.atk.gearBonus, 0);
     assert.deepEqual(ci.gear, []);
-    assert.deepEqual(ci.mastery.map(m => [m.id, m.level]), ['katana', 'spear'].includes(cand.weapon) ? [['guard', 0]] : []);
+    assert.deepEqual(ci.mastery.map(m => [m.id, m.level]), ['katana', 'spear'].includes(cand.weapon) ? [['guard', 0], ['recovery', 0]] : [['recovery', 0]]);
     const [hp, atk] = baseStats[cand.weapon];
     const style = {attack:[-.10,2],guard:[.16,-1],balanced:[0,0]}[cand.recruitStyle];
     assert.ok(style);
@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v71'/);
-  assert.match(sw, /gameVersion: '0\.13\.5'/);
-  assert.match(index, /ui\.js\?v=71/);
-  assert.match(index, /oboro-risshi\.css\?v=71/);
-  assert.match(ui, /from '\.\/rules\.js\?v=71'/);
-  assert.match(ui, /from '\.\/world\.js\?v=71'/);
-  assert.match(world, /from '\.\/rules\.js\?v=71'/);
+  assert.match(sw, /version: 'v72'/);
+  assert.match(sw, /gameVersion: '0\.13\.6'/);
+  assert.match(index, /ui\.js\?v=72/);
+  assert.match(index, /oboro-risshi\.css\?v=72/);
+  assert.match(ui, /from '\.\/rules\.js\?v=72'/);
+  assert.match(ui, /from '\.\/world\.js\?v=72'/);
+  assert.match(world, /from '\.\/rules\.js\?v=72'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
