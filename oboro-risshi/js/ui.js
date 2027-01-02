@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=53';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=54';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -562,7 +562,7 @@ export class OboroApp {
         <!-- 鍛冶タイミング（軍議の鍛冶のみ・音なしでも遊べる） -->
         <dialog class="ob-training-dialog" id="ob-training-dialog" aria-labelledby="ob-training-title">
           <h2 id="ob-training-title">鍛錬の確認</h2>
-          <p id="ob-training-summary"></p>
+          <p id="ob-training-summary" aria-live="polite" aria-atomic="true"></p>
           <div class="ob-training-scroll">
             <table class="ob-training-table">
               <thead><tr><th scope="col">項目</th><th scope="col">現在</th><th scope="col">鍛錬後</th></tr></thead>
@@ -570,7 +570,7 @@ export class OboroApp {
             </table>
           </div>
           <div class="ob-training-actions">
-            <button class="ob-btn ghost" id="ob-training-cancel" type="button" autofocus>やめる</button>
+            <button class="ob-btn ghost" id="ob-training-cancel" type="button" autofocus>閉じる</button>
             <button class="ob-btn gold" id="ob-training-confirm" type="button">鍛錬する</button>
           </div>
         </dialog>
@@ -700,7 +700,11 @@ export class OboroApp {
       e.preventDefault();
       this.closeTrainingPreview();
     });
-    this.addListener(this.container.querySelector('#ob-training-confirm'), 'click', () => this.confirmTrainingPreview());
+    const trainingConfirm = this.container.querySelector('#ob-training-confirm');
+    this.addListener(trainingConfirm, 'click', () => this.confirmTrainingPreview());
+    this.addListener(this.container.querySelector('#ob-training-dialog'), 'keydown', (e) => {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    });
     this.addListener(this.container.querySelector('#ob-btn-new'), 'click', () => {
       unlockSfx();
       sfx.click();
@@ -1422,14 +1426,38 @@ export class OboroApp {
       || this.el?.screens?.camp?.classList.contains('oboro-hidden')) return;
     const preview = trainingPreview(this.save, skill.id);
     if (!preview) return;
+    this.trainingSelection = { skillId: skill.id, name: skill.name, trigger,
+      save: this.save, session: this.slotSession, slot: this.activeSlotId };
+    this.renderTrainingPreview(preview, true);
+    this.container.querySelector('#ob-training-dialog').showModal();
+  }
+
+  renderTrainingPreview(preview, resetScroll = false) {
+    const { name, skillId } = this.trainingSelection;
     const q = (sel) => this.container.querySelector(sel);
-    const dialog = q('#ob-training-dialog');
-    q('#ob-training-title').textContent = `${skill.name} Lv${preview.level - 1} → ${preview.level}`;
-    q('#ob-training-summary').textContent = `鍛錬点 ${preview.cost} 消費（${this.save.points} → ${preview.points}）`;
+    const title = q('#ob-training-title');
+    const summary = q('#ob-training-summary');
+    const scroll = q('.ob-training-scroll');
+    const scrollTop = resetScroll ? 0 : scroll.scrollTop;
+    const confirm = q('#ob-training-confirm');
+    confirm.disabled = !preview;
+    scroll.hidden = !preview;
     const rows = q('#ob-training-stats');
+    if (!preview) {
+      const level = this.save.skills[skillId];
+      title.textContent = `${name} Lv${level}`;
+      summary.textContent = level >= MAX_SKILL_LEVEL
+        ? 'この鍛錬は上限に達しました。'
+        : `鍛錬点が足りません（残り ${this.save.points}／必要 ${skillUpgradeCost(level)}）。`;
+      rows.replaceChildren();
+      q('#ob-training-cancel').focus({ preventScroll: true });
+      return;
+    }
+    title.textContent = `${name} Lv${preview.level - 1} → ${preview.level}`;
+    summary.textContent = `鍛錬点 ${preview.cost} 消費（${this.save.points} → ${preview.points}）`;
     rows.replaceChildren(...preview.rows.map(([label, before, after]) => {
       const row = document.createElement('tr');
-      for (const [tag, value] of [['th',label], ['td',before], ['td',after]]) {
+      for (const [tag, value] of [['th', label], ['td', before], ['td', after]]) {
         const cell = document.createElement(tag);
         if (tag === 'th') cell.scope = 'row';
         cell.textContent = value;
@@ -1438,9 +1466,7 @@ export class OboroApp {
       if (before !== after) row.className = 'changed';
       return row;
     }));
-    q('.ob-training-scroll').scrollTop = 0;
-    this.trainingSelection = { skillId: skill.id, trigger, save: this.save, session: this.slotSession, slot: this.activeSlotId };
-    dialog.showModal();
+    scroll.scrollTop = scrollTop;
   }
 
   closeTrainingPreview(restoreFocus = true) {
@@ -1448,7 +1474,11 @@ export class OboroApp {
     if (!selected) return;
     this.trainingSelection = null;
     this.container.querySelector('#ob-training-dialog').close();
-    if (restoreFocus) selected.trigger?.focus?.({ preventScroll: true });
+    if (restoreFocus) {
+      const next = selected.trigger?.isConnected ? selected.trigger : this.container.querySelector(
+        `[data-training-skill="${selected.skillId}"]:not([disabled])`);
+      (next || this.container.querySelector('#ob-btn-camp-title'))?.focus?.({ preventScroll: true });
+    }
   }
 
   confirmTrainingPreview() {
@@ -1464,21 +1494,25 @@ export class OboroApp {
         return false;
       }
       const preview = trainingPreview(this.save, expected.skillId);
-      this.closeTrainingPreview(false);
-      if (!preview) return false;
+      if (!preview) {
+        this.renderTrainingPreview(null);
+        return false;
+      }
       const tx = commitCampTransaction(this.save, preview.save, (save) => this.saveToActiveSlot(save));
       if (!tx.ok) {
         this.skillNotice = this.saveFailureNotice('保存に失敗しました（鍛錬点は減っていません）');
-      } else {
-        this.save = tx.save;
-        this.skillNotice = '';
-        if (this.world) this.world.save = this.save;
-        sfx.click();
+        this.renderCamp();
+        this.closeTrainingPreview();
+        return false;
       }
+      this.save = tx.save;
+      this.skillNotice = '';
+      if (this.world) this.world.save = this.save;
+      this.trainingSelection = { ...expected, save: this.save, session: this.slotSession, slot: this.activeSlotId };
       this.renderCamp();
-      const nextFocus = this.container.querySelector(`[data-training-skill="${expected.skillId}"]:not([disabled])`);
-      (nextFocus || this.container.querySelector('#ob-btn-camp-title'))?.focus({ preventScroll: true });
-      return tx.ok;
+      this.renderTrainingPreview(trainingPreview(this.save, expected.skillId));
+      sfx.click();
+      return true;
     });
   }
 

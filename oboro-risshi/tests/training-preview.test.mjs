@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialSave, computePlayerStats } from '../js/rules.js?v=41';
-import { OboroApp, trainingPreview } from '../js/ui.js?v=53';
+import { OboroApp, trainingPreview } from '../js/ui.js?v=54';
 
 test('training preview is pure and shows a 武 upgrade changing 法 and HP at the harmony boundary', () => {
   const save = createInitialSave('soldier');
@@ -55,4 +55,24 @@ test('rejected save keeps training points and progress, without retrying automat
   assert.equal(app.save.points,10);
   assert.equal(app.save.skills.bu_blade,0);
   assert.match(app.skillNotice,/別のタブ/);
+});
+
+test('successful confirmations retain the sheet and refresh its save session one level at a time', () => {
+  const app = transactionFixture();
+  app.save.points = 2;
+  const levels = [];
+  app.renderTrainingPreview = preview => levels.push(preview?.level ?? null);
+  app.closeTrainingPreview = () => assert.fail('a successful spend closed the sheet');
+  let writes = 0;
+  app.saveToActiveSlot = () => { app.slotSession = { revision: ++writes }; return true; };
+  assert.equal(app.confirmTrainingPreview(), true);
+  assert.equal(app.trainingSelection.session, app.slotSession);
+  assert.equal(app.trainingSelection.save, app.save);
+  assert.equal(app.save.skills.bu_blade, 1);
+  assert.equal(app.confirmTrainingPreview(), true);
+  assert.equal(app.save.skills.bu_blade, 2);
+  assert.equal(app.save.points, 0);
+  assert.equal(app.confirmTrainingPreview(), false);
+  assert.equal(writes, 2);
+  assert.deepEqual(levels, [2, null, null]);
 });
