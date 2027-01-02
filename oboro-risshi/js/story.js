@@ -113,7 +113,7 @@ export const ENDINGS = {
     code: '第一結末',
     title: '騒がしき朝',
     lines: [
-      '白衣の客僧・玉響の化けの皮を剥がし、羅生門の地下に沈んでいた契りを断ち切った。',
+      '白衣の客僧・玉響の化けの皮を剥がし、大内裏の御簾の下に封じられていた契りを断ち切った。',
       '夜明けとともに都の民へ意志が戻る。飢えへの怒りも、子を呼ぶ泣き声も、言い争う声も一斉に押し寄せ、朧京は再び苦しい乱世の朝を迎えた。',
       'それでも人々は自分の足で立ち上がる。桂里へ戻った鍛冶屋の息子は、焼け跡に再び鞴（ふいご）の火を起こした。',
     ],
@@ -125,7 +125,7 @@ export const ENDINGS = {
     lines: [
       '古妖の術も、迷い続ける朝廷の残骸も、ただ太刀の刃で斬り伏せた。',
       '荒れ果てた京に新しい武の秩序が敷かれ、平安の貴族政治は名実ともに幕を下ろした。',
-      '百戦を生き抜いた鍛冶屋の息子は、新しい世の片隅で鋼の重みだけを見つめている。',
+      '鍛冶屋の息子は、新しい世の片隅で鋼の重みだけを見つめている。',
     ],
   },
   quiet_blind: {
@@ -133,7 +133,7 @@ export const ENDINGS = {
     code: '第三結末',
     title: '御簾の静寂',
     lines: [
-      '玉響を滅ぼした後ですら、戦場で散り続けた同僚たちの顔が脳裏を離れなかった。',
+      '玉響の差し出す鈴に手を伸ばす。脳裏に浮かんだのは、槍を向けられた里の人々の顔だった。',
       '主人公は父の鉄と白川澪の法力を以て、器を書き換えた――「殺し合いだけは起こらぬ新たな鎮め」を、自らの手で継ぐために。',
       '翌朝、京にも桂里にも穏やかな光が差し、誰も泣かず、誰も怒らず、誰も声を荒げて笑わなくなった。',
     ],
@@ -143,7 +143,7 @@ export const ENDINGS = {
     code: '第四結末',
     title: '羅生門の余燼',
     lines: [
-      '都の奥で誰が糸を引いていたのか、結局最後まで分からぬままだった。',
+      '都の奥にはまだ、鳴らぬ鈴が残っている。今はその糸を追わず、待つ人のもとへ戻ることにした。',
       'それでも生き残った仲間と桂里へ引き返し、迫る兵の影だけを退けて今日を生き延びた。',
       '日暮れになると、遠く京の方角へ今も紫の煙が立ち上る。噂の「白衣の法師様」の名だけが、乾いた風の底に残っていた。',
     ],
@@ -159,6 +159,8 @@ export function createInitialStory() {
     seenScenes: [],
     endingsSeen: [],
     foughtMainBattles: 0,
+    mainVictories: [],
+    paidActions: [],
   };
 }
 
@@ -174,6 +176,9 @@ export function normalizeStory(raw, clearedStages = []) {
     }
     if (raw.flags && typeof raw.flags === 'object') {
       base.flags = { ...raw.flags };
+      // In older saves a second visit could set both flags. Preserve the fate
+      // already shown by the day backdrop, without erasing acquired testimony.
+      if (base.flags.burnedFurnace) delete base.flags.furnacePurified;
     }
     if (Array.isArray(raw.seenScenes)) {
       base.seenScenes = [...new Set(raw.seenScenes.map(String))];
@@ -181,21 +186,27 @@ export function normalizeStory(raw, clearedStages = []) {
     if (Array.isArray(raw.endingsSeen)) {
       base.endingsSeen = [...new Set(raw.endingsSeen.filter(id => Boolean(ENDINGS[id])))];
     }
-    base.foughtMainBattles = Math.max(0, Math.floor(Number(raw.foughtMainBattles) || 0));
+    if (Array.isArray(raw.paidActions)) base.paidActions = [...new Set(raw.paidActions.filter(id => typeof id === 'string'))];
+    if (Array.isArray(raw.mainVictories)) base.mainVictories = [...new Set(raw.mainVictories.filter(id => MAP_NODES.some(node => node.id === id)))];
   }
   // 旧セーブ互換：クリア済みステージに応じて対応・次ノードを開放
   if (Array.isArray(clearedStages)) {
     for (const sid of clearedStages) {
       const node = MAP_NODES.find(n => n.stageId === sid);
+      if (node && !base.mainVictories.includes(node.id)) base.mainVictories.push(node.id);
       if (node && !base.unlockedNodes.includes(node.id)) base.unlockedNodes.push(node.id);
       if (node?.nextNodeId && !base.unlockedNodes.includes(node.nextNodeId)) base.unlockedNodes.push(node.nextNodeId);
     }
   }
+  base.foughtMainBattles = base.mainVictories.length;
   return base;
 }
 
 export function applyStoryAction(save, action = {}) {
   const st = normalizeStory(save.story, save.clearedStages);
+  // Reject stale buttons as well as hiding them on future visits.
+  if ((action.flags?.burnedFurnace && st.flags.furnacePurified) ||
+      (action.flags?.furnacePurified && st.flags.burnedFurnace)) return { ...save, story: st };
   const nextUnlocked = new Set(st.unlockedNodes);
   const nextClues = new Set(st.clues);
   const nextFlags = { ...st.flags };
@@ -210,12 +221,22 @@ export function applyStoryAction(save, action = {}) {
   }
   if (action.sceneId) nextSeen.add(action.sceneId);
 
-  const meritGain = Math.max(0, Math.floor(Number(action.merit) || 0));
+  const victories = new Set(st.mainVictories);
+  if (MAP_NODES.some(node => node.id === action.wonAt)) victories.add(action.wonAt);
+  const paid = new Set(st.paidActions);
+  const key = action.receiptKey || (action.kind === 'story' && action.id ? 'story:' + action.id : null);
+  const discovery = nextUnlocked.size > st.unlockedNodes.length || nextClues.size > st.clues.length ||
+    Object.entries(action.flags || {}).some(([k,v]) => st.flags[k] !== v);
+  // Legacy saves without receipts still remember roads, evidence and choices.
+  // Passing through an already opened road without a new discovery earns nothing.
+  const eligible = key != null && !paid.has(key) && discovery;
+  if (eligible) paid.add(key);
+  const meritGain = eligible ? Math.max(0, Math.floor(Number(action.merit) || 0)) : 0;
   const nextMerit = (save.merit || 0) + meritGain;
   const totalMilestones = Math.floor(nextMerit / 100);
   const claimed = save.meritPointsClaimed || 0;
   const milestonePts = Math.max(0, totalMilestones - claimed);
-  const bonusPts = Math.max(0, Math.floor(Number(action.points) || 0));
+  const bonusPts = eligible ? Math.max(0, Math.floor(Number(action.points) || 0)) : 0;
 
   return {
     ...save,
@@ -228,6 +249,9 @@ export function applyStoryAction(save, action = {}) {
       clues: [...nextClues],
       flags: nextFlags,
       seenScenes: [...nextSeen],
+      mainVictories: [...victories],
+      foughtMainBattles: victories.size,
+      paidActions: [...paid],
     },
   };
 }
@@ -272,7 +296,7 @@ export function evaluateEnding(save, stance = 'auto') {
 
   if (stance === 'withdraw') return ENDINGS.rashomon_embers;
   if (stance === 'quiet' && (clueCount >= 4 || flags.mioConfessed)) return ENDINGS.quiet_blind;
-  if (stance === 'iron') return ENDINGS.iron_age;
+  if (stance === 'iron') return st.mainVictories.includes('oborokyo') ? ENDINGS.iron_age : ENDINGS.rashomon_embers;
   if (stance === 'break' && (clueCount >= 5 || (flags.furnacePurified && flags.mioConfessed))) return ENDINGS.noisy_dawn;
 
   if (clueCount >= 5 && (flags.savedVillagers || flags.furnacePurified)) {
@@ -293,6 +317,12 @@ export function evaluateEnding(save, stance = 'auto') {
  */
 export function getLocationScene(nodeId, timeOfDay, save) {
   const st = normalizeStory(save.story, save.clearedStages);
+  const scene = locationScene(nodeId, timeOfDay, st);
+  return { ...scene, actions: scene.actions.map(a => a.kind === 'story'
+    ? { ...a, receiptKey: [nodeId, timeOfDay, a.id].join(':') } : a) };
+}
+
+function locationScene(nodeId, timeOfDay, st) {
   const flags = st.flags || {};
   const isNight = timeOfDay === 'night';
 
@@ -349,7 +379,7 @@ export function getLocationScene(nodeId, timeOfDay, save) {
         { id: 'battle', kind: 'battle', label: '⚔️ 夜の妖魔を払う（任意）', sub: '法力が有効・影の呟きを記録', flags: { katsuraVisited: true }, clues: ['shadow_voice', 'silent_bell'], unlockNode: 'kaido' },
         { id: 'inspect_forge', kind: 'story', label: '父の炉を静かに調べる', sub: '非戦闘・鉄の刻印を確認', flags: { katsuraVisited: true }, clues: ['fathers_past', 'shadow_voice'], unlockNode: 'kaido', merit: 40,
           resultLines: [
-            { speaker: '主人公', text: '炉の灰の下……青白く光る「無銘の楔」がある。親父の字だ。' },
+            { speaker: '主人公', text: '炉の灰の下……青白く光る「無銘の楔」がある。包み紙には京の官営鍛冶の印。「今宵、桂里へ発つ」……親父の字だ。' },
             { speaker: '白川 澪', text: '……これは鎮めの術に使う楔。なぜ町の鍛冶場に……？' },
           ] },
       ],
@@ -398,22 +428,34 @@ export function getLocationScene(nodeId, timeOfDay, save) {
   }
 
   if (nodeId === 'kaji') {
+    if (flags.burnedFurnace || flags.furnacePurified) {
+      const ashes = Boolean(flags.burnedFurnace);
+      const testimony = ashes && isNight && !flags.mioConfessed;
+      return {
+        title: ashes ? '官営鍛冶の焼け跡' : '鎮まった鍛冶場',
+        ambient: ashes
+          ? '崩れた梁の下に冷えた灰が積もる。炉も鉄鈴の図面も、もうここにはない。'
+          : '戸口に小さな湯気が上がる。昨夜まで槌を打ち続けた職人が、今は自分の手で粥をすくっている。',
+        lines: ashes
+          ? [{ speaker: '白川 澪', text: '炉の声はもう聞けません。……お話しできるのは、私がこの目で見たことだけ。' }]
+          : [{ speaker: '古参鍛冶', text: '……ああ、鉄の鳴りが戻った。ありがとな。今日は皆に、あったかい粥を炊いてやれる。' }],
+        actions: [
+          ...(testimony ? [{ id: 'hear_mio', kind: 'story', label: '廃寺で澪の話を聞く', sub: '焼け残った軒下で耳を傾ける',
+            flags: { mioConfessed: true }, clues: ['mio_confession'], merit: 25,
+            resultLines: [{ speaker: '白川 澪', text: '白衣の方がお通りになる夜だけ、陰陽寮の番犬が土に腹をつけ、一声も吠えなかったのです。' }] }] : []),
+          { id: 'battle', kind: 'battle', label: isNight ? '⚔️ 廃寺に残る妖魔を払う' : '⚔️ 街道に残る護衛と戦う', sub: '羅生門への道を守る', unlockNode: 'rashomon' },
+          { id: 'pass', kind: 'story', label: '羅生門へ向かう', sub: '京の南門を目指す', unlockNode: 'rashomon' },
+        ],
+      };
+    }
     if (!isNight) {
       return {
         title: '官営の鍛冶場・昼',
-        ambient: flags.burnedFurnace
-          ? '焼き払われた鍛冶場は黒く崩れ、もう鎚の音は聞こえない。'
-          : flags.furnacePurified
-            ? '浄化の後、職人たちの手が止まった。幾人かが鉄床に突っ伏して静かに涙を流している。'
-            : '無言の職人たちが、同じ拍子で刀と小さな鈴を打ち続けている。誰も目を合わせない。',
-        lines: flags.furnacePurified
-          ? [
-              { speaker: '古参鍛冶', text: '……ああ、音が……鉄の鳴りが戻った。お前の親父の言った通りだったな。' },
-            ]
-          : [
-              { speaker: '古参鍛冶', text: '……何も考えずに済む。苦しくないんだ。だからお前たちも、邪魔をするな。' },
-              { speaker: '藤堂 厳', text: '目が死んでいるな。……焼き払えば補給は止まるが、手がかりも灰になるぞ。' },
-            ],
+        ambient: '無言の職人たちが、同じ拍子で刀と小さな鈴を打ち続けている。誰も目を合わせない。',
+        lines: [
+          { speaker: '古参鍛冶', text: '……何も考えずに済む。苦しくないんだ。だからお前たちも、邪魔をするな。' },
+          { speaker: '藤堂 厳', text: '目が死んでいるな。……焼き払えば補給は止まるが、手がかりも灰になるぞ。' },
+        ],
         actions: [
           { id: 'battle', kind: 'battle', label: '⚔️ 護衛部隊を破る（任意）', sub: '正面戦・武功大', unlockNode: 'rashomon' },
           { id: 'burn', kind: 'story', label: '炉を武力で焼き払う', sub: '覇道寄り・兵装供給を断つ', flags: { burnedFurnace: true }, unlockNode: 'rashomon', merit: 70,
@@ -503,12 +545,14 @@ export function getLocationScene(nodeId, timeOfDay, save) {
       { id: 'final_battle', kind: 'battle', label: '⚔️ 大内裏の決戦に挑む', sub: '奥の将の護りは、技を極めた者の一撃でしか崩せない', isFinal: true },
       ...(knownMastermind
         ? [
-            { id: 'end_break', kind: 'ending', stance: 'break', label: '術を断ち切る（騒がしき朝）', sub: '集めた真相で「無心の鎮め」を解く' },
-            { id: 'end_quiet', kind: 'ending', stance: 'quiet', label: '静寂を書き換える（御簾の静寂）', sub: '殺戮なき鎮めを自らの手で継ぐ' },
+            { id: 'end_break', kind: 'ending', stance: 'break', label: '鳴らぬ鈴に楔を打つ', sub: '集めた真相で「無心の鎮め」を解く' },
+            { id: 'end_quiet', kind: 'ending', stance: 'quiet', label: '鈴を取り、新たな鎮めを結ぶ', sub: '殺戮なき鎮めを自らの手で継ぐ' },
           ]
         : []),
-      { id: 'end_iron', kind: 'ending', stance: 'iron', label: '力で朝廷を終わらせる', sub: '覇道・鉄の世の始まりへ' },
-      { id: 'end_withdraw', kind: 'ending', stance: 'withdraw', label: '仲間と桂里へ引き返す', sub: '生還・羅生門の余燼へ' },
+      ...(st.mainVictories.includes('oborokyo') ? [
+        { id: 'end_iron', kind: 'ending', stance: 'iron', label: '剣を掲げ、朝廷に幕を引く', sub: '御簾を上げ、己の裁きを示す' },
+      ] : []),
+      { id: 'end_withdraw', kind: 'ending', stance: 'withdraw', label: '仲間と桂里へ引き返す', sub: '都を背に、里の守りにつく' },
     ],
   };
 }
