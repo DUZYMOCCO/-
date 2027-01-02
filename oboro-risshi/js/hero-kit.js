@@ -5,7 +5,7 @@ import { gaitPose, rigOf } from './gait.js?v=10';
  * すべて架空のゲーム内仕様。描画と判定は同じ足元基準の座標を使う。
  * 既存の主人公スプライト（顔）を保ち、職ごとの得物だけを小さく描き足す。
  */
-import { GEAR_ITEMS, DEFAULT_HERO_CLASS, heroClassDef, isHeroClassId } from './gear.js?v=3';
+import { GEAR_ITEMS, DEFAULT_HERO_CLASS, heroClassDef, isHeroClassId } from './gear.js?v=4';
 
 // 右向き時のローカル描画座標（足元が原点、主人公の描画高さは94px）。
 // hand は得物を持つ手、release は実際に矢・符・手裏剣が出る位置。

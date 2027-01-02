@@ -1,5 +1,5 @@
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
-import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=2';
+import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=3';
 import { ReplayScenery } from './replay-scenery.js?v=14';
 import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
 /**
@@ -14,7 +14,7 @@ import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slas
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=10';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
 import { isShinobiWeapon, shinobiActorFor } from './shinobi.js?v=1';
-import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=2';
+import { heroKitFor, heroPartPoint, heroHandPoint, heroRangedPose, HERO_WEAPON_CUTS, HERO_GAIT_SOURCE_OFFSET, equippedGearVisuals } from './hero-kit.js?v=3';
 
 export function peerBloodPoolScale(d, reduced = false) {
   if (!d.permanentPeer || d.pending || d.fainted || d.life <= 0 || !Number.isFinite(d.confirmedLife)) return 0;

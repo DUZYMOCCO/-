@@ -1,5 +1,5 @@
 /** Fictional game's painted bow poses. Simulation coordinates, aim and collision stay separate. */
-import { heroHandPoint } from './hero-kit.js?v=2';
+import { heroHandPoint } from './hero-kit.js?v=3';
 
 // Pixel marks read from the actual converted WebP release paintings, not their canvas centers.
 // Static red/green art shares the same 133x237 source and its drawn string apex.

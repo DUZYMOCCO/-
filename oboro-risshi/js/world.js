@@ -1,13 +1,13 @@
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
-import { bowLaunchFor } from './bow-visual.js?v=2';
+import { bowLaunchFor } from './bow-visual.js?v=3';
 import { recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=12';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=33';
-import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=3';
-import { heroReleasePoint } from './hero-kit.js?v=2';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerToughnessStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=34';
+import { peerGearTotals, heroClassOf, heroClassDef } from './gear.js?v=4';
+import { heroReleasePoint } from './hero-kit.js?v=3';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
@@ -19,6 +19,20 @@ import {
   creditMastery, normalizeMastery, emptyMasteryEarned,
   enemySlowFactorFrom, trapDurationFor,
 } from './shinobi.js?v=1';
+
+// First entry of this projectile's center into the smoke circle, normalized to its full step.
+function smokeEntryFraction(x, y, dx, dy, cloud, maxT) {
+  const ox = x - cloud.x, oy = y - cloud.y;
+  const c = ox * ox + oy * oy - cloud.radius ** 2;
+  if (c <= 0) return 0;
+  const a = dx * dx + dy * dy;
+  if (a === 0 || maxT <= 0) return Infinity;
+  const b = ox * dx + oy * dy;
+  const d = b * b - a * c;
+  if (b >= 0 || d < 0) return Infinity;
+  const t = c / (-b + Math.sqrt(d));
+  return t <= maxT ? t : Infinity;
+}
 
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
@@ -1791,10 +1805,13 @@ export class BattleWorld {
 
     this.updateAllies(dt, allyGrid);
     if (this.state !== 'playing') return;
+    // Preserve the fraction of this step during which each field still exists, without
+    // changing the order of existing trap status, movement, or attack updates.
+    const smokeAtStart = this.playerSmokeWindows();
     this.updateTraps(dt);
     this.updateEnemies(dt, enemyGrid);
     if (this.state !== 'playing') return;
-    this.updateProjectiles(dt);
+    this.updateProjectiles(dt, smokeAtStart);
     if (this.state !== 'playing') return;
     this.updateTelegraphs(dt);
     if (this.state !== 'playing') return;
@@ -2640,8 +2657,17 @@ export class BattleWorld {
     }
   }
 
-  updateProjectiles(dt) {
+  playerSmokeWindows() {
+    let windows = null;
+    for (const c of this.smokeClouds || []) {
+      if (c.playerControl && c.life > 0) (windows ??= []).push({ cloud: c, life: c.life });
+    }
+    return windows;
+  }
+
+  updateProjectiles(dt, smokeWindows = this.playerSmokeWindows()) {
     const p = this.player;
+    let smokePuffs = 0;
     for (const pr of this.projectiles) {
       pr.life -= dt;
       if ((pr.kind === 'talisman' || pr.kind === 'powder_ball') && pr.targetId) {
@@ -2656,8 +2682,21 @@ export class BattleWorld {
       if(pr.ninjaLaunch && !ninjaLineClear(pr.x,pr.y,pr.x+pr.vx*stepDt,pr.y+pr.vy*stepDt,this.pillars)){
         pr.life=0;continue;
       }
-      pr.x += pr.vx * stepDt;
-      pr.y += pr.vy * stepDt;
+      const stepX = pr.vx * stepDt, stepY = pr.vy * stepDt;
+      if (pr.team === 'enemy' && smokeWindows && pr.life + dt > 0) {
+        let first = Infinity;
+        for (const {cloud, life} of smokeWindows) {
+          const active = stepDt > 0 ? Math.min(1, life / stepDt, (pr.life + dt) / stepDt) : 0;
+          first = Math.min(first, smokeEntryFraction(pr.x, pr.y, stepX, stepY, cloud, active));
+        }
+        if (first !== Infinity) {
+          pr.life = 0;
+          if (smokePuffs++ < 4) this.spawnBurst(pr.x + stepX * first, pr.y + stepY * first - 8, '#dbeafe', 3, 28, 3.1);
+          continue; // No actor/room hit can be applied by a projectile absorbed in transit.
+        }
+      }
+      pr.x += stepX;
+      pr.y += stepY;
 
       if (pr.team === 'ally') {
         let hit = false;

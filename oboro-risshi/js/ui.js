@@ -20,7 +20,7 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   selectRecruitCandidate,
-} from './rules.js?v=33';
+} from './rules.js?v=34';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -45,10 +45,10 @@ import {
   gearRestrictionText,
   gearSlotLabel,
   forgeCost,
-} from './gear.js?v=3';
+} from './gear.js?v=4';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=36';
-import { BattleRenderer } from './renderer.js?v=34';
+import { BattleWorld } from './world.js?v=37';
+import { BattleRenderer } from './renderer.js?v=35';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -58,7 +58,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=2';
+} from './save-slots.js?v=3';
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 
