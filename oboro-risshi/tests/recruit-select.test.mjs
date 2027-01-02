@@ -14,7 +14,7 @@ import {
   storyNpcStatsFor,
 } from '../js/rules.js?v=44';
 import { BattleWorld } from '../js/world.js?v=50';
-import { OboroApp } from '../js/ui.js?v=59';
+import { OboroApp } from '../js/ui.js?v=60';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=14';
 import {
   isShinobiWeapon,
@@ -770,9 +770,9 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v59'/);
-  assert.match(sw, /gameVersion: '0\.9\.27'/);
-  assert.match(index, /ui\.js\?v=59/);
+  assert.match(sw, /version: 'v60'/);
+  assert.match(sw, /gameVersion: '0\.9\.28'/);
+  assert.match(index, /ui\.js\?v=60/);
   assert.match(index, /oboro-risshi\.css\?v=36/);
   assert.match(ui, /from '\.\/rules\.js\?v=44'/);
   assert.match(ui, /from '\.\/world\.js\?v=50'/);

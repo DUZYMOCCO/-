@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {FIELD_HEADS} from '../js/recruit-head-atlas.js?v=1';
-import {fieldHeadLayout,fieldHeadSlot} from '../js/recruit-field-head.js?v=1';
+import {FIELD_HEADS} from '../js/recruit-head-atlas.js?v=2';
+import {fieldHeadLayout,fieldHeadSlot} from '../js/recruit-field-head.js?v=2';
 import {captureBattleView} from '../js/battle-replay.js?v=35';
 
 const roles=['soldier','archer','onmyoji','kunoichi'];
@@ -40,4 +40,21 @@ test('field replacement has complete calibrated frame families and contained nec
   const src=readFileSync(new URL('../sw-assets.js',import.meta.url),'utf-8');
   for(const file of ['js/recruit-head-atlas.js','js/recruit-field-head.js','assets/sprites/recruit-field-heads.webp'])
     assert.ok(src.includes(file));
+});
+
+test('each field head uses measured opaque neck skin and reuses its own foreground collar',()=>{
+  assert.equal(new Set(FIELD_HEADS.map(p=>p.neck[1])).size,3);
+  assert.ok(FIELD_HEADS.slice(12).every(p=>p.neck[1]<FIELD_HEADS[0].neck[1]));
+  const cases=[
+    ['static','ally_sword',0,67,85],['static','ally_spear',0,101,91],
+    ['static','ally_kunoichi',0,78,65],['gait','archer',0,43,45],
+    ['strip','sword',1,197,94],['strip','spear',2,234,102],
+    ['strip','bow',1,176,89],['corpse','settled',2,64,76]
+  ];
+  for(const [place,key,cell,x,y] of cases){
+    const l=fieldHeadLayout(place,key,cell);
+    assert.deepEqual([l.x,l.y],[x,y]);
+    assert.ok(l.collar.length>=6);
+  }
+  assert.ok(fieldHeadLayout('strip','bow',1).front.length>=5,'bow hand/arrow remains the last original foreground layer');
 });
