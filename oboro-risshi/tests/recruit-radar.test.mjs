@@ -4,7 +4,7 @@ import { recruitReferenceSample, createInitialSave } from '../js/rules.js?v=44';
 import { STAGES } from '../js/data.js?v=13';
 import { BattleWorld } from '../js/world.js?v=50';
 import { recruitRadarValues, recruitRadarReference, rareRecruitStats } from '../js/ui.js?v=61';
-import { peerClassOf } from '../js/gear.js?v=5';
+import { peerClassOf } from '../js/gear.js?v=6';
 
 test('reference measures real distinct professions without touching a slot or random stream', () => {
   const sample=[...recruitReferenceSample()];

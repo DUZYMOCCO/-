@@ -39,7 +39,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from './story.js?v=1';
+} from './story.js?v=2';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -64,10 +64,10 @@ import {
   gearRestrictionText,
   gearSlotLabel,
   forgeCost,
-} from './gear.js?v=5';
+} from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
 import { BattleWorld, peerBasicAttackProfile } from './world.js?v=53';
-import { BattleRenderer } from './renderer.js?v=46';
+import { BattleRenderer } from './renderer.js?v=47';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=32';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';

@@ -38,7 +38,7 @@ import {
   gearRestrictionText,
   emptyEquipment,
   heroClassOf,
-} from '../js/gear.js?v=5';
+} from '../js/gear.js?v=6';
 
 const DT = 0.05;
 

@@ -5,8 +5,8 @@ import { STAGES } from '../js/data.js?v=13';
 import { createInitialSave } from '../js/rules.js?v=44';
 import { BattleWorld } from '../js/world.js?v=50';
 import { captureBattleView, replaySceneAt, BattleReplay } from '../js/battle-replay.js?v=35';
-import { bowLaunchFor, paintedBowNock, bowVisualFrame, BOW_NOCK_PULL } from '../js/bow-visual.js?v=4';
-import { heroHandPoint } from '../js/hero-kit.js?v=4';
+import { bowLaunchFor, paintedBowNock, bowVisualFrame, BOW_NOCK_PULL } from '../js/bow-visual.js?v=5';
+import { heroHandPoint } from '../js/hero-kit.js?v=5';
 
 const close = (a, b, label) => assert.ok(Math.abs(a-b)<1e-7, label || `${a} ≈ ${b}`);
 

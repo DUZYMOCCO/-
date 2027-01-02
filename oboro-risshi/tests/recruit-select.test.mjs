@@ -33,7 +33,7 @@ import {
   peerGearTotals,
   peerClassOf,
   heroClassLabel,
-} from '../js/gear.js?v=5';
+} from '../js/gear.js?v=6';
 import { storage } from '../../common/js/storage.js';
 
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -773,7 +773,7 @@ test('military council wiring, detail modal CSS, version bumps and result report
   assert.match(sw, /version: 'v64'/);
   assert.match(sw, /gameVersion: '0\.11\.1'/);
   assert.match(index, /ui\.js\?v=64/);
-  assert.match(index, /oboro-risshi\.css\?v=37/);
+  assert.match(index, /oboro-risshi\.css\?v=38/);
   assert.match(ui, /from '\.\/rules\.js\?v=46'/);
   assert.match(ui, /from '\.\/world\.js\?v=53'/);
   assert.match(world, /from '\.\/rules\.js\?v=46'/);

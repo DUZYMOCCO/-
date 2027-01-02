@@ -558,7 +558,7 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   assert.match(sw, /version: 'v64'/);
   assert.match(sw, /gameVersion: '0\.11\.1'/);
   assert.match(index, /ui\.js\?v=64/);
-  assert.match(index, /oboro-risshi\.css\?v=37/);
+  assert.match(index, /oboro-risshi\.css\?v=38/);
 });
 
 

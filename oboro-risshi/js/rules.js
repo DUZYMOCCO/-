@@ -32,7 +32,7 @@ import {
   GEAR_ITEMS,
   QUALITY_LABELS,
   gearEffectText,
-} from './gear.js?v=5';
+} from './gear.js?v=6';
 /**
  * 朧京立志伝 — 純粋ゲームルール（v0.2.0 ハードコア立身・同僚パーマデス・法力対人弱体化）
  */
@@ -47,7 +47,7 @@ import {
   PEER_NAME_POOL,
   PEER_EPITHETS,
 } from './data.js?v=13';
-import { createInitialStory, normalizeStory } from './story.js?v=1';
+import { createInitialStory, normalizeStory } from './story.js?v=2';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;

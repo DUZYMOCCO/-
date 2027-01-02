@@ -17,7 +17,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from '../js/story.js?v=1';
+} from '../js/story.js?v=2';
 import { validateSaveShape } from '../js/save-slots.js?v=13';
 
 test('save keeps SAVE_VERSION 5 and initializes/migrates story state safely', () => {

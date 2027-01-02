@@ -8,7 +8,7 @@ let activeApp = null;
 
 export default {
   async prepare() {
-    await loadCss('./oboro-risshi/css/oboro-risshi.css?v=37');
+    await loadCss('./oboro-risshi/css/oboro-risshi.css?v=38');
   },
 
   init(container, onBackToHub) {

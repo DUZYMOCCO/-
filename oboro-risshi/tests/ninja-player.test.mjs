@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {STAGES} from '../js/data.js?v=13';
 import {BattleWorld} from '../js/world.js?v=50';
 import {createInitialSave} from '../js/rules.js?v=44';
-import {HERO_CLASSES,canEquipGear} from '../js/gear.js?v=5';
+import {HERO_CLASSES,canEquipGear} from '../js/gear.js?v=6';
 import {ninjaThrowHand,ninjaThrowVisual} from '../js/ninja-player.js?v=1';
 import {captureBattleView} from '../js/battle-replay.js?v=35';
 import {gaitActorFor} from '../js/gait.js?v=10';
