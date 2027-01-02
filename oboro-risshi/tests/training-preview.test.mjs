@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialSave, computePlayerStats } from '../js/rules.js?v=42';
-import { OboroApp, trainingPreview } from '../js/ui.js?v=56';
+import { OboroApp, trainingPreview } from '../js/ui.js?v=57';
 
 test('training preview is pure and shows a 武 upgrade changing 法 and HP at the harmony boundary', () => {
   const save = createInitialSave('soldier');

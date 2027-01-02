@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=56';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=57';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -99,8 +99,8 @@ export function trainingPreview(save, skillId) {
 }
 
 const RECRUIT_AXES = [
-  {label:'最大HP', cap:160}, {label:'攻撃基礎値', cap:18},
-  {label:'通常攻撃の開始距離', cap:260}, {label:'通常攻撃の頻度目安', cap:14},
+  {label:'最大HP', short:'HP', cap:160}, {label:'攻撃基礎値', short:'基礎攻', cap:18},
+  {label:'通常攻撃の開始距離', short:'間合', cap:260}, {label:'通常攻撃の頻度目安', short:'頻度', cap:14},
 ];
 let recruitMeans;
 export function recruitRadarValues(peer) {
@@ -628,10 +628,12 @@ export class OboroApp {
             <section id="ob-recruit-list" aria-label="候補一覧"></section>
             <section id="ob-recruit-comparison" aria-label="候補の能力">
               <div class="ob-recruit-identity">
-                <span class="ob-recruit-portrait ob-recruit-portrait-focus" id="ob-recruit-face" aria-hidden="true" hidden></span>
                 <div><h3 id="ob-recruit-name"></h3><p id="ob-recruit-specialty"></p><p id="ob-recruit-reference"></p></div>
               </div>
-              <svg id="ob-recruit-radar" viewBox="0 0 176 176" role="img" aria-label="候補と同職の参考平均。数値は下の表"></svg>
+              <div class="ob-recruit-visuals" id="ob-recruit-visuals" hidden>
+                <span class="ob-recruit-portrait ob-recruit-portrait-focus" id="ob-recruit-face" aria-hidden="true" hidden></span>
+                <svg id="ob-recruit-radar" viewBox="0 0 176 176" role="img" aria-label="候補と同職の参考平均。数値は下の表"></svg>
+              </div>
               <table class="ob-recruit-table" id="ob-recruit-table">
                 <thead><tr><th scope="col">能力</th><th scope="col">候補</th><th scope="col">同職平均</th><th scope="col">差</th></tr></thead>
                 <tbody id="ob-recruit-values"></tbody>
@@ -1844,6 +1846,7 @@ export class OboroApp {
       ? `金：候補　青：同職の参考平均（通常抽選の固定サンプル ${ref.n}人）` : '';
     svg.replaceChildren();
     rows.replaceChildren();
+    q('#ob-recruit-visuals').hidden = !cand;
     svg.hidden = !cand;
     q('#ob-recruit-table').hidden = !cand;
     hire.disabled = !cand;
@@ -1869,11 +1872,24 @@ export class OboroApp {
       t.setAttribute('y',[14,92,174,92][i]);
       t.textContent=label; svg.append(t);
     });
-    RECRUIT_AXES.forEach(({label},i) => {
+    RECRUIT_AXES.forEach(({label,short},i) => {
       const before=ref?.means[i], n=values[i], delta=before==null ? null : +(n-before).toFixed(1);
       const nums=[label, i===3?`${n.toFixed(1)}/10秒`:String(n), before==null?'—':before.toFixed(1),delta==null?'—':(delta>0?'+':'')+delta.toFixed(1)];
       const row=document.createElement('tr');
-      nums.forEach((v,k)=>{const c=document.createElement(k?'td':'th');if(!k)c.scope='row';c.textContent=v;row.append(c);});
+      nums.forEach((v,k)=>{
+        const cell=document.createElement(k?'td':'th');
+        if (k) cell.textContent=v;
+        else {
+          cell.scope='row';
+          cell.setAttribute('aria-label',label);
+          cell.title=label;
+          const full=document.createElement('span'),compact=document.createElement('span');
+          full.className='ob-recruit-axis-full'; full.textContent=label;
+          compact.className='ob-recruit-axis-short'; compact.textContent=short;
+          cell.append(full,compact);
+        }
+        row.append(cell);
+      });
       rows.append(row);
     });
   }
