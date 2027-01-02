@@ -1,3 +1,5 @@
+import { creditSpecialization, earnedSpecializations, specializationOf, specializedPrimary } from './specialization.js?v=1';
+import { specializationRuntime, mitigateSpecializationHit, recordSpecializationControl, onClassUpBarrier, onSpecializationContact, pushClassUpArrow } from './specialization-combat.js?v=1';
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
 import { bowLaunchFor } from './bow-visual.js?v=65';
@@ -8,7 +10,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
 import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=46';
-import { heroClassOf, heroClassDef } from './gear.js?v=6';
+import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
@@ -57,7 +59,12 @@ export function peerBasicAttackProfile(peer) {
   const specialty = alliedSpecialtyKit({ weapon, soldierWeapon, isPeer: true });
   const ninja = NINJA_WEAPONS[weapon];
   if (specialty) return { range: specialty.range, cooldown: specialty.cooldown };
-  if (weapon === 'bow') return { range: 235, cooldown: 1.55 };
+  if (weapon === 'bow') {
+    const style=specializationOf(peer,'archer');
+    if(style==='marksman') return {range:345,cooldown:1.90};
+    if(style==='volley') return {range:185,cooldown:1.15};
+    return { range: 235, cooldown: 1.55 };
+  }
   if (ninja) return { range: ninja.range, cooldown: ninja.cooldown };
   return weapon === 'spear' && soldierWeapon !== 'sword' ? { range: 44, cooldown: 1 } : { range: 34, cooldown: 1.08 };
 }
@@ -146,6 +153,7 @@ export class BattleWorld {
     this.meta = callbacks.meta || null;
 
     this.time = 0;
+    this.specializationTime = 0;
     if (isNightParade(stage)) this.paradeTime = 0;
     this.state = 'intro'; // 'intro' | 'playing' | 'paused' | 'victory' | 'defeat'
     this.hitstop = 0;
@@ -186,6 +194,7 @@ export class BattleWorld {
     this.player = {
       id: 'player',
       heroClass: this.heroClass,
+      ...specializationRuntime(save, this.heroClass),
       weapon: this.heroClassDef.weapon,
       soldierWeapon: this.heroClass === 'soldier' ? normalizeSoldierWeapon(save?.soldierWeapon) : 'sword',
       meleeWeaponTime: 0,
@@ -375,7 +384,8 @@ export class BattleWorld {
           const roleLabel = item.weapon === 'bow' ? '弓' : ninjaDef ? ninjaDef.role : item.weapon === 'spear' ? '槍' : '太刀';
           this.allies.push({
             id: item.id, peerId: item.id, name: item.name, displayName: label,
-            appearance: item.appearance, gender: item.gender, equipment: item.equipment,
+            appearance: item.appearance, gender: item.gender,
+            ...specializationRuntime(item, peerClassOf(item)), equipment: item.equipment,
             epithet: item.epithet || '', survived: item.survived || 0,
             role: roleLabel,
             weapon: item.weapon, soldierWeapon: peerSoldierSpecialty(item), x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
@@ -976,7 +986,7 @@ export class BattleWorld {
   triggerSlash() {
     if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
-    const primary = this.heroClassDef?.kit?.primary || { type: 'slash' };
+    const primary = specializedPrimary(this.heroClassDef?.kit?.primary || { type: 'slash' }, this.player.specialization);
     if (primary.type !== 'slash') {
       this.clearSlashTiming();
       return this.triggerHeroPrimary(primary);
@@ -1263,7 +1273,7 @@ export class BattleWorld {
   resolveHeroPrimaryRelease(rel) {
     if (this.heroClass === 'shinobi' && rel.type === 'throw') return this.resolveNinjaThrow(rel);
     const p = this.player;
-    const primary = this.heroClassDef.kit.primary;
+    const primary = specializedPrimary(this.heroClassDef.kit.primary, p.specialization);
     const point = heroReleasePoint(this.heroClass, p.x, p.y, rel.facingX);
     const speed = primary.speed;
     p.facingX = rel.facingX;
@@ -1286,8 +1296,10 @@ export class BattleWorld {
       life: primary.range / speed,
       radius: primary.radius || 6,
     };
-    if (rel.type === 'arrow') proj.bowLaunch = bowLaunchFor(p, 'hero', rel.facingX, rel.angle, proj.life);
-    this.projectiles.push(proj);
+    if (rel.type === 'arrow') {
+      proj.bowLaunch = bowLaunchFor(p, 'hero', rel.facingX, rel.angle, proj.life);
+      pushClassUpArrow(this,proj,p);
+    } else this.projectiles.push(proj);
     this.spawnBurst(point.x, point.y, rel.type === 'ofuda' ? '#38bdf8' : '#f1f5f9', 4, 65, 2.6);
     if (rel.type === 'ofuda') sfx.talisman();
     else sfx.slash(0);
@@ -1307,6 +1319,7 @@ export class BattleWorld {
     if (this.player.reactionPhase) return false;
     if (this.state !== 'playing') return false;
     const p = this.player;
+    if (p.specialization==='bind') cfg={...cfg,radius:cfg.radius*1.35,smokeDuration:cfg.smokeDuration*1.35,slowFactor:.29,slowDuration:1.9,disrupt:.72};
     if (p.dashTimer > 0 || p.smokeStepTimer > 0 || p.smokeStepCooldown > 0) return false;
     const activePlayerSmoke = (this.smokeClouds || []).filter(c => c.playerControl && c.life > 0).length;
     if (activePlayerSmoke >= (cfg.maxActive || 2)) return false;
@@ -1341,6 +1354,10 @@ export class BattleWorld {
       slowDuration: cfg.slowDuration,
       disrupt: cfg.disrupt,
     });
+    if(p.specialization==='trap') {
+      this.placeCaltrops(p,p.x,p.y);
+      p.specializationCue='trap'; p.specializationCueUntil=this.time+.65;
+    }
     this.spawnBurst(p.x, p.y - 12, '#cbd5e1', 10, 72, 5.4);
     sfx.dash();
     return true;
@@ -1416,7 +1433,7 @@ export class BattleWorld {
       });
       const hpBefore = e.hp;
       const wardBefore = e.ward;
-      this.applyEnemyDamage(e, res, p.facingAngle, profile.knock, 'player');
+      this.applyEnemyDamage(e, res, p.facingAngle, profile.knock, 'player', 'melee');
       const landed = this.classMeritCredit?.landed;
       // Kills already use the existing battle kill merit path.
       if (this.heroClass === 'soldier' && e.alive && (e.hp < hpBefore || e.ward < wardBefore) &&
@@ -1553,6 +1570,7 @@ export class BattleWorld {
     if (healedSelf > 0) this.addPopup(p.x, p.y - 54, `+${Math.round(healedSelf)}`, '#5eead4', 14, 0.72);
 
     let ralliedCount = 0;
+    let firstHealed = null;
     for (const a of this.allies) {
       if (!a.alive) continue;
       if (dist(p.x, p.y, a.x, a.y) <= rad * 1.15) {
@@ -1560,14 +1578,17 @@ export class BattleWorld {
         a.hp = Math.min(a.maxHp, a.hp + this.stats.barrierHeal * 1.3);
         if (this.heroClass === 'caster' && this.classMeritCredit && a.hp > before) {
           this.classMeritCredit.healed = Math.min(280, this.classMeritCredit.healed + a.hp - before);
+          if(a.hp-before>=4) { creditSpecialization(p,'heal',a.id); firstHealed??=a; }
         }
         if (a.fearTimer > 0) {
           a.fearTimer = 0;
           ralliedCount++;
+          creditSpecialization(p,'ward','rally:'+a.id);
         }
         a.inspiredTimer = 5.5;
       }
     }
+    onClassUpBarrier(this,p,firstHealed);
     if (ralliedCount > 0) {
       this.battleMerit += ralliedCount * 8;
       this.addPopup(p.x, p.y - 72, '鼓舞!', '#fde68a', 17, 0.9);
@@ -1586,7 +1607,7 @@ export class BattleWorld {
           harmony: this.stats.harmony,
         });
         const ang = Math.atan2(e.y - p.y, e.x - p.x);
-        this.applyEnemyDamage(e, res, ang, e.isYokai ? 165 : 70, 'player');
+        this.applyEnemyDamage(e, res, ang, e.isYokai ? 165 : 70, 'player', 'spirit');
         if (res.brokeWard) brokeAny = true;
       }
     }
@@ -1683,8 +1704,9 @@ export class BattleWorld {
     return candidates.slice(0, count);
   }
 
-  applyEnemyDamage(e, res, knockAngle, knockPower, killerActor) {
+  applyEnemyDamage(e, res, knockAngle, knockPower, killerActor, attackKind, origin) {
     if (!e.alive) return;
+    const wardBefore=e.ward || 0;
     if (res.wardDamage > 0 && e.ward > 0) {
       e.ward = Math.max(0, e.ward - res.wardDamage);
     }
@@ -1716,6 +1738,17 @@ export class BattleWorld {
     this.startImpactReaction(e, hpBefore - e.hp, knockAngle, knockPower, true);
 
     const fromPlayer = killerActor === 'player';
+    if (attackKind && (hpBefore>e.hp || wardBefore>(e.ward||0))) {
+      const actor=fromPlayer?this.player:killerActor;
+      if(actor?.specializationTraining) onSpecializationContact(this,actor,e,attackKind,{
+        hp:hpBefore-e.hp,ward:wardBefore-(e.ward||0),broke:wardBefore>0&&!(e.ward>0),
+        distance:dist(origin?.x??actor.x,origin?.y??actor.y,e.x,e.y),
+      },(secondary,kind,damage,knock)=>{
+        const follow=computeDamage({baseDamage:damage,kind,targetIsYokai:secondary.isYokai,
+          targetWard:secondary.ward,targetBroken:secondary.brokenTimer>0,harmony:fromPlayer?this.stats.harmony:undefined});
+        this.applyEnemyDamage(secondary,follow,Math.atan2(secondary.y-actor.y,secondary.x-actor.x),knock,killerActor);
+      });
+    }
     if (fromPlayer) {
       let spiritGain = res.spiritIneffective ? 0 : this.stats.spiritGainPerHit * (res.resisted ? 0.4 : 1);
       if (this._slashSpiritCap > 0) {
@@ -1813,12 +1846,14 @@ export class BattleWorld {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
     const guard = Math.min(0.5, Math.max(0, Number(this.stats?.guard) || 0));
-    const dmg = Math.max(1, Math.round(amount * (1 - guard)));
+    const incoming=meleeEnemy || impulse>0 ? mitigateSpecializationHit(this,p,amount) : amount;
+    const dmg = Math.max(1, Math.round(incoming * (1 - guard)));
     const before = p.hp;
     p.hp = Math.max(0, p.hp - dmg);
     const endured = this.classMeritCredit?.endured;
     if (this.heroClass === 'soldier' && p.hp > 0 && p.hp < before && meleeEnemy?.alive &&
         meleeEnemy.id != null && endured?.size < 15) endured.add(meleeEnemy.id);
+    if(meleeEnemy?.alive&&p.hp>0&&p.hp<before)creditSpecialization(p,'guard',meleeEnemy.id);
     p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
     p.hurtFlash = 0.22;
     this.shake = Math.max(this.shake, 6);
@@ -1893,6 +1928,7 @@ export class BattleWorld {
           alive,
           battleKills: alive ? (a.battleKills || 0) : 0,
           toughnessCredit: alive ? peerToughnessCredit(a) : 0,
+          specializationEarned: alive ? earnedSpecializations(a) : {},
           masteryEarned: alive ? {
             heal: a.masteryEarned?.heal || 0,
             trap: a.masteryEarned?.trap || 0,
@@ -1915,6 +1951,7 @@ export class BattleWorld {
       maxCombo: this.maxCombo,
       peerOutcomes,
       pickedLoot,
+      specializationEarned: earnedSpecializations(this.player),
     });
     this.result = {
       won: victory,
@@ -1975,6 +2012,7 @@ export class BattleWorld {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
+    this.specializationTime += dt;
     if (this.paradeTime !== undefined) this.paradeTime += dt;
     this.updatePlayer(dt);
     if (this.state !== 'playing') return;
@@ -2259,7 +2297,7 @@ export class BattleWorld {
             targetWard: e.ward,
             targetBroken: e.brokenTimer > 0,
           });
-          this.applyEnemyDamage(e, res, Math.atan2(e.y - a.y, e.x - a.x), e.isYokai ? 120 : 40, a);
+          this.applyEnemyDamage(e, res, Math.atan2(e.y - a.y, e.x - a.x), e.isYokai ? 120 : 40, a, 'spirit');
         }
       }
       this.addPopup(a.x, a.y - 76, sk.label, '#7dd3fc', 15, 0.9);
@@ -2289,7 +2327,7 @@ export class BattleWorld {
           targetWard: e.ward,
           targetBroken: e.brokenTimer > 0,
         });
-        this.applyEnemyDamage(e, res, ang, sk.id === 'toudou_cleave' ? 125 : 80, a);
+        this.applyEnemyDamage(e, res, ang, sk.id === 'toudou_cleave' ? 125 : 80, a, 'melee');
       }
       if (sk.rallyRadius) {
         for (const o of this.allies) {
@@ -2334,7 +2372,7 @@ export class BattleWorld {
             targetWard: e.ward,
             targetBroken: e.brokenTimer > 0,
           });
-          this.applyEnemyDamage(e, res, ang, sk.knock, a);
+          this.applyEnemyDamage(e, res, ang, sk.knock, a, 'melee');
         }
       }
       this.addPopup(a.x, a.y - 72, sk.label, sk.id === 'genta_thrust' ? '#bae6fd' : '#e2e8f0', sk.id === 'genta_thrust' ? 15 : 12, 0.72);
@@ -2370,21 +2408,26 @@ export class BattleWorld {
 
   resolveAllyBasicAttack(a, target, dmg, angle) {
     if (a.weapon === 'bow' || a.weapon === 'talisman') {
-      this.projectiles.push({
+      const specBow=a.weapon==='bow'?a.specialization:null;
+      const life=specBow==='marksman'?1.44:specBow==='volley'?.63:1.15;
+      const shotSpeed=a.weapon==='talisman'?350:specBow==='marksman'?448:390;
+      const shot={
         team: 'ally',
         kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
-        bowLaunch: a.weapon === 'bow' ? bowLaunchFor(a, 'ally', a.attackMotion?.dir ?? a.facingX, angle, 1.15) : undefined,
+        bowLaunch: a.weapon === 'bow' ? bowLaunchFor(a, 'ally', a.attackMotion?.dir ?? a.facingX, angle, life) : undefined,
         owner: a,
         x: a.x,
         y: a.y - 10,
-        vx: Math.cos(angle) * (a.weapon === 'talisman' ? 350 : 390),
-        vy: Math.sin(angle) * (a.weapon === 'talisman' ? 350 : 390),
+        vx: Math.cos(angle) * shotSpeed,
+        vy: Math.sin(angle) * shotSpeed,
         speed: 370,
         dmg,
         targetId: target.id,
-        life: 1.15,
+        life,
         radius: 7,
-      });
+      };
+      if(a.weapon==='bow')pushClassUpArrow(this,shot,a);
+      else this.projectiles.push(shot);
     } else if (isShinobiWeapon(a.weapon)) {
       // Weaker, shorter-range fictional thrown weapon released from the throw hand.
       const def = NINJA_WEAPONS[a.weapon];
@@ -2420,7 +2463,7 @@ export class BattleWorld {
         targetWard: target.ward,
         targetBroken: target.brokenTimer > 0,
       });
-      this.applyEnemyDamage(target, res, angle, 44, a);
+      this.applyEnemyDamage(target, res, angle, 44, a, 'melee');
     } else if (target.alive) {
       this.damageRift(target, Math.round(dmg * 0.7));
     }
@@ -2469,11 +2512,12 @@ export class BattleWorld {
   interruptEnemy(e, owner) {
     if (!e || !e.alive) return false;
     const already = (e.disruptedTimer || 0) > 0;
-    e.disruptedTimer = Math.max(e.disruptedTimer || 0, NINJA_TOOLS.powder.disrupt);
+    e.disruptedTimer = Math.max(e.disruptedTimer || 0, NINJA_TOOLS.powder.disrupt*(owner?.specialization==='bind'?1.65:1));
     e.atkTimer = Math.max(e.atkTimer || 0, (e.atkCooldown || 1) * NINJA_TOOLS.powder.delayScale);
     if (!already) {
       this.addPopup(e.x, e.y - (e.radius || 14) - 26, '封じ!', '#fef3c7', 14, 0.65);
       creditMastery(owner, 'trap', 1);
+      recordSpecializationControl(owner,e);
     }
     return true;
   }
@@ -2486,6 +2530,7 @@ export class BattleWorld {
       x: clamp(x, 80, MAP_WIDTH - 80), y: clamp(y, 110, MAP_HEIGHT - 110),
       radius: NINJA_TOOLS.caltrops.radius,
       life: duration, maxLife: duration, credited: false,
+      shadowSeal: a.specialization==='trap',
     };
     this.caltrops.push(trap);
     return trap;
@@ -2564,6 +2609,17 @@ export class BattleWorld {
           if (dx * dx + dy * dy <= (c.radius + (e.radius || 14) * 0.35) ** 2) {
             c.credited = true;
             creditMastery(c.owner, 'trap', 1);
+            recordSpecializationControl(c.owner,e);
+            if(c.shadowSeal) {
+              this.shockwaves.push({x:c.x,y:c.y,radius:53,color:'#e9b28e',life:.39,maxLife:.39});
+              const around=this.enemies.filter(t=>t.alive&&dist(c.x,c.y,t.x,t.y)<57).slice(0,3);
+              const actor=c.owner===this.player?'player':c.owner;
+              for(const nearby of around) {
+                const damage=computeDamage({baseDamage:c.owner.atk?c.owner.atk*1.35:this.stats.slashDmg*1.27,
+                  kind:'physical',targetIsYokai:nearby.isYokai,targetWard:nearby.ward,targetBroken:nearby.brokenTimer>0});
+                this.applyEnemyDamage(nearby,damage,Math.atan2(nearby.y-c.y,nearby.x-c.x),55,actor);
+              }
+            }
             this.addPopup(e.x, e.y - (e.radius || 14) - 20, '鈍!', '#cbd5e1', 12, 0.55);
             break;
           }
@@ -2580,7 +2636,10 @@ export class BattleWorld {
         // Score new control, not refreshing a timer already imposed by equal control.
         const newlyAffected = (!(e.slowTimer > 0) || slow < (e.slowFactor || 1)) ||
           (disruption > 0 && !(e.disruptedTimer > 0));
-        if (this.heroClass === 'shinobi' && e.alive && e.id != null && newlyAffected && smoke?.size < 18) smoke.add(e.id);
+        if (this.heroClass === 'shinobi' && e.alive && e.id != null && newlyAffected) {
+          if(smoke?.size<18)smoke.add(e.id);
+          recordSpecializationControl(this.player,e);
+        }
         e.smokeAffectedTimer=.28;
         e.slowTimer = Math.max(e.slowTimer || 0, c.slowDuration || 0.7);
         e.slowFactor = Math.min(e.slowFactor || 1, c.slowFactor || 0.62);
@@ -2623,7 +2682,7 @@ export class BattleWorld {
           if (target.typeId) {
             const damage = computeDamage({baseDamage:a.meleeWeaponDamage, kind:'physical',
               targetIsYokai:target.isYokai,targetWard:target.ward,targetBroken:target.brokenTimer>0});
-            this.applyEnemyDamage(target,damage,a.meleeWeaponAngle,kit.knock,a);
+            this.applyEnemyDamage(target,damage,a.meleeWeaponAngle,kit.knock,a,'melee');
           } else this.damageRift(target,Math.round(a.meleeWeaponDamage*.7));
         }
       }
@@ -2817,7 +2876,8 @@ export class BattleWorld {
       this.damagePlayer(enemy.atk, enemy);
       return;
     }
-    const taken = peerPhysicalHit(target, enemy.atk, true);
+    const taken = peerPhysicalHit(target, mitigateSpecializationHit(this,target,enemy.atk), true);
+    if(taken>0&&target.hp>0)creditSpecialization(target,'guard',enemy.id);
     target.hurtFlash = .16;
     this.startImpactReaction(target, taken, Math.atan2(target.y - enemy.y, target.x - enemy.x), 58);
     if (target.hp <= 0) this.handleAllyDeath(target);
@@ -2952,7 +3012,8 @@ export class BattleWorld {
               this.damagePlayer(e.atk, e);
               if (this.state !== 'playing') return;
             } else {
-              const taken = peerPhysicalHit(target, e.atk, true);
+              const taken = peerPhysicalHit(target, mitigateSpecializationHit(this,target,e.atk), true);
+              if(taken>0&&target.hp>0)creditSpecialization(target,'guard',e.id);
               target.hurtFlash = 0.16;
               this.startImpactReaction(target, taken, Math.atan2(target.y - e.y, target.x - e.x), e.isBoss ? 110 : 70);
               if (target.hp <= 0) this.handleAllyDeath(target);
@@ -3021,9 +3082,9 @@ export class BattleWorld {
       pr.y += stepY;
 
       if (pr.team === 'ally') {
-        let hit = false;
+        let hit = false, consumed=false;
         for (const e of this.enemies) {
-          if (!e.alive) continue;
+          if (!e.alive || pr.classUpArrow?.hits.has(e.id)) continue;
           if (dist(pr.x, pr.y, e.x, e.y) <= e.radius + pr.radius + 4) {
             const isSpirit = pr.kind === 'talisman';
             const isPowder = pr.kind === 'powder_ball';
@@ -3035,12 +3096,19 @@ export class BattleWorld {
               targetBroken: e.brokenTimer > 0,
               harmony: this.stats.harmony,
             });
-            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), pr.knock ?? (isSpirit ? 38 : isPowder ? 12 : 22), pr.owner || 'ally');
+            const kind=isSpirit?'spirit':pr.kind==='arrow'?'arrow':isPowder?'powder':'throw';
+            const origin=pr.specializationOriginX!==undefined?{x:pr.specializationOriginX,y:pr.specializationOriginY}:undefined;
+            this.applyEnemyDamage(e, res, Math.atan2(pr.vy, pr.vx), pr.knock ?? (isSpirit ? 38 : isPowder ? 12 : 22), pr.owner || 'ally',kind,origin);
             if (isPowder && e.alive) this.interruptEnemy(e, pr.owner);
             if (isSpirit && res.brokeWard) sfx.wardBreak();
             else if (isSpirit && res.spiritIneffective) sfx.resist();
             this.spawnBurst(pr.x, pr.y, isPowder ? '#fef3c7' : res.spiritIneffective ? '#94a3b8' : isSpirit ? '#38bdf8' : '#e2e8f0', 4, 70, 3);
             hit = true;
+            if(pr.classUpArrow?.remaining>0) {
+              pr.classUpArrow.hits.add(e.id);
+              pr.classUpArrow.remaining--;
+              pr.dmg*=.76;
+            } else consumed=true;
             break;
           }
         }
@@ -3050,12 +3118,12 @@ export class BattleWorld {
             if (dist(pr.x, pr.y, r.x, r.y) <= r.radius + pr.radius) {
               const mult = pr.kind === 'talisman' ? 1.45 : 0.7;
               this.damageRift(r, Math.round(pr.dmg * mult));
-              hit = true;
+              hit = consumed = true;
               break;
             }
           }
         }
-        if (hit) pr.life = 0;
+        if (consumed) pr.life = 0;
       } else {
         if (dist(pr.x, pr.y, p.x, p.y) <= p.radius + pr.radius) {
           this.damagePlayer(pr.dmg, null, Math.atan2(pr.vy, pr.vx), 38);
@@ -3067,8 +3135,9 @@ export class BattleWorld {
           if (!a.alive) continue;
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
             const before = a.hp;
-            if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, pr.dmg);
-            else a.hp = Math.max(0, a.hp - pr.dmg);
+            const incoming=mitigateSpecializationHit(this,a,pr.dmg);
+            if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, incoming);
+            else a.hp = Math.max(0, a.hp - incoming);
             a.hurtFlash = 0.15;
             this.startImpactReaction(a, before - a.hp, Math.atan2(pr.vy, pr.vx), 38);
             if (a.hp <= 0) this.handleAllyDeath(a);
@@ -3096,7 +3165,7 @@ export class BattleWorld {
         for (const a of this.allies) {
           if (a.alive && dist(a.x, a.y, tg.x, tg.y) <= tg.radius) {
             const before = a.hp;
-            a.hp = Math.max(0, a.hp - Math.round(tg.dmg * 0.72));
+            a.hp = Math.max(0, a.hp - mitigateSpecializationHit(this,a,Math.round(tg.dmg * 0.72)));
             a.hurtFlash = 0.2;
             this.startImpactReaction(a, before - a.hp, Math.atan2(a.y - tg.y, a.x - tg.x), 120);
             if (a.hp <= 0) this.handleAllyDeath(a);

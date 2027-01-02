@@ -1,4 +1,5 @@
 import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, SECRET_SEAL_STACK_MAX } from './rare-boss-loot.js?v=1';
+import { normalizeSpecialization, settleSpecializationProgress } from './specialization.js?v=1';
 import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=14';
 import {
   isShinobiWeapon,
@@ -581,6 +582,7 @@ function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
     toughness: boundedToughness(p.toughness),
     ...(Object.hasOwn(RECRUIT_STYLE_LABELS, p.recruitStyle) ? { recruitStyle: p.recruitStyle } : {}),
     mastery: normalizeMastery(p.mastery),
+    ...(!requireIdentity ? normalizeSpecialization(p, peerClassOf({weapon})) : {}),
     equipment: normalizeEquipment(p.equipment),
     maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
     atk: Math.floor(combatMagnitude(p.atk, 6, isShinobiWeapon(weapon) ? stats.atk : 9)),
@@ -803,6 +805,7 @@ export function normalizeSave(raw) {
   if (!raw || typeof raw !== 'object') return base;
   base.materials = normalizeMaterials(raw.materials);
   base.heroClass = normalizeHeroClass(raw.heroClass);
+  Object.assign(base, normalizeSpecialization(raw, heroClassOf(base)));
   base.soldierWeapon = normalizeSoldierWeapon(raw.soldierWeapon);
   base.equipment = normalizeEquipment(raw.equipment);
   base.gearBag = normalizeGearBag(raw.gearBag);
@@ -1250,6 +1253,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
       toughness: boundedToughness(boundedToughness(peer.toughness) +
         boundedToughness(out?.toughnessCredit, PEER_TOUGHNESS_PER_BATTLE)),
       mastery: addMastery(peer.mastery, out?.masteryEarned),
+      ...settleSpecializationProgress(peer, peerClassOf(peer), out?.specializationEarned),
       atk,
       epithet,
     });
@@ -1268,7 +1272,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
   };
 }
 
-export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {} }) {
+export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {} }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const isRetreat = !won && !!retreated;
   if (!won && !isRetreat) {
@@ -1327,6 +1331,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     totalKills: save.totalKills + Math.max(0, kills || 0),
     totalYokaiKills: save.totalYokaiKills + Math.max(0, yokaiKills || 0),
     bestCombo: Math.max(save.bestCombo || 0, Math.max(0, maxCombo || 0)),
+    ...settleSpecializationProgress(save, heroClassOf(save), specializationEarned),
     fallenCount: (save.fallenCount || 0) + rosterResult.deadList.length,
     fallenLog: nextFallenLog,
     materials: addMaterials(save.materials, pickedLoot),
