@@ -23,9 +23,38 @@ const TRACKS = {
     [.87,.03,-.15,-.03,-.06,.12,.11,-.25,-.08,.15,0],REST_END,
   ],
 };
+// Humanoid falls are back relative to the painted facing, not driven by the hit vector.
+// Hips settle first; the shortened trunk follows and knees rise in front before the brace.
+const BACK_REST = [0,0,0,0,0,0,0,0,0,0,0,1,0,0];
+const BACK_DOWN = [0,1.10,.24,.22,0,0,0,0,0,0,0,.78,1,.16];
+const BACK_TRACKS = {
+  down: [
+    BACK_REST,
+    [.13,.12,.20,.09,.20,-.40,-.15,.30,0,.12,0,.98,.00,.04],
+    [.28,.48,.23,.21,.27,-.71,-.22,.62,0,.16,0,.91,.26,.10],
+    [.43,.83,.22,.25,.24,-.44,-.19,.39,0,.14,0,.85,.71,.14],
+    [.59,1.16,.22,.24,0,0,0,0,0,0,0,.77,1,.15],
+    [.77,...BACK_DOWN.slice(1)],[1,...BACK_DOWN.slice(1)],
+  ],
+  rise: [
+    BACK_DOWN,
+    [.27,.80,.15,.17,.13,-.46,-.23,.60,0,.15,0,.84,.77,.10],
+    [.55,.36,-.23,.06,.12,-.40,-.13,.47,.03,.10,0,.91,.25,.01],
+    [.76,.09,-.27,-.045,.05,-.17,-.06,.25,0,.08,0,.98,.03,0],
+    [1,...BACK_REST.slice(1)],
+  ],
+};
 const clamp = v => Math.max(0, Math.min(1, v));
 const eased = v => v * v * (3 - 2 * v);
 const turn = (a,b,t) => a + Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+
+function sampleKeys(track,target) {
+  let i = 1;
+  while (i < track.length-1 && track[i][0] < target) i++;
+  const a = track[i-1], b = track[i];
+  const mix = eased(clamp((target-a[0])/(b[0]-a[0])));
+  return a.map((x,k)=>k===0?target:x+(b[k]-x)*mix);
+}
 
 export function combatReactionView(unit, reduced = false) {
   if (!unit || unit.alive === false || unit.hp <= 0 || unit.downed || unit.fainted || unit.needsRescue ||
@@ -36,43 +65,43 @@ export function combatReactionView(unit, reduced = false) {
   const dir = unit.facingX < 0 ? -1 : 1;
   const hit = unit.reactionDir === 1 || unit.reactionDir === -1 ? unit.reactionDir : -dir;
   const target = reduced ? (phase === 'down' ? .68 : phase === 'rise' ? .66 : .36) : fraction;
-  const track = TRACKS[phase];
-  let i = 1;
-  while (i < track.length-1 && track[i][0] < target) i++;
-  const a = track[i-1], b = track[i];
-  const mix = eased(clamp((target-a[0])/(b[0]-a[0])));
-  const key = a.map((x,k)=>k===0?target:x+(b[k]-x)*mix);
-  return {phase, fraction, dir, hit, side:dir*hit, key,
+  const key = sampleKeys(TRACKS[phase],target);
+  const backKey = BACK_TRACKS[phase] ? sampleKeys(BACK_TRACKS[phase],target) : null;
+  return {phase, fraction, dir, hit, side:dir*hit, key, backKey, reduced,
     land: phase==='down' && !reduced ? Math.max(0,1-Math.abs(fraction-.44)/.14) : 0,
   };
 }
 
 export function articulatedReaction(actor, view, out = []) {
   const rig = rigOf(actor);
-  const [,,twist,shift,farHip,farKnee,nearHip,nearKnee,farFoot,nearFoot,lift] = view.key;
-  const root = view.key[1] * view.side;
-  const lean = root+twist*view.side;
+  const key = view.backKey || view.key;
+  const back = !!view.backKey;
+  const side = back ? -1 : view.side;
+  const [,,twist,shift,farHip,farKnee,nearHip,nearKnee,farFoot,nearFoot,lift,scaleY=1,tuck=0,settle=0] = key;
+  const root = key[1] * side;
+  const lean = root+twist*side;
   const size = (rig.thighLen.near+rig.shinLen.near+rig.thighLen.far+rig.shinLen.far)*.5;
-  const px = rig.pelvis[0]+shift*size*view.side;
-  const py = rig.pelvis[1];
+  const px = rig.pelvis[0]+shift*size*side;
+  const py = rig.pelvis[1]+settle*size;
   const c = Math.cos(root), s = Math.sin(root);
   out.length = 0;
   let lowest = py + size*.14;
-  const fold=eased(clamp((Math.abs(root)-.43)/1.00));
+  const fold = back ? tuck : eased(clamp((Math.abs(root)-.43)/1.00));
   // Bone lengths and the painted hips, knees, ankles come from the existing art.
   // Rotate relative joints, never warp the whole actor or detach its equipment.
-  const op = (part,x,y,rot) => out.push({part,x,y,rot});
+  const op = (part,x,y,rot,scale=1) => out.push({part,x,y,rot,scaleY:scale});
   for (const leg of ['far','near']) {
     const near = leg==='near', hx = rig.hipOff[leg], hy = rig.hipLift[leg];
     const hipX = px+hx*c-hy*s, hipY = py+hx*s+hy*c;
-    let thigh = root+(near?nearHip:farHip)*view.side;
-    let knee = thigh+(near?nearKnee:farKnee)*view.side;
-    let foot = knee+(near?nearFoot:farFoot)*view.side;
-    // At impact the legs fold back from the shoulders. Target bend direction in
-    // hit space so feet don't push the body up when knocked towards its own front.
-    thigh=turn(thigh,Math.atan2(near ? .13 : -.36,-view.side)-rig.thigh0[leg],fold);
-    knee=turn(knee,Math.atan2(near ? -.21 : .12,-view.side)-rig.shin0[leg],fold);
-    foot=turn(foot,view.side*(near ? .50 : -.34),fold);
+    let thigh = root+(near?nearHip:farHip)*side;
+    let knee = thigh+(near?nearKnee:farKnee)*side;
+    let foot = knee+(near?nearFoot:farFoot)*side;
+    if (back) {
+      // Knees bend upward in front of the hips; the near heel reaches the ground first.
+      thigh=turn(thigh,Math.atan2(near ? -.65 : -.83,1)-rig.thigh0[leg],fold);
+      knee=turn(knee,Math.atan2(near ? .64 : .34,1)-rig.shin0[leg],fold);
+      foot=turn(foot,near ? -.34 : -.59,fold);
+    }
     const kneeX = hipX+Math.cos(rig.thigh0[leg]+thigh)*rig.thighLen[leg];
     const kneeY = hipY+Math.sin(rig.thigh0[leg]+thigh)*rig.thighLen[leg];
     const ankleX = kneeX+Math.cos(rig.shin0[leg]+knee)*rig.shinLen[leg];
@@ -87,16 +116,21 @@ export function articulatedReaction(actor, view, out = []) {
   // Body contact point near the shoulder; feet can then stay clear during the land phase
   // without letting the head or hip sink into the actor's existing ground plane.
   const torsoC = Math.cos(lean), torsoS = Math.sin(lean);
-  const shoulderY = -.57 * rig.parts.torso.h;
+  const shoulderY = -.57 * rig.parts.torso.h * scaleY;
   lowest = Math.max(lowest,py+shoulderY*torsoC+size*.15);
+  if (back && tuck > .55) {
+    // When the body is horizontal, the back of the rib cage takes the load;
+    // this keeps the shoulders down even when both ankles are momentarily curled.
+    lowest=Math.max(lowest,py+size*.23*tuck);
+  }
   if (rig.hem) {
     const [x,y] = [rig.hem[0]-rig.pelvis[0],rig.hem[1]-rig.pelvis[1]];
-    op('hem',px+x*c-y*s,py+x*s+y*c,root*.85+twist*.45*view.side);
+    op('hem',px+x*c-y*s,py+x*s+y*c,root*.85+twist*.45*side);
   }
-  op('torso',px,py,lean);
+  op('torso',px,py,lean,scaleY);
   if (rig.action) {
-    const x=rig.action[0]-rig.pelvis[0], y=rig.action[1]-rig.pelvis[1];
-    op('action',px+x*torsoC-y*torsoS,py+x*torsoS+y*torsoC,lean-twist*.36*view.side);
+    const x=rig.action[0]-rig.pelvis[0], y=(rig.action[1]-rig.pelvis[1])*scaleY;
+    op('action',px+x*torsoC-y*torsoS,py+x*torsoS+y*torsoC,lean-twist*(back ? .26 : .36)*side,scaleY);
   }
   const floor=Math.max(rig.ground.near,rig.ground.far);
   const correction=floor-lowest-lift*size;

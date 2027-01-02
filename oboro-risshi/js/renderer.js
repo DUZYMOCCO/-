@@ -1,4 +1,4 @@
-import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=1';
+import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=2';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
 import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=4';
 import { ReplayScenery } from './replay-scenery.js?v=14';
@@ -815,18 +815,22 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawReactionShadow(ctx, u, view, base, heavy = false) {
-    const spread = Math.min(1, view.key[1] / 1.48);
-    this.drawGroundShadow(ctx, u.x + view.hit * spread * (heavy ? 12 : 14), u.y,
+  drawReactionShadow(ctx, u, view, base, heavy = false, human = false) {
+    const key = human && view.backKey ? view.backKey : view.key;
+    const spread = Math.min(1, key[1] / 1.48);
+    const contactSide = human && view.backKey ? -view.dir : view.hit;
+    this.drawGroundShadow(ctx, u.x + contactSide * spread * (heavy ? 12 : 14), u.y,
       base*(1+.40*spread), .43);
-    if (!view.land) return;
+    const land = human && view.backKey && view.phase==='down' && !view.reduced
+      ? Math.max(0,1-Math.abs(view.fraction-.56)/.13) : view.land;
+    if (!land) return;
     // A short patch of displaced ground pigment, not death blood or a rescue ring.
     ctx.save();
-    ctx.fillStyle = `rgba(212,192,156,${view.land*.48})`;
+    ctx.fillStyle = `rgba(212,192,156,${land*.48})`;
     for (let i=0;i<4;i++) {
-      const d = 8+i*6+(1-view.land)*7;
+      const d = 8+i*6+(1-land)*7;
       ctx.beginPath();
-      ctx.ellipse(u.x+view.hit*d, u.y+3-i%2*7, 3.3+view.land*2, 1.8, 0, 0, Math.PI*2);
+      ctx.ellipse(u.x+contactSide*d, u.y+3-i%2*7, 3.3+land*2, 1.8, 0, 0, Math.PI*2);
       ctx.fill();
     }
     ctx.restore();
@@ -865,11 +869,11 @@ export class BattleRenderer {
     ctx.save();
     this.drawLayeredGait(ctx,unit,actor,view.dir,image,false,pose.ops);
     ctx.restore();
-    return {pelvisX:pose.torso.x, pelvisY:pose.torso.y, lean:pose.torso.rot};
+    return {pelvisX:pose.torso.x, pelvisY:pose.torso.y, lean:pose.torso.rot, scaleY:pose.torso.scaleY};
   }
 
   drawHumanReaction(ctx,u,isPlayer,world,view,heroClass) {
-    this.drawReactionShadow(ctx,u,view,isPlayer?24:u.isOfficer?26:21);
+    this.drawReactionShadow(ctx,u,view,isPlayer?24:u.isOfficer?26:21,false,true);
     if (isPlayer && heroClass !== 'shinobi') {
       ctx.save();ctx.translate(u.x,u.y+2);ctx.scale(1,GROUND_SQUASH);
       ctx.strokeStyle=world.stats?.harmony?.mode==='unified'?'#67e8f9':'#fde047';
@@ -883,7 +887,7 @@ export class BattleRenderer {
       const source=isPlayer&&actor==='shinobi'?this.playerShinobiPicture(atlas.img,'gait')
         :rangedHero?this.heroWithoutSword(atlas.img,true):atlas.img;
       const pose=this.drawArticulatedReaction(ctx,u,view,actor,source);
-      height=Math.max(30,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(actor).parts.torso.pivotY);
+      height=Math.max(30,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(actor).parts.torso.pivotY*pose.scaleY);
       if (isPlayer && actor==='shinobi') this.drawShinobiGear(ctx,u,view.dir,pose,true);
       if (isPlayer && actor==='hero') {
         const resting = {...u, slashAnim:0, pendingRelease:false, releasePose:false};
@@ -1213,6 +1217,7 @@ export class BattleRenderer {
     if(pose){
       const rig=rigOf('shinobi');
       ctx.translate(pose.pelvisX,pose.pelvisY);ctx.rotate(pose.lean);
+      if (pose.scaleY) ctx.scale(1,pose.scaleY);
       ctx.translate(-rig.pelvisRestX,-rig.pelvisRestY);
     }
     ctx.lineWidth=1.2;ctx.lineCap='round';ctx.globalAlpha=.62;
@@ -1248,10 +1253,11 @@ export class BattleRenderer {
     };
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i], pt = rig.parts[op.part];
-      if (op.rot) {
+      if (op.rot || (op.scaleY && op.scaleY!==1)) {
         ctx.save();
         ctx.translate(op.x, op.y);
         ctx.rotate(op.rot);
+        if (op.scaleY) ctx.scale(1,op.scaleY);
         ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], -pt.pivotX, -pt.pivotY, pt.w, pt.h);
         stripe(op);
         ctx.restore();
@@ -1267,6 +1273,7 @@ export class BattleRenderer {
       const c = Math.cos(torso.rot), s = Math.sin(torso.rot);
       if (reactionOps) {
         ctx.save();ctx.translate(torso.x,torso.y);ctx.rotate(torso.rot);
+        if (torso.scaleY) ctx.scale(1,torso.scaleY);
         this.drawHeldWeapon(ctx,u.weapon,hx,hy);ctx.restore();
       } else this.drawHeldWeapon(ctx, u.weapon, torso.x + hx*c-hy*s, torso.y + hx*s+hy*c);
     }
@@ -1284,7 +1291,7 @@ export class BattleRenderer {
     const flash = e.hurtFlash > 0 && !(e.reactionGrace > .26);
 
     const reaction=combatReactionView(e,!!this.reducedMotion?.matches);
-    if (reaction) this.drawReactionShadow(ctx,e,reaction,e.isBoss?44:e.radius*1.45,e.isBoss);
+    if (reaction) this.drawReactionShadow(ctx,e,reaction,e.isBoss?44:e.radius*1.45,e.isBoss,!!enemyGaitActor(e));
     else this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
 
     if(e.smokeAffectedTimer>0){
@@ -1356,7 +1363,7 @@ export class BattleRenderer {
       const body=type?spriteBank.gaitFor(type):null;
       if (body) {
         const pose=this.drawArticulatedReaction(ctx,e,reaction,type,body.img);
-        reactionHeight=Math.max(26,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(type).parts.torso.pivotY);
+        reactionHeight=Math.max(26,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(type).parts.torso.pivotY*pose.scaleY);
       } else reactionHeight=this.drawUnriggedReaction(ctx,sp,e,reaction);
     } else if (gaitAtlas) {
       const img = flash ? spriteBank.gaitWhiteFor(gaitActor)?.white || gaitAtlas.img : gaitAtlas.img;
@@ -1742,13 +1749,19 @@ export class BattleRenderer {
 
   // Props follow the painted grip. In the windup we use the planted release pose, so the point
   // the projectile leaves is also the arrow tip, paper corner or throwing hand on this frame.
+  reactionHeroPoint(point,u,dir,pose) {
+    const baseY=rigOf('hero').pelvisRestY;
+    return heroPartPoint([point[0],baseY+(point[1]-baseY)*pose.scaleY],u.x,u.y,dir,pose);
+  }
+
   drawHeroKitOverlay(ctx, u, heroClass, pose) {
     if (!heroClass || heroClass === 'soldier') return;
     const geo = heroKitFor(heroClass);
     const dir = u.facingX >= 0 ? 1 : -1;
     const active = !!u.pendingRelease;
     const actionT = u.actionDuration ? 1 - (u.actionAnim || 0) / u.actionDuration : 0;
-    const hand = heroHandPoint(heroClass, u.x, u.y, dir, pose);
+    const hand = pose?.scaleY && pose.scaleY!==1
+      ? this.reactionHeroPoint(geo.hand,u,dir,pose) : heroHandPoint(heroClass,u.x,u.y,dir,pose);
     if (u.releasePose && geo.item !== 'bow') return;
     ctx.save();
     ctx.translate(hand.x, hand.y);
@@ -1756,6 +1769,7 @@ export class BattleRenderer {
     if (geo.item === 'bow' && (active || u.releasePose) && Number.isFinite(u.bowAimAngle)) {
       ctx.rotate(Math.atan2(Math.sin(u.bowAimAngle)*dir, Math.cos(u.bowAimAngle)*dir));
     } else if (pose?.lean) ctx.rotate(pose.lean);
+    if (pose?.scaleY) ctx.scale(1,pose.scaleY);
     if (geo.item === 'bow') {
       const recoilSec = Math.max(0, actionT * (u.actionDuration || 0) - .1 - .05);
       const pull = active ? Math.min(1, actionT * 3) : u.releasePose ? Math.max(0, 1 - recoilSec/.06) : 0;
@@ -1835,11 +1849,13 @@ export class BattleRenderer {
     // Attack poses are separately painted, so don't glue a neutral overlay to a moving head.
     if (u.heroClass === 'soldier' && u.slashAnim > 0) return;
     const dir = u.facingX >= 0 ? 1 : -1;
-    const anchor = heroPartPoint([0, 0], u.x, u.y, dir, pose);
+    const anchor = pose?.scaleY && pose.scaleY!==1
+      ? this.reactionHeroPoint([0,0],u,dir,pose) : heroPartPoint([0,0],u.x,u.y,dir,pose);
     ctx.save();
     ctx.translate(anchor.x, anchor.y);
     ctx.scale(dir, 1);
     if (pose?.lean) ctx.rotate(pose.lean);
+    if (pose?.scaleY) ctx.scale(1,pose.scaleY);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const v of visuals) {

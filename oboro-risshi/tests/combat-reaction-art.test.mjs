@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {combatReactionView,articulatedReaction,unriggedReaction} from '../js/combat-reaction-art.js?v=1';
+import {combatReactionView,articulatedReaction,unriggedReaction} from '../js/combat-reaction-art.js?v=2';
 import {rigOf} from '../js/gait.js?v=10';
 import {BattleReplay,replaySceneAt} from '../js/battle-replay.js?v=34';
 import {BattleWorld} from '../js/world.js?v=45';
@@ -75,4 +75,27 @@ test('replay records independent pose timers and compatible interpolation, inclu
  assert.equal(frames[0].view.player.reactionTime,.32);
  assert.equal(frames[1].view.player.reactionTime,liveEnd);
  assert.equal(scene.allies.find(u=>u.id===a.id).reactionDir,-1);
+});
+
+test('humanoid back-fall points shoulders behind its facing for either hit, with knees forward and recovery through a brace',()=>{
+ for(const name of ['hero','spear','enemySword','enemyArcher','shinobi']){
+  const resting=rigOf(name);
+  for(const facing of [-1,1]){
+   const withBody=articulatedReaction(name,combatReactionView(actor('down',.74,facing,facing)));
+   const against=articulatedReaction(name,combatReactionView(actor('down',.74,-facing,facing)));
+   assert.deepEqual(withBody,against,'knockback direction does not tip the body to the other side');
+   const shoulderX=withBody.torso.x+Math.sin(withBody.torso.rot)*resting.parts.torso.pivotY*.54*withBody.torso.scaleY;
+   const kneecap=withBody.ops.find(p=>p.part==='nearShin');
+   assert.ok(shoulderX<withBody.torso.x-8);
+   assert.ok(kneecap.x>withBody.torso.x+5);
+   assert.ok(withBody.torso.scaleY<.84);
+   const start=articulatedReaction(name,combatReactionView(actor('down',.15,facing,facing)));
+   const recovery=articulatedReaction(name,combatReactionView(actor('rise',.72,facing,facing)));
+   assert.ok(start.torso.rot>withBody.torso.rot&&recovery.torso.rot>withBody.torso.rot);
+   assert.ok(recovery.torso.y<withBody.torso.y);
+  }
+ }
+ const p=actor('stagger',.19,1,1);
+ assert.notDeepEqual(articulatedReaction('enemyCaptain',combatReactionView(p)),
+   articulatedReaction('enemyCaptain',combatReactionView({...p,reactionDir:-1})));
 });
