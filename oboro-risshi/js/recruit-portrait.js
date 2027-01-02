@@ -1,5 +1,5 @@
-import { PAINTED_RECRUIT_ASSET, paintedFace, portraitEarring } from './recruit-painted-faces.js?v=1';
-export { portraitEarring } from './recruit-painted-faces.js?v=1';
+import { paintedPortraitAsset, paintedFace, portraitEarring } from './recruit-painted-faces.js?v=2';
+export { portraitEarring, paintedFaceAge } from './recruit-painted-faces.js?v=2';
 import { isShinobiWeapon, isShinobiRole, shinobiRoleForGender } from './shinobi.js?v=1';
 const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
 const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
@@ -12,9 +12,8 @@ function isAddedFace(role, tile) {
 }
 
 export function recruitPortraitAsset({role,tile}) {
-  const painted=paintedFace({role,tile});
-  if (painted) return {file:PAINTED_RECRUIT_ASSET.split('/')[1]+'.webp',
-    x:painted.col*100,y:painted.row*100,cols:2,rows:2};
+  const painted=paintedPortraitAsset({role,tile});
+  if(painted) return painted;
   const row = FEMALE_ROW[role];
   const added = row !== undefined && (role === 'kunoichi' ? tile >= 1 : tile >= 12);
   return added
@@ -65,7 +64,7 @@ function candidates(unit, role) {
   const gender = portraitGender(unit);
   const seed = seedFor(unit.id);
   const baseCount = role === 'kunoichi' ? 5 : role === 'shinobi' ? 1 : 16;
-  const count = unit.recruitStyle && (role==='soldier' || role==='archer') ? 18 : baseCount;
+  const count = unit.recruitStyle ? ({soldier:21,archer:21,onmyoji:20,shinobi:4,kunoichi:6}[role] || baseCount) : baseCount;
   const tiles = Array.from({ length: count }, (_, i) => i)
     .filter(tile=>validAppearance({role,tile,variant:0},role,gender));
   const start = seed % tiles.length;
@@ -73,6 +72,23 @@ function candidates(unit, role) {
   const order = tiles.map((_,i)=>tiles[(start+i)%tiles.length]);
   return [0,1,2,3].flatMap(variant =>
     order.map(tile=>({role,tile,variant})).filter(p=>validAppearance(p,role,gender)));
+}
+
+export function recruitFaceKey(unit) {
+  const p=recruitPortrait(unit);
+  return p ? p.role+':'+p.tile : null;
+}
+
+export function fitUnclaimedRecruit(unit, seen) {
+  const role=roleFor(unit);
+  if(!role) return unit;
+  const key=recruitFaceKey(unit);
+  if(!seen.has(key)) return unit.appearance ? unit : {...unit,appearance:recruitPortrait(unit)};
+  const own=portraitEarring(unit.appearance);
+  const open=candidates(unit,role).find(p=>p.variant===0 && !seen.has(p.role+':'+p.tile));
+  if(!open) return null;
+  const alternate=own ? {...open,variant:unit.appearance.variant} : open;
+  return {...unit,appearance:validAppearance(alternate,role,portraitGender(unit))?alternate:open};
 }
 
 function appearanceKey({role, tile, variant}) { return `${role}:${tile}:${variant}`; }
@@ -99,11 +115,14 @@ export function assignRosterPortraits(roster) {
     const compatible = candidates(unit, role);
     const unclaimedBase = face => face.variant===0 && !reservedBases.has(face.role+':'+face.tile);
     const seed=seedFor(unit.id);
-    const painted = unit.recruitStyle && (seed>>>15)%3===0
-      ? compatible.find(face=>paintedFace(face) && unclaimedBase(face)) : null;
+    const painted = unit.recruitStyle && (seed>>>15)%4!==3
+      ? compatible.find(face=>paintedFace(face)?.age<=17 && unclaimedBase(face)) ||
+        compatible.find(face=>paintedFace(face) && unclaimedBase(face)) : null;
     const fresh = painted || compatible.find(unclaimedBase);
-    const selected = fresh && paintedFace(fresh) && ((seed>>>18)&1)
-      ? {...fresh,variant:((seed>>>17)&1) && paintedFace(fresh).gender==='female' ? 3 : 2} : fresh;
+    const paint=paintedFace(fresh);
+    const decorated=fresh && paint?.stud && ((seed>>>18)&1)
+      ? {...fresh,variant:((seed>>>17)&1) && paint.gender==='female' ? 3 : 2} : null;
+    const selected=decorated || fresh;
     const p = selected
       || compatible.find(face => face.variant!==1 && !reserved.has(appearanceKey(face)))
       || compatible.find(face => !reserved.has(appearanceKey(face)))

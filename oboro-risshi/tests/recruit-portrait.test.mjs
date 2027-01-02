@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, portraitEarring, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=18';
+import { assignRosterPortraits, portraitEarring, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=19';
 import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=44';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
@@ -138,12 +138,12 @@ test('saved eye variations retain their identity; new painted recruits get measu
   const legacy = ['a','b'].map(id => ({id,gender:'female',weapon:'bow',appearance:preserved}));
   assert.deepEqual(assignRosterPortraits(legacy),legacy);
   const styles=new Set(), tiles=new Set();
-  for (let i=0;i<300;i++) {
+  for (let i=0;i<1800;i++) {
     const gender=i%2===0?'female':'male', weapon=gender==='female'?'bow':'katana';
     const [c]=assignRosterPortraits([{id:'draw'+i,gender,weapon,recruitStyle:'steady'}]);
     const a=c.appearance;
     assert.notEqual(a.variant,1,'new recruits do not get an eyewear overlay');
-    if(a.tile>=16) {
+    if(recruitPortraitAsset(a).file==='recruits-painted-v1.webp') {
       tiles.add(a.role+':'+a.tile);
       assert.equal(recruitPortraitAsset(a).file,'recruits-painted-v1.webp');
       if (portraitEarring(a)) styles.add(portraitEarring(a).shape);

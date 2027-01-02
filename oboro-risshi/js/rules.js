@@ -1,7 +1,7 @@
 import { normalizeSecretArt } from './secret-arts.js?v=66';
 import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, SECRET_SEAL_STACK_MAX } from './rare-boss-loot.js?v=66';
 import { normalizeSpecialization, settleSpecializationProgress } from './specialization.js?v=66';
-import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=18';
+import { assignRosterPortraits, portraitGender, recruitPortrait, recruitFaceKey, fitUnclaimedRecruit } from './recruit-portrait.js?v=19';
 import {
   isShinobiWeapon,
   NINJA_WEAPONS,
@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=86';
+} from './data.js?v=87';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=86';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=87';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -656,6 +656,23 @@ function claimRecruitCandidate(peer, takenNames, takenIds) {
   return name === peer.name && id === peer.id ? peer : { ...peer, name, id };
 }
 
+export function recruitFaceAlreadyOwned(save,candidate) {
+  const key=recruitFaceKey(candidate);
+  return !!key && [...(save?.roster||[]),...(save?.reserveRoster||[])].some(p=>recruitFaceKey(p)===key);
+}
+
+function nonduplicateSlate(owned,slate,redraw) {
+  const seen=new Set(owned.map(recruitFaceKey).filter(Boolean));
+  return slate.map((p,i) => {
+    let placed=fitUnclaimedRecruit(p,seen);
+    if (!placed && redraw) for(let tries=0; !placed && tries<32; tries++) placed=fitUnclaimedRecruit(redraw(i),seen);
+    placed ??= p;
+    const key=recruitFaceKey(placed);
+    if(key)seen.add(key);
+    return placed;
+  });
+}
+
 /**
  * Reconciles a roster's vacancies with save-stable shortlists (ideally 3 per vacancy).
  * Stored offers/candidates are kept as-is; missing vacancies get deterministic candidates
@@ -764,7 +781,9 @@ function drawReserveCandidates(save, expectedDraw) {
   let seed = Math.max(10, Math.floor(Number(save.nextPeerSeed) || 100));
   const drawn = [];
   for (let i=0;i<RECRUIT_SHORTLIST_SIZE;i++) drawn.push(claimRecruitCandidate(createDrawnRecruit(names,seed++,i,null),names,ids));
-  const candidates = assignRosterPortraits([...retained,...drawn]).slice(-RECRUIT_SHORTLIST_SIZE);
+  const candidates = nonduplicateSlate([...save.roster,...stock,...(save.rescuedWarriors||[])],
+    assignRosterPortraits([...retained,...drawn]).slice(-RECRUIT_SHORTLIST_SIZE),
+    i=>claimRecruitCandidate(createDrawnRecruit(names,seed++,i,null),names,ids));
   const offer = { id:RESERVE_DRAW_ID, candidates, revealed:true, draw:expectedDraw+1 };
   return {ok:true,offer,save:{...save,reserveOffer:offer,nextPeerSeed:seed}};
 }
@@ -795,6 +814,7 @@ export function drawRecruitCandidates(save, vacancyId, expectedDraw) {
     }
     candidates = assignRosterPortraits([...retained, ...candidates]).slice(-RECRUIT_SHORTLIST_SIZE);
   }
+  candidates=nonduplicateSlate([...roster,...(save.reserveRoster||[]),...(save.rescuedWarriors||[])],candidates);
   const nextOffer = { ...offer, candidates, revealed: true, draw: expectedDraw + 1 };
   return { ok: true, save: {
     ...save,
@@ -834,6 +854,7 @@ export function selectRecruitCandidate(save, candidateId) {
   if ([...roster,...reserves].some(p => p && (p.id === candidate.id || p.name === candidate.name))) {
     return { ok: false, reason: 'duplicate', save };
   }
+  if (recruitFaceAlreadyOwned(save,candidate)) return {ok:false,reason:'duplicate_face',save};
   const peer = { ...candidate, epithet: epithetForSurvived(candidate.survived) };
   const nextSave = {
     ...save,
@@ -1505,7 +1526,8 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     const names = new Set(others.map(p=>p.name));
     const ids = new Set(others.map(p=>p.id));
     const warrior = claimRecruitCandidate(createLiberatedRecruit(new Set(names),recruitSeed++),names,ids);
-    const assigned = assignRosterPortraits([...others,warrior]).at(-1);
+    const prepared = assignRosterPortraits([...others,warrior]).at(-1);
+    const [assigned] = nonduplicateSlate([...rosterResult.roster,...(save.reserveRoster||[]),...reserved],[prepared]);
     freedWarriorName = assigned.name;
     reserved.push(assigned);
   }

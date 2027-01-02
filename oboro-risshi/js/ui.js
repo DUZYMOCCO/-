@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=86';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=87';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=86';
-import { dressFormation } from './branch-pose.js?v=70';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=86';
-import { portraitEarring, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=18';
+import { openBranchRoom } from './branch-room.js?v=87';
+import { dressFormation } from './branch-pose.js?v=71';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=87';
+import { portraitEarring, paintedFaceAge, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=19';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=86';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=87';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -34,10 +34,10 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   peerSoldierSpecialty,
-  selectRecruitCandidate,
+  selectRecruitCandidate, recruitFaceAlreadyOwned,
   drawRecruitCandidates, assignReserveToField, RESERVE_LIMIT, RESERVE_DRAW_ID,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=86';
+} from './rules.js?v=87';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=86';
+} from './story.js?v=87';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=86';
-import { BattleRenderer } from './renderer.js?v=86';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=87';
+import { BattleRenderer } from './renderer.js?v=87';
 import { sfx, unlockSfx } from './audio.js?v=8';
-import { spriteBank } from './sprites.js?v=86';
+import { spriteBank } from './sprites.js?v=87';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=86';
+} from './save-slots.js?v=87';
 
 
 export function trainingPreview(save, skillId) {
@@ -2517,7 +2517,7 @@ export class OboroApp {
     const info = cand && peerDetailInfo(cand);
     q('#ob-recruit-name').textContent = cand ? cand.name : '候補を引くと能力を比較できます';
     q('#ob-recruit-specialty').textContent = info
-      ? [info.roleLabel,info.weaponLabel,RECRUIT_STYLE_LABELS[cand.recruitStyle]].filter(Boolean).join(' ・ ') : '';
+      ? [info.roleLabel,info.weaponLabel,paintedFaceAge(cand.appearance) && paintedFaceAge(cand.appearance)+'歳',RECRUIT_STYLE_LABELS[cand.recruitStyle]].filter(Boolean).join(' ・ ') : '';
     setRecruitPortrait(q('#ob-recruit-face'), info?.portrait);
     const ref = cand && recruitRadarReference(cand);
     q('#ob-recruit-reference').textContent = ref
@@ -2531,10 +2531,12 @@ export class OboroApp {
     const isReserve = this.save?.reserveOffer?.candidates?.some(p=>p.id===cand?.id) ||
       (isReleased && this.save.roster.length >= ROSTER_SIZE);
     const full = isReserve && (this.save.reserveRoster?.length || 0) >= RESERVE_LIMIT;
-    hire.disabled = !cand || full;
+    const sameFace = !!cand && recruitFaceAlreadyOwned(this.save,cand);
+    hire.disabled = !cand || full || sameFace;
     if (!cand) { hire.textContent = '採用する'; return; }
     hire.textContent = `${cand.name}を採用`;
     if (isReserve) hire.textContent = full ? "控えまで満員" : cand.name + "を控えに採用";
+    if (sameFace) hire.textContent='同じ顔の隊員が在籍中';
     const values = recruitRadarValues(cand);
     const coords = ratios => ratios.map((ratio,i) => {
       const a = (i-1)*Math.PI/2, r=68*Math.min(1,Math.max(0,ratio));
@@ -2967,7 +2969,7 @@ export class OboroApp {
     const res = selectRecruitCandidate(this.save, candidateId);
     if (!res.ok) {
       if (this.peerDetail?.type === 'candidate') {
-        this.peerDetailNotice = res.reason === 'roster_full' ? '名簿がいっぱいです' : 'この候補はもう選べません';
+        this.peerDetailNotice = res.reason === 'duplicate_face' ? '同じ顔の隊員が在籍中です' : res.reason === 'roster_full' ? '名簿がいっぱいです' : 'この候補はもう選べません';
         this.renderPeerDetail();
       }
       return false;

@@ -1,4 +1,4 @@
-import { drawRecruitEarring, paintedFace, PAINTED_RECRUIT_ASSET, portraitEarring } from './recruit-painted-faces.js?v=1';
+import { drawRecruitEarring, paintedFace, PAINTED_RECRUIT_SHEETS, portraitEarring } from './recruit-painted-faces.js?v=2';
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
 
 // neck, screen-left and screen-right pupils (atlas cell pixels), then the ink
@@ -69,20 +69,20 @@ const headWidth={
 };
 
 export const PORTRAIT_SHEETS={
-  field:'sprites/recruit-field-heads', painted:PAINTED_RECRUIT_ASSET,
+  field:'sprites/recruit-field-heads', ...PAINTED_RECRUIT_SHEETS,
   ...Object.fromEntries(Object.keys(contours).map(role=>[role,'portraits/recruits-'+role])),
 };
 const paths=new Map();
 export function rosterHead(c,images,look) {
   const {role,tile,variant}=look.portrait;
   const paint=paintedFace(look.portrait);
-  if(paint) {
+  if(paint?.head) {
     const [x,y,l,a,r,b,width,outline]=paint.head;
     const flip=(l+r)/2<x?-1:1, scale=19.6/width;
     c.save();c.scale(scale*flip,scale);c.translate(-x,-y);
     if(!paths.has(outline))paths.set(outline,new Path2D('M'+outline+'Z'));
     c.clip(paths.get(outline));
-    c.drawImage(images.painted,paint.col*256,paint.row*256,256,256,0,0,256,256);
+    c.drawImage(images[paint.sheet||'painted'],paint.col*256,paint.row*256,256,256,0,0,256,256);
     drawRecruitEarring(c,portraitEarring(look.portrait));
     c.restore();
     let left={x:flip*(l-x)*scale,y:(a-y)*scale},right={x:flip*(r-x)*scale,y:(b-y)*scale};
