@@ -1,7 +1,7 @@
 import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
-import { FieldFigures } from './branch-field.js?v=65';
-import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=65';
+import { FieldFigures } from './branch-field.js?v=66';
+import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
 import { Scenery } from './scenery.js?v=53';
 import { NightArt, drawEyes } from './night-art.js?v=65';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';

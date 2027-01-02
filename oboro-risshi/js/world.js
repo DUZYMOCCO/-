@@ -1,18 +1,18 @@
-import { createLastStand, lastStandHit, updateLastStand } from './last-stand.js?v=1';
-import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, shouldDropSecretSeal } from './rare-boss-loot.js?v=1';
-import { creditSpecialization, earnedSpecializations, specializationOf, specializedPrimary } from './specialization.js?v=1';
-import { specializationRuntime, mitigateSpecializationHit, recordSpecializationControl, onClassUpBarrier, onSpecializationContact, pushClassUpArrow } from './specialization-combat.js?v=1';
-import { normalizeSecretArt, secretArtForTrigger } from './secret-arts.js?v=1';
+import { createLastStand, lastStandHit, updateLastStand } from './last-stand.js?v=66';
+import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, shouldDropSecretSeal } from './rare-boss-loot.js?v=66';
+import { creditSpecialization, earnedSpecializations, specializationOf, specializedPrimary } from './specialization.js?v=66';
+import { specializationRuntime, mitigateSpecializationHit, recordSpecializationControl, onClassUpBarrier, onSpecializationContact, pushClassUpArrow } from './specialization-combat.js?v=66';
+import { normalizeSecretArt, secretArtForTrigger } from './secret-arts.js?v=66';
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
 import { bowLaunchFor } from './bow-visual.js?v=65';
-import { dressFormation } from './branch-pose.js?v=65';
+import { dressFormation } from './branch-pose.js?v=66';
 import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=46';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=66';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';

@@ -1,11 +1,11 @@
 import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=65';
-import { chooseSpecialization, specializationOptions } from './specialization.js?v=1';
-import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=1';
-import { openBranchRoom } from './branch-room.js?v=65';
-import { dressFormation } from './branch-pose.js?v=65';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=65';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=66';
+import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
+import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
+import { openBranchRoom } from './branch-room.js?v=66';
+import { dressFormation } from './branch-pose.js?v=66';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=66';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -34,7 +34,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=46';
+} from './rules.js?v=66';
 import {
   MAP_NODES,
   CLUES,
@@ -43,7 +43,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from './story.js?v=2';
+} from './story.js?v=66';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -70,8 +70,8 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=65';
-import { BattleRenderer } from './renderer.js?v=65';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=66';
+import { BattleRenderer } from './renderer.js?v=66';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=65';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -81,7 +81,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=14';
+} from './save-slots.js?v=66';
 
 
 export function trainingPreview(save, skillId) {

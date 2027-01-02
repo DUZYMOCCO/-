@@ -1,4 +1,4 @@
-import { specializationOf, creditSpecialization } from './specialization.js?v=1';
+import { specializationOf, creditSpecialization } from './specialization.js?v=66';
 
 const contact = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const clock=world=>world.specializationTime ?? world.time;
