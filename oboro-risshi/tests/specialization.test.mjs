@@ -103,7 +103,7 @@ test('guard assigns finite shields and does not grant general immunity',()=>{
   assert.equal(mate.specializationShieldCharges,1);
   const start=w.player.hp;
   for(let i=0;i<3;i++){w.player.invuln=0;w.damagePlayer(10,main);}
-  assert.equal(start-w.player.hp,18);
+  assert.equal(start-w.player.hp,9);
   assert.equal(w.player.specializationShieldCharges,0);
   assert.equal(earnedSpecializations(w.player).guard,1,'same aggressor only counts once');
 });

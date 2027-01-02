@@ -12,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=69';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=69';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=70';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=70';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -1538,6 +1538,7 @@ export class BattleWorld {
     this.clearSlashTiming();
     p.spirit -= this.stats.talismanCost;
     p.talismanCooldown = 0.34;
+    p.autoGuardPause = .24;
 
     const targets = this.pickTalismanTargets(this.stats.talismanCount);
     const usesHand = this.heroClass === 'caster';
@@ -1583,6 +1584,7 @@ export class BattleWorld {
     this.clearSlashTiming();
     p.spirit -= this.stats.barrierCost;
     p.barrierCooldown = 2.1;
+    p.autoGuardPause = .24;
     p.invuln = Math.max(p.invuln, 0.25);
 
     const rad = this.stats.barrierRadius;
@@ -2043,12 +2045,32 @@ export class BattleWorld {
     }
   }
 
-  damagePlayer(amount, meleeEnemy = null, angle = null, impulse = 0) {
+  // Recovery and movement are allowed; an active attack and being knocked down are not.
+  autoGuards(actor) {
+    return (actor === this.player ? this.heroClass === 'soldier'
+      : actor.isPeer && actor.specializationClass === 'soldier') &&
+      actor.alive !== false && actor.hp > 0 && !actor.downed &&
+      actor.reactionPhase !== 'down' && actor.reactionPhase !== 'rise' &&
+      !(actor.slashAnim > 0 || actor.meleeWeaponTime > 0 || actor.swingAnim > 0 ||
+        actor.pendingSlash || actor.attackMotion || actor.pendingRelease ||
+        actor.actionAnim > 0 || actor.autoGuardPause > 0);
+  }
+
+  showAutoGuard(actor) {
+    if (actor.autoGuardShownUntil > this.specializationTime) return;
+    actor.autoGuardShownUntil = this.specializationTime + .45;
+    this.addPopup(actor.x, actor.y - 62, 'ガード', '#99e6f2', 14, .62);
+    this.spawnBurst(actor.x, actor.y - 18, '#a5e8f5', 4, 74, 2.7);
+  }
+
+  damagePlayer(amount, meleeEnemy = null, angle = null, impulse = 0, directProjectile = false) {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
     const guard = Math.min(0.5, Math.max(0, Number(this.stats?.guard) || 0));
     const incoming=meleeEnemy || impulse>0 ? this.mitigateClassHit(p, amount) : amount;
-    const dmg = Math.max(1, Math.round(incoming * (1 - guard)));
+    const blocked = (meleeEnemy || directProjectile) && this.autoGuards(p);
+    const dmg = Math.max(1, Math.round(incoming * (1 - guard) * (blocked ? .5 : 1)));
+    if (blocked) this.showAutoGuard(p);
     const before = p.hp;
     p.hp = Math.max(0, p.hp - dmg);
     const endured = this.classMeritCredit?.endured;
@@ -2070,7 +2092,7 @@ export class BattleWorld {
     } else if (meleeEnemy || impulse > 0) {
       const direction = meleeEnemy ? Math.atan2(p.y - meleeEnemy.y, p.x - meleeEnemy.x) : angle;
       this.startImpactReaction(p, before - p.hp, direction,
-        meleeEnemy ? (meleeEnemy.isBoss ? 110 : 70) : impulse);
+        (meleeEnemy ? (meleeEnemy.isBoss ? 110 : 70) : impulse) * (blocked ? .45 : 1));
     }
   }
 
@@ -2331,6 +2353,7 @@ export class BattleWorld {
       // Preserve synchronous cooldown when a slow frame is held on the gold cue.
       if (p.slashAnim > Math.max(0, remaining - dt)) p.slashCooldown += p.slashAnim - (remaining - dt);
     }
+    if (p.autoGuardPause > 0) p.autoGuardPause = Math.max(0, p.autoGuardPause - dt);
     if (p.actionAnim > 0) p.actionAnim = Math.max(0, p.actionAnim - dt);
     if (p.actionAnim === 0) p.releasePose = false;
     if (p.smokeStepCooldown > 0) p.smokeStepCooldown -= dt;
@@ -3092,13 +3115,15 @@ export class BattleWorld {
       this.damagePlayer(enemy.atk, enemy);
       return;
     }
-    const taken = peerPhysicalHit(target, this.mitigateClassHit(target, enemy.atk), true);
+    const blocked = this.autoGuards(target);
+    const taken = peerPhysicalHit(target, this.mitigateClassHit(target, enemy.atk) * (blocked ? .5 : 1), true);
+    if (blocked && taken > 0) this.showAutoGuard(target);
     if (taken > 0 && target.hp > 0) {
       creditSpecialization(target, 'guard', enemy.id);
       this.useSecretArt(target, 'survive-melee');
     }
     target.hurtFlash = .16;
-    this.startImpactReaction(target, taken, Math.atan2(target.y - enemy.y, target.x - enemy.x), 58);
+    this.startImpactReaction(target, taken, Math.atan2(target.y - enemy.y, target.x - enemy.x), blocked ? 26 : 58);
     if (target.hp <= 0) this.handleAllyDeath(target);
   }
 
@@ -3232,13 +3257,15 @@ export class BattleWorld {
               this.damagePlayer(e.atk, e);
               if (this.state !== 'playing') return;
             } else {
-              const taken = peerPhysicalHit(target, this.mitigateClassHit(target, e.atk), true);
+              const blocked = this.autoGuards(target);
+              const taken = peerPhysicalHit(target, this.mitigateClassHit(target, e.atk) * (blocked ? .5 : 1), true);
+              if (blocked && taken > 0) this.showAutoGuard(target);
               if (taken > 0 && target.hp > 0) {
                 creditSpecialization(target, 'guard', e.id);
                 this.useSecretArt(target, 'survive-melee');
               }
               target.hurtFlash = 0.16;
-              this.startImpactReaction(target, taken, Math.atan2(target.y - e.y, target.x - e.x), e.isBoss ? 110 : 70);
+              this.startImpactReaction(target, taken, Math.atan2(target.y - e.y, target.x - e.x), (e.isBoss ? 110 : 70) * (blocked ? .45 : 1));
               if (target.hp <= 0) this.handleAllyDeath(target);
             }
           }
@@ -3350,7 +3377,7 @@ export class BattleWorld {
         if (consumed) pr.life = 0;
       } else {
         if (dist(pr.x, pr.y, p.x, p.y) <= p.radius + pr.radius) {
-          this.damagePlayer(pr.dmg, null, Math.atan2(pr.vy, pr.vx), 38);
+          this.damagePlayer(pr.dmg, null, Math.atan2(pr.vy, pr.vx), 38, true);
           if (this.state !== 'playing') return;
           pr.life = 0;
           continue;
@@ -3359,11 +3386,14 @@ export class BattleWorld {
           if (!a.alive) continue;
           if (dist(pr.x, pr.y, a.x, a.y) <= a.radius + pr.radius) {
             const before = a.hp;
-            const incoming=this.mitigateClassHit(a, pr.dmg);
+            const blocked = this.autoGuards(a);
+            const incoming = blocked ? Math.max(1, Math.round(this.mitigateClassHit(a, pr.dmg) * .5))
+              : this.mitigateClassHit(a, pr.dmg);
             if (pr.kind === 'enemy_arrow' && pr.team === 'enemy') peerPhysicalHit(a, incoming);
             else a.hp = Math.max(0, a.hp - incoming);
             a.hurtFlash = 0.15;
-            this.startImpactReaction(a, before - a.hp, Math.atan2(pr.vy, pr.vx), 38);
+            if (blocked && a.hp < before) this.showAutoGuard(a);
+            this.startImpactReaction(a, before - a.hp, Math.atan2(pr.vy, pr.vx), blocked ? 17 : 38);
             if (a.hp <= 0) this.handleAllyDeath(a);
             pr.life = 0;
             break;

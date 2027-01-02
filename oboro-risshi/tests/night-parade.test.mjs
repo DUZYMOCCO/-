@@ -103,7 +103,7 @@ test('umbrella and kappa announce different timings, strike once, and leave no w
   assert.ok(b.p.hp < bHp);
   assert.equal(a.enemy.paradeAttack, null);
   assert.equal(b.enemy.paradeAttack, null);
-  assert.equal(b.p.hp, bHp - b.enemy.atk);
+  assert.equal(b.p.hp, bHp - Math.round(b.enemy.atk * .5));
 });
 
 test('spirit-ward break and disruption cancel a pending strike', () => {
