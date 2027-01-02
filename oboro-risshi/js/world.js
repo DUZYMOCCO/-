@@ -278,6 +278,7 @@ export class BattleWorld {
 
     this.rifts = (stage.miasmaRifts || []).map((r, i) => ({
       id: `rift_${i}`,
+      humanRelay: stage.timeOfDay === 'day',
       x: r.x,
       y: r.y,
       radius: r.radius || 34,
@@ -1859,10 +1860,10 @@ export class BattleWorld {
       this.battleMerit += 50;
       this.shake = Math.max(this.shake, 8);
       sfx.wardBreak();
-      this.spawnBurst(r.x, r.y, '#c084fc', 20, 160, 5);
-      this.addDecal(r.x, r.y, 'scorch', 'rgba(126,34,206,0.28)', 56, 0, 0.45);
-      this.addPopup(r.x, r.y - 56, '瘴気浄化!', '#c4b5fd', 19, 1.1);
-      this.queueChatter('白川 澪', '瘴気の渦が消えました。押し返せます！', 2.8);
+      this.spawnBurst(r.x, r.y, r.humanRelay ? '#df9d69' : '#c084fc', 20, 160, 5);
+      this.addDecal(r.x, r.y, 'scorch', r.humanRelay ? 'rgba(118,59,40,0.28)' : 'rgba(126,34,206,0.28)', 56, 0, 0.45);
+      this.addPopup(r.x, r.y - 56, r.humanRelay ? '陣旗を倒した！' : '瘴気浄化!', r.humanRelay ? '#ffe0aa' : '#c4b5fd', 19, 1.1);
+      this.queueChatter('白川 澪', r.humanRelay ? 'あの旗から新手は来ません。押し返せます！' : '瘴気の渦が消えました。押し返せます！', 2.8);
     }
   }
 
@@ -2046,7 +2047,7 @@ export class BattleWorld {
     // 霊力の自然回復は最小限（斬り合って稼ぐ）
     this.player.spirit = Math.min(this.player.maxSpirit, this.player.spirit + (0.8 + this.stats.houLevel * 0.14) * dt);
 
-    // Rifts spawn gaki squads
+    // Night rifts and daytime signal posts call equal-sized groups.
     for (const r of this.rifts) {
       if (!r.alive) continue;
       if (r.hurtFlash > 0) r.hurtFlash -= dt;
@@ -2055,7 +2056,7 @@ export class BattleWorld {
         if (r.spawnTimer <= 0 && this.enemies.length < MAX_ACTIVE_ENEMIES - 2) {
           r.spawnTimer = 8.5;
           for (let k = 0; k < 2; k++) {
-            this.spawnEnemy('gaki', r.x + randRange(-44, 44), r.y + randRange(-44, 44));
+            this.spawnEnemy(r.humanRelay ? 'ashigaru' : 'gaki', r.x + randRange(-44, 44), r.y + randRange(-44, 44));
           }
         }
       }

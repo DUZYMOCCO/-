@@ -2264,7 +2264,7 @@ export class OboroApp {
     if (!this.save || this.world || this.pendingBattleResult) return false;
     if (act.kind === 'ending') return this.showEnding(evaluateEnding(this.save, act.stance));
     const previousSave = this.save;
-    const nextSave = applyStoryAction(previousSave, { ...act, rewardId: `${node.id}_${tod}_${act.id}` });
+    const nextSave = applyStoryAction(previousSave, { ...act, receiptKey: `story:${node.id}:${tod}:${act.id}` });
     const runNext = (ok) => {
       if (!ok) {
         this.renderCamp();

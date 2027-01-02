@@ -676,6 +676,32 @@ export class BattleRenderer {
   }
 
   drawRift(ctx, r, time) {
+    if (r.humanRelay) {
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      this.drawGroundShadow(ctx, 0, 4, r.radius * .9, .48);
+      ctx.strokeStyle = '#21141a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-15, 0); ctx.lineTo(-15, -77);
+      ctx.moveTo(13, -1); ctx.lineTo(13, -77);
+      ctx.stroke();
+      ctx.fillStyle = r.hurtFlash > 0 ? '#f2c3a1' : '#86372e';
+      ctx.strokeStyle = '#bd795e';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-15, -73); ctx.lineTo(13, -73); ctx.lineTo(11, -20);
+      ctx.lineTo(-1, -25); ctx.lineTo(-12, -20); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e9cb9d';
+      ctx.beginPath();
+      ctx.ellipse(-1, -49, 6.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#231817'; ctx.fillRect(-22, -88, 44, 5);
+      ctx.fillStyle = '#e69762'; ctx.fillRect(-22, -88, 44 * r.hp / r.maxHp, 5);
+      ctx.restore();
+      return;
+    }
     const pulse = 1 + Math.sin(time * 4.2) * 0.08;
     ctx.save();
     ctx.translate(r.x, r.y);
