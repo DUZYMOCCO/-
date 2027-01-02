@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=44';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=45';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=33';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -62,6 +62,37 @@ import {
   createSharedStorageRawStore,
   brokenReasonText,
 } from './save-slots.js?v=7';
+
+export function trainingPreview(save, skillId) {
+  const next = upgradeSkill(save, skillId);
+  if (!next.upgraded) return null;
+  const before = computePlayerStats(save);
+  const after = computePlayerStats(next.save);
+  const pct = n => `${+(n * 100).toFixed(1)}%`;
+  const seconds = n => `${+n.toFixed(2)}秒`;
+  const number = n => +n.toFixed(2);
+  const core = [
+    ['最大HP', 'maxHp'], ['武の基礎威力', 'slashDmg'],
+    ['破魔符の基礎威力', 'talismanDmg'], ['最大霊力', 'maxSpirit'],
+  ];
+  const other = [
+    ['斬撃範囲の基礎', 'slashRange'], ['回避の再使用', 'dashCooldown', seconds],
+    ['移動速度', 'moveSpeed', number], ['命中時の霊力回収', 'spiritGainPerHit', number],
+    ['破魔符の枚数', 'talismanCount'], ['結界の基礎威力', 'barrierDmg'],
+    ['結界の範囲', 'barrierRadius'], ['結界の回復', 'barrierHeal'],
+    ['妖霧耐性', 'mistResist', pct],
+  ];
+  const rows = [
+    ['武／法', `${before.buLevel}／${before.houLevel}`, `${after.buLevel}／${after.houLevel}`],
+    ['武法の調和', before.harmony.label, after.harmony.label],
+    ...[...core, ...other.filter(([,key]) => before[key] !== after[key])]
+      .map(([label,key,fmt = String]) => [label, fmt(before[key]), fmt(after[key])]),
+  ];
+  return {
+    rows, cost: save.points - next.save.points, points: next.save.points,
+    level: next.save.skills[skillId], save: next.save,
+  };
+}
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 
@@ -513,6 +544,20 @@ export class OboroApp {
         </section>
 
         <!-- 鍛冶タイミング（軍議の鍛冶のみ・音なしでも遊べる） -->
+        <dialog class="ob-training-dialog" id="ob-training-dialog" aria-labelledby="ob-training-title">
+          <h2 id="ob-training-title">鍛錬の確認</h2>
+          <p id="ob-training-summary"></p>
+          <div class="ob-training-scroll">
+            <table class="ob-training-table">
+              <thead><tr><th scope="col">項目</th><th scope="col">現在</th><th scope="col">鍛錬後</th></tr></thead>
+              <tbody id="ob-training-stats"></tbody>
+            </table>
+          </div>
+          <div class="ob-training-actions">
+            <button class="ob-btn ghost" id="ob-training-cancel" type="button" autofocus>やめる</button>
+            <button class="ob-btn gold" id="ob-training-confirm" type="button">鍛錬する</button>
+          </div>
+        </dialog>
         <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-forge" role="dialog" aria-modal="true" aria-labelledby="ob-forge-title">
           <div class="ob-dialog-card ob-forge-card">
             <div class="ob-forge-title" id="ob-forge-title">鍛冶</div>
@@ -625,6 +670,12 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-btn-title-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-camp-title'), 'click', () => { sfx.click(); this.returnToTitle(); });
+    this.addListener(this.container.querySelector('#ob-training-cancel'), 'click', () => this.closeTrainingPreview());
+    this.addListener(this.container.querySelector('#ob-training-dialog'), 'cancel', (e) => {
+      e.preventDefault();
+      this.closeTrainingPreview();
+    });
+    this.addListener(this.container.querySelector('#ob-training-confirm'), 'click', () => this.confirmTrainingPreview());
     this.addListener(this.container.querySelector('#ob-btn-new'), 'click', () => {
       unlockSfx();
       sfx.click();
@@ -1225,6 +1276,7 @@ export class OboroApp {
 
   showScreen(name) {
     if (!this.el?.screens) return;
+    if (name !== 'camp') this.closeTrainingPreview(false);
     Object.entries(this.el.screens).forEach(([k, el]) => {
       el.classList.toggle('oboro-hidden', k !== name);
     });
@@ -1268,6 +1320,71 @@ export class OboroApp {
     this.showScreen('title');
     this.container?.querySelector?.('#ob-btn-new')?.focus?.({ preventScroll: true });
     return true;
+  }
+
+  openTrainingPreview(skill, trigger) {
+    if (this.slotMutationPending || this.pendingBattleResult || this.trainingSelection
+      || this.el?.screens?.camp?.classList.contains('oboro-hidden')) return;
+    const preview = trainingPreview(this.save, skill.id);
+    if (!preview) return;
+    const q = (sel) => this.container.querySelector(sel);
+    const dialog = q('#ob-training-dialog');
+    q('#ob-training-title').textContent = `${skill.name} Lv${preview.level - 1} → ${preview.level}`;
+    q('#ob-training-summary').textContent = `鍛錬点 ${preview.cost} 消費（${this.save.points} → ${preview.points}）`;
+    const rows = q('#ob-training-stats');
+    rows.replaceChildren(...preview.rows.map(([label, before, after]) => {
+      const row = document.createElement('tr');
+      for (const [tag, value] of [['th',label], ['td',before], ['td',after]]) {
+        const cell = document.createElement(tag);
+        if (tag === 'th') cell.scope = 'row';
+        cell.textContent = value;
+        row.append(cell);
+      }
+      if (before !== after) row.className = 'changed';
+      return row;
+    }));
+    q('.ob-training-scroll').scrollTop = 0;
+    this.trainingSelection = { skillId: skill.id, trigger, save: this.save, session: this.slotSession, slot: this.activeSlotId };
+    dialog.showModal();
+  }
+
+  closeTrainingPreview(restoreFocus = true) {
+    const selected = this.trainingSelection;
+    if (!selected) return;
+    this.trainingSelection = null;
+    this.container.querySelector('#ob-training-dialog').close();
+    if (restoreFocus) selected.trigger?.focus?.({ preventScroll: true });
+  }
+
+  confirmTrainingPreview() {
+    const expected = this.trainingSelection;
+    if (!expected || this.slotMutationPending) return false;
+    return this.runSlotMutation(() => {
+      if (this.trainingSelection !== expected) return false;
+      if (this.save !== expected.save || this.activeSlotId !== expected.slot || this.slotSession !== expected.session
+        || this.el?.screens?.camp?.classList.contains('oboro-hidden')) {
+        this.closeTrainingPreview();
+        this.skillNotice = '状態が変わりました。もう一度選んでください。';
+        this.renderCamp();
+        return false;
+      }
+      const preview = trainingPreview(this.save, expected.skillId);
+      this.closeTrainingPreview(false);
+      if (!preview) return false;
+      const tx = commitCampTransaction(this.save, preview.save, (save) => this.saveToActiveSlot(save));
+      if (!tx.ok) {
+        this.skillNotice = this.saveFailureNotice('保存に失敗しました（鍛錬点は減っていません）');
+      } else {
+        this.save = tx.save;
+        this.skillNotice = '';
+        if (this.world) this.world.save = this.save;
+        sfx.click();
+      }
+      this.renderCamp();
+      const nextFocus = this.container.querySelector(`[data-training-skill="${expected.skillId}"]:not([disabled])`);
+      (nextFocus || this.container.querySelector('#ob-btn-camp-title'))?.focus({ preventScroll: true });
+      return tx.ok;
+    });
   }
 
   renderCamp() {
@@ -1315,21 +1432,8 @@ export class OboroApp {
           </div>
           <div class="ob-skill-lv">${lv >= MAX_SKILL_LEVEL ? '極' : `Lv${lv} (${cost})`}</div>
         `;
-        btn.addEventListener('click', () => this.runSlotMutation(() => {
-          const res = upgradeSkill(this.save, s.id);
-          if (!res.upgraded) return;
-          const tx = commitCampTransaction(this.save, res.save, (save) => this.saveToActiveSlot(save));
-          if (!tx.ok) {
-            this.skillNotice = this.saveFailureNotice('保存に失敗しました（鍛錬点は減っていません）');
-            this.renderCamp();
-            return;
-          }
-          this.save = tx.save;
-          this.skillNotice = '';
-          if (this.world) this.world.save = this.save;
-          sfx.click();
-          this.renderCamp();
-        }));
+        btn.dataset.trainingSkill = s.id;
+        btn.addEventListener('click', () => this.openTrainingPreview(s, btn));
         host.appendChild(btn);
       }
     };
@@ -1801,6 +1905,7 @@ export class OboroApp {
         const def = GEAR_ITEMS[itemId];
         if (def.slot !== slot.id) continue;
         const affordable = canAffordForge(this.save, itemId);
+        const heroEligible = canEquipGear(itemId, { heroClass: heroClassOf(this.save) });
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ob-forge-recipe';
@@ -1809,7 +1914,7 @@ export class OboroApp {
         btn.innerHTML = `
           <span class="ob-forge-recipe-slot">${slot.label}</span>
           <span class="ob-forge-recipe-main">
-            <b>${def.name}</b>
+            <b>${def.name}${heroEligible ? '' : ' <span class="ob-forge-other">他職用</span>'}</b>
             <small>${gearEffectText(itemId, 1)} / ${gearRestrictionText(itemId)}</small>
           </span>
           <span class="ob-forge-recipe-cost">くず${forgeCost(itemId)}${affordable ? '' : '・不足'}</span>

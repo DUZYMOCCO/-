@@ -2026,3 +2026,21 @@
 
 .ob-build-version { color: #d6cbb8; font: 11px/1.25 system-ui, sans-serif; margin-top: 4px; }
 .ob-pause-card .ob-build-version { text-align: center; margin: 0 0 5px; }
+
+.ob-training-dialog {
+  box-sizing: border-box; width: min(420px, calc(100vw - 28px)); max-height: calc(100dvh - 24px);
+  padding: 12px; border: 1px solid #aa8450; border-radius: 8px;
+  background: #221c18; color: #f2e4cd; margin: auto;
+}
+.ob-training-dialog[open] { display: flex; flex-direction: column; gap: 6px; }
+.ob-training-dialog::backdrop { background: #000a; }
+.ob-training-dialog h2, .ob-training-dialog p { margin: 0; }
+.ob-training-dialog h2 { font-size: 18px; }
+.ob-training-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ob-training-table { width: 100%; border-collapse: collapse; font: 13px/1.4 system-ui, sans-serif; }
+.ob-training-table th, .ob-training-table td { padding: 4px; text-align: start; }
+.ob-training-table thead { position: sticky; top: 0; background: #221c18; }
+.ob-training-table .changed td:last-child { color: #f7d595; font-weight: 700; }
+.ob-training-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ob-training-actions button { min-height: 44px; }
+.ob-forge-other { color: #f7d595; margin-inline-start: .35em; font-size: .82em; }

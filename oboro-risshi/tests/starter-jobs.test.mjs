@@ -9,7 +9,7 @@ import {
   SAVE_VERSION,
 } from '../js/rules.js?v=39';
 import { BattleWorld } from '../js/world.js?v=42';
-import { OboroApp } from '../js/ui.js?v=44';
+import { OboroApp } from '../js/ui.js?v=45';
 import { BattleReplay, captureBattleView } from '../js/battle-replay.js?v=33';
 import { storage } from '../../common/js/storage.js';
 import {
@@ -684,11 +684,11 @@ test('version, cache manifest and module queries are bumped coherently and inclu
     readFile(new URL('../js/hero-kit.js', import.meta.url), 'utf8'),
     readFile(new URL('../css/oboro-risshi.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v44'/);
-  assert.match(sw, /gameVersion: '0\.9\.12'/);
+  assert.match(sw, /version: 'v45'/);
+  assert.match(sw, /gameVersion: '0\.9\.13'/);
   assert.match(sw, /'js\/hero-kit\.js'/);
-  assert.match(index, /ui\.js\?v=44/);
-  assert.match(index, /oboro-risshi\.css\?v=31/);
+  assert.match(index, /ui\.js\?v=45/);
+  assert.match(index, /oboro-risshi\.css\?v=32/);
   assert.match(ui, /rules\.js\?v=39/);
   assert.match(ui, /world\.js\?v=42/);
   assert.match(ui, /renderer\.js\?v=37/);
