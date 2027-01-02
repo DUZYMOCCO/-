@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=85';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=86';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=85';
-import { dressFormation } from './branch-pose.js?v=69';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=85';
-import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=17';
+import { openBranchRoom } from './branch-room.js?v=86';
+import { dressFormation } from './branch-pose.js?v=70';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=86';
+import { portraitEarring, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=18';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=85';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=86';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates, assignReserveToField, RESERVE_LIMIT, RESERVE_DRAW_ID,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=85';
+} from './rules.js?v=86';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=85';
+} from './story.js?v=86';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=85';
-import { BattleRenderer } from './renderer.js?v=85';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=86';
+import { BattleRenderer } from './renderer.js?v=86';
 import { sfx, unlockSfx } from './audio.js?v=8';
-import { spriteBank } from './sprites.js?v=85';
+import { spriteBank } from './sprites.js?v=86';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=85';
+} from './save-slots.js?v=86';
 
 
 export function trainingPreview(save, skillId) {
@@ -195,22 +195,24 @@ function setRecruitPortrait(element, portrait) {
   const art = portrait && recruitPortraitAsset(portrait);
   element.style.backgroundImage = art ? `url("./oboro-risshi/assets/portraits/${art.file}")` : '';
   element.style.backgroundPosition = art ? `${art.x}% ${art.y}%` : '';
-  element.style.backgroundSize = art ? `400% ${art.rows*100}%` : '';
+  element.style.backgroundSize = art ? `${(art.cols || 4)*100}% ${art.rows*100}%` : '';
   if (portrait) {
     const [eyeX, eyeY, lensGap] = PORTRAIT_EYES[portrait.role]?.[portrait.tile] || [50, 49, 19];
     element.style.setProperty('--ob-eye-x', eyeX + '%');
     element.style.setProperty('--ob-eye-y', eyeY + '%');
     element.style.setProperty('--ob-eye-gap', lensGap + '%');
-    element.dataset.portraitVariant = String(portrait.variant);
+    element.dataset.portraitVariant = String(portrait.variant===1 ? 0 : portrait.variant);
   }
   else delete element.dataset.portraitVariant;
-  const glasses = portrait && fittedPortraitGlassesUrl(portrait);
-  if (glasses) {
-    element.dataset.fittedGlasses = '';
-    element.style.setProperty('--ob-fitted-glasses', glasses);
+  const earring=portraitEarring(portrait);
+  if (earring) {
+    element.dataset.earring=earring.shape;
+    element.style.setProperty('--ob-ear-x',(earring.x*100/256)+'%');
+    element.style.setProperty('--ob-ear-y',(earring.y*100/256)+'%');
   } else {
-    delete element.dataset.fittedGlasses;
-    element.style.setProperty('--ob-fitted-glasses', '');
+    delete element.dataset.earring;
+    element.style.setProperty('--ob-ear-x','');
+    element.style.setProperty('--ob-ear-y','');
   }
   element.hidden = !portrait;
 }

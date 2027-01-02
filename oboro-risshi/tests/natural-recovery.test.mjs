@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleWorld } from '../js/world.js?v=85';
-import { createInitialSave, normalizeSave, recoveryInterval } from '../js/rules.js?v=85';
+import { BattleWorld } from '../js/world.js?v=86';
+import { createInitialSave, normalizeSave, recoveryInterval } from '../js/rules.js?v=86';
 import { STAGES } from '../js/data.js';
 
 function makeWorld(mastery = 0) {

@@ -1,6 +1,6 @@
 /** Branch styling consumes the shipped world-space gait and reaction tracks.
  * All distances below are right-facing battle pixels relative to the ground. */
-import { recruitPortrait } from './recruit-portrait.js?v=17';
+import { recruitPortrait } from './recruit-portrait.js?v=18';
 import { HERO_CLASSES } from './gear.js?v=6';
 import { createGait, gaitActorFor, gaitPose, gaitDrawOps, rigOf, gaitContactPoint } from './gait.js?v=65';
 import { combatReactionView, articulatedReaction } from './combat-reaction-art.js?v=65';
@@ -68,7 +68,7 @@ function makeLook(unit,selection,previewBranch) {
   return { job, branch, preview:isPreview && branch!==earned, robe,
     frame:valid(selection.frame,3,peer?(seed>>>9)%4:1),
     face:valid(selection.face,7,peer?faces[seed%faces.length]:0), hair:valid(selection.hair,3,portrait?-1:0,-1),
-    glasses:typeof selection.glasses==='boolean'?selection.glasses:portrait?.variant===1,
+    glasses:!portrait && selection.glasses===true,
     portrait:portrait?{...portrait}:null };
 }
 

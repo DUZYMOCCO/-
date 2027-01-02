@@ -1,9 +1,10 @@
+import { PAINTED_RECRUIT_ASSET, paintedFace, portraitEarring } from './recruit-painted-faces.js?v=1';
+export { portraitEarring } from './recruit-painted-faces.js?v=1';
 import { isShinobiWeapon, isShinobiRole, shinobiRoleForGender } from './shinobi.js?v=1';
 const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
 const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
 const FEMALE_ROW = { soldier:0, archer:1, onmyoji:2, kunoichi:3 };
 
-export { fittedPortraitGlasses, fittedPortraitGlassesUrl } from './recruit-glasses-fit.js?v=2';
 const addedColumn = (role, tile) => tile - (role === 'kunoichi' ? 1 : 12);
 function isAddedFace(role, tile) {
   const col = addedColumn(role, tile);
@@ -11,6 +12,9 @@ function isAddedFace(role, tile) {
 }
 
 export function recruitPortraitAsset({role,tile}) {
+  const painted=paintedFace({role,tile});
+  if (painted) return {file:PAINTED_RECRUIT_ASSET.split('/')[1]+'.webp',
+    x:painted.col*100,y:painted.row*100,cols:2,rows:2};
   const row = FEMALE_ROW[role];
   const added = row !== undefined && (role === 'kunoichi' ? tile >= 1 : tile >= 12);
   return added
@@ -39,6 +43,9 @@ function seedFor(id) {
 }
 
 function validAppearance(p, role, gender) {
+  const paint=paintedFace(p);
+  if (paint) return p.role===role && (!gender || gender===paint.gender) &&
+    (p.variant===0 || !!portraitEarring(p));
   if (isShinobiRole(role)) {
     return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile <= (role==='kunoichi'?4:0) && (p.variant === 0 || (isAddedFace(role, p.tile) && p.variant === 1));
   }
@@ -57,12 +64,12 @@ export function recruitPortrait(unit) {
 function candidates(unit, role) {
   const gender = portraitGender(unit);
   const seed = seedFor(unit.id);
-  const count = role === 'kunoichi' ? 5 : role === 'shinobi' ? 1 : 16;
+  const baseCount = role === 'kunoichi' ? 5 : role === 'shinobi' ? 1 : 16;
+  const count = unit.recruitStyle && (role==='soldier' || role==='archer') ? 18 : baseCount;
   const tiles = Array.from({ length: count }, (_, i) => i)
-    .filter(tile => isShinobiRole(role) || !gender || FEMALE[role].includes(tile) === (gender === 'female'));
+    .filter(tile=>validAppearance({role,tile,variant:0},role,gender));
   const start = seed % tiles.length;
-  // Compare every base before reusing a face with an accessory. Added faces
-  // offer fitted glasses only; legacy accessory positions stay untouched.
+  // Try every base face before reusing one with an accessory.
   const order = tiles.map((_,i)=>tiles[(start+i)%tiles.length]);
   return [0,1,2,3].flatMap(variant =>
     order.map(tile=>({role,tile,variant})).filter(p=>validAppearance(p,role,gender)));
@@ -90,12 +97,15 @@ export function assignRosterPortraits(roster) {
     (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
   for (const [unit, role] of pending) {
     const compatible = candidates(unit, role);
-    const fresh = compatible.find(face => face.variant === 0 && !reservedBases.has(`${role}:${face.tile}`));
-    // The draw generates a style before portrait allocation. Let roughly one in
-    // four eligible new candidates wear glasses without changing the base tile.
-    const glasses = fresh && unit.recruitStyle && isAddedFace(role, fresh.tile)
-      && ((seedFor(unit.id) >>> 14) & 3) === 0 ? { ...fresh, variant: 1 } : null;
-    const p = glasses || fresh
+    const unclaimedBase = face => face.variant===0 && !reservedBases.has(face.role+':'+face.tile);
+    const seed=seedFor(unit.id);
+    const painted = unit.recruitStyle && (seed>>>15)%3===0
+      ? compatible.find(face=>paintedFace(face) && unclaimedBase(face)) : null;
+    const fresh = painted || compatible.find(unclaimedBase);
+    const selected = fresh && paintedFace(fresh) && ((seed>>>18)&1)
+      ? {...fresh,variant:((seed>>>17)&1) && paintedFace(fresh).gender==='female' ? 3 : 2} : fresh;
+    const p = selected
+      || compatible.find(face => face.variant!==1 && !reserved.has(appearanceKey(face)))
       || compatible.find(face => !reserved.has(appearanceKey(face)))
       || compatible[0];
     if (!p) continue;

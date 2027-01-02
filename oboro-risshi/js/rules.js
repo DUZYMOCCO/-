@@ -1,7 +1,7 @@
 import { normalizeSecretArt } from './secret-arts.js?v=66';
 import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, SECRET_SEAL_STACK_MAX } from './rare-boss-loot.js?v=66';
 import { normalizeSpecialization, settleSpecializationProgress } from './specialization.js?v=66';
-import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=17';
+import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=18';
 import {
   isShinobiWeapon,
   NINJA_WEAPONS,
@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=85';
+} from './data.js?v=86';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=85';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=86';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;

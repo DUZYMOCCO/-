@@ -1,4 +1,3 @@
-import { drawPortraitFrame } from './recruit-glasses-field.js?v=2';
 // Independent, transparent recruit heads keyed to the saved portrait identity.
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
 
@@ -150,10 +149,7 @@ export class RecruitFieldHeads {
     if(tone==='pallor')ctx.filter='grayscale(0.88) brightness(0.76)';
     if(tone==='flash')ctx.filter='brightness(0) invert(1)';
     ctx.drawImage(image,...art.rect,-w*art.neck[0],-h*art.neck[1],w,h);
-    if(unit.appearance.variant===1&&tone!=='flash') {
-      const [a,b]=art.eyes.map(([x,y])=>({x:(x-art.neck[0])*w,y:(y-art.neck[1])*h}));
-      drawPortraitFrame(ctx,a,b,unit.appearance);
-    }
+
     ctx.restore();
     // Repaint only the real existing collar and occasional foreground hand /
     // bow string. All use this exact source frame (never a generic collar).

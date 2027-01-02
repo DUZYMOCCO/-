@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { createInitialSave } from '../js/rules.js?v=46';
 import { STAGES } from '../js/data.js?v=13';
 import { BattleWorld } from '../js/world.js?v=65';
-import { BRANCHES, FRAMES, ROBES, branchPose, dressFormation, offset, releasedArrow, fieldLook, dressPreview, earnedVisualBranch } from '../js/branch-pose.js?v=69';
-import { FACES, headScale } from '../js/branch-art.js?v=69';
+import { BRANCHES, FRAMES, ROBES, branchPose, dressFormation, offset, releasedArrow, fieldLook, dressPreview, earnedVisualBranch } from '../js/branch-pose.js?v=70';
+import { FACES, headScale } from '../js/branch-art.js?v=70';
 import { stepGaitWorld } from '../js/gait.js?v=65';
 import { captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=65';
-import { recruitPortrait } from '../js/recruit-portrait.js?v=17';
+import { recruitPortrait } from '../js/recruit-portrait.js?v=18';
 
 const approx=(a,b)=>assert.ok(Math.abs(a-b)<1e-6, [a,b].join(' != '));
 

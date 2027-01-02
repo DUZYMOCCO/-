@@ -1,5 +1,5 @@
+import { drawRecruitEarring, paintedFace, PAINTED_RECRUIT_ASSET, portraitEarring } from './recruit-painted-faces.js?v=1';
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
-import { fittedPortraitGlasses } from './recruit-glasses-fit.js?v=2';
 
 // neck, screen-left and screen-right pupils (atlas cell pixels), then the ink
 // contour in the original 160px roster. A reflected contour keeps the face forward.
@@ -69,26 +69,28 @@ const headWidth={
 };
 
 export const PORTRAIT_SHEETS={
-  field:'sprites/recruit-field-heads',
+  field:'sprites/recruit-field-heads', painted:PAINTED_RECRUIT_ASSET,
   ...Object.fromEntries(Object.keys(contours).map(role=>[role,'portraits/recruits-'+role])),
 };
 const paths=new Map();
-const pupilsByFace=new Map();
-function legacyLensPupils(role,tile) {
-  const key=role+':'+tile;
-  if (pupilsByFace.has(key)) return pupilsByFace.get(key);
-  const fit=fittedPortraitGlasses({role,tile,variant:1});
-  if (!fit) return null;
-  const angle=fit.angle*Math.PI/180;
-  const dx=Math.cos(angle)*fit.gap*.5,dy=Math.sin(angle)*fit.gap*.5;
-  const measured=[fit.x-dx,fit.y-dy,fit.x+dx,fit.y+dy].map(n=>n*160/256);
-  pupilsByFace.set(key,measured);
-  return measured;
-}
 export function rosterHead(c,images,look) {
   const {role,tile,variant}=look.portrait;
-  const cell=contours[role][tile];
-  let left,right,mirrored=false,lensLeft,lensRight;
+  const paint=paintedFace(look.portrait);
+  if(paint) {
+    const [x,y,l,a,r,b,width,outline]=paint.head;
+    const flip=(l+r)/2<x?-1:1, scale=19.6/width;
+    c.save();c.scale(scale*flip,scale);c.translate(-x,-y);
+    if(!paths.has(outline))paths.set(outline,new Path2D('M'+outline+'Z'));
+    c.clip(paths.get(outline));
+    c.drawImage(images.painted,paint.col*256,paint.row*256,256,256,0,0,256,256);
+    drawRecruitEarring(c,portraitEarring(look.portrait));
+    c.restore();
+    let left={x:flip*(l-x)*scale,y:(a-y)*scale},right={x:flip*(r-x)*scale,y:(b-y)*scale};
+    if(flip<0)[left,right]=[right,left];
+    return {left,right};
+  }
+  const cell=contours[role]?.[tile];
+  let left,right;
   if(cell) {
     const [x,y,l,a,r,b,outline]=cell;
     const flip=(l+r)/2<x?-1:1, scale=19.6/Math.max(y-crownY[role][tile],headWidth[role][tile]);
@@ -99,7 +101,6 @@ export function rosterHead(c,images,look) {
     c.drawImage(img,tile%4*n,Math.floor(tile/4)*n,n,n,0,0,n,n);
     if(variant===2){
       c.fillStyle='#35251e';c.beginPath();c.arc(r,b+19,3,0,7);c.fill();
-      c.lineWidth=3;c.strokeStyle='#efc466';c.beginPath();c.ellipse(l-14,a+32,6,9,0,0,7);c.stroke();
     }else if(variant===3){
       c.translate(l-17,a-19);c.rotate(.57);c.fillStyle='#913848';c.fillRect(0,0,23,8);
       c.strokeStyle='#c28b69';c.lineWidth=2;c.strokeRect(0,0,23,8);
@@ -107,15 +108,7 @@ export function rosterHead(c,images,look) {
     c.restore();
     left={x:flip*(l-x)*scale,y:(a-y)*scale};
     right={x:flip*(r-x)*scale,y:(b-y)*scale};
-    mirrored=flip<0;
-    if(mirrored)[left,right]=[right,left];
-    const fitted=look.glasses && legacyLensPupils(role,tile);
-    if (fitted) {
-      const [lx,ly,rx,ry]=fitted;
-      lensLeft={x:flip*(lx-x)*scale,y:(ly-y)*scale};
-      lensRight={x:flip*(rx-x)*scale,y:(ry-y)*scale};
-      if(mirrored)[lensLeft,lensRight]=[lensRight,lensLeft];
-    }
+    if(flip<0)[left,right]=[right,left];
   } else {
     const row=['soldier','archer','onmyoji','kunoichi'].indexOf(role);
     const {rect,neck:[x,y],eyes}=FIELD_HEADS[row*4+tile-(row===3?1:12)];
@@ -124,5 +117,5 @@ export function rosterHead(c,images,look) {
     c.drawImage(images.field,...rect,-x*w,-y*h,w,h);
     [left,right]=eyes.map(([a,b])=>({x:(a-x)*w,y:(b-y)*h}));
   }
-  return {left,right,mirrored,lensLeft:lensLeft||left,lensRight:lensRight||right};
+  return {left,right};
 }

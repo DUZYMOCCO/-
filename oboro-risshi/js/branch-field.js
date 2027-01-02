@@ -1,5 +1,5 @@
-import { paintBranch, artReady } from './branch-art.js?v=69';
-import { branchPose, releasedArrow } from './branch-pose.js?v=69';
+import { paintBranch, artReady } from './branch-art.js?v=70';
+import { branchPose, releasedArrow } from './branch-pose.js?v=70';
 
 // A live skeleton never enters NightArt's immutable sprite/material cache.
 // Reuse the same pose, alpha and hand marks for the shadow, body and projectiles.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=17';
+import { assignRosterPortraits, portraitEarring, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=18';
 import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=44';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
@@ -133,26 +133,31 @@ test('fitted new glasses preserve the selected face with individually drawn lens
   assert.ok(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).angle < -13);
 });
 
-test('already assigned duplicates survive; new candidate glasses roll without replacing base art', () => {
+test('saved eye variations retain their identity; new painted recruits get measured ear pieces', () => {
   const preserved = {role:'archer',tile:10,variant:1};
   const legacy = ['a','b'].map(id => ({id,gender:'female',weapon:'bow',appearance:preserved}));
-  assert.deepEqual(assignRosterPortraits(legacy), legacy);
-  let glasses = 0;
-  for (let i = 0; i < 100; i++) {
-    const cell = { id:'draw'+i,gender:'female',weapon:'bow' };
-    const [plain] = assignRosterPortraits([cell]);
-    const [draw] = assignRosterPortraits([{...cell,recruitStyle:'steady'}]);
-    assert.equal(draw.appearance.tile,plain.appearance.tile);
-    if (draw.appearance.variant === 1) {
-      glasses++;
-      assert.ok(draw.appearance.tile >= 12);
-      assert.deepEqual(recruitPortrait(draw),draw.appearance);
-      assert.deepEqual(assignRosterPortraits(JSON.parse(JSON.stringify([draw]))),[draw]);
+  assert.deepEqual(assignRosterPortraits(legacy),legacy);
+  const styles=new Set(), tiles=new Set();
+  for (let i=0;i<300;i++) {
+    const gender=i%2===0?'female':'male', weapon=gender==='female'?'bow':'katana';
+    const [c]=assignRosterPortraits([{id:'draw'+i,gender,weapon,recruitStyle:'steady'}]);
+    const a=c.appearance;
+    assert.notEqual(a.variant,1,'new recruits do not get an eyewear overlay');
+    if(a.tile>=16) {
+      tiles.add(a.role+':'+a.tile);
+      assert.equal(recruitPortraitAsset(a).file,'recruits-painted-v1.webp');
+      if (portraitEarring(a)) styles.add(portraitEarring(a).shape);
+      assert.deepEqual(assignRosterPortraits(JSON.parse(JSON.stringify([c]))),[c]);
     }
   }
-  assert.ok(glasses > 0 && glasses < 25);
+  assert.equal(tiles.size,4);
+  assert.deepEqual(styles,new Set(['stud','drop']));
+  assert.equal(portraitEarring({role:'archer',tile:9,variant:2}),null);
+  assert.equal(portraitEarring({role:'soldier',tile:17,variant:3}),null);
+  assert.equal(portraitEarring({role:'archer',tile:16,variant:0}),null);
+  assert.deepEqual(portraitEarring({role:'archer',tile:16,variant:3}),{x:102,y:109,shape:'drop'});
 });
-import { frameGeometry, handDrawnGlasses, portraitFrameStyle } from '../js/recruit-glasses-fit.js';
+import { fittedPortraitGlasses, fittedPortraitGlassesUrl, frameGeometry, handDrawnGlasses, portraitFrameStyle } from '../js/recruit-glasses-fit.js';
 test('all 52 eligible faces have a stable, face-specific perspective and frame', () => {
   const urls = new Set(), counts = {round:0, angular:0, vermilion:0};
   for(const role of ['soldier','archer','onmyoji','kunoichi']) {
