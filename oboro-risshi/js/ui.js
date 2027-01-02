@@ -1,3 +1,4 @@
+import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { OBORO_BUILD_VERSION } from './build-version.js?v=63';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=36';
@@ -224,20 +225,10 @@ function sealGlyphFor(speaker) {
 }
 
 function applySpeakerVisual(imgEl, sealEl, speaker) {
-  const url = portraitUrlFor(speaker);
-  if (url) {
-    if (imgEl) {
-      imgEl.src = url;
-      imgEl.classList.remove('oboro-hidden');
-    }
-    if (sealEl) sealEl.classList.add('oboro-hidden');
-  } else {
-    if (imgEl) imgEl.classList.add('oboro-hidden');
-    if (sealEl) {
-      sealEl.textContent = sealGlyphFor(speaker);
-      sealEl.classList.remove('oboro-hidden');
-    }
-  }
+  showStorySpeaker(imgEl, sealEl, {
+    url: portraitUrlFor(speaker) || storyPortraitUrl(speaker),
+    glyph: sealGlyphFor(speaker),
+  });
 }
 
 function weaponIcon(w) {
