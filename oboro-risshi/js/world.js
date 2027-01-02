@@ -1,3 +1,4 @@
+import { bowLaunchFor } from './bow-visual.js?v=1';
 import { recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
@@ -9,7 +10,7 @@ import { heroReleasePoint } from './hero-kit.js?v=1';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=7';
 
-import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=11';
+import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=12';
 import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=9';
 import {
   isShinobiWeapon, NINJA_WEAPONS, NINJA_TOOLS, ALLY_HEAL,
@@ -169,6 +170,7 @@ export class BattleWorld {
       actionAnim: 0,
       actionDuration: 0,
       pendingRelease: null,
+      bowAimAngle: 0,
       releasePose: false,
       smokeStepCooldown: 0,
       smokeStepTimer: 0,
@@ -958,6 +960,7 @@ export class BattleWorld {
     p.facingX = facingX;
     p.facingAngle = aimAxis;
     p.slashAngle = aim;
+    p.bowAimAngle = aim;
     p.releasePose = false;
     p.slashCooldown = primary.cooldown;
     p.slashAnim = 0;
@@ -1003,6 +1006,7 @@ export class BattleWorld {
       life: primary.range / speed,
       radius: primary.radius || 6,
     };
+    if (rel.type === 'arrow') proj.bowLaunch = bowLaunchFor(p, 'hero', rel.facingX, rel.angle, proj.life);
     this.projectiles.push(proj);
     this.spawnBurst(point.x, point.y, rel.type === 'ofuda' ? '#38bdf8' : '#f1f5f9', 4, 65, 2.6);
     if (rel.type === 'ofuda') sfx.talisman();
@@ -1967,11 +1971,15 @@ export class BattleWorld {
       if (d > sk.range + (target.radius || 16)) return false;
       a.skillTimer = sk.cooldown;
       a.swingAnim = 0.24;
+      const dir = Math.cos(ang) >= 0 ? 1 : -1;
+      // Existing skill hits/volley timing stays immediate; show release cell instead of carry.
+      a.attackMotion = { key:'bow', dir, elapsed:ALLY_MOTIONS.bow.windup, target:null };
+      const bowLaunch = bowLaunchFor(a, 'ally', dir, ang, 1.15);
       for (let i = 0; i < sk.arrows; i++) {
         const off = (i - (sk.arrows - 1) * 0.5) * sk.spread;
         const sa = ang + off;
         this.projectiles.push({
-          team: 'ally', kind: 'arrow', owner: a,
+          team: 'ally', kind: 'arrow', owner: a, bowLaunch,
           x: a.x, y: a.y - 10,
           vx: Math.cos(sa) * 410, vy: Math.sin(sa) * 410,
           speed: 410, dmg: a.atk * sk.mult,
@@ -1990,7 +1998,7 @@ export class BattleWorld {
       this.projectiles.push({
         team: 'ally',
         kind: a.weapon === 'talisman' ? 'talisman' : 'arrow',
-        bowReleaseDir: a.attackMotion?.key === 'bow' ? a.attackMotion.dir : 0,
+        bowLaunch: a.weapon === 'bow' ? bowLaunchFor(a, 'ally', a.attackMotion?.dir ?? a.facingX, angle, 1.15) : undefined,
         owner: a,
         x: a.x,
         y: a.y - 10,
@@ -2461,7 +2469,9 @@ export class BattleWorld {
           e.atkTimer = e.atkCooldown;
           e.swingAnim = 0.24;
           if (e.weapon === 'bow' || e.weapon === 'foxfire') {
+            if (e.weapon === 'bow') e.bowShotDir = Math.cos(e.facingAngle) >= -.02 ? 1 : -1;
             this.projectiles.push({
+              bowLaunch: e.weapon === 'bow' ? bowLaunchFor(e, 'enemy', e.bowShotDir, e.facingAngle, 1.65) : undefined,
               team: 'enemy',
               kind: e.weapon === 'foxfire' ? 'foxfire' : 'enemy_arrow',
               x: e.x,
