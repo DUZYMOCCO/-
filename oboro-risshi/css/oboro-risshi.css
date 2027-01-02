@@ -2465,3 +2465,33 @@ dialog.ob-branch-room {
   .ob-fitting { gap: 3px; }
   .ob-branch-room select, .ob-branch-room button { padding: 4px 7px; }
 }
+
+/* Permanent paths, separate from the temporary costume fitting room. */
+.ob-path-dialog {
+  box-sizing: border-box;
+  width: min(33rem, calc(100% - 24px));
+  max-height: min(85dvh, calc(100% - 20px));
+  overflow-y: auto;
+  border: 1px solid #9c7854;
+  border-radius: 12px;
+  padding: clamp(10px, 3vw, 18px);
+  color: #f3e9d6;
+  background: #251b17;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ob-path-dialog::backdrop { background: #100906c9; }
+.ob-path-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.ob-path-head h2 { margin: 0; font-size: 18px; }
+.ob-path-head p { margin: 3px 0 8px; color: #e2d2b9; }
+.ob-path-list { display: grid; gap: 7px; }
+.ob-path-card { border: 1px solid #584238; padding: 8px 10px; border-radius: 7px; }
+.ob-path-card h3 { margin: 0; font-size: 15px; color: #ffe1a5; }
+.ob-path-card p { margin: 2px 0; overflow-wrap: anywhere; }
+.ob-path-card button { margin-top: 5px; }
+.ob-path-confirm { margin-top: 8px; padding: 8px; background: #412c1e; }
+.ob-path-confirm p { margin: 0 0 5px; }
+.ob-path-confirm > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ob-path-notice { margin: 6px 0 0; color: #ffd996; }
+.ob-path-notice:empty { display: none; }
+.ob-path-trigger { margin: 4px 0; }

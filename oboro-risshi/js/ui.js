@@ -1,6 +1,7 @@
 import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { OBORO_BUILD_VERSION } from './build-version.js?v=65';
+import { chooseSpecialization, specializationOptions } from './specialization.js?v=1';
 import { openBranchRoom } from './branch-room.js?v=65';
 import { dressFormation } from './branch-pose.js?v=65';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=65';
@@ -440,6 +441,7 @@ export class OboroApp {
                 <span>武法鍛錬</span>
                 <span id="ob-stats-brief" style="font-size:10px; color:#d6cbb8; font-weight:600;"></span>
               </div>
+              <button id="ob-hero-path-open" class="ob-btn ghost ob-path-trigger" aria-haspopup="dialog" type="button">クラスアップ</button>
               <div id="ob-soldier-weapons" class="oboro-hidden">
                 <label for="ob-soldier-weapon">兵士の主武器</label>
                 <select id="ob-soldier-weapon" class="ob-btn ghost" aria-describedby="ob-soldier-weapon-detail">
@@ -638,6 +640,22 @@ export class OboroApp {
         </section>
 
         <!-- 鍛冶タイミング（軍議の鍛冶のみ・音なしでも遊べる） -->
+        <dialog class="ob-path-dialog" id="ob-path-dialog" aria-labelledby="ob-path-title">
+          <div class="ob-path-head">
+            <div><h2 id="ob-path-title">クラスアップ</h2><p id="ob-path-hint"></p></div>
+            <button class="ob-btn ghost" id="ob-path-close" type="button">閉じる</button>
+          </div>
+          <div class="ob-path-list" id="ob-path-list"></div>
+          <div class="ob-path-confirm" id="ob-path-confirm-box" role="region" aria-label="クラスアップを選ぶ確認" hidden>
+            <p id="ob-path-confirm-text"></p>
+            <div>
+              <button class="ob-btn ghost" id="ob-path-cancel" type="button">見直す</button>
+              <button class="ob-btn gold" id="ob-path-confirm" type="button">この職に進む</button>
+            </div>
+          </div>
+          <p class="ob-path-notice" id="ob-path-notice" role="status"></p>
+        </dialog>
+
         <dialog class="ob-training-dialog" id="ob-training-dialog" aria-labelledby="ob-training-title">
           <h2 id="ob-training-title">鍛錬の確認</h2>
           <p id="ob-training-summary" aria-live="polite" aria-atomic="true"></p>
@@ -755,6 +773,7 @@ export class OboroApp {
             </div>
             <div class="ob-dialog-actions ob-peer-actions">
               <button class="ob-btn ghost" id="ob-peer-close" type="button">閉じる</button>
+              <button class="ob-btn ghost oboro-hidden" id="ob-peer-path-open" aria-haspopup="dialog" type="button">クラスアップ</button>
               <button class="ob-btn gold oboro-hidden" id="ob-peer-recruit" type="button">採用する</button>
             </div>
           </div>
@@ -898,6 +917,26 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-recruit-hire'), 'click', () => {
       const id = this.recruitCandidateId;
       if (id && !this.pendingRareReroll && !this.slotMutationPending && this.resolvePeerDetail({type:'candidate',id})) this.confirmRecruit(id);
+    });
+    this.addListener(this.container.querySelector('#ob-hero-path-open'), 'click', (e) => {
+      this.openSpecialization({ type: 'hero' }, e.currentTarget);
+    });
+    this.addListener(this.container.querySelector('#ob-peer-path-open'), 'click', (e) => {
+      const resolved = this.resolvePeerDetail();
+      if (resolved?.kind === 'peer') this.openSpecialization({ type: 'peer', id: resolved.unit.id }, e.currentTarget);
+    });
+    this.addListener(this.container.querySelector('#ob-path-close'), 'click', () => this.closeSpecialization());
+    this.addListener(this.container.querySelector('#ob-path-cancel'), 'click', () => this.cancelSpecializationChoice());
+    this.addListener(this.container.querySelector('#ob-path-confirm'), 'click', (e) => {
+      this.confirmSpecialization(e.currentTarget);
+    });
+    this.addListener(this.container.querySelector('#ob-path-dialog'), 'cancel', (e) => {
+      e.preventDefault();
+      if (this.specializationView?.choice) this.cancelSpecializationChoice();
+      else this.closeSpecialization();
+    });
+    this.addListener(this.container.querySelector('#ob-path-dialog'), 'keydown', (e) => {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
     });
     this.addListener(this.container.querySelector('#ob-training-cancel'), 'click', () => this.closeTrainingPreview());
     this.addListener(this.container.querySelector('#ob-training-dialog'), 'cancel', (e) => {
@@ -1582,7 +1621,7 @@ export class OboroApp {
 
   showScreen(name) {
     if (!this.el?.screens) return;
-    if (name !== 'camp') { this.closeTrainingPreview(false); this.closeRecruitBoard(false); }
+    if (name !== 'camp') { this.closeTrainingPreview(false); this.closeRecruitBoard(false); this.closeSpecialization(false); }
     Object.entries(this.el.screens).forEach(([k, el]) => {
       el.classList.toggle('oboro-hidden', k !== name);
     });
@@ -1725,6 +1764,161 @@ export class OboroApp {
     });
   }
 
+  specializationTarget(ref) {
+    return ref.type === 'peer' ? { type: 'peer', peerId: ref.id } : { type: 'hero' };
+  }
+
+  specializationDisplay(ref) {
+    const options = specializationOptions(this.save, this.specializationTarget(ref)).map(option => ({
+      ...option,
+      label: option.name,
+      detail: option.description,
+    }));
+    const current = options.find(option => option.selected);
+    return { options, currentId: current?.id, currentLabel: current?.label };
+  }
+
+  specializationSave(ref, id) {
+    const result = chooseSpecialization(this.save, this.specializationTarget(ref), id);
+    return result.ok ? result.save : null;
+  }
+
+  specializationInCamp() {
+    return Boolean(this.save && !this.world && !this.pendingBattleResult
+      && !this.el?.screens?.camp?.classList.contains('oboro-hidden'));
+  }
+
+  openSpecialization(ref, trigger) {
+    if (!this.specializationInCamp() || this.slotMutationPending || this.specializationView) return false;
+    const display = this.specializationDisplay(ref);
+    if (!display.options.length) return false;
+    this.specializationView = { ref, trigger, choice: null, notice: '' };
+    this.renderSpecialization();
+    const dialog = this.container.querySelector('#ob-path-dialog');
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    dialog.querySelector('#ob-path-close').focus();
+    return true;
+  }
+
+  closeSpecialization(restore = true) {
+    const view = this.specializationView;
+    if (!view) return;
+    this.specializationView = null;
+    this.container.querySelector('#ob-path-dialog')?.close();
+    if (restore && view.trigger?.isConnected) view.trigger.focus({ preventScroll: true });
+  }
+
+  renderSpecialization() {
+    const view = this.specializationView;
+    if (!view) return;
+    const q = selector => this.container.querySelector(selector);
+    const display = this.specializationDisplay(view.ref);
+    const actor = view.ref.type === 'peer'
+      ? this.save.roster.find(p => p.id === view.ref.id)?.name : '主人公';
+    q('#ob-path-title').textContent = `${actor || '同僚'}・クラスアップ`;
+    q('#ob-path-hint').textContent = display.currentLabel ? `現在の職：${display.currentLabel}` : '戦場で腕を磨き、次の職へ。';
+    q('#ob-path-notice').textContent = view.notice;
+    const list = q('#ob-path-list');
+    const offset = list.scrollTop;
+    const dialog = q('#ob-path-dialog');
+    const dialogOffset = dialog.scrollTop;
+    list.replaceChildren();
+    const make = (tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      return node;
+    };
+    for (const option of display.options) {
+      const card = document.createElement('section');
+      card.className = 'ob-path-card';
+      const title = make('h3', option.label);
+      if (display.currentId === option.id) title.append('　習得済み');
+      card.append(title, make('p', option.detail));
+      if (!display.currentId) {
+        const progress = make('p', `${option.progressLabel}：${Math.min(option.required, option.progress)}／${option.required}${option.eligible ? '　習得可能' : ''}`);
+        progress.className = 'ob-path-progress';
+        card.append(progress);
+      }
+      if (option.eligible && !display.currentId) {
+        const button = make('button', `${option.label}を選ぶ…`);
+        button.type = 'button';
+        button.className = 'ob-btn ghost';
+        button.dataset.pathId = option.id;
+        button.addEventListener('click', () => this.selectSpecialization(option.id));
+        card.append(button);
+      }
+      list.append(card);
+    }
+    list.scrollTop = offset;
+    dialog.scrollTop = dialogOffset;
+    const box = q('#ob-path-confirm-box');
+    box.hidden = !view.choice;
+    if (view.choice) {
+      q('#ob-path-confirm-text').textContent = `${view.choice.label}を習得します。あとから別の職には変更できません。`;
+    }
+  }
+
+  selectSpecialization(id) {
+    const view = this.specializationView;
+    if (!view || !this.specializationInCamp() || this.slotMutationPending) return false;
+    const display = this.specializationDisplay(view.ref);
+    const option = display.options.find(item => item.id === id);
+    if (!option?.eligible || display.currentId) return false;
+    view.choice = { id, label: option.label, save: this.save, slot: this.activeSlotId, session: this.slotSession };
+    view.notice = '';
+    this.renderSpecialization();
+    this.container.querySelector('#ob-path-cancel').focus();
+    return true;
+  }
+
+  cancelSpecializationChoice() {
+    const view = this.specializationView;
+    if (!view?.choice || this.slotMutationPending) return;
+    const id = view.choice.id;
+    view.choice = null;
+    this.renderSpecialization();
+    const options = [...this.container.querySelectorAll('[data-path-id]')];
+    (options.find(btn => btn.dataset.pathId === id) || this.container.querySelector('#ob-path-close')).focus();
+  }
+
+  async confirmSpecialization(button) {
+    const view = this.specializationView;
+    const choice = view?.choice;
+    if (!choice || !this.specializationInCamp() || this.slotMutationPending) return false;
+    if (button) button.disabled = true;
+    const reject = message => {
+      view.choice = null;
+      view.notice = message;
+      this.renderSpecialization();
+      this.container.querySelector('#ob-path-close').focus();
+      return false;
+    };
+    try {
+      return await this.runSlotMutation(() => {
+        if (this.specializationView !== view || view.choice !== choice || !this.specializationInCamp()) return false;
+        if (choice.save !== this.save || choice.slot !== this.activeSlotId || choice.session !== this.slotSession) {
+          return reject('状態が変わりました。もう一度選んでください。');
+        }
+        const nextSave = this.specializationSave(view.ref, choice.id);
+        if (!nextSave) return reject('この職にはまだ進めません。');
+        const tx = commitCampTransaction(this.save, nextSave, save => this.saveToActiveSlot(save));
+        if (!tx.ok) return reject(this.saveFailureNotice('保存できませんでした。職は変わっていません。'));
+        this.save = tx.save;
+        view.choice = null;
+        view.notice = `${choice.label}を習得した。`;
+        this.renderCamp();
+        if (view.ref.type === 'peer') this.renderPeerDetail();
+        this.renderSpecialization();
+        this.container.querySelector('#ob-path-close').focus();
+        sfx.click();
+        return true;
+      });
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   changeSoldierWeapon(id) {
     if (!this.save || this.world || this.pendingBattleResult || this.el?.screens?.camp?.classList.contains('oboro-hidden')) return false;
     if (this.useSlotWriteLock && !this.slotMutationInside) {
@@ -1770,6 +1964,12 @@ export class OboroApp {
     this.container.querySelector('#ob-hou-lv').textContent = stats.houLevel;
     const heroClassKey = heroClassOf(this.save);
     const heroClassInfo = heroClassDef(heroClassKey);
+    const heroPath = this.container.querySelector('#ob-hero-path-open');
+    if (heroPath) {
+      const path = this.specializationDisplay({ type: 'hero' });
+      heroPath.textContent = path.currentLabel || 'クラスアップ';
+      heroPath.hidden = !path.options.length;
+    }
     const briefAtk = heroClassKey === 'caster'
       ? `符 ${stats.talismanDmg}×${stats.talismanCount} / 結界 +${stats.barrierHeal}`
       : heroClassKey==='shinobi'
@@ -1839,7 +2039,7 @@ export class OboroApp {
       };
       badge(p.epithet, 'ob-epithet');
       title.append(p.name);
-      badge(sk?.shortTag, 'ob-peer-skill');
+      badge(this.specializationDisplay({ type: 'peer', id: p.id }).currentLabel || sk?.shortTag, 'ob-peer-skill');
       badge(healLv ? `癒${healLv}` : '', 'ob-peer-mastery');
       badge(trapLv ? `罠${trapLv}` : '', 'ob-peer-mastery');
       const meta = document.createElement('div');
@@ -2400,6 +2600,12 @@ export class OboroApp {
 
     titleEl.textContent = `${kind === 'candidate' ? '補充候補・' : ''}${info.displayName}`;
     q('#ob-peer-sub').textContent = `${info.roleLabel}・${info.weaponLabel}　生存${info.survived}戦・討${info.kills}`;
+    const pathButton = q('#ob-peer-path-open');
+    if (pathButton) {
+      const path = kind === 'peer' ? this.specializationDisplay({ type: 'peer', id: unit.id }) : null;
+      pathButton.classList.toggle('oboro-hidden', !path?.options.length);
+      pathButton.textContent = path?.currentLabel || 'クラスアップ';
+    }
     const portraitHost = q('#ob-peer-portrait');
     if (portraitHost) setRecruitPortrait(portraitHost, info.portrait);
 
@@ -2884,7 +3090,8 @@ export class OboroApp {
       onFinish: (result) => { if (this.world === battle) this.onBattleFinish(result); },
     });
     this.world = battle;
-    if(this.costumes?.size) dressFormation(this.world,this.costumes);
+    dressFormation(this.world, this.costumes);
+    this.battleSpecializationLabel = this.specializationDisplay({ type: 'hero' }).currentLabel;
     this.world.visible = !document.hidden;
     this._retreatShown = null;
     const job = heroClassDef(heroClassOf(this.save)).id;
@@ -3375,7 +3582,8 @@ export class OboroApp {
     const p = w.player;
     const st = w.stats;
     if (force) {
-      this.container.querySelector('#ob-hud-rank').textContent = st.rank.title;
+      this.container.querySelector('#ob-hud-rank').textContent = this.battleSpecializationLabel
+        ? `${st.rank.title}・${this.battleSpecializationLabel}` : st.rank.title;
       this.container.querySelector('#ob-hud-harmony').textContent = st.harmony.label;
     }
     this.container.querySelector('#ob-hud-hp-text').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
