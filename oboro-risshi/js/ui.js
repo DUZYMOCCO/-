@@ -2227,7 +2227,13 @@ export class OboroApp {
       this.el.modalExplore?.classList.remove('oboro-hidden');
     };
 
-    const sceneKey = `${nodeId}_${tod}`;
+    const flags = this.save.story?.flags || {};
+    const variant = nodeId === 'katsura' && tod === 'day' && flags.katsuraVisited ? 'return'
+      : nodeId === 'kaji' && flags.burnedFurnace ? 'burned'
+      : nodeId === 'kaji' && flags.furnacePurified ? 'purified'
+      : nodeId === 'oborokyo' && ((this.save.story?.clues.length || 0) >= 5 ||
+        (flags.furnacePurified && flags.mioConfessed)) ? 'revealed' : '';
+    const sceneKey = `${nodeId}_${tod}${variant ? '_' + variant : ''}`;
     const seenScenes = this.save.story?.seenScenes || [];
     if (!seenScenes.includes(sceneKey) && scene.lines?.length) {
       const currentSlot = this.activeSlotId, currentSession = this.slotSession;

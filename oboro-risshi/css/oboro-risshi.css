@@ -2500,3 +2500,19 @@ dialog.ob-branch-room {
 .ob-path-master h3 { margin: 0; font-size: 15px; color: #ffe1a5; }
 .ob-path-master p { margin: 2px 0; }
 .ob-path-master button { margin-top: 5px; }
+
+/* The path sheet uses the horizontal room on a phone without obscuring its close control. */
+.ob-path-dialog { position: fixed; inset: 0; margin: auto; height: fit-content; }
+#ob-end-retry[hidden], .ob-path-dialog [hidden] { display: none !important; }
+@media (orientation: landscape) and (min-width: 620px) {
+  .ob-path-dialog[open] {
+    width: min(43rem, calc(100% - 26px));
+    max-height: calc(100dvh - 20px);
+    display: grid;
+    grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
+    gap: 8px;
+    align-items: start;
+  }
+  .ob-path-head, .ob-path-confirm, .ob-path-notice { grid-column: 1 / -1; }
+  .ob-path-master { margin-top: 0; }
+}

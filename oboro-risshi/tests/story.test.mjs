@@ -83,7 +83,7 @@ test('all four endings are reachable through evaluateEnding', () => {
   assert.equal(Object.keys(ENDINGS).length, 4);
   const base = createInitialSave();
 
-  const iron = evaluateEnding({ ...base, story: { ...base.story, clues: Object.keys(CLUES) } }, 'iron');
+  const iron = evaluateEnding({ ...base, clearedStages: [5], story: { ...base.story, clues: Object.keys(CLUES) } }, 'iron');
   assert.equal(iron.id, 'iron_age');
 
   const quiet = evaluateEnding({ ...base, story: { ...base.story, clues: Object.keys(CLUES) } }, 'quiet');
