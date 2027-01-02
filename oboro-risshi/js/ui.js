@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=55';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=56';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -627,8 +627,10 @@ export class OboroApp {
           <div class="ob-recruit-layout">
             <section id="ob-recruit-list" aria-label="候補一覧"></section>
             <section id="ob-recruit-comparison" aria-label="候補の能力">
-              <h3 id="ob-recruit-name"></h3>
-              <p id="ob-recruit-reference"></p>
+              <div class="ob-recruit-identity">
+                <span class="ob-recruit-portrait ob-recruit-portrait-focus" id="ob-recruit-face" aria-hidden="true" hidden></span>
+                <div><h3 id="ob-recruit-name"></h3><p id="ob-recruit-specialty"></p><p id="ob-recruit-reference"></p></div>
+              </div>
               <svg id="ob-recruit-radar" viewBox="0 0 176 176" role="img" aria-label="候補と同職の参考平均。数値は下の表"></svg>
               <table class="ob-recruit-table" id="ob-recruit-table">
                 <thead><tr><th scope="col">能力</th><th scope="col">候補</th><th scope="col">同職平均</th><th scope="col">差</th></tr></thead>
@@ -1832,7 +1834,11 @@ export class OboroApp {
     const q = sel => this.container.querySelector(sel);
     const svg = q('#ob-recruit-radar'), rows = q('#ob-recruit-values');
     const hire = q('#ob-recruit-hire');
-    q('#ob-recruit-name').textContent = cand ? `${cand.name} ・ ${peerDetailInfo(cand).weaponLabel}` : '候補を引くと能力を比較できます';
+    const info = cand && peerDetailInfo(cand);
+    q('#ob-recruit-name').textContent = cand ? cand.name : '候補を引くと能力を比較できます';
+    q('#ob-recruit-specialty').textContent = info
+      ? [info.roleLabel,info.weaponLabel,RECRUIT_STYLE_LABELS[cand.recruitStyle]].filter(Boolean).join(' ・ ') : '';
+    setRecruitPortrait(q('#ob-recruit-face'), info?.portrait);
     const ref = cand && recruitRadarReference(cand);
     q('#ob-recruit-reference').textContent = ref
       ? `金：候補　青：同職の参考平均（通常抽選の固定サンプル ${ref.n}人）` : '';
@@ -1955,7 +1961,11 @@ export class OboroApp {
         name.textContent = `${weaponIcon(peerSoldierSpecialty(cand) || cand.weapon)} ${cand.name}`;
         const meta = document.createElement('span');
         meta.className = 'ob-cand-meta';
-        meta.textContent = `${info.roleLabel}・${info.weaponLabel}　HP${info.hp.effective} 攻${info.atk.effective}`;
+        meta.textContent = [info.roleLabel,info.weaponLabel].filter((part,i,all) => all.indexOf(part)===i).join('・');
+        const figures = document.createElement('span');
+        figures.className = 'ob-cand-figures';
+        figures.textContent = `　HP${info.hp.effective} 攻${info.atk.effective}`;
+        meta.append(figures);
         const tags = document.createElement('span');
         tags.className = 'ob-cand-tags';
         tags.textContent = [RECRUIT_STYLE_LABELS[cand.recruitStyle], info.skill?.name, ...info.mastery.map(m => `${m.label}Lv${m.level}`)].filter(Boolean).join('・')

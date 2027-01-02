@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { recruitReferenceSample, createInitialSave } from '../js/rules.js?v=42';
 import { STAGES } from '../js/data.js?v=13';
 import { BattleWorld } from '../js/world.js?v=48';
-import { recruitRadarValues, recruitRadarReference, rareRecruitStats } from '../js/ui.js?v=55';
+import { recruitRadarValues, recruitRadarReference, rareRecruitStats } from '../js/ui.js?v=56';
 import { peerClassOf } from '../js/gear.js?v=5';
 
 test('reference measures real distinct professions without touching a slot or random stream', () => {
