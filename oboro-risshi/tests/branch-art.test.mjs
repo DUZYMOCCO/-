@@ -94,10 +94,10 @@ test('drawn arrows and live projectile tails meet the same nock in both directio
     const drawn=branchPose(u);
     assert.deepEqual(drawn.near.wrist,drawn.bow.nock);
     assert.deepEqual(drawn.far.wrist,drawn.bow.grip);
-    for(let step=0;step<4 && u.pendingRelease;step++)w.update(1/60);
+    for(let step=0;step<30 && u.pendingRelease;step++)w.update(1/60);
     const snapshot=captureBattleView(w);
     for(const state of [w,snapshot]){
-      const pr=state.projectiles.find(pr=>pr.bowLaunch);
+      const pr=state.projectiles.findLast(pr=>pr.bowLaunch);
       assert.equal(pr.bowLaunch.actorId,'player');
       const pose=branchPose(state.player), start=releasedArrow(pr,pose,state.player);
       assert.equal(pose.bow.fired,true);

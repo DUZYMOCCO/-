@@ -833,6 +833,7 @@ export class OboroApp {
             <div class="ob-ending-title" id="ob-end-title">騒がしき朝</div>
             <div class="ob-ending-body" id="ob-end-body"></div>
             <div class="ob-ending-seen" id="ob-end-seen"></div>
+            <button class="ob-btn ghost" id="ob-end-retry" type="button" hidden>結末の保存を再試行</button>
             <button class="ob-btn gold" id="ob-end-close" type="button" style="width:100%;">地図へ戻って別の道を辿る</button>
           </div>
         </div>
@@ -2160,9 +2161,13 @@ export class OboroApp {
     this.renderForge();
   }
 
-  commitStorySave(nextSave) {
+  commitStorySave(nextSave, expected = this.save) {
     if (this.useSlotWriteLock && !this.slotMutationInside) {
-      return this.runSlotMutation(() => this.commitStorySave(nextSave));
+      return this.runSlotMutation(() => this.commitStorySave(nextSave, expected));
+    }
+    if (this.save !== expected) {
+      this.skillNotice = this.saveFailureNotice('ほかの変更が先に保存されました。もう一度選んでください。');
+      return false;
     }
     const tx = commitCampTransaction(this.save, nextSave, (save) => this.saveToActiveSlot(save));
     if (!tx.ok) {
@@ -2182,7 +2187,7 @@ export class OboroApp {
     const nextSave = { ...this.save, story: { ...cur, timeOfDay: nextTime } };
     const res = this.commitStorySave(nextSave);
     if (res && typeof res.then === 'function') {
-      return res.then(() => { this.renderCamp(); return true; });
+      return res.then(ok => { this.renderCamp(); return ok; });
     }
     this.renderCamp();
     return res;
@@ -2225,13 +2230,14 @@ export class OboroApp {
     const sceneKey = `${nodeId}_${tod}`;
     const seenScenes = this.save.story?.seenScenes || [];
     if (!seenScenes.includes(sceneKey) && scene.lines?.length) {
-      const nextSave = applyStoryAction(this.save, { sceneId: sceneKey });
-      const saved = this.commitStorySave(nextSave);
-      if (saved && typeof saved.then === 'function') {
-        saved.then(() => this.playDialogue(scene.lines, showExploreModal, '次へ'));
-      } else {
-        this.playDialogue(scene.lines, showExploreModal, '次へ');
-      }
+      const currentSlot = this.activeSlotId, currentSession = this.slotSession;
+      this.playDialogue(scene.lines, () => {
+        if (!this.save || this.activeNodeId !== nodeId ||
+            this.activeSlotId !== currentSlot || this.slotSession !== currentSession) return;
+        const saved = this.commitStorySave(applyStoryAction(this.save, { sceneId: sceneKey }));
+        if (saved && typeof saved.then === 'function') saved.then(showExploreModal);
+        else showExploreModal();
+      }, '次へ');
     } else {
       showExploreModal();
     }
@@ -2244,20 +2250,18 @@ export class OboroApp {
       this.startStage(node.stageId, {
         nodeId: node.id,
         timeOfDay: tod,
-        clearAction: { ...act, unlockNode: act.unlockNode || node.nextNodeId },
+        clearAction: { ...act, wonAt: node.id, unlockNode: act.unlockNode || node.nextNodeId },
         isFinal: Boolean(act.isFinal),
       });
       return true;
     }
+    if (!this.save || this.world || this.pendingBattleResult) return false;
+    if (act.kind === 'ending') return this.showEnding(evaluateEnding(this.save, act.stance));
     const previousSave = this.save;
-    const nextSave = applyStoryAction(previousSave, act);
+    const nextSave = applyStoryAction(previousSave, { ...act, rewardId: `${node.id}_${tod}_${act.id}` });
     const runNext = (ok) => {
       if (!ok) {
         this.renderCamp();
-        return;
-      }
-      if (act.kind === 'ending') {
-        this.showEnding(evaluateEnding(this.save, act.stance));
         return;
       }
       const outcome = getStoryActionOutcome(previousSave, this.save, act);
@@ -2358,7 +2362,7 @@ export class OboroApp {
     const seen = new Set(cur.endingsSeen || []);
     seen.add(ending.id);
     const nextSave = { ...this.save, story: { ...cur, endingsSeen: [...seen] } };
-    this.commitStorySave(nextSave);
+    const saved = (cur.endingsSeen || []).includes(ending.id) ? true : this.commitStorySave(nextSave);
 
     const codeEl = this.container.querySelector('#ob-end-code');
     const titleEl = this.container.querySelector('#ob-end-title');
@@ -2367,8 +2371,26 @@ export class OboroApp {
     if (codeEl) codeEl.textContent = ending.code;
     if (titleEl) titleEl.textContent = ending.title;
     if (bodyEl) bodyEl.innerHTML = ending.lines.map(l => `<p>${l}</p>`).join('');
-    if (seenEl) seenEl.textContent = `到達結末 ${seen.size} / ${Object.keys(ENDINGS).length}`;
+    const retry = this.container.querySelector('#ob-end-retry');
+    if (retry) retry.hidden = true;
+    if (seenEl) seenEl.textContent = '結末を記録中…';
     this.el.modalEnding?.classList.remove('oboro-hidden');
+    const finish = ok => {
+      if (titleEl?.textContent !== ending.title) return ok;
+      const count = this.save?.story?.endingsSeen?.length || 0;
+      if (seenEl) seenEl.textContent = ok
+        ? `到達結末 ${count} / ${Object.keys(ENDINGS).length}`
+        : this.saveFailureNotice('結末を保存できませんでした。');
+      if (retry) {
+        retry.hidden = ok;
+        retry.onclick = ok ? null : () => {
+          if (this.activeSlotId === slot && this.slotSession === session && this.save) this.showEnding(ending);
+        };
+      }
+      return ok;
+    };
+    const slot = this.activeSlotId, session = this.slotSession;
+    return saved && typeof saved.then === 'function' ? saved.then(finish) : finish(saved);
   }
 
   playDialogue(lines, onComplete, finalLabel = '出陣！') {
@@ -3339,7 +3361,7 @@ export class OboroApp {
     const meta = this.world?.meta;
     if (meta?.nodeId && result.won === true) {
       nextBattleSave = applyStoryAction(nextBattleSave, meta.clearAction ||
-        { unlockNode: meta.unlockNode, clues: meta.clues });
+        { wonAt: meta.nodeId, unlockNode: meta.unlockNode, clues: meta.clues });
     }
     const tx = slotMismatch
       ? { ok: false, save: this.save, reason: 'write_failed' }
