@@ -12,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=74';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=74';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=75';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=75';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';

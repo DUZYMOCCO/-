@@ -91,6 +91,24 @@ const FIELD_ACCOUNTS = {
   },
 };
 
+const FIRST_BATTLE_ORDERS = Object.freeze({
+  soldier: '撤退命令までは絶対に引くな！ お前が崩れたら隊が崩壊する。',
+  archer: '兵の背から、脇へ回る敵を射落とせ。仲間が倒れたら、お前が駆けつけるんだ！',
+  caster: '兵の後ろで結界を張れ。傷が深くなる前に癒やせ。妖が出たら、お前の符で道を開け！',
+  shinobi: '忍びは正面で張り合うな。横から手裏剣でかき回せ。煙を焚いて、味方の退き道を空けるんだ！',
+});
+
+export function battleIntroForRole(stage, heroClass) {
+  const lines = stage?.introLines || [];
+  if (stage?.id !== 1 || !Object.hasOwn(FIRST_BATTLE_ORDERS, heroClass)) return lines;
+  const order = { speaker: '藤堂 厳', text: FIRST_BATTLE_ORDERS[heroClass] };
+  const [opening, following, ...rest] = lines;
+  if (!opening) return [order];
+  // Replace the generic drill on direct entry; on the story route retain its field line.
+  if (following?.speaker === '藤堂 厳') return [opening, order, ...rest];
+  return [opening, order, ...lines.slice(1)];
+}
+
 export function battleStoryText(stageId, timeOfDay) {
   const node = MAP_NODES.find(n => n.stageId === stageId);
   const row = FIELD_ACCOUNTS[node?.id]?.[timeOfDay];

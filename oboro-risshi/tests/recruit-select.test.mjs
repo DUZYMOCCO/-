@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v74'/);
-  assert.match(sw, /gameVersion: '0\.13\.8'/);
-  assert.match(index, /ui\.js\?v=74/);
-  assert.match(index, /oboro-risshi\.css\?v=74/);
-  assert.match(ui, /from '\.\/rules\.js\?v=74'/);
-  assert.match(ui, /from '\.\/world\.js\?v=74'/);
-  assert.match(world, /from '\.\/rules\.js\?v=74'/);
+  assert.match(sw, /version: 'v75'/);
+  assert.match(sw, /gameVersion: '0\.13\.9'/);
+  assert.match(index, /ui\.js\?v=75/);
+  assert.match(index, /oboro-risshi\.css\?v=75/);
+  assert.match(ui, /from '\.\/rules\.js\?v=75'/);
+  assert.match(ui, /from '\.\/world\.js\?v=75'/);
+  assert.match(world, /from '\.\/rules\.js\?v=75'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
