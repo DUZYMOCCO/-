@@ -47,6 +47,7 @@ import {
   PEER_NAME_POOL,
   PEER_EPITHETS,
 } from './data.js?v=13';
+import { createInitialStory, normalizeStory } from './story.js?v=1';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -787,6 +788,7 @@ export function createInitialSave(heroClass = DEFAULT_HERO_CLASS, specialtySeed 
     roster: createInitialRoster(specialtySeed),
     recruitOffers: [],
     nextPeerSeed: 100,
+    story: createInitialStory(),
     skills,
   };
 }
@@ -847,7 +849,55 @@ export function normalizeSave(raw) {
       base.skills[s.id] = Math.max(0, Math.min(MAX_SKILL_LEVEL, v));
     }
   }
+  base.story = normalizeStory(raw.story, base.clearedStages);
   return base;
+}
+
+/**
+ * 同じ土地でも昼（洗脳正規軍）と夜（妖魔・妖怪）で出現構成と景色を切り替える
+ */
+export function buildStageForTime(stage, timeOfDay = 'day') {
+  const isNight = timeOfDay === 'night';
+  const mapUnit = (type) => {
+    if (!isNight) {
+      // 昼：洗脳された正規軍主体
+      if (type === 'gaki') return 'ashigaru';
+      if (type === 'oni_minor') return 'spearman';
+      if (type === 'ghost_samurai') return 'spearman';
+      if (type === 'kitsune') return 'archer';
+      if (type === 'tsuchigumo') return 'spearman';
+      if (type === 'dai_oni' || type === 'boss_yokai') return 'samurai_captain';
+      return type;
+    }
+    // 夜：妖魔・妖怪・化け物主体
+    if (type === 'ashigaru') return 'gaki';
+    if (type === 'spearman') return 'ghost_samurai';
+    if (type === 'archer') return 'kitsune';
+    if (type === 'samurai_captain') return 'dai_oni';
+    return type;
+  };
+
+  const waves = stage.waves.map(w => {
+    const counts = new Map();
+    for (const sp of w.spawns) {
+      const nt = mapUnit(sp.type);
+      counts.set(nt, (counts.get(nt) || 0) + sp.count);
+    }
+    return { spawns: [...counts.entries()].map(([type, count]) => ({ type, count })) };
+  });
+
+  const theme = isNight
+    ? (stage.id >= 5 ? 'hyakki_gate' : stage.id === 4 ? 'crimson_pass' : 'night_temple')
+    : (stage.id === 2 ? 'fog_river' : 'daylight');
+
+  return {
+    ...stage,
+    timeOfDay: isNight ? 'night' : 'day',
+    theme,
+    yokaiTag: isNight ? '夜の妖魔' : '昼の正規軍',
+    mistLevel: isNight ? Math.max(0.4, stage.mistLevel || 0.4) : 0.08,
+    waves,
+  };
 }
 
 export function sumSkillBranch(skills, branchDefs) {

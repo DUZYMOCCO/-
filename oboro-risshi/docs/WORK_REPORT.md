@@ -1,5 +1,16 @@
 # 朧京立志伝 — 作業報告
 
+## 2027-01-02 — v0.10.0 物語本編統合（origin/main v0.9.29 ベース）
+
+- やったこと: 並行開発で v0.9.29 / SW v61 まで進んでいた `origin/main`（`fbd89e23`）へ、物語本編（`js/story.js`）をクリーンに移植。既存のローカル作業 `49a79dad` は `backup/oboro-v10-local` に退避し、`rig*.js` や旧 `scenery.js` は戻さず `origin/main` の画景・夜の灯火・歩行アトラス・8枠セーブ・4職・鍛冶・リプレイを完全に保持した。
+- 主な変更: `js/story.js` 復元、`js/rules.js`（`SAVE_VERSION = 5` 維持で `story` 初期化／移行と `buildStageForTime` 追加）、`js/save-slots.js`（`story` を認識キー・型検証対象に追加）、`js/world.js`（`callbacks.meta` 保持）、`js/ui.js`（昼夜切替・証言帳・5拠点の平安地図・探索／会話／結末モーダル・共通印章アイコン・`commitStorySave` による Web Lock 経由保存・`#ob-res-ending`）、`css/oboro-risshi.css`（物語モーダルと `touch-action`）、`sw-assets.js`（`v62` / `0.10.0` / `js/story.js` 追加）、`js/build-version.js`（`0.10.0`）、`js/index.js`（`ui.js?v=62` / `oboro-risshi.css?v=37`）、新規 `tests/story.test.mjs` および版・Regexテスト4件の同期更新。
+- なぜ: ユーザー承認済みの物語案（白衣の客僧『玉響』・大術『無心の鎮め』、昼夜の景色と敵変化、勝利を強制しない任意合戦・撤退進行、4つのマルチエンディング）を、リモートで進化していた v0.9.29 の品質・セーブ堅牢性を損なわずに届けるため。
+- 検証:
+  - 全 `oboro-risshi/js/*.js` と `sw-assets.js` の `node --check` → OK。
+  - `node --test oboro-risshi/tests/*.test.mjs` → **225/225 PASS**（新規 `story.test.mjs` 5件含む）。
+  - Playwright（縦 `390×844` / 横 `844×390`）で「ハブ→新規→第1枠→兵士→軍議→桂里（古老の『老』印章）→非戦闘撤退（`📜 1/8`・`街道と関`解放）→証言帳→夜切替→横画面→夜戦（4ボタン固定・波1/3 残52）」を通し検証し、`ERRORS_COUNT=0`・`FAILED_REQS_COUNT=0` および全6枚のスクリーンショットを目視確認。
+- 残したこと・つまずいた点: 初回テストで `recruit-select.test.mjs` の `commitCampTransaction(this.save, result.nextSave` 固定Regexと、`story.test.mjs` 内のテスト用フラグ名誤りが落ちたため修正して再実行。`handleLocationAction` も Promise 返却時の失敗チェックを厳格化済み。iPhone実機検証は未実施。
+
 ## 2027-01-02 — v0.9.2 タイトルの3枠セーブ（新規／読込）と軍議からタイトルへ
 
 - やったこと: タイトルに「新しく始める」「セーブを選ぶ」を追加し、`#ob-modal-slots` で3枠を選べるようにした。新規は空き枠のみ選択可→既存4職選択→保存成功で軍議、既存は保存あり枠のみ→軍議。軍議ヘッダーに「← タイトル」を追加。新規 `js/save-slots.js` で枠管理を分離し、旧 `oboro_risshi_save_v1` は第1枠の読み出し専用旧セーブ源として扱う（正常な旧セーブは初回保存時に別キー `oboro_risshi_slot1_v1` へ検証付きで移行し、旧生データは不変）。第2/3枠は `oboro_risshi_slot2_v1` / `oboro_risshi_slot3_v1`。枠には職・進捗・分かる場合のみ最終保存時刻を表示し、最後に遊んだ枠を別キーへ記録。

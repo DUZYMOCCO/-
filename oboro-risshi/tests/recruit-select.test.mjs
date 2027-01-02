@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v61'/);
-  assert.match(sw, /gameVersion: '0\.9\.29'/);
-  assert.match(index, /ui\.js\?v=61/);
-  assert.match(index, /oboro-risshi\.css\?v=36/);
-  assert.match(ui, /from '\.\/rules\.js\?v=44'/);
-  assert.match(ui, /from '\.\/world\.js\?v=50'/);
-  assert.match(world, /from '\.\/rules\.js\?v=44'/);
+  assert.match(sw, /version: 'v62'/);
+  assert.match(sw, /gameVersion: '0\.10\.0'/);
+  assert.match(index, /ui\.js\?v=62/);
+  assert.match(index, /oboro-risshi\.css\?v=37/);
+  assert.match(ui, /from '\.\/rules\.js\?v=45'/);
+  assert.match(ui, /from '\.\/world\.js\?v=51'/);
+  assert.match(world, /from '\.\/rules\.js\?v=45'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
@@ -800,7 +800,7 @@ test('military council wiring, detail modal CSS, version bumps and result report
   // Council card area + one-write transactions; result reports vacancies, never auto-recruited names.
   assert.match(ui, /id="ob-recruit-box"/);
   assert.match(ui, /this\.renderRecruitBoard\(\);/);
-  assert.match(ui, /commitCampTransaction\(this\.save, result\.nextSave/);
+  assert.match(ui, /commitCampTransaction\(this\.save, (?:nextBattleSave|result\.nextSave)/);
   assert.match(ui, /commitCampTransaction\(this\.save, res\.save/);
   assert.match(ui, /欠員 \$\{vacancies\}名・軍議で補充を選択/);
   assert.doesNotMatch(ui, /補充 \$\{dead\.length\}名/);

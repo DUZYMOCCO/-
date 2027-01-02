@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=61';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=62';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
@@ -19,6 +19,7 @@ import {
   upgradeSkill,
   nextRankForProgress,
   isStageUnlocked,
+  buildStageForTime,
   allySkillProfile,
   normalizeMaterials,
   MATERIAL_LABELS,
@@ -27,7 +28,15 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=44';
+} from './rules.js?v=45';
+import {
+  MAP_NODES,
+  CLUES,
+  ENDINGS,
+  applyStoryAction,
+  evaluateEnding,
+  getLocationScene,
+} from './story.js?v=1';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -54,7 +63,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=50';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=51';
 import { BattleRenderer } from './renderer.js?v=45';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -65,7 +74,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=12';
+} from './save-slots.js?v=13';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -194,11 +203,40 @@ function setRecruitPortrait(element, portrait) {
 }
 
 function portraitUrlFor(speaker) {
-  if (!speaker) return PORTRAITS.toudou;
+  if (!speaker) return null;
   if (speaker.includes('源太')) return PORTRAITS.genta;
   if (speaker.includes('小夜')) return PORTRAITS.sayo;
   if (speaker.includes('白川') || speaker.includes('澪')) return PORTRAITS.mio;
-  return PORTRAITS.toudou;
+  if (speaker.includes('藤堂')) return PORTRAITS.toudou;
+  return null;
+}
+
+function sealGlyphFor(speaker) {
+  if (!speaker) return '話';
+  if (speaker.includes('主人公')) return '鍛';
+  if (speaker.includes('古老')) return '老';
+  if (speaker.includes('鍛冶')) return '鉄';
+  if (speaker.includes('客僧') || speaker.includes('玉響')) return '僧';
+  if (speaker.includes('影')) return '影';
+  if (speaker.includes('町人') || speaker.includes('通行人')) return '民';
+  return '人';
+}
+
+function applySpeakerVisual(imgEl, sealEl, speaker) {
+  const url = portraitUrlFor(speaker);
+  if (url) {
+    if (imgEl) {
+      imgEl.src = url;
+      imgEl.classList.remove('oboro-hidden');
+    }
+    if (sealEl) sealEl.classList.add('oboro-hidden');
+  } else {
+    if (imgEl) imgEl.classList.add('oboro-hidden');
+    if (sealEl) {
+      sealEl.textContent = sealGlyphFor(speaker);
+      sealEl.classList.remove('oboro-hidden');
+    }
+  }
 }
 
 function weaponIcon(w) {
@@ -242,6 +280,10 @@ export class OboroApp {
     this.stickOrigin = { x: 0, y: 0 };
     this.activeDialogLines = [];
     this.activeDialogIdx = 0;
+    this.dialogAfterCallback = null;
+    this.dialogFinishLabel = '出陣！';
+    this.activeNodeId = null;
+    this.activeBattleMeta = null;
     this.hudTick = 0;
     this.slashHintTime = 0;
     this._slashCue = '';
@@ -385,7 +427,9 @@ export class OboroApp {
                 <div class="ob-rank-meta" id="ob-rank-meta">生存 0戦 ・ 戦功 0</div>
               </div>
             </div>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div class="ob-camp-tools">
+              <button class="ob-time-toggle" id="ob-btn-time" type="button">☀️ 昼</button>
+              <button class="ob-journal-btn" id="ob-btn-journal" type="button">📜 0/8</button>
               <div class="ob-points-pill" id="ob-points-pill">鍛錬点 0</div>
               <div class="ob-points-pill" id="ob-materials-pill">鍛冶くず 0</div>
               <button class="ob-btn ghost" id="ob-btn-camp-title" style="padding:6px 10px;">← タイトル</button>
@@ -459,8 +503,8 @@ export class OboroApp {
 
             <div class="ob-panel">
               <div class="ob-panel-title">
-                <span>合戦選択</span>
-                <span id="ob-clear-count" style="font-size:10px; color:#d6cbb8;">0 / 5 制覇</span>
+                <span>平安地図</span>
+                <span id="ob-clear-count" style="font-size:10px; color:#d6cbb8;">☀️ 昼の気配（武力・聞込）</span>
               </div>
               <div class="ob-stage-list" id="ob-stage-list"></div>
             </div>
@@ -541,23 +585,6 @@ export class OboroApp {
           </div>
           <div class="ob-slash-hint oboro-hidden" id="ob-slash-hint" aria-hidden="true">輪が光るところで追撃</div>
 
-          <!-- 導入会話モーダル -->
-          <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-dialogue">
-            <div class="ob-dialog-card">
-              <div class="ob-dialogue-row">
-                <img class="ob-dialogue-portrait" id="ob-dlg-img" src="${PORTRAITS.toudou}" alt="">
-                <div style="flex:1;">
-                  <div class="ob-dialogue-speaker" id="ob-dlg-speaker"></div>
-                  <div class="ob-dialogue-text" id="ob-dlg-text"></div>
-                </div>
-              </div>
-              <div class="ob-dialog-actions">
-                <button class="ob-btn ghost" id="ob-dlg-skip">スキップ</button>
-                <button class="ob-btn" id="ob-dlg-next" style="padding:9px 20px; font-size:14px;">次へ</button>
-              </div>
-            </div>
-          </div>
-
           <!-- ポーズモーダル -->
           <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-pause" role="dialog" aria-modal="true" aria-labelledby="ob-pause-title">
             <div class="ob-dialog-card ob-pause-card">
@@ -602,6 +629,7 @@ export class OboroApp {
               <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
               </div>
               <div class="ob-result-actions">
+                <button class="ob-btn gold oboro-hidden" id="ob-res-ending" type="button">結末を見届ける</button>
                 <button class="ob-btn ghost oboro-hidden" id="ob-res-replay" type="button">最後の戦いを見る</button>
                 <button class="ob-btn gold oboro-hidden" id="ob-res-save" type="button">保存を再試行</button>
                 <button class="ob-btn gold" id="ob-res-camp" type="button">軍議で鍛錬</button>
@@ -733,6 +761,62 @@ export class OboroApp {
             </div>
           </div>
         </div>
+
+        <!-- 現地探索モーダル（地図・昼夜対応） -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-explore">
+          <div class="ob-dialog-card ob-explore-card">
+            <div class="ob-explore-head">
+              <div>
+                <div class="ob-stage-code" id="ob-exp-time">☀️ 昼</div>
+                <div class="ob-explore-title" id="ob-exp-title">桂里</div>
+              </div>
+              <button class="ob-btn ghost" id="ob-exp-close" type="button" style="padding:5px 10px; font-size:12px;">閉じる</button>
+            </div>
+            <div class="ob-explore-ambient" id="ob-exp-ambient"></div>
+            <div class="ob-explore-actions" id="ob-exp-actions"></div>
+          </div>
+        </div>
+
+        <!-- 証言帳モーダル -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-journal">
+          <div class="ob-dialog-card ob-explore-card">
+            <div class="ob-explore-head">
+              <div class="ob-explore-title">証言帳</div>
+              <button class="ob-btn ghost" id="ob-jrn-close" type="button" style="padding:5px 10px; font-size:12px;">閉じる</button>
+            </div>
+            <div class="ob-journal-meta" id="ob-jrn-meta"></div>
+            <div class="ob-journal-list" id="ob-jrn-list"></div>
+          </div>
+        </div>
+
+        <!-- 共通会話モーダル（探索・戦闘共用） -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-dialogue">
+          <div class="ob-dialog-card">
+            <div class="ob-dialogue-row">
+              <img class="ob-dialogue-portrait" id="ob-dlg-img" src="${PORTRAITS.toudou}" alt="">
+              <div class="ob-speaker-seal ob-dialogue-seal oboro-hidden" id="ob-dlg-seal">老</div>
+              <div style="flex:1;">
+                <div class="ob-dialogue-speaker" id="ob-dlg-speaker"></div>
+                <div class="ob-dialogue-text" id="ob-dlg-text"></div>
+              </div>
+            </div>
+            <div class="ob-dialog-actions">
+              <button class="ob-btn ghost" id="ob-dlg-skip" type="button">スキップ</button>
+              <button class="ob-btn" id="ob-dlg-next" type="button" style="padding:9px 20px; font-size:14px;">次へ</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- マルチエンディングモーダル -->
+        <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-ending">
+          <div class="ob-dialog-card ob-ending-card">
+            <div class="ob-ending-code" id="ob-end-code">第一結末</div>
+            <div class="ob-ending-title" id="ob-end-title">騒がしき朝</div>
+            <div class="ob-ending-body" id="ob-end-body"></div>
+            <div class="ob-ending-seen" id="ob-end-seen"></div>
+            <button class="ob-btn gold" id="ob-end-close" type="button" style="width:100%;">地図へ戻って別の道を辿る</button>
+          </div>
+        </div>
       </div>
     `;
 
@@ -750,6 +834,9 @@ export class OboroApp {
       stickBase: this.container.querySelector('#ob-stick-base'),
       stickKnob: this.container.querySelector('#ob-stick-knob'),
       modalDialogue: this.container.querySelector('#ob-modal-dialogue'),
+      modalExplore: this.container.querySelector('#ob-modal-explore'),
+      modalJournal: this.container.querySelector('#ob-modal-journal'),
+      modalEnding: this.container.querySelector('#ob-modal-ending'),
       modalPause: this.container.querySelector('#ob-modal-pause'),
       modalResult: this.container.querySelector('#ob-modal-result'),
       modalForge: this.container.querySelector('#ob-modal-forge'),
@@ -778,6 +865,24 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-soldier-weapon'), 'change', (e) => this.changeSoldierWeapon(e.currentTarget.value));
     this.addListener(this.container.querySelector('#ob-btn-camp-title'), 'click', () => { sfx.click(); this.returnToTitle(); });
+    this.addListener(this.container.querySelector('#ob-btn-time'), 'click', () => this.toggleTimeOfDay());
+    this.addListener(this.container.querySelector('#ob-btn-journal'), 'click', () => { sfx.click(); this.openJournal(); });
+    this.addListener(this.container.querySelector('#ob-jrn-close'), 'click', () => { sfx.click(); this.el.modalJournal?.classList.add('oboro-hidden'); });
+    this.addListener(this.container.querySelector('#ob-exp-close'), 'click', () => { sfx.click(); this.el.modalExplore?.classList.add('oboro-hidden'); });
+    this.addListener(this.container.querySelector('#ob-end-close'), 'click', () => {
+      sfx.click();
+      this.el.modalEnding?.classList.add('oboro-hidden');
+      this.renderCamp();
+    });
+    const resEndingBtn = this.container.querySelector('#ob-res-ending');
+    if (resEndingBtn) {
+      this.addListener(resEndingBtn, 'click', () => {
+        sfx.click();
+        if (this.pendingBattleResult) return;
+        this.leaveBattleToCamp();
+        this.showEnding(evaluateEnding(this.save, 'auto'));
+      });
+    }
     this.addListener(this.container.querySelector('#ob-recruit-open'), 'click', () => this.openRecruitBoard());
     this.addListener(this.container.querySelector('#ob-recruit-discard-cancel'), 'click', () => this.cancelRareReroll());
     this.addListener(this.container.querySelector('#ob-recruit-discard-confirm'), 'click', () => {
@@ -847,7 +952,7 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-res-camp'), 'click', () => { sfx.click(); this.leaveBattleToCamp(); });
     this.addListener(this.container.querySelector('#ob-res-retry'), 'click', () => {
       sfx.click();
-      if (this.world) this.startStage(this.world.stage.id);
+      if (this.world) this.startStage(this.world.stage.id, this.activeBattleMeta);
     });
     this.addListener(this.container.querySelector('#ob-forge-strike'), 'pointerdown', (e) => {
       e.preventDefault();
@@ -1764,34 +1869,208 @@ export class OboroApp {
 
     this.renderRecruitBoard();
 
-    // Stages
-    this.container.querySelector('#ob-clear-count').textContent = `${this.save.clearedStages.length} / ${STAGES.length} 制覇`;
+    // 平安地図（5拠点・昼夜で危険と証言が変化）
+    const story = this.save.story || { timeOfDay: 'day', unlockedNodes: ['katsura'], clues: [], seenScenes: [], flags: {}, endingsSeen: [] };
+    const isNight = story.timeOfDay === 'night';
+    const timeBtn = this.container.querySelector('#ob-btn-time');
+    if (timeBtn) {
+      timeBtn.textContent = isNight ? '🌙 夜' : '☀️ 昼';
+      timeBtn.classList.toggle('night', isNight);
+    }
+    const jrnBtn = this.container.querySelector('#ob-btn-journal');
+    if (jrnBtn) jrnBtn.textContent = `📜 ${story.clues.length}/${Object.keys(CLUES).length}`;
+    this.container.querySelector('#ob-clear-count').textContent = isNight ? '🌙 夜の気配（法力・探索）' : '☀️ 昼の気配（武力・聞込）';
     const list = this.container.querySelector('#ob-stage-list');
     list.innerHTML = '';
-    for (const st of STAGES) {
-      const unlocked = isStageUnlocked(this.save, st.id);
-      const cleared = this.save.clearedStages.includes(st.id);
+    for (const node of MAP_NODES) {
+      const unlocked = story.unlockedNodes.includes(node.id);
+      const cleared = this.save.clearedStages.includes(node.stageId);
       const btn = document.createElement('button');
-      btn.className = `ob-stage-card ${cleared ? 'cleared' : ''}`;
+      btn.type = 'button';
+      btn.dataset.nodeId = node.id;
+      btn.className = `ob-stage-card ${cleared ? 'cleared' : ''} ${isNight ? 'night' : ''}`;
       btn.disabled = !unlocked;
       btn.innerHTML = `
         <div>
-          <div class="ob-stage-code">${st.code}${cleared ? ' ・生還済' : ''}</div>
-          <div class="ob-stage-name">${st.title}</div>
-          <div class="ob-stage-sub">${st.subtitle}</div>
+          <div class="ob-stage-code">【${node.code}】${cleared ? ' 合戦制覇済' : unlocked ? ' 探索可' : ''}</div>
+          <div class="ob-stage-name">${node.name}</div>
+          <div class="ob-stage-sub">${node.sub}</div>
         </div>
-        <span class="ob-stage-badge ${st.id === 1 ? 'human' : ''}">${unlocked ? st.yokaiTag : '未開放'}</span>
+        <span class="ob-stage-badge ${isNight ? '' : 'human'}">${unlocked ? (isNight ? node.nightLabel : node.dayLabel) : '未到達'}</span>
       `;
       btn.addEventListener('click', () => {
         if (!unlocked) return;
         unlockSfx();
         sfx.click();
-        this.startStage(st.id);
+        this.openLocation(node.id);
       });
       list.appendChild(btn);
     }
 
     this.renderForge();
+  }
+
+  commitStorySave(nextSave) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.commitStorySave(nextSave));
+    }
+    const tx = commitCampTransaction(this.save, nextSave, (save) => this.saveToActiveSlot(save));
+    if (!tx.ok) {
+      this.skillNotice = this.saveFailureNotice('保存に失敗しました（進行状態は変わっていません）');
+      return false;
+    }
+    this.save = tx.save;
+    if (this.world) this.world.save = this.save;
+    return true;
+  }
+
+  toggleTimeOfDay() {
+    if (!this.save || this.world || this.pendingBattleResult) return false;
+    sfx.click();
+    const cur = this.save.story || { timeOfDay: 'day', unlockedNodes: ['katsura'], clues: [], seenScenes: [], flags: {}, endingsSeen: [] };
+    const nextTime = cur.timeOfDay === 'night' ? 'day' : 'night';
+    const nextSave = { ...this.save, story: { ...cur, timeOfDay: nextTime } };
+    const res = this.commitStorySave(nextSave);
+    if (res && typeof res.then === 'function') {
+      return res.then(() => { this.renderCamp(); return true; });
+    }
+    this.renderCamp();
+    return res;
+  }
+
+  openLocation(nodeId) {
+    const node = MAP_NODES.find(n => n.id === nodeId);
+    if (!node || !this.save) return;
+    this.activeNodeId = nodeId;
+    const tod = this.save.story?.timeOfDay || 'day';
+    const scene = getLocationScene(nodeId, tod, this.save);
+
+    const showExploreModal = () => {
+      const expTime = this.container.querySelector('#ob-exp-time');
+      const expTitle = this.container.querySelector('#ob-exp-title');
+      const expAmb = this.container.querySelector('#ob-exp-ambient');
+      const host = this.container.querySelector('#ob-exp-actions');
+      if (expTime) expTime.textContent = tod === 'night' ? '🌙 夜' : '☀️ 昼';
+      if (expTitle) expTitle.textContent = scene.title;
+      if (expAmb) expAmb.textContent = scene.ambient;
+      if (!host) return;
+      host.innerHTML = '';
+      for (const act of scene.actions) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `ob-exp-btn ${act.kind === 'battle' ? 'battle' : act.kind === 'ending' ? 'ending' : ''}`;
+        b.innerHTML = `<div class="ob-exp-btn-main">${act.label}</div><div class="ob-exp-btn-sub">${act.sub || ''}</div>`;
+        b.addEventListener('click', () => {
+          sfx.click();
+          this.el.modalExplore?.classList.add('oboro-hidden');
+          this.handleLocationAction(node, tod, act);
+        });
+        host.appendChild(b);
+      }
+      this.el.modalExplore?.classList.remove('oboro-hidden');
+    };
+
+    const sceneKey = `${nodeId}_${tod}`;
+    const seenScenes = this.save.story?.seenScenes || [];
+    if (!seenScenes.includes(sceneKey) && scene.lines?.length) {
+      const nextSave = applyStoryAction(this.save, { sceneId: sceneKey });
+      const saved = this.commitStorySave(nextSave);
+      if (saved && typeof saved.then === 'function') {
+        saved.then(() => this.playDialogue(scene.lines, showExploreModal, '次へ'));
+      } else {
+        this.playDialogue(scene.lines, showExploreModal, '次へ');
+      }
+    } else {
+      showExploreModal();
+    }
+  }
+
+  handleLocationAction(node, tod, act) {
+    const nextSave = applyStoryAction(this.save, act);
+    const runNext = (ok) => {
+      if (!ok) {
+        this.renderCamp();
+        return;
+      }
+      if (act.kind === 'battle') {
+        const meta = {
+          nodeId: node.id,
+          timeOfDay: tod,
+          unlockNode: act.unlockNode || node.nextNodeId,
+          clues: act.clues || [],
+          isFinal: Boolean(act.isFinal),
+        };
+        this.startStage(node.stageId, meta);
+        return;
+      }
+      if (act.kind === 'ending') {
+        this.showEnding(evaluateEnding(this.save, act.stance));
+        return;
+      }
+      // 非戦闘行動（撤退・聞き込み・夜抜け・浄化など）
+      if (act.resultLines?.length) {
+        this.playDialogue(act.resultLines, () => this.renderCamp(), '地図へ');
+      } else {
+        this.renderCamp();
+      }
+    };
+    const saved = this.commitStorySave(nextSave);
+    if (saved && typeof saved.then === 'function') saved.then(runNext);
+    else runNext(saved);
+  }
+
+  openJournal() {
+    const story = this.save?.story || { clues: [], endingsSeen: [] };
+    const totalClues = Object.keys(CLUES).length;
+    const metaEl = this.container.querySelector('#ob-jrn-meta');
+    if (metaEl) metaEl.textContent = `手がかり ${story.clues.length}/${totalClues} ・ 到達結末 ${story.endingsSeen.length}/${Object.keys(ENDINGS).length}`;
+    const host = this.container.querySelector('#ob-jrn-list');
+    if (!host) return;
+    host.innerHTML = '';
+    if (!story.clues.length) {
+      host.innerHTML = `<div style="font-size:12px; color:#c8bca8; padding:10px 0;">まだ証言はない。昼と夜で各地を巡り、違和感を拾い集めよう。</div>`;
+    } else {
+      for (const cid of story.clues) {
+        const c = CLUES[cid];
+        if (!c) continue;
+        const item = document.createElement('div');
+        item.className = 'ob-journal-item';
+        item.innerHTML = `<div class="ob-jrn-title">${c.title}<span>${c.source}</span></div><div class="ob-jrn-text">${c.text}</div>`;
+        host.appendChild(item);
+      }
+    }
+    this.el.modalJournal?.classList.remove('oboro-hidden');
+  }
+
+  showEnding(ending) {
+    const cur = this.save.story || { timeOfDay: 'day', unlockedNodes: ['katsura'], clues: [], seenScenes: [], flags: {}, endingsSeen: [] };
+    const seen = new Set(cur.endingsSeen || []);
+    seen.add(ending.id);
+    const nextSave = { ...this.save, story: { ...cur, endingsSeen: [...seen] } };
+    this.commitStorySave(nextSave);
+
+    const codeEl = this.container.querySelector('#ob-end-code');
+    const titleEl = this.container.querySelector('#ob-end-title');
+    const bodyEl = this.container.querySelector('#ob-end-body');
+    const seenEl = this.container.querySelector('#ob-end-seen');
+    if (codeEl) codeEl.textContent = ending.code;
+    if (titleEl) titleEl.textContent = ending.title;
+    if (bodyEl) bodyEl.innerHTML = ending.lines.map(l => `<p>${l}</p>`).join('');
+    if (seenEl) seenEl.textContent = `到達結末 ${seen.size} / ${Object.keys(ENDINGS).length}`;
+    this.el.modalEnding?.classList.remove('oboro-hidden');
+  }
+
+  playDialogue(lines, onComplete, finalLabel = '出陣！') {
+    this.activeDialogLines = lines || [];
+    this.activeDialogIdx = 0;
+    this.dialogAfterCallback = onComplete || null;
+    this.dialogFinishLabel = finalLabel;
+    if (!this.activeDialogLines.length) {
+      this.finishDialogue();
+      return;
+    }
+    this.el.modalDialogue?.classList.remove('oboro-hidden');
+    this.renderDialogueLine();
   }
 
   openRecruitBoard() {
@@ -2516,22 +2795,26 @@ export class OboroApp {
     this.renderForge();
   }
 
-  startStage(stageId) {
+  startStage(stageId, meta = null) {
     if (this.slotMutationPending) return;
     if (this.pendingBattleResult) return;
     if (this.needsJobPick) { this.openJobPickerIfNeeded(); return; }
     this.battleSlotId = this.activeSlotId ?? null;
-    const stage = STAGES.find(s => s.id === stageId) || STAGES[0];
+    this.activeBattleMeta = meta;
+    const baseStage = STAGES.find(s => s.id === stageId) || STAGES[0];
+    const stage = meta?.timeOfDay ? buildStageForTime(baseStage, meta.timeOfDay) : baseStage;
     this.resetAllInputs();
     this.el.modalPause.classList.add('oboro-hidden');
     this.el.modalResult.classList.add('oboro-hidden');
     this.el.modalDialogue.classList.add('oboro-hidden');
+    this.container.querySelector('#ob-res-ending')?.classList.add('oboro-hidden');
 
     this.replaySession = null;
     this.abandonDestination = null;
     this.replayBuffer = new BattleReplay();
     this.container.querySelector('#ob-res-replay').classList.add('oboro-hidden');
     this.world = new BattleWorld(stage, this.save, {
+      meta,
       onFinish: (result) => this.onBattleFinish(result),
     });
     this.world.visible = !document.hidden;
@@ -2546,6 +2829,8 @@ export class OboroApp {
     this.showScreen('battle');
     this.updateHUD(true);
 
+    this.dialogAfterCallback = null;
+    this.dialogFinishLabel = '出陣！';
     this.activeDialogLines = stage.introLines || [];
     this.activeDialogIdx = 0;
     if (this.activeDialogLines.length) {
@@ -2561,11 +2846,15 @@ export class OboroApp {
   renderDialogueLine() {
     const line = this.activeDialogLines[this.activeDialogIdx];
     if (!line) return this.finishDialogue();
-    this.container.querySelector('#ob-dlg-img').src = portraitUrlFor(line.speaker);
+    applySpeakerVisual(
+      this.container.querySelector('#ob-dlg-img'),
+      this.container.querySelector('#ob-dlg-seal'),
+      line.speaker
+    );
     this.container.querySelector('#ob-dlg-speaker').textContent = line.speaker;
     this.container.querySelector('#ob-dlg-text').textContent = line.text;
     const isLast = this.activeDialogIdx >= this.activeDialogLines.length - 1;
-    this.container.querySelector('#ob-dlg-next').textContent = isLast ? '出陣！' : '次へ';
+    this.container.querySelector('#ob-dlg-next').textContent = isLast ? (this.dialogFinishLabel || '出陣！') : '次へ';
   }
 
   advanceDialogue() {
@@ -2580,7 +2869,10 @@ export class OboroApp {
 
   finishDialogue() {
     this.el.modalDialogue.classList.add('oboro-hidden');
-    this.world?.startPlaying();
+    const cb = this.dialogAfterCallback;
+    this.dialogAfterCallback = null;
+    if (cb) cb();
+    else this.world?.startPlaying();
   }
 
   renderPauseMenu() {
@@ -2711,9 +3003,17 @@ export class OboroApp {
     const slotMismatch = !!(this.slotStore && this.battleSlotId !== null
       && this.activeSlotId !== this.battleSlotId);
     if (slotMismatch) this.lastSaveReason = 'stale';
+    let nextBattleSave = result.nextSave;
+    const meta = this.world?.meta;
+    if (meta?.nodeId && (result.won || result.outcome === 'retreat' || result.retreated)) {
+      nextBattleSave = applyStoryAction(nextBattleSave, {
+        unlockNode: meta.unlockNode,
+        clues: result.won ? meta.clues : [],
+      });
+    }
     const tx = slotMismatch
       ? { ok: false, save: this.save, reason: 'write_failed' }
-      : commitCampTransaction(this.save, result.nextSave, (save) => this.saveToActiveSlot(save));
+      : commitCampTransaction(this.save, nextBattleSave, (save) => this.saveToActiveSlot(save));
     const saveFailed = !tx.ok;
     const staleFailure = this.lastSaveReason === 'stale';
     if (saveFailed) {
@@ -2825,6 +3125,7 @@ export class OboroApp {
     resultScroll.scrollTop = 0;
     (saveFailed ? retrySave : resultScroll).focus({preventScroll:true});
     this.container.querySelector('#ob-res-replay').classList.toggle('oboro-hidden', saveFailed || this.replayBuffer.total < 2);
+    this.container.querySelector('#ob-res-ending')?.classList.toggle('oboro-hidden', saveFailed || !(result.won && this.world?.meta?.isFinal));
   }
 
   openReplay() {
@@ -2982,7 +3283,7 @@ export class OboroApp {
         const namedImg = this.container.querySelector('#ob-chatter-img');
         const portrait = w.chatter.recruitPortrait;
         namedImg.hidden = !!portrait;
-        if (!portrait) namedImg.src = PORTRAITS[w.chatter.portraitId] || portraitUrlFor(w.chatter.speaker);
+        if (!portrait) namedImg.src = PORTRAITS[w.chatter.portraitId] || portraitUrlFor(w.chatter.speaker) || PORTRAITS.toudou;
         setRecruitPortrait(this.container.querySelector('#ob-chatter-recruit'), portrait);
       }
       this.container.querySelector('#ob-chatter-speaker').textContent = w.chatter.speaker;

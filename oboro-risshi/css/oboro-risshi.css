@@ -2201,3 +2201,224 @@
   .ob-recruit-table :is(th,td) { padding:1px 2px; }
   .ob-recruit-table :is(th,td):first-child { white-space:nowrap; }
 }
+
+/* ====== 平安地図・昼夜探索・証言帳・マルチエンディング (v0.10.0) ====== */
+.oboro-root:has(#ob-modal-explore:not(.oboro-hidden)),
+.oboro-root:has(#ob-modal-journal:not(.oboro-hidden)),
+.oboro-root:has(#ob-modal-ending:not(.oboro-hidden)) {
+  touch-action: pan-y;
+}
+
+.ob-camp-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ob-time-toggle,
+.ob-journal-btn {
+  appearance: none;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  background: rgba(180, 112, 32, 0.25);
+  color: #fef3c7;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ob-time-toggle.night {
+  background: rgba(76, 29, 149, 0.42);
+  border-color: rgba(216, 180, 254, 0.65);
+  color: #f3e8ff;
+}
+
+.ob-journal-btn {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #e2e8f0;
+}
+
+.ob-stage-card.night {
+  border-color: rgba(192, 132, 252, 0.42);
+  background: rgba(46, 26, 78, 0.28);
+}
+
+.ob-speaker-seal {
+  border-radius: 10px;
+  border: 1.5px solid #fde68a;
+  background: linear-gradient(135deg, #2b2029, #151018);
+  color: #fde68a;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ob-dialogue-seal {
+  width: 80px;
+  height: 80px;
+  font-size: 32px;
+}
+
+.ob-explore-card {
+  max-width: 440px;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.ob-explore-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ob-explore-title {
+  font-size: 19px;
+  font-weight: 900;
+  color: #fff6e6;
+  letter-spacing: 0.08em;
+}
+
+.ob-explore-ambient {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #e8decb;
+  background: rgba(255, 246, 226, 0.05);
+  border-left: 3px solid rgba(253, 230, 138, 0.55);
+  padding: 9px 11px;
+  border-radius: 0 8px 8px 0;
+  margin-bottom: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-explore-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ob-exp-btn {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(235, 200, 128, 0.4);
+  background: rgba(255, 246, 226, 0.07);
+  color: #fff6e6;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ob-exp-btn.battle {
+  background: linear-gradient(180deg, rgba(153, 27, 27, 0.62), rgba(92, 18, 22, 0.72));
+  border-color: rgba(252, 165, 165, 0.55);
+}
+
+.ob-exp-btn.ending {
+  background: linear-gradient(180deg, rgba(120, 72, 22, 0.62), rgba(74, 42, 16, 0.72));
+  border-color: rgba(253, 230, 138, 0.75);
+}
+
+.ob-exp-btn:active {
+  transform: scale(0.98);
+}
+
+.ob-exp-btn-main {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ob-exp-btn-sub {
+  font-size: 10.5px;
+  color: #d6cbb8;
+  margin-top: 2px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-journal-meta {
+  font-size: 11px;
+  color: #fde68a;
+  margin-bottom: 8px;
+}
+
+.ob-journal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ob-journal-item {
+  background: rgba(255, 246, 226, 0.05);
+  border: 1px solid rgba(235, 200, 128, 0.28);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.ob-jrn-title {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fde68a;
+  margin-bottom: 3px;
+}
+
+.ob-jrn-title span {
+  font-size: 10px;
+  color: #c8bca8;
+  font-weight: 600;
+}
+
+.ob-jrn-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #efe5d4;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-ending-card {
+  max-width: 430px;
+  text-align: center;
+}
+
+.ob-ending-code {
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: #fde68a;
+}
+
+.ob-ending-title {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #fff6e6;
+  margin: 6px 0 12px;
+}
+
+.ob-ending-body {
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.72;
+  color: #ede2cf;
+  margin-bottom: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.ob-ending-body p {
+  margin: 0 0 8px;
+}
+
+.ob-ending-seen {
+  font-size: 11px;
+  color: #c8bca8;
+  margin-bottom: 10px;
+}
