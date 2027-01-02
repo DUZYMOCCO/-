@@ -3,6 +3,46 @@ const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
 const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
 const FEMALE_ROW = { soldier:0, archer:1, onmyoji:2, kunoichi:3 };
 
+const ADDED_PUPILS = [
+  [115,124,175,128], [352,112,402,96], [619,134,671,133], [870,114,920,107],
+  [126,371,175,355], [372,357,430,358], [629,367,684,383], [859,371,909,376],
+  [118,629,177,627], [371,627,420,630], [629,634,685,636], [869,627,919,618],
+  [113,893,166,885], [359,893,402,874], [627,883,689,884], [862,879,920,862],
+];
+const addedColumn = (role, tile) => tile - (role === 'kunoichi' ? 1 : 12);
+function isAddedFace(role, tile) {
+  const col = addedColumn(role, tile);
+  return Object.hasOwn(FEMALE_ROW, role) && Number.isInteger(col) && col >= 0 && col < 4;
+}
+
+/** Fitted accessory, in native 256 × 256 portrait tile coordinates. */
+export function fittedPortraitGlasses({role, tile, variant}) {
+  if (variant !== 1 || !isAddedFace(role, tile)) return null;
+  const row = FEMALE_ROW[role], col = addedColumn(role, tile);
+  const [lx, ly, rx, ry] = ADDED_PUPILS[row * 4 + col];
+  return {
+    x: (lx + rx) / 2 - 256 * col,
+    y: (ly + ry) / 2 - 256 * row,
+    gap: Math.hypot(rx - lx, ry - ly),
+    angle: Math.atan2(ry - ly, rx - lx) * 180 / Math.PI,
+  };
+}
+
+const glassesUrls = new Map();
+export function fittedPortraitGlassesUrl(portrait) {
+  const key = appearanceKey(portrait);
+  if (glassesUrls.has(key)) return glassesUrls.get(key);
+  const fit = fittedPortraitGlasses(portrait);
+  if (!fit) return null;
+  const {x, y, gap, angle} = fit;
+  const dot = n => n.toFixed(3);
+  const pupil = dot(gap / 2), rx = dot(gap * .41), ry = dot(gap * .30), bridge = dot(gap * .09);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" preserveAspectRatio="none"><g transform="translate(${x} ${y}) rotate(${dot(angle)})" stroke="#4d3833" stroke-width="3.6" stroke-linecap="round"><ellipse cx="-${pupil}" rx="${rx}" ry="${ry}" fill="#e5eee2" fill-opacity=".09"/><ellipse cx="${pupil}" rx="${rx}" ry="${ry}" fill="#e5eee2" fill-opacity=".09"/><path d="M-${bridge} 0 Q0 -6 ${bridge} 0" fill="none"/></g></svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  glassesUrls.set(key, url);
+  return url;
+}
+
 export function recruitPortraitAsset({role,tile}) {
   const row = FEMALE_ROW[role];
   const added = row !== undefined && (role === 'kunoichi' ? tile >= 1 : tile >= 12);
@@ -33,10 +73,10 @@ function seedFor(id) {
 
 function validAppearance(p, role, gender) {
   if (isShinobiRole(role)) {
-    return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile <= (role==='kunoichi'?4:0) && p.variant === 0;
+    return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile <= (role==='kunoichi'?4:0) && (p.variant === 0 || (isAddedFace(role, p.tile) && p.variant === 1));
   }
   return p?.role === role && Number.isInteger(p.tile) && p.tile >= 0 && p.tile < 16 &&
-    Number.isInteger(p.variant) && p.variant >= 0 && p.variant < (p.tile >= 12 ? 1 : 4) &&
+    Number.isInteger(p.variant) && p.variant >= 0 && p.variant < (isAddedFace(role, p.tile) ? 2 : 4) &&
     (!gender || FEMALE[role].includes(p.tile) === (gender === 'female'));
 }
 
@@ -55,7 +95,7 @@ function candidates(unit, role) {
     .filter(tile => isShinobiRole(role) || !gender || FEMALE[role].includes(tile) === (gender === 'female'));
   const start = seed % tiles.length;
   // Compare every base before reusing a face with an accessory. Added faces
-  // use their authored look; legacy accessory positions stay untouched.
+  // offer fitted glasses only; legacy accessory positions stay untouched.
   const order = tiles.map((_,i)=>tiles[(start+i)%tiles.length]);
   return [0,1,2,3].flatMap(variant =>
     order.map(tile=>({role,tile,variant})).filter(p=>validAppearance(p,role,gender)));
@@ -72,7 +112,7 @@ export function assignRosterPortraits(roster) {
     const role = roleFor(unit);
     if (!role) continue;
     const p = unit.appearance;
-    if (validAppearance(p, role, portraitGender(unit)) && (isShinobiRole(role) || !reserved.has(appearanceKey(p)))) {
+    if (validAppearance(p, role, portraitGender(unit))) {
       reserved.add(appearanceKey(p));
       reservedBases.add(`${role}:${p.tile}`);
       assigned.set(unit, p);
@@ -83,7 +123,12 @@ export function assignRosterPortraits(roster) {
     (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
   for (const [unit, role] of pending) {
     const compatible = candidates(unit, role);
-    const p = compatible.find(face => face.variant === 0 && !reservedBases.has(`${role}:${face.tile}`))
+    const fresh = compatible.find(face => face.variant === 0 && !reservedBases.has(`${role}:${face.tile}`));
+    // The draw generates a style before portrait allocation. Let roughly one in
+    // four eligible new candidates wear glasses without changing the base tile.
+    const glasses = fresh && unit.recruitStyle && isAddedFace(role, fresh.tile)
+      && ((seedFor(unit.id) >>> 14) & 3) === 0 ? { ...fresh, variant: 1 } : null;
+    const p = glasses || fresh
       || compatible.find(face => !reserved.has(appearanceKey(face)))
       || compatible[0];
     if (!p) continue;

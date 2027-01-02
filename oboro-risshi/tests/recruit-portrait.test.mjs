@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=13';
-import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=43';
+import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=14';
+import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=44';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
 test('peer role and face tile survive save/reload and changes to name or rank', () => {
@@ -107,4 +107,48 @@ test('new female role rows use separate tile coordinates and legacy identities k
   const sisters=assignRosterPortraits(['a','b'].map(id=>({id,weapon:'kunai',gender:'female',appearance:former})));
   assert.ok(sisters.every(x=> x.appearance===former),'preexisting identical kunoichi faces remain unchanged');
   assert.equal(recruitPortrait({id:'male',weapon:'kunai',gender:'male'}).tile,0);
+});
+
+test('fitted new glasses preserve the selected face and rotate around measured pupil centers', () => {
+  const roles = ['soldier', 'archer', 'onmyoji', 'kunoichi'];
+  const urls = new Set();
+  for (const role of roles) {
+    const first = role === 'kunoichi' ? 1 : 12;
+    for (let i = 0; i < 4; i++) {
+      const p = {role, tile: first + i, variant: 1};
+      const fit = fittedPortraitGlasses(p);
+      assert.ok(fit && fit.x > 85 && fit.x < 180 && fit.y > 75 && fit.y < 155);
+      assert.ok(fit.gap >= 45 && fit.gap <= 65 && Math.abs(fit.angle) <= 25);
+      assert.equal(fittedPortraitGlasses({...p, variant: 0}), null);
+      assert.deepEqual(recruitPortraitAsset(p), recruitPortraitAsset({...p, variant: 0}));
+      const url = fittedPortraitGlassesUrl(p);
+      assert.match(decodeURIComponent(url), /rotate\([-.0-9]+\)/);
+      urls.add(url);
+    }
+    assert.equal(fittedPortraitGlassesUrl({role, tile: first - 1, variant: 1}), null);
+  }
+  assert.equal(urls.size, 16);
+  assert.equal(fittedPortraitGlasses({role:'soldier',tile:12,variant:1}).x, 145);
+  assert.equal(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).y, 104);
+  assert.ok(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).angle < -17);
+});
+
+test('already assigned duplicates survive; new candidate glasses roll without replacing base art', () => {
+  const preserved = {role:'archer',tile:10,variant:1};
+  const legacy = ['a','b'].map(id => ({id,gender:'female',weapon:'bow',appearance:preserved}));
+  assert.deepEqual(assignRosterPortraits(legacy), legacy);
+  let glasses = 0;
+  for (let i = 0; i < 100; i++) {
+    const cell = { id:'draw'+i,gender:'female',weapon:'bow' };
+    const [plain] = assignRosterPortraits([cell]);
+    const [draw] = assignRosterPortraits([{...cell,recruitStyle:'steady'}]);
+    assert.equal(draw.appearance.tile,plain.appearance.tile);
+    if (draw.appearance.variant === 1) {
+      glasses++;
+      assert.ok(draw.appearance.tile >= 12);
+      assert.deepEqual(recruitPortrait(draw),draw.appearance);
+      assert.deepEqual(assignRosterPortraits(JSON.parse(JSON.stringify([draw]))),[draw]);
+    }
+  }
+  assert.ok(glasses > 0 && glasses < 25);
 });

@@ -1,3 +1,4 @@
+import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=1';
 import { Scenery } from './scenery.js?v=53';
 import { NightArt, drawEyes } from './night-art.js?v=53';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
@@ -112,6 +113,7 @@ function getThemePalette(theme) {
 
 export class BattleRenderer {
   constructor(canvas, minimapCanvas) {
+    this.recruitHeads = new RecruitFieldHeads();
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.minimapCanvas = minimapCanvas;
@@ -698,6 +700,18 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  fieldPeerSprite(unit, key, art, source=art?.img, tone='ordinary') {
+    if(!source)return source;
+    return this.recruitHeads?.frame(source,[0,0,source.width,source.height],unit,'static',key,0,tone)||source;
+  }
+
+  fieldPeerStrip(ctx, unit, strip, key, cell, x, y, width, height) {
+    const src=[cell*strip.cellW,0,strip.cellW,strip.cellH];
+    const dressed=this.recruitHeads?.frame(strip.img,src,unit,'strip',key,cell);
+    if(dressed)ctx.drawImage(dressed,x,y,width,height);
+    else ctx.drawImage(strip.img,...src,x,y,width,height);
+  }
+
   drawPeerCollapse(ctx, d) {
     const age = Math.max(0, d.maxLife - d.life);
     const reduced = this.reducedMotion?.matches;
@@ -707,7 +721,8 @@ export class BattleRenderer {
     const lower = reduced ? 1 : clamp01((age - .68) / .18);
     const weapon = d.unit.weapon;
     const role = weapon === 'bow' ? 2 : weapon === 'spear' ? 1 : 0;
-    const sp = spriteBank.get(spriteBank.keyForHuman(d.unit, false));
+    const bodyKey = d.unit.weapon==='talisman'&&fieldHeadSlot(d.unit)>=0 ? 'officer_mio' : spriteBank.keyForHuman(d.unit,false);
+    const sp = spriteBank.get(bodyKey);
     // Decide at the beginning of the fall; a decode mid-shot can't swap a settled body.
     const corpse = spriteBank.peerCorpseStrip();
     const face = spriteBank.archerFaceFor(d.unit, false);
@@ -770,7 +785,7 @@ export class BattleRenderer {
         ctx.drawImage(face.img, 3 * face.cellW, 0, face.cellW, face.cellH, -w / 2, -h * .90 + 2, w, h);
       } else if (sp) {
         const w = sp.drawH * sp.aspect;
-        ctx.drawImage(sp.img, -w / 2, -sp.drawH + sp.footPad, w, sp.drawH);
+        ctx.drawImage(this.fieldPeerSprite(d.unit,bodyKey,sp), -w / 2, -sp.drawH + sp.footPad, w, sp.drawH);
       } else {
         ctx.fillStyle = '#414837';
         ctx.fillRect(-11, -57, 22, 56);
@@ -779,10 +794,15 @@ export class BattleRenderer {
     }
     if (settled && lower > 0) {
       ctx.globalAlpha = alpha * lower;
-      ctx.drawImage(settled, role * 240, 0, 240, 150, -90, -52.5, 120, 75);
+      const src=[role*240,0,240,150];
+      const dressed=this.recruitHeads?.frame(settled,src,d.unit,'corpse','settled',role);
+      if(dressed)ctx.drawImage(dressed,-90,-52.5,120,75);
+      else ctx.drawImage(settled,...src,-90,-52.5,120,75);
       if (pool > 0 && spriteBank.corpsePallor) {
         ctx.globalAlpha *= pool;
-        ctx.drawImage(spriteBank.corpsePallor, role * 240, 0, 240, 150, -90, -52.5, 120, 75);
+        const pale=this.recruitHeads?.frame(spriteBank.corpsePallor,src,d.unit,'corpse','settled',role,'pallor');
+        if(pale)ctx.drawImage(pale,-90,-52.5,120,75);
+        else ctx.drawImage(spriteBank.corpsePallor,...src,-90,-52.5,120,75);
       }
     }
     ctx.restore();
@@ -1076,7 +1096,7 @@ export class BattleRenderer {
       }else{
         const h=sp.drawH,w=h*sp.aspect;
         ctx.save();ctx.translate(u.x,u.y);ctx.scale(dir,1);
-        ctx.drawImage(this.allyHeavyWeaponPicture(sp.img,false),-w*.5,-h+sp.footPad,w,h);
+        ctx.drawImage(this.fieldPeerSprite(u,'ally_sword',sp,this.allyHeavyWeaponPicture(sp.img,false)),-w*.5,-h+sp.footPad,w,h);
         ctx.restore();
         const rig=rigOf('sword');
         body.pelvisX=rig.pelvisRestX;body.pelvisY=rig.pelvisRestY;body.lean=0;
@@ -1116,10 +1136,15 @@ export class BattleRenderer {
         if(alternative) this.drawSoldierWeaponAndHands(ctx,u,alternative,pose,view.dir);
       }
     } else {
-      const key=isPlayer&&heroClass==='shinobi'?'ally_shinobi':spriteBank.keyForHuman(u,isPlayer);
+      const key=isPlayer&&heroClass==='shinobi'?'ally_shinobi'
+        :u.weapon==='talisman'&&fieldHeadSlot(u)>=0?'officer_mio':spriteBank.keyForHuman(u,isPlayer);
       const art=spriteBank.get(key);
-      const sprite = art&&allyAlternative ? {...art,img:this.allyHeavyWeaponPicture(art.img,false)}
+      let sprite = art&&allyAlternative ? {...art,img:this.allyHeavyWeaponPicture(art.img,false)}
         : art&&alternative ? {...art,img:this.soldierMeleePicture(art.img,false)} : art&&rangedHero ? {...art,img:this.heroWithoutSword(art.img)} : art;
+      if(!isPlayer&&sprite){
+        const img=this.fieldPeerSprite(u,key,sprite);
+        if(img!==sprite.img)sprite={...sprite,img};
+      }
       height=this.drawUnriggedReaction(ctx,sprite,u,view);
     }
     if (!isPlayer) this.drawHumanStatus(ctx,u,world,u.y-height);
@@ -1190,7 +1215,7 @@ export class BattleRenderer {
       }
     }
 
-    const key = spriteBank.keyForHuman(u, isPlayer);
+    const key = !isPlayer&&u.weapon==='talisman'&&fieldHeadSlot(u)>=0?'officer_mio':spriteBank.keyForHuman(u,isPlayer);
     const sp = spriteBank.get(key);
     const flash = u.hurtFlash > 0 && !(u.reactionGrace > .26);
 
@@ -1231,8 +1256,7 @@ export class BattleRenderer {
         // Throw strip: anchor is the character's ground point from the baked atlas.
         const w = strip.cellW * motionDef.scale;
         const h = strip.cellH * motionDef.scale;
-        ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
-          -motionDef.anchorPx[0], -motionDef.anchorPx[1], w, h);
+        this.fieldPeerStrip(ctx,u,strip,motionDef.actor,cell,-motionDef.anchorPx[0],-motionDef.anchorPx[1],w,h);
         if (cell === 0) {
           const [hx, hy] = motionDef.handDraw[0];
           this.drawHeldWeapon(ctx, u.weapon, hx, hy);
@@ -1252,8 +1276,7 @@ export class BattleRenderer {
             -w / 2, soleY - 0.90 * h, w, h);
           ctx.restore();
         }
-        ctx.drawImage(strip.img, cell * strip.cellW, 0, strip.cellW, strip.cellH,
-          -w / 2, soleY - 0.90 * h, w, h);
+        this.fieldPeerStrip(ctx,u,strip,isBow?'bow':motion?.key,cell,-w/2,soleY-.90*h,w,h);
       }
     } else {
       ctx.translate(x + (rangedHero || isBow ? 0 : lunge), y - (rangedHero || isBow ? 0 : bob));
@@ -1266,8 +1289,9 @@ export class BattleRenderer {
         const original = flash ? sp.white : sp.img;
         const picture = rangedHero ? this.heroWithoutSword(original)
           : isBow && (u.attackMotion || u.swingAnim > 0) ? this.bowWithoutPaintedShaft(original) : original;
-        if (flash) ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
-        else this.lighting.drawSurface(ctx, u, picture, -dw * 0.5, -dh + sp.footPad, dw, dh, null, heading < 0);
+        const presented=this.fieldPeerSprite(u,key,sp,picture,flash?'flash':'ordinary');
+        if (flash) ctx.drawImage(presented, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        else this.lighting.drawSurface(ctx, u, presented, -dw * 0.5, -dh + sp.footPad, dw, dh, null, heading < 0);
         if (isNinja) {
           const art = SHINOBI_ART[shinobiActorFor(u)];
           this.drawHeldWeapon(ctx, u.weapon, art.restHandDraw[0], art.restHandDraw[1]);
@@ -1487,16 +1511,19 @@ export class BattleRenderer {
     };
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i], pt = rig.parts[op.part];
+      const face = op.part==='torso' ? this.recruitHeads?.frame(img,pt.rect,u,'gait',gaitActor) : null;
       if (op.rot || (op.scaleY && op.scaleY!==1)) {
         ctx.save();
         ctx.translate(op.x, op.y);
         ctx.rotate(op.rot);
         if (op.scaleY) ctx.scale(1,op.scaleY);
-        ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], -pt.pivotX, -pt.pivotY, pt.w, pt.h);
+        if(face)ctx.drawImage(face,-pt.pivotX,-pt.pivotY,pt.w,pt.h);
+        else ctx.drawImage(img,...pt.rect,-pt.pivotX,-pt.pivotY,pt.w,pt.h);
         stripe(op);
         ctx.restore();
       } else {
-        ctx.drawImage(img, pt.rect[0], pt.rect[1], pt.rect[2], pt.rect[3], op.x - pt.pivotX, op.y - pt.pivotY, pt.w, pt.h);
+        if(face)ctx.drawImage(face,op.x-pt.pivotX,op.y-pt.pivotY,pt.w,pt.h);
+        else ctx.drawImage(img,...pt.rect,op.x-pt.pivotX,op.y-pt.pivotY,pt.w,pt.h);
         if (footGear && op.part.endsWith('Foot')) { ctx.save(); ctx.translate(op.x, op.y); stripe(op); ctx.restore(); }
       }
     }

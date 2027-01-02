@@ -1,6 +1,6 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=58';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=59';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
-import { PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=13';
+import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
@@ -27,7 +27,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=43';
+} from './rules.js?v=44';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -54,8 +54,8 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=49';
-import { BattleRenderer } from './renderer.js?v=42';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=50';
+import { BattleRenderer } from './renderer.js?v=43';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -65,7 +65,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=11';
+} from './save-slots.js?v=12';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -182,6 +182,14 @@ function setRecruitPortrait(element, portrait) {
     element.dataset.portraitVariant = String(portrait.variant);
   }
   else delete element.dataset.portraitVariant;
+  const glasses = portrait && fittedPortraitGlassesUrl(portrait);
+  if (glasses) {
+    element.dataset.fittedGlasses = '';
+    element.style.setProperty('--ob-fitted-glasses', glasses);
+  } else {
+    delete element.dataset.fittedGlasses;
+    element.style.setProperty('--ob-fitted-glasses', '');
+  }
   element.hidden = !portrait;
 }
 

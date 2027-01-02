@@ -12,10 +12,10 @@ import {
   peerCombatStats,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=43';
-import { BattleWorld } from '../js/world.js?v=49';
-import { OboroApp } from '../js/ui.js?v=58';
-import { recruitPortrait } from '../js/recruit-portrait.js?v=13';
+} from '../js/rules.js?v=44';
+import { BattleWorld } from '../js/world.js?v=50';
+import { OboroApp } from '../js/ui.js?v=59';
+import { recruitPortrait } from '../js/recruit-portrait.js?v=14';
 import {
   isShinobiWeapon,
   isShinobiRole,
@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v58'/);
-  assert.match(sw, /gameVersion: '0\.9\.26'/);
-  assert.match(index, /ui\.js\?v=58/);
-  assert.match(index, /oboro-risshi\.css\?v=35/);
-  assert.match(ui, /from '\.\/rules\.js\?v=43'/);
-  assert.match(ui, /from '\.\/world\.js\?v=49'/);
-  assert.match(world, /from '\.\/rules\.js\?v=43'/);
+  assert.match(sw, /version: 'v59'/);
+  assert.match(sw, /gameVersion: '0\.9\.27'/);
+  assert.match(index, /ui\.js\?v=59/);
+  assert.match(index, /oboro-risshi\.css\?v=36/);
+  assert.match(ui, /from '\.\/rules\.js\?v=44'/);
+  assert.match(ui, /from '\.\/world\.js\?v=50'/);
+  assert.match(world, /from '\.\/rules\.js\?v=44'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
