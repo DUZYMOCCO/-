@@ -1,3 +1,4 @@
+import { SECRET_SEAL_ID, SECRET_SEAL_LABEL, SECRET_SEAL_STACK_MAX } from './rare-boss-loot.js?v=1';
 import { assignRosterPortraits, portraitGender, recruitPortrait } from './recruit-portrait.js?v=14';
 import {
   isShinobiWeapon,
@@ -72,20 +73,24 @@ export function retreatLooksLikely({ hp, maxHp, standingAllies, initialAllies })
   return initialAllies > 0 && standingAllies < initialAllies * RETREAT_ALLY_RATIO;
 }
 
-/** Persisted materials ledger used by a future forge. Unknown keys are dropped. */
-export const MATERIAL_IDS = ['forgeScrap'];
-export const MATERIAL_LABELS = { forgeScrap: '鍛冶くず' };
-
+/** Persisted material ledger; optional rare loot does not expand legacy zero-valued saves. */
+export const MATERIAL_IDS = ['forgeScrap', SECRET_SEAL_ID];
+export const MATERIAL_LABELS = { forgeScrap: '鍛冶くず', [SECRET_SEAL_ID]: SECRET_SEAL_LABEL };
+function materialCount(raw, id) {
+  const n = Number(raw?.[id]);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(id === SECRET_SEAL_ID ? SECRET_SEAL_STACK_MAX : Number.MAX_SAFE_INTEGER, Math.floor(n)));
+}
 export function normalizeMaterials(raw) {
-  const out = {};
-  for (const id of MATERIAL_IDS) out[id] = Math.max(0, Math.floor(Number(raw?.[id]) || 0));
+  const out = { forgeScrap: materialCount(raw, 'forgeScrap') };
+  const seals = materialCount(raw, SECRET_SEAL_ID);
+  if (seals > 0) out[SECRET_SEAL_ID] = seals;
   return out;
 }
 
 export function addMaterials(ledger, picked) {
-  const out = normalizeMaterials(ledger);
-  for (const id of MATERIAL_IDS) out[id] += Math.max(0, Math.floor(Number(picked?.[id]) || 0));
-  return out;
+  return normalizeMaterials(Object.fromEntries(MATERIAL_IDS.map(id =>
+    [id, materialCount(ledger, id) + materialCount(picked, id)])));
 }
 
 function stockPeerGender(unit) {
