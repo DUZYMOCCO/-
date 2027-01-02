@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleReplay } from '../js/battle-replay.js?v=88';
-import { BattleWorld } from '../js/world.js?v=88';
-import { STAGES } from '../js/data.js?v=88';
-import { createInitialSave } from '../js/rules.js?v=88';
+import { BattleReplay } from '../js/battle-replay.js?v=89';
+import { BattleWorld } from '../js/world.js?v=89';
+import { STAGES } from '../js/data.js?v=89';
+import { createInitialSave } from '../js/rules.js?v=89';
 
 test('a replay shares unchanged equipment and art, but never rewrites older animation or loadout snapshots', () => {
   const w=new BattleWorld(STAGES[0],createInitialSave(),{});

@@ -1,4 +1,4 @@
-import { paintBranch, artReady } from './branch-art.js?v=72';
+import { paintBranch, artReady } from './branch-art.js?v=73';
 import { branchPose, releasedArrow } from './branch-pose.js?v=72';
 
 // A live skeleton never enters NightArt's immutable sprite/material cache.

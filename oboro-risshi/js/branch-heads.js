@@ -72,13 +72,21 @@ export const PORTRAIT_SHEETS={
   field:'sprites/recruit-field-heads', ...PAINTED_RECRUIT_SHEETS,
   ...Object.fromEntries(Object.keys(contours).map(role=>[role,'portraits/recruits-'+role])),
 };
+// Full-portrait hair/hat can be much taller than the head width. Bound
+// the new sheet's crown-to-collar span without moving the neck socket.
+export function paintedFieldHeadScale(paint) {
+  const [,neckY,,,,,width]=paint.head;
+  return paint.sheet==='idol'
+    ? Math.min(19.6/width,21/neckY)
+    : 19.6/width;
+}
 const paths=new Map();
 export function rosterHead(c,images,look) {
   const {role,tile,variant}=look.portrait;
   const paint=paintedFace(look.portrait);
   if(paint?.head) {
-    const [x,y,l,a,r,b,width,outline]=paint.head;
-    const flip=(l+r)/2<x?-1:1, scale=19.6/width;
+    const [x,y,l,a,r,b,,outline]=paint.head;
+    const flip=(l+r)/2<x?-1:1, scale=paintedFieldHeadScale(paint);
     c.save();c.scale(scale*flip,scale);c.translate(-x,-y);
     if(!paths.has(outline))paths.set(outline,new Path2D('M'+outline+'Z'));
     c.clip(paths.get(outline));

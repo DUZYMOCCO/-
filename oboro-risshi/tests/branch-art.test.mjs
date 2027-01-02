@@ -4,10 +4,24 @@ import { createInitialSave } from '../js/rules.js?v=46';
 import { STAGES } from '../js/data.js?v=13';
 import { BattleWorld } from '../js/world.js?v=65';
 import { BRANCHES, FRAMES, ROBES, branchPose, dressFormation, offset, releasedArrow, fieldLook, dressPreview, earnedVisualBranch } from '../js/branch-pose.js?v=72';
-import { FACES, headScale } from '../js/branch-art.js?v=72';
+import { FACES, headScale } from '../js/branch-art.js?v=73';
 import { stepGaitWorld } from '../js/gait.js?v=65';
 import { captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=65';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=20';
+
+import { paintedFieldHeadScale } from '../js/branch-heads.js?v=71';
+import { paintedFace } from '../js/recruit-painted-faces.js?v=3';
+
+test('new painted recruits fit the normal field head span while keeping their painted neck anchor',()=>{
+  for(const [role,tile] of [['soldier',21],['soldier',22],['archer',21],['kunoichi',6]]){
+    const p=paintedFace({role,tile});
+    const scale=paintedFieldHeadScale(p);
+    assert.ok(scale*p.head[1]<=21.000001);
+    assert.ok(scale<19.6/p.head[6]);
+  }
+  const legacy=paintedFace({role:'soldier',tile:20});
+  assert.equal(paintedFieldHeadScale(legacy),19.6/legacy.head[6]);
+});
 
 const approx=(a,b)=>assert.ok(Math.abs(a-b)<1e-6, [a,b].join(' != '));
 

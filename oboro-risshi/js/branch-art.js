@@ -1,6 +1,6 @@
 import { branchPose, point, offset } from './branch-pose.js?v=72';
 
-import { rosterHead, PORTRAIT_SHEETS } from './branch-heads.js?v=70';
+import { rosterHead, PORTRAIT_SHEETS } from './branch-heads.js?v=71';
 import { ROBES } from './branch-pose.js?v=72';
 const sheets = {};
 export const SHEET_IDS = ['base','heads','arms','garb','cleric','trim',...Object.keys(PORTRAIT_SHEETS)];

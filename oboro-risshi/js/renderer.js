@@ -1,9 +1,9 @@
 import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=6';
-import { FieldFigures } from './branch-field.js?v=72';
-import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=72';
-import { Scenery } from './scenery.js?v=88';
-import { NightArt, drawEyes } from './night-art.js?v=88';
+import { FieldFigures } from './branch-field.js?v=73';
+import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=73';
+import { Scenery } from './scenery.js?v=89';
+import { NightArt, drawEyes } from './night-art.js?v=89';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -16,8 +16,8 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=88';
-import { spriteBank } from './sprites.js?v=88';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=89';
+import { spriteBank } from './sprites.js?v=89';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';

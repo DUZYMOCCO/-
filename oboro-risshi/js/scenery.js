@@ -1,5 +1,5 @@
 /** 戦場の絵と動く層。地形・通行判定の座標はすべて stage から受け取る。 */
-import { MAP_WIDTH as W, MAP_HEIGHT as H } from './data.js?v=88';
+import { MAP_WIDTH as W, MAP_HEIGHT as H } from './data.js?v=89';
 
 const THEMES = {
   daylight:     { ink: '#0b201c', haze: '#d6ef98', light: '#ffdf76', mote: '#ffd76d', mist: 0.12, speed: 12 },

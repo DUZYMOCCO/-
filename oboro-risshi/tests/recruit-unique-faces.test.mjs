@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignRosterPortraits, recruitFaceKey, paintedFaceAge, recruitPortraitAsset, portraitEarring } from '../js/recruit-portrait.js?v=20';
 import { createInitialSave, createRecruitPeer, drawRecruitCandidates, normalizeSave,
-  recruitFaceAlreadyOwned, selectRecruitCandidate, RESERVE_DRAW_ID } from '../js/rules.js?v=88';
+  recruitFaceAlreadyOwned, selectRecruitCandidate, RESERVE_DRAW_ID } from '../js/rules.js?v=89';
 
 const male=(id,tile,variant=0)=>{
   const unit=createRecruitPeer(new Set(), Number(id), {weapon:'katana',name:'同名でない'+id,gender:'male'});
