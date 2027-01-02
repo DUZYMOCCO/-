@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=68';
+} from './data.js?v=69';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=68';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=69';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -1314,7 +1314,8 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
 
   const nextMerit = save.merit + earnedMerit;
   const nextBattlesTotal = save.battlesTotal + 1;
-  const nextBattlesSurvived = save.battlesSurvived + (won ? 1 : 0);
+  // Only a victory or a completed withdrawal can reach settlement.
+  const nextBattlesSurvived = save.battlesSurvived + 1;
 
   // 戦功100ごとに鍛錬点+1（10秒撤退で持ち帰った戦功も対象）
   const totalMilestones = Math.floor(nextMerit / 100);

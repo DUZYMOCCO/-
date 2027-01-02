@@ -114,7 +114,7 @@ test('retreat reward: combat merit kept, no clear/concession/first-clear/unlock'
   assert.deepEqual(retreat.nextSave.clearedStages, []);
   assert.equal(retreat.nextSave.bestStage, 0);
   assert.equal(isStageUnlocked(retreat.nextSave, 2), false);
-  assert.equal(retreat.nextSave.battlesSurvived, 0);
+  assert.equal(retreat.nextSave.battlesSurvived, 1);
   assert.equal(retreat.nextSave.battlesTotal, 1);
   // Only the merit milestone (100) yields a point; no clearPoints from a retreat.
   assert.equal(retreat.earnedPoints, 1);
@@ -632,4 +632,18 @@ test('same-tick bleedout wins over evacuation; a positive timer survives', () =>
     assert.equal(results[0].retreatRecoveredPeers,survived ? 1 : 0);
     assert.equal(results[0].nextSave.roster.some(p=>p.id===peer.id),survived);
   }
+});
+
+test('three successful withdrawals can earn the first promotion without clearing a stage', () => {
+  let save = createInitialSave();
+  for (let i = 1; i <= 3; i++) {
+    const peers = Object.fromEntries(save.roster.map(p => [p.id, { alive: true }]));
+    const reward = computeStageReward({ save, stage: STAGE, won: false, retreated: true,
+      battleMerit: 90, kills: 0, peerOutcomes: peers });
+    assert.equal(reward.promoted, i === 3);
+    assert.equal(reward.nextSave.battlesSurvived, i);
+    assert.deepEqual(reward.nextSave.clearedStages, []);
+    save = normalizeSave(JSON.parse(JSON.stringify(reward.nextSave)));
+  }
+  assert.equal(save.merit, 270);
 });

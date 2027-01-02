@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=68';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=69';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=68';
+import { openBranchRoom } from './branch-room.js?v=69';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=68';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=69';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=68';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=69';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -36,7 +36,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=68';
+} from './rules.js?v=69';
 import {
   MAP_NODES,
   CLUES,
@@ -45,7 +45,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from './story.js?v=68';
+} from './story.js?v=69';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -72,10 +72,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=68';
-import { BattleRenderer } from './renderer.js?v=68';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=69';
+import { BattleRenderer } from './renderer.js?v=69';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=68';
+import { spriteBank } from './sprites.js?v=69';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -83,7 +83,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=68';
+} from './save-slots.js?v=69';
 
 
 export function trainingPreview(save, skillId) {
@@ -2008,7 +2008,7 @@ export class OboroApp {
     this.container.querySelector('#ob-rank-seal').textContent = stats.rank.title.slice(0, 1);
     this.container.querySelector('#ob-rank-title').textContent = stats.rank.title;
     this.container.querySelector('#ob-rank-meta').textContent = nextRank
-      ? `生存 ${this.save.battlesSurvived}戦 ・ 累計戦功 ${this.save.merit} ・ 次 ${nextRank.title}（${nextRank.reqBattles}戦／戦功 ${nextRank.reqMerit}）`
+      ? `生存 ${this.save.battlesSurvived}戦（撤退含む） ・ 累計戦功 ${this.save.merit} ・ 次 ${nextRank.title}（${nextRank.reqBattles}戦／戦功 ${nextRank.reqMerit}）`
       : `生存 ${this.save.battlesSurvived}戦 ・ 累計戦功 ${this.save.merit}（最高位）`;
     this.container.querySelector('#ob-points-pill').textContent = `鍛錬点 ${this.save.points}`;
     this.container.querySelector('#ob-materials-pill').textContent = `鍛冶くず ${normalizeMaterials(this.save.materials).forgeScrap}`;
@@ -2257,7 +2257,7 @@ export class OboroApp {
   }
 
   handleLocationAction(node, tod, act) {
-    // A battle's route, flags and clues are not earned until victory.
+    // Survival can open the road. Victory alone earns battle flags and clues.
     if (act.kind === 'battle') {
       if (!this.save || this.world || this.pendingBattleResult) return false;
       this.startStage(node.stageId, {
@@ -3281,7 +3281,7 @@ export class OboroApp {
     q('#ob-pause-retreat-help').textContent = counting
       ? 'あと' + this.world.retreatTimer.toFixed(1) + '秒。戦闘に戻ると再開します。'
       : available
-        ? '10秒持ちこたえると、経験値と拾った素材を持ち帰れます。救助猶予中の味方も同行します。クリア報酬はありません。'
+        ? '10秒持ちこたえると生存1戦。戦功と拾った素材を持ち帰れます。救助猶予中の味方も同行します。勝利報酬はありません。'
         : '自分の体力が35%以下、または戦える味方が半数未満になると選べます。';
     q('#ob-pause-actions').classList.toggle('oboro-hidden', !!this.abandonDestination);
     q('#ob-pause-confirm').classList.toggle('oboro-hidden', !this.abandonDestination);
@@ -3413,6 +3413,11 @@ export class OboroApp {
     if (meta?.nodeId && result.won === true) {
       nextBattleSave = applyStoryAction(nextBattleSave, meta.clearAction ||
         { wonAt: meta.nodeId, unlockNode: meta.unlockNode, clues: meta.clues });
+    } else if (meta?.nodeId && !meta.isFinal && result.outcome === 'retreat') {
+      const nextRoad = meta.clearAction?.unlockNode || meta.unlockNode;
+      if (MAP_NODES.some(node => node.id === nextRoad)) {
+        nextBattleSave = applyStoryAction(nextBattleSave, { unlockNode: nextRoad });
+      }
     }
     const tx = slotMismatch
       ? { ok: false, save: this.save, reason: 'write_failed' }
@@ -3453,7 +3458,7 @@ export class OboroApp {
     this.updateRetreatControl();
 
     const promEl = this.container.querySelector('#ob-res-promote');
-    if (!discarded && result.promoted) {
+    if (!discarded && !saveFailed && result.promoted) {
       promEl.textContent = `昇進！ ${result.prevRank.title} → ${result.nextRank.title}`;
       promEl.classList.remove('oboro-hidden');
     } else {
@@ -3484,7 +3489,7 @@ export class OboroApp {
       note.textContent = '戦果は保存されません。戦功・素材・仲間の状態は最後のセーブに戻ります。';
       note.setAttribute('role', 'status');
       casEl.append(note);
-    } else if (dead.length > 0 || survCount > 0 || saveFailed) {
+    } else {
       const line = (text, color, weight = '') => {
         const row = document.createElement('div');
         row.textContent = text;
@@ -3499,6 +3504,13 @@ export class OboroApp {
           : '保存に失敗しました（戦果はまだ保存されていません）。画面を閉じずに再試行してください。', '#fca5a5', '800');
         warning.setAttribute('role', 'alert');
       }
+      if (!saveFailed) {
+        line('生存 +1戦', '#fde68a', '800');
+        const beforeRoads = result.nextSave?.story?.unlockedNodes || [];
+        const opened = MAP_NODES.find(node => savedState?.story?.unlockedNodes?.includes(node.id)
+          && !beforeRoads.includes(node.id));
+        if (opened) line(opened.name + 'への道が開いた', '#9ae6df');
+      }
       if (dead.length) line(`${retreat ? '置き去り' : '討死'}: ${dead.map(d => `${d.epithet || ''}${d.name}`).join('・')}`, '#fda4af', '800');
       else line('同僚の戦死者なし', '#86efac');
       const vacancyText = !saveFailed && vacancies > 0 ? `（欠員 ${vacancies}名・軍議で補充を選択）` : '';
@@ -3509,7 +3521,7 @@ export class OboroApp {
       count.style.fontSize = '11px';
       count.style.marginTop = '2px';
     }
-    casEl.classList.toggle('oboro-hidden', !discarded && !dead.length && !survCount && !saveFailed);
+    casEl.classList.remove('oboro-hidden');
 
     const lootEl = this.container.querySelector('#ob-res-loot');
     const picked = normalizeMaterials(discarded ? null : result.lootPicked);
@@ -3519,6 +3531,9 @@ export class OboroApp {
       const parts = Object.entries(picked).filter(([, n]) => n > 0)
         .map(([id, n]) => `${MATERIAL_LABELS[id] || id} +${n}（所持 ${held[id] ?? 0}）`);
       lootEl.textContent = `回収: ${parts.join(' / ')}`;
+      lootEl.classList.remove('oboro-hidden');
+    } else if (!discarded && !saveFailed) {
+      lootEl.textContent = '鍛冶くず：敵が落とした素材に近づくと回収できます。';
       lootEl.classList.remove('oboro-hidden');
     } else {
       lootEl.classList.add('oboro-hidden');

@@ -168,7 +168,13 @@ test('successful 10s withdrawal writes once and preserves only battle earnings a
   assert.equal(durable.save.materials.forgeScrap,5);
   assert.equal(durable.save.roster.length,11);
   assert.equal(durable.save.clearedStages.length,0);
-  assert.deepEqual(durable.save.story,f.initial.session.save.story);
+  assert.equal(durable.save.battlesSurvived,1);
+  assert.deepEqual(durable.save.story, {
+    ...f.initial.session.save.story,
+    unlockedNodes: ['katsura', 'kaido'],
+  }, 'retreat opens only the road; no flags, clues or recorded victory');
+  assert.ok(f.node('#ob-res-casualties').children.some(row => row.textContent === '生存 +1戦'));
+  assert.ok(f.node('#ob-res-casualties').children.some(row => row.textContent === '街道と関への道が開いた'));
   f.app.saveBattleResult(w.result);
   assert.equal(f.store.readSlot(2).raw,durable.raw);
   assert.equal(f.highs.length,1);

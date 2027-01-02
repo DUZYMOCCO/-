@@ -30,7 +30,7 @@ test('pause explains the gate, starts exactly ten active seconds once, and resum
  w.player.hp=35;
  app.renderPauseMenu();
  assert.equal(els.get('#ob-pause-retreat').disabled,false);
- assert.match(els.get('#ob-pause-retreat-help').textContent,/クリア報酬はありません/);
+ assert.match(els.get('#ob-pause-retreat-help').textContent,/勝利報酬はありません/);
  assert.equal(app.onPauseRetreatClick(),true);
  assert.equal(w.state,'playing');
  assert.equal(w.retreatTimer,10);

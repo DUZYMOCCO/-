@@ -1,6 +1,6 @@
 // Slot 1 always writes a separate envelope; legacy bytes remain untouched.
 // The browser caller acquires an exclusive Web Lock before mutating any slot.
-import { SAVE_VERSION, normalizeSave } from './rules.js?v=68';
+import { SAVE_VERSION, normalizeSave } from './rules.js?v=69';
 
 export const SLOT_SPECS = Object.freeze([
   Object.freeze({ id: 1, key: 'oboro_risshi_save_v1', auxKey: 'oboro_risshi_slot1_v1' }),
