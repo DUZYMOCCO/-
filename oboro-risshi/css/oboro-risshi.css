@@ -2516,3 +2516,55 @@ dialog.ob-branch-room {
   .ob-path-head, .ob-path-confirm, .ob-path-notice { grid-column: 1 / -1; }
   .ob-path-master { margin-top: 0; }
 }
+
+/* 関の潜入: large tap targets and the same three-door layout on a narrow phone. */
+.ob-gate {
+  padding: clamp(12px, 3vw, 24px);
+  border-radius: 10px;
+  color: #fff1cf;
+  background: linear-gradient(180deg, #181811d9, #1d241dd9), url('../assets/scenery/fog_river.webp') center 60% / cover;
+  border: 1px solid #8d754e;
+}
+.ob-gate-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.ob-gate-room { color: #fff1cf; margin: 0; font-size: clamp(1.1rem, 3.8vw, 1.6rem); }
+.ob-gate-count { color: #e4ca94; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ob-gate-hint, .ob-gate-feedback { margin: 8px 0; color: #f6e8c6; line-height: 1.35; font-size: .92rem; }
+.ob-gate-feedback { min-height: 2.5em; margin-bottom: 0; color: #f5d397; }
+.ob-gate-doors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(5px, 2vw, 12px); }
+.ob-gate-door {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: clamp(7px, 2vw, 14px) 3px;
+  min-width: 0;
+  min-height: clamp(85px, 23vw, 133px);
+  border: 2px solid #b59262;
+  border-radius: 7px 7px 3px 3px;
+  color: #fff1cf;
+  background: repeating-linear-gradient(90deg, #1d171225 0 2px, transparent 2px 15px), linear-gradient(#785637, #3b2a1f);
+  box-shadow: inset 0 0 0 3px #281a12, 0 4px 0 #15130e;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ob-gate-door.guarded { border-color: #bb815d; }
+.ob-gate-door.opened { background: linear-gradient(#263328, #142018); border-color: #a4b580; }
+.ob-gate-door:focus-visible { outline: 3px solid #f5dc93; outline-offset: -6px; }
+.ob-gate-door:active { transform: translateY(2px); box-shadow: inset 0 0 0 3px #281a12; }
+.ob-gate-icon { color: #f8d88c; font-size: clamp(1.35rem, 5vw, 2.3rem); line-height: 1; padding-bottom: 6px; }
+.ob-gate-label { font-size: clamp(.72rem, 3.45vw, 1.02rem); font-weight: bold; }
+.ob-gate-detail { padding-top: 4px; font-size: clamp(.65rem, 2.9vw, .82rem); line-height: 1.3; }
+@media (orientation: landscape) and (max-height: 440px) {
+  .ob-gate { padding: 8px 12px; }
+  .ob-gate-door { min-height: 65px; padding: 4px; }
+  .ob-gate-icon { font-size: 1.3rem; padding-bottom: 2px; }
+  .ob-gate-feedback { min-height: 1.4em; }
+}
+.ob-explore-ambient:has(> .ob-gate) { padding: 0; background: none; border: 0; margin: 0; }
+@media (orientation: landscape) and (max-height: 440px) {
+  .ob-explore-card:has(.ob-gate) { max-width: 570px; padding: 10px 14px; }
+  .ob-explore-card:has(.ob-gate) .ob-explore-head { margin-bottom: 6px; }
+  .ob-gate-room { font-size: 1.12rem; }
+  .ob-gate-hint, .ob-gate-feedback { margin: 4px 0; font-size: .82rem; }
+  .ob-gate-feedback { margin-bottom: 0; }
+  .ob-gate-door { min-height: 58px; }
+}

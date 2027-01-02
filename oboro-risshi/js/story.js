@@ -447,6 +447,8 @@ function locationScene(nodeId, timeOfDay, st) {
         ],
         actions: [
           { id: 'battle', kind: 'battle', label: '⚔️ 本隊の合戦に参戦する', sub: '任意・武功大', flags: { foughtKaido: true }, clues: ['monk_rumor'], unlockNode: 'kaji' },
+          { id: 'gate_infiltration', kind: 'puzzle', label: '関に忍び込む', sub: '戸を開け、命令書を探す', flags: { gateInfiltrated: true }, clues: ['monk_rumor'], unlockNode: 'kaji', merit: 45,
+            resultLines: [{ speaker: '主人公', text: '「官営鍛冶へ鉄を送れ」。兵の割符と同じ印がある。確かめに行こう。' }] },
           { id: 'ask_lord', kind: 'story', label: '地方領主に話を聞く', sub: '非戦闘・豪族の証言を得る', flags: { sidedLord: true }, clues: ['monk_rumor', 'lords_truth'], unlockNode: 'kaji', merit: 55,
             resultLines: [
               { speaker: '藤堂 厳', text: '都の連中はもう人じゃない。嘆くことも怒ることも捨てた――か。' },

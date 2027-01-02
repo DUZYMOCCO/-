@@ -1,6 +1,7 @@
 import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=66';
+import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=67';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
 import { openBranchRoom } from './branch-room.js?v=66';
@@ -43,7 +44,7 @@ import {
   getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
-} from './story.js?v=66';
+} from './story.js?v=67';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -2262,6 +2263,7 @@ export class OboroApp {
       return true;
     }
     if (!this.save || this.world || this.pendingBattleResult) return false;
+    if (act.kind === 'puzzle') return this.openLocationPuzzle(node, tod, act);
     if (act.kind === 'ending') return this.showEnding(evaluateEnding(this.save, act.stance));
     const previousSave = this.save;
     const nextSave = applyStoryAction(previousSave, { ...act, receiptKey: `story:${node.id}:${tod}:${act.id}` });
@@ -2279,6 +2281,25 @@ export class OboroApp {
     const saved = this.commitStorySave(nextSave);
     if (saved && typeof saved.then === 'function') saved.then(runNext);
     else runNext(saved);
+  }
+
+  openLocationPuzzle(node, tod, act) {
+    const modal = this.el.modalExplore;
+    if (!modal || !this.save) return false;
+    const slot = this.activeSlotId, session = this.slotSession;
+    modal.querySelector('#ob-exp-title').textContent = '関への潜入';
+    modal.querySelector('#ob-exp-close').textContent = '引き返す';
+    const host = modal.querySelector('#ob-exp-actions');
+    host.replaceChildren();
+    modal.classList.remove('oboro-hidden');
+    showGatePuzzle(modal.querySelector('#ob-exp-ambient'), () => {
+      if (!this.save || this.activeSlotId !== slot || this.slotSession !== session ||
+          this.activeNodeId !== node.id || (this.save.story?.timeOfDay || 'day') !== tod ||
+          modal.classList.contains('oboro-hidden')) return;
+      modal.classList.add('oboro-hidden');
+      this.handleLocationAction(node, tod, { ...act, kind: 'story' });
+    });
+    return true;
   }
 
   showLocationOutcome(node, tod, outcome) {
