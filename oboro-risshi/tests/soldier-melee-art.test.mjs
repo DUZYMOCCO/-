@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {allyHeavyWeaponPose,soldierWeaponPose,drawSoldierProp} from '../js/soldier-melee-art.js?v=2';
-import {SOLDIER_WEAPONS,createInitialSave} from '../js/rules.js?v=41';
-import {BattleWorld} from '../js/world.js?v=47';
+import {SOLDIER_WEAPONS,createInitialSave} from '../js/rules.js?v=42';
+import {BattleWorld} from '../js/world.js?v=48';
 import {BattleReplay,replaySceneAt} from '../js/battle-replay.js?v=35';
 import {STAGES} from '../js/data.js?v=13';
 

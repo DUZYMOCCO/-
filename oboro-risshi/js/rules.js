@@ -520,6 +520,13 @@ function createDrawnRecruit(takenNames, seed, option, forced) {
   };
 }
 
+/** Reference sample only: ordinary draw tables, no frontline guarantee or live save. */
+export function* recruitReferenceSample() {
+  for (let seed = 100; seed < 868; seed++) {
+    yield createDrawnRecruit(new Set(), seed, (seed - 100) % RECRUIT_SHORTLIST_SIZE, null);
+  }
+}
+
 function drawNonce(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }

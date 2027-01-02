@@ -12,9 +12,9 @@ import {
   peerCombatStats,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=41';
-import { BattleWorld } from '../js/world.js?v=47';
-import { OboroApp } from '../js/ui.js?v=54';
+} from '../js/rules.js?v=42';
+import { BattleWorld } from '../js/world.js?v=48';
+import { OboroApp } from '../js/ui.js?v=55';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=12';
 import {
   isShinobiWeapon,
@@ -770,20 +770,20 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v54'/);
-  assert.match(sw, /gameVersion: '0\.9\.22'/);
-  assert.match(index, /ui\.js\?v=54/);
+  assert.match(sw, /version: 'v55'/);
+  assert.match(sw, /gameVersion: '0\.9\.23'/);
+  assert.match(index, /ui\.js\?v=55/);
   assert.match(index, /oboro-risshi\.css\?v=33/);
-  assert.match(ui, /from '\.\/rules\.js\?v=41'/);
-  assert.match(ui, /from '\.\/world\.js\?v=47'/);
-  assert.match(world, /from '\.\/rules\.js\?v=41'/);
+  assert.match(ui, /from '\.\/rules\.js\?v=42'/);
+  assert.match(ui, /from '\.\/world\.js\?v=48'/);
+  assert.match(world, /from '\.\/rules\.js\?v=42'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
   assert.match(ui, /const card = document\.createElement\('button'\);[\s\S]{0,160}card\.type = 'button';[\s\S]{0,160}ob-peer-chip/);
   assert.match(ui, /card\.setAttribute\('aria-haspopup', 'dialog'\)/);
   assert.match(ui, /this\.openPeerDetail\(\{ type: 'peer', id: p\.id \}, card\)/);
-  assert.match(ui, /openPeerDetail\(\{ type: 'candidate', id: cand\.id \}, btn\)/);
+  assert.match(ui, /this\.renderRecruitComparison\(cand\)/);
   // Detail dialog: semantics, scrollable region, close + recruit actions, Escape and backdrop close, focus return.
   assert.match(ui, /id="ob-modal-peer" role="dialog" aria-modal="true" aria-labelledby="ob-peer-title"/);
   assert.match(ui, /id="ob-peer-scroll" tabindex="0" role="region" aria-label="人物の詳細"/);

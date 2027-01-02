@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=54';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=55';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -26,8 +26,8 @@ import {
   peerSoldierSpecialty,
   selectRecruitCandidate,
   drawRecruitCandidates,
-  RECRUIT_STYLE_LABELS,
-} from './rules.js?v=41';
+  RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
+} from './rules.js?v=42';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -54,7 +54,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=47';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=48';
 import { BattleRenderer } from './renderer.js?v=42';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -96,6 +96,50 @@ export function trainingPreview(save, skillId) {
     rows, cost: save.points - next.save.points, points: next.save.points,
     level: next.save.skills[skillId], save: next.save,
   };
+}
+
+const RECRUIT_AXES = [
+  {label:'最大HP', cap:160}, {label:'攻撃基礎値', cap:18},
+  {label:'通常攻撃の開始距離', cap:260}, {label:'通常攻撃の頻度目安', cap:14},
+];
+let recruitMeans;
+export function recruitRadarValues(peer) {
+  const { effectiveHp, effectiveAtk } = peerCombatStats(peer);
+  const { range, cooldown } = peerBasicAttackProfile(peer);
+  return [effectiveHp,effectiveAtk,range,10/cooldown];
+}
+function referenceFor(peer) {
+  if (!recruitMeans) {
+    recruitMeans = new Map();
+    for (const sample of recruitReferenceSample()) {
+      const id = peerClassOf(sample);
+      if (!recruitMeans.has(id)) recruitMeans.set(id, { n:0, sums:[0,0,0,0], counts:[new Map(),new Map()] });
+      const bucket = recruitMeans.get(id);
+      bucket.n++;
+      recruitRadarValues(sample).forEach((v,i) => {
+        bucket.sums[i] += v;
+        const count = bucket.counts[i];
+        if (count) count.set(v,(count.get(v)||0)+1);
+      });
+    }
+  }
+  return recruitMeans.get(peerClassOf(peer));
+}
+export function recruitRadarReference(peer) {
+  const bucket = referenceFor(peer);
+  return bucket ? { n:bucket.n, means:bucket.sums.map(sum => sum/bucket.n) } : null;
+}
+
+export function rareRecruitStats(peer) {
+  const bucket = referenceFor(peer);
+  if (!bucket || bucket.n < 100) return [];
+  return recruitRadarValues(peer).slice(0,2).flatMap((value,i) => {
+    const bins = bucket.counts[i];
+    const max = Math.max(...bins.keys());
+    if (bins.size < 3 || !bins.has(value) || value < max-2) return [];
+    const upper = [...bins].reduce((sum,[v,count]) => v>=value ? sum+count : sum,0);
+    return upper / bucket.n <= .045 ? [{label:RECRUIT_AXES[i].label,value}] : [];
+  });
 }
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
@@ -382,8 +426,8 @@ export class OboroApp {
                   <span>補充候補</span>
                   <span id="ob-recruit-count" style="font-size:10px; color:#d6cbb8; font-weight:600;">欠員 0名</span>
                 </div>
-                <div class="ob-recruit-msg" id="ob-recruit-msg"></div>
-                <div class="ob-recruit-list" id="ob-recruit-list"></div>
+                <button class="ob-btn gold" id="ob-recruit-open" type="button" aria-haspopup="dialog">補充候補を見る</button>
+                <div class="ob-recruit-msg" id="ob-recruit-camp-msg" role="status"></div>
               </div>
 
               <div class="ob-roster-box">
@@ -574,6 +618,33 @@ export class OboroApp {
             <button class="ob-btn gold" id="ob-training-confirm" type="button">鍛錬する</button>
           </div>
         </dialog>
+        <dialog class="ob-recruit-dialog" id="ob-recruit-dialog" aria-labelledby="ob-recruit-title">
+          <header class="ob-recruit-header">
+            <h2 id="ob-recruit-title">補充候補</h2>
+            <button class="ob-btn ghost" id="ob-recruit-close" type="button" autofocus>閉じる</button>
+            <div id="ob-recruit-msg" role="status"></div>
+          </header>
+          <div class="ob-recruit-layout">
+            <section id="ob-recruit-list" aria-label="候補一覧"></section>
+            <section id="ob-recruit-comparison" aria-label="候補の能力">
+              <h3 id="ob-recruit-name"></h3>
+              <p id="ob-recruit-reference"></p>
+              <svg id="ob-recruit-radar" viewBox="0 0 176 176" role="img" aria-label="候補と同職の参考平均。数値は下の表"></svg>
+              <table class="ob-recruit-table" id="ob-recruit-table">
+                <thead><tr><th scope="col">能力</th><th scope="col">候補</th><th scope="col">同職平均</th><th scope="col">差</th></tr></thead>
+                <tbody id="ob-recruit-values"></tbody>
+              </table>
+            </section>
+          </div>
+          <footer class="ob-recruit-footer">
+            <div id="ob-recruit-discard" hidden role="group" aria-labelledby="ob-recruit-discard-caption">
+              <p id="ob-recruit-discard-caption" role="status"></p>
+              <button class="ob-btn ghost" id="ob-recruit-discard-cancel" type="button">残す</button>
+              <button class="ob-btn" id="ob-recruit-discard-confirm" type="button">手放して引き直す</button>
+            </div>
+            <button class="ob-btn gold" id="ob-recruit-hire" type="button" disabled>採用する</button>
+          </footer>
+        </dialog>
         <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-forge" role="dialog" aria-modal="true" aria-labelledby="ob-forge-title">
           <div class="ob-dialog-card ob-forge-card">
             <div class="ob-forge-title" id="ob-forge-title">鍛冶</div>
@@ -695,6 +766,24 @@ export class OboroApp {
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-soldier-weapon'), 'change', (e) => this.changeSoldierWeapon(e.currentTarget.value));
     this.addListener(this.container.querySelector('#ob-btn-camp-title'), 'click', () => { sfx.click(); this.returnToTitle(); });
+    this.addListener(this.container.querySelector('#ob-recruit-open'), 'click', () => this.openRecruitBoard());
+    this.addListener(this.container.querySelector('#ob-recruit-discard-cancel'), 'click', () => this.cancelRareReroll());
+    this.addListener(this.container.querySelector('#ob-recruit-discard-confirm'), 'click', () => {
+      const request = this.pendingRareReroll;
+      if (!request || this.slotMutationPending) return;
+      this.cancelRareReroll(false);
+      this.drawRecruitOffer(request.id,request.draw);
+    });
+    this.addListener(this.container.querySelector('#ob-recruit-close'), 'click', () => this.closeRecruitBoard());
+    this.addListener(this.container.querySelector('#ob-recruit-dialog'), 'cancel', e => {
+      e.preventDefault();
+      if (this.pendingRareReroll) this.cancelRareReroll();
+      else this.closeRecruitBoard();
+    });
+    this.addListener(this.container.querySelector('#ob-recruit-hire'), 'click', () => {
+      const id = this.recruitCandidateId;
+      if (id && !this.pendingRareReroll && !this.slotMutationPending && this.resolvePeerDetail({type:'candidate',id})) this.confirmRecruit(id);
+    });
     this.addListener(this.container.querySelector('#ob-training-cancel'), 'click', () => this.closeTrainingPreview());
     this.addListener(this.container.querySelector('#ob-training-dialog'), 'cancel', (e) => {
       e.preventDefault();
@@ -1374,7 +1463,7 @@ export class OboroApp {
 
   showScreen(name) {
     if (!this.el?.screens) return;
-    if (name !== 'camp') this.closeTrainingPreview(false);
+    if (name !== 'camp') { this.closeTrainingPreview(false); this.closeRecruitBoard(false); }
     Object.entries(this.el.screens).forEach(([k, el]) => {
       el.classList.toggle('oboro-hidden', k !== name);
     });
@@ -1693,6 +1782,96 @@ export class OboroApp {
     this.renderForge();
   }
 
+  openRecruitBoard() {
+    const dialog = this.container.querySelector('#ob-recruit-dialog');
+    if (dialog.open || !this.save.recruitOffers?.length || this.slotMutationPending) return false;
+    this.recruitCandidateId = null;
+    dialog.showModal();
+    this.renderRecruitBoard();
+    return true;
+  }
+
+  closeRecruitBoard(focus = true) {
+    const dialog = this.container?.querySelector?.('#ob-recruit-dialog');
+    if (!dialog?.open) return false;
+    this.cancelRareReroll(false);
+    dialog.close();
+    this.recruitCandidateId = null;
+    if (focus) {
+      const q = sel => this.container.querySelector(sel);
+      (q('#ob-recruit-open')?.closest('.oboro-hidden') ? q('#ob-btn-camp-title') : q('#ob-recruit-open'))?.focus({preventScroll:true});
+    }
+    return true;
+  }
+
+  cancelRareReroll(focus = true) {
+    if (!this.pendingRareReroll) return;
+    this.pendingRareReroll = null;
+    this.container.querySelector('#ob-recruit-discard').hidden = true;
+    const layout = this.container.querySelector('.ob-recruit-layout');
+    layout.inert = false;
+    this.container.querySelector('#ob-recruit-hire').disabled = !this.recruitCandidateId;
+    if (focus) layout.querySelector('.ob-recruit-draw')?.focus({preventScroll:true});
+  }
+
+  requestRecruitReroll(offer) {
+    if (this.slotMutationPending || this.pendingRareReroll) return;
+    const keep = offer.revealed === false ? [] : (offer.candidates || []).flatMap(cand =>
+      rareRecruitStats(cand).map(({label,value}) => `${cand.name}（${label} ${value}）`));
+    if (!keep.length) return this.drawRecruitOffer(offer.id, offer.draw ?? 0);
+    this.pendingRareReroll = { id:offer.id, draw:offer.draw ?? 0 };
+    const q = sel => this.container.querySelector(sel);
+    q('#ob-recruit-discard-caption').textContent = `珍しい能力値の候補：${keep.join('、')}。引き直すと手放します。`;
+    q('#ob-recruit-discard').hidden = false;
+    q('.ob-recruit-layout').inert = true;
+    q('#ob-recruit-hire').disabled = true;
+    q('#ob-recruit-discard-cancel').focus({preventScroll:true});
+  }
+
+  renderRecruitComparison(cand) {
+    const q = sel => this.container.querySelector(sel);
+    const svg = q('#ob-recruit-radar'), rows = q('#ob-recruit-values');
+    const hire = q('#ob-recruit-hire');
+    q('#ob-recruit-name').textContent = cand ? `${cand.name} ・ ${peerDetailInfo(cand).weaponLabel}` : '候補を引くと能力を比較できます';
+    const ref = cand && recruitRadarReference(cand);
+    q('#ob-recruit-reference').textContent = ref
+      ? `金：候補　青：同職の参考平均（通常抽選の固定サンプル ${ref.n}人）` : '';
+    svg.replaceChildren();
+    rows.replaceChildren();
+    svg.hidden = !cand;
+    q('#ob-recruit-table').hidden = !cand;
+    hire.disabled = !cand;
+    if (!cand) { hire.textContent = '採用する'; return; }
+    hire.textContent = `${cand.name}を採用`;
+    const values = recruitRadarValues(cand);
+    const coords = ratios => ratios.map((ratio,i) => {
+      const a = (i-1)*Math.PI/2, r=68*Math.min(1,Math.max(0,ratio));
+      return `${88+Math.cos(a)*r},${88+Math.sin(a)*r}`;
+    }).join(' ');
+    const shape = (ratios, cls) => {
+      const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+      poly.setAttribute('class',cls);
+      poly.setAttribute('points',coords(ratios));
+      svg.append(poly);
+    };
+    for (const mark of [.25,.5,.75,1]) shape([mark,mark,mark,mark],'grid');
+    if (ref) shape(ref.means.map((x,i)=>x/RECRUIT_AXES[i].cap),'average');
+    shape(values.map((x,i)=>x/RECRUIT_AXES[i].cap),'candidate');
+    ['HP','攻','間合','頻度'].forEach((label,i)=>{
+      const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x',[88,159,88,17][i]);
+      t.setAttribute('y',[14,92,174,92][i]);
+      t.textContent=label; svg.append(t);
+    });
+    RECRUIT_AXES.forEach(({label},i) => {
+      const before=ref?.means[i], n=values[i], delta=before==null ? null : +(n-before).toFixed(1);
+      const nums=[label, i===3?`${n.toFixed(1)}/10秒`:String(n), before==null?'—':before.toFixed(1),delta==null?'—':(delta>0?'+':'')+delta.toFixed(1)];
+      const row=document.createElement('tr');
+      nums.forEach((v,k)=>{const c=document.createElement(k?'td':'th');if(!k)c.scope='row';c.textContent=v;row.append(c);});
+      rows.append(row);
+    });
+  }
+
   renderRecruitBoard() {
     const box = this.container?.querySelector?.('#ob-recruit-box');
     if (!box) return;
@@ -1710,11 +1889,17 @@ export class OboroApp {
     box.classList.remove('oboro-hidden');
     if (countEl) countEl.textContent = `欠員 ${vacancies}名`;
     if (msgEl) msgEl.textContent = this.recruitNotice || '欠員1人につき候補3人から1人。採用するまで無料で何度でも引き直せます。';
-    if (!listHost) return;
+    const campMsg = this.container.querySelector('#ob-recruit-camp-msg');
+    if (campMsg) campMsg.textContent = this.recruitNotice || '';
+    if (!listHost || !this.container.querySelector('#ob-recruit-dialog')?.open) return;
+    if (this.recruitNotice && msgEl) msgEl.textContent = this.recruitNotice;
     listHost.innerHTML = '';
     const index = Math.max(0, offers.findIndex(offer => offer.id === this.focusedVacancyId));
     const offer = offers[index];
     this.focusedVacancyId = offer.id;
+    const candidates = offer.revealed === false ? [] : (offer.candidates || []);
+    const selected = candidates.find(c => c.id === this.recruitCandidateId) || candidates[0] || null;
+    this.recruitCandidateId = selected?.id || null;
     {
 
       const vacancy = document.createElement('div');
@@ -1732,6 +1917,7 @@ export class OboroApp {
           button.textContent = text;
           button.addEventListener('click', () => {
             this.focusedVacancyId = offers[(index + delta + offers.length) % offers.length].id;
+            this.recruitCandidateId = null;
             this.renderRecruitBoard();
             listHost.querySelector('.ob-recruit-draw')?.focus({ preventScroll: true });
           });
@@ -1743,27 +1929,17 @@ export class OboroApp {
       draw.type = 'button';
       draw.className = 'ob-btn ob-recruit-draw' + (offer.revealed === false ? ' gold' : ' ghost');
       draw.textContent = offer.revealed === false ? '候補を引く（無料）' : '引き直す（無料）';
-      draw.addEventListener('click', () => {
-        const current = Date.now();
-        if (this.slotMutationPending || draw.disabled ||
-            (this.lastRecruitDrawTap?.id === offer.id && current - this.lastRecruitDrawTap.at < 400)) return;
-        this.lastRecruitDrawTap = { id: offer.id, at: current };
-        draw.disabled = true;
-        const complete = () => { draw.disabled = false; };
-        // Keep the same pressed control inert through the browser's double-click interval.
-        const settle = () => globalThis.setTimeout(complete, 400);
-        Promise.resolve(this.drawRecruitOffer(offer.id, offer.draw ?? 0)).then(settle, settle);
-      });
+      draw.addEventListener('click', () => this.requestRecruitReroll(offer));
       const cands = document.createElement('div');
       cands.className = 'ob-recruit-cands';
-      for (const cand of offer.revealed === false ? [] : (offer.candidates || [])) {
+      for (const cand of candidates) {
         const info = peerDetailInfo(cand);
         if (!info) continue;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ob-recruit-cand';
         btn.dataset.candidateId = cand.id;
-        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-pressed', String(cand.id === this.recruitCandidateId));
         if (info.portrait) {
           const face = document.createElement('span');
           face.className = 'ob-recruit-portrait ob-cand-portrait';
@@ -1788,14 +1964,20 @@ export class OboroApp {
         btn.append(main);
         btn.addEventListener('click', () => {
           sfx.click();
-          this.openPeerDetail({ type: 'candidate', id: cand.id }, btn);
+          this.recruitCandidateId = cand.id;
+          for (const card of cands.querySelectorAll('button')) card.setAttribute('aria-pressed', String(card === btn));
+          this.renderRecruitComparison(cand);
         });
         cands.append(btn);
       }
-      vacancy.append(label, draw);
+      const controls = document.createElement('div');
+      controls.className = 'ob-recruit-controls';
+      controls.append(label, draw);
+      vacancy.append(controls);
       if (cands.childElementCount > 0) vacancy.append(cands);
       listHost.append(vacancy);
     }
+    this.renderRecruitComparison(selected);
   }
 
   resolvePeerDetail(ref = this.peerDetail) {
@@ -1976,6 +2158,7 @@ export class OboroApp {
     this.save = tx.save;
     if (this.world) this.world.save = this.save;
     this.recruitNotice = '候補3人の顔と能力を見比べて、1人を選べます。';
+    this.recruitCandidateId = null;
     this.renderRecruitBoard();
     this.container?.querySelector?.('.ob-recruit-cand')?.focus({ preventScroll: true });
     sfx.click();
@@ -1999,6 +2182,10 @@ export class OboroApp {
       this.peerDetailNotice = this.saveFailureNotice('保存に失敗しました（名簿は変わっていません）');
       this.recruitNotice = this.peerDetailNotice;
       this.renderPeerDetail();
+      if (this.container?.querySelector?.('#ob-recruit-dialog')?.open) {
+        this.renderRecruitBoard();
+        this.container.querySelector('#ob-recruit-close')?.focus({preventScroll:true});
+      }
       return false;
     }
     this.save = tx.save;
@@ -2006,6 +2193,13 @@ export class OboroApp {
     sfx.click();
     const left = Math.max(0, ROSTER_SIZE - this.save.roster.length);
     this.recruitNotice = `${res.peer.name}（${heroClassLabel(peerClassOf(res.peer))}）を採用しました（残り欠員 ${left}名）`;
+    if (this.container?.querySelector?.('#ob-recruit-dialog')?.open) {
+      this.recruitCandidateId = null;
+      this.renderCamp();
+      if (!left) this.closeRecruitBoard();
+      this.container.querySelector('#ob-recruit-dialog[open] .ob-recruit-draw')?.focus({ preventScroll:true });
+      return true;
+    }
     this.peerDetailNotice = this.recruitNotice;
     this.peerDetail = { type: 'peer', id: res.peer.id };
     this.renderCamp();

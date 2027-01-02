@@ -2046,3 +2046,68 @@
 .ob-forge-other { color: #f7d595; margin-inline-start: .35em; font-size: .82em; }
 
 #ob-soldier-weapon { min-height: 44px; max-width: 100%; }
+
+.ob-recruit-dialog {
+  position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  box-sizing: border-box; border: 0; background: #211b17; color: #f3e7d5;
+  padding: max(9px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(9px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.ob-recruit-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; gap: 5px; }
+.ob-recruit-header,.ob-recruit-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.ob-recruit-footer { justify-content:flex-end; }
+.ob-recruit-dialog h2,.ob-recruit-dialog h3,.ob-recruit-dialog p { margin: 0; }
+.ob-recruit-dialog h2 { font-size: 19px; }
+.ob-recruit-dialog button { min-height: 44px; }
+.ob-recruit-layout { display:grid; grid-template-columns:minmax(220px, 0.85fr) minmax(0, 1.15fr); overflow:auto; gap:12px; }
+#ob-recruit-msg, #ob-recruit-reference { font: 12px/1.45 system-ui, sans-serif; }
+#ob-recruit-comparison { border:1px solid #786149; padding:8px; min-width:0; border-radius:8px; }
+.ob-recruit-dialog .ob-recruit-cands { display:grid; grid-template-columns:1fr; gap:4px; }
+.ob-recruit-dialog .ob-recruit-cand[aria-pressed="true"] { border-color:#f0cc87; background:#51432d; }
+#ob-recruit-radar { width:min(100%, 152px); height:auto; display:block; margin:0 auto; }
+#ob-recruit-radar[hidden], .ob-recruit-table[hidden] { display:none; }
+#ob-recruit-radar .grid { stroke:#887157; stroke-width:.8; fill:none; }
+#ob-recruit-radar .average { stroke:#8dd9eb; stroke-width:2; fill:#51acca36; }
+#ob-recruit-radar .candidate { stroke:#ffd282; stroke-width:2.4; fill:#ffc15b48; }
+#ob-recruit-radar text { font:11px system-ui; fill:#f5ead6; text-anchor:middle; }
+.ob-recruit-table { width:100%; font:12px/1.5 system-ui; border-collapse:collapse; }
+.ob-recruit-table :is(th,td) { padding:2px 4px; text-align:right; white-space:nowrap; }
+.ob-recruit-table :is(th,td):first-child { text-align:left; white-space:normal; }
+.ob-recruit-table tbody tr+tr { border-top:1px solid #675441; }
+@media(max-width:580px) and (orientation:portrait) {
+  .ob-recruit-layout { grid-template-columns:minmax(0,1fr); }
+  .ob-recruit-dialog .ob-recruit-cands { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .ob-recruit-dialog .ob-recruit-cand { display:flex; min-width:0; flex-wrap:wrap; }
+}
+@media(min-width:660px) and (max-height:440px) {
+  #ob-recruit-comparison { display:grid; grid-template-columns: minmax(90px,118px) minmax(0,1fr); align-content:start; gap:4px; }
+  #ob-recruit-comparison h3, #ob-recruit-reference { grid-column:1 / -1; }
+  #ob-recruit-radar { align-self:center; }
+}
+
+#ob-recruit-discard { flex:1; padding:4px; border:1px solid #cc9a5b; border-radius:6px; }
+#ob-recruit-discard:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+#ob-recruit-discard-caption { flex:1 1 220px; font:12px/1.4 system-ui; }
+
+.ob-recruit-layout { align-content:start; }
+@media(min-width:660px) and (max-height:440px) {
+  .ob-recruit-dialog .ob-recruit-vacancy { padding:3px; }
+  .ob-recruit-controls { display:flex; align-items:center; gap:4px; }
+  .ob-recruit-controls .ob-recruit-vac-label { flex:1; flex-wrap:nowrap; margin:0; gap:3px; }
+  .ob-recruit-controls .ob-recruit-vac-label > .ob-recruit-nav { gap:3px; }
+  .ob-recruit-controls .ob-recruit-nav button { padding:3px 5px; min-width:38px; }
+  .ob-recruit-controls .ob-recruit-draw { width:auto; flex:none; margin:0; padding:3px 6px; }
+  .ob-recruit-dialog .ob-recruit-cands { margin-block-start:4px; gap:3px; }
+  .ob-recruit-dialog .ob-recruit-cand { min-height:44px; padding:2px 5px; }
+  .ob-recruit-dialog .ob-recruit-cand .ob-cand-tags { display:none; }
+  .ob-recruit-table { font-size:11px; }
+}
+
+.ob-recruit-dialog[open] { grid-template-rows:auto minmax(0,1fr) auto; }
+.ob-recruit-header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; }
+#ob-recruit-msg { grid-column:1 / -1; }
+@media(min-width:660px) and (max-height:440px) {
+  .ob-recruit-header { grid-template-columns:auto minmax(0,1fr) auto; }
+  .ob-recruit-header #ob-recruit-close { grid-column:3; grid-row:1; }
+  #ob-recruit-msg { grid-column:2; grid-row:1; }
+}

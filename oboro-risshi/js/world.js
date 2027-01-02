@@ -5,7 +5,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=41';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=42';
 import { heroClassOf, heroClassDef } from './gear.js?v=5';
 import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -46,6 +46,18 @@ function alliedSpecialtyKit(actor) {
   // Existing spear carriers keep their familiar animation/cadence.
   if (!actor.isPeer || actor.isStoryNpc || (actor.weapon === 'spear' && actor.soldierWeapon === 'spear')) return null;
   return ALLIED_MELEE[actor.soldierWeapon] || null;
+}
+
+// Shared by simulation spawning and the recruit comparison.
+export function peerBasicAttackProfile(peer) {
+  const weapon = peer.weapon;
+  const soldierWeapon = peerSoldierSpecialty(peer);
+  const specialty = alliedSpecialtyKit({ weapon, soldierWeapon, isPeer: true });
+  const ninja = NINJA_WEAPONS[weapon];
+  if (specialty) return { range: specialty.range, cooldown: specialty.cooldown };
+  if (weapon === 'bow') return { range: 235, cooldown: 1.55 };
+  if (ninja) return { range: ninja.range, cooldown: ninja.cooldown };
+  return weapon === 'spear' && soldierWeapon !== 'sword' ? { range: 44, cooldown: 1 } : { range: 34, cooldown: 1.08 };
 }
 
 const MAX_ACTIVE_ENEMIES = 130;
@@ -368,8 +380,7 @@ export class BattleWorld {
             trainingBaseHp: combatMagnitude(item.maxHp, 1), toughnessDamage: 0,
             mastery: normalizeMastery(item.mastery), masteryEarned: emptyMasteryEarned(),
             speed: (ninjaDef ? randRange(100, 114) : randRange(92, 108)) + stats.moveSpeed,
-            range: item.weapon === 'bow' ? 235 : ninjaDef ? ninjaDef.range : item.weapon === 'spear' ? 44 : 34,
-            cooldown: item.weapon === 'bow' ? 1.55 : ninjaDef ? ninjaDef.cooldown : item.weapon === 'spear' ? 1.0 : 1.08,
+            ...peerBasicAttackProfile(item),
             atkTimer: Math.random() * 0.7,
             color: item.color || '#2b4c7e', trim: item.trim || '#e2e8f0',
             isStoryNpc: false, isOfficer: false, isPeer: true, isRecruit: false,
@@ -382,15 +393,6 @@ export class BattleWorld {
             skillTimer: randRange(3.5, 6.5),
             alive: true, needsRescue: false, rescueNotified: false,
           });
-          const actor = this.allies.at(-1);
-          const specialty = alliedSpecialtyKit(actor);
-          if (specialty) {
-            actor.range = specialty.range;
-            actor.cooldown = specialty.cooldown;
-          } else if (actor.soldierWeapon === 'sword' && actor.weapon === 'spear') {
-            actor.range = 34;
-            actor.cooldown = 1.08;
-          }
         } else {
           const stats = peerCombatStats({ weapon: item.weapon, maxHp: item.weapon === 'bow' ? 68 : 84 });
           this.allies.push({
