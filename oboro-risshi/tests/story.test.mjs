@@ -14,6 +14,7 @@ import {
   CLUES,
   ENDINGS,
   applyStoryAction,
+  getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
 } from '../js/story.js?v=1';
@@ -113,4 +114,28 @@ test('sw-assets manifest lists story.js and matches v63 / 0.11.0', async () => {
   assert.equal(meta.gameVersion, '0.11.0');
   assert.ok(meta.files.includes('js/story.js'));
   assert.ok(meta.files.includes('js/yokai-night.js'));
+});
+
+test('journey note reflects committed discoveries, repeats, and no-dialogue paths', () => {
+  const fresh = createInitialSave();
+  const evacuate = getLocationScene('katsura', 'day', fresh).actions.find(a => a.id === 'evacuate');
+  const saved = applyStoryAction(fresh, evacuate);
+  const first = getStoryActionOutcome(fresh, saved, evacuate);
+  assert.deepEqual(first.clues.map(c => [c.id, c.fresh]), [['fathers_past', true]]);
+  assert.equal(first.destination.id, 'kaido');
+  assert.equal(first.newRoad, true);
+  assert.equal(first.notes.length, 1);
+  const repeat = getStoryActionOutcome(saved, applyStoryAction(saved, evacuate), evacuate);
+  assert.equal(repeat.clues[0].fresh, false);
+  assert.equal(repeat.newRoad, false);
+  assert.deepEqual(repeat.notes, []);
+  const noCommit = getStoryActionOutcome(fresh, fresh, evacuate);
+  assert.deepEqual(noCommit.clues, []);
+  assert.equal(noCommit.destination, null);
+  assert.equal(noCommit.merit, 0);
+  const leave = getLocationScene('katsura', 'day', saved).actions.find(a => a.id === 'leave');
+  const revisit = getStoryActionOutcome(saved, applyStoryAction(saved, leave), leave);
+  assert.deepEqual(revisit.clues, []);
+  assert.equal(revisit.destination.id, 'kaido');
+  assert.equal(revisit.newRoad, false);
 });

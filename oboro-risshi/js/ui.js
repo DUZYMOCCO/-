@@ -36,6 +36,7 @@ import {
   CLUES,
   ENDINGS,
   applyStoryAction,
+  getStoryActionOutcome,
   evaluateEnding,
   getLocationScene,
 } from './story.js?v=1';
@@ -1944,6 +1945,8 @@ export class OboroApp {
       const host = this.container.querySelector('#ob-exp-actions');
       if (expTime) expTime.textContent = tod === 'night' ? '🌙 夜' : '☀️ 昼';
       if (expTitle) expTitle.textContent = scene.title;
+      const close = this.container.querySelector('#ob-exp-close');
+      if (close) close.textContent = '閉じる';
       if (expAmb) expAmb.textContent = scene.ambient;
       if (!host) return;
       host.innerHTML = '';
@@ -1978,7 +1981,8 @@ export class OboroApp {
   }
 
   handleLocationAction(node, tod, act) {
-    const nextSave = applyStoryAction(this.save, act);
+    const previousSave = this.save;
+    const nextSave = applyStoryAction(previousSave, act);
     const runNext = (ok) => {
       if (!ok) {
         this.renderCamp();
@@ -1999,16 +2003,74 @@ export class OboroApp {
         this.showEnding(evaluateEnding(this.save, act.stance));
         return;
       }
-      // 非戦闘行動（撤退・聞き込み・夜抜け・浄化など）
-      if (act.resultLines?.length) {
-        this.playDialogue(act.resultLines, () => this.renderCamp(), '地図へ');
-      } else {
-        this.renderCamp();
-      }
+      const outcome = getStoryActionOutcome(previousSave, this.save, act);
+      this.renderCamp();
+      const showOutcome = () => this.showLocationOutcome(node, tod, outcome);
+      if (act.resultLines?.length) this.playDialogue(act.resultLines, showOutcome, '覚え書きへ');
+      else showOutcome();
     };
     const saved = this.commitStorySave(nextSave);
     if (saved && typeof saved.then === 'function') saved.then(runNext);
     else runNext(saved);
+  }
+
+  showLocationOutcome(node, tod, outcome) {
+    const modal = this.el.modalExplore;
+    if (!modal) return;
+    modal.querySelector('#ob-exp-time').textContent = `${node.name}・${tod === 'night' ? '夜' : '昼'}`;
+    modal.querySelector('#ob-exp-title').textContent = '旅の覚え書き';
+    modal.querySelector('#ob-exp-close').textContent = '地図へ';
+    const ambient = modal.querySelector('#ob-exp-ambient');
+    const entries = [];
+    const append = (tag, cls, text) => {
+      const item = document.createElement(tag);
+      item.className = cls;
+      if (text) item.textContent = text;
+      entries.push(item);
+      return item;
+    };
+    for (const note of outcome.notes) append('p', 'ob-story-note', note);
+    for (const clue of outcome.clues) {
+      if (!clue.fresh) {
+        append('p', 'ob-story-note', `証言帳に記した話：${clue.title}`);
+        continue;
+      }
+      append('p', 'ob-story-note-title', `証言帳に追記：${clue.title}`);
+      append('p', 'ob-story-note ob-story-note-excerpt', clue.text);
+    }
+    if (!outcome.clues.length) append('p', 'ob-story-note', '新たに書き留める証言はなかった。');
+    if (outcome.destination) {
+      append('p', 'ob-story-note-title', outcome.newRoad
+        ? `${outcome.destination.name}への道が開けた。`
+        : `${outcome.destination.name}へは、もう道が通じている。`);
+    }
+    if (outcome.merit || outcome.points) {
+      const tally = [outcome.merit && `戦功 ＋${outcome.merit}`, outcome.points && `修練点 ＋${outcome.points}`].filter(Boolean);
+      append('p', 'ob-story-note', tally.join('　'));
+    }
+    ambient.replaceChildren(...entries);
+
+    const host = modal.querySelector('#ob-exp-actions');
+    host.replaceChildren();
+    if (outcome.destination) {
+      const onward = document.createElement('button');
+      onward.type = 'button';
+      onward.className = 'ob-exp-btn ob-exp-btn-main';
+      onward.textContent = `${outcome.destination.name}へ向かう`;
+      onward.addEventListener('click', () => {
+        sfx.click();
+        modal.classList.add('oboro-hidden');
+        this.openLocation(outcome.destination.id);
+      }, { once: true });
+      host.append(onward);
+    }
+    modal.classList.remove('oboro-hidden');
+    const card = modal.querySelector('.ob-explore-card');
+    card.scrollTop = 0;
+    // Focus the heading, not the onward action, to avoid skipping the note with Enter.
+    const title = modal.querySelector('#ob-exp-title');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
   }
 
   openJournal() {

@@ -2422,3 +2422,8 @@
   color: #c8bca8;
   margin-bottom: 10px;
 }
+
+/* Exploration notes reveal recorded testimony and roads without a second overlay. */
+.ob-story-note, .ob-story-note-title { margin: 0 0 .4em; }
+.ob-story-note-title { color: #ffe2a8; font-weight: 700; }
+.ob-story-note-excerpt { padding-inline-start: .65em; border-inline-start: 1px solid #8c754f; }

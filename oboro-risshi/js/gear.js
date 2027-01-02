@@ -15,7 +15,7 @@ export const DEFAULT_HERO_CLASS = 'soldier';
 export const HERO_CLASSES = Object.freeze({
   soldier: Object.freeze({
     id: 'soldier', label: '兵士', title: '兵士', weapon: 'katana', weaponLabel: '太刀',
-    blurb: '太刀の三連撃。間合いを詰めて斬る、従来の立ち回り。',
+    blurb: '間合いを詰め、太刀の三連撃で戦う近接職。',
     primaryLabel: '斬撃', primaryIcon: '⚔️', secondaryLabel: '破魔符', secondaryIcon: '📜',
     baseHp: 98, baseAtk: 17,
     kit: Object.freeze({

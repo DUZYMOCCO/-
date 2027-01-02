@@ -232,6 +232,33 @@ export function applyStoryAction(save, action = {}) {
   };
 }
 
+// A read-only account of what this specific action actually left in the save.
+export function getStoryActionOutcome(before, after, action) {
+  const prev = normalizeStory(before.story, before.clearedStages);
+  const next = normalizeStory(after.story, after.clearedStages);
+  const clues = [...new Set(action.clues || [])]
+    .filter(id => CLUES[id] && next.clues.includes(id))
+    .map(id => ({ ...CLUES[id], fresh: !prev.clues.includes(id) }));
+  const destination = next.unlockedNodes.includes(action.unlockNode)
+    ? MAP_NODES.find(node => node.id === action.unlockNode) : null;
+  const notes = {
+    savedVillagers: '住民を山道へ逃がした。',
+    burnedFurnace: '炉を焼き払った。',
+    furnacePurified: '炉の瘴気を払った。',
+    usedWaterway: '水路を抜け、裏門から京に入った。',
+  };
+  return {
+    clues,
+    destination,
+    newRoad: Boolean(destination && !prev.unlockedNodes.includes(destination.id)),
+    notes: Object.entries(notes)
+      .filter(([flag]) => action.flags?.[flag] && !prev.flags[flag] && next.flags[flag])
+      .map(([, text]) => text),
+    merit: Math.max(0, (after.merit || 0) - (before.merit || 0)),
+    points: Math.max(0, (after.points || 0) - (before.points || 0)),
+  };
+}
+
 /**
  * 終盤までの積み重ねからマルチエンディングを判定
  */
