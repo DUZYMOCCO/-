@@ -8,11 +8,13 @@ import {
   upgradeSkill,
   peerDetailInfo,
   selectRecruitCandidate,
+  drawRecruitCandidates,
+  peerCombatStats,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=36';
-import { BattleWorld } from '../js/world.js?v=39';
-import { OboroApp } from '../js/ui.js?v=40';
+} from '../js/rules.js?v=37';
+import { BattleWorld } from '../js/world.js?v=40';
+import { OboroApp } from '../js/ui.js?v=41';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=12';
 import {
   isShinobiWeapon,
@@ -76,6 +78,14 @@ function rewardWithCasualties(save, deadIds, { won = true, retreated = false } =
     peerOutcomes: outcomes, pickedLoot: {},
   });
 }
+
+const reveal = (save, i=0) => {
+  const o=save.recruitOffers[i];
+  if(o?.revealed!==false)return save;
+  const drawn=drawRecruitCandidates(save,o.id,o.draw);
+  assert.ok(drawn.ok);
+  return drawn.save;
+};
 
 test('one to three casualties persist as vacancies with a three-person shortlist and unchanged survivors', () => {
   for (const casualties of [1, 2, 3]) {
@@ -171,7 +181,7 @@ test('a soldier-depleted party gets a viable soldier in every shortlist, and the
   const soldierCand = firstOffer.candidates.find(c => ['katana', 'spear'].includes(c.weapon));
   assert.equal(peerClassOf(soldierCand), 'soldier');
   assert.equal(heroClassLabel(peerClassOf(soldierCand)), '兵士');
-  const pick1 = selectRecruitCandidate(save, soldierCand.id);
+  const pick1 = selectRecruitCandidate(reveal(save), soldierCand.id);
   assert.equal(pick1.ok, true);
   assert.equal(pick1.save.roster.length, 11);
   assert.equal(pick1.save.recruitOffers.length, 1);
@@ -186,7 +196,7 @@ test('a soldier-depleted party gets a viable soldier in every shortlist, and the
   const secondOffer = reloaded.recruitOffers[0];
   const soldierCand2 = secondOffer.candidates.find(c => ['katana', 'spear'].includes(c.weapon));
   assert.ok(soldierCand2);
-  const pick2 = selectRecruitCandidate(reloaded, soldierCand2.id);
+  const pick2 = selectRecruitCandidate(reveal(reloaded), soldierCand2.id);
   assert.equal(pick2.ok, true);
   assert.equal(pick2.save.roster.length, 12);
   assert.equal(pick2.save.recruitOffers.length, 0);
@@ -248,7 +258,7 @@ test('all legally implemented ordinary roles are reachable as candidates for the
     const board = normalizeSave({ ...base, nextPeerSeed: seed, recruitOffers: [], roster: base.roster.filter(p => p.id !== deadId) });
     const ninjaCand = board.recruitOffers[0]?.candidates.find(c => isShinobiWeapon(c.weapon));
     if (!ninjaCand) continue;
-    const res = selectRecruitCandidate(board, ninjaCand.id);
+    const res = selectRecruitCandidate(reveal(board), ninjaCand.id);
     assert.equal(res.ok, true);
     assert.equal(res.save.roster.length, ROSTER_SIZE);
     assert.equal(res.peer.weapon, ninjaCand.weapon);
@@ -273,7 +283,7 @@ test('selecting a candidate fills exactly one vacancy and leaves living peers an
   const snapshot = keep(save);
   const [offerA, offerB] = save.recruitOffers;
   const pick = offerA.candidates[1];
-  const res = selectRecruitCandidate(save, pick.id);
+  const res = selectRecruitCandidate(reveal(save), pick.id);
   assert.equal(res.ok, true);
   assert.equal(res.vacancyId, offerA.id);
   assert.equal(save.roster.length, 10, 'input save is not mutated');
@@ -300,7 +310,7 @@ test('selecting a candidate fills exactly one vacancy and leaves living peers an
   assert.deepEqual(reloaded.roster, res.save.roster);
   assert.deepEqual(reloaded.recruitOffers, res.save.recruitOffers);
   const secondPick = res.save.recruitOffers[0].candidates[2];
-  const res2 = selectRecruitCandidate(res.save, secondPick.id);
+  const res2 = selectRecruitCandidate(reveal(res.save), secondPick.id);
   assert.equal(res2.ok, true);
   assert.equal(res2.save.roster.length, 12);
   assert.deepEqual(res2.save.recruitOffers, []);
@@ -346,7 +356,7 @@ test('reward, defeat, retreat and repeat resolutions never add ghost recruits an
   while (filled.recruitOffers.length) {
     const id = filled.recruitOffers[0].candidates[0].id;
     closedIds.push(id);
-    const res = selectRecruitCandidate(filled, id);
+    const res = selectRecruitCandidate(reveal(filled), id);
     assert.equal(res.ok, true);
     filled = res.save;
     assert.ok(filled.roster.length <= ROSTER_SIZE);
@@ -467,7 +477,7 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
   assert.deepEqual(mastered.mastery.map(m => [m.label, m.level]), [[MASTERY.labels.heal, 2], [MASTERY.labels.trap, 1]]);
   assert.match(mastered.mastery[0].detail, /回復量 \+2/);
   assert.match(mastered.mastery[1].detail, /撒菱の持続 \+0\.25秒/);
-  // Candidates report existing archetype base stats; no aptitude or rarity data is invented.
+  // Profiles only report actual starting values; no fake skill or rarity.
   const deadIds = save.roster.slice(0, 2).map(p => p.id);
   const reward = rewardWithCasualties(save, deadIds);
   const candidates = reward.nextSave.recruitOffers.flatMap(o => o.candidates);
@@ -485,9 +495,13 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
     assert.equal(ci.atk.gearBonus, 0);
     assert.deepEqual(ci.gear, []);
     assert.deepEqual(ci.mastery, []);
-    assert.deepEqual([cand.maxHp, cand.atk], baseStats[cand.weapon]);
-    assert.equal(ci.hp.base, baseStats[cand.weapon][0]);
-    assert.equal(ci.atk.base, baseStats[cand.weapon][1]);
+    const [hp, atk] = baseStats[cand.weapon];
+    const style = {attack:[-.10,2],guard:[.16,-1],balanced:[0,0]}[cand.recruitStyle];
+    assert.ok(style);
+    assert.ok(Math.abs(cand.maxHp - Math.max(60,Math.round(hp*(1+style[0])))) <= 2);
+    assert.equal(cand.atk,Math.max(6,atk+style[1]));
+    assert.equal(ci.hp.base, cand.maxHp);
+    assert.equal(ci.atk.base, cand.atk);
     assert.equal(ci.skill, null, 'fresh recruits have no named ultimate yet');
     assert.equal('aptitude' in ci, false);
     assert.equal('rarity' in ci, false);
@@ -515,7 +529,7 @@ test('camp selection commits through one storage.set; write failure or double cl
   try {
     const base = createInitialSave();
     const deadIds = base.roster.slice(0, 2).map(p => p.id);
-    const start = normalizeSave(keep(rewardWithCasualties(base, deadIds).nextSave));
+    const start = reveal(reveal(normalizeSave(keep(rewardWithCasualties(base, deadIds).nextSave))),1);
     const app = Object.create(OboroApp.prototype);
     app.save = start;
     app.world = null;
@@ -580,7 +594,7 @@ test('the shared detail view shows candidate compare, real numbers and a one-wri
     globalThis.document = { createElement: (tag) => fakeEl(tag) };
     const base = createInitialSave();
     const deadIds = base.roster.slice(0, 2).map(p => p.id);
-    const save = normalizeSave(keep(rewardWithCasualties(base, deadIds).nextSave));
+    const save = reveal(normalizeSave(keep(rewardWithCasualties(base, deadIds).nextSave)));
     const offer = save.recruitOffers[0];
     const soldierCand = offer.candidates.find(c => ['katana', 'spear'].includes(c.weapon));
     assert.ok(soldierCand);
@@ -756,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v40'/);
-  assert.match(sw, /gameVersion: '0\.9\.8'/);
-  assert.match(index, /ui\.js\?v=40/);
-  assert.match(index, /oboro-risshi\.css\?v=29/);
-  assert.match(ui, /from '\.\/rules\.js\?v=36'/);
-  assert.match(ui, /from '\.\/world\.js\?v=39'/);
-  assert.match(world, /from '\.\/rules\.js\?v=36'/);
+  assert.match(sw, /version: 'v41'/);
+  assert.match(sw, /gameVersion: '0\.9\.9'/);
+  assert.match(index, /ui\.js\?v=41/);
+  assert.match(index, /oboro-risshi\.css\?v=30/);
+  assert.match(ui, /from '\.\/rules\.js\?v=37'/);
+  assert.match(ui, /from '\.\/world\.js\?v=40'/);
+  assert.match(world, /from '\.\/rules\.js\?v=37'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.
@@ -801,4 +815,62 @@ test('military council wiring, detail modal CSS, version bumps and result report
   assert.match(css, /\.ob-peer-chip \{[\s\S]*?appearance: none;[\s\S]*?width: 100%;/);
   // No real-money, payment or gambling UI was introduced in the council card.
   assert.doesNotMatch(ui, /ガチャ|課金|有料|購入|決済|PayPal|クレジット/i);
+});
+
+test('free draw stays hidden until explicitly revealed, redraws only its vacancy with stable identities and no resource spend', () => {
+ const base=createInitialSave();
+ const roster=base.roster.slice(0,10).map(p=>({...p,weapon:'bow',appearance:undefined}));
+ let save=normalizeSave({...base,roster,points:45,materials:{forgeScrap:9}});
+ const vacant=save.recruitOffers[0],other=save.recruitOffers[1],live=keep(save.roster);
+ assert.equal(vacant.revealed,false);
+ assert.equal(selectRecruitCandidate(save,vacant.candidates[0].id).reason,'unrevealed');
+ const first=drawRecruitCandidates(save,vacant.id,0);
+ assert.equal(first.ok,true);assert.equal(first.offer.draw,1);
+ assert.deepEqual(first.offer.candidates,vacant.candidates);
+ assert.equal(first.save.nextPeerSeed,save.nextPeerSeed);
+ save=first.save;
+ const peers=new Set();
+ for(let i=1;i<=36;i++){
+  const before=save, old=before.recruitOffers[0], redraw=drawRecruitCandidates(before,old.id,i);
+  assert.equal(redraw.ok,true);assert.equal(redraw.offer.draw,i+1);assert.equal(redraw.offer.id,vacant.id);
+  assert.equal(redraw.offer.candidates.length,3);
+  assert.deepEqual(new Set(redraw.offer.candidates.map(p=>p.recruitStyle)),new Set(['attack','guard','balanced']));
+  assert.ok(redraw.offer.candidates.some(p=>['katana','spear'].includes(p.weapon)));
+  for(const p of redraw.offer.candidates){
+   assert.ok(!peers.has(p.id));assert.ok(!old.candidates.find(c=>c.id===p.id||c.name===p.name));
+   peers.add(p.id);
+  }
+  assert.equal(redraw.save.nextPeerSeed,before.nextPeerSeed+3);
+  assert.deepEqual(redraw.save.roster,live);assert.deepEqual(redraw.save.recruitOffers[1],other);
+  assert.deepEqual(redraw.save.materials,before.materials);assert.equal(redraw.save.points,45);
+  assert.equal(drawRecruitCandidates(redraw.save,old.id,i).reason,'stale_draw');
+  assert.equal(selectRecruitCandidate(redraw.save,old.candidates[0].id).reason,'missing_candidate');
+  save=normalizeSave(keep(redraw.save));assert.deepEqual(save.recruitOffers,redraw.save.recruitOffers);
+ }
+ const o=save.recruitOffers[0],sel=o.candidates[1];
+ const hired=selectRecruitCandidate(save,sel.id);assert.ok(hired.ok);
+ assert.deepEqual(hired.save.roster.slice(0,10),live);
+ assert.equal(drawRecruitCandidates(hired.save,o.id,o.draw).reason,'stale_draw');
+ const w=new BattleWorld(STAGES[0],hired.save);
+ const unit=w.allies.find(a=>a.id===sel.id),d=peerCombatStats(sel);
+ assert.equal(unit.maxHp,d.effectiveHp);assert.equal(unit.atk,d.effectiveAtk);
+});
+
+test('pre-feature offer remains revealed and a failed redraw keeps the previous persisted board', ()=>{
+ const base=createInitialSave();
+ let save=normalizeSave({...base,roster:base.roster.slice(1)});
+ const old=save.recruitOffers[0];
+ const offers=[{id:old.id,candidates:old.candidates.map(({recruitStyle,...p})=>p)}];
+ save=normalizeSave({...save,recruitOffers:offers});
+ assert.equal(save.recruitOffers[0].revealed,true);
+ assert.equal(save.recruitOffers[0].draw,0);
+ assert.ok(selectRecruitCandidate(save,old.candidates[0].id).ok);
+ const app=Object.create(OboroApp.prototype);
+ let writes=0;let allow=false;
+ Object.assign(app,{save,renderRecruitBoard(){},saveToActiveSlot(){writes++;return allow;},saveFailureNotice(text){return text;}});
+ assert.equal(app.drawRecruitOffer(old.id,0),false);assert.equal(app.save,save);assert.equal(writes,1);
+ assert.match(app.recruitNotice,/候補は変わっていません/);
+ allow=true;
+ assert.equal(app.drawRecruitOffer(old.id,0),true);assert.equal(writes,2);
+ assert.equal(app.drawRecruitOffer(old.id,0),false);assert.equal(writes,2);
 });

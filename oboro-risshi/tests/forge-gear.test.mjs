@@ -8,10 +8,11 @@ import {
   resolveRosterAfterBattle,
   computeStageReward,
   selectRecruitCandidate,
+  drawRecruitCandidates,
   peerPhysicalHit,
   peerToughnessStats,
   SAVE_VERSION,
-} from '../js/rules.js?v=36';
+} from '../js/rules.js?v=37';
 import { BattleWorld } from '../js/world.js?v=32';
 import { OboroApp } from '../js/ui.js?v=32';
 import { storage } from '../../common/js/storage.js';
@@ -361,7 +362,7 @@ test('casualty never transfers a fallen ally gear to the replacement', () => {
   assert.equal(reward.nextSave.recruitOffers.length, 1);
   assert.equal(reward.recruitedPeers.length, 0, 'nobody is recruited without the player choosing');
   // Choosing a candidate fills the slot bare: the dead ally's armor never moves onto the new member.
-  const picked = selectRecruitCandidate(normalizeSave(reward.nextSave), reward.nextSave.recruitOffers[0].candidates[1].id);
+  const picked = selectRecruitCandidate(drawRecruitCandidates(normalizeSave(reward.nextSave), reward.nextSave.recruitOffers[0].id, 0).save, reward.nextSave.recruitOffers[0].candidates[1].id);
   assert.equal(picked.ok, true);
   assert.equal(picked.save.roster.length, ROSTER_SIZE);
   assert.equal(picked.save.recruitOffers.length, 0);

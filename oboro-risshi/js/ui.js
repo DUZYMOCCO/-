@@ -20,7 +20,9 @@ import {
   MATERIAL_LABELS,
   peerDetailInfo,
   selectRecruitCandidate,
-} from './rules.js?v=36';
+  drawRecruitCandidates,
+  RECRUIT_STYLE_LABELS,
+} from './rules.js?v=37';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -47,7 +49,7 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=39';
+import { BattleWorld } from './world.js?v=40';
 import { BattleRenderer } from './renderer.js?v=36';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
@@ -58,7 +60,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=4';
+} from './save-slots.js?v=5';
 
 const SAVE_KEY = LEGACY_SAVE_KEY;
 
@@ -1435,7 +1437,7 @@ export class OboroApp {
     }
     box.classList.remove('oboro-hidden');
     if (countEl) countEl.textContent = `欠員 ${vacancies}名`;
-    if (msgEl) msgEl.textContent = this.recruitNotice || '候補を選ぶと名簿へ入ります（鍛錬点・素材は消費しません）';
+    if (msgEl) msgEl.textContent = this.recruitNotice || '欠員1人につき候補3人から1人。採用するまで無料で何度でも引き直せます。';
     if (!listHost) return;
     listHost.innerHTML = '';
     const index = Math.max(0, offers.findIndex(offer => offer.id === this.focusedVacancyId));
@@ -1459,15 +1461,30 @@ export class OboroApp {
           button.addEventListener('click', () => {
             this.focusedVacancyId = offers[(index + delta + offers.length) % offers.length].id;
             this.renderRecruitBoard();
-            listHost.querySelector('.ob-recruit-cand')?.focus({ preventScroll: true });
+            listHost.querySelector('.ob-recruit-draw')?.focus({ preventScroll: true });
           });
           nav.append(button);
         }
         label.append(nav);
       }
+      const draw = document.createElement('button');
+      draw.type = 'button';
+      draw.className = 'ob-btn ob-recruit-draw' + (offer.revealed === false ? ' gold' : ' ghost');
+      draw.textContent = offer.revealed === false ? '候補を引く（無料）' : '引き直す（無料）';
+      draw.addEventListener('click', () => {
+        const current = Date.now();
+        if (this.slotMutationPending || draw.disabled ||
+            (this.lastRecruitDrawTap?.id === offer.id && current - this.lastRecruitDrawTap.at < 400)) return;
+        this.lastRecruitDrawTap = { id: offer.id, at: current };
+        draw.disabled = true;
+        const complete = () => { draw.disabled = false; };
+        // Keep the same pressed control inert through the browser's double-click interval.
+        const settle = () => globalThis.setTimeout(complete, 400);
+        Promise.resolve(this.drawRecruitOffer(offer.id, offer.draw ?? 0)).then(settle, settle);
+      });
       const cands = document.createElement('div');
       cands.className = 'ob-recruit-cands';
-      for (const cand of offer.candidates || []) {
+      for (const cand of offer.revealed === false ? [] : (offer.candidates || [])) {
         const info = peerDetailInfo(cand);
         if (!info) continue;
         const btn = document.createElement('button');
@@ -1493,7 +1510,7 @@ export class OboroApp {
         meta.textContent = `${info.roleLabel}・${info.weaponLabel}　HP${info.hp.effective} 攻${info.atk.effective}`;
         const tags = document.createElement('span');
         tags.className = 'ob-cand-tags';
-        tags.textContent = [info.skill?.name, ...info.mastery.map(m => `${m.label}Lv${m.level}`)].filter(Boolean).join('・')
+        tags.textContent = [RECRUIT_STYLE_LABELS[cand.recruitStyle], info.skill?.name, ...info.mastery.map(m => `${m.label}Lv${m.level}`)].filter(Boolean).join('・')
           || `生存${info.survived}戦${info.skillNote ? '・固有技なし' : ''}`;
         main.append(name, meta, tags);
         btn.append(main);
@@ -1503,7 +1520,8 @@ export class OboroApp {
         });
         cands.append(btn);
       }
-      vacancy.append(label, cands);
+      vacancy.append(label, draw);
+      if (cands.childElementCount > 0) vacancy.append(cands);
       listHost.append(vacancy);
     }
   }
@@ -1517,7 +1535,7 @@ export class OboroApp {
     if (ref.type === 'candidate') {
       for (const offer of this.save.recruitOffers || []) {
         const candidate = (offer?.candidates || []).find(c => c && c.id === ref.id);
-        if (candidate) return { kind: 'candidate', unit: candidate, offer };
+        if (candidate && offer.revealed !== false) return { kind: 'candidate', unit: candidate, offer };
       }
     }
     return null;
@@ -1669,6 +1687,27 @@ export class OboroApp {
     const id = this.peerDetail?.type === 'candidate' ? this.peerDetail.id : null;
     if (!id) return false;
     return this.confirmRecruit(id);
+  }
+
+  drawRecruitOffer(vacancyId, expectedDraw) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.drawRecruitOffer(vacancyId, expectedDraw));
+    }
+    const result = drawRecruitCandidates(this.save, vacancyId, expectedDraw);
+    if (!result.ok) return false;
+    const tx = commitCampTransaction(this.save, result.save, (save) => this.saveToActiveSlot(save));
+    if (!tx.ok) {
+      this.recruitNotice = this.saveFailureNotice('保存に失敗しました（候補は変わっていません）');
+      this.renderRecruitBoard();
+      return false;
+    }
+    this.save = tx.save;
+    if (this.world) this.world.save = this.save;
+    this.recruitNotice = '候補3人の顔と能力を見比べて、1人を選べます。';
+    this.renderRecruitBoard();
+    this.container?.querySelector?.('.ob-recruit-cand')?.focus({ preventScroll: true });
+    sfx.click();
+    return true;
   }
 
   confirmRecruit(candidateId) {

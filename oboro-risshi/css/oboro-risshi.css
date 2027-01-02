@@ -2020,3 +2020,6 @@
   background: radial-gradient(circle at 42% 27%, #65798b, #303e60 76%);
   border-color: #d2e2e8;
 }
+
+/* Same column as the active shortlist; leaves other vacancies collapsed. */
+.ob-recruit-draw { min-height: 44px; width: 100%; margin-block: 3px 6px; }

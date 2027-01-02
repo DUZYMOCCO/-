@@ -471,6 +471,36 @@ export function createInitialRoster() {
 // ---- 補充候補: 欠員ごとに3人を提示し、選んだ1人だけを名簿へ入れる ----
 export const RECRUIT_SHORTLIST_SIZE = 3;
 
+const RECRUIT_STYLES = [
+  { id: 'attack', hp: -.10, atk: 2 },
+  { id: 'guard', hp: .16, atk: -1 },
+  { id: 'balanced', hp: 0, atk: 0 },
+];
+export const RECRUIT_STYLE_LABELS = Object.freeze({ attack: '攻撃寄り', guard: '耐久寄り', balanced: '均衡' });
+
+function recruitMix(n) {
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return (n ^ (n >>> 16)) >>> 0;
+}
+
+function createDrawnRecruit(takenNames, seed, option, forced) {
+  const mixed = recruitMix(seed);
+  const type = forced || RECRUIT_ARCHETYPES[mixed % RECRUIT_ARCHETYPES.length];
+  const peer = createRecruitPeer(new Set(takenNames), seed, type);
+  const style = RECRUIT_STYLES[(option + recruitMix(seed - option) % RECRUIT_STYLES.length) % RECRUIT_STYLES.length];
+  return {
+    ...peer,
+    maxHp: Math.max(60, Math.round(peer.maxHp * (1 + style.hp)) + ((mixed >>> 9) % 5) - 2),
+    atk: Math.max(6, peer.atk + style.atk),
+    recruitStyle: style.id,
+  };
+}
+
+function drawNonce(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
 function isSoldierWeapon(weapon) {
   return weapon === 'katana' || weapon === 'spear';
 }
@@ -497,6 +527,7 @@ function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
     survived,
     kills,
     toughness: boundedToughness(p.toughness),
+    ...(Object.hasOwn(RECRUIT_STYLE_LABELS, p.recruitStyle) ? { recruitStyle: p.recruitStyle } : {}),
     mastery: normalizeMastery(p.mastery),
     equipment: normalizeEquipment(p.equipment),
     maxHp: Math.floor(combatMagnitude(p.maxHp, 60, isShinobiWeapon(weapon) ? stats.hp : weapon === 'bow' ? 76 : 94)),
@@ -552,20 +583,19 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
     if (!candidates.length) continue;
     const rawId = typeof entry?.id === 'string' && entry.id ? entry.id : '';
     const id = rawId && !kept.some(o => o.id === rawId) ? rawId : `vac_${candidates[0].id}`;
-    kept.push({ id, candidates });
+    kept.push({ id, candidates, revealed: entry.revealed !== false, draw: drawNonce(entry.draw) });
   }
 
-  const offers = kept.map(o => ({ id: o.id, candidates: o.candidates.slice() }));
-  const newCandidate = (forced = null) => {
-    // createRecruitPeer records its chosen name; pass a copy so claiming can detect real clashes.
-    const peer = createRecruitPeer(new Set(takenNames), seed, forced);
+  const offers = kept.map(o => ({ ...o, candidates: o.candidates.slice() }));
+  const newCandidate = (forced = null, option = 0) => {
+    const peer = createDrawnRecruit(takenNames, seed, option, forced);
     seed += 1;
     return claimRecruitCandidate(peer, takenNames, takenIds);
   };
 
   // Stored shortlists stay stable; only short ones are topped up to the normal size.
   for (const offer of offers) {
-    while (offer.candidates.length < RECRUIT_SHORTLIST_SIZE) offer.candidates.push(newCandidate());
+    while (offer.candidates.length < RECRUIT_SHORTLIST_SIZE) offer.candidates.push(newCandidate(null, offer.candidates.length));
   }
 
   const rosterHasSoldier = list.some(p => isSoldierWeapon(p.weapon));
@@ -584,9 +614,9 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
       const forced = k === 0 && !rosterHasSoldier
         ? { weapon: seed % 2 === 0 ? 'spear' : 'katana' }
         : null;
-      candidates.push(newCandidate(forced));
+      candidates.push(newCandidate(forced, k));
     }
-    offers.push({ id: `vac_${firstSeed}`, candidates });
+    offers.push({ id: `vac_${firstSeed}`, candidates, revealed: false, draw: 0 });
   }
 
   const flat = offers.flatMap(o => o.candidates);
@@ -596,9 +626,42 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
   const finalOffers = offers.map(o => {
     const candidates = assigned.slice(cursor, cursor + o.candidates.length);
     cursor += o.candidates.length;
-    return { id: o.id, candidates };
+    return { ...o, candidates };
   });
   return { roster: rosterOut, offers: finalOffers, nextPeerSeed: seed };
+}
+
+/** Reveal a save-stable initial draw, or replace only the requested shortlist for free. */
+export function drawRecruitCandidates(save, vacancyId, expectedDraw) {
+  const roster = Array.isArray(save?.roster) ? save.roster : [];
+  const offers = Array.isArray(save?.recruitOffers) ? save.recruitOffers : [];
+  const offer = offers.find(o => o.id === vacancyId);
+  if (!offer || roster.length >= ROSTER_SIZE || drawNonce(offer.draw) !== expectedDraw) {
+    return { ok: false, reason: 'stale_draw', save };
+  }
+  let nextSeed = Math.max(10, Math.floor(Number(save.nextPeerSeed) || 100));
+  let candidates = offer.candidates;
+  if (offer.revealed !== false) {
+    const retained = [...roster, ...offers.filter(o => o !== offer).flatMap(o => o.candidates)];
+    const takenNames = new Set([...retained, ...offer.candidates].map(p => p.name));
+    const takenIds = new Set([...retained, ...offer.candidates].map(p => p.id));
+    const frontlineMissing = !roster.some(p => isSoldierWeapon(p.weapon));
+    candidates = [];
+    for (let k = 0; k < RECRUIT_SHORTLIST_SIZE; k++) {
+      const forced = k === 0 && frontlineMissing
+        ? { weapon: recruitMix(nextSeed) % 2 === 0 ? 'spear' : 'katana' }
+        : null;
+      const peer = createDrawnRecruit(takenNames, nextSeed++, k, forced);
+      candidates.push(claimRecruitCandidate(peer, takenNames, takenIds));
+    }
+    candidates = assignRosterPortraits([...retained, ...candidates]).slice(-RECRUIT_SHORTLIST_SIZE);
+  }
+  const nextOffer = { ...offer, candidates, revealed: true, draw: expectedDraw + 1 };
+  return { ok: true, save: {
+    ...save,
+    nextPeerSeed: nextSeed,
+    recruitOffers: offers.map(o => o === offer ? nextOffer : o),
+  }, offer: nextOffer };
 }
 
 /** Finds a candidate and its vacancy shortlist in the current save. */
@@ -622,6 +685,7 @@ export function selectRecruitCandidate(save, candidateId) {
   if (!found) return { ok: false, reason: 'missing_candidate', save };
   if (roster.length >= ROSTER_SIZE) return { ok: false, reason: 'roster_full', save };
   const { candidate } = found;
+  if (found.offer.revealed === false) return { ok: false, reason: 'unrevealed', save };
   if (roster.some(p => p && (p.id === candidate.id || p.name === candidate.name))) {
     return { ok: false, reason: 'duplicate', save };
   }
