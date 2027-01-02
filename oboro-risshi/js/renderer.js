@@ -1814,6 +1814,19 @@ export class BattleRenderer {
       ctx.fillText('破', x, topY - 12);
     }
 
+    if (e.lastStand) {
+      const label = e.lastStand.open > 0 ? `隙 ${Math.ceil(e.lastStand.open)}` : '護り';
+      ctx.save();
+      ctx.font = '900 13px "Hiragino Mincho ProN", serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#14111c';
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, x, topY - 27);
+      ctx.fillStyle = e.lastStand.open > 0 ? '#ffdc98' : '#e6c1ff';
+      ctx.fillText(label, x, topY - 27);
+      ctx.restore();
+    }
+
     if (e.isBoss || e.hp < e.maxHp || e.ward < e.maxWard) {
       const bw = e.isBoss ? 86 : 34;
       const barY = topY - 2;

@@ -500,7 +500,7 @@ export function getLocationScene(nodeId, timeOfDay, save) {
           { speaker: '白川 澪', text: 'ここで決める時です。戦うか、それとも引き返して里を守るか――。' },
         ],
     actions: [
-      { id: 'final_battle', kind: 'battle', label: '⚔️ 大内裏の決戦に挑む', sub: '勝利で結末へ', isFinal: true },
+      { id: 'final_battle', kind: 'battle', label: '⚔️ 大内裏の決戦に挑む', sub: '奥の将の護りは、技を極めた者の一撃でしか崩せない', isFinal: true },
       ...(knownMastermind
         ? [
             { id: 'end_break', kind: 'ending', stance: 'break', label: '術を断ち切る（騒がしき朝）', sub: '集めた真相で「無心の鎮め」を解く' },

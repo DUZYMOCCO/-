@@ -87,6 +87,7 @@ function unitView(source) {
 function enemyView(e) {
   const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer} = e;
   const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir,smokeAffectedTimer,...reactionView(e)};
+  if (e.lastStand) out.lastStand = { open: e.lastStand.open };
   if (e.gait) out.gait = cloneGait(e.gait);
   if (e.paradeAttack) out.paradeAttack = { ...e.paradeAttack };
   return out;
