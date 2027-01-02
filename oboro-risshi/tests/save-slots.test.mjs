@@ -8,7 +8,7 @@ import {
   computeStageReward,
   upgradeSkill,
 } from '../js/rules.js?v=39';
-import { OboroApp } from '../js/ui.js?v=47';
+import { OboroApp } from '../js/ui.js?v=48';
 import {
   SLOT_SPECS,
   LEGACY_SAVE_KEY,
@@ -19,7 +19,7 @@ import {
   createLocalStorageRawStore,
   validateSaveShape,
   preserveLegacyFields,
-} from '../js/save-slots.js?v=7';
+} from '../js/save-slots.js?v=8';
 
 const PREFIX = 'game_studio_';
 const keep = (value) => JSON.parse(JSON.stringify(value));
@@ -219,12 +219,12 @@ function slotOptionText(btn) {
   return parts.filter(Boolean).join(' ');
 }
 
-test('four independent slots start empty; new games write only the chosen slot key and reject reuse', () => {
+test('eight independent slots start empty; new games write only the chosen slot key and reject reuse', () => {
   const ls = fakeLocalStorage();
   const store = makeStore(ls, { now: () => '2027-01-02T03:04:05.000Z' });
   const slots = store.listSlots();
-  assert.equal(slots.length, 4);
-  assert.deepEqual(slots.map(s => [s.id, s.status]), [[1, 'empty'], [2, 'empty'], [3, 'empty'], [4, 'empty']]);
+  assert.equal(slots.length, 8);
+  assert.deepEqual(slots.map(s => [s.id, s.status]), Array.from({length:8}, (_, i) => [i+1, 'empty']));
   assert.equal(slots[0].writeKey, auxKey);
   assert.equal(slots[1].writeKey, slotKey(2));
   assert.equal(slots[2].writeKey, slotKey(3));
@@ -557,7 +557,7 @@ test('last played slot metadata is separate, validated and best-effort', () => {
   assert.equal(store.setLastSlotId(2), true);
   assert.equal(store.getLastSlotId(), 2);
   assert.equal(store.setLastSlotId(0), false);
-  assert.equal(store.setLastSlotId(5), false);
+  assert.equal(store.setLastSlotId(9), false);
   assert.equal(store.setLastSlotId('x'), false);
   assert.equal(store.getLastSlotId(), 2);
   assert.equal(JSON.parse(ls.raw(LAST_SLOT_KEY)).slot, 2);
@@ -588,7 +588,7 @@ test('new-game UI flow: slot -> job picker -> saved camp; back/cancel/failure wr
     assert.equal(app.openSlotDialog('new'), true);
     assert.equal(app.el.modalSlots.classList.contains('oboro-hidden'), false);
     const options = nodes.get('#ob-slot-list').children;
-    assert.equal(options.length, 4);
+    assert.equal(options.length, 8);
     assert.equal(options.every(btn => btn.disabled === false), true, 'all empty slots selectable for new game');
     assert.deepEqual(ls.dump(), before, 'opening the dialog writes nothing');
 
@@ -673,7 +673,7 @@ test('slot UI load/new states: legacy and new slots show job, progress, saved ti
 
     assert.equal(app.openSlotDialog('new'), true);
     let options = nodes.get('#ob-slot-list').children;
-    assert.equal(options.length, 4);
+    assert.equal(options.length, 8);
     assert.equal(options[0].disabled, true, 'occupied legacy slot not selectable for new');
     assert.equal(options[1].disabled, true, 'occupied new slot not selectable for new');
     assert.equal(options[2].disabled, true, 'broken slot not selectable for new');
@@ -942,22 +942,22 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(ui, /id="ob-slot-back" type="button">戻る/);
   assert.match(ui, /this\.openSlotDialog\('new'|this\.openSlotDialog\("new"/);
   assert.match(ui, /this\.returnToTitle\(\)/);
-  assert.match(ui, /save-slots\.js\?v=7/);
+  assert.match(ui, /save-slots\.js\?v=8/);
   assert.match(ui, /if \(this\.needsJobPick && this\.el\?\.modalJob/);
   assert.match(ui, /this\.slotStore\.commitNew\(targetSlotId, nextSave\)/);
   assert.match(ui, /this\.saveToActiveSlot\(save\)/);
   assert.match(ui, /saveFailureNotice/);
   assert.match(saveSlots, /navigator\.locks|stale/);
-  assert.match(sw, /version: 'v47'/);
-  assert.match(sw, /gameVersion: '0\.9\.15'/);
+  assert.match(sw, /version: 'v48'/);
+  assert.match(sw, /gameVersion: '0\.9\.16'/);
   assert.match(sw, /'js\/save-slots\.js'/);
-  assert.match(index, /ui\.js\?v=47/);
+  assert.match(index, /ui\.js\?v=48/);
   assert.match(index, /oboro-risshi\.css\?v=32/);
   assert.match(css, /\.ob-slot-option\s*\{[\s\S]*?min-height: 64px;/);
   assert.match(css, /\.oboro-root:has\(#ob-modal-slots:not\(\.oboro-hidden\)\)\s*\{\s*touch-action: pan-y;/);
   assert.match(css, /@media \(orientation: landscape\) and \(max-height: 540px\)\s*\{[\s\S]*?\.ob-slot-list\s*\{[\s\S]*?grid-template-columns: repeat\(3/);
-  // No delete/reset/overwrite UI was added.
-  assert.doesNotMatch(ui, /セーブを削除|セーブをリセット|上書きする|上書き保存/);
+  assert.match(ui, /id="ob-slot-delete-cancel"/);
+  assert.doesNotMatch(ui, /セーブをリセット|上書きする|上書き保存/);
 });
 
 test('live mutation wrapper gates a second tap and fails closed without a lock', async () => {
@@ -985,4 +985,45 @@ test('live mutation wrapper gates a second tap and fails closed without a lock',
   } finally {
     Object.defineProperty(globalThis,'navigator',orig);
   }
+});
+
+test('legacy tombstone retains original bytes, blocks stale and never resets revision on recreation', () => {
+  const original = JSON.stringify(createInitialSave('caster'));
+  const ls = fakeLocalStorage({[LEGACY_SAVE_KEY]: original});
+  const a = makeStore(ls);
+  const b = makeStore(ls);
+  const observed = a.readSlot(1);
+  const oldSession = b.createSession(b.readSlot(1));
+  assert.equal(a.commitDelete(observed).ok,true);
+  assert.equal(a.readSlot(1).status,'empty');
+  assert.equal(a.readSlot(1).revision,1);
+  assert.equal(ls.raw(LEGACY_SAVE_KEY),original);
+  const replacement = a.commitNew(1,createInitialSave('shinobi'));
+  assert.equal(replacement.session.revision,2);
+  assert.equal(a.readSlot(1).save.heroClass,'shinobi');
+  assert.equal(b.commit(oldSession,createInitialSave('caster')).ok,false);
+  assert.equal(a.commitDelete(observed).reason,'stale');
+  assert.equal(a.readSlot(1).status,'occupied');
+});
+
+test('slot 8 tombstone is scope-pinned across writes and fails closed on quota and corruption', () => {
+  const ls = fakeLocalStorage();
+  const a = makeStore(ls);
+  a.commitNew(8,createInitialSave('soldier'));
+  a.commitNew(2,createInitialSave('archer'));
+  const keep = ls.raw(slotKey(2));
+  const observed = a.readSlot(8);
+  ls.state.failSetKeys.add(PREFIX + slotKey(8));
+  assert.equal(a.commitDelete(observed).ok,false);
+  assert.equal(ls.raw(slotKey(8)),observed.raw);
+  ls.state.failSetKeys.clear();
+  const newer = a.commit(a.createSession(observed),{...observed.save,merit:231});
+  assert.equal(newer.ok,true);
+  assert.equal(a.commitDelete(observed).reason,'stale');
+  assert.equal(a.commitDelete(a.readSlot(8)).descriptor.revision,3);
+  assert.equal(a.commitNew(8,createInitialSave('caster')).session.revision,4);
+  assert.equal(ls.raw(slotKey(2)),keep);
+  ls.setRaw(slotKey(8),'{broken');
+  assert.equal(a.commitDelete(a.readSlot(8)).ok,false);
+  assert.equal(ls.raw(slotKey(8)),'{broken');
 });

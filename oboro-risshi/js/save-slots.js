@@ -7,6 +7,10 @@ export const SLOT_SPECS = Object.freeze([
   Object.freeze({ id: 2, key: 'oboro_risshi_slot2_v1', auxKey: null }),
   Object.freeze({ id: 3, key: 'oboro_risshi_slot3_v1', auxKey: null }),
   Object.freeze({ id: 4, key: 'oboro_risshi_slot4_v1', auxKey: null }),
+  Object.freeze({ id: 5, key: 'oboro_risshi_slot5_v1', auxKey: null }),
+  Object.freeze({ id: 6, key: 'oboro_risshi_slot6_v1', auxKey: null }),
+  Object.freeze({ id: 7, key: 'oboro_risshi_slot7_v1', auxKey: null }),
+  Object.freeze({ id: 8, key: 'oboro_risshi_slot8_v1', auxKey: null }),
 ]);
 
 export const LEGACY_SAVE_KEY = SLOT_SPECS[0].key;
@@ -86,8 +90,13 @@ function parseStoredRaw(raw, slotId) {
     if (parsed.format !== SLOT_RECORD_FORMAT) return { ok: false, reason: 'unknown_schema' };
     if (parsed.formatVersion !== SLOT_RECORD_VERSION) return { ok: false, reason: 'unknown_schema' };
     if (parsed.slot !== undefined && parsed.slot !== slotId) return { ok: false, reason: 'corrupt' };
-    if (!Number.isInteger(parsed.revision) || parsed.revision < 1) return { ok: false, reason: 'corrupt' };
+    if (!Number.isSafeInteger(parsed.revision) || parsed.revision < 1) return { ok: false, reason: 'corrupt' };
     if (!isValidUpdatedAt(parsed.updatedAt)) return { ok: false, reason: 'corrupt' };
+    if (parsed.deleted === true) {
+      if (parsed.slot !== slotId || Object.hasOwn(parsed, 'save')) return {ok:false,reason:'corrupt'};
+      return {ok:true,envelope:true,deleted:true,revision:parsed.revision,updatedAt:parsed.updatedAt};
+    }
+    if (Object.hasOwn(parsed, 'deleted')) return {ok:false,reason:'corrupt'};
     const shape = validateSaveShape(parsed.save);
     if (!shape.ok) return shape;
     return {
@@ -195,6 +204,11 @@ function buildDescriptor(spec, store) {
     source = 'primary';
     writeKey = spec.key;
   }
+
+  if (parsed.deleted) return {
+    ...base, readKey:chosen.key, writeKey, raw:chosen.raw, source,
+    revision:parsed.revision, updatedAt:parsed.updatedAt,
+  };
 
   let normalized;
   try {
@@ -308,6 +322,7 @@ export function createSlotStore(store, { now = () => new Date().toISOString(), r
     if (!fresh.writeKey || fresh.writeKey !== session.writeKey) return { ok: false, reason: 'stale' };
 
     const newRevision = (session.revision || 0) + 1;
+    if (!Number.isSafeInteger(newRevision)) return {ok:false,reason:'write_failed'};
     let raw;
     try {
       raw = makeEnvelope(session.slotId, newRevision, now(), nextSave);
@@ -350,7 +365,9 @@ export function createSlotStore(store, { now = () => new Date().toISOString(), r
 
     let raw;
     try {
-      raw = makeEnvelope(spec.id, 1, now(), nextSave);
+      const revision = (fresh.revision || 0) + 1;
+      if (!Number.isSafeInteger(revision)) return {ok:false,reason:'write_failed'};
+      raw = makeEnvelope(spec.id, revision, now(), nextSave);
     } catch {
       return { ok: false, reason: 'invalid_save' };
     }
@@ -374,6 +391,28 @@ export function createSlotStore(store, { now = () => new Date().toISOString(), r
       return { ok: false, reason: 'write_failed' };
     }
     return { ok: true, session, descriptor: verified, save: verified.save };
+  };
+
+  // The caller holds the shared write lock. Read and compare the exact inspected
+  // envelope before replacing it with a higher-revision, payload-free tombstone.
+  // Never remove slot 1's legacy key, and never restore a record after readback.
+  const commitDelete = (observed) => {
+    if (!observed || observed.status !== 'occupied') return {ok:false,reason:'invalid_session'};
+    const fresh = readSlot(observed.id);
+    if (!fresh || fresh.status !== 'occupied' || fresh.raw !== observed.raw ||
+        fresh.revision !== observed.revision || fresh.readKey !== observed.readKey ||
+        fresh.writeKey !== observed.writeKey) return {ok:false,reason:'stale'};
+    const revision = (fresh.revision || 0) + 1;
+    if (!fresh.writeKey || !Number.isSafeInteger(revision)) return {ok:false,reason:'write_failed'};
+    let raw;
+    try {
+      raw = JSON.stringify({format:SLOT_RECORD_FORMAT, formatVersion:SLOT_RECORD_VERSION,
+        slot:fresh.id, revision, updatedAt:now(), deleted:true});
+    } catch { return {ok:false,reason:'write_failed'}; }
+    if (!writeRaw(store, fresh.writeKey, raw)) return {ok:false,reason:'write_failed'};
+    const verified = readSlot(fresh.id);
+    if (verified?.status !== 'empty' || verified.raw !== raw) return {ok:false,reason:'write_failed'};
+    return {ok:true,descriptor:verified};
   };
 
   const getLastSlotId = () => {
@@ -406,6 +445,7 @@ export function createSlotStore(store, { now = () => new Date().toISOString(), r
     createSession,
     commit,
     commitNew,
+    commitDelete,
     getLastSlotId,
     setLastSlotId,
   };

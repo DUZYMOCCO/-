@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=47';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=48';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=33';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -61,7 +61,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=7';
+} from './save-slots.js?v=8';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -312,6 +312,7 @@ export class OboroApp {
           <div class="ob-title-actions">
             <button class="ob-btn" id="ob-btn-new">新しく始める</button>
             <button class="ob-btn ghost" id="ob-btn-load">セーブを選ぶ</button>
+            <button class="ob-btn ghost" id="ob-btn-manage" type="button">セーブを管理</button>
           </div>
         </section>
 
@@ -582,6 +583,14 @@ export class OboroApp {
             <div class="ob-slot-sub" id="ob-slot-sub"></div>
             <div class="ob-slot-list" id="ob-slot-list"></div>
             <div class="ob-slot-msg" id="ob-slot-msg" role="status"></div>
+            <div id="ob-slot-delete" class="oboro-hidden">
+              <p id="ob-slot-delete-target"></p>
+              <p class="ob-slot-sub">この枠のセーブを削除します。ゲーム内では元に戻せません。</p>
+              <div class="ob-dialog-actions">
+                <button class="ob-btn" id="ob-slot-delete-cancel" type="button">キャンセル</button>
+                <button class="ob-btn ghost" id="ob-slot-delete-confirm" type="button">この枠を削除する</button>
+              </div>
+            </div>
             <div class="ob-dialog-actions">
               <button class="ob-btn ghost" id="ob-slot-back" type="button">戻る</button>
             </div>
@@ -686,6 +695,11 @@ export class OboroApp {
       sfx.click();
       this.openSlotDialog('load', this.container.querySelector('#ob-btn-load'));
     });
+    this.addListener(this.container.querySelector('#ob-btn-manage'), 'click', () => {
+      this.openSlotDialog('manage', this.container.querySelector('#ob-btn-manage'));
+    });
+    this.addListener(this.container.querySelector('#ob-slot-delete-cancel'), 'click', () => this.cancelSlotDeletion());
+    this.addListener(this.container.querySelector('#ob-slot-delete-confirm'), 'click', () => this.confirmSlotDeletion());
     this.addListener(this.container.querySelector('#ob-slot-back'), 'click', () => {
       sfx.click();
       this.closeSlotDialog();
@@ -808,8 +822,9 @@ export class OboroApp {
   // ---- セーブ枠（3枠・読込時は書き込まない） ----
   openSlotDialog(mode, trigger = null) {
     if (this.isSlotSwitchLocked()) return false;
-    if (mode !== 'new' && mode !== 'load') return false;
-    if (!this.slotStore) return false;
+    if (mode !== 'new' && mode !== 'load' && mode !== 'manage') return false;
+    if (!this.slotStore || (mode === 'manage' && this.el?.screens?.title?.classList.contains('oboro-hidden'))) return false;
+    this.slotDeleteObserved = null;
     this.slotDialogMode = mode;
     this.slotNotice = '';
     if (trigger) this.slotDialogTrigger = trigger;
@@ -825,7 +840,8 @@ export class OboroApp {
   }
 
   closeSlotDialog() {
-    if (!this.slotDialogMode) return false;
+    if (!this.slotDialogMode || this.slotMutationPending) return false;
+    if (this.slotDeleteObserved) return this.cancelSlotDeletion();
     this.slotDialogMode = null;
     this.slotNotice = '';
     this.el?.modalSlots?.classList?.add('oboro-hidden');
@@ -834,6 +850,44 @@ export class OboroApp {
       trigger.focus({ preventScroll: true });
     }
     return true;
+  }
+
+  showSlotDeletion(slot) {
+    if (this.slotDialogMode !== 'manage' || this.isSlotSwitchLocked() || slot?.status !== 'occupied') return false;
+    this.slotDeleteObserved = slot;
+    this.renderSlotDialog();
+    this.container.querySelector('#ob-slot-delete-cancel').focus();
+    return true;
+  }
+
+  cancelSlotDeletion() {
+    if (!this.slotDeleteObserved || this.slotMutationPending) return false;
+    const id = this.slotDeleteObserved.id;
+    this.slotDeleteObserved = null;
+    this.renderSlotDialog();
+    const button = this.container.querySelector(`#ob-slot-list [data-slot-id="${id}"]`);
+    if (button && !button.disabled) button.focus();
+    else this.container.querySelector('#ob-slot-back').focus();
+    return true;
+  }
+
+  confirmSlotDeletion() {
+    const slot = this.slotDeleteObserved;
+    if (!slot || this.slotDialogMode !== 'manage' || this.pendingBattleResult || this.world) return false;
+    return this.runSlotMutation(() => {
+      if (this.slotDeleteObserved !== slot || this.slotDialogMode !== 'manage' || this.pendingBattleResult || this.world) return false;
+      const result = this.slotWriteLockHeld
+        ? this.slotStore.commitDelete(slot) : {ok:false,reason:'lock_unavailable'};
+      this.slotDeleteObserved = null;
+      this.slotNotice = result.ok
+        ? `${slot.label}を削除しました。`
+        : result.reason === 'stale'
+          ? '別のタブで枠が変わりました。削除せず、一覧を更新しました。'
+          : '削除できませんでした。別タブ・保存容量を確認して、もう一度枠を選んでください。';
+      this.renderSlotDialog();
+      this.container.querySelector('#ob-slot-back').focus();
+      return result.ok;
+    });
   }
 
   renderSlotDialog() {
@@ -845,8 +899,24 @@ export class OboroApp {
     const msgEl = q('#ob-slot-msg');
     if (!list) return false;
     const mode = this.slotDialogMode;
-    if (titleEl) titleEl.textContent = mode === 'new' ? '新しく始める' : 'セーブを選ぶ';
-    if (subEl) {
+    const observed = this.slotDeleteObserved;
+    q('#ob-slot-delete')?.classList.toggle('oboro-hidden', !observed);
+    if (list.classList?.toggle) list.classList.toggle('oboro-hidden', !!observed);
+    q('#ob-slot-back')?.classList.toggle('oboro-hidden', !!observed);
+    if (observed) {
+      if (titleEl) titleEl.textContent = 'セーブを削除しますか？';
+      if (subEl) subEl.textContent = '';
+      if (msgEl) msgEl.textContent = '';
+      const job = heroClassLabel(heroClassOf(observed.save));
+      q('#ob-slot-delete-target').textContent = `${observed.label}：${job}`;
+      return true;
+    }
+    if (mode === 'manage') {
+      if (titleEl) titleEl.textContent = 'セーブの管理';
+      if (subEl) subEl.textContent = '削除するセーブ枠を選んでください。次の画面で確認します。';
+    }
+    if (mode !== 'manage' && titleEl) titleEl.textContent = mode === 'new' ? '新しく始める' : 'セーブを選ぶ';
+    if (mode !== 'manage' && subEl) {
       subEl.textContent = mode === 'new'
         ? '空き枠を選ぶと職選択へ進みます。保存するまで何も書き込みません。'
         : '遊ぶセーブの枠を選んでください。';
@@ -908,7 +978,8 @@ export class OboroApp {
 
       btn.addEventListener('click', () => {
         sfx.click();
-        this.selectSlotCard(slot.id);
+        if (mode === 'manage') this.showSlotDeletion(slot);
+        else this.selectSlotCard(slot.id);
       });
       buttons.push(btn);
       list.append(btn);
@@ -922,7 +993,7 @@ export class OboroApp {
         for (let step = 0; step < buttons.length; step++) {
           at = (at + delta + buttons.length) % buttons.length;
           if (!buttons[at].disabled) {
-            buttons[at].focus?.({ preventScroll: true });
+            buttons[at].focus?.();
             break;
           }
         }
@@ -943,6 +1014,7 @@ export class OboroApp {
   selectSlotCard(slotId) {
     if (!this.slotDialogMode || this.isSlotSwitchLocked()) return false;
     const mode = this.slotDialogMode;
+    if (mode === 'manage') return false;
     const descriptor = this.slotStore?.readSlot?.(slotId);
     if (!descriptor) {
       this.slotNotice = 'この枠は選べません';
