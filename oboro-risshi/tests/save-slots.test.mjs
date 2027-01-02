@@ -8,7 +8,7 @@ import {
   computeStageReward,
   upgradeSkill,
 } from '../js/rules.js?v=38';
-import { OboroApp } from '../js/ui.js?v=42';
+import { OboroApp } from '../js/ui.js?v=43';
 import {
   SLOT_SPECS,
   LEGACY_SAVE_KEY,
@@ -948,11 +948,11 @@ test('UI wiring, markup and version/cache synchronization for the slot flow', as
   assert.match(ui, /this\.saveToActiveSlot\(save\)/);
   assert.match(ui, /saveFailureNotice/);
   assert.match(saveSlots, /navigator\.locks|stale/);
-  assert.match(sw, /version: 'v42'/);
-  assert.match(sw, /gameVersion: '0\.9\.10'/);
+  assert.match(sw, /version: 'v43'/);
+  assert.match(sw, /gameVersion: '0\.9\.11'/);
   assert.match(sw, /'js\/save-slots\.js'/);
-  assert.match(index, /ui\.js\?v=42/);
-  assert.match(index, /oboro-risshi\.css\?v=30/);
+  assert.match(index, /ui\.js\?v=43/);
+  assert.match(index, /oboro-risshi\.css\?v=31/);
   assert.match(css, /\.ob-slot-option\s*\{[\s\S]*?min-height: 64px;/);
   assert.match(css, /\.oboro-root:has\(#ob-modal-slots:not\(\.oboro-hidden\)\)\s*\{\s*touch-action: pan-y;/);
   assert.match(css, /@media \(orientation: landscape\) and \(max-height: 540px\)\s*\{[\s\S]*?\.ob-slot-list\s*\{[\s\S]*?grid-template-columns: repeat\(3/);

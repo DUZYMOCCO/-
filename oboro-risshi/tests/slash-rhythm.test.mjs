@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { STAGES } from '../js/data.js';
 import { createInitialSave, computePlayerStats, formatCombatNumber } from '../js/rules.js?v=38';
 import { BattleWorld } from '../js/world.js?v=41';
-import { OboroApp } from '../js/ui.js?v=42';
+import { OboroApp } from '../js/ui.js?v=43';
 import { BattleReplay, captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=33';
 import { slashTimingGrade, slashStrikeProfile, SLASH_DURATION } from '../js/slash-timing.js?v=9';
 
@@ -554,10 +554,10 @@ test('UI repeat guard, pointer binding, soldier hint/ring and CSS stay lean and 
   assert.match(renderer, /u\.slashEnhanced/);
   assert.match(worldSrc, /bound: 'player'/);
   assert.match(worldSrc, /if \(pt\.bound === 'player' && this\.player\)/);
-  assert.match(sw, /version: 'v42'/);
-  assert.match(sw, /gameVersion: '0\.9\.10'/);
-  assert.match(index, /ui\.js\?v=42/);
-  assert.match(index, /oboro-risshi\.css\?v=30/);
+  assert.match(sw, /version: 'v43'/);
+  assert.match(sw, /gameVersion: '0\.9\.11'/);
+  assert.match(index, /ui\.js\?v=43/);
+  assert.match(index, /oboro-risshi\.css\?v=31/);
 });
 
 

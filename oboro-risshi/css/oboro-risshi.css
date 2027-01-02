@@ -2023,3 +2023,6 @@
 
 /* Same column as the active shortlist; leaves other vacancies collapsed. */
 .ob-recruit-draw { min-height: 44px; width: 100%; margin-block: 3px 6px; }
+
+.ob-build-version { color: #d6cbb8; font: 11px/1.25 system-ui, sans-serif; margin-top: 4px; }
+.ob-pause-card .ob-build-version { text-align: center; margin: 0 0 5px; }

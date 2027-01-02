@@ -1,3 +1,4 @@
+import { OBORO_BUILD_VERSION } from './build-version.js?v=43';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=33';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -275,6 +276,7 @@ export class OboroApp {
             <div class="ob-title-kicker">平安百鬼 立身アクション</div>
             <h1 class="ob-title-main">朧京立志伝</h1>
             <div class="ob-title-sub">一兵卒から百戦を生き抜き、武法を修めよ</div>
+            <div class="ob-build-version" id="ob-title-version">v${OBORO_BUILD_VERSION}</div>
           </div>
           <div class="ob-title-actions">
             <button class="ob-btn" id="ob-btn-new">新しく始める</button>
@@ -461,6 +463,7 @@ export class OboroApp {
           <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-pause" role="dialog" aria-modal="true" aria-labelledby="ob-pause-title">
             <div class="ob-dialog-card ob-pause-card">
               <div class="ob-pause-title" id="ob-pause-title">一時停止</div>
+              <div class="ob-build-version" id="ob-pause-version">v${OBORO_BUILD_VERSION}</div>
               <div class="ob-pause-actions" id="ob-pause-actions">
                 <button class="ob-btn" id="ob-pause-resume" type="button">戦闘に戻る</button>
                 <button class="ob-btn gold" id="ob-pause-retreat" type="button" aria-describedby="ob-pause-retreat-help">10秒撤退</button>
@@ -996,7 +999,8 @@ export class OboroApp {
       name.textContent = def.title && def.title !== def.label ? `${def.label}（${def.title}）` : def.label;
       const meta = document.createElement('span');
       meta.className = 'ob-job-meta';
-      meta.textContent = `${def.weaponLabel}・${def.primaryLabel}`;
+      const starter = computePlayerStats(createInitialSave(id));
+      meta.textContent = `${def.weaponLabel}・${def.primaryLabel} / HP ${starter.maxHp}・霊力 ${starter.maxSpirit}`;
       btn.append(icon, name, meta);
       btn.addEventListener('click', () => {
         sfx.click();
@@ -1272,8 +1276,8 @@ export class OboroApp {
     this.container.querySelector('#ob-rank-seal').textContent = stats.rank.title.slice(0, 1);
     this.container.querySelector('#ob-rank-title').textContent = stats.rank.title;
     this.container.querySelector('#ob-rank-meta').textContent = nextRank
-      ? `生存 ${this.save.battlesSurvived}戦 ・ 次 ${nextRank.title}(要${nextRank.reqBattles}戦/${nextRank.reqMerit})`
-      : `生存 ${this.save.battlesSurvived}戦 ・ 戦功 ${this.save.merit}（最高位）`;
+      ? `生存 ${this.save.battlesSurvived}戦 ・ 累計戦功 ${this.save.merit} ・ 次 ${nextRank.title}（${nextRank.reqBattles}戦／戦功 ${nextRank.reqMerit}）`
+      : `生存 ${this.save.battlesSurvived}戦 ・ 累計戦功 ${this.save.merit}（最高位）`;
     this.container.querySelector('#ob-points-pill').textContent = `鍛錬点 ${this.save.points}`;
     this.container.querySelector('#ob-materials-pill').textContent = `鍛冶くず ${normalizeMaterials(this.save.materials).forgeScrap}`;
     this.container.querySelector('#ob-bu-lv').textContent = stats.buLevel;
@@ -2411,7 +2415,8 @@ export class OboroApp {
         if (wasPlaying) this.replayBuffer.record(this.world, dt, this.world.state !== 'playing');
         this.renderer.render(this.world);
         this.hudTick += dt;
-        if (this.hudTick >= 0.08) {
+        // The terminal frame has no next animation tick: reflect the real last HP now.
+        if (this.hudTick >= 0.08 || (wasPlaying && this.world.state !== 'playing')) {
           this.hudTick = 0;
           this.updateHUD(false);
         }
