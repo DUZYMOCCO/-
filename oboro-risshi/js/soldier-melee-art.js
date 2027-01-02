@@ -57,6 +57,15 @@ export function soldierWeaponPose(unit,reduced=false) {
     lean,dx,dy,twoHand:weapon!=='axe'};
 }
 
+// Only generic sword-base allies assigned the two new specialties need
+// replacement art. Old sword/pike, named allies and enemies keep their paint.
+export function allyHeavyWeaponPose(unit,reduced=false) {
+  if(!unit || unit.isOfficer || unit.isStoryNpc || unit.weapon!=='katana' ||
+     (unit.soldierWeapon!=='axe' && unit.soldierWeapon!=='hammer'))return null;
+  const p=soldierWeaponPose(unit,reduced);
+  return {...p,x:p.x-4,y:p.y+6,dx:p.dx*.78,dy:p.dy*.8};
+}
+
 const outline='#251f22';
 function polygon(ctx, points, fill, stroke=outline, width=1.6){
   ctx.beginPath();ctx.moveTo(...points[0]);
@@ -77,10 +86,15 @@ export function drawSoldierProp(ctx,weapon) {
   line(ctx,[[dims[0]+1,-.65],[dims[1]-1,-.67]],'#c09c6b',1.0);
   for(const n of [-7,-4,1,4])line(ctx,[[n,-1.8],[n+1,1.7]],'#463e32',.9);
   if(weapon==='axe'){
-    polygon(ctx,[[29,3],[31,-5],[28,-11],[41,-14],[45,-8],[43,5],[37,9]],'#747e7d');
-    polygon(ctx,[[28,-11],[41,-14],[45,-8],[42,-4],[34,-7]],'#b7beb5',null);
-    line(ctx,[[41,-14],[45,-8],[43,5],[37,9]],'#d7d4ba',1.2);
-    line(ctx,[[30,3],[36,3]],'#363532',2.4);
+    // Local +y leads the descending swing (wind → contact → follow rotates
+    // positively); putting the bevel there keeps the edge leading when mirrored.
+    polygon(ctx,[[27,-8],[35,-8],[39,-4],[38,3],[48,11],[45,16],[39,19],
+      [30,18],[24,13],[23,9],[29,4],[27,0]],'#747e7d');
+    polygon(ctx,[[23,9],[25,11],[31,14],[39,15],[45,12],[48,11],[45,16],
+      [39,19],[30,18],[24,13]],'#aeb9b4',null);
+    line(ctx,[[48,11],[45,16],[39,19],[30,18],[24,13],[23,9]],'#d7d4ba',1.2);
+    line(ctx,[[27,-8],[35,-8],[39,-4]],'#41413f',1.5);
+    line(ctx,[[28,2],[36,2]],'#363532',2.4);
   }else if(weapon==='hammer'){
     polygon(ctx,[[29,-13],[49,-13],[53,-8],[52,11],[48,15],[30,15],[25,10],[25,-7]],'#595d61');
     polygon(ctx,[[29,-13],[49,-13],[53,-8],[31,-7],[25,-7]],'#a2a8a5');

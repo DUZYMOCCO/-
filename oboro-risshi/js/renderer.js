@@ -1,4 +1,4 @@
-import { soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=1';
+import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=2';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
 import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=4';
@@ -807,7 +807,9 @@ export class BattleRenderer {
     if (sp) {
       const dh = sp.drawH;
       const dw = dh * sp.aspect;
-      ctx.drawImage(sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+      const picture=d.kind==='human'&&allyHeavyWeaponPose(d.unit)
+        ?this.allyHeavyWeaponPicture(sp.img,false):sp.img;
+      ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
     } else {
       ctx.fillStyle = d.unit.color || '#334155';
       ctx.beginPath();
@@ -904,8 +906,43 @@ export class BattleRenderer {
     return c;
   }
 
-  drawSoldierWeaponAndHands(ctx,u,tool,body,dir) {
-    const base=rigOf('hero');
+  allyHeavyWeaponPicture(original,atlas) {
+    this._allyHeavyWeaponClean ||= new WeakMap();
+    if (this._allyHeavyWeaponClean.has(original)) return this._allyHeavyWeaponClean.get(original);
+    const c=document.createElement('canvas');
+    c.width=original.width; c.height=original.height;
+    const pen=c.getContext('2d');
+    pen.drawImage(original,0,0);
+    // Exact same ally-sword artwork from the single portrait and gait-torso atlas.
+    // Preserve the painted face/helmet/flag/upper sleeve; only clear blade, grip
+    // and the folded forearm. Sample the original upper armour to fill the cut.
+    const [ox,oy]=atlas?[231,-4]:[0,0];
+    const mask=(points)=>{
+      pen.beginPath();
+      points.forEach(([x,y],i)=>i?pen.lineTo(x+ox,y+oy):pen.moveTo(x+ox,y+oy));
+      pen.closePath();
+    };
+    pen.globalCompositeOperation='destination-out';
+    mask([[157,58],[157,115],[101,137],[96,142],[82,141],[73,150],
+      [64,146],[67,133],[54,130],[46,122],[45,111],[53,108],[70,112],
+      [82,109],[92,107],[104,94]]);
+    pen.fill();
+    pen.globalCompositeOperation='source-over';
+    pen.save();
+    mask([[45,111],[53,108],[70,112],[81,110],[85,116],[84,124],
+      [80,132],[83,139],[77,144],[73,150],[64,146],[63,138],[57,131],[48,126]]);
+    pen.clip();
+    pen.drawImage(original,ox+61,oy+90,17,18,ox+43,oy+107,45,45);
+    // Continue the old cloth belt across the fill, underneath the replacement grip.
+    pen.drawImage(original,ox+35,oy+122,19,10,ox+43,oy+126,39,10);
+    pen.restore();
+    this._allyHeavyWeaponClean.set(original,c);
+    return c;
+  }
+
+  drawSoldierWeaponAndHands(ctx,u,tool,body,dir,actor='hero') {
+    const base=rigOf(actor);
+    const ally=actor==='sword';
     const f=(x,y)=>{
       const px=x-base.pelvisRestX,py=(y-base.pelvisRestY)*(body.scaleY || 1);
       const c=Math.cos(body.lean),s=Math.sin(body.lean);
@@ -918,11 +955,11 @@ export class BattleRenderer {
     const turn=tool.angle+body.lean*.82;
     const rX=hx-12*Math.cos(turn),rY=hy-12*Math.sin(turn);
     // Keep elbows close to the painted sleeves even in the heavy overhead raise.
-    const near=f(Math.min(5,-4+tool.x*.16),-58+Math.max(-5,Math.min(4,(tool.y+48)*.18)));
-    const far=f(Math.min(13,8+tool.x*.09),-62+Math.max(-5,Math.min(4,(tool.y+48)*.28)));
+    const near=f(Math.min(5,-4+tool.x*.16)-(ally?6:0),(ally?-51:-58)+Math.max(-5,Math.min(4,(tool.y+48)*.18)));
+    const far=f(Math.min(13,8+tool.x*.09)-(ally?6:0),(ally?-55:-62)+Math.max(-5,Math.min(4,(tool.y+48)*.28)));
     if (tool.twoHand) drawSoldierForearm(ctx,far[0],far[1],rX,rY,true);
     else {
-      const brace=f(8,-49);
+      const brace=f(ally?4:8,ally?-42:-49);
       drawSoldierForearm(ctx,far[0],far[1],brace[0],brace[1],true);
       drawSoldierFist(ctx,brace[0],brace[1],.36,true);
     }
@@ -966,6 +1003,46 @@ export class BattleRenderer {
     if(atlas || sp) this.drawSoldierWeaponAndHands(ctx,u,tool,body,dir);
   }
 
+  drawAllyHeavyWeapon(ctx,u,world,tool) {
+    // The simulation owns contact/heading; the gait still derives support
+    // from actual foot travel so posing the torso never moves the ground anchor.
+    const dir=u.facingX>=0?1:-1;
+    const atlas=spriteBank.gaitFor('sword'),sp=spriteBank.get('ally_sword');
+    this.drawGroundShadow(ctx,u.x,u.y,21,.44);
+    if(!atlas&&!sp){
+      ctx.save();ctx.translate(u.x,u.y);
+      ctx.fillStyle=u.color||'#334155';ctx.beginPath();
+      ctx.ellipse(0,-28,13,22,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    }else{
+      const gait=this.reducedMotion?.matches?null:u.gait;
+      const body=gaitPose('sword',gait||(this._allyHeavyStill ||= createGait('sword')));
+      body.lean+=tool.lean;body.pelvisX+=tool.dx;body.pelvisY+=tool.dy;
+      ctx.save();
+      if(u.hurtFlash>0&&!(u.reactionGrace>.26))ctx.globalAlpha*=.78;
+      if(atlas){
+        const source=this.allyHeavyWeaponPicture(atlas.img,true);
+        let ops;
+        if(tool.phase==='idle') ops=u.gaitOps;
+        ops=ops||gaitDrawOps('sword',body,this._allyHeavyOps||(this._allyHeavyOps=[]));
+        ctx.save();this.drawLayeredGait(ctx,u,'sword',dir,source,false,ops);ctx.restore();
+        // Replay stores support-foot interpolation. Keep the hand transform
+        // anchored to that same interpolated torso, rather than the old sample.
+        const torso=ops.find(op=>op.part==='torso');
+        if(torso){body.pelvisX=torso.x;body.pelvisY=torso.y;body.lean=torso.rot;}
+      }else{
+        const h=sp.drawH,w=h*sp.aspect;
+        ctx.save();ctx.translate(u.x,u.y);ctx.scale(dir,1);
+        ctx.drawImage(this.allyHeavyWeaponPicture(sp.img,false),-w*.5,-h+sp.footPad,w,h);
+        ctx.restore();
+        const rig=rigOf('sword');
+        body.pelvisX=rig.pelvisRestX;body.pelvisY=rig.pelvisRestY;body.lean=0;
+      }
+      this.drawSoldierWeaponAndHands(ctx,u,tool,body,dir,'sword');
+      ctx.restore();
+    }
+    this.drawHumanStatus(ctx,u,world,u.y-90);
+  }
+
   drawHumanReaction(ctx,u,isPlayer,world,view,heroClass) {
     this.drawReactionShadow(ctx,u,view,isPlayer?24:u.isOfficer?26:21,false,true);
     if (isPlayer && heroClass !== 'shinobi') {
@@ -976,13 +1053,17 @@ export class BattleRenderer {
     const actor=gaitActorFor(u,isPlayer);
     const atlas=actor?spriteBank.gaitFor(actor):null;
     const rangedHero=isPlayer&&(heroClass==='archer'||heroClass==='caster');
-    const alternative=isPlayer&&heroClass==='soldier'?soldierWeaponPose({...u,meleeWeaponTime:0}):null;
+    const restingUnit={...u,meleeWeaponTime:0};
+    const allyAlternative=!isPlayer&&actor==='sword'?allyHeavyWeaponPose(restingUnit):null;
+    const alternative=isPlayer&&heroClass==='soldier'?soldierWeaponPose(restingUnit):null;
     let height=95;
     if (atlas) {
       const source=isPlayer&&actor==='shinobi'?this.playerShinobiPicture(atlas.img,'gait')
+        :allyAlternative?this.allyHeavyWeaponPicture(atlas.img,true)
         :alternative?this.soldierMeleePicture(atlas.img,true):rangedHero?this.heroWithoutSword(atlas.img,true):atlas.img;
       const pose=this.drawArticulatedReaction(ctx,u,view,actor,source);
       height=Math.max(30,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(actor).parts.torso.pivotY*pose.scaleY);
+      if (allyAlternative) this.drawSoldierWeaponAndHands(ctx,u,allyAlternative,pose,view.dir,'sword');
       if (isPlayer && actor==='shinobi') this.drawShinobiGear(ctx,u,view.dir,pose,true);
       if (isPlayer && actor==='hero') {
         const resting = {...u, slashAnim:0, pendingRelease:false, releasePose:false};
@@ -993,7 +1074,8 @@ export class BattleRenderer {
     } else {
       const key=isPlayer&&heroClass==='shinobi'?'ally_shinobi':spriteBank.keyForHuman(u,isPlayer);
       const art=spriteBank.get(key);
-      const sprite = art&&alternative ? {...art,img:this.soldierMeleePicture(art.img,false)} : art&&rangedHero ? {...art,img:this.heroWithoutSword(art.img)} : art;
+      const sprite = art&&allyAlternative ? {...art,img:this.allyHeavyWeaponPicture(art.img,false)}
+        : art&&alternative ? {...art,img:this.soldierMeleePicture(art.img,false)} : art&&rangedHero ? {...art,img:this.heroWithoutSword(art.img)} : art;
       height=this.drawUnriggedReaction(ctx,sprite,u,view);
     }
     if (!isPlayer) this.drawHumanStatus(ctx,u,world,u.y-height);
@@ -1010,6 +1092,11 @@ export class BattleRenderer {
       ? soldierWeaponPose(u,!!this.reducedMotion?.matches) : null;
     if (alternative) {
       this.drawAlternativeSoldier(ctx,u,world,alternative);
+      return;
+    }
+    const allyHeavy=!isPlayer?allyHeavyWeaponPose(u,!!this.reducedMotion?.matches):null;
+    if (allyHeavy) {
+      this.drawAllyHeavyWeapon(ctx,u,world,allyHeavy);
       return;
     }
     if (isPlayer && (world.stats?.heroClass || u.heroClass) === 'shinobi') {

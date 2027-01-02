@@ -160,13 +160,14 @@ export function allySkillProfile(ally) {
     const veteran = (ally.survived || 0) >= 8;
     const cooldown = veteran ? 8.5 : 10.5;
     const mult = veteran ? 1.65 : 1.45;
-    if (ally.weapon === 'spear') {
+    const specialty = peerSoldierSpecialty(ally);
+    if (specialty === 'spear') {
       return { id: 'peer_thrust', shortTag: '突', label: '突!', cooldown, mult, length: 86, width: 30, knock: 115 };
     }
     if (ally.weapon === 'bow') {
       return { id: 'peer_double', shortTag: '連', label: '連射!', cooldown, mult: veteran ? 0.96 : 0.88, arrows: 2, spread: 0.12, range: 245 };
     }
-    if (ally.weapon === 'katana') {
+    if (specialty === 'sword') {
       return { id: 'peer_cleave', shortTag: '薙', label: '薙!', cooldown, mult, range: 68, arc: 1.5 };
     }
     return null; // shinobi growth comes from meaningful-use mastery instead
@@ -252,11 +253,12 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
   const weapon = RECRUIT_WEAPONS.includes(unit.weapon) || unit.weapon === 'talisman' ? unit.weapon : 'katana';
   const profile = storyNpc
     ? allySkillProfile({ isStoryNpc: true, id: unit.id })
-    : allySkillProfile({ isPeer: true, survived: unit.survived || 0, weapon });
+    : allySkillProfile({ isPeer: true, survived: unit.survived || 0, weapon, soldierWeapon:unit.soldierWeapon });
   const skill = profile
     ? { id: profile.id, name: profile.label, detail: allySkillDetailText(profile), cooldown: profile.cooldown, mult: profile.mult }
     : null;
   const classId = peerClassOf({ weapon });
+  const specialty = storyNpc ? null : peerSoldierSpecialty(unit);
   const abilities = [];
   const mastery = [];
   const gear = [];
@@ -283,7 +285,9 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
     meleeGuard = stats.meleeGuard;
     growthNote = '生還した戦数で成長（最大HP・攻撃・耐久）';
     if (!skill) {
-      skillNote = isShinobiWeapon(weapon)
+      skillNote = specialty === 'axe' || specialty === 'hammer'
+        ? `固有技なし（${SOLDIER_WEAPONS[specialty].hint}）`
+        : isShinobiWeapon(weapon)
         ? '固有技なし（忍具の働きと習熟で成長）'
         : '固有技なし（通常攻撃のみ・古参＝生存3戦で解放）';
     }
@@ -342,7 +346,7 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
     classId,
     roleLabel: storyNpc ? (unit.role || heroClassLabel(classId)) : heroClassLabel(classId),
     weapon,
-    weaponLabel: weaponLabelFor(weapon),
+    weaponLabel: specialty ? SOLDIER_WEAPONS[specialty].label : weaponLabelFor(weapon),
     portrait: recruitPortrait(unit),
     growth: storyNpc ? 'story' : 'roster',
     growthNote,
@@ -414,8 +418,12 @@ function baseStatsForWeapon(weapon) {
 export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null) {
   const seeded = Math.abs(Math.floor(seed));
   const archetype = forced?.weapon ? null : RECRUIT_ARCHETYPES[seeded % RECRUIT_ARCHETYPES.length];
-  const weapon = RECRUIT_WEAPONS.includes(forced?.weapon) ? forced.weapon
+  const archetypeWeapon = RECRUIT_WEAPONS.includes(forced?.weapon) ? forced.weapon
     : archetype?.weapon || 'katana';
+  const soldierWeapon = isSoldierWeapon(archetypeWeapon)
+    ? RECRUIT_SOLDIER_SPECIALTIES.includes(forced?.soldierWeapon) ? forced.soldierWeapon : recruitSoldierSpecialty(seeded)
+    : null;
+  const weapon = soldierWeapon ? (soldierWeapon === 'spear' ? 'spear' : 'katana') : archetypeWeapon;
   let gender = portraitGender(forced) || archetype?.gender;
   if (isShinobiWeapon(weapon) && !gender) gender = seeded % 2 === 1 ? 'male' : 'female';
   const ninja = isShinobiWeapon(weapon);
@@ -442,6 +450,7 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
     portraitId: forced?.portraitId || null,
     gender,
     weapon,
+    ...(soldierWeapon ? {soldierWeapon} : {}),
     level: 1,
     survived: 0,
     kills: 0,
@@ -456,13 +465,27 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
   };
 }
 
-export function createInitialRoster() {
+export function createInitialRoster(specialtySeed = 0) {
   const used = new Set();
   const list = [];
-  let idx = 1;
+  // Shuffle only specialties between soldier slots. Keep the same role/kit
+  // counts and the same original teammate IDs, portraits and non-soldiers.
+  // Zero is deterministic for migrations, previews and fixtures.
+  const specialties = INITIAL_ROSTER_SCHEDULE.flatMap((slot,i)=>
+    isSoldierWeapon(slot.weapon) ? [recruitSoldierSpecialty(i+1)] : []);
+  if (specialtySeed) {
+    let mixed = Number(specialtySeed) | 0;
+    for (let i=specialties.length-1;i>0;i--) {
+      mixed = recruitMix(mixed+i);
+      const index = mixed % (i+1);
+      [specialties[i],specialties[index]]=[specialties[index],specialties[i]];
+    }
+  }
+  let idx = 1, soldier = 0;
   while (list.length < ROSTER_SIZE) {
     const slot = INITIAL_ROSTER_SCHEDULE[list.length] || null;
-    const forced = slot ? { ...slot, id: undefined, name: undefined } : null;
+    const forced = slot ? {...slot} : null;
+    if (forced && isSoldierWeapon(forced.weapon)) forced.soldierWeapon = specialties[soldier++];
     list.push(createRecruitPeer(used, idx++, forced));
   }
   return assignRosterPortraits(list);
@@ -501,6 +524,21 @@ function drawNonce(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
+const RECRUIT_SOLDIER_SPECIALTIES = ['sword', 'axe', 'hammer', 'spear'];
+function recruitSoldierSpecialty(seed) {
+  return RECRUIT_SOLDIER_SPECIALTIES[recruitMix((Number(seed) | 0) ^ 0x4a731) % 4];
+}
+
+function guaranteedFrontline(seed) {
+  return { weapon:'katana', soldierWeapon:(recruitMix(seed ^ 0x691) & 1) === 0 ? 'axe' : 'hammer' };
+}
+
+export function peerSoldierSpecialty(peer) {
+  if (!isSoldierWeapon(peer?.weapon) || peer.isStoryNpc) return null;
+  return RECRUIT_SOLDIER_SPECIALTIES.includes(peer.soldierWeapon) ? peer.soldierWeapon
+    : peer.weapon === 'spear' ? 'spear' : 'sword';
+}
+
 function isSoldierWeapon(weapon) {
   return weapon === 'katana' || weapon === 'spear';
 }
@@ -523,6 +561,7 @@ function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
     appearance: p.appearance,
     gender,
     weapon,
+    ...(isSoldierWeapon(weapon) ? {soldierWeapon: peerSoldierSpecialty({...p,weapon}) || (weapon === 'spear' ? 'spear' : 'sword')} : {}),
     level: Math.max(1, Math.floor(Number(p.level) || (1 + Math.floor(survived / 2)))),
     survived,
     kills,
@@ -602,7 +641,7 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
   if (!rosterHasSoldier) {
     for (const offer of offers) {
       if (offer.candidates.some(c => isSoldierWeapon(c.weapon))) continue;
-      const soldier = newCandidate({ weapon: seed % 2 === 0 ? 'spear' : 'katana' });
+      const soldier = newCandidate(guaranteedFrontline(seed));
       offer.candidates = [...offer.candidates.slice(0, RECRUIT_SHORTLIST_SIZE - 1), soldier];
     }
   }
@@ -612,7 +651,7 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
     const candidates = [];
     for (let k = 0; k < RECRUIT_SHORTLIST_SIZE; k++) {
       const forced = k === 0 && !rosterHasSoldier
-        ? { weapon: seed % 2 === 0 ? 'spear' : 'katana' }
+        ? guaranteedFrontline(seed)
         : null;
       candidates.push(newCandidate(forced, k));
     }
@@ -649,7 +688,7 @@ export function drawRecruitCandidates(save, vacancyId, expectedDraw) {
     candidates = [];
     for (let k = 0; k < RECRUIT_SHORTLIST_SIZE; k++) {
       const forced = k === 0 && frontlineMissing
-        ? { weapon: recruitMix(nextSeed) % 2 === 0 ? 'spear' : 'katana' }
+        ? guaranteedFrontline(nextSeed)
         : null;
       const peer = createDrawnRecruit(takenNames, nextSeed++, k, forced);
       candidates.push(claimRecruitCandidate(peer, takenNames, takenIds));
@@ -714,7 +753,7 @@ export function chooseSoldierWeapon(save, weapon) {
   return {...save,soldierWeapon:weapon};
 }
 
-export function createInitialSave(heroClass = DEFAULT_HERO_CLASS) {
+export function createInitialSave(heroClass = DEFAULT_HERO_CLASS, specialtySeed = 0) {
   const skills = {};
   for (const s of [...BU_SKILLS, ...HOU_SKILLS]) {
     skills[s.id] = 0;
@@ -738,7 +777,7 @@ export function createInitialSave(heroClass = DEFAULT_HERO_CLASS) {
     heroClass: isHeroClassId(heroClass) ? heroClass : DEFAULT_HERO_CLASS,
     equipment: emptyEquipment(),
     gearBag: [],
-    roster: createInitialRoster(),
+    roster: createInitialRoster(specialtySeed),
     recruitOffers: [],
     nextPeerSeed: 100,
     skills,

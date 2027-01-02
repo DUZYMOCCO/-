@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {soldierWeaponPose} from '../js/soldier-melee-art.js?v=1';
-import {SOLDIER_WEAPONS,createInitialSave} from '../js/rules.js?v=40';
-import {BattleWorld} from '../js/world.js?v=46';
+import {allyHeavyWeaponPose,soldierWeaponPose,drawSoldierProp} from '../js/soldier-melee-art.js?v=2';
+import {SOLDIER_WEAPONS,createInitialSave} from '../js/rules.js?v=41';
+import {BattleWorld} from '../js/world.js?v=47';
 import {BattleReplay,replaySceneAt} from '../js/battle-replay.js?v=35';
 import {STAGES} from '../js/data.js?v=13';
 
@@ -48,4 +48,42 @@ test('replay preserves the chosen weapon and interpolates the same actual strike
  assert.equal(p.soldierWeapon,'hammer');
  assert.ok(Math.abs(p.meleeWeaponTime-(a.meleeWeaponTime+b.meleeWeaponTime)/2)<.001);
  assert.equal(soldierWeaponPose(p).phase,'windup');
+});
+
+test('allied art uses only assigned axe/hammer on generic bodies and replays their original contact',()=>{
+ const w=new BattleWorld(STAGES[0],createInitialSave());
+ const a=w.allies.find(u=>u.isPeer&&u.soldierWeapon==='axe');
+ for (const patch of [{soldierWeapon:'sword'},{soldierWeapon:'spear'},{soldierWeapon:undefined},
+   {isOfficer:true},{isStoryNpc:true},{weapon:'bow'}]) {
+  assert.equal(allyHeavyWeaponPose({...a,...patch}),null);
+ }
+ w.startPlaying();
+ w.allies=[a];w.rifts=[];w.enemies=[];
+ const target={id:'test-foe',typeId:'ashigaru',alive:true,x:a.x+28,y:a.y,hp:400,maxHp:400,radius:12,ward:0};
+ assert.equal(w.startAllySpecialtyAttack(a,target,a.atk),true);
+ const replay=new BattleReplay();replay.record(w,.04,true);
+ w.advanceAllySpecialtyAttack(a,.12);replay.record(w,.12,true);
+ assert.equal(allyHeavyWeaponPose(a).phase,'windup');
+ const first=replay.frames()[0].view.allies[0];
+ const second=replay.frames()[1].view.allies[0];
+ assert.equal(first.meleeWeaponContact,.21);
+ assert.equal(first.soldierWeapon,'axe');
+ assert.deepEqual(allyHeavyWeaponPose(second),allyHeavyWeaponPose(a));
+ const sampled=replaySceneAt(replay.frames(),.03).allies[0];
+ assert.ok(sampled.meleeWeaponTime<first.meleeWeaponTime&&sampled.meleeWeaponTime>second.meleeWeaponTime);
+});
+
+test('axe bevel occupies the side leading its screen-space rotation through contact',()=>{
+ const paths=[];let path;
+ const pen={beginPath(){path=[];},moveTo(...pt){path.push(pt);},lineTo(...pt){path.push(pt);},
+   closePath(){},fill(){},stroke(){paths.push({path,color:this.strokeStyle});}};
+ drawSoldierProp(pen,'axe');
+ const bevel=paths.find(p=>p.color==='#d7d4ba').path;
+ assert.ok(bevel.every(([,y])=>y>0),'the local +Y side has the cutting bevel');
+ const contact=SOLDIER_WEAPONS.axe.contact;
+ for(const facing of [0,Math.PI]){
+  const before=visual('axe',contact-.014,facing).angle;
+  const after=visual('axe',contact+.014,facing).angle;
+  assert.ok(after>before,'local +Y leads the arc regardless of mirrored facing');
+ }
 });

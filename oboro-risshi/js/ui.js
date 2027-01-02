@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=51';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=52';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -23,10 +23,11 @@ import {
   normalizeMaterials,
   MATERIAL_LABELS,
   peerDetailInfo,
+  peerSoldierSpecialty,
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS,
-} from './rules.js?v=40';
+} from './rules.js?v=41';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -53,8 +54,8 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=46';
-import { BattleRenderer } from './renderer.js?v=40';
+import { BattleWorld } from './world.js?v=47';
+import { BattleRenderer } from './renderer.js?v=41';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -64,7 +65,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=9';
+} from './save-slots.js?v=10';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -149,6 +150,8 @@ function portraitUrlFor(speaker) {
 }
 
 function weaponIcon(w) {
+  if (w === 'axe') return '🪓';
+  if (w === 'hammer') return '⚒';
   if (w === 'spear') return '🔱';
   if (w === 'bow') return '🏹';
   if (w === 'kunai') return '🗡️';
@@ -165,6 +168,7 @@ export class OboroApp {
     this.slotSession = null;
     this.activeSlotId = null;
     this.pendingNewSlotId = null;
+    this.pendingNewRosterSeed = null;
     this.slotDialogMode = null;
     this.slotDialogTrigger = null;
     this.slotNotice = '';
@@ -1046,6 +1050,7 @@ export class OboroApp {
       }
       // No save object / roster is created until the job is confirmed and saved.
       this.pendingNewSlotId = descriptor.id;
+      this.pendingNewRosterSeed = 1 + Math.floor(Math.random() * 0x7ffffffe);
       this.slotDialogMode = null;
       this.slotNotice = '';
       this.el?.modalSlots?.classList?.add('oboro-hidden');
@@ -1076,6 +1081,7 @@ export class OboroApp {
     this.save = descriptor.save;
     this.needsJobPick = false;
     this.pendingNewSlotId = null;
+    this.pendingNewRosterSeed = null;
     this.jobChoice = null;
     this.jobNotice = '';
     this.slotDialogMode = null;
@@ -1184,6 +1190,7 @@ export class OboroApp {
     if (this.slotMutationPending) return false;
     if (this.pendingNewSlotId !== null && this.pendingNewSlotId !== undefined) {
       this.pendingNewSlotId = null;
+      this.pendingNewRosterSeed = null;
       this.needsJobPick = false;
       this.jobChoice = null;
       this.jobNotice = '';
@@ -1201,7 +1208,7 @@ export class OboroApp {
     if (!this.needsJobPick || !isHeroClassId(this.jobChoice)) return false;
     if (this.pendingNewSlotId !== null && this.pendingNewSlotId !== undefined && this.slotStore) {
       const targetSlotId = this.pendingNewSlotId;
-      const nextSave = createInitialSave(this.jobChoice);
+      const nextSave = createInitialSave(this.jobChoice, this.pendingNewRosterSeed || 0);
       const res = this.useSlotWriteLock && !this.slotWriteLockHeld
         ? {ok:false,reason:'lock_unavailable'} : this.slotStore.commitNew(targetSlotId, nextSave);
       if (!res.ok) {
@@ -1216,6 +1223,7 @@ export class OboroApp {
       this.slotSession = res.session;
       this.activeSlotId = targetSlotId;
       this.pendingNewSlotId = null;
+      this.pendingNewRosterSeed = null;
       this.needsJobPick = false;
       this.jobNotice = '';
       this.jobChoice = null;
@@ -1387,6 +1395,7 @@ export class OboroApp {
     this.slotSession = null;
     this.activeSlotId = null;
     this.pendingNewSlotId = null;
+    this.pendingNewRosterSeed = null;
     this.needsJobPick = false;
     this.jobChoice = null;
     this.jobNotice = '';
@@ -1566,7 +1575,8 @@ export class OboroApp {
     const rHost = this.container.querySelector('#ob-roster-grid');
     rHost.innerHTML = '';
     for (const p of this.save.roster || []) {
-      const sk = allySkillProfile({ isPeer: true, survived: p.survived, weapon: p.weapon });
+      const specialty = peerSoldierSpecialty(p);
+      const sk = allySkillProfile({ isPeer: true, survived: p.survived, weapon: p.weapon, soldierWeapon: specialty });
       const healLv = masteryLevel(p.mastery?.heal);
       const trapLv = masteryLevel(p.mastery?.trap);
       const card = document.createElement('button');
@@ -1576,7 +1586,7 @@ export class OboroApp {
       card.setAttribute('aria-haspopup', 'dialog');
       const title = document.createElement('div');
       title.className = 'ob-peer-name';
-      title.append(`${weaponIcon(p.weapon)} `);
+      title.append(`${weaponIcon(specialty || p.weapon)} `);
       const badge = (text, cls) => {
         if (!text) return;
         const el = document.createElement('span');
@@ -1591,7 +1601,8 @@ export class OboroApp {
       badge(trapLv ? `罠${trapLv}` : '', 'ob-peer-mastery');
       const meta = document.createElement('div');
       meta.className = 'ob-peer-meta';
-      meta.textContent = `生${p.survived}戦 ・ 討${p.kills}`;
+      const specialtyName = specialty === 'axe' ? '斧・' : specialty === 'hammer' ? 'ハンマー・' : '';
+      meta.textContent = `${specialtyName}生${p.survived}戦 ・ 討${p.kills}`;
       card.append(title, meta);
       const portrait = recruitPortrait(p);
       if (portrait) {
@@ -1731,7 +1742,7 @@ export class OboroApp {
         main.className = 'ob-cand-main';
         const name = document.createElement('span');
         name.className = 'ob-cand-name';
-        name.textContent = `${weaponIcon(cand.weapon)} ${cand.name}`;
+        name.textContent = `${weaponIcon(peerSoldierSpecialty(cand) || cand.weapon)} ${cand.name}`;
         const meta = document.createElement('span');
         meta.className = 'ob-cand-meta';
         meta.textContent = `${info.roleLabel}・${info.weaponLabel}　HP${info.hp.effective} 攻${info.atk.effective}`;

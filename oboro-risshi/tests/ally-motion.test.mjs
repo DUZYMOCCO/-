@@ -46,7 +46,7 @@ test('actual starter roster can initiate all three motions with no build-specifi
   const w = new BattleWorld(STAGES[0], createInitialSave());
   w.state = 'playing';
   w.allies = ['katana', 'spear', 'bow'].map((key, i) => {
-    const a = w.allies.find(c => c.weapon === key && !c.isOfficer);
+    const a = w.allies.find(c => c.weapon === key && !c.isOfficer && (key === 'bow' || c.soldierWeapon === (key === 'katana' ? 'sword' : 'spear')));
     return Object.assign(a, { x: 600, y: 600 + i * 200, atkTimer: 0, skillTimer: 4 });
   });
   w.enemies = w.allies.map((a, i) => ({ id: 'test' + i, alive: true, x: a.x + 20, y: a.y, radius: 10 }));

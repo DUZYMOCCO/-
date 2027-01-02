@@ -6,7 +6,7 @@ import {
   createInitialSave, normalizeSave, computeStageReward, retreatLooksLikely,
   resolveRosterAfterBattle, isStageUnlocked, normalizeMaterials, addMaterials,
   RETREAT_SECONDS, SAVE_VERSION,
-} from '../js/rules.js?v=40';
+} from '../js/rules.js?v=41';
 import { BattleWorld } from '../js/world.js?v=32';
 import { OboroApp } from '../js/ui.js?v=32';
 

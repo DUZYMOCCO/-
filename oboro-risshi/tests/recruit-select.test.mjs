@@ -12,9 +12,9 @@ import {
   peerCombatStats,
   computeStageReward,
   storyNpcStatsFor,
-} from '../js/rules.js?v=40';
-import { BattleWorld } from '../js/world.js?v=46';
-import { OboroApp } from '../js/ui.js?v=51';
+} from '../js/rules.js?v=41';
+import { BattleWorld } from '../js/world.js?v=47';
+import { OboroApp } from '../js/ui.js?v=52';
 import { recruitPortrait } from '../js/recruit-portrait.js?v=12';
 import {
   isShinobiWeapon,
@@ -406,7 +406,7 @@ test('reward, defeat, retreat and repeat resolutions never add ghost recruits an
 
 test('detail info reports real effective HP/attack with gear, marks base fallback, and lists only actual skills', () => {
   const base = createInitialSave();
-  const soldier = base.roster.find(p => p.weapon === 'spear');
+  const soldier = base.roster.find(p => p.weapon === 'spear' && p.soldierWeapon === 'spear');
   const archer = base.roster.find(p => p.weapon === 'bow');
   const ninja = base.roster.find(p => isShinobiWeapon(p.weapon));
   const withGear = {
@@ -455,7 +455,7 @@ test('detail info reports real effective HP/attack with gear, marks base fallbac
   assert.equal(vet8.skill.name, '突!');
   assert.match(vet8.skill.detail, /威力×1\.65/);
   assert.match(vet8.skill.detail, /再使用8\.5秒/);
-  assert.equal(peerDetailInfo({ ...save.roster.find(p => p.weapon === 'katana'), survived: 3 }).skill.name, '薙!');
+  assert.equal(peerDetailInfo({ ...save.roster.find(p => p.weapon === 'katana' && p.soldierWeapon === 'sword'), survived: 3 }).skill.name, '薙!');
   assert.equal(peerDetailInfo({ ...archer, survived: 3 }).skill.name, '連射!');
   // Ninja have no weapon ultimate; they show their real tools and healing trait instead.
   const ninjaInfo = peerDetailInfo({ ...ninja, survived: 10 });
@@ -770,13 +770,13 @@ test('military council wiring, detail modal CSS, version bumps and result report
     readFile(new URL('../js/index.js', import.meta.url), 'utf8'),
     readFile(new URL('../js/world.js', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v51'/);
-  assert.match(sw, /gameVersion: '0\.9\.19'/);
-  assert.match(index, /ui\.js\?v=51/);
+  assert.match(sw, /version: 'v52'/);
+  assert.match(sw, /gameVersion: '0\.9\.20'/);
+  assert.match(index, /ui\.js\?v=52/);
   assert.match(index, /oboro-risshi\.css\?v=33/);
-  assert.match(ui, /from '\.\/rules\.js\?v=40'/);
-  assert.match(ui, /from '\.\/world\.js\?v=46'/);
-  assert.match(world, /from '\.\/rules\.js\?v=40'/);
+  assert.match(ui, /from '\.\/rules\.js\?v=41'/);
+  assert.match(ui, /from '\.\/world\.js\?v=47'/);
+  assert.match(world, /from '\.\/rules\.js\?v=41'/);
   assert.doesNotMatch(ui, /rules\.js\?v=31|world\.js\?v=31/);
   assert.doesNotMatch(world, /rules\.js\?v=31/);
   // Peer cards are real buttons that open the shared detail dialog.

@@ -5,7 +5,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon } from './rules.js?v=40';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty } from './rules.js?v=41';
 import { heroClassOf, heroClassDef } from './gear.js?v=5';
 import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -37,6 +37,17 @@ function smokeEntryFraction(x, y, dx, dy, cloud, maxT) {
 const PLAYER_REACTION_TICK_KEYS = [
   'slashCooldown', 'smokeStepCooldown', 'ninjaMeleeCooldown', 'talismanCooldown', 'barrierCooldown', 'dashCooldown',
 ];
+const ALLIED_MELEE = {
+  axe: { range:29, halfArc:.65, duration:.45, contact:.21, cooldown:1.56, damageMult:1.70, knock:93 },
+  hammer: { range:34, halfArc:.54, duration:.69, contact:.34, cooldown:2.10, damageMult:2.43, knock:116 },
+  spear: { range:49, halfArc:.31, duration:.32, contact:.12, cooldown:1.20, damageMult:1.0, knock:62 },
+};
+function alliedSpecialtyKit(actor) {
+  // Existing spear carriers keep their familiar animation/cadence.
+  if (!actor.isPeer || actor.isStoryNpc || (actor.weapon === 'spear' && actor.soldierWeapon === 'spear')) return null;
+  return ALLIED_MELEE[actor.soldierWeapon] || null;
+}
+
 const MAX_ACTIVE_ENEMIES = 130;
 const MAX_PARTICLES = 180;
 const MAX_POPUPS = 60;
@@ -350,7 +361,7 @@ export class BattleWorld {
             appearance: item.appearance, gender: item.gender,
             epithet: item.epithet || '', survived: item.survived || 0,
             role: roleLabel,
-            weapon: item.weapon, x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
+            weapon: item.weapon, soldierWeapon: peerSoldierSpecialty(item), x, y, vx: 0, vy: 0, radius: ninjaDef ? ninjaDef.radius : 15,
             hp: stats.effectiveHp, maxHp: stats.effectiveHp,
             atk: stats.effectiveAtk,
             toughnessGuard: stats.toughnessGuard, gearGuard: stats.gearGuard, soldierMeleeGuard: stats.soldierMeleeGuard,
@@ -371,6 +382,15 @@ export class BattleWorld {
             skillTimer: randRange(3.5, 6.5),
             alive: true, needsRescue: false, rescueNotified: false,
           });
+          const actor = this.allies.at(-1);
+          const specialty = alliedSpecialtyKit(actor);
+          if (specialty) {
+            actor.range = specialty.range;
+            actor.cooldown = specialty.cooldown;
+          } else if (actor.soldierWeapon === 'sword' && actor.weapon === 'spear') {
+            actor.range = 34;
+            actor.cooldown = 1.08;
+          }
         } else {
           const stats = peerCombatStats({ weapon: item.weapon, maxHp: item.weapon === 'bow' ? 68 : 84 });
           this.allies.push({
@@ -744,6 +764,8 @@ export class BattleWorld {
       actor.moving = false;
     } else {
       actor.attackMotion = null;
+      actor.meleeWeaponTime = 0;
+      actor.meleeWeaponTarget = null;
       actor.swingAnim = 0;
     }
     return true;
@@ -789,6 +811,8 @@ export class BattleWorld {
     ally.hp = 0;
     ally.alive = false;
     this.clearImpactReaction(ally);
+    ally.meleeWeaponTime = 0;
+    ally.meleeWeaponTarget = null;
 
     if (ally.isStoryNpc) {
       // 主要キャラは戦死せず「気絶」扱い（その戦のみ離脱、ストーリーに支障を出さない）
@@ -1846,7 +1870,7 @@ export class BattleWorld {
     this.cancelSlash();
     // The active tick resolves expired wounds first. Withdrawal only carries out living wounded.
     const retreatRecoveredPeers = this.resolveDownedPeers(0, victory, retreated);
-    for (const a of this.allies) a.attackMotion = null;
+    for (const a of this.allies) { a.attackMotion = null; a.meleeWeaponTime = 0; a.meleeWeaponTarget = null; }
     this.state = outcome === 'retreat' ? 'retreat' : victory ? 'victory' : 'defeat';
 
     const peerOutcomes = {};
@@ -2555,6 +2579,46 @@ export class BattleWorld {
   }
 
   // Returns true while the ally is planted in the anticipation phase.
+  startAllySpecialtyAttack(a, target, dmg) {
+    const kit = alliedSpecialtyKit(a);
+    if (!kit || a.meleeWeaponTime > 0 || !target?.alive) return false;
+    a.meleeWeaponTime = a.meleeWeaponDuration = kit.duration;
+    a.meleeWeaponContact = kit.contact;
+    a.meleeWeaponAngle = a.facingAngle;
+    a.meleeWeaponTarget = target;
+    a.meleeWeaponDamage = dmg * kit.damageMult;
+    return true;
+  }
+
+  advanceAllySpecialtyAttack(a, dt) {
+    const previous = a.meleeWeaponTime;
+    if (!(previous > 0)) return false;
+    if (!a.alive || a.fearTimer > 0 || a.reactionPhase || this.state !== 'playing') {
+      a.meleeWeaponTime = 0;
+      a.meleeWeaponTarget = null;
+      return false;
+    }
+    a.meleeWeaponTime = Math.max(0, previous - dt);
+    const threshold = a.meleeWeaponDuration - a.meleeWeaponContact;
+    if (previous > threshold && a.meleeWeaponTime <= threshold) {
+      const target = a.meleeWeaponTarget;
+      a.meleeWeaponTarget = null;
+      const kit = alliedSpecialtyKit(a);
+      if (kit && target?.alive) {
+        const dx = target.x - a.x, dy = target.y - a.y;
+        if (Math.hypot(dx,dy) <= kit.range + (target.radius || 16) &&
+            Math.abs(angleDiff(Math.atan2(dy,dx),a.meleeWeaponAngle)) <= kit.halfArc) {
+          if (target.typeId) {
+            const damage = computeDamage({baseDamage:a.meleeWeaponDamage, kind:'physical',
+              targetIsYokai:target.isYokai,targetWard:target.ward,targetBroken:target.brokenTimer>0});
+            this.applyEnemyDamage(target,damage,a.meleeWeaponAngle,kit.knock,a);
+          } else this.damageRift(target,Math.round(a.meleeWeaponDamage*.7));
+        }
+      }
+    }
+    return true;
+  }
+
   advanceAllyAttack(a, dt) {
     const m = a.attackMotion;
     if (!m) return false;
@@ -2629,7 +2693,7 @@ export class BattleWorld {
         }
       }
 
-      if (this.advanceAllyAttack(a, dt)) continue;
+      if (this.advanceAllySpecialtyAttack(a, dt) || this.advanceAllyAttack(a, dt)) continue;
       if (this.tryAllySupport(a, dt)) {
         a.atkTimer = Math.max(a.atkTimer, 0.3);
         continue;
@@ -2679,7 +2743,8 @@ export class BattleWorld {
             if (!a.attackMotion && a.atkTimer <= 0) {
               a.atkTimer = a.cooldown * (a.inspiredTimer > 0 ? 0.8 : 1.0);
               const dmg = a.atk * (a.inspiredTimer > 0 ? 1.2 : 1.0);
-              const key = allyMotionKey(a);
+              if (this.startAllySpecialtyAttack(a, target, dmg)) continue;
+              const key = a.isPeer && a.soldierWeapon === 'sword' ? 'sword' : allyMotionKey(a);
               if (key) {
                 a.attackMotion = { key, elapsed: 0, dir: a.facingX, angle: a.facingAngle, target, dmg };
               } else {
