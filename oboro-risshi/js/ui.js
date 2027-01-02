@@ -1,5 +1,5 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=50';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=34';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=51';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -9,6 +9,9 @@ import { storage } from '../../common/js/storage.js';
 import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=13';
 import {
   createInitialSave,
+  SOLDIER_WEAPONS,
+  normalizeSoldierWeapon,
+  chooseSoldierWeapon,
   normalizeSave,
   computePlayerStats,
   skillUpgradeCost,
@@ -23,7 +26,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS,
-} from './rules.js?v=39';
+} from './rules.js?v=40';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -50,8 +53,8 @@ import {
   forgeCost,
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=45';
-import { BattleRenderer } from './renderer.js?v=39';
+import { BattleWorld } from './world.js?v=46';
+import { BattleRenderer } from './renderer.js?v=40';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
@@ -61,7 +64,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=8';
+} from './save-slots.js?v=9';
 
 export function trainingPreview(save, skillId) {
   const next = upgradeSkill(save, skillId);
@@ -339,6 +342,14 @@ export class OboroApp {
               <div class="ob-panel-title">
                 <span>武法鍛錬</span>
                 <span id="ob-stats-brief" style="font-size:10px; color:#d6cbb8; font-weight:600;"></span>
+              </div>
+              <div id="ob-soldier-weapons" class="oboro-hidden">
+                <label for="ob-soldier-weapon">兵士の主武器</label>
+                <select id="ob-soldier-weapon" class="ob-btn ghost" aria-describedby="ob-soldier-weapon-detail">
+                  ${Object.entries(SOLDIER_WEAPONS).map(([id, kit]) => `<option value="${id}">${kit.label}</option>`).join('')}
+                </select>
+                <p id="ob-soldier-weapon-detail" class="ob-slot-sub"></p>
+                <p id="ob-soldier-weapon-notice" class="ob-slot-msg" role="status"></p>
               </div>
               <div class="ob-harmony-box">
                 <div class="ob-harmony-head">
@@ -678,6 +689,7 @@ export class OboroApp {
 
     this.addListener(this.container.querySelector('#ob-btn-title-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
     this.addListener(this.container.querySelector('#ob-btn-camp-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
+    this.addListener(this.container.querySelector('#ob-soldier-weapon'), 'change', (e) => this.changeSoldierWeapon(e.currentTarget.value));
     this.addListener(this.container.querySelector('#ob-btn-camp-title'), 'click', () => { sfx.click(); this.returnToTitle(); });
     this.addListener(this.container.querySelector('#ob-training-cancel'), 'click', () => this.closeTrainingPreview());
     this.addListener(this.container.querySelector('#ob-training-dialog'), 'cancel', (e) => {
@@ -1086,7 +1098,9 @@ export class OboroApp {
       if (lb) lb.textContent = label;
       btn.setAttribute?.('aria-label', label);
     };
-    setBtn(this.el?.btnSlash, def.primaryIcon, def.primaryLabel);
+    const weapon = normalizeSoldierWeapon(this.save?.soldierWeapon);
+    if (def.id === 'soldier' && weapon !== 'sword') setBtn(this.el?.btnSlash, def.primaryIcon, SOLDIER_WEAPONS[weapon].label);
+    else setBtn(this.el?.btnSlash, def.primaryIcon, def.primaryLabel);
     setBtn(this.el?.btnTalisman, def.secondaryIcon, def.secondaryLabel);
     setBtn(this.el?.btnBarrier,def.utilityIcon||'🔔',def.utilityLabel||'結界');
     this.el?.btnBarrier?.classList?.toggle('ob-ninja-melee',def.id==='shinobi');
@@ -1459,7 +1473,38 @@ export class OboroApp {
     });
   }
 
+  changeSoldierWeapon(id) {
+    if (!this.save || this.world || this.pendingBattleResult || this.el?.screens?.camp?.classList.contains('oboro-hidden')) return false;
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.changeSoldierWeapon(id));
+    }
+    const nextSave = chooseSoldierWeapon(this.save, id);
+    if (!nextSave) return false;
+    const tx = commitCampTransaction(this.save, nextSave, save => this.saveToActiveSlot(save));
+    if (tx.ok) this.save = tx.save;
+    this.soldierWeaponNotice = tx.ok ? '' : this.saveFailureNotice('武器を変更できませんでした。');
+    this.renderSoldierWeapons();
+    if (tx.ok) {
+      this.syncActionButtons();
+      this.renderCamp();
+    }
+    return tx.ok;
+  }
+
+  renderSoldierWeapons() {
+    const panel = this.container.querySelector('#ob-soldier-weapons');
+    if (!panel) return;
+    const soldier = heroClassOf(this.save) === 'soldier';
+    panel.classList.toggle('oboro-hidden', !soldier);
+    if (!soldier) return;
+    const id = normalizeSoldierWeapon(this.save?.soldierWeapon);
+    this.container.querySelector('#ob-soldier-weapon').value = id;
+    this.container.querySelector('#ob-soldier-weapon-detail').textContent = SOLDIER_WEAPONS[id].hint;
+    this.container.querySelector('#ob-soldier-weapon-notice').textContent = this.soldierWeaponNotice || '';
+  }
+
   renderCamp() {
+    this.renderSoldierWeapons();
     const stats = computePlayerStats(this.save);
     const nextRank = nextRankForProgress(this.save.battlesSurvived, this.save.merit);
     this.container.querySelector('#ob-rank-seal').textContent = stats.rank.title.slice(0, 1);
@@ -1477,7 +1522,9 @@ export class OboroApp {
       ? `符 ${stats.talismanDmg}×${stats.talismanCount} / 結界 +${stats.barrierHeal}`
       : heroClassKey==='shinobi'
         ? `手裏剣 ${Math.round(stats.slashDmg*heroClassInfo.kit.primary.dmgMult)} / 近接 ${Math.round(stats.slashDmg*heroClassInfo.kit.utility.dmgMult)}`
-        : `${heroClassInfo.primaryLabel} ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
+        : heroClassKey === 'soldier' && normalizeSoldierWeapon(this.save.soldierWeapon) !== 'sword'
+          ? `${SOLDIER_WEAPONS[this.save.soldierWeapon].label} ${Math.round(stats.slashDmg * SOLDIER_WEAPONS[this.save.soldierWeapon].damageMult)}`
+          : `${heroClassInfo.primaryLabel} ${stats.slashDmg} / 符 ${stats.talismanDmg}×${stats.talismanCount}`;
     this.container.querySelector('#ob-stats-brief').textContent = `${heroClassInfo.label} ・ HP ${stats.maxHp} / ${briefAtk}` + (stats.guard > 0 ? ' / 防 '+(stats.guard*100).toFixed(1)+'%' : '');
 
     const hTag = this.container.querySelector('#ob-harmony-tag');
@@ -2689,7 +2736,8 @@ export class OboroApp {
     const p = w?.player;
     const isSoldier = !!w && w.heroClass === 'soldier';
     const live = isSoldier && w.state === 'playing' && w.visible !== false;
-    const active = live && p && p.slashAnim > 0 && !p.slashTimingConsumed && slashCanEnhanceNext(p);
+    const swordLive = live && normalizeSoldierWeapon(p?.soldierWeapon) === 'sword';
+    const active = swordLive && p && p.slashAnim > 0 && !p.slashTimingConsumed && slashCanEnhanceNext(p);
     const grade = active ? slashTimingGrade(p.slashAnim) : '';
     const cue = grade === 'perfect' ? 'perfect' : grade === 'good' ? 'good' : grade === 'early' ? 'ready' : '';
     // The ring is phase-driven, not CSS wall time: hitstop, slow frames and the
@@ -2708,7 +2756,7 @@ export class OboroApp {
     }
     const hint = this.el?.slashHint;
     if (hint?.classList) {
-      const hintsLive=live || (w?.heroClass==='shinobi'&&w.state==='playing'&&w.visible!==false);
+      const hintsLive=swordLive || (w?.heroClass==='shinobi'&&w.state==='playing'&&w.visible!==false);
       if (hintsLive && this.slashHintTime > 0 && dt > 0) this.slashHintTime = Math.max(0, this.slashHintTime - dt);
       hint.classList.toggle('oboro-hidden', !(hintsLive && this.slashHintTime > 0));
     }

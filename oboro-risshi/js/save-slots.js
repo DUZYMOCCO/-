@@ -1,6 +1,6 @@
 // Slot 1 always writes a separate envelope; legacy bytes remain untouched.
 // The browser caller acquires an exclusive Web Lock before mutating any slot.
-import { SAVE_VERSION, normalizeSave } from './rules.js?v=39';
+import { SAVE_VERSION, normalizeSave } from './rules.js?v=40';
 
 export const SLOT_SPECS = Object.freeze([
   Object.freeze({ id: 1, key: 'oboro_risshi_save_v1', auxKey: 'oboro_risshi_slot1_v1' }),
@@ -21,7 +21,7 @@ export const SLOT_RECORD_VERSION = 1;
 
 const RECOGNIZED_SAVE_KEYS = [
   'version', 'merit', 'battlesTotal', 'battlesSurvived', 'points', 'clearedStages',
-  'skills', 'materials', 'roster', 'heroClass', 'equipment', 'gearBag', 'recruitOffers',
+  'skills', 'materials', 'roster', 'heroClass', 'soldierWeapon', 'equipment', 'gearBag', 'recruitOffers',
   'nextPeerSeed', 'fallenLog', 'fallenCount', 'bestStage', 'totalKills', 'totalYokaiKills',
   'bestCombo', 'meritPointsClaimed',
 ];

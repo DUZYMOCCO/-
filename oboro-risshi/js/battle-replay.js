@@ -55,6 +55,11 @@ function unitView(source) {
     pendingNinjaMelee: !!source.pendingNinjaMelee,
     releasePose: !!source.releasePose,
     heroClass: source.heroClass || null,
+    soldierWeapon: source.soldierWeapon,
+    meleeWeaponTime: source.meleeWeaponTime,
+    meleeWeaponDuration: source.meleeWeaponDuration,
+    meleeWeaponContact: source.meleeWeaponContact,
+    meleeWeaponAngle: source.meleeWeaponAngle,
     attackMotion: null,
   };
   if (source.equipment) dest.equipment = { ...source.equipment };
@@ -152,6 +157,11 @@ function blendUnit(u, next, t) {
   if (!next || !t) return u;
   const x = mix(u.x,next.x,t), y = mix(u.y,next.y,t);
   const out = {...u,x,y};
+  if(u.meleeWeaponTime>0 && next.meleeWeaponTime>0 && u.soldierWeapon===next.soldierWeapon &&
+      u.meleeWeaponDuration===next.meleeWeaponDuration && u.meleeWeaponAngle===next.meleeWeaponAngle &&
+      next.meleeWeaponTime<=u.meleeWeaponTime) {
+    out.meleeWeaponTime=mix(u.meleeWeaponTime,next.meleeWeaponTime,t);
+  }
   if (u.reactionPhase && u.reactionPhase===next.reactionPhase && u.reactionDir===next.reactionDir &&
       u.reactionDuration===next.reactionDuration && next.reactionTime<=u.reactionTime) {
     out.reactionTime=mix(u.reactionTime,next.reactionTime,t);

@@ -5,7 +5,7 @@ import { recruitPortrait } from './recruit-portrait.js?v=12';
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
 import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=13';
-import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber } from './rules.js?v=39';
+import { computePlayerStats, computeDamage, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon } from './rules.js?v=40';
 import { heroClassOf, heroClassDef } from './gear.js?v=5';
 import { heroReleasePoint } from './hero-kit.js?v=4';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -160,6 +160,11 @@ export class BattleWorld {
       id: 'player',
       heroClass: this.heroClass,
       weapon: this.heroClassDef.weapon,
+      soldierWeapon: this.heroClass === 'soldier' ? normalizeSoldierWeapon(save?.soldierWeapon) : 'sword',
+      meleeWeaponTime: 0,
+      meleeWeaponDuration: 0,
+      meleeWeaponContact: 0,
+      meleeWeaponAngle: 0,
       equipment: save?.equipment || null,
       x: 420,
       y: MAP_HEIGHT * 0.5,
@@ -946,6 +951,7 @@ export class BattleWorld {
     }
     const p = this.player;
     if (p.dashTimer > 0 || p.smokeStepTimer > 0) return false;
+    if (p.soldierWeapon && p.soldierWeapon !== 'sword') return this.startAlternateMelee();
     if (p.slashCooldown > 0 || p.slashAnim > 0) {
       this.registerSlashTap();
       return false;
@@ -963,6 +969,20 @@ export class BattleWorld {
     }
     this.startSoldierSlash(enhanced);
     if (lateTap) p.slashTimingGrade = 'late';
+    return true;
+  }
+
+  startAlternateMelee() {
+    const p = this.player;
+    const kit = SOLDIER_WEAPONS[p.soldierWeapon];
+    if (this.heroClass !== 'soldier' || !kit?.duration || p.reactionPhase ||
+        this.state !== 'playing' || p.slashCooldown > 0 || p.meleeWeaponTime > 0 ||
+        p.dashTimer > 0 || p.smokeStepTimer > 0) return false;
+    this.clearSlashTiming();
+    p.meleeWeaponAngle = p.facingAngle;
+    p.meleeWeaponTime = p.meleeWeaponDuration = kit.duration;
+    p.meleeWeaponContact = kit.contact;
+    p.slashCooldown = kit.duration;
     return true;
   }
 
@@ -1294,18 +1314,19 @@ export class BattleWorld {
     return true;
   }
 
-  resolveSlashContact(step) {
+  resolveSlashContact(step, alternative = null) {
     const p = this.player;
-    p.facingAngle = p.slashAngle;
-    p.facingX = Math.cos(p.slashAngle) >= -0.05 ? 1 : -1;
-    p.comboStep = (step + 1) % 3;
-    p.comboResetTimer = 0.78;
+    p.facingAngle = alternative ? p.meleeWeaponAngle : p.slashAngle;
+    p.facingX = Math.cos(p.facingAngle) >= -0.05 ? 1 : -1;
+    p.comboStep = alternative ? 0 : (step + 1) % 3;
+    p.comboResetTimer = alternative ? 0 : .78;
 
-    p.x += Math.cos(p.facingAngle) * (step === 2 ? 14 : 8);
-    p.y += Math.sin(p.facingAngle) * (step === 2 ? 14 : 8);
+    const lunge = alternative ? 0 : step === 2 ? 14 : 8;
+    p.x += Math.cos(p.facingAngle) * lunge;
+    p.y += Math.sin(p.facingAngle) * lunge;
     this.resolveObstacles(p);
 
-    const profile = slashStrikeProfile(step, p.slashEnhanced);
+    const profile = alternative || slashStrikeProfile(step, p.slashEnhanced);
     const range = this.stats.slashRange * profile.rangeMult;
     const arc = this.stats.slashArc * profile.arcMult;
     const dmgBase = this.stats.slashDmg * profile.damageMult;
@@ -1320,6 +1341,7 @@ export class BattleWorld {
       step,
       enhanced: profile.enhanced,
       special: profile.special,
+      meleeWeapon: alternative ? p.soldierWeapon : undefined,
       unified: this.stats.harmony.mode === 'unified',
       life: 0.22,
       maxLife: 0.22,
@@ -1341,7 +1363,9 @@ export class BattleWorld {
     this._slashSpiritGained = 0;
     this._slashSpiritCap = Math.round(this.stats.spiritGainPerHit * 2.6);
 
+    let contacts = 0;
     for (const e of this.enemies) {
+      if (alternative && contacts >= alternative.maxTargets) break;
       if (!e.alive) continue;
       const d = dist(p.x, p.y, e.x, e.y);
       if (d > range + e.radius) continue;
@@ -1349,6 +1373,7 @@ export class BattleWorld {
       if (Math.abs(angleDiff(ang, p.facingAngle)) > arc * 0.55) continue;
 
       hitAny = true;
+      contacts++;
       const res = computeDamage({
         baseDamage: dmgBase,
         kind: 'physical',
@@ -1380,7 +1405,7 @@ export class BattleWorld {
 
     // 飛来する敵の矢を斬撃で叩き落とす（パリィ）
     let deflectedCount = 0;
-    for (const pr of this.projectiles) {
+    for (const pr of alternative ? [] : this.projectiles) {
       if (pr.life <= 0) continue;
       if (canDeflectProjectile({
         playerX: p.x,
@@ -1548,6 +1573,7 @@ export class BattleWorld {
   cancelSlash() {
     this.clearSlashTiming();
     this.player.pendingSlash = null;
+    this.player.meleeWeaponTime = 0;
     this.player.slashAnim = 0;
     this.player.pendingRelease = null;
     this.player.actionAnim = 0;
@@ -2012,6 +2038,15 @@ export class BattleWorld {
       return;
     }
     if (p.slashCooldown > 0) p.slashCooldown -= dt;
+    if (p.meleeWeaponTime > 0) {
+      const before = p.meleeWeaponTime;
+      p.meleeWeaponTime = Math.max(0, before - dt);
+      const contact = p.meleeWeaponDuration - p.meleeWeaponContact;
+      if (before > contact && p.meleeWeaponTime <= contact) {
+        this.resolveSlashContact(0, SOLDIER_WEAPONS[p.soldierWeapon]);
+        if (this.state !== 'playing') return;
+      }
+    }
     if (p.slashAnim > 0) {
       const remaining = p.slashAnim;
       p.slashAnim = advanceSlashTiming(remaining, dt, p.slashTimingConsumed || !slashCanEnhanceNext(p));
@@ -2075,7 +2110,7 @@ export class BattleWorld {
       p.vy = ny * this.stats.moveSpeed;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.slashAnim <= 0 && !p.pendingRelease && !p.releasePose && !p.ninjaMeleeAnim) {
+      if (p.slashAnim <= 0 && p.meleeWeaponTime <= 0 && !p.pendingRelease && !p.releasePose && !p.ninjaMeleeAnim) {
         p.facingAngle = Math.atan2(ny, nx);
         if (Math.abs(nx) > 0.1) p.facingX = nx > 0 ? 1 : -1;
       }

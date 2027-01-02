@@ -1,3 +1,4 @@
+import { soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=1';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=2';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
 import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=4';
@@ -370,7 +371,8 @@ export class BattleRenderer {
       if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
-        const trace = heroClass === 'soldier' || heroClass === 'shinobi' ? sp.cyan : this.heroWithoutSword(sp.cyan);
+        const variant=heroClass==='soldier'&&soldierWeaponPose(world.player);
+        const trace=heroClass==='shinobi'||(heroClass==='soldier'&&!variant)?sp.cyan:this.heroWithoutSword(sp.cyan);
         ctx.drawImage(trace, -dw * 0.5, -dh + sp.footPad, dw, dh);
       } else {
         ctx.fillStyle = '#38bdf8';
@@ -872,6 +874,98 @@ export class BattleRenderer {
     return {pelvisX:pose.torso.x, pelvisY:pose.torso.y, lean:pose.torso.rot, scaleY:pose.torso.scaleY};
   }
 
+  soldierMeleePicture(original, atlas) {
+    this._soldierMeleeClean ||= new WeakMap();
+    if(this._soldierMeleeClean.has(original))return this._soldierMeleeClean.get(original);
+    const source=this.heroWithoutSword(original,atlas);
+    const c=document.createElement('canvas');
+    c.width=source.width;c.height=source.height;
+    const pen=c.getContext('2d');pen.drawImage(source,0,0);
+    const [ox,oy]=atlas?HERO_GAIT_SOURCE_OFFSET:[0,0];
+    const shape=points=>{
+      pen.beginPath();
+      points.forEach(([x,y],i)=>i?pen.lineTo(ox+x,oy+y):pen.moveTo(ox+x,oy+y));
+      pen.closePath();
+    };
+    // Clear only the painted folded forearm/hands. The hat, face, shoulders,
+    // and the original shoulder-to-sleeve paint are not touched.
+    pen.globalCompositeOperation='destination-out';
+    shape([[91,101],[103,98],[121,104],[136,106],[149,113],[151,126],[143,135],[126,134],[117,124],[100,117],[91,112]]);
+    pen.fill();
+    pen.globalCompositeOperation='source-over';
+    pen.save();
+    shape([[91,101],[103,98],[121,104],[131,117],[127,131],[117,124],[100,117],[91,112]]);
+    pen.clip();
+    // A sample of the underlying actor's chest/waist paint fills the small
+    // covered area, not the surrounding transparent contour.
+    pen.drawImage(source,ox+83,oy+77,36,23,ox+90,oy+97,44,39);
+    pen.restore();
+    this._soldierMeleeClean.set(original,c);
+    return c;
+  }
+
+  drawSoldierWeaponAndHands(ctx,u,tool,body,dir) {
+    const base=rigOf('hero');
+    const f=(x,y)=>{
+      const px=x-base.pelvisRestX,py=(y-base.pelvisRestY)*(body.scaleY || 1);
+      const c=Math.cos(body.lean),s=Math.sin(body.lean);
+      return [base.pelvisRestX+px*c-py*s,base.pelvisRestY+px*s+py*c];
+    };
+    ctx.save();
+    ctx.translate(u.x+dir*(body.pelvisX-base.pelvisRestX),u.y+base.params.anchorY+body.pelvisY-base.pelvisRestY);
+    ctx.scale(dir,1);
+    const [hx,hy]=f(tool.x,tool.y);
+    const turn=tool.angle+body.lean*.82;
+    const rX=hx-12*Math.cos(turn),rY=hy-12*Math.sin(turn);
+    // Keep elbows close to the painted sleeves even in the heavy overhead raise.
+    const near=f(Math.min(5,-4+tool.x*.16),-58+Math.max(-5,Math.min(4,(tool.y+48)*.18)));
+    const far=f(Math.min(13,8+tool.x*.09),-62+Math.max(-5,Math.min(4,(tool.y+48)*.28)));
+    if (tool.twoHand) drawSoldierForearm(ctx,far[0],far[1],rX,rY,true);
+    else {
+      const brace=f(8,-49);
+      drawSoldierForearm(ctx,far[0],far[1],brace[0],brace[1],true);
+      drawSoldierFist(ctx,brace[0],brace[1],.36,true);
+    }
+    drawSoldierForearm(ctx,near[0],near[1],hx,hy);
+    ctx.save();ctx.translate(hx,hy);ctx.rotate(turn);drawSoldierProp(ctx,tool.weapon);ctx.restore();
+    if(tool.twoHand)drawSoldierFist(ctx,rX,rY,turn,true);
+    drawSoldierFist(ctx,hx,hy,turn);
+    ctx.restore();
+  }
+
+  drawAlternativeSoldier(ctx,u,world,tool) {
+    const dir = u.facingX >= 0 ? 1 : -1;
+    const {x,y}=u;
+    this.drawGroundShadow(ctx,x,y,24,.44);
+    ctx.save();ctx.translate(x,y+2);ctx.scale(1,GROUND_SQUASH);
+    ctx.strokeStyle=world.stats?.harmony?.mode==='unified'?'#67e8f9':'#fde047';
+    ctx.lineWidth=3.2;ctx.beginPath();ctx.arc(0,0,28,0,Math.PI*2);ctx.stroke();ctx.restore();
+    const atlas=spriteBank.gaitFor('hero'),sp=spriteBank.get('hero');
+    const gait=this.reducedMotion?.matches ? null : u.gait;
+    const body=gaitPose('hero',gait || (this._soldierStill ||= createGait('hero')));
+    body.lean+=tool.lean;
+    body.pelvisX+=tool.dx;
+    body.pelvisY+=tool.dy;
+    if(tool.phase!=='idle'){
+      // Keep the gait's existing planted soles while the pelvis loads under the prop.
+      body.near.pitch+=.0001;body.far.pitch+=.0001;
+    }
+    ctx.save();
+    if(u.hurtFlash>0&&!(u.reactionGrace>.26))ctx.globalAlpha*=.80;
+    if(atlas){
+      const source=this.soldierMeleePicture(atlas.img,true);
+      const ops=gaitDrawOps('hero',body,this._meleeOps||(this._meleeOps=[]));
+      this.drawLayeredGait(ctx,u,'hero',dir,source,false,ops);
+    }else if(sp){
+      const h=sp.drawH,w=h*sp.aspect;
+      ctx.translate(x,y);ctx.scale(dir,1);
+      ctx.drawImage(this.soldierMeleePicture(sp.img,false),-w*.5,-h+sp.footPad,w,h);
+    }
+    ctx.restore();
+    this.drawEquippedGearOverlay(ctx,u,atlas?body:null,!!atlas);
+    if(atlas || sp) this.drawSoldierWeaponAndHands(ctx,u,tool,body,dir);
+  }
+
   drawHumanReaction(ctx,u,isPlayer,world,view,heroClass) {
     this.drawReactionShadow(ctx,u,view,isPlayer?24:u.isOfficer?26:21,false,true);
     if (isPlayer && heroClass !== 'shinobi') {
@@ -882,10 +976,11 @@ export class BattleRenderer {
     const actor=gaitActorFor(u,isPlayer);
     const atlas=actor?spriteBank.gaitFor(actor):null;
     const rangedHero=isPlayer&&(heroClass==='archer'||heroClass==='caster');
+    const alternative=isPlayer&&heroClass==='soldier'?soldierWeaponPose({...u,meleeWeaponTime:0}):null;
     let height=95;
     if (atlas) {
       const source=isPlayer&&actor==='shinobi'?this.playerShinobiPicture(atlas.img,'gait')
-        :rangedHero?this.heroWithoutSword(atlas.img,true):atlas.img;
+        :alternative?this.soldierMeleePicture(atlas.img,true):rangedHero?this.heroWithoutSword(atlas.img,true):atlas.img;
       const pose=this.drawArticulatedReaction(ctx,u,view,actor,source);
       height=Math.max(30,-pose.pelvisY+Math.max(0,Math.cos(pose.lean))*rigOf(actor).parts.torso.pivotY*pose.scaleY);
       if (isPlayer && actor==='shinobi') this.drawShinobiGear(ctx,u,view.dir,pose,true);
@@ -893,11 +988,12 @@ export class BattleRenderer {
         const resting = {...u, slashAnim:0, pendingRelease:false, releasePose:false};
         this.drawEquippedGearOverlay(ctx,resting,pose,true);
         this.drawHeroKitOverlay(ctx,resting,heroClass,pose);
+        if(alternative) this.drawSoldierWeaponAndHands(ctx,u,alternative,pose,view.dir);
       }
     } else {
       const key=isPlayer&&heroClass==='shinobi'?'ally_shinobi':spriteBank.keyForHuman(u,isPlayer);
       const art=spriteBank.get(key);
-      const sprite = art&&rangedHero ? {...art,img:this.heroWithoutSword(art.img)} : art;
+      const sprite = art&&alternative ? {...art,img:this.soldierMeleePicture(art.img,false)} : art&&rangedHero ? {...art,img:this.heroWithoutSword(art.img)} : art;
       height=this.drawUnriggedReaction(ctx,sprite,u,view);
     }
     if (!isPlayer) this.drawHumanStatus(ctx,u,world,u.y-height);
@@ -908,6 +1004,12 @@ export class BattleRenderer {
     const classForReaction=isPlayer?(world.stats?.heroClass || u.heroClass || 'soldier'):null;
     if (reaction) {
       this.drawHumanReaction(ctx,u,isPlayer,world,reaction,classForReaction);
+      return;
+    }
+    const alternative = isPlayer && classForReaction==='soldier'
+      ? soldierWeaponPose(u,!!this.reducedMotion?.matches) : null;
+    if (alternative) {
+      this.drawAlternativeSoldier(ctx,u,world,alternative);
       return;
     }
     if (isPlayer && (world.stats?.heroClass || u.heroClass) === 'shinobi') {
@@ -1463,9 +1565,40 @@ export class BattleRenderer {
     }
   }
 
+  drawSoldierContact(ctx, s, remaining) {
+    const alpha=Math.max(0,remaining);
+    ctx.save();ctx.translate(s.x,s.y-18);ctx.scale(1,.70);ctx.rotate(s.angle);
+    ctx.lineCap='round';
+    if(s.meleeWeapon==='spear'){
+      for(let i=-1;i<=1;i++){
+        const y=i*4;
+        ctx.strokeStyle=`rgba(221,228,217,${alpha*(i===0?.92:.44)})`;
+        ctx.lineWidth=i===0?2.4:1.1;
+        ctx.beginPath();ctx.moveTo(s.range*.31,y);ctx.lineTo(s.range*(i===0?1:.89),y*.52);ctx.stroke();
+      }
+    }else if(s.meleeWeapon==='hammer'){
+      const reach=s.range*(.95-.10*alpha);
+      ctx.fillStyle=`rgba(35,29,30,${.44*alpha})`;
+      ctx.beginPath();ctx.ellipse(reach,2,15+7*(1-alpha),7,0,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=`rgba(225,194,147,${alpha})`;
+      ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(reach,-16*alpha);ctx.lineTo(reach-3,3);ctx.lineTo(reach-15,9);ctx.stroke();
+      for(let i=-2;i<=2;i++){
+        ctx.strokeStyle=`rgba(218,192,148,${alpha*.58})`;
+        ctx.beginPath();ctx.moveTo(reach+i*5,5);ctx.lineTo(reach+i*(9+6*(1-alpha)),3+Math.abs(i)*4);ctx.stroke();
+      }
+    }else{
+      ctx.strokeStyle=`rgba(44,33,29,${.68*alpha})`;ctx.lineWidth=7;
+      ctx.beginPath();ctx.arc(0,0,s.range*.87,-s.arc*.43,s.arc*.38);ctx.stroke();
+      ctx.strokeStyle=`rgba(232,222,183,${.99*alpha})`;ctx.lineWidth=2.3;
+      ctx.beginPath();ctx.arc(0,0,s.range,-s.arc*.36,s.arc*.39);ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawSlashes(ctx, world) {
     for (const s of world.slashes) {
       const t = s.life / s.maxLife;
+      if (s.meleeWeapon && s.meleeWeapon!=='sword') { this.drawSoldierContact(ctx,s,t); continue; }
       if(s.ninja){
         ctx.save();ctx.translate(s.x,s.y-31);ctx.rotate(s.angle);
         const a=Math.max(0,t);

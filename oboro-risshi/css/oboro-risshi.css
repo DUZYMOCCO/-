@@ -2044,3 +2044,5 @@
 .ob-training-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .ob-training-actions button { min-height: 44px; }
 .ob-forge-other { color: #f7d595; margin-inline-start: .35em; font-size: .82em; }
+
+#ob-soldier-weapon { min-height: 44px; max-width: 100%; }

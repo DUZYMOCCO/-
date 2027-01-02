@@ -698,6 +698,22 @@ export function selectRecruitCandidate(save, candidateId) {
   return { ok: true, save: nextSave, peer, vacancyId: found.offer.id || null };
 }
 
+// Free trial weapons for the soldier only. Values multiply the same trained base.
+export const SOLDIER_WEAPONS = Object.freeze({
+  sword: Object.freeze({ label:'剣', hint:'速い／威力・間合いは標準', damageMult:1, rangeMult:1, arcMult:1 }),
+  axe: Object.freeze({ label:'斧', hint:'遅い／高威力／短い間合い', damageMult:2.45, rangeMult:.82, arcMult:1.05, duration:.39, contact:.17, knock:100, maxTargets:2 }),
+  hammer: Object.freeze({ label:'ハンマー', hint:'かなり遅い／非常に高威力／標準の間合い', damageMult:4.20, rangeMult:1, arcMult:.88, duration:.60, contact:.29, knock:125, maxTargets:2 }),
+  spear: Object.freeze({ label:'槍', hint:'やや遅い／標準の威力／長い間合い・狭い突き', damageMult:1.0, rangeMult:1.46, arcMult:.37, duration:.30, contact:.11, knock:60, maxTargets:2 }),
+});
+export function normalizeSoldierWeapon(id) {
+  return typeof id === 'string' && Object.hasOwn(SOLDIER_WEAPONS, id) ? id : 'sword';
+}
+export function chooseSoldierWeapon(save, weapon) {
+  if (!save || normalizeHeroClass(save.heroClass) !== 'soldier' || !Object.hasOwn(SOLDIER_WEAPONS, weapon) ||
+      normalizeSoldierWeapon(save.soldierWeapon) === weapon) return null;
+  return {...save,soldierWeapon:weapon};
+}
+
 export function createInitialSave(heroClass = DEFAULT_HERO_CLASS) {
   const skills = {};
   for (const s of [...BU_SKILLS, ...HOU_SKILLS]) {
@@ -705,6 +721,7 @@ export function createInitialSave(heroClass = DEFAULT_HERO_CLASS) {
   }
   return {
     version: SAVE_VERSION,
+    soldierWeapon: 'sword',
     battlesTotal: 0,
     battlesSurvived: 0,
     merit: 0,
@@ -733,6 +750,7 @@ export function normalizeSave(raw) {
   if (!raw || typeof raw !== 'object') return base;
   base.materials = normalizeMaterials(raw.materials);
   base.heroClass = normalizeHeroClass(raw.heroClass);
+  base.soldierWeapon = normalizeSoldierWeapon(raw.soldierWeapon);
   base.equipment = normalizeEquipment(raw.equipment);
   base.gearBag = normalizeGearBag(raw.gearBag);
   base.merit = Math.max(0, Math.floor(Number(raw.merit) || 0));

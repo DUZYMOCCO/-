@@ -12,7 +12,7 @@ import {
   peerPhysicalHit,
   peerToughnessStats,
   SAVE_VERSION,
-} from '../js/rules.js?v=39';
+} from '../js/rules.js?v=40';
 import { BattleWorld } from '../js/world.js?v=32';
 import { OboroApp } from '../js/ui.js?v=32';
 import { storage } from '../../common/js/storage.js';
