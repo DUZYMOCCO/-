@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BRANCHES } from '../js/branch-pose.js?v=68';
+import { BRANCHES } from '../js/branch-pose.js?v=69';
 import {
   SECRET_ART_MATERIAL, SECRET_ART_MATERIAL_NAME, SECRET_ARTS, activeSecretArt,
   chooseSecretArt, normalizeSecretArt, secretArtForTrigger, secretArtOption,

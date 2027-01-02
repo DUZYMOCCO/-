@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FIELD_HEADS} from '../js/recruit-head-atlas.js?v=2';
-import {fieldHeadLayout,fieldHeadSlot,fieldHeadScale} from '../js/recruit-field-head.js?v=4';
+import {fieldHeadLayout,fieldHeadSlot,fieldHeadScale} from '../js/recruit-field-head.js?v=5';
 import {captureBattleView} from '../js/battle-replay.js?v=35';
 
 const roles=['soldier','archer','onmyoji','kunoichi'];

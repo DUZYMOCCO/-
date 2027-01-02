@@ -6,7 +6,7 @@ import {
   createInitialSave, normalizeSave, createRecruitPeer, createInitialRoster,
   resolveRosterAfterBattle,
 } from '../js/rules.js?v=17';
-import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=16';
+import { assignRosterPortraits, recruitPortrait } from '../js/recruit-portrait.js?v=17';
 import { BattleWorld } from '../js/world.js?v=29';
 import { BattleReplay, captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=29';
 import { SHINOBI_ART } from '../js/shinobi-art.js?v=1';

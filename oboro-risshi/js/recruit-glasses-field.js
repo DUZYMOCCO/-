@@ -1,4 +1,4 @@
-import { fittedPortraitGlasses, frameGeometry } from './recruit-glasses-fit.js?v=1';
+import { fittedPortraitGlasses, frameGeometry } from './recruit-glasses-fit.js?v=2';
 
 const profiles = new Map();
 function profileFor(p,mirrored) {

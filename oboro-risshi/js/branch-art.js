@@ -1,8 +1,8 @@
-import { drawPortraitFrame } from './recruit-glasses-field.js?v=1';
-import { branchPose, point, offset } from './branch-pose.js?v=68';
+import { drawPortraitFrame } from './recruit-glasses-field.js?v=2';
+import { branchPose, point, offset } from './branch-pose.js?v=69';
 
-import { rosterHead, PORTRAIT_SHEETS } from './branch-heads.js?v=66';
-import { ROBES } from './branch-pose.js?v=68';
+import { rosterHead, PORTRAIT_SHEETS } from './branch-heads.js?v=67';
+import { ROBES } from './branch-pose.js?v=69';
 const sheets = {};
 export const SHEET_IDS = ['base','heads','arms','garb','cleric','trim',...Object.keys(PORTRAIT_SHEETS)];
 let ready;

@@ -1,5 +1,5 @@
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
-import { fittedPortraitGlasses } from './recruit-glasses-fit.js?v=1';
+import { fittedPortraitGlasses } from './recruit-glasses-fit.js?v=2';
 
 // neck, screen-left and screen-right pupils (atlas cell pixels), then the ink
 // contour in the original 160px roster. A reflected contour keeps the face forward.

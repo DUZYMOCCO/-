@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=16';
+import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=17';
 import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=44';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
@@ -109,7 +109,7 @@ test('new female role rows use separate tile coordinates and legacy identities k
   assert.equal(recruitPortrait({id:'male',weapon:'kunai',gender:'male'}).tile,0);
 });
 
-test('fitted new glasses preserve the selected face and rotate around measured pupil centers', () => {
+test('fitted new glasses preserve the selected face with individually drawn lens openings', () => {
   const roles = ['soldier', 'archer', 'onmyoji', 'kunoichi'];
   const urls = new Set();
   for (const role of roles) {
@@ -122,7 +122,7 @@ test('fitted new glasses preserve the selected face and rotate around measured p
       assert.equal(fittedPortraitGlasses({...p, variant: 0}), null);
       assert.deepEqual(recruitPortraitAsset(p), recruitPortraitAsset({...p, variant: 0}));
       const url = fittedPortraitGlassesUrl(p);
-      assert.match(decodeURIComponent(url), /rotate\([-.0-9]+\)/);
+      assert.match(decodeURIComponent(url), /fill-rule="evenodd"/);
       urls.add(url);
     }
     assert.equal(!!fittedPortraitGlassesUrl({role, tile: first - 1, variant: 1}), role !== 'kunoichi');
@@ -152,7 +152,7 @@ test('already assigned duplicates survive; new candidate glasses roll without re
   }
   assert.ok(glasses > 0 && glasses < 25);
 });
-import { frameGeometry, portraitFrameStyle } from '../js/recruit-glasses-fit.js';
+import { frameGeometry, handDrawnGlasses, portraitFrameStyle } from '../js/recruit-glasses-fit.js';
 test('all 52 eligible faces have a stable, face-specific perspective and frame', () => {
   const urls = new Set(), counts = {round:0, angular:0, vermilion:0};
   for(const role of ['soldier','archer','onmyoji','kunoichi']) {
@@ -180,4 +180,32 @@ test('regression: old soldier 4 and once-misaligned new faces use their own nati
   };
   assert.deepEqual(nativeEyes('soldier',4,-1),[51,48]);assert.deepEqual(nativeEyes('soldier',4,1),[72,41]);
   assert.deepEqual(nativeEyes('onmyoji',13,-1),[114,90]);assert.deepEqual(nativeEyes('kunoichi',4,1),[178,97]);
+});
+
+test('hand-drawn portrait openings each contain the pupil; bridge and temples belong to that face', () => {
+  const polygon=(coords,p)=>{
+    const pts=[0,1,2,3].map(i=>coords.slice(i*2,i*2+2));
+    const signs=pts.map(([x,y],i)=>{
+      const [u,v]=pts[(i+1)%pts.length];return (u-x)*(p[1]-y)-(v-y)*(p[0]-x);
+    });
+    return signs.every(n=>n>0)||signs.every(n=>n<0);
+  };
+  const hashes=new Set();
+  for(const role of ['soldier','archer','onmyoji','kunoichi']){
+    for(let tile=0;tile<=15;tile++){
+      const p={role,tile,variant:1}, eyes=fittedPortraitGlasses(p),art=handDrawnGlasses(role,tile);
+      if(!eyes){assert.equal(art,null);continue;}
+      assert.ok(art && art.rimWidth<1.25 && art.rimWidth>.65);
+      const a=eyes.angle*Math.PI/180,dx=eyes.gap/2*Math.cos(a),dy=eyes.gap/2*Math.sin(a);
+      assert.ok(polygon(art.left, [(eyes.x-dx)*.625,(eyes.y-dy)*.625]),art.id+' left pupil');
+      assert.ok(polygon(art.right,[(eyes.x+dx)*.625,(eyes.y+dy)*.625]),art.id+' right pupil');
+      assert.ok(art.bridge[0]>Math.max(art.left[2],art.left[4])-.9,art.id+' nose left');
+      assert.ok(art.bridge[0]<Math.min(art.right[2],art.right[4])+.9,art.id+' nose right');
+      assert.ok(!art.leftArm[0] || art.leftArm[0]<art.left[0],art.id+' left temple');
+      assert.ok(!art.rightArm[0] || art.rightArm[0]>art.right[0],art.id+' right temple');
+      hashes.add([art.left,art.right,art.bridge].flat().join(','));
+      assert.doesNotMatch(decodeURIComponent(fittedPortraitGlassesUrl(p)), /rotate\(/);
+    }
+  }
+  assert.equal(hashes.size,52);
 });

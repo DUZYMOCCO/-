@@ -3,7 +3,7 @@ const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
 const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
 const FEMALE_ROW = { soldier:0, archer:1, onmyoji:2, kunoichi:3 };
 
-export { fittedPortraitGlasses, fittedPortraitGlassesUrl } from './recruit-glasses-fit.js?v=1';
+export { fittedPortraitGlasses, fittedPortraitGlassesUrl } from './recruit-glasses-fit.js?v=2';
 const addedColumn = (role, tile) => tile - (role === 'kunoichi' ? 1 : 12);
 function isAddedFace(role, tile) {
   const col = addedColumn(role, tile);

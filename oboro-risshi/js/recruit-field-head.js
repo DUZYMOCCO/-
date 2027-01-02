@@ -1,4 +1,4 @@
-import { drawPortraitFrame } from './recruit-glasses-field.js?v=1';
+import { drawPortraitFrame } from './recruit-glasses-field.js?v=2';
 // Independent, transparent recruit heads keyed to the saved portrait identity.
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
 

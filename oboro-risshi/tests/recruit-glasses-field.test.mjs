@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawPortraitFrame } from '../js/recruit-glasses-field.js?v=1';
-import { portraitFrameStyle } from '../js/recruit-glasses-fit.js?v=1';
+import { drawPortraitFrame } from '../js/recruit-glasses-field.js?v=2';
+import { portraitFrameStyle } from '../js/recruit-glasses-fit.js?v=2';
 
 test('field eyewear matches portrait style but uses the supplied world sprite pupil locations',()=>{
   const calls=[];
