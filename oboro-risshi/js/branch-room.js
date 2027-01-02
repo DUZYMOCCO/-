@@ -1,5 +1,5 @@
 import { HERO_CLASSES, heroClassDef, heroClassOf, peerClassOf } from './gear.js?v=6';
-import { peerSoldierSpecialty, normalizeSoldierWeapon } from './rules.js?v=73';
+import { peerSoldierSpecialty, normalizeSoldierWeapon } from './rules.js?v=74';
 import { BRANCHES, FRAMES, ROBES, earnedVisualBranch, fieldLook, dressPreview } from './branch-pose.js?v=66';
 import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
 

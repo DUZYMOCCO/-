@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=73';
+} from './data.js?v=74';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=73';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=74';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -322,6 +322,7 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
       });
     }
     if (peerClassOf(unit) === 'soldier') {
+      abilities.push({ id: 'frontline', name: '前線', detail: '上下の一定範囲で敵の前進を止め、後衛を守る。転倒すると列が空く。' });
       const pts = guardMasteryPoints(unit.guardMastery);
       mastery.push({ id: 'guard', label: '護', points: pts, level: masteryLevel(pts),
         detail: 'オートガードで被害 ' + Math.round((1 - autoGuardDamageMult(pts)) * 100) + '%軽減' });

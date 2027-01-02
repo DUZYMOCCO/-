@@ -12,8 +12,8 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=73';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=73';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=74';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=74';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -3156,8 +3156,34 @@ export class BattleWorld {
     if (target.hp <= 0) this.handleAllyDeath(target);
   }
 
+  holdsFrontline(unit) {
+    return unit.alive !== false && unit.hp > 0 && !unit.downed && !unit.fainted &&
+      unit.reactionPhase !== 'down' && unit.reactionPhase !== 'rise' && !(unit.fearTimer > 0);
+  }
+
+  frontlineSoldiers() {
+    const soldiers = this.allies.filter(a => a.isPeer && a.specializationClass === 'soldier' && this.holdsFrontline(a));
+    if (this.heroClass === 'soldier' && this.holdsFrontline(this.player)) soldiers.push(this.player);
+    return soldiers;
+  }
+
+  frontlineBetween(soldiers, fromX, fromY, toX, toY, ignore = null) {
+    const dx = toX - fromX, dy = toY - fromY;
+    if (Math.abs(dx) < 1e-7) return null;
+    let first = null, nearest = Infinity;
+    for (const soldier of soldiers) {
+      if (soldier === ignore || !this.holdsFrontline(soldier)) continue;
+      const t = (soldier.x - fromX) / dx;
+      if (t < 0 || t > 1 || t >= nearest || Math.abs(soldier.y - (fromY + dy * t)) > 48) continue;
+      first = soldier;
+      nearest = t;
+    }
+    return first;
+  }
+
   updateEnemies(dt, enemyGrid) {
     const p = this.player;
+    const frontline = this.frontlineSoldiers();
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.lastStand) updateLastStand(e, dt);
@@ -3233,6 +3259,13 @@ export class BattleWorld {
         e.retargetTimer = 0.22 + Math.random() * 0.14;
       }
 
+      // A melee enemy must deal with an enemy-facing soldier before reaching a backliner.
+      // Keep the desired target in the normal AI; routing resumes as soon as this line falls.
+      const ranged = e.weapon === 'bow' || e.weapon === 'foxfire';
+      if (!ranged) {
+        const blocker = this.frontlineBetween(frontline, e.x, e.y, target.x, target.y, target);
+        if (blocker) target = blocker;
+      }
       const dx = target.x - e.x;
       const dy = target.y - e.y;
       const d = Math.hypot(dx, dy);
@@ -3308,8 +3341,12 @@ export class BattleWorld {
         const mm = Math.hypot(moveX, moveY);
         if (mm > 0.05) {
           const slowMult = e.slowTimer > 0 ? Math.max(0.2, Math.min(1, e.slowFactor || 1)) : 1;
-          e.x += (moveX / Math.max(1, mm)) * e.speed * slowMult * dt;
-          e.y += (moveY / Math.max(1, mm)) * e.speed * slowMult * dt;
+          const nextX = e.x + (moveX / Math.max(1, mm)) * e.speed * slowMult * dt;
+          const nextY = e.y + (moveY / Math.max(1, mm)) * e.speed * slowMult * dt;
+          const wall = this.frontlineBetween(frontline, e.x, e.y, nextX, nextY);
+          const dir = Math.sign(nextX - e.x);
+          e.x = wall ? e.x + dir * Math.max(0, Math.abs(wall.x - e.x) - .8) : nextX;
+          e.y = nextY;
           e.walkPhase += dt * (e.isBoss ? 5.6 : 9.2);
         }
       }
