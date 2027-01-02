@@ -506,7 +506,7 @@ export class BattleWorld {
   // ---- Retreat & battlefield loot ----
   updateRetreatAvailability() {
     if (this.retreatAvailable) return true; // once offered, it stays offered
-    if (this.state !== 'playing') return false;
+    if (this.state !== 'playing' && this.state !== 'paused') return false;
     let standing = 0;
     for (const a of this.allies) if (a.alive && !a.downed && !a.needsRescue) standing++;
     this.retreatAvailable = retreatLooksLikely({

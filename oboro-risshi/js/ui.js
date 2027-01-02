@@ -456,13 +456,22 @@ export class OboroApp {
           </div>
 
           <!-- ポーズモーダル -->
-          <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-pause">
-            <div class="ob-dialog-card" style="max-width:300px; text-align:center;">
-              <div style="font-size:22px; font-weight:900; letter-spacing:0.2em; color:#fde68a; margin-bottom:14px;">一時停止</div>
-              <div style="display:flex; flex-direction:column; gap:9px;">
-                <button class="ob-btn" id="ob-pause-resume">戦場へ戻る</button>
-                <button class="ob-btn ghost" id="ob-pause-camp">軍議へ撤退</button>
-                <button class="ob-btn ghost" id="ob-pause-hub">工房へ戻る</button>
+          <div class="ob-modal-backdrop oboro-hidden" id="ob-modal-pause" role="dialog" aria-modal="true" aria-labelledby="ob-pause-title">
+            <div class="ob-dialog-card ob-pause-card">
+              <div class="ob-pause-title" id="ob-pause-title">一時停止</div>
+              <div class="ob-pause-actions" id="ob-pause-actions">
+                <button class="ob-btn" id="ob-pause-resume" type="button">戦闘に戻る</button>
+                <button class="ob-btn gold" id="ob-pause-retreat" type="button" aria-describedby="ob-pause-retreat-help">10秒撤退</button>
+                <p id="ob-pause-retreat-help" class="ob-pause-note"></p>
+                <button class="ob-btn ghost" id="ob-pause-camp" type="button" aria-describedby="ob-pause-abandon-note">戦闘を放棄して軍議へ</button>
+                <p id="ob-pause-abandon-note" class="ob-pause-note">戦闘を放棄すると、今回の経験値・拾った素材は残りません。</p>
+                <button class="ob-btn ghost" id="ob-pause-hub" type="button" aria-describedby="ob-pause-abandon-note">戦闘を放棄して工房へ</button>
+              </div>
+              <div class="ob-pause-actions oboro-hidden" id="ob-pause-confirm" aria-labelledby="ob-pause-confirm-title">
+                <strong id="ob-pause-confirm-title">戦闘を放棄しますか？</strong>
+                <p class="ob-pause-note">今回の経験値・拾った素材は残りません。</p>
+                <button class="ob-btn" id="ob-pause-abandon-cancel" type="button">やめる</button>
+                <button class="ob-btn ghost" id="ob-pause-abandon-confirm" type="button"></button>
               </div>
             </div>
           </div>
@@ -630,8 +639,11 @@ export class OboroApp {
 
     this.addListener(this.container.querySelector('#ob-btn-pause'), 'click', () => this.onTogglePause());
     this.addListener(this.container.querySelector('#ob-pause-resume'), 'click', () => this.onTogglePause());
-    this.addListener(this.container.querySelector('#ob-pause-camp'), 'click', () => { sfx.click(); this.leaveBattleToCamp(); });
-    this.addListener(this.container.querySelector('#ob-pause-hub'), 'click', () => { sfx.click(); this.exitToHub(); });
+    this.addListener(this.container.querySelector('#ob-pause-camp'), 'click', () => this.showAbandonConfirm('camp'));
+    this.addListener(this.container.querySelector('#ob-pause-hub'), 'click', () => this.showAbandonConfirm('hub'));
+    this.addListener(this.container.querySelector('#ob-pause-retreat'), 'click', () => this.onPauseRetreatClick());
+    this.addListener(this.container.querySelector('#ob-pause-abandon-cancel'), 'click', () => this.cancelAbandonConfirm());
+    this.addListener(this.container.querySelector('#ob-pause-abandon-confirm'), 'click', () => this.confirmAbandon());
 
     this.addListener(this.container.querySelector('#ob-dlg-next'), 'click', () => this.advanceDialogue());
     this.addListener(this.container.querySelector('#ob-dlg-skip'), 'click', () => this.finishDialogue());
@@ -1140,6 +1152,14 @@ export class OboroApp {
         return;
       }
       if (!this.el.modalResult.classList.contains('oboro-hidden')) return;
+      if (this.world.state === 'paused') {
+        if (code === 'Escape') {
+          e.preventDefault();
+          if (this.abandonDestination) this.cancelAbandonConfirm();
+          else this.onTogglePause();
+        }
+        return; // keep keyboard activation on focused pause/confirmation buttons
+      }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
       this.keys.add(code);
       if (this.world.state === 'intro' && (code === 'Space' || code === 'Enter')) {
@@ -1947,6 +1967,7 @@ export class OboroApp {
     this.el.modalDialogue.classList.add('oboro-hidden');
 
     this.replaySession = null;
+    this.abandonDestination = null;
     this.replayBuffer = new BattleReplay();
     this.container.querySelector('#ob-res-replay').classList.add('oboro-hidden');
     this.world = new BattleWorld(stage, this.save, {
@@ -1999,10 +2020,77 @@ export class OboroApp {
     this.world?.startPlaying();
   }
 
+  renderPauseMenu() {
+    if (this.world?.state !== 'paused') return;
+    const q = selector => this.container.querySelector(selector);
+    const available = this.world.updateRetreatAvailability();
+    const counting = this.world.retreatTimer !== null;
+    const button = q('#ob-pause-retreat');
+    button.disabled = !counting && !available;
+    button.textContent = counting ? '撤退を続ける' : '10秒撤退';
+    q('#ob-pause-retreat-help').textContent = counting
+      ? 'あと' + this.world.retreatTimer.toFixed(1) + '秒。戦闘に戻ると再開します。'
+      : available
+        ? '10秒持ちこたえると、今回の経験値と拾った素材を持ち帰れます。クリア報酬はありません。'
+        : '自分の体力が35%以下、または戦える味方が半数未満になると選べます。';
+    q('#ob-pause-actions').classList.toggle('oboro-hidden', !!this.abandonDestination);
+    q('#ob-pause-confirm').classList.toggle('oboro-hidden', !this.abandonDestination);
+  }
+
+  onPauseRetreatClick() {
+    const w = this.world;
+    if (w?.state !== 'paused' || this.abandonDestination || this.pendingBattleResult || this.slotMutationPending) return false;
+    if (w.retreatTimer === null && !w.updateRetreatAvailability()) return false;
+    w.togglePause();
+    if (w.retreatTimer === null && !w.requestRetreat()) {
+      w.togglePause();
+      this.renderPauseMenu();
+      return false;
+    }
+    this.resetAllInputs();
+    this.el.modalPause.classList.add('oboro-hidden');
+    this.updateRetreatControl();
+    sfx.click();
+    return true;
+  }
+
+  showAbandonConfirm(destination) {
+    if (this.world?.state !== 'paused' || this.pendingBattleResult || this.slotMutationPending) return false;
+    if (destination !== 'camp' && destination !== 'hub') return false;
+    this.abandonDestination = destination;
+    this.container.querySelector('#ob-pause-abandon-confirm').textContent =
+      destination === 'camp' ? '放棄して軍議へ' : '放棄して工房へ';
+    this.renderPauseMenu();
+    this.container.querySelector('#ob-pause-abandon-cancel').focus({preventScroll:true});
+    return true;
+  }
+
+  cancelAbandonConfirm() {
+    const destination = this.abandonDestination;
+    this.abandonDestination = null;
+    this.renderPauseMenu();
+    if (destination) this.container.querySelector('#ob-pause-' + destination).focus({preventScroll:true});
+  }
+
+  confirmAbandon() {
+    const destination = this.abandonDestination;
+    if (!destination || this.world?.state !== 'paused' || this.pendingBattleResult || this.slotMutationPending) return false;
+    this.abandonDestination = null;
+    if (destination === 'camp') this.leaveBattleToCamp(true);
+    else this.exitToHub(true);
+    return true;
+  }
+
   onTogglePause() {
     if (!this.world || this.world.state === 'intro' || this.world.state === 'victory' || this.world.state === 'defeat' || this.world.state === 'retreat') return;
+    if (this.abandonDestination) { this.cancelAbandonConfirm(); return; }
     const st = this.world.togglePause();
+    this.resetAllInputs();
+    if (st === 'paused') {
+      this.renderPauseMenu();
+    }
     this.el.modalPause.classList.toggle('oboro-hidden', st !== 'paused');
+    if (st === 'paused') this.container.querySelector('#ob-pause-resume').focus({preventScroll:true});
     sfx.click();
     this.updateRetreatControl();
   }
@@ -2232,7 +2320,8 @@ export class OboroApp {
     this.container.querySelector('#ob-res-replay').focus({preventScroll:true});
   }
 
-  leaveBattleToCamp() {
+  leaveBattleToCamp(confirmedAbandon = false) {
+    if (this.world?.state === 'paused' && !confirmedAbandon) return;
     if (this.slotMutationPending) return;
     if (this.pendingBattleResult) return;
     this.stopLoop();
@@ -2377,7 +2466,8 @@ export class OboroApp {
     }
   }
 
-  exitToHub() {
+  exitToHub(confirmedAbandon = false) {
+    if (this.world?.state === 'paused' && !confirmedAbandon) return;
     if (this.slotMutationPending) return;
     if (this.pendingBattleResult) return;
     this.dispose();

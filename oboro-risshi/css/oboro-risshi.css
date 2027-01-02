@@ -2007,3 +2007,11 @@
     font-size: 11px;
   }
 }
+
+/* Compact pause/confirmation controls, including on short landscape displays. */
+.ob-pause-card { width: min(360px, 92vw); max-height: 94%; overflow: auto; text-align: center; }
+.ob-pause-title { font-size: 20px; font-weight: 900; margin-bottom: 9px; color: #fde68a; }
+.ob-pause-actions { display: grid; gap: 6px; }
+.ob-pause-note { margin: 0; font-size: 12px; line-height: 1.4; color: #d6cbb8; }
+.ob-pause-actions > .ob-btn { min-height: 38px; padding-block: 5px; }
+.ob-pause-actions > .ob-btn:disabled { opacity: .55; }
