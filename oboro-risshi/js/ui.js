@@ -525,7 +525,7 @@ export class OboroApp {
               <div class="ob-promote-banner oboro-hidden" id="ob-res-promote"></div>
               <div class="ob-result-stats">
                 <div class="ob-stat-cell"><div class="ob-stat-label">討伐数</div><div class="ob-stat-val" id="ob-res-kills">0</div></div>
-                <div class="ob-stat-cell"><div class="ob-stat-label">獲得戦功</div><div class="ob-stat-val" id="ob-res-merit">+0</div></div>
+                <div class="ob-stat-cell"><div class="ob-stat-label">獲得戦功</div><div class="ob-stat-val" id="ob-res-merit">+0</div><small id="ob-res-class-merit" class="ob-stat-label oboro-hidden"></small></div>
                 <div class="ob-stat-cell"><div class="ob-stat-label">最大連撃</div><div class="ob-stat-val" id="ob-res-combo">0</div></div>
                 <div class="ob-stat-cell"><div class="ob-stat-label">鍛錬点</div><div class="ob-stat-val" id="ob-res-pts">+0</div></div>
               </div>
@@ -2361,6 +2361,15 @@ export class OboroApp {
 
     this.container.querySelector('#ob-res-kills').textContent = `${result.kills}`;
     this.container.querySelector('#ob-res-merit').textContent = `+${result.earnedMerit}`;
+    const line = this.container.querySelector('#ob-res-class-merit');
+    if (line) {
+      const credit = result.classMerit || {};
+      line.textContent = [
+        ['味方回復', credit.healing], ['煙の妨害', credit.smoke],
+        ['斬撃の命中', credit.landed], ['被弾を耐えた', credit.endured],
+      ].filter(([, n]) => n > 0).map(([label, n]) => `${label} +${n}`).join(' / ');
+      line.classList.toggle('oboro-hidden', !line.textContent);
+    }
     this.container.querySelector('#ob-res-combo').textContent = `${result.maxCombo}`;
     this.container.querySelector('#ob-res-pts').textContent = `+${result.earnedPoints}`;
 

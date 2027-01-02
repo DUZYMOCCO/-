@@ -129,6 +129,7 @@ export class BattleWorld {
     this.kills = 0;
     this.yokaiKills = 0;
     this.battleMerit = 0;
+    this.classMeritCredit = {healed: 0, smoke: new Set(), landed: new Set(), endured: new Set()};
     this.rescued = 0;
     this.combo = 0;
     this.comboTimer = 0;
@@ -1277,7 +1278,13 @@ export class BattleWorld {
         targetBroken: e.brokenTimer > 0,
         harmony: this.stats.harmony,
       });
+      const hpBefore = e.hp;
+      const wardBefore = e.ward;
       this.applyEnemyDamage(e, res, p.facingAngle, profile.knock, 'player');
+      const landed = this.classMeritCredit?.landed;
+      // Kills already use the existing battle kill merit path.
+      if (this.heroClass === 'soldier' && e.alive && (e.hp < hpBefore || e.ward < wardBefore) &&
+          e.id != null && landed?.size < 20) landed.add(e.id);
       if (res.resisted) resistedAny = true;
       if (res.brokeWard) brokeAny = true;
     }
@@ -1411,7 +1418,11 @@ export class BattleWorld {
     for (const a of this.allies) {
       if (!a.alive) continue;
       if (dist(p.x, p.y, a.x, a.y) <= rad * 1.15) {
+        const before = a.hp;
         a.hp = Math.min(a.maxHp, a.hp + this.stats.barrierHeal * 1.3);
+        if (this.heroClass === 'caster' && this.classMeritCredit && a.hp > before) {
+          this.classMeritCredit.healed = Math.min(280, this.classMeritCredit.healed + a.hp - before);
+        }
         if (a.fearTimer > 0) {
           a.fearTimer = 0;
           ralliedCount++;
@@ -1648,12 +1659,16 @@ export class BattleWorld {
     }
   }
 
-  damagePlayer(amount) {
+  damagePlayer(amount, meleeEnemy = null) {
     const p = this.player;
     if (p.invuln > 0 || p.dashTimer > 0 || this.state !== 'playing' || !Number.isFinite(amount) || amount <= 0) return;
     const guard = Math.min(0.5, Math.max(0, Number(this.stats?.guard) || 0));
     const dmg = Math.max(1, Math.round(amount * (1 - guard)));
+    const before = p.hp;
     p.hp = Math.max(0, p.hp - dmg);
+    const endured = this.classMeritCredit?.endured;
+    if (this.heroClass === 'soldier' && p.hp > 0 && p.hp < before && meleeEnemy?.alive &&
+        meleeEnemy.id != null && endured?.size < 15) endured.add(meleeEnemy.id);
     p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
     p.hurtFlash = 0.22;
     this.shake = Math.max(this.shake, 6);
@@ -1691,6 +1706,15 @@ export class BattleWorld {
     }
   }
 
+  classMeritBreakdown() {
+    const credit = this.classMeritCredit;
+    const healing = Math.min(35, Math.floor((credit?.healed || 0) / 8));
+    const smoke = Math.min(35, (credit?.smoke.size || 0) * 2);
+    const landed = credit?.landed.size || 0;
+    const endured = credit?.endured.size || 0;
+    return { healing, smoke, landed, endured, total: healing + smoke + landed + endured };
+  }
+
   finishBattle(won) {
     if (this.state === 'victory' || this.state === 'defeat' || this.state === 'retreat') return;
     const outcome = won === 'retreat' ? 'retreat' : won ? 'victory' : 'defeat';
@@ -1721,12 +1745,13 @@ export class BattleWorld {
     }
 
     const pickedLoot = { ...this.pickedLoot };
+    const classMerit = this.classMeritBreakdown();
     const reward = computeStageReward({
       save: this.save,
       stage: this.stage,
       won: victory,
       retreated,
-      battleMerit: this.battleMerit,
+      battleMerit: this.battleMerit + classMerit.total,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,
@@ -1738,6 +1763,7 @@ export class BattleWorld {
       won: victory,
       outcome,
       ...reward,
+      classMerit,
       kills: this.kills,
       yokaiKills: this.yokaiKills,
       rescued: this.rescued,
@@ -2373,6 +2399,13 @@ export class BattleWorld {
       for (const c of this.smokeClouds) {
         if (!c.playerControl || !(c.life > 0)) continue;
         if (dist(e.x,e.y,c.x,c.y) > c.radius) continue;
+        const slow = c.slowFactor || .62;
+        const disruption = c.disrupt || .35;
+        const smoke = this.classMeritCredit?.smoke;
+        // Score new control, not refreshing a timer already imposed by equal control.
+        const newlyAffected = (!(e.slowTimer > 0) || slow < (e.slowFactor || 1)) ||
+          (disruption > 0 && !(e.disruptedTimer > 0));
+        if (this.heroClass === 'shinobi' && e.alive && e.id != null && newlyAffected && smoke?.size < 18) smoke.add(e.id);
         e.smokeAffectedTimer=.28;
         e.slowTimer = Math.max(e.slowTimer || 0, c.slowDuration || 0.7);
         e.slowFactor = Math.min(e.slowFactor || 1, c.slowFactor || 0.62);
@@ -2661,7 +2694,7 @@ export class BattleWorld {
             });
           } else {
             if (target === p) {
-              this.damagePlayer(e.atk);
+              this.damagePlayer(e.atk, e);
               if (this.state !== 'playing') return;
             } else {
               peerPhysicalHit(target, e.atk, true);
