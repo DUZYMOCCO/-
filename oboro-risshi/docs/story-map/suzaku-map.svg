@@ -1,11 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="740" height="645" viewBox="0 0 740 645" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="796" height="913" viewBox="-28 -124 796 913" role="img" aria-labelledby="t d">
 <title id="t">朱雀街道・第一地方の設計図</title>
 <desc id="d">西の野営地から分かれ道へ。北の松林と廃社、南の土手道は、中央の本隊との合戦を避けて東の見晴台までつながる。右端は次の地方、渡河戦方面。描かれた地名は初陣と渡河戦を除き仮称。</desc>
 <defs>
  <pattern id="grain" width="27" height="31" patternUnits="userSpaceOnUse"><path d="M4 14h3 M18 4h1 M22 24h4 M7 29h1 M15 19h1" stroke="#674b30" stroke-opacity=".12" stroke-width="1" stroke-linecap="round"/></pattern>
- <pattern id="future" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="12" height="12" fill="#dccb9b"/><path d="M0 0v12" stroke="#9d8048" stroke-opacity=".24" stroke-width="4"/></pattern>
- <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#e6cc91"/><stop offset=".56" stop-color="#f4e3b2"/><stop offset="1" stop-color="#d7bf82"/></linearGradient>
- <g id="pine" stroke="#344847" stroke-linecap="round" stroke-linejoin="round"><path d="M0 2-5 22 -16 31 -4 29 -20 40 -3 36 0 50 3 36 18 39 8 29 15 31 5 22z" fill="#5b7767" stroke-width=".9"/><path d="M0 46v-21M-7 35l7-6 9 5" fill="none" stroke-width="1.6"/></g>
+ <linearGradient id="future"><stop stop-color="#b4b49a" stop-opacity=".26"/><stop offset="1" stop-color="#61786c" stop-opacity=".15"/></linearGradient>
+ <linearGradient id="silk" x2=".85" y2=".7"><stop stop-color="#344940"/><stop offset=".53" stop-color="#4a6355"/><stop offset="1" stop-color="#293b35"/></linearGradient>
+ <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#302419"/><stop offset=".44" stop-color="#71533a"/><stop offset=".68" stop-color="#583c2b"/><stop offset="1" stop-color="#342318"/></linearGradient>
+ <linearGradient id="inkwash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3f554c" stop-opacity=".68"/><stop offset="1" stop-color="#69736a" stop-opacity=".02"/></linearGradient>
+ <pattern id="brocade" width="48" height="41" patternUnits="userSpaceOnUse"><path d="M0 21 12 0l12 21L36 0l12 21-12 20-12-20-12 20z M-6 21H54" fill="none" stroke="#c2af78" stroke-width=".65" opacity=".62"/><path d="M12 13 17 21l-5 8-5-8zM36 13l5 8-5 8-5-8z" fill="#af9a62" opacity=".31"/></pattern>
+ <pattern id="weave" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h4M0 2h4" stroke="#f7e6ba" opacity=".22" stroke-width=".42"/></pattern>
+ <linearGradient id="wash" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#efe0bb"/><stop offset=".56" stop-color="#f6edcf"/><stop offset="1" stop-color="#e5d2a8"/></linearGradient>
+ <g id="pine" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M-2 47q3-20 0-24l-2-5m3 15L9 21M-1 30-12 22M-3 39-13 33" fill="none" stroke="#525346" stroke-width="2"/>
+   <path d="M-18 24q0-3 7-3-1-4 7-3 1-5 8-3 1 5 6 5 5 0 8 5-11 2-16 1-11 3-20-2m2 7q8-4 16-2 8-1 13 3-4 3-16 2-7 2-13 0z" fill="#52675b" opacity=".82"/>
+   <path d="M-11 16q-4-2 0-4l7-1q-2-5 5-6 2 6 8 7 8 4 6 6-16 2-26-2m5 6 14-1m-15 7 13 1" fill="#4f6055" stroke="#374b43" stroke-width=".85" opacity=".82"/>
+ </g>
  <g id="hill"><path d="M0 16Q18 -5 31 15T60 14T94 16" fill="none" stroke="#8c7e58" stroke-opacity=".55" stroke-width="2"/><path d="M5 24q17-13 27-3t29 0t29 0" fill="none" stroke="#8c7e58" stroke-opacity=".3"/></g>
  <g id="torii" stroke="#7e3428" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-18 -9q20 5 36 0m-34 8h32M-10 -7l-3 30M10 -7l3 30" stroke-width="4"/></g>
  <g id="shrine" stroke="#6c5140" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-17 3L0-10l6 5m4 3 7 5M-14 4h28M-10 5v14h20V5M-3 18V9h6v9" stroke-width="3"/></g>
@@ -16,20 +25,42 @@
 </defs>
 <style>
  text{font-family:"Yu Mincho","Hiragino Mincho ProN",serif;fill:#2c2720}
- .label{font-size:20px;font-weight:700;paint-order:stroke;stroke:#f0dfac;stroke-width:4;stroke-linejoin:round}
+ .label{font-size:20px;font-weight:700;paint-order:stroke;stroke:#f2e7c7;stroke-width:4;stroke-linejoin:round}
  .caption{font-size:16px;font-family:system-ui,sans-serif;fill:#59462c}
  .edge{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:5}
- .bypass{stroke:#38695b;stroke-dasharray:5 8;stroke-width:5}
- .main{stroke:#aa4b34;stroke-width:7}
+ .bypass{stroke:#365d50;stroke-dasharray:5 8;stroke-width:5}
+ .main{stroke:#a04537;stroke-width:7}
  .camp{stroke:#7d5a30}
  .border{stroke:#7b6142;fill:none}
 </style>
-<rect x="6" y="6" width="728" height="633" rx="18" fill="url(#wash)" stroke="#715639" stroke-width="3"/>
-<rect x="16" y="16" width="708" height="613" rx="12" fill="url(#grain)" stroke="#ad8b52"/>
+<!-- Hanging cord, cloth mounting, washi and the lacquered roller. -->
+<path d="M129-94 370-116 612-94" fill="none" stroke="#806343" stroke-width="2.5"/>
+<path d="M351-115q19-7 38 0" fill="none" stroke="#ae8857" stroke-width="2.5"/>
+<rect x="7" y="-83" width="727" height="810" rx="4" fill="#463528" opacity=".14" transform="translate(6 9)"/>
+<rect x="6" y="-91" width="728" height="826" rx="4" fill="url(#silk)" stroke="#2e3a31" stroke-width="2"/>
+<rect x="6" y="-89" width="728" height="824" rx="4" fill="url(#brocade)" opacity=".63"/>
+<rect x="7" y="-89" width="726" height="823" fill="url(#weave)" opacity=".56"/>
+<rect x="21" y="-68" width="698" height="4" fill="#b19864"/>
+<rect x="21" y="687" width="698" height="4" fill="#b19864"/>
+<rect x="14" y="-36" width="712" height="687" fill="#aa9060"/>
+<rect x="19" y="-31" width="702" height="677" fill="url(#wash)" stroke="#e0c998" stroke-width="2"/>
+<rect x="19" y="-31" width="702" height="677" fill="url(#grain)" opacity=".69"/>
+<rect x="26" y="-23" width="688" height="660" fill="none" stroke="#b69d67" stroke-opacity=".36"/>
+<path d="M11-91H729" stroke="#463528" stroke-width="8" stroke-linecap="round"/>
+<rect x="-21" y="716" width="782" height="24" rx="10" fill="url(#wood)"/>
+<path d="M4 722h734" stroke="#c49c64" opacity=".55" stroke-width="1.5"/>
+<ellipse cx="-15" cy="728" rx="6" ry="12" fill="#32251c"/><ellipse cx="754" cy="728" rx="6" ry="12" fill="#32251c"/>
+<!-- Sumi ink silhouettes: sparse brush shapes leave names and routes readable. -->
+<path d="M230 105q70-16 101-43l14-15 11 4 16-10 38-28 17 12 12-4 42 35 18-3 19 9 66 34z" fill="url(#inkwash)" opacity=".48"/>
+<path d="M230 112q50-3 94-20l24-20 23 5 31-13 22 3 27-9 33 23 52 14 38 9" fill="none" stroke="#706963" stroke-width="1.9" opacity=".31"/>
+<path d="M286 108q32-10 50-32l19-8 20 0 27-24 10 3 15-13 19 20 8 2 14-5 42 35 19 2 25 22z" fill="url(#inkwash)" opacity=".57"/>
+<path d="M325 92l19-18 11-3m34-8 13-11 14 2m-7-8 18-10 19 18 15-5m-2 11 11-4 22 20m13 5 14 11" fill="none" stroke="#394c44" opacity=".47" stroke-width="2" stroke-linecap="round"/>
+<path d="M266 119c109 11 111-11 173-8 57 4 100 7 137 6M398 126q71-8 141 4" fill="none" stroke="#fcf4dc" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+<path d="M39 564q42-34 89-31 17 0 27-8 33 12 58 35m-164 6q27-13 52-13m-42 23q43-14 72-10" fill="none" stroke="#637667" stroke-width="2.4" stroke-opacity=".37" stroke-linecap="round"/>
 <!-- Future terrain is labelled, not an unlock, and the bridges are fixed reference art. -->
 <path d="M605 24H717V620H605l9-100-8-106 6-106-8-126z" fill="url(#future)" opacity=".64"/>
-<path d="M657 27Q626 116 648 194T651 302Q672 383 644 448T654 621" stroke="#62928e" stroke-opacity=".6" stroke-width="51" fill="none"/>
-<path d="M657 27Q626 116 648 194T651 302Q672 383 644 448T654 621" stroke="#bad3b9" stroke-opacity=".55" stroke-width="15" fill="none"/>
+<path d="M657 27Q626 116 648 194T651 302Q672 383 644 448T654 621" stroke="#648a82" stroke-opacity=".46" stroke-width="51" fill="none"/>
+<path d="M657 27Q626 116 648 194T651 302Q672 383 644 448T654 621" stroke="#b8c8aa" stroke-opacity=".64" stroke-width="15" fill="none"/>
 <path d="M640 77q-11 48 2 65m20 149q10 42 1 70m-20 151q-7 30 5 58" fill="none" stroke="#e9e6bd" stroke-width="3" stroke-linecap="round" opacity=".8"/>
 <g data-landmark="fog_river_north_bridge" transform="translate(650 230)"><path d="M-31 0h59" stroke="#855b3e" stroke-width="12"/><path d="M-31-4h59M-31 4h59m-49-8v8m13-8v8m13-8v8m13-8v8" stroke="#d5ad73" stroke-width="2"/></g>
 <g data-landmark="fog_river_south_bridge" transform="translate(650 476)"><path d="M-33 0h58" stroke="#855b3e" stroke-width="12"/><path d="M-33-4h58M-33 4h58m-49-8v8m13-8v8m13-8v8m13-8v8" stroke="#d5ad73" stroke-width="2"/></g>
@@ -60,9 +91,15 @@
 <g data-node="east_fork" transform="translate(520 350)"><circle r="22" fill="#f5e1aa" stroke="#8b673b" stroke-width="2.5"/><use href="#watch"/><text class="label" y="-34" text-anchor="middle">東の見晴台</text></g>
 <g data-node="fog_river_west" transform="translate(610 350)"><path d="M0-14 14 0 0 14-14 0z" fill="#f6e6b5" stroke="#816445" stroke-width="2.5"/><text class="label" x="97" y="48" text-anchor="end">渡河戦方面</text><text class="caption" x="90" y="69" text-anchor="end">次の地方・構想</text></g>
 <use href="#compass" x="664" y="104"/>
-<g transform="translate(44 43)">
- <text font-size="18" fill="#775338">第一地方</text>
- <text y="41" font-size="42" font-weight="700">朱雀街道</text>
+<g transform="translate(68 17)">
+ <g font-family="Yu Mincho, Hiragino Mincho ProN, serif" font-size="36" font-weight="700" text-anchor="middle">
+  <text y="34" transform="rotate(-3 0 34)">朱</text><text x="2" y="70">雀</text><text y="108" transform="rotate(3 0 108)">街</text><text x="-1" y="146">道</text>
+ </g>
+ <path d="M28 17v120" stroke="#8a7050" stroke-opacity=".38"/>
+ <g transform="translate(-25 132)" aria-hidden="true">
+  <path d="M0 1 19 0 20 18 1 20z" fill="#a13e33" opacity=".86"/>
+  <path d="M5 15V4h9v11m-9-6h9m-4-5v11m-6 1 11-12" fill="none" stroke="#f5d3a1" stroke-width="1"/>
+ </g>
 </g>
 <g transform="translate(47 590)" font-family="system-ui">
  <path d="M0 0h31" class="edge main"/><text x="42" y="6" font-size="17">本隊方面</text>
