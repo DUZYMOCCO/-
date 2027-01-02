@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { heroSlashCell, SLASH_CONTACT, SLASH_DURATION } from '../js/slash-timing.js?v=8';
 import { BattleWorld } from '../js/world.js?v=8';
-import { STAGES } from '../js/data.js?v=6';
+import { STAGES } from '../js/data.js?v=13';
 import { createInitialSave } from '../js/rules.js?v=6';
 
 test('shared timeline renders anticipation, contact, follow-through and guard', () => {

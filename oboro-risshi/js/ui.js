@@ -1,4 +1,4 @@
-import { OBORO_BUILD_VERSION } from './build-version.js?v=52';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=53';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=35';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
@@ -55,7 +55,7 @@ import {
 } from './gear.js?v=5';
 import { masteryLevel } from './shinobi.js?v=1';
 import { BattleWorld } from './world.js?v=47';
-import { BattleRenderer } from './renderer.js?v=41';
+import { BattleRenderer } from './renderer.js?v=42';
 import { sfx, unlockSfx } from './audio.js?v=7';
 import { spriteBank } from './sprites.js?v=31';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';

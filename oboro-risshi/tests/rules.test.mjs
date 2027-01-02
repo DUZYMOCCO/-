@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=6';
+import { STAGES, ENEMY_TYPES, BU_SKILLS, HOU_SKILLS, RANKS, ROSTER_SIZE, STORY_NPCS } from '../js/data.js?v=13';
 import {
   createInitialSave,
   normalizeSave,

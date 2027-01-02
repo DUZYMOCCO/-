@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALLY_MOTIONS, allyMotionCell, allyMotionKey } from '../js/ally-motion.js?v=9';
 import { BattleWorld } from '../js/world.js?v=9';
-import { STAGES } from '../js/data.js?v=6';
+import { STAGES } from '../js/data.js?v=13';
 import { createInitialSave } from '../js/rules.js?v=6';
 
 function setup(key) {

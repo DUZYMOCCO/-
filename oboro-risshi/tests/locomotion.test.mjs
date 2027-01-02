@@ -7,7 +7,7 @@ import {
 } from '../js/gait.js?v=7';
 import { BattleReplay, captureBattleView, replaySceneAt, REPLAY_MAX_FRAMES } from '../js/battle-replay.js?v=27';
 import { BattleWorld } from '../js/world.js?v=27';
-import { STAGES } from '../js/data.js?v=6';
+import { STAGES } from '../js/data.js?v=13';
 import { createInitialSave, normalizeSave } from '../js/rules.js?v=14';
 
 const SPEED = { enemyArcher: 66, hero: 160, archer:100, archer10:100, archer11: 100, sword:100, spear:100, toudou:96, mio:98, enemySword:78, enemySpear:72, enemyCaptain:86, shinobi:112, kunoichi:112 };

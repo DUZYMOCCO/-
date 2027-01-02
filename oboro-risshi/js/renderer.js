@@ -1,3 +1,5 @@
+import { Scenery } from './scenery.js?v=53';
+import { NightArt, drawEyes } from './night-art.js?v=53';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=2';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -120,6 +122,8 @@ export class BattleRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.scale = 1;
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.scenery = new URLSearchParams(window.location.search).get('astraScenery') === '0' ? null : new Scenery();
+    this.lighting = new NightArt();
     this.replayScenery = new ReplayScenery(new URLSearchParams(window.location.search).get('depthScenery') !== '0');
     this.legacyFieldTrees = new URLSearchParams(window.location.search).get('fieldTrees') === 'legacy';
 
@@ -325,14 +329,21 @@ export class BattleRenderer {
   }
 
   render(world) {
-    this.ensureTerrainBaked(world.stage);
+    const scenery = this.scenery;
+    scenery?.select(world.stage);
+    if (this.decalStage !== world.stage) {
+      this.decalStage = world.stage;
+      this.palette = getThemePalette(world.stage.theme);
+      this.decalCtx?.clearRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+    }
+    if (!scenery?.ready || !this.decalCtx) this.ensureTerrainBaked(world.stage);
     this.flushDecals(world);
 
     const ctx = this.ctx;
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    ctx.fillStyle = this.palette.isNight ? '#0a0812' : '#261e16';
+    ctx.fillStyle = scenery?.palette.ink ?? (this.palette.isNight ? '#0a0812' : '#261e16');
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     const cameraScale = this.scale * (world.replayFocus ? 1.35 : 1);
@@ -344,11 +355,41 @@ export class BattleRenderer {
     ctx.scale(cameraScale, cameraScale);
     ctx.translate(-world.camX, -world.camY);
 
-    // 1. Baked terrain + live river ripples + decals
-    if (this.groundCanvas) ctx.drawImage(this.groundCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
-    if (world.stage.river) this.drawRiverRipples(ctx, world.stage.river, world.time);
+    // Paint before combat markers; maintain the old terrain while the WebP decodes.
+    const lit = this.lighting;
+    const hw = this.viewW / (2 * cameraScale) + 24, hh = this.viewH / (2 * cameraScale) + 24;
+    const painted = scenery?.ready;
+    if (painted) {
+      const scene = this.reducedMotion?.matches ? { ...world, time: 0 } : world;
+      scenery.drawGround(ctx, scene, hw, hh);
+      lit.begin(scene, hw, hh);
+    } else {
+      lit.active = false;
+      if (this.groundCanvas) ctx.drawImage(this.groundCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
+      if (world.stage.river) this.drawRiverRipples(ctx, world.stage.river, world.time);
+    }
     if (this.decalCanvas) ctx.drawImage(this.decalCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
+    lit.drawGround(ctx);
     if (world.replayPlayback) this.replayScenery.draw(ctx, world, this.viewW, this.viewH, this.dpr, this.reducedMotion?.matches);
+    if (painted && lit.active) {
+      const cast = (u, key) => {
+        const sp = spriteBank.get(key);
+        if (sp) lit.cast(ctx, u, sp.img, sp.drawH * sp.aspect, sp.drawH, sp.footPad);
+      };
+      const visible = o => Math.abs(o.x-world.camX) <= hw+140 && Math.abs(o.y-world.camY) <= hh+150;
+      for (const p of world.pillars) if (visible(p)) scenery.drawLandmark(ctx,p,world,lit,true);
+      // Keep the ordinary contact shadow for every actor. Only nearby units
+      // get the costly stretched silhouette, and each side has a hard budget.
+      let allyBudget = 6, enemyBudget = 6;
+      const nearby = o => Math.abs(o.x-world.player.x) < 275 && Math.abs(o.y-world.player.y) < 220 && visible(o);
+      for (const a of world.allies) if (allyBudget && a.alive && !a.downed && nearby(a)) {
+        cast(a,spriteBank.keyForHuman(a,false)); --allyBudget;
+      }
+      for (const e of world.enemies) if (enemyBudget && e.alive && nearby(e)) {
+        cast(e,spriteBank.keyForEnemy(e)); --enemyBudget;
+      }
+      cast(world.player,'hero');
+    }
 
     // 2. Ground projections: telegraphs, barriers, shockwaves, slashes, traps, smoke
     this.drawTelegraphs(ctx, world);
@@ -394,7 +435,7 @@ export class BattleRenderer {
 
     const drawList = [];
     for (const pil of world.pillars) {
-      if (inView(pil)) drawList.push({ y: pil.y, draw: () => this.drawPillar(ctx, pil, world.time) });
+      if (inView(pil)) drawList.push({ y: pil.y, draw: () => { if (!painted || !scenery.drawLandmark(ctx, pil, world, lit)) this.drawPillar(ctx, pil, world.time); } });
     }
     for (const r of world.rifts) {
       if (r.alive && inView(r)) drawList.push({ y: r.y, draw: () => this.drawRift(ctx, r, world.time) });
@@ -427,8 +468,11 @@ export class BattleRenderer {
     ctx.restore(); // exit camera transform
 
     // 7. Cinematic screen-space atmosphere (god rays + soft drifting mist + vignette)
-    this.drawGodRays(ctx, world.time);
-    this.drawScreenMist(ctx, world.time);
+    if (painted) scenery.drawAtmosphere(ctx, this.reducedMotion?.matches ? { ...world, time: 0 } : world, this.viewW, this.viewH, cameraScale);
+    else {
+      this.drawGodRays(ctx, world.time);
+      this.drawScreenMist(ctx, world.time);
+    }
 
     const vig = ctx.createRadialGradient(
       this.viewW * 0.5, this.viewH * 0.5, Math.min(this.viewW, this.viewH) * 0.32,
@@ -1222,7 +1266,8 @@ export class BattleRenderer {
         const original = flash ? sp.white : sp.img;
         const picture = rangedHero ? this.heroWithoutSword(original)
           : isBow && (u.attackMotion || u.swingAnim > 0) ? this.bowWithoutPaintedShaft(original) : original;
-        ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        if (flash) ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        else this.lighting.drawSurface(ctx, u, picture, -dw * 0.5, -dh + sp.footPad, dw, dh, null, heading < 0);
         if (isNinja) {
           const art = SHINOBI_ART[shinobiActorFor(u)];
           this.drawHeldWeapon(ctx, u.weapon, art.restHandDraw[0], art.restHandDraw[1]);
@@ -1567,7 +1612,13 @@ export class BattleRenderer {
         const dw = dh * sp.aspect;
         const original = flash ? sp.white : sp.img;
         const picture = e.weapon === 'bow' && swingProgress > 0 ? this.bowWithoutPaintedShaft(original) : original;
-        ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        if (flash) ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        else {
+          this.lighting.drawSurface(ctx, e, picture, -dw * 0.5, -dh + sp.footPad, dw, dh, null, dir < 0);
+          if (e.isYokai && this.lighting.night && this.lighting.active) {
+            drawEyes(ctx, e, key, dw, dh, sp.footPad, time, this.lighting.sample(e).a);
+          }
+        }
       } else if (e.typeId === 'kitsune') {
         // Painterly inked multi-tail Kitsune fallback
         ctx.strokeStyle = INK;
