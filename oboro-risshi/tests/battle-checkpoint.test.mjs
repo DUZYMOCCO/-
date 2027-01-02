@@ -164,7 +164,7 @@ test('successful 10s withdrawal writes once and preserves only battle earnings a
   assert.equal(f.title.textContent,'撤退成功');
   const durable = f.store.readSlot(2);
   assert.equal(durable.revision,2);
-  assert.equal(durable.save.merit,30+81);
+  assert.equal(durable.save.merit,30+83);
   assert.equal(durable.save.materials.forgeScrap,5);
   assert.equal(durable.save.roster.length,11);
   assert.equal(durable.save.clearedStages.length,0);
@@ -187,7 +187,7 @@ test('victory banks the first clear and applies story flags and evidence in the 
   const durable = f.store.readSlot(2);
   assert.equal(durable.revision,2);
   assert.equal(durable.save.battlesSurvived,1);
-  assert.ok(durable.save.merit > 30+81);
+  assert.ok(durable.save.merit > 30+83);
   assert.equal(durable.save.materials.forgeScrap,5);
   assert.ok(durable.save.clearedStages.includes(w.stage.id));
   assert.ok((f.action.clues || []).every(c => durable.save.story.clues.includes(c)));

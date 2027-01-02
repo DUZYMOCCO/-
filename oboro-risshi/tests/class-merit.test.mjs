@@ -37,14 +37,15 @@ test('personal smoke scores distinct newly affected living targets and is capped
  other.updateTraps(.02);
  assert.equal(other.classMeritBreakdown().smoke,0);
 });
-test('soldier credits effective nonkill landed strikes and real distinct nonlethal enemy blows only',()=>{
+test('soldier credits effective melee contacts, including finishing blows, and distinct nonlethal enemy blows',()=>{
  const w=world('soldier'),p=w.player;
  const enemy=(id,hp,x,y)=>({id,alive:true,hp,maxHp:hp,x,y,ward:0,radius:10,brokenTimer:0,kbX:0,kbY:0,merit:6});
  w.enemies=[enemy('one',100,p.x+36,p.y),enemy('killed',1,p.x+42,p.y),enemy('miss',100,p.x-50,p.y)];
  w.rifts=[];
  p.slashAngle=0;
  w.resolveSlashContact(0);w.resolveSlashContact(0);
- assert.deepEqual([...w.classMeritCredit.landed],['one']);
+ assert.deepEqual([...w.classMeritCredit.landed],['one','killed']);
+ assert.equal(w.classMeritBreakdown().landed,6);
  assert.equal(w.kills,1);
  assert.equal(w.battleMerit,6);
  const source=w.enemies[0];
@@ -53,6 +54,7 @@ test('soldier credits effective nonkill landed strikes and real distinct nonleth
  w.damagePlayer(1,{id:'blocked',alive:true});
  p.invuln=0;w.damagePlayer(1,source);
  assert.deepEqual([...w.classMeritCredit.endured],['one']);
+ assert.equal(w.classMeritBreakdown().endured,4);
 });
 test('class merit settles once with existing retreat payout, no change to snapshot',()=>{
  const results=[];const w=world('soldier',r=>results.push(r));
@@ -62,7 +64,60 @@ test('class merit settles once with existing retreat payout, no change to snapsh
  w.retreatTimer = 0;
  w.finishBattle('retreat');w.finishBattle(true);
  assert.equal(results.length,1);
- assert.equal(results[0].earnedMerit,7);
- assert.equal(results[0].classMerit.landed,1);
+ assert.equal(results[0].earnedMerit,9);
+ assert.equal(results[0].classMerit.landed,3);
  assert.equal(results[0].firstClear,false);
+});
+
+test('same team credit, but only real front-line participation adds soldier merit',()=>{
+  function end(active) {
+    const w=world('soldier'), p=w.player;
+    w.battleMerit=180;
+    if(active) {
+      w.enemies=[{id:'duel',alive:true,hp:100,maxHp:100,x:p.x+36,y:p.y,
+        ward:0,radius:10,brokenTimer:0,kbX:0,kbY:0,merit:6}];
+      w.rifts=[];
+      p.slashAngle=0;
+      w.resolveSlashContact(0);
+      w.damagePlayer(18,w.enemies[0]);
+    }
+    p.hp=5;
+    assert.equal(w.requestRetreat(),true);
+    w.retreatTimer=0;
+    w.finishBattle('retreat');
+    return w.result;
+  }
+  const reserve=end(false), front=end(true);
+  assert.equal(reserve.earnedMerit,180);
+  assert.equal(front.earnedMerit,187);
+  assert.equal(front.classMerit.landed,3);
+  assert.equal(front.classMerit.endured,4);
+  assert.equal(front.nextSave.battlesSurvived,reserve.nextSave.battlesSurvived);
+});
+
+test('a main-army kill or victory does not credit a passive protagonist, but survival remains',()=>{
+ const w=world('soldier');
+ const ally=w.allies.find(a=>a.isPeer);
+ const e={id:'main-army', alive:true, hp:12, maxHp:12, x:700, y:800,
+   radius:12, ward:0, brokenTimer:0, kbX:0, kbY:0, merit:56};
+ const r={totalHpDamage:13,wardDamage:0};
+ w.applyEnemyDamage(e,r,0,0,ally,'melee');
+ assert.equal(w.kills,1);
+ assert.equal(w.battleMerit,0);
+ w.finishBattle(true);
+ assert.equal(w.result.won,true);
+ assert.equal(w.result.earnedMerit,0);
+ assert.equal(w.result.earnedPoints,0);
+ assert.equal(w.result.firstClear,false);
+ assert.equal(w.result.nextSave.battlesSurvived,1);
+ assert.deepEqual(w.result.nextSave.clearedStages,[]);
+});
+
+test('an archer can earn personal aid for a real hit without the killing blow',()=>{
+ const w=world('archer');
+ const e={id:'assisted', alive:true, hp:30, maxHp:30, x:700,y:800,radius:12,
+   ward:0, brokenTimer:0, kbX:0, kbY:0, merit:12};
+ for(let i=0;i<2;i++)w.applyEnemyDamage(e,{totalHpDamage:4,wardDamage:0},0,0,'player','arrow');
+ assert.equal(w.kills,0);
+ assert.equal(w.classMeritBreakdown().support,2);
 });

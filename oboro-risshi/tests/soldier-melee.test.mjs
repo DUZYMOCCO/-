@@ -40,7 +40,7 @@ test('alternate contacts resolve once at configured windup; heavy tools beat bas
    const loss=100-e.hp;assert.ok(Math.abs(loss-w.stats.slashDmg*c.damageMult)<1e-8);
    assert.equal(w.slashes.at(-1).meleeWeapon,id);
    assert.equal(w.slashes.at(-1).range,w.stats.slashRange*c.rangeMult);
-   assert.equal(w.classMeritBreakdown().landed,1);
+   assert.equal(w.classMeritBreakdown().landed,3);
    w.updatePlayer(1);assert.equal(100-e.hp,loss);
    assert.equal(p.bufferedSlash,null);
    assert.ok(id === 'spear' ? c.damageMult/c.duration < 1/SLASH_DURATION : c.damageMult/c.duration > 1/SLASH_DURATION);

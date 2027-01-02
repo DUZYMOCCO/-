@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=76';
+} from './data.js?v=77';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=76';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=77';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -1341,7 +1341,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
   };
 }
 
-export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0, heroRecoveryMastery = 0 }) {
+export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0, heroRecoveryMastery = 0, personalCredit = true }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const isRetreat = !won && !!retreated;
   if (!won && !isRetreat) {
@@ -1354,9 +1354,10 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
       deadPeers: [], survivedPeers: [], recruitedPeers: [],
     };
   }
-  const firstClear = won && !save.clearedStages.includes(stage.id);
+  const creditedVictory = won && personalCredit;
+  const firstClear = creditedVictory && !save.clearedStages.includes(stage.id);
   // Retreat retains only earned battle rewards, never the stage-clear bonus.
-  const bonusMerit = won ? stage.clearMerit : 0;
+  const bonusMerit = creditedVictory ? stage.clearMerit : 0;
   const rescueBonus = (rescued || 0) * 20;
   const earnedMerit = Math.max(0, Math.round(battleMerit + bonusMerit + rescueBonus));
 
@@ -1367,8 +1368,8 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
 
   // 戦功100ごとに鍛錬点+1（10秒撤退で持ち帰った戦功も対象）
   const totalMilestones = Math.floor(nextMerit / 100);
-  const milestonePoints = Math.max(0, totalMilestones - (save.meritPointsClaimed || 0));
-  const nextClaimed = Math.max(save.meritPointsClaimed || 0, totalMilestones);
+  const milestonePoints = earnedMerit > 0 ? Math.max(0, totalMilestones - (save.meritPointsClaimed || 0)) : 0;
+  const nextClaimed = (save.meritPointsClaimed || 0) + milestonePoints;
 
   let earnedPoints = milestonePoints;
   if (won && firstClear) earnedPoints += stage.clearPoints;
@@ -1385,7 +1386,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
   const fallenEntries = rosterResult.deadList.map(d => ({ name: `${d.epithet}${d.name}`, stageId: stage.id }));
   const nextFallenLog = [...fallenEntries, ...(save.fallenLog || [])].slice(0, 8);
 
-  const nextCleared = won
+  const nextCleared = creditedVictory
     ? [...new Set([...save.clearedStages, stage.id])].sort((a, b) => a - b)
     : [...save.clearedStages];
 

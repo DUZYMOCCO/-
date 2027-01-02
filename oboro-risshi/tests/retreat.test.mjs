@@ -237,9 +237,10 @@ test('rescuing still works during the countdown', () => {
   const { w, results } = makeWorld();
   const peer = w.allies.find(a => a.isPeer);
   for (const a of w.allies) { if (a !== peer) { a.x = 100; a.y = 1500; } }
-  peer.x = w.player.x + 12;
+  peer.x = w.player.x + 70;
   peer.y = w.player.y;
   w.handleAllyDeath(peer);
+  w.player.x += 45;
   assert.ok(peer.downed);
   offerRetreat(w);
   w.requestRetreat();
@@ -266,6 +267,7 @@ test('precedence: victory on the departure tick is a normal win', () => {
   w.spawnQueue = [];
   w.enemies = [];
   w.waveClearDelay = 0.75;
+  w.battleMerit = 6; // the player already contributed before the deciding tick
   w.update(DT);
   assert.equal(w.state, 'victory');
   const res = results[0];
@@ -273,7 +275,7 @@ test('precedence: victory on the departure tick is a normal win', () => {
   assert.equal(res.won, true);
   assert.equal(res.retreated, false);
   assert.equal(res.firstClear, true);
-  assert.equal(res.earnedMerit, STAGE.clearMerit);
+  assert.equal(res.earnedMerit, STAGE.clearMerit + 6);
   assert.deepEqual(res.nextSave.clearedStages, [1]);
   assert.equal(isStageUnlocked(res.nextSave, 2), true);
   assert.equal(res.nextSave.battlesSurvived, 1);
@@ -416,7 +418,7 @@ test('forge scrap drops deterministically on every 5th defeat and is clearly a f
     }
   }
   assert.equal(w.kills, 11);
-  assert.equal(w.battleMerit, 55);
+  assert.equal(w.battleMerit, 0, 'unit kills still drop scrap but only player kills award personal merit');
   assert.equal(w.pickedLoot.forgeScrap, undefined, 'drops are not collected until the player walks over them');
 });
 

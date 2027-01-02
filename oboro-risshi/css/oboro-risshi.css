@@ -1352,6 +1352,8 @@
   text-align: center;
 }
 
+#ob-res-class-merit { white-space: pre-line; line-height: 1.28; }
+
 .ob-stat-label {
   font-size: 10px;
   color: #cfc3af;
