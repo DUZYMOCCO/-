@@ -2,8 +2,8 @@ import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
 import { FieldFigures } from './branch-field.js?v=66';
 import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
-import { Scenery } from './scenery.js?v=81';
-import { NightArt, drawEyes } from './night-art.js?v=81';
+import { Scenery } from './scenery.js?v=82';
+import { NightArt, drawEyes } from './night-art.js?v=82';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -16,8 +16,8 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=81';
-import { spriteBank } from './sprites.js?v=81';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=82';
+import { spriteBank } from './sprites.js?v=82';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -451,6 +451,12 @@ export class BattleRenderer {
     const inView = (obj) => obj.x >= minX && obj.x <= maxX && obj.y >= minY && obj.y <= maxY;
 
     const drawList = [];
+    const cage = world.capturedWarrior;
+    if (cage && inView(cage)) drawList.push({ y: cage.y, draw: () => this.drawWarriorCage(ctx,cage) });
+    const rescue = world.civilianRescue;
+    if (rescue && inView(rescue) && (rescue.phase === 'waiting' || rescue.phase === 'active' || rescue.labelTime > 0)) {
+      drawList.push({ y: rescue.y, draw: () => this.drawCivilianRescue(ctx, rescue) });
+    }
     if (world.udonStall && inView(world.udonStall)) {
       const stall = world.udonStall;
       drawList.push({ y: stall.y, draw: () => this.drawUdonStall(ctx, stall, this.reducedMotion?.matches ? 1.5 : world.time, stallNight) });
@@ -514,6 +520,84 @@ export class BattleRenderer {
     ctx.restore();
 
     this.drawMinimap(world);
+  }
+
+  drawWarriorCage(ctx, cage) {
+    ctx.save(); ctx.translate(cage.x,cage.y);
+    const freed = cage.phase === 'freed';
+    ctx.fillStyle = '#160f1399'; ctx.beginPath();
+    ctx.ellipse(0,-1,37,12,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#322727'; ctx.strokeStyle = '#1f1719'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-26,-42); ctx.lineTo(-15,-54); ctx.lineTo(37,-54); ctx.lineTo(26,-42);
+    ctx.lineTo(26,0); ctx.lineTo(-26,0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (!freed) {
+      ctx.fillStyle = '#8d99a6'; ctx.strokeStyle = '#1f1719';
+      ctx.beginPath(); ctx.moveTo(-4,-31); ctx.lineTo(6,-31); ctx.lineTo(13,-18);
+      ctx.lineTo(9,-7); ctx.lineTo(-11,-7); ctx.lineTo(-12,-18); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#c29374'; ctx.beginPath(); ctx.ellipse(1,-34,5,6,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#34313b'; ctx.fillRect(-4,-39,10,4);
+    }
+    ctx.lineWidth = 4; ctx.strokeStyle = '#9d7961';
+    ctx.strokeRect(-26,-44,52,44);
+    for (const x of [-17, -8, 1, 10, 19]) {
+      if (freed && x >= -8 && x <= 10) continue;
+      ctx.beginPath(); ctx.moveTo(x,-43); ctx.lineTo(x,-1); ctx.stroke();
+    }
+    if (freed) {
+      ctx.strokeStyle = '#ad8567';
+      ctx.beginPath(); ctx.moveTo(-8,-36); ctx.lineTo(-29,-30); ctx.lineTo(-29,6); ctx.lineTo(-8,1); ctx.stroke();
+    } else {
+      ctx.fillStyle = cage.phase === 'unlocked' ? '#d2edac' : '#e7c1e9';
+      ctx.fillRect(2,-21,5,6);
+    }
+    ctx.restore();
+  }
+
+  drawCivilianRescue(ctx, scene) {
+    ctx.save();
+    ctx.translate(scene.x, scene.y);
+    if (scene.phase === 'saved' || scene.phase === 'expired') {
+      ctx.globalAlpha = Math.min(1, scene.labelTime / 1.2);
+      // A short departing silhouette, not an ally or a combat hitbox.
+      ctx.translate((scene.phase === 'saved' ? 5 - scene.labelTime : 0) * 11, 0);
+    }
+    ctx.lineJoin = 'round';
+    const injured = scene.group === '負傷者';
+    for (const [i, dx, dy] of [[0,-13,0],[1,13,4]]) {
+      ctx.save();
+      const hurt = injured && i === 0;
+      ctx.translate(dx, dy);
+      if (hurt) ctx.rotate(-.69);
+      ctx.fillStyle = '#16121799';
+      ctx.beginPath(); ctx.ellipse(0, 0, 12, 4, 0, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = i ? '#536e6f' : '#a7886c'; ctx.strokeStyle = '#2a2020'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-5,-29); ctx.quadraticCurveTo(0,-35,6,-29);
+      ctx.lineTo(10,-21); ctx.lineTo(7,-14); ctx.lineTo(9,-2);
+      ctx.lineTo(-8,-2); ctx.lineTo(-6,-14); ctx.lineTo(-10,-21);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d8a183';
+      ctx.beginPath(); ctx.ellipse(0,-34,5.3,6.4,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2e2927';
+      ctx.beginPath(); ctx.ellipse(-1,-38,5.4,2.7,-.2,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#ead8bc'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-4,-27); ctx.lineTo(5,-19); ctx.lineTo(-6,-17); ctx.stroke();
+      if (hurt) {
+        ctx.strokeStyle = '#f2dec9'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-4,-36); ctx.lineTo(4,-34); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const active = scene.phase === 'active';
+    if (active || scene.phase === 'waiting') {
+      ctx.translate(0,-62);
+      ctx.fillStyle = active ? '#ffe1a6' : '#f0dec0'; ctx.strokeStyle = '#35201b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0,-12); ctx.lineTo(11,0);
+      ctx.lineTo(0,12); ctx.lineTo(-11,0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#452e25'; ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('!',0,1);
+    }
+    ctx.restore();
   }
 
   drawRiverRipples(ctx, r, time) {
@@ -2815,6 +2899,21 @@ export class BattleRenderer {
       mc.fillStyle = e.isBoss ? '#fbbf24' : e.isYokai ? '#c084fc' : '#ef4444';
       const sz = e.isBoss ? 5 : 2.6;
       mc.fillRect(e.x * sx - sz / 2, e.y * sy - sz / 2, sz, sz);
+    }
+
+    const rescue = world.civilianRescue;
+    if (rescue?.phase === 'active') {
+      const x = rescue.x * sx, y = rescue.y * sy;
+      mc.fillStyle = '#ffe1a6'; mc.strokeStyle = '#241c19'; mc.lineWidth = 1.5;
+      mc.beginPath(); mc.moveTo(x,y-6); mc.lineTo(x+6,y); mc.lineTo(x,y+6); mc.lineTo(x-6,y);
+      mc.closePath(); mc.fill(); mc.stroke();
+    }
+
+    const cage = world.capturedWarrior;
+    if (cage?.phase === 'guarded' || cage?.phase === 'unlocked') {
+      const x = cage.x*sx, y = cage.y*sy;
+      mc.fillStyle = '#d9b8ed'; mc.fillRect(x-4,y-4,8,8);
+      mc.strokeStyle = '#241c19'; mc.lineWidth = 1.5; mc.strokeRect(x-4,y-4,8,8);
     }
 
     mc.fillStyle = '#ffffff';

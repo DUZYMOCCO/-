@@ -12,13 +12,14 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=81';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=81';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=82';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=82';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
 import { sfx } from './audio.js?v=8';
 import { placeUdonStall, udonHealAmount, UDON_REACH } from './udon-stall.js?v=1';
+import { placeCivilianRescue, rollCivilianReward, CIVILIAN_RESCUE_REACH, RESCUE_GUARD_OFFSETS, placeCapturedWarrior, PRISONER_NOTICE_REACH, PRISONER_OPEN_REACH } from './civilian-rescue.js?v=1';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=12';
 import { createGait, stepGaitWorld, gaitActorFor, enemyGaitActor } from './gait.js?v=65';
@@ -307,6 +308,8 @@ export class BattleWorld {
     this.prepareWave(0);
     this.showWaveBanner(`${stage.code}  ${stage.title}`, stage.subtitle, 2.5);
     this.udonStall = placeUdonStall(stage);
+    this.civilianRescue = placeCivilianRescue(stage, this.udonStall);
+    this.capturedWarrior = placeCapturedWarrior(stage, this.udonStall, this.civilianRescue);
   }
 
   portraitIdForSpeaker(speaker) {
@@ -633,6 +636,76 @@ export class BattleWorld {
     this.addPopup(p.x, p.y - 49, 'うどんで回復 +' + restored, '#a7e8a9', 15, 1.15);
     this.spawnBurst(p.x, p.y - 12, '#f0d19b', 5, 55, 2.6);
     return restored;
+  }
+
+  updateCivilianRescue(dt) {
+    const scene = this.civilianRescue;
+    if (!scene || this.state !== 'playing' || this.visible === false || this.player.hp <= 0) return;
+    if (scene.phase === 'waiting') {
+      if (Math.hypot(this.player.x - scene.x, this.player.y - scene.y) > CIVILIAN_RESCUE_REACH
+          || this.enemies.length > MAX_ACTIVE_ENEMIES - RESCUE_GUARD_OFFSETS.length) return;
+      const kind = this.stage.timeOfDay === 'night' || (!this.stage.timeOfDay && this.stage.id >= 3) ? 'gaki' : 'ashigaru';
+      for (const [x, y] of RESCUE_GUARD_OFFSETS) {
+        const guard = this.spawnEnemy(kind, scene.x + x, scene.y + y);
+        guard.civilianGuard = true;
+        scene.foesLeft++;
+      }
+      scene.phase = 'active';
+      this.addPopup(scene.x, scene.y - 70, 'こっちだ、助けてくれ！', '#ffe1a6', 18, 2.5);
+    } else if (scene.phase === 'active') {
+      scene.remaining = Math.max(0, scene.remaining - dt);
+      if (scene.remaining <= 1e-9) {
+        scene.phase = 'expired';
+        scene.labelTime = 4;
+      }
+    } else if (scene.labelTime > 0) {
+      scene.labelTime = Math.max(0, scene.labelTime - dt);
+    }
+  }
+
+  updateCapturedWarrior() {
+    const cage = this.capturedWarrior;
+    if (!cage || cage.phase !== 'waiting' || this.state !== 'playing' || this.visible === false ||
+        this.player.hp <= 0 || this.enemies.length > MAX_ACTIVE_ENEMIES - RESCUE_GUARD_OFFSETS.length ||
+        Math.hypot(this.player.x-cage.x,this.player.y-cage.y) > PRISONER_NOTICE_REACH) return;
+    const kind = this.stage.timeOfDay === 'night' || (!this.stage.timeOfDay && this.stage.id >= 3) ? 'gaki' : 'ashigaru';
+    for (const [x,y] of RESCUE_GUARD_OFFSETS) {
+      const guard = this.spawnEnemy(kind,cage.x+x,cage.y+y);
+      guard.prisonerGuard = true;
+      cage.foesLeft++;
+    }
+    cage.phase = 'guarded';
+    this.addPopup(cage.x,cage.y-66,'牢に戦士がいる！','#e5d5f5',18,2);
+  }
+
+  prisonerReleaseAvailable() {
+    const cage = this.capturedWarrior;
+    return cage?.phase === 'unlocked' && this.state === 'playing' && this.visible !== false && this.player.hp > 0 &&
+      Math.hypot(this.player.x-cage.x,this.player.y-cage.y) <= PRISONER_OPEN_REACH;
+  }
+
+  releaseCapturedWarrior() {
+    if (!this.prisonerReleaseAvailable()) return false;
+    const cage = this.capturedWarrior;
+    cage.phase = 'freed';
+    this.addPopup(cage.x,cage.y-66,'戦士を解放　勝利で補充候補へ','#bcebc3',17,3);
+    this.spawnBurst(cage.x,cage.y-15,'#dbc2f0',7,60,2.6);
+    return true;
+  }
+
+  countCivilianGuardDefeat(enemy) {
+    const scene = this.civilianRescue;
+    if (!enemy.civilianGuard || scene?.phase !== 'active') return;
+    enemy.civilianGuard = false;
+    if (--scene.foesLeft > 0) return;
+    scene.phase = 'saved';
+    scene.labelTime = 5;
+    scene.reward = rollCivilianReward();
+    const { kind, amount, label } = scene.reward;
+    if (kind === 'merit') this.addBattleMerit('civilianRescue', amount);
+    else this.pickedLoot[kind] = (this.pickedLoot[kind] || 0) + amount;
+    this.addPopup(scene.x, scene.y - 50, '救出成功　' + label, '#bcebc3', 18, 2);
+    this.spawnBurst(scene.x, scene.y - 15, '#e4d89a', 7, 70, 2.6);
   }
 
   spawnLootDrop(x, y, kind = 'forgeScrap') {
@@ -2014,6 +2087,12 @@ export class BattleWorld {
 
     if (e.hp <= 0) {
       e.alive = false;
+      this.countCivilianGuardDefeat(e);
+      const cage = this.capturedWarrior;
+      if (e.prisonerGuard && cage?.phase === 'guarded' && --cage.foesLeft === 0) {
+        cage.phase = 'unlocked';
+        this.addPopup(cage.x,cage.y-63,'牢を開けられる','#e7d0f8',17,2);
+      }
       this.clearImpactReaction(e);
       this.kills++;
       if (e.isYokai) this.yokaiKills++;
@@ -2233,6 +2312,11 @@ export class BattleWorld {
       }
     }
 
+    const event = this.civilianRescue;
+    const civilianRescue = !event || event.phase === 'waiting' ? null : {
+      group: event.group, saved: event.phase === 'saved',
+      reward: outcome !== 'defeat' && event.phase === 'saved' ? event.reward?.label : null,
+    };
     const pickedLoot = { ...this.pickedLoot };
     const classMerit = this.classMeritBreakdown();
     const reward = computeStageReward({
@@ -2249,6 +2333,7 @@ export class BattleWorld {
       maxCombo: this.maxCombo,
       peerOutcomes,
       pickedLoot,
+      freedWarrior: victory && this.capturedWarrior?.phase === 'freed',
       specializationEarned: earnedSpecializations(this.player),
       heroToughness: peerToughnessCredit(this.player),
       heroGuardMastery: this.player.guardMasteryEarned || 0,
@@ -2258,6 +2343,7 @@ export class BattleWorld {
       won: victory,
       outcome,
       ...reward,
+      civilianRescue,
       retreatFailed: outcome === 'defeat' && this.retreatTimer !== null,
       classMerit,
       retreatRecoveredPeers,
@@ -2286,6 +2372,9 @@ export class BattleWorld {
       this.camY += (this.player.y - this.camY) * Math.min(1, dt * 4);
       return;
     }
+
+    this.updateCivilianRescue(dt);
+    this.updateCapturedWarrior();
 
     // Retreat countdown only advances during active play (not paused, not hidden, not after the end).
     if (this.retreatTimer !== null) this.retreatTimer = Math.max(0, this.retreatTimer - dt);
@@ -2384,7 +2473,7 @@ export class BattleWorld {
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6.5);
     this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
 
-    if (this.spawnQueue.length === 0 && this.enemies.length === 0) {
+    if (this.getRemainingEnemies() === 0) {
       this.waveClearDelay += dt;
       if (this.waveClearDelay >= 0.75) {
         this.waveClearDelay = 0;
@@ -3283,6 +3372,15 @@ export class BattleWorld {
         continue;
       }
 
+      // The encircling squad holds the site until a combatant closes in.
+      if (((e.civilianGuard && this.civilianRescue?.phase === 'active') ||
+           (e.prisonerGuard && this.capturedWarrior?.phase === 'guarded')) &&
+          dist(e.x, e.y, p.x, p.y) > 145 &&
+          !this.allies.some(a => a.alive && dist(e.x, e.y, a.x, a.y) < 105)) {
+        if (gaitActor) stepGaitWorld(e.gait, dt, e.x, e.y, 0, 0, {dirX:e.facingX});
+        continue;
+      }
+
       // Enemy AI retarget throttle for smooth 160+ unit performance
       e.retargetTimer = (e.retargetTimer || 0) - dt;
       let target = null;
@@ -3612,6 +3710,8 @@ export class BattleWorld {
   }
 
   getRemainingEnemies() {
-    return this.spawnQueue.length + this.enemies.length;
+    let count = this.spawnQueue.length;
+    for (const e of this.enemies) if (e.alive && !e.civilianGuard && !e.prisonerGuard) count++;
+    return count;
   }
 }

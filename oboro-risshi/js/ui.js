@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=81';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=82';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=81';
+import { openBranchRoom } from './branch-room.js?v=82';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=81';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=82';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=81';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=82';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -35,9 +35,9 @@ import {
   peerDetailInfo,
   peerSoldierSpecialty,
   selectRecruitCandidate,
-  drawRecruitCandidates,
+  drawRecruitCandidates, assignReserveToField, RESERVE_LIMIT, RESERVE_DRAW_ID,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=81';
+} from './rules.js?v=82';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=81';
+} from './story.js?v=82';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=81';
-import { BattleRenderer } from './renderer.js?v=81';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=82';
+import { BattleRenderer } from './renderer.js?v=82';
 import { sfx, unlockSfx } from './audio.js?v=8';
-import { spriteBank } from './sprites.js?v=81';
+import { spriteBank } from './sprites.js?v=82';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=81';
+} from './save-slots.js?v=82';
 
 
 export function trainingPreview(save, skillId) {
@@ -487,6 +487,11 @@ export class OboroApp {
                 <div class="ob-recruit-msg" id="ob-recruit-camp-msg" role="status"></div>
               </div>
 
+              <section class="ob-recruit-box oboro-hidden" id="ob-reserve-box" aria-label="控えの編成">
+                <div class="ob-panel-title">控えの編成 <span id="ob-reserve-count"></span></div>
+                <div id="ob-reserve-list"></div>
+                <div id="ob-reserve-notice" role="status"></div>
+              </section>
               <div class="ob-roster-box">
                 <div class="ob-panel-title" style="margin-bottom:6px; margin-top:8px;">
                   <span>同僚名簿</span>
@@ -533,6 +538,11 @@ export class OboroApp {
                 <span id="ob-hud-sp-text">32/80</span>
               </div>
               <div class="ob-bar"><div class="ob-bar-fill sp" id="ob-hud-sp-bar" style="width:40%;"></div></div>
+              <div class="ob-civilian-cue ob-prisoner-cue oboro-hidden" id="ob-prisoner-cue" role="status"></div>
+              <div class="ob-civilian-cue oboro-hidden" id="ob-civilian-cue">
+                <span id="ob-civilian-cue-title" role="status"></span>
+                <span id="ob-civilian-cue-clock"></span>
+              </div>
             </div>
             <div class="ob-hud-right">
               <div class="ob-hud-top-row">
@@ -547,6 +557,7 @@ export class OboroApp {
 
           <!-- 撤退: 見込みが立った時だけ左端に静かに出る。押すと10秒の撤退猶予 -->
           <button class="ob-udon-button oboro-hidden" id="ob-eat-udon" type="button">🍜 うどんを食べる</button>
+          <button class="ob-udon-button ob-prisoner-button oboro-hidden" id="ob-open-cage" type="button">牢を開ける</button>
           <button class="ob-retreat-edge oboro-hidden" id="ob-retreat-edge" type="button" aria-label="撤退を選ぶ"></button>
 
           <div class="ob-wave-banner oboro-hidden" id="ob-wave-banner">
@@ -634,6 +645,7 @@ export class OboroApp {
               <div class="ob-merit-ledger oboro-hidden" id="ob-res-class-merit" role="group" aria-label="個人戦功の内訳"></div>
               <div class="ob-casualty-box oboro-hidden" id="ob-res-casualties"></div>
               <div class="ob-res-loot oboro-hidden" id="ob-res-loot"></div>
+            <div class="ob-res-loot oboro-hidden" id="ob-res-civilian"></div>
               <div id="ob-res-outro" style="font-size:12px; color:#e4d8c3; line-height:1.5; margin-bottom:10px; font-family:-apple-system,BlinkMacSystemFont,sans-serif;"></div>
               </div>
               <div class="ob-result-actions">
@@ -1032,6 +1044,7 @@ export class OboroApp {
     this.bindActionBtn(this.el.btnTalisman, () => this.world?.triggerSecondary());
     this.bindActionBtn(this.el.btnBarrier, () => this.world?.triggerUtility());
     this.bindActionBtn(this.el.btnDash, () => this.world?.triggerDash());
+    this.addListener(this.container.querySelector("#ob-open-cage"), "click", () => this.onOpenCage());
     this.addListener(this.el.btnUdon, 'click', () => this.onEatUdon());
     this.addListener(this.el.btnRetreat, 'click', (e) => {
       e.preventDefault();
@@ -1595,7 +1608,7 @@ export class OboroApp {
       if (code === 'KeyJ' || code === 'Space') this.world.triggerSlash();
       else if (code === 'KeyK') this.world.triggerSecondary();
       else if (code === 'KeyL') this.world.triggerUtility();
-      else if (code === 'KeyE') this.onEatUdon();
+      else if (code === 'KeyE') { if (!this.onOpenCage()) this.onEatUdon(); }
       else if (code === 'ShiftLeft' || code === 'ShiftRight') this.world.triggerDash();
     });
     this.addListener(window, 'keyup', (e) => {
@@ -2451,7 +2464,7 @@ export class OboroApp {
 
   openRecruitBoard() {
     const dialog = this.container.querySelector('#ob-recruit-dialog');
-    if (dialog.open || !this.save.recruitOffers?.length || this.slotMutationPending) return false;
+    if (dialog.open || this.slotMutationPending) return false;
     this.recruitCandidateId = null;
     dialog.showModal();
     this.renderRecruitBoard();
@@ -2512,9 +2525,14 @@ export class OboroApp {
     q('#ob-recruit-visuals').hidden = !cand;
     svg.hidden = !cand;
     q('#ob-recruit-table').hidden = !cand;
-    hire.disabled = !cand;
+    const isReleased = this.save?.rescuedWarriors?.some(p=>p.id===cand?.id);
+    const isReserve = this.save?.reserveOffer?.candidates?.some(p=>p.id===cand?.id) ||
+      (isReleased && this.save.roster.length >= ROSTER_SIZE);
+    const full = isReserve && (this.save.reserveRoster?.length || 0) >= RESERVE_LIMIT;
+    hire.disabled = !cand || full;
     if (!cand) { hire.textContent = '採用する'; return; }
     hire.textContent = `${cand.name}を採用`;
+    if (isReserve) hire.textContent = full ? "控えまで満員" : cand.name + "を控えに採用";
     const values = recruitRadarValues(cand);
     const coords = ratios => ratios.map((ratio,i) => {
       const a = (i-1)*Math.PI/2, r=68*Math.min(1,Math.max(0,ratio));
@@ -2557,32 +2575,81 @@ export class OboroApp {
     });
   }
 
+  moveReserveToField(id, activeId) {
+    if (this.useSlotWriteLock && !this.slotMutationInside) {
+      return this.runSlotMutation(() => this.moveReserveToField(id,activeId));
+    }
+    const result = assignReserveToField(this.save,id,activeId);
+    if (!result.ok) return false;
+    const tx = commitCampTransaction(this.save,result.save,save=>this.saveToActiveSlot(save));
+    this.reserveNotice = tx.ok ? '出撃編成を保存しました。' : this.saveFailureNotice('保存に失敗しました');
+    if (tx.ok) { this.save=tx.save; if(this.world) this.world.save=this.save; }
+    this.renderCamp();
+    return tx.ok;
+  }
+
+  renderReserveRoster() {
+    const box=this.container?.querySelector?.('#ob-reserve-box');
+    if (!box) return;
+    const stock=this.save.reserveRoster || [], active=this.save.roster || [];
+    box.classList.toggle('oboro-hidden', !stock.length && !this.reserveNotice);
+    const list=box.querySelector('#ob-reserve-list');
+    box.querySelector('#ob-reserve-count').textContent=stock.length + ' / ' + RESERVE_LIMIT;
+    box.querySelector('#ob-reserve-notice').textContent=this.reserveNotice || '';
+    list.replaceChildren();
+    for (const peer of stock) {
+      const item=document.createElement('div'); item.className='ob-reserve-row';
+      const name=document.createElement('span');
+      name.textContent=peer.name + '・' + heroClassLabel(peerClassOf(peer));
+      item.append(name);
+      const select=document.createElement('select');
+      select.setAttribute('aria-label',peer.name+'と交代する出撃兵');
+      const full=active.length>=ROSTER_SIZE;
+      select.append(new Option(full?'交代する兵を選ぶ':'空き枠に編入',''));
+      for (const old of active) select.append(new Option(old.name,old.id));
+      const button=document.createElement('button');
+      button.className='ob-btn ghost'; button.type='button';
+      button.textContent=full?'入れ替える':'出撃に入れる'; button.disabled=full;
+      select.onchange=()=>{button.disabled=full&&!select.value;};
+      button.onclick=()=>{ if (!this.slotMutationPending) this.moveReserveToField(peer.id,select.value||null); };
+      item.append(select,button); list.append(item);
+    }
+  }
+
   renderRecruitBoard() {
     const box = this.container?.querySelector?.('#ob-recruit-box');
     if (!box) return;
     const roster = this.save.roster || [];
-    const offers = Array.isArray(this.save.recruitOffers) ? this.save.recruitOffers : [];
+    this.renderReserveRoster?.();
+    const reserveCount = this.save.reserveRoster?.length || 0;
+    const released = this.save.rescuedWarriors || [];
+    const ordinary = Array.isArray(this.save.recruitOffers) ? this.save.recruitOffers : [];
+    const reserveTab = reserveCount < RESERVE_LIMIT ? (this.save.reserveOffer ||
+      {id:RESERVE_DRAW_ID,candidates:[],revealed:false,draw:0}) : null;
+    const offers = reserveTab ? [...ordinary,reserveTab] : ordinary.length ? ordinary :
+      [{id:'released_only',candidates:[],revealed:true,draw:0}];
     const vacancies = Math.max(0, ROSTER_SIZE - roster.length);
     const listHost = this.container.querySelector('#ob-recruit-list');
     const countEl = this.container.querySelector('#ob-recruit-count');
     const msgEl = this.container.querySelector('#ob-recruit-msg');
-    if (vacancies <= 0 || offers.length === 0) {
+    if (vacancies <= 0 && !reserveTab && !released.length) {
       box.classList.add('oboro-hidden');
       if (listHost) listHost.innerHTML = '';
       return;
     }
     box.classList.remove('oboro-hidden');
-    if (countEl) countEl.textContent = `欠員 ${vacancies}名`;
-    if (msgEl) msgEl.textContent = this.recruitNotice || '欠員1人につき候補3人から1人。採用するまで無料で何度でも引き直せます。';
+    if (countEl) countEl.textContent = '出撃の空き ' + vacancies + ' ｜ 控え ' + reserveCount + '/' + RESERVE_LIMIT;
+    if (msgEl) msgEl.textContent = this.recruitNotice || '出撃は12名、控えは8名。候補は無料で引き直せます。救出した戦士は引き直しても残ります。';
     const campMsg = this.container.querySelector('#ob-recruit-camp-msg');
-    if (campMsg) campMsg.textContent = this.recruitNotice || '';
+    if (campMsg) campMsg.textContent = this.recruitNotice || (released.length ? '救出した戦士 ' + released.length + '名が待機中' : '');
     if (!listHost || !this.container.querySelector('#ob-recruit-dialog')?.open) return;
     if (this.recruitNotice && msgEl) msgEl.textContent = this.recruitNotice;
     listHost.innerHTML = '';
     const index = Math.max(0, offers.findIndex(offer => offer.id === this.focusedVacancyId));
     const offer = offers[index];
     this.focusedVacancyId = offer.id;
-    const candidates = offer.revealed === false ? [] : (offer.candidates || []);
+    const picked = offer.revealed === false ? [] : (offer.candidates || []);
+    const candidates = [...released,...picked];
     const selected = candidates.find(c => c.id === this.recruitCandidateId) || candidates[0] || null;
     this.recruitCandidateId = selected?.id || null;
     {
@@ -2592,6 +2659,8 @@ export class OboroApp {
       const label = document.createElement('div');
       label.className = 'ob-recruit-vac-label';
       label.textContent = `候補組 ${index + 1} / ${offers.length}`;
+      if (offer.id === RESERVE_DRAW_ID) label.textContent = '控えを募集 ' + reserveCount + '/' + RESERVE_LIMIT;
+      else if (offer.id === 'released_only') label.textContent = '救出した戦士';
       if (offers.length > 1) {
         const nav = document.createElement('div');
         nav.className = 'ob-recruit-nav';
@@ -2615,6 +2684,7 @@ export class OboroApp {
       draw.className = 'ob-btn ob-recruit-draw' + (offer.revealed === false ? ' gold' : ' ghost');
       draw.textContent = offer.revealed === false ? '候補を引く（無料）' : '引き直す（無料）';
       draw.addEventListener('click', () => this.requestRecruitReroll(offer));
+      draw.hidden = offer.id === 'released_only';
       const cands = document.createElement('div');
       cands.className = 'ob-recruit-cands';
       for (const cand of candidates) {
@@ -2649,6 +2719,11 @@ export class OboroApp {
         tags.className = 'ob-cand-tags';
         tags.textContent = [RECRUIT_STYLE_LABELS[cand.recruitStyle], info.skill?.name, ...info.mastery.map(m => `${m.label}Lv${m.level}`)].filter(Boolean).join('・')
           || `生存${info.survived}戦${info.skillNote ? '・固有技なし' : ''}`;
+        if (released.some(p=>p.id===cand.id)) {
+          const badge=document.createElement('span'); badge.className='ob-rescued-badge';
+          badge.textContent='救出した戦士';
+          name.append(' ',badge);
+        }
         main.append(name, meta, tags);
         btn.append(main);
         btn.addEventListener('click', () => {
@@ -2676,6 +2751,11 @@ export class OboroApp {
       return peer ? { kind: 'peer', unit: peer, offer: null } : null;
     }
     if (ref.type === 'candidate') {
+      const rescued = this.save.rescuedWarriors?.find(p=>p.id===ref.id);
+      if (rescued) return {kind:'candidate',unit:rescued,offer:null};
+      const reserve = this.save.reserveOffer;
+      const cadet = reserve?.candidates?.find(p=>p.id===ref.id);
+      if (cadet) return {kind:'candidate',unit:cadet,offer:reserve};
       for (const offer of this.save.recruitOffers || []) {
         const candidate = (offer?.candidates || []).find(c => c && c.id === ref.id);
         if (candidate && offer.revealed !== false) return { kind: 'candidate', unit: candidate, offer };
@@ -2906,10 +2986,11 @@ export class OboroApp {
     sfx.click();
     const left = Math.max(0, ROSTER_SIZE - this.save.roster.length);
     this.recruitNotice = `${res.peer.name}（${heroClassLabel(peerClassOf(res.peer))}）を採用しました（残り欠員 ${left}名）`;
+    if (res.toReserve) this.recruitNotice = res.peer.name + 'を控えに採用しました';
     if (this.container?.querySelector?.('#ob-recruit-dialog')?.open) {
       this.recruitCandidateId = null;
       this.renderCamp();
-      if (!left) this.closeRecruitBoard();
+      if (!left && !res.toReserve && !(this.save.rescuedWarriors?.length)) this.closeRecruitBoard();
       this.container.querySelector('#ob-recruit-dialog[open] .ob-recruit-draw')?.focus({ preventScroll:true });
       return true;
     }
@@ -3363,6 +3444,33 @@ export class OboroApp {
     this.updateRetreatControl();
   }
 
+  onOpenCage() {
+    if (this.replaySession || !this.world?.releaseCapturedWarrior?.()) return false;
+    this.updatePrisonerControl();
+    sfx.click();
+    return true;
+  }
+
+  updatePrisonerControl() {
+    const btn = this.container?.querySelector?.('#ob-open-cage');
+    const cue = this.container?.querySelector?.('#ob-prisoner-cue');
+    const w = this.world, cage = w?.capturedWarrior;
+    const active = cage && cage.phase !== 'waiting' && Math.hypot(w.player.x-cage.x,w.player.y-cage.y) <= 330;
+    const available = !this.replaySession && !!w?.prisonerReleaseAvailable?.();
+    if (btn) {
+      btn.classList.toggle('oboro-hidden',!available);
+      btn.disabled = !available;
+    }
+    if (cue) {
+      cue.classList.toggle('oboro-hidden', !active || !!this.replaySession);
+      if (active) {
+        const label = cage.phase === 'guarded' ? '捕らえられた戦士 ｜ 番兵あと' + cage.foesLeft + '体' :
+          cage.phase === 'unlocked' ? '牢へ近づいて解放' : '戦士を解放 ｜ 勝利で補充候補へ';
+        if (cue.textContent !== label) cue.textContent = label;
+      }
+    }
+  }
+
   onEatUdon() {
     if (this.replaySession || !this.world?.eatUdon()) return false;
     this.updateUdonControl();
@@ -3380,6 +3488,7 @@ export class OboroApp {
 
   updateRetreatControl() {
     this.updateUdonControl?.();
+    this.updatePrisonerControl?.();
     const btn = this.el.btnRetreat;
     const w = this.world;
     if (!btn) return;
@@ -3580,6 +3689,20 @@ export class OboroApp {
       lootEl.classList.add('oboro-hidden');
     }
 
+    const rescueResult = this.container.querySelector('#ob-res-civilian');
+    const rescue = result.civilianRescue;
+    rescueResult?.classList.toggle('oboro-hidden', !rescue);
+    if (rescueResult && rescue) {
+      rescueResult.textContent = (rescue.saved ? rescue.group + 'を救出' : rescue.group + 'を救出できなかった') +
+        (rescue.reward && !discarded && !saveFailed ? '：' + rescue.reward : '');
+    }
+
+    if (rescueResult && result.freedWarriorName && !discarded && !saveFailed) {
+      rescueResult.classList.remove('oboro-hidden');
+      if (!rescue) rescueResult.textContent = '';
+      rescueResult.textContent += (rescue ? ' ／ ' : '') + result.freedWarriorName + 'が補充候補に加わった';
+    }
+
     const outroHost = this.container.querySelector('#ob-res-outro');
     const outroLines = discarded ? [] : [...(result.outroLines || [])];
     const advice = !discarded && !saveFailed ? battleMeritAdvice(result) : null;
@@ -3770,6 +3893,24 @@ export class OboroApp {
     this.container.querySelector('#ob-hud-sp-text').textContent = `${Math.floor(p.spirit)}/${p.maxSpirit}`;
     this.container.querySelector('#ob-hud-sp-bar').style.width = `${Math.max(0, (p.spirit / p.maxSpirit) * 100)}%`;
     this.container.querySelector('#ob-hud-wave').textContent = `波${w.waveIndex + 1}/${w.stage.waves.length} 残${w.getRemainingEnemies()}`;
+
+    const scene = w.civilianRescue;
+    const cue = this.container.querySelector('#ob-civilian-cue');
+    const cueVisible = !!scene && (scene.phase === 'active' || scene.labelTime > 0);
+    if (cue) {
+      cue.classList.toggle('oboro-hidden', !cueVisible);
+      if (cueVisible) {
+        const title = this.container.querySelector('#ob-civilian-cue-title');
+        const clock = this.container.querySelector('#ob-civilian-cue-clock');
+        const active = scene.phase === 'active';
+        const direction = ((Math.round(Math.atan2(scene.y-p.y,scene.x-p.x)*4/Math.PI)+8)%8);
+        const arrow = Math.hypot(scene.x-p.x,scene.y-p.y) < 78 ? '◆' : ['→','↘','↓','↙','←','↖','↑','↗'][direction];
+        const label = active ? scene.group + 'からの救助要請' : scene.phase === 'saved' ? scene.group + 'を救出' : '救出に間に合わなかった';
+        const detail = active ? arrow + ' 敵あと' + scene.foesLeft + '体 ・ ' + Math.ceil(scene.remaining) + '秒' : scene.reward?.label || '';
+        if (title.textContent !== label) title.textContent = label;
+        if (clock.textContent !== detail) clock.textContent = detail;
+      }
+    }
 
     const comboEl = this.container.querySelector('#ob-combo-badge');
     if (w.combo >= 3) {

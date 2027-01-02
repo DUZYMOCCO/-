@@ -1,6 +1,6 @@
 // Slot 1 always writes a separate envelope; legacy bytes remain untouched.
 // The browser caller acquires an exclusive Web Lock before mutating any slot.
-import { SAVE_VERSION, normalizeSave } from './rules.js?v=81';
+import { SAVE_VERSION, normalizeSave } from './rules.js?v=82';
 
 export const SLOT_SPECS = Object.freeze([
   Object.freeze({ id: 1, key: 'oboro_risshi_save_v1', auxKey: 'oboro_risshi_slot1_v1' }),
@@ -22,7 +22,7 @@ export const SLOT_RECORD_VERSION = 1;
 const RECOGNIZED_SAVE_KEYS = [
   'version', 'merit', 'battlesTotal', 'battlesSurvived', 'points', 'clearedStages',
   'skills', 'materials', 'roster', 'heroClass', 'soldierWeapon', 'equipment', 'gearBag', 'recruitOffers',
-  'nextPeerSeed', 'fallenLog', 'fallenCount', 'bestStage', 'totalKills', 'totalYokaiKills',
+  'rescuedWarriors', 'reserveRoster', 'reserveOffer', 'nextPeerSeed', 'fallenLog', 'fallenCount', 'bestStage', 'totalKills', 'totalYokaiKills',
   'bestCombo', 'meritPointsClaimed', 'story',
 ];
 
@@ -64,6 +64,12 @@ export function validateSaveShape(raw) {
   }
   if (raw.gearBag !== undefined && !Array.isArray(raw.gearBag)) return { ok: false, reason: 'corrupt' };
   if (raw.recruitOffers !== undefined && !Array.isArray(raw.recruitOffers)) return { ok: false, reason: 'corrupt' };
+  if (raw.reserveRoster !== undefined && (!Array.isArray(raw.reserveRoster) ||
+      raw.reserveRoster.some(peer => !isPlainObject(peer)))) return { ok: false, reason: 'corrupt' };
+  if (raw.reserveOffer != null && (!isPlainObject(raw.reserveOffer) || !Array.isArray(raw.reserveOffer.candidates) ||
+      raw.reserveOffer.candidates.some(peer => !isPlainObject(peer)))) return { ok: false, reason: 'corrupt' };
+  if (raw.rescuedWarriors !== undefined && (!Array.isArray(raw.rescuedWarriors) ||
+      raw.rescuedWarriors.some(peer => !isPlainObject(peer)))) return { ok: false, reason: 'corrupt' };
   if (raw.fallenLog !== undefined && !Array.isArray(raw.fallenLog)) return { ok: false, reason: 'corrupt' };
   if (raw.story !== undefined && raw.story !== null && !isPlainObject(raw.story)) {
     return { ok: false, reason: 'corrupt' };

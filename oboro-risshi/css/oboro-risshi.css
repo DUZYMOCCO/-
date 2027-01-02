@@ -470,6 +470,18 @@
   backdrop-filter: blur(4px);
 }
 
+.ob-civilian-cue {
+  display: grid;
+  border-top: 1px solid #c599654d;
+  padding-top: 4px;
+  color: #ffe1ac;
+  line-height: 1.3;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ob-replaying .ob-civilian-cue { display: none; }
+
 .ob-vital-row {
   display: flex;
   align-items: center;
@@ -1154,6 +1166,18 @@
   touch-action: manipulation;
 }
 .ob-replaying > .ob-udon-button { display: none; }
+.ob-prisoner-button { border-color: #cdb6df; color: #f4e6fc; }
+.ob-prisoner-cue { color: #ead4fa; }
+.ob-replaying .ob-prisoner-cue { display: none; }
+.ob-reserve-row {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 6px; padding: 4px 0;
+}
+.ob-reserve-row > span { flex: 1 0 105px; }
+.ob-reserve-row select {
+  color: #f3e5cd; background: #2a2331; border: 1px solid #8c795d;
+  border-radius: 5px; min-height: 34px; max-width: 46vw;
+}
 
 .ob-retreat-edge {
   position: absolute;
@@ -2604,3 +2628,83 @@ dialog.ob-branch-room {
 .ob-peer-affinity { grid-column: 1 / -1; padding: 6px 0 9px; }
 .ob-peer-affinity-label { color: #f4e3bf; font-size: .86rem; margin-bottom: 8px; }
 .ob-peer-affinity .ob-balance-track { margin: 0; height: 7px; }
+
+/* Hanging-scroll mounts. Quiet textile selvedges, flat ink, and a narrow roller;
+   body copy and combat HUD keep their existing small-text fonts. */
+@font-face {
+  font-family: "Oboro Klee Headings";
+  src: url("../assets/fonts/klee-headings.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+.oboro-root {
+  --ob-heading: "Oboro Klee Headings", "Yu Kyokasho", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --ob-kakemono:
+    linear-gradient(90deg,#795d42,#ba955f 29%,#d5b880 48%,#896749) top / 100% 3px no-repeat,
+    linear-gradient(90deg,#543b26,#a57c4d 22%,#c09b63 50%,#6d4930) bottom / 100% 4px no-repeat,
+    repeating-linear-gradient(135deg,#694c3633 0 1px,#31242133 1px 4px) left / 5px 100% no-repeat,
+    repeating-linear-gradient(45deg,#694c3633 0 1px,#31242133 1px 4px) right / 5px 100% no-repeat,
+    linear-gradient(153deg,#34271f 0%,#261e1c 46%,#22191a 100%);
+}
+.oboro-root :is(.ob-panel,.ob-dialog-card,.ob-recruit-dialog) {
+  background: var(--ob-kakemono);
+  border: 1px solid #a68456;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 4px #2219175c, 0 8px 22px #120d0b7d;
+}
+.oboro-root .ob-recruit-dialog {
+  /* Keep full-screen width for portraits and the comparison chart. */
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 5px #523d2e50;
+}
+.oboro-root :is(h1,h2,h3,.ob-panel-title,.ob-rank-title,.ob-recruit-vac-label,.ob-dialogue-speaker,.ob-cand-name) {
+  font-family: var(--ob-heading);
+  font-weight: 600;
+}
+.oboro-root .ob-panel-title {
+  min-height: 24px;
+  color: #f6deb2;
+  border-bottom: 1px solid #9e774c73;
+}
+.oboro-root :is(.ob-camp-header,.ob-recruit-header) {
+  border-bottom: 1px solid #ad895b82;
+  padding-bottom: 5px;
+}
+.oboro-root .ob-rank-seal {
+  border-radius: 2px;
+  border-color: #e4af92;
+  background: #983e35;
+  box-shadow: inset 0 0 0 2px #e9b6a366;
+}
+.oboro-root :is(.ob-recruit-cand,.ob-recruit-vacancy,#ob-recruit-comparison) {
+  border-radius: 4px;
+}
+.oboro-root :is(.ob-recruit-box,.ob-roster-box) {
+  border-top: 1px solid #98764d7a;
+  padding-top: 2px;
+}
+.ob-rescued-badge {
+  display: inline-block; font: 10px/1.5 system-ui,sans-serif;
+  letter-spacing: .02em; padding: 0 .4em; border-radius: 2px;
+  background: #7c3e35; color: #fff0d4; vertical-align: middle;
+}
+.oboro-root .ob-recruit-dialog {
+  background:
+    linear-gradient(90deg,#65482e,#b4925c 23%,#cfb884 47%,#a6824f 83%,#5c3c29) top/100% 5px no-repeat,
+    linear-gradient(90deg,#61412a,#bd985f 12%,#d8ba7f 49%,#987246 86%,#5d422b) bottom/100% 6px no-repeat,
+    repeating-linear-gradient(135deg,#ac82463d 0 1px,#422b263d 2px 4px) left/8px 100% no-repeat,
+    repeating-linear-gradient(45deg,#ac82463d 0 1px,#422b263d 2px 4px) right/8px 100% no-repeat,
+    linear-gradient(160deg,#342821,#251d19 63%,#1e1719 100%);
+}
+@media (min-width:660px) and (max-height:440px) {
+  .oboro-root #ob-recruit-comparison {
+    display: grid; grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto auto auto; gap: 5px;
+  }
+  .oboro-root #ob-recruit-comparison > * { grid-column: 1; }
+  .oboro-root .ob-recruit-visuals :is(.ob-recruit-portrait-focus,#ob-recruit-radar) {
+    width: min(100%,clamp(60px,21.4vh,94px));
+  }
+}

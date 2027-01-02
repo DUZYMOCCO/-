@@ -106,12 +106,12 @@ test('all four endings are reachable through evaluateEnding', () => {
   assert.equal(embers.id, 'rashomon_embers');
 });
 
-test('sw-assets manifest lists story.js and matches v81 / 0.13.15', async () => {
+test('sw-assets manifest lists story.js and matches v82 / 0.14.0', async () => {
   const context = { self: {} };
   vm.runInNewContext(await readFile(new URL('../sw-assets.js', import.meta.url), 'utf8'), context);
   const meta = context.self.GAME_ASSETS['oboro-risshi'];
-  assert.equal(meta.version, 'v81');
-  assert.equal(meta.gameVersion, '0.13.15');
+  assert.equal(meta.version, 'v82');
+  assert.equal(meta.gameVersion, '0.14.0');
   assert.ok(meta.files.includes('js/story.js'));
   assert.ok(meta.files.includes('js/yokai-night.js'));
 });

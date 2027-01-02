@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=81';
+} from './data.js?v=82';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=81';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=82';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -520,6 +520,8 @@ export function createInitialRoster(specialtySeed = 0) {
 
 // ---- 補充候補: 欠員ごとに3人を提示し、選んだ1人だけを名簿へ入れる ----
 export const RECRUIT_SHORTLIST_SIZE = 3;
+export const RESERVE_LIMIT = 8;
+export const RESERVE_DRAW_ID = "reserve_draw";
 
 const RECRUIT_STYLES = [
   { id: 'attack', hp: -.10, atk: 2 },
@@ -545,6 +547,30 @@ function createDrawnRecruit(takenNames, seed, option, forced) {
     atk: Math.max(6, peer.atk + style.atk),
     recruitStyle: style.id,
   };
+}
+
+// A liberated warrior comes from the normal recruit pool, with a 3-in-4 veteran roll.
+export function createLiberatedRecruit(takenNames, seed) {
+  const roll = recruitMix(seed ^ 0x27011);
+  const peer = createDrawnRecruit(takenNames, seed, 0, { weapon: 'katana' });
+  if (roll % 4 !== 0) {
+    peer.maxHp += 10 + ((roll >>> 4) % 11);
+    peer.atk += 2 + ((roll >>> 9) % 3);
+  }
+  return peer;
+}
+
+function normalizeRescuedWarriors(raw, roster) {
+  const clean = [];
+  const names = new Set(roster.map(p => p.name));
+  const ids = new Set(roster.map(p => p.id));
+  for (const row of Array.isArray(raw) ? raw : []) {
+    if (!isSoldierWeapon(row?.weapon)) continue;
+    const peer = normalizeStoredPeer(row, clean.length, { requireIdentity: true });
+    if (!peer || names.has(peer.name) || ids.has(peer.id)) continue;
+    names.add(peer.name); ids.add(peer.id); clean.push(peer);
+  }
+  return clean;
 }
 
 /** Reference sample only: ordinary draw tables, no frontline guarantee or live save. */
@@ -636,14 +662,14 @@ function claimRecruitCandidate(peer, takenNames, takenIds) {
  * seeded from nextPeerSeed. If no soldier (katana/spear) remains and no stored offer shows
  * one, every shortlist is guaranteed a viable soldier candidate. Pure and idempotent.
  */
-export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
+export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100, reserve = []) {
   const list = Array.isArray(roster) ? roster.filter(Boolean).slice(0, ROSTER_SIZE) : [];
   const capacity = Math.max(0, ROSTER_SIZE - list.length);
   let seed = Math.max(10, Math.floor(Number(seedStart) || 100));
   if (capacity === 0) return { roster: list, offers: [], nextPeerSeed: seed };
 
-  const takenNames = new Set(list.map(p => p.name));
-  const takenIds = new Set(list.map(p => p.id));
+  const takenNames = new Set([...list, ...reserve].map(p => p.name));
+  const takenIds = new Set([...list, ...reserve].map(p => p.id));
   const kept = [];
   for (const entry of Array.isArray(rawOffers) ? rawOffers : []) {
     if (kept.length >= capacity) break;
@@ -698,7 +724,7 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
   }
 
   const flat = offers.flatMap(o => o.candidates);
-  const assigned = assignRosterPortraits([...list, ...flat]);
+  const assigned = assignRosterPortraits([...list, ...flat, ...reserve]);
   const rosterOut = assigned.slice(0, list.length);
   let cursor = list.length;
   const finalOffers = offers.map(o => {
@@ -709,8 +735,43 @@ export function reconcileRecruitBoard(roster, rawOffers = [], seedStart = 100) {
   return { roster: rosterOut, offers: finalOffers, nextPeerSeed: seed };
 }
 
+export function assignReserveToField(save, reserveId, activeId = null) {
+  const active = [...save.roster], reserves = [...(save.reserveRoster || [])];
+  const index = reserves.findIndex(p=>p.id===reserveId);
+  const activeIndex = active.findIndex(p=>p.id===activeId);
+  if (index < 0 || (active.length >= ROSTER_SIZE && activeIndex < 0) ||
+      (activeId !== null && activeIndex < 0)) return { ok:false,save };
+  const incoming = reserves[index];
+  if (activeIndex >= 0) {
+    reserves[index] = active[activeIndex]; active[activeIndex] = incoming;
+  } else {
+    reserves.splice(index,1); active.push(incoming);
+  }
+  const blocked = [...reserves,...(save.rescuedWarriors||[]),...(save.reserveOffer?.candidates||[])];
+  const board = reconcileRecruitBoard(active,save.recruitOffers,save.nextPeerSeed,blocked);
+  return {ok:true,save:{...save,roster:board.roster,reserveRoster:reserves,
+    recruitOffers:board.offers,nextPeerSeed:board.nextPeerSeed}};
+}
+
+function drawReserveCandidates(save, expectedDraw) {
+  const stock = save.reserveRoster || [];
+  const old = save.reserveOffer;
+  if (stock.length >= RESERVE_LIMIT || drawNonce(old?.draw) !== expectedDraw) return {ok:false,reason:'stale_draw',save};
+  const retained = [...save.roster,...stock,...(save.rescuedWarriors||[]),
+    ...(save.recruitOffers||[]).flatMap(o=>o.candidates)];
+  const recent = [...retained,...(old?.candidates||[])];
+  const names = new Set(recent.map(p=>p.name)), ids = new Set(recent.map(p=>p.id));
+  let seed = Math.max(10, Math.floor(Number(save.nextPeerSeed) || 100));
+  const drawn = [];
+  for (let i=0;i<RECRUIT_SHORTLIST_SIZE;i++) drawn.push(claimRecruitCandidate(createDrawnRecruit(names,seed++,i,null),names,ids));
+  const candidates = assignRosterPortraits([...retained,...drawn]).slice(-RECRUIT_SHORTLIST_SIZE);
+  const offer = { id:RESERVE_DRAW_ID, candidates, revealed:true, draw:expectedDraw+1 };
+  return {ok:true,offer,save:{...save,reserveOffer:offer,nextPeerSeed:seed}};
+}
+
 /** Reveal a save-stable initial draw, or replace only the requested shortlist for free. */
 export function drawRecruitCandidates(save, vacancyId, expectedDraw) {
+  if (vacancyId === RESERVE_DRAW_ID) return drawReserveCandidates(save,expectedDraw);
   const roster = Array.isArray(save?.roster) ? save.roster : [];
   const offers = Array.isArray(save?.recruitOffers) ? save.recruitOffers : [];
   const offer = offers.find(o => o.id === vacancyId);
@@ -720,7 +781,7 @@ export function drawRecruitCandidates(save, vacancyId, expectedDraw) {
   let nextSeed = Math.max(10, Math.floor(Number(save.nextPeerSeed) || 100));
   let candidates = offer.candidates;
   if (offer.revealed !== false) {
-    const retained = [...roster, ...offers.filter(o => o !== offer).flatMap(o => o.candidates)];
+    const retained = [...roster, ...offers.filter(o => o !== offer).flatMap(o => o.candidates), ...(save.rescuedWarriors || []), ...(save.reserveRoster || []), ...(save.reserveOffer?.candidates || [])];
     const takenNames = new Set([...retained, ...offer.candidates].map(p => p.name));
     const takenIds = new Set([...retained, ...offer.candidates].map(p => p.id));
     const frontlineMissing = !roster.some(p => isSoldierWeapon(p.weapon));
@@ -759,21 +820,30 @@ export function findRecruitCandidate(save, candidateId) {
 export function selectRecruitCandidate(save, candidateId) {
   const roster = Array.isArray(save?.roster) ? save.roster : [];
   const offers = Array.isArray(save?.recruitOffers) ? save.recruitOffers : [];
-  const found = findRecruitCandidate(save, candidateId);
+  const reserve = Array.isArray(save?.rescuedWarriors) ? save.rescuedWarriors : [];
+  const rescued = reserve.find(p => p.id === candidateId);
+  const reserveCandidate = save?.reserveOffer?.candidates?.find(p=>p.id===candidateId);
+  const reserves = save?.reserveRoster || [];
+  const toReserve = !!reserveCandidate || (!!rescued && roster.length >= ROSTER_SIZE);
+  const found = rescued ? { candidate: rescued, offer: offers[0] } : reserveCandidate
+    ? {candidate:reserveCandidate,offer:save.reserveOffer} : findRecruitCandidate(save,candidateId);
   if (!found) return { ok: false, reason: 'missing_candidate', save };
-  if (roster.length >= ROSTER_SIZE) return { ok: false, reason: 'roster_full', save };
+  if (toReserve ? reserves.length >= RESERVE_LIMIT : roster.length >= ROSTER_SIZE) return { ok: false, reason: 'roster_full', save };
   const { candidate } = found;
-  if (found.offer.revealed === false) return { ok: false, reason: 'unrevealed', save };
-  if (roster.some(p => p && (p.id === candidate.id || p.name === candidate.name))) {
+  if (!rescued && found.offer.revealed === false) return { ok: false, reason: 'unrevealed', save };
+  if ([...roster,...reserves].some(p => p && (p.id === candidate.id || p.name === candidate.name))) {
     return { ok: false, reason: 'duplicate', save };
   }
   const peer = { ...candidate, epithet: epithetForSurvived(candidate.survived) };
   const nextSave = {
     ...save,
-    roster: [...roster, peer],
-    recruitOffers: offers.filter(o => o !== found.offer),
+    roster: toReserve ? roster : [...roster,peer],
+    reserveRoster: toReserve ? [...reserves,peer] : reserves,
+    reserveOffer: reserveCandidate ? null : save.reserveOffer || null,
+    recruitOffers: toReserve ? offers : offers.filter(o => o !== found.offer),
+    ...(rescued ? { rescuedWarriors: reserve.filter(p => p !== rescued) } : {}),
   };
-  return { ok: true, save: nextSave, peer, vacancyId: found.offer.id || null };
+  return { ok: true, save: nextSave, peer, toReserve, vacancyId: found.offer?.id || null };
 }
 
 // Free trial weapons for the soldier only. Values multiply the same trained base.
@@ -821,6 +891,9 @@ export function createInitialSave(heroClass = DEFAULT_HERO_CLASS, specialtySeed 
     gearBag: [],
     roster: createInitialRoster(specialtySeed),
     recruitOffers: [],
+    rescuedWarriors: [],
+    reserveRoster: [],
+    reserveOffer: null,
     nextPeerSeed: 100,
     story: createInitialStory(),
     skills,
@@ -876,7 +949,26 @@ export function normalizeSave(raw) {
   }
 
   // 欠員は補充せず残す。保存済みの短名簿はそのまま、無い欠員ぶんだけ同じ種から作り直す。
-  const board = reconcileRecruitBoard(base.roster, raw.recruitOffers, base.nextPeerSeed);
+  const takenIds = new Set(base.roster.map(p=>p.id)), takenNames = new Set(base.roster.map(p=>p.name));
+  const reservePeer = rawPeer => {
+    if (typeof rawPeer?.id !== 'string' || !rawPeer.id || typeof rawPeer.name !== 'string' || !rawPeer.name) return null;
+    const p = normalizeStoredPeer(rawPeer);
+    if (!p || takenIds.has(p.id) || takenNames.has(p.name)) return null;
+    takenIds.add(p.id);takenNames.add(p.name);return p;
+  };
+  base.reserveRoster = (Array.isArray(raw.reserveRoster)?raw.reserveRoster:[]).slice(0,RESERVE_LIMIT).map(reservePeer).filter(Boolean);
+  base.rescuedWarriors = normalizeRescuedWarriors(raw.rescuedWarriors, [...base.roster,...base.reserveRoster]);
+  for (const p of base.rescuedWarriors) { takenIds.add(p.id);takenNames.add(p.name); }
+  const reservedOffers = base.reserveRoster.length < RESERVE_LIMIT && Array.isArray(raw.reserveOffer?.candidates)
+    ? raw.reserveOffer.candidates.slice(0,RECRUIT_SHORTLIST_SIZE).map(reservePeer).filter(Boolean) : [];
+  const groups = [...base.reserveRoster,...base.rescuedWarriors,...reservedOffers];
+  const board = reconcileRecruitBoard(base.roster, raw.recruitOffers, base.nextPeerSeed, groups);
+  const occupied = [...board.roster, ...board.offers.flatMap(o => o.candidates)];
+  const assigned = assignRosterPortraits([...occupied,...groups]).slice(occupied.length);
+  base.reserveRoster = assigned.slice(0,base.reserveRoster.length);
+  base.rescuedWarriors = assigned.slice(base.reserveRoster.length,base.reserveRoster.length+base.rescuedWarriors.length);
+  if (reservedOffers.length) base.reserveOffer = { id:RESERVE_DRAW_ID,
+    candidates:assigned.slice(-reservedOffers.length),revealed:true,draw:drawNonce(raw.reserveOffer.draw) };
   base.roster = board.roster;
   base.recruitOffers = board.offers;
   base.nextPeerSeed = board.nextPeerSeed;
@@ -1293,7 +1385,7 @@ export function peerToughnessCredit(unit) {
     PEER_TOUGHNESS_PER_BATTLE);
 }
 
-export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100, { treatMissingAsFallen = false, offers = [] } = {}) {
+export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart = 100, { treatMissingAsFallen = false, offers = [], reserve = [] } = {}) {
   const survivors = [];
   const deadList = [];
 
@@ -1329,7 +1421,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
   }
 
   // 自動補充はしない。欠員は残し、選ぶための短名簿だけを保存用に用意する。
-  const board = reconcileRecruitBoard(survivors, offers, nextPeerSeedStart);
+  const board = reconcileRecruitBoard(survivors, offers, nextPeerSeedStart, reserve);
   return {
     roster: board.roster,
     survivors: board.roster,
@@ -1343,7 +1435,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
 
 const BATTLE_MERIT_LABELS = Object.freeze({
   kills: '個人討伐', landed: '近接攻撃を当てた', endured: '敵の近接攻撃に耐えた', support: '援護攻撃を当てた',
-  healing: '味方の回復', smoke: '煙幕で妨害', rescue: '味方の救助', rally: '味方の鼓舞',
+  civilianRescue: '避難民・負傷者の救出', healing: '味方の回復', smoke: '煙幕で妨害', rescue: '味方の救助', rally: '味方の鼓舞',
   parries: '矢を払い落とした', wardBreak: '霊障を破った', objective: '瘴気・陣旗を破った',
 });
 
@@ -1362,7 +1454,7 @@ function makeMeritBreakdown(earnedMerit, sources, victoryBonus, rescueBonus) {
   return rows;
 }
 
-export function computeStageReward({ save, stage, won, retreated = false, battleMerit, battleMeritItems, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0, heroRecoveryMastery = 0, personalCredit = true }) {
+export function computeStageReward({ save, stage, won, retreated = false, battleMerit, battleMeritItems, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, freedWarrior = false, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0, heroRecoveryMastery = 0, personalCredit = true }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const isRetreat = !won && !!retreated;
   if (!won && !isRetreat) {
@@ -1403,7 +1495,20 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
   const rosterResult = resolveRosterAfterBattle(save.roster, peerOutcomes, save.nextPeerSeed || 100, {
     treatMissingAsFallen: isRetreat,
     offers: save.recruitOffers,
+    reserve: [...(save.rescuedWarriors||[]),...(save.reserveRoster||[]),...(save.reserveOffer?.candidates||[])],
   });
+  const reserved = [...(save.rescuedWarriors || [])];
+  let recruitSeed = rosterResult.nextPeerSeed;
+  let freedWarriorName = null;
+  if (won && freedWarrior) {
+    const others = [...rosterResult.roster, ...rosterResult.recruitOffers.flatMap(o=>o.candidates), ...reserved, ...(save.reserveRoster||[]), ...(save.reserveOffer?.candidates||[])];
+    const names = new Set(others.map(p=>p.name));
+    const ids = new Set(others.map(p=>p.id));
+    const warrior = claimRecruitCandidate(createLiberatedRecruit(new Set(names),recruitSeed++),names,ids);
+    const assigned = assignRosterPortraits([...others,warrior]).at(-1);
+    freedWarriorName = assigned.name;
+    reserved.push(assigned);
+  }
   const fallenEntries = rosterResult.deadList.map(d => ({ name: `${d.epithet}${d.name}`, stageId: stage.id }));
   const nextFallenLog = [...fallenEntries, ...(save.fallenLog || [])].slice(0, 8);
 
@@ -1436,7 +1541,8 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     materials: addMaterials(save.materials, pickedLoot),
     roster: rosterResult.roster,
     recruitOffers: rosterResult.recruitOffers,
-    nextPeerSeed: rosterResult.nextPeerSeed,
+    rescuedWarriors: reserved,
+    nextPeerSeed: recruitSeed,
   };
 
   return {
@@ -1449,6 +1555,7 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     firstClear,
     retreated: isRetreat,
     lootPicked: normalizeMaterials(pickedLoot),
+    freedWarriorName,
     prevRank,
     nextRank,
     promoted,
