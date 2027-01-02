@@ -38,6 +38,7 @@ function unitView(source) {
     actionAnim: source.actionAnim || 0,
     actionDuration: source.actionDuration || 0,
     pendingRelease: !!source.pendingRelease,
+    bowAimAngle: source.bowAimAngle,
     releasePose: !!source.releasePose,
     heroClass: source.heroClass || null,
     attackMotion: null,
@@ -58,8 +59,8 @@ function unitView(source) {
 }
 
 function enemyView(e) {
-  const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer} = e;
-  const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer};
+  const {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir} = e;
+  const out = {id,x,y,facingX,walkPhase,swingAnim,hurtFlash,alive,color,typeId,weapon,isYokai,isBoss,radius,hp,maxHp,ward,maxWard,brokenTimer,bowShotDir};
   if (e.gait) out.gait = cloneGait(e.gait);
   return out;
 }
@@ -87,8 +88,8 @@ export function captureBattleView(world) {
     if (key === 'smokeClouds' || key === 'caltrops') continue;
     snapshot[key] = (world[key] || []).slice(-limit).map(effect => {
       if (key === 'projectiles') {
-        const {x, y, vx, vy, life, kind, team, bowReleaseDir, owner, heroPrimary} = effect;
-        return {x, y, vx, vy, life, kind, team, bowReleaseDir, heroPrimary,
+        const {x, y, vx, vy, life, kind, team, bowLaunch, owner, heroPrimary} = effect;
+        return {x, y, vx, vy, life, kind, team, ...(bowLaunch ? {bowLaunch: {...bowLaunch}} : {}), heroPrimary,
           owner: typeof owner === 'string' ? owner : owner && {hurtFlash: owner.hurtFlash}};
       }
       if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit)};

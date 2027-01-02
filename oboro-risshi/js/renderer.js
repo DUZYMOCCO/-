@@ -1,5 +1,6 @@
+import { BOW_NOCK_PULL, bowVisualFrame } from './bow-visual.js?v=1';
 import { ReplayScenery } from './replay-scenery.js?v=14';
-import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.js?v=11';
+import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
 /**
  * 朧京立志伝 — iPhone 17品質 2.5D絵画「水墨×浮世絵」レンダラ（v0.3.0）
  * - 全キャラ・妖怪を透過済み手描きWebPスプライトでYソート立ち姿描画
@@ -7,7 +8,7 @@ import { ALLY_MOTIONS, allyMotionCell, bowArrowDrawOffset } from './ally-motion.
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
 import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=12';
-import { spriteBank } from './sprites.js?v=29';
+import { spriteBank } from './sprites.js?v=30';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=9';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -863,8 +864,8 @@ export class BattleRenderer {
     // Start the single shared image decode before the first visible casualty.
     if (!isPlayer && u.isPeer) spriteBank.peerCorpseStrip();
     const motion = isPlayer ? null : u.attackMotion;
-    const face = spriteBank.archerFaceFor(u, isPlayer);
     const reduced = !!this.reducedMotion?.matches;
+    const face = reduced && isBow && motion ? null : spriteBank.archerFaceFor(u, isPlayer);
     const rangedHero = isPlayer && !playerSlash;
     const aimed = rangedHero && (u.pendingRelease || u.releasePose);
     const carryPose = isPlayer ? heroRangedPose(u.gait, aimed || u.slashAnim > 0, reduced) : null;
@@ -873,7 +874,7 @@ export class BattleRenderer {
     const allyAttackCell = motion && !reduced ? allyMotionCell(motion) : -1;
     const attackCell = isPlayer ? (playerSlash && !reduced && !flash ? heroSlashCell(u.slashAnim) : -1) : allyAttackCell;
     const carry = isBow && !motion && !(u.swingAnim > 0);
-    const strip = face || (carry ? spriteBank.allyMotion.bow : !flash && !reduced
+    const strip = face || (carry ? spriteBank.allyMotion.bow : (!flash || isBow) && !reduced
       ? (isPlayer ? (playerSlash ? spriteBank.heroSlash : null) : motion && spriteBank.allyMotion[motion.key]) : null);
     const cell = strip ? (carry ? 3 : face ? (allyAttackCell >= 0 ? allyAttackCell : 3)
       : isPlayer ? (playerSlash ? heroSlashCell(u.slashAnim) : -1) : allyAttackCell) : -1;
@@ -922,14 +923,17 @@ export class BattleRenderer {
           -w / 2, soleY - 0.90 * h, w, h);
       }
     } else {
-      ctx.translate(x + (rangedHero ? 0 : lunge), y - (rangedHero ? 0 : bob));
-      ctx.scale(dir * (rangedHero ? 1 : 1 - breath * 0.4), rangedHero ? 1 : 1 + breath + (swingProgress > 0 ? 0.04 : 0));
-      if (!rangedHero) ctx.transform(1, 0, skew, 1, 0, 0);
+      ctx.translate(x + (rangedHero || isBow ? 0 : lunge), y - (rangedHero || isBow ? 0 : bob));
+      const heading = isBow ? u.attackMotion?.dir ?? dir : dir;
+      ctx.scale(heading * (rangedHero || isBow ? 1 : 1 - breath * 0.4), rangedHero || isBow ? 1 : 1 + breath + (swingProgress > 0 ? 0.04 : 0));
+      if (!rangedHero && !isBow) ctx.transform(1, 0, skew, 1, 0, 0);
       if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
         const original = flash ? sp.white : sp.img;
-        ctx.drawImage(rangedHero ? this.heroWithoutSword(original) : original, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        const picture = rangedHero ? this.heroWithoutSword(original)
+          : isBow && (u.attackMotion || u.swingAnim > 0) ? this.bowWithoutPaintedShaft(original) : original;
+        ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
         if (isNinja) {
           const art = SHINOBI_ART[shinobiActorFor(u)];
           this.drawHeldWeapon(ctx, u.weapon, art.restHandDraw[0], art.restHandDraw[1]);
@@ -1057,12 +1061,12 @@ export class BattleRenderer {
   drawEnemy(ctx, e, time) {
     const x = e.x;
     const y = e.y;
-    const dir = e.facingX >= 0 ? 1 : -1;
+    const dir = e.weapon === 'bow' && e.swingAnim > 0 && e.bowShotDir ? e.bowShotDir : (e.facingX >= 0 ? 1 : -1);
     const bob = e.brokenTimer > 0 || e.weapon === 'bow' ? 0 : Math.abs(Math.sin(e.walkPhase)) * (e.isBoss ? 5.5 : 3.8);
     const breath = e.weapon === 'bow' ? 0 : Math.sin(e.walkPhase * 0.6) * 0.025;
     const swingProgress = e.swingAnim > 0 ? e.swingAnim / 0.24 : 0;
-    const lunge = swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 10 * dir : 0;
-    const skew = (e.brokenTimer > 0 ? 0.08 : e.weapon === 'bow' ? 0 : Math.sin(e.walkPhase) * 0.05) + (swingProgress > 0 ? -0.14 : 0);
+    const lunge = e.weapon !== 'bow' && swingProgress > 0 ? Math.sin(swingProgress * Math.PI) * 10 * dir : 0;
+    const skew = e.weapon === 'bow' ? 0 : (e.brokenTimer > 0 ? 0.08 : Math.sin(e.walkPhase) * 0.05) + (swingProgress > 0 ? -0.14 : 0);
     const flash = e.hurtFlash > 0;
 
     this.drawGroundShadow(ctx, x, y, e.isBoss ? 44 : e.radius * 1.45, e.isBoss ? 0.54 : 0.42);
@@ -1135,7 +1139,9 @@ export class BattleRenderer {
       if (sp) {
         const dh = sp.drawH;
         const dw = dh * sp.aspect;
-        ctx.drawImage(flash ? sp.white : sp.img, -dw * 0.5, -dh + sp.footPad, dw, dh);
+        const original = flash ? sp.white : sp.img;
+        const picture = e.weapon === 'bow' && swingProgress > 0 ? this.bowWithoutPaintedShaft(original) : original;
+        ctx.drawImage(picture, -dw * 0.5, -dh + sp.footPad, dw, dh);
       } else if (e.typeId === 'kitsune') {
         // Painterly inked multi-tail Kitsune fallback
         ctx.strokeStyle = INK;
@@ -1483,8 +1489,13 @@ export class BattleRenderer {
     ctx.save();
     ctx.translate(hand.x, hand.y);
     ctx.scale(dir, 1);
-    if (pose?.lean) ctx.rotate(pose.lean);
+    if (geo.item === 'bow' && (active || u.releasePose) && Number.isFinite(u.bowAimAngle)) {
+      ctx.rotate(Math.atan2(Math.sin(u.bowAimAngle)*dir, Math.cos(u.bowAimAngle)*dir));
+    } else if (pose?.lean) ctx.rotate(pose.lean);
     if (geo.item === 'bow') {
+      const recoilSec = Math.max(0, actionT * (u.actionDuration || 0) - .1 - .05);
+      const pull = active ? Math.min(1, actionT * 3) : u.releasePose ? Math.max(0, 1 - recoilSec/.06) : 0;
+      const nock = -6 - pull * (BOW_NOCK_PULL - 6);
       ctx.strokeStyle = '#422c1d';
       ctx.lineWidth = 3.5;
       ctx.lineCap = 'round';
@@ -1500,15 +1511,15 @@ export class BattleRenderer {
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(-7, -20);
-      ctx.lineTo(active ? -6 - Math.min(1, actionT * 3) * 3 : -6, 0);
+      ctx.lineTo(nock, 0);
       ctx.lineTo(-7, 20);
       ctx.stroke();
       if (active) {
         ctx.strokeStyle = '#e2e8f0';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(-7, 0);
-        ctx.lineTo(8, 0);
+        ctx.moveTo(nock, 0);
+        ctx.lineTo(nock + 17, 0);
         ctx.stroke();
         ctx.fillStyle = '#fff8ea';
         ctx.beginPath();
@@ -1661,15 +1672,50 @@ export class BattleRenderer {
     ctx.stroke();
   }
 
+  bowWithoutPaintedShaft(source) {
+    const w = source.naturalWidth || source.width, h = source.naturalHeight || source.height;
+    if (w !== 133 || h !== 237) return source;
+    this._noPaintedShaft ||= new WeakMap();
+    if (this._noPaintedShaft.has(source)) return this._noPaintedShaft.get(source);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const pen = canvas.getContext('2d');
+    pen.drawImage(source, 0, 0);
+    // Remove the free shaft and its tip; preserve the grip (x108–116), face,
+    // bow outline and string apex. Actual sprite WebPs remain untouched.
+    pen.clearRect(59, 76, 48, 4);
+    pen.clearRect(117, 75, 12, 6);
+    this._noPaintedShaft.set(source, canvas);
+    return canvas;
+  }
+
   drawProjectiles(ctx, world) {
     for (const pr of world.projectiles) {
       const ang = Math.atan2(pr.vy, pr.vx);
       ctx.save();
-      if (pr.bowReleaseDir) {
-        const inPose = spriteBank.allyMotion.bow && !this.reducedMotion?.matches && !(pr.owner?.hurtFlash > 0);
-        const offset = bowArrowDrawOffset(1.15 - pr.life, pr.bowReleaseDir, inPose, Math.cos(ang), Math.sin(ang));
-        ctx.translate(pr.x + offset.x, pr.y + offset.y);
-      } else ctx.translate(pr.x, pr.y);
+      if (pr.bowLaunch) {
+        const bow = pr.bowLaunch;
+        let painted = 'static';
+        if (bow.style === 'ally') {
+          const faceReady = bow.tile && spriteBank.battleFaces.get(bow.tile);
+          if (faceReady && !this.reducedMotion?.matches) painted = bow.tile;
+          else if (spriteBank.allyMotion.bow && !this.reducedMotion?.matches) painted = 'shared';
+        }
+        const f = bowVisualFrame(pr, painted, bow.style === 'hero' ? world.player : null);
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.angle);
+        const tip = f.length;
+        ctx.strokeStyle = pr.team === 'ally' ? '#fde68a' : '#c97a67';
+        ctx.lineWidth = f.contact ? 1.5 : 2.1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(tip - 2, 0); ctx.stroke();
+        ctx.fillStyle = '#fff3d6';
+        ctx.beginPath(); ctx.moveTo(tip, 0); ctx.lineTo(tip-4,-1.65); ctx.lineTo(tip-4,1.65); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        continue;
+      }
+      ctx.translate(pr.x, pr.y);
       ctx.rotate(ang);
       if (pr.heroPrimary === 'ofuda') {
         // Modest straight shot; reserve the larger luminous bundle for the paid homing skill.

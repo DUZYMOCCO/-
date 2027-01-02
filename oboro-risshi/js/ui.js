@@ -1,4 +1,4 @@
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=31';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=32';
 import { PORTRAIT_EYES, recruitPortrait } from './recruit-portrait.js?v=12';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
@@ -47,10 +47,10 @@ import {
   forgeCost,
 } from './gear.js?v=2';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld } from './world.js?v=33';
-import { BattleRenderer } from './renderer.js?v=32';
+import { BattleWorld } from './world.js?v=34';
+import { BattleRenderer } from './renderer.js?v=33';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=29';
+import { spriteBank } from './sprites.js?v=30';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,

@@ -8,9 +8,9 @@ import {
   computePlayerStats,
   SAVE_VERSION,
 } from '../js/rules.js?v=32';
-import { BattleWorld } from '../js/world.js?v=33';
-import { OboroApp } from '../js/ui.js?v=34';
-import { BattleReplay, captureBattleView } from '../js/battle-replay.js?v=31';
+import { BattleWorld } from '../js/world.js?v=34';
+import { OboroApp } from '../js/ui.js?v=35';
+import { BattleReplay, captureBattleView } from '../js/battle-replay.js?v=32';
 import { storage } from '../../common/js/storage.js';
 import {
   HERO_CLASSES,
@@ -684,16 +684,16 @@ test('version, cache manifest and module queries are bumped coherently and inclu
     readFile(new URL('../js/hero-kit.js', import.meta.url), 'utf8'),
     readFile(new URL('../css/oboro-risshi.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v34'/);
-  assert.match(sw, /gameVersion: '0\.9\.2'/);
+  assert.match(sw, /version: 'v35'/);
+  assert.match(sw, /gameVersion: '0\.9\.3'/);
   assert.match(sw, /'js\/hero-kit\.js'/);
-  assert.match(index, /ui\.js\?v=34/);
+  assert.match(index, /ui\.js\?v=35/);
   assert.match(index, /oboro-risshi\.css\?v=27/);
   assert.match(ui, /rules\.js\?v=32/);
-  assert.match(ui, /world\.js\?v=33/);
-  assert.match(ui, /renderer\.js\?v=32/);
+  assert.match(ui, /world\.js\?v=34/);
+  assert.match(ui, /renderer\.js\?v=33/);
   assert.match(ui, /gear\.js\?v=2/);
-  assert.match(ui, /battle-replay\.js\?v=31/);
+  assert.match(ui, /battle-replay\.js\?v=32/);
   assert.match(world, /rules\.js\?v=32/);
   assert.match(world, /gear\.js\?v=2/);
   assert.match(world, /hero-kit\.js\?v=1/);

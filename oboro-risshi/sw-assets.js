@@ -1,8 +1,8 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v34',
-  gameVersion: '0.9.2',
+  version: 'v35',
+  gameVersion: '0.9.3',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
@@ -27,6 +27,7 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'assets/scenery/field-willow.webp',
     'js/recruit-portrait.js',
     'js/ally-motion.js',
+    'js/bow-visual.js',
     'js/slash-timing.js',
     'js/gait.js',
     'assets/sprites/gait-hero.webp',

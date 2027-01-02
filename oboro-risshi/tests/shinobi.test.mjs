@@ -16,7 +16,7 @@ import {
   addMastery, creditMastery, pickHealTarget, healAmountFor, enemySlowFactorFrom,
   masteryHealBonus, masteryTrapBonus,
 } from '../js/shinobi.js?v=1';
-import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset, throwHeldWeaponOffset } from '../js/ally-motion.js?v=11';
+import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset, throwHeldWeaponOffset } from '../js/ally-motion.js?v=12';
 import { GAIT_ACTORS, GAIT_ATLAS, createGait, gaitPose, gaitDrawOps, rigOf, gaitActorFor, stepGait, legReach } from '../js/gait.js?v=9';
 
 const DT = 0.05;
