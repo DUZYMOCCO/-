@@ -12,12 +12,12 @@ import { recruitPortrait } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=80';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=80';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=81';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=81';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
-import { sfx } from './audio.js?v=7';
+import { sfx } from './audio.js?v=8';
 import { placeUdonStall, udonHealAmount, UDON_REACH } from './udon-stall.js?v=1';
 
 import { ALLY_MOTIONS, allyMotionKey, allyMotionCell, throwReleaseOffset } from './ally-motion.js?v=12';
@@ -1450,7 +1450,7 @@ export class BattleWorld {
     const arc = this.stats.slashArc * profile.arcMult;
     const dmgBase = this.stats.slashDmg * profile.damageMult;
 
-    sfx.slash(step);
+    sfx.bladeSwing(step);
     this.slashes.push({
       x: p.x,
       y: p.y,
@@ -2139,7 +2139,8 @@ export class BattleWorld {
     p.invuln = 0.28; // 囲まれると本当に死ぬ短い無敵時間
     p.hurtFlash = 0.22;
     this.shake = Math.max(this.shake, 6);
-    sfx.hurt();
+    if (blocked) sfx.guard();
+    else sfx.hurt();
     this.addPopup(p.x, p.y - 44, `-${formatCombatNumber(dmg)}`, '#f87171', 16, 0.72);
     if (p.hp <= 0) {
       p.hp = 0;

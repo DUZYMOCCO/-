@@ -1,8 +1,8 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v80',
-  gameVersion: '0.13.14',
+  version: 'v81',
+  gameVersion: '0.13.15',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
@@ -43,6 +43,9 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'assets/portraits/story-passerby.webp',
     'assets/portraits/story-monk.webp',
     'js/audio.js',
+    'assets/audio/field-blade-swing.wav',
+    'assets/audio/field-blade-contact.wav',
+    'assets/audio/field-guard.wav',
     'js/sprites.js',
     'js/world.js',
     'js/udon-stall.js',

@@ -5,8 +5,47 @@ import { sound } from '../../common/js/audio.js?v=151';
 
 let audioCtx = null;
 
+const FIELD_CLIPS = Object.freeze({
+  swing: new URL('../assets/audio/field-blade-swing.wav', import.meta.url),
+  contact: new URL('../assets/audio/field-blade-contact.wav', import.meta.url),
+  guard: new URL('../assets/audio/field-guard.wav', import.meta.url),
+});
+const fieldBuffers = new Map();
+const fieldLoading = new Set();
+const lastFieldSound = new Map();
+
+function loadFieldClip(ctx, id) {
+  if (fieldBuffers.has(id) || fieldLoading.has(id)) return;
+  fieldLoading.add(id);
+  fetch(FIELD_CLIPS[id]).then(r => {
+    if (!r.ok) throw new Error('audio unavailable');
+    return r.arrayBuffer();
+  }).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => fieldBuffers.set(id, buffer)).catch(() => {});
+}
+
+function playFieldClip(id, level, rate = 1) {
+  const ctx = getCtx();
+  if (!ctx) return false;
+  const buffer = fieldBuffers.get(id);
+  if (!buffer) { loadFieldClip(ctx, id); return false; }
+  const now = ctx.currentTime;
+  if (now - (lastFieldSound.get(id) ?? -1) < .045) return true;
+  try {
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    gain.gain.value = level * (sound?.effectVolume ?? .65);
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.onended = () => { src.disconnect(); gain.disconnect(); };
+    src.start();
+    lastFieldSound.set(id, now);
+    return true;
+  } catch { return false; }
+}
+
 function getCtx() {
-  if (sound?.isMuted) return null;
+  if (sound?.isMuted || sound?.pageHidden || sound?.effectVolume === 0) return null;
   try {
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -31,6 +70,7 @@ export function unlockSfx() {
       audioCtx = new Ctx();
     }
     if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    for (const id of Object.keys(FIELD_CLIPS)) loadFieldClip(audioCtx, id);
   } catch {}
 }
 
@@ -47,7 +87,7 @@ function playTone(freq, endFreq, dur, type = 'triangle', gainPeak = 0.08, delay 
       osc.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), t + dur);
     }
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(gainPeak, t + 0.012);
+    g.gain.linearRampToValueAtTime(gainPeak * (sound?.effectVolume ?? .65) / .65, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
     g.connect(ctx.destination);
@@ -62,8 +102,14 @@ export const sfx = {
     playTone(base, 120, 0.09, 'sawtooth', 0.045);
     playTone(base * 2.1, 240, 0.06, 'triangle', 0.03);
   },
+  bladeSwing(combo = 0) {
+    if (!playFieldClip('swing', .72, 1 + .035 * combo)) this.slash(combo);
+  },
   hit() {
-    playTone(170, 62, 0.08, 'square', 0.05);
+    if (!playFieldClip('contact', .65)) playTone(170, 62, 0.08, 'square', 0.05);
+  },
+  guard() {
+    if (!playFieldClip('guard', .58)) this.deflect();
   },
   resist() {
     playTone(980, 740, 0.07, 'sine', 0.055);
