@@ -69,3 +69,38 @@ test('an unavailable path or storage failure never becomes an earned branch', as
   assert.equal(failure.save.roster[0].specialization,null);
   assert.match(failure.specializationView.notice,/保存できません/);
 });
+
+test('confirming an art spends the shared seal once and grants only the chosen peer', async () => {
+  const app = fixture();
+  app.save.materials = { secretSeal: 1 };
+  const before = app.save;
+  const id = 'guard-art';
+  Object.assign(app.specializationView.choice, { kind: 'master', id, label: '奥義' });
+  app.specializationSave = () => assert.fail('art used the class-up writer');
+  app.masterySave = (ref, choice) => {
+    assert.equal(ref.id, 'peer-1');
+    assert.equal(choice, id);
+    return { ...app.save, materials: { secretSeal: 0 }, roster: [{ ...app.save.roster[0], secretArt: id }] };
+  };
+  let writes = 0;
+  app.saveToActiveSlot = () => { writes++; return true; };
+  assert.equal(await app.confirmSpecialization(),true);
+  assert.equal(await app.confirmSpecialization(),false);
+  assert.equal(writes,1);
+  assert.equal(before.materials.secretSeal,1);
+  assert.equal(app.save.materials.secretSeal,0);
+  assert.equal(app.save.roster[0].secretArt,id);
+  assert.equal(app.save.secretArt,undefined);
+});
+
+test('save rejection after art preview preserves both the seal and the unlearned state', async () => {
+  const app = fixture();
+  app.save.materials = { secretSeal: 1 };
+  Object.assign(app.specializationView.choice, { kind: 'master', id: 'guard-art', label: '奥義' });
+  app.masterySave = () => ({ ...app.save, materials: { secretSeal: 0 }, secretArt:'guard-art' });
+  app.saveToActiveSlot = () => false;
+  assert.equal(await app.confirmSpecialization(),false);
+  assert.equal(app.save.materials.secretSeal,1);
+  assert.equal(app.save.secretArt,undefined);
+  assert.match(app.specializationView.notice,/奥義と所持品は変わっていません/);
+});

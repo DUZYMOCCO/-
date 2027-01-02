@@ -2,6 +2,7 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { OBORO_BUILD_VERSION } from './build-version.js?v=65';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=1';
+import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=1';
 import { openBranchRoom } from './branch-room.js?v=65';
 import { dressFormation } from './branch-pose.js?v=65';
 import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=65';
@@ -646,6 +647,7 @@ export class OboroApp {
             <button class="ob-btn ghost" id="ob-path-close" type="button">閉じる</button>
           </div>
           <div class="ob-path-list" id="ob-path-list"></div>
+          <div class="ob-path-master" id="ob-path-master"></div>
           <div class="ob-path-confirm" id="ob-path-confirm-box" role="region" aria-label="クラスアップを選ぶ確認" hidden>
             <p id="ob-path-confirm-text"></p>
             <div>
@@ -1775,11 +1777,23 @@ export class OboroApp {
       detail: option.description,
     }));
     const current = options.find(option => option.selected);
-    return { options, currentId: current?.id, currentLabel: current?.label };
+    const master = current ? this.masteryDisplay(ref) : null;
+    return { options, currentId: current?.id, currentLabel: current?.label,
+      badgeLabel: master?.learned ? `${current.label}・奥義` : current?.label, master };
   }
 
   specializationSave(ref, id) {
     const result = chooseSpecialization(this.save, this.specializationTarget(ref), id);
+    return result.ok ? result.save : null;
+  }
+
+  masteryDisplay(ref) {
+    const option = secretArtOption(this.save, this.specializationTarget(ref));
+    return option ? { ...option, learned: option.isMastered, cost: option.required, itemLabel: option.materialName } : null;
+  }
+
+  masterySave(ref, id) {
+    const result = chooseSecretArt(this.save, this.specializationTarget(ref), id);
     return result.ok ? result.save : null;
   }
 
@@ -1850,22 +1864,51 @@ export class OboroApp {
       }
       list.append(card);
     }
-    list.scrollTop = offset;
-    dialog.scrollTop = dialogOffset;
+    const masterHost = q('#ob-path-master');
+    masterHost.replaceChildren();
+    const master = display.master;
+    if (master) {
+      masterHost.append(make('h3', `奥義：${master.name}`), make('p', master.description));
+      const requirement = make('p', master.learned ? '習得済み' : `${master.itemLabel}：所持 ${master.count} ／ 必要 ${master.cost}`);
+      requirement.className = 'ob-path-progress';
+      masterHost.append(requirement);
+      if (master.eligible && !master.learned) {
+        const learn = make('button', '奥義を習得する…');
+        learn.type = 'button';
+        learn.className = 'ob-btn ghost';
+        learn.id = 'ob-path-master-open';
+        learn.addEventListener('click', () => this.selectSpecialization(master.id, 'master'));
+        masterHost.append(learn);
+      }
+    } else if (!display.currentId) {
+      masterHost.append(make('p', '奥義は、クラスアップの先にある。'));
+    }
+    masterHost.hidden = !master && Boolean(display.currentId);
     const box = q('#ob-path-confirm-box');
     box.hidden = !view.choice;
     if (view.choice) {
-      q('#ob-path-confirm-text').textContent = `${view.choice.label}を習得します。あとから別の職には変更できません。`;
+      const choice = view.choice;
+      q('#ob-path-confirm').textContent = choice.kind === 'master' ? '印を使って習得' : 'この職に進む';
+      q('#ob-path-confirm-text').textContent = choice.kind === 'master'
+        ? `${choice.itemLabel}を${choice.cost}つ使い、奥義「${choice.label}」を習得します。`
+        : `${choice.label}を習得します。あとから別の職には変更できません。`;
     }
+    list.scrollTop = offset;
+    dialog.scrollTop = dialogOffset;
   }
 
-  selectSpecialization(id) {
+  selectSpecialization(id, kind = 'class') {
     const view = this.specializationView;
     if (!view || !this.specializationInCamp() || this.slotMutationPending) return false;
     const display = this.specializationDisplay(view.ref);
-    const option = display.options.find(item => item.id === id);
-    if (!option?.eligible || display.currentId) return false;
-    view.choice = { id, label: option.label, save: this.save, slot: this.activeSlotId, session: this.slotSession };
+    const option = kind === 'master' ? display.master : display.options.find(item => item.id === id);
+    if (kind === 'master'
+      ? !(option?.id === id && option.eligible && !option.learned)
+      : (!option?.eligible || display.currentId)) return false;
+    view.choice = {
+      id, kind, label: option.label || option.name, itemLabel: option.itemLabel, cost: option.cost,
+      save: this.save, slot: this.activeSlotId, session: this.slotSession,
+    };
     view.notice = '';
     this.renderSpecialization();
     this.container.querySelector('#ob-path-cancel').focus();
@@ -1875,11 +1918,12 @@ export class OboroApp {
   cancelSpecializationChoice() {
     const view = this.specializationView;
     if (!view?.choice || this.slotMutationPending) return;
-    const id = view.choice.id;
+    const { id, kind } = view.choice;
     view.choice = null;
     this.renderSpecialization();
     const options = [...this.container.querySelectorAll('[data-path-id]')];
-    (options.find(btn => btn.dataset.pathId === id) || this.container.querySelector('#ob-path-close')).focus();
+    ((kind === 'master' ? this.container.querySelector('#ob-path-master-open') : options.find(btn => btn.dataset.pathId === id))
+      || this.container.querySelector('#ob-path-close')).focus();
   }
 
   async confirmSpecialization(button) {
@@ -1900,10 +1944,13 @@ export class OboroApp {
         if (choice.save !== this.save || choice.slot !== this.activeSlotId || choice.session !== this.slotSession) {
           return reject('状態が変わりました。もう一度選んでください。');
         }
-        const nextSave = this.specializationSave(view.ref, choice.id);
-        if (!nextSave) return reject('この職にはまだ進めません。');
+        const mastering = choice.kind === 'master';
+        const nextSave = mastering ? this.masterySave(view.ref, choice.id) : this.specializationSave(view.ref, choice.id);
+        if (!nextSave) return reject(mastering ? '奥義はまだ習得できません。' : 'この職にはまだ進めません。');
         const tx = commitCampTransaction(this.save, nextSave, save => this.saveToActiveSlot(save));
-        if (!tx.ok) return reject(this.saveFailureNotice('保存できませんでした。職は変わっていません。'));
+        if (!tx.ok) return reject(this.saveFailureNotice(mastering
+          ? '保存できませんでした。奥義と所持品は変わっていません。'
+          : '保存できませんでした。職は変わっていません。'));
         this.save = tx.save;
         view.choice = null;
         view.notice = `${choice.label}を習得した。`;
@@ -1967,7 +2014,7 @@ export class OboroApp {
     const heroPath = this.container.querySelector('#ob-hero-path-open');
     if (heroPath) {
       const path = this.specializationDisplay({ type: 'hero' });
-      heroPath.textContent = path.currentLabel || 'クラスアップ';
+      heroPath.textContent = path.badgeLabel || 'クラスアップ';
       heroPath.hidden = !path.options.length;
     }
     const briefAtk = heroClassKey === 'caster'
@@ -2039,7 +2086,7 @@ export class OboroApp {
       };
       badge(p.epithet, 'ob-epithet');
       title.append(p.name);
-      badge(this.specializationDisplay({ type: 'peer', id: p.id }).currentLabel || sk?.shortTag, 'ob-peer-skill');
+      badge(this.specializationDisplay({ type: 'peer', id: p.id }).badgeLabel || sk?.shortTag, 'ob-peer-skill');
       badge(healLv ? `癒${healLv}` : '', 'ob-peer-mastery');
       badge(trapLv ? `罠${trapLv}` : '', 'ob-peer-mastery');
       const meta = document.createElement('div');
@@ -2604,7 +2651,7 @@ export class OboroApp {
     if (pathButton) {
       const path = kind === 'peer' ? this.specializationDisplay({ type: 'peer', id: unit.id }) : null;
       pathButton.classList.toggle('oboro-hidden', !path?.options.length);
-      pathButton.textContent = path?.currentLabel || 'クラスアップ';
+      pathButton.textContent = path?.badgeLabel || 'クラスアップ';
     }
     const portraitHost = q('#ob-peer-portrait');
     if (portraitHost) setRecruitPortrait(portraitHost, info.portrait);

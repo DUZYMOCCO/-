@@ -2495,3 +2495,8 @@ dialog.ob-branch-room {
 .ob-path-notice { margin: 6px 0 0; color: #ffd996; }
 .ob-path-notice:empty { display: none; }
 .ob-path-trigger { margin: 4px 0; }
+
+.ob-path-master { margin-top: 8px; padding: 8px 10px; border: 1px solid #947346; border-radius: 7px; }
+.ob-path-master h3 { margin: 0; font-size: 15px; color: #ffe1a5; }
+.ob-path-master p { margin: 2px 0; }
+.ob-path-master button { margin-top: 5px; }
