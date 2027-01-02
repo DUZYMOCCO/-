@@ -1,6 +1,6 @@
 /** Branch styling consumes the shipped world-space gait and reaction tracks.
  * All distances below are right-facing battle pixels relative to the ground. */
-import { recruitPortrait } from './recruit-portrait.js?v=15';
+import { recruitPortrait } from './recruit-portrait.js?v=16';
 import { HERO_CLASSES } from './gear.js?v=6';
 import { createGait, gaitActorFor, gaitPose, gaitDrawOps, rigOf, gaitContactPoint } from './gait.js?v=65';
 import { combatReactionView, articulatedReaction } from './combat-reaction-art.js?v=65';

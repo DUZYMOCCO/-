@@ -7,13 +7,13 @@ import { normalizeSecretArt, secretArtForTrigger } from './secret-arts.js?v=66';
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
 import { bowLaunchFor } from './bow-visual.js?v=65';
-import { dressFormation } from './branch-pose.js?v=67';
-import { recruitPortrait } from './recruit-portrait.js?v=15';
+import { dressFormation } from './branch-pose.js?v=68';
+import { recruitPortrait } from './recruit-portrait.js?v=16';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=83';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=83';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=84';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=84';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';

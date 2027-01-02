@@ -1,8 +1,8 @@
 // 朧京立志伝 の Service Worker 用アセット一覧
 self.GAME_ASSETS = self.GAME_ASSETS || {};
 self.GAME_ASSETS['oboro-risshi'] = {
-  version: 'v83',
-  gameVersion: '0.14.1',
+  version: 'v84',
+  gameVersion: '0.14.2',
   files: [
     'sw-assets.js',
     '../common/js/load-css.js',
@@ -64,6 +64,8 @@ self.GAME_ASSETS['oboro-risshi'] = {
     'assets/scenery/field-pine.webp',
     'assets/scenery/field-willow.webp',
     'js/recruit-portrait.js',
+    'js/recruit-glasses-fit.js',
+    'js/recruit-glasses-field.js',
     'js/ally-motion.js',
     'js/bow-visual.js',
     'js/ninja-player.js',

@@ -1,7 +1,7 @@
 import { HERO_CLASSES, heroClassDef, heroClassOf, peerClassOf } from './gear.js?v=6';
-import { peerSoldierSpecialty, normalizeSoldierWeapon } from './rules.js?v=83';
-import { BRANCHES, FRAMES, ROBES, earnedVisualBranch, fieldLook, dressPreview } from './branch-pose.js?v=67';
-import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=67';
+import { peerSoldierSpecialty, normalizeSoldierWeapon } from './rules.js?v=84';
+import { BRANCHES, FRAMES, ROBES, earnedVisualBranch, fieldLook, dressPreview } from './branch-pose.js?v=68';
+import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=68';
 
 // The room owns a draft for each actor. Only confirmation copies these into
 // the current camp; neither the save nor an in-progress replay is a dressing dummy.

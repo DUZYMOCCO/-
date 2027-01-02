@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=83';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=84';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=83';
-import { dressFormation } from './branch-pose.js?v=67';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=83';
-import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=15';
+import { openBranchRoom } from './branch-room.js?v=84';
+import { dressFormation } from './branch-pose.js?v=68';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=84';
+import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=16';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=83';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=84';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates, assignReserveToField, RESERVE_LIMIT, RESERVE_DRAW_ID,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=83';
+} from './rules.js?v=84';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=83';
+} from './story.js?v=84';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=83';
-import { BattleRenderer } from './renderer.js?v=83';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=84';
+import { BattleRenderer } from './renderer.js?v=84';
 import { sfx, unlockSfx } from './audio.js?v=8';
-import { spriteBank } from './sprites.js?v=83';
+import { spriteBank } from './sprites.js?v=84';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=83';
+} from './save-slots.js?v=84';
 
 
 export function trainingPreview(save, skillId) {

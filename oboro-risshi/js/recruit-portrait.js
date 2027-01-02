@@ -3,49 +3,11 @@ const NAMED = new Set(['genta', 'sayo', 'toudou', 'mio']);
 const FEMALE = { archer: [1,5,8,9,10,11,12,13,14,15], onmyoji: [0,2,4,7,9,10,11,12,13,14,15], soldier: [1,5,8,9,10,11,12,13,14,15] };
 const FEMALE_ROW = { soldier:0, archer:1, onmyoji:2, kunoichi:3 };
 
-const ADDED_PUPILS = [
-  [115,124,175,128], [352,112,402,96], [619,134,671,133], [870,114,920,107],
-  [126,371,175,355], [372,357,430,358], [629,367,684,383], [859,371,909,376],
-  [118,629,177,627], [371,627,420,630], [629,634,685,636], [869,627,919,618],
-  [113,893,166,885], [359,893,402,874], [627,883,689,884], [862,879,920,862],
-];
+export { fittedPortraitGlasses, fittedPortraitGlassesUrl } from './recruit-glasses-fit.js?v=1';
 const addedColumn = (role, tile) => tile - (role === 'kunoichi' ? 1 : 12);
 function isAddedFace(role, tile) {
   const col = addedColumn(role, tile);
   return Object.hasOwn(FEMALE_ROW, role) && Number.isInteger(col) && col >= 0 && col < 4;
-}
-
-// Refit older portraits individually when their tilted faces need a true
-// two-pupil alignment. Native soldier tile 4 is 160px square.
-const LEGACY_FITTED_PUPILS = Object.freeze({ 'soldier:4': [51,51,70,43] });
-/** Fitted accessory, in normalized 256 × 256 portrait tile coordinates. */
-export function fittedPortraitGlasses({role, tile, variant}) {
-  if (variant !== 1) return null;
-  const older = LEGACY_FITTED_PUPILS[role+':'+tile];
-  if (!older && !isAddedFace(role,tile)) return null;
-  const row = older ? 0 : FEMALE_ROW[role], col = older ? 0 : addedColumn(role,tile);
-  const [lx, ly, rx, ry] = older ? older.map(x=>x*256/160) : ADDED_PUPILS[row*4+col];
-  return {
-    x: (lx + rx) / 2 - 256 * col,
-    y: (ly + ry) / 2 - 256 * row,
-    gap: Math.hypot(rx - lx, ry - ly),
-    angle: Math.atan2(ry - ly, rx - lx) * 180 / Math.PI,
-  };
-}
-
-const glassesUrls = new Map();
-export function fittedPortraitGlassesUrl(portrait) {
-  const key = appearanceKey(portrait);
-  if (glassesUrls.has(key)) return glassesUrls.get(key);
-  const fit = fittedPortraitGlasses(portrait);
-  if (!fit) return null;
-  const {x, y, gap, angle} = fit;
-  const dot = n => n.toFixed(3);
-  const pupil = dot(gap / 2), rx = dot(gap * .41), ry = dot(gap * .30), bridge = dot(gap * .09);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" preserveAspectRatio="none"><g transform="translate(${x} ${y}) rotate(${dot(angle)})" stroke="#4d3833" stroke-width="3.6" stroke-linecap="round"><ellipse cx="-${pupil}" rx="${rx}" ry="${ry}" fill="#e5eee2" fill-opacity=".09"/><ellipse cx="${pupil}" rx="${rx}" ry="${ry}" fill="#e5eee2" fill-opacity=".09"/><path d="M-${bridge} 0 Q0 -6 ${bridge} 0" fill="none"/></g></svg>`;
-  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-  glassesUrls.set(key, url);
-  return url;
 }
 
 export function recruitPortraitAsset({role,tile}) {

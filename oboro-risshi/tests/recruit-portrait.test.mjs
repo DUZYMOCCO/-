@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=15';
+import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=16';
 import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=44';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
@@ -118,19 +118,19 @@ test('fitted new glasses preserve the selected face and rotate around measured p
       const p = {role, tile: first + i, variant: 1};
       const fit = fittedPortraitGlasses(p);
       assert.ok(fit && fit.x > 85 && fit.x < 180 && fit.y > 75 && fit.y < 155);
-      assert.ok(fit.gap >= 45 && fit.gap <= 65 && Math.abs(fit.angle) <= 25);
+      assert.ok(fit.gap >= 43 && fit.gap <= 65 && Math.abs(fit.angle) <= 25);
       assert.equal(fittedPortraitGlasses({...p, variant: 0}), null);
       assert.deepEqual(recruitPortraitAsset(p), recruitPortraitAsset({...p, variant: 0}));
       const url = fittedPortraitGlassesUrl(p);
       assert.match(decodeURIComponent(url), /rotate\([-.0-9]+\)/);
       urls.add(url);
     }
-    assert.equal(fittedPortraitGlassesUrl({role, tile: first - 1, variant: 1}), null);
+    assert.equal(!!fittedPortraitGlassesUrl({role, tile: first - 1, variant: 1}), role !== 'kunoichi');
   }
   assert.equal(urls.size, 16);
-  assert.equal(fittedPortraitGlasses({role:'soldier',tile:12,variant:1}).x, 145);
-  assert.equal(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).y, 104);
-  assert.ok(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).angle < -17);
+  assert.equal(fittedPortraitGlasses({role:'soldier',tile:12,variant:1}).x, 146.5);
+  assert.equal(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).y, 107);
+  assert.ok(fittedPortraitGlasses({role:'soldier',tile:13,variant:1}).angle < -13);
 });
 
 test('already assigned duplicates survive; new candidate glasses roll without replacing base art', () => {
@@ -152,15 +152,32 @@ test('already assigned duplicates survive; new candidate glasses roll without re
   }
   assert.ok(glasses > 0 && glasses < 25);
 });
-
-test('the older soldier tile 4 aligns the lenses with both actual, angled pupils', () => {
-  const portrait={role:'soldier',tile:4,variant:1};
-  const fit=fittedPortraitGlasses(portrait);
-  const a=fit.angle*Math.PI/180;
-  const dx=Math.cos(a)*fit.gap/2,dy=Math.sin(a)*fit.gap/2;
-  const pupils=[fit.x-dx,fit.y-dy,fit.x+dx,fit.y+dy];
-  for (let i=0;i<4;i++) assert.ok(Math.abs(pupils[i]-[51,51,70,43][i]*256/160)<1e-9);
-  assert.ok(fit.angle < -20);
-  assert.ok(fittedPortraitGlassesUrl(portrait).includes('data:image/svg+xml'));
-  assert.equal(fittedPortraitGlasses({...portrait,variant:0}),null);
+import { frameGeometry, portraitFrameStyle } from '../js/recruit-glasses-fit.js';
+test('all 52 eligible faces have a stable, face-specific perspective and frame', () => {
+  const urls = new Set(), counts = {round:0, angular:0, vermilion:0};
+  for(const role of ['soldier','archer','onmyoji','kunoichi']) {
+    const start=role==='kunoichi'?1:0, end=role==='kunoichi'?4:15;
+    for(let tile=start;tile<=end;tile++) {
+      const p={role,tile,variant:1}, fit=fittedPortraitGlasses(p), geometry=frameGeometry(fit);
+      assert.equal(fit.style,portraitFrameStyle(role,tile));
+      assert.equal(geometry.paths.length,5);
+      assert.ok(geometry.weight>0 && fit.gap>0 && fit.left>=.25 && fit.right>=.25);
+      for(const line of geometry.paths.flat()) assert.ok(line.slice(1).every(Number.isFinite));
+      counts[fit.style]++; const url=fittedPortraitGlassesUrl(p); urls.add(url);
+      assert.equal(url,fittedPortraitGlassesUrl(JSON.parse(JSON.stringify(p))));
+      assert.equal(fittedPortraitGlassesUrl({...p,variant:0}),null);
+      assert.equal(fittedPortraitGlassesUrl({...p,variant:2}),null);
+    }
+  }
+  assert.deepEqual(counts,{round:21,angular:15,vermilion:16});assert.equal(urls.size,52);
+  for(const [role,tile] of [['kunoichi',0],['shinobi',0],['soldier',-1],['archer',16]])
+    assert.equal(fittedPortraitGlassesUrl({role,tile,variant:1}),null);
+});
+test('regression: old soldier 4 and once-misaligned new faces use their own native eye landmarks',()=>{
+  const nativeEyes=(role,tile,side)=>{
+    const f=fittedPortraitGlasses({role,tile,variant:1}),a=f.angle*Math.PI/180,d=f.gap*side/2;
+    return [f.x+d*Math.cos(a),f.y+d*Math.sin(a)].map(n=>Math.round(n*(tile<12&&role!=='kunoichi'?160/256:1)));
+  };
+  assert.deepEqual(nativeEyes('soldier',4,-1),[51,48]);assert.deepEqual(nativeEyes('soldier',4,1),[72,41]);
+  assert.deepEqual(nativeEyes('onmyoji',13,-1),[114,90]);assert.deepEqual(nativeEyes('kunoichi',4,1),[178,97]);
 });

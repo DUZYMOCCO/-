@@ -1,7 +1,8 @@
-import { branchPose, point, offset } from './branch-pose.js?v=67';
+import { drawPortraitFrame } from './recruit-glasses-field.js?v=1';
+import { branchPose, point, offset } from './branch-pose.js?v=68';
 
-import { rosterHead, PORTRAIT_SHEETS } from './branch-heads.js?v=65';
-import { ROBES } from './branch-pose.js?v=67';
+import { rosterHead, PORTRAIT_SHEETS } from './branch-heads.js?v=66';
+import { ROBES } from './branch-pose.js?v=68';
 const sheets = {};
 export const SHEET_IDS = ['base','heads','arms','garb','cleric','trim',...Object.keys(PORTRAIT_SHEETS)];
 let ready;
@@ -59,14 +60,14 @@ function paintHead(c,p,hat) {
   const [nx,ny,lx,ly,rx,ry,w0,h0]=FACES[look.face];
   const w=w0*.91,h=h0*.91;
   const local=(x,y)=>offset(neck,(x-nx)*w,(y-ny)*h);
-  let left=local(lx,ly),right=local(rx,ry);
+  let left=local(lx,ly),right=local(rx,ry),eye=null;
   const helm=hat==='head_iron_kabuto';
   c.save();c.translate(neck.x,neck.y);c.rotate(neck.r);
   if (helm||look.hair>=0 && look.portrait) {
     c.beginPath();c.ellipse(1,-7,11,10,0,0,Math.PI*2);c.clip();
   }
   if(look.portrait) {
-    const eye=rosterHead(c,sheets,look);
+    eye=rosterHead(c,sheets,look);
     left=offset(neck,eye.left.x,eye.left.y);
     right=offset(neck,eye.right.x,eye.right.y);
   }else piece(c,'heads',look.face,point(0,0),w,h,nx,ny);
@@ -93,7 +94,10 @@ function paintHead(c,p,hat) {
   if(hat==='head_linen_band'){
     piece(c,'trim',7,offset(left,-2,-4,.09),21,10,.58,.27);
   }
-  if(look.glasses)lenses(c,left,right);
+  if (look.glasses) {
+    if (!eye || !drawPortraitFrame(c,offset(neck,eye.lensLeft.x,eye.lensLeft.y),
+        offset(neck,eye.lensRight.x,eye.lensRight.y),look.portrait,eye.mirrored)) lenses(c,left,right);
+  }
 }
 const sets={
   assault:['base',0,40,27], guard:['garb',0,51,25],

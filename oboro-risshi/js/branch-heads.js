@@ -1,4 +1,5 @@
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
+import { fittedPortraitGlasses } from './recruit-glasses-fit.js?v=1';
 
 // neck, screen-left and screen-right pupils (atlas cell pixels), then the ink
 // contour in the original 160px roster. A reflected contour keeps the face forward.
@@ -72,10 +73,22 @@ export const PORTRAIT_SHEETS={
   ...Object.fromEntries(Object.keys(contours).map(role=>[role,'portraits/recruits-'+role])),
 };
 const paths=new Map();
+const pupilsByFace=new Map();
+function legacyLensPupils(role,tile) {
+  const key=role+':'+tile;
+  if (pupilsByFace.has(key)) return pupilsByFace.get(key);
+  const fit=fittedPortraitGlasses({role,tile,variant:1});
+  if (!fit) return null;
+  const angle=fit.angle*Math.PI/180;
+  const dx=Math.cos(angle)*fit.gap*.5,dy=Math.sin(angle)*fit.gap*.5;
+  const measured=[fit.x-dx,fit.y-dy,fit.x+dx,fit.y+dy].map(n=>n*160/256);
+  pupilsByFace.set(key,measured);
+  return measured;
+}
 export function rosterHead(c,images,look) {
   const {role,tile,variant}=look.portrait;
   const cell=contours[role][tile];
-  let left,right;
+  let left,right,mirrored=false,lensLeft,lensRight;
   if(cell) {
     const [x,y,l,a,r,b,outline]=cell;
     const flip=(l+r)/2<x?-1:1, scale=19.6/Math.max(y-crownY[role][tile],headWidth[role][tile]);
@@ -94,7 +107,15 @@ export function rosterHead(c,images,look) {
     c.restore();
     left={x:flip*(l-x)*scale,y:(a-y)*scale};
     right={x:flip*(r-x)*scale,y:(b-y)*scale};
-    if(flip<0)[left,right]=[right,left];
+    mirrored=flip<0;
+    if(mirrored)[left,right]=[right,left];
+    const fitted=look.glasses && legacyLensPupils(role,tile);
+    if (fitted) {
+      const [lx,ly,rx,ry]=fitted;
+      lensLeft={x:flip*(lx-x)*scale,y:(ly-y)*scale};
+      lensRight={x:flip*(rx-x)*scale,y:(ry-y)*scale};
+      if(mirrored)[lensLeft,lensRight]=[lensRight,lensLeft];
+    }
   } else {
     const row=['soldier','archer','onmyoji','kunoichi'].indexOf(role);
     const {rect,neck:[x,y],eyes}=FIELD_HEADS[row*4+tile-(row===3?1:12)];
@@ -103,5 +124,5 @@ export function rosterHead(c,images,look) {
     c.drawImage(images.field,...rect,-x*w,-y*h,w,h);
     [left,right]=eyes.map(([a,b])=>({x:(a-x)*w,y:(b-y)*h}));
   }
-  return {left,right};
+  return {left,right,mirrored,lensLeft:lensLeft||left,lensRight:lensRight||right};
 }

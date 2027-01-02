@@ -1,5 +1,5 @@
 /** 平安の夜。光源の位置は足元が基準。height は炎や発光部までの高さ。 */
-import { ENEMY_TYPES, STORY_NPCS } from './data.js?v=83';
+import { ENEMY_TYPES, STORY_NPCS } from './data.js?v=84';
 
 const sin = Math.sin;
 const spirit = { color: '#38e6ff', radius: 155, power: 0.67, height: 30, flicker: 0.16 };

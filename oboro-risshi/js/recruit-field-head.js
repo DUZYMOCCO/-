@@ -1,3 +1,4 @@
+import { drawPortraitFrame } from './recruit-glasses-field.js?v=1';
 // Independent, transparent recruit heads keyed to the saved portrait identity.
 import { FIELD_HEADS } from './recruit-head-atlas.js?v=2';
 
@@ -150,17 +151,8 @@ export class RecruitFieldHeads {
     if(tone==='flash')ctx.filter='brightness(0) invert(1)';
     ctx.drawImage(image,...art.rect,-w*art.neck[0],-h*art.neck[1],w,h);
     if(unit.appearance.variant===1&&tone!=='flash') {
-      const pts=art.eyes.map(([x,y])=>[(x-art.neck[0])*w,(y-art.neck[1])*h]);
-      const [a,b]=pts, dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);
-      if(d>0){
-        ctx.save();ctx.translate(a[0],a[1]);ctx.rotate(Math.atan2(dy,dx));
-        const sy=d*.24,sx=d*.30;
-        ctx.strokeStyle='#28242a';ctx.lineWidth=Math.max(.52,h*.020);
-        ctx.beginPath();ctx.ellipse(0,0,sx,sy,0,0,Math.PI*2);ctx.stroke();
-        ctx.beginPath();ctx.ellipse(d,0,sx*.81,sy*.92,0,0,Math.PI*2);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(d-sx*.81,0);ctx.stroke();
-        ctx.restore();
-      }
+      const [a,b]=art.eyes.map(([x,y])=>({x:(x-art.neck[0])*w,y:(y-art.neck[1])*h}));
+      drawPortraitFrame(ctx,a,b,unit.appearance);
     }
     ctx.restore();
     // Repaint only the real existing collar and occasional foreground hand /
