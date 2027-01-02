@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BattleWorld } from '../js/world.js?v=70';
-import { createInitialSave } from '../js/rules.js?v=70';
+import { BattleWorld } from '../js/world.js?v=71';
+import { createInitialSave } from '../js/rules.js?v=71';
 import { STAGES } from '../js/data.js';
 
 function world(job = 'soldier') {
@@ -68,4 +68,52 @@ test('a soldier peer guards between actions, but attacking soldiers and archers 
     });
     assert.equal(100 - a.hp, expected);
   }
+});
+
+test('guard and armor do not reduce enemy force credited to toughness', () => {
+  const guarded = world();
+  guarded.stats.guard = .25;
+  assert.equal(hit(guarded, 'melee'), 15);
+  assert.equal(guarded.player.toughnessDamage, 40);
+  assert.equal(guarded.player.guardMasteryEarned, 1);
+  const attacking = world();
+  attacking.player.slashAnim = .2;
+  assert.equal(hit(attacking, 'melee'), 40);
+  assert.equal(attacking.player.toughnessDamage, 40);
+  assert.equal(attacking.player.guardMasteryEarned || 0, 0);
+
+  const a = guarded.allies.find(p => p.isPeer && p.specializationClass === 'soldier');
+  a.hp = a.maxHp = 100;
+  a.gearGuard = .25;
+  a.toughnessGuard = a.soldierMeleeGuard = 0;
+  guarded.landParadeAttack({ id: 'foe', atk: 40, x: a.x - 25, y: a.y }, {
+    targetId: a.id, x: a.x, y: a.y, radius: 12,
+  });
+  assert.equal(a.hp, 85);
+  assert.equal(a.toughnessDamage, 40);
+  assert.equal(a.guardMasteryEarned, 1);
+});
+
+test('only living settlement keeps guard mastery and toughness; mastery improves the next battle', () => {
+  const w = world();
+  for (let i = 0; i < 3; i++) {
+    w.clearImpactReaction(w.player);
+    w.player.invuln = 0;
+    assert.equal(hit(w, 'arrow'), 20);
+  }
+  assert.equal(w.player.guardMasteryEarned, 2);
+  assert.equal(w.player.toughnessDamage, w.player.trainingBaseHp);
+  w.retreatTimer = 0;
+  w.finishBattle('retreat');
+  const saved = w.result.nextSave;
+  assert.equal(saved.guardMastery, 2);
+  assert.equal(saved.toughness, 40);
+  assert.equal(w.result.heroGuardMasteryEarned, 2);
+  const next = new BattleWorld(STAGES[0], JSON.parse(JSON.stringify(saved)), {});
+  next.startPlaying();
+  next.stats.guard = 0;
+  assert.equal(hit(next,'arrow'), 18, '55% mitigation at Lv 1');
+  next.player.invuln = 0;
+  next.damagePlayer(5000);
+  assert.equal(next.result.nextSave, null);
 });

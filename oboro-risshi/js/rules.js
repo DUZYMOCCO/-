@@ -49,9 +49,9 @@ import {
   RECRUIT_NAMES,
   PEER_NAME_POOL,
   PEER_EPITHETS,
-} from './data.js?v=70';
+} from './data.js?v=71';
 import { peerAptitude, canUseSacredArrow } from './damage-affinity.js?v=1';
-import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=70';
+import { battleStoryText, createInitialStory, normalizeStory } from './story.js?v=71';
 
 export const SAVE_VERSION = 5;
 export const COMBAT_STAT_MAX = 1000;
@@ -321,6 +321,11 @@ export function peerDetailInfo(unit, { storyNpc = false, storyProgress = 0 } = {
         detail: `踏んだ敵の移動を${Math.round((1 - NINJA_TOOLS.caltrops.slowFactor) * 100)}%鈍らせる（${NINJA_TOOLS.caltrops.duration}秒・再使用${NINJA_TOOLS.caltrops.cooldown}秒）`,
       });
     }
+    if (peerClassOf(unit) === 'soldier') {
+      const pts = guardMasteryPoints(unit.guardMastery);
+      mastery.push({ id: 'guard', label: '護', points: pts, level: masteryLevel(pts),
+        detail: 'オートガードで被害 ' + Math.round((1 - autoGuardDamageMult(pts)) * 100) + '%軽減' });
+    }
     const m = normalizeMastery(unit.mastery);
     if (m.heal > 0) {
       mastery.push({
@@ -473,6 +478,7 @@ export function createRecruitPeer(usedNames = new Set(), seed = 1, forced = null
     maxHp: stats.hp,
     toughness: 0,
     mastery: normalizeMastery(forced?.mastery),
+    guardMastery: 0,
     equipment: normalizeEquipment(forced?.equipment),
     atk: stats.atk,
     epithet: '',
@@ -592,6 +598,7 @@ function normalizeStoredPeer(p, index = 0, { requireIdentity = false } = {}) {
     toughness: boundedToughness(p.toughness),
     ...(Object.hasOwn(RECRUIT_STYLE_LABELS, p.recruitStyle) ? { recruitStyle: p.recruitStyle } : {}),
     mastery: normalizeMastery(p.mastery),
+    guardMastery: isSoldierWeapon(weapon) ? guardMasteryPoints(p.guardMastery) : 0,
     ...(!requireIdentity ? normalizeSpecialization(p, peerClassOf({weapon})) : {}),
     ...(!requireIdentity ? normalizeSecretArt(p, peerClassOf({weapon})) : {}),
     equipment: normalizeEquipment(p.equipment),
@@ -787,6 +794,8 @@ export function createInitialSave(heroClass = DEFAULT_HERO_CLASS, specialtySeed 
   return {
     version: SAVE_VERSION,
     soldierWeapon: 'sword',
+    toughness: 0,
+    guardMastery: 0,
     battlesTotal: 0,
     battlesSurvived: 0,
     merit: 0,
@@ -818,6 +827,8 @@ export function normalizeSave(raw) {
   base.heroClass = normalizeHeroClass(raw.heroClass);
   Object.assign(base, normalizeSpecialization(raw, heroClassOf(base)), normalizeSecretArt(raw, heroClassOf(base)));
   base.soldierWeapon = normalizeSoldierWeapon(raw.soldierWeapon);
+  base.toughness = boundedToughness(raw.toughness);
+  base.guardMastery = heroClassOf(base) === 'soldier' ? guardMasteryPoints(raw.guardMastery) : 0;
   base.equipment = normalizeEquipment(raw.equipment);
   base.gearBag = normalizeGearBag(raw.gearBag);
   base.merit = Math.max(0, Math.floor(Number(raw.merit) || 0));
@@ -1087,7 +1098,8 @@ export function computePlayerStats(save) {
   // 階級・鍛錬・装備・武法の調和は従来どおり同じ式で伸びる。
   const baseHp = heroClassInfo.baseHp ?? 98;
   const baseAtk = heroClassInfo.baseAtk ?? 17;
-  const maxHp = Math.round((baseHp + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6 + (gear.maxHp || 0)) * harmony.hpMult);
+  const toughness = peerToughnessStats(baseHp, heroClassInfo.id === 'soldier' ? normalized.toughness : 0);
+  const maxHp = Math.round((toughness.maxHp + rank.hpBonus + sk.bu_armor * 22 + sk.hou_ward * 6 + (gear.maxHp || 0)) * harmony.hpMult);
   const slashDmg = Math.round((baseAtk + rank.atkBonus + sk.bu_blade * 6 + (gear.slashDmg || 0)) * harmony.humanMult);
   const slashRange = 58 + sk.bu_sweep * 6;
   const slashArc = 1.55 + sk.bu_sweep * 0.1;
@@ -1106,7 +1118,7 @@ export function computePlayerStats(save) {
   const barrierHeal = combatMagnitude(Math.round(barrierHealRaw * (support.barrierHealMult || 1)), 1);
   const barrierCost = support.barrierCost ?? 40;
   const mistResist = Math.min(0.65, sk.hou_ward * 0.1 + (gear.mistResist || 0));
-  const guard = Math.min(0.5, Math.max(0, gear.guard || 0));
+  const guard = Math.min(0.5, Math.max(0, (gear.guard || 0) + toughness.guard));
 
   return {
     heroClass: heroClassInfo.id,
@@ -1226,8 +1238,26 @@ export function peerToughnessStats(baseHp, toughness) {
   return { maxHp: combatMagnitude(baseHp + Math.floor(baseHp * .10 * scale), 1), guard: .15 * scale };
 }
 
-// Returns measured damage and at most one baseline health bar of credit per battle.
-export function peerPhysicalHit(unit, damage, melee = false) {
+// Auto-guard uses the same Lv 1/2/3 thresholds as other mastery branches.
+export const GUARD_MASTERY_PER_BATTLE = MASTERY.perBattleCap;
+export function guardMasteryPoints(points, earned = 0) {
+  const cap = MASTERY.thresholds.at(-1);
+  return Math.min(cap, boundedToughness(points, cap) + boundedToughness(earned, GUARD_MASTERY_PER_BATTLE));
+}
+
+export function autoGuardDamageMult(points) {
+  return .5 - .05 * masteryLevel(guardMasteryPoints(points));
+}
+
+// The original enemy hit counts before armor, passive defense, or active guard.
+export function creditIncomingToughness(unit, rawDamage) {
+  if ((unit.isPeer || unit.id === 'player') && !unit.isStoryNpc && unit.trainingBaseHp > 0 &&
+      Number.isFinite(rawDamage) && rawDamage > 0) {
+    unit.toughnessDamage = Math.min(unit.trainingBaseHp, (unit.toughnessDamage || 0) + rawDamage);
+  }
+}
+
+export function peerPhysicalHit(unit, damage, melee = false, rawDamage = damage) {
   if (!unit.alive || !(damage > 0) || !Number.isFinite(damage)) return 0;
   const earned = unit.isPeer && !unit.isStoryNpc ? (unit.toughnessGuard || 0) + (unit.gearGuard || 0) : 0;
   const innate = melee && !unit.isStoryNpc ? unit.soldierMeleeGuard || 0 : 0;
@@ -1235,14 +1265,12 @@ export function peerPhysicalHit(unit, damage, melee = false) {
   const taken = Math.min(unit.hp, guard > 0 ? Math.max(1, Math.round(damage * (1 - guard))) : damage);
   if (taken <= 0) return 0;
   unit.hp -= taken;
-  if (unit.isPeer && !unit.isStoryNpc && unit.trainingBaseHp > 0) {
-    unit.toughnessDamage = Math.min(unit.trainingBaseHp, (unit.toughnessDamage || 0) + taken);
-  }
+  creditIncomingToughness(unit, rawDamage);
   return taken;
 }
 
 export function peerToughnessCredit(unit) {
-  if (!unit.alive || !(unit.trainingBaseHp > 0)) return 0;
+  if (unit.alive === false || !(unit.hp > 0) || !(unit.trainingBaseHp > 0)) return 0;
   return boundedToughness(PEER_TOUGHNESS_PER_BATTLE * (unit.toughnessDamage || 0) / unit.trainingBaseHp,
     PEER_TOUGHNESS_PER_BATTLE);
 }
@@ -1274,6 +1302,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
       toughness: boundedToughness(boundedToughness(peer.toughness) +
         boundedToughness(out?.toughnessCredit, PEER_TOUGHNESS_PER_BATTLE)),
       mastery: addMastery(peer.mastery, out?.masteryEarned),
+      guardMastery: peerClassOf(peer) === 'soldier' ? guardMasteryPoints(peer.guardMastery, out?.guardMasteryEarned) : 0,
       ...settleSpecializationProgress(peer, peerClassOf(peer), out?.specializationEarned),
       atk,
       epithet,
@@ -1293,7 +1322,7 @@ export function resolveRosterAfterBattle(roster, outcomeById, nextPeerSeedStart 
   };
 }
 
-export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {} }) {
+export function computeStageReward({ save, stage, won, retreated = false, battleMerit, kills, yokaiKills, rescued, maxCombo, peerOutcomes = {}, pickedLoot = {}, specializationEarned = {}, heroToughness = 0, heroGuardMastery = 0 }) {
   const prevRank = rankForProgress(save.battlesSurvived, save.merit);
   const isRetreat = !won && !!retreated;
   if (!won && !isRetreat) {
@@ -1341,8 +1370,13 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     ? [...new Set([...save.clearedStages, stage.id])].sort((a, b) => a - b)
     : [...save.clearedStages];
 
+  const soldier = heroClassOf(save) === 'soldier';
+  const oldToughness = boundedToughness(save.toughness);
+  const oldGuardMastery = guardMasteryPoints(save.guardMastery);
   const nextSave = {
     ...save,
+    toughness: soldier ? boundedToughness(oldToughness + boundedToughness(heroToughness, PEER_TOUGHNESS_PER_BATTLE)) : oldToughness,
+    guardMastery: soldier ? guardMasteryPoints(oldGuardMastery, heroGuardMastery) : 0,
     battlesTotal: nextBattlesTotal,
     battlesSurvived: nextBattlesSurvived,
     merit: nextMerit,
@@ -1375,6 +1409,8 @@ export function computeStageReward({ save, stage, won, retreated = false, battle
     nextRank,
     promoted,
     rescueBonus,
+    heroToughnessEarned: nextSave.toughness - oldToughness,
+    heroGuardMasteryEarned: nextSave.guardMastery - oldGuardMastery,
     deadPeers: rosterResult.deadList,
     survivedPeers: rosterResult.survivors,
     recruitedPeers: rosterResult.recruited,

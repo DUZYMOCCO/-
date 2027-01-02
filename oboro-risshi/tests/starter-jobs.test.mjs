@@ -684,17 +684,17 @@ test('version, cache manifest and module queries are bumped coherently and inclu
     readFile(new URL('../js/hero-kit.js', import.meta.url), 'utf8'),
     readFile(new URL('../css/oboro-risshi.css', import.meta.url), 'utf8'),
   ]);
-  assert.match(sw, /version: 'v70'/);
-  assert.match(sw, /gameVersion: '0\.13\.4'/);
+  assert.match(sw, /version: 'v71'/);
+  assert.match(sw, /gameVersion: '0\.13\.5'/);
   assert.match(sw, /'js\/hero-kit\.js'/);
-  assert.match(index, /ui\.js\?v=70/);
-  assert.match(index, /oboro-risshi\.css\?v=70/);
-  assert.match(ui, /rules\.js\?v=70/);
-  assert.match(ui, /world\.js\?v=70/);
-  assert.match(ui, /renderer\.js\?v=70/);
+  assert.match(index, /ui\.js\?v=71/);
+  assert.match(index, /oboro-risshi\.css\?v=71/);
+  assert.match(ui, /rules\.js\?v=71/);
+  assert.match(ui, /world\.js\?v=71/);
+  assert.match(ui, /renderer\.js\?v=71/);
   assert.match(ui, /gear\.js\?v=6/);
-  assert.match(ui, /battle-replay\.js\?v=70/);
-  assert.match(world, /rules\.js\?v=70/);
+  assert.match(ui, /battle-replay\.js\?v=71/);
+  assert.match(world, /rules\.js\?v=71/);
   assert.match(world, /gear\.js\?v=6/);
   assert.match(world, /hero-kit\.js\?v=65/);
   assert.match(rules, /gear\.js\?v=6/);

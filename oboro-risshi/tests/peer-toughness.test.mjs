@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {peerToughnessStats,peerPhysicalHit,peerToughnessCredit,resolveRosterAfterBattle} from '../js/rules.js';
 
-test('actual physical damage only; overkill and repeated heal/hit cannot exceed budget',()=>{
+test('enemy hit force credits toughness; overkill and repeated heal/hit cannot exceed budget',()=>{
   const a={alive:true,isPeer:true,hp:100,trainingBaseHp:100};
   assert.equal(peerPhysicalHit(a,0),0);
   assert.equal(peerPhysicalHit(a,NaN),0);
@@ -11,7 +11,10 @@ test('actual physical damage only; overkill and repeated heal/hit cannot exceed 
   assert.equal(peerToughnessCredit(a),10);
   a.hp=100;
   assert.equal(peerPhysicalHit(a,400),100);
-  assert.equal(peerToughnessCredit(a),40);
+  assert.equal(a.toughnessDamage,100);
+  assert.equal(peerToughnessCredit(a),0, "dead actors cannot bank credit");
+  a.hp=1;
+  assert.equal(peerToughnessCredit(a),40, "an evacuated actor can bank up to the budget");
   a.alive=false;
   assert.equal(peerPhysicalHit(a,50),0);
   assert.equal(peerToughnessCredit(a),0);
