@@ -15,11 +15,16 @@ function isAddedFace(role, tile) {
   return Object.hasOwn(FEMALE_ROW, role) && Number.isInteger(col) && col >= 0 && col < 4;
 }
 
-/** Fitted accessory, in native 256 × 256 portrait tile coordinates. */
+// Refit older portraits individually when their tilted faces need a true
+// two-pupil alignment. Native soldier tile 4 is 160px square.
+const LEGACY_FITTED_PUPILS = Object.freeze({ 'soldier:4': [51,51,70,43] });
+/** Fitted accessory, in normalized 256 × 256 portrait tile coordinates. */
 export function fittedPortraitGlasses({role, tile, variant}) {
-  if (variant !== 1 || !isAddedFace(role, tile)) return null;
-  const row = FEMALE_ROW[role], col = addedColumn(role, tile);
-  const [lx, ly, rx, ry] = ADDED_PUPILS[row * 4 + col];
+  if (variant !== 1) return null;
+  const older = LEGACY_FITTED_PUPILS[role+':'+tile];
+  if (!older && !isAddedFace(role,tile)) return null;
+  const row = older ? 0 : FEMALE_ROW[role], col = older ? 0 : addedColumn(role,tile);
+  const [lx, ly, rx, ry] = older ? older.map(x=>x*256/160) : ADDED_PUPILS[row*4+col];
   return {
     x: (lx + rx) / 2 - 256 * col,
     y: (ly + ry) / 2 - 256 * row,

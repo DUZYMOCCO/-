@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=82';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=83';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=82';
-import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=82';
-import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
+import { openBranchRoom } from './branch-room.js?v=83';
+import { dressFormation } from './branch-pose.js?v=67';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=83';
+import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=15';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=82';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=83';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates, assignReserveToField, RESERVE_LIMIT, RESERVE_DRAW_ID,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=82';
+} from './rules.js?v=83';
 import {
   MAP_NODES,
   CLUES,
@@ -48,7 +48,7 @@ import {
   getLocationScene,
   battleIntroForRole,
   battleMeritAdvice,
-} from './story.js?v=82';
+} from './story.js?v=83';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -75,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=82';
-import { BattleRenderer } from './renderer.js?v=82';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=83';
+import { BattleRenderer } from './renderer.js?v=83';
 import { sfx, unlockSfx } from './audio.js?v=8';
-import { spriteBank } from './sprites.js?v=82';
+import { spriteBank } from './sprites.js?v=83';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -86,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=82';
+} from './save-slots.js?v=83';
 
 
 export function trainingPreview(save, skillId) {
@@ -3883,25 +3883,41 @@ export class OboroApp {
     if (!w) return;
     const p = w.player;
     const st = w.stats;
+    const nodes = this._battleHudNodes ??= new Map();
+    const get = selector => {
+      if (nodes.has(selector)) return nodes.get(selector);
+      const el=this.container.querySelector(selector);
+      if (el) nodes.set(selector,el);
+      return el;
+    };
+    const text = (selector,value) => {
+      const el=get(selector);
+      if (el && el.textContent !== value) el.textContent=value;
+    };
+    const widths=this._battleHudWidths ??= new WeakMap();
+    const width=(selector,value) => {
+      const el=get(selector);
+      if (el && widths.get(el)!==value) { el.style.width=value; widths.set(el,value); }
+    };
     if (force) {
-      this.container.querySelector('#ob-hud-rank').textContent = this.battleSpecializationLabel
+      get('#ob-hud-rank').textContent = this.battleSpecializationLabel
         ? `${st.rank.title}・${this.battleSpecializationLabel}` : st.rank.title;
-      this.container.querySelector('#ob-hud-harmony').textContent = st.harmony.label;
+      text('#ob-hud-harmony', st.harmony.label);
     }
-    this.container.querySelector('#ob-hud-hp-text').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
-    this.container.querySelector('#ob-hud-hp-bar').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
-    this.container.querySelector('#ob-hud-sp-text').textContent = `${Math.floor(p.spirit)}/${p.maxSpirit}`;
-    this.container.querySelector('#ob-hud-sp-bar').style.width = `${Math.max(0, (p.spirit / p.maxSpirit) * 100)}%`;
-    this.container.querySelector('#ob-hud-wave').textContent = `波${w.waveIndex + 1}/${w.stage.waves.length} 残${w.getRemainingEnemies()}`;
+    text('#ob-hud-hp-text', `${Math.ceil(p.hp)}/${p.maxHp}`);
+    width('#ob-hud-hp-bar', `${Math.max(0, (p.hp / p.maxHp) * 100)}%`);
+    text('#ob-hud-sp-text', `${Math.floor(p.spirit)}/${p.maxSpirit}`);
+    width('#ob-hud-sp-bar', `${Math.max(0, (p.spirit / p.maxSpirit) * 100)}%`);
+    text('#ob-hud-wave', `波${w.waveIndex + 1}/${w.stage.waves.length} 残${w.getRemainingEnemies()}`);
 
     const scene = w.civilianRescue;
-    const cue = this.container.querySelector('#ob-civilian-cue');
+    const cue = get('#ob-civilian-cue');
     const cueVisible = !!scene && (scene.phase === 'active' || scene.labelTime > 0);
     if (cue) {
       cue.classList.toggle('oboro-hidden', !cueVisible);
       if (cueVisible) {
-        const title = this.container.querySelector('#ob-civilian-cue-title');
-        const clock = this.container.querySelector('#ob-civilian-cue-clock');
+        const title = get('#ob-civilian-cue-title');
+        const clock = get('#ob-civilian-cue-clock');
         const active = scene.phase === 'active';
         const direction = ((Math.round(Math.atan2(scene.y-p.y,scene.x-p.x)*4/Math.PI)+8)%8);
         const arrow = Math.hypot(scene.x-p.x,scene.y-p.y) < 78 ? '◆' : ['→','↘','↓','↙','←','↖','↑','↗'][direction];
@@ -3912,35 +3928,35 @@ export class OboroApp {
       }
     }
 
-    const comboEl = this.container.querySelector('#ob-combo-badge');
+    const comboEl = get('#ob-combo-badge');
     if (w.combo >= 3) {
-      comboEl.textContent = `${w.combo} 連撃`;
+      text('#ob-combo-badge', `${w.combo} 連撃`);
       comboEl.classList.remove('oboro-hidden');
     } else {
       comboEl.classList.add('oboro-hidden');
     }
 
-    const bannerEl = this.container.querySelector('#ob-wave-banner');
+    const bannerEl = get('#ob-wave-banner');
     if (w.waveBanner) {
-      this.container.querySelector('#ob-wave-banner-main').textContent = w.waveBanner.text;
-      this.container.querySelector('#ob-wave-banner-sub').textContent = w.waveBanner.sub || '';
+      text('#ob-wave-banner-main', w.waveBanner.text);
+      text('#ob-wave-banner-sub', w.waveBanner.sub || '');
       bannerEl.classList.remove('oboro-hidden');
     } else {
       bannerEl.classList.add('oboro-hidden');
     }
 
-    const chatEl = this.container.querySelector('#ob-chatter');
+    const chatEl = get('#ob-chatter');
     if (w.chatter && w.state === 'playing') {
       if (this.lastChatterEntry !== w.chatter) {
         this.lastChatterEntry = w.chatter;
-        const namedImg = this.container.querySelector('#ob-chatter-img');
+        const namedImg = get('#ob-chatter-img');
         const portrait = w.chatter.recruitPortrait;
         namedImg.hidden = !!portrait;
         if (!portrait) namedImg.src = PORTRAITS[w.chatter.portraitId] || portraitUrlFor(w.chatter.speaker) || PORTRAITS.toudou;
-        setRecruitPortrait(this.container.querySelector('#ob-chatter-recruit'), portrait);
+        setRecruitPortrait(get('#ob-chatter-recruit'), portrait);
       }
-      this.container.querySelector('#ob-chatter-speaker').textContent = w.chatter.speaker;
-      this.container.querySelector('#ob-chatter-text').textContent = w.chatter.text;
+      text('#ob-chatter-speaker', w.chatter.speaker);
+      text('#ob-chatter-text', w.chatter.text);
       chatEl.classList.remove('oboro-hidden');
     } else {
       chatEl.classList.add('oboro-hidden');
@@ -3956,6 +3972,7 @@ export class OboroApp {
     this.el.btnDash.classList.toggle('dimmed', p.dashCooldown > 0);
     this.updateRetreatControl();
   }
+
 
   // Subtle soldier-only timing ring on the attack button + short battle-start hint. No center text.
   updateSlashCue(dt = 0) {

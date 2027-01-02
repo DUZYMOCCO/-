@@ -15,7 +15,44 @@ function reactionView(source) {
     : reactionGrace > 0 ? { reactionGrace } : {};
 }
 
-function unitView(source) {
+function shallowMatch(a, b, skip = '') {
+  if (!a || !b) return !a && !b;
+  for (const k in a) if (k !== skip && Object.hasOwn(a,k) &&
+      (!Object.hasOwn(b,k) || !Object.is(a[k],b[k]))) return false;
+  for (const k in b) if (k !== skip && Object.hasOwn(b,k) && !Object.hasOwn(a,k)) return false;
+  return true;
+}
+
+function equipmentView(equip, cache) {
+  const cached = cache?.get(equip);
+  if (cached) {
+    let same = true;
+    for (const slot in equip) {
+      if (Object.hasOwn(equip,slot) && (!Object.hasOwn(cached,slot) || !shallowMatch(equip[slot],cached[slot]))) {
+        same=false;break;
+      }
+    }
+    if (same) for (const slot in cached) {
+      if (!Object.hasOwn(equip,slot)) { same=false;break; }
+    }
+    if (same) return cached;
+  }
+  const copy = {};
+  for (const slot of Object.keys(equip)) copy[slot] = equip[slot] ? Object.freeze({...equip[slot]}) : null;
+  Object.freeze(copy);
+  cache?.set(equip,copy);
+  return copy;
+}
+
+function fieldLookView(look, cache) {
+  const cached = cache?.get(look);
+  if (cached && shallowMatch(look,cached,'portrait') && shallowMatch(look.portrait,cached.portrait)) return cached;
+  const copy = Object.freeze({...look,portrait:look.portrait ? Object.freeze({...look.portrait}) : null});
+  cache?.set(look,copy);
+  return copy;
+}
+
+function unitView(source, assets) {
   const dest = {
     id: source.id,
     x: source.x,
@@ -63,12 +100,10 @@ function unitView(source) {
     meleeWeaponAngle: source.meleeWeaponAngle,
     attackMotion: null,
   };
-  if (source.fieldLook) dest.fieldLook={...source.fieldLook,
-    portrait:source.fieldLook.portrait ? {...source.fieldLook.portrait} : null};
+  if (source.fieldLook) dest.fieldLook=fieldLookView(source.fieldLook,assets?.looks);
   dest.gender=source.gender;
   dest.facingAngle=source.facingAngle;
-  if (source.equipment) dest.equipment=Object.fromEntries(Object.entries(source.equipment)
-    .map(([slot,item])=>[slot,item?{...item}:null]));
+  if (source.equipment) dest.equipment=equipmentView(source.equipment,assets?.equipment);
   // Allied and player locomotion state: copied so replay
   // reproduces exactly the same phase, support foot and pose as the live frame.
   if (source.gait) dest.gait = cloneGait(source.gait);
@@ -103,15 +138,15 @@ function visibleUnits(units, limit, copy = unitView) {
   return out;
 }
 
-export function captureBattleView(world) {
+export function captureBattleView(world, assets) {
   const snapshot = {
     stage: world.stage, stats: world.stats, time: world.time, camX: world.camX, camY: world.camY,
     ...(world.paradeTime !== undefined ? { paradeTime: world.paradeTime } : {}),
-    shake: 0, consumeDecals: EMPTY_DECALS, player: unitView(world.player),
+    shake: 0, consumeDecals: EMPTY_DECALS, player: unitView(world.player,assets),
     udonStall: world.udonStall ? { ...world.udonStall } : null,
     civilianRescue: world.civilianRescue ? { ...world.civilianRescue } : null,
     capturedWarrior: world.capturedWarrior ? { ...world.capturedWarrior } : null,
-    allies: visibleUnits(world.allies, 64), enemies: visibleUnits(world.enemies, 132, enemyView),
+    allies: visibleUnits(world.allies, 64, unit=>unitView(unit,assets)), enemies: visibleUnits(world.enemies, 132, enemyView),
     pillars: world.pillars.slice(0, 64).map(p => ({...p})),
     rifts: world.rifts.slice(0, 32).map(r => ({...r})),
     smokeClouds: (world.smokeClouds || []).slice(-8).map(c => ({...c})),
@@ -126,7 +161,7 @@ export function captureBattleView(world) {
           ...(ninjaLaunch ? {ninjaLaunch: {...ninjaLaunch}} : {}), heroPrimary, sacred: effect.sacred === true,
           owner: typeof owner === 'string' ? owner : owner && {hurtFlash: owner.hurtFlash}};
       }
-      if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit)};
+      if (key === 'dyingUnits') return {...effect, unit: effect.unit.typeId ? enemyView(effect.unit) : unitView(effect.unit,assets)};
       return {...effect};
     });
   }
@@ -136,6 +171,7 @@ export function captureBattleView(world) {
 export class BattleReplay {
   constructor() {
     this.ring = new Array(REPLAY_MAX_FRAMES);
+    this.assets = {equipment:new WeakMap(),looks:new WeakMap()};
     this.total = 0;
     this.clock = 0;
     this.nextTime = 0;
@@ -146,7 +182,7 @@ export class BattleReplay {
     const next = Math.floor((this.clock + 1e-8) * REPLAY_HZ + 1) / REPLAY_HZ;
     this.nextTime = next;
     if (this.total && this.ring[(this.total - 1) % REPLAY_MAX_FRAMES].at >= this.clock) return;
-    this.ring[this.total++ % REPLAY_MAX_FRAMES] = {at: this.clock, view: captureBattleView(world)};
+    this.ring[this.total++ % REPLAY_MAX_FRAMES] = {at: this.clock, view: captureBattleView(world,this.assets)};
   }
   frames() {
     const out = [];

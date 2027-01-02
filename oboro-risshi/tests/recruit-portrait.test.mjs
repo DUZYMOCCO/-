@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=14';
+import { assignRosterPortraits, fittedPortraitGlasses, fittedPortraitGlassesUrl, recruitPortrait, recruitPortraitAsset } from '../js/recruit-portrait.js?v=15';
 import { createInitialSave, normalizeSave, resolveRosterAfterBattle } from '../js/rules.js?v=44';
 import { isShinobiRole } from '../js/shinobi.js?v=1';
 
@@ -151,4 +151,16 @@ test('already assigned duplicates survive; new candidate glasses roll without re
     }
   }
   assert.ok(glasses > 0 && glasses < 25);
+});
+
+test('the older soldier tile 4 aligns the lenses with both actual, angled pupils', () => {
+  const portrait={role:'soldier',tile:4,variant:1};
+  const fit=fittedPortraitGlasses(portrait);
+  const a=fit.angle*Math.PI/180;
+  const dx=Math.cos(a)*fit.gap/2,dy=Math.sin(a)*fit.gap/2;
+  const pupils=[fit.x-dx,fit.y-dy,fit.x+dx,fit.y+dy];
+  for (let i=0;i<4;i++) assert.ok(Math.abs(pupils[i]-[51,51,70,43][i]*256/160)<1e-9);
+  assert.ok(fit.angle < -20);
+  assert.ok(fittedPortraitGlassesUrl(portrait).includes('data:image/svg+xml'));
+  assert.equal(fittedPortraitGlasses({...portrait,variant:0}),null);
 });

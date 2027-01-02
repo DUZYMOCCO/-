@@ -7,13 +7,13 @@ import { normalizeSecretArt, secretArtForTrigger } from './secret-arts.js?v=66';
 import { isNightParade, nightParadeGroups, PARADE_ENEMIES, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { aimVisibleFrom, ninjaLineClear, ninjaThrowHand } from './ninja-player.js?v=1';
 import { bowLaunchFor } from './bow-visual.js?v=65';
-import { dressFormation } from './branch-pose.js?v=66';
-import { recruitPortrait } from './recruit-portrait.js?v=14';
+import { dressFormation } from './branch-pose.js?v=67';
+import { recruitPortrait } from './recruit-portrait.js?v=15';
 /**
  * 朧京立志伝 — 戦場シミュレーション（v0.2.0 ハードコア立身・大軍激突・同僚パーマデス）
  */
-import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=82';
-import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=82';
+import { MAP_WIDTH, MAP_HEIGHT, ENEMY_TYPES, STORY_NPCS } from './data.js?v=83';
+import { computePlayerStats, computeDamage, computeHarmony, computeStageReward, canDeflectProjectile, storyNpcStatsFor, allySkillProfile, peerCombatStats, peerPhysicalHit, peerToughnessCredit, retreatLooksLikely, RETREAT_SECONDS, combatMagnitude, formatCombatNumber, SOLDIER_WEAPONS, normalizeSoldierWeapon, peerSoldierSpecialty, creditIncomingToughness, autoGuardDamageMult, GUARD_MASTERY_PER_BATTLE, recoveryInterval, RECOVERY_MASTERY_PER_BATTLE } from './rules.js?v=83';
 import { heroClassOf, heroClassDef, peerClassOf } from './gear.js?v=6';
 import { heroReleasePoint } from './hero-kit.js?v=65';
 import { SLASH_DURATION, SLASH_CONTACT, advanceSlashTiming, slashCanEnhanceNext, slashTimingGrade, slashStrikeProfile } from './slash-timing.js?v=9';
@@ -2466,14 +2466,21 @@ export class BattleWorld {
     for (const ally of this.allies) this.updateNaturalRecovery(ally);
     this.updateEffects(dt);
 
-    this.enemies = this.enemies.filter(e => e.alive);
+    // Preserve order (and the same array) while dropping only fallen units.
+    let liveEnemies = 0, waveHasEnemies = false;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      this.enemies[liveEnemies++] = e;
+      if (!e.civilianGuard && !e.prisonerGuard) waveHasEnemies = true;
+    }
+    this.enemies.length = liveEnemies;
 
     const targetCamX = clamp(this.player.x + Math.cos(this.player.facingAngle) * 32, 220, MAP_WIDTH - 220);
     const targetCamY = clamp(this.player.y + Math.sin(this.player.facingAngle) * 18, 180, MAP_HEIGHT - 180);
     this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6.5);
     this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
 
-    if (this.getRemainingEnemies() === 0) {
+    if (this.spawnQueue.length === 0 && !waveHasEnemies) {
       this.waveClearDelay += dt;
       if (this.waveClearDelay >= 0.75) {
         this.waveClearDelay = 0;
@@ -3324,6 +3331,7 @@ export class BattleWorld {
   updateEnemies(dt, enemyGrid) {
     const p = this.player;
     const frontline = this.frontlineSoldiers();
+    let alliesById;
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.lastStand) updateLastStand(e, dt);
@@ -3386,7 +3394,11 @@ export class BattleWorld {
       let target = null;
       if (e.targetId && e.retargetTimer > 0) {
         if (e.targetId === 'player') target = p;
-        else target = this.allies.find(a => a.alive && a.id === e.targetId);
+        else {
+          alliesById ??= new Map(this.allies.map(a=>[a.id,a]));
+          const cached = alliesById.get(e.targetId);
+          if (cached?.alive) target = cached;
+        }
         if (target && target !== p && target.smokeTimer > 0) {
           // Smoke only distracts attention briefly: the enemy looks for another target.
           target = null;

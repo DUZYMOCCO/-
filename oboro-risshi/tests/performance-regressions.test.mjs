@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BattleReplay } from '../js/battle-replay.js?v=83';
+import { BattleWorld } from '../js/world.js?v=83';
+import { STAGES } from '../js/data.js?v=83';
+import { createInitialSave } from '../js/rules.js?v=83';
+
+test('a replay shares unchanged equipment and art, but never rewrites older animation or loadout snapshots', () => {
+  const w=new BattleWorld(STAGES[0],createInitialSave(),{});
+  const p=w.player;
+  p.equipment={head:{id:'test',defense:3},torso:null};
+  p.fieldLook={branch:'guard',portrait:{tile:4,variant:1}};
+  const replay=new BattleReplay();
+  replay.record(w,1/24);
+  p.x+=25;
+  replay.record(w,1/24);
+  let [a,b]=replay.frames().map(f=>f.view.player);
+  assert.equal(a.equipment,b.equipment);
+  assert.equal(a.fieldLook,b.fieldLook);
+  assert.equal(b.x-a.x,25);
+  p.equipment.head.defense=8;
+  p.equipment.foot={id:'sandal'};
+  p.fieldLook.portrait.tile=5;
+  replay.record(w,1/24);
+  const c=replay.frames().at(-1).view.player;
+  assert.equal(a.equipment.head.defense,3);
+  assert.equal(c.equipment.head.defense,8);
+  assert.equal(c.equipment.foot.id,'sandal');
+  assert.equal(a.fieldLook.portrait.tile,4);
+  assert.equal(c.fieldLook.portrait.tile,5);
+});
+
+test('enemy compaction keeps surviving units ordered without counting captive or civilian guards for wave progression', () => {
+  const w=new BattleWorld(STAGES[0],createInitialSave(),{});
+  w.startPlaying();
+  w.updateAllies=()=>{};
+  w.updateEnemies=()=>{};
+  w.civilianRescue=null;
+  w.capturedWarrior=null;
+  w.waveClearDelay=.71;
+  w.spawnQueue=[];
+  w.enemies=[];
+  const a=w.spawnEnemy('ashigaru',1200,650); a.civilianGuard=true;
+  const dead=w.spawnEnemy('ashigaru',1200,750); dead.alive=false;
+  const b=w.spawnEnemy('ashigaru',1300,850); b.prisonerGuard=true;
+  const list=w.enemies;
+  w.update(.05);
+  assert.equal(w.enemies,list);
+  assert.equal(w.enemies[0],a);
+  assert.equal(w.enemies[1],b);
+  assert.ok(!w.enemies.includes(dead));
+  assert.equal(w.waveIndex,1);
+});

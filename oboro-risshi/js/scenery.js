@@ -1,5 +1,5 @@
 /** 戦場の絵と動く層。地形・通行判定の座標はすべて stage から受け取る。 */
-import { MAP_WIDTH as W, MAP_HEIGHT as H } from './data.js?v=82';
+import { MAP_WIDTH as W, MAP_HEIGHT as H } from './data.js?v=83';
 
 const THEMES = {
   daylight:     { ink: '#0b201c', haze: '#d6ef98', light: '#ffdf76', mote: '#ffd76d', mist: 0.12, speed: 12 },
@@ -280,12 +280,18 @@ export class Scenery {
       const y = wrap(i * 339 - camY * scale * depth + 17 * sin(t * 0.65 + i), height + span / 4) - span / 4;
       ctx.globalAlpha = p.mist * (0.78 + 0.21 * sin(t + i * 4));
       if (i % 3) {
+        if (x + span < -2 || x > width + 2 || y + span / 4 < -2 || y > height + 2) continue;
         ctx.drawImage(this.fog, x, y, span, span / 4);
       } else {
-        // Wind shears the broader wisps into ribbons at different speeds.
+        // Keep the same shear and overlap; skip only fully clipped ribbons.
+        const stripH = span / 64 + 0.3, shear = 0.043 * span;
+        if (x + span + shear < -2 || x - shear > width + 2) continue;
         for (let row = 0; row < 96; row += 6) {
-          const shift = 0.043 * span * sin(row * 0.09 + t * 1.2 + i);
-          ctx.drawImage(this.fog, 0, row, 384, 6, x + shift, y + row * span / 384, span, span / 64 + 0.3);
+          const rowY = y + row * span / 384;
+          if (rowY + stripH < -2 || rowY > height + 2) continue;
+          const shift = shear * sin(row * 0.09 + t * 1.2 + i);
+          if (x+shift+span < -2 || x+shift > width+2) continue;
+          ctx.drawImage(this.fog, 0, row, 384, 6, x + shift, rowY, span, stripH);
         }
       }
     }

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STAGES } from '../js/data.js';
-import { BattleWorld } from '../js/world.js?v=82';
-import { createInitialSave, buildStageForTime } from '../js/rules.js?v=82';
+import { BattleWorld } from '../js/world.js?v=83';
+import { createInitialSave, buildStageForTime } from '../js/rules.js?v=83';
 import { placeUdonStall, UDON_REACH } from '../js/udon-stall.js';
-import { collectLights } from '../js/night-lights.js?v=82';
+import { collectLights } from '../js/night-lights.js?v=83';
 
 test('random roadside stalls are on dry and unobstructed land; no stall in the palace', () => {
   for (const stage of STAGES.slice(0,4)) {

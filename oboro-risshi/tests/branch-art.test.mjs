@@ -7,7 +7,7 @@ import { BRANCHES, FRAMES, ROBES, branchPose, dressFormation, offset, releasedAr
 import { FACES, headScale } from '../js/branch-art.js?v=65';
 import { stepGaitWorld } from '../js/gait.js?v=65';
 import { captureBattleView, replaySceneAt } from '../js/battle-replay.js?v=65';
-import { recruitPortrait } from '../js/recruit-portrait.js?v=14';
+import { recruitPortrait } from '../js/recruit-portrait.js?v=15';
 
 const approx=(a,b)=>assert.ok(Math.abs(a-b)<1e-6, [a,b].join(' != '));
 

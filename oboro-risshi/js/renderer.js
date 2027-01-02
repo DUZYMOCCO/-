@@ -1,9 +1,9 @@
 import { nightParadeSpirits, PARADE_ATTACKS } from './yokai-night.js?v=1';
 import { RecruitFieldHeads, fieldHeadSlot } from './recruit-field-head.js?v=3';
-import { FieldFigures } from './branch-field.js?v=66';
-import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=66';
-import { Scenery } from './scenery.js?v=82';
-import { NightArt, drawEyes } from './night-art.js?v=82';
+import { FieldFigures } from './branch-field.js?v=67';
+import { loadBranchArt, artReady, drawBranch } from './branch-art.js?v=67';
+import { Scenery } from './scenery.js?v=83';
+import { NightArt, drawEyes } from './night-art.js?v=83';
 import { allyHeavyWeaponPose, soldierWeaponPose, drawSoldierProp, drawSoldierForearm, drawSoldierFist } from './soldier-melee-art.js?v=2';
 import { combatReactionView, articulatedReaction, unriggedReaction } from './combat-reaction-art.js?v=65';
 import { PLAYER_SHINOBI_ART, ninjaThrowVisual } from './ninja-player.js?v=1';
@@ -16,8 +16,8 @@ import { ALLY_MOTIONS, allyMotionCell } from './ally-motion.js?v=12';
  * - 呼吸・歩行バウンド＋前傾シアー・攻撃踏み込み・被弾白シルエット・回避蒼墨3連残像・吹っ飛び戦死アニメ
  * - シームレス地面テクスチャ＋川波紋アニメ＋戦痕デカール＋斜め陽光/月光レイ＋前景ボケ粒子＋多層霧
  */
-import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=82';
-import { spriteBank } from './sprites.js?v=82';
+import { MAP_WIDTH, MAP_HEIGHT } from './data.js?v=83';
+import { spriteBank } from './sprites.js?v=83';
 import { SLASH_CONTACT, SLASH_DURATION, heroSlashCell, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import { gaitActorFor, enemyGaitActor, createGait, gaitPose, gaitDrawOps, rigOf } from './gait.js?v=65';
 import { SHINOBI_ART } from './shinobi-art.js?v=1';
@@ -138,6 +138,8 @@ export class BattleRenderer {
     this.decalCanvas = null;
     this.decalCtx = null;
     this.bakedStageId = null;
+    this.hasDecalInk = false;
+    this.vignetteBrush = null;
     this.bakedWithTex = false;
     this.palette = getThemePalette('daylight');
 
@@ -163,6 +165,7 @@ export class BattleRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     this.canvas.width = Math.round(this.viewW * this.dpr);
     this.canvas.height = Math.round(this.viewH * this.dpr);
+    this.vignetteBrush = null;
     const shortSide = Math.min(this.viewW, this.viewH);
     // Slightly wider camera framing to take in the grand army clashes
     this.scale = Math.max(0.62, Math.min(1.14, shortSide / 580));
@@ -296,19 +299,20 @@ export class BattleRenderer {
 
     this.groundCanvas = gCanvas;
 
-    if (!this.decalCanvas) {
-      const dCanvas = document.createElement('canvas');
-      dCanvas.width = gw;
-      dCanvas.height = gh;
-      this.decalCanvas = dCanvas;
-      this.decalCtx = dCanvas.getContext('2d');
-      this.decalCtx.scale(bScale, bScale);
-    }
   }
 
   flushDecals(world) {
     const decals = world.consumeDecals();
-    if (!decals.length || !this.decalCtx) return;
+    if (!decals.length) return;
+    if (!this.decalCanvas) {
+      const dCanvas = document.createElement('canvas');
+      dCanvas.width = Math.round(MAP_WIDTH * .5);
+      dCanvas.height = Math.round(MAP_HEIGHT * .5);
+      this.decalCanvas = dCanvas;
+      this.decalCtx = dCanvas.getContext('2d');
+      this.decalCtx.scale(.5,.5);
+    }
+    this.hasDecalInk = true;
     const dctx = this.decalCtx;
     for (const d of decals) {
       dctx.save();
@@ -341,9 +345,11 @@ export class BattleRenderer {
     if (this.decalStage !== world.stage) {
       this.decalStage = world.stage;
       this.palette = getThemePalette(world.stage.theme);
-      this.decalCtx?.clearRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+      if (this.hasDecalInk) this.decalCtx?.clearRect(0, 0, MAP_WIDTH, MAP_HEIGHT);
+      this.hasDecalInk = false;
+      this.vignetteBrush = null;
     }
-    if (!scenery?.ready || !this.decalCtx) this.ensureTerrainBaked(world.stage);
+    if (!scenery?.ready) this.ensureTerrainBaked(world.stage);
     this.flushDecals(world);
 
     const ctx = this.ctx;
@@ -376,7 +382,7 @@ export class BattleRenderer {
       if (this.groundCanvas) ctx.drawImage(this.groundCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
       if (world.stage.river) this.drawRiverRipples(ctx, world.stage.river, world.time);
     }
-    if (this.decalCanvas) ctx.drawImage(this.decalCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
+    if (this.hasDecalInk) ctx.drawImage(this.decalCanvas, 0, 0, MAP_WIDTH, MAP_HEIGHT);
     lit.drawGround(ctx);
     const stall = world.udonStall;
     const stallNight = world.stage.timeOfDay ? world.stage.timeOfDay === 'night' : this.palette.isNight;
@@ -491,12 +497,12 @@ export class BattleRenderer {
     for (const item of drawList) item.draw();
 
     // 5. Projectiles, particles & world ambient
-    this.drawProjectiles(ctx, world);
-    this.drawParticles(ctx, world);
-    this.drawAmbient(ctx, world);
+    this.drawProjectiles(ctx, world, hw, hh);
+    this.drawParticles(ctx, world, hw, hh);
+    this.drawAmbient(ctx, world, hw, hh);
 
     // 6. Floating combat popups
-    this.drawPopups(ctx, world);
+    this.drawPopups(ctx, world, hw, hh);
 
     ctx.restore(); // exit camera transform
 
@@ -507,13 +513,16 @@ export class BattleRenderer {
       this.drawScreenMist(ctx, world.time);
     }
 
-    const vig = ctx.createRadialGradient(
-      this.viewW * 0.5, this.viewH * 0.5, Math.min(this.viewW, this.viewH) * 0.32,
-      this.viewW * 0.5, this.viewH * 0.5, Math.max(this.viewW, this.viewH) * 0.74
-    );
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, this.palette.vignette);
-    ctx.fillStyle = vig;
+    if (!this.vignetteBrush) {
+      const vig = ctx.createRadialGradient(
+        this.viewW * 0.5, this.viewH * 0.5, Math.min(this.viewW, this.viewH) * 0.32,
+        this.viewW * 0.5, this.viewH * 0.5, Math.max(this.viewW, this.viewH) * 0.74
+      );
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, this.palette.vignette);
+      this.vignetteBrush = vig;
+    }
+    ctx.fillStyle = this.vignetteBrush;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     this.drawEdgeIndicator(ctx, world);
@@ -2636,8 +2645,13 @@ export class BattleRenderer {
     return canvas;
   }
 
-  drawProjectiles(ctx, world) {
+  drawProjectiles(ctx, world, hx = Infinity, hy = Infinity) {
+    const {camX,camY} = world;
     for (const pr of world.projectiles) {
+      // A fresh bow/throw shot can still be drawn from the articulated hand.
+      // Other projectiles fit their location plus a conservative glow margin.
+      if (!pr.bowLaunch && !pr.ninjaLaunch &&
+          (Math.abs(pr.x-camX)>hx+48 || Math.abs(pr.y-camY)>hy+48)) continue;
       const ang = Math.atan2(pr.vy, pr.vx);
       ctx.save();
       if (pr.bowLaunch) {
@@ -2731,20 +2745,26 @@ export class BattleRenderer {
     }
   }
 
-  drawParticles(ctx, world) {
+  drawParticles(ctx, world, hx = Infinity, hy = Infinity) {
+    const {camX,camY} = world;
     for (const pt of world.particles) {
+      const y = pt.y - (pt.z || 0);
+      if (Math.abs(pt.x-camX)>hx+pt.size || Math.abs(y-camY)>hy+pt.size) continue;
       const a = Math.max(0, pt.life / pt.maxLife);
       ctx.globalAlpha = a;
       ctx.fillStyle = pt.color;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y - (pt.z || 0), pt.size, 0, Math.PI * 2);
+      ctx.arc(pt.x, y, pt.size, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
 
-  drawAmbient(ctx, world) {
+  drawAmbient(ctx, world, hx = Infinity, hy = Infinity) {
+    const {camX,camY} = world;
     for (const am of world.ambient) {
+      const margin = am.size * 3.4 + 40;
+      if (Math.abs(am.x-camX)>hx+margin || Math.abs(am.y-camY)>hy+margin) continue;
       if (am.kind === 'mist') {
         ctx.fillStyle = this.palette.mistColor;
         ctx.beginPath();
@@ -2818,9 +2838,13 @@ export class BattleRenderer {
     ctx.globalAlpha = 1;
   }
 
-  drawPopups(ctx, world) {
+  drawPopups(ctx, world, hx = Infinity, hy = Infinity) {
+    const {camX,camY} = world;
     ctx.textAlign = 'center';
     for (const pop of world.popups) {
+      // Bound the text conservatively (up to two em per UTF-16 unit).
+      const margin = pop.size * 2 + 10;
+      if (Math.abs(pop.y-camY)>hy+margin || Math.abs(pop.x-camX)>hx+pop.text.length*pop.size+margin) continue;
       const a = Math.max(0, pop.life / pop.maxLife);
       ctx.globalAlpha = Math.min(1, a * 1.4);
       ctx.font = `900 ${pop.size}px "Hiragino Mincho ProN", "Yu Mincho", serif`;
