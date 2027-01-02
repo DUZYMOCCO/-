@@ -109,6 +109,11 @@ export function battleIntroForRole(stage, heroClass) {
   return [opening, order, ...lines.slice(1)];
 }
 
+export function battleMeritAdvice(result) {
+  if ((result?.outcome !== 'victory' && result?.outcome !== 'retreat') || result.earnedMerit !== 0) return null;
+  return { speaker: '藤堂 厳', text: '後方で逃げてる奴に武功はない、かといって死に急げとは言わない。役に立てるように精進しろ' };
+}
+
 export function battleStoryText(stageId, timeOfDay) {
   const node = MAP_NODES.find(n => n.stageId === stageId);
   const row = FIELD_ACCOUNTS[node?.id]?.[timeOfDay];

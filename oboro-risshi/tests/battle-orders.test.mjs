@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STAGES } from '../js/data.js';
-import { buildStageForTime } from '../js/rules.js?v=77';
-import { battleIntroForRole } from '../js/story.js?v=77';
+import { buildStageForTime } from '../js/rules.js?v=78';
+import { battleIntroForRole, battleMeritAdvice } from '../js/story.js?v=78';
 
 const standingOrder = 'いきなり勝てると思うな。戦果を拾ったら逃げろ。';
 
@@ -26,4 +26,14 @@ test('later battles are unchanged and the shared first battle lines are not muta
   assert.equal(battleIntroForRole(STAGES[0],'unknown'),STAGES[0].introLines);
   assert.equal(battleIntroForRole(STAGES[0],'soldier').length,STAGES[0].introLines.length);
   assert.equal(JSON.stringify(STAGES[0].introLines),prior);
+});
+
+test('Toudou advises survivors who earned zero personal merit, not soldiers who fell or contributed', () => {
+  for (const outcome of ['victory','retreat']) {
+    const line=battleMeritAdvice({outcome,earnedMerit:0});
+    assert.equal(line.speaker,'藤堂 厳');
+    assert.match(line.text,/武功はない.*死に急げとは言わない.*精進しろ/);
+    assert.equal(battleMeritAdvice({outcome,earnedMerit:7}),null);
+  }
+  assert.equal(battleMeritAdvice({outcome:'defeat',earnedMerit:0}),null);
 });

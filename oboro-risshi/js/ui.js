@@ -2,19 +2,19 @@ import { showStorySpeaker, storyPortraitUrl } from './story-portrait.js?v=1';
 import { isNightParade } from './yokai-night.js?v=1';
 import { canUseSacredArrow } from './damage-affinity.js?v=1';
 import { showGatePuzzle } from './gate-puzzle-view.js?v=1';
-import { OBORO_BUILD_VERSION } from './build-version.js?v=77';
+import { OBORO_BUILD_VERSION } from './build-version.js?v=78';
 import { chooseSpecialization, specializationOptions } from './specialization.js?v=66';
 import { chooseSecretArt, secretArtOption } from './secret-arts.js?v=66';
-import { openBranchRoom } from './branch-room.js?v=77';
+import { openBranchRoom } from './branch-room.js?v=78';
 import { dressFormation } from './branch-pose.js?v=66';
-import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=77';
+import { BattleReplay, replayAllies, replaySceneAt } from './battle-replay.js?v=78';
 import { fittedPortraitGlassesUrl, PORTRAIT_EYES, recruitPortrait, recruitPortraitAsset } from './recruit-portrait.js?v=14';
 /**
  * 朧京立志伝 — 画面UI・マルチタッチ操作・軍議・同僚名簿管理（v0.2.0）
  * 戦闘ボタンは4つ（通常攻撃・職の技・結界・回避）固定・号令なし
  */
 import { storage } from '../../common/js/storage.js';
-import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=77';
+import { STAGES, BU_SKILLS, HOU_SKILLS, MAX_SKILL_LEVEL, ROSTER_SIZE } from './data.js?v=78';
 import {
   createInitialSave,
   SOLDIER_WEAPONS,
@@ -37,7 +37,7 @@ import {
   selectRecruitCandidate,
   drawRecruitCandidates,
   RECRUIT_STYLE_LABELS, peerCombatStats, recruitReferenceSample,
-} from './rules.js?v=77';
+} from './rules.js?v=78';
 import {
   MAP_NODES,
   CLUES,
@@ -47,7 +47,8 @@ import {
   evaluateEnding,
   getLocationScene,
   battleIntroForRole,
-} from './story.js?v=77';
+  battleMeritAdvice,
+} from './story.js?v=78';
 import {
   HERO_CLASSES,
   HERO_CLASS_IDS,
@@ -74,10 +75,10 @@ import {
   forgeCost,
 } from './gear.js?v=6';
 import { masteryLevel } from './shinobi.js?v=1';
-import { BattleWorld, peerBasicAttackProfile } from './world.js?v=77';
-import { BattleRenderer } from './renderer.js?v=77';
+import { BattleWorld, peerBasicAttackProfile } from './world.js?v=78';
+import { BattleRenderer } from './renderer.js?v=78';
 import { sfx, unlockSfx } from './audio.js?v=7';
-import { spriteBank } from './sprites.js?v=77';
+import { spriteBank } from './sprites.js?v=78';
 import { SLASH_DURATION, slashCanEnhanceNext, slashTimingGrade } from './slash-timing.js?v=9';
 import {
   LEGACY_SAVE_KEY,
@@ -85,7 +86,7 @@ import {
   createLocalStorageRawStore,
   createSharedStorageRawStore,
   brokenReasonText,
-} from './save-slots.js?v=77';
+} from './save-slots.js?v=78';
 
 
 export function trainingPreview(save, skillId) {
@@ -3478,7 +3479,7 @@ export class OboroApp {
         ['味方回復', credit.healing], ['煙の妨害', credit.smoke],
         ['前線・攻撃', credit.landed], ['前線・防衛', credit.endured], ['援護の命中', credit.support],
       ].filter(([, n]) => n > 0).map(([label, n]) => `${label} +${n}`).join('\n');
-      if (!discarded && !(result.earnedMerit > 0)) line.textContent = '部隊の討伐は個人戦功に含まれない';
+      if (!discarded && !(result.earnedMerit > 0)) line.textContent = '部隊の戦果は別集計';
       line.classList.toggle('oboro-hidden', !line.textContent);
     }
     this.container.querySelector('#ob-res-combo').textContent = `${result.maxCombo}`;
@@ -3550,7 +3551,10 @@ export class OboroApp {
     }
 
     const outroHost = this.container.querySelector('#ob-res-outro');
-    outroHost.replaceChildren(...(discarded ? [] : result.outroLines || []).map(l => {
+    const outroLines = discarded ? [] : [...(result.outroLines || [])];
+    const advice = !discarded && !saveFailed ? battleMeritAdvice(result) : null;
+    if (advice) outroLines.unshift(advice);
+    outroHost.replaceChildren(...outroLines.map(l => {
       const row = document.createElement('div');
       const speaker = document.createElement('strong');
       speaker.style.color = '#fde68a';
